@@ -55,7 +55,7 @@ it.each(platforms)(
 		);
 		expect(observed).toEqual(receipt);
 		expect(sha256Digest(await readFile(selected.artifact))).toBe(
-			selected.input.freight,
+			selected.input.build,
 		);
 		await writeFile(pointer, priorFeed);
 		await expect(baseline.run()).rejects.toThrow("rollback");

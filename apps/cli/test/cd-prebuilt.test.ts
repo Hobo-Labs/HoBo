@@ -53,7 +53,7 @@ function fixture() {
 			readyState: "READY",
 			meta: {
 				hoboSha: SHA,
-				hoboFreight: `hobo-cd-${SHA}`,
+				hoboBuild: `hobo-cd-${SHA}`,
 				hoboCdBindingSha256: bindingDigest,
 			},
 		},
@@ -212,7 +212,7 @@ describe("staged production delivery without checkout or build tools", () => {
 				"INTEGRITY_MISMATCH",
 			],
 			[
-				{ meta: { ...candidate.meta, hoboFreight: "other" } },
+				{ meta: { ...candidate.meta, hoboBuild: "other" } },
 				"INTEGRITY_MISMATCH",
 			],
 			[

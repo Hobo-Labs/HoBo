@@ -51,7 +51,7 @@ type RoutingScope = Pick<CdComposeScope, "base" | "desired" | "topology">;
 export const YARD_SERVING_SUITE = "hobo:yard-serving";
 type Revision = Readonly<{
 	setId: string;
-	freight: string;
+	build: string;
 	service: string;
 	resource: string;
 	productId: string;
@@ -147,7 +147,7 @@ async function routeOwner(
 		!rollout ||
 		rollout.refused ||
 		rollout.startedAtMs === undefined ||
-		rollout.freightId !== set.freightId ||
+		rollout.buildId !== set.buildId ||
 		!rollout.plan.targetCampIds.includes(camp)
 	)
 		throw new Error("The Station route belongs to another rollout.");
@@ -293,7 +293,7 @@ async function revision(
 		resolved.campId !== set.campId ||
 		resolved.tenant !== set.tenant ||
 		resolved.planHash !== set.planHash ||
-		pin.freight !== set.freightId ||
+		pin.build !== set.buildId ||
 		pin.station !== station ||
 		pin.junction !== route.junction ||
 		pin.yard !== route.yard.name ||
@@ -307,7 +307,7 @@ async function revision(
 		resource,
 		service: pin.service,
 		productId: pin.productId,
-		freight: set.freightId,
+		build: set.buildId,
 		setId: set.setId,
 		artifactDigest: receipt.data.artifactDigest,
 		physicalIdHash: receipt.data.physicalIdHash,
@@ -527,7 +527,7 @@ async function cutover(
 			!rollout ||
 			rollout.refused ||
 			rollout.rollback ||
-			rollout.freightId !== set.freightId ||
+			rollout.buildId !== set.buildId ||
 			rollout.observedExposure.get(campId) !== share ||
 			(final && rollout.finished?.status !== "promoted")
 		)
@@ -637,7 +637,7 @@ export function yardVerifySuite(
 			if (
 				ctx.tenant === scope.base.tenant &&
 				route?.traffic &&
-				set?.freightId === input.freightId &&
+				set?.buildId === input.buildId &&
 				(await yardServing(scope, route, set, false))
 			)
 				return { ok: true, value: { setId: set.setId } };
@@ -661,7 +661,7 @@ export function yardTrafficAdapter(
 	scope: RoutingScope,
 	routes: ReadonlyMap<string, YardRoute> | undefined,
 	fallback: TrafficShifter = unconfiguredTraffic(),
-	authorize?: (camp: string, freight: string, plan: string) => Promise<void>,
+	authorize?: (camp: string, build: string, plan: string) => Promise<void>,
 ): TrafficShifter {
 	async function stage(
 		route: YardRoute,
@@ -672,7 +672,7 @@ export function yardTrafficAdapter(
 		const set = await scope.desired.current(campId);
 		if (!set || set.origin === SetOrigin.ROLLBACK)
 			throw new Error("Stale traffic request.");
-		if (!observe) await authorize?.(campId, set.freightId, set.planHash);
+		if (!observe) await authorize?.(campId, set.buildId, set.planHash);
 		const stage = await requestedStage(scope, campId, planId, set, observe);
 		return {
 			...(await cutover(
@@ -683,7 +683,7 @@ export function yardTrafficAdapter(
 				false,
 				stage.percent,
 				stage,
-				authorize && (() => authorize(campId, set.freightId, set.planHash)),
+				authorize && (() => authorize(campId, set.buildId, set.planHash)),
 			)),
 			percent: stage.percent,
 		};
@@ -768,7 +768,7 @@ export async function restoreYardTraffic(
 	const receipt = () =>
 		recordYardObservation(scope.base.store, ctx, {
 			camp: campId,
-			freightId: set.freightId,
+			buildId: set.buildId,
 			setId: set.setId,
 		});
 	if (await restored()) {

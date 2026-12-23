@@ -5,10 +5,10 @@ import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
 	type ArtifactStore,
+	type BuildManifestRecord,
+	BuildManifestRecordSchema,
 	type CdContext,
 	type ContinuousDelivery,
-	type FreightManifestRecord,
-	FreightManifestRecordSchema,
 } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { MIGRATION_LABEL } from "@hobo/cd-core/promotion";
@@ -94,7 +94,7 @@ export async function packageApplication(
 ) {
 	const app = validateApplication(input);
 	const permission = await cd.authorizer.authorize(
-		"freight.record",
+		"build.record",
 		{ bindle: app.bindle, origin: "MANIFEST", declarationHash },
 		ctx,
 	);
@@ -148,8 +148,8 @@ export async function packageApplication(
 				ctx,
 			),
 		);
-	return create(FreightManifestRecordSchema, {
-		schemaVersion: "hobo.freight-manifest/v1",
+	return create(BuildManifestRecordSchema, {
+		schemaVersion: "hobo.cd.build-manifest/v1",
 		bindle: app.bindle,
 		...(app.migrationId && { labels: { [MIGRATION_LABEL]: app.migrationId } }),
 		declarationHash,
@@ -160,7 +160,7 @@ export async function packageApplication(
 export const BINDLE_DESCRIPTOR = "hobo.application.json";
 
 export async function readApplication(
-	manifest: FreightManifestRecord,
+	manifest: BuildManifestRecord,
 	store: Pick<ArtifactStore, "get">,
 ): Promise<ApplicationBundle> {
 	if (manifest.declarationHash !== declarationHash)

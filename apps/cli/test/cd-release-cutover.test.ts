@@ -66,7 +66,7 @@ it("compares 1,000 records twice, reopens the SQLite gate after promotion, holds
 		const baseline: ReleaseComparison = {
 			tenant,
 			targetId,
-			legacy: { holds: [], freight: [], camps: [] },
+			legacy: { holds: [], build: [], camps: [] },
 			revision: hash("alias"),
 			observed: hash("alias"),
 			retention: hash("expiry"),

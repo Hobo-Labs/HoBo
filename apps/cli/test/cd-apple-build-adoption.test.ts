@@ -511,7 +511,7 @@ it("routes approved internal selections through the native realizer without trea
 		const release = {
 			app: { spec, files: new Map([[spec.entry, entry]]), entry },
 			owner: "north",
-			freight: digest,
+			build: digest,
 			fence: 1n,
 			signal: host.signal,
 			write: true,

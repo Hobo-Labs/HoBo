@@ -149,7 +149,7 @@ describe("startCdServer probes", () => {
 
 	it("logs the cause and answers a generic 500 when a request fails", async () => {
 		await withServer(async (server, lines) => {
-			const response = await fetch(`${server.url}/v1/cd/freight`, {
+			const response = await fetch(`${server.url}/v1/cd/builds`, {
 				method: "POST",
 				body: new Uint8Array(4 * 1024 * 1024 + 1),
 			});

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import {
+	type BuildId,
 	CampClaimRecordSchema,
 	CampConditionType,
 	type CampId,
@@ -10,7 +11,6 @@ import {
 	type CdContext,
 	ConditionStatus,
 	type FenceToken,
-	type FreightId,
 	ReasonRecordSchema,
 	ReconcileObservationRecordSchema,
 	type ReconcilerId,
@@ -390,7 +390,6 @@ describe("the runner-host realizer as a @hobo/cd-core Realizer", () => {
 		expect(again.resources[0]?.physicalId).toBe(
 			`hobo-ci-runners/box/controller@${digestOf(PREVIOUS)}`,
 		);
-		// Another Set (newer Freight) is converged as usual.
 		const next = {
 			...realizeInput(TARGET),
 			desired: create(SetRecordSchema, { setId: "set_next", campId: BOX }),
@@ -471,11 +470,11 @@ describe("the runner-host realizer as a @hobo/cd-core Realizer", () => {
 });
 
 describe("the runner fleet's verify suite (Station side)", () => {
-	const FREIGHT = `sha256:${"f".repeat(64)}`;
+	const BUILD = `sha256:${"f".repeat(64)}`;
 	const SET = create(SetRecordSchema, {
 		setId: "set_target",
 		campId: BOX,
-		freightId: FREIGHT,
+		buildId: BUILD,
 		createdAt: "2026-11-12T10:00:00.000Z",
 	});
 	function suiteWith(
@@ -522,11 +521,7 @@ describe("the runner fleet's verify suite (Station side)", () => {
 		const run = (campId: CampId = BOX, suite = RUNNER_HOST_VERIFY_SUITE) =>
 			suiteRun(campId, suite);
 		async function suiteRun(campId: CampId, name: string) {
-			return suite.run(
-				// SAFETY: the Freight id the Set above names.
-				{ suite: name, campId, freightId: FREIGHT as FreightId },
-				ctx,
-			);
+			return suite.run({ suite: name, campId, buildId: BUILD as BuildId }, ctx);
 		}
 		return { run, others };
 	}
@@ -602,7 +597,7 @@ describe("the runner fleet's verify suite (Station side)", () => {
 		const superseded = await suiteWith({
 			set: create(SetRecordSchema, {
 				...SET,
-				freightId: `sha256:${"e".repeat(64)}`,
+				buildId: `sha256:${"e".repeat(64)}`,
 			}),
 		}).run();
 		expect(superseded.ok ? "" : superseded.reasons[0]?.code).toBe(
@@ -900,14 +895,13 @@ describe("agent run on a host whose controller is a supervised process (in-proce
 		return {
 			realizer: chosen.value,
 			host,
-			/** The runner-host row each version's Freight resolves to. */
 			sets: releases.map((release) => release.parameters),
 			digests,
 			images: releases.map((release) => release.image),
 		};
 	}
 
-	it("swaps the box worker to the release its Freight pairs with the image, by the release's own digest", async () => {
+	it("swaps the box worker to the release its build pairs with the image, by the release's own digest", async () => {
 		const { realizer, host, sets, digests, images } = await processAgent();
 		const [v1, v2] = sets;
 		const [d1, d2] = digests;

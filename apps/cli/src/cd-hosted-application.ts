@@ -85,7 +85,7 @@ export async function publishHosted(
 	release: MachineRelease,
 	host: Hosting,
 ) {
-	const { app, write, signal, freight } = release;
+	const { app, write, signal, build } = release;
 	const { kind, arch, platform } = app.spec;
 	if (host.environment !== "candidate")
 		throw new Error("Hosted application delivery requires a candidate Camp.");
@@ -151,7 +151,7 @@ export async function publishHosted(
 			throw new Error("Observed artifact differs from the release.");
 		return true;
 	}
-	const name = `${target.name}-${freight.slice(7, 23)}`;
+	const name = `${target.name}-${build.slice(7, 23)}`;
 	if (target.type === "aws-lambda") {
 		const image = text(app.entry).trim();
 		const pinned =
@@ -244,7 +244,7 @@ export async function publishHosted(
 		}).get(NETLIFY_STATIC_DEPLOY_PRODUCT_ID);
 		return deliver(
 			resolver,
-			{ siteId: target.siteId, files, operationId: freight },
+			{ siteId: target.siteId, files, operationId: build },
 			expected,
 			"web",
 		);
@@ -259,7 +259,7 @@ export async function publishHosted(
 			name: target.name,
 			projectId: target.projectId,
 			files,
-			operationId: freight,
+			operationId: build,
 		},
 		expected,
 		"web",

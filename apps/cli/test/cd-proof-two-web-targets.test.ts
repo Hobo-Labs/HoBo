@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CdContext } from "@hobo/cd-core";
 import { createArtifactStore, sha256Digest } from "@hobo/cd-core/artifacts";
-import { parseRelease } from "@hobo/cd-core/freight";
+import { parseRelease } from "@hobo/cd-core/builds";
 import {
 	fileIndexDigest,
 	normalizeApplicationRelease,
@@ -215,14 +215,14 @@ describe("two web destinations on a loopback machine and fixture provider transp
 				files: [...files.keys()],
 			});
 			const app = { entry, files, spec };
-			const freight = hash(version);
+			const build = hash(version);
 			const grant = await registry.grant(
 				app,
-				freight,
+				build,
 				hash(`release${version}`),
 				"web",
 			);
-			return { app, freight, grant };
+			return { app, build, grant };
 		};
 		const first = await make("1");
 		const next = await make("2");
@@ -247,7 +247,7 @@ describe("two web destinations on a loopback machine and fixture provider transp
 					owner,
 					fence,
 					app: version.app,
-					freight: version.freight,
+					build: version.build,
 					signal: stop.signal,
 					write: true,
 				},
@@ -282,7 +282,7 @@ describe("two web destinations on a loopback machine and fixture provider transp
 		}
 		const asset = await get("/assets/a%20%2B%20b.png?v=1");
 		expect(asset.headers.get("content-type")).toBe("image/png");
-		expect(asset.headers.get("x-hobo-freight")).toBe(first.freight);
+		expect(asset.headers.get("x-hobo-build")).toBe(first.build);
 		expect(Buffer.from(await asset.arrayBuffer())).toEqual(
 			Buffer.from([255, 28, 0]),
 		);
@@ -312,7 +312,7 @@ describe("two web destinations on a loopback machine and fixture provider transp
 			"interrupted",
 		);
 		expect(await (await get("/")).text()).toBe("web-2");
-		expect(await status(`/${first.freight.slice(7)}/index.html`)).toBe(404);
+		expect(await status(`/${first.build.slice(7)}/index.html`)).toBe(404);
 		const original = server.origin;
 		stop.abort();
 		await expect(get("/")).rejects.toThrow();
@@ -324,8 +324,8 @@ describe("two web destinations on a loopback machine and fixture provider transp
 			stop.signal,
 			now,
 		);
-		expect((await get("/healthz")).headers.get("x-hobo-freight")).toBe(
-			next.freight,
+		expect((await get("/healthz")).headers.get("x-hobo-build")).toBe(
+			next.build,
 		);
 		await save(first.grant);
 		expect(await status("/")).toBe(503);
@@ -449,7 +449,7 @@ describe("two web destinations on a loopback machine and fixture provider transp
 				id,
 				member,
 				bundle,
-				freight: result.value.freightId,
+				build: result.value.buildId,
 				releaseId: result.value.releaseId,
 			};
 		};
@@ -461,7 +461,7 @@ describe("two web destinations on a loopback machine and fixture provider transp
 				{
 					owner,
 					app: web.bundle,
-					freight: web.freight,
+					build: web.build,
 					fence: ++fence,
 					write: true,
 					signal: new AbortController().signal,
@@ -469,7 +469,7 @@ describe("two web destinations on a loopback machine and fixture provider transp
 			);
 		const stable = await prep("stable", 3);
 		const approve = async (web: Web) =>
-			registry.grant(web.bundle, web.freight, web.releaseId, web.member.key);
+			registry.grant(web.bundle, web.build, web.releaseId, web.member.key);
 		const initial = await approve(stable);
 		const save = (...rows: (typeof initial)[]) =>
 			writeFile(registry.file, JSON.stringify(rows), { mode: 0o600 });
@@ -569,16 +569,16 @@ describe("two web destinations on a loopback machine and fixture provider transp
 			const local = await get("healthz", false);
 			const hosted = await get("healthz", true);
 			expect([local.status, hosted.status]).toEqual([200, 503]);
-			expect(local.headers.get("x-hobo-freight")).toBe(candidate.freight);
+			expect(local.headers.get("x-hobo-build")).toBe(candidate.build);
 			expect((await publish(stable, candidate.id)).observedVersion).toBe(
 				"stable",
 			);
 			remote.state.failed = false;
 			expect((await get("healthz", true)).status).toBe(200);
-			expect((await machine()).active?.freight).toBe(candidate.freight);
+			expect((await machine()).active?.build).toBe(candidate.build);
 			expect(await activate(stable)).toBe(true);
-			expect((await get("healthz", false)).headers.get("x-hobo-freight")).toBe(
-				stable.freight,
+			expect((await get("healthz", false)).headers.get("x-hobo-build")).toBe(
+				stable.build,
 			);
 			expect(remote.writes).toHaveLength(cycle * 2);
 		}

@@ -34,7 +34,7 @@ const file = z.strictObject({
 	executable: z.boolean(),
 });
 const pointer = z.strictObject({
-	freight: digest,
+	build: digest,
 	entry: z.string().min(1),
 	files: z.array(file).min(1).max(254).optional(),
 });
@@ -55,7 +55,7 @@ export function machineOwner(tenant: string, camp: string, bindle: string) {
 
 export function machinePointer(
 	root: string,
-	freight: string,
+	build: string,
 	app: ApplicationBundle,
 ): Pointer {
 	const spec = validateApplication(app.spec);
@@ -78,8 +78,8 @@ export function machinePointer(
 	)
 		throw new Error("Invalid machine package.");
 	return pointer.parse({
-		freight,
-		entry: join(root, freight.slice(7), spec.entry),
+		build,
+		entry: join(root, build.slice(7), spec.entry),
 		files: entries,
 	});
 }
@@ -247,7 +247,7 @@ export async function intact(
 	item: Pointer,
 	content?: Map<string, Uint8Array>,
 ) {
-	const directory = join(root, item.freight.slice(7));
+	const directory = join(root, item.build.slice(7));
 	if (!item.files?.some((f) => join(directory, f.path) === item.entry))
 		throw new Error("Missing verified predecessor index.");
 	await verify(directory, item.files, content);
@@ -275,7 +275,7 @@ export async function stage(
 	app: ApplicationBundle,
 	budget: number | undefined,
 ) {
-	const directory = join(root, item.freight.slice(7));
+	const directory = join(root, item.build.slice(7));
 	if (await exists(directory)) return intact(root, item);
 	if (!item.files) throw new Error("Missing machine index.");
 	await checkMachineCapacity(root, item.files, budget);
@@ -310,9 +310,9 @@ export async function collect(
 ) {
 	const live = new Set([
 		...holds,
-		saved.active?.freight,
-		saved.predecessor?.freight,
-		saved.recovery?.freight,
+		saved.active?.build,
+		saved.predecessor?.build,
+		saved.recovery?.build,
 	]);
 	const installed = [];
 	for (const id of saved.installed ?? []) {

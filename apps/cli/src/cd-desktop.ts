@@ -63,7 +63,7 @@ const metadata = z.strictObject({
 	arch: z.enum(["x64", "arm64", "universal"]),
 	version: z.string(),
 	sequence: z.number().int().positive().safe(),
-	freight: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
+	build: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
 	file: z
 		.string()
 		.regex(/^[a-f0-9]{64}\.(?:msi|exe|pkg|dmg|AppImage|deb|rpm)$/u),
@@ -173,7 +173,7 @@ export async function publishDesktop(
 		arch: spec.arch,
 		version: spec.version,
 		sequence: target.sequence,
-		freight: release.freight,
+		build: release.build,
 		file: `${digest.slice(7)}.${suffix}`,
 		digest,
 	});
@@ -299,7 +299,7 @@ export async function applyDesktopUpdate(
 		next.platform !== spec.platform ||
 		next.arch !== spec.arch ||
 		next.sequence !== targetSequence ||
-		next.freight !== release.freight ||
+		next.build !== release.build ||
 		next.digest !== sha256Digest(entry) ||
 		next.file !== `${next.digest.slice(7)}.${suffix}` ||
 		!spec.entry.endsWith(`.${suffix}`)

@@ -6,18 +6,18 @@ import { create, toJsonString } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
 	ArtifactRefSchema,
+	BuildOrigin,
 	CD_DEFAULTS,
-	FreightOrigin,
 	ReleaseRecordSchema,
 } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
 import { canonicalJson } from "@hobo/cd-core/boundary";
-import { projectReleaseUpgrade } from "@hobo/cd-core/compose";
 import {
 	parseRelease,
 	ReleaseBindingRecordSchema,
 	releaseId,
-} from "@hobo/cd-core/freight";
+} from "@hobo/cd-core/builds";
+import { projectReleaseUpgrade } from "@hobo/cd-core/compose";
 import {
 	fileIndexDigest,
 	normalizeApplicationRelease,
@@ -56,7 +56,7 @@ function member(key: string, version: string) {
 		evidence,
 		proof: sha256Digest(evidence),
 		content,
-		freightId: "",
+		buildId: "",
 		descriptor: {
 			key,
 			version,
@@ -127,7 +127,7 @@ function releaseFixture() {
 					};
 			},
 			async authorize(scope) {
-				const v = members.find((m) => m.freightId === scope.freightId);
+				const v = members.find((m) => m.buildId === scope.buildId);
 				if (v && scope.releaseId === id && scope.origin === origin)
 					return {
 						mode: "mirror",
@@ -163,17 +163,17 @@ function releaseFixture() {
 				},
 				ctx,
 			);
-			const { manifest, freightId } = prepared.value;
-			v.freightId = freightId;
-			const freight = await cd.freight.record(
-				{ manifest, origin: FreightOrigin.SOURCE_DISCOVERY },
+			const { manifest, buildId } = prepared.value;
+			v.buildId = buildId;
+			const build = await cd.build.record(
+				{ manifest, origin: BuildOrigin.SOURCE_DISCOVERY },
 				ctx,
 			);
-			if (!freight.ok) throw new Error(JSON.stringify(freight.reasons));
+			if (!build.ok) throw new Error(JSON.stringify(build.reasons));
 			bindings.push(
 				create(ReleaseBindingRecordSchema, {
 					key: v.key,
-					freightId,
+					buildId,
 					evidenceRefs: [v.proof],
 				}),
 			);
@@ -221,13 +221,13 @@ async function prepareGraph(context: TestContext) {
 	const live = campIdOf("south", "production");
 	const grants = JSON.stringify(
 		[
-			["north", "jade", source, first.freightId],
-			["south", "oak", live, second.freightId],
-		].map(([yard, provider, camp, freight]) => ({
+			["north", "jade", source, first.buildId],
+			["south", "oak", live, second.buildId],
+		].map(([yard, provider, camp, build]) => ({
 			tenant,
 			camp,
 			bindle: app,
-			allowed: [freight],
+			allowed: [build],
 			delivery: {
 				type: "yard",
 				yard,
@@ -367,8 +367,8 @@ async function prepareGraph(context: TestContext) {
 	const projection = await projectReleaseUpgrade({
 		tenant,
 		store: runtime.store,
-		async resolve(freight) {
-			const v = members.find((r) => r.freightId === freight.freightId);
+		async resolve(build) {
+			const v = members.find((r) => r.buildId === build.buildId);
 			if (v)
 				return {
 					release: toJsonString(ReleaseRecordSchema, release),
@@ -381,11 +381,11 @@ async function prepareGraph(context: TestContext) {
 		},
 	});
 	if (!projection.ok) throw new Error(JSON.stringify(projection.reasons));
-	const { camps, freight, holds } = projection.value;
+	const { camps, build, holds } = projection.value;
 	const enable = releaseGates(
 		runtime,
 		controller.cutover,
-		planIdentity({ camps, freight, holds }),
+		planIdentity({ camps, build, holds }),
 	);
 	for (const row of steps)
 		await enable(
@@ -420,7 +420,7 @@ async function prepareGraph(context: TestContext) {
 		desired: [{ rolloutStatus: "PENDING" }],
 	});
 	expect(writes).toMatchObject([
-		{ physicalId: "north-web", freight: first.freightId },
+		{ physicalId: "north-web", build: first.buildId },
 	]);
 	expect(site.posts).toBe(0);
 	clock += CD_DEFAULTS.verificationWindowMs;
@@ -458,7 +458,7 @@ beforeEach(async function resumeAndAdvanceSouth() {
 	});
 	expect(writes).toMatchObject([
 		{},
-		{ physicalId: "south-web", freight: second.freightId },
+		{ physicalId: "south-web", build: second.buildId },
 	]);
 	expect(site.posts).toBe(0);
 }, 90000);
