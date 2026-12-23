@@ -213,6 +213,7 @@ function addProvider(seeds: Set<string>, id: string) {
 	switch (id) {
 		case "aws-emulator":
 			seeds.add("@hobo/yard-aws");
+			seeds.add("@hobo/service-emulators");
 			seeds.add("@hobo/economics-dispatcher");
 			break;
 		case "cloudflare-container":
@@ -324,6 +325,7 @@ export function verificationInstallDirs(
 			case "cloudflare-workerd":
 				addProvider(seeds, id);
 				break;
+			case "cli-postgres":
 			case "release-integration":
 				seeds.add("@hobo/cli");
 				break;

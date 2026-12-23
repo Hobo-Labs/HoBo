@@ -153,20 +153,20 @@ export function gatewayControls(
 		for (const name of [
 			"primary",
 			"limit",
-			"rule",
+			"prefer",
 			...providers.map((p) => p.tag),
 		])
 			params.delete(name);
 		if (!active) return;
 		params.set("limit", limit.value);
 		params.set("primary", primary);
-		params.set("rule", policy);
+		params.set("prefer", policy);
 		for (const p of providers) params.set(p.tag, selected[p.tag] ?? p.initial);
 	}
 	function restore(params: URLSearchParams) {
 		primary = preferred(params.get("primary") ?? "").tag;
-		const rule = params.get("rule");
-		if (rule === "only" || rule === "economy") policy = rule;
+		const prefer = params.get("prefer");
+		if (prefer === "only" || prefer === "economy") policy = prefer;
 		if (params.has("limit")) limit.value = params.get("limit") ?? "";
 		for (const p of providers) {
 			const id = params.get(p.tag);

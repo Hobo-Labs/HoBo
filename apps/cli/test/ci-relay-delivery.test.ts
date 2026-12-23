@@ -22,7 +22,7 @@ import { compileProjectManifest } from "@hobo/commands";
 import { capability, type HttpTransport } from "@hobo/core";
 import { repoPath } from "@hobo/repo-root";
 import type { Yard } from "@hobo/yards";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	type DeliveryModule,
 	loadDeliveryFile,
@@ -552,7 +552,7 @@ describe("deliverRelay: HoBo's relay delivered by @hobo/cd-core", () => {
 		expect(outcome.ok).toBe(false);
 		if (outcome.ok) return;
 		expect(outcome.report?.reasons.map((reason) => reason.code)).toContain(
-			"compose-suite-unconfigured",
+			"promotion-suite-unsupported",
 		);
 		expect(h.deployed).toEqual([]);
 		expect(finalized).toEqual([]);
@@ -927,6 +927,7 @@ describe("deliverRelay: HoBo's relay delivered by @hobo/cd-core", () => {
 	}, 60_000);
 
 	it("keeps a pending deployment in flight past the wait budget", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		const h = await harness();
 		let markStarted = () => {};
 		const started = new Promise<void>((resolve) => {
@@ -963,10 +964,11 @@ describe("deliverRelay: HoBo's relay delivered by @hobo/cd-core", () => {
 		try {
 			await started;
 			h.clock.now += 25_000;
-			await new Promise((resolve) => setTimeout(resolve, 100));
+			await vi.advanceTimersByTimeAsync(25_000);
 			expect(returned).toBe(false);
 			expect(calls).toBe(1);
 		} finally {
+			vi.useRealTimers();
 			complete();
 		}
 		const outcome = await delivery;

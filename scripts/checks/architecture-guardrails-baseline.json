@@ -1,10 +1,38 @@
 {
-	"missing-parse-derived-type": [
-		"packages/internal/providers/cloud/defaults"
-	],
 	"missing-event-architecture": [
 		"packages/internal/fleet/nats",
-		"packages/internal/core/commands",
 		"packages/internal/runtime/wit"
+	],
+	"parallel-proto-record-type": [
+		"packages/internal/core/bindles",
+		"packages/internal/core/claims",
+		"packages/internal/core/stations",
+		"packages/internal/core/trails",
+		"packages/internal/core/yards",
+		"packages/internal/data/events",
+		"packages/internal/identity/auth-adapter-contract",
+		"packages/internal/identity/auth-md",
+		"packages/internal/manifest/bindings",
+		"packages/internal/manifest/matrix",
+		"packages/internal/manifest/profiles",
+		"packages/internal/manifest/request",
+		"packages/internal/providers/agents/acp",
+		"packages/internal/providers/bindles/convex",
+		"packages/internal/providers/cloud/lakebed",
+		"packages/internal/providers/cloud/netlify",
+		"packages/internal/providers/cloud/vercel",
+		"packages/internal/providers/data/drizzle",
+		"packages/internal/providers/data/planetscale",
+		"packages/internal/providers/identity/better-auth-contract",
+		"packages/internal/providers/identity/better-auth",
+		"packages/internal/providers/packs/better-auth",
+		"packages/internal/providers/packs/framework",
+		"packages/internal/providers/runners/boat",
+		"packages/internal/providers/runners/depot",
+		"packages/internal/providers/runners/github",
+		"packages/internal/providers/runtime/effect-cluster",
+		"packages/internal/runtime/local",
+		"packages/internal/testing/conformance",
+		"packages/internal/testing/core"
 	]
 }

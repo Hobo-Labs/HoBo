@@ -68,16 +68,29 @@ Nod.
 | Usage sharing | Off. HoBo sets `NOD_ANALYTICS_ENABLED=false`. | On for new owners. |
 | Conversation traces | Off. HoBo leaves `NOD_TRACES_URL` empty. | Off for new owners. |
 
-You can skip email, calendar and contacts during onboarding. To review
-Nod’s choices, open **Settings → Privacy & data**. The usage switch there can
-read on in this edition, but the server setting still stops the data.
-Nod documents that returning owners keep their saved choices.
+Onboarding asks only for email. Choose **Continue without email** to skip it.
+It does not ask for calendar or contacts. To review Nod’s choices, open
+**Settings → Privacy & data**. **Share usage data** reads on for a new owner in
+this edition, but the server setting still stops the data. There is no switch
+for conversation traces, and the server refuses a request to turn them on.
 
 The Nod defaults come from its [privacy guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/trust/privacy.md)
 and [server operations guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/deploy/server-operations.md)
-at the pinned revision, read on December 23, 2026. HoBo has not yet confirmed
-them, returning owners’ choices or declining access on an installed Nod.
-Treat the defaults of any other revision as unknown until you read its guide.
+at the pinned revision, read on December 23, 2026. HoBo checked them that day
+on one real installation of this edition, in a browser and in Nod’s database,
+while recording the Nod server’s network traffic:
+
+| Check | Result |
+| --- | --- |
+| New owner | Usage sharing was saved as on and traces as off. |
+| HoBo’s settings | Through onboarding, a chat and two restarts, the server looked up and contacted only this edition’s own services. |
+| The same Nod image with its own defaults, on a sealed network | It tried to reach PostHog, Nod’s usage service. With a trace token and traces switched on, it also tried to reach n8n. |
+| Returning owner | Usage sharing stayed off, and later on, after `hobo down` and `hobo up`. Onboarding did not repeat and the chat was still there. |
+| Skipping email | No account was connected and no message was sent or queued for sending. |
+
+The check used a local file in place of an owner store and skipped HoBo
+sign-in, so it does not cover those two steps. Treat the defaults of any other
+revision as unknown until you read its guide.
 
 ## Start the assistant
 
@@ -127,10 +140,16 @@ builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
    creates the owner entries on first deployment and waits for readiness.
    Recheck the files and repeat preparation if the approved assets change.
 
+   `hobo up` and `hobo down` ask you to [sign in to HoBo](../../apps/cli/README.md#choose-a-sign-in-provider)
+   and need internet access for it, even though Nod runs locally. Without a
+   saved profile, approve the GitHub code each time. `hobo doctor` needs no
+   sign-in.
+
 4. Open [Nod on this computer](http://127.0.0.1:4312/). Copy the value of
    the printed sign-in entry from your owner store into Nod’s access form.
-   Keep it out of chat and the terminal. Finish onboarding with the local
-   **Qwen3.5-2B** model. You can skip connecting accounts.
+   Keep it out of chat and the terminal. Finish onboarding without connecting
+   an account. The local **Qwen3.5-2B** model is already selected, so Nod does
+   not ask you to choose one.
 5. Ask “Which meeting is earlier, Friday at 4 pm or Friday at 2 pm?”
    Expect 2 pm. Reload the page and check that the conversation persists.
    The first answer can take several minutes on CPU. This small model can make
@@ -256,8 +275,9 @@ backup by the SHA-256 of its archive. From `examples/nod`:
 | `node src/retained.mts forget --store <dir> --bundle <id>` | Deletes a bundle. Refuses while a backup needs it. |
 | `node src/retained.mts clean --store <dir>` | Deletes files left by an interrupted run. |
 
-`list` and `verify` also work on a store mounted read-only. HoBo does not find backups for you. A bundle without a recorded backup can
-be deleted with `forget`. Include the store in your own backups.
+`list` and `verify` also work on a store mounted read-only. HoBo does not find
+backups for you. A bundle without a recorded backup can be deleted with
+`forget`. Include the store in your own backups.
 
 ## What runs locally
 
@@ -326,6 +346,35 @@ owner session or verify the model. An unexpected response is degraded.
 An unreachable listener is unknown because the probe cannot tell whether
 the installation is paused, starting or unavailable.
 
+### Show Nod on the operations page
+
+`localNodObserver` in `src/application.mts` turns local evidence into the
+observation that the [operations page](../../packages/internal/ui/control-api/README.md#deployment-console)
+shows an owner. It reads the sign-in challenge, the health of the eight
+containers and, when you pass `dataPath`, the disk that holds the data. It never
+opens a conversation and never starts, stops or restarts a service.
+
+```ts
+import { localNodObserver, readContainers } from "./src/application.mts";
+
+const observer = localNodObserver({
+  scope,
+  dataPath: "/var/lib/docker",
+  containers: (signal) => readContainers(composeProject, signal),
+});
+```
+
+Use the deployment's own `scope` and the Compose project that runs Nod.
+`readContainers` asks the same Docker socket as `hobo up`. An empty list means
+Nod is stopped, as after `hobo down`, unless its address still answers. The
+revision comes from the running server image. `dataPath` must be readable by
+this process. If it is not, the page shows the disk as unknown. Set
+`confirmedByOwner` only after the owner says they signed in and received a
+reply. Until then both stay unknown. A missing container list, disk, cost,
+update or backup result also stays unknown. The host that serves the page must
+authenticate the owner and supply the retry, pause and resume effects. This
+example does not include that host.
+
 ## Prove a real conversation in the browser
 
 The acceptance harness opens the installed Nod in Chromium and grades one
@@ -389,22 +438,178 @@ evidence. The simulated runs in `test/acceptance.test.ts` exercise the harness
 and grader without Nod or a model, and never qualify. No accepted set of three
 runs has been recorded yet.
 
-## Record reachability during a server move
+## Move Nod to another server
 
-For an approved move, keep the source offline and available for recovery
-while you verify the restored installation. Use the
-[upstream server procedure](https://nod.n8n.io/docs/deploy/server-operations/).
-Record both host versions, verified archive size and checksum, Vault
-readability, workspace checksums, and which scheduler owns the schedule.
+You can move a Nod server that was installed on Linux from the
+[upstream self-hosted bundle](https://nod.n8n.io/docs/deploy/self-host/) with
+its own Postgres. An assistant started with `hobo up` cannot move this way,
+because the upstream backup needs keys that stay in your owner store. HoBo
+checks the facts you collect and reports what happened. It does not copy
+data, change DNS or connect to either host. You run the move yourself with
+the [upstream backup and restore steps](https://nod.n8n.io/docs/deploy/server-operations/).
 
-From a third machine, observe the owner-facing route before, during and
-after cutover. Record elapsed milliseconds and `reachable` or
-`unreachable` on each line, for example `1000,reachable`. Keep hostnames,
-account identifiers and conversation samples out of the probe file.
-Run `node examples/nod/src/move-evidence.mts probes.csv` to summarize it
-offline. The command brackets one observed outage using adjacent successful
-probes. Incomplete or multiple interruptions are reported separately. No
-failed probes means none were observed between the sampled start and end.
+Run the commands below from `examples/nod` in a checkout that is
+[installed and built](#start-the-assistant).
+
+### Check the move first
+
+Write what you know about the move to `facts.json`:
+
+```json
+{
+  "source": {
+    "id": "old-host",
+    "microsPerHour": 7000,
+    "owner": "verified",
+    "installation": "self-hosted",
+    "database": "bundled",
+    "revision": "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5",
+    "volumeBytes": {
+      "postgres-data": 400000000,
+      "server-data": 300000000,
+      "workspace-data": 200000000,
+      "workspace-tools": 100000000,
+      "browser-data": 50000000
+    }
+  },
+  "destination": {
+    "id": "new-host",
+    "microsPerHour": 9000,
+    "freshInstallation": true,
+    "requirementsChecked": true,
+    "bundleRevision": "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5",
+    "availableBytes": 50000000000
+  },
+  "backup": {
+    "revision": "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5",
+    "digest": "sha256:<hex>",
+    "fileBytes": {
+      "postgres.dump": 200000000,
+      "server-data.tar.gz": 150000000,
+      "workspace-data.tar.gz": 120000000,
+      "workspace-tools.tar.gz": 80000000,
+      "browser-data.tar.gz": 50000000
+    },
+    "restoreVerified": true
+  },
+  "route": {
+    "digest": "sha256:<hex>",
+    "domainVerified": true,
+    "dnsTtlMs": 60000
+  },
+  "limits": {
+    "approvedDowntimeMs": 1800000,
+    "maintenanceWindowMs": 3600000,
+    "overlapMs": 86400000,
+    "budgetMicros": 1000000,
+    "egressMicrosPerGB": 0
+  }
+}
+```
+
+- Prices are in millionths of a dollar. `egressMicrosPerGB` is what the old
+  host charges to send data out.
+- `overlapMs` is how long you pay for both hosts. The cost counts both.
+- `backup.digest` is the checksum of your encrypted backup archive.
+  `route.digest` is the checksum of your saved DNS records.
+- `backup.fileBytes` holds the size of each file in that backup. These are the
+  bytes you send, so they set the transfer cost.
+- Measure `availableBytes` after you prepare the images on the new host. The
+  encrypted archive, the unpacked backup and the restored volumes all have to
+  fit.
+- Keep `dnsTtlMs` below the approved downtime. Until it expires, some visitors
+  still reach the stopped server.
+- Set `owner` to `verified` only after the owner signs in to the source and
+  agrees to the move.
+- Use `null` for a price, volume size, free space, revision, backup, route or
+  approved downtime you do not have yet. Use `unknown` for an installation or
+  database you have not checked.
+- Use made-up host names. Leave addresses, tokens and database addresses out.
+  Extra fields are refused.
+
+Run `pnpm run move:assess facts.json`. It reads that one file and prints
+whether the move is ready, with an instruction for each blocker. It exits with
+an error code until nothing blocks the move. It refuses these sources:
+
+| Source | What to do |
+| --- | --- |
+| The owner has not confirmed the move | Ask the owner to sign in and confirm. Copy nothing before that. |
+| An assistant started with `hobo up` | Keep it running where it is. |
+| Data only in the desktop app | Install a server separately. Connecting the app to a server does not move its data. |
+| An external database | Plan the move by hand with your database provider's backup. |
+| Another Nod revision | Upgrade a separate copy first, as described [below](#review-an-upgrade-on-an-isolated-host). |
+
+Have the owner approve the printed plan `digest`. Any change to the facts
+gives a new digest that needs a new approval. The one exception is the final
+backup below. It replaces the test backup, so its checksum always differs. If
+its files are larger, run the check again before you copy it. Stop the move if
+the cost or disk space no longer fits.
+
+### Measure the move
+
+On the old server, make the final backup in this order:
+
+1. Run `docker compose stop server browser workspace`. Postgres has to keep
+   running for the backup.
+2. Run the upstream `backup.sh`. It restarts only what was running before, so
+   Nod stays stopped.
+3. Run `docker compose stop` and keep the old server stopped. Two running
+   copies would run the same schedules twice.
+
+Do not delete anything on the old host. You need it to recover.
+
+From a third machine, check Nod's address before, during and after the move.
+Write one line per check to `probes.csv` with the elapsed milliseconds and
+`reachable` or `unreachable`, for example `1000,reachable`. Record the rest in
+`record.json`:
+
+```json
+{
+  "approvedDowntimeMs": 1800000,
+  "transferredBytes": 600000000,
+  "writes": {
+    "acknowledged": ["sha256:<hex>", "sha256:<hex>"],
+    "readBack": ["sha256:<hex>", "sha256:<hex>"]
+  },
+  "workspace": { "source": "sha256:<hex>", "destination": "sha256:<hex>" },
+  "vaultReadable": true,
+  "activeSchedulers": 1,
+  "actions": { "due": ["reminder-1"], "ran": ["reminder-1"] },
+  "overlap": {
+    "elapsedMs": 86400000,
+    "sourceMicrosPerHour": 7000,
+    "destinationMicrosPerHour": 9000
+  }
+}
+```
+
+- `writes.acknowledged` holds the checksum of each test record Nod confirmed,
+  oldest first. Give each record different text. `writes.readBack` holds the
+  checksums of the records you found on the new server.
+- `workspace` holds one checksum of all workspace files on each host.
+- `actions.due` lists the scheduled actions that should have run during the
+  move, and `actions.ran` lists what did run. List an action once for each
+  time, so an hourly action due twice appears twice.
+- Use `null` for any top-level value, or either hourly price, that you did not
+  measure. Keep names and conversations out of both files.
+
+Run `pnpm run move:report probes.csv record.json`. The report gives the time
+Nod was unreachable, the bytes transferred, the last committed change, missed
+actions and the cost of running both hosts.
+
+| Verdict | Meaning |
+| --- | --- |
+| `passed` | Everything was measured and nothing failed. Missed actions are listed but do not fail the move. |
+| `failed` | A confirmed write is missing, the downtime may exceed the approved limit, workspace files differ, the Vault cannot be read, an action ran more often than it was due, or the number of running schedulers is not one. |
+| `incomplete` | Nothing failed, but the values under `unmeasured` are `unknown`. |
+
+Downtime has a lower and an upper bound, because Nod can stop or return
+between two checks. Check more often to bring them closer. Several outages are
+added together. If no check failed, the downtime is `unknown`, because a
+short outage could fall between two checks.
+
+No move between two real hosts has been recorded yet. The tests use synthetic
+records.
 
 ### Review an interrupted move
 
@@ -421,6 +626,73 @@ return. After a destination write, recover from the copy verified against
 the latest committed record. Missing evidence holds the decision. Review
 the output with the owner before opening one writer and scheduler. The
 command neither changes DNS nor touches either installation.
+
+| What you know | What the command prints | What to do |
+| --- | --- | --- |
+| A writer or scheduler may still be running | `writers-not-fenced` | Stop Nod on both hosts, then review again. |
+| You cannot name the last confirmed record | `last-commit-unverified` | Stop. Find the last record Nod confirmed before you open either copy. |
+| The new server failed its TLS or readiness check, took no write, and the old copy matches the last record | `review-source-return` | Restore the old route and start only the old server. |
+| The new server took a write and its copy matches the last record | `review-destination-recovery` | Keep the old server stopped. Repair the new server, or back it up and restore that backup on a fresh installation. |
+| The new server took a write and its copy does not match, or you cannot tell whether it took one | `writer-or-snapshot-state-unverified` | Stop. See below. |
+| You cannot reach one of the hosts | Do not run it | Change nothing. Get access back, then review again from the start. |
+
+**Stop when the state is unknown.** If no copy matches the last confirmed
+record, keep both servers stopped and both copies and every backup in place.
+Do not change DNS, restore over a copy or start Nod to have a look, because
+starting it can run schedules and write. The owner has to compare the copies
+and decide which records to keep. If a recovery is interrupted, keep Nod
+stopped and review again. The decision depends only on the evidence, so the
+same evidence gives the same answer.
+
+Recovery cannot undo what Nod already did elsewhere, such as a message it
+sent. Give the owner the list of actions that ran.
+
+**Costs continue until you stop them.** An aborted move leaves you paying for
+both hosts, at the sum of their hourly prices, plus stored backups and any
+charge for sending data again. Nothing here removes a host for you. Stopping
+Nod does not stop the host charge. Delete a host only after the recovered
+copy is verified and backed up and the owner agrees.
+
+### Rehearse a failed move
+
+Run `pnpm run move:rehearse` to see these decisions carried out on made-up
+data in a temporary folder. It needs no server, contacts nothing and removes
+the folder at the end.
+
+| Case | What happens |
+| --- | --- |
+| `failed-readiness` | The new copy fails its check before the switch. The old copy opens again with every record. |
+| `failed-after-write` | The new copy takes a write and then fails. A fresh copy is made from it. The old copy is started by mistake, and the rehearsal's own write lock refuses its writes. A real Nod has no such lock. |
+| `interrupted-recovery` | Recovery stops while the fresh copy is compared, then again at the last check before the switch, and finishes on the third try. |
+| `operator-access-lost` | Recovery holds and changes no file until access returns. |
+| `unknown-state` | The new copy has lost its last record. Every copy stays closed. |
+
+For each case, the JSON output lists the checksum and last record of every
+copy before and after, the decision, the record verified before a copy
+reopened, the outage, the cost of running both hosts, what they still cost
+per hour and a trace of the steps. It holds no record text, file paths or addresses, so you can share it.
+The command exits with an error code if a case ends differently.
+
+The clock and prices are simulated, so the outage and cost show how they are
+counted and do not predict your move. The rehearsal has no Vault, TLS or DNS,
+and an interruption is a failed step, not a half-written copy or a killed
+process.
+
+**A real Nod behaves differently in three ways.** These were seen with the
+pinned Nod version, moving made-up data between separate installations on one
+machine:
+
+- Nod does not know it has been replaced. An old copy that is started again
+  accepts writes and can run its schedules. Only keeping it stopped prevents
+  that.
+- `backup.sh` starts again whatever was running before it. Stop the `server`
+  service first, or the old copy reopens when the backup ends.
+- An interrupted `backup.sh` leaves no `complete` file, and `restore.sh`
+  refuses that backup. After an interrupted `restore.sh`, use a fresh checkout
+  and a new project name. Keep the unfinished one until the recovery is
+  verified.
+
+A return between two real hosts has not been recorded yet.
 
 ## Review an upgrade on an isolated host
 
@@ -470,7 +742,15 @@ owner confirmation when Nod has no signal. Do not record the conversation.
 Each event contains only its name and elapsed milliseconds. `model-declared`
 also has the choice: `plan`, `api`, `local` or `none`. Its time starts when the
 model step opens, and it never counts as a reviewed attempt. Only the last
-choice in an attempt counts. Deployment time
+choice in an attempt counts.
+
+The reducer checks every event in every attempt, including those after an
+attempt ends or a reply succeeds. It refuses the whole trace if it finds any
+other field, and names the field without repeating its value. It withholds a
+field name that is not one short plain word, because the name could hold
+content. Only a repeat of the same final event may follow the end of an attempt.
+
+Deployment time
 ends at server readiness. Report the wait between readiness and owner access
 separately. Treat an unfinished trace as abandoned when the observation
 window closes. Keep retries together for one observation session so only the
@@ -478,7 +758,9 @@ first successful reply counts. Keep counts of terminal commands and
 configuration-file edits separately. Both need to be zero to meet both
 requirements.
 
-Start with five consenting first-time owners in a formative round. After
+Start with five consenting first-time owners in a formative round. This round
+follows real installations and is separate from the
+[offer comprehension study](study/README.md). After
 addressing its findings, run a separate pilot with ten consenting first-time
 owners. Report how many reached a reply out of consenting owners who confirmed
 the review, including those who abandoned or failed. Also report attempts and
@@ -497,7 +779,18 @@ counts by exclusion reason separately. Record elapsed milliseconds from the
 original approval through retries. Use null for unreached stages. Record the
 time from first visit to approval separately. For a reply that required help,
 use `coached` even if the result was useful. Keep names, prompts, responses
-and credentials out of observations.
+and credentials out of observations. The report refuses an observation with any
+other field, and names the field without repeating its value.
+
+The ten-minute target uses the pilot clock. It starts at the original approval
+and keeps running through retries. The first-use reducer times only the
+successful attempt, so do not use its total for this target.
+
+If an owner withdraws, discard their data and give the slot to a new consenting
+owner. Pass the cohort's `withdrawals` count and `criticalIncident` flag as the
+second argument. The report states the number of withdrawals and nothing else
+about them. Set the flag if any critical incident is unresolved, so the pilot
+still halts after the affected owner withdraws.
 
 Stop immediately on cross-owner exposure, unauthorized spending or unresolved
 data loss. Mark the critical incident and record remediation before resuming.

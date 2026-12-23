@@ -1,4 +1,3 @@
-import type { JsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 import { createBoundaryContract } from "../src/contract-ir.js";
 import {
@@ -88,13 +87,13 @@ describe("evaluatePolicyPack", () => {
 		expect(result.decision.evidence.engine).toBe(POLICY_PACK_ENGINE_ID);
 	});
 
-	it("drops packId and packVersion on the way into the Policy IR", () => {
-		const result = evaluatePolicyPack({ request: REQUEST });
-		expect((result.decision.evidence as JsonObject).packId).toBeUndefined();
-		expect(
-			(result.decision.evidence as JsonObject).packVersion,
-		).toBeUndefined();
-		expect(result.decision.evidence.inputHash).toMatch(/^sha256:/u);
+	it("names the deciding pack in the decision and its event", () => {
+		const pack = { id: "station.acme", version: "3", rules: [] };
+		const { decision, event } = evaluatePolicyPack({ request: REQUEST, pack });
+		const named = { id: "station.acme", version: "3" };
+		expect(decision.evidence).toMatchObject({ pack: named });
+		expect(event).toMatchObject({ data: { evidence: { pack: named } } });
+		expect(decision.evidence.inputHash).toMatch(/^sha256:/u);
 	});
 
 	it("explains an unconditioned allow in its reason", () => {

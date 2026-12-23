@@ -117,6 +117,15 @@ message BindleDeploymentRequest {
   reserved 12;
   reserved "work_binding_version";
   string request_digest = 13;
+  OfferConsent consent = 14;
+}
+
+message OfferConsent {
+  string offer_digest = 1;
+  string topology_digest = 2;
+  string resolution_digest = 3;
+  string catalog_digest = 4;
+  string acceptance_digest = 5;
 }
 
 message YardPlacementReceipt {
@@ -135,6 +144,7 @@ message YardPlacementReceipt {
   LocalHostingProof local_hosting_proof = 13;
   string budget_evaluation = 14;
   string funding_source = 15;
+  OfferConsent consent = 16;
 }
 
 message LocalHostingProof {
