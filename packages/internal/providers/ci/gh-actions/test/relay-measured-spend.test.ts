@@ -1,18 +1,13 @@
 import { create } from "@bufbuild/protobuf";
 import {
 	AccountSchema,
-	ConfigurationSchema,
-	ConfigurationStateSchema,
 	OfferSchema,
 	SandboxAllowanceSchema,
 } from "@hobo/ci-core";
-import { describe, expect, it } from "vitest";
-import {
-	type ProviderOfferSpend,
-	withProviderUsage,
-} from "../src/relay-cache/provider-usage.js";
+import { describe, expect, it, vi } from "vitest";
+import { withProviderUsage } from "../src/relay-cache/provider-usage.js";
 
-const READ_AT = "2026-11-17T12:00:00.000Z";
+const COVERED = "2026-11-17T08:00:00.000Z";
 const THIS_MONTH = "2026-11-02T00:00:00Z";
 const LAST_MONTH = "2026-10-20T00:00:00Z";
 
@@ -20,92 +15,124 @@ function configured(
 	offers: Parameters<typeof create<typeof OfferSchema>>[1][],
 	account: Parameters<typeof create<typeof AccountSchema>>[1] = {},
 ) {
-	return create(ConfigurationStateSchema, {
-		revision: 7,
-		configuration: create(ConfigurationSchema, {
-			accounts: [
-				create(AccountSchema, {
-					id: "acct",
-					...account,
-					offers: offers.map((offer) =>
-						create(OfferSchema, {
-							observedAt: THIS_MONTH,
-							validUntil: "2026-12-31T00:00:00Z",
-							priceMicrosPerMinute: 1000,
-							...offer,
-						}),
-					),
-				}),
-			],
-		}),
+	return create(AccountSchema, {
+		id: "acct",
+		...account,
+		offers: offers.map((offer) =>
+			create(OfferSchema, {
+				enabled: true,
+				observedAt: THIS_MONTH,
+				validUntil: "2026-12-31T00:00:00Z",
+				priceMicrosPerMinute: 1000,
+				...offer,
+			}),
+		),
 	});
 }
 
-async function measured(
-	state: ReturnType<typeof configured>,
-	spend: Readonly<Record<string, Partial<ProviderOfferSpend>>>,
+function enabledIn(account: ReturnType<typeof configured>) {
+	return new Set(
+		account.offers.filter((offer) => offer.enabled).map((offer) => offer.id),
+	);
+}
+
+function measured(
+	account: ReturnType<typeof configured>,
+	spend: Readonly<Record<string, number>>,
+	coveredThrough: Readonly<Record<string, string>> = {},
 ) {
-	const result = await withProviderUsage(state, {
-		observed: async () =>
-			new Map(
-				Object.entries(spend).map(([id, entry]) => [
-					id,
-					{ observedAt: READ_AT, spentMicros: 0, ...entry },
-				]),
-			),
-	});
-	const account = result.configuration?.accounts[0];
-	if (!account) throw new Error("account");
-	return account;
+	return withProviderUsage(
+		account,
+		{
+			observed: async () =>
+				new Map(
+					Object.entries(spend).map(([id, monthSpentMicros]) => [
+						id,
+						{ monthSpentMicros, coveredThrough: coveredThrough[id] ?? COVERED },
+					]),
+				),
+		},
+		enabledIn(account),
+	);
 }
 
-describe("measured provider spend in the relay's configuration", () => {
-	it("returns the configured state itself when nothing is measured", async () => {
-		const state = configured([{ id: "a", spentMicros: 5 }]);
-		expect(
-			await withProviderUsage(state, { observed: async () => undefined }),
-		).toBe(state);
-		expect(
-			await withProviderUsage(state, { observed: async () => new Map() }),
-		).toBe(state);
+describe("measured provider spend", () => {
+	it("keeps the configured account when nothing is measured", async () => {
+		const account = configured([{ id: "a", spentMicros: 5 }]);
+		const none = [undefined, new Map()];
+		for (const reading of none)
+			expect(
+				await withProviderUsage(
+					account,
+					{ observed: async () => reading },
+					enabledIn(account),
+				),
+			).toBe(account);
 	});
 
-	it("moves every fully measured watermark with its spend and leaves the source untouched", async () => {
-		const state = configured([{ id: "a", spentMicros: 5 }]);
-		expect(await measured(state, { a: { spentMicros: 70 } })).toMatchObject({
+	it("keeps the configured account and reports it when the read fails", async () => {
+		const account = configured([{ id: "a", spentMicros: 5 }]);
+		const onUnavailable = vi.fn();
+		const failing = {
+			observed: () => Promise.reject(new Error("cache timeout")),
+		};
+		expect(
+			await withProviderUsage(
+				account,
+				failing,
+				enabledIn(account),
+				onUnavailable,
+			),
+		).toBe(account);
+		expect(onUnavailable).toHaveBeenCalledOnce();
+	});
+
+	it("dates measured spend by what it covers and leaves the source untouched", async () => {
+		const account = configured([{ id: "a", spentMicros: 5 }]);
+		expect(await measured(account, { a: 70 })).toMatchObject({
 			spentMicros: 70,
-			usageObservedAt: READ_AT,
-			offers: [{ spentMicros: 70, observedAt: READ_AT }],
+			usageObservedAt: COVERED,
+			offers: [{ spentMicros: 70, observedAt: COVERED }],
 		});
-		expect(state.configuration?.accounts[0]?.offers[0]?.spentMicros).toBe(5);
+		expect(account.offers[0]?.spentMicros).toBe(5);
 	});
 
-	it("never lowers a figure the owner recorded this month", async () => {
-		const state = configured([{ id: "a", spentMicros: 90 }], {
+	it("never lowers a figure recorded this month", async () => {
+		const account = configured([{ id: "a", spentMicros: 90 }], {
 			spentMicros: 120,
 			usageObservedAt: THIS_MONTH,
 		});
-		expect(await measured(state, { a: { spentMicros: 70 } })).toMatchObject({
+		expect(await measured(account, { a: 70 })).toMatchObject({
 			spentMicros: 120,
 			usageObservedAt: THIS_MONTH,
 			offers: [{ spentMicros: 90, observedAt: THIS_MONTH }],
 		});
 	});
 
-	it("replaces last month's figures with this month's", async () => {
-		const state = configured(
+	it("replaces last month's figures, also with a measured zero", async () => {
+		const account = configured(
 			[{ id: "a", spentMicros: 90, observedAt: LAST_MONTH }],
 			{ spentMicros: 120, usageObservedAt: LAST_MONTH },
 		);
-		expect(await measured(state, { a: { spentMicros: 7 } })).toMatchObject({
-			spentMicros: 7,
-			usageObservedAt: READ_AT,
-			offers: [{ spentMicros: 7, observedAt: READ_AT }],
-		});
+		for (const spentMicros of [7, 0])
+			expect(await measured(account, { a: spentMicros })).toMatchObject({
+				spentMicros,
+				usageObservedAt: COVERED,
+				offers: [{ spentMicros, observedAt: COVERED }],
+			});
 	});
 
-	it("keeps configured spend for an unmeasured priced offer and the account's old watermark", async () => {
-		const state = configured(
+	it("ignores a reading from a month before the configured figure", async () => {
+		const account = configured([{ id: "a", spentMicros: 0 }], {
+			usageObservedAt: THIS_MONTH,
+		});
+		expect(await measured(account, { a: 500 }, { a: LAST_MONTH })).toEqual(
+			account,
+		);
+	});
+
+	it("keeps configured spend for an unmeasured offer and the account's watermark", async () => {
+		const account = configured(
 			[
 				{ id: "a", spentMicros: 5 },
 				{ id: "b", spentMicros: 40 },
@@ -113,7 +140,7 @@ describe("measured provider spend in the relay's configuration", () => {
 			],
 			{ usageObservedAt: THIS_MONTH },
 		);
-		expect(await measured(state, { a: { spentMicros: 70 } })).toMatchObject({
+		expect(await measured(account, { a: 70 })).toMatchObject({
 			spentMicros: 110,
 			usageObservedAt: THIS_MONTH,
 			offers: [
@@ -124,65 +151,99 @@ describe("measured provider spend in the relay's configuration", () => {
 		});
 	});
 
-	it("dates the account by its oldest reading", async () => {
-		const older = "2026-11-17T11:00:00.000Z";
-		const state = configured([{ id: "a" }, { id: "b" }]);
-		expect(
-			await measured(state, {
-				a: { spentMicros: 1 },
-				b: { spentMicros: 2, observedAt: older },
-			}),
-		).toMatchObject({ spentMicros: 3, usageObservedAt: older });
-	});
-
-	it("lowers free minutes to what the provider has left and never raises them", async () => {
-		const state = configured([
-			{ id: "a", freeMinutes: 500 },
-			{ id: "b", freeMinutes: 100 },
-			{ id: "c", freeMinutes: 100 },
-		]);
-		const account = await measured(state, {
-			a: { freeMinutesLeft: 20 },
-			b: { freeMinutesLeft: 2000 },
-			c: {},
+	it("starts a new month although a disabled offer has no reading", async () => {
+		const account = configured(
+			[
+				{ id: "a", spentMicros: 80, observedAt: LAST_MONTH },
+				{
+					id: "off",
+					enabled: false,
+					spentMicros: 40,
+					observedAt: LAST_MONTH,
+				},
+			],
+			{ spentMicros: 120, usageObservedAt: LAST_MONTH },
+		);
+		expect(await measured(account, { a: 7 })).toMatchObject({
+			spentMicros: 7,
+			usageObservedAt: COVERED,
 		});
-		expect(account.offers).toMatchObject([
-			{ freeMinutes: 20, observedAt: READ_AT },
-			{ freeMinutes: 100, observedAt: READ_AT },
-			{ freeMinutes: 100, observedAt: THIS_MONTH },
-		]);
 	});
 
-	it("keeps the watermark of an offer whose allowance is not measured or whose price has expired", async () => {
-		const state = configured([
+	it("counts what a disabled offer cost this month", async () => {
+		const account = configured(
+			[
+				{ id: "a", observedAt: LAST_MONTH },
+				{
+					id: "off",
+					enabled: false,
+					backend: "sandbox",
+					sandboxAllowance: create(SandboxAllowanceSchema),
+					observedAt: LAST_MONTH,
+				},
+			],
+			{ usageObservedAt: LAST_MONTH },
+		);
+		expect(await measured(account, { a: 7, off: 30 })).toMatchObject({
+			spentMicros: 37,
+			usageObservedAt: COVERED,
+		});
+	});
+
+	it("does not charge last month's figure to an account dated this month", async () => {
+		const account = configured(
+			[{ id: "a", spentMicros: 80, observedAt: LAST_MONTH }, { id: "b" }],
+			{ spentMicros: 0, usageObservedAt: THIS_MONTH },
+		);
+		expect(
+			await measured(account, { a: 80, b: 5 }, { a: LAST_MONTH }),
+		).toMatchObject({ spentMicros: 5, usageObservedAt: THIS_MONTH });
+	});
+
+	it("leaves an account dated after the readings alone", async () => {
+		const account = configured([{ id: "a", observedAt: LAST_MONTH }], {
+			spentMicros: 3,
+			usageObservedAt: THIS_MONTH,
+		});
+		expect(
+			await measured(account, { a: 80 }, { a: "2026-10-30T07:00:00.000Z" }),
+		).toMatchObject({ spentMicros: 3, usageObservedAt: THIS_MONTH });
+	});
+
+	it("dates the account by its least covered reading", async () => {
+		const older = "2026-11-16T08:00:00.000Z";
+		const account = configured([{ id: "a" }, { id: "b" }]);
+		expect(await measured(account, { a: 1, b: 2 }, { b: older })).toMatchObject(
+			{ spentMicros: 3, usageObservedAt: older },
+		);
+	});
+
+	it("keeps an offer's watermark while it dates an allowance or an expired price", async () => {
+		const account = configured([
 			{
-				id: "a",
+				id: "sandbox",
 				backend: "sandbox",
 				sandboxAllowance: create(SandboxAllowanceSchema),
 			},
-			{ id: "b", validUntil: "2026-11-10T00:00:00Z" },
+			{ id: "minutes", freeMinutes: 100 },
+			{ id: "expired", validUntil: "2026-11-10T00:00:00Z" },
 		]);
-		const account = await measured(state, {
-			a: { spentMicros: 3 },
-			b: { spentMicros: 4 },
-		});
-		expect(account.offers).toMatchObject([
+		expect(
+			(await measured(account, { sandbox: 3, minutes: 4, expired: 5 })).offers,
+		).toMatchObject([
 			{ spentMicros: 3, observedAt: THIS_MONTH },
-			{ spentMicros: 4, observedAt: THIS_MONTH },
+			{ spentMicros: 4, observedAt: THIS_MONTH, freeMinutes: 100 },
+			{ spentMicros: 5, observedAt: THIS_MONTH },
 		]);
 	});
 
 	it("takes only a higher figure from a reading older than the configured one", async () => {
 		const newer = "2026-11-18T00:00:00Z";
-		const state = configured([
+		const account = configured([
 			{ id: "a", spentMicros: 5, observedAt: newer },
 			{ id: "b", spentMicros: 50, observedAt: newer },
 		]);
-		const account = await measured(state, {
-			a: { spentMicros: 9 },
-			b: { spentMicros: 9 },
-		});
-		expect(account.offers).toMatchObject([
+		expect((await measured(account, { a: 9, b: 9 })).offers).toMatchObject([
 			{ spentMicros: 9, observedAt: newer },
 			{ spentMicros: 50, observedAt: newer },
 		]);

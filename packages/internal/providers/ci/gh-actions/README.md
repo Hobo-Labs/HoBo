@@ -1826,15 +1826,22 @@ webhook recorded, to `reserve`.
 **Budgets without history.** Routing counts every account's in-flight holds
 from the in-flight indexes plus the account's spend. That spend is the
 configured figure, corrected by what a `ProviderUsagePort` measured per offer
-(`withProviderUsage`, applied wherever the store reads its configuration, so
-admission and the launch checks see one figure). A measured figure replaces a
-configured one from an earlier month and never lowers one recorded in the same
-month. Measured free minutes only lower an offer's allowance. An offer with no
-measurement keeps its configured spend, and an account's usage watermark moves
-only when every priced offer is measured. Lease rebuild reads the configuration
-as written, because it needs when a price was observed. Finished leases add
-nothing to admission. `NO_PROVIDER_USAGE`, the default, measures nothing.
-An index the cache lost comes back with `holdsKnown: false`, and priced offers
+(`withProviderUsage`) in reserving, in the launch checks and in
+`policySnapshot()`, which routing reads. A reading says which instant its charges
+reach. It replaces a configured figure from an earlier month, only raises one
+from the same month, and is ignored when it is from a month before it. A
+watermark moves to the instant the charges reach, never to the time of the
+read, so spend the provider has not billed yet still counts from the leases.
+The account's moves only when every priced offer its policy leaves enabled is
+measured, and an
+offer's stays while it also dates free minutes or a Sandbox allowance; the
+launch checks can then count recently finished leases twice, which reads high.
+A failed read keeps the configured spend and reports
+`hobo_ci_relay_provider_usage_unavailable`. `configuration()` and lease
+rebuild read the configuration as written: rebuild needs when a price was
+observed, and webhook intake needs no spend. Finished
+leases add nothing to admission. `NO_PROVIDER_USAGE`, the default, measures
+nothing. An index the cache lost comes back with `holdsKnown: false`, and priced offers
 (a per-minute price, or any Sandbox offer) stay paused until the rebuild pass
 calls `markHoldsKnown`. Each provider entitlement belongs to one configured
 account and offer. The relay counts native payer holds across the in-flight

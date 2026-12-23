@@ -574,11 +574,45 @@ export class RelayCacheStore {
 	// Configuration (read-only)
 	// -------------------------------------------------------------------------
 
-	private async snapshot(): Promise<RelayConfigSnapshot> {
-		const configured = await this.options.config.read();
+	private snapshot(): Promise<RelayConfigSnapshot> {
+		return this.options.config.read();
+	}
+
+	private async measured(
+		snapshot: RelayConfigSnapshot,
+		account: Account,
+	): Promise<Account> {
+		if (this.usage === NO_PROVIDER_USAGE) return account;
+		const routable = this.effective(snapshot, account).offers.filter(
+			(offer) => offer.enabled,
+		);
+		return withProviderUsage(
+			account,
+			this.usage,
+			new Set(routable.map((offer) => offer.id)),
+			() =>
+				this.options.onDiagnostic?.(
+					"hobo_ci_relay_provider_usage_unavailable",
+					{ accountId: account.id },
+				),
+		);
+	}
+
+	private async measuredState(
+		snapshot: RelayConfigSnapshot,
+	): Promise<ConfigurationState> {
+		const { state } = snapshot;
+		if (!state.configuration) return state;
 		return {
-			...configured,
-			state: await withProviderUsage(configured.state, this.usage),
+			...state,
+			configuration: {
+				...state.configuration,
+				accounts: await Promise.all(
+					state.configuration.accounts.map((account) =>
+						this.measured(snapshot, account),
+					),
+				),
+			},
 		};
 	}
 
@@ -628,7 +662,7 @@ export class RelayCacheStore {
 	}> {
 		const snapshot = await this.snapshot();
 		return {
-			state: snapshot.state,
+			state: await this.measuredState(snapshot),
 			policies: snapshot.policies.map((entry) => ({ ...entry })),
 		};
 	}
@@ -1233,7 +1267,10 @@ export class RelayCacheStore {
 			(entry) => entry.id === binding.accountId,
 		);
 		if (!current) throw new Error("account revoked");
-		const effective = this.effective(snapshot, current);
+		const effective = this.effective(
+			snapshot,
+			await this.measured(snapshot, current),
+		);
 		// Broker budget-policy accounts need a durable shared ledger the hosted relay does not have.
 		if (ciBudgetPolicy(effective)) return undefined;
 		const identity = {
@@ -1622,7 +1659,10 @@ export class RelayCacheStore {
 			)
 		)
 			return false;
-		const effective = this.effective(snapshot, account);
+		const effective = this.effective(
+			snapshot,
+			await this.measured(snapshot, account),
+		);
 		const identity = ciBudgetIdentity(effective, at);
 		if (
 			identity.budgetTenantId !== lease.budgetTenantId ||
@@ -3043,7 +3083,7 @@ export class RelayCacheStore {
 		return {
 			readJob: (key: string) => this.readJob(key),
 			readLeases: (ids: readonly string[]) => this.readLeases(ids),
-			snapshot: () => this.options.config.read(),
+			snapshot: () => this.snapshot(),
 			/** Create a reconstructed lease record; false when one already exists. */
 			createLease: async (
 				lease: Lease,

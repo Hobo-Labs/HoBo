@@ -62,6 +62,7 @@ export {
 	VERCEL_USAGE_OBSERVED_AT,
 	VERCEL_USAGE_PATH,
 	VERCEL_USAGE_SOURCE,
+	type VercelSandboxUsage,
 	VercelSandboxUsageReader,
 	type VercelSandboxUsageReaderDeps,
 	type VercelSandboxUsageRequest,

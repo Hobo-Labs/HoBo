@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import {
 	PROVIDER_USAGE_TIMEOUT_MS,
 	VERCEL_USAGE_PATH,
+	type VercelSandboxUsage,
 	VercelSandboxUsageReader,
 } from "../src/provider-usage/index.js";
 
@@ -26,21 +27,33 @@ const usage = {
 	x_ServiceCategory: "Vercel Sandbox",
 };
 
+const earlier = {
+	...usage,
+	ChargePeriodStart: "2026-10-20T07:00:00.000Z",
+	ChargePeriodEnd: "2026-10-21T07:00:00.000Z",
+	EffectiveCost: 99,
+};
+
+const other = {
+	...usage,
+	ChargePeriodStart: "2026-11-04T08:00:00.000Z",
+	ChargePeriodEnd: "2026-11-05T08:00:00.000Z",
+	EffectiveCost: "1.2e-7",
+	ServiceName: "Edge Requests",
+	x_ServiceCategory: "Vercel Delivery Network",
+};
+
 const charges = [
+	earlier,
 	{
 		...usage,
 		ChargePeriodStart: "2026-10-31T07:00:00.000Z",
 		ChargePeriodEnd: "2026-11-01T07:00:00.000Z",
-		EffectiveCost: 99,
+		EffectiveCost: 1,
 	},
 	usage,
 	{ ...usage, EffectiveCost: "2.25", ServiceName: "Provisioned Memory" },
-	{
-		...usage,
-		EffectiveCost: 12.5,
-		ServiceName: "Edge Requests",
-		x_ServiceCategory: "Vercel Delivery Network",
-	},
+	other,
 	{
 		...usage,
 		ChargeCategory: "Credit",
@@ -51,6 +64,12 @@ const charges = [
 
 type Reply = Readonly<{ status: number; type: string; body: string }>;
 
+const listed = (rows: readonly object[]): Reply => ({
+	status: 200,
+	type: JSON_LINES,
+	body: rows.map((row) => `${JSON.stringify(row)}\n`).join(""),
+});
+
 const refusal = (status: number, code: string, message: string): Reply => ({
 	status,
 	type: "application/json",
@@ -58,26 +77,39 @@ const refusal = (status: number, code: string, message: string): Reply => ({
 });
 
 const CASES: ReadonlyArray<
-	Readonly<{ state: string; reply: Reply; usd: number | undefined }>
+	Readonly<{
+		state: string;
+		reply: Reply;
+		usage: VercelSandboxUsage | undefined;
+	}>
 > = [
 	{
-		state: "the team's Sandboxes cost $7.50 this month, beside other charges",
-		reply: {
-			status: 200,
-			type: JSON_LINES,
-			body: charges.map((row) => `${JSON.stringify(row)}\n`).join(""),
+		state: "the team's Sandboxes cost $8.50 since the month's first day",
+		reply: listed(charges),
+		usage: {
+			spentUsd: 8.5,
+			coveredThroughMs: Date.parse(usage.ChargePeriodStart),
 		},
-		usd: 7.5,
 	},
 	{
-		state: "the team has no charges this month",
-		reply: { status: 200, type: JSON_LINES, body: "" },
-		usd: undefined,
+		state: "the team ran Sandboxes last month and only other services since",
+		reply: listed([earlier, other]),
+		usage: { spentUsd: 0, coveredThroughMs: window.startMs },
+	},
+	{
+		state: "no charge names Sandbox",
+		reply: listed([other]),
+		usage: undefined,
+	},
+	{
+		state: "the team has no charges",
+		reply: listed([]),
+		usage: undefined,
 	},
 	{
 		state: "the token's role cannot read billing",
 		reply: refusal(403, "forbidden", "Not authorized"),
-		usd: undefined,
+		usage: undefined,
 	},
 	{
 		state: "billing data is unavailable",
@@ -86,7 +118,7 @@ const CASES: ReadonlyArray<
 			"billing_data_unavailable",
 			"Billing data is temporarily unavailable",
 		),
-		usd: undefined,
+		usage: undefined,
 	},
 ];
 
@@ -105,7 +137,7 @@ it.each(CASES)("reads Sandbox spend when $state", async (entry) => {
 			.withRequest("GET", VERCEL_USAGE_PATH, (request) => {
 				request.query({
 					teamId: "team_test",
-					from: "2026-11-01T00:00:00.000Z",
+					from: "2026-10-01T00:00:00.000Z",
 					to: "2026-11-17T12:00:00.000Z",
 				});
 				request.headers({
@@ -123,12 +155,12 @@ it.each(CASES)("reads Sandbox spend when $state", async (entry) => {
 					baseUrl: mock.url,
 				});
 				expect(
-					await reader.spentUsd({
+					await reader.usage({
 						window,
 						token: "vercel-usage-token",
 						teamId: "team_test",
 					}),
-				).toBe(entry.usd);
+				).toEqual(entry.usage);
 			});
 		expect(await readdir(dir)).toHaveLength(1);
 	} finally {

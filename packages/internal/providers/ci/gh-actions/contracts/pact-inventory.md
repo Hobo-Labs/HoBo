@@ -232,5 +232,5 @@ pacts. No vendor verification or paid API
 call is claimed; a failing reader falls back to the ledger.
 
 Vercel billing boundary: `vercel-usage.pact.test.ts` generates the consumer pact
-that `VercelSandboxUsageReader` relies on (a month's charges, an empty month, a
-refused token and an outage). Vercel has not verified it.
+that `VercelSandboxUsageReader` relies on (a month's charges, months without
+Sandbox charges, a refused token and an outage). Vercel has not verified it.

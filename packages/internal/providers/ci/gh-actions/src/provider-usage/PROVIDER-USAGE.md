@@ -23,7 +23,7 @@ The hosted relay's budgets use one more reader, outside the hourly sync:
 
 | Provider | Call | Field read | Dollars | Source |
 | --- | --- | --- | --- | --- |
-| Vercel Sandbox | `GET https://api.vercel.com/v1/billing/charges?teamId=…&from=…&to=…` (JSON lines) | `EffectiveCost` of each `Usage` charge whose service or service category names Sandbox | As given; any currency but USD is unmeasured | [List FOCUS billing charges](https://vercel.com/docs/rest-api/billing/list-focus-billing-charges), read on 2026-12-23 |
+| Vercel Sandbox | `GET https://api.vercel.com/v1/billing/charges?teamId=…&from=…&to=…` from 31 days before the month (JSON lines) | `EffectiveCost` of each `Usage` charge whose service or service category names Sandbox | As given; any currency but USD is unmeasured | [List FOCUS billing charges](https://vercel.com/docs/rest-api/billing/list-focus-billing-charges), read on 2026-12-23 |
 
 Each figure has a known limit:
 
@@ -34,10 +34,13 @@ Each figure has a known limit:
   the workspace, not only CI runners. Both make the reading high, which only
   makes the limit pass over Namespace sooner.
 - Vercel's page does not list its service names, so `VercelSandboxUsageReader`
-  looks for the word Sandbox and treats a month with no such charge as
-  unmeasured, never as zero. `EffectiveCost` includes what commitment credits
-  cover, which makes the reading high. Charges are whole days in Pacific time,
-  and Vercel does not state how late they appear.
+  looks for the word Sandbox. Without one such charge in the month or the 31
+  days before it, the spend is unmeasured; with only earlier ones it is zero.
+  `EffectiveCost` includes what commitment credits cover, which reads high.
+- Vercel charges by whole days in Pacific time, so the day that runs into the
+  UTC month counts in full, and does not state how late charges appear. The
+  reader therefore also returns how far the Sandbox charges reach: the start of
+  their latest day, or of the month when they have not reached it.
 - WarpBuild marks every endpoint alpha. A reply that no longer parses is
   unmeasured, and the ledger answers.
 
@@ -95,7 +98,8 @@ lowercase or foreign currency, a negative or non-numeric cost) stay inline
 doubles there. Gauntlet case P02 syncs all three through the same worlds.
 
 `contracts/vercel-usage.pact.test.ts` generates the Vercel reader's consumer
-pact from a reading, an empty month, a refused token and an outage. Vercel has
+pact from a reading, months without Sandbox charges, a refused token and an
+outage. Vercel has
 not verified it either.
 
 ## Not proven
