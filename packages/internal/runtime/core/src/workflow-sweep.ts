@@ -101,8 +101,18 @@ export function createWorkflowSweeper(
 	);
 	const active = new Set<WorkflowRunId>();
 	const attempts = new Map<WorkflowRunId, number>();
-	const blocked = new Map<WorkflowRunId, "in-doubt" | "unregistered">();
+	const blocked = new Map<WorkflowRunId, string>();
 	let sweeping: Promise<void> | undefined;
+
+	function notify(event: WorkflowSweepEvent): void {
+		try {
+			options.onEvent(event);
+		} catch (error) {
+			process.emitWarning(
+				`workflow sweep observer failed on ${event.kind}: ${String(error)}`,
+			);
+		}
+	}
 
 	function forget(runId: WorkflowRunId): void {
 		runs.finish(runId);
@@ -112,15 +122,16 @@ export function createWorkflowSweeper(
 
 	function fail(runId: WorkflowRunId | undefined, cause: unknown): void {
 		const error = cause instanceof Error ? cause : new Error(String(cause));
-		options.onEvent({ kind: "failed", runId, error });
+		notify({ kind: "failed", runId, error });
 	}
 
 	function block(
 		event: Extract<WorkflowSweepEvent, { kind: "in-doubt" | "unregistered" }>,
 	): void {
-		if (blocked.get(event.runId) === event.kind) return;
-		blocked.set(event.runId, event.kind);
-		options.onEvent(event);
+		const reason = JSON.stringify(event);
+		if (blocked.get(event.runId) === reason) return;
+		blocked.set(event.runId, reason);
+		notify(event);
 	}
 
 	async function resume(
@@ -148,7 +159,10 @@ export function createWorkflowSweeper(
 			block({ kind: "in-doubt", runId, steps: run.steps });
 			return false;
 		}
-		if (run.state !== "stopped") return false;
+		if (run.state !== "stopped") {
+			blocked.delete(runId);
+			return false;
+		}
 		const { workflowName, args } = run;
 		const definition = definitions.get(workflowName);
 		if (!definition) {
@@ -158,7 +172,7 @@ export function createWorkflowSweeper(
 		blocked.delete(runId);
 		attempts.set(runId, (attempts.get(runId) ?? 0) + 1);
 		active.add(runId);
-		options.onEvent({ kind: "woken", runId });
+		notify({ kind: "woken", runId });
 		void resume(definition, runId, args)
 			.catch((error) => fail(runId, error))
 			.finally(() => active.delete(runId));

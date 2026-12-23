@@ -233,3 +233,78 @@ it("sweeps on an interval until stopped", async () => {
 	expect(unfinished).toHaveBeenCalledTimes(3);
 	expect(() => sweeper.start(0)).toThrow(TypeError);
 });
+
+it("leaves a run its own engine is executing alone", async () => {
+	const clock = manualClock();
+	const { engine, events, sweeper } = sweeperOn(clock, []);
+	let finish!: () => void;
+	const wf = defineWorkflow({
+		name: "busy",
+		run: () =>
+			new Promise<string>((resolve) => {
+				finish = () => resolve("done");
+			}),
+	});
+	const running = engine.start(wf, null, { runId: "busy" });
+	await vi.waitFor(() => expect(finish).toBeDefined());
+	clock.advance(leaseMs);
+	await sweeper.sweep();
+	expect(events).toEqual([]);
+	finish();
+	expect((await running).result).toBe("done");
+});
+
+it("reports a run again when another of its steps falls in doubt", async () => {
+	const clock = manualClock();
+	const pair = defineWorkflow({
+		name: "pair",
+		async run(ctx, _args: string) {
+			await ctx.step("first", () => 1);
+			return ctx.step("second", () => 2);
+		},
+	});
+	await stopRun("run.StepCompleted", "pair", clock, pair);
+	clock.advance(leaseMs);
+	const { engine, events, sweeper } = sweeperOn(clock, [pair]);
+	await sweeper.sweep();
+	await engine.settle("pair", 0, { kind: "completed", result: 1 });
+	const second = createWorkflowEngine({
+		store: stopHostAt(shared.connect(), "run.StepCompleted"),
+		clock,
+		leaseMs,
+	});
+	await expect(second.resume(pair, "pair", "pair")).rejects.toThrow(
+		"host stopped",
+	);
+	clock.advance(leaseMs);
+	await sweeper.sweep();
+	expect(events).toMatchObject([
+		{ kind: "in-doubt", steps: [{ index: 0 }] },
+		{ kind: "in-doubt", steps: [{ index: 1 }] },
+	]);
+});
+
+it("wakes a run even when the observer throws", async () => {
+	const clock = manualClock();
+	await stopRun("run.StepScheduled", "observed", clock);
+	clock.advance(leaseMs);
+	const warning = vi
+		.spyOn(process, "emitWarning")
+		.mockImplementation(() => undefined);
+	const store = shared.connect();
+	const engine = createWorkflowEngine({ store, clock, leaseMs });
+	const sweeper = createWorkflowSweeper({
+		engine,
+		runs: createEventStoreRunIndex(store, { tenant: shared.tenant }),
+		definitions: [greeting()],
+		onEvent: () => {
+			throw new Error("log sink closed");
+		},
+	});
+	await sweeper.sweep();
+	await vi.waitFor(async () =>
+		expect((await engine.inspect("observed")).state).toBe("completed"),
+	);
+	expect(warning).toHaveBeenCalledTimes(1);
+	warning.mockRestore();
+});

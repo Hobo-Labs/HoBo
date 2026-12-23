@@ -685,8 +685,9 @@ for a timely takeover; a wrong clock does not let two hosts start the same
 recorded effect.
 
 A step that was scheduled but has no recorded outcome may or may not have taken
-effect. Pass `{ idempotencyKey }` to `ctx.step` when its destination
-deduplicates by key, and `resume` repeats the step under that key. For any other
+effect. Pass `{ idempotencyKey }` to `ctx.step` or `ctx.tool` when its
+destination deduplicates by key or the call only reads, and `resume` repeats the
+step under that key. For any other
 step `resume` throws `WorkflowInDoubt` with the step's index and name. Check the
 destination, then record what happened:
 
@@ -696,7 +697,8 @@ await engine.settle(runId, stepIndex, { kind: "failed", message });
 await engine.settle(runId, stepIndex, { kind: "not-applied" });
 ```
 
-`not-applied` allows one more attempt. `engine.inspect(runId)` reports whether a
+`not-applied` allows one more attempt. `completed` and `failed` also close any
+unfinished steps and sleeps nested in that step. `engine.inspect(runId)` reports whether a
 run is completed, failed, claimed, sleeping, in doubt or stopped.
 
 The engine does not wake stopped runs by itself. A host runs a sweeper, which
@@ -715,6 +717,10 @@ const stop = sweeper.start(30_000);
 `store` is the `DurableEventStore` behind the engine. `onEvent` receives woken
 runs, failures, and each doubtful or unregistered run once. A sweep starts at
 most `wakesPerSweep` runs, 100 by default.
+
+Journals written before claims existed carry none, so a newer host sees their
+runs as stopped or in doubt. Stop every older host before starting a sweeper or
+settling a step.
 
 The sleep-completion model explores 12 distinct states. Its projection hides nine
 clock and other transitions that do not change the displayed state.

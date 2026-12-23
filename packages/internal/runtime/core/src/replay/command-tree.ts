@@ -89,6 +89,16 @@ function resolvedDeadline(
 	return source.deadlineMs;
 }
 
+function closeDescendants(step: ReplayStepCommand): void {
+	for (const child of step.children) {
+		if (child.kind === "sleep") child.completed = true;
+		if (child.kind !== "step") continue;
+		child.active = false;
+		child.inDoubt = false;
+		closeDescendants(child);
+	}
+}
+
 export function readReplayCommandTree(
 	events: readonly EventEnvelope[],
 	runId: string,
@@ -360,10 +370,15 @@ export function readReplayCommandTree(
 		if (step.parent !== null && !steps.get(step.parent)?.active) {
 			throw new Error(`workflow command parent is not active for ${runId}`);
 		}
+		if (outcome.fact.settled) {
+			if (!step.inDoubt)
+				throw new Error(`workflow step is not in doubt for ${runId}`);
+			closeDescendants(step);
+		}
 		for (const child of step.children) {
 			if (child.kind === "sleep" && !child.completed)
 				throw new Error(`nested sleep lacks completion evidence for ${runId}`);
-			if (child.kind === "step" && (child.active || !child.terminal))
+			if (child.kind === "step" && child.active)
 				throw new Error(
 					`nested step is unfinished at parent outcome for ${runId}`,
 				);

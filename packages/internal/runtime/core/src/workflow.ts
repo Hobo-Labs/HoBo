@@ -58,6 +58,7 @@ import {
 	type ExecutionClaim,
 	isNonEmptyPrimitiveString,
 	parseRunCompletedFact,
+	parseRunExecutionClaimedFact,
 	parseRunFailedFact,
 	parseRunStartedFact,
 	readJournaledWorkflowResult,
@@ -436,10 +437,40 @@ export function createWorkflowEngine(
 			lease.executionId = next.executionId;
 			return seq;
 		}
+		let renewalUncertain = false;
+		async function confirmRenewal(): Promise<void> {
+			const events = await store.readStream(streamId);
+			const last = events.at(-1);
+			if (last?.seq === seq + 1 && last.type === "run.ExecutionClaimed") {
+				const recorded = parseRunExecutionClaimedFact(
+					snapshotJournalData(last.data),
+				);
+				if (recorded.executionId === lease.executionId) {
+					journal.push(last);
+					seq = last.seq;
+					claim = recorded;
+				}
+			}
+			if (last?.seq !== seq)
+				throw new Error(`workflow ${runId} was taken over by another host`);
+			renewalUncertain = false;
+		}
+		function renewWhileRunning(): void {
+			appendTail = appendTail.then(async () => {
+				if (appendFailed) return;
+				try {
+					if (renewalUncertain) await confirmRenewal();
+					await claimRun();
+				} catch {
+					renewalUncertain = true;
+				}
+			});
+		}
 		function enqueue(write: () => Promise<number>): Promise<number> {
 			const pending = appendTail.then(async () => {
 				if (appendFailed) throw appendFailure;
 				try {
+					if (renewalUncertain) await confirmRenewal();
 					return await write();
 				} catch (error) {
 					appendFailed = true;
@@ -466,8 +497,10 @@ export function createWorkflowEngine(
 			} catch (error) {
 				snapshot = { ok: false, error };
 			}
+			const endsRun = type === "run.Completed" || type === "run.Failed";
 			return enqueue(async () => {
-				if (lease.executionId === undefined) await claimRun();
+				if (lease.executionId === undefined || (!endsRun && isClaimDue()))
+					await claimRun();
 				if (!snapshot.ok) throw snapshot.error;
 				return appendNext(type, snapshot.value, extraMeta);
 			});
@@ -503,10 +536,7 @@ export function createWorkflowEngine(
 		let heartbeat: ReturnType<typeof setInterval> | undefined;
 		async function whileClaimed<T>(run: () => Promise<T>): Promise<T> {
 			runningSteps += 1;
-			heartbeat ??= setInterval(
-				() => void enqueue(claimRun).catch(() => undefined),
-				Math.floor(leaseMs / 3),
-			);
+			heartbeat ??= setInterval(renewWhileRunning, Math.floor(leaseMs / 3));
 			try {
 				return await run();
 			} finally {
@@ -573,7 +603,11 @@ export function createWorkflowEngine(
 				if (previous.kind !== "step" || previous.name !== name) {
 					diverged(scope, "step name differs from journal");
 				}
-				if (!previous.terminal && previous.idempotencyKey !== idempotencyKey)
+				if (
+					!previous.terminal &&
+					previous.idempotencyKey !== undefined &&
+					previous.idempotencyKey !== idempotencyKey
+				)
 					diverged(scope, "step idempotency key differs from journal");
 				scope.cursor += 1;
 				return { command: previous, recorded: true };
@@ -751,7 +785,6 @@ export function createWorkflowEngine(
 							step: name,
 						});
 					}
-					await keepClaim();
 					if (!recorded) {
 						const data: JsonBag = { name, index, parentStepIndex };
 						if (idempotencyKey !== undefined)
@@ -764,7 +797,13 @@ export function createWorkflowEngine(
 						const value = await whileClaimed(() =>
 							runWithRetries(
 								name,
-								() => {
+								async () => {
+									await keepClaim().catch(() => undefined);
+									if (appendFailed)
+										throw new WorkflowExecutionAborted(
+											"workflow journal append failed",
+										);
+									requireOpen(scope);
 									attemptScope = {
 										index,
 										parent: scope,
@@ -925,16 +964,20 @@ export function createWorkflowEngine(
 						},
 					}
 				: undefined),
-			async tool(name, input) {
-				return effects.step(`tool:${name}`, () => {
-					const impl = def.tools[name];
-					if (!impl) {
-						throw new WorkflowFailure(`tool ${name} is not registered`, {
-							step: `tool:${name}`,
-						});
-					}
-					return impl(cloneAsJson(input));
-				});
+			async tool(name, input, toolOptions) {
+				return effects.step(
+					`tool:${name}`,
+					() => {
+						const impl = def.tools[name];
+						if (!impl) {
+							throw new WorkflowFailure(`tool ${name} is not registered`, {
+								step: `tool:${name}`,
+							});
+						}
+						return impl(cloneAsJson(input));
+					},
+					toolOptions,
+				);
 			},
 		};
 
@@ -1034,6 +1077,13 @@ export function createWorkflowEngine(
 			if (last === "run.Completed")
 				return { state: "completed", workflowName, args };
 			if (last === "run.Failed") return { state: "failed", workflowName, args };
+			if (ACTIVE_WORKFLOW_RUNS.get(store)?.has(runId))
+				return {
+					state: "claimed",
+					leaseUntilMs: tree.claim?.leaseUntilMs ?? newClaim().leaseUntilMs,
+					workflowName,
+					args,
+				};
 			return { ...interruptedState(tree), workflowName, args };
 		},
 		async settle(runId, stepIndex, outcome) {
@@ -1056,12 +1106,13 @@ export function createWorkflowEngine(
 					data = {
 						name,
 						index,
+						settled: true,
 					};
 					const result = captureWorkflowResult(outcome.result, name);
 					if (result !== undefined) data.result = result;
 				} else if (outcome.kind === "failed") {
 					type = "run.StepFailed";
-					data = { name, index, message: outcome.message };
+					data = { name, index, message: outcome.message, settled: true };
 				}
 				const settled = nextEnvelope(
 					streamId,

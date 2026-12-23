@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { toolCapability } from "../../src/ctx.js";
+import { replayRun } from "../../src/replay/replayer.js";
+import type { EventStoreWriter } from "../../src/replay/store.js";
 import { createWorkflowEngine, defineWorkflow } from "../../src/workflow.js";
 import {
 	createSharedJournal,
@@ -256,4 +259,170 @@ it("renews the claim while a long effect runs", async () => {
 	finish.open();
 	expect((await running).result).toBe("done");
 	expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each([false, true])(
+	"keeps a step's outcome when one renewal write fails (committed: %s)",
+	async (committed) => {
+		vi.useFakeTimers({ now: 0 });
+		const journal = shared.connect();
+		let failures = 0;
+		const store: EventStoreWriter = {
+			readStream: (stream) => journal.readStream(stream),
+			readBySeq: (stream, seq) => journal.readBySeq(stream, seq),
+			async append(event, expectedSeq) {
+				if (event.type === "run.ExecutionClaimed" && failures === 0) {
+					failures += 1;
+					if (committed) await journal.append(event, expectedSeq);
+					throw new Error("connection reset");
+				}
+				await journal.append(event, expectedSeq);
+			},
+		};
+		const finish = gate();
+		const wf = defineWorkflow({
+			name: "renewal",
+			run: (ctx) =>
+				ctx.step("pay", async () => {
+					await finish.opened;
+					return "paid";
+				}),
+		});
+		const running = createWorkflowEngine({ store, leaseMs }).start(wf, null, {
+			runId: "renewal",
+		});
+		await vi.advanceTimersByTimeAsync(leaseMs / 3);
+		expect(failures).toBe(1);
+		finish.open();
+		expect((await running).result).toBe("paid");
+	},
+);
+
+it("does not retry an effect after losing the claim", async () => {
+	const pausedClock = manualClock();
+	const otherClock = manualClock();
+	const entered = gate();
+	const fail = gate();
+	const attempts: string[] = [];
+	function workflowOn(name: string, effect: () => Promise<string>) {
+		return defineWorkflow({
+			name: "retry",
+			run: (ctx) =>
+				ctx.step(
+					"send",
+					() => {
+						attempts.push(name);
+						return effect();
+					},
+					{ idempotencyKey: "send" },
+				),
+		});
+	}
+	const stale = host(pausedClock)
+		.start(
+			workflowOn("paused", async () => {
+				entered.open();
+				await fail.opened;
+				throw new Error("socket closed");
+			}),
+			null,
+			{ runId: "retry" },
+		)
+		.catch((error) => error);
+	await entered.opened;
+	otherClock.advance(leaseMs);
+	await host(otherClock).resume(
+		workflowOn("other", async () => "sent"),
+		"retry",
+		null,
+	);
+	pausedClock.advance(leaseMs);
+	fail.open();
+	expect(await stale).toBeInstanceOf(Error);
+	expect(attempts).toEqual(["paused", "other"]);
+});
+
+it("settles a doubtful step that still has a pending nested sleep", async () => {
+	const clock = manualClock();
+	let charges = 0;
+	const wf = defineWorkflow({
+		name: "charge-then-wait",
+		run: (ctx) =>
+			ctx.step("charge", async () => {
+				charges += 1;
+				await ctx.sleep(60_000);
+				return "charged";
+			}),
+	});
+	const stopped = createWorkflowEngine({
+		store: stopHostAt(shared.connect(), "run.SleepCompleted"),
+		clock,
+		leaseMs,
+		wait: async (delayMs) => clock.advance(delayMs),
+	});
+	await expect(stopped.start(wf, null, { runId: "nested" })).rejects.toThrow(
+		"host stopped",
+	);
+	clock.advance(leaseMs);
+	const engine = host(clock);
+	await engine.settle("nested", 0, { kind: "completed", result: "charged" });
+	expect((await engine.resume(wf, "nested", null)).result).toBe("charged");
+	expect(charges).toBe(1);
+	const replayed = await replayRun(
+		engine.store,
+		"nested",
+		engine.toReplayDefinition(wf),
+		null,
+	);
+	expect(replayed.state).toBe("charged");
+});
+
+it("accepts an idempotency key added after the step was interrupted", async () => {
+	const { engine } = await stopAfterCharge();
+	await engine.settle("charge", 0, { kind: "not-applied" });
+	const { charges, wf } = chargeWorkflow({ idempotencyKey: "added" });
+	expect((await engine.resume(wf, "charge", null)).result).toBe("charged");
+	expect(charges).toEqual(["added"]);
+});
+
+it("repeats an interrupted tool call that has an idempotency key", async () => {
+	const clock = manualClock();
+	let calls = 0;
+	const wf = defineWorkflow({
+		name: "lookup",
+		capabilities: [toolCapability("lookup")],
+		tools: { lookup: () => ++calls },
+		run: (ctx) => ctx.tool("lookup", null, { idempotencyKey: "lookup" }),
+	});
+	const stopped = createWorkflowEngine({
+		store: stopHostAt(shared.connect(), "run.StepCompleted"),
+		clock,
+		leaseMs,
+	});
+	await expect(stopped.start(wf, null, { runId: "lookup" })).rejects.toThrow(
+		"host stopped",
+	);
+	clock.advance(leaseMs);
+	expect((await host(clock).resume(wf, "lookup", null)).result).toBe(2);
+});
+
+it("renews a claim that lapsed during a sleep before continuing", async () => {
+	const clock = manualClock();
+	const engine = createWorkflowEngine({
+		store: shared.connect(),
+		clock,
+		leaseMs,
+		wait: async (delayMs) => clock.advance(delayMs),
+	});
+	const other = host(clock);
+	const wf = defineWorkflow({
+		name: "nap",
+		async run(ctx) {
+			await ctx.sleep(leaseMs * 2);
+			return (await other.inspect("nap")).state;
+		},
+	});
+	expect((await engine.start(wf, null, { runId: "nap" })).result).toBe(
+		"claimed",
+	);
 });

@@ -191,6 +191,7 @@ export type ParsedRunStepFailed = {
 	name: string;
 	index: number;
 	message: string;
+	settled: boolean;
 };
 
 export type ParsedRunStepScheduled = {
@@ -386,11 +387,17 @@ export function parseRunSleepCompletedFact(
 	return { index: data.index, completedAtMs: data.completedAtMs };
 }
 
+function parseSettled(data: JsonObject, message: string): boolean {
+	if (!Object.hasOwn(data, "settled")) return false;
+	if (data.settled !== true) throw new TypeError(message);
+	return true;
+}
+
 export function parseRunStepFailedFact(data: JsonValue): ParsedRunStepFailed {
 	if (!isJsonObject(data)) throw new TypeError("invalid run.StepFailed");
 	assertOnlyFactKeys(
 		data,
-		new Set(["name", "index", "message"]),
+		new Set(["name", "index", "message", "settled"]),
 		"invalid run.StepFailed",
 	);
 	if (!isJsonString(data.name)) throw new TypeError("invalid run.StepFailed");
@@ -398,7 +405,12 @@ export function parseRunStepFailedFact(data: JsonValue): ParsedRunStepFailed {
 		throw new TypeError("invalid run.StepFailed");
 	if (!isJsonString(data.message))
 		throw new TypeError("invalid run.StepFailed");
-	return { name: data.name, index: data.index, message: data.message };
+	return {
+		name: data.name,
+		index: data.index,
+		message: data.message,
+		settled: parseSettled(data, "invalid run.StepFailed"),
+	};
 }
 
 export function parseRunCompletedFact(data: JsonValue): JsonValue | undefined {
@@ -414,6 +426,7 @@ export function parseRunCompletedFact(data: JsonValue): JsonValue | undefined {
 export type ParsedRunStepCompleted = {
 	name: string;
 	index: number;
+	settled: boolean;
 	result?: JsonValue;
 };
 
@@ -423,7 +436,7 @@ export function parseRunStepCompletedFact(
 	if (!isJsonObject(data)) throw new TypeError("invalid run.StepCompleted");
 	assertOnlyFactKeys(
 		data,
-		new Set(["name", "index", "result"]),
+		new Set(["name", "index", "result", "settled"]),
 		"invalid run.StepCompleted",
 	);
 	if (!isJsonString(data.name))
@@ -433,6 +446,7 @@ export function parseRunStepCompletedFact(
 	const parsed: ParsedRunStepCompleted = {
 		name: data.name,
 		index: data.index,
+		settled: parseSettled(data, "invalid run.StepCompleted"),
 	};
 	if (Object.hasOwn(data, "result") && data.result !== undefined) {
 		if (!isStoredJsonValue(data.result))
