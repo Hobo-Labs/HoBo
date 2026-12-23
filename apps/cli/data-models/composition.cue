@@ -1,6 +1,6 @@
 package hobo
 
-#Composition: #CiRepositoryLink | #ComposedRuntimeManifest | #LocalDeploymentReceipt | #LocalDeploymentLaunch | #LocalDeploymentLifecycleEvent
+#Composition: #CiRepositoryLink | #ComposedRuntimeManifest | #LocalDeploymentReceipt | #LocalDeploymentLaunch | #LocalDeploymentLifecycleEvent | #LocalInstallationEvent
 
 #CiRepositoryLink: {
 	relayOrigin: string & =~"^https://[^/?#@]+$"
@@ -59,6 +59,11 @@ package hobo
 	contentFingerprint: string & =~"^sha256:[a-f0-9]{64}$"
 }
 
+#LocalInstallationEvent: {
+	step:         uint32 & <=8
+	problem?:      string & =~"^[^\\p{Cc}]{1,900}$"
+	deploymentId?: string & !=""
+}
 #LocalDeploymentLifecycleEvent: {
 	receipt: #LocalDeploymentReceipt
 	reason:  "up" | "down" | "expired" | "process-exited" | "signal" | "startup-abandoned" | "startup-failed"

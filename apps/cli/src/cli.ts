@@ -760,11 +760,14 @@ export function createComposedHoboCli(
 				const { createServeControlCommand } = await import(
 					"./serve-control-command.js"
 				);
-				return createServeControlCommand(
-					options.controlMounts
-						? { controlMounts: options.controlMounts }
+				return createServeControlCommand({
+					...(options.controlMounts && {
+						controlMounts: options.controlMounts,
+					}),
+					ownerEntries: containerOwner
+						? (cwd) => containerOwner.entries(cwd, "cd")
 						: undefined,
-				);
+				});
 			}),
 			status: lazyCommand(async () => {
 				const { createStatusCommand } = await import("./status-command.js");

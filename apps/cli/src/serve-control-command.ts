@@ -12,6 +12,8 @@ import { defaultHoboHome } from "./bare-metal-yard.js";
 import type { startCdServer } from "./cd-serve.js";
 import { topologyFilesOf } from "./cd-topology.js";
 import { openLocalApplication } from "./local-application.js";
+import { deployWithUp } from "./local-installation.js";
+import type { OwnerStoreEntries } from "./owner-store-session.js";
 
 export type ControlMounts = Pick<
 	ControlApiServerOptions,
@@ -32,6 +34,7 @@ export async function startControlServer(
 
 export interface ServeControlCommandDeps {
 	readonly controlMounts?: ControlMounts;
+	readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
 	readonly env?: NodeJS.ProcessEnv;
 	readonly ownerPresent?: boolean;
 	readonly hoboHome?: string;
@@ -179,14 +182,19 @@ export function createServeControlCommand(
 			const local =
 				deps.controlMounts || host !== "127.0.0.1"
 					? undefined
-					: await openLocalApplication({
-							projectDir: flags.cwd,
-							hoboHome,
-							report: log,
-							ownerPresent:
-								deps.ownerPresent ??
-								(process.stderr.isTTY === true && !env.HOBO_AGENT_ID),
-						}).catch((error: Error) => {
+					: await openLocalApplication(
+							{
+								projectDir: flags.cwd,
+								hoboHome,
+								report: log,
+								ownerPresent:
+									deps.ownerPresent ??
+									(process.stderr.isTTY === true && !env.HOBO_AGENT_ID),
+							},
+							undefined,
+							undefined,
+							deployWithUp(deps.ownerEntries),
+						).catch((error: Error) => {
 							log(
 								`hobo serve control: the operations page of this project is unavailable. ${error.message}`,
 							);
@@ -204,13 +212,15 @@ export function createServeControlCommand(
 						(local ? { operations: local.operations } : undefined),
 				);
 			} catch (error) {
-				local?.close();
+				await local?.close();
 				throw error;
 			}
 			const server = {
 				url: bound.url,
 				port: bound.port,
-				close: () => bound.close().finally(() => local?.close()),
+				close: async () => {
+					await Promise.all([bound.close(), local?.close()]);
+				},
 			};
 			log(
 				`hobo serve control: ${server.url} (HOBO_HOME=${hoboHome}) yard=/v1/yard/snapshot stream=/v1/yard/stream`,
