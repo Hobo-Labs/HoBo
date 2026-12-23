@@ -130,8 +130,9 @@ describe("deployment ownership", () => {
 
 		expect(await h.claim("anonymous", "acme")).toBe("claimed");
 		expect(await h.visible("bob")).toBe(false);
-		expect(await h.visible("acme")).toBe(true);
+		expect(await h.visible("acme")).toBe(false);
 		expect(await h.claim("anonymous", "bob")).toBe("denied");
+		expect(await h.claim("anonymous", "acme")).toBe("awaiting-acceptance");
 		await h.admit("anonymous");
 
 		expect(await h.claim("acme", "acme")).toBe("accepted");
@@ -210,6 +211,45 @@ describe("deployment ownership", () => {
 				user("bob"),
 			),
 		).toBe(true);
+	});
+
+	it("lets an agent claim a deployment for itself", async () => {
+		const h = harness();
+		await h.admit("anonymous");
+		const scope = {
+			tenant: TENANT,
+			actor: { kind: "agent", id: "agent:ci" } as const,
+		};
+		const claim = { deploymentId, account: "agent:ci" };
+		expect((await claimDeployment(h.store, claim, scope)).status).toBe(
+			"accepted",
+		);
+		expect((await claimDeployment(h.store, claim, scope)).status).toBe(
+			"already-owned",
+		);
+		await expect(h.admit("anonymous")).rejects.toThrow(refused);
+	});
+
+	it("drops an earlier claim from the view when an account deploys", () => {
+		const event = (type: string, name: string, data = {}) => ({
+			type,
+			actor: user(name),
+			data,
+		});
+		expect(
+			foldDeploymentOwnership([
+				event("deployment.Imported", "importer"),
+				event("deployment.Claimed", "bob", {
+					newOwner: { kind: "user", id: "acmee" },
+				}),
+				event("deployment.Requested", "alice"),
+			]),
+		).toStrictEqual({
+			owner: user("alice"),
+			holder: user("alice"),
+			claimed: undefined,
+			pendingClaimBy: undefined,
+		});
 	});
 
 	it("records who holds a deployment that the gateway did not admit", async () => {
