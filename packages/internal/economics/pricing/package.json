@@ -16,9 +16,17 @@
 			"types": "./dist/testing.d.ts",
 			"default": "./dist/testing.js"
 		},
+		"./billing-statement": {
+			"types": "./dist/billing-statement.d.ts",
+			"default": "./dist/billing-statement.js"
+		},
 		"./placement-statement": {
 			"types": "./dist/placement-statement.d.ts",
 			"default": "./dist/placement-statement.js"
+		},
+		"./placement-recommendation": {
+			"types": "./dist/placement-recommendation.d.ts",
+			"default": "./dist/placement-recommendation.js"
 		},
 		"./placement-testing": {
 			"types": "./dist/placement-testing.d.ts",

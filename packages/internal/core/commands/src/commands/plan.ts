@@ -14,6 +14,7 @@ import {
 	type YardSession,
 } from "@hobo/deployment-client";
 import { externalBoundaryRefusal } from "../cloud/boundaries.js";
+import { COST_BOOK_FILE, costLines, projectCosts } from "../cloud/costs.js";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { stubResult } from "../cloud/stub.js";
 import {
@@ -27,6 +28,7 @@ export interface PlanCommandDeps {
 	readonly runtime?: YardRuntime;
 	readonly preflightRuntime?: YardPreflightRuntime;
 	readonly session?: YardSession;
+	readonly now?: () => number;
 }
 
 export function createPlanCommand(
@@ -61,6 +63,22 @@ export function createPlanCommand(
 			if (boundary !== undefined) return boundary;
 
 			const deploymentId = deploymentIdFor(projectDir);
+			let costs: Awaited<ReturnType<typeof projectCosts>>;
+			try {
+				costs = await projectCosts(projectDir, bindle, {
+					now: (deps.now ?? Date.now)(),
+					...(flags.region ? { region: flags.region } : undefined),
+				});
+			} catch (error) {
+				return {
+					ok: false,
+					status: "rejected",
+					code: "HOBO_PLAN_COSTS_INVALID",
+					message: `hobo plan: ${COST_BOOK_FILE} is not valid: ${error instanceof Error ? error.message : String(error)}`,
+					remediation: [`Correct ${COST_BOOK_FILE} and retry.`],
+					data: { command: "plan", deploymentId },
+				};
+			}
 			const budgetId =
 				flags.budgetId ??
 				preflightRuntime?.defaultHostingBudgetId ??
@@ -173,7 +191,7 @@ export function createPlanCommand(
 				ok: true,
 				status: "ok",
 				code: "HOBO_OK",
-				message: `hobo plan ok (${rendered.resources.length} resources, ${changes ? `${changeSummaryLine(changes)}, ` : "placement only, "}planHash ${rendered.planHash})`,
+				message: `hobo plan ok (${rendered.resources.length} resources, ${changes ? `${changeSummaryLine(changes)}, ` : "placement only, "}planHash ${rendered.planHash})${costs ? `\n${costLines(costs)}` : ""}`,
 				data: {
 					command: "plan",
 					deploymentId,
@@ -182,6 +200,7 @@ export function createPlanCommand(
 					resources: rendered.resources,
 					plan: rendered.plan,
 					changes,
+					...(costs ? { costs } : undefined),
 				},
 			};
 		},
