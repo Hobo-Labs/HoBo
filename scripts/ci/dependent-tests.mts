@@ -34,9 +34,11 @@ import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import {
 	affectedLanes,
 	cliRootFileReader,
+	lockedChangeOf,
 	type ReadRootFile,
 } from "./affected-lanes.mts";
 import { readWorkspaces, type Workspace } from "./job-scope.mts";
+import { withDependencyScope } from "./locked-dependencies.mts";
 import { spawnTurbo, workspaceTurbo } from "./turbo-invoke.mts";
 import {
 	buildsCliWorkspace,
@@ -960,7 +962,11 @@ function boundaryIdentifier(
 	);
 }
 
-export function createWalker(repo: Repo, changes: readonly string[] = []) {
+export function createWalker(
+	repo: Repo,
+	changes: readonly string[] = [],
+	relocked: ReadonlySet<string> = new Set(),
+) {
 	const byName = uniqueEntries(
 		repo.workspaces,
 		(ws) => ws.name,
@@ -1054,6 +1060,7 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 		owner: Workspace,
 		matches: typeof onlyChangesVerification,
 	): boolean {
+		if (relocked.has(owner.dir)) return false;
 		const input = `${owner.dir}/package.json`;
 		let result = known.get(input);
 		if (result === undefined) {
@@ -1409,9 +1416,17 @@ export function planDependentTests(
 	repo: Repo,
 	readRootFile?: ReadRootFile,
 ): TestPlan {
-	const changed = changedPaths
+	const edited = changedPaths
 		.map((path) => path.trim())
 		.filter((path) => path !== "");
+	const locked = lockedChangeOf(edited, readRootFile);
+	const relocked = locked?.manifests ?? new Set<string>();
+	const changed = [
+		...new Set([
+			...edited,
+			...[...relocked].map((dir) => `${dir}/package.json`),
+		]),
+	];
 	const outside = changed.filter(
 		(path) => !repo.workspaces.some((ws) => path.startsWith(`${ws.dir}/`)),
 	);
@@ -1423,8 +1438,8 @@ export function planDependentTests(
 	);
 	if (lanes.mode === "all" && (outside.length > 0 || changed.length === 0))
 		return { mode: "all", reason: lanes.reason };
-	const walker = createWalker(repo, changed);
-	const changedSet = new Set(changed);
+	const changedSet = new Set([...changed, ...(locked?.files ?? [])]);
+	const walker = createWalker(repo, [...changedSet], relocked);
 	const changedPackages = new Set<string>();
 	const supportOwners = new Set<string>();
 	const isolatedOwners = new Set<string>();
@@ -1462,7 +1477,9 @@ export function planDependentTests(
 		(first, second) => first.dir === second.dir,
 	);
 	const dependents = new Set<string>(
-		[...supportOwners].filter((dir) => !changedPackages.has(dir)),
+		[...supportOwners, ...(locked?.packages ?? [])].filter(
+			(dir) => !changedPackages.has(dir),
+		),
 	);
 	let grew = true;
 	while (grew) {
@@ -2526,7 +2543,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 		repo,
 		baseArgument === undefined
 			? undefined
-			: cliRootFileReader(baseArgument.slice("--base=".length)),
+			: withDependencyScope(
+					cliRootFileReader(baseArgument.slice("--base=".length)),
+				),
 	);
 	plan = alignPlanWithTurboAffectedFromEnv(plan, repo.workspaces);
 	const whole = args.find((arg) => arg.startsWith("--whole-suites="));

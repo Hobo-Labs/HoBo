@@ -19,10 +19,19 @@ export type RootConfigPath =
 	| "turbo.json"
 	| "mise.toml"
 	| "mise.lock"
-	| "pnpm-lock.yaml";
+	| "pnpm-lock.yaml"
+	| "pnpm-workspace.yaml";
+
+export type LockedChange = Readonly<{
+	packages: readonly string[];
+	manifests: ReadonlySet<string>;
+	files: readonly string[];
+}>;
+
 export interface ReadRootFile {
 	(path: RootConfigPath, side: "base" | "head"): string | undefined;
 	readonly undeclaredUsers?: (name: string) => readonly string[] | undefined;
+	readonly lockedChange?: () => LockedChange | undefined;
 }
 
 type JsonValue =
@@ -379,18 +388,20 @@ function filesNaming(
 	name: string,
 	tree: string,
 ): readonly string[] {
+	return matchingFiles(git, ["-F", "-e", name], tree, [
+		...PACKAGE_LANE_ROOTS,
+		":(exclude)*.md",
+	]);
+}
+
+function matchingFiles(
+	git: (...args: string[]) => string,
+	pattern: readonly string[],
+	tree: string,
+	pathspecs: readonly string[],
+): readonly string[] {
 	try {
-		return git(
-			"grep",
-			"-lz",
-			"-F",
-			"-e",
-			name,
-			tree,
-			"--",
-			...PACKAGE_LANE_ROOTS,
-			":(exclude)*.md",
-		)
+		return git("grep", "-lz", ...pattern, tree, "--", ...pathspecs)
 			.split("\0")
 			.filter(Boolean)
 			.map((entry) => entry.slice(tree.length + 1));
@@ -511,6 +522,20 @@ export function undeclaredUsersIn(
 	};
 }
 
+const DEPENDENCY_INPUTS: ReadonlySet<string> = new Set([
+	"pnpm-lock.yaml",
+	"pnpm-workspace.yaml",
+]);
+
+export function lockedChangeOf(
+	changed: readonly string[],
+	read: ReadRootFile | undefined,
+): LockedChange | undefined {
+	return changed.some((path) => DEPENDENCY_INPUTS.has(path))
+		? read?.lockedChange?.()
+		: { packages: [], manifests: new Set(), files: [] };
+}
+
 export function affectedLanes(
 	paths: readonly string[],
 	exists: (dir: string) => boolean = existsSync,
@@ -523,7 +548,8 @@ export function affectedLanes(
 		.filter((path) => path !== "");
 	if (changed.length === 0)
 		return { mode: "all", reason: "empty diff (base unresolved?)" };
-	const dirs = new Set<string>();
+	const locked = lockedChangeOf(changed, readRootFile);
+	const dirs = new Set<string>(locked?.packages);
 	const turboPackages = new Set<string>();
 	const linkUsers = new Set<string>();
 	let links: readonly string[] = [];
@@ -537,6 +563,7 @@ export function affectedLanes(
 			dirs.add(lane.dir);
 			continue;
 		}
+		if (locked && DEPENDENCY_INPUTS.has(path)) continue;
 		if (path === "package.json") {
 			const added = addedRootLinks(readRootFile);
 			const users = added?.map((name) => readRootFile?.undeclaredUsers?.(name));
@@ -786,11 +813,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 		process.stdout.write(`${scope.mode}\n`);
 		process.exit(0);
 	} else {
+		const { withDependencyScope } = await import("./locked-dependencies.mts");
 		const lanes = affectedLanes(
 			input.split("\n"),
 			existsSync,
 			PACKAGE_LANE_GLOBS,
-			readRootFile,
+			readRootFile && withDependencyScope(readRootFile),
 		);
 		if (lanes.mode === "filtered") {
 			process.stdout.write(`${lanes.filters.join("\n")}\n`);
