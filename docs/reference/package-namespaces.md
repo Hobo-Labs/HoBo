@@ -191,6 +191,7 @@ the [repository instructions](../../README.md).
 | Harness (OpenFeature provider, OpenDelivery, OpenExperiment) | `@hobo/identity-core` | app + platform | Progressive delivery plane; flags are facts. |
 | Planner / Matching / continuous-delivery apply | `@hobo/control-plane` | control plane | Provider-neutral ResourceIntent + workload-attested apply. |
 | Conductor placement, receipts, rejections | `@hobo/economics-broker` | operators + CLI | Pure runtime mounting Station client; no durable Connection ownership. |
+| Per-tenant quotas for hosted resources (`createPostgresTenantQuotaAuthority`) | `@hobo/economics-broker` | hosted control plane | Limits, claims and closure on a shared PostgreSQL database; the host authenticates the tenant. |
 | Component host: Wasmtime sandboxes (`componentHost=wasm`) | `@hobo/runtime-wasm` | Camp hosts | Private components as wasi:http processes. |
 | Component host: OCI + kubectl transport (`componentHost=oci`) | `@hobo/runtime-oci` | Camp hosts | PACT-shaped KubectlTransport; schedule on Kubernetes. |
 | Component host: multi-cloud registry (`componentHost=cloud-native`) | `@hobo/runtime-cloud-native` | Camp hosts | Local mock plus the host providers registered by the caller. |
