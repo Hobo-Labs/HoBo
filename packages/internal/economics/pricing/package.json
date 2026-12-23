@@ -16,6 +16,14 @@
 			"types": "./dist/testing.d.ts",
 			"default": "./dist/testing.js"
 		},
+		"./placement-statement": {
+			"types": "./dist/placement-statement.d.ts",
+			"default": "./dist/placement-statement.js"
+		},
+		"./placement-testing": {
+			"types": "./dist/placement-testing.d.ts",
+			"default": "./dist/placement-testing.js"
+		},
 		"./sync": {
 			"types": "./dist/sync/index.d.ts",
 			"default": "./dist/sync/index.js"
