@@ -313,11 +313,11 @@ if (
 	process.env.HOBO_PROOF_WORKERS === undefined
 ) {
 	const fleet = ["StationFleet"];
-	const stages = ["CdStage", "GhRelayRouter"];
+	const router = ["GhRelayRouter"];
 	const other = [...sources.keys()].filter(
-		(name) => !fleet.includes(name) && !stages.includes(name),
+		(name) => !fleet.includes(name) && !router.includes(name),
 	);
-	const batches = [fleet, stages, other].filter((batch) => batch.length);
+	const batches = [fleet, router, other].filter((batch) => batch.length);
 	deepStrictEqual(batches.flat().sort(), [...sources.keys()].sort());
 	const results = await Promise.allSettled(batches.map(runGroup));
 	for (const result of results)
