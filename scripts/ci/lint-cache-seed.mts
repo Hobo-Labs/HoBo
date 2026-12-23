@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { defaultLintCacheDir } from "../lib/lint-cache.mts";
 import { LINT_SEED_REF } from "../lib/lint-seed.mts";
-import { writeRoutingSlip } from "./routing-slip-probe.mts";
+import { writeRefMessage } from "./ref-message.mts";
 import {
 	asObject,
 	asText,
@@ -68,7 +68,7 @@ export async function publishSeed(input: SeedPublish): Promise<string> {
 		tree.push({ path: name, mode: "100644", type: "blob", sha });
 	}
 	const treeSha = await post(input, "trees", { tree });
-	const written = await writeRoutingSlip({
+	const written = await writeRefMessage({
 		apiUrl: input.apiUrl,
 		repository: input.repository,
 		token: input.token,
