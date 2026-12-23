@@ -1,7 +1,7 @@
 /* oxlint-disable anti-slop/no-conditional-empty-object-spread, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: test fixtures brand ids minted by the fake journal, build partial generated records, and read controlled JSON fixtures at the test boundary. */
 // WP7 acceptance.
 import { create } from "@bufbuild/protobuf";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	CampClaimRecordSchema,
 	CampManagement,
@@ -14,6 +14,7 @@ import {
 } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS } from "../../src/events.js";
 import type {
+	CampId,
 	DriftPolicy,
 	Realizer,
 	ReconcileDiagnostics,
@@ -52,6 +53,8 @@ function harness(
 		realizer?: FakeRealizer;
 		drift?: DriftPolicy;
 		departure?: DepartureAction;
+		mode?: ReconcilerMode;
+		campIds?: readonly CampId[];
 		classification?: Readonly<Record<string, string>>;
 	} = {},
 ) {
@@ -76,15 +79,17 @@ function harness(
 		holderId = "host-1",
 		r: Realizer = realizer,
 		t = transport,
+		sleep?: (ms: number) => Promise<void>,
 	) =>
 		createCampReconciler({
+			...(sleep ? { sleep } : {}),
 			...(opts.diagnostics ? { diagnostics: opts.diagnostics } : {}),
 			store,
 			tenant: TENANT,
 			now: clock.now,
 			reconcilerId: asReconciler(id),
-			mode: ReconcilerMode.CONDUCTOR,
-			campIds: [CAMP],
+			mode: opts.mode ?? ReconcilerMode.CONDUCTOR,
+			campIds: opts.campIds ?? [CAMP],
 			holderId,
 			transport: t,
 			realizer: r,
@@ -600,6 +605,285 @@ describe("createCampReconciler", () => {
 		expect([...writers]).toEqual(["r-a"]);
 	});
 
+	it("takes over a dead holder's Camp within five seconds of its lease expiring", async () => {
+		const h = harness();
+		const resolved = resolvedFor(CAMP, V1);
+		await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
+		const dead = await h.transport.claim({
+			reconcilerId: asReconciler("dead"),
+			campId: CAMP,
+			holderId: "host-dead",
+			ttlMs: 30_000,
+		});
+		expect(dead.ok).toBe(true);
+		if (!dead.ok) return;
+		const controller = new AbortController();
+		let claims = 0;
+		let tookOverAtMs: number | undefined;
+		const transport = {
+			...h.transport,
+			claim: async (...args: Parameters<typeof h.transport.claim>) => {
+				claims++;
+				const claimed = await h.transport.claim(...args);
+				if (claimed.ok) {
+					tookOverAtMs = h.clock.now();
+					controller.abort();
+				}
+				return claimed;
+			},
+		};
+		await h
+			.reconciler("next", "host-next", h.realizer, transport, async () => {
+				h.clock.advance(1_000);
+				if (h.clock.now() > dead.value.expiresAtMs + 60_000) controller.abort();
+			})
+			.run(controller.signal);
+		expect(tookOverAtMs).toBeGreaterThanOrEqual(dead.value.expiresAtMs);
+		expect(tookOverAtMs).toBeLessThanOrEqual(dead.value.expiresAtMs + 5_000);
+		expect(claims).toBeLessThanOrEqual(16);
+	});
+
+	it.each([
+		{ holder: "alive", lost: false },
+		{ holder: "revoked", lost: true },
+	])("a long pass keeps its lease while $holder", async ({ lost }) => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			const h = harness();
+			const resolved = resolvedFor(CAMP, V1);
+			await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
+			let renewals = 0;
+			const transport = {
+				...h.transport,
+				renew: async (...args: Parameters<typeof h.transport.renew>) => {
+					renewals++;
+					return h.transport.renew(...args);
+				},
+			};
+			let stopped: boolean | undefined;
+			let refused: boolean | undefined;
+			const standby = h.reconciler("standby", "host-2");
+			const slow: Realizer = {
+				...h.realizer,
+				converge: async (input, ctx) => {
+					if (lost) h.clock.advance(31_000);
+					else
+						for (let i = 0; i < 9; i++) {
+							h.clock.advance(10_000);
+							await vi.advanceTimersByTimeAsync(10_000);
+						}
+					const other = await standby.reconcileOnce(CAMP, h.ctx);
+					await vi.advanceTimersByTimeAsync(10_000);
+					stopped = input.signal.aborted;
+					refused = other.reasons.some((r) => r.code === "lease-held");
+					return h.realizer.converge(input, ctx);
+				},
+			};
+			await h
+				.reconciler("holder", "host-1", slow, transport)
+				.reconcileOnce(CAMP, h.ctx);
+			expect(refused).toBe(!lost);
+			expect(stopped).toBe(lost);
+			const settled = renewals;
+			await vi.advanceTimersByTimeAsync(60_000);
+			expect(renewals).toBe(settled);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("a long pass on one Camp keeps the leases of the host's other Camps", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			const other = asCamp("camp-us-1");
+			const h = harness({ campIds: [other, CAMP] });
+			const resolved = resolvedFor(CAMP, V1);
+			await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
+			const controller = new AbortController();
+			const standby = h.reconciler("standby", "host-2");
+			let refused: boolean | undefined;
+			const slow: Realizer = {
+				...h.realizer,
+				converge: async (input, ctx) => {
+					for (let i = 0; i < 6; i++) {
+						h.clock.advance(10_000);
+						await vi.advanceTimersByTimeAsync(10_000);
+					}
+					const claim = await standby.reconcileOnce(other, h.ctx);
+					refused = claim.reasons.some((r) => r.code === "lease-held");
+					controller.abort();
+					return h.realizer.converge(input, ctx);
+				},
+			};
+			await h.reconciler("holder", "host-1", slow).run(controller.signal);
+			expect(refused).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it.each([
+		[
+			"fails",
+			async () => {
+				throw new Error("offline");
+			},
+		],
+		["hangs", () => new Promise<never>(() => {})],
+	])(
+		"a holder whose renewal %s stops shortly before its lease expires",
+		async (_, renewal) => {
+			vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+			try {
+				const h = harness();
+				const resolved = resolvedFor(CAMP, V1);
+				await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
+				let elapsedMs = 0;
+				let stoppedAtMs: number | undefined;
+				const slow: Realizer = {
+					...h.realizer,
+					converge: async (input, ctx) => {
+						const recovered = h.store.renewSubscription;
+						h.store.renewSubscription = renewal;
+						while (elapsedMs < 40_000) {
+							elapsedMs += 1_000;
+							h.clock.advance(1_000);
+							await vi.advanceTimersByTimeAsync(1_000);
+							if (input.signal.aborted) stoppedAtMs ??= elapsedMs;
+						}
+						h.store.renewSubscription = recovered;
+						return h.realizer.converge(input, ctx);
+					},
+				};
+				await h.reconciler("holder", "host-1", slow).reconcileOnce(CAMP, h.ctx);
+				expect(stoppedAtMs).toBe(28_000);
+			} finally {
+				vi.useRealTimers();
+			}
+		},
+	);
+
+	it("a pass that outlives its deadline is not renewed and leaves the next pass's lease alone", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			const h = harness({ mode: ReconcilerMode.PUBLISHER });
+			const resolved = resolvedFor(CAMP, V1);
+			await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
+			const deadline = new AbortController();
+			let finish!: () => void;
+			const hung = new Promise<void>((r) => {
+				finish = r;
+			});
+			let entered!: () => void;
+			const working = new Promise<void>((r) => {
+				entered = r;
+			});
+			let calls = 0;
+			let during: string[] = [];
+			const standby = h.reconciler("standby", "host-2");
+			const codes = async () =>
+				(await standby.reconcileOnce(CAMP, h.ctx)).reasons.map((r) => r.code);
+			const tick = async (seconds: number) => {
+				for (let i = 0; i < seconds; i++) {
+					h.clock.advance(1_000);
+					await vi.advanceTimersByTimeAsync(1_000);
+				}
+			};
+			const holder = h.reconciler("holder", "host-1", {
+				...h.realizer,
+				converge: async (input, ctx) => {
+					calls++;
+					if (calls === 1) {
+						entered();
+						await hung;
+					} else {
+						finish();
+						await first;
+						await tick(45);
+						during = await codes();
+					}
+					return h.realizer.converge(input, ctx);
+				},
+			});
+			const first = holder.reconcileOnce(CAMP, {
+				...h.ctx,
+				signal: deadline.signal,
+			});
+			await working;
+			await tick(45);
+			expect(await codes()).toEqual(["lease-held"]);
+			deadline.abort();
+			await holder.reconcileOnce(CAMP, h.ctx);
+			expect(calls).toBeGreaterThan(1);
+			expect(during).toEqual(["lease-held"]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("a hung pass gives its Camp up after its deadline", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			const h = harness();
+			const resolved = resolvedFor(CAMP, V1);
+			await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
+			const deadline = new AbortController();
+			let entered!: () => void;
+			const working = new Promise<void>((r) => {
+				entered = r;
+			});
+			h.reconciler("hung", "host-1", {
+				...h.realizer,
+				converge: () => {
+					entered();
+					return new Promise<never>(() => {});
+				},
+			}).reconcileOnce(CAMP, { ...h.ctx, signal: deadline.signal });
+			await working;
+			deadline.abort();
+			for (let i = 0; i < 45; i++) {
+				h.clock.advance(1_000);
+				await vi.advanceTimersByTimeAsync(1_000);
+			}
+			const next = await h
+				.reconciler("next", "host-2")
+				.reconcileOnce(CAMP, h.ctx);
+			expect(next.status).toBe(ReconcileStatus.CONVERGED);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("an agent renews only before a mutation, as its Station expects", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			const h = harness({ mode: ReconcilerMode.AGENT });
+			const resolved = resolvedFor(CAMP, V1);
+			await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
+			let renewals = 0;
+			const transport = {
+				...h.transport,
+				renew: async (...args: Parameters<typeof h.transport.renew>) => {
+					renewals++;
+					return h.transport.renew(...args);
+				},
+			};
+			const slow: Realizer = {
+				...h.realizer,
+				converge: async (input, ctx) => {
+					await vi.advanceTimersByTimeAsync(20_000);
+					return h.realizer.converge(input, ctx);
+				},
+			};
+			await h
+				.reconciler("agent", "host-1", slow, transport)
+				.reconcileOnce(CAMP, h.ctx);
+			expect(renewals).toBe(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("I4: a reconciler whose lease was taken over stops before mutating and its stale fence is refused", async () => {
 		const h = harness();
 		const r1 = resolvedFor(CAMP, V1);
@@ -876,6 +1160,41 @@ describe("drift", () => {
 		const obs = await rec.reconcileOnce(CAMP, h.ctx);
 		expect(obs.status).toBe(ReconcileStatus.CONVERGED);
 		expect(obs.resources[0]?.retained).toEqual(["memoryMb"]);
+	});
+
+	it("a drift repair cut short by a lost lease is tried again", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			let cut = false;
+			const fake = createFakeRealizer();
+			const h = harness();
+			const resolved = resolvedFor(CAMP, V1);
+			await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
+			const rec = h.reconciler("r1", "host-1", {
+				...fake,
+				converge: async (input, ctx) => {
+					if (cut) {
+						h.clock.advance(31_000);
+						await vi.advanceTimersByTimeAsync(1_000);
+						input.signal.throwIfAborted();
+					}
+					return fake.converge(input, ctx);
+				},
+			});
+			await rec.reconcileOnce(CAMP, h.ctx);
+			h.clock.advance(61_000);
+			(fake.target.get("api") ?? { driftKind: "" }).driftKind =
+				"modified:image";
+			cut = true;
+			const stopped = await rec.reconcileOnce(CAMP, h.ctx);
+			expect(stopped.status).toBe(ReconcileStatus.BLOCKED);
+			cut = false;
+			h.clock.advance(61_000);
+			const healed = await rec.reconcileOnce(CAMP, h.ctx);
+			expect(healed.reasons.map((r) => r.code)).toContain("drift-reconciled");
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("flapping drift with the same fingerprint emits no duplicate DriftDetected and no second remediation", async () => {
