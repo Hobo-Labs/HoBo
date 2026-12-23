@@ -30,6 +30,10 @@ and stop steps, source and limitations.
 Start the SaaS starter with `pnpm hobo dev --serve --cwd examples/saas-starter`.
 Run the agent tests with `pnpm --filter @hobo/example-durable-agent test`.
 
+Keep the storefront and starter on the default `local` component host. They hold
+orders, sessions and records in memory, and the `wasm` host starts each private
+API request with empty memory.
+
 ## Compare deployment recipes
 
 Use the [checkout, SQL API and leaderboard walkthroughs](try-site/README.md#compare-developer-recipes)
