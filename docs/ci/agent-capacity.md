@@ -140,9 +140,10 @@ outage.
 
 Ten minutes on the wall clock, 5,579 calls. Other builds and checks ran on the
 machine for part of it. Response times are almost all simulated backend time:
-the server itself added at most 9 ms at p99. Refusing a call took 0.32 ms at
-p99, calls started at most 9 ms late, and memory peaked at 195 MB with the
-runner. Service returned within a second of each fault.
+the server itself added at most 6 ms at p99. Refusing a call took 0.37 ms at
+p99, calls started at most 6 ms late, and memory peaked at 192 MB with the
+runner. In both runs, commands and reads completed again within 1.2 seconds of
+each fault ending.
 
 Saturation on the wall clock, with every call from a different agent and no
 faults: 16,384 calls per second sustained in 6-second steps, saturated at

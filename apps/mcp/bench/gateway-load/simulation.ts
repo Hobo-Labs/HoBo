@@ -96,7 +96,6 @@ function describe(records: readonly CallRecord[]) {
 }
 
 export async function simulateGatewayLoad(plan: GatewayPlan, clock: LoadClock) {
-	const epoch = clock.now();
 	const arrivals = planCalls(plan);
 	const bounds = stageBounds(plan.stages);
 	const faults = faultWindows(plan);
@@ -106,6 +105,7 @@ export async function simulateGatewayLoad(plan: GatewayPlan, clock: LoadClock) {
 	const auths = new Map(
 		callersFor(plan).map((caller) => [callerKey(caller), authFor(caller)]),
 	);
+	const epoch = clock.now();
 	let current: CallRecord | undefined;
 	let pending = arrivals.length;
 	let inFlight = 0;
@@ -244,9 +244,12 @@ export async function simulateGatewayLoad(plan: GatewayPlan, clock: LoadClock) {
 		groups.set(key, group);
 	}
 	const throttled = records.filter(({ result }) => result === "throttled");
-	const recoveryMs = (until: number) => {
+	const recoveryMs = (until: number, kind: Caller["kind"]) => {
 		const first = records.find(
-			({ arrival, result }) => arrival.at >= until && result === "completed",
+			({ arrival, result }) =>
+				arrival.at >= until &&
+				arrival.caller.kind === kind &&
+				result === "completed",
 		);
 		return first ? first.arrival.at + (first.responseMs ?? 0) - until : null;
 	};
@@ -283,7 +286,10 @@ export async function simulateGatewayLoad(plan: GatewayPlan, clock: LoadClock) {
 			recoveryMs: Object.fromEntries(
 				Object.entries(faults ?? {}).map(([name, { until }]) => [
 					name,
-					recoveryMs(until),
+					{
+						command: recoveryMs(until, "command"),
+						observation: recoveryMs(until, "observation"),
+					},
 				]),
 			),
 			seconds: (bounds.at(-1)?.until ?? 0) / 1000,

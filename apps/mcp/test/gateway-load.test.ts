@@ -69,8 +69,11 @@ it("holds a polling observer to the read budget without throttling another obser
 it("bounds reads on a slow backend and serves calls again after an outage", () => {
 	expect(caller("quiet/poller").timedOut).toBeGreaterThan(0);
 	expect(caller("steady/developers").failed).toBeGreaterThan(0);
-	expect(report.outcome.recoveryMs.backendSlow).toBeLessThan(5_000);
-	expect(report.outcome.recoveryMs.backendDown).toBeLessThan(5_000);
+	for (const fault of ["backendSlow", "backendDown"]) {
+		const recovery = report.outcome.recoveryMs[fault];
+		expect(recovery?.command).toBeLessThan(5_000);
+		expect(recovery?.observation).toBeLessThan(5_000);
+	}
 	const recovery = report.outcome.stages.at(-1);
 	expect(recovery?.failed).toBe(0);
 	expect(recovery?.timedOut).toBe(0);
