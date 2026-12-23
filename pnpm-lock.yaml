@@ -6576,6 +6576,12 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../core/bindles
+      '@hobo/data-eventstore-sqlite':
+        specifier: workspace:*
+        version: link:../../data/eventstore-sqlite
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../providers/data/node-sqlite
       '@hobo/model-check':
         specifier: workspace:*
         version: link:../../../../tools/model-check
