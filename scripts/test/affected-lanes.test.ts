@@ -51,6 +51,14 @@ describe("affected-lanes", () => {
 		);
 	});
 
+	it("skips the browser runtime's README but not the interface beside it", () => {
+		const isFile = () => false;
+		const dir = "examples/browser-runtime";
+		assert.equal(affectedLanes([`${dir}/README.md`], isFile).mode, "skip");
+		for (const file of ["wit/station.wit", "wit/README.md", "NOTES.md"])
+			assert.equal(affectedLanes([`${dir}/${file}`], isFile).mode, "all", file);
+	});
+
 	for (const path of [
 		"pnpm-workspace.yaml",
 		"package.json",

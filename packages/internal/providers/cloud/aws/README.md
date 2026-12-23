@@ -254,8 +254,9 @@ live API.
 Credentials are **locators**. `credentialRef` must match core's `scheme://path`
 grammar; a value-shaped ref is refused with `RESOLVER_CREDENTIAL_NOT_A_REF`
 before a call is spent. The host's injected `resolveCredential(ref)` returns
-the access key id, secret access key, and optional session token, and material
-appears in exactly one place — the `authorization` request header. The secret
+the access key id, secret access key, and optional session token. The access key
+id appears only in the `authorization` request header, and a session token only in
+the signed `x-amz-security-token` header. The secret
 access key is never transmitted at all (SigV4 sends a signature derived from
 it), and provider error text is redacted before it reaches any message,
 diagnostic, or output.

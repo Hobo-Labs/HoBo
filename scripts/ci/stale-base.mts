@@ -4,7 +4,6 @@ import {
 	biomeSelects,
 	oxlintSelects,
 } from "../lib/lint-scope.mts";
-import { REPO_SCAN_TESTS } from "../lib/repo-scan-tests.ts";
 import {
 	isWorkspaceSlot,
 	parseWorkspaceGlobs,
@@ -25,8 +24,6 @@ export type Delta = Readonly<{
 	biomeInputs: boolean;
 	oxlintFiles: boolean;
 	biomeFiles: boolean;
-	repoScanTests: readonly string[];
-	changed: boolean;
 }>;
 
 export type LaneInputs = Readonly<{
@@ -77,8 +74,6 @@ export function deltaOf(paths: readonly string[], inputs: LaneInputs): Delta {
 			),
 		oxlintFiles: changed.some(oxlintSelects),
 		biomeFiles: changed.some(biomeSelects),
-		repoScanTests: REPO_SCAN_TESTS.filter((test) => changed.includes(test)),
-		changed: changed.length > 0,
 	};
 }
 
@@ -112,14 +107,6 @@ export function staleReasons(base: Delta, pull: Delta): string[] {
 	if (lintOverlap(pull, base))
 		reasons.push(
 			"the pull request changes the lint rules or their configuration and the base changed linted files",
-		);
-	if (base.repoScanTests.length > 0 && pull.changed)
-		reasons.push(
-			`the base changed ${base.repoScanTests.join(", ")}, which scans every tracked file`,
-		);
-	if (pull.repoScanTests.length > 0 && base.changed)
-		reasons.push(
-			`the pull request changes ${pull.repoScanTests.join(", ")}, which scans every tracked file, and the base changed files`,
 		);
 	return reasons;
 }
@@ -276,31 +263,42 @@ export function staleBase(
 		parseWorkspaceGlobs(git("cat-file", "blob", `${base}:${workspace}`)),
 	);
 	if (!globs.length) throw new Error("Workspace package globs are unavailable");
-	const names = new Set(
-		paths(
-			git(
-				"ls-tree",
-				"-r",
-				"--name-only",
-				"-z",
-				"--full-tree",
-				base,
-				"--",
-				"apps",
-				"examples",
-				"packages",
-				"tools",
+	const treeAt = (commit: string) => {
+		const names = new Set(
+			paths(
+				git(
+					"ls-tree",
+					"-r",
+					"--name-only",
+					"-z",
+					"--full-tree",
+					commit,
+					"--",
+					"apps",
+					"examples",
+					"packages",
+					"tools",
+				),
 			),
-		),
-	);
-	const tree = {
-		exists: (path: string) => names.has(path),
-		globs,
-		packageDir: packageDirsAt(git, base, names, globs),
+		);
+		return {
+			exists: (path: string) => names.has(path),
+			packageDir: packageDirsAt(git, commit, names, globs),
+		};
+	};
+	const baseTree = { ...treeAt(base), globs };
+	const withAddedPackages = (commit: string) => {
+		const pullTree = treeAt(commit);
+		return {
+			globs,
+			exists: (path: string) => baseTree.exists(path) || pullTree.exists(path),
+			packageDir: (name: string) =>
+				baseTree.packageDir(name) ?? pullTree.packageDir(name),
+		};
 	};
 	const undeclaredUsers = undeclaredUsersIn(git, [base, group ?? head], globs);
 	const drifted = deltaOf(drift, {
-		...tree,
+		...baseTree,
 		readRootFile: rootFileAt(git, fork, base, undeclaredUsers),
 	});
 	const reasons = [
@@ -309,7 +307,7 @@ export function staleBase(
 				staleReasons(
 					drifted,
 					deltaOf(files, {
-						...tree,
+						...withAddedPackages(to),
 						readRootFile: rootFileAt(git, from, to, undeclaredUsers),
 					}),
 				),

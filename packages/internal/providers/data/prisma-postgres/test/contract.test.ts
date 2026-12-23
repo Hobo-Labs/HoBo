@@ -1,14 +1,17 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-
+import type { JsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
-import { createDbEnv } from "../src/cli.js";
+
+import pact from "../contracts/provider-prisma-postgres-create-db.pact.json" with {
+	type: "json",
+};
+import { buildCreateDbArgv, PINNED_CREATE_DB_SPECIFIER } from "../src/cli.js";
 import {
+	type CreateInput,
 	createInMemoryIdempotencyStore,
 	createPrismaClient,
 } from "../src/client.js";
-import type { PrismaProviderError } from "../src/errors.js";
-import { parseCreateDbJson } from "../src/output.js";
+import { parsePostgresConnectionUri } from "../src/connection-string.js";
+import { PRISMA_DOCUMENTED_TTL_HOURS } from "../src/driver.js";
 import {
 	createStubRunner,
 	FIXTURE_NOW_MS,
@@ -16,149 +19,94 @@ import {
 	fixture,
 } from "./harness.js";
 
-type Interaction = {
-	readonly description: string;
+type Recorded = {
 	readonly request: {
 		readonly argv: readonly string[];
+		readonly environment?: Readonly<Record<string, string>>;
 		readonly timeoutMs?: number;
+		readonly maxOutputBytes?: number;
 	};
 	readonly response: {
-		readonly code: number;
-		readonly stdout?: string;
+		readonly status: number;
+		readonly body?: string | JsonObject;
 		readonly stdoutFixture?: string;
+		readonly parsedInto?: JsonObject;
 		readonly mapsToHoboCode?: string;
-		readonly parsedBy?: string;
 	};
 };
 
-const contract = JSON.parse(
-	readFileSync(
-		fileURLToPath(
-			new URL(
-				"../contracts/create-db-cli-boundary.contract.json",
-				import.meta.url,
-			),
-		),
-		"utf8",
-	),
-) as {
-	readonly provider: {
-		readonly specifier: string;
-		readonly pinnedVersion: string;
-	};
-	readonly environment: readonly string[];
-	readonly interactions: readonly Interaction[];
-};
+const interactions = pact.interactions.map(
+	({ description, request, response }): [string, Recorded] => [
+		description,
+		{ request: request.body, response },
+	],
+);
 
-function interaction(description: string): Interaction {
-	const found = contract.interactions.find(
-		(item) => item.description === description,
-	);
-	if (found === undefined)
-		throw new Error(`no contract interaction named ${description}`);
-	return found;
-}
+type Placement = Omit<CreateInput, "idempotencyKey">;
 
-function stdoutFor(item: Interaction): string {
-	return item.response.stdoutFixture !== undefined
-		? fixture(item.response.stdoutFixture)
-		: (item.response.stdout ?? "");
-}
-
-async function runAgainst(item: Interaction) {
-	const runner = createStubRunner([
-		{ code: item.response.code, stdout: stdoutFor(item), stderr: "" },
-	]);
-	const client = createPrismaClient({
-		runner,
-		store: createInMemoryIdempotencyStore(),
-		clock: fixedClock(FIXTURE_NOW_MS),
-		...(item.request.argv.includes("--region=eu-central-1")
-			? { invocation: { region: "eu-central-1" as const } }
-			: undefined),
-	});
-	return { runner, client };
-}
-
-describe("create-db process boundary contract", () => {
-	it("pins the exact version the contract was written against", () => {
-		expect(contract.provider.specifier).toBe(
-			`create-db@${contract.provider.pinnedVersion}`,
-		);
-		expect(contract.provider.pinnedVersion).not.toBe("latest");
-	});
-
-	it("passes only the environment keys the contract declares", () => {
-		expect(Object.keys(createDbEnv()).sort()).toEqual(
-			[...contract.environment].sort(),
-		);
-	});
-
-	for (const description of [
-		"create a temporary database and ask for the machine-readable document",
+const placements = new Map<string, Placement>([
+	[
 		"create in a documented region, as one fused argv element",
-	]) {
-		it(`emits the contracted argv: ${description}`, async () => {
-			const item = interaction(description);
-			const { runner, client } = await runAgainst(item);
-			await client.create({ idempotencyKey: "hobo-prisma-contract-01" });
-			expect(runner.runs[0]?.argv).toEqual(item.request.argv);
-			if (item.request.timeoutMs !== undefined) {
-				expect(runner.runs[0]?.options.timeoutMs).toBe(item.request.timeoutMs);
-			}
-		});
-	}
+		{ region: "eu-central-1" },
+	],
+	[
+		"ask for a shorter lifetime than the 24-hour default",
+		{ region: "eu-central-1", ttl: "4h" },
+	],
+]);
 
-	for (const description of [
-		"rate limited by the create-db worker",
-		"upstream 5xx: the CLI reached the service, so a create may or may not have happened",
-		"the CLI dies without printing a document",
-	]) {
-		it(`maps the failure to its contracted HoBo code: ${description}`, async () => {
-			const item = interaction(description);
-			const { client } = await runAgainst(item);
-			try {
-				await client.create({ idempotencyKey: "hobo-prisma-contract-02" });
-				expect.unreachable("a contracted failure must throw");
-			} catch (error) {
-				expect((error as PrismaProviderError).code).toBe(
-					item.response.mapsToHoboCode,
-				);
-			}
-		});
-	}
-
-	it("emits the contracted argv for a shortened lifetime", async () => {
-		const item = interaction(
-			"ask for a shorter lifetime than the 24-hour default",
-		);
-		const { runner, client } = await runAgainst(item);
-		await client.create({
-			idempotencyKey: "hobo-prisma-contract-04",
-			region: "eu-central-1",
-			ttl: "4h",
-		});
-		expect(runner.runs[0]?.argv).toEqual(item.request.argv);
+describe("create-db process boundary pact", () => {
+	it("pins the version the pact was written against", () => {
+		expect(PINNED_CREATE_DB_SPECIFIER).toBe(pact.metadata.boundary.specifier);
 	});
 
-	it("covers every interaction the contract declares", () => {
-		const exercised = new Set([
-			"create a temporary database and ask for the machine-readable document",
-			"create in a documented region, as one fused argv element",
-			"ask for a shorter lifetime than the 24-hour default",
-			"rate limited by the create-db worker",
-			"upstream 5xx: the CLI reached the service, so a create may or may not have happened",
-			"the CLI dies without printing a document",
+	it.each(interactions)("%s", async (description, { request, response }) => {
+		const placement = placements.get(description) ?? {};
+		const stdout =
+			response.stdoutFixture === undefined
+				? ""
+				: fixture(response.stdoutFixture);
+		if (response.stdoutFixture !== undefined && response.body !== undefined)
+			expect(JSON.parse(stdout)).toMatchObject(response.body);
+
+		const runner = createStubRunner([
+			{ code: response.status, stdout, stderr: "" },
 		]);
-		const unexercised = contract.interactions
-			.map((item) => item.description)
-			.filter((description) => !exercised.has(description));
-		expect(unexercised).toEqual([]);
-	});
+		const creating = createPrismaClient({
+			runner,
+			store: createInMemoryIdempotencyStore(),
+			clock: fixedClock(FIXTURE_NOW_MS),
+		}).create({ idempotencyKey: "hobo-prisma-contract-01", ...placement });
+		if (response.mapsToHoboCode === undefined)
+			await expect(creating).resolves.toMatchObject({ kind: "created" });
+		else
+			await expect(creating).rejects.toMatchObject({
+				code: response.mapsToHoboCode,
+			});
 
-	it("parses each contracted success document the contract points at", () => {
-		expect(parseCreateDbJson(fixture("create.success.json")).projectId).toMatch(
-			/^proj_/u,
+		expect(runner.runs).toHaveLength(1);
+		expect(runner.runs[0]?.argv).toEqual(request.argv);
+		if (request.environment !== undefined)
+			expect(runner.runs[0]?.options.env).toEqual(request.environment);
+		if (request.timeoutMs !== undefined)
+			expect(runner.runs[0]?.options.timeoutMs).toBe(request.timeoutMs);
+		if (request.maxOutputBytes !== undefined)
+			expect(buildCreateDbArgv(placement).maxOutputBytes).toBe(
+				request.maxOutputBytes,
+			);
+
+		if (response.parsedInto === undefined) return;
+		const outcome = await creating;
+		if (outcome.kind !== "created") throw new Error("nothing was created");
+		const { connectionString, claimUrl, expirySource } = outcome.result;
+		const { host, port, database, tls } = parsePostgresConnectionUri(
+			String(connectionString),
 		);
+		expect({
+			claimHost: new URL(claimUrl).host,
+			endpoint: { host, port, databaseName: database, tls },
+			expirySource,
+			documentedTtlHours: PRISMA_DOCUMENTED_TTL_HOURS,
+		}).toEqual(response.parsedInto);
 	});
 });
