@@ -69,6 +69,7 @@ message Offer {
   string backend = 15;
   SandboxPricing sandbox_pricing = 16;
   SandboxAllowance sandbox_allowance = 17;
+  google.protobuf.Struct commercial_terms = 18;
 }
 message Account {
   string id = 1;
