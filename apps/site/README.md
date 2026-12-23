@@ -274,6 +274,10 @@ and task guests and check their status codes and response bodies. The
 rendered test waits for the failed download message before pressing Enter
 because two consecutive failures can both display **Try again**.
 
+The same command holds the examples page and its edge handler to one Pact
+contract. `contracts/examples-edge.pact.test.ts` runs the page's real request
+code, then replays it against the real handler. No cloud provider is called.
+
 ## Working on the site
 
 Site tests load native app modules and may compile TypeScript. Their bounded

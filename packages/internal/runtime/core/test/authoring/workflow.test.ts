@@ -1056,7 +1056,7 @@ describe("durable workflow: journal, restart, replay", () => {
 				streamId,
 				seq: 2,
 				type: "run.StepScheduled",
-				data: { name: "hole", index: 0 },
+				data: { name: "hole", index: 0, idempotencyKey: "hole" },
 			},
 			1,
 		);
@@ -1087,10 +1087,14 @@ describe("durable workflow: journal, restart, replay", () => {
 			name: "scheduled-hole",
 			async run(ctx) {
 				runs += 1;
-				await ctx.step("hole", () => {
-					holeEffects += 1;
-					return "first";
-				});
+				await ctx.step(
+					"hole",
+					() => {
+						holeEffects += 1;
+						return "first";
+					},
+					{ idempotencyKey: "hole" },
+				);
 				return ctx.step("later", () => {
 					laterEffects += 1;
 					return "done";
@@ -1210,7 +1214,7 @@ describe("durable workflow: journal, restart, replay", () => {
 				streamId,
 				seq: 4,
 				type: "run.StepScheduled",
-				data: { name: "second", index: 1 },
+				data: { name: "second", index: 1, idempotencyKey: "second" },
 			},
 			3,
 		);
@@ -1246,10 +1250,14 @@ describe("durable workflow: journal, restart, replay", () => {
 					firstEffects += 1;
 					return "ok";
 				});
-				await ctx.step("second", () => {
-					secondEffects += 1;
-					return "open";
-				});
+				await ctx.step(
+					"second",
+					() => {
+						secondEffects += 1;
+						return "open";
+					},
+					{ idempotencyKey: "second" },
+				);
 				return ctx.step("third", () => {
 					thirdEffects += 1;
 					return "later";
@@ -1288,7 +1296,7 @@ describe("durable workflow: journal, restart, replay", () => {
 				streamId,
 				seq: 2,
 				type: "run.StepScheduled",
-				data: { name: "work", index: 0 },
+				data: { name: "work", index: 0, idempotencyKey: "work" },
 			},
 			1,
 		);
@@ -1296,10 +1304,14 @@ describe("durable workflow: journal, restart, replay", () => {
 		const wf = defineWorkflow({
 			name: "open-tip",
 			run: (ctx) =>
-				ctx.step("work", () => {
-					runs += 1;
-					return "done";
-				}),
+				ctx.step(
+					"work",
+					() => {
+						runs += 1;
+						return "done";
+					},
+					{ idempotencyKey: "work" },
+				),
 		});
 		const first = await engine.resume(wf, "open-tip", {});
 		expect(first.result).toBe("done");
@@ -1334,7 +1346,7 @@ describe("durable workflow: journal, restart, replay", () => {
 			},
 			0,
 		);
-		const scheduled = { name: "work", index: 0 };
+		const scheduled = { name: "work", index: 0, idempotencyKey: "work" };
 		await engine.store.append(
 			{
 				id: "scheduled-1",
@@ -1361,10 +1373,14 @@ describe("durable workflow: journal, restart, replay", () => {
 			name: "dup-schedule",
 			run(ctx) {
 				runs += 1;
-				return ctx.step("work", () => {
-					workEffects += 1;
-					return "done";
-				});
+				return ctx.step(
+					"work",
+					() => {
+						workEffects += 1;
+						return "done";
+					},
+					{ idempotencyKey: "work" },
+				);
 			},
 		});
 		const handle = await engine.resume(wf, "dup-schedule", {});
@@ -1888,7 +1904,10 @@ describe("durable workflow: journal, restart, replay", () => {
 				engine.start(wf, {}, { runId: "invalid-write-sleep" }),
 			).rejects.toThrow(/invalid run\.SleepScheduled/);
 			const journal = await engine.journal("invalid-write-sleep");
-			expect(journal.map((event) => event.type)).toEqual(["run.Started"]);
+			expect(journal.map((event) => event.type)).toEqual([
+				"run.Started",
+				"run.ExecutionReleased",
+			]);
 		},
 	);
 
@@ -1916,7 +1935,7 @@ describe("durable workflow: journal, restart, replay", () => {
 		expect(effects).toBe(0);
 		expect(
 			(await engine.journal("hidden-invalid-sleep")).map((event) => event.type),
-		).toEqual(["run.Started"]);
+		).toEqual(["run.Started", "run.ExecutionReleased"]);
 	});
 
 	it("rejects a run.SleepScheduled at index 1000000 above an unscheduled gap without appending run.Completed", async () => {
@@ -2313,7 +2332,7 @@ describe("durable workflow: journal, restart, replay", () => {
 		).rejects.toThrow(/invalid run\.SleepScheduled/);
 		expect(
 			(await engine.journal("invalid-sleep-label")).map((event) => event.type),
-		).toEqual(["run.Started"]);
+		).toEqual(["run.Started", "run.ExecutionReleased"]);
 	});
 
 	it("rejects events recorded after a terminal fact", async () => {
@@ -2654,6 +2673,7 @@ describe("durable workflow: journal, restart, replay", () => {
 				"run.StepFailed",
 				"run.StepScheduled",
 				"run.StepCompleted",
+				...(crash ? ["run.ExecutionReleased", "run.ExecutionClaimed"] : []),
 				"run.Completed",
 			]);
 			expect((await resumed.resume(wf, "compensation", {})).result).toBe(

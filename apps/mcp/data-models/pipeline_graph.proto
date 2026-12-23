@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package hobo.mcp;
+
+message GraphOriginSlot {
+  string name = 1;
+  repeated string from_sources = 2;
+  optional string auto_promotion = 3;
+}
+
+message GraphHold {
+  optional string slot = 1;
+  string pipeline = 2;
+  string node = 3;
+  string build_id = 4;
+  double held_at_ms = 5;
+}
+
+message GraphAvailableBuild {
+  string pipeline = 1;
+  string node = 2;
+  string build_id = 3;
+  repeated string via = 4;
+  optional string available_at = 5;
+}
+
+message GraphCamp {
+  string camp_id = 1;
+  optional string build_id = 2;
+  optional string set_id = 3;
+}
+
+message GraphQualified {
+  repeated string camp_ids = 1;
+  optional string build_id = 2;
+}
+
+message PipelineGraphNode {
+  string name = 1;
+  repeated string from_sources = 2;
+  repeated string from_nodes = 3;
+  repeated GraphOriginSlot origin_slots = 4;
+  repeated GraphHold holds = 5;
+  optional string availability = 6;
+  optional string auto_promotion = 7;
+  repeated GraphAvailableBuild available = 8;
+  repeated GraphCamp camps = 9;
+  optional string placement = 10;
+  optional string decision_id = 11;
+  optional GraphQualified qualified = 12;
+}
+
+message PipelineGraph {
+  string pipeline = 1;
+  repeated PipelineGraphNode nodes = 2;
+}
