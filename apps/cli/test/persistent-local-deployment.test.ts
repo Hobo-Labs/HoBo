@@ -302,20 +302,26 @@ return new Response("application unavailable", {status: 503});
 			}
 			expect(up).toMatchObject({
 				ok: true,
-				data: { persistent: true, expiresAt: expect.any(String) },
+				data: {
+					persistent: true,
+					expiresAt: expect.any(String),
+					probe: { status: 200 },
+				},
 			});
-			expect((await fetch(up.data.primaryUrl)).status).toBe(200);
 			const deadline = Date.now() + 15_000;
 			let running = true;
 			while (running && Date.now() < deadline) {
 				await new Promise((resolve) => setTimeout(resolve, 200));
 				try {
-					await fetch(up.data.primaryUrl, { signal: AbortSignal.timeout(500) });
+					await fetch(up.data.primaryUrl, {
+						signal: AbortSignal.timeout(5_000),
+					});
 				} catch {
 					running = false;
 				}
 			}
 			expect(running).toBe(false);
+			expect(Date.now()).toBeGreaterThanOrEqual(Date.parse(up.data.expiresAt));
 			while (Date.now() < deadline) {
 				try {
 					await readFile(join(project, ".hobo/local-deployment.json"));
