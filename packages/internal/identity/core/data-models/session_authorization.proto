@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package hobo.identity.v1;
+
+message SessionActor {
+  string kind = 1;
+  string id = 2;
+}
+
+message SessionScope {
+  string port = 1;
+  string resource = 2;
+  repeated string verbs = 3;
+}
+
+message SessionDelegation {
+  double expires_at_ms = 1;
+  optional bool revoked = 2;
+  repeated SessionScope scope = 3;
+}
+
+message SessionRequest {
+  string issuer = 1;
+  string audience = 2;
+  string relay = 3;
+  string tenant = 4;
+  string project = 5;
+  string owner = 6;
+  SessionActor actor = 7;
+  double version = 8;
+  string handle = 9;
+  string port = 10;
+  string resource = 11;
+  string verb = 12;
+}
+
+message SessionGrant {
+  string issuer = 1;
+  string audience = 2;
+  string relay = 3;
+  string tenant = 4;
+  string project = 5;
+  string owner = 6;
+  SessionActor actor = 7;
+  double version = 8;
+  double expires_at_ms = 9;
+  optional bool revoked = 10;
+  repeated SessionScope scope = 11;
+  optional SessionDelegation delegation = 12;
+}
