@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { NETLIFY_ANONYMOUS_STATIC_SITE_DEFINITION_ID } from "@hobo/cloud-netlify";
 import { parseArgv } from "@hobo/commands";
+import { placementCostBook } from "@hobo/economics-pricing/placement-testing";
 import { computeEvidenceDigest } from "@hobo/manifest-trust";
 import { afterEach, describe, expect, it } from "vitest";
 import { FIRST_PARTY_DEFINITIONS } from "../src/first-party-catalog.js";
@@ -163,6 +164,21 @@ function runOffer(projectDir: string, home: string) {
 	} as never);
 }
 
+const startDay = Math.floor(NOW / DAY);
+const siteCostBook = JSON.stringify({
+	usage: placementCostBook.usage
+		.filter(({ resource }) => resource === "web")
+		.map((row) => ({ ...row, resource: "site" })),
+	quotes: {
+		...placementCostBook.quotes,
+		terms: placementCostBook.quotes.terms.map((terms) => ({
+			...terms,
+			quotedDay: startDay,
+			validUntilDay: startDay + 30,
+		})),
+	},
+});
+
 // SAFETY: assertion required at this I/O or test boundary.
 const emptyRuntime = {
 	registry: {
@@ -212,8 +228,26 @@ describe("hobo offer against the shipped catalog", () => {
 		// SAFETY: assertion required at this I/O or test boundary.
 		const claimSummary = offer.claimSummary as { actionCount: number };
 		expect(claimSummary.actionCount).toBe(1);
+		expect(result.message).toContain("Cost after the trial: unknown.");
 		// An offer reaches a browser and a terminal. No bearer material, ever.
 		expect(JSON.stringify(offer)).not.toMatch(/nfp_|Bearer\s+\S+/u);
+	});
+
+	it("prices the hosting after the trial from the project's cost book", async () => {
+		const projectDir = await projectWithStaticSite();
+		const home = await tempHome("hobo-home-costs-");
+		await publishTrustRoot(home);
+		await publishNetlifyEvidence(home);
+		const costBook = path.join(projectDir, "hobo.costs.json");
+		await writeFile(costBook, siteCostBook);
+		expect((await runOffer(projectDir, home)).message).toContain(
+			"Cost after the trial: about USD ",
+		);
+		await writeFile(costBook, "{");
+		expect(await runOffer(projectDir, home)).toMatchObject({
+			ok: false,
+			code: "HOBO_OFFER_COSTS_INVALID",
+		});
 	});
 
 	it("requires an imported Yard even when the product has trusted evidence", async () => {
