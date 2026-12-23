@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package hobo.cloud.lifecycle;
+
+message SealedEvent {
+  string sealed = 1;
+  string key = 2;
+  string body = 3;
+}
+
+message TenantClosed {
+  string tenant = 1;
+  string closed_at = 2;
+}
+
+message TenantExported {
+  string tenant = 1;
+  uint64 events = 2;
+  string through_position = 3;
+  string digest = 4;
+  string exported_at = 5;
+}
+
+message TenantErased {
+  string tenant = 1;
+  string statement = 2;
+  string shredded_at = 3;
+  uint64 unsealed_events = 4;
+}
+
+message SubjectErased {
+  string tenant = 1;
+  string subject = 2;
+  string statement = 3;
+  string shredded_at = 4;
+  uint64 residual_events = 5;
+}

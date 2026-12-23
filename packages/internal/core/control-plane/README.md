@@ -496,6 +496,28 @@ The release consumer test exercises the complete in-process flow from a reviewed
 The model checks under `model/` import their runner from `@hobo/model-check`
 by package name, not from the repository's `scripts/` through `../`.
 
+## Export, close and erase a tenant
+
+`@hobo/control-plane/tenant-lifecycle` keeps tenant data erasable in an append-only journal. `createTenantLifecycle({ journal, keys, wrapper, operator, clock })` returns a sealed `store`. Give that store to the Gateway and the Orchestrator in place of the journal. Event bodies, metadata and human actor IDs are encrypted with AES-256-GCM before they reach the journal, its replicas or its backups. Every tenant has its own data key. Every person has another key within the tenant. The `TenantKeyWrapper` encrypts data keys with a secret that the owner holds. The `TenantKeyStore` must live outside the journal and outside its backups.
+
+| Call | Effect |
+| ---- | ------ |
+| `close(tenant)` | Refuses all later events from the tenant. `closureBlockers` keeps a tenant open while it still holds resources, so tear those down first. |
+| `export(tenant, write)` | Writes one JSON line per event and records the count, the last position and a SHA-256 digest of the lines. |
+| `erase({ tenant, confirm, statement })` | Destroys every key of a closed tenant. `confirm` repeats the tenant. `statement` is `backup:<export digest>` or `waiver:<reason>`. An export that misses a later event is refused. |
+| `processErasures()` | Handles each `subject.ErasureRequested` event: destroys that person's key within the requesting tenant and records a `subject.Erased` receipt. |
+| `reconcile()` | Repeats erasures and closures that only the journal or only the key store remembers. Run it after either one is restored. |
+
+Replaying the journal or restoring an old backup returns the same ciphertext, and the key is gone. An erased person reads as `subject:<digest>` and the surrounding deployment facts stay readable. An event of an erased tenant reads as empty data with `meta.erased`. Receipts are sealed under the operator's own tenant, which cannot be closed. A receipt that the operator's key did not seal is ignored.
+
+A receipt states what is still readable. `unsealedEvents` counts plaintext events written before the store was sealed. `residualEvents` counts events that still name the person, for example inside a longer text. Exact matches of a human actor's ID are sealed automatically. Declare any other personal field with `personalData`. Use `tenantErasureComplete` and `subjectErasureComplete` before telling anyone that the data is gone.
+
+These parts stay readable after an erasure: tenant, stream, project, correlation and causation IDs, event types and timestamps. Do not put personal data in them. The request event keeps the person's ID under the tenant key until the tenant is erased. Snapshots are refused because they would copy personal data. Effects are refused unless `admitEffect` accepts them, because their payloads are stored in the clear. Backups of the key store can bring a destroyed key back, so expire them on the schedule you promise for erasure.
+
+`createTenantRecoveryService({ journal, lifecycle })` runs with a journal that backs itself up, such as the PostgreSQL fleet store. Each `tick()` advances the backup schedule and processes erasure requests. It reconciles when it starts, after a restore, and whenever the writer changes.
+
+`data-models/tenant_lifecycle.cue` constrains the stored records and `test/tenant-lifecycle.test.ts` exercises the behavior.
+
 ## Ordering
 
 Deployment epochs and recovery claims compare event sequences as sequences, and placement review sorts text by UTF-16 code units. Catalog prices are a total order: priced amounts by value, with every unpriced or unparseable cost tied after them.

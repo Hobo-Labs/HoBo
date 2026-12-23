@@ -1,6 +1,6 @@
 {
-  "supported": 61,
-  "total": 85,
+  "supported": 77,
+  "total": 101,
   "definitions": [
     {
       "name": "HostingFinancialName",
@@ -927,6 +927,102 @@
       "name": "LaneGrantRecord",
       "file": "cloud.cue",
       "line": 514,
+      "supported": true
+    },
+    {
+      "name": "TenantId",
+      "file": "tenant_lifecycle.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "SubjectRef",
+      "file": "tenant_lifecycle.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "KeyId",
+      "file": "tenant_lifecycle.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "SealedBody",
+      "file": "tenant_lifecycle.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Instant",
+      "file": "tenant_lifecycle.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "EventCount",
+      "file": "tenant_lifecycle.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "PathSegment",
+      "file": "tenant_lifecycle.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "ExportDigest",
+      "file": "tenant_lifecycle.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "TenantErasureStatement",
+      "file": "tenant_lifecycle.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "SubjectErasureStatement",
+      "file": "tenant_lifecycle.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "SealedEvent",
+      "file": "tenant_lifecycle.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "PersonalValue",
+      "file": "tenant_lifecycle.cue",
+      "line": 20,
+      "supported": true
+    },
+    {
+      "name": "TenantClosed",
+      "file": "tenant_lifecycle.cue",
+      "line": 27,
+      "supported": true
+    },
+    {
+      "name": "TenantExported",
+      "file": "tenant_lifecycle.cue",
+      "line": 32,
+      "supported": true
+    },
+    {
+      "name": "TenantErased",
+      "file": "tenant_lifecycle.cue",
+      "line": 40,
+      "supported": true
+    },
+    {
+      "name": "SubjectErased",
+      "file": "tenant_lifecycle.cue",
+      "line": 47,
       "supported": true
     },
     {
