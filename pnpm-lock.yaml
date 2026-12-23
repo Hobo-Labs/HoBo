@@ -3171,6 +3171,9 @@ importers:
 
   packages/internal/identity/core:
     dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -3178,6 +3181,9 @@ importers:
         specifier: workspace:*
         version: link:../../fleet/core
     devDependencies:
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       fast-check:
         specifier: ^4.3.0
         version: 4.9.0
