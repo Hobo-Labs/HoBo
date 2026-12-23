@@ -579,7 +579,7 @@ export type FetchJson = (
 	init: RequestInit,
 ) => Promise<Pick<Response, "ok" | "status" | "json">>;
 
-async function readGithubJson(
+export async function readGithubJson(
 	fetchJson: FetchJson,
 	url: string,
 	token: string,

@@ -44,6 +44,15 @@ infrastructure inside the adapter.
   The migration id is a digest of `storeId` and the desired schema: planning
   again after an interruption resumes the same migration. Give each database
   its own `storeId`, and a new one when the database is recreated.
+- `postgres-migration.ts` — the PostgreSQL form, with the same rules:
+  `readBetterAuthPostgresSchema` and `planBetterAuthPostgresMigration`. It works
+  in the connection's current schema and adds references once every table
+  exists. The migration port must list every Better Auth table in
+  `schemaTables`, and every host table that references one, so that a snapshot
+  holds both ends of each reference. A snapshot is a full copy of those tables,
+  including password hashes and session tokens. Drop it with
+  `dropSchemaSnapshot(result.snapshot)` once the run is `completed` or
+  `rolled-back`, and keep it while the run is `held` or `failed`.
 - `secrets.ts` — `wireBetterAuthSigningSecret`: camp `SecretsPort` resolution at
   bundle init; the caller supplies the selected camp's authority, and only an
   unfragmented `hobo-secret` locator for that authority is accepted. Other
@@ -58,8 +67,10 @@ infrastructure inside the adapter.
 - **No `better-auth` npm dependency** in this package or lockfile slice.
 - **No database provisioning, migration apply, or HTTP serving.** Relational
   schema planning and bundle gating only. The host runs the planned migration.
-- **SQL is rendered for SQLite only.** A Postgres store gets the
-  engine-neutral `MigrationPlan`, which carries no foreign keys.
+- **SQL is rendered for SQLite and PostgreSQL only.** Steps other than adding a
+  table, an index or a nullable column are refused on both.
+- **The live PostgreSQL tests need `HOBO_TEST_POSTGRES_URL`** and are skipped
+  without it.
 
 ## Parse, don't validate
 
