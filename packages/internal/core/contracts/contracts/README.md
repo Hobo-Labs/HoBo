@@ -11,8 +11,12 @@ Gatekeeper:
   and the gate is not blocked once satisfied.
 - `pacts/gatekeeper-cost-quota.json` — the deployment quota is checked before a
   prod promotion.
-- `pacts/contract-engine-deployed-state.json` — the contract engine reads the
-  running producer/consumer versions it builds the matrix from.
+- `pacts/contract-engine-deployed-state.pact.json` — the contract engine reads the
+  contracts running in the target, in `observed` mode.
+  `consumer/deployed-state-boundary.test.ts` parses each recorded contract, hash
+  included, and runs `evaluateCanDeploy` against it: a `promoted` contract passes
+  only when it keeps every observed field and does not regress the major version.
+  No deployed-state projection answers this request yet.
 - `pacts/policy-engine-audit-log.json` — every decision appends a
   `policy.Decided` fact to the audit log.
 

@@ -207,3 +207,5 @@ verdicts, reliability, work status and the audit chain by replay; snapshots are
 caches only, and the read stores are the `fleet-registry` and `fleet-views`
 buckets and the event stream for work logs. One-active assignments are not
 events: they live in the members' own logs.
+
+The bus link test waits until every durable subscription has delivered before it detaches or attaches the connection.
