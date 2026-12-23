@@ -56,6 +56,18 @@ describe("kubectl-cluster consumer contract (PACT mock)", () => {
 			greetingPrefix: "howdy",
 		});
 
+		const echoed = await k8s.httpProxy({
+			service: "api",
+			method: "POST",
+			path: "/echo",
+			bodyBase64: "/wD+",
+		});
+		expect(echoed.bodyBase64).toBe("/wD+");
+		expect(echoed.headerList).toEqual([
+			["set-cookie", "a=1"],
+			["set-cookie", "b=2"],
+		]);
+
 		await k8s.delete("api");
 
 		const inventory = await checkPactInventory(contractsDir);

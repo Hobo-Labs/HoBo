@@ -32,6 +32,8 @@ export interface OciRuntimeHostOptions {
 	readonly containerDependencies?: readonly OciContainerDependency[];
 }
 
+const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
+
 function proxyHandler(k8s: KubernetesClient, service: string): FetchHandler {
 	return async (request) => {
 		const url = new URL(request.url);
@@ -42,8 +44,26 @@ function proxyHandler(k8s: KubernetesClient, service: string): FetchHandler {
 			path: `${url.pathname}${url.search}`,
 			// oxlint-disable-next-line anti-slop-hobo/no-unstripped-header-forward
 			headers: Object.fromEntries(request.headers.entries()),
-			...(carriesBody ? { body: await request.text() } : undefined),
+			...(carriesBody
+				? {
+						bodyBase64: Buffer.from(await request.arrayBuffer()).toString(
+							"base64",
+						),
+					}
+				: undefined),
 		});
+		const headers = (proxied.headerList ?? Object.entries(proxied.headers)).map(
+			([name, value]): [string, string] => [name, value],
+		);
+		if (NULL_BODY_STATUSES.has(proxied.status)) {
+			return new Response(null, { status: proxied.status, headers });
+		}
+		if (proxied.bodyBase64 !== undefined) {
+			return new Response(Buffer.from(proxied.bodyBase64, "base64"), {
+				status: proxied.status,
+				headers,
+			});
+		}
 		if (proxied.json !== undefined) {
 			return Response.json(proxied.json, {
 				status: proxied.status,

@@ -29,6 +29,12 @@ bindings.
   null-prototype records, so an output or resource named `__proto__` or
   `constructor` stays data.
 
+A `cloudflare:workers-script` without the Cloudflare option `script` is refused
+by name with `terraform-worker-script-missing`. `preview`, `apply` and `refresh`
+check every resource in the program first, so a refusal creates no workspace or
+resource from that program. `destroy` needs no script, so an existing workspace can still
+be removed.
+
 `parsePlanChanges` (pure, fixture-tested) parses `show -json` plan documents
 into the typed change summary and fails dirty on malformed input.
 

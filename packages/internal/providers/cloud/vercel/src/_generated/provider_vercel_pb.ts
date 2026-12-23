@@ -489,10 +489,6 @@ export const RotatedAssociatedResourceBindingRecordSchema: GenMessage<RotatedAss
   messageDesc(file_provider_vercel, 9);
 
 /**
- * Vercel Drop kept explicitly apart from the sponsored strategy: a Drop project
- * must be claimed into a Vercel account to be retained, so it is claimable but
- * not a direct anonymous deployment.
- *
  * @generated from message hobo.provider.vercel.VercelDropClassificationRecord
  */
 export type VercelDropClassificationRecord = Message<"hobo.provider.vercel.VercelDropClassificationRecord"> & {

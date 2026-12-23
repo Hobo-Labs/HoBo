@@ -16,7 +16,13 @@ exact — the `agentv` npm package is CLI-only), per-metric scoring, and the
 Per-metric scores are collected in order and built with `Object.fromEntries`.
 LLM judging is deliberately not ambient: agentV `LlmGrader` judges enter only
 through the `custom` escape hatch with caller-injected provider/keys —
-secretless-first, no network calls of this package's own. The grader holds no
+secretless-first, no network calls of this package's own. A metric that
+returns the verdict `skip` makes `grade()` throw instead of recording a reward
+of 0. An `LlmGrader` over a model provider returns `skip` when the model is
+unreachable or gives no readable score. Over an agent provider (such as Claude or
+Codex) or a `graderTargetProvider`, agentV reports the same failures as an
+ordinary `fail` with score 0, so a caller that wires one must turn them into
+`skip` itself. The grader holds no
 state and schedules nothing.
 
 The root `pnpm-workspace.yaml` overrides `@agentv/core`'s `@github/copilot-sdk` and
@@ -31,6 +37,17 @@ pnpm --filter @hobo/training-agentv run build
 pnpm --filter @hobo/training-agentv run typecheck
 pnpm --filter @hobo/training-agentv run lint
 pnpm --filter @hobo/training-agentv run test
+```
+
+`test` uses no network. `test:live` replays the Pact with an agentV `LlmGrader`
+judge backed by a real model behind an OpenAI-compatible server, such as a local
+llama.cpp server with an open-weights model. It needs no credential and fails
+without `HOBO_TRAINING_LIVE_BASE_URL`; CI does not run it.
+
+```bash
+HOBO_TRAINING_LIVE_BASE_URL=http://127.0.0.1:8080/v1 \
+HOBO_TRAINING_LIVE_MODEL=Qwen3.5-2B \
+  pnpm --filter @hobo/training-agentv run test:live
 ```
 
 ## Parse, don't validate

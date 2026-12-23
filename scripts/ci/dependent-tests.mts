@@ -1929,13 +1929,14 @@ const CHROMIUM_TEST_FILES = new Map([
 			"test/mcp-store-choice-visual.test.ts",
 		],
 	],
+	["packages/internal/ui/control-api", ["test/application-browser.test.ts"]],
 	[
 		"packages/internal/providers/data/wasm-sqlite",
 		["test/opfs.browser.test.ts"],
 	],
 	[
 		"packages/internal/providers/cd/vercel",
-		["test/release-dashboard-browser.test.ts"],
+		["test/release-dashboard-browser.test.ts", "test/release-parity.test.ts"],
 	],
 ]);
 

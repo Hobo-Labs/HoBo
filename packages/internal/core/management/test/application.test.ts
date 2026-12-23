@@ -3,39 +3,8 @@ import {
 	type ApplicationObservation,
 	applicationStatus,
 } from "../src/operations.js";
+import { healthy, now } from "./support/application.js";
 
-const now = 1_800_000_000_000;
-const healthy: ApplicationObservation = {
-	scope: {
-		tenant: "studio",
-		project: "assistant",
-		environment: "prod",
-		resource: "server",
-	},
-	name: "Assistant",
-	revision: "r1",
-	evidenceRef: "probe-1",
-	observedAtMs: now - 1000,
-	install: "complete",
-	reachability: "reachable",
-	ownerAccess: "confirmed",
-	model: "owner-confirmed",
-	tls: "valid",
-	lastHealthyAtMs: now - 1000,
-	address: "https://assistant.example.org",
-	services: [
-		{ name: "server", state: "healthy", dependsOn: ["browser"] },
-		{
-			name: "browser",
-			state: "healthy",
-			dependsOn: [],
-			recovery: "Chat still works. Plan a retry to restore web tasks.",
-		},
-	],
-	logs: [],
-	guides: [],
-	disk: { usedMiB: 10, totalMiB: 100 },
-};
 const status = (change: Partial<ApplicationObservation>, at = now) =>
 	applicationStatus({ ...healthy, ...change }, at);
 
@@ -173,4 +142,19 @@ it("refuses message text, credentials in an address and unknown fields", () => {
 		{ conversation: "private text" },
 	])
 		expect(() => applicationStatus({ ...healthy, ...change }, now)).toThrow();
+});
+
+it("accepts every identifier the deployment observation accepts", () => {
+	const revision = `web@sha256:${"a".repeat(64)}`;
+	const scope = {
+		...healthy.scope,
+		tenant: "owner@example.com",
+		resource: "r".repeat(128),
+	};
+	expect(status({ revision, scope })).toMatchObject({
+		revision,
+		scope,
+		state: "running",
+	});
+	expect(() => status({ revision: "r".repeat(129) })).toThrow();
 });

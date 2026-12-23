@@ -1,6 +1,6 @@
 {
-  "supported": 24,
-  "total": 24,
+  "supported": 29,
+  "total": 29,
   "definitions": [
     {
       "name": "ApplicationText",
@@ -33,39 +33,69 @@
       "supported": true
     },
     {
-      "name": "ApplicationScope",
+      "name": "ApplicationIdentifier",
       "file": "application.cue",
       "line": 13,
       "supported": true
     },
     {
+      "name": "ApplicationScope",
+      "file": "application.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
       "name": "ApplicationService",
       "file": "application.cue",
-      "line": 19,
+      "line": 20,
       "supported": true
     },
     {
       "name": "ApplicationCapacity",
       "file": "application.cue",
-      "line": 25,
+      "line": 26,
       "supported": true
     },
     {
       "name": "ApplicationCharge",
       "file": "application.cue",
-      "line": 29,
+      "line": 30,
       "supported": true
     },
     {
       "name": "ApplicationLog",
       "file": "application.cue",
-      "line": 34,
+      "line": 35,
       "supported": true
     },
     {
       "name": "ApplicationObservation",
       "file": "application.cue",
-      "line": 40,
+      "line": 41,
+      "supported": true
+    },
+    {
+      "name": "ApplicationReference",
+      "file": "application.cue",
+      "line": 65,
+      "supported": true
+    },
+    {
+      "name": "ApplicationAlert",
+      "file": "application.cue",
+      "line": 66,
+      "supported": true
+    },
+    {
+      "name": "ApplicationFault",
+      "file": "application.cue",
+      "line": 73,
+      "supported": true
+    },
+    {
+      "name": "ApplicationSupportReport",
+      "file": "application.cue",
+      "line": 77,
       "supported": true
     },
     {
