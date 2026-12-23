@@ -30,7 +30,7 @@ it("records portable application bytes through the authorized CLI and refuses in
 			files: ["index.html", "style.css"],
 		};
 		const record = () =>
-			runCdDeploySubcommand(host, ["freight", "record"], {
+			runCdDeploySubcommand(host, ["build", "record"], {
 				file: path,
 				format: "json",
 			});

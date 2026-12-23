@@ -356,16 +356,20 @@ describe("Broad verification", () => {
 			process.env = saved;
 		}
 	});
-	it("counts unfinished jobs across active runs and reports a partial listing as unknown", async () => {
+	it("counts unfinished jobs across active runs and reports a full page as unknown", async () => {
 		const saved = { ...process.env };
 		const realFetch = globalThis.fetch;
-		const answer = (total: number, ok = true) => {
+		const answer = (
+			unlisted: number,
+			ok = true,
+			running: readonly number[] = [1, 2],
+		) => {
 			globalThis.fetch = (async (input: string | URL) => {
 				const url = new URL(String(input));
 				const id = /runs\/(\d+)\/jobs$/u.exec(url.pathname)?.[1];
 				const statuses =
 					id === "1" ? ["completed", "in_progress"] : ["queued", "waiting"];
-				const ids = url.searchParams.get("status") === "queued" ? [2] : [1, 2];
+				const ids = url.searchParams.get("status") === "queued" ? [2] : running;
 				return new Response(
 					JSON.stringify(
 						id
@@ -374,7 +378,7 @@ describe("Broad verification", () => {
 									jobs: statuses.map((status) => ({ status })),
 								}
 							: {
-									total_count: Math.max(total, ids.length),
+									total_count: ids.length + unlisted,
 									workflow_runs: ids.map((run) => ({ id: run })),
 								},
 					),
@@ -390,7 +394,13 @@ describe("Broad verification", () => {
 			});
 			answer(0);
 			assert.equal(await activeJobs(), 3);
-			answer(41);
+			answer(1);
+			assert.equal(await activeJobs(), 5);
+			answer(
+				0,
+				true,
+				Array.from({ length: 40 }, (_, run) => run + 1),
+			);
 			assert.equal(await activeJobs(), undefined);
 			answer(0, false);
 			assert.equal(await activeJobs(), undefined);

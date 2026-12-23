@@ -77,7 +77,7 @@ const HOBO_DEPLOY_CD_PACT = Object.freeze({
 		{
 			description: "an unknown subcommand is a usage error with next steps",
 			providerState: {},
-			request: { args: ["freight", "explode"], flags: {} },
+			request: { args: ["build", "explode"], flags: {} },
 			response: { ok: false, status: "usage", code: "HOBO_CD_USAGE" },
 			reads: ["command", "subcommand"],
 		},
