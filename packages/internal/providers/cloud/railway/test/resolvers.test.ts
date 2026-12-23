@@ -19,6 +19,7 @@ import {
 	createRailwayDeploymentClient,
 	RAILWAY_GRAPHQL_ENDPOINT,
 	RAILWAY_SERVICE_PRODUCT_ID,
+	type RailwayResolverOptions,
 	railwayResolverRegistry,
 } from "../src/index.js";
 
@@ -529,5 +530,182 @@ describe("Railway authenticated lifecycle", () => {
 		expect(
 			world.fidelityViolations().map((violation) => violation.kind),
 		).toEqual(["body-mismatch"]);
+	});
+});
+
+const PINNED_COMMIT = "a".repeat(40);
+const answered = (data: JsonObject): TransportResponse => ({
+	status: 200,
+	headers: { "content-type": "application/json" },
+	body: JSON.stringify({ data }),
+});
+
+function railwayAnswering(changes: JsonObject = {}): HttpTransport {
+	const scope = {
+		projectId: options.projectId,
+		environmentId: options.environmentId,
+	};
+	const answers: JsonObject = {
+		projectToken: scope,
+		service: { id: "service-one", projectId: options.projectId },
+		serviceInstance: {
+			serviceId: "service-one",
+			environmentId: options.environmentId,
+			latestDeployment: null,
+		},
+		serviceInstanceDeployV2: "deployment-new",
+		deployment: runningDeployment({}),
+		deploymentStop: true,
+		...changes,
+	};
+	return async () => answered(answers);
+}
+
+function resolver(overrides: Partial<RailwayResolverOptions> = {}) {
+	const found = railwayResolverRegistry({ ...options, ...overrides }).get(
+		RAILWAY_SERVICE_PRODUCT_ID,
+	);
+	if (!found) throw new Error("Railway resolver was not registered");
+	return found;
+}
+
+const refuseTransport: HttpTransport = async () => {
+	throw new Error("a refused request reached Railway");
+};
+
+describe("Railway evidence the client refuses", () => {
+	const client = createRailwayDeploymentClient(options);
+
+	it.each<[string, JsonObject, string]>([
+		["no stop evidence", { deploymentStopped: null }, "stop evidence"],
+		["an unknown status", { status: "PAUSED" }, "status is not recognized"],
+		["a URL that is not text", { url: 443 }, "URL is malformed"],
+		["a relative URL", { url: "app.up.railway.app" }, "absolute HTTPS"],
+	])("refuses a deployment with %s", async (_case, change, message) => {
+		await expect(
+			client.read(
+				request(),
+				railwayAnswering({ deployment: runningDeployment(change) }),
+			),
+		).rejects.toThrow(message);
+	});
+
+	it("reports a failed deployment as failed", async () => {
+		const failed = runningDeployment({ status: "CRASHED" });
+		const { outputs } = await client.read(
+			request(),
+			railwayAnswering({ deployment: failed }),
+		);
+		expect(outputs).toMatchObject({ lifecycleStatus: "failed", ready: false });
+	});
+
+	it("keeps the failure of a deployment that ran another commit", async () => {
+		const failed = runningDeployment({ status: "FAILED", meta: {} });
+		const { outputs } = await client.read(
+			request(),
+			railwayAnswering({ deployment: failed }),
+		);
+		expect(outputs).toMatchObject({
+			lifecycleStatus: "failed",
+			commitMatches: false,
+		});
+	});
+
+	it("refuses to deploy into a foreign parent instance", async () => {
+		await expect(
+			client.deployOnce(
+				request(),
+				railwayAnswering({
+					serviceInstance: {
+						serviceId: "service-two",
+						environmentId: options.environmentId,
+					},
+				}),
+			),
+		).rejects.toThrow("foreign parent service instance");
+	});
+
+	it("does not take an unacknowledged stop for one", async () => {
+		await expect(
+			client.stop(request(), railwayAnswering({ deploymentStop: false })),
+		).rejects.toThrow("did not acknowledge deployment stop");
+	});
+
+	it("finds the deployment a previous observation recorded", async () => {
+		const { deploymentId, ...desired } = request().desired;
+		const { physicalId: _pinned, ...ref } = request().ref;
+		const found = await client.read(
+			{ ...request(), ref, desired, observed: { deploymentId } },
+			railwayAnswering(),
+		);
+		expect(found.physicalId).toBe("deployment-one");
+	});
+
+	it("never sends an invalid token", async () => {
+		await expect(
+			createRailwayDeploymentClient({
+				...options,
+				resolveCredential: async () => "two\nlines",
+			}).read(request(), refuseTransport),
+		).rejects.toMatchObject({ code: "RESOLVER_CREDENTIAL_MISSING" });
+	});
+});
+
+describe("Railway requests refused before any call", () => {
+	const base = request();
+	const creation = {
+		projectId: options.projectId,
+		environmentId: options.environmentId,
+		serviceId: "service-one",
+		commitSha: PINNED_COMMIT,
+		operationId: "operation-one",
+	};
+	const unpinned = {
+		slot: "service",
+		productId: RAILWAY_SERVICE_PRODUCT_ID,
+		logicalId: "app",
+	} as const;
+
+	it.each<[string, Partial<ResolveRequest>]>([
+		["another product", { ref: { ...base.ref, productId: "railway.db/v1" } }],
+		[
+			"two deployment identities",
+			{ desired: { ...base.desired, deploymentId: "deployment-two" } },
+		],
+		[
+			"another project",
+			{ desired: { ...base.desired, projectId: "project-two" } },
+		],
+	])("refuses %s", async (_case, change) => {
+		const raw = request("deployment-one", change);
+		await expect(resolver().read?.(raw, refuseTransport)).rejects.toMatchObject(
+			{ code: "RESOLVER_PROVIDER_REJECTED" },
+		);
+		await expect(
+			createRailwayDeploymentClient(options).read(raw, refuseTransport),
+		).rejects.toMatchObject({ code: "RESOLVER_PROVIDER_REJECTED" });
+	});
+
+	it.each<[string, JsonObject, string]>([
+		["a branch", { commitSha: "main" }, "pinned full commit"],
+		["no operation", { operationId: "" }, "stable operation identity"],
+		["a setting it ignores", { region: "eu" }, "desired.region"],
+		["no durable journal", {}, "durable identity storage"],
+	])("refuses to create from %s", async (_case, change, message) => {
+		await expect(
+			resolver().reconcile(
+				request("", { ref: unpinned, desired: { ...creation, ...change } }),
+				refuseTransport,
+			),
+		).rejects.toThrow(message);
+	});
+
+	it("reports no deployment when none is named or journaled", async () => {
+		expect(
+			await resolver().read?.(
+				request("", { ref: unpinned, desired: creation }),
+				refuseTransport,
+			),
+		).toBeUndefined();
 	});
 });

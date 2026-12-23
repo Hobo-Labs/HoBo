@@ -13,6 +13,7 @@ import type { OwnerStoreEntries } from "../src/owner-store-session.js";
 
 const roots: string[] = [];
 afterEach(async () => {
+	vi.restoreAllMocks();
 	await Promise.all(
 		roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
 	);
@@ -175,6 +176,39 @@ it("opens no entries or volume inventory for empty or stale policy", async () =>
 		expect(app.ownerEntries.read).not.toHaveBeenCalled();
 	}
 });
+
+it.runIf(process.platform === "linux")(
+	"denies another account a restart or stop without reading entries or touching containers",
+	async () => {
+		const app = await fixture();
+		const { projectDir, hoboHome } = app.input;
+		await app.resolve();
+		app.ownerEntries.read.mockClear();
+		app.volumes.mockClear();
+		const remove = vi.fn(async (_project: { projectName: string }) => true);
+		const owner = process.getuid?.() ?? 0;
+		vi.spyOn(process, "getuid").mockReturnValue(owner + 1);
+		for (const operation of [
+			app.resolve,
+			() =>
+				stopAbandonedLocalContainers(projectDir, hoboHome, {
+					remove,
+					exists: async () => true,
+				}),
+		]) {
+			const denied: Promise<object | boolean> = operation();
+			await expect(denied).rejects.toThrow("differs from the approved Bindle");
+			for (const state of [app.projectName, projectDir, ...app.values.values()])
+				await expect(denied).rejects.not.toThrow(state);
+		}
+		await expect(
+			stopInterruptedLocalStart(projectDir, hoboHome, remove),
+		).resolves.toBe("unconfirmed");
+		expect(app.ownerEntries.read).not.toHaveBeenCalled();
+		expect(app.volumes).not.toHaveBeenCalled();
+		expect(remove).not.toHaveBeenCalled();
+	},
+);
 
 it.runIf(process.platform === "linux")(
 	"stops leftovers only through the approval and keeps the lease when it is missing",
