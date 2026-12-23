@@ -223,6 +223,7 @@ export {
 	yardTopology,
 } from "./cd-topology.js";
 export type { CiEngineeringSchedules } from "./ci-engineering.js";
+export type { CiEngineeringPilot } from "./ci-engineering-pilot.js";
 export {
 	type CiRelayDeployInput,
 	runCiRelayDeploy,

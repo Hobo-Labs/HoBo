@@ -98,6 +98,40 @@ still need `choose_secret_store`. Refusals: `HOBO_RELAY_LOGIN_UNREACHABLE`,
 `HOBO_RELAY_LOGIN_ORIGIN` (not an https origin) and, through `hobo-mcp`'s CLI
 `login` tool, `HOBO_RELAY_LOGIN_USE_MCP_TOOL`.
 
+To end every sign-in to a relay, for example after losing a machine, the owner
+runs this in their own terminal:
+
+```sh
+hobo login --relay https://ci.example.com --revoke
+```
+
+HoBo signs the owner in once more, then opens two private forms on `127.0.0.1`
+for the client ID and a one-use client secret of the config service's
+`hobo-secret-writer` identity. Both values stay in this process's memory and go
+only to the relay (`POST /owner-login/sign-out-everywhere`). The command reports
+the new epoch as `sessionsIssuedBeforeMs`: owner sessions, account credentials
+and MCP sign-ins that started before it end, and this process's own session
+closes. The relay instance that answered applies the epoch at once. Every other
+running instance applies it when it next reads its configuration, normally
+within a minute, or later if that read fails. Installation tokens GitHub already
+issued run out on their own, within an hour.
+
+The forms open only in a browser on the machine that runs the command. Over
+SSH, forward the printed port first.
+
+| Refusal | Meaning |
+| --- | --- |
+| `HOBO_RELAY_SIGN_OUT_WRITER_REFUSED` | the config service refused the writer; nothing was signed out |
+| `HOBO_RELAY_SIGN_OUT_WRITER_INVALID` | the client ID or client secret has the wrong form; nothing was signed out |
+| `HOBO_RELAY_SIGN_OUT_NOT_CONFIGURED` | the relay's config service is not Infisical; nothing was signed out |
+| `HOBO_RELAY_SIGN_OUT_STORE_UNAVAILABLE` | the write was not confirmed, or another sign-out is running; earlier sessions may still work |
+| `HOBO_RELAY_SIGN_OUT_UNCONFIRMED` | the relay gave no usable answer; earlier sessions may still work |
+| `HOBO_RELAY_SIGN_OUT_SESSION_ENDED` | the relay no longer accepts the new sign-in; run the command again |
+| `HOBO_RELAY_SIGN_OUT_FORM_CLOSED` | the owner did not finish both forms within ten minutes each; nothing was signed out |
+| `HOBO_RELAY_SIGN_OUT_USE_TERMINAL` | the command ran through HoBo MCP or without a terminal, so the owner could not use the forms |
+
+Create a new one-use client secret before each retry.
+
 In HoBo MCP, `relay_login` asks the owner for the relay address in a host form,
 then shows the GitHub code in a second host form; a host without form elicitation
 gets `secure-form-unavailable`. Its results carry a status only,

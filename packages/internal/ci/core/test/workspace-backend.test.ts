@@ -1,4 +1,5 @@
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
@@ -8,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PipelineStepSchema } from "../src/_generated/ci_pb.js";
 import {
 	BackendUnavailableError,
@@ -187,9 +188,15 @@ describe("workspace backend", () => {
 	});
 
 	it("is busy during a command and stops it when the session closes", async () => {
-		const { session } = await open();
-		const running = session.run(step(["sleep", "5"]), signal());
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		const { root, session } = await open();
+		const running = session.run(
+			step(["sh", "-c", "touch started; exec sleep 60"]),
+			signal(),
+		);
+		await vi.waitFor(
+			() => expect(existsSync(join(root, "started"))).toBe(true),
+			{ timeout: 10_000 },
+		);
 		await expect(session.run(step(["true"]), signal())).rejects.toThrow(
 			"CI session is closed or busy",
 		);
