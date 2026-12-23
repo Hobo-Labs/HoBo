@@ -1804,8 +1804,8 @@ importers:
         specifier: 8.22.0
         version: 8.22.0
       testcontainers:
-        specifier: 11.8.1
-        version: 11.8.1(supports-color@10.2.2)
+        specifier: 12.2.3
+        version: 12.2.3(supports-color@10.2.2)
 
   packages/internal/core/app-build:
     dependencies:
