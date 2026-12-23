@@ -58,6 +58,15 @@ export {
 	scheduleProviderUsageSync,
 } from "./sync.js";
 export {
+	VERCEL_API_ORIGIN,
+	VERCEL_USAGE_OBSERVED_AT,
+	VERCEL_USAGE_PATH,
+	VERCEL_USAGE_SOURCE,
+	VercelSandboxUsageReader,
+	type VercelSandboxUsageReaderDeps,
+	type VercelSandboxUsageRequest,
+} from "./vercel.js";
+export {
 	WARPBUILD_API_BASE,
 	WARPBUILD_USAGE_OBSERVED_AT,
 	WARPBUILD_USAGE_PATH,

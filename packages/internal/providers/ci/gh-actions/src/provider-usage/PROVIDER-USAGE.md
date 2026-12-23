@@ -19,6 +19,12 @@ dollars for the month so far. Every page was read on 2026-11-17.
 | Namespace | `POST https://{region}.compute.namespaceapis.com/namespace.cloud.compute.v1beta.UsageService/GetUsage` with `periodStart` and `periodEnd` as calendar days | `total.instanceMinutes.unit` | Unit minutes times $0.0015, the rate for unit minutes above a plan | [Report on usage](https://namespace.so/docs/reference/typescript-sdk/compute/usage), [Public API](https://namespace.so/docs/reference/api), [Billing and included amounts](https://namespace.so/docs/workspaces/billing-and-limits) |
 | WarpBuild | `GET https://api.warpbuild.com/api/v1/reports/billing/ci?start_date=…&end_date=…&per_page=1` | `summary.total_cost` | As given | [GET /reports/billing/ci](https://warpbuild.com/docs/api/reports/GetCIBilling), [API reference](https://warpbuild.com/docs/api) |
 
+The hosted relay's budgets use one more reader, outside the hourly sync:
+
+| Provider | Call | Field read | Dollars | Source |
+| --- | --- | --- | --- | --- |
+| Vercel Sandbox | `GET https://api.vercel.com/v1/billing/charges?teamId=…&from=…&to=…` (JSON lines) | `EffectiveCost` of each `Usage` charge whose service or service category names Sandbox | As given; any currency but USD is unmeasured | [List FOCUS billing charges](https://vercel.com/docs/rest-api/billing/list-focus-billing-charges), read on 2026-12-23 |
+
 Each figure has a known limit:
 
 - Depot's page says the cost "uses the published list rate and excludes
@@ -27,6 +33,11 @@ Each figure has a known limit:
   cost less than the rate used here, and the total counts every instance of
   the workspace, not only CI runners. Both make the reading high, which only
   makes the limit pass over Namespace sooner.
+- Vercel's page does not list its service names, so `VercelSandboxUsageReader`
+  looks for the word Sandbox and treats a month with no such charge as
+  unmeasured, never as zero. `EffectiveCost` includes what commitment credits
+  cover, which makes the reading high. Charges are whole days in Pacific time,
+  and Vercel does not state how late they appear.
 - WarpBuild marks every endpoint alpha. A reply that no longer parses is
   unmeasured, and the ledger answers.
 
@@ -44,6 +55,10 @@ never reads the process environment. A reference the store does not hold
 leaves that provider on the ledger.
 Tokens are never stored: a reading holds an account, a provider, a month,
 dollars, the time it was read and the source page.
+
+`VercelSandboxUsageReader` is given its token by the relay. Vercel answers the
+Owner, Member, Developer, Security, Billing and Enterprise Viewer roles of the
+team.
 
 Use the narrowest token each vendor offers. Every call above reads; none
 changes anything at the vendor.
@@ -78,6 +93,10 @@ interaction, and `test/provider-usage.test.ts` reads Depot's documented answers
 from the pact. Only reply shapes no vendor documents (a number for an int64, a
 lowercase or foreign currency, a negative or non-numeric cost) stay inline
 doubles there. Gauntlet case P02 syncs all three through the same worlds.
+
+`contracts/vercel-usage.pact.test.ts` generates the Vercel reader's consumer
+pact from a reading, an empty month, a refused token and an outage. Vercel has
+not verified it either.
 
 ## Not proven
 

@@ -20,7 +20,6 @@ import { clone, create } from "@bufbuild/protobuf";
 import {
 	ACTIVE_STATES,
 	type Account,
-	AccountSchema,
 	accountEventPage,
 	type CiEvent,
 	type CiEventPage,
@@ -111,6 +110,11 @@ import {
 	relayLeaseId,
 } from "./lease-id.js";
 import {
+	NO_PROVIDER_USAGE,
+	type ProviderUsagePort,
+	withProviderUsage,
+} from "./provider-usage.js";
+import {
 	deriveSandboxProxyToken,
 	type ProxyTokenKey,
 	sandboxProxyDigestMatches,
@@ -151,25 +155,6 @@ export function staticRelayConfig(
 ): RelayConfigSource {
 	return { read: async () => snapshot };
 }
-
-/**
- * Spend a provider reports for an account, from Vercel's and GitHub's usage
- * APIs once a client for them exists (none is in the repository; ADR-0179
- * phase 5 defers it). Budget exposure is this plus in-flight holds.
- */
-export type ProviderUsageObservation = Readonly<{
-	observedAt: string;
-	accountSpentMicros?: number;
-	/** Spend per offer id. */
-	offerSpentMicros?: Readonly<Record<string, number>>;
-}>;
-export interface ProviderUsagePort {
-	observed(accountId: string): Promise<ProviderUsageObservation | undefined>;
-}
-/** No pulled usage: exposure is configured spend plus holds. */
-export const NO_PROVIDER_USAGE: ProviderUsagePort = {
-	observed: async () => undefined,
-};
 
 /** A verified webhook the relay accepted, handed to intake (Vercel Queue in phase 4b). */
 export type RelayAcceptedDelivery = Readonly<WebhookInput>;
@@ -589,8 +574,12 @@ export class RelayCacheStore {
 	// Configuration (read-only)
 	// -------------------------------------------------------------------------
 
-	private snapshot(): Promise<RelayConfigSnapshot> {
-		return this.options.config.read();
+	private async snapshot(): Promise<RelayConfigSnapshot> {
+		const configured = await this.options.config.read();
+		return {
+			...configured,
+			state: await withProviderUsage(configured.state, this.usage),
+		};
 	}
 
 	private async checkRevision(
@@ -1208,21 +1197,6 @@ export class RelayCacheStore {
 	// Admission
 	// -------------------------------------------------------------------------
 
-	private async applyUsage(account: Account): Promise<Account> {
-		const observed = await this.usage.observed(account.id);
-		if (!observed) return account;
-		const next = clone(AccountSchema, account);
-		if (observed.accountSpentMicros !== undefined) {
-			next.spentMicros = observed.accountSpentMicros;
-			next.usageObservedAt = observed.observedAt;
-		}
-		for (const offer of next.offers) {
-			const spent = observed.offerSpentMicros?.[offer.id];
-			if (spent !== undefined) offer.spentMicros = spent;
-		}
-		return next;
-	}
-
 	/** Every account's in-flight holds as leases routing can count; the reserving account's index too. */
 	private async routingView(snapshot: RelayConfigSnapshot, accountId: string) {
 		const ids = [...new Set([...this.accountIds(snapshot), accountId])];
@@ -1259,7 +1233,7 @@ export class RelayCacheStore {
 			(entry) => entry.id === binding.accountId,
 		);
 		if (!current) throw new Error("account revoked");
-		const effective = await this.applyUsage(this.effective(snapshot, current));
+		const effective = this.effective(snapshot, current);
 		// Broker budget-policy accounts need a durable shared ledger the hosted relay does not have.
 		if (ciBudgetPolicy(effective)) return undefined;
 		const identity = {
@@ -1648,7 +1622,7 @@ export class RelayCacheStore {
 			)
 		)
 			return false;
-		const effective = await this.applyUsage(this.effective(snapshot, account));
+		const effective = this.effective(snapshot, account);
 		const identity = ciBudgetIdentity(effective, at);
 		if (
 			identity.budgetTenantId !== lease.budgetTenantId ||
@@ -3069,7 +3043,7 @@ export class RelayCacheStore {
 		return {
 			readJob: (key: string) => this.readJob(key),
 			readLeases: (ids: readonly string[]) => this.readLeases(ids),
-			snapshot: () => this.snapshot(),
+			snapshot: () => this.options.config.read(),
 			/** Create a reconstructed lease record; false when one already exists. */
 			createLease: async (
 				lease: Lease,
