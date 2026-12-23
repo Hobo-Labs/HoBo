@@ -18,6 +18,7 @@ import {
 	VerificationVerdict,
 } from "../_generated/cd_pb.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
+import { readJournal } from "../journal.js";
 import type {
 	CdBase,
 	CdContext,
@@ -211,7 +212,7 @@ export function createVerificationEngine(
 
 	async function hydrate(): Promise<void> {
 		const ids = new Set<VerificationId>();
-		for await (const entry of d.store.readAll({
+		for await (const entry of readJournal(d.store, {
 			tenant: d.tenant,
 			filter: { type: CD_EVENTS.VerificationStarted },
 		})) {

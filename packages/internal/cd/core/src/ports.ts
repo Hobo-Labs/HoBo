@@ -3,7 +3,6 @@ import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import type {
 	ApplyResult,
 	DataClassification,
-	DurableEventStore,
 	EventPosition,
 	FenceToken,
 	HttpTransport,
@@ -92,6 +91,7 @@ import type {
 	VerificationSpecRecord,
 	WindowOverrideRecord,
 } from "./_generated/cd_pb.js";
+import type { CdEventStore } from "./journal.js";
 
 export type Digest = `sha256:${string}`;
 export type BuildId = string & { readonly __brand: "cd.BuildId" };
@@ -114,7 +114,7 @@ export interface CdContext {
 }
 
 export interface CdBase {
-	readonly store: DurableEventStore;
+	readonly store: CdEventStore;
 	readonly tenant: string;
 	readonly now: () => number;
 }
