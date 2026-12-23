@@ -138,8 +138,9 @@ export function route(
 		);
 		return undefined;
 	}
-	const strategy =
-		common?.objective ?? ciRoutingObjective(account.routingStrategy);
+	const strategy = ciRoutingObjective(
+		common?.objective ?? account.routingStrategy,
+	);
 	if (
 		account.usageObservedAt &&
 		!ciUsageAtOrBefore(account.usageObservedAt, now)
