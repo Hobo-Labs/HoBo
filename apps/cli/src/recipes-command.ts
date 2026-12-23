@@ -1,6 +1,10 @@
 import type { CommandModule } from "@hobo/commands";
 
 import {
+	describeUnavailable,
+	recipeUnavailableReasons,
+} from "./recipe-availability.js";
+import {
 	listRecipeSummaries,
 	loadProjectRecipes,
 	RecipePlaneError,
@@ -26,12 +30,26 @@ export function createRecipesCommand(): CommandModule<"recipes"> {
 			}
 
 			if (subcommand === "list") {
-				const recipes = listRecipeSummaries(installed);
+				const recipes = listRecipeSummaries(installed).map((summary) => ({
+					...summary,
+					unavailableReasons: recipeUnavailableReasons(
+						requireRecipeTerms(summary.recipeId, installed),
+					),
+				}));
+				const unavailable = recipes.filter(
+					(recipe) => recipe.unavailableReasons.length > 0,
+				);
 				return {
 					ok: true,
 					status: "listed",
 					code: "HOBO_RECIPES_LISTED",
-					message: `hobo recipes: ${installed.length} configured in this project, ${recipes.length} available to inspect`,
+					message: [
+						`hobo recipes: ${installed.length} configured in this project, ${recipes.length} to inspect, ${unavailable.length} unavailable`,
+						...unavailable.map(
+							(recipe) =>
+								`Unavailable: ${recipe.recipeId}: ${describeUnavailable(recipe.unavailableReasons)}`,
+						),
+					].join("\n"),
 					data: { command: "recipes", recipes },
 				};
 			}
@@ -51,15 +69,22 @@ export function createRecipesCommand(): CommandModule<"recipes"> {
 				}
 				try {
 					const recipe = requireRecipeTerms(recipeId, installed);
+					const unavailableReasons = recipeUnavailableReasons(recipe);
 					return {
 						ok: true,
 						status: "shown",
 						code: "HOBO_RECIPES_SHOWN",
-						message: `hobo recipes show ${recipe.id}: ${recipe.displayName}`,
+						message: [
+							`hobo recipes show ${recipe.id}: ${recipe.displayName}`,
+							...(unavailableReasons.length > 0
+								? [`Unavailable: ${describeUnavailable(unavailableReasons)}`]
+								: []),
+						].join("\n"),
 						data: {
 							command: "recipes",
 							summary: summarizeRecipe(recipe),
 							description: recipe.description,
+							unavailableReasons,
 							delivers: recipe.delivers,
 							yards: recipe.yards.map((yard) => ({
 								yardId: yard.yardId,
