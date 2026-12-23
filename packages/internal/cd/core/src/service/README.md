@@ -270,18 +270,18 @@ Release, plan, and operation reads give the decision behind a hold in the
 After `UNKNOWN_OUTCOME`, check what the destination serves, because the new
 revision may already be live. This happens when the host dies while it writes or
 checks a release and nobody finishes the work within two minutes. The step's
-`desired` entry then carries `campId` and `currentSetId`, the last Set the
-journal records for that Camp. On the CD host, name that Set:
+`desired` entry then carries `campId`, `operationId` and `currentSetId`, the last
+Set the journal records for that Camp. On the CD host, name that Set:
 
 ```sh
-hobo cd rollback --camp <campId> --to <currentSetId> --reason unknown-outcome
+hobo cd rollback --camp <campId> --to <currentSetId> --reason unknown-outcome --idempotency-key <operationId>
 ```
 
 This ends the interrupted rollout and frees the Camp. The Camp keeps the Set you
 name, and nothing is sent to the provider again. Then propose a new plan, which
 writes the release again and runs its own health checks. If the entry has no
-`currentSetId`, the host stopped before it recorded a Set, so propose the new
-plan without a rollback.
+`currentSetId`, propose the new plan without a rollback: the step never started,
+the Camp has no Set, or a later promotion or rollback already changed the Camp.
 
 Each `desired` entry also carries what the journal proves about its
 destination:

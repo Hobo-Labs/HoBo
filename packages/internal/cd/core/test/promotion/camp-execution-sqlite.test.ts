@@ -550,6 +550,39 @@ it("clears the Delta a stopped rollout opened when the operator keeps the curren
 	expect(next?.state).toBe(PromotionState.PROMOTED);
 });
 
+it("clears a Delta the stopped rollout opens after the operator kept the Set", async () => {
+	const f = fixture();
+	await stoppedDriver(f);
+	const current = await f.h.desired.current(DEV);
+	if (!current) throw new Error("fixture has no current Set");
+	const late = (deltaId: string, baseSetId: string) =>
+		f.h.desired.open(
+			create(DeltaRecordSchema, {
+				deltaId,
+				campId: DEV,
+				buildId: "f0",
+				baseSetId,
+				intent: "rollback",
+			}),
+		);
+	accepted(await f.rollback(second, "keep", current.setId as SetId));
+	accepted(await late("delta-rollback-late", current.setId));
+	f.h.rollouts.status = "promoted";
+	f.h.build.add("f2");
+
+	const next = await drivenPromotion(f, second, "f2", "newer");
+
+	expect(next?.state).toBe(PromotionState.PROMOTED);
+	const replaced = await f.h.desired.current(DEV);
+	accepted(await late("delta-rollback-unhandled", replaced?.setId ?? ""));
+	f.h.build.add("f3");
+	const blocked = await drivenPromotion(f, second, "f3", "newest");
+	expect(blocked?.state).not.toBe(PromotionState.PROMOTED);
+	expect((await f.h.desired.pending(DEV))?.deltaId).toBe(
+		"delta-rollback-unhandled",
+	);
+});
+
 it("restores a Set with the same contents after a stopped rollout opened its Delta", async () => {
 	const f = fixture();
 	const seeded = await f.h.desired.current(DEV);

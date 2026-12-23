@@ -606,9 +606,23 @@ export function createPromotionService(
 	): Promise<boolean> {
 		if (
 			delta.intent === "posture-remediate" ||
-			(delta.intent === "rollback" && !delta.deltaId.startsWith(DELTA_PREFIX))
+			(delta.intent === "rollback" && delta.proposal)
 		)
 			return false;
+		if (delta.intent === "rollback" && !delta.deltaId.startsWith(DELTA_PREFIX))
+			return (
+				delta.changes.length === 0 &&
+				(await views()).some((view) => {
+					const progress = view.camps.get(delta.campId);
+					return (
+						progress?.terminal !== undefined &&
+						progress.steps.get(STEP.applied)?.handle === delta.baseSetId &&
+						progress.steps
+							.get(STEP.compensated)
+							?.handle.startsWith("rollback rollback_") === true
+					);
+				})
+			);
 		return (await views()).every((view) => {
 			const progress = view.camps.get(delta.campId);
 			const operation = operationOf(view);

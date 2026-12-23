@@ -103,7 +103,7 @@ export const RELEASE_ACTION_REASONS = {
 	CONFLICT: [409, "Compare the current operation and its original request."],
 	UNKNOWN_OUTCOME: [
 		409,
-		"This plan cannot run again. Run the rollback command in the release view, then propose a new plan.",
+		"Hold further writes and open the release view. It shows the outcome and the next step.",
 	],
 	INSUFFICIENT_EVIDENCE: [422, "Obtain fresh evidence for the exact subject."],
 	OUTSIDE_WINDOW: [

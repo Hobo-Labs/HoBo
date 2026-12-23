@@ -1,4 +1,9 @@
-import type { JsonObject, PositionedEvent, PrincipalRef } from "@hobo/core";
+import type {
+	EventPosition,
+	JsonObject,
+	PositionedEvent,
+	PrincipalRef,
+} from "@hobo/core";
 import { compareInstants, instant } from "@hobo/core/order";
 import {
 	ReleaseRecordedRecordSchema,
@@ -22,6 +27,7 @@ import { parseRelease, releaseId } from "../builds/release.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
 import type { ReleaseOperation } from "../placement/release-capability.js";
 import type { Digest } from "../ports.js";
+import { promotionIdFor, rollbackIdFor } from "../promotion/ids.js";
 import { planIdentity } from "../promotion/release-plan.js";
 import {
 	type OperationStatus,
@@ -216,8 +222,9 @@ type OperationEntry = {
 	at: string;
 	requestDigest: Digest;
 	fence: bigint;
+	began: EventPosition;
 };
-type ProjectedOperation = Omit<OperationEntry, "fence"> & {
+type ProjectedOperation = Omit<OperationEntry, "fence" | "began"> & {
 	submitted?: boolean;
 	failure?: string;
 };
@@ -254,6 +261,10 @@ export function releaseProjection(
 	const recoveries = new Map<string, number>();
 	const breaches = new Map<string, BreachLink[]>();
 	const currentSets = new Map<string, string>();
+	const campChanges = new Map<
+		string,
+		Readonly<{ promotionId: string; position: EventPosition }>
+	>();
 	const destinationKey = (app: string, target: PlanEntry["desired"][number]) =>
 		JSON.stringify([app, target.targetId, target.memberKey]);
 	const revisionKey = (
@@ -435,26 +446,60 @@ export function releaseProjection(
 			const terminal =
 				step?.status === "READY" || step?.status === "HEALTH_BREACH";
 			const rolloutStatus =
-				step && plan.paused && !terminal
-					? "PAUSED"
-					: current?.failure
-						? current.state === "uncertain"
-							? "UNKNOWN_OUTCOME"
-							: current.failure === "REVOKED"
+				current?.failure && current.state === "uncertain"
+					? "UNKNOWN_OUTCOME"
+					: step && plan.paused && !terminal
+						? "PAUSED"
+						: current?.failure
+							? current.failure === "REVOKED"
 								? "REVOKED"
 								: "POLICY"
-						: (step?.status ?? (current?.submitted ? "PENDING" : undefined));
+							: (step?.status ?? (current?.submitted ? "PENDING" : undefined));
 			return {
 				...target,
 				operationId,
 				rolloutStatus,
 				currentSetId:
-					rolloutStatus === "UNKNOWN_OUTCOME" && target.campId
-						? currentSets.get(target.campId)
+					operationId && rolloutStatus === "UNKNOWN_OUTCOME"
+						? interruptedSet(plan, target.campId, operationId)
 						: undefined,
 				...lineage(plan, target, step?.breach),
 			};
 		});
+	}
+	function interruptedSet(
+		plan: PlanEntry,
+		campId: string | undefined,
+		operationId: Digest,
+	) {
+		const began = operations.get(operationId)?.began;
+		if (!campId || began === undefined) return;
+		const key = plan.desired.length === 1 ? plan.planId : operationId;
+		const change = campChanges.get(campId);
+		if (
+			change &&
+			change.position > began &&
+			change.promotionId !== promotionIdFor(tenant, key) &&
+			change.promotionId !== rollbackIdFor(tenant, key)
+		)
+			return;
+		return currentSets.get(campId);
+	}
+	function trackChange(
+		streamId: string,
+		data: JsonObject,
+		position: EventPosition,
+	) {
+		const { promotionId, targetCampIds } = data;
+		if (
+			!isJsonString(promotionId) ||
+			streamId !== CD_STREAMS.promotion(promotionId) ||
+			!Array.isArray(targetCampIds)
+		)
+			return;
+		for (const campId of targetCampIds)
+			if (isJsonString(campId))
+				campChanges.set(campId, { promotionId, position });
 	}
 	function trackSet(streamId: string, data: JsonObject) {
 		try {
@@ -473,6 +518,11 @@ export function releaseProjection(
 		if (event.tenant !== tenant || event.v !== 1 || !isJsonObject(data)) return;
 		if (!type.startsWith("release.")) {
 			if (type === CD_EVENTS.SetCreated) trackSet(streamId, data);
+			if (
+				type === CD_EVENTS.EnvPromoteRequested ||
+				type === CD_EVENTS.EnvPromoteRolledBack
+			)
+				trackChange(streamId, data, position);
 			const item = trails?.observe(event, data, position);
 			if (item)
 				return {
@@ -943,6 +993,7 @@ export function releaseProjection(
 			evidenceDigest,
 			requestDigest,
 			fence: BigInt(fence),
+			began: prior?.began ?? position,
 		});
 		releases.get(plan.releaseId)?.timeline.push(item);
 		return item;
