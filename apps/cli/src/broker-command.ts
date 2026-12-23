@@ -26,6 +26,7 @@ import {
 import { resolveStationContext } from "@hobo-labs/platform-sdk";
 import { z } from "zod";
 import { defaultHoboHome } from "./bare-metal-yard.js";
+import type { OpenBillingHost } from "./billing-operations.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import {
 	cloneAsJson,
@@ -72,6 +73,7 @@ export interface BrokerCommandDeps {
 	readonly pricingAuthority?: BrokerPricingAuthority;
 	readonly trustCallerEstimates?: boolean;
 	readonly fetchFn?: FetchLike;
+	readonly openBilling?: OpenBillingHost;
 }
 
 // public-contract: the broker config artifact name projects commit and review.
@@ -278,6 +280,21 @@ export function createBrokerCommand(
 			}
 
 			try {
+				if (subcommand === "billing") {
+					if (!isJsonString(flags.request))
+						throw new BrokerParseError(
+							"billing-request-required",
+							"billing-request-required: broker billing needs --request <file>",
+						);
+					const { billingCommand } = await import("./billing-operations.js");
+					return await billingCommand({
+						request: await readJson(flags.request, "billing request"),
+						cwd: projectDir,
+						env: process.env,
+						...(deps.openBilling ? { open: deps.openBilling } : undefined),
+					});
+				}
+
 				if (subcommand === "config") {
 					if (flags.init === true) {
 						const target = join(projectDir, BROKER_CONFIG_FILENAME);

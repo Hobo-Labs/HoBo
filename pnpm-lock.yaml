@@ -652,6 +652,9 @@ importers:
       '@hobo/data-upstash':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/upstash
+      '@hobo/economics-billing':
+        specifier: workspace:*
+        version: link:../../packages/internal/economics/billing
       '@hobo/fleet-agent':
         specifier: workspace:*
         version: link:../../packages/internal/fleet/agent

@@ -91,6 +91,7 @@
 		"@hobo/commands": "workspace:*",
 		"@hobo/control-plane": "workspace:*",
 		"@hobo/ui-connect": "workspace:*",
+		"@hobo/economics-billing": "workspace:*",
 		"@hobo/fleet-connectivity": "workspace:*",
 		"@hobo/ui-control-api": "workspace:*",
 		"@hobo/core": "workspace:*",
