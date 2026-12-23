@@ -4,6 +4,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { YARD_GENERATION_CONNECTORS } from "@hobo/cloud-defaults/broker-connectors";
 import { ensureHoboHome } from "@hobo/core/hobo-home";
+import type { OfferConsent } from "@hobo/economics-broker";
 import type { HoboRuntimeHost } from "@hobo-labs/core";
 import { must } from "@hobo-labs/core/total-access";
 import {
@@ -515,6 +516,7 @@ export async function resolveBindlePlacement(options: {
 	readonly projectDir?: string;
 	readonly campId?: string;
 	readonly workloadDigest?: `sha256:${string}`;
+	readonly consent?: OfferConsent;
 	readonly selectionMode?: "exact" | "compatible" | "compatible-or-generate";
 	readonly emitProgress?: (message: string) => void;
 	readonly runtimeHost?: (kind: ComponentHostKind) => HoboRuntimeHost;
@@ -707,6 +709,7 @@ async function resolvePlacement(
 		resources,
 		ownerTenantId: "local",
 		objective: "min-cost",
+		...(options.consent ? { consent: options.consent } : undefined),
 	});
 	const deploymentRequest =
 		requestedCampId === undefined
@@ -897,6 +900,7 @@ async function resolvePlacement(
 			stationId: pins.stationId,
 			railHash: pins.railHash,
 			placements: [...yardFirst.placements],
+			...(receipt.consent ? { consent: receipt.consent } : undefined),
 		},
 		events: [],
 	};
