@@ -157,6 +157,7 @@ Cost selectors require a valid, available price. Without hosting budget evidence
 unpriced candidates are not ranked as free and the decision states that its cost
 optimum is unclaimed; this planning result does not reserve a budget. Catalog
 prices use canonical decimal strings of at most 128 characters and compare exactly.
+A longer or malformed price has no order and satisfies no cost selector.
 After eligibility filtering, the planner orders candidates by specificity, then
 priority, then price. With hosting budget evidence it uses expected incremental
 cost after shared entitlements; without it, it uses available catalog prices and
