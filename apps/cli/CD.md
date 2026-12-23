@@ -1005,8 +1005,17 @@ Only the Linux path has been run against a real supervisor. Treat macOS and
 Windows services as untested until a native run is recorded.
 A readiness failure restores the previous pointer and requests its restart.
 If the previous build is no longer in `allowed`, the host clears the pointer
-and stops the service instead. If the grants file cannot be read or parsed,
-the next managed pass retries the recovery.
+and stops the service instead.
+
+If the grants file is missing, unreadable or invalid, or has two grants for the
+Camp, the host cannot confirm the previous build's approval. It keeps that build
+on record but does not start it, so the service can stay down until the file is
+fixed. The next managed pass then finishes the recovery, even if the failed
+build is no longer in `allowed`. To stop the service during a paused recovery,
+keep the Camp's grant and set `allowed` to `[]`. This does not affect other
+Camps in the file. Deleting the grant stops nothing, because the grant tells
+the host where the machine is.
+
 Do not set `KeepAlive` in a launchd job, since launchd would start it again.
 Leave a launchd job's `ThrottleInterval` at 10 seconds or less. A stop waits
 about 12 seconds without a process, so that a delayed start is stopped too.
@@ -1148,6 +1157,16 @@ a ready provider observation with matching identity and digest. Rollback
 records a new transition from the replaced Set. The same build can travel
 through several Yards. Each Trail identifies the approved binding on its
 own route. Data handover and traffic shifts require separate registrations.
+
+Release, plan and operation reads print the last verified revision of each
+target as `Stable`. After a promotion it has the candidate's digest. A failed
+step prints `HEALTH_BREACH`, the previous healthy version and digest, and the
+command that opens that release. `Restored by plan` appears once a restore
+passes. A target waiting for its change window prints `Held OUTSIDE_WINDOW`.
+A version or revision that looks like a credential is refused, not printed.
+The final lines give the reasons for a hold, such as `OUTSIDE_WINDOW`,
+`APPROVAL_REQUIRED`, `DENIED` or `HEALTH_UNKNOWN`. A read with any of these
+reasons exits nonzero.
 
 For reviewed deliveries, use the [operator examples](#operating-a-completed-release)
 to inspect a release with `releases show` and `--json`. The optional `trails`
@@ -1665,7 +1684,12 @@ Trails, current grants, bindings and the intervening Sets. Keep the same
 traffic route and retain migration permissions. If write authority moved,
 restore the source losslessly and verify its authority before recovering
 the application. Recovery appends a new Set after C and preserves A, B
-and C with their original approvals.
+and C with their original approvals. If another operation holds the Camp,
+the recovery stays pending and C keeps running. Run `recover` again until
+it finishes; each run checks the approval again. If the Camp’s current Set is
+no longer C and this recovery is not recorded, `recover` answers `STALE_PLAN`
+and changes nothing. That plan can no longer run: inspect the current Set and
+review a new recovery from it.
 
 For a multi-service directory or archive, include `hobo.application.json`
 and exactly its declared files. The descriptor must match the reviewed
