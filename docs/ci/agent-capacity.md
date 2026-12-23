@@ -158,6 +158,8 @@ Plan for these limits:
   even when it also writes them to a sink. The hour above held 34,515 events,
   about 19 MB. Restart long-lived servers on a schedule that fits your memory.
 - The `hobo-mcp` server applies the call limit only to delegated sessions.
+  Other sessions have no call limit. The code and documentation do not say
+  whether that is intended, so do not rely on a limit there.
 
 ## Size a host
 
