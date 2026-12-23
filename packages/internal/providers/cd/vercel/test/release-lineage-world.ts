@@ -33,6 +33,7 @@ type Condition = Readonly<{
 	closedWindow?: Readonly<{ planId: Digest; stepIds: readonly string[] }>;
 	healthy?: boolean;
 	unhealthy?: boolean;
+	liveRevision?: string;
 	reasons?: readonly string[];
 }>;
 type Rollout = Readonly<{
@@ -357,10 +358,12 @@ export async function openLineageWorld() {
 					}),
 					...(condition.reasons && { reasons: condition.reasons }),
 					nextActions: reader.principal.kind === "agent" ? [] : ["execute"],
-					...((condition.healthy || condition.unhealthy) && {
+					...((condition.healthy ||
+						condition.unhealthy ||
+						condition.liveRevision) && {
 						observed: {
 							targetId: target.id,
-							revision: target.revision,
+							revision: condition.liveRevision ?? target.revision,
 							currentVersion: "2.4.0",
 							previousVersion: "2.3.0",
 							observedAt,

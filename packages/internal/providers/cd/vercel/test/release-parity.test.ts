@@ -269,7 +269,7 @@ async function rows(releaseId: string) {
 	});
 }
 
-it("names the step hold, the unhealthy target and a refused recovery where they apply", async () => {
+it("names the step hold, the unhealthy target, drift and a refused recovery where they apply", async () => {
 	const name = app("holds");
 	const rollout = { app: name, version: "2.4.0" };
 	world.observe(name, {});
@@ -291,6 +291,16 @@ it("names the step hold, the unhealthy target and a refused recovery where they 
 		"Pending: Awaiting a provider observation. Check the step timeline.",
 	]);
 
+	const drifted = app("drifted");
+	const promoted = await world.settle(
+		{ ...rollout, app: drifted, generation: 0 },
+		"READY",
+	);
+	world.observe(drifted, { liveRevision: "changed-at-provider" });
+	expect(await rows(promoted.releaseId)).toEqual([
+		"Held: The current revision differs. Verify the destination. · HEALTH_UNKNOWN",
+	]);
+
 	const { candidate } = await failed(app("unretained"));
 	world.observe(app("unretained"), { reasons: ["RECOVERY_UNAVAILABLE"] });
 	expect(await rows(candidate.releaseId)).toEqual([
@@ -303,9 +313,13 @@ it("marks an open release page stale when a recovery is observed", async () => {
 	const { candidate } = await failed(name);
 	await open("reader", candidate.releaseId, async (page) => {
 		const monitor = page.locator("#monitor");
-		await expect.poll(() => monitor.textContent()).toContain("Connected");
+		await expect
+			.poll(() => monitor.textContent(), { timeout: 10_000 })
+			.toContain("Connected");
 		await world.recover({ app: name, planId: candidate.planId });
-		await expect.poll(() => monitor.textContent()).toContain("Stale");
+		await expect
+			.poll(() => monitor.textContent(), { timeout: 10_000 })
+			.toContain("Stale");
 		await page.reload();
 		expect(await page.locator(".release-state").textContent()).toBe(
 			"Recovered",

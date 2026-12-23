@@ -31,6 +31,11 @@ const label = z
 			? "Redacted"
 			: value,
 	);
+const redacted = <T extends VerifiedRevision>(value: T): T => ({
+	...value,
+	version: label.parse(value.version),
+	revision: label.parse(value.revision),
+});
 const timestamp = z.iso.datetime({ offset: true });
 const summary = z.object({
 	releaseId: digest,
@@ -60,8 +65,17 @@ const target = z.object({
 	evidenceRefs: z.array(digest).max(64),
 	rolloutStatus: label.optional(),
 	hold: z.custom<WindowHold>(isWindowHold).optional(),
-	stable: z.custom<VerifiedRevision>(isVerifiedRevision).optional(),
-	breach: z.custom<ReleaseBreach>(isReleaseBreach).optional(),
+	stable: z
+		.custom<VerifiedRevision>(isVerifiedRevision)
+		.transform(redacted)
+		.optional(),
+	breach: z
+		.custom<ReleaseBreach>(isReleaseBreach)
+		.transform((breach) => ({
+			...breach,
+			...(breach.previous && { previous: redacted(breach.previous) }),
+		}))
+		.optional(),
 });
 const detail = summary
 	.extend({
@@ -248,6 +262,8 @@ function decision(
 		return ["Held", "The change window is closed. Wait for it to open."];
 	const stopped = stoppedSteps.get(target.rolloutStatus ?? "");
 	if (stopped) return ["Held", stopped];
+	if (observed && observed.revision !== target.revision)
+		return ["Held", "The current revision differs. Verify the destination."];
 	if (reasons.includes("HEALTH_UNKNOWN"))
 		return ["Pending", "No health sample for this revision yet."];
 	if (reasons.includes("SOURCE_PENDING"))
@@ -268,8 +284,6 @@ function decision(
 			observed.revision === target.predecessorId)
 	)
 		return ["Recovered", "The predecessor is healthy. Continue monitoring."];
-	if (observed.revision !== target.revision)
-		return ["Held", "The current revision differs. Verify the destination."];
 	const exposure = observed.exposure;
 	if (
 		exposure &&
