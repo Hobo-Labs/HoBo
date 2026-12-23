@@ -89,7 +89,10 @@ describe("renderPublication", () => {
 	it("refuses a resolved set larger than a ConfigMap can carry", () => {
 		const big = asResolved({ blob: "x".repeat(MAX_SET_DOCUMENT_BYTES) });
 		expect(() => renderPublication(config(), set, big)).toThrow(GitopsError);
-		expect(() => renderPublication(config(), set, big)).toThrow(
+		const escaped = asResolved({
+			blob: '"'.repeat(MAX_SET_DOCUMENT_BYTES / 3),
+		});
+		expect(() => renderPublication(config(), set, escaped)).toThrow(
 			/gitops-set-too-large/,
 		);
 	});

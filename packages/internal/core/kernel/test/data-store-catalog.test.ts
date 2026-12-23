@@ -153,18 +153,28 @@ test("the derived profile is native claims plus an operator-first fallback ladde
 	});
 });
 
-test("unsupported and unknown claims fail closed under require", () => {
+test("operator, unsupported and unknown claims fail closed under require", () => {
 	const profile = dataStoreProfileOf(parseDataStoreCatalogEntry(entry()));
-	for (const id of ["replica.read", "pool.transaction"] as const) {
+	for (const id of [
+		"backup.pitr",
+		"replica.read",
+		"pool.transaction",
+	] as const) {
 		const resolved = resolveDataStore([profile], {
 			features: ["sql.relational", id],
 			negotiation: "require",
 		});
 		assert.equal(resolved.kind, "unresolved");
+		if (resolved.kind !== "unresolved") return;
+		assert.deepEqual(resolved.missing, [id]);
 	}
+});
+
+test("prefer resolves an operator-owned claim as a partial match", () => {
+	const profile = dataStoreProfileOf(parseDataStoreCatalogEntry(entry()));
 	const pitr = resolveDataStore([profile], {
 		features: ["sql.relational", "backup.pitr"],
-		negotiation: "require",
+		negotiation: "prefer",
 	});
 	assert.equal(pitr.kind, "resolved");
 	if (pitr.kind !== "resolved" || pitr.match.kind !== "partial") {
