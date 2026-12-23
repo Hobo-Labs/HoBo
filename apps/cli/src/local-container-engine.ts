@@ -16,6 +16,7 @@ import {
 	recreateCommands,
 	runningContainer,
 	runningFormat,
+	unknownVolumeOwner,
 	volumeFormat,
 } from "./local-container-isolation.js";
 import { type LocalContainerPlan, socketPath } from "./local-container-plan.js";
@@ -112,7 +113,8 @@ async function hasLocalVolumes(projectName: string) {
 		(await dockerCommand([
 			"volume",
 			"ls",
-			...projectFilter(projectName),
+			"--filter",
+			`name=${projectName}_`,
 			"--quiet",
 		])) !== ""
 	);
@@ -268,7 +270,7 @@ async function inspectImages(ids: readonly string[], run = dockerCommand) {
 	return output.split("\n").map((row) => approvedImage.parse(JSON.parse(row)));
 }
 
-async function inspectVolumes(projectName: string, run = dockerCommand) {
+export async function inspectVolumes(projectName: string, run = dockerCommand) {
 	const names = await run([
 		"volume",
 		"ls",
@@ -440,7 +442,16 @@ export function localContainerEngine(
 			];
 		}),
 	);
-	const config = JSON.stringify({ ...plan, services });
+	const adopted = new Set(approval.destination?.adoptedVolumes);
+	const volumes = Object.fromEntries(
+		Object.entries(plan.volumes).map(([key, spec]) => [
+			key,
+			adopted.has(key)
+				? { external: true, name: `${projectName}_${key}` }
+				: spec,
+		]),
+	);
+	const config = JSON.stringify({ ...plan, services, volumes });
 	const compose = (args: string[], timeout: number, signal?: AbortSignal) =>
 		transport.run(
 			[
@@ -519,6 +530,19 @@ export function localContainerEngine(
 	}
 	const resumableMembers = async () =>
 		(await projectContainers(input, transport.run)).map(onCurrentSnapshot);
+	async function refuseUnownedVolumes() {
+		const existing = await inspectVolumes(projectName, transport.run);
+		for (const key of Object.keys(plan.volumes)) {
+			const volume = existing.find(
+				({ name }) => name === `${projectName}_${key}`,
+			);
+			if (volume && !adopted.has(key) && volume.project !== projectName)
+				throw new LocalContainerStartError(
+					`Volume ${key} has an unknown owner`,
+					unknownVolumeOwner(volume.name),
+				);
+		}
+	}
 	async function removeUnusableLeftovers() {
 		const leftovers = await inspectProject(projectName, transport.run);
 		if (leftovers.some((member) => isEarlierApproval(member, digest)))
@@ -613,6 +637,7 @@ export function localContainerEngine(
 			try {
 				signal?.throwIfAborted();
 				await verifyLocalImages(input, transport.run);
+				await refuseUnownedVolumes();
 				await removeUnusableLeftovers();
 				owned = true;
 				report("Starting");

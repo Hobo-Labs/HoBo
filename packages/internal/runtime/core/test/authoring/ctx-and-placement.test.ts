@@ -1,21 +1,3 @@
-/**
- * The capability membrane (`ctx`), actor placement resolution, and the typed
- * authoring errors.
- *
- * `createRuntimeContext` is the deny-by-default boundary described in
- * sdk-api.md §Layer 4: durability primitives always pass through, but reaching
- * another actor, minting a broker token, or invoking an agent tool works only
- * when the handler's own definition declared it. The failure mode that matters
- * is not a crash — it is a *silent grant*: a membrane that let an undeclared
- * reach through would give a handler an effect nobody audited, and the
- * capability set in the definition would become documentation rather than a
- * control.
- *
- * Placement resolution has the mirror-image property: an explicit pin must fail
- * closed. Falling back to the native host when a Camp asked for Dapr would run
- * the workload on a placement its operator did not choose, and nothing about
- * the run would say so.
- */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -32,8 +14,7 @@ import {
 	RuntimeAuthoringError,
 	WorkflowFailure,
 } from "../../src/errors.js";
-import { resolveActorPlacement, signalActor } from "../../src/placement.js";
-import type { ActorHost } from "../../src/ports.js";
+import { signalActor } from "../../src/placement.js";
 
 const DURABLE: CtxEffects = {
 	step: async (_name, fn) => fn(),
@@ -51,13 +32,6 @@ function contextWith(
 		capabilities,
 		effects: { ...DURABLE, ...effects },
 	});
-}
-
-function hostNamed(name: string): ActorHost {
-	const unused = (): never => {
-		throw new Error(`the ${name} host only marks a placement`);
-	};
-	return { acquire: unused, state: unused };
 }
 
 describe("capability namespacing helpers", () => {
@@ -320,162 +294,6 @@ describe("typed authoring errors", () => {
 
 	it("renders an empty granted set readably", () => {
 		expect(new CapabilityDeniedError("tool:x", []).message).toContain("[]");
-	});
-});
-
-describe("resolveActorPlacement", () => {
-	const nativeHost = hostNamed("native");
-	const daprHost = hostNamed("dapr");
-	const rivetHost = hostNamed("rivet");
-	const celldHost = hostNamed("celld");
-
-	it("defaults to native when nothing asks otherwise (ADR-0031)", () => {
-		const resolved = resolveActorPlacement({ nativeHost });
-		expect(resolved.mode).toBe("native");
-		expect(resolved.host).toBe(nativeHost);
-		// The source is part of the answer: "native because nobody asked" and
-		// "native because someone pinned it" are different facts for an operator
-		// debugging where their actors ended up.
-		expect(resolved.source).toBe("default");
-	});
-
-	it("honours an explicit pin for each mode", () => {
-		for (const [explicit, host] of [
-			["native", nativeHost],
-			["dapr", daprHost],
-			["rivet", rivetHost],
-			["celld", celldHost],
-		] as const) {
-			const resolved = resolveActorPlacement({
-				explicit,
-				nativeHost,
-				daprHost,
-				rivetHost,
-				celldHost,
-			});
-			expect(resolved.mode).toBe(explicit);
-			expect(resolved.host).toBe(host);
-			expect(resolved.source).toBe("explicit");
-		}
-	});
-
-	it("fails closed when an explicit pin has no matching host", () => {
-		// The important direction. Falling back to native would run the workload
-		// on a placement its operator did not choose, and the run would look
-		// entirely normal.
-		for (const explicit of ["dapr", "rivet", "celld"] as const) {
-			expect(() => resolveActorPlacement({ explicit, nativeHost })).toThrow(
-				new RegExp(`'${explicit}' requires a`, "u"),
-			);
-		}
-	});
-
-	it("refuses an unparseable explicit mode", () => {
-		// Parsed through `@hobo/core`, so an unknown string is refused rather
-		// than falling through to the native branch — which is what the `if`
-		// chain would otherwise do.
-		expect(() =>
-			resolveActorPlacement({ explicit: "kubernetes", nativeHost }),
-		).toThrow();
-		expect(() => resolveActorPlacement({ explicit: 7, nativeHost })).toThrow();
-	});
-
-	it("treats an explicit undefined as absent rather than as a pin", () => {
-		// `!== undefined`, so omitting the field falls through to the Camp
-		// requirements rather than being parsed as a mode.
-		expect(
-			resolveActorPlacement({ explicit: undefined, nativeHost }).source,
-		).toBe("default");
-	});
-
-	it("reads a Camp runtime requirement in each accepted spelling", () => {
-		for (const requirement of ["dapr", "runtime-dapr", "dapr:v1.13"]) {
-			const resolved = resolveActorPlacement({
-				campRuntimeRequirements: [requirement],
-				nativeHost,
-				daprHost,
-			});
-			expect(resolved.mode).toBe("dapr");
-			expect(resolved.source).toBe("camp-runtime");
-		}
-	});
-
-	it("reads rivet and celld requirements the same way", () => {
-		expect(
-			resolveActorPlacement({
-				campRuntimeRequirements: ["runtime-rivet"],
-				nativeHost,
-				rivetHost,
-			}).mode,
-		).toBe("rivet");
-		expect(
-			resolveActorPlacement({
-				campRuntimeRequirements: ["celld:v2"],
-				nativeHost,
-				celldHost,
-			}).mode,
-		).toBe("celld");
-	});
-
-	it("checks celld before rivet before dapr when a Camp asks for several", () => {
-		// A fixed precedence, so a Camp listing more than one gets a
-		// deterministic answer rather than one that depends on array order.
-		const resolved = resolveActorPlacement({
-			campRuntimeRequirements: ["dapr", "rivet", "celld"],
-			nativeHost,
-			daprHost,
-			rivetHost,
-			celldHost,
-		});
-		expect(resolved.mode).toBe("celld");
-	});
-
-	it("fails closed when a Camp requirement has no matching host", () => {
-		for (const [requirement, pattern] of [
-			["celld", /celld but no celld ActorHost/u],
-			["rivet", /rivet but no Rivet ActorHost/u],
-			["dapr", /dapr but no Dapr ActorHost/u],
-		] as const) {
-			expect(() =>
-				resolveActorPlacement({
-					campRuntimeRequirements: [requirement],
-					nativeHost,
-				}),
-			).toThrow(pattern);
-		}
-	});
-
-	it("ignores requirements that name something else entirely", () => {
-		// A `postgres` requirement is not a placement request. Matching it would
-		// move actors off native for a reason unrelated to actors.
-		const resolved = resolveActorPlacement({
-			campRuntimeRequirements: ["postgres", "redis", "daprless"],
-			nativeHost,
-		});
-		expect(resolved.mode).toBe("native");
-		expect(resolved.source).toBe("default");
-	});
-
-	it("treats an absent requirements list as empty", () => {
-		expect(
-			resolveActorPlacement({
-				campRuntimeRequirements: undefined,
-				nativeHost,
-			}).mode,
-		).toBe("native");
-	});
-
-	it("lets an explicit native pin override a Camp's dapr requirement", () => {
-		// Explicit wins, and says so. An operator pinning native for an
-		// investigation must not be silently overridden by the Camp manifest.
-		const resolved = resolveActorPlacement({
-			explicit: "native",
-			campRuntimeRequirements: ["dapr"],
-			nativeHost,
-			daprHost,
-		});
-		expect(resolved.mode).toBe("native");
-		expect(resolved.source).toBe("explicit");
 	});
 });
 

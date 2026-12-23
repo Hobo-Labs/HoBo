@@ -127,6 +127,11 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 				schemaVersion: LOCAL_DEPLOYMENT_SCHEMA,
 				controlUrl: `http://127.0.0.1:${address.port}${path}`,
 				contentFingerprint,
+				resources: [
+					{ kind: "container", name: "db", origin: "created" },
+					{ kind: "volume", name: "hobo-sample_data", origin: "adopted" },
+					{ kind: "volume", name: "hobo-sample_cache", origin: "created" },
+				],
 			}),
 		);
 		const phases: string[] = [];
@@ -170,6 +175,27 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 			"Preparing",
 			"Ready",
 		]);
+		const store = createRuntimeLocalEventStore({
+			dataDir: join(projectDir, "home/events"),
+		});
+		await expect(
+			createLocalDeploymentDownCommand(store).run({
+				args: [],
+				verb: "down",
+				flags: { whatIf: true },
+				context: { cwd: projectDir, projectDir },
+				emitProgress: () => undefined,
+			}),
+		).resolves.toMatchObject({
+			data: {
+				wouldDestroy: ["sample"],
+				wouldKeep: [
+					{ name: "hobo-sample_data", origin: "adopted" },
+					{ name: "hobo-sample_cache", origin: "created" },
+				],
+			},
+		});
+		store.close();
 		const changedVault = { ...running, VAULT: "c".repeat(64) };
 		for (const rotation of [undefined, rotate])
 			await expect(start(changedVault, rotation)).rejects.toThrow(

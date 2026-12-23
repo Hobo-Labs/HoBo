@@ -536,6 +536,34 @@ The release consumer test exercises the complete in-process flow from a reviewed
 The model checks under `model/` import their runner from `@hobo/model-check`
 by package name, not from the repository's `scripts/` through `../`.
 
+## Export, close and erase a tenant
+
+`@hobo/control-plane/tenant-lifecycle` keeps tenant data erasable in an append-only journal. `createTenantLifecycle({ journal, keys, wrapper, operator, clock })` returns a sealed `store`. Give that store to the Gateway and the Orchestrator in place of the journal. Event bodies, metadata and human actor IDs are encrypted with AES-256-GCM before they reach the journal, its replicas or its backups. Every tenant has its own data key. Every person has another key within the tenant. The `TenantKeyWrapper` encrypts data keys with a secret that the owner holds. The `TenantKeyStore` must live outside the journal and outside its backups.
+
+| Call | Effect |
+| ---- | ------ |
+| `close(tenant)` | Refuses all later events from the tenant. `closureBlockers` keeps a tenant open while it still holds resources, so tear those down first. |
+| `export(tenant, write)` | Writes one JSON line per event and records the count, the last position and a SHA-256 digest of the lines. |
+| `erase({ tenant, confirm, statement })` | Destroys every key of a closed tenant. `confirm` repeats the tenant. `statement` is `backup:<export digest>` or `waiver:<reason>`. An export that misses a later event, or that the operator's key did not seal, is refused. So is a tenant with no key and no events, for example a mistyped name. |
+| `processErasures()` | Handles each `subject.ErasureRequested` event: destroys that person's key within the requesting tenant and records a `subject.Erased` receipt for that request. A request that fails, or that the tenant's key did not seal, is listed in `failures` and does not stop the others. |
+| `reconcile()` | Repeats erasures and closures that only the journal or only the key store remembers. Run it after either one is restored. |
+
+Replaying the journal or restoring an old backup returns the same ciphertext, and the key is gone. An erased person reads as `subject:<digest>` and the surrounding deployment facts stay readable. The events of an erased tenant keep their position, sequence and pseudonymous actor, and read as `tenant.EventErased` with no data, so paged readers and stream heads are unaffected. Exporting an erased tenant is refused. Receipts are sealed under the operator's own tenant, which cannot be closed. A receipt that the operator's key did not seal is ignored.
+
+A receipt states what is still readable. `unsealedEvents` counts plaintext events written before the store was sealed. `residualEvents` counts events that still name the person, for example inside a longer text. It is absent when the count was impossible, which happens when the receipt is rebuilt after a restore. Within an event, exact matches of the ID of a person in that event's own actor chain are sealed automatically. Declare any other personal field with `personalData`, including a person named by somebody else's event. Use `tenantErasureComplete` and `subjectErasureComplete` before telling anyone that the data is gone.
+
+These parts stay readable after an erasure: tenant, stream, project, correlation and causation IDs, event types and timestamps, and the pseudonyms of the people an event concerns. Do not put personal data in the others. The request event keeps the ID of the person it is about under the tenant key until the tenant is erased, and `residualEvents` does not count that field. A closed tenant still accepts these requests. Snapshots are refused because they would copy personal data. Effects are refused unless `admitEffect` accepts them, because their payloads are stored in the clear. Backups of the key store can bring a destroyed key back, so expire them on the schedule you promise for erasure.
+
+An append that a closure overtakes is rejected with `tenant-closed`, although its ciphertext may already be stored. Treat it as refused. When the key store cannot confirm the closure after the commit, or cannot open a replayed event of the batch, the append fails with `append-unconfirmed`: the events are stored, so read the stream before deciding.
+
+Sealed events list, by pseudonym, the people whose keys they use. If the key store loses the key of a tenant or a person who already has sealed events, appends that need it fail with `key-missing` instead of starting a second key: restore the key store. To check this, the first event of a new person after a start scans that tenant's history once per process: about 1.4 seconds for 30,000 events on PostgreSQL, and proportionally longer for more. The operator's key is created before the first tenant key, so every backup that holds a tenant key holds it too. If no backup holds the operator's key, configure a new `operator.tenant` and run `reconcile()`. It repeats every sealed erasure request, but closures and tenant erasures that only the old receipts remember must be repeated by hand. Then `close` and `erase` the old operator tenant with a waiver, because until then a read across all tenants stops at its first receipt with `key-missing`. That makes the old receipts unreadable for good, so do it only when no backup holds the key.
+
+Sealing makes a payload about a third larger, so the journal's 1 MiB event limit admits roughly 750 KB of data, or 580 KB when one personal field holds it, because personal fields are sealed twice. Let requests in flight finish before switching an existing journal to the sealed store, because a retry across the switch does not match its earlier plaintext idempotency key.
+
+`createTenantRecoveryService({ journal, lifecycle })` runs with a journal that backs itself up, such as the PostgreSQL fleet store. Each `tick()` advances the backup schedule and processes erasure requests. It reconciles when it starts, after a restore, and whenever the writer in the journal's report changes. When erasure cannot run, for example while the fleet has no writer, the tick still returns the journal's report and sets `erasures.unavailable`. A receipt or key store record that could not be read stays in `failures` on every tick until a later reconcile clears it, so alert on both.
+
+`data-models/tenant_lifecycle.cue` constrains the stored records and `test/tenant-lifecycle.test.ts` exercises the behavior.
+
 ## Ordering
 
 Deployment epochs and recovery claims compare event sequences as sequences, and placement review sorts text by UTF-16 code units. Catalog prices are a total order: priced amounts by value, with every unpriced or unparseable cost tied after them.

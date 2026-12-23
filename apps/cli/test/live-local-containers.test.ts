@@ -16,6 +16,7 @@ import { promisify } from "node:util";
 import { afterAll, assert, beforeAll, expect, it, vi } from "vitest";
 import {
 	readLocalDeployment,
+	startLocalDeployment,
 	stopLocalDeploymentLease,
 } from "../src/local-deployment.js";
 import { localContainerProject } from "./support/local-container-project.js";
@@ -86,7 +87,8 @@ async function freePort() {
 
 it("applies a replaced access credential to real containers and keeps their sealed data readable", async () => {
 	const port = await freePort();
-	const app = await localContainerProject({ image, port });
+	const start = vi.fn(startLocalDeployment);
+	const app = await localContainerProject({ image, port, start });
 	const read = async (access: string | undefined) => {
 		const answer = await fetch(`http://127.0.0.1:${port}/note`, {
 			headers: { authorization: `Bearer ${access}` },
@@ -97,9 +99,23 @@ it("applies a replaced access credential to real containers and keeps their seal
 	try {
 		const occupied = createServer().listen(port, "127.0.0.1");
 		await once(occupied, "listening");
-		await expect(app.up()).resolves.toMatchObject({ ok: false });
+		await expect(app.up()).resolves.toMatchObject({
+			code: "HOBO_LOCAL_DESTINATION_BLOCKED",
+		});
+		expect(app.values.size).toBe(0);
 		occupied.close();
 		await once(occupied, "close");
+		start.mockImplementationOnce(async (...args) => {
+			occupied.listen(port, "127.0.0.1");
+			await once(occupied, "listening");
+			try {
+				return await startLocalDeployment(...args);
+			} finally {
+				occupied.close();
+				await once(occupied, "close");
+			}
+		});
+		await expect(app.up()).resolves.toMatchObject({ code: "HOBO_UP_FAILED" });
 		const initial = new Map(app.values);
 		expect(initial.size).toBe(2);
 		const first = await app.up("--anonymous");
