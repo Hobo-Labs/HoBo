@@ -35,12 +35,22 @@ Station appended on `cd-camp-status-<id>` (`deployment.ReconcileStarted`,
 `StatusObserved`, `Converged`, `ReconcileBlocked`). Each is contact at the
 tick's injected `now`; one carrying a `fenceToken` is lease activity. Agent
 clocks are never read. A Camp with nothing new to report journals nothing, so
-each lease claim or renewal the Station accepts is contact too: from its own
-conductor and from an enrolled agent, at most once per 10 s per Camp
-(`contact.ts`). It writes to the journal only when the Camp's status changes.
-A Camp becomes `REACHABLE` as soon as a reconciler holds its lease, before it
-has a Set. `hobo.cd.inventory.contact_failures` counts contact the inventory
-could not record. Station-sourced `observe` reports of `REACHABLE`,
+`contact.ts` records contact from what the Station sees itself, at most once
+per 10 s per Camp:
+
+- its own reconciler observed the host and got an answer (at least every 60 s).
+  A lease the Station holds proves nothing about the host, and neither does a
+  `BLOCKED` report that names no resource, so a dead host still goes
+  unreachable after 90 s;
+- its own reconciler holds the lease of a Camp that has no Set yet, where there
+  is nothing to observe;
+- it accepted a lease claim or renewal from an enrolled agent.
+
+Contact reaches the journal only when the Camp's status changes. Before a
+replica calls a Camp unreachable, it checks whether another process holds the
+Camp's lease, and if so leaves the verdict to that one.
+`hobo.cd.inventory.contact_failures` counts contact the inventory could not
+record. Station-sourced `observe` reports of `REACHABLE`,
 `LEASED` and `CREDENTIAL_VALID` feed the same contact state.
 
 | Condition (source `STATION`) | TRUE | FALSE | Automatic `NO_PLACE` key |
@@ -112,8 +122,9 @@ failing sink never fails a command.
 ## Runbook
 
 - **Camp shows `hobo.cd/unreachable` but its reconciler runs.** The Station
-  has neither accepted a lease claim or renewal nor appended a reconcile
-  status event for it in 90 s. Check the agent's
+  has seen no answer from the
+  Camp in 90 s: no observation by its own reconciler that reached the host, and
+  no lease claim or renewal from an agent. Check the agent's
   feed connection and `deployment.*` events on `cd-camp-status-<id>`. After a
   Station restart, contact recorded before the restart counts only until 90 s
   past its recorded time; a live reconciler clears the taint within one

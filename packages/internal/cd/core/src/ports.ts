@@ -1435,6 +1435,7 @@ export interface CdFactories {
 			readonly realizer: Realizer;
 			readonly drift: DriftPolicy;
 			readonly telemetry: TelemetrySink;
+			readonly answered?: (campId: CampId) => Promise<void>;
 		},
 	): CampReconciler;
 	createInProcessTransport(
@@ -1500,6 +1501,7 @@ export interface CdFactories {
 			readonly posture: PostureService;
 			readonly inventory: CampInventory;
 			readonly topology: TopologyReader;
+			readonly telemetry?: TelemetrySink;
 		},
 	): DeliveryFeedHandler;
 	createCdService(
@@ -1531,6 +1533,7 @@ export interface CdFactories {
 			readonly authorizer: CdAuthorizer;
 			readonly telemetry: TelemetrySink;
 			readonly members?: CampMembers | undefined;
+			readonly heldElsewhere?: (campId: CampId) => Promise<boolean>;
 		},
 	): CampInventory;
 	createPlacementEngine(

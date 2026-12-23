@@ -9,8 +9,9 @@ import {
 	MemberState,
 	MembershipSchema,
 } from "@hobo/fleet-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+	CampConditionRecordSchema,
 	CampConditionType,
 	type CampStatusRecord,
 	ConditionStatus,
@@ -111,6 +112,23 @@ function harness(members: CampMembers | undefined) {
 			await inventory.tick(station);
 		},
 		tick: () => inventory.tick(station),
+		observe: (type: CampConditionType, status: ConditionStatus) =>
+			inventory.observe(
+				{
+					campId: camp("eu-1"),
+					source: SignalSource.STATION,
+					conditions: [
+						create(CampConditionRecordSchema, {
+							type,
+							status,
+							source: SignalSource.STATION,
+							reason: "report",
+						}),
+					],
+					claims: [],
+				},
+				station,
+			),
 	};
 }
 
@@ -126,6 +144,44 @@ describe("Camp mapper: fleet member lifecycle (L19)", () => {
 	it("names a Camp's member after the last segment of its id, as a fleet short name", () => {
 		expect(campMemberName(camp("hobo-ci-runners/Box.1"))).toBe("box-1");
 		expect(campMemberName(camp("eu-1"))).toBe("eu-1");
+	});
+
+	it("keeps a credential failure reported while an earlier contact waits on the registry", async () => {
+		const base = registry([member(ACTIVE_ID, "eu-1", MemberState.ACTIVE)]);
+		let wait: Promise<void> | undefined;
+		const h = harness({
+			...base,
+			registry: {
+				...base.registry,
+				async membersOf(fleet) {
+					const gate = wait;
+					wait = undefined;
+					await gate;
+					return base.registry.membersOf(fleet);
+				},
+			},
+		});
+		await h.contact("eu-1");
+		let open = () => {};
+		wait = new Promise((resolve) => {
+			open = resolve;
+		});
+		const contact = h.observe(
+			CampConditionType.REACHABLE,
+			ConditionStatus.TRUE,
+		);
+		await vi.waitFor(() => expect(wait).toBeUndefined());
+		const failure = h.observe(
+			CampConditionType.CREDENTIAL_VALID,
+			ConditionStatus.FALSE,
+		);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		open();
+		await Promise.all([contact, failure]);
+		await h.tick();
+		expect(
+			noPlace(await h.inventory.status(camp("eu-1"))).map(({ key }) => key),
+		).toContain(AUTO_TAINTS.credentialInvalid);
 	});
 
 	it("an ACTIVE backing member adds no taint", async () => {

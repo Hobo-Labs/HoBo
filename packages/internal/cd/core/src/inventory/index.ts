@@ -1,8 +1,10 @@
 export {
-	createLeaseContact,
-	LEASE_CONTACT_METRIC,
-	type LeaseContact,
-	withLeaseContact,
+	type CampContact,
+	CONTACT_METRIC,
+	createCampContact,
+	createLeaseWatch,
+	type LeaseWatch,
+	withFirstContact,
 } from "./contact.js";
 export {
 	AUTO_TAINTS,

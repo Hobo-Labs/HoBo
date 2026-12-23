@@ -47,6 +47,7 @@ import type {
 	FanoutCostAuthority,
 } from "../../src/compose/wire.js";
 import { CD_STREAMS } from "../../src/events.js";
+import { createLeaseWatch } from "../../src/inventory/index.js";
 import { createPlacementEngine } from "../../src/placement/index.js";
 import type {
 	BuildId,
@@ -65,6 +66,7 @@ import {
 	diffResolvedSets,
 } from "../../src/promotion/index.js";
 import { createDriftPolicy } from "../../src/reconcile/index.js";
+import { createInProcessTransport } from "../../src/reconcile/transport.js";
 import { createHarnessRolloutEngine } from "../../src/rollout/index.js";
 import { clock, OPERATOR, T0, TENANT } from "../promotion/store.js";
 import { fakeTopology, recordingSink, staticCatalog } from "./fakes.js";
@@ -231,6 +233,7 @@ function allowGate(asked: string[]): DeployGate {
 
 /** A host whose engine runs what its Set pins; convergence is observed, never assumed. */
 class FakeHosts {
+	readonly down = new Set<string>();
 	readonly running = new Map<string, string>();
 	readonly converges: string[] = [];
 	realizer(): Realizer {
@@ -261,7 +264,10 @@ class FakeHosts {
 				}
 				return observed(input, ctx);
 			},
-			observe: async (input, ctx) => observed(input, ctx),
+			observe: async (input, ctx) => {
+				if (this.down.has(input.campId)) throw new Error("no route to host");
+				return observed(input, ctx);
+			},
 		};
 	}
 }
@@ -703,7 +709,7 @@ describe("fan-out drives convergence through the composed promotion service (D20
 		expect([...qualified.qualifiedCampIds].sort()).toEqual([...CAMPS].sort());
 	});
 
-	it("keeps a silent converged Camp reachable while its reconciler holds the lease, so a later group starts after a long soak", {
+	it("keeps a silent converged Camp reachable while its host answers, so a later group starts after a long soak, and lets a dead host go unreachable", {
 		timeout: 60_000,
 	}, async () => {
 		const s = await station(COST);
@@ -746,12 +752,35 @@ describe("fan-out drives convergence through the composed promotion service (D20
 		for (const campId of CAMPS)
 			expect(s.hosts.running.get(campId), campId).toBe(image);
 
-		s.clock.advance(79_000);
-		await s.cd.inventory.tick(s.ctx);
+		s.hosts.down.add(HOST_B);
+		await pass(s, conductor, 60_000);
 		expect(await reachable()).toBe(ConditionStatus.TRUE);
-		s.clock.advance(2_000);
-		await s.cd.inventory.tick(s.ctx);
+		for (let i = 0; i < 10; i += 1) await pass(s, conductor, 10_000);
 		expect(await reachable()).toBe(ConditionStatus.FALSE);
+		s.hosts.down.delete(HOST_B);
+		for (let i = 0; i < 12; i += 1) await pass(s, conductor, 10_000);
+		expect(await reachable()).toBe(ConditionStatus.TRUE);
+	});
+
+	it("tells a lease this process holds from one another process holds", async () => {
+		const s = await station(COST);
+		const base = { store: s.store, tenant: TENANT, now: s.clock.now };
+		const [mine, other] = [createLeaseWatch(base), createLeaseWatch(base)];
+		const transport = mine.transport(
+			createInProcessTransport({ ...base, desired: s.cd.desired }),
+		);
+		expect(await other.heldElsewhere(PILOT)).toBe(false);
+		const lease = await transport.claim({
+			reconcilerId: "conductor:test" as ReconcilerId,
+			campId: PILOT,
+			holderId: "test",
+			ttlMs: 30_000,
+		});
+		if (!lease.ok) throw new Error(lease.reasons[0]?.message);
+		expect(await mine.heldElsewhere(PILOT)).toBe(false);
+		expect(await other.heldElsewhere(PILOT)).toBe(true);
+		s.clock.advance(31_000);
+		expect(await other.heldElsewhere(PILOT)).toBe(false);
 	});
 
 	it("refuses the fan-out's promotions before any Camp starts when no pricing authority is composed", async () => {
@@ -777,7 +806,6 @@ describe("fan-out drives convergence through the composed promotion service (D20
 			"fanout-mandatory-group-failed",
 			"fanout-aggregate-quote-missing",
 		]);
-		expect(halted?.reasons.at(-1)?.remediation).toContain("fanoutCost");
 		expect(s.hosts.running.get(PILOT)).toBe(baseline);
 		expect(s.gateAsked).toEqual([]);
 	});

@@ -27,6 +27,7 @@ import {
 	createCampInventory,
 	mergeContact,
 } from "../../src/inventory/index.js";
+import type { CampInventory } from "../../src/ports.js";
 import {
 	AGENT,
 	camp,
@@ -110,6 +111,66 @@ async function contact(h: ReturnType<typeof harness>, ...campIds: string[]) {
 	for (const id of campIds) await h.store.reconcileEvent(id);
 	await h.inventory.tick(h.station);
 }
+
+describe("Camp contact", () => {
+	const reachable = async (inventory: CampInventory) =>
+		condition(await inventory.status(camp("eu-1")), CampConditionType.REACHABLE)
+			?.status;
+
+	it("does not take a BLOCKED report with no observed resource for an answer from the Camp", async () => {
+		const h = harness();
+		await contact(h, "eu-1");
+		for (let i = 0; i < 10; i += 1) {
+			h.time.advance(10 * SECOND);
+			await h.store.append(
+				"cd-camp-status-eu-1",
+				[
+					{
+						type: "deployment.StatusObserved",
+						data: {
+							schema: "hobo.cd.reconcile-status/v1",
+							observation: {
+								campId: "eu-1",
+								reconcilerId: "conductor:eu-1",
+								fenceToken: "7",
+								status: "RECONCILE_STATUS_BLOCKED",
+							},
+						},
+					},
+				],
+				{ expectedSeq: i + 1, actor: STATION, tenant: TENANT },
+			);
+			await h.inventory.tick(h.station);
+		}
+		expect(await reachable(h.inventory)).toBe(ConditionStatus.FALSE);
+	});
+
+	it("leaves a Camp that is silent here to the replica whose reconciler holds its lease", async () => {
+		const h = harness();
+		let held = true;
+		const replica = createCampInventory({
+			store: h.store,
+			tenant: TENANT,
+			now: h.time.now,
+			topology: h.topo,
+			rails: h.rails,
+			desired: h.desired,
+			authorizer: h.authorizer,
+			telemetry: h.telemetry,
+			heldElsewhere: async () => held,
+		});
+		await contact(h, "eu-1");
+		await replica.tick(h.station);
+		h.time.advance(5 * MINUTE);
+		const appends = h.store.appendCalls;
+		await replica.tick(h.station);
+		expect(await reachable(replica)).toBe(ConditionStatus.TRUE);
+		expect(h.store.appendCalls).toBe(appends);
+		held = false;
+		await replica.tick(h.station);
+		expect(await reachable(replica)).toBe(ConditionStatus.FALSE);
+	});
+});
 
 describe("CampInventory derivation (D19)", () => {
 	it("a declared Camp never contacted is REACHABLE=UNKNOWN and NO_PLACE (fail closed)", async () => {

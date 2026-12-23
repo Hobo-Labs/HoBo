@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import {
 	CampConditionRecordSchema,
@@ -6,26 +7,29 @@ import {
 	SignalSource,
 } from "../_generated/cd_pb.js";
 import { CD_DEFAULTS } from "../events.js";
+import { createFeedJournal } from "../feed/journal.js";
 import type {
 	CampId,
 	CampInventory,
 	CdBase,
 	CdContext,
+	DesiredStateReader,
+	ReconcilerId,
 	ReconcilerTransport,
 	TelemetrySink,
 } from "../ports.js";
 import { emitMetrics } from "../telemetry/advisory.js";
 
-export const LEASE_CONTACT_METRIC =
-	"hobo.cd.inventory.contact_failures" as const;
+export const CONTACT_METRIC = "hobo.cd.inventory.contact_failures" as const;
+const PROBE_TTL_MS = 1_000;
 const STATION: CdContext["principal"] = { kind: "service", id: "cd-station" };
 
-export type LeaseContact = (campId: CampId) => Promise<void>;
+export type CampContact = (campId: CampId) => Promise<void>;
 
-export function createLeaseContact(
+export function createCampContact(
 	d: Pick<CdBase, "tenant" | "now"> &
 		Readonly<{ inventory: CampInventory; telemetry?: TelemetrySink }>,
-): LeaseContact {
+): CampContact {
 	const reported = new Map<CampId, number>();
 	return async (campId) => {
 		const atMs = d.now();
@@ -36,7 +40,7 @@ export function createLeaseContact(
 			reported.delete(campId);
 			emitMetrics(d.telemetry, [
 				{
-					name: LEASE_CONTACT_METRIC,
+					name: CONTACT_METRIC,
 					kind: "counter",
 					value: 1,
 					unit: "1",
@@ -70,20 +74,70 @@ export function createLeaseContact(
 	};
 }
 
-export function withLeaseContact(
+export type LeaseWatch = Readonly<{
+	transport(transport: ReconcilerTransport): ReconcilerTransport;
+	heldElsewhere(campId: CampId): Promise<boolean>;
+}>;
+
+export function createLeaseWatch(
+	d: Pick<CdBase, "store" | "tenant">,
+): LeaseWatch {
+	const journal = createFeedJournal(d);
+	const own = new Set<CampId>();
+	return {
+		transport: (transport) => ({
+			...transport,
+			async claim(input) {
+				const claimed = await transport.claim(input);
+				if (claimed.ok) own.add(input.campId);
+				return claimed;
+			},
+			async renew(lease) {
+				const renewed = await transport.renew(lease);
+				if (!renewed.ok) own.delete(lease.campId);
+				return renewed;
+			},
+			async release(lease) {
+				own.delete(lease.campId);
+				await transport.release(lease);
+			},
+		}),
+		async heldElsewhere(campId) {
+			if (own.has(campId)) return false;
+			const probe = await journal.claim({
+				reconcilerId: "station:contact" as ReconcilerId,
+				campId,
+				holderId: randomUUID(),
+				ttlMs: PROBE_TTL_MS,
+			});
+			if (!probe.ok) return probe.reasons[0]?.code === "lease-held";
+			await journal.release(probe.value);
+			return false;
+		},
+	};
+}
+
+export function withFirstContact(
 	transport: ReconcilerTransport,
-	contact: LeaseContact,
+	desired: Pick<DesiredStateReader, "current">,
+	contact: CampContact,
 ): ReconcilerTransport {
+	const delivered = new Set<CampId>();
+	const report = async (campId: CampId) => {
+		if (delivered.has(campId)) return;
+		if ((await desired.current(campId)) === undefined) await contact(campId);
+		else delivered.add(campId);
+	};
 	return {
 		...transport,
 		async claim(input) {
 			const claimed = await transport.claim(input);
-			if (claimed.ok) await contact(input.campId);
+			if (claimed.ok) report(input.campId).catch(() => undefined);
 			return claimed;
 		},
 		async renew(lease) {
 			const renewed = await transport.renew(lease);
-			if (renewed.ok) await contact(lease.campId);
+			if (renewed.ok) report(lease.campId).catch(() => undefined);
 			return renewed;
 		},
 	};

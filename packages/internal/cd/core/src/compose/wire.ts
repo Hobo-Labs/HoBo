@@ -30,7 +30,11 @@ import {
 } from "../builds/release-journal.js";
 import { CD_DEFAULTS } from "../events.js";
 import { verifyApplicationContent } from "../ingest/release-normalization.js";
-import { createLeaseContact, withLeaseContact } from "../inventory/contact.js";
+import {
+	createCampContact,
+	createLeaseWatch,
+	withFirstContact,
+} from "../inventory/contact.js";
 import type {
 	ApprovalPort,
 	ArtifactStore,
@@ -448,6 +452,7 @@ export function wireContinuousDelivery(
 			now: base.now,
 		}),
 	);
+	const leases = createLeaseWatch(base);
 	const inventory = put(
 		"inventory",
 		f.createCampInventory({
@@ -458,6 +463,7 @@ export function wireContinuousDelivery(
 			authorizer,
 			telemetry: sink,
 			members: input.members,
+			heldElsewhere: leases.heldElsewhere,
 		}),
 	);
 	const placement = put(
@@ -658,6 +664,7 @@ export function wireContinuousDelivery(
 		posture,
 		inventory,
 		topology: input.topology,
+		telemetry: sink,
 	});
 	const releaseGate = createReleaseEnablement({
 		tenant: base.tenant,
@@ -680,7 +687,7 @@ export function wireContinuousDelivery(
 	const telemetry = f.createCdTelemetry(telemetryDeps);
 	const drift = a.drift(scope);
 
-	const leaseContact = createLeaseContact({
+	const contact = createCampContact({
 		tenant: base.tenant,
 		now: base.now,
 		inventory,
@@ -712,14 +719,17 @@ export function wireContinuousDelivery(
 		}
 		const transport: ReconcilerTransport =
 			r.transport ??
-			withLeaseContact(
-				f.createInProcessTransport({
-					...base,
-					desired,
-					posture,
-					topology: input.topology,
-				}),
-				leaseContact,
+			withFirstContact(
+				leases.transport(
+					f.createInProcessTransport({
+						...base,
+						desired,
+						posture,
+						topology: input.topology,
+					}),
+				),
+				desired,
+				contact,
 			);
 		const reconcilerDeps = {
 			...base,
@@ -729,6 +739,7 @@ export function wireContinuousDelivery(
 			holderId: r.holderId,
 			transport,
 			realizer,
+			...(r.transport ? undefined : { answered: contact }),
 			drift,
 			telemetry: sink,
 		};

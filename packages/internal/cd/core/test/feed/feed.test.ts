@@ -260,9 +260,11 @@ describe("feed backend failures", () => {
 			ttlMs: 30_000,
 		});
 		if (!claimed.ok) throw new Error("The fixture claim was refused.");
-		expect(contacts()).toMatchObject([
-			{ campId: "eu-1", source: SignalSource.STATION },
-		]);
+		await vi.waitFor(() =>
+			expect(contacts()).toMatchObject([
+				{ campId: "eu-1", source: SignalSource.STATION },
+			]),
+		);
 		await transport.renew(claimed.value);
 		expect(contacts()).toHaveLength(1);
 		station.clock.advance(10_000);

@@ -14,8 +14,9 @@ symptom index is [index.md](./index.md).
 ## Procedures
 
 - **Camp shows `hobo.cd/unreachable` but its reconciler runs.** The Station
-  has neither accepted a lease claim or renewal nor appended a reconcile
-  status event for it in 90 s. Check the agent's
+  has seen no answer from the
+  Camp in 90 s: no observation by its own reconciler that reached the host, and
+  no lease claim or renewal from an agent. Check the agent's
   feed connection and `deployment.*` events on `cd-camp-status-<id>`. After a
   Station restart, contact recorded before the restart counts only until 90 s
   past its recorded time; a live reconciler clears the taint within one

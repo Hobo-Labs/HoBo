@@ -165,8 +165,7 @@ qualifies and soaks, defers a tainted host and catches it up once it recovers.
   fan-out's first Camp (and `hobo.cd.compose.unconfigured_refusals` with
   `hobo.cd.port` = `fanout-quote` or `station-budget`) — no pricing or Station
   budget authority is composed. Bind the host's authorities through the
-  `fanoutCost` adapter: a delivery module's `fanoutCost` export, or
-  `openCdRuntime({ fanoutCost })` in `@hobo/cli`.
+  `fanoutCost` adapter (`openCdRuntime({ fanoutCost })` in `@hobo/cli`).
 - **`fanout-budget-exceeded`** — the fan-out reaches more Camps than the Rail's
   `max_fanout_camps` (or the Station entitlement) allows, or costs more than the
   Station budget has left. Narrow the placement, or raise the limit through a

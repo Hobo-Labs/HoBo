@@ -697,7 +697,7 @@ export function createFanoutAggregateGate(
 						return refusal(
 							GATE_REASON.quoteMissing,
 							`no cost quote for Camp ${campId}`,
-							"Export fanoutCost from the delivery module, with a quote function that prices this Camp; the aggregate never assumes zero cost.",
+							"Record a price for the Camp's providers in the pricing catalog; the aggregate never assumes zero cost.",
 							campId,
 						);
 					cost += quote;
@@ -707,7 +707,7 @@ export function createFanoutAggregateGate(
 					return refusal(
 						GATE_REASON.budgetMissing,
 						`Station ${stationId} has no budget evidence`,
-						"Export fanoutCost from the delivery module, with a budget function that returns this Station's limit and used amounts.",
+						"Record the Station budget with the hosting budget authority before fanning out.",
 						stationId,
 					);
 				if (budget.used + cost > budget.limit)
