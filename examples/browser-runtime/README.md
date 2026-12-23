@@ -1,8 +1,7 @@
 # Browser WIT Environment Station
 
-The GitHub Pages Examples page builds one real WebAssembly Component Model
-guest. The Welcome page and To-do list use it when **Run app** opens them in
-the reader’s browser. The guest behavior is derived
+The GitHub Pages Examples console builds one real WebAssembly Component Model
+guest for its browser-local Environment Stations. The guest behavior is derived
 from each validated `examples/try-site/apps/*/app.ts` runtime export and crosses
 the `hobo:try/browser-station@0.1.0` WIT `invoke` export. For this static local
 runtime, KV and queue state is component-local memory; no host capability import
@@ -35,7 +34,5 @@ The WIT world is the executable contract for this in-document component boundary
 `apps/site/data-models/browser_station.proto` is its generated TypeScript record source,
 `browser_station.cue` pins request/response constraints, and the runtime contract
 test reconciles those views. Catalog/runtime parsers refine every repository and
-fetched JSON value before use. PACT remains reserved for a future service transport.
-This runtime contacts no remote provider. The site publishes cloud copies
-separately, as its [README](../../apps/site/README.md#running-and-claiming-apps)
-describes.
+fetched JSON value before use. PACT remains reserved for a future service transport;
+this example has no remote provider bridge or persistence port.
