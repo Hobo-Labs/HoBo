@@ -143,10 +143,19 @@ describe("evidence discipline", () => {
 		}
 	});
 
-	it("dates every source to the one sweep the catalog records", () => {
-		expect(new Set(sources.map((source) => source.checkedAt))).toEqual(
-			new Set([POSTGRES_BACKEND_CATALOG_OBSERVED_ON]),
-		);
+	it("dates every source to the catalog's sweep unless it was re-read later", () => {
+		expect(
+			sources
+				.filter(
+					({ checkedAt }) => checkedAt !== POSTGRES_BACKEND_CATALOG_OBSERVED_ON,
+				)
+				.map(({ url, checkedAt }) => [url, checkedAt]),
+		).toEqual([
+			[
+				"https://www.prisma.io/docs/postgres/database/point-in-time-recovery",
+				"2026-12-23",
+			],
+		]);
 	});
 
 	it("cites the vendor's own domain for every managed offering", () => {
@@ -229,8 +238,7 @@ describe("resolving the relay's request", () => {
 
 	it("fails closed where a required offering is unsupported or unknown", () => {
 		const expectations = {
-			// PITR is announced, not available, at the observed date.
-			"prisma-postgres": ["backup.pitr", "replicate.logical-subscribe"],
+			"prisma-postgres": ["replicate.logical-subscribe"],
 			// Publisher is cited; subscriber is not.
 			"supabase-postgres": ["replicate.logical-subscribe"],
 			"aws-aurora-postgres": ["replicate.logical-subscribe"],
