@@ -75,13 +75,13 @@ export const LOCAL_ONLY_COMMANDS = {
 	"test:contract:provider:root":
 		"names root provider files; the root tests run the same files",
 	"test:coverage":
-		"reruns every package suite with instrumentation for about 25 minutes; CI runs those suites without it",
+		"reruns every package suite with instrumentation for over an hour; CI runs those suites without it",
 	"test:fast": CHOSEN_TESTS,
 	"test:file": CHOSEN_TESTS,
 	"test:fuzz:nightly": "prints the Docker fuzzing plan and runs no check",
 	"test:name": CHOSEN_TESTS,
 	"test:oracles":
-		"mutates the routing and budget sources for hours; the laws themselves run in each package's own test script",
+		"checks every mutant for hours; the cd-mutation lane samples four of its packages, and the laws run in each package's own test script",
 	"test:smoke": CHOSEN_TESTS,
 	"test:unit:quiet": "test:unit runs the same suites in CI",
 	"test:visual":
