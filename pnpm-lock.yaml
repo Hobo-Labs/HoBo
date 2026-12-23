@@ -3522,6 +3522,9 @@ importers:
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../profiles
+      '@hobo/manifest-request':
+        specifier: workspace:*
+        version: link:../request
     devDependencies:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
