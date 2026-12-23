@@ -124,11 +124,8 @@ function deriveSignature(
 			.sort()
 			.map((key) => `${key}:string`)
 			.join(", ");
-	return `"${signatureDescription(request.rubric.objective)}" ${fields(first.input)} -> ${fields(first.output)}`;
-}
-
-function signatureDescription(objective: string): string {
-	return objective.replaceAll('"', "'");
+	const objective = request.rubric.objective.replaceAll('"', "'");
+	return `"${objective}" ${fields(first.input)} -> ${fields(first.output)}`;
 }
 
 function jsonFieldString(value: JsonValue): string {
@@ -181,13 +178,14 @@ function scorePrediction(
 
 function tunedInstructions(
 	components: Readonly<Record<string, string>>,
+	seedDescription: string | undefined,
 	objective: string,
 ): string {
-	const description = components["root::description"]?.trim();
+	const description = components["root::description"];
 	const task =
-		!description || description === signatureDescription(objective).trim()
+		!description?.trim() || description === seedDescription
 			? objective
-			: description;
+			: description.trim();
 	const instruction = components["root::instruction"]?.trim();
 	return instruction ? `${instruction}\n\n${task}` : task;
 }
@@ -214,6 +212,7 @@ export function createAxTrainingEngine(
 				.map((trajectory) => rootSpanIo(trajectory))
 				.filter((io): io is TrajectoryIo => io !== null);
 			const program = ax(deriveSignature(parsed, ios));
+			const seedDescription = program.getSignature().getDescription();
 			const examples = ios.map((io) => toExample(io));
 
 			let axSerialized: JsonValue | null = null;
@@ -249,6 +248,7 @@ export function createAxTrainingEngine(
 					);
 					instructions = tunedInstructions(
 						result.optimizedProgram.componentMap ?? {},
+						seedDescription,
 						parsed.rubric.objective,
 					);
 				}

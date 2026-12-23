@@ -111,6 +111,28 @@ test("the artifact carries the text the optimizer tuned", async () => {
 	expect(instructions).toContain(tuned);
 });
 
+test("an untuned program keeps the rubric objective verbatim", async () => {
+	const request = optimizeRequest([
+		trajectory("t1", "cannot reset password", "access", 0.95),
+		trajectory("t2", "password expired", "access", 0.95),
+	]);
+	const objective = 'extract \\d+ digits from "quoted" text';
+	const { body } = await createAxTrainingEngine({
+		ai: mockModel("access"),
+		maxMetricCalls: 8,
+	}).optimize(
+		parseOptimizeRequest({
+			...request,
+			rubric: { ...request.rubric, objective },
+		}),
+	);
+	assert.equal(body.case, "artifact");
+	if (body.case !== "artifact") return;
+	const program = parseTrainingArtifactProgram(body.value.programJson);
+	assert.notEqual(program.enginePayloadJson, "");
+	assert.equal(program.instructions, objective);
+});
+
 test("optimize parses its boundary and rejects malformed requests", async () => {
 	const engine = createAxTrainingEngine({ ai: mockModel("access") });
 	await assert.rejects(
