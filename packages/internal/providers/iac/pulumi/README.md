@@ -55,6 +55,14 @@ is a plain word or a `${resource.property}` reference:
 | `cloudflare:queue` | `cloudflare:Queue` | `queueName` |
 | `cloudflare:cron-trigger` | `cloudflare:WorkersCronTrigger` | `scriptName` (its one dependency, which the Cloudflare realizer must type as `cloudflare:workers-script`), `schedules: [{ cron }]` from the Cloudflare option `cron` |
 
+The engines cannot deploy a Workers script yet. The rendered program gives it a
+`name`, and provider v6 requires `scriptName` and `mainModule`, so `pulumi preview`
+fails before anything changes in the account. The renderer also has no
+translation for a Worker's bindings, and it renders a placeholder when the
+Cloudflare option `script` is absent. Deploy Workers through the Alchemy Yard
+or the resolver plane instead. The other classes in the table preview cleanly
+against provider 6.25.0.
+
 A cron trigger is refused rather than created with a guessed cadence or
 target when it has no `cron` option, or when its one dependency is not a typed
 Workers script. The cadence comes from the Bindle's `cadence` trait: the

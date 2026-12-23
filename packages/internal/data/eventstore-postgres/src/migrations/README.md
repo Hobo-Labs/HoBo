@@ -19,6 +19,13 @@ Rules:
 |---|---|---|
 | 1 | `initial` | `partition_head`, `streams`, `events`, `snapshots`, `subscription_leases`, `subscription_checkpoints`, `checkpoint_log`, `queue_messages`, `durable_timers`, `cron_schedules`, `outbox` |
 
+`tenant-keys.ts` holds the list for the tenant key schema. It follows the same
+rules and has its own version numbers.
+
+| Version | Name | Adds |
+|---|---|---|
+| 1 | `tenant_keys` | `keys`, `tombstones`, `closures` |
+
 ## Runbook
 
 If startup fails with `migration-drift`, compare `schema_migrations.checksum`

@@ -5,6 +5,7 @@ import { LANE_DIR, loadLanes } from "../ci/ci-lanes.mts";
 import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { rootUnitTaskNames } from "../lib/unit-test-selection.ts";
+import type { LedgerFindings } from "./ledger-findings.mts";
 
 type Scripts = Readonly<Record<string, string>>;
 
@@ -48,7 +49,7 @@ export const LOCAL_ONLY_COMMANDS = {
 	"eval:agent:live":
 		"a live model evaluation needs credentials and paid calls, so a person starts it",
 	"eval:agent:mock":
-		"no mock evaluation exists yet; agent:check selects it for a change under evals",
+		"names the agent evaluations of the CD, CI and CLI apps; each one also runs in its package's own test script",
 	"eval:hand-off-transcript":
 		"audits the one transcript its caller names, which CI does not have",
 	"generated:guard": LOCAL_GATE,
@@ -72,8 +73,8 @@ export const LOCAL_ONLY_COMMANDS = {
 		"names root contract files; the root tests and each package's own test script run the same files",
 	"test:contract:provider:packages":
 		"names the provider contracts; each one also runs in its package's own test script",
-	"test:contract:provider:root":
-		"names root provider files; the root tests run the same files",
+	"test:component":
+		"names the real-browser suite; it also runs in its package's own test script",
 	"test:coverage":
 		"reruns every package suite with instrumentation for over an hour; CI runs those suites without it",
 	"test:fast": CHOSEN_TESTS,
@@ -85,7 +86,7 @@ export const LOCAL_ONLY_COMMANDS = {
 	"test:smoke": CHOSEN_TESTS,
 	"test:unit:quiet": "test:unit runs the same suites in CI",
 	"test:visual":
-		"no visual test exists yet; agent:check selects it for a change under tests/visual",
+		"names the rendered store form suite; it also runs in the CLI's own test script",
 	"test:watch": CHOSEN_TESTS,
 	"typecheck:skills": LOCAL_GATE,
 	"validate:final": ENTRY_POINT,
@@ -164,7 +165,7 @@ export function unreachedCommandFindings(
 	scripts: Scripts,
 	callers: readonly string[],
 	localOnly: Scripts = LOCAL_ONLY_COMMANDS,
-): string[] {
+): LedgerFindings {
 	const reached = reachedCommands(scripts, callers);
 	const unreached = Object.entries(scripts).filter(
 		([name, command]) =>
@@ -173,20 +174,20 @@ export function unreachedCommandFindings(
 			!reached.has(name) &&
 			!onlyStartsCommands(command),
 	);
-	return [
-		...unreached.flatMap(([name]) =>
+	return {
+		refused: unreached.flatMap(([name]) =>
 			localOnly[name]?.trim()
 				? []
 				: [`${name}: no workflow or CI lane runs this command`],
 		),
-		...Object.keys(localOnly).flatMap((name) =>
+		leftover: Object.keys(localOnly).flatMap((name) =>
 			unreached.some(([unreachedName]) => unreachedName === name)
 				? []
 				: [
 						`${name}: declared local-only, but ${scripts[name] === undefined ? "package.json has no such command" : "CI already runs it"}`,
 					],
 		),
-	];
+	};
 }
 
 export function ciCallers(): string[] {

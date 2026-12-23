@@ -5,12 +5,10 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { deflateRawSync } from "node:zlib";
 import {
-	ABSENT_SLIP_WHYS,
 	createHttp,
 	evaluate,
 	githubApiAccess,
 	type HealthReport,
-	h2Breaches,
 	type JsonValue,
 	MAX_RUNS,
 	main,
@@ -28,15 +26,14 @@ import {
 	type RelayFreshness,
 	type RunPages,
 	readJsonFromZip,
-	renderReport,
 	routeEvidence,
+	runRefusal,
 	signalH1,
 	signalH6,
 	signalH11,
 	type WindowData,
 	type WorkflowJob,
 } from "../ci/ci-health.mts";
-import { ABSENT_SLIP_WHYS as ROUTE_ABSENT_SLIP_WHYS } from "../ci/route-runner.mts";
 
 type Recorded = Readonly<{
 	now: string;
@@ -164,61 +161,6 @@ describe("ci-health signals from recorded pages", () => {
 			breachReport.signals.H1.evidence[0] ?? "",
 			/runs\/201: runner routing did not run/,
 		);
-	});
-
-	it("H2 is clear when every routing slip read was used", () => {
-		assert.equal(clearReport.signals.H2.state, "clear");
-		assert.equal(
-			clearReport.signals.H2.summary,
-			"0 of 3 routing slips unusable",
-		);
-	});
-	it("H2 breaches when every one of at least 5 slip reads could not be used, and leaves an absent slip to H3", () => {
-		assert.equal(breachReport.signals.H2.state, "breach");
-		assert.equal(
-			breachReport.signals.H2.summary,
-			"7 of 7 routing slips unusable",
-		);
-		assert.match(
-			breachReport.signals.H2.evidence[0] ?? "",
-			/: the routing slip was not read in time$/,
-		);
-	});
-	it("H2 counts more than 5% of at least 20, or all of at least 5", () => {
-		assert.equal(h2Breaches(1, 20), false);
-		assert.equal(h2Breaches(2, 20), true);
-		assert.equal(h2Breaches(4, 4), false);
-		assert.equal(h2Breaches(5, 5), true);
-		assert.equal(h2Breaches(1, 19), false);
-	});
-
-	it("H3 is clear when every route job found a current slip", () => {
-		assert.equal(clearReport.signals.H3.state, "clear");
-	});
-	it("H3 breaches on a route notice that found no routing slip", () => {
-		assert.equal(breachReport.signals.H3.state, "breach");
-		assert.deepEqual(breachReport.signals.H3.evidence, [
-			"https://github.com/Hobo-Labs/HoBo/actions/runs/202",
-		]);
-	});
-
-	it("counts each refused slip by the reason the route job gave (ADR-0181, 4)", () => {
-		assert.deepEqual(clearReport.slipRefusals, { total: 0, byReason: {} });
-		assert.equal(breachReport.slipRefusals.total, 8);
-		assert.equal(breachReport.slipRefusals.byReason["no routing slip"], 1);
-		assert.equal(
-			Object.values(breachReport.slipRefusals.byReason).reduce(
-				(sum, count) => sum + count,
-				0,
-			),
-			8,
-		);
-		assert.match(breachReport.signals.H3.summary, /\(no routing slip 1\)$/);
-		assert.match(
-			renderReport(breachReport),
-			/Routing slip refusals: 8 \(.*no routing slip 1.*\)\./,
-		);
-		assert.match(renderReport(clearReport), /Routing slip refusals: none\./);
 	});
 
 	it("H6 is clear when fleet jobs waited under the limit, and the main gate's concurrency wait does not count", () => {
@@ -380,8 +322,6 @@ describe("ci-health signals from recorded pages", () => {
 	it("computes no reporter or allowance signal: the status route they read is retired (ADR-0181)", () => {
 		assert.deepEqual(Object.keys(clearReport.signals), [
 			"H1",
-			"H2",
-			"H3",
 			"H6",
 			"H8",
 			"H11",
@@ -434,13 +374,15 @@ describe("ci-health readers", () => {
 	it("reads a route notice and ignores anything else", () => {
 		assert.deepEqual(
 			parseRouteNotice(
-				'{"v":2,"workflow":"hobo-ci.yml","slip":"refused","why":"no routing slip","refusedBy":"slip"}',
+				'{"v":3,"workflow":"hobo-ci.yml","tier":"github","runner":"ubuntu-24.04","why":"automatic","refusedBy":"none"}',
 			),
-			{ slip: "refused", why: "no routing slip", refusedBy: "slip" },
+			{ tier: "github", why: "automatic", refusedBy: "none" },
 		);
 		assert.equal(parseRouteNotice("not json"), undefined);
 		assert.equal(
-			parseRouteNotice('{"v":2,"slip":"unknown","refusedBy":"none"}'),
+			parseRouteNotice(
+				'{"v":3,"tier":"github","why":"batch","refusedBy":"unknown"}',
+			),
 			undefined,
 		);
 		assert.equal(
@@ -449,46 +391,36 @@ describe("ci-health readers", () => {
 			),
 			undefined,
 		);
-		assert.equal(parseRouteNotice('{"v":2,"relay":"verdict"}'), undefined);
+		assert.equal(parseRouteNotice('{"v":3,"refusedBy":"none"}'), undefined);
 	});
-	it("uses the route script's reasons for an absent slip", () => {
-		assert.deepEqual([...ABSENT_SLIP_WHYS], [...ROUTE_ABSENT_SLIP_WHYS]);
-	});
-	it("distinguishes an explicit slip refusal from the route script failing", () => {
-		const [run] = parseRuns({ workflow_runs: [breach.runs[0] ?? null] });
-		assert.ok(run);
-		const jobs = parseJobs({ jobs: breach.jobs[String(run.id)] ?? [] });
-		const routeJob = jobs.find((job) => job.name === "Route runners");
+	it("counts an automatic GitHub-hosted route as fallback minutes, not as a routing failure", () => {
+		const [page] = pagesOf(breach);
+		assert.ok(page);
+		const routeJob = page.jobs.find((job) => job.name === "Route runners");
 		assert.ok(routeJob);
-		const fault = {
-			path: ".github",
-			start_line: 1,
-			end_line: 1,
-			annotation_level: "warning",
-			title: "hobo-ci-route-fallback",
-			message: "runner routing failed; refusing dispatch",
-			raw_details: "",
-		};
-		const refused = {
-			...fault,
-			annotation_level: "notice",
-			title: "hobo-ci-route",
-			message: JSON.stringify({
-				v: 2,
-				slip: "refused",
-				why: "no routing slip",
-				refusedBy: "slip",
-			}),
-		};
-		const evidence = (events: (typeof fault)[]) =>
+		const routed = (tier: string, why: string) =>
 			routeEvidence({
-				run,
-				jobs,
-				annotations: new Map([[routeJob.id, parseAnnotations(events)]]),
+				...page,
+				annotations: new Map([
+					[
+						routeJob.id,
+						[
+							{
+								level: "notice",
+								title: "hobo-ci-route",
+								message: JSON.stringify({ v: 3, tier, why, refusedBy: "none" }),
+							},
+						],
+					],
+				]),
 			});
-		assert.deepEqual(evidence([fault]).fallbacks, [fault.message]);
-		assert.deepEqual(evidence([refused, fault]).fallbacks, []);
+		const automatic = routed("github", "automatic");
+		assert.equal(signalH1([automatic]).state, "clear");
+		assert.equal(runRefusal(automatic), "fallback");
+		assert.equal(runRefusal(routed("github", "pinned")), "pin");
+		assert.equal(runRefusal(routed("fleet", "batch")), "fleet");
 	});
+
 	it("keeps a hosted capacity fallback in paid routing evidence without raising H1", () => {
 		const [page] = pagesOf(breach);
 		assert.ok(page);
@@ -511,7 +443,7 @@ describe("ci-health readers", () => {
 							level: "notice",
 							title: "hobo-ci-route",
 							message:
-								'{"v":2,"slip":"unasked","why":"batch","refusedBy":"queue"}',
+								'{"v":3,"tier":"github","why":"batch","refusedBy":"queue"}',
 						},
 					],
 				],
@@ -885,7 +817,7 @@ describe("ci-health run", () => {
 		const opened = issuesOpened(result.calls);
 		assert.deepEqual(
 			opened.map((issue) => issue.title.split(":")[0]),
-			["[ci-health] H1", "[ci-health] H2", "[ci-health] H3", "[ci-health] H8"],
+			["[ci-health] H1", "[ci-health] H8"],
 		);
 		for (const issue of opened) {
 			assert.deepEqual(issue.labels, ["ci-health"]);
@@ -1093,15 +1025,15 @@ describe("ci-health workflow", () => {
 	const root = join(import.meta.dirname, "..", "..");
 	const read = (path: string): string => readFileSync(join(root, path), "utf8");
 
-	it("the monitor imports nothing but node builtins", () => {
+	it("the monitor imports only node builtins and checked-out files, never an installed package", () => {
 		const imports = [
 			...read("scripts/ci/ci-health.mts").matchAll(
-				/^import .* from "([^"]+)";$/gm,
+				/^import [^;]* from "([^"]+)";$/gm,
 			),
 		].map((match) => match[1] ?? "");
 		assert.ok(imports.length > 0);
 		for (const specifier of imports)
-			assert.match(specifier, /^node:/, specifier);
+			assert.match(specifier, /^(?:node:|\.\.?\/)/, specifier);
 	});
 
 	it("runs every two hours and on dispatch, checks out only the monitor and uploads every report", () => {

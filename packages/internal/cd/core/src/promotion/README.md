@@ -56,17 +56,71 @@ from a port fails the Camp. A failure before apply rejects; after apply it
 fails and compensates (zero exposure through `RolloutOrchestrator.rollback`,
 then a Delta to the predecessor Set through the same gate — D12, I7). In a
 multi-Camp promotion (an environment group) every applied member is rolled
-back and every other member is marked compensated.
+back and every other member is marked compensated. The failure is journaled
+before compensation starts, and Camps are compensated one at a time. A Camp
+that another operation holds is compensated on a later tick.
+
+### One operation per Camp
+
+A promotion drive, a compensation, a rollback or a preview teardown claims the
+Camp on its `cd-execution-<campId>` stream before its first effect. The claim
+is a `saga.Started` fact appended at the stream head, renewed by
+`saga.StepEmitted` and released by `saga.Completed`. Every effect and journal
+append first checks that the claim is still current. A promotion that finds
+the Camp claimed is left for a later tick; it is neither failed nor
+compensated. A rollback is refused with `promotion-camp-held`, which is safe to
+retry with the same idempotency key; a release canary retries it until its wait
+budget ends. A drive that only waits writes nothing. If the claim store fails,
+the operation fails with the store's error, not as a held Camp.
+
+A held Trails migration is the one wait that needs a claim, because `run` may
+change data. After a hold the service waits 10 s before it claims the Camp and
+asks Trails again, then doubles the wait up to 640 s. The wait is kept in memory,
+so a restarted worker asks once more. A tick for one `promotionId` asks at once,
+because its caller, such as a release canary, has its own deadline.
+
+A claim whose lease lapsed, or whose rollback could not record its result,
+leaves the Camp in doubt. So does a rollback effect that fails without a result:
+zeroing the rollout, restoring the Rail binding or applying the Delta. A rollback
+that fails before those leaves the Camp as it was. The interrupted promotion resumes itself, because its
+effects can be repeated safely. An interrupted rollback does not, because
+repeating a rollback to the predecessor can restore the bad Set. Only a
+rollback naming `toSetId` or `expectedCurrentSetId` clears that doubt. It also
+clears the doubt of an interrupted promotion, as do:
+
+- a newer promotion, if the interrupted one targets a Bindle and applied
+  nothing on the Camp. The newer one supersedes it.
+- any operation, once the interrupted promotion has nothing left to do on the
+  Camp.
+
+The teardown of an expired preview clears any doubt on its own Camp, because it
+removes what the interrupted operation could have left. A teardown the gate
+refuses leaves the doubt in place.
+
+The next operation reads `DeltaLedger.decision`, or `CampPolicy.binding` for a
+Rail, to learn whether an interrupted promotion applied its change, and records
+the `applied` step if it did. A rollback that stops such a Rail promotion
+restores its binding and records that promotion as stopped before it changes a
+Set, so a refused restore changes nothing. The next operation also
+rejects a Delta that an interrupted operation left open. It leaves open the
+Delta of a promotion that is still waiting, and those opened by posture or by
+the rollout orchestrator. An effect already in flight at a takeover can still land; the
+[verification notes](../../../../../../.agents/skills/verify-promotion-verification/VERIFY.md)
+list the remaining gaps.
 
 ### Rollback
 
 `rollback({ campId })` zeroes exposure of any in-flight rollout, then opens a
-`rollback` Delta to the predecessor Set (or `toSetId`), gates it (rollback is
+`rollback` Delta to the predecessor Set (or `toSetId`; an empty one means that no
+Set may be restored, so it stops after zeroing exposure), gates it (rollback is
 allowed in windows unless a freeze forbids it), and applies it with origin
 `SET_ORIGIN_ROLLBACK`; `env.PromoteRolledBack` records it on its own promotion
 stream. It is refused past a completed Trails `contract`, naming the
 compensating `expand`. For a Camp whose latest promotion was a Rail, rollback
-calls `CampPolicy.restore` (the previous enforced digest).
+calls `CampPolicy.restore` (the previous enforced digest). `promotionId` selects
+the Rail promotion to undo instead of the latest promotion. A rollback that names
+the Set the Camp already runs opens no Delta and changes nothing, but is still
+recorded, so it clears a Camp in doubt.
 
 ### Previews
 
@@ -139,12 +193,11 @@ it. Historical records without the fingerprint are checked against their
 available fields; a retry with an ambiguous inferred strategy or proposal may
 be refused and needs a new key after the prior result is inspected. Preview
 retries also compare their recorded inputs and return the persisted expiry.
-This binding does not fence concurrent executions of the same request.
+The Camp's execution claim fences concurrent executions of the same request.
 CUE constraints: [`data-models/promotion.cue`](../../data-models/promotion.cue).
 
-The maintained verification skill executes five isolated implementation
-mutations, four TLA+ mutations, and one induction mutation. Every weakened
-guard must produce its expected counterexample before the baseline advances.
+The maintained verification skill runs implementation, TLA+ and induction
+mutations. Every weakened guard must produce its expected counterexample before the baseline advances.
 
 New rollbacks snapshot their inputs and claim a separate
 `cd-rollback-claim-<rollback-id>` stream before effects. The claim binds the
@@ -163,9 +216,10 @@ occurred. An unfinished legacy claim predating execution fencing is also
 refused; completed historical results are returned only when their binding
 can be matched. A changed current Set is refused for reconciliation. The
 rollback rechecks its base before preparing a Delta, and the desired-state
-port must atomically enforce that base through apply. Different rollback keys,
-other concurrent Camp changes, external provider behavior, and recovery of an
-effect whose result was not recorded require separate coordination.
+port must atomically enforce that base through apply. The Camp's execution
+claim covers different rollback keys and concurrent promotions. External
+provider behavior and changes made outside this service require separate
+coordination.
 
 ## Parse, don't validate
 
@@ -192,7 +246,8 @@ never re-checks:
   idempotency key, so a repeated command dedupes.
 - **Actor**: one saga per promotion (`defineSaga`), single-writer per
   `cd-promotion-<id>` stream by CAS; one in-flight promotion per Camp is
-  enforced by the per-Camp queue, and the Camp's spec stream is written only
+  enforced by the per-Camp queue, one running operation by the Camp's
+  execution claim, and the Camp's spec stream is written only
   through `DeltaLedger` (one writer per Camp, I4).
 - **Projection / materialized view**: `foldPromotion` rebuilds each
   `PromotionView` from its stream; a catch-up index over `readAll` orders
@@ -233,6 +288,7 @@ never re-checks:
 |---|---|---|
 | `hobo.cd.promotion.requested` / `refused` | counter | intent, subject, proposal / reason |
 | `hobo.cd.promotion.step` / `step_error` | counter | step, camp / error |
+| `hobo.cd.promotion.contended` | counter | camp, state |
 | `hobo.cd.promotion.promoted` / `failed` / `superseded` / `compensated` / `rolled_back` | counter | camp, reason |
 | `hobo.cd.promotion.lead_time` | histogram (ms) | camp |
 | `hobo.cd.preview.created` / `expired` | counter | source |
@@ -255,11 +311,15 @@ A failing sink never fails a command.
 | `promotion-gate-denied` | The gate denied; the following reasons name the gate (`policy`, `contracts`, `residency`, `trust`, `posture`). | Fix each named cause; for `unknown-running-versions` rebuild the Camp's running-contract snapshot. |
 | `ownership-conflict` | A posture rule contradicts a Set-owned value and the Delta keeps it. | Change the declaration of the named resource, or retire the rule. |
 | `fanout-budget-exceeded` | The fan-out's Camp count or summed cost quotes exceed the Rail/entitlement/Station budget. | Narrow the placement or raise the budget; nothing started. |
+| `promotion-suite-unsupported` | The host cannot run a verification suite or SUITE hook that the node declares for a target Camp. Nothing was written. | Compose a runner that supports the suite, or remove it from the node. |
 | `promotion-verification-failed` | Verification ended FAIL or INCONCLUSIVE; the Camp was rolled back. | Inspect the verification checks named in the promotion's reasons; promote a fixed build. |
 | `rollback-past-contract` | Trails already contracted the old data shape. | Run the compensating Trails `expand` named in the remediation, then roll back. |
 | `rollback-no-predecessor` | The Camp has no earlier Set. | Exposure was zeroed; promote a known-good build or tear down with `hobo down`. |
 | `promotion-trails-unavailable` | The build names a migration but no Trails sequencer is composed. | Compose `createTrailsMigrations` (WP18 does this in `hobo serve cd`). |
-| `promotion-delta-refused` / `delta-overlap` | Another Delta is open for the Camp. | Find it with `DesiredStateReader`; a promotion that died mid-flight is resumed by `tick`; reject an abandoned Delta. |
+| `promotion-delta-refused` / `delta-overlap` | Another Delta is open for the Camp. | Find it with `DesiredStateReader`; a promotion that died mid-flight is resumed by `tick`. The next operation on the Camp rejects a Delta that an interrupted one abandoned. |
+| `promotion-camp-held` | A promotion, rollback or preview teardown holds the Camp. | Retry the rollback with the same idempotency key once it finishes. A promotion waits for a later tick by itself. |
+| `promotion-journal-conflict` saying an operation was interrupted | A worker stopped or lost a result, so what it changed is unknown. | `tick` resumes an interrupted promotion once its claim lapses. It skips a driver-only promotion such as a release canary: rerun its driver, or promote a newer build if it applied nothing, or roll back with `--to <set-id>`. After an interrupted rollback, inspect the Camp's current Set, then run `hobo cd rollback` with a new idempotency key and `--to <set-id>` naming the Set you want. `hobo cd fanout rollback <id>` does this for a fan-out. An expired preview is torn down without it. |
+| `hobo.cd.promotion.contended` rising | Drivers keep finding a Camp claimed (`held`), interrupted (`in-doubt`) or taken over (`lost`). | For `in-doubt`, find the interrupted rollback on the Camp and reconcile it as above. |
 | `hobo.cd.promotion.step_error` rising | A port is throwing (transient). | Check the named dependency (orchestrator, verification, approval endpoint); promotions resume on recovery. |
 | `approval-signature-invalid` (401 on the callback) | The callback token was not signed with the configured secret. | Check the approver uses the token it received; rotate the secret ref if leaked (old tokens then fail closed). |
 | `preview-teardown-refused` | The gate refused a preview's teardown. | Fix the gate causes; `expirePreviews` retries each sweep. |
@@ -377,8 +437,12 @@ canary node with at least one stage below 100 percent and explicit
 verification checks. Revision readiness alone cannot verify a canary.
 For example, use a probe with a 60 second interval and the default ramp.
 The service checks lineage, traffic capability and suite availability
-before admission. The driver requires a verified healthy predecessor at
-the target.
+before admission. For each target Camp it asks `VerifyPort.supports` about
+every external verification suite and SUITE hook. The query must have no side
+effects. A `false` answer refuses the promotion before any write. If the query
+fails, the request throws without writing and the caller retries it. A runner
+that does not implement `supports` is admitted and fails when the suite runs.
+The driver requires a verified healthy predecessor at the target.
 The route observer must independently attest the active Set and digest,
 measurement time and consecutive healthy samples. Return no evidence when
 the route cannot be measured. Preview evidence stays valid through release.

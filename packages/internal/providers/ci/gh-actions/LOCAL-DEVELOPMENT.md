@@ -31,9 +31,9 @@ pnpm ci:attest fleet --local-signoff --policy-current
 
 Run these from the HoBo checkout, with `gh` authenticated for the target
 repository, permission to write commit statuses, and `git user.name` set. The
-last command reads the fleet routing slip and GitHub's queue. It prefers the
-normal fleet, enabled overflow, local runner and GitHub-hosted routes. It reads
-the routing policy and provider declarations from the committed base, not the
+last command checks the committed pin, then reads GitHub's queue. It prefers the
+normal fleet, enabled external pools, the local runner and GitHub-hosted routes.
+It reads the routing policy and provider declarations from the committed base, not the
 pull request's unmerged files. Only when all enabled runner tiers are known
 unavailable does it run local checks and call `gh signoff`; unknown availability
 means wait. Before passing `--policy-current`, inspect the live account and
@@ -91,25 +91,16 @@ operator assertion, not a probe. Unknown or disabled IDs cannot authorize
 fallback and are reported if no runner is selected. Malformed or duplicate
 options are rejected before selection. A valid assertion cannot override a pin
 or an observed healthy runner. Omit it when the outage cannot be verified.
-If the queue is silent and the routing slip cannot establish whether the fleet
-or an enrolled local runner is available, an operator who has independently
-confirmed that tier is down can pass `--runner-unavailable=fleet` or
+If the queue is silent about whether the fleet or an enrolled local runner is
+available, an operator who has independently confirmed that tier is down can pass `--runner-unavailable=fleet` or
 `--runner-unavailable=local`. Repeat the option for each confirmed outage.
 These assertions do not override pins or observed healthy pickups; a failed
 queue read still causes a wait.
 If hosted jobs fail before queueing, an operator who observed that outage can
 pass `--github-unavailable`
 alongside `--local-signoff`; an observed healthy hosted runner still wins.
-An unpinned fleet slip is checked against current queue evidence for its exact
-runner label. A busy-fleet slip permits a young backlog, but still requires a
-recent timely pickup. A fallback slip records a fleet refusal, but a fresh
-healthy fleet pickup takes precedence. A slip naming an enrolled local runner
-does not prove that runner is available; the queue decides for it. An unpinned
-GitHub slip does not rule out a newly enrolled local runner. Slips whose
-tier and runner label disagree are ignored.
-If the slip cannot be read, the queue rule decides; if the queue cannot be read,
-the command waits. GitHub's separate PR batch admission still applies to
-Actions jobs.
+If the queue cannot be read, the command waits. GitHub's separate PR batch
+admission still applies to Actions jobs.
 The command reports a runner choice but does not dispatch, relabel, cancel, or
 complete an Actions job. A missing container engine leaves container-dependent
 jobs out of the local signoff, including the coupled PR impact group. When a

@@ -60,11 +60,12 @@ Claim(c) ==
   /\ UNCHANGED <<verdict, grant, fresh, readAt, approvedWhileAuthorized>>
 
 Check ==
-  /\ op = "started"
-  /\ verdict' \in {"yes", "no", "malformed"}
-  /\ op' = IF verdict' = "yes" \/ (~StrictVerdict /\ verdict' = "malformed")
-             THEN "recovered" ELSE "failed"
-  /\ version' = version + 1
+  /\ op \in {"started", "unknown"}
+  /\ verdict' \in {"yes", "no", "malformed", "unreachable"}
+  /\ op' = CASE verdict' = "unreachable" -> "unknown"
+             [] verdict' = "yes" \/ (~StrictVerdict /\ verdict' = "malformed") -> "recovered"
+             [] OTHER -> "failed"
+  /\ version' = IF op' = op THEN version ELSE version + 1
   /\ UNCHANGED <<grant, readAt, fresh, claims, approvedWhileAuthorized, authorizedAtClaim>>
 
 Next == GrantChange \/ OwnerDecision \/ Invalidate \/ Check
@@ -74,9 +75,10 @@ OneClaim == Cardinality(claims) <= 1
 NoDelegation == "viewer" \notin claims
 CurrentApproval == authorizedAtClaim
 LiveExecutor == approvedWhileAuthorized
-ConsistentOutcome == (claims # {}) <=> (op \in {"started", "failed", "recovered"})
+ConsistentOutcome == (claims # {}) <=> (op \in {"started", "unknown", "failed", "recovered"})
 ExactOutcome ==
   /\ ((op = "recovered") <=> (verdict = "yes"))
+  /\ ((op = "unknown") <=> (verdict = "unreachable"))
   /\ ((op = "failed") <=> (verdict \in {"no", "malformed"}))
 NoMalformed == verdict # "malformed"
 NoRecovery == op # "recovered"

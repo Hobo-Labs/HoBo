@@ -87,6 +87,8 @@ const allowedEnabled = new Set([
 	"examples-e2e.yml",
 	"dev-env-smoke.yml",
 	"fuzz-nightly.yml",
+	"stage-gate-s0.yml",
+	"native-supervisor.yml",
 	"aws-emulator.yml",
 	"cloudflare-workerd.yml",
 	"cloudflare-container.yml",
@@ -155,8 +157,6 @@ function lintProviderLedgerWorkflow(errors: string[], text: string): void {
  * No repository variable reaches a workflow, an action or a template as
  * `vars.HOBO_CI_*`, and no input, output or environment variable carries a
  * routing name (rule R2 and the routing list of ADR-0181).
- * Routing travels as the relay's routing slip, and routing policy is
- * `runnerRouting` in `.hobo/ci.json`.
  */
 const ROUTING_VARIABLE = /vars\.HOBO_CI_/;
 export const ROUTING_NAMES: readonly string[] = [
@@ -204,7 +204,7 @@ function lintRouting(
 			: line;
 		if (ROUTING_VARIABLE.test(checked))
 			errors.push(
-				`${file}:${index + 1}: no repository variable reaches a workflow as vars.HOBO_CI_*; routing is the relay's routing slip and runnerRouting in .hobo/ci.json (ADR-0181)`,
+				`${file}:${index + 1}: no repository variable reaches a workflow as vars.HOBO_CI_*; routing policy is runnerRouting in .hobo/ci.json (ADR-0181)`,
 			);
 		const name = ROUTING_NAME.exec(checked)?.[1];
 		if (name)
@@ -213,7 +213,7 @@ function lintRouting(
 			);
 		if (ROUTING_KEY.test(checked))
 			errors.push(
-				`${file}:${index + 1}: routing must not reach a workflow through an input or output; the route job reads the routing slip and runnerRouting (ADR-0181)`,
+				`${file}:${index + 1}: routing must not reach a workflow through an input or output; the route job reads runnerRouting (ADR-0181)`,
 			);
 	}
 }
@@ -952,6 +952,7 @@ const GITHUB_HOSTED_RELAYS = new Set([
 	"cloudflare-container.yml:relay-cloudflare-container",
 	"dev-env-smoke.yml:relay-docker-bootstrap",
 	"fleet-enrollment.yml:relay-strict-store",
+	"native-supervisor.yml:relay-native-supervisor",
 	"release-hobo.yml:relay-release-toolchain-image",
 	"release-hobo.yml:relay-release-oci-build-tag",
 	"release-hobo.yml:relay-release-oci-build-cli",
@@ -995,6 +996,7 @@ const recoveryJobs = new Map<string, string[]>([
 	["ci-health.yml:merge-flow", []],
 	["ci-health.yml:main-red", []],
 	["ci-health.yml:dependencies", []],
+	["ci-health.yml:provider-evidence", []],
 	["merge-queue-reaper.yml:recovery", []],
 	[
 		"hobo-ci.yml:required-checks",

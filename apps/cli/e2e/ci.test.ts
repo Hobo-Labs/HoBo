@@ -1,3 +1,4 @@
+import "../../../test/setup/isolated-git-environment.js";
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";

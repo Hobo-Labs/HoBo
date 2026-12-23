@@ -11,6 +11,10 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "@hobo/core/json";
+import {
+	OFFER_CONSENT_REQUIREMENT,
+	parseOfferConsent,
+} from "./offer-consent.js";
 
 import {
 	type BillingPolicy,
@@ -344,6 +348,13 @@ export function parseBrokerRequest(
 		}
 		resourceIds.add(requirement.resourceId);
 	}
+	const consent = parseOfferConsent(raw.consent);
+	if (raw.consent !== undefined && consent === undefined) {
+		throw new BrokerParseError(
+			"invalid-request",
+			`invalid-request: ${OFFER_CONSENT_REQUIREMENT}`,
+		);
+	}
 	return {
 		schemaVersion: BROKER_SCHEMA_VERSION,
 		requestId: requireString(
@@ -359,6 +370,7 @@ export function parseBrokerRequest(
 			"invalid-request",
 			"spendEstimateUsd",
 		),
+		...(consent === undefined ? undefined : { consent }),
 	};
 }
 

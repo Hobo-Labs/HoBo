@@ -29,8 +29,8 @@ or complete OCI image archives. It checks codegen freshness first and atomically
 replaces artifacts and their manifest after a successful build. Product WASM
 builds require the real componentizer toolchain. Product container builds use a
 service Dockerfile through Docker Buildx or self-hosted BuildKit
-(`HOBO_CONTAINER_BUILDER=buildctl`). Library fixture callers retain the
-componentizer seam and contract artifact lane for digest-parity tests.
+(`HOBO_CONTAINER_BUILDER=buildctl`). Tests that need synthetic
+component bytes inject their own `componentize` function.
 
 ## Yard deployment
 
@@ -69,6 +69,9 @@ require the current CD Set to have a converged observation. `--dry-run` and
 `--preview` are aliases for `--what-if` on these two commands. Revision selectors
 and rollback cannot be combined with `--what-if`; rollback restores the prior
 Set exactly and cannot be combined with `--mode`.
+Both previews compare against one set of recorded resources, read from the
+deployment's stream or, for unbudgeted CD delivery, from the converged
+observation.
 An uncertain provider apply returns `needs-human` immediately and does not
 route the resource to another provider while reconciliation is required.
 
@@ -76,6 +79,113 @@ Budgeted hosting plans require a trusted Yard binding before reading budget
 evidence and reject target selectors that the hosting authority cannot verify.
 `up --what-if` uses the same session selection as `up`, including an anonymous
 session when `--anonymous` or `--temporary` is selected.
+
+`hobo plan` estimates hosting costs when the project has a `hobo.costs.json` file
+beside its Bindle. `hobo up --what-if` does too when a deployment runtime is
+configured; the preview for the local Yard shows no costs.
+
+```json
+{
+  "usage": [
+    {
+      "resource": "web",
+      "retainedGib": "0",
+      "backupGib": "0",
+      "dailyEgressGib": "1",
+      "dailyBuildMinutes": "2"
+    }
+  ],
+  "quotes": {
+    "region": "west",
+    "currency": "USD",
+    "minorDigits": 2,
+    "accounts": ["owner"],
+    "requiredFeatures": [],
+    "needsPrivateNetwork": false,
+    "cpuMilliPerService": 500,
+    "memoryMibPerService": 256,
+    "maxFirstMonthCost": "5",
+    "terms": [
+      {
+        "id": "current-host",
+        "choice": "stay",
+        "source": "https://example.com/pricing",
+        "quotedDay": 20810,
+        "validUntilDay": 20840,
+        "region": "west",
+        "currency": "USD",
+        "payer": "owner",
+        "account": "owner",
+        "features": [],
+        "privateNetwork": false,
+        "maxServices": 1,
+        "maxCpuMilli": 1000,
+        "maxMemoryMib": 512,
+        "serviceDay": "0.2",
+        "egressGib": "0",
+        "buildMinute": "0",
+        "credit": { "asset": "USD", "amount": "8", "expires": 20840 }
+      }
+    ]
+  }
+}
+```
+
+List every Bindle resource in `usage`. `--region` replaces the region in
+`quotes`, so rates for another region are excluded. Days count from 1970-01-01. The text
+output shows each option's cost before and after credit, when the credit expires,
+the change from current hosting, the cost that remains after a stop, the dated
+rate source and the model cost. `--json` returns the same amounts and reason
+codes in `data.costs`. A resource without declared usage gives a refused
+estimate with no totals, and the plan itself still succeeds. A file that is not
+valid stops the command with `HOBO_PLAN_COSTS_INVALID`. The estimate does not
+cap an invoice. `monthlyCostAfterCredit(statement)` gives the selected option's
+monthly amount once its credit ends, or nothing when the estimate is refused.
+The format is described in
+[`@hobo/economics-pricing`](../../economics/pricing/README.md).
+
+Each priced option also has an approvable quote in `data.quotes`, keyed by option
+id. To compare your bills with the quote you accepted, save it in
+`hobo.billing.json` beside the Bindle, with the current billing period and the
+charges your provider lists:
+
+```json
+{
+  "quote": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "window": {
+      "start": "2026-12-23T00:00:00Z",
+      "end": "2027-01-22T00:00:00Z"
+    },
+    "resources": [
+      { "resource": "hosting", "amount": "6", "stoppedAmount": "0" },
+      { "resource": "disk", "amount": "1", "stoppedAmount": "1" }
+    ]
+  },
+  "period": {
+    "start": "2026-12-23T00:00:00Z",
+    "end": "2027-01-22T00:00:00Z"
+  },
+  "charges": [],
+  "modelUsage": {
+    "name": "Nod Usage",
+    "url": "https://nod.n8n.io/docs/use/spending/"
+  }
+}
+```
+
+`hobo plan` then shows the monthly projection, the actual charges to date and the
+items that are not settled, each in its own section. It gives one renewal
+warning with the options to stop or change hosting, and links to the page that
+bills model usage. The stopped cost assumes that storage is kept. `hobo down`
+removes stored data too, so it is not that stop. `--json` returns the comparison and the cause of each
+difference in `data.billing`. A missing bill is shown as unknown. The command
+reads only this file: it never contacts the provider's billing, stops the app or
+changes its host. Remove account numbers and names from the charges before you
+save or share the file. A file that is not valid stops the command with
+`HOBO_PLAN_BILLING_INVALID`. The charge fields are defined in
+[`billing_record.cue`](../../economics/pricing/data-models/billing_record.cue).
 
 If a provider call may have changed infrastructure, `up` reports
 `needs-human` and stops retries or routing to another provider until the

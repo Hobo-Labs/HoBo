@@ -15,8 +15,8 @@ symptom index is [index.md](./index.md).
 
 - **A fan-out is HALTED.** Run `hobo cd fanout show <id>`. `reasons[0]`
   names the cause and `failed` lists the Camps. With `rollback_on_halt`, those
-  Camps already have rollback promotions (`fanout:<id>:<camp>:rollback`). Fix
-  the cause, then either `fanout resume <id>` (the budget restarts from the
+  Camps are rolled back by `fanout:<id>:<camp>:rollback:<n>` promotions, and
+  `fanout-rollback-refused` names a Camp that is not. Fix the cause, then either `fanout resume <id>` (the budget restarts from the
   failures already counted) or `fanout rollback <id>`. A mandatory-group
   failure cannot be resumed past: roll back, or promote newer builds.
 - **Camps stay deferred.** Check `hobo cd camp show <camp>`. A taint,

@@ -42,6 +42,7 @@ import {
 } from "../verification/spec.js";
 import { promotionIdFor, rollbackIdFor } from "./ids.js";
 import { body, digestOf, readStream } from "./journal.js";
+import { PROMOTION_REASON } from "./reasons.js";
 import { foldPromotion, STEP } from "./state.js";
 
 export type ReleasePolicy = Readonly<
@@ -372,6 +373,11 @@ export async function deliverArtifactRelease(
 		};
 	};
 	const deadline = start + p.waitMs;
+	const pause = async (wakeAt: number) => {
+		const before = ctx.now();
+		await d.wait(Math.min(250, Math.max(1, wakeAt - before)));
+		return ctx.now() > before;
+	};
 	for (;;) {
 		const current = await d.desired.current(target);
 		const stream = await readStream(d.store, CD_STREAMS.promotion(id));
@@ -421,8 +427,17 @@ export async function deliverArtifactRelease(
 				},
 				ctx,
 			);
-			if (restored.ok !== true) return receipt("rollback-refused");
-			restoring = true;
+			if (restored.ok === true) {
+				restoring = true;
+				continue;
+			}
+			const held = restored.reasons.some(
+				(r) => r.code === PROMOTION_REASON.campHeld,
+			);
+			if (!held || ctx.now() >= deadline || ctx.signal?.aborted)
+				return receipt("rollback-refused");
+			if (!(await pause(deadline))) return receipt("clock-stalled");
+			promotion = (await d.promotions.get(id)) ?? promotion;
 			continue;
 		}
 		if (ctx.now() >= deadline || ctx.signal?.aborted)
@@ -444,11 +459,9 @@ export async function deliverArtifactRelease(
 			}
 			promotion = next;
 		}
-		const before = ctx.now();
 		const wakeAt = restoring
 			? deadline
 			: Math.min(deadline, start + Math.ceil(p.waitMs / 2));
-		await d.wait(Math.min(250, Math.max(1, wakeAt - before)));
-		if (ctx.now() <= before) return receipt("clock-stalled");
+		if (!(await pause(wakeAt))) return receipt("clock-stalled");
 	}
 }

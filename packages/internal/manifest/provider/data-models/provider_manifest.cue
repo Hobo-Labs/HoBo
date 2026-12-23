@@ -14,12 +14,19 @@ package data_models
 #PositiveDecimal:    string & =~"^([1-9][0-9]*(\\.[0-9]+)?|0\\.[0-9]*[1-9][0-9]*)$"
 #ExtensionName:      string & =~"^x-[a-z0-9][a-z0-9-]*$"
 #StringMap:          {[string]: string}
+#TermsUrl:           string & =~"^https://[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*)?$"
+#CalendarDate:       string & =~"^([0-9]{4}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))|([0-9]{2}(0[48]|[2468][048]|[13579][26])|([02468][048]|[13579][26])00)-02-29)$"
 
 #ProviderIdentity: {
 	id:           #Slug
 	displayName:  string & !=""
 	homepage?:    #HttpsUrl
 	description?: string
+}
+
+#ProviderTerms: {
+	url:        #TermsUrl
+	reviewedOn: #CalendarDate
 }
 
 #SourceRef: {
@@ -299,6 +306,7 @@ package data_models
 	capabilities?: #CapabilitySection
 	billing?:      #BillingSection
 	api?:          #ApiSection
+	terms?:        #ProviderTerms
 	// "At least one section" is enforced by src/parse.ts only. Written here as
 	// a hidden constraint on the root definition, `cue vet -d` reported it
 	// false for every document, valid fixtures included.

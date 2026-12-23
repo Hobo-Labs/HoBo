@@ -98,6 +98,10 @@ export const socketPath = "/var/run/docker.sock";
 export function fingerprint(value: string) {
 	return createHash("sha256").update(value).digest("hex");
 }
+export function containerProjectIdentity(canonicalProjectDir: string) {
+	const id = fingerprint(canonicalProjectDir);
+	return { id, projectName: `hobo-${id.slice(0, 20)}` };
+}
 function requireMatch(condition: boolean): asserts condition {
 	if (!condition)
 		throw new Error(
@@ -126,7 +130,7 @@ export async function readContainerApproval(
 ) {
 	const project = await realpath(projectDir);
 	const home = await realpath(hoboHome);
-	const id = fingerprint(project);
+	const { id, projectName } = containerProjectIdentity(project);
 	const dir = join(home, "local-containers");
 	const file = join(dir, `${id}.json`);
 	const distance = relative(project, home);
@@ -153,9 +157,32 @@ export async function readContainerApproval(
 			),
 	);
 	const digest: `sha256:${string}` = `sha256:${fingerprint(raw)}`;
-	return { approval, id, digest, projectName: `hobo-${id.slice(0, 20)}` };
+	return { approval, id, digest, projectName };
 }
 type Compose = z.infer<typeof composeSchema>;
+
+export function publishedPort(plan: Compose) {
+	const [binding] = Object.values(plan.services).flatMap(
+		({ ports }) => ports ?? [],
+	);
+	requireMatch(binding !== undefined);
+	return Number(binding.split(":")[1]);
+}
+
+export async function readApprovedCompose(
+	directory: string,
+	approval: ParsedLocalContainerApproval,
+) {
+	const raw = await readFile(join(directory, "local.compose.json"), "utf8");
+	requireMatch(fingerprint(raw) === approval.composeSha256);
+	const plan = composeSchema.parse(JSON.parse(raw));
+	requireMatch(
+		(approval.destination?.adoptedVolumes ?? []).every((key) =>
+			Object.hasOwn(plan.volumes, key),
+		),
+	);
+	return plan;
+}
 
 async function authorizeBindings(
 	plan: Compose,
@@ -270,9 +297,7 @@ export async function loadContainerPlan(
 	definition: BindleDefinition,
 ) {
 	const approval = await readContainerApproval(projectDir, hoboHome);
-	const raw = await readFile(join(snapshot, "local.compose.json"), "utf8");
-	requireMatch(fingerprint(raw) === approval.approval.composeSha256);
-	const plan = composeSchema.parse(JSON.parse(raw));
+	const plan = await readApprovedCompose(snapshot, approval.approval);
 	const endpoint = matchContainerGraph(
 		definition,
 		plan,
