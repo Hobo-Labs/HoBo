@@ -41,7 +41,7 @@ async function ready(container: string): Promise<void> {
 }
 
 it.skipIf(process.env.HOBO_TEST_POSTGRES_OCI !== "1")(
-	"runs the version, SQL, and durability cases on the pinned container",
+	"runs every conformance case on the pinned container",
 	async () => {
 		const architecture =
 			process.arch === "arm64" ? "linux/arm64" : "linux/amd64";
@@ -97,9 +97,7 @@ it.skipIf(process.env.HOBO_TEST_POSTGRES_OCI !== "1")(
 			await ready(resource);
 			const report = await runPackConformance({
 				manifest,
-				cases: POSTGRES_CONFORMANCE_CASES.filter(
-					(testCase) => testCase.id !== "rejects-unauthenticated-connection",
-				),
+				cases: POSTGRES_CONFORMANCE_CASES,
 				runner: {
 					async run({ step }) {
 						switch (step.kind) {

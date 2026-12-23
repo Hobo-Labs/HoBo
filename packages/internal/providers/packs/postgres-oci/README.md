@@ -89,6 +89,19 @@ because argv is world-readable through `ps`. `hostAuthMethod` offers
 `scram-sha-256` and `md5`; `trust` is deliberately not a member of the enum, so a
 configuration cannot express an unauthenticated server.
 
+The image applies `POSTGRES_HOST_AUTH_METHOD` to non-loopback addresses only. Its
+`initdb` trusts `127.0.0.1` and `::1`, so anything that shares the container's
+network namespace, such as a sidecar in the same pod, could connect as the
+superuser without a password. The spec also sets
+`POSTGRES_INITDB_ARGS=--auth-host=<hostAuthMethod>`, which makes every TCP
+connection authenticate. Connections over the Unix socket inside the container
+stay trusted; the probes and conformance cases use it.
+
+Both settings are read only when `initdb` creates the data directory. On a volume
+initialised before this setting existed, change the `127.0.0.1/32` and `::1/128`
+lines of `pg_hba.conf` in PGDATA from `trust` to the configured `hostAuthMethod`
+and run `SELECT pg_reload_conf()`.
+
 ## Operations are argv arrays
 
 `PackOperation.shell` is the literal `false`, and every builder returns a
@@ -205,17 +218,16 @@ connection.
 
 Every case is marked `container-runtime`. The mandatory test lane replays recorded
 outcomes, so `conformance.executedAgainstContainer` remains false in the shipped
-manifest. To exercise the version, migration tools, wire protocol, SQL, and
-restart cases in a disposable Docker container and volume, run:
+manifest. To run all of them in a disposable Docker container and volume:
 
 ```sh
 HOBO_TEST_POSTGRES_OCI=1 pnpm exec vitest run packages/internal/providers/packs/postgres-oci/test/container-conformance.test.ts
 ```
 
-On December 8, 2026 this opt-in lane passed against the pinned `linux/amd64`
-digest and removed its container and volume. Full container conformance remains
-unverified. The opt-in runner uses the pack's container spec directly and does
-not exercise Yard scheduling or hosted provider provisioning.
+On December 23, 2026 all seven cases passed against the pinned `linux/amd64`
+digest, and the lane removed its container and volume. The `linux/arm64` digest
+has not been run. The opt-in runner uses the pack's container spec directly and
+does not exercise Yard scheduling or hosted provider provisioning.
 
 ## Sources
 
