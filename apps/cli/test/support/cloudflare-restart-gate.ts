@@ -220,16 +220,26 @@ export function connectCloudflare(input: {
 		credentialRef: CREDENTIAL_REF,
 	};
 
-	async function servingVersion(): Promise<string | undefined> {
-		const response = await transport({
+	const get = (part: string) =>
+		transport({
 			method: "GET",
 			url: cloudflareApiUrl(
-				`/accounts/${encodeURIComponent(accountId)}/workers/scripts/${worker}/deployments`,
+				`/accounts/${encodeURIComponent(accountId)}/workers/scripts/${worker}/${part}`,
 			),
 			headers: { authorization: `Bearer ${token}` },
 			timeoutMs: CLOUDFLARE_MAX_TIMEOUT_MS,
 			maxResponseBytes: CLOUDFLARE_MAX_RESPONSE_BYTES,
 		});
+
+	async function exists(): Promise<boolean> {
+		const { status } = await get("settings");
+		if (status !== 200 && status !== 404)
+			throw new GateFailure(`Cloudflare answered ${status} for the Worker`);
+		return status === 200;
+	}
+
+	async function servingVersion(): Promise<string | undefined> {
+		const response = await get("deployments");
 		if (response.status !== 200) return undefined;
 		const { deployments } = objectAt(parseJsonObject(response.body), "result");
 		const latest = isJsonArray(deployments) ? deployments[0] : undefined;
@@ -246,6 +256,7 @@ export function connectCloudflare(input: {
 		transport,
 		registry: createResolverRegistry([resolver]),
 		writes: () => writes,
+		exists,
 		servingVersion,
 		read: async () => await resolver.read?.(own, transport),
 		remove: async () => {
@@ -452,7 +463,7 @@ export async function runCloudflareRestartGate(
 			throw new GateRefusal(
 				`policy answered ${steps.policy.decision}, so nothing was deployed`,
 			);
-		if ((await cloudflare.read()) !== undefined)
+		if (await cloudflare.exists())
 			throw new GateRefusal(
 				"a Worker with this run's name already exists, so nothing was deployed or deleted",
 			);
@@ -568,7 +579,7 @@ async function cleanUp(
 	for (;;) {
 		let failure = "the Worker still exists";
 		try {
-			if ((await cloudflare.read()) === undefined) quiet += 1;
+			if (!(await cloudflare.exists().catch(() => true))) quiet += 1;
 			else {
 				quiet = 0;
 				if (now() >= settled) {

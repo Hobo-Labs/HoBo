@@ -70,6 +70,7 @@ function fakeCloudflare(
 		readonly dropUploadReply?: boolean;
 		readonly redeployAfterReads?: number;
 		readonly rewritesSource?: boolean;
+		readonly unreadable?: "content" | "settings";
 		readonly droppedVersionReads?: number;
 		readonly staleReadsAfterDelete?: number;
 	} = {},
@@ -109,6 +110,13 @@ function fakeCloudflare(
 			if (staleReads === 0) worker = undefined;
 		}
 		if (worker === undefined) return reply(404, null);
+		if (
+			request.method === "GET" &&
+			pathname ===
+				(options.unreadable === "settings" ? `${SCRIPT}/settings` : SCRIPT) &&
+			options.unreadable !== undefined
+		)
+			return reply(500, null);
 		if (request.method === "DELETE" && pathname === SCRIPT) {
 			if (failedDeletes > 0) {
 				failedDeletes -= 1;
@@ -420,6 +428,19 @@ describe("Cloudflare restart gate", () => {
 		expect(receipt.outcome).toBe("passed");
 		expect(cloudflare.writes()).toEqual([`PUT ${SCRIPT}`, `DELETE ${SCRIPT}`]);
 	});
+
+	it.each(["content", "settings"] as const)(
+		"still deletes a Worker whose %s Cloudflare will not return",
+		async (unreadable) => {
+			const cloudflare = fakeCloudflare({ unreadable });
+			const receipt = await gate(cloudflare);
+			expect(receipt).toMatchObject({
+				outcome: "failed",
+				cleanup: { confirmedAbsent: true, removedBy: "gate" },
+			});
+			expect(cloudflare.exists()).toBe(false);
+		},
+	);
 
 	it("retries a refused deletion, and does not pass when the Yard's own teardown failed", async () => {
 		const cloudflare = fakeCloudflare({ failedDeletes: 2 });
