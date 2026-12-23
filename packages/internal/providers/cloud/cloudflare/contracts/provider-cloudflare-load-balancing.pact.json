@@ -521,6 +521,305 @@
 					}
 				}
 			}
+		},
+		{
+			"description": "create a geo-steered load balancer",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/zones/zone-a/load_balancers",
+				"headers": {
+					"authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "checkout.example.test",
+					"default_pools": [
+						"pool-1",
+						"pool-2"
+					],
+					"fallback_pool": "pool-1",
+					"steering_policy": "geo",
+					"location_strategy": {
+						"mode": "resolver_ip",
+						"prefer_ecs": "geo"
+					},
+					"enabled": true,
+					"region_pools": {
+						"WEU": [
+							"pool-2",
+							"pool-1"
+						]
+					},
+					"country_pools": {
+						"US": [
+							"pool-1"
+						],
+						"CA": [
+							"pool-1"
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-1",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "checkout.example.test",
+						"enabled": true,
+						"proxied": false,
+						"ttl": 30,
+						"default_pools": [
+							"pool-1",
+							"pool-2"
+						],
+						"fallback_pool": "pool-1",
+						"steering_policy": "geo",
+						"location_strategy": {
+							"mode": "resolver_ip",
+							"prefer_ecs": "geo"
+						},
+						"region_pools": {
+							"WEU": [
+								"pool-2",
+								"pool-1"
+							]
+						},
+						"country_pools": {
+							"US": [
+								"pool-1"
+							],
+							"CA": [
+								"pool-1"
+							]
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "create a latency-steered load balancer",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/zones/zone-a/load_balancers",
+				"headers": {
+					"authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "checkout.example.test",
+					"default_pools": [
+						"pool-1",
+						"pool-2"
+					],
+					"fallback_pool": "pool-1",
+					"steering_policy": "dynamic_latency",
+					"enabled": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-1",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "checkout.example.test",
+						"enabled": true,
+						"proxied": false,
+						"ttl": 30,
+						"default_pools": [
+							"pool-1",
+							"pool-2"
+						],
+						"fallback_pool": "pool-1",
+						"steering_policy": "dynamic_latency"
+					}
+				}
+			}
+		},
+		{
+			"description": "observe the created load balancer",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones/zone-a/load_balancers/lb-1",
+				"headers": {
+					"authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-1",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "checkout.example.test",
+						"enabled": true,
+						"proxied": false,
+						"ttl": 30,
+						"default_pools": [
+							"pool-1",
+							"pool-2"
+						],
+						"fallback_pool": "pool-1",
+						"steering_policy": "geo",
+						"location_strategy": {
+							"mode": "resolver_ip",
+							"prefer_ecs": "geo"
+						},
+						"region_pools": {
+							"WEU": [
+								"pool-2",
+								"pool-1"
+							]
+						},
+						"country_pools": {
+							"US": [
+								"pool-1"
+							],
+							"CA": [
+								"pool-1"
+							]
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "create a geo-steered load balancer an operator later changes",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/zones/zone-a/load_balancers",
+				"headers": {
+					"authorization": "Bearer test-token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "checkout.example.test",
+					"default_pools": [
+						"pool-1",
+						"pool-2"
+					],
+					"fallback_pool": "pool-1",
+					"steering_policy": "geo",
+					"location_strategy": {
+						"mode": "resolver_ip",
+						"prefer_ecs": "geo"
+					},
+					"enabled": true,
+					"region_pools": {
+						"WEU": [
+							"pool-2",
+							"pool-1"
+						]
+					},
+					"country_pools": {}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-drifted",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "checkout.example.test",
+						"enabled": true,
+						"proxied": false,
+						"ttl": 30,
+						"default_pools": [
+							"pool-1",
+							"pool-2"
+						],
+						"fallback_pool": "pool-1",
+						"steering_policy": "geo",
+						"location_strategy": {
+							"mode": "resolver_ip",
+							"prefer_ecs": "geo"
+						},
+						"region_pools": {
+							"WEU": [
+								"pool-2",
+								"pool-1"
+							]
+						},
+						"country_pools": {}
+					}
+				}
+			}
+		},
+		{
+			"description": "observe a load balancer whose region pools were changed",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones/zone-a/load_balancers/lb-drifted",
+				"headers": {
+					"authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-drifted",
+						"created_on": "2026-12-19T00:00:00Z",
+						"modified_on": "2026-12-19T00:00:00Z",
+						"name": "checkout.example.test",
+						"enabled": true,
+						"proxied": false,
+						"ttl": 30,
+						"default_pools": [
+							"pool-1",
+							"pool-2"
+						],
+						"fallback_pool": "pool-1",
+						"steering_policy": "geo",
+						"location_strategy": {
+							"mode": "resolver_ip",
+							"prefer_ecs": "geo"
+						},
+						"region_pools": {
+							"WEU": [
+								"pool-1"
+							]
+						},
+						"country_pools": {}
+					}
+				}
+			}
 		}
 	],
 	"metadata": {
@@ -531,7 +830,10 @@
 		"sources": [
 			"https://developers.cloudflare.com/api/resources/load_balancers/subresources/pools/methods/create/",
 			"https://developers.cloudflare.com/api/resources/load_balancers/methods/create/",
-			"https://developers.cloudflare.com/load-balancing/understand-basics/traffic-steering/steering-policies/standard-options/"
+			"https://developers.cloudflare.com/load-balancing/understand-basics/traffic-steering/steering-policies/standard-options/",
+			"https://developers.cloudflare.com/load-balancing/understand-basics/traffic-steering/steering-policies/geo-steering/",
+			"https://developers.cloudflare.com/load-balancing/understand-basics/traffic-steering/steering-policies/dynamic-steering/",
+			"https://developers.cloudflare.com/load-balancing/reference/region-mapping-api/"
 		]
 	}
 }
