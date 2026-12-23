@@ -1,3 +1,4 @@
+import { DEFAULT_TRUST_REQUIREMENT, evaluateTrust } from "@hobo/manifest-trust";
 import { UnsupportedCheckError } from "@hobo/testing-conformance";
 import {
 	LIVE_ENV_KEYS,
@@ -79,6 +80,34 @@ describe("a live run of the anonymous Netlify site, against a stand-in", () => {
 		expect(cleanup.leaked).toEqual([]);
 		expect(cleanup.destroyed).toEqual(["FAKE-site-1", "FAKE-site-2"]);
 		expect(standIn.sites.map(({ deleted }) => deleted)).toEqual([true, false]);
+	});
+
+	it("passes the trust gate only with the registered definition", async () => {
+		const { standIn, result } = await run();
+		const { evidence } = (await result).artifact;
+		const judge = (
+			product: Parameters<typeof evaluateTrust>[4],
+			trusted: typeof evidence = evidence,
+		) =>
+			evaluateTrust(
+				trusted,
+				DEFAULT_TRUST_REQUIREMENT,
+				standIn.options.clock(),
+				{ id: "stand-in/v1", verify: () => "valid" },
+				product,
+			);
+		expect(judge(NETLIFY_ANONYMOUS_STATIC_SITE_CANDIDATE)).toMatchObject({
+			selectable: true,
+			reasons: [],
+		});
+		expect(judge(undefined).selectable).toBe(false);
+		const { result: broken } = await run({ passwordSurvivesClaim: true });
+		expect(
+			judge(
+				NETLIFY_ANONYMOUS_STATIC_SITE_CANDIDATE,
+				(await broken).artifact.evidence,
+			).selectable,
+		).toBe(false);
 	});
 
 	it("records the documented hour with what the run saw", async () => {

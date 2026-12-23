@@ -4992,6 +4992,9 @@ importers:
         specifier: workspace:*
         version: link:../../secrets/locators
     devDependencies:
+      '@hobo/manifest-trust':
+        specifier: workspace:*
+        version: link:../../../manifest/trust
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../../tools/redaction-test-harness
