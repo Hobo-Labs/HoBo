@@ -3,7 +3,7 @@ import type { ConformanceCase, PostgresSession } from "./postgres-session.js";
 const MINUTE = 60_000;
 const CONNECT_DEADLINE_MS = 5 * MINUTE;
 const CONNECT_POLL_MS = 5_000;
-const CLEANUP_ROUNDS = 180;
+const CLEANUP_DEADLINE_MS = 30 * MINUTE;
 const UNKNOWN_OUTCOME_ROUNDS = 6;
 const CLEANUP_POLL_MS = 10_000;
 
@@ -108,15 +108,14 @@ async function cleanUp(
 	name: string,
 	created: ReadonlySet<string>,
 	provider: ManagedPostgres,
-	{ sleep }: LaneDeps,
+	{ now, sleep }: LaneDeps,
 ): Promise<ManagedPostgresReceipt["cleanup"]> {
 	const pending = new Set(created);
 	const quietRounds = created.size > 0 ? 1 : UNKNOWN_OUTCOME_ROUNDS;
+	const deadline = now() + CLEANUP_DEADLINE_MS;
 	let quiet = 0;
-	let failure: string | undefined;
-	for (let round = 0; round < CLEANUP_ROUNDS; round += 1) {
-		if (round > 0) await sleep(CLEANUP_POLL_MS);
-		failure = undefined;
+	for (;;) {
+		let failure: string | undefined;
 		try {
 			for (const id of await provider.find(name)) pending.add(id);
 		} catch (error) {
@@ -130,18 +129,20 @@ async function cleanUp(
 				failure = describeFailure(error as Error);
 			}
 		}
-		if (failure !== undefined) continue;
-		try {
-			for (const id of await provider.find(name)) pending.add(id);
-		} catch (error) {
-			failure = describeFailure(error as Error);
-			continue;
+		if (failure === undefined) {
+			try {
+				for (const id of await provider.find(name)) pending.add(id);
+			} catch (error) {
+				failure = describeFailure(error as Error);
+			}
 		}
-		quiet = pending.size === 0 ? quiet + 1 : 0;
-		if (quiet === quietRounds) break;
+		quiet = failure === undefined && pending.size === 0 ? quiet + 1 : 0;
+		if (quiet === quietRounds) return { remaining: 0 };
+		if (now() >= deadline)
+			return {
+				remaining: pending.size,
+				failure: failure ?? "cleanup was not confirmed in time",
+			};
+		await sleep(CLEANUP_POLL_MS);
 	}
-	return {
-		remaining: pending.size,
-		...(failure === undefined ? undefined : { failure }),
-	};
 }

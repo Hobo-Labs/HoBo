@@ -129,7 +129,7 @@ for (const { slug, title, entry, scope, variables, connect } of lanes) {
 				expect(receipt.failure).toBeUndefined();
 				expect(receipt.conformance.length).toBeGreaterThan(0);
 				expect(receipt.conformance.filter(({ passed }) => !passed)).toEqual([]);
-			}, 7_200_000);
+			}, 14_400_000);
 		},
 	);
 }

@@ -236,8 +236,39 @@ describe("managed PostgreSQL lane", () => {
 		).toEqual({ remaining: 0, failure: "unexpected failure" });
 	});
 
+	it("requires consecutive quiet checks after an interrupted create", async () => {
+		let time = 0;
+		let live = false;
+		let finds = 0;
+		const provider: ManagedPostgres = {
+			product: "test.postgres/v1",
+			provision: async () => {
+				throw new Error("cut off");
+			},
+			find: async () => {
+				finds += 1;
+				if (finds % 8 === 0) throw new Error("unavailable");
+				if (finds === 20) live = true;
+				return live ? ["late"] : [];
+			},
+			remove: async () => {
+				live = false;
+			},
+		};
+		const { deps } = laneDeps({
+			sleep: async (ms) => {
+				time += ms;
+			},
+			now: () => time,
+		});
+		const { cleanup } = await runManagedPostgresLane(RUN, provider, deps);
+		expect(live).toBe(false);
+		expect(finds).toBeGreaterThan(20);
+		expect(cleanup.failure).toBeDefined();
+	});
+
 	it("provisions Prisma Postgres and empties a project it may not delete whole", async () => {
-		const databases = new Set(["db_lane"]);
+		const databases = new Set(["db_default", "db_lane"]);
 		let project = false;
 		const { deps } = fakeApi(({ method, url, body }) => {
 			const path = url.pathname;
@@ -270,11 +301,12 @@ describe("managed PostgreSQL lane", () => {
 				];
 			}
 			if (path.startsWith("/v1/databases/")) {
+				if (path.endsWith("/db_default")) return [403];
 				databases.delete("db_lane");
 				return [204];
 			}
 			if (method === "DELETE") {
-				if (databases.size > 0) return [400];
+				if (databases.has("db_lane")) return [400];
 				project = false;
 				return [204];
 			}

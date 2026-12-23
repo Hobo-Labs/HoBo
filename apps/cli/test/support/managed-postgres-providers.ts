@@ -258,7 +258,7 @@ export function prismaPostgres(
 					"DELETE",
 					`/databases/${encodeURIComponent(text("database id", field(row, "id")))}`,
 					"delete the database",
-					[204, 404],
+					[204, 403, 404],
 				);
 			await call("DELETE", project, "delete the emptied project", [204, 404]);
 		},
