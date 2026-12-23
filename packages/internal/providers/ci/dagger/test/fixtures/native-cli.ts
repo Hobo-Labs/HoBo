@@ -49,7 +49,7 @@ if (process.argv[2] === "transport-child") {
 		writeSync(
 			1,
 			process.env.FIXTURE_VERSION_OUTPUT ??
-				`version:     v${process.env.FIXTURE_VERSION ?? "1.0.0-beta.21"}\ncommit:      fixture\nplatform:    linux/amd64\n`,
+				`version:     v${process.env.FIXTURE_VERSION ?? "1.0.0"}\ncommit:      fixture\nplatform:    linux/amd64\n`,
 		);
 	} else if (process.env.FIXTURE_CHILD) {
 		const child = spawn(

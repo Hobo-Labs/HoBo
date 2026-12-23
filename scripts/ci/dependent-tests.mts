@@ -889,6 +889,48 @@ function addsPackageExportSubpaths(
 	);
 }
 
+const VERIFICATION_SCRIPT =
+	/^(?:(?:pre|post)?(?:test|typecheck|lint)(?::.*)?|verify)$/u;
+
+function onlyChangesVerification(
+	before: JsonObject | undefined,
+	after: JsonObject | undefined,
+): boolean {
+	if (!before || !after) return false;
+	const {
+		scripts: previous = {},
+		description: _previousDescription,
+		...options
+	} = before;
+	const {
+		scripts: current = {},
+		description: _currentDescription,
+		...currentOptions
+	} = after;
+	if (
+		!isObject(previous) ||
+		!isObject(current) ||
+		JSON.stringify(options) !== JSON.stringify(currentOptions)
+	)
+		return false;
+	const names = [
+		...new Set([...Object.keys(previous), ...Object.keys(current)]),
+	];
+	const edited = names.filter((name) => previous[name] !== current[name]);
+	const buildCommands = [previous, current].flatMap((scripts) =>
+		Object.entries(scripts)
+			.filter(([name]) => !VERIFICATION_SCRIPT.test(name))
+			.map(([, command]) => String(command).split(/[\s;&|"']+/u)),
+	);
+	return edited.every(
+		(name) =>
+			VERIFICATION_SCRIPT.test(name) &&
+			!buildCommands.some((words) =>
+				words.includes(name.replace(/^(?:pre|post)/u, "")),
+			),
+	);
+}
+
 function boundaryIdentifier(
 	text: string,
 	match: RegExpMatchArray,
@@ -1005,7 +1047,28 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 	}
 
 	const inputs = new Map<string, readonly string[]>();
+	const verificationEdits = new Map<string, boolean>();
 	const exportAdditions = new Map<string, boolean>();
+	function manifestEdit(
+		known: Map<string, boolean>,
+		owner: Workspace,
+		matches: typeof onlyChangesVerification,
+	): boolean {
+		const input = `${owner.dir}/package.json`;
+		let result = known.get(input);
+		if (result === undefined) {
+			result = matches(
+				parseManifest(repo.readBase?.(input)),
+				manifestOf(owner),
+			);
+			known.set(input, result);
+		}
+		return result;
+	}
+	const verificationEdit = (owner: Workspace) =>
+		manifestEdit(verificationEdits, owner, onlyChangesVerification);
+	const exportAddition = (owner: Workspace) =>
+		manifestEdit(exportAdditions, owner, addsPackageExportSubpaths);
 	function packageInputs(ws: Workspace): readonly string[] {
 		const cached = inputs.get(ws.dir);
 		if (cached) return cached;
@@ -1064,16 +1127,7 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 			packageInputs(owner).find((input) => {
 				if (!changed.has(input)) return false;
 				if (input !== `${owner.dir}/package.json`) return true;
-				if (!exportAdditions.has(input)) {
-					exportAdditions.set(
-						input,
-						addsPackageExportSubpaths(
-							parseManifest(repo.readBase?.(input)),
-							manifestOf(owner),
-						),
-					);
-				}
-				return !exportAdditions.get(input);
+				return !verificationEdit(owner) && !exportAddition(owner);
 			})
 		);
 	}
@@ -1296,6 +1350,13 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 					)
 						continue;
 					const owner = ownerOf(path);
+					if (
+						owner &&
+						!next.dirs.includes(dir) &&
+						path === `${owner.dir}/package.json` &&
+						verificationEdit(owner)
+					)
+						continue;
 					if (
 						!owner ||
 						!isWorkspaceModelInput(path, owner.dir) ||

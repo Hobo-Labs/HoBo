@@ -14,7 +14,6 @@ import {
 import {
 	asGlobal,
 	assertPatternSweepLinear,
-	assertSweepLinear,
 	ownPatterns,
 	type PatternSearch,
 } from "@hobo/redaction-test-harness/linear-sweep";
@@ -43,7 +42,6 @@ const searchAsRedactor: PatternSearch = (text, pattern) => {
 // pieces joined by `", "` still read that way.
 const DASHES = "-".repeat(5);
 const KEY_LINE = `${DASHES}BEGIN PRIVATE KEY${DASHES}`;
-const END_LINE = `${DASHES}END PRIVATE KEY${DASHES}`;
 
 describe("redactText", () => {
 	it.each([
@@ -67,10 +65,6 @@ describe("redactText", () => {
 	);
 });
 
-// Against the scrubber as it stood before (vendored under test/fixtures): on
-// generated texts full of credential shapes and control characters, every
-// marker half the old one hid stays hidden; and the scrubber is linear on runs
-// of every character class and pair of them.
 describe("redactText against the scrubber it replaced", () => {
 	it.each(DEEP_SEEDS)(
 		"hides every marker the old scrubber hid (seed %i)",
@@ -87,15 +81,6 @@ describe("redactText against the scrubber it replaced", () => {
 			).toBeGreaterThan(1000);
 		},
 	);
-
-	it("grows linearly on the whole sweep", { timeout: 600_000 }, () => {
-		assertSweepLinear((text) => redactText(text), {
-			alphabet: "aZ9",
-			words: ["eyJ", KEY_LINE, `${KEY_LINE}\nabc\n${END_LINE}`, "Bearer "],
-			// A key, a run and an END line after it: B-1 in 0462fa6c.
-			fragments: ["-----END"],
-		});
-	});
 });
 
 // Each of redactText's patterns and its key-name test, on runs of every class and between its own

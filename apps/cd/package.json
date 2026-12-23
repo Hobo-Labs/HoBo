@@ -25,7 +25,7 @@
 		"@hobo/ui-connect": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",
 		"@hobo/ci": "workspace:*",
-		"zod": "4.3.6",
+		"zod": "4.6.7",
 		"@hobo/secrets-claim-adapters": "workspace:*",
 		"@hobo/iac-alchemy-contracts": "workspace:*",
 		"effect": "4.2.1",

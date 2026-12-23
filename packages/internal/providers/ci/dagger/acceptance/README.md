@@ -6,7 +6,7 @@ It is separate from the default offline unit/consumer-contract suite, following
 the repository's manual live-service testing policy.
 
 Prerequisites: Node 22+, installed workspace dependencies, Git, Dagger
-1.0.0-beta.21, and a Linux container runtime or an existing compatible engine.
+1.0.0, and a Linux container runtime or an existing compatible engine.
 The Dang runtime is built into this engine; the fixture needs no downloaded
 language SDK. Its Alpine toolchain is digest-pinned. The harness copies the
 fixture into an owned temporary Git repository and deletes that repository after
@@ -25,10 +25,13 @@ pnpm --filter @hobo/ci-dagger test:acceptance \
 ```
 
 `--version` changes the exact CLI version pin; the fixture declares a minimum
-engine version of v1.0.0-beta.21. `--engine` accepts the same non-Cloud transports
+engine version of v1.0.0. `--engine` accepts the same non-Cloud transports
 as production configuration. The pretest shim builds the package with Turbo.
 The harness passes the Dagger path to the compiled CLI as `--dagger=<path>`, so
 a path that starts with `-` stays the option's value.
+Dagger 1.0.0 prints a container's output only when its check fails, so the
+harness reads `HOBO_DAGGER_FAIL` from the failing check and the summary from
+the passing one.
 The scenarios read the output of the checks, so the harness sets `NO_COLOR` for
 Dagger. Dagger prints nothing when it detects a coding agent's session: run the
 lane there with `env -i HOME="$HOME" PATH="$PATH"` in front.

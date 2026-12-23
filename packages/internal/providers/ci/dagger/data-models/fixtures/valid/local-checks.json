@@ -1,6 +1,6 @@
 {
   "engine": "local",
-  "cliVersion": "1.0.0-beta.21",
+  "cliVersion": "1.0.0",
   "workspace": ".",
   "filters": ["dag://go/packages/tests/test"],
   "skip": [],
