@@ -8,7 +8,7 @@ import {
 	persistSession,
 	type YardRuntime,
 } from "@hobo/commands";
-import { collectStream } from "@hobo/control-plane";
+import { collectStream, holdDeployment } from "@hobo/control-plane";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -20,6 +20,8 @@ import {
 	holdLocalDeployment,
 	localDeploymentHidden,
 	openLocalDeploymentEvents,
+	projectScope,
+	withLocalStore,
 } from "../src/project-ownership.js";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -122,6 +124,58 @@ describe("a deployment another account owns", () => {
 		expect((await p.run("claim", "alice")).status).toBe("claimed");
 		expect((await p.run("up")).status).toBe("deployed");
 		expect((await p.run("up", "--anonymous")).code).toBe("HOBO_UP_DENIED");
+	});
+
+	it("names the command that repairs an import without resource ids", async () => {
+		const p = await project();
+		await p.signIn("alice");
+		const { tenant, principal } = createFixtureSession({ subject: "alice" });
+		const deploymentId = deploymentIdFor(p.cwd);
+		await p.runtime.store.append(
+			`deployment:${deploymentId}`,
+			[
+				{
+					type: "resource.Adopted",
+					data: { deploymentId, resource: "sessions" },
+				},
+			],
+			{ expectedSeq: 0, tenant, actor: principal },
+		);
+		expect(JSON.stringify(await p.run("inspect"))).toContain(
+			"Run `hobo import` again",
+		);
+		for (const command of [["up"], ["down"], ["claim", "acme"], ["attest"]]) {
+			const refused = await p.run(...command);
+			expect(refused.code, command.join(" ")).toBe("HOBO_IMPORT_INCOMPLETE");
+			expect(refused.remediation[0]).toContain("hobo import");
+		}
+	});
+
+	it("reports the real state when a stopped local deployment is claimed", async () => {
+		const p = await project();
+		await p.signIn("alice");
+		await holdLocalDeployment(p.cwd);
+		const claim = await p.run("claim", "acme");
+		expect(claim).toMatchObject({
+			status: "claimed",
+			data: { deploymentStatus: "not_deployed" },
+		});
+	});
+
+	it("says so when a claim covers only the local deployment", async () => {
+		const p = await project();
+		await p.signIn("bob");
+		await p.run("up");
+		await p.signIn("alice");
+		await withLocalStore(p.cwd, async (store, id) =>
+			holdDeployment(store, id, await projectScope(p.cwd)),
+		);
+		const claim = await p.run("claim", "acme");
+		expect(claim.status).toBe("claimed");
+		expect(claim.message).toContain("local deployment only");
+		await p.signIn("acme");
+		await p.run("claim", "acme");
+		expect((await p.run("up")).code).toBe("HOBO_UP_DENIED");
 	});
 
 	it("explains a deployment started signed out in another tenant", async () => {

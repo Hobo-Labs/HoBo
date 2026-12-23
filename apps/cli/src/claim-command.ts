@@ -40,9 +40,11 @@ import {
 	createCredentialPresenter,
 } from "./credential-presenter.js";
 import { isJsonString } from "./json.js";
+import { hasRunningWorker } from "./local-deployment.js";
 import {
 	claimLocalDeployment,
 	mayClaimProject,
+	mayClaimRecorded,
 	otherTenantRemediation,
 	projectScope,
 	visibleDeployment,
@@ -53,14 +55,14 @@ async function claimProject(
 	store: YardRuntime["store"],
 	projectDir: string,
 	account: string,
-): Promise<DeploymentClaimResult> {
+): Promise<{ claim: DeploymentClaimResult; yardUnchanged: boolean }> {
 	const local = await claimLocalDeployment(
 		projectDir,
 		account,
-		await mayClaimProject(store, projectDir),
+		await mayClaimRecorded(store, projectDir),
 	);
 	if (local.status === "denied" || local.status === "invalid-account")
-		return local;
+		return { claim: local, yardUnchanged: false };
 	const yard = await claimDeployment(
 		store,
 		{ deploymentId: deploymentIdFor(projectDir), account },
@@ -70,8 +72,8 @@ async function claimProject(
 	const localChanged =
 		local.status === "claimed" || local.status === "accepted";
 	return local.status === "no-deployment" || (yardChanged && !localChanged)
-		? yard
-		: local;
+		? { claim: yard, yardUnchanged: false }
+		: { claim: local, yardUnchanged: yard.status === "denied" };
 }
 
 export interface ClaimCommandDeps {
@@ -354,7 +356,16 @@ export function createClaimCommand(
 				}
 			}
 
-			const claim = await claimProject(runtime.store, projectDir, account);
+			const { events } = await visibleDeployment(runtime.store, projectDir);
+			const row = deploymentViewProjection.get(
+				deploymentViewProjection.fold(events),
+				deploymentId,
+			);
+			const { claim, yardUnchanged } = await claimProject(
+				runtime.store,
+				projectDir,
+				account,
+			);
 			switch (claim.status) {
 				case "invalid-account":
 					return {
@@ -410,11 +421,6 @@ export function createClaimCommand(
 					data: { command: "claim", mode: "local", deploymentId, owner },
 				};
 
-			const { events } = await visibleDeployment(runtime.store, projectDir);
-			const row = deploymentViewProjection.get(
-				deploymentViewProjection.fold(events),
-				deploymentId,
-			);
 			const resources = row?.resources ?? {};
 			return {
 				ok: true,
@@ -424,6 +430,9 @@ export function createClaimCommand(
 					(claim.status === "accepted"
 						? `hobo claim: "${deploymentId}" is yours. Only ${account} can deploy, inspect or stop it now.`
 						: `hobo claim: "${deploymentId}" is offered to ${account}. Nothing changes until ${account} accepts it: ${accept}.${claim.correctable ? " You can correct this claim until then." : ""}`) +
+					(yardUnchanged
+						? " This covers the local deployment only. Another account owns the deployment with this name in your HoBo home, and that did not change."
+						: "") +
 					(cleanup.length === 0
 						? ""
 						: ` ${cleanup.length} trial resource(s) that nobody claimed are still requested for cleanup.`),
@@ -433,7 +442,11 @@ export function createClaimCommand(
 					deploymentId,
 					previousOwner: claim.previousOwner,
 					owner,
-					deploymentStatus: row?.status ?? "deployed",
+					deploymentStatus:
+						row?.status ??
+						((await hasRunningWorker(projectDir))
+							? "deployed"
+							: "not_deployed"),
 					resources,
 					cleanup,
 				},

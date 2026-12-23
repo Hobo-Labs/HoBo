@@ -10,9 +10,10 @@ import {
 	type CommandModule,
 	deploymentIdFor,
 	hasHostingCustody,
+	loadProjectManifest,
 	type YardRuntime,
 } from "@hobo/commands";
-import { collectStream } from "@hobo/control-plane";
+import { collectStream, manifestHostingPolicy } from "@hobo/control-plane";
 import { HoboHomeUnavailable } from "@hobo/core/hobo-home";
 import { z } from "zod";
 import {
@@ -629,7 +630,16 @@ export function createLocalDeploymentDownCommand(
 					hidden || (cloud && events.length === 0)
 						? undefined
 						: await yardDown?.run(input);
-				if (!yard && cloud?.hostingBudgetRequired && cleanup !== "unconfirmed")
+				const unseen = cloud !== undefined && !yard;
+				const manifest = unseen
+					? await loadProjectManifest(projectDir)
+					: undefined;
+				if (
+					unseen &&
+					(cloud.hostingBudgetRequired ||
+						(manifest && manifestHostingPolicy(manifest).required)) &&
+					cleanup !== "unconfirmed"
+				)
 					return {
 						ok: false,
 						status: "needs-human",
@@ -649,7 +659,7 @@ export function createLocalDeploymentDownCommand(
 								code: "HOBO_OK",
 								message:
 									cleanup === "none"
-										? "No deployment is running for the account signed in to this project"
+										? `No deployment is running for the account signed in to this project${unseen ? ". Resources deployed from another machine or HoBo home may still be running" : ""}`
 										: "",
 								data: { command: "down" },
 							};

@@ -1487,7 +1487,7 @@ To hand a deployment over, run `hobo claim <account>`. Nothing changes until
 that account signs in to the project and runs `hobo claim` for itself.
 
 A local deployment's holder is recorded in the project's `.hobo` folder and
-stays after `hobo down`, because its volumes are kept too. These checks separate
+stays after `hobo down` or a failed start, because its volumes are kept too. These checks separate
 accounts that use HoBo. They do not protect the project from a person who can
 edit its files.
 

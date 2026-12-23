@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
+	CliError,
 	createFixtureSession,
 	deploymentIdFor,
 	loadSession,
@@ -22,6 +23,7 @@ import {
 } from "@hobo/control-plane";
 import type { EventEnvelope } from "@hobo-labs/core";
 import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
+import { isJsonObject, isJsonString } from "./json.js";
 
 type Store = YardRuntime["store"];
 
@@ -54,6 +56,24 @@ export const otherTenantRemediation =
 
 const LOCAL_DEPLOYMENT_ID = "local";
 
+function assertImportNamesResources(events: readonly EventEnvelope[]): void {
+	if (
+		events.some(
+			({ type, data }) =>
+				type === "resource.Adopted" &&
+				!(isJsonObject(data) && isJsonString(data.resourceId)),
+		)
+	)
+		throw new CliError(
+			"This project's import record does not name its resources. Run `hobo import` again with HOBO_HOME set to a new folder.",
+			1,
+			"HOBO_IMPORT_INCOMPLETE",
+			[
+				"Set HOBO_HOME to a new folder, run `hobo import`, and keep that HOBO_HOME for later commands.",
+			],
+		);
+}
+
 export interface VisibleDeployment {
 	readonly hidden: boolean;
 	readonly events: readonly EventEnvelope[];
@@ -64,14 +84,15 @@ export async function visibleDeployment(
 	projectDir: string,
 	deploymentId = deploymentIdFor(projectDir),
 ): Promise<VisibleDeployment> {
-	const events = await readAccessibleDeployment(
-		store,
-		deploymentId,
-		await projectScope(projectDir),
-	);
-	if (events.length > 0) return { hidden: false, events };
+	const scope = await projectScope(projectDir);
 	const recorded = await collectStream(store, `deployment:${deploymentId}`);
-	return { hidden: recorded.length > 0, events };
+	if (
+		recorded.every((event) => event.tenant === scope.tenant) &&
+		mayAccessDeployment(foldDeploymentOwnership(recorded), scope.actor)
+	)
+		assertImportNamesResources(recorded);
+	const events = await readAccessibleDeployment(store, deploymentId, scope);
+	return { hidden: events.length === 0 && recorded.length > 0, events };
 }
 
 export async function withLocalStore<T>(
@@ -103,28 +124,42 @@ export async function yardDeployStanding(
 	if (
 		events.every((event) => event.tenant === tenant) &&
 		holdsDeployment(ownership, actor)
-	)
+	) {
+		assertImportNamesResources(events);
 		return "open";
+	}
 	return samePrincipal(ownership.holder, ANONYMOUS_PRINCIPAL) &&
 		ownership.pendingClaimBy === undefined
 		? "started-signed-out"
 		: "other-owner";
 }
 
+export async function mayClaimRecorded(
+	store: Store,
+	projectDir: string,
+	deploymentId = deploymentIdFor(projectDir),
+): Promise<boolean> {
+	const { tenant, actor } = await projectScope(projectDir);
+	const events = await collectStream(store, `deployment:${deploymentId}`);
+	const ownership = foldDeploymentOwnership(events);
+	const allowed =
+		events.every((event) => event.tenant === tenant) &&
+		(mayClaimDeployment(ownership, actor) ||
+			mayAccessDeployment(ownership, actor));
+	if (allowed) assertImportNamesResources(events);
+	return allowed;
+}
+
 export async function mayClaimProject(
 	store: Store,
 	projectDir: string,
 ): Promise<boolean> {
-	const { tenant, actor } = await projectScope(projectDir);
-	const events = await collectStream(
-		store,
-		`deployment:${deploymentIdFor(projectDir)}`,
-	);
-	const ownership = foldDeploymentOwnership(events);
 	return (
-		events.every((event) => event.tenant === tenant) &&
-		(mayClaimDeployment(ownership, actor) ||
-			mayAccessDeployment(ownership, actor))
+		(await mayClaimRecorded(store, projectDir)) &&
+		(!hasLocalDeploymentEvents(projectDir) ||
+			(await withLocalStore(projectDir, (local, id) =>
+				mayClaimRecorded(local, projectDir, id),
+			)))
 	);
 }
 
