@@ -22,6 +22,13 @@ authorizer composes two packs through `@hobo/contracts`' `evaluatePolicyPack`
    over `cd.<action>` requests. A pack `allow` never lifts a baseline
    `require-approval` or `deny`.
 
+A session grant does not replace either pack. `authorizeSession` in
+`@hobo/identity-core` decides whether an end user's session covers the action,
+and its actor is then the principal the packs judge.
+`test/authz/end-user-session.test.ts` runs a grant through both: an admitted
+user can still be denied by the Station, an admitted agent still only
+proposes, and a refused session records no decision.
+
 ## Architecture
 
 - **Command → event.** `authorize(action, subject, ctx)` is the command. Its
