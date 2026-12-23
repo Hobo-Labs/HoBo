@@ -535,7 +535,12 @@ recorded bytes) and the executor pact are tested on every run, with no database.
 `test/fixtures/pgoutput-v1.recorded.json` holds real `pgoutput` bytes recorded
 from PostgreSQL 16.
 
-The live lane is gated on `HOBO_TEST_POSTGRES_URL` and skipped without it. CI's
+The live lane is gated on `HOBO_TEST_POSTGRES_URL` and skipped without it.
+It covers the engine, the fleet's copy, reconcile and usage statements, and
+the immutable journal's refusals. The fleet suites open one schema per backend
+through `test/fleet-live-support.ts`, which can also stop a backend or lose the
+reply to one statement. Each file gets a database of its own, because fleets
+that use the same table names in one database share an advisory lock. CI's
 `Live data engines` job starts a PostgreSQL 16 for it on pull requests whose diff
 reaches these suites, or on a manual dispatch. To run it yourself:
 

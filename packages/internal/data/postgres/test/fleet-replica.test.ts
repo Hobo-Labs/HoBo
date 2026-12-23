@@ -116,6 +116,21 @@ describe("the SQL replica's members column", () => {
 			Health.QUOTA_EXHAUSTED,
 		);
 	});
+
+	it.each([
+		["53100", Health.QUOTA_EXHAUSTED],
+		["53400", Health.QUOTA_EXHAUSTED],
+		["53300", Health.UNREACHABLE],
+		["28P01", Health.AUTH],
+		["08006", Health.UNREACHABLE],
+		["57P01", Health.UNREACHABLE],
+		["ECONNRESET", Health.UNREACHABLE],
+		["42601", Health.UNKNOWN],
+	])("classifies code %s when the message says nothing", (code, health) => {
+		expect(
+			classifyFleetFailure(Object.assign(new Error("failed"), { code })),
+		).toBe(health);
+	});
 });
 
 describe("the SQL replica of an immutable journal's log, which has no members column", () => {
