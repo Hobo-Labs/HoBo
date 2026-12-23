@@ -272,8 +272,12 @@ it("explains claim deadlines and release terms without assuming billed expiry", 
 		expect.stringMatching(
 			/edge claim deadline .*Z .* local time.*provider may retain/u,
 		),
+		expect.stringMatching(/^Cost after the trial: unknown\./u),
 		expect.stringContaining("Confirm renewed terms"),
 	]);
+	expect(formatGuestOfferReview([lease], "USD 8.00")[1]).toContain(
+		"about USD 8.00 each month",
+	);
 	expect(
 		formatGuestOfferReview([{ ...lease, cleanupPolicy: "delete" }])[0],
 	).toContain("deletes unclaimed resources");

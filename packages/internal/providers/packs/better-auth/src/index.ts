@@ -28,6 +28,10 @@ export {
 	parseBetterAuthBundlePortRefs,
 } from "./ports.js";
 export {
+	planBetterAuthPostgresMigration,
+	readBetterAuthPostgresSchema,
+} from "./postgres-migration.js";
+export {
 	type BetterAuthBundlePlanRecord,
 	toBetterAuthBundlePlanRecord,
 } from "./record.js";
@@ -36,3 +40,7 @@ export {
 	campSecretNameFromBetterAuthRef,
 	wireBetterAuthSigningSecret,
 } from "./secrets.js";
+export {
+	planBetterAuthSqliteMigration,
+	readBetterAuthSqliteSchema,
+} from "./sqlite-migration.js";

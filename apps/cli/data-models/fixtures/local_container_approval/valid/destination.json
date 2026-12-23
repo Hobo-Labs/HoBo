@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "hobo.local-containers/v1",
+  "projectDir": "/srv/project",
+  "composeSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "images": {
+    "web": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "assets": {},
+  "files": {},
+  "secrets": {},
+  "destination": {
+    "minFreeDiskMib": 51200,
+    "adoptedVolumes": [
+      "data"
+    ]
+  }
+}
