@@ -5,13 +5,26 @@ import {
 } from "@hobo/cd-core/service";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
 import { compareInstants, instant } from "@hobo/core/order";
-import type { CdAgentContext, CdAgentHost, CdReviewEvidence } from "@hobo/mcp";
+import type {
+	CdAgentContext,
+	CdAgentHost,
+	CdPipelineGraphContext,
+	CdPipelineGraphReader,
+	CdReviewEvidence,
+} from "@hobo/mcp";
 import type { CdActionMount } from "@hobo/ui-control-api";
+import type { PipelineGraphSource } from "./cd-pipeline-graph.js";
 import { parseCdReleaseArguments } from "./cd-release-command.js";
 
 export type CdDelegation = Pick<
 	CdAgentContext,
 	"tenant" | "principal" | "subject" | "app" | "camp" | "action" | "subjectId"
+> &
+	Readonly<{ sessionId: string; expiresAt: number }>;
+
+export type CdPipelineGraphGrant = Pick<
+	CdPipelineGraphContext,
+	"tenant" | "principal" | "subject" | "pipeline"
 > &
 	Readonly<{ sessionId: string; expiresAt: number }>;
 
@@ -30,9 +43,21 @@ export type CdMcpDelegation = Readonly<{
 		event: Omit<CdDelegation, "expiresAt" | "subjectId"> &
 			Readonly<{ reason: string }>,
 	): void;
+	pipelineGraph?: Readonly<{
+		cd: PipelineGraphSource;
+		resolve(
+			context: CdPipelineGraphContext,
+		): Promise<CdPipelineGraphGrant | undefined>;
+		audit(
+			event: Omit<CdPipelineGraphGrant, "expiresAt"> &
+				Readonly<{
+					reason: "INSPECTED" | "NOT_FOUND" | "DENIED" | "UNAVAILABLE";
+				}>,
+		): void;
+	}>;
 }>;
 
-function delegated(context: CdAgentContext) {
+function delegated(context: Pick<CdAgentContext, "principal">) {
 	if (context.principal.kind !== "agent" || !context.principal.delegatedBy)
 		return false;
 	const seen = new Set<string>();
@@ -52,6 +77,67 @@ function delegated(context: CdAgentContext) {
 		seen.add(key);
 	}
 	return true;
+}
+
+function live(
+	grant: Pick<CdDelegation, "sessionId" | "expiresAt">,
+	now: () => number,
+) {
+	return (
+		Number.isSafeInteger(grant.expiresAt) &&
+		compareInstants(instant(grant.expiresAt), instant(now())) > 0 &&
+		/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/u.test(grant.sessionId)
+	);
+}
+
+export function createDelegatedPipelineGraphReader(
+	d: Pick<CdMcpDelegation, "actions" | "pipelineGraph">,
+): CdPipelineGraphReader | undefined {
+	const source = d.pipelineGraph;
+	if (!source) return;
+	async function authorized(context: CdPipelineGraphContext) {
+		const { tenant, subject, principal, pipeline, now, signal } = context;
+		if (signal.aborted || tenant !== d.actions.tenant || !delegated(context))
+			return;
+		const grant = await source?.resolve(context);
+		if (
+			!grant ||
+			grant.tenant !== tenant ||
+			grant.subject !== subject ||
+			grant.pipeline !== pipeline ||
+			!isDeepStrictEqual(grant.principal, principal) ||
+			!live(grant, now) ||
+			signal.aborted
+		)
+			return;
+		return structuredClone({
+			tenant,
+			subject,
+			principal,
+			pipeline,
+			sessionId: grant.sessionId,
+			expiresAt: grant.expiresAt,
+		});
+	}
+	return async (context) => {
+		const grant = await authorized(context);
+		if (!grant) return;
+		const { expiresAt: _, ...reader } = grant;
+		let reason: Parameters<typeof source.audit>[0]["reason"] = "UNAVAILABLE";
+		try {
+			const { readPipelineGraph } = await import("./cd-pipeline-graph.js");
+			const graph = await readPipelineGraph(source.cd, context.pipeline);
+			const current = await authorized(context);
+			if (current?.sessionId !== grant.sessionId) {
+				reason = "DENIED";
+				return;
+			}
+			reason = graph ? "INSPECTED" : "NOT_FOUND";
+			return graph;
+		} finally {
+			source.audit({ ...reader, reason });
+		}
+	};
 }
 
 export function createCdAgentHost(d: CdMcpDelegation): CdAgentHost {
@@ -81,9 +167,7 @@ export function createCdAgentHost(d: CdMcpDelegation): CdAgentHost {
 			grant.action !== action ||
 			grant.subjectId !== subjectId ||
 			!isDeepStrictEqual(grant.principal, principal) ||
-			!Number.isSafeInteger(grant.expiresAt) ||
-			compareInstants(instant(grant.expiresAt), instant(now())) <= 0 ||
-			!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/u.test(grant.sessionId) ||
+			!live(grant, now) ||
 			signal.aborted
 		)
 			return;

@@ -266,6 +266,34 @@ export default defineConfig({
 		},
 		{
 			files: [
+				"**/test/**",
+				"**/tests/**",
+				"**/e2e/**",
+				"**/features/**",
+				"**/acceptance/**",
+				"**/contracts/**",
+				"**/fixtures/**",
+				"**/*.test.*",
+				"**/*.spec.*",
+			],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/require-isolated-git-fixture": "error",
+			},
+		},
+		{
+			files: ["scripts/test/fixtures/no-argv-option-injection/**"],
+			rules: {
+				"anti-slop-hobo/require-isolated-git-fixture": "off",
+			},
+		},
+		{
+			files: [
 				"examples/ci-runner-balancing/src/bin/host-runner.ts",
 				"examples/ci-runner-balancing/src/bin/rebalance.ts",
 				"packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts",
