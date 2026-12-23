@@ -141,6 +141,25 @@ export function memoryConnector(
 	return { connector, runtime, deploy, ended };
 }
 
+export function ownerBrowser(
+	outcome: "opens" | "reports failure" | "throws" = "opens",
+) {
+	const pages: URL[] = [];
+	return {
+		pages,
+		async open(url: string): Promise<boolean> {
+			pages.push(new URL(url));
+			if (outcome === "throws") throw new Error("no browser");
+			return outcome === "opens";
+		},
+		lastPage(): URL {
+			const page = pages.at(-1);
+			if (page === undefined) throw new Error("no owner page was opened");
+			return page;
+		},
+	};
+}
+
 /** Everything that left the app toward a host, a log or an audit sink. */
 export function leakWatch() {
 	const seen: string[] = [];

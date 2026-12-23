@@ -336,6 +336,7 @@ the protocol over `postMessage` itself, and the composing server
 | The form (MCP App resource and loopback page) | `src/secret-capture/html.ts` |
 | Sealing (ECDH-ES P-256, HKDF-SHA256, AES-256-GCM) | `src/secret-capture/seal.ts`; the browser source `SECRET_CAPTURE_SEAL_SOURCE` is what the tests run |
 | Loopback fallback page | `src/secret-capture/loopback.ts` |
+| The page's address, readable only by the browser opener and the URL elicitation | `src/secret-capture/owner-page.ts` |
 | Size, charset and shape checks; the redacting value | `src/secret-capture/value.ts` (`CapturedSecret`) |
 | Records | [`data-models/secret_capture.proto`](data-models/secret_capture.proto) + [`.cue`](data-models/secret_capture.cue), fixtures in `data-models/fixtures/secret_capture/` |
 | Boundary | [`contracts/pacts/secret-capture-mcp-app.pact.json`](contracts/pacts/secret-capture-mcp-app.pact.json) |
@@ -363,12 +364,23 @@ empty CSP domain lists.
 listed twice is kept once; two different specs that share a name are refused
 with `SECRET_CAPTURE_INVALID_INPUT`.
 
-**Channels.** The host's `initialize` capabilities decide: an MCP Apps host
-renders the form; a client with `elicitation.url` gets
-`URLElicitationRequiredError` (-32042) naming a `127.0.0.1` page this process
-serves, and `notifications/elicitation/complete` after the write; a client with
-neither gets the page's address and an instruction that the owner opens it.
-Form-mode elicitation is never used (the MCP spec forbids it for secrets).
+**Channels.** The host's `initialize` capabilities and the composition decide,
+in this order:
+
+1. An MCP Apps host renders the form.
+2. A client with `elicitation.url` gets `URLElicitationRequiredError` (-32042)
+   naming a `127.0.0.1` page this process serves, and
+   `notifications/elicitation/complete` after the write.
+3. Otherwise HoBo opens that page in the owner's browser itself, through the
+   composition's `openOwnerPage(url)`. It resolves to `false` when no browser
+   opened; a launcher still running after 3 seconds counts as opened.
+4. When there is no opener or it fails, the host's own elicitation form asks.
+5. A host with none of these gets `SECRET_CAPTURE_NO_OWNER_FORM`.
+
+`channel: "loopback-page"` skips step 1 and puts step 3 before step 2. With
+`remote: true` the owner is not at this machine, so steps 2 and 3 are skipped.
+Repeating a call while a page is open returns the same ticket and opens no
+second page; `replace: true` closes it and opens a new one.
 
 ### Security boundaries
 
@@ -394,6 +406,15 @@ Form-mode elicitation is never used (the MCP spec forbids it for secrets).
   `test/secret-capture-view.test.ts` (the form reads the token from `_meta`
   and submits with it), and by the pact interaction "submit_secret_value
   without the form token".
+- **The model never gets the page's address.** The loopback page's URL carries
+  the form token in its fragment, so it goes only to the owner's browser or to
+  the host in the URL elicitation. Tool text and `structuredContent` hold
+  neither the URL, the token nor the sealing key. `OwnerPage` in
+  `src/secret-capture/owner-page.ts` keeps the URL in a private field, is not
+  assignable to a string or a JSON value, and prints as `[owner page]`.
+  Enforced by `test/owner-page.type-tests.ts` (in `typecheck`) and by
+  `test/secret-capture.test.ts` → `"never holds the form token"`, over every
+  combination of host capabilities.
 - **No network access.** The form loads no external script, stylesheet, font,
   image, or other resource. Only the sealed value goes to the app-owned
   `submit_secret_value` tool or the same-origin loopback POST. Enforced by
@@ -403,7 +424,10 @@ Form-mode elicitation is never used (the MCP spec forbids it for secrets).
   `guardLoopbackRequests` from `@hobo/core/loopback`: a request whose `Host`
   is not a loopback name on the page's port gets 421, and a foreign `Origin`
   gets 403. Enforced by `test/secret-capture.test.ts` → `"refuses a rebound
-  Host, a foreign Origin and a wrong token"`.
+  Host, a foreign Origin and a wrong token"`. The page listens on `127.0.0.1`
+  only, on a port the OS picks, answers with a per-response CSP nonce,
+  `no-store` and `no-referrer`, bounds request bodies to 64 KiB and logs
+  nothing.
 - **Empty MCP connect/resource domains.** The MCP App resource declares empty
   CSP `connectDomains` and `resourceDomains`. Enforced by
   `test/secret-capture.test.ts` → `"declares empty CSP connectDomains and

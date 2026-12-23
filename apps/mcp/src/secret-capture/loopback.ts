@@ -1,22 +1,3 @@
-/**
- * The fallback capture page, for an MCP host without MCP Apps: the MCP
- * server process serves the same form on 127.0.0.1, and the owner opens it in
- * their own browser (the host opens it after the owner consents, for a host
- * with URL-mode elicitation). The value goes from that browser to this
- * process over loopback, sealed, and from here to the secret store. The host
- * and the model see the page's address, never what is typed into it.
- *
- * Defences, each covered by a test:
- * - bound to 127.0.0.1 only, on a port the OS picks;
- * - the page's one-time token is the URL fragment, which no request carries,
- *   and is compared against a digest in constant time;
- * - `Content-Security-Policy` with a per-response nonce, `default-src 'none'`,
- *   `connect-src 'self'`, no framing, `Referrer-Policy: no-referrer`,
- *   `Cache-Control: no-store`;
- * - request bodies are bounded (64 KiB) and never logged; this module writes
- *   no log line at all.
- */
-
 import { randomBytes } from "node:crypto";
 import {
 	createServer,

@@ -1,5 +1,5 @@
 {
-  "supported": 28,
+  "supported": 29,
   "total": 33,
   "definitions": [
     {
@@ -184,73 +184,62 @@
       "name": "SecretCaptureTicket",
       "file": "secret_capture.cue",
       "line": 35,
-      "supported": false,
-      "unsupported": [
-        {
-          "construct": "if-comprehension",
-          "at": "secret_capture.cue:51:2"
-        }
-      ]
+      "supported": true
     },
     {
       "name": "SecretCaptureSealed",
       "file": "secret_capture.cue",
-      "line": 54,
+      "line": 49,
       "supported": true
     },
     {
       "name": "SecretCaptureReceipt",
       "file": "secret_capture.cue",
-      "line": 61,
+      "line": 56,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "secret_capture.cue:66:2"
+          "at": "secret_capture.cue:61:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "secret_capture.cue:67:2"
+          "at": "secret_capture.cue:62:2"
         }
       ]
     },
     {
       "name": "SecretCaptureRefusal",
       "file": "secret_capture.cue",
-      "line": 70,
+      "line": 65,
       "supported": true
     },
     {
       "name": "SecretCaptureEvent",
       "file": "secret_capture.cue",
-      "line": 77,
+      "line": 72,
       "supported": true
     },
     {
       "name": "SecretCapture",
       "file": "secret_capture.cue",
-      "line": 91,
+      "line": 86,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "secret_capture.cue:66:2",
+          "at": "secret_capture.cue:61:2",
           "via": "#SecretCaptureReceipt"
         },
         {
           "construct": "if-comprehension",
-          "at": "secret_capture.cue:67:2",
+          "at": "secret_capture.cue:62:2",
           "via": "#SecretCaptureReceipt"
         },
         {
           "construct": "bound-nonliteral",
           "at": "secret_capture.cue:23:18",
           "via": "#SecretCaptureSpec"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "secret_capture.cue:51:2",
-          "via": "#SecretCaptureTicket"
         }
       ]
     }
