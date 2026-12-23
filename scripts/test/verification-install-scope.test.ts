@@ -405,6 +405,17 @@ test("installs only the live data engines and their dependencies for the data-li
 		assert.ok(!selected.has(name), name);
 });
 
+test("installs the CLI and not the site for the cli-postgres lane", () => {
+	const dirs = verificationInstallDirs(
+		{ planned: ["cli-postgres"] },
+		"HEAD",
+		"pull_request",
+	);
+	assert.ok(dirs);
+	assert.ok(dirs.includes("./apps/cli"));
+	assert.ok(!dirs.includes("./apps/site"));
+});
+
 test("installs the fleet packages and not the site for the fleet-integration lane", () => {
 	const dirs = verificationInstallDirs(
 		{ planned: ["fleet-integration"] },

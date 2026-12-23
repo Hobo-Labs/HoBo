@@ -329,6 +329,7 @@ export function verificationInstallDirs(
 				seeds.add("@hobo/fleet-nats");
 				seeds.add("@hobo/fleet-p2p");
 				break;
+			case "cli-postgres":
 			case "release-integration":
 				seeds.add("@hobo/cli");
 				break;

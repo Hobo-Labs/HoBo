@@ -119,7 +119,8 @@ across every transport in the repo.
 `contracts/provider-browser-wasm-host-origin.pact.json` is the consumer-driven
 contract for the host origin's `/_hobo/` routes; `test/contract.test.ts` replays
 every interaction through the real client, digesting the pact's real bytes with
-real Web Crypto. See [`contracts/README.md`](contracts/README.md).
+real Web Crypto. It also changes one recorded field at a time and requires the
+client to refuse the answer as `PROVIDER_CONTRACT_CHANGED`. See [`contracts/README.md`](contracts/README.md).
 
 ## Event architecture
 
