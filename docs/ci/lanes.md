@@ -924,3 +924,14 @@ entry in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_a
 - When npm does not answer after four tries, the lane fails.
 
 Run it with `node scripts/ci/dependency-advisories.mts --base=origin/main`.
+
+## Live Valkey
+
+The `kv-live` lane runs on pull requests that change `@hobo/data-kv`, `@hobo/data-upstash` or code their live
+suites import. It copies
+`valkey-server` out of a digest-pinned image and runs both packages' Redis-protocol suites against it. The
+workspace shards skip those suites, because their runners have no server.
+
+The lane took 26 seconds in its first run, image pull included. It fails when the image or the binary is missing,
+and when any of those tests is skipped. To run the same
+tests locally, put `valkey-server` or `redis-server` on `PATH`, or name one in `HOBO_VALKEY_SERVER_BIN`.
