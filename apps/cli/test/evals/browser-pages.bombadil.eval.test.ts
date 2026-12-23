@@ -346,17 +346,19 @@ describe.skipIf(!runnable)(
 			try {
 				const outcome = await app.callTool(
 					"capture_secret",
-					{ name: INFISICAL_CLI_SESSION, channel: "loopback-page" },
-					{ apps: false, formElicitation: false, urlElicitation: false },
+					{ name: INFISICAL_CLI_SESSION },
+					{ apps: false, formElicitation: false, urlElicitation: true },
 				);
-				const url = z
+				const [{ url }] = z
 					.object({
-						kind: z.literal("result"),
-						result: z.object({
-							structuredContent: z.object({ url: z.string().url() }),
+						kind: z.literal("error"),
+						error: z.object({
+							data: z.object({
+								elicitations: z.tuple([z.object({ url: z.string().url() })]),
+							}),
 						}),
 					})
-					.parse(outcome).result.structuredContent.url;
+					.parse(outcome).error.data.elicitations;
 				const run = await explore(url, "secret-capture.spec.ts");
 				expect(run.violated, run.said).toEqual([]);
 				expect(run.code, run.said).toBe(0);

@@ -4,6 +4,7 @@ import {
 	mkdir,
 	mkdtemp,
 	readFile,
+	rename,
 	rm,
 	stat,
 	writeFile,
@@ -20,6 +21,7 @@ import { initBareMetalYard } from "../src/bare-metal-yard.js";
 import { isJsonObject } from "../src/json.js";
 import {
 	readLocalDeployment,
+	recordLocalDeployment,
 	startLocalDeployment,
 } from "../src/local-deployment.js";
 import { localUpDiagnostic } from "./support/local-up-diagnostic.js";
@@ -208,10 +210,21 @@ return new Response("application unavailable", {status: 503});
 					}),
 				).rejects.toThrow(`different placement bindings (${binding})`);
 			}
-			expect(
-				(await fetch(`${receipt.controlUrl}/shutdown`, { method: "POST" }))
-					.status,
-			).toBe(401);
+			for (const [method, path] of [
+				["GET", ""],
+				["POST", "/shutdown"],
+			] as const)
+				for (const headers of [
+					undefined,
+					{ authorization: `Bearer ${"0".repeat(privateToken.length)}` },
+				]) {
+					const denied = await fetch(`${receipt.controlUrl}${path}`, {
+						method,
+						...(headers && { headers }),
+					});
+					expect(denied.status).toBe(401);
+					expect(await denied.text()).toBe("");
+				}
 			expect((await fetch(url)).status).toBe(200);
 
 			const source = join(project, "src/bindle.mjs");
@@ -241,6 +254,31 @@ return new Response("application unavailable", {status: 503});
 				pid: updated.data.pid,
 				reused: true,
 			});
+			const history = join(project, ".hobo/local-deployment-events");
+			const running = JSON.parse(
+				await readFile(join(project, ".hobo/local-deployment.json"), "utf8"),
+			);
+			const authorization = `Bearer ${await readFile(join(project, ".hobo/local-deployment.token"), "utf8")}`;
+			await rename(history, `${history}.kept`);
+			await writeFile(history, "");
+			const interrupted = await fetch(`${running.controlUrl}/shutdown`, {
+				method: "POST",
+				headers: { authorization },
+			});
+			expect(interrupted.status).toBe(500);
+			expect(
+				(await fetch(running.controlUrl, { headers: { authorization } }))
+					.status,
+			).toBe(404);
+			await rm(history);
+			await rename(`${history}.kept`, history);
+			const unfinished = await readLocalDeployment(project);
+			if (!unfinished) throw new Error("Expected the unfinished stop receipt");
+			await recordLocalDeployment(
+				unfinished,
+				"deployment.LocalStopped",
+				"down",
+			);
 			expect(await command(["down"])).toMatchObject({
 				ok: true,
 				status: "destroyed",
@@ -302,20 +340,26 @@ return new Response("application unavailable", {status: 503});
 			}
 			expect(up).toMatchObject({
 				ok: true,
-				data: { persistent: true, expiresAt: expect.any(String) },
+				data: {
+					persistent: true,
+					expiresAt: expect.any(String),
+					probe: { status: 200 },
+				},
 			});
-			expect((await fetch(up.data.primaryUrl)).status).toBe(200);
 			const deadline = Date.now() + 15_000;
 			let running = true;
 			while (running && Date.now() < deadline) {
 				await new Promise((resolve) => setTimeout(resolve, 200));
 				try {
-					await fetch(up.data.primaryUrl, { signal: AbortSignal.timeout(500) });
+					await fetch(up.data.primaryUrl, {
+						signal: AbortSignal.timeout(5_000),
+					});
 				} catch {
 					running = false;
 				}
 			}
 			expect(running).toBe(false);
+			expect(Date.now()).toBeGreaterThanOrEqual(Date.parse(up.data.expiresAt));
 			while (Date.now() < deadline) {
 				try {
 					await readFile(join(project, ".hobo/local-deployment.json"));

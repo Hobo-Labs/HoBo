@@ -20,7 +20,7 @@
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/core": "workspace:*",
-		"sigstore": "5.0.1"
+		"sigstore": "5.0.3"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",
