@@ -6,6 +6,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import { Kysely, sql } from "kysely";
 import pg from "pg";
 import {
 	afterAll,
@@ -98,6 +99,52 @@ const signOut = (cookie: string) =>
 		return response.status;
 	});
 
+async function stallingProxy() {
+	const target = new URL(LIVE_URL ?? "");
+	const sockets: Socket[] = [];
+	const stalled = new Set<Socket>();
+	const server = createServer((inbound) => {
+		const outbound = connect(Number(target.port || 5432), target.hostname);
+		for (const [from, to] of [
+			[inbound, outbound],
+			[outbound, inbound],
+		] as const) {
+			sockets.push(from);
+			from.on("error", () => {});
+			from.on("close", () => to.destroy());
+			from.pipe(to);
+		}
+	});
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const address = server.address();
+	if (address === null || !(address instanceof Object)) {
+		throw new Error("proxy has no port");
+	}
+	const url = new URL(target);
+	url.hostname = "127.0.0.1";
+	url.port = String(address.port);
+	return {
+		url: url.toString(),
+		stall() {
+			for (const socket of sockets) {
+				socket.unpipe();
+				socket.pause();
+				stalled.add(socket);
+			}
+		},
+		resume() {
+			for (const [index, socket] of sockets.entries()) {
+				const peer = sockets[index % 2 === 0 ? index + 1 : index - 1];
+				if (stalled.has(socket) && peer !== undefined) socket.pipe(peer);
+			}
+		},
+		async close() {
+			for (const socket of sockets) socket.destroy();
+			await new Promise((resolve) => server.close(resolve));
+		},
+	};
+}
+
 const verify = (database: ReturnType<typeof databaseLayer>) =>
 	Effect.runPromiseExit(
 		verifyHoboBetterAuthSchema().pipe(
@@ -123,6 +170,14 @@ describe("createPostgresBetterAuthDatabaseLayer", () => {
 		const report = JSON.stringify(outcome);
 		expect(report).toContain("127.0.0.1:1");
 		expect(report).not.toContain("synthetic-password");
+	});
+
+	it("refuses a remote URL that does not mention TLS", async () => {
+		const outcome = await verify(
+			databaseLayer("public", "postgresql://user:synthetic@db.example/auth"),
+		);
+		expect(String(outcome)).toContain("does not say whether to use TLS");
+		expect(String(outcome)).not.toContain("synthetic@");
 	});
 
 	it.each([
@@ -151,8 +206,16 @@ describe.skipIf(!LIVE_URL)(
 		let admin: pg.Pool;
 		let schema: string;
 
+		const proxiedLayer = (url: string) =>
+			createPostgresBetterAuthDatabaseLayer({
+				connectionString: Redacted.make(url),
+				schema,
+				connectTimeoutMs: 500,
+				queryTimeoutMs: 500,
+			});
+
 		beforeAll(() => {
-			admin = new pg.Pool({ connectionString: LIVE_URL, max: 1 });
+			admin = new pg.Pool({ connectionString: LIVE_URL, max: 2 });
 		});
 
 		afterAll(() => admin?.end());
@@ -247,47 +310,110 @@ describe.skipIf(!LIVE_URL)(
 			);
 		});
 
-		it("answers 503 and still shuts down when the server goes silent", async () => {
-			const target = new URL(LIVE_URL ?? "");
-			const sockets: Socket[] = [];
-			let silent = false;
-			const proxy = createServer((inbound) => {
-				const outbound = connect(Number(target.port), target.hostname);
-				sockets.push(inbound, outbound);
-				inbound.on("error", () => {});
-				outbound.on("error", () => {});
-				inbound.on("data", (data) => silent || outbound.write(data));
-				outbound.on("data", (data) => silent || inbound.write(data));
-			});
-			await new Promise<void>((resolve) =>
-				proxy.listen(0, "127.0.0.1", resolve),
-			);
-			const address = proxy.address();
-			if (address === null || !(address instanceof Object)) {
-				throw new Error("proxy has no port");
+		it("answers 503 to a silent server, then recovers on a new connection", async () => {
+			const proxy = await stallingProxy();
+			try {
+				await onBox(
+					proxiedLayer(proxy.url),
+					Effect.gen(function* () {
+						const cookie = yield* signUp;
+						proxy.stall();
+						expect((yield* me(cookie)).status).toBe(503);
+						expect((yield* me(cookie)).status).toBe(200);
+					}),
+				);
+			} finally {
+				await proxy.close();
 			}
-			const url = new URL(target);
-			url.hostname = "127.0.0.1";
-			url.port = String(address.port);
+		}, 15_000);
+
+		it("does not reuse a connection whose delayed begin arrives later", async () => {
+			const proxy = await stallingProxy();
+			try {
+				await Effect.runPromise(
+					Effect.gen(function* () {
+						const { runtime } = yield* Database;
+						const input = yield* runtime;
+						if (!("dialect" in input)) throw new Error("no dialect");
+						const db = new Kysely<Record<string, never>>({
+							dialect: input.dialect,
+						});
+						yield* Effect.promise(async () => {
+							await sql`SELECT 1`.execute(db);
+							proxy.stall();
+							await expect(
+								db.transaction().execute((tx) => sql`SELECT 1`.execute(tx)),
+							).rejects.toThrow();
+							proxy.resume();
+							await sql`CREATE TABLE "written" ("id" integer)`.execute(db);
+							const seen = await admin.query("SELECT to_regclass($1) AS name", [
+								`${pg.escapeIdentifier(schema)}.written`,
+							]);
+							expect(seen.rows[0].name).not.toBeNull();
+						});
+					}).pipe(
+						Effect.scoped,
+						Effect.provide(
+							Layer.mergeAll(proxiedLayer(proxy.url), RuntimeContext.phantom),
+						),
+					),
+				);
+			} finally {
+				await proxy.close();
+			}
+		}, 15_000);
+
+		it("does not report a sign-out that left the session working", async () => {
+			const locker = await admin.connect();
 			try {
 				await onBox(
 					createPostgresBetterAuthDatabaseLayer({
-						connectionString: Redacted.make(url.toString()),
+						connectionString: Redacted.make(LIVE_URL ?? ""),
 						schema,
-						connectTimeoutMs: 500,
 						queryTimeoutMs: 500,
 					}),
 					Effect.gen(function* () {
 						const cookie = yield* signUp;
-						silent = true;
-						expect((yield* me(cookie)).status).toBe(503);
+						yield* Effect.promise(async () => {
+							await locker.query("BEGIN");
+							await locker.query(
+								`SELECT 1 FROM ${pg.escapeIdentifier(schema)}."session" FOR UPDATE`,
+							);
+						});
+						expect(yield* signOut(cookie)).toBe(503);
+						yield* Effect.promise(() => locker.query("ROLLBACK"));
+						expect(yield* signOut(cookie)).toBe(200);
+						expect((yield* me(cookie)).status).toBe(401);
 					}),
 				);
 			} finally {
-				for (const socket of sockets) socket.destroy();
-				await new Promise((resolve) => proxy.close(resolve));
+				locker.release(true);
 			}
-		}, 15_000);
+		});
+
+		it("lets a migration outlast the query limit", async () => {
+			await Effect.runPromise(
+				Effect.gen(function* () {
+					const { migrate } = yield* Database;
+					if (migrate === undefined) throw new Error("no connection");
+					const pool = yield* yield* migrate.connect;
+					if (!(pool instanceof pg.Pool)) throw new Error("not a pool");
+					yield* Effect.promise(() => pool.query("SELECT pg_sleep(0.6)"));
+				}).pipe(
+					Effect.scoped,
+					Effect.provide(
+						Layer.mergeAll(
+							createPostgresBetterAuthDatabaseLayer({
+								connectionString: Redacted.make(LIVE_URL ?? ""),
+								schema,
+								queryTimeoutMs: 200,
+							}),
+							RuntimeContext.phantom,
+						),
+					),
+				),
+			);
+		});
 
 		it("answers 503 while the store refuses its queries", async () => {
 			await onBox(

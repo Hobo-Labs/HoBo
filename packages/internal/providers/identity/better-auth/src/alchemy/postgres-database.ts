@@ -6,6 +6,11 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import {
+	PostgresDialect,
+	type PostgresPool,
+	type PostgresPoolClient,
+} from "kysely";
 import pg from "pg";
 
 export type PostgresBetterAuthDatabaseOptions = Readonly<{
@@ -16,6 +21,45 @@ export type PostgresBetterAuthDatabaseOptions = Readonly<{
 	readonly queryTimeoutMs?: number;
 }>;
 
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+function requireStatedTransport(connectionString: string): void {
+	const { host, ssl } = new pg.Client({ connectionString });
+	const local = host.startsWith("/") || LOOPBACK.has(host);
+	const stated =
+		URL.canParse(connectionString) &&
+		new URL(connectionString).searchParams.has("sslmode");
+	if (local || ssl || stated) return;
+	throw new Error(
+		`The PostgreSQL URL for ${host} does not say whether to use TLS. Add sslmode=verify-full, or sslmode=disable to send sessions unencrypted.`,
+	);
+}
+
+async function checkOut(pool: pg.Pool): Promise<PostgresPoolClient> {
+	const client = await pool.connect();
+	const query = client.query.bind(client);
+	let lost = false;
+	const leased: PostgresPoolClient = Object.create(client, {
+		query: {
+			value: async (sql: string, parameters: readonly unknown[]) => {
+				try {
+					return await query(sql, [...parameters]);
+				} catch (cause) {
+					lost ||= !(cause instanceof pg.DatabaseError);
+					throw cause;
+				}
+			},
+		},
+		release: {
+			value: (destroy?: boolean) =>
+				client.release(
+					destroy === true || lost || client.getTransactionStatus() !== "I",
+				),
+		},
+	});
+	return leased;
+}
+
 export function createPostgresBetterAuthDatabaseLayer(
 	options: PostgresBetterAuthDatabaseOptions,
 ): Layer.Layer<Database> {
@@ -23,61 +67,83 @@ export function createPostgresBetterAuthDatabaseLayer(
 	const searchPath = `"${schema.replaceAll('"', '""')}"`;
 	const connectTimeoutMs = options.connectTimeoutMs ?? 10_000;
 	const queryTimeoutMs = options.queryTimeoutMs ?? 15_000;
-	const openPool = Effect.acquireRelease(
-		Effect.sync(() => {
-			const pool = new pg.Pool({
-				connectionString: Redacted.value(options.connectionString),
-				max: options.maxConnections ?? 10,
-				connectionTimeoutMillis: connectTimeoutMs,
-				query_timeout: queryTimeoutMs,
-				keepAlive: true,
-				onConnect: async (client) => {
-					client.on("error", () => {});
-					await client.query(
-						"SELECT set_config('search_path', $1, false), set_config('statement_timeout', $2, false)",
-						[searchPath, String(queryTimeoutMs)],
-					);
-				},
-			});
-			pool.on("error", () => {});
-			return pool;
-		}),
-		(pool) =>
-			Effect.promise(() => pool.end()).pipe(
-				Effect.timeoutOption(connectTimeoutMs),
-				Effect.ignore,
-			),
-	);
+
+	const openPool = (limits: {
+		readonly max: number;
+		readonly queryTimeoutMs: number;
+	}) =>
+		Effect.acquireRelease(
+			Effect.sync(() => {
+				const connectionString = Redacted.value(options.connectionString);
+				requireStatedTransport(connectionString);
+				const pool = new pg.Pool({
+					connectionString,
+					max: limits.max,
+					connectionTimeoutMillis: connectTimeoutMs,
+					query_timeout: limits.queryTimeoutMs,
+					keepAlive: true,
+					onConnect: async (client) => {
+						client.on("error", () => {});
+						const timeout = String(limits.queryTimeoutMs);
+						await client.query(
+							"SELECT set_config('search_path', $1, false), set_config('statement_timeout', $2, false), set_config('idle_in_transaction_session_timeout', $2, false)",
+							[searchPath, timeout],
+						);
+					},
+				});
+				pool.on("error", () => {});
+				return pool;
+			}),
+			(pool) =>
+				Effect.promise(() => pool.end()).pipe(
+					Effect.timeoutOption(connectTimeoutMs),
+					Effect.ignore,
+				),
+		);
 
 	return Layer.effect(
 		Database,
 		Effect.gen(function* () {
-			const pool = yield* openPool;
+			const pool = yield* openPool({
+				max: options.maxConnections ?? 10,
+				queryTimeoutMs,
+			});
+			const serving: PostgresPool = {
+				options: {},
+				connect: () => checkOut(pool),
+				end: async () => {},
+			};
 			const { host, port, database } = new pg.Client({
 				connectionString: Redacted.value(options.connectionString),
 			});
-			const connect = Effect.tryPromise({
-				try: async () => {
-					const found = await pool.query(
-						"SELECT 1 WHERE current_schema() = $1",
-						[schema],
-					);
-					if (found.rowCount === 0) {
-						throw new Error(
-							`schema ${searchPath} does not exist, or this role may not use it`,
+			const connect = Effect.gen(function* () {
+				const migrating = yield* openPool({ max: 1, queryTimeoutMs: 0 });
+				return yield* Effect.tryPromise({
+					try: async () => {
+						const found = await migrating.query(
+							"SELECT 1 WHERE current_schema() = $1",
+							[schema],
 						);
-					}
-					return pool;
-				},
-				catch: (cause) =>
-					new BetterAuthMigrationError({
-						message: `Failed to open the PostgreSQL Better Auth database at ${host}:${port}`,
-						cause,
-					}),
+						if (found.rowCount === 0) {
+							throw new Error(
+								`schema ${searchPath} does not exist, or this role may not use it`,
+							);
+						}
+						return migrating;
+					},
+					catch: (cause) =>
+						new BetterAuthMigrationError({
+							message: `Failed to open the PostgreSQL Better Auth database at ${host}:${port}`,
+							cause,
+						}),
+				});
 			});
 			return {
 				provider: "postgres",
-				runtime: Effect.succeed(pool),
+				runtime: Effect.succeed({
+					dialect: new PostgresDialect({ pool: serving }),
+					type: "postgres",
+				}),
 				migrate: {
 					identity: {
 						driver: "pg",

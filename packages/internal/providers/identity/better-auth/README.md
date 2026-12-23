@@ -197,11 +197,18 @@ which the host reads from the owner's store, and an optional `schema`. It keeps
 one pool for the layer's lifetime and sets the schema when a connection opens,
 so use a direct or session-pooled URL, not a transaction pooler. It never
 creates the schema. Run the gated migration first. Queries and connection
-attempts are time-limited, so an unreachable database gives 503. The two
+attempts are time-limited, so an unreachable database gives 503. Migrations
+through this layer have no query limit. A URL for another host must state
+`sslmode`; use `verify-full`. The two
 `SecondaryStorage` layers here are local to one host, so
 `createHoboBetterAuthLayer` refuses them with PostgreSQL: Better Auth trusts
 that cache first, and a session signed out on one box would stay valid on
-another.
+another. Without a shared cache, Better Auth counts its sign-in rate limit
+separately in each box.
+
+`createHoboBetterAuthHttpApp` answers a sign-out with 503 if the session still
+works afterwards or cannot be checked. Better Auth itself reports success even
+when it fails to delete the session.
 
 `@hobo/identity-better-auth/alchemy` wraps `@alchemy.run/better-auth` with a
 Kysely dialect over the installed `@hobo/core/sqlite` provider (`node:sqlite` by default) (`createNodeSqliteBetterAuthDatabaseLayer`),

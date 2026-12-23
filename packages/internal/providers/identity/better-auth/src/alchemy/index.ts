@@ -422,7 +422,16 @@ export function createHoboBetterAuthHttpApp(options: {
 			pathname === auth.config.basePath ||
 			pathname.startsWith(`${auth.config.basePath}/`)
 		) {
-			return yield* auth.instance.fetch;
+			const response = yield* auth.instance.fetch;
+			if (pathname !== `${auth.config.basePath}/sign-out`) return response;
+			const remaining = yield* Effect.result(resolveHoboBetterAuthSession());
+			return remaining._tag === "Failure" &&
+				remaining.failure._tag === "HoboBetterAuthUnauthorized"
+				? response
+				: HttpServerResponse.jsonUnsafe(
+						{ error: "sign_out_unconfirmed", code: "AUTH_BACKEND_ERROR" },
+						{ status: 503 },
+					);
 		}
 		if (pathname === "/healthz") {
 			return HttpServerResponse.jsonUnsafe({ status: "ok" }, { status: 200 });
