@@ -20,7 +20,7 @@ export const VERCEL_DROP_CLASSIFICATION: DropClassification = Object.freeze({
 	accountRequiredToRetain: true,
 	directAnonymousDeployment: false,
 	rationale:
-		"A Drop deployment produces a project that must be claimed into a Vercel account to be kept or managed, and the CLI equivalent deploys through an existing login session. Publishing a URL without signing in first is not the same as owning infrastructure without an account.",
+		"Vercel documents temporary deployments without an account, through Drop in the browser and `vercel deploy --temporary` in the CLI. Each one expires unless a person claims the project into a Vercel account. HoBo ships no transport for either path, so it does not offer direct anonymous deployment to Vercel.",
 	sources: Object.freeze([
 		Object.freeze({
 			url: "https://vercel.com/docs/deployments/claim-deployments",

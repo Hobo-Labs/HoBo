@@ -56,3 +56,11 @@ it("completes a withResolvers promise after a real deadline", async () => {
 	pending.resolve();
 	expect(result).toBe("unknown");
 });
+
+declare const Promise: PromiseConstructor & {
+	withResolvers<T>(): {
+		promise: Promise<T>;
+		resolve(value: T): void;
+		reject(reason: Error): void;
+	};
+};

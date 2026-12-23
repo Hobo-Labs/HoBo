@@ -332,6 +332,10 @@ drain on SIGTERM. The Vercel host adds OAuth onboarding, the queue topics and
 the webhook and queued-job repair, all on its cache; the Node service does not
 have them.
 
+`pnpm --filter @hobo/ci-gh-actions bench:webhook-load` replays seeded webhook
+load against the Node service's intake and inbox. See
+[size agent capacity](../../../../../docs/ci/agent-capacity.md#event-ingestion-runs).
+
 ### The optional CI agent
 
 The Node service can run a second worker beside its tick: the
@@ -918,6 +922,13 @@ For an existing App reviewed for organization runner management, pass
 `organizationRunners: true` to `verifyStoredGithubApp`. This requires exactly
 `organization_self_hosted_runners: write` in addition to the manifest permissions.
 The default verifier and new App conversion reject that extra grant.
+A stored App may also hold `organization_administration: read` and
+`organization_plan: read` (`isOptionalGithubAppGrant`). GitHub requires the first
+for an organization's
+[billing usage](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps#organization-permissions-for-administration)
+and shows the organization's plan, which sets its included minutes, only with
+the second. The manifest asks for neither; an owner grants them so that budgets
+can use what GitHub billed. New App conversion rejects them, as it does any other extra.
 `test/github-app-manifest-validation.test.ts` checks the TypeScript option
 against signed requests. The Protobuf, CUE and Pact wire contracts are unchanged.
 

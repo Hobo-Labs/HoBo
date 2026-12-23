@@ -62,3 +62,11 @@ it("advances a fake clock past the deadline once the work has started", async ()
 	pending.resolve();
 	expect(await connecting).toBe("unknown");
 });
+
+declare const Promise: PromiseConstructor & {
+	withResolvers<T>(): {
+		promise: Promise<T>;
+		resolve(value: T): void;
+		reject(reason: Error): void;
+	};
+};

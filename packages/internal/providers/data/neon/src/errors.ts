@@ -18,6 +18,7 @@ export const PROVIDER_ERROR_CODES = [
 	"PROVIDER_CONTRACT_CHANGED",
 	"PROVIDER_OPERATION_AMBIGUOUS",
 	"PROVISIONING_CONFLICT",
+	"PRODUCT_RETIRING",
 	"LEASE_EXPIRED",
 	"CLAIM_EXPIRED",
 	"CLAIM_NOT_VERIFIED",
@@ -113,6 +114,13 @@ export class NeonProviderError extends Error {
 			detail: this.detail,
 		};
 	}
+}
+
+export function neonProductRetiring(): NeonProviderError {
+	return new NeonProviderError(
+		"PRODUCT_RETIRING",
+		"Neon is retiring neon.new. Choose neon.managed-postgres/v1 or another data.postgres/v1 product. Databases created earlier stay readable and claimable until they expire.",
+	);
 }
 
 export function isProviderError(value: Error): value is NeonProviderError {

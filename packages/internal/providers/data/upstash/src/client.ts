@@ -80,10 +80,7 @@ export type UpstashClientOptions = {
 export type UpstashClient = {
 	createDatabase(input: CreateDatabaseInput): Promise<CreateDatabaseOutcome>;
 	adoptDatabase(idempotencyKey: string): Promise<StartRedisDatabase>;
-	getMetrics(
-		metricsUrl: string,
-		databaseId: string,
-	): Promise<StartRedisMetrics>;
+	getMetrics(metricsUrl: string): Promise<StartRedisMetrics>;
 };
 
 const UUID_V4 =
@@ -133,6 +130,23 @@ export function createUpstashClient(
 	);
 	const retryBaseDelayMs = options.retryBaseDelayMs ?? 250;
 	const userAgent = options.userAgent ?? "hobo-provider-upstash/0.0.1";
+
+	async function inCustody<T>(run: () => Promise<T>): Promise<T> {
+		try {
+			return await run();
+		} catch (cause) {
+			if (cause instanceof UpstashProviderError) throw cause;
+			throw new UpstashProviderError(
+				"SECRET_CUSTODY_UNAVAILABLE",
+				"the private idempotency store did not complete the request",
+				{ cause: cause instanceof Error ? cause : new Error(String(cause)) },
+			);
+		}
+	}
+	const store: Pick<IdempotencyStore, "get" | "put"> = {
+		get: (key) => inCustody(() => options.store.get(key)),
+		put: (record) => inCustody(() => options.store.put(record)),
+	};
 
 	function postHeaders(idempotencyKey: string) {
 		return {
@@ -199,7 +213,7 @@ export function createUpstashClient(
 				);
 			try {
 				const database = await post(idempotencyKey);
-				await options.store.put({
+				await store.put({
 					key: idempotencyKey,
 					state: "created",
 					attemptedAtMs: options.clock(),
@@ -229,7 +243,7 @@ export function createUpstashClient(
 	): Promise<CreateDatabaseOutcome> {
 		assertIdempotencyKey(input.idempotencyKey);
 
-		const existing = await options.store.get(input.idempotencyKey);
+		const existing = await store.get(input.idempotencyKey);
 		if (existing !== undefined && existing.state !== "failed") {
 			return {
 				database: await adoptDatabase(input.idempotencyKey),
@@ -237,7 +251,7 @@ export function createUpstashClient(
 			};
 		}
 
-		await options.store.put({
+		await store.put({
 			key: input.idempotencyKey,
 			state: "in-flight",
 			attemptedAtMs: options.clock(),
@@ -253,7 +267,7 @@ export function createUpstashClient(
 			) {
 				throw cause;
 			}
-			await options.store.put({
+			await store.put({
 				key: input.idempotencyKey,
 				state: "failed",
 				attemptedAtMs: options.clock(),
@@ -261,7 +275,7 @@ export function createUpstashClient(
 			throw cause;
 		}
 
-		await options.store.put({
+		await store.put({
 			key: input.idempotencyKey,
 			state: "created",
 			attemptedAtMs: options.clock(),
@@ -270,24 +284,33 @@ export function createUpstashClient(
 		return { database, adopted: false };
 	}
 
-	async function getMetrics(
-		metricsUrl: string,
-		databaseId: string,
-	): Promise<StartRedisMetrics> {
-		const response = await transport.request({
-			method: "GET",
-			url: metricsUrl,
-			headers: { accept: "application/json", "user-agent": userAgent },
-			timeoutMs: policy.timeoutMs,
-			maxResponseBytes: policy.maxResponseBytes,
-		});
-		if (response.status === 200)
-			return parseStartRedisMetrics(response.body, databaseId);
+	async function getMetrics(metricsUrl: string): Promise<StartRedisMetrics> {
+		let response: Awaited<ReturnType<UpstashTransport["request"]>>;
+		try {
+			response = await transport.request({
+				method: "GET",
+				url: metricsUrl,
+				headers: { accept: "application/json", "user-agent": userAgent },
+				timeoutMs: policy.timeoutMs,
+				maxResponseBytes: policy.maxResponseBytes,
+			});
+		} catch (cause) {
+			if (cause instanceof UpstashProviderError) throw cause;
+			throw new UpstashProviderError(
+				"PROVIDER_OPERATION_AMBIGUOUS",
+				"the metrics request did not complete",
+				{
+					cause: cause instanceof Error ? cause : new Error(String(cause)),
+					detail: { method: "GET" },
+				},
+			);
+		}
+		if (response.status === 200) return parseStartRedisMetrics(response.body);
 		if (response.status === 404) {
 			throw new UpstashProviderError(
 				"LEASE_EXPIRED",
-				`the provider no longer knows about database ${databaseId}; an unclaimed temporary database is reaped at expiry`,
-				{ detail: { databaseId, status: 404 } },
+				"the provider no longer knows about this database; an unclaimed temporary database is reaped at expiry",
+				{ detail: { status: 404 } },
 			);
 		}
 		const retryAfter = retryAfterMs(response.headers, options.clock());
