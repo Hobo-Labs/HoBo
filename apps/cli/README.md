@@ -1844,6 +1844,9 @@ alone cannot establish exposure. Without that reader, preview and
 agent proposals fail closed. Human bearer grants remain user-only.
 Delegate an agent through a separately authenticated operator session.
 
+The MCP CD tool can also read a pipeline's promotion graph. See
+[Promotion graph over MCP](CD.md#promotion-graph-over-mcp).
+
 `test/cd-production-graph.test.ts` drives this controller review end to
 end: it prepares the review, dispatches and replays the first target, then
 advances the graph. The case alone takes about 10 s, the default limit, so the review setup

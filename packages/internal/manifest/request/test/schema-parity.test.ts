@@ -30,6 +30,7 @@ import {
 	CONTINUITY_GRADES,
 	CREATOR_AUTHORITIES_AFTER_CLAIM,
 	CREDENTIAL_CONTINUITY_GRADES,
+	INAPPLICABLE_CHECKS,
 	PROVIDER_CLASSES,
 	parseSelectionCandidate,
 	REALIZATION_KINDS,
@@ -57,7 +58,12 @@ const SELECTION_SOURCE = readRepoFile(SELECTION_SOURCE_PATH);
 const PROFILES_INDEX = readRepoFile(CAPABILITY_PROFILES_INDEX_PATH);
 const IDS_SOURCE = readRepoFile(IDS_SOURCE_PATH);
 
-const PARSED_BASE = parseSelectionCandidate(BASE_CANDIDATE);
+const PARSED_BASE = parseSelectionCandidate({
+	...BASE_CANDIDATE,
+	supportsExport: false,
+	migrationProfiles: [],
+	inapplicableChecks: { "portability.export-profile": "no-export-path" },
+});
 const RECORD = toSelectionCandidateRecord(PARSED_BASE);
 
 /** The six names that moved out of `@hobo/capability-profiles` into here. */
@@ -183,7 +189,7 @@ describe("the .proto and .cue describe the record this package emits", () => {
 		expect([...declared].sort()).toStrictEqual([...recordFields].sort());
 	});
 
-	it("marks exactly the optional field optional in both schemas", () => {
+	it("marks exactly the optional fields optional in both schemas", () => {
 		expect(PROTO).toContain("optional int64 evidence_expires_at_ms");
 		expect(CUE).toContain("evidence_expires_at_ms?:");
 		const optionalCueFields = [
@@ -191,7 +197,19 @@ describe("the .proto and .cue describe the record this package emits", () => {
 				/^\t(\w+)\?:/gmu,
 			),
 		].map((match) => match[1] as string);
-		expect(optionalCueFields).toStrictEqual(["evidence_expires_at_ms"]);
+		expect(optionalCueFields).toStrictEqual([
+			"evidence_expires_at_ms",
+			"inapplicable_checks",
+		]);
+	});
+
+	it("names the same excusable checks and reasons in the CUE definition", () => {
+		const declared = [
+			...sliceBlock(CUE, "#InapplicableChecks: {").matchAll(
+				/^\t"([^"]+)"\?:\s+"([^"]+)"$/gmu,
+			),
+		].map((match) => [match[1], match[2]]);
+		expect(declared).toStrictEqual(Object.entries(INAPPLICABLE_CHECKS));
 	});
 
 	it("keeps the CUE vocabularies aligned with the TypeScript ones", () => {
