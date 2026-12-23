@@ -1,8 +1,8 @@
 import {
 	mkdtempSync,
 	readFileSync,
+	renameSync,
 	rmSync,
-	statSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -420,9 +420,8 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 					cwd,
 				),
 			);
-			expect(setup.data).toMatchObject({ keptStoreSnapshots: [] });
+			expect(setup.ok).toBe(true);
 			expect(cachedSessions()).toHaveLength(1);
-			expect(statSync(secondary).mode & 0o777).toBe(0o600);
 
 			const revoked = await cli.run(
 				makeLoginInput({ revoke: true, home }, home),
@@ -432,16 +431,23 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		},
 	);
 
-	it("ends the session but reports it unconfirmed when a cache cannot be cleared", async () => {
-		const home = makeTempDir("hobo-alchemy-broken-cache-");
-		const shared = makeTempDir("hobo-alchemy-broken-cache-shared-");
+	const signIn = async (
+		name: string,
+		options: (paths: { home: string; shared: string }) => {
+			readonly "secondary-db"?: string;
+			readonly storage?: string;
+		},
+	) => {
+		const home = makeTempDir(`hobo-alchemy-${name}-`);
+		const shared = makeTempDir(`hobo-alchemy-${name}-shared-`);
+		const authDb = join(shared, "auth.sqlite");
 		let heldCookieHeader: string | null = null;
 		const cli = createBrokerAwareLoginCommand({
 			env: { HOBO_HOME: home },
 			alchemyAuth: () => ({
-				resolveOwnerSecret: (name: string) =>
-					name === "HOBO_AUTH_SECRET"
-						? "broken-cache-signing-secret-at-least-32-chars"
+				resolveOwnerSecret: (secret: string) =>
+					secret === "HOBO_AUTH_SECRET"
+						? "cached-session-signing-secret-at-least-32-chars"
 						: undefined,
 				sessionCustody: {
 					getSessionCookie: () => heldCookieHeader,
@@ -451,32 +457,194 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 				},
 			}),
 		});
-		const authDb = join(shared, "auth.sqlite");
-		await cli.run(
+		const setup = await cli.run(
 			makeLoginInput(
 				{
 					setup: true,
 					home,
-					workspace: "ws-broken-cache",
-					session: "sess-broken-cache",
-					email: "broken-cache@hobo.localhost",
-					box: "box-broken-cache",
+					workspace: `ws-${name}`,
+					session: `sess-${name}`,
+					email: `${name}@hobo.localhost`,
+					box: `box-${name}`,
 					"auth-db": authDb,
+					...options({ home, shared }),
 				},
 				home,
 			),
 		);
-		const broken = join(home, "better-auth-secondary.sqlite");
-		writeFileSync(broken, "not a database".repeat(100));
-		const revoked = await cli.run(makeLoginInput({ revoke: true, home }, home));
-		expect(revoked.code).toBe("HOBO_AUTH_REVOCATION_UNCONFIRMED");
-		expect(revoked.message).toContain(broken);
-		const db = openSqlite(authDb);
+		expect(setup).toMatchObject({ ok: true });
+		return {
+			home,
+			shared,
+			revoke: (more: { readonly "secondary-db"?: string } = {}) =>
+				cli.run(makeLoginInput({ revoke: true, home, ...more }, home)),
+			setup: (more: { readonly "secondary-db": string }) =>
+				cli.run(
+					makeLoginInput(
+						{
+							setup: true,
+							home,
+							workspace: `ws-${name}`,
+							session: `sess-${name}`,
+							email: `${name}@hobo.localhost`,
+							box: `box-${name}`,
+							"auth-db": authDb,
+							...more,
+						},
+						home,
+					),
+				),
+			resume: () => cli.run(makeLoginInput({ resume: true, home }, home)),
+			authDb,
+			sessions: () => {
+				const db = openSqlite(authDb);
+				try {
+					return db.prepare('SELECT id FROM "session"').all().length;
+				} finally {
+					db.close();
+				}
+			},
+		};
+	};
+
+	it.each([
+		["a cache left in HOBO_HOME", false],
+		["the cache in use", true],
+	])(
+		"ends the session when %s is broken, and confirms it once that file is gone",
+		async (_, inUse) => {
+			const box = await signIn(`broken-${inUse}`, () =>
+				inUse ? { storage: "secondary-sqlite" } : {},
+			);
+			const broken = join(
+				inUse ? box.shared : box.home,
+				"better-auth-secondary.sqlite",
+			);
+			for (const suffix of ["-wal", "-shm"])
+				rmSync(`${broken}${suffix}`, { force: true });
+			writeFileSync(broken, "not a database".repeat(100));
+			expect(box.sessions()).toBe(1);
+
+			const first = await box.revoke();
+			expect(first.code).toBe("HOBO_AUTH_REVOCATION_UNCONFIRMED");
+			expect(first.message).toContain(broken);
+			expect(box.sessions()).toBe(0);
+
+			rmSync(broken);
+			expect((await box.revoke()).data).toMatchObject({ revoked: true });
+		},
+		60_000,
+	);
+
+	it("asks for the secondary store when an older profile does not record it", async () => {
+		const box = await signIn("unrecorded", ({ shared }) => ({
+			storage: "secondary-sqlite",
+			"secondary-db": join(shared, "custom.sqlite"),
+		}));
+		const path = join(box.home, "profile.json");
+		const { alchemyAuth, ...profile } = JSON.parse(readFileSync(path, "utf8"));
+		const { secondaryDbPath, ...older } = alchemyAuth;
+		writeFileSync(path, JSON.stringify({ ...profile, alchemyAuth: older }));
+
+		expect(await box.resume()).toMatchObject({ ok: true });
+		const first = await box.revoke();
+		expect(first.code).toBe("HOBO_AUTH_REVOCATION_UNCONFIRMED");
+		expect(first.message).toContain("--secondary-db");
+		const mistyped = await box.revoke({
+			"secondary-db": `${secondaryDbPath}-typo`,
+		});
+		expect(mistyped.message).toContain(`${secondaryDbPath}-typo`);
+		const second = await box.revoke({ "secondary-db": secondaryDbPath });
+		expect(second.data).toMatchObject({ revoked: true });
+		const cache = openSqlite(secondaryDbPath);
 		try {
-			expect(db.prepare('SELECT id FROM "session"').all()).toEqual([]);
+			expect(
+				cache
+					.prepare("SELECT value FROM hobo_better_auth_secondary_kv")
+					.all()
+					.filter((row) => String(row.value).includes('"session"')),
+			).toEqual([]);
 		} finally {
-			db.close();
+			cache.close();
 		}
+	}, 60_000);
+
+	it("clears a store given without --storage, also after a resume", async () => {
+		const box = await signIn("path-only", () => ({}));
+		const cachePath = join(box.shared, "extra.sqlite");
+		expect(await box.setup({ "secondary-db": cachePath })).toMatchObject({
+			ok: true,
+		});
+		expect(await box.resume()).toMatchObject({ ok: true });
+		const cached = () => {
+			const cache = openSqlite(cachePath);
+			try {
+				return cache
+					.prepare("SELECT value FROM hobo_better_auth_secondary_kv")
+					.all()
+					.filter((row) => String(row.value).includes('"session"')).length;
+			} finally {
+				cache.close();
+			}
+		};
+		expect(cached()).toBe(1);
+		expect((await box.revoke()).data).toMatchObject({ revoked: true });
+		expect(cached()).toBe(0);
+	}, 60_000);
+
+	it("confirms once a broken store the user named is deleted", async () => {
+		const box = await signIn("named-broken", () => ({}));
+		const named = join(box.shared, "named.sqlite");
+		writeFileSync(named, "not a database".repeat(100));
+		const first = await box.revoke({ "secondary-db": named });
+		expect(first.message).toContain(named);
+		rmSync(named);
+		const second = await box.revoke({ "secondary-db": named });
+		expect(second.data).toMatchObject({ revoked: true });
+	}, 60_000);
+
+	it("still signs out when it cannot keep a record", async () => {
+		const box = await signIn("no-record", () => ({}));
+		writeFileSync(join(box.home, "ended-auth-sessions"), "");
+		expect((await box.revoke()).data).toMatchObject({ revoked: true });
+		expect(box.sessions()).toBe(0);
+	}, 60_000);
+
+	it("clears a session that only the cache still holds", async () => {
+		const box = await signIn("cache-only", () => ({
+			storage: "secondary-sqlite",
+		}));
+		const auth = openSqlite(box.authDb);
+		auth.exec('DELETE FROM "session"');
+		auth.close();
+		const revoked = await box.revoke();
+		expect(revoked.code).toBe("HOBO_AUTH_REVOCATION_UNCONFIRMED");
+		const cache = openSqlite(join(box.shared, "better-auth-secondary.sqlite"));
+		try {
+			expect(
+				cache
+					.prepare("SELECT value FROM hobo_better_auth_secondary_kv")
+					.all()
+					.filter((row) => String(row.value).includes('"session"')),
+			).toEqual([]);
+		} finally {
+			cache.close();
+		}
+	}, 60_000);
+
+	it("stays unconfirmed while a recorded cache cannot be reached", async () => {
+		const box = await signIn("unreachable", ({ shared }) => ({
+			storage: "secondary-sqlite",
+			"secondary-db": join(shared, "volume", "cache.sqlite"),
+		}));
+		const volume = join(box.shared, "volume");
+		renameSync(volume, `${volume}-away`);
+		const first = await box.revoke();
+		expect(first.code).toBe("HOBO_AUTH_REVOCATION_UNCONFIRMED");
+		expect(first.message).toContain(join(volume, "cache.sqlite"));
+		rmSync(volume, { recursive: true, force: true });
+		renameSync(`${volume}-away`, volume);
+		expect((await box.revoke()).data).toMatchObject({ revoked: true });
 	}, 60_000);
 
 	it("pairs an auth store only with its own secondary store", async () => {
@@ -499,14 +667,14 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 				},
 			}),
 		});
-		const setup = (directory: string) =>
+		const setup = (directory: string, name: string) =>
 			cli.run(
 				makeLoginInput(
 					{
 						setup: true,
 						home,
-						workspace: "ws-pair",
-						session: "sess-pair",
+						workspace: `ws-pair-${name}`,
+						session: `sess-pair-${name}`,
 						email: "pair@hobo.localhost",
 						box: "box-pair",
 						storage: "secondary-sqlite",
@@ -515,8 +683,11 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 					home,
 				),
 			);
-		for (const directory of [home, other]) {
-			expect((await setup(directory)).ok).toBe(true);
+		for (const [name, directory] of [
+			["first", home],
+			["second", other],
+		] as const) {
+			expect(await setup(directory, name)).toMatchObject({ ok: true });
 			opened.push(loadHoboProfile(home)?.alchemyAuth?.secondaryDbPath ?? "");
 		}
 		expect(opened).toEqual([

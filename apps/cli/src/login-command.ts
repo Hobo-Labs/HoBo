@@ -293,7 +293,6 @@ async function runAlchemyAuthLoginLane(
 				: undefined),
 			...(reason !== undefined ? { reason } : undefined),
 			...(stage !== undefined ? { stage } : undefined),
-			...(storageKind !== undefined ? { storageKind } : undefined),
 			...(sessionId !== undefined ? { sessionId } : undefined),
 			...(workspaceId !== undefined ? { workspaceId } : undefined),
 			...(ownerPrincipalId !== undefined ? { ownerPrincipalId } : undefined),
