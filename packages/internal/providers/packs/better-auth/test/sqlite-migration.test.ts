@@ -274,7 +274,9 @@ describe("planBetterAuthSqliteMigration", () => {
 				},
 				{ storeId: "store-1" },
 			),
-		).toThrow(/SQLite cannot apply step widen-column on user\.image/u);
+		).toThrow(
+			/does not apply step widen-column on user\.image to SQLite in place/u,
+		);
 	});
 
 	it("refuses a store whose column types the pack does not own", async () => {
