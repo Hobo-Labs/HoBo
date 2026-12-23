@@ -551,3 +551,307 @@ it("blocks every unresolved Compose reference with an instruction and no value",
 		expect(instruction).toMatch(/before apply|inspect again/u);
 	expect(output).not.toContain("fixture-private-value");
 });
+
+const inspectExport = (source: string, document: JsonObject) =>
+	inspectTwice(
+		checkoutWith({ "export.json": JSON.stringify({ source, ...document }) }),
+		"file=export.json",
+		`source=${source}`,
+	);
+
+async function refusal(document: JsonObject, ...args: string[]) {
+	const root = checkoutWith({ "export.json": JSON.stringify(document) });
+	const before = checksums(root);
+	const { exitCode, stdout } = await runImportInspection([
+		"import",
+		"inspect",
+		"file=export.json",
+		...args,
+		"--cwd",
+		root,
+		"--json",
+	]);
+	expect(exitCode).not.toBe(0);
+	expect(checksums(root)).toEqual(before);
+	return JSON.parse(stdout);
+}
+
+const orderedIds = (data: {
+	plan: { dependencyOrder: { id: string }[] };
+}): string[] => data.plan.dependencyOrder.map(({ id }) => id);
+
+it("orders a Railway project by its mounts and dependencies", async () => {
+	const { data, inventory, blockers, output } = await inspectExport("railway", {
+		services: ["api", "web"],
+		databases: ["postgres"],
+		volumes: ["orphan", "store"],
+		environmentNames: ["SESSION_KEY"],
+		domains: ["app.example.com"],
+		mounts: { "database/postgres": ["store"], "service/web": ["uploads"] },
+		dependencies: {
+			"service/api": ["service/web", "database/postgres"],
+			"service/web": ["service/mailer"],
+		},
+		sealedValues: { SESSION_KEY: "fixture-private-value" },
+	});
+	expect(data.plan).toMatchObject({
+		id: "railway-migration-review",
+		dnsOwner: "unverified",
+		dataTransfer: expect.stringMatching(/Owner-managed/u),
+		abort: expect.stringMatching(/\S/u),
+	});
+	expect(data.plan.dependencyOrder).toEqual([
+		{ id: "secret/SESSION_KEY", after: [] },
+		{ id: "volume/orphan", after: [] },
+		{ id: "volume/store", after: [] },
+		{ id: "volume/uploads", after: [] },
+		{ id: "database/postgres", after: ["volume/store"] },
+		{ id: "service/mailer", after: [] },
+		{ id: "service/web", after: ["service/mailer", "volume/uploads"] },
+		{ id: "service/api", after: ["database/postgres", "service/web"] },
+		{ id: "hostname/app.example.com", after: [] },
+	]);
+	expect(inventory).toMatchObject({
+		"volume/store": "volume move-separately",
+		"volume/uploads": "volume unsupported",
+	});
+	expect(Object.keys(blockers)).toEqual([
+		"secret/SESSION_KEY",
+		"service/mailer",
+		"volume/uploads",
+	]);
+	expect(
+		data.entries.find(({ id }: { id: string }) => id === "volume/orphan"),
+	).toMatchObject({ reason: expect.stringMatching(/^No service mount/u) });
+	expect(data.plan.steps.join(" ")).toContain("railway volume files");
+	expect(output).not.toContain("fixture-private-value");
+});
+
+it("orders a Vercel project after its external database", async () => {
+	const { data, blockers } = await inspectExport("vercel", {
+		services: ["web"],
+		functions: ["search"],
+		databases: ["external-db"],
+		dependencies: {
+			"service/web": ["function/search"],
+			"function/search": ["database/external-db"],
+		},
+	});
+	expect(orderedIds(data)).toEqual([
+		"database/external-db",
+		"function/search",
+		"service/web",
+	]);
+	expect(Object.keys(blockers)).toEqual(["function/search"]);
+	expect(data.plan.steps.join(" ")).toContain("vercel integration list");
+	expect(data.downtime).toBe("unknown");
+	expect(data.plan.downtimeAssumptions).toEqual([
+		expect.stringMatching(/^No duration is estimated/u),
+		expect.stringMatching(/only answers requests/u),
+		expect.stringMatching(/^Writes stop .*database\/external-db\.$/u),
+		expect.stringMatching(/no job runs twice/u),
+	]);
+});
+
+it("orders Compose services after what they depend on", async () => {
+	const { data } = await inspectCompose({
+		services: {
+			app: {
+				hostname: "app.example.com",
+				depends_on: {
+					worker: { condition: "service_started", required: false },
+					absent: { condition: "service_started", required: false },
+				},
+			},
+			worker: { depends_on: ["db"], secrets: ["session"] },
+			db: {
+				image: "postgres:18",
+				volumes: [{ type: "volume", source: "data" }],
+			},
+		},
+		volumes: { data: {} },
+		secrets: { session: { file: "session.txt" } },
+	});
+	expect(data.source).toBe("compose");
+	expect(data.plan.dependencyOrder).toEqual([
+		{ id: "secret/session", after: [] },
+		{ id: "volume/data", after: [] },
+		{ id: "service/db", after: ["volume/data"] },
+		{ id: "service/worker", after: ["secret/session", "service/db"] },
+		{ id: "service/app", after: ["service/worker"] },
+		{ id: "hostname/app.example.com", after: ["service/app"] },
+	]);
+});
+
+it.each([
+	{
+		args: [],
+		document: {
+			services: {
+				web: { depends_on: ["api"] },
+				api: { depends_on: ["queue"] },
+				queue: { links: ["api"] },
+			},
+		},
+		cycle: "service/api -> service/queue -> service/api",
+	},
+	{
+		args: ["source=railway"],
+		document: {
+			source: "railway",
+			services: ["web"],
+			dependencies: { "service/web": ["service/web"] },
+		},
+		cycle: "service/web -> service/web",
+	},
+])("refuses the dependency loop $cycle", async ({ args, document, cycle }) => {
+	const result = await refusal(document as JsonObject, ...args);
+	expect(result.code).toBe("HOBO_IMPORT_DEPENDENCY_CYCLE");
+	expect(result.message).toContain(cycle);
+});
+
+it.each([
+	{ mounts: { web: ["store"] } },
+	{ mounts: { "service/web": "store" } },
+	{ mounts: { "service/web": ["../store"] } },
+	{ dependencies: { "service/web": ["volume/store"] } },
+	{ dependencies: ["service/web"] },
+])("refuses malformed provider relations %j", async (relation) => {
+	const result = await refusal(
+		{
+			source: "railway",
+			services: ["web"],
+			volumes: ["store"],
+			...relation,
+		} as JsonObject,
+		"source=railway",
+	);
+	expect(result.code).toBe("HOBO_IMPORT_INVENTORY_INVALID");
+});
+
+it("recognizes a Coolify project and blocks what only Coolify supplies", async () => {
+	const { data, inventory, blockers, output } = await inspectCompose({
+		services: {
+			app: {
+				labels: {
+					"coolify.managed": "true",
+					"coolify.applicationUuid": "fixture-private-value",
+					"coolify.future": "fixture-private-value",
+					caddy_0: "https://app.example.com:443/path, http://www.example.com",
+				},
+				networks: { coolify: null },
+				environment: {
+					SERVICE_FQDN_APP_3000: null,
+					SERVICE_PASSWORD_64_DB: "",
+					SERVICE_USER_DB: "fixture-private-value",
+					COOLIFY_BRANCH: "fixture-private-value",
+					REGION: "{{team.REGION}}",
+				},
+				volumes: [
+					{
+						type: "bind",
+						source: "/data/coolify/applications/fixture-private-value/srv",
+						target: "/srv",
+					},
+				],
+			},
+			db: {
+				image: "postgres:18",
+				volumes: [{ type: "volume", source: "data" }],
+			},
+		},
+		networks: { coolify: { external: true } },
+		volumes: { data: {} },
+	});
+	expect(data.source).toBe("coolify");
+	expect(data.plan.id).toBe("coolify-migration-review");
+	expect(data.plan.steps.join(" ")).toContain("/data/coolify");
+	expect(inventory).toEqual({
+		"host-folder/app": "volume unsupported",
+		"hostname/app.example.com": "hostname adopt",
+		"hostname/www.example.com": "hostname adopt",
+		"network/coolify": "network unsupported",
+		"platform-label/coolify.future": "manifest unsupported",
+		"service/app": "web unsupported",
+		"service/db": "database move-separately",
+		"shared-variable/team.REGION": "variable-reference unsupported",
+		"variable/SERVICE_FQDN_APP_3000": "variable-reference unsupported",
+		"variable/SERVICE_PASSWORD_64_DB": "variable-reference unsupported",
+		"variable/SERVICE_USER_DB": "variable-reference unsupported",
+		"volume/data": "volume move-separately",
+	});
+	expect(blockers["network/coolify"]).toContain("Coolify supplies");
+	expect(blockers["variable/SERVICE_USER_DB"]).toContain("existing value");
+	expect(output).not.toContain("fixture-private-value");
+});
+
+it("recognizes a Dokploy project and blocks what only Dokploy supplies", async () => {
+	const { data, inventory, blockers, output } = await inspectCompose({
+		services: {
+			app: {
+				labels: [
+					"dokploy.project=fixture-private-value",
+					"traefik.http.routers.app.rule=Host(`app.example.com`)",
+					"traefik.http.routers.app.middlewares=redirect-to-https@file",
+				],
+				networks: ["dokploy-network"],
+				environment: { API_URL: "${{project.API_URL}}" },
+				volumes: [
+					{ type: "bind", source: "../files/config", target: "/config" },
+				],
+			},
+			admin: {
+				labels: [
+					"traefik.http.routers.admin.middlewares=redirect-to-https@file,team-only@file",
+				],
+			},
+		},
+		networks: { "dokploy-network": { external: true } },
+	});
+	expect(data.source).toBe("dokploy");
+	expect(data.plan.steps.join(" ")).toContain("../files");
+	expect(inventory).toEqual({
+		"host-folder/app": "volume unsupported",
+		"hostname/app.example.com": "hostname adopt",
+		"network/dokploy-network": "network unsupported",
+		"proxy-rule/admin": "manifest unsupported",
+		"service/admin": "worker recreate",
+		"service/app": "web unsupported",
+		"shared-variable/project.API_URL": "variable-reference unsupported",
+	});
+	expect(blockers["network/dokploy-network"]).toContain("Dokploy supplies");
+	expect(output).not.toContain("fixture-private-value");
+});
+
+it("keeps an ordinary Compose project that resembles Coolify as Compose", async () => {
+	const { data, inventory } = await inspectCompose({
+		services: {
+			web: {
+				environment: {
+					SERVICE_URL_API: "http://api:8080",
+					SERVICE_PASSWORD_HINT: "none",
+				},
+			},
+		},
+	});
+	expect(data.source).toBe("compose");
+	expect(inventory).toEqual({ "service/web": "worker recreate" });
+});
+
+it("prints the order, source steps and downtime assumptions", async () => {
+	const { stdout } = await runImportInspection([
+		"import",
+		"inspect",
+		"--cwd",
+		checkoutWith({
+			Dockerfile: "FROM scratch\nEXPOSE 8080\nVOLUME /data\n",
+			"vercel.json": '{"crons":[{"path":"/tick","schedule":"0 5 * * *"}]}',
+		}),
+	]);
+	expect(stdout).toMatch(
+		/1\. volume\/data\n {2}2\. service\/app \(after volume\/data\)\n {2}3\. scheduled-job\/tick \(after service\/app\)/u,
+	);
+	expect(stdout).toMatch(
+		/Steps for this checkout source:\n {2}1\. .*Downtime assumptions:\n {2}No duration/su,
+	);
+});

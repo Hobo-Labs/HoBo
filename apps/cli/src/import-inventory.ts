@@ -58,6 +58,7 @@ export function isDatabaseImage(image: string): boolean {
 
 export class Inventory {
 	readonly #entries = new Map<string, InventoryEntry>();
+	readonly #requirements = new Map<string, Set<string>>();
 
 	record(
 		id: string,
@@ -66,6 +67,19 @@ export class Inventory {
 		reason: string,
 	) {
 		this.#entries.set(id, { id, kind, disposition, reason });
+	}
+
+	has(id: string): boolean {
+		return this.#entries.has(id);
+	}
+
+	require(id: string, required: string) {
+		const found = this.#requirements.get(id) ?? new Set();
+		this.#requirements.set(id, found.add(required));
+	}
+
+	requirements(id: string): string[] {
+		return [...(this.#requirements.get(id) ?? [])];
 	}
 
 	entries(): InventoryEntry[] {

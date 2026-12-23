@@ -1,0 +1,116 @@
+import {
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "./json.js";
+
+export type ComposePlatform = "coolify" | "dokploy";
+
+const titles = { coolify: "Coolify", dokploy: "Dokploy" } as const;
+
+const managedLabels = {
+	coolify:
+		/^coolify\.(?:managed|version|type|name|resourceName|projectName|serviceName|environmentName|pullRequestId|applicationId|(?:application|service|database)Uuid|service\.sub(?:Uuid|Type|Name)|database\.subType)$/iu,
+	dokploy:
+		/^dokploy\.(?:(?:organization|project|environment|application)\.id|project|environment|application|service)$/iu,
+} as const;
+
+const platformNetworks = new Map<string, ComposePlatform>([
+	["coolify", "coolify"],
+	["coolify-overlay", "coolify"],
+	["dokploy-network", "dokploy"],
+]);
+
+const generatedCredential =
+	/^SERVICE_(?:USER|LOWERCASEUSER|PASSWORD|PASSWORDWITHSYMBOLS|BASE64|REALBASE64|HEX_(?:32|64|128)|SUPABASEANON|SUPABASESERVICE)_/u;
+const generatedAddress = /^SERVICE_(?:FQDN|URL)_/u;
+const coolifyOnlyVariable =
+	/^(?:COOLIFY_|SERVICE_(?:FQDN|LOWERCASEUSER|PASSWORD|PASSWORDWITHSYMBOLS|BASE64|REALBASE64|HEX_(?:32|64|128)|SUPABASEANON|SUPABASESERVICE)_)/u;
+
+export function labelPlatform(label: string): ComposePlatform | undefined {
+	return /^coolify\./iu.test(label)
+		? "coolify"
+		: /^dokploy\./iu.test(label)
+			? "dokploy"
+			: undefined;
+}
+
+export function unsupportedLabelReason(label: string): string | undefined {
+	const platform = labelPlatform(label);
+	return platform && !managedLabels[platform].test(label)
+		? `This review does not recognize this ${titles[platform]} label. Find out what it does, recreate that behavior at the destination and remove the label, then export and inspect again.`
+		: undefined;
+}
+
+export function networkPlatform(
+	name: string,
+	declaration: JsonObject,
+): ComposePlatform | undefined {
+	return platformNetworks.get(
+		isJsonString(declaration.name) ? declaration.name : name,
+	);
+}
+
+export function networkReason(platform: ComposePlatform): string {
+	return `${titles[platform]} supplies this network and its proxy on the source server. Replace it with a network and route at the destination before apply.`;
+}
+
+export function mountPlatform(
+	mounts: readonly JsonValue[],
+): ComposePlatform | undefined {
+	for (const mount of mounts) {
+		const source = isJsonObject(mount)
+			? mount.source
+			: isJsonString(mount)
+				? mount.split(":")[0]
+				: undefined;
+		if (
+			isJsonObject(mount) &&
+			(Object.hasOwn(mount, "is_directory") ||
+				Object.hasOwn(mount, "isDirectory"))
+		)
+			return "coolify";
+		if (!isJsonString(source)) continue;
+		if (source.startsWith("/data/coolify/")) return "coolify";
+		if (/^(?:\/etc\/dokploy|\.\.\/files)(?:\/|$)/u.test(source))
+			return "dokploy";
+	}
+	return undefined;
+}
+
+export function hostFolderReason(platform: ComposePlatform): string {
+	return `${titles[platform]} keeps files for this service in a folder on the source server. An owner must copy that folder separately and replace the mount with a named volume, then export and inspect again.`;
+}
+
+export function variablePlatform(name: string): ComposePlatform | undefined {
+	return coolifyOnlyVariable.test(name) ? "coolify" : undefined;
+}
+
+export function generatedVariableReason(name: string): string | undefined {
+	return generatedCredential.test(name)
+		? "Coolify generated this value. An owner must move the existing value privately to the destination secret store before apply. A new value may not open existing data."
+		: generatedAddress.test(name)
+			? "Coolify generates this address. Set the destination address for this service before apply."
+			: undefined;
+}
+
+export interface SharedVariable {
+	readonly name: string;
+	readonly platform: ComposePlatform;
+}
+
+export function sharedVariables(text: string): SharedVariable[] {
+	return [...text.matchAll(/(\$?)\{\{\s*([^{}]*?)\s*\}\}/gu)].flatMap(
+		([, dollar, name = ""]): SharedVariable[] => {
+			if (dollar) return [{ name, platform: "dokploy" }];
+			return /^(?:team|project|environment|vault)\./u.test(name)
+				? [{ name, platform: "coolify" }]
+				: [];
+		},
+	);
+}
+
+export function sharedVariableReason(platform: ComposePlatform): string {
+	return `${titles[platform]} fills in this shared variable on the source server. An owner must set it at the destination and replace the reference, then export and inspect again.`;
+}

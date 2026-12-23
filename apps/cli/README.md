@@ -630,7 +630,7 @@ Create it with
 includes services behind a profile and leaves variables as names. The review
 shows each service, volume, hostname, network, config and secret reference
 once. A service labeled `hobo.schedule` is a scheduled job. Hostnames come from `hostname` and
-from Traefik `Host` rules in `labels` or `deploy.labels`.
+from Traefik `Host` rules or Caddy addresses in `labels` or `deploy.labels`.
 
 Every entry is marked `adopt`, `recreate`, `move-separately` or `unsupported`.
 `plan.blockers` lists what to resolve before apply. Each blocker has an `id`
@@ -642,9 +642,37 @@ settings. Compose drops build arguments without a value, so check those by
 hand. The command exits with code 0 once the review is complete, even when
 `plan.blockers` is not empty.
 
+The review recognizes Compose files written for Coolify or Dokploy and sets
+`source` to `coolify` or `dokploy`. It blocks what only those platforms supply:
+their proxy networks, host folders, shared variables, values and addresses that
+Coolify generates, and labels it does not recognize. It also blocks a Traefik
+rule kept in a file on the source proxy. Compose cannot export the Coolify keys
+`is_directory`, `content` and `exclude_from_hc`. Remove them from a copy of the
+file first and list the folders they create.
+
+### What the assessment contains
+
+This is an assessment of an export. It is not a connected, automated migration.
+HoBo does not sign in to the source, copy data or change a route.
+
+| Field | Meaning |
+| --- | --- |
+| `plan.blockers` | What to resolve before apply. |
+| `plan.dependencyOrder` | Each resource once, with the resources it comes `after`. |
+| `plan.steps` | The steps for this source: Railway, Vercel, Compose, Coolify, Dokploy or a checkout. |
+| `plan.downtimeAssumptions` | What pauses and why. |
+| `plan.dataTransfer`, `plan.dnsOwner`, `plan.abort` | Who moves the data, whether the DNS owner is confirmed and when to stop. |
+
+`dataSize` and `downtime` stay `unknown` until you measure them in a rehearsal.
+A dependency loop is refused with `HOBO_IMPORT_DEPENDENCY_CYCLE`, and the
+message names the loop. Remove a dependency that is not needed at startup from
+a copy of the export.
+
 Prepare a verified backup and restore before moving state. Keep ownership and
-traffic at the source until the destination passes health checks. Unknown
-data size and downtime remain explicit, and the preview does not apply changes.
+traffic at the source until the destination passes health checks. The preview
+does not apply changes.
+
+### Railway and Vercel inventories
 
 For a sanitized Railway project inventory or Vercel deployment inventory,
 supply `file=<path> source=railway` or `file=<path> source=vercel`. Normalize
@@ -652,8 +680,31 @@ the inventory to a JSON object with a matching `source`, a nonempty
 `services` name list, and optional name lists for `volumes`, `databases`,
 `environmentNames`, `domains` and `functions`. Include only reviewed
 resource names. Keep secrets and sealed configuration out of the file.
-For Railway, include attached volumes and check ownership in the project.
 For Vercel, list external data stores and functions separately from the app.
+
+Two optional fields say how resources relate. Each key is a `service/`,
+`database/` or `function/` ID. `mounts` lists volume names, and `dependencies`
+lists the IDs that must be ready first:
+
+```json
+{
+  "source": "railway",
+  "services": ["web"],
+  "databases": ["postgres"],
+  "volumes": ["store"],
+  "environmentNames": ["SESSION_KEY"],
+  "domains": ["app.example.com"],
+  "mounts": { "database/postgres": ["store"] },
+  "dependencies": { "service/web": ["database/postgres"] }
+}
+```
+
+On Railway, take mounts from `railway volume list --json` and dependencies from
+reference variables such as `${{Postgres.DATABASE_URL}}`. On Vercel, take
+dependencies from service bindings in `vercel.json` and confirm by hand which
+service uses each database. Those commands can print private values, so copy
+only names. A mount without a matching volume and a dependency that the
+inventory does not list are blocked.
 
 Review the named plan and resolve its blockers before any cutover. The
 assessment reads a local inventory. The source account, data transfer and

@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { parseEnv } from "node:util";
 import {
 	Inventory,
-	type InventoryEntry,
 	isDatabaseImage,
 	readBoundedText,
 	reasons,
@@ -91,7 +90,7 @@ function cronPaths(manifest: string): string[] | undefined {
 export async function checkoutInventory(
 	cwd: string,
 	review: CheckoutReview,
-): Promise<InventoryEntry[]> {
+): Promise<Inventory> {
 	const inventory = new Inventory();
 	const { root, kind, port } = review;
 	const dockerfile = root === "." ? "Dockerfile" : `${root}/Dockerfile`;
@@ -146,7 +145,7 @@ export async function checkoutInventory(
 				? `No port is declared, so port ${port} is assumed. If this app serves no traffic, recreate it as a worker. ${reasons.service}`
 				: reasons.service,
 		);
-	if (kind === "image") return inventory.entries();
+	if (kind === "image") return inventory;
 	const recordPaths = (
 		file: string,
 		paths: readonly string[] | undefined,
@@ -172,13 +171,15 @@ export async function checkoutInventory(
 					"Some lines in this file are not NAME= settings with an uppercase name, so they are not shown. Review the file privately and rewrite those lines, then inspect again.",
 				);
 			for (const name of Object.keys(parseEnv(text)))
-				if (/^[A-Z_][A-Z0-9_]*$/u.test(name))
+				if (/^[A-Z_][A-Z0-9_]*$/u.test(name)) {
 					inventory.record(
 						`secret/${name}`,
 						"secret-reference",
 						"adopt",
 						reasons.secret,
 					);
+					inventory.require(service, `secret/${name}`);
+				}
 		}
 		for (const compose of composeFiles.map(at))
 			if ((await read(compose)) !== undefined)
@@ -200,19 +201,21 @@ export async function checkoutInventory(
 						? `${count} schedules call this path. ${reasons.schedule}`
 						: reasons.schedule,
 				);
+				inventory.require(`scheduled-job/${path}`, service);
 			});
 		}
 	}
 	if (image !== undefined)
-		recordPaths(dockerfile, volumePaths(image), (path) =>
+		recordPaths(dockerfile, volumePaths(image), (path) => {
 			inventory.record(
 				`volume/${path}`,
 				"volume",
 				"move-separately",
 				reasons.volume,
-			),
-		);
-	return inventory.entries();
+			);
+			inventory.require(service, `volume/${path}`);
+		});
+	return inventory;
 }
 
 export async function composeGuidance(

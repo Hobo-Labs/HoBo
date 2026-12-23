@@ -1,6 +1,18 @@
 import {
+	type ComposePlatform,
+	generatedVariableReason,
+	hostFolderReason,
+	labelPlatform,
+	mountPlatform,
+	networkPlatform,
+	networkReason,
+	sharedVariableReason,
+	sharedVariables,
+	unsupportedLabelReason,
+	variablePlatform,
+} from "./compose-platforms.js";
+import {
 	Inventory,
-	type InventoryEntry,
 	isDatabaseImage,
 	reasons,
 	resourceName,
@@ -83,14 +95,18 @@ function namespaces(service: JsonObject): string[] {
 	);
 }
 
-function requiredServices(service: JsonObject): string[] {
+interface ServiceDependency {
+	readonly name: string;
+	readonly optional: boolean;
+}
+
+function serviceDependencies(service: JsonObject): ServiceDependency[] {
 	const dependencies = isJsonObject(service.depends_on)
-		? Object.entries(service.depends_on)
-				.filter(
-					([, options]) => !isJsonObject(options) || options.required !== false,
-				)
-				.map(([name]) => name)
-		: strings(service.depends_on);
+		? Object.entries(service.depends_on).map(([name, options]) => ({
+				name,
+				optional: isJsonObject(options) && options.required === false,
+			}))
+		: strings(service.depends_on).map((name) => ({ name, optional: false }));
 	const shared = namespaces(service)
 		.filter((mode) => mode.startsWith("service:"))
 		.map((mode) => mode.slice("service:".length));
@@ -100,7 +116,10 @@ function requiredServices(service: JsonObject): string[] {
 			(name) => !name.startsWith("container:"),
 		),
 	].map((name) => name.split(":")[0] ?? "");
-	return [...dependencies, ...shared, ...linked];
+	return [
+		...dependencies,
+		...[...shared, ...linked].map((name) => ({ name, optional: false })),
+	];
 }
 
 function sharesOutsideContainer(service: JsonObject): boolean {
@@ -112,18 +131,49 @@ function sharesOutsideContainer(service: JsonObject): boolean {
 	);
 }
 
+function caddyHosts(addresses: string): string[] {
+	return addresses
+		.split(/[\s,]+/u)
+		.map((address) =>
+			address.replace(/^[a-z]+:\/\//iu, "").replace(/[:/].*$/u, ""),
+		)
+		.filter((host) => host !== "" && !/^\(.*\)$/u.test(host));
+}
+
 function routedHosts(service: JsonObject): string[] {
 	return labels(service).flatMap(([name, rule]) =>
-		/^traefik\.(?:http|tcp)\.routers\..+\.rule$/iu.test(name) &&
-		isJsonString(rule)
-			? [...rule.matchAll(/\bHost(?:SNI)?\(([^()]*)\)/gu)].flatMap(
-					([, hosts = ""]) =>
-						[...hosts.matchAll(/[`"]([^`"]+)[`"]/gu)].map(
-							([, host = ""]) => host,
-						),
-				)
-			: [],
+		/^caddy(?:_\d+)?$/iu.test(name) && isJsonString(rule)
+			? caddyHosts(rule)
+			: traefikHosts(name, rule),
 	);
+}
+
+function usesProxyFileMiddleware(service: JsonObject): boolean {
+	return labels(service).some(
+		([name, value]) =>
+			/^traefik\.(?:http|tcp)\.routers\..+\.middlewares$/iu.test(name) &&
+			isJsonString(value) &&
+			value
+				.split(",")
+				.map((middleware) => middleware.trim())
+				.some(
+					(middleware) =>
+						middleware.endsWith("@file") &&
+						middleware !== "redirect-to-https@file",
+				),
+	);
+}
+
+function traefikHosts(name: string, rule: JsonValue): string[] {
+	return /^traefik\.(?:http|tcp)\.routers\..+\.rule$/iu.test(name) &&
+		isJsonString(rule)
+		? [...rule.matchAll(/\bHost(?:SNI)?\(([^()]*)\)/gu)].flatMap(
+				([, hosts = ""]) =>
+					[...hosts.matchAll(/[`"]([^`"]+)[`"]/gu)].map(
+						([, host = ""]) => host,
+					),
+			)
+		: [];
 }
 
 function hostnames(service: JsonObject): string[] {
@@ -133,29 +183,38 @@ function hostnames(service: JsonObject): string[] {
 		.map((name) => name.toLowerCase());
 }
 
-function unresolvedVariables(input: JsonObject): Set<string> {
-	const names = new Set<string>();
+function allStrings(input: JsonObject): string[] {
+	const found: string[] = [];
 	const pending: JsonValue[] = [input];
 	while (pending.length > 0) {
 		const value = pending.pop();
-		if (isJsonString(value))
-			for (const [, braced, operator, bare] of value.matchAll(
-				/\$(?:\$|\{([a-z_][a-z0-9_]*)(:?[-+?])?|([a-z_][a-z0-9_]*))/giu,
-			)) {
-				const name = braced ?? bare;
-				if (name && !/[-+]$/u.test(operator ?? "")) names.add(name);
-			}
+		if (isJsonString(value)) found.push(value);
 		else if (Array.isArray(value)) for (const item of value) pending.push(item);
 		else if (isJsonObject(value))
 			for (const item of Object.values(value)) pending.push(item);
 	}
+	return found;
+}
+
+function unresolvedVariables(texts: readonly string[]): Set<string> {
+	const names = new Set<string>();
+	for (const value of texts)
+		for (const [, braced, operator, bare] of value.matchAll(
+			/\$(?:\$|\{([a-z_][a-z0-9_]*)(:?[-+?])?|([a-z_][a-z0-9_]*))/giu,
+		)) {
+			const name = braced ?? bare;
+			if (name && !/[-+]$/u.test(operator ?? "")) names.add(name);
+		}
 	return names;
 }
 
 function inheritedVariables(service: JsonObject): string[] {
 	const build = isJsonObject(service.build) ? service.build : {};
 	return [...pairs(service.environment), ...pairs(build.args)]
-		.filter(([, value]) => value === null)
+		.filter(
+			([name, value]) =>
+				value === null || (value === "" && variablePlatform(name)),
+		)
 		.map(([name]) => name);
 }
 
@@ -179,13 +238,21 @@ export function resolveComposeDefaults(text: string): string {
 	return resolved;
 }
 
-export function composeInventory(
-	input: JsonObject,
-): InventoryEntry[] | undefined {
+export interface ComposeReview {
+	readonly inventory: Inventory;
+	readonly platform: ComposePlatform | undefined;
+}
+
+export function composeInventory(input: JsonObject): ComposeReview | undefined {
 	const { services } = input;
 	if (!isJsonObject(services) || Object.keys(services).length === 0)
 		return undefined;
 	const inventory = new Inventory();
+	const platforms = new Set<ComposePlatform>();
+	const recognize = (platform: ComposePlatform | undefined) => {
+		if (platform) platforms.add(platform);
+		return platform;
+	};
 	const declared = new Map<DeclarationField, JsonObject>();
 	const recordReference = (field: DeclarationField, name: string) => {
 		const [prefix, kind, disposition, reason] = declarations[field];
@@ -197,15 +264,23 @@ export function composeInventory(
 			isJsonObject(declaration) &&
 			declaration.external !== undefined &&
 			declaration.external !== false;
+		const supplier =
+			field === "networks"
+				? recognize(
+						networkPlatform(name, isJsonObject(declaration) ? declaration : {}),
+					)
+				: undefined;
 		inventory.record(
 			`${prefix}/${name}`,
 			kind,
-			missing || external ? "unsupported" : disposition,
-			missing
-				? `Declare this ${prefix} under ${field} in the Compose file or remove every reference to it, then export and inspect again.`
-				: external
-					? `This ${prefix} is managed outside the Compose project. Confirm its owner and choose a destination replacement before apply.`
-					: reason,
+			missing || external || supplier ? "unsupported" : disposition,
+			supplier
+				? networkReason(supplier)
+				: missing
+					? `Declare this ${prefix} under ${field} in the Compose file or remove every reference to it, then export and inspect again.`
+					: external
+						? `This ${prefix} is managed outside the Compose project. Confirm its owner and choose a destination replacement before apply.`
+						: reason,
 		);
 	};
 	const recordUnreadableName = (owner: string) =>
@@ -215,7 +290,8 @@ export function composeInventory(
 			"unsupported",
 			"A name declared here contains a variable or another character that cannot be read. Use a literal name or give the variable a default, then export and inspect again.",
 		);
-	const variables = unresolvedVariables(input);
+	const texts = allStrings(input);
+	const variables = unresolvedVariables(texts);
 	const recordVariable = (name: string, owner: string) => {
 		if (/^[a-z0-9_][a-z0-9_.-]*$/iu.test(name)) variables.add(name);
 		else recordUnreadableName(owner);
@@ -269,13 +345,23 @@ export function composeInventory(
 		);
 		for (const field of declarationFields)
 			for (const reference of references(service, field)) {
-				if (isJsonString(reference) && resourceName.test(reference))
+				if (isJsonString(reference) && resourceName.test(reference)) {
 					recordReference(field, reference);
-				else recordUnreadableName(`service/${name}`);
+					inventory.require(
+						`service/${name}`,
+						`${declarations[field][0]}/${reference}`,
+					);
+				} else recordUnreadableName(`service/${name}`);
 			}
-		for (const required of requiredServices(service)) {
-			if (!resourceName.test(required)) recordUnreadableName(`service/${name}`);
-			else if (!Object.hasOwn(services, required))
+		for (const { name: required, optional } of serviceDependencies(service)) {
+			const present = Object.hasOwn(services, required);
+			if (optional && !present) continue;
+			if (!resourceName.test(required)) {
+				recordUnreadableName(`service/${name}`);
+				continue;
+			}
+			inventory.require(`service/${name}`, `service/${required}`);
+			if (!present)
 				inventory.record(
 					`service/${required}`,
 					"service-reference",
@@ -284,14 +370,45 @@ export function composeInventory(
 				);
 		}
 		for (const hostname of hostnames(service))
-			if (resourceName.test(hostname))
+			if (resourceName.test(hostname)) {
 				inventory.record(
 					`hostname/${hostname}`,
 					"hostname",
 					"adopt",
 					reasons.hostname,
 				);
+				inventory.require(`hostname/${hostname}`, `service/${name}`);
+			} else recordUnreadableName(`service/${name}`);
+		for (const [label] of labels(service)) {
+			recognize(labelPlatform(label));
+			const reason = unsupportedLabelReason(label);
+			if (!reason) continue;
+			if (resourceName.test(label))
+				inventory.record(
+					`platform-label/${label}`,
+					"manifest",
+					"unsupported",
+					reason,
+				);
 			else recordUnreadableName(`service/${name}`);
+		}
+		if (usesProxyFileMiddleware(service))
+			inventory.record(
+				`proxy-rule/${name}`,
+				"manifest",
+				"unsupported",
+				"A route for this service uses a rule defined on the source proxy, which the export does not include. It may control access. Recreate it at the destination and remove the reference, then export and inspect again.",
+			);
+		const folder = recognize(mountPlatform(mounts));
+		if (folder) {
+			inventory.record(
+				`host-folder/${name}`,
+				"volume",
+				"unsupported",
+				hostFolderReason(folder),
+			);
+			inventory.require(`service/${name}`, `host-folder/${name}`);
+		}
 		for (const variable of inheritedVariables(service))
 			recordVariable(variable, `service/${name}`);
 		if (readsSettingsFile(service))
@@ -302,12 +419,31 @@ export function composeInventory(
 				"This service reads settings from a file that the export does not include. Declare each setting name under environment or secrets, then export and inspect again.",
 			);
 	}
+	for (const { name, platform } of texts.flatMap(sharedVariables)) {
+		recognize(platform);
+		if (resourceName.test(name))
+			inventory.record(
+				`shared-variable/${name}`,
+				"variable-reference",
+				"unsupported",
+				sharedVariableReason(platform),
+			);
+		else recordUnreadableName("shared-variables");
+	}
+	for (const name of variables) recognize(variablePlatform(name));
+	if (platforms.has("coolify"))
+		for (const service of Object.values(services))
+			if (isJsonObject(service))
+				for (const [name] of pairs(service.environment))
+					if (generatedVariableReason(name)) variables.add(name);
 	for (const name of variables)
 		inventory.record(
 			`variable/${name}`,
 			"variable-reference",
 			"unsupported",
-			"The export has no value for this variable. Declare it as a secret or give it a default that is not private, then export and inspect again.",
+			(platforms.has("coolify") ? generatedVariableReason(name) : undefined) ??
+				"The export has no value for this variable. Declare it as a secret or give it a default that is not private, then export and inspect again.",
 		);
-	return inventory.entries();
+	const [platform] = [...platforms].sort();
+	return { inventory, platform };
 }
