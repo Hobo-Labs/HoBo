@@ -35,6 +35,7 @@ const ROOT_CHECKS = new Set([
 	"licenses:check",
 	"lint:all",
 	"lint:boundaries",
+	"lint:oracles",
 	"lint:test-deps",
 	"lint:code",
 	"lint:docs:changed",
