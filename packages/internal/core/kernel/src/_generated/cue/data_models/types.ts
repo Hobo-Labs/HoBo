@@ -5,6 +5,8 @@ export type CapabilityDiagnosticCode = (CapabilityDenialCode | "capability.allow
 export type DiagnosticSeverity = ("error" | "warning" | "info")
 export type Sha256Ref = string
 export type InterfaceStability = ("stable" | "preview" | "experimental")
+export type CalendarDate = string
+export type TermsUrl = string
 export type EphemeralKey = string
 export type EphemeralVersion = string
 export type EphemeralTtlMs = number
@@ -47,6 +49,9 @@ ManifestSignature?: ManifestSignature
 ManifestIndex?: ManifestIndex
 CapabilityPort?: CapabilityPort
 CapabilitiesFile?: CapabilitiesFile
+TermsUrl?: TermsUrl
+CalendarDate?: CalendarDate
+ProviderTerms?: ProviderTerms
 AuthFlow?: AuthFlow
 AuthAudit?: AuthAudit
 AuthFile?: AuthFile
@@ -210,6 +215,11 @@ ports?: CapabilityPort[]
  * @minItems 1
  */
 regions: [string, ...(string)[]]
+terms?: ProviderTerms
+}
+export interface ProviderTerms {
+reviewed_on: CalendarDate
+url: TermsUrl
 }
 export interface AuthFlow {
 type: string
