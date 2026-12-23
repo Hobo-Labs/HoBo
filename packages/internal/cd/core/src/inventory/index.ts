@@ -1,4 +1,10 @@
 export {
+	createLeaseContact,
+	LEASE_CONTACT_METRIC,
+	type LeaseContact,
+	withLeaseContact,
+} from "./contact.js";
+export {
 	AUTO_TAINTS,
 	type ContactState,
 	claimConflicts,

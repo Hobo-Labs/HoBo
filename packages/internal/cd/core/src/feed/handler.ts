@@ -46,6 +46,7 @@ import {
 	OBSERVE_ATTRIBUTES_LIMIT_BYTES,
 	RESOLVED_SET_MEDIA_TYPE,
 } from "../events.js";
+import { createLeaseContact } from "../inventory/contact.js";
 import type {
 	AgentEnrollment,
 	ArtifactStore,
@@ -187,6 +188,7 @@ export function createDeliveryFeedHandler(
 	d: DeliveryFeedDeps,
 ): DeliveryFeedHandler {
 	const journal = createFeedJournal({ store: d.store, tenant: d.tenant });
+	const leaseContact = createLeaseContact(d);
 	const contentLeases = new Map<
 		string,
 		{ lease: ReconcilerLease; key: string }
@@ -385,6 +387,7 @@ export function createDeliveryFeedHandler(
 		});
 		if (!lease.ok) return refuse(lease.reasons);
 		remember(record, lease.value);
+		await leaseContact(camp.value);
 		return respond(201, okBody(leaseJson(lease.value)));
 	}
 
@@ -407,8 +410,10 @@ export function createDeliveryFeedHandler(
 				? Math.min(body.ttlMs, CD_DEFAULTS.unreachableAfterMs)
 				: CD_DEFAULTS.leaseTtlMs;
 		const renewed = await journal.renew(lease.value, ttlMs);
-		if (renewed.ok) remember(record, renewed.value);
-		else forget(lease.value);
+		if (renewed.ok) {
+			remember(record, renewed.value);
+			await leaseContact(renewed.value.campId);
+		} else forget(lease.value);
 		return renewed.ok
 			? respond(200, okBody(leaseJson(renewed.value)))
 			: refuse(renewed.reasons);

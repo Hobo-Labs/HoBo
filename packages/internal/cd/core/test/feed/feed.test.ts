@@ -8,6 +8,7 @@ import { create, toJson } from "@bufbuild/protobuf";
 import { CredentialRequestSchema, parseMemberId } from "@hobo/fleet-core";
 import { describe, expect, it, vi } from "vitest";
 import {
+	CampConditionType,
 	CampManagement,
 	ConditionStatus,
 	ReasonRecordSchema,
@@ -239,6 +240,40 @@ describe("feed backend failures", () => {
 			throw new Error("fixture refusal missing");
 		expect(new TextDecoder().decode(response.body)).not.toContain(marker);
 		expect(JSON.stringify(station.telemetry.points)).not.toContain(marker);
+	});
+
+	it("reports an agent's lease claims and renewals as Camp contact, and refused ones not at all", async () => {
+		const station = await createStation();
+		const { transport, reconcilerId } = await provisionAgent(station);
+		const contacts = () =>
+			station.inventory.observed.filter(({ conditions }) =>
+				conditions.some(
+					({ type, status }) =>
+						type === CampConditionType.REACHABLE &&
+						status === ConditionStatus.TRUE,
+				),
+			);
+		const claimed = await transport.claim({
+			reconcilerId,
+			campId: camp("eu-1"),
+			holderId: "host-a",
+			ttlMs: 30_000,
+		});
+		if (!claimed.ok) throw new Error("The fixture claim was refused.");
+		expect(contacts()).toMatchObject([
+			{ campId: "eu-1", source: SignalSource.STATION },
+		]);
+		await transport.renew(claimed.value);
+		expect(contacts()).toHaveLength(1);
+		station.clock.advance(10_000);
+		expect((await transport.renew(claimed.value)).ok).toBe(true);
+		expect(contacts()).toHaveLength(2);
+		station.clock.advance(10_000);
+		station.store.renewSubscription = async () => {
+			throw new Error("unavailable");
+		};
+		expect((await transport.renew(claimed.value)).ok).toBe(false);
+		expect(contacts()).toHaveLength(2);
 	});
 
 	it.each(["claim", "renew", "report", "checkpoint"] as const)(

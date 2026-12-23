@@ -30,6 +30,7 @@ import {
 } from "../builds/release-journal.js";
 import { CD_DEFAULTS } from "../events.js";
 import { verifyApplicationContent } from "../ingest/release-normalization.js";
+import { createLeaseContact, withLeaseContact } from "../inventory/contact.js";
 import type {
 	ApprovalPort,
 	ArtifactStore,
@@ -679,6 +680,12 @@ export function wireContinuousDelivery(
 	const telemetry = f.createCdTelemetry(telemetryDeps);
 	const drift = a.drift(scope);
 
+	const leaseContact = createLeaseContact({
+		tenant: base.tenant,
+		now: base.now,
+		inventory,
+		telemetry: sink,
+	});
 	function createReconciler(
 		r: Parameters<ContinuousDelivery["createReconciler"]>[0],
 	): CampReconciler {
@@ -705,12 +712,15 @@ export function wireContinuousDelivery(
 		}
 		const transport: ReconcilerTransport =
 			r.transport ??
-			f.createInProcessTransport({
-				...base,
-				desired,
-				posture,
-				topology: input.topology,
-			});
+			withLeaseContact(
+				f.createInProcessTransport({
+					...base,
+					desired,
+					posture,
+					topology: input.topology,
+				}),
+				leaseContact,
+			);
 		const reconcilerDeps = {
 			...base,
 			reconcilerId: r.reconcilerId,
