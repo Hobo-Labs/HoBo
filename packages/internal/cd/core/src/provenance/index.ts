@@ -1,6 +1,3 @@
-// "./provenance" (WP3): in-toto/SLSA provenance verified as Sigstore bundles
-// (sigstore@5.0.1) or HoBo-signed attestations, with builder and signer pins.
-
 export {
 	type SourceAssurance,
 	type SourceAssuranceDeps,
@@ -24,3 +21,7 @@ export {
 	createProvenanceVerifier,
 	type ProvenanceVerifierDeps,
 } from "./verifier.js";
+export type {
+	SignedYardAttestation,
+	YardAttestationPolicy,
+} from "./yard-attestation.js";

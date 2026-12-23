@@ -19,7 +19,6 @@ import {
  * DPoP enforcement and SPIRE Workload API fetch (replace local SVID mint).
  */
 
-import { createServer } from "node:net";
 import { pathToFileURL } from "node:url";
 import {
 	CliError,
@@ -82,22 +81,7 @@ import { staticSiteBindle, staticSiteName } from "./static-site-bindle.js";
 import { importTypeScriptModule } from "./typescript-module-import.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
-async function freePort(): Promise<number> {
-	return new Promise((resolve, reject) => {
-		const server = createServer();
-		server.listen(0, "127.0.0.1", () => {
-			const addr = server.address();
-			if (addr === null || isJsonString(addr)) {
-				server.close();
-				reject(new Error("failed to allocate port"));
-				return;
-			}
-			const port = addr.port;
-			server.close((error) => (error ? reject(error) : resolve(port)));
-		});
-		server.once("error", reject);
-	});
-}
+const systemAssignedPort = async () => 0;
 
 async function importApprovedBindleModule(path: string): Promise<object> {
 	const url = pathToFileURL(path).href;
@@ -385,7 +369,7 @@ export function createBrokerAwareUpCommand(
 						persistent: deps.persistentLocal === true,
 						ownerEntries: deps.ownerEntries,
 						start: deps.startLocalDeployment ?? startLocalDeployment,
-						allocatePort: deps.allocateLocalPort ?? freePort,
+						allocatePort: deps.allocateLocalPort ?? systemAssignedPort,
 						ttlSeconds: wantsAnonymousMode(flags)
 							? localTtlSeconds(env.HOBO_LOCAL_DEPLOYMENT_TTL_SECONDS)
 							: 0,
@@ -1019,7 +1003,7 @@ export async function deployEmbeddedService(
 		inputsCurrent: async () =>
 			(await fingerprintLocalDeployment(projectDir, hoboHome)) ===
 			workloadDigest,
-		allocatePort: freePort,
+		allocatePort: systemAssignedPort,
 		emitProgress: () => {},
 		start: async (launch) => {
 			if (

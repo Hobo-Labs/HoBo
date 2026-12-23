@@ -1,10 +1,13 @@
+import {
+	type FaultWindow,
+	stageBounds,
+	summarize,
+} from "../../../../../../test/setup/load/stages.js";
 import type { createSimulatedProvider } from "./provider.js";
 import {
 	type Arrival,
-	type FaultWindow,
 	type LoadPlan,
 	MICROS_PER_TOKEN,
-	stageBounds,
 	type TenantName,
 } from "./workload.js";
 
@@ -22,21 +25,6 @@ export interface JobRecord {
 	closedAt?: number;
 	responseMs?: number;
 	providerMs?: number;
-}
-
-function summarize(values: readonly number[]) {
-	const sorted = [...values].sort((a, b) => a - b);
-	function rank(fraction: number) {
-		const value = sorted[Math.max(0, Math.ceil(fraction * sorted.length) - 1)];
-		return value === undefined ? null : Math.round(value * 1000) / 1000;
-	}
-	return {
-		samples: sorted.length,
-		p50: rank(0.5),
-		p95: rank(0.95),
-		p99: rank(0.99),
-		max: rank(1),
-	};
 }
 
 function describe(records: readonly JobRecord[]) {
@@ -173,7 +161,7 @@ export function createLoadLedger(plan: LoadPlan) {
 			faults: Readonly<Record<string, FaultWindow>> | undefined;
 			journalBytes: number;
 		}) {
-			const bounds = stageBounds(plan);
+			const bounds = stageBounds(plan.stages);
 			const { provider } = run;
 			const groups = new Map<string, JobRecord[]>();
 			for (const record of records) {

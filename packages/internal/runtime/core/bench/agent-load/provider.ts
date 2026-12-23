@@ -1,10 +1,10 @@
+import type { LoadClock } from "../../../../../../test/setup/load/clock.js";
+import type { FaultWindow } from "../../../../../../test/setup/load/stages.js";
 import type { AgentTask } from "../../src/_generated/cue/data_models/types.js";
 import type { AgentInferenceBudget } from "../../src/agent-budget.js";
 import { agentTaskDigest } from "../../src/agent-task.js";
-import type { LoadClock } from "./clock.js";
 import {
 	type Arrival,
-	type FaultWindow,
 	type LoadPlan,
 	MICROS_PER_TOKEN,
 	providerSample,
