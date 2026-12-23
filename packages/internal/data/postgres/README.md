@@ -535,7 +535,12 @@ recorded bytes) and the executor pact are tested on every run, with no database.
 `test/fixtures/pgoutput-v1.recorded.json` holds real `pgoutput` bytes recorded
 from PostgreSQL 16.
 
-The live lane is gated on `HOBO_TEST_POSTGRES_URL` and skipped without it. CI's
+The live lane is gated on `HOBO_TEST_POSTGRES_URL` and skipped without it.
+It covers the engine, the fleet's copy, reconcile and usage statements, and
+the immutable journal's refusals. The fleet suites open one schema per backend
+through `test/fleet-live-support.ts`, which can also stop a backend or lose the
+reply to one statement. Each file gets a database of its own, because fleets
+that use the same table names in one database share an advisory lock. CI's
 `Live data engines` job starts a PostgreSQL 16 for it on pull requests whose diff
 reaches these suites, or on a manual dispatch. To run it yourself:
 
@@ -1101,7 +1106,9 @@ in `data-models/postgres_capability.proto`, `postgres_engine.proto` and
 Pact-shaped boundary contracts in
 `contracts/pacts/postgres-conformance.pact.json`,
 `postgres-engine-executor.pact.json`, `postgres-native-transfer.pact.json` and
-`postgres-fleet.pact.json`.
+`postgres-fleet.pact.json`. `test/conformance-pact.test.ts` replays the first one
+against the conformance runner, profile selection and the `pg_dump` command
+builder.
 
 Run `node model/usage-month.mts` in this package with CUE, Buf and Z3 available after building the calculator and backend routing packages. The proof reads the Protobuf descriptor and resolved CUE record. It checks every fleet usage unit, the safe integer range for counters and the UTC year and month bounds against the emitted billing calendar. Periods use four to six year digits and a two-digit month. PostgreSQL stores the key as text. The fleet policy integration tests cover counter writes and retries.
 

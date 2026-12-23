@@ -1160,6 +1160,11 @@ drives the deadline with a fake clock so a slow runner cannot reach it first.
 The late-connection test does the same for an outbound connect: it waits until
 the driver's `open` has been called and only then advances the clock past the
 deadline.
+When the deadline passes before the driver's `open` is called, the connector
+never calls it and reports `unknown`. The reservation and the attempt slot are
+free by the time the caller sees that result, so an immediate retry is not
+refused for capacity. Once `open` has been called, the slot stays taken until it
+settles and the reservation until the connection is reported closed.
 `instantiateBindleWebSocketAsync`
 starts a verified component against this host, and `instantiateBindleAsync`
 can compose it with selected storage, messaging, job, notification and scheduler
@@ -1375,6 +1380,13 @@ per owner and a digest per retired task to prevent duplicate submission.
 Retired task bodies are released. Keep ordered history across failover
 and the full deduplication horizon. Dimension retention for unique tasks
 and review unresolved dead letters regularly.
+
+`pnpm run bench:agent-load` replays seeded tenants, pull request bursts, alerts
+and faults through the dispatcher, budget and SQLite journal. Its short
+variant, `test/authoring/agent-load.test.ts`, checks starvation, spend and
+refusal before inference in CI. The
+[capacity guide](../../../../docs/ci/agent-capacity.md) covers options, sizing,
+shedding and alarms.
 
 ### Single-process budget and worker controls
 
@@ -1633,3 +1645,5 @@ In `testRuntime`, advance virtual time explicitly. Due handlers run serially in
 deadline order within a run. Timers they create wait for the next advance.
 Replay compares emitted data, timer and hook records, and handler checkpoints.
 The virtual clock measures logical progress only.
+
+Tests of host work that finishes after its deadline wait until the call has started and then advance a fake clock past the deadline. Test files here share one module cache, so a test that imports a module under the fake clock calls `vi.resetModules()` once real timers are back.

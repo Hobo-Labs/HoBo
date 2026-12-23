@@ -538,3 +538,231 @@ describe("scoped release client", () => {
 		}
 	});
 });
+
+describe("release client limits", () => {
+	const read = (
+		transport: ReleaseOperatorOptions["transport"],
+		override: Partial<ReleaseOperatorOptions> = {},
+	) => fixture(transport, override).release(releaseId);
+	const throttled = (retryAfter?: string) => () =>
+		new Response("{}", {
+			status: 429,
+			headers: retryAfter === undefined ? {} : { "retry-after": retryAfter },
+		});
+	const json = { "content-type": "application/json" };
+
+	it.each<[string, string, number, () => Response]>([
+		["a second refusal", "THROTTLED", 2, throttled("0")],
+		["no retry time", "THROTTLED", 1, throttled()],
+		["an unreadable retry time", "THROTTLED", 1, throttled("soon")],
+		["a retry after the deadline", "THROTTLED", 1, throttled("3600")],
+		[
+			"a retry date after the deadline",
+			"THROTTLED",
+			1,
+			throttled(new Date(Date.now() + 3_600_000).toUTCString()),
+		],
+		["another media type", "INVALID_RESPONSE", 1, () => new Response("{}")],
+		[
+			"no media type",
+			"INVALID_RESPONSE",
+			1,
+			() => new Response(new Uint8Array(2)),
+		],
+		[
+			"no body",
+			"INVALID_RESPONSE",
+			1,
+			() => new Response(null, { headers: json }),
+		],
+		[
+			"an oversized body",
+			"INVALID_RESPONSE",
+			1,
+			() => new Response(" ".repeat(262_145), { headers: json }),
+		],
+		[
+			"a body that is not JSON",
+			"INVALID_RESPONSE",
+			1,
+			() => new Response("{", { headers: json }),
+		],
+		[
+			"a service code with another status",
+			"INVALID_RESPONSE",
+			1,
+			() =>
+				Response.json(
+					{
+						ok: false,
+						reasons: [
+							{
+								code: "not-found",
+								message: "",
+								remediation: SERVICE_FAILURES["not-found"].remediation,
+								subject: "id",
+							},
+						],
+					},
+					{ status: 500 },
+				),
+		],
+		[
+			"an unknown service code",
+			"INVALID_RESPONSE",
+			1,
+			() =>
+				Response.json(
+					{ ok: false, reasons: [{ code: "toString" }] },
+					{ status: 404 },
+				),
+		],
+		[
+			"an unshaped refusal",
+			"INVALID_RESPONSE",
+			1,
+			() => Response.json({ ok: false }, { status: 404 }),
+		],
+	])("answers %s with %s", async (_case, reason, sends, answer) => {
+		const transport = vi.fn(async () => answer());
+		expect(await read(transport)).toMatchObject({ ok: false, reason });
+		expect(transport).toHaveBeenCalledTimes(sends);
+	});
+
+	it("waits as long as the server asks before the one retry", async () => {
+		vi.useFakeTimers();
+		try {
+			const answers = [
+				throttled("2")(),
+				Response.json({ ok: true, value: release }),
+			];
+			const transport = vi.fn(async () => {
+				const next = answers.shift();
+				if (!next) throw new Error("Unexpected read");
+				return next;
+			});
+			const pending = read(transport);
+			await vi.advanceTimersByTimeAsync(1999);
+			expect(transport).toHaveBeenCalledTimes(1);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(await pending).toMatchObject({ ok: true, value: release });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it.each<[string, () => Partial<ReleaseOperatorOptions>]>([
+		["ABORTED", () => ({ signal: AbortSignal.abort() })],
+		["DEADLINE_EXCEEDED", () => ({ deadlineMs: Date.now() })],
+		["INVALID_REQUEST", () => ({ deadlineMs: Number.MAX_SAFE_INTEGER })],
+	])("sends nothing once the answer is %s", async (reason, override) => {
+		const transport = vi.fn(async () => Response.json({}));
+		const failure = { ok: false, status: 0, reason };
+		expect(await read(transport, override())).toEqual(failure);
+		for (const request of [execute, inspection])
+			expect(await fixture(transport, override()).action(request)).toEqual(
+				failure,
+			);
+		expect(transport).not.toHaveBeenCalled();
+	});
+
+	it("refuses ids that are not digests, and an invalid scope", async () => {
+		const transport = vi.fn(async () => Response.json({}));
+		const client = fixture(transport);
+		for (const get of [client.release, client.plan, client.operation])
+			expect(await get("../other")).toMatchObject({
+				ok: false,
+				reason: "INVALID_REQUEST",
+			});
+		expect(transport).not.toHaveBeenCalled();
+		expect(() => fixture(transport, { app: "../shop" })).toThrow(TypeError);
+	});
+
+	it("reports a failed inspection as it is, because it changed nothing", async () => {
+		const refused = async (request: ReleaseCommand) =>
+			fixture(async () => {
+				throw new Error("connection reset");
+			}).action(request);
+		expect(await refused(inspection)).toEqual({
+			ok: false,
+			status: 0,
+			reason: "TRANSPORT_ERROR",
+		});
+		expect(await refused(execute)).toMatchObject({
+			decision: "uncertain",
+			cause: "TRANSPORT_ERROR",
+		});
+	});
+});
+
+describe("release evidence", () => {
+	const at = "2026-10-07T17:29:00Z";
+	const binding = {
+		key: "web",
+		buildId: evidenceDigest,
+		evidenceRefs: [evidenceDigest],
+	};
+	const exposure = { unit: "users", numerator: 5, denominator: 100 };
+	const event = { type: "cd.Planned", position: "3", at, releaseId, planId };
+	const installation = {
+		...exposure,
+		metric: "installs",
+		source: "store",
+		observedAt: at,
+	};
+	const observed = { targetId, currentVersion: "3.1.0", exposure };
+	const full = {
+		...release,
+		bindings: [binding, { ...binding, buildId: "" }],
+		legacy: [planId],
+		timeline: [event],
+		installations: [installation],
+		observed,
+	};
+	const read = <T>(value: T) =>
+		fixture(async () => Response.json({ ok: true, value })).release(releaseId);
+
+	it("keeps the builds, timeline, installations and exposure the service recorded", async () => {
+		expect(await read(full)).toMatchObject({ ok: true, value: full });
+	});
+
+	it.each([
+		[
+			"a build that is not a digest",
+			{ bindings: [{ ...binding, buildId: "1" }] },
+		],
+		["a legacy id that is not a digest", { legacy: ["3.0.0"] }],
+		[
+			"an event of another release",
+			{ timeline: [{ ...event, releaseId: planId }] },
+		],
+		["an event without a time", { timeline: [{ ...event, at: "soon" }] }],
+		[
+			"more installations than devices",
+			{ installations: [{ ...installation, numerator: 101 }] },
+		],
+		[
+			"exposure of nobody",
+			{
+				observed: {
+					...observed,
+					exposure: { ...exposure, numerator: 0, denominator: 0 },
+				},
+			},
+		],
+		[
+			"a source that is a URL",
+			{
+				installations: [{ ...installation, source: "https://store.example" }],
+			},
+		],
+		["an identity that is not a record", { identity: "shop" }],
+		["an identity without members", { identity: { members: [] } }],
+		["an identity of another shape", { identity: { app, version: "3.1.0" } }],
+	])("refuses %s", async (_case, change) => {
+		expect(await read({ ...full, ...change })).toMatchObject({
+			ok: false,
+			reason: "INVALID_RESPONSE",
+		});
+	});
+});
