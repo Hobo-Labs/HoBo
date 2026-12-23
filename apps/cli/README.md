@@ -512,7 +512,9 @@ survive shutdown. Keep backups of both.
 
 `hobo up` reports `Preparing`, `Starting`, `Checking` and `Ready` on standard
 error. It reports `Ready` only after every service is healthy, the endpoint
-answers and the lease is recorded. If a service is unhealthy, stops or times
+answers and the lease is recorded. The worker of a Bindle without approved
+containers lets the system assign its loopback port when it binds, so no other
+process can take the port first. If a service is unhealthy, stops or times
 out, the error names it, the started containers are removed and the volumes
 stay. Run `hobo up` again to retry. Interrupting a start removes its
 containers the same way. If the worker is killed before it can clean up, the
