@@ -22,10 +22,12 @@ import {
 	type Account,
 	AccountSchema,
 	accountEventPage,
+	admitCiCompute,
 	type CiEvent,
 	type CiEventPage,
 	CiEventSchema,
 	type CiObserver,
+	type CiTenantPlan,
 	type ConfigurationState,
 	type ControlRecord,
 	ControlRecordSchema,
@@ -34,6 +36,7 @@ import {
 	type EventCursor,
 	effectiveCiAccount,
 	eventCursorBounds,
+	finishCiCompute,
 	isWebhookDeliveryId,
 	type Job,
 	JobSchema,
@@ -79,9 +82,12 @@ import {
 	type EphemeralStatePort,
 	type EphemeralTtlMs,
 	type EphemeralVersion,
+	type PlanAdmissionReference,
+	parseTenantId,
 } from "@hobo/core";
 import { minorUnits } from "@hobo/core/measure";
 import { allocationQuote } from "@hobo/economics-pricing/allocation";
+import { z } from "zod";
 import {
 	RelayCacheAssignmentSchema,
 	RelayCacheDeliverySchema,
@@ -193,6 +199,7 @@ export type RelayCacheStoreOptions = Readonly<{
 	environment: string;
 	intake?: RelayWebhookIntake;
 	usage?: ProviderUsagePort;
+	plan?: CiTenantPlan;
 	/** Key for derived sandbox proxy tokens; sandbox proxy paths refuse without it. */
 	proxyTokenKey?: ProxyTokenKey | undefined;
 	/** Called with a fixed event name and counts only; never values. */
@@ -236,6 +243,26 @@ const MAX_CAS_ATTEMPTS = 16;
 const RETRY = Symbol("retry");
 type Retry = typeof RETRY;
 const TERMINAL = new Set(["completed", "cancelled"]);
+const PLAN_ANSWER_MS = 5_000;
+const PLAN_RETRY_MS = 30_000;
+type EndedEntry = Readonly<{ id: string; lease?: Lease | undefined }>;
+
+async function answeredInTime<T>(work: () => Promise<T>): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<never>((_resolve, reject) => {
+		timer = setTimeout(
+			() => reject(new Error("tenant plan did not answer in time")),
+			PLAN_ANSWER_MS,
+		);
+	});
+	try {
+		return await Promise.race([work(), late]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+const SpentAdmission = z.object({ code: z.literal("admission-released") });
 const INTENT_KINDS = new Set([
 	"ci.DispatchRequested",
 	"ci.RunnerClaimed",
@@ -356,6 +383,9 @@ export class RelayCacheStore {
 	 * redone from a fresh read. Bounded; never served to a plain read.
 	 */
 	private readonly written = new Map<string, LeaseSlot>();
+
+	private readonly refusedByPlan = new Set<string>();
+	private planFailedMs = Number.NEGATIVE_INFINITY;
 
 	constructor(private readonly options: RelayCacheStoreOptions) {
 		this.state = options.state;
@@ -763,6 +793,120 @@ export class RelayCacheStore {
 		});
 	}
 
+	private planReference(
+		accountId: string,
+		leaseId: string,
+	): PlanAdmissionReference {
+		return {
+			tenantId: parseTenantId(accountId),
+			admissionKey: `ci:${leaseId}`,
+		};
+	}
+
+	private async admitToPlan(
+		lease: Lease,
+		at: string,
+	): Promise<"admitted" | "refused" | "spent"> {
+		const { plan } = this.options;
+		if (!plan || (await this.readLease(lease.id))) return "admitted";
+		const reference = this.planReference(lease.accountId, lease.id);
+		try {
+			const decision = await answeredInTime(() =>
+				admitCiCompute(plan, reference, lease, at),
+			);
+			if (decision.verdict === "allow") return "admitted";
+			this.options.onDiagnostic?.("hobo_ci_relay_plan_denied", {
+				accountId: lease.accountId,
+				code: decision.code,
+			});
+			await this.dropUnwritten(lease.accountId, lease.id);
+			return "refused";
+		} catch (error) {
+			if (SpentAdmission.safeParse(error).success) return "spent";
+			this.options.onDiagnostic?.("hobo_ci_relay_plan_unavailable", {
+				accountId: lease.accountId,
+			});
+			return "refused";
+		}
+	}
+
+	planRefused(job: Job): boolean {
+		return this.refusedByPlan.has(relayJobKey({ ...job, jobId: job.id }));
+	}
+
+	private notePlanRefusal(key: string): void {
+		if (this.refusedByPlan.size >= RELAY_MAX_PENDING)
+			this.refusedByPlan.clear();
+		this.refusedByPlan.add(key);
+	}
+
+	private async dropUnwritten(accountId: string, id: string): Promise<void> {
+		await this.retireFromIndex(accountId, [id]);
+		const written = await this.readLease(id);
+		if (written) await this.holdInIndex(written.lease);
+	}
+
+	async releasePlanHolds(
+		accountId: string,
+		leaseIds: readonly string[],
+	): Promise<void> {
+		const { plan } = this.options;
+		if (!plan) return;
+		await Promise.all(
+			leaseIds.map((id) =>
+				this.settlePlan(accountId, async () => {
+					await plan.admission.release(this.planReference(accountId, id));
+				}),
+			),
+		);
+	}
+
+	private async settlePlan(
+		accountId: string,
+		work: () => Promise<void>,
+	): Promise<boolean> {
+		try {
+			await answeredInTime(work);
+			return true;
+		} catch {
+			this.planFailedMs = this.nowMs();
+			this.options.onDiagnostic?.("hobo_ci_relay_metering_failed", {
+				accountId,
+			});
+			return false;
+		}
+	}
+
+	private async retireEnded(
+		accountId: string,
+		ended: readonly EndedEntry[],
+	): Promise<void> {
+		const { plan } = this.options;
+		if (!plan)
+			return this.retireFromIndex(
+				accountId,
+				ended.map(({ id }) => id),
+			);
+		const finished = await Promise.all(
+			ended.map(async ({ id, lease }) => {
+				const reference = this.planReference(accountId, id);
+				return (await this.settlePlan(accountId, async () => {
+					if (lease?.state === "completed")
+						await finishCiCompute(plan, reference, lease);
+					else await plan.admission.release(reference);
+				}))
+					? [{ id, written: lease !== undefined }]
+					: [];
+			}),
+		);
+		await this.retireFromIndex(
+			accountId,
+			finished.flat().flatMap(({ id, written }) => (written ? [id] : [])),
+		);
+		for (const { id, written } of finished.flat())
+			if (!written) await this.dropUnwritten(accountId, id);
+	}
+
 	private entryLease(accountId: string, entry: RelayCacheInflightEntry): Lease {
 		const job = parseRelayJobKey(entry.jobKey);
 		return create(LeaseSchema, {
@@ -915,7 +1059,7 @@ export class RelayCacheStore {
 		}
 		const slots = await this.readLeases(ids.map((entry) => entry.id));
 		const leases: Lease[] = [];
-		const stale = new Map<string, string[]>();
+		const stale = new Map<string, EndedEntry[]>();
 		const seen = new Set<string>();
 		ids.forEach((entry, index) => {
 			const slot = slots[index];
@@ -932,11 +1076,12 @@ export class RelayCacheStore {
 			if (ended || phantom)
 				stale.set(entry.accountId, [
 					...(stale.get(entry.accountId) ?? []),
-					entry.id,
+					{ id: entry.id, ...(slot ? { lease: slot.lease } : undefined) },
 				]);
 		});
-		for (const [accountId, gone] of stale)
-			await this.retireFromIndex(accountId, gone);
+		if (this.nowMs() - this.planFailedMs >= PLAN_RETRY_MS)
+			for (const [accountId, ended] of stale)
+				await this.retireEnded(accountId, ended);
 		return leases.sort((a, b) => a.id.localeCompare(b.id));
 	}
 
@@ -1268,6 +1413,7 @@ export class RelayCacheStore {
 			runAttempt: job.runAttempt,
 		};
 		const key = relayJobKey(identity);
+		this.refusedByPlan.delete(key);
 
 		for (let round = 0; round < MAX_CAS_ATTEMPTS; round++) {
 			const slot = await this.readJob(key);
@@ -1326,6 +1472,16 @@ export class RelayCacheStore {
 				queueDeadlineAt: demand.queueDeadlineAt,
 			});
 			if (!admitted) return undefined;
+			const planned = await this.admitToPlan(admitted, at);
+			if (planned === "refused") {
+				this.notePlanRefusal(key);
+				return undefined;
+			}
+			if (planned === "spent") {
+				await this.dropUnwritten(effective.id, id);
+				await this.passGeneration(key, id, generation, firstSeenAt);
+				continue;
+			}
 
 			// One lease record per id: concurrent reservers derive the same id, so only one creates it.
 			const created = await this.write(
@@ -1356,21 +1512,11 @@ export class RelayCacheStore {
 				// This generation's id is spent (its record outlived a lost job
 				// record): drop the hold just added and move the job past it.
 				this.casLosses += 1;
-				await this.retireFromIndex(effective.id, [id]);
-				if (lease)
-					await this.settleJobRecord(key, (current) => {
-						if (current && current.generation > generation) return undefined;
-						if (current?.leaseId === id) return undefined;
-						const next =
-							current ??
-							create(RelayCacheJobSchema, { jobKey: key, firstSeenAt });
-						next.leaseId = id;
-						next.generation = generation;
-						if (next.state !== "pending") next.state = "idle";
-						return next;
-					});
+				await this.retireEnded(effective.id, [{ id, lease }]);
+				if (lease) await this.passGeneration(key, id, generation, firstSeenAt);
 				continue;
 			}
+			if (created && this.options.plan) await this.holdInIndex(lease);
 			const taken = await this.takeJob(
 				key,
 				lease,
@@ -1397,6 +1543,24 @@ export class RelayCacheStore {
 			return lease;
 		}
 		throw new Error("reserve: compare-and-set kept losing; retry later");
+	}
+
+	private async passGeneration(
+		key: string,
+		id: string,
+		generation: number,
+		firstSeenAt: string,
+	): Promise<void> {
+		await this.settleJobRecord(key, (current) => {
+			if (current && current.generation > generation) return undefined;
+			if (current?.leaseId === id) return undefined;
+			const next =
+				current ?? create(RelayCacheJobSchema, { jobKey: key, firstSeenAt });
+			next.leaseId = id;
+			next.generation = generation;
+			if (next.state !== "pending") next.state = "idle";
+			return next;
+		});
 	}
 
 	/** Point the job record at the lease; `pendingJobs` prunes its pending key. */
@@ -1513,8 +1677,9 @@ export class RelayCacheStore {
 				runnerName: `hobo-${input.id}`,
 				createdAt: input.at,
 			});
-			if (existing) return lease;
+			if (existing && !this.options.plan) return lease;
 			const next = clone(RelayCacheInflightSchema, own.record);
+			next.entries = next.entries.filter((entry) => entry.leaseId !== input.id);
 			next.entries.push(this.indexEntry(lease));
 			const written = await this.write(
 				this.keys.inflight(effective.id),
@@ -1623,9 +1788,9 @@ export class RelayCacheStore {
 		});
 		if (!result) return undefined;
 		const { lease, before } = result;
-		if (TERMINAL.has(lease.state) && !TERMINAL.has(before.state))
-			await this.retireFromIndex(lease.accountId, [lease.id]);
 		await this.emitLease(lease, type, at, before.state);
+		if (TERMINAL.has(lease.state) && !TERMINAL.has(before.state))
+			await this.retireEnded(lease.accountId, [{ id: lease.id, lease }]);
 		return lease;
 	}
 
@@ -1952,7 +2117,11 @@ export class RelayCacheStore {
 				? { lease: next, type, written: true }
 				: RETRY;
 		});
-		if (!observed) return;
+		if (!observed) {
+			if (job.action === "completed" && !(await this.readLease(leaseId)))
+				await this.releasePlanHolds(this.owner(snapshot, job), [leaseId]);
+			return;
+		}
 		const { lease } = observed;
 		if (observed.written)
 			await this.emitLease(lease, observed.type, at, lease.state);
@@ -2104,11 +2273,13 @@ export class RelayCacheStore {
 				: RETRY;
 		});
 		if (!settled) return undefined;
-		await this.retireFromIndex(settled.accountId, [settled.id]);
 		await this.emitLease(settled, "ci.HostSettled", at, previous);
 		if (settled.paidMicros > settled.reservedPaidMicros)
 			await this.emitLease(settled, "ci.BudgetOverrun", at, settled.state);
 		if (unmet) await this.queueInside(await this.snapshot(), unmet, at);
+		await this.retireEnded(settled.accountId, [
+			{ id: settled.id, lease: settled },
+		]);
 		return settled;
 	}
 
@@ -2659,7 +2830,6 @@ export class RelayCacheStore {
 				: RETRY;
 		});
 		if (!settled) return undefined;
-		await this.retireFromIndex(settled.accountId, [settled.id]);
 		await this.emitLease(settled, "ci.HostSettled", at, previous);
 		if (
 			settled.runnerId &&
@@ -2670,6 +2840,9 @@ export class RelayCacheStore {
 		if (chargedMicros > settled.reservedPaidMicros)
 			await this.emitLease(settled, "ci.BudgetOverrun", at, settled.state);
 		if (unmet) await this.queueInside(await this.snapshot(), unmet, at);
+		await this.retireEnded(settled.accountId, [
+			{ id: settled.id, lease: settled },
+		]);
 		return settled;
 	}
 
