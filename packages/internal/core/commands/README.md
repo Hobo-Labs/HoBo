@@ -69,6 +69,9 @@ require the current CD Set to have a converged observation. `--dry-run` and
 `--preview` are aliases for `--what-if` on these two commands. Revision selectors
 and rollback cannot be combined with `--what-if`; rollback restores the prior
 Set exactly and cannot be combined with `--mode`.
+Both previews compare against one set of recorded resources, read from the
+deployment's stream or, for unbudgeted CD delivery, from the converged
+observation.
 An uncertain provider apply returns `needs-human` immediately and does not
 route the resource to another provider while reconciliation is required.
 
