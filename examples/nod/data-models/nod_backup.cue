@@ -10,9 +10,9 @@ import "list"
 
 #BackupArchiveHeader: {
 	format!: "hobo-nod-backup"
-	keyRef: =~"^owner://[A-Za-z0-9_.-]{1,180}$"
-	keyId:  #Digest
-	salt:   =~"^[0-9a-f]{64}$"
+	keyRef:  =~"^owner://[A-Za-z0-9_.-]{1,180}$"
+	keyId:   #Digest
+	salt:    =~"^[0-9a-f]{64}$"
 }
 
 #BackupItem: {
@@ -21,8 +21,8 @@ import "list"
 }
 
 #BackupManifest: {
-	capturedAtMs: #Milliseconds
-	revision:     #Revision
+	capturedAtMs:  #Milliseconds
+	revision:      #Revision
 	architecture!: "amd64"
 	images: {
 		browser:     #Digest
@@ -37,7 +37,7 @@ import "list"
 	project:             =~"^hobo-[0-9a-f]{20}$"
 	composeSha256:       #Digest
 	vaultKeyFingerprint: #Digest
-	runningServices!: [...#Service] & list.UniqueItems()
+	runningServices!:    [...#Service] & list.UniqueItems()
 	items: {
 		".env":                   #BackupItem
 		"postgres.dump":          #BackupItem
