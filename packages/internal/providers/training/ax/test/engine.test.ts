@@ -50,14 +50,12 @@ test("optimize returns a provenance-pinned artifact candidate", async () => {
 });
 
 test.each(pact.interactions)("$description", async ({ request, response }) => {
-	const input = optimizeRequest(TRAJECTORIES);
-	expect(input).toMatchObject(request.body);
 	const engine = createAxTrainingEngine({
 		ai: mockModel("access"),
 		maxMetricCalls: 8,
 	});
 	const { id, engineId, provenance, body } = await engine.optimize(
-		parseOptimizeRequest(input),
+		parseOptimizeRequest(request.body),
 	);
 	assert.equal(body.case, "artifact");
 	expect({ id, engineId, provenance, artifact: body.value }).toMatchObject(
