@@ -1111,6 +1111,9 @@ importers:
       '@hobo/economics-calculator':
         specifier: workspace:*
         version: link:../../packages/internal/economics/calculator
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../packages/internal/economics/pricing
       '@hobo/runtime-browser':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/browser

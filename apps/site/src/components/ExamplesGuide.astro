@@ -176,6 +176,8 @@ const companion =
 								data-story={item.id}
 								data-bindle-name={binding.name}
 								data-entry={binding.entry}
+								data-services={binding.services.join(" ")}
+								data-stores={binding.stores.join(" ")}
 								data-application={app || undefined}
 								hidden={i !== 0}
 								aria-labelledby={`title-${i}`}
