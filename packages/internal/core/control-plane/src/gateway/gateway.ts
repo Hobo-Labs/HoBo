@@ -35,6 +35,11 @@ import { manifestHostingPolicy } from "../planner/hosting-budget.js";
 import type { PlanResult } from "../planner/plan.js";
 import { type PlanConfig, plan } from "../planner/plan.js";
 import type { PlannerRegistry } from "../registry/catalog.js";
+import {
+	claimDeploymentQuota,
+	type DeploymentQuotaAuthority,
+	releaseDeploymentQuota,
+} from "./deployment-quota.js";
 
 // The Gateway (control-plane.md "Services"): command ingress. It authenticates
 // the principal, authorizes against tenant + scope, turns a command into events,
@@ -64,6 +69,7 @@ export interface GatewayDeps {
 	registry: PlannerRegistry;
 	/** Trusted snapshot/quote resolution and durable shared-budget admission. */
 	hostingBudgetAuthority?: SharedHostingBudgetAuthority;
+	tenantQuota?: DeploymentQuotaAuthority;
 }
 
 export interface AuthzResult {
@@ -225,6 +231,14 @@ export async function deploy(
 		throw new AggregateInvariantError(
 			"deployment ID was already bound to different input (a budgeted deployment changes through a hosting transition)",
 		);
+	const quotaScope = {
+		tenant: context.tenant,
+		deploymentId: command.deploymentId,
+	};
+	const claimQuota = async () => {
+		if (deps.tenantQuota)
+			await claimDeploymentQuota(deps.tenantQuota, quotaScope, prior);
+	};
 	if (latest !== undefined && sameInput) {
 		const completed = prior
 			.slice(latestIndex + 1)
@@ -236,6 +250,7 @@ export async function deploy(
 			);
 		if (completed && isJsonObject(completed.data)) {
 			if (completed.type === "deployment.Planned") {
+				await claimQuota();
 				const data = (
 					completed as EventEnvelope<{ plan: DeploymentPlan; planHash: string }>
 				).data;
@@ -284,6 +299,7 @@ export async function deploy(
 		);
 	}
 
+	await claimQuota();
 	const requested = await deploymentAggregate.execute(
 		{ store: deps.store, actorHost: deps.actorHost },
 		streamId,
@@ -414,6 +430,11 @@ export async function deploy(
 			result.hostingReservationId = hostingReservationId;
 		return result;
 	}
+	if (deps.tenantQuota)
+		await releaseDeploymentQuota(
+			{ store: deps.store, tenantQuota: deps.tenantQuota },
+			quotaScope,
+		);
 	return {
 		status: "rejected",
 		streamId,

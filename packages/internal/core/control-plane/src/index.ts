@@ -84,6 +84,14 @@ export {
 	type ScopedCredential,
 } from "./executor/executor.js";
 export {
+	type DeploymentQuotaAuthority,
+	type DeploymentQuotaClaim,
+	type DeploymentQuotaClaimReference,
+	DeploymentQuotaDeniedError,
+	type DeploymentQuotaScope,
+	releaseDeploymentQuota,
+} from "./gateway/deployment-quota.js";
+export {
 	type AuthzResult,
 	authorize,
 	type DeployCommand,

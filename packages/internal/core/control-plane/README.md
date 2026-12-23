@@ -368,7 +368,14 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
 
 - **Gateway** (`src/gateway/`) — command ingress. Authenticates + authorizes the
   principal, turns a `Deploy` command into facts, and serves read models.
-  Commands are never stored; only past-tense events are appended.
+  Commands are never stored; only past-tense events are appended. With a
+  `tenantQuota`, `deploy` claims one `deployments` unit before it records
+  anything, and throws `DeploymentQuotaDeniedError` when the tenant is at its
+  limit, has no limit or is closed. The PostgreSQL authority in
+  `@hobo/economics-broker` fits the port. A deployment holds one unit through
+  retries and updates. A rejected first plan gives it back. After a teardown has
+  finished, call `releaseDeploymentQuota`; otherwise the unit returns at the next
+  `deploy` of that deployment. Without a `tenantQuota` nothing is limited.
 - **Store** (`src/store/`) — the core **EventStore** port (an append-only event
   store) backed by runtime-local's sqlite engine in tests (Decision D6). The
   aggregate write path runs as a single-writer **actor** via the ActorHost lease.
