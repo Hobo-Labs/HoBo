@@ -252,7 +252,8 @@ export function createGeneratedRuntime(options: GeneratedRuntimeOptions) {
     ...replayReader,
     async append(event, expectedSeq) {
       if (expectedSeq === undefined) throw new Error("Generated workflow writes require optimistic concurrency");
-      await options.store.append(event.streamId, [{ type: event.type, v: event.v ?? 1, data: event.data, ...(event.meta === undefined ? {} : { meta: event.meta }) }], appendOptions(expectedSeq));
+      const { deduped } = await options.store.append(event.streamId, [{ type: event.type, v: event.v ?? 1, data: event.data, ...(event.meta === undefined ? {} : { meta: event.meta }) }], appendOptions(expectedSeq));
+      if (deduped.length > 0) throw new Error("Workflow journal " + event.streamId + " already holds an event from another host at sequence " + event.seq);
     },
   };
   const workflowEngine = createWorkflowEngine({ store: workflowStore });

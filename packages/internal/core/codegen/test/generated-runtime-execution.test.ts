@@ -11,11 +11,60 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fromJson, toJson } from "@bufbuild/protobuf";
 import { repoPath } from "@hobo/repo-root";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { GeneratedResourceSnapshotSchema } from "../src/_generated/project_codegen_pb.js";
 import { writeFixtureProject } from "../src/fixture.js";
 import { runCodegen } from "../src/run-codegen.js";
+import {
+	effectSink,
+	GENERATED_APP_NODE_ARGS,
+	HOST_SOURCE,
+	KEYED,
+	startHost,
+	UNKEYED,
+} from "./support/generated-hosts.js";
 import { checkProject } from "./support/typescript-project.js";
+
+const LEASE_LAPSED_MS = 360_000;
+
+async function buildApp(
+	root: string,
+	entry: string,
+	source: string,
+): Promise<void> {
+	const written = await runCodegen({ projectRoot: root, check: false });
+	await expect(
+		runCodegen({ projectRoot: root, check: true }),
+	).resolves.toMatchObject({ mode: "check" });
+	await writeFile(join(root, "package.json"), '{"type":"module"}');
+	await mkdir(join(root, "node_modules/@hobo"), { recursive: true });
+	for (const [name, path] of [
+		["core", "packages/internal/core/kernel"],
+		["runtime-core", "packages/internal/runtime/core"],
+		["runtime-local", "packages/internal/runtime/local"],
+	] as const) {
+		await symlink(
+			repoPath(import.meta.url, path),
+			join(root, "node_modules/@hobo", name),
+			"dir",
+		);
+	}
+	await symlink(
+		repoPath(import.meta.url, "node_modules/@types"),
+		join(root, "node_modules/@types"),
+		"dir",
+	);
+	await writeFile(join(root, entry), source);
+	const files = written.written
+		.filter((path) => path.endsWith(".ts"))
+		.map((path) => join(root, path));
+	files.push(join(root, entry));
+	await checkProject(root, files, {
+		noEmit: true,
+		types: ["node"],
+		skipLibCheck: false,
+	});
+}
 
 describe("generated executable API on the existing durable runtime", () => {
 	it("compiles, persists resources, delivers subscriptions, dispatches handlers and resumes workflows after reopen", async () => {
@@ -41,47 +90,10 @@ describe("generated executable API on the existing durable runtime", () => {
 				"ticket.invalid",
 			];
 			await writeFile(bindleFile, JSON.stringify(bindleMetadata));
-			const written = await runCodegen({ projectRoot: root, check: false });
-			await expect(
-				runCodegen({ projectRoot: root, check: true }),
-			).resolves.toMatchObject({ mode: "check" });
-			await writeFile(join(root, "package.json"), '{"type":"module"}');
-			await mkdir(join(root, "node_modules/@hobo"), { recursive: true });
-			for (const [name, path] of [
-				["core", "packages/internal/core/kernel"],
-				["runtime-core", "packages/internal/runtime/core"],
-				["runtime-local", "packages/internal/runtime/local"],
-			] as const) {
-				await symlink(
-					repoPath(import.meta.url, path),
-					join(root, "node_modules/@hobo", name),
-					"dir",
-				);
-			}
-			await symlink(
-				repoPath(import.meta.url, "node_modules/@types"),
-				join(root, "node_modules/@types"),
-				"dir",
-			);
-			await writeFile(join(root, "exercise.ts"), harness);
-			const files = written.written
-				.filter((path) => path.endsWith(".ts"))
-				.map((path) => join(root, path));
-			files.push(join(root, "exercise.ts"));
-			await checkProject(root, files, {
-				noEmit: true,
-				types: ["node"],
-				skipLibCheck: false,
-			});
+			await buildApp(root, "exercise.ts", harness);
 			const result = spawnSync(
 				process.execPath,
-				[
-					"--import",
-					repoPath(import.meta.url, "scripts/lib/ts-loader.mts"),
-					"--import",
-					repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
-					join(root, "exercise.ts"),
-				],
+				[...GENERATED_APP_NODE_ARGS, join(root, "exercise.ts")],
 				{ cwd: root, encoding: "utf8", timeout: 30_000 },
 			);
 			expect(result.error?.message).toBeUndefined();
@@ -106,6 +118,59 @@ describe("generated executable API on the existing durable runtime", () => {
 			await rm(root, { recursive: true, force: true });
 		}
 	}, 45_000);
+
+	it("recovers the runs of a killed host once and leaves an unkeyed effect in doubt", async () => {
+		const root = await mkdtemp(join(tmpdir(), "hobo-generated-kill-"));
+		onTestFinished(() => rm(root, { recursive: true, force: true }));
+		await writeFixtureProject(root);
+		await buildApp(root, "host.ts", HOST_SOURCE);
+		const sink = await effectSink();
+		const holder = startHost(root, sink.url, "hold");
+		await sink.delivered(2);
+
+		const refused = startHost(root, sink.url, "run").finish();
+		const repeated = sink.delivered(3).then(() => "an effect was repeated");
+		expect(await Promise.race([refused, repeated])).toEqual([
+			`${KEYED}:WorkflowRunClaimed`,
+			`${UNKEYED}:WorkflowRunClaimed`,
+		]);
+		expect(sink.deliveries).toHaveLength(2);
+		expect(await holder.kill()).toBe("SIGKILL");
+
+		const survivors = [1, 2].map(() =>
+			startHost(root, sink.url, "sweep", LEASE_LAPSED_MS),
+		);
+		await Promise.all([
+			sink.delivered(3),
+			...survivors.map(({ swept }) => swept),
+		]);
+		await Promise.race([
+			sink.delivered(4),
+			...survivors.map(({ lostClaim }) => lostClaim),
+		]);
+		sink.answer();
+		const reports = await Promise.all(survivors.map((host) => host.finish()));
+
+		expect(reports.flat()).toContain(`woken:${KEYED}`);
+		for (const report of reports) {
+			expect(report).toContain(`in-doubt:${UNKEYED}`);
+			expect(report).toContain(`${KEYED}:completed`);
+			expect(report).toContain(`${UNKEYED}:in-doubt`);
+		}
+		const [first, second, ...more] = sink.pidsOf(KEYED);
+		expect(first).toBe(holder.pid);
+		expect(survivors.map(({ pid }) => pid)).toContain(second);
+		expect(more).toEqual([]);
+		expect(sink.pidsOf(UNKEYED)).toEqual([holder.pid]);
+
+		expect(
+			await startHost(root, sink.url, "run", LEASE_LAPSED_MS).finish(),
+		).toEqual([`${KEYED}:applied`, `${UNKEYED}:WorkflowInDoubt`]);
+		expect(
+			await startHost(root, sink.url, "settle", LEASE_LAPSED_MS).finish(),
+		).toEqual([`${KEYED}:applied`, `${UNKEYED}:settled`]);
+		expect(sink.deliveries).toHaveLength(3);
+	}, 60_000);
 });
 
 const harness = `import assert from "node:assert/strict";

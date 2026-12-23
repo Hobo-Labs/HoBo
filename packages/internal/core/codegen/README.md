@@ -69,6 +69,9 @@ Register every step and workflow, then create a sweeper to resume stopped runs
 without a caller. It reports runs whose workflow or steps were not registered
 when it was created as `unregistered` and leaves them alone. It reads only this runtime's runs. `stop` ends the sweeps.
 
+Several hosts can sweep the same store. When two wake one run together, one
+continues it and the other runs nothing.
+
 ```ts
 const stop = runtime
   .createWorkflowSweeper({ onEvent: (event) => console.log(event) })
