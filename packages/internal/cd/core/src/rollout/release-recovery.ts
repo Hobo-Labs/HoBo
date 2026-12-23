@@ -4,7 +4,7 @@ import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import type { ReleaseRetention } from "../artifacts/release-retention.js";
 import type { ReleaseDispatch } from "../authz/release.js";
 import { canonicalJson } from "../builds/canonical.js";
-import { isJsonObject } from "../builds/json.js";
+import { isJsonObject, stringAt } from "../builds/json.js";
 import { refuse } from "../builds/reasons.js";
 import type { CdContext, Digest, Outcome, ReconcilerLease } from "../ports.js";
 import {
@@ -376,13 +376,53 @@ export async function recoverRelease(
 			await d.observations(step, ctx),
 			ctx,
 		);
-		return result(
-			health.action === "advance"
-				? "recovered"
-				: health.action === "halt"
-					? "failed"
-					: "verifying",
-		);
+		if (health.action !== "advance" && health.action !== "halt")
+			return result("verifying");
+		const status = health.action === "advance" ? "READY" : "HEALTH_BREACH";
+		const recorded = async () => {
+			let version = 0;
+			let last: string | undefined;
+			for await (const event of d.store.read(stream)) {
+				version = event.seq;
+				if (
+					event.type === "release.RecoveryObserved" &&
+					isJsonObject(event.data)
+				)
+					last = stringAt(event.data, "status");
+			}
+			return { version, last };
+		};
+		const { version, last } = await recorded();
+		if (last !== status)
+			try {
+				await d.store.append(
+					stream,
+					[
+						{
+							type: "release.RecoveryObserved",
+							data: {
+								operationId,
+								stepId: step.stepId,
+								planDigest: recovery.planDigest,
+								sourcePlan: original.planDigest,
+								sourceStep: failedStepId,
+								status,
+								at: ctx.now(),
+							},
+						},
+					],
+					{
+						expectedSeq: version,
+						tenant: ctx.tenant,
+						actor: ctx.principal,
+						fenceToken: lease.fence,
+					},
+				);
+			} catch {
+				if (status === "READY" && (await recorded()).last !== status)
+					return result("verifying");
+			}
+		return result(status === "READY" ? "recovered" : "failed");
 	} catch {
 		return unavailable();
 	}

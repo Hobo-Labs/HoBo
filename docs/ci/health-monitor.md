@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2), the manual-only check signal (V1), their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2), the manual-only check signal (V1), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -21,17 +21,19 @@ computed and their numbers are not reused.
 | Script (node builtins only, runs straight from a checkout) | [`scripts/ci/ci-health.mts`](../../scripts/ci/ci-health.mts) |
 | Tests and recorded fixtures | `scripts/test/ci-health.test.ts`, `scripts/test/fixtures/ci-health/` |
 | Workflow (every two hours, on dispatch, and after each HoBo CI Fabric run) | [`.github/workflows/ci-health.yml`](../../.github/workflows/ci-health.yml) |
-| Lint allowance: the GitHub-hosted jobs `ci-health`, `merge-flow`, `main-red` and `dependencies`, which run independently of the fleet they watch | `scripts/checks/lint-actions.ts` (`recoveryJobs`) |
+| Lint allowance: the GitHub-hosted jobs `ci-health`, `merge-flow`, `main-red`, `dependencies` and `provider-evidence`, which run independently of the fleet they watch | `scripts/checks/lint-actions.ts` (`recoveryJobs`) |
 | Merge-flow script, its tests and recorded window | [`scripts/ci/merge-flow-metrics.mts`](../../scripts/ci/merge-flow-metrics.mts), `scripts/test/merge-flow-metrics.test.ts`, `scripts/test/fixtures/merge-flow/` |
 | Dependency script and its tests | [`scripts/ci/dependency-monitor.mts`](../../scripts/ci/dependency-monitor.mts), `scripts/test/dependency-monitor.test.ts` |
 | Manual-only check script and its tests | [`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), `scripts/test/manual-lanes.test.ts` |
+| Provider evidence script and its tests | [`scripts/ci/provider-evidence.mts`](../../scripts/ci/provider-evidence.mts), `scripts/test/provider-evidence.test.ts` |
 | Merge-flow thresholds (CUE schema and values) | [`scripts/ci/data-models/merge_flow.cue`](../../scripts/ci/data-models/merge_flow.cue) |
 
 The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read` for its sparse
 checkout of the monitor and its import closure (`scripts/lib/input-schemas.mts` and the kernel CUE
 validators behind it), `.hobo/ci.json`, `pnpm-lock.yaml` and the relay's input closure
 ([`scripts/ci/relay-inputs.mts`](../../scripts/ci/relay-inputs.mts), which a step before the monitor writes to
-`relay-inputs.json`); no OIDC token. It needs no `pnpm install`: Node 24 runs the `.mts` files directly.
+`relay-inputs.json`); no OIDC token. It needs no `pnpm install`: Node 24 runs the `.mts` files directly. Only the
+`Provider evidence` job installs and builds, because it reads the built provider packages.
 
 ## What it reads
 
@@ -207,6 +209,25 @@ exceptions: [
 
 Pull requests are checked by the [`vulnerable-dependencies` lane](lanes.md#vulnerable-dependencies), which
 fails only on what the change adds.
+
+## Provider evidence
+
+HoBo refuses a provider product once the evidence behind it is out of date, on every machine at the same moment.
+Tests use fixed clocks, so they stay green when that happens. The `Provider evidence` job builds the provider
+packages, reads the expiry each one publishes and compares it with today, on the two-hour schedule and on dispatch.
+It never runs on a pull request, so a date that passes cannot turn an unrelated change red.
+
+| Signal | Computed from | Breach | What to do |
+| --- | --- | --- | --- |
+| **E1** evidence expiry | `evidenceExpiresAtMs` on every signed product definition, and `validUntil` on every runner price, in `packages/internal/providers` | any has expired, or expires within 30 days | Open each page the issue lists. Correct the definition where the page changed, then record the date you read it |
+
+The date records that a person read the page. Never move it to clear the issue without reading, and an agent must
+not move it at all. The issue lists every dated product, soonest first, and closes itself once all have more than
+30 days left. A definition that names no page is listed with every page its package cites.
+
+Definitions marked unsigned are left out, because selection refuses them whatever their date. So are definitions
+that declare no expiry and packs whose caller supplies one. A package that is not built, or an expiry that is not a
+date, makes the signal `unknown`: the job exits 2 and leaves the issue as it is.
 
 ## Manual-only checks
 

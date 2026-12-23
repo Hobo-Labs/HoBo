@@ -92,7 +92,6 @@ const CREDENTIAL_REF = { protocol: "credential-ref" } as const;
 
 export const BROKER_CONNECTOR_DEFINITIONS = [
 	{
-		kind: "custom",
 		id: "custom",
 		origin: null,
 		auth: CREDENTIAL_REF,
@@ -100,7 +99,6 @@ export const BROKER_CONNECTOR_DEFINITIONS = [
 		requiredSettings: [],
 	},
 	{
-		kind: "github-app",
 		id: "github-app",
 		origin: "https://api.github.com",
 		auth: CREDENTIAL_REF,
@@ -108,7 +106,6 @@ export const BROKER_CONNECTOR_DEFINITIONS = [
 		requiredSettings: ["appId", "installationId"],
 	},
 	{
-		kind: "pulumi",
 		id: "pulumi",
 		origin: "https://api.pulumi.com",
 		auth: CREDENTIAL_REF,
@@ -116,7 +113,6 @@ export const BROKER_CONNECTOR_DEFINITIONS = [
 		requiredSettings: ["organization"],
 	},
 	{
-		kind: "azure",
 		id: "azure",
 		origin: "https://management.azure.com",
 		auth: CREDENTIAL_REF,
@@ -124,7 +120,6 @@ export const BROKER_CONNECTOR_DEFINITIONS = [
 		requiredSettings: ["subscriptionId", "tenantId"],
 	},
 	{
-		kind: "vercel",
 		id: "vercel",
 		origin: "https://api.vercel.com",
 		auth: CREDENTIAL_REF,
@@ -132,7 +127,6 @@ export const BROKER_CONNECTOR_DEFINITIONS = [
 		requiredSettings: ["teamId"],
 	},
 	{
-		kind: "cloudflare",
 		id: "cloudflare",
 		origin: "https://api.cloudflare.com",
 		auth: CREDENTIAL_REF,
@@ -140,7 +134,6 @@ export const BROKER_CONNECTOR_DEFINITIONS = [
 		requiredSettings: ["accountId"],
 	},
 	{
-		kind: "agent37",
 		id: "agent37",
 		origin: `https://${AGENT37_API_HOST}`,
 		auth: CREDENTIAL_REF,
@@ -156,7 +149,6 @@ export const BROKER_CONNECTOR_DEFINITIONS = [
 	never,
 	CredentialRefConnectorAuth
 > & {
-	readonly kind: string;
 	readonly requiredSettings: readonly string[];
 	readonly httpsOrigins?: Readonly<Record<string, string>>;
 })[];

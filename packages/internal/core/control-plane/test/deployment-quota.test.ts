@@ -1,11 +1,5 @@
 import { parseManifest } from "@hobo/bindles";
-import {
-	createEventEnvelope,
-	type EventEnvelope,
-	type EventStore,
-	OptimisticSequenceConflictError,
-	type PrincipalRef,
-} from "@hobo/core";
+import type { PrincipalRef } from "@hobo/core";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import { describe, expect, it } from "vitest";
 import {
@@ -19,46 +13,9 @@ import {
 	runOrchestrator,
 } from "../src/index.js";
 import type { PlannerRegistry } from "../src/registry/catalog.js";
+import { memoryStore } from "./support/memory-store.js";
 
 const ALICE: PrincipalRef = { kind: "user", id: "user:alice" };
-
-function memoryStore() {
-	const log: EventEnvelope[] = [];
-	const store: EventStore = {
-		async append(streamId, events, { expectedSeq, tenant, actor }) {
-			const held = log.filter((event) => event.streamId === streamId);
-			if (held.length !== expectedSeq)
-				throw new OptimisticSequenceConflictError(
-					streamId,
-					expectedSeq,
-					held.length,
-				);
-			const appended = events.map((event, index) =>
-				createEventEnvelope({
-					...event,
-					tenant,
-					actor,
-					id: `event-${log.length + index + 1}`,
-					streamId,
-					seq: held.length + index + 1,
-					ts: "2026-12-01T00:00:00.000Z",
-				}),
-			);
-			log.push(...appended);
-			return { streamId, appended, deduped: [] };
-		},
-		async *read(streamId, fromSeq = 1) {
-			yield* log.filter(
-				(event) => event.streamId === streamId && event.seq >= fromSeq,
-			);
-		},
-		subscribe: () => ({ unsubscribe() {} }),
-		snapshot: async () => {
-			throw new Error("no snapshots");
-		},
-	};
-	return { store, log };
-}
 
 function denied(code: string): Error {
 	return Object.assign(new Error(code), { code });
