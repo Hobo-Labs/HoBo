@@ -735,7 +735,8 @@ Run `hobo import inspect --cwd ./checkout` to review an ordinary application
 checkout. It lists the app as one web or worker service, setting names from
 `.env.example`, `.env.sample` or `.env.template`, cron paths from
 `vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. An
-app built on a database image is listed as a database. A Dockerfile without
+app built on a database image, or a database image given as `image=`, is
+listed as a database. A Dockerfile without
 `EXPOSE` needs `port=<port>`, or your confirmation that it is a worker. The
 review runs no package script, build or container. Setting values are never shown.
 If the checkout has a Compose file, the review asks for its JSON export.
