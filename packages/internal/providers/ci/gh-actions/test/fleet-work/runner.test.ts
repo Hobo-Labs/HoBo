@@ -31,7 +31,7 @@ const internal: ObservedAssignment = {
 function order() {
 	return create(WorkOrderSchema, {
 		orderId: "0123456789abcdef0123456789abcdef",
-		parameters: { image: "ghcr.io/actions/actions-runner:2.338.2" },
+		parameters: { image: "ghcr.io/actions/actions-runner:2.339.1" },
 		offer: { workKey: "acme/app#9000@1", kind: "github-actions-job" },
 	});
 }

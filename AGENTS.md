@@ -922,7 +922,7 @@ Reference implementation: `packages/internal/providers/ci/ado/test/ado.test.ts`.
 
 ### Mutation testing
 
-`pnpm test:mutation` runs Stryker. Line coverage proves a test *executed* a
+`pnpm test:mutation` runs Stryker, as does the manual `cd-mutation` lane. Line coverage proves a test *executed* a
 line; mutation score proves a test would **notice** if that line changed.
 
 It is scoped deliberately, not aspirationally: each config names the specific
@@ -1155,7 +1155,7 @@ with `assertInputLinear`, not swept), and a differential at 5k texts (20k for a
 detector). Sweeps,
 growth measurements and full-size differentials go in `*.deep.test.ts`, which
 the package's `vitest.config.ts` (extending the root config) excludes and
-`test:deep` runs (`vitest.deep.config.ts`, a turbo task, `pnpm run test:deep`).
+`test:deep` runs (`vitest.deep.config.ts`, a turbo task, `pnpm run test:deep`, and the manual `deep-tests` lane).
 The shared shapes are swept once, in `@hobo/redaction`; a caller
 sweeps only what it adds (`ownPatterns(…, SHARED_PATTERNS)`), and callers that
 share a profile (`LONG_TOKEN_RUN_PROFILE`) test it once, where it is defined,
