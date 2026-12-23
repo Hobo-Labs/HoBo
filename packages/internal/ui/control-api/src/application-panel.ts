@@ -93,7 +93,7 @@ click("report-cancel",()=>reporting({intent:"cancel",reportId:held.reportId},()=
  message("Report erased.")
 }))
 const since=alert=>"Since "+local(alert.openedAtMs)+" · "+alert.failures+(alert.failures===1?" failed check":" failed checks")
-function warnings(a){
+function warnings(a,alerting){
  const alerts=(a?.alerts||[]).filter(({condition})=>condition!=="reachability"||a.state!=="stopped")
  const disk=alerts.find(({condition})=>condition==="disk")
  const faults=a?.faults||[]
@@ -101,7 +101,7 @@ function warnings(a){
  return [
   ...faults.map(f=>[f.action,"Reference "+f.correlationId+" · "+f.reason+(f.service?" · "+f.service:"")+(disk&&f.reason==="disk-full"?" · "+since(disk):"")]),
   ...alerts.filter(alert=>alert!==disk||!full).map(alert=>[alert.action,"Reference "+alert.alertId+" · "+alert.condition+" · "+since(alert)]),
-  ...(a===null||a?.alerts===null?[["Alert history is unavailable. Refresh to check again.","No alert was cleared."]]:[])
+  ...((alerting&&a===null)||a?.alerts===null?[["Alert history is unavailable. Refresh to check again.","No alert was cleared."]]:[])
  ]
 }
 function headline(label,next){
@@ -112,7 +112,7 @@ function headline(label,next){
 const causes={"disk-full":"volume-full","tls-failed":"certificate-expired","service-unhealthy":"health-failed","install-failed":"health-failed"}
 const loopback=host=>["127.0.0.1","localhost","[::1]"].includes(host)
 const blocked=action=>!action||can(action)?"":["resume","retry"].includes(action)?"This host cannot "+action+" it. Start it again with the command that deployed it.":"This host cannot make the change it needs. Use its recovery guide or the tools that deployed it."
-function renderApplication(a,current,confirmable){
+function renderApplication(a,current,confirmable,alerting){
  if(a===undefined)return
  if(a&&!a.stale&&fact.condition==="stopped"&&a.state!=="stopped")a={...a,install:"stopped",reachability:"unknown",state:"stopped",next:"",open:null,faults:a.faults.filter(f=>["disk-full","tls-failed"].includes(f.reason))}
  const needs=a?.state==="stopped"?["stopped"]:(a?.faults||[]).map(f=>causes[f.reason]).filter(Boolean)
@@ -135,7 +135,7 @@ function renderApplication(a,current,confirmable){
  }
  show("checks",[["Installation",known("install",a)],["Address",known("reachability",a)],["Owner access",known("ownerAccess",a)],["Model",known("model",a)],["Last healthy",moment(a?.lastHealthyAtMs)]])
  if(a?.stale)get("checks").append(line("dt","Checked"),line("dd",local(a.observedAtMs)+" · out of date"))
- rows("faults",warnings(a),([action,detail])=>[line("strong",action),line("small",detail)])
+ rows("faults",warnings(a,alerting),([action,detail])=>[line("strong",action),line("small",detail)])
  show("charges",(a?.stoppedCharges||[{item:"Host and storage"}]).map(c=>[c.item,c.monthlyMicros===undefined?"Unknown. Check with the provider.":c.currency+" "+money(c.monthlyMicros).replace(/([.][0-9]{2}[0-9]*?)0*$/,"$1")+" a month"]))
  rows("guides",a?.guides||[],g=>[link(g.label,g.url)])
  rows("map",a?.services||[],s=>[line("strong",s.name),line("p",s.state+(s.dependsOn.length?" · uses "+s.dependsOn.join(", "):""))])

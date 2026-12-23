@@ -233,9 +233,9 @@ export async function operationRoute(
 				});
 			if (project === 409)
 				return json(res, 409, { status: "refused", reason: "stale" });
-			const owns =
-				run.application?.support &&
-				(await ownsDeployment(run).catch(() => undefined));
+			const owns = run.application?.support
+				? await ownsDeployment(run).catch(() => undefined)
+				: false;
 			if (owns !== undefined)
 				res.setHeader("x-hobo-support-report", owns ? "available" : "denied");
 			if (run.stack) res.setHeader("x-hobo-application-stack", "available");
@@ -250,7 +250,7 @@ export async function operationRoute(
 					? ""
 					: "<h2>Project activity unavailable</h2><p>Check project access and refresh the Yard inventory for this revision.</p>");
 			return res.end(
-				`<section data-observation="${html(JSON.stringify({ ...result, application, actions: run.actions, confirmable: run.application?.confirm !== undefined }))}">${activity}</section>`,
+				`<section data-observation="${html(JSON.stringify({ ...result, application, actions: run.actions, confirmable: run.application?.confirm !== undefined, alerting: run.application?.history !== undefined }))}">${activity}</section>`,
 			);
 		}
 		return json(res, status, result);

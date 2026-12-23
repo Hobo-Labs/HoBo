@@ -176,7 +176,7 @@ const outcomes={
 const phase=r=>outcomes[r.approval?.plan.request.action]?.[r.status]||phases[r.status]
 const can=action=>!offered||offered.includes(action)
 const operation=()=>/^#([a-f0-9]{64})$/.exec(location.hash)?.[1]
-let earlier
+let earlier, unsettled
 const keep=id=>window.history.replaceState(null,"","#"+id)
 function release(id){
  if(id===operation())window.history.replaceState(null,"",location.pathname)
@@ -349,17 +349,18 @@ function onObservation(r){
   get("action").value=[actions[fact.condition],"retry",...(offered||[])].find(action=>action&&can(action))||""
   suggest()
  }
- renderApplication(r.application,!stale,r.confirmable)
+ renderApplication(r.application,!stale,r.confirmable,r.alerting)
  if(stale)fact=undefined
 }
 function observe(intent){
  const previous=approval?.plan
- const unknown=checking&&operation()
+ if(checking)unsettled=operation()
  reset()
  forget()
  clearObservation()
  return send({intent},r=>{
-  if(unknown)release(unknown)
+  if(unsettled)release(unsettled)
+  unsettled=undefined
   onObservation(r)
   if(previous&&deployment===path(previous.scope))get("id").value=previous.operationId
  })
