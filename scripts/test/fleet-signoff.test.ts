@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -23,7 +24,6 @@ import {
 	readRunnerOverflowPolicy,
 	SIGNOFF_CLOCK_SKEW_MS,
 } from "../ci/fleet-signoff.mts";
-import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import {
 	type QueueView,
 	routeSettings,
@@ -1263,8 +1263,6 @@ describe("local signoff in the fleet decision", () => {
 			const repo = join(root, "repo");
 			const remote = join(root, "remote.git");
 			const bin = join(root, "bin");
-			const isolatedEnv = { ...process.env };
-			for (const name of GIT_LOCATION_VARIABLES) delete isolatedEnv[name];
 			mkdirSync(repo);
 			mkdirSync(bin);
 			const git = (cwd: string, args: string[]) =>
@@ -1272,7 +1270,7 @@ describe("local signoff in the fleet decision", () => {
 					cwd,
 					stdio: "pipe",
 					env: {
-						...isolatedEnv,
+						...process.env,
 						GIT_CONFIG_GLOBAL: "/dev/null",
 						GIT_CONFIG_NOSYSTEM: "1",
 					},
@@ -1527,9 +1525,9 @@ exec /usr/bin/git "$@"
 			const sharedTemp = join(root, "command-temp");
 			mkdirSync(sharedTemp, { recursive: true });
 			const commandEnv = {
-				...isolatedEnv,
+				...process.env,
 				TMPDIR: sharedTemp,
-				PATH: `${bin}:${isolatedEnv.PATH ?? ""}`,
+				PATH: `${bin}:${process.env.PATH ?? ""}`,
 				GIT_CONFIG_GLOBAL: "/dev/null",
 				GIT_CONFIG_NOSYSTEM: "1",
 				HOBO_CI_ATTESTOR_KEY: join(root, "keys", "attestor.pem"),
