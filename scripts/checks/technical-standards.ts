@@ -8,6 +8,7 @@ import {
 	trackedPinnedDownloadFindings,
 } from "./pinned-downloads.mts";
 import { trackedUnpinnedNodeFindings } from "./pinned-node-entrypoints.mts";
+import { PACT_LEDGER, trackedPactReplayFindings } from "./replayed-pacts.mts";
 import { trackedTsxFindings } from "./tsx-runner.mts";
 import { ciCallers, unreachedCommandFindings } from "./unreached-commands.mts";
 
@@ -42,7 +43,8 @@ Enforces HoBo's compile-time-first technical standards on changed files:
 - Every root test, check, lint and verify command runs in a workflow or CI lane,
   or declares why it is local-only.
 - Every declared test command, root or package, selects at least one test, and
-  none passes an empty selection.`);
+  none passes an empty selection.
+- A test replays every committed *.pact.json, or ${PACT_LEDGER} lists it.`);
 		process.exit(0);
 	}
 }
@@ -418,6 +420,16 @@ if (emptyFindings.length > 0) {
 		[
 			"A test command that selects no test passes without testing anything. Point it at the tests it names, or remove it with its docs (scripts/checks/empty-test-commands.mts):",
 			...emptyFindings.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
+const pactFindings = trackedPactReplayFindings(effectiveBase() || "HEAD");
+if (pactFindings.length > 0) {
+	fail(
+		[
+			`A committed pact that no test replays proves nothing. Load it in a test and drive its recorded interactions through the real code. If that cannot be done, give the reason under consumerOnly in ${PACT_LEDGER}. Its unreplayed list only shrinks:`,
+			...pactFindings.map((finding) => `- ${finding}`),
 		].join("\n"),
 	);
 }
