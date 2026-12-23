@@ -2,7 +2,7 @@ package data_models
 
 // ADR-0143 provider-neutral routing constraints. Provider capability gaps are
 // represented by ApplyResult rather than weakening these boundary invariants.
-#WeightStrategy: "static" | "prefer-healthy" | "locality" | "geography" | "latency"
+#WeightStrategy: "static" | "prefer-healthy" | "geography" | "latency"
 
 #RoutingRegion: "western-north-america" | "eastern-north-america" | "western-europe" | "eastern-europe" | "northern-south-america" | "southern-south-america" | "oceania" | "middle-east" | "northern-africa" | "southern-africa" | "southern-asia" | "southeast-asia" | "northeast-asia"
 
@@ -12,7 +12,7 @@ package data_models
 
 #Realization: "full" | "partial" | "none"
 
-#Capability: "weighted-backends" | "health-aware" | "locality-aware" | "geography-aware" | "latency-aware" | "path-prefix" | "header-match" | "availability-constraints" | "resiliency"
+#Capability: "weighted-backends" | "health-aware" | "geography-aware" | "latency-aware" | "path-prefix" | "header-match" | "availability-constraints" | "resiliency"
 
 #TrafficRoutingBackendRecord: {
 	id:              string & !=""
