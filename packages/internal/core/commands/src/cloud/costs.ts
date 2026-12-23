@@ -6,6 +6,7 @@ import {
 	type PlacementSection,
 	type PlacementStatement,
 	parsePlacementCostBook,
+	placementMoney,
 	placementQuote,
 	placementSections,
 	placementStatement,
@@ -28,10 +29,12 @@ export async function readProjectFile(
 	}
 }
 
-export async function projectCosts(
+type CostOptions = { readonly now: number; readonly region?: string };
+
+export async function projectCostsAndQuotes(
 	projectDir: string,
 	bindle: HoboManifest,
-	{ now, region }: { readonly now: number; readonly region?: string },
+	{ now, region }: CostOptions,
 ): Promise<
 	| {
 			readonly statement: PlacementStatement;
@@ -67,6 +70,14 @@ export async function projectCosts(
 	};
 }
 
+export async function projectCosts(
+	projectDir: string,
+	bindle: HoboManifest,
+	options: CostOptions,
+): Promise<PlacementStatement | undefined> {
+	return (await projectCostsAndQuotes(projectDir, bindle, options))?.statement;
+}
+
 export function sectionLines(sections: readonly PlacementSection[]): string {
 	return sections
 		.flatMap(({ title, lines }) => [
@@ -75,6 +86,22 @@ export function sectionLines(sections: readonly PlacementSection[]): string {
 			...lines.map(({ label, value }) => `  ${label}: ${value}`),
 		])
 		.join("\n");
+}
+
+export function monthlyCostAfterCredit(
+	statement: PlacementStatement,
+): string | undefined {
+	if (statement.status !== "priced") return undefined;
+	const selected = statement.options.find(
+		({ id }) => id === statement.selectedId,
+	);
+	return selected?.status === "estimated"
+		? placementMoney(
+				statement.currency,
+				statement.minorDigits,
+				selected.monthlyAfterCredit,
+			)
+		: undefined;
 }
 
 export function costLines(statement: PlacementStatement): string {

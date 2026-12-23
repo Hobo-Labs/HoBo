@@ -17,7 +17,11 @@ import {
 	projectBilling,
 } from "../cloud/billing.js";
 import { externalBoundaryRefusal } from "../cloud/boundaries.js";
-import { COST_BOOK_FILE, costLines, projectCosts } from "../cloud/costs.js";
+import {
+	COST_BOOK_FILE,
+	costLines,
+	projectCostsAndQuotes,
+} from "../cloud/costs.js";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { stubResult } from "../cloud/stub.js";
 import { changeSummaryLine, upWhatIf } from "../cloud/what-if.js";
@@ -63,9 +67,9 @@ export function createPlanCommand(
 
 			const deploymentId = deploymentIdFor(projectDir);
 			const now = (deps.now ?? Date.now)();
-			let costs: Awaited<ReturnType<typeof projectCosts>>;
+			let costs: Awaited<ReturnType<typeof projectCostsAndQuotes>>;
 			try {
-				costs = await projectCosts(projectDir, bindle, {
+				costs = await projectCostsAndQuotes(projectDir, bindle, {
 					now,
 					...(flags.region ? { region: flags.region } : undefined),
 				});

@@ -438,6 +438,9 @@ describe("the connector registry", () => {
 			// SAFETY: this catch follows the Error assertion above.
 			expect((error as Error).message).toContain("import the package");
 		}
+		expect(() => connectorDefinition(undefined as never)).toThrow(
+			/import the package/u,
+		);
 	});
 
 	it("lets a re-registration replace an earlier one under the same id", () => {
