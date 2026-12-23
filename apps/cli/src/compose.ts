@@ -164,20 +164,6 @@ import { normalizeVercelTeamId } from "@hobo/cloud-vercel/deployment-client";
 
 // ---------------------------------------------------------------------------
 // The REAL IaC backend on the deploy path.
-//
-// The default runtime now drives the REAL @hobo/iac-pulumi adapter via the REAL
-// @hobo/provider-cloudflare `realize()` — see `createPulumiBackedIacProvider`.
-// The kernel Executor still speaks its shape-A `IacProgram` execution descriptor;
-// the bridge resolves each resource's real ResourcePlan from the durable
-// `deployment.Planned` fact, lowers it with `provider.realize()` to a
-// `hobo.iac-program/v1` program, and applies it through the real adapter. There
-// is NO mock IacProvider. HONEST SCOPE: the DEFAULT backend is the in-memory
-// Automation-API stand-in (offline, deterministic); `HOBO_PULUMI_LIVE=1` swaps
-// in the REAL Pulumi Automation API engine (@pulumi/pulumi LocalWorkspace,
-// HOBO-715 — engine-binary- and credential-gated), with
-// `HOBO_PULUMI_LIVE_ENGINE=cli` (or the HOBO_PULUMI_BIN test seam) selecting
-// the pinned `pulumi` CLI engine instead — see selectIacProvider and the
-// deploy-hello-bindle-pulumi workflow lane.
 
 // @hobo/provider-cloudflare types its capability-manifest fields more loosely
 // (PublishedManifestDocuments / JsonObject) than @hobo/cloud's

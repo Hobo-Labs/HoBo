@@ -54,14 +54,12 @@ export type TrafficRoutingProvider = TrafficRoutingProviderKind;
 export type RoutingWeightStrategy =
 	| "static"
 	| "prefer-healthy"
-	| "locality"
 	| "geography"
 	| "latency";
 export type RoutingRealization = "full" | "partial" | "none";
 export type TrafficRoutingCapability =
 	| "weighted-backends"
 	| "health-aware"
-	| "locality-aware"
 	| "geography-aware"
 	| "latency-aware"
 	| "path-prefix"
@@ -268,7 +266,6 @@ export class TrafficRoutingParseError extends CoreParseError {
 const STRATEGIES = new Set<RoutingWeightStrategy>([
 	"static",
 	"prefer-healthy",
-	"locality",
 	"geography",
 	"latency",
 ]);
@@ -276,7 +273,6 @@ const REALIZATIONS = new Set<RoutingRealization>(["full", "partial", "none"]);
 const CAPABILITIES = new Set<TrafficRoutingCapability>([
 	"weighted-backends",
 	"health-aware",
-	"locality-aware",
 	"geography-aware",
 	"latency-aware",
 	"path-prefix",
@@ -1011,8 +1007,6 @@ function weightStrategyFromRecord(
 			return "static";
 		case TrafficRoutingRuleRecord_WeightStrategy.PREFER_HEALTHY:
 			return "prefer-healthy";
-		case TrafficRoutingRuleRecord_WeightStrategy.LOCALITY:
-			return "locality";
 		case TrafficRoutingRuleRecord_WeightStrategy.GEOGRAPHY:
 			return "geography";
 		case TrafficRoutingRuleRecord_WeightStrategy.LATENCY:
@@ -1030,8 +1024,6 @@ function weightStrategyToRecord(
 			return TrafficRoutingRuleRecord_WeightStrategy.STATIC;
 		case "prefer-healthy":
 			return TrafficRoutingRuleRecord_WeightStrategy.PREFER_HEALTHY;
-		case "locality":
-			return TrafficRoutingRuleRecord_WeightStrategy.LOCALITY;
 		case "geography":
 			return TrafficRoutingRuleRecord_WeightStrategy.GEOGRAPHY;
 		case "latency":
