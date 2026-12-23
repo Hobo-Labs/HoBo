@@ -1,7 +1,12 @@
 import type { ClaimBundle } from "@hobo/claims";
 import { readSecretSource, type SecretSource } from "@hobo/cli-shell";
 import type { CommandModule, YardRuntime } from "@hobo/commands";
-import { DEFAULT_TENANT, deploymentIdFor } from "@hobo/commands";
+import {
+	createFixtureSession,
+	DEFAULT_TENANT,
+	deploymentIdFor,
+	loadSession,
+} from "@hobo/commands";
 import {
 	currentFenceToken,
 	deploymentClaimed,
@@ -38,7 +43,13 @@ import {
 	type CredentialPresenter,
 	createCredentialPresenter,
 } from "./credential-presenter.js";
+import { IMPORT_ACTOR } from "./import-command.js";
 import { isJsonString } from "./json.js";
+
+const unownedPrincipals = new Set([
+	createFixtureSession().principal.id,
+	IMPORT_ACTOR.id,
+]);
 
 export interface ClaimCommandDeps {
 	// The shared Yard runtime whose durable log carries the deployment. The
@@ -351,6 +362,28 @@ export function createClaimCommand(
 					},
 				};
 			}
+
+			const session = await loadSession(projectDir);
+			const ownerSignedIn =
+				previousOwner !== undefined &&
+				[previousOwner.id, `user:${previousOwner.id}`].includes(
+					session?.principal.id ?? "",
+				);
+			if (
+				previousOwner &&
+				!unownedPrincipals.has(previousOwner.id) &&
+				!ownerSignedIn
+			)
+				return {
+					ok: false,
+					status: "denied",
+					code: "HOBO_CLAIM_DENIED",
+					message: "hobo claim: another account already owns this deployment.",
+					remediation: [
+						"Sign in to this project as the current owner with `hobo login`, then run `hobo claim` for the new account.",
+					],
+					data: { command: "claim" },
+				};
 
 			// Continue the fenced deployment stream with the current owner
 			// epoch rather than bypassing the fence (same rule as drift).

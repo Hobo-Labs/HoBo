@@ -1,3 +1,8 @@
+export {
+	type ApplicationObservation,
+	type ApplicationStatus,
+	applicationStatus,
+} from "./operations/application.js";
 export * from "./operations/domains.js";
 export {
 	assessHost,

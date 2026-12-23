@@ -15,7 +15,7 @@ import {
 	upsertMutation,
 } from "@hobo/data-core";
 import { PostgresDataError } from "../errors.js";
-import { type PostgresExecutor, sqlStateOf } from "./executor.js";
+import { sqlStateOf } from "./executor.js";
 import {
 	captureObjectNames,
 	type PostgresCaptureObjects,
@@ -77,6 +77,8 @@ export const SLOT_SETTLED =
 export const SLOT_PROBE =
 	"SELECT count(*)::text AS decoded FROM pg_logical_slot_peek_binary_changes($1::name, NULL, NULL, 'proto_version', '1', 'publication_names', $2::text)";
 
+export const OBJECT_IN_USE = "55006";
+export const RELEASE_ATTEMPTS = 40;
 const SLOT_ATTEMPTS = 5;
 const SETTLE_POLLS = 600;
 
@@ -241,23 +243,45 @@ export function createCapturePort(
 		};
 	};
 
-	const dropObjects = async (
-		objects: PostgresCaptureObjects,
-	): Promise<void> => {
-		await executor.query(
-			"SELECT pg_drop_replication_slot(slot_name)::text AS dropped FROM pg_replication_slots WHERE slot_name = $1::name",
-			[objects.slot],
-		);
-		await executor.query(
-			`DROP PUBLICATION IF EXISTS ${quoteIdentifier(objects.publication)}`,
-		);
-	};
-
-	const dropSlot = (on: PostgresExecutor, slot: string) =>
-		on.query(
+	const dropSlot = (slot: string) =>
+		executor.query(
 			"SELECT pg_drop_replication_slot(slot_name)::text AS dropped FROM pg_replication_slots WHERE slot_name = $1::name",
 			[slot],
 		);
+
+	const dropPublication = (publication: string) =>
+		executor.query(
+			`DROP PUBLICATION IF EXISTS ${quoteIdentifier(publication)}`,
+		);
+
+	const dropObjects = async (
+		objects: PostgresCaptureObjects,
+	): Promise<void> => {
+		await dropSlot(objects.slot);
+		await dropPublication(objects.publication);
+	};
+
+	const dropSlotOnceReleased = async (slot: string): Promise<void> => {
+		for (let attempt = 1; ; attempt += 1) {
+			try {
+				await dropSlot(slot);
+				return;
+			} catch (cause) {
+				if (
+					sqlStateOf(cause) !== OBJECT_IN_USE ||
+					attempt >= RELEASE_ATTEMPTS
+				) {
+					throw cause;
+				}
+				await options.wait(options.pollIntervalMs);
+			}
+		}
+	};
+
+	const withdraw = async (objects: PostgresCaptureObjects): Promise<void> => {
+		await dropSlotOnceReleased(objects.slot);
+		await dropPublication(objects.publication);
+	};
 
 	const settled = async (): Promise<boolean> => {
 		const horizon = (await executor.query(SLOT_HORIZON)).rows[0]?.horizon;
@@ -298,7 +322,7 @@ export function createCapturePort(
 				return position;
 			} catch (cause) {
 				if (!isUndecodableSlotError(cause)) throw cause;
-				await dropSlot(executor, objects.slot);
+				await dropSlotOnceReleased(objects.slot);
 				if (attempt >= SLOT_ATTEMPTS) {
 					throw unproven(
 						"UNDECODABLE",
@@ -439,7 +463,7 @@ export function createCapturePort(
 			);
 			return position;
 		} catch (cause) {
-			await dropObjects(objects).catch(() => undefined);
+			await withdraw(objects).catch(() => undefined);
 			throw cause;
 		}
 	};

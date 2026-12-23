@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
@@ -184,5 +190,27 @@ describe("the box's offers take routing from committed configuration (ADR-0181, 
 		expect(daemon).toMatch(
 			/applyCommittedBoxProviders\(\s*configuration,\s*workerAccountId,\s*readCommittedBoxProviders\(checkoutRoot, workerAccountId\),/u,
 		);
+	});
+
+	it("refuses to start without a readable, valid committed policy", () => {
+		const empty = mkdtempSync(join(tmpdir(), "hobo-routing-"));
+		const dir = mkdtempSync(join(tmpdir(), "hobo-routing-"));
+		try {
+			expect(() => readBoxRoutingPolicy(empty)).toThrow(
+				/missing box routing policy/u,
+			);
+			const hobo = join(dir, ".hobo");
+			mkdirSync(hobo);
+			writeFileSync(join(hobo, "ci.json"), JSON.stringify({}));
+			expect(() => readBoxRoutingPolicy(dir)).toThrow(/missing runnerRouting/u);
+			writeFileSync(
+				join(hobo, "ci.json"),
+				JSON.stringify({ runnerRouting: { pin: "sometimes" } }),
+			);
+			expect(() => readBoxRoutingPolicy(dir)).toThrow(/invalid runnerRouting/u);
+		} finally {
+			rmSync(empty, { recursive: true, force: true });
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
