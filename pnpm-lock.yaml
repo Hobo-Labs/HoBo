@@ -815,6 +815,9 @@ importers:
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
+      '@hobo/data-postgres':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/postgres
       '@hobo/data-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/data/sqlite

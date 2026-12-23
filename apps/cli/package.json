@@ -173,6 +173,7 @@
 		"@hobo/ci-agent": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/data-core": "workspace:*",
+		"@hobo/data-postgres": "workspace:*",
 		"@hobo/data-sqlite": "workspace:*",
 		"@hobo/data-events": "workspace:*",
 		"@hobo/runners-agent37": "workspace:*",
