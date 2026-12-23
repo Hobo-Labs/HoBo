@@ -43,6 +43,18 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 - `@hobo/testing-conformance/runtime-authoring` registers Vitest cases that run
   `@hobo/runtime-core` authoring APIs against a runtime's own ports, for the
   runtime to call from its own tests inside a `describe`.
+  `actorHostSuite(createHost)` checks the `ActorHost` port itself: one live
+  lease per key until its deadline, a fence that rises on every grant, ordered
+  replay for every handle of a key, and refusal of released, expired,
+  superseded and other keys' leases without a state change.
+  `actorHostReopenSuite(open)` is for hosts that keep state on disk: events,
+  an unexpired lease and the fence survive closing and reopening the host.
+  A host that holds its state in memory cannot run it.
+  `streamFencingSuite(openStore)` checks an event stream on disk: a stale
+  revision writes none of its batch, a fenced stream refuses unfenced and
+  superseded writers while other streams stay open, and order, revisions and
+  fences survive a reopen. It applies to a `DurableEventStore` and to an
+  adapter's own journal behind the small `FencedStreamStore` port.
   `actorSingleWriterSuite(createHost)` checks that `activateActor` denies a
   contended activation, rejects a superseded writer's append after the lease
   expires, and serializes asynchronous updates; `createHost({ leaseTtlMs })`

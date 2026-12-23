@@ -220,7 +220,9 @@ connection.
 
 Every case is marked `container-runtime`. The mandatory test lane replays recorded
 outcomes, so `conformance.executedAgainstContainer` remains false in the shipped
-manifest. To run all of them in a disposable Docker container and volume:
+manifest. The `pinned-images-docker` CI lane runs all of them in a disposable
+Docker container and volume when this pack or the pack framework changes. To run
+them locally:
 
 ```sh
 HOBO_TEST_POSTGRES_OCI=1 pnpm exec vitest run packages/internal/providers/packs/postgres-oci/test/container-conformance.test.ts
