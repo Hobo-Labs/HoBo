@@ -8,7 +8,7 @@ import {
 import { sha256Digest } from "../../src/artifacts/digest.js";
 import { releaseId } from "../../src/builds/release.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
-import type { CdContext } from "../../src/ports.js";
+import type { CdContext, Digest } from "../../src/ports.js";
 import {
 	createPlanGeneration,
 	inspectReleasePlan,
@@ -41,7 +41,7 @@ type ReaderFixture = {
 	allowed: boolean;
 	pendingApprovals?: number;
 	reasons?: string[];
-	closedWindowSteps?: string[];
+	closedWindow?: { planId: Digest; stepIds: string[] };
 };
 type Rollout = Readonly<{
 	version?: string;
@@ -49,6 +49,8 @@ type Rollout = Readonly<{
 	generation?: number;
 	operation?: "deploy" | "restore";
 	percent?: number;
+	resourceId?: string;
+	requestDigest?: Digest;
 }>;
 
 export function releaseWorld() {
@@ -97,7 +99,9 @@ export function releaseWorld() {
 				},
 				pendingApprovals: accessState.pendingApprovals ?? 1,
 				nextActions: ["approve", "execute", "retry", "resolve-uncertain"],
-				closedWindowSteps: accessState.closedWindowSteps ?? [],
+				...(accessState.closedWindow && {
+					closedWindow: accessState.closedWindow,
+				}),
 				reasons: accessState.reasons ?? [
 					"APPROVAL_REQUIRED",
 					"private-operator",
@@ -218,6 +222,7 @@ export function releaseWorld() {
 			generation = 0,
 			operation = "deploy",
 			percent = 100,
+			resourceId = "main",
 		}: Rollout = {},
 	) {
 		const known = releases.get(version);
@@ -231,7 +236,7 @@ export function releaseWorld() {
 			project: "front",
 			provider,
 			environment: "production",
-			resourceId: "main",
+			resourceId,
 		};
 		const action = {
 			type: "static",
@@ -320,7 +325,7 @@ export function releaseWorld() {
 				targetId,
 				stepId: "publish",
 				action: rollout.operation ?? "deploy",
-				requestDigest: proof,
+				requestDigest: rollout.requestDigest ?? proof,
 				idempotencyKey: `private-idempotency-${plan.generation}`,
 			},
 			{
@@ -378,6 +383,31 @@ export function releaseWorld() {
 		await observe(deployed, status);
 		return deployed;
 	}
+	async function recover(failed: Deployed, rollout: Rollout) {
+		const restored = await deploy(false, "host", {
+			...rollout,
+			operation: "restore",
+			requestDigest: hash("recovery request"),
+		});
+		const { operationId, planId } = restored;
+		const data = {
+			operationId,
+			stepId: "publish",
+			planDigest: planId,
+			sourcePlan: failed.planId,
+			sourceStep: "publish",
+			at: ctx.now(),
+		};
+		await store.append(
+			`cd-recovery-${operationId}`,
+			[
+				{ type: "release.RecoveryRequested", data },
+				{ type: "release.RecoveryVerified", data },
+			],
+			{ tenant, actor: ctx.principal, expectedSeq: 0 },
+		);
+		return restored;
+	}
 	async function withdraw(id: string, version: string) {
 		await store.append(
 			CD_STREAMS.release(hash(JSON.stringify([tenant, app, version]))),
@@ -408,6 +438,7 @@ export function releaseWorld() {
 		deploy,
 		settle,
 		observe,
+		recover,
 		withdraw,
 	};
 }
