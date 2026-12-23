@@ -4,11 +4,15 @@ import {
 } from "@hobo/cloud-browser-wasm/execution";
 import { moduleWorker } from "../module-worker.js";
 import type { HostMessage, WorkerMessage } from "./messages.js";
+import { modelReport, modelRoutes } from "./model-choice.js";
+import type { ModelReport } from "./models.js";
 import { portOffer, portRequest } from "./protocol.js";
 
 export type NodProgress = {
 	step(text: string): void;
 	model(percent: number): void;
+	harness(text: string): void;
+	answered(report: ModelReport): void;
 };
 
 export type NodPlaces = { assets: string; scope: string };
@@ -129,6 +133,7 @@ export async function startNod(
 	signal.throwIfAborted();
 	const worker = moduleWorker(`${assets}browser/nod-kernel.js`);
 	let release = () => {};
+	let unfollow = () => {};
 	let stopped: ((error?: string) => void) | undefined;
 	let stopping: Promise<void> | undefined;
 	let workerFailure: string | undefined;
@@ -156,6 +161,11 @@ export async function startNod(
 		worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
 			if (data.type === "step") return progress.step(data.text);
 			if (data.type === "model") return progress.model(data.progress);
+			if (data.type === "harness") return progress.harness(data.text);
+			if (data.type === "report") {
+				modelReport.set(data.report);
+				return progress.answered(data.report);
+			}
 			if (data.type === "error") {
 				workerFailure = data.message;
 				stopped?.(data.message);
@@ -169,12 +179,17 @@ export async function startNod(
 				reject(error);
 			}
 		};
+		modelReport.set({ failed: [] });
+		unfollow = modelRoutes.follow((routes) =>
+			worker.postMessage({ type: "routes", routes } satisfies HostMessage),
+		);
 		worker.postMessage({ type: "start", memoryMiB } satisfies HostMessage);
 	})
 		.finally(() => {
 			if (startupTimer !== undefined) clearTimeout(startupTimer);
 		})
 		.catch((error) => {
+			unfollow();
 			worker.terminate();
 			throw error;
 		});
@@ -195,6 +210,7 @@ export async function startNod(
 					else resolve();
 				};
 				try {
+					unfollow();
 					release();
 					if (workerFailure) return finish(new Error(workerFailure));
 					stopped = (error) =>

@@ -6,6 +6,7 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "../../../json-inspect.js";
+import { keylessServer } from "../../browser/nod/models.js";
 import {
 	customEndpoint,
 	type Endpoints,
@@ -133,10 +134,7 @@ export async function sendQuestion(
 	const url = custom ? customEndpoint(source.tag, custom.url) : source.endpoint;
 	const anthropic = source.tag === "anthropic";
 	const headers = new Headers({ "Content-Type": "application/json" });
-	const keyless =
-		custom &&
-		key === "local" &&
-		["127.0.0.1", "[::1]", "localhost"].includes(new URL(url).hostname);
+	const keyless = custom && keylessServer(key, url);
 	if (!keyless) {
 		if (anthropic) {
 			if (federated) headers.set("Authorization", "Bearer " + key);
