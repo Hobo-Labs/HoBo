@@ -776,6 +776,10 @@ ancestor, which once skipped every split validation group and failed the gate.
 The merge-group lookup below reuses only runs of pull requests based on `main`,
 so a lower layer's evidence, tested against its parent layer, is never reused.
 
+When the base changed a package the pull request also changes, the group skips
+this lookup and runs every pull request lane on the merged tree
+([shared packages](stack-landing.md#a-package-both-sides-changed)).
+
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint
 binds that commit, tree and base to the runtime. Linux self-hosted runners
