@@ -219,6 +219,27 @@ run can be cleaned up by hand. Mint the Google token just before the run, becaus
 one token has to outlast both creation and deletion. `managed-postgres-lane.test.ts` covers
 provisioning, interrupted creation and cleanup offline. **No archived run yet.**
 
+## Cloudflare restart gate
+
+`apps/cli/test/live-cloudflare-restart.test.ts` proves that one governed Cloudflare deployment survives a
+Yard restart. A policy pack allows only the run's own private Worker. The Yard then deploys that Worker,
+closes and reopens on the same SQLite journal, and has to report the same Worker, artifact digest and
+Cloudflare version without writing to Cloudflare again. The lane compares that with what Cloudflare
+serves, tears the Worker down from the journal and confirms it is gone.
+
+| Lane | Gate | Status |
+|---|---|---|
+| Governed Worker deployment across a Yard restart | `owner://CLOUDFLARE_API_TOKEN` in the owner's store session, `HOBO_CLOUDFLARE_RESTART_LIVE_ACCOUNT_ID` | **Not yet run.** Covered offline against a fake Cloudflare account by `cloudflare-restart-gate.test.ts` |
+
+Run it with `pnpm --filter @hobo/cli test:live live-cloudflare-restart`. The token needs Workers Scripts
+write access to that account. Unlike the lanes that skip, this one **fails** when the account or the token is
+missing, so a bare `test:live` fails too until both are there.
+
+Each run writes `.hobo/cloudflare-restart/<run>.json` with the policy decision, the deployment before and
+after the restart, the Cloudflare readback and the cleanup result. It holds no token or account ID. The
+lane prints the Worker name (`hobo-live-gate-*`) first, so a killed run can be cleaned up by hand, and
+keeps its journal when it could not confirm the deletion.
+
 ## HoBo.CD live lanes
 
 HoBo.CD has four credential- or availability-gated lanes. Each must skip with a visible reason when
