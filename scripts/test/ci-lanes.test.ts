@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -26,6 +27,7 @@ import {
 	packBuckets,
 	parseLane,
 	plan,
+	REFRESHED_MERGE_GROUP,
 	RUN_LIMIT_SECONDS,
 	runLanes,
 	shellScope,
@@ -600,6 +602,93 @@ describe("ci-lanes planning", () => {
 	});
 });
 
+describe("lanes in a refreshed merge group", () => {
+	const lanes = loadLanes("scripts/ci/lanes");
+	const planned = (event: string, list: readonly Lane[] = lanes) =>
+		new Set(
+			plan({
+				lanes: list,
+				event,
+				changed: null,
+				attestedJobs: [],
+				scope: always,
+				targetSeconds: LANE_BUDGET_SECONDS,
+				maxBuckets: MAX_BUCKETS,
+				cpus: 4,
+			}).planned.map((run) => run.replace(/:.*$/u, "")),
+		);
+	const OUTSIDE_READ =
+		/\bfetch\s*[(,:]|\bcurl\b|\bwget\b|\bgh\s+(?:api|pr|run)\b|\b(?:npm|pnpm)\s+audit\b|\bGITHUB_TOKEN\b|\bPR_(?:TITLE|BODY|LABELS)\b/u;
+	const readsOutside = (script: string) =>
+		[
+			script,
+			...[...script.matchAll(/\bscripts\/[\w./-]+\.(?:mts|ts|sh)\b/gu)].map(
+				([path]) => readFileSync(path, "utf8"),
+			),
+		].some((source) => OUTSIDE_READ.test(source));
+	const misdeclared = (list: readonly Lane[], script: (id: string) => string) =>
+		list
+			.filter(
+				({ verdict, id }) => verdict === "tree" && readsOutside(script(id)),
+			)
+			.map(({ id }) => id);
+	const laneScript = (id: string) =>
+		readFileSync(`scripts/ci/lanes/${id}.sh`, "utf8");
+
+	it("runs every merge group lane and every pull request lane the tree decides, and no other", () => {
+		const pull = planned("pull_request");
+		const group = planned("merge_group");
+		const refreshed = planned(REFRESHED_MERGE_GROUP);
+		for (const { id, verdict } of lanes)
+			assert.equal(
+				refreshed.has(id),
+				group.has(id) || (pull.has(id) && verdict !== "outside"),
+				id,
+			);
+	});
+
+	it("keeps the advisory check on the pull request and out of every merge group", () => {
+		assert.ok(planned("pull_request").has("vulnerable-dependencies"));
+		for (const event of ["merge_group", REFRESHED_MERGE_GROUP])
+			assert.equal(planned(event).has("vulnerable-dependencies"), false);
+	});
+
+	it("refuses a new pull request lane that does not say what decides its verdict", () => {
+		const added = { events: ["pull_request"] };
+		assert.throws(() => lane("npm-feed", added), /must declare its verdict/u);
+		assert.throws(
+			() =>
+				parseLane(
+					JSON.stringify({ ...added, id: "npm-feed", verdict: "maybe" }),
+					"npm-feed.json",
+				),
+			/verdict must be/u,
+		);
+		const outside = lane("npm-feed", { ...added, verdict: "outside" });
+		assert.deepEqual([...planned("pull_request", [outside])], ["npm-feed"]);
+		assert.deepEqual([...planned(REFRESHED_MERGE_GROUP, [outside])], []);
+	});
+
+	it("finds a lane declared tree whose own commands read a live service", () => {
+		assert.deepEqual(misdeclared(lanes, laneScript), []);
+		const wrong = lanes.map((entry) =>
+			entry.id === "vulnerable-dependencies"
+				? { ...entry, verdict: "tree" as const }
+				: entry,
+		);
+		assert.deepEqual(misdeclared(wrong, laneScript), [
+			"vulnerable-dependencies",
+		]);
+		assert.deepEqual(
+			misdeclared(
+				[lane("status", { events: ["pull_request"], verdict: "tree" })],
+				() => "curl --fail https://status.example.test",
+			),
+			["status"],
+		);
+	});
+});
+
 describe("ci-lanes environment", () => {
 	it("keeps required validation but skips diff-driven lanes for a resolved empty merge-group diff", () => {
 		const base = spawnSync("git", ["rev-parse", "HEAD"], {
@@ -728,7 +817,12 @@ describe("ci-lanes runner", () => {
 			for (const id of ["pricing-gate", "workspace-tests"])
 				writeFileSync(
 					join(dir, `${id}.json`),
-					JSON.stringify({ id, events: ["pull_request"], turbo: true }),
+					JSON.stringify({
+						id,
+						events: ["pull_request"],
+						verdict: "tree",
+						turbo: true,
+					}),
 				);
 			const valid = "@hobo/core\n*\n@hobo/a --only\n";
 			for (const [name, report, code, expected] of [
@@ -773,7 +867,12 @@ describe("ci-lanes runner", () => {
 			for (const id of ["pricing-gate", "workspace-tests"]) {
 				writeFileSync(
 					join(dir, `${id}.json`),
-					JSON.stringify({ id, events: ["pull_request"], turbo: true }),
+					JSON.stringify({
+						id,
+						events: ["pull_request"],
+						verdict: "tree",
+						turbo: true,
+					}),
 				);
 			}
 			const workspace = "workspace-tests:0/1";
@@ -894,7 +993,12 @@ describe("ci-lanes runner", () => {
 			const write = (id: string, body: string, turbo = false) => {
 				writeFileSync(
 					join(dir, `${id}.json`),
-					JSON.stringify({ id, events: ["pull_request"], turbo }),
+					JSON.stringify({
+						id,
+						events: ["pull_request"],
+						verdict: "tree",
+						turbo,
+					}),
 				);
 				writeFileSync(join(dir, `${id}.sh`), `set -euo pipefail\n${body}\n`);
 			};
@@ -942,7 +1046,11 @@ describe("ci-lanes runner", () => {
 		try {
 			writeFileSync(
 				join(dir, "loud.json"),
-				JSON.stringify({ id: "loud", events: ["pull_request"] }),
+				JSON.stringify({
+					id: "loud",
+					events: ["pull_request"],
+					verdict: "tree",
+				}),
 			);
 			writeFileSync(
 				join(dir, "loud.sh"),

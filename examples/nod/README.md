@@ -20,16 +20,24 @@ hosting. If a plan is ineligible, review a separately billed API option
 the owner chooses or use the local edition. Keep the managed purchase
 pending when neither path fits.
 
-| Path | What the owner does | Evidence |
-| --- | --- | --- |
-| Existing ChatGPT plan | Use **Settings → Models** in Nod and sign in. Nod documents a **Callback URL** field in Nod for a hosted server when the browser return page does not load. | Upstream documents Plus or Pro eligibility. HoBo remote verification and elapsed time are pending. |
-| Owner-funded API model | Enter the owner’s key directly in **Settings → Models** in Nod. Check the selected model, paid quota, data terms and spending limits with the provider. | Upstream documents API-key connection and Nod Usage. No paid connection was exercised here. |
-| Sponsor-funded allowance | Review an offer only after terms and provider approval are verified. | Paper estimate only. No funded connection is offered. |
+| Before you pay | ChatGPT Plus or Pro | Your own API account | The bundled model |
+| --- | --- | --- | --- |
+| What you need | Your own Plus or Pro plan. If an organization manages it, an admin must allow third-party apps. [Countries OpenAI supports](https://help.openai.com/en/articles/7947663-chatgpt-supported-countries) | A key from a model provider that Nod supports. [Providers in Nod](https://nod.n8n.io/docs/connect/models/) | A machine that meets the local edition’s requirements. No model account. [Local edition guide](https://github.com/Hobo-Labs/HoBo/blob/main/examples/nod/README.md#start-the-assistant) |
+| Extra charges | OpenAI bills your plan. Nod uses what the plan already includes. | The provider bills you for each request. | No model bill. Replies can take several minutes. |
+| Who receives your chats | OpenAI. | The provider you choose. | Only whoever runs the machine. |
+| Where chats are processed | Unknown. OpenAI names servers in the United States and other countries. | Unknown. It depends on the provider. | On that machine. |
+| Sign-in on a rented server | Unknown. Nod documents a Callback URL field for this. HoBo hasn’t tested it. | None. You paste the key in Nod. | None. |
+| Usage limit | Unknown. See Settings → Usage in ChatGPT. | Unknown. Check your account’s quota and spending limit. | None. Speed depends on the machine. |
+| Data policy | Unknown. OpenAI’s policy depends on where you live. It covers ChatGPT but not its API, and HoBo hasn’t confirmed which applies here. [OpenAI privacy policy, with US and EU versions](https://openai.com/policies/row-privacy-policy/) | Unknown. Read your provider’s terms before you send chats. | No model provider is involved. |
+| Next step in Nod | Open Settings → Models, choose OpenAI, then Sign in with ChatGPT. | Open Settings → Models, choose the provider, then Use an API key. | Follow the local edition guide, then start a chat. |
 
-The [Nod model connection](https://nod.n8n.io/docs/connect/models/) and
-[spending](https://nod.n8n.io/docs/use/spending/) docs were checked on
-December 16, 2026. Connection support in those docs is upstream evidence.
-HoBo does not use it as a live readiness result.
+[`src/model-paths.ts`](src/model-paths.ts) holds these facts. A test keeps this
+table equal to that file, so change the file first. They come from Nod’s [model connection](https://nod.n8n.io/docs/connect/models/)
+and [spending](https://nod.n8n.io/docs/use/spending/) docs and the OpenAI pages
+linked in that file, read on December 23, 2026. HoBo has not signed in to a
+ChatGPT plan from a remote server or used a paid connection, so it treats
+those docs as upstream evidence, not as a live readiness result. No
+sponsor-funded model connection is offered.
 
 For a paper budget, assume ten owners, twenty turns per owner, 4,000 input
 tokens and 1,000 output tokens per turn. That is 800,000 input and 200,000
@@ -45,21 +53,48 @@ a request and cost limit, an expiry, and a way to revoke unused capacity.
 Resolve provider terms and quota enforcement before use. An owner can choose
 their own plan separately when the allowance ends.
 
+## Know what stays on the server and what leaves it
+
+Read this before you deploy. The [privacy notice](owner.md) repeats it inside
+Nod.
+
+| Topic | This local edition | A Nod server with the feature on |
+| --- | --- | --- |
+| Hosting operator | You, or whoever administers the host. They can read what Nod stores. | The same applies to a rented server. |
+| Backups | HoBo makes none. Copies you make contain conversations and credentials and remain until you delete them. | Nod’s `backup.sh` runs when the operator starts it. Its guide sets no retention period. |
+| Selected model | Qwen3.5-2B on this host. Chats go to no other model. | A hosted model receives the conversation and what Nod reads for you. |
+| Managed apps, such as Gmail | Unavailable. | Requests and results pass through n8n’s connection service and Composio by default. |
+| Your own n8n | Unavailable. | Optional. Nod connects to the n8n address you approve. |
+| Usage sharing | Off. HoBo sets `NOD_ANALYTICS_ENABLED=false`. | On for new owners. |
+| Conversation traces | Off. HoBo leaves `NOD_TRACES_URL` empty. | Off for new owners. |
+
+You can skip email, calendar and contacts during onboarding. To review
+Nod’s choices, open **Settings → Privacy & data**. The usage switch there can
+read on in this edition, but the server setting still stops the data.
+Nod documents that returning owners keep their saved choices.
+
+The Nod defaults come from its [privacy guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/trust/privacy.md)
+and [server operations guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/deploy/server-operations.md)
+at the pinned revision, read on December 23, 2026. HoBo has not yet confirmed
+them, returning owners’ choices or declining access on an installed Nod.
+Treat the defaults of any other revision as unknown until you read its guide.
+
 ## Start the assistant
 
 Use a single-owner Linux amd64 machine with Docker Engine 28 or newer,
-Compose v2, Git, tar, Node 24, pnpm 12.30.1 and a `hobo` CLI with local
+Compose v2 or newer, Git, tar, Node 24, pnpm 12.30.1 and a `hobo` CLI with local
 container support. Allow 50 GB of free disk for the model, images and
 builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
 4312 free.
 
 1. Get the Bindle from the HoBo repository. If you already have the
-   checkout, start at its root and skip the first two lines. The installed
+   checkout, start at its root, skip the first two lines and run
+   `git submodule update --init --depth 1`. The installed
    CLI handles deployment. This example also imports the workspace’s
    `@hobo/bindles` library, so install and build its dependencies once.
 
    ```sh
-   git clone --depth 1 https://github.com/Hobo-Labs/HoBo.git
+   git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/Hobo-Labs/HoBo.git
    cd HoBo
    pnpm --filter hobo-design --filter '@hobo/example-nod...' install --frozen-lockfile --ignore-scripts
    pnpm exec turbo run build --filter=@hobo/example-nod
@@ -147,7 +182,8 @@ browser has full access to the assistant.
 Sign out of the old installation and clear its site data before retiring
 the old address. Run `hobo down` before updating the project. Keep the same
 directory, HoBo home, owner store and volumes. Review the changed files,
-repeat preparation to approve the new relay and service configuration,
+install and build again as in step 1, repeat preparation to approve the
+new relay and service configuration,
 then run `hobo doctor` and `hobo up`. Update bookmarks and private forwarding
 targets to port 4312. Sign in again and check that your history is present.
 
@@ -164,6 +200,64 @@ node prepare.mts --approve-local --home "$HOBO_HOME" --offline \
   --proxy /opt/nod/deployment/self-host/docker-proxy.mjs
 hobo up
 ```
+
+## Keep a copy that outlives upstream
+
+Upstream build artifacts expire, and a rebuild gives new image digests. Keep
+a retained bundle so any later host can install exactly what you installed.
+Retained bundles need Docker’s containerd image store, the default for new
+Docker Engine 29 installations. Preparation stops if the host uses another
+store.
+
+Add `--store` to a normal preparation to build and retain a bundle:
+
+```sh
+node prepare.mts --approve-local --home "$HOBO_HOME" --store /srv/nod-store
+```
+
+The store holds the source archive, all six images, the proxy, the model,
+upstream’s `LICENSE` and `NOTICE`, and a manifest. The manifest records the
+revision, source tree, architecture, image digests, checksums and a
+provenance statement. The statement is unsigned and describes your own
+build. The command prints the bundle identity as `sha256:<hex>`, its size and
+the time taken to fetch and build from upstream. Record the identity somewhere
+other than the store, because it is what later hosts trust.
+
+To install on another host, copy or mount the store there and name the bundle:
+
+```sh
+node prepare.mts --approve-local --home "$HOBO_HOME" \
+  --store /srv/nod-store --bundle sha256:<hex>
+hobo up
+```
+
+This never contacts upstream. It checks everything it will use before it
+copies an asset or loads an image, then confirms that Docker reports the
+recorded digests. It stops if the bundle is for another release or
+architecture, lacks its provenance or notices, or has a damaged or missing
+file. There is no fallback to a newer build. Images already on the host are
+reused, so repeating the command is quick. Each run prints the bytes read, the
+time and how many images were loaded. Allow free space in the HoBo home for a
+second copy of the bundle while it is checked.
+
+Linux arm64 is unavailable until an arm64 build is independently verified.
+
+### Keep bundles for your backups
+
+A backup can only be restored with the bundle it was made on. Record each
+backup by the SHA-256 of its archive. From `examples/nod`:
+
+| Command | What it does |
+| --- | --- |
+| `node src/retained.mts list --store <dir>` | Lists bundles and the backups that need them. |
+| `node src/retained.mts verify --store <dir> --bundle <id>` | Checks every retained file against its checksum. |
+| `node src/retained.mts keep --store <dir> --bundle <id> --backup <sha256>` | Verifies the bundle and keeps it for this backup. |
+| `node src/retained.mts release --store <dir> --backup <sha256>` | Records that the backup is gone. |
+| `node src/retained.mts forget --store <dir> --bundle <id>` | Deletes a bundle. Refuses while a backup needs it. |
+| `node src/retained.mts clean --store <dir>` | Deletes files left by an interrupted run. |
+
+`list` and `verify` also work on a store mounted read-only. HoBo does not find backups for you. A bundle without a recorded backup can
+be deleted with `forget`. Include the store in your own backups.
 
 ## What runs locally
 
@@ -200,6 +294,69 @@ shows the server is ready for sign-in. It does not establish a signed-in
 owner session or verify the model. An unexpected response is degraded.
 An unreachable listener is unknown because the probe cannot tell whether
 the installation is paused, starting or unavailable.
+
+## Prove a real conversation in the browser
+
+The acceptance harness opens the installed Nod in Chromium and grades one
+conversation. It invents three errands with a random label and deadlines,
+asks Nod to sort them, then changes one deadline without repeating the list.
+Each reply must be the final message of its own completed turn and list only
+the three errands, in order, with the exact label and times. The harness then
+reloads and reopens the conversation and checks that another owner is refused.
+
+Use a new installation with synthetic data on a disposable host, and get
+approval before using a paid host or model. You need a desktop, a checkout
+installed as in [Start the assistant](#start-the-assistant), and Playwright's
+browser from `pnpm exec playwright install chromium`. Run the harness on a
+second computer through the [SSH tunnel](#open-nod-from-another-computer).
+Open the tunnel first. Note the UTC time when you start `hobo up`, and start
+the harness right after it so that it sees the server become ready:
+
+```sh
+node examples/nod/src/acceptance.mts run --deployStarted 2026-12-23T09:00:00Z
+```
+
+Sign in through Nod's own form when the first window opens. The harness never
+asks for or stores the access value. It skips the optional setup screens. If
+no model is connected, connect one in the same window. When the second window
+opens, the owner of a different installation tries their own access value.
+
+The JSON report uses the step names of the
+[first session acceptance script](study/first-session.md), `landing` to
+`teardown`. It covers `server` to `reopen` and leaves the operator's steps as
+`not run`. It records the server-ready, sign-in, model connection and reply
+times in milliseconds, counts sign-in entries and setup clicks, and leaves out
+the conversation, address and credentials. An offline server, a timeout, a
+missing credential, a failed model or a wrong reply ends the run with a reason
+and a nonzero exit code. `serverStartObserved` is false when the harness did
+not see the server starting: it was already ready, or a loopback address
+refused the connection, as it does before the tunnel opens. The ready time is
+then only an upper bound and the run cannot qualify.
+
+One passing run is not acceptance. Collect three runs from three clean
+installations in one file, each with what the operator confirmed:
+
+```json
+[
+  {
+    "report": {},
+    "operator": {
+      "deploymentReceipt": "receipt identifier from hobo up",
+      "permittedRealModel": true,
+      "separateMachine": true,
+      "secondOwnerHasOwnInstallation": true,
+      "terminalCommandsByOwner": 0,
+      "cleanupVerified": true
+    }
+  }
+]
+```
+
+Run `node examples/nod/src/acceptance.mts qualify runs.json`. It accepts only
+three passing browser runs with every confirmation. Keep failed runs with your
+evidence. The simulated runs in `test/acceptance.test.ts` exercise the harness
+and grader without Nod or a model, and never qualify. No accepted set of three
+runs has been recorded yet.
 
 ## Record reachability during a server move
 
@@ -270,6 +427,7 @@ owner confirmation when Nod has no signal. Do not record the conversation.
 
 | Event | When to record it |
 | --- | --- |
+| `model-declared` | The owner says which model they can use, before the hosting review. |
 | `review-confirmed` | Hosting review is confirmed. Start the attempt timer at zero. |
 | `server-ready` | The Nod server completes its readiness check. |
 | `owner-accessed` | The owner reaches the signed-in Nod interface. |
@@ -278,7 +436,10 @@ owner confirmation when Nod has no signal. Do not record the conversation.
 | `cancelled` | The owner stops a reviewed attempt. |
 | `failed` | The reviewed attempt fails before the reply. |
 
-Each event contains only its name and elapsed milliseconds. Deployment time
+Each event contains only its name and elapsed milliseconds. `model-declared`
+also has the choice: `plan`, `api`, `local` or `none`. Its time starts when the
+model step opens, and it never counts as a reviewed attempt. Only the last
+choice in an attempt counts. Deployment time
 ends at server readiness. Report the wait between readiness and owner access
 separately. Treat an unfinished trace as abandoned when the observation
 window closes. Keep retries together for one observation session so only the

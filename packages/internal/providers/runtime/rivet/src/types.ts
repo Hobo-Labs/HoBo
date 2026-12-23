@@ -72,6 +72,7 @@ export interface AcceptCommandResult {
 export class RivetJournalError extends Error {
 	readonly code:
 		| "STALE_REVISION"
+		| "MISSING_FENCE"
 		| "DIGEST_MISMATCH"
 		| "INBOX_CONFLICT"
 		| "PARSE";

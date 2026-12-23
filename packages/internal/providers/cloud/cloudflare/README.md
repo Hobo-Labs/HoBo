@@ -22,6 +22,12 @@ Capability Manifest.
   Both are `UnitFraction` values (0 to 1, `data-models/load_balancing.cue`):
   Cloudflare documents that range for origin weights and for
   `random_steering.default_weight`, and reads pool weights as relative.
+- Set `proxied: true` when Cloudflare should proxy requests to the load
+  balancer's hostname. An update replaces the whole load balancer, and
+  Cloudflare defaults `proxied` to `false`. Without the option, an update turns
+  a proxied load balancer into a DNS-only one. `status()` reports `partial`
+  when the setting Cloudflare returns differs from the one requested.
+  Host-header overrides on pool origins need a proxied load balancer.
 - Geography and latency rules need an Enterprise plan or Cloudflare's paid
   Traffic Steering add-on. Cloudflare documents no API that reports that
   entitlement, so the caller declares it with
@@ -69,6 +75,9 @@ Capability Manifest.
   HoBo's immutable journal. The voter conditionally appends its assignment log
   and atomically checks the generation seal when inserting a document, so a
   delayed write cannot add a new document after that seal.
+  `test/d1-immutable-journal.test.ts` tampers with the stored log, schema and
+  documents and checks that the voter refuses each, and that an unreadable
+  provider answer leaves the log as it was.
 
 ## Scope (out)
 
@@ -329,12 +338,15 @@ dependency on that adapter. `@hobo/iac-pulumi` is imported **only** from
   clock after one `/version` probe returns HTTP 503. The timeout error must
   retain that status even on a busy worker.
 - `contracts/provider-cloudflare-load-balancing.pact.json` — hand-authored
-  consumer expectations for pool and load-balancer creation, written from
+  consumer expectations for creating pools and creating or updating load
+  balancers, written from
   Cloudflare's documented Load Balancing API, with origin weights and pool
   weights as unit fractions. `test/traffic-routing-units.test.ts` replays it
   through `pactBackedTransport`, answering the n-th pool create with the
   recorded pool n, and pins the 80/20 split to its fully recorded request
-  body. No provider has verified this pact.
+  body. No provider has verified this pact. The same file keeps in tables what the
+  adapter refuses to send, which Cloudflare answers stop a route, and which
+  pool-health answers it reports as unknown.
 - The tests that replay these pacts keep inline doubles only for replies the
   documented API cannot produce: truncated or non-JSON bodies, envelopes
   missing required fields, inconsistent pagination, a lookup answering a

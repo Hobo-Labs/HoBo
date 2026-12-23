@@ -30,6 +30,12 @@ export {
 	sensitivityForField,
 	validateConfigFields,
 } from "./config-sensitivity.js";
+export type {
+	AuthMdConnectorAuth,
+	ConnectorAuth,
+	ConnectorDescriptor,
+	CredentialRefConnectorAuth,
+} from "./connector-descriptor.js";
 export type { Container } from "./container.js";
 export { createContainer } from "./container.js";
 export {
@@ -154,6 +160,7 @@ export type {
 export {
 	ActorRequirementsParseError,
 	CELLD_ACTOR_CAPABILITIES,
+	DAPR_ACTOR_CAPABILITIES,
 	evaluateActorResolver,
 	NATIVE_ACTOR_CAPABILITIES,
 	parseActorRequirements,

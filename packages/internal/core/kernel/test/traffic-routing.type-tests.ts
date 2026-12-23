@@ -3,6 +3,7 @@ import type {
 	BackendRef,
 	RoutingArea,
 	RoutingRule,
+	RoutingWeightStrategy,
 } from "../src/ports/traffic-routing.js";
 
 export function exhaustSteeringRules(
@@ -33,3 +34,6 @@ export function exhaustSteeringRules(
 		},
 	];
 }
+
+// @ts-expect-error
+export const ambiguousStrategy: RoutingWeightStrategy = "locality";

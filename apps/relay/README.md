@@ -45,8 +45,8 @@ pnpm ci:local --affected --base origin/main
 The checked-in [package configuration](turbo.json) initially selects only this
 package's `test` and `typecheck`. Other packages can opt in with the same task
 tags. This does not enable hosted CI or any GitHub Actions workflow.
-The local runner requires Turbo >=2.11.10 <3; the root dependency is pinned to
-2.11.10 because the planner consumes its GraphQL task metadata. Vercel's own
+The local runner requires Turbo >=2.11.10 <3; the root dependency is an
+exact pin because the planner consumes its GraphQL task metadata. Vercel's own
 documented minimum is Turbo 2.11.7. Recheck the CLI contract before upgrading.
 
 For another checkout, use `pnpm ci:local --cwd /path/to/repository`. Dependencies
@@ -1317,6 +1317,11 @@ covered by the [fleet runbooks](../../docs/runbooks/fleet/index.md).
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+Tests that start git import
+[`isolated-git-environment`](../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed.
 
 Vitest shares modules across ordinary Relay tests. Files that import the Relay
 entry point or reset the module registry belong in the isolated project in
