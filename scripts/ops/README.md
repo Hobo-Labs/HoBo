@@ -106,7 +106,7 @@ by hand before you remove a target.
 
 First deploy both targets with `checkout-live.mts apply` and keep its private
 state directory. The run refuses targets that expire before it
-could finish, about 17 minutes at 41 probes a step. Then prepare:
+could finish, about 62 minutes at 41 probes a step. Then prepare:
 
 - A Cloudflare zone with Load Balancing.
 - A load balancer used only for the checkout hostname. The run replaces its

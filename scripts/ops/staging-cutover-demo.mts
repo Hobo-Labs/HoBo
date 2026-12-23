@@ -12,6 +12,7 @@ import { setTimeout as pauseFor } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import {
 	parseRoutingPlan,
+	parseRoutingPlanId,
 	type RoutingPlan,
 	type RoutingPlanId,
 	type TrafficRoutingPort,
@@ -460,6 +461,14 @@ async function bindCloudflare(
 		),
 		fetchImpl: boundedFetch,
 	});
+	const unreadable = (
+		await routing.observeHealth(parseRoutingPlanId(cutoverPlanIds[0]), pools)
+	).flatMap(({ notes = [] }) => notes);
+	if (unreadable.length > 0)
+		throw new CutoverRefusal(
+			`Cloudflare did not return the health of both pools: ${unreadable.join("; ")}`,
+			2,
+		);
 	return {
 		provider: "cloudflare",
 		execution: deps.fetchImpl === globalThis.fetch ? "live" : "emulated",
@@ -474,7 +483,7 @@ async function bindCloudflare(
 		poolHealthy: async (planId, backendId) =>
 			(await routing.observeHealth(planId, pools)).find(
 				(observation) => observation.backendId === backendId,
-			)?.healthy,
+			) ?? {},
 		privateValues: [
 			apiToken,
 			zoneId,

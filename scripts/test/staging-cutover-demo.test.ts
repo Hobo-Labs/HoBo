@@ -59,7 +59,9 @@ function hostedWorld(
 	faults: {
 		readonly failedProbe?: number;
 		readonly unhealthyPool?: string;
+		readonly unhealthyAfterWrites?: number;
 		readonly unknownHealthReads?: number;
+		readonly poolsUnreadable?: boolean;
 		readonly edgeKeepsSeed?: boolean;
 		readonly interruptAtProbe?: number;
 		readonly interruptAtStart?: boolean;
@@ -78,6 +80,8 @@ function hostedWorld(
 	const served = { probes: 0, requests: 0 };
 	let applying = false;
 	let healthReads = 0;
+	const poolHealthKnown = (reads: number) =>
+		reads > (faults.unknownHealthReads ?? 0);
 	let balancer: LoadBalancer = {
 		name: faults.balancerName ?? hosts.probe,
 		random_steering: { pool_weights: {} },
@@ -89,14 +93,20 @@ function hostedWorld(
 		if (request.headers.get("authorization") !== `Bearer ${token}`)
 			return Response.json({ success: false }, { status: 403 });
 		const pool = /\/pools\/([^/]+)\/health$/u.exec(request.url)?.[1];
-		if (pool !== undefined)
+		if (pool !== undefined) {
+			if (faults.poolsUnreadable)
+				return Response.json({ success: false }, { status: 403 });
 			return Response.json({
 				success: true,
-				result:
-					++healthReads <= (faults.unknownHealthReads ?? 0)
-						? {}
-						: { healthy: pool !== faults.unhealthyPool },
+				result: poolHealthKnown(++healthReads)
+					? {
+							healthy:
+								pool !== faults.unhealthyPool ||
+								writes.length <= (faults.unhealthyAfterWrites ?? 0),
+						}
+					: {},
 			});
+		}
 		if (request.method !== "GET") {
 			writes.push({ method: request.method, url: request.url });
 			if (writes.length === faults.rejectedWrite)
@@ -135,7 +145,10 @@ function hostedWorld(
 			.map(([id]) => id)
 			.sort((a, b) => (credit.get(b) ?? 0) - (credit.get(a) ?? 0));
 		credit.set(pool, (credit.get(pool) ?? 0) - 1);
-		const host = faults.edgeKeepsSeed ? "AWS" : poolHosts.get(pool);
+		const host =
+			faults.edgeKeepsSeed || !poolHealthKnown(healthReads)
+				? "AWS"
+				: poolHosts.get(pool);
 		return host === "AWS" && writes.length > (faults.awsDownAfterWrites ?? 99)
 			? new Response("unavailable", { status: 502 })
 			: checkout(request, host);
@@ -186,7 +199,7 @@ async function deployedCheckout(
 		stage: "live-test",
 		revision: checkoutRevision,
 		commit: "0".repeat(40),
-		expiresAt: new Date(start + 3_600_000).toISOString(),
+		expiresAt: new Date(start + 7_200_000).toISOString(),
 		allowanceMicros: 11_000_000,
 		targets: [
 			{ yard: "AWS", reservedMicros: 8_000_000 },
@@ -318,12 +331,30 @@ describe("hosted checkout cutover", () => {
 		},
 	);
 
+	it("rolls back without waiting when the pool turns unhealthy at 50%", async () => {
+		const run = await runHosted(
+			hostedWorld({
+				unhealthyPool: settings.HOBO_STAGING_POOL_CLOUDFLARE,
+				unhealthyAfterWrites: 2,
+			}),
+			await deployedCheckout(),
+		);
+		expect(run.exitCode).toBe(3);
+		expect(run.report?.outcome).toBe("rolled-back");
+		const [half] = run.report?.stages.filter(({ stage }) => stage === 50) ?? [];
+		expect(half?.probes).toBeLessThan(10);
+	});
+
 	it("waits for a pool whose health is not known yet", async () => {
 		const run = await runHosted(
-			hostedWorld({ unknownHealthReads: 3 }),
+			hostedWorld({ unknownHealthReads: 36 }),
 			await deployedCheckout(),
 		);
 		expect(run.exitCode).toBe(0);
+		const workerProbes = run.report?.stages
+			.filter(({ stage }) => stage === 10)
+			.map(({ probes }) => probes);
+		expect(workerProbes?.[0]).toBeGreaterThan(41 * 2);
 	});
 
 	it("retries the restore after one rejected write", async () => {
@@ -365,6 +396,7 @@ describe("hosted checkout cutover", () => {
 	it.each([
 		{ fault: { balancerName: "other.shop.example" }, exitCode: 2 },
 		{ fault: { interruptAtStart: true }, exitCode: 1 },
+		{ fault: { poolsUnreadable: true }, exitCode: 2 },
 	])("changes no route after $fault", async ({ fault, exitCode }) => {
 		const world = hostedWorld(fault);
 		const run = await runHosted(world, await deployedCheckout());
@@ -377,7 +409,7 @@ describe("hosted checkout cutover", () => {
 		{ reason: "another revision", ledger: { revision: "checkout-0" } },
 		{
 			reason: "an expiry during the run",
-			ledger: { expiresAt: new Date(start + 600_000).toISOString() },
+			ledger: { expiresAt: new Date(start + 3_000_000).toISOString() },
 		},
 		{ reason: "a small allowance", extra: ["--allowance-usd=10"] },
 		{ reason: "too few probes", extra: ["--probes-per-step=39"], exitCode: 1 },
