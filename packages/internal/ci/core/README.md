@@ -530,6 +530,16 @@ reconciliation error once the hold has committed. A financial authority must
 itself use that denial type only for definitive refusals before an admission
 write; an uncertain commit or transport failure must use a different error.
 
+`createCiAsyncSharedBudgetHooks` can also apply the tenant's plan. With
+`plan: {admission, metering}`, `reserve` asks the `PlanAdmission` port from
+`@hobo/core` for the job's reserved compute seconds before it reserves budget. A
+plan denial is a `policy.denied` admission error. `settle` meters the billed
+seconds as `run.compute`, using the reservation ID so a retry counts once, and
+then releases the plan reservation. Retrying a committed budget hold does not ask
+the plan again. A cancelled or budget-refused job releases it
+without usage. The synchronous hooks run inside a SQLite transaction and do not
+support plans.
+
 The root entrypoint and scheduler target Node. Cloudflare Workers import the
 portable `@hobo/ci-core/execution` entrypoint, which has no Node ledger or Dispatcher
 imports. Budget admission belongs to the authenticated control plane before

@@ -150,6 +150,7 @@ export {
 	type CiPolicyMeasurements,
 	type CiSharedBudgetHooks,
 	type CiSharedBudgetOptions,
+	type CiTenantPlan,
 	ciExecutionDigest,
 	ciFinancialPlanHash,
 	ciRequestDigest,
