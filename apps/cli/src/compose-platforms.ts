@@ -87,24 +87,35 @@ export function keepsPlatformFiles(mounts: readonly JsonValue[]): boolean {
 	);
 }
 
-export function writesHostPath(mounts: readonly JsonValue[]): boolean {
-	return mounts.some(
-		(mount) =>
-			isJsonObject(mount) &&
-			mount.type === "bind" &&
-			mount.read_only !== true &&
-			!(
-				isJsonString(mount.source) &&
-				/\.sock$|^\/(?:dev|proc|sys)(?:\/|$)/u.test(mount.source)
-			),
+const hostPath = /^(?:[/~]|\.\.?(?:\/|$))/u;
+const systemPath = /\.sock$|^\/(?:dev|proc|sys)(?:\/|$)/u;
+
+function writableHostPath(mount: JsonValue): boolean {
+	if (isJsonString(mount)) {
+		const [source = "", target, mode = ""] = mount.split(":");
+		return (
+			target !== undefined &&
+			!mode.split(",").includes("ro") &&
+			hostPath.test(source) &&
+			!systemPath.test(source)
+		);
+	}
+	if (!isJsonObject(mount) || mount.read_only === true) return false;
+	const source = isJsonString(mount.source) ? mount.source : "";
+	return (
+		(mount.type === "bind" || hostPath.test(source)) && !systemPath.test(source)
 	);
 }
 
+export function writesHostPath(mounts: readonly JsonValue[]): boolean {
+	return mounts.some(writableHostPath);
+}
+
 export const hostPathReason =
-	"This service can write to a path on the source host, which the export does not include. An owner must stop writes, copy that path separately and replace the mount with a named volume, then export and inspect again.";
+	"This service can write to a path on the source host, which the export does not include. An owner must stop writes, copy every host path this service mounts separately and replace each mount with a named volume, then export and inspect again.";
 
 export function hostFolderReason(platform: ComposePlatform): string {
-	return `${titles[platform]} keeps files for this service in a folder on the source server. An owner must copy that folder separately and replace the mount with a named volume, then export and inspect again.`;
+	return `${titles[platform]} keeps files for this service in a folder on the source server. An owner must stop writes, copy every host path this service mounts separately and replace each mount with a named volume, then export and inspect again.`;
 }
 
 export function isInjectedVariable(name: string): boolean {

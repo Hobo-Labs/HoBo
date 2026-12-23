@@ -1030,24 +1030,42 @@ it("blocks a template reference that Compose cannot read", async () => {
 });
 
 it("pauses writes for an app that keeps data in a host folder", async () => {
-	const { data, inventory } = await inspectCompose({
+	const { data, inventory, blockers } = await inspectCompose({
 		services: {
 			app: { volumes: [{ type: "bind", source: "./data", target: "/data" }] },
+			guess: {
+				volumes: [
+					{ type: "volume", source: "${DATA:-./guess}", target: "/data" },
+				],
+			},
+			short: { volumes: ["${DATA:-./short}:/data"] },
+			unset: {
+				volumes: [{ type: "bind", source: "${UPLOADS}", target: "/data" }],
+			},
 			agent: {
 				volumes: [
 					{ type: "bind", source: "/var/run/docker.sock", target: "/d.sock" },
 					{ type: "bind", source: "./conf", target: "/conf", read_only: true },
+					"./certs:/certs:ro",
 				],
 			},
 		},
 	});
 	expect(inventory).toEqual({
 		"host-folder/app": "volume unsupported",
+		"host-folder/guess": "volume unsupported",
+		"host-folder/short": "volume unsupported",
+		"host-folder/unset": "volume unsupported",
 		"service/agent": "worker unsupported",
 		"service/app": "worker unsupported",
+		"service/guess": "worker unsupported",
+		"service/short": "worker unsupported",
+		"service/unset": "worker unsupported",
+		"variable/UPLOADS": "variable-reference unsupported",
 	});
+	expect(blockers["host-folder/app"]).toContain("every host path");
 	expect(data.plan.downtimeAssumptions.join(" ")).toMatch(
-		/Writes stop.*Affected: host-folder\/app\./u,
+		/Writes stop.*Affected: host-folder\/app, host-folder\/guess, host-folder\/short, host-folder\/unset\./u,
 	);
 });
 
