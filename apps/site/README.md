@@ -200,6 +200,8 @@ parts, because GitHub refuses large files. The guest loads and verifies each
 part when it first reads from it. The downloadable examples leave the parts out;
 their local server fetches the pinned image the first time Nod starts. The site
 build fails when a file is over the size GitHub accepts in one upload.
+The script tries the Nod source and Debian image downloads up to four times,
+waiting 2, 10 and 30 seconds between attempts, before it fails the build.
 `scripts/nod-check.mts` runs the same deployment headless in Node: install,
 automatic sign-in, a chat through Nod and a reboot.
 

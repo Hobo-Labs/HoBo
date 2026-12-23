@@ -257,7 +257,10 @@ financial contract, exercise the public entry point, and inspect admission,
 spend and held funds after retries. From the repository root,
 `pnpm test:oracles --sample 5 --seed 4728` replays a small fixed sample.
 `pnpm test:oracles` checks every mutation in the configured sources and
-requires an owning law for each one. Run `pnpm lint:oracles` after editing an
+requires an owning law for each one. The oracle tool expects the TypeScript 5
+compiler API; `scripts/ci/oracle-typescript.mts` adapts the workspace's
+TypeScript 7 to it. A package that adds a `test:oracles` script joins the root
+command's filters. Run `pnpm lint:oracles` after editing an
 oracle or the production code it covers. Read the installed
 `@tanstack/oracles/skills/oracles-design/SKILL.md` when adding or changing a
 law. Keep a reproducible case for every defect the oracle exposes.
@@ -919,7 +922,7 @@ Reference implementation: `packages/internal/providers/ci/ado/test/ado.test.ts`.
 
 ### Mutation testing
 
-`pnpm test:mutation` runs Stryker. Line coverage proves a test *executed* a
+`pnpm test:mutation` runs Stryker, as does the manual `cd-mutation` lane. Line coverage proves a test *executed* a
 line; mutation score proves a test would **notice** if that line changed.
 
 It is scoped deliberately, not aspirationally: each config names the specific
@@ -1152,7 +1155,7 @@ with `assertInputLinear`, not swept), and a differential at 5k texts (20k for a
 detector). Sweeps,
 growth measurements and full-size differentials go in `*.deep.test.ts`, which
 the package's `vitest.config.ts` (extending the root config) excludes and
-`test:deep` runs (`vitest.deep.config.ts`, a turbo task, `pnpm run test:deep`).
+`test:deep` runs (`vitest.deep.config.ts`, a turbo task, `pnpm run test:deep`, and the manual `deep-tests` lane).
 The shared shapes are swept once, in `@hobo/redaction`; a caller
 sweeps only what it adds (`ownPatterns(…, SHARED_PATTERNS)`), and callers that
 share a profile (`LONG_TOKEN_RUN_PROFILE`) test it once, where it is defined,

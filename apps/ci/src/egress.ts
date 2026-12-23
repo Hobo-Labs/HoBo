@@ -2,14 +2,11 @@ import { readFileSync } from "node:fs";
 import * as tls from "node:tls";
 import {
 	Agent,
-	buildConnector,
-	Client,
 	Dispatcher,
 	EnvHttpProxyAgent,
 	setGlobalDispatcher,
 } from "undici";
 
-import { OWNER_PROXY_CONNECTION_LIMIT } from "./isolated-owner-origin.js";
 import { type ProxyUrl, parseProxyUrl } from "./parsed-values.js";
 import { withoutSecretEnv } from "./secret-custody.js";
 
@@ -78,7 +75,6 @@ export function egressFrom(
 function egressDispatcher(
 	egress: Egress,
 	trustedCertificates?: readonly string[],
-	proxyConnectionLimit?: number,
 ): Agent | EnvHttpProxyAgent | undefined {
 	const tls =
 		egress.caFile === undefined && trustedCertificates === undefined
@@ -100,44 +96,10 @@ function egressDispatcher(
 				// An absent bypass list is an empty snapshot, not permission to
 				// inherit a different NO_PROXY from the ambient process.
 				noProxy: egress.noProxy ?? "",
-				...(proxyConnectionLimit === undefined
-					? undefined
-					: {
-							clientFactory: limitedProxyClientFactory(
-								tls,
-								proxyConnectionLimit,
-							),
-						}),
 				...(tls !== undefined
 					? { connect: tls, requestTls: tls, proxyTls: tls }
 					: undefined),
 			});
-}
-
-function limitedProxyClientFactory(
-	tls: Parameters<typeof buildConnector>[0],
-	limit: number,
-): (origin: URL) => Client {
-	const connect = buildConnector(tls ?? {});
-	let attempts = 0;
-	return (origin) => {
-		let client: Client;
-		client = new Client(origin, {
-			connect(options, callback) {
-				if (attempts >= limit) {
-					const error = new Error(
-						"Private owner proxy connection limit reached.",
-					);
-					void client.destroy(error).catch(() => undefined);
-					callback(error, null);
-					return;
-				}
-				attempts += 1;
-				connect(options, callback);
-			},
-		});
-		return client;
-	};
 }
 
 const TRUST_CONTEXT_LIMIT = 16;
@@ -181,12 +143,7 @@ export function isolatedOwnerEgressFetch(
 	trustedCertificates: readonly string[],
 	allowedOrigin: string,
 ): typeof fetch {
-	const target =
-		egressDispatcher(
-			egress,
-			trustedCertificates,
-			OWNER_PROXY_CONNECTION_LIMIT,
-		) ?? new Agent();
+	const target = egressDispatcher(egress, trustedCertificates) ?? new Agent();
 	return fetchWithDispatcher(new OriginDispatcher(target, allowedOrigin));
 }
 

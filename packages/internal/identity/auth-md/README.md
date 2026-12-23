@@ -265,6 +265,9 @@ Transport-guard tests use bounded fetch stubs. The composed CLI lifecycle proof 
 `apps/cli/test/auth-md-https.test.ts`. These checks require no hosted broker,
 relay, identity service, or cloud account.
 
+`test:deep` sweeps `redactText` over every input in two halves, one test file
+each, so Vitest runs them at the same time.
+
 ## Sources
 
 The protocol semantics above were taken from the official auth.md material,

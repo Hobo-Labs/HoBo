@@ -6,6 +6,8 @@
     "configFile": "test/mutation/vitest.scripts.config.ts"
   },
   "coverageAnalysis": "perTest",
+  "inPlace": true,
+  "disableTypeChecks": false,
   "mutate": [
     "scripts/checks/doc-links.ts"
   ],
@@ -37,5 +39,5 @@
   "plugins": [
     "@stryker-mutator/vitest-runner"
   ],
-  "_baseline": "Measured 2026-12-01: 90.78% (128 killed, 9 survived, 4 no coverage), 15 seconds. The no-coverage mutants are the module-level CLI guard and two TypeScript-required fallbacks; break stays at 80."
+  "_baseline": "Measured 2026-12-22: 89.26% (108 killed, 8 survived, 5 no coverage, 30 ended the test process and count as errors), 83 seconds on a busy machine. The no-coverage mutants are the module-level CLI guard and two TypeScript-required fallbacks; break stays at 80."
 }

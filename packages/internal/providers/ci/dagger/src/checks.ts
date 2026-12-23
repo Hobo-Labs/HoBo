@@ -62,7 +62,7 @@ export function daggerCheckArgs(
 		"check",
 		`--engine=${engine}`,
 		`--workspace=${resolve(cwd, config.workspace)}`,
-		"--progress=plain",
+		"--progress=report",
 		`--parallel=${config.parallel}`,
 		...(config.environment ? [`--env=${config.environment}`] : []),
 		...(config.failFast ? ["--fail-fast"] : []),

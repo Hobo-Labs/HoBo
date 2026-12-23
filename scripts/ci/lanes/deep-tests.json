@@ -1,0 +1,21 @@
+{
+  "id": "deep-tests",
+  "name": "Deep test tier",
+  "from": ".github/workflows/verification.yml#verify",
+  "events": [
+    "workflow_dispatch"
+  ],
+  "turbo": true,
+  "shards": 3,
+  "seconds": 480,
+  "needs": {
+    "install": true,
+    "browser": false,
+    "java": false,
+    "docker": false,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 20,
+  "notes": "Runs test:deep in every package that has it; each shard takes every third package of the sorted list. seconds is the target for one shard. Its longest suites are @hobo/identity-auth-md, 391 s, and @hobo/redaction, both split over several files; measured on a 4-CPU container that was running other suites."
+}

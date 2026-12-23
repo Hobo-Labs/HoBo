@@ -6,6 +6,9 @@ import core from "../../../../vitest.core.config.ts";
 const fromContracts = createRequire(
 	repoPath(import.meta.url, "packages/internal/core/policy/package.json"),
 );
+const fromPatterns = createRequire(
+	repoPath(import.meta.url, "packages/internal/core/patterns/package.json"),
+);
 const fromCli = createRequire(import.meta.url);
 
 export default mergeConfig(
@@ -13,6 +16,10 @@ export default mergeConfig(
 	defineConfig({
 		resolve: {
 			alias: [
+				{
+					find: /^@hobo\/data-eventstore-sqlite$/,
+					replacement: fromPatterns.resolve("@hobo/data-eventstore-sqlite"),
+				},
 				{
 					find: /^@hobo\/policy$/,
 					replacement: fromContracts.resolve("@hobo/policy"),
