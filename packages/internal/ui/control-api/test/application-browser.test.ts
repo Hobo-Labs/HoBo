@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import { createServer, request } from "node:http";
 import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright";
@@ -318,3 +319,119 @@ it("advises on the confirmed failure and keeps disk warnings while stopped", asy
 		expect.stringContaining("Free space"),
 	]);
 });
+
+it("restarts once, keeps a lost host unknown and only checks again", async () => {
+	const page = await open(1280, 900);
+	await page.goto(world.url);
+	await observed(page);
+	const propose = async () => {
+		await press(page, "restart");
+		await page.keyboard.press("Enter");
+	};
+	await propose();
+	await page.getByText("Result · proposed", { exact: true }).waitFor();
+	expect(await text(page, "review")).toContain("Stored data is kept");
+	await press(page, "approve");
+	await page.getByText("Result · approved", { exact: true }).waitFor();
+	world.state.lostAfter = true;
+	await press(page, "execute");
+	await page.getByText("Result · unknown", { exact: true }).waitFor();
+	expect(await text(page, "phase")).toContain("the result is unknown");
+	expect(await text(page, "execute")).toBe("Check again");
+	await press(page, "execute");
+	await page.getByText("Result · unknown", { exact: true }).waitFor();
+	world.state.lost = false;
+	await page.reload();
+	await page.getByText("Result · unknown", { exact: true }).waitFor();
+	await press(page, "execute");
+	await page.getByText("Result · recovered", { exact: true }).waitFor();
+	expect(await text(page, "phase")).toContain("Restart verified");
+	expect(new URL(page.url()).hash).toBe("");
+	expect(world.executed).toEqual(["restart"]);
+	await press(page, "status");
+	await observed(page);
+	await propose();
+	await page.getByText(/restarted less than five minutes ago/u).waitFor();
+	expect(world.executed).toEqual(["restart"]);
+}, 60_000);
+
+it.each([
+	["desktop", 1280, 900],
+	["phone", 390, 844],
+] as const)(
+	"shows one alert per condition on a %s until it clears",
+	async (_, width, height) => {
+		const page = await open(width, height);
+		const full = { usedMiB: 39_900, totalMiB: 40_000 };
+		const failing = { backup: "failed", disk: full } as const;
+		world.state.history = [failing, failing];
+		world.state.application = failing;
+		world.state.condition = "volume-full";
+		await page.goto(world.url);
+		await observed(page);
+		const rows = page.locator("#faults li");
+		expect(await rows.count()).toBe(2);
+		expect(await rows.allTextContents()).toEqual([
+			expect.stringMatching(/disk-full.*3 failed checks/u),
+			expect.stringMatching(/backup.*3 failed checks/u),
+		]);
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth),
+		).toBeLessThanOrEqual(width);
+		world.state.application = { backup: "verified" };
+		world.state.condition = "healthy";
+		await page.getByRole("button", { name: "Refresh status" }).click();
+		await observed(page);
+		expect(await rows.count()).toBe(0);
+		world.state.history = undefined;
+		await page.getByRole("button", { name: "Refresh status" }).click();
+		await observed(page);
+		expect(await rows.allTextContents()).toEqual([
+			expect.stringContaining("Alert history is unavailable"),
+		]);
+	},
+);
+
+it.each([
+	["desktop", 1280, 900],
+	["phone", 390, 844],
+] as const)(
+	"previews, downloads and erases the support report on a %s",
+	async (_, width, height) => {
+		const page = await open(width, height);
+		const requests: string[] = [];
+		page.on("request", (sent) => requests.push(new URL(sent.url()).origin));
+		world.state.application = {
+			name: "planted private chat",
+			backup: "failed",
+			logs: [],
+		};
+		await page.goto(world.url);
+		await observed(page);
+		await press(page, "report-preview");
+		await page.getByText(/Report ready/u).waitFor();
+		const preview = await text(page, "report");
+		expect(preview).toContain('"condition": "backup"');
+		for (const hidden of ["planted", "studio", "example.org", "browser"])
+			expect(preview).not.toContain(hidden);
+		await page.evaluate(axe.source);
+		const { violations } = await page.evaluate(() => window.axe.run());
+		expect(violations.map(({ id }) => id)).toEqual([]);
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth),
+		).toBeLessThanOrEqual(width);
+		const [download] = await Promise.all([
+			page.waitForEvent("download"),
+			press(page, "report-save"),
+		]);
+		expect(download.suggestedFilename()).toMatch(
+			/^support-report-[a-f0-9]{24}\.json$/u,
+		);
+		expect(await readFile(await download.path(), "utf8")).toBe(preview);
+		await press(page, "report-cancel");
+		await page.getByText("Report erased.", { exact: true }).waitFor();
+		expect(await page.locator("#report").isVisible()).toBe(false);
+		expect(new Set(requests)).toEqual(new Set([new URL(world.url).origin]));
+	},
+	60_000,
+);

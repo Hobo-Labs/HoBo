@@ -60,6 +60,10 @@ export function observation(result: Awaited<ReturnType<Handler>>) {
 	return { scope: result.scope, fact: result.fact };
 }
 
+export async function ownsDeployment(run: Handler) {
+	return (await run({ intent: "audit" })).status === "audited";
+}
+
 async function overview(
 	req: IncomingMessage,
 	projects: ProjectReader | undefined,
@@ -145,6 +149,11 @@ export async function operationRoute(
 			const response = await stackOperation(req, mount, run, parsed.body);
 			return json(res, response.code, response.body);
 		}
+		if (req.url === "/v1/operations/report") {
+			const { reportOperation } = await import("./report.js");
+			const response = await reportOperation(req, mount, run, parsed.body);
+			return json(res, response.code, response.body);
+		}
 		const result = await run(parsed.body);
 		const status =
 			result.status === "denied"
@@ -184,6 +193,8 @@ export async function operationRoute(
 				});
 			if (project === 409)
 				return json(res, 409, { status: "refused", reason: "stale" });
+			if (run.application?.reports && (await ownsDeployment(run)))
+				res.setHeader("x-hobo-support-report", "available");
 			if (run.stack) res.setHeader("x-hobo-application-stack", "available");
 			res.writeHead(200, {
 				"content-type": "text/html; charset=utf-8",

@@ -224,7 +224,8 @@ export async function createControlApiServer(
 				if (
 					req.url === "/operations" ||
 					req.url === "/v1/operations" ||
-					req.url === "/v1/operations/stack"
+					req.url === "/v1/operations/stack" ||
+					req.url === "/v1/operations/report"
 				) {
 					const { operationRoute } = await import("./operations.js");
 					await operationRoute(req, res, options.operations, options.projects);
@@ -778,6 +779,49 @@ function controlApiDocument(
 											"Application stack unavailable for this session",
 									},
 									"409": { description: "Stale review or observation" },
+									"503": { description: "Refresh before retrying" },
+								},
+							},
+						},
+						"/v1/operations/report": {
+							post: {
+								summary:
+									"Preview, read or erase the owner's redacted support report",
+								requestBody: {
+									required: true,
+									content: {
+										"application/json": {
+											schema: {
+												oneOf: [
+													{
+														type: "object",
+														additionalProperties: false,
+														required: ["intent"],
+														properties: { intent: { const: "preview" } },
+													},
+													{
+														type: "object",
+														additionalProperties: false,
+														required: ["intent", "reportId"],
+														properties: {
+															intent: { enum: ["read", "cancel"] },
+															reportId: {
+																type: "string",
+																pattern: "^[a-f0-9]{24}$",
+															},
+														},
+													},
+												],
+											},
+										},
+									},
+								},
+								responses: {
+									"200": { description: "Report or erasure" },
+									"400": { description: "Unreadable command" },
+									"403": { description: "The caller is not the owner" },
+									"404": { description: "No such report is held" },
+									"409": { description: "Reports are not configured" },
 									"503": { description: "Refresh before retrying" },
 								},
 							},

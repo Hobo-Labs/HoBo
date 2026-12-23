@@ -244,6 +244,31 @@ execution as every other change, and need the matching `pause`, `resume` and
 page address keeps its operation ID, so reopening it checks progress and does
 not run the change again.
 
+### Restart, alert and report
+
+**Plan restart** needs a `restart` effect on the SDK host. A restart runs once
+and is refused for five minutes after the previous one started. If the host
+does not answer afterwards, the result is unknown and the button becomes
+**Check again**, which only reads.
+
+Add `history(signal)` to the `ApplicationObserver` to show alerts. Return the
+earlier observations of the same deployment, back to the start of each active
+alert. The page folds them with the latest one into at most one alert each for
+disk, reachability and backup. A failed read says that alert history is
+unavailable and never clears an alert. Nothing is sent to anyone.
+
+Add `reports`, one `SupportReports` from `@hobo/management/operations`, to let
+the owner preview, download and erase a redacted report. Keep the same instance
+for every request, because reports live in its memory. The page and
+`POST /v1/operations/report` offer them only to a session whose SDK `audit`
+succeeds, which is the owner. Access is checked again before each reply.
+
+| Body | Reply |
+| --- | --- |
+| `{"intent":"preview"}` | `{"status":"reported","report":{…}}` |
+| `{"intent":"read","reportId":"…"}` | The same report, or 404 once it is erased |
+| `{"intent":"cancel","reportId":"…"}` | `{"status":"erased"}` |
+
 ### Bind the application stack
 
 Attach the Platform SDK host inside the authenticated operations resolver.

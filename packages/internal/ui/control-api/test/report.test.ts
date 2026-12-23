@@ -1,0 +1,99 @@
+import { expect, it, type TestContext } from "vitest";
+import { openApplicationWorld } from "./support/application-world.js";
+
+async function fixture({ onTestFinished }: TestContext) {
+	const world = await openApplicationWorld();
+	onTestFinished(world.close);
+	const send = async (path: string, body: object) => {
+		const response = await fetch(new URL(path, world.url), {
+			method: "POST",
+			headers: { "content-type": "application/json", accept: "text/html" },
+			body: JSON.stringify(body),
+		});
+		return { response, text: await response.text() };
+	};
+	const report = async (body: object) => {
+		const { response, text } = await send("/v1/operations/report", body);
+		return { code: response.status, body: JSON.parse(text) };
+	};
+	const offered = async () =>
+		(await send("/v1/operations", { intent: "status" })).response.headers.get(
+			"x-hobo-support-report",
+		);
+	return { world, report, offered };
+}
+const denied = {
+	code: 403,
+	body: { status: "denied", reason: "resource_access" },
+};
+const missing = { code: 404, body: { status: "refused", reason: "report" } };
+
+it("refuses a second owner and a viewer the report the owner can read and erase", async (ctx) => {
+	const { offered, report, world } = await fixture(ctx);
+	const preview = await report({ intent: "preview" });
+	expect(preview).toMatchObject({ code: 200, body: { status: "reported" } });
+	const { reportId } = preview.body.report;
+	const invitation = {
+		recipient: { kind: "user", id: "viewer" },
+		role: "viewer",
+		purpose: "status",
+		actions: ["read"],
+		expiresAtMs: Date.now() + 60_000,
+	} as const;
+	const owner = world.session("owner");
+	const offer = await owner({ intent: "preview", invitation });
+	if (offer.status !== "previewed") throw new Error(offer.status);
+	const { grantId } = offer;
+	await owner({ intent: "invite", invitation, grantId });
+	expect(
+		await world.session("viewer")({ intent: "accept", grantId }),
+	).toMatchObject({ status: "accepted" });
+	expect(await world.session("viewer")({ intent: "status" })).toMatchObject({
+		status: "observed",
+	});
+	for (const user of ["second", "viewer"]) {
+		world.state.user = user;
+		expect(await offered()).toBeNull();
+		for (const body of [
+			{ intent: "preview" },
+			{ intent: "read", reportId },
+			{ intent: "cancel", reportId },
+		])
+			expect(await report(body)).toEqual(denied);
+	}
+	world.state.user = "owner";
+	expect(await offered()).toBe("available");
+	expect(await report({ intent: "read", reportId })).toEqual(preview);
+	expect(await report({ intent: "cancel", reportId })).toEqual({
+		code: 200,
+		body: { status: "erased" },
+	});
+	expect(await report({ intent: "read", reportId })).toEqual(missing);
+	expect(await report({ intent: "cancel", reportId })).toEqual(missing);
+	expect(world.executed).toEqual([]);
+});
+
+it("withholds a report when access ends while it is prepared", async (ctx) => {
+	const { report, world } = await fixture(ctx);
+	world.state.onObserve = () => {
+		world.state.user = "second";
+	};
+	expect(await report({ intent: "preview" })).toEqual(denied);
+});
+
+it("refuses unreadable commands and hides why a report could not be prepared", async (ctx) => {
+	const { report, world } = await fixture(ctx);
+	for (const body of [
+		{},
+		{ intent: "send" },
+		{ intent: "preview", recipient: "support@example.org" },
+		{ intent: "read" },
+		{ intent: "read", reportId: "../other" },
+	])
+		expect((await report(body)).code).toBe(400);
+	world.state.lost = true;
+	expect(await report({ intent: "preview" })).toEqual({
+		code: 503,
+		body: { status: "unavailable", reason: "refresh_before_retry" },
+	});
+});
