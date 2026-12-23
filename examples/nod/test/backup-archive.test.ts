@@ -162,3 +162,18 @@ it("names the owner entry when another key made the backup", async () => {
 		}),
 	).rejects.toThrow(keyRef);
 });
+
+it("closes a source that it refuses at the first bytes", async () => {
+	let closed = false;
+	async function* endless() {
+		try {
+			for (;;) yield Buffer.alloc(65_536, "x");
+		} finally {
+			closed = true;
+		}
+	}
+	await expect(openBackup(endless(), { key })).rejects.toThrow(
+		"not a Nod backup",
+	);
+	expect(closed).toBe(true);
+});

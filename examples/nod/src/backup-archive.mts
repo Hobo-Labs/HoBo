@@ -292,14 +292,17 @@ export async function openBackup(
 		}
 	}
 	const input = reader(measured());
-	const { raw, header } = await readHeader(input);
-	if (header.keyId !== keyId(key))
-		throw new Error(
-			`This backup was made with another key. Recover ${header.keyRef} from your owner store’s history.`,
-		);
-	const secret = archiveKey(key, raw, header.salt);
-	if (into) await mkdir(into, { mode: 0o700 });
+	let secret: ReturnType<typeof archiveKey> | undefined;
+	let extracting = false;
 	try {
+		const { raw, header } = await readHeader(input);
+		if (header.keyId !== keyId(key))
+			throw new Error(
+				`This backup was made with another key. Recover ${header.keyRef} from your owner store’s history.`,
+			);
+		secret = archiveKey(key, raw, header.salt);
+		if (into) await mkdir(into, { mode: 0o700 });
+		extracting = true;
 		const content = reader(opened(input.remaining(), secret));
 		const manifest = await readManifest(content);
 		requireRevision(manifest);
@@ -323,10 +326,10 @@ export async function openBackup(
 		const digest: Digest = `sha256:${hash.digest("hex")}`;
 		return { manifest, digest, bytes };
 	} catch (error) {
-		if (into) await rm(into, { recursive: true, force: true });
+		if (into && extracting) await rm(into, { recursive: true, force: true });
 		throw error;
 	} finally {
-		secret.fill(0);
+		secret?.fill(0);
 		await input.close();
 	}
 }
