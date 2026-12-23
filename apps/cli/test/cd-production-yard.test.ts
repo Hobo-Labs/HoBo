@@ -16,6 +16,7 @@ import {
 	ArtifactRefSchema,
 	BuildOrigin,
 	CD_DEFAULTS,
+	CD_STREAMS,
 	PromotionState,
 	ReleaseRecordSchema,
 	SetOrigin,
@@ -1019,6 +1020,33 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	).not.toBe("ACCEPTED");
 	recovery.fault("substitute", false);
 	expect(recovery.writes).toHaveLength(8);
+	const hold = async () => {
+		const claims = CD_STREAMS.campExecution(live);
+		let expectedSeq = 0;
+		for await (const event of runtime.store.read(claims))
+			expectedSeq = event.seq;
+		await runtime.store.append(
+			claims,
+			[
+				{
+					type: "saga.Started",
+					data: { sagaId: "other" },
+					meta: {
+						campExecutionOperation: "promotion:other",
+						campExecutionExpiresAtMs: clock + CD_DEFAULTS.leaseTtlMs,
+					},
+				},
+			],
+			{ expectedSeq, actor: runtime.ctx.principal, tenant },
+		);
+	};
+	await hold();
+	expect((await recovery.act("recover", "responder", "held")).reason).toBe(
+		"ACCEPTED",
+	);
+	expect((await recovery.read())?.setId).toBe(latest.setId);
+	expect(recovery.writes).toHaveLength(8);
+	clock += CD_DEFAULTS.leaseTtlMs;
 	expect((await recovery.reviewed.advance()).reason).toBe("ACCEPTED");
 	await recovery.reviewed.replay();
 	const restored = await recovery.read();
@@ -1125,15 +1153,19 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	}
 	const stale = await prepare(one, live, restored.setId, staged.setId);
 	expect(await stale.subject()).toBeDefined();
-	const another = await openCdRuntime({
-		...options,
-		env: { ...options.env, HOBO_CD_APPLICATION_TARGETS: grantPath },
-		topologyFiles: [topologyPath],
-		store: runtime.store,
-	});
-	if (!another.ok) throw new Error(JSON.stringify(another.reasons));
+	const openAnother = async () => {
+		const another = await openCdRuntime({
+			...options,
+			env: { ...options.env, HOBO_CD_APPLICATION_TARGETS: grantPath },
+			topologyFiles: [topologyPath],
+			store: runtime.store,
+		});
+		if (!another.ok) throw new Error(JSON.stringify(another.reasons));
+		return another.value;
+	};
+	const another = await openAnother();
 	try {
-		const { cd, ctx } = another.value;
+		const { cd, ctx } = another;
 		const changed = await cd.promotions.promote(
 			{
 				buildId: two.buildId,
@@ -1148,7 +1180,7 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 			buildId: two.buildId,
 		});
 	} finally {
-		await another.value.close();
+		await another.close();
 	}
 	expect(await stale.subject()).toBeUndefined();
 	expect((await stale.act("execute", "executor", "stale")).reason).not.toBe(
@@ -1156,4 +1188,47 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	);
 	expect(stale.writes).toHaveLength(10);
 	expect((await stale.read())?.setId).toBe(restored.setId);
+
+	generation -= 1;
+	const overtaken = await prepare(
+		one,
+		live,
+		restored.setId,
+		undefined,
+		target.setId,
+	);
+	await hold();
+	expect((await overtaken.act("recover", "responder", "wait")).reason).toBe(
+		"ACCEPTED",
+	);
+	clock += CD_DEFAULTS.leaseTtlMs;
+	const holder = await openAnother();
+	const other = await holder.cd.promotions.rollback(
+		{
+			campId: live,
+			toSetId: middle.setId as SetId,
+			expectedCurrentSetId: restored.setId as SetId,
+			reason: "another owner",
+			idempotencyKey: "another-owner-rollback",
+		},
+		holder.ctx,
+	);
+	await holder.close();
+	expect(other).toMatchObject({ ok: true });
+	const ended = await overtaken.act("recover", "responder", "ended");
+	expect(ended.reason).toBe("STALE_PLAN");
+	const moved = await overtaken.read();
+	if (!moved) throw new Error("Missing Set of another owner");
+	expect(moved.buildId).toBe(middle.buildId);
+	const renewed = await prepare(
+		one,
+		live,
+		moved.setId,
+		undefined,
+		target.setId,
+	);
+	expect((await renewed.act("recover", "responder", "renewed")).reason).toBe(
+		"ACCEPTED",
+	);
+	expect((await renewed.read())?.buildId).toBe(one.buildId);
 }, 180_000);

@@ -33,6 +33,12 @@ stations routing control loop).
   with no further write, and a budget signal from an earlier policy revision is
   denied. These are local tests against an in-memory routing port, not evidence
   of live provider recovery.
+- Every entry point takes a typed request (`DispatchRequest`,
+  `CandidateDispatchRequest`, `DispatchReservationRequest`,
+  `DispatchReplayInput`, `PlacementRequest`, `ExpireRequest`), and the package
+  compiles under the base `tsconfig` strictness. `decideCandidateDispatch` and
+  `parseCreditLedgerView` accept a `CreditLedgerSnapshot`, whose accounts are
+  unvalidated until parsed.
 - **`decideQuotedDispatch`** (schema `hobo.dispatcher.quoted/v1`) ranks registered providers
   by minimum incremental **billed** amount from `@hobo/economics-pricing` quotes;
   `decideDispatch` uses credit ranking.
@@ -123,6 +129,8 @@ claim. Denial evidence must
 be own data fields; accessors, proxies, and inherited or uninspectable
 reservation fields keep the result uncertain and stop fallback. A safely
 identified held reservation remains visible if outputs are uninspectable.
+A ranking that does not match its candidates in tenant, targets, order or price
+is refused before any callback runs.
 
 Route callback values and direct-route plans must be plain bounded data, with
 at most 100,000 visited nodes, 4,000,000 UTF-16 code units, 4,096 array
@@ -157,108 +165,6 @@ new request ID only after an operator has reconciled any uncertain prior work.
 The attempt permit and operation authorization are capabilities: protect them
 as credentials, keep them out of logs and receipts, and verify the permit with
 the same authority before admitting and starting a provider effect.
-The adapter must atomically consume each permit once before admission; an
-unknown consume acknowledgement cannot be retried.
-
-The host must authenticate the tenant, restrict access to authority mutation,
-and route *every* entry point for one request through the same durable CAS
-ledger. An independent ledger or an older database restore cannot enforce this
-invariant. `@hobo/economics-dispatcher/sqlite` supplies a persistent, transactionally
-serialized implementation for processes sharing one local SQLite file. It
-rejects SQLite's in-memory URI modes because they cannot retain route claims.
-SQLite
-files on separate machines are independent ledgers; distributed deployments
-must provide a shared transactional implementation of `IacRouteAuthority`.
-Malformed identity inputs
-and inconsistent lineage or active-attempt records fail closed. Transaction
-inputs are copied from own data properties before owner or scope checks, so
-accessors cannot redirect a checked write. Provider and billing
-authorities remain responsible for their own effects and financial holds. Reconciliation requires independent evidence that the old
-source cannot act again before authorizing a new request.
-
-Candidates may instead supply `pricing: pricingUnavailable(reason)` or
-`pricing: developerPricing(scope, scenario)` from `@hobo/economics-pricing`.
-Unavailable pricing is rejected with `PRICING_MODEL_UNAVAILABLE`; supplied
-terms are checked against the candidate provider, tenant, account and product,
-and their model ID and revision accompany the ranked quote and decision fact.
-The checks cover the supplied scenario, not an independently verified IaC
-inventory. The quoted dispatcher ranks estimates; it does **not** apply a budget,
-reserve funds or authorize a provider call. Every quoted success and rejection
-reports `budget: { evaluation: "not-evaluated", reservation: "not-created" }`;
-successful `dispatch.Decided` facts carry the same disclosure. Budgeted hosting still needs the
-broker's trusted whole-request quote, bound, policy decision and durable hold.
-
-`rankIacTargets` ranks whole-target assessments for one tenant, workload,
-action and quote interval. It returns excluded targets and `coverage: "partial"`
-when any cannot be compared or priced. Its budget disclosure says no budget
-was evaluated and no reservation created; use the broker admission authority
-before executing the chosen target. The caller must establish that its common
-workload reference identifies equivalent work across candidates.
-
-Ranking accepts at most 256 candidates. Before copying their inventories and
-models it bounds the whole batch to 100,000 data nodes and 4,000,000 UTF-16
-code units of string values and property names; repeated references count each
-time. Each inventory and model also has its own pricing input limit.
-Uninspectable or excessive inputs return `ROUTING_INPUT_INVALID` with no budget
-evaluation or reservation; inspectable invalid models are reported alongside
-the remaining comparable candidates. JavaScript must enumerate object keys
-before counting them, which can allocate before these limits apply. The host
-must impose independent process memory and time limits for untrusted input.
-
-`executeRankedIacTargets` accepts a tenant, shared route authority, ranking,
-and an execution callback for each ranked target. It supplies a one-use permit
-and the target's inventory, model and quote hashes to each callback. The
-adapter consumes that permit before admission and verifies the active attempt
-again before a provider effect. The next target is tried only after an explicit
-no-effect denial without a reservation is durably recorded. Denial errors must
-explicitly state `requiresReconciliation: false` and
-`executionOutcome: "not-started"`; an omitted or conflicting marker is
-uncertain. A replay, lost
-response, malformed receipt or uncertain reservation stops the route.
-The result lists each attempted target and its budget disclosure. A held
-reservation remains visible when provider outputs are unusable. All callbacks
-for one logical request must use the same route authority, even when they use
-different financial authorities. The host must also establish any shared
-provider-account or entitlement ownership required by its budget authorities.
-
-Priced and explicit unpriced execution snapshot caller data before the route
-claim. Denial evidence must
-be own data fields; accessors, proxies, and inherited or uninspectable
-reservation fields keep the result uncertain and stop fallback. A safely
-identified held reservation remains visible if outputs are uninspectable.
-
-Route callback values and direct-route plans must be plain bounded data, with
-at most 100,000 visited nodes, 4,000,000 UTF-16 code units, 4,096 array
-elements, and 1,048,576 code units in a single string. JavaScript resolves a
-callback's promise before the dispatcher can inspect its value, so a thenable
-or proxy can run code during promise assimilation. The host must treat callback
-execution as a trust boundary and provide its own isolation and time limits.
-Authorities and callbacks, including a method callback's original receiver,
-are host-owned capabilities. The host must keep their methods, backend identity,
-credentials and receiver state stable and exclusively fenced throughout a
-route; snapshotting data does not freeze those capabilities or their closures.
-Proxied callback and direct-route inventory hasher functions are rejected
-before a route is claimed.
-
-`runIacRoute` requires a host-issued operation identity and authorization. The
-identity is a SHA-256 digest of the tenant, deployment, resource, action, and a
-durable operation generation assigned by the orchestrator. All retries and
-targets for that generation share the same identity; new intent receives a new
-generation. The host independently authenticates the proof and binds it to the
-actual program and generation. A caller cannot authorize itself by selecting a
-new request or operation ID. The SQLite authority requires a trusted
-`verifyOperation` callback; it pins one current request to each authenticated
-operation and accepts a successor only after verified recovery grants it.
-
-`runIacRoute` records a single durable claim for the tenant and logical request
-before any target, admission policy, or provider is called. It records each
-selected target and inventory before execution, and records a definitive
-no-effect denial before another target can be tried. An existing running or
-uncertain claim stops the route; a finished claim cannot execute again. Use a
-new request ID only after an operator has reconciled any uncertain prior work.
-`inspect` exposes the bounded target/inventory history without claim secrets.
-The attempt permit is a capability: protect it as a credential and verify it
-with the same authority before admitting and starting a provider effect.
 The adapter must atomically consume each permit once before admission; an
 unknown consume acknowledgement cannot be retried.
 

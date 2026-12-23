@@ -115,6 +115,96 @@ Saturation, with no faults:
 
 With realistic provider latency the slots run out long before the journal does.
 
+## MCP gateway runs
+
+`pnpm --filter @hobo/mcp bench:gateway-load` replays the same stages against
+the real MCP server with a simulated backend. Six agents in three tenants call
+tools and read projections. One agent floods its call limit (120 calls per
+minute) and one observer polls faster than its read budget (ten, then one per
+second). The soak adds a slow backend and an outage. These numbers are
+**non-production** evidence too.
+
+One simulated hour, seed 1162, 34,433 calls:
+
+| Stage | Offered/s | Completed/s | Throttled | Response p95 / p99 ms |
+| --- | --- | --- | --- | --- |
+| Peak | 9.5 | 5.5 | 242 | 456 / 671 |
+| Burst | 17.4 | 9.5 | 237 | 404 / 547 |
+| Soak | 9.2 | 5.3 | 13,825 | 443 / 652 |
+| Recovery | 4.6 | 3.5 | 64 | 403 / 624 |
+
+All 14,368 throttled calls belong to the two noisy callers. The other four
+callers were never throttled, and no throttled call reached the backend. In
+the soak, 39 reads timed out on the slow backend and 112 calls failed in the
+outage.
+
+Ten minutes on the wall clock, 5,579 calls. Other builds and checks ran on the
+machine for part of it. Response times are almost all simulated backend time:
+the server itself added at most 6 ms at p99. Refusing a call took 0.37 ms at
+p99, calls started at most 6 ms late, and memory peaked at 192 MB with the
+runner. In both runs, commands and reads completed again within 1.2 seconds of
+each fault ending.
+
+Saturation on the wall clock, with every call from a different agent and no
+faults: 16,384 calls per second sustained in 6-second steps, saturated at
+32,768.
+
+Plan for these limits:
+
+- The gateway limits the rate per agent, not the number of calls in flight.
+  Work in flight grows with agents × rate × backend latency, and every agent
+  can spend its full burst at once. Cap concurrency at the backend.
+- Each server keeps every audit and throttle event in memory until it exits,
+  even when it also writes them to a sink. The hour above held 34,515 events,
+  about 19 MB. Restart long-lived servers on a schedule that fits your memory.
+- The `hobo-mcp` server applies the call limit only to delegated sessions.
+  Other sessions have no call limit. The code and documentation do not say
+  whether that is intended, so do not rely on a limit there.
+
+## Event ingestion runs
+
+`pnpm --filter @hobo/ci-gh-actions bench:webhook-load` replays the same stages
+against the real relay handler, webhook admission and SQLite inbox. Processing
+is simulated at about 80 ms per delivery. Three GitHub App installations send
+signed events, one of them floods the inbox with a job matrix of 15 events per
+second for a minute, and the soak adds a throttled provider and a store outage.
+These numbers are **non-production** evidence too.
+
+One simulated hour, seed 1162, 4,912 deliveries, with the relay host's default
+of 10 deliveries every 5 seconds:
+
+| Installation | Offered | Refused by the limit | Inbox age p95 / p99 |
+| --- | --- | --- | --- |
+| busy (floods) | 3,311 | 380 | 283 s / 312 s |
+| steady | 1,010 | 0 | 4.5 s / 5.3 s |
+| quiet | 591 | 0 | 4.4 s / 4.8 s |
+
+Refused deliveries were never stored or processed. Every accepted delivery was
+processed once, after up to six attempts. The store outage turned away 21
+deliveries, and the sender must deliver them again.
+
+Ten minutes on the wall clock gave the same picture for 1,109 deliveries: busy
+277 s, steady 21 s and quiet 4.4 s at p95. Its faults fill more of the soak.
+The five-second tick ran at most 11 ms late.
+
+Saturation with no faults, in 5-minute steps on the virtual clock:
+
+| Deliveries per tick | Sustained | Saturated |
+| --- | --- | --- |
+| 10 (relay host default) | 1/s | 2/s |
+| 50 (the inbox drain's own default) | 8/s | 16/s |
+
+- Processing is serial, so the batch size and tick interval set the ceiling:
+  at most 2 deliveries per second with the relay host's defaults. Compare that
+  with your peak event rate first.
+- Admission allows 600 deliveries per installation per minute, far more than
+  the default host processes. A flood that passes admission still builds a
+  backlog. Alarm on inbox age, not only on refusals.
+- Claims take turns between installations. Repositories inside one
+  installation share its turn.
+- A stuck agent does not hold up intake or processing. The CI test proves it on
+  the real relay host.
+
 ## Size a host
 
 1. Measure arrivals per second at peak and mean provider time per job,
@@ -184,8 +274,6 @@ For a lost worker or journal, follow [worker recovery](agent-recovery.md).
 
 - Pilot demand, and approved wait, response, error-budget and cost targets.
 - An isolated soak and saturation run on the sized release host.
-- Load through the MCP gateway and event ingestion. This runner starts at the
-  dispatcher.
 - More than one host sharing a budget. See the limit below.
 
 ## A budget covers one process

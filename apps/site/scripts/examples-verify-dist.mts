@@ -6,6 +6,7 @@ import { extname, join, resolve } from "node:path";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
+import type { ModelDeclared } from "@hobo/example-nod/src/first-use.ts";
 import {
 	type Browser,
 	type BrowserContextOptions,
@@ -887,6 +888,286 @@ async function verifyPanes(page: Page, story: Locator) {
 	if (size) await page.setViewportSize(size);
 }
 
+async function verifyHosting(browser: Browser) {
+	const page = await openPage(browser, {
+		viewport: { width: 390, height: 844 },
+	});
+	page.setDefaultTimeout(10_000);
+	await page.clock.setFixedTime("2026-12-24T12:00:00Z");
+	await page.goto(`${origin}/HoBo/examples/#todo`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const editor = page.locator("[data-routing]");
+	const hosting = editor.locator("[data-hosting]");
+	const open = () =>
+		page.locator("[data-story=todo] [data-node=route]:visible").click();
+	const apply = editor.locator("[type=submit]");
+	const limit = hosting.locator("[name=hosting-limit]");
+	const ends = hosting.locator("[name=credit-expires]");
+	const compare = hosting.locator("[data-key=compare]");
+	const heading = compare.locator("> summary");
+	const headline = () => hosting.locator("[data-recommended]").textContent();
+	const personal = () =>
+		compare.locator('[data-key="Netlify Personal"] b').textContent();
+	const over = hosting.locator("[data-key=details] dd").last();
+
+	await open();
+	await hosting.locator("[name=credit-provider]").selectOption("netlify");
+	check(
+		"hosting: an unfinished credit blocks Apply and shows no plan",
+		(await headline()) === "Check the limit and credit" &&
+			(await apply.isDisabled()) &&
+			(await compare.count()) === 0,
+	);
+	await hosting.locator("[name=credit-amount]").fill("8");
+	const costs: (string | null)[] = [];
+	for (const date of ["2027-02-01", "2026-12-24", "2027-02-01"]) {
+		await ends.fill(date);
+		costs.push(await personal());
+	}
+	check(
+		"hosting: an $8 credit counts until it expires",
+		costs.join() === "USD 1.00,USD 9.00,USD 1.00",
+		costs.join(),
+	);
+	await limit.fill("0");
+	const strict = await over.textContent();
+	await limit.fill("1");
+	check(
+		"hosting: a new limit changes which plans are over it",
+		!!strict?.includes("Netlify Personal") &&
+			!(await over.textContent())?.includes("Netlify Personal"),
+		strict ?? "",
+	);
+	await heading.focus();
+	await page.keyboard.press("Enter");
+	const back = compare.getByRole("button", {
+		name: "Back to the recommendation",
+	});
+	const rows = await compare.locator("details").count();
+	for (let i = 0; i <= rows; i++) await page.keyboard.press("Tab");
+	const reached = await back.evaluate((el) => el.matches(":focus"));
+	await page.keyboard.press("Enter");
+	check(
+		"hosting: a keyboard at 390 px compares and goes back with inputs kept",
+		reached &&
+			(await compare.getAttribute("open")) === null &&
+			(await heading.evaluate((el) => el.matches(":focus"))) &&
+			(await limit.inputValue()) === "1" &&
+			(await ends.inputValue()) === "2027-02-01" &&
+			(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)),
+	);
+	await apply.click();
+
+	const consent = page.locator("[name=include-tasks]");
+	await page.locator("[data-import-tasks] summary").click();
+	await consent.check();
+	await open();
+	await apply.click();
+	const kept = await consent.isChecked();
+	await open();
+	await limit.fill("2");
+	await page.keyboard.press("Escape");
+	const cancelled = await consent.isChecked();
+	await open();
+	await limit.fill("2");
+	await apply.click();
+	check(
+		"hosting: only an applied change clears an open confirmation",
+		kept && cancelled && !(await consent.isChecked()),
+	);
+
+	await consent.check();
+	await page.clock.setFixedTime("2026-12-25T12:00:00Z");
+	const run = page.locator("[data-run]");
+	await run.click();
+	check(
+		"hosting: a new day asks for the confirmation again before it runs",
+		!(await consent.isChecked()) &&
+			(await page.locator("[data-step]").textContent()) ===
+				"Your hosting plan changed",
+	);
+
+	await page.locator("[data-story=todo] [data-target=browser]").click();
+	const target = page.locator("[data-destination]");
+	await target.locator("[name=include-provider]").uncheck();
+	await target.locator("[data-save]").click();
+	await open();
+	const moved = await headline();
+	await hosting.locator("[name=hosting-region]").selectOption("European Union");
+	check(
+		"hosting: a region without a price says what to change",
+		moved === "Recommended: move to new hosting" &&
+			(await headline()) === "No plan fits yet" &&
+			(await hosting
+				.getByText("Change the region to Anywhere to consider")
+				.isVisible()),
+		moved ?? "",
+	);
+	await page.context().close();
+}
+
+async function verifyModelStep(browser: Browser, width: number) {
+	const page = await openPage(browser, { viewport: { width, height: 844 } });
+	page.setDefaultTimeout(10_000);
+	await page.clock.setFixedTime("2026-12-24T12:00:00Z");
+	const changes: string[] = [];
+	page.on("request", (request) => {
+		if (request.method() !== "GET" || request.url().startsWith(NETLIFY))
+			changes.push(request.url());
+	});
+	await page.goto(`${origin}/HoBo/examples/#nod`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const editor = page.locator("[data-routing]");
+	const step = editor.locator("[data-model-step]");
+	const hosting = editor.locator("[data-hosting]");
+	const status = step.locator("[data-model-status]");
+	const route = page.locator("[data-story=nod] [data-node=route]:visible");
+	const answer = (value: string) => step.locator(`[value=${value}]`);
+	const accept = step.locator("[name=model-charge]");
+	const apply = editor.locator("[type=submit]");
+	const tabTo = async (target: Locator) => {
+		for (let i = 0; i < 40; i++) {
+			if (await target.evaluate((el) => el.matches(":focus"))) return true;
+			await page.keyboard.press("Tab");
+		}
+		return false;
+	};
+	const open = async () => {
+		await route.focus();
+		await page.keyboard.press("Enter");
+	};
+
+	await open();
+	check(
+		`nod model: no hosting plan shows before a model is chosen at ${width}px`,
+		(await hosting.isHidden()) &&
+			(await accept.isHidden()) &&
+			(await status.textContent()) === "Choose a model to see hosting plans.",
+	);
+	await tabTo(answer("plan"));
+	await page.keyboard.press("Space");
+	const asked = await hosting.isHidden();
+	const visibleText = async (region: string) =>
+		(
+			await step
+				.locator(region)
+				.locator("dt, dd")
+				.filter({ visible: true })
+				.allTextContents()
+		).join("\n");
+	const facts = await visibleText("[data-model-facts]");
+	const unknowns = await visibleText("[data-model-unconfirmed]");
+	check(
+		`nod model: a plan shows its charge, recipient and next step at ${width}px`,
+		asked &&
+			[
+				"Your own Plus or Pro plan",
+				"OpenAI bills",
+				"Sign in with ChatGPT",
+			].every((text) => facts.includes(text)),
+		facts,
+	);
+	check(
+		`nod model: remote sign-in, quota and policy read as unknown at ${width}px`,
+		[
+			"Sign-in on a rented server",
+			"Usage limit",
+			"Data policy",
+			"Where chats are processed",
+		].every((label) => unknowns.includes(`${label}\nUnknown.`)),
+		unknowns,
+	);
+	const reached = await tabTo(accept);
+	await page.keyboard.press("Space");
+	check(
+		`nod model: the keyboard accepts the charge and reaches a plan at ${width}px`,
+		reached &&
+			(await hosting.isVisible()) &&
+			(await hosting.getByText("free model routes").first().isVisible()) &&
+			(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)),
+	);
+	const region = hosting.locator("[name=hosting-region]");
+	const kept = await tabTo(region);
+	await page.keyboard.press("ArrowDown");
+	check(
+		`nod model: a region warns that chats can leave it at ${width}px`,
+		kept &&
+			!!(
+				await hosting.locator("[data-model-region]").textContent()
+			)?.startsWith("Your chats may leave the European Union"),
+	);
+	const limit = hosting.locator("[name=hosting-limit]");
+	await limit.fill("20");
+	await answer("plan").focus();
+	await page.keyboard.press("ArrowDown");
+	const renewed =
+		(await answer("api").isChecked()) &&
+		!(await accept.isChecked()) &&
+		(await hosting.isHidden());
+	await page.keyboard.press("ArrowUp");
+	check(
+		`nod model: each new charge needs its own confirmation at ${width}px`,
+		renewed && !(await accept.isChecked()) && (await hosting.isHidden()),
+	);
+
+	const study = step.locator("[name=model-study]");
+	const trace = step.locator("[data-model-trace]");
+	await tabTo(step.locator("summary"));
+	await page.keyboard.press("Enter");
+	const silent = await trace.isHidden();
+	await study.check();
+	await answer("none").check();
+	const events: ModelDeclared[] = JSON.parse(await trace.inputValue());
+	check(
+		`nod model: only a consented choice and its time are recorded at ${width}px`,
+		silent &&
+			events.map(({ choice }) => choice).join() === "none" &&
+			events.every(
+				(event) => Object.keys(event).join() === "kind,choice,elapsedMs",
+			),
+		await trace.inputValue(),
+	);
+	await study.uncheck();
+	const help = step.locator("[data-model-help] a");
+	check(
+		`nod model: no usable model offers help and no plan at ${width}px`,
+		(await hosting.isHidden()) &&
+			(await accept.isHidden()) &&
+			(await help.isVisible()) &&
+			(await help.getAttribute("target")) === "_blank" &&
+			(await apply.isEnabled()),
+	);
+	await tabTo(apply);
+	await page.keyboard.press("Enter");
+	const back = await route.evaluate((el) => el.matches(":focus"));
+	const stayed = new URL(page.url()).hash === "#nod";
+	await open();
+	check(
+		`nod model: leaving returns to Nod with nothing set up or held at ${width}px`,
+		back &&
+			stayed &&
+			(await answer("none").isChecked()) &&
+			(await limit.inputValue()) === "20" &&
+			(await page.locator("[data-copies]").isHidden()) &&
+			(await page.locator("[data-app=nod]").isHidden()) &&
+			changes.length === 0,
+		changes.join(),
+	);
+	await answer("plan").check();
+	await accept.check();
+	for (const typed of ["1500", "15000"]) await limit.fill(typed);
+	const refused = await apply.isDisabled();
+	await answer("none").check();
+	await apply.click();
+	await open();
+	check(
+		`nod model: an invalid hosting limit is never saved at ${width}px`,
+		refused && (await limit.inputValue()) === "20",
+		await limit.inputValue(),
+	);
+	await page.context().close();
+}
+
 async function verifyFullScreen(browser: Browser) {
 	for (const width of [390, 1280]) {
 		const page = await openPage(browser, { viewport: { width, height: 844 } });
@@ -1146,15 +1427,24 @@ if (STRIPPED) {
 				!(await editor.locator("[data-cost-options]").isVisible()),
 		);
 		const hosting = editor.locator("[data-hosting]");
-		const privateCosts = await hosting.locator("summary").allTextContents();
+		const compare = hosting.locator("[data-key=compare]");
+		const costRows = () =>
+			compare.locator("details > summary").allTextContents();
+		const headline = () => hosting.locator("[data-recommended]").textContent();
+		const privateCosts = await costRows();
 		await rule("all");
-		const allCosts = await hosting.locator("summary").allTextContents();
+		const allCosts = await costRows();
 		check(
 			"guide: hosting costs follow the chosen rule",
-			privateCosts.join() === "This browserUSD 0.00" &&
+			privateCosts.join() === "This browser (selected)USD 0.00" &&
 				allCosts.length > 1 &&
 				allCosts.includes(privateCosts.join()),
 			allCosts.join(),
+		);
+		check(
+			"guide: one hosting plan is recommended, with no promised saving",
+			(await headline()) === "Recommended: keep your current hosting" &&
+				(await hosting.getByText("It does not promise a saving").count()) === 1,
 		);
 		await rule("private");
 		await apply();
@@ -1735,7 +2025,10 @@ if (STRIPPED) {
 		);
 		for (const width of [390, 1440]) await verifyIntro(browser, width);
 		await Promise.all([
+			verifyHosting(browser),
 			verifyNodPreview(browser),
+			verifyModelStep(browser, 390),
+			verifyModelStep(browser, 1440),
 			verifyDataPath(browser, 390),
 			verifyDataPath(browser, 1440),
 			verifyOwnModels(browser),

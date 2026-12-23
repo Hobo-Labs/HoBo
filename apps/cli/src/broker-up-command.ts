@@ -63,13 +63,21 @@ import {
 import { embeddedExecutionYard } from "./embedded-execution-yard.js";
 import { getRuntimeHost } from "./host-registry.js";
 import { isJsonString, type JsonObject } from "./json.js";
-import { resolveLocalContainerSecrets } from "./local-containers.js";
-import { startLocalDeployment } from "./local-deployment.js";
+import {
+	inspectLocalDestination,
+	resolveLocalContainerSecrets,
+} from "./local-containers.js";
+import {
+	hasRunningWorker,
+	LocalDeploymentUnhealthy,
+	startLocalDeployment,
+} from "./local-deployment.js";
 import {
 	fingerprintLocalDeployment,
 	isLocalDeploymentFingerprint,
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
+import { inspectLocalContainers } from "./local-hosting-doctor.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import {
 	inspectStaticSite,
@@ -651,11 +659,14 @@ export function createBrokerAwareUpCommand(
 					status: "error",
 					code: "HOBO_UP_FAILED",
 					message: `hobo up: ${message}`,
-					remediation: [
-						"Run `hobo doctor` to check local hosting and runtime tools.",
-						"Use `hobo dev` for a long-lived serve on a free port.",
-						"Re-run with --verbose for progress lines.",
-					],
+					remediation:
+						error instanceof LocalDeploymentUnhealthy
+							? error.remediation
+							: [
+									"Run `hobo doctor` to check local hosting and runtime tools.",
+									"Use `hobo dev` for a long-lived serve on a free port.",
+									"Re-run with --verbose for progress lines.",
+								],
 					data: { command: "up", projectDir, hoboHome, error: message },
 				};
 			}
@@ -783,6 +794,30 @@ async function runLocalUp(input: {
 			})
 		: await resolveEmbeddedBindlePlacement(placementRequest);
 	if (placement.outcome === "rejected") {
+		const containers = placement.containerApprovalRefused
+			? await inspectLocalContainers(projectDir, hoboHome)
+			: undefined;
+		const mismatch = containers?.checks.imagesReady;
+		if (containers)
+			return {
+				ok: false,
+				status: "destination_blocked",
+				code: "HOBO_LOCAL_DESTINATION_BLOCKED",
+				message: `hobo up: ${mismatch ? "The approval does not match the current Bindle, its mounted files or its image tags." : containers.summary} HoBo changed nothing.`,
+				remediation: mismatch
+					? [
+							"Restore the approved Bindle, mounted files and image tags, or review the changes and approve them again.",
+						]
+					: containers.remediation,
+				data: {
+					command: "up",
+					projectDir,
+					mode: "local",
+					localContainers: containers.checks,
+					brokerId: placement.brokerId,
+					rejection: placement.resolution.rejection,
+				},
+			};
 		return {
 			ok: false,
 			status: "broker_rejected",
@@ -822,6 +857,20 @@ async function runLocalUp(input: {
 			!isLocalDeploymentFingerprint(digest)
 		)
 			throw new Error("Invalid local container placement");
+		const destination = await inspectLocalDestination(projectDir, hoboHome, {
+			workerRunning: () => hasRunningWorker(projectDir),
+		});
+		const [blocker] = destination.plan.blockers;
+		if (blocker)
+			return {
+				ok: false,
+				status: "destination_blocked",
+				code: "HOBO_LOCAL_DESTINATION_BLOCKED",
+				message:
+					"hobo up: this host is not ready for the Bindle. HoBo changed nothing.",
+				remediation: [blocker.instruction],
+				data: { command: "up", projectDir, mode: "local", destination },
+			};
 		try {
 			const secrets = await resolveLocalContainerSecrets({
 				projectDir,
@@ -1021,6 +1070,12 @@ export async function deployEmbeddedService(
 			return result;
 		},
 	});
-	if (!lease || !result.ok) throw new Error(result.message);
+	if (!lease || !result.ok)
+		throw new Error(
+			[
+				result.message,
+				...("remediation" in result ? (result.remediation ?? []) : []),
+			].join(" "),
+		);
 	return lease;
 }

@@ -67,6 +67,10 @@ export function planLane(probe: LaneProbe): LanePlan {
 	};
 }
 
+export function serverRequired(ci: string | undefined): boolean {
+	return ci !== undefined && ci !== "" && ci !== "false";
+}
+
 function majorOf(binDir: string): number | undefined {
 	const result = spawnSync(join(binDir, "pg_ctl"), ["--version"], {
 		encoding: "utf8",

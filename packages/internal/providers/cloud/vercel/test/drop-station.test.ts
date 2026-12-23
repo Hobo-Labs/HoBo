@@ -39,7 +39,7 @@ describe("Vercel temporary deployment honesty", () => {
 				files: [],
 				workDir: "/tmp",
 			}),
-		).rejects.toThrow(/authenticated account/);
+		).rejects.toThrow(/no transport for anonymous Vercel/);
 	});
 	it("keeps project-name derivation deterministic and provider-legal", () => {
 		const name = sanitizeVercelDropProjectName("hello:@ world!");
