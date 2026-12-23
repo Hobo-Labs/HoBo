@@ -786,6 +786,24 @@ describe("parseDecision", () => {
 		);
 	});
 
+	it("names the policy pack that decided, and refuses a partial name", () => {
+		const evidence = decision().evidence;
+		const pack = { id: "rail.strict", version: "3" };
+		expect(
+			parseDecision(decision({ evidence: { ...evidence, pack } })).evidence
+				.pack,
+		).toEqual(pack);
+		expect(parseDecision(decision()).evidence).not.toHaveProperty("pack");
+		expectRejection(
+			() =>
+				parseDecision(
+					decision({ evidence: { ...evidence, pack: { id: pack.id } } }),
+				),
+			"expected-string",
+			"$.evidence.pack.version",
+		);
+	});
+
 	it("binds the decision to a request when one is supplied", () => {
 		const other = request({ action: "destroy" });
 		expectRejection(
@@ -1091,7 +1109,11 @@ describe("WIT record interop", () => {
 			effect: "require-approval",
 			reason: "needs a human",
 			obligations: [{ kind: "notify", channel: "ops" }],
-			evidence: { policyIds: ["p-1"], engine: "rego-lite" },
+			evidence: {
+				policyIds: ["p-1"],
+				engine: "rego-lite",
+				pack: { id: "rail.strict", version: "3" },
+			},
 		});
 
 	it("converts to snake_case component fields", () => {

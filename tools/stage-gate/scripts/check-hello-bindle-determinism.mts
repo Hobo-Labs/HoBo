@@ -13,7 +13,7 @@ if (first.component.digest !== second.component.digest) {
 	process.exit(1);
 }
 
-if (!first.component.bytes.equals(second.component.bytes)) {
+if (Buffer.compare(first.component.bytes, second.component.bytes) !== 0) {
 	console.error("component bytes differ between consecutive builds");
 	process.exit(1);
 }
@@ -23,5 +23,4 @@ emitEvidence({
 	digest_sha256: first.component.digest,
 	byte_length: String(first.component.bytes.length),
 	media_type: first.component.mediaType,
-	source_root: first.component.metadata.pathRemap,
 });
