@@ -276,31 +276,42 @@ export function staleBase(
 		parseWorkspaceGlobs(git("cat-file", "blob", `${base}:${workspace}`)),
 	);
 	if (!globs.length) throw new Error("Workspace package globs are unavailable");
-	const names = new Set(
-		paths(
-			git(
-				"ls-tree",
-				"-r",
-				"--name-only",
-				"-z",
-				"--full-tree",
-				base,
-				"--",
-				"apps",
-				"examples",
-				"packages",
-				"tools",
+	const treeAt = (commit: string) => {
+		const names = new Set(
+			paths(
+				git(
+					"ls-tree",
+					"-r",
+					"--name-only",
+					"-z",
+					"--full-tree",
+					commit,
+					"--",
+					"apps",
+					"examples",
+					"packages",
+					"tools",
+				),
 			),
-		),
-	);
-	const tree = {
-		exists: (path: string) => names.has(path),
-		globs,
-		packageDir: packageDirsAt(git, base, names, globs),
+		);
+		return {
+			exists: (path: string) => names.has(path),
+			packageDir: packageDirsAt(git, commit, names, globs),
+		};
+	};
+	const baseTree = { ...treeAt(base), globs };
+	const withAddedPackages = (commit: string) => {
+		const pullTree = treeAt(commit);
+		return {
+			globs,
+			exists: (path: string) => baseTree.exists(path) || pullTree.exists(path),
+			packageDir: (name: string) =>
+				baseTree.packageDir(name) ?? pullTree.packageDir(name),
+		};
 	};
 	const undeclaredUsers = undeclaredUsersIn(git, [base, group ?? head], globs);
 	const drifted = deltaOf(drift, {
-		...tree,
+		...baseTree,
 		readRootFile: rootFileAt(git, fork, base, undeclaredUsers),
 	});
 	const reasons = [
@@ -309,7 +320,7 @@ export function staleBase(
 				staleReasons(
 					drifted,
 					deltaOf(files, {
-						...tree,
+						...withAddedPackages(to),
 						readRootFile: rootFileAt(git, from, to, undeclaredUsers),
 					}),
 				),
