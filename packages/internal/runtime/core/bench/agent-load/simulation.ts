@@ -115,6 +115,7 @@ export async function simulateAgentLoad(
 	clock: LoadClock,
 	databasePath: string,
 ) {
+	const arrivals = planArrivals(plan);
 	const epoch = clock.now();
 	const relative = faultWindows(plan);
 	const faults = relative && {
@@ -125,7 +126,6 @@ export async function simulateAgentLoad(
 	function absolute({ from, until }: { from: number; until: number }) {
 		return { from: epoch + from, until: epoch + until };
 	}
-	const arrivals = planArrivals(plan);
 	const bounds = stageBounds(plan.stages);
 	const endsAt = epoch + (bounds.at(-1)?.until ?? 0);
 	const ledger = createLoadLedger(plan);

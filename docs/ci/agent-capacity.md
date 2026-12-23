@@ -111,7 +111,7 @@ Saturation, with no faults:
 | What limits the host | Sustained | Saturated | At saturation |
 | --- | --- | --- | --- |
 | Provider slots (virtual clock, 8 slots, 60-second steps) | 8/s | 16/s | 11.1 completed/s, queue age p99 9,675 ms |
-| Dispatcher and journal (wall clock, 64 slots, provider latency × 0.01, 6-second steps) | 256/s | 512/s | 461 completed/s, 7% refused, intake p99 167 ms late |
+| Dispatcher and journal (wall clock, 64 slots, provider latency × 0.01, 6-second steps) | 256/s | 512/s | 387 to 461 completed/s, 7% to 20% refused, intake p99 up to 182 ms late (two runs) |
 
 With realistic provider latency the slots run out long before the journal does.
 
