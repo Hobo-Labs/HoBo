@@ -841,6 +841,12 @@ no Turbo cache. It uploads the `StageGateRecord` whether the gate passes or fail
 that does not build fails the run and still leaves a record, unless the gate itself cannot build. It is not a
 pull request lane: `artifact-trust` runs the gate's four component checks there, and the affected checks cover the rest.
 
+[`native-supervisor.yml`](../../.github/workflows/native-supervisor.yml) installs, promotes, revokes and rolls back a
+managed application on a real systemd user service every day at 04:41 UTC and on dispatch. It asks for a GitHub-hosted
+machine, because the fleet's job containers have no systemd, and starts the runner's user manager itself. It fails when
+there is no manager. macOS and Windows have no lane.
+See [native service supervisors](../reference/live-provider-matrix.md#native-service-supervisors).
+
 `agent:check` selects `lint:oracles` for a change to an oracle law or to a source the laws cover.
 
 `standards:check` refuses a root check command that no lane runs unless `LOCAL_ONLY_COMMANDS` in

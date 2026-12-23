@@ -254,8 +254,11 @@ pnpm --filter @hobo/cli exec vitest run --config vitest.native.config.ts
 
 In a Linux container that runs as root without systemd, prefix the command with
 `bash apps/cli/test/support/systemd-user-manager.sh`. It starts a systemd user
-manager in its own mount namespace and stops it when the command ends. No CI
-lane runs this check.
+manager in its own mount namespace and stops it when the command ends.
+
+[`native-supervisor.yml`](../../.github/workflows/native-supervisor.yml) runs
+the Linux check every day on a GitHub-hosted machine. No lane covers macOS or
+Windows.
 
 ## Credential delivery (who holds the token)
 
