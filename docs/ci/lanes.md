@@ -192,7 +192,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     suite that no Docker lane runs, one that no lane opt-in gates, or a
     non-Docker lane that runs one. `pinned-images-docker` runs the pinned
     Postgres suite in `@hobo/ci-gh-actions`, which pulls the catalog digest
-    on the runner's own architecture, and the container conformance cases of
+    on the runner's own architecture, the runner-host realizer's read of a
+    real Docker engine, and the container conformance cases of
     `@hobo/packs-postgres-oci`.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
@@ -861,7 +862,8 @@ pull request lane: `artifact-trust` runs the gate's four component checks there,
 
 `standards:check` refuses a root check command that no lane runs unless `LOCAL_ONLY_COMMANDS` in
 `scripts/checks/unreached-commands.mts` says why it is local-only. It also refuses a test command, root or
-package, that selects no test (`scripts/checks/empty-test-commands.mts`).
+package, that selects no test (`scripts/checks/empty-test-commands.mts`), and a committed pact that no test
+replays (`scripts/checks/replayed-pacts.mts`).
 
 Other local verification commands include the following.
 
