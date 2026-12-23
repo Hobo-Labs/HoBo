@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
 import {
 	createVercelClient,
-	VercelApiError,
 	VercelEnvRefusal,
 	type VercelFetch,
 	type VercelFetchResponse,
@@ -13,17 +12,11 @@ import {
 	refusedEnvKeyReason,
 	refusedEnvValueReason,
 } from "@hobo/cloud-vercel/vercel-env-policy";
-import type { IacProgram } from "@hobo/control-plane";
 import { at, first } from "@hobo/core/total-access";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
 import { describe, expect, it, vi } from "vitest";
 import type { JsonObject } from "../src/json.js";
-import {
-	createVercelDeployProvider,
-	planVercelGitDeployment,
-	type VercelDeployProviderOptions,
-} from "../src/vercel-deploy-provider.js";
 
 // Git-source deployments and non-secret project configuration, against a fake
 // transport only. The contract half replays `contracts/vercel-git-deploy.pact.json`
@@ -52,7 +45,7 @@ const ENV = `/v10/projects/hobo-ci/env?teamId=${TEAM}`;
 const LIST = `GET ${ENV}`;
 const CREATE_ENV = `POST ${ENV}`;
 const EDIT_ENV = `PATCH /v9/projects/hobo-ci/env/env_public_url?teamId=${TEAM}`;
-const DEPLOY = `POST /v13/deployments?teamId=${TEAM}`;
+const _DEPLOY = `POST /v13/deployments?teamId=${TEAM}`;
 
 // Which recorded listing answers the read in each state. Every body served is
 // one the pact declares; only the order is added here.
@@ -107,40 +100,25 @@ function recorded(description: string) {
 const selectors = (calls: readonly { method: string; path: string }[]) =>
 	calls.map((call) => `${call.method} ${call.path}`);
 
-function programFor(deploymentId: string): IacProgram {
-	return {
-		programId: `prog-${deploymentId}`,
-		deploymentId,
-		resourceId: "relay",
-		provider: "vercel",
-		driver: "vercel",
-		action: "apply",
-		stackName: `stack-${deploymentId}`,
-	};
-}
-
 const GIT = { org: "example", repo: "hobo", ref: "main" };
 
-function gitProvider(
-	fetch: VercelFetch,
-	options: Partial<VercelDeployProviderOptions> = {},
-) {
-	return createVercelDeployProvider({
+const client = (fetch: VercelFetch, teamId: string | undefined = TEAM) =>
+	createVercelClient({
 		token: TOKEN,
 		fetch,
-		teamId: TEAM,
-		projectName: "hobo-ci",
-		gitArtifact: GIT,
-		...options,
+		...(teamId !== undefined ? { teamId } : undefined),
 	});
-}
+
+const deployment = {
+	name: "hobo-ci",
+	project: "hobo-ci",
+	gitSource: { type: "github", ...GIT },
+} as const;
 
 describe("the Vercel git-deploy pact (pact-backed transport, no network)", () => {
 	it("creates a preview deployment by default: a gitSource, no target, no files, no project settings", async () => {
 		const vercel = world("absent");
-		const outputs = await gitProvider(vercel.fetchImpl).apply(
-			programFor("dep-preview"),
-		);
+		const created = await client(vercel.fetchImpl).createDeployment(deployment);
 
 		expect(vercel.calls).toEqual([
 			recorded("create a preview deployment from a GitHub ref"),
@@ -151,191 +129,101 @@ describe("the Vercel git-deploy pact (pact-backed transport, no network)", () =>
 			"gitSource",
 		]);
 		expect(vercel.fidelityViolations()).toEqual([]);
-		expect(outputs).toEqual({
+		expect(created).toMatchObject({
+			id: "dpl_preview",
 			url: "https://hobo-ci-git-main.example.vercel.app",
-			deploymentId: "dpl_preview",
-			provider: "vercel",
-			target: "preview",
-			projectCreated: "false",
-			scope: TEAM,
-			artifact: "git",
-			gitRepository: "example/hobo",
-			gitRef: "main",
-			gitSha: "",
-			configCreated: "",
-			configUpdated: "",
-			configUnchanged: "",
 		});
 	});
 
 	it("deploys to production only when asked, pinned to the commit", async () => {
 		const vercel = world("absent");
-		const outputs = await gitProvider(vercel.fetchImpl, {
-			gitArtifact: { ...GIT, sha: SHA },
+		const created = await client(vercel.fetchImpl).createDeployment({
+			...deployment,
+			gitSource: { ...deployment.gitSource, sha: SHA },
 			target: "production",
-		}).apply(programFor("dep-production"));
+		});
 
 		expect(vercel.calls).toEqual([
 			recorded(
 				"create a production deployment from a GitHub ref pinned to a commit",
 			),
 		]);
-		expect(Object.keys(at(vercel.calls, 0).body ?? {})).toEqual([
-			"name",
-			"project",
-			"gitSource",
-			"target",
-		]);
-		expect(at(vercel.calls, 0).body).toMatchObject({
-			target: "production",
-		});
 		expect(vercel.fidelityViolations()).toEqual([]);
-		expect(outputs).toMatchObject({
-			deploymentId: "dpl_production",
-			target: "production",
-			gitSha: SHA,
-		});
+		expect(created).toMatchObject({ id: "dpl_production" });
 	});
 
-	it("sets configuration before deploying, and a second run changes nothing", async () => {
-		const vercel = world("absent");
-		const firstRun = await gitProvider(vercel.fetchImpl, {
-			configuration: SETTING,
-		}).apply(programFor("dep-first"));
+	const setting = {
+		project: "hobo-ci",
+		target: "preview",
+		variables: SETTING,
+	} as const;
 
-		expect(selectors(vercel.calls)).toEqual([LIST, CREATE_ENV, DEPLOY]);
+	it("creates a missing variable, and a second run changes nothing", async () => {
+		const vercel = world("absent");
+		expect(await client(vercel.fetchImpl).setProjectEnv(setting)).toEqual({
+			created: ["HOBO_CI_PUBLIC_URL"],
+			updated: [],
+			unchanged: [],
+		});
+		expect(selectors(vercel.calls)).toEqual([LIST, CREATE_ENV]);
 		expect(at(vercel.calls, 1)).toEqual(
 			recorded(
 				"create a plain environment variable for the preview environment",
 			),
 		);
-		expect(firstRun).toMatchObject({
-			configCreated: "HOBO_CI_PUBLIC_URL",
-			configUpdated: "",
-			configUnchanged: "",
+
+		expect(await client(vercel.fetchImpl).setProjectEnv(setting)).toEqual({
+			created: [],
+			updated: [],
+			unchanged: ["HOBO_CI_PUBLIC_URL"],
 		});
-
-		// A new provider, as a second invocation makes: nothing is remembered.
-		const secondRun = await gitProvider(vercel.fetchImpl, {
-			configuration: SETTING,
-		}).apply(programFor("dep-second"));
-
-		expect(selectors(vercel.calls).slice(3)).toEqual([LIST, DEPLOY]);
+		expect(selectors(vercel.calls).slice(2)).toEqual([LIST]);
 		expect(vercel.countCreates()).toBe(1);
-		expect(secondRun).toMatchObject({
-			configCreated: "",
-			configUpdated: "",
-			configUnchanged: "HOBO_CI_PUBLIC_URL",
-		});
 		expect(vercel.countUnmatched()).toBe(0);
 		expect(vercel.fidelityViolations()).toEqual([]);
 	});
 
 	it("edits a plain variable of that environment alone whose value differs", async () => {
 		const vercel = world("older");
-		const outputs = await gitProvider(vercel.fetchImpl, {
-			configuration: SETTING,
-		}).apply(programFor("dep-edit"));
-
-		expect(selectors(vercel.calls)).toEqual([LIST, EDIT_ENV, DEPLOY]);
+		expect(await client(vercel.fetchImpl).setProjectEnv(setting)).toEqual({
+			created: [],
+			updated: ["HOBO_CI_PUBLIC_URL"],
+			unchanged: [],
+		});
+		expect(selectors(vercel.calls)).toEqual([LIST, EDIT_ENV]);
 		expect(at(vercel.calls, 1)).toEqual(
 			recorded("edit the value of an environment variable"),
 		);
 		expect(vercel.countCreates()).toBe(0);
-		expect(outputs).toMatchObject({
-			configCreated: "",
-			configUpdated: "HOBO_CI_PUBLIC_URL",
-			configUnchanged: "",
-		});
 		expect(vercel.fidelityViolations()).toEqual([]);
 	});
 
-	it("applies each resource of one deployment once", async () => {
+	it("refuses a deployment whose project does not exist", async () => {
 		const vercel = world("absent");
-		const provider = gitProvider(vercel.fetchImpl, { configuration: SETTING });
-		const relay = await provider.apply(programFor("dep-memo"));
-		const queue = await provider.apply({
-			...programFor("dep-memo"),
-			resourceId: "hobo-ci",
-		});
-		expect(queue).toEqual(relay);
-		expect(selectors(vercel.calls)).toEqual([LIST, CREATE_ENV, DEPLOY]);
-	});
-
-	it("does not create a project it was told must exist", async () => {
-		const vercel = world("absent");
-		const provider = gitProvider(vercel.fetchImpl, {
-			projectName: "hobo-ci-absent",
-			createMissingProject: false,
-		});
-
-		await expect(provider.apply(programFor("dep-absent"))).rejects.toThrow(
-			/HTTP 404.*Project not found/u,
-		);
+		await expect(
+			client(vercel.fetchImpl).createDeployment({
+				...deployment,
+				name: "hobo-ci-absent",
+				project: "hobo-ci-absent",
+			}),
+		).rejects.toThrow(/HTTP 404.*Project not found/u);
 		expect(vercel.calls).toEqual([
 			recorded("refuse a deployment whose project does not exist"),
 		]);
 		expect(vercel.fidelityViolations()).toEqual([]);
 	});
 
-	it("works in the token's own scope without a team id, and says so", async () => {
-		for (const teamId of [undefined, "", "   "]) {
+	it("works in the token's own scope without a team id", async () => {
+		for (const teamId of ["", "   "]) {
 			const vercel = world("absent");
-			const outputs = await createVercelDeployProvider({
-				token: TOKEN,
-				fetch: vercel.fetchImpl,
-				projectName: "hobo-ci",
-				gitArtifact: GIT,
-				...(teamId !== undefined ? { teamId } : undefined),
-			}).apply(programFor("dep-own-scope"));
-
+			expect(
+				await client(vercel.fetchImpl, teamId).createDeployment(deployment),
+			).toMatchObject({ id: "dpl_own_scope" });
 			expect(vercel.calls).toEqual([
 				recorded("create a preview deployment in the token's own scope"),
 			]);
-			expect(outputs).toMatchObject({
-				deploymentId: "dpl_own_scope",
-				scope: "token-default",
-			});
 			expect(vercel.fidelityViolations()).toEqual([]);
 		}
-	});
-
-	it("plans exactly the requests a run sends, with no client and no network", async () => {
-		const options = {
-			teamId: TEAM,
-			projectName: "hobo-ci",
-			gitArtifact: GIT,
-			configuration: SETTING,
-		};
-		const plan = planVercelGitDeployment(options);
-		const vercel = world("absent");
-		await createVercelDeployProvider({
-			...options,
-			token: TOKEN,
-			fetch: vercel.fetchImpl,
-		}).apply(programFor("dep-planned"));
-
-		expect(
-			plan.requests.map(({ method, path, body }) => ({
-				method,
-				path,
-				...(body !== undefined ? { body } : undefined),
-			})),
-		).toEqual(
-			vercel.calls.map(({ method, path, body }) => ({
-				method,
-				path,
-				...(body !== undefined ? { body } : undefined),
-			})),
-		);
-		expect(plan).toMatchObject({
-			project: "hobo-ci",
-			scope: TEAM,
-			target: "preview",
-			createMissingProject: true,
-			configuration: ["HOBO_CI_PUBLIC_URL"],
-		});
-		expect(JSON.stringify(plan)).not.toContain(TOKEN);
 	});
 });
 
@@ -383,19 +271,9 @@ function scripted(
 }
 
 const POST_DEPLOY = "POST /v13/deployments";
-const POST_PROJECT = "POST /v9/projects";
 const GET_ENV = "GET /v10/projects/hobo-ci/env";
 const POST_ENV = "POST /v10/projects/hobo-ci/env";
 
-const PROJECT_NOT_FOUND = reply(404, {
-	error: { code: "not_found", message: "Project not found" },
-});
-const CONFLICT = reply(409, {
-	error: {
-		code: "conflict",
-		message: "A project with the same name already exists.",
-	},
-});
 const DEPLOYED = reply(200, { id: "dpl_1", url: "hobo-ci-1.vercel.app" });
 const NO_ENVS = reply(200, { envs: [] });
 const ENV_CREATED = reply(201, { created: { key: "X" }, failed: [] });
@@ -424,9 +302,10 @@ describe("createVercelClient.createDeployment from a git reference (scripted tra
 
 	it("sends project settings for a git deployment only when given", async () => {
 		const { fetch, sent } = scripted({ [POST_DEPLOY]: [DEPLOYED] });
-		await gitProvider(fetch, {
-			gitArtifact: { ...GIT, rootDirectory: "apps/relay" },
-		}).apply(programFor("dep-root"));
+		await client(fetch).createDeployment({
+			...deployment,
+			projectSettings: { rootDirectory: "apps/relay" },
+		});
 
 		expect(first(sent).init.body).toBe(
 			'{"name":"hobo-ci","project":"hobo-ci","gitSource":{"type":"github","org":"example","repo":"hobo","ref":"main"},"projectSettings":{"rootDirectory":"apps/relay"}}',
@@ -455,164 +334,7 @@ describe("createVercelClient.createDeployment from a git reference (scripted tra
 	});
 });
 
-describe("createVercelDeployProvider with a git artifact (scripted transport, no network)", () => {
-	it("assigns the project's domains on production unless staging opts out", async () => {
-		const source = `{"type":"github","org":"example","repo":"hobo","ref":"main","sha":"${SHA}"}`;
-		const assigned = `{"name":"hobo-ci","project":"hobo-ci","gitSource":${source},"target":"production"}`;
-		const staged = `{"name":"hobo-ci","project":"hobo-ci","gitSource":${source},"target":"production","autoAssignCustomDomains":false}`;
-		for (const stageProduction of [undefined, false] as const) {
-			const { fetch, sent } = scripted({ [POST_DEPLOY]: [DEPLOYED] });
-			await gitProvider(fetch, {
-				gitArtifact: { ...GIT, sha: SHA },
-				target: "production",
-				...(stageProduction !== undefined ? { stageProduction } : undefined),
-			}).apply(programFor(`dep-assigned-${String(stageProduction)}`));
-			expect(first(sent).init.body).toBe(assigned);
-		}
-		const held = scripted({ [POST_DEPLOY]: [DEPLOYED] });
-		await gitProvider(held.fetch, {
-			gitArtifact: { ...GIT, sha: SHA },
-			target: "production",
-			stageProduction: true,
-		}).apply(programFor("dep-staged"));
-		expect(first(held.sent).init.body).toBe(staged);
-		const preview = scripted({ [POST_DEPLOY]: [DEPLOYED] });
-		await gitProvider(preview.fetch, { stageProduction: true }).apply(
-			programFor("dep-preview-staged"),
-		);
-		expect(first(preview.sent).init.body).toBe(
-			'{"name":"hobo-ci","project":"hobo-ci","gitSource":{"type":"github","org":"example","repo":"hobo","ref":"main"}}',
-		);
-		const planned = planVercelGitDeployment({
-			projectName: "hobo-ci",
-			gitArtifact: { ...GIT, sha: SHA },
-			target: "production",
-			stageProduction: true,
-		});
-		expect(planned.requests.at(-1)?.body).toEqual({
-			name: "hobo-ci",
-			project: "hobo-ci",
-			gitSource: {
-				type: "github",
-				org: "example",
-				repo: "hobo",
-				ref: "main",
-				sha: SHA,
-			},
-			target: "production",
-			autoAssignCustomDomains: false,
-		});
-	});
-
-	it("refuses a target that is neither preview nor production, at construction", () => {
-		const { fetch } = scripted({});
-		for (const target of ["staging", "Production", ""]) {
-			expect(() => gitProvider(fetch, { target })).toThrow(
-				/"preview" \(the default\) or "production"/u,
-			);
-		}
-	});
-
-	it("needs an explicit project, and is not the fixture path", () => {
-		const { fetch } = scripted({});
-		expect(() =>
-			createVercelDeployProvider({ token: TOKEN, fetch, gitArtifact: GIT }),
-		).toThrow(/explicit projectName/u);
-		expect(() => gitProvider(fetch, { fixtureArtifact: true })).toThrow(
-			/not both/u,
-		);
-		expect(() =>
-			createVercelDeployProvider({
-				fixtureArtifact: true,
-				token: TOKEN,
-				fetch,
-				configuration: SETTING,
-			}),
-		).toThrow(/the fixture path sets none/u);
-	});
-
-	it("previews without a request", async () => {
-		const { fetch, sent } = scripted({});
-		const diff = await gitProvider(fetch, {
-			gitArtifact: { ...GIT, sha: SHA },
-			configuration: SETTING,
-		}).preview(programFor("dep-preview"));
-
-		expect(sent).toEqual([]);
-		expect(diff).toEqual({
-			summary: `vercel deploy hobo-ci target=preview git=example/hobo@${SHA} (1 settings) [dry-run; live call cred-gated]`,
-			changes: 2,
-		});
-	});
-
-	it("creates the project when the deployment finds none, and deploys once more", async () => {
-		const { fetch, routes, sent } = scripted({
-			[POST_DEPLOY]: [PROJECT_NOT_FOUND, DEPLOYED],
-			[POST_PROJECT]: [reply(200, { id: "prj_new", name: "hobo-ci" })],
-		});
-		const outputs = await gitProvider(fetch).apply(programFor("dep-create"));
-
-		expect(routes()).toEqual([POST_DEPLOY, POST_PROJECT, POST_DEPLOY]);
-		expect(at(sent, 2).init.body).toBe(first(sent).init.body);
-		expect(outputs).toMatchObject({ projectCreated: "true", scope: TEAM });
-	});
-
-	it("creates the project when its configuration finds none, then sets and deploys", async () => {
-		const { fetch, routes } = scripted({
-			[GET_ENV]: [PROJECT_NOT_FOUND, NO_ENVS],
-			[POST_PROJECT]: [reply(200, { id: "prj_new", name: "hobo-ci" })],
-			[POST_ENV]: [ENV_CREATED],
-			[POST_DEPLOY]: [DEPLOYED],
-		});
-		const outputs = await gitProvider(fetch, { configuration: SETTING }).apply(
-			programFor("dep-configure-create"),
-		);
-
-		expect(routes()).toEqual([
-			GET_ENV,
-			POST_PROJECT,
-			GET_ENV,
-			POST_ENV,
-			POST_DEPLOY,
-		]);
-		expect(outputs).toMatchObject({
-			projectCreated: "true",
-			configCreated: "HOBO_CI_PUBLIC_URL",
-		});
-	});
-
-	it("names the 409 that answered the create when the deployment is refused after it", async () => {
-		const { fetch, routes } = scripted({
-			[POST_DEPLOY]: [PROJECT_NOT_FOUND, PROJECT_NOT_FOUND],
-			[POST_PROJECT]: [CONFLICT],
-		});
-		const refusal = await gitProvider(fetch)
-			.apply(programFor("dep-conflict"))
-			.catch((error: Error) => error);
-
-		expect(routes()).toEqual([POST_DEPLOY, POST_PROJECT, POST_DEPLOY]);
-		expect(refusal).toBeInstanceOf(VercelApiError);
-		expect(refusal).toMatchObject({
-			message: expect.stringContaining(
-				"(after create project was answered HTTP 409 conflict: A project with the same name already exists.)",
-			),
-		});
-	});
-
-	it("deploys nothing when the configuration is refused", async () => {
-		const { fetch, sent } = scripted({});
-		await expect(
-			gitProvider(fetch, {
-				configuration: { ...SETTING, CRON_SECRET: "x".repeat(32) },
-			}).apply(programFor("dep-refused")),
-		).rejects.toThrow(VercelEnvRefusal);
-		expect(sent).toEqual([]);
-	});
-});
-
 describe("createVercelClient.setProjectEnv (scripted transport, no network)", () => {
-	const client = (fetch: VercelFetch) =>
-		createVercelClient({ token: TOKEN, fetch, teamId: TEAM });
 	const set = (fetch: VercelFetch, variables: Record<string, string>) =>
 		client(fetch).setProjectEnv({
 			project: "hobo-ci",
@@ -890,7 +612,13 @@ describe("createVercelClient.setProjectEnv (scripted transport, no network)", ()
 });
 
 describe("the token (scripted transport, no network)", () => {
-	it("is in no output, plan, error or log line of a git deployment", async () => {
+	const setting = {
+		project: "hobo-ci",
+		target: "preview",
+		variables: SETTING,
+	} as const;
+
+	it("is in no output, error or log line of a git deployment", async () => {
 		const logged: string[] = [];
 		const spies = (["log", "info", "warn", "error", "debug"] as const).map(
 			(level) =>
@@ -913,22 +641,8 @@ describe("the token (scripted transport, no network)", () => {
 				[POST_DEPLOY]: [reply(200, { id: "dpl_1", url: "x.vercel.app" })],
 			});
 			seen.push(
-				JSON.stringify(
-					await gitProvider(ok.fetch, { configuration: SETTING }).apply(
-						programFor("dep-ok"),
-					),
-				),
-				JSON.stringify(
-					planVercelGitDeployment({
-						teamId: TEAM,
-						projectName: "hobo-ci",
-						gitArtifact: GIT,
-						configuration: SETTING,
-					}),
-				),
-				JSON.stringify(
-					await gitProvider(ok.fetch).preview(programFor("dep-ok")),
-				),
+				JSON.stringify(await client(ok.fetch).setProjectEnv(setting)),
+				JSON.stringify(await client(ok.fetch).createDeployment(deployment)),
 			);
 
 			for (const script of [
@@ -950,8 +664,9 @@ describe("the token (scripted transport, no network)", () => {
 						throw new Error(`refused ${init.headers.Authorization}`);
 					}
 				};
-				const error = await gitProvider(fetch, { configuration: SETTING })
-					.apply(programFor("dep-refused"))
+				const error = await client(fetch)
+					.setProjectEnv(setting)
+					.then(() => client(fetch).createDeployment(deployment))
 					.catch((thrown: Error) => thrown);
 				expect(error).toBeInstanceOf(Error);
 				seen.push(inspect(error, { depth: 8 }), String(error));
@@ -960,7 +675,7 @@ describe("the token (scripted transport, no network)", () => {
 			for (const spy of spies) spy.mockRestore();
 		}
 
-		expect(seen).toHaveLength(11);
+		expect(seen).toHaveLength(10);
 		for (const text of [...seen, ...logged]) expect(text).not.toContain(TOKEN);
 		// Nothing on this path writes a log line at all.
 		expect(logged).toEqual([]);

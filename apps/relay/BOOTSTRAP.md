@@ -13,13 +13,13 @@ ref=main
 sha=<40-character-lowercase-commit>
 
 hobo ci deploy --cwd apps/relay --ref "$ref" --sha "$sha" \
-  --target preview --build prebuilt --provision --wait
+  --target preview --provision --wait
 hobo ci deploy --cwd apps/relay --ref "$ref" --sha "$sha" \
-  --target production --build prebuilt --provision --wait
+  --target production --provision --wait
 ```
 
 Do not change `HOBO_HOME` between commands: production consumes preview's qualification from the CD journal under that home. Production also verifies that `HOBO_CI_RELAY_URL/healthz` serves `$sha` and that `/readyz` answers 200.
 
 Run both from a checkout at `$sha`: preview builds that checkout once and stages it, and production promotes that same build, rolling back if production verification fails.
 
-Never Git-link the Vercel project or use `hobo ci deploy --adopt`. Bootstrap uses direct HoBo CD deployment only.
+Never Git-link the Vercel project. Bootstrap uses direct HoBo CD deployment only.

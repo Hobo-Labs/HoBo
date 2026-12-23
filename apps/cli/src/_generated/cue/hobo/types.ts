@@ -435,7 +435,6 @@ export interface VercelGitDeployment {
  */
 bindings: [VercelPlanBinding, ...(VercelPlanBinding)[]]
 bindle: string
-createMissingProject?: boolean
 gitSource: VercelPlanGitSource
 operatorSecrets?: string[]
 placement: VercelPlanPlacement
@@ -468,15 +467,11 @@ provisioning?: ("" | string)
 selected?: boolean
 settings?: NonSecretSettingName[]
 }
-/**
- * The commit Vercel builds. GitHub only: the client forms no other source.
- */
 export interface VercelPlanGitSource {
 org: string
 ref: string
 repo: string
-rootDirectory?: string
-sha?: string
+sha: string
 type?: "github"
 }
 /**
@@ -525,7 +520,6 @@ export interface VercelGitDeploymentPlan {
  */
 bindings: [VercelPlanBinding, ...(VercelPlanBinding)[]]
 bindle: string
-createMissingProject?: boolean
 gitSource: VercelPlanGitSource
 operatorSecrets?: string[]
 placement: VercelPlanPlacement

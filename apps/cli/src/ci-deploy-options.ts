@@ -5,9 +5,5 @@ export const CI_DEPLOY_ONLY_OPTIONS = [
 	"target",
 	"team",
 	"set",
-	"root-directory",
-	"create-project",
 	"provision",
-	"adopt",
-	"build",
 ] as const;

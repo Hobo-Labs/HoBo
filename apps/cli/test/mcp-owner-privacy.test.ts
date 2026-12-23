@@ -544,7 +544,7 @@ describe("MCP owner setup privacy", () => {
 				stdout: JSON.stringify({
 					ok: true,
 					status: "ok",
-					code: "HOBO_CI_MANAGED_PREVIEW",
+					code: "HOBO_CI_DEPLOYED",
 					data: { project: "private-project" },
 				}),
 				stderr: "",
@@ -552,7 +552,7 @@ describe("MCP owner setup privacy", () => {
 			const preview = await f.call("ci", ["up", "--hand-off"]);
 			expect(preview.body).toMatchObject({
 				ok: true,
-				code: "HOBO_CI_MANAGED_PREVIEW",
+				code: "HOBO_CI_DEPLOYED",
 				action: "none",
 			});
 			expect(JSON.stringify(preview.response)).not.toContain("private-project");
