@@ -907,6 +907,8 @@ entry in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_a
   [Dependency health job](health-monitor.md#dependencies) reports it.
 - An added version whose package already had the same advisory on the base passes, because a partial upgrade
   should not be refused. The scheduled job still reports that version.
+- An exception names a package and an advisory, not a version, so it also allows other affected versions of that
+  package until it expires.
 - Development dependencies are not checked.
 - When npm does not answer after four tries, the lane fails.
 
