@@ -5,6 +5,7 @@ import {
 	PLACEMENT_ASSUMPTIONS,
 	type PlacementStatement,
 	parsePlacementCostBook,
+	placementMoney,
 	placementSections,
 	placementStatement,
 } from "@hobo/economics-pricing/placement-statement";
@@ -44,6 +45,22 @@ export async function projectCosts(
 			),
 		},
 	);
+}
+
+export function monthlyCostAfterCredit(
+	statement: PlacementStatement,
+): string | undefined {
+	if (statement.status !== "priced") return undefined;
+	const selected = statement.options.find(
+		({ id }) => id === statement.selectedId,
+	);
+	return selected?.status === "estimated"
+		? placementMoney(
+				statement.currency,
+				statement.minorDigits,
+				selected.monthlyAfterCredit,
+			)
+		: undefined;
 }
 
 export function costLines(statement: PlacementStatement): string {
