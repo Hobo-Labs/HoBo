@@ -855,6 +855,7 @@ Usage:
   hobo up [global flags] [--to <revision> | --rollback] [--anonymous]
           [--what-if] [--mode incremental|complete] [--region <region>]
           [--budget <id>] [--broker <uri>] [--home <path>]
+          [--rotate-access]
 
 Role: ${verb.role}
 ${statusLine}
@@ -872,6 +873,8 @@ Choose --to to pin a revision or --rollback to restore the previous one.
 Use --anonymous (alias --temporary) to deploy without an account.
 Use --broker (alias --broker-uri) to target a remote Conductor.
 Use --what-if (aliases --dry-run, --preview) to preview without applying.
+Use --rotate-access to replace the sign-in credential of an approved local
+container Bindle and restart it. Its other credentials and data are kept.
 
 Example:
   hobo up --anonymous
