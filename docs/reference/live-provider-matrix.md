@@ -174,6 +174,42 @@ passes only when every check in its evidence passes, including zero failed
 requests. The result describes the requests in that run and is not an uptime
 guarantee. The evidence format and exit codes are in the operator guide.
 
+## Managed PostgreSQL lanes
+
+`apps/cli/test/live-managed-postgres.test.ts` creates one database per product,
+checks it against the PostgreSQL profile and deletes it, whether or not a check
+passes. This is separate from the engine conformance kit above.
+
+| Product | Provisioning path | Gate |
+|---|---|---|
+| Neon | [`POST /projects`](https://neon.com/docs/reference/api/projects/create-project), then the direct host | `owner://NEON_API_KEY`, `HOBO_NEON_LIVE_ORG_ID`, `HOBO_NEON_LIVE_REGION` |
+| Prisma Postgres | [`POST /v1/projects`](https://api.prisma.io/v1/doc), then the direct endpoint | `owner://PRISMA_SERVICE_TOKEN`, `HOBO_PRISMA_LIVE_REGION` |
+| Cloud SQL for PostgreSQL | The `gcp.cloud-sql-postgres/v1` resolver, then the [Admin API](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances) for network access and a user | `owner://GOOGLE_OAUTH_ACCESS_TOKEN`, `HOBO_CLOUD_SQL_LIVE_PROJECT_ID`, `HOBO_CLOUD_SQL_LIVE_REGION`, `HOBO_CLOUD_SQL_LIVE_TIER`, `HOBO_CLOUD_SQL_LIVE_CLIENT_CIDR` |
+
+The vendor pages were read on 2026-12-23. The Neon and Prisma lanes call the
+vendor's management API directly, because the resolver for
+`neon.managed-postgres/v1` has no delete and `prisma.claimable-postgres/v1`
+relies on the vendor's expiry timer. They do not exercise those two products'
+drivers. The Cloud SQL lane asks for `POSTGRES_15`: later versions default to
+the [Enterprise Plus edition](https://docs.cloud.google.com/sql/docs/postgres/editions-intro),
+and the resolver cannot choose an edition.
+
+The profile check covers verified TLS, refusal of a wrong password, a writable
+primary, constraints, rollback, durability across sessions and `LISTEN`/`NOTIFY`.
+Each product writes a receipt to `.hobo/managed-postgres/<product>.json` with the
+server version, each result and what cleanup left behind. It holds no token,
+hostname or project identifier. A run is clean only when the provider confirms that
+nothing with the run's name remains; a refused deletion is retried for up to 30
+minutes. Neon keeps a deleted project
+[recoverable for 7 days](https://neon.com/docs/reference/api/projects/delete-project).
+
+Run one product with
+`pnpm --filter @hobo/cli test:live live-managed-postgres -t Prisma`. These runs cost
+money. The lane prints the resource name (`hobo-live-pg-*`) first, so a killed
+run can be cleaned up by hand. Mint the Google token just before the run, because
+one token has to outlast both creation and deletion. `managed-postgres-lane.test.ts` covers
+provisioning, interrupted creation and cleanup offline. **No archived run yet.**
+
 ## HoBo.CD live lanes
 
 HoBo.CD has four credential- or availability-gated lanes. Each must skip with a visible reason when
