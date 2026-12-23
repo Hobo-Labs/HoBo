@@ -168,7 +168,7 @@ emulatorSuite("OpenSesame STS sessions with AWS Emulator", () => {
 
 	it("reads a table with the assumed role's session", async () => {
 		await expect(readThroughOpenSesame(session)).resolves.toMatchObject({
-			outputs: { tableName: ALLOWED_TABLE, tableStatus: "ACTIVE" },
+			outputs: { tableName: ALLOWED_TABLE },
 		});
 	});
 

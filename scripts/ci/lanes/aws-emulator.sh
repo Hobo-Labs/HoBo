@@ -8,7 +8,7 @@ pnpm exec turbo run build \
   --filter=@hobo/economics-dispatcher \
   --filter=@hobo/bindles \
   --filter=@hobo/cloud-aws \
-  --filter=@hobo/secrets-opensesame \
+  --filter=@hobo/service-emulators \
   --concurrency="$build_workers"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
