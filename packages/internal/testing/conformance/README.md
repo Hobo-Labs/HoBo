@@ -401,3 +401,5 @@ health collection, and lease enforcement belong outside these libraries.
 The outward dependency check also applies to both libraries.
 
 `checksFromReports` and `aggregateChecks` build their check records from entries, so a check named `__proto__` or `constructor` is kept as data.
+
+The late-factory test waits until the runner has called the factory and then advances a fake clock past the case deadline.
