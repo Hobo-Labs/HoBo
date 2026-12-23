@@ -1036,6 +1036,8 @@ an actor lease alone does not fence a delayed provider request.
 
 `pnpm run test:data-live` exercises Broker recovery with PostgreSQL voter
 records, a local SQLite actor fixture, a voter outage and a lost acknowledgement.
+It also runs the single-database budget ledger, fenced settlement and
+infrastructure composition suites, which skip without `HOBO_TEST_POSTGRES_URL`.
 The live-engine gate requires this test to run and rejects missing or skipped
 results. The test does not establish a distributed actor lease.
 
