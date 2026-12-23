@@ -107,6 +107,27 @@ the docs name (`neon`, `prisma`, `supabase`); only `prisma` is wired end to end
 (`MODELLED_ASSOCIATED_RESOURCE`), because a transfer path is not real until its
 verification and rotation steps exist.
 
+### When nobody claims it
+
+Vercel does not document that it removes an unclaimed project, so the sponsor
+keeps paying for it. `removeSponsoredProject` deletes it by project id.
+
+It refuses until 15 minutes after the transfer code expired
+(`SPONSORED_PROJECT_REMOVAL_DELAY_MS`), because a transfer accepted at the last
+moment continues after Vercel's 202 answer. It then deletes only a project that
+the sponsor team owns and that is not being transferred.
+
+| Answer | Meaning |
+| --- | --- |
+| `removed` | Vercel accepted the deletion and no longer returns the project. |
+| `claimed` | Another account owns it. Nothing was deleted. |
+| `not-visible` | This token cannot see it. It was deleted, a claim moved it, or the token has no access. Check in Vercel before you treat it as gone. |
+
+An error with `retryable: true` means try again later. The sponsoring token must
+also be allowed to read and delete the project. An associated database has its
+own provider and is not removed here. Contract tests cover these calls. They have
+not run against Vercel.
+
 ### After the claim
 
 Both ownership facts are verified **independently** — a provider "yes" is not
