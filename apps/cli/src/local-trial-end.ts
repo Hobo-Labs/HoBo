@@ -25,6 +25,59 @@ export async function settledTrialState(
 	return "ended";
 }
 
+export type LocalTrialView = {
+	readonly id: string;
+	readonly state: "kept" | "running" | "ended";
+	readonly endsAt: number | undefined;
+};
+
+const ENDED =
+	"The trial in this folder has ended. Run `hobo claim status trial` to see its cleanup.";
+
+export async function startWithinTrial(input: {
+	readonly start: (signal?: AbortSignal) => Promise<void>;
+	readonly read: () => Promise<LocalTrialView | undefined>;
+	readonly stop: (trialId: string) => Promise<void>;
+}): Promise<void> {
+	const trial = await input.read();
+	if (trial?.state === "ended") throw new Error(ENDED);
+	if (trial?.state !== "running" || trial.endsAt === undefined)
+		return input.start();
+	const { id, endsAt } = trial;
+	const ended = async () =>
+		(await settledTrialState(
+			async () => (await input.read())?.state ?? "ended",
+			new AbortController().signal,
+		)) === "ended";
+	const cut = new AbortController();
+	const finished = new AbortController();
+	const watching = setTimeoutAsync(
+		Math.max(0, endsAt - Date.now()),
+		undefined,
+		{ signal: finished.signal },
+	).then(
+		async () => {
+			if (await ended()) cut.abort();
+		},
+		() => undefined,
+	);
+	const [started] = await Promise.allSettled([input.start(cut.signal)]);
+	finished.abort();
+	await watching;
+	if (cut.signal.aborted || (Date.now() >= endsAt && (await ended()))) {
+		try {
+			await input.stop(id);
+		} catch (cause) {
+			throw new Error(
+				`${ENDED} Its containers could not be stopped yet. \`hobo serve control\` removes them while it runs.`,
+				{ cause },
+			);
+		}
+		throw new Error(ENDED);
+	}
+	if (started.status === "rejected") throw started.reason;
+}
+
 export function enforceLocalTrialEnd(input: {
 	readonly ends: LocalTrialEnds;
 	readonly state: () => Promise<"kept" | "running" | "ended">;

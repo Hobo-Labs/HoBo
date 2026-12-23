@@ -31,6 +31,7 @@ import {
 	readContainerApproval,
 } from "./local-container-plan.js";
 import { withContainerLifecycle } from "./local-containers.js";
+import type { LocalTrialView } from "./local-trial-end.js";
 import type { TrialResourceRemover } from "./trial-sweep.js";
 
 export const LOCAL_TRIAL_PROVIDER = "docker-engine";
@@ -379,44 +380,49 @@ export async function beginLocalTrial(
 	}
 }
 
-export async function localTrialState(
-	runtime: ClaimRuntime,
+export type LocalTrialReader = (
 	projectDir: string,
-	trialId: string,
-	nowMs: number,
-): Promise<"kept" | "running" | "ended"> {
-	const { state } = await loadClaimState(
-		runtime,
-		await localTrialRef(projectDir),
-		nowMs,
-	);
-	if (state.lease?.id !== trialId || trialIsClosed(state)) return "ended";
-	return trialAwaitsOwner(state) ? "running" : "kept";
-}
+) => Promise<LocalTrialView | undefined>;
 
-export type LocalTrialLimit = {
-	readonly ended: boolean;
-	readonly endsAt: number | undefined;
-};
-
-export async function localTrialLimit(
-	runtime: ClaimRuntime,
+export async function readLocalTrial(
+	runtime: ClaimRuntime | undefined,
 	projectDir: string,
 	nowMs: number,
-): Promise<LocalTrialLimit> {
+	env?: NodeJS.ProcessEnv,
+): Promise<LocalTrialView | undefined> {
+	if (runtime === undefined) {
+		const dataDir = join(defaultHoboHome(env), "runtime");
+		if (!existsSync(dataDir)) return undefined;
+		const store = createRuntimeLocalEventStore({ dataDir });
+		try {
+			return await readLocalTrial({ store }, projectDir, nowMs);
+		} finally {
+			store.close();
+		}
+	}
 	const { state } = await loadClaimState(
 		runtime,
 		await localTrialRef(projectDir),
 		nowMs,
 	);
 	const { lease } = state;
+	if (lease === undefined) return undefined;
+	const running = trialAwaitsOwner(state) ? "running" : "kept";
 	return {
-		ended: trialIsClosed(state),
-		endsAt:
-			lease !== undefined && trialAwaitsOwner(state)
-				? leaseDeadline(lease)
-				: undefined,
+		id: lease.id,
+		endsAt: leaseDeadline(lease),
+		state: trialIsClosed(state) ? "ended" : running,
 	};
+}
+
+export async function localTrialState(
+	runtime: ClaimRuntime,
+	projectDir: string,
+	trialId: string,
+	nowMs: number,
+): Promise<LocalTrialView["state"]> {
+	const trial = await readLocalTrial(runtime, projectDir, nowMs);
+	return trial?.id === trialId ? trial.state : "ended";
 }
 
 export async function stopTrialContainers(

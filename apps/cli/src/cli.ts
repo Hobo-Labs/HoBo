@@ -763,9 +763,13 @@ export function createComposedHoboCli(
 						? { controlMounts: options.controlMounts }
 						: undefined),
 					hostOwnsTrialStore: options.hostOwnsTrialStore === true,
-					trialLimit: async (projectDir) => {
-						const { localTrialLimit } = await import("./local-trial.js");
-						return localTrialLimit(runtime, projectDir, Date.now());
+					trialOf: async (projectDir) => {
+						const { readLocalTrial } = await import("./local-trial.js");
+						return readLocalTrial(
+							options.hostOwnsTrialStore === true ? undefined : runtime,
+							projectDir,
+							Date.now(),
+						);
 					},
 					sweepTrials: async (signal, report) => {
 						const [{ sweepTrials }, { localTrialRemovers }] = await Promise.all(

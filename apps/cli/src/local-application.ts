@@ -43,7 +43,8 @@ import {
 	isLocalDeploymentFingerprint,
 	localDeploymentSnapshotDirectory,
 } from "./local-deployment-fingerprint.js";
-import type { LocalTrialLimit } from "./local-trial.js";
+import { type LocalTrialReader, stopTrialContainers } from "./local-trial.js";
+import { startWithinTrial } from "./local-trial-end.js";
 
 type Scope = ApplicationObservation["scope"];
 type LocalObserver = (input: {
@@ -156,39 +157,13 @@ async function observerOf(
 	return module.localObserver;
 }
 
-async function withinTrial(
-	start: (signal?: AbortSignal) => Promise<void>,
-	stop: () => Promise<void>,
-	limitOf: () => Promise<LocalTrialLimit | undefined>,
-): Promise<void> {
-	for (;;) {
-		const limit = await limitOf();
-		if (limit?.ended)
-			throw new Error(
-				"The trial in this folder has ended. Run `hobo claim status trial` to see its cleanup.",
-			);
-		const signal =
-			limit?.endsAt === undefined
-				? undefined
-				: AbortSignal.timeout(Math.max(limit.endsAt - Date.now(), 0));
-		try {
-			return await start(signal);
-		} catch (error) {
-			if (!signal?.aborted) throw error;
-			await stop();
-		}
-	}
-}
-
 export async function openLocalApplication(
 	input: {
 		readonly projectDir: string;
 		readonly hoboHome: string;
 		readonly ownerPresent: boolean;
 		readonly report?: (line: string) => void;
-		readonly trialLimit?:
-			| ((projectDir: string) => Promise<LocalTrialLimit>)
-			| undefined;
+		readonly trialOf?: LocalTrialReader | undefined;
 	},
 	run = dockerCommand,
 	refuseDrift = deployedDrift,
@@ -316,10 +291,14 @@ export async function openLocalApplication(
 					throw new Error("The deployment changed or the plan expired.");
 				const containers = await control();
 				if (change === "pause") return containers.pause();
-				await refuseDrift(projectDir, hoboHome, store, run);
-				return withinTrial(containers[change], containers.pause, async () =>
-					input.trialLimit?.(projectDir),
-				);
+				return startWithinTrial({
+					start: async (signal) => {
+						await refuseDrift(projectDir, hoboHome, store, run);
+						await containers[change](signal);
+					},
+					read: async () => input.trialOf?.(projectDir),
+					stop: (trialId) => stopTrialContainers(projectDir, trialId, run),
+				});
 			}).catch((error: Error) => {
 				input.report?.(
 					`hobo serve control: the ${change} did not finish. ${error.message}`,

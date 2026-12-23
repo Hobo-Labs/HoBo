@@ -13,7 +13,7 @@ import type { startCdServer } from "./cd-serve.js";
 import { topologyFilesOf } from "./cd-topology.js";
 import { isDefaultHome } from "./hobo-home.js";
 import { openLocalApplication } from "./local-application.js";
-import type { LocalTrialLimit } from "./local-trial.js";
+import type { LocalTrialReader } from "./local-trial.js";
 import type { TrialSweepReport } from "./trial-sweep.js";
 
 export type ControlMounts = Pick<
@@ -46,7 +46,7 @@ export interface ServeControlCommandDeps {
 		signal: AbortSignal,
 		report: (report: TrialSweepReport) => void,
 	) => Promise<void>;
-	readonly trialLimit?: (projectDir: string) => Promise<LocalTrialLimit>;
+	readonly trialOf?: LocalTrialReader;
 	readonly sweepIntervalMs?: number;
 	readonly hostOwnsTrialStore?: boolean;
 	readonly serveCd?: (input: {
@@ -241,7 +241,7 @@ export function createServeControlCommand(
 							projectDir: flags.cwd,
 							hoboHome,
 							report: log,
-							trialLimit: deps.trialLimit,
+							trialOf: deps.trialOf,
 							ownerPresent:
 								deps.ownerPresent ??
 								(process.stderr.isTTY === true && !env.HOBO_AGENT_ID),

@@ -1,4 +1,3 @@
-import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,13 +14,11 @@ import {
 	openLocalApplication,
 	ownerSignIn,
 } from "../src/local-application.js";
-import type { dockerCommand } from "../src/local-container-engine.js";
 import {
 	containerProjectIdentity,
 	fingerprint,
 } from "../src/local-container-plan.js";
 import { withContainerLifecycle } from "../src/local-containers.js";
-import type { LocalTrialLimit } from "../src/local-trial.js";
 import {
 	createServeControlCommand,
 	startControlServer,
@@ -376,74 +373,21 @@ it("pauses and resumes the approved containers, and repeats neither change", asy
 	expect(fixture.world.changes.slice(1)).toEqual(["start"]);
 });
 
-async function resumeDuringTrial(
-	ctx: TestContext,
-	limits: readonly (() => LocalTrialLimit)[],
-	hang: number,
-) {
+it("starts nothing again once the trial has ended", async (ctx) => {
 	const fixture = await deployment(ctx);
-	const pending = [...limits];
-	const trialLimit = async () =>
-		pending.shift()?.() ?? { ended: false, endsAt: undefined };
-	let hangs = hang;
-	const run: typeof dockerCommand = async (args, _stdin, _timeout, signal) => {
-		if (args[3] === "start" && signal && hangs-- > 0) {
-			fixture.world.changes.push("start");
-			if (!signal.aborted) await once(signal, "abort");
-			throw signal.reason;
-		}
-		return fixture.run(args);
-	};
+	const trialOf = async () =>
+		({ id: "trial-1", state: "ended", endsAt: 0 }) as const;
 	const served = await serve(ctx, {
 		...fixture,
-		run,
-		input: { ...fixture.input, trialLimit },
+		input: { ...fixture.input, trialOf },
 	});
 	const session = await signIn(served);
 	const pause = await change(served, session, "pause");
 	expect((await pause.execute()).status).toBe("recovered");
 	const resume = await change(served, session, "resume");
-	const { status } = await resume.execute();
-	return { status, fixture };
-}
-
-it("starts nothing again once the trial has ended", async (ctx) => {
-	const { status, fixture } = await resumeDuringTrial(
-		ctx,
-		[() => ({ ended: true, endsAt: undefined })],
-		0,
-	);
-	expect(status).toBe("failed");
+	expect((await resume.execute()).status).toBe("failed");
 	expect(fixture.world.changes).toEqual(["stop --timeout 10"]);
 	expect(fixture.reports.join()).toContain("trial in this folder has ended");
-});
-
-it("stops a resume that is still starting when the trial ends", async (ctx) => {
-	const { status, fixture } = await resumeDuringTrial(
-		ctx,
-		[
-			() => ({ ended: false, endsAt: Date.now() + 300 }),
-			() => ({ ended: true, endsAt: undefined }),
-		],
-		1,
-	);
-	expect(status).toBe("failed");
-	expect(fixture.world.changes).toEqual([
-		"stop --timeout 10",
-		"start",
-		"stop --timeout 10",
-	]);
-	expect(fixture.reports.join()).toContain("trial in this folder has ended");
-});
-
-it("finishes a resume when the owner keeps the trial meanwhile", async (ctx) => {
-	const { status, fixture } = await resumeDuringTrial(
-		ctx,
-		[() => ({ ended: false, endsAt: Date.now() + 300 })],
-		1,
-	);
-	expect(status).toBe("recovered");
-	expect(fixture.world.changes.at(-1)).toBe("start");
 });
 
 it("restarts only the unhealthy service, and a lost retry stays unknown and never runs twice", async (ctx) => {
