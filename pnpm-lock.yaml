@@ -33,6 +33,7 @@ overrides:
   yaml: 2.9.1
   '@ai-sdk/harness-opencode>ws': 8.23.2
   '@dagger.io/dagger>adm-zip': 0.6.1
+  '@dagger.io/dagger>tar': 8.1.9
   '@opentelemetry/otlp-transformer@0.212.0>protobufjs': 8.8.0
   '@opentelemetry/sdk-node@0.218.0>@opentelemetry/propagator-jaeger': 2.12.1
   '@vercel/cli-config>zod': 4.6.7
@@ -52,6 +53,7 @@ overrides:
 packageExtensionsChecksum: sha256-qvRV3kqs33XseinlQ9tP6hoK6qtmkt2nBMvwM/xLAJc=
 
 patchedDependencies:
+  '@dagger.io/dagger@0.21.12': 11fd930787447cdde1f42c85b81acf375a62f531d2ed7cc6b4b6f4111db0138f
   '@pulumi/pulumi@3.280.0': b326beddc7074f16de0a2be90a17cdfa056ce949c1828796cee355ee3f3c0fff
   '@stryker-mutator/vitest-runner@10.1.1': 8294cb9410d227decf90da231b77ae1cb3630d321c021b7cac9ac5627a7552f9
   rolldown@1.2.16: 22f601bd023162f1ec7b688a52a0367c916b9efe395d74693732c942aef87396
@@ -3987,8 +3989,8 @@ importers:
         specifier: 2.17.0
         version: 2.17.0
       '@dagger.io/dagger':
-        specifier: 0.21.11
-        version: 0.21.11(supports-color@10.2.2)
+        specifier: 0.21.12
+        version: 0.21.12(patch_hash=11fd930787447cdde1f42c85b81acf375a62f531d2ed7cc6b4b6f4111db0138f)(supports-color@10.2.2)
       '@hobo/ci-core':
         specifier: workspace:*
         version: link:../../../ci/core
@@ -9515,8 +9517,8 @@ packages:
   '@cucumber/tag-expressions@9.1.0':
     resolution: {integrity: sha512-bvHjcRFZ+J1TqIa9eFNO1wGHqwx4V9ZKV3hYgkuK/VahHx73uiP4rKV3JVrvWSMrwrFvJG6C8aEwnCWSvbyFdQ==}
 
-  '@dagger.io/dagger@0.21.11':
-    resolution: {integrity: sha512-dXeSb9wwIq2tgLI0y/ea0y0NmYI0cgVtq8J60OeBbX0LXZce9W2KZwZhVvs+uQEyMIWV4bgKMad4VMHOG51yLQ==}
+  '@dagger.io/dagger@0.21.12':
+    resolution: {integrity: sha512-35jeuLUAcNMYLKWnPyHkxUupz413BcDKuwwFZvpyB686GAEdj86WpnTTv+geAPzRDuPU5o+Wm82WAIA+URQulA==}
     engines: {node: '>=20'}
 
   '@distilled.cloud/acme@1.0.0-rc.23':
@@ -23222,7 +23224,7 @@ snapshots:
 
   '@cucumber/tag-expressions@9.1.0': {}
 
-  '@dagger.io/dagger@0.21.11(supports-color@10.2.2)':
+  '@dagger.io/dagger@0.21.12(patch_hash=11fd930787447cdde1f42c85b81acf375a62f531d2ed7cc6b4b6f4111db0138f)(supports-color@10.2.2)':
     dependencies:
       '@grpc/grpc-js': 1.14.7
       '@lifeomic/axios-fetch': 3.1.0
@@ -23242,7 +23244,7 @@ snapshots:
       node-color-log: 13.0.3
       node-fetch: 3.3.2
       reflect-metadata: 0.2.2
-      tar: 7.5.22
+      tar: 8.1.9
       typescript: 7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)
     transitivePeerDependencies:
       - supports-color
