@@ -717,6 +717,13 @@ fixes it. Remove one as soon as its parent allows the fixed version:
 | `@opentelemetry/otlp-transformer@0.212.0>protobufjs` | `@agentv/core` no longer brings in `otlp-transformer` 0.212 |
 | `@opentelemetry/sdk-node@0.218.0>@opentelemetry/propagator-jaeger` | the Dagger SDK uses an `sdk-node` that depends on 2.9.0 or later |
 | `@vercel/cli-config>zod` | every `@vercel` package uses a `cli-config` that depends on zod 4.6.6 or later |
+| `@bytecodealliance/jco-std>minimatch` | `jco-std` 0.12.3 or later is installed |
+| `@earendil-works/pi-coding-agent>minimatch`, `@earendil-works/pi-coding-agent>semver` | the coding agent depends on `minimatch` 11.0.10 and `semver` 7.8.6 or later |
+| `@opentelemetry/core@2.5.1`, `@opentelemetry/core@2.7.1` | `@agentv/core` and the Dagger SDK use OpenTelemetry 2.8.0 or later |
+| `@vercel/queue>minimatch` | `@vercel/queue` depends on `minimatch` 11.0.10 or later |
+| `firecrawl>axios` | `firecrawl` 4.61.0 or later is installed |
+| `jsdom>parse5` | `jsdom` 31 or later is installed |
+| `tuf-js>@tufjs/models` | `tuf-js` 6.0.3 or later is installed |
 | `jaeger-client>uuid` | the Dagger SDK no longer brings in `jaeger-client` |
 | `svgo>css-select`, `svgo>css-what` | `svgo` depends on `css-select` 7 and `css-what` 8.1.0 or later |
 
