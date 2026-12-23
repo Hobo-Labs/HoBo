@@ -61,10 +61,10 @@ import {
 	loadRecordsOf,
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
+import { readPipelineGraph } from "./cd-pipeline-graph.js";
 import {
 	pipelineStatusLines,
 	readPipelineStatus,
-	stageCamps,
 } from "./cd-pipeline-status.js";
 import {
 	type CdFormat,
@@ -822,15 +822,15 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		"pipeline graph": {
 			usage: "hobo cd pipeline graph <name>",
 			summary:
-				"Promotion graph: pipeline nodes with availability (same data as the /v1/cd API)",
+				"Promotion graph: each stage's edges, Camps, available builds and holds",
 			run: async (host, args, _flags, format) => {
 				const name = need(
 					args[0],
 					"<name>",
 					CD_DEPLOY_SUBCOMMANDS["pipeline graph"].usage,
 				);
-				const pipeline = await host.cd.pipelines.get(name);
-				if (!pipeline)
+				const graph = await readPipelineGraph(host.cd, name);
+				if (!graph)
 					return notFound(
 						"pipeline graph",
 						format,
@@ -838,50 +838,13 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						name,
 						"hobo cd pipeline list",
 					);
-				const holds = (await host.cd.pipelines.autoPromotionHolds()).filter(
-					(hold) => hold.pipeline === name,
-				);
-				const nodes = [];
-				for (const node of pipeline.nodes) {
-					const available = await host.cd.pipelines.available({
-						pipeline: name,
-						node: node.name,
-					});
-					const { qualified, campIds } = await stageCamps(host.cd, name, node);
-					const camps = await Promise.all(
-						campIds.map(async (campId) => {
-							const set = await host.cd.desired.current(asCamp(campId));
-							return { campId, buildId: set?.buildId, setId: set?.setId };
-						}),
-					);
-					nodes.push({
-						name: node.name,
-						fromSources: node.fromSources,
-						fromNodes: node.fromNodes,
-						originSlots: node.originSlots ?? [],
-						holds: holds.filter((hold) => hold.node === node.name),
-						availability: node.availability,
-						autoPromotion: node.autoPromotion,
-						available,
-						camps,
-						placement: node.placement || undefined,
-						decisionId: qualified?.decision?.decisionId,
-						qualified: qualified && {
-							campIds: qualified.qualifiedCampIds,
-							buildId: qualified.stableBuildId,
-						},
-					});
-				}
 				return done(
 					host,
 					"pipeline graph",
 					format,
 					"HOBO_CD_PIPELINE_GRAPH",
 					`pipeline ${name} graph`,
-					{
-						pipeline: name,
-						nodes,
-					},
+					{ ...graph },
 				);
 			},
 		},

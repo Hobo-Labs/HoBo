@@ -322,6 +322,54 @@ Promotions and rollbacks derive a deterministic idempotency key from their
 inputs (override with `--idempotency-key`), so the same request twice is one
 request (I12).
 
+### One definition, many Camps
+
+HoBo's equivalent of an Argo CD ApplicationSet has three records:
+
+1. A Camp set (`campset define`) names the inventory.
+2. A Placement on a pipeline node (`placement define`, then `pipeline apply`)
+   selects that node's Camps from the set.
+3. A fan-out promotes a build to the selected Camps in stages.
+
+A Camp that joins or leaves the inventory changes the next placement decision.
+The pipeline definition does not change.
+
+- `pipeline graph <name>` lists every node with its Camps. A placed node also
+  has its `placement`, `decisionId` and `qualified` Camps. Each Camp shows its
+  current `buildId` and `setId`.
+- `fanout show --pipeline <name> --node <node>` shows the rollout.
+
+The runner fleet's delivery module in the examples below defines all three.
+
+### Reading drift
+
+`camp show <camp>` reports `drift` from the latest journaled observation.
+`drift.resources` lists each out-of-sync resource with its drift class and
+changed fields. `drift.proposedDiff` lists the same resources when the drift
+policy proposes a change, and is empty otherwise. The journal keeps field
+names and an outputs hash, so neither list has the old or new values.
+`GET /v1/cd/camps/{id}/status` returns the same `drift` object.
+
+### Promotion graph over MCP
+
+The MCP `cd` tool accepts `["pipeline", "graph", "<name>"]` and returns the
+`pipeline` and `nodes` that the CLI's `pipeline graph <name>` prints. The local
+owner's `hobo-mcp` can read every pipeline in the local CD journal unless
+`HOBO_MCP_TOOLS` leaves out `cd`. The read uses the directory the server
+started in and refuses `cwd`, `camp` and other arguments. The caller's tenant
+is `HOBO_MCP_TENANT`, or `HOBO_TENANT` when that is unset. If the two name
+different tenants, the tool answers `NOT_FOUND`. Like the shell command, the
+read finds a shared journal through the environment or the saved secret-store
+locator. It does not use a store sign-in held only by the MCP session.
+
+An embedding host that sets `delegatedCd` must also set its `pipelineGraph`
+before an agent can read a graph. The agent needs the pipeline's graph
+capability from `@hobo/mcp`. `pipelineGraph.resolve` must return an unexpired
+grant for the same tenant, subject, principal, pipeline and session, both
+before and after the read. The expiry may be renewed between the two. Without that grant the tool answers `NOT_FOUND`.
+`pipelineGraph.audit` receives one event for each read that started with a
+valid grant.
+
 ### Examples
 
 Run from the repository root. Every line below is executed by
