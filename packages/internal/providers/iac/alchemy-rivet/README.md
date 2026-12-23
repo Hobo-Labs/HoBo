@@ -409,7 +409,8 @@ user credentials.
 The live tests start each local engine through `test/support/rivet-test-engine.ts`.
 It picks the guard, peer, metrics and HTTP ports at random below the kernel's
 ephemeral range, because a port the kernel has just handed out and released can
-be handed to another process before the engine binds it. It returns an engine only
+be handed to another process before the engine binds it, and above port 10080,
+the last port `fetch` refuses to call. It returns an engine only
 after that engine's own log reports its guard listener and the authenticated
 namespace list answers. An engine that exits during startup or reports an address
 in use is stopped and started again on fresh ports, up to five attempts.
@@ -779,7 +780,7 @@ budget admission.
 
 ## Rivet mappings, actor runtimes and hosts
 
-This package owns the Alchemy Rivet mappers (`@hobo/iac-alchemy-rivet/mappers`, `/namespace`, `/queue`, `/kv`, `/http-kv`, `/http-queue`, `/multi`, `/standalone`, `/composition`), the actor runtimes (`/runtime`, `/queue/runtime`, `/kv/runtime`) and the Rivet hosts for the CD, CI and identity Alchemy Domain models (`/host/cd`, `/host/ci`, `/host/identity`). The provider-neutral in-memory, HTTP and SQLite hosts remain in `@hobo/iac-alchemy/host/*`. The bounded TLA+ models referenced below live in `@hobo/iac-alchemy`.
+This package owns the Alchemy Rivet mappers (`@hobo/iac-alchemy-rivet/mappers`, `/namespace`, `/queue`, `/kv`, `/http-kv`, `/http-queue`, `/multi`, `/standalone`, `/composition`), the actor runtimes (`/runtime`, `/queue/runtime`, `/kv/runtime`) and the Rivet hosts for the CI and identity Alchemy Domain models (`/host/ci`, `/host/identity`). The provider-neutral in-memory, HTTP and SQLite hosts remain in `@hobo/iac-alchemy/host/*`. The bounded TLA+ models referenced below live in `@hobo/iac-alchemy`.
 
 The `@hobo/iac-alchemy-rivet/mappers` entry point binds HoBo HTTP applications, including
 HTTP-served UI kits, to Alchemy Rivet DurableObjects. UI `render` and `drive`

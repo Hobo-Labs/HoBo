@@ -25,8 +25,8 @@ Broker names a publisher target. A `PublisherRegistry` resolves that name to the
 - Keys from the resolved set are copied as data into null-prototype objects, so
   names such as `__proto__` and `constructor` keep their values in the output.
 - Operators bootstrap **one** root app (Argo CD app-of-apps) or root Flux
-  `Kustomization` over `<path_prefix>`; HoBo never calls the engine's write
-  API (pull, not push).
+  `Kustomization` over `<path_prefix>`. HoBo leaves syncing to the engine
+  unless `triggerSync` is set (Argo CD only).
 - `yaml-scalar` updates write a key or string value as a plain scalar only when
   it is a simple name; anything else (a colon, `#`, a reserved word, any
   non-ASCII) is written by `quoteYamlString` from `@hobo/core/source-literals`
@@ -84,7 +84,7 @@ Argo CD namespace `argocd`, project `default`, destination
 
 | Metric | Attributes |
 |---|---|
-| `hobo.cd.gitops.publishes` (counter) | `hobo.gitops.engine`, `hobo.gitops.host`, `outcome` (`committed`, `unchanged`, or a failure code) |
+| `hobo.cd.gitops.publishes` (counter) | `hobo.gitops.engine`, `hobo.gitops.host`, `outcome` (`committed`, `unchanged`, `pull-request`, or a failure code) |
 | `hobo.cd.gitops.observations` (counter) | `hobo.gitops.engine`, `hobo.gitops.host`, `status` |
 
 ## Proof
@@ -99,24 +99,16 @@ with Node loading the installed Alchemy modules directly.
   `HoboCdGitopsPublisher`): GitHub, GitLab, Gitea/Forgejo, Bitbucket first
   publish; Argo CD and Flux converged / converging / blocked / missing.
   These are hand-authored consumer pacts, not provider-verified traffic.
-- Pull flow (`test/pull-flow.test.ts`, consumer `HoboCdGitopsPullFlow`):
-  the end-to-end Kargo + Argo CD flows (direct PR lifecycle, CdRelease
-  promotion, closed PR with degraded rollback) are served from
-  `contracts/pacts/cd_gitops_pull_flow_github.pact.json` and
-  `cd_gitops_pull_flow_argocd.pact.json` through `pactBackedTransport`.
-  `test/support/pull-flow-world.ts` names the recorded interaction that
-  answers each read in each `PactLifecycle` state. A move made outside the
-  publisher, such as a human merging or closing the PR or Argo CD reporting
-  `Degraded`, enters a new phase with a fresh pact world. After each test,
-  every world must report no unmatched calls and no fidelity violations.
-  Each recorded `POST /api/v1/applications/{name}/sync` answers with the
-  `v1alpha1Application` that Argo CD's `ApplicationService_Sync` returns:
-  the application's metadata, the requested sync operation and its
-  status before the sync. `triggerArgoSync` reads only the HTTP status;
-  convergence comes from the next observation.
-- Git host and Argo CD selector clients (`test/pull-flow.test.ts`, consumer
-  `HoboCdGitopsPullFlow`): branch creation, pull request open, merge and
-  observation on each host, and Argo CD label-selector observation with sync,
+- Pull request delivery (`test/pull-request.test.ts`): open, merge, sync,
+  converge, rollback, a closed pull request and an interrupted publish are
+  served from `cd_gitops_pull_flow_github.pact.json` and
+  `cd_gitops_pull_flow_argocd.pact.json` through
+  `pactBackedTransport`. `test/support/pull-request-world.ts` names the
+  interaction that answers each read in each state. After each test every world
+  must report no unmatched calls and no fidelity violations.
+- Git host and Argo CD selector clients (`test/pull-request.test.ts`, consumer
+  `HoboCdGitopsPullFlow`): branch creation, pull request open, merge, lookup by
+  branch and observation on each host, and Argo CD label-selector observation with sync,
   are served through `pactBackedTransport` from the hand-authored pacts
   `cd_gitops_pr_github.pact.json`, `cd_gitops_pr_gitlab.pact.json`,
   `cd_gitops_pr_gitea.pact.json`, `cd_gitops_pr_bitbucket.pact.json` and
@@ -137,17 +129,37 @@ with Node loading the installed Alchemy modules directly.
 | `outcome=gitops-host-unavailable` | `gitops-host-unavailable` | Host outage or rate limit; nothing was committed. The reconciler retries next pass. |
 | Camp stuck CONVERGING with `gitops-engine-not-found` | — | Bootstrap the root app / root Kustomization over `path_prefix`. |
 | Camp stuck CONVERGING with `gitops-engine-unobservable` | — | Check `endpoint.api_base_url`, the engine token (`get` on applications or kustomizations) and network reach. |
+| Camp stuck CONVERGING with `gitops-pull-request-open` | — | Review and merge the linked pull request. |
+| Camp BLOCKED with `gitops-pull-request-closed` | — | Reopen and merge it, or promote again to open a new one. |
 | Camp BLOCKED with `gitops-engine-degraded` | — | Read the engine's conditions; roll back through HoBo (`hobo cd rollback`), never by editing Git by hand. |
 | `gitops-set-too-large` | — | Resolved set > 900 KiB: split the Bindle or use an agent reconciler for that Camp. |
 
-## Pull-based CD Delivery Flows (`CdDeliveryFlow`)
+## Publisher options
 
-In addition to the `PublisherPort`, `@hobo/cd-gitops` implements `@hobo/iac-alchemy/domain/cd`'s `CdDeliveryFlow` external system for EffectTS + Alchemy Domain + Rivet workflows:
+`createGitopsPublisher` commits the rendered Set to the branch by default.
+These options change that:
 
-- **Direct pull (`gitops-pull`)**: commits rendered documents and/or typed manifest updates (`applyJsonPathUpdate`, `applyYamlScalarUpdate`, `applyKustomizeImageUpdate`) to the stage branch and observes convergence via Argo CD (`observeEngine`, `observeArgoApplicationsBySelector`, optional `triggerArgoSync`) or Flux (`observeEngine`). `applyJsonPathUpdate` copies each JSON object with `Object.fromEntries`, dropping only the forbidden keyPath segments.
-- **PR-based pull (`gitops-pr-pull`)**: creates a deterministic promotion branch (`createBranch`), commits rendered documents/manifest updates, opens a Pull Request / Merge Request (`openPullRequest`) across GitHub, GitLab, Gitea/Forgejo, or Bitbucket Cloud, observes PR state (`getPullRequest` → `Open` / `Merged` / `Closed`), and observes Argo CD or Flux convergence on the merge commit SHA.
-- **Rollback**: restores the previous revision's files via a direct commit (`gitops-pull`) or rollback PR (`gitops-pr-pull`) when convergence reports `Degraded` or verification fails.
-- **Pluggable routing**: register `createArgoCdPullFlowAdapter` and `createFluxPullFlowAdapter` alongside other flow targets (such as HoBo Agent or Octopus Deploy) in `@hobo/iac-alchemy/host/cd`'s `createCdDeliveryFlowRouterLayer`.
+| Option | What it does |
+|---|---|
+| `pullRequests: { branchPrefix }` | Delivers each Set through its own pull request or merge request instead of a direct commit. |
+| `changesFor(set)` | Commits these `files` and typed `updates` (`json-path`, `yaml-scalar`, `kustomize-image`) instead of the rendered Set. |
+| `engineTarget(set)` | Observes this application, or every Argo CD application matching a label `selector`, instead of the rendered one. |
+| `triggerSync` | Asks Argo CD to sync an application that has not reached the revision, then reads its status again. |
+
+With `pullRequests`:
+
+- The branch is `<branchPrefix>/<camp>/<set>`. Publishing again finds the
+  existing pull request, or finishes one that was interrupted after its branch
+  was pushed.
+- The Camp stays CONVERGING (`gitops-pull-request-open`) until the merge. The
+  engine must then report the merge commit.
+- A pull request closed without merging makes the Camp BLOCKED
+  (`gitops-pull-request-closed`). Promoting again creates a new Set, and so a
+  new pull request.
+- Rolling back publishes the earlier build as a new Set, so it also goes
+  through a pull request.
+- Only pull requests from the publisher's own repository into its configured
+  branch count. One from a fork is ignored.
 
 ## Testing
 

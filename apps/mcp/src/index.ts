@@ -4,6 +4,12 @@ export {
 	createAgentProjections,
 } from "./agent-journal.js";
 export {
+	type AppOnlyTool,
+	type AppOnlyToolSpec,
+	appOnlyTool,
+	type McpToolDefinition,
+} from "./app-only-tool.js";
+export {
 	type AuthContext,
 	type AuthDecisionEvent,
 	type AuthResolution,
@@ -60,6 +66,7 @@ export {
 	type RateLimitReason,
 	rateLimitKey,
 } from "./rate-limit.js";
+export { FormGrant } from "./secret-capture/form-token.js";
 export * from "./secret-capture/index.js";
 export {
 	type CreateHoboMcpServerOptions,

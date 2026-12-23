@@ -93,18 +93,7 @@ export function returned(value: Handler | undefined) {
 		ok(!ts.isDeleteExpression(n) && !ts.isPostfixUnaryExpression(n));
 		if (ts.isCallExpression(n))
 			ok(
-				[
-					"map",
-					"filter",
-					"find",
-					"some",
-					"min",
-					"max",
-					"make",
-					"updateSlotStatus",
-					"syncSlotsForConfig",
-					"hasActiveRun",
-				].includes(
+				["map", "filter", "find", "some", "min", "max", "make"].includes(
 					ts.isPropertyAccessExpression(n.expression)
 						? n.expression.name.text
 						: n.expression.getText(),
