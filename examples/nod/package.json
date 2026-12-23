@@ -11,7 +11,11 @@
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here"
 	},
 	"dependencies": {
-		"@hobo/bindles": "workspace:*"
+		"@bufbuild/protobuf": "2.17.0",
+		"@hobo/bindles": "workspace:*",
+		"@hobo/cd-core": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
+		"@hobo/runtime-local": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "24.19.5",
