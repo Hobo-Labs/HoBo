@@ -1926,6 +1926,7 @@ const CHROMIUM_TEST_FILES = new Map([
 		[
 			"test/evals/browser-pages.bombadil.eval.test.ts",
 			"test/mcp-store-choice-visual.test.ts",
+			"test/operations.test.ts",
 		],
 	],
 	[
