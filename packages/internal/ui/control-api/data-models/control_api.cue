@@ -70,3 +70,19 @@ package control_api
 	camp_id?:    string
 	json_detail: string
 }
+
+#ApplicationInstallText: string & =~"^[^\\p{Cc}]{1,1000}$"
+
+#ApplicationInstallStep: {
+	label: #ApplicationInstallText
+	state: "waiting" | "current" | "done" | "failed"
+}
+
+#ApplicationInstallation: {
+	name:    #ApplicationInstallText
+	state:   "ready" | "running" | "interrupted" | "failed" | "installed"
+	steps:   [...#ApplicationInstallStep]
+	terms:   [...#ApplicationInstallText]
+	charges: #ApplicationInstallText
+	next:    #ApplicationInstallText
+}
