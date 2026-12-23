@@ -138,8 +138,10 @@ spending cap in millionths and audit lookup. Use `inspect` with the original
 operation ID after any interrupted delivery.
 
 A result of `failed`, `unknown`, `denied`, `refused` or `unavailable` exits
-with an error. For `unknown`, send the same `execute` request again. It only
-checks the deployment and never repeats the change.
+with an error. For `unknown`, the executor named in the plan can send the same
+`execute` request again. It only checks the deployment and never repeats the
+change. If a later operation has started, the result stays `unknown`. Use
+`diagnose` instead of trying again.
 
 The TypeScript command handler shares the SDK’s generated Protobuf and CUE
 parser. `test/operations.test.ts` replays one decision through the SDK,
