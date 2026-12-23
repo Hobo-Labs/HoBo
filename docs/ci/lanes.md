@@ -130,6 +130,12 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
 
 - **Plan** (`ci-lanes.mts plan`) selects lanes by event, changed paths, reusable evidence when
   supplied, and optional scope scripts. With an unknown base, it plans every eligible lane.
+  A matched provider lane (`pricing-gate`, `aws-emulator`, `cloudflare-workerd`,
+  `cloudflare-container`) then runs only when `scripts/ci/provider-scope.mts`
+  finds that the diff reaches its suites: a workspace its script filters, an
+  entry file it names, a lane input outside every workspace, or the locked
+  dependencies of those workspaces. A scope that fails plans the lane. The
+  provider workflows on `main` keep their path filters.
   The PR coordinator uses the same native Node as range materialization to
   plan before tool setup. A split plan checks runner binding and delegates
   tool setup to the workers. Local PRs, retries and every matrix worker keep
@@ -161,8 +167,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     `os: linux`, which the box's Docker-less just-in-time pool can answer, so
     `distribute` takes the Docker lanes out of the plan before the cost
     split and writes them to `validate`'s `docker-lanes` output. The split
-    and its rule that a pull request never splits while a merge group is
-    queued see only the other lanes. `relay-validate-docker` runs when
+    and its merge-group rule see only the other lanes. While a merge group is
+    active, a pull request splits only when queued and running jobs plus its
+    groups fit in 15 of the 20 hosted runners; an unreadable count keeps it on
+    one runner. `relay-validate-docker` runs when
     `docker-lanes` is not empty and asks for `github: ubuntu-latest` alone,
     which only GitHub-hosted runners answer. The job reuses the validation
     steps with `HOBO_CI_DOCKER=only` (`scopeLanes` in
@@ -700,6 +708,9 @@ Changes to the pricing README and the AWS Yard budget emulator test reach the
 changed test and workspace tests or configurations that read those files.
 These inputs are outside the packages' exported builds. Missing or unreadable
 inputs, test support changes, and package source changes retain broader scope.
+A manifest edit that changes only the description or `test`, `typecheck`,
+`lint` and `verify` scripts tests its own package and direct readers of that
+file, unless a build script runs the edited script.
 An all-subset serial plan restores or builds its Turbo prerequisites once
 before running the selected tests. Subset execution bypasses the whole-suite
 test-result cache.
@@ -818,7 +829,7 @@ Other local verification commands include the following.
 - `pnpm run verify:state-machines` for model checks and `pnpm run verify:state-machines:tlc` for differential checking.
 - `pnpm run test:scripts --manual` and `pnpm run test:root --manual` for the harness tests classified by the test runners.
 - `pnpm run test:ci-parity` for the CI parity scenarios and `pnpm run test:mutation:cd` for Stryker.
-- `pnpm --filter @hobo/cli run test:release-integration --project development-ceremony` for the operator ceremony and CLI documentation exercises.
+- `pnpm --filter @hobo/cli run test:release-integration --project development-ceremony` for the operator ceremony and CLI documentation exercises. The ceremony exercises take over `fetch` through `undici`, so keep its version in `apps/cli` equal to the one in `apps/ci`.
 - `HOBO_MANUAL_VERIFICATION=1 pnpm --filter @hobo/cd exec vitest run test/evals/owner-ceremony-smoke.eval.test.ts` for the CD owner exercise.
 
 `scripts/test/release-integration-job.test.ts` runs the release-integration lane's scope script in a temporary repository. It copies `scripts/ci/job-scope.mts`, `scripts/ci/affected-lanes.mts` and every file they reach through relative and `#hobo/...` imports, with the root `package.json`, so a helper they start importing is copied too.
