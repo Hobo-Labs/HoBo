@@ -815,6 +815,9 @@ importers:
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
+      '@hobo/data-postgres':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/postgres
       '@hobo/data-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/data/sqlite
@@ -875,6 +878,9 @@ importers:
       '@modelcontextprotocol/ext-apps':
         specifier: 2.0.4
         version: 2.0.4(@modelcontextprotocol/client@2.4.0)(@modelcontextprotocol/core@2.4.0)(@modelcontextprotocol/server@2.4.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(zod@4.6.7)
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@types/jsdom':
         specifier: 21.1.7
         version: 21.1.7
@@ -1371,9 +1377,18 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/internal/core/bindles
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../../packages/internal/cd/core
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/data/node-sqlite
+      '@hobo/runtime-local':
+        specifier: workspace:*
+        version: link:../../packages/internal/runtime/local
       '@hobo/trails':
         specifier: workspace:*
         version: link:../../packages/internal/core/trails
@@ -19669,7 +19684,7 @@ packages:
     resolution: {integrity: sha512-Ywn4OnzGukp7CDMrp08RQ50YKmuwG47brZgIVPTvBaaAfQlRlygrRqSrxdCiL9M+LlzLBiJ68IR1QqvzHyjC7g==}
     engines: {node: '>=20.9.0'}
     peerDependencies:
-      '@types/node': '*'
+      '@types/node': 24.19.5
     peerDependenciesMeta:
       '@types/node':
         optional: true

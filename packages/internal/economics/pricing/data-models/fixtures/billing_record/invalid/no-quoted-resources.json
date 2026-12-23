@@ -1,0 +1,46 @@
+{
+  "quote": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "window": {
+      "start": "2026-01-01T00:00:00Z",
+      "end": "2026-01-31T00:00:00Z"
+    },
+    "resources": [],
+    "credit": {
+      "id": "trial",
+      "granted": "20",
+      "applied": "8",
+      "expires": "2026-01-31T00:00:00Z"
+    }
+  },
+  "period": {
+    "start": "2026-01-01T00:00:00Z",
+    "end": "2026-01-31T00:00:00Z"
+  },
+  "charges": [
+    {
+      "providerChargeId": "charge-1",
+      "agreementId": "agreement-a",
+      "chargeId": "compute",
+      "resourceId": "vm",
+      "billingPeriodStart": "2026-01-01T00:00:00Z",
+      "billingPeriodEnd": "2026-01-31T00:00:00Z",
+      "chargePeriodStart": "2026-01-01T00:00:00Z",
+      "chargePeriodEnd": "2026-01-31T00:00:00Z",
+      "billedCostDecimal": "8.00",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete"
+    }
+  ],
+  "pauses": [
+    {
+      "from": "2026-01-20T00:00:00Z"
+    }
+  ],
+  "modelUsage": {
+    "name": "Model usage",
+    "url": "https://app.example/usage"
+  }
+}
