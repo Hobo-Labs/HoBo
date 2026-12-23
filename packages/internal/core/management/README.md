@@ -34,6 +34,8 @@ For each scheduled occurrence call `queue(occurrence, resource, cursor)` with a 
 
 Store the `checkpoint()` report and its independently approved digest after each change. On a clean replacement host reopen the same authority and call `recover(newHolder, report, approvedDigest)` with a fresh identity. Verify the returned cursor, resources and pending IDs. Resume through the returned writer. A successful claim increments the owner epoch and fences older writers. If recovery returns read-only, inspect the journal, check authority and inventory, then review a fresh checkpoint before retrying. Never reset a stale epoch or recreate a missing resource automatically.
 
+Replay parses each entry into one of four controller events before applying it: `Opened`, `Claimed`, `Queued` or `Dispatched`. Any other type, or an entry with a missing field, stops recovery.
+
 The package typecheck and `test/control-recovery.test.ts` exercise disposable SQLite recovery after enqueue, resource drift, authorization failure, damaged evidence, replay gaps, competing owners, stale tokens, one durable queue delivery and teardown. Workload files and application database recovery have separate lifecycles.
 
 ## Usage
@@ -122,10 +124,10 @@ the approved CNAME manually, refresh the review and approve the observed
 state again. The route owner must conditionally switch only while those
 same revisions and the authorization remain valid.
 
-Run `node model/check-domain-ingress.mts` after building management with
-OpenSSL available. It serves a disposable loopback address, verifies the
-hostname and response and refuses a mismatched certificate, missing trust
-or different content. No public DNS changes are made.
+`test/domain-evidence.test.ts` serves a disposable loopback address over TLS,
+verifies the hostname and response and refuses a mismatched certificate,
+missing trust or a different, oversized, redirected or truncated response. It
+needs OpenSSL and changes no public DNS.
 
 ## Existing host enrollment
 
@@ -177,7 +179,8 @@ failure, a controller disconnect, reconnection and revocation. It closes the
 server and in-memory database. The host proof requires a reachable example,
 ten unsatisfiable violations and twenty-five distinct mutations with counterexamples.
 The solver assumes authenticated identity and correct digest comparison.
-The loopback test checks the actual TLS integration separately.
+`test/host-channel.test.ts` checks the TLS integration on every test run: the
+identities, the request limits and the answer to a controller fault.
 
 The generated operations CUE parser checks host samples and lease fields.
 Protobuf carries the persisted lease. Replaying an identical approved change
