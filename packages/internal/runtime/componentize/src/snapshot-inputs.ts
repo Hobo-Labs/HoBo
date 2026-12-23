@@ -9,7 +9,7 @@ const SECTION = {
 };
 const I32 = 0x7f;
 const I64 = 0x7e;
-const CLOCK_STEP = 1_000_000n;
+const CLOCK_STEP = 1_000n;
 const SECOND = 1_000_000_000n;
 const STREAM_MULTIPLIER = 6_364_136_223_846_793_005n;
 const STREAM_INCREMENT = 1_442_695_040_888_963_407n;

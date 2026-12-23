@@ -18,7 +18,7 @@ Two builds of the same source and `SOURCE_DATE_EPOCH` give the same bytes and
 digest in the built-in world, whatever the source folder, temporary folder or
 working directory. Both engines snapshot guest memory at build time, so while
 the snapshot runs the build answers the runtime's clock imports from
-`SOURCE_DATE_EPOCH` plus one millisecond per read (dates after early 2262 start
+`SOURCE_DATE_EPOCH` plus one microsecond per read (dates after early 2262 start
 there), and its random imports from a stream seeded by the source digest.
 StarlingMonkey also runs in a child process with a fixed clock and fixed guest
 paths, and its runtime imports are restored after the snapshot.
@@ -26,7 +26,7 @@ paths, and its runtime imports are restored after the snapshot.
 The built-in world has no host random source. A service that calls `crypto`,
 `Math.random` or `performance.now` while its module loads fails to build. Later
 `crypto` values come from a generator inside the component that repeats in
-every new instance, so do not use them as keys, tokens or unique identifiers.
+every new instance and every service, so do not use them as keys, tokens or unique identifiers.
 
 `componentize-qjs` embeds a different runtime for Linux, macOS and Windows, so
 its digests are comparable only between hosts with the same operating system

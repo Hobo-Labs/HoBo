@@ -90,11 +90,11 @@ describe("pinSnapshotInputs", () => {
 		const firstClock = memory.getBigUint64(8, true);
 		expect(firstRandom).not.toBe(0);
 		expect(memory.getUint32(4, true)).toBe(0);
-		expect(firstClock).toBe(1_767_225_600_001_000_000n);
+		expect(firstClock).toBe(1_767_225_600_000_001_000n);
 		call("random");
 		call("clock");
 		expect(memory.getUint32(0, true)).not.toBe(firstRandom);
-		expect(memory.getBigUint64(8, true) - firstClock).toBe(1_000_000n);
+		expect(memory.getBigUint64(8, true) - firstClock).toBe(1_000n);
 	});
 
 	it("returns to the host once the snapshot export has run", async () => {

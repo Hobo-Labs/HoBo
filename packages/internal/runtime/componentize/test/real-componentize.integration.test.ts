@@ -105,8 +105,8 @@ describe.skipIf(!real.available)(
 			],
 			[
 				"computed",
-				'const prefix = "service"; export function health() { return prefix + ":ok"; }',
-				"service:ok",
+				'const loaded = Date.now(); export function health() { return "service:" + (Date.now() - loaded); }',
+				"service:0",
 			],
 			[
 				"module-level clock",
