@@ -204,7 +204,7 @@ Yard is the binding authority). It is the one place the provider is named.
 |---|---|---|---|
 | `web.project/v1` | `vercel.project/v1` (`rootDirectory`) | the deploy | both |
 | `api.http/v1` | `vercel.function/v1` (`api/relay.ts`, 300 s) | the git deployment | both |
-| `service.queue-consumer/v1` | `vercel.function/v1` (`api/queue.ts`, topic `hobo-ci`) | the git deployment | both |
+| `service.queue-consumer/v1` | `vercel.function/v1` (`api/queue.ts`, topic `hobo-ci`, 300 s) | the git deployment | both |
 | `queue.at-least-once/v1`, `queue.delay/v1` | `vercel.queues/v1` (topic `hobo-ci`) | `vercel.json` | both |
 | `service.scheduled/v1` | `vercel.schedules/v1` (`hobo-ci-repair`, `*/15 * * * *`) | `vercel.json` | both |
 | `kv.redis-compatible/v1` | `upstash.redis/v1` via `vercel.marketplace/v1` (`upstash/upstash-kv`, resource `hobo-ci-cache`) | `hobo ci deploy --provision` | both |
@@ -611,13 +611,15 @@ means promoting an earlier deployment.
   and re-run once the cancel settles. Sweeps
   share four minutes between the connected repositories, starting with a
   different one each window; what one could not finish, the next takes up from the
-  last 24 hours of cancelled runs. A failed sweep is acknowledged and dropped.
+  last 30 minutes of cancelled runs, and once an hour from the last 24 hours. A failed sweep is acknowledged and dropped.
   Each swept repository logs `hobo_ci_stranded_sweep` with counts by outcome. The
   App's installation needs `actions: write`, `contents: read` and `checks: read`;
   the last tells runs the relay cancelled from runs a person cancelled. The App
   manifest does not request `checks: read` yet. Without all three the relay
   cancels nothing, logs `hobo_ci_stranded_sweep_not_permitted` and leaves the
-  repository to the workflow. The sweep runs only in production.
+  repository to the workflow. The workflow takes up only runs `github-actions[bot]`
+  cancelled, so if the relay stops for a day between a cancel and its re-run, that
+  run needs a manual re-run. The sweep runs only in production.
 - **The handoff.** In production each consumer hands its message to the current
   production deployment's `POST /ci/internal/queue-wakeup` (authenticated with
   `CRON_SECRET`, from the config service), as since PR #1881: a repair tick that

@@ -14,6 +14,8 @@ import {
 export const STRANDED_SWEEP_WINDOW_SECONDS = 4 * 60;
 export const STRANDED_SWEEP_WINDOWS_AHEAD = 8;
 export const STRANDED_SWEEP_BUDGET_SECONDS = 4 * 60;
+export const STRANDED_SWEEP_FULL_LOOK_WINDOWS = 15;
+const RECENT_LOOK_SECONDS = 30 * 60;
 const REQUEST_CUTOFF_SECONDS = STRANDED_SWEEP_BUDGET_SECONDS + 30;
 const REQUEST_TIMEOUT_MS = 20_000;
 const SWEEP_RETENTION_SECONDS = 10 * 60;
@@ -102,6 +104,7 @@ export function createStrandedSweep(options: {
 	const sweep = async (
 		{ repository, repositoryId, installationId }: SweptRepository,
 		startedMs: number,
+		lookbackSeconds: number,
 	): Promise<void> => {
 		const { app_slug, permissions } = await installation(installationId);
 		const missing = REQUIRED_ACCESS.filter(
@@ -115,11 +118,16 @@ export function createStrandedSweep(options: {
 			});
 			return;
 		}
+		const remaining = () =>
+			Math.max(0, startedMs + REQUEST_CUTOFF_SECONDS * 1000 - options.now());
+		const sleep = async (seconds: number) => {
+			const boundedSeconds = Math.min(seconds, remaining() / 1000);
+			if (boundedSeconds > 0) await options.sleep(boundedSeconds);
+		};
 		const client = actionsClient({
 			fetch: async (input, init) => {
-				const remainingMs =
-					startedMs + REQUEST_CUTOFF_SECONDS * 1000 - options.now();
-				if (remainingMs <= 0) throw new Error("the sweep ran out of time");
+				const remainingMs = Math.ceil(remaining());
+				if (remainingMs === 0) throw new Error("the sweep ran out of time");
 				return options.fetch(input, {
 					...init,
 					signal: AbortSignal.timeout(
@@ -127,7 +135,7 @@ export function createStrandedSweep(options: {
 					),
 				});
 			},
-			sleep: options.sleep,
+			sleep,
 			apiUrl: "https://api.github.com",
 			repository,
 			token: await options.installationToken(installationId),
@@ -148,12 +156,12 @@ export function createStrandedSweep(options: {
 		const result = await sweepStrandedRuns({
 			client,
 			labels,
-			interruptedSinceMs: options.now() - RECOVERY_LOOKBACK_SECONDS * 1000,
+			interruptedSinceMs: options.now() - lookbackSeconds * 1000,
 			carried: [],
 			cancelledBy: new Set([GITHUB_ACTIONS_LOGIN, `${app_slug}[bot]`]),
 			dryRun: false,
 			now: options.now,
-			sleep: options.sleep,
+			sleep,
 			report: ({ why, action }) => {
 				const outcome = `${why}:${action.startsWith("errored-") ? "errored" : action}`;
 				outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
@@ -178,11 +186,19 @@ export function createStrandedSweep(options: {
 	return async () => {
 		const startedMs = options.now();
 		const connected = await options.repositories();
-		const first =
-			Math.floor(startedMs / (STRANDED_SWEEP_WINDOW_SECONDS * 1000)) %
-			Math.max(1, connected.length);
-		const ordered = [...connected.slice(first), ...connected.slice(0, first)];
-		for (const [index, connection] of ordered.entries()) {
+		const window = Math.floor(
+			startedMs / (STRANDED_SWEEP_WINDOW_SECONDS * 1000),
+		);
+		const first = window % Math.max(1, connected.length);
+		const planned = connected.map((connection, index) => ({
+			connection,
+			lookbackSeconds:
+				(window - index) % STRANDED_SWEEP_FULL_LOOK_WINDOWS === 0
+					? RECOVERY_LOOKBACK_SECONDS
+					: RECENT_LOOK_SECONDS,
+		}));
+		const ordered = [...planned.slice(first), ...planned.slice(0, first)];
+		for (const [index, { connection, lookbackSeconds }] of ordered.entries()) {
 			if (options.now() >= startedMs + STRANDED_SWEEP_BUDGET_SECONDS * 1000) {
 				options.log({
 					event: "hobo_ci_stranded_sweep_deferred",
@@ -191,7 +207,7 @@ export function createStrandedSweep(options: {
 				return;
 			}
 			try {
-				await sweep(connection, startedMs);
+				await sweep(connection, startedMs, lookbackSeconds);
 			} catch (error) {
 				options.failed(
 					connection.repositoryId,

@@ -4,6 +4,7 @@ import { parseRelayQueueMessage } from "../src/relay-queue.js";
 import { createScheduledRepairHandler } from "../src/scheduled-repair.js";
 import {
 	createStrandedSweep,
+	STRANDED_SWEEP_FULL_LOOK_WINDOWS,
 	STRANDED_SWEEP_WINDOW_SECONDS,
 	STRANDED_SWEEP_WINDOWS_AHEAD,
 	type StrandedSweepLogLine,
@@ -285,13 +286,20 @@ describe("the relay's own sweep for stranded runs", () => {
 		]);
 	});
 
-	it("re-runs its own cancelled run hours later", async () => {
+	it("re-runs its own cancelled run hours later, within one hour of sweeps", async () => {
 		const github = strandedGithub();
 		github.refusals.push(502);
 		const h = await openSweepingRelay(github);
 		await h.relay.run({ kind: "stranded-sweep" });
 		h.clock.advance(5 * 60 * MINUTE);
-		await h.relay.run({ kind: "stranded-sweep" });
+		for (
+			let window = 0;
+			window < STRANDED_SWEEP_FULL_LOOK_WINDOWS && github.run.attempt === 1;
+			window += 1
+		) {
+			await h.relay.run({ kind: "stranded-sweep" });
+			h.clock.advance(STRANDED_SWEEP_WINDOW_SECONDS * 1000);
+		}
 		expect(github.run.attempt).toBe(2);
 	});
 
@@ -346,6 +354,7 @@ describe("the relay's own sweep for stranded runs", () => {
 	it("starts no request once its time is up, however many reads are left", async () => {
 		let nowMs = 0;
 		let requests = 0;
+		let slept = 0;
 		await createStrandedSweep({
 			repositories: async () => [
 				{ repository: REPOSITORY, repositoryId: 101, installationId: 10 },
@@ -366,11 +375,14 @@ describe("the relay's own sweep for stranded runs", () => {
 					: Response.json({ workflow_runs: [] });
 			},
 			now: () => nowMs,
-			sleep: async () => {},
+			sleep: async (seconds) => {
+				slept += seconds;
+			},
 			log: () => {},
 			failed: () => {},
 		})();
 		expect(requests).toBe(3);
+		expect(slept).toBe(0);
 	});
 
 	it("leaves a run a person cancelled", async () => {
