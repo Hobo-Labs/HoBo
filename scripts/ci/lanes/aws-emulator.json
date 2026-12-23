@@ -9,7 +9,9 @@
     "pull_request"
   ],
   "verdict": "tree",
-  "downloads": ["downloads.aws.com"],
+  "downloads": [
+    "downloads.aws.com"
+  ],
   "paths": [
     "packages/internal/economics/pricing/**",
     "packages/internal/providers/cloud/aws-sigv4/**",

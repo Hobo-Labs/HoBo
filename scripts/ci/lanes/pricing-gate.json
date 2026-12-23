@@ -9,7 +9,10 @@
     "pull_request"
   ],
   "verdict": "tree",
-  "downloads": ["github.com", "release-assets.githubusercontent.com"],
+  "downloads": [
+    "github.com",
+    "release-assets.githubusercontent.com"
+  ],
   "paths": [
     "packages/internal/economics/pricing/**",
     "packages/internal/economics/broker/**",
