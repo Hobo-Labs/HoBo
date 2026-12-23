@@ -12,6 +12,7 @@
  * change on every recompile and turn one intended database into many.
  */
 
+import { createHash } from "node:crypto";
 import { UPSTASH_START_REDIS_URL } from "./client.js";
 import {
 	UPSTASH_BINDING_PROFILE_REFS,
@@ -23,6 +24,7 @@ import {
 	UPSTASH_UNCLAIMED_LIMITS,
 } from "./definition.js";
 import { UpstashProviderError } from "./errors.js";
+import { assertPublicResourceRef } from "./native-identity.js";
 
 export type UpstashResourceSpec = {
 	/** HoBo-side resource identity this database is bound to. */
@@ -38,14 +40,14 @@ export type UpstashResourceSpec = {
 export type UpstashPlannedRequest = {
 	readonly method: "POST";
 	readonly url: string;
-	readonly idempotencyKey: string;
+	readonly idempotencyKeyDigest: `sha256:${string}`;
 	/** Header names only. A value would be a credential or a fingerprint. */
 	readonly headerNames: readonly string[];
 	readonly hasBody: false;
 };
 
 export type UpstashCompiledPlan = {
-	readonly schemaVersion: "hobo.provider-upstash.plan/v1";
+	readonly schemaVersion: "hobo.provider-upstash.plan/v2";
 	readonly definitionId: typeof UPSTASH_DEFINITION_ID;
 	readonly providerId: typeof UPSTASH_PROVIDER_ID;
 	readonly resourceRef: string;
@@ -82,16 +84,20 @@ export function compileUpstashTemporaryRedis(
 		);
 	}
 
+	assertPublicResourceRef(spec.resourceRef, spec.idempotencyKey);
+
 	const request: UpstashPlannedRequest = {
 		method: "POST",
 		url: spec.startRedisUrl ?? UPSTASH_START_REDIS_URL,
-		idempotencyKey: spec.idempotencyKey,
+		idempotencyKeyDigest: `sha256:${createHash("sha256")
+			.update(spec.idempotencyKey)
+			.digest("hex")}`,
 		headerNames: ["accept", "idempotency-key", "user-agent"],
 		hasBody: false,
 	};
 
 	return {
-		schemaVersion: "hobo.provider-upstash.plan/v1",
+		schemaVersion: "hobo.provider-upstash.plan/v2",
 		definitionId: UPSTASH_DEFINITION_ID,
 		providerId: UPSTASH_PROVIDER_ID,
 		resourceRef: spec.resourceRef,

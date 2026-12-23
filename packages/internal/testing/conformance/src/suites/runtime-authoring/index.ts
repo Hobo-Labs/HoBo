@@ -8,6 +8,11 @@ export {
 } from "./actor-host.js";
 export { actorSingleWriterSuite } from "./actor-single-writer.js";
 export {
+	type DistributedActorDeployment,
+	type DistributedActorHostSuiteOptions,
+	distributedActorHostSuite,
+} from "./distributed-actor-host.js";
+export {
 	type FencedStreamStore,
 	type OpenFencedStreamStore,
 	streamFencingSuite,

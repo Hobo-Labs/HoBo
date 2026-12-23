@@ -240,7 +240,6 @@ describe("createUpstashClient.getMetrics", () => {
 
 		const metrics = await client.getMetrics(
 			`https://upstash.com/start-redis/metrics/${FAKE_DATABASE_ID}`,
-			FAKE_DATABASE_ID,
 		);
 
 		assert.equal(metrics.keys, 4);
@@ -255,7 +254,6 @@ describe("createUpstashClient.getMetrics", () => {
 		await assert.rejects(
 			client.getMetrics(
 				`https://upstash.com/start-redis/metrics/${FAKE_DATABASE_ID}`,
-				FAKE_DATABASE_ID,
 			),
 			(error: Error) =>
 				isProviderError(error) && error.code === "LEASE_EXPIRED",
