@@ -33,7 +33,9 @@
 		"@hobo/identity-core": "workspace:*",
 		"@hobo/junctions": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
-		"@hobo/yards": "workspace:*"
+		"@hobo/yards": "workspace:*",
+		"axe-core": "4.14.1",
+		"playwright": "1.62.1"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
