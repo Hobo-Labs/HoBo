@@ -23,3 +23,9 @@ replay them.
 `ci-relay-yard.test.ts` and the `fixtures/relay-yards/other-provider` Yard take
 the relay's existing connections from the `@hobo/relay/deploy/connections`
 entry, a declared dependency, never through a relative path into `apps/relay`.
+
+`owner-store-session.test.ts` replaces the owner's session at every step of
+every store operation and requires each one to refuse. `ci-serve.test.ts`,
+`ci-app-create.test.ts`, `local-deployment-receipt.test.ts` and
+`auth-md-state-concurrency.test.ts` keep their refusals in tables: add a row for
+a new refusal rather than a test.

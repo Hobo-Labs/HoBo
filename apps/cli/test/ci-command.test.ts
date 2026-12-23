@@ -81,6 +81,7 @@ async function fixture(
 		ownerStore?: boolean;
 		fleetStatus?: CiFleetStatus;
 		account?: CredentialResolver | "no-session";
+		deps?: Partial<NonNullable<Parameters<typeof createCiCommand>[0]>>;
 	} = {},
 ) {
 	const home = await mkdtemp(join(tmpdir(), "hobo-ci-command-"));
@@ -146,6 +147,7 @@ async function fixture(
 			if (args.length === 1) return options.remotes ?? "origin";
 			return "git@github.com:example/project.git";
 		},
+		...options.deps,
 	};
 	if (options.prompt) deps.prompt = options.prompt;
 	if (options.fleetStatus) deps.fleetStatus = options.fleetStatus;
@@ -914,5 +916,175 @@ describe("hobo ci setup", () => {
 			"GET api.github.com/repos/Hobo-Labs/HoBo",
 			"GET api.github.com/repos/Hobo-Labs/HoBo/actions/oidc/customization/sub",
 		]);
+	});
+
+	it.each<readonly [string, string]>([
+		["fleet --region eu", "--region does not apply to hobo ci fleet"],
+		["connect github extra", "no additional positional arguments"],
+		["route --platform linux-x64", "hobo ci route --hosted"],
+		["enable --pair code", "--pair applies only to hobo ci providers"],
+		["secret-store", "plan, provision, connect or verify"],
+		["secret-store plan --engine x", "--engine does not apply"],
+		[
+			"status --fleet-host https://x.test",
+			"only applies to hobo ci secret-store",
+		],
+		["serve extra", "takes no positional arguments"],
+		["providers --yes", "hobo ci providers --relay"],
+		["connect blacksmith extra", "takes one provider"],
+		["connect blacksmith --remote origin", "--remote does not apply"],
+		[
+			"connect blacksmith --relay https://relay.example --config ci.json",
+			"Choose --relay",
+		],
+		["enable --runs-on fast", "only applies to hobo ci connect <provider>"],
+		["enable extra", "takes no positional arguments"],
+		["status --branch main", "Run filters are not supported"],
+		["enable --repo example/project --remote origin", "not both"],
+		["enable --remote missing", "selected Git remote does not exist"],
+		["enable --relay not-a-url", "valid HTTPS relay origin"],
+	])(
+		"refuses `hobo ci %s` before it contacts anything",
+		async (line, reason) => {
+			const { cli, home, requests } = await fixture();
+			const result = await cli.run(["ci", ...line.split(" "), "--json"], {
+				cwd: home,
+			});
+			expect(result.exitCode, result.stdout).toBe(2);
+			expect(JSON.parse(result.stdout).message).toContain(reason);
+			expect(requests).toEqual([]);
+		},
+	);
+
+	it("hands every serve option to the relay at the repository root", async () => {
+		const served: Parameters<
+			NonNullable<NonNullable<Parameters<typeof createCiCommand>[0]>["serve"]>
+		>[0][] = [];
+		const { cli, home } = await fixture({
+			deps: {
+				serve: async (input) => {
+					served.push(input);
+					return { message: "served" };
+				},
+			},
+		});
+		const text = {
+			host: "127.0.0.1",
+			port: "0",
+			url: "http://127.0.0.1:1",
+			endpoint: "http://127.0.0.1:2",
+			origin: "http://127.0.0.1:3",
+			"base-url": "/ci",
+			environment: "dev",
+			config: "ci.json",
+			admission: "pull",
+			repo: "example/project",
+			remote: "origin",
+			"installation-id": "42",
+			home,
+			db: "relay.db",
+		};
+		const result = await cli.run(
+			[
+				"ci",
+				"serve",
+				...Object.entries(text).flatMap(([name, value]) => [
+					`--${name}`,
+					value,
+				]),
+				...["trust-proxy", "allow-insecure", "with-worker", "no-agent"].map(
+					(name) => `--${name}`,
+				),
+				"--print-config",
+				"--engine",
+				"one",
+				"--engine",
+				"two",
+			],
+			{ cwd: join(home, "nested") },
+		);
+		expect(result.exitCode, result.stdout).toBe(0);
+		const {
+			"base-url": baseUrl,
+			"installation-id": installationId,
+			...same
+		} = text;
+		expect(served).toEqual([
+			expect.objectContaining({
+				cwd: home,
+				options: {
+					...same,
+					baseUrl,
+					installationId,
+					trustProxy: true,
+					allowInsecure: true,
+					withWorker: true,
+					noAgent: true,
+					printConfig: true,
+					engines: ["one", "two"],
+				},
+			}),
+		]);
+	});
+
+	it("needs a repository when it runs outside one", async () => {
+		const { cli, home, requests } = await fixture({
+			deps: {
+				git: async () => {
+					throw new Error("not a git repository");
+				},
+			},
+		});
+		for (const command of ["serve", "signals", "enable"]) {
+			const result = await cli.run(["ci", command, "--json"], { cwd: home });
+			expect(result.exitCode, command).toBe(2);
+			expect(JSON.parse(result.stdout).message).toContain("--repo owner/name");
+		}
+		expect(requests).toEqual([]);
+	});
+
+	it("asks for the remote, relay and consent it was not given", async () => {
+		const questions: string[] = [];
+		const { cli, home, requests } = await fixture({
+			remotes: "origin\nupstream",
+			interactive: true,
+			prompt: async (question) => {
+				questions.push(question);
+				if (question.startsWith("Git remote")) return " upstream ";
+				if (question.includes("origin:")) return " https://relay.example ";
+				return "yes";
+			},
+		});
+		const result = await cli.run(["ci", "enable"], { cwd: home });
+		expect(result.exitCode, result.stdout).toBe(0);
+		expect(questions[0]).toBe("Git remote (origin, upstream): ");
+		expect(questions[1]).toBe("HoBo CI relay HTTPS origin: ");
+		expect(requests.some((row) => row.endsWith("/isolated-connect"))).toBe(
+			true,
+		);
+	});
+
+	it("refuses an account whose installations belong to another account", async () => {
+		const { cli, home } = await fixture({
+			fetch: async (url) =>
+				Response.json(
+					String(url).endsWith("/policy")
+						? { revision: 7, account: { id: "account-test" }, connections: [] }
+						: { accountId: "another-account", installationIds: [42] },
+				),
+		});
+		const result = await cli.run(
+			[
+				"ci",
+				"enable",
+				"--relay",
+				"https://relay.example",
+				...consent,
+				"--json",
+			],
+			{ cwd: home },
+		);
+		expect(result.exitCode).not.toBe(0);
+		expect(JSON.parse(result.stdout).ok).toBe(false);
 	});
 });
