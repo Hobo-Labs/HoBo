@@ -715,6 +715,13 @@ after a release, and pnpm applies the same wait to the other packages it resolve
   are not proposed, because the manifest is not what decides their version. Update the override or patch by
   hand. Add a package to `ignore` when you patch or override it, and remove it with the patch.
 
+Some `overrides` exist only because a parent package pins a version with a known advisory and no parent release
+fixes it. Remove one as soon as its parent allows the fixed version:
+
+| Override | Remove when |
+| --- | --- |
+| `@earendil-works/pi-coding-agent>minimatch` | the coding agent depends on `minimatch` 11.0.10 or later |
+
 To take the newest version the existing ranges allow, name the packages and keep the seven-day wait. This
 changes only `pnpm-lock.yaml`; `--no-save` keeps the manifests as they are:
 
