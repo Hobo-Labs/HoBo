@@ -329,6 +329,15 @@ test("scopes installation to the selected site test, its codegen tools and depen
 			assert.equal(verify(current, { PROVEN_PR_BASE: head }), expected, path);
 			assert.equal(verify(gateReceipt), "false");
 		}
+		const before = git("rev-parse", "HEAD");
+		write("apps/cli/src/example.ts", "export const example = 2;\n");
+		git("add", "apps/cli/src/example.ts");
+		git("commit", "-qm", "change cli again");
+		assert.notEqual(gateScope(before), null);
+		write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+		git("add", "pnpm-lock.yaml");
+		git("commit", "-qm", "change lockfile");
+		assert.equal(gateScope(before), null);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
