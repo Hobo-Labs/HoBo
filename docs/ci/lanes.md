@@ -959,13 +959,15 @@ runs it only when it is validated as a refreshed pull request.
 It is separate from `data-live` because the CLI's imports would select that lane on 49 of the last 60 changes
 to `main` instead of 24 (measured on 2026-12-23).
 
-## Live Valkey
+## Live Valkey and Dapr
 
-The `kv-live` lane runs on pull requests that change `@hobo/data-kv`, `@hobo/data-upstash` or code their live
-suites import. It copies
-`valkey-server` out of a digest-pinned image and runs both packages' Redis-protocol suites against it. The
-workspace shards skip those suites, because their runners have no server.
+The `kv-live` lane runs on pull requests that change `@hobo/data-kv`, `@hobo/data-upstash`,
+`@hobo/runtime-dapr` or code their live suites import. It copies `valkey-server` and `daprd` out of digest-pinned
+images. It runs the first two packages' Redis-protocol suites against Valkey, and the Dapr actor journal's suites
+against two `daprd` sidecars that keep their state in Valkey. The workspace shards skip those suites, because
+their runners have no server.
 
-The lane took 26 seconds in its first run, image pull included. It fails when the image or the binary is missing,
-and when any of those tests is skipped. To run the same
-tests locally, put `valkey-server` or `redis-server` on `PATH`, or name one in `HOBO_VALKEY_SERVER_BIN`.
+The lane took 26 seconds in its first run, before the Dapr suites joined; those take about 15 seconds. It fails
+when an image or a binary is missing, and when any of those tests is skipped. To run the same tests locally, put
+`valkey-server` or `redis-server` on `PATH`, or name one in `HOBO_VALKEY_SERVER_BIN`. The Dapr suites need
+`HOBO_VALKEY_SERVER_BIN` and `HOBO_DAPRD_BIN`.

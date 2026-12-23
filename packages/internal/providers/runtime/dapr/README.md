@@ -15,7 +15,8 @@ The client does not implement the native asynchronous `hobo:durable-messaging` c
 ## Fidelity
 
 - No `DaprSidecarClient` → `fidelity: "simulated"`.
-- Client injected (`createInMemoryDaprClient` harness or real daprd HTTP client) → `fidelity: "live"`.
+- Client injected → messaging reports `fidelity: "live"`. The actor host always
+  reports `"simulated"`, because its leases and state never leave the process.
 - `live: true` without client → throws.
 
 ```ts
@@ -30,16 +31,59 @@ const bundle = createDaprRuntimeHost({
   client: createInMemoryDaprClient(),
 });
 // bundle.messaging.fidelity === "live"
-// bundle.actors.fidelity === "live"
+// bundle.actors.fidelity === "simulated"
 ```
 
 ## Actor leases and state
 
 `createDaprActorHost` keeps leases, fences and events in process memory, with or
-without a client. A client also receives the activation and release calls, but
-the host does not wait for them or read state back from Dapr. Another process
-therefore does not see these leases, and a restart loses the state. Use a host
-with durable state when an actor must survive a restart.
+without a client; a client only registers reminders. Another process does not see
+these leases, and a restart loses the state. `ActorHost` calls return at once,
+so this host cannot wait for a sidecar.
+
+`createDaprActorJournal({ config, stateStoreName })` is for actors that several
+processes use or that must survive a restart. It keeps the lease, fence and
+events in a Dapr state store through the sidecar's HTTP API, and implements
+`AsyncActorLeaseHost` with `append` and `read`:
+
+```ts
+const journal = createDaprActorJournal({ config, stateStoreName: "actorstate" });
+const lease = await journal.acquire("Cart/1", { holderId: "worker-a" });
+await journal.append("Cart/1", lease, {
+  eventId: "order-1",
+  expectedRevision: 0,
+  event: { type: "item.Added", sku: "hat" },
+});
+```
+
+- The state store must support ETags. Every change to an actor is one write to its
+  head record, conditional on that record's ETag, so the store refuses a
+  superseded holder even when its clock is wrong. The head carries the newest
+  event; the next append first copies it to its own key. The journal uses no
+  state transactions: on Redis, `daprd` 1.19.0 and earlier keep part of a
+  transaction they refuse. Clocks decide only when a lease has expired: keep them
+  synchronised, or a lease can pass on early.
+- State encryption is untested. Do not turn on `primaryEncryptionKey` for this
+  store.
+- Every process must use the same Dapr app id or a component `keyPrefix` they
+  share. Dapr prefixes keys with the app id by default, so two app ids have
+  separate leases. Tenant and camp are part of each key. `daprd` refuses an app id that contains a dot, which includes
+  the ids `tenantScopedAppId` builds; give the sidecar its own `--app-id`.
+- When a write fails, the journal reads the store to learn whether it took
+  effect. When `DaprStateError.requiresReconciliation` is true it could not
+  tell; when false, nothing was written. After an unknown outcome, repeat the append with the same `eventId` and `expectedRevision`: an event
+  already recorded returns its revision with `duplicate: true`.
+- An acknowledged event is as durable as the store. For Redis or Valkey, set
+  `appendonly yes` and `appendfsync always`; asynchronous replication can still
+  lose acknowledged writes in a failover.
+
+`test/actor-journal-live.test.ts` runs the shared cross-process suite against
+two `daprd` sidecars and a Redis-protocol store: processes competing for one
+lease, a host killed during a write, and the store and sidecars killed during a
+write. `test/actor-journal-faults-live.test.ts` loses single requests and replies
+between the journal and a real sidecar. Both need `HOBO_DAPRD_BIN` and
+`HOBO_VALKEY_SERVER_BIN`, the paths of the two server binaries, and are skipped
+without them. No other state store has been tested.
 
 Within one host, each key has one live lease and a fence that rises on every
 grant. An append is refused when its lease was released, expired, superseded or
