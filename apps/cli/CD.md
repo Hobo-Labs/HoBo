@@ -1139,6 +1139,16 @@ records a new transition from the replaced Set. The same build can travel
 through several Yards. Each Trail identifies the approved binding on its
 own route. Data handover and traffic shifts require separate registrations.
 
+Release, plan and operation reads print the last verified revision of each
+target as `Stable`. After a promotion it has the candidate's digest. A failed
+step prints `HEALTH_BREACH`, the previous healthy version and digest, and the
+command that opens that release. `Restored by plan` appears once a restore
+passes. A target waiting for its change window prints `Held OUTSIDE_WINDOW`.
+A version or revision that looks like a credential is refused, not printed.
+The final lines give the reasons for a hold, such as `OUTSIDE_WINDOW`,
+`APPROVAL_REQUIRED`, `DENIED` or `HEALTH_UNKNOWN`. A read with any of these
+reasons exits nonzero.
+
 For reviewed deliveries, use the [operator examples](#operating-a-completed-release)
 to inspect a release with `releases show` and `--json`. The optional `trails`
 array covers the last 200 linked events in journal order. Use `plans show`

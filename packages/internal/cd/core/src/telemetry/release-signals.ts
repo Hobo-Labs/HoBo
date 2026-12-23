@@ -53,7 +53,7 @@ export function createReleaseSignals(
 	options: ReleaseSignalOptions = {},
 ) {
 	let cursor: EventPosition | undefined;
-	const checkpoint = "cd-signal-cursor-" + opaque(d.tenant, 64);
+	const checkpoint = `cd-signal-cursor-${opaque(d.tenant, 64)}`;
 	let sequence = 0;
 	let refreshing = Promise.resolve();
 	const pending = new Map<string, number>();
@@ -177,6 +177,10 @@ export function createReleaseSignals(
 							: "hold";
 				break;
 			}
+			case "release.RecoveryObserved":
+				decision =
+					stringAt(data, "status") === "READY" ? "recovered" : "breach";
+				break;
 			case "release.ControlChanged":
 				if (data.paused === true) {
 					timing("stop", plan, at, true);
