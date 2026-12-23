@@ -163,6 +163,9 @@ before any checkpoint reuse:
   and it takes about 22 seconds on four CPUs and 44 on two. A package's own `biome.jsonc` falls under the
   package comparison above.
 
+The lane also runs [every check that reads the whole repository](lanes.md#checks-that-read-the-whole-repository)
+on the merged tree when it reuses the pull request's result.
+
 A workspace-wide overlap still stops the attempt, whatever else changed.
 
 A shallow checkout, missing objects or several best common ancestors also

@@ -38,7 +38,6 @@ const ROOT_CHECKS = new Set([
 	"lint:oracles",
 	"lint:test-deps",
 	"lint:code",
-	"lint:docs:changed",
 	"lint:shell:changed",
 	"lint:slop:changed",
 	"plans:guard",
@@ -379,9 +378,8 @@ export function verificationInstallDirs(
 								["exec", "vitest", "run", ...REPO_SCAN_VITEST_TESTS].join(" "))
 					)
 						continue;
-					if (command !== "pnpm") return undefined;
 					if (args[0] === "run" && ROOT_CHECKS.has(args[1] ?? "")) continue;
-					if (!installWorkspaces?.length) return undefined;
+					if (!installWorkspaces) return undefined;
 					for (const name of installWorkspaces) {
 						if (!names.has(name)) return undefined;
 						seeds.add(name);
