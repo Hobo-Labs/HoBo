@@ -1,16 +1,11 @@
-// Inbound CDEvents (D3, D17): `dev.cdevents.artifact.published` and
-// `.packaged`, bare or as the data of a CloudEvent. A CDEvent is a nudge: it
-// names a purl, and the only way it can carry Freight is an in-toto statement
-// plus a signature bundle under `customData["hobo.cd/attestation"]`, which the
-// ingest verifies exactly like a pushed attestation (I15).
 import type { JsonObject } from "@bufbuild/protobuf";
 import {
 	isJsonObject,
 	objectAt,
 	parseJsonText,
 	stringAt,
-} from "../freight/json.js";
-import { reason } from "../freight/reasons.js";
+} from "../builds/json.js";
+import { reason } from "../builds/reasons.js";
 import type { Outcome } from "../ports.js";
 import { type Purl, parsePurl } from "./purl.js";
 import { INGEST_REASON } from "./reasons.js";
@@ -98,7 +93,7 @@ export function parseArtifactCdEvent(
 				reason(
 					INGEST_REASON.cdeventUnsupported,
 					`CDEvent type ${type || "(none)"} is not artifact.published or artifact.packaged`,
-					"send other CDEvents to the outbound boundary, not to Freight ingest",
+					"send other CDEvents to the outbound boundary, not to build ingest",
 					type,
 				),
 			],

@@ -1,22 +1,22 @@
 import {
 	AutoPromotion,
-	type FreightRecord,
+	type BuildRecord,
 	type PipelineNodeRecord,
 	type PipelineRecord,
 } from "../_generated/cd_pb.js";
 import type { NodeAvailability } from "./availability.js";
 
 export type PromotionCandidate = Readonly<{
-	freight: FreightRecord;
+	build: BuildRecord;
 	availability: NodeAvailability;
 }>;
 
-export function autoPromotionFreightId(
+export function autoPromotionBuildId(
 	pipeline: PipelineRecord,
 	node: PipelineNodeRecord,
 	list: readonly PromotionCandidate[],
 	currentByNode: ReadonlyMap<string, string>,
-	stableFreightId: string | undefined,
+	stableBuildId: string | undefined,
 ): string | undefined {
 	if (
 		node.autoPromotion === AutoPromotion.DISABLED ||
@@ -25,7 +25,7 @@ export function autoPromotionFreightId(
 		return undefined;
 	switch (node.autoPromotion) {
 		case AutoPromotion.NEWEST:
-			return list[0]?.freight.freightId;
+			return list[0]?.build.buildId;
 		case AutoPromotion.MATCH_UPSTREAM: {
 			const upstream = node.fromNodes[0];
 			const current = upstream
@@ -33,13 +33,12 @@ export function autoPromotionFreightId(
 				: undefined;
 			const match = list.find(
 				(candidate) =>
-					candidate.freight.freightId === current &&
-					candidate.availability.lineage,
+					candidate.build.buildId === current && candidate.availability.lineage,
 			);
-			return match?.freight.freightId;
+			return match?.build.buildId;
 		}
 		case AutoPromotion.MATCH_NODE:
-			return stableFreightId;
+			return stableBuildId;
 		default:
 			return undefined;
 	}

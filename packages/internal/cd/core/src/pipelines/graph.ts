@@ -2,9 +2,9 @@ import { clone } from "@bufbuild/protobuf";
 import {
 	AutoPromotion,
 	Availability,
+	BuildSubject,
 	CampManagement,
 	DepartureAction,
-	FreightSubject,
 	HookKind,
 	HookPoint,
 	type PipelineNodeRecord,
@@ -38,10 +38,8 @@ export function isPreview(node: PipelineNodeRecord): boolean {
 	return node.previewTtlMs > 0n;
 }
 
-export function subjectOf(subject: FreightSubject): FreightSubject {
-	return subject === FreightSubject.UNSPECIFIED
-		? FreightSubject.BINDLE
-		: subject;
+export function subjectOf(subject: BuildSubject): BuildSubject {
+	return subject === BuildSubject.UNSPECIFIED ? BuildSubject.BINDLE : subject;
 }
 
 export function projectOf(bindle: string): string {
@@ -125,7 +123,7 @@ export function validatePipeline(
 		subject: string,
 	) => out.push(reason(code, message, remediation, subject));
 	const subject = subjectOf(record.subject);
-	const rail = subject === FreightSubject.RAIL;
+	const rail = subject === BuildSubject.RAIL;
 
 	if (!SLUG.test(record.name))
 		add(
@@ -201,7 +199,7 @@ export function validatePipeline(
 			add(
 				PIPELINE_REASON.noSource,
 				`node "${node.name}" has no source`,
-				"Add a Freight source to a root node, an origin slot, or an upstream node.",
+				"Add a build source to a root node, an origin slot, or an upstream node.",
 				at,
 			);
 		validateOriginSlots(
@@ -214,8 +212,8 @@ export function validatePipeline(
 			if (!facts.sources.has(source) && !ORIGIN_SOURCES.has(source))
 				add(
 					PIPELINE_REASON.unknownSource,
-					`Freight source "${source}" is not defined`,
-					`Define the source first (hobo cd source define), or use one of ${[...ORIGIN_SOURCES.keys()].join(", ")} for pushed Freight.`,
+					`Build source "${source}" is not defined`,
+					`Define the source first (hobo cd source define), or use one of ${[...ORIGIN_SOURCES.keys()].join(", ")} for pushed builds.`,
 					`${at}.fromSources`,
 				);
 		if (new Set(node.fromNodes).size !== node.fromNodes.length)
@@ -415,7 +413,7 @@ export function validatePipeline(
 				add(
 					SHADOW_REQUIRED,
 					`ENFORCE node "${node.name}" has no INFORM node upstream on every path`,
-					"Add an INFORM node upstream and take Freight only from upstream nodes (I23).",
+					"Add an INFORM node upstream and take builds only from upstream nodes (I23).",
 					`${at}.policyMode`,
 				);
 		}
@@ -439,7 +437,7 @@ export function validatePipeline(
 		add(
 			PIPELINE_REASON.cycle,
 			"the pipeline graph has a cycle",
-			"Remove an upstream edge so Freight flows one way.",
+			"Remove an upstream edge so builds flows one way.",
 			"nodes",
 		);
 	return out;

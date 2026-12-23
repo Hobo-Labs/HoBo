@@ -39,10 +39,10 @@ export const ALIAS_NOUNS: readonly string[] = Object.freeze(
 
 const ID_PATTERN = /^sha256:[0-9a-f]{64}$/;
 
-export function freightAlias(freightId: string): string {
-	if (!ID_PATTERN.test(freightId))
-		throw new TypeError(`not a Freight id: ${freightId}`);
-	const hex = freightId.slice("sha256:".length);
+export function buildAlias(buildId: string): string {
+	if (!ID_PATTERN.test(buildId))
+		throw new TypeError(`not a build id: ${buildId}`);
+	const hex = buildId.slice("sha256:".length);
 	const adjective =
 		Number.parseInt(hex.slice(0, 8), 16) % ALIAS_ADJECTIVES.length;
 	const noun = Number.parseInt(hex.slice(8, 16), 16) % ALIAS_NOUNS.length;

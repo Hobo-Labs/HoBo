@@ -12,7 +12,7 @@ import {
 	SubscriptionRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import { createArtifactStore } from "../../src/artifacts/store.js";
-import { parseRelease } from "../../src/freight/release.js";
+import { parseRelease } from "../../src/builds/release.js";
 import {
 	fileIndexDigest,
 	normalizeApplicationRelease,

@@ -15,7 +15,7 @@ import {
 } from "../../src/adapters/planning.js";
 import { previewCampIdFor } from "../../src/promotion/index.js";
 import { digestOf } from "../../src/promotion/journal.js";
-import { FakeDesired, FakeFreight } from "./doubles.js";
+import { FakeBuild, FakeDesired } from "./doubles.js";
 import { camp, context, MemoryEventStore, T0, TENANT } from "./store.js";
 
 let parseManifest: (raw: JsonObject) => Declaration;
@@ -71,7 +71,7 @@ const RAW = (image: string) => ({
 
 function setup(camps: Record<string, CampPlanning>) {
 	const desired = new FakeDesired();
-	const freights = new FakeFreight();
+	const builds = new FakeBuild();
 	const declarations = new Map<string, Declaration>();
 	const resolver = createPlanningResolver({
 		store: new MemoryEventStore(),
@@ -82,20 +82,20 @@ function setup(camps: Record<string, CampPlanning>) {
 			provider("alpha", "us"),
 			provider("beta", "eu"),
 		]),
-		declaration: async (freight) => declarations.get(freight.freightId),
+		declaration: async (build) => declarations.get(build.buildId),
 		camp: async (campId) => camps[campId],
 	});
-	const addFreight = (id: string, image: string) => {
+	const addBuild = (id: string, image: string) => {
 		const declaration = parseManifest(RAW(image));
 		declarations.set(id, declaration);
-		return freights.add(id, { declarationHash: digestOf(declaration) });
+		return builds.add(id, { declarationHash: digestOf(declaration) });
 	};
 	const addDeclaration = (id: string, raw: JsonObject) => {
 		const declaration = parseManifest(raw);
 		declarations.set(id, declaration);
-		return freights.add(id, { declarationHash: digestOf(declaration) });
+		return builds.add(id, { declarationHash: digestOf(declaration) });
 	};
-	return { desired, resolver, addFreight, addDeclaration, declarations };
+	return { desired, resolver, addBuild, addDeclaration, declarations };
 }
 
 function pinned(environment: string, providerId: string): CampPlanning {
@@ -117,20 +117,20 @@ const CAMPS = {
 describe("planning resolver (planning.ts)", () => {
 	it("retains omitted resources in incremental up and removes them in complete up", async () => {
 		const s = setup(CAMPS);
-		const f1 = s.addFreight("f1", "oci://registry.example/app@sha256:aaaa");
+		const f1 = s.addBuild("f1", "oci://registry.example/app@sha256:aaaa");
 		const f2 = s.addDeclaration("f2", {
 			...RAW("unused"),
 			resources: { sessions: { type: "data.v1", port: "kv" } },
 		});
 		const first = await s.resolver.resolve(
-			{ freight: f1, campId: camp("us-1"), intent: "up" },
+			{ build: f1, campId: camp("us-1"), intent: "up" },
 			context(() => T0),
 		);
 		if (!first.ok) throw new Error("expected initial plan");
 		s.desired.seed("us-1", "f1", first.value.resolved);
 		const incremental = await s.resolver.resolve(
 			{
-				freight: f2,
+				build: f2,
 				campId: camp("us-1"),
 				intent: "up",
 				deploymentMode: "incremental",
@@ -150,7 +150,7 @@ describe("planning resolver (planning.ts)", () => {
 		s.desired.seed("us-1", "f2", incremental.value.resolved);
 		const complete = await s.resolver.resolve(
 			{
-				freight: f2,
+				build: f2,
 				campId: camp("us-1"),
 				intent: "up",
 				deploymentMode: "complete",
@@ -167,12 +167,9 @@ describe("planning resolver (planning.ts)", () => {
 	});
 	it("I1 across two providers: one declaration, Matching per Camp, provider difference as infrastructure_diff", async () => {
 		const s = setup(CAMPS);
-		const freight = s.addFreight(
-			"f1",
-			"oci://registry.example/app@sha256:aaaa",
-		);
+		const build = s.addBuild("f1", "oci://registry.example/app@sha256:aaaa");
 		const us = await s.resolver.resolve(
-			{ freight, campId: camp("us-1"), intent: "promote" },
+			{ build, campId: camp("us-1"), intent: "promote" },
 			context(() => T0),
 		);
 		expect(us.ok).toBe(true);
@@ -180,7 +177,7 @@ describe("planning resolver (planning.ts)", () => {
 		s.desired.seed("us-1", "f1", us.value.resolved);
 		const eu = await s.resolver.resolve(
 			{
-				freight,
+				build,
 				campId: camp("eu-1"),
 				intent: "promote",
 				sourceCampId: camp("us-1"),
@@ -214,7 +211,7 @@ describe("planning resolver (planning.ts)", () => {
 			["app", ChangeKind.ADD],
 			["sessions", ChangeKind.ADD],
 		]);
-		expect(eu.value.delta.freightId).toBe("f1");
+		expect(eu.value.delta.buildId).toBe("f1");
 		expect(eu.value.resolved.gatekeeper.gatekeeperDecisionId).toMatch(
 			/^pending:sha256:/,
 		);
@@ -222,16 +219,16 @@ describe("planning resolver (planning.ts)", () => {
 
 	it("the diff against the base Set is exact: only the resource whose node changed", async () => {
 		const s = setup(CAMPS);
-		const f1 = s.addFreight("f1", "oci://registry.example/app@sha256:aaaa");
-		const f2 = s.addFreight("f2", "oci://registry.example/app@sha256:bbbb");
+		const f1 = s.addBuild("f1", "oci://registry.example/app@sha256:aaaa");
+		const f2 = s.addBuild("f2", "oci://registry.example/app@sha256:bbbb");
 		const first = await s.resolver.resolve(
-			{ freight: f1, campId: camp("us-1"), intent: "promote" },
+			{ build: f1, campId: camp("us-1"), intent: "promote" },
 			context(() => T0),
 		);
 		if (!first.ok) throw new Error("expected plan");
 		s.desired.seed("us-1", "f1", first.value.resolved);
 		const second = await s.resolver.resolve(
-			{ freight: f2, campId: camp("us-1"), intent: "promote" },
+			{ build: f2, campId: camp("us-1"), intent: "promote" },
 			context(() => T0),
 		);
 		if (!second.ok) throw new Error("expected plan");
@@ -240,7 +237,7 @@ describe("planning resolver (planning.ts)", () => {
 		);
 		expect(second.value.delta.baseSetId).toBe("set_1");
 		const again = await s.resolver.resolve(
-			{ freight: f2, campId: camp("us-1"), intent: "promote" },
+			{ build: f2, campId: camp("us-1"), intent: "promote" },
 			context(() => T0),
 		);
 		expect(again.ok && again.value.delta.deltaId).toBe(
@@ -248,18 +245,15 @@ describe("planning resolver (planning.ts)", () => {
 		);
 	});
 
-	it("fails closed when the declaration is missing or does not hash to the Freight's", async () => {
+	it("fails closed when the declaration is missing or does not hash to the build's", async () => {
 		const s = setup(CAMPS);
-		const freight = s.addFreight(
-			"f1",
-			"oci://registry.example/app@sha256:aaaa",
-		);
+		const build = s.addBuild("f1", "oci://registry.example/app@sha256:aaaa");
 		s.declarations.set(
 			"f1",
 			parseManifest(RAW("oci://registry.example/app@sha256:tampered")),
 		);
 		const mismatch = await s.resolver.resolve(
-			{ freight, campId: camp("us-1"), intent: "promote" },
+			{ build, campId: camp("us-1"), intent: "promote" },
 			context(() => T0),
 		);
 		expect(mismatch.ok).toBe(false);
@@ -269,14 +263,14 @@ describe("planning resolver (planning.ts)", () => {
 			);
 		s.declarations.delete("f1");
 		const missing = await s.resolver.resolve(
-			{ freight, campId: camp("us-1"), intent: "promote" },
+			{ build, campId: camp("us-1"), intent: "promote" },
 			context(() => T0),
 		);
 		expect(missing.ok).toBe(false);
 		if (missing.ok) throw new Error("expected a missing-declaration refusal");
 		expect(missing.reasons[0]?.code).toBe(PLANNING_REASON.declarationMissing);
 		const unknown = await s.resolver.resolve(
-			{ freight, campId: camp("mars-1"), intent: "promote" },
+			{ build, campId: camp("mars-1"), intent: "promote" },
 			context(() => T0),
 		);
 		expect(unknown.ok).toBe(false);
@@ -286,12 +280,9 @@ describe("planning resolver (planning.ts)", () => {
 
 	it("refuses a Camp Matching cannot satisfy", async () => {
 		const s = setup({ "ap-1": pinned("prod-ap", "gamma") });
-		const freight = s.addFreight(
-			"f1",
-			"oci://registry.example/app@sha256:aaaa",
-		);
+		const build = s.addBuild("f1", "oci://registry.example/app@sha256:aaaa");
 		const result = await s.resolver.resolve(
-			{ freight, campId: camp("ap-1"), intent: "promote" },
+			{ build, campId: camp("ap-1"), intent: "promote" },
 			context(() => T0),
 		);
 		expect(result.ok).toBe(false);
@@ -301,12 +292,9 @@ describe("planning resolver (planning.ts)", () => {
 
 	it("plans a preview Camp with its source Camp's inputs", async () => {
 		const s = setup(CAMPS);
-		const freight = s.addFreight(
-			"f1",
-			"oci://registry.example/app@sha256:aaaa",
-		);
+		const build = s.addBuild("f1", "oci://registry.example/app@sha256:aaaa");
 		const base = await s.resolver.resolve(
-			{ freight, campId: camp("us-1"), intent: "promote" },
+			{ build, campId: camp("us-1"), intent: "promote" },
 			context(() => T0),
 		);
 		if (!base.ok) throw new Error("expected plan");
@@ -314,7 +302,7 @@ describe("planning resolver (planning.ts)", () => {
 		const preview = previewCampIdFor(TENANT, "us-1", "pr-7");
 		const result = await s.resolver.resolve(
 			{
-				freight,
+				build,
 				campId: preview,
 				intent: "preview",
 				sourceCampId: camp("us-1"),
@@ -329,18 +317,15 @@ describe("planning resolver (planning.ts)", () => {
 
 	it("down removes everything; depart keeps data resources (ORPHAN_DATA)", async () => {
 		const s = setup(CAMPS);
-		const freight = s.addFreight(
-			"f1",
-			"oci://registry.example/app@sha256:aaaa",
-		);
+		const build = s.addBuild("f1", "oci://registry.example/app@sha256:aaaa");
 		const first = await s.resolver.resolve(
-			{ freight, campId: camp("us-1"), intent: "promote" },
+			{ build, campId: camp("us-1"), intent: "promote" },
 			context(() => T0),
 		);
 		if (!first.ok) throw new Error("expected plan");
 		s.desired.seed("us-1", "f1", first.value.resolved);
 		const down = await s.resolver.resolve(
-			{ freight, campId: camp("us-1"), intent: "down" },
+			{ build, campId: camp("us-1"), intent: "down" },
 			context(() => T0),
 		);
 		expect(
@@ -350,7 +335,7 @@ describe("planning resolver (planning.ts)", () => {
 			["sessions", ChangeKind.REMOVE],
 		]);
 		const depart = await s.resolver.resolve(
-			{ freight, campId: camp("us-1"), intent: "depart" },
+			{ build, campId: camp("us-1"), intent: "depart" },
 			context(() => T0),
 		);
 		expect(

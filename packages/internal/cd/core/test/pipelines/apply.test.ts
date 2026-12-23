@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
 	AutoPromotion,
 	Availability,
+	BuildSubject,
 	CampManagement,
-	FreightSubject,
 	HookKind,
 	HookPoint,
 	PolicyMode,
@@ -68,7 +68,7 @@ describe("apply", () => {
 			expect(first.value).toMatchObject({
 				schemaVersion: "hobo.cd.pipeline/v1",
 				definedBy: "user:ops@acme",
-				subject: FreightSubject.BINDLE,
+				subject: BuildSubject.BINDLE,
 			});
 		expect(h.store.events(CD_EVENTS.PipelineApplied)).toHaveLength(1);
 		expect((await h.controller.get("shop"))?.nodes.map((n) => n.name)).toEqual([
@@ -134,7 +134,7 @@ describe("apply", () => {
 		);
 	});
 
-	it("accepts origin pseudo-sources for pushed Freight", async () => {
+	it("accepts origin pseudo-sources for pushed builds", async () => {
 		const h = harness();
 		const result = await h.controller.apply(
 			pipeline("shop", [
@@ -344,7 +344,7 @@ describe("apply: policy delivery (D24)", () => {
 	function rail(nodes: Parameters<typeof pipeline>[1]) {
 		return pipeline("baseline", nodes, {
 			bindle: "rail-baseline",
-			subject: FreightSubject.RAIL,
+			subject: BuildSubject.RAIL,
 		});
 	}
 

@@ -1,6 +1,6 @@
 {
   "promoted": {
-    "rolloutId": "rollout-da6857c48bd7d5f3422da6647dde07d8",
+    "rolloutId": "rollout-af7b68b1bdc12f665d0c8e096587b01e",
     "status": "promoted",
     "events": [
       {
@@ -9,7 +9,7 @@
         "seq": 1,
         "data": {
           "plan": {
-            "rolloutId": "rollout-da6857c48bd7d5f3422da6647dde07d8",
+            "rolloutId": "rollout-af7b68b1bdc12f665d0c8e096587b01e",
             "promotionId": "promo-1",
             "strategy": "ROLLOUT_STRATEGY_CANARY",
             "stagePercents": [
@@ -38,7 +38,7 @@
               "failOnNoData": true
             }
           },
-          "freightId": "freight-1",
+          "buildId": "build-1",
           "windows": [
             "prod"
           ],
@@ -64,7 +64,7 @@
           "stageIndex": 0,
           "phase": "stage",
           "percent": 5,
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p5",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p5",
           "at": "2026-11-12T12:00:00.000Z"
         }
       },
@@ -76,7 +76,7 @@
           "campId": "prod-a",
           "stageIndex": 0,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p5",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p5",
           "realized": "full",
           "notes": [],
           "at": "2026-11-12T12:00:00.000Z"
@@ -90,7 +90,7 @@
           "campId": "prod-a",
           "stageIndex": 0,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p5",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p5",
           "at": "2026-11-12T12:00:00.000Z"
         }
       },
@@ -138,7 +138,7 @@
           "stageIndex": 1,
           "phase": "stage",
           "percent": 25,
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p25",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p25",
           "at": "2026-11-12T12:00:00.000Z"
         }
       },
@@ -150,7 +150,7 @@
           "campId": "prod-a",
           "stageIndex": 1,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p25",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p25",
           "realized": "full",
           "notes": [],
           "at": "2026-11-12T12:00:00.000Z"
@@ -164,7 +164,7 @@
           "campId": "prod-a",
           "stageIndex": 1,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p25",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p25",
           "at": "2026-11-12T12:00:00.000Z"
         }
       },
@@ -212,7 +212,7 @@
           "stageIndex": 2,
           "phase": "stage",
           "percent": 50,
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p50",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p50",
           "at": "2026-11-12T12:00:00.000Z"
         }
       },
@@ -224,7 +224,7 @@
           "campId": "prod-a",
           "stageIndex": 2,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p50",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p50",
           "realized": "full",
           "notes": [],
           "at": "2026-11-12T12:00:00.000Z"
@@ -238,7 +238,7 @@
           "campId": "prod-a",
           "stageIndex": 2,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p50",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p50",
           "at": "2026-11-12T12:00:00.000Z"
         }
       },
@@ -286,7 +286,7 @@
           "stageIndex": 3,
           "phase": "stage",
           "percent": 100,
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p100",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p100",
           "at": "2026-11-12T12:00:00.000Z"
         }
       },
@@ -298,7 +298,7 @@
           "campId": "prod-a",
           "stageIndex": 3,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p100",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p100",
           "realized": "full",
           "notes": [],
           "at": "2026-11-12T12:00:00.000Z"
@@ -312,7 +312,7 @@
           "campId": "prod-a",
           "stageIndex": 3,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p100",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p100",
           "at": "2026-11-12T12:00:00.000Z"
         }
       },
@@ -368,7 +368,7 @@
         "data": {
           "command": "start",
           "plan": {
-            "rolloutId": "rollout-da6857c48bd7d5f3422da6647dde07d8",
+            "rolloutId": "rollout-af7b68b1bdc12f665d0c8e096587b01e",
             "promotionId": "promo-1",
             "strategy": "ROLLOUT_STRATEGY_CANARY",
             "stagePercents": [
@@ -447,7 +447,7 @@
     ]
   },
   "rolled-back": {
-    "rolloutId": "rollout-da6857c48bd7d5f3422da6647dde07d8",
+    "rolloutId": "rollout-af7b68b1bdc12f665d0c8e096587b01e",
     "status": "rolled-back",
     "events": [
       {
@@ -456,7 +456,7 @@
         "seq": 1,
         "data": {
           "plan": {
-            "rolloutId": "rollout-da6857c48bd7d5f3422da6647dde07d8",
+            "rolloutId": "rollout-af7b68b1bdc12f665d0c8e096587b01e",
             "promotionId": "promo-1",
             "strategy": "ROLLOUT_STRATEGY_CANARY",
             "stagePercents": [
@@ -485,7 +485,7 @@
               "failOnNoData": true
             }
           },
-          "freightId": "freight-1",
+          "buildId": "build-1",
           "windows": [
             "prod"
           ],
@@ -511,7 +511,7 @@
           "stageIndex": 0,
           "phase": "stage",
           "percent": 5,
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p5",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p5",
           "at": "2026-11-12T12:00:00.000Z"
         }
       },
@@ -523,7 +523,7 @@
           "campId": "prod-a",
           "stageIndex": 0,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p5",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p5",
           "realized": "full",
           "notes": [],
           "at": "2026-11-12T12:00:00.000Z"
@@ -537,7 +537,7 @@
           "campId": "prod-a",
           "stageIndex": 0,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p5",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p5",
           "at": "2026-11-12T12:00:00.000Z"
         }
       },
@@ -585,7 +585,7 @@
           "stageIndex": 1,
           "phase": "stage",
           "percent": 25,
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p25",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p25",
           "at": "2026-11-12T12:00:00.000Z"
         }
       },
@@ -597,7 +597,7 @@
           "campId": "prod-a",
           "stageIndex": 1,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p25",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p25",
           "realized": "full",
           "notes": [],
           "at": "2026-11-12T12:00:00.000Z"
@@ -611,7 +611,7 @@
           "campId": "prod-a",
           "stageIndex": 1,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p25",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p25",
           "at": "2026-11-12T12:00:00.000Z"
         }
       },
@@ -663,7 +663,7 @@
           "stageIndex": -1,
           "phase": "rollback",
           "percent": 0,
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p0",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p0",
           "at": "2026-11-12T12:00:00.000Z"
         }
       },
@@ -675,7 +675,7 @@
           "campId": "prod-a",
           "stageIndex": -1,
           "phase": "rollback",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p0",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p0",
           "realized": "full",
           "notes": [],
           "at": "2026-11-12T12:00:00.000Z"
@@ -689,7 +689,7 @@
           "campId": "prod-a",
           "stageIndex": -1,
           "phase": "rollback",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p0",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p0",
           "at": "2026-11-12T12:00:00.000Z"
         }
       },
@@ -699,7 +699,7 @@
         "seq": 18,
         "data": {
           "campId": "prod-a",
-          "deltaId": "delta-rollback-ad8c8721887c3ac49e5c4646",
+          "deltaId": "delta-rollback-dff0ae1c8604f16a57f8e74e",
           "why": "rollback",
           "at": "2026-11-12T12:00:00.000Z"
         }
@@ -719,9 +719,9 @@
             },
             {
               "code": "rollback-delta-opened",
-              "message": "rollback Delta delta-rollback-ad8c8721887c3ac49e5c4646 to the predecessor Set of Camp prod-a",
+              "message": "rollback Delta delta-rollback-dff0ae1c8604f16a57f8e74e to the predecessor Set of Camp prod-a",
               "remediation": "A rollback Delta to the predecessor Set is open; the promotion gate applies it through the reconciler (I7).",
-              "subject": "delta-rollback-ad8c8721887c3ac49e5c4646"
+              "subject": "delta-rollback-dff0ae1c8604f16a57f8e74e"
             }
           ],
           "at": "2026-11-12T12:00:00.000Z"
@@ -734,7 +734,7 @@
         "data": {
           "command": "start",
           "plan": {
-            "rolloutId": "rollout-da6857c48bd7d5f3422da6647dde07d8",
+            "rolloutId": "rollout-af7b68b1bdc12f665d0c8e096587b01e",
             "promotionId": "promo-1",
             "strategy": "ROLLOUT_STRATEGY_CANARY",
             "stagePercents": [
@@ -801,7 +801,7 @@
     ]
   },
   "held-then-promoted": {
-    "rolloutId": "rollout-da6857c48bd7d5f3422da6647dde07d8",
+    "rolloutId": "rollout-af7b68b1bdc12f665d0c8e096587b01e",
     "status": "promoted",
     "events": [
       {
@@ -810,7 +810,7 @@
         "seq": 1,
         "data": {
           "plan": {
-            "rolloutId": "rollout-da6857c48bd7d5f3422da6647dde07d8",
+            "rolloutId": "rollout-af7b68b1bdc12f665d0c8e096587b01e",
             "promotionId": "promo-1",
             "strategy": "ROLLOUT_STRATEGY_CANARY",
             "stagePercents": [
@@ -839,7 +839,7 @@
               "failOnNoData": true
             }
           },
-          "freightId": "freight-1",
+          "buildId": "build-1",
           "windows": [
             "prod"
           ],
@@ -887,7 +887,7 @@
           "stageIndex": 0,
           "phase": "stage",
           "percent": 5,
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p5",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p5",
           "at": "2026-11-12T12:01:00.000Z"
         }
       },
@@ -899,7 +899,7 @@
           "campId": "prod-a",
           "stageIndex": 0,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p5",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p5",
           "realized": "full",
           "notes": [],
           "at": "2026-11-12T12:01:00.000Z"
@@ -913,7 +913,7 @@
           "campId": "prod-a",
           "stageIndex": 0,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p5",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p5",
           "at": "2026-11-12T12:01:00.000Z"
         }
       },
@@ -961,7 +961,7 @@
           "stageIndex": 1,
           "phase": "stage",
           "percent": 25,
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p25",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p25",
           "at": "2026-11-12T12:01:00.000Z"
         }
       },
@@ -973,7 +973,7 @@
           "campId": "prod-a",
           "stageIndex": 1,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p25",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p25",
           "realized": "full",
           "notes": [],
           "at": "2026-11-12T12:01:00.000Z"
@@ -987,7 +987,7 @@
           "campId": "prod-a",
           "stageIndex": 1,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p25",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p25",
           "at": "2026-11-12T12:01:00.000Z"
         }
       },
@@ -1035,7 +1035,7 @@
           "stageIndex": 2,
           "phase": "stage",
           "percent": 50,
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p50",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p50",
           "at": "2026-11-12T12:01:00.000Z"
         }
       },
@@ -1047,7 +1047,7 @@
           "campId": "prod-a",
           "stageIndex": 2,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p50",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p50",
           "realized": "full",
           "notes": [],
           "at": "2026-11-12T12:01:00.000Z"
@@ -1061,7 +1061,7 @@
           "campId": "prod-a",
           "stageIndex": 2,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p50",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p50",
           "at": "2026-11-12T12:01:00.000Z"
         }
       },
@@ -1109,7 +1109,7 @@
           "stageIndex": 3,
           "phase": "stage",
           "percent": 100,
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p100",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p100",
           "at": "2026-11-12T12:01:00.000Z"
         }
       },
@@ -1121,7 +1121,7 @@
           "campId": "prod-a",
           "stageIndex": 3,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p100",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p100",
           "realized": "full",
           "notes": [],
           "at": "2026-11-12T12:01:00.000Z"
@@ -1135,7 +1135,7 @@
           "campId": "prod-a",
           "stageIndex": 3,
           "phase": "stage",
-          "planId": "rollout-da6857c48bd7d5f3422da6647dde07d8:prod-a:p100",
+          "planId": "rollout-af7b68b1bdc12f665d0c8e096587b01e:prod-a:p100",
           "at": "2026-11-12T12:01:00.000Z"
         }
       },
@@ -1191,7 +1191,7 @@
         "data": {
           "command": "start",
           "plan": {
-            "rolloutId": "rollout-da6857c48bd7d5f3422da6647dde07d8",
+            "rolloutId": "rollout-af7b68b1bdc12f665d0c8e096587b01e",
             "promotionId": "promo-1",
             "strategy": "ROLLOUT_STRATEGY_CANARY",
             "stagePercents": [

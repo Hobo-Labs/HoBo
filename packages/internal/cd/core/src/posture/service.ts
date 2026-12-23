@@ -604,7 +604,7 @@ export function createPostureService(
 			deltaId,
 			campId,
 			baseSetId: set.setId,
-			freightId: set.freightId,
+			buildId: set.buildId,
 			changes,
 			openedBy: principalName(ctx.principal),
 			proposal: decision.value.proposalOnly,

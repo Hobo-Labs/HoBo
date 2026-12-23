@@ -5,7 +5,7 @@ import {
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
-} from "../freight/json.js";
+} from "../builds/json.js";
 import type { CdBase, CdContext, Digest } from "../ports.js";
 import { previewCampIdFor } from "./ids.js";
 import { digestOf, toJsonValue } from "./journal.js";
@@ -31,7 +31,7 @@ export type PreviewLease = PreviewHead &
 		configDigest: Digest;
 		settingsDigest: Digest;
 		existingId: Digest | "";
-		freightId: string;
+		buildId: string;
 		expiresAt: number;
 		ttlMs: number;
 		currency: string;
@@ -109,8 +109,8 @@ function validLease(
 		hash(value.configDigest) &&
 		hash(value.settingsDigest) &&
 		(value.existingId === "" || hash(value.existingId)) &&
-		isJsonString(value.freightId) &&
-		/^[A-Za-z0-9._:-]{0,253}$/u.test(value.freightId) &&
+		isJsonString(value.buildId) &&
+		/^[A-Za-z0-9._:-]{0,253}$/u.test(value.buildId) &&
 		amount(value.expiresAt) &&
 		amount(value.ttlMs) &&
 		value.ttlMs !== 0 &&

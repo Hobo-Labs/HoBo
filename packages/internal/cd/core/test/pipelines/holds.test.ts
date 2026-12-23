@@ -2,11 +2,11 @@ import { create, toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
 	AutoPromotion,
+	BuildOrigin,
 	DepartureAction,
 	FanoutRecordSchema,
 	FanoutState,
 	FanoutStatusRecordSchema,
-	FreightOrigin,
 	PlacementDecisionRecordSchema,
 	PromotionRecordSchema,
 	PromotionState,
@@ -21,7 +21,7 @@ import { harness, node, pipeline } from "./harness.js";
 async function seedManualFanout(
 	h: ReturnType<typeof harness>,
 	fanoutId: string,
-	freightId: string,
+	buildId: string,
 ): Promise<void> {
 	await h.store.seed(
 		CD_STREAMS.fanout(fanoutId),
@@ -30,7 +30,7 @@ async function seedManualFanout(
 			fanoutId,
 			pipeline: "shop",
 			node: "dev",
-			freightId,
+			buildId,
 			decision: create(PlacementDecisionRecordSchema),
 			fanout: create(FanoutRecordSchema),
 			departure: DepartureAction.UNSPECIFIED,
@@ -47,7 +47,7 @@ async function seedManualFanout(
 async function seedFanoutCompleted(
 	h: ReturnType<typeof harness>,
 	fanoutId: string,
-	freightId: string,
+	buildId: string,
 ): Promise<void> {
 	await h.store.seed(
 		CD_STREAMS.fanout(fanoutId),
@@ -60,7 +60,7 @@ async function seedFanoutCompleted(
 				fanoutId,
 				pipeline: "shop",
 				node: "dev",
-				freightId,
+				buildId,
 				state: FanoutState.COMPLETED,
 			}),
 		}),
@@ -85,7 +85,7 @@ describe("auto-promotion holds", () => {
 		h.ledger.add("f2", T0 - HOUR);
 		await h.promotions.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "manual-f1",
 				pipeline: "shop",
@@ -96,10 +96,10 @@ describe("auto-promotion holds", () => {
 		await h.promoted("f1", ["dev-1"], "shop", "dev");
 		await h.controller.tick(h.ctx);
 		expect(await h.controller.autoPromotionHolds()).toEqual([]);
-		expect(h.promotions.requests.map((r) => r.freightId)).toContain("f2");
+		expect(h.promotions.requests.map((r) => r.buildId)).toContain("f2");
 	});
 
-	it("does not turn an automatic request into a manual hold when newer Freight arrives", async () => {
+	it("does not turn an automatic request into a manual hold when newer builds arrives", async () => {
 		const h = harness();
 		await h.source("images");
 		await h.controller.apply(
@@ -118,7 +118,7 @@ describe("auto-promotion holds", () => {
 		h.ledger.add("f2", h.c.now());
 		await h.controller.tick(h.ctx);
 		expect(await h.controller.autoPromotionHolds()).toEqual([]);
-		expect(h.promotions.requests.map((r) => r.freightId)).toContain("f2");
+		expect(h.promotions.requests.map((r) => r.buildId)).toContain("f2");
 	});
 
 	it("keeps a manual hold until every target Camp has promoted, including after replay", async () => {
@@ -138,7 +138,7 @@ describe("auto-promotion holds", () => {
 		h.ledger.add("f2", T0 - HOUR);
 		await h.promotions.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1"), camp("staging-1")],
 				idempotencyKey: "manual-f1-all-camps",
 				pipeline: "shop",
@@ -151,11 +151,11 @@ describe("auto-promotion holds", () => {
 		const replayed = h.build();
 		await replayed.tick(h.ctx);
 		expect(await replayed.autoPromotionHolds()).toHaveLength(1);
-		expect(h.promotions.requests.map((r) => r.freightId)).not.toContain("f2");
+		expect(h.promotions.requests.map((r) => r.buildId)).not.toContain("f2");
 		await h.promoted("f1", ["staging-1"], "shop", "dev");
 		await replayed.tick(h.ctx);
 		expect(await replayed.autoPromotionHolds()).toEqual([]);
-		expect(h.promotions.requests.map((r) => r.freightId)).toContain("f2");
+		expect(h.promotions.requests.map((r) => r.buildId)).toContain("f2");
 	});
 
 	it("retains a manual hold even if its key resembles an automatic key", async () => {
@@ -175,7 +175,7 @@ describe("auto-promotion holds", () => {
 		h.ledger.add("f2", T0 - HOUR);
 		await h.promotions.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: pipelineKey("shop", "dev", "f1"),
 				pipeline: "shop",
@@ -185,7 +185,7 @@ describe("auto-promotion holds", () => {
 		);
 		await h.controller.tick(h.ctx);
 		expect(await h.controller.autoPromotionHolds()).toMatchObject([
-			{ pipeline: "shop", node: "dev", freightId: "f1" },
+			{ pipeline: "shop", node: "dev", buildId: "f1" },
 		]);
 	});
 
@@ -207,7 +207,7 @@ describe("auto-promotion holds", () => {
 		h.ledger.qualify("f2", "dev-1", "shop", "dev", T0 - MINUTE);
 		await h.promotions.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "manual-match-node",
 				pipeline: "shop",
@@ -217,7 +217,7 @@ describe("auto-promotion holds", () => {
 		);
 		await h.controller.tick(h.ctx);
 		expect(await h.controller.autoPromotionHolds()).toMatchObject([
-			{ pipeline: "shop", node: "dev", freightId: "f1" },
+			{ pipeline: "shop", node: "dev", buildId: "f1" },
 		]);
 	});
 
@@ -244,7 +244,7 @@ describe("auto-promotion holds", () => {
 				fanoutId,
 				pipeline: "shop",
 				node: "dev",
-				freightId: "f1",
+				buildId: "f1",
 				decision: create(PlacementDecisionRecordSchema),
 				fanout: create(FanoutRecordSchema),
 				departure: DepartureAction.UNSPECIFIED,
@@ -271,14 +271,14 @@ describe("auto-promotion holds", () => {
 					fanoutId,
 					pipeline: "shop",
 					node: "dev",
-					freightId: "f1",
+					buildId: "f1",
 					state: FanoutState.COMPLETED,
 				}),
 			}),
 		);
 		await replayed.tick(h.ctx);
 		expect(await replayed.autoPromotionHolds()).toEqual([]);
-		expect(h.promotions.requests.map((r) => r.freightId)).toContain("f2");
+		expect(h.promotions.requests.map((r) => r.buildId)).toContain("f2");
 	});
 
 	it("clears a manual fan-out hold when the fan-out halts, rolls back, or is superseded, including after replay", async () => {
@@ -316,7 +316,7 @@ describe("auto-promotion holds", () => {
 				fanoutId,
 				pipeline: "shop",
 				node: "dev",
-				freightId: "f1",
+				buildId: "f1",
 				state: terminal.state,
 			});
 			await h.store.seed(
@@ -326,7 +326,7 @@ describe("auto-promotion holds", () => {
 					fanoutId,
 					pipeline: "shop",
 					node: "dev",
-					freightId: "f1",
+					buildId: "f1",
 					decision: create(PlacementDecisionRecordSchema),
 					fanout: create(FanoutRecordSchema),
 					departure: DepartureAction.UNSPECIFIED,
@@ -348,7 +348,7 @@ describe("auto-promotion holds", () => {
 							reason: create(ReasonRecordSchema, {
 								code: "fanout-halted",
 								message: "canary failed",
-								remediation: "roll back or promote newer Freight",
+								remediation: "roll back or promote newer builds",
 							}),
 							atMs: T0,
 							status,
@@ -362,7 +362,7 @@ describe("auto-promotion holds", () => {
 			await h.store.seed(CD_STREAMS.fanout(fanoutId), terminal.type, body);
 			await replayed.tick(h.ctx);
 			expect(await replayed.autoPromotionHolds()).toEqual([]);
-			expect(h.promotions.requests.map((r) => r.freightId)).toContain("f2");
+			expect(h.promotions.requests.map((r) => r.buildId)).toContain("f2");
 			const again = h.build();
 			await again.tick(h.ctx);
 			expect(await again.autoPromotionHolds()).toEqual([]);
@@ -390,19 +390,19 @@ describe("auto-promotion holds", () => {
 		const replayed = h.build();
 		await replayed.tick(h.ctx);
 		expect(await replayed.autoPromotionHolds()).toMatchObject([
-			{ pipeline: "shop", node: "dev", freightId: "f1" },
+			{ pipeline: "shop", node: "dev", buildId: "f1" },
 		]);
-		expect(h.promotions.requests.map((r) => r.freightId)).not.toContain("f3");
+		expect(h.promotions.requests.map((r) => r.buildId)).not.toContain("f3");
 		await seedFanoutCompleted(h, "manual-fanout-f1", "f1");
 		await replayed.tick(h.ctx);
 		expect(await replayed.autoPromotionHolds()).toMatchObject([
-			{ freightId: "f2" },
+			{ buildId: "f2" },
 		]);
-		expect(h.promotions.requests.map((r) => r.freightId)).not.toContain("f3");
+		expect(h.promotions.requests.map((r) => r.buildId)).not.toContain("f3");
 		await seedFanoutCompleted(h, "manual-fanout-f2", "f2");
 		await replayed.tick(h.ctx);
 		expect(await replayed.autoPromotionHolds()).toEqual([]);
-		expect(h.promotions.requests.map((r) => r.freightId)).toContain("f3");
+		expect(h.promotions.requests.map((r) => r.buildId)).toContain("f3");
 		const again = h.build();
 		await again.tick(h.ctx);
 		expect(await again.autoPromotionHolds()).toEqual([]);
@@ -424,12 +424,12 @@ describe("auto-promotion holds", () => {
 		h.ledger.add("f1", T0 - 3 * HOUR);
 		h.ledger.add("f2", T0 - 2 * HOUR);
 		h.ledger.add("f3", T0 - HOUR);
-		for (const freightId of ["f1", "f2"]) {
+		for (const buildId of ["f1", "f2"]) {
 			await h.promotions.promote(
 				{
-					freightId: fid(freightId),
+					buildId: fid(buildId),
 					targets: [camp("dev-1")],
-					idempotencyKey: `manual-${freightId}`,
+					idempotencyKey: `manual-${buildId}`,
 					pipeline: "shop",
 					node: "dev",
 				},
@@ -440,16 +440,16 @@ describe("auto-promotion holds", () => {
 		await h.promoted("f1", ["dev-1"], "shop", "dev");
 		await h.controller.tick(h.ctx);
 		expect(await h.controller.autoPromotionHolds()).toMatchObject([
-			{ freightId: "f2" },
+			{ buildId: "f2" },
 		]);
-		expect(h.promotions.requests.map((r) => r.freightId)).not.toContain("f3");
+		expect(h.promotions.requests.map((r) => r.buildId)).not.toContain("f3");
 		await h.promoted("f2", ["dev-1"], "shop", "dev");
 		await h.controller.tick(h.ctx);
 		expect(await h.controller.autoPromotionHolds()).toEqual([]);
-		expect(h.promotions.requests.map((r) => r.freightId)).toContain("f3");
+		expect(h.promotions.requests.map((r) => r.buildId)).toContain("f3");
 	});
 
-	it("blocks auto-promotion after a manual non-candidate promote until pinned Freight is promoted on the node", async () => {
+	it("blocks auto-promotion after a manual non-candidate promote until pinned builds are promoted on the node", async () => {
 		const h = harness();
 		await h.source("images");
 		await h.controller.apply(
@@ -465,10 +465,10 @@ describe("auto-promotion holds", () => {
 		h.ledger.add("f1", T0 - 2 * HOUR);
 		h.ledger.add("f2", T0 - HOUR);
 		await h.controller.tick(h.ctx);
-		expect(h.promotions.requests.at(-1)?.freightId).toBe("f2");
+		expect(h.promotions.requests.at(-1)?.buildId).toBe("f2");
 		await h.promotions.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "manual-f1",
 				pipeline: "shop",
@@ -482,26 +482,26 @@ describe("auto-promotion holds", () => {
 			{
 				pipeline: "shop",
 				node: "dev",
-				freightId: "f1",
+				buildId: "f1",
 				heldAtMs: T0,
 			},
 		]);
 		const returnedHold = holds[0];
 		if (!returnedHold) throw new Error("missing manual hold");
-		Reflect.set(returnedHold, "freightId", "changed");
-		expect((await h.controller.autoPromotionHolds())[0]?.freightId).toBe("f1");
+		Reflect.set(returnedHold, "buildId", "changed");
+		expect((await h.controller.autoPromotionHolds())[0]?.buildId).toBe("f1");
 		expect(h.telemetry.named(PIPELINE_METRIC.autoPromotionHeld)).toHaveLength(
 			1,
 		);
 		h.c.advance(MINUTE);
 		h.ledger.add("f3", h.c.now());
 		await h.controller.tick(h.ctx);
-		expect(h.promotions.requests.map((r) => r.freightId)).not.toContain("f3");
+		expect(h.promotions.requests.map((r) => r.buildId)).not.toContain("f3");
 		await h.promoted("f1", ["dev-1"], "shop", "dev");
 		expect(await h.controller.autoPromotionHolds()).toEqual([]);
 		h.c.advance(MINUTE);
 		await h.controller.tick(h.ctx);
-		expect(h.promotions.requests.map((r) => r.freightId)).toContain("f3");
+		expect(h.promotions.requests.map((r) => r.buildId)).toContain("f3");
 	});
 
 	it("clears a manual hold when the promotion fails or is superseded, including after replay", async () => {
@@ -536,7 +536,7 @@ describe("auto-promotion holds", () => {
 			h.ledger.add("f2", T0 - HOUR);
 			await h.promotions.promote(
 				{
-					freightId: fid("f1"),
+					buildId: fid("f1"),
 					targets: [camp("dev-1")],
 					idempotencyKey: "manual-f1",
 					pipeline: "shop",
@@ -555,7 +555,7 @@ describe("auto-promotion holds", () => {
 					PromotionRecordSchema,
 					create(PromotionRecordSchema, {
 						promotionId,
-						freightId: "f1",
+						buildId: "f1",
 						targetCampIds: ["dev-1"],
 						pipeline: "shop",
 						node: "dev",
@@ -566,7 +566,7 @@ describe("auto-promotion holds", () => {
 			);
 			await h.controller.tick(h.ctx);
 			expect(await h.controller.autoPromotionHolds()).toEqual([]);
-			expect(h.promotions.requests.map((r) => r.freightId)).toContain("f2");
+			expect(h.promotions.requests.map((r) => r.buildId)).toContain("f2");
 			const replayed = h.build();
 			await replayed.tick(h.ctx);
 			expect(await replayed.autoPromotionHolds()).toEqual([]);
@@ -590,7 +590,7 @@ describe("auto-promotion holds", () => {
 		h.ledger.add("f2", T0 - HOUR);
 		await h.promotions.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "manual-f1",
 				pipeline: "shop",
@@ -600,7 +600,7 @@ describe("auto-promotion holds", () => {
 		);
 		await h.controller.tick(h.ctx);
 		expect(await h.controller.autoPromotionHolds()).toMatchObject([
-			{ freightId: "f1" },
+			{ buildId: "f1" },
 		]);
 		const failedId = h.promotions.records.get("manual-f1")?.promotionId;
 		if (!failedId) throw new Error("missing failed promotion");
@@ -611,7 +611,7 @@ describe("auto-promotion holds", () => {
 				PromotionRecordSchema,
 				create(PromotionRecordSchema, {
 					promotionId: failedId,
-					freightId: "f1",
+					buildId: "f1",
 					targetCampIds: ["dev-1"],
 					pipeline: "shop",
 					node: "dev",
@@ -622,7 +622,7 @@ describe("auto-promotion holds", () => {
 		);
 		await h.promotions.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "manual-f1-retry",
 				pipeline: "shop",
@@ -635,16 +635,16 @@ describe("auto-promotion holds", () => {
 		expect(retryId).not.toBe(failedId);
 		await h.controller.tick(h.ctx);
 		expect(await h.controller.autoPromotionHolds()).toMatchObject([
-			{ freightId: "f1" },
+			{ buildId: "f1" },
 		]);
-		expect(h.promotions.requests.map((r) => r.freightId)).not.toContain("f2");
+		expect(h.promotions.requests.map((r) => r.buildId)).not.toContain("f2");
 		await h.promoted("f1", ["dev-1"], "shop", "dev");
 		expect(h.store.events(CD_EVENTS.EnvPromoted).at(-1)?.data).toMatchObject({
 			promotionId: retryId,
 		});
 		await h.controller.tick(h.ctx);
 		expect(await h.controller.autoPromotionHolds()).toEqual([]);
-		expect(h.promotions.requests.map((r) => r.freightId)).toContain("f2");
+		expect(h.promotions.requests.map((r) => r.buildId)).toContain("f2");
 		const replayed = h.build();
 		await replayed.tick(h.ctx);
 		expect(await replayed.autoPromotionHolds()).toEqual([]);
@@ -673,7 +673,7 @@ describe("promoteByOrigin", () => {
 				PromotionRecordSchema,
 				create(PromotionRecordSchema, {
 					promotionId: "legacy-request",
-					freightId: "f1",
+					buildId: "f1",
 					targetCampIds: ["dev-1"],
 					pipeline: "shop",
 					node: "dev",
@@ -694,7 +694,7 @@ describe("promoteByOrigin", () => {
 		expect(result.ok).toBe(false);
 	});
 
-	it("refuses to reuse a manual key for different Freight", async () => {
+	it("refuses to reuse a manual key for different builds", async () => {
 		const h = harness();
 		await h.source("images-old");
 		await h.source("images-new");
@@ -756,7 +756,7 @@ describe("promoteByOrigin", () => {
 		expect(result.ok).toBe(false);
 	});
 
-	it("does not claim a manual fan-out was requested when that Freight is already running", async () => {
+	it("does not claim a manual fan-out was requested when that build is already running", async () => {
 		const h = harness();
 		h.placement.add("fleet");
 		await h.controller.apply(
@@ -769,7 +769,7 @@ describe("promoteByOrigin", () => {
 			]),
 			h.ctx,
 		);
-		h.ledger.add("f1", T0 - HOUR, { origin: FreightOrigin.MANIFEST });
+		h.ledger.add("f1", T0 - HOUR, { origin: BuildOrigin.MANIFEST });
 		await h.controller.tick(h.ctx);
 		expect(h.fanout.started).toHaveLength(1);
 		const result = await h.controller.promoteByOrigin(
@@ -797,7 +797,7 @@ describe("promoteByOrigin", () => {
 			]),
 			h.ctx,
 		);
-		h.ledger.add("f1", T0 - HOUR, { origin: FreightOrigin.MANIFEST });
+		h.ledger.add("f1", T0 - HOUR, { origin: BuildOrigin.MANIFEST });
 		const request = {
 			pipeline: "shop",
 			node: "fleet",
@@ -809,7 +809,7 @@ describe("promoteByOrigin", () => {
 		const retry = await h.controller.promoteByOrigin(request, h.ctx);
 		expect(retry.ok).toBe(true);
 		if (!retry.ok) return;
-		expect(retry.value.freightId).toBe("f1");
+		expect(retry.value.buildId).toBe("f1");
 		expect(h.fanout.started).toHaveLength(1);
 	});
 
@@ -826,7 +826,7 @@ describe("promoteByOrigin", () => {
 			]),
 			h.ctx,
 		);
-		h.ledger.add("f1", T0 - HOUR, { origin: FreightOrigin.MANIFEST });
+		h.ledger.add("f1", T0 - HOUR, { origin: BuildOrigin.MANIFEST });
 		await h.controller.tick(h.ctx);
 		expect(h.fanout.started).toHaveLength(1);
 		const result = await h.controller.promoteByOrigin(
@@ -854,7 +854,7 @@ describe("promoteByOrigin", () => {
 			]),
 			h.ctx,
 		);
-		h.ledger.add("f1", T0 - HOUR, { origin: FreightOrigin.MANIFEST });
+		h.ledger.add("f1", T0 - HOUR, { origin: BuildOrigin.MANIFEST });
 		h.promotions.refuseNext = true;
 		const result = await h.controller.promoteByOrigin(
 			{
@@ -868,7 +868,7 @@ describe("promoteByOrigin", () => {
 		expect(result.ok).toBe(false);
 	});
 
-	it("requests promotion for the newest Freight matching an origin pseudo-source", async () => {
+	it("requests promotion for the newest build matching an origin pseudo-source", async () => {
 		const h = harness();
 		await h.source("images");
 		await h.controller.apply(
@@ -881,8 +881,8 @@ describe("promoteByOrigin", () => {
 			]),
 			h.ctx,
 		);
-		h.ledger.add("f1", T0 - HOUR, { origin: FreightOrigin.SOURCE_DISCOVERY });
-		h.ledger.add("f2", T0 - MINUTE, { origin: FreightOrigin.MANIFEST });
+		h.ledger.add("f1", T0 - HOUR, { origin: BuildOrigin.SOURCE_DISCOVERY });
+		h.ledger.add("f2", T0 - MINUTE, { origin: BuildOrigin.MANIFEST });
 		const result = await h.controller.promoteByOrigin(
 			{
 				pipeline: "shop",
@@ -894,16 +894,16 @@ describe("promoteByOrigin", () => {
 		);
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
-		expect(result.value.freightId).toBe("f2");
+		expect(result.value.buildId).toBe("f2");
 		expect(h.promotions.requests.at(-1)).toMatchObject({
-			freightId: "f2",
+			buildId: "f2",
 			pipeline: "shop",
 			node: "dev",
 			idempotencyKey: "by-origin-manifest",
 		});
 	});
 
-	it("refuses when no Freight is available for the origin", async () => {
+	it("refuses when no build is available for the origin", async () => {
 		const h = harness();
 		await h.controller.apply(
 			pipeline("shop", [
@@ -915,7 +915,7 @@ describe("promoteByOrigin", () => {
 			]),
 			h.ctx,
 		);
-		h.ledger.add("f1", T0 - HOUR, { origin: FreightOrigin.MANIFEST });
+		h.ledger.add("f1", T0 - HOUR, { origin: BuildOrigin.MANIFEST });
 		const result = await h.controller.promoteByOrigin(
 			{
 				pipeline: "shop",

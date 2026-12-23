@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { compareInstants, instant } from "@hobo/core/order";
-import { releaseId } from "../../freight/release.js";
+import { releaseId } from "../../builds/release.js";
 import type { CdContext } from "../../ports.js";
 import { evaluateReleaseCompatibility } from "../../promotion/release-compatibility.js";
 import {
@@ -216,10 +216,10 @@ export async function review<
 		if (
 			yard &&
 			(yard.campId !== input.target.campId ||
-				!yard.freightId ||
-				yard.freightId !==
+				!yard.buildId ||
+				yard.buildId !==
 					record.bindings.find((binding) => binding.key === input.memberKey)
-						?.freightId ||
+						?.buildId ||
 				(yard.base && yard.base.campId !== yard.campId) ||
 				(yard.base?.setId ?? "none") !== input.predecessorId ||
 				(step.provider.operation === "restore") !== !!yard.restore ||

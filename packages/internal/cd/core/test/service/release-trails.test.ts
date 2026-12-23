@@ -10,10 +10,10 @@ it("replays only scoped Yard decisions, authority and failures and streams no ra
 	const { api, deploy, accessState, ctx, store } = releaseWorld();
 	const ids = await deploy(false, "yard");
 	const promotionId = promotionIdFor(ctx.tenant, ids.planId);
-	const freightId = sha256Digest(Buffer.from("freight"));
+	const buildId = sha256Digest(Buffer.from("build"));
 	const request = {
 		promotionId,
-		freightId,
+		buildId,
 		targetCampIds: ["eu"],
 		idempotencyKey: DRIVER_ONLY_PREFIX + ids.planId,
 		requestedBy: "private-requester",
@@ -34,7 +34,7 @@ it("replays only scoped Yard decisions, authority and failures and streams no ra
 		);
 	const held = {
 		promotionId,
-		freightId,
+		buildId,
 		camp: "eu",
 		migration: sha256Digest(Buffer.from("migration")),
 		state: "data.held",

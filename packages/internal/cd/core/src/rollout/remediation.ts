@@ -44,7 +44,7 @@ type Observation = Readonly<{
 	tenant: string;
 	campId: CampId;
 	setId: string;
-	freightId: string;
+	buildId: string;
 	observer: string;
 	observedAtMs: number;
 	healthy: boolean;
@@ -77,7 +77,7 @@ type Entry = Readonly<{
 	executor: string;
 	verification: string | null;
 	source: string;
-	freight: string;
+	build: string;
 	until: number;
 	gate: string;
 }>;
@@ -165,7 +165,7 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 				executor,
 				verification,
 				source,
-				freight,
+				build,
 				until,
 				gate,
 			} = row.data;
@@ -182,7 +182,7 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 				(verification !== null && !digest(verification)) ||
 				(state === "verified") !== (verification !== null) ||
 				!digest(source) ||
-				!digest(freight) ||
+				!digest(build) ||
 				!digest(gate) ||
 				(state !== "reserved" &&
 					state !== "accepted" &&
@@ -204,7 +204,7 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 						last.fenceFloor !== fenceFloor ||
 						last.executor !== executor ||
 						last.source !== source ||
-						last.freight !== freight)
+						last.build !== build)
 			)
 				throw new RangeError("Invalid remediation history");
 			result.push(
@@ -218,7 +218,7 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 					executor,
 					verification,
 					source,
-					freight,
+					build,
 					until,
 					gate,
 				}),
@@ -293,10 +293,10 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 						old.campId !== campId ||
 						old.environment !== environment ||
 						old.setId !== proposal.predecessor ||
-						!/^sha256:[a-f0-9]{64}$/.test(old.freightId)
+						!/^sha256:[a-f0-9]{64}$/.test(old.buildId)
 					)
 						throw new RangeError("Invalid rollback subject");
-					const freight = hash(old.freightId);
+					const build = hash(old.buildId);
 					function live() {
 						const authority = ports.current(proposal, approval, command);
 						if (!authority)
@@ -358,7 +358,7 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 						executor: hash(first.executor.id),
 						verification: null,
 						source: hash(proposal.current),
-						freight,
+						build,
 						until: first.until,
 						gate: hash(proposal.policyDigest),
 					};
@@ -400,7 +400,7 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 						!result.gateDecisionId ||
 						result.targetCampIds.length !== 1 ||
 						result.targetCampIds[0] !== campId ||
-						hash(result.freightId) !== freight
+						hash(result.buildId) !== build
 					)
 						throw new RangeError("Mismatched reversal");
 					const accepted: Entry = {
@@ -479,7 +479,7 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 				set.origin !== SetOrigin.ROLLBACK ||
 				hash(set.predecessorSetId) !== last.source ||
 				hash(set.gateDecisionId) !== last.gate ||
-				hash(set.freightId) !== last.freight
+				hash(set.buildId) !== last.build
 			)
 				throw new RangeError("Target changed");
 			if (
@@ -490,7 +490,7 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 				app.tenant !== tenant ||
 				app.campId !== campId ||
 				app.setId !== set.setId ||
-				app.freightId !== set.freightId ||
+				app.buildId !== set.buildId ||
 				!app.observer ||
 				app.observer === agent ||
 				app.observer === owner ||
@@ -511,7 +511,7 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 				observed,
 				app.observer,
 				app.observedAtMs,
-				app.freightId,
+				app.buildId,
 			]);
 			await record(
 				{ ...last, state: "verified", atMs: now, verification },

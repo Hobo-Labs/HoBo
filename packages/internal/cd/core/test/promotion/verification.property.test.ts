@@ -26,8 +26,8 @@ describe("CD promotion verification generated properties", () => {
 					h.pipelines.define("shop", [
 						pipelineNode("staging", { campIds: ids }),
 					]);
-					h.freight.add("f0");
-					h.freight.add("f1");
+					h.build.add("f0");
+					h.build.add("f1");
 					h.pipelines.makeAvailable("shop", "staging", "f1");
 					for (const [index, id] of ids.entries()) {
 						h.desired.seed(id, "f0", resolvedFor(id, "alpha", "f0"));
@@ -36,15 +36,15 @@ describe("CD promotion verification generated properties", () => {
 							throw new Error("fixture verdict missing");
 						h.verification.verdictByCamp.set(id, verdict);
 					}
-					const qualify = h.freight.qualify.bind(h.freight);
+					const qualify = h.build.qualify.bind(h.build);
 					const requested: VerificationVerdict[] = [];
-					h.freight.qualify = async (input) => {
+					h.build.qualify = async (input) => {
 						requested.push(input.result.verdict);
 						return qualify(input);
 					};
 					const result = await h.service.promote(
 						{
-							freightId: fid("f1"),
+							buildId: fid("f1"),
 							targets: ids.map(camp),
 							idempotencyKey: "generated-verification",
 							pipeline: "shop",
@@ -65,7 +65,7 @@ describe("CD promotion verification generated properties", () => {
 					} else {
 						expect(result.ok && result.value.state).toBe(PromotionState.FAILED);
 						for (const id of ids)
-							expect((await h.desired.current(camp(id)))?.freightId).toBe("f0");
+							expect((await h.desired.current(camp(id)))?.buildId).toBe("f0");
 					}
 				},
 			),

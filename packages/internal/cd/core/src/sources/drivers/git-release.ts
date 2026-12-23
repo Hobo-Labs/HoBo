@@ -8,7 +8,7 @@ import {
 } from "../../_generated/cd_pb.js";
 import { checkEntry } from "../../_generated/cue/release/parse.js";
 import { checkSourceLocator } from "../../_generated/cue/unnamed/parse.js";
-import { parseRelease, releaseId } from "../../freight/release.js";
+import { parseRelease, releaseId } from "../../builds/release.js";
 import {
 	type NormalizedApplicationRelease,
 	normalizeApplicationRelease,

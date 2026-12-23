@@ -6,8 +6,8 @@ import { PersistenceUnavailableError } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
 	ArtifactKind,
-	FreightManifestRecordSchema,
-	FreightRecordSchema,
+	BuildManifestRecordSchema,
+	BuildRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import type { FeedRequest } from "../../src/ports.js";
@@ -20,12 +20,12 @@ import { releaseRolloutStream } from "../../src/rollout/release-controller.js";
 import { CD_API_METRICS, createCdControlApi } from "../../src/service/index.js";
 import { get, json, setupApi, text } from "./harness.js";
 import { releaseWorld } from "./release-world.js";
-import { FREIGHT_ID, RAIL_DIGEST } from "./state.js";
+import { BUILD_ID, RAIL_DIGEST } from "./state.js";
 
 const signal = () => new AbortController().signal;
 
 describe("CD read API — routes", () => {
-	it("GET /v1/cd/pipelines/{name}: graph with per-node current Freight and availability", async () => {
+	it("GET /v1/cd/pipelines/{name}: graph with per-node current build and availability", async () => {
 		const { api } = setupApi();
 		const res = await api.handle(get("/v1/cd/pipelines/shop"), signal());
 		expect(res.status).toBe(200);
@@ -36,19 +36,19 @@ describe("CD read API — routes", () => {
 		const [staging, prod] = body.value.nodes;
 		expect(staging).toMatchObject({
 			name: "staging",
-			camps: [{ campId: "stg-1", freightId: FREIGHT_ID, setId: "set-1" }],
+			camps: [{ campId: "stg-1", buildId: BUILD_ID, setId: "set-1" }],
 		});
 		expect(staging.edges).toEqual({ fromSources: ["shop-oci"], fromNodes: [] });
 		expect(prod.placement).toBe("eu-fleet");
 		expect(prod.camps).toEqual([
-			{ campId: "eu-1", freightId: FREIGHT_ID, setId: "set-2" },
+			{ campId: "eu-1", buildId: BUILD_ID, setId: "set-2" },
 		]);
 		expect(prod.qualified).toEqual({
 			campIds: ["eu-1"],
-			freightId: FREIGHT_ID,
+			buildId: BUILD_ID,
 		});
 		expect(prod.available[0]).toMatchObject({
-			freightId: FREIGHT_ID,
+			buildId: BUILD_ID,
 			via: ["staging"],
 		});
 	});
@@ -65,15 +65,15 @@ describe("CD read API — routes", () => {
 		expect(body.reasons?.[0].remediation).not.toBe("");
 	});
 
-	it("GET /v1/cd/freight/{id}: timeline across Camps, in time order", async () => {
+	it("GET /v1/cd/builds/{id}: timeline across Camps, in time order", async () => {
 		const { api } = setupApi();
 		const res = await api.handle(
-			get(`/v1/cd/freight/${encodeURIComponent(FREIGHT_ID)}`),
+			get(`/v1/cd/builds/${encodeURIComponent(BUILD_ID)}`),
 			signal(),
 		);
 		expect(res.status).toBe(200);
 		const body = await json(res);
-		expect(body.value.freight.alias).toBe("brave-otter");
+		expect(body.value.build.alias).toBe("brave-otter");
 		const kinds = body.value.timeline.map(
 			(e: { kind: string; campId?: string }) => `${e.kind}:${e.campId ?? ""}`,
 		);
@@ -87,19 +87,19 @@ describe("CD read API — routes", () => {
 		expect(body.value.camps).toEqual(["eu-1", "eu-2", "stg-1"]);
 	});
 
-	it("GET /v1/cd/freight/{id} resolves an alias too", async () => {
+	it("GET /v1/cd/builds/{id} resolves an alias too", async () => {
 		const { api, cd } = setupApi();
-		(cd.freight as { getByAlias: (a: string) => Promise<unknown> }).getByAlias =
+		(cd.build as { getByAlias: (a: string) => Promise<unknown> }).getByAlias =
 			async (a: string) =>
-				a === "brave-otter" ? cd.state.freight[0] : undefined;
-		const res = await api.handle(get("/v1/cd/freight/brave-otter"), signal());
+				a === "brave-otter" ? cd.state.build[0] : undefined;
+		const res = await api.handle(get("/v1/cd/builds/brave-otter"), signal());
 		expect(res.status).toBe(200);
 	});
 
 	it("projects cross-class custody without returning locators or actor details", async () => {
 		const { cd, state, store } = setupApi();
-		const base = state.freight[0];
-		if (base === undefined) throw new Error("missing Freight fixture");
+		const base = state.build[0];
+		if (base === undefined) throw new Error("missing builds fixture");
 		const digestOf = (value: string) => `sha256:${value.repeat(64)}`;
 		const bundle = digestOf("1");
 		const wasm = digestOf("2");
@@ -107,7 +107,7 @@ describe("CD read API — routes", () => {
 		const pack = digestOf("4");
 		const evidence = digestOf("5");
 		const replacement = digestOf("6");
-		base.manifest = create(FreightManifestRecordSchema, {
+		base.manifest = create(BuildManifestRecordSchema, {
 			bindle: "shop",
 			artifacts: [
 				{
@@ -135,16 +135,16 @@ describe("CD read API — routes", () => {
 				},
 			],
 		});
-		const next = create(FreightRecordSchema, {
-			freightId: replacement,
+		const next = create(BuildRecordSchema, {
+			buildId: replacement,
 			manifest: {
 				bindle: "shop",
-				labels: { "hobo.cd/replaces-freight": FREIGHT_ID },
+				labels: { "hobo.cd/replaces-build": BUILD_ID },
 			},
 		});
-		state.freight.push(next);
-		cd.freight.list = async (query) =>
-			query?.labels?.["hobo.cd/replaces-freight"] === FREIGHT_ID ? [next] : [];
+		state.build.push(next);
+		cd.build.list = async (query) =>
+			query?.labels?.["hobo.cd/replaces-build"] === BUILD_ID ? [next] : [];
 		const artifacts = {
 			...cd.artifacts,
 			has: async (digest: string) => digest === bundle,
@@ -155,13 +155,13 @@ describe("CD read API — routes", () => {
 			tenant: "t1",
 			now: Date.now,
 		});
-		const path = `/v1/cd/freight/${FREIGHT_ID}/custody`;
+		const path = `/v1/cd/builds/${BUILD_ID}/custody`;
 		store.push(CD_STREAMS.artifact(bundle), CD_EVENTS.ArtifactStored, {
 			backend: "private-bucket",
 		});
 		const response = await api.handle(get(path), signal());
 		const initial = (await json(response)).value;
-		expect(initial.replacementFreightIds).toEqual([replacement]);
+		expect(initial.replacementBuildIds).toEqual([replacement]);
 		expect(initial.artifacts).toEqual([
 			{
 				digest: bundle,
@@ -186,20 +186,20 @@ describe("CD read API — routes", () => {
 			})),
 		]);
 		expect(await text(response)).not.toMatch(/private|service:ci/);
-		store.push(CD_STREAMS.freight(FREIGHT_ID), CD_EVENTS.FreightRetired, {});
+		store.push(CD_STREAMS.build(BUILD_ID), CD_EVENTS.BuildRetired, {});
 		expect(
 			(await json(await api.handle(get(path), signal()))).value.artifacts[0]
 				.disposition,
 		).toBe("expired");
-		store.push(CD_STREAMS.freight(FREIGHT_ID), CD_EVENTS.FreightYanked, {});
+		store.push(CD_STREAMS.build(BUILD_ID), CD_EVENTS.BuildYanked, {});
 		expect(
 			(await json(await api.handle(get(path), signal()))).value.artifacts[0]
 				.disposition,
 		).toBe("withdrawn");
 		const successor = await json(
-			await api.handle(get(`/v1/cd/freight/${replacement}/custody`), signal()),
+			await api.handle(get(`/v1/cd/builds/${replacement}/custody`), signal()),
 		);
-		expect(successor.value.replacesFreightId).toBe(FREIGHT_ID);
+		expect(successor.value.replacesBuildId).toBe(BUILD_ID);
 	});
 
 	it("GET /v1/cd/promotions?camp=: filtered and bounded", async () => {
@@ -631,8 +631,8 @@ describe("CD read API — routes", () => {
 				"/v1/cd/compliance",
 				"/v1/cd/failovers",
 				"/v1/cd/fanouts/{id}",
-				"/v1/cd/freight/{id}",
-				"/v1/cd/freight/{id}/custody",
+				"/v1/cd/builds/{id}",
+				"/v1/cd/builds/{id}/custody",
 				"/v1/cd/openapi.json",
 				"/v1/cd/releases",
 				"/v1/cd/releases/{releaseId}",
@@ -690,7 +690,7 @@ describe("CD read API — routes", () => {
 		const { api, store } = setupApi();
 		store.lose();
 		const res = await api.handle(
-			get(`/v1/cd/freight/${encodeURIComponent(FREIGHT_ID)}`),
+			get(`/v1/cd/builds/${encodeURIComponent(BUILD_ID)}`),
 			signal(),
 		);
 		expect(res.status).toBe(503);
@@ -788,7 +788,7 @@ describe("CD read API — SSE /v1/cd/stream", () => {
 		expect(res.headers["content-type"]).toMatch(/text\/event-stream/);
 		const f = frames(await text(res)).filter((x) => x.event !== "end");
 		expect(f.map((x) => x.event)).toEqual([
-			CD_EVENTS.FreightRecorded,
+			CD_EVENTS.BuildRecorded,
 			CD_EVENTS.CampTainted,
 			CD_EVENTS.FanoutProgressed,
 			CD_EVENTS.FailoverProposed,

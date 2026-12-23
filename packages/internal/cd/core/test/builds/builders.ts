@@ -2,16 +2,16 @@ import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
 	ArtifactRefSchema,
-	type FreightManifestRecord,
-	FreightManifestRecordSchema,
-	FreightSubject,
+	type BuildManifestRecord,
+	BuildManifestRecordSchema,
+	BuildSubject,
 	ProvenanceRefSchema,
 	SourceRefSchema,
 	type VerificationResultRecord,
 	VerificationResultRecordSchema,
 	VerificationVerdict,
 } from "../../src/_generated/cd_pb.js";
-import { FREIGHT_MANIFEST_SCHEMA } from "../../src/events.js";
+import { BUILD_MANIFEST_SCHEMA } from "../../src/events.js";
 import { digestOf } from "./fakes.js";
 
 export function artifact(
@@ -31,10 +31,10 @@ export function artifact(
 }
 
 export function manifest(
-	overrides: Partial<Omit<FreightManifestRecord, "$typeName">> = {},
-): FreightManifestRecord {
-	return create(FreightManifestRecordSchema, {
-		schemaVersion: FREIGHT_MANIFEST_SCHEMA,
+	overrides: Partial<Omit<BuildManifestRecord, "$typeName">> = {},
+): BuildManifestRecord {
+	return create(BuildManifestRecordSchema, {
+		schemaVersion: BUILD_MANIFEST_SCHEMA,
 		bindle: "shop",
 		declarationHash: digestOf("shop-declaration-v1"),
 		artifacts: [artifact("api"), artifact("web")],
@@ -57,20 +57,20 @@ export function manifest(
 			}),
 		],
 		labels: { team: "storefront" },
-		subject: FreightSubject.BINDLE,
+		subject: BuildSubject.BINDLE,
 		...overrides,
 	});
 }
 
 export function verification(
-	freightId: string,
+	buildId: string,
 	campId: string,
 	verdict: VerificationVerdict = VerificationVerdict.PASS,
 	verificationId = `ver-${campId}`,
 ): VerificationResultRecord {
 	return create(VerificationResultRecordSchema, {
 		verificationId,
-		freightId,
+		buildId,
 		campId,
 		verdict,
 		startedAt: "2026-11-12T12:00:00.000Z",

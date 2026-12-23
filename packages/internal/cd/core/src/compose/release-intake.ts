@@ -4,17 +4,17 @@ import { compareInstants, instant } from "@hobo/core/order";
 import {
 	ArtifactKind,
 	ArtifactRefSchema,
-	FreightOrigin,
+	BuildOrigin,
 	ReleaseBindingRecordSchema,
 	type ReleaseRecord,
 } from "../_generated/cd_pb.js";
 import { checkEntry, checkOpaque } from "../_generated/cue/release/parse.js";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
-import { canonicalJson } from "../freight/canonical.js";
-import { objectAt } from "../freight/json.js";
-import { refuse } from "../freight/reasons.js";
-import { parseRelease, releaseId } from "../freight/release.js";
-import type { ReleaseLedger, ReleaseView } from "../freight/release-journal.js";
+import { canonicalJson } from "../builds/canonical.js";
+import { objectAt } from "../builds/json.js";
+import { refuse } from "../builds/reasons.js";
+import { parseRelease, releaseId } from "../builds/release.js";
+import type { ReleaseLedger, ReleaseView } from "../builds/release-journal.js";
 import {
 	DECLARATION_HASH_PARAMETER,
 	publisherPrincipal,
@@ -25,13 +25,13 @@ import {
 	normalizeApplicationRelease,
 } from "../ingest/release-normalization.js";
 import type {
+	BuildLedger,
 	CdAuthorizer,
 	CdBase,
 	CdContext,
 	CiArtifactReader,
 	CiEventReader,
 	Digest,
-	FreightLedger,
 	Outcome,
 	ProvenanceVerifier,
 	TrustedPublisherVerifier,
@@ -69,7 +69,7 @@ export type ApplicationDelivery = Readonly<{
 export type ReleaseIntakeDeps = CdBase &
 	ApplicationReleaseDeps &
 	Readonly<{
-		freight: FreightLedger;
+		build: BuildLedger;
 		releases: ReleaseLedger;
 		publishers: TrustedPublisherVerifier;
 		authorizer: CdAuthorizer;
@@ -175,10 +175,10 @@ function subjectMap(input: ApplicationDelivery, id: string) {
 }
 
 const origins = {
-	ci: FreightOrigin.HOBO_CI,
-	manifest: FreightOrigin.MANIFEST,
-	attestation: FreightOrigin.ATTESTATION,
-	repository: FreightOrigin.SOURCE_DISCOVERY,
+	ci: BuildOrigin.HOBO_CI,
+	manifest: BuildOrigin.MANIFEST,
+	attestation: BuildOrigin.ATTESTATION,
+	repository: BuildOrigin.SOURCE_DISCOVERY,
 } as const;
 
 async function record(
@@ -218,7 +218,7 @@ async function record(
 	const actx = { ...ctx, principal: publisher.value };
 	const authorized = async () => {
 		const decision = await deps.authorizer.authorize(
-			"freight.record",
+			"build.record",
 			{ bindle: release.app, releaseId: id, source: source.kind },
 			actx,
 		);
@@ -360,20 +360,20 @@ async function record(
 			!(await authorized())
 		)
 			return denied();
-		const freight = await deps.freight.record(
+		const build = await deps.build.record(
 			{ manifest: normalized.value.manifest, origin: origins[source.kind] },
 			actx,
 		);
-		if (!freight.ok) return freight;
+		if (!build.ok) return build;
 		if (
-			freight.value.freightId !== normalized.value.freightId ||
+			build.value.buildId !== normalized.value.buildId ||
 			normalized.value.releaseId !== id
 		)
 			return invalid();
 		bindings.push(
 			create(ReleaseBindingRecordSchema, {
 				key: output.key,
-				freightId: freight.value.freightId,
+				buildId: build.value.buildId,
 				evidenceRefs: [evidence],
 			}),
 		);

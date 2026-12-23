@@ -93,11 +93,11 @@ set?: {
 }
 }
 export interface SetRecord {
+buildId?: ("" | Sha256)
 campId: string
 contentHash: Sha256
 createdAt: string
 environment?: string
-freightId?: ("" | Sha256)
 gateDecisionId: string
 origin: SetOrigin
 planHash: Sha256

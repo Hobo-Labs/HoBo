@@ -7,12 +7,12 @@ import type {
 } from "@hobo/core";
 import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest } from "../artifacts/digest.js";
+import { refuse } from "../builds/reasons.js";
 import { isConflict, leaseRunner } from "../fanout/journal.js";
 import type {
 	ReleaseContentGrant,
 	ReleaseContentRequest,
 } from "../feed/release-content.js";
-import { refuse } from "../freight/reasons.js";
 import type { CdContext, Digest, Outcome } from "../ports.js";
 import {
 	digestOf,

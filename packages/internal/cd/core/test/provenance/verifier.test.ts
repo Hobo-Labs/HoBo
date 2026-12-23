@@ -20,7 +20,7 @@ import {
 	type JsonValue,
 	parseJsonText,
 } from "../../src/artifacts/json.js";
-import { freightIdentity } from "../../src/freight/index.js";
+import { buildIdentity } from "../../src/builds/index.js";
 import {
 	createProvenanceVerifier,
 	PROVENANCE_REASON,
@@ -44,7 +44,7 @@ import {
 	ScriptedTransport,
 	TENANT,
 } from "../artifacts/fakes.js";
-import { manifest } from "../freight/builders.js";
+import { manifest } from "../builds/builders.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SIGNED_AT = Date.UTC(2026, 10, 1, 9, 30, 0);
@@ -676,8 +676,8 @@ describe("acquired source assurance", () => {
 		if (!decision.ok || decision.value.level !== "producer-verified")
 			throw new Error("signed fixture refused");
 		const base = manifest({ artifacts: [resolved.artifact], provenance: [] });
-		expect(freightIdentity(base)).toEqual(
-			freightIdentity({ ...base, provenance: [decision.value.provenance] }),
+		expect(buildIdentity(base)).toEqual(
+			buildIdentity({ ...base, provenance: [decision.value.provenance] }),
 		);
 		expect(decision.value.evidenceDigest).toMatch(/^sha256:[a-f0-9]{64}$/);
 		for (const changes of [

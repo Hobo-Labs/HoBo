@@ -7,11 +7,11 @@ export type RetentionKeepReason =
 	| "rollback-depth"
 	| "legal-hold"
 	| "in-flight-promotion"
-	| "approval"
+	| "bypass"
 	| "young";
 
 export type RetentionCandidate = Readonly<{
-	freightId: string;
+	buildId: string;
 	bindle: string;
 	recordedAtMs: number;
 	labels: Readonly<Record<string, string>>;
@@ -19,12 +19,12 @@ export type RetentionCandidate = Readonly<{
 
 export type CampDeployments = Readonly<{
 	campId: string;
-	freightIds: readonly string[];
+	buildIds: readonly string[];
 }>;
 
 export type RetentionPin = Readonly<{
-	freightId: string;
-	reason: "in-flight-promotion" | "approval";
+	buildId: string;
+	reason: "in-flight-promotion" | "bypass";
 }>;
 
 export type RetentionPolicy = Readonly<{
@@ -44,7 +44,7 @@ export type RetentionInput = Readonly<{
 
 export type RetentionPlan = Readonly<{
 	retire: readonly string[];
-	kept: readonly Readonly<{ freightId: string; reason: RetentionKeepReason }>[];
+	kept: readonly Readonly<{ buildId: string; reason: RetentionKeepReason }>[];
 }>;
 
 function underHold(
@@ -69,41 +69,41 @@ export function planRetention(input: RetentionInput): RetentionPlan {
 			? input.policy.keepUnpromotedMs
 			: CD_DEFAULTS.retentionKeepUnpromotedMs;
 	const reasons = new Map<string, RetentionKeepReason>();
-	const mark = (freightId: string, why: RetentionKeepReason) => {
-		if (!reasons.has(freightId)) reasons.set(freightId, why);
+	const mark = (buildId: string, why: RetentionKeepReason) => {
+		if (!reasons.has(buildId)) reasons.set(buildId, why);
 	};
 	for (const camp of input.deployments) {
-		const history = camp.freightIds;
+		const history = camp.buildIds;
 		const current = history.at(-1);
 		if (current) mark(current, "deployed");
 	}
 	for (const camp of input.deployments) {
-		for (const freightId of camp.freightIds.slice(-(keepPerCamp + 1), -1))
-			mark(freightId, "rollback-depth");
+		for (const buildId of camp.buildIds.slice(-(keepPerCamp + 1), -1))
+			mark(buildId, "rollback-depth");
 	}
 	const pins = [...input.pinned].sort((a, b) =>
 		a.reason < b.reason ? 1 : a.reason > b.reason ? -1 : 0,
 	);
-	for (const pin of pins) mark(pin.freightId, pin.reason);
+	for (const pin of pins) mark(pin.buildId, pin.reason);
 
 	const retire: string[] = [];
-	const kept: { freightId: string; reason: RetentionKeepReason }[] = [];
+	const kept: { buildId: string; reason: RetentionKeepReason }[] = [];
 	const ordered = [...input.candidates]
 		.filter(
 			(candidate) =>
 				input.policy.bindle === "" || candidate.bindle === input.policy.bindle,
 		)
 		.sort((a, b) =>
-			a.freightId < b.freightId ? -1 : a.freightId > b.freightId ? 1 : 0,
+			a.buildId < b.buildId ? -1 : a.buildId > b.buildId ? 1 : 0,
 		);
 	for (const candidate of ordered) {
 		if (underHold(candidate.labels, input.policy.legalHoldLabels))
-			mark(candidate.freightId, "legal-hold");
+			mark(candidate.buildId, "legal-hold");
 		if (input.nowMs - candidate.recordedAtMs < keepMs)
-			mark(candidate.freightId, "young");
-		const why = reasons.get(candidate.freightId);
-		if (why) kept.push({ freightId: candidate.freightId, reason: why });
-		else retire.push(candidate.freightId);
+			mark(candidate.buildId, "young");
+		const why = reasons.get(candidate.buildId);
+		if (why) kept.push({ buildId: candidate.buildId, reason: why });
+		else retire.push(candidate.buildId);
 	}
 	return Object.freeze({
 		retire: Object.freeze(retire),

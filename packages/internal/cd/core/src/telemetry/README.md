@@ -7,7 +7,7 @@ Owner: WP19 (ADR-0182: C13, D17). Export: `@hobo/cd-core/telemetry`.
 | File | Role |
 |---|---|
 | `STANDARDS.lock.json` | Pinned OpenTelemetry semantic-conventions release (**v1.41.0**, R8). `semconv.ts` and the test registry snapshot must name the same version. |
-| `semconv.ts` | Attribute keys (`cicd.pipeline.*`, `cicd.pipeline.run.*`, `cicd.pipeline.task.*`, `cicd.pipeline.result`, `deployment.environment.name`, `hobo.freight.id`, `hobo.camp.id`, …), metric names (`cicd.*`, `hobo.cd.*`). Wire contract. |
+| `semconv.ts` | Attribute keys (`cicd.pipeline.*`, `cicd.pipeline.run.*`, `cicd.pipeline.task.*`, `cicd.pipeline.result`, `deployment.environment.name`, `hobo.build.id`, `hobo.camp.id`, …), metric names (`cicd.*`, `hobo.cd.*`). Wire contract. |
 | `spans.ts` | Promotion → spans: a pipeline run `RUN <pipeline>` (SERVER) and one task run `promote <campId>` (INTERNAL, type `deploy`) per target Camp. Plus `cicd.pipeline.run.duration` / `.errors`. |
 | `dora.ts` | DORA four keys and reconcile lag: the pure definitions plus the journal projection. |
 | `fleet.ts` | `hobo.cd.fanout.camps{state}`, `hobo.cd.failover.count{state}`, `hobo.cd.compliance.noncompliant_ratio`, `hobo.cd.policy.shadow_divergence`, `hobo.cd.camp.condition`, `hobo.cd.camp.taint`. |
@@ -21,7 +21,7 @@ Owner: WP19 (ADR-0182: C13, D17). Export: `@hobo/cd-core/telemetry`.
 - **Projection over the event store.** `createDoraProjection` is a
   materialized view: it reads `readAll({ tenant, after: cursor })`, so each
   refresh reads only new events. The cursor is the view's snapshot; the
-  in-memory facts are its read store. It folds `freight.Recorded`,
+  in-memory facts are its read store. It folds `build.Recorded`,
   `env.Promoted`, `env.PromoteRolledBack`, `set.Created` and
   `deployment.Converged` events. Bodies are parsed with the generated
   protobuf schemas (`fromJson`, unknown fields ignored); a body that does not
@@ -74,7 +74,7 @@ Window `(now − windowMs, now]`, optionally filtered by Camp.
 
 - **Deployment**: an `env.Promoted` for a Bindle (Rail promotions excluded).
 - **Deployment frequency**: deployments per day in the window.
-- **Lead time** (p50): `env.Promoted` time − the Freight's `freight.Recorded`.
+- **Lead time** (p50): `env.Promoted` time − the build's `build.Recorded`.
 - **Change failure rate**: deployments followed on the same Camp, before
   its next deployment, by an `env.PromoteRolledBack`, ÷ deployments.
 - **Time to restore** (p50): rollback time − failed deployment time.

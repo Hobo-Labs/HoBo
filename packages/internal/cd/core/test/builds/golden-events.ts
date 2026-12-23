@@ -9,14 +9,14 @@ export const CORPUS: readonly Readonly<{
 	data: JsonObject;
 }>[] = [
 	{
-		type: CD_EVENTS.FreightRecorded,
+		type: CD_EVENTS.BuildRecorded,
 		v: 1,
 		data: {
-			schemaVersion: "hobo.cd.freight/v1",
-			freightId: ID,
+			schemaVersion: "hobo.cd.build/v1",
+			buildId: ID,
 			alias: "juicy-geyser",
 			manifest: {
-				schemaVersion: "hobo.freight-manifest/v1",
+				schemaVersion: "hobo.cd.build-manifest/v1",
 				bindle: "shop",
 				declarationHash:
 					"sha256:e77d7f3dc257d83b08015aa3dfff96a3539291d11e63129fc16a4d0669c33fca",
@@ -31,18 +31,18 @@ export const CORPUS: readonly Readonly<{
 					},
 				],
 				labels: { team: "storefront" },
-				subject: "FREIGHT_SUBJECT_BINDLE",
+				subject: "BUILD_SUBJECT_BINDLE",
 			},
-			origin: "FREIGHT_ORIGIN_MANIFEST",
+			origin: "BUILD_ORIGIN_MANIFEST",
 			recordedBy: "user:ops@acme",
 			recordedAt: "2026-11-12T12:00:00.000Z",
 		},
 	},
 	{
-		type: CD_EVENTS.FreightQualified,
+		type: CD_EVENTS.BuildQualified,
 		v: 1,
 		data: {
-			freightId: ID,
+			buildId: ID,
 			campId: "staging",
 			pipeline: "shop",
 			node: "staging",
@@ -51,10 +51,10 @@ export const CORPUS: readonly Readonly<{
 		},
 	},
 	{
-		type: CD_EVENTS.FreightApproved,
+		type: CD_EVENTS.BuildBypassed,
 		v: 1,
 		data: {
-			freightId: ID,
+			buildId: ID,
 			campId: "prod-eu",
 			approvedBy: "user:lead@acme",
 			reason: "hotfix INC-12",
@@ -64,20 +64,20 @@ export const CORPUS: readonly Readonly<{
 		},
 	},
 	{
-		type: CD_EVENTS.FreightYanked,
+		type: CD_EVENTS.BuildYanked,
 		v: 1,
 		data: {
-			freightId: ID,
+			buildId: ID,
 			reason: "CVE-2026-0001",
 			yankedBy: "user:sec@acme",
 			yankedAt: "2026-11-12T14:00:00.000Z",
 		},
 	},
 	{
-		type: CD_EVENTS.FreightRetired,
+		type: CD_EVENTS.BuildRetired,
 		v: 1,
 		data: {
-			freightId: ID,
+			buildId: ID,
 			reason: "retention",
 			retiredAt: "2026-12-12T14:00:00.000Z",
 		},

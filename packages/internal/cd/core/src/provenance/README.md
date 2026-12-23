@@ -1,6 +1,6 @@
 # `@hobo/cd-core/provenance`: provenance verifier
 
-Verifies in-toto/SLSA provenance for Freight (D3), as a Sigstore bundle or as
+Verifies in-toto/SLSA provenance for builds (D3), as a Sigstore bundle or as
 a HoBo-signed attestation, and returns `ProvenanceRef`s. Work package WP3; the
 artifact store and registry-digest verifier live in
 [`../artifacts`](../artifacts/README.md).
@@ -92,7 +92,7 @@ hobo-jwt`, sorted `subjectDigests`). Metric: `hobo.cd.provenance.verify`
 | Every Sigstore bundle refused after a Sigstore key rotation | `provenance-signature-invalid` | The configured `trustedRoot` predates the new keys. Refresh it (fetch the current `trusted_root.json` through TUF on an operator machine) and redeploy the policy; `"public-good-seed"` only advances with the `sigstore` dependency. |
 | A release suddenly refused as untrusted signer | `provenance-signer-untrusted` | The workflow path or ref changed (for example a tag moved to a branch build). Confirm the change is legitimate, then update the subscription's signer pin. Never widen a pin to a pattern. |
 | `provenance-issuer-untrusted` | — | The certificate came from an OIDC issuer not in `sigstore.issuers` (another CI). Add the issuer only if that CI is yours. |
-| `provenance-statement-invalid` | — | The statement is not in-toto v1 + SLSA provenance v1 with sha256 subjects. npm-style sha512-only provenance cannot back Freight; attest the artifact files with `actions/attest-build-provenance` (sha256). |
-| `provenance-subject-mismatch` | — | The attestation covers different artifacts than the Freight. Re-attest exactly the published artifacts. |
+| `provenance-statement-invalid` | — | The statement is not in-toto v1 + SLSA provenance v1 with sha256 subjects. npm-style sha512-only provenance cannot back builds; attest the artifact files with `actions/attest-build-provenance` (sha256). |
+| `provenance-subject-mismatch` | — | The attestation covers different artifacts than the build. Re-attest exactly the published artifacts. |
 | `provenance-verifier-unconfigured` | — | Add the `sigstore` or `hoboJwt` section to the trust policy. |
 | Service fails to start with `provenance-trust-policy-invalid` | — | The policy JSON is malformed; the error names the field. |

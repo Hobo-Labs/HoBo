@@ -1,33 +1,28 @@
 import { create } from "@bufbuild/protobuf";
 import type { EventPosition, ReadAllOptions } from "@hobo/core";
 import {
-	type FreightApprovedRecord,
-	FreightApprovedRecordSchema,
-	FreightOrigin,
-	type FreightQualifiedRecord,
-	FreightQualifiedRecordSchema,
-	type FreightRecord,
-	FreightRecordSchema,
-	type FreightRetiredRecord,
-	FreightRetiredRecordSchema,
-	type FreightYankedRecord,
-	FreightYankedRecordSchema,
+	type BuildBypassedRecord,
+	BuildBypassedRecordSchema,
+	BuildOrigin,
+	type BuildQualifiedRecord,
+	BuildQualifiedRecordSchema,
+	type BuildRecord,
+	BuildRecordSchema,
+	type BuildRetiredRecord,
+	BuildRetiredRecordSchema,
+	type BuildYankedRecord,
+	BuildYankedRecordSchema,
 	type RetentionPolicyRecord,
 	VerificationVerdict,
 } from "../_generated/cd_pb.js";
-import {
-	CD_DEFAULTS,
-	CD_EVENTS,
-	CD_STREAMS,
-	FREIGHT_SCHEMA,
-} from "../events.js";
+import { BUILD_SCHEMA, CD_DEFAULTS, CD_EVENTS, CD_STREAMS } from "../events.js";
 import type {
 	ArtifactVerifier,
+	BuildLedger,
 	CdAction,
 	CdAuthorizer,
 	CdBase,
 	CdContext,
-	FreightLedger,
 	Outcome,
 	Refusal,
 	TelemetrySink,
@@ -38,11 +33,11 @@ import {
 	emitCounter,
 	iso,
 	principalName,
-	referencedFreightId,
+	referencedBuildId,
 	stringField,
 } from "./journal.js";
-import { freightIdentity, parseFreightManifest } from "./manifest.js";
-import { FREIGHT_REASON, reason, refuse, refuseWith } from "./reasons.js";
+import { buildIdentity, parseBuildManifest } from "./manifest.js";
+import { BUILD_REASON, reason, refuse, refuseWith } from "./reasons.js";
 import {
 	type CampDeployments,
 	planRetention,
@@ -50,29 +45,29 @@ import {
 	type RetentionPin,
 } from "./retention.js";
 
-export const FREIGHT_METRIC = Object.freeze({
-	recorded: "hobo.cd.freight.recorded",
-	refused: "hobo.cd.freight.refused",
-	yanked: "hobo.cd.freight.yanked",
-	qualified: "hobo.cd.freight.qualified",
-	approved: "hobo.cd.freight.approved",
-	retired: "hobo.cd.freight.retired",
-	retentionAborted: "hobo.cd.freight.retention.aborted",
+export const BUILD_METRIC = Object.freeze({
+	recorded: "hobo.cd.build.recorded",
+	refused: "hobo.cd.build.refused",
+	yanked: "hobo.cd.build.yanked",
+	qualified: "hobo.cd.build.qualified",
+	bypassed: "hobo.cd.build.bypassed",
+	retired: "hobo.cd.build.retired",
+	retentionAborted: "hobo.cd.build.retention.aborted",
 } as const);
 
-export type FreightLedgerDeps = CdBase & {
+export type BuildLedgerDeps = CdBase & {
 	readonly artifacts: ArtifactVerifier;
 	readonly telemetry: TelemetrySink;
 	readonly authorizer?: CdAuthorizer;
 };
 
-type FreightState = {
+type BuildState = {
 	seq: number;
-	record?: FreightRecord | undefined;
-	yanked?: FreightYankedRecord | undefined;
-	retired?: FreightRetiredRecord | undefined;
-	qualifications: FreightQualifiedRecord[];
-	approvals: FreightApprovedRecord[];
+	record?: BuildRecord | undefined;
+	yanked?: BuildYankedRecord | undefined;
+	retired?: BuildRetiredRecord | undefined;
+	qualifications: BuildQualifiedRecord[];
+	bypasses: BuildBypassedRecord[];
 	unreadable: boolean;
 };
 
@@ -87,8 +82,8 @@ const CAS_ATTEMPTS = 3;
 
 class RetentionAborted extends Error {}
 
-export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
-	const index = new Map<string, FreightRecord>();
+export function createBuildLedger(deps: BuildLedgerDeps): BuildLedger {
+	const index = new Map<string, BuildRecord>();
 	let indexedTo: EventPosition | undefined;
 
 	function emit(
@@ -98,7 +93,7 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 	): void {
 		emitCounter(deps.telemetry, {
 			name,
-			unit: "{freight}",
+			unit: "{build}",
 			atMs: deps.now(),
 			attributes: { tenant: deps.tenant, ...attributes },
 			value,
@@ -106,44 +101,44 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 	}
 
 	function refused(outcome: Refusal, operation: string): Refusal {
-		emit(FREIGHT_METRIC.refused, {
+		emit(BUILD_METRIC.refused, {
 			operation,
 			code: outcome.reasons[0]?.code ?? "",
 		});
 		return outcome;
 	}
 
-	async function load(id: string): Promise<FreightState> {
-		const state: FreightState = {
+	async function load(id: string): Promise<BuildState> {
+		const state: BuildState = {
 			seq: 0,
 			qualifications: [],
-			approvals: [],
+			bypasses: [],
 			unreadable: false,
 		};
-		for await (const event of deps.store.read(CD_STREAMS.freight(id))) {
+		for await (const event of deps.store.read(CD_STREAMS.build(id))) {
 			state.seq = event.seq;
 			switch (event.type) {
-				case CD_EVENTS.FreightRecorded:
-					state.record = decode(FreightRecordSchema, event.data);
+				case CD_EVENTS.BuildRecorded:
+					state.record = decode(BuildRecordSchema, event.data);
 					state.unreadable ||= state.record === undefined;
 					break;
-				case CD_EVENTS.FreightYanked:
-					state.yanked = decode(FreightYankedRecordSchema, event.data);
+				case CD_EVENTS.BuildYanked:
+					state.yanked = decode(BuildYankedRecordSchema, event.data);
 					state.unreadable ||= state.yanked === undefined;
 					break;
-				case CD_EVENTS.FreightRetired:
-					state.retired = decode(FreightRetiredRecordSchema, event.data);
+				case CD_EVENTS.BuildRetired:
+					state.retired = decode(BuildRetiredRecordSchema, event.data);
 					state.unreadable ||= state.retired === undefined;
 					break;
-				case CD_EVENTS.FreightQualified: {
-					const qualified = decode(FreightQualifiedRecordSchema, event.data);
+				case CD_EVENTS.BuildQualified: {
+					const qualified = decode(BuildQualifiedRecordSchema, event.data);
 					if (qualified) state.qualifications.push(qualified);
 					else state.unreadable = true;
 					break;
 				}
-				case CD_EVENTS.FreightApproved: {
-					const approved = decode(FreightApprovedRecordSchema, event.data);
-					if (approved) state.approvals.push(approved);
+				case CD_EVENTS.BuildBypassed: {
+					const bypassed = decode(BuildBypassedRecordSchema, event.data);
+					if (bypassed) state.bypasses.push(bypassed);
 					else state.unreadable = true;
 					break;
 				}
@@ -157,7 +152,7 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 	async function mutate<T>(
 		id: string,
 		ctx: CdContext,
-		decide: (state: FreightState) => Promise<
+		decide: (state: BuildState) => Promise<
 			| Outcome<T>
 			| Readonly<{
 					ok: true;
@@ -172,7 +167,7 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 			if (!decision.ok || !("append" in decision)) return decision;
 			try {
 				await deps.store.append(
-					CD_STREAMS.freight(id),
+					CD_STREAMS.build(id),
 					[
 						{
 							type: decision.append.type,
@@ -186,7 +181,7 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 			} catch (error) {
 				if (attempt === CAS_ATTEMPTS - 1) {
 					return refuse(
-						FREIGHT_REASON.conflict,
+						BUILD_REASON.conflict,
 						`journal append for ${id} failed: ${error instanceof Error ? error.message : String(error)}`,
 						"retry the command; it is idempotent",
 						id,
@@ -195,42 +190,42 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 			}
 		}
 		return refuse(
-			FREIGHT_REASON.conflict,
+			BUILD_REASON.conflict,
 			`journal append for ${id} did not settle`,
 			"retry the command; it is idempotent",
 			id,
 		);
 	}
 
-	function unusable(state: FreightState, id: string): Refusal | undefined {
+	function unusable(state: BuildState, id: string): Refusal | undefined {
 		if (!state.record)
 			return refuse(
-				FREIGHT_REASON.notFound,
-				`no Freight ${id}`,
-				"record the Freight first, or check the id",
+				BUILD_REASON.notFound,
+				`no build ${id}`,
+				"record the build first, or check the id",
 				id,
 			);
 		if (state.unreadable) {
 			return refuse(
-				FREIGHT_REASON.journalUnreadable,
-				`Freight ${id} has an unreadable journal event`,
+				BUILD_REASON.journalUnreadable,
+				`Build ${id} has an unreadable journal event`,
 				"repair the journal from backup",
 				id,
 			);
 		}
 		if (state.yanked) {
 			return refuse(
-				FREIGHT_REASON.yanked,
-				`Freight ${id} was yanked: ${state.yanked.reason}`,
-				"record and promote newer Freight",
+				BUILD_REASON.yanked,
+				`Build ${id} was yanked: ${state.yanked.reason}`,
+				"record and promote newer builds",
 				id,
 			);
 		}
 		if (state.retired) {
 			return refuse(
-				FREIGHT_REASON.retired,
-				`Freight ${id} was retired by retention`,
-				"retirement is final: promote newer Freight (a new declaration or artifacts)",
+				BUILD_REASON.retired,
+				`Build ${id} was retired by retention`,
+				"retirement is final: promote newer builds (a new declaration or artifacts)",
 				id,
 			);
 		}
@@ -244,9 +239,9 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 	): Promise<Outcome<string>> {
 		if (!deps.authorizer) {
 			return refuse(
-				FREIGHT_REASON.ungoverned,
+				BUILD_REASON.ungoverned,
 				`${action} needs a policy decision and the ledger has no authorizer`,
-				"compose createFreightLedger with the CdAuthorizer (WP18 compose)",
+				"compose createBuildLedger with the CdAuthorizer (WP18 compose)",
 				action,
 			);
 		}
@@ -254,7 +249,7 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 		if (!decision.ok) {
 			return refuseWith(
 				reason(
-					FREIGHT_REASON.unauthorized,
+					BUILD_REASON.unauthorized,
 					`${action} was denied by policy`,
 					"request the grant from a policy owner",
 					action,
@@ -264,7 +259,7 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 		}
 		if (decision.value.proposalOnly) {
 			return refuse(
-				FREIGHT_REASON.proposalOnly,
+				BUILD_REASON.proposalOnly,
 				`${principalName(ctx.principal)} may only propose ${action}`,
 				"ask a granted principal to apply the proposal",
 				action,
@@ -276,15 +271,15 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 	async function catchUp(): Promise<void> {
 		const options: ReadAllOptions = {
 			tenant: deps.tenant,
-			filter: { type: CD_EVENTS.FreightRecorded },
+			filter: { type: CD_EVENTS.BuildRecorded },
 		};
 		for await (const entry of deps.store.readAll(
 			indexedTo === undefined ? options : { ...options, after: indexedTo },
 		)) {
 			indexedTo = entry.position;
-			const record = decode(FreightRecordSchema, entry.event.data);
-			if (record && !index.has(record.freightId))
-				index.set(record.freightId, record);
+			const record = decode(BuildRecordSchema, entry.event.data);
+			if (record && !index.has(record.buildId))
+				index.set(record.buildId, record);
 		}
 	}
 
@@ -299,8 +294,8 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 				tenant: deps.tenant,
 				filter: { type },
 			})) {
-				const freightId = referencedFreightId(entry.event.data);
-				if (freightId === undefined)
+				const buildId = referencedBuildId(entry.event.data);
+				if (buildId === undefined)
 					throw new RetentionAborted(`unreadable ${type} at ${entry.position}`);
 				const streamCamp = entry.event.streamId.startsWith("cd-camp-")
 					? entry.event.streamId.slice("cd-camp-".length)
@@ -311,14 +306,14 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 					throw new RetentionAborted(
 						`${type} at ${entry.position} names no Camp`,
 					);
-				if (freightId === "") continue;
+				if (buildId === "") continue;
 				const key = `${campId}${suffix}`;
 				const history = byCamp.get(key) ?? [];
-				history.push(freightId);
+				history.push(buildId);
 				byCamp.set(key, history);
 			}
 		}
-		return [...byCamp].map(([campId, freightIds]) => ({ campId, freightIds }));
+		return [...byCamp].map(([campId, buildIds]) => ({ campId, buildIds }));
 	}
 
 	async function inFlightPromotions(): Promise<readonly RetentionPin[]> {
@@ -327,12 +322,12 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 			tenant: deps.tenant,
 			filter: { type: CD_EVENTS.EnvPromoteRequested },
 		})) {
-			const freightId = referencedFreightId(entry.event.data);
-			if (freightId === undefined)
+			const buildId = referencedBuildId(entry.event.data);
+			if (buildId === undefined)
 				throw new RetentionAborted(
 					`unreadable ${CD_EVENTS.EnvPromoteRequested} at ${entry.position}`,
 				);
-			if (freightId !== "") requested.set(entry.event.streamId, freightId);
+			if (buildId !== "") requested.set(entry.event.streamId, buildId);
 		}
 		for (const type of TERMINAL_PROMOTION_EVENTS) {
 			for await (const entry of deps.store.readAll({
@@ -342,8 +337,8 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 				requested.delete(entry.event.streamId);
 			}
 		}
-		return [...requested.values()].map((freightId) => ({
-			freightId,
+		return [...requested.values()].map((buildId) => ({
+			buildId,
 			reason: "in-flight-promotion" as const,
 		}));
 	}
@@ -351,69 +346,65 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 	return {
 		async record(input, ctx) {
 			if (
-				input.origin === FreightOrigin.UNSPECIFIED ||
-				FreightOrigin[input.origin] === undefined
+				input.origin === BuildOrigin.UNSPECIFIED ||
+				BuildOrigin[input.origin] === undefined
 			) {
 				return refused(
 					refuse(
-						FREIGHT_REASON.originInvalid,
-						"Freight origin must be specified",
+						BUILD_REASON.originInvalid,
+						"Builds origin must be specified",
 						"pass the ingress origin",
 						"origin",
 					),
 					"record",
 				);
 			}
-			const parsed = parseFreightManifest(input.manifest);
+			const parsed = parseBuildManifest(input.manifest);
 			if (!parsed.ok) return refused(parsed, "record");
-			const { freightId, alias } = freightIdentity(parsed.value);
-			const existing = await load(freightId);
+			const { buildId, alias } = buildIdentity(parsed.value);
+			const existing = await load(buildId);
 			if (existing.record) return { ok: true, value: existing.record };
 			const verified = await deps.artifacts.verify(parsed.value, ctx);
 			if (!verified.ok) {
 				return refused(
 					refuseWith(
 						reason(
-							FREIGHT_REASON.artifactsUnverified,
+							BUILD_REASON.artifactsUnverified,
 							`artifact digests for ${parsed.value.bindle} could not be verified at their coordinates`,
 							"publish the artifacts at the declared coordinates with the declared digests, then resubmit",
-							freightId,
+							buildId,
 						),
 						verified.reasons,
 					),
 					"record",
 				);
 			}
-			const outcome = await mutate<FreightRecord>(
-				freightId,
-				ctx,
-				async (state) => {
-					if (state.record) return { ok: true, value: state.record };
-					const record = create(FreightRecordSchema, {
-						schemaVersion: FREIGHT_SCHEMA,
-						freightId,
-						alias,
-						manifest: parsed.value,
-						origin: input.origin,
-						sourceName: input.sourceName ?? "",
-						recordedBy: principalName(ctx.principal),
-						recordedAt: iso(ctx.now()),
-					});
-					return {
-						ok: true,
-						value: record,
-						append: {
-							type: CD_EVENTS.FreightRecorded,
-							data: body(FreightRecordSchema, record),
-							key: CD_EVENTS.FreightRecorded,
-						},
-					};
-				},
-			);
+			const outcome = await mutate<BuildRecord>(buildId, ctx, async (state) => {
+				if (state.record) return { ok: true, value: state.record };
+				const record = create(BuildRecordSchema, {
+					schemaVersion: BUILD_SCHEMA,
+					buildId,
+					alias,
+					manifest: parsed.value,
+					origin: input.origin,
+					sourceName: input.sourceName ?? "",
+					recordedBy: principalName(ctx.principal),
+					recordedAt: iso(ctx.now()),
+				});
+				return {
+					ok: true,
+					value: record,
+					append: {
+						type: CD_EVENTS.BuildRecorded,
+						data: body(BuildRecordSchema, record),
+						key: CD_EVENTS.BuildRecorded,
+					},
+				};
+			});
 			if (outcome.ok) {
-				index.set(freightId, outcome.value);
-				emit(FREIGHT_METRIC.recorded, {
-					origin: FreightOrigin[input.origin] ?? "",
+				index.set(buildId, outcome.value);
+				emit(BUILD_METRIC.recorded, {
+					origin: BuildOrigin[input.origin] ?? "",
 					bindle: parsed.value.bindle,
 				});
 			}
@@ -425,32 +416,32 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 			if (text === "" || text.length > MAX_REASON) {
 				return refused(
 					refuse(
-						FREIGHT_REASON.reasonRequired,
+						BUILD_REASON.reasonRequired,
 						"a yank needs a reason (1-1024 characters)",
-						"state why the Freight is unsafe",
+						"state why the build is unsafe",
 						id,
 					),
 					"yank",
 				);
 			}
 			let appended = false;
-			const outcome = await mutate<FreightRecord>(id, ctx, async (state) => {
+			const outcome = await mutate<BuildRecord>(id, ctx, async (state) => {
 				if (!state.record)
 					return refuse(
-						FREIGHT_REASON.notFound,
-						`no Freight ${id}`,
+						BUILD_REASON.notFound,
+						`no build ${id}`,
 						"check the id or alias",
 						id,
 					);
 				if (state.yanked) return { ok: true, value: state.record };
 				const decision = await govern(
-					"freight.yank",
-					{ freightId: id, reason: text },
+					"build.yank",
+					{ buildId: id, reason: text },
 					ctx,
 				);
 				if (!decision.ok) return decision;
-				const yanked = create(FreightYankedRecordSchema, {
-					freightId: id,
+				const yanked = create(BuildYankedRecordSchema, {
+					buildId: id,
 					reason: text,
 					yankedBy: principalName(ctx.principal),
 					yankedAt: iso(ctx.now()),
@@ -460,39 +451,39 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 					ok: true,
 					value: state.record,
 					append: {
-						type: CD_EVENTS.FreightYanked,
-						data: body(FreightYankedRecordSchema, yanked),
-						key: CD_EVENTS.FreightYanked,
+						type: CD_EVENTS.BuildYanked,
+						data: body(BuildYankedRecordSchema, yanked),
+						key: CD_EVENTS.BuildYanked,
 					},
 				};
 			});
 			if (!outcome.ok) return refused(outcome, "yank");
-			if (appended) emit(FREIGHT_METRIC.yanked);
+			if (appended) emit(BUILD_METRIC.yanked);
 			return outcome;
 		},
 
-		async approve(input, ctx) {
+		async bypass(input, ctx) {
 			const text = input.reason.trim();
 			if (String(input.campId).trim() === "") {
 				return refused(
 					refuse(
-						FREIGHT_REASON.campRequired,
+						BUILD_REASON.campRequired,
 						"an approval names one Camp",
 						"pass the target Camp id",
 						"campId",
 					),
-					"approve",
+					"bypass",
 				);
 			}
 			if (text === "" || text.length > MAX_REASON) {
 				return refused(
 					refuse(
-						FREIGHT_REASON.reasonRequired,
+						BUILD_REASON.reasonRequired,
 						"an approval needs a reason",
 						"reference the incident or change",
 						"reason",
 					),
-					"approve",
+					"bypass",
 				);
 			}
 			const nowMs = ctx.now();
@@ -502,22 +493,22 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 			) {
 				return refused(
 					refuse(
-						FREIGHT_REASON.approvalExpiry,
+						BUILD_REASON.approvalExpiry,
 						`approval must expire after now and within ${CD_DEFAULTS.hotfixApprovalMaxMs} ms`,
 						"choose an expiry within the hotfix maximum (72 h)",
 						"expiresAtMs",
 					),
-					"approve",
+					"bypass",
 				);
 			}
 			const approvedBy = principalName(ctx.principal);
 			const expiresAt = iso(input.expiresAtMs);
 			let appended = false;
-			const outcome = await mutate<FreightApprovedRecord>(
-				input.freightId,
+			const outcome = await mutate<BuildBypassedRecord>(
+				input.buildId,
 				ctx,
 				async (state) => {
-					const prior = state.approvals.find(
+					const prior = state.bypasses.find(
 						(item) =>
 							item.campId === input.campId &&
 							item.approvedBy === approvedBy &&
@@ -525,12 +516,12 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 							item.expiresAt === expiresAt,
 					);
 					if (prior) return { ok: true, value: prior };
-					const blocked = unusable(state, input.freightId);
+					const blocked = unusable(state, input.buildId);
 					if (blocked) return blocked;
 					const decision = await govern(
-						"freight.approve",
+						"build.bypass",
 						{
-							freightId: input.freightId,
+							buildId: input.buildId,
 							campId: input.campId,
 							reason: text,
 							expiresAt,
@@ -538,8 +529,8 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 						ctx,
 					);
 					if (!decision.ok) return decision;
-					const approved = create(FreightApprovedRecordSchema, {
-						freightId: input.freightId,
+					const bypassed = create(BuildBypassedRecordSchema, {
+						buildId: input.buildId,
 						campId: input.campId,
 						approvedBy,
 						reason: text,
@@ -550,17 +541,17 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 					appended = true;
 					return {
 						ok: true,
-						value: approved,
+						value: bypassed,
 						append: {
-							type: CD_EVENTS.FreightApproved,
-							data: body(FreightApprovedRecordSchema, approved),
-							key: `${CD_EVENTS.FreightApproved}:${decision.value}`,
+							type: CD_EVENTS.BuildBypassed,
+							data: body(BuildBypassedRecordSchema, bypassed),
+							key: `${CD_EVENTS.BuildBypassed}:${decision.value}`,
 						},
 					};
 				},
 			);
-			if (!outcome.ok) return refused(outcome, "approve");
-			if (appended) emit(FREIGHT_METRIC.approved);
+			if (!outcome.ok) return refused(outcome, "bypass");
+			if (appended) emit(BUILD_METRIC.bypassed);
 			return outcome;
 		},
 
@@ -569,7 +560,7 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 			if (result.verdict !== VerificationVerdict.PASS) {
 				return refused(
 					refuse(
-						FREIGHT_REASON.verificationNotPass,
+						BUILD_REASON.verificationNotPass,
 						`qualification needs a PASS verification; got ${VerificationVerdict[result.verdict] ?? result.verdict}`,
 						"fix the release and verify again; FAIL and INCONCLUSIVE never qualify",
 						result.verificationId,
@@ -578,15 +569,15 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 				);
 			}
 			if (
-				result.freightId !== input.freightId ||
+				result.buildId !== input.buildId ||
 				result.campId !== input.campId ||
 				result.verificationId.trim() === ""
 			) {
 				return refused(
 					refuse(
-						FREIGHT_REASON.verificationMismatch,
-						`verification ${result.verificationId} is for ${result.freightId} at ${result.campId}`,
-						"qualify with the verification of this Freight at this Camp",
+						BUILD_REASON.verificationMismatch,
+						`verification ${result.verificationId} is for ${result.buildId} at ${result.campId}`,
+						"qualify with the verification of this build at this Camp",
 						result.verificationId,
 					),
 					"qualify",
@@ -599,7 +590,7 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 			) {
 				return refused(
 					refuse(
-						FREIGHT_REASON.campRequired,
+						BUILD_REASON.campRequired,
 						"qualification names a Camp, pipeline and node",
 						"pass all three",
 						"campId",
@@ -607,10 +598,10 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 					"qualify",
 				);
 			}
-			const key = `${CD_EVENTS.FreightQualified}:${input.campId}:${input.pipeline}:${input.node}:${result.verificationId}`;
+			const key = `${CD_EVENTS.BuildQualified}:${input.campId}:${input.pipeline}:${input.node}:${result.verificationId}`;
 			let appended = false;
-			const outcome = await mutate<FreightQualifiedRecord>(
-				input.freightId,
+			const outcome = await mutate<BuildQualifiedRecord>(
+				input.buildId,
 				ctx,
 				async (state) => {
 					const prior = state.qualifications.find(
@@ -621,10 +612,10 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 							item.verificationId === result.verificationId,
 					);
 					if (prior) return { ok: true, value: prior };
-					const blocked = unusable(state, input.freightId);
+					const blocked = unusable(state, input.buildId);
 					if (blocked) return blocked;
-					const qualified = create(FreightQualifiedRecordSchema, {
-						freightId: input.freightId,
+					const qualified = create(BuildQualifiedRecordSchema, {
+						buildId: input.buildId,
 						campId: input.campId,
 						pipeline: input.pipeline,
 						node: input.node,
@@ -636,8 +627,8 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 						ok: true,
 						value: qualified,
 						append: {
-							type: CD_EVENTS.FreightQualified,
-							data: body(FreightQualifiedRecordSchema, qualified),
+							type: CD_EVENTS.BuildQualified,
+							data: body(BuildQualifiedRecordSchema, qualified),
 							key,
 						},
 					};
@@ -645,7 +636,7 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 			);
 			if (!outcome.ok) return refused(outcome, "qualify");
 			if (appended)
-				emit(FREIGHT_METRIC.qualified, {
+				emit(BUILD_METRIC.qualified, {
 					pipeline: input.pipeline,
 					node: input.node,
 				});
@@ -672,8 +663,8 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 			return (await load(id)).qualifications;
 		},
 
-		async approvals(id) {
-			return (await load(id)).approvals;
+		async bypasses(id) {
+			return (await load(id)).bypasses;
 		},
 
 		async list(query = {}) {
@@ -699,7 +690,7 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 		async retire(policy: RetentionPolicyRecord, ctx) {
 			await catchUp();
 			const nowMs = ctx.now();
-			const states = new Map<string, FreightState>();
+			const states = new Map<string, BuildState>();
 			for (const id of index.keys()) states.set(id, await load(id));
 			let camps: readonly CampDeployments[];
 			let promotions: readonly RetentionPin[];
@@ -708,25 +699,25 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 				promotions = await inFlightPromotions();
 			} catch (error) {
 				if (!(error instanceof RetentionAborted)) throw error;
-				emit(FREIGHT_METRIC.retentionAborted, { reason: error.message });
+				emit(BUILD_METRIC.retentionAborted, { reason: error.message });
 				return [];
 			}
 			const candidates: RetentionCandidate[] = [];
-			const approvals: RetentionPin[] = [];
+			const bypasses: RetentionPin[] = [];
 			for (const [id, state] of states) {
 				if (!state.record || state.retired || state.unreadable) continue;
 				candidates.push({
-					freightId: id,
+					buildId: id,
 					bindle: state.record.manifest?.bindle ?? "",
 					recordedAtMs: Date.parse(state.record.recordedAt),
 					labels: state.record.manifest?.labels ?? {},
 				});
 				if (
-					state.approvals.some(
+					state.bypasses.some(
 						(approval) => Date.parse(approval.expiresAt) > nowMs,
 					)
 				) {
-					approvals.push({ freightId: id, reason: "approval" });
+					bypasses.push({ buildId: id, reason: "bypass" });
 				}
 			}
 			const plan = planRetention({
@@ -739,18 +730,18 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 				nowMs,
 				candidates,
 				deployments: camps,
-				pinned: [...promotions, ...approvals],
+				pinned: [...promotions, ...bypasses],
 			});
-			const retired: FreightRecord[] = [];
+			const retired: BuildRecord[] = [];
 			for (const id of plan.retire) {
-				const outcome = await mutate<FreightRecord | undefined>(
+				const outcome = await mutate<BuildRecord | undefined>(
 					id,
 					ctx,
 					async (state) => {
 						if (!state.record || state.retired)
 							return { ok: true, value: undefined };
-						const record = create(FreightRetiredRecordSchema, {
-							freightId: id,
+						const record = create(BuildRetiredRecordSchema, {
+							buildId: id,
 							reason: `retention: unreferenced for ${Number(policy.keepUnpromotedMs) || CD_DEFAULTS.retentionKeepUnpromotedMs} ms`,
 							retiredAt: iso(nowMs),
 						});
@@ -758,9 +749,9 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 							ok: true,
 							value: state.record,
 							append: {
-								type: CD_EVENTS.FreightRetired,
-								data: body(FreightRetiredRecordSchema, record),
-								key: CD_EVENTS.FreightRetired,
+								type: CD_EVENTS.BuildRetired,
+								data: body(BuildRetiredRecordSchema, record),
+								key: CD_EVENTS.BuildRetired,
 							},
 						};
 					},
@@ -768,7 +759,7 @@ export function createFreightLedger(deps: FreightLedgerDeps): FreightLedger {
 				if (outcome.ok && outcome.value) retired.push(outcome.value);
 			}
 			if (retired.length > 0)
-				emit(FREIGHT_METRIC.retired, { bindle: policy.bindle }, retired.length);
+				emit(BUILD_METRIC.retired, { bindle: policy.bindle }, retired.length);
 			return retired;
 		},
 	};

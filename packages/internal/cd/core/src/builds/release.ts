@@ -16,7 +16,7 @@ import {
 import { sha256Digest } from "../artifacts/digest.js";
 import type { Outcome } from "../ports.js";
 import { canonicalJson } from "./canonical.js";
-import { FREIGHT_REASON, refuse } from "./reasons.js";
+import { BUILD_REASON, refuse } from "./reasons.js";
 
 const PREFIX = "hobo.release.v1\n";
 const MAX_BYTES = 262_144;
@@ -25,7 +25,7 @@ const jwt = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/u;
 
 function invalid(message: string) {
 	return refuse(
-		FREIGHT_REASON.releaseInvalid,
+		BUILD_REASON.releaseInvalid,
 		message,
 		"submit a release v1 document with distinct, pinned members",
 		"release",
@@ -66,7 +66,7 @@ export function parseRelease(
 			jwt.test(wire)
 		) {
 			return refuse(
-				FREIGHT_REASON.secretInRecord,
+				BUILD_REASON.secretInRecord,
 				"release contains credential material",
 				"remove credentials from the identity and rotate any exposed value",
 				"release",

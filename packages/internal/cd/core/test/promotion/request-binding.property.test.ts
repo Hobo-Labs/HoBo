@@ -48,9 +48,9 @@ describe("promotion request binding", () => {
 		await fc.assert(
 			fc.asyncProperty(fields, async (field) => {
 				const h = harness();
-				h.freight.add("f1");
+				h.build.add("f1");
 				const request = {
-					freightId: fid("f1"),
+					buildId: fid("f1"),
 					targets: [camp("dev-1")],
 					idempotencyKey: "binding",
 				};
@@ -80,9 +80,9 @@ describe("promotion request binding", () => {
 		await fc.assert(
 			fc.asyncProperty(fields, async (field) => {
 				const h = harness();
-				h.freight.add("f1");
+				h.build.add("f1");
 				const request = {
-					freightId: fid("f1"),
+					buildId: fid("f1"),
 					targets: [camp("dev-1")],
 					idempotencyKey: "race",
 				};
@@ -99,9 +99,9 @@ describe("promotion request binding", () => {
 
 	it("rejects a concurrent different intent after the journal picks a winner", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		const request = {
-			freightId: fid("f1"),
+			buildId: fid("f1"),
 			targets: [camp("dev-1")],
 			idempotencyKey: "intent-race",
 		};
@@ -118,9 +118,9 @@ describe("promotion request binding", () => {
 
 	it("binds the target execution order", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		const request = {
-			freightId: fid("f1"),
+			buildId: fid("f1"),
 			targets: [camp("dev-1"), camp("dev-2")],
 			idempotencyKey: "target-order",
 		};
@@ -140,9 +140,9 @@ describe("promotion request binding", () => {
 
 	it("checks legacy records using available fields and refuses ambiguous replays", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		const request = {
-			freightId: fid("f1"),
+			buildId: fid("f1"),
 			targets: [camp("dev-1")],
 			idempotencyKey: "legacy",
 		};
@@ -161,10 +161,10 @@ describe("promotion request binding", () => {
 
 	it("checks preview inputs and returns the persisted preview on retry", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.desired.seed("dev-1", "f1", resolvedFor("dev-1", "alpha", "f1"));
 		const request = {
-			freightId: fid("f1"),
+			buildId: fid("f1"),
 			sourceCampId: camp("dev-1"),
 			ttlMs: HOUR,
 			idempotencyKey: "preview-binding",
@@ -175,7 +175,7 @@ describe("promotion request binding", () => {
 		const repeated = await h.restart().createPreview(request, h.ctx());
 		expect(repeated.ok && repeated.value.expiresAt).toBe(first.value.expiresAt);
 		for (const changed of [
-			{ ...request, freightId: fid("f2") },
+			{ ...request, buildId: fid("f2") },
 			{ ...request, sourceCampId: camp("dev-2") },
 			{ ...request, ttlMs: HOUR + 1 },
 			{ ...request, pipeline: "other" },
@@ -202,10 +202,10 @@ describe("promotion request binding", () => {
 
 	it("refuses one of two different preview requests racing for a key", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.desired.seed("dev-1", "f1", resolvedFor("dev-1", "alpha", "f1"));
 		const request = {
-			freightId: fid("f1"),
+			buildId: fid("f1"),
 			sourceCampId: camp("dev-1"),
 			ttlMs: HOUR,
 			idempotencyKey: "preview-race",
@@ -222,14 +222,14 @@ describe("promotion request binding", () => {
 
 	it("claims a rollback key before effects and refuses different concurrent work", async () => {
 		const h = harness();
-		h.freight.add("f0");
-		h.freight.add("f1");
+		h.build.add("f0");
+		h.build.add("f1");
 		for (const id of ["dev-1", "dev-2"]) {
 			h.desired.seed(id, "f0", resolvedFor(id, "alpha", "f0"));
 		}
 		const promotion = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1"), camp("dev-2")],
 				idempotencyKey: "promotion-for-rollback",
 			},
@@ -263,22 +263,19 @@ describe("promotion request binding", () => {
 			h.desired.current(camp("dev-1")),
 			h.desired.current(camp("dev-2")),
 		]);
-		expect(values.map((value) => value?.freightId).sort()).toEqual([
-			"f0",
-			"f1",
-		]);
+		expect(values.map((value) => value?.buildId).sort()).toEqual(["f0", "f1"]);
 		expect(h.store.events(CD_EVENTS.EnvPromoteRolledBack)).toHaveLength(1);
 	});
 
 	it("keeps the rollback request captured before authorization awaits", async () => {
 		const h = harness();
-		h.freight.add("f0");
-		h.freight.add("f1");
+		h.build.add("f0");
+		h.build.add("f1");
 		for (const id of ["dev-1", "dev-2"])
 			h.desired.seed(id, "f0", resolvedFor(id, "alpha", "f0"));
 		const promoted = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1"), camp("dev-2")],
 				idempotencyKey: "snapshot-promotion",
 			},
@@ -316,8 +313,8 @@ describe("promotion request binding", () => {
 		release();
 		const result = await pending;
 		expect(result.ok).toBe(true);
-		expect((await h.desired.current(camp("dev-1")))?.freightId).toBe("f0");
-		expect((await h.desired.current(camp("dev-2")))?.freightId).toBe("f1");
+		expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f0");
+		expect((await h.desired.current(camp("dev-2")))?.buildId).toBe("f1");
 		if (result.ok) {
 			expect(result.value.targetCampIds).toEqual([camp("dev-1")]);
 			expect(result.value.idempotencyKey).toBe("snapshot-rollback");
@@ -326,12 +323,12 @@ describe("promotion request binding", () => {
 
 	it("does not perform rollback effects when its journal claim fails", async () => {
 		const h = harness();
-		h.freight.add("f0");
-		h.freight.add("f1");
+		h.build.add("f0");
+		h.build.add("f1");
 		h.desired.seed("dev-1", "f0", resolvedFor("dev-1", "alpha", "f0"));
 		await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "promotion",
 			},
@@ -360,18 +357,18 @@ describe("promotion request binding", () => {
 		expect(result.ok).toBe(false);
 		if (!result.ok)
 			expect(result.reasons[0]?.code).toBe(PROMOTION_REASON.journalConflict);
-		expect((await h.desired.current(camp("dev-1")))?.freightId).toBe("f1");
+		expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f1");
 		expect(h.store.events(CD_EVENTS.EnvPromoteRolledBack)).toHaveLength(0);
 	});
 
 	it("does not acknowledge a rollback when recording its result fails", async () => {
 		const h = harness();
-		h.freight.add("f0");
-		h.freight.add("f1");
+		h.build.add("f0");
+		h.build.add("f1");
 		h.desired.seed("dev-1", "f0", resolvedFor("dev-1", "alpha", "f0"));
 		await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "promotion",
 			},
@@ -400,7 +397,7 @@ describe("promotion request binding", () => {
 			expect(result.reasons[0]?.code).toBe(PROMOTION_REASON.journalConflict);
 		expect(h.store.events(CD_EVENTS.EnvPromoteRolledBack)).toHaveLength(0);
 		vi.restoreAllMocks();
-		expect((await h.desired.current(camp("dev-1")))?.freightId).toBe("f0");
+		expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f0");
 		const retried = await h.service.rollback(
 			{
 				campId: camp("dev-1"),
@@ -412,17 +409,17 @@ describe("promotion request binding", () => {
 		expect(retried.ok).toBe(false);
 		if (!retried.ok)
 			expect(retried.reasons[0]?.code).toBe(PROMOTION_REASON.journalConflict);
-		expect((await h.desired.current(camp("dev-1")))?.freightId).toBe("f0");
+		expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f0");
 	});
 
 	it("does not infer the requested Set of a legacy rollback", async () => {
 		const h = harness();
-		h.freight.add("f0");
-		h.freight.add("f1");
+		h.build.add("f0");
+		h.build.add("f1");
 		h.desired.seed("dev-1", "f0", resolvedFor("dev-1", "alpha", "f0"));
 		await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "promotion",
 			},
@@ -448,12 +445,12 @@ describe("promotion request binding", () => {
 
 it("does not undo a Set installed after the rollback guard", async () => {
 	const h = harness();
-	h.freight.add("f0");
-	h.freight.add("f1");
-	h.freight.add("f2");
+	h.build.add("f0");
+	h.build.add("f1");
+	h.build.add("f2");
 	h.desired.seed("dev-1", "f0", resolvedFor("dev-1", "alpha", "f0"));
 	await h.service.promote(
-		{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "setup" },
+		{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "setup" },
 		h.ctx(),
 	);
 	const current = h.desired.current.bind(h.desired);
@@ -472,5 +469,5 @@ it("does not undo a Set installed after the rollback guard", async () => {
 		h.ctx(),
 	);
 	expect(result.ok).toBe(false);
-	expect((await h.desired.current(camp("dev-1")))?.freightId).toBe("f2");
+	expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f2");
 });

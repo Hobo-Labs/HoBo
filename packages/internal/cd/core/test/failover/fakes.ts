@@ -8,11 +8,11 @@ import {
 	type TrafficRoutingOfferingId,
 } from "@hobo/core";
 import {
+	type BuildAvailabilityRecord,
 	DepartureAction,
 	type FailoverPolicyRecord,
 	FailoverPolicyRecordSchema,
 	type FanoutRecord,
-	type FreightAvailabilityRecord,
 	PipelineNodeRecordSchema,
 	type PipelineRecord,
 	PipelineRecordSchema,
@@ -79,7 +79,7 @@ export class FakePipelines implements PipelineController {
 	async promoteByOrigin() {
 		return { ok: false, reasons: [] };
 	}
-	async available(): Promise<readonly FreightAvailabilityRecord[]> {
+	async available(): Promise<readonly BuildAvailabilityRecord[]> {
 		return [];
 	}
 	async tick(): Promise<void> {}
