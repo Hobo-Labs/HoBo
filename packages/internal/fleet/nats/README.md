@@ -57,7 +57,8 @@ Each part has its own README next to its code.
   `runJournalConformance` from `@hobo/fleet-core/testing`; the journal harness
   takes its event-store types from the `@hobo/testing-conformance` export.
 - **Integration:** `*.integration.test.ts` run against `nats-server` 2.15.3
-  (`HOBO_FLEET_NATS_SERVER_BIN`, or `nats-server` on `PATH`).
+  (`HOBO_FLEET_NATS_SERVER_BIN`, or `nats-server` on `PATH`). `test`, `test:unit`
+  and `test:integration` fail when they select no file.
 
 ## Architecture placement
 

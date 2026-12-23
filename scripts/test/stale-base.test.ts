@@ -17,6 +17,10 @@ import {
 	staleBase,
 	staleReasons,
 } from "../ci/stale-base.mts";
+import {
+	REPO_SCAN_NODE_TESTS,
+	REPO_SCAN_VITEST_TESTS,
+} from "../lib/repo-scan-tests.ts";
 
 const PACKAGES = new Set([
 	"packages/internal/ci/core/package.json",
@@ -158,30 +162,45 @@ describe("stale base", () => {
 		assert.deepEqual(staleReasons(ownTest, pact), shared);
 		assert.deepEqual(staleReasons(pact, ownTest), shared);
 	});
-	it("refuses a whole-tree guard test change checked before the base changed any file", () => {
+	const scans = [...REPO_SCAN_VITEST_TESTS, ...REPO_SCAN_NODE_TESTS];
+	it("queues a whole-tree test change, which the merge group runs on the merged tree", () => {
 		const removedLiteral = delta(
 			"packages/internal/providers/ci/gh-actions/test/cli-docker-driver.test.ts",
 		);
-		const editedAllowances = delta(
-			"scripts/ci/README.md",
-			"scripts/ci/dependent-tests.mts",
-			"scripts/test/dependent-tests.test.ts",
-			"test/fixture-paths-at-root.test.ts",
-		);
-		assert.deepEqual(staleReasons(removedLiteral, editedAllowances), [
-			"the pull request changes test/fixture-paths-at-root.test.ts, which scans every tracked file, and the base changed files",
-		]);
-		assert.deepEqual(staleReasons(editedAllowances, removedLiteral), [
-			"the base changed test/fixture-paths-at-root.test.ts, which scans every tracked file",
-		]);
-		assert.deepEqual(staleReasons(delta(), editedAllowances), []);
-		assert.deepEqual(
-			staleReasons(
-				removedLiteral,
-				delta("scripts/ci/README.md", "scripts/test/dependent-tests.test.ts"),
+		const editedScans = delta("scripts/ci/README.md", ...scans);
+		assert.deepEqual(staleReasons(removedLiteral, editedScans), []);
+		assert.deepEqual(staleReasons(editedScans, removedLiteral), []);
+	});
+	it("keeps every other refusal when either side also changes whole-tree tests", () => {
+		const paths = fc.uniqueArray(
+			fc.constantFrom(
+				"apps/cli/src/index.ts",
+				"apps/cli/package.json",
+				"packages/internal/ci/core/test/support/fixture.ts",
+				"pnpm-lock.yaml",
+				"tsconfig.base.json",
+				"oxlint.config.ts",
+				"biome.json",
+				"docs/ci/lanes.md",
 			),
-			[],
 		);
+		const edits = fc.subarray(scans);
+		let refused = 0;
+		fc.assert(
+			fc.property(paths, paths, edits, edits, (base, pull, onBase, onPull) => {
+				const without = staleReasons(delta(...base), delta(...pull));
+				const reasons = staleReasons(
+					delta(...base, ...onBase),
+					delta(...pull, ...onPull),
+				);
+				if (without.length > 0) refused += 1;
+				for (const reason of without) assert.ok(reasons.includes(reason));
+				for (const reason of reasons)
+					assert.ok(without.includes(reason) || /lint rules/u.test(reason));
+			}),
+			{ seed: 1257 },
+		);
+		assert.ok(refused > 0);
 	});
 });
 
@@ -527,6 +546,48 @@ describe("drift in a partial clone", () => {
 				expected,
 			);
 		}
+	});
+
+	it("counts a package the pull request adds as that package alone", () => {
+		const added = {
+			"apps/new/package.json": JSON.stringify({ name: "@hobo/new" }),
+			"apps/new/a.ts": "new\n",
+		};
+		const head = commit(fork, added);
+		const unrelated = commit(fork, { [CONTRACT]: "after\n" });
+		assert.deepEqual(
+			staleBase(partialClone(unrelated, head), unrelated, head),
+			[],
+		);
+		const sameSlot = commit(fork, { ...added, "apps/new/a.ts": "other\n" });
+		assert.match(
+			staleBase(partialClone(sameSlot, head), sameSlot, head).join(),
+			/the base changed apps\/new, which it also changes/u,
+		);
+		const both = commit(fork, { ...added, [CONTRACT]: "pull\n" });
+		assert.match(
+			staleBase(partialClone(unrelated, both), unrelated, both).join(),
+			/changed packages\/internal\/providers\/ci\/gh-actions/u,
+		);
+	});
+
+	it("refuses a package either side removes while the other changes packages", () => {
+		const edited = commit(fork, { "apps/cli/a.ts": "after\n" });
+		const other = commit(fork, { [CONTRACT]: "after\n" });
+		git("checkout", "--quiet", "--detach", fork);
+		git("rm", "--quiet", "-r", "apps/cli");
+		git("commit", "--quiet", "-m", "remove");
+		const removed = git("rev-parse", "HEAD");
+		for (const [base, head] of [
+			[removed, edited],
+			[removed, other],
+			[edited, removed],
+		] as const)
+			assert.notDeepEqual(
+				staleBase(partialClone(base, head), base, head),
+				[],
+				`${base} / ${head}`,
+			);
 	});
 
 	it("queues #6656 after #6646 added root import names, refusing any other import edit", () => {

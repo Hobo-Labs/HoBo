@@ -48,7 +48,7 @@ export const LOCAL_ONLY_COMMANDS = {
 	"eval:agent:live":
 		"a live model evaluation needs credentials and paid calls, so a person starts it",
 	"eval:agent:mock":
-		"no mock evaluation exists yet; agent:check selects it for a change under evals",
+		"names the agent evaluations of the CD, CI and CLI apps; each one also runs in its package's own test script",
 	"eval:hand-off-transcript":
 		"audits the one transcript its caller names, which CI does not have",
 	"generated:guard": LOCAL_GATE,
@@ -72,8 +72,8 @@ export const LOCAL_ONLY_COMMANDS = {
 		"names root contract files; the root tests and each package's own test script run the same files",
 	"test:contract:provider:packages":
 		"names the provider contracts; each one also runs in its package's own test script",
-	"test:contract:provider:root":
-		"names root provider files; the root tests run the same files",
+	"test:component":
+		"names the real-browser suite; it also runs in its package's own test script",
 	"test:coverage":
 		"reruns every package suite with instrumentation for over an hour; CI runs those suites without it",
 	"test:fast": CHOSEN_TESTS,
@@ -85,7 +85,7 @@ export const LOCAL_ONLY_COMMANDS = {
 	"test:smoke": CHOSEN_TESTS,
 	"test:unit:quiet": "test:unit runs the same suites in CI",
 	"test:visual":
-		"no visual test exists yet; agent:check selects it for a change under tests/visual",
+		"names the rendered store form suite; it also runs in the CLI's own test script",
 	"test:watch": CHOSEN_TESTS,
 	"typecheck:skills": LOCAL_GATE,
 	"validate:final": ENTRY_POINT,
