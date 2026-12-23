@@ -87,10 +87,24 @@ under concurrent writers: digest-equal, fenced, flipped once, nothing left behin
 prints are in each run's log. That proof is **one cluster, two databases, PostgreSQL 16 only**. The
 target role must also be able to turn statement logging off for its own transaction on a server that
 logs statements, or the subscription is refused rather than have the source connection string
-logged. Not tested: two separate clusters; any other PostgreSQL version;
-a subscription owner that is not a superuser; an initial copy longer than the poll budget on a real
+logged. Not tested: any other PostgreSQL version; an initial copy longer than the poll budget on a real
 server; cleanup when the source is unreachable, against a real server; open-schema datasets
 natively; a network failure mid-copy; a native `offline-copy` on a real engine (none declares one).
+
+**Two hosted servers.** `apps/cli/test/live-postgres-replication.test.ts`
+(`pnpm --filter @hobo/cli test:live`) runs the kit's native cases from one PostgreSQL server to
+another, then folds a poison event twice through the event store `hobo cd` opens and expects one
+quarantine marker. It reads `owner://POSTGRES_LIVE_SOURCE_PASSWORD` and
+`owner://POSTGRES_LIVE_TARGET_PASSWORD` from the owner store session, and skips until that session is
+established and `HOBO_POSTGRES_LIVE_SOURCE_URL` and `HOBO_POSTGRES_LIVE_TARGET_URL` name the servers,
+without passwords and with `sslmode=require` as the only parameter. The two must be different
+clusters. Each server needs PostgreSQL 16 or later,
+`wal_level=logical`, and a role that may create databases, replicate and create subscriptions
+(`CREATEDB`, `REPLICATION`, `pg_create_subscription`). The target server must be able to reach the
+source. The lane creates one database on each server and drops both, with any subscription,
+publication or slot left in them, whether or not it passes; a killed process leaves databases named
+`hobo_hosted_*`. Its steps passed on 2026-12-23 between two local PostgreSQL 16 clusters, as a
+superuser and as a role with only those grants. **It has not run against hosted servers.**
 
 To run both live lanes locally:
 
