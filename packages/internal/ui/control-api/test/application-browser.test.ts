@@ -1,8 +1,11 @@
+import { once } from "node:events";
+import { createServer, request } from "node:http";
 import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright";
 import {
 	afterAll,
 	afterEach,
+	assert,
 	beforeAll,
 	beforeEach,
 	describe,
@@ -20,11 +23,15 @@ declare global {
 	}
 }
 
+const publicHost = "console.example.org";
 let browser: Browser;
 let world: Awaited<ReturnType<typeof openApplicationWorld>>;
 beforeAll(async () => {
 	const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
-	browser = await chromium.launch(executablePath ? { executablePath } : {});
+	const args = [`--host-resolver-rules=MAP ${publicHost} 127.0.0.1`];
+	browser = await chromium.launch(
+		executablePath ? { args, executablePath } : { args },
+	);
 }, 60_000);
 afterAll(() => browser?.close());
 beforeEach(async () => {
@@ -231,22 +238,25 @@ it("links a loopback address only on the computer that runs it", async () => {
 	await page.goto(world.url);
 	await observed(page);
 	expect(await page.locator("#open").isVisible()).toBe(true);
-	const upstream = new URL(world.url).origin;
-	await page.route("http://console.example.org/**", async (route) => {
-		const { pathname } = new URL(route.request().url());
-		const { accept = "" } = route.request().headers();
-		const reply = await fetch(`${upstream}${pathname}`, {
-			method: route.request().method(),
-			headers: { accept, "content-type": "application/json" },
-			body: route.request().postData(),
-		});
-		return route.fulfill({
-			status: reply.status,
-			headers: Object.fromEntries(reply.headers),
-			body: await reply.text(),
-		});
+	await using proxy = createServer((incoming, outgoing) => {
+		const { accept, "content-type": type } = incoming.headers;
+		const upstream = request(
+			new URL(incoming.url ?? "/", world.url),
+			{
+				method: incoming.method,
+				headers: { accept, "content-type": type ?? "application/json" },
+			},
+			(reply) => {
+				outgoing.writeHead(reply.statusCode ?? 502, reply.headers);
+				reply.pipe(outgoing);
+			},
+		);
+		incoming.pipe(upstream);
 	});
-	await page.goto("http://console.example.org/operations");
+	await once(proxy.listen(0, "127.0.0.1"), "listening");
+	const address = proxy.address();
+	assert(address instanceof Object);
+	await page.goto(`http://${publicHost}:${address.port}/operations`);
 	await observed(page);
 	expect(await page.locator("#open").isVisible()).toBe(false);
 	expect(await text(page, "next")).toContain(
