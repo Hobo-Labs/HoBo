@@ -20,7 +20,7 @@ jobs:
   relay-validate:
     if: ${{ github.run_attempt == '1' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
     with:
       os: linux
       github: ubuntu-latest
@@ -184,17 +184,11 @@ jobs:
           HOBO_CI_PART: ${{ matrix.part }}
           HOBO_CI_GROUPS: ${{ github.job == 'validate-parts' && needs.validate.outputs.groups || '' }}
           HOBO_CI_SCOPE_INSTALL: "true"
-          HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: &plugin-only ${{ steps.scope.outcome == 'success' && steps.scope.outputs.plugin-only == 'true' }}
+          HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.plugin-only == 'true' }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || '' }}
           PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || '' }}
           PROVEN_LANE_CHECKPOINT: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes || '' }}
-      - name: Restore hosted pnpm store
-        if: steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: $/.github/actions/pnpm-store
-        with:
-          plugin-only: *plugin-only
-          compact: "true"
       - name: Install dependencies
         id: install
         if: steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted'
@@ -313,7 +307,7 @@ jobs:
     needs: [validate]
     if: ${{ !cancelled() && needs.validate.result == 'success' && needs.validate.outputs.groups != '' }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
     with:
       os: linux
       cpus: 4
@@ -341,7 +335,7 @@ jobs:
     needs: [validate]
     if: ${{ !cancelled() && needs.validate.result == 'success' && needs.validate.outputs.docker-lanes != '' }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
     with:
       github: ubuntu-latest
 
@@ -358,7 +352,7 @@ jobs:
   relay-lint-cache-seed:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
     with:
       github: ubuntu-latest
 

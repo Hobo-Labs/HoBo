@@ -63,7 +63,6 @@ describe("sparse-checkout closure", () => {
 			".github/workflows/hobo-ci.yml#validation-probe",
 			".github/workflows/merge-queue-reaper.yml#recovery",
 			".github/workflows/pr-supersession.yml#supersession",
-			".github/workflows/runner-cache-prewarm.yml#pnpm-store",
 			".github/workflows/cd-site.yml#candidate",
 			".github/workflows/cd-site.yml#publish",
 			".github/workflows/release-hobo.yml#release-main-train-gate",
@@ -94,7 +93,7 @@ describe("sparse-checkout closure", () => {
 		assert.ok(!missing("merge-flow-without-imports").includes(".hobo/ci.json"));
 		for (const path of kernelImports.slice(1))
 			assert.ok(missing("gate-cone-without-kernel").includes(path), path);
-		assert.deepEqual(missing("prewarm-without-dynamic-imports"), [
+		assert.deepEqual(missing("install-without-dynamic-imports"), [
 			"scripts/release/ensure-nbgv-toolchain.mts",
 		]);
 		assert.deepEqual(missing("covered-merge-flow"), []);

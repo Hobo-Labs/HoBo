@@ -44,6 +44,8 @@ item stays in the vault but is never read.
 
 ## Gates
 
+- **TypeScript**: `pnpm --filter @hobo/secrets-1password typecheck` checks the
+  source, then the tests and contracts.
 - **Protobuf + CUE**: [`data-models/adapter_1password.proto`](data-models/adapter_1password.proto)
   and [`.cue`](data-models/adapter_1password.cue) (closed: a binding cannot carry
   a token); fixtures in `data-models/fixtures/`; `pnpm run codegen`.
