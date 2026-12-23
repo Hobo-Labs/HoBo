@@ -116,10 +116,9 @@ export function generatedVariableReason(name: string): string | undefined {
 export function isServiceAddress(setting: string, service: string): boolean {
 	const name = service.toUpperCase().replace(/[-.]/gu, "_");
 	const address = generatedAddress.exec(setting);
-	return (
-		address !== null &&
-		setting.slice(address[0].length).replace(/_\d+$/u, "") === name
-	);
+	if (!address) return false;
+	const target = setting.slice(address[0].length);
+	return target === name || target.replace(/_\d+$/u, "") === name;
 }
 
 export interface SharedVariable {

@@ -915,15 +915,18 @@ it("reads Coolify addresses with a default and routes the service they name", as
 					"PUBLIC_URL=${COOLIFY_URL:-http://localhost:3000}",
 				],
 			},
+			"api-2": { environment: ["SERVICE_URL_API_2"] },
 			jobs: { environment: { API: "${SERVICE_FQDN_WEB_APP}" } },
 		},
 	});
 	expect(inventory).toEqual({
+		"service/api-2": "web recreate",
 		"service/jobs": "worker recreate",
 		"service/web-app": "web recreate",
 		"variable/COOLIFY_URL": "variable-reference unsupported",
 		"variable/SERVICE_FQDN_WEB_APP": "variable-reference unsupported",
 		"variable/SERVICE_FQDN_WEB_APP_3000": "variable-reference unsupported",
+		"variable/SERVICE_URL_API_2": "variable-reference unsupported",
 	});
 });
 
