@@ -899,6 +899,18 @@ describe("the composed CLI", () => {
 		const shown = JSON.stringify([preview.message, preview.data]);
 		expect(shown).not.toContain(world.projectDir);
 		expect(shown).not.toContain(world.home);
+		expect(preview.message).toContain("Cost after the trial: unknown.");
+		await mkdir(path.join(world.projectDir, "hobo.costs.json"));
+		const unreadable = await world.run([
+			"offer",
+			RECIPE_ID,
+			"--at",
+			String(NOW),
+			"--home",
+			world.home,
+		]);
+		expect(unreadable.code).toBe("HOBO_OFFER_COSTS_INVALID");
+		expect(unreadable.message).not.toContain(world.projectDir);
 		expect(existsSync(path.join(world.home, "claims/action-key"))).toBe(false);
 	});
 

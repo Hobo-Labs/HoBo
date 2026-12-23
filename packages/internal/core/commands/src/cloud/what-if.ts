@@ -1,23 +1,15 @@
 import { ReconcileStatus } from "@hobo/cd-core";
 import {
-	collectStream,
 	type DeploymentChangeSet,
 	type DeploymentPlan,
 	desiredSpecHash,
 	parseDeploymentMode,
-	planDeploymentChanges,
 	planDeploymentChangesFromRecorded,
 	type RecordedResource,
-	recordedResources,
 } from "@hobo/control-plane";
-import type { EventStore } from "@hobo/core";
 import { campIdOf, type YardDelivery } from "@hobo/deployment-client";
 
-function deploymentStream(deploymentId: string): string {
-	return `deployment:${deploymentId}`;
-}
-
-async function deliveryResources(
+export async function deliveryResources(
 	delivery: YardDelivery,
 	deploymentId: string,
 ): Promise<ReadonlyMap<string, RecordedResource>> {
@@ -54,32 +46,22 @@ async function deliveryResources(
 	return recorded;
 }
 
-export async function upWhatIf(
-	store: EventStore,
-	deploymentId: string,
+export function upWhatIf(
+	recorded: ReadonlyMap<string, RecordedResource>,
 	plan: DeploymentPlan,
 	mode: string | null | undefined,
-	delivery?: YardDelivery,
-): Promise<DeploymentChangeSet> {
-	if (delivery)
-		return planDeploymentChangesFromRecorded(
-			plan,
-			await deliveryResources(delivery, deploymentId),
-			parseDeploymentMode(mode),
-		);
-	const events = await collectStream(store, deploymentStream(deploymentId));
-	return planDeploymentChanges(plan, events, parseDeploymentMode(mode));
+): DeploymentChangeSet {
+	return planDeploymentChangesFromRecorded(
+		plan,
+		recorded,
+		parseDeploymentMode(mode),
+	);
 }
 
-export async function downWhatIf(
-	store: EventStore,
-	deploymentId: string,
-	delivery?: YardDelivery,
-): Promise<string[]> {
-	if (delivery)
-		return [...(await deliveryResources(delivery, deploymentId)).keys()].sort();
-	const events = await collectStream(store, deploymentStream(deploymentId));
-	return [...recordedResources(events).values()]
+export function downWhatIf(
+	recorded: ReadonlyMap<string, RecordedResource>,
+): string[] {
+	return [...recorded.values()]
 		.filter((resource) => resource.state !== "Destroyed")
 		.map((resource) => resource.resourceId)
 		.sort();

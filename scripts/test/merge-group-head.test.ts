@@ -14,7 +14,12 @@ import { after, before, describe, it } from "node:test";
 import fc from "fast-check";
 import { asList, asObject } from "../ci/attestation.mts";
 import { loadLanes, plan } from "../ci/ci-lanes.mts";
-import { checkCheckout, currentHeadReader } from "../ci/merge-group-head.mts";
+import {
+	checkCheckout,
+	currentHeadReader,
+	type GateState,
+	requiredGateReader,
+} from "../ci/merge-group-head.mts";
 import { planEvent } from "../ci/workflow.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
@@ -46,13 +51,19 @@ describe("merge-group head check", () => {
 		const tree = git("merge-tree", "--write-tree", base, prSide);
 		return git("commit-tree", tree, "-p", base, "-m", "group");
 	};
-	const check = (group: string, head: string, eventBase = base) => {
+	const check = (
+		group: string,
+		head: string,
+		eventBase = base,
+		gate: GateState = "success",
+	) => {
 		git("checkout", "--quiet", "--detach", group);
 		return checkCheckout({
 			cwd: dir,
 			ref: `refs/heads/gh-readonly-queue/main/pr-5792-${base}`,
 			base: eventBase,
 			readHead: async (pull) => (pull === 5792 ? head : undefined),
+			readGate: async (sha) => (sha === head ? gate : "unreadable"),
 		});
 	};
 
@@ -352,6 +363,25 @@ describe("merge-group head check", () => {
 		assert.equal(planEvent("pull_request", undefined), "pull_request");
 	});
 
+	it("refuses a group whose current head has no successful required gate and says what to do", async () => {
+		const group = squashGroup(current);
+		for (const [gate, advice] of [
+			["missing", /merge origin\/main into its branch and push/u],
+			["pending", /again once the gate passes/u],
+			["failed", /Fix the failure/u],
+			["unreadable", /complete answer/u],
+		] as const)
+			await assert.rejects(check(group, current, base, gate), (error) => {
+				assert.ok(error instanceof Error);
+				assert.ok(
+					error.message.includes(`is ${gate} on its current head ${current}`),
+				);
+				assert.match(error.message, advice);
+				return true;
+			});
+		assert.equal((await check(group, current)).ok, true);
+	});
+
 	it("fails when the current head cannot be read", async () => {
 		await assert.rejects(
 			check(squashGroup(current), ""),
@@ -387,6 +417,118 @@ it("reads the head SHA from the pull request with the job token, retrying failed
 	]);
 });
 
+describe("required gate on the current head", () => {
+	const head = "f5dd19bfe2af88b5f782554d4e8ea45dfe44cfad";
+	const other = "5740a32158af88b5f782554d4e8ea45dfe44cfad";
+	const run = (id: number, serial: number, sha = head) => ({
+		id,
+		run_number: serial,
+		head_sha: sha,
+	});
+	const gate = (
+		conclusion: string | null,
+		status = "completed",
+		sha = head,
+	) => [{ name: "PR impact gate", status, conclusion, head_sha: sha }];
+	const runs = (...rows: object[]) => ({
+		total_count: rows.length,
+		workflow_runs: rows,
+	});
+	const read = async (
+		listings: readonly (object | undefined)[],
+		jobs: Readonly<Record<number, readonly object[]>> = {},
+	) => {
+		const calls: string[] = [];
+		const pauses: number[] = [];
+		let listed = 0;
+		const state = await requiredGateReader({
+			apiUrl: "https://api.github.test",
+			repository: "o/r",
+			token: "job-token",
+			pause: async (milliseconds) => {
+				pauses.push(milliseconds);
+			},
+			fetch: async (url) => {
+				calls.push(url);
+				const id = /runs\/(\d+)\/jobs/u.exec(url)?.[1];
+				const rows = jobs[Number(id)] ?? [];
+				const answer = id
+					? { total_count: rows.length, jobs: rows }
+					: listings[Math.min(listed++, listings.length - 1)];
+				return answer === undefined
+					? { ok: false, status: 502, json: async () => ({}) }
+					: { ok: true, status: 200, json: async () => answer };
+			},
+		})(head);
+		return { state, calls, pauses };
+	};
+
+	it("passes on a successful gate for the exact head at once", async () => {
+		const { state, calls, pauses } = await read([runs(run(7, 1))], {
+			7: gate("success"),
+		});
+		assert.equal(state, "success");
+		assert.deepEqual(pauses, []);
+		assert.deepEqual(calls, [
+			`https://api.github.test/repos/o/r/actions/workflows/hobo-ci.yml/runs?head_sha=${head}&event=pull_request&per_page=100`,
+			"https://api.github.test/repos/o/r/actions/runs/7/jobs?filter=latest&per_page=100",
+		]);
+	});
+	it("reports a missing run, a pending gate and a gate that did not succeed", async () => {
+		assert.equal((await read([runs()])).state, "missing");
+		assert.equal((await read([runs(run(7, 1))])).state, "pending");
+		assert.equal(
+			(await read([runs(run(7, 1))], { 7: gate(null, "queued") })).state,
+			"pending",
+		);
+		for (const conclusion of ["failure", "cancelled", "skipped", "neutral"])
+			assert.equal(
+				(await read([runs(run(7, 1))], { 7: gate(conclusion) })).state,
+				"failed",
+			);
+	});
+	it("takes the newest run, whatever an older one said", async () => {
+		const jobs = { 7: gate("success"), 9: gate("failure") };
+		assert.equal(
+			(await read([runs(run(7, 1), run(9, 2))], jobs)).state,
+			"failed",
+		);
+		assert.equal(
+			(await read([runs(run(9, 1), run(7, 2))], jobs)).state,
+			"success",
+		);
+	});
+	it("never accepts another commit's gate or a partial listing", async () => {
+		for (const [listing, jobs] of [
+			[runs(run(7, 1, other)), { 7: gate("success") }],
+			[runs(run(7, 1)), { 7: gate("success", "completed", other) }],
+			[runs(run(7, 1)), { 7: [...gate("success"), ...gate("success")] }],
+			[{ ...runs(run(7, 1)), total_count: 2 }, { 7: gate("success") }],
+			[{}, {}],
+		] as const)
+			assert.equal((await read([listing], jobs)).state, "unreadable");
+	});
+	it("retries a failed read a bounded number of times and then fails closed", async () => {
+		const jobs = { 7: gate("success") };
+		const recovered = await read([undefined, runs(run(7, 1))], jobs);
+		assert.equal(recovered.state, "success");
+		assert.equal(recovered.pauses.length, 1);
+		const down = await read([undefined], jobs);
+		assert.equal(down.state, "unreadable");
+		assert.equal(down.calls.length, 3);
+		const thrown = await requiredGateReader({
+			apiUrl: "https://api.github.test",
+			repository: "o/r",
+			token: "job-token",
+			pause: async () => undefined,
+			fetch: async () => {
+				throw new TypeError("fetch failed");
+			},
+		})(head);
+		assert.equal(thrown, "unreadable");
+	});
+});
+
 it("runs before any tool setup or install in every validation job that can gate a merge group", () => {
 	const jobs = asObject(
 		workflowDocument(readFileSync(".github/workflows/hobo-ci.yml", "utf8"))
@@ -395,6 +537,7 @@ it("runs before any tool setup or install in every validation job that can gate 
 	for (const name of ["validate", "validate-direct", "validate-retry"]) {
 		const job = asObject(jobs?.[name]);
 		assert.equal(asObject(job?.permissions)?.["pull-requests"], "read");
+		assert.equal(asObject(job?.permissions)?.actions, "read");
 		const steps = asList(job?.steps)?.map(asObject) ?? [];
 		const check = steps.findIndex((step) => step?.id === "group-head");
 		assert.equal(

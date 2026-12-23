@@ -102,6 +102,13 @@ describe("public CLI verbs", () => {
 		);
 	});
 
+	it("documents signing out of a relay everywhere", () => {
+		const help = verbHelpText("login", { implemented: true });
+		expect(help).toContain("hobo login --relay <https-origin> [--revoke]");
+		expect(help).toMatch(/--revoke signs the owner out .*every machine/u);
+		expect(help).toContain("hobo-secret-writer");
+	});
+
 	it("distinguishes doctor advice from permission repairs", () => {
 		const help = verbHelpText("doctor");
 		expect(help).toMatch(/--assist .*advice/u);

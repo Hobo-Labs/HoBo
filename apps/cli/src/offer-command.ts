@@ -1,4 +1,12 @@
-import type { CommandModule, CommandResult, YardRuntime } from "@hobo/commands";
+import {
+	COST_BOOK_FILE,
+	type CommandModule,
+	type CommandResult,
+	loadProjectManifest,
+	monthlyCostAfterCredit,
+	projectCosts,
+	type YardRuntime,
+} from "@hobo/commands";
 import { quoteShellString } from "@hobo/core/source-literals";
 import {
 	acceptOffer,
@@ -49,7 +57,52 @@ export interface OfferCommandDeps {
 	readonly ownerAbsent?: boolean;
 }
 
-export function formatGuestOfferReview(leases: readonly OfferGuestLease[]) {
+type TrialCost =
+	| { readonly ok: true; readonly monthlyCost: string | undefined }
+	| { readonly ok: false; readonly refusal: CommandResult };
+
+async function costAfterTrial(
+	projectDir: string,
+	offer: DeploymentOffer,
+): Promise<TrialCost> {
+	const manifest =
+		offer.guestLeases.length > 0
+			? await loadProjectManifest(projectDir).catch(() => null)
+			: null;
+	if (manifest === null) return { ok: true, monthlyCost: undefined };
+	try {
+		const costs = await projectCosts(projectDir, manifest, {
+			now: offer.issuedAtMs,
+		});
+		return {
+			ok: true,
+			monthlyCost:
+				costs === undefined ? undefined : monthlyCostAfterCredit(costs),
+		};
+	} catch (error) {
+		const reason =
+			error instanceof Error
+				? "code" in error
+					? String(error.code)
+					: error.message
+				: String(error);
+		return {
+			ok: false,
+			refusal: {
+				ok: false,
+				status: "costs-invalid",
+				code: "HOBO_OFFER_COSTS_INVALID",
+				message: `hobo offer: the cost after the trial could not be read: ${reason}`,
+				remediation: [`Correct ${COST_BOOK_FILE} and retry.`],
+			},
+		};
+	}
+}
+
+export function formatGuestOfferReview(
+	leases: readonly OfferGuestLease[],
+	monthlyCost?: string,
+) {
 	if (!leases.length) return [];
 	const localTime = new Intl.DateTimeFormat(undefined, {
 		dateStyle: "medium",
@@ -75,6 +128,9 @@ export function formatGuestOfferReview(leases: readonly OfferGuestLease[]) {
 				"Check the resource cleanup policy.";
 			return `${lease.yardId} claim deadline ${deadline}. ${disposition}`;
 		}),
+		monthlyCost === undefined
+			? `Cost after the trial: unknown. Run \`hobo plan\` with a ${COST_BOOK_FILE} file to see an estimate or what it lacks.`
+			: `Cost after the trial: about ${monthlyCost} each month on the hosting that \`hobo plan\` selects, estimated from ${COST_BOOK_FILE}.`,
 		"Provider expiry and charges after the trial require separate verification. Confirm renewed terms before continuing.",
 	];
 }
@@ -85,7 +141,10 @@ const PREVIEW_SIGNER: OfferSigner = {
 	sign: () => "unsigned",
 };
 
-function unsignedPreview(offer: DeploymentOffer): CommandResult {
+function unsignedPreview(
+	offer: DeploymentOffer,
+	monthlyCost: string | undefined,
+): CommandResult {
 	const { signature, ...unsignedOffer } = offer;
 	const { payloadDigest: termsDigest } = signature;
 	const review = {
@@ -101,7 +160,7 @@ function unsignedPreview(offer: DeploymentOffer): CommandResult {
 			`Terms digest: ${termsDigest}`,
 			...formatOfferTerms(review),
 			`Owner review: run ${review.ownerCommand} in this project's directory with the same HoBo home.`,
-			...formatGuestOfferReview(offer.guestLeases),
+			...formatGuestOfferReview(offer.guestLeases, monthlyCost),
 		].join("\n"),
 		data: { command: "offer", termsDigest, review, offer: unsignedOffer },
 	};
@@ -479,7 +538,10 @@ export function createOfferCommand(
 				);
 				if (!compiled.ok) return compiled.refusal;
 				const { offer } = compiled;
-				if (ownerAbsent) return unsignedPreview(offer);
+				const cost = await costAfterTrial(projectDir, offer);
+				if (!cost.ok) return cost.refusal;
+				const { monthlyCost } = cost;
+				if (ownerAbsent) return unsignedPreview(offer, monthlyCost);
 				const review = {
 					...offerTerms(offer),
 					...ownerCommands(offer, decision),
@@ -496,7 +558,7 @@ export function createOfferCommand(
 						...formatOfferTerms(review),
 						`Accept: ${review.acceptCommand}`,
 						`Decline: ${review.declineCommand}`,
-						...formatGuestOfferReview(offer.guestLeases),
+						...formatGuestOfferReview(offer.guestLeases, monthlyCost),
 					].join("\n"),
 					data: {
 						command: "offer",
