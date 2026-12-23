@@ -25,6 +25,7 @@ import {
 	CD_STREAMS,
 	DELTA_SCHEMA,
 	RESOLVED_SET_MEDIA_TYPE,
+	ROLLOUT_ROLLBACK_PREFIX,
 	SET_SCHEMA,
 } from "../events.js";
 import { type CdEventStore, readJournal } from "../journal.js";
@@ -280,6 +281,13 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 		return comparable(a) === comparable(b);
 	}
 
+	function isRolloutRollback(delta: DeltaRecord): boolean {
+		return (
+			delta.intent === "rollback" &&
+			delta.deltaId.startsWith(ROLLOUT_ROLLBACK_PREFIX)
+		);
+	}
+
 	function supersedable(
 		state: CampSpecState,
 		delta: DeltaRecord,
@@ -288,11 +296,10 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 		const open = state.deltas.get(state.openDeltaId)?.record;
 		if (
 			open !== undefined &&
-			open.intent === "rollback" &&
-			open.changes.length === 0 &&
+			isRolloutRollback(open) &&
 			delta.intent === "rollback" &&
+			!isRolloutRollback(delta) &&
 			!delta.proposal &&
-			delta.changes.length > 0 &&
 			delta.baseSetId === open.baseSetId
 		)
 			return open.deltaId;

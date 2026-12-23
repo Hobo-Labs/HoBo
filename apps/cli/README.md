@@ -118,6 +118,48 @@ to `createComposedHoboCli({ operations })`. To mount the console and API in
 with a per-request resolver as described by `@hobo/ui-control-api`. The server
 owns its listener and home settings. Mounts cannot override them.
 
+### Show a local deployment to its owner
+
+Run `hobo serve control` from the project of an
+[approved local container Bindle](#approved-local-container-bindles) to see what
+is running, what failed and what to do next. Use the same HoBo home as
+`hobo up`. The command prints a sign-in link. Open it on the same computer
+within 10 minutes. It works once, and the session ends when the command stops.
+The link appears only in an interactive terminal, so an agent or a log does not
+receive it. Anyone who can read that terminal can use it first.
+
+The page works on `127.0.0.1` only. The project supplies the checks. Its
+`package.json` exports `./application` as a path, or with an `import` or
+`default` path. Its `localObserver({ scope, project, confirmedByOwner, dataPath })` returns an
+`ApplicationObserver` from `@hobo/ui-control-api`. HoBo runs that module with
+your permissions, as it does the Bindle. Without a container approval or that
+export, `hobo serve control` serves no operations page of its own. If the module
+fails to load, the command says so and serves everything else.
+
+The page offers these changes after you review and approve each one:
+
+| Change | What happens to the approved containers |
+| --- | --- |
+| Pause | All of them stop. Containers and volumes stay. |
+| Resume | They start in dependency order and must become healthy. |
+| Retry | Unhealthy services restart, then stopped ones start. Healthy ones keep running. |
+
+A container that the approval does not name makes the change fail before
+anything stops or starts. Resume and retry also refuse a network, mount, port or
+privilege that differs from the approval, as `hobo up` does. Changes wait for a
+running `hobo up` or `hobo down` of the same project, and stop without acting if
+it replaced the containers. The page says that a change failed, and the terminal
+says why. A refresh only reads. If this command stops during a
+change, the page calls the result uncertain. Run the command again, check the
+state and plan a new change.
+
+Resume from the page before you run `hobo up` on a paused deployment, or run
+`hobo down` first. After `hobo down` no container is left, so the page offers no
+change. Run `hobo up` to start again with the same volumes. While a deployment
+is paused, `hobo status` still reports it as running, because its local worker
+keeps running. Check the page instead. Restore and renewal
+are not available here.
+
 Configure `composeHoboMcp({ operations, ... })` with
 a function resolving a fresh host for the authenticated principal on every
 call. The CLI owner session is never reused as an agent grant.
@@ -746,7 +788,8 @@ Run `hobo import inspect --cwd ./checkout` to review an ordinary application
 checkout. It lists the app as one web or worker service, setting names from
 `.env.example`, `.env.sample` or `.env.template`, cron paths from
 `vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. An
-app built on a database image is listed as a database. A Dockerfile without
+app built on a database image, or a database image given as `image=`, is
+listed as a database. A Dockerfile without
 `EXPOSE` needs `port=<port>`, or your confirmation that it is a worker. The
 review runs no package script, build or container. Setting values are never shown.
 If the checkout has a Compose file, the review asks for its JSON export.

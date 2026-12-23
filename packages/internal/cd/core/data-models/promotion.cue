@@ -62,7 +62,7 @@ import "strings"
 #PromotionRecord: {
 	schemaVersion: "hobo.cd.promotion/v1"
 	promotionId:   #PromotionId
-	buildId:     #Id
+	buildId:       #Id
 	sourceCampId?: #CampId
 	// Distinct Camps; at least one.
 	targetCampIds:   [#CampId, ...#CampId]
@@ -95,7 +95,7 @@ import "strings"
 	// Preview Camps are minted as `<source>--pv-<10 hex>`.
 	campId:       =~"^[A-Za-z0-9][A-Za-z0-9._-]*--pv-[0-9a-f]{10}$"
 	sourceCampId: #CampId
-	buildId:    #Id
+	buildId:      #Id
 	ttlMs:        #UInt64 & !="0"
 	expiresAt:    #Timestamp
 	createdBy:    #Principal

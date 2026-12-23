@@ -21,6 +21,7 @@ import {
 	CD_DEFAULTS,
 	CD_EVENTS,
 	DELTA_SCHEMA,
+	ROLLOUT_ROLLBACK_PREFIX,
 	WINDOW_CLOSED,
 } from "../events.js";
 import { readJournal } from "../journal.js";
@@ -366,7 +367,7 @@ export function createRolloutOrchestrator(
 	}
 
 	function rollbackDeltaId(state: RolloutLedgerState, campId: string): DeltaId {
-		return `delta-rollback-${digest({ rolloutId: state.rolloutId, campId }).slice(0, 24)}` as DeltaId;
+		return `${ROLLOUT_ROLLBACK_PREFIX}${digest({ rolloutId: state.rolloutId, campId }).slice(0, 24)}` as DeltaId;
 	}
 
 	async function rollbackStep(
