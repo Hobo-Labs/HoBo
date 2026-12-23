@@ -4,7 +4,8 @@
 (* classifyPoolHealth and poolSlots), for one pool, self-hosted or         *)
 (* metered (Blacksmith, Depot).                                            *)
 (*                                                                         *)
-(* Evidence inside the slow-pickup window: timely and slow pickups, a job *)
+(* Evidence inside the slow-pickup window: timely pickups, failed pickups  *)
+(* (slow: picked up late, or lost to a runner disconnect), a job          *)
 (* abandoned since the last timely pickup, a job stuck waiting past the    *)
 (* limit (a probe timeout), jobs refused at start since the last          *)
 (* sustained start (a job that failed at runner setup is not a pickup),   *)
@@ -81,7 +82,7 @@ Slots ==
 SpecSlots == IF Assignable(SpecHealth) /\ ~(Mutation = "no-evidence-admitted" /\ SpecHealth = "unproven" /\ ListedIdle = 0)
              THEN RawSlots ELSE 0
 
-Bad == {"slow", "abandon", "timeout", "refuse", "unread", "stale"}
+Bad == {"slow", "disconnect", "abandon", "timeout", "refuse", "unread", "stale"}
 
 Init ==
     /\ kind \in {"self", "metered"}
@@ -105,6 +106,12 @@ SlowPickup ==
     /\ slow' = 1 /\ stuck' = FALSE
     /\ act' = "slow"
     /\ UNCHANGED <<kind, timely, abandoned, refused, queueOk, pageOk, idle, ledger, sampleIn, running, resumed, qd, idleTicks>>
+
+Disconnect ==
+    /\ ~resumed /\ timely > 0
+    /\ timely' = timely - 1 /\ slow' = 1
+    /\ act' = "disconnect"
+    /\ UNCHANGED <<kind, abandoned, stuck, refused, queueOk, pageOk, idle, ledger, sampleIn, running, resumed, qd, idleTicks>>
 
 Timeout ==
     /\ ~resumed /\ ~stuck
@@ -184,7 +191,7 @@ Finish ==
     /\ UNCHANGED <<kind, timely, slow, abandoned, stuck, refused, queueOk, pageOk, idle, ledger, sampleIn, resumed, qd, idleTicks>>
 
 Next ==
-    \/ Pickup \/ SlowPickup \/ Timeout \/ Abandon \/ Refuse \/ Sustain
+    \/ Pickup \/ SlowPickup \/ Disconnect \/ Timeout \/ Abandon \/ Refuse \/ Sustain
     \/ ExpireSlow \/ ExpireWindow
     \/ \E ok \in BOOLEAN : ReadQueue(ok)
     \/ \E ok \in BOOLEAN, n \in 0..1 : ReadPage(ok, n)
