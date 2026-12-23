@@ -2282,6 +2282,15 @@ Repository operator scripts reuse the owner session through the
 `owner-store-session`, `cd-release-session` and `ci-github-app` entries, named
 in the root `package.json` import map. Build the CLI before running them.
 
+An application that maintains its own approved local containers, such as the
+[Nod example](../../examples/nod/README.md), can use the
+`local-container-maintenance` entry. It checks the recorded approval, signs in to
+the owner store, and gives access to maintenance keys of its own. It refuses
+the names of the deployment's credentials. Work inside `exclusive` keeps
+`hobo up` and `hobo down` for the same project waiting, for up to 45 seconds,
+until it ends. `approved` reads the recorded approval again, so a long-running
+application follows later approvals. Call `close` to sign out.
+
 Run the prebuilt preview and promote the same receipt through this session.
 A staged deployment cannot read production configuration. Promotion
 authorizes its ID and verifies the production origin before retiring the
