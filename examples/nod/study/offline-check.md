@@ -61,9 +61,9 @@ finish `cleanup`.
 
 ## What to record
 
-Read the times and cost from the signed-in browser at `/api/schedule-runs` on
-your Nod address, and the request times from the page’s log. Copy only the
-fields below. That response also contains messages, which stay out of the
+Read the times and cost of scheduled runs from the signed-in browser at
+`/api/schedule-runs` on your Nod address, and the request times from the page’s
+log. Copy only the fields below. That response also contains messages, which stay out of the
 record, as do addresses, names and credentials.
 
 | Field | Source |
@@ -77,7 +77,8 @@ record, as do addresses, names and credentials.
 | Check recorded | `observation.checkedAt`, if Nod saved one. |
 | Result posted | The time shown on Nod’s message. |
 | Delay | Actual time minus scheduled time, in milliseconds. |
-| Model cost | `costUsd`. Write `unknown` when it is missing or null, as it can be for subscription plans. Never write zero for an unknown cost. |
+| Model cost | `costUsd` for a scheduled run. `schedule` and `cancel` are chat requests, which that response leaves out, so take their cost from **Usage**. Write `unknown` when no cost is shown, as can happen with subscription plans. Never write zero for an unknown cost. |
+| Total model cost | The sum of the sheet’s costs, or `unknown` if any of them is unknown. It leaves out the first session steps. |
 
 Copy this sheet for each run. Use the results from the first session script:
 `pass`, `fail`, `blocked` or `not run`. A dash marks a field that does not
@@ -89,7 +90,7 @@ apply to the step.
 | `change` | not run | | | | | | | | |
 | `no-change` | not run | | | | | — | | | |
 | `unavailable` | not run | | | | | | | | |
-| `cancel` | not run | | — | — | — | — | — | — | |
+| `cancel` | not run | | — | — | — | — | — | | |
 | `cleanup` | not run | — | — | — | — | — | — | — | |
 
 ## Runs
