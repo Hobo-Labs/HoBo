@@ -1685,7 +1685,12 @@ Trails, current grants, bindings and the intervening Sets. Keep the same
 traffic route and retain migration permissions. If write authority moved,
 restore the source losslessly and verify its authority before recovering
 the application. Recovery appends a new Set after C and preserves A, B
-and C with their original approvals.
+and C with their original approvals. If another operation holds the Camp,
+the recovery stays pending and C keeps running. Run `recover` again until
+it finishes; each run checks the approval again. If the Camp’s current Set is
+no longer C and this recovery is not recorded, `recover` answers `STALE_PLAN`
+and changes nothing. That plan can no longer run: inspect the current Set and
+review a new recovery from it.
 
 For a multi-service directory or archive, include `hobo.application.json`
 and exactly its declared files. The descriptor must match the reviewed
