@@ -96,17 +96,57 @@ function isBoundedJournalIndex(value: JsonValue | undefined): value is number {
 	);
 }
 
+export type ExecutionClaim = {
+	executionId: string;
+	leaseUntilMs: number;
+};
+
 export type ParsedRunStarted = {
 	args: JsonValue;
 	seed: string;
 	workflowName: string;
+	claim?: ExecutionClaim;
 };
+
+export function parseRunExecutionClaimedFact(
+	data: JsonValue | undefined,
+	message = "invalid run.ExecutionClaimed",
+): ExecutionClaim {
+	if (!isJsonObject(data)) throw new TypeError(message);
+	assertOnlyFactKeys(data, new Set(["executionId", "leaseUntilMs"]), message);
+	if (
+		!isNonEmptyPrimitiveString(data.executionId) ||
+		!isTimestampMs(data.leaseUntilMs)
+	)
+		throw new TypeError(message);
+	return { executionId: data.executionId, leaseUntilMs: data.leaseUntilMs };
+}
+
+export function parseRunExecutionReleasedFact(data: JsonValue): string {
+	if (!isJsonObject(data)) throw new TypeError("invalid run.ExecutionReleased");
+	assertOnlyFactKeys(
+		data,
+		new Set(["executionId"]),
+		"invalid run.ExecutionReleased",
+	);
+	if (!isNonEmptyPrimitiveString(data.executionId))
+		throw new TypeError("invalid run.ExecutionReleased");
+	return data.executionId;
+}
+
+export function parseRunStepRepeatAllowedFact(data: JsonValue): number {
+	if (!isJsonObject(data)) throw new TypeError("invalid run.StepRepeatAllowed");
+	assertOnlyFactKeys(data, new Set(["index"]), "invalid run.StepRepeatAllowed");
+	if (!isBoundedJournalIndex(data.index))
+		throw new TypeError("invalid run.StepRepeatAllowed");
+	return data.index;
+}
 
 export function parseRunStartedFact(data: JsonValue): ParsedRunStarted {
 	if (!isJsonObject(data)) throw new TypeError("invalid run.Started");
 	assertOnlyFactKeys(
 		data,
-		new Set(["args", "seed", "workflowName", "commandTreeVersion"]),
+		new Set(["args", "seed", "workflowName", "commandTreeVersion", "claim"]),
 		"invalid run.Started",
 	);
 	const implementedCommandTreeVersion = 3;
@@ -133,7 +173,13 @@ export function parseRunStartedFact(data: JsonValue): ParsedRunStarted {
 		throw new TypeError(
 			"invalid run.Started: workflow name missing from run.Started",
 		);
-	return { args, seed, workflowName };
+	const parsed: ParsedRunStarted = { args, seed, workflowName };
+	if (Object.hasOwn(data, "claim"))
+		parsed.claim = parseRunExecutionClaimedFact(
+			data.claim,
+			"invalid run.Started",
+		);
+	return parsed;
 }
 
 export type ParsedRunFailed = {
@@ -151,6 +197,7 @@ export type ParsedRunStepScheduled = {
 	name: string;
 	index: number;
 	parentStepIndex: number | null;
+	idempotencyKey?: string;
 };
 
 function parseParentStepIndex(
@@ -170,18 +217,24 @@ export function parseRunStepScheduledFact(
 	if (!isJsonObject(data)) throw new TypeError("invalid run.StepScheduled");
 	assertOnlyFactKeys(
 		data,
-		new Set(["name", "index", "parentStepIndex"]),
+		new Set(["name", "index", "parentStepIndex", "idempotencyKey"]),
 		"invalid run.StepScheduled",
 	);
 	if (!isJsonString(data.name))
 		throw new TypeError("invalid run.StepScheduled");
 	if (!isBoundedJournalIndex(data.index))
 		throw new TypeError("invalid run.StepScheduled");
-	return {
+	const parsed: ParsedRunStepScheduled = {
 		name: data.name,
 		index: data.index,
 		parentStepIndex: parseParentStepIndex(data, "invalid run.StepScheduled"),
 	};
+	if (Object.hasOwn(data, "idempotencyKey")) {
+		if (!isNonEmptyPrimitiveString(data.idempotencyKey))
+			throw new TypeError("invalid run.StepScheduled");
+		parsed.idempotencyKey = data.idempotencyKey;
+	}
+	return parsed;
 }
 
 export type ParsedRunSleepScheduled = {

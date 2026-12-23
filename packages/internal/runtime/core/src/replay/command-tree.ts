@@ -6,12 +6,17 @@ import {
 	type JsonValue,
 } from "../json.js";
 import {
+	type ExecutionClaim,
+	parseRunExecutionClaimedFact,
+	parseRunExecutionReleasedFact,
 	parseRunHookResumedFact,
 	parseRunSleepCompletedFact,
 	parseRunSleepDeadlineSetFact,
 	parseRunSleepScheduledFact,
+	parseRunStartedFact,
 	parseRunStepCompletedFact,
 	parseRunStepFailedFact,
+	parseRunStepRepeatAllowedFact,
 	parseRunStepScheduledFact,
 } from "../workflow-value.js";
 import { snapshotJournalData } from "./journal-stream.js";
@@ -25,6 +30,8 @@ export interface ReplayStepCommand {
 	name: string;
 	parent: ParentIndex;
 	active: boolean;
+	idempotencyKey: string | undefined;
+	inDoubt: boolean;
 	terminal:
 		| { kind: "completed"; result: JsonValue | undefined }
 		| { kind: "failed"; message: string }
@@ -61,6 +68,7 @@ export interface ReplayCommandTree {
 	steps: ReadonlyMap<number, ReplayStepCommand>;
 	sleeps: ReadonlyMap<number, ReplaySleepCommand>;
 	emits: number;
+	claim: ExecutionClaim | undefined;
 }
 
 const snapshot = snapshotJournalData;
@@ -90,6 +98,8 @@ export function readReplayCommandTree(
 	const sleeps = new Map<number, ReplaySleepCommand>();
 	const sleepDeadlines = new Map<number, SleepDeadline>();
 	let emitCount = 0;
+	let claim: ExecutionClaim | undefined;
+	let lastExecutionId: string | undefined;
 	let afterTerminal = false;
 	let lastSeq = 0;
 
@@ -117,8 +127,39 @@ export function readReplayCommandTree(
 		}
 		lastSeq = event.seq;
 		if (afterTerminal) throw new Error(`events after terminal for ${runId}`);
-		if (event.type === "run.Started") continue;
+		if (event.type === "run.Started") {
+			claim = parseRunStartedFact(snapshot(event.data)).claim;
+			lastExecutionId = claim?.executionId;
+			continue;
+		}
+		if (event.type === "run.ExecutionClaimed") {
+			claim = parseRunExecutionClaimedFact(snapshot(event.data));
+			if (claim.executionId !== lastExecutionId)
+				for (const step of steps.values())
+					if (step.active) step.inDoubt = step.idempotencyKey === undefined;
+			lastExecutionId = claim.executionId;
+			continue;
+		}
+		if (event.type === "run.ExecutionReleased") {
+			if (
+				parseRunExecutionReleasedFact(snapshot(event.data)) !==
+				claim?.executionId
+			)
+				throw new Error(`workflow claim released by another host for ${runId}`);
+			claim = undefined;
+			continue;
+		}
+		if (event.type === "run.StepRepeatAllowed") {
+			const step = steps.get(
+				parseRunStepRepeatAllowedFact(snapshot(event.data)),
+			);
+			if (!step?.active || !step.inDoubt)
+				throw new Error(`workflow step is not in doubt for ${runId}`);
+			step.inDoubt = false;
+			continue;
+		}
 		if (event.type === "run.Completed" || event.type === "run.Failed") {
+			claim = undefined;
 			for (const root of roots) {
 				if (root.kind === "sleep" && !root.completed)
 					throw new Error(
@@ -259,7 +300,11 @@ export function readReplayCommandTree(
 			if (previous) {
 				if (previous.name !== fact.name)
 					throw new Error(`step name differs from journal for ${runId}`);
-				if (previous.parent !== fact.parentStepIndex || previous.terminal)
+				if (
+					previous.parent !== fact.parentStepIndex ||
+					previous.idempotencyKey !== fact.idempotencyKey ||
+					previous.terminal
+				)
 					throw new Error(`workflow step schedule diverged for ${runId}`);
 				continue;
 			}
@@ -271,6 +316,8 @@ export function readReplayCommandTree(
 				name: fact.name,
 				parent: parentFor(fact.parentStepIndex),
 				active: true,
+				idempotencyKey: fact.idempotencyKey,
+				inDoubt: fact.idempotencyKey === undefined,
 				terminal: undefined,
 				children: [],
 			};
@@ -322,6 +369,7 @@ export function readReplayCommandTree(
 				);
 		}
 		step.active = false;
+		step.inDoubt = false;
 		step.terminal =
 			outcome.kind === "failed"
 				? { kind: "failed", message: outcome.fact.message }
@@ -335,5 +383,5 @@ export function readReplayCommandTree(
 			);
 		sleep.deadlineMs = deadline;
 	}
-	return { roots, steps, sleeps, emits: emitCount };
+	return { roots, steps, sleeps, emits: emitCount, claim };
 }
