@@ -1,4 +1,16 @@
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+const unmutated = mkdtempSync(join(tmpdir(), "hobo-core-mutation-"));
+process.once("exit", () => rmSync(unmutated, { recursive: true, force: true }));
+const resolverSource = join(unmutated, "resource-resolver.ts");
+copyFileSync(
+	new URL("./src/ports/resource-resolver.ts", import.meta.url),
+	resolverSource,
+);
+process.env.HOBO_MUTATION_RESOLVER_SOURCE = resolverSource;
 
 export default {
 	_comment:
@@ -11,6 +23,8 @@ export default {
 		),
 	},
 	coverageAnalysis: "perTest",
+	inPlace: true,
+	disableTypeChecks: false,
 	mutate: [
 		"src/ports/capability-slot.ts",
 		"src/ports/resource-resolver.ts",
@@ -23,11 +37,11 @@ export default {
 	thresholds: {
 		high: 90,
 		low: 80,
-		break: 60,
+		break: 70,
 	},
 	timeoutMS: 20000,
 	concurrency: 4,
 	plugins: ["@stryker-mutator/vitest-runner"],
 	baseline_comment:
-		"Measured 2026-08-17 before property tests landed: overall 64.22% (capability-slot 77.63, resource-resolver 64.64, http-transport 51.61). break is set at 60 to hold the line already achieved rather than fail from day one; raise it as the score improves. A threshold nobody can pass gets deleted, not met.",
+		"Measured 2026-12-23: overall 76.37% (capability-slot 75.65, resource-resolver 72.89, http-transport 81.11), 4 minutes 39 seconds on a busy 4-CPU container. break is set at 70, below what the tests already achieve; raise it as the score improves.",
 };

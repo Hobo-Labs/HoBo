@@ -445,11 +445,11 @@ function lintAttestedSkips(
 }
 
 const acceptanceDigest =
-	"73357cf732b6d29358c31c580b681f1bd4a2836b9e609eb2524b449c75402c16";
+	"7e5892fb37b6c5e3ac8eeda221bcb0532ceae5818ae92f35b737926ada9b8d54";
 const hostingEvidenceDigest =
-	"0a73f3a41264302db8cc259fdb139a2962e8d313f00fae739313c11364c8e4a8";
+	"c7f5ea45763282e9f1d40d3ddf7534f6a8f0ed7ed1f2bdd095124e1b2c4b21bc";
 const vercelEvidenceDigest =
-	"641cb6bd90e80f1c8b1df976819200f12f30ce45046b977369e0734e768a1356";
+	"558ecc7bceeafd45706b5f14cc9e8570dca9fb671400e1183b903f5e97971b08";
 
 function collectPinnedActionRefs(text: string): Map<string, Set<string>> {
 	const byRepo = new Map<string, Set<string>>();

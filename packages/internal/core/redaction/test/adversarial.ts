@@ -23,6 +23,7 @@ export const PATTERN_NAMES = [
 	"mysql, mongodb or amqp url",
 	"url credentials",
 	"inline credentials",
+	"password element",
 	"secret key",
 	"locator tail",
 	"prefixed key",
@@ -131,6 +132,11 @@ export const adversarial: readonly Adversary[] = [
 	},
 	{ name: "//a", targets: ["inline credentials"], text: repeatedTo("//a") },
 	{ name: "//a:a", targets: ["inline credentials"], text: repeatedTo("//a:a") },
+	{
+		name: "password elements that never close",
+		targets: ["password element"],
+		text: repeatedTo("<password>a"),
+	},
 	{ name: "one name run", targets: ["secret key"], text: repeatedTo("a") },
 	{
 		name: "names with no separator",
