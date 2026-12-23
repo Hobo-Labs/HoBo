@@ -1,8 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { OwnerStoreOperationUncertainError } from "@hobo/ci";
 import { parseArgv, parseLifecycleArgs } from "@hobo/commands";
+import { inputOrDefault, readEnvironment } from "@hobo/core/input";
+import { checkInputText } from "@hobo/core/input-schemas";
 import {
 	type AuthContext,
+	CD_ALL_PIPELINE_GRAPHS,
 	capabilityForTool,
 	type HoboMcpServer,
 	MCP_TOOL_SURFACE,
@@ -69,6 +72,14 @@ export interface JsonRpcResponse {
 	};
 }
 
+export function localTenant(env: Record<string, string | undefined>): string {
+	return inputOrDefault(
+		"HOBO_TENANT",
+		readEnvironment(env, "HOBO_TENANT", checkInputText),
+		"local",
+	);
+}
+
 // The local operator context the stdio binary runs with: the invoking user's
 // authority, scoped to exactly the derived tool surface (or the subset named
 // in HOBO_MCP_TOOLS). Same trust model as running `hobo` directly — and the
@@ -90,19 +101,15 @@ export function localOperatorAuth(
 	].filter((name) => restrict === null || restrict.has(name));
 	return {
 		subject: env.HOBO_MCP_SUBJECT ?? "local-operator",
-		tenant: env.HOBO_MCP_TENANT ?? "local",
+		tenant: env.HOBO_MCP_TENANT ?? localTenant(env),
 		principal: {
 			kind: "user",
 			id: env.HOBO_MCP_SUBJECT ?? "local-operator",
 		},
-		scope: tools.map((name) => {
-			const capability = capabilityForTool(name);
-			return {
-				port: capability.port,
-				resource: capability.resource,
-				verbs: [capability.verb],
-			};
-		}),
+		scope: [
+			...tools.map(capabilityForTool),
+			...(tools.includes("cd") ? [CD_ALL_PIPELINE_GRAPHS] : []),
+		].map(({ port, resource, verb }) => ({ port, resource, verbs: [verb] })),
 	};
 }
 
