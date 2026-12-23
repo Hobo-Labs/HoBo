@@ -858,7 +858,10 @@ it("trusts the platform an owner states over ambiguous names", async () => {
 	};
 	const guessed = await inspectCompose(document);
 	expect(guessed.data.source).toBe("compose");
-	expect(guessed.inventory).toEqual({ "service/web": "worker unsupported" });
+	expect(guessed.inventory).toEqual({
+		"host-folder/web": "volume unsupported",
+		"service/web": "worker unsupported",
+	});
 	const coolify = await inspectCompose(document, "source=coolify");
 	expect(coolify.data.source).toBe("coolify");
 	expect(coolify.inventory).toEqual({
@@ -951,6 +954,101 @@ it("leaves template text in an ordinary Compose project alone", async () => {
 		"source=compose",
 	);
 	expect(stated.data.source).toBe("compose");
+});
+
+it("lets source=compose undo a platform guess", async () => {
+	const document = {
+		services: {
+			web: { labels: { "coolify.note": "ours" }, networks: ["coolify"] },
+		},
+		networks: { coolify: { name: "coolify" } },
+	};
+	const guessed = await inspectCompose(document);
+	expect(Object.keys(guessed.blockers)).toEqual([
+		"network/coolify",
+		"platform-label/coolify.note",
+	]);
+	const { data, inventory, blockers } = await inspectCompose(
+		document,
+		"source=compose",
+	);
+	expect(data.source).toBe("compose");
+	expect(blockers).toEqual({});
+	expect(inventory["network/coolify"]).toBe("network recreate");
+});
+
+it("asks whether Coolify generated a variable it cannot place", async () => {
+	const document = {
+		services: {
+			web: {
+				environment: {
+					SERVICE_URL_WEB_3000: null,
+					SERVICE_URL_API: "",
+					DB_PASS: "${SERVICE_PASSWORD_DB}",
+					REGION: "{{team.REGION}}",
+				},
+			},
+		},
+	};
+	const { data, blockers } = await inspectCompose(document);
+	expect(data.source).toBe("compose");
+	expect(Object.keys(blockers).sort()).toEqual([
+		"shared-variable/team.REGION",
+		"variable/SERVICE_PASSWORD_DB",
+		"variable/SERVICE_URL_API",
+		"variable/SERVICE_URL_WEB_3000",
+	]);
+	for (const instruction of Object.values(blockers))
+		expect(instruction).toMatch(/source=coolify.*source=compose/u);
+	const stated = await inspectCompose(document, "source=compose");
+	expect(Object.keys(stated.blockers).sort()).toEqual([
+		"variable/SERVICE_PASSWORD_DB",
+		"variable/SERVICE_URL_WEB_3000",
+	]);
+	for (const instruction of Object.values(stated.blockers))
+		expect(instruction).not.toContain("Coolify");
+});
+
+it("blocks a template reference that Compose cannot read", async () => {
+	const document = {
+		services: {
+			web: {
+				environment: {
+					DATABASE_URL: "${{DATABASE_URL}}",
+					LITERAL: "$${{LITERAL}}",
+				},
+			},
+		},
+	};
+	for (const args of [[], ["source=compose"]]) {
+		const { blockers } = await inspectCompose(document, ...args);
+		expect(Object.keys(blockers)).toEqual(["shared-variable/DATABASE_URL"]);
+		expect(blockers["shared-variable/DATABASE_URL"]).toContain(
+			"source=dokploy",
+		);
+	}
+});
+
+it("pauses writes for an app that keeps data in a host folder", async () => {
+	const { data, inventory } = await inspectCompose({
+		services: {
+			app: { volumes: [{ type: "bind", source: "./data", target: "/data" }] },
+			agent: {
+				volumes: [
+					{ type: "bind", source: "/var/run/docker.sock", target: "/d.sock" },
+					{ type: "bind", source: "./conf", target: "/conf", read_only: true },
+				],
+			},
+		},
+	});
+	expect(inventory).toEqual({
+		"host-folder/app": "volume unsupported",
+		"service/agent": "worker unsupported",
+		"service/app": "worker unsupported",
+	});
+	expect(data.plan.downtimeAssumptions.join(" ")).toMatch(
+		/Writes stop.*Affected: host-folder\/app\./u,
+	);
 });
 
 it("asks which platform runs an app that carries marks of both", async () => {

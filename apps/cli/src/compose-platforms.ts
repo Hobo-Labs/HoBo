@@ -87,6 +87,22 @@ export function keepsPlatformFiles(mounts: readonly JsonValue[]): boolean {
 	);
 }
 
+export function writesHostPath(mounts: readonly JsonValue[]): boolean {
+	return mounts.some(
+		(mount) =>
+			isJsonObject(mount) &&
+			mount.type === "bind" &&
+			mount.read_only !== true &&
+			!(
+				isJsonString(mount.source) &&
+				/\.sock$|^\/(?:dev|proc|sys)(?:\/|$)/u.test(mount.source)
+			),
+	);
+}
+
+export const hostPathReason =
+	"This service can write to a path on the source host, which the export does not include. An owner must stop writes, copy that path separately and replace the mount with a named volume, then export and inspect again.";
+
 export function hostFolderReason(platform: ComposePlatform): string {
 	return `${titles[platform]} keeps files for this service in a folder on the source server. An owner must copy that folder separately and replace the mount with a named volume, then export and inspect again.`;
 }
@@ -113,6 +129,9 @@ export function generatedVariableReason(name: string): string | undefined {
 			: undefined;
 }
 
+export const possibleCoolifyVariableReason =
+	"The export has no value for this variable, and Coolify generates variables with names like this. If Coolify runs this app, inspect again with source=coolify and keep the existing value, because a new value may not open existing data. If not, inspect again with source=compose.";
+
 export function isServiceAddress(setting: string, service: string): boolean {
 	const name = service.toUpperCase().replace(/[-.]/gu, "_");
 	const address = generatedAddress.exec(setting);
@@ -125,21 +144,23 @@ export interface SharedVariable {
 	readonly name: string;
 	readonly platform: ComposePlatform;
 	readonly reserved: boolean;
+	readonly escaped: boolean;
 }
 
 export function sharedVariables(text: string): SharedVariable[] {
-	return [...text.matchAll(/(\$?)\{\{\s*([^{}]*?)\s*\}\}/gu)].flatMap(
-		([, dollar, name = ""]): SharedVariable[] => {
+	return [...text.matchAll(/(\$*)\{\{\s*([^{}]*?)\s*\}\}/gu)].flatMap(
+		([, dollar = "", name = ""]): SharedVariable[] => {
 			if (dollar)
 				return [
 					{
 						name,
 						platform: "dokploy",
 						reserved: /^(?:project|environment|vault)\./u.test(name),
+						escaped: dollar.length % 2 === 0,
 					},
 				];
 			return /^(?:team|project|environment|server|vault)\./u.test(name)
-				? [{ name, platform: "coolify", reserved: false }]
+				? [{ name, platform: "coolify", reserved: false, escaped: false }]
 				: [];
 		},
 	);
@@ -147,4 +168,10 @@ export function sharedVariables(text: string): SharedVariable[] {
 
 export function sharedVariableReason(platform: ComposePlatform): string {
 	return `${titles[platform]} fills in this shared variable on the source server. An owner must set it at the destination and replace the reference, then export and inspect again.`;
+}
+
+export function unresolvedTemplateReason(platform: ComposePlatform): string {
+	return platform === "dokploy"
+		? "Compose cannot read this reference. If Dokploy runs this app, inspect again with source=dokploy. If not, replace the reference, then export and inspect again."
+		: "This setting looks like a shared variable that Coolify fills in. If Coolify runs this app, inspect again with source=coolify. If the text is meant literally, inspect again with source=compose.";
 }

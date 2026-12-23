@@ -657,14 +657,17 @@ and an `instruction`. Blockers include missing `depends_on` services,
 undeclared or external volumes, secrets, configs and networks, and variables
 such as `${TAG}` that have no value or default. Variables are listed by name.
 A service with an `env_file` is also blocked because the export omits its
-settings. Compose drops build arguments without a value, so check those by
+settings. A bind mount that a service can write to is listed as `host-folder/`,
+and its data must be copied separately. Compose drops build arguments without a value, so check those by
 hand. The command exits with code 0 once the review is complete, even when
 `plan.blockers` is not empty.
 
 For an app that runs on Coolify or Dokploy, add `source=coolify` or
 `source=dokploy`. Without it, the review recognizes either platform from its
 labels, network, server folders or reserved variable names. Use
-`source=compose` if it guesses wrong. A file with marks of both platforms is
+`source=compose` if it guesses wrong. Names that only suggest a platform, such
+as `SERVICE_PASSWORD_DB` without a value or `{{team.REGION}}`, are blocked until
+you state the source. A file with marks of both platforms is
 blocked until you state the source.
 
 The review blocks what only the platform supplies: its proxy network, host

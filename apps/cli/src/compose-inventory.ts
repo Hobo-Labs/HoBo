@@ -3,6 +3,7 @@ import {
 	generatedVariableReason,
 	hasCoolifyVariables,
 	hostFolderReason,
+	hostPathReason,
 	isInjectedVariable,
 	isServiceAddress,
 	keepsPlatformFiles,
@@ -10,9 +11,12 @@ import {
 	mountPlatform,
 	networkPlatform,
 	networkReason,
+	possibleCoolifyVariableReason,
 	sharedVariableReason,
 	sharedVariables,
+	unresolvedTemplateReason,
 	unsupportedLabelReason,
+	writesHostPath,
 } from "./compose-platforms.js";
 import {
 	Inventory,
@@ -295,9 +299,10 @@ export function composeInventory(
 		return undefined;
 	const inventory = new Inventory();
 	const platforms = new Set<ComposePlatform>();
-	const recognize = (platform: ComposePlatform | undefined) => {
-		if (platform) platforms.add(platform);
-		return platform;
+	const recognize = (found: ComposePlatform | undefined) => {
+		if (!found || (stated && stated !== found)) return undefined;
+		platforms.add(found);
+		return found;
 	};
 	const declared = new Map<DeclarationField, JsonObject>();
 	const recordReference = (field: DeclarationField, name: string) => {
@@ -432,8 +437,9 @@ export function composeInventory(
 				inventory.require(`hostname/${hostname}`, `service/${name}`);
 			} else recordUnreadableName(`service/${name}`);
 		for (const [label] of labels(service)) {
-			recognize(labelPlatform(label));
-			const reason = unsupportedLabelReason(label);
+			const reason = recognize(labelPlatform(label))
+				? unsupportedLabelReason(label)
+				: undefined;
 			if (!reason) continue;
 			if (resourceName.test(label))
 				inventory.record(
@@ -485,33 +491,43 @@ export function composeInventory(
 			"unsupported",
 			"This file has marks of both Coolify and Dokploy. Confirm which one runs the app, then inspect again with source=coolify or source=dokploy.",
 		);
-	if (platform)
-		for (const [name, service] of Object.entries(services))
-			if (
-				isJsonObject(service) &&
-				isJsonArray(service.volumes) &&
-				keepsPlatformFiles(service.volumes)
-			) {
-				inventory.record(
-					`host-folder/${name}`,
-					"volume",
-					"unsupported",
-					hostFolderReason(platform),
-				);
-				inventory.require(`service/${name}`, `host-folder/${name}`);
-			}
+	for (const [name, service] of Object.entries(services)) {
+		if (!isJsonObject(service) || !isJsonArray(service.volumes)) continue;
+		const reason =
+			platform && keepsPlatformFiles(service.volumes)
+				? hostFolderReason(platform)
+				: writesHostPath(service.volumes)
+					? hostPathReason
+					: undefined;
+		if (!reason) continue;
+		inventory.record(`host-folder/${name}`, "volume", "unsupported", reason);
+		inventory.require(`service/${name}`, `host-folder/${name}`);
+	}
+	const undecided = !stated && !platform;
 	const generated = stated ? stated === "coolify" : platforms.has("coolify");
+	const settingTemplates = new Set(
+		settings
+			.flatMap(({ value }) => (isJsonString(value) ? [value] : []))
+			.flatMap(sharedVariables)
+			.map(({ name }) => name),
+	);
 	for (const variable of shared) {
-		if (
-			stated ? stated !== variable.platform : !platforms.has(variable.platform)
-		)
-			continue;
+		const supplied = stated
+			? stated === variable.platform
+			: platforms.has(variable.platform);
+		const unresolved =
+			variable.platform === "dokploy"
+				? !variable.escaped
+				: undecided && settingTemplates.has(variable.name);
+		if (!supplied && !unresolved) continue;
 		if (resourceName.test(variable.name))
 			inventory.record(
 				`shared-variable/${variable.name}`,
 				"variable-reference",
 				"unsupported",
-				sharedVariableReason(variable.platform),
+				supplied
+					? sharedVariableReason(variable.platform)
+					: unresolvedTemplateReason(variable.platform),
 			);
 		else recordUnreadableName("shared-variables");
 	}
@@ -536,12 +552,20 @@ export function composeInventory(
 			)
 				recordVariable(name, `service/${owner}`);
 	}
+	if (undecided)
+		for (const { owner, name, value } of settings)
+			if (value === "" && generatedVariableReason(name))
+				recordVariable(name, `service/${owner}`);
 	for (const name of variables)
 		inventory.record(
 			`variable/${name}`,
 			"variable-reference",
 			"unsupported",
-			(generated ? generatedVariableReason(name) : undefined) ??
+			(generated
+				? generatedVariableReason(name)
+				: undecided && generatedVariableReason(name)
+					? possibleCoolifyVariableReason
+					: undefined) ??
 				"The export has no value for this variable. Declare it as a secret or give it a default that is not private, then export and inspect again.",
 		);
 	return { inventory, platform };
