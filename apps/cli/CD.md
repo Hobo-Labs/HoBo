@@ -49,8 +49,9 @@ Every other channel keeps its own route.
 Set the required values together. A partial or invalid set refuses every CD
 command with `cd-on-call-invalid`. Paging reads both references
 through the same owner's store session that Camps use. While that store does not
-open, `hobo serve cd` still starts and prints a warning, and `/readyz` shows the
-`step:escalations` check as failed, even when nobody is being paged. Pages wait
+open, `hobo serve cd` still starts and prints a warning. After the first check,
+`/readyz` lists `step:escalations` as failed, even when nobody is being paged. The
+server itself stays ready, because deployments still run. Pages wait
 in the journal and are sent once the store opens. `hobo serve cd` must be
 running, because its tick is what escalates. A failed deployment does not stop an escalation. An
 escalation that fails or hangs does not stop deployments: the host reports it
