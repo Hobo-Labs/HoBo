@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseRoutingPlan } from "@hobo/core";
+import type { JsonObject } from "@hobo/core/json";
 import {
 	type PactDocument,
 	parsePactDocument,
@@ -12,7 +13,11 @@ import {
 } from "@hobo/testing-core";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { createCloudflareTrafficRouting } from "../src/traffic-routing.js";
+import {
+	type CloudflareTrafficRoutingOptions,
+	cloudflareTrafficRoutingProfile,
+	createCloudflareTrafficRouting,
+} from "../src/traffic-routing.js";
 
 type CapturedBody = {
 	readonly origins?: readonly { readonly weight: number }[];
@@ -21,7 +26,10 @@ type CapturedBody = {
 	};
 };
 
-function planFor(weights: readonly (number | undefined)[]) {
+function planFor(
+	weights: readonly (number | undefined)[],
+	steering: JsonObject = { weightStrategy: "static" },
+) {
 	const backends = weights.map((weight, index) => ({
 		id: `backend:${index}`,
 		service: "checkout",
@@ -33,7 +41,7 @@ function planFor(weights: readonly (number | undefined)[]) {
 		intent: {
 			service: "checkout.example.test",
 			tenantId: "tenant-a",
-			rules: [{ backends, weightStrategy: "static" }],
+			rules: [{ backends, ...steering }],
 		},
 		backends,
 		createdAt: "2026-12-19T00:00:00.000Z",
@@ -161,5 +169,149 @@ describe("Cloudflare load-balancing units", () => {
 			}),
 			{ numRuns: 200 },
 		);
+	});
+});
+
+const GEOGRAPHY = {
+	weightStrategy: "geography",
+	geographies: [
+		{ areas: ["western-europe"], backendIds: ["backend:1", "backend:0"] },
+		{ areas: ["US", "CA"], backendIds: ["backend:0"] },
+	],
+};
+const LATENCY = { weightStrategy: "latency" };
+const STEERED = {
+	trafficSteering: "geo-and-latency",
+	healthChecksConfigured: true,
+} as const;
+const MAPPED_POOLS = { "backend:0": "pool-1", "backend:1": "pool-2" };
+
+async function steer(
+	rule: JsonObject,
+	options: Partial<CloudflareTrafficRoutingOptions>,
+	weights: readonly (number | undefined)[] = [undefined, undefined],
+) {
+	const sent: JsonObject[] = [];
+	const world = pactBackedTransport(LOAD_BALANCING_PACT);
+	const routing = createCloudflareTrafficRouting({
+		apiToken: "test-token",
+		zoneId: "zone-a",
+		poolIdsByBackend: MAPPED_POOLS,
+		fetchImpl: (input, init) => {
+			if (init?.body) sent.push(JSON.parse(String(init.body)));
+			return world.fetchImpl(input, init);
+		},
+		...options,
+	});
+	const plan = planFor(weights, rule);
+	const result = await routing.apply(plan);
+	expect(world.countUnmatched()).toBe(0);
+	expect(world.fidelityViolations()).toEqual([]);
+	return { routing, plan, result, sent };
+}
+
+describe("Cloudflare traffic steering", () => {
+	it("steers areas to their pools in failover order and matches the readback", async () => {
+		const { routing, plan, result, sent } = await steer(GEOGRAPHY, STEERED);
+		expect(result).toMatchObject({
+			realized: "full",
+			capabilities: ["geography-aware", "health-aware"],
+		});
+		expect(sent).toEqual([
+			{
+				name: "checkout.example.test",
+				default_pools: ["pool-1", "pool-2"],
+				fallback_pool: "pool-1",
+				enabled: true,
+				steering_policy: "geo",
+				location_strategy: { mode: "resolver_ip", prefer_ecs: "geo" },
+				region_pools: { WEU: ["pool-2", "pool-1"] },
+				country_pools: { US: ["pool-1"], CA: ["pool-1"] },
+			},
+		]);
+		await expect(routing.status(plan.planId)).resolves.toMatchObject({
+			active: true,
+			realized: "full",
+		});
+	});
+
+	it("reports that unmonitored pools cannot fail over within an area", async () => {
+		const { result } = await steer(GEOGRAPHY, {
+			trafficSteering: "geo-and-latency",
+		});
+		expect(result).toMatchObject({
+			realized: "partial",
+			unmet: ["health-monitoring"],
+			capabilities: ["geography-aware"],
+		});
+	});
+
+	it("reports drift when the observed areas differ from the plan", async () => {
+		const { routing, plan } = await steer(
+			{
+				weightStrategy: "geography",
+				geographies: [
+					{ areas: ["western-europe"], backendIds: ["backend:1", "backend:0"] },
+				],
+			},
+			STEERED,
+		);
+		await expect(routing.status(plan.planId)).resolves.toMatchObject({
+			realized: "partial",
+			notes: ["Cloudflare observed configuration does not match the plan"],
+		});
+	});
+
+	it("steers by measured latency when pools are monitored", async () => {
+		const { result, sent } = await steer(LATENCY, STEERED);
+		expect(result).toMatchObject({
+			realized: "full",
+			capabilities: ["latency-aware", "health-aware"],
+		});
+		expect(sent[0]).toMatchObject({ steering_policy: "dynamic_latency" });
+	});
+
+	it("refuses a geography rule the declared plan cannot steer", async () => {
+		const { result, sent } = await steer(GEOGRAPHY, {});
+		expect(result).toMatchObject({
+			realized: "none",
+			unmet: ["weightStrategy:geography", "plan:traffic-steering"],
+		});
+		expect(sent).toEqual([]);
+	});
+
+	it.each([
+		[{}, ["plan:traffic-steering", "health-monitoring"]],
+		[{ healthChecksConfigured: true }, ["plan:traffic-steering"]],
+		[{ trafficSteering: "geo-and-latency" as const }, ["health-monitoring"]],
+	])(
+		"falls back to a weighted split for latency with %o",
+		async (options, missing) => {
+			const { result, sent } = await steer(LATENCY, options);
+			expect(result).toMatchObject({
+				realized: "partial",
+				unmet: ["weightStrategy:latency", ...missing],
+				capabilities: ["weighted-backends"],
+			});
+			expect(sent[0]).toMatchObject({ steering_policy: "random" });
+		},
+	);
+
+	it.each([GEOGRAPHY, LATENCY])(
+		"reports weights the steering policy ignores for $weightStrategy",
+		async (rule) => {
+			const { result } = await steer(rule, STEERED, [80, 20]);
+			expect(result).toMatchObject({
+				realized: "partial",
+				unmet: ["weighted-backends"],
+			});
+		},
+	);
+
+	it("offers lb.locality only with the steering entitlement", () => {
+		const offered = (steering: "standard" | "geo-and-latency") =>
+			cloudflareTrafficRoutingProfile(steering).offerings.map(({ id }) => id);
+		expect(offered("standard")).not.toContain("lb.locality");
+		expect(offered("geo-and-latency")).toContain("lb.locality");
 	});
 });
