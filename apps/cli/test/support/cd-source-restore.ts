@@ -184,9 +184,6 @@ export async function verifyRetainedDeployment(
 		tenant,
 		holds: unused,
 		inspect: unused,
-		authorize: unused,
-		candidates: unused,
-		observations: unused,
 		provider: () => provider,
 	};
 	const worker = gate
