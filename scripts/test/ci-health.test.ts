@@ -12,9 +12,7 @@ import {
 	type JsonValue,
 	MAX_RUNS,
 	main,
-	PAID_HOSTED_LABELS,
 	type PreviousReport,
-	paidMinutes,
 	parseAnnotations,
 	parseJobs,
 	parseJson,
@@ -26,11 +24,14 @@ import {
 	type RelayFreshness,
 	type RunPages,
 	readJsonFromZip,
+	readVisibility,
 	routeEvidence,
 	runRefusal,
 	signalH1,
 	signalH6,
+	signalH8,
 	signalH11,
+	type Visibility,
 	type WindowData,
 	type WorkflowJob,
 } from "../ci/ci-health.mts";
@@ -78,18 +79,23 @@ const relayStale: RelayFreshness = {
 	relayFiles: ["apps/relay/src/entry.ts"],
 };
 
-function windowOf(recorded: Recorded, relay: RelayFreshness): WindowData {
-	return { runs: pagesOf(recorded), relay };
+function windowOf(
+	recorded: Recorded,
+	relay: RelayFreshness,
+	visibility: Visibility,
+): WindowData {
+	return { runs: pagesOf(recorded), relay, visibility };
 }
 
 function report(
 	recorded: Recorded,
 	previous: PreviousReport | undefined = undefined,
 	relay: RelayFreshness = relayUnread,
+	visibility: Visibility = "private",
 ): HealthReport {
 	return evaluate({
 		repository: REPOSITORY,
-		data: windowOf(recorded, relay),
+		data: windowOf(recorded, relay, visibility),
 		windowStart: "2026-11-12T10:00:00.000Z",
 		windowEnd: recorded.now,
 		nowMs: Date.parse(recorded.now),
@@ -124,32 +130,102 @@ describe("the relay ci-health probes", () => {
 });
 
 describe("ci-health signals from recorded pages", () => {
-	it("H8 counts hosted Ubuntu images and RelayRunner overflow without counting a self-hosted label match", () => {
-		const job = (label: string): WorkflowJob => ({
-			id: 1,
-			name: "Publish GHCR OCI images",
-			status: "completed",
-			conclusion: "success",
-			labels: [label],
-			runnerName: "GitHub Actions 1000190338",
-			htmlUrl: "https://github.com/Hobo-Labs/HoBo/actions/runs/1/job/1",
-			createdAt: "2026-12-07T00:00:00Z",
-			startedAt: "2026-12-07T00:00:00Z",
-			completedAt: "2026-12-07T00:04:01Z",
-		});
-		assert.ok(PAID_HOSTED_LABELS.has("ubuntu-26.04"));
-		assert.equal(paidMinutes(job("ubuntu-24.04")), 5);
-		assert.equal(paidMinutes(job("ubuntu-26.04")), 5);
-		assert.equal(paidMinutes(job("ubuntu-latest")), 5);
+	const usage = (label: string, runnerName = "GitHub Actions 1000190338") =>
+		signalH8(
+			[
+				{
+					run: { id: 1, htmlUrl: "https://run", createdAt: "" },
+					jobs: [
+						{
+							id: 1,
+							name: "Publish GHCR OCI images",
+							status: "completed",
+							conclusion: "success",
+							labels: [label],
+							runnerName,
+							htmlUrl: "https://job",
+							createdAt: "2026-12-07T00:00:00Z",
+							startedAt: "2026-12-07T00:00:00Z",
+							completedAt: "2026-12-07T00:04:01Z",
+						},
+					],
+					annotations: new Map(),
+				},
+			],
+			4,
+			"public",
+		);
+
+	it("H8 counts a standard runner in a public repository as capacity, not cost", () => {
+		for (const label of ["ubuntu-latest", "ubuntu-24.04-arm", "macos-26"]) {
+			const { result, paid, free } = usage(label);
+			assert.equal(result.state, "clear");
+			assert.deepEqual([paid.total, free.total], [0, 5]);
+			assert.match(
+				result.summary,
+				/^0 paid minutes .*without charge: 5 minutes/,
+			);
+		}
+	});
+
+	it("H8 still breaches on a larger runner in a public repository", () => {
+		for (const [label, runner] of [
+			["macos-15-xlarge", undefined],
+			["build-farm", undefined],
+			["ubuntu-24.04-16core", "ubuntu-24.04-16core-1"],
+		] as const) {
+			const { result, paid, free } = usage(label, runner);
+			assert.equal(result.state, "breach", label);
+			assert.deepEqual([paid.total, free.total], [5, 0]);
+		}
+	});
+
+	it("H8 leaves out self-hosted runners, whatever image their label names", () => {
+		for (const label of ["ubuntu-24.04", "hobo", "relayrunner"]) {
+			const { paid, free } = usage(label, "hobo-local-1");
+			assert.deepEqual([paid.total, free.total], [0, 0]);
+		}
+	});
+
+	it("H8 breaches on the same standard minutes when the repository is private or unread", () => {
+		const h8 = (visibility: Visibility) =>
+			report(breach, undefined, relayStale, visibility).signals.H8;
+		assert.equal(h8("public").state, "clear");
+		assert.match(h8("public").summary, /without charge: 160 minutes/);
+		assert.equal(h8("private").state, "breach");
+		assert.equal(h8("unread").state, "breach");
+		assert.match(h8("unread").summary, /visibility could not be read/);
+	});
+
+	it("reads the visibility from the repository and never guesses that it is public", async () => {
+		const read = (answer: () => Promise<JsonValue>) =>
+			readVisibility(
+				{
+					token: "",
+					requests: () => 0,
+					raw: () => Promise.reject(new Error("unused")),
+					github: answer,
+				},
+				REPOSITORY,
+			);
 		assert.equal(
-			paidMinutes({ ...job("ubuntu-latest"), name: "PR impact gate" }),
-			5,
+			await read(async () => ({ visibility: "public", private: false })),
+			"public",
 		);
 		assert.equal(
-			paidMinutes({ ...job("ubuntu-24.04"), runnerName: "hobo-local" }),
-			0,
+			await read(async () => ({ visibility: "internal", private: true })),
+			"private",
 		);
-		assert.equal(paidMinutes(job("hobo")), 0);
+		assert.equal(
+			await read(async () => ({ default_branch: "main" })),
+			"unread",
+		);
+		assert.equal(
+			await read(async () => {
+				throw new Error("502");
+			}),
+			"unread",
+		);
 	});
 
 	it("H1 is clear when no route step fell back", () => {

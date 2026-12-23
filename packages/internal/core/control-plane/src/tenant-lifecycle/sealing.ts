@@ -18,6 +18,7 @@ import {
 } from "../_generated/cue/lifecycle/parse.js";
 import type { PersonalValue } from "../_generated/cue/lifecycle/types.js";
 import { CLOUD_EVENTS } from "../events.js";
+import { ERASED_PRINCIPAL_PREFIX } from "../orchestrator/ownership.js";
 import { TenantLifecycleError } from "./errors.js";
 import { TENANT_LIFECYCLE_EVENTS } from "./facts.js";
 import { bindingContext, type DataKey, type KeyRing } from "./keys.js";
@@ -54,7 +55,7 @@ interface Mention {
 const SEALED_EVENT = "hobo.sealed-event/v1";
 
 export function subjectMarker(reference: string): string {
-	return `subject:${reference}`;
+	return `${ERASED_PRINCIPAL_PREFIX}${reference}`;
 }
 
 function humans(actor: PrincipalRef): string[] {

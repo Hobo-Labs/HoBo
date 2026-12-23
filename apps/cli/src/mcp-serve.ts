@@ -1073,6 +1073,7 @@ export function composeHoboMcp(options: {
 		now,
 	});
 	const cli = createComposedHoboCli({
+		ownerAbsent: true,
 		...(options.delegatedCd ? { delegatedCd: options.delegatedCd } : undefined),
 		ownerChannel: owner,
 		ownerSession: {
