@@ -65,6 +65,7 @@ import type { EventEnvelope, PrincipalRef } from "@hobo/core";
 import { hasHostingCustody } from "./hosting-custody.js";
 
 export interface YardSession {
+	readonly issuer?: string;
 	readonly tenant: string;
 	readonly principal: PrincipalRef;
 	readonly token: string;
