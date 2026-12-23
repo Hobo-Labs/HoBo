@@ -85,14 +85,12 @@ const PREVIEW_SIGNER: OfferSigner = {
 	sign: () => "unsigned",
 };
 
-function unsignedPreview(
-	offer: DeploymentOffer,
-	location: OfferProject,
-): CommandResult {
-	const { signature: _unsigned, ...unsignedOffer } = offer;
+function unsignedPreview(offer: DeploymentOffer): CommandResult {
+	const { signature, ...unsignedOffer } = offer;
+	const { payloadDigest: termsDigest } = signature;
 	const review = {
 		...offerTerms(offer),
-		ownerCommand: `hobo offer ${quoteShellString(offer.recipeId)} ${projectFlags(location)}`,
+		ownerCommand: `hobo offer ${quoteShellString(offer.recipeId)}`,
 	};
 	return {
 		ok: true,
@@ -100,11 +98,12 @@ function unsignedPreview(
 		code: "HOBO_OFFER_COMPILED",
 		message: [
 			`hobo offer ${offer.recipeId}: unsigned preview. Only the owner can sign and accept this offer.`,
+			`Terms digest: ${termsDigest}`,
 			...formatOfferTerms(review),
-			`Owner review: ${review.ownerCommand}`,
+			`Owner review: run ${review.ownerCommand} in this project's directory with the same HoBo home.`,
 			...formatGuestOfferReview(offer.guestLeases),
 		].join("\n"),
-		data: { command: "offer", review, offer: unsignedOffer },
+		data: { command: "offer", termsDigest, review, offer: unsignedOffer },
 	};
 }
 
@@ -473,7 +472,7 @@ export function createOfferCommand(
 				);
 				if (!compiled.ok) return compiled.refusal;
 				const { offer } = compiled;
-				if (ownerAbsent) return unsignedPreview(offer, decision);
+				if (ownerAbsent) return unsignedPreview(offer);
 				const review = {
 					...offerTerms(offer),
 					...ownerCommands(offer, decision),
@@ -485,6 +484,7 @@ export function createOfferCommand(
 					message: [
 						`hobo offer ${offer.recipeId}: ${offer.claimSummary.actionCount} claim action(s) across ${offer.providers.length} provider(s)`,
 						`Offer digest: ${offerDigest(offer)}`,
+						`Terms digest: ${offer.signature.payloadDigest}`,
 						`Issuer key: ${review.issuer}`,
 						...formatOfferTerms(review),
 						`Accept: ${review.acceptCommand}`,
@@ -494,6 +494,7 @@ export function createOfferCommand(
 					data: {
 						command: "offer",
 						offerDigest: offerDigest(offer),
+						termsDigest: offer.signature.payloadDigest,
 						review,
 						offer,
 					},

@@ -116,6 +116,9 @@ Decisions are kept for each project path in `HOBO_HOME/offers`.
 `HOBO_HOME/claims/offer-owner.json` holds the owner's public key. A session with
 an agent identity, the HoBo MCP server and `hobo runbook` steps get an unsigned
 preview and cannot accept, decline or withdraw. They never load the owner's key.
+The preview shows no local paths. For the same terms and `--at`, it has the same
+`data.termsDigest` as the owner's review, so the two can be compared.
+`data.offerDigest` also covers the signature, so only the owner's review has it.
 HoBo cannot tell an agent from the owner when the
 agent runs in the owner's own shell without `HOBO_AGENT_ID`.
 

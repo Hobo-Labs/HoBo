@@ -835,9 +835,27 @@ describe("the composed CLI", () => {
 		]);
 		expect(preview).toMatchObject({ ok: true, status: "previewed" });
 		expect(preview.data).not.toHaveProperty("offerDigest");
-		expect(preview.data.review.ownerCommand).toContain(
-			`--cwd '${world.projectDir}'`,
-		);
+		expect(preview.data.offer).not.toHaveProperty("signature");
+		const shown = JSON.stringify([preview.message, preview.data]);
+		expect(shown).not.toContain(world.projectDir);
+		expect(shown).not.toContain(world.home);
 		expect(existsSync(path.join(world.home, "claims/action-key"))).toBe(false);
+	});
+
+	it("gives an agent and the owner one digest for the same terms", async () => {
+		const agent = await shipped(true);
+		const args = [
+			"offer",
+			RECIPE_ID,
+			"--at",
+			String(NOW),
+			"--home",
+			agent.home,
+		];
+		const preview = await agent.run(args);
+		const { result } = await agent.review();
+		const { data } = result as { data: { termsDigest: string } };
+		expect(data.termsDigest).toMatch(/^sha256:[0-9a-f]{64}$/u);
+		expect(preview.data.termsDigest).toBe(data.termsDigest);
 	});
 });
