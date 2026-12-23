@@ -21,7 +21,7 @@ const later = "2026-10-27T12:01:00Z";
 const law = "configuration preserves live financial and execution bindings";
 
 function configuration() {
-	const config = create(ConfigurationSchema, fixture);
+	const config = create(ConfigurationSchema, structuredClone(fixture));
 	const account = config.accounts[0],
 		connection = config.connections[0];
 	const offer = account?.offers[0];
