@@ -1884,6 +1884,9 @@ HOBO_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:55432/postgres \
 
 Without that variable only the malformed-input and unreachable-database cases run.
 
+`pnpm run test:data-live` runs `test/tenant-quota-postgres.test.ts` against
+PostgreSQL. Without `HOBO_TEST_POSTGRES_URL` its live cases are skipped.
+
 ## Ordering
 
 Identifiers sort by UTF-16 code units from `@hobo/core/order`, Yard candidates have a total order that ends with the Yard id, and journal reservation ledger sequences are compared as sequences, not raw numbers. Financial timestamps compare by instant across offsets and fraction precision.
