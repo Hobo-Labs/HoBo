@@ -3672,9 +3672,6 @@ importers:
 
   packages/internal/providers/cd/gitops:
     dependencies:
-      '@alchemy.run/domain':
-        specifier: 2.0.0-beta.88
-        version: 2.0.0-beta.88(2be0251e8f1f480c21116b31b27f7d8a)
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
@@ -3684,12 +3681,6 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
-      '@hobo/iac-alchemy':
-        specifier: workspace:*
-        version: link:../../iac/alchemy
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
     devDependencies:
       '@hobo/repo-root':
         specifier: workspace:*
