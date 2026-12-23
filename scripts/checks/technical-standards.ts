@@ -4,11 +4,13 @@ import { wholeRepoCheckFindings } from "../dev/whole-repo-checks.mts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { duplicateManifestKeys } from "./duplicate-manifest-keys.mts";
 import { trackedEmptyTestCommandFindings } from "./empty-test-commands.mts";
+import { reportLeftovers } from "./ledger-findings.mts";
 import {
 	PINNED_FETCH_HELPER,
 	trackedPinnedDownloadFindings,
 } from "./pinned-downloads.mts";
 import { trackedUnpinnedNodeFindings } from "./pinned-node-entrypoints.mts";
+import { PACT_LEDGER, trackedPactReplayFindings } from "./replayed-pacts.mts";
 import { trackedTsxFindings } from "./tsx-runner.mts";
 import { ciCallers, unreachedCommandFindings } from "./unreached-commands.mts";
 
@@ -43,7 +45,8 @@ Enforces HoBo's compile-time-first technical standards on changed files:
 - Every root test, check, lint and verify command runs in a workflow or CI lane,
   or declares why it is local-only.
 - Every declared test command, root or package, selects at least one test, and
-  none passes an empty selection.`);
+  none passes an empty selection.
+- A test replays every committed *.pact.json, or ${PACT_LEDGER} lists it.`);
 		process.exit(0);
 	}
 }
@@ -401,12 +404,13 @@ const rootScripts: Record<string, string> | undefined = JSON.parse(
 ).scripts;
 const unreachedFindings = rootScripts
 	? unreachedCommandFindings(rootScripts, ciCallers())
-	: [];
-if (unreachedFindings.length > 0) {
+	: { refused: [], leftover: [] };
+reportLeftovers("LOCAL_ONLY_COMMANDS", unreachedFindings.leftover);
+if (unreachedFindings.refused.length > 0) {
 	fail(
 		[
 			"A root check that no workflow or CI lane runs can break with nothing reporting it. Run it in the lane that owns its files (scripts/ci/lanes), delete it when another command runs the same files, or say why it is local-only in LOCAL_ONLY_COMMANDS (scripts/checks/unreached-commands.mts):",
-			...unreachedFindings.map((finding) => `- ${finding}`),
+			...unreachedFindings.refused.map((finding) => `- ${finding}`),
 		].join("\n"),
 	);
 }
@@ -438,6 +442,17 @@ if (wholeRepoFindings.length > 0) {
 		[
 			"A check that only repo-wide runs start lets a pull request break it unseen and then stops every later merge group. Declare the files it reads in WHOLE_REPO_CHECKS (scripts/dev/whole-repo-checks.mts) and list it in the ci:check-wide task (.mise/tasks/fabric.toml):",
 			...wholeRepoFindings.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
+const pactFindings = trackedPactReplayFindings(effectiveBase() || "HEAD");
+reportLeftovers(PACT_LEDGER, pactFindings.leftover);
+if (pactFindings.refused.length > 0) {
+	fail(
+		[
+			`A committed pact that no test replays proves nothing. Load it in a test and drive its recorded interactions through the real code. If that cannot be done, give the reason under consumerOnly in ${PACT_LEDGER}. Its unreplayed list only shrinks:`,
+			...pactFindings.refused.map((finding) => `- ${finding}`),
 		].join("\n"),
 	);
 }
