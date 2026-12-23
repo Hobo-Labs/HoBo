@@ -67,9 +67,9 @@ export const modelPaths = [
 		),
 		quota: unknown("See Settings → Usage in ChatGPT."),
 		policy: unknown(
-			"OpenAI’s policy covers ChatGPT but not its API. HoBo hasn’t confirmed which applies here.",
+			"OpenAI’s policy depends on where you live. It covers ChatGPT but not its API, and HoBo hasn’t confirmed which applies here.",
 			{
-				text: "OpenAI privacy policy",
+				text: "OpenAI privacy policy, with US and EU versions",
 				href: "https://openai.com/policies/row-privacy-policy/",
 			},
 		),

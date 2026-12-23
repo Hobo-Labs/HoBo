@@ -34,8 +34,13 @@ const eventKinds: ReadonlySet<string> = new Set([
 
 function lastDeclaration(attempt: readonly FirstUseEvent[]) {
 	let last: { choice: ModelChoice; elapsedMs: number } | undefined;
+	let started = false;
 	for (const event of attempt) {
-		if (event.kind !== "model-declared") continue;
+		if (event.kind !== "model-declared") {
+			started = true;
+			continue;
+		}
+		if (started) throw new TypeError("Model choice must precede the review");
 		if (
 			Object.keys(event).length !== 3 ||
 			!modelChoices.has(event.choice) ||
@@ -81,11 +86,7 @@ export function summarizeFirstUse(
 		let outcome: "completed" | "abandoned" | "failed" = "abandoned";
 
 		for (const event of attempt) {
-			if (event.kind === "model-declared") {
-				if (times.length)
-					throw new TypeError("Model choice must precede the review");
-				continue;
-			}
+			if (event.kind === "model-declared") continue;
 			if (
 				Object.keys(event).length !== 2 ||
 				!eventKinds.has(event.kind) ||

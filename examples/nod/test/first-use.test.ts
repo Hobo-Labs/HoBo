@@ -76,7 +76,14 @@ describe("Nod pilot first use", () => {
 			],
 		});
 		const account = { ...plan, account: "fixture" };
-		for (const attempt of [[account], [none, plan], [review, plan]])
+		const failed = { kind: "failed", elapsedMs: 40 } as const;
+		for (const attempt of [
+			[account],
+			[none, plan],
+			[review, plan],
+			[plan, review, failed, none],
+			[plan, ...complete, none],
+		])
 			expect(() => summarizeFirstUse(true, [attempt], actions)).toThrow();
 	});
 
