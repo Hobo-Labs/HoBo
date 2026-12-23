@@ -64,6 +64,8 @@ async function run(plan: WebhookPlan) {
 if (values.saturation) {
 	const seconds = positive("step-seconds");
 	const maxRate = positive("max-rate");
+	if (seconds * 1000 < 10 * shared.tickMs)
+		throw new Error("--step-seconds must cover at least ten ticks");
 	const steps = [];
 	let sustained: number | null = null;
 	let saturatedAt: number | null = null;

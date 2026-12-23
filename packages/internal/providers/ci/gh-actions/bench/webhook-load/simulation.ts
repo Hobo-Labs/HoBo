@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
 import { ConnectionSchema } from "@hobo/ci-core";
 import { SqliteCiStore } from "@hobo/ci-core/sqlite";
@@ -69,6 +69,13 @@ function describe(records: readonly DeliveryRecord[]) {
 	};
 }
 
+function databaseBytes(database: string) {
+	return ["", "-wal", "-shm"]
+		.map((suffix) => database + suffix)
+		.filter(existsSync)
+		.reduce((sum, path) => sum + statSync(path).size, 0);
+}
+
 async function openStore(database: string, clock: LoadClock) {
 	const store = new SqliteCiStore(database, {
 		providers: githubCiProviders,
@@ -118,6 +125,11 @@ export async function simulateWebhookLoad(
 	let draining: Promise<void> | undefined;
 	let lastTick = clock.now();
 	let failure: unknown;
+	let ended = false;
+	let end = () => {};
+	const aborted = new Promise<void>((resolve) => {
+		end = resolve;
+	});
 	const elapsed = () => clock.now() - epoch;
 	const within = (name: "providerThrottled" | "storeDown") => {
 		const window = faults?.[name];
@@ -131,7 +143,7 @@ export async function simulateWebhookLoad(
 		return accept(input);
 	};
 	store.claimWebhook = async (at, leaseMs) =>
-		within("storeDown") ? undefined : claim(at, leaseMs);
+		ended || within("storeDown") ? undefined : claim(at, leaseMs);
 	async function unexpectedRequest(): Promise<Response> {
 		outcomes.providerRequests++;
 		throw new Error("webhook intake called the provider");
@@ -207,9 +219,12 @@ export async function simulateWebhookLoad(
 		if (!record) throw new Error("the inbox returned an unknown delivery");
 		record.attempts++;
 		record.startedAt ??= elapsed();
-		await new Promise<void>((resolve) =>
-			clock.after(processingMs(plan, deliveryId), resolve),
-		);
+		await Promise.race([
+			aborted,
+			new Promise<void>((resolve) =>
+				clock.after(processingMs(plan, deliveryId), resolve),
+			),
+		]);
 		if (within("providerThrottled")) {
 			outcomes.processorFailures++;
 			throw new Error("provider rate limited");
@@ -219,6 +234,8 @@ export async function simulateWebhookLoad(
 		record.processedAt = elapsed();
 		return "ignored";
 	}
+	let next = 0;
+	const due: Delivery[] = [];
 	const horizon = bounds.at(-1)?.until ?? 0;
 	let settled = false;
 	function tick() {
@@ -237,14 +254,16 @@ export async function simulateWebhookLoad(
 			})
 			.finally(() => {
 				draining = undefined;
-				settled = elapsed() >= horizon && outstanding === 0;
+				settled =
+					elapsed() >= horizon &&
+					outstanding === 0 &&
+					next >= deliveries.length &&
+					due.length === 0;
 				clock.wake();
 			});
 		if (!settled) clock.after(plan.tickMs, tick);
 	}
 
-	let next = 0;
-	const due: Delivery[] = [];
 	function schedule() {
 		for (
 			let delivery = deliveries[next];
@@ -261,7 +280,7 @@ export async function simulateWebhookLoad(
 			clock.after(until, () => {
 				stageEnds[stage] = {
 					backlog: outstanding,
-					databaseBytes: statSync(database).size,
+					databaseBytes: databaseBytes(database),
 				};
 			});
 		schedule();
@@ -272,6 +291,8 @@ export async function simulateWebhookLoad(
 			if (failure) throw failure;
 		}
 	} finally {
+		ended = true;
+		end();
 		await draining;
 		clock.dispose();
 		store.close();
