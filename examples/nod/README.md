@@ -61,7 +61,7 @@ Nod.
 | Topic | This local edition | A Nod server with the feature on |
 | --- | --- | --- |
 | Hosting operator | You, or whoever administers the host. They can read what Nod stores. | The same applies to a rented server. |
-| Backups | HoBo makes none. Copies you make contain conversations and credentials and remain until you delete them. | Nod’s `backup.sh` runs when the operator starts it. Its guide sets no retention period. |
+| Backups | HoBo makes them only when you [start a backup or a schedule](#back-up-nod). They are encrypted, contain conversations and credentials, and stay on your own hardware unless you choose otherwise. HoBo keeps the newest seven by default. | Nod’s `backup.sh` runs when the operator starts it. Its guide sets no retention period. |
 | Selected model | Qwen3.5-2B on this host. Chats go to no other model. | A hosted model receives the conversation and what Nod reads for you. |
 | Managed apps, such as Gmail | Unavailable. | Requests and results pass through n8n’s connection service and Composio by default. |
 | Your own n8n | Unavailable. | Optional. Nod connects to the n8n address you approve. |
@@ -177,8 +177,8 @@ operating system would conflict. It opens no port and does not install the
 
 Run `hobo down` in the same directory to stop the services. The five named
 volumes keep conversations, files, installed tools and browser data.
-Run `hobo up` again to resume. Keep backups of the volumes and your original
-owner entries together. A different project path identifies a new installation.
+Run `hobo up` again to resume. [Back up Nod](#back-up-nod) before you change
+or delete anything, and keep your original owner entries. A different project path identifies a new installation.
 If credentials are missing, reconnect the same store and recover the original
 entries from its history.
 
@@ -326,9 +326,106 @@ place, to:
 | `node src/retained.mts forget --bundle <id>` | Deletes a bundle. Refuses while a backup needs it. |
 | `node src/retained.mts clean` | Deletes files left by an interrupted run. |
 
-`list` and `verify` also work on a store mounted read-only. HoBo does not find
-backups for you. A bundle without a recorded backup can be deleted with
+`list` and `verify` also work on a store mounted read-only. The backup command
+prints the SHA-256 of each archive but does not record it here. A bundle without a recorded backup can be deleted with
 `forget`. Include the store in your own backups.
+
+## Back up Nod
+
+One backup holds everything a restore needs: the database, Nod's files,
+workspace files, installed tools, browser data, settings with their generated
+keys, the exact source revision and a completion marker. HoBo runs Nod's own
+`backup.sh`, checks it against a pinned checksum, and encrypts the result.
+
+Start Nod with `hobo up`. From `examples/nod`, run:
+
+```sh
+pnpm --silent backup run --home "$HOBO_HOME"
+```
+
+HoBo asks you to sign in to your owner store. It waits up to 10 minutes for Nod
+to finish its current reply or task, then pauses Nod. Nod is unavailable while
+its data is copied. The same services that ran before run again afterwards,
+whether or not the backup worked. A backup of a new installation took 27
+seconds in one test, with Nod unavailable for at most 20.2 seconds. More data
+takes longer.
+
+| Command | What it does |
+| --- | --- |
+| `backup run` | Makes one backup now. |
+| `backup schedule` | Makes a backup every 24 hours for as long as the command runs. |
+| `backup copy --copy-to <place>` | Copies the newest backup to another place. |
+| `backup verify` | Decrypts and checks every backup. With `--copy-to`, it also reads back every copy there. |
+| `backup report` | Shows the recorded results. It needs no sign-in. |
+
+Add these options when you need them:
+
+- `--retain <number>` keeps that many backups in each place. Give it to
+  `backup run` or `backup schedule`. Later commands use the same number. The
+  first default is 7. An old backup is deleted only after a newer one is
+  checked.
+- `--every-hours <number>` changes the schedule.
+- `--wait-minutes <number>` changes how long HoBo waits for Nod to finish.
+- `--copy-to <place>` also copies each new backup.
+- `--backup-script <path>` uses a `backup.sh` that you already have, for a host
+  without internet access. It must match the pinned checksum.
+
+The schedule stops when its terminal closes or the computer restarts. Run it
+as a service of your own account if it must continue. It is signed in only
+once, at the start. After a failed backup it tries again in 15 minutes. If
+backups keep failing after Nod was paused, it waits twice as long each time, up
+to the time between two backups.
+
+### Keep the key apart from the backups
+
+Backups are in `backups/nod` inside the HoBo home. Each is one encrypted file.
+Its key is the owner entry that ends in `_NOD_BACKUP_KEY`. The key is never in
+the backup or on this computer's disk. Without it, nobody can open a backup,
+including you, so make sure you can recover your owner store from another
+computer. HoBo refuses to replace a missing key while backups that need it
+exist.
+
+While Nod is paused, unencrypted copies of its files are in a private folder in
+the HoBo home. They contain no generated keys. HoBo deletes them at the end, or
+at the next backup if the computer stopped. Allow free disk space for twice the
+size of Nod's data. HoBo checks this before it pauses Nod.
+
+### Keep a copy somewhere else
+
+A backup on the same disk does not survive the loss of that disk. Give
+`--copy-to` one of these places:
+
+- An absolute path to a private folder on another disk of this computer. HoBo
+  refuses a folder on the disk that already holds the backups.
+- `ssh://owner@host/absolute/folder` for another computer. Add
+  `--external-store`, because HoBo cannot tell who owns that computer. You must
+  be able to connect without a password prompt, and its host key must already
+  be known.
+
+A mounted network folder also needs `--external-store`. Only encrypted files
+are sent. HoBo reads each copy back and decrypts it before it counts as a copy.
+Files there are readable only by the account that owns the folder. If a copy is
+cut off, the backup on this computer stays and the command fails. Run
+`backup copy` to try again.
+
+### Read the results
+
+`backup report` lists the time, size and SHA-256 of the last backup, how long
+Nod was unavailable at most, how many backups are kept, when the next is due,
+the last copy, and the last failed backup and copy. A result that HoBo did not
+see is `unknown`.
+
+`Last verified restore` stays `unknown` until a restore is tested. A checked
+backup is complete and unaltered, but that does not prove that Nod starts from
+it. HoBo has no restore command for this edition yet.
+
+### When HoBo refuses
+
+HoBo backs up only the installation that it started, with its bundled database.
+It stops before it pauses Nod if the server uses an external `DATABASE_URL` or
+other settings than you approved, or if your shell sets one of Nod's secrets,
+`DATABASE_URL`, or a Docker or Compose override. It names the setting and never
+shows its value. For an external database, use your provider's backup.
 
 ## What runs locally
 
@@ -422,7 +519,8 @@ revision comes from the running server image. `dataPath` must be readable by
 this process. If it is not, the page shows the disk as unknown. Set
 `confirmedByOwner` only after the owner says they signed in and received a
 reply. Until then both stay unknown. A missing container list, disk, cost,
-update or backup result also stays unknown. The host that serves the page must
+update or backup result also stays unknown. This observer does not read the
+[backup record](#back-up-nod). The host that serves the page must
 authenticate the owner and supply the retry, pause and resume effects. This
 example does not include that host.
 

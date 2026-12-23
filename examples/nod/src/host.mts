@@ -80,7 +80,7 @@ const imageBuildBytes = 50_000_000_000;
 const firstInstallMib = 10_240;
 const containerdRoot = "/var/lib/containerd";
 
-async function availableBytes(path: string) {
+export async function availableBytes(path: string) {
 	const { bavail, bsize } = await statfs(path);
 	return bavail * bsize;
 }
