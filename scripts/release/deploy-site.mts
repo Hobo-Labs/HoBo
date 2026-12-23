@@ -135,7 +135,7 @@ async function promoteRecordedSiteStable(input: {
 	if (!(await promoteReleaseStable(input.home, env, input.seams, wall))) {
 		const stable = releaseChannelVerdict(input.home, "pages", "stable");
 		throw new Error(
-			`release Freight pages blocked at hobo-release/pages-stable${stable ? `: ${stable.codes.join(", ")}` : ""}`,
+			`release builds pages blocked at hobo-release/pages-stable${stable ? `: ${stable.codes.join(", ")}` : ""}`,
 		);
 	}
 }
@@ -174,7 +174,7 @@ export async function qualifySiteRelease(input: {
 export type DeploySiteArgs =
 	| { readonly mode: "build" }
 	| {
-			readonly mode: "freight";
+			readonly mode: "release";
 			readonly dist: string;
 			readonly candidateOnly: boolean;
 	  }
@@ -186,24 +186,24 @@ export function parseDeploySiteArgs(argv: readonly string[]): DeploySiteArgs {
 	if (candidateOnly && stableOnly) {
 		throw new Error("--candidate-only and --stable-only cannot be combined");
 	}
-	const at = argv.indexOf("--release-freight");
+	const at = argv.indexOf("--release-build");
 	if (stableOnly) {
 		if (at !== -1) {
 			throw new Error(
-				"--stable-only promotes the recorded Freight; it does not take --release-freight",
+				"--stable-only promotes the recorded build; it does not take --release-build",
 			);
 		}
 		return { mode: "stable" };
 	}
 	if (candidateOnly && at === -1) {
-		throw new Error("--candidate-only requires --release-freight <dir>");
+		throw new Error("--candidate-only requires --release-build <dir>");
 	}
 	if (at !== -1) {
 		const dist = argv[at + 1];
 		if (!dist || dist.startsWith("--")) {
-			throw new Error("--release-freight needs the built site directory");
+			throw new Error("--release-build needs the built site directory");
 		}
-		return { mode: "freight", dist, candidateOnly };
+		return { mode: "release", dist, candidateOnly };
 	}
 	return { mode: "build" };
 }
@@ -267,7 +267,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 		const args = parseDeploySiteArgs(process.argv.slice(2));
 		if (args.mode === "stable") {
 			await promoteSiteStable({ home: releaseCdHome() });
-		} else if (args.mode === "freight") {
+		} else if (args.mode === "release") {
 			const dist = resolve(args.dist);
 			if (args.candidateOnly) {
 				await qualifySiteCandidate({ dist, home: releaseCdHome() });

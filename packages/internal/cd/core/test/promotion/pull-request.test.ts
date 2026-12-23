@@ -77,7 +77,7 @@ function station() {
 				promotions: h.restart(),
 				authorizer: h.authorizer,
 				host: createPreviewHost(h.store, provider, h.ctx()),
-				freight: h.freight,
+				build: h.build,
 			},
 			policy,
 			change,
@@ -86,16 +86,16 @@ function station() {
 	const push = (pull: number, c: string, isReady = true) => {
 		const commit = c.repeat(40);
 		commits.set(pull, commit);
-		const freightId = fid(`f${c}`);
-		const freight = h.freight.add(freightId);
-		if (!freight.manifest) throw new Error("Expected fixture");
-		freight.manifest.source = create(SourceRefSchema, {
+		const buildId = fid(`f${c}`);
+		const build = h.build.add(buildId);
+		if (!build.manifest) throw new Error("Expected fixture");
+		build.manifest.source = create(SourceRefSchema, {
 			repository: policy.repository,
 			commit,
 			ref: `refs/pull/${pull}/head`,
 		});
 		if (isReady) ready.add(commit);
-		return submit({ pull, build: { commit, freightId } });
+		return submit({ pull, build: { commit, buildId } });
 	};
 	return {
 		h,
@@ -202,7 +202,7 @@ it("compensates a late synthetic binding after expiry has fenced the reservation
 	expect(result.previews).toHaveLength(0);
 });
 
-it("requires an explicit grant and verified Freight before reserving a preview", async () => {
+it("requires an explicit grant and verified builds before reserving a preview", async () => {
 	for (const grant of [
 		{ ok: "false", value: { proposalOnly: false, decisionId: "bad" } },
 		{ ok: true, value: { decisionId: "bad" } },
@@ -215,10 +215,10 @@ it("requires an explicit grant and verified Freight before reserving a preview",
 		expect(s.live.size).toBe(0);
 	}
 	const s = station();
-	Object.defineProperty(s.h.freight, "isUsable", {
+	Object.defineProperty(s.h.build, "isUsable", {
 		value: async () => "false",
 	});
-	expect((await s.push(1, "a")).reason).toBe("unverified-freight");
+	expect((await s.push(1, "a")).reason).toBe("unverified-build");
 	expect(s.live.size).toBe(0);
 });
 

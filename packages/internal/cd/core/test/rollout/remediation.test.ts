@@ -68,15 +68,15 @@ async function fixture() {
 		return db;
 	}
 	const db = open();
-	function seed(freight: string) {
-		h.freight.add(freight);
+	function seed(build: string) {
+		h.build.add(build);
 		const set = h.desired.seed(
 			campId,
-			freight,
-			resolvedFor(campId, "alpha", freight),
+			build,
+			resolvedFor(campId, "alpha", build),
 		);
 		set.environment = campId;
-		set.resolvedSetDigest = freight;
+		set.resolvedSetDigest = build;
 		return setId(set.setId);
 	}
 	const predecessor = seed(old);
@@ -194,7 +194,7 @@ async function fixture() {
 			tenant: TENANT,
 			campId: id,
 			setId: (await h.desired.current(id))?.setId ?? "",
-			freightId: old,
+			buildId: old,
 			observer: "probe",
 			healthy: true,
 			observedAtMs: ctx.now(),
@@ -266,7 +266,7 @@ it("uses the governed rollback and requires fresh Crew convergence and independe
 		campId,
 		observer: "probe",
 		healthy: true,
-		freightId: fresh,
+		buildId: fresh,
 		observedAtMs: c.now(),
 		setId: (await h.desired.current(id))?.setId ?? "",
 	});

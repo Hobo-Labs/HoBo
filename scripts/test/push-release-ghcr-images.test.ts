@@ -144,8 +144,6 @@ describe("release-hobo publish and attest, one image per job", () => {
 		expect(publish).toContain(
 			"HOBO_RELEASE_STAGING_ID: ${{ github.run_id }}-${{ github.job }}-${{ matrix.image_id }}-${{ github.run_attempt }}",
 		);
-		// 20 for the build and bounded push, plus the hobo CLI build that records
-		// the leg's image as release Freight.
 		expect(publish).toContain("timeout-minutes: 20");
 		expect(publish).toContain(
 			"push-release-ghcr-images.mts --image ${{ matrix.image_id }}",
@@ -304,7 +302,7 @@ describe("release train image selection", () => {
 describe("ociReleaseArtifacts", () => {
 	const digest = `sha256:${"b".repeat(64)}`;
 
-	it("names each pushed GHCR image by digest for registry-verified Freight", async () => {
+	it("names each pushed GHCR image by digest for registry-verified builds", async () => {
 		const { ociReleaseArtifacts } = await import(
 			"../release/push-release-ghcr-images.mts"
 		);
@@ -790,7 +788,7 @@ describe("dockerOciSaveSupport (the host docker save must run on)", () => {
 	});
 });
 
-describe("publishReleaseGhcrImages (release Freight for hobo cd)", () => {
+describe("publishReleaseGhcrImages (release builds for hobo cd)", () => {
 	it("reads shared blobs once across release images", async () => {
 		const { readOciLayout } = await import(
 			"../release/build-release-oci-image.mts"
@@ -825,7 +823,7 @@ describe("publishReleaseGhcrImages (release Freight for hobo cd)", () => {
 			{
 				releaseRef: "v0.0.0-alpha.3",
 				repository: "Hobo-Labs/HoBo",
-				freightHome: "/tmp/cd",
+				buildHome: "/tmp/cd",
 				images: [
 					{ id: "hobo-cli", line, layout, layoutDir: dir },
 					{ id: "hobo-sdk", line: reused },
@@ -836,7 +834,7 @@ describe("publishReleaseGhcrImages (release Freight for hobo cd)", () => {
 				labels = input.labels;
 				for (const _blob of input.blobs ?? []) blobs++;
 				return {
-					freightId: "f",
+					buildId: "f",
 					verdict: { outcome: "qualified", codes: [], message: "" },
 				};
 			},

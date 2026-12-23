@@ -2,23 +2,23 @@ import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import {
 	type ArtifactRef,
-	FreightSourceRecordSchema,
+	BuildSourceRecordSchema,
 	type ProvenanceRef,
 	ProvenanceRefSchema,
 	ReasonRecordSchema,
 	SubscriptionKind,
 	SubscriptionRecordSchema,
 } from "../../src/_generated/cd_pb.js";
-import { createFreightLedger } from "../../src/freight/index.js";
+import { createBuildLedger } from "../../src/builds/index.js";
 import {
 	isJsonArray,
 	isJsonObject,
 	objectAt,
 	parseJsonText,
 	stringAt,
-} from "../../src/freight/json.js";
+} from "../../src/builds/json.js";
 import {
-	createFreightIngest,
+	createBuildIngest,
 	createTrustedPublisherVerifier,
 } from "../../src/ingest/index.js";
 import type {
@@ -26,7 +26,7 @@ import type {
 	Outcome,
 	ProvenanceVerifier,
 } from "../../src/ports.js";
-import { manifest } from "../freight/builders.js";
+import { manifest } from "../builds/builders.js";
 import {
 	clock,
 	context,
@@ -38,7 +38,7 @@ import {
 	MemoryEventStore,
 	RecordingTelemetry,
 	TENANT,
-} from "../freight/fakes.js";
+} from "../builds/fakes.js";
 import { fakeRegistrySources as registrySources } from "../sources/fake-registry.js";
 import {
 	GITHUB_ISSUER,
@@ -167,7 +167,7 @@ export class FakeProvenanceVerifier implements ProvenanceVerifier {
 }
 
 export const SOURCES = [
-	create(FreightSourceRecordSchema, {
+	create(BuildSourceRecordSchema, {
 		name: "shop-images",
 		bindle: "shop",
 		subscriptions: [
@@ -182,7 +182,7 @@ export const SOURCES = [
 			}),
 		],
 	}),
-	create(FreightSourceRecordSchema, {
+	create(BuildSourceRecordSchema, {
 		name: "shop-packages",
 		bindle: "shop",
 		subscriptions: [
@@ -194,7 +194,7 @@ export const SOURCES = [
 			}),
 		],
 	}),
-	create(FreightSourceRecordSchema, {
+	create(BuildSourceRecordSchema, {
 		name: "shop-git",
 		bindle: "shop",
 		subscriptions: [
@@ -205,7 +205,7 @@ export const SOURCES = [
 			}),
 		],
 	}),
-	create(FreightSourceRecordSchema, {
+	create(BuildSourceRecordSchema, {
 		name: "other-images",
 		bindle: "other",
 		subscriptions: [
@@ -230,7 +230,7 @@ export async function ingestHarness() {
 	artifacts.register(API_PURL, digestOf("api"));
 	artifacts.register(WEB_PURL, digestOf("web"));
 	const authorizer = new FakeAuthorizer();
-	const ledger = createFreightLedger({
+	const ledger = createBuildLedger({
 		store,
 		tenant: TENANT,
 		now: time.now,
@@ -253,7 +253,7 @@ export async function ingestHarness() {
 	if (!trusted.ok) throw new Error(JSON.stringify(trusted.reasons));
 	const provenance = new FakeProvenanceVerifier();
 	const sources = new FakeSources(SOURCES);
-	const ingest = createFreightIngest({
+	const ingest = createBuildIngest({
 		registrySources,
 		store,
 		tenant: TENANT,

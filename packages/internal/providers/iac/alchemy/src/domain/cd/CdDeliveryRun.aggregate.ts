@@ -3,13 +3,13 @@ import * as Schema from "effect/Schema";
 import {
 	ApproverId,
 	BranchName,
+	BuildDigest,
 	CampTargetId,
 	DeliveryFlowKind,
 	DeliveryFlowTarget,
 	DeliveryRunId,
 	DeliveryRunPhase,
 	EpochMs,
-	FreightDigest,
 	NonEmptyReason,
 	NonNegativeCount,
 	PullRequestId,
@@ -50,7 +50,7 @@ export class DeliveryRunInvalidTransition extends Domain.Rejection(
 export class DeliveryRunStarted extends Domain.Event("DeliveryRunStarted", {
 	stageId: StageId,
 	campId: CampTargetId,
-	freightDigest: FreightDigest,
+	buildDigest: BuildDigest,
 	previousRevision: Schema.NullOr(RevisionRef),
 	flowKind: DeliveryFlowKind,
 	flowTarget: DeliveryFlowTarget,
@@ -64,7 +64,7 @@ export class DeliveryRunApproved extends Domain.Event("DeliveryRunApproved", {
 	approver: ApproverId,
 	stageId: StageId,
 	campId: CampTargetId,
-	freightDigest: FreightDigest,
+	buildDigest: BuildDigest,
 	previousRevision: Schema.NullOr(RevisionRef),
 	flowKind: DeliveryFlowKind,
 	flowTarget: DeliveryFlowTarget,
@@ -119,7 +119,7 @@ export class DeliveryRunVerified extends Domain.Event("DeliveryRunVerified", {
 
 export class DeliveryRunCompleted extends Domain.Event("DeliveryRunCompleted", {
 	stageId: StageId,
-	freightDigest: FreightDigest,
+	buildDigest: BuildDigest,
 	appliedRevision: RevisionRef,
 	qualifiedAtMs: EpochMs,
 	summary: NonEmptyReason,
@@ -129,7 +129,7 @@ export class DeliveryRunRolledBack extends Domain.Event(
 	"DeliveryRunRolledBack",
 	{
 		stageId: StageId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		rollbackRevision: Schema.NullOr(RevisionRef),
 		reason: NonEmptyReason,
 	},
@@ -137,7 +137,7 @@ export class DeliveryRunRolledBack extends Domain.Event(
 
 export class DeliveryRunFailed extends Domain.Event("DeliveryRunFailed", {
 	stageId: Schema.NullOr(StageId),
-	freightDigest: Schema.NullOr(FreightDigest),
+	buildDigest: Schema.NullOr(BuildDigest),
 	reason: NonEmptyReason,
 }) {}
 
@@ -148,7 +148,7 @@ export class StartDeliveryRun extends Domain.Command(
 			aggregateId: DeliveryRunId,
 			stageId: StageId,
 			campId: CampTargetId,
-			freightDigest: FreightDigest,
+			buildDigest: BuildDigest,
 			previousRevision: Schema.NullOr(RevisionRef),
 			flowKind: DeliveryFlowKind,
 			flowTarget: DeliveryFlowTarget,
@@ -162,7 +162,7 @@ export class StartDeliveryRun extends Domain.Command(
 	},
 	{
 		description:
-			"Start a pluggable pull-based or direct CD delivery run for a Stage and Freight.",
+			"Start a pluggable pull-based or direct CD delivery run for a Stage and build.",
 	},
 ) {}
 
@@ -316,7 +316,7 @@ export class FailDeliveryRun extends Domain.Command(
 const DeliveryRunContextFields = {
 	stageId: StageId,
 	campId: CampTargetId,
-	freightDigest: FreightDigest,
+	buildDigest: BuildDigest,
 	previousRevision: Schema.NullOr(RevisionRef),
 	flowKind: DeliveryFlowKind,
 	flowTarget: DeliveryFlowTarget,
@@ -371,7 +371,7 @@ export const CdDeliveryRunState = Schema.Union([
 	}),
 	Schema.TaggedStruct("Failed", {
 		stageId: Schema.NullOr(StageId),
-		freightDigest: Schema.NullOr(FreightDigest),
+		buildDigest: Schema.NullOr(BuildDigest),
 		reason: NonEmptyReason,
 	}),
 ]).pipe(Schema.toTaggedUnion("_tag"));
@@ -445,7 +445,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 			before._tag === "Idle" ||
 			(after._tag !== "Idle" &&
 				after.stageId === before.stageId &&
-				after.freightDigest === before.freightDigest),
+				after.buildDigest === before.buildDigest),
 	},
 	decide: {
 		StartDeliveryRun: (state, cmd) => {
@@ -456,7 +456,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 				new DeliveryRunStarted({
 					stageId: cmd.stageId,
 					campId: cmd.campId,
-					freightDigest: cmd.freightDigest,
+					buildDigest: cmd.buildDigest,
 					previousRevision: cmd.previousRevision,
 					flowKind: cmd.flowKind,
 					flowTarget: cmd.flowTarget,
@@ -479,7 +479,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 					approver: cmd.approver,
 					stageId: state.stageId,
 					campId: state.campId,
-					freightDigest: state.freightDigest,
+					buildDigest: state.buildDigest,
 					previousRevision: state.previousRevision,
 					flowKind: state.flowKind,
 					flowTarget: state.flowTarget,
@@ -598,7 +598,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 			return [
 				new DeliveryRunCompleted({
 					stageId: state.stageId,
-					freightDigest: state.freightDigest,
+					buildDigest: state.buildDigest,
 					appliedRevision: state.appliedRevision,
 					qualifiedAtMs: cmd.qualifiedAtMs,
 					summary: state.verificationSummary,
@@ -618,7 +618,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 			return [
 				new DeliveryRunRolledBack({
 					stageId: state.stageId,
-					freightDigest: state.freightDigest,
+					buildDigest: state.buildDigest,
 					rollbackRevision: cmd.rollbackRevision,
 					reason: cmd.reason,
 				}),
@@ -630,7 +630,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 				: [
 						new DeliveryRunFailed({
 							stageId: state._tag === "Idle" ? null : state.stageId,
-							freightDigest: state._tag === "Idle" ? null : state.freightDigest,
+							buildDigest: state._tag === "Idle" ? null : state.buildDigest,
 							reason: cmd.reason,
 						}),
 					],
@@ -642,7 +642,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 						_tag: "PendingApproval" as const,
 						stageId: event.stageId,
 						campId: event.campId,
-						freightDigest: event.freightDigest,
+						buildDigest: event.buildDigest,
 						previousRevision: event.previousRevision,
 						flowKind: event.flowKind,
 						flowTarget: event.flowTarget,
@@ -654,7 +654,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 						_tag: "Publishing" as const,
 						stageId: event.stageId,
 						campId: event.campId,
-						freightDigest: event.freightDigest,
+						buildDigest: event.buildDigest,
 						previousRevision: event.previousRevision,
 						flowKind: event.flowKind,
 						flowTarget: event.flowTarget,
@@ -667,7 +667,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 			_tag: "Publishing" as const,
 			stageId: event.stageId,
 			campId: event.campId,
-			freightDigest: event.freightDigest,
+			buildDigest: event.buildDigest,
 			previousRevision: event.previousRevision,
 			flowKind: event.flowKind,
 			flowTarget: event.flowTarget,
@@ -682,7 +682,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 						_tag: "AwaitingConvergence" as const,
 						stageId: state.stageId,
 						campId: state.campId,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						previousRevision: state.previousRevision,
 						flowKind: state.flowKind,
 						flowTarget: state.flowTarget,
@@ -700,7 +700,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 						_tag: "AwaitingPullRequest" as const,
 						stageId: state.stageId,
 						campId: state.campId,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						previousRevision: state.previousRevision,
 						flowKind: state.flowKind,
 						flowTarget: state.flowTarget,
@@ -721,7 +721,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 						_tag: "AwaitingConvergence" as const,
 						stageId: state.stageId,
 						campId: state.campId,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						previousRevision: state.previousRevision,
 						flowKind: state.flowKind,
 						flowTarget: state.flowTarget,
@@ -739,7 +739,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 						_tag: "Verifying" as const,
 						stageId: state.stageId,
 						campId: state.campId,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						previousRevision: state.previousRevision,
 						flowKind: state.flowKind,
 						flowTarget: state.flowTarget,
@@ -767,7 +767,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 						_tag: "Completed" as const,
 						stageId: state.stageId,
 						campId: state.campId,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						previousRevision: state.previousRevision,
 						flowKind: state.flowKind,
 						flowTarget: state.flowTarget,
@@ -787,7 +787,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 						_tag: "RolledBack" as const,
 						stageId: state.stageId,
 						campId: state.campId,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						previousRevision: state.previousRevision,
 						flowKind: state.flowKind,
 						flowTarget: state.flowTarget,
@@ -802,7 +802,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 		DeliveryRunFailed: (_state, event) => ({
 			_tag: "Failed" as const,
 			stageId: event.stageId,
-			freightDigest: event.freightDigest,
+			buildDigest: event.buildDigest,
 			reason: event.reason,
 		}),
 	},

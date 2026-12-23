@@ -65,23 +65,23 @@ describe("upcaster corpus for env.* promotion events", () => {
 
 	it("every env.* body the saga appends validates against the current schema of its type", async () => {
 		const h = harness();
-		h.freight.add("f0");
-		h.freight.add("f1");
-		h.freight.add("f2");
+		h.build.add("f0");
+		h.build.add("f1");
+		h.build.add("f2");
 		h.desired.seed("dev-1", "f0", resolvedFor("dev-1", "alpha", "f0"));
 		h.gate.effect = "require-approval";
 		await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "a" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "a" },
 			h.ctx(),
 		);
 		h.gate.effect = "allow";
 		await h.service.promote(
-			{ freightId: fid("f2"), targets: [camp("dev-1")], idempotencyKey: "b" },
+			{ buildId: fid("f2"), targets: [camp("dev-1")], idempotencyKey: "b" },
 			h.ctx(),
 		);
 		await h.service.promote(
 			{
-				freightId: fid("f2"),
+				buildId: fid("f2"),
 				targets: [camp("dev-3")],
 				idempotencyKey: "up-mode",
 				intent: "up",
@@ -91,7 +91,7 @@ describe("upcaster corpus for env.* promotion events", () => {
 		);
 		h.verification.verdictByCamp.set("dev-2", VerificationVerdict.FAIL);
 		await h.service.promote(
-			{ freightId: fid("f2"), targets: [camp("dev-2")], idempotencyKey: "c" },
+			{ buildId: fid("f2"), targets: [camp("dev-2")], idempotencyKey: "c" },
 			h.ctx(),
 		);
 		await h.service.rollback(
@@ -100,7 +100,7 @@ describe("upcaster corpus for env.* promotion events", () => {
 		);
 		await h.service.createPreview(
 			{
-				freightId: fid("f2"),
+				buildId: fid("f2"),
 				sourceCampId: camp("dev-1"),
 				ttlMs: HOUR,
 				idempotencyKey: "pv",

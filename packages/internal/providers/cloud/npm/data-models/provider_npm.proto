@@ -47,11 +47,8 @@ message NpmPackageVersionDesired {
   string version = 3;
   // Set explicitly; moving it is the promotion lever.
   string dist_tag = 4;
-  // sha256 digest of the Freight tarball in the artifact store.
   string artifact_digest = 5;
-  // store://<backend>/<artifact_digest>, when the Freight records one.
   optional string artifact_coordinate = 6;
-  // sha256 digest of the Sigstore bundle blob, when the Freight carries one.
   optional string provenance_digest = 7;
   // Directive: "public" or "restricted" at first publish.
   optional string access = 8;

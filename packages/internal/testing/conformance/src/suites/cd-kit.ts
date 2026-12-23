@@ -229,8 +229,6 @@ export function assertCdConformance<A extends string>(
 
 export const SHA256_DIGEST = /^sha256:[0-9a-f]{64}$/u;
 
-// Credential shapes that must never appear in a record (I9). Mirrors the
-// @hobo/cd Freight boundary; matching is a failure, never a redaction.
 const SECRET_PATTERNS: readonly RegExp[] = [
 	/[a-z][a-z0-9+.-]*:\/\/[^/\s:@"]+:[^/\s@"]+@/iu,
 	/\bgh[pousr]_[A-Za-z0-9]{30,}\b/u,

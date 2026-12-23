@@ -1,5 +1,5 @@
 import type { CdFactories } from "@hobo/cd-core";
-import { createFreightSources } from "@hobo/cd-core/sources";
+import { createBuildSources } from "@hobo/cd-core/sources";
 import { createHealthSources } from "@hobo/cd-core/verification";
 import { createCloudWatchSource } from "./cloudwatch.js";
 import { createDatadogSource } from "./datadog.js";
@@ -8,8 +8,8 @@ import { createPrometheusSource } from "./prometheus.js";
 import { webhookReceivers } from "./receivers.js";
 
 export const sourceAdapterFactories = {
-	createFreightSources: (deps) =>
-		createFreightSources({
+	createBuildSources: (deps) =>
+		createBuildSources({
 			...deps,
 			webhookReceivers: [...webhookReceivers, ...(deps.webhookReceivers ?? [])],
 		}),
@@ -20,7 +20,7 @@ export const sourceAdapterFactories = {
 		createNewRelicSource(deps),
 		createCloudWatchSource(deps),
 	],
-} satisfies Pick<CdFactories, "createFreightSources" | "createHealthSources">;
+} satisfies Pick<CdFactories, "createBuildSources" | "createHealthSources">;
 
 export * from "./cloudwatch.js";
 export * from "./datadog.js";

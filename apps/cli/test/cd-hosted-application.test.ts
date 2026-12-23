@@ -28,7 +28,7 @@ function release(kind: ApplicationSpec["kind"], content: string) {
 	return {
 		app: { spec, entry, files: new Map([[spec.entry, entry]]) },
 		owner: "test",
-		freight: sha256Digest(entry),
+		build: sha256Digest(entry),
 		write: true,
 		fence: 1n,
 		signal: new AbortController().signal,
@@ -205,7 +205,7 @@ it("verifies a Lambda image in its declared ECR account without accepting a floa
 	const digest = sha256Digest(Buffer.from("image"));
 	const image = `${account}.dkr.ecr.${region}.amazonaws.com/shop@${digest}`;
 	const releaseImage = release("oci", image);
-	const name = `site-${releaseImage.freight.slice(7, 23)}`;
+	const name = `site-${releaseImage.build.slice(7, 23)}`;
 	const { host, close } = await harness(async (request) => {
 		expect(request.method).toBe("GET");
 		return json({

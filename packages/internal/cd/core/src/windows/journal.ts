@@ -12,7 +12,7 @@ import type {
 	EventEnvelope,
 	PrincipalRef,
 } from "@hobo/core";
-import { canonicalJson } from "../freight/canonical.js";
+import { canonicalJson } from "../builds/canonical.js";
 import type { Digest, TelemetrySink } from "../ports.js";
 import { streamRevision } from "../posture/journal.js";
 import { emitMetrics } from "../telemetry/advisory.js";

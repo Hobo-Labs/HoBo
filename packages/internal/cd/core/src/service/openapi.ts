@@ -45,8 +45,8 @@ type CdApiSchemaName =
 	| "PipelineNodeView"
 	| "PipelineView"
 	| "TimelineEntry"
-	| "FreightTimeline"
-	| "FreightCustody"
+	| "BuildTimeline"
+	| "BuildCustody"
 	| "PromotionList"
 	| "CampStatusView"
 	| "DriftFinding"
@@ -84,7 +84,7 @@ const fields = {
 	bindings: arrayOf(
 		obj(["key", "evidenceRefs"], {
 			key: str,
-			freightId: str,
+			buildId: str,
 			evidenceRefs: arrayOf(digest),
 		}),
 	),
@@ -147,7 +147,7 @@ const fields = {
 				"station",
 				"yard",
 				"junction",
-				"freightId",
+				"buildId",
 			],
 			{
 				position: str,
@@ -162,7 +162,7 @@ const fields = {
 				station: str,
 				yard: str,
 				junction: str,
-				freightId: digest,
+				buildId: digest,
 				dependencyIds: strings,
 				service: str,
 				dependsOn: strings,
@@ -223,7 +223,7 @@ export const CD_API_SCHEMAS: Readonly<Record<CdApiSchemaName, CdApiSchema>> =
 			ok: { const: false },
 			reasons: arrayOf(ref("Reason")),
 		}),
-		CampCurrent: obj(["campId"], { campId: str, freightId: str, setId: str }),
+		CampCurrent: obj(["campId"], { campId: str, buildId: str, setId: str }),
 		PipelineNodeView: obj(["name", "edges", "camps", "available"], {
 			name: str,
 			edges: obj(["fromSources", "fromNodes"], {
@@ -232,9 +232,9 @@ export const CD_API_SCHEMAS: Readonly<Record<CdApiSchemaName, CdApiSchema>> =
 			}),
 			placement: str,
 			decisionId: str,
-			qualified: obj(["campIds"], { campIds: strings, freightId: str }),
+			qualified: obj(["campIds"], { campIds: strings, buildId: str }),
 			camps: arrayOf(ref("CampCurrent")),
-			available: arrayOf(record("FreightAvailabilityRecord", ["freightId"])),
+			available: arrayOf(record("BuildAvailabilityRecord", ["buildId"])),
 		}),
 		PipelineView: obj(["pipeline", "nodes"], {
 			pipeline: record("PipelineRecord", ["name"]),
@@ -256,25 +256,19 @@ export const CD_API_SCHEMAS: Readonly<Record<CdApiSchemaName, CdApiSchema>> =
 			campId: str,
 			detail: { type: "object" },
 		}),
-		FreightTimeline: obj(["freight", "camps", "timeline"], {
-			freight: record("FreightRecord", ["freightId"]),
+		BuildTimeline: obj(["build", "camps", "timeline"], {
+			build: record("BuildRecord", ["buildId"]),
 			camps: strings,
 			timeline: arrayOf(ref("TimelineEntry")),
 		}),
-		FreightCustody: obj(
-			[
-				"freightId",
-				"withdrawn",
-				"expired",
-				"replacementFreightIds",
-				"artifacts",
-			],
+		BuildCustody: obj(
+			["buildId", "withdrawn", "expired", "replacementBuildIds", "artifacts"],
 			{
-				freightId: str,
+				buildId: str,
 				withdrawn: bool,
 				expired: bool,
-				replacesFreightId: str,
-				replacementFreightIds: strings,
+				replacesBuildId: str,
+				replacementBuildIds: strings,
 				artifacts: arrayOf(
 					obj(
 						[
@@ -557,21 +551,21 @@ export function cdOpenApi(): CdOpenApiDocument {
 				true,
 			),
 			"/v1/cd/pipelines/{name}": getOperation(
-				"Pipeline graph with per-node current Freight and availability",
+				"Pipeline graph with per-node current build and availability",
 				"PipelineView",
 				[pathParam("name", "pipeline name")],
 				true,
 			),
-			"/v1/cd/freight/{id}": getOperation(
-				"Freight timeline across Camps",
-				"FreightTimeline",
-				[pathParam("id", "Freight id (sha256:…) or alias")],
+			"/v1/cd/builds/{id}": getOperation(
+				"Build timeline across Camps",
+				"BuildTimeline",
+				[pathParam("id", "Build id (sha256:…) or alias")],
 				true,
 			),
-			"/v1/cd/freight/{id}/custody": getOperation(
-				"Support-safe artifact custody and Freight lineage",
-				"FreightCustody",
-				[pathParam("id", "Freight id (sha256:…) or alias")],
+			"/v1/cd/builds/{id}/custody": getOperation(
+				"Support-safe artifact custody and build lineage",
+				"BuildCustody",
+				[pathParam("id", "Build id (sha256:…) or alias")],
 				true,
 			),
 			"/v1/cd/promotions": getOperation(

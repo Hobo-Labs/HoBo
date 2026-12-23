@@ -2,8 +2,8 @@ import { clone } from "@bufbuild/protobuf";
 import type { HttpTransport } from "@hobo/core";
 import {
 	type ArtifactRef,
-	type FreightManifestRecord,
-	FreightManifestRecordSchema,
+	type BuildManifestRecord,
+	BuildManifestRecordSchema,
 	type ReasonRecord,
 } from "../_generated/cd_pb.js";
 import type {
@@ -104,7 +104,7 @@ async function verifyStored(
 		return reason(
 			ARTIFACT_REASON.missing,
 			`the artifact store holds no ${digest}`,
-			"Put the build output in the artifact store before recording Freight that names it.",
+			"Put the build output in the artifact store before recording a build that names it.",
 			artifact.name,
 		);
 	return sizeCheck(artifact, copy.bytes);
@@ -237,9 +237,9 @@ export function createArtifactVerifier(
 ): ArtifactVerifier {
 	return {
 		async verify(
-			manifest: FreightManifestRecord,
+			manifest: BuildManifestRecord,
 			ctx: CdContext,
-		): Promise<Outcome<FreightManifestRecord>> {
+		): Promise<Outcome<BuildManifestRecord>> {
 			const reasons: ReasonRecord[] = [];
 			for (const artifact of manifest.artifacts) {
 				if (ctx.signal?.aborted)
@@ -259,7 +259,7 @@ export function createArtifactVerifier(
 				if (failed !== undefined) reasons.push(failed);
 			}
 			if (reasons.length > 0) return refusal(reasons);
-			return { ok: true, value: clone(FreightManifestRecordSchema, manifest) };
+			return { ok: true, value: clone(BuildManifestRecordSchema, manifest) };
 		},
 	};
 }

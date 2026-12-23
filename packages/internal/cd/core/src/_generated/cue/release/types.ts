@@ -74,12 +74,12 @@ v: 1
 version: Label
 }
 export interface ReleaseBindingRecord {
+buildId?: Digest
 /**
  * @minItems 1
  * @maxItems 64
  */
 evidenceRefs: [string, ...(string)[]]
-freightId?: Digest
 key: Key
 }
 export interface ReleaseRecordedRecord {

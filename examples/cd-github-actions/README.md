@@ -11,7 +11,7 @@ workflow holding no HoBo credential at any point (ADR-0182: D3):
   Sigstore. The source requires that provenance and pins both the builder id
   and the signer identity (the release workflow).
 - **Pull first.** CD polls GHCR on its own. The push from the workflow only
-  nudges a poll. Freight is created only from a verified read: the digest at
+  nudges a poll. A build is created only from a verified read: the digest at
   its coordinate plus verified provenance (I15).
 - **Pipeline.** `dev` → `staging` (canary at 5/25/50/100) → `prod` (lineage
   from staging, a one-hour soak, an approval, a canary and a weekend freeze).
@@ -43,7 +43,7 @@ hobo cd status
 - **The image is skipped with a provenance reason.** The bundle is missing,
   or its signer or builder is not the one pinned. Re-run the `provenance`
   job, or update the pins in a reviewed change.
-- **Prod is refused with `lineage-unsatisfied`.** That Freight has not been
+- **Prod is refused with `lineage-unsatisfied`.** That build has not been
   qualified in staging, or its soak has not elapsed. For a true hotfix, use
   `hobo cd build bypass` (a governed approval that expires within
   72 h).

@@ -43,7 +43,7 @@ const mainGate = workflow.slice(
 );
 const mainGateFinish = workflow.slice(
 	workflow.indexOf("\n  main_gate_finish:"),
-	workflow.indexOf("\n  hobo_freight:"),
+	workflow.indexOf("\n  hobo_build:"),
 );
 const mainGatePlan = workflow.slice(
 	workflow.indexOf("\n  main-gate-plan:"),

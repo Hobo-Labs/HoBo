@@ -23,7 +23,7 @@ const OPTIONAL = { required: false } as const;
 const PROMOTION_FIELDS: readonly EventFieldSpec[] = [
 	stringField("schemaVersion", 1),
 	stringField("promotionId", 2),
-	stringField("freightId", 3),
+	stringField("buildId", 3),
 	stringField("sourceCampId", 4, OPTIONAL),
 	stringsField("targetCampIds", 5),
 	stringField("pipeline", 6, OPTIONAL),
@@ -45,7 +45,7 @@ const PROMOTION_FIELDS: readonly EventFieldSpec[] = [
 const PREVIEW_FIELDS: readonly EventFieldSpec[] = [
 	stringField("campId", 1),
 	stringField("sourceCampId", 2),
-	stringField("freightId", 3),
+	stringField("buildId", 3),
 	stringField("ttlMs", 4),
 	stringField("expiresAt", 5),
 	stringField("createdBy", 6),
@@ -54,11 +54,11 @@ const PREVIEW_FIELDS: readonly EventFieldSpec[] = [
 	stringField("node", 9, OPTIONAL),
 ];
 
-const FREIGHT = `sha256:${"1".repeat(64)}`;
+const BUILD = `sha256:${"1".repeat(64)}`;
 const REQUESTED: EventBody = {
 	schemaVersion: "hobo.cd.promotion/v1",
 	promotionId: "promo_0123456789abcdef01234567",
-	freightId: FREIGHT,
+	buildId: BUILD,
 	sourceCampId: "staging-1",
 	targetCampIds: ["prod-1", "prod-2"],
 	pipeline: "shop",
@@ -68,12 +68,12 @@ const REQUESTED: EventBody = {
 	requestedAt: "2026-11-12T00:00:00.000Z",
 	strategy: "ROLLOUT_STRATEGY_CANARY",
 	idempotencyKey: "k1",
-	subject: "FREIGHT_SUBJECT_BINDLE",
+	subject: "BUILD_SUBJECT_BINDLE",
 };
 const PREVIEW: EventBody = {
 	campId: "dev-1--pv-0123456789",
 	sourceCampId: "dev-1",
-	freightId: FREIGHT,
+	buildId: BUILD,
 	ttlMs: "3600000",
 	expiresAt: "2026-11-12T01:00:00.000Z",
 	createdBy: "user:ops@example.test",
@@ -114,7 +114,7 @@ export const PROMOTION_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 			{
 				schemaVersion: "hobo.cd.promotion/v1",
 				promotionId: "promo_fedcba9876543210fedcba98",
-				freightId: FREIGHT,
+				buildId: BUILD,
 				targetCampIds: ["c-1"],
 				state: "PROMOTION_STATE_QUEUED",
 				requestedBy: "agent:fleet-bot",
@@ -122,7 +122,7 @@ export const PROMOTION_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 				proposal: true,
 				idempotencyKey: "fo-1:c-1",
 				fanoutId: "fo-1",
-				subject: "FREIGHT_SUBJECT_RAIL",
+				subject: "BUILD_SUBJECT_RAIL",
 			},
 		]),
 		v1(CD_EVENTS.EnvPromoted, PROMOTION_FIELDS, [
@@ -167,7 +167,7 @@ export const PROMOTION_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 			{
 				schemaVersion: "hobo.cd.promotion/v1",
 				promotionId: "rollback_0123456789abcdef01234567",
-				freightId: FREIGHT,
+				buildId: BUILD,
 				targetCampIds: ["prod-1"],
 				state: "PROMOTION_STATE_ROLLED_BACK",
 				gateDecisionId: "gate_0123456789abcdef01234567",
@@ -182,7 +182,7 @@ export const PROMOTION_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 					}),
 				],
 				idempotencyKey: "rb1",
-				subject: "FREIGHT_SUBJECT_BINDLE",
+				subject: "BUILD_SUBJECT_BINDLE",
 			},
 		]),
 		v1(CD_EVENTS.EnvCloned, PREVIEW_FIELDS, [PREVIEW]),

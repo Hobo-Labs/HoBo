@@ -2,9 +2,9 @@ import { create, toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
 	AutoPromotion,
+	BuildOrigin,
+	BuildOriginSlotRecordSchema,
 	FanoutStrategy,
-	FreightOrigin,
-	FreightOriginSlotRecordSchema,
 	PromotionRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
@@ -36,16 +36,16 @@ describe("origin slots", () => {
 		h.ledger.add("old", T0 - HOUR, { sourceName: "packages" });
 		h.ledger.add("new", T0 - MINUTE, { sourceName: "packages" });
 		h.ledger.add("web", T0 - MINUTE, { sourceName: "images" });
-		const request = async (id: string, freightId: string) => {
+		const request = async (id: string, buildId: string) => {
 			const record = create(PromotionRecordSchema, {
 				...target,
 				promotionId: id,
-				freightId,
+				buildId,
 				targetCampIds: ["dev-1"],
 			});
 			const selection = await h.controller.manualSelection?.({
 				...target,
-				freightId,
+				buildId,
 			});
 			await h.store.seed(
 				CD_STREAMS.promotion(id),
@@ -58,8 +58,8 @@ describe("origin slots", () => {
 		};
 		await request("pin", "old");
 		await h.controller.tick(h.ctx);
-		expect(h.promotions.requests.map((r) => r.freightId)).toEqual(["web"]);
-		const complete = async (id: string, freightId: string) =>
+		expect(h.promotions.requests.map((r) => r.buildId)).toEqual(["web"]);
+		const complete = async (id: string, buildId: string) =>
 			h.store.seed(
 				CD_STREAMS.promotion(id),
 				CD_EVENTS.EnvPromoted,
@@ -68,7 +68,7 @@ describe("origin slots", () => {
 					create(PromotionRecordSchema, {
 						...target,
 						promotionId: id,
-						freightId,
+						buildId,
 						targetCampIds: ["dev-1"],
 					}),
 				),
@@ -77,7 +77,7 @@ describe("origin slots", () => {
 		const replay = h.build();
 		await replay.tick(h.ctx);
 		expect(await replay.autoPromotionHolds()).toMatchObject([
-			{ ...target, slot: "packages", freightId: "old" },
+			{ ...target, slot: "packages", buildId: "old" },
 		]);
 		const refusal = await request("denied", "new");
 		await h.store.seed(
@@ -127,15 +127,15 @@ describe("origin slots", () => {
 		await h.promoted("a", ["dev-1"], "shop", "dev");
 		const target = { pipeline: "shop", node: "prod" };
 		expect(
-			(await h.controller.available(target)).map((a) => a.freightId),
+			(await h.controller.available(target)).map((a) => a.buildId),
 		).toEqual(["b", "a"]);
 		await h.controller.tick(h.ctx);
 		const promoted = await h.controller.promoteByOrigin(
 			{ ...target, origin: "packages", idempotencyKey: "origin" },
 			h.ctx,
 		);
-		expect(promoted).toMatchObject({ ok: true, value: { freightId: "a" } });
-		expect(h.promotions.requests.map((r) => r.freightId)).toEqual(["a", "a"]);
+		expect(promoted).toMatchObject({ ok: true, value: { buildId: "a" } });
+		expect(h.promotions.requests.map((r) => r.buildId)).toEqual(["a", "a"]);
 	});
 	it("rejects a slot name that is not a slug", async () => {
 		const h = harness();
@@ -145,7 +145,7 @@ describe("origin slots", () => {
 				node("dev", {
 					campIds: ["dev-1"],
 					originSlots: [
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "not:a-slug",
 							fromSources: ["images"],
 						}),
@@ -167,7 +167,7 @@ describe("origin slots", () => {
 					fromSources: [],
 					autoPromotion: AutoPromotion.DISABLED,
 					originSlots: [
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "oci",
 							fromSources: ["images"],
 							autoPromotion: AutoPromotion.NEWEST,
@@ -182,7 +182,7 @@ describe("origin slots", () => {
 		h.ledger.add("f2", T0 - HOUR, { sourceName: "images" });
 		await h.promotions.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "manual-slot-f1",
 				pipeline: "shop",
@@ -192,14 +192,14 @@ describe("origin slots", () => {
 		);
 		await h.controller.tick(h.ctx);
 		expect(await h.controller.autoPromotionHolds()).toMatchObject([
-			{ pipeline: "shop", node: "dev", freightId: "f1" },
+			{ pipeline: "shop", node: "dev", buildId: "f1" },
 		]);
-		expect(h.promotions.requests.map((request) => request.freightId)).toEqual([
+		expect(h.promotions.requests.map((request) => request.buildId)).toEqual([
 			"f1",
 		]);
 		await h.promoted("f1", ["dev-1"], "shop", "dev");
 		await h.build().tick(h.ctx);
-		expect(h.promotions.requests.map((request) => request.freightId)).toEqual([
+		expect(h.promotions.requests.map((request) => request.buildId)).toEqual([
 			"f1",
 			"f2",
 		]);
@@ -215,7 +215,7 @@ describe("origin slots", () => {
 					fromSources: [],
 					autoPromotion: AutoPromotion.DISABLED,
 					originSlots: [
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "oci",
 							fromSources: ["images"],
 						}),
@@ -229,7 +229,7 @@ describe("origin slots", () => {
 		h.ledger.add("f2", T0 - HOUR, { sourceName: "images" });
 		await h.promotions.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "manual-f1",
 				pipeline: "shop",
@@ -254,7 +254,7 @@ describe("origin slots", () => {
 					fromSources: [],
 					autoPromotion: AutoPromotion.DISABLED,
 					originSlots: [
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "oci",
 							fromSources: ["images"],
 							autoPromotion: AutoPromotion.NEWEST,
@@ -269,7 +269,7 @@ describe("origin slots", () => {
 		h.ledger.add("f2", T0 - HOUR, { sourceName: "images" });
 		await h.promotions.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "manual-f1",
 				pipeline: "shop",
@@ -279,7 +279,7 @@ describe("origin slots", () => {
 		);
 		await h.controller.tick(h.ctx);
 		expect(await h.controller.autoPromotionHolds()).toMatchObject([
-			{ pipeline: "shop", node: "dev", freightId: "f1" },
+			{ pipeline: "shop", node: "dev", buildId: "f1" },
 		]);
 		const result = await h.controller.promoteByOrigin(
 			{
@@ -290,15 +290,15 @@ describe("origin slots", () => {
 			},
 			h.ctx,
 		);
-		expect(result).toMatchObject({ ok: true, value: { freightId: "f2" } });
+		expect(result).toMatchObject({ ok: true, value: { buildId: "f2" } });
 		expect(h.promotions.requests.at(-1)).toMatchObject({
-			freightId: "f2",
+			buildId: "f2",
 			idempotencyKey: "manual-by-origin",
 			requestMode: "manual",
 		});
 	});
 
-	it("matches a slot's qualified Freight to a late entrant", async () => {
+	it("matches a slot's qualified builds to a late entrant", async () => {
 		const h = harness();
 		await h.source("images");
 		await h.source("packages");
@@ -309,7 +309,7 @@ describe("origin slots", () => {
 					fromSources: [],
 					autoPromotion: AutoPromotion.DISABLED,
 					originSlots: [
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "oci",
 							fromSources: ["images"],
 							autoPromotion: AutoPromotion.MATCH_NODE,
@@ -326,7 +326,7 @@ describe("origin slots", () => {
 		h.ledger.qualify("other", "dev-1", "shop", "dev", T0 - MINUTE);
 		await h.controller.tick(h.ctx);
 		expect(h.promotions.requests).toEqual([
-			expect.objectContaining({ freightId: "f2", targets: ["staging-1"] }),
+			expect.objectContaining({ buildId: "f2", targets: ["staging-1"] }),
 		]);
 	});
 
@@ -342,7 +342,7 @@ describe("origin slots", () => {
 					autoPromotion: AutoPromotion.DISABLED,
 					fanout: { strategy: FanoutStrategy.PROGRESSIVE, maxConcurrency: 5 },
 					originSlots: [
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "oci",
 							fromSources: ["images"],
 							autoPromotion: AutoPromotion.NEWEST,
@@ -376,12 +376,12 @@ describe("origin slots", () => {
 					fromNodes: ["dev"],
 					autoPromotion: AutoPromotion.DISABLED,
 					originSlots: [
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "oci",
 							fromSources: ["images"],
 							autoPromotion: AutoPromotion.MATCH_UPSTREAM,
 						}),
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "npm",
 							fromSources: ["packages"],
 							autoPromotion: AutoPromotion.MATCH_UPSTREAM,
@@ -401,7 +401,7 @@ describe("origin slots", () => {
 		await h.controller.tick(h.ctx);
 		await h.build().tick(h.ctx);
 		expect(
-			h.promotions.requests.map((request) => request.freightId).sort(),
+			h.promotions.requests.map((request) => request.buildId).sort(),
 		).toEqual(["image", "package"]);
 	});
 
@@ -416,12 +416,12 @@ describe("origin slots", () => {
 					fromSources: [],
 					autoPromotion: AutoPromotion.DISABLED,
 					originSlots: [
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "oci",
 							fromSources: ["images"],
 							autoPromotion: AutoPromotion.NEWEST,
 						}),
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "npm",
 							fromSources: ["packages"],
 							autoPromotion: AutoPromotion.NEWEST,
@@ -433,12 +433,12 @@ describe("origin slots", () => {
 					fromNodes: ["dev"],
 					autoPromotion: AutoPromotion.DISABLED,
 					originSlots: [
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "oci",
 							fromSources: ["images"],
 							autoPromotion: AutoPromotion.MATCH_UPSTREAM,
 						}),
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "npm",
 							fromSources: ["packages"],
 							autoPromotion: AutoPromotion.MATCH_UPSTREAM,
@@ -460,7 +460,7 @@ describe("origin slots", () => {
 		h.ledger.qualify("i1", "dev-1", "shop", "dev", T0 - MINUTE);
 		await h.promotions.promote(
 			{
-				freightId: fid("i1"),
+				buildId: fid("i1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "manual-i1",
 				pipeline: "shop",
@@ -472,7 +472,7 @@ describe("origin slots", () => {
 		await h.controller.tick(h.ctx);
 		expect(
 			h.promotions.requests.map(
-				(request) => `${request.freightId} ${request.idempotencyKey}`,
+				(request) => `${request.buildId} ${request.idempotencyKey}`,
 			),
 		).toEqual([
 			"i2 pipeline:shop:dev:i2:slot:oci",
@@ -498,7 +498,7 @@ describe("origin slots", () => {
 					fromNodes: ["dev"],
 					autoPromotion: AutoPromotion.DISABLED,
 					originSlots: [
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "ci",
 							fromSources: ["origin:hobo-ci"],
 							autoPromotion: AutoPromotion.MATCH_UPSTREAM,
@@ -509,8 +509,8 @@ describe("origin slots", () => {
 			h.ctx,
 		);
 		expect(applied.ok).toBe(true);
-		h.ledger.add("ci-build", T0 - 2 * HOUR, { origin: FreightOrigin.HOBO_CI });
-		h.ledger.add("manifest", T0 - HOUR, { origin: FreightOrigin.MANIFEST });
+		h.ledger.add("ci-build", T0 - 2 * HOUR, { origin: BuildOrigin.HOBO_CI });
+		h.ledger.add("manifest", T0 - HOUR, { origin: BuildOrigin.MANIFEST });
 		h.ledger.qualify("ci-build", "dev-1", "shop", "dev", T0 - MINUTE);
 		h.ledger.qualify("manifest", "dev-1", "shop", "dev", T0 - MINUTE);
 		await h.promoted("ci-build", ["dev-1"], "shop", "dev");
@@ -518,7 +518,7 @@ describe("origin slots", () => {
 		await h.controller.tick(h.ctx);
 		expect(h.promotions.requests).toEqual([
 			expect.objectContaining({
-				freightId: "ci-build",
+				buildId: "ci-build",
 				idempotencyKey: "pipeline:shop:prod:ci-build:slot:ci",
 			}),
 		]);
@@ -534,7 +534,7 @@ describe("origin slots", () => {
 					fromSources: [],
 					autoPromotion: AutoPromotion.DISABLED,
 					originSlots: [
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "oci",
 							fromSources: ["images"],
 							autoPromotion: AutoPromotion.NEWEST,
@@ -550,13 +550,13 @@ describe("origin slots", () => {
 		await h.controller.tick(h.ctx);
 		expect(h.promotions.requests).toEqual([
 			expect.objectContaining({
-				freightId: "f2",
+				buildId: "f2",
 				idempotencyKey: "pipeline:shop:dev:f2:slot:oci",
 			}),
 		]);
 	});
 
-	it("does not fall back to an older upstream Freight when the latest is unusable", async () => {
+	it("does not fall back to an older upstream build when the latest is unusable", async () => {
 		const h = harness();
 		await h.source("images");
 		const applied = await h.controller.apply(
@@ -571,7 +571,7 @@ describe("origin slots", () => {
 					fromNodes: ["dev"],
 					autoPromotion: AutoPromotion.DISABLED,
 					originSlots: [
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "oci",
 							fromSources: ["images"],
 							autoPromotion: AutoPromotion.MATCH_UPSTREAM,
@@ -605,7 +605,7 @@ describe("origin slots", () => {
 					fromSources: [],
 					autoPromotion: AutoPromotion.DISABLED,
 					originSlots: [
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "oci",
 							fromSources: ["images"],
 							autoPromotion: AutoPromotion.NEWEST,
@@ -617,7 +617,7 @@ describe("origin slots", () => {
 					fromSources: [],
 					autoPromotion: AutoPromotion.DISABLED,
 					originSlots: [
-						create(FreightOriginSlotRecordSchema, {
+						create(BuildOriginSlotRecordSchema, {
 							name: "npm",
 							fromSources: ["packages"],
 							autoPromotion: AutoPromotion.NEWEST,
@@ -631,7 +631,7 @@ describe("origin slots", () => {
 		h.ledger.add("f2", T0 - HOUR, { sourceName: "images" });
 		h.ledger.add("p2", T0 - HOUR, { sourceName: "packages" });
 		await h.controller.tick(h.ctx);
-		expect(h.promotions.requests.map((r) => r.freightId).sort()).toEqual([
+		expect(h.promotions.requests.map((r) => r.buildId).sort()).toEqual([
 			"f2",
 			"p2",
 		]);

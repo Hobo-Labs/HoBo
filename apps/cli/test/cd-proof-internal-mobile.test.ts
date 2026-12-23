@@ -8,7 +8,7 @@ import {
 	ReleaseRecordedRecordSchema,
 	ReleaseRecordSchema,
 	releaseId,
-} from "@hobo/cd-core/freight";
+} from "@hobo/cd-core/builds";
 import {
 	createInstalledObservations,
 	type InstallationInput,

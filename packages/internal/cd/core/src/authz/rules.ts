@@ -58,16 +58,12 @@ function spec(
 // frozen CdAction a compile error here until it has a rule.
 export const CD_ACTION_SPECS: Readonly<Record<CdAction, CdActionSpec>> =
 	Object.freeze({
-		"freight.record": spec("freight.record", "promote", "cd.freight", [
-			"freightId",
+		"build.record": spec("build.record", "promote", "cd.build", [
+			"buildId",
 			"bindle",
 		]),
-		"freight.yank": spec("freight.yank", "promote", "cd.freight", [
-			"freightId",
-		]),
-		"freight.approve": spec("freight.approve", "promote", "cd.freight", [
-			"freightId",
-		]),
+		"build.yank": spec("build.yank", "promote", "cd.build", ["buildId"]),
+		"build.bypass": spec("build.bypass", "promote", "cd.build", ["buildId"]),
 		"publisher.trust": spec("publisher.trust", "apply", "cd.publisher", [
 			"publisher",
 			"name",
@@ -85,14 +81,14 @@ export const CD_ACTION_SPECS: Readonly<Record<CdAction, CdActionSpec>> =
 			"window",
 			"name",
 		]),
-		promote: spec("promote", "promote", "cd.freight", ["freightId"]),
-		rollback: spec("rollback", "promote", "cd.camp", ["campId", "freightId"]),
+		promote: spec("promote", "promote", "cd.build", ["buildId"]),
+		rollback: spec("rollback", "promote", "cd.camp", ["campId", "buildId"]),
 		approve: spec("approve", "promote", "cd.promotion", [
 			"promotionId",
-			"freightId",
+			"buildId",
 		]),
-		"preview.create": spec("preview.create", "promote", "cd.freight", [
-			"freightId",
+		"preview.create": spec("preview.create", "promote", "cd.build", [
+			"buildId",
 		]),
 		"reconciler.enroll": spec("reconciler.enroll", "apply", "cd.campset", [
 			"campSet",
@@ -178,7 +174,7 @@ export const CD_ACTION_SPECS: Readonly<Record<CdAction, CdActionSpec>> =
 		"rail.promote": spec("rail.promote", "promote", "cd.rail", [
 			"rail",
 			"bindle",
-			"freightId",
+			"buildId",
 		]),
 	});
 

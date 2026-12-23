@@ -2,8 +2,8 @@ import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import type { DurableEventStore } from "@hobo/core";
 import { isFresh } from "@hobo/core/freshness";
 import {
+	BuildSubject,
 	type DeltaRecord,
-	FreightSubject,
 	type PipelineNodeRecord,
 	PipelineNodeRecordSchema,
 	type PipelineRecord,
@@ -25,11 +25,11 @@ import { CD_STREAMS } from "../events.js";
 import { subjectOf } from "../pipelines/graph.js";
 import type {
 	ApprovalPort,
+	BuildId,
+	BuildLedger,
 	CampId,
 	CdContext,
 	DesiredStateReader,
-	FreightId,
-	FreightLedger,
 	PipelineController,
 	PromotionService,
 	SetId,
@@ -49,7 +49,7 @@ export type ReleasePolicy = Readonly<
 		preview: CampId;
 		staging: CampId;
 		production: CampId;
-		freightId: FreightId;
+		buildId: BuildId;
 	}
 >;
 type Stage = "staging" | "production";
@@ -60,7 +60,7 @@ export type ReleaseDependencies = Readonly<{
 	promotions: PromotionService;
 	pipelines: Pick<PipelineController, "get">;
 	desired: DesiredStateReader;
-	freight: FreightLedger;
+	build: BuildLedger;
 	resolver: SetResolver;
 	route: (campId: CampId) => Promise<Readonly<ReleaseObservation> | undefined>;
 	wait: (ms: number) => Promise<void>;
@@ -83,7 +83,7 @@ export function releaseNodeHash(
 export function releasePlanHash({ resolved, delta }: Prepared) {
 	return digestOf({
 		campId: delta.campId,
-		freightId: delta.freightId,
+		buildId: delta.buildId,
 		base: delta.baseSetId,
 		plan: resolved.planHash,
 		choices: resolved.matches,
@@ -109,14 +109,14 @@ async function verified(
 		set.origin === SetOrigin.TEARDOWN
 	)
 		return;
-	const id = set.freightId as FreightId;
-	const artifacts = (await d.freight.get(id))?.manifest?.artifacts;
+	const id = set.buildId as BuildId;
+	const artifacts = (await d.build.get(id))?.manifest?.artifacts;
 	const artifact = artifacts?.[0];
 	if (
 		!artifact ||
 		artifacts?.length !== 1 ||
 		!/^sha256:[a-f0-9]{64}$/u.test(artifact.digest) ||
-		(await d.freight.isUsable(id)) !== true
+		(await d.build.isUsable(id)) !== true
 	)
 		return;
 	const observation = checkReleaseObservation(await d.route(camp));
@@ -134,7 +134,7 @@ async function verified(
 	return {
 		setId: set.setId as SetId,
 		digest: artifact.digest,
-		freightId: id,
+		buildId: id,
 		planHash: set.planHash,
 	};
 }
@@ -169,20 +169,20 @@ async function evaluate(
 		? [p.preview]
 		: [p.preview, p.staging]) {
 		const proof = await verified(d, camp, p, ctx);
-		if (!proof || proof.digest !== p.digest || proof.freightId !== p.freightId)
+		if (!proof || proof.digest !== p.digest || proof.buildId !== p.buildId)
 			return hold("unverified-source");
 		evidence.push(proof);
 	}
 	const target = p[stage];
 	const prior = await verified(d, target, p, ctx);
 	const base = await d.desired.current(target);
-	const freight = await d.freight.get(p.freightId);
+	const build = await d.build.get(p.buildId);
 	if (
 		!prior ||
 		!base ||
 		base.setId !== prior.setId ||
-		!freight ||
-		prior.freightId === p.freightId
+		!build ||
+		prior.buildId === p.buildId
 	)
 		return hold("no-healthy-predecessor");
 	const pipeline = await d.pipelines.get(p.pipeline);
@@ -191,11 +191,11 @@ async function evaluate(
 	if (
 		!pipeline ||
 		pipeline.name !== p.pipeline ||
-		subjectOf(pipeline.subject) !== FreightSubject.BINDLE ||
-		!freight.manifest ||
-		subjectOf(freight.manifest.subject) !== FreightSubject.BINDLE ||
+		subjectOf(pipeline.subject) !== BuildSubject.BINDLE ||
+		!build.manifest ||
+		subjectOf(build.manifest.subject) !== BuildSubject.BINDLE ||
 		!pipeline.bindle ||
-		pipeline.bindle !== freight.manifest.bindle ||
+		pipeline.bindle !== build.manifest.bindle ||
 		!node ||
 		node.strategy !== RolloutStrategy.CANARY ||
 		(node.placement === "" && !node.campIds.includes(target)) ||
@@ -213,7 +213,7 @@ async function evaluate(
 		return hold("unverified-canary");
 	const nodeHash = releaseNodeHash(pipeline, node);
 	const outcome = await d.resolver.resolve(
-		{ freight, campId: target, intent: "promote", base, sourceCampId: source },
+		{ build, campId: target, intent: "promote", base, sourceCampId: source },
 		ctx,
 	);
 	if (outcome.ok !== true) return hold("resolution-refused");
@@ -295,7 +295,7 @@ function candidate(
 	applied: string | undefined,
 ) {
 	return (
-		set?.freightId === r.policy.freightId &&
+		set?.buildId === r.policy.buildId &&
 		set.tenant === r.tenant &&
 		set.campId === r.target &&
 		set.setId === applied &&
@@ -342,7 +342,7 @@ export async function deliverArtifactRelease(
 		if (identity(live.review).id !== id) return hold("unapproved-drift");
 		const started = await d.promotions.promote(
 			{
-				freightId: p.freightId,
+				buildId: p.buildId,
 				sourceCampId: r.source,
 				pipeline: p.pipeline,
 				node: r.nodeName,
@@ -402,7 +402,7 @@ export async function deliverArtifactRelease(
 		if (
 			(restoring || promotion.state >= PromotionState.ROLLED_BACK) &&
 			health?.digest === prior.digest &&
-			health.freightId === prior.freightId &&
+			health.buildId === prior.buildId &&
 			health.planHash === prior.planHash
 		)
 			return receipt("restored", prior.digest);

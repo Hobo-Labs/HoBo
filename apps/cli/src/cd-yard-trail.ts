@@ -43,7 +43,7 @@ async function endpoint(
 	)
 		return {
 			camp: set.campId,
-			freight: set.freightId,
+			build: set.buildId,
 			setId: set.setId,
 			gateDecisionId: set.gateDecisionId,
 		};
@@ -53,7 +53,7 @@ async function endpoint(
 		row.provider !== resource.provider ||
 		(row.resource ?? "application") !== resource.name ||
 		row.productId !== resource.productId ||
-		row.freight !== set.freightId ||
+		row.build !== set.buildId ||
 		resolved.tenant !== set.tenant ||
 		resolved.campId !== set.campId
 	)
@@ -68,7 +68,7 @@ async function endpoint(
 		service: field(row.service),
 		...(isJsonString(row.resource) && { resource: field(row.resource) }),
 		artifactDigest: field(row.artifactDigest),
-		freight: field(row.freight),
+		build: field(row.build),
 		configurationDigest: field(row.configurationDigest),
 		camp: set.campId,
 		setId: set.setId,
@@ -92,7 +92,7 @@ export async function yardSource(
 		from.station !== pin.station ||
 		from.junction !== pin.junction ||
 		from.service !== pin.service ||
-		from.freight !== pin.freight ||
+		from.build !== pin.build ||
 		from.artifactDigest !== pin.artifactDigest ||
 		status?.setId !== set.setId ||
 		status.status !== ReconcileStatus.CONVERGED

@@ -3,8 +3,8 @@ import { parseEventPosition } from "@hobo/core";
 import {
 	ArtifactKind,
 	AssemblyRule,
-	type FreightSourceRecord,
-	FreightSourceRecordSchema,
+	type BuildSourceRecord,
+	BuildSourceRecordSchema,
 	SelectionStrategy,
 	SubscriptionKind,
 	SubscriptionRecordSchema,
@@ -49,7 +49,7 @@ export type HoboCiSourceInput = Readonly<{
 	definedBy?: string;
 }>;
 
-export function hoboCiSource(input: HoboCiSourceInput): FreightSourceRecord {
+export function hoboCiSource(input: HoboCiSourceInput): BuildSourceRecord {
 	const outputs = input.outputs ?? [];
 	const subscriptions = (outputs.length === 0 ? [undefined] : outputs).map(
 		(output, index) =>
@@ -66,7 +66,7 @@ export function hoboCiSource(input: HoboCiSourceInput): FreightSourceRecord {
 				artifactKind: output?.kind ?? ArtifactKind.UNSPECIFIED,
 			}),
 	);
-	return create(FreightSourceRecordSchema, {
+	return create(BuildSourceRecordSchema, {
 		schemaVersion: SOURCE_SCHEMA,
 		name: input.name,
 		bindle: input.bindle,
@@ -108,7 +108,7 @@ export function hoboSelfDeliverySources(
 		requireProvenance?: boolean;
 		definedBy?: string;
 	}>,
-): readonly FreightSourceRecord[] {
+): readonly BuildSourceRecord[] {
 	const common = {
 		pipeline: input.ciPipeline,
 		...(input.branch !== undefined ? { branch: input.branch } : undefined),

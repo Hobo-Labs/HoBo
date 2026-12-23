@@ -31,7 +31,7 @@ import { deploymentReadback, projectDeployment } from "./kubernetes.js";
 
 type NativeArtifact = Pick<
 	YardRelease,
-	"app" | "freight" | "artifactDigest" | "owner"
+	"app" | "build" | "artifactDigest" | "owner"
 > & { readonly logicalId: string; readonly image: YardRelease["image"] };
 
 type NativeProjection = Readonly<{
@@ -258,21 +258,21 @@ export function nativeYardDeliveries(
 		const project = ({
 			app,
 			image,
-			freight,
+			build,
 			owner,
 			artifactDigest,
 		}: Parameters<NonNullable<YardDelivery["projectionDigest"]>>[0]) => {
 			const workload = nativeWorkload(productId);
 			const revision = app.resource
-				? sha256Digest(Buffer.from(JSON.stringify([owner, freight])))
-				: freight;
+				? sha256Digest(Buffer.from(JSON.stringify([owner, build])))
+				: build;
 			const logicalId =
 				workload === "deployment"
 					? projection.logicalId
 					: `${projection.logicalId}-${revision.slice(7, 23)}`;
 			const desired = projection.desired({
 				app,
-				freight,
+				build,
 				artifactDigest,
 				owner,
 				logicalId,
@@ -327,7 +327,7 @@ export function nativeYardDeliveries(
 					{ ...desired, image },
 					image,
 					owner,
-					freight,
+					build,
 					!!options.prebuilt,
 				);
 				return parseResolveRequest({

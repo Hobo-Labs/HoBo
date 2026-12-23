@@ -38,14 +38,14 @@ Feature: HoBo.CD conformance, matrices and chaos
       | FanoutController    | defer-as-failure       | deferredAreNotFailures                     |
       | CampInventory       | agent-no-run           | agentSelfReportNeverAddsNoRun              |
 
-  Scenario: same Freight via seven ingress paths
+  Scenario: same build via seven ingress paths
     When one build arrives through OCI polling, Git polling, GitHub OIDC push, GitLab OIDC push, an in-toto attestation, a CDEvent nudge and HoBo CI
-    Then every path yields the same Freight id
-    And a CDEvent payload alone creates no Freight
+    Then every path yields the same build id
+    And a CDEvent payload alone creates no build
 
   Scenario: platform matrix
-    When one Freight is delivered across every traffic rung and none, every artifact kind, a built-in and a WASM-component resolver
-    Then every cell converges with the Freight's digests or refuses as "progressive-unsupported"
+    When one build is delivered across every traffic rung and none, every artifact kind, a built-in and a WASM-component resolver
+    Then every cell converges with the build's digests or refuses as "progressive-unsupported"
 
   Scenario: air-gapped Yard, egress disabled
     When an air-gapped Yard promotes through a local source and an agent

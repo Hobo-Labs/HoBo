@@ -1,11 +1,14 @@
 import { create, toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
-	FreightRecordSchema,
+	BuildRecordSchema,
 	ReleaseRecordedRecordSchema,
 	ReleaseRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import { parseDigest, sha256Digest } from "../../src/artifacts/digest.js";
+import { canonicalJson } from "../../src/builds/canonical.js";
+import { buildIdentity } from "../../src/builds/manifest.js";
+import { releaseId } from "../../src/builds/release.js";
 import {
 	createReviewedDelivery,
 	type DeliveryDestination,
@@ -15,9 +18,6 @@ import {
 	validateDeliveryGraph,
 } from "../../src/compose/index.js";
 import { CD_EVENTS, CD_STREAMS, CD_SUBSCRIPTIONS } from "../../src/events.js";
-import { canonicalJson } from "../../src/freight/canonical.js";
-import { freightIdentity } from "../../src/freight/manifest.js";
-import { releaseId } from "../../src/freight/release.js";
 import type { CdContext, Digest } from "../../src/ports.js";
 import {
 	createPlanGeneration,
@@ -29,8 +29,8 @@ import {
 	type ReleaseActionIntent,
 } from "../../src/service/index.js";
 import { encodeSet } from "../../src/sets/codec.js";
-import { artifact, manifest } from "../freight/builders.js";
-import { digestOf } from "../freight/fakes.js";
+import { artifact, manifest } from "../builds/builders.js";
+import { digestOf } from "../builds/fakes.js";
 import { createClock, createJournal, T0 } from "../journal.js";
 import { resolvedFor, setFor } from "../reconcile/fakes.js";
 import { fakeFacade } from "../service/fakes.js";
@@ -60,7 +60,7 @@ const bundle = manifest({
 	artifacts: [artifact("bundle", "artifact")],
 	provenance: [],
 });
-const { freightId, alias } = freightIdentity(bundle);
+const { buildId, alias } = buildIdentity(bundle);
 const record = create(ReleaseRecordedRecordSchema, {
 	release,
 	releaseId: id,
@@ -69,7 +69,7 @@ const record = create(ReleaseRecordedRecordSchema, {
 	bindings: [
 		{
 			key: "web",
-			freightId,
+			buildId,
 			evidenceRefs: [sourceEvidence],
 		},
 	],
@@ -179,7 +179,7 @@ function fixture(mode: "host" | "web" | "yard" = "host") {
 			yard: {
 				review: async (input) => ({
 					campId: input.target.campId,
-					freightId,
+					buildId,
 					configDigest: digestOf("machine"),
 				}),
 				head: async () => applied,
@@ -193,7 +193,7 @@ function fixture(mode: "host" | "web" | "yard" = "host") {
 							1,
 						);
 						set.tenant = tenant;
-						set.freightId = freightId;
+						set.buildId = buildId;
 						await store.append(
 							CD_STREAMS.campSpec(campId),
 							[{ type: CD_EVENTS.SetCreated, data: encodeSet(set) }],
@@ -355,17 +355,17 @@ function fixture(mode: "host" | "web" | "yard" = "host") {
 	async function enable(targetId: Digest) {
 		const authority = user("admin");
 		if (remote) {
-			const freight = create(FreightRecordSchema, {
+			const build = create(BuildRecordSchema, {
 				manifest: bundle,
-				freightId,
+				buildId,
 				alias,
 			});
 			await store.append(
-				CD_STREAMS.freight(freightId),
+				CD_STREAMS.build(buildId),
 				[
 					{
-						type: CD_EVENTS.FreightRecorded,
-						data: toJson(FreightRecordSchema, freight),
+						type: CD_EVENTS.BuildRecorded,
+						data: toJson(BuildRecordSchema, build),
 					},
 				],
 				{ tenant, actor: authority.principal, expectedSeq: 0 },
@@ -393,10 +393,10 @@ function fixture(mode: "host" | "web" | "yard" = "host") {
 			writers: [{ version: 2, drained: false }],
 			legacyDigest: planIdentity({
 				camps: [],
-				freight: remote
+				build: remote
 					? [
 							{
-								id: freightId,
+								id: buildId,
 								alias,
 								status: "bound",
 								yanked: false,
@@ -535,7 +535,7 @@ describe("reviewed delivery through SDK composition", () => {
 			reconcilerId: "device",
 			campId: step.target.campId,
 			setId: "set_west00000001",
-			freightId,
+			buildId,
 			keyThumbprint: digestOf("key"),
 			path: "index.html",
 			size: 1,
@@ -571,7 +571,7 @@ describe("reviewed delivery through SDK composition", () => {
 			{ tenant: "south" },
 			{ campId: "east" },
 			{ setId: "set_previous" },
-			{ freightId: digestOf("prior") },
+			{ buildId: digestOf("prior") },
 			{ releaseId: digestOf("foreign") },
 		])
 			expect(

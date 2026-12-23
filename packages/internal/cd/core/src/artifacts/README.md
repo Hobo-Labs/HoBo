@@ -1,6 +1,6 @@
 # `@hobo/cd-core/artifacts`: artifact store and registry-digest verifier
 
-The content-addressed artifact store (C14) and the verifier the Freight ledger
+The content-addressed artifact store (C14) and the verifier the build ledger
 calls before it records a manifest (D3). This folder is work package WP3; the
 provenance half lives in [`../provenance`](../provenance/README.md).
 
@@ -18,9 +18,9 @@ Use `readOfflinePackageClosure` with a local artifact store and an explicit
 digest-pinned graph from the package resolver. The manifest includes every
 reachable npm, WIT, Wasm, OCI, or bundle subject, including references with
 missing dependency descriptions. The closure digest covers the graph and
-Freight ID. Cache decisions remain separate from that digest and reflect
-the current bytes and Freight journal. A yank, retirement, or distinct
-same-Bindle replacement with a `hobo.cd/replaces-freight` label invalidates
+Build ID. Cache decisions remain separate from that digest and reflect
+the current bytes and build journal. A yank, retirement, or distinct
+same-Bindle replacement with a `hobo.cd/replaces-build` label invalidates
 reuse. `lookupOfflinePackageSubject` returns the support-facing decision
 and provenance digests without exposing package coordinates or provider
 responses. This view consumes the graph supplied by its caller.
@@ -70,7 +70,7 @@ responses. This view consumes the graph supplied by its caller.
 | Symptom | Code / metric | Action |
 |---|---|---|
 | Promotion blocked, verifier reports a corrupt blob | `artifact-corrupt`, `hobo.cd.artifact.corrupt` | The blob no longer hashes to its digest. Delete it (`store.delete(digest, "corrupt at rest")`) and re-put the original build output; a re-put of the true bytes also repairs in place. Investigate the disk or bucket (bit rot, manual edits, a proxy rewriting bodies). |
-| `artifact-missing` for a `store` artifact | `artifact-missing` | The build never uploaded it or retention deleted it. Re-put the bytes, then re-record the Freight. Check `artifact.Deleted` on `cd-artifact-<digest>` for who deleted it and why. |
+| `artifact-missing` for a `store` artifact | `artifact-missing` | The build never uploaded it or retention deleted it. Re-put the bytes, then re-record the build. Check `artifact.Deleted` on `cd-artifact-<digest>` for who deleted it and why. |
 | Writes fail on the filesystem backend | `artifact-backend-unavailable` (`ENOSPC`, `EACCES`, …) | Free space or fix permissions on `<root>`; retry (idempotent by digest). Stray `<root>/tmp/*.partial` files are safe to delete when no CD process is writing. |
 | Verifier: `artifact-registry-unavailable` / `-not-found` / `-malformed` | `hobo.cd.artifact.verify{outcome=…}` | Check reachability of the registry host from the CD service, the exact pinned version, and that a `repository_url` speaks the standard API. Private registries need the artifact mirrored into the HoBo store (`ecosystem: store`). |
 | Verifier: `artifact-digest-mismatch` | — | The registry serves different bytes than the build attested. Do not promote. Rebuild the manifest from the published artifact or investigate the registry. |

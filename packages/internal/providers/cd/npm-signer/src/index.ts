@@ -1,22 +1,3 @@
-// npm provenance signing: the counterpart of the verifier for HoBo's own
-// releases. A CI job builds the in-toto statement npm's client builds for a
-// GitHub Actions publish (libnpmpublish `generateProvenance`: Statement v1,
-// SLSA provenance v1, the GitHub Actions workflow build type), signs it
-// keyless (Fulcio certificate for the job's GitHub OIDC identity, Rekor
-// transparency-log entry) and gets back the Sigstore bundle npm attaches as
-// `<name>-<version>.sigstore`. The bundle becomes release Freight; the npm
-// realizer attaches it to the publish and the registry verifies it.
-//
-// The subject carries the tarball's sha512 (what npm checks) and its sha256
-// (the Freight artifact digest, what HoBo's own verifier checks), so one
-// bundle verifies on both sides. npm's client check of an external bundle
-// (libnpmpublish `verifyProvenance`) compares only the name and sha512.
-//
-// Credentials: the signer's identity is the CI job's OIDC token, requested
-// by `sigstore` from the Actions runtime (audience `sigstore`) at signing
-// time and exchanged for a short-lived certificate; it is never returned,
-// recorded or logged. Signing reaches Fulcio and Rekor through `sigstore`'s
-// own client: it runs in the build job, never in a resolver or a decision.
 import { createHash } from "node:crypto";
 import type { JsonObject, JsonValue } from "@hobo/core/json";
 import { isJsonObject, isJsonString } from "@hobo/core/json-value";
@@ -205,7 +186,6 @@ export function sigstoreKeylessSigner(
 	};
 }
 
-/** The signed provenance of one tarball, as release Freight records it. */
 export type NpmProvenance = Readonly<{
 	/** The Sigstore bundle bytes npm attaches (`<name>-<version>.sigstore`). */
 	bundle: Uint8Array;
@@ -219,12 +199,6 @@ export type NpmProvenance = Readonly<{
 	subjectDigest: string;
 }>;
 
-/**
- * Build, sign and bind npm provenance for one tarball. The bundle the signer
- * returns must carry exactly this statement in a DSSE envelope of the in-toto
- * payload type, or nothing is returned (fail closed): a bundle about other
- * bytes never reaches the Freight.
- */
 export async function signNpmProvenance(
 	pkg: Readonly<{ name: string; version: string; tarball: Uint8Array }>,
 	build: WorkflowRunBuild,

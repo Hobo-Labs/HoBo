@@ -10,9 +10,9 @@ import {
 } from "../../src/promotion/index.js";
 import type { Mutable } from "../../src/promotion/journal.js";
 import {
+	FakeBuild,
 	FakeCampPolicy,
 	FakeDesired,
-	FakeFreight,
 	FakeGate,
 	FakeNotify,
 	FakePipelines,
@@ -46,7 +46,7 @@ export type HarnessOptions = Readonly<{
 export function harness(options: HarnessOptions = {}) {
 	const c = clock(T0);
 	const store = new MemoryEventStore(c.now);
-	const freight = new FakeFreight();
+	const build = new FakeBuild();
 	const pipelines = new FakePipelines();
 	const desired = new FakeDesired();
 	const resolver = new FakeResolver(desired);
@@ -67,12 +67,12 @@ export function harness(options: HarnessOptions = {}) {
 		authorizer,
 		telemetry,
 	});
-	const build = (journal: DurableEventStore = store) => {
+	const start = (journal: DurableEventStore = store) => {
 		const deps: Mutable<PromotionServiceDeps> = {
 			store: journal,
 			tenant: TENANT,
 			now: c.now,
-			freight,
+			build,
 			pipelines,
 			desired,
 			resolver,
@@ -99,12 +99,12 @@ export function harness(options: HarnessOptions = {}) {
 		if (options.previewHost) deps.previewHost = options.previewHost;
 		return createPromotionService(deps);
 	};
-	const service = build();
+	const service = start();
 	const ctx = (principal: PrincipalRef = OPERATOR) => context(c.now, principal);
 	return {
 		clock: c,
 		store,
-		freight,
+		build,
 		pipelines,
 		desired,
 		resolver,
@@ -119,8 +119,8 @@ export function harness(options: HarnessOptions = {}) {
 		telemetry,
 		approvals,
 		service,
-		restart: () => build(),
-		withStore: (journal: DurableEventStore) => build(journal),
+		restart: () => start(),
+		withStore: (journal: DurableEventStore) => start(journal),
 		ctx,
 	};
 }

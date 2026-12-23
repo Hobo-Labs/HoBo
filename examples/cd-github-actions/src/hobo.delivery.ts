@@ -10,14 +10,14 @@ import {
 	AssemblyRule,
 	AutoPromotion,
 	Availability,
+	BuildSourceRecordSchema,
+	BuildSubject,
 	CD_DEFAULTS,
 	CD_RAMP_DEFAULTS,
 	ChangeWindowRecordSchema,
 	Cohort,
 	ComparisonCheckRecordSchema,
 	Direction,
-	FreightSourceRecordSchema,
-	FreightSubject,
 	HealthQueryRecordSchema,
 	PIPELINE_SCHEMA,
 	PipelineNodeRecordSchema,
@@ -55,7 +55,7 @@ export const publisher = create(TrustedPublisherRecordSchema, {
 });
 
 /** GHCR polling, provenance required and pinned to the SLSA generator and the release workflow. */
-export const source = create(FreightSourceRecordSchema, {
+export const source = create(BuildSourceRecordSchema, {
 	schemaVersion: SOURCE_SCHEMA,
 	name: "shop-ghcr",
 	bindle: BINDLE,
@@ -121,7 +121,7 @@ export const pipeline = create(PipelineRecordSchema, {
 	schemaVersion: PIPELINE_SCHEMA,
 	name: "shop",
 	bindle: BINDLE,
-	subject: FreightSubject.BINDLE,
+	subject: BuildSubject.BINDLE,
 	nodes: [
 		create(PipelineNodeRecordSchema, {
 			name: "dev",

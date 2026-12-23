@@ -1,4 +1,4 @@
-import { parseRelease, releaseId } from "@hobo/cd-core/freight";
+import { parseRelease, releaseId } from "@hobo/cd-core/builds";
 import {
 	isReleaseHistory,
 	isReleaseTrail,
@@ -131,7 +131,7 @@ const detail = summary.extend({
 		.array(
 			z.object({
 				key: label,
-				freightId: id.or(z.literal("")),
+				buildId: id.or(z.literal("")),
 				evidenceRefs: z.array(id),
 			}),
 		)
@@ -324,13 +324,13 @@ function readResult(
 			value.bindings &&
 			(value.bindings.length !== members.length ||
 				value.bindings.some(
-					({ key, freightId }, i) =>
+					({ key, buildId }, i) =>
 						key !== members[i]?.key ||
-						(freightId === "") !== (members[i]?.subject.case === "revision"),
+						(buildId === "") !== (members[i]?.subject.case === "revision"),
 				))
 		)
 			return failure("UNAVAILABLE", json);
-	} else if (value.bindings?.some(({ freightId }) => !freightId))
+	} else if (value.bindings?.some(({ buildId }) => !buildId))
 		return failure("UNAVAILABLE", json);
 	const [, , , group, requested] = path.split("/");
 	if (

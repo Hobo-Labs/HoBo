@@ -1,6 +1,8 @@
 import { create, toJson } from "@bufbuild/protobuf";
 import type { CredentialResolver } from "@hobo/cd-core";
 import {
+	BuildAlias,
+	BuildDigest,
 	CampTargetId,
 	CdCampRealizer,
 	CdDeliveryFlow,
@@ -9,8 +11,6 @@ import {
 	DeliveryFlowTarget,
 	DeliveryRunId,
 	EpochMs,
-	FreightAlias,
-	FreightDigest,
 	NonEmptyReason,
 	RealizationRef,
 	RevisionRef,
@@ -617,7 +617,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 						path: "env/prod/kustomization.yaml",
 						imageName: "ghcr.io/acme/checkout",
 						newTag: "v2.4.0",
-						digest: ctx.freightDigest,
+						digest: ctx.buildDigest,
 					},
 				],
 			}),
@@ -631,7 +631,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		const runId = DeliveryRunId.make("run-pr-direct-1");
 		const stageId = StageId.make("prod");
 		const campId = CampTargetId.make("camp-prod");
-		const digest = FreightDigest.make("sha256:freight-checkout-v240");
+		const digest = BuildDigest.make("sha256:build-checkout-v240");
 		const flowTarget = DeliveryFlowTarget.make("argo-cd");
 
 		const published = await Effect.runPromise(
@@ -639,7 +639,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 				deliveryRunId: runId,
 				stageId,
 				campId,
-				freightDigest: digest,
+				buildDigest: digest,
 				flowKind: "gitops-pr-pull",
 				flowTarget,
 				previousRevision: RevisionRef.make("sha-init-0"),
@@ -735,7 +735,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		).toContain("newTag: v0.9.0");
 	});
 
-	it("promotes Freight through CdRelease: dev (direct Argo pull + kustomize updater) -> soak gate -> prod (PR-based Argo selector pull + verify + qualify)", async () => {
+	it("promotes builds through CdRelease: dev (direct Argo pull + kustomize updater) -> soak gate -> prod (PR-based Argo selector pull + verify + qualify)", async () => {
 		const world = pullFlowWorld("release", "promoting");
 		const argoConfig = makeConfig(
 			GitopsEngine.ARGO_CD,
@@ -756,7 +756,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 								: "env/prod/kustomization.yaml",
 						imageName: "ghcr.io/acme/checkout",
 						newTag: "v2.4.0",
-						digest: ctx.freightDigest,
+						digest: ctx.buildDigest,
 					},
 				],
 			}),
@@ -792,7 +792,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		);
 
 		const warehouseId = WarehouseId.make("wh-checkout");
-		const digest = FreightDigest.make("sha256:freight-checkout-v240");
+		const digest = BuildDigest.make("sha256:build-checkout-v240");
 		const devStage = StageId.make("dev");
 		const prodStage = StageId.make("prod");
 		const devRun = DeliveryRunId.make("run-dev-1");
@@ -804,10 +804,10 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		const result = await Effect.runPromise(
 			Effect.gen(function* () {
 				const client = yield* CdReleaseApi.clientInProcess;
-				yield* client.RecordFreight({
+				yield* client.RecordBuild({
 					aggregateId: digest,
 					warehouseId,
-					alias: FreightAlias.make("amber-hawk"),
+					alias: BuildAlias.make("amber-hawk"),
 					artifacts: [
 						{
 							kind: "oci-image",
@@ -818,9 +818,9 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					],
 					recordedAtMs: t0,
 				});
-				yield* client.SetFreightAlias({
+				yield* client.SetBuildAlias({
 					aggregateId: digest,
-					alias: FreightAlias.make("release-2-4-0"),
+					alias: BuildAlias.make("release-2-4-0"),
 				});
 				yield* client.ConfigureCdStage({
 					aggregateId: devStage,
@@ -860,7 +860,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 				yield* client.RequestStagePromotion({
 					aggregateId: devStage,
 					deliveryRunId: devRun,
-					freightDigest: digest,
+					buildDigest: digest,
 					nowMs: t0,
 					upstreamQualifications: [],
 					manualApprovalExpiresAtMs: null,
@@ -868,20 +868,20 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 				const devSettled = yield* waitForState(
 					Effect.all({
 						devRunView: client.CdDeliveryRunStatusView.get(devRun),
-						freightAfterDev: client.CdFreightCatalogView.get(digest),
+						buildAfterDev: client.CdBuildCatalogView.get(digest),
 					}),
-					({ devRunView, freightAfterDev }) =>
+					({ devRunView, buildAfterDev }) =>
 						devRunView?._tag === "Completed" &&
-						freightAfterDev?._tag === "Active" &&
-						freightAfterDev.qualifications.some((q) => q.stageId === devStage),
+						buildAfterDev?._tag === "Active" &&
+						buildAfterDev.qualifications.some((q) => q.stageId === devStage),
 				);
-				const { devRunView, freightAfterDev } = devSettled;
+				const { devRunView, buildAfterDev } = devSettled;
 
 				const earlyExit = yield* Effect.exit(
 					client.RequestStagePromotion({
 						aggregateId: prodStage,
 						deliveryRunId: DeliveryRunId.make("run-prod-early"),
-						freightDigest: digest,
+						buildDigest: digest,
 						nowMs: EpochMs.make(t0 + 30_000),
 						upstreamQualifications: [{ stageId: devStage, qualifiedAtMs: t0 }],
 						manualApprovalExpiresAtMs: null,
@@ -891,7 +891,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 				yield* client.RequestStagePromotion({
 					aggregateId: prodStage,
 					deliveryRunId: prodRun,
-					freightDigest: digest,
+					buildDigest: digest,
 					nowMs: EpochMs.make(t0 + 60_000),
 					upstreamQualifications: [{ stageId: devStage, qualifiedAtMs: t0 }],
 					manualApprovalExpiresAtMs: null,
@@ -900,26 +900,24 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					Effect.all({
 						prodRunView: client.CdDeliveryRunStatusView.get(prodRun),
 						prodStageView: client.CdStageStatusView.get(prodStage),
-						freightAfterProd: client.CdFreightCatalogView.get(digest),
+						buildAfterProd: client.CdBuildCatalogView.get(digest),
 					}),
-					({ prodRunView, prodStageView, freightAfterProd }) =>
+					({ prodRunView, prodStageView, buildAfterProd }) =>
 						prodRunView?._tag === "Completed" &&
 						prodStageView?._tag === "Idle" &&
-						prodStageView.currentFreightDigest === digest &&
-						freightAfterProd?._tag === "Active" &&
-						freightAfterProd.qualifications.some(
-							(q) => q.stageId === prodStage,
-						),
+						prodStageView.currentBuildDigest === digest &&
+						buildAfterProd?._tag === "Active" &&
+						buildAfterProd.qualifications.some((q) => q.stageId === prodStage),
 				);
-				const { prodRunView, prodStageView, freightAfterProd } = prodSettled;
+				const { prodRunView, prodStageView, buildAfterProd } = prodSettled;
 
 				return {
 					devRunView,
-					freightAfterDev,
+					buildAfterDev,
 					earlyExit,
 					prodRunView,
 					prodStageView,
-					freightAfterProd,
+					buildAfterProd,
 				};
 			}).pipe(Effect.scoped, Effect.provide(World)),
 		);
@@ -929,13 +927,13 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		expect(result.prodRunView?._tag).toBe("Completed");
 		expect(result.prodStageView?._tag).toBe("Idle");
 		if (result.prodStageView?._tag === "Idle") {
-			expect(result.prodStageView.currentFreightDigest).toBe(digest);
+			expect(result.prodStageView.currentBuildDigest).toBe(digest);
 			expect(result.prodStageView.currentVerified).toBe(true);
 		}
-		expect(result.freightAfterProd?._tag).toBe("Active");
-		if (result.freightAfterProd?._tag === "Active") {
-			expect(result.freightAfterProd.alias).toBe("release-2-4-0");
-			const qualifiedStages = result.freightAfterProd.qualifications
+		expect(result.buildAfterProd?._tag).toBe("Active");
+		if (result.buildAfterProd?._tag === "Active") {
+			expect(result.buildAfterProd.alias).toBe("release-2-4-0");
+			const qualifiedStages = result.buildAfterProd.qualifications
 				.map((q) => q.stageId)
 				.sort();
 			expect(qualifiedStages).toEqual(["dev", "prod"]);
@@ -962,7 +960,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 				files: [
 					{
 						path: "env/prod/release.json",
-						content: `{"run":"${ctx.deliveryRunId}","freight":"${ctx.freightDigest}"}\n`,
+						content: `{"run":"${ctx.deliveryRunId}","build":"${ctx.buildDigest}"}\n`,
 					},
 				],
 			}),
@@ -994,8 +992,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		);
 
 		const warehouseId = WarehouseId.make("wh-checkout");
-		const goodDigest = FreightDigest.make("sha256:freight-good-1");
-		const badDigest = FreightDigest.make("sha256:freight-bad-2");
+		const goodDigest = BuildDigest.make("sha256:build-good-1");
+		const badDigest = BuildDigest.make("sha256:build-bad-2");
 		const prStage = StageId.make("prod-pr");
 		const directStage = StageId.make("prod-direct");
 		const closedRun = DeliveryRunId.make("run-closed-pr");
@@ -1006,10 +1004,10 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		const outcome = await Effect.runPromise(
 			Effect.gen(function* () {
 				const client = yield* CdReleaseApi.clientInProcess;
-				yield* client.RecordFreight({
+				yield* client.RecordBuild({
 					aggregateId: goodDigest,
 					warehouseId,
-					alias: FreightAlias.make("good-1"),
+					alias: BuildAlias.make("good-1"),
 					artifacts: [
 						{
 							kind: "oci-image",
@@ -1020,10 +1018,10 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					],
 					recordedAtMs: t0,
 				});
-				yield* client.RecordFreight({
+				yield* client.RecordBuild({
 					aggregateId: badDigest,
 					warehouseId,
-					alias: FreightAlias.make("bad-2"),
+					alias: BuildAlias.make("bad-2"),
 					artifacts: [
 						{
 							kind: "oci-image",
@@ -1055,7 +1053,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 				yield* client.RequestStagePromotion({
 					aggregateId: prStage,
 					deliveryRunId: closedRun,
-					freightDigest: badDigest,
+					buildDigest: badDigest,
 					nowMs: t0,
 					upstreamQualifications: [],
 					manualApprovalExpiresAtMs: null,
@@ -1064,8 +1062,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					client.CdDeliveryRunStatusView.get(closedRun),
 					(view) => view?._tag === "Failed",
 				);
-				const badFreightView =
-					yield* client.CdFreightCatalogView.get(badDigest);
+				const badBuildView = yield* client.CdBuildCatalogView.get(badDigest);
 
 				yield* client.ConfigureCdStage({
 					aggregateId: directStage,
@@ -1087,7 +1084,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 				yield* client.RequestStagePromotion({
 					aggregateId: directStage,
 					deliveryRunId: goodRun,
-					freightDigest: goodDigest,
+					buildDigest: goodDigest,
 					nowMs: t0,
 					upstreamQualifications: [],
 					manualApprovalExpiresAtMs: null,
@@ -1100,14 +1097,14 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					({ goodView, stageView }) =>
 						goodView?._tag === "Completed" &&
 						stageView?._tag === "Idle" &&
-						stageView.currentFreightDigest === goodDigest,
+						stageView.currentBuildDigest === goodDigest,
 				);
 
 				world.enter("degraded");
 				yield* client.RequestStagePromotion({
 					aggregateId: directStage,
 					deliveryRunId: degradedRun,
-					freightDigest: badDigest,
+					buildDigest: badDigest,
 					nowMs: EpochMs.make(t0 + 200),
 					upstreamQualifications: [],
 					manualApprovalExpiresAtMs: null,
@@ -1116,14 +1113,14 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					client.CdDeliveryRunStatusView.get(degradedRun),
 					(view) => view?._tag === "RolledBack",
 				);
-				return { closedView, badFreightView, degradedView };
+				return { closedView, badBuildView, degradedView };
 			}).pipe(Effect.scoped, Effect.provide(World)),
 		);
 
 		expect(outcome.closedView?._tag).toBe("Failed");
-		expect(outcome.badFreightView?._tag).toBe("Active");
-		if (outcome.badFreightView?._tag === "Active") {
-			expect(outcome.badFreightView.qualifications).toEqual([]);
+		expect(outcome.badBuildView?._tag).toBe("Active");
+		if (outcome.badBuildView?._tag === "Active") {
+			expect(outcome.badBuildView.qualifications).toEqual([]);
 		}
 		expect(outcome.degradedView?._tag).toBe("RolledBack");
 		if (outcome.degradedView?._tag === "RolledBack") {
@@ -1207,7 +1204,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		);
 
 		const warehouseId = WarehouseId.make("wh-edge");
-		const digest = FreightDigest.make("sha256:freight-octo-1");
+		const digest = BuildDigest.make("sha256:build-octo-1");
 		const octoStage = StageId.make("windows-edge");
 		const octoRun = DeliveryRunId.make("run-octo-1");
 		const t0 = EpochMs.make(1_700_000_000_000);
@@ -1215,10 +1212,10 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		const runView = await Effect.runPromise(
 			Effect.gen(function* () {
 				const client = yield* CdReleaseApi.clientInProcess;
-				yield* client.RecordFreight({
+				yield* client.RecordBuild({
 					aggregateId: digest,
 					warehouseId,
-					alias: FreightAlias.make("octo-1"),
+					alias: BuildAlias.make("octo-1"),
 					artifacts: [
 						{
 							kind: "package",
@@ -1249,7 +1246,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 				yield* client.RequestStagePromotion({
 					aggregateId: octoStage,
 					deliveryRunId: octoRun,
-					freightDigest: digest,
+					buildDigest: digest,
 					nowMs: t0,
 					upstreamQualifications: [],
 					manualApprovalExpiresAtMs: null,
@@ -1276,7 +1273,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					deliveryRunId: DeliveryRunId.make("run-bad-kind"),
 					stageId: StageId.make("dev"),
 					campId: CampTargetId.make("camp-dev"),
-					freightDigest: digest,
+					buildDigest: digest,
 					flowKind: "conductor-direct",
 					flowTarget: DeliveryFlowTarget.make("argo-cd"),
 					previousRevision: null,
@@ -1295,7 +1292,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					deliveryRunId: DeliveryRunId.make("run-unknown-target"),
 					stageId: StageId.make("prod"),
 					campId: CampTargetId.make("camp-prod"),
-					freightDigest: digest,
+					buildDigest: digest,
 					flowKind: "gitops-pull",
 					flowTarget: DeliveryFlowTarget.make("spinnaker"),
 					previousRevision: null,

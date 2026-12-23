@@ -3,13 +3,13 @@
   "provider": { "name": "HoboCdPromotion" },
   "interactions": [
     {
-      "description": "a pipeline requests a promotion of available Freight and it is promoted",
-      "providerState": "Freight f1 is available to shop/staging and staging-1 has a predecessor Set",
-      "request": { "method": "PROMOTE", "body": { "freightId": "f1", "targets": ["staging-1"], "idempotencyKey": "k1", "pipeline": "shop", "node": "staging" } },
+      "description": "a pipeline requests a promotion of available builds and it is promoted",
+      "providerState": "Builds f1 is available to shop/staging and staging-1 has a predecessor Set",
+      "request": { "method": "PROMOTE", "body": { "buildId": "f1", "targets": ["staging-1"], "idempotencyKey": "k1", "pipeline": "shop", "node": "staging" } },
       "response": {
         "body": {
           "ok": true,
-          "record": { "schemaVersion": "hobo.cd.promotion/v1", "freightId": "f1", "targetCampIds": ["staging-1"], "pipeline": "shop", "node": "staging", "state": "PROMOTION_STATE_PROMOTED", "subject": "FREIGHT_SUBJECT_BINDLE", "idempotencyKey": "k1" },
+          "record": { "schemaVersion": "hobo.cd.promotion/v1", "buildId": "f1", "targetCampIds": ["staging-1"], "pipeline": "shop", "node": "staging", "state": "PROMOTION_STATE_PROMOTED", "subject": "BUILD_SUBJECT_BINDLE", "idempotencyKey": "k1" },
           "events": ["env.PromoteRequested", "saga.Started", "env.Promoted", "saga.Completed"],
           "stream": "cd-promotion-<promotionId>"
         },
@@ -22,13 +22,13 @@
     {
       "description": "the same request again returns the same promotion",
       "providerState": "promotion k1 exists",
-      "request": { "method": "PROMOTE", "body": { "freightId": "f1", "targets": ["staging-1"], "idempotencyKey": "k1", "pipeline": "shop", "node": "staging", "repeat": true } },
+      "request": { "method": "PROMOTE", "body": { "buildId": "f1", "targets": ["staging-1"], "idempotencyKey": "k1", "pipeline": "shop", "node": "staging", "repeat": true } },
       "response": { "body": { "ok": true, "samePromotion": true, "requestEvents": 1 } }
     },
     {
-      "description": "Freight that is not available to prod is refused with a typed lineage reason",
-      "providerState": "Freight f1 is not qualified upstream of shop/prod",
-      "request": { "method": "PROMOTE", "body": { "freightId": "f1", "targets": ["prod-1"], "idempotencyKey": "k2", "pipeline": "shop", "node": "prod" } },
+      "description": "A build that is not available to prod is refused with a typed lineage reason",
+      "providerState": "Builds f1 is not qualified upstream of shop/prod",
+      "request": { "method": "PROMOTE", "body": { "buildId": "f1", "targets": ["prod-1"], "idempotencyKey": "k2", "pipeline": "shop", "node": "prod" } },
       "response": { "body": { "ok": false, "code": "lineage-unsatisfied", "hasRemediation": true } }
     },
     {
@@ -36,7 +36,7 @@
       "providerState": "staging-1 runs f1 over a predecessor f0",
       "request": { "method": "ROLLBACK", "body": { "campId": "staging-1", "reason": "error spike", "idempotencyKey": "rb1" } },
       "response": {
-        "body": { "ok": true, "record": { "state": "PROMOTION_STATE_ROLLED_BACK", "freightId": "f0", "targetCampIds": ["staging-1"] }, "setOrigin": "SET_ORIGIN_ROLLBACK", "events": ["env.PromoteRolledBack"] },
+        "body": { "ok": true, "record": { "state": "PROMOTION_STATE_ROLLED_BACK", "buildId": "f0", "targetCampIds": ["staging-1"] }, "setOrigin": "SET_ORIGIN_ROLLBACK", "events": ["env.PromoteRolledBack"] },
         "matchingRules": { "$.body.record.promotionId": { "match": "regex", "regex": "^rollback_[0-9a-f]{24}$" } }
       }
     },

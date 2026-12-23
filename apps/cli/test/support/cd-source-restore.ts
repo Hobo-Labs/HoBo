@@ -162,7 +162,7 @@ export async function verifyRetainedDeployment(
 			const release = {
 				app: application,
 				owner: tenant,
-				freight: binding.freightId,
+				build: binding.buildId,
 				fence: ref.fence,
 				signal: new AbortController().signal,
 				write: true,
@@ -174,7 +174,7 @@ export async function verifyRetainedDeployment(
 				throw new Error("Readback mismatch");
 			return sha256Digest(
 				await readFile(
-					join(root, binding.freightId.slice(7), application.spec.entry),
+					join(root, binding.buildId.slice(7), application.spec.entry),
 				),
 			);
 		},

@@ -3,7 +3,7 @@ CONSTANTS CheckIdentity, CheckPolicy, CheckObservation, CheckFreshness, CheckHoo
 VARIABLES phase, evidence, current, observed, fresh, hook, decision
 vars == <<phase, evidence, current, observed, fresh, hook, decision>>
 
-Identity == {"rollout", "promotion", "camp", "freight", "set"}
+Identity == {"rollout", "promotion", "camp", "build", "set"}
 Policy == {"strategy", "spec"}
 Guards == Identity \union Policy \union {"pass"}
 

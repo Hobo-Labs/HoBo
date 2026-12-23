@@ -42,7 +42,6 @@ describe("controller releases", { timeout: 120_000 }, () => {
 				/import\.meta\.url === pathToFileURL\d*\((?:entry\d*|process\.argv\[1\])\)\.href/u,
 			);
 		}
-		// The release index an HTTP_INDEX Freight subscription reads.
 		const worker = releases[0];
 		if (!worker) throw new Error("no worker release");
 		expect(

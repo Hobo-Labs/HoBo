@@ -3,11 +3,11 @@ import {
 	Aggregation,
 	AutoPromotion,
 	Availability,
+	BuildSourceRecordSchema,
+	BuildSubject,
 	CD_DEFAULTS,
 	ChangeWindowRecordSchema,
 	Comparator,
-	FreightSourceRecordSchema,
-	FreightSubject,
 	HealthQueryRecordSchema,
 	HealthSourceKind,
 	PIPELINE_SCHEMA,
@@ -30,7 +30,7 @@ export const RAIL = "rail-eu-storage";
 
 export const EXPECTED_DIVERGENCES = 1;
 
-export const source = create(FreightSourceRecordSchema, {
+export const source = create(BuildSourceRecordSchema, {
 	schemaVersion: SOURCE_SCHEMA,
 	name: "rail-eu-storage",
 	bindle: RAIL,
@@ -91,7 +91,7 @@ export const pipeline = create(PipelineRecordSchema, {
 	schemaVersion: PIPELINE_SCHEMA,
 	name: "rail-eu-storage",
 	bindle: RAIL,
-	subject: FreightSubject.RAIL,
+	subject: BuildSubject.RAIL,
 	nodes: [
 		create(PipelineNodeRecordSchema, {
 			name: "shadow",

@@ -29,7 +29,7 @@ symptom index is [index.md](./index.md).
   applied. Fix the named record and re-run.
 - **`agent-jwk-invalid`**: `agent enroll` takes the PUBLIC JWK; a key with a
   private member `d` is refused.
-- **`cd-not-found`**: the named Freight, pipeline, Camp or decision does not
+- **`cd-not-found`**: the named build, pipeline, Camp or decision does not
   exist; the remediation names the list command.
 - Any other code comes from the owning `@hobo/cd-core` module; its remediation is in
   the envelope and in that module's README.

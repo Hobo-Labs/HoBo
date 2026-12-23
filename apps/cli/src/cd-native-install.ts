@@ -78,7 +78,7 @@ export type DesktopInstallSubject = Readonly<{
 	packageId: string;
 	version: string;
 	digest: string;
-	freight: string;
+	build: string;
 	sequence: number;
 	fence: string;
 }>;
@@ -255,7 +255,7 @@ export async function observeDesktopInstallation(
 		packageId,
 		version: release.version,
 		digest: release.digest,
-		freight: release.freight,
+		build: release.build,
 		sequence: release.sequence,
 		fence: input.fence.toString(),
 	}) satisfies DesktopInstallSubject;

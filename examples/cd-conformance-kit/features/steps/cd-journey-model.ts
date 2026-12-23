@@ -102,7 +102,7 @@ type NodeSpec = {
 export class DeliveryModel {
 	now = 1_000_000;
 	readonly nodes = new Map<string, NodeSpec>();
-	readonly freight = new Set<string>();
+	readonly build = new Set<string>();
 	readonly yanked = new Set<string>();
 	readonly qualified = new Map<string, number>();
 	readonly approvals = new Map<string, number>();
@@ -127,9 +127,9 @@ export class DeliveryModel {
 		this.nodes.set(name, spec);
 	}
 
-	record(freightId: string): void {
-		this.freight.add(freightId);
-		this.journal.push(`freight.Recorded ${freightId}`);
+	record(buildId: string): void {
+		this.build.add(buildId);
+		this.journal.push(`build.Recorded ${buildId}`);
 	}
 
 	current(camp: string): string | undefined {
@@ -141,16 +141,16 @@ export class DeliveryModel {
 		return (this.overrides.get(name) ?? 0) > this.now;
 	}
 
-	available(freightId: string, node: NodeSpec): boolean {
+	available(buildId: string, node: NodeSpec): boolean {
 		if (!node.upstream) return true;
-		const qualifiedAt = this.qualified.get(`${freightId}@${node.upstream}`);
+		const qualifiedAt = this.qualified.get(`${buildId}@${node.upstream}`);
 		if (qualifiedAt !== undefined && this.now - qualifiedAt >= node.soakMs)
 			return true;
-		return (this.approvals.get(`${freightId}@${node.name}`) ?? 0) > this.now;
+		return (this.approvals.get(`${buildId}@${node.name}`) ?? 0) > this.now;
 	}
 
 	promote(
-		freightId: string,
+		buildId: string,
 		nodeName: string,
 		principal: Principal,
 	): PromotionResult {
@@ -161,32 +161,30 @@ export class DeliveryModel {
 				code: "pipeline-node-unknown",
 				remediation: "apply the pipeline first",
 			};
-		if (!this.freight.has(freightId) || this.yanked.has(freightId))
+		if (!this.build.has(buildId) || this.yanked.has(buildId))
 			return {
 				status: "refused",
-				code: "freight-unusable",
-				remediation: "promote usable Freight",
+				code: "build-unusable",
+				remediation: "promote usable builds",
 			};
-		if (!this.available(freightId, node)) {
+		if (!this.available(buildId, node)) {
 			return {
 				status: "refused",
 				code: "lineage-unsatisfied",
-				remediation: `qualify the Freight upstream in ${node.upstream} or record an unexpired approval`,
+				remediation: `qualify the build upstream in ${node.upstream} or record an unexpired approval`,
 			};
 		}
 		if (principal.kind === "agent") {
 			const proposalId = `proposal-${this.proposals.length + 1}`;
 			this.proposals.push(proposalId);
 			this.proposers.set(proposalId, principal.id);
-			this.journal.push(
-				`env.PromoteRequested ${freightId} ${nodeName} proposal`,
-			);
+			this.journal.push(`env.PromoteRequested ${buildId} ${nodeName} proposal`);
 			return { status: "proposed", proposalId };
 		}
 		if (!this.windowOpen(node.window)) return { status: "awaiting-window" };
 		const history = this.sets.get(node.camp) ?? [];
-		this.sets.set(node.camp, [...history, freightId]);
-		this.journal.push(`delta.Applied ${node.camp} ${freightId}`);
+		this.sets.set(node.camp, [...history, buildId]);
+		this.journal.push(`delta.Applied ${node.camp} ${buildId}`);
 		return {
 			status: "promoted",
 			setId: `set-${node.camp}-${history.length + 1}`,
@@ -194,13 +192,13 @@ export class DeliveryModel {
 	}
 
 	qualify(
-		freightId: string,
+		buildId: string,
 		nodeName: string,
 		verdict: "PASS" | "FAIL",
 	): boolean {
 		if (verdict !== "PASS") return false;
-		this.qualified.set(`${freightId}@${nodeName}`, this.now);
-		this.journal.push(`freight.Qualified ${freightId} ${nodeName}`);
+		this.qualified.set(`${buildId}@${nodeName}`, this.now);
+		this.journal.push(`build.Qualified ${buildId} ${nodeName}`);
 		return true;
 	}
 
@@ -216,14 +214,14 @@ export class DeliveryModel {
 	}
 
 	approve(
-		freightId: string,
+		buildId: string,
 		nodeName: string,
 		ttlMs: number,
 		maxMs: number,
 	): boolean {
 		if (ttlMs > maxMs) return false;
-		this.approvals.set(`${freightId}@${nodeName}`, this.now + ttlMs);
-		this.journal.push(`freight.Approved ${freightId} ${nodeName}`);
+		this.approvals.set(`${buildId}@${nodeName}`, this.now + ttlMs);
+		this.journal.push(`build.Bypassed ${buildId} ${nodeName}`);
 		return true;
 	}
 
@@ -241,9 +239,9 @@ export class DeliveryModel {
 	}
 
 	/** Drift adoption: observed state becomes desired state (SET_ORIGIN_DRIFT_ADOPTION); nothing heals backward. */
-	adoptDrift(camp: string, adoptedFreight: string): void {
+	adoptDrift(camp: string, adoptedBuild: string): void {
 		const history = this.sets.get(camp) ?? [];
-		this.sets.set(camp, [...history, adoptedFreight]);
+		this.sets.set(camp, [...history, adoptedBuild]);
 		this.drift.delete(camp);
 		this.journal.push(`set.Created ${camp} drift-adoption`);
 	}

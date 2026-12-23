@@ -99,7 +99,7 @@ describe("fail-closed adapters", () => {
 	it("suites refuse with a typed reason and count the refusal", async () => {
 		const sink = recordingSink();
 		const out = await unconfiguredSuites({ telemetry: sink }).run(
-			{ suite: "smoke", campId: asCamp("c1"), freightId: "f" as never },
+			{ suite: "smoke", campId: asCamp("c1"), buildId: "f" as never },
 			ctx,
 		);
 		expect(out.ok).toBe(false);
@@ -170,7 +170,7 @@ describe("CI bridge and HoBo CI dogfooding seam", () => {
 		expect(source.subscriptions.map((s) => s.artifactName)).toEqual(["a", "b"]);
 	});
 
-	it("delivers HoBo's own CI relay and runner fleet as ordinary Freight sources", () => {
+	it("delivers HoBo's own CI relay and runner fleet as ordinary build sources", () => {
 		const sources = hoboSelfDeliverySources({
 			ciPipeline: "hobo/hobo",
 			branch: "main",

@@ -1,7 +1,7 @@
 # @hobo/cloud-github
 
 The GitHub provider reads release assets and publishes GitHub Pages sites.
-The Pages realizer deploys a static-site tree Freight to one repository
+The Pages realizer deploys a static-site tree build to one repository
 through the existing `ResourceResolver` port of `@hobo/core`. No
 provider port methods are added, no SDK is used, no git binary runs and no
 shell resolver runs (decision R2): every call is an HTTPS request to the
@@ -67,9 +67,9 @@ githubResolverRegistry({
 });
 ```
 
-## The Freight
+## The build
 
-A Pages Freight is a **tree index** blob (the Freight's `artifactDigest`) plus
+A Pages build is a **tree index** blob (the build's `artifactDigest`) plus
 one blob per file, all in the artifact store and addressed by sha256:
 
 ```json
@@ -77,10 +77,10 @@ one blob per file, all in the artifact store and addressed by sha256:
   "files": [ { "path": "index.html", "digest": "sha256:…", "size": 512, "executable": false } ] }
 ```
 
-A pages-deployment Freight's index also carries `"pagesArtifactDigest":
+A pages-deployment build's index also carries `"pagesArtifactDigest":
 "sha256:…"`, the digest of the Actions Pages artifact the build workflow
 uploaded from the same tree. That binds the artifact GitHub would serve to the
-Freight digest: the realizer cannot download the artifact through the REST API
+Build digest: the realizer cannot download the artifact through the REST API
 (its zip redirects off the API host the transport guard pins), so the build
 records the binding and the realizer checks it.
 
@@ -91,7 +91,7 @@ blob limit) and 1 GB in total (the Pages site limit). From the file bytes the
 realizer computes the git blob ids and the git tree id **locally**, exactly as
 `git write-tree` would — that tree id is the desired state, known before
 anything is uploaded. Files are read one at a time and no bytes are kept: the
-computed ids are cached per Freight digest (32 digests per resolver), so
+computed ids are cached per build digest (32 digests per resolver), so
 steady-state passes and `read()` read nothing from the artifact store, and a
 publish re-reads (and re-checks) only the blobs it uploads.
 
@@ -119,13 +119,13 @@ Desired state (`ResolveRequest.desired`, `GithubPagesSiteDesired` in
   - pages-deployment: `GET actions/artifacts/{id}` (exists, not expired,
     digest matches and is the one the tree index binds),
     `GET pages/deployments/{tree}` — GitHub accepts the build version as the
-    deployment id — for the deployment of the Freight's tree, and
+    deployment id — for the deployment of the build's tree, and
     `GET deployments?environment=github-pages` with
     `GET deployments/{id}/statuses?per_page=1` for what is **live**: the
     newest environment deployment whose latest status is `success`. Nothing
     is read from the caller's recorded outputs.
 - **Converge, branch mode (compare-and-swap).** If the published tree id
-  differs from the Freight's: list the published tree recursively and upload
+  differs from the build's: list the published tree recursively and upload
   only the blobs it lacks (`POST git/blobs`, base64; each returned id must be
   the locally computed one), create the site tree (`POST git/trees` from flat
   paths; its id must equal the local tree id), graft it under `docs/` with
@@ -146,7 +146,7 @@ Desired state (`ResolveRequest.desired`, `GithubPagesSiteDesired` in
   workflow run, with binary bodies the string-bodied `HttpTransport` cannot
   carry. So the build workflow uploads the artifact
   (`actions/upload-pages-artifact`) and records its id and digest on the
-  Freight; the realizer verifies it and calls `POST pages/deployments` with
+  build; the realizer verifies it and calls `POST pages/deployments` with
   the local tree id as `pages_build_version` and the workflow's OIDC token —
   only when GitHub shows no deployment of that tree, a retryable failure
   (`deployment_failed`, `_cancelled`, `_attempt_error`, `_lost`), or a
@@ -157,19 +157,19 @@ Desired state (`ResolveRequest.desired`, `GithubPagesSiteDesired` in
   earlier deployment of the same tree also carries. A status GitHub does not
   show is reported `null`, never assumed.
 - **Converged only when observed (I5).** `ready` is true only when the
-  published tree id equals the Freight's **and** the latest Pages build is
+  published tree id equals the build's **and** the latest Pages build is
   `built` for that head commit (branch), or the live github-pages deployment
-  carries the Freight's tree id as its build version and the Pages deployment
+  carries the build's tree id as its build version and the Pages deployment
   of that tree is `succeed` (pages-deployment; `pagesLiveBuildVersion` reports
   what is live, so a later foreign deployment reads as not converged and the
   next reconcile redeploys). Until then outcomes carry
   `lifecycleStatus: "building"` (content confirmed) or `"pending"`.
 - **Ambiguous outcomes.** A lost reply, a timeout or a 5xx is resolved by
   observing: a lost blob reply by `GET git/blobs/{sha}`; a lost ref update by
-  re-reading the branch — if it shows the Freight tree it converged, if the
+  re-reading the branch — if it shows the build tree it converged, if the
   head moved it is a non-fast-forward, otherwise the pass is refused as
   "not observable" and the next pass republishes or adopts.
-- **Idempotent by digest.** A branch that already holds the Freight tree is
+- **Idempotent by digest.** A branch that already holds the build tree is
   adopted (`adopt`, or `noop` when the ref is pinned) with zero writes; an
   update uploads only new blobs.
 - **Delete.** `unpublish`: `DELETE /pages`, confirmed by `GET /pages` → 404;
@@ -224,7 +224,7 @@ the contract; the release asset tests replay
 `contracts/provider-github-releases.pact.json` the same way, as "Reading
 release assets" describes. The pact's git object ids are the ones
 `git hash-object` and `git mktree` give for the fixture files. The static-site
-Freight fixtures (`siteFreight`, `SITE_V1`, `SITE_V2`, `RELEASE_SITE`,
+build fixtures (`siteBuild`, `SITE_V1`, `SITE_V2`, `RELEASE_SITE`,
 `SITE_DEPLOY` and `digestOf`) are the `@hobo/cloud-github/testing` entry, so
 another package's tests import them by name; the test world re-exports them. The CUE lane resolves the pinned `cue`
 v0.18.0 through `cueBinary()` from `@hobo/repo-root` and fails without it.
@@ -246,13 +246,13 @@ from the environment. It is read-only and skips visibly until HoBo MCP's
 | `github-credential-rejected` (`RESOLVER_CREDENTIAL_MISSING`) | GitHub answered 401. | Re-issue the token behind the credentialRef. |
 | `github-rate-limited` | 403 with `x-ratelimit-remaining: 0` (primary) or `retry-after` (secondary), or 429. | Wait for the reset and reconcile; nothing was changed by the refused call. Large first publishes upload one blob per file. |
 | `github-ref-not-fast-forward` | Another writer moved (or rewound) the Pages branch between observe and update, or GitHub answered 422 "not a fast forward"; the update was not forced. | Find and stop the other writer, then reconcile: the next pass publishes on top of the new head. |
-| `github-pages-build-errored` | The Pages build of the published head errored. | Read the error under Settings → Pages (or the Actions tab), fix the site and record new Freight. |
-| `github-pages-deployment-failed` | The deployment failed on its content (`deployment_content_failed`). | Fix the site and record new Freight; transient failures are redeployed automatically. |
-| `github-pages-artifact-unavailable` | Pages-deployment mode has no artifact id, the artifact expired or its digest differs, the Freight's tree index does not bind it (`pagesArtifactDigest`), or no OIDC token is bound. | Upload with `actions/upload-pages-artifact` and record the id and digest; run the reconcile inside the workflow with `id-token: write`; or use `branch` mode. |
-| `github-file-too-large` (`RESOLVER_PRODUCT_UNSUPPORTED`) | A file the branch lacks is over `GITHUB_BLOB_UPLOAD_MAX_BYTES` (40 MiB). Nothing was uploaded. GitHub publishes no limit for creating a blob; it answers 422 "your input was too large to process", and user reports put the limit just above 40 MiB ([atrium #85](https://github.com/jeiang/atrium/issues/85), [fullsend #10287](https://github.com/fullsend-ai/fullsend/issues/10287), checked 2026-12-22). | Split the file or serve it from elsewhere, then record new Freight. |
+| `github-pages-build-errored` | The Pages build of the published head errored. | Read the error under Settings → Pages (or the Actions tab), fix the site and record a new build. |
+| `github-pages-deployment-failed` | The deployment failed on its content (`deployment_content_failed`). | Fix the site and record a new build; transient failures are redeployed automatically. |
+| `github-pages-artifact-unavailable` | Pages-deployment mode has no artifact id, the artifact expired or its digest differs, the build's tree index does not bind it (`pagesArtifactDigest`), or no OIDC token is bound. | Upload with `actions/upload-pages-artifact` and record the id and digest; run the reconcile inside the workflow with `id-token: write`; or use `branch` mode. |
+| `github-file-too-large` (`RESOLVER_PRODUCT_UNSUPPORTED`) | A file the branch lacks is over `GITHUB_BLOB_UPLOAD_MAX_BYTES` (40 MiB). Nothing was uploaded. GitHub publishes no limit for creating a blob; it answers 422 "your input was too large to process", and user reports put the limit just above 40 MiB ([atrium #85](https://github.com/jeiang/atrium/issues/85), [fullsend #10287](https://github.com/fullsend-ai/fullsend/issues/10287), checked 2026-12-22). | Split the file or serve it from elsewhere, then record a new build. |
 | `github-http-status` | GitHub answered a read or write with a status that has no reason of its own; `httpStatus` names the method and status, such as `POST:422`. | Reconcile again for a 5xx. A repeated 4xx needs a fix in the request or the site. |
 | `github-reply-lost`, "is not observable on GitHub (the reply was lost)" | A write had an ambiguous outcome and GitHub does not show it, or a read failed in transport. | Reconcile again: blobs and trees are content-addressed, an unreferenced commit is harmless, and the next pass adopts or republishes. |
-| "GitHub built tree … not the locally computed Freight tree" | GitHub and the local git object computation disagree. | Do not retry blindly; capture the tree index and file a bug — the realizer refuses rather than publish a tree it cannot predict. |
+| "GitHub built tree … not the locally computed build tree" | GitHub and the local git object computation disagree. | Do not retry blindly; capture the tree index and file a bug — the realizer refuses rather than publish a tree it cannot predict. |
 | Outcome stays `lifecycleStatus: "building"` | Content is published; the Pages build has not finished. | Reconcile again later; a pass with no build of the head requests one. |
 | Rollout refused for traffic routing on a Pages Camp | The profile declares no TrafficRouting offering. | Express staged release as separate Pages sites (repositories) per stage instead. |
 

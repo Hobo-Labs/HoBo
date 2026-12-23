@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { CredentialResolver } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
-import { freightIdentity, releaseId } from "@hobo/cd-core/freight";
+import { buildIdentity, releaseId } from "@hobo/cd-core/builds";
 import { planIdentity } from "@hobo/cd-core/promotion";
 import {
 	clusterProfileInventory,
@@ -585,9 +585,7 @@ export async function openProductionController(
 				key,
 			);
 			if (!staged.ok) return false;
-			return (
-				freightIdentity(manifest).freightId === staged.value.binding.freightId
-			);
+			return buildIdentity(manifest).buildId === staged.value.binding.buildId;
 		},
 
 		...(enrollment

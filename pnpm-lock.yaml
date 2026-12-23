@@ -1655,6 +1655,9 @@ importers:
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../../testing/conformance
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@types/yauzl':
         specifier: 3.4.0
         version: 3.4.0

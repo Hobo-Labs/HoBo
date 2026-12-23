@@ -1,7 +1,3 @@
-// data-models/sources.cue and the TypeScript parse boundary must agree: what
-// parseFreightSource returns and what a poll journals vets clean, and the
-// structural refusals the parser makes, CUE makes too.
-
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,15 +8,15 @@ import { describe, expect, it } from "vitest";
 import {
 	ArtifactKind,
 	AssemblyRule,
-	FreightSourceRecordSchema,
+	BuildSourceRecordSchema,
 	SubscriptionKind,
 	SubscriptionRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import {
-	createFreightSources,
+	createBuildSources,
 	createSubscriptionDrivers,
-	parseFreightSource,
+	parseBuildSource,
 } from "../../src/sources/index.js";
 import { isRecord } from "../../src/sources/json.js";
 import { OCI_FIXTURES } from "../../src/testing/sources/oci-fixtures.js";
@@ -77,23 +73,21 @@ const image = create(SubscriptionRecordSchema, {
 	trustedBuilderIds: ["https://ci.example/builder"],
 });
 
-function parsedJson(
-	record: Parameters<typeof parseFreightSource>[0],
-): JsonValue {
-	const parsed = parseFreightSource(record, "ops@acme", registrySources);
+function parsedJson(record: Parameters<typeof parseBuildSource>[0]): JsonValue {
+	const parsed = parseBuildSource(record, "ops@acme", registrySources);
 	if (!parsed.ok) throw new Error(JSON.stringify(parsed.reasons));
-	return toJson(FreightSourceRecordSchema, parsed.value);
+	return toJson(BuildSourceRecordSchema, parsed.value);
 }
 
 describe("sources.cue", () => {
 	it("vets every normalized source the parser returns", () => {
 		const records = [
-			create(FreightSourceRecordSchema, {
+			create(BuildSourceRecordSchema, {
 				name: "app",
 				bindle: "web",
 				subscriptions: [image],
 			}),
-			create(FreightSourceRecordSchema, {
+			create(BuildSourceRecordSchema, {
 				name: "paired",
 				bindle: "web",
 				assembly: AssemblyRule.SAME_COMMIT,
@@ -108,7 +102,7 @@ describe("sources.cue", () => {
 					}),
 				],
 			}),
-			create(FreightSourceRecordSchema, {
+			create(BuildSourceRecordSchema, {
 				name: "ci",
 				bindle: "web",
 				subscriptions: [
@@ -121,7 +115,7 @@ describe("sources.cue", () => {
 					}),
 				],
 			}),
-			create(FreightSourceRecordSchema, {
+			create(BuildSourceRecordSchema, {
 				name: "rail-prod",
 				bindle: "rail-prod",
 				subscriptions: [
@@ -131,7 +125,7 @@ describe("sources.cue", () => {
 					}),
 				],
 			}),
-			create(FreightSourceRecordSchema, {
+			create(BuildSourceRecordSchema, {
 				name: "npm",
 				bindle: "web",
 				subscriptions: [
@@ -146,15 +140,14 @@ describe("sources.cue", () => {
 			}),
 		];
 		for (const record of records)
-			expect(
-				vets("#SourceFreightSource", parsedJson(record)),
-				record.name,
-			).toBe(true);
+			expect(vets("#SourceBuildSource", parsedJson(record)), record.name).toBe(
+				true,
+			);
 	});
 
 	it("refuses what the parser refuses for structural reasons", () => {
 		const good = parsedJson(
-			create(FreightSourceRecordSchema, {
+			create(BuildSourceRecordSchema, {
 				name: "app",
 				bindle: "web",
 				subscriptions: [image],
@@ -166,13 +159,13 @@ describe("sources.cue", () => {
 			...base,
 			...patch,
 		});
-		expect(vets("#SourceFreightSource", mutate({ name: "App!" }))).toBe(false);
-		expect(vets("#SourceFreightSource", mutate({ subscriptions: [] }))).toBe(
+		expect(vets("#SourceBuildSource", mutate({ name: "App!" }))).toBe(false);
+		expect(vets("#SourceBuildSource", mutate({ subscriptions: [] }))).toBe(
 			false,
 		);
 		expect(
 			vets(
-				"#SourceFreightSource",
+				"#SourceBuildSource",
 				mutate({ assembly: "ASSEMBLY_RULE_SAME_COMMIT" }),
 			),
 		).toBe(false);
@@ -188,16 +181,16 @@ describe("sources.cue", () => {
 		const subscriptionBase: Readonly<Record<string, JsonValue>> = subscription;
 		const withSub = (patch: Readonly<Record<string, JsonValue>>) =>
 			mutate({ subscriptions: [{ ...subscriptionBase, ...patch }] });
-		expect(vets("#SourceFreightSource", withSub({}))).toBe(true);
+		expect(vets("#SourceBuildSource", withSub({}))).toBe(true);
 		expect(
 			vets(
-				"#SourceFreightSource",
+				"#SourceBuildSource",
 				withSub({ locator: "https://user:pw@registry.example.com/x" }),
 			),
 		).toBe(false);
 		expect(
 			vets(
-				"#SourceFreightSource",
+				"#SourceBuildSource",
 				withSub({
 					kind: "SUBSCRIPTION_KIND_HTTP_INDEX",
 					artifactKind: "ARTIFACT_KIND_STATIC_ASSETS",
@@ -205,9 +198,9 @@ describe("sources.cue", () => {
 			),
 		).toBe(false);
 		expect(
-			vets("#SourceFreightSource", withSub({ requireProvenance: false })),
+			vets("#SourceBuildSource", withSub({ requireProvenance: false })),
 		).toBe(false);
-		expect(vets("#SourceFreightSource", withSub({ discoveryLimit: 500 }))).toBe(
+		expect(vets("#SourceBuildSource", withSub({ discoveryLimit: 500 }))).toBe(
 			false,
 		);
 	});
@@ -216,7 +209,7 @@ describe("sources.cue", () => {
 		const time = clock();
 		const store = new MemoryEventStore();
 		const fixture = new FixtureTransport(OCI_FIXTURES);
-		const sources = createFreightSources({
+		const sources = createBuildSources({
 			registrySources,
 			store,
 			tenant: TENANT,
@@ -235,7 +228,7 @@ describe("sources.cue", () => {
 		expect(
 			(
 				await sources.define(
-					create(FreightSourceRecordSchema, {
+					create(BuildSourceRecordSchema, {
 						name: "app",
 						bindle: "web",
 						subscriptions: [image],
@@ -264,6 +257,6 @@ describe("sources.cue", () => {
 			.events(CD_STREAMS.source("app"))
 			.find((event) => event.type === CD_EVENTS.SourceDefined);
 		// SAFETY: the journal stores protobuf JSON written by the service.
-		expect(vets("#SourceFreightSource", defined?.data as JsonValue)).toBe(true);
+		expect(vets("#SourceBuildSource", defined?.data as JsonValue)).toBe(true);
 	});
 });

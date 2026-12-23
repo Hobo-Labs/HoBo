@@ -1,6 +1,6 @@
 {
   "id": "release-realize",
-  "name": "Release Freight realize proof (offline)",
+  "name": "Release builds realize proof (offline)",
   "from": [
     ".github/workflows/release-hobo.yml#release-realize"
   ],
@@ -61,9 +61,9 @@
     "scripts/test/build-release-oci-image-bootstrap.test.ts",
     "scripts/test/build-release-site-prebuild.test.ts",
     "scripts/test/build-release-browser-wit-on-runner.test.ts",
-    "scripts/test/release-freight.test.ts",
-    "scripts/test/release-freight-cli.test.ts",
-    "scripts/test/release-freight-realize.test.ts",
+    "scripts/test/release-build.test.ts",
+    "scripts/test/release-build-cli.test.ts",
+    "scripts/test/release-build-realize.test.ts",
     "scripts/test/deploy-site.test.ts",
     "scripts/test/load-release-oci-layout.test.ts",
     ".github/actions/release-oci-attest/**",

@@ -559,19 +559,19 @@
 		"compared": 24,
 		"uncompared": 2940,
 		"unread": [
-			"state.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"state.buildDigest: a string matching the RegExp ^sha256:.+$",
 			"state.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
 			"state.prUrl: a string matching the RegExp ^https:\\/\\/.+$",
-			"StartDeliveryRun.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"StartDeliveryRun.buildDigest: a string matching the RegExp ^sha256:.+$",
 			"StartDeliveryRun.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
 			"RecordDeliveryPullRequestOpened.prUrl: a string matching the RegExp ^https:\\/\\/.+$"
 		],
 		"unkept": [
-			"StartDeliveryRun writes state.freightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"StartDeliveryRun writes state.buildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
 			"StartDeliveryRun writes state.flowTarget, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$: the prover does not read that check, so it is not proved kept",
 			"RecordDeliveryPullRequestOpened writes state.prUrl, which has to be a string matching the RegExp ^https:\\/\\/.+$: the prover does not read that check, so it is not proved kept",
 			"RecordDeliveryPullRequestMerged writes state.prUrl, which has to be a string matching the RegExp ^https:\\/\\/.+$: the prover does not read that check, so it is not proved kept",
-			"FailDeliveryRun writes state.freightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"FailDeliveryRun writes state.buildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
 			"FailDeliveryRun writes state.flowTarget, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$: the prover does not read that check, so it is not proved kept",
 			"FailDeliveryRun writes state.prUrl, which has to be a string matching the RegExp ^https:\\/\\/.+$: the prover does not read that check, so it is not proved kept"
 		],
@@ -615,13 +615,13 @@
 		"compared": 1,
 		"uncompared": 123,
 		"unread": [
-			"state.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"state.buildDigest: a string matching the RegExp ^sha256:.+$",
 			"state.campIds: a check written by hand",
-			"StartCdFanout.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"StartCdFanout.buildDigest: a string matching the RegExp ^sha256:.+$",
 			"StartCdFanout.campIds: a check written by hand"
 		],
 		"unkept": [
-			"StartCdFanout writes state.freightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"StartCdFanout writes state.buildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
 			"StartCdFanout writes state.campIds, which has to be a check written by hand: the prover does not read that check, so it is not proved kept"
 		],
 		"assumptions": [
@@ -631,7 +631,7 @@
 			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
 		]
 	},
-	"CdFreight": {
+	"CdBuild": {
 		"invariants": [],
 		"transitions": [
 			"warehouseBound",
@@ -640,7 +640,7 @@
 		],
 		"commands": [
 			{
-				"command": "RecordFreight",
+				"command": "RecordBuild",
 				"paths": 5,
 				"accepted": true,
 				"results": "Bounded",
@@ -649,7 +649,7 @@
 				]
 			},
 			{
-				"command": "SetFreightAlias",
+				"command": "SetBuildAlias",
 				"paths": 6,
 				"accepted": true,
 				"results": "Bounded",
@@ -658,7 +658,7 @@
 				]
 			},
 			{
-				"command": "RecordFreightQualification",
+				"command": "RecordBuildQualification",
 				"paths": 13,
 				"accepted": true,
 				"results": "Bounded",
@@ -667,7 +667,7 @@
 				]
 			},
 			{
-				"command": "ApproveFreightForStage",
+				"command": "ApproveBuildForStage",
 				"paths": 12,
 				"accepted": true,
 				"results": "Bounded",
@@ -676,7 +676,7 @@
 				]
 			},
 			{
-				"command": "YankFreight",
+				"command": "YankBuild",
 				"paths": 3,
 				"accepted": true,
 				"results": "Proved",
@@ -688,18 +688,18 @@
 		"unread": [
 			"state.alias: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
 			"state.artifacts[0].digest: a string matching the RegExp ^sha256:.+$",
-			"RecordFreight.aggregateId: a string matching the RegExp ^sha256:.+$",
-			"RecordFreight.alias: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
-			"RecordFreight.artifacts[0].digest: a string matching the RegExp ^sha256:.+$",
-			"SetFreightAlias.aggregateId: a string matching the RegExp ^sha256:.+$",
-			"SetFreightAlias.alias: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
-			"RecordFreightQualification.aggregateId: a string matching the RegExp ^sha256:.+$",
-			"ApproveFreightForStage.aggregateId: a string matching the RegExp ^sha256:.+$",
-			"YankFreight.aggregateId: a string matching the RegExp ^sha256:.+$"
+			"RecordBuild.aggregateId: a string matching the RegExp ^sha256:.+$",
+			"RecordBuild.alias: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"RecordBuild.artifacts[0].digest: a string matching the RegExp ^sha256:.+$",
+			"SetBuildAlias.aggregateId: a string matching the RegExp ^sha256:.+$",
+			"SetBuildAlias.alias: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"RecordBuildQualification.aggregateId: a string matching the RegExp ^sha256:.+$",
+			"ApproveBuildForStage.aggregateId: a string matching the RegExp ^sha256:.+$",
+			"YankBuild.aggregateId: a string matching the RegExp ^sha256:.+$"
 		],
 		"unkept": [
-			"RecordFreight writes state.alias, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$: the prover does not read that check, so it is not proved kept",
-			"SetFreightAlias writes state.alias, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$: the prover does not read that check, so it is not proved kept"
+			"RecordBuild writes state.alias, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$: the prover does not read that check, so it is not proved kept",
+			"SetBuildAlias writes state.alias, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$: the prover does not read that check, so it is not proved kept"
 		],
 		"assumptions": [
 			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
@@ -771,12 +771,12 @@
 		"compared": 30,
 		"uncompared": 102,
 		"unread": [
-			"state.freightDigest: a string matching the RegExp ^sha256:.+$",
-			"RequestCdPromotion.freightDigest: a string matching the RegExp ^sha256:.+$"
+			"state.buildDigest: a string matching the RegExp ^sha256:.+$",
+			"RequestCdPromotion.buildDigest: a string matching the RegExp ^sha256:.+$"
 		],
 		"unkept": [
-			"RequestCdPromotion writes state.freightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
-			"FailCdPromotion writes state.freightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept"
+			"RequestCdPromotion writes state.buildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"FailCdPromotion writes state.buildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept"
 		],
 		"assumptions": [
 			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
@@ -787,7 +787,7 @@
 	},
 	"CdStage": {
 		"invariants": [
-			"verifiedFreight"
+			"verifiedBuild"
 		],
 		"transitions": [
 			"verifyActiveRun",
@@ -836,7 +836,7 @@
 				"limits": []
 			},
 			{
-				"command": "ReverifyStageFreight",
+				"command": "ReverifyStageBuild",
 				"paths": 18,
 				"accepted": true,
 				"results": "Proved",
@@ -856,23 +856,23 @@
 			"state.config.upstreamStages: a check written by hand",
 			"state.config.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
 			"state.config.originSlots[n].slotId: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
-			"state.currentFreightDigest: a string matching the RegExp ^sha256:.+$",
+			"state.currentBuildDigest: a string matching the RegExp ^sha256:.+$",
 			"ConfigureCdStage.config.upstreamStages: a check written by hand",
 			"ConfigureCdStage.config.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
 			"ConfigureCdStage.config.originSlots[n].slotId: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
-			"RequestStagePromotion.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"RequestStagePromotion.buildDigest: a string matching the RegExp ^sha256:.+$",
 			"RequestStagePromotion.originSlot: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$"
 		],
 		"unkept": [
 			"ConfigureCdStage writes state.config.upstreamStages, which has to be a check written by hand: the prover does not read that check, so it is not proved kept",
 			"ConfigureCdStage writes state.config.flowTarget, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$: the prover does not read that check, so it is not proved kept",
-			"ConfigureCdStage writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
-			"RequestStagePromotion writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
-			"MarkStageVerifying writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
-			"CompleteStagePromotion writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
-			"FailStagePromotion writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
-			"ReverifyStageFreight writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
-			"AbortStageVerification writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept"
+			"ConfigureCdStage writes state.currentBuildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"RequestStagePromotion writes state.currentBuildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"MarkStageVerifying writes state.currentBuildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"CompleteStagePromotion writes state.currentBuildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"FailStagePromotion writes state.currentBuildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"ReverifyStageBuild writes state.currentBuildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"AbortStageVerification writes state.currentBuildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept"
 		],
 		"assumptions": [
 			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",

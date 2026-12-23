@@ -11,10 +11,10 @@ import type { JsonObject } from "@hobo/core";
 import { parsePosturePack, resolvePostureBindings } from "@hobo/policy/posture";
 import { describe, expect, it } from "vitest";
 import {
+	BuildQualifiedRecordSchema,
+	BuildSubject,
 	CampManagement,
 	ComplianceRecordSchema,
-	FreightQualifiedRecordSchema,
-	FreightSubject,
 	PipelineRecordSchema,
 	PolicyMode,
 	ReconcileObservationRecordSchema,
@@ -41,8 +41,8 @@ import {
 	HOUR,
 	observe,
 	promotion,
+	railBuild,
 	railDelivery,
-	railFreight,
 	T0,
 } from "./fakes.js";
 import { type PostureHarness, postureHarness, TLS_PACK } from "./harness.js";
@@ -118,10 +118,10 @@ async function gate(
 	return { effect, enforced, shadow: verdict };
 }
 
-async function qualifyInform(h: PostureHarness, freightId: string) {
+async function qualifyInform(h: PostureHarness, buildId: string) {
 	const pipeline = create(PipelineRecordSchema, {
 		name: "rail-eu",
-		subject: FreightSubject.RAIL,
+		subject: BuildSubject.RAIL,
 		nodes: [
 			{ name: "shadow", campIds: [PROD], policyMode: PolicyMode.INFORM },
 			{
@@ -138,8 +138,8 @@ async function qualifyInform(h: PostureHarness, freightId: string) {
 		CD_EVENTS.PipelineApplied,
 		toJson(PipelineRecordSchema, pipeline) as JsonObject,
 	);
-	const qualified = create(FreightQualifiedRecordSchema, {
-		freightId,
+	const qualified = create(BuildQualifiedRecordSchema, {
+		buildId,
 		campId: PROD,
 		pipeline: "rail-eu",
 		node: "shadow",
@@ -148,9 +148,9 @@ async function qualifyInform(h: PostureHarness, freightId: string) {
 	});
 	// SAFETY: toJson of a message is a JSON object.
 	await h.store.put(
-		CD_STREAMS.freight(freightId),
-		CD_EVENTS.FreightQualified,
-		toJson(FreightQualifiedRecordSchema, qualified) as JsonObject,
+		CD_STREAMS.build(buildId),
+		CD_EVENTS.BuildQualified,
+		toJson(BuildQualifiedRecordSchema, qualified) as JsonObject,
 	);
 }
 
@@ -175,7 +175,7 @@ describe("Rail inform → enforce journey", () => {
 			telemetry: h.telemetry,
 			resolvePack: async (railDigest) => PACKS.get(railDigest) ?? PERMISSIVE,
 		});
-		const freight = railFreight(NEW_RAIL);
+		const build = railBuild(NEW_RAIL);
 
 		// 1. Before any binding the Station's active Rail decides and nothing is shadowed.
 		const before = await gate(h, shadow, "d0", OLD_RAIL);
@@ -189,7 +189,7 @@ describe("Rail inform → enforce journey", () => {
 		const early = await h.campPolicy.bind(
 			{
 				campId: PROD,
-				freight,
+				build,
 				mode: PolicyMode.ENFORCE,
 				promotionId: promotion("p-early"),
 			},
@@ -203,7 +203,7 @@ describe("Rail inform → enforce journey", () => {
 				await h.campPolicy.bind(
 					{
 						campId: PROD,
-						freight,
+						build,
 						mode: PolicyMode.INFORM,
 						promotionId: promotion("p1"),
 					},
@@ -246,13 +246,13 @@ describe("Rail inform → enforce journey", () => {
 		).toBe(1);
 
 		// 5. After INFORM qualifies upstream, ENFORCE makes it the enforced Rail and the next Delta is decided by it.
-		await qualifyInform(h, freight.freightId);
+		await qualifyInform(h, build.buildId);
 		expect(
 			(
 				await h.campPolicy.bind(
 					{
 						campId: PROD,
-						freight,
+						build,
 						mode: PolicyMode.ENFORCE,
 						promotionId: promotion("p2"),
 					},

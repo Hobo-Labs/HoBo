@@ -43,7 +43,7 @@ describe("promotion saga (WP6)", () => {
 				},
 			},
 		});
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.pipelines.makeAvailable("shop", "prod", "f1");
 		for (const [index, fields] of [
 			{ strategy: RolloutStrategy.CANARY },
@@ -71,7 +71,7 @@ describe("promotion saga (WP6)", () => {
 				{
 					pipeline: "shop",
 					node: "prod",
-					freightId: fid("f1"),
+					buildId: fid("f1"),
 					targets: [camp("prod-1")],
 					idempotencyKey: String(index),
 				},
@@ -89,7 +89,7 @@ describe("promotion saga (WP6)", () => {
 	it("restricts a lineage exemption to its approved Camp", async () => {
 		const h = harness();
 		withPipeline(h);
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.pipelines.makeAvailable("shop", "prod", "f1");
 		const available = h.pipelines.available.bind(h.pipelines);
 		h.pipelines.available = async (input) =>
@@ -98,7 +98,7 @@ describe("promotion saga (WP6)", () => {
 			{
 				pipeline: "shop",
 				node: "prod",
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("prod-2")],
 				idempotencyKey: "other-camp",
 			},
@@ -109,9 +109,9 @@ describe("promotion saga (WP6)", () => {
 
 	it("persists the requested up mode, passes it to resolution, and rejects reuse with another mode", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		const request = {
-			freightId: fid("f1"),
+			buildId: fid("f1"),
 			targets: [camp("dev-1")],
 			idempotencyKey: "up-mode",
 			intent: "up" as const,
@@ -133,10 +133,10 @@ describe("promotion saga (WP6)", () => {
 	});
 	it("advances a driver-only promotion only through its owning tick", async () => {
 		const h = harness();
-		h.freight.add("f1");
-		h.freight.add("f2");
-		const request = (freightId: string, key: string) => ({
-			freightId: fid(freightId),
+		h.build.add("f1");
+		h.build.add("f2");
+		const request = (buildId: string, key: string) => ({
+			buildId: fid(buildId),
 			targets: [camp("dev-1")],
 			idempotencyKey: key,
 			driverOnly: true,
@@ -176,17 +176,17 @@ describe("promotion saga (WP6)", () => {
 		);
 	});
 
-	it("I1 across two providers: the same Freight reaches both Camps unrebuilt and the infrastructure diff is shown", async () => {
+	it("I1 across two providers: the same build reaches both Camps unrebuilt and the infrastructure diff is shown", async () => {
 		const h = harness();
 		withPipeline(h);
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.pipelines.makeAvailable("shop", "prod", "f1");
 		h.resolver.providers.set("prod-1", "alpha");
 		h.resolver.providers.set("prod-2", "beta");
 		h.desired.seed("staging-1", "f1", resolvedFor("staging-1", "alpha", "f1"));
 		const result = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("prod-1"), camp("prod-2")],
 				idempotencyKey: "k1",
 				pipeline: "shop",
@@ -200,8 +200,8 @@ describe("promotion saga (WP6)", () => {
 		expect(result.value.state).toBe(PromotionState.PROMOTED);
 		const a = await h.desired.current(camp("prod-1"));
 		const b = await h.desired.current(camp("prod-2"));
-		expect(a?.freightId).toBe("f1");
-		expect(b?.freightId).toBe("f1");
+		expect(a?.buildId).toBe("f1");
+		expect(b?.buildId).toBe("f1");
 		if (!a || !b) throw new Error("expected both Camps to hold a Set");
 		const ra = await h.desired.resolved(a);
 		const rb = await h.desired.resolved(b);
@@ -222,8 +222,8 @@ describe("promotion saga (WP6)", () => {
 
 	it("the diff is exact: changes against the base Set name each resource, kind and hash", async () => {
 		const h = harness();
-		h.freight.add("f1");
-		h.freight.add("f2");
+		h.build.add("f1");
+		h.build.add("f2");
 		const base = h.desired.seed(
 			"dev-1",
 			"f1",
@@ -231,7 +231,7 @@ describe("promotion saga (WP6)", () => {
 		);
 		const baseResolved = await h.desired.resolved(base);
 		const result = await h.service.promote(
-			{ freightId: fid("f2"), targets: [camp("dev-1")], idempotencyKey: "k" },
+			{ buildId: fid("f2"), targets: [camp("dev-1")], idempotencyKey: "k" },
 			h.ctx(),
 		);
 		expect(result.ok).toBe(true);
@@ -263,10 +263,10 @@ describe("promotion saga (WP6)", () => {
 
 	it("a duplicate idempotency key creates one promotion (§10: same promotion requested twice)", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		const first = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "same",
 			},
@@ -274,7 +274,7 @@ describe("promotion saga (WP6)", () => {
 		);
 		const second = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "same",
 			},
@@ -287,7 +287,7 @@ describe("promotion saga (WP6)", () => {
 		expect(h.desired.applied).toHaveLength(1);
 		const reused = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-2")],
 				idempotencyKey: "same",
 			},
@@ -300,9 +300,9 @@ describe("promotion saga (WP6)", () => {
 
 	it("persists request mode and rejects reusing a key with a different mode", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		const input = {
-			freightId: fid("f1"),
+			buildId: fid("f1"),
 			targets: [camp("dev-1")],
 			idempotencyKey: "mode-key",
 			requestMode: "automatic" as const,
@@ -321,13 +321,13 @@ describe("promotion saga (WP6)", () => {
 			expect(reused.reasons[0]?.code).toBe(PROMOTION_REASON.idempotencyReused);
 	});
 
-	it("unqualified Freight is refused at prod (§10: lineage)", async () => {
+	it("unqualified builds are refused at prod (§10: lineage)", async () => {
 		const h = harness();
 		withPipeline(h);
-		h.freight.add("f1");
+		h.build.add("f1");
 		const result = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("prod-1")],
 				idempotencyKey: "k",
 				pipeline: "shop",
@@ -342,15 +342,15 @@ describe("promotion saga (WP6)", () => {
 		}
 		expect(h.store.events(CD_EVENTS.EnvPromoteRequested)).toHaveLength(0);
 		const bypass = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("prod-1")], idempotencyKey: "k2" },
+			{ buildId: fid("f1"), targets: [camp("prod-1")], idempotencyKey: "k2" },
 			h.ctx(),
 		);
 		expect(bypass.ok).toBe(false);
 		if (!bypass.ok) expect(bypass.reasons[0]?.code).toBe(LINEAGE_UNSATISFIED);
-		h.freight.approveFor("f1", "prod-1", h.clock.now() + HOUR);
+		h.build.bypassFor("f1", "prod-1", h.clock.now() + HOUR);
 		const hotfix = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("prod-1")],
 				idempotencyKey: "k3",
 				pipeline: "shop",
@@ -364,11 +364,11 @@ describe("promotion saga (WP6)", () => {
 	it("refuses targets outside the named node", async () => {
 		const h = harness();
 		withPipeline(h);
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.pipelines.makeAvailable("shop", "staging", "f1");
 		const result = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("prod-1")],
 				idempotencyKey: "k",
 				pipeline: "shop",
@@ -381,22 +381,22 @@ describe("promotion saga (WP6)", () => {
 			expect(result.reasons[0]?.code).toBe(PROMOTION_REASON.targetOutsideNode);
 	});
 
-	it("supersession keeps only the newest (§10: two Freights queued for one Camp)", async () => {
+	it("supersession keeps only the newest (§10: two Builds queued for one Camp)", async () => {
 		const h = harness();
-		h.freight.add("f1");
-		h.freight.add("f2");
-		h.freight.add("f3");
+		h.build.add("f1");
+		h.build.add("f2");
+		h.build.add("f3");
 		h.gate.effect = "require-approval";
 		const p1 = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "a" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "a" },
 			h.ctx(),
 		);
 		const p2 = await h.service.promote(
-			{ freightId: fid("f2"), targets: [camp("dev-1")], idempotencyKey: "b" },
+			{ buildId: fid("f2"), targets: [camp("dev-1")], idempotencyKey: "b" },
 			h.ctx(),
 		);
 		const p3 = await h.service.promote(
-			{ freightId: fid("f3"), targets: [camp("dev-1")], idempotencyKey: "c" },
+			{ buildId: fid("f3"), targets: [camp("dev-1")], idempotencyKey: "c" },
 			h.ctx(),
 		);
 		expect(p1.ok && p2.ok && p3.ok).toBe(true);
@@ -417,21 +417,21 @@ describe("promotion saga (WP6)", () => {
 			h.ctx(APPROVER),
 		);
 		expect(approved.ok && approved.value.state).toBe(PromotionState.PROMOTED);
-		expect((await h.desired.current(camp("dev-1")))?.freightId).toBe("f3");
+		expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f3");
 		expect(h.telemetry.named(PROMOTION_METRIC.superseded)).toHaveLength(2);
 	});
 
 	it("a promotion that holds a Camp (applied) is never superseded; the newer one waits", async () => {
 		const h = harness();
-		h.freight.add("f1");
-		h.freight.add("f2");
+		h.build.add("f1");
+		h.build.add("f2");
 		h.verification.pending = true;
 		const p1 = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "a" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "a" },
 			h.ctx(),
 		);
 		const p2 = await h.service.promote(
-			{ freightId: fid("f2"), targets: [camp("dev-1")], idempotencyKey: "b" },
+			{ buildId: fid("f2"), targets: [camp("dev-1")], idempotencyKey: "b" },
 			h.ctx(),
 		);
 		if (!p1.ok || !p2.ok) throw new Error("expected both requests");
@@ -450,16 +450,16 @@ describe("promotion saga (WP6)", () => {
 		expect((await h.service.get(pid(p2.value.promotionId)))?.state).toBe(
 			PromotionState.PROMOTED,
 		);
-		expect((await h.desired.current(camp("dev-1")))?.freightId).toBe("f2");
+		expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f2");
 	});
 
 	it("verification FAIL on a Camp's first Set compensates without rollback-no-predecessor", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.verification.verdict = VerificationVerdict.FAIL;
 		const result = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "first",
 			},
@@ -476,14 +476,14 @@ describe("promotion saga (WP6)", () => {
 
 	it("a group failure compensates: applied members roll back to their predecessors", async () => {
 		const h = harness();
-		h.freight.add("f0");
-		h.freight.add("f1");
+		h.build.add("f0");
+		h.build.add("f1");
 		h.desired.seed("dev-1", "f0", resolvedFor("dev-1", "alpha", "f0"));
 		h.desired.seed("dev-2", "f0", resolvedFor("dev-2", "alpha", "f0"));
 		h.verification.verdictByCamp.set("dev-2", VerificationVerdict.FAIL);
 		const result = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1"), camp("dev-2")],
 				idempotencyKey: "g",
 			},
@@ -493,8 +493,8 @@ describe("promotion saga (WP6)", () => {
 		if (!result.ok) return;
 		const record = await h.service.get(pid(result.value.promotionId));
 		expect(record?.state).toBe(PromotionState.FAILED);
-		expect((await h.desired.current(camp("dev-1")))?.freightId).toBe("f0");
-		expect((await h.desired.current(camp("dev-2")))?.freightId).toBe("f0");
+		expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f0");
+		expect((await h.desired.current(camp("dev-2")))?.buildId).toBe("f0");
 		expect((await h.desired.current(camp("dev-1")))?.origin).toBe(
 			SetOrigin.ROLLBACK,
 		);
@@ -512,14 +512,14 @@ describe("promotion saga (WP6)", () => {
 	it("verification FAIL never qualifies and restores the predecessor (I5, D12)", async () => {
 		const h = harness();
 		withPipeline(h);
-		h.freight.add("f0");
-		h.freight.add("f1");
+		h.build.add("f0");
+		h.build.add("f1");
 		h.desired.seed("staging-1", "f0", resolvedFor("staging-1", "alpha", "f0"));
 		h.pipelines.makeAvailable("shop", "staging", "f1");
 		h.verification.verdict = VerificationVerdict.INCONCLUSIVE;
 		const result = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("staging-1")],
 				idempotencyKey: "v",
 				pipeline: "shop",
@@ -528,16 +528,16 @@ describe("promotion saga (WP6)", () => {
 			h.ctx(),
 		);
 		expect(result.ok && result.value.state).toBe(PromotionState.FAILED);
-		expect(h.freight.qualifiedList).toHaveLength(0);
-		expect((await h.desired.current(camp("staging-1")))?.freightId).toBe("f0");
+		expect(h.build.qualifiedList).toHaveLength(0);
+		expect((await h.desired.current(camp("staging-1")))?.buildId).toBe("f0");
 	});
 
 	it("records an authorized denial without applying the proposal, including after replay", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		const proposed = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "deny",
 			},
@@ -557,9 +557,9 @@ describe("promotion saga (WP6)", () => {
 	});
 	it("an agent principal gets a proposal only; a human approval applies it", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		const proposed = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "p" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "p" },
 			h.ctx(AGENT),
 		);
 		expect(proposed.ok).toBe(true);
@@ -583,7 +583,7 @@ describe("promotion saga (WP6)", () => {
 
 	it("a promotion requested during a freeze waits in AWAITING_WINDOW and proceeds when it opens (§10)", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.gate.window = {
 			open: false,
 			rollbackAllowed: true,
@@ -592,7 +592,7 @@ describe("promotion saga (WP6)", () => {
 			nextOpenAtMs: h.clock.now() + HOUR,
 		};
 		const result = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "w" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "w" },
 			h.ctx(),
 		);
 		expect(result.ok && result.value.state).toBe(
@@ -615,26 +615,26 @@ describe("promotion saga (WP6)", () => {
 		expect(WINDOW_CLOSED).toBe("window-closed");
 	});
 
-	it("I13: yanked Freight never starts and never continues", async () => {
+	it("I13: yanked builds never start and never continues", async () => {
 		const h = harness();
-		h.freight.add("f1");
-		h.freight.unusable.add("f1");
+		h.build.add("f1");
+		h.build.unusable.add("f1");
 		const start = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "y" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "y" },
 			h.ctx(),
 		);
 		expect(start.ok).toBe(false);
 		if (!start.ok)
-			expect(start.reasons[0]?.code).toBe(PROMOTION_REASON.freightUnusable);
-		h.freight.unusable.delete("f1");
+			expect(start.reasons[0]?.code).toBe(PROMOTION_REASON.buildUnusable);
+		h.build.unusable.delete("f1");
 		h.verification.pending = true;
 		const running = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "y2" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "y2" },
 			h.ctx(),
 		);
 		expect(running.ok).toBe(true);
 		if (!running.ok) throw new Error("expected the promotion to start");
-		h.freight.unusable.add("f1");
+		h.build.unusable.add("f1");
 		await h.service.tick(h.ctx());
 		expect((await h.service.get(pid(running.value.promotionId)))?.state).toBe(
 			PromotionState.FAILED,
@@ -652,13 +652,13 @@ describe("promotion saga (WP6)", () => {
 			async ({ pipeline, node }) =>
 				pipeline === "fleet" && node === "prod" ? camps : undefined;
 
-		it("refuses Freight not available at a placed prod node when promoted with no pipeline", async () => {
+		it("refuses builds not available at a placed prod node when promoted with no pipeline", async () => {
 			const h = harness({ placed: decided(["prod-eu-1", "prod-eu-2"]) });
 			placedPipeline(h);
-			h.freight.add("f1");
+			h.build.add("f1");
 			const bypass = await h.service.promote(
 				{
-					freightId: fid("f1"),
+					buildId: fid("f1"),
 					targets: [camp("prod-eu-1")],
 					idempotencyKey: "p",
 				},
@@ -670,7 +670,7 @@ describe("promotion saga (WP6)", () => {
 			expect(bypass.reasons[0]?.message).toMatch(/prod-eu-1 \(fleet\/prod\)/);
 			const free = await h.service.promote(
 				{
-					freightId: fid("f1"),
+					buildId: fid("f1"),
 					targets: [camp("dev-1")],
 					idempotencyKey: "p2",
 				},
@@ -682,10 +682,10 @@ describe("promotion saga (WP6)", () => {
 		it("fails closed when the placed node's decision cannot be resolved", async () => {
 			for (const h of [harness(), harness({ placed: async () => undefined })]) {
 				placedPipeline(h);
-				h.freight.add("f1");
+				h.build.add("f1");
 				const bypass = await h.service.promote(
 					{
-						freightId: fid("f1"),
+						buildId: fid("f1"),
 						targets: [camp("dev-1")],
 						idempotencyKey: "u",
 					},
@@ -698,7 +698,7 @@ describe("promotion saga (WP6)", () => {
 				h.pipelines.makeAvailable("fleet", "prod", "f1");
 				const named = await h.service.promote(
 					{
-						freightId: fid("f1"),
+						buildId: fid("f1"),
 						targets: [camp("prod-eu-1")],
 						idempotencyKey: "u2",
 						pipeline: "fleet",
@@ -717,11 +717,11 @@ describe("promotion saga (WP6)", () => {
 		it("refuses a target outside the placement when the placed node is named", async () => {
 			const h = harness({ placed: decided(["prod-eu-1"]) });
 			placedPipeline(h);
-			h.freight.add("f1");
+			h.build.add("f1");
 			h.pipelines.makeAvailable("fleet", "prod", "f1");
 			const outside = await h.service.promote(
 				{
-					freightId: fid("f1"),
+					buildId: fid("f1"),
 					targets: [camp("prod-us-1")],
 					idempotencyKey: "o",
 					pipeline: "fleet",
@@ -734,7 +734,7 @@ describe("promotion saga (WP6)", () => {
 			expect(outside.reasons[0]?.code).toBe(PROMOTION_REASON.targetOutsideNode);
 			const inside = await h.service.promote(
 				{
-					freightId: fid("f1"),
+					buildId: fid("f1"),
 					targets: [camp("prod-eu-1")],
 					idempotencyKey: "i",
 					pipeline: "fleet",
@@ -768,12 +768,12 @@ describe("promotion saga (WP6)", () => {
 				],
 			}),
 		]);
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.pipelines.makeAvailable("shop", "dev", "f1");
 		h.runbooks.failing.add("runbooks/precheck.json");
 		const result = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "h",
 				pipeline: "shop",
@@ -787,7 +787,7 @@ describe("promotion saga (WP6)", () => {
 		h.runbooks.failing.clear();
 		const again = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "h2",
 				pipeline: "shop",
@@ -799,17 +799,17 @@ describe("promotion saga (WP6)", () => {
 		expect(h.suites.runs).toEqual(["smoke"]);
 		expect(reuse).not.toHaveBeenCalled();
 		expect(h.verification.started).toHaveLength(1);
-		expect(h.freight.qualifiedList.map((q) => [q.campId, q.node])).toEqual([
+		expect(h.build.qualifiedList.map((q) => [q.campId, q.node])).toEqual([
 			["dev-1", "dev"],
 		]);
 	});
 
 	it("resumes from its journal after a restart (crash between ticks)", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.verification.pending = true;
 		const result = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "r" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "r" },
 			h.ctx(),
 		);
 		if (!result.ok) throw new Error("expected request");
@@ -835,10 +835,10 @@ describe("promotion saga (WP6)", () => {
 
 	it("a gate denial rejects the Delta and records the gate's reasons", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.gate.denyCamps.add("dev-1");
 		const result = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "d" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "d" },
 			h.ctx(),
 		);
 		expect(result.ok && result.value.state).toBe(PromotionState.REJECTED);
@@ -852,10 +852,10 @@ describe("promotion saga (WP6)", () => {
 
 	it("an approval expires after the TTL and the promotion is refused", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.gate.effect = "require-approval";
 		const result = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "e" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "e" },
 			h.ctx(),
 		);
 		expect(result.ok && result.value.state).toBe(
@@ -873,7 +873,7 @@ describe("promotion saga (WP6)", () => {
 
 	it("a port that throws is transient: nothing is decided and the next tick retries", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		const plan = h.rollouts.plan.bind(h.rollouts);
 		let failures = 1;
 		h.rollouts.plan = async (input, ctx) => {
@@ -884,7 +884,7 @@ describe("promotion saga (WP6)", () => {
 			return plan(input, ctx);
 		};
 		const result = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "t" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "t" },
 			h.ctx(),
 		);
 		expect(result.ok && result.value.state).toBe(PromotionState.ROLLING_OUT);
@@ -899,11 +899,11 @@ describe("promotion saga (WP6)", () => {
 
 	it("a Camp that fails before apply releases its open Delta, so the next promotion can open one", async () => {
 		const h = harness();
-		h.freight.add("f1");
-		h.freight.add("f2");
+		h.build.add("f1");
+		h.build.add("f2");
 		h.gate.effect = "require-approval";
 		const denied = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "d1" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "d1" },
 			h.ctx(),
 		);
 		if (!denied.ok) throw new Error("expected request");
@@ -921,7 +921,7 @@ describe("promotion saga (WP6)", () => {
 		expect([...h.desired.deltas.values()][0]?.status).toBe("rejected");
 		h.gate.effect = "allow";
 		const next = await h.service.promote(
-			{ freightId: fid("f2"), targets: [camp("dev-1")], idempotencyKey: "d2" },
+			{ buildId: fid("f2"), targets: [camp("dev-1")], idempotencyKey: "d2" },
 			h.ctx(),
 		);
 		expect(next.ok && next.value.state).toBe(PromotionState.PROMOTED);
@@ -929,9 +929,9 @@ describe("promotion saga (WP6)", () => {
 
 	it("an approved proposal's Delta stops being a proposal before it is applied", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		const proposed = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "pp" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "pp" },
 			h.ctx(AGENT),
 		);
 		if (!proposed.ok) throw new Error("expected proposal");
@@ -948,14 +948,14 @@ describe("promotion saga (WP6)", () => {
 
 	it("lists promotions newest first and filters by Camp", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "1" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "1" },
 			h.ctx(),
 		);
 		h.clock.advance(MINUTE);
 		await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-2")], idempotencyKey: "2" },
+			{ buildId: fid("f1"), targets: [camp("dev-2")], idempotencyKey: "2" },
 			h.ctx(),
 		);
 		const all = await h.service.list();
@@ -971,10 +971,10 @@ describe("promotion saga (WP6)", () => {
 
 it("requires an explicit authorization result for both approval and rejection", async () => {
 	const h = harness();
-	h.freight.add("f1");
+	h.build.add("f1");
 	const proposed = await h.service.promote(
 		{
-			freightId: fid("f1"),
+			buildId: fid("f1"),
 			targets: [camp("dev-1")],
 			idempotencyKey: "decision",
 		},

@@ -15,7 +15,7 @@ import {
 	type PrincipalRef,
 } from "@hobo/core";
 import { type ReasonRecord, ReasonRecordSchema } from "../_generated/cd_pb.js";
-import { canonicalJson } from "../freight/canonical.js";
+import { canonicalJson } from "../builds/canonical.js";
 import type {
 	Digest,
 	OtelAttributes,

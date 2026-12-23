@@ -11,8 +11,8 @@ or the symptom below.
 | Symptom or code | Start here |
 |---|---|
 | `hobo serve cd` not ready, `compose-realizer-missing`, `compose-store-multinode`, `cd-store-unavailable` | [Composition and the hobo binary](./compose.md), [Service host](./service.md) |
-| New image or commit never becomes Freight; `unverified-trigger` | [Freight sources](./sources.md), [Freight ingest](./ingest.md), [Provenance](./provenance.md) |
-| Freight yanked, retired, or an approval expired | [Freight ledger](./freight.md) |
+| New image or commit never becomes builds; `unverified-trigger` | [build sources](./sources.md), [build ingest](./ingest.md), [Provenance](./provenance.md) |
+| Builds yanked, retired, or an approval expired | [build ledger](./build.md) |
 | Promotion waits: `lineage-unsatisfied`, `AWAITING_WINDOW`, `window-closed` | [Pipelines](./pipelines.md), [Change windows](./windows.md), [Promotion](./promotion.md) |
 | Promotion rejected by the gate, superseded, or rollback refused past a Trails `contract` | [Promotion](./promotion.md), [Sets and Deltas](./sets.md) |
 | Camp does not converge; lease fenced; drift reported; resolved plan missing at agent | [Reconcilers and drift](./reconcile.md) |

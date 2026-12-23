@@ -25,9 +25,9 @@ import {
 import { isCdReleaseCommand } from "../src/cd-release-command.js";
 import { createIncidentCommand } from "../src/incident-command.js";
 import {
+	BUILD,
 	type Call,
 	ctx,
-	FREIGHT,
 	fakeCd,
 	host,
 	promotion,
@@ -92,7 +92,7 @@ const REQUIRED = [
 ] as const;
 
 describe("hobo cd CD subcommands (WP18)", () => {
-	it("pipeline graph shows each node and its available freight", async () => {
+	it("pipeline graph shows each node and its available build", async () => {
 		const calls: Call[] = [];
 		const cd = fakeCd(
 			{
@@ -107,15 +107,15 @@ describe("hobo cd CD subcommands (WP18)", () => {
 							},
 						],
 					}),
-					available: () => [FREIGHT],
+					available: () => [BUILD],
 					autoPromotionHolds: () => [
 						{
 							pipeline: "web",
 							node: "preview",
 							slot: "release",
-							freightId: "pinned",
+							buildId: "pinned",
 						},
-						{ pipeline: "unrelated", node: "preview", freightId: "private" },
+						{ pipeline: "unrelated", node: "preview", buildId: "private" },
 					],
 				},
 			},
@@ -134,8 +134,8 @@ describe("hobo cd CD subcommands (WP18)", () => {
 					name: "preview",
 					fromSources: ["ci"],
 					fromNodes: ["build"],
-					available: [{ freightId: FREIGHT.freightId }],
-					holds: [{ slot: "release", freightId: "pinned" }],
+					available: [{ buildId: BUILD.buildId }],
+					holds: [{ slot: "release", buildId: "pinned" }],
 					camps: [{ campId: "preview-a" }],
 				},
 			],
@@ -150,12 +150,12 @@ describe("hobo cd CD subcommands (WP18)", () => {
 	it("build show includes older promotions and sorts entries chronologically", async () => {
 		const calls: Call[] = [];
 		const target = promotion({ requestedAt: "2026-01-03T00:00:00Z" });
-		const unrelated = promotion({ freightId: `sha256:${"a".repeat(64)}` });
+		const unrelated = promotion({ buildId: `sha256:${"a".repeat(64)}` });
 		const cd = fakeCd(
 			{
-				freight: {
+				build: {
 					getByAlias: () => ({
-						...FREIGHT,
+						...BUILD,
 						recordedAt: "2026-01-01T00:00:00Z",
 					}),
 					qualifications: () => [
@@ -199,9 +199,9 @@ describe("hobo cd CD subcommands (WP18)", () => {
 	it("build show orders entries by instant across UTC offsets, not by text", async () => {
 		const cd = fakeCd(
 			{
-				freight: {
+				build: {
 					getByAlias: () => ({
-						...FREIGHT,
+						...BUILD,
 						recordedAt: "2026-01-01T01:30:00+01:00",
 					}),
 					qualifications: () => [
@@ -280,7 +280,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 				pipelines: {
 					promoteByOrigin: () => ({
 						ok: true,
-						value: { freightId: FREIGHT.freightId },
+						value: { buildId: BUILD.buildId },
 					}),
 				},
 				promotions: {
@@ -362,7 +362,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		const calls: Call[] = [];
 		const cd = fakeCd(
 			{
-				freight: { getByAlias: () => FREIGHT },
+				build: { getByAlias: () => BUILD },
 				promotions: { promote: () => ({ ok: true, value: promotion() }) },
 			},
 			calls,
@@ -390,7 +390,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		expect(requests).toHaveLength(2);
 		expect(requests[0]?.idempotencyKey).toBe(requests[1]?.idempotencyKey);
 		expect(requests[0]).toMatchObject({
-			freightId: FREIGHT.freightId,
+			buildId: BUILD.buildId,
 			targets: ["yard/b", "yard/a"],
 			pipeline: "web",
 			node: "prod",
@@ -403,7 +403,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		const calls: Call[] = [];
 		const cd = fakeCd(
 			{
-				freight: { getByAlias: () => FREIGHT },
+				build: { getByAlias: () => BUILD },
 				promotions: {
 					promote: () => ({ ok: true, value: promotion({ proposal: true }) }),
 				},
@@ -429,13 +429,10 @@ describe("hobo cd CD subcommands (WP18)", () => {
 
 	it("every refusal carries the module's code and a next step", async () => {
 		const cd = fakeCd({
-			freight: { getByAlias: () => FREIGHT },
+			build: { getByAlias: () => BUILD },
 			promotions: {
 				promote: () =>
-					refusal(
-						"lineage-unsatisfied",
-						"Qualify the Freight in staging first.",
-					),
+					refusal("lineage-unsatisfied", "Qualify the build in staging first."),
 			},
 		});
 		const out = await runCdDeploySubcommand(
@@ -446,7 +443,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		expect(out.ok).toBe(false);
 		expect(out.status).toBe("refused");
 		expect(out.code).toBe("lineage-unsatisfied");
-		expect(out.remediation).toEqual(["Qualify the Freight in staging first."]);
+		expect(out.remediation).toEqual(["Qualify the build in staging first."]);
 		expect((out.data?.reasons as unknown[] | undefined)?.length).toBe(1);
 	});
 
@@ -478,7 +475,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		const out = await runCdDeploySubcommand(
 			host(
 				fakeCd({
-					freight: { get: () => undefined, getByAlias: () => undefined },
+					build: { get: () => undefined, getByAlias: () => undefined },
 				}),
 			),
 			["build", "show", "ghost"],
@@ -492,7 +489,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 	});
 
 	it("--format json|text changes only the message, never the data", async () => {
-		const cd = fakeCd({ freight: { list: () => [FREIGHT] } });
+		const cd = fakeCd({ build: { list: () => [BUILD] } });
 		const json = await runCdDeploySubcommand(host(cd), ["build", "list"], {
 			format: "json",
 		});
@@ -509,15 +506,15 @@ describe("hobo cd CD subcommands (WP18)", () => {
 	});
 
 	it("records leave as canonical protobuf JSON (enum names, 64-bit as strings)", async () => {
-		const cd = fakeCd({ freight: { list: () => [FREIGHT] } });
+		const cd = fakeCd({ build: { list: () => [BUILD] } });
 		const out = await runCdDeploySubcommand(host(cd), ["build", "list"], {
 			format: "json",
 		});
-		const freight = (
+		const build = (
 			out.data?.builds as Record<string, unknown>[] | undefined
 		)?.[0];
-		expect(freight?.alias).toBe("brave-otter");
-		expect(freight?.freightId).toBe(FREIGHT.freightId);
+		expect(build?.alias).toBe("brave-otter");
+		expect(build?.buildId).toBe(BUILD.buildId);
 		expect(out.data?.simulated).toBe(false);
 	});
 
@@ -544,7 +541,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		const next = `sha256:${"a".repeat(64)}`;
 		const later = `sha256:${"b".repeat(64)}`;
 		const aliases = new Map<unknown, string>([
-			[FREIGHT.freightId, "brave-otter"],
+			[BUILD.buildId, "brave-otter"],
 			[next, "calm-fox"],
 			[later, "new-owl"],
 		]);
@@ -561,10 +558,10 @@ describe("hobo cd CD subcommands (WP18)", () => {
 						? undefined
 						: {
 								setId: `set-${campId}`,
-								freightId: campId === "yard/prod" ? FREIGHT.freightId : next,
+								buildId: campId === "yard/prod" ? BUILD.buildId : next,
 							},
 			},
-			freight: { get: (id) => ({ alias: aliases.get(id) }) },
+			build: { get: (id) => ({ alias: aliases.get(id) }) },
 			pipelines: {
 				get: (name) => (name === "web" ? {} : undefined),
 				list: () => [
@@ -582,7 +579,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 				],
 				available: (input) =>
 					isDeepStrictEqual(input, { pipeline: "web", node: "prod" })
-						? [{ freightId: next }, { freightId: later }]
+						? [{ buildId: next }, { buildId: later }]
 						: [],
 			},
 			promotions: {
@@ -590,7 +587,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 					[
 						promotion({
 							promotionId: "prm-2",
-							freightId: next,
+							buildId: next,
 							pipeline: "web",
 							node: "prod",
 							state: PromotionState.AWAITING_APPROVAL,
@@ -657,9 +654,9 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		const calls: Call[] = [];
 		const cd = fakeCd(
 			{
-				freight: {
-					getByAlias: () => FREIGHT,
-					approve: () => ({ ok: true, value: { expiresAt: "later" } }),
+				build: {
+					getByAlias: () => BUILD,
+					bypass: () => ({ ok: true, value: { expiresAt: "later" } }),
 				},
 			},
 			calls,
@@ -669,7 +666,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 			reason: "hotfix",
 			"ttl-ms": String(10 * CD_DEFAULTS.hotfixApprovalMaxMs),
 		});
-		const input = calls.find((c) => c.method === "approve")?.args[0] as {
+		const input = calls.find((c) => c.method === "bypass")?.args[0] as {
 			expiresAtMs: number;
 		};
 		expect(input.expiresAtMs).toBe(ctx.now() + CD_DEFAULTS.hotfixApprovalMaxMs);
@@ -760,9 +757,9 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		const dir = await mkdtemp(join(tmpdir(), "cd-publisher-token-"));
 		await writeFile(join(dir, "id-token"), "header.claims.signature\n");
 		await writeFile(
-			join(dir, "freight.json"),
+			join(dir, "build.json"),
 			JSON.stringify({
-				schemaVersion: "hobo.freight-manifest/v1",
+				schemaVersion: "hobo.cd.build-manifest/v1",
 				bindle: "acme/shop",
 			}),
 		);
@@ -770,7 +767,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		const cd = fakeCd(
 			{
 				ingest: {
-					manifest: () => ({ ok: true, value: FREIGHT }),
+					manifest: () => ({ ok: true, value: BUILD }),
 					poll: () => ({ ok: true, value: [] }),
 				},
 			},
@@ -786,7 +783,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		const outputs = [
 			await deploy.run(
 				runInput(["build", "record"], {
-					file: "freight.json",
+					file: "build.json",
 					"publisher-token-file": "id-token",
 				}),
 			),

@@ -1,8 +1,3 @@
-// The catalog resolver realizer: publication Camps declared on
-// @hobo/provider-npm, @hobo/provider-oci-registry or @hobo/provider-github
-// are realized by that provider's shipped resolver. Offline: no transport is
-// reached in these tests; the end-to-end proof with recorded registry and
-// GitHub worlds is scripts/test/release-freight-realize.test.ts.
 import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,11 +5,11 @@ import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
+	type BuildId,
+	BuildManifestRecordSchema,
+	BuildRecordSchema,
 	type CampId,
 	CampManagement,
-	type FreightId,
-	FreightManifestRecordSchema,
-	FreightRecordSchema,
 	ReasonRecordSchema,
 	ReconcileObservationRecordSchema,
 	ReconcileStatus,
@@ -199,14 +194,14 @@ describe("catalogCampBinding", () => {
 		).toThrow(expect.objectContaining({ code: "catalog-binding-invalid" }));
 	});
 
-	it("maps an OCI Freight artifact to its digest and the declared tags only", () => {
+	it("maps an OCI build artifact to its digest and the declared tags only", () => {
 		const binding = catalogCampBinding(
 			camp("@hobo/cloud-oci-registry", OCI_LABELS),
 			{ artifacts: noArtifacts, resolveCredential: async () => ({}) },
 		);
 		const [request] =
 			binding?.requests({
-				freightId: DIGEST,
+				buildId: DIGEST,
 				labels: { [L.ociTags]: "v1.2.3" },
 				artifacts: [
 					{
@@ -243,14 +238,14 @@ describe("catalogCampBinding", () => {
 		]);
 	});
 
-	it("pushes OCI content on a byte transport and mounts from the Freight's mount source on the Camp's registry", () => {
+	it("pushes OCI content on a byte transport and mounts from the build's mount source on the Camp's registry", () => {
 		const binding = catalogCampBinding(
 			camp("@hobo/cloud-oci-registry", OCI_LABELS),
 			{ artifacts: noArtifacts, resolveCredential: async () => ({}) },
 		);
 		const [request] =
 			binding?.requests({
-				freightId: DIGEST,
+				buildId: DIGEST,
 				labels: {
 					[L.ociTags]: "v1.2.3",
 					[L.ociMountFrom]: "hobo-labs/hobo/hobo-ci-worker",
@@ -296,7 +291,7 @@ describe("catalogCampBinding", () => {
 		const resolver = binding?.registry.get(binding.productId);
 		const [request] =
 			binding?.requests({
-				freightId: DIGEST,
+				buildId: DIGEST,
 				labels: { [L.npmDistTag]: "alpha" },
 				artifacts: [
 					{
@@ -323,7 +318,7 @@ describe("catalogCampBinding", () => {
 		);
 		expect(() =>
 			binding?.requests({
-				freightId: DIGEST,
+				buildId: DIGEST,
 				labels: {},
 				artifacts: [
 					{
@@ -337,7 +332,7 @@ describe("catalogCampBinding", () => {
 		).toThrow(/not the Camp's registry/);
 	});
 
-	it("refuses a provenance-required npm package whose Freight carries no Sigstore bundle", () => {
+	it("refuses a provenance-required npm package whose build carries no Sigstore bundle", () => {
 		const binding = catalogCampBinding(
 			camp("@hobo/cloud-npm", {
 				[L.npmRegistry]: "npmjs",
@@ -349,7 +344,7 @@ describe("catalogCampBinding", () => {
 		);
 		expect(() =>
 			binding?.requests({
-				freightId: DIGEST,
+				buildId: DIGEST,
 				labels: { [L.npmDistTag]: "alpha" },
 				artifacts: [
 					{
@@ -376,7 +371,7 @@ describe("catalogCampBinding", () => {
 		);
 		expect(
 			binding?.requests({
-				freightId: DIGEST,
+				buildId: DIGEST,
 				labels: { [L.npmDistTag]: "alpha" },
 				artifacts: [
 					{
@@ -390,7 +385,7 @@ describe("catalogCampBinding", () => {
 		).toHaveLength(1);
 	});
 
-	it("refuses a mislabelled npm Camp or Freight as catalog-binding-invalid, never a provider limit", () => {
+	it("refuses a mislabelled npm Camp or builds as catalog-binding-invalid, never a provider limit", () => {
 		const deps = {
 			artifacts: noArtifacts,
 			resolveCredential: async () => ({}),
@@ -419,7 +414,7 @@ describe("catalogCampBinding", () => {
 		const binding = catalogCampBinding(camp("@hobo/cloud-npm", npm), deps);
 		expect(() =>
 			binding?.requests({
-				freightId: DIGEST,
+				buildId: DIGEST,
 				labels: {},
 				artifacts: [
 					{
@@ -471,7 +466,7 @@ describe("catalogCampBinding", () => {
 		);
 		const [request] =
 			binding?.requests({
-				freightId: DIGEST,
+				buildId: DIGEST,
 				labels: { [L.githubCommitMessage]: "deploy: abc1234" },
 				artifacts: [
 					{
@@ -513,11 +508,11 @@ describe("createCatalogResolverRealizer", () => {
 	const set = create(SetRecordSchema, {
 		setId: "set-1",
 		campId: "hobo-release/oci-candidate",
-		freightId: DIGEST,
+		buildId: DIGEST,
 	});
-	const freight = create(FreightRecordSchema, {
-		freightId: DIGEST,
-		manifest: create(FreightManifestRecordSchema, {
+	const build = create(BuildRecordSchema, {
+		buildId: DIGEST,
+		manifest: create(BuildManifestRecordSchema, {
 			artifacts: [
 				{
 					name: "hobo-sdk",
@@ -547,7 +542,7 @@ describe("createCatalogResolverRealizer", () => {
 				camps: async () => [declared],
 				camp: async () => declared,
 			},
-			freight: async (id: FreightId) => (id === DIGEST ? freight : undefined),
+			build: async (id: BuildId) => (id === DIGEST ? build : undefined),
 			artifacts: noArtifacts,
 			http: async () => {
 				throw new Error("no transport in this test");
@@ -590,8 +585,8 @@ describe("createCatalogResolverRealizer", () => {
 				[treeDigest, tree],
 				[digest(bytes), bytes],
 			]);
-			const record = create(FreightRecordSchema, {
-				freightId: DIGEST,
+			const record = create(BuildRecordSchema, {
+				buildId: DIGEST,
 				manifest: {
 					artifacts: [
 						{
@@ -619,7 +614,7 @@ describe("createCatalogResolverRealizer", () => {
 			const github = createCatalogResolverRealizer({
 				store,
 				topology: { camps: async () => [pages], camp: async () => pages },
-				freight: async () => record,
+				build: async () => record,
 				artifacts: { get: async (id) => artifacts.get(id) },
 				now: ctx.now,
 				credentials: { resolve: async () => ({ token: "test" }) },
@@ -651,7 +646,7 @@ describe("createCatalogResolverRealizer", () => {
 				createCatalogResolverRealizer({
 					store,
 					topology: { camps: async () => [site], camp: async () => site },
-					freight: async () => record,
+					build: async () => record,
 					artifacts: { get: async (id) => artifacts.get(id) },
 					now: ctx.now,
 					credentials: { resolve: async () => ({ token: "test" }) },

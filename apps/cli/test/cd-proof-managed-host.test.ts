@@ -41,7 +41,7 @@ async function serve(root: string) {
 				(file) => file === request.url?.slice(1),
 			);
 			if (!active || served === undefined) return response.writeHead(404).end();
-			response.setHeader("x-hobo-freight", active.freight);
+			response.setHeader("x-hobo-build", active.build);
 			response.end(await readFile(join(dirname(active.entry), served)));
 		} catch {
 			response.writeHead(503).end();
@@ -54,13 +54,13 @@ async function serve(root: string) {
 		await new Promise<void>((resolve) => server.close(() => resolve()));
 	});
 	const { port } = z.object({ port: z.number() }).parse(server.address());
-	return async (freightId: string, path: string) => {
+	return async (buildId: string, path: string) => {
 		const response = await fetch(`http://127.0.0.1:${port}/${path}`, {
 			headers: { "accept-encoding": "identity" },
 			redirect: "error",
 		});
 		expect(response.status).toBe(200);
-		expect(response.headers.get("x-hobo-freight")).toBe(freightId);
+		expect(response.headers.get("x-hobo-build")).toBe(buildId);
 		return sha256Digest(new Uint8Array(await response.arrayBuffer()));
 	};
 }
@@ -94,10 +94,10 @@ async function record(runtime: CdRuntime, version: number) {
 	);
 	expect(result.ok, result.message).toBe(true);
 	await rm(source, { recursive: true });
-	const { freightId } = z
-		.object({ freightId: z.string() })
+	const { buildId } = z
+		.object({ buildId: z.string() })
 		.parse(result.data?.build);
-	return { freightId, files };
+	return { buildId, files };
 }
 
 async function managedHost() {
@@ -179,7 +179,7 @@ async function managedHost() {
 		digest,
 		verify: async (release: Awaited<ReturnType<typeof record>>) => {
 			for (const [path, bytes] of release.files)
-				expect(await digest(release.freightId, path)).toBe(sha256Digest(bytes));
+				expect(await digest(release.buildId, path)).toBe(sha256Digest(bytes));
 		},
 		finishVerificationWindow() {
 			time += CD_DEFAULTS.verificationWindowMs;
@@ -188,7 +188,7 @@ async function managedHost() {
 	};
 }
 
-it("serves only owner-approved prebuilt Freight through a managed Camp and restores the predecessor after a restart", async () => {
+it("serves only owner-approved prebuilt builds through a managed Camp and restores the predecessor after a restart", async () => {
 	const {
 		root,
 		allow,
@@ -203,7 +203,7 @@ it("serves only owner-approved prebuilt Freight through a managed Camp and resto
 	onTestFinished(() => runtime.close());
 	const before = await record(runtime, 1);
 	const after = await record(runtime, 2);
-	expect(before.freightId).not.toBe(after.freightId);
+	expect(before.buildId).not.toBe(after.buildId);
 	const flags = { camp, format: "json" };
 	const reconcile = async (status = ReconcileStatus.CONVERGED) => {
 		const result = await runtime
@@ -212,17 +212,17 @@ it("serves only owner-approved prebuilt Freight through a managed Camp and resto
 		expect(result.status, JSON.stringify(result.reasons)).toBe(status);
 		return result;
 	};
-	async function advance(freightId: string) {
+	async function advance(buildId: string) {
 		const { cd, ctx } = runtime;
 		await cd.promotions.tick(ctx);
 		await cd.rollouts.tick(ctx);
-		expect((await cd.desired.current(camp))?.freightId).toBe(freightId);
+		expect((await cd.desired.current(camp))?.buildId).toBe(buildId);
 	}
 	async function qualify(release: typeof before) {
 		const { cd, ctx } = runtime;
 		const report = await reconcile();
 		expect(report.resources).toMatchObject([
-			{ physicalId: release.freightId, kind: "installed", healthy: false },
+			{ physicalId: release.buildId, kind: "installed", healthy: false },
 		]);
 		await verify(release);
 		await cd.inventory.tick(ctx);
@@ -232,33 +232,32 @@ it("serves only owner-approved prebuilt Freight through a managed Camp and resto
 		await cd.rollouts.tick(ctx);
 		await cd.promotions.tick(ctx);
 		const promotion = (await cd.promotions.list({ campId: camp })).find(
-			(p) => p.freightId === release.freightId,
+			(p) => p.buildId === release.buildId,
 		);
 		expect(promotion?.state, JSON.stringify(promotion?.reasons)).toBe(
 			PromotionState.PROMOTED,
 		);
 	}
-	const fingerprint = async (freight: string) =>
+	const fingerprint = async (build: string) =>
 		Promise.all(
 			[entry, asset].map(async (name) => {
-				const { ino, mtimeNs } = await stat(
-					join(root, freight.slice(7), name),
-					{ bigint: true },
-				);
+				const { ino, mtimeNs } = await stat(join(root, build.slice(7), name), {
+					bigint: true,
+				});
 				return { ino, mtimeNs };
 			}),
 		);
-	await allow(before.freightId);
+	await allow(before.buildId);
 	const first = await runCdDeploySubcommand(
 		runtime.host,
-		["promote", before.freightId],
+		["promote", before.buildId],
 		flags,
 	);
 	expect(first.ok, first.message).toBe(true);
-	await advance(before.freightId);
+	await advance(before.buildId);
 	await qualify(before);
-	const retained = await fingerprint(before.freightId);
-	const proposal = await agentCommand(["promote", after.freightId], { camp });
+	const retained = await fingerprint(before.buildId);
+	const proposal = await agentCommand(["promote", after.buildId], { camp });
 	expect(proposal.code, proposal.message).toBe("HOBO_CD_PROMOTION_PROPOSED");
 	const { promotionId } = z
 		.object({ promotionId: z.string() })
@@ -269,28 +268,28 @@ it("serves only owner-approved prebuilt Freight through a managed Camp and resto
 		status: "refused",
 		code: "promotion-unauthorized",
 	});
-	expect((await runtime.cd.desired.current(camp))?.freightId).toBe(
-		before.freightId,
+	expect((await runtime.cd.desired.current(camp))?.buildId).toBe(
+		before.buildId,
 	);
 	await verify(before);
 	const result = await runCdDeploySubcommand(runtime.host, approval, {
 		format: "json",
 	});
 	expect(result.ok, result.message).toBe(true);
-	await advance(after.freightId);
+	await advance(after.buildId);
 	await reconcile(ReconcileStatus.BLOCKED);
-	await expect(
-		stat(join(root, after.freightId.slice(7))),
-	).rejects.toMatchObject({ code: "ENOENT" });
+	await expect(stat(join(root, after.buildId.slice(7)))).rejects.toMatchObject({
+		code: "ENOENT",
+	});
 	await verify(before);
-	await allow(before.freightId, after.freightId);
+	await allow(before.buildId, after.buildId);
 	await qualify(after);
-	const frozen = await fingerprint(after.freightId);
+	const frozen = await fingerprint(after.buildId);
 	const current = await runtime.cd.desired.current(camp);
 	await runtime.close();
 	runtime = await open();
 	expect(
-		await agentCommand(["promote", after.freightId], { camp }),
+		await agentCommand(["promote", after.buildId], { camp }),
 	).toMatchObject({
 		ok: true,
 		data: { promotion: { promotionId } },
@@ -299,12 +298,12 @@ it("serves only owner-approved prebuilt Freight through a managed Camp and resto
 	expect((await runtime.cd.desired.current(camp))?.setId).toBe(current?.setId);
 	await reconcile();
 	await verify(after);
-	expect(await fingerprint(after.freightId)).toEqual(frozen);
-	const damaged = join(root, after.freightId.slice(7), asset);
+	expect(await fingerprint(after.buildId)).toEqual(frozen);
+	const damaged = join(root, after.buildId.slice(7), asset);
 	await rm(damaged);
 	const mismatch = Buffer.from([0, 255, 1, 0, 128]);
 	await writeFile(damaged, mismatch, { mode: 0o400 });
-	expect(await digest(after.freightId, asset)).toBe(sha256Digest(mismatch));
+	expect(await digest(after.buildId, asset)).toBe(sha256Digest(mismatch));
 	const drift = await reconcile(ReconcileStatus.BLOCKED);
 	expect(drift.resources).toEqual([]);
 	const restore = await runCdDeploySubcommand(runtime.host, ["rollback"], {
@@ -314,9 +313,9 @@ it("serves only owner-approved prebuilt Freight through a managed Camp and resto
 	expect(restore.ok, restore.message).toBe(true);
 	await reconcile();
 	await verify(before);
-	expect(await fingerprint(before.freightId)).toEqual(retained);
-	expect((await runtime.cd.desired.current(camp))?.freightId).toBe(
-		before.freightId,
+	expect(await fingerprint(before.buildId)).toEqual(retained);
+	expect((await runtime.cd.desired.current(camp))?.buildId).toBe(
+		before.buildId,
 	);
 	expect(spawned()).toBe(0);
 });

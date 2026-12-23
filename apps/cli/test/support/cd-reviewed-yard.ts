@@ -183,7 +183,7 @@ export function reviewedYardClient(
 					receipt = next;
 					return next;
 				},
-				async ready(campId: string, memberKey: string, freightId: string) {
+				async ready(campId: string, memberKey: string, buildId: string) {
 					const id = receipt?.evidenceRefs[1];
 					if (!id) return unavailable();
 					const read = await runCdReleaseCommand(
@@ -213,14 +213,14 @@ export function reviewedYardClient(
 									.optional(),
 								desired: z.tuple([step]),
 								bindings: z.array(
-									z.object({ key: z.string(), freightId: z.string() }),
+									z.object({ key: z.string(), buildId: z.string() }),
 								),
 							}),
 						})
 						.parse(parseJsonObject(read.stdout)).value;
 					if (
 						!view.bindings.some(
-							(b) => b.key === memberKey && b.freightId === freightId,
+							(b) => b.key === memberKey && b.buildId === buildId,
 						)
 					)
 						return unavailable();

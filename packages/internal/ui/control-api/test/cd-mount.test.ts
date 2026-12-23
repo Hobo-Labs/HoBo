@@ -118,7 +118,7 @@ describe("control-api /v1/cd/ mount", () => {
 			status: 200,
 			headers: { "content-type": "text/event-stream; charset=utf-8" },
 			body: (async function* () {
-				yield encoder.encode("id: 1\nevent: freight.Recorded\ndata: {}\n\n");
+				yield encoder.encode("id: 1\nevent: build.Recorded\ndata: {}\n\n");
 				await new Promise((r) => setTimeout(r, 10));
 				yield encoder.encode("event: end\ndata: {}\n\n");
 			})(),
@@ -129,7 +129,7 @@ describe("control-api /v1/cd/ mount", () => {
 		});
 		expect(res.headers.get("content-type")).toMatch(/text\/event-stream/);
 		const body = await res.text();
-		expect(body).toContain("event: freight.Recorded");
+		expect(body).toContain("event: build.Recorded");
 		expect(body).toContain("event: end");
 	});
 

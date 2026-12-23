@@ -37,14 +37,14 @@ export type MachineTarget = z.infer<typeof machineTarget>;
 export type MachineRelease = Readonly<{
 	app: ApplicationBundle;
 	owner: string;
-	freight: string;
+	build: string;
 	fence: bigint;
 	write: boolean;
 	signal: AbortSignal;
 }>;
 export type MachineAuthority = Readonly<{
 	current(): Promise<boolean>;
-	restore(freight: string): Promise<boolean>;
+	restore(build: string): Promise<boolean>;
 	checkpoint?(
 		phase: "before-switch" | "after-switch" | "during-health",
 	): Promise<void>;
@@ -53,11 +53,7 @@ export type MachineAuthority = Readonly<{
 export async function checkMachine(
 	target: MachineTarget,
 	spec: ApplicationSpec,
-	{
-		owner,
-		freight,
-		fence,
-	}: Pick<MachineRelease, "owner" | "freight" | "fence">,
+	{ owner, build, fence }: Pick<MachineRelease, "owner" | "build" | "fence">,
 	services: MachineServices,
 	enrolled: boolean,
 ) {
@@ -65,7 +61,7 @@ export async function checkMachine(
 	const { root, service } = target;
 	if (
 		!owner ||
-		!digest.safeParse(freight).success ||
+		!digest.safeParse(build).success ||
 		fence < 1n ||
 		(platform !== "portable" && platform !== process.platform) ||
 		(arch !== "universal" && arch !== process.arch) ||
@@ -90,9 +86,9 @@ export async function installMachine(
 	authority?: MachineAuthority,
 ) {
 	const target = machineTarget.parse(raw);
-	const { app, freight, fence, owner, write, signal } = release;
+	const { app, build, fence, owner, write, signal } = release;
 	const { root, service } = target;
-	const next = machinePointer(root, freight, app);
+	const next = machinePointer(root, build, app);
 	const guard = async () => {
 		signal.throwIfAborted();
 		if (authority && !(await authority.current()))
@@ -113,7 +109,7 @@ export async function installMachine(
 		await guard();
 		if (prior) {
 			await intact(root, prior);
-			if (authority && !(await authority.restore(prior.freight)))
+			if (authority && !(await authority.restore(prior.build)))
 				throw new Error("Recovery approval unavailable.");
 		}
 		const restoring = {
@@ -125,7 +121,7 @@ export async function installMachine(
 		await persist(restoring);
 		if (service) {
 			await guard();
-			if (prior) await startService(service, prior.freight, signal, services);
+			if (prior) await startService(service, prior.build, signal, services);
 			else await services.change(service.name, "stop");
 		}
 		await persist({ ...restoring, recovery: undefined });
@@ -148,22 +144,21 @@ export async function installMachine(
 		if (previous.recovery !== undefined) {
 			if (!write) return false;
 			await restore(previous, previous.recovery);
-			return previous.recovery?.freight === freight;
+			return previous.recovery?.build === build;
 		}
 		const active =
-			previous.active?.freight === freight &&
-			previous.active.entry === next.entry;
+			previous.active?.build === build && previous.active.entry === next.entry;
 		if (active) await intact(root, next);
 		const ready =
 			active &&
-			(!service || (await services.healthy(service.port, freight, signal)));
+			(!service || (await services.healthy(service.port, build, signal)));
 		if (!write) return ready;
 		await guard();
 		const retained: State = {
 			...previous,
 			fence: String(fence),
 			active: active ? next : previous.active,
-			installed: [...new Set([...(previous.installed ?? []), freight])],
+			installed: [...new Set([...(previous.installed ?? []), build])],
 		};
 		if (ready) {
 			await finish(
@@ -189,7 +184,7 @@ export async function installMachine(
 		try {
 			if (service) {
 				await guard();
-				await startService(service, freight, signal, services, async () => {
+				await startService(service, build, signal, services, async () => {
 					interrupted = true;
 					await authority?.checkpoint?.("during-health");
 					interrupted = false;

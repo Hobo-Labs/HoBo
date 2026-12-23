@@ -1,12 +1,3 @@
-// CUE constraints for every protobuf type in provider_github.proto, over the
-// JSON (camelCase) spellings the realizer actually exchanges.
-//
-// The invariants written down here are the ones the realizer's correctness
-// rests on: Freight addressed by digest only, tree paths that cannot escape
-// the tree or touch .git, mode-specific desired keys that cannot be mixed,
-// and outputs that claim readiness only when the published content was
-// observed equal to the Freight and its Pages build finished, or the live
-// github-pages deployment was observed to serve the Freight's tree id.
 
 package provider_github
 

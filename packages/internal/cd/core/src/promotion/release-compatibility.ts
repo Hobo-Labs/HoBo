@@ -4,9 +4,9 @@ import {
 	EMBEDDED_ACCESS_CREDENTIAL,
 } from "@hobo/secrets-locators/credential-patterns";
 import { sha256Digest } from "../artifacts/digest.js";
-import { canonicalJson } from "../freight/canonical.js";
-import { isJsonString, jsonOf } from "../freight/json.js";
-import { refuse } from "../freight/reasons.js";
+import { canonicalJson } from "../builds/canonical.js";
+import { isJsonString, jsonOf } from "../builds/json.js";
+import { refuse } from "../builds/reasons.js";
 import type { CdContext, Digest, Outcome } from "../ports.js";
 import { parseSemver } from "../sources/selection.js";
 import {

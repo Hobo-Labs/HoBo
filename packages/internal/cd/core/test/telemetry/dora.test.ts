@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FreightSubject } from "../../src/_generated/cd_pb.js";
+import { BuildSubject } from "../../src/_generated/cd_pb.js";
 import type { CampId } from "../../src/ports.js";
 import {
 	computeDora,
@@ -25,7 +25,7 @@ import {
 	desiredSet,
 	type Journal,
 	promoted,
-	recordFreight,
+	recordBuild,
 	requestPromotion,
 	rolledBack,
 } from "./journal.js";
@@ -52,12 +52,12 @@ async function fixture(): Promise<Journal> {
 	const promote = async (
 		atMs: number,
 		promotionId: string,
-		freightId: string,
+		buildId: string,
 		campId: string,
 	) => {
 		const p = {
 			promotionId,
-			freightId,
+			buildId,
 			targets: [campId],
 			pipeline: "web",
 			node: campId,
@@ -65,11 +65,11 @@ async function fixture(): Promise<Journal> {
 		await requestPromotion(j, atMs - MINUTE, p);
 		await promoted(j, atMs, p, campId);
 	};
-	await recordFreight(j, T0 - 10 * DAY, "sha256:f0");
+	await recordBuild(j, T0 - 10 * DAY, "sha256:f0");
 	await promote(T0 - DAY, "p0", "sha256:f0", "prod-1");
-	await recordFreight(j, T0, "sha256:f1");
+	await recordBuild(j, T0, "sha256:f1");
 	await promote(T0 + 2 * HOUR, "p1", "sha256:f1", "prod-1");
-	await recordFreight(j, T0 + DAY, "sha256:f2");
+	await recordBuild(j, T0 + DAY, "sha256:f2");
 	await promote(T0 + DAY + 3 * HOUR, "p2", "sha256:f2", "prod-1");
 	await rolledBack(
 		j,
@@ -78,7 +78,7 @@ async function fixture(): Promise<Journal> {
 		"sha256:f1",
 		"prod-1",
 	);
-	await recordFreight(j, T0 + 2 * DAY, "sha256:f3");
+	await recordBuild(j, T0 + 2 * DAY, "sha256:f3");
 	await promote(T0 + 2 * DAY + 5 * HOUR, "p3", "sha256:f3", "prod-1");
 	await promote(T0 + 2 * DAY + 6 * HOUR, "p4", "sha256:f3", "prod-2");
 	await rolledBack(
@@ -88,13 +88,13 @@ async function fixture(): Promise<Journal> {
 		"sha256:f2",
 		"prod-2",
 	);
-	await recordFreight(j, T0 + 3 * DAY, "sha256:f4");
+	await recordBuild(j, T0 + 3 * DAY, "sha256:f4");
 	await promote(T0 + 3 * DAY + 12 * HOUR, "p5", "sha256:f4", "prod-2");
 	const rail = {
 		promotionId: "r1",
-		freightId: "sha256:rail",
+		buildId: "sha256:rail",
 		targets: ["staging"],
-		subject: FreightSubject.RAIL,
+		subject: BuildSubject.RAIL,
 	};
 	await requestPromotion(j, T0 + 4 * DAY - MINUTE, rail);
 	await promoted(j, T0 + 4 * DAY, rail, "staging");
@@ -224,8 +224,8 @@ describe("DORA four keys", () => {
 	it("the pure definition matches the same hand-computed numbers", () => {
 		const facts = {
 			deployments: [
-				{ promotionId: "a", campId: "c", freightId: "f1", atMs: 2 * HOUR },
-				{ promotionId: "b", campId: "c", freightId: "f2", atMs: 5 * HOUR },
+				{ promotionId: "a", campId: "c", buildId: "f1", atMs: 2 * HOUR },
+				{ promotionId: "b", campId: "c", buildId: "f2", atMs: 5 * HOUR },
 			],
 			rollbacks: [{ campId: "c", atMs: 6 * HOUR }],
 			recordedAtMs: new Map([

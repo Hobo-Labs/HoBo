@@ -29,7 +29,7 @@ export type DeliveryRecordsAssertion =
 
 // Numeric values of cd.proto enums this suite reads.
 export const CD_POLICY_MODE = Object.freeze({ INFORM: 1, ENFORCE: 2 } as const);
-export const CD_FREIGHT_SUBJECT = Object.freeze({
+export const CD_BUILD_SUBJECT = Object.freeze({
 	BINDLE: 1,
 	RAIL: 2,
 } as const);
@@ -164,11 +164,11 @@ export async function runDeliveryRecordsConformance(
 						check(
 							sources.has(source),
 							`${pipeline.name}/${node.name} reads unknown source ${source}`,
-							"define the Freight source in the same module",
+							"define the build source in the same module",
 						);
 					check(
 						node.fromSources.length + node.fromNodes.length > 0,
-						`${pipeline.name}/${node.name} has no Freight input`,
+						`${pipeline.name}/${node.name} has no build input`,
 						"read from a source or an upstream node",
 					);
 				}
@@ -196,7 +196,7 @@ export async function runDeliveryRecordsConformance(
 			},
 			enforceFollowsInform: async () => {
 				for (const { pipeline, node } of nodesOf(module)) {
-					if (pipeline.subject !== CD_FREIGHT_SUBJECT.RAIL) {
+					if (pipeline.subject !== CD_BUILD_SUBJECT.RAIL) {
 						check(
 							node.policyMode === 0,
 							`${pipeline.name}/${node.name} sets policy_mode on a Bindle pipeline`,

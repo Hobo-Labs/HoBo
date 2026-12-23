@@ -8,20 +8,29 @@ import { describe, expect, it } from "vitest";
 import {
 	AbortStageVerification,
 	ApprovalExpiryInvalid,
+	ApproveBuildForStage,
 	ApproveDeliveryRun,
-	ApproveFreightForStage,
 	ApproverId,
 	AutoPromotionHeld,
 	BranchName,
+	BuildAlias,
+	BuildAliasUpdated,
+	BuildAlreadyYanked,
+	BuildDigest,
+	BuildManuallyApproved,
+	BuildNotEligibleForStage,
+	BuildQualifiedInStage,
+	BuildRecorded,
+	BuildYanked,
 	CampTargetId,
+	CdBuild,
+	type CdBuildCatalogState,
+	CdBuildCatalogView,
 	CdCampRealizer,
 	CdDeliveryFlow,
 	CdDeliveryRun,
 	type CdDeliveryRunStatusState,
 	CdDeliveryRunStatusView,
-	CdFreight,
-	type CdFreightCatalogState,
-	CdFreightCatalogView,
 	CdPromotionId,
 	CdRelease,
 	CdReleaseHandlers,
@@ -47,15 +56,6 @@ import {
 	DeliveryRunVerified,
 	EpochMs,
 	ExecuteCdDeliveryFlow,
-	FreightAlias,
-	FreightAliasUpdated,
-	FreightAlreadyYanked,
-	FreightDigest,
-	FreightManuallyApproved,
-	FreightNotEligibleForStage,
-	FreightQualifiedInStage,
-	FreightRecorded,
-	FreightYanked,
 	InvalidStageConfiguration,
 	NonEmptyReason,
 	NonNegativeCount,
@@ -65,11 +65,11 @@ import {
 	PullRequestResolvedSignal,
 	PullRequestUrl,
 	RealizationRef,
-	RecordFreight,
+	RecordBuild,
 	RequestStagePromotion,
-	ReverifyStageFreight,
+	ReverifyStageBuild,
 	RevisionRef,
-	SetFreightAlias,
+	SetBuildAlias,
 	SoakMs,
 	SoakTimeNotElapsed,
 	StageAutoPromotionHoldCleared,
@@ -86,7 +86,7 @@ import {
 	UniqueStageList,
 	UnknownOriginSlot,
 	WarehouseId,
-	YankFreight,
+	YankBuild,
 } from "../src/domain/cd/index.js";
 
 const story = Story.make(CdRelease, {
@@ -111,7 +111,7 @@ function runDeliveryFlowConformance(
 						deliveryRunId: DeliveryRunId.make("run-conf-1"),
 						stageId: StageId.make("stage-dev"),
 						campId: CampTargetId.make("camp-dev"),
-						freightDigest: FreightDigest.make("sha256:conf-v1"),
+						buildDigest: BuildDigest.make("sha256:conf-v1"),
 						flowKind: "gitops-pull",
 						flowTarget: DeliveryFlowTarget.make("gitops-engine"),
 						previousRevision: null,
@@ -156,18 +156,18 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 
 	it("enforces branded Kargo and pull-flow domain types and discriminated views at compile time and schema boundaries", () => {
 		const checkCompileTimeConstraints = (
-			freightView: CdFreightCatalogState,
+			buildView: CdBuildCatalogState,
 			stageView: CdStageStatusState,
 			runView: CdDeliveryRunStatusState,
 		) => {
 			// @ts-expect-error raw string is not a branded StageId
 			const badStage: StageId = "prod";
-			// @ts-expect-error raw string is not a branded FreightAlias
-			const badAlias: FreightAlias = "calm-otter";
+			// @ts-expect-error
+			const badAlias: BuildAlias = "calm-otter";
 			// @ts-expect-error raw string is not a branded PullRequestUrl
 			const badPrUrl: PullRequestUrl = "https://example.test/pr/1";
-			// @ts-expect-error alias does not exist on unnarrowed CdFreightCatalogState
-			const unnarrowedAlias = freightView.alias;
+			// @ts-expect-error
+			const unnarrowedAlias = buildView.alias;
 			// @ts-expect-error activeRunId does not exist on unnarrowed CdStageStatusState
 			const unnarrowedRun = stageView.activeRunId;
 			// @ts-expect-error prUrl does not exist on unnarrowed CdDeliveryRunStatusState
@@ -184,7 +184,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 		expect(checkCompileTimeConstraints).toBeTypeOf("function");
 
 		expect(
-			Exit.isFailure(Schema.decodeUnknownExit(FreightAlias)("INVALID_ALIAS")),
+			Exit.isFailure(Schema.decodeUnknownExit(BuildAlias)("INVALID_ALIAS")),
 		).toBe(true);
 		expect(
 			Exit.isFailure(Schema.decodeUnknownExit(PullRequestUrl)("http://no-tls")),
@@ -199,12 +199,12 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 		).toBe(true);
 	});
 
-	it("manages Freight warehouse origin, alias updates, expiring manual approvals, and yanking", async () => {
-		const digest = FreightDigest.make("sha256:freight-bundle-1");
-		const freight = CdFreight.ref(digest);
+	it("manages builds warehouse origin, alias updates, expiring manual approvals, and yanking", async () => {
+		const digest = BuildDigest.make("sha256:build-bundle-1");
+		const build = CdBuild.ref(digest);
 		const warehouseId = WarehouseId.make("wh-core-api");
-		const initialAlias = FreightAlias.make("amber-badger");
-		const customAlias = FreightAlias.make("release-2026-11");
+		const initialAlias = BuildAlias.make("amber-badger");
+		const customAlias = BuildAlias.make("release-2026-11");
 		const prodStage = StageId.make("prod");
 		const approver = ApproverId.make("sre-lead");
 		const t0 = EpochMs.make(1_700_000_000_000);
@@ -219,8 +219,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 		await Effect.runPromise(
 			story(
 				Story.when(
-					new RecordFreight({
-						aggregateId: freight.id,
+					new RecordBuild({
+						aggregateId: build.id,
 						warehouseId,
 						alias: initialAlias,
 						artifacts: [artifact],
@@ -228,8 +228,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.then(
-					freight,
-					new FreightRecorded({
+					build,
+					new BuildRecorded({
 						warehouseId,
 						alias: initialAlias,
 						artifacts: [artifact],
@@ -237,18 +237,18 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					new SetFreightAlias({ aggregateId: freight.id, alias: customAlias }),
+					new SetBuildAlias({ aggregateId: build.id, alias: customAlias }),
 				),
 				Story.then(
-					freight,
-					new FreightAliasUpdated({
+					build,
+					new BuildAliasUpdated({
 						previousAlias: initialAlias,
 						alias: customAlias,
 					}),
 				),
 				Story.when(
-					new ApproveFreightForStage({
-						aggregateId: freight.id,
+					new ApproveBuildForStage({
+						aggregateId: build.id,
 						stageId: prodStage,
 						approver,
 						reason: NonEmptyReason.make("bad-window"),
@@ -260,8 +260,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new ApprovalExpiryInvalid({ approvedAtMs: t1, expiresAtMs: t0 }),
 				),
 				Story.when(
-					new ApproveFreightForStage({
-						aggregateId: freight.id,
+					new ApproveBuildForStage({
+						aggregateId: build.id,
 						stageId: prodStage,
 						approver,
 						reason: NonEmptyReason.make("hotfix-cve-2026"),
@@ -270,8 +270,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.then(
-					freight,
-					new FreightManuallyApproved({
+					build,
+					new BuildManuallyApproved({
 						stageId: prodStage,
 						approver,
 						reason: NonEmptyReason.make("hotfix-cve-2026"),
@@ -280,31 +280,31 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					new YankFreight({
-						aggregateId: freight.id,
+					new YankBuild({
+						aggregateId: build.id,
 						reason: NonEmptyReason.make("regression-found"),
 						yankedAtMs: t1,
 					}),
 				),
 				Story.then(
-					freight,
-					new FreightYanked({
+					build,
+					new BuildYanked({
 						reason: NonEmptyReason.make("regression-found"),
 						yankedAtMs: t1,
 					}),
 				),
 				Story.when(
-					new SetFreightAlias({
-						aggregateId: freight.id,
-						alias: FreightAlias.make("too-late"),
+					new SetBuildAlias({
+						aggregateId: build.id,
+						alias: BuildAlias.make("too-late"),
 					}),
 				),
 				Story.rejected(
-					new FreightAlreadyYanked({
+					new BuildAlreadyYanked({
 						reason: NonEmptyReason.make("regression-found"),
 					}),
 				),
-				Story.view(CdFreightCatalogView, freight, {
+				Story.view(CdBuildCatalogView, build, {
 					_tag: "Yanked",
 					warehouseId,
 					alias: customAlias,
@@ -321,11 +321,11 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 		const soakMs = SoakMs.make(300_000);
 		const afterSoakMs = EpochMs.make(clockMs + soakMs);
 		const warehouseId = WarehouseId.make("wh-app");
-		const digest = FreightDigest.make("sha256:app-v2");
-		const alias = FreightAlias.make("swift-heron");
+		const digest = BuildDigest.make("sha256:app-v2");
+		const alias = BuildAlias.make("swift-heron");
 		const devStage = CdStage.ref(StageId.make("dev"));
 		const prodStage = CdStage.ref(StageId.make("prod"));
-		const freight = CdFreight.ref(digest);
+		const build = CdBuild.ref(digest);
 		const devRun = CdDeliveryRun.ref(DeliveryRunId.make("run-dev-1"));
 		const prodRun = CdDeliveryRun.ref(DeliveryRunId.make("run-prod-1"));
 		const devCamp = CampTargetId.make("camp-dev");
@@ -375,8 +375,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 			story(
 				Story.clock(clockIso),
 				Story.given(
-					freight,
-					new FreightRecorded({
+					build,
+					new BuildRecorded({
 						warehouseId,
 						alias,
 						artifacts: [
@@ -422,15 +422,15 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: prodStage.id,
 						deliveryRunId: prodRun.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
 					}),
 				),
 				Story.rejected(
-					new FreightNotEligibleForStage({
-						freightDigest: digest,
+					new BuildNotEligibleForStage({
+						buildDigest: digest,
 						reason: NonEmptyReason.make(
 							"upstream-qualification-insufficient:0/1",
 						),
@@ -440,7 +440,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: devStage.id,
 						deliveryRunId: devRun.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -450,8 +450,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					devStage,
 					new StagePromotionStarted({
 						deliveryRunId: devRun.id,
-						freightDigest: digest,
-						previousFreightDigest: null,
+						buildDigest: digest,
+						previousBuildDigest: null,
 						previousRevision: null,
 						campId: devCamp,
 						deliveryFlow: "gitops-pull",
@@ -467,7 +467,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new DeliveryRunStarted({
 						stageId: devStage.id,
 						campId: devCamp,
-						freightDigest: digest,
+						buildDigest: digest,
 						previousRevision: null,
 						flowKind: "gitops-pull",
 						flowTarget,
@@ -481,7 +481,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					deliveryRunId: devRun.id,
 					stageId: devStage.id,
 					campId: devCamp,
-					freightDigest: digest,
+					buildDigest: digest,
 					flowKind: "gitops-pull",
 					flowTarget,
 					previousRevision: null,
@@ -524,15 +524,15 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 					new DeliveryRunCompleted({
 						stageId: devStage.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						appliedRevision: devRev,
 						qualifiedAtMs: clockMs,
 						summary: NonEmptyReason.make("pull-engine-synced-and-healthy"),
 					}),
 				),
 				Story.then(
-					freight,
-					new FreightQualifiedInStage({
+					build,
+					new BuildQualifiedInStage({
 						stageId: devStage.id,
 						deliveryRunId: devRun.id,
 						qualifiedAtMs: clockMs,
@@ -543,11 +543,11 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					devStage,
 					new StageEnteredVerifying({
 						deliveryRunId: devRun.id,
-						freightDigest: digest,
+						buildDigest: digest,
 					}),
 					new StagePromotionCompleted({
 						deliveryRunId: devRun.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						appliedRevision: devRev,
 						qualifiedAtMs: clockMs,
 						summary: NonEmptyReason.make("pull-engine-synced-and-healthy"),
@@ -557,7 +557,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: prodStage.id,
 						deliveryRunId: prodRun.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						nowMs: EpochMs.make(clockMs + 60_000),
 						upstreamQualifications: [
 							{ stageId: devStage.id, qualifiedAtMs: clockMs },
@@ -567,7 +567,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 				),
 				Story.rejected(
 					new SoakTimeNotElapsed({
-						freightDigest: digest,
+						buildDigest: digest,
 						earliestEligibleAtMs: afterSoakMs,
 						nowMs: EpochMs.make(clockMs + 60_000),
 					}),
@@ -577,7 +577,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: prodStage.id,
 						deliveryRunId: prodRun.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						nowMs: afterSoakMs,
 						upstreamQualifications: [
 							{ stageId: devStage.id, qualifiedAtMs: clockMs },
@@ -589,8 +589,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					prodStage,
 					new StagePromotionStarted({
 						deliveryRunId: prodRun.id,
-						freightDigest: digest,
-						previousFreightDigest: null,
+						buildDigest: digest,
+						previousBuildDigest: null,
 						previousRevision: null,
 						campId: prodCamp,
 						deliveryFlow: "gitops-pr-pull",
@@ -606,7 +606,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new DeliveryRunStarted({
 						stageId: prodStage.id,
 						campId: prodCamp,
-						freightDigest: digest,
+						buildDigest: digest,
 						previousRevision: null,
 						flowKind: "gitops-pr-pull",
 						flowTarget,
@@ -620,7 +620,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					_tag: "PendingApproval",
 					stageId: prodStage.id,
 					campId: prodCamp,
-					freightDigest: digest,
+					buildDigest: digest,
 					flowKind: "gitops-pr-pull",
 					flowTarget,
 				}),
@@ -636,7 +636,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 						approver: ApproverId.make("release-mgr"),
 						stageId: prodStage.id,
 						campId: prodCamp,
-						freightDigest: digest,
+						buildDigest: digest,
 						previousRevision: null,
 						flowKind: "gitops-pr-pull",
 						flowTarget,
@@ -649,7 +649,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					deliveryRunId: prodRun.id,
 					stageId: prodStage.id,
 					campId: prodCamp,
-					freightDigest: digest,
+					buildDigest: digest,
 					flowKind: "gitops-pr-pull",
 					flowTarget,
 					previousRevision: null,
@@ -691,7 +691,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					_tag: "AwaitingPullRequest",
 					stageId: prodStage.id,
 					campId: prodCamp,
-					freightDigest: digest,
+					buildDigest: digest,
 					flowKind: "gitops-pr-pull",
 					flowTarget,
 					prId,
@@ -737,7 +737,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					_tag: "AwaitingConvergence",
 					stageId: prodStage.id,
 					campId: prodCamp,
-					freightDigest: digest,
+					buildDigest: digest,
 					flowKind: "gitops-pr-pull",
 					flowTarget,
 					targetRevision: mergeRev,
@@ -765,7 +765,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					prodStage,
 					new StageEnteredVerifying({
 						deliveryRunId: prodRun.id,
-						freightDigest: digest,
+						buildDigest: digest,
 					}),
 				),
 				Story.call(CdVerificationGate.evaluate, {
@@ -787,15 +787,15 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 					new DeliveryRunCompleted({
 						stageId: prodStage.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						appliedRevision: mergeRev,
 						qualifiedAtMs: afterSoakMs,
 						summary: NonEmptyReason.make("prod-slo-green"),
 					}),
 				),
 				Story.then(
-					freight,
-					new FreightQualifiedInStage({
+					build,
+					new BuildQualifiedInStage({
 						stageId: prodStage.id,
 						deliveryRunId: prodRun.id,
 						qualifiedAtMs: afterSoakMs,
@@ -806,7 +806,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					prodStage,
 					new StagePromotionCompleted({
 						deliveryRunId: prodRun.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						appliedRevision: mergeRev,
 						qualifiedAtMs: afterSoakMs,
 						summary: NonEmptyReason.make("prod-slo-green"),
@@ -816,7 +816,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					_tag: "Completed",
 					stageId: prodStage.id,
 					campId: prodCamp,
-					freightDigest: digest,
+					buildDigest: digest,
 					flowKind: "gitops-pr-pull",
 					flowTarget,
 					appliedRevision: mergeRev,
@@ -826,7 +826,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 				Story.view(CdStageStatusView, prodStage, {
 					_tag: "Idle",
 					config: prodConfig,
-					currentFreightDigest: digest,
+					currentBuildDigest: digest,
 					currentVerified: true,
 					lastVerifiedAtMs: afterSoakMs,
 				}),
@@ -840,7 +840,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 		const stage = CdStage.ref(StageId.make("staging"));
 		const campId = CampTargetId.make("camp-staging");
 		const flowTarget = DeliveryFlowTarget.make("gitops-pull-primary");
-		const digest = FreightDigest.make("sha256:app-v3");
+		const digest = BuildDigest.make("sha256:app-v3");
 		const prClosedRun = CdDeliveryRun.ref(DeliveryRunId.make("run-pr-closed"));
 		const degradedRun = CdDeliveryRun.ref(DeliveryRunId.make("run-degraded"));
 		const targetRef = NonEmptyReason.make("gitops:org/repo@staging");
@@ -876,7 +876,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: stage.id,
 						deliveryRunId: prClosedRun.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -886,8 +886,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StagePromotionStarted({
 						deliveryRunId: prClosedRun.id,
-						freightDigest: digest,
-						previousFreightDigest: null,
+						buildDigest: digest,
+						previousBuildDigest: null,
 						previousRevision: null,
 						campId,
 						deliveryFlow: "gitops-pr-pull",
@@ -903,7 +903,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new DeliveryRunStarted({
 						stageId: stage.id,
 						campId,
-						freightDigest: digest,
+						buildDigest: digest,
 						previousRevision: null,
 						flowKind: "gitops-pr-pull",
 						flowTarget,
@@ -917,7 +917,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					deliveryRunId: prClosedRun.id,
 					stageId: stage.id,
 					campId,
-					freightDigest: digest,
+					buildDigest: digest,
 					flowKind: "gitops-pr-pull",
 					flowTarget,
 					previousRevision: null,
@@ -959,7 +959,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					prClosedRun,
 					new DeliveryRunFailed({
 						stageId: stage.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						reason: NonEmptyReason.make(
 							"pull-request-not-merged:pr-rejected-by-reviewer",
 						),
@@ -969,7 +969,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StagePromotionFailed({
 						deliveryRunId: prClosedRun.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						reason: NonEmptyReason.make(
 							"pull-request-not-merged:pr-rejected-by-reviewer",
 						),
@@ -979,7 +979,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: stage.id,
 						deliveryRunId: degradedRun.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -989,8 +989,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StagePromotionStarted({
 						deliveryRunId: degradedRun.id,
-						freightDigest: digest,
-						previousFreightDigest: null,
+						buildDigest: digest,
+						previousBuildDigest: null,
 						previousRevision: null,
 						campId,
 						deliveryFlow: "gitops-pr-pull",
@@ -1006,7 +1006,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new DeliveryRunStarted({
 						stageId: stage.id,
 						campId,
-						freightDigest: digest,
+						buildDigest: digest,
 						previousRevision: null,
 						flowKind: "gitops-pr-pull",
 						flowTarget,
@@ -1020,7 +1020,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					deliveryRunId: degradedRun.id,
 					stageId: stage.id,
 					campId,
-					freightDigest: digest,
+					buildDigest: digest,
 					flowKind: "gitops-pr-pull",
 					flowTarget,
 					previousRevision: null,
@@ -1070,7 +1070,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					degradedRun,
 					new DeliveryRunRolledBack({
 						stageId: stage.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						rollbackRevision: rollbackRev,
 						reason: NonEmptyReason.make(
 							"pull-convergence-degraded:crashloopbackoff",
@@ -1081,7 +1081,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StagePromotionFailed({
 						deliveryRunId: degradedRun.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						reason: NonEmptyReason.make(
 							"pull-convergence-degraded:crashloopbackoff",
 						),
@@ -1091,7 +1091,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					_tag: "RolledBack",
 					stageId: stage.id,
 					campId,
-					freightDigest: digest,
+					buildDigest: digest,
 					flowKind: "gitops-pr-pull",
 					flowTarget,
 					rollbackRevision: rollbackRev,
@@ -1103,15 +1103,15 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 		);
 	});
 
-	it("supersedes queued Freight while Stage is active and supports re-verification and abort", async () => {
+	it("supersedes queued builds while Stage is active and supports re-verification and abort", async () => {
 		const clockIso = "2026-11-24T02:00:00.000Z";
 		const clockMs = EpochMs.make(Date.parse(clockIso));
 		const stage = CdStage.ref(StageId.make("canary"));
 		const campId = CampTargetId.make("camp-canary");
 		const flowTarget = DeliveryFlowTarget.make("gitops-pull-primary");
-		const d1 = FreightDigest.make("sha256:f1");
-		const d2 = FreightDigest.make("sha256:f2");
-		const d3 = FreightDigest.make("sha256:f3");
+		const d1 = BuildDigest.make("sha256:f1");
+		const d2 = BuildDigest.make("sha256:f2");
+		const d3 = BuildDigest.make("sha256:f3");
 		const r1 = CdDeliveryRun.ref(DeliveryRunId.make("run-1"));
 		const r2 = DeliveryRunId.make("run-2");
 		const r3 = CdDeliveryRun.ref(DeliveryRunId.make("run-3"));
@@ -1143,7 +1143,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: stage.id,
 						deliveryRunId: r1.id,
-						freightDigest: d1,
+						buildDigest: d1,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -1153,8 +1153,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StagePromotionStarted({
 						deliveryRunId: r1.id,
-						freightDigest: d1,
-						previousFreightDigest: null,
+						buildDigest: d1,
+						previousBuildDigest: null,
 						previousRevision: null,
 						campId,
 						deliveryFlow: "gitops-pull",
@@ -1170,7 +1170,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new DeliveryRunStarted({
 						stageId: stage.id,
 						campId,
-						freightDigest: d1,
+						buildDigest: d1,
 						previousRevision: null,
 						flowKind: "gitops-pull",
 						flowTarget,
@@ -1184,7 +1184,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: stage.id,
 						deliveryRunId: r2,
-						freightDigest: d2,
+						buildDigest: d2,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -1194,7 +1194,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StagePromotionQueued({
 						deliveryRunId: r2,
-						freightDigest: d2,
+						buildDigest: d2,
 						requestedAtMs: clockMs,
 					}),
 				),
@@ -1202,7 +1202,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: stage.id,
 						deliveryRunId: r3.id,
-						freightDigest: d3,
+						buildDigest: d3,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -1212,13 +1212,13 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StagePromotionSuperseded({
 						supersededRunId: r2,
-						supersededFreightDigest: d2,
+						supersededBuildDigest: d2,
 						replacementRunId: r3.id,
-						replacementFreightDigest: d3,
+						replacementBuildDigest: d3,
 					}),
 					new StagePromotionQueued({
 						deliveryRunId: r3.id,
-						freightDigest: d3,
+						buildDigest: d3,
 						requestedAtMs: clockMs,
 					}),
 				),
@@ -1234,7 +1234,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 						approver: ApproverId.make("ops"),
 						stageId: stage.id,
 						campId,
-						freightDigest: d1,
+						buildDigest: d1,
 						previousRevision: null,
 						flowKind: "gitops-pull",
 						flowTarget,
@@ -1247,7 +1247,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					deliveryRunId: r1.id,
 					stageId: stage.id,
 					campId,
-					freightDigest: d1,
+					buildDigest: d1,
 					flowKind: "gitops-pull",
 					flowTarget,
 					previousRevision: null,
@@ -1290,7 +1290,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 					new DeliveryRunCompleted({
 						stageId: stage.id,
-						freightDigest: d1,
+						buildDigest: d1,
 						appliedRevision: rev1,
 						qualifiedAtMs: clockMs,
 						summary: NonEmptyReason.make("r1-healthy"),
@@ -1300,19 +1300,19 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StageEnteredVerifying({
 						deliveryRunId: r1.id,
-						freightDigest: d1,
+						buildDigest: d1,
 					}),
 					new StagePromotionCompleted({
 						deliveryRunId: r1.id,
-						freightDigest: d1,
+						buildDigest: d1,
 						appliedRevision: rev1,
 						qualifiedAtMs: clockMs,
 						summary: NonEmptyReason.make("r1-healthy"),
 					}),
 					new StagePromotionStarted({
 						deliveryRunId: r3.id,
-						freightDigest: d3,
-						previousFreightDigest: d1,
+						buildDigest: d3,
+						previousBuildDigest: d1,
 						previousRevision: rev1,
 						campId,
 						deliveryFlow: "gitops-pull",
@@ -1328,7 +1328,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new DeliveryRunStarted({
 						stageId: stage.id,
 						campId,
-						freightDigest: d3,
+						buildDigest: d3,
 						previousRevision: rev1,
 						flowKind: "gitops-pull",
 						flowTarget,
@@ -1342,7 +1342,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					_tag: "PendingApproval",
 					stageId: stage.id,
 					campId,
-					freightDigest: d3,
+					buildDigest: d3,
 					flowKind: "gitops-pull",
 					flowTarget,
 				}),
@@ -1358,7 +1358,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 						approver: ApproverId.make("ops"),
 						stageId: stage.id,
 						campId,
-						freightDigest: d3,
+						buildDigest: d3,
 						previousRevision: rev1,
 						flowKind: "gitops-pull",
 						flowTarget,
@@ -1371,7 +1371,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					deliveryRunId: r3.id,
 					stageId: stage.id,
 					campId,
-					freightDigest: d3,
+					buildDigest: d3,
 					flowKind: "gitops-pull",
 					flowTarget,
 					previousRevision: rev1,
@@ -1414,7 +1414,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 					new DeliveryRunCompleted({
 						stageId: stage.id,
-						freightDigest: d3,
+						buildDigest: d3,
 						appliedRevision: rev3,
 						qualifiedAtMs: clockMs,
 						summary: NonEmptyReason.make("r3-healthy"),
@@ -1424,18 +1424,18 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StageEnteredVerifying({
 						deliveryRunId: r3.id,
-						freightDigest: d3,
+						buildDigest: d3,
 					}),
 					new StagePromotionCompleted({
 						deliveryRunId: r3.id,
-						freightDigest: d3,
+						buildDigest: d3,
 						appliedRevision: rev3,
 						qualifiedAtMs: clockMs,
 						summary: NonEmptyReason.make("r3-healthy"),
 					}),
 				),
 				Story.when(
-					new ReverifyStageFreight({
+					new ReverifyStageBuild({
 						aggregateId: stage.id,
 						deliveryRunId: reverifyId,
 						nowMs: clockMs,
@@ -1445,7 +1445,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StageReverificationStarted({
 						deliveryRunId: reverifyId,
-						freightDigest: d3,
+						buildDigest: d3,
 						campId,
 						flowTarget,
 						startedAtMs: clockMs,
@@ -1455,8 +1455,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					_tag: "Verifying",
 					config: stageConfig,
 					activeRunId: reverifyId,
-					activeFreightDigest: d3,
-					currentFreightDigest: d3,
+					activeBuildDigest: d3,
+					currentBuildDigest: d3,
 					currentVerified: true,
 					lastVerifiedAtMs: clockMs,
 					pending: null,
@@ -1471,14 +1471,14 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StageVerificationAborted({
 						deliveryRunId: reverifyId,
-						freightDigest: d3,
+						buildDigest: d3,
 						reason: NonEmptyReason.make("operator-cancelled-reverify"),
 					}),
 				),
 				Story.view(CdStageStatusView, stage, {
 					_tag: "Idle",
 					config: stageConfig,
-					currentFreightDigest: d3,
+					currentBuildDigest: d3,
 					currentVerified: false,
 					lastVerifiedAtMs: clockMs,
 				}),
@@ -1557,7 +1557,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					deliveryRunId: DeliveryRunId.make("run-drift"),
 					stageId: StageId.make("dev"),
 					campId: CampTargetId.make("camp-drift"),
-					freightDigest: FreightDigest.make("sha256:drift"),
+					buildDigest: BuildDigest.make("sha256:drift"),
 					flowKind: "gitops-pull",
 					flowTarget: DeliveryFlowTarget.make("gitops-engine"),
 					previousRevision: null,
@@ -1576,8 +1576,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 		const campId = CampTargetId.make("camp-staging-holds");
 		const warehouseId = WarehouseId.make("wh-holds");
 		const flowTarget = DeliveryFlowTarget.make("argo-staging");
-		const olderDigest = FreightDigest.make("sha256:holds-v1");
-		const latestDigest = FreightDigest.make("sha256:holds-v2");
+		const olderDigest = BuildDigest.make("sha256:holds-v1");
+		const latestDigest = BuildDigest.make("sha256:holds-v2");
 		const pinRun = CdDeliveryRun.ref(DeliveryRunId.make("run-holds-pin"));
 		const blockedRun = CdDeliveryRun.ref(
 			DeliveryRunId.make("run-holds-blocked"),
@@ -1604,8 +1604,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 
 		interface DirectStartedFields {
 			deliveryRunId: DeliveryRunId;
-			freightDigest: FreightDigest;
-			previousFreightDigest: FreightDigest | null;
+			buildDigest: BuildDigest;
+			previousBuildDigest: BuildDigest | null;
 			previousRevision: RevisionRef | null;
 			campId: CampTargetId;
 			deliveryFlow: "gitops-pull";
@@ -1620,8 +1620,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 
 		const driveDirectSuccess = (input: {
 			readonly run: typeof pinRun;
-			readonly digest: FreightDigest;
-			readonly prevDigest: FreightDigest | null;
+			readonly digest: BuildDigest;
+			readonly prevDigest: BuildDigest | null;
 			readonly prevRev: RevisionRef | null;
 			readonly rev: RevisionRef;
 			readonly trigger?: "manual" | "auto";
@@ -1632,8 +1632,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 		}) => {
 			const startedFields: DirectStartedFields = {
 				deliveryRunId: input.run.id,
-				freightDigest: input.digest,
-				previousFreightDigest: input.prevDigest,
+				buildDigest: input.digest,
+				previousBuildDigest: input.prevDigest,
 				previousRevision: input.prevRev,
 				campId,
 				deliveryFlow: "gitops-pull",
@@ -1654,7 +1654,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new DeliveryRunStarted({
 						stageId: stage.id,
 						campId,
-						freightDigest: input.digest,
+						buildDigest: input.digest,
 						previousRevision: input.prevRev,
 						flowKind: "gitops-pull",
 						flowTarget,
@@ -1668,7 +1668,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					deliveryRunId: input.run.id,
 					stageId: stage.id,
 					campId,
-					freightDigest: input.digest,
+					buildDigest: input.digest,
 					flowKind: "gitops-pull",
 					flowTarget,
 					previousRevision: input.prevRev,
@@ -1715,15 +1715,15 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 					new DeliveryRunCompleted({
 						stageId: stage.id,
-						freightDigest: input.digest,
+						buildDigest: input.digest,
 						appliedRevision: input.rev,
 						qualifiedAtMs: clockMs,
 						summary,
 					}),
 				),
 				Story.then(
-					CdFreight.ref(input.digest),
-					new FreightQualifiedInStage({
+					CdBuild.ref(input.digest),
+					new BuildQualifiedInStage({
 						stageId: stage.id,
 						deliveryRunId: input.run.id,
 						qualifiedAtMs: clockMs,
@@ -1734,11 +1734,11 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StageEnteredVerifying({
 						deliveryRunId: input.run.id,
-						freightDigest: input.digest,
+						buildDigest: input.digest,
 					}),
 					new StagePromotionCompleted({
 						deliveryRunId: input.run.id,
-						freightDigest: input.digest,
+						buildDigest: input.digest,
 						appliedRevision: input.rev,
 						qualifiedAtMs: clockMs,
 						summary,
@@ -1751,10 +1751,10 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 		return Effect.runPromise(
 			story(
 				Story.given(
-					CdFreight.ref(olderDigest),
-					new FreightRecorded({
+					CdBuild.ref(olderDigest),
+					new BuildRecorded({
 						warehouseId,
-						alias: FreightAlias.make("holds-v1"),
+						alias: BuildAlias.make("holds-v1"),
 						artifacts: [
 							{
 								kind: "oci-image",
@@ -1767,10 +1767,10 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.given(
-					CdFreight.ref(latestDigest),
-					new FreightRecorded({
+					CdBuild.ref(latestDigest),
+					new BuildRecorded({
 						warehouseId,
-						alias: FreightAlias.make("holds-v2"),
+						alias: BuildAlias.make("holds-v2"),
 						artifacts: [
 							{
 								kind: "oci-image",
@@ -1787,7 +1787,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: stage.id,
 						deliveryRunId: pinRun.id,
-						freightDigest: olderDigest,
+						buildDigest: olderDigest,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -1804,22 +1804,22 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					isLatestCandidate: false,
 					holdEvent: new StageAutoPromotionHoldSet({
 						originSlot: DEFAULT_ORIGIN_SLOT,
-						freightDigest: olderDigest,
+						buildDigest: olderDigest,
 						deliveryRunId: pinRun.id,
 					}),
 				}),
 				Story.view(CdStageStatusView, stage, {
 					_tag: "Idle",
 					config,
-					currentFreightDigest: olderDigest,
+					currentBuildDigest: olderDigest,
 					currentVerified: true,
 					lastVerifiedAtMs: clockMs,
 					slots: [
 						{
 							slotId: DEFAULT_ORIGIN_SLOT,
-							currentFreightDigest: olderDigest,
+							currentBuildDigest: olderDigest,
 							autoPromotionHeld: true,
-							heldFreightDigest: olderDigest,
+							heldBuildDigest: olderDigest,
 							lastVerifiedAtMs: clockMs,
 						},
 					],
@@ -1828,7 +1828,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: stage.id,
 						deliveryRunId: blockedRun.id,
-						freightDigest: latestDigest,
+						buildDigest: latestDigest,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -1839,7 +1839,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 				Story.rejected(
 					new AutoPromotionHeld({
 						originSlot: DEFAULT_ORIGIN_SLOT,
-						heldFreightDigest: olderDigest,
+						heldBuildDigest: olderDigest,
 						reason: NonEmptyReason.make("auto-promotion-held-by-manual-pin"),
 					}),
 				),
@@ -1847,7 +1847,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: stage.id,
 						deliveryRunId: clearRun.id,
-						freightDigest: latestDigest,
+						buildDigest: latestDigest,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -1870,15 +1870,15 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 				Story.view(CdStageStatusView, stage, {
 					_tag: "Idle",
 					config,
-					currentFreightDigest: latestDigest,
+					currentBuildDigest: latestDigest,
 					currentVerified: true,
 					lastVerifiedAtMs: clockMs,
 					slots: [
 						{
 							slotId: DEFAULT_ORIGIN_SLOT,
-							currentFreightDigest: latestDigest,
+							currentBuildDigest: latestDigest,
 							autoPromotionHeld: false,
-							heldFreightDigest: null,
+							heldBuildDigest: null,
 							lastVerifiedAtMs: clockMs,
 						},
 					],
@@ -1887,7 +1887,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: stage.id,
 						deliveryRunId: autoRun.id,
-						freightDigest: latestDigest,
+						buildDigest: latestDigest,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -1906,15 +1906,15 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 				Story.view(CdStageStatusView, stage, {
 					_tag: "Idle",
 					config,
-					currentFreightDigest: latestDigest,
+					currentBuildDigest: latestDigest,
 					currentVerified: true,
 					lastVerifiedAtMs: clockMs,
 					slots: [
 						{
 							slotId: DEFAULT_ORIGIN_SLOT,
-							currentFreightDigest: latestDigest,
+							currentBuildDigest: latestDigest,
 							autoPromotionHeld: false,
-							heldFreightDigest: null,
+							heldBuildDigest: null,
 							lastVerifiedAtMs: clockMs,
 						},
 					],
@@ -1923,7 +1923,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 		);
 	});
 
-	it("tracks named multi-origin Freight slots with independent holds and rejects unknown slots", () => {
+	it("tracks named multi-origin builds slots with independent holds and rejects unknown slots", () => {
 		const clockMs = EpochMs.make(1_700_060_000_000);
 		const stage = CdStage.ref(StageId.make("multi-origin-prod"));
 		const campId = CampTargetId.make("camp-multi-origin");
@@ -1933,9 +1933,9 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 		const appWh = WarehouseId.make("wh-app");
 		const cfgWh = WarehouseId.make("wh-config");
 		const flowTarget = DeliveryFlowTarget.make("argo-multi");
-		const appOld = FreightDigest.make("sha256:slot-app-v1");
-		const appNew = FreightDigest.make("sha256:slot-app-v2");
-		const cfgNew = FreightDigest.make("sha256:slot-cfg-v1");
+		const appOld = BuildDigest.make("sha256:slot-app-v1");
+		const appNew = BuildDigest.make("sha256:slot-app-v2");
+		const cfgNew = BuildDigest.make("sha256:slot-cfg-v1");
 		const pinAppRun = CdDeliveryRun.ref(DeliveryRunId.make("run-slot-app-pin"));
 		const cfgAutoRun = CdDeliveryRun.ref(
 			DeliveryRunId.make("run-slot-cfg-auto"),
@@ -1981,10 +1981,10 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 		return Effect.runPromise(
 			story(
 				Story.given(
-					CdFreight.ref(appOld),
-					new FreightRecorded({
+					CdBuild.ref(appOld),
+					new BuildRecorded({
 						warehouseId: appWh,
-						alias: FreightAlias.make("app-v1"),
+						alias: BuildAlias.make("app-v1"),
 						artifacts: [
 							{
 								kind: "oci-image",
@@ -1997,10 +1997,10 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.given(
-					CdFreight.ref(cfgNew),
-					new FreightRecorded({
+					CdBuild.ref(cfgNew),
+					new BuildRecorded({
 						warehouseId: cfgWh,
-						alias: FreightAlias.make("cfg-v1"),
+						alias: BuildAlias.make("cfg-v1"),
 						artifacts: [
 							{
 								kind: "bindle-config",
@@ -2018,7 +2018,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: stage.id,
 						deliveryRunId: DeliveryRunId.make("run-slot-unknown"),
-						freightDigest: appOld,
+						buildDigest: appOld,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -2030,7 +2030,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: stage.id,
 						deliveryRunId: pinAppRun.id,
-						freightDigest: appOld,
+						buildDigest: appOld,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -2043,8 +2043,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StagePromotionStarted({
 						deliveryRunId: pinAppRun.id,
-						freightDigest: appOld,
-						previousFreightDigest: null,
+						buildDigest: appOld,
+						previousBuildDigest: null,
 						previousRevision: null,
 						campId,
 						deliveryFlow: "gitops-pull",
@@ -2062,7 +2062,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new DeliveryRunStarted({
 						stageId: stage.id,
 						campId,
-						freightDigest: appOld,
+						buildDigest: appOld,
 						previousRevision: null,
 						flowKind: "gitops-pull",
 						flowTarget,
@@ -2076,7 +2076,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					deliveryRunId: pinAppRun.id,
 					stageId: stage.id,
 					campId,
-					freightDigest: appOld,
+					buildDigest: appOld,
 					flowKind: "gitops-pull",
 					flowTarget,
 					previousRevision: null,
@@ -2126,15 +2126,15 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 					new DeliveryRunCompleted({
 						stageId: stage.id,
-						freightDigest: appOld,
+						buildDigest: appOld,
 						appliedRevision: RevisionRef.make("rev-slot-app-1"),
 						qualifiedAtMs: clockMs,
 						summary,
 					}),
 				),
 				Story.then(
-					CdFreight.ref(appOld),
-					new FreightQualifiedInStage({
+					CdBuild.ref(appOld),
+					new BuildQualifiedInStage({
 						stageId: stage.id,
 						deliveryRunId: pinAppRun.id,
 						qualifiedAtMs: clockMs,
@@ -2145,11 +2145,11 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StageEnteredVerifying({
 						deliveryRunId: pinAppRun.id,
-						freightDigest: appOld,
+						buildDigest: appOld,
 					}),
 					new StagePromotionCompleted({
 						deliveryRunId: pinAppRun.id,
-						freightDigest: appOld,
+						buildDigest: appOld,
 						appliedRevision: RevisionRef.make("rev-slot-app-1"),
 						qualifiedAtMs: clockMs,
 						summary,
@@ -2157,7 +2157,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 					new StageAutoPromotionHoldSet({
 						originSlot: appSlot,
-						freightDigest: appOld,
+						buildDigest: appOld,
 						deliveryRunId: pinAppRun.id,
 					}),
 				),
@@ -2165,7 +2165,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: stage.id,
 						deliveryRunId: DeliveryRunId.make("run-slot-app-auto-blocked"),
-						freightDigest: appNew,
+						buildDigest: appNew,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -2176,7 +2176,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 				Story.rejected(
 					new AutoPromotionHeld({
 						originSlot: appSlot,
-						heldFreightDigest: appOld,
+						heldBuildDigest: appOld,
 						reason: NonEmptyReason.make("auto-promotion-held-by-manual-pin"),
 					}),
 				),
@@ -2184,7 +2184,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new RequestStagePromotion({
 						aggregateId: stage.id,
 						deliveryRunId: cfgAutoRun.id,
-						freightDigest: cfgNew,
+						buildDigest: cfgNew,
 						nowMs: clockMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -2196,8 +2196,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StagePromotionStarted({
 						deliveryRunId: cfgAutoRun.id,
-						freightDigest: cfgNew,
-						previousFreightDigest: appOld,
+						buildDigest: cfgNew,
+						previousBuildDigest: appOld,
 						previousRevision: RevisionRef.make("rev-slot-app-1"),
 						campId,
 						deliveryFlow: "gitops-pull",
@@ -2215,7 +2215,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new DeliveryRunStarted({
 						stageId: stage.id,
 						campId,
-						freightDigest: cfgNew,
+						buildDigest: cfgNew,
 						previousRevision: RevisionRef.make("rev-slot-app-1"),
 						flowKind: "gitops-pull",
 						flowTarget,
@@ -2229,7 +2229,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					deliveryRunId: cfgAutoRun.id,
 					stageId: stage.id,
 					campId,
-					freightDigest: cfgNew,
+					buildDigest: cfgNew,
 					flowKind: "gitops-pull",
 					flowTarget,
 					previousRevision: RevisionRef.make("rev-slot-app-1"),
@@ -2279,15 +2279,15 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 					new DeliveryRunCompleted({
 						stageId: stage.id,
-						freightDigest: cfgNew,
+						buildDigest: cfgNew,
 						appliedRevision: RevisionRef.make("rev-slot-cfg-1"),
 						qualifiedAtMs: clockMs,
 						summary,
 					}),
 				),
 				Story.then(
-					CdFreight.ref(cfgNew),
-					new FreightQualifiedInStage({
+					CdBuild.ref(cfgNew),
+					new BuildQualifiedInStage({
 						stageId: stage.id,
 						deliveryRunId: cfgAutoRun.id,
 						qualifiedAtMs: clockMs,
@@ -2298,11 +2298,11 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					stage,
 					new StageEnteredVerifying({
 						deliveryRunId: cfgAutoRun.id,
-						freightDigest: cfgNew,
+						buildDigest: cfgNew,
 					}),
 					new StagePromotionCompleted({
 						deliveryRunId: cfgAutoRun.id,
-						freightDigest: cfgNew,
+						buildDigest: cfgNew,
 						appliedRevision: RevisionRef.make("rev-slot-cfg-1"),
 						qualifiedAtMs: clockMs,
 						summary,
@@ -2312,22 +2312,22 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 				Story.view(CdStageStatusView, stage, {
 					_tag: "Idle",
 					config,
-					currentFreightDigest: cfgNew,
+					currentBuildDigest: cfgNew,
 					currentVerified: true,
 					lastVerifiedAtMs: clockMs,
 					slots: [
 						{
 							slotId: appSlot,
-							currentFreightDigest: appOld,
+							currentBuildDigest: appOld,
 							autoPromotionHeld: true,
-							heldFreightDigest: appOld,
+							heldBuildDigest: appOld,
 							lastVerifiedAtMs: clockMs,
 						},
 						{
 							slotId: cfgSlot,
-							currentFreightDigest: cfgNew,
+							currentBuildDigest: cfgNew,
 							autoPromotionHeld: false,
-							heldFreightDigest: null,
+							heldBuildDigest: null,
 							lastVerifiedAtMs: clockMs,
 						},
 					],

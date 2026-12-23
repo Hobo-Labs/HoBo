@@ -139,7 +139,7 @@ async function relayFixture() {
 		const delivery = {
 			node: target,
 			state: "PROMOTED",
-			freightId: "synthetic",
+			buildId: "synthetic",
 		};
 		res.end(
 			JSON.stringify({

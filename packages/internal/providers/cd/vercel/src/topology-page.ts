@@ -24,7 +24,7 @@ const pipeline = z.object({
 				camps: z.array(
 					z.object({
 						campId: z.string(),
-						freightId: z.string().optional(),
+						buildId: z.string().optional(),
 						setId: z.string().optional(),
 					}),
 				),
@@ -83,13 +83,13 @@ function pipelineHtml(data: Pipeline): string | undefined {
 			const camps = node.camps
 				.map(
 					(camp) =>
-						`<tr><th scope="row">${escapeHtml(camp.campId)}</th><td><code>${escapeHtml(camp.freightId ?? "None")}</code></td><td><code>${escapeHtml(camp.setId ?? "None")}</code></td></tr>`,
+						`<tr><th scope="row">${escapeHtml(camp.campId)}</th><td><code>${escapeHtml(camp.buildId ?? "None")}</code></td><td><code>${escapeHtml(camp.setId ?? "None")}</code></td></tr>`,
 				)
 				.join("");
 			return `<li class="stage" id="stage-${index}" tabindex="-1"><h3>${escapeHtml(node.name)}</h3><p class="edges">${edges.length === 0 ? "No upstream stages or sources" : edges.join(" · ")}</p>${
 				camps.length === 0
 					? '<p class="empty">No Camps assigned.</p>'
-					: `<div class="table-scroll"><table aria-label="${escapeHtml(node.name)} deployments"><thead><tr><th scope="col">Camp</th><th scope="col">Current Freight</th><th scope="col">Current Set</th></tr></thead><tbody>${camps}</tbody></table></div>`
+					: `<div class="table-scroll"><table aria-label="${escapeHtml(node.name)} deployments"><thead><tr><th scope="col">Camp</th><th scope="col">Current builds</th><th scope="col">Current Set</th></tr></thead><tbody>${camps}</tbody></table></div>`
 			}</li>`;
 		})
 		.join("");
