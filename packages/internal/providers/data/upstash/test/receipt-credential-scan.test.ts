@@ -59,9 +59,10 @@ async function fixtureRecord(
 	});
 	return {
 		...(await driver.provision({
-			resourceRef: `logical/${FAKE_DATABASE_ID}`,
+			resourceRef: "logical/cache",
 			idempotencyKey: FAKE_DATABASE_ID,
 		})),
+		resourceRef: `logical/${FAKE_DATABASE_ID}`,
 		...overrides,
 	};
 }

@@ -1,14 +1,22 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { create } from "@bufbuild/protobuf";
+import type { CdContext } from "@hobo/cd-core";
+import { ReleaseRecordSchema } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { releaseId } from "@hobo/cd-core/builds";
 import { declareLatin1Transport } from "@hobo/cloud-oci-registry";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
 } from "@hobo/runtime-local";
-import type { HttpTransport, ResourceMutationJournal } from "@hobo-labs/core";
-import { expect, it } from "vitest";
+import type {
+	DurableEventStore,
+	HttpTransport,
+	ResourceMutationJournal,
+} from "@hobo-labs/core";
+import { describe, expect, it } from "vitest";
 import {
 	type AppleBuildHost,
 	appleBuildTarget,
@@ -16,7 +24,19 @@ import {
 	publishNative,
 	reconcileAppleBuild,
 } from "../src/cd-native.js";
-import { bindAppleObservation } from "../src/cd-native-release-bindings.js";
+import {
+	bindAppleObservation,
+	bindNativeRelease,
+	bindNativeTarget,
+	createNativeBinder,
+	type NativeDestination,
+	type NativeReleaseHost,
+	nativeConfigurationDigest,
+} from "../src/cd-native-release-bindings.js";
+import type {
+	NativeController,
+	NativeStep,
+} from "../src/cd-native-release-run.js";
 import { createDurableHostingMutationJournal } from "../src/hosting-mutation-journal.js";
 import type { JsonValue } from "../src/json.js";
 
@@ -280,6 +300,7 @@ async function withJournal(
 	run: (
 		state: ReturnType<typeof fixture>["state"],
 		restart: () => TestHost,
+		store: DurableEventStore,
 	) => Promise<void>,
 ) {
 	const { base, state } = fixture();
@@ -324,7 +345,7 @@ async function withJournal(
 		};
 	}
 	try {
-		await run(state, restart);
+		await run(state, restart, store);
 	} finally {
 		await store.close();
 		await rm(root, { force: true, recursive: true });
@@ -541,5 +562,227 @@ it("routes approved internal selections through the native realizer without trea
 		expect([state.uploads, state.transfers, state.assignments]).toEqual([
 			0, 0, 1,
 		]);
+	});
+});
+
+describe("a reviewed release bound to TestFlight", () => {
+	const app = "checkout";
+	const destination: NativeDestination = {
+		type: "testflight-build",
+		selection: existing,
+	};
+	const record = create(ReleaseRecordSchema, {
+		v: 1,
+		app,
+		version: target.marketingVersion,
+		members: [
+			{
+				key: "ios",
+				type: "ios",
+				os: "ios",
+				arch: "universal",
+				entry: "",
+				subject: {
+					case: "revision",
+					value: {
+						provider: "testflight",
+						account: target.issuerId,
+						project: target.appId,
+						id: existing.buildId,
+					},
+				},
+			},
+		],
+	});
+	const step: NativeStep = {
+		stepId: "ios",
+		memberKey: "ios",
+		operation: "assign",
+		targetId: sha256Digest(Buffer.from("ios")),
+		configDigest: nativeConfigurationDigest(destination),
+		evidenceDigests: [],
+		costMinor: 10,
+		target: {
+			app,
+			campId: binding.camp,
+			account: target.issuerId,
+			project: target.appId,
+			provider: "testflight",
+			resourceId: target.internalGroup,
+			environment: "candidate",
+		},
+	} as never;
+	const plan: Parameters<ReturnType<typeof createNativeBinder>>[1] = {
+		tenant: binding.tenant,
+		app,
+		releaseId: releaseId(record),
+		generation: 1,
+		expiresAt: now + 1000,
+		planDigest: sha256Digest(Buffer.from("plan")),
+		assignments: [step],
+	} as never;
+	const ctx: CdContext = {
+		tenant: binding.tenant,
+		principal: { kind: "service", id: "cd" },
+		now: () => now,
+	};
+	const ref = {
+		operationId: sha256Digest(Buffer.from("operation")),
+		requestDigest: step.configDigest,
+		fence: 1n,
+	};
+
+	function bound(base: AppleBuildHost, store: DurableEventStore) {
+		const live = { eligible: true, current: true, held: true, funded: true };
+		const authority: NativeController = {
+			store,
+			tenant: binding.tenant,
+			current: async () => live.current,
+			dispatch: async () => live.funded,
+			holds: async () => live.held,
+			lease: async () => undefined,
+			inspect: async () => {
+				throw new Error("not inspected");
+			},
+		} as never;
+		const readback = { state: "available" };
+		const host: NativeReleaseHost = {
+			authority,
+			destination: async () => destination,
+			read: async () => readback,
+			apple: { identity: base.identity, verifyIpa: base.verifyIpa },
+		} as never;
+		const releases = {
+			get: async () => ({
+				release: record,
+				bindings: [{ key: "ios", buildId: "build" }],
+			}),
+			isEligible: async () => live.eligible,
+		};
+		const runtime: Parameters<typeof createNativeBinder>[0] = {
+			cd: { releases, scope: { base: { tenant: binding.tenant, store } } },
+			credentials: base.credentials,
+			http: base.http,
+		} as never;
+		const lease: Parameters<
+			Awaited<ReturnType<ReturnType<typeof createNativeBinder>>>["send"]
+		>[1] = {
+			reconcilerId: "native",
+			campId: binding.camp,
+			holderId: "worker",
+			fence: 1n,
+			expiresAtMs: now + 1000,
+		} as never;
+		return {
+			live,
+			host,
+			runtime,
+			readback,
+			bind: (changes: Partial<NativeStep> = {}, using = host) =>
+				createNativeBinder(runtime, using, authority)(
+					{ ...step, ...changes },
+					plan,
+					ctx,
+				),
+			send: async () =>
+				(
+					await createNativeBinder(runtime, host, authority)(step, plan, ctx)
+				).send(ref, lease, ctx),
+		};
+	}
+
+	it("assigns the build once through the release journal, then observes it", async () => {
+		await withJournal(async (state, restart, store) => {
+			state.hasBuild = true;
+			const { send, bind, readback } = bound(restart(), store);
+			const pending = await send();
+			const available = await send();
+			expect(pending).toMatch(/^sha256:/u);
+			expect(available).not.toBe(pending);
+			expect(await send()).toBe(available);
+			expect(state.assignments).toBe(1);
+			expect(await (await bind()).read(ref.operationId, ctx)).toBe(readback);
+		});
+	});
+
+	it.each([
+		["eligible", "REVOKED"],
+		["current", "REVOKED"],
+		["held", "REVOKED"],
+		["funded", "REVOKED"],
+	] as const)(
+		"calls no provider once the release is no longer %s",
+		async (condition, reason) => {
+			await withJournal(async (state, restart, store) => {
+				state.hasBuild = true;
+				const fixed = bound(restart(), store);
+				const operation = await fixed.bind();
+				fixed.live[condition] = false;
+				await expect(fixed.send()).rejects.toThrow(reason);
+				if (condition === "eligible" || condition === "current")
+					await expect(operation.read(ref.operationId, ctx)).rejects.toThrow(
+						reason,
+					);
+				expect(state.calls).toBe(0);
+			});
+		},
+	);
+
+	it.each([
+		["a lost assignment", { lostAssignment: true }, "UNKNOWN_OUTCOME"],
+		["two builds", { ambiguous: true }, "INSUFFICIENT_EVIDENCE"],
+		["no encryption answer", { compliance: null }, "APPROVAL_REQUIRED"],
+		["an expired build", { expired: true }, "INCOMPATIBLE"],
+		["another version", { version: "1.0" }, "WRONG_TARGET"],
+	])("reports %s as its own reason", async (_case, changes, reason) => {
+		await withJournal(async (state, restart, store) => {
+			state.hasBuild = true;
+			Object.assign(state, changes);
+			await expect(bound(restart(), store).send()).rejects.toThrow(reason);
+		});
+	});
+
+	it("refuses to bind a step the release, its revision or the host does not cover", async () => {
+		await withJournal(async (state, restart, store) => {
+			const { bind, host } = bound(restart(), store);
+			await expect(bind({ memberKey: "android" })).rejects.toThrow("REVOKED");
+			await expect(
+				bind({ target: { ...step.target, app: "other" } }),
+			).rejects.toThrow("REVOKED");
+			await expect(
+				bind({ target: { ...step.target, account: "other" } }),
+			).rejects.toThrow("WRONG_TARGET");
+			const { apple: _apple, ...withoutApple } = host;
+			await expect(bind({}, withoutApple)).rejects.toThrow("APPROVAL_REQUIRED");
+			expect(state.calls).toBe(0);
+		});
+	});
+
+	it("realizes a target only from a schedule reviewed for that camp, configuration and build", async () => {
+		await withJournal(async (state, restart, store) => {
+			const { runtime, host } = bound(restart(), store);
+			const schedule = { plan, policies: new Map() };
+			const input = (campId: string, buildId: string) =>
+				({ campId, desired: { buildId } }) as never;
+			const realize = (using: NativeReleaseHost, request: never) =>
+				bindNativeTarget(runtime, using)(destination, request, ctx);
+			const scheduled = { ...host, schedule: async () => schedule };
+			await expect(realize(host, input(binding.camp, "build"))).rejects.toThrow(
+				"STALE_PLAN",
+			);
+			await expect(
+				realize(scheduled, input("west/shop", "build")),
+			).rejects.toThrow("STALE_PLAN");
+			await expect(
+				realize(scheduled, input(binding.camp, "another")),
+			).rejects.toThrow("WRONG_TARGET");
+			await expect(
+				realize(scheduled, input(binding.camp, "build")),
+			).rejects.toThrow("APPROVAL_REQUIRED");
+			expect(
+				await bindNativeRelease(runtime, host)(schedule, ctx),
+			).toMatchObject({ ok: false });
+			expect(state.calls).toBe(0);
+		});
 	});
 });

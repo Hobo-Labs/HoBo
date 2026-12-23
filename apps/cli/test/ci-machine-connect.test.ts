@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import { machineOnline } from "@hobo/ci-core";
 import { InMemoryMachineRegistry } from "@hobo/ci-core/runner-order/testing";
 import {
@@ -10,7 +11,7 @@ import {
 	parseWorkerEvent,
 } from "@hobo/ci-gh-actions/machine-worker";
 import { createHoboCli } from "@hobo/commands";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";
 import { CI_COMMANDS, findCiCommand } from "../src/ci-commands.js";
 import { createCiMachineCommand } from "../src/ci-machine.js";
@@ -308,6 +309,121 @@ describe("hobo ci machine connect", () => {
 			});
 		}
 		expect(tokensAsked).toEqual([]);
+	});
+
+	const composed = async (
+		args: readonly string[],
+		deps: CiMachineConnectDeps = {},
+	) => {
+		const home = await mkdtemp(join(tmpdir(), "hobo-connect-"));
+		directories.push(home);
+		const cli = createHoboCli({
+			commands: {
+				ci: createCiCommand({
+					env: { HOBO_HOME: home },
+					now: () => NOW,
+					commands: [
+						createCiMachineConnectCommand({
+							installationToken: async () => "ghs_installation",
+							github: () => quietGithub([]),
+							platform: { platform: "linux", arch: "x64" },
+							hostname: () => "studio",
+							wait: () => tick(),
+							...deps,
+						}),
+					],
+				}),
+			},
+		});
+		return {
+			home,
+			result: cli.run(
+				["ci", "machine", "connect", "--repo", "octo/app", "--json", ...args],
+				{ cwd: tmpdir() },
+			),
+		};
+	};
+	const stopSoon: CiMachineConnectDeps["controls"] = (session) => {
+		setImmediate(() => session.stop());
+		return () => {};
+	};
+
+	it.each([
+		["linux", "x64", [], "container"],
+		["linux", "arm64", ["--host"], "host"],
+		["darwin", "arm64", ["--host"], "host"],
+		["darwin", "arm64", ["--vm"], "vm"],
+	])(
+		"opens its own registry and runner on %s %s with %j",
+		async (platform, arch, args, mode) => {
+			const { home, result } = await composed(args, {
+				platform: { platform, arch },
+				appleContainer: async () => ({ available: true }),
+				controls: stopSoon,
+			});
+			const done = await result;
+			expect(done.exitCode, done.stdout + done.stderr).toBe(0);
+			const { data } = JSON.parse(done.stdout);
+			expect(data.mode).toBe(mode);
+			expect(data.registry.startsWith(home)).toBe(true);
+		},
+	);
+
+	it("pauses on p, stops on Ctrl-C, and gives the terminal and its signals back", async () => {
+		const terminal = Object.assign(new PassThrough(), {
+			isTTY: true,
+			setRawMode: vi.fn(),
+		});
+		const stdin = vi
+			.spyOn(process, "stdin", "get")
+			.mockReturnValue(terminal as never);
+		const signals = ["SIGINT", "SIGTERM"] as const;
+		const before = signals.map((signal) => process.listenerCount(signal));
+		const registry = new InMemoryMachineRegistry();
+		try {
+			const { result } = await composed([], {
+				executor: () => neverRuns,
+				openRegistry: async () => ({
+					registry,
+					where: "memory",
+					close: () => {},
+				}),
+			});
+			await vi.waitFor(() =>
+				expect(terminal.setRawMode).toHaveBeenCalledWith(true),
+			);
+			terminal.write("p");
+			await vi.waitFor(async () =>
+				expect((await registry.list("local"))[0]?.paused).toBe(true),
+			);
+			terminal.write("\u0003");
+			expect((await result).exitCode).toBe(0);
+			expect(terminal.setRawMode).toHaveBeenLastCalledWith(false);
+			expect(terminal.isPaused()).toBe(true);
+			expect(signals.map((signal) => process.listenerCount(signal))).toEqual(
+				before,
+			);
+		} finally {
+			stdin.mockRestore();
+		}
+	});
+
+	it("stops on a signal when no terminal is attached", async () => {
+		const stdin = vi
+			.spyOn(process, "stdin", "get")
+			.mockReturnValue(new PassThrough() as never);
+		const before = process.listenerCount("SIGTERM");
+		try {
+			const { result } = await composed([], { executor: () => neverRuns });
+			await vi.waitFor(() =>
+				expect(process.listenerCount("SIGTERM")).toBe(before + 1),
+			);
+			process.emit("SIGTERM");
+			expect((await result).exitCode).toBe(0);
+			expect(process.listenerCount("SIGTERM")).toBe(before);
+		} finally {
+			stdin.mockRestore();
+		}
 	});
 
 	it("leaves every other machine word to hobo ci machine", async () => {

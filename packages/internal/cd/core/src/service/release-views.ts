@@ -42,7 +42,6 @@ const REASONS = [
 	"UNKNOWN_OUTCOME",
 	"INSUFFICIENT_EVIDENCE",
 	"RECOVERY_UNAVAILABLE",
-	"window-closed",
 	"REVOKED",
 ];
 export type ReleaseReader = Readonly<{
@@ -72,6 +71,7 @@ export type ReleaseReadDetails = Readonly<{
 		}>;
 	}>;
 	pendingApprovals?: number;
+	closedWindow?: Readonly<{ planId: Digest; stepIds: readonly string[] }>;
 	reasons?: readonly string[];
 	nextActions?: readonly (typeof ACTIONS)[number][];
 }>;
@@ -425,10 +425,23 @@ export async function releaseView(
 			.flatMap((candidate) =>
 				index
 					.destinations(candidate)
-					.filter((item) => current.get(item.targetId) === candidate.planId),
+					.filter((item) => current.get(item.targetId) === candidate.planId)
+					.map((item) => held(candidate.planId, item)),
 			)
 			.slice(-RELEASE_MAX_LIMIT);
 	}
+	const held = (
+		planId: Digest,
+		item: ReturnType<typeof index.destinations>[number],
+	) =>
+		!withdrawn &&
+		index.plans.get(planId)?.review !== "rejected" &&
+		item.rolloutStatus !== "READY" &&
+		!item.breach &&
+		details?.closedWindow?.planId === planId &&
+		details.closedWindow.stepIds.includes(item.stepId)
+			? { ...item, hold: "OUTSIDE_WINDOW" as const }
+			: item;
 	const desired = plan
 		? index
 				.destinations(plan, operation)
@@ -438,6 +451,7 @@ export async function releaseView(
 						(a.targetId === operation.targetId &&
 							a.stepId === operation.stepId),
 				)
+				.map((item) => held(plan.planId, item))
 		: currentDestinations();
 	const facts = observedDetails(
 		operation?.submitted && !operation.evidenceDigest ? undefined : details,
@@ -495,20 +509,33 @@ export async function releaseView(
 			(item) =>
 				item.rolloutStatus === "READY" || item.rolloutStatus === "PENDING",
 		);
-	const decisionReason = withdrawn
-		? "REVOKED"
-		: review === "rejected"
-			? "DENIED"
-			: facts.reasons.includes("window-closed")
-				? "CONFLICT"
-				: (facts.pendingApprovals ?? 0) > 0
-					? "APPROVAL_REQUIRED"
-					: facts.health !== "healthy" && facts.reasons.length === 0 && !tracked
-						? "INSUFFICIENT_EVIDENCE"
-						: undefined;
-	facts.reasons = facts.reasons.filter((reason) => reason !== "window-closed");
-	if (decisionReason !== undefined && !facts.reasons.includes(decisionReason))
-		facts.reasons.push(decisionReason);
+	const breached = desired.filter((item) => item.breach);
+	if (
+		breached.some((item) => !item.breach?.previous) &&
+		!facts.reasons.includes("RECOVERY_UNAVAILABLE")
+	)
+		facts.reasons.push("RECOVERY_UNAVAILABLE");
+	const decisions = [
+		withdrawn && "REVOKED",
+		!withdrawn && review === "rejected" && "DENIED",
+		desired.some((item) => "hold" in item) && "OUTSIDE_WINDOW",
+		(breached.length > 0 || facts.health === "unhealthy") && "HEALTH_BREACH",
+		!withdrawn && (facts.pendingApprovals ?? 0) > 0 && "APPROVAL_REQUIRED",
+	].filter((reason) => reason !== false);
+	facts.reasons = [...new Set([...facts.reasons, ...decisions])];
+	const stopped = desired.some(
+		({ rolloutStatus }) =>
+			rolloutStatus !== undefined &&
+			rolloutStatus !== "READY" &&
+			rolloutStatus !== "PENDING",
+	);
+	if (
+		!facts.reasons.length &&
+		!tracked &&
+		!stopped &&
+		(facts.health === "unknown" || facts.health === "stale")
+	)
+		facts.reasons.push("HEALTH_UNKNOWN");
 	const trails = index.trails?.history(subject, operation?.stepId);
 	const summary = {
 		trails: trails?.length ? trails : undefined,

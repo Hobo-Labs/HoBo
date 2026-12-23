@@ -15,6 +15,16 @@ export {
 	toSelectionCandidateRecord,
 } from "./candidate.js";
 export {
+	INAPPLICABLE_CHECK_REASONS,
+	INAPPLICABLE_CHECKS,
+	type InapplicableCheck,
+	type InapplicableCheckFacts,
+	type InapplicableCheckReason,
+	type InapplicableChecks,
+	inapplicableCheckRefusal,
+	isInapplicableCheck,
+} from "./inapplicable-checks.js";
+export {
 	BINDLE_RUNTIMES,
 	type BindleRuntime,
 	CLAIM_ATOMICITIES,

@@ -254,7 +254,35 @@ selected Camps and their current Sets through `GET /v1/cd/pipelines/{name}`
 and inspect fan-out progress with `hobo cd fanout show --pipeline <name>
 --node <node>`. The pipeline API route test covers a placement-selected fleet.
 
-Release, plan, and operation reads surface journaled rejection, withdrawal, or
-pending approval in the existing reason list. A closed window is a conflict.
-When the view has no applicable health sample or other blocking reason, it
-reports insufficient evidence.
+Release, plan, and operation reads give the decision behind a hold in the
+`reasons` list:
+
+| Reason | Meaning |
+|---|---|
+| `REVOKED`, `DENIED` | The release was withdrawn, or a reviewer rejected the plan. |
+| `OUTSIDE_WINDOW` | The change window is closed and at least one destination is unfinished. |
+| `APPROVAL_REQUIRED` | The plan waits for an independent approval. |
+| `HEALTH_BREACH` | A step failed its health policy, or the current sample is unhealthy. |
+| `RECOVERY_UNAVAILABLE` | A step failed, and the journal holds no healthy, unwithdrawn revision to return to. |
+| `HEALTH_UNKNOWN` | No current health sample applies and nothing else holds the release. A paused or blocked step reports its `rolloutStatus` instead. |
+| `INSUFFICIENT_EVIDENCE` | A submitted operation ended without a proven result. |
+
+Each `desired` entry also carries what the journal proves about its
+destination:
+
+- `stable` is the last revision that served the whole destination and passed
+  every step. A promoted candidate appears there with its own digest. A partial
+  rollout does not replace it.
+- `breach` appears on a failed step with the decision `reason`. `previous` names
+  the newest healthy release, plan, version and digest from before the failure.
+  `restoredBy` names the plan that later restored that release and passed,
+  through a rollout or `recoverRelease`. It disappears if that restore later
+  fails its health policy.
+- `hold` is `OUTSIDE_WINDOW` on an unfinished step whose own plan has a closed
+  change window. Other destinations of the release do not carry it.
+
+A withdrawn release is never offered as `stable` or `previous`, and neither is
+a revision that later failed on the same destination, whichever release carried
+it. An earlier healthy revision takes its place. The view reads
+the HoBo journal only, so a revision changed directly at the provider does not
+appear in either field.
