@@ -665,7 +665,9 @@ populating Turbo's archive cache. Warm workers keep their existing cache path.
 The AWS emulator lane verifies the pinned package digest on the runner and again
 inside a network-isolated staging container. It extracts into a run-owned Docker
 volume that the emulator mounts read-only. Shared-filesystem callers may instead
-mount the verified executable read-only. Emulator test files run in up to four
+mount the verified executable read-only. After those tests the lane unpacks the
+same verified package and runs the `@hobo/cloud-aws` resolvers against it.
+Emulator test files run in up to four
 workers with a separate Alchemy profile per file. The runner's memory cap can lower the worker count.
 After verifying the archive, the runner starts Moto while staging the official
 emulator. It waits for both before testing and drains startup before cleanup.
