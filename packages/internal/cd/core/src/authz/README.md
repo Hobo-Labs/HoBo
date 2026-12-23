@@ -77,6 +77,31 @@ proposes, and a refused session records no decision.
 
 A failing sink never fails a decision.
 
+## Latency
+
+[`test/authz/authorize.bench.ts`](../../test/authz/authorize.bench.ts) times
+`authorize("promote", …)`, recording included, for an operator under the
+permissive default pack. Each case makes 2,000 decisions in sequence, each on
+its own Build, after 200 warmup decisions. The store is the durable SQLite one
+from `@hobo/runtime-local`, in a temporary directory.
+
+| Decisions already recorded for the Build | Mean | p99 |
+| --- | --- | --- |
+| 0 | 0.86–0.91 ms | 2.67–2.94 ms |
+| 50 | 2.81–3.28 ms | 9.16–10.09 ms |
+
+These are the ranges of three runs on 2026-12-23, in a shared 4-vCPU Intel
+Xeon 2.10 GHz Linux container with 15 GB of memory, an ext4 disk and Node
+24.22.2. They are local measurements, not production figures: no network store,
+concurrent caller or Station load is included. `authorize` rereads the
+resource's whole decision stream before it appends, so its cost grows with the
+number of decisions already recorded for that resource.
+
+```sh
+cd packages/internal/cd/core
+pnpm exec vitest bench --run --maxWorkers=1 --reporter=verbose test/authz/authorize.bench.ts
+```
+
 ## Runbook
 
 - **Agent actions keep landing as proposals.** Expected (ADR-0094). To let an

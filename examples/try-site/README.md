@@ -138,13 +138,83 @@ The checkout deployment example writes `checkout-teardown.json` in its
 private temporary state directory before each apply. If the process
 stops during apply, `apply-pending` means a target may have been created.
 After a confirmed apply, the target stays `teardown-pending` until
-destruction succeeds. The ledger contains only the local stage and Yard
-names, statuses, and observation time. Live charges are unknown.
+destruction succeeds. The `hobo.checkout-teardown/v2` ledger marks these
+runs `local-emulator` and records the checkout revision. Its observed cost
+stays `null` because an emulator has no bill.
 
 On cleanup failure, keep the directory named in the error and use its
 original stage and emulator configuration to retry destruction. Read the
 ledger alongside Alchemy state. Keep both until the remaining targets
 have been reconciled. A normal emulator run removes its private state.
+
+### Run checkout on two live hosts
+
+This opt-in run creates billable resources in your AWS and Cloudflare
+accounts. Routine tests and CI never start it. Without `--live` or the
+required credentials it reports `skipped` and creates nothing. A skipped
+run is unverified.
+
+Before the first run on macOS or Linux:
+
+- Save `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+  `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in the owner store
+  you chose with HoBo.
+  `AWS_SESSION_TOKEN` is optional. The command reads them in memory and
+  ignores shell variables with those names.
+- Create Alchemy’s AWS assets bucket once per account and Region with
+  `alchemy provider aws bootstrap`.
+- Commit or remove every local change. The command builds the workspace
+  packages it needs and records the commit it deploys.
+
+```sh
+node --import ./scripts/lib/ts-loader.mts scripts/ops/checkout-live.mts apply \
+  --live --state-dir=/absolute/private/path/checkout-live \
+  --aws-region=us-east-1 --allowance-usd=11 --expires-in-minutes=120
+```
+
+Use a new state directory outside the repository for each run. The
+allowance must cover the Yards’ combined monthly estimates, $11 for the
+supplied pair. This is an admission check on demo estimates. It does not
+set a spending limit with either provider.
+
+The command applies the AWS Yard and then the Cloudflare Yard. It then
+checks the `HEAD`, `405` and `404` responses and sends 20 GETs to each
+endpoint. Every GET must return the greeting and the expected
+`x-checkout-revision`. A failed apply stops the run and leaves everything
+already created in place for cleanup. Expiry is a deadline recorded in the
+ledger. Nothing deletes the targets when it passes, so run cleanup even
+after a failed apply:
+
+```sh
+node --import ./scripts/lib/ts-loader.mts scripts/ops/checkout-live.mts cleanup \
+  --live --state-dir=/absolute/private/path/checkout-live --aws-region=us-east-1
+```
+
+Use the AWS and Cloudflare accounts and the Region from the apply. Cleanup
+refuses any others, then destroys both targets and asks each provider
+whether every recorded resource is gone. It exits nonzero if one is still
+present or its absence cannot be verified. If the Alchemy state is lost
+before the ledger lists a target’s resources, inspect that account yourself.
+You can repeat it safely. The `remaining` list names
+anything left, including the function bundle in the shared AWS assets
+bucket and usage without an observed bill. When the bills arrive, repeat
+cleanup with `--observed-usd=AWS=<amount>` and
+`--observed-usd=Cloudflare=<amount>` to record them.
+
+The state directory contains these files. Keep it until cleanup passes and
+the costs are recorded.
+
+| File | Contents | Share it? |
+| --- | --- | --- |
+| `checkout-teardown.json` | Accounts, endpoints, revision, expiry, reservation, resource IDs and recovery state | No |
+| `checkout-failure.log` | Provider errors | No |
+| `checkout-apply-evidence.json` | Probe results with opaque endpoint and resource IDs | Yes |
+| `checkout-cleanup-evidence.json` | Cleanup outcome, observed costs and remaining items | Yes |
+
+Evidence says `live` only for the Station’s own Yards over its own HTTP
+transport. The [fake-transport tests](test/checkout-live.test.ts) produce
+`emulated` evidence. They cover a failure after the first host, a crash
+before the ledger write and repeated cleanup.
 
 ### Save and reopen an issue
 

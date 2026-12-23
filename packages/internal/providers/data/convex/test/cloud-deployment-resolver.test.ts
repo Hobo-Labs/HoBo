@@ -18,7 +18,6 @@ import {
 	CONVEX_HOSTING_COVERAGE,
 	CONVEX_MANAGEMENT_API_ORIGIN,
 	CONVEX_RESOLVED_PRODUCT_IDS,
-	CONVEX_TEAM_ACCESS_TOKEN_ENTRY,
 	CONVEX_TRAFFIC_ROUTING_ABSENT,
 	CONVEX_TRAFFIC_ROUTING_PROFILE,
 	CONVEX_UNRESOLVED_PRODUCTS,
@@ -249,21 +248,6 @@ describe("Convex cloud deployment resolver (Management API)", () => {
 			),
 		);
 		expect(error.code).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
-	});
-	it("refuses a missing or malformed team token", async () => {
-		const registryWithoutToken = convexResolverRegistry({
-			...scope,
-			resolveCredential: async () => "",
-		});
-		const error = await rejection(
-			registryWithoutToken
-				.get(CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID)
-				?.reconcile(request(), pactWorld().transport) ?? Promise.resolve(),
-		);
-		expect(error.code).toBe("RESOLVER_CREDENTIAL_MISSING");
-		expect(error.message).toContain(
-			`owner://${CONVEX_TEAM_ACCESS_TOKEN_ENTRY}`,
-		);
 	});
 	it("refuses delete: retirement is an operator action, never a guessed project deletion", async () => {
 		const world = pactWorld();

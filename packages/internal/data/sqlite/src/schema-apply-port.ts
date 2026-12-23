@@ -14,6 +14,8 @@ export interface SqliteSchemaApplyPort extends SyncSchemaApplyPort {
 	close(): void;
 }
 
+const BUSY_TIMEOUT_MS = 5000;
+
 export function createSqliteSchemaApplyPort(
 	options: CreateSqliteSchemaApplyPortOptions,
 ): SqliteSchemaApplyPort {
@@ -23,7 +25,7 @@ export function createSqliteSchemaApplyPort(
 		);
 	}
 	const clock = options.clock ?? (() => new Date().toISOString());
-	let db = openSqlite(options.path);
+	let db = openSqlite(options.path, { timeout: BUSY_TIMEOUT_MS });
 	const host: SqliteSchemaHost = {
 		path: options.path,
 		connection: () => db,
@@ -41,7 +43,7 @@ export function createSqliteSchemaApplyPort(
 		reopen(replaceFile: () => void): void {
 			db.close();
 			replaceFile();
-			db = openSqlite(options.path);
+			db = openSqlite(options.path, { timeout: BUSY_TIMEOUT_MS });
 		},
 	};
 	const port = createSchemaPort(host, clock);

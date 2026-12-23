@@ -1,7 +1,7 @@
 import { createServer } from "node:net";
 import { OptimisticSequenceConflictError } from "@hobo/core";
 import { runJournalConformance } from "@hobo/fleet-core/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { topologySpecs } from "../../src/bus/topology.js";
 import { createJournalEventStore } from "../../src/journal/index.js";
 import {
@@ -179,10 +179,15 @@ describe("transport answers", () => {
 			seen.push(message.seq);
 		});
 		await transport.publish("fleet.journal.b", data, 0);
-		await new Promise((resolve) => setTimeout(resolve, 10));
+		await vi.waitFor(() => expect(seen).toEqual([2]));
 		await watch.stop();
 		await transport.publish("fleet.journal.c", data, 0);
-		await new Promise((resolve) => setTimeout(resolve, 10));
+		const after: number[] = [];
+		const later = await transport.watch("fleet.journal.>", 3, (message) => {
+			after.push(message.seq);
+		});
+		await vi.waitFor(() => expect(after).toEqual([3]));
+		await later.stop();
 		expect(seen).toEqual([2]);
 		expect(await transport.lastSequence()).toBe(3);
 		await transport.close();

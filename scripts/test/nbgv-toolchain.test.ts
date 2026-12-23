@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
 	mkdtempSync,
@@ -69,6 +70,13 @@ describe("nbgv toolchain scope", () => {
 		).toBe(`${rootToml}:/etc/mise/config.toml`);
 	});
 
+	it("gives the SDK its own directory, so a retry starts empty", () => {
+		expect(
+			nbgvMiseExecEnv(root, { MISE_DOTNET_ISOLATED: "false" })
+				.MISE_DOTNET_ISOLATED,
+		).toBe("true");
+	});
+
 	it("exposes nbgvDotnetResolvable probe (no throw when dotnet missing)", () => {
 		const logs: string[] = [];
 		expect(() =>
@@ -133,21 +141,11 @@ esac
 
 	const stallOnce = '[ "$n" -eq 1 ] && exec sleep 30';
 	const failTwice = '[ "$n" -le 2 ] && exit 1';
-	const slowFirstDownload = '[ "$n" -eq 1 ] && sleep 2';
 
-	it("keeps the whole timeout for the first attempt and bounds retries", () => {
+	it("keeps the whole timeout for the last attempt", () => {
 		expect(nbgvInstallAttemptTimeouts(180_000)).toEqual([
-			180_000, 60_000, 60_000,
+			60_000, 60_000, 180_000,
 		]);
-	});
-
-	it("lets an active first download finish beyond the retry slice", async () => {
-		const attempts = fakeMise(slowFirstDownload);
-		await ensureNbgvToolchainAsync(root, {
-			timeoutMs: 3_000,
-			log: () => {},
-		});
-		expect(attempts()).toBe(1);
 	});
 
 	it.each([
@@ -164,6 +162,27 @@ esac
 		expect(logs.filter((line) => line.includes("retrying"))).toHaveLength(
 			expected - 1,
 		);
+	});
+
+	it("stops the installer a stalled mise started before it retries", async () => {
+		const home = mkdtempSync(join(tmpdir(), "nbgv-installer-"));
+		const pidFile = join(home, "pid");
+		try {
+			fakeMise(
+				`[ "$n" -eq 1 ] && { sleep 30 & echo $! > "${pidFile}"; wait; }`,
+			);
+			await ensureNbgvToolchainAsync(root, { timeoutMs: 3_000, log: () => {} });
+			const installer = Number(readFileSync(pidFile, "utf8"));
+			expect(installer).toBeGreaterThan(0);
+			const { stdout } = spawnSync(
+				"ps",
+				["-o", "stat=", "-p", String(installer)],
+				{ encoding: "utf8" },
+			);
+			expect(stdout.trim()).toMatch(/^(?:Z.*)?$/u);
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
 	});
 
 	it("installs again when a synchronous download stalls", () => {

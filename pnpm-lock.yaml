@@ -1370,6 +1370,31 @@ importers:
         specifier: 24.19.5
         version: 24.19.5
 
+  examples/saas-starter:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/bindles
+      '@hobo/bindles-hono':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/bindles/hono
+      '@hobo/commands':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/commands
+      hono:
+        specifier: ^4.6.14
+        version: 4.13.27
+    devDependencies:
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+
   examples/self-host-station:
     dependencies:
       '@hobo/stations':
@@ -2008,6 +2033,9 @@ importers:
       '@hobo/deployment-client':
         specifier: workspace:*
         version: link:../deployment-client
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../economics/pricing
       ts-autocode-grounding:
         specifier: workspace:*
         version: link:../../../../external/ts-autocode/packages/grounding
@@ -3171,6 +3199,9 @@ importers:
 
   packages/internal/identity/core:
     dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -3178,6 +3209,9 @@ importers:
         specifier: workspace:*
         version: link:../../fleet/core
     devDependencies:
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       fast-check:
         specifier: ^4.3.0
         version: 4.9.0
@@ -3375,12 +3409,18 @@ importers:
       '@hobo/data-convex':
         specifier: workspace:*
         version: link:../../providers/data/convex
+      '@hobo/data-prisma-postgres':
+        specifier: workspace:*
+        version: link:../../providers/data/prisma-postgres
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../tools/redaction-test-harness
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../providers/secrets/locators
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
@@ -5896,6 +5936,10 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@cedar-policy/cedar-wasm':
+        specifier: 4.15.0
+        version: 4.15.0
 
   packages/internal/providers/policy/opa:
     dependencies:
@@ -6077,6 +6121,9 @@ importers:
         specifier: workspace:*
         version: link:../../../core/kernel
     devDependencies:
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -6532,6 +6579,12 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../core/bindles
+      '@hobo/data-eventstore-sqlite':
+        specifier: workspace:*
+        version: link:../../data/eventstore-sqlite
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../providers/data/node-sqlite
       '@hobo/model-check':
         specifier: workspace:*
         version: link:../../../../tools/model-check
@@ -6665,9 +6718,6 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
-      '@hobo/runtime-dapr':
-        specifier: workspace:*
-        version: link:../../providers/runtime/dapr
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../contract-harness
@@ -7494,6 +7544,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
     devDependencies:
+      '@bytecodealliance/jco-transpile':
+        specifier: 0.25.0
+        version: 0.25.0
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../repo-root
