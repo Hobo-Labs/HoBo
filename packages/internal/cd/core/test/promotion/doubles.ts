@@ -15,6 +15,8 @@ import {
 	type BuildRecord,
 	BuildRecordSchema,
 	BuildSubject,
+	type DeltaDecisionRecord,
+	DeltaDecisionRecordSchema,
 	type DeltaRecord,
 	DeltaRecordSchema,
 	type PipelineNodeRecord,
@@ -488,7 +490,23 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 	}
 	async reject(deltaId: DeltaId) {
 		const entry = this.deltas.get(deltaId);
-		if (entry && entry.status === "open") entry.status = "rejected";
+		if (entry?.status === "applied")
+			throw new Error(`delta ${deltaId} was applied as ${entry.setId}`);
+		if (entry) entry.status = "rejected";
+	}
+	async pending(campId: CampId): Promise<DeltaRecord | undefined> {
+		return [...this.deltas.values()].find(
+			(d) => d.delta.campId === campId && d.status === "open",
+		)?.delta;
+	}
+	async decision(deltaId: DeltaId): Promise<DeltaDecisionRecord | undefined> {
+		const entry = this.deltas.get(deltaId);
+		return entry && entry.status !== "open"
+			? create(DeltaDecisionRecordSchema, {
+					deltaId,
+					setId: entry.setId ?? "",
+				})
+			: undefined;
 	}
 }
 
@@ -790,7 +808,7 @@ export class FakeNotify implements NotificationPort {
 
 export class FakeCampPolicy implements CampPolicy {
 	readonly bindings = new Map<string, PolicyBindingRecord>();
-	readonly previous = new Map<string, string>();
+	readonly previous = new Map<string, PolicyBindingRecord>();
 	async binding(campId: CampId) {
 		return this.bindings.get(campId);
 	}
@@ -814,20 +832,17 @@ export class FakeCampPolicy implements CampPolicy {
 				? { enforcedRailDigest: digestOf, candidateRailDigest: "" }
 				: { candidateRailDigest: digestOf }),
 		});
-		if (input.mode === PolicyMode.ENFORCE)
-			this.previous.set(input.campId, current.enforcedRailDigest);
+		this.previous.set(input.promotionId, current);
 		this.bindings.set(input.campId, next);
 		return { ok: true as const, value: next };
 	}
-	async restore(input: Readonly<{ campId: CampId }>) {
-		const current =
-			this.bindings.get(input.campId) ??
-			create(PolicyBindingRecordSchema, { campId: input.campId });
+	async restore(input: Readonly<{ campId: CampId; promotionId: string }>) {
+		const before = this.previous.get(input.promotionId);
 		const next = create(PolicyBindingRecordSchema, {
-			...current,
-			enforcedRailDigest:
-				this.previous.get(input.campId) ?? current.enforcedRailDigest,
-			candidateRailDigest: "",
+			campId: input.campId,
+			enforcedRailDigest: before?.enforcedRailDigest ?? "",
+			buildId: before?.buildId ?? "",
+			promotionId: input.promotionId,
 		});
 		this.bindings.set(input.campId, next);
 		return { ok: true as const, value: next };

@@ -75,11 +75,16 @@ export const networkFormat =
 export const projectVolume = z.object({
 	name: z.string(),
 	driver: z.string(),
+	project: z.string().nullish(),
 	options: z.record(z.string(), z.string()).nullish(),
 });
 export type ProjectVolume = z.infer<typeof projectVolume>;
 export const volumeFormat =
-	'{"name":{{json .Name}},"driver":{{json .Driver}},"options":{{json .Options}}}';
+	'{"name":{{json .Name}},"driver":{{json .Driver}},"project":{{json (index .Labels "com.docker.compose.project")}},"options":{{json .Options}}}';
+
+export function unknownVolumeOwner(name: string) {
+	return `Review volume ${name}. HoBo did not create it. Approve it as an adopted volume to keep using its data, or copy its data elsewhere and remove it`;
+}
 
 export const approvedImage = z.object({
 	id: z.string(),
