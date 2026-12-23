@@ -1,5 +1,6 @@
 import {
 	createGithubAppTransport,
+	isOptionalGithubAppGrant,
 	verifyStoredGithubApp,
 } from "@hobo/ci-gh-actions";
 import { acceptRelaySetupValue } from "@hobo/relay/preflight";
@@ -123,7 +124,9 @@ function inspectInstallation(
 	if (row.suspended_at !== null) throw new AppCheckError("suspended");
 	if (
 		Object.entries(live.permissions).some(
-			([key, value]) => row.permissions[key] !== value,
+			([key, value]) =>
+				row.permissions[key] !== value &&
+				!isOptionalGithubAppGrant([key, value]),
 		)
 	)
 		throw new AppCheckError("authorize");

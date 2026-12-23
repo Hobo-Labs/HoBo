@@ -141,6 +141,25 @@ it("requires explicit consent for the exact organization runners profile", async
 		),
 	).toEqual({ installationId: 10, clientId: "IvTest" });
 });
+it("does not wait for an installation to accept the optional billing reads", async () => {
+	const permissions = {
+		...registration.permissions,
+		organization_administration: "read",
+		organization_plan: "read",
+	};
+	const { request } = fixture({ ...registration, permissions });
+	expect(await verifyOwnerApp(credentials, signal, target, request)).toEqual({
+		installationId: 10,
+		clientId: "IvTest",
+	});
+	const withoutActions = fixture(
+		{ ...registration, permissions },
+		{ ...installed, permissions: { ...permissions, actions: "read" } },
+	);
+	expect(
+		await verifyOwnerApp(credentials, signal, target, withoutActions.request),
+	).toBeUndefined();
+});
 it("rejects mismatched identities, webhook destinations and incomplete installation grants", async () => {
 	const wrong = new Map(credentials).set(
 		"HOBO_CI_GITHUB_APP_CLIENT_ID",
