@@ -128,16 +128,13 @@ function parseStorageKindFlag(
 	switch (value) {
 		case "sqlite-local":
 		case "sqlite-shared":
-		case "secondary-sqlite":
 		case "rivet-actor":
 			return value;
 		default:
 			throw new HoboAlchemyAuthError(
 				"HOBO_AUTH_INVALID_FLAG",
-				`Invalid --storage value "${value}" (expected sqlite-local, sqlite-shared, secondary-sqlite, or rivet-actor).`,
-				[
-					"Pass --storage sqlite-local | sqlite-shared | secondary-sqlite | rivet-actor.",
-				],
+				`Invalid --storage value "${value}" (expected sqlite-local, sqlite-shared, or rivet-actor).`,
+				["Pass --storage sqlite-local | sqlite-shared | rivet-actor."],
 			);
 	}
 }
@@ -175,7 +172,6 @@ async function runAlchemyAuthLoginLane(
 	const fromCwd = (path: string | undefined) =>
 		path === undefined ? undefined : resolve(cwd, path);
 	const authDbPath = fromCwd(options["auth-db"]);
-	const secondaryDbPath = fromCwd(options["secondary-db"]);
 	const domainDbPath = fromCwd(options["domain-db"]);
 	const ownerPrincipalId = options.principal;
 
@@ -207,7 +203,6 @@ async function runAlchemyAuthLoginLane(
 				...(storageKind !== undefined ? { storageKind } : undefined),
 				...(boxId !== undefined ? { boxId } : undefined),
 				...(authDbPath !== undefined ? { authDbPath } : undefined),
-				...(secondaryDbPath !== undefined ? { secondaryDbPath } : undefined),
 				...(domainDbPath !== undefined ? { domainDbPath } : undefined),
 				...(deps.now !== undefined ? { now: deps.now } : undefined),
 			});
@@ -256,7 +251,6 @@ async function runAlchemyAuthLoginLane(
 					: undefined),
 				...(storageKind !== undefined ? { storageKind } : undefined),
 				...(authDbPath !== undefined ? { authDbPath } : undefined),
-				...(secondaryDbPath !== undefined ? { secondaryDbPath } : undefined),
 				...(domainDbPath !== undefined ? { domainDbPath } : undefined),
 				...(deps.now !== undefined ? { now: deps.now } : undefined),
 			});
@@ -300,7 +294,6 @@ async function runAlchemyAuthLoginLane(
 			...(basePath !== undefined ? { basePath } : undefined),
 			...(signingKeyLocator !== undefined ? { signingKeyLocator } : undefined),
 			...(authDbPath !== undefined ? { authDbPath } : undefined),
-			...(secondaryDbPath !== undefined ? { secondaryDbPath } : undefined),
 			...(domainDbPath !== undefined ? { domainDbPath } : undefined),
 		});
 		const data = {
