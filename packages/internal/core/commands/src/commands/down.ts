@@ -65,7 +65,15 @@ export function createDownCommand(
 						history.some((event) => event.type === "hosting.BudgetReserved");
 					wouldDestroy = downWhatIf(
 						!hosted && runtime.deployment.kind === "cd"
-							? await deliveryResources(runtime.deployment, deploymentId)
+							? await deliveryResources(
+									runtime.deployment,
+									runtime.store,
+									deploymentId,
+									{
+										tenant: session.tenant,
+										actor: session.principal,
+									},
+								)
 							: recordedResources(history),
 					);
 				} catch (error) {

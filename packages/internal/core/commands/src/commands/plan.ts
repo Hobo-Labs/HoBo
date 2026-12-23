@@ -189,7 +189,9 @@ export function createPlanCommand(
 						!hosted && journaledRuntime.deployment.kind === "cd"
 							? await deliveryResources(
 									journaledRuntime.deployment,
+									journaledRuntime.store,
 									deploymentId,
+									{ tenant, actor: principal },
 								)
 							: recordedResources(
 									await readAccessibleDeployment(
