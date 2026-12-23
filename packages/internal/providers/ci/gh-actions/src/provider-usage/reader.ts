@@ -22,15 +22,17 @@ export type UsageHttpDeps = Readonly<{
 
 export const PROVIDER_USAGE_TIMEOUT_MS = 10_000;
 
-export async function readJson<T>(
+type UsageRequestInit = Readonly<{
+	method: "GET" | "POST";
+	headers: ReadonlyMap<string, string>;
+	body: string | undefined;
+}>;
+
+async function readReply<T>(
 	deps: UsageHttpDeps,
 	url: string,
-	init: Readonly<{
-		method: "GET" | "POST";
-		headers: ReadonlyMap<string, string>;
-		body: string | undefined;
-	}>,
-	reply: z.ZodType<T>,
+	init: UsageRequestInit,
+	parse: (text: string) => T | undefined,
 ): Promise<T | undefined> {
 	const request: RequestInit = {
 		method: init.method,
@@ -42,11 +44,39 @@ export async function readJson<T>(
 	try {
 		const response = await deps.fetch(url, request);
 		if (!response.ok) return undefined;
-		const parsed = reply.safeParse(JSON.parse(await response.text()));
-		return parsed.success ? parsed.data : undefined;
+		return parse(await response.text());
 	} catch {
 		return undefined;
 	}
+}
+
+export async function readJson<T>(
+	deps: UsageHttpDeps,
+	url: string,
+	init: UsageRequestInit,
+	reply: z.ZodType<T>,
+): Promise<T | undefined> {
+	return readReply(deps, url, init, (text) => {
+		const parsed = reply.safeParse(JSON.parse(text));
+		return parsed.success ? parsed.data : undefined;
+	});
+}
+
+export async function readJsonLines<T>(
+	deps: UsageHttpDeps,
+	url: string,
+	init: UsageRequestInit,
+	line: z.ZodType<T>,
+): Promise<readonly T[] | undefined> {
+	return readReply(deps, url, init, (text) => {
+		const rows = text
+			.split("\n")
+			.filter((row) => row.trim() !== "")
+			.map((row) => line.safeParse(JSON.parse(row)));
+		return rows.every((row) => row.success)
+			? rows.map((row) => row.data)
+			: undefined;
+	});
 }
 
 export function usableUsd(usd: number): number | undefined {

@@ -10,9 +10,6 @@
  * `advanceTime` is deliberately not implemented. A real endpoint has a real
  * clock, so the suite's expiry cases are skipped rather than faked, and a
  * skipped case does not substantiate a capability.
- *
- * Source, checked 2026-08-08:
- * https://upstash.com/docs/redis/sdks/ts/getstarted
  */
 
 import type { JsonValue } from "@hobo/core/json";

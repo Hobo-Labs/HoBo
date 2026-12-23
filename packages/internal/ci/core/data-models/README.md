@@ -16,6 +16,12 @@ them) is refused, and an offer's `sourceUrl` carries no userinfo. The
 `configuration-*credential` fixtures under `fixtures/invalid` pin each case.
 Credentials come from the owner's secret store.
 
+`Offer.commercial_terms` is a JSON object whose shape `#CommercialTerms` in
+`ci.cue` owns; `src/runner-routing/pricing.ts` reads it through the generated
+parser. The generator cannot lower a comparison between list entries, so that
+file also checks that rates ascend and that the external usage period is not
+empty. The [CI core README](../README.md#commercial-terms) explains the pricing.
+
 Lease prices, runner labels and free-allocation validity are pinned when capacity
 is reserved. Recovery of an uncertain relay lease uses the runner label observed
 on its GitHub host job. When that evidence is unavailable the label stays unknown.

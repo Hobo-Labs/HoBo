@@ -159,8 +159,6 @@ package provider_vercel
 	definition_id:               "vercel.drop-station/v1"
 	separate_from_definition_id: "vercel.sponsored-project-transfer/v1"
 	bootstrap_class:             "anonymous-claimable"
-	// Retaining a Drop project requires a Vercel account, which is exactly why
-	// it is not a direct anonymous deployment.
 	account_required_to_retain:  true
 	direct_anonymous_deployment: false
 	rationale:                   string & !=""

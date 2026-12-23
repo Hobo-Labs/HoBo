@@ -147,7 +147,7 @@ same.
 `DeploymentOffer` (`hobo.deployment-offer/v1`) carries the recipe id, topology
 and resolution digests, placements, providers, the claim summary (action count,
 provider count, earliest deadline, atomicity), source disclosure, credential
-custody, required consents, the sponsored cost cap, guest lease summaries, trust
+custody, persistence, required consents, the sponsored cost cap, guest lease summaries, trust
 and conformance evidence refs, a portability summary, degradation notices,
 expiry, and a signature envelope.
 
