@@ -15,6 +15,7 @@ import {
 import { collectStream } from "@hobo/control-plane";
 import { HoboHomeUnavailable } from "@hobo/core/hobo-home";
 import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
+import { z } from "zod";
 import {
 	type LocalDeploymentLaunch,
 	LocalDeploymentLaunchSchema,
@@ -24,6 +25,10 @@ import {
 } from "./_generated/composition_pb.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import { isJsonObject, isJsonString } from "./json.js";
+import {
+	interruptedByDrift,
+	LocalContainerQuarantineError,
+} from "./local-container-engine.js";
 import {
 	type InterruptedStartCleanup,
 	stopAbandonedLocalContainers,
@@ -93,6 +98,10 @@ export async function readLocalDeployment(
 	return receipt;
 }
 
+const quarantineRefusal = z.object({
+	quarantine: z.object({ reason: z.string(), commands: z.array(z.string()) }),
+});
+
 async function controlRequest(
 	receipt: LocalDeploymentReceipt,
 	options: {
@@ -122,10 +131,14 @@ async function controlRequest(
 			),
 		},
 	);
-	if (!response.ok)
-		throw new Error(
-			`Local deployment control failed (HTTP ${response.status})`,
+	if (!response.ok) {
+		const refusal = quarantineRefusal.safeParse(
+			await response.json().catch(() => undefined),
 		);
+		throw refusal.success
+			? new LocalContainerQuarantineError(refusal.data.quarantine)
+			: new Error(`Local deployment control failed (HTTP ${response.status})`);
+	}
 	const body: unknown = await response.json();
 	if (
 		!isJsonObject(body) ||
@@ -164,8 +177,16 @@ export async function recordLocalDeployment(
 		);
 		if (!isJsonObject(value))
 			throw new Error("Local deployment receipt serialization failed");
+		const latest = history.at(-1);
+		if (
+			latest?.type === event &&
+			isJsonObject(latest.data) &&
+			isJsonObject(latest.data.receipt) &&
+			latest.data.receipt.leaseId === receipt.leaseId
+		)
+			return;
 		await store.append(stream, [{ type: event, data: value }], {
-			expectedSeq: history.at(-1)?.seq ?? 0,
+			expectedSeq: latest?.seq ?? 0,
 			actor: { kind: "service", id: "hobo.local-deployment" },
 			tenant: "local",
 		});
@@ -454,7 +475,9 @@ export async function startLocalDeployment(
 		} catch (error) {
 			if (localContainerDigest) await stopContainerWorker(child);
 			else child.kill("SIGTERM");
-			throw error;
+			throw error instanceof LocalContainerQuarantineError
+				? interruptedByDrift(error.drift)
+				: error;
 		}
 	} finally {
 		releaseLock();
@@ -516,6 +539,39 @@ async function stopUnrecordedStart(
 	}
 }
 
+function refuseQuarantine(
+	run: CommandModule<"down">["run"],
+): CommandModule<"down">["run"] {
+	return async (input) => {
+		try {
+			return await run(input);
+		} catch (error) {
+			if (!(error instanceof LocalContainerQuarantineError)) throw error;
+			return {
+				ok: false,
+				status: "needs-human",
+				code: "HOBO_LOCAL_CONTAINERS_QUARANTINED",
+				message: `hobo down: ${error.message}`,
+				remediation: error.drift.commands.map(
+					(command) => `Run \`${command}\``,
+				),
+				data: { command: "down" },
+			};
+		}
+	};
+}
+
+export async function hasRunningWorker(projectDir: string) {
+	const receipt = await readLocalDeployment(projectDir);
+	return receipt !== undefined && processAlive(receipt.pid);
+}
+
+function keptVolumes(receipt: LocalDeploymentReceipt) {
+	return receipt.resources
+		.filter(({ kind }) => kind === "volume")
+		.map(({ name, origin }) => ({ name, origin }));
+}
+
 export function createLocalDeploymentDownCommand(
 	store: YardRuntime["store"],
 	yardDown?: CommandModule<"down">,
@@ -523,7 +579,7 @@ export function createLocalDeploymentDownCommand(
 ): CommandModule<"down"> {
 	return {
 		implemented: true,
-		async run(input) {
+		run: refuseQuarantine(async (input) => {
 			const projectDir = input.context.projectDir ?? input.context.cwd;
 			const selection = outputSelectionRefusal(input.context.cwd, projectDir);
 			if (selection) return selection;
@@ -593,6 +649,7 @@ export function createLocalDeploymentDownCommand(
 						whatIf: true,
 						deploymentId: receipt.leaseId,
 						wouldDestroy: [receipt.bindleName],
+						wouldKeep: keptVolumes(receipt),
 					},
 				};
 			await stopLocalDeploymentLease(projectDir, receipt.leaseId);
@@ -605,8 +662,9 @@ export function createLocalDeploymentDownCommand(
 					command: "down",
 					deploymentId: receipt.leaseId,
 					primaryUrl: receipt.primaryUrl,
+					kept: keptVolumes(receipt),
 				},
 			};
-		},
+		}),
 	};
 }

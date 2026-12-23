@@ -8,6 +8,7 @@
   "events": [
     "pull_request"
   ],
+  "verdict": "tree",
   "paths": [
     "packages/internal/ci/core/**",
     "packages/internal/providers/ci/gh-actions/**",

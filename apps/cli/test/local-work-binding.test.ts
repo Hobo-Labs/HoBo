@@ -184,6 +184,23 @@ it("refuses project changes while the local port is allocated", async () => {
 	});
 }, 300_000);
 
+it("leaves the port of a persistent worker for the system to assign", async () => {
+	await withProject(async (cwd, hoboHome) => {
+		const ports: number[] = [];
+		const command = createBrokerAwareUpCommand({
+			env: {},
+			persistentLocal: true,
+			startLocalDeployment: async ({ port }) => {
+				ports.push(port);
+				throw new Error("local start reached");
+			},
+		});
+		const result = await command.run(request(cwd, hoboHome));
+		expect(result.code).toBe("HOBO_UP_FAILED");
+		expect(ports).toEqual([0]);
+	});
+}, 300_000);
+
 it("refuses a changed project before starting a persistent worker", async () => {
 	await withProject(async (cwd, hoboHome) => {
 		const expectedContentFingerprint = await fingerprintLocalDeployment(

@@ -20,11 +20,9 @@ import {
 } from "@hobo/cd-pagerduty";
 import type { OpenedSecretStore } from "@hobo/ci";
 import type { DurableEventStore, HttpTransport } from "@hobo/core";
-import { createCdOwnerSessions } from "./cd-release-session.js";
 import {
 	OWNER_CREDENTIAL_SCHEME,
 	OwnerCredentialUnavailable,
-	type OwnerStoreSessions,
 	readMaterial,
 } from "./owner-store-session.js";
 
@@ -40,6 +38,11 @@ export const ON_CALL_ENV = Object.freeze({
 const DEFAULT_CHANNEL = "on-call";
 const DEFAULT_ACK_TIMEOUT_MS = "300000";
 const DEFAULT_MAX_ROUNDS = "3";
+const CREDENTIAL_CHECK_SCOPE = "cd-on-call";
+const CREDENTIAL_CHECK_MS = 60_000;
+const CREDENTIAL_RETRY_MS = 10_000;
+const UNREADABLE =
+	"On-call paging cannot read its PagerDuty credentials from the owner's secret store. Pages wait and are sent once the store opens.";
 
 export type OnCall = Readonly<{
 	escalations: Escalations;
@@ -103,51 +106,56 @@ export function onCallStoreCredentials(
 	});
 }
 
-type OnCallStore = Pick<
-	OwnerStoreSessions,
-	"establish" | "credentials" | "close"
->;
-
-export type OnCallSession = Readonly<{
-	credentials: CredentialResolver;
-	close(): Promise<void>;
-}>;
-
-export async function openOnCallSession(
-	input: Readonly<{ cwd: string; env: NodeJS.ProcessEnv; simulate: boolean }>,
-	open: (
-		input: Readonly<{ cwd: string; env: NodeJS.ProcessEnv }>,
-	) => OnCallStore = createCdOwnerSessions,
-): Promise<Outcome<OnCallSession | undefined>> {
-	const refs = onCallCredentialRefs(input.env);
-	if (input.simulate || refs.length === 0)
-		return { ok: true, value: undefined };
-	const sessions = open(input);
-	const established = await sessions
-		.establish(input.cwd, "cd")
-		.catch(() => undefined);
-	if (established?.status !== "established") {
-		await sessions.close();
-		return {
-			ok: false,
-			reasons: [
-				create(ReasonRecordSchema, {
-					code: "cd-on-call-store-unavailable",
-					message:
-						"On-call paging is set, but the owner's secret store did not open.",
-					remediation:
-						"Choose and sign in to the owner's secret store (HoBo MCP choose_secret_store), then start the service again.",
-				}),
-			],
-		};
+async function readable(
+	refs: readonly string[],
+	credentials: CredentialResolver,
+): Promise<boolean> {
+	try {
+		for (const ref of refs)
+			if (!(await credentials.resolve(ref, CREDENTIAL_CHECK_SCOPE)).token)
+				return false;
+		return true;
+	} catch {
+		return false;
 	}
-	return {
-		ok: true,
-		value: {
-			credentials: onlyOnCall(refs, sessions.credentials(input.cwd, "cd")),
-			close: () => sessions.close(),
+}
+
+export async function onCallCredentialWarning(
+	env: Env,
+	credentials: CredentialResolver,
+): Promise<string | undefined> {
+	const refs = onCallCredentialRefs(env);
+	return refs.length === 0 || (await readable(refs, credentials))
+		? undefined
+		: UNREADABLE;
+}
+
+function reportUnreadable(
+	escalations: Escalations,
+	refs: readonly string[],
+	credentials: CredentialResolver,
+): Escalations {
+	let failed = false;
+	let checkAtMs = Number.NEGATIVE_INFINITY;
+	async function check(now: number) {
+		if (now >= checkAtMs) {
+			checkAtMs = now + CREDENTIAL_CHECK_MS;
+			failed = !(await readable(refs, credentials));
+			if (failed) checkAtMs = now + CREDENTIAL_RETRY_MS;
+		}
+		if (failed) throw new Error(UNREADABLE);
+	}
+	return Object.freeze({
+		...escalations,
+		async tick(ctx) {
+			const [checked, ticked] = await Promise.allSettled([
+				check(ctx.now()),
+				escalations.tick(ctx),
+			]);
+			for (const result of [checked, ticked])
+				if (result.status === "rejected") throw result.reason;
 		},
-	};
+	} satisfies Escalations);
 }
 
 export function readOnCall(
@@ -187,12 +195,16 @@ export function readOnCall(
 	return {
 		ok: true,
 		value: ({ telemetry, otherwise }) => {
-			const escalations = createEscalations({
-				store: input.store,
-				rotation: createPagerDutyRotation(deps),
-				receiver: createPagerDutyReceiver(deps),
-				telemetry,
-			});
+			const escalations = reportUnreadable(
+				createEscalations({
+					store: input.store,
+					rotation: createPagerDutyRotation(deps),
+					receiver: createPagerDutyReceiver(deps),
+					telemetry,
+				}),
+				[config.credentialRef, config.fromRef],
+				input.credentials,
+			);
 			return {
 				escalations,
 				notify: createEscalationNotifier({ escalations, channels, otherwise }),
