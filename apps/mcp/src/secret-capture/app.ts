@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { collectUnique } from "@hobo/core/collect-unique";
 import type { JsonObject, JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
+import { appOnlyTool, type McpToolDefinition } from "../app-only-tool.js";
 import {
 	type SecretCaptureCode,
 	SecretCaptureError,
@@ -168,13 +169,7 @@ export type SecretCaptureEvent = Readonly<{
 }>;
 
 /** An MCP tool as `tools/list` lists it. */
-export type SecretCaptureToolDefinition = Readonly<{
-	name: string;
-	title: string;
-	description: string;
-	inputSchema: JsonValue;
-	_meta?: JsonValue;
-}>;
+export type SecretCaptureToolDefinition = McpToolDefinition;
 
 /** An MCP `CallToolResult`. */
 export type SecretCaptureToolResult = Readonly<{
@@ -945,6 +940,37 @@ export function createSecretCaptureApp(
 		return deliver(ticket, secret);
 	}
 
+	const submitTool = appOnlyTool<Ticket, SecretCaptureToolResult>({
+		name: SUBMIT_SECRET_VALUE_TOOL,
+		title: "Submit a sealed secret (capture form only)",
+		description: "Used by the HoBo capture form itself. Not for the agent.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				ticketId: { type: "string" },
+				formToken: { type: "string" },
+				sealed: { type: "object" },
+			},
+			required: ["ticketId", "formToken", "sealed"],
+			additionalProperties: false,
+		},
+		resourceUri: SECRET_CAPTURE_RESOURCE_URI,
+		owners(args) {
+			const id = stringArg(args, "ticketId") ?? "";
+			const ticket = TICKET_ID.test(id) ? openTicket(id) : undefined;
+			return ticket?.channel === "mcp-app" ? [ticket] : [];
+		},
+		credential: (args) => args.formToken,
+		refuse() {
+			throw new SecretCaptureError(
+				"SECRET_CAPTURE_UNKNOWN_TICKET",
+				"This capture is closed, expired or was not opened in a form.",
+				`Open a new one with ${CAPTURE_SECRET_TOOL}.`,
+			);
+		},
+		handle: (authority, args) => submit(authority, args.sealed ?? null),
+	});
+
 	/** A captured value to where its spec sends it: the run, the store, or the writer session. */
 	async function deliver(
 		ticket: Ticket,
@@ -1082,22 +1108,9 @@ export function createSecretCaptureApp(
 					`${SUBMIT_SECRET_VALUE_TOOL} is the capture form's own tool and this host did not negotiate MCP Apps.`,
 					`Use ${CAPTURE_SECRET_TOOL}; it opens the local page instead.`,
 				);
-			const id = stringArg(args, "ticketId") ?? "";
-			const ticket = TICKET_ID.test(id) ? openTicket(id) : undefined;
-			const authority =
-				ticket?.channel === "mcp-app"
-					? authorizeForm(ticket, objectAt(args, "formToken"))
-					: undefined;
-			if (authority === undefined)
-				throw new SecretCaptureError(
-					"SECRET_CAPTURE_UNKNOWN_TICKET",
-					"This capture is closed, expired or was not opened in a form.",
-					`Open a new one with ${CAPTURE_SECRET_TOOL}.`,
-				);
-			const sealed = objectAt(args, "sealed");
 			return {
 				kind: "result",
-				result: await submit(authority, sealed ?? null),
+				result: await submitTool.call(isJsonObject(args) ? args : {}),
 			};
 		}
 		if (tool === SECRET_CAPTURE_STATUS_TOOL) {
@@ -1253,28 +1266,7 @@ export function createSecretCaptureApp(
 				},
 			};
 			if (!support.apps) return [capture, status, end];
-			const submitTool: SecretCaptureToolDefinition = {
-				name: SUBMIT_SECRET_VALUE_TOOL,
-				title: "Submit a sealed secret (capture form only)",
-				description: "Used by the HoBo capture form itself. Not for the agent.",
-				inputSchema: {
-					type: "object",
-					properties: {
-						ticketId: { type: "string" },
-						formToken: { type: "string" },
-						sealed: { type: "object" },
-					},
-					required: ["ticketId", "formToken", "sealed"],
-					additionalProperties: false,
-				},
-				_meta: {
-					ui: {
-						resourceUri: SECRET_CAPTURE_RESOURCE_URI,
-						visibility: ["app"],
-					},
-				},
-			};
-			return [capture, submitTool, status, end];
+			return [capture, submitTool.definition, status, end];
 		},
 		resources(support) {
 			if (!support.apps) return [];
