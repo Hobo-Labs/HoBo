@@ -21,7 +21,11 @@ export const SCHEMA_SNAPSHOT_REFUSALS = Object.freeze({
 	notOrdinary:
 		"POSTGRES_SCHEMA_SNAPSHOT_ORDINARY_TABLES_ONLY: partitioned, inherited, or non-table relations are not copied faithfully",
 	foreignKey:
-		"POSTGRES_SCHEMA_SNAPSHOT_NO_FOREIGN_KEYS: a foreign key to or from the table would not survive drop-and-recreate",
+		"POSTGRES_SCHEMA_SNAPSHOT_NO_FOREIGN_KEYS: a foreign key between the table and one outside schemaTables would not survive drop-and-recreate",
+	foreignKeyName:
+		"POSTGRES_SCHEMA_SNAPSHOT_NO_CATALOG_NAMES: a foreign key references a table that shares its name with a PostgreSQL catalog, so the copy's key would point at the live table",
+	foreignKeyDisabled:
+		"POSTGRES_SCHEMA_SNAPSHOT_ENFORCED_FOREIGN_KEYS_ONLY: the triggers that enforce a foreign key are disabled, and it would come back enforced",
 	trigger:
 		"POSTGRES_SCHEMA_SNAPSHOT_NO_TRIGGERS: a trigger on the table would not survive drop-and-recreate",
 	sequence:
@@ -65,9 +69,6 @@ SELECT 'notOrdinary' AS reason FROM target t
 	WHERE t.relkind <> 'r'
 		OR EXISTS (SELECT 1 FROM pg_inherits i WHERE i.inhrelid = t.oid OR i.inhparent = t.oid)
 UNION ALL
-SELECT 'foreignKey' FROM target t
-	WHERE EXISTS (SELECT 1 FROM pg_constraint k WHERE k.contype = 'f' AND (k.conrelid = t.oid OR k.confrelid = t.oid))
-UNION ALL
 SELECT 'trigger' FROM target t
 	WHERE EXISTS (SELECT 1 FROM pg_trigger g WHERE g.tgrelid = t.oid AND NOT g.tgisinternal)
 UNION ALL
@@ -105,6 +106,56 @@ WHERE n.nspname = $1::text AND c.relname = $2::text
 	AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = ''
 ORDER BY a.attnum
 `;
+
+const FOREIGN_KEYS = `
+WITH listed AS (
+	SELECT c.oid
+	FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+	WHERE n.nspname = $1::text
+		AND c.relname IN (SELECT jsonb_array_elements_text($2::jsonb))
+), member AS (
+	SELECT oid FROM listed
+	UNION
+	SELECT t.relid::oid FROM listed l, pg_partition_tree(l.oid) t
+)
+SELECT
+	k.conname::text AS name,
+	home.nspname::text AS child_schema,
+	child.relname::text AS child,
+	parent.relname::text AS parent,
+	pg_get_constraintdef(k.oid) AS definition,
+	quote_literal(obj_description(k.oid, 'pg_constraint')) AS comment,
+	pg_table_is_visible(k.confrelid)::text AS portable,
+	EXISTS (SELECT 1 FROM pg_trigger g WHERE g.tgconstraint = k.oid AND g.tgenabled <> 'O')::text AS disabled,
+	(k.conrelid IN (SELECT oid FROM member))::text AS child_inside,
+	(k.confrelid IN (SELECT oid FROM member))::text AS parent_inside
+FROM pg_constraint k
+JOIN pg_class child ON child.oid = k.conrelid
+JOIN pg_namespace home ON home.oid = child.relnamespace
+JOIN pg_class parent ON parent.oid = k.confrelid
+WHERE k.contype = 'f' AND k.conparentid = 0
+	AND (k.conrelid IN (SELECT oid FROM member) OR k.confrelid IN (SELECT oid FROM member))
+ORDER BY child.relname, k.conname
+`;
+
+interface TableForeignKey {
+	readonly name: string;
+	readonly definition: string;
+	readonly comment: string | undefined;
+	readonly childSchema: string;
+	readonly child: string;
+	readonly parent: string;
+	readonly portable: boolean;
+	readonly disabled: boolean;
+	readonly childInside: boolean;
+	readonly parentInside: boolean;
+}
+
+function unrestorable(key: TableForeignKey): string | undefined {
+	if (!key.childInside || !key.parentInside) return "foreignKey";
+	if (!key.portable) return "foreignKeyName";
+	return key.disabled ? "foreignKeyDisabled" : undefined;
+}
 
 interface SnapshotTable {
 	readonly name: string;
@@ -182,6 +233,64 @@ export function createSchemaPort(
 		return found.rows.length > 0;
 	};
 
+	const onlyIn = async <T>(
+		tx: PostgresExecutor,
+		schema: string,
+		body: () => Promise<T>,
+	): Promise<T> => {
+		const setPath = "SELECT set_config('search_path', $1::text, true) AS path";
+		const before = await tx.query(
+			"SELECT current_setting('search_path') AS path",
+		);
+		await tx.query(setPath, [
+			`pg_catalog, ${quoteIdentifier(schema)}, pg_temp`,
+		]);
+		const result = await body();
+		await tx.query(setPath, [before.rows[0]?.path ?? ""]);
+		return result;
+	};
+
+	const foreignKeys = (
+		tx: PostgresExecutor,
+		schema: string,
+		members: readonly string[],
+	): Promise<readonly TableForeignKey[]> =>
+		onlyIn(tx, schema, async () => {
+			const found = await tx.query(FOREIGN_KEYS, [
+				schema,
+				JSON.stringify(members),
+			]);
+			return found.rows.map((row) => ({
+				name: row.name ?? "",
+				childSchema: row.child_schema ?? "",
+				child: row.child ?? "",
+				parent: row.parent ?? "",
+				definition: row.definition ?? "",
+				comment: row.comment ?? undefined,
+				portable: row.portable === "true",
+				disabled: row.disabled === "true",
+				childInside: row.child_inside === "true",
+				parentInside: row.parent_inside === "true",
+			}));
+		});
+
+	const addForeignKeys = (
+		tx: PostgresExecutor,
+		schema: string,
+		keys: readonly TableForeignKey[],
+	): Promise<void> =>
+		onlyIn(tx, schema, async () => {
+			for (const key of keys) {
+				await tx.query(
+					`ALTER TABLE ${qualifiedName(schema, key.child)} ADD CONSTRAINT ${quoteIdentifier(key.name)} ${key.definition}`,
+				);
+				if (key.comment === undefined) continue;
+				await tx.query(
+					`COMMENT ON CONSTRAINT ${quoteIdentifier(key.name)} ON ${qualifiedName(schema, key.child)} IS ${key.comment}`,
+				);
+			}
+		});
+
 	const copyTable = async (
 		tx: PostgresExecutor,
 		source: { readonly schema: string; readonly table: string },
@@ -237,6 +346,7 @@ export function createSchemaPort(
 			await executor.transaction(async (tx) => {
 				await tx.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
 				await tx.query(`CREATE SCHEMA ${quoteIdentifier(ref)}`);
+				const keys = await foreignKeys(tx, namespace, tables);
 				const recorded: SnapshotTable[] = [];
 				for (const table of tables) {
 					const present = await exists(tx, namespace, table);
@@ -252,6 +362,17 @@ export function createSchemaPort(
 								table,
 							);
 						}
+						const touching = keys.filter(
+							(key) => key.child === table || key.parent === table,
+						);
+						for (const key of touching) {
+							const reason = unrestorable(key);
+							if (reason === undefined) continue;
+							throw refusedPlan(
+								`table ${table} cannot be snapshotted by copy — ${refusalText(reason)} (${key.name}, from ${key.child} to ${key.parent})`,
+								table,
+							);
+						}
 						await copyTable(
 							tx,
 							{ schema: namespace, table },
@@ -260,6 +381,7 @@ export function createSchemaPort(
 					}
 					recorded.push({ name: table, present });
 				}
+				await addForeignKeys(tx, ref, keys);
 				await tx.query(
 					`INSERT INTO ${registry} (snapshot_ref, taken_at, tables_json) VALUES ($1::text, $2::text, $3::text)`,
 					[ref, takenAt, JSON.stringify(recorded)],
@@ -320,7 +442,22 @@ export function createSchemaPort(
 						"",
 					);
 				}
-				for (const table of parseSnapshotTables(text)) {
+				const recorded = parseSnapshotTables(text);
+				const names = recorded.map((table) => table.name);
+				const live = await foreignKeys(tx, namespace, names);
+				const incoming = live.find((key) => !key.childInside);
+				if (incoming !== undefined) {
+					throw refusedPlan(
+						`snapshot ${ref.ref} cannot be restored: foreign key ${incoming.name} on ${incoming.child} references ${incoming.parent}, and ${incoming.child} is not in the snapshot; drop that key first`,
+						incoming.parent,
+					);
+				}
+				for (const key of live) {
+					await tx.query(
+						`ALTER TABLE ${qualifiedName(key.childSchema, key.child)} DROP CONSTRAINT ${quoteIdentifier(key.name)}`,
+					);
+				}
+				for (const table of recorded) {
 					await tx.query(
 						`DROP TABLE IF EXISTS ${qualifiedName(namespace, table.name)}`,
 					);
@@ -332,6 +469,11 @@ export function createSchemaPort(
 						);
 					}
 				}
+				await addForeignKeys(
+					tx,
+					namespace,
+					await foreignKeys(tx, ref.ref, names),
+				);
 			});
 		},
 

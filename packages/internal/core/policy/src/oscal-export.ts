@@ -21,6 +21,7 @@ export const OSCAL_VERSION = "1.1.2";
 
 export type OscalExportKind = "component-definition" | "assessment-results";
 
+// domain-view:
 export interface OscalExportSummary {
 	readonly kind: OscalExportKind;
 	readonly framework: string;
