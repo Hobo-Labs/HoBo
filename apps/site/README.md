@@ -534,7 +534,7 @@ from running it in this browser, the monthly cost after credit ends, what remain
 after a stop, and the dated price source of each plan. Model cost is separate.
 Changing the rule or a target recalculates it. `live/hosting-costs.ts` holds the
 plan prices; after 90 days they expire and the cloud plans show no totals
-until someone checks them again. `hobo plan` prints the same statement. Sandbox rules can require
+until someone checks them again. Sandbox rules can require
 a container or a virtual machine. The sandbox compares one-minute estimates
 and accepts up to four decimal places in cents. Without keys, the estimate
 uses the published price list. Execution considers connected services only.

@@ -14,6 +14,7 @@ const DAY = 86_400_000;
 const QUOTED_DAY = Date.parse("2026-12-23") / DAY;
 const VALID_DAYS = 90;
 const SUPPORT = "support for this app";
+const ROUTED = "permission to route here";
 
 const plans = {
 	cloudflare: [
@@ -51,6 +52,15 @@ const usage: PlacementCostBook["usage"] = [
 ];
 
 export type HostingModel = NonNullable<PlacementCostBook["quotes"]["model"]>;
+export const freeModel: HostingModel = {
+	kind: "metered",
+	source: "free model routes",
+	currency: "USD",
+	quotedDay: QUOTED_DAY,
+	validUntilDay: QUOTED_DAY + VALID_DAYS,
+	tokensPerDay: "1",
+	pricePerToken: "0",
+};
 export type HostingInput = {
 	readonly app: App;
 	readonly resources: PlacementInventory["resources"];
@@ -77,7 +87,7 @@ export function hostingCosts({
 		account: "you",
 		quotedDay: QUOTED_DAY,
 		validUntilDay: QUOTED_DAY + VALID_DAYS,
-		features: [SUPPORT],
+		features: [SUPPORT, ROUTED],
 		privateNetwork: false,
 		maxServices: 1,
 		maxCpuMilli: 1,
@@ -92,7 +102,10 @@ export function hostingCosts({
 		source: "Your own device",
 		quotedDay: startDay,
 		validUntilDay: startDay + VALID_DAYS,
-		features: local ? [SUPPORT] : [],
+		features: [
+			...(local ? [SUPPORT] : []),
+			...(places.includes("browser") ? [ROUTED] : []),
+		],
 		serviceDay: "0",
 	};
 	const clouds = places.flatMap((place): Terms[] =>
@@ -116,7 +129,7 @@ export function hostingCosts({
 				currency: "USD",
 				minorDigits: 2,
 				accounts: ["you"],
-				requiredFeatures: [SUPPORT],
+				requiredFeatures: [SUPPORT, ROUTED],
 				needsPrivateNetwork: false,
 				cpuMilliPerService: 1,
 				memoryMibPerService: 1,
@@ -153,14 +166,37 @@ export function costView(
 	};
 }
 
+const paidPlans = new Set<string>(
+	Object.values(plans)
+		.flat()
+		.filter(({ serviceDay }) => serviceDay !== "0")
+		.map(({ id }) => id),
+);
+
+function planFee(option: CostView["options"][number]) {
+	if (!paidPlans.has(option.title)) return option;
+	const fee = option.lines.find(
+		({ label }) => label === "Each month once credit ends",
+	)?.value;
+	return {
+		...option,
+		lines: option.lines.map((line) =>
+			line.label === "Each month after you stop the app"
+				? { ...line, value: `${fee} until you cancel the plan` }
+				: line,
+		),
+	};
+}
+
 export function hostingView(input: HostingInput): CostView {
 	const view = costView(hostingCosts(input), [
 		"Assumes 0.01 GiB of visits a day and almost no saved data, which fits each plan’s included allowance.",
-		"A paid plan keeps charging after you stop the app, until you cancel the plan.",
 	]);
-	if (input.model) return view;
+	const options = view.options.map(planFee);
+	if (input.model) return { ...view, options };
 	return {
 		...view,
+		options,
 		summary: {
 			...view.summary,
 			lines: view.summary.lines.filter(

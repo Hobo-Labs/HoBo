@@ -128,7 +128,9 @@ export function poolControls(
 					app,
 					resources: resources(),
 					places: pool().filter(
-						(place) => !excluded.has(place) && poolRule(id).id !== "private",
+						(place) =>
+							!excluded.has(place) &&
+							(place === "browser" || poolRule(id).id !== "private"),
 					),
 					local: context.local(),
 					model,

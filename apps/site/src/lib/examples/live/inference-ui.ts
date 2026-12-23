@@ -34,7 +34,7 @@ import {
 	providers,
 } from "./gateway/catalog.js";
 import { providerEditor } from "./gateway/editor.js";
-import type { HostingModel } from "./hosting-costs.js";
+import { freeModel, type HostingModel } from "./hosting-costs.js";
 import { joining } from "./pool-ui.js";
 
 type Client = typeof import("./gateway/index.js");
@@ -263,9 +263,13 @@ export function inferenceControls(
 	return {
 		routing,
 		open,
-		model: (): HostingModel => ({
-			kind: plan().some(({ tag }) => tag !== "browser") ? "metered" : "local",
-		}),
+		model: (): HostingModel => {
+			const remote = plan().flatMap((route) =>
+				route.tag === "browser" ? [] : [route],
+			);
+			if (!remote.length) return { kind: "local" };
+			return remote.some(({ key }) => key) ? { kind: "metered" } : freeModel;
+		},
 		usesFree: () =>
 			plan().some((route) => route.tag !== "browser" && !route.key),
 		free: () =>

@@ -8,6 +8,7 @@ import { costLines } from "../cost-lines.js";
 import { describeBindle } from "./bindles.js";
 import {
 	costView,
+	freeModel,
 	type HostingInput,
 	hostingCosts,
 	hostingView,
@@ -79,7 +80,9 @@ describe("hosting costs in the rules dialog", () => {
 			"Vercel Hobby": "USD 0.00",
 			"Vercel Pro": "USD 20.00",
 		});
-		expect(totals({ places: [] })).toEqual({ "This browser": "USD 0.00" });
+		expect(totals({ places: ["browser"] })).toEqual({
+			"This browser": "USD 0.00",
+		});
 	});
 
 	it("declares usage for every resource of every example app", () => {
@@ -125,9 +128,33 @@ describe("hosting costs in the rules dialog", () => {
 		expect(model(undefined)).toBeUndefined();
 	});
 
+	it("shows a free model route at no charge and dates it", () => {
+		expect(
+			hostingView({ ...input, model: freeModel }).summary.lines.at(-1)?.value,
+		).toBe("USD 0.00 a day, from free model routes dated 2026-12-23");
+	});
+
+	it("keeps a paid plan's fee after the app stops", () => {
+		const after = (id: string) =>
+			hostingView(input)
+				.options.find(({ title }) => title === id)
+				?.lines.find(({ label }) => label.includes("after you stop"))?.value;
+		expect(after("Vercel Pro")).toBe("USD 20.00 until you cancel the plan");
+		expect(after("Vercel Hobby")).toBe("USD 0.00");
+	});
+
+	it("does not price this browser when its target is off", () => {
+		expect(hostingCosts({ ...input, places: [] })).toMatchObject({
+			status: "refused",
+			options: [{ reasons: ["feature:permission to route here"] }],
+		});
+	});
+
 	it("shows an app that this browser cannot run without a total", () => {
 		expect(totals({ local: false })["This browser"]).toBe("No estimate");
-		expect(hostingCosts({ ...input, local: false, places: [] })).toMatchObject({
+		expect(
+			hostingCosts({ ...input, local: false, places: ["browser"] }),
+		).toMatchObject({
 			status: "refused",
 			reasons: ["no-compatible-hosting"],
 			baseline: null,
