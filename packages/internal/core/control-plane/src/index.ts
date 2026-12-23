@@ -1,5 +1,10 @@
 export { MatchDecidedSchema } from "./_generated/cloud_pb.js";
 export {
+	checkRecoveryEvidence,
+	type ParsedRecoveryEvidence,
+	parseRecoveryEvidence,
+} from "./_generated/cue/hobo/parse.js";
+export {
 	createResolvedDeploymentSet,
 	type GatekeeperApproval,
 	listResources,
@@ -169,6 +174,7 @@ export {
 	type ReconciliationFinancialEvidence,
 	type ReconciliationOutcome,
 	type RecordedResource,
+	type RecoverySubject,
 	type ResourceActorDeps,
 	type ResourceActorSnapshot,
 	type ResourceActorState,
@@ -180,6 +186,9 @@ export {
 	type ResourceReconciliationVerification,
 	reconcileResource,
 	recordedResources,
+	recordRecoveryEvidence,
+	recoveryEvidenceStream,
+	requiresRecoveryEvidence,
 	resolveResourceReconciliation,
 	resourceActorKey,
 	runCompensation,
