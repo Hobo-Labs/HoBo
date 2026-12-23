@@ -3,6 +3,7 @@ import type { TestProject } from "vitest/node";
 import {
 	createOwnDatabase,
 	planLane,
+	serverRequired,
 	startLane,
 	systemProbe,
 } from "./postgres-lane.js";
@@ -14,9 +15,13 @@ declare module "vitest" {
 	}
 }
 
-export default async function setup(project: TestProject) {
+export default async function setup(project: Pick<TestProject, "provide">) {
 	const lane = await startLane(planLane(systemProbe()));
 	if (lane.url === undefined) {
+		if (serverRequired(process.env.CI))
+			throw new Error(
+				`[@hobo/data-eventstore-postgres] CI must run the live PostgreSQL suites, and no server is available: ${lane.reason}`,
+			);
 		project.provide("postgresUrl", "");
 		project.provide("postgresLane", lane.reason);
 		process.stderr.write(
