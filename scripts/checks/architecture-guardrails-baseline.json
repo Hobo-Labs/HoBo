@@ -9,11 +9,5 @@
 		"packages/internal/providers/cloud/railway",
 		"packages/internal/core/commands",
 		"packages/internal/runtime/wit"
-	],
-	"missing-pact-contract": [
-		"apps/site"
-	],
-	"missing-contracts-pact": [
-		"apps/site"
 	]
 }
