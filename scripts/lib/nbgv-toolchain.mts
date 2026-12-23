@@ -68,6 +68,17 @@ export type EnsureNbgvToolchainOptions = {
 	log?: NbgvToolchainLog;
 };
 
+export function nbgvInstallAttemptTimeouts(
+	timeoutMs: number,
+): readonly number[] {
+	const short = Math.floor(timeoutMs / 3);
+	return [short, short, timeoutMs];
+}
+
+function retryNotice(error: Error, attemptsLeft: number): string {
+	return `nbgv-toolchain: ${error.message}; retrying (${attemptsLeft} left)`;
+}
+
 function trustReleaseMise(repoRoot: string, log: NbgvToolchainLog): void {
 	const config = nbgvMiseConfigPath(repoRoot);
 	log(`nbgv-toolchain: trusting ${NBGV_MISE_TOML}`);
@@ -175,12 +186,22 @@ export async function ensureNbgvToolchainAsync(
 		return;
 	}
 	trustReleaseMise(repoRoot, log);
-	await runMiseInstallWithHeartbeat(
-		repoRoot,
-		nbgvMiseReleaseDir(repoRoot),
-		timeoutMs,
-		log,
-	);
+	const timeouts = nbgvInstallAttemptTimeouts(timeoutMs);
+	for (const [index, attemptMs] of timeouts.entries()) {
+		try {
+			await runMiseInstallWithHeartbeat(
+				repoRoot,
+				nbgvMiseReleaseDir(repoRoot),
+				attemptMs,
+				log,
+			);
+			break;
+		} catch (error) {
+			const attemptsLeft = timeouts.length - index - 1;
+			if (attemptsLeft === 0 || !(error instanceof Error)) throw error;
+			log(retryNotice(error, attemptsLeft));
+		}
+	}
 	if (!nbgvDotnetResolvable(repoRoot, log)) {
 		throw new Error(
 			`dotnet still not resolvable after mise install (${NBGV_MISE_TOML})`,
@@ -198,7 +219,22 @@ export function ensureNbgvToolchain(
 		return;
 	}
 	trustReleaseMise(repoRoot, log);
-	runMiseInstallSync(repoRoot, nbgvMiseReleaseDir(repoRoot), timeoutMs, log);
+	const timeouts = nbgvInstallAttemptTimeouts(timeoutMs);
+	for (const [index, attemptMs] of timeouts.entries()) {
+		try {
+			runMiseInstallSync(
+				repoRoot,
+				nbgvMiseReleaseDir(repoRoot),
+				attemptMs,
+				log,
+			);
+			break;
+		} catch (error) {
+			const attemptsLeft = timeouts.length - index - 1;
+			if (attemptsLeft === 0 || !(error instanceof Error)) throw error;
+			log(retryNotice(error, attemptsLeft));
+		}
+	}
 	if (!nbgvDotnetResolvable(repoRoot, log)) {
 		throw new Error(
 			`dotnet still not resolvable after mise install (${NBGV_MISE_TOML})`,
