@@ -3,21 +3,18 @@ import type {
 	ModelDeclared,
 } from "@hobo/example-nod/src/first-use.ts";
 import { guideElement } from "./guide-element.js";
-import type { HostingModel } from "./live/hosting-costs.js";
 import type { Region } from "./live/hosting-needs.js";
 import {
 	type ModelAnswer,
 	type ModelLine,
 	modelChoice,
 	modelStep,
+	type PageNod,
 	pathFor,
 	regionConflict,
 } from "./live/model-step.js";
 
-export type ModelQuestion = {
-	readonly answer: ModelAnswer;
-	readonly pageModel: HostingModel | undefined;
-};
+export type ModelQuestion = PageNod & { readonly answer: ModelAnswer };
 
 export function choiceRecord(clock: () => number) {
 	let events: ModelDeclared[] = [];
@@ -83,8 +80,7 @@ export function modelForm(dialog: HTMLElement) {
 
 	function draw() {
 		const path = pathFor(answer?.choice);
-		const step =
-			answer && question && modelStep(path, answer, question.pageModel);
+		const step = answer && question && modelStep(path, answer, question);
 		facts.hidden = !step?.lines.length;
 		facts.replaceChildren(...rows(step?.lines ?? []));
 		unconfirmed.hidden = !step?.unconfirmed.length;
@@ -108,7 +104,7 @@ export function modelForm(dialog: HTMLElement) {
 		};
 	accept.oninput = () => {
 		if (!answer || !question) return;
-		const step = modelStep(pathFor(answer.choice), answer, question.pageModel);
+		const step = modelStep(pathFor(answer.choice), answer, question);
 		answer = {
 			...answer,
 			accepted: accept.checked ? step.charge?.terms : undefined,
@@ -117,7 +113,6 @@ export function modelForm(dialog: HTMLElement) {
 	};
 	consent.oninput = () => {
 		record.consent(consent.checked);
-		if (answer?.choice) record.add(answer.choice);
 		draw();
 	};
 
@@ -137,7 +132,7 @@ export function modelForm(dialog: HTMLElement) {
 		offers: () =>
 			!answer ||
 			!question ||
-			modelStep(pathFor(answer.choice), answer, question.pageModel).offer,
+			modelStep(pathFor(answer.choice), answer, question).offer,
 		region: (region: Region | undefined) =>
 			say(
 				conflict,

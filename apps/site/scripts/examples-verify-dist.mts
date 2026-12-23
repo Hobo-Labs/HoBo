@@ -1082,10 +1082,7 @@ async function verifyModelStep(browser: Browser, width: number) {
 		`nod model: the keyboard accepts the charge and reaches a plan at ${width}px`,
 		reached &&
 			(await hosting.isVisible()) &&
-			(await hosting
-				.getByText("Billed by your own subscription")
-				.first()
-				.isVisible()) &&
+			(await hosting.getByText("free model routes").first().isVisible()) &&
 			(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)),
 	);
 	const region = hosting.locator("[name=hosting-region]");
@@ -1121,7 +1118,7 @@ async function verifyModelStep(browser: Browser, width: number) {
 	check(
 		`nod model: only a consented choice and its time are recorded at ${width}px`,
 		silent &&
-			events.length === 2 &&
+			events.map(({ choice }) => choice).join() === "none" &&
 			events.every(
 				(event) => Object.keys(event).join() === "kind,choice,elapsedMs",
 			),

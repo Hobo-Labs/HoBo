@@ -8,6 +8,7 @@ import { choiceRecord } from "../model-form.js";
 import {
 	freeModel,
 	type HostingInput,
+	hostingCosts,
 	hostingTerms,
 	hostingView,
 } from "./hosting-costs.js";
@@ -15,6 +16,7 @@ import { defaultNeeds } from "./hosting-needs.js";
 import {
 	modelChoice,
 	modelStep,
+	type PageNod,
 	pathFor,
 	regionConflict,
 } from "./model-step.js";
@@ -24,13 +26,18 @@ const answer = (choice: string, accepted?: string) => ({
 	choice: modelChoice(choice),
 	accepted,
 });
-const step = (choice: string, accepted?: string, model = freeModel) =>
-	modelStep(pathFor(modelChoice(choice)), answer(choice, accepted), model);
+const page = { pageModel: freeModel, runsHere: true };
+const step = (choice: string, accepted?: string, shown: PageNod = page) =>
+	modelStep(pathFor(modelChoice(choice)), answer(choice, accepted), shown);
 
 describe("model check before a hosting plan", () => {
 	it("offers hosting only once a usable model and its charge are accepted", () => {
 		expect(step("").offer).toBe(false);
 		expect(step("none")).toMatchObject({ offer: false, charge: undefined });
+		expect(step("none").status).toContain("free in this browser");
+		expect(
+			step("none", undefined, { ...page, runsHere: false }).status,
+		).toContain("This browser can’t run Nod.");
 		expect(step("local")).toMatchObject({ offer: true, charge: undefined });
 		for (const choice of ["plan", "api"]) {
 			const terms = step(choice).charge?.terms;
@@ -43,14 +50,14 @@ describe("model check before a hosting plan", () => {
 	it("asks again when the charge, its recipient or the page's model changes", () => {
 		const accepted = step("plan").charge?.terms;
 		expect(step("api", accepted).offer).toBe(false);
-		expect(step("plan", accepted, { kind: "metered" }).offer).toBe(false);
+		expect(
+			step("plan", accepted, { ...page, pageModel: { kind: "metered" } }).offer,
+		).toBe(false);
 		const dearer: ModelPath = {
 			...plan,
 			charges: { state: "known", text: "OpenAI bills each request." },
 		};
-		expect(modelStep(dearer, answer("plan", accepted), freeModel).offer).toBe(
-			false,
-		);
+		expect(modelStep(dearer, answer("plan", accepted), page).offer).toBe(false);
 	});
 
 	it("names what nobody has confirmed and refuses a sign-in that can't work", () => {
@@ -64,7 +71,7 @@ describe("model check before a hosting plan", () => {
 			...plan,
 			remoteSignIn: { state: "unsupported", text: "It needs a local browser." },
 		};
-		const refused = modelStep(unsupported, answer("plan"), freeModel);
+		const refused = modelStep(unsupported, answer("plan"), page);
 		expect(refused).toMatchObject({ offer: false, charge: undefined });
 		expect(refused.status).toContain("Choose another model");
 		expect(refused.unconfirmed[0]?.value).toBe(
@@ -80,12 +87,12 @@ describe("model check before a hosting plan", () => {
 		);
 	});
 
-	it("shows the declared model's cost and clears earlier confirmations", () => {
+	it("prices the model that the recommended host would use", () => {
 		const input: HostingInput = {
 			app: "nod",
 			resources: [{ name: "site", service: true }],
 			places: ["browser", "netlify"],
-			local: true,
+			local: false,
 			model: freeModel,
 			connected: [],
 			needs: defaultNeeds,
@@ -95,6 +102,11 @@ describe("model check before a hosting plan", () => {
 		expect(hostingView(subscribed).recommendation.model?.value).toBe(
 			"Billed by your own subscription. Amount unknown.",
 		);
+		expect(
+			hostingView({ ...subscribed, local: true }).recommendation.model?.value,
+		).toContain("free model routes");
+		expect(hostingCosts(subscribed).plan?.id).toBe("Netlify Free");
+		expect(hostingCosts({ ...input, ownerModel: "local" }).plan).toBeNull();
 		expect(hostingTerms(subscribed)).not.toBe(hostingTerms(input));
 	});
 

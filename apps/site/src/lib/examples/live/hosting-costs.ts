@@ -15,7 +15,7 @@ import {
 } from "@hobo/economics-pricing/placement-statement";
 import type { ModelChoice } from "@hobo/example-nod/src/first-use.ts";
 import { ANYWHERE, type HostingNeeds } from "./hosting-needs.js";
-import { declaredModel } from "./model-step.js";
+import { declaredModel, pathFor } from "./model-step.js";
 import type { Place } from "./pool.js";
 import { type App, PROVIDERS, type Provider, providers } from "./types.js";
 
@@ -85,12 +85,12 @@ export type HostingInput = {
 	readonly now: number;
 };
 type Terms = PlacementCostBook["quotes"]["terms"][number];
-const modelFor = ({ model, ownerModel }: HostingInput) =>
-	declaredModel(ownerModel) ?? model;
 
-export function hostingCosts(input: HostingInput) {
+function recommend(input: HostingInput, model: HostingModel | undefined) {
 	const { app, resources, places, local, connected, needs, now } = input;
-	const model = modelFor(input);
+	const cloudSupport = pathFor(input.ownerModel)?.staysOnServer
+		? []
+		: [SUPPORT];
 	const startDay = Math.floor(now / DAY);
 	const common = {
 		region: ANYWHERE,
@@ -128,6 +128,7 @@ export function hostingCosts(input: HostingInput) {
 					...plan,
 					account: accountAt(place),
 					choice: "move",
+					features: [...cloudSupport, ROUTED],
 					source: PROVIDERS[place].pricing,
 					transferGib: "0",
 					overlap: "0",
@@ -164,6 +165,18 @@ export function hostingCosts(input: HostingInput) {
 		{ workload: app, startDay, resources },
 	);
 }
+
+function modelled(input: HostingInput) {
+	const { model } = input;
+	const owned = declaredModel(input.ownerModel);
+	if (owned) {
+		const result = recommend(input, owned);
+		if (result.plan?.id !== BROWSER) return { result, model: owned };
+	}
+	return { result: recommend(input, model), model };
+}
+
+export const hostingCosts = (input: HostingInput) => modelled(input).result;
 
 export type CostView = {
 	readonly summary: PlacementSection;
@@ -226,8 +239,7 @@ function onThisDevice(line: PlacementLine) {
 }
 
 export function hostingView(input: HostingInput): HostingView {
-	const result = hostingCosts(input);
-	const model = modelFor(input);
+	const { result, model } = modelled(input);
 	const recommendation = placementRecommendationView(result);
 	const { summary } = recommendation;
 	const ids =

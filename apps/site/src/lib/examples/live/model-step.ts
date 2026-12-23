@@ -15,6 +15,10 @@ export type ModelAnswer = {
 	readonly choice: ModelChoice | undefined;
 	readonly accepted: string | undefined;
 };
+export type PageNod = {
+	readonly pageModel: HostingModel | undefined;
+	readonly runsHere: boolean;
+};
 export const noAnswer: ModelAnswer = { choice: undefined, accepted: undefined };
 
 export const modelChoice = (
@@ -61,14 +65,17 @@ const line =
 export function modelStep(
 	path: ModelPath | undefined,
 	{ choice, accepted }: ModelAnswer,
-	pageModel: HostingModel | undefined,
+	{ pageModel, runsHere }: PageNod,
 ): ModelStep {
 	const empty = { lines: [], unconfirmed: [], charge: undefined, offer: false };
 	if (choice === NO_MODEL)
 		return {
 			...empty,
-			status:
-				"Don’t pay for a server yet. Nothing is set up or held for you. Close this to go back to Nod, which runs free in this browser.",
+			status: `Don’t pay for a server yet. Nothing is set up or held for you. ${
+				runsHere
+					? "Close this to go back to Nod, which runs free in this browser."
+					: "This browser can’t run Nod. Try Nod free in another browser."
+			}`,
 		};
 	if (!path)
 		return { ...empty, status: "Choose a model to see hosting plans." };

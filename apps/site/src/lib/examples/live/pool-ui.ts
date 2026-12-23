@@ -160,7 +160,13 @@ export function poolControls(
 			preview: (id) => explain(poolRule(id).id),
 			hosting: {
 				needs,
-				...(app === "nod" && { model: { answer: owner, pageModel: model } }),
+				...(app === "nod" && {
+					model: {
+						answer: owner,
+						pageModel: model,
+						runsHere: context.local(),
+					},
+				}),
 				view: (id, wanted, answer) =>
 					hostingView(hosting(app, model, poolRule(id).id, wanted, answer)),
 			},
