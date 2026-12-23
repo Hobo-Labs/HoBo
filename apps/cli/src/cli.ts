@@ -80,6 +80,7 @@ import type { OperationsSession } from "./operations.js";
 import type { OwnerStoreSessions } from "./owner-store-session.js";
 import { createProviderCeremonyUp } from "./provider-ceremony.js";
 import type { RelayOwnerSessions } from "./relay-owner-session.js";
+import type { CaptureRelayWriter } from "./relay-writer-capture.js";
 import {
 	createRuntimeInstallableFactory,
 	RUNTIME_INSTALL_IDS,
@@ -637,7 +638,15 @@ export function createComposedHoboCli(
 									relay: {
 										sessions: options.relaySessions,
 										...(process.stderr.isTTY
-											? { openBrowser: openInBrowser }
+											? {
+													openBrowser: openInBrowser,
+													captureWriter: async (
+														input: Parameters<CaptureRelayWriter>[0],
+													) =>
+														(
+															await import("./relay-writer-capture.js")
+														).captureRelayWriter(input),
+												}
 											: undefined),
 									},
 									privateProgress: (message: string) =>
