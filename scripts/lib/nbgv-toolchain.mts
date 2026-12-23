@@ -71,8 +71,8 @@ export type EnsureNbgvToolchainOptions = {
 export function nbgvInstallAttemptTimeouts(
 	timeoutMs: number,
 ): readonly number[] {
-	const short = Math.floor(timeoutMs / 3);
-	return [short, short, timeoutMs];
+	const retry = Math.floor(timeoutMs / 3);
+	return [timeoutMs, retry, retry];
 }
 
 function retryNotice(error: Error, attemptsLeft: number): string {

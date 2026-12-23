@@ -133,11 +133,21 @@ esac
 
 	const stallOnce = '[ "$n" -eq 1 ] && exec sleep 30';
 	const failTwice = '[ "$n" -le 2 ] && exit 1';
+	const slowFirstDownload = '[ "$n" -eq 1 ] && sleep 2';
 
-	it("keeps the whole timeout for the last attempt", () => {
+	it("keeps the whole timeout for the first attempt and bounds retries", () => {
 		expect(nbgvInstallAttemptTimeouts(180_000)).toEqual([
-			60_000, 60_000, 180_000,
+			180_000, 60_000, 60_000,
 		]);
+	});
+
+	it("lets an active first download finish beyond the retry slice", async () => {
+		const attempts = fakeMise(slowFirstDownload);
+		await ensureNbgvToolchainAsync(root, {
+			timeoutMs: 3_000,
+			log: () => {},
+		});
+		expect(attempts()).toBe(1);
 	});
 
 	it.each([
