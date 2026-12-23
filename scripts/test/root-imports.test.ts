@@ -68,6 +68,14 @@ function testEntry(dir: string, subpath: string): string {
 	return posix.join(dir, entry);
 }
 
+function wholePackagesFromSource(
+	entries: Iterable<readonly [string, string]>,
+): string[] {
+	return [...entries]
+		.filter(([, target]) => /\/src\/index\.[cm]?tsx?$/u.test(target))
+		.map(([specifier]) => specifier);
+}
+
 function owner(specifier: string): Readonly<{ dir: string }> {
 	const [scope = "", name = ""] = specifier.split("/");
 	const found = readWorkspaceInventory(root).find(
@@ -100,14 +108,32 @@ describe("the root package's #hobo imports", () => {
 			published.set(dir, modules);
 			assert.ok(modules.has(target), `${specifier}: ${target}`);
 			assert.ok(
-				subpath === ""
-					? target.endsWith("/src/index.ts")
-					: [`${subpath}.ts`, `${subpath}/index.ts`].some(
-							(path) => target === `${dir}/src/${path}`,
-						),
+				[`${subpath}.ts`, `${subpath}/index.ts`].some(
+					(path) => target === `${dir}/src/${path}`,
+				),
 				`${specifier} must match the path of ${target}`,
 			);
 		}
+	});
+
+	it("never offer a whole package from source, which its dist consumers would duplicate", () => {
+		assert.deepEqual(wholePackagesFromSource(imports), []);
+		assert.deepEqual(
+			wholePackagesFromSource([
+				...imports,
+				["#hobo/core", "./packages/internal/core/kernel/src/index.ts"],
+			]),
+			["#hobo/core"],
+		);
+	});
+
+	it("are type-checked by one checker, so no machine hides a duplicate type", () => {
+		const { scripts }: Readonly<{ scripts: Readonly<Record<string, string>> }> =
+			JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+		const compilers = (scripts["typecheck:root"] ?? "").split("&&");
+		assert.ok(compilers.length > 0);
+		for (const compiler of compilers)
+			assert.match(compiler, /\btsrs -p \S+ --checkers 1\b/u);
 	});
 
 	it("reports a package's private module as unpublished", () => {
