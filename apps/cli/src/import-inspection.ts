@@ -8,7 +8,10 @@ import {
 	composeGuidance,
 	parseCheckoutReview,
 } from "./checkout-inventory.js";
-import { composeInventory } from "./compose-inventory.js";
+import {
+	composeInventory,
+	resolveComposeDefaults,
+} from "./compose-inventory.js";
 import {
 	type InventoryEntry,
 	readBoundedText,
@@ -81,7 +84,8 @@ const sourceGuides = {
 		"Review the framework runtime, functions and external data providers separately.",
 	checkout:
 		"Review the detected build settings and the declared settings, volumes and schedules.",
-	compose: "Review named volumes, image sources and any host-specific mounts.",
+	compose:
+		"Review named volumes, image sources and any host-specific mounts. Check build arguments without a value by hand, because Compose leaves them out of the export.",
 } as const;
 
 function migrationReview(
@@ -91,13 +95,21 @@ function migrationReview(
 ): CommandResult {
 	const entries = [...found].sort((a, b) => a.id.localeCompare(b.id));
 	const inventoryDigest = `sha256:${createHash("sha256").update(JSON.stringify(entries)).digest("hex")}`;
+	const blocked = (entry: InventoryEntry) =>
+		entry.disposition === "unsupported" || entry.kind === "secret-reference";
 	const blockers = entries
-		.filter(
-			(entry) =>
-				entry.disposition === "unsupported" ||
-				entry.kind === "secret-reference",
-		)
+		.filter(blocked)
 		.map(({ id, reason }) => ({ id, instruction: reason }));
+	const section = (title: string, listed: readonly InventoryEntry[]) =>
+		listed.length > 0
+			? [
+					title,
+					...listed.map(
+						({ id, kind, disposition, reason }) =>
+							`  ${id} (${kind}, ${disposition}): ${reason}`,
+					),
+				]
+			: [];
 	const backup = "Required before moving databases or volumes.";
 	const rollback =
 		"Keep the source running and retain its route until the destination passes its health checks.";
@@ -105,11 +117,12 @@ function migrationReview(
 		status: "review",
 		message: [
 			"Migration review. No changes were made.",
-			...entries.map(
-				({ id, kind, disposition }) => `  ${id}: ${kind}, ${disposition}`,
+			...section("Resolve before apply:", entries.filter(blocked)),
+			...section(
+				"Ready to review:",
+				entries.filter((entry) => !blocked(entry)),
 			),
-			...(blockers.length > 0 ? ["Resolve before apply:"] : []),
-			...blockers.map(({ id, instruction }) => `  ${id}: ${instruction}`),
+			`Source: ${sourceGuides[source]}`,
 			"Data size and downtime: unknown until measured in a rehearsal.",
 			`Backup: ${backup}`,
 			`Rollback: ${rollback}`,
@@ -184,7 +197,9 @@ async function inspectImport(
 					resolve(input.context.cwd, file.slice("file=".length)),
 				).catch(() => undefined)
 			: undefined;
-	const exported = parseJsonValue(text ?? "");
+	const exported = parseJsonValue(
+		source === "compose" ? resolveComposeDefaults(text ?? "") : (text ?? ""),
+	);
 	const entries =
 		source && isJsonObject(exported)
 			? source === "compose"

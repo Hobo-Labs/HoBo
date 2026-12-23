@@ -43,6 +43,19 @@ export const reasons = {
 export const resourceName = /^[a-z0-9][a-z0-9_.-]{0,127}$/iu;
 const MAX_INPUT_BYTES = 1024 * 1024;
 
+const databaseImages = new Set([
+	"postgres",
+	"mysql",
+	"mariadb",
+	"mongodb",
+	"mongo",
+	"redis",
+]);
+
+export function isDatabaseImage(image: string): boolean {
+	return databaseImages.has(image.split("/").at(-1)?.split(/[:@]/u)[0] ?? "");
+}
+
 export class Inventory {
 	readonly #entries = new Map<string, InventoryEntry>();
 
@@ -79,7 +92,7 @@ export async function readBoundedText(
 			after.mtimeMs !== before.mtimeMs
 		)
 			return undefined;
-		return bytes.toString("utf8");
+		return bytes.toString("utf8").replace(/^\uFEFF/u, "");
 	} finally {
 		await file.close();
 	}

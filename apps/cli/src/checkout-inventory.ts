@@ -4,6 +4,7 @@ import { parseEnv } from "node:util";
 import {
 	Inventory,
 	type InventoryEntry,
+	isDatabaseImage,
 	readBoundedText,
 	reasons,
 } from "./import-inventory.js";
@@ -117,21 +118,34 @@ export async function checkoutInventory(
 		return undefined;
 	};
 	const image = kind === "docker" ? await read(dockerfile) : undefined;
-	const worker =
-		port === null && image !== undefined && !/^[ \t]*EXPOSE\b/imu.test(image);
-	const blocked = worker ? [] : review.missing;
-	inventory.record(
-		`service/${root === "." ? "app" : root}`,
-		worker ? "worker" : "web",
-		blocked.length > 0 ? "unsupported" : "recreate",
-		blocked.length > 0
-			? blocked.join(" ")
-			: worker
-				? "No listening port is declared, so this is treated as a worker. Add port=<port> if it serves traffic."
-				: review.portAssumed
-					? `No port is declared, so port ${port} is assumed. If this app serves no traffic, recreate it as a worker. ${reasons.service}`
-					: reasons.service,
-	);
+	const base = [
+		...(image ?? "").matchAll(/^[ \t]*FROM[ \t]+(?:--\S+[ \t]+)*(\S+)/gimu),
+	].at(-1)?.[1];
+	const service = `service/${root === "." ? "app" : root}`;
+	if (base && isDatabaseImage(base))
+		inventory.record(service, "database", "move-separately", reasons.database);
+	else if (
+		port === null &&
+		image !== undefined &&
+		!/^[ \t]*EXPOSE\b/imu.test(image)
+	)
+		inventory.record(
+			service,
+			"worker",
+			"unsupported",
+			"No listening port is declared. If this app or its base image serves traffic, add port=<port> and inspect again. Otherwise recreate it as a worker.",
+		);
+	else if (review.missing.length > 0)
+		inventory.record(service, "web", "unsupported", review.missing.join(" "));
+	else
+		inventory.record(
+			service,
+			"web",
+			"recreate",
+			review.portAssumed
+				? `No port is declared, so port ${port} is assumed. If this app serves no traffic, recreate it as a worker. ${reasons.service}`
+				: reasons.service,
+		);
 	if (kind === "image") return inventory.entries();
 	const recordPaths = (
 		file: string,

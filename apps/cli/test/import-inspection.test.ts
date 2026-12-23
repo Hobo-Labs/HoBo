@@ -250,7 +250,7 @@ it("inventories a Git app once without running its package scripts", async () =>
 		}),
 		"package-lock.json": "{}",
 		".env.example":
-			'DATABASE_URL=fixture-private-value\nexport API_TOKEN="fixture-private-value"\n',
+			'\uFEFFDATABASE_URL=fixture-private-value\nexport API_TOKEN="fixture-private-value"\n',
 		".env.sample": "API_TOKEN=fixture-private-value\n",
 		"vercel.json": JSON.stringify({
 			crons: [
@@ -288,7 +288,7 @@ it("inventories a Git app once without running its package scripts", async () =>
 	expect(output).not.toContain("fixture-private-value");
 });
 
-it("treats an app without a port as a worker and keeps its volumes separate", async () => {
+it("asks about an app without a port and keeps its volumes separate", async () => {
 	const { inventory } = await inspectTwice(
 		checkoutWith({
 			"jobs/queue/Dockerfile":
@@ -296,10 +296,20 @@ it("treats an app without a port as a worker and keeps its volumes separate", as
 		}),
 	);
 	expect(inventory).toEqual({
-		"service/jobs/queue": "worker recreate",
+		"service/jobs/queue": "worker unsupported",
 		"volume/cache": "volume move-separately",
 		"volume/var/lib/queue": "volume move-separately",
 	});
+});
+
+it("moves an app built on a database image separately", async () => {
+	const { inventory } = await inspectTwice(
+		checkoutWith({
+			Dockerfile:
+				"FROM node:24 AS build\nFROM --platform=linux/amd64 postgres:18\n",
+		}),
+	);
+	expect(inventory).toEqual({ "service/app": "database move-separately" });
 });
 
 it("blocks a checkout whose declarations it cannot list", async () => {
@@ -381,7 +391,7 @@ it("reports missing build settings as a blocker on the app", async () => {
 		"--cwd",
 		root,
 	]);
-	expect(stdout).toContain(`service/app: ${instruction}`);
+	expect(stdout).toContain(`service/app (web, unsupported): ${instruction}`);
 	expect(stdout).toMatch(/downtime: unknown.*Backup: .*Rollback: /su);
 });
 
@@ -441,6 +451,40 @@ it("inventories a Compose web, worker and database stack once", async () => {
 	expect(Object.keys(blockers)).toEqual(["secret/session"]);
 });
 
+it("reads Compose names through their defaults and blocks the rest", async () => {
+	const { inventory, output } = await inspectCompose({
+		services: {
+			store: {
+				image: "${STORE_IMAGE:-${MIRROR:-registry.example}/postgres:18}",
+				labels: { "traefik.tcp.routers.store.rule": "HostSNI(`*`)" },
+			},
+			site: {
+				networks: ["${NET:-front}"],
+				deploy: {
+					labels: [
+						"traefik.http.routers.site.rule=Host(`${DOMAIN:-app.example.com}`)",
+					],
+				},
+				env_file: [{ path: "fixture-private-value.env", required: true }],
+			},
+			queue: { networks: ["${QUEUE_NET}"], hostname: "${QUEUE_HOST}" },
+		},
+		networks: { front: {} },
+	});
+	expect(inventory).toEqual({
+		"env-file/site": "manifest unsupported",
+		"hostname/app.example.com": "hostname adopt",
+		"manifest/service/queue": "manifest unsupported",
+		"network/front": "network recreate",
+		"service/queue": "worker recreate",
+		"service/site": "web recreate",
+		"service/store": "database move-separately",
+		"variable/QUEUE_HOST": "variable-reference unsupported",
+		"variable/QUEUE_NET": "variable-reference unsupported",
+	});
+	expect(output).not.toContain("fixture-private-value");
+});
+
 it("blocks every unresolved Compose reference with an instruction and no value", async () => {
 	const { inventory, blockers, output } = await inspectCompose({
 		services: {
@@ -478,7 +522,7 @@ it("blocks every unresolved Compose reference with an instruction and no value",
 	expect(inventory).toEqual({
 		"config/absent": "config unsupported",
 		"config/flags": "config recreate",
-		"manifest/environment": "manifest unsupported",
+		"manifest/service/linked": "manifest unsupported",
 		"network/absent": "network unsupported",
 		"network/edge": "network unsupported",
 		"secret/absent": "secret-reference unsupported",

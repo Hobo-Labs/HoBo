@@ -1,6 +1,7 @@
 import {
 	Inventory,
 	type InventoryEntry,
+	isDatabaseImage,
 	reasons,
 	resourceName,
 } from "./import-inventory.js";
@@ -11,14 +12,6 @@ import {
 	type JsonValue,
 } from "./json.js";
 
-const databaseImages = new Set([
-	"postgres",
-	"mysql",
-	"mariadb",
-	"mongodb",
-	"mongo",
-	"redis",
-]);
 const declarations = {
 	volumes: ["volume", "volume", "move-separately", reasons.volume],
 	secrets: ["secret", "secret-reference", "adopt", reasons.secret],
@@ -50,14 +43,18 @@ function pairs(value: JsonValue | undefined): [string, JsonValue][] {
 	});
 }
 
+function labels(service: JsonObject): [string, JsonValue][] {
+	const deploy = isJsonObject(service.deploy) ? service.deploy : {};
+	return [...pairs(service.labels), ...pairs(deploy.labels)];
+}
+
 function serviceKind(service: JsonObject) {
-	if (pairs(service.labels).some(([name]) => name === "hobo.schedule"))
+	if (labels(service).some(([name]) => name === "hobo.schedule"))
 		return "scheduled-job";
-	if (routedHosts(service).length > 0) return "web";
-	const image = isJsonString(service.image) ? service.image : "";
-	const name = image.split("/").at(-1)?.split(/[:@]/u)[0] ?? "";
-	if (databaseImages.has(name)) return "database";
-	return Array.isArray(service.ports) && service.ports.length > 0
+	if (isJsonString(service.image) && isDatabaseImage(service.image))
+		return "database";
+	return routedHosts(service).length > 0 ||
+		(Array.isArray(service.ports) && service.ports.length > 0)
 		? "web"
 		: "worker";
 }
@@ -116,10 +113,10 @@ function sharesOutsideContainer(service: JsonObject): boolean {
 }
 
 function routedHosts(service: JsonObject): string[] {
-	return pairs(service.labels).flatMap(([name, rule]) =>
+	return labels(service).flatMap(([name, rule]) =>
 		/^traefik\.(?:http|tcp)\.routers\..+\.rule$/iu.test(name) &&
 		isJsonString(rule)
-			? [...rule.matchAll(/\bHost(?:SNI)?\(([^)]*)\)/gu)].flatMap(
+			? [...rule.matchAll(/\bHost(?:SNI)?\(([^()]*)\)/gu)].flatMap(
 					([, hosts = ""]) =>
 						[...hosts.matchAll(/[`"]([^`"]+)[`"]/gu)].map(
 							([, host = ""]) => host,
@@ -132,7 +129,7 @@ function routedHosts(service: JsonObject): string[] {
 function hostnames(service: JsonObject): string[] {
 	const own = isJsonString(service.hostname) ? [service.hostname] : [];
 	return [...own, ...routedHosts(service)]
-		.filter((name) => resourceName.test(name))
+		.filter((name) => name !== "*")
 		.map((name) => name.toLowerCase());
 }
 
@@ -160,6 +157,26 @@ function inheritedVariables(service: JsonObject): string[] {
 	return [...pairs(service.environment), ...pairs(build.args)]
 		.filter(([, value]) => value === null)
 		.map(([name]) => name);
+}
+
+function readsSettingsFile(service: JsonObject): boolean {
+	const files = service.env_file;
+	return Array.isArray(files) ? files.length > 0 : isJsonString(files);
+}
+
+const MAX_NESTED_DEFAULTS = 16;
+
+export function resolveComposeDefaults(text: string): string {
+	let resolved = text;
+	for (let depth = 0; depth < MAX_NESTED_DEFAULTS; depth++) {
+		const next = resolved.replace(
+			/\$\$|\$\{[a-z_][a-z0-9_]*:?-([^{}$]*)\}/giu,
+			(match, fallback) => fallback ?? match,
+		);
+		if (next === resolved) break;
+		resolved = next;
+	}
+	return resolved;
 }
 
 export function composeInventory(
@@ -191,7 +208,18 @@ export function composeInventory(
 					: reason,
 		);
 	};
+	const recordUnreadableName = (owner: string) =>
+		inventory.record(
+			`manifest/${owner}`,
+			"manifest",
+			"unsupported",
+			"A name declared here contains a variable or another character that cannot be read. Use a literal name or give the variable a default, then export and inspect again.",
+		);
 	const variables = unresolvedVariables(input);
+	const recordVariable = (name: string, owner: string) => {
+		if (/^[a-z0-9_][a-z0-9_.-]*$/iu.test(name)) variables.add(name);
+		else recordUnreadableName(owner);
+	};
 	for (const field of declarationFields) {
 		const value = (Object.hasOwn(input, field) ? input[field] : null) ?? {};
 		if (!isJsonObject(value)) return undefined;
@@ -204,7 +232,7 @@ export function composeInventory(
 				isJsonObject(declaration) &&
 				isJsonString(declaration.environment)
 			)
-				variables.add(declaration.environment);
+				recordVariable(declaration.environment, `config/${name}`);
 		}
 	}
 	for (const [name, service] of Object.entries(services)) {
@@ -241,13 +269,13 @@ export function composeInventory(
 		);
 		for (const field of declarationFields)
 			for (const reference of references(service, field)) {
-				if (!isJsonString(reference) || !resourceName.test(reference))
-					return undefined;
-				recordReference(field, reference);
+				if (isJsonString(reference) && resourceName.test(reference))
+					recordReference(field, reference);
+				else recordUnreadableName(`service/${name}`);
 			}
 		for (const required of requiredServices(service)) {
-			if (!resourceName.test(required)) return undefined;
-			if (!Object.hasOwn(services, required))
+			if (!resourceName.test(required)) recordUnreadableName(`service/${name}`);
+			else if (!Object.hasOwn(services, required))
 				inventory.record(
 					`service/${required}`,
 					"service-reference",
@@ -256,30 +284,30 @@ export function composeInventory(
 				);
 		}
 		for (const hostname of hostnames(service))
+			if (resourceName.test(hostname))
+				inventory.record(
+					`hostname/${hostname}`,
+					"hostname",
+					"adopt",
+					reasons.hostname,
+				);
+			else recordUnreadableName(`service/${name}`);
+		for (const variable of inheritedVariables(service))
+			recordVariable(variable, `service/${name}`);
+		if (readsSettingsFile(service))
 			inventory.record(
-				`hostname/${hostname}`,
-				"hostname",
-				"adopt",
-				reasons.hostname,
-			);
-		for (const variable of inheritedVariables(service)) variables.add(variable);
-	}
-	for (const name of variables) {
-		if (!/^[a-z0-9_][a-z0-9_.-]*$/iu.test(name)) {
-			inventory.record(
-				"manifest/environment",
+				`env-file/${name}`,
 				"manifest",
 				"unsupported",
-				"An environment entry without a value has a name that cannot be shown. Write each entry as NAME=value or as a plain variable name, then export and inspect again.",
+				"This service reads settings from a file that the export does not include. Declare each setting name under environment or secrets, then export and inspect again.",
 			);
-			continue;
-		}
+	}
+	for (const name of variables)
 		inventory.record(
 			`variable/${name}`,
 			"variable-reference",
 			"unsupported",
 			"The export has no value for this variable. Declare it as a secret or give it a default that is not private, then export and inspect again.",
 		);
-	}
 	return inventory.entries();
 }

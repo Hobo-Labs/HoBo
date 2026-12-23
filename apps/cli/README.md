@@ -616,8 +616,10 @@ credentials when applicable.
 Run `hobo import inspect --cwd ./checkout` to review an ordinary application
 checkout. It lists the app as one web or worker service, setting names from
 `.env.example`, `.env.sample` or `.env.template`, cron paths from
-`vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. It
-runs no package script, build or container. Setting values are never shown.
+`vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. An
+app built on a database image is listed as a database. A Dockerfile without
+`EXPOSE` needs `port=<port>`, or your confirmation that it is a worker. The
+review runs no package script, build or container. Setting values are never shown.
 If the checkout has a Compose file, the review asks for its JSON export.
 An app with a `hobo.bindle.json` needs no import and gets a source review.
 
@@ -628,13 +630,17 @@ Create it with
 includes services behind a profile and leaves variables as names. The review
 shows each service, volume, hostname, network, config and secret reference
 once. A service labeled `hobo.schedule` is a scheduled job. Hostnames come from `hostname` and
-from Traefik `Host` rules.
+from Traefik `Host` rules in `labels` or `deploy.labels`.
 
 Every entry is marked `adopt`, `recreate`, `move-separately` or `unsupported`.
 `plan.blockers` lists what to resolve before apply. Each blocker has an `id`
 and an `instruction`. Blockers include missing `depends_on` services,
 undeclared or external volumes, secrets, configs and networks, and variables
 such as `${TAG}` that have no value or default. Variables are listed by name.
+A service with an `env_file` is also blocked because the export omits its
+settings. Compose drops build arguments without a value, so check those by
+hand. The command exits with code 0 once the review is complete, even when
+`plan.blockers` is not empty.
 
 Prepare a verified backup and restore before moving state. Keep ownership and
 traffic at the source until the destination passes health checks. Unknown
