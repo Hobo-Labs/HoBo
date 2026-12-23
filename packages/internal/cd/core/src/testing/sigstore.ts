@@ -316,7 +316,7 @@ export function actionsAttestBundle(
 		head([...baseExtensions, sctExtension]),
 		root.ca.key,
 	);
-	const leafPem = `-----BEGIN CERTIFICATE-----\n${leafCert.toString("base64").replace(/(.{64})/g, "$1\n")}\n-----END CERTIFICATE-----\n`;
+	const leafPem = `-----BEGIN CERTIFICATE-----\n${leafCert.toString("base64").replace(/(.{64})(?=.)/g, "$1\n")}\n-----END CERTIFICATE-----\n`;
 
 	const payloadType = "application/vnd.in-toto+json";
 	const pae = Buffer.concat([

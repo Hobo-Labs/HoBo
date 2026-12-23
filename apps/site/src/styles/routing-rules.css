@@ -123,6 +123,18 @@ html:has(.guide dialog[open]) {
 	flex: 0 0 var(--custom-width);
 	gap: 0.2rem;
 }
+[data-needs] label {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.8rem;
+	min-height: 2.75rem;
+	font-weight: 650;
+}
+[data-needs] label.check {
+	justify-content: flex-start;
+	gap: 0.55rem;
+}
 [data-rules] label:has(:checked) {
 	background: var(--spark-soft);
 	border-color: var(--spark);
@@ -419,4 +431,115 @@ html:has(.guide dialog[open]) {
 	font-size: 0.8rem;
 	margin: 0.3rem 0 0;
 	line-height: 1.36;
+}
+[data-hosting],
+[data-plans],
+[data-needs],
+[data-credit] {
+	display: grid;
+	gap: 0.45rem;
+}
+[data-hosting] {
+	border-top: 1px solid var(--border);
+	padding-top: 0.8rem;
+	font-size: 0.875rem;
+	line-height: 1.4;
+}
+[data-hosting][hidden],
+[data-needs][hidden],
+[data-credit][hidden] {
+	display: none;
+}
+[data-needs] input:not([type="checkbox"]) {
+	color: inherit;
+	background: var(--bg);
+	font: inherit;
+	font-size: 1rem;
+	border: 1.5px solid var(--border-strong);
+	border-radius: 0.5rem;
+	padding: 0.38rem 0.45rem;
+	min-height: 2.75rem;
+	min-width: 0;
+}
+[data-needs] input[type="number"] {
+	width: 6.1rem;
+	margin-left: 0.25rem;
+}
+[data-needs] input[type="checkbox"] {
+	accent-color: var(--spark);
+	width: 1.1rem;
+	height: 1.1rem;
+	margin: 0;
+}
+[data-recommended] {
+	font-size: 1rem;
+}
+[data-plans] ul {
+	margin: 0;
+	padding-left: 1.1rem;
+}
+[data-plans] a {
+	color: var(--spark);
+	text-decoration: underline;
+	text-underline-offset: 0.16em;
+}
+[data-plans] button {
+	min-height: 2.75rem;
+	margin-block: 0.45rem;
+	padding-inline: 0.7rem;
+	border: 1.5px solid var(--border-strong);
+	border-radius: 0.62rem;
+	font-weight: 650;
+}
+[data-hosting] dl {
+	display: grid;
+	gap: 0.35rem;
+	margin: 0;
+}
+[data-hosting] dl div {
+	display: flex;
+	justify-content: space-between;
+	gap: 0.8rem;
+}
+[data-hosting] dt,
+[data-hosting] p {
+	color: var(--text-mute);
+}
+[data-hosting] dd {
+	margin: 0;
+	text-align: right;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+[data-hosting] details {
+	border: 1.5px solid var(--border-strong);
+	border-radius: 0.62rem;
+	padding-inline: 0.7rem;
+}
+[data-hosting] details dl {
+	padding-bottom: 0.7rem;
+}
+[data-hosting] summary {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.8rem;
+	min-height: 2.75rem;
+	cursor: pointer;
+}
+[data-hosting] summary span {
+	flex: 1;
+}
+[data-hosting] p {
+	margin: 0;
+	font-size: 0.8rem;
+}
+[data-plans] > details > summary {
+	justify-content: flex-start;
+}
+[data-plans] details details {
+	margin-top: 0.45rem;
+}
+[data-plans] details details + p {
+	margin-top: 0.6rem;
 }

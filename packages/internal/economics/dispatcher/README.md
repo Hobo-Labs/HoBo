@@ -33,6 +33,12 @@ stations routing control loop).
   with no further write, and a budget signal from an earlier policy revision is
   denied. These are local tests against an in-memory routing port, not evidence
   of live provider recovery.
+- Every entry point takes a typed request (`DispatchRequest`,
+  `CandidateDispatchRequest`, `DispatchReservationRequest`,
+  `DispatchReplayInput`, `PlacementRequest`, `ExpireRequest`), and the package
+  compiles under the base `tsconfig` strictness. `decideCandidateDispatch` and
+  `parseCreditLedgerView` accept a `CreditLedgerSnapshot`, whose accounts are
+  unvalidated until parsed.
 - **`decideQuotedDispatch`** (schema `hobo.dispatcher.quoted/v1`) ranks registered providers
   by minimum incremental **billed** amount from `@hobo/economics-pricing` quotes;
   `decideDispatch` uses credit ranking.
@@ -419,3 +425,5 @@ Candidate rankings and decision vectors are total orders, identifiers sort by UT
 ## Shared test fixtures
 
 The traffic-routing tests take `observation` from `@hobo/stations/testing` and the pricing fixtures from `@hobo/economics-pricing/testing`, both declared dependencies, never through a relative path into another package, so turbo and impact selection see the edge.
+
+The cutover tests wait until the traffic generator has been answered by the expected upstream before and after the swap.
