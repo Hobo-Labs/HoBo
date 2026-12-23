@@ -6,10 +6,12 @@
 	},
 	"include": [
 		"verification",
+		"test/live-machine-supervisor.test.ts",
+		"test/support/native-service-program.mts",
 		"test/live-managed-postgres.test.ts",
 		"test/managed-postgres-lane.test.ts",
-		"test/cloudflare-steering-lane.test.ts",
-		"test/live-cloudflare-steering.test.ts",
+		"test/live-cloudflare-restart.test.ts",
+		"test/cloudflare-restart-gate.test.ts",
 		"test/feature-command.test.ts",
 		"test/placement-fail-fast.test.ts",
 		"test/vercel-client.test-d.ts",
@@ -20,7 +22,10 @@
 		"test/ci-relay-deploy.test.ts",
 		"test/lane-e2e.test.ts",
 		"test/cloudflare-deploy.test.ts",
+		"test/cloudflare-steering-lane.test.ts",
+		"test/live-cloudflare-steering.test.ts",
 		"test/resolver-iac-provider.test.ts",
-		"test/credentials-opensesame.test.ts"
+		"test/credentials-opensesame.test.ts",
+		"test/opensesame-aws-sts.test.ts"
 	]
 }

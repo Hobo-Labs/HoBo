@@ -34,11 +34,15 @@ export type Privilege = Readonly<{
 	permissions: Readonly<Record<string, string>>;
 }>;
 
+const LANE_VERDICTS = ["tree", "outside"] as const;
+export type LaneVerdict = (typeof LANE_VERDICTS)[number];
+
 export type Lane = Readonly<{
 	id: string;
 	name: string;
 	from: string | readonly string[];
 	events: readonly string[];
+	verdict: LaneVerdict | undefined;
 	paths: readonly string[] | undefined;
 	turbo: boolean;
 	shards: number | undefined;
@@ -152,6 +156,7 @@ type RawLane = Readonly<{
 	name?: Json;
 	from?: Json;
 	events?: Json;
+	verdict?: Json;
 	paths?: Json;
 	turbo?: Json;
 	shards?: Json;
@@ -221,6 +226,17 @@ export function parseLane(text: string, file: string): Lane {
 		throw new Error(`${file}: file name must be <id>.json`);
 	const events = strings(raw.events);
 	if (!events) throw new Error(`${file}: events must be a list`);
+	const verdict = LANE_VERDICTS.find((known) => known === raw.verdict);
+	if (raw.verdict !== undefined && !verdict)
+		throw new Error(`${file}: verdict must be "tree" or "outside"`);
+	if (
+		!verdict &&
+		events.includes("pull_request") &&
+		!events.includes("merge_group")
+	)
+		throw new Error(
+			`${file}: a pull request lane outside merge groups must declare its verdict: "tree" when only the tested tree decides it, or "outside" when a live service, an advisory feed or pull request metadata can change it`,
+		);
 	const shards = raw.shards === undefined ? undefined : Number(raw.shards);
 	if (
 		shards !== undefined &&
@@ -232,6 +248,7 @@ export function parseLane(text: string, file: string): Lane {
 		name: raw.name === undefined ? id : String(raw.name),
 		from: strings(raw.from) ?? String(raw.from ?? ""),
 		events,
+		verdict,
 		paths: strings(raw.paths),
 		turbo: raw.turbo === true,
 		shards,
@@ -569,8 +586,8 @@ export function runsPullRequestLanes(
 
 function runsOn(lane: Lane, event: string): boolean {
 	return event === REFRESHED_MERGE_GROUP
-		? lane.events.includes("pull_request") ||
-				lane.events.includes("merge_group")
+		? lane.events.includes("merge_group") ||
+				(lane.events.includes("pull_request") && lane.verdict === "tree")
 		: lane.events.includes(event);
 }
 
