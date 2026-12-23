@@ -233,7 +233,7 @@ describe("the delivery module for the runner fleet", () => {
 		expect(RUNNER_FLEET_BINDLE).toBe("hobo-ci-runner-fleet");
 	});
 
-	it("discovers the runner image as Freight by polling GHCR for release tags", () => {
+	it("discovers the runner image as builds by polling GHCR for release tags", () => {
 		const [source] = delivery.sources;
 		expect(source?.name).toBe(RUNNER_IMAGE_SOURCE);
 		expect(source?.bindle).toBe(RUNNER_FLEET_BINDLE);
@@ -331,7 +331,6 @@ describe("the delivery module for the runner fleet", () => {
 		});
 		expect(RUNNER_HOST_RESOURCE).toBe("runner-controller");
 		expect(RUNNER_HOST_PRODUCT_ID).toBe("hobo-ci.runner-host/v1");
-		// The declaration names no version: the Freight's artifacts do.
 		expect(JSON.stringify(runnerFleetDeclaration())).not.toMatch(/sha256/u);
 	});
 
@@ -362,12 +361,12 @@ describe("the delivery module for the runner fleet", () => {
 			}),
 		).toThrow(/https:\/\//u);
 		const problems = paired.sources.flatMap((r, i) =>
-			conformance(r, "FreightSourceRecord", `sources[${i}]`, readProto()),
+			conformance(r, "BuildSourceRecord", `sources[${i}]`, readProto()),
 		);
 		expect(problems).toEqual([]);
 	});
 
-	it("maps a Freight to the runner-host row: the image by manifest digest, each release by its bytes' digest", () => {
+	it("maps a build to the runner-host row: the image by manifest digest, each release by its bytes' digest", () => {
 		const image = `ghcr.io/hobo-labs/hobo/hobo-ci-worker@sha256:${"a".repeat(64)}`;
 		const worker = `sha256:${"b".repeat(64)}`;
 		const local = `sha256:${"c".repeat(64)}`;
@@ -393,7 +392,6 @@ describe("the delivery module for the runner fleet", () => {
 			workerRelease: `hobo-ci-worker-release@${worker}`,
 			localRunnerRelease: `hobo-ci-local-runner-release@${local}`,
 		});
-		// A Freight without releases asks container hosts only.
 		expect(
 			runnerHostRealizationParameters([
 				{ name: "hobo-ci-worker", digest: "", coordinate: image },
@@ -419,7 +417,7 @@ describe("the delivery module for the runner fleet", () => {
 		const proto = readProto();
 		const problems = [
 			...delivery.sources.flatMap((r, i) =>
-				conformance(r, "FreightSourceRecord", `sources[${i}]`, proto),
+				conformance(r, "BuildSourceRecord", `sources[${i}]`, proto),
 			),
 			...delivery.campSets.flatMap((r, i) =>
 				conformance(r, "CampSetRecord", `campSets[${i}]`, proto),

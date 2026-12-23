@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRelease } from "../../src/freight/release.js";
+import { parseRelease } from "../../src/builds/release.js";
 import {
 	type CompatibleReleasePlanInput,
 	type DependencyCompatibility,
@@ -8,7 +8,7 @@ import {
 	type ReleaseCompatibilityEvidence,
 	recheckReleaseCompatibility,
 } from "../../src/promotion/release-compatibility.js";
-import { clock, context, digestOf, T0 } from "../freight/fakes.js";
+import { clock, context, digestOf, T0 } from "../builds/fakes.js";
 
 const api: DependencyCompatibility = {
 	dependency: "checkout/api",

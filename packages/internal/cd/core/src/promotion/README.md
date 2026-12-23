@@ -4,7 +4,7 @@ Work package WP6
 (C9, D2, D11, D12, I7, I13, I16; fleet and policy D20–D25).
 `createPromotionService` implements the frozen `PromotionService &
 PreviewEnvironments` ports (`src/ports.ts`). Promote means: carry the same
-Freight, re-run Matching per target Camp, and apply the result as a Delta
+build, re-run Matching per target Camp, and apply the result as a Delta
 through the gate. Bytes never change (I1); infrastructure may, and the
 difference against the source Camp is the Delta's `infrastructure_diff`.
 
@@ -26,8 +26,8 @@ Reusing the key with a different `driverOnly` value fails idempotency reuse.
 | # | Step (per Camp) | Port | Recorded as |
 |---|---|---|---|
 | 1 | authorize (`promote`, `rail.promote`, `preview.create`) | `CdAuthorizer` | refusal, or `proposal=true` for proposal-only principals |
-| 2 | refuse yanked/retired Freight (I13; checked again every step) | `FreightLedger.isUsable` | refusal / `env.PromoteRejected` |
-| 3 | lineage (I16) unless an unexpired `freight.Approved` covers the target | `PipelineController.available` | `lineage-unsatisfied` / `shadow-required` |
+| 2 | refuse yanked/retired builds (I13; checked again every step) | `BuildLedger.isUsable` | refusal / `env.PromoteRejected` |
+| 3 | lineage (I16) unless an unexpired `build.Bypassed` covers the target | `PipelineController.available` | `lineage-unsatisfied` / `shadow-required` |
 | 3a | placed nodes (D21): the governed Camps are the recorded `placement.Decided` Camps (the fan-out's decision, else the node's latest), read through the optional `placed` dep (`placedCampsFrom`); targets outside them are refused, and an unresolvable decision fails closed, also for un-piped promotions | `PlacedCamps` | `promotion-target-outside-node` / `promotion-placement-unresolved` / `lineage-unsatisfied` |
 | — | fan-out aggregate (D20) when `fanoutId` is set, before any Camp starts | `FanoutAggregateGate` | `fanout-budget-exceeded` |
 | 4 | per-Camp queue: newest queued wins; a Camp past apply holds the queue | journal | `env.PromoteSuperseded` (older), open Delta rejected |
@@ -35,16 +35,16 @@ Reusing the key with a different `driverOnly` value fails idempotency reuse.
 | 7 | gate: policy, compat, trust, residency, ownership conflicts, windows, shadow | `DeployGate` | step `gated` (`<effect> <decisionId>`), or `awaiting-window` |
 | 8 | approval: proposals, `require-approval`, `approval_required` | `ApprovalPort`, `approve()` | steps `approval-requested`, `approved` |
 | 9 | BEFORE_APPLY hooks | `HookRunner` | step `before-apply` |
-| 10 | Trails `expand` when the Freight changes data shape | `TrailsMigrations` | step `expanded` (migration id) |
+| 10 | Trails `expand` when the build changes data shape | `TrailsMigrations` | step `expanded` (migration id) |
 | 11 | apply: Set (sealed with the gate decision) or, for `RAIL`, `CampPolicy.bind` | `DeltaLedger.apply` / `CampPolicy` | step `applied` (Set id / binding) |
 | 12 | progressive rollout (workloads only) | `RolloutOrchestrator` | steps `rollout`, `converged` |
 | 13 | AFTER_CONVERGED hooks | `HookRunner` | step `after-converged` |
 | 14 | verify and require PASS (I5) | `VerificationEngine` or `RolloutOrchestrator` | step `verification` for a fresh run |
-| 15 | `freight.Qualified` → AFTER_QUALIFIED hooks → `env.Promoted` | `FreightLedger.qualify` | steps `qualified`, `after-qualified`; `env.Promoted` |
+| 15 | `build.Qualified` → AFTER_QUALIFIED hooks → `env.Promoted` | `BuildLedger.qualify` | steps `qualified`, `after-qualified`; `env.Promoted` |
 | 16 | Trails `contract` after `required_soak_ms` | `TrailsMigrations` | step `contracted` |
 
 A completed 100% all-at-once rollout can supply the PASS for step 14 when
-its promotion, Camp, Freight, applied Set and verification policy match.
+its promotion, Camp, builds, applied Set and verification policy match.
 The same Set must still be current and observed as converged, and the PASS
 must be at most one verification window old. An AFTER_CONVERGED hook
 requires a fresh run after the hook. Qualification records the evidence ID
@@ -100,7 +100,7 @@ recovery using the provider boundary.
 
 `PromoteRequest.intent` selects the Delta intent and the Set origin: `promote`,
 `config`, `topology`, `failover`, `depart`, `posture-remediate`, `up`,
-`down`, `preview`, `drift-remediate`. Freight with subject `RAIL` writes the
+`down`, `preview`, `drift-remediate`. Builds with subject `RAIL` writes the
 binding (`INFORM` candidate or `ENFORCE`) through `CampPolicy.bind` instead of
 a Set, and moves no traffic.
 
@@ -129,7 +129,7 @@ webhook callback) are `saga.StepEmitted` facts on the same stream, scoped
 and idempotency key (`promo_`, `rollback_`, `preview_`), so a repeated command
 returns the recorded promotion (I12). New promotion requests persist a
 fingerprint in the `env.PromoteRequested` envelope metadata, binding the
-Freight, targets, intent, deployment mode, pipeline, node, source Camp,
+build, targets, intent, deployment mode, pipeline, node, source Camp,
 strategy, proposal flag, fan-out, and preview TTL. Target order is retained
 because it is the saga's execution order. A different request is refused,
 including when another writer wins the initial append. The store must preserve
@@ -173,7 +173,7 @@ Inputs cross one boundary each and become parsed derived types the saga
 never re-checks:
 
 - `PromoteRequest` → a `PromotionRecord` (`env.PromoteRequested`) only after
-  authorization, the usable-Freight check, lineage and the fan-out aggregate.
+  authorization, the usable-builds check, lineage and the fan-out aggregate.
 - Journal facts → `PromotionView` (`foldPromotion`): unreadable bodies and
   foreign saga scopes are skipped, never trusted; `parseStep` is the only
   reader of `<campId>|<step>`.
@@ -205,7 +205,7 @@ never re-checks:
 
 | File | Implements | Notes |
 |---|---|---|
-| `planning.ts` | `SetResolver` | `@hobo/control-plane` `plan(declaration, config, registry)` — the `pureplan` path. Verifies the declaration digest equals the Freight's `declaration_hash` (fail closed). `down` = empty plan; `depart` keeps data ports (ORPHAN_DATA). `diffResolvedSets` is the rule `DeltaLedger.apply` checks. |
+| `planning.ts` | `SetResolver` | `@hobo/control-plane` `plan(declaration, config, registry)` — the `pureplan` path. Verifies the declaration digest equals the build's `declaration_hash` (fail closed). `down` = empty plan; `depart` keeps data ports (ORPHAN_DATA). `diffResolvedSets` is the rule `DeltaLedger.apply` checks. |
 | `gatekeeper.ts` | `DeployGate`, `FanoutAggregateGate` | `evaluateGatekeeper` with the Camp's enforced Rail pack (binding, else Station Rail, else permissive default); can-deploy fails closed on unknown running versions; unverified provenance and stale trust evidence deny; residency over declared Yard regions; ownership conflicts (I22); windows passed through; candidate Rail evaluated in shadow and recorded through `ShadowRecorder` (D24). |
 | `approval.ts` | `ApprovalPort` | A2H handoff (NotificationPort) decided by an authorized human; CloudEvents webhook approver with an HMAC-SHA256 signed callback; the decision records the authenticated caller principal, and the body's `approver` only as an `unverified-approver=` claim. Subjects `promotion:<id>/<scope>`. |
 | `trails.ts` | `TrailsMigrations` | Bound to `@hobo/trails` `executeDataMigration` by composition; label `hobo.cd/data-migration`. |
@@ -247,18 +247,18 @@ A failing sink never fails a command.
 | Symptom (reason code) | Meaning | Action |
 |---|---|---|
 | `promotion-placement-unresolved` | The node uses a `placement` and no recorded decision resolves its Camps (or no placement reader is composed). | Decide the placement for the node first; compose `placed: placedCampsFrom({ fanout, placement })`. |
-| `lineage-unsatisfied` | The Freight is not available to the node (not qualified upstream or not soaked). | Promote it through the upstream node, wait for `required_soak_ms`, or record an expiring `freight.Approved` hotfix for the Camp (`FreightLedger.approve`, governed `freight.approve`). |
+| `lineage-unsatisfied` | The build is not available to the node (not qualified upstream or not soaked). | Promote it through the upstream node, wait for `required_soak_ms`, or record an expiring `build.Bypassed` hotfix for the Camp (`BuildLedger.approve`, governed `build.bypass`). |
 | `shadow-required` | A Rail is promoted to ENFORCE without a qualified INFORM node upstream. | Bind it in INFORM first and let posture verification qualify it. |
-| `promotion-superseded` | Newer Freight was queued for the Camp before this one applied. | Nothing; the newest proceeds. |
+| `promotion-superseded` | Newer builds were queued for the Camp before this one applied. | Nothing; the newest proceeds. |
 | State `AWAITING_WINDOW` (`window-closed`) | A freeze is active; nothing applies (I17). | Wait for the window, or record a governed `window.Overridden`. |
 | State `AWAITING_APPROVAL` | A proposal, a `require-approval` gate effect, or `approval_required`. | Decide it with `hobo cd approve <promotion-id>` or `hobo cd reject <promotion-id> --reason <text>` (`hobo cd status` lists it; a human or granted principal), answer the A2H handoff, or the webhook approver's callback. Unanswered requests expire after 24 h. |
 | `promotion-gate-denied` | The gate denied; the following reasons name the gate (`policy`, `contracts`, `residency`, `trust`, `posture`). | Fix each named cause; for `unknown-running-versions` rebuild the Camp's running-contract snapshot. |
 | `ownership-conflict` | A posture rule contradicts a Set-owned value and the Delta keeps it. | Change the declaration of the named resource, or retire the rule. |
 | `fanout-budget-exceeded` | The fan-out's Camp count or summed cost quotes exceed the Rail/entitlement/Station budget. | Narrow the placement or raise the budget; nothing started. |
-| `promotion-verification-failed` | Verification ended FAIL or INCONCLUSIVE; the Camp was rolled back. | Inspect the verification checks named in the promotion's reasons; promote fixed Freight. |
+| `promotion-verification-failed` | Verification ended FAIL or INCONCLUSIVE; the Camp was rolled back. | Inspect the verification checks named in the promotion's reasons; promote a fixed build. |
 | `rollback-past-contract` | Trails already contracted the old data shape. | Run the compensating Trails `expand` named in the remediation, then roll back. |
-| `rollback-no-predecessor` | The Camp has no earlier Set. | Exposure was zeroed; promote known-good Freight or tear down with `hobo down`. |
-| `promotion-trails-unavailable` | The Freight names a migration but no Trails sequencer is composed. | Compose `createTrailsMigrations` (WP18 does this in `hobo serve cd`). |
+| `rollback-no-predecessor` | The Camp has no earlier Set. | Exposure was zeroed; promote a known-good build or tear down with `hobo down`. |
+| `promotion-trails-unavailable` | The build names a migration but no Trails sequencer is composed. | Compose `createTrailsMigrations` (WP18 does this in `hobo serve cd`). |
 | `promotion-delta-refused` / `delta-overlap` | Another Delta is open for the Camp. | Find it with `DesiredStateReader`; a promotion that died mid-flight is resumed by `tick`; reject an abandoned Delta. |
 | `hobo.cd.promotion.step_error` rising | A port is throwing (transient). | Check the named dependency (orchestrator, verification, approval endpoint); promotions resume on recovery. |
 | `approval-signature-invalid` (401 on the callback) | The callback token was not signed with the configured secret. | Check the approver uses the token it received; rotate the secret ref if leaked (old tokens then fail closed). |
@@ -317,7 +317,7 @@ stateDiagram-v2
 
 The composed runner records a successful hook as a step on the promotion
 stream before starting the next one. Each receipt is scoped to the tenant,
-promotion, Camp, Freight, point, position and hook definition. A new runner
+promotion, Camp, builds, point, position and hook definition. A new runner
 skips recorded steps without persisting their arguments or responses.
 
 A host can receive the same call again if it completes an external operation
@@ -331,11 +331,11 @@ still apply and notification delivery remains best effort.
 
 Handle authenticated branch, build, close and cancel notifications with
 `reconcilePullRequest` from `@hobo/cd-core/promotion`. Feed it the PR number and
-an optional completed build (commit and immutable Freight ID) or failed build.
+an optional completed build (commit and immutable build ID) or failed build.
 Run a single controller for each PR and send a reconciliation after each status
 change. The host must read the current PR from the trusted repository, even on
 replay. Only a trusted open head with the recorded repository, full commit and
-`refs/pull/<number>/head` may start. The response includes the commit, Freight,
+`refs/pull/<number>/head` may start. The response includes the commit, builds,
 absolute expiry, measured residual cost in micros, cleanup state and a URL only
 after promotion and provider readiness.
 
@@ -362,7 +362,7 @@ The previous route remains allocated while the new publication is unconfirmed.
 Malformed head or observation records fail parsing. Send JSON booleans for
 trust and publication and a nonnegative safe integer for residual micros.
 Only a positive authorization decision with proposal mode explicitly off can
-control previews, and Freight attestation must return the boolean `true`.
+control previews, and builds attestation must return the boolean `true`.
 `release` must return draining while any owned resources remain, even when a
 route has already disappeared. The sweep retries expired residuals after a
 restart. Reconcile a closed PR again if cleanup is outstanding.
@@ -370,7 +370,7 @@ restart. Reconcile a closed PR again if cleanup is outstanding.
 ## Release the reviewed version
 
 Run `reviewArtifactRelease` first for staging, then for production. Supply a
-single-artifact SHA-256 Freight and distinct preview, staging and production
+single-artifact SHA-256 build and distinct preview, staging and production
 Camps. Select an applied pipeline for the same Bindle using `pipeline`,
 `stagingNode` and `productionNode`. Each target must belong to its own
 canary node with at least one stage below 100 percent and explicit
@@ -443,6 +443,6 @@ results. During replacement the controller retires the displaced published
 routes independently of the new lifetime.
 
 The release driver reads the exact applied Set ID from the promotion journal
-and requires that Set, tenant, Camp, plan hash, predecessor and Freight.
+and requires that Set, tenant, Camp, plan hash, predecessor and builds.
 Rollback authorization and claim both bind the expected current Set.
 A different promotion using the same artifact is left untouched.

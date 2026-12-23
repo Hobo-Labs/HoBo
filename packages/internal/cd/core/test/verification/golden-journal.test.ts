@@ -78,7 +78,7 @@ async function record(name: string): Promise<readonly GoldenEvent[]> {
 	const id = await engine.start(
 		{
 			spec,
-			freightId: fid("sha256:golden"),
+			buildId: fid("sha256:golden"),
 			campId: camp("camp-golden"),
 			cohortAware: name === "canary-worse",
 		},

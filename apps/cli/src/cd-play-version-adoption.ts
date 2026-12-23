@@ -225,7 +225,7 @@ export async function reconcilePlayVersion(
 			target.allowUpload,
 			original,
 			expected,
-			release.freight,
+			release.build,
 		]);
 		const operation = {
 			plan,

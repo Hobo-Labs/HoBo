@@ -2,13 +2,13 @@
 Feature: HoBo.CD delivery journeys
   As a team delivering a Bindle through dev, staging and prod
   I want promotion to follow lineage, windows, verification and approvals
-  So that unverified Freight never skips an environment and a bad canary rolls back on its own
+  So that an unverified build never skips an environment and a bad canary rolls back on its own
 
   Background:
     Given a CD pipeline dev → staging → prod
 
   Scenario: dev → staging → prod lineage
-    Given Freight "shop@1.4.0" is recorded
+    Given build "shop@1.4.0" is recorded
     When a human promotes "shop@1.4.0" to "prod"
     Then the promotion is refused with "lineage-unsatisfied"
     When "shop@1.4.0" is promoted to "dev" and verifies PASS
@@ -18,7 +18,7 @@ Feature: HoBo.CD delivery journeys
 
   Scenario: canary auto-rollback on a Mann–Whitney failure
     Given "shop@1.4.0" runs in "staging"
-    And Freight "shop@1.5.0" is promoted to "staging" as a canary
+    And build "shop@1.5.0" is promoted to "staging" as a canary
     When the canary error rate is significantly worse than baseline at MEDIUM sensitivity
     Then canary verification is FAIL
     And the "staging" Camp rolls back to "shop@1.4.0"
@@ -26,13 +26,13 @@ Feature: HoBo.CD delivery journeys
 
   Scenario: a canary that is no worse than baseline passes
     Given "shop@1.4.0" runs in "staging"
-    And Freight "shop@1.5.0" is promoted to "staging" as a canary
+    And build "shop@1.5.0" is promoted to "staging" as a canary
     When the canary error rate matches baseline at MEDIUM sensitivity
     Then canary verification is PASS
     And "shop@1.5.0" is qualified in "staging"
 
   Scenario: a canary with no data fails closed
-    Given Freight "shop@1.5.0" is promoted to "staging" as a canary
+    Given build "shop@1.5.0" is promoted to "staging" as a canary
     When the health source returns no canary data
     Then canary verification is FAIL
 
@@ -53,7 +53,7 @@ Feature: HoBo.CD delivery journeys
     Then the promotion is awaiting its window
 
   Scenario: hotfix approval
-    Given Freight "shop@1.4.1-hotfix" is recorded
+    Given build "shop@1.4.1-hotfix" is recorded
     When an operator approves "shop@1.4.1-hotfix" for "prod" for 72 hours
     And a human promotes "shop@1.4.1-hotfix" to "prod"
     Then the "prod" Camp runs "shop@1.4.1-hotfix"

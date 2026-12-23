@@ -11,11 +11,11 @@ import { camp, fid } from "./store.js";
 it("preserves promotion and rollback request bindings through SQLite reopen", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-promotion-binding-"));
 	const h = harness();
-	h.freight.add("f0");
-	h.freight.add("f1");
+	h.build.add("f0");
+	h.build.add("f1");
 	h.desired.seed("dev-1", "f0", resolvedFor("dev-1", "alpha", "f0"));
 	const request = {
-		freightId: fid("f1"),
+		buildId: fid("f1"),
 		targets: [camp("dev-1")],
 		idempotencyKey: "durable-promotion",
 	};

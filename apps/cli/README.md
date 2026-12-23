@@ -82,8 +82,8 @@ the contents of the assets yourself for secrets.
 For an existing trusted Bindle, run `hobo up --what-if` and `hobo up` from
 its project root. For an immutable app package, choose the destination with
 `hobo cd camp list --yard ./yard.ts` using your trusted operator module.
-Record its Freight with `hobo cd build record --file freight.json --yard ./yard.ts` and
-promote that exact version with `hobo cd promote <freight> --camp <camp>
+Record its build with `hobo cd build record --file build.json --yard ./yard.ts` and
+promote that exact version with `hobo cd promote <build> --camp <camp>
 --yard ./yard.ts`. The [registered Yard guide](CD.md#delivering-through-registered-yards)
 covers matching the package to an authorized Station, Junction and Yard.
 
@@ -716,7 +716,7 @@ hobo cd up --staged-team team_ID --staged-project prj_ID --staged-deployment dpl
 Use the full lowercase commit SHA and `--from none` only for an empty
 production target. The upstream build must bundle the owner-authorized CD
 store binding. Its Vercel metadata must include `hoboSha` (the SHA),
-`hoboFreight` (`hobo-cd-` followed by the SHA), and `hoboCdBindingSha256`
+`hoboBuild` (`hobo-cd-` followed by the SHA), and `hoboCdBindingSha256`
 (the lowercase SHA-256 hex digest of the exact UTF-8 binding text).
 For the direct owner's MCP setup call, start with `up --hand-off` and
 supply the same five pairs in the same call. An agent with delegated
@@ -993,10 +993,10 @@ passes that child the token from the run's fresh vault. The target project must
 already exist, with `apps/relay` as its root directory.
 
 Staging identifies its build by the deployment URL that
-`vercel deploy` prints, then checks that the build carries this Freight and
+`vercel deploy` prints, then checks that the build carries this build and
 commit (`src/vercel-prebuilt.ts`). It never takes the newest build for the
-Freight, which a retry or another runner may have uploaded. An upload that
-prints no URL, or whose build names another Freight or commit, fails with
+build, which a retry or another runner may have uploaded. An upload that
+prints no URL, or whose build names another build or commit, fails with
 `HOBO_CI_DEPLOY_STAGE_FAILED`.
 
 A credential-free binding may omit `deployOidcSubject` or carry the writer's
@@ -1075,7 +1075,7 @@ Requests to https://api.vercel.com:
      {"key":"HOBO_CI_PUBLIC_URL","value":"https://ci.example.test","type":"plain","target":["production"]}
      only if HOBO_CI_PUBLIC_URL is not set for production; a plain production-only value that differs is edited instead, and one already as asked is left alone
   4. GET /v6/deployments?projectId=hobo-ci&limit=100&target=production&teamId=team_hobo
-     always: the production build staged for this Freight (meta hoboFreight)
+     always: the production build staged for this build (meta hoboBuild)
 ```
 
 **Credentials from OpenSesame (`HOBO_MCP_HANDSHAKE=opensesame`, ADR-0170).**
@@ -1923,7 +1923,7 @@ to the paired HoBo session for that project and CI family. A failed target
 does not discard it. Keep the paired tab open. **Retry** is available only
 for a failure known to precede dispatch. Recheck the pinned checkout and
 store access before resuming just that target. HoBo requires a promoted
-preview and the same Freight in production. An ambiguous response or an
+preview and the same build in production. An ambiguous response or an
 existing delivery record blocks replay. Reconcile the journal with Vercel
 before another run.
 
@@ -1987,7 +1987,7 @@ A working workload reader and Vercel connection are still required to deploy.
 | Repair | Supply only missing, rejected or explicitly selected credentials. Keep previous keys until delivery is verified. | Unsaved values stay in the active operation. Changing a webhook secret affects live traffic immediately. |
 | Persist | Approve the named changes. Read back even after a lost write response. Recheck partial writes and choose whether to reload conflicting changes. | Exact readback permits progress. A retry reuses saved entries. Cancellation cannot undo completed writes. |
 | Configure | Validate relay origin, policy, token digest, installation, workload reader and placement before dispatch. | Correct missing bindings at the owner host. A new vault sign-in cannot establish workload identity. |
-| Deliver | Check the approved checkout and session for each target. Retry only a known pre-dispatch failure on that target. | Preview must be promoted first. Production must report the same Freight. |
+| Deliver | Check the approved checkout and session for each target. Retry only a known pre-dispatch failure on that target. | Preview must be promoted first. Production must report the same build. |
 | Reconcile | Inspect the journal after an ambiguous result, rollback or failed grant. | Unknown results and unexpected delivery evidence never authorize replay. |
 | Exit | Cancel, expire or lose access at any step. Reopen the saved store on a new approved request. | Stop further actions. Reconcile any in-flight delivery before retrying. |
 
@@ -2069,5 +2069,5 @@ Tests take the synthetic 1Password service-account token from
 `@hobo/ci/testing/onepassword-service-account` and the stub Infisical server
 from `@hobo/secrets-claim-adapters/testing/stub-infisical`, both declared
 dependencies, never through a relative path into another package. The release
-Freight test takes its GitHub and npm fixtures from `@hobo/cloud-github/testing`
+build test takes its GitHub and npm fixtures from `@hobo/cloud-github/testing`
 and `@hobo/cloud-npm/testing`.

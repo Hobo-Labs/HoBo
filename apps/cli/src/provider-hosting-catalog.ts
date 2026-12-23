@@ -532,25 +532,25 @@ export const PROVIDER_DELIVERY_COVERAGE: readonly ProviderDeliveryCoverage[] =
 		refused(
 			"agent37",
 			"@hobo/runners-agent37",
-			"Agent37 sandboxes supply overflow CI runner capacity; CD never delivers to them (any CI may feed Freight).",
+			"Agent37 sandboxes supply overflow CI runner capacity; CD never delivers to them (any CI may feed builds).",
 			"deliver to a hosting provider; runners are selected by @hobo/ci-core",
 		),
 		refused(
 			"blacksmith",
 			"@hobo/runners-blacksmith",
-			"A CI runner executes builds; CD never delivers to it (any CI may feed Freight).",
+			"A CI runner executes builds; CD never delivers to it (any CI may feed builds).",
 			"deliver to a hosting provider; runners are selected by @hobo/ci-core",
 		),
 		refused(
 			"depot",
 			"@hobo/runners-depot",
-			"A CI runner executes builds; CD never delivers to it (any CI may feed Freight).",
+			"A CI runner executes builds; CD never delivers to it (any CI may feed builds).",
 			"deliver to a hosting provider; runners are selected by @hobo/ci-core",
 		),
 		refused(
 			"github-runner",
 			"@hobo/runners-github",
-			"A CI runner executes builds; CD never delivers to it (any CI may feed Freight).",
+			"A CI runner executes builds; CD never delivers to it (any CI may feed builds).",
 			"deliver to a hosting provider; runners are selected by @hobo/ci-core",
 		),
 	]);
@@ -826,8 +826,6 @@ export function prepareHostingProviderDesired(
 			throw new Error(
 				`${providerId} hosting requires the approved content digest of the delivered artifact`,
 			);
-		// An OCI image is identified by its manifest digest; the others by
-		// the Freight blob digest (tarball, static-site tree index, capsule).
 		metadata(
 			providerId === "oci-registry" ? "digest" : "artifactDigest",
 			input.contentDigest,
@@ -1370,18 +1368,6 @@ function externalRegistry(
 	return registry;
 }
 
-// ── Resolver realizers for declared Camps (`@hobo/cd` conductor) ────────────
-//
-// A Camp whose declared `provider` is one of the artifact publication targets
-// below is realized by that provider's shipped resolver: npm package versions
-// (`@hobo/provider-npm`), OCI images by digest (`@hobo/provider-oci-registry`)
-// and GitHub Pages sites (`@hobo/provider-github`). The Camp's labels bind
-// *where* (registry, repository, branch, credential locator); the Freight
-// binds *what* (its artifacts by digest, and per-release directives in its
-// labels). Nothing here reads ambient credentials: the one locator the Camp
-// declares is resolved through the host's CredentialResolver at call time,
-// and no other locator is ever resolved for that Camp.
-
 export const CATALOG_REALIZER_LABELS = Object.freeze({
 	credentialRef: "hobo.cd/credential-ref",
 	netlifyAccountId: "hobo.cd/netlify.account-id",
@@ -1391,9 +1377,7 @@ export const CATALOG_REALIZER_LABELS = Object.freeze({
 	npmRegistry: "hobo.cd/npm.registry",
 	/** Camp: `token` or `oidc-trusted-publishing`. */
 	npmAuth: "hobo.cd/npm.auth",
-	/** Camp or Freight (Camp wins): the dist-tag the Camp points at the version. */
 	npmDistTag: "hobo.cd/npm.dist-tag",
-	/** Camp: `required` refuses a package whose Freight carries no Sigstore bundle. */
 	npmProvenance: "hobo.cd/npm.provenance",
 	/** Camp: the registry host the Camp writes to (`ghcr.io`). */
 	ociRegistry: "hobo.cd/oci.registry",
@@ -1401,13 +1385,7 @@ export const CATALOG_REALIZER_LABELS = Object.freeze({
 	ociAuthRealm: "hobo.cd/oci.auth-realm",
 	/** Camp: the (non-secret) basic-auth user name paired with the credential. */
 	ociUsername: "hobo.cd/oci.username",
-	/** Camp and Freight (both apply): comma-separated tags for the digest. */
 	ociTags: "hobo.cd/oci.tags",
-	/**
-	 * Freight (or Camp; Freight wins): a repository on the Camp's registry
-	 * whose blobs an upload may cross-repository mount (the image's base, for
-	 * example). A mount the registry or the credential declines is uploaded.
-	 */
 	ociMountFrom: "hobo.cd/oci.mount-from",
 	/** Camp: `owner/repo` of the Pages site. */
 	githubRepository: "hobo.cd/github.repository",
@@ -1415,23 +1393,14 @@ export const CATALOG_REALIZER_LABELS = Object.freeze({
 	githubPagesBranch: "hobo.cd/github.pages.branch",
 	/** Camp: `/` or `/docs`. */
 	githubPagesPath: "hobo.cd/github.pages.path",
-	/** Freight: the commit message of the published branch commit. */
 	githubCommitMessage: "hobo.cd/github.commit-message",
-	/**
-	 * Camp: `converge` (default) writes the Freight to the target; `observe`
-	 * only re-reads it (resolver `read`, read-only credential scope) and
-	 * reports it ready or not: a channel that qualifies what another Camp
-	 * already published never writes.
-	 */
 	realizeMode: "hobo.cd/realize-mode",
 } as const);
 
 export const CATALOG_REALIZER_REFUSAL_CODES = Object.freeze([
-	/** A Camp label or a Freight artifact does not bind a valid target: always blocks. */
 	"catalog-binding-invalid",
 	/** npm OIDC trusted publishing of a scoped package (the registry's exchange is unreachable through the transport guard). */
 	"npm-oidc-scoped-unsupported",
-	/** A provenance-required npm Camp and a Freight with no Sigstore bundle for the package. */
 	"npm-provenance-bundle-missing",
 ] as const);
 export type CatalogRealizerRefusalCode =
@@ -1489,9 +1458,8 @@ export function catalogRealizedProvider(
 	return ids.find((id) => provider === id || provider === MANIFEST_IDS[id]);
 }
 
-/** The Freight a Set names, as the realizer reads it (`ArtifactKind` names without prefix). */
-export type CatalogFreight = Readonly<{
-	freightId: string;
+export type CatalogBuild = Readonly<{
+	buildId: string;
 	labels: Readonly<Record<string, string>>;
 	artifacts: readonly Readonly<{
 		name: string;
@@ -1508,8 +1476,7 @@ export type CatalogCampBinding = Readonly<{
 	/** `observe` Camps only read the target (`hobo.cd/realize-mode`). */
 	mode: CatalogRealizeMode;
 	registry: HostingResolverRegistry;
-	/** One resolve request per Freight artifact this provider realizes. */
-	requests(freight: CatalogFreight): readonly ResolveRequest[];
+	requests(build: CatalogBuild): readonly ResolveRequest[];
 	materialize?(
 		request: ResolveRequest,
 	): Promise<Readonly<{ request: ResolveRequest; expectedDigest: string }>>;
@@ -1648,11 +1615,11 @@ export function catalogCampBinding(
 					resolveCredential: token,
 					artifacts: deps.artifacts,
 				}),
-				requests(freight: CatalogFreight) {
+				requests(build: CatalogBuild) {
 					const distTag =
-						label(L.npmDistTag) ?? freight.labels[L.npmDistTag]?.trim() ?? "";
+						label(L.npmDistTag) ?? build.labels[L.npmDistTag]?.trim() ?? "";
 					const out: ResolveRequest[] = [];
-					for (const artifact of freight.artifacts) {
+					for (const artifact of build.artifacts) {
 						if (artifact.kind !== "PACKAGE") continue;
 						const at = artifact.name.lastIndexOf("@");
 						if (at <= 0)
@@ -1660,14 +1627,14 @@ export function catalogCampBinding(
 								camp.campId,
 								`package artifact ${artifact.name} is not named <package>@<version>`,
 							);
-						const bundle = freight.artifacts.find(
+						const bundle = build.artifacts.find(
 							(other) => other.name === `${artifact.name}.sigstore`,
 						);
 						const packageName = artifact.name.slice(0, at);
 						if (provenanceRequired && !bundle)
 							throw new CatalogRealizerError(
 								"npm-provenance-bundle-missing",
-								`Camp ${camp.campId} requires npm provenance, and Freight ${freight.freightId} carries no Sigstore bundle for ${artifact.name}. Remediation: record the package's Sigstore provenance bundle (${artifact.name}.sigstore) in the Freight; HoBo never publishes a provenance-required package without one`,
+								`Camp ${camp.campId} requires npm provenance, and build ${build.buildId} carries no Sigstore bundle for ${artifact.name}. Remediation: record the package's Sigstore provenance bundle (${artifact.name}.sigstore) in the build; HoBo never publishes a provenance-required package without one`,
 							);
 						out.push(
 							request(`npm-${artifact.name}`, {
@@ -1721,16 +1688,16 @@ export function catalogCampBinding(
 					},
 				}),
 				transport: (http: HttpTransport) => ociLatin1Transport(http),
-				requests(freight: CatalogFreight) {
+				requests(build: CatalogBuild) {
 					const tags = [
 						...new Set([
-							...listOf(freight.labels[L.ociTags]),
+							...listOf(build.labels[L.ociTags]),
 							...listOf(label(L.ociTags)),
 						]),
 					];
-					const from = freight.labels[L.ociMountFrom]?.trim() || mountFrom;
+					const from = build.labels[L.ociMountFrom]?.trim() || mountFrom;
 					const out: ResolveRequest[] = [];
-					for (const artifact of freight.artifacts) {
+					for (const artifact of build.artifacts) {
 						if (artifact.kind !== "OCI_IMAGE") continue;
 						const match =
 							/^(?<host>[^/\s]+)\/(?<repo>[^\s@]+)@(?<digest>sha256:[0-9a-f]{64})$/u.exec(
@@ -1754,12 +1721,6 @@ export function catalogCampBinding(
 								repository,
 								digest: artifact.digest,
 								tags,
-								// Promote, never rebuild (I1): the content is the
-								// Freight's, by digest: already at the target, or pushed
-								// byte for byte from the HoBo artifact store (manifest,
-								// config and layers, each verified against its digest).
-								// Nothing is rebuilt or substituted; an absent blob is
-								// refused.
 								copyReferrers: false,
 								...(from && from !== repository
 									? { sourceRegistry: host, sourceRepository: from }
@@ -1804,8 +1765,8 @@ export function catalogCampBinding(
 				credentialRef,
 				mode,
 				registry,
-				requests(freight: CatalogFreight) {
-					const trees = freight.artifacts.filter(
+				requests(build: CatalogBuild) {
+					const trees = build.artifacts.filter(
 						(a) => a.kind === "STATIC_ASSETS",
 					);
 					if (trees.length > 1)
@@ -1817,7 +1778,7 @@ export function catalogCampBinding(
 						request(`netlify-${siteId}`, {
 							siteId,
 							artifactDigest: tree.digest,
-							operationId: freight.freightId,
+							operationId: build.buildId,
 						}),
 					);
 				},
@@ -1864,7 +1825,7 @@ export function catalogCampBinding(
 					}
 					const operationId = input.desired.operationId;
 					if (!isJsonString(operationId) || !operationId)
-						return bindingRefusal(camp.campId, "The Freight id is required");
+						return bindingRefusal(camp.campId, "The build id is required");
 					const files = Object.fromEntries(contents);
 					const expectedDigest = `sha256:${createHash("sha256").update(JSON.stringify(files)).digest("hex")}`;
 					return {
@@ -1896,9 +1857,9 @@ export function catalogCampBinding(
 					artifacts: deps.artifacts,
 				}),
 				transport: gitBlobDedupeTransport,
-				requests(freight: CatalogFreight) {
-					const message = freight.labels[L.githubCommitMessage]?.trim();
-					return freight.artifacts
+				requests(build: CatalogBuild) {
+					const message = build.labels[L.githubCommitMessage]?.trim();
+					return build.artifacts
 						.filter((artifact) => artifact.kind === "STATIC_ASSETS")
 						.map((artifact) =>
 							request(`pages-${owner}-${repo}`, {

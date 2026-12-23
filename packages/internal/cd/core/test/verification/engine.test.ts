@@ -120,24 +120,24 @@ async function expectReplayMatches(store: MemoryEventStore) {
 
 it("checks observed readiness after restart against the exact deployed package and Set", async () => {
 	const campId = camp("camp-a");
-	const freightId = fid("sha256:f1");
+	const buildId = fid("sha256:f1");
 	const deployment = {
 		rolloutId: "rollout-1" as RolloutId,
 		setId: "set-1" as SetId,
 	};
 	for (const [current, observed, status, expected] of [
-		[freightId, "set-1", ReconcileStatus.CONVERGED, VerificationVerdict.PASS],
-		[freightId, "old", ReconcileStatus.CONVERGED, VerificationVerdict.FAIL],
+		[buildId, "set-1", ReconcileStatus.CONVERGED, VerificationVerdict.PASS],
+		[buildId, "old", ReconcileStatus.CONVERGED, VerificationVerdict.FAIL],
 		["other", "set-1", ReconcileStatus.CONVERGED, VerificationVerdict.FAIL],
-		[freightId, "set-1", ReconcileStatus.BLOCKED, VerificationVerdict.FAIL],
-		[freightId, "", ReconcileStatus.UNSPECIFIED, VerificationVerdict.FAIL],
+		[buildId, "set-1", ReconcileStatus.BLOCKED, VerificationVerdict.FAIL],
+		[buildId, "", ReconcileStatus.UNSPECIFIED, VerificationVerdict.FAIL],
 	] as const) {
 		const h = harness([], {
 			desired: {
 				async current() {
 					return create(SetRecordSchema, {
 						campId,
-						freightId: current,
+						buildId: current,
 						setId: deployment.setId,
 					});
 				},
@@ -156,7 +156,7 @@ it("checks observed readiness after restart against the exact deployed package a
 			suites: [{ suite: "hobo:observed-revision" }],
 		});
 		const id = await h.engine.start(
-			{ spec, campId, freightId, cohortAware: false, deployment },
+			{ spec, campId, buildId, cohortAware: false, deployment },
 			h.ctx,
 		);
 		h.time.advance(10 * MINUTE);
@@ -170,7 +170,7 @@ it("isolates deployment-bound results across Sets and rollouts, including after 
 	const h = harness([latencySource(BETTER)]);
 	const input = {
 		spec: comparisonSpec(),
-		freightId: fid("sha256:f1"),
+		buildId: fid("sha256:f1"),
 		campId: camp("camp-a"),
 		cohortAware: true,
 	};
@@ -213,7 +213,7 @@ describe("verification engine: canary vs baseline", () => {
 		const id = await h.engine.start(
 			{
 				spec: comparisonSpec(),
-				freightId: fid("sha256:f1"),
+				buildId: fid("sha256:f1"),
 				campId: camp("camp-a"),
 				cohortAware: true,
 			},
@@ -251,7 +251,7 @@ describe("verification engine: canary vs baseline", () => {
 		await h.engine.start(
 			{
 				spec: comparisonSpec(),
-				freightId: fid("sha256:f1"),
+				buildId: fid("sha256:f1"),
 				campId: camp("camp-a"),
 				cohortAware: true,
 			},
@@ -275,7 +275,7 @@ describe("verification engine fails closed (I5)", () => {
 		await h.engine.start(
 			{
 				spec: thresholdSpec(),
-				freightId: fid("sha256:f1"),
+				buildId: fid("sha256:f1"),
 				campId: camp("camp-a"),
 				cohortAware: false,
 			},
@@ -297,7 +297,7 @@ describe("verification engine fails closed (I5)", () => {
 		await h.engine.start(
 			{
 				spec: thresholdSpec(),
-				freightId: fid("sha256:f1"),
+				buildId: fid("sha256:f1"),
 				campId: camp("camp-a"),
 				cohortAware: false,
 			},
@@ -327,7 +327,7 @@ describe("verification engine fails closed (I5)", () => {
 		await h.engine.start(
 			{
 				spec: thresholdSpec(),
-				freightId: fid("sha256:f1"),
+				buildId: fid("sha256:f1"),
 				campId: camp("camp-a"),
 				cohortAware: false,
 			},
@@ -352,7 +352,7 @@ describe("verification engine fails closed (I5)", () => {
 		await h.engine.start(
 			{
 				spec: thresholdSpec(),
-				freightId: fid("sha256:f1"),
+				buildId: fid("sha256:f1"),
 				campId: camp("camp-a"),
 				cohortAware: false,
 			},
@@ -372,7 +372,7 @@ describe("verification engine fails closed (I5)", () => {
 		await h.engine.start(
 			{
 				spec: thresholdSpec(),
-				freightId: fid("sha256:f1"),
+				buildId: fid("sha256:f1"),
 				campId: camp("camp-a"),
 				cohortAware: false,
 			},
@@ -391,7 +391,7 @@ describe("verification engine fails closed (I5)", () => {
 		const id = await h.engine.start(
 			{
 				spec: thresholdSpec({ thresholds: [] }),
-				freightId: fid("sha256:f1"),
+				buildId: fid("sha256:f1"),
 				campId: camp("camp-a"),
 				cohortAware: false,
 			},
@@ -426,7 +426,7 @@ describe("verification engine fails closed (I5)", () => {
 		await h.engine.start(
 			{
 				spec,
-				freightId: fid("sha256:f1"),
+				buildId: fid("sha256:f1"),
 				campId: camp("camp-a"),
 				cohortAware: false,
 			},
@@ -462,7 +462,7 @@ describe("probes and suites", () => {
 		const id = await h.engine.start(
 			{
 				spec: spec(),
-				freightId: fid("sha256:f1"),
+				buildId: fid("sha256:f1"),
 				campId: camp("camp-a"),
 				cohortAware: false,
 			},
@@ -482,7 +482,7 @@ describe("probes and suites", () => {
 			]),
 		);
 		expect(h.suites.calls).toEqual([
-			{ suite: "smoke", campId: "camp-a", freightId: "sha256:f1" },
+			{ suite: "smoke", campId: "camp-a", buildId: "sha256:f1" },
 		]);
 		expect(
 			h.store
@@ -500,7 +500,7 @@ describe("probes and suites", () => {
 		const id = await h.engine.start(
 			{
 				spec: spec(),
-				freightId: fid("sha256:f1"),
+				buildId: fid("sha256:f1"),
 				campId: camp("camp-a"),
 				cohortAware: false,
 			},
@@ -524,7 +524,7 @@ describe("durability and idempotency", () => {
 		const h = harness([latencySource(BETTER)]);
 		const input = {
 			spec: comparisonSpec(),
-			freightId: fid("sha256:f1"),
+			buildId: fid("sha256:f1"),
 			campId: camp("camp-a"),
 			cohortAware: true,
 		};
@@ -539,7 +539,7 @@ describe("durability and idempotency", () => {
 		const id = await h.engine.start(
 			{
 				spec: comparisonSpec(),
-				freightId: fid("sha256:f1"),
+				buildId: fid("sha256:f1"),
 				campId: camp("camp-a"),
 				cohortAware: true,
 			},
@@ -558,7 +558,7 @@ describe("durability and idempotency", () => {
 		const id = await h.engine.start(
 			{
 				spec: comparisonSpec(),
-				freightId: fid("sha256:f1"),
+				buildId: fid("sha256:f1"),
 				campId: camp("camp-a"),
 				cohortAware: true,
 			},
@@ -583,7 +583,7 @@ describe("durability and idempotency", () => {
 		const id = await h.engine.start(
 			{
 				spec: comparisonSpec(),
-				freightId: fid("sha256:f1"),
+				buildId: fid("sha256:f1"),
 				campId: camp("camp-a"),
 				cohortAware: true,
 			},
@@ -624,7 +624,7 @@ it("dispatches and replays an imported custom metric source by its stable ID", a
 	const id = await h.engine.start(
 		{
 			spec,
-			freightId: fid("sha256:custom"),
+			buildId: fid("sha256:custom"),
 			campId: camp("camp-custom"),
 			cohortAware: false,
 		},

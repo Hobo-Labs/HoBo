@@ -330,8 +330,8 @@ targetId: Hash
 yardBinding: {
 artifactDigest: Hash
 binding: string
+build: Hash
 configurationDigest: Hash
-freight: Hash
 junction: Id
 kind: "static"
 productId: "hobo.application/v1"

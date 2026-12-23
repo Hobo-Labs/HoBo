@@ -18,7 +18,7 @@ symptom index is [index.md](./index.md).
   Camps already have rollback promotions (`fanout:<id>:<camp>:rollback`). Fix
   the cause, then either `fanout resume <id>` (the budget restarts from the
   failures already counted) or `fanout rollback <id>`. A mandatory-group
-  failure cannot be resumed past: roll back, or promote newer Freight.
+  failure cannot be resumed past: roll back, or promote newer builds.
 - **Camps stay deferred.** Check `hobo cd camp show <camp>`. A taint,
   `REACHABLE=false` or a closed window explains it. Deferred Camps catch up on
   their own once the cause clears. They never burn the failure budget.

@@ -2,15 +2,15 @@ import { type DescMessage, fromJson, toJson } from "@bufbuild/protobuf";
 import type { EventEnvelope, JsonObject, JsonValue } from "@hobo/core";
 import {
 	type ArtifactRef,
+	BuildBypassedRecordSchema,
+	BuildQualifiedRecordSchema,
+	BuildRecordSchema,
+	BuildRetiredRecordSchema,
+	BuildSubject,
+	BuildYankedRecordSchema,
 	ComplianceRecordSchema,
 	FailoverRecordSchema,
 	FanoutStatusRecordSchema,
-	FreightApprovedRecordSchema,
-	FreightQualifiedRecordSchema,
-	FreightRecordSchema,
-	FreightRetiredRecordSchema,
-	FreightSubject,
-	FreightYankedRecordSchema,
 	PolicyBindingRecordSchema,
 	PreviewEnvironmentRecordSchema,
 	PromotionRecordSchema,
@@ -23,11 +23,11 @@ import { CD_EVENTS } from "../events.js";
 import {
 	artifactPurl,
 	assertCdEvent,
+	buildPurl,
 	CDEVENT_TYPES,
 	CDEVENTS_SPEC,
 	type CdEvent,
 	cdEventId,
-	freightPurl,
 	hoboEventType,
 } from "./cdevents.js";
 import { cloneAsJson, isJsonObject, isJsonString } from "./json.js";
@@ -41,17 +41,17 @@ export interface CdEventsProjector {
 	readonly skipped: number;
 }
 
-type FreightView = Readonly<{
+type BuildView = Readonly<{
 	bindle: string;
 	alias: string;
-	subject: FreightSubject;
+	subject: BuildSubject;
 	artifacts: readonly ArtifactRef[];
 }>;
 
 type SetView = Readonly<{
 	campId: string;
 	origin: SetOrigin;
-	freightId: string;
+	buildId: string;
 }>;
 
 type CustomRule = Readonly<{
@@ -67,29 +67,29 @@ const text = (record: JsonObject, key: string): string => {
 };
 
 const CUSTOM_RULES = {
-	[CD_EVENTS.FreightYanked]: {
-		schema: FreightYankedRecordSchema,
-		subject: "freight",
+	[CD_EVENTS.BuildYanked]: {
+		schema: BuildYankedRecordSchema,
+		subject: "build",
 		predicate: "yanked",
-		subjectId: (r) => text(r, "freightId"),
+		subjectId: (r) => text(r, "buildId"),
 	},
-	[CD_EVENTS.FreightQualified]: {
-		schema: FreightQualifiedRecordSchema,
-		subject: "freight",
+	[CD_EVENTS.BuildQualified]: {
+		schema: BuildQualifiedRecordSchema,
+		subject: "build",
 		predicate: "qualified",
-		subjectId: (r) => text(r, "freightId"),
+		subjectId: (r) => text(r, "buildId"),
 	},
-	[CD_EVENTS.FreightApproved]: {
-		schema: FreightApprovedRecordSchema,
-		subject: "freight",
+	[CD_EVENTS.BuildBypassed]: {
+		schema: BuildBypassedRecordSchema,
+		subject: "build",
 		predicate: "approved",
-		subjectId: (r) => text(r, "freightId"),
+		subjectId: (r) => text(r, "buildId"),
 	},
-	[CD_EVENTS.FreightRetired]: {
-		schema: FreightRetiredRecordSchema,
-		subject: "freight",
+	[CD_EVENTS.BuildRetired]: {
+		schema: BuildRetiredRecordSchema,
+		subject: "build",
 		predicate: "retired",
-		subjectId: (r) => text(r, "freightId"),
+		subjectId: (r) => text(r, "buildId"),
 	},
 	[CD_EVENTS.EnvPromoteRejected]: {
 		schema: PromotionRecordSchema,
@@ -193,7 +193,7 @@ export function createCdEventsProjector(
 	options: CdEventsProjectorOptions,
 ): CdEventsProjector {
 	const { source } = options;
-	const freights = new Map<string, FreightView>();
+	const builds = new Map<string, BuildView>();
 	const sets = new Map<string, SetView>();
 	const environments = new Set<string>();
 	const deployed = new Map<string, Map<string, string[]>>();
@@ -217,8 +217,8 @@ export function createCdEventsProjector(
 	const emit = (cdevent: CdEvent): CdEvent => assertCdEvent(cdevent);
 
 	const primaryArtifact = (
-		freightId: string,
-		view: FreightView | undefined,
+		buildId: string,
+		view: BuildView | undefined,
 	): string => {
 		const first = view?.artifacts[0];
 		if (first !== undefined) {
@@ -229,7 +229,7 @@ export function createCdEventsProjector(
 				coordinate: first.coordinate,
 			});
 		}
-		return freightPurl(view?.bindle ?? "", freightId);
+		return buildPurl(view?.bindle ?? "", buildId);
 	};
 
 	const history = (campId: string, bindle: string): string[] => {
@@ -251,7 +251,7 @@ export function createCdEventsProjector(
 		type: string,
 		campId: string,
 		bindle: string,
-		freightId: string,
+		buildId: string,
 		customData: JsonObject,
 	): CdEvent =>
 		emit({
@@ -261,10 +261,10 @@ export function createCdEventsProjector(
 				source,
 				content: {
 					environment: { id: campId, source },
-					artifactId: primaryArtifact(freightId, freights.get(freightId)),
+					artifactId: primaryArtifact(buildId, builds.get(buildId)),
 				},
 			},
-			customData: { freightId, ...customData },
+			customData: { buildId, ...customData },
 			customDataContentType: "application/json",
 		});
 
@@ -279,34 +279,34 @@ export function createCdEventsProjector(
 			subject: { id: campId, source, content: { name } },
 		});
 
-	const onFreightRecorded = (event: EventEnvelope): CdEvent[] => {
-		const record = parse(FreightRecordSchema, event);
+	const onBuildRecorded = (event: EventEnvelope): CdEvent[] => {
+		const record = parse(BuildRecordSchema, event);
 		const manifest = record?.manifest;
 		if (
 			record === undefined ||
 			manifest === undefined ||
-			record.freightId === ""
+			record.buildId === ""
 		) {
 			skipped += 1;
 			return [];
 		}
-		const view: FreightView = {
+		const view: BuildView = {
 			bindle: manifest.bindle,
 			alias: record.alias,
 			subject: manifest.subject,
 			artifacts: manifest.artifacts,
 		};
-		freights.set(record.freightId, view);
-		if (manifest.subject === FreightSubject.RAIL) {
+		builds.set(record.buildId, view);
+		if (manifest.subject === BuildSubject.RAIL) {
 			const type = hoboEventType("rail", "recorded");
 			return [
 				emit({
-					context: context(event, type, record.freightId),
+					context: context(event, type, record.buildId),
 					subject: {
 						id: manifest.bindle,
 						source,
 						content: {
-							freightId: record.freightId,
+							buildId: record.buildId,
 							railDigest: manifest.declarationHash,
 						},
 					},
@@ -331,7 +331,7 @@ export function createCdEventsProjector(
 					content: {},
 				},
 				customData: {
-					freightId: record.freightId,
+					buildId: record.buildId,
 					alias: record.alias,
 					bindle: manifest.bindle,
 					digest: artifact.digest,
@@ -350,7 +350,7 @@ export function createCdEventsProjector(
 		sets.set(record.setId, {
 			campId: record.campId,
 			origin: record.origin,
-			freightId: record.freightId,
+			buildId: record.buildId,
 		});
 		const name = record.environment || record.campId;
 		if (!environments.has(record.campId)) {
@@ -379,62 +379,61 @@ export function createCdEventsProjector(
 
 	const onPromoted = (event: EventEnvelope): CdEvent[] => {
 		const record = parse(PromotionRecordSchema, event);
-		if (record === undefined || record.freightId === "") {
+		if (record === undefined || record.buildId === "") {
 			skipped += 1;
 			return [];
 		}
-		const view = freights.get(record.freightId);
+		const view = builds.get(record.buildId);
 		const extra: JsonObject = {
 			promotionId: record.promotionId,
 			pipeline: record.pipeline,
 			node: record.node,
 		};
 		if (
-			record.subject === FreightSubject.RAIL ||
-			view?.subject === FreightSubject.RAIL
+			record.subject === BuildSubject.RAIL ||
+			view?.subject === BuildSubject.RAIL
 		) {
 			const type = hoboEventType("rail", "promoted");
 			return record.targetCampIds.map((campId) =>
 				emit({
 					context: context(event, type, campId),
 					subject: {
-						id: view?.bindle ?? record.freightId,
+						id: view?.bindle ?? record.buildId,
 						source,
-						content: { campId, freightId: record.freightId, ...extra },
+						content: { campId, buildId: record.buildId, ...extra },
 					},
 				}),
 			);
 		}
-		const bindle = view?.bindle ?? record.freightId;
+		const bindle = view?.bindle ?? record.buildId;
 		return record.targetCampIds.map((campId) => {
 			const list = history(campId, bindle);
 			const type =
 				list.length === 0
 					? CDEVENT_TYPES.serviceDeployed
 					: CDEVENT_TYPES.serviceUpgraded;
-			if (list[list.length - 1] !== record.freightId)
-				list.push(record.freightId);
-			return serviceEvent(event, type, campId, bindle, record.freightId, extra);
+			if (list[list.length - 1] !== record.buildId) list.push(record.buildId);
+			return serviceEvent(event, type, campId, bindle, record.buildId, extra);
 		});
 	};
 
 	const onRolledBack = (event: EventEnvelope): CdEvent[] => {
 		const record = parse(PromotionRecordSchema, event);
-		if (record === undefined || record.freightId === "") {
+		if (record === undefined || record.buildId === "") {
 			skipped += 1;
 			return [];
 		}
-		const view = freights.get(record.freightId);
-		const bindle = view?.bindle ?? record.freightId;
+		const view = builds.get(record.buildId);
+		const bindle = view?.bindle ?? record.buildId;
 		const out: CdEvent[] = [];
 		for (const campId of record.targetCampIds) {
 			const list = history(campId, bindle);
-			const at = list.lastIndexOf(record.freightId);
+			const at = list.lastIndexOf(record.buildId);
 			if (at >= 0) list.splice(at, 1);
 			const restored = list[list.length - 1];
 			const extra: JsonObject = {
 				promotionId: record.promotionId,
-				rolledBackFreightId: record.freightId,
+				rolledBackBuildId: record.buildId,
 			};
 			if (restored !== undefined) {
 				out.push(
@@ -557,8 +556,8 @@ export function createCdEventsProjector(
 		},
 		apply(event) {
 			switch (event.type) {
-				case CD_EVENTS.FreightRecorded:
-					return onFreightRecorded(event);
+				case CD_EVENTS.BuildRecorded:
+					return onBuildRecorded(event);
 				case CD_EVENTS.SetCreated:
 					return onSetCreated(event);
 				case CD_EVENTS.EnvPromoted:

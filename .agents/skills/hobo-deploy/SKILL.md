@@ -114,7 +114,7 @@ applies only to new registrations.
 | Access denied, expired or temporarily unavailable | Respect denial. Offer a fresh request on expiry. Retry a transient check without replacing credentials. |
 | Credential replacement requested | Collect only the selected or missing values in the private form. Review the exact replacement set, obtain approval, and verify readback. Keep previous signing keys until live verification succeeds. |
 | Interrupted save | Read the store before retrying. Preserve matching entries. Resolve conflicting edits with the owner. |
-| Store connected but relay unconfigured | Check the persistent HTTPS reader, project and workload binding. Confirm preview qualification, matching production Freight and live readiness. Reconcile uncertain delivery against the journal before any replay. |
+| Store connected but relay unconfigured | Check the persistent HTTPS reader, project and workload binding. Confirm preview qualification, matching production builds and live readiness. Reconcile uncertain delivery against the journal before any replay. |
 
 Verify the result after each owner action. An open browser tab, a local
 MCP connection and a successful health check each prove only that step.

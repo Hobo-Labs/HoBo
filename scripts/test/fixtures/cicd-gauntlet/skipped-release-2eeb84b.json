@@ -133,7 +133,7 @@
           "completed_at": "2026-11-25T20:33:33Z"
         },
         {
-          "name": "HoBo's own Freight",
+          "name": "HoBo's own builds",
           "status": "completed",
           "conclusion": "skipped",
           "started_at": "2026-11-25T20:36:37Z",
@@ -228,14 +228,14 @@
             "completed_at": "2026-11-25T20:38:28Z"
           },
           {
-            "name": "Release Freight realize proof (offline)",
+            "name": "Release builds realize proof (offline)",
             "status": "completed",
             "conclusion": "skipped",
             "started_at": "2026-11-25T20:38:28Z",
             "completed_at": "2026-11-25T20:38:28Z"
           },
           {
-            "name": "Build the hobo CLI once (release Freight)",
+            "name": "Build the hobo CLI once (release builds)",
             "status": "completed",
             "conclusion": "skipped",
             "started_at": "2026-11-25T20:38:53Z",

@@ -36,7 +36,7 @@ TypeOK == /\ phase \in {"check", "send", "paused", "closed", "done"}
 NoReplay == uncertain => phase # "send"
 RequiresActiveSession == phase = "send" => active
 QualifiedBeforeProduction == sentProduction => qualified
-IdenticalFreight == phase = "done" => matched
+IdenticalBuild == phase = "done" => matched
 NoCorrectedPromotion == ~(phase = "done" /\ corrected)
 NoLateAmbiguity == ~(qualified /\ uncertain /\ phase = "closed")
 =============================================================================

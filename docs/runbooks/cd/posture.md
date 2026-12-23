@@ -14,9 +14,9 @@ symptom index is [index.md](./index.md).
 ## Procedures
 
 - **A Rail promotion to ENFORCE is refused with `shadow-required`.** Check the
-  Rail pipeline: the Freight must have `freight.Qualified` on a node whose
-  `policy_mode` is `INFORM` (`cd-freight-<id>`), or an unexpired
-  `freight.Approved` for the Camp. Let the INFORM node's verification pass
+  Rail pipeline: the build must have `build.Qualified` on a node whose
+  `policy_mode` is `INFORM` (`cd-build-<id>`), or an unexpired
+  `build.Bypassed` for the Camp. Let the INFORM node's verification pass
   (noncompliant ratio ≤ 2 %, 0 divergences over 24 h by default) or record an
   audited approval.
 - **INFORM verification fails with no data.** The candidate is not evaluated:
@@ -28,7 +28,7 @@ symptom index is [index.md](./index.md).
   `policy-restore-superseded`, roll back the named later promotion first.
 - **A Camp is stuck `POSTURE_COMPLIANT=false` with `ownership-conflict`.** The
   Set itself declares the violating value. Change the Bindle declaration (a
-  new Freight) or retire the rule from the Rail's posture packs; the gate
+  new build) or retire the rule from the Rail's posture packs; the gate
   refuses promotions that keep the violation until then.
 - **Remediation Deltas never apply.** Look for `posture.RemediationProposed`
   with `posture-delta-refused` or `posture-enforce-unauthorized`; check the

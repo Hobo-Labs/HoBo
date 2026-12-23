@@ -31,6 +31,10 @@ import {
 } from "@hobo/core";
 import { compareInstants, instant } from "@hobo/core/order";
 import {
+	type BuildBypassedRecord,
+	type BuildQualifiedRecord,
+	BuildQualifiedRecordSchema,
+	type BuildRecord,
 	CampConditionRecordSchema,
 	CampConditionType,
 	CampManagement,
@@ -41,10 +45,6 @@ import {
 	type FanoutRecord,
 	FanoutRecordSchema,
 	FanoutStrategy,
-	type FreightApprovedRecord,
-	type FreightQualifiedRecord,
-	FreightQualifiedRecordSchema,
-	type FreightRecord,
 	PlacementCandidateRecordSchema,
 	type PlacementDecisionRecord,
 	PlacementDecisionRecordSchema,
@@ -61,6 +61,8 @@ import {
 	type TaintRecord,
 } from "../../src/_generated/cd_pb.js";
 import type {
+	BuildId,
+	BuildLedger,
 	CampId,
 	CampInventory,
 	CampTopology,
@@ -71,8 +73,6 @@ import type {
 	ChangeWindows,
 	DeltaLedger,
 	DesiredStateReader,
-	FreightId,
-	FreightLedger,
 	InventorySnapshot,
 	OtelMetricPoint,
 	OtelSpan,
@@ -89,11 +89,11 @@ export const TENANT = "acme";
 export const T0 = Date.UTC(2026, 10, 12, 12, 0, 0);
 export const SECOND = 1_000;
 export const MINUTE = 60 * SECOND;
-export function freightIdOf(id: string): FreightId {
-	return id as FreightId;
+export function buildIdOf(id: string): BuildId {
+	return id as BuildId;
 }
 
-export const FREIGHT = freightIdOf("sha256:aaaa");
+export const BUILD = buildIdOf("sha256:aaaa");
 export const OPERATOR: PrincipalRef = { kind: "user", id: "ops@acme" };
 export const AGENT: PrincipalRef = { kind: "agent", id: "agent-7" };
 
@@ -350,29 +350,27 @@ export class FakeAuthorizer implements CdAuthorizer {
 	}
 }
 
-export class FakeFreight
-	implements Pick<FreightLedger, "isUsable" | "qualifications">
+export class FakeBuild
+	implements Pick<BuildLedger, "isUsable" | "qualifications">
 {
 	readonly yanked = new Set<string>();
-	readonly records: FreightQualifiedRecord[] = [];
-	async isUsable(id: FreightId): Promise<boolean> {
+	readonly records: BuildQualifiedRecord[] = [];
+	async isUsable(id: BuildId): Promise<boolean> {
 		return !this.yanked.has(id);
 	}
-	async qualifications(
-		id: FreightId,
-	): Promise<readonly FreightQualifiedRecord[]> {
-		return this.records.filter((q) => q.freightId === id);
+	async qualifications(id: BuildId): Promise<readonly BuildQualifiedRecord[]> {
+		return this.records.filter((q) => q.buildId === id);
 	}
 	qualify(
-		freightId: string,
+		buildId: string,
 		campId: string,
 		pipeline: string,
 		node: string,
 		atMs: number,
 	): void {
 		this.records.push(
-			create(FreightQualifiedRecordSchema, {
-				freightId,
+			create(BuildQualifiedRecordSchema, {
+				buildId,
 				campId,
 				pipeline,
 				node,
@@ -383,7 +381,7 @@ export class FakeFreight
 	}
 }
 
-export function asLedger(fake: FakeFreight): FreightLedger {
+export function asLedger(fake: FakeBuild): BuildLedger {
 	const unused = async (): Promise<never> => {
 		throw new Error("not used by WP23");
 	};
@@ -396,8 +394,8 @@ export function asLedger(fake: FakeFreight): FreightLedger {
 		getByAlias: async () => undefined,
 		isUsable: (id) => fake.isUsable(id),
 		qualifications: (id) => fake.qualifications(id),
-		approvals: async (): Promise<readonly FreightApprovedRecord[]> => [],
-		list: async (): Promise<readonly FreightRecord[]> => [],
+		approvals: async (): Promise<readonly BuildBypassedRecord[]> => [],
+		list: async (): Promise<readonly BuildRecord[]> => [],
 		retire: async () => [],
 	};
 }
@@ -429,7 +427,7 @@ export class FakePromotions implements PromotionService {
 	peakLive = 0;
 	private next = 1;
 	constructor(
-		private readonly freight: FakeFreight,
+		private readonly build: FakeBuild,
 		private readonly now: () => number,
 	) {}
 
@@ -464,7 +462,7 @@ export class FakePromotions implements PromotionService {
 		this.next += 1;
 		const record = create(PromotionRecordSchema, {
 			promotionId,
-			freightId: request.freightId,
+			buildId: request.buildId,
 			targetCampIds: [...request.targets],
 			pipeline: request.pipeline ?? "",
 			node: request.node ?? "",
@@ -488,8 +486,8 @@ export class FakePromotions implements PromotionService {
 		if (!record) return;
 		if (outcome === "pass") {
 			record.state = PromotionState.PROMOTED;
-			this.freight.qualify(
-				record.freightId,
+			this.build.qualify(
+				record.buildId,
 				campId,
 				record.pipeline,
 				record.node,

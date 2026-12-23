@@ -45,7 +45,7 @@ it("records portable application bytes through the authorized CLI and refuses in
 			JSON.stringify({ ...app, files: [...app.files].reverse() }),
 		);
 		expect((await record()).ok).toBe(true);
-		const recorded = await host.cd.freight.list({});
+		const recorded = await host.cd.build.list({});
 		expect(recorded).toHaveLength(1);
 		const manifest = recorded[0]?.manifest;
 		if (!manifest) throw new Error("Missing release");
@@ -68,7 +68,7 @@ it("records portable application bytes through the authorized CLI and refuses in
 		).rejects.toThrow("Duplicate application artifact.");
 		await writeFile(join(home, "index.html"), "next");
 		expect((await record()).ok).toBe(true);
-		expect(await host.cd.freight.list({})).toHaveLength(2);
+		expect(await host.cd.build.list({})).toHaveLength(2);
 		expect(
 			Buffer.from(
 				(await readApplication(manifest, host.cd.artifacts)).entry,

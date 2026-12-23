@@ -633,13 +633,13 @@ it("stops on cancellation during a correction", async () => {
 	).rejects.toThrow();
 	expect(choose).toHaveBeenCalledOnce();
 });
-function promoted(node: string, freightId = "freight", state = "PROMOTED") {
+function promoted(node: string, buildId = "build", state = "PROMOTED") {
 	return {
 		ok: true,
 		tool: "ci",
 		status: "ok",
 		code: "HOBO_CI_DEPLOYED",
-		output: { data: { delivery: { node, state, freightId } } },
+		output: { data: { delivery: { node, state, buildId } } },
 	};
 }
 
@@ -687,19 +687,19 @@ it.each([
 	"network",
 	"wrong-target",
 	"mutation",
-	"different-freight",
+	"different-build",
 ])("pauses without replay after %s", async (reason) => {
 	const send = vi.fn(async (target: string) => {
 		if (reason === "network") throw Error("private-fixture");
 		if (reason === "wrong-target") return promoted("production");
-		if (reason === "different-freight") return promoted(target, target);
+		if (reason === "different-build") return promoted(target, target);
 		if (reason === "mutation")
 			return {
 				...promoted(target),
 				ok: false,
 				code: "HOBO_CI_DEPLOY_AUTH_REQUIRED",
 			};
-		return promoted(target, "freight", "IN_PROGRESS");
+		return promoted(target, "build", "IN_PROGRESS");
 	});
 	const prompt = vi.fn(async (_method: string, params: JsonObject) => {
 		expect(params.retry).toBe(false);
@@ -717,7 +717,7 @@ it.each([
 		),
 	).rejects.toThrow("Owner operation failed.");
 	expect(prompt).toHaveBeenCalledOnce();
-	expect(send).toHaveBeenCalledTimes(reason === "different-freight" ? 2 : 1);
+	expect(send).toHaveBeenCalledTimes(reason === "different-build" ? 2 : 1);
 });
 
 it("rechecks the owner session before resuming a paused delivery", async () => {

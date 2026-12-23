@@ -63,24 +63,24 @@ CUE constraints in `data-models/fanout.cue` agree with this boundary
   `fanout:<id>:<camp>`, so crashes, retries and competing replicas cannot
   exceed the bound. A chaos test shows this.
 - **Outcomes** (D21):
-  - *succeeded*: `freight.Qualified` for the Camp plus `min_success_ms`.
+  - *succeeded*: `build.Qualified` for the Camp plus `min_success_ms`.
   - *failed*: the promotion is REJECTED, FAILED or ROLLED_BACK, or
     `progress_deadline_ms` elapsed.
   - *deferred*: at the Camp's turn it has a NO_PLACE/NO_RUN taint, is not
     REACHABLE, has no inventory status, is not MANAGED, or a window is
-    closed. A promotion superseded by newer Freight also defers. Deferred
+    closed. A promotion superseded by newer builds also defers. Deferred
     Camps never count against `max_failures`.
 - **Halt.** The run halts when failures since the last resume exceed
   `max_failures` (count, or percent of the decision), when a mandatory Camp
-  fails, or when the Freight is yanked (I13). With `rollback_on_halt`, only
+  fails, or when the build is yanked (I13). With `rollback_on_halt`, only
   the failed Camps roll back (D12), through the gate. A rolled-back Camp
   keeps the reasons it failed for; binding or rolling back a slot never
   clears them.
-- **Supersede.** A fan-out of newer Freight on the same node marks older
+- **Supersede.** A fan-out of newer builds on the same node marks older
   active fan-outs. They stop at their next group boundary (no Camp in flight),
   and the newer one waits until then.
 - **Late entry.** After completion, deferred Camps that recover catch up to
-  the node's qualified Freight (`AUTO_PROMOTION_MATCH_NODE` semantics). A
+  the node's qualified builds (`AUTO_PROMOTION_MATCH_NODE` semantics). A
   Camp that already carries or is moving to another promotion is left alone
   that tick.
 - **Departure.** Camps the new decision drops get a `depart` promotion
@@ -113,11 +113,11 @@ CUE constraints in `data-models/fanout.cue` agree with this boundary
 | `fanout-decision-mismatch` | decision is for another node | start with this node's decision |
 | `fanout-mandatory-group-unknown` | mandatory group not in decision | name a declared group |
 | `fanout-duplicate-camp` / `fanout-empty-decision` | malformed decision | re-decide the placement |
-| `fanout-freight-unusable` | yanked or retired Freight (I13) | promote newer Freight |
+| `fanout-build-unusable` | yanked or retired builds (I13) | promote newer builds |
 | `fanout-failure-budget-exceeded` | halt: too many failures | fix the cause, resume or roll back |
-| `fanout-mandatory-group-failed` | halt: a mandatory Camp failed | fix, roll back or promote newer Freight |
+| `fanout-mandatory-group-failed` | halt: a mandatory Camp failed | fix, roll back or promote newer builds |
 | `fanout-progress-deadline` | a Camp did not qualify in time | inspect its promotion and verification |
-| `fanout-superseded` | newer Freight took over | none |
+| `fanout-superseded` | newer builds took over | none |
 | `camp-tainted`, `camp-unreachable`, `camp-status-unknown`, `camp-not-managed`, `window-closed` | deferral reasons | the Camp catches up when the cause clears |
 | `fanout-rollback-refused`, `fanout-departure-refused` | the gate refused a compensating Delta | follow the named remediation |
 | `proposal-only` | principal may only propose | have an operator run it |
@@ -129,7 +129,7 @@ CUE constraints in `data-models/fanout.cue` agree with this boundary
   Camps already have rollback promotions (`fanout:<id>:<camp>:rollback`). Fix
   the cause, then either `fanout resume <id>` (the budget restarts from the
   failures already counted) or `fanout rollback <id>`. A mandatory-group
-  failure cannot be resumed past: roll back, or promote newer Freight.
+  failure cannot be resumed past: roll back, or promote newer builds.
 - **Camps stay deferred.** Check `hobo cd camp show <camp>`. A taint,
   `REACHABLE=false` or a closed window explains it. Deferred Camps catch up on
   their own once the cause clears. They never burn the failure budget.

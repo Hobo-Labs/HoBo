@@ -47,12 +47,12 @@ describe("the release workflow's fleet service images", () => {
 		assert.match(block, /max-parallel: 3/u);
 		assert.match(
 			block,
-			/name: hobo-service-freight-\$\{\{ matrix\.image_id \}\}/u,
+			/name: hobo-service-build-\$\{\{ matrix\.image_id \}\}/u,
 		);
 		assert.match(block, /fail-fast: false/u);
 	});
 
-	it("builds each image from its Dockerfile and publishes it as release Freight", () => {
+	it("builds each image from its Dockerfile and publishes it as release builds", () => {
 		assert.match(
 			block,
 			/run: node --no-warnings scripts\/release\/push-release-service-image\.mts \$\{\{ matrix\.image_id \}\} "\$\{RUNNER_TEMP\}\/hobo-service-digest\.txt"/u,
@@ -60,7 +60,7 @@ describe("the release workflow's fleet service images", () => {
 		assert.match(block, /HOBO_RELEASE_CD_HOME: /u);
 		assert.match(
 			block,
-			/scripts\/release\/release-freight-cli\.mts restore .* --digest "\$HOBO_RELEASE_CLI_DIGEST"/u,
+			/scripts\/release\/release-build-cli\.mts restore .* --digest "\$HOBO_RELEASE_CLI_DIGEST"/u,
 		);
 		assert.doesNotMatch(block, /docker push/u);
 		for (const id of L23_IMAGES) {
@@ -182,8 +182,8 @@ describe("the release workflow's fleet service images", () => {
 		assert.doesNotMatch(workflow, /HOBO_CI_TRUNK_RUNNER/u);
 	});
 
-	it("keeps its Freight journal out of the train's release tag and GitHub Release", () => {
-		assert.doesNotMatch(block, /hobo-release-freight-oci-/u);
+	it("keeps its build journal out of the train's release tag and GitHub Release", () => {
+		assert.doesNotMatch(block, /hobo-release-build-oci-/u);
 		assert.doesNotMatch(block, /name: hobo-release-digest-/u);
 	});
 

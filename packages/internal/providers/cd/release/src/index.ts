@@ -1,7 +1,7 @@
 import type { ReconcileDiagnostics } from "@hobo/cd-core";
-import { validateReasonStructuredDetail } from "./release-freight-detail.js";
+import { validateReasonStructuredDetail } from "./release-build-detail.js";
 
-export * from "./release-freight-detail.js";
+export * from "./release-build-detail.js";
 export * from "./release-oci-detail.js";
 
 export const releaseDiagnostics: ReconcileDiagnostics = {
@@ -28,7 +28,7 @@ export const releaseDiagnostics: ReconcileDiagnostics = {
 		],
 		[
 			"npm-provenance-bundle-missing",
-			"Record the package's Sigstore bundle in the Freight.",
+			"Record the package's Sigstore bundle in the build.",
 		],
 	]),
 };

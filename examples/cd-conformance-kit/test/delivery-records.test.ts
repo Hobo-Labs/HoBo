@@ -1,8 +1,8 @@
 // Delivery-as-code suite (`runDeliveryRecordsConformance`): a sound module
 // passes; each broken module fails exactly the assertion naming its defect.
-import { FreightSubject, PolicyMode, RolloutStrategy } from "@hobo/cd-core";
+import { BuildSubject, PolicyMode, RolloutStrategy } from "@hobo/cd-core";
 import {
-	CD_FREIGHT_SUBJECT,
+	CD_BUILD_SUBJECT,
 	CD_POLICY_MODE,
 	CD_ROLLOUT_STRATEGY,
 	DELIVERY_RECORDS_ASSERTIONS,
@@ -57,7 +57,7 @@ const sound: DeliveryModuleLike = {
 	pipelines: [
 		{
 			name: "app",
-			subject: CD_FREIGHT_SUBJECT.BINDLE,
+			subject: CD_BUILD_SUBJECT.BINDLE,
 			nodes: [
 				node("dev", { fromSources: ["app"] }),
 				node("prod", {
@@ -73,7 +73,7 @@ const sound: DeliveryModuleLike = {
 		},
 		{
 			name: "rail",
-			subject: CD_FREIGHT_SUBJECT.RAIL,
+			subject: CD_BUILD_SUBJECT.RAIL,
 			nodes: [
 				node("shadow", {
 					fromSources: ["app"],
@@ -90,7 +90,7 @@ const sound: DeliveryModuleLike = {
 
 const withPipelineNodes = (
 	nodes: readonly PipelineNodeLike[],
-	subject: number = CD_FREIGHT_SUBJECT.BINDLE,
+	subject: number = CD_BUILD_SUBJECT.BINDLE,
 ): DeliveryModuleLike => ({
 	...sound,
 	pipelines: [{ name: "broken", subject, nodes }],
@@ -154,7 +154,7 @@ describe("delivery-records conformance", () => {
 						policyMode: CD_POLICY_MODE.ENFORCE,
 					}),
 				],
-				CD_FREIGHT_SUBJECT.RAIL,
+				CD_BUILD_SUBJECT.RAIL,
 			),
 			"enforceFollowsInform",
 		],
@@ -229,14 +229,14 @@ describe("delivery-records conformance", () => {
 			failed(await runDeliveryRecordsConformance("broken", module)),
 		).toContain(assertion);
 	});
-	it("mirrors the frozen PolicyMode, FreightSubject and RolloutStrategy enums", () => {
+	it("mirrors the frozen PolicyMode, BuildSubject and RolloutStrategy enums", () => {
 		expect(CD_POLICY_MODE).toEqual({
 			INFORM: PolicyMode.INFORM,
 			ENFORCE: PolicyMode.ENFORCE,
 		});
-		expect(CD_FREIGHT_SUBJECT).toEqual({
-			BINDLE: FreightSubject.BINDLE,
-			RAIL: FreightSubject.RAIL,
+		expect(CD_BUILD_SUBJECT).toEqual({
+			BINDLE: BuildSubject.BINDLE,
+			RAIL: BuildSubject.RAIL,
 		});
 		expect(CD_ROLLOUT_STRATEGY).toEqual({
 			ALL_AT_ONCE: RolloutStrategy.ALL_AT_ONCE,

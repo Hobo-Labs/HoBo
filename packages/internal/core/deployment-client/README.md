@@ -13,10 +13,10 @@ and `hobo login`.
 - `createFixtureSession`, `persistSession(dir, session)` and `loadSession(dir)` create and store a `YardSession` in the project session file named by `SESSION_FILE`; `DEFAULT_TENANT` and `ANONYMOUS_SUBJECT` are the defaults for a session opened without them.
 - `hasHostingCustody(history)` reports whether a deployment journal holds a hosting budget reservation or a budgeted request, and throws `HOBO_HOSTING_EVIDENCE_INVALID` when the original request config is missing.
 - `DELIVERY_REFUSAL` lists the typed delivery refusal codes; `DELIVERY_METRIC` names the metrics `up` and `down` emit.
-- `FREIGHT_FILE`, `DECLARATION_MEDIA_TYPE`, `DECLARATION_ARTIFACT`, `ANONYMOUS_LABEL` and `DELIVERY_MAX_PASSES` are the delivery constants.
+- `BUILD_FILE`, `DECLARATION_MEDIA_TYPE`, `DECLARATION_ARTIFACT`, `ANONYMOUS_LABEL` and `DELIVERY_MAX_PASSES` are the delivery constants.
 - `campIdOf(value)` brands a string as a `CampId`.
 - Types for sessions, plans (`PlanRendered`), results (`UpResult`, `DownResult`), progress events, delivery options and receipts.
-- `@hobo/deployment-client/testing/cd-delivery-fakes` exports `createFakeDelivery`, in-process fakes of the CD ports `up`, `down` and `build` use. The ledger is idempotent per content id, promotions are idempotent per key, the reconciler converges through the real orchestrator, and every event lands on the runtime journal under its `CD_EVENTS` name, so a test can assert `freight.Recorded`, `set.Created`, `deployment.Converged` in order.
+- `@hobo/deployment-client/testing/cd-delivery-fakes` exports `createFakeDelivery`, in-process fakes of the CD ports `up`, `down` and `build` use. The ledger is idempotent per content id, promotions are idempotent per key, the reconciler converges through the real orchestrator, and every event lands on the runtime journal under its `CD_EVENTS` name, so a test can assert `build.Recorded`, `set.Created`, `deployment.Converged` in order.
 - `@hobo/deployment-client/testing/hosting-fixture` exports `hostingFixture`, a Yard runtime with hosting budget and plan-binding authorities, and its `manifest` and `session`.
 - `test/cd-delivery-fakes.ts` and `test/support/hosting-fixture.ts` re-export both entries for tests in other packages that still import them by relative path.
 

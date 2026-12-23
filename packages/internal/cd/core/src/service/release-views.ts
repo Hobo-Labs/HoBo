@@ -403,7 +403,7 @@ export async function releaseView(
 	const snapshot = await access.checkpoint?.(reader.ctx);
 	const legacy =
 		snapshot?.tenant === tenant
-			? snapshot.freight.flatMap((f) =>
+			? snapshot.build.flatMap((f) =>
 					f.releaseId === id && f.status === "bound" && parseDigest(f.id)
 						? [f.id]
 						: [],

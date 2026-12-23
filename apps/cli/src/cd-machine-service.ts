@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 
 export type MachineServices = Readonly<{
 	change(name: string, action: "stop" | "restart"): Promise<void>;
-	healthy(port: number, freight: string, signal: AbortSignal): Promise<boolean>;
+	healthy(port: number, build: string, signal: AbortSignal): Promise<boolean>;
 	available?(name: string): Promise<boolean>;
 }>;
 
@@ -84,7 +84,7 @@ export const systemServices = {
 			);
 		} else throw new Error("Unsupported service platform.");
 	},
-	async healthy(port: number, freight: string, signal: AbortSignal) {
+	async healthy(port: number, build: string, signal: AbortSignal) {
 		return new Promise<boolean>((resolve) => {
 			const request = get(
 				{
@@ -97,7 +97,7 @@ export const systemServices = {
 				(response) => {
 					resolve(
 						response.statusCode === 200 &&
-							response.headers["x-hobo-freight"] === freight,
+							response.headers["x-hobo-build"] === build,
 					);
 					response.destroy();
 				},
@@ -109,7 +109,7 @@ export const systemServices = {
 
 export async function startService(
 	service: Readonly<{ name: string; port: number }>,
-	freight: string,
+	build: string,
 	signal: AbortSignal,
 	services: MachineServices,
 	beforeProbe?: () => Promise<void>,
@@ -118,7 +118,7 @@ export async function startService(
 	await beforeProbe?.();
 	for (let attempt = 0; attempt < 12; attempt++) {
 		signal.throwIfAborted();
-		if (await services.healthy(service.port, freight, signal)) return;
+		if (await services.healthy(service.port, build, signal)) return;
 		await wait(500, undefined, { signal });
 	}
 	throw new Error("Service did not report the new release.");

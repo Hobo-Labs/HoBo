@@ -31,7 +31,7 @@ export type ReleaseContentRequest = ReleaseRange &
 	Readonly<{
 		reconcilerId: string;
 		keyThumbprint: string;
-		freightId: string;
+		buildId: string;
 	}>;
 export type ReleaseContentGrant = Readonly<{
 	decision: ReleaseDecision;
@@ -129,7 +129,7 @@ export function createReleaseContentRoute(
 			set.setId !== request.setId ||
 			set.tenant !== host.tenant ||
 			set.campId !== camp ||
-			!set.freightId
+			!set.buildId
 		)
 			return;
 		const scope = Object.freeze({
@@ -137,7 +137,7 @@ export function createReleaseContentRoute(
 			tenant: host.tenant,
 			reconcilerId: record.reconcilerId,
 			keyThumbprint: record.keyThumbprint,
-			freightId: set.freightId,
+			buildId: set.buildId,
 		});
 		const context: CdContext = {
 			tenant: host.tenant,
@@ -183,7 +183,7 @@ export function createReleaseContentRoute(
 				latest?.tenant !== scope.tenant ||
 				latest.campId !== scope.campId ||
 				latest.setId !== scope.setId ||
-				latest.freightId !== scope.freightId
+				latest.buildId !== scope.buildId
 			)
 				return;
 			return grant;

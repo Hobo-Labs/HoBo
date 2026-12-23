@@ -24,14 +24,14 @@ import {
 } from "./routes.js";
 import { cdEventStream, STREAM_DEFAULTS } from "./stream.js";
 import {
+	buildCustody,
+	buildTimeline,
 	campInventoryView,
 	campStatusView,
 	campsView,
 	complianceView,
 	failoversView,
 	fanoutView,
-	freightCustody,
-	freightTimeline,
 	pipelineView,
 	placementDecisionView,
 	promotionsView,
@@ -58,7 +58,7 @@ export type CdControlApiDeps = Readonly<{
 	cd: Pick<
 		ContinuousDelivery,
 		| "pipelines"
-		| "freight"
+		| "build"
 		| "promotions"
 		| "desired"
 		| "inventory"
@@ -137,10 +137,10 @@ export function createCdControlApi(d: CdControlApiDeps): CdControlApi {
 		switch (route.kind) {
 			case "pipeline":
 				return pipelineView(views, route);
-			case "freight":
-				return freightTimeline(views, route);
-			case "freightCustody":
-				return freightCustody(views, route);
+			case "build":
+				return buildTimeline(views, route);
+			case "buildCustody":
+				return buildCustody(views, route);
 			case "promotions":
 				return promotionsView(views, route);
 			case "campStatus":

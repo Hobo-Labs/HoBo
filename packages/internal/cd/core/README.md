@@ -1,7 +1,7 @@
 # @hobo/cd-core
 
 HoBo.CD: the delivery sibling of `@hobo/ci-core`. It discovers or accepts immutable
-**Freight** from any registry, Git host or CI, moves it through a pipeline graph
+**Builds** from any registry, Git host or CI, moves it through a pipeline graph
 of Camps under policy, makes each Camp converge by **pull** through fenced
 reconcilers on every platform, exposes it progressively, verifies it
 deterministically (failing closed), and rolls it back as a Delta. Fleets are
@@ -42,7 +42,7 @@ typed failures and a **Runbook** section; `konsistent` enforces the README).
 
 | Subpath | Module | Owns |
 |---|---|---|
-| `@hobo/cd-core/freight` | `src/freight/` | Freight ledger, aliases, qualification, approval, retention (D2, D18) |
+| `@hobo/cd-core/builds` | `src/builds/` | Build ledger, aliases, qualification, approval, retention (D2, D18) |
 | `@hobo/cd-core/ingest` | `src/ingest/` | OIDC trusted publishing and attestation ingest (D3) |
 | `@hobo/cd-core/sources` | `src/sources/` | Pull discovery: OCI, Git smart-HTTP, packages, HTTP index, HoBo CI, HoBo Rail (D3, I15); also the JSON helpers `encode`, `field`, `isRecord`, `isText`, `list`, `parseJson` and `text` |
 | `@hobo/cd-core/artifacts` | `src/artifacts/` | Content-addressed artifact store and blob retention (D18) |
@@ -51,7 +51,7 @@ typed failures and a **Runbook** section; `konsistent` enforces the README).
 | `@hobo/cd-core/pipelines` | `src/pipelines/` | Pipeline graph, availability, lineage (D4, I16) |
 | `@hobo/cd-core/windows` | `src/windows/` | Change windows and overrides (D10, I17) |
 | `@hobo/cd-core/promotion` | `src/promotion/` | Promotion saga, gate, previews, Trails sequencing, rollback (D4, D11, D12) |
-| `@hobo/cd-core/reconcile` | `src/reconcile/` | Reconcilers, realizers, drift, retained fields (D5, D6, D22, I2–I5). `RESOLVER_*` and `realize-failed` observations export generic operator text only; release Freight blocked verdicts add stable codes plus structured credential-scope fields authored by the release script. |
+| `@hobo/cd-core/reconcile` | `src/reconcile/` | Reconcilers, realizers, drift, retained fields (D5, D6, D22, I2–I5). `RESOLVER_*` and `realize-failed` observations export generic operator text only; release builds blocked verdicts add stable codes plus structured credential-scope fields authored by the release script. |
 | `@hobo/cd-core/verification` | `src/verification/` | Verification engine and health sources (D9, I5) |
 | `@hobo/cd-core/rollout` | `src/rollout/` | Capability lowering and the rollout orchestrator (D7, D8) |
 | `@hobo/cd-core/feed` | `src/feed/` | Delivery feed for agents (D5) |
@@ -70,7 +70,7 @@ typed failures and a **Runbook** section; `konsistent` enforces the README).
 | `@hobo/cd-core/testing/artifacts` | `src/testing/artifacts.ts` | Artifact-store test doubles: event store, telemetry, transport, credentials |
 | `@hobo/cd-core/testing/artifact-store-suite` | `src/testing/artifact-store-suite.ts` | Shared Vitest suite every `ArtifactStore` backend runs |
 | `@hobo/cd-core/testing/http-pact` | `src/testing/http-pact.ts` | `HttpTransport` that answers from recorded pact interactions |
-| `@hobo/cd-core/testing/sources` | `src/testing/sources/` | Freight-source doubles and recorded OCI, Git and package-registry fixtures |
+| `@hobo/cd-core/testing/sources` | `src/testing/sources/` | Builds-source doubles and recorded OCI, Git and package-registry fixtures |
 | `@hobo/cd-core/testing/verification` | `src/testing/verification.ts` | Verification doubles and spec builders |
 
 `src/adapters/` is a flat folder of single-file adapters onto other HoBo
@@ -263,7 +263,7 @@ destination. Keep observing the restored revision until its health gate passes.
 Grants, plans and evidence expire by instant through `compareInstants` from
 `@hobo/core/order`, and journal positions compare as sequences. SemVer
 subscriptions order versions with the core `compareSemver`, so numeric
-prerelease identifiers stay exact beyond 2^53. Freight timelines, failover
+prerelease identifiers stay exact beyond 2^53. Builds timelines, failover
 lists and compliance rollups order ISO-8601 timestamps by instant, not by
 text, so fractional seconds and offsets sort correctly.
 

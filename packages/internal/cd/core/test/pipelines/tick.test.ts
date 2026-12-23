@@ -52,7 +52,7 @@ async function listPipeline(
 }
 
 describe("tick: list nodes", () => {
-	it("NEWEST requests the newest available Freight once, keyed pipeline:<p>:<node>:<freight> (I12)", async () => {
+	it("NEWEST requests the newest available build once, keyed pipeline:<p>:<node>:<build> (I12)", async () => {
 		const h = harness();
 		await listPipeline(h);
 		h.ledger.add("f1", T0 - 2 * HOUR);
@@ -76,19 +76,19 @@ describe("tick: list nodes", () => {
 		);
 	});
 
-	it("records pipeline.FreightAvailable once per node and Freight", async () => {
+	it("records pipeline.BuildAvailable once per node and builds", async () => {
 		const h = harness();
 		await listPipeline(h);
 		h.ledger.add("f1", T0 - HOUR);
 		await h.controller.tick(h.ctx);
 		await h.controller.tick(h.ctx);
-		const facts = h.store.events(CD_EVENTS.PipelineFreightAvailable);
+		const facts = h.store.events(CD_EVENTS.PipelineBuildAvailable);
 		expect(facts).toHaveLength(1);
 		expect(facts[0]?.streamId).toBe("cd-pipeline-shop");
 		expect(facts[0]?.data).toMatchObject({
 			pipeline: "shop",
 			node: "dev",
-			freightId: "f1",
+			buildId: "f1",
 			via: ["images"],
 		});
 	});
@@ -132,7 +132,7 @@ describe("tick: list nodes", () => {
 		expect(h.promotions.requests).toEqual([]);
 	});
 
-	it("an approval-only Freight is requested for the approved Camp alone", async () => {
+	it("an approval-only build is requested for the approved Camp alone", async () => {
 		const h = harness();
 		await listPipeline(h);
 		h.ledger.add("hotfix", T0 - HOUR);
@@ -157,7 +157,7 @@ describe("tick: list nodes", () => {
 		expect(
 			h.promotions.requests
 				.filter((r) => r.node === "prod")
-				.map((r) => r.freightId),
+				.map((r) => r.buildId),
 		).toEqual(["f1"]);
 	});
 
@@ -251,7 +251,7 @@ describe("tick: placed nodes (D21)", () => {
 		expect(h.fanout.started[0]).toMatchObject({
 			pipeline: "shop",
 			node: "fleet",
-			freightId: "f1",
+			buildId: "f1",
 			departure: DepartureAction.ORPHAN_DATA,
 			idempotencyKey: pipelineKey("shop", "fleet", "f1"),
 			decision: { decisionId: "decision-1" },
@@ -326,7 +326,7 @@ describe("tick: placed nodes (D21)", () => {
 		await h.controller.tick(h.ctx);
 		expect(
 			h.promotions.requests.map((r) => [
-				r.freightId,
+				r.buildId,
 				r.targets,
 				r.idempotencyKey,
 			]),
@@ -340,7 +340,7 @@ describe("tick: placed nodes (D21)", () => {
 		expect(h.fanout.started).toEqual([]);
 	});
 
-	it("MATCH_NODE never selects in-flight Freight", async () => {
+	it("MATCH_NODE never selects in-flight builds", async () => {
 		const h = harness();
 		await placedPipeline(h, AutoPromotion.MATCH_NODE);
 		h.ledger.add("stable", T0 - 2 * HOUR);
@@ -360,14 +360,14 @@ describe("tick: placed nodes (D21)", () => {
 					fanoutId: "running",
 					pipeline: "shop",
 					node: "fleet",
-					freightId: "rolling",
+					buildId: "rolling",
 					state: FanoutState.RUNNING,
 					inFlight: ["fleet-2"],
 				},
 			),
 		);
 		await h.controller.tick(h.ctx);
-		expect(h.promotions.requests.map((r) => [r.freightId, r.targets])).toEqual([
+		expect(h.promotions.requests.map((r) => [r.buildId, r.targets])).toEqual([
 			["stable", ["fleet-3"]],
 		]);
 		const fresh = harness();
@@ -397,7 +397,7 @@ describe("tick: placed nodes (D21)", () => {
 					fanoutId: "halted",
 					pipeline: "shop",
 					node: "fleet",
-					freightId: "next",
+					buildId: "next",
 					state: FanoutState.HALTED,
 				},
 			),

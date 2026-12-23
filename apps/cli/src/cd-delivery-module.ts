@@ -11,12 +11,12 @@ import {
 	type JsonValue as ProtoJson,
 } from "@bufbuild/protobuf";
 import {
+	type BuildSourceRecord,
+	BuildSourceRecordSchema,
 	type CampSetRecord,
 	CampSetRecordSchema,
 	type ChangeWindowRecord,
 	ChangeWindowRecordSchema,
-	type FreightSourceRecord,
-	FreightSourceRecordSchema,
 	type PipelineRecord,
 	PipelineRecordSchema,
 	type PlacementRecord,
@@ -27,7 +27,7 @@ import {
 import { importTypeScriptModule } from "./typescript-module-import.js";
 
 export const DELIVERY_MODULE_EXPORTS = Object.freeze({
-	sources: FreightSourceRecordSchema,
+	sources: BuildSourceRecordSchema,
 	pipelines: PipelineRecordSchema,
 	windows: ChangeWindowRecordSchema,
 	campSets: CampSetRecordSchema,
@@ -46,7 +46,7 @@ export const DELIVERY_MODULE_TOPOLOGY_EXPORTS = Object.freeze([
 
 // domain-view: parsed delivery module (arrays of generated records).
 export type DeliveryModule = Readonly<{
-	sources: readonly FreightSourceRecord[];
+	sources: readonly BuildSourceRecord[];
 	pipelines: readonly PipelineRecord[];
 	windows: readonly ChangeWindowRecord[];
 	campSets: readonly CampSetRecord[];
@@ -113,11 +113,7 @@ export function parseDeliveryModule(
 		return {
 			ok: true,
 			value: Object.freeze({
-				sources: parseRecords(
-					FreightSourceRecordSchema,
-					"sources",
-					root.sources,
-				),
+				sources: parseRecords(BuildSourceRecordSchema, "sources", root.sources),
 				pipelines: parseRecords(
 					PipelineRecordSchema,
 					"pipelines",

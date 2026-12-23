@@ -72,7 +72,7 @@ type CdState = {
 	model: DeliveryModel;
 	last?: PromotionResult;
 	lastRefusal?: string;
-	lastFreight?: string;
+	lastBuild?: string;
 	verdict?: "PASS" | "FAIL";
 	canary?: string;
 	rollout?: StagedRollout;
@@ -92,7 +92,7 @@ type CdState = {
 	gateEffect?: "allow" | "deny";
 	imported: ScenarioCamp[];
 	report?: CdConformanceReport<string>;
-	freightIds?: readonly string[];
+	buildIds?: readonly string[];
 	fault?: string;
 };
 
@@ -116,22 +116,22 @@ Before({ tags: "@hobo-cd" }, () => {
 
 const camp = (node: string) => `camp-${node}`;
 
-function ensureRecorded(freight: string): void {
-	if (!s.model.freight.has(freight)) s.model.record(freight);
-	s.lastFreight = freight;
+function ensureRecorded(build: string): void {
+	if (!s.model.build.has(build)) s.model.record(build);
+	s.lastBuild = build;
 }
 
 function upstreamOf(node: string): string | undefined {
 	return s.model.nodes.get(node)?.upstream;
 }
 
-function qualifyChainTo(freight: string, node: string): void {
+function qualifyChainTo(build: string, node: string): void {
 	for (let up = upstreamOf(node); up !== undefined; up = upstreamOf(up))
-		s.model.qualified.set(`${freight}@${up}`, s.model.now);
+		s.model.qualified.set(`${build}@${up}`, s.model.now);
 }
 
-function promoteHuman(freight: string, node: string): void {
-	s.last = s.model.promote(freight, node, HUMAN);
+function promoteHuman(build: string, node: string): void {
+	s.last = s.model.promote(build, node, HUMAN);
 	if (s.last.status === "refused") s.lastRefusal = s.last.code;
 }
 
@@ -143,17 +143,12 @@ Given("a CD pipeline dev → staging → prod", () => {
 	s.model.node("prod", camp("prod"), "staging", 0, "prod-hours");
 });
 
-Given("Freight {string} is recorded", (freight: string) =>
-	ensureRecorded(freight),
-);
+Given("build {string} is recorded", (build: string) => ensureRecorded(build));
 
-When(
-	"a human promotes {string} to {string}",
-	(freight: string, node: string) => {
-		ensureRecorded(freight);
-		promoteHuman(freight, node);
-	},
-);
+When("a human promotes {string} to {string}", (build: string, node: string) => {
+	ensureRecorded(build);
+	promoteHuman(build, node);
+});
 
 Then("the promotion is refused with {string}", (code: string) => {
 	assert.equal(s.lastRefusal, code);
@@ -161,33 +156,33 @@ Then("the promotion is refused with {string}", (code: string) => {
 
 When(
 	"{string} is promoted to {string} and verifies PASS",
-	(freight: string, node: string) => {
-		ensureRecorded(freight);
-		promoteHuman(freight, node);
+	(build: string, node: string) => {
+		ensureRecorded(build);
+		promoteHuman(build, node);
 		assert.equal(s.last?.status, "promoted");
-		assert.ok(s.model.qualify(freight, node, "PASS"));
+		assert.ok(s.model.qualify(build, node, "PASS"));
 	},
 );
 
-Then("the {string} Camp runs {string}", (node: string, freight: string) => {
-	assert.equal(s.model.current(camp(node)), freight);
+Then("the {string} Camp runs {string}", (node: string, build: string) => {
+	assert.equal(s.model.current(camp(node)), build);
 });
 
-Given("{string} runs in {string}", (freight: string, node: string) => {
-	ensureRecorded(freight);
-	qualifyChainTo(freight, node);
-	promoteHuman(freight, node);
+Given("{string} runs in {string}", (build: string, node: string) => {
+	ensureRecorded(build);
+	qualifyChainTo(build, node);
+	promoteHuman(build, node);
 	assert.equal(s.last?.status, "promoted");
 });
 
 Given(
-	"Freight {string} is promoted to {string} as a canary",
-	(freight: string, node: string) => {
-		ensureRecorded(freight);
-		qualifyChainTo(freight, node);
-		promoteHuman(freight, node);
+	"build {string} is promoted to {string} as a canary",
+	(build: string, node: string) => {
+		ensureRecorded(build);
+		qualifyChainTo(build, node);
+		promoteHuman(build, node);
 		assert.equal(s.last?.status, "promoted");
-		s.canary = freight;
+		s.canary = build;
 	},
 );
 
@@ -199,8 +194,8 @@ function verifyCanary(
 	sensitivity: Sensitivity,
 ): void {
 	s.verdict = compareCanary(canary, BASELINE, sensitivity);
-	const freight = s.canary ?? "";
-	if (s.verdict === "PASS") s.model.qualify(freight, node, "PASS");
+	const build = s.canary ?? "";
+	if (s.verdict === "PASS") s.model.qualify(build, node, "PASS");
 	else s.model.rollback(camp(node));
 }
 
@@ -236,8 +231,8 @@ Then("canary verification is {word}", (verdict: string) => {
 
 Then(
 	"the {string} Camp rolls back to {string}",
-	(node: string, freight: string) => {
-		assert.equal(s.model.current(camp(node)), freight);
+	(node: string, build: string) => {
+		assert.equal(s.model.current(camp(node)), build);
 		assert.ok(
 			s.model.journal.some((line) =>
 				line.startsWith(`env.PromoteRolledBack ${camp(node)}`),
@@ -246,29 +241,26 @@ Then(
 	},
 );
 
-Then(
-	"{string} is not qualified in {string}",
-	(freight: string, node: string) => {
-		assert.equal(s.model.qualified.has(`${freight}@${node}`), false);
-	},
-);
+Then("{string} is not qualified in {string}", (build: string, node: string) => {
+	assert.equal(s.model.qualified.has(`${build}@${node}`), false);
+});
 
-Then("{string} is qualified in {string}", (freight: string, node: string) => {
-	assert.equal(s.model.qualified.has(`${freight}@${node}`), true);
+Then("{string} is qualified in {string}", (build: string, node: string) => {
+	assert.equal(s.model.qualified.has(`${build}@${node}`), true);
 });
 
 Given(
 	"{string} has passed verification in {string}",
-	(freight: string, node: string) => {
-		ensureRecorded(freight);
-		s.model.qualified.set(`${freight}@${node}`, s.model.now);
+	(build: string, node: string) => {
+		ensureRecorded(build);
+		s.model.qualified.set(`${build}@${node}`, s.model.now);
 	},
 );
 
 Given(
 	"a canary rollout of {string} in {string} behind window {string}",
-	(freight: string, node: string, window: string) => {
-		ensureRecorded(freight);
+	(build: string, node: string, window: string) => {
+		ensureRecorded(build);
 		assert.equal(s.model.nodes.get(node)?.window, window);
 		s.rollout = new StagedRollout(s.model, window);
 	},
@@ -313,14 +305,14 @@ Then("the promotion is awaiting its window", () => {
 
 When(
 	"an operator approves {string} for {string} for {int} hours",
-	(freight: string, node: string, hours: number) => {
-		assert.ok(s.model.approve(freight, node, hours * HOUR, HOTFIX_MAX_MS));
+	(build: string, node: string, hours: number) => {
+		assert.ok(s.model.approve(build, node, hours * HOUR, HOTFIX_MAX_MS));
 	},
 );
 
 Then("an approval for {int} hours is refused", (hours: number) => {
 	assert.equal(
-		s.model.approve(s.lastFreight ?? "", "prod", hours * HOUR, HOTFIX_MAX_MS),
+		s.model.approve(s.lastBuild ?? "", "prod", hours * HOUR, HOTFIX_MAX_MS),
 		false,
 	);
 });
@@ -340,9 +332,9 @@ Then("the reconciler remediates the drift by re-applying the Set", () => {
 
 When(
 	"an agent promotes {string} to {string}",
-	(freight: string, node: string) => {
-		ensureRecorded(freight);
-		s.last = s.model.promote(freight, node, AGENT);
+	(build: string, node: string) => {
+		ensureRecorded(build);
+		s.last = s.model.promote(build, node, AGENT);
 	},
 );
 
@@ -365,8 +357,8 @@ Then("a different human can approve the proposal", () => {
 	assert.equal(s.model.approveProposal(id, HUMAN), true);
 });
 
-When("the drift is adopted as desired state {string}", (freight: string) => {
-	s.model.adoptDrift(camp("prod"), freight);
+When("the drift is adopted as desired state {string}", (build: string) => {
+	s.model.adoptDrift(camp("prod"), build);
 });
 
 Then("reconciling {string} converges without remediation", (node: string) => {
@@ -379,8 +371,8 @@ Then("reconciling {string} converges without remediation", (node: string) => {
 
 Given(
 	"a preview of {string} with a TTL of {int} hour(s)",
-	(freight: string, hours: number) => {
-		s.preview = `preview-${freight}`;
+	(build: string, hours: number) => {
+		s.preview = `preview-${build}`;
 		s.previews.create(s.preview, s.model.now, hours * HOUR);
 	},
 );
@@ -440,8 +432,8 @@ Given("{int} stores are offline", (n: number) => {
 });
 
 When(
-	"Freight {string} fans out with a mandatory pilot group of {int} and concurrency {int}",
-	async (_freight: string, pilot: number, concurrency: number) => {
+	"build {string} fans out with a mandatory pilot group of {int} and concurrency {int}",
+	async (_build: string, pilot: number, concurrency: number) => {
 		s.fleetRun = await rollOutToFleet(
 			s.fleet ?? [],
 			s.offline,
@@ -488,7 +480,7 @@ When("the offline stores recover", async () => {
 	s.caughtUp = [...(await world.status()).succeeded];
 });
 
-Then("they catch up to {string}", (_freight: string) => {
+Then("they catch up to {string}", (_build: string) => {
 	assert.deepEqual([...s.caughtUp].sort(), [...s.offline].sort());
 });
 
@@ -923,29 +915,29 @@ When(
 	async () => {
 		const report = await runToolsetMatrix(refToolsetHarness());
 		s.report = report;
-		s.freightIds = Object.values(report.freightIds);
+		s.buildIds = Object.values(report.buildIds);
 	},
 );
 
-Then("every path yields the same Freight id", () => {
-	assert.equal(s.freightIds?.length, 7);
-	assert.equal(new Set(s.freightIds).size, 1);
-	assert.equal(s.report?.assertions.sameFreightIdAcrossPaths, "pass");
+Then("every path yields the same build id", () => {
+	assert.equal(s.buildIds?.length, 7);
+	assert.equal(new Set(s.buildIds).size, 1);
+	assert.equal(s.report?.assertions.sameBuildIdAcrossPaths, "pass");
 });
 
-Then("a CDEvent payload alone creates no Freight", () => {
-	assert.equal(s.report?.assertions.payloadAloneCreatesNoFreight, "pass");
+Then("a CDEvent payload alone creates no build", () => {
+	assert.equal(s.report?.assertions.payloadAloneCreatesNoBuild, "pass");
 });
 
 When(
-	"one Freight is delivered across every traffic rung and none, every artifact kind, a built-in and a WASM-component resolver",
+	"one build is delivered across every traffic rung and none, every artifact kind, a built-in and a WASM-component resolver",
 	async () => {
 		s.report = await runPlatformMatrix(refPlatformHarness());
 	},
 );
 
 Then(
-	"every cell converges with the Freight's digests or refuses as {string}",
+	"every cell converges with the build's digests or refuses as {string}",
 	(_code: string) => {
 		assert.deepEqual(failures(s.report), []);
 		assert.equal(Object.keys(s.report?.assertions ?? {}).length, 84);

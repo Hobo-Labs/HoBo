@@ -32,7 +32,7 @@ type Scope = Readonly<{
 	yard: string;
 	releaseId: string;
 	memberKey: string;
-	freightId: string;
+	buildId: string;
 	revision: string;
 	predecessorId: string;
 	source?: { campId: string; setId: string };
@@ -209,7 +209,7 @@ export async function reviewedTrial(
 				scope.releaseId,
 				scope.memberKey,
 			);
-			if (!staged.ok || staged.value.binding.freightId !== scope.freightId)
+			if (!staged.ok || staged.value.binding.buildId !== scope.buildId)
 				return unavailable();
 			const command = parseReleaseActionRequest({
 				v: 1,
@@ -286,7 +286,7 @@ export async function reviewedTrial(
 				...actions,
 				plan,
 				ready: () =>
-					actions.ready(scope.campId, scope.memberKey, scope.freightId),
+					actions.ready(scope.campId, scope.memberKey, scope.buildId),
 			};
 		} finally {
 			await runtime.value.close();
@@ -321,7 +321,7 @@ export async function reviewedTrial(
 			campId: CampId,
 			yard: string,
 			version: 0 | 1,
-			freightId: string,
+			buildId: string,
 			revision: string,
 			previous?: SetRecord,
 			source?: SetRecord,
@@ -333,7 +333,7 @@ export async function reviewedTrial(
 				yard,
 				releaseId,
 				memberKey,
-				freightId,
+				buildId,
 				revision,
 				predecessorId: previous?.setId ?? "none",
 				...(source && {

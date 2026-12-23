@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import type { CdContext, FreightId, SetId, SetRecord } from "@hobo/cd-core";
+import type { BuildId, CdContext, SetId, SetRecord } from "@hobo/cd-core";
 import { parseDigest } from "@hobo/cd-core/artifacts";
 import { asCamp } from "@hobo/cd-core/rollout";
 import type { ResolvedDeploymentSet } from "@hobo/control-plane";
@@ -27,7 +27,7 @@ export async function reviewYardRecovery(
 	ctx: CdContext,
 	base: SetRecord,
 	restore: SetId,
-	freightId: FreightId,
+	buildId: BuildId,
 	fresh: ResolvedDeploymentSet,
 ) {
 	const { cd, productionYard } = host;
@@ -41,7 +41,7 @@ export async function reviewYardRecovery(
 		start < 0 ||
 		end <= start ||
 		!ancestor ||
-		ancestor.freightId !== freightId ||
+		ancestor.buildId !== buildId ||
 		ancestor.tenant !== ctx.tenant ||
 		ancestor.campId !== campId ||
 		ancestor.environment !== fresh.environment
@@ -109,7 +109,7 @@ export async function reviewYardRecovery(
 			if (
 				!isJsonObject(pin) ||
 				pin.service !== application.service ||
-				pin.freight !== record.freightId ||
+				pin.build !== record.buildId ||
 				pin.station !== application.station ||
 				pin.junction !== application.junction ||
 				pin.yard !== application.yard

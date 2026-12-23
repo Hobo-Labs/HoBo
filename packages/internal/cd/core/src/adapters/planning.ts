@@ -9,10 +9,10 @@ import {
 	type ResolvedDeploymentSet,
 } from "@hobo/control-plane";
 import {
+	type BuildRecord,
 	ChangeKind,
 	type DeltaRecord,
 	DeltaRecordSchema,
-	type FreightRecord,
 	type ResourceChange,
 	ResourceChangeSchema,
 	type SetRecord,
@@ -50,7 +50,7 @@ export type PlanningDeps = CdBase & {
 	readonly desired: DesiredStateReader;
 	readonly registry: PlannerRegistry;
 	readonly declaration: (
-		freight: FreightRecord,
+		build: BuildRecord,
 	) => Promise<Declaration | undefined>;
 	readonly camp: (campId: CampId) => Promise<CampPlanning | undefined>;
 	readonly declarationDigest?: (declaration: Declaration) => Digest;
@@ -124,7 +124,7 @@ export function diffResolvedSets(
 export function deltaIdFor(
 	input: Readonly<{
 		campId: string;
-		freightId: string;
+		buildId: string;
 		intent: DeltaIntent;
 		baseSetId: string;
 		contentHash: string;
@@ -239,7 +239,7 @@ export function createPlanningResolver(d: PlanningDeps): SetResolver {
 	}
 
 	async function planFor(
-		freight: FreightRecord,
+		build: BuildRecord,
 		campId: CampId,
 	): Promise<Outcome<ResolvedDeploymentSet>> {
 		const source = previewSourceOf(campId);
@@ -265,27 +265,27 @@ export function createPlanningResolver(d: PlanningDeps): SetResolver {
 					),
 				],
 			};
-		const declaration = await d.declaration(freight);
+		const declaration = await d.declaration(build);
 		if (!declaration)
 			return {
 				ok: false,
 				reasons: [
 					reason(
 						PLANNING_REASON.declarationMissing,
-						`declaration ${freight.manifest?.declarationHash ?? ""} of Freight ${freight.freightId} is not available`,
-						"Restore the declaration blob the Freight names; promotion never rebuilds or substitutes it.",
+						`declaration ${build.manifest?.declarationHash ?? ""} of build ${build.buildId} is not available`,
+						"Restore the declaration blob the build names; promotion never rebuilds or substitutes it.",
 						campId,
 					),
 				],
 			};
 		const digest = declarationDigest(declaration);
-		if (digest !== freight.manifest?.declarationHash)
+		if (digest !== build.manifest?.declarationHash)
 			return {
 				ok: false,
 				reasons: [
 					reason(
 						PLANNING_REASON.declarationMismatch,
-						`declaration digest ${digest} differs from the Freight's ${freight.manifest?.declarationHash ?? ""}`,
+						`declaration digest ${digest} differs from the build's ${build.manifest?.declarationHash ?? ""}`,
 						"The declaration store returned other bytes; restore the exact declaration (I1: promote, never rebuild).",
 						campId,
 					),
@@ -293,7 +293,7 @@ export function createPlanningResolver(d: PlanningDeps): SetResolver {
 			};
 		const result = plan(
 			declaration,
-			{ ...camp.config, deploymentId: `${campId}:${freight.freightId}` },
+			{ ...camp.config, deploymentId: `${campId}:${build.buildId}` },
 			d.registry,
 		);
 		if (!result.ok)
@@ -377,7 +377,7 @@ export function createPlanningResolver(d: PlanningDeps): SetResolver {
 					? withoutCompute(before)
 					: emptyResolved(d.tenant, input.campId, input.campId, "min-cost");
 			} else {
-				const planned = await planFor(input.freight, input.campId);
+				const planned = await planFor(input.build, input.campId);
 				if (!planned.ok) return planned;
 				resolved =
 					input.intent === "up" &&
@@ -411,14 +411,14 @@ export function createPlanningResolver(d: PlanningDeps): SetResolver {
 				schemaVersion: DELTA_SCHEMA,
 				deltaId: deltaIdFor({
 					campId: input.campId,
-					freightId: input.freight.freightId,
+					buildId: input.build.buildId,
 					intent: input.intent,
 					baseSetId: base?.setId ?? "",
 					contentHash: resolved.contentHash,
 				}),
 				campId: input.campId,
 				baseSetId: base?.setId ?? "",
-				freightId: input.freight.freightId,
+				buildId: input.build.buildId,
 				changes,
 				infrastructureDiff,
 				openedBy: principalName(ctx.principal),

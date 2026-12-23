@@ -71,8 +71,8 @@ describe.skipIf(cue === undefined)(
 				const r = rig();
 				r.verification.script = ({ call }) =>
 					call === failAt ? VerificationVerdict.FAIL : VerificationVerdict.PASS;
-				r.desired.promoted("prod-a", "freight-1");
-				r.desired.promoted("prod-b", "freight-1");
+				r.desired.promoted("prod-a", "build-1");
+				r.desired.promoted("prod-b", "build-1");
 				const planned = await r.orchestrator.plan(
 					{
 						promotion: promotion({

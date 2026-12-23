@@ -79,7 +79,7 @@
     {
       "method": "GET",
       "path": "/v6/deployments?projectId=hobo-ci&limit=100&target=production&teamId=team_hobo",
-      "when": "always: the production build staged for this Freight (meta hoboFreight)"
+      "when": "always: the production build staged for this build (meta hoboBuild)"
     }
   ],
   "placement": {

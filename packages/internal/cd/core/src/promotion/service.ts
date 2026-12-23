@@ -15,10 +15,10 @@ import { constantTimeEqual } from "@hobo/core/constant-time";
 import { isJsonString } from "@hobo/core/json-value";
 import { createSagaStepEmittedEvent, defineSaga } from "@hobo/data-events";
 import {
+	type BuildRecord,
+	BuildSubject,
 	type DeltaRecord,
 	DeltaRecordSchema,
-	type FreightRecord,
-	FreightSubject,
 	HookPoint,
 	type PipelineNodeRecord,
 	PolicyMode,
@@ -55,6 +55,7 @@ import {
 import { VIA_APPROVAL } from "../pipelines/availability.js";
 import type {
 	ApprovalStatus,
+	BuildId,
 	CampId,
 	CdContext,
 	CdFactories,
@@ -62,7 +63,6 @@ import type {
 	DeltaIntent,
 	DeployGate,
 	FanoutId,
-	FreightId,
 	GateVerdict,
 	Outcome,
 	PreviewEnvironments,
@@ -231,9 +231,8 @@ function asCamp(id: string): CampId {
 	return id as CampId;
 }
 
-function asFreight(id: string): FreightId {
-	// SAFETY: Freight ids in promotion records were checked against the ledger at request time.
-	return id as FreightId;
+function asBuild(id: string): BuildId {
+	return id as BuildId;
 }
 
 function asSet(id: string): SetId {
@@ -265,8 +264,8 @@ function asPromotion(id: string): PromotionId {
 	return id as PromotionId;
 }
 
-function isRail(freight: FreightRecord): boolean {
-	return freight.manifest?.subject === FreightSubject.RAIL;
+function isRail(build: BuildRecord): boolean {
+	return build.manifest?.subject === BuildSubject.RAIL;
 }
 
 function storedIdempotencyKey(input: PromoteRequest): string {
@@ -454,7 +453,7 @@ export function createPromotionService(
 		const progress = older.camps.get(campId);
 		if (!progress || progress.terminal !== undefined) return;
 		const deltaId = progress.steps.get(STEP.resolved)?.handle;
-		if (deltaId && older.request.subject !== FreightSubject.RAIL) {
+		if (deltaId && older.request.subject !== BuildSubject.RAIL) {
 			const delta = await d.desired.get(asDelta(deltaId));
 			if (delta)
 				await d.desired.reject(
@@ -463,7 +462,7 @@ export function createPromotionService(
 						reason(
 							PROMOTION_REASON.superseded,
 							`superseded by ${newer.promotionId}`,
-							"Nothing to do; the newer Freight proceeds.",
+							"Nothing to do; the newer build proceeds.",
 							campId,
 						),
 					],
@@ -478,8 +477,8 @@ export function createPromotionService(
 			[
 				reason(
 					PROMOTION_REASON.superseded,
-					`superseded by newer promotion ${newer.promotionId} of Freight ${newer.request.freightId}`,
-					"Nothing to do; the newer Freight proceeds.",
+					`superseded by newer promotion ${newer.promotionId} of build ${newer.request.buildId}`,
+					"Nothing to do; the newer build proceeds.",
 					campId,
 				),
 			],
@@ -532,19 +531,19 @@ export function createPromotionService(
 
 	async function lineage(
 		request: PromoteRequest,
-		freight: FreightRecord,
+		build: BuildRecord,
 		intent: DeltaIntent,
 		ctx: CdContext,
 	): Promise<Outcome<PipelineNodeRecord | undefined>> {
 		if (LINEAGE_FREE.has(intent)) return { ok: true, value: undefined };
 		const nowMs = ctx.now();
-		const approvals = await d.freight.approvals(request.freightId);
+		const approvals = await d.build.bypasses(request.buildId);
 		const approved = (campId: string) =>
 			approvals.some(
 				(a) => a.campId === campId && (msOf(a.expiresAt) ?? 0) > nowMs,
 			);
 		const reapply = async (campId: CampId) =>
-			(await d.desired.current(campId))?.freightId === freight.freightId;
+			(await d.desired.current(campId))?.buildId === build.buildId;
 		const coveredBy = async (campId: CampId) =>
 			approved(campId) || (await reapply(campId));
 		if (request.pipeline !== undefined && request.pipeline !== "") {
@@ -601,7 +600,7 @@ export function createPromotionService(
 			if (
 				available.some(
 					(a) =>
-						a.freightId === request.freightId &&
+						a.buildId === request.buildId &&
 						a.via.some((path) => path !== VIA_APPROVAL),
 				)
 			)
@@ -610,7 +609,7 @@ export function createPromotionService(
 			for (const target of request.targets)
 				if (!(await coveredBy(target))) uncovered.push(target);
 			if (uncovered.length === 0) return { ok: true, value: node };
-			const enforce = isRail(freight) && node.policyMode === PolicyMode.ENFORCE;
+			const enforce = isRail(build) && node.policyMode === PolicyMode.ENFORCE;
 			return {
 				ok: false,
 				reasons: [
@@ -619,11 +618,11 @@ export function createPromotionService(
 							? PROMOTION_REASON.shadowRequired
 							: PROMOTION_REASON.lineage,
 						enforce
-							? `Rail Freight ${freight.freightId} is not qualified by an INFORM node upstream of ${node.name}`
-							: `Freight ${freight.freightId} is not available to node ${node.name} (not qualified upstream or not soaked)`,
+							? `Rail build ${build.buildId} is not qualified by an INFORM node upstream of ${node.name}`
+							: `Build ${build.buildId} is not available to node ${node.name} (not qualified upstream or not soaked)`,
 						enforce
 							? "Bind the Rail in INFORM upstream and let it qualify, or record an expiring approval for the Camp."
-							: "Promote it through the upstream nodes until it qualifies and soaks, or record an audited hotfix approval (`freight.Approved`) for the target Camp.",
+							: "Promote it through the upstream nodes until it qualifies and soaks, or record an audited hotfix approval (`build.Bypassed`) for the target Camp.",
 						uncovered.join(","),
 					),
 				],
@@ -657,15 +656,15 @@ export function createPromotionService(
 					),
 				],
 			};
-		if (isRail(freight))
+		if (isRail(build))
 			return {
 				ok: false,
 				reasons: [
 					reason(
 						PROMOTION_REASON.shadowRequired,
-						"Rail Freight promotes only through a Rail pipeline",
+						"Rail builds promotes only through a Rail pipeline",
 						"Define a Rail pipeline with an INFORM node before an ENFORCE node.",
-						freight.freightId,
+						build.buildId,
 					),
 				],
 			};
@@ -703,16 +702,16 @@ export function createPromotionService(
 	function railDelta(
 		view: PromotionView,
 		campId: string,
-		freight: FreightRecord,
+		build: BuildRecord,
 		current: SetRecord | undefined,
 		ctx: CdContext,
 	): DeltaRecord {
 		return create(DeltaRecordSchema, {
 			schemaVersion: DELTA_SCHEMA,
-			deltaId: `delta_rail_${sha256Hex(canonicalJson({ promotion: view.promotionId, campId, freight: freight.freightId })).slice(0, 20)}`,
+			deltaId: `delta_rail_${sha256Hex(canonicalJson({ promotion: view.promotionId, campId, build: build.buildId })).slice(0, 20)}`,
 			campId,
 			baseSetId: current?.setId ?? "",
-			freightId: freight.freightId,
+			buildId: build.buildId,
 			openedBy: principalName(ctx.principal),
 			proposal: view.request.proposal,
 			openedAt: iso(ctx.now()),
@@ -729,16 +728,16 @@ export function createPromotionService(
 	async function candidateFor(
 		view: PromotionView,
 		campId: CampId,
-		freight: FreightRecord,
+		build: BuildRecord,
 		deltaId: string | undefined,
 		ctx: CdContext,
 	): Promise<Outcome<Candidate>> {
-		if (isRail(freight)) {
+		if (isRail(build)) {
 			const { resolved, current } = await railResolved(campId);
 			return {
 				ok: true,
 				value: {
-					delta: railDelta(view, campId, freight, current, ctx),
+					delta: railDelta(view, campId, build, current, ctx),
 					resolved,
 					current,
 				},
@@ -757,7 +756,7 @@ export function createPromotionService(
 				},
 			};
 		const resolveInput: Mutable<Parameters<SetResolver["resolve"]>[0]> = {
-			freight,
+			build,
 			campId,
 			intent: view.intent,
 		};
@@ -829,14 +828,14 @@ export function createPromotionService(
 	async function gate(
 		view: PromotionView,
 		candidate: Candidate,
-		freight: FreightRecord,
+		build: BuildRecord,
 		node: PipelineNodeRecord | undefined,
 		ctx: CdContext,
 	): Promise<GateVerdict> {
 		const input: Mutable<Parameters<DeployGate["evaluate"]>[0]> = {
 			intent: view.intent,
 			delta: candidate.delta,
-			freight,
+			build,
 			resolved: candidate.resolved,
 			windows: node ? [...node.windows] : [],
 		};
@@ -862,7 +861,7 @@ export function createPromotionService(
 		}
 		const campId = asCamp(progress.campId);
 		const has = (step: StepName) => progress.steps.has(step);
-		const freight = await d.freight.get(asFreight(view.request.freightId));
+		const build = await d.build.get(asBuild(view.request.buildId));
 		const fail = (
 			reasons: readonly ReasonRecord[],
 			terminal: "rejected" | "failed" = has(STEP.applied)
@@ -872,14 +871,14 @@ export function createPromotionService(
 			throw new CampFailure(campId, reasons, terminal);
 		};
 		if (
-			!freight ||
-			(await d.freight.isUsable(asFreight(view.request.freightId))) !== true
+			!build ||
+			(await d.build.isUsable(asBuild(view.request.buildId))) !== true
 		)
 			return fail([
 				reason(
-					PROMOTION_REASON.freightUnusable,
-					`Freight ${view.request.freightId} is yanked, retired or unknown`,
-					"Promote other Freight; a yanked Freight never continues.",
+					PROMOTION_REASON.buildUnusable,
+					`Build ${view.request.buildId} is yanked, retired or unknown`,
+					"Promote other builds; a yanked build never continues.",
 					campId,
 				),
 			]);
@@ -912,16 +911,10 @@ export function createPromotionService(
 			}
 			if (held) return;
 		}
-		const rail = isRail(freight);
+		const rail = isRail(build);
 		let verdict: GateVerdict | undefined;
 		if (!has(STEP.resolved)) {
-			const candidate = await candidateFor(
-				view,
-				campId,
-				freight,
-				undefined,
-				ctx,
-			);
+			const candidate = await candidateFor(view, campId, build, undefined, ctx);
 			if (!candidate.ok)
 				return fail([
 					reason(
@@ -958,9 +951,9 @@ export function createPromotionService(
 		}
 		const deltaId = progress.steps.get(STEP.resolved)?.handle ?? "";
 		if (!has(STEP.gated)) {
-			const candidate = await candidateFor(view, campId, freight, deltaId, ctx);
+			const candidate = await candidateFor(view, campId, build, deltaId, ctx);
 			if (!candidate.ok) return fail(candidate.reasons);
-			verdict = await gate(view, candidate.value, freight, node, ctx);
+			verdict = await gate(view, candidate.value, build, node, ctx);
 			if (verdict.effect === "deny") {
 				if (!rail)
 					await d.desired.reject(asDelta(deltaId), verdict.reasons, ctx);
@@ -1033,7 +1026,7 @@ export function createPromotionService(
 			const { requestId } = await d.approvals.request(
 				{
 					subject,
-					summary: `Promote ${freight.alias || freight.freightId} to ${campId}`,
+					summary: `Promote ${build.alias || build.buildId} to ${campId}`,
 					obligations: [],
 					expiresAtMs,
 				},
@@ -1074,7 +1067,7 @@ export function createPromotionService(
 		const subject = {
 			promotionId: view.promotionId,
 			campId,
-			freightId: asFreight(freight.freightId),
+			buildId: asBuild(build.buildId),
 			pipeline: view.request.pipeline,
 			node: view.request.node,
 		};
@@ -1095,7 +1088,7 @@ export function createPromotionService(
 				]);
 			await appendStep(view, campId, STEP.beforeApply, String(ran.value), ctx);
 		}
-		const migration = await migrationFor(freight, campId);
+		const migration = await migrationFor(build, campId);
 		if (!migration.ok) return fail(migration.reasons);
 		if (migration.value && !has(STEP.expanded)) {
 			const expanded = await d.trails?.run(
@@ -1115,7 +1108,7 @@ export function createPromotionService(
 			await appendStep(view, campId, STEP.expanded, migration.value, ctx);
 		}
 		if (!has(STEP.applied)) {
-			const candidate = await candidateFor(view, campId, freight, deltaId, ctx);
+			const candidate = await candidateFor(view, campId, build, deltaId, ctx);
 			if (!candidate.ok) return fail(candidate.reasons);
 			if (!matchesReview(view, candidate.value, ctx))
 				return fail([
@@ -1126,7 +1119,7 @@ export function createPromotionService(
 						campId,
 					),
 				]);
-			verdict ??= await gate(view, candidate.value, freight, node, ctx);
+			verdict ??= await gate(view, candidate.value, build, node, ctx);
 			if (verdict.effect === "deny") {
 				if (!rail)
 					await d.desired.reject(asDelta(deltaId), verdict.reasons, ctx);
@@ -1160,7 +1153,7 @@ export function createPromotionService(
 						? PolicyMode.ENFORCE
 						: PolicyMode.INFORM;
 				const bound = await d.campPolicy.bind(
-					{ campId, freight, mode, promotionId: asPromotion(view.promotionId) },
+					{ campId, build, mode, promotionId: asPromotion(view.promotionId) },
 					ctx,
 				);
 				if (!bound.ok)
@@ -1168,7 +1161,7 @@ export function createPromotionService(
 						[
 							reason(
 								PROMOTION_REASON.bindFailed,
-								`binding Rail ${freight.manifest?.declarationHash ?? ""} to Camp ${campId} failed`,
+								`binding Rail ${build.manifest?.declarationHash ?? ""} to Camp ${campId} failed`,
 								"See the following reasons.",
 								campId,
 							),
@@ -1329,7 +1322,7 @@ export function createPromotionService(
 							rolloutId: asRollout(rolloutId),
 							setId: asSet(setId),
 							promotionId: asPromotion(view.promotionId),
-							freightId: asFreight(freight.freightId),
+							buildId: asBuild(build.buildId),
 							campId,
 							spec,
 						},
@@ -1349,7 +1342,7 @@ export function createPromotionService(
 									},
 								}),
 							spec,
-							freightId: asFreight(freight.freightId),
+							buildId: asBuild(build.buildId),
 							campId,
 							cohortAware:
 								strategy === RolloutStrategy.CANARY ||
@@ -1379,9 +1372,9 @@ export function createPromotionService(
 					...result.reasons,
 				]);
 			if (view.request.pipeline !== "" && view.request.node !== "") {
-				const qualified = await d.freight.qualify(
+				const qualified = await d.build.qualify(
 					{
-						freightId: asFreight(freight.freightId),
+						buildId: asBuild(build.buildId),
 						campId,
 						pipeline: view.request.pipeline,
 						node: view.request.node,
@@ -1393,7 +1386,7 @@ export function createPromotionService(
 					return fail([
 						reason(
 							PROMOTION_REASON.qualifyFailed,
-							`Freight could not be qualified at Camp ${campId}`,
+							`Builds could not be qualified at Camp ${campId}`,
 							"See the following reasons.",
 							campId,
 						),
@@ -1443,7 +1436,7 @@ export function createPromotionService(
 			camp: campId,
 			intent: view.intent,
 		});
-		const recordedAt = msOf(freight.recordedAt);
+		const recordedAt = msOf(build.recordedAt);
 		if (recordedAt !== undefined)
 			metric(
 				PROMOTION_METRIC.leadTime,
@@ -1456,21 +1449,21 @@ export function createPromotionService(
 	}
 
 	async function migrationFor(
-		freight: FreightRecord,
+		build: BuildRecord,
 		campId: CampId,
 	): Promise<Outcome<string | undefined>> {
 		if (d.trails) {
-			const migration = await d.trails.migrationFor({ freight, campId });
+			const migration = await d.trails.migrationFor({ build, campId });
 			return { ok: true, value: migration?.migrationId };
 		}
-		const label = freight.manifest?.labels["hobo.cd/data-migration"] ?? "";
+		const label = build.manifest?.labels["hobo.cd/data-migration"] ?? "";
 		if (label === "") return { ok: true, value: undefined };
 		return {
 			ok: false,
 			reasons: [
 				reason(
 					PROMOTION_REASON.trailsUnavailable,
-					`Freight names data migration ${label} but no Trails sequencer is composed`,
+					`A build names data migration ${label} but no Trails sequencer is composed`,
 					"Compose the Trails adapter (`createTrailsMigrations`) into the promotion service.",
 					campId,
 				),
@@ -1524,7 +1517,7 @@ export function createPromotionService(
 			const subject = {
 				promotionId: view.promotionId,
 				campId,
-				freightId: asFreight(view.request.freightId),
+				buildId: asBuild(view.request.buildId),
 				pipeline: view.request.pipeline,
 				node: view.request.node,
 			};
@@ -1547,7 +1540,7 @@ export function createPromotionService(
 			if (
 				openDelta &&
 				!progress.steps.has(STEP.applied) &&
-				view.request.subject !== FreightSubject.RAIL
+				view.request.subject !== BuildSubject.RAIL
 			)
 				await d.desired.reject(asDelta(openDelta), reasons, ctx);
 			if (progress.steps.has(STEP.applied)) {
@@ -1619,8 +1612,8 @@ export function createPromotionService(
 				{ rolloutId: asRollout(rolloutId), reason: why },
 				ctx,
 			);
-		const freight = await d.freight.get(asFreight(view.request.freightId));
-		if (freight && isRail(freight)) {
+		const build = await d.build.get(asBuild(view.request.buildId));
+		if (build && isRail(build)) {
 			const restored = await d.campPolicy.restore(
 				{ campId, promotionId: asPromotion(view.promotionId) },
 				ctx,
@@ -1656,7 +1649,7 @@ export function createPromotionService(
 					reason(
 						PROMOTION_REASON.rollbackNoPredecessor,
 						`Camp ${campId} has no current Set`,
-						"Nothing to roll back; promote Freight to the Camp.",
+						"Nothing to roll back; promote builds to the Camp.",
 						campId,
 					),
 				],
@@ -1688,24 +1681,21 @@ export function createPromotionService(
 					reason(
 						PROMOTION_REASON.rollbackNoPredecessor,
 						`Camp ${campId} has no predecessor Set to restore`,
-						"Exposure was zeroed; promote known-good Freight or tear the Camp down with `hobo down`.",
+						"Exposure was zeroed; promote a known-good build or tear the Camp down with `hobo down`.",
 						campId,
 					),
 				],
 			};
 		}
-		const freight = await d.freight.get(asFreight(target.freightId));
-		if (
-			!freight ||
-			(await d.freight.isUsable(asFreight(target.freightId))) !== true
-		)
+		const build = await d.build.get(asBuild(target.buildId));
+		if (!build || (await d.build.isUsable(asBuild(target.buildId))) !== true)
 			return {
 				ok: false,
 				reasons: [
 					reason(
 						PROMOTION_REASON.rollbackTargetUnusable,
-						`the predecessor Set's Freight ${target.freightId} is yanked or retired`,
-						"Name an earlier Set with toSetId, or promote known-good Freight.",
+						`the predecessor Set's build ${target.buildId} is yanked or retired`,
+						"Name an earlier Set with toSetId, or promote a known-good build.",
 						campId,
 					),
 				],
@@ -1718,7 +1708,7 @@ export function createPromotionService(
 				scope,
 				deltaIdFor({
 					campId,
-					freightId: target.freightId,
+					buildId: target.buildId,
 					intent: "rollback",
 					baseSetId: current.setId,
 					contentHash: after.contentHash,
@@ -1726,7 +1716,7 @@ export function createPromotionService(
 			),
 			campId,
 			baseSetId: current.setId,
-			freightId: target.freightId,
+			buildId: target.buildId,
 			changes: diffResolvedSets(before, after),
 			openedBy: principalName(ctx.principal),
 			proposal: false,
@@ -1741,7 +1731,7 @@ export function createPromotionService(
 			{
 				intent: "rollback",
 				delta,
-				freight,
+				build,
 				resolved: after,
 				windows: [],
 				current,
@@ -1883,7 +1873,7 @@ export function createPromotionService(
 		return `sha256:${sha256Hex(
 			canonicalJson({
 				version: 1,
-				freightId: input.freightId,
+				buildId: input.buildId,
 				targets: [...input.targets],
 				pipeline: input.pipeline ?? "",
 				node: input.node ?? "",
@@ -1918,7 +1908,7 @@ export function createPromotionService(
 		const recorded = loaded.view.request;
 		return (
 			loaded.view.intent === intent &&
-			recorded.freightId === input.freightId &&
+			recorded.buildId === input.buildId &&
 			recorded.deploymentMode === (input.deploymentMode ?? "") &&
 			recorded.pipeline === (input.pipeline ?? "") &&
 			recorded.node === (input.node ?? "") &&
@@ -1979,15 +1969,15 @@ export function createPromotionService(
 						promotionId,
 					);
 		}
-		const freight = await d.freight.get(input.freightId);
-		if (!freight)
+		const build = await d.build.get(input.buildId);
+		if (!build)
 			return refusal(
-				PROMOTION_REASON.freightUnknown,
-				`Freight ${input.freightId} is not recorded`,
-				"Record the Freight (ingest or source discovery) before promoting it.",
-				input.freightId,
+				PROMOTION_REASON.buildUnknown,
+				`Build ${input.buildId} is not recorded`,
+				"Record the build (ingest or source discovery) before promoting it.",
+				input.buildId,
 			);
-		const rail = isRail(freight);
+		const rail = isRail(build);
 		const authz = await d.authorizer.authorize(
 			rail
 				? "rail.promote"
@@ -1995,12 +1985,12 @@ export function createPromotionService(
 					? "preview.create"
 					: "promote",
 			{
-				freightId: input.freightId,
+				buildId: input.buildId,
 				targets: [...input.targets],
 				pipeline: input.pipeline ?? "",
 				node: input.node ?? "",
 				intent,
-				bindle: freight.manifest?.bindle ?? "",
+				bindle: build.manifest?.bindle ?? "",
 				subject: rail ? "RAIL" : "BINDLE",
 			},
 			ctx,
@@ -2016,20 +2006,20 @@ export function createPromotionService(
 						PROMOTION_REASON.unauthorized,
 						`${principalName(ctx.principal)} may not promote`,
 						"Request the promote grant from the Station's policy pack owner.",
-						input.freightId,
+						input.buildId,
 					),
 					...(authz.ok === false ? authz.reasons : []),
 				],
 			};
 		}
-		if ((await d.freight.isUsable(input.freightId)) !== true)
+		if ((await d.build.isUsable(input.buildId)) !== true)
 			return refusal(
-				PROMOTION_REASON.freightUnusable,
-				`Freight ${input.freightId} is yanked or retired`,
-				"Promote other Freight; yanked or retired Freight never starts a promotion.",
-				input.freightId,
+				PROMOTION_REASON.buildUnusable,
+				`Build ${input.buildId} is yanked or retired`,
+				"Promote other builds; yanked or retired builds never start a promotion.",
+				input.buildId,
 			);
-		const lineaged = await lineage(input, freight, intent, ctx);
+		const lineaged = await lineage(input, build, intent, ctx);
 		if (!lineaged.ok) {
 			metric(PROMOTION_METRIC.refused, ctx.now(), {
 				reason: lineaged.reasons[0]?.code ?? "",
@@ -2045,7 +2035,7 @@ export function createPromotionService(
 					input.fanoutId,
 				);
 			const aggregate = await d.aggregate.evaluate(
-				{ fanoutId: input.fanoutId, freight },
+				{ fanoutId: input.fanoutId, build },
 				ctx,
 			);
 			if (!aggregate.ok) {
@@ -2062,7 +2052,7 @@ export function createPromotionService(
 				"Reviewed canaries require a traffic adapter.",
 				"Configure weighted traffic before delivering the reviewed release.",
 			);
-		if (!isRail(freight) && d.traffic) {
+		if (!isRail(build) && d.traffic) {
 			const strategy = effectiveStrategy(
 				input.strategy !== undefined &&
 					input.strategy !== RolloutStrategy.UNSPECIFIED
@@ -2106,7 +2096,7 @@ export function createPromotionService(
 				? await d.pipelines.manualSelection?.({
 						pipeline: input.pipeline,
 						node: node.name,
-						freightId: input.freightId,
+						buildId: input.buildId,
 					})
 				: undefined;
 		const proposal =
@@ -2114,7 +2104,7 @@ export function createPromotionService(
 		const promotion = create(PromotionRecordSchema, {
 			schemaVersion: PROMOTION_SCHEMA,
 			promotionId,
-			freightId: input.freightId,
+			buildId: input.buildId,
 			sourceCampId: input.sourceCampId ?? "",
 			targetCampIds: [...input.targets],
 			pipeline: input.pipeline ?? "",
@@ -2126,7 +2116,7 @@ export function createPromotionService(
 			proposal,
 			idempotencyKey: storedIdempotencyKey(input),
 			fanoutId: input.fanoutId ?? "",
-			subject: rail ? FreightSubject.RAIL : FreightSubject.BINDLE,
+			subject: rail ? BuildSubject.RAIL : BuildSubject.BINDLE,
 			deploymentMode: input.deploymentMode ?? "",
 			gateDecisionId: "",
 		});
@@ -2471,10 +2461,10 @@ export function createPromotionService(
 						],
 					};
 			}
-			let restoredFreight = current?.freightId ?? "";
+			let restoredBuild = current?.buildId ?? "";
 			let gateDecisionId = "";
-			const freight = latest
-				? await d.freight.get(asFreight(latest.request.freightId))
+			const build = latest
+				? await d.build.get(asBuild(latest.request.buildId))
 				: undefined;
 			const executionToken = randomUUID();
 			const executionFact = createSagaStepEmittedEvent({
@@ -2531,13 +2521,7 @@ export function createPromotionService(
 					],
 				};
 			}
-			if (
-				latest &&
-				progress &&
-				freight &&
-				isRail(freight) &&
-				!request.toSetId
-			) {
+			if (latest && progress && build && isRail(build) && !request.toSetId) {
 				const restored = await restoreCamp(
 					latest,
 					progress,
@@ -2545,7 +2529,7 @@ export function createPromotionService(
 					ctx,
 				);
 				if (!restored.ok) return restored;
-				restoredFreight = latest.request.freightId;
+				restoredBuild = latest.request.buildId;
 			} else {
 				if (latest && progress && progress.terminal === undefined) {
 					const rolloutId = progress.steps.get(STEP.rollout)?.handle;
@@ -2564,7 +2548,7 @@ export function createPromotionService(
 					true,
 				);
 				if (!restored.ok) return restored;
-				restoredFreight = restored.value.freightId;
+				restoredBuild = restored.value.buildId;
 				gateDecisionId = restored.value.gateDecisionId;
 			}
 			if (latest && progress && progress.terminal === undefined) {
@@ -2594,7 +2578,7 @@ export function createPromotionService(
 			const rolled = create(PromotionRecordSchema, {
 				schemaVersion: PROMOTION_SCHEMA,
 				promotionId: rollbackId,
-				freightId: restoredFreight,
+				buildId: restoredBuild,
 				targetCampIds: [request.campId],
 				state: PromotionState.ROLLED_BACK,
 				requestedBy: principalName(ctx.principal),
@@ -2610,9 +2594,7 @@ export function createPromotionService(
 					),
 				],
 				subject:
-					freight && isRail(freight)
-						? FreightSubject.RAIL
-						: FreightSubject.BINDLE,
+					build && isRail(build) ? BuildSubject.RAIL : BuildSubject.BINDLE,
 			});
 			const saved = await appendOnce({
 				store: d.store,
@@ -2728,7 +2710,7 @@ export function createPromotionService(
 			if (existing?.view.preview) {
 				const preview = existing.view.preview;
 				const same =
-					preview.freightId === input.freightId &&
+					preview.buildId === input.buildId &&
 					preview.sourceCampId === input.sourceCampId &&
 					preview.ttlMs === BigInt(input.ttlMs) &&
 					preview.pipeline === (input.pipeline ?? "") &&
@@ -2747,20 +2729,20 @@ export function createPromotionService(
 							],
 						};
 			}
-			const freight = await d.freight.get(input.freightId);
+			const build = await d.build.get(input.buildId);
 			const preview = create(PreviewEnvironmentRecordSchema, {
 				campId,
 				sourceCampId: input.sourceCampId,
-				freightId: input.freightId,
+				buildId: input.buildId,
 				ttlMs: BigInt(input.ttlMs),
 				expiresAt: iso(expiresAtMs),
 				createdBy: principalName(ctx.principal),
 				pipeline: input.pipeline ?? "",
 				node: input.node ?? "",
 			});
-			if (freight?.manifest?.source) preview.source = freight.manifest.source;
+			if (build?.manifest?.source) preview.source = build.manifest.source;
 			const previewRequest: Mutable<PromoteRequest> = {
-				freightId: input.freightId,
+				buildId: input.buildId,
 				targets: [campId],
 				idempotencyKey: input.idempotencyKey,
 				sourceCampId: input.sourceCampId,
@@ -2811,7 +2793,7 @@ export function createPromotionService(
 			const expired: PreviewEnvironmentRecord[] = [];
 			if (releasePreviews)
 				for (const preview of await releasePreviews.sweep(ctx)) {
-					if (preview.state === "closed" && preview.freightId)
+					if (preview.state === "closed" && preview.buildId)
 						expired.push(previewEnvironment(preview));
 				}
 			for (const view of await views()) {
@@ -2823,7 +2805,7 @@ export function createPromotionService(
 					const grant = await d.authorizer.authorize(
 						"preview.create",
 						{
-							freightId: preview.freightId,
+							buildId: preview.buildId,
 							targets: [campId],
 							sourceCampId: preview.sourceCampId,
 							intent: "down",
@@ -2884,7 +2866,7 @@ export function createPromotionService(
 		async listPreviews() {
 			const managed = releasePreviews
 				? (await releasePreviews.list())
-						.filter((p) => p.freightId)
+						.filter((p) => p.buildId)
 						.map(previewEnvironment)
 				: [];
 			return (await views())
@@ -2901,21 +2883,21 @@ export function createPromotionService(
 		const current = await d.desired.current(campId);
 		if (!current || current.origin === SetOrigin.TEARDOWN)
 			return { ok: true, value: true };
-		const freight = await d.freight.get(asFreight(current.freightId));
-		if (!freight)
+		const build = await d.build.get(asBuild(current.buildId));
+		if (!build)
 			return {
 				ok: false,
 				reasons: [
 					reason(
-						PROMOTION_REASON.freightUnknown,
-						`Freight ${current.freightId} of preview ${campId} is not recorded`,
-						"Restore the Freight record; the teardown retries on the next sweep.",
+						PROMOTION_REASON.buildUnknown,
+						`Build ${current.buildId} of preview ${campId} is not recorded`,
+						"Restore the build record; the teardown retries on the next sweep.",
 						campId,
 					),
 				],
 			};
 		const resolved = await d.resolver.resolve(
-			{ freight, campId, intent: "down", base: current },
+			{ build, campId, intent: "down", base: current },
 			ctx,
 		);
 		if (!resolved.ok) return resolved;
@@ -2934,7 +2916,7 @@ export function createPromotionService(
 			{
 				intent: "down",
 				delta,
-				freight,
+				build,
 				resolved: resolved.value.resolved,
 				windows: [],
 				current,

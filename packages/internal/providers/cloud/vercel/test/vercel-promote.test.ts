@@ -252,7 +252,7 @@ describe("promote and rollback", () => {
 	});
 });
 
-describe("what production serves, and what a Freight staged", () => {
+describe("what production serves, and what a build staged", () => {
 	it("reads the canonical project id and the deployment production serves", async () => {
 		const world = pactWorld();
 		expect(
@@ -289,7 +289,7 @@ describe("what production serves, and what a Freight staged", () => {
 				readyState: "READY",
 				target: "production",
 				createdAt: 1_794_600_000_000,
-				meta: { hoboFreight: "frt_1", hoboSha: "a".repeat(40) },
+				meta: { hoboBuild: "frt_1", hoboSha: "a".repeat(40) },
 			},
 		]);
 		const url = new URL(`https://api.vercel.com${world.calls[0]?.path ?? ""}`);
@@ -328,7 +328,7 @@ describe("deployment listings outside the documented shape", () => {
 						uid: "dpl_staged",
 						url: "hobo-ci-staged.vercel.app",
 						state: "READY",
-						meta: { hoboFreight: "frt_1", n: 3 },
+						meta: { hoboBuild: "frt_1", n: 3 },
 					},
 					{ url: "no-id.vercel.app" },
 					"not an object",
@@ -340,7 +340,7 @@ describe("deployment listings outside the documented shape", () => {
 				id: "dpl_staged",
 				url: "https://hobo-ci-staged.vercel.app",
 				readyState: "READY",
-				meta: { hoboFreight: "frt_1" },
+				meta: { hoboBuild: "frt_1" },
 			},
 		]);
 	});
@@ -352,7 +352,7 @@ describe("deployment listings outside the documented shape", () => {
 				deployments: [
 					{
 						uid: "dpl_staged",
-						meta: JSON.parse('{"__proto__":"x","hoboFreight":"frt_1"}'),
+						meta: JSON.parse('{"__proto__":"x","hoboBuild":"frt_1"}'),
 					},
 				],
 			}),
@@ -360,7 +360,7 @@ describe("deployment listings outside the documented shape", () => {
 		const [found] = await vercel.listProjectDeployments({ project: PROJECT });
 		expect(Object.entries(found?.meta ?? {})).toEqual([
 			["__proto__", "x"],
-			["hoboFreight", "frt_1"],
+			["hoboBuild", "frt_1"],
 		]);
 	});
 });

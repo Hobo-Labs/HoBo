@@ -75,7 +75,7 @@ describe.skipIf(cue === undefined)(
 			const complete = create(FailoverRecordSchema, {
 				...started,
 				toCampId: "b",
-				freightId: "sha256:aa",
+				buildId: "sha256:aa",
 				promotionId: "prm-1",
 			});
 			expect(

@@ -95,7 +95,7 @@ function reader(member: Enrollment, now: () => number) {
 		const { active } = state;
 		if (
 			!active?.files ||
-			!state.installed?.includes(active.freight) ||
+			!state.installed?.includes(active.build) ||
 			!/^[1-9]/u.test(state.fence) ||
 			state.recovery !== undefined
 		)
@@ -104,9 +104,9 @@ function reader(member: Enrollment, now: () => number) {
 		const approved = approvedInstallation(
 			member,
 			content.toString("utf8"),
-			active.freight,
+			active.build,
 		);
-		const directory = join(root, active.freight.slice(7));
+		const directory = join(root, active.build.slice(7));
 		if (
 			approved.spec.kind !== "static" ||
 			active.entry !== join(directory, approved.spec.entry) ||
@@ -120,7 +120,7 @@ function reader(member: Enrollment, now: () => number) {
 		const health = path === "healthz";
 		const requested = active.files.find((f) => f.path === path);
 		if (!health && !requested) return;
-		const key = `${active.freight}:${sha256Digest(content)}`;
+		const key = `${active.build}:${sha256Digest(content)}`;
 		if (verified !== key || health) {
 			verified = undefined;
 			checking ??= verifyOrigin(member, active, approved, now)
@@ -141,7 +141,7 @@ function reader(member: Enrollment, now: () => number) {
 			!isDeepStrictEqual(state, await readState(statePath, owner))
 		)
 			throw new Error("Installation changed.");
-		return { freight: active.freight, bytes };
+		return { build: active.build, bytes };
 	};
 }
 
@@ -176,7 +176,7 @@ export async function startMachineOrigin(
 				}
 				signal.throwIfAborted();
 				res.writeHead(200, {
-					"x-hobo-freight": result.freight,
+					"x-hobo-build": result.build,
 					"content-type": publicType(path, member.file) ?? "text/plain",
 					"content-length": result.bytes.length,
 				});

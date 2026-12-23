@@ -17,7 +17,7 @@ const SHARDS = new Map<string, Shard>([
 			mutate: [
 				"packages/internal/cd/core/src/fanout/schedule.ts",
 				"packages/internal/cd/core/src/verification/evaluate.ts",
-				"packages/internal/cd/core/src/freight/manifest.ts",
+				"packages/internal/cd/core/src/builds/manifest.ts",
 			],
 		},
 	],

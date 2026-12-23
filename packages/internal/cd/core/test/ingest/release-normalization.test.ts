@@ -6,7 +6,7 @@ import {
 } from "../../src/_generated/cd_pb.js";
 import { sha256Digest } from "../../src/artifacts/digest.js";
 import { createArtifactStore } from "../../src/artifacts/store.js";
-import { parseRelease } from "../../src/freight/release.js";
+import { parseRelease } from "../../src/builds/release.js";
 import {
 	canonicalFileIndex,
 	fileIndexDigest,
@@ -135,8 +135,8 @@ describe("application release normalization", () => {
 			};
 			const result = await normalizeApplicationRelease(input, deps, context());
 			if (!result.ok) throw new Error(result.reasons[0]?.message);
-			const { manifest, freightId, releaseId } = result.value;
-			identities.add(freightId);
+			const { manifest, buildId, releaseId } = result.value;
+			identities.add(buildId);
 			expect(
 				await verifyApplicationContent(
 					input.release,
@@ -322,7 +322,7 @@ describe("application release normalization", () => {
 				context(),
 			);
 			if (!result.ok) throw new Error("service normalization failed");
-			ids.add(result.value.freightId);
+			ids.add(result.value.buildId);
 			releases.add(result.value.releaseId);
 		}
 		expect(ids.size).toBe(3);
@@ -367,7 +367,7 @@ describe("application release normalization", () => {
 			context(),
 		);
 		expect(!corrupted.ok && corrupted.reasons[0]?.code).toBe(
-			"freight-artifacts-unverified",
+			"build-artifacts-unverified",
 		);
 		for (const other of [
 			"INDEX.HTML",

@@ -72,12 +72,12 @@ function scope({ previous, staging, promoted }: PrebuiltConformance) {
 		a.owner !== c.owner ||
 		a.fence >= c.fence ||
 		a.app.spec.bindle !== c.app.spec.bindle ||
-		a.freight === c.freight ||
+		a.build === c.build ||
 		a.artifactDigest === c.artifactDigest ||
 		b.app.spec.bindle !== c.app.spec.bindle ||
 		b.app.spec.kind !== c.app.spec.kind ||
 		b.app.spec.version !== c.app.spec.version ||
-		b.freight !== c.freight ||
+		b.build !== c.build ||
 		b.artifactDigest !== c.artifactDigest ||
 		b.image !== c.image
 	)

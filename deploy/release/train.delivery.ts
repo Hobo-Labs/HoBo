@@ -39,9 +39,6 @@ const YARD = {
 	pages: "hobo-release-pages",
 } as const satisfies Record<Family, string>;
 
-// Where each family publishes. Shared by both channels: candidate realizes the
-// release on the target, stable re-observes the same Freight there and
-// qualifies it (promote, never rebuild).
 const BINDING = {
 	npm: {
 		"hobo.cd/npm.registry": "npmjs",
@@ -153,7 +150,6 @@ export const camps = RELEASE_FAMILIES.flatMap((family) =>
 	})),
 );
 
-// One pipeline per family: stable takes only Freight candidate qualified.
 export const pipelines = RELEASE_FAMILIES.map((family) => ({
 	name: `hobo-release-${family}`,
 	bindle: `hobo-release-${family}`,

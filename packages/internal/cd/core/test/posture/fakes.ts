@@ -24,13 +24,13 @@ import {
 	type Subscription,
 } from "@hobo/core";
 import {
+	type BuildRecord,
+	BuildRecordSchema,
+	BuildSubject,
 	CampManagement,
 	type CampStatusRecord,
 	CampStatusRecordSchema,
 	type DeltaRecord,
-	type FreightRecord,
-	FreightRecordSchema,
-	FreightSubject,
 	type RailDeliveryRecord,
 	RailDeliveryRecordSchema,
 	type ReconcileObservationRecord,
@@ -42,6 +42,7 @@ import {
 } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import type {
+	BuildId,
 	CampId,
 	CampInventory,
 	CampTopology,
@@ -53,7 +54,6 @@ import type {
 	DesiredStateChange,
 	DesiredStateReader,
 	Digest,
-	FreightId,
 	OtelMetricPoint,
 	OtelSpan,
 	Outcome,
@@ -298,27 +298,27 @@ export class RecordingAuthorizer implements CdAuthorizer {
 	}
 }
 
-export function railFreight(
+export function railBuild(
 	railDigest: Digest,
 	id = `sha256:${railDigest.slice(7, 15).padEnd(64, "0")}`,
-): FreightRecord {
-	return create(FreightRecordSchema, {
-		schemaVersion: "hobo.cd.freight/v1",
-		freightId: id,
+): BuildRecord {
+	return create(BuildRecordSchema, {
+		schemaVersion: "hobo.cd.build/v1",
+		buildId: id,
 		alias: "brave-otter",
 		manifest: {
-			schemaVersion: "hobo.freight-manifest/v1",
+			schemaVersion: "hobo.cd.build-manifest/v1",
 			bindle: "rail-eu",
 			declarationHash: railDigest,
-			subject: FreightSubject.RAIL,
+			subject: BuildSubject.RAIL,
 		},
 		recordedBy: "user:ops@acme",
 		recordedAt: new Date(T0).toISOString(),
 	});
 }
 
-export function freightId(record: FreightRecord): FreightId {
-	return record.freightId as FreightId;
+export function buildId(record: BuildRecord): BuildId {
+	return record.buildId as BuildId;
 }
 
 export function topology(
@@ -443,7 +443,7 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 	seed(
 		campId: string,
 		resolved: ResolvedDeploymentSet,
-		freight = "sha256:feed",
+		build = "sha256:feed",
 	): SetRecord {
 		const record = create(SetRecordSchema, {
 			schemaVersion: "hobo.cd.set/v1",
@@ -451,7 +451,7 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 			tenant: TENANT,
 			environment: "prod",
 			campId,
-			freightId: freight,
+			buildId: build,
 			planHash: resolved.planHash,
 			contentHash: resolved.contentHash,
 		});

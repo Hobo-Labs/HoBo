@@ -2,14 +2,14 @@ import { create, type DescMessage, toJson } from "@bufbuild/protobuf";
 import type { EventEnvelope, JsonObject } from "@hobo/core";
 import {
 	ArtifactKind,
+	BuildQualifiedRecordSchema,
+	BuildRecordSchema,
+	BuildSubject,
+	BuildYankedRecordSchema,
 	FailoverRecordSchema,
 	FailoverState,
 	FanoutState,
 	FanoutStatusRecordSchema,
-	FreightQualifiedRecordSchema,
-	FreightRecordSchema,
-	FreightSubject,
-	FreightYankedRecordSchema,
 	PreviewEnvironmentRecordSchema,
 	PromotionRecordSchema,
 	PromotionState,
@@ -78,16 +78,16 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 	];
 	return [
 		envelope(
-			CD_EVENTS.FreightRecorded,
-			`cd-freight-${F1}`,
+			CD_EVENTS.BuildRecorded,
+			`cd-build-${F1}`,
 			body(
-				FreightRecordSchema,
-				create(FreightRecordSchema, {
-					schemaVersion: "hobo.cd.freight/v1",
-					freightId: F1,
+				BuildRecordSchema,
+				create(BuildRecordSchema, {
+					schemaVersion: "hobo.cd.build/v1",
+					buildId: F1,
 					alias: "brave-otter",
 					manifest: {
-						schemaVersion: "hobo.freight-manifest/v1",
+						schemaVersion: "hobo.cd.build-manifest/v1",
 						bindle: "checkout",
 						declarationHash: `sha256:${"d".repeat(64)}`,
 						artifacts,
@@ -107,7 +107,7 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 					setId: "set-1",
 					campId: "staging",
 					environment: "staging",
-					freightId: F1,
+					buildId: F1,
 					origin: SetOrigin.PROMOTION,
 				}),
 			),
@@ -121,7 +121,7 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 				PromotionRecordSchema,
 				create(PromotionRecordSchema, {
 					promotionId: "p1",
-					freightId: F1,
+					buildId: F1,
 					targetCampIds: ["staging"],
 					pipeline: "web",
 					node: "staging",
@@ -138,7 +138,7 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 				VerificationResultRecordSchema,
 				create(VerificationResultRecordSchema, {
 					verificationId: "v1",
-					freightId: F1,
+					buildId: F1,
 					campId: "staging",
 					verdict: VerificationVerdict.PASS,
 					startedAt: "2026-11-12T10:02:00.000Z",
@@ -149,12 +149,12 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 			F1,
 		),
 		envelope(
-			CD_EVENTS.FreightQualified,
-			`cd-freight-${F1}`,
+			CD_EVENTS.BuildQualified,
+			`cd-build-${F1}`,
 			body(
-				FreightQualifiedRecordSchema,
-				create(FreightQualifiedRecordSchema, {
-					freightId: F1,
+				BuildQualifiedRecordSchema,
+				create(BuildQualifiedRecordSchema, {
+					buildId: F1,
 					campId: "staging",
 					pipeline: "web",
 					node: "staging",
@@ -166,16 +166,16 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 			F1,
 		),
 		envelope(
-			CD_EVENTS.FreightRecorded,
-			`cd-freight-${F2}`,
+			CD_EVENTS.BuildRecorded,
+			`cd-build-${F2}`,
 			body(
-				FreightRecordSchema,
-				create(FreightRecordSchema, {
-					schemaVersion: "hobo.cd.freight/v1",
-					freightId: F2,
+				BuildRecordSchema,
+				create(BuildRecordSchema, {
+					schemaVersion: "hobo.cd.build/v1",
+					buildId: F2,
 					alias: "calm-heron",
 					manifest: {
-						schemaVersion: "hobo.freight-manifest/v1",
+						schemaVersion: "hobo.cd.build-manifest/v1",
 						bindle: "checkout",
 						declarationHash: `sha256:${"e".repeat(64)}`,
 						artifacts: [
@@ -196,7 +196,7 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 					setId: "set-2",
 					campId: "staging",
 					environment: "staging",
-					freightId: F2,
+					buildId: F2,
 					origin: SetOrigin.PROMOTION,
 				}),
 			),
@@ -210,7 +210,7 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 				PromotionRecordSchema,
 				create(PromotionRecordSchema, {
 					promotionId: "p2",
-					freightId: F2,
+					buildId: F2,
 					targetCampIds: ["staging"],
 					pipeline: "web",
 					node: "staging",
@@ -227,7 +227,7 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 				PromotionRecordSchema,
 				create(PromotionRecordSchema, {
 					promotionId: "p2",
-					freightId: F2,
+					buildId: F2,
 					targetCampIds: ["staging"],
 					state: PromotionState.ROLLED_BACK,
 				}),
@@ -236,12 +236,12 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 			F2,
 		),
 		envelope(
-			CD_EVENTS.FreightYanked,
-			`cd-freight-${F2}`,
+			CD_EVENTS.BuildYanked,
+			`cd-build-${F2}`,
 			body(
-				FreightYankedRecordSchema,
-				create(FreightYankedRecordSchema, {
-					freightId: F2,
+				BuildYankedRecordSchema,
+				create(BuildYankedRecordSchema, {
+					buildId: F2,
 					reason: "canary error rate",
 					yankedBy: "user:sre",
 					yankedAt: "2026-11-12T10:08:00.000Z",
@@ -259,7 +259,7 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 					setId: "set-3",
 					campId: "staging",
 					environment: "staging",
-					freightId: F1,
+					buildId: F1,
 					origin: SetOrigin.CONFIG,
 				}),
 			),
@@ -274,7 +274,7 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 					fanoutId: "f1",
 					pipeline: "web",
 					node: "prod",
-					freightId: F1,
+					buildId: F1,
 					state: FanoutState.HALTED,
 					failed: ["edge-7"],
 					deferred: ["edge-9"],
@@ -292,7 +292,7 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 					failoverId: "fo1",
 					fromCampId: "eu-1",
 					toCampId: "eu-2",
-					freightId: F1,
+					buildId: F1,
 					state: FailoverState.COMPLETED,
 					updatedAt: "2026-11-12T10:11:00.000Z",
 				}),
@@ -307,7 +307,7 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 				create(PreviewEnvironmentRecordSchema, {
 					campId: "pr-42",
 					sourceCampId: "staging",
-					freightId: F1,
+					buildId: F1,
 				}),
 			),
 			12,
@@ -354,19 +354,19 @@ export function fixtureJournal(): EventEnvelope<JsonObject>[] {
 			15,
 		),
 		envelope(
-			CD_EVENTS.FreightRecorded,
-			`cd-freight-${RAIL}`,
+			CD_EVENTS.BuildRecorded,
+			`cd-build-${RAIL}`,
 			body(
-				FreightRecordSchema,
-				create(FreightRecordSchema, {
-					schemaVersion: "hobo.cd.freight/v1",
-					freightId: RAIL,
+				BuildRecordSchema,
+				create(BuildRecordSchema, {
+					schemaVersion: "hobo.cd.build/v1",
+					buildId: RAIL,
 					alias: "quiet-lynx",
 					manifest: {
-						schemaVersion: "hobo.freight-manifest/v1",
+						schemaVersion: "hobo.cd.build-manifest/v1",
 						bindle: "rail-prod",
 						declarationHash: `sha256:${"f".repeat(64)}`,
-						subject: FreightSubject.RAIL,
+						subject: BuildSubject.RAIL,
 					},
 				}),
 			),

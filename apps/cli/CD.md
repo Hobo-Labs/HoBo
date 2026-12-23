@@ -74,9 +74,9 @@ shipped resolver (`createCatalogResolverRealizer` in `cd-runtime.ts`), and the
 planner offers it exactly that product as a port, so a declaration resource
 `{ "type": "data.v1", "port": "hobo:<product id>" }` places only there. The
 Camp's labels bind where (`CATALOG_REALIZER_LABELS` in
-`provider-hosting-catalog.ts`); the Freight binds what, by digest:
+`provider-hosting-catalog.ts`); the build binds what, by digest:
 
-| Provider | Camp labels | Freight |
+| Provider | Camp labels | Builds |
 |---|---|---|
 | all | `hobo.cd/credential-ref`: the one locator the resolver may use (`owner://NAME`, or `github-app://<owner>/<repo>` for GitHub); nothing else is resolved for the Camp. Optional `hobo.cd/realize-mode`: `converge` (default) or `observe` (resolver `read` only, never a write) | |
 | npm | `hobo.cd/npm.registry` (`npmjs`, `github-packages`, `https://` origin), `hobo.cd/npm.auth` (`token`, `oidc-trusted-publishing`, or `anonymous` for an observe-only Camp that resolves no credential), `hobo.cd/npm.provenance: required`, optional `hobo.cd/npm.dist-tag` | `PACKAGE` artifacts named `<package>@<version>`, optional `<name>.sigstore` bundle, label `hobo.cd/npm.dist-tag` |
@@ -91,19 +91,19 @@ credentials or creating a deployment. It reads the files from the preview
 without credentials and checks the content before reporting convergence.
 The owning account, site and credential locator belong to the Camp. The
 provider journal records the mutation against the active writer fence.
-Reapplying the same Freight adopts its matching preview. This adapter never
+Reapplying the same build adopts its matching preview. This adapter never
 switches the site's production alias.
 
-GHCR OCI Camps allowlist `pkg-containers.githubusercontent.com` for cross-repository blob redirects. Release Freight (`scripts/release/create-github-release.mts` `openReleaseCd`) maps each camp's `github-app://<owner>/<repo>` locator to the workflow job `GITHUB_TOKEN` for that repository.
+GHCR OCI Camps allowlist `pkg-containers.githubusercontent.com` for cross-repository blob redirects. Release builds (`scripts/release/create-github-release.mts` `openReleaseCd`) maps each camp's `github-app://<owner>/<repo>` locator to the workflow job `GITHUB_TOKEN` for that repository.
 
 CONVERGED is reported only when every resolver outcome reads `ready` from its
 own observation; a resolver refusal is a BLOCKED observation carrying its
-typed code. A missing or invalid label, or a Freight artifact the Camp cannot
+typed code. A missing or invalid label, or a build artifact the Camp cannot
 bind, is `catalog-binding-invalid`; the npm provider limits are named
 `npm-provenance-bundle-missing` and `npm-oidc-scoped-unsupported`. These Camps
 are the conductor realizer unless `--simulate` or the host supplies another; a
 topology that also opens a Kubernetes fleet (`HOBO_CD_KUBE_FLEET`) is refused
-with `cd-conductor-conflict` instead of silently using one conductor. Planning reads a Freight's
+with `cd-conductor-conflict` instead of silently using one conductor. Planning reads a build's
 declaration by `canonicalManifestHash`, the digest the build records (`hobo` build verb, D13).
 
 `pipeline apply --file <module>` also reads the module it applies as topology.
@@ -197,12 +197,12 @@ request (I12).
 Run from the repository root. Every line below is executed by
 `test/cd-md-examples.test.ts` against the built binary (with `--simulate` and a
 temporary `HOBO_HOME`); none may fail in the shell. Names such as
-`hobo-ci-relay@1` or `freight-manifest.json` stand for your own builds and
+`hobo-ci-relay@1` or `build-manifest.json` stand for your own builds and
 files.
 
 ```sh
 hobo cd
-hobo cd build record --file freight-manifest.json
+hobo cd build record --file build-manifest.json
 hobo cd build list --bindle hobo-ci-relay --limit 20
 hobo cd build show hobo-ci-relay@1
 hobo cd build yank hobo-ci-relay@1 --reason cve-2026-0001
@@ -274,14 +274,14 @@ no HoBo secret. Pipe the token into the command, which reads it from standard
 input:
 
 ```sh
-hobo cd build record --file freight.json --publisher-token-file -
+hobo cd build record --file build.json --publisher-token-file -
 hobo cd source poll billing --publisher-token-file -
 ```
 
 HoBo CD checks the token against the publishers you trusted with
 `publisher define` and refuses one whose publisher does not list the Bindle.
-The command then runs as that workload, and Freight it records names the
-workload in `recordedBy`. `source poll` sends nothing that can become Freight:
+The command then runs as that workload, and builds it records names the
+workload in `recordedBy`. `source poll` sends nothing that can become build:
 only what the poll reads does. The copyable CI files are in
 `examples/cd-github-actions/ci` and `examples/cd-gitlab/ci`.
 
@@ -347,7 +347,7 @@ export const pipelines = [
 ### HoBo's own CI (dogfooding)
 
 `@hobo/cd-core/compose` exports `hoboSelfDeliverySources({ ciPipeline })`: HOBO_CI
-Freight sources for HoBo's CI relay (`hobo-ci-relay`) and runner fleet
+Build sources for HoBo's CI relay (`hobo-ci-relay`) and runner fleet
 (`hobo-ci-runner-fleet`). Write them into a delivery module and apply them;
 their pipelines promote the relay and the fleet like any other Bindle. The
 relay's Camps come from its Yard module and the fleet's from its delivery
@@ -441,7 +441,7 @@ does not yet provide a production executor for it.
 
 HoBo's own release train (`.github/workflows/release-hobo.yml`) maps the
 release-candidate and GA classes onto `@hobo/cd-core` Camps, records every
-artifact as Freight with provenance, and lets the Camps' realizers publish
+artifact as a build with provenance, and lets the Camps' realizers publish
 ([`hobo cd`](#hobo-cd)).
 
 The topology is delivery-as-code:
@@ -476,7 +476,7 @@ runner, like the npm job: the npm job runs this CLI while it holds the OIDC
 token whose provenance names a GitHub-hosted builder, so no self-hosted runner
 produces code that runs inside the signing job. It packs the `dist/` of every
 package in turbo's build closure with a manifest naming the commit it was
-built from (`scripts/release/release-freight-cli.mts pack`), and its `digest`
+built from (`scripts/release/release-build-cli.mts pack`), and its `digest`
 output is that archive's sha256. Every release job that runs `hobo cd`
 (GHCR publish, npm publish, Pages, the tag and GitHub Release jobs) needs
 `release-hobo-cli` to succeed and restores the archive only when its sha256 is
@@ -529,19 +529,19 @@ from the image as before.
    store`). A release tag already on GHCR for this build is reused and
    verified at the registry instead. A refusal stops the job.
 2. `pipeline apply --file deploy/release/train.delivery.ts`.
-3. `promote <freight> --camp hobo-release/<family>-candidate --pipeline
+3. `promote <build> --camp hobo-release/<family>-candidate --pipeline
    hobo-release-<family> --node candidate`, then in the tag jobs (or the Pages
    job) the same into `<family>-stable` with `--source-camp`. Each promotion
    is driven the way `hobo serve cd` ticks it (promotions, one conductor pass
    of the Camp, rollouts, verification) until it is PROMOTED or the realizer
    reports BLOCKED. The journal (`HOBO_RELEASE_CD_HOME`) travels between jobs
-   as the `hobo-release-freight-<family>` artifact, so `@hobo/cd-core` enforces the
+   as the `hobo-release-build-<family>` artifact, so `@hobo/cd-core` enforces the
    candidate -> stable lineage itself.
 
 The verdict is `qualified` (PROMOTED: the realizer converged by its own
 observation and the node's probe passed) or `blocked`. Every realizer
 refusal blocks, including `npm-provenance-bundle-missing` (a tarball whose
-Sigstore bundle the Freight does not carry), `npm-oidc-scoped-unsupported`,
+Sigstore bundle the build does not carry), `npm-oidc-scoped-unsupported`,
 a generic `RESOLVER_PRODUCT_UNSUPPORTED` and `catalog-binding-invalid` (a
 missing or invalid Camp label, or a package artifact not named
 `<package>@<version>`), and so does not finishing. There is no fallback
@@ -558,7 +558,7 @@ How each family publishes:
   sha512 and attaches it to the publish, and npmjs verifies it. Auth is the
   hobodev token: npm's OIDC exchange routes only for the `%2f`-escaped scope,
   which the transport guard refuses, so a scoped name cannot use trusted
-  publishing through the realizer. The bundle is not a Freight
+  publishing through the realizer. The bundle is not a build
   `ProvenanceRef`: a pushed manifest's provenance is unverified by design,
   and the trust gate refuses unverified provenance.
 - **OCI.** `scripts/release/push-release-ghcr-images.mts` builds the image,
@@ -572,14 +572,14 @@ How each family publishes:
   and a 416 there restarts the upload session. A
   cross-repository mount from the toolchain image's repository is tried
   first; a mount GHCR or the token declines is uploaded. The digest recorded
-  as Freight is the digest GHCR serves: the registry recomputes it from the
+  as a build is the digest GHCR serves: the registry recomputes it from the
   bytes the realizer PUT, and the realizer refuses anything it does not
   observe there.
 
 Remaining gaps and limits:
 
 - **Not yet run live.** Both publishers are proven offline against the
-  providers' recorded registry worlds (`scripts/test/release-freight-realize.test.ts`);
+  providers' recorded registry worlds (`scripts/test/release-build-realize.test.ts`);
   the first live npm publish still waits on `HOBO_NPM_PUBLISH` and the
   hobodev `NPM_TOKEN`. Until then the main train releases without npm: the
   SDK publication gate passes only when `release-npm` was skipped with every
@@ -650,19 +650,19 @@ Remaining gaps and limits:
 - **`runner-host-image-unresolved` / `runner-host-release-unresolved`**: the
   Set has no runner-host row with the digest-pinned parameter this host
   runs. On the Station, promotion refuses `runner-host-image-unresolved` for
-  Freight without a digest-pinned `hobo-ci-worker` image; promote the
-  Freight the fleet's source (`hobo-ci-runner-image`) discovered. A process
-  host refuses `runner-host-release-unresolved` when that Freight carries no
+  builds without a digest-pinned `hobo-ci-worker` image; promote the
+  build the fleet's source (`hobo-ci-runner-image`) discovered. A process
+  host refuses `runner-host-release-unresolved` when that build carries no
   controller release: apply the delivery module with
-  `HOBO_CI_RUNNER_RELEASE_INDEX` set so each Freight pairs the image with its
+  `HOBO_CI_RUNNER_RELEASE_INDEX` set so each build pairs the image with its
   releases. Until a release index is published, a process host is adopted
   by hand once (`HOBO_CI_CONTROLLER_RELEASE` under the controller supervisor,
   packages/internal/providers/ci/gh-actions/README.md); there is no adoption command for a
   runner host's first Set, so a fresh host stays unplaced until its agent reports against one.
-- **`planning-declaration-missing`** on a runner fleet promotion: the Freight
+- **`planning-declaration-missing`** on a runner fleet promotion: the build
   was ingested by hand, or the fleet's source was redefined after it
-  discovered the Freight; the Station plans only Freight whose declaration
-  digest is the applied source's. Promote Freight the current source
+  discovered the build; the Station plans only a build whose declaration
+  digest is the applied source's. Promote builds the current source
   discovered.
 - **`runner-host-not-converged` / `runner-host-unready`** in a runner fleet
   promotion's verification: the host's agent reported the Set refused (for
@@ -670,7 +670,7 @@ Remaining gaps and limits:
   the host is not ready. A BLOCKED report fails the host at once
   (`rollout-camp-blocked`, carrying the agent's reasons) instead of waiting
   out the progress deadline; the host's Set is restored to its predecessor
-  and the fan-out halts. Fix the host or the image and promote newer Freight.
+  and the fan-out halts. Fix the host or the image and promote newer builds.
 - **`cd-topology-station-mismatch`**: a Camp record names another Station.
   Leave `stationId` empty or match `HOBO_STATION`.
 - **`cd-topology-duplicate-camp`**: two topology files declare the same Camp.
@@ -680,7 +680,7 @@ Remaining gaps and limits:
   applied. Fix the named record and re-run.
 - **`agent-jwk-invalid`**: `agent enroll` takes the PUBLIC JWK; a key with a
   private member `d` is refused.
-- **`cd-not-found`**: the named Freight, pipeline, Camp or decision does not
+- **`cd-not-found`**: the named build, pipeline, Camp or decision does not
   exist; the remediation names the list command.
 - Any other code comes from the owning `@hobo/cd-core` module; its remediation is in
   the envelope and in that module's README.
@@ -710,7 +710,7 @@ totalling 256 MiB, subject to the artifact store's own limits. Do not modify
 the build during recording. Case collisions, traversal, hidden paths and
 reserved Windows names fail validation. The release includes the canonical
 Bindle declaration, a sorted application index and each file as a separate
-SHA-256 artifact. A changed version, entry, platform or file changes Freight
+SHA-256 artifact. A changed version, entry, platform or file changes build
 identity. The existing manifest ingestion policy applies.
 
 Use `service` for an interpreted bundle, `native` for an executable,
@@ -733,7 +733,7 @@ On the operator's host set `HOBO_CD_APPLICATION_TARGETS` to the absolute path
 of an operator-owned file outside both the release and the build checkout.
 Give the deployment identity exclusive write access to a dedicated, existing
 installation directory. Keep the service identity read-only. Replace the
-example digest below with the recorded Freight ID. Allow the previous digest
+example digest below with the recorded build ID. Allow the previous digest
 too if the Camp may roll back.
 
 ```json
@@ -743,7 +743,7 @@ too if the Camp may roll back.
 Use the normal `hobo cd promote` and `hobo cd reconcile` commands with that Camp and
 topology. Check the observation status. A blocked observation can accompany
 a successful reconciliation command. The operator file is read on every
-pass. Ordinary application agents need the Station's Freight ledger and
+pass. Ordinary application agents need the Station's build ledger and
 artifact store. For a remote static installation, register the same Station,
 Junction and Yard on each side. Use the `hobo-application` provider with the
 `hobo.application/v1` product and provider-managed connectivity. The SDK
@@ -757,7 +757,7 @@ static application `spec`, ordered `files` and exact `yardBinding` from the
 Set. Keep the installation root on this machine. Run the enrolled agent for
 that single managed Camp with the registered Yard and a Station that
 authorizes retained file transfers. Include one entry for each approved
-Freight ID, including the rollback version. All entries for a Camp must
+Build ID, including the rollback version. All entries for a Camp must
 use the same target, Bindle, enrollment identity and installation directory.
 The agent checks the lease and
 the file grants before activation. Its installed status proves local file
@@ -771,13 +771,13 @@ Configure the proxy to use the loopback Host and port, validate the public
 Origin before forwarding, and send only same-origin requests upstream.
 The agent accepts GET and HEAD for `/`, declared public static assets
 and `/healthz`. It sends the retained bytes without compression and the
-active `X-HoBo-Freight`. Health checks verify the entire installation and
+active `X-HoBo-builds`. Health checks verify the entire installation and
 Yard binding. Removing the active grant stops serving that version.
 Verify the public Yard URL and bytes independently after each switch.
 
 A static site or native executable is installed into a directory named for
-its Freight digest. The host reads `active.json` in the installation root
-and uses `active.entry` and `active.freight`. File installation verifies the
+its build digest. The host reads `active.json` in the installation root
+and uses `active.entry` and `active.build`. File installation verifies the
 retained bytes. A web server or launcher must consume the pointer.
 For a static site, the host saves the new active version and its predecessor
 together in `active.json`. A retry after an interrupted switch keeps the
@@ -785,8 +785,8 @@ previous version on disk for rollback. Reserve space for both versions.
 
 To run a service or native executable, add
 `"service":{"name":"shop","port":8010}` inside `delivery`. Install a service
-first that reads this pointer on start and reports its loaded Freight ID
-in the `X-HoBo-Freight` header on a loopback GET to `/healthz` with status 200.
+first that reads this pointer on start and reports its loaded build ID
+in the `X-HoBo-builds` header on a loopback GET to `/healthz` with status 200.
 The host restarts that service through the Linux user systemd manager,
 the macOS GUI launchd domain or Windows PowerShell service control.
 A readiness failure restores the previous pointer and requests its restart.
@@ -857,7 +857,7 @@ Set `HOBO_STATION=team` and `HOBO_TENANT=acme`. Each destination must be a Camp
 of a registered Yard in one compatible Junction. The Station and Junction
 describe membership. The private `HOBO_CD_APPLICATION_TARGETS` file separately
 authorizes each destination. For example, for the production Camp of `south`
-replace the example digest with the **Freight ID**.
+replace the example digest with the **Build ID**.
 
 ```json
 [{"tenant":"acme","camp":"south/production","bindle":"shop","allowed":["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"delivery":{"type":"yard","station":"team","junction":"express","yard":"south"}}]
@@ -865,7 +865,7 @@ replace the example digest with the **Freight ID**.
 
 The planner selects a single compatible product in that Yard. Set
 `delivery.productId` to the exact bound product when several match. Include
-the previous Freight ID for rollback. For `oci`, record one file containing
+the previous build ID for rollback. For `oci`, record one file containing
 `registry.example.com/team/shop@sha256:<64 lowercase hex digits>`. The
 destination must be able to pull that image. CD verifies the retained descriptor
 and compares the observed image digest. For a single binary it checks the file
@@ -875,7 +875,7 @@ digest. For a tree it hashes the JSON array of sorted path and file digest pairs
   `properties.prebuilt` containing its resource name and deployment settings.
   For Cloud Run include `name`, `location`, `serviceAccount`, `cpu`, `memory`,
   `minInstances`, `maxInstances` and `concurrency`. HoBo supplies the pinned
-  image, digest and owner. The default name includes the first 16 Freight
+  image, digest and owner. The default name includes the first 16 build
   hex digits. For a service graph the suffix also incorporates the service owner.
   Kubernetes uses the revision rule below. A provider can
   supply a `prebuilt(binding)` projection for other input formats.
@@ -897,7 +897,7 @@ For a Kubernetes Deployment, set `properties.prebuilt.name`, `namespace`
 and the Deployment `spec`. Omit `spec.selector`, Pod template labels and
 the image. Supply one named container in `spec.template.spec.containers`.
 HoBo supplies the approved OCI image and derives a separate revision name
-and `cd.hobo.run/revision` selector from the Camp owner, Freight and
+and `cd.hobo.run/revision` selector from the Camp owner, builds and
 configuration. Existing Services using shared app labels therefore keep
 their previous targets. Grant read access to Deployments and permission to
 list Pods in the selected namespace. HoBo checks ownership, approved fields,
@@ -912,10 +912,10 @@ The machine installer handles native files and services separately.
 The approval plan pins the Yard provider, product, SDK binding row and a
 configuration digest. Changing the binding requires a fresh promotion. A
 cross-Yard promotion with `--source-camp` requires a converged source Set for
-the same Freight in the same registered Junction. Pipeline sources also
+the same build in the same registered Junction. Pipeline sources also
 need verification and the required soak for that Camp. Approved hotfixes
 and direct sources can enter without an upstream Camp. When upgrading from a
-generic application Set, promote the verified Freight again to approve the
+generic application Set, promote the verified build again to approve the
 specific binding before using that Camp as a source.
 
 Use `hobo cd logs --camp south/production --format json` to inspect
@@ -924,7 +924,7 @@ source and destination Sets, gate decision and artifact digest. Names
 flagged by secret screening appear as SHA-256 references. A
 `trail.Planned` entry records intent. A `trail.Validated` entry requires
 a ready provider observation with matching identity and digest. Rollback
-records a new transition from the replaced Set. The same Freight can travel
+records a new transition from the replaced Set. The same build can travel
 through several Yards. Each Trail identifies the approved binding on its
 own route. Data handover and traffic shifts require separate registrations.
 
@@ -969,7 +969,7 @@ Set a service's `requirement` to an SDK capability requirement such as
 module can export `selection` entries of the form `{ yard, policy }`.
 Use `policy.catalog` for provider definitions, profile registry and trust
 policy. Use `policy.budget(scope)` for a per-service ceiling and dated
-offers keyed by SDK binding row. The scope names the Camp, Freight,
+offers keyed by SDK binding row. The scope names the Camp, builds,
 resource and eligible bindings. Supply the same signed-off quote on retry.
 CD filters unhealthy, expired and incompatible offers and checks combined
 capacity for services sharing a binding and region. A changed selection
@@ -1014,7 +1014,7 @@ a matching `YardMigration` from `@hobo/cli/cd-yard` in the operator module's
 keys, account and resource IDs, dataset schema, native engines, protected
 journal and expected authority generation. Provide a funded Camp lock,
 enrolled receiver signer, policy, revalidation and soak decision. Grant
-the same Freight to both Camps. Promote to the source first, then use
+the same build to both Camps. Promote to the source first, then use
 `--source-camp` for the destination. Trails verifies the copy before
 handover. Hold during soak until the operator can authorize finalization
 or reversal. After cutover an application rollback requires evidence of
@@ -1043,7 +1043,7 @@ A `hobo-application` Camp with `envType` set to `candidate` can use the followin
 delivery bindings instead of a machine. Give each binding a `name` and an
 owner credential locator in `credentialRef`. The agent reads it through the
 owner resolver for this Camp. Use an account reserved for candidates.
-The target must explicitly allow the Freight ID. Use the same deployment
+The target must explicitly allow the build ID. Use the same deployment
 and observation commands as for a machine.
 
 | delivery.type | Additional delivery fields | Application input and result |
@@ -1065,7 +1065,7 @@ digest are both required.
 
 ## Desktop updates and mobile test channels
 
-Use a separate candidate Camp for each destination. Bind an approved Freight
+Use a separate candidate Camp for each destination. Bind an approved build
 digest to a single desktop installer, iOS IPA or Android App Bundle. Build
 and sign the binary for the intended platform in CI first. Keep credentials
 in the owner resolver. Only the reference belongs in the private binding.
@@ -1073,7 +1073,7 @@ in the owner resolver. Only the reference belongs in the private binding.
 | delivery.type | Additional delivery fields | Effect |
 | --- | --- | --- |
 | desktop-feed | root, sequence, publicKeyPem, credentialRef | Publish the installer under its SHA-256 name and atomically publish a signed latest.json. |
-| desktop-update | root, stateRoot, sequence, publicKeyPem, packageId | On the enrolled destination, verify the mounted feed against retained Freight, install and check the OS package version. |
+| desktop-update | root, stateRoot, sequence, publicKeyPem, packageId | On the enrolled destination, verify the mounted feed against retained builds, install and check the OS package version. |
 | testflight | appId, build, internalGroup, uploadHosts, credentialRef | Upload an IPA, verify processing and associate the build with one internal TestFlight group. |
 | google-play | packageName, versionCode, track, credentialRef | Submit an AAB to the internal track and look for generated APKs. |
 
@@ -1347,8 +1347,8 @@ The agent claims the Camp after the controller releases it. The Station
 serves only authorized file ranges during the approved operation. A Station
 restart requires a fresh signed claim or renewal. The transfer budget covers
 16,384 range requests and 2.5 GiB per Set and enrolled key, including retries.
-The independent server must return the active Freight ID in the
-`x-hobo-freight` header on `GET /healthz` and serve every declared asset at
+The independent server must return the active build ID in the
+`x-hobo-build` header on `GET /healthz` and serve every declared asset at
 its exact path with identity encoding. The Station checks that header before
 and after comparing file hashes. It validates the Yard Trail only after
 the enrolled installation report and both origin checks agree.
@@ -1433,7 +1433,7 @@ following fields as a JSON object in `selectionJson`.
 | --- | --- |
 | `kind` | The retained application kind, one of `static`, `service`, `oci`, `worker`, `lambda` or `native`. |
 | `topologyDigest`, `grantsDigest` | SHA-256 of each exact file, including its `sha256:` prefix. |
-| `source` | For promotion, an object with the upstream `campId` and converged `setId` carrying the same Freight. |
+| `source` | For promotion, an object with the upstream `campId` and converged `setId` carrying the same build. |
 | `requireProbe` | Set to `true` to wait for a fresh, healthy probe window on the selected operation and revision before advancing. |
 | `restoreSetId` | For recovery, an earlier verified Set on this Camp’s history. Omit `source` and select that Set’s retained release. |
 

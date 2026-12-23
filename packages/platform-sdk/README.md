@@ -178,7 +178,7 @@ Use `assertPrebuiltConformance` from
 `@hobo-labs/platform-sdk/testing/providers` with isolated, disposable
 fixtures only. It applies releases and rolls back the target. Supply
 `previous` and `promoted` for the same target Camp and `staging` for a
-different Camp with the candidate Freight. Each fixture supplies a
+different Camp with the candidate build. Each fixture supplies a
 `release`, an independently expected `physicalId` and an `open()` function
 that reopens discovery against persistent fixture state. Instrument the
 provider boundary so `measure()` returns cumulative `reads`, `writes`

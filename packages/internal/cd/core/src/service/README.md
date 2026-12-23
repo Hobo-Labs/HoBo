@@ -42,13 +42,13 @@ await service.drain(AbortSignal.timeout(25_000));
   `EventPosition`, `ConditionFilter`, `TaintFilter`, `FailoverState`) once;
   nothing past `routes.ts` re-checks a string.
 
-The support custody endpoint at `GET /v1/cd/freight/{id}/custody` returns
+The support custody endpoint at `GET /v1/cd/builds/{id}/custody` returns
 artifact digests, artifact classes, provenance statement digests, and current
-custody disposition. It uses the artifact journal, bytes store, and Freight
-retirement and yank facts. A retired Freight can still have local bytes.
+custody disposition. It uses the artifact journal, bytes store, and builds
+retirement and yank facts. A retired build can still have local bytes.
 Remote artifacts without local bytes report unavailable. Pack manifests use
 `application/vnd.hobo.pack-manifest.v1+json`. An explicit
-`hobo.cd/replaces-freight` label links same-Bindle Freight records by digest.
+`hobo.cd/replaces-build` label links same-Bindle build records by digest.
 Responses omit coordinates, signers, actor identities, and provider details.
 
 ## Tick loop
@@ -58,7 +58,7 @@ never overlapping, in this order (`CD_SERVICE_STEPS`):
 
 | # | Step | Port call |
 |---|---|---|
-| 1 | `sources` | `FreightSources.tick` (scheduled polls, webhook nudges) |
+| 1 | `sources` | `BuildSources.tick` (scheduled polls, webhook nudges) |
 | 2 | `inventory` | `CampInventory.tick` (lease/credential/claims conditions, automatic `NO_PLACE`) |
 | 3 | `pipelines` | `PipelineController.tick` (availability, auto-promotion) |
 | 4 | `promotions` | `PromotionService.tick` (in-flight sagas) |
@@ -68,7 +68,7 @@ never overlapping, in this order (`CD_SERVICE_STEPS`):
 | 8 | `failover` | `FailoverController.tick` |
 | 9 | `posture` | `PostureService.tick` |
 | 10 | `previews` | `PreviewEnvironments.expirePreviews` |
-| 11 | `retention` | `FreightLedger.retire(policy)` per `RetentionPolicyRecord`, at most once per `retentionIntervalMs` (default 1 h) |
+| 11 | `retention` | `BuildLedger.retire(policy)` per `RetentionPolicyRecord`, at most once per `retentionIntervalMs` (default 1 h) |
 
 The host makes no delivery decision: every step is the module's own "safe to
 repeat" tick, so a crash anywhere resumes by observation. Each tick first
@@ -112,8 +112,8 @@ deadline; what was still pending is reported as `drain-deadline-exceeded` in
 
 | Path | Value |
 |---|---|
-| `/v1/cd/pipelines/{name}` | graph: per node `edges`, `camps` (current Freight + Set per Camp), `available` Freight, and for placed nodes `placement`, `decisionId`, `qualified` |
-| `/v1/cd/freight/{id}` | Freight (id or alias) with a timeline across Camps: `recorded`, `promotion`, `qualified`, `approved`, `yanked`, `retired` |
+| `/v1/cd/pipelines/{name}` | graph: per node `edges`, `camps` (current build + Set per Camp), `available` builds, and for placed nodes `placement`, `decisionId`, `qualified` |
+| `/v1/cd/builds/{id}` | Builds (id or alias) with a timeline across Camps: `recorded`, `promotion`, `qualified`, `approved`, `yanked`, `retired` |
 | `/v1/cd/promotions?camp=&limit=` | promotions (limit 1–1000, default 100) |
 | `/v1/cd/camps?set=&taint=&condition=` | inventory; `taint` = `NO_PLACE`/`NO_RUN`/key; `condition` = `READY`, `READY=false`, … |
 | `/v1/cd/camps/{id}/status` | current Set, last reconcile observation, drift summary, inventory status |
@@ -219,8 +219,8 @@ best-effort; a broken exporter never affects the loop.
   (lease refusal, store error, realizer error) and follow the reconcile
   runbook. `hobo.cd.service.reconciler_restarts` climbs while this happens.
 - **503 with `step:sources`.** Discovery failed (registry/Git host
-  unreachable or credentials wrong). Promotions of existing Freight still run;
-  new Freight waits. See the sources runbook.
+  unreachable or credentials wrong). Promotions of existing builds still run;
+  a new build waits. See the sources runbook.
 - **`step:<other>` failing but ready.** Only store, leases and sources gate
   readiness; other steps retry every tick. A step reported as exceeding its
   deadline is skipped until its earlier call settles — look for a hung

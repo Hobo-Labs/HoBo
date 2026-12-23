@@ -1,4 +1,4 @@
-import { FreightOrigin } from "../_generated/cd_pb.js";
+import { BuildOrigin } from "../_generated/cd_pb.js";
 
 export const PIPELINE_REASON = Object.freeze({
 	invalid: "pipeline-invalid",
@@ -23,14 +23,14 @@ export const PIPELINE_REASON = Object.freeze({
 	unauthorized: "pipeline-action-unauthorized",
 	proposalOnly: "pipeline-proposal-only",
 	conflict: "pipeline-journal-conflict",
-	originFreightUnavailable: "pipeline-origin-freight-unavailable",
+	originBuildUnavailable: "pipeline-origin-build-unavailable",
 	promotionBlocked: "pipeline-promotion-blocked",
 } as const);
 
 export const PIPELINE_METRIC = Object.freeze({
 	applied: "hobo.cd.pipeline.applied",
 	refused: "hobo.cd.pipeline.refused",
-	freightAvailable: "hobo.cd.pipeline.freight_available",
+	buildAvailable: "hobo.cd.pipeline.build_available",
 	promotionRequested: "hobo.cd.pipeline.promotion_requested",
 	promotionRefused: "hobo.cd.pipeline.promotion_refused",
 	fanoutStarted: "hobo.cd.pipeline.fanout_started",
@@ -39,12 +39,12 @@ export const PIPELINE_METRIC = Object.freeze({
 	unreadable: "hobo.cd.pipeline.unreadable",
 } as const);
 
-export const ORIGIN_SOURCES: ReadonlyMap<string, FreightOrigin> = new Map([
-	["origin:manifest", FreightOrigin.MANIFEST],
-	["origin:attestation", FreightOrigin.ATTESTATION],
-	["origin:cdevent", FreightOrigin.CDEVENT],
-	["origin:hobo-ci", FreightOrigin.HOBO_CI],
-	["origin:local-build", FreightOrigin.LOCAL_BUILD],
+export const ORIGIN_SOURCES: ReadonlyMap<string, BuildOrigin> = new Map([
+	["origin:manifest", BuildOrigin.MANIFEST],
+	["origin:attestation", BuildOrigin.ATTESTATION],
+	["origin:cdevent", BuildOrigin.CDEVENT],
+	["origin:hobo-ci", BuildOrigin.HOBO_CI],
+	["origin:local-build", BuildOrigin.LOCAL_BUILD],
 ]);
 
 export const PROJECT_LABEL = "hobo.cd/project" as const;

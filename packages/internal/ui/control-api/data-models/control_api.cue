@@ -48,7 +48,7 @@ package control_api
 
 #CdCampCurrent: {
 	camp_id:     string & !=""
-	freight_id?: =~"^sha256:[0-9a-f]+$"
+	build_id?: =~"^sha256:[0-9a-f]+$"
 	set_id?:     string
 }
 
@@ -59,7 +59,7 @@ package control_api
 	placement?:            string
 	decision_id?:          string
 	qualified_camp_ids?:   [...string]
-	qualified_freight_id?: string
+	qualified_build_id?: string
 	camps:                 [...#CdCampCurrent]
 	json_available:        string
 }

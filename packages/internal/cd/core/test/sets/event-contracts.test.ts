@@ -82,13 +82,13 @@ describe("upcaster corpus for set.Created and delta.*", () => {
 		});
 		const v1 = resolvedFor("prod-aws", SHOP_V1);
 		const v2 = resolvedFor("prod-aws", SHOP_V2);
-		const freightId = `sha256:${"1".repeat(64)}`;
+		const buildId = `sha256:${"1".repeat(64)}`;
 		await desired.open(
 			create(DeltaRecordSchema, {
 				deltaId: "d1",
 				campId: "prod-aws",
 				intent: "up",
-				freightId,
+				buildId,
 				changes: diffResolvedSets(undefined, v1),
 			}),
 			ctxAt(T0),
@@ -98,7 +98,7 @@ describe("upcaster corpus for set.Created and delta.*", () => {
 				deltaId: "d1",
 				campId: "prod-aws",
 				intent: "up",
-				freightId,
+				buildId,
 				changes: diffResolvedSets(undefined, v1),
 			}),
 			ctxAt(T0),

@@ -3,8 +3,8 @@
 This example ships a policy change the same way you ship code (ADR-0182: D24, D25, I22, I23). The Rail `rail-eu-storage` gains a rule that
 denies public buckets.
 
-- **Rail Freight.** Approving the new Rail version on the Station creates
-  Freight with subject `RAIL`, discovered through the `HOBO_RAIL`
+- **Rail builds.** Approving the new Rail version on the Station creates
+  build with subject `RAIL`, discovered through the `HOBO_RAIL`
   subscription.
 - **`shadow` (INFORM).** The new Rail is bound as each Camp's *candidate*.
   The enforced Rail still makes every decision. The gate also evaluates the
@@ -27,7 +27,7 @@ denies public buckets.
 pnpm --filter @hobo/example-cd-policy-rollout test
 hobo cd pipeline apply --file examples/cd-policy-rollout/src/hobo.delivery.ts
 hobo cd compliance show <camp>
-hobo cd promote <rail-freight> --pipeline rail-eu-storage --node enforce
+hobo cd promote <rail-build> --pipeline rail-eu-storage --node enforce
 ```
 
 ## Runbook

@@ -47,7 +47,7 @@ async function record(name: (typeof SCENARIOS)[number]): Promise<Recording> {
 		name === "rolled-back" && call === 1
 			? VerificationVerdict.FAIL
 			: VerificationVerdict.PASS;
-	r.desired.promoted("prod-a", "freight-1");
+	r.desired.promoted("prod-a", "build-1");
 	const planned = await r.orchestrator.plan(
 		{
 			promotion: promotion({

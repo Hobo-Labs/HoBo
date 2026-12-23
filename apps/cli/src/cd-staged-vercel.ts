@@ -81,7 +81,7 @@ async function inspect(client: VercelClient, delivery: CdPrebuiltDelivery) {
 	if (
 		!isJsonObject(raw.meta) ||
 		raw.meta.hoboSha !== revision.sha ||
-		raw.meta.hoboFreight !== `hobo-cd-${revision.sha}` ||
+		raw.meta.hoboBuild !== `hobo-cd-${revision.sha}` ||
 		raw.meta.hoboCdBindingSha256 !== bindingDigest
 	)
 		refuse(
