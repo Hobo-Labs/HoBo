@@ -22,6 +22,7 @@ const makeHost = (create = createWebSocketWitHost) =>
 const digest = `sha256:${"a".repeat(64)}`;
 afterEach(() => {
 	vi.useRealTimers();
+	vi.resetModules();
 	vi.unstubAllGlobals();
 });
 function enableAsync() {

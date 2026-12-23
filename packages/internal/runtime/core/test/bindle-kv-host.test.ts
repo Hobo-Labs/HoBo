@@ -174,6 +174,7 @@ function onFakeClock() {
 
 afterEach(() => {
 	vi.useRealTimers();
+	vi.resetModules();
 });
 
 describe("provider-neutral asynchronous Bindle key-value scope", () => {

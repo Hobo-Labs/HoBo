@@ -1081,6 +1081,7 @@ describe("durable messaging WIT host boundary", () => {
 			releaseAuth();
 			releaseFactory();
 			vi.useRealTimers();
+			vi.resetModules();
 			vi.unstubAllGlobals();
 		}
 	});
