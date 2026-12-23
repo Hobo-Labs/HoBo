@@ -36,3 +36,7 @@ export {
 	campSecretNameFromBetterAuthRef,
 	wireBetterAuthSigningSecret,
 } from "./secrets.js";
+export {
+	planBetterAuthSqliteMigration,
+	readBetterAuthSqliteSchema,
+} from "./sqlite-migration.js";
