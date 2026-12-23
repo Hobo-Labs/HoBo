@@ -21,7 +21,7 @@ import { parseRoundTripReport } from "@hobo/manifest-round-trip";
 | `data-models/round_trip_report.cue` | The constraint set — the closed outcome vocabulary, non-emptiness, and a non-empty check list. |
 | `src/index.ts` | `parseRoundTripReport`, the parse boundary, which reads only own fields, plus the canonical form, built on null-prototype objects, and its digest. |
 | `contracts/pacts/selection-candidate-codec.pact.json` | The one boundary the decomposition actually cut, verified by replay. |
-| `test/` | Single-owner identity, upstream parity, the cross-manifest round trip, the `ResourceIntent` question, and the boundary's refusals. |
+| `test/` | Single-owner identity, upstream parity, the cross-manifest round trip, the `ResourceIntent` question, and the boundary's refusals, each naming the path it refused. |
 
 ## Why it does not depend on `@hobo/control-plane`
 

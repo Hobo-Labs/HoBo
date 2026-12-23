@@ -40,6 +40,7 @@ export type MachineRelease = Readonly<{
 	build: string;
 	fence: bigint;
 	write: boolean;
+	approved?: boolean;
 	signal: AbortSignal;
 }>;
 export type RecoveryDecision = "approved" | "pending" | "revoked";
@@ -87,7 +88,7 @@ export async function installMachine(
 	authority?: MachineAuthority,
 ) {
 	const target = machineTarget.parse(raw);
-	const { app, build, fence, owner, write, signal } = release;
+	const { app, build, fence, owner, write, approved = true, signal } = release;
 	const { root, service } = target;
 	const next = machinePointer(root, build, app);
 	const guard = async () => {
@@ -147,6 +148,8 @@ export async function installMachine(
 		let previous = await readState(statePath, owner);
 		if (BigInt(previous.fence) > fence)
 			throw new Error("Stale installation fence.");
+		if (!approved && previous.recovery === undefined)
+			throw new Error("Release is not approved.");
 		if (previous.recovery !== undefined) {
 			if (!write) return false;
 			const { active: serving, recovery } = previous;
@@ -154,7 +157,8 @@ export async function installMachine(
 				(!recovery || (await expected(recovery)) === "revoked") &&
 				service &&
 				serving &&
-				(serving.build === build || (await expected(serving)) === "approved") &&
+				((approved && serving.build === build) ||
+					(await expected(serving)) === "approved") &&
 				(await services.healthy(service.port, serving.build, signal)) &&
 				(await intact(root, serving).then(
 					() => true,
@@ -166,6 +170,7 @@ export async function installMachine(
 			}
 			previous = { ...previous, fence: String(fence), recovery: undefined };
 			await persist(previous);
+			if (!approved) throw new Error("Release is not approved.");
 		}
 		const active =
 			previous.active?.build === build && previous.active.entry === next.entry;

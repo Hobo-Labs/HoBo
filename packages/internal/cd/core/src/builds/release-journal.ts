@@ -31,6 +31,7 @@ import type {
 	Outcome,
 } from "../ports.js";
 import { body, decode, iso, principalName } from "./journal.js";
+import { journalPages } from "./journal-pages.js";
 import { buildIdentity } from "./manifest.js";
 import { refuse } from "./reasons.js";
 import { parseRelease, releaseId } from "./release.js";
@@ -169,9 +170,7 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 	let reading = Promise.resolve();
 
 	async function update() {
-		for await (const entry of store.readAll(
-			position === undefined ? { tenant } : { tenant, after: position },
-		)) {
+		for await (const entry of journalPages(store, tenant, position)) {
 			const { event } = entry;
 			if (event.tenant !== tenant)
 				throw new Error("Release projection received an unscoped event");
