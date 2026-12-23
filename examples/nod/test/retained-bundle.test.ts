@@ -36,6 +36,7 @@ import {
 	withStoreReader,
 	withStoreWriter,
 } from "../src/retained-store.mts";
+import { storeLocation } from "../src/store-location.mts";
 
 const revision = "a".repeat(40);
 const sha256 = (content: string) =>
@@ -508,4 +509,37 @@ it("checks the architecture, Compose version and image store of the host", async
 	await requireDigestPreservingStore(
 		host("", "", '[["driver-type","io.containerd.snapshotter.v1"]]'),
 	);
+});
+
+it("keeps the store on the owner’s hardware unless they choose external storage", async () => {
+	const ext4 = 0xef53;
+	const nfs = 0x6969;
+	const fuse = 0x65735546;
+	expect(await storeLocation({ home: root }, async () => ext4)).toBe(
+		join(root, "retained/nod"),
+	);
+	expect(
+		await storeLocation({ home: root, store: storeRoot }, async () => ext4),
+	).toBe(storeRoot);
+	for (const type of [nfs, fuse, 0]) {
+		await expect(
+			storeLocation({ store: storeRoot }, async () => type),
+		).rejects.toThrow(/--external-store/u);
+		expect(
+			await storeLocation(
+				{ store: storeRoot, external: true },
+				async () => type,
+			),
+		).toBe(storeRoot);
+	}
+	await expect(
+		storeLocation({ store: storeRoot }, async (path) =>
+			path.endsWith("blobs") ? nfs : ext4,
+		),
+	).rejects.toThrow(/--external-store/u);
+	for (const store of ["", "relative"])
+		await expect(storeLocation({ home: root, store })).rejects.toThrow(
+			/absolute path/u,
+		);
+	await expect(storeLocation({})).rejects.toThrow(/--home/u);
 });
