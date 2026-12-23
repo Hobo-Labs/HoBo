@@ -719,6 +719,9 @@ after a release, and pnpm applies the same wait to the other packages it resolve
   are not proposed, because the manifest is not what decides their version. Update the override or patch by
   hand. Add a package to `ignore` when you patch or override it, and remove it with the patch.
 
+The `vercel>@vercel/cli-support` override drops an optional package that only operating systems without a native
+Vercel CLI use. Keep it while those systems are unsupported.
+
 Some `overrides` exist only because a parent package pins a version with a known advisory and no parent release
 fixes it. Remove one as soon as its parent allows the fixed version:
 
@@ -926,7 +929,7 @@ Research pass, 2026-06-29: Bun has the fastest headline installer and is worth r
 Chosen stack:
 
 - Package manager: `pnpm@12.30.1` via `packageManager` and `pnpm-lock.yaml`.
-- Task runner/cache: `turbo@2.11.10` via `pnpm exec turbo`, pinned in both
+- Task runner/cache: `turbo@2.11.16` via `pnpm exec turbo`, pinned in both
   `package.json` and `mise.toml`.
 - Runtime for checks: Node >=24, matching `package.json` engines.
 - Bundler/dev server: none by default; add Vite only for runnable browser apps, not for docs/proof packages where it would add startup and dependency cost without serving a hot-reload UI.
