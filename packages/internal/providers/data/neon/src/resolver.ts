@@ -6,6 +6,7 @@ import {
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
+	type ResourceResolver,
 } from "@hobo/core";
 import { isJsonString } from "@hobo/core/json-value";
 import {
@@ -26,6 +27,7 @@ import {
 	type NeonClaimableDatabase,
 	type NeonClaimableDatabaseDriver,
 } from "./driver.js";
+import { neonProductRetiring } from "./errors.js";
 
 export function createNeonClaimableResolver(
 	options: ClaimableConfig & {
@@ -148,7 +150,10 @@ export function createNeonClaimableResolver(
 				);
 		return projected;
 	}
-	return claimableProvider(config, {
+	type Operations = Parameters<
+		typeof claimableProvider<Awaited<ReturnType<typeof input>>>
+	>[1];
+	const operations: Operations = {
 		parseSecretRef,
 		providerId: NEON_PROVIDER_ID,
 		productId: NEON_DEFINITION_ID,
@@ -170,5 +175,18 @@ export function createNeonClaimableResolver(
 				throw new Error("native endpoint changed");
 			return project(request, record, "adopt");
 		},
+	};
+	const recorded = claimableProvider(config, {
+		...operations,
+		observe: async (_request, initial) => initial,
 	});
+	const resolver = claimableProvider(config, operations);
+	return {
+		...resolver,
+		async reconcile(request, transport) {
+			if ((await recorded.read?.(request, transport)) === undefined)
+				throw neonProductRetiring();
+			return resolver.reconcile(request, transport);
+		},
+	} satisfies ResourceResolver;
 }
