@@ -98,11 +98,13 @@ describe("the declared product", () => {
 		expect(UPSTASH_RESOURCE_SEMANTICS.sponsorExposureMinorUnits).toBe(0);
 	});
 
-	it("dates every source it rests on", () => {
+	it("dates every source a human has read and dates no other", () => {
 		expect(UPSTASH_SOURCE_REFS.length).toBeGreaterThan(0);
 		for (const source of UPSTASH_SOURCE_REFS) {
 			expect(source.url).toMatch(/^https:\/\//u);
-			expect(source.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
+			if (source.verified)
+				expect(source.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
+			else expect(source.checkedAt).toBeUndefined();
 			expect(source.note.length).toBeGreaterThan(20);
 		}
 	});

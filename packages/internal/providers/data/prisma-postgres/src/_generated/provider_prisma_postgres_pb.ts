@@ -604,8 +604,6 @@ export type PrismaProvisionReceipt = Message<"hobo.provider.prisma_postgres.Pris
   expirySource: string;
 
   /**
-   * 24, per the published docs
-   *
    * @generated from field: int32 documented_ttl_hours = 13;
    */
   documentedTtlHours: number;
@@ -621,9 +619,6 @@ export type PrismaProvisionReceipt = Message<"hobo.provider.prisma_postgres.Pris
   adopted: boolean;
 
   /**
-   * Which output contract produced the record this receipt projects: there is
-   * no read-by-id API, so a receipt has to say where its facts came from.
-   *
    * @generated from field: hobo.provider.prisma_postgres.PrismaOutputMode output_mode = 16;
    */
   outputMode: PrismaOutputMode;
