@@ -8,9 +8,10 @@ import {
 	type MachineAuthority,
 	type RecoveryDecision,
 } from "../src/cd-machine.js";
-import { machineOwner, readState } from "../src/cd-machine-files.js";
+import { machineOwner, readState, sameFile } from "../src/cd-machine-files.js";
 import {
 	BUILD_HEADER,
+	LAUNCHD_QUIET_POLLS,
 	stopLaunchdJob,
 	systemServices,
 } from "../src/cd-machine-service.js";
@@ -490,14 +491,26 @@ it("signals each launchd process once and waits for it to exit", async () => {
 	const signal = "kill SIGTERM gui/501/shop";
 	const draining = Array.from({ length: 60 }, () => running);
 	expect(await stop([...draining, stopped])).toEqual([signal]);
-	const scheduled = "gui/501/shop = {\n\tstate = spawn scheduled\n}";
-	expect(await stop([scheduled, running, stopped])).toEqual([signal]);
+	const throttled = Array.from(
+		{ length: LAUNCHD_QUIET_POLLS - 1 },
+		() => stopped,
+	);
+	expect(await stop([...throttled, running, stopped])).toEqual([signal]);
 	expect(await stop([running, running, stopped], 1)).toEqual([signal, signal]);
 	expect(await stop([running, running.replace("42", "43"), stopped])).toEqual([
 		signal,
 		signal,
 	]);
 	await expect(stop([running])).rejects.toThrow("did not stop");
+});
+
+it("recognises a file opened on Windows, where one lookup may report a longer volume serial", () => {
+	const opened = { dev: 0x9abcdef0n, ino: 2n ** 60n };
+	const listed = { ...opened, dev: 0x123456789abcdef0n };
+	expect(sameFile(listed, opened, "win32")).toBe(true);
+	expect(sameFile({ ...listed, dev: 1n }, opened, "win32")).toBe(false);
+	expect(sameFile(listed, opened, "linux")).toBe(false);
+	expect(sameFile({ ...opened, ino: opened.ino + 1n }, opened)).toBe(false);
 });
 
 it("documents the build header that readiness checks read", async () => {

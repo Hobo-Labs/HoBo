@@ -13,6 +13,8 @@ export const BUILD_HEADER = "x-hobo-build";
 
 const run = promisify(execFile);
 
+export const LAUNCHD_QUIET_POLLS = 25;
+
 export async function stopLaunchdJob(
 	target: string,
 	launchctl: (args: string[]) => Promise<{ stdout: string }>,
@@ -20,15 +22,14 @@ export async function stopLaunchdJob(
 ) {
 	let signalled: string | undefined;
 	let signalFailure: unknown;
-	for (let attempt = 0; attempt <= 60; attempt++) {
+	let quiet = 0;
+	for (let attempt = 0; attempt < 90; attempt++) {
 		if (attempt) await pause();
 		const { stdout } = await launchctl(["print", target]);
 		const pid = /^\s*pid = (\d+)$/mu.exec(stdout)?.[1];
-		if (!pid) {
-			if (/^\s*state = spawn scheduled$/mu.test(stdout)) continue;
-			return;
-		}
-		if (pid === signalled) continue;
+		quiet = pid ? 0 : quiet + 1;
+		if (quiet === LAUNCHD_QUIET_POLLS) return;
+		if (!pid || pid === signalled) continue;
 		try {
 			await launchctl(["kill", "SIGTERM", target]);
 			signalled = pid;

@@ -796,7 +796,9 @@ If the previous build is no longer in `allowed`, the host clears the pointer
 and stops the service instead. If the grants file cannot be read or parsed,
 the next managed pass retries the recovery.
 Do not set `KeepAlive` in a launchd job, since launchd would start it again.
-A launchd job has 30 seconds to exit after a stop.
+Leave a launchd job's `ThrottleInterval` at 10 seconds or less. A stop waits
+about 12 seconds without a process, so that a delayed start is stopped too.
+The job has about 30 seconds to exit.
 An interrupted switch is recovered at the next managed pass. The application
 cannot supply service commands, credentials or destination paths.
 
