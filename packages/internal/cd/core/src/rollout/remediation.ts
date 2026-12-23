@@ -25,6 +25,7 @@ import {
 	isText,
 	sha256Hex,
 } from "../promotion/journal.js";
+import { PROMOTION_REASON } from "../promotion/reasons.js";
 import { createSupervisedReversal } from "./advisor.js";
 
 type Reversal = Parameters<typeof createSupervisedReversal>;
@@ -65,6 +66,7 @@ type Ports = {
 	desired: Pick<DesiredStateReader, "current" | "get" | "status">;
 	probe(campId: CampId, ctx: CdContext): Promise<Observation | undefined>;
 	journal: Pick<DurableEventStore, "commit" | "read">;
+	wait?(ms: number): Promise<void>;
 };
 type State = "reserved" | "accepted" | "verified" | "escalated";
 type Entry = Readonly<{
@@ -82,6 +84,13 @@ type Entry = Readonly<{
 	gate: string;
 }>;
 
+const HELD_RETRY_MS = 1_000;
+
+function sleep(ms: number) {
+	return new Promise<void>((resolve) => {
+		setTimeout(resolve, ms);
+	});
+}
 function hash<T>(value: T) {
 	return sha256Hex(canonicalJson(value));
 }
@@ -369,20 +378,43 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 						canonicalJson(reserved)
 					)
 						throw new RangeError("Missing remediation reservation");
-					const advice = await ports.advise(command);
-					const start = live();
-					if (
-						advice.action !== "reverse" ||
-						advice.evidence !== evidence ||
-						start.epoch !== first.epoch ||
-						start.now < first.now ||
-						start.now >= first.until
-					)
-						throw new RangeError("Remediation changed");
-					const outcome = await ports.promotions.rollback(request, {
-						...command,
-						principal: start.executor,
-					});
+					const dispatch = async (retry: boolean) => {
+						const advice = await ports.advise(command);
+						const at = live();
+						if (
+							advice.action !== "reverse" ||
+							advice.current !== proposal.current ||
+							advice.predecessor !== proposal.predecessor ||
+							(!retry && advice.evidence !== evidence) ||
+							at.epoch !== first.epoch ||
+							at.now < first.now ||
+							at.now >= first.until
+						)
+							throw new RangeError("Remediation changed");
+						return {
+							at,
+							outcome: await ports.promotions.rollback(request, {
+								...command,
+								principal: at.executor,
+							}),
+						};
+					};
+					let sent = await dispatch(false);
+					while (
+						!sent.outcome.ok &&
+						sent.outcome.reasons.some(
+							(r) => r.code === PROMOTION_REASON.campHeld,
+						)
+					) {
+						const { now } = live();
+						await (ports.wait ?? sleep)(
+							Math.min(HELD_RETRY_MS, first.until - now),
+						);
+						if (live().now <= now)
+							throw new RangeError("Stalled remediation clock");
+						sent = await dispatch(true);
+					}
+					const { at: start, outcome } = sent;
 					const end = live();
 					if (
 						!outcome.ok ||

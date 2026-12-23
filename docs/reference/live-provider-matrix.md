@@ -186,36 +186,27 @@ token.
 
 ## Traffic-routing staging cutover lane (`pnpm run staging:cutover`)
 
-The staging demo drives the Station control loop and progressive cutover.
-The verdict includes the routing facts, probe responses, and success rate.
-The default evidence directory is `.hobo/staging-cutover/`. Use
-`--evidence-dir` to choose a different location.
+The staging demo drives the Station control loop and progressive cutover at
+one stable checkout URL. One run sends a request each second while the budget
+moves traffic from the first host to the second, then lowers the cap and
+refuses requests before they are sent. It ends by restoring the first route.
+Prices and the budget are synthetic, and billed costs stay unknown.
 
-Run `pnpm staging:cutover --provider=simple --probes-per-step=41` for
-a loopback checkout rehearsal at one request per second. The report shows
-measured version counts and latency for the baseline and the 10%, 50% and
-100% stages. The local supervisor restricts targets to the two loopback
-checkout handlers and checkpoints routing state. Pricing and the ledger
-are synthetic and billed costs are unknown.
-
-Add `--fail-canary` to the loopback command to inject a failed readiness
-observation at 50% and verify that traffic returns to the incumbent within
-60 seconds. The report records where the fault was injected and how long
-the observed return took. The flag requires the loopback provider.
-
-The Vercel and Cloudflare lanes read their tokens from the owner store
-session (run HoBo MCP's `choose_secret_store` first), never from the
-environment. Their other gates are plain settings in the environment. A
-missing token or setting stops the run with exit 2; nothing is stubbed.
+Run `pnpm staging:cutover --probes-per-step=41` for a loopback rehearsal of
+more than 120 requests. Add `--fail-canary` to inject a failed readiness
+observation at 50% and verify that traffic returns to the first host within
+60 seconds. That flag requires the loopback provider.
 
 | Lane | Binding | Gate | Status |
 |---|---|---|---|
-| `--provider=simple` | Loopback backends + routing proxy | none | **Green** — archived run: 100% probe success across a budget-driven 10→50→100 swap |
-| `--provider=vercel` | Rolling Release canary between two mapped deployments | `owner://VERCEL_TOKEN`; settings `VERCEL_PROJECT`, `VERCEL_DEPLOYMENT_A/B`, `HOBO_STAGING_PROBE_URL` | Cred-gated; fails closed (exit 2) without the owner session or a setting |
-| `--provider=cloudflare` | LB pools + health checks on a staging zone | `owner://CLOUDFLARE_API_TOKEN`; settings `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_ACCOUNT_ID`, `HOBO_STAGING_BACKEND_A/B`, `HOBO_STAGING_PROBE_URL` | Cred-gated; fails closed (exit 2) without the owner session or a setting |
+| `--provider=simple` | Two loopback checkout handlers behind a routing proxy | none | **Green**, local evidence only |
+| `--provider=cloudflare` | One proxied load balancer with an AWS pool and a Worker pool | `--live`, `--checkout-state`, `--allowance-usd`, `owner://CLOUDFLARE_API_TOKEN` and the settings in the [operator guide](../../scripts/ops/README.md#shift-live-checkout-traffic) | Built, tested with fake transports. **Not run live** |
+| `--provider=vercel` | None | none | **Blocked**, exits 2. A rolling release reports `partial` until it completes, so it cannot hold the single-host route a run starts from and returns to |
 
-Success requires `reapplied` **and** zero failed probe samples; any probe
-failure exits non-zero and the archived evidence names the failing samples.
+A missing gate stops the run with exit 2 before the route changes. The run
+passes only when every check in its evidence passes, including zero failed
+requests. The result describes the requests in that run and is not an uptime
+guarantee. The evidence format and exit codes are in the operator guide.
 
 ## Managed PostgreSQL lanes
 
@@ -253,9 +244,30 @@ run can be cleaned up by hand. Mint the Google token just before the run, becaus
 one token has to outlast both creation and deletion. `managed-postgres-lane.test.ts` covers
 provisioning, interrupted creation and cleanup offline. **No archived run yet.**
 
+## Cloudflare restart gate
+
+`apps/cli/test/live-cloudflare-restart.test.ts` proves that one governed Cloudflare deployment survives a
+Yard restart. A policy pack allows only the run's own private Worker. The Yard then deploys that Worker,
+closes and reopens on the same SQLite journal, and has to report the same Worker, artifact digest and
+Cloudflare version without writing to Cloudflare again. The lane compares that with what Cloudflare
+serves, tears the Worker down from the journal and confirms it is gone.
+
+| Lane | Gate | Status |
+|---|---|---|
+| Governed Worker deployment across a Yard restart | `owner://CLOUDFLARE_API_TOKEN` in the owner's store session, `HOBO_CLOUDFLARE_RESTART_LIVE_ACCOUNT_ID` | **Not yet run.** Covered offline against a fake Cloudflare account by `cloudflare-restart-gate.test.ts` |
+
+Run it with `pnpm --filter @hobo/cli test:live live-cloudflare-restart`. The token needs Workers Scripts
+write access to that account. Unlike the lanes that skip, this one **fails** when the account or the token is
+missing, so a bare `test:live` fails too until both are there.
+
+Each run writes `.hobo/cloudflare-restart/<run>.json` with the policy decision, the deployment before and
+after the restart, the Cloudflare readback and the cleanup result. It holds no token or account ID. The
+lane prints the Worker name (`hobo-live-gate-*`) first, so a killed run can be cleaned up by hand, and
+keeps its journal when it could not confirm the deletion.
+
 ## HoBo.CD live lanes
 
-HoBo.CD has four credential- or availability-gated lanes. Each must skip with a visible reason when
+HoBo.CD has five credential- or availability-gated lanes. Each must skip with a visible reason when
 its environment is absent. Status is recorded here only when a lane has run.
 
 | Lane | Gate | Status |
@@ -263,7 +275,34 @@ its environment is absent. Status is recorded here only when a lane has run.
 | `@hobo/cd-kube-fleet` OCM and Karmada realizers against hubs in `kind` (`test/kind-lane.test.ts`) | `HOBO_KIND_OCM_*`, `HOBO_KIND_KARMADA_*` | Lane exists; skips naming the missing variable. No archived run yet |
 | Vercel delivery through a reconciler | Vercel credentials | Required by R16; not yet recorded |
 | Cloudflare delivery through a reconciler | Cloudflare credentials | Required by R16; not yet recorded |
+| GitOps publisher to Argo CD (`@hobo/cd-gitops`, composed by `hobo serve cd`) | A Git repository with HoBo's GitHub App, and an Argo CD instance | **Built, not run live**: `apps/cli/test/cd-gitops-camps.test.ts` drives a promotion to CONVERGED at the published commit over hand-written GitHub and Argo CD pacts. No production observation yet; the steps are in [CD.md](../../apps/cli/CD.md#observe-one-production-delivery) |
 | Prometheus-backed verification | A Prometheus HTTP API endpoint | Required by R16; not yet recorded |
+
+### Native service supervisors
+
+`apps/cli/test/live-machine-supervisor.test.ts` delivers three releases to a
+disposable service through the machine installer and the host's own supervisor.
+It covers installation, promotion, restart, revoked approvals, operator
+rollback and recovery from a failed health probe. It needs no credentials or
+enrollment, and it removes the service and its files afterwards. Without a
+usable supervisor the lane fails, because a skipped run proves nothing.
+`test:live` leaves it out, since it creates a service on the host. Run it
+from a checkout after `pnpm install` and `pnpm run build -- --filter @hobo/cli`:
+
+```sh
+pnpm --filter @hobo/cli exec vitest run --config vitest.native.config.ts
+```
+
+| Host | Session it needs | Recorded native run |
+|---|---|---|
+| Linux | A systemd user manager (`systemctl --user` answers) | 2026-12-23, systemd 255 in a private mount namespace, Node.js 22 and 24 |
+| macOS | A terminal in the logged-in user's GUI session, without `sudo` | None. Not yet supported |
+| Windows | An elevated terminal, to create and delete one service | None. Not yet supported |
+
+In a Linux container that runs as root without systemd, prefix the command with
+`bash apps/cli/test/support/systemd-user-manager.sh`. It starts a systemd user
+manager in its own mount namespace and stops it when the command ends. No CI
+lane runs this check.
 
 ## Credential delivery (who holds the token)
 
@@ -272,7 +311,7 @@ its environment is absent. Status is recorded here only when a lane has run.
 | Owner store session (`owner://VERCEL_TOKEN`, read through HoBo MCP's `choose_secret_store` session) | Vercel | Default; HoBo reads the token from the owner's store and never from the process environment. A plain `VERCEL_TOKEN` or `CLOUDFLARE_API_TOKEN` in the environment is dropped before composition (`deployEnvironment`); only an OpenSesame `osr_` surrogate is kept |
 | `@hobo/secrets-opensesame` — run under `opensesame dev --agent run`, hold an `osr_` surrogate | **Vercel** | **Real-lane verified, locally**: `test:real` against the real `opensesame`, the plugin's test build and a recording TLS upstream (needs `HOBO_OPENSESAME_KIT`, fails rather than skips; no public test-build asset). The composed `hobo` uses it with `HOBO_MCP_HANDSHAKE=opensesame` (relaunches itself under OpenSesame; refuses a placeholder with `OPENSESAME_PLACEHOLDERS_ONLY`), shown against the stand-in binary, and against the real `opensesame` without the plugin (placeholder refused, SIGTERM 143); surrogate delivery from the composed `hobo` not yet run |
 | Owner store session: `owner://<NAME>` through a `@hobo/cd-core` `CredentialResolver` | Azure DevOps live pipeline verification (`@hobo/ci-ado`, target `credentialRef`) | **Built, not run live**: offline against the Pact broker with an injected resolver; no environment fallback, and the `hobo-ci-ado live` binary refuses without an injected resolver. A live run needs the owner session |
-| `@hobo/secrets-opensesame` | AWS | **Refused** (`provider_not_brokered`): SigV4 signs in process from a live key, and OpenSesame's STS mint does not exist yet |
+| `@hobo/secrets-opensesame` — `createOpenSesameAwsCredentialResolver`, passed as `awsResolverRegistry`'s `resolveCredential` | AWS | **Built, not run live**: each resolution runs OpenSesame's `opensesame-credential-process` helper for a short-lived STS session, and `@hobo/cloud-aws` signs with it and sends its session token, shown offline with a fake helper against the DynamoDB pact. The `hobo` CLI does not select it. A live run needs an OpenSesame daemon with an AWS connection bound to an STS role. A surrogate binding for AWS is still refused (`provider_not_brokered`), because SigV4 signs in process |
 
 A proxied run whose plugin is missing or off exits 0 with a placeholder; the adapter reports that as `placeholders_only`, never as a pass.
 Verified means the adapter against the real OpenSesame binary on Linux — not against `api.vercel.com`.
