@@ -111,6 +111,7 @@ export interface ConsumedMessage<TBody = unknown> {
 	readonly headers: Readonly<Record<string, string>>;
 }
 
+// domain-view:
 export interface MessagingEvent {
 	readonly type:
 		| "messaging.TopicCreated"

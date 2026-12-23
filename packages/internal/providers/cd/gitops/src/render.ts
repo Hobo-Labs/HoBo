@@ -110,15 +110,6 @@ export function renderPublication(
 	const resolvedJson = cloneAsJson(resolved);
 	const setBody = canonicalJson(cloneAsJson(toJson(SetRecordSchema, set)));
 	const resolvedBody = canonicalJson(resolvedJson);
-	if (
-		Buffer.byteLength(setBody) + Buffer.byteLength(resolvedBody) >
-		MAX_SET_DOCUMENT_BYTES
-	) {
-		throw new GitopsError(
-			"gitops-set-too-large",
-			`Set ${set.setId} resolves to more than ${MAX_SET_DOCUMENT_BYTES} bytes`,
-		);
-	}
 	const labels = {
 		"app.kubernetes.io/managed-by": "hobo",
 		"hobo.dev/camp": k8sName("camp", set.campId).slice(0, 63),
@@ -219,6 +210,15 @@ export function renderPublication(
 			content: stableDocument(configMap),
 		},
 	];
+	if (
+		files.some(
+			({ content }) => Buffer.byteLength(content) > MAX_SET_DOCUMENT_BYTES,
+		)
+	)
+		throw new GitopsError(
+			"gitops-set-too-large",
+			`Set ${set.setId} renders to more than ${MAX_SET_DOCUMENT_BYTES} bytes`,
+		);
 	files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 	return { files, engineDocument: ref };
 }

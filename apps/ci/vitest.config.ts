@@ -6,6 +6,7 @@ export default defineConfig({
 		setupFiles: [
 			repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
 		],
+		isolate: false,
 		include: ["test/**/*.test.ts"],
 		exclude: [...configDefaults.exclude, "**/*.deep.test.ts"],
 	},

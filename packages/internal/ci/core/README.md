@@ -173,6 +173,12 @@ acknowledge an unrecorded delivery; GitHub delivery repair and monitoring must b
 operational, and operators should review these ceilings against expected load.
 These controls do not replace signature validation or GitHub-side access control.
 
+`claimWebhook` takes turns between installations that have due deliveries and
+returns each installation's deliveries in the order they were accepted. A large
+job matrix in one installation therefore cannot hold back another
+installation's deliveries. The turn is kept in memory. The first claim after a
+restart returns the oldest due delivery and the rotation continues from there.
+
 A verified in-progress assignment records the exact repository, job and attempt
 against its runner lease. It suppresses stale queued demand and cancels only an
 unlaunched duplicate reservation. Launched or ambiguous hosts retain their
@@ -1117,3 +1123,5 @@ leases through the SQLite store.
 ## Shared test fixtures
 
 The routing test and the budget-routing consumer contract import `foldBudgetSignals` from `@hobo/economics-broker`, a declared dependency, so turbo builds it first and impact selection sees the edge.
+
+The workspace backend test waits for a file its command creates on start before it closes the session.
