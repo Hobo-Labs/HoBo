@@ -88,7 +88,7 @@ const content = `
 ${applicationSummary}<div id="context" hidden></div>
 ${servicePanel}
 ${applicationPanel}<div class="grid">
-<section>
+<section id="planning">
 <h2>Plan a change</h2>
 <form id="plan">
 <div class="row"><label>Action<select id="action">
@@ -322,14 +322,14 @@ ${applicationClient}function clearObservation(){
  text("application","Deployment controls")
  for(const id of ["context","health","next","scope","history","audit","facts"])text(id,"")
  offered=undefined
- get("plan").hidden=get("change").hidden=false
+ get("planning").hidden=get("change").hidden=false
  for(const id of ["context","history","audit","restore","retry","restart","pause","resume","confirm"])get(id).hidden=true
  for(const id of ["id","approval","target","grant"])get(id).value=""
 }
 function onObservation(r){
  fact=r.fact
  offered=r.actions
- get("plan").hidden=get("change").hidden=offered?.length===0
+ get("planning").hidden=get("change").hidden=offered?.length===0
  for(const option of get("action").options)option.hidden=option.disabled=!can(option.value)
  deployment=path(r.scope)
  if(reported&&reported!==deployment)clearReport()

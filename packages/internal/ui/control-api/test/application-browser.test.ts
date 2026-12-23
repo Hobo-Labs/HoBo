@@ -383,7 +383,7 @@ it("asks the owner to confirm a reply and offers only attached changes", async (
 		const page = await open(390, 844);
 		await page.goto(removed.url);
 		await observed(page);
-		expect(await page.locator("#plan").isVisible()).toBe(false);
+		expect(await page.locator("#planning").isVisible()).toBe(false);
 		expect(await page.locator("#change").isVisible()).toBe(false);
 		removed.state.condition = "health-failed";
 		removed.state.probe++;
