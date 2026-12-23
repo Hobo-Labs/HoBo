@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -6,7 +7,6 @@ import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { repoScanFailures } from "../ci/repo-scan.mts";
 import { localHistory, staleBase } from "../ci/stale-base.mts";
-import { gitEnvironment } from "../lib/pins-git-core.ts";
 
 const SCAN = "test/fixture-paths-at-root.test.ts";
 const SOURCE = "apps/cli/src/source.ts";
@@ -27,7 +27,7 @@ describe("whole-tree tests on a merged tree", () => {
 		execFileSync(
 			"git",
 			["-c", "user.name=lane", "-c", "user.email=lane@localhost", ...args],
-			{ cwd: dir, encoding: "utf8", env: gitEnvironment() },
+			{ cwd: dir, encoding: "utf8" },
 		).trim();
 	const commit = (from: string, files: Readonly<Record<string, string>>) => {
 		if (from) git("checkout", "--quiet", "--detach", from);
