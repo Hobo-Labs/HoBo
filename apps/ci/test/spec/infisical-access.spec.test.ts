@@ -80,6 +80,20 @@ function fakeInfisical(
 				),
 			});
 		if (url.pathname === "/api/v1/projects" && method === "POST") {
+			if (body.slug !== undefined && body.slug.length < 5)
+				return Response.json(
+					{
+						message: [
+							{
+								code: "too_small",
+								message: "Slug field must be at least 5 lowercase characters",
+								path: ["slug"],
+							},
+						],
+						error: "ValidationFailure",
+					},
+					{ status: 422 },
+				);
 			const made = secretsProject("proj-made", body.projectName);
 			projects.push(made);
 			return Response.json({ project: made });
@@ -561,7 +575,6 @@ describe("SPEC R9: HoBo resolves its own project and environment", () => {
 			)?.body,
 		).toEqual({
 			projectName: "hobo",
-			slug: "hobo",
 			type: "secret-manager",
 			shouldCreateDefaultEnvs: true,
 		});
