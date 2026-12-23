@@ -138,9 +138,12 @@ export {
 export {
 	CapabilityDeniedError,
 	FatalError,
+	type InterruptedStep,
 	RetryableError,
 	RuntimeAuthoringError,
 	WorkflowFailure,
+	WorkflowInDoubt,
+	WorkflowRunClaimed,
 } from "./errors.js";
 export type { JsonBag, JsonObject, JsonValue } from "./json.js";
 export {
@@ -256,12 +259,15 @@ export {
 	createWorkflowEngine,
 	type DefineWorkflowInput,
 	defineWorkflow,
+	type InterruptedStepOutcome,
 	type RunStatus,
 	type WorkflowContext,
 	type WorkflowDefinition,
 	type WorkflowEngine,
 	type WorkflowEngineOptions,
 	type WorkflowRunHandle,
+	type WorkflowRunInspection,
+	type WorkflowRunState,
 	workflow,
 } from "./workflow.js";
 export {
@@ -272,3 +278,11 @@ export {
 	workflowRunId,
 	workflowSeed,
 } from "./workflow-identity.js";
+export {
+	createEventStoreRunIndex,
+	createWorkflowSweeper,
+	type WorkflowRunIndex,
+	type WorkflowSweepEvent,
+	type WorkflowSweeper,
+	type WorkflowSweeperOptions,
+} from "./workflow-sweep.js";

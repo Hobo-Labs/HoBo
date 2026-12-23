@@ -173,6 +173,12 @@ acknowledge an unrecorded delivery; GitHub delivery repair and monitoring must b
 operational, and operators should review these ceilings against expected load.
 These controls do not replace signature validation or GitHub-side access control.
 
+`claimWebhook` takes turns between installations that have due deliveries and
+returns each installation's deliveries in the order they were accepted. A large
+job matrix in one installation therefore cannot hold back another
+installation's deliveries. The turn is kept in memory. The first claim after a
+restart returns the oldest due delivery and the rotation continues from there.
+
 A verified in-progress assignment records the exact repository, job and attempt
 against its runner lease. It suppresses stale queued demand and cancels only an
 unlaunched duplicate reservation. Launched or ambiguous hosts retain their
@@ -356,9 +362,10 @@ Validation: `pnpm --filter @hobo/ci-core build`, `pnpm --filter @hobo/ci-core te
 
 ## Local development machines
 
-A relay slip can select an enrolled local box (`hobo-local-host`) for a workflow.
-Automatic dispatch requires a current slip. Operators can pin a runner for a run
-or in committed policy. [RUNNER-QUEUE.md](RUNNER-QUEUE.md).
+A `local` pin, for one run or in committed policy, makes the routing script
+(`scripts/ci/route-runner.mts`) select the local box label (`hobo-local-host`).
+In workflows, RelayRunner relays choose the runner for most jobs. See
+[RUNNER-QUEUE.md](RUNNER-QUEUE.md#workflow-runner-selection).
 
 `selectRunnerVerification` keeps that runner order and can select an opt-in
 local signoff only after all enabled runner tiers are known unavailable. It
@@ -369,8 +376,8 @@ In the HoBo checkout, after verifying the live policy as described in the
 [runbook](RUNNER-QUEUE.md#sign-off-without-an-actions-runner),
 `pnpm ci:attest fleet --local-signoff --policy-current` can apply that choice
 to a local run and publish its covered statuses with `gh-signoff`.
-The coordinator confirms an unpinned fleet slip against recent pickup evidence
-for its exact label; a failed queue read leaves availability unknown.
+Without a pin, the coordinator checks the fleet label against recent pickup
+evidence; a failed queue read leaves availability unknown.
 
 An account can offer its own development machine with `provider: "local"`,
 `backend: "gh-actions"`, `runsOn: "hobo-local-host"`, and `concurrency: 1`.

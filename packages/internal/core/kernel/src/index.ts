@@ -30,6 +30,12 @@ export {
 	sensitivityForField,
 	validateConfigFields,
 } from "./config-sensitivity.js";
+export type {
+	AuthMdConnectorAuth,
+	ConnectorAuth,
+	ConnectorDescriptor,
+	CredentialRefConnectorAuth,
+} from "./connector-descriptor.js";
 export type { Container } from "./container.js";
 export { createContainer } from "./container.js";
 export {
@@ -927,12 +933,16 @@ export type {
 	ResiliencySpec,
 	RetryCount,
 	RevokeResult,
+	RoutingArea,
+	RoutingCountry,
 	RoutingEndpoint,
+	RoutingGeography,
 	RoutingInstant,
 	RoutingMatch,
 	RoutingPlan,
 	RoutingPlanId,
 	RoutingRealization,
+	RoutingRegion,
 	RoutingRule,
 	RoutingService,
 	RoutingStatus,
@@ -956,6 +966,7 @@ export {
 	parseMinAvailabilitySpec,
 	parseResiliencySpec,
 	parseRevokeResult,
+	parseRoutingArea,
 	parseRoutingMatch,
 	parseRoutingPlan,
 	parseRoutingPlanId,

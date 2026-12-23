@@ -382,7 +382,7 @@ stateDiagram-v2
   s1 --> s4: start execution
 ```
 
-`resume` requires an existing `run.Started` and the original JSON-normalized input. Every `run.Started` must contain the input and a nonempty workflow name and seed; a record missing any of them, or carrying an unknown field, is refused. Workflow and agent names, run IDs and engine or replay seeds are `WorkflowName`, `WorkflowRunId` and `WorkflowSeed` brands; `workflowName`, `workflowRunId` and `workflowSeed` refuse an empty string, and `test/workflow-identity.type-tests.ts` checks that an unparsed one does not compile. Start, resume and replay adapters capture the definition's name, callback, tool bindings and capabilities before waiting, although the application callback and its external state remain trusted. Completed journaled steps are reused; a recorded `run.StepFailed` replays as failure without re-running the step. An external effect can repeat if the host crashes after the effect and before recording its completion. See the [workflow replay verification skill](../../../../.agents/skills/verify-workflow-replay/).
+`resume` requires an existing `run.Started` and the original JSON-normalized input. Every `run.Started` must contain the input and a nonempty workflow name and seed; a record missing any of them, or carrying an unknown field, is refused. Workflow and agent names, run IDs and engine or replay seeds are `WorkflowName`, `WorkflowRunId` and `WorkflowSeed` brands; `workflowName`, `workflowRunId` and `workflowSeed` refuse an empty string, and `test/workflow-identity.type-tests.ts` checks that an unparsed one does not compile. Start, resume and replay adapters capture the definition's name, callback, tool bindings and capabilities before waiting, although the application callback and its external state remain trusted. Completed journaled steps are reused; a recorded `run.StepFailed` replays as failure without re-running the step. If a host stops after a step is scheduled and before its outcome is recorded, `resume` repeats the step only when it was given an `idempotencyKey`; otherwise it refuses with `WorkflowInDoubt` (see [Execution claims and stopped runs](#execution-claims-and-stopped-runs)). See the [workflow replay verification skill](../../../../.agents/skills/verify-workflow-replay/).
 
 `replayRun` requires the recorded input, workflow name and seed and checks
 them. An explicitly supplied seed must match the recorded seed. Replay captures input, options, and callback references
@@ -671,10 +671,56 @@ New-format replay rejects missing, duplicate, or early completion evidence. A
 running host uses Node timers by
 default. Tests and other hosts can supply `clock` and `wait` to the workflow
 engine; the clock must report accurate nonnegative integer milliseconds and
-the waiter must eventually return. The host must arrange recovery and call
-`resume`: this engine does not automatically discover or wake stopped runs.
-Concurrent resumes through separate writers or processes require host-side
-fencing.
+the waiter must eventually return.
+
+### Execution claims and stopped runs
+
+One host executes a run at a time. The host records a claim in the run's journal
+and renews it while a step runs. Every journal write uses the store's
+expected-sequence compare-and-set, so a host that lost its claim fails its next
+write before starting another effect. `resume` refuses with `WorkflowRunClaimed`
+until the claim is released or its lease lapses. `leaseMs` sets the lease and
+defaults to five minutes. Hosts sharing a store need roughly synchronized clocks
+for a timely takeover; a wrong clock does not let two hosts start the same
+recorded effect.
+
+A step that was scheduled but has no recorded outcome may or may not have taken
+effect. Pass `{ idempotencyKey }` to `ctx.step` or `ctx.tool` when its
+destination deduplicates by key or the call only reads, and `resume` repeats the
+step under that key. For any other
+step `resume` throws `WorkflowInDoubt` with the step's index and name. Check the
+destination, then record what happened:
+
+```ts
+await engine.settle(runId, stepIndex, { kind: "completed", result });
+await engine.settle(runId, stepIndex, { kind: "failed", message });
+await engine.settle(runId, stepIndex, { kind: "not-applied" });
+```
+
+`not-applied` allows one more attempt. `completed` and `failed` also close any
+unfinished steps and sleeps nested in that step. `engine.inspect(runId)` reports whether a
+run is completed, failed, claimed, sleeping, in doubt or stopped.
+
+The engine does not wake stopped runs by itself. A host runs a sweeper, which
+resumes stopped runs and sleeping runs whose deadline has passed:
+
+```ts
+const sweeper = createWorkflowSweeper({
+  engine,
+  runs: createEventStoreRunIndex(store, { tenant }),
+  definitions: [orderWorkflow],
+  onEvent: (event) => log(event),
+});
+const stop = sweeper.start(30_000);
+```
+
+`store` is the `DurableEventStore` behind the engine. `onEvent` receives woken
+runs, failures, and each doubtful or unregistered run once. A sweep starts at
+most `wakesPerSweep` runs, 100 by default.
+
+Journals written before claims existed carry none, so a newer host sees their
+runs as stopped or in doubt. Stop every older host before starting a sweeper or
+settling a step.
 
 The sleep-completion model explores 12 distinct states. Its projection hides nine
 clock and other transitions that do not change the displayed state.
@@ -1392,6 +1438,13 @@ Retired task bodies are released. Keep ordered history across failover
 and the full deduplication horizon. Dimension retention for unique tasks
 and review unresolved dead letters regularly.
 
+`pnpm run bench:agent-load` replays seeded tenants, pull request bursts, alerts
+and faults through the dispatcher, budget and SQLite journal. Its short
+variant, `test/authoring/agent-load.test.ts`, checks starvation, spend and
+refusal before inference in CI. The
+[capacity guide](../../../../docs/ci/agent-capacity.md) covers options, sizing,
+shedding and alarms.
+
 ### Single-process budget and worker controls
 
 Construct one `createAgentBudget` pool per accounting window and inject
@@ -1649,3 +1702,5 @@ In `testRuntime`, advance virtual time explicitly. Due handlers run serially in
 deadline order within a run. Timers they create wait for the next advance.
 Replay compares emitted data, timer and hook records, and handler checkpoints.
 The virtual clock measures logical progress only.
+
+Tests of host work that finishes after its deadline wait until the call has started and then advance a fake clock past the deadline. Test files here share one module cache, so a test that imports a module under the fake clock calls `vi.resetModules()` once real timers are back.

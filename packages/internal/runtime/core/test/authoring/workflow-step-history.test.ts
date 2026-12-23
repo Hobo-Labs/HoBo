@@ -104,7 +104,7 @@ describe("workflow command history", () => {
 		const original = defineWorkflow({
 			name: "pending",
 			async run(ctx) {
-				await ctx.step("original", () => 1);
+				await ctx.step("original", () => 1, { idempotencyKey: "original" });
 			},
 		});
 		await expect(
@@ -168,10 +168,14 @@ describe("workflow command history", () => {
 		const wf = defineWorkflow({
 			name: "retry",
 			async run(ctx) {
-				return ctx.step("same", () => {
-					calls++;
-					return 1;
-				});
+				return ctx.step(
+					"same",
+					() => {
+						calls++;
+						return 1;
+					},
+					{ idempotencyKey: "same" },
+				);
 			},
 		});
 		await expect(engine.start(wf, null, { runId: "retry" })).rejects.toThrow(

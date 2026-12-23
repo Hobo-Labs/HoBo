@@ -273,6 +273,15 @@ Offering ids cover topology (`replica.multi-region`, `write.multi-writer`,
 facts (`pool.transaction`, `auth.password`, `auth.identity-token`,
 `tls.public-ca`).
 
+Offering resolution negotiates in two ways. `prefer` accepts fallbacks and any
+stability or fidelity, and takes the first provider that covers part of the
+request. `require` accepts only native offerings with `real` fidelity that are
+not `experimental`; a fallback-only, simulated, mocked or camp-only offering
+counts as missing. A `preview` offering satisfies `require`, but providers whose
+requested offerings are all `stable` resolve first. When nothing resolves,
+the remediation lists the qualifying providers for each feature or, if there
+are none, the providers that fall short and why.
+
 `ports/data-store-catalog.ts` adds evidence: `parseDataStoreCatalogEntry`
 refuses an asserted claim that names no dated vendor source, `unknown` is the
 only unsourced realization, and `dataStoreProfileOf` derives the resolver
