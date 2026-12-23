@@ -435,3 +435,45 @@ it.each([
 	},
 	60_000,
 );
+
+it("names who can check an unknown change when the owner did not run it", async () => {
+	const invitation = {
+		recipient: { kind: "user", id: "operator" },
+		role: "operator",
+		purpose: "restart",
+		actions: ["read", "deploy"],
+		expiresAtMs: Date.now() + 200_000,
+	} as const;
+	const owner = world.session("owner");
+	const operator = world.session("operator");
+	const offer = await owner({ intent: "preview", invitation });
+	if (offer.status !== "previewed") throw new Error(offer.status);
+	const { grantId } = offer;
+	await owner({ intent: "invite", invitation, grantId });
+	await operator({ intent: "accept", grantId });
+	const plan = await operator({
+		intent: "propose",
+		request: {
+			action: "restart",
+			target: "r1",
+			budgetMicros: 0,
+			expiresAtMs: Date.now() + 100_000,
+		},
+	});
+	if (plan.status !== "proposed") throw new Error(plan.status);
+	const { approval, operationId } = plan;
+	await owner({ intent: "approve", approval });
+	world.state.lostAfter = true;
+	expect(await operator({ intent: "execute", operationId })).toMatchObject({
+		status: "unknown",
+	});
+	world.state.lost = false;
+	const page = await open(1280, 900);
+	await page.goto(`${world.url}#${operationId}`);
+	await page.getByText("Result · unknown", { exact: true }).waitFor();
+	await press(page, "execute");
+	await page
+		.getByText("Only user operator can check this change again.")
+		.waitFor();
+	expect(world.executed).toEqual(["restart"]);
+});

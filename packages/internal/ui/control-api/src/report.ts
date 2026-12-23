@@ -34,6 +34,20 @@ function command(body: Input): Command | undefined {
 		return { intent, reportId };
 }
 
+async function scopeOf(run: Session) {
+	const seen = await run({ intent: "status" });
+	if (seen.status === "unavailable") throw new Error("Status is unavailable");
+	const { tenant, project, environment, resource } =
+		observation(seen)?.scope ?? {};
+	if (
+		isJsonString(tenant) &&
+		isJsonString(project) &&
+		isJsonString(environment) &&
+		isJsonString(resource)
+	)
+		return { tenant, project, environment, resource };
+}
+
 export async function reportOperation(
 	req: IncomingMessage,
 	mount: OperationsMount,
@@ -48,36 +62,30 @@ export async function reportOperation(
 		return { code: 409, body: { status: "refused", reason: "unsupported" } };
 	if (!(await ownsDeployment(run))) return denied;
 	const { application } = run;
-	const seen = await run({ intent: "status" });
-	if (seen.status === "unavailable") throw new Error("Status is unavailable");
-	const scope = observation(seen)?.scope;
+	const scope = await scopeOf(run);
 	if (!scope) return denied;
-	const { tenant, project, environment, resource } = scope;
-	if (
-		!isJsonString(tenant) ||
-		!isJsonString(project) ||
-		!isJsonString(environment) ||
-		!isJsonString(resource)
-	)
-		return denied;
 	let refused = false;
+	let failure: Error | undefined;
 	const session = {
-		scope: { tenant, project, environment, resource },
+		scope,
 		async authorize() {
-			const current = await mount.resolve(req);
-			const allowed =
-				current !== undefined &&
-				(await ownsDeployment(current)) &&
-				isDeepStrictEqual(
-					observation(await current({ intent: "status" }))?.scope,
-					scope,
-				);
-			refused = !allowed;
-			return allowed;
+			try {
+				const current = await mount.resolve(req);
+				const allowed =
+					current !== undefined &&
+					(await ownsDeployment(current)) &&
+					isDeepStrictEqual(await scopeOf(current), scope);
+				refused = !allowed;
+				return allowed;
+			} catch (cause) {
+				failure = new Error("Access could not be checked", { cause });
+				return false;
+			}
 		},
 	};
 	if (input.intent === "cancel") {
 		const erased = await reports.cancel(session, input.reportId);
+		if (failure) throw failure;
 		if (refused) return denied;
 		return erased ? { code: 200, body: { status: "erased" } } : missing;
 	}
@@ -86,9 +94,11 @@ export async function reportOperation(
 		report = await reports.read(session, input.reportId);
 	else {
 		const { history, latest } = await observeApplication(application);
-		if (!isDeepStrictEqual({ ...latest.scope }, session.scope)) return denied;
+		if (history === null) throw new Error("Alert history is unavailable");
+		if (!isDeepStrictEqual({ ...latest.scope }, scope)) return denied;
 		report = await reports.preview(session, [...(history ?? []), latest]);
 	}
+	if (failure) throw failure;
 	if (refused) return denied;
 	return report ? { code: 200, body: { status: "reported", report } } : missing;
 }

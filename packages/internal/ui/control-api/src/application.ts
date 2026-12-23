@@ -23,12 +23,13 @@ export type ApplicationView = ApplicationStatus & {
 
 export async function observeApplication(observer: ApplicationObserver) {
 	const signal = AbortSignal.timeout(observer.timeoutMs ?? 10_000);
-	const [latest, history] = await Promise.race([
-		Promise.all([
-			observer.observe(signal),
-			observer.history?.(signal).catch(() => null),
-		]),
-		once(signal, "abort").then(() => Promise.reject(signal.reason)),
+	const expired = once(signal, "abort").then(() =>
+		Promise.reject(signal.reason),
+	);
+	const [latest, history] = await Promise.all([
+		Promise.race([observer.observe(signal), expired]),
+		observer.history &&
+			Promise.race([observer.history(signal), expired]).catch(() => null),
 	]);
 	return { latest, history };
 }

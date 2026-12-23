@@ -313,7 +313,8 @@ deployment. Anything other than `true` returns nothing, the same answer as for a
 missing report. A report is erased 24 hours after its preview, when the process
 ends, or when a new preview replaces it. A process holds at most 1,024 reports.
 When it is full, a preview for another deployment throws and the held reports
-stay.
+stay. An observation later than the clock passed to `SupportReports` throws too,
+so use the clock of the observer.
 
 ## Read a project from a durable Yard
 

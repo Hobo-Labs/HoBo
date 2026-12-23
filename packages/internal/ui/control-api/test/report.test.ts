@@ -20,11 +20,20 @@ async function fixture({ onTestFinished }: TestContext) {
 		(await send("/v1/operations", { intent: "status" })).response.headers.get(
 			"x-hobo-support-report",
 		);
-	return { world, report, offered };
+	const status = async () =>
+		(await send("/v1/operations", { intent: "status" })).text.replaceAll(
+			"&quot;",
+			'"',
+		);
+	return { world, report, offered, status };
 }
 const denied = {
 	code: 403,
 	body: { status: "denied", reason: "resource_access" },
+};
+const unavailable = {
+	code: 503,
+	body: { status: "unavailable", reason: "refresh_before_retry" },
 };
 const missing = { code: 404, body: { status: "refused", reason: "report" } };
 
@@ -81,6 +90,33 @@ it("withholds a report when access ends while it is prepared", async (ctx) => {
 	expect(await report({ intent: "preview" })).toEqual(denied);
 });
 
+it("keeps a report whose access could not be checked and says so", async (ctx) => {
+	const { report, world } = await fixture(ctx);
+	const preview = await report({ intent: "preview" });
+	const { reportId } = preview.body.report;
+	for (const intent of ["read", "cancel"]) {
+		let resolved = 0;
+		world.state.onResolve = () => {
+			if (++resolved === 2) throw new Error("private session details");
+		};
+		expect(await report({ intent, reportId })).toEqual(unavailable);
+	}
+	world.state.onResolve = () => {};
+	expect(await report({ intent: "read", reportId })).toEqual(preview);
+});
+
+it("refuses a report without its alert history and still shows the status", async (ctx) => {
+	const { report, status, world } = await fixture(ctx);
+	world.state.stalled = true;
+	expect(await report({ intent: "preview" })).toEqual(unavailable);
+	const page = await status();
+	expect(page).toContain('"state":"running"');
+	expect(page).toContain('"alerts":null');
+	world.state.stalled = false;
+	world.state.history = undefined;
+	expect(await report({ intent: "preview" })).toEqual(unavailable);
+}, 15_000);
+
 it("refuses unreadable commands and hides why a report could not be prepared", async (ctx) => {
 	const { report, world } = await fixture(ctx);
 	for (const body of [
@@ -92,8 +128,5 @@ it("refuses unreadable commands and hides why a report could not be prepared", a
 	])
 		expect((await report(body)).code).toBe(400);
 	world.state.lost = true;
-	expect(await report({ intent: "preview" })).toEqual({
-		code: 503,
-		body: { status: "unavailable", reason: "refresh_before_retry" },
-	});
+	expect(await report({ intent: "preview" })).toEqual(unavailable);
 });

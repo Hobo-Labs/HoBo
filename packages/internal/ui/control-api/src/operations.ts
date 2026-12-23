@@ -61,7 +61,9 @@ export function observation(result: Awaited<ReturnType<Handler>>) {
 }
 
 export async function ownsDeployment(run: Handler) {
-	return (await run({ intent: "audit" })).status === "audited";
+	const { status } = await run({ intent: "audit" });
+	if (status === "unavailable") throw new Error("Access is unavailable");
+	return status === "audited";
 }
 
 async function overview(
@@ -193,7 +195,10 @@ export async function operationRoute(
 				});
 			if (project === 409)
 				return json(res, 409, { status: "refused", reason: "stale" });
-			if (run.application?.reports && (await ownsDeployment(run)))
+			if (
+				run.application?.reports &&
+				(await ownsDeployment(run).catch(() => false))
+			)
 				res.setHeader("x-hobo-support-report", "available");
 			if (run.stack) res.setHeader("x-hobo-application-stack", "available");
 			res.writeHead(200, {

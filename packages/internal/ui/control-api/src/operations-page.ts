@@ -199,6 +199,7 @@ async function send(body,done,endpoint="/v1/operations") {
  if(busy)return
  busy=true
  const focused=document.activeElement
+ const rechecked=checking&&body.intent==="execute"?approval?.plan:undefined
  const reading=body.intent==="diagnose"||body.intent==="status"
  message(reading?"Refreshing deployment…":body.intent==="execute"?(checking?"Checking the result…":"Running change. Awaiting verification…"):"Checking request…")
  if(body.intent==="execute"&&!checking)text("phase","Running change. Waiting for a verified result.")
@@ -221,7 +222,7 @@ async function send(body,done,endpoint="/v1/operations") {
   }
   if(reply.status===404)clearReport()
   const error=await reply.json()
-  message(alerts[error.reason]||"Request refused.",true)
+  message(rechecked&&reply.status===403?"Only "+rechecked.executor.kind+" "+rechecked.executor.id+" can check this change again.":alerts[error.reason]||"Request refused.",true)
   return reply.status
  }
  if(reading){

@@ -45,6 +45,8 @@ export async function openApplicationWorld() {
 		lostAfter: false,
 		user: "owner",
 		onObserve: () => {},
+		onResolve: () => {},
+		stalled: false,
 	};
 	const effect = (after: DeploymentFact["condition"]) => ({
 		maximumCostMicros: async () => 0,
@@ -87,9 +89,11 @@ export async function openApplicationWorld() {
 	};
 	const application = {
 		clock: { now: () => new Date().toISOString() },
+		timeoutMs: 2000,
 		reports: new SupportReports(),
 		async history() {
-			const { history } = state;
+			const { history, stalled } = state;
+			if (stalled) return new Promise<never>(() => {});
 			if (!history) throw new Error("private history details");
 			const latest = await this.observe();
 			return history.map((change, index) => ({
@@ -146,7 +150,12 @@ export async function openApplicationWorld() {
 		});
 	const server = await createControlApiServer({
 		hoboHome,
-		operations: { resolve: async () => session() },
+		operations: {
+			resolve: async () => {
+				state.onResolve();
+				return session();
+			},
+		},
 	});
 	return {
 		state,

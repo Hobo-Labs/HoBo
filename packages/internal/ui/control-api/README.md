@@ -249,7 +249,8 @@ not run the change again.
 **Plan restart** needs a `restart` effect on the SDK host. A restart runs once
 and is refused for five minutes after the previous one started. If the host
 does not answer afterwards, the result is unknown and the button becomes
-**Check again**, which only reads.
+**Check again**, which only reads. Only the executor named in the plan can
+check it.
 
 Add `history(signal)` to the `ApplicationObserver` to show alerts. Return the
 earlier observations of the same deployment, back to the start of each active
@@ -259,7 +260,8 @@ unavailable and never clears an alert. Nothing is sent to anyone.
 
 Add `reports`, one `SupportReports` from `@hobo/management/operations`, to let
 the owner preview, download and erase a redacted report. Keep the same instance
-for every request, because reports live in its memory. The page and
+for every request, because reports live in its memory, and give it the clock of
+the observer. A preview is refused while alert history is unavailable. The page and
 `POST /v1/operations/report` offer them only to a session whose SDK `audit`
 succeeds, which is the owner. Access is checked again before each reply.
 
