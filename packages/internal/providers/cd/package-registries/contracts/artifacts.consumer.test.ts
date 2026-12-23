@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
 	ArtifactRefSchema,
-	FreightManifestRecordSchema,
+	BuildManifestRecordSchema,
 } from "@hobo/cd-core";
 import {
 	createArtifactStore,
@@ -73,7 +73,7 @@ describe("artifact verifier → registries (artifacts.registries.pact.json)", ()
 			http: pact.http,
 		});
 		const outcome = await verifier.verify(
-			create(FreightManifestRecordSchema, {
+			create(BuildManifestRecordSchema, {
 				artifacts: [
 					ref("api-image", "oci", `ghcr.io/acme/api:1.2.3@${oci}`, oci),
 					ref("npm", "npm", "pkg:npm/%40acme/api@1.2.3"),
