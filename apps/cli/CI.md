@@ -610,7 +610,13 @@ hobo ci activity --run 123456789
 hobo ci activity --run 123456789/2 --repo owner/name --json
 ```
 
-`hobo ci activity` lists each routed job from the relay's journal.
+`hobo ci activity` lists each routing decision in the relay's journal. A decision is
+one of three kinds, `mode` in the JSON: `relay`, a relay job's
+answer, which no relay host records yet;
+`lease`, the offer a job's lease took, with its `leaseId`; and `provider`, the
+provider the account's priority picked for a route request. The hosted relay
+keeps 24 hours of decisions, at most 1,000 per account, and can lose them. A job
+the relay refused has no lease, so no decision is recorded for it.
 The `--run` option lists one run, or one attempt of it, and adds a receipt to each decision. It
 only reads: the journal, the attempt's stored jobs, and the account's leases. The
 credential needs the `policy:read` scope. The JSON result holds the same facts in
@@ -618,7 +624,7 @@ credential needs the `policy:read` scope. The JSON result holds the same facts i
 
 | Field | Text line | Meaning |
 | --- | --- | --- |
-| `decision` | first lines | The runner that won, or the refusal, and every step passed over |
+| `decision` | first lines | The runner that won, or the refusal, its lease, and everything passed over |
 | `run` | `run` | The job that ran on the chosen runner, its wait and its run time |
 | `reservation` | `reservation` | Minutes and money held for it. Never a charge |
 | `estimate` | `list-price estimate` | Run time at the list price, marked `vendor-list` or `modeled` |
@@ -635,8 +641,11 @@ gives the matching rules.
 
 ### Where the order is used
 
-No relay endpoint or route job walks a runner order yet: this command is how
-an order is checked before it is committed.
+No relay endpoint or route job walks a runner order yet: `hobo ci route` is how
+an order is checked before it is committed. A lease goes by price and budget
+among the account's offers, and `POST /ci/providers/route` by the account's
+provider priority. Neither reads `runnerOrder`, and each recorded decision says
+so.
 
 ## Vercel reference
 
