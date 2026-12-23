@@ -37,10 +37,11 @@ Node built-in.
 `test/setup/install-sqlite-provider.ts`, which `vitest.config.ts` finds through
 `repoPath` from `@hobo/repo-root`.
 
-`pnpm run test:contract:consumer` drives `SqliteJournal` through the append,
-`OPTIMISTIC_SEQUENCE_CONFLICT` and `STALE_FENCE` cases of
-`contracts/journal-boundary.pact.json`. No test replays that pact file against the
-journal, so the package has no `test:contract:provider` script.
+`pnpm run test:contract:provider` replays every interaction of
+`contracts/journal-boundary.pact.json` against `SqliteJournal` on an in-memory
+SQLite database: a committed append, `OPTIMISTIC_SEQUENCE_CONFLICT` and
+`STALE_FENCE`. Each interaction starts from its recorded `providerState`; an
+interaction whose state the test cannot set up fails.
 
 ## Architecture rules
 
