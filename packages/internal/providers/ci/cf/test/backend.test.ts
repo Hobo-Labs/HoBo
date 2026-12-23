@@ -25,6 +25,16 @@ function directory() {
 	directories.push(path);
 	return path;
 }
+function neverFinishing() {
+	const running = Promise.withResolvers<void>();
+	const context: CiContext = {
+		runner: () => {
+			running.resolve();
+			return new Promise<CiRunnerResult>(() => {});
+		},
+	};
+	return { context, started: running.promise };
+}
 function pipeline(
 	steps = [
 		{
@@ -398,13 +408,14 @@ describe("Cloudflare native CI backend", () => {
 	it("waits for termination acknowledgment on cancellation", async () => {
 		let stopped = false;
 		let release: () => void = () => {};
-		const pending = new Promise<CiRunnerResult>(() => {});
-		const context: CiContext = { runner: () => pending };
+		const { context, started } = neverFinishing();
+		const terminating = Promise.withResolvers<void>();
 		const backend = createCloudflareBackend({
 			context,
 			verifyShutdown: async () => stopped,
 			terminate: () =>
 				new Promise<void>((resolvePromise) => {
+					terminating.resolve();
 					release = () => {
 						stopped = true;
 						resolvePromise();
@@ -417,17 +428,22 @@ describe("Cloudflare native CI backend", () => {
 			pipeline([{ id: "wait", argv: ["sleep", "60"], cwd: ".", env: {} }], []),
 			{ signal: controller.signal },
 		);
-		await new Promise((resolvePromise) => setTimeout(resolvePromise, 10));
+		let reported = false;
+		void result.then(() => {
+			reported = true;
+		});
+		await started;
 		controller.abort();
-		await new Promise((resolvePromise) => setTimeout(resolvePromise, 10));
-		expect(stopped).toBe(false);
+		await terminating.promise;
+		await new Promise((resolvePromise) => setImmediate(resolvePromise));
+		expect(reported).toBe(false);
 		release();
 		expect((await result).status).toBe("cancelled");
 		expect(stopped).toBe(true);
 	});
 	it("does not treat a termination request alone as stopped work", async () => {
 		let requested = false;
-		const context: CiContext = { runner: () => new Promise(() => {}) };
+		const { context, started } = neverFinishing();
 		const controller = new AbortController();
 		const result = executePipeline(
 			createCloudflareBackend({
@@ -439,13 +455,13 @@ describe("Cloudflare native CI backend", () => {
 			pipeline([{ id: "wait", argv: ["sleep", "60"], cwd: ".", env: {} }], []),
 			{ signal: controller.signal },
 		);
-		await new Promise((resolvePromise) => setTimeout(resolvePromise, 10));
+		await started;
 		controller.abort();
 		expect((await result).status).toBe("uncertain");
 		expect(requested).toBe(true);
 	});
 	it("reports uncertain shutdown if Workflow termination fails", async () => {
-		const context: CiContext = { runner: () => new Promise(() => {}) };
+		const { context, started } = neverFinishing();
 		const controller = new AbortController();
 		const result = executePipeline(
 			createCloudflareBackend({
@@ -457,7 +473,7 @@ describe("Cloudflare native CI backend", () => {
 			pipeline([{ id: "wait", argv: ["sleep", "60"], cwd: ".", env: {} }], []),
 			{ signal: controller.signal },
 		);
-		await new Promise((resolvePromise) => setTimeout(resolvePromise, 10));
+		await started;
 		controller.abort();
 		expect((await result).status).toBe("uncertain");
 	});

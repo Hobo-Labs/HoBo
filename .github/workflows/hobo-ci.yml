@@ -402,6 +402,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: read
+      checks: read
       contents: read
     outputs:
       retry: ${{ steps.classify.outputs.retry }}
