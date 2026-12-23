@@ -31,6 +31,10 @@ The default limits are 512 MiB downloaded, 1 GiB expanded, 64 MiB per file,
 reader rejects a path, a link or a limit violation, correct the distribution
 upstream and publish a new immutable artifact.
 
+A tar is also refused when a PAX record is malformed or when a member named as
+a directory (`assets/`) carries a body, because tar programs disagree on how to
+read what follows.
+
 ## Layout
 
 Each subpath export is one module with its own `README.md` (architecture,
