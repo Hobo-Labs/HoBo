@@ -18,6 +18,7 @@ on:
           - relay-typecheck
           - state-machine-verification
           - cd-mutation
+          - deep-tests
           - release-realize
           - release-oci-live
           - release-pages-browser-wit-smoke

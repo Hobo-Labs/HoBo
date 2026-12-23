@@ -1466,6 +1466,24 @@ test("Effect diagnostics follow workspace dependencies and root configs", () => 
 	}
 });
 
+test("oracle laws and the sources they cover select lint:oracles in CI", () => {
+	const selectsOracleLint = (file: string) =>
+		selectRelevantChecks({
+			files: [file],
+			base: "origin/main",
+			promotion: true,
+		}).checks.some((check) => check.args.join(" ") === "run lint:oracles");
+	for (const file of [
+		"packages/internal/economics/dispatcher/src/quoted-dispatch.ts",
+		"packages/internal/ci/core/test/routing.oracle.test.ts",
+		"eslint.oracle.config.mjs",
+	])
+		assert.ok(selectsOracleLint(file), file);
+	assert.ok(
+		!selectsOracleLint("packages/internal/economics/pricing/src/index.ts"),
+	);
+});
+
 const isPackageBoundaries = (check: Check) =>
 	check.command === "pnpm" &&
 	check.args[0] === "run" &&

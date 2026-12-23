@@ -290,6 +290,60 @@ export async function activeMergeGroups(): Promise<number | undefined> {
 	}
 }
 
+const ACTIVE_RUN_LIMIT = 40;
+
+export async function activeJobs(): Promise<number | undefined> {
+	const {
+		GITHUB_TOKEN: token,
+		GITHUB_API_URL: api,
+		GITHUB_REPOSITORY: repository,
+	} = process.env;
+	if (!token || !api || !repository) return undefined;
+	const read = async <T,>(path: string): Promise<T> => {
+		const response = await fetch(
+			`${api}/repos/${repository}/actions/runs${path}`,
+			{
+				headers: {
+					accept: "application/vnd.github+json",
+					authorization: `Bearer ${token}`,
+				},
+				signal: AbortSignal.timeout(5000),
+			},
+		);
+		if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+		return (await response.json()) as T;
+	};
+	try {
+		const pages = await Promise.all(
+			["queued", "in_progress"].map((status) =>
+				read<{ total_count: number; workflow_runs: { id: number }[] }>(
+					`?status=${status}&per_page=${ACTIVE_RUN_LIMIT}`,
+				),
+			),
+		);
+		if (pages.some((page) => page.total_count > page.workflow_runs.length))
+			return undefined;
+		const runs = new Set(
+			pages.flatMap((page) => page.workflow_runs.map((run) => run.id)),
+		);
+		if (runs.size > ACTIVE_RUN_LIMIT) return undefined;
+		const jobs = await Promise.all(
+			[...runs].map((id) =>
+				read<{ total_count: number; jobs: { status: string }[] }>(
+					`/${id}/jobs?per_page=100`,
+				),
+			),
+		);
+		if (jobs.some((page) => page.total_count > page.jobs.length))
+			return undefined;
+		return jobs
+			.flatMap((page) => page.jobs)
+			.filter((job) => job.status !== "completed").length;
+	} catch {
+		return undefined;
+	}
+}
+
 async function distribute(): Promise<void> {
 	const { event, base } = verificationContext();
 	if (process.env.PROVEN_LANE_CHECKPOINT || !process.env.GITHUB_OUTPUT) return;
@@ -314,7 +368,11 @@ async function distribute(): Promise<void> {
 				event === "pull_request" ? activeMergeGroups() : 0,
 			])
 		: [undefined, 0];
-	const yields = yieldsToMergeGroups(event, mergeGroups);
+	const jobs = mergeGroups ? await activeJobs() : undefined;
+	const yields = yieldsToMergeGroups(event, mergeGroups, {
+		activeJobs: jobs,
+		groups: planned.length,
+	});
 	const groups =
 		!yields && keepsSplit(shared, planned, workerEvidence, queued)
 			? planned
@@ -327,7 +385,7 @@ async function distribute(): Promise<void> {
 			partQueueSeconds(queued ?? 0),
 		);
 		console.log(
-			`Fabric distribution forecast: ${planned.length} runners, planner queue=${queued ?? "unknown"}s local=${estimate.local}s distributed=${estimate.distributed}s including queue, setup and reporting; merge groups queued or running=${mergeGroups ?? "unknown"}; ${groups.length ? "splitting" : yields ? "running on this runner to leave runners for merge groups" : "running on this runner"}`,
+			`Fabric distribution forecast: ${planned.length} runners, planner queue=${queued ?? "unknown"}s local=${estimate.local}s distributed=${estimate.distributed}s including queue, setup and reporting; merge groups queued or running=${mergeGroups ?? "unknown"}, jobs queued or running=${mergeGroups ? (jobs ?? "unknown") : "not read"}; ${groups.length ? "splitting" : yields ? "running on this runner to leave runners for merge groups" : "running on this runner"}`,
 		);
 	}
 	if (workerEvidence && groups.length)

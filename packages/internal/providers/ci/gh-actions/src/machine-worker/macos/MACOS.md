@@ -19,7 +19,7 @@ A job that runs in a VM is a Linux job, so the advert carries the VM's labels, n
 
 ## The runner program
 
-Host jobs run the official `actions/runner` macOS archive at the version the Linux path pins (`RUNNER_VERSION`). Each archive has its SHA-256 written in `runner.ts`, taken from the [v2.338.2 release notes](https://github.com/actions/runner/releases/tag/v2.338.2) on 2026-11-17; the same notes give the Linux checksums `bootstrap.ts` already pins. The archive is downloaded once, checked before every job, unpacked fresh for each job and removed after it. A download that does not match its checksum is refused before anything unpacks it. A version bump is a commit.
+Host jobs run the official `actions/runner` macOS archive at the version the Linux path pins (`RUNNER_VERSION`). Each archive has its SHA-256 written in `runner.ts`, computed from the archives of the [v2.339.1 release](https://github.com/actions/runner/releases/tag/v2.339.1) on 2026-12-23, like the Linux checksums in `bootstrap.ts`. A version bump changes all four. The archive is downloaded once, checked before every job, unpacked fresh for each job and removed after it. A download that does not match its checksum is refused before anything unpacks it. A version bump is a commit.
 
 A host job gets only the runner's environment allow-list and its one-job configuration in `ACTIONS_RUNNER_INPUT_JITCONFIG`; the CLI's GitHub token never reaches it.
 
