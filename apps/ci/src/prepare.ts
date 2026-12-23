@@ -169,6 +169,10 @@ export function showOwnerPage(options: {
 
 /** Open a URL with only the desktop environment needed by the platform opener. */
 export function openInBrowser(url: string): void {
+	void launchBrowser(url);
+}
+
+export function launchBrowser(url: string): Promise<boolean> {
 	const page = new URL(url);
 	if (page.protocol !== "https:" && page.protocol !== "http:")
 		throw new Error(
@@ -181,21 +185,29 @@ export function openInBrowser(url: string): void {
 			: process.platform === "win32"
 				? "explorer"
 				: "xdg-open";
-	try {
-		const child = spawn(
-			command,
-			[page.protocol === "https:" ? `https://${address}` : `http://${address}`],
-			{
-				stdio: "ignore",
-				detached: true,
-				env: browserEnvironment(process.env),
-			},
-		);
-		child.on("error", () => undefined);
-		child.unref();
-	} catch {
-		// The URL is printed as well; opening it is a convenience.
-	}
+	return new Promise((resolve) => {
+		try {
+			const child = spawn(
+				command,
+				[
+					page.protocol === "https:"
+						? `https://${address}`
+						: `http://${address}`,
+				],
+				{
+					stdio: "ignore",
+					detached: true,
+					env: browserEnvironment(process.env),
+				},
+			);
+			child.on("error", () => resolve(false));
+			if (process.platform === "win32") child.on("spawn", () => resolve(true));
+			else child.on("exit", (code) => resolve(code === 0));
+			child.unref();
+		} catch {
+			resolve(false);
+		}
+	});
 }
 
 /** The CI runner's own OIDC request variables, and nothing else. */

@@ -16,7 +16,7 @@ import { repoPath, repoRoot } from "@hobo/repo-root";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
-import { openInBrowser } from "../src/prepare.js";
+import { launchBrowser, openInBrowser } from "../src/prepare.js";
 
 import {
 	browserEnvironment,
@@ -224,6 +224,28 @@ describe("secret custody", () => {
 			}
 		},
 		60_000,
+	);
+
+	it.skipIf(process.platform !== "linux").each([
+		{ launcher: "exits 0", script: "exit 0", opened: true },
+		{ launcher: "exits 3", script: "exit 3", opened: false },
+		{ launcher: "is missing", script: undefined, opened: false },
+	])(
+		"reports $opened when the launcher $launcher",
+		async ({ script, opened }) => {
+			const work = mkdtempSync(path.join(tmpdir(), "hobo-browser-exit-"));
+			if (script !== undefined)
+				writeFileSync(path.join(work, "xdg-open"), `#!/bin/sh\n${script}\n`, {
+					mode: 0o755,
+				});
+			vi.stubEnv("PATH", work);
+			try {
+				expect(await launchBrowser("http://127.0.0.1:1/")).toBe(opened);
+			} finally {
+				vi.unstubAllEnvs();
+				rmSync(work, { recursive: true, force: true });
+			}
+		},
 	);
 
 	it("no lifecycle source reads a secret from the environment", () => {

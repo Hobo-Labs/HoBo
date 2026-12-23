@@ -230,6 +230,7 @@ export {
 } from "./parsed-values.js";
 export {
 	canReachOwner,
+	launchBrowser,
 	loadDeployCredentials,
 	OWNER_PAGE_LINE_PREFIX,
 	openInBrowser,
