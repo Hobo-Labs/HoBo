@@ -1,6 +1,4 @@
-import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { MoneySchema } from "../src/_generated/pricing_pb.js";
 import { quoteScenario } from "../src/quote.js";
 import {
 	fixtureProviderPort,
@@ -51,20 +49,27 @@ describe("section 13 extended coverage", () => {
 		const result = await runBillingSync({
 			syncAt: "2026-02-01T12:00:00Z",
 			periodStart: "2026-01-01T00:00:00Z",
-			periodEnd: "2026-01-31T23:59:59Z",
+			periodEnd: "2026-02-01T00:00:00Z",
 			reservationId: "reservation-reconcile",
 			eventId: "evt-reconcile",
-			quotedIncrementalBilled: create(MoneySchema, {
-				decimal: "1",
+			quote: {
 				currency: "USD",
-			}),
+				minorDigits: 2,
+				window: {
+					start: "2026-01-01T00:00:00Z",
+					end: "2026-02-01T00:00:00Z",
+				},
+				resources: [{ resource: "usage", amount: "1", stoppedAmount: "0" }],
+			},
 			port: fixtureProviderPort([
 				{
 					providerChargeId: "prov-1",
 					agreementId: "agreement-a",
 					chargeId: "usage",
+					billingPeriodStart: "2026-01-01T00:00:00Z",
+					billingPeriodEnd: "2026-02-01T00:00:00Z",
 					chargePeriodStart: "2026-01-01T00:00:00Z",
-					chargePeriodEnd: "2026-01-31T23:59:59Z",
+					chargePeriodEnd: "2026-02-01T00:00:00Z",
 					billedCostDecimal: "1",
 					currency: "USD",
 					category: "usage",
@@ -76,9 +81,7 @@ describe("section 13 extended coverage", () => {
 		});
 		expect("code" in result).toBe(false);
 		if ("code" in result) return;
-		expect(
-			result.snapshot.variances.some((v) => v.kind === "duplicate-suppressed"),
-		).toBe(true);
+		expect(result.snapshot.suppressedChargeIds).toEqual(["prov-1"]);
 	});
 
 	it("§13 package rounding uses ceiling on package charges", () => {
