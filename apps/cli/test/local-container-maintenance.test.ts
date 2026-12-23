@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openLocalContainerMaintenance } from "../src/local-container-maintenance.js";
 import { stopInterruptedLocalStart } from "../src/local-containers.js";
+import { OwnerCredentialUnavailable } from "../src/owner-store-session.js";
 
 const sha256 = (input: string) =>
 	createHash("sha256").update(input).digest("hex");
@@ -37,8 +38,18 @@ let projectDir: string;
 let hoboHome: string;
 let id: string;
 const values = new Map<string, string>();
+let unreachable = false;
 const session = {
 	establish: vi.fn(async () => ({ status: "established" }) as never),
+	credentials: () => ({
+		resolve: async (ref: string) => {
+			if (unreachable)
+				throw new OwnerCredentialUnavailable(ref, "store-unavailable");
+			const token = values.get(ref.slice("owner://".length));
+			if (!token) throw new OwnerCredentialUnavailable(ref, "not-in-store");
+			return { token };
+		},
+	}),
 	entries: () => ({
 		read: async (name: string) => values.get(name),
 		write: async (name: string, value: string) => {
@@ -56,6 +67,7 @@ const open = () =>
 
 beforeEach(async () => {
 	values.clear();
+	unreachable = false;
 	vi.clearAllMocks();
 	root = await realpath(await mkdtemp(join(tmpdir(), "hobo-maintenance-")));
 	projectDir = join(root, "app");
@@ -101,6 +113,11 @@ it("creates a maintenance key once, only when asked, and keeps deployment keys o
 	values.set(entry, "damaged");
 	await expect(later.key("BACKUP_KEY", { create: true })).rejects.toThrow(
 		entry,
+	);
+	expect(values.get(entry)).toBe("damaged");
+	unreachable = true;
+	await expect(later.key("BACKUP_KEY", { create: true })).rejects.toThrow(
+		"did not answer",
 	);
 	expect(values.get(entry)).toBe("damaged");
 });

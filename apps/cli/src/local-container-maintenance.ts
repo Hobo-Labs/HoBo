@@ -7,6 +7,7 @@ import {
 import { terminalSignIn, withContainerLifecycle } from "./local-containers.js";
 import {
 	createOwnerStoreSessions,
+	OwnerCredentialUnavailable,
 	type OwnerStoreSessions,
 } from "./owner-store-session.js";
 
@@ -41,7 +42,7 @@ export async function openLocalContainerMaintenance(input: {
 	readonly hoboHome: string;
 	readonly openSession?: () => Pick<
 		OwnerStoreSessions,
-		"establish" | "entries" | "close"
+		"establish" | "entries" | "credentials" | "close"
 	>;
 }): Promise<LocalContainerMaintenance> {
 	const { projectDir, hoboHome } = input;
@@ -66,6 +67,24 @@ export async function openLocalContainerMaintenance(input: {
 		throw error;
 	}
 	const entries = session.entries(projectDir, "cd");
+	const credentials = session.credentials(projectDir, "cd");
+
+	async function stored(entry: string) {
+		try {
+			const { token } = await credentials.resolve(
+				`owner://${entry}`,
+				"local-container-maintenance",
+			);
+			return token;
+		} catch (error) {
+			if (
+				error instanceof OwnerCredentialUnavailable &&
+				error.reason === "not-in-store"
+			)
+				return undefined;
+			throw error;
+		}
+	}
 
 	function entryName(name: string) {
 		if (
@@ -92,11 +111,11 @@ export async function openLocalContainerMaintenance(input: {
 		keyReference: (name) => `owner://${entryName(name)}`,
 		async key(name, { create }) {
 			const entry = entryName(name);
-			let value = await entries.read(entry);
+			let value = await stored(entry);
 			if (value === undefined) {
 				if (!create) return undefined;
 				await entries.write(entry, randomBytes(keyBytes).toString("base64"));
-				value = await entries.read(entry);
+				value = await stored(entry);
 			}
 			const bytes = Buffer.from(value ?? "", "base64");
 			if (bytes.length !== keyBytes || bytes.toString("base64") !== value)
