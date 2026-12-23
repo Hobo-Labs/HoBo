@@ -288,7 +288,7 @@ describe("derived CD release tools", () => {
 			"up",
 			"down",
 			"secret-store",
-			"freight",
+			"build",
 		]) {
 			for (const prefix of [[], ["actions"]]) {
 				const input = {
