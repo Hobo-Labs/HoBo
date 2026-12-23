@@ -154,6 +154,7 @@ export type {
 export {
 	ActorRequirementsParseError,
 	CELLD_ACTOR_CAPABILITIES,
+	DAPR_ACTOR_CAPABILITIES,
 	evaluateActorResolver,
 	NATIVE_ACTOR_CAPABILITIES,
 	parseActorRequirements,

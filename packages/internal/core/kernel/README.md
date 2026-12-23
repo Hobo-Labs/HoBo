@@ -502,6 +502,26 @@ created with the default mode, so a shared parent stays usable by others.
 `prepareHoboHome(env)` resolves and creates it; an entry point calls it before
 its first write.
 
+## Actor placement evidence
+
+`evaluateActorResolver(requirements, capabilities)` compares an actor's parsed
+`ActorRequirements` with what a host family provides and lists every mismatch.
+The package exports one `*_ACTOR_CAPABILITIES` constant per family. Each states
+what HoBo's own `ActorHost` adapter does, not what the product behind it can do:
+
+| Family | Durable inbox | Movable in fleet | Region pinned | Tenants |
+|---|---|---|---|---|
+| native | No | No | No | Trusted |
+| dapr | No | No | No | Trusted |
+| rivet | At least once, deduplicated | No | No | Trusted, semi-trusted |
+| celld | At least once, deduplicated | Yes | No | Trusted |
+
+The native, Dapr and Rivet hosts run each actor serially and append events at
+once. Native and Dapr hosts grant leases and keep state in one process: a second
+process does not see them, and they end with it. The Rivet row assumes a journal
+file; an in-memory journal loses its inbox when the process ends. No `ActorHost` adapter exists for celld; its row is experimental and
+describes the intended host.
+
 ## Position in the event architecture
 
 `@hobo/core` defines the vocabulary of the event architecture — envelopes, principal
