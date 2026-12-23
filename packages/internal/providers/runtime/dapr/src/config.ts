@@ -21,16 +21,30 @@ export function parseDaprDeployMode<T>(value: T): DaprDeployMode {
 	throw new MessagingParseError("mode", "self-hosted|kubernetes", json);
 }
 
+const APP_ID_SEPARATOR = "--";
+
+function appIdPart(value: string, field: string): string {
+	const part = nonEmpty(value, field);
+	if (/[.\s]|--|^-|-$/u.test(part))
+		throw new MessagingParseError(
+			field,
+			"text without dots, spaces, '--' or a '-' at either end",
+			part,
+		);
+	return part;
+}
+
 export function tenantScopedAppId(
 	tenantId: string,
 	campId: string,
 	app: string,
 ): string {
-	const tenant = nonEmpty(tenantId, "tenantId");
-	const camp = nonEmpty(campId, "campId");
-	const name = nonEmpty(app, "app");
-	if (name.startsWith(`${tenant}.`)) return name;
-	return `${tenant}.${camp}.${name}`;
+	const tenant = appIdPart(tenantId, "tenantId");
+	const camp = appIdPart(campId, "campId");
+	const parts = nonEmpty(app, "app").split(APP_ID_SEPARATOR);
+	const scoped =
+		parts.length === 3 && parts[0] === tenant ? parts : [tenant, camp, app];
+	return scoped.map((part) => appIdPart(part, "app")).join(APP_ID_SEPARATOR);
 }
 
 export function parseDaprRuntimeConfig<T>(input: T): DaprRuntimeConfig {

@@ -70,12 +70,12 @@ await journal.append("Cart/1", lease, {
   store.
 - Every process must use the same Dapr app id or a component `keyPrefix` they
   share. Dapr prefixes keys with the app id by default, so two app ids have
-  separate leases. Tenant and camp are part of each key. `daprd` refuses an app id that contains a dot, which includes
-  the ids `tenantScopedAppId` builds; give the sidecar its own `--app-id`.
+  separate leases. Tenant and camp are part of each key.
 - When a write fails, the journal reads the store to learn whether it took
   effect. When `DaprStateError.requiresReconciliation` is true it could not
-  tell; when false, nothing was written. After an unknown outcome, repeat the append with the same `eventId` and `expectedRevision`: an event
-  already recorded returns its revision with `duplicate: true`.
+  tell; when false, nothing was written. After an unknown outcome, repeat the
+  append with the same `eventId` and `expectedRevision`: an event already
+  recorded returns its revision with `duplicate: true`.
 - An acknowledged event is as durable as the store. For Redis or Valkey, set
   `appendonly yes` and `appendfsync always`; asynchronous replication can still
   lose acknowledged writes in a failover.
@@ -92,6 +92,17 @@ Within one host, each key has one live lease and a fence that rises on every
 grant. An append is refused when its lease was released, expired, superseded or
 granted for another key. Appended events are copied. The package runs the shared
 `ActorHost` and messaging suites from `@hobo/testing-conformance`.
+
+## App ids and private components
+
+`tenantScopedAppId` joins tenant, camp and app as `acme--prod--orders`. Start
+`daprd` with this value (`config.appId`) as its `--app-id`: generated components
+list it in `scopes`, and a sidecar with another id does not load them. A part
+cannot contain a dot, a space or `--`, or start or end with `-`. Earlier versions
+joined the parts with dots, which `daprd` refuses.
+
+`servePrivate` serves in-process handlers. It throws and names the component when
+one has no handler.
 
 ## Component YAML
 
