@@ -82,7 +82,7 @@ the contents of the assets yourself for secrets.
 For an existing trusted Bindle, run `hobo up --what-if` and `hobo up` from
 its project root. For an immutable app package, choose the destination with
 `hobo cd camp list --yard ./yard.ts` using your trusted operator module.
-Record its Freight with `hobo cd freight record --file freight.json --yard ./yard.ts` and
+Record its Freight with `hobo cd build record --file freight.json --yard ./yard.ts` and
 promote that exact version with `hobo cd promote <freight> --camp <camp>
 --yard ./yard.ts`. The [registered Yard guide](CD.md#delivering-through-registered-yards)
 covers matching the package to an authorized Station, Junction and Yard.

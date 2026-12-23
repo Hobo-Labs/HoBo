@@ -1484,6 +1484,25 @@ test("oracle laws and the sources they cover select lint:oracles in CI", () => {
 	);
 });
 
+test("every file that can start a root check selects standards:check in CI", () => {
+	for (const file of [
+		"package.json",
+		"turbo.json",
+		"mise.toml",
+		".mise/tasks/fabric.toml",
+		".github/workflows/verification.yml",
+		"scripts/ci/lanes/deep-tests.sh",
+	])
+		assert.ok(
+			selectRelevantChecks({
+				files: [file],
+				base: "origin/main",
+				promotion: true,
+			}).checks.some(({ args }) => args[1] === "standards:check"),
+			file,
+		);
+});
+
 const isPackageBoundaries = (check: Check) =>
 	check.command === "pnpm" &&
 	check.args[0] === "run" &&

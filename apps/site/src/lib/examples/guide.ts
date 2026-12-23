@@ -9,6 +9,7 @@ import { aiGuide } from "./live/ai-ui.js";
 import { deployments, openApp } from "./live/app-ui.js";
 import { githubGuide } from "./live/ci-ui.js";
 import { connectionPanel } from "./live/connection/ui.js";
+import { inferenceControls } from "./live/inference-ui.js";
 import {
 	deployPool,
 	isPlace,
@@ -75,6 +76,7 @@ export async function startGuide() {
 	const preview = get("[data-preview]");
 	const view = guideView(root, () => !preview.hidden);
 	let arriving = false;
+	let publishing = "";
 	const base = root.dataset.base ?? "";
 	if (!base) throw new Error("Missing examples URL.");
 	const { result: local, storage } = await availableExamples(base);
@@ -98,6 +100,9 @@ export async function startGuide() {
 	const boxes = sandboxControls(root, dialog, reset);
 	const ci = githubGuide(root, output, highlight, dialog, reset);
 	const ai = aiGuide(root, output, highlight);
+	const inference = inferenceControls(root, dialog, base, () => {
+		if (kind === "nod") refresh();
+	});
 	const companion = guideElement<HTMLAnchorElement>(root, "[data-live-link]");
 
 	const connect = get("[data-connect]");
@@ -152,6 +157,7 @@ export async function startGuide() {
 			return [
 				"Starting in this browser…",
 				elsewhere +
+					publishing +
 					(get(`[data-app=${kind}]`).querySelector("[role=status]")
 						?.textContent ?? detail),
 			];
@@ -192,19 +198,22 @@ export async function startGuide() {
 	);
 	function refresh() {
 		if (!isApp(kind)) return reset();
-		status("ready", "", actions());
+		const next = actions();
+		if (state("browser") === "Starting") {
+			publishing = next && `${next} `;
+			status("done", ...headline());
+		} else status("ready", "", next);
 	}
 
 	function highlight(id: string) {
 		story.querySelectorAll<HTMLElement>("[data-target]").forEach((el, i) => {
 			if (el.dataset.target !== id) return;
 			el.setAttribute("data-routed", "");
-			const path = el
-				.closest(".route-map")
-				?.querySelector(`[data-path='${i}']`);
-			if (!path) return;
-			path.setAttribute("data-traced", "");
-			path.parentElement?.append(path);
+			const map = el.closest(".route-map");
+			for (const path of map?.querySelectorAll(`[data-path='${i}']`) ?? []) {
+				path.setAttribute("data-traced", "");
+				path.parentElement?.append(path);
+			}
 		});
 	}
 	function clearKeys() {
@@ -216,6 +225,7 @@ export async function startGuide() {
 			el.value = "";
 	}
 	function busy(value: boolean) {
+		if (value) publishing = "";
 		get(".guide-menu").inert = value;
 		get("[data-open-connections]").inert = value;
 
@@ -249,7 +259,9 @@ export async function startGuide() {
 	}
 	function appActions(app: App): [string, string] {
 		const provision = pool.update();
-		for (const el of story.querySelectorAll("[data-routed],[data-traced]")) {
+		for (const el of story.querySelectorAll(
+			"[data-target][data-routed],[data-path][data-traced]",
+		)) {
 			el.removeAttribute("data-routed");
 			el.removeAttribute("data-traced");
 		}
@@ -265,11 +277,20 @@ export async function startGuide() {
 		const agreements = clouds.filter((place) => !pool.key(place));
 		const verb =
 			open || !pending.includes("browser") ? "Deploy app" : "Run app";
-		publishTerms.hidden = !agreements.length;
+		const free = app === "nod" ? inference.free() : [];
+		const elsewhere = !clouds.length && !inference.usesFree();
+		const accepted = [
+			...agreements.map((place) => PROVIDERS[place]),
+			...free.map(({ name, keys, privacy }) => ({
+				label: name,
+				terms: keys,
+				privacy,
+			})),
+		];
+		publishTerms.hidden = !accepted.length || !pending.length;
 		publishTerms.replaceChildren(
-			`${verb} accepts `,
-			...agreements.flatMap((place, i) => {
-				const { label, terms, privacy } = PROVIDERS[place];
+			`${free.length && elsewhere ? "Full screen leaves your key out and" : verb} accepts `,
+			...accepted.flatMap(({ label, terms, privacy }, i) => {
 				return [
 					i ? ", " : "",
 					`${label}’s `,
@@ -278,16 +299,20 @@ export async function startGuide() {
 					externalLink("privacy policy", privacy),
 				];
 			}),
-			". Turn a target off to skip it.",
+			". ",
+			free.length ? "Free models may train on your chats. " : "",
+			"Turn a target off to skip it.",
 		);
-		get("[data-consent]").hidden = !clouds.length;
+		get("[data-consent]").hidden = !clouds.length && publishTerms.hidden;
 		closeApp.hidden = viewApp.hidden = !open;
 		if (open) appBar.append(fullScreen);
 		else closeApp.before(fullScreen);
 		fullScreen.hidden =
 			(!open && !pending.includes("browser")) ||
 			(app === "nod" && open && state("browser") !== "Live");
-		fullScreen.href = `${base}app/#${app}`;
+		const saved = new URLSearchParams();
+		inference.handoff(saved, app === "nod");
+		fullScreen.href = `${base}app/${saved.size ? `?${saved}` : ""}#${app}`;
 		run.hidden = !pending.length && provision.length > 0;
 		run.disabled = !provision.length;
 		if (!provision.length)
@@ -320,6 +345,7 @@ export async function startGuide() {
 			address.searchParams.set("publish", "gateway");
 		else address.searchParams.delete("publish");
 		pool.handoff(address.searchParams, !!app);
+		inference.handoff(address.searchParams, kind === "nod");
 		ai.gateway.handoff(address, kind === "gateway" && hosted());
 		boxes.handoff(address.searchParams, kind === "sandbox");
 		companion.href = address.href;
@@ -408,7 +434,9 @@ export async function startGuide() {
 		for (const panel of preview.querySelectorAll<HTMLElement>("[data-app]"))
 			panel.hidden = true;
 		output.replaceChildren();
-		for (const item of root.querySelectorAll("[data-routed],[data-traced]")) {
+		for (const item of root.querySelectorAll(
+			":is([data-routed],[data-traced]):not([data-inference],[data-inference-path])",
+		)) {
 			item.removeAttribute("data-routed");
 			item.removeAttribute("data-traced");
 		}
@@ -536,6 +564,7 @@ export async function startGuide() {
 				tasks: list,
 				seed: publishState.checked ? seeds.get(app) : undefined,
 				token,
+				inference: app === "nod" ? inference.saved() : undefined,
 				server: connected && !token,
 			}));
 		if (copy.url && !copy.verified) {
@@ -642,6 +671,7 @@ export async function startGuide() {
 		);
 	}
 	if (isApp(requested)) pool.restore(params);
+	if (requested === "nod") inference.restore(params);
 	if (requested === "sandbox") boxes.restore(params);
 	if (requested === "gateway") ai.gateway.restore(params);
 	if (edge && connected)
@@ -686,7 +716,7 @@ export async function startGuide() {
 		)
 			void select(id);
 	});
-	routeNodes(root, openExample, (target) => {
+	function configure(target?: string) {
 		if (target && kind === "ci") return ci.configure(target);
 		if (target && kind === "sandbox") return boxes.open(target);
 		if (target) return pool.open(target);
@@ -704,6 +734,10 @@ export async function startGuide() {
 			consent("cloudflare").checked = false;
 			refresh();
 		});
+	}
+	routeNodes(root, openExample, configure, (target) => {
+		if (target) return inference.open(target);
+		settingsDialog.open("HoBo AI", inference.routing(), () => {});
 	});
 	for (const button of root.querySelectorAll<HTMLElement>("button[data-host]"))
 		button.addEventListener("click", () => {

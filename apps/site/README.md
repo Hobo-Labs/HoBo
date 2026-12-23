@@ -80,7 +80,7 @@ full-screen tab starts Nod itself.
 | Packing assistant | On-device model with the same list | Worker-hosted site, on-device inference | Static site, on-device inference |
 | Seat booking | Local workerd and two SQLite-backed objects | Shared Durable Objects | Unavailable |
 | Camp checklist | Native Linux executable | Server-rendered WebAssembly | Client-rendered WebAssembly |
-| Nod | Linux guest with PostgreSQL and an on-device model | Worker-hosted page, private copy on each visitor's device | Static page, private copy on each visitor's device |
+| Nod | Linux guest with PostgreSQL, routed to a free or on-device model | Worker-hosted page, private copy on each visitor's device | Static page, private copy on each visitor's device |
 
 An optional encrypted snapshot can copy tasks to a new deployment. Its private
 list link is separate from the claim link. Booking counts and packed items can
@@ -204,6 +204,42 @@ The script tries the Nod source and Debian image downloads up to four times,
 waiting 2, 10 and 30 seconds between attempts, before it fails the build.
 `scripts/nod-check.mts` runs the same deployment headless in Node: install,
 automatic sign-in, a chat through Nod and a reboot.
+
+Nod's map continues past the deployment targets. They join at **HoBo AI**, which
+routes each chat to an inference target. Nod sees one model, `hobo-ai`, and
+`model-router.ts` tries the targets in order until one answers. The map then
+marks the target that answered and any that was busy.
+
+| Target | Setup | Run with |
+| --- | --- | --- |
+| This browser | None. SmolLM2 runs in the tab. | Nod |
+| [Kilo](https://kilo.ai/docs/gateway/authentication) | None. Free models, limited per IP address. | Nod |
+| [OpenRouter](https://openrouter.ai/docs/guides/overview/auth/oauth) | None for Nemotron 3 Ultra, through Kilo. Sign in or add a key for your own limit and every model. | Nod, Pi after sign-in |
+| Vercel AI Gateway | API key. Starts on a free model. | Nod, Pi, fx, OpenCode |
+| Anthropic, OpenAI | API key, or a custom endpoint | Nod, Pi, OpenCode |
+
+With nothing set up, a chat goes to Kilo, then a free OpenRouter model, then
+this browser. Kilo passes on both, so they share its limit per IP address, and
+either may log chats and train on them. **Sign in with OpenRouter** opens a
+tab, asks for a key that lasts a day, and sends chats straight to OpenRouter.
+**Edit rules** on HoBo AI can prefer the provider you picked, use free models
+only, or keep chats on this device. Select a target to turn it off, add a key,
+or choose a model and what runs it. A published copy and the full-screen page
+follow the same rules and targets, but never receive a key.
+
+All providers go through the [Vercel AI SDK](https://ai-sdk.dev). Nod only calls
+the provider from the tab. Pi, fx and OpenCode run in the guest through the
+SDK's harness adapters. When you pick one, the tab downloads it, checks its
+digest and starts it beside Nod. Nod's small requests without tools, such as a
+chat title, go straight to the provider. A harness can use its own file and
+shell tools in `/data/hobo-nod/harness/work`, and Nod's tools when Nod offers
+them.
+
+Your key stays in the page's memory and is gone after a reload. The guest never
+holds it: a harness sends its request with a placeholder, and the tab adds the
+key as the request leaves. The tab only passes on inference requests for the
+model you chose, and refuses provider tools and plugins that can run another
+model, so a harness cannot switch to a costlier one.
 
 The browser downloads the JavaScript entry and Wasm files in parallel. In-page
 app launches start the sandboxed frame once the entry passes its digest check. The frame receives Wasm blobs through a dedicated message port
