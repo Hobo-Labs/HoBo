@@ -10,9 +10,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
-	formatReleaseFreightBlockedReason,
-	parseReleaseFreightAuthorMessage,
-	releaseFreightStructuredFromFields,
+	formatReleaseBuildBlockedReason,
+	parseReleaseBuildAuthorMessage,
+	releaseBuildStructuredFromFields,
 } from "#hobo/cd-release";
 import { camps, pipelines } from "../../deploy/release/train.delivery.ts";
 import { loadLanes } from "../ci/ci-lanes.mts";
@@ -31,18 +31,18 @@ import {
 	githubApiProbeTransport,
 	PAGES_RELEASE_VERIFICATION_PROGRESS_MS,
 	PAGES_RELEASE_VERIFICATION_WINDOW_MS,
-	promoteReleaseFreight,
+	promoteReleaseBuild,
 	RELEASE_DRIVE_PAGES,
 	RELEASE_PAGES_WALL_BUDGET_MS_DEFAULT,
 	RELEASE_PROMOTION_TIMEOUT,
 	type ReleaseCd,
 	type ReleaseHttpTransport,
 	releaseBlockedRealizerMessage,
+	releaseBuildManifest,
 	releaseCampId,
 	releaseCampRealizeScope,
 	releaseDeclaration,
 	releaseDriveFor,
-	releaseFreightManifest,
 	releasePagesWallBudgetMs,
 	releaseSource,
 	releaseWorkflowCredentials,
@@ -123,9 +123,9 @@ describe("releaseWorkflowCredentials", () => {
 	});
 });
 
-describe("releaseFreightManifest", () => {
-	it("writes hobo.freight-manifest/v1 for one release family with the release source", () => {
-		const manifest = releaseFreightManifest({
+describe("releaseBuildManifest", () => {
+	it("writes hobo.cd.build-manifest/v1 for one release family with the release source", () => {
+		const manifest = releaseBuildManifest({
 			family: "oci",
 			declarationHash: DIGEST,
 			source,
@@ -141,7 +141,7 @@ describe("releaseFreightManifest", () => {
 			],
 			labels: { "hobo.release/ref": "v0.0.0-alpha.1" },
 		});
-		expect(manifest.schemaVersion).toBe("hobo.freight-manifest/v1");
+		expect(manifest.schemaVersion).toBe("hobo.cd.build-manifest/v1");
 		expect(manifest.bindle).toBe("hobo-release-oci");
 		expect(manifest.source).toMatchObject({
 			repository: "Hobo-Labs/HoBo",
@@ -421,7 +421,7 @@ describe("releaseBlockedRealizerMessage", () => {
 				{
 					code: "realize-failed",
 					message:
-						"release Freight refuses github-app://Hobo-Labs/HoBo: scope cd-realize:hobo-release/pages-candidate is not allowed for workflow github-app credentials",
+						"release builds refuses github-app://Hobo-Labs/HoBo: scope cd-realize:hobo-release/pages-candidate is not allowed for workflow github-app credentials",
 				},
 			]),
 		).toBe(
@@ -446,7 +446,7 @@ describe("releaseBlockedRealizerMessage", () => {
 			releaseBlockedRealizerMessage([
 				{
 					code: "realize-failed",
-					message: `release Freight refuses ${npmToken}: scope cd-realize:hobo-release/pages-candidate is not allowed for workflow github-app credentials`,
+					message: `release builds refuses ${npmToken}: scope cd-realize:hobo-release/pages-candidate is not allowed for workflow github-app credentials`,
 				},
 			]),
 		).toBe("realize-failed");
@@ -454,7 +454,7 @@ describe("releaseBlockedRealizerMessage", () => {
 			releaseBlockedRealizerMessage([
 				{
 					code: "realize-failed",
-					message: `release Freight refuses github-app://Hobo-Labs/HoBo: scope ${jwt} is not allowed for workflow github-app credentials`,
+					message: `release builds refuses github-app://Hobo-Labs/HoBo: scope ${jwt} is not allowed for workflow github-app credentials`,
 				},
 			]),
 		).toBe("realize-failed");
@@ -462,13 +462,13 @@ describe("releaseBlockedRealizerMessage", () => {
 			releaseBlockedRealizerMessage([
 				{
 					code: "realize-failed",
-					message: `release Freight refuses github-app://Hobo-Labs/HoBo: scope ${injectedScope} is not allowed for workflow github-app credentials`,
+					message: `release builds refuses github-app://Hobo-Labs/HoBo: scope ${injectedScope} is not allowed for workflow github-app credentials`,
 				},
 			]),
 		).toBe("realize-failed");
 		expect(
-			parseReleaseFreightAuthorMessage(
-				`release Freight refuses github-app://Hobo-Labs/HoBo: scope ${injectedScope} is not allowed for workflow github-app credentials`,
+			parseReleaseBuildAuthorMessage(
+				`release builds refuses github-app://Hobo-Labs/HoBo: scope ${injectedScope} is not allowed for workflow github-app credentials`,
 				allowed,
 			),
 		).toBeUndefined();
@@ -636,7 +636,7 @@ describe("classifyRelease", () => {
 		).toMatchObject({ outcome: "blocked", codes: ["planning-camp-unknown"] });
 	});
 
-	it("redacts runtime-generated credentials from blocked Freight messages", () => {
+	it("redacts runtime-generated credentials from blocked builds messages", () => {
 		const payload = randomBytes(16).toString("base64url");
 		const synthetic = `eyJhbGciOiJIUzI1NiJ9.${payload}.${randomBytes(24).toString("base64url")}`;
 		const raw = `ghcr publish refused bearer ${synthetic}`;
@@ -707,12 +707,12 @@ describe("announceVerdict", () => {
 	it("keeps resolver codes and structured pages detail on blocked announce lines", () => {
 		const error = vi.spyOn(console, "error").mockImplementation(() => {});
 		try {
-			const structured = releaseFreightStructuredFromFields({
+			const structured = releaseBuildStructuredFromFields({
 				credentialRef: "github-app://Hobo-Labs/HoBo",
 				requestedScope: "cd-realize:hobo-release/pages-candidate",
 				detailKind: "github-permission-missing",
 			});
-			const message = formatReleaseFreightBlockedReason(
+			const message = formatReleaseBuildBlockedReason(
 				"RESOLVER_PROVIDER_REJECTED",
 				structured,
 			);
@@ -861,11 +861,11 @@ describe("Pages wall budget", () => {
 			awaitReleasePagesWall(
 				"record",
 				async () => {
-					throw new Error("freight refused");
+					throw new Error("build refused");
 				},
 				{ deadlineAt: Date.now() + 60_000 },
 			),
-		).rejects.toThrow("freight refused");
+		).rejects.toThrow("build refused");
 	});
 
 	it("never starts work past the deadline", async () => {
@@ -921,10 +921,10 @@ describe("Pages wall budget", () => {
 				},
 				close: async () => {},
 			};
-			const verdict = await promoteReleaseFreight(cd, {
+			const verdict = await promoteReleaseBuild(cd, {
 				family: "pages",
 				channel: "candidate",
-				freightId: "freight-pages-1",
+				buildId: "build-pages-1",
 				drive: { passes: 5, intervalMs: 10 },
 				wall: { deadlineAt: Date.now() + 40 },
 			});
@@ -936,9 +936,7 @@ describe("Pages wall budget", () => {
 			expect(verdict.message).toContain("drive-candidate");
 			expect(
 				error.mock.calls.some((call) =>
-					String(call[0]).startsWith(
-						"release-pages: promoting freight-pages-1",
-					),
+					String(call[0]).startsWith("release-pages: promoting build-pages-1"),
 				),
 			).toBe(true);
 		} finally {
@@ -997,10 +995,10 @@ describe("transient realizer blocks", () => {
 			promoted,
 		]);
 		try {
-			const verdict = await promoteReleaseFreight(cd, {
+			const verdict = await promoteReleaseBuild(cd, {
 				family: "pages",
 				channel: "candidate",
-				freightId: "freight-1",
+				buildId: "build-1",
 				drive: { passes: 20, intervalMs: 1 },
 			});
 			expect(verdict.outcome).toBe("qualified");
@@ -1031,10 +1029,10 @@ describe("transient realizer blocks", () => {
 			promoted,
 		]);
 		try {
-			await promoteReleaseFreight(cd, {
+			await promoteReleaseBuild(cd, {
 				family: "oci",
 				channel: "candidate",
-				freightId: "freight-1",
+				buildId: "build-1",
 				drive: { passes: 20, intervalMs: 1 },
 			});
 			expect(
@@ -1054,10 +1052,10 @@ describe("transient realizer blocks", () => {
 		const error = vi.spyOn(console, "error").mockImplementation(() => {});
 		const { cd, calls } = drivenBy([blocked("RESOLVER_PROVIDER_REJECTED")]);
 		try {
-			const verdict = await promoteReleaseFreight(cd, {
+			const verdict = await promoteReleaseBuild(cd, {
 				family: "pages",
 				channel: "candidate",
-				freightId: "freight-1",
+				buildId: "build-1",
 				drive: { passes: 20, intervalMs: 1 },
 			});
 			expect(verdict).toMatchObject({
@@ -1075,10 +1073,10 @@ describe("transient realizer blocks", () => {
 		const error = vi.spyOn(console, "error").mockImplementation(() => {});
 		const { cd, calls } = drivenBy([blocked("RESOLVER_CREDENTIAL_MISSING")]);
 		try {
-			const verdict = await promoteReleaseFreight(cd, {
+			const verdict = await promoteReleaseBuild(cd, {
 				family: "pages",
 				channel: "candidate",
-				freightId: "freight-1",
+				buildId: "build-1",
 				drive: { passes: 20, intervalMs: 1 },
 			});
 			expect(verdict).toMatchObject({
@@ -1154,22 +1152,22 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(b, second).toBeGreaterThan(a);
 	};
 
-	it("records GHCR digests as Freight in the push step and keeps the journal", () => {
+	it("records GHCR digests as builds in the push step and keeps the journal", () => {
 		const block = job("release-publish");
 		expect(block).toMatch(
 			/HOBO_RELEASE_CD_HOME: \$\{\{ runner\.temp \}\}\/hobo-release-cd\/oci/u,
 		);
 		before(
 			block,
-			"release-freight-cli.mts restore",
+			"release-build-cli.mts restore",
 			"push-release-ghcr-images.mts",
 		);
 		// One image per leg, so one journal per image; promote-stable reads them all.
 		expect(block).toContain(
-			"name: hobo-release-freight-oci-${{ matrix.image_id }}",
+			"name: hobo-release-build-oci-${{ matrix.image_id }}",
 		);
 		for (const name of ["release-tag", "release-github"])
-			expect(job(name)).toContain("pattern: hobo-release-freight-oci-*");
+			expect(job(name)).toContain("pattern: hobo-release-build-oci-*");
 	});
 
 	it("records npm tarballs before npm publish", () => {
@@ -1177,7 +1175,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(block).toMatch(
 			/HOBO_RELEASE_CD_HOME: \$\{\{ runner\.temp \}\}\/hobo-release-cd\/npm/u,
 		);
-		before(block, "release-freight-cli.mts restore", "publish-npm-sdk.mts");
+		before(block, "release-build-cli.mts restore", "publish-npm-sdk.mts");
 	});
 
 	const consumers = {
@@ -1193,9 +1191,9 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		before(
 			block,
 			"scripts/ci/build-release-cli.mts",
-			"release-freight-cli.mts pack",
+			"release-build-cli.mts pack",
 		);
-		before(block, "release-freight-cli.mts pack", "name: hobo-release-cli");
+		before(block, "release-build-cli.mts pack", "name: hobo-release-cli");
 		expect(block).toContain("digest: ${{ steps.pack.outputs.digest }}");
 		expect(block).toMatch(/permissions:\n\s+contents: read\n\s+steps:/u);
 		expect(block).not.toMatch(/id-token|packages: write|secrets\./u);
@@ -1290,15 +1288,15 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 	});
 	it("offers the offline realize proof on demand without a publication dependency", () => {
 		const contract = laneScript("release-contract");
-		expect(contract).not.toContain("release-freight-realize.test.ts");
+		expect(contract).not.toContain("release-build-realize.test.ts");
 		expect(workflow).not.toMatch(/\n {2}release-realize:\n/u);
 		const realize = laneScript("release-realize");
 		before(
 			realize,
 			"build-workspace.mts --filter @hobo/cli --verify-generated",
-			"release-freight-realize.test.ts",
+			"release-build-realize.test.ts",
 		);
-		before(realize, "--filter=@hobo/cli...", "release-freight-realize.test.ts");
+		before(realize, "--filter=@hobo/cli...", "release-build-realize.test.ts");
 		expect(realize).toContain("HOBO_RELEASE_REALIZE_REQUIRED=1 ");
 		const entry = lane("release-realize");
 		expect(entry.events).toEqual(["workflow_dispatch"]);
@@ -1314,15 +1312,15 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(script).not.toContain("pnpm exec turbo run build");
 	});
 
-	it("keeps release Freight CLI fixtures available locally", () => {
+	it("keeps release builds CLI fixtures available locally", () => {
 		expect(
-			isManualVerificationTest("scripts/test/release-freight-cli.test.ts"),
+			isManualVerificationTest("scripts/test/release-build-cli.test.ts"),
 		).toBe(true);
 		expect(RELEASE_CONTRACT_TESTS).toContain(
-			"scripts/test/release-freight-cli.test.ts",
+			"scripts/test/release-build-cli.test.ts",
 		);
 		expect(loadReleasePathFilters(repoRoot)).toContain(
-			"scripts/test/release-freight-cli.test.ts",
+			"scripts/test/release-build-cli.test.ts",
 		);
 		expect(lane("release-contract").events).toEqual(
 			expect.arrayContaining(["pull_request", "merge_group"]),
@@ -1340,12 +1338,8 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 			expect(block).toContain(
 				"HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}",
 			);
-			before(
-				block,
-				"name: hobo-release-cli",
-				"release-freight-cli.mts restore",
-			);
-			before(block, "release-freight-cli.mts restore", deploy);
+			before(block, "name: hobo-release-cli", "release-build-cli.mts restore");
+			before(block, "release-build-cli.mts restore", deploy);
 		});
 
 	it("publishes npm and GHCR only through hobo cd promote: no npm publish, no docker push", () => {
@@ -1425,7 +1419,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 	});
 });
 
-describe("cd-site promotes an attested Pages candidate through Freight", () => {
+describe("cd-site promotes an attested Pages candidate through builds", () => {
 	const workflow = readFileSync(
 		join(import.meta.dirname, "../../.github/workflows/cd-site.yml"),
 		"utf8",

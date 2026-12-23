@@ -23,20 +23,20 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ReleaseFreightBlockedError } from "#hobo/cd-release";
+import { ReleaseBuildBlockedError } from "#hobo/cd-release";
 import { camps } from "../../deploy/release/train.delivery.ts";
 import { RELEASE_RETRYABLE_BLOCK_PASSES } from "../lib/release-retry.mts";
 import {
 	HOBO_CLI_DIST,
 	openReleaseCd,
-	promoteReleaseFreight,
+	promoteReleaseBuild,
 	promoteReleaseStable,
 	promoteReleaseStableHomes,
 	qualifyReleaseCandidate,
 	RELEASE_DELIVERY_MODULE,
 	type ReleaseCdSeams,
 	type ReleaseCredentials,
-	recordReleaseFreight,
+	recordReleaseBuild,
 	releaseCampId,
 	releaseCampRealizeScope,
 	releaseDriveFor,
@@ -70,7 +70,7 @@ const built = existsSync(HOBO_CLI_DIST);
 // missing build fails the lane instead of skipping the proof.
 if (!built && process.env.HOBO_RELEASE_REALIZE_REQUIRED === "1")
 	throw new Error(
-		`release-freight-realize: ${HOBO_CLI_DIST} is missing; build @hobo/cli first`,
+		`release-build-realize: ${HOBO_CLI_DIST} is missing; build @hobo/cli first`,
 	);
 
 // The providers' offline worlds load only when the built packages they import
@@ -91,7 +91,7 @@ type HttpTransport = InstanceType<Fixtures["FakeRegistryWorld"]>["transport"];
 type TransportRequest = Parameters<HttpTransport>[0];
 if (!built)
 	console.warn(
-		`release-freight-realize: skipping (no ${HOBO_CLI_DIST}; build @hobo/cli first)`,
+		`release-build-realize: skipping (no ${HOBO_CLI_DIST}; build @hobo/cli first)`,
 	);
 
 /** A CD clock that advances on every read: verification windows elapse at once. */
@@ -469,8 +469,6 @@ describe.skipIf(!built)(
 			});
 			expect(verdict.outcome).toBe("qualified");
 			const repo = world.repo("ghcr.io", REPOSITORY);
-			// The registry computed the digest from the bytes it received: the
-			// digest recorded as Freight is the digest GHCR serves.
 			expect(repo.manifests.has(fixture.digest)).toBe(true);
 			expect(repo.tags.get(VERSION)).toBe(fixture.digest);
 			expect(
@@ -528,7 +526,7 @@ describe.skipIf(!built)(
 					),
 				});
 				try {
-					const { freightId } = await recordReleaseFreight(cd, {
+					const { buildId } = await recordReleaseBuild(cd, {
 						family: "oci",
 						source: releaseSource(env),
 						registry: [
@@ -545,10 +543,10 @@ describe.skipIf(!built)(
 						blobs: [manifest, config.bytes, layer.bytes],
 						labels: { "hobo.cd/oci.tags": VERSION },
 					});
-					const verdict = await promoteReleaseFreight(cd, {
+					const verdict = await promoteReleaseBuild(cd, {
 						family: "oci",
 						channel: "candidate",
-						freightId,
+						buildId,
 						drive: { passes: 40, intervalMs: 0 },
 					});
 					expect(verdict.outcome).toBe(outcome);
@@ -644,7 +642,7 @@ describe.skipIf(!built)(
 			});
 			try {
 				await expect(
-					recordReleaseFreight(cd, {
+					recordReleaseBuild(cd, {
 						family: "oci",
 						source: releaseSource(env),
 						registry: [
@@ -665,7 +663,7 @@ describe.skipIf(!built)(
 			expect(world.mutations()).toBe(0);
 		});
 
-		it("stable refuses Freight that never qualified at candidate (lineage)", async () => {
+		it("stable refuses a build that never qualified at candidate (lineage)", async () => {
 			const world = ghcrWorld();
 			const fixture = fx.image({ platform: "amd64", binary: false });
 			for (const blob of fixture.blobs)
@@ -683,7 +681,7 @@ describe.skipIf(!built)(
 				seams: seams(withProbes(world.transport, [])),
 			});
 			try {
-				const { freightId } = await recordReleaseFreight(cd, {
+				const { buildId } = await recordReleaseBuild(cd, {
 					family: "oci",
 					source: releaseSource(env),
 					registry: [
@@ -698,10 +696,10 @@ describe.skipIf(!built)(
 					],
 					labels: { "hobo.cd/oci.tags": VERSION },
 				});
-				const verdict = await promoteReleaseFreight(cd, {
+				const verdict = await promoteReleaseBuild(cd, {
 					family: "oci",
 					channel: "stable",
-					freightId,
+					buildId,
 					drive: { passes: 5, intervalMs: 0 },
 				});
 				expect(verdict.outcome).toBe("blocked");
@@ -726,11 +724,7 @@ describe.skipIf(!built)(
 				async resolve(ref, scope) {
 					resolvedScopes.push(scope);
 					if (!releaseWorkflowGithubAppScopeAllowed(scope))
-						throw new ReleaseFreightBlockedError(
-							"scope-not-allowed",
-							ref,
-							scope,
-						);
+						throw new ReleaseBuildBlockedError("scope-not-allowed", ref, scope);
 					return workflow.resolve(ref, scope);
 				},
 			};
@@ -799,7 +793,7 @@ describe.skipIf(!built)(
 			world.assertPactHonoured();
 		});
 
-		it("Pages: candidate records one gh-pages commit, and stable promotes that Freight without another", async () => {
+		it("Pages: candidate records one gh-pages commit, and stable promotes that build without another", async () => {
 			const world = fx.githubWorld({ sourceBranch: "gh-pages" });
 			const github: HttpTransport = async (request) => {
 				const response = await world.transport(request);
@@ -837,7 +831,7 @@ describe.skipIf(!built)(
 			const afterStable = JSON.parse(
 				readFileSync(releaseReportPath(home, "pages"), "utf8"),
 			);
-			expect(afterStable.freightId).toBe(afterCandidate.freightId);
+			expect(afterStable.buildId).toBe(afterCandidate.buildId);
 			expect(afterStable.channels.stable.outcome).toBe("qualified");
 			expect(commits()).toHaveLength(1);
 			const journal = new DatabaseSync(join(home, "cd", "journal.sqlite"), {
@@ -851,17 +845,17 @@ describe.skipIf(!built)(
 							json_extract(CAST(data AS TEXT), '$.spec.windowMs') AS window,
 							json_extract(CAST(data AS TEXT), '$.verdict') AS verdict
 						FROM events
-						WHERE type IN ('verification.Started', 'verification.Completed', 'freight.Qualified')
+						WHERE type IN ('verification.Started', 'verification.Completed', 'build.Qualified')
 						ORDER BY global_position`,
 					)
 					.all();
 				expect(evidence.map((event) => event.type)).toEqual([
 					"verification.Started",
 					"verification.Completed",
-					"freight.Qualified",
+					"build.Qualified",
 					"verification.Started",
 					"verification.Completed",
-					"freight.Qualified",
+					"build.Qualified",
 				]);
 				for (const [offset, channel] of [
 					[0, "candidate"],
@@ -1257,9 +1251,8 @@ describe.skipIf(!built)(
 			expect(attachments[`${npm.NAME}-1.2.3.sigstore`]?.data).toBe(
 				new TextDecoder().decode(signed.bundle),
 			);
-			// The Freight carries the bundle by digest, next to its tarball.
 			const manifest = JSON.parse(
-				readFileSync(join(home, "release-freight-npm.manifest.json"), "utf8"),
+				readFileSync(join(home, "release-build-npm.manifest.json"), "utf8"),
 			);
 			expect(manifest.artifacts.map((a: { name: string }) => a.name)).toContain(
 				`${npm.NAME}@1.2.3.sigstore`,

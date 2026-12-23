@@ -237,8 +237,8 @@ try {
 		'phase = "send" /\\ TRUE',
 	);
 	delivery.mutate(
-		"OtherFreight",
-		"IdenticalFreight",
+		"OtherBuild",
+		"IdenticalBuild",
 		"IF matched' THEN",
 		"IF TRUE THEN",
 	);

@@ -15,7 +15,7 @@ import {
 	cliBundlePlan,
 	packCliBundle,
 	restoreCliBundle,
-} from "../release/release-freight-cli.mts";
+} from "../release/release-build-cli.mts";
 
 const REVISION = "0123456789abcdef0123456789abcdef01234567";
 const OTHER = "fedcba9876543210fedcba9876543210fedcba98";

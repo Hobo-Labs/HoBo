@@ -10,7 +10,7 @@ const endings = [
 	"in-progress",
 	"other-target",
 	"unbound",
-	"different-freight",
+	"different-build",
 	"contradictory",
 ] as const;
 type Target = "preview" | "production";
@@ -30,7 +30,7 @@ async function check(
 		const receipt = {
 			node: current,
 			state: "PROMOTED",
-			freightId: "candidate",
+			buildId: "candidate",
 		};
 		const promoted = {
 			ok: true,
@@ -65,10 +65,10 @@ async function check(
 					output: { data: { delivery: { ...receipt, node: "other" } } },
 				};
 			case "unbound":
-				receipt.freightId = " ";
+				receipt.buildId = " ";
 				break;
-			case "different-freight":
-				receipt.freightId = "other";
+			case "different-build":
+				receipt.buildId = "other";
 				break;
 			case "contradictory":
 				return { ...refused, output: promoted.output };
@@ -125,7 +125,7 @@ let traces = 0;
 for (const target of ["preview", "production"] as const) {
 	for (const corrections of [0, 1, 2]) {
 		for (const ending of endings) {
-			if (ending === "different-freight" && target === "preview") continue;
+			if (ending === "different-build" && target === "preview") continue;
 			await check(target, corrections, ending);
 			traces++;
 		}

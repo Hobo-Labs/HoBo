@@ -53,7 +53,7 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		"cd-site.yml:publish",
 		{
 			minutes: 45,
-			why: "Pages promotion keeps a 38-minute Freight step. The job also checks out, fetches pins, restores the deps layer, and downloads the verified candidate",
+			why: "Pages promotion keeps a 38-minute build step. The job also checks out, fetches pins, restores the deps layer, and downloads the verified candidate",
 		},
 	],
 	[

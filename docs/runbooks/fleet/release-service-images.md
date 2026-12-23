@@ -1,7 +1,7 @@
 ---
 type: Runbook
 title: "Fleet runbook: release service images"
-description: "How the HoBo Fleet authority, witness and peer-to-peer relay images are built, published as release Freight, attested with provenance and a bill of materials, verified and rolled back."
+description: "How the HoBo Fleet authority, witness and peer-to-peer relay images are built, published as release builds, attested with provenance and a bill of materials, verified and rolled back."
 tags: [hobo, fleet, runbook, maintenance, release, supply-chain]
 ---
 
@@ -33,13 +33,13 @@ workflow to this description.
    so each is assembled without `docker build` on the `hobo-runtime` base
    (distroless, busybox and Node; authority and witness 326 MB, relay 232 MB).
 3. Each image is exported as an OCI image layout and promoted as release
-   Freight through `hobo cd`, like the train's other images. The
+   builds through `hobo cd`, like the train's other images. The
    realizer is the only thing that pushes; the job never runs `docker push`.
 4. The published `ghcr.io/…@sha256:…` digest is attested with build
    provenance and a CycloneDX bill of materials by
    `.github/actions/release-oci-attest`.
-5. The Freight journal is uploaded as `hobo-service-freight-<id>`, separate
-   from the train's `hobo-release-freight-oci-*` journals, so the release tag
+5. The build journal is uploaded as `hobo-service-build-<id>`, separate
+   from the train's `hobo-release-build-oci-*` journals, so the release tag
    and the GitHub Release do not count these images as part of the train.
 
 ## Before deploying a release
