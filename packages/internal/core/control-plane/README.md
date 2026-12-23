@@ -446,7 +446,10 @@ Records, messages, data shapes, and objects are defined in protobuf
 (`data-models/cloud.proto`) with CUE constraints (`data-models/cloud.cue`). The
 TypeScript domain types are **parsed derived types** (parse, don't validate): the
 constructors in `src/plan-types.ts` are the only way to build a plan value, so
-downstream code never re-validates a raw record. The orchestrator, compensation
+downstream code never re-validates a raw record. Before each append
+to a fenced stream they read its fence with `loadFenceToken`, which asks a store's
+asynchronous `loadStreamHead` when it has one, as the PostgreSQL stores do, and
+otherwise its `getStreamHead`. The orchestrator, compensation
 and compose review index plan resources with `resourcesByName`, which throws
 `DeploymentPlanError` for two resources with one name instead of keeping the last.
 Merged Yard binding realization parameters are a null-prototype record, so a
