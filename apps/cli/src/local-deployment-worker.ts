@@ -302,6 +302,7 @@ process.on("message", (message) => {
 			providerId: launch.providerId,
 			port: Number(new URL(served.primaryUrl).port),
 			probeStatus: served.probe.status,
+			resources: [...(served.resources ?? [])],
 			expiresAt:
 				launch.ttlSeconds > 0
 					? new Date(now.getTime() + launch.ttlSeconds * 1000).toISOString()

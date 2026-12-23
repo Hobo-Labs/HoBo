@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
 	mcpWaitCeilingMs,
 	RELAY_FUNCTION_MAX_DURATION_SECONDS,
+	STRANDED_SWEEP_HANDOFF_TIMEOUT_MS,
 } from "../src/function-limits.js";
 
 const deployment = z
@@ -28,6 +29,11 @@ it("derives the MCP wait ceiling from the duration vercel.json gives the relay f
 	expect(ceiling + 30_000).toBeLessThanOrEqual(
 		RELAY_FUNCTION_MAX_DURATION_SECONDS * 1000,
 	);
+});
+
+it("lets the queue consumer outlast its wait for a stranded-run sweep", () => {
+	const limit = deployment.functions["api/queue.ts"]?.maxDuration ?? 0;
+	expect(STRANDED_SWEEP_HANDOFF_TIMEOUT_MS).toBeLessThan(limit * 1000);
 });
 
 it("shortens the wait for a shorter function, and refuses one with no time to wait", () => {

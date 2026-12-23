@@ -24,6 +24,7 @@ ConnectorKind?: ConnectorKind
 ConnectorConfig?: ConnectorConfig
 TopologyScope?: TopologyScope
 ResourceRequirement?: ResourceRequirement
+OfferConsent?: OfferConsent
 Digest?: Digest
 Instant?: Instant
 BootstrapClass?: BootstrapClass
@@ -78,6 +79,13 @@ features?: string[]
 port: string
 region?: string
 resource_id: string
+}
+export interface OfferConsent {
+acceptance_digest: Digest
+catalog_digest: Digest
+offer_digest: Digest
+resolution_digest: Digest
+topology_digest: Digest
 }
 export interface RejectionReason {
 code: string
