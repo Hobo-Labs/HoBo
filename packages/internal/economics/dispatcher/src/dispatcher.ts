@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
-import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
+import {
+	isJsonNumber,
+	isJsonObject,
+	isJsonString,
+	type JsonValue,
+} from "@hobo/core/json";
 import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type ActiveSvidRecord,
@@ -54,6 +59,7 @@ const CATEGORY_DIMENSIONS: Readonly<Record<DispatchCategory, string>> =
 const LARGE_SCORE = Number.MAX_SAFE_INTEGER;
 const SHA256_REF = /^sha256:[a-f0-9]{64}$/;
 
+// domain-view:
 export interface CreditGrant {
 	creditId: string;
 	freeHeadroom: number;
@@ -61,6 +67,7 @@ export interface CreditGrant {
 	windowEnd?: string;
 }
 
+// domain-view:
 export interface CreditAccount {
 	providerId: string;
 	dimension: string;
@@ -78,6 +85,7 @@ export interface CreditAccount {
 
 export type LedgerSequence = number | string;
 
+// domain-view:
 export interface CreditLedgerView {
 	view: "CreditLedgerView";
 	seq: LedgerSequence;
@@ -87,6 +95,12 @@ export interface CreditLedgerView {
 	accounts: CreditAccount[];
 	reservations?: DispatchReservation[];
 }
+
+export type CreditLedgerSnapshot = Readonly<{
+	view: "CreditLedgerView";
+	seq: LedgerSequence;
+	accounts: readonly unknown[];
+}>;
 
 export type ReservationOwner = Readonly<{
 	subject: string;
@@ -118,10 +132,10 @@ export type ReserveRequest = PrincipalAt &
 		reservationId: string;
 		expectedSeq: LedgerSequence;
 		units?: number;
-		expiresAt?: string | null;
+		expiresAt?: string | null | undefined;
 		unitCost?: number;
 		switchingCost?: number;
-		estimatedCost?: number;
+		estimatedCost?: number | undefined;
 		dispatchRequestHash?: string;
 		decisionInputJson?: string;
 	}>;
@@ -168,6 +182,7 @@ export interface DispatchReservation {
 	usageEvidenceRef?: string;
 }
 
+// domain-view:
 interface ReservedConsumption {
 	freeHeadroom: number;
 	credits: { creditId: string; units: number }[];
@@ -185,6 +200,7 @@ export interface DispatchProviderInput {
 	switchingCost?: number;
 }
 
+// domain-view:
 export interface HysteresisInput {
 	incumbentProviderId: string;
 	minimumSavings: number;
@@ -197,6 +213,88 @@ export interface HysteresisInput {
 export interface DispatchFact<T = unknown> {
 	type: string;
 	data: T;
+}
+
+export type DispatchRequest = Readonly<{
+	category: DispatchCategory;
+	dispatchId: string;
+	registry: DispatcherRegistry | DispatchProviderInput[];
+	ledgerView: CreditLedgerView;
+	objective?: DispatchObjective | undefined;
+	units?: number | undefined;
+	estimatedCost?: number | undefined;
+	hysteresis?: HysteresisInput | null | undefined;
+	incumbentProviderId?: string | undefined;
+	reservationId?: string | undefined;
+}>;
+
+export type DispatchReplayInput = Omit<DispatchRequest, "registry"> &
+	Readonly<{ candidates: DispatchProviderInput[] }>;
+
+export type CandidateDispatchRequest = Omit<DispatchReplayInput, "ledgerView"> &
+	Readonly<{ ledgerView: CreditLedgerSnapshot }>;
+
+export type DispatchReservationRequest = Omit<DispatchRequest, "ledgerView"> &
+	PrincipalAt &
+	Readonly<{
+		reservationLedger: Pick<
+			ReservationLedger,
+			"snapshot" | "reserve" | "reclaim"
+		>;
+		ledgerView?: CreditLedgerView | undefined;
+		maxAttempts?: number | undefined;
+		reservationExpiresAt?: string | null | undefined;
+	}>;
+
+export interface PlacementCandidateInput {
+	definitionId?: string | undefined;
+	id?: string | undefined;
+	providerId?: string | undefined;
+	registered?: boolean | undefined;
+	resourceType: string;
+	dimension: string;
+	listUnitCost?: number | undefined;
+	switchingCost?: number | undefined;
+	specificity?: number | undefined;
+	priority?: number | undefined;
+	region?: string | undefined;
+}
+
+export type PlacementRequest = Readonly<{
+	resourceId: string;
+	resourceType: string;
+	ledgerView: CreditLedgerView;
+	candidates?: readonly PlacementCandidateInput[] | undefined;
+	objective?: DispatchObjective | undefined;
+	units?: number | undefined;
+	incumbentProviderId?: string | undefined;
+	catalogContentHash?: string | undefined;
+}>;
+
+export type ExpireRequest = Readonly<{ now: string }>;
+
+export interface PlacementRejection {
+	definitionId: string;
+	reason: string;
+}
+
+interface RankableCandidate {
+	providerId: string;
+	dimension: string;
+	listUnitCost: number;
+	switchingCost: number;
+	definitionId?: string;
+}
+
+type CompareStrings = (left: string, right: string) => number;
+
+interface RankingContext {
+	ledgerView: CreditLedgerView;
+	units: number;
+	objective?: DispatchObjective;
+	minimumReservationCost?: number;
+	compareStrings?: CompareStrings;
+	incumbentProviderId?: string | undefined;
 }
 
 export interface DispatchDecidedData {
@@ -247,7 +345,15 @@ export function createDispatcherRegistry(
 
 export type DispatcherRegistry = ReturnType<typeof createDispatcherRegistry>;
 
-export function decideDispatch(request) {
+export function decideDispatch(request: DispatchRequest) {
+	return decideFromSnapshot(request);
+}
+
+function decideFromSnapshot(
+	request: Omit<DispatchRequest, "ledgerView"> & {
+		ledgerView: CreditLedgerSnapshot;
+	},
+) {
 	const compareStrings = compareCodeUnits;
 	assertObject(request, "request");
 	const category = requireCategory(request.category);
@@ -286,8 +392,12 @@ export function decideDispatch(request) {
 		minimumReservationCost: estimatedCost,
 		incumbentProviderId,
 	});
-	const eligible = ranked.filter((candidate) => candidate.eligible);
-	if (eligible.length === 0) {
+	const hysteresis = applyHysteresis(
+		ranked.filter((candidate) => candidate.eligible),
+		hysteresisInput,
+	);
+	const winner = hysteresis.ranked[0];
+	if (!winner) {
 		return {
 			...failedDecision({
 				objective,
@@ -296,12 +406,10 @@ export function decideDispatch(request) {
 			ranking: publicDispatchRanking(ranked),
 		};
 	}
-	const hysteresis = applyHysteresis(eligible, hysteresisInput);
 	const finalRanked = [
 		...hysteresis.ranked,
 		...ranked.filter((candidate) => !candidate.eligible),
 	];
-	const winner = finalRanked[0];
 	const dispatchEvent: DispatchFact<DispatchDecidedData> = {
 		type: DISPATCH_EVENTS.DispatchDecided,
 		data: {
@@ -346,8 +454,11 @@ export function decideDispatch(request) {
 		},
 	};
 }
-export function decideCandidateDispatch({ candidates, ...request }) {
-	return decideDispatch({
+export function decideCandidateDispatch({
+	candidates,
+	...request
+}: CandidateDispatchRequest) {
+	return decideFromSnapshot({
 		...request,
 		registry: createDispatcherRegistry(candidates),
 	});
@@ -374,7 +485,10 @@ function ownerOf(principal: Principal): ReservationOwner {
 	};
 }
 
-function requireReservationOwner(value, label: string): ReservationOwner {
+function requireReservationOwner(
+	value: ReservationOwner,
+	label: string,
+): ReservationOwner {
 	assertObject(value, label);
 	return {
 		subject: requireString(value.subject, `${label}.subject`),
@@ -384,7 +498,7 @@ function requireReservationOwner(value, label: string): ReservationOwner {
 }
 
 export function createReservationLedger(
-	initialLedgerView,
+	initialLedgerView: CreditLedgerView,
 	options: ReservationLedgerOptions,
 ) {
 	if (!(options?.identity?.isCurrent instanceof Function))
@@ -453,7 +567,17 @@ export function createReservationLedger(
 		return { ok: true, reservationId: capability.reservationId, now };
 	}
 
-	function releaseReservation({ reservationId, reason, eventType }) {
+	function releaseReservation({
+		reservationId,
+		reason,
+		eventType,
+	}: {
+		reservationId: string;
+		reason: string;
+		eventType:
+			| typeof DISPATCH_EVENTS.ReservationExpired
+			| typeof DISPATCH_EVENTS.ReservationReleased;
+	}) {
 		const next = clone(current);
 		const reservation = findReservation(next, reservationId);
 		if (reservation?.status !== "pending") {
@@ -838,10 +962,19 @@ export function createReservationLedger(
 			);
 			const now = requireInstant(request.now, "request.now");
 			const reservation = findReservation(current, reservationId);
-			const reason: "authorized" | ReservationDenial | "unknown-reservation" =
-				reservation
-					? ownerVerdict(reservation.owner, reservationId, principal, now)
-					: "unknown-reservation";
+			if (!reservation)
+				return {
+					ok: false as const,
+					status: "not-authorized",
+					reason: "unknown-reservation" as const,
+					reservationId,
+				};
+			const reason = ownerVerdict(
+				reservation.owner,
+				reservationId,
+				principal,
+				now,
+			);
 			if (reason !== "authorized")
 				return {
 					ok: false as const,
@@ -860,7 +993,8 @@ export function createReservationLedger(
 			const holder = authorizeHolder(request);
 			if (!holder.ok) return holder;
 			const reservationId = holder.reservationId;
-			const reservation = findReservation(current, reservationId);
+			const next = clone(current);
+			const reservation = findReservation(next, reservationId);
 			if (
 				!reservation ||
 				(reservation.status !== "pending" && reservation.status !== "running")
@@ -900,21 +1034,19 @@ export function createReservationLedger(
 					reservationId,
 					ledgerView: clone(current),
 				};
-			const next = clone(current);
-			const started = findReservation(next, reservationId);
-			started.status = "running";
-			started.startedSeq = advanceLedgerSequence(next.seq);
-			next.seq = started.startedSeq;
+			reservation.status = "running";
+			reservation.startedSeq = advanceLedgerSequence(next.seq);
+			next.seq = reservation.startedSeq;
 			current = next;
 			eventLog.push(
-				reservationFact(DISPATCH_EVENTS.ReservationStarted, started, {
+				reservationFact(DISPATCH_EVENTS.ReservationStarted, reservation, {
 					ledgerSeq: current.seq,
 				}),
 			);
 			return {
 				ok: true as const,
 				status: "running",
-				reservation: clone(started),
+				reservation: clone(reservation),
 				ledgerView: clone(current),
 			};
 		},
@@ -1045,7 +1177,7 @@ export function createReservationLedger(
 				eventType: DISPATCH_EVENTS.ReservationReleased,
 			});
 		},
-		expire(request) {
+		expire(request: ExpireRequest) {
 			assertObject(request, "request");
 			const now = requireInstant(request.now, "request.now");
 			if (current.asOf && Date.parse(now) < Date.parse(current.asOf))
@@ -1094,7 +1226,7 @@ export function createReservationLedger(
 
 export type ReservationLedger = ReturnType<typeof createReservationLedger>;
 
-export function decideAndReserveDispatch(request) {
+export function decideAndReserveDispatch(request: DispatchReservationRequest) {
 	assertObject(request, "request");
 	const reservationLedger = request.reservationLedger;
 	if (
@@ -1214,7 +1346,7 @@ export function decideAndReserveDispatch(request) {
 		status: string;
 		selectedProvider: string;
 		expectedSeq: LedgerSequence;
-		actualSeq: LedgerSequence;
+		actualSeq: LedgerSequence | undefined;
 	}[] = [];
 
 	for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -1319,7 +1451,7 @@ export function decideAndReserveDispatch(request) {
 	};
 }
 
-export function replayDispatchDecision(replayInput) {
+export function replayDispatchDecision(replayInput: DispatchReplayInput) {
 	assertObject(replayInput, "replayInput");
 	return decideDispatch({
 		...clone(replayInput),
@@ -1355,7 +1487,7 @@ function reservationMatchesReplay(reservation: DispatchReservation): boolean {
 	}
 }
 
-export function decidePlacement(request) {
+export function decidePlacement(request: PlacementRequest) {
 	assertObject(request, "request");
 	const objective = requireObjective(request.objective ?? DEFAULT_OBJECTIVE);
 	const resourceId = requireString(request.resourceId, "request.resourceId");
@@ -1365,8 +1497,8 @@ export function decidePlacement(request) {
 	);
 	const units = requirePositiveNumber(request.units ?? 1, "request.units");
 	const ledgerView = parseCreditLedgerView(request.ledgerView);
-	const rejectedCandidates: { definitionId: string; reason: string }[] = [];
-	const candidates = [];
+	const rejectedCandidates: PlacementRejection[] = [];
+	const candidates: PlacementCandidate[] = [];
 
 	for (const candidate of request.candidates ?? []) {
 		const parsed = parsePlacementCandidate(candidate);
@@ -1448,15 +1580,15 @@ export function decidePlacement(request) {
 	};
 }
 
-function rankCreditCandidates({
-	objective,
+function rankCreditCandidates<Candidate extends RankableCandidate>({
+	objective = DEFAULT_OBJECTIVE,
 	candidates,
 	ledgerView,
 	units,
 	compareStrings = compareCodeUnits,
 	minimumReservationCost = 0,
 	incumbentProviderId,
-}) {
+}: RankingContext & { candidates: readonly Candidate[] }) {
 	return candidates
 		.map((candidate) =>
 			rankCreditCandidate({
@@ -1476,7 +1608,10 @@ function rankCreditCandidates({
 		}));
 }
 
-function applyHysteresis(ranked, hysteresis: HysteresisInput | null) {
+function applyHysteresis(
+	ranked: RankedDispatchCandidate[],
+	hysteresis: HysteresisInput | null,
+) {
 	if (!hysteresis) {
 		return {
 			ranked,
@@ -1590,16 +1725,20 @@ function applyHysteresis(ranked, hysteresis: HysteresisInput | null) {
 	};
 }
 
-function rankCreditCandidate({
+function rankCreditCandidate<Candidate extends RankableCandidate>({
 	objective = "min-cost",
 	candidate,
 	ledgerView,
 	units,
 	incumbentProviderId,
 	chargeSwitching = false,
-	unitCostOverride = undefined,
+	unitCostOverride,
 	minimumReservationCost = 0,
 	compareStrings = compareCodeUnits,
+}: RankingContext & {
+	candidate: Candidate;
+	chargeSwitching?: boolean;
+	unitCostOverride?: number;
 }) {
 	const account = findLedgerAccount(
 		ledgerView,
@@ -1723,9 +1862,19 @@ function rankCreditCandidate({
 	};
 }
 
+type RankedCandidate<Candidate extends RankableCandidate> = ReturnType<
+	typeof rankCreditCandidates<Candidate>
+>[number];
+
+type RankedDispatchCandidate = RankedCandidate<
+	ReturnType<typeof parseDispatchProvider>
+>;
+
+type PlacementCandidate = ReturnType<typeof parsePlacementCandidate>;
+
 function creditFactsFor(
 	account: CreditAccount | null,
-	candidate,
+	candidate: Pick<RankableCandidate, "listUnitCost">,
 	asOf?: string,
 ) {
 	if (!account) {
@@ -1831,7 +1980,7 @@ function grantExpiry(credit: CreditGrant): string | undefined {
 function nextCreditExpiry(
 	account: CreditAccount | null,
 	asOf: string | undefined,
-	compareStrings: (left: string, right: string) => number,
+	compareStrings: CompareStrings,
 ) {
 	const expiries = (account?.credits ?? [])
 		.filter(
@@ -1841,7 +1990,8 @@ function nextCreditExpiry(
 				grantIsLive(credit, asOf),
 		)
 		.map(grantExpiry)
-		.filter((value) => isJsonString(value) && !Number.isNaN(Date.parse(value)))
+		.filter(isJsonString)
+		.filter((value) => !Number.isNaN(Date.parse(value)))
 		.sort(
 			(left, right) =>
 				Date.parse(left) - Date.parse(right) || compareStrings(left, right),
@@ -1869,9 +2019,9 @@ function budgetHeadroomFor(account: CreditAccount) {
 }
 
 export function compareRankedCandidates(
-	left,
-	right,
-	compareStrings: (left: string, right: string) => number,
+	left: { readonly rankVector: readonly (number | string)[] },
+	right: { readonly rankVector: readonly (number | string)[] },
+	compareStrings: CompareStrings,
 ) {
 	for (
 		let index = 0;
@@ -1894,7 +2044,10 @@ export function compareRankedCandidates(
 	return 0;
 }
 
-export function compareDecisionVector(left, right) {
+export function compareDecisionVector(
+	left: { readonly decisionVector: readonly number[] },
+	right: { readonly decisionVector: readonly number[] },
+) {
 	for (
 		let index = 0;
 		index < Math.max(left.decisionVector.length, right.decisionVector.length);
@@ -1908,7 +2061,7 @@ export function compareDecisionVector(left, right) {
 	return 0;
 }
 
-function publicDispatchRanking(ranked) {
+function publicDispatchRanking(ranked: readonly RankedDispatchCandidate[]) {
 	return ranked.map((candidate) => ({
 		providerId: candidate.providerId,
 		category: candidate.category,
@@ -1929,7 +2082,9 @@ function publicDispatchRanking(ranked) {
 	}));
 }
 
-function publicPlacementRanking(ranked) {
+function publicPlacementRanking(
+	ranked: readonly RankedCandidate<PlacementCandidate>[],
+) {
 	return ranked.map((candidate) => ({
 		definitionId: candidate.definitionId,
 		region: candidate.region,
@@ -1950,6 +2105,15 @@ function rationaleFor({
 	switchingCost,
 	freeButNotDepletable,
 	budgetExceeded,
+}: {
+	objective: DispatchObjective;
+	credit: ReturnType<typeof creditFactsFor>;
+	ledgerView: CreditLedgerView;
+	freeUnits: number;
+	paidUnits: number;
+	switchingCost: number;
+	freeButNotDepletable: boolean;
+	budgetExceeded: boolean;
 }) {
 	const parts = [
 		`objective=${objective}`,
@@ -1981,7 +2145,7 @@ function findLedgerAccount(
 	);
 }
 
-function parseDispatchProvider(provider) {
+function parseDispatchProvider(provider: DispatchProviderInput) {
 	assertObject(provider, "provider");
 	const category = requireCategory(provider.category);
 	const id = requireString(provider.id ?? provider.providerId, "provider.id");
@@ -2010,7 +2174,7 @@ function parseDispatchProvider(provider) {
 	};
 }
 
-function parsePlacementCandidate(candidate) {
+function parsePlacementCandidate(candidate: PlacementCandidateInput) {
 	assertObject(candidate, "candidate");
 	const definitionId = requireString(
 		candidate.definitionId ?? candidate.id,
@@ -2035,10 +2199,15 @@ function parsePlacementCandidate(candidate) {
 			"candidate.listUnitCost",
 			0,
 		),
-		specificity: Number.isFinite(candidate.specificity)
-			? candidate.specificity
-			: 0,
-		priority: Number.isInteger(candidate.priority) ? candidate.priority : 0,
+		specificity:
+			isJsonNumber(candidate.specificity) &&
+			Number.isFinite(candidate.specificity)
+				? candidate.specificity
+				: 0,
+		priority:
+			isJsonNumber(candidate.priority) && Number.isInteger(candidate.priority)
+				? candidate.priority
+				: 0,
 		region:
 			isJsonString(candidate.region) && candidate.region.length > 0
 				? candidate.region
@@ -2052,7 +2221,9 @@ function parsePlacementCandidate(candidate) {
 	};
 }
 
-function parseRegistry(registry) {
+function parseRegistry(
+	registry: DispatchRequest["registry"],
+): DispatcherRegistry {
 	if (Array.isArray(registry)) {
 		return createDispatcherRegistry(registry);
 	}
@@ -2066,8 +2237,16 @@ function parseRegistry(registry) {
 	return registry;
 }
 
-export function parseCreditLedgerView(ledgerView): CreditLedgerView {
-	if (!ledgerView || !isJsonObject(ledgerView) || Array.isArray(ledgerView)) {
+function isLedgerObject(
+	value: CreditLedgerSnapshot,
+): value is CreditLedgerSnapshot & CreditLedgerView {
+	return isJsonObject(value);
+}
+
+export function parseCreditLedgerView(
+	ledgerView: CreditLedgerSnapshot,
+): CreditLedgerView {
+	if (!isLedgerObject(ledgerView)) {
 		throw new TypeError("ledgerView must be a CreditLedgerView snapshot");
 	}
 	if (ledgerView.view !== "CreditLedgerView") {
@@ -2128,9 +2307,9 @@ export function parseCreditLedgerView(ledgerView): CreditLedgerView {
 		requirePositiveNumber(reservation.units, "reservation.units");
 		requireLedgerSequence(reservation.expectedSeq, "reservation.expectedSeq");
 		requireLedgerSequence(reservation.committedSeq, "reservation.committedSeq");
-		for (const key of ["startedSeq", "confirmedSeq", "releasedSeq"]) {
-			if (reservation[key] !== undefined)
-				requireLedgerSequence(reservation[key], `reservation.${key}`);
+		for (const key of ["startedSeq", "confirmedSeq", "releasedSeq"] as const) {
+			const seq = reservation[key];
+			if (seq !== undefined) requireLedgerSequence(seq, `reservation.${key}`);
 		}
 		if (reservation.providerUsageSeq !== undefined) {
 			requireNonNegativeInteger(
@@ -2185,9 +2364,12 @@ export function parseCreditLedgerView(ledgerView): CreditLedgerView {
 	return clone(ledgerView);
 }
 
-function validateReservationConsumption(consumption, units: number): void {
+function validateReservationConsumption(
+	consumption: ReservedConsumption,
+	units: number,
+): void {
 	assertObject(consumption, "reservation.consumption");
-	for (const key of ["freeHeadroom", "rateUnits"]) {
+	for (const key of ["freeHeadroom", "rateUnits"] as const) {
 		const amount = consumption[key];
 		if (
 			amount !== undefined &&
@@ -2232,7 +2414,9 @@ function validateReservationConsumption(consumption, units: number): void {
 	}
 }
 
-function parseHysteresis(hysteresis): HysteresisInput | null {
+function parseHysteresis(
+	hysteresis: HysteresisInput | null | undefined,
+): HysteresisInput | null {
 	if (hysteresis === undefined || hysteresis === null) return null;
 	assertObject(hysteresis, "request.hysteresis");
 	dwellDurationMs(hysteresis.dwellWindow);
@@ -2321,7 +2505,7 @@ function reservationFact(
 	overrides: {
 		ledgerSeq?: LedgerSequence;
 		reason?: string;
-		providerUsageSeq?: number;
+		providerUsageSeq?: number | undefined;
 	} = {},
 ): DispatchFact {
 	return {
@@ -2400,7 +2584,15 @@ function restoreReservedFreeHeadroom(
 	}
 }
 
-function failedDecision({ objective, reason, rejectedCandidates = [] }) {
+function failedDecision({
+	objective,
+	reason,
+	rejectedCandidates = [],
+}: {
+	objective: DispatchObjective;
+	reason: string;
+	rejectedCandidates?: PlacementRejection[];
+}) {
 	return {
 		ok: false as const,
 		schema: DISPATCHER_SCHEMA_VERSION,
@@ -2417,22 +2609,28 @@ function ledgerBalanceHash(ledgerView: CreditLedgerView) {
 	);
 }
 
-function parseHashRef(value) {
+function parseHashRef<T>(value: T): string {
 	if (isJsonString(value) && SHA256_REF.test(value)) return value;
 	if (isJsonString(value) && /^[a-f0-9]{64}$/.test(value))
 		return `sha256:${value}`;
 	return stableHash(value);
 }
 
-export function stableHash(value): string {
+export function stableHash<T>(value: T): string {
 	return `sha256:${createHash("sha256").update(canonicalJson(value)).digest("hex")}`;
 }
 
-export function canonicalJson(value): string {
+export function canonicalJson<T>(value: T): string {
 	return JSON.stringify(sortKeys(value));
 }
 
-function sortKeys(value) {
+type SortedJson =
+	| JsonValue
+	| undefined
+	| readonly SortedJson[]
+	| { readonly [key: string]: SortedJson };
+
+function sortKeys<T>(value: T): T | SortedJson {
 	if (Array.isArray(value)) return value.map(sortKeys);
 	if (!value || !isJsonObject(value)) return value;
 	return Object.fromEntries(
@@ -2442,7 +2640,7 @@ function sortKeys(value) {
 	);
 }
 
-function requireCategory(category): DispatchCategory {
+function requireCategory(category: DispatchCategory): DispatchCategory {
 	if (!DISPATCH_CATEGORIES.has(category)) {
 		throw new TypeError(
 			"category must be runner, build-machine, or traffic-backend",
@@ -2451,26 +2649,35 @@ function requireCategory(category): DispatchCategory {
 	return category;
 }
 
-function requireObjective(objective): DispatchObjective {
+function requireObjective(objective: DispatchObjective): DispatchObjective {
 	if (!OBJECTIVES.has(objective)) {
 		throw new TypeError("objective must be min-cost or maximize-credits");
 	}
 	return objective;
 }
 
-function requireString(value, fieldName: string): string {
+function requireString(
+	value: JsonValue | undefined,
+	fieldName: string,
+): string {
 	if (!isJsonString(value) || value.length === 0) {
 		throw new TypeError(`${fieldName} must be a non-empty string`);
 	}
 	return value;
 }
 
-function optionalInstant(value, fieldName: string): string | null {
+function optionalInstant(
+	value: JsonValue | undefined,
+	fieldName: string,
+): string | null {
 	if (value === undefined || value === null) return null;
 	return requireInstant(value, fieldName);
 }
 
-function requireInstant(value, fieldName: string): string {
+function requireInstant(
+	value: JsonValue | undefined,
+	fieldName: string,
+): string {
 	const timestamp = requireString(value, fieldName);
 	const parsed = Date.parse(timestamp);
 	if (Number.isNaN(parsed)) {
@@ -2479,22 +2686,31 @@ function requireInstant(value, fieldName: string): string {
 	return new Date(parsed).toISOString();
 }
 
-function requirePositiveNumber(value, fieldName: string): number {
-	if (!Number.isFinite(value) || value <= 0) {
+function requirePositiveNumber(
+	value: JsonValue | undefined,
+	fieldName: string,
+): number {
+	if (!optionalNonNegativeNumber(value) || value === 0) {
 		throw new TypeError(`${fieldName} must be greater than 0`);
 	}
 	return value;
 }
 
-function requirePositiveInteger(value, fieldName: string): number {
-	if (!Number.isInteger(value) || value <= 0) {
+function requirePositiveInteger(
+	value: JsonValue | undefined,
+	fieldName: string,
+): number {
+	if (!isJsonNumber(value) || !Number.isInteger(value) || value <= 0) {
 		throw new TypeError(`${fieldName} must be a positive integer`);
 	}
 	return value;
 }
 
-function requireNonNegativeInteger(value, fieldName: string): number {
-	if (!Number.isInteger(value) || value < 0)
+function requireNonNegativeInteger(
+	value: JsonValue | undefined,
+	fieldName: string,
+): number {
+	if (!isJsonNumber(value) || !Number.isInteger(value) || value < 0)
 		throw new TypeError(`${fieldName} must be a non-negative integer`);
 	if (!Number.isSafeInteger(value))
 		throw new TypeError(`${fieldName} must be a safe integer`);
@@ -2533,7 +2749,11 @@ function advanceLedgerSequence(seq: LedgerSequence, steps = 1): LedgerSequence {
 		: String(advanced);
 }
 
-function nonNegativeNumber(value, fieldName: string, fallback: number): number {
+function nonNegativeNumber(
+	value: JsonValue | undefined,
+	fieldName: string,
+	fallback: number,
+): number {
 	if (value === undefined) return fallback;
 	if (!optionalNonNegativeNumber(value)) {
 		throw new TypeError(`${fieldName} must be a non-negative number`);
@@ -2541,11 +2761,16 @@ function nonNegativeNumber(value, fieldName: string, fallback: number): number {
 	return value;
 }
 
-function optionalNonNegativeNumber(value): boolean {
-	return Number.isFinite(value) && value >= 0;
+function optionalNonNegativeNumber(
+	value: JsonValue | undefined,
+): value is number {
+	return isJsonNumber(value) && Number.isFinite(value) && value >= 0;
 }
 
-function assertObject(value, fieldName: string) {
+function assertObject<T>(
+	value: T,
+	fieldName: string,
+): asserts value is NonNullable<T> {
 	if (!value || !isJsonObject(value) || Array.isArray(value)) {
 		throw new TypeError(`${fieldName} must be an object`);
 	}

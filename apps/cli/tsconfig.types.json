@@ -6,6 +6,8 @@
 	},
 	"include": [
 		"verification",
+		"test/live-machine-supervisor.test.ts",
+		"test/support/native-service-program.mts",
 		"test/live-managed-postgres.test.ts",
 		"test/managed-postgres-lane.test.ts",
 		"test/live-cloudflare-restart.test.ts",
