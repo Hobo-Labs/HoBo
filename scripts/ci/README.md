@@ -248,11 +248,13 @@ Tests: `scripts/test/arbitre.test.ts`.
 `route-runner.mts` is the route job of the six routed workflows. It runs on a
 GitHub-hosted runner with nothing installed and imports no package source, only
 `runner-routing.mts` and the committed `runnerRouting` in `.hobo/ci.json`. It
-reads the routing slip at `refs/hobo/routing-slip` with `contents: read`
-(ADR-0181) and picks among every registered fleet pool as equals by measured
-free slots and health (`pickEqualCapacityPool`). A `route: boat` request or pin
-is treated as `auto`. When no healthy fleet pool has capacity it uses
-`ubuntu-24.04`. See [the route action](../../.github/actions/route-runner/README.md).
+honours an explicit pin first. For a batch it picks among every registered fleet
+pool as equals by measured free slots and health (`pickEqualCapacityPool`). Any
+other automatic run uses `ubuntu-24.04` without reading the queue. A `route: boat` request or pin
+is treated as `auto`. When no healthy fleet pool has capacity for a batch it uses
+`ubuntu-24.04`. `ref-message.mts` writes, and `readRefMessage` in
+`runner-routing.mts` reads, the records CI keeps as commit messages under
+`refs/hobo/`: the provider ledger and the lint cache seed. See [the route action](../../.github/actions/route-runner/README.md).
 
 ## Pricing integration gate
 

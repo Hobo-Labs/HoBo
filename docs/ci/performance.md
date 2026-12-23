@@ -1005,7 +1005,7 @@ the remaining jobs follow the ordinary fleet routing decision.
 When even the route job has no runner, `pnpm ci:attest fleet --local-signoff` uses
 [`basecamp/gh-signoff`](https://github.com/basecamp/gh-signoff) to post
 per-job commit statuses after choosing the local fallback and running the checks.
-It first considers the committed fleet policy, routing slip, and queue; known
+It first considers the committed fleet policy and the queue; known
 runner capacity stays ahead of the opt-in local fallback, and unknown capacity
 waits. It verifies the exact
 head, live remote base, local signature and event coverage first. The statuses
