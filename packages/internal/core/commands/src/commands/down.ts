@@ -1,6 +1,6 @@
 import {
-	collectStream,
 	manifestHostingPolicy,
+	readAccessibleDeployment,
 	recordedResources,
 } from "@hobo/control-plane";
 import {
@@ -52,12 +52,13 @@ export function createDownCommand(
 				createFixtureSession();
 			const deploymentId = deploymentIdFor(projectDir);
 			if (flags.whatIf) {
-				const history = await collectStream(
-					runtime.store,
-					`deployment:${deploymentId}`,
-				);
 				let wouldDestroy: string[];
 				try {
+					const history = await readAccessibleDeployment(
+						runtime.store,
+						deploymentId,
+						{ tenant: session.tenant, actor: session.principal },
+					);
 					const hosted =
 						runtime.hostingBudgetRequired ||
 						manifestHostingPolicy(bindle).required ||

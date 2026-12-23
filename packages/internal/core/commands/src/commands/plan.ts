@@ -1,7 +1,7 @@
 import {
-	collectStream,
 	manifestHostingPolicy,
 	parseDeploymentMode,
+	readAccessibleDeployment,
 	recordedResources,
 } from "@hobo/control-plane";
 import {
@@ -184,6 +184,7 @@ export function createPlanCommand(
 			let changes: ReturnType<typeof upWhatIf> | undefined;
 			if (journaledRuntime) {
 				try {
+					const { tenant, principal } = session ?? createFixtureSession();
 					const recorded =
 						!hosted && journaledRuntime.deployment.kind === "cd"
 							? await deliveryResources(
@@ -191,9 +192,10 @@ export function createPlanCommand(
 									deploymentId,
 								)
 							: recordedResources(
-									await collectStream(
+									await readAccessibleDeployment(
 										journaledRuntime.store,
-										`deployment:${deploymentId}`,
+										deploymentId,
+										{ tenant, actor: principal },
 									),
 								);
 					changes = upWhatIf(recorded, rendered.plan, mode);
