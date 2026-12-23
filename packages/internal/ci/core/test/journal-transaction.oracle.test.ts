@@ -83,7 +83,7 @@ oracleProperty({
 		});
 		try {
 			connection.exec("PRAGMA busy_timeout=0");
-			const config = create(ConfigurationSchema, fixture);
+			const config = create(ConfigurationSchema, structuredClone(fixture));
 			const account = config.accounts[0];
 			const offer = account?.offers[0];
 			if (!account || !offer) throw new Error("fixture has no CI offer");

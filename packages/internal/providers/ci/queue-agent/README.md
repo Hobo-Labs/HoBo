@@ -862,4 +862,9 @@ On any unauthorized or stale publication, lost protection, unexplained duplicate
 
 ## Shared test fixtures
 
+Tests and fixtures that start git import
+[`isolated-git-environment`](../../../../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed.
+
 The relay, daemon, emulated-GitHub and live-model tests take their agent configuration, scripted resolution engines and real Git repositories from `@hobo/ci-agent-core/testing`.

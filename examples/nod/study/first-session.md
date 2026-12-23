@@ -53,6 +53,12 @@ and ask: “Repeat these three words, then add one of your own.” Never reuse t
 words from another run or an example. A saved, seeded or replayed reply fails
 `reply`, and so does an error message.
 
+For the HoBo edition, the
+[browser acceptance harness](../README.md#prove-a-real-conversation-in-the-browser)
+can time and grade `server` to `reopen`. It asks for three errands instead of
+three words and needs a stricter reply, so do not compare its replies or reply
+times with this script's challenge.
+
 ## What to record at each step
 
 Keep these fields separate. Do not fold one into another or report only a total.
