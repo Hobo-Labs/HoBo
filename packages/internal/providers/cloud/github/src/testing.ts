@@ -8,7 +8,7 @@ export function digestOf(bytes: Uint8Array): string {
 
 const text = (value: string) => new TextEncoder().encode(value);
 
-export function siteFreight(
+export function siteBuild(
 	files: Readonly<Record<string, string>>,
 	executable: readonly string[] = [],
 	extra: Readonly<Record<string, JsonValue>> = {},
@@ -36,17 +36,17 @@ export function siteFreight(
 	};
 }
 
-export const SITE_V1 = siteFreight({
+export const SITE_V1 = siteBuild({
 	"index.html": "<h1>v1</h1>\n",
 	"assets/site.css": "body{}\n",
 });
-export const SITE_V2 = siteFreight({
+export const SITE_V2 = siteBuild({
 	"index.html": "<h1>v2</h1>\n",
 	"assets/site.css": "body{}\n",
 	"about/index.html": "<p>about</p>\n",
 });
 
-export const RELEASE_SITE = siteFreight({
+export const RELEASE_SITE = siteBuild({
 	".nojekyll": "",
 	"index.html": "<h1>HoBo</h1>\n",
 });
@@ -54,7 +54,7 @@ export const RELEASE_COMMIT_MESSAGE =
 	"deploy: 0123456789abcdef0123456789abcdef01234567";
 
 export const ARTIFACT_DIGEST = `sha256:${"a".repeat(64)}`;
-export const SITE_DEPLOY = siteFreight(
+export const SITE_DEPLOY = siteBuild(
 	{
 		"index.html": "<h1>v1</h1>\n",
 		"assets/site.css": "body{}\n",

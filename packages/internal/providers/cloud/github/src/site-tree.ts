@@ -27,7 +27,7 @@ export interface StaticSiteFile {
 	readonly executable: boolean;
 }
 
-// domain-view: parse-time derived type of the Freight tree index.
+// domain-view:
 export interface StaticSiteTree {
 	readonly digest: string;
 	readonly pagesArtifactDigest: string | null;
@@ -35,7 +35,7 @@ export interface StaticSiteTree {
 	readonly totalBytes: number;
 }
 
-// domain-view: one checked file of the Freight; its bytes stay in the artifact store.
+// domain-view:
 export interface SiteBlob {
 	readonly path: string;
 	readonly mode: "100644" | "100755";
@@ -44,7 +44,7 @@ export interface SiteBlob {
 	readonly size: number;
 }
 
-// domain-view: the Freight content with its git object ids computed locally.
+// domain-view:
 export interface SiteContent {
 	readonly tree: StaticSiteTree;
 	readonly blobs: readonly SiteBlob[];
@@ -80,7 +80,7 @@ export function parseStaticSiteTree(
 	if (sha256Of(bytes) !== digest)
 		reject(
 			`artifact store returned a tree index that does not hash to ${digest}`,
-			"re-put the build output into the artifact store and re-record the Freight",
+			"re-put the build output into the artifact store and re-record the build",
 		);
 	let doc: JsonValue;
 	try {
@@ -193,12 +193,12 @@ async function readChecked(
 	if (bytes === undefined)
 		reject(
 			`site file ${JSON.stringify(file.path)} (${file.digest}) is not in the artifact store`,
-			"re-put the build output into the artifact store and re-record the Freight",
+			"re-put the build output into the artifact store and re-record the build",
 		);
 	if (bytes.byteLength !== file.size || sha256Of(bytes) !== file.digest)
 		reject(
 			`artifact store returned bytes for ${JSON.stringify(file.path)} that do not match ${file.digest}`,
-			"re-put the build output into the artifact store and re-record the Freight",
+			"re-put the build output into the artifact store and re-record the build",
 		);
 	return bytes;
 }

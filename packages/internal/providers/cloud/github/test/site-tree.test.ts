@@ -7,7 +7,7 @@ import {
 	parseStaticSiteTree,
 	STATIC_SITE_TREE_CONTRACT,
 } from "../src/index.js";
-import { digestOf, memoryStore, siteFreight } from "./support/world.js";
+import { digestOf, memoryStore, siteBuild } from "./support/world.js";
 
 const encode = (value: JsonValue) =>
 	new TextEncoder().encode(JSON.stringify(value));
@@ -34,7 +34,7 @@ describe("git object ids computed without a git binary", () => {
 	});
 
 	it("matches git write-tree, including git's directory-sorts-as-slash rule and the executable mode", async () => {
-		const freight = siteFreight(
+		const build = siteBuild(
 			{
 				"index.html": "hello\n",
 				"a/b/c.css": "x",
@@ -44,8 +44,8 @@ describe("git object ids computed without a git binary", () => {
 			["run.sh"],
 		);
 		const site = await loadSiteContent(
-			parseStaticSiteTree(freight.index, freight.digest),
-			memoryStore(...freight.blobs).get,
+			parseStaticSiteTree(build.index, build.digest),
+			memoryStore(...build.blobs).get,
 		);
 		expect(site.treeSha).toBe("d0991e196fa52fcd4d9b75ddfab76663b0811176");
 		expect(site.blobs.find((blob) => blob.path === "run.sh")?.mode).toBe(
@@ -63,7 +63,7 @@ describe("git object ids computed without a git binary", () => {
 });
 
 describe("static-site tree index parse boundary", () => {
-	it("refuses an index that does not hash to the Freight digest", () => {
+	it("refuses an index that does not hash to the build digest", () => {
 		const { bytes } = indexOf([file("index.html")]);
 		expect(() => parseStaticSiteTree(bytes, digestOf(encode({})))).toThrow(
 			/does not hash/u,
@@ -101,8 +101,8 @@ describe("static-site tree index parse boundary", () => {
 	});
 
 	it("refuses a missing file blob and bytes that do not match their digest", async () => {
-		const freight = siteFreight({ "index.html": "<h1>hi</h1>" });
-		const tree = parseStaticSiteTree(freight.index, freight.digest);
+		const build = siteBuild({ "index.html": "<h1>hi</h1>" });
+		const tree = parseStaticSiteTree(build.index, build.digest);
 		await expect(loadSiteContent(tree, async () => undefined)).rejects.toThrow(
 			/not in the artifact store/u,
 		);
