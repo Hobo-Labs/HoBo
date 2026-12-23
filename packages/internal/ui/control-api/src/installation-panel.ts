@@ -52,7 +52,7 @@ function renderInstallation(i,project){
  clearServices()
  clearApplication()
  fact=undefined
- for(const id of ["controls","share","change","context","confirm","resume","retry","pause","restore"])get(id).hidden=true
+ for(const id of ["controls","share","change","context","confirm","resume","retry","restart","pause","restore","support"])get(id).hidden=true
  for(const id of ["facts","scope"])text(id,"")
  get("installation").hidden=false
  text("application",i.name)
@@ -85,6 +85,7 @@ async function installation(intent,project){
  try{
   const reply=await fetch("/v1/operations/install",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json",...session()},body:JSON.stringify({intent}),signal:AbortSignal.timeout(20000)})
   if(reply.status===403){
+   clearReport()
    clearObservation()
    text("next","")
    return message(alerts.resource_access,true)
