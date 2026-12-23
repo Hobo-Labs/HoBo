@@ -840,12 +840,13 @@ Use these lanes instead:
 - `pnpm test:schema` for protobuf/CUE/schema compatibility and generated contract checks.
 - `pnpm test:contract:consumer` for consumer Pact-style contracts.
 - `pnpm test:contract:provider` for provider verification against mocked dependencies.
-- `pnpm test:dom` for DOM/rendered state tests.
-- `pnpm test:component` for real-browser component behavior with mocked service boundaries.
+- `pnpm test:dom` for the rendered-DOM suites of the Claude app, `@hobo/ui-connect` and `@hobo/ui-widgets`.
+- `pnpm test:component` for the real-browser suite of `@hobo/data-wasm-sqlite`; it fails without Chromium.
 - `pnpm test:behavior` for Gherkin/Cucumber or Playwright-driven behavior specs with Pact-derived mocks.
-- `pnpm test:visual` for deterministic visual state regression.
+- `pnpm test:visual` for the CLI's store form rendered in Chromium at desktop and mobile widths.
 - `pnpm test:chaos` for the resilience suites described under "Chaos lanes" below.
-- `pnpm eval:agent:mock` for deterministic agent evals.
+- `pnpm eval:agent:mock` for the deterministic agent evals under `apps/{cd,ci,cli}/test/evals`.
+- `pnpm eval:agent:live` for the CI agent's replay of real merge conflicts; a Claude variant bills the signed-in account (`packages/internal/providers/ci/queue-agent/README.md`).
 - `pnpm test:property` for fast-check control-plane oracles in `@hobo/fuzz` (simulators only).
 - `pnpm test:fuzz` for Jazzer-shaped serialized-input smoke (does not start a long campaign).
 - `pnpm test:fuzz:nightly` prints the docker-gated RESTler/Toxiproxy/Testcontainers plan; it runs no check. Never live Azure/AWS/GCP/paid SaaS.
