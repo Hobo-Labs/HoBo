@@ -18,6 +18,7 @@
 		"@hobo/cd-core": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-node-sqlite": "workspace:*",
+		"@hobo/management": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@hobo/trails": "workspace:*"
 	},

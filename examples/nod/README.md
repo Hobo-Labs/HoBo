@@ -326,6 +326,35 @@ owner session or verify the model. An unexpected response is degraded.
 An unreachable listener is unknown because the probe cannot tell whether
 the installation is paused, starting or unavailable.
 
+### Show Nod on the operations page
+
+`localNodObserver` in `src/application.mts` turns local evidence into the
+observation that the [operations page](../../packages/internal/ui/control-api/README.md#deployment-console)
+shows an owner. It reads the sign-in challenge, the health of the eight
+containers and, when you pass `dataPath`, the disk that holds the data. It never
+opens a conversation and never starts, stops or restarts a service.
+
+```ts
+import { localNodObserver, readContainers } from "./src/application.mts";
+
+const observer = localNodObserver({
+  scope,
+  dataPath: "/var/lib/docker",
+  containers: (signal) => readContainers(composeProject, signal),
+});
+```
+
+Use the deployment's own `scope` and the Compose project that runs Nod.
+`readContainers` asks the same Docker socket as `hobo up`. An empty list means
+Nod is stopped, as after `hobo down`, unless its address still answers. The
+revision comes from the running server image. `dataPath` must be readable by
+this process. If it is not, the page shows the disk as unknown. Set
+`confirmedByOwner` only after the owner says they signed in and received a
+reply. Until then both stay unknown. A missing container list, disk, cost,
+update or backup result also stays unknown. The host that serves the page must
+authenticate the owner and supply the retry, pause and resume effects. This
+example does not include that host.
+
 ## Prove a real conversation in the browser
 
 The acceptance harness opens the installed Nod in Chromium and grades one
@@ -626,7 +655,15 @@ owner confirmation when Nod has no signal. Do not record the conversation.
 Each event contains only its name and elapsed milliseconds. `model-declared`
 also has the choice: `plan`, `api`, `local` or `none`. Its time starts when the
 model step opens, and it never counts as a reviewed attempt. Only the last
-choice in an attempt counts. Deployment time
+choice in an attempt counts.
+
+The reducer checks every event in every attempt, including those after an
+attempt ends or a reply succeeds. It refuses the whole trace if it finds any
+other field, and names the field without repeating its value. It withholds a
+field name that is not one short plain word, because the name could hold
+content. Only a repeat of the same final event may follow the end of an attempt.
+
+Deployment time
 ends at server readiness. Report the wait between readiness and owner access
 separately. Treat an unfinished trace as abandoned when the observation
 window closes. Keep retries together for one observation session so only the
@@ -634,7 +671,9 @@ first successful reply counts. Keep counts of terminal commands and
 configuration-file edits separately. Both need to be zero to meet both
 requirements.
 
-Start with five consenting first-time owners in a formative round. After
+Start with five consenting first-time owners in a formative round. This round
+follows real installations and is separate from the
+[offer comprehension study](study/README.md). After
 addressing its findings, run a separate pilot with ten consenting first-time
 owners. Report how many reached a reply out of consenting owners who confirmed
 the review, including those who abandoned or failed. Also report attempts and
@@ -653,7 +692,18 @@ counts by exclusion reason separately. Record elapsed milliseconds from the
 original approval through retries. Use null for unreached stages. Record the
 time from first visit to approval separately. For a reply that required help,
 use `coached` even if the result was useful. Keep names, prompts, responses
-and credentials out of observations.
+and credentials out of observations. The report refuses an observation with any
+other field, and names the field without repeating its value.
+
+The ten-minute target uses the pilot clock. It starts at the original approval
+and keeps running through retries. The first-use reducer times only the
+successful attempt, so do not use its total for this target.
+
+If an owner withdraws, discard their data and give the slot to a new consenting
+owner. Pass the cohort's `withdrawals` count and `criticalIncident` flag as the
+second argument. The report states the number of withdrawals and nothing else
+about them. Set the flag if any critical incident is unresolved, so the pilot
+still halts after the affected owner withdraws.
 
 Stop immediately on cross-owner exposure, unauthorized spending or unresolved
 data loss. Mark the critical incident and record remediation before resuming.

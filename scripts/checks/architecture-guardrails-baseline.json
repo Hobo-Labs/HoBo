@@ -1,7 +1,4 @@
 {
-	"missing-parse-derived-type": [
-		"packages/internal/providers/cloud/defaults"
-	],
 	"missing-event-architecture": [
 		"packages/internal/fleet/nats",
 		"packages/internal/runtime/wit"
