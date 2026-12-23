@@ -132,7 +132,14 @@ group validates it, and `stack:land` queues it without waiting. The group plans
 the lanes a refreshed pull request would run, `pr-affected`, `pr-offpath`,
 pricing, emulators and live data stores included, against the queue base and
 on the exact merged tree. That covers every package and dependent a refresh
-would select. A pull request that changes a workspace-wide input runs the full
+would select, with one exception. A lane declared `"verdict": "outside"` has a
+result that a live service, an advisory feed or pull request metadata can change
+while the tree stays the same. It runs on the pull request and never in a merge
+group, so nothing outside the tree can evict a good change. Planning fails when
+a lane that runs on pull requests but not in merge groups declares neither
+`tree` nor `outside`.
+
+A pull request that changes a workspace-wide input runs the full
 plan. When only the base changed one, the pull request's own packages and their
 dependents run against it, as they would after a refresh. It looks up no pull request checkpoint, so earlier
 evidence cannot replace a lane.
