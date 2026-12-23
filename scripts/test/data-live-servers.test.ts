@@ -701,11 +701,12 @@ describe("the workflow lane and the script agree", () => {
 		assert.ok(!lane.includes("$GITHUB_OUTPUT"));
 	});
 
-	it("runs on pull requests and full manual dispatches", () => {
+	it("runs on pull requests, refreshed merge groups and full manual dispatches", () => {
 		assert.deepEqual(definition.events, ["pull_request", "workflow_dispatch"]);
 		assert.equal(scopeStatus("workflow_dispatch"), 0);
 		assert.equal(scopeStatus("pull_request"), 0);
-		for (const event of ["merge_group", "schedule", "push"])
+		assert.equal(scopeStatus("merge_group"), 0);
+		for (const event of ["schedule", "push"])
 			assert.equal(scopeStatus(event), 78, event);
 		assert.ok(scope.indexOf("workflow_dispatch)") < scope.indexOf("git diff"));
 		const plan = jobBlock("route").match(

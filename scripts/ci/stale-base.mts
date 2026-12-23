@@ -49,26 +49,29 @@ export function deltaOf(paths: readonly string[], inputs: LaneInputs): Delta {
 	};
 }
 
-export function staleReasons(base: Delta, pull: Delta): string[] {
+export type Overlap = Readonly<{
+	refusals: readonly string[];
+	shared: readonly string[];
+}>;
+
+const NO_OVERLAP: Overlap = { refusals: [], shared: [] };
+
+export function overlapOf(base: Delta, pull: Delta): Overlap {
 	const pullTouches = pull.packages.size > 0 || pull.everything !== undefined;
 	const baseTouches = base.packages.size > 0 || base.everything !== undefined;
-	const reasons: string[] = [];
+	const refusals: string[] = [];
 	if (base.everything !== undefined && pullTouches)
-		reasons.push(
+		refusals.push(
 			`the base changed a workspace-wide input (${base.everything})`,
 		);
 	if (pull.everything !== undefined && baseTouches)
-		reasons.push(
+		refusals.push(
 			`the pull request changes a workspace-wide input (${pull.everything}) and the base changed packages`,
 		);
 	const shared = [...base.packages]
 		.filter((dir) => pull.packages.has(dir))
 		.sort();
-	if (shared.length > 0)
-		reasons.push(
-			`the base changed ${shared.join(", ")}, which it also changes`,
-		);
-	return reasons;
+	return { refusals, shared };
 }
 
 export type History = (...args: string[]) => string;
@@ -162,7 +165,7 @@ export function staleBase(
 	base: string,
 	head: string,
 	group?: string,
-): string[] {
+): Overlap {
 	if (
 		!SHA.test(base) ||
 		!SHA.test(head) ||
@@ -186,7 +189,7 @@ export function staleBase(
 			),
 		);
 	const effective = group === undefined ? undefined : diff(base, group);
-	if (effective?.length === 0) return [];
+	if (effective?.length === 0) return NO_OVERLAP;
 	if (git("rev-parse", "--is-shallow-repository").trim() !== "false")
 		throw new Error("Checking base drift requires full history");
 	const fork = git(
@@ -200,9 +203,9 @@ export function staleBase(
 		throw new Error(
 			"Expected one common ancestor of the base and pull request",
 		);
-	if (fork === base) return [];
+	if (fork === base) return NO_OVERLAP;
 	const drift = diff(fork, base);
-	if (!drift.length) return [];
+	if (!drift.length) return NO_OVERLAP;
 	const differing = new Set(diff(base, head));
 	const pulls = [
 		{
@@ -212,13 +215,18 @@ export function staleBase(
 		},
 		{ files: effective ?? [], from: base, to: group ?? head },
 	].filter(({ files }) => files.length > 0);
-	if (!pulls.length) return [];
+	if (!pulls.length) return NO_OVERLAP;
 	const workspace = "pnpm-workspace.yaml";
 	if (
 		drift.includes(workspace) ||
 		pulls.some(({ files }) => files.includes(workspace))
 	)
-		return ["the workspace definition changed while the branches diverged"];
+		return {
+			refusals: [
+				"the workspace definition changed while the branches diverged",
+			],
+			shared: [],
+		};
 	const globs = packageLaneGlobs(
 		parseWorkspaceGlobs(git("cat-file", "blob", `${base}:${workspace}`)),
 	);
@@ -261,23 +269,24 @@ export function staleBase(
 		...baseTree,
 		readRootFile: rootFileAt(git, fork, base, undeclaredUsers),
 	});
-	const reasons = [
-		...new Set(
-			pulls.flatMap(({ files, from, to }) =>
-				staleReasons(
-					drifted,
-					deltaOf(files, {
-						...withAddedPackages(to),
-						readRootFile: rootFileAt(git, from, to, undeclaredUsers),
-					}),
-				),
-			),
+	const overlaps = pulls.map(({ files, from, to }) =>
+		overlapOf(
+			drifted,
+			deltaOf(files, {
+				...withAddedPackages(to),
+				readRootFile: rootFileAt(git, from, to, undeclaredUsers),
+			}),
 		),
-	];
-	return reasons.length === 0
-		? []
-		: [
-				`base ${base.slice(0, 10)} and head ${head.slice(0, 10)} overlap since ${fork.slice(0, 10)}`,
-				...reasons,
-			];
+	);
+	const refusals = [...new Set(overlaps.flatMap(({ refusals }) => refusals))];
+	return {
+		refusals:
+			refusals.length === 0
+				? []
+				: [
+						`base ${base.slice(0, 10)} and head ${head.slice(0, 10)} overlap since ${fork.slice(0, 10)}`,
+						...refusals,
+					],
+		shared: [...new Set(overlaps.flatMap(({ shared }) => shared))].sort(),
+	};
 }
