@@ -349,7 +349,7 @@
       "supported": true
     },
     {
-      "name": "SessionGrant",
+      "name": "EndUserSessionGrant",
       "file": "session_authorization.cue",
       "line": 43,
       "supported": true

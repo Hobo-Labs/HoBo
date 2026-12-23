@@ -65,6 +65,12 @@ describe("CD runtime startup privacy", () => {
 			remediation: "Export `rails`",
 		},
 		{
+			exports: { gitopsPublishers: [{ [marker]: true }] },
+			code: "cd-gitops-publisher-invalid",
+			message: "A GitOps publisher declaration is invalid.",
+			remediation: "Export `gitopsPublishers`",
+		},
+		{
 			exports: {
 				camps: Array.from({ length: 2 }, () => ({
 					campId: `${marker}/box`,

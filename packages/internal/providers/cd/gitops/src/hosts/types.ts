@@ -3,9 +3,14 @@ export type FileChange = Readonly<{
 	content: string;
 	exists: boolean;
 	blobId?: string;
+	lastCommitId?: string;
 }>;
 
-export type RemoteFile = Readonly<{ content: string; blobId?: string }>;
+export type RemoteFile = Readonly<{
+	content: string;
+	blobId?: string;
+	lastCommitId?: string;
+}>;
 
 export type PullRequestState = "open" | "merged" | "closed";
 

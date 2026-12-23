@@ -1,17 +1,22 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CampId, CampManagement, type CdContext } from "@hobo/cd-core";
+import {
+	type CampId,
+	CampManagement,
+	type CdContext,
+	type CredentialResolver,
+} from "@hobo/cd-core";
 import type { HttpTransport, JsonObject } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { expect, it, onTestFinished } from "vitest";
 import { composeCdHost } from "../src/cd-host.js";
 import {
+	onCallCredentialWarning,
 	onCallStoreCredentials,
-	openOnCallSession,
 } from "../src/cd-on-call.js";
+import { lazyOwnerCredentials } from "../src/cd-owner-credentials.js";
 import { openCdRuntime } from "../src/cd-runtime.js";
-import type { OwnerSessionState } from "../src/owner-store-session.js";
 
 const ENV = {
 	HOBO_CD_PAGERDUTY_SERVICE_ID: "PSERVICE1",
@@ -62,7 +67,13 @@ type Runtime = Extract<
 	{ ok: true }
 >["value"];
 
-async function open(env: Readonly<Record<string, string>>, simulate = false) {
+async function open(
+	env: Readonly<Record<string, string>>,
+	simulate = false,
+	credentials: CredentialResolver = {
+		resolve: async () => ({ token: "synthetic" }),
+	},
+) {
 	const home = await mkdtemp(join(tmpdir(), "cd-on-call-"));
 	onTestFinished(() => rm(home, { recursive: true, force: true }));
 	const clock = { ms: START };
@@ -74,7 +85,7 @@ async function open(env: Readonly<Record<string, string>>, simulate = false) {
 		simulate,
 		now: () => clock.ms,
 		http: provider.http,
-		credentials: { resolve: async () => ({ token: "synthetic" }) },
+		credentials,
 	});
 	if (opened.ok) onTestFinished(() => opened.value.close());
 	return { opened, clock, provider };
@@ -248,72 +259,92 @@ it.each([
 		]);
 });
 
-function ownerSessions(state: OwnerSessionState) {
+function ownerStore(state: { established: boolean }) {
 	const read: string[] = [];
-	let closed = 0;
-	return {
-		read,
-		closed: () => closed,
-		open: () => ({
-			establish: async () => state,
-			credentials: () => ({
-				async resolve(ref: string) {
-					read.push(ref);
-					return { token: "synthetic" };
-				},
-			}),
-			async close() {
-				closed += 1;
+	const clock = { ms: START };
+	const owner = lazyOwnerCredentials(
+		{ cwd: "project", env: {} },
+		{
+			now: () => clock.ms,
+			sessions: {
+				establish: async () =>
+					state.established
+						? { status: "established", store: "Infisical" }
+						: { status: "unchosen" },
+				status: () =>
+					state.established
+						? { established: true, store: "Infisical" }
+						: { established: false },
+				credentials: () => ({
+					async resolve(ref) {
+						if (!state.established) throw new Error("no session");
+						read.push(ref);
+						return { token: "synthetic" };
+					},
+				}),
+				close: async () => {},
 			},
-		}),
-	};
+		},
+	);
+	return { owner, read, clock };
 }
 
-it("lets the serving host read only the two paging references", async () => {
-	const sessions = ownerSessions({
-		status: "established",
-		store: "Infisical",
-	});
-	const opened = await openOnCallSession(
-		{ cwd: "project", env: ENV, simulate: false },
-		sessions.open,
-	);
-	if (!opened.ok || !opened.value) throw new Error("no session");
-	const { credentials, close } = opened.value;
-	await credentials.resolve(ENV.HOBO_CD_PAGERDUTY_CREDENTIAL_REF, "test");
-	await expect(
-		credentials.resolve("owner://ANOTHER_ENTRY", "test"),
-	).rejects.toThrow();
-	expect(sessions.read).toEqual([ENV.HOBO_CD_PAGERDUTY_CREDENTIAL_REF]);
-	await close();
-	expect(sessions.closed()).toBe(1);
-});
+const escalationStep = (host: Awaited<ReturnType<typeof composeCdHost>>) =>
+	host.service.health().checks.find(({ name }) => name === "step:escalations");
 
-it("refuses to serve on-call paging without the owner's store", async () => {
-	const sessions = ownerSessions({ status: "unchosen" });
-	expect(
-		await openOnCallSession(
-			{ cwd: "project", env: ENV, simulate: false },
-			sessions.open,
-		),
-	).toMatchObject({
+it("keeps a page while the owner's store is closed and sends it once it opens", async () => {
+	const state = { established: false };
+	const { owner, read, clock: signIn } = ownerStore(state);
+	const { opened, clock, provider } = await open(ENV, false, owner.credentials);
+	if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
+	const runtime = opened.value;
+	const host = await composeCdHost({ runtime, holderId: "test" });
+	await host.service.tick();
+	expect(escalationStep(host)).toMatchObject({
 		ok: false,
-		reasons: [{ code: "cd-on-call-store-unavailable" }],
+		detail: expect.stringContaining("cannot read its PagerDuty credentials"),
 	});
-	expect(sessions.closed()).toBe(1);
+	await runtime.cd.scope.notify.notify(PAGE, runtime.ctx);
+	expect(provider.assigned).toEqual([]);
+
+	state.established = true;
+	clock.ms += 60_000;
+	signIn.ms += 60_000;
+	await host.service.tick();
+	expect(provider.assigned).toEqual(["PADA0001"]);
+	expect(escalationStep(host)).toMatchObject({ ok: true });
+	expect(new Set(read)).toEqual(
+		new Set([
+			ENV.HOBO_CD_PAGERDUTY_CREDENTIAL_REF,
+			ENV.HOBO_CD_PAGERDUTY_FROM_REF,
+		]),
+	);
 });
 
-it.each([
-	{ env: {}, simulate: false },
-	{ env: ENV, simulate: true },
-])("opens no store when nothing is paged: %o", async (input) => {
-	const open = () => {
-		throw new Error("opened");
-	};
-	expect(await openOnCallSession({ cwd: "project", ...input }, open)).toEqual({
-		ok: true,
-		value: undefined,
+it("checks the credentials of an idle host once a minute", async () => {
+	const { owner, read } = ownerStore({ established: true });
+	const { opened, clock } = await open(ENV, false, owner.credentials);
+	if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
+	const host = await composeCdHost({
+		runtime: opened.value,
+		holderId: "test",
 	});
+	await host.service.tick();
+	await host.service.tick();
+	expect(read).toHaveLength(2);
+	clock.ms += 60_000;
+	await host.service.tick();
+	expect(read).toHaveLength(4);
+});
+
+it("warns at startup only when paging is set and its credentials are unreadable", async () => {
+	const closed = ownerStore({ established: false }).owner.credentials;
+	const opened = ownerStore({ established: true }).owner.credentials;
+	expect(await onCallCredentialWarning(ENV, closed)).toContain(
+		"cannot read its PagerDuty credentials",
+	);
+	expect(await onCallCredentialWarning(ENV, opened)).toBeUndefined();
+	expect(await onCallCredentialWarning({}, closed)).toBeUndefined();
 });
 
 it("reads the paging references from an opened store", async () => {

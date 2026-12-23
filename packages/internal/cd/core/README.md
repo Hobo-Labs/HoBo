@@ -161,6 +161,32 @@ no `provider-*`, `iac-*`, `runtime-*`, `ci*`, `broker`, `cli`, `hobo` or
 transport and inventory), `@hobo/cd-resolver-components` (WASM resolver host) and
 `@hobo/data-eventstore-postgres` (multi-node journal).
 
+## Cross-Yard policy attestation
+
+`createDeployGate` takes an optional `yardAttestation` policy. With it, a Camp
+is eligible for a deployment only when its Yard presents a current signed
+statement that it runs the required policy-engine build. The statement is
+`YardAttestation` in `data-models/yard_attestation.{proto,cue}`, and its token
+binds the SHA-256 of the statement bytes the way a HoBo-signed build
+attestation does. `maxAgeMs` limits the age of the signed `attestedAtMs`.
+`signers` is the trust root: it names the one identity
+enrolled for each Yard.
+
+| Refusal | Cause |
+| --- | --- |
+| `yard-attestation-missing` | The Yard presented nothing. |
+| `yard-attestation-untrusted` | The token is expired or invalid, covers other bytes, or is signed by an identity not enrolled for this Yard; or the statement is malformed, `maxAgeMs` old or dated ahead of the clock. |
+| `yard-attestation-mismatch` | The statement names another Yard or another engine build. |
+
+A `read` that fails throws out of the gate like its other reads, so the Delta
+is not rejected and the promotion can be retried. `read` sets its own deadline.
+
+Each refusal denies the Delta whatever the Rail decides. `down` and `depart`
+skip the check, so workloads can leave a Yard that lost its attestation. A
+`rollback` does not skip it. Without a
+`yardAttestation` policy the gate makes no attestation check. `@hobo/cli` does
+not configure one yet, because no Yard publishes these statements.
+
 ## Evidence freshness
 
 Every check of an externally supplied stamp (route and health observations,

@@ -81,7 +81,7 @@ provider observations for those postconditions.
 driver that runs next to the reconciler). A reconcile builds one
 `hobo.driver-program/v1` with `realizeResourcePlans`, so Capsule KV, File Store
 and Reactive DB resources declared in `desired.resources` ride inside the same
-capsule deploy. Readiness is a probe of the parsed `https://*.lakebed.app`
+capsule deploy. A malformed list is refused before the deploy token is resolved. Readiness is a probe of the parsed `https://*.lakebed.app`
 origin; a live capsule serving another digest is refused (deliver to a new
 deployment id), and a retired one is never resurrected.
 

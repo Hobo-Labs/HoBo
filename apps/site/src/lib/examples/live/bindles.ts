@@ -38,7 +38,18 @@ export function describeBindle(id: Workload | "ci") {
 		(kind) => kind === "job" || kind === "api" || kind === "web",
 	);
 	if (!entry) throw new Error("No runnable resource for " + definition.name);
-	return { name: definition.name, entry, shared: kinds.includes("data") };
+	const resources = Object.entries(definition.resources);
+	const named = (stored: boolean) =>
+		resources.flatMap(([name, { kind }]) =>
+			(kind === "data") === stored ? [name] : [],
+		);
+	return {
+		name: definition.name,
+		entry,
+		shared: kinds.includes("data"),
+		services: named(false),
+		stores: named(true),
+	};
 }
 
 export function materialize(definition: BindleDefinition) {
