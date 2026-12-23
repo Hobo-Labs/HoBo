@@ -93,6 +93,10 @@ function isCount(value: number): boolean {
 	return Number.isSafeInteger(value) && value >= 0;
 }
 
+function areCounts(...values: readonly number[]): boolean {
+	return values.every(isCount);
+}
+
 export function admitAnonymousDeployment(input: {
 	readonly policy: AnonymousPolicy;
 	readonly usage: AnonymousUsage;
@@ -125,7 +129,7 @@ export function admitAnonymousDeployment(input: {
 	}
 
 	if (
-		!isCount(usage.sessionDeployments) ||
+		!areCounts(usage.sessionDeployments, policy.maxDeploymentsPerSession) ||
 		usage.sessionDeployments >= policy.maxDeploymentsPerSession
 	) {
 		refusals.push({
@@ -134,24 +138,37 @@ export function admitAnonymousDeployment(input: {
 		});
 	}
 
-	const windowActive =
-		nowMs - usage.riskBucketWindowStartMs < policy.riskBucketWindowMs;
+	const windowEndsMs =
+		usage.riskBucketWindowStartMs + policy.riskBucketWindowMs;
+	const windowKnown = areCounts(
+		nowMs,
+		usage.riskBucketWindowStartMs,
+		policy.riskBucketWindowMs,
+	);
 	if (
-		!isCount(usage.riskBucketDeployments) ||
-		(windowActive &&
+		!windowKnown ||
+		!areCounts(
+			usage.riskBucketDeployments,
+			policy.maxDeploymentsPerRiskBucketPerWindow,
+		) ||
+		(nowMs < windowEndsMs &&
 			usage.riskBucketDeployments >=
 				policy.maxDeploymentsPerRiskBucketPerWindow)
 	) {
 		refusals.push({
 			code: "ANONYMOUS_QUOTA_EXCEEDED",
-			detail: `risk bucket exhausted (${usage.riskBucketDeployments}/${policy.maxDeploymentsPerRiskBucketPerWindow})`,
-			retryAfterMs:
-				usage.riskBucketWindowStartMs + policy.riskBucketWindowMs - nowMs,
+			detail: windowKnown
+				? `risk bucket exhausted (${usage.riskBucketDeployments}/${policy.maxDeploymentsPerRiskBucketPerWindow})`
+				: "the risk window or the current time is unknown",
+			...(windowKnown ? { retryAfterMs: windowEndsMs - nowMs } : undefined),
 		});
 	}
 
 	if (
-		!isCount(usage.concurrentProvisioning) ||
+		!areCounts(
+			usage.concurrentProvisioning,
+			policy.maxConcurrentProvisioning,
+		) ||
 		usage.concurrentProvisioning >= policy.maxConcurrentProvisioning
 	) {
 		refusals.push({
@@ -160,7 +177,7 @@ export function admitAnonymousDeployment(input: {
 		});
 	}
 	if (
-		!isCount(usage.concurrentClaims) ||
+		!areCounts(usage.concurrentClaims, policy.maxConcurrentClaims) ||
 		usage.concurrentClaims >= policy.maxConcurrentClaims
 	) {
 		refusals.push({
@@ -170,7 +187,10 @@ export function admitAnonymousDeployment(input: {
 	}
 
 	if (
-		!isCount(usage.sponsorResourceCount) ||
+		!areCounts(
+			usage.sponsorResourceCount,
+			policy.maxResourcesPerSponsorAccount,
+		) ||
 		usage.sponsorResourceCount >= policy.maxResourcesPerSponsorAccount
 	) {
 		refusals.push({
@@ -178,22 +198,27 @@ export function admitAnonymousDeployment(input: {
 			detail: `sponsor account already holds ${usage.sponsorResourceCount} resources`,
 		});
 	}
+	const budgetKnown = areCounts(
+		policy.sponsorBudgetMinorUnits,
+		usage.sponsorSpentMinorUnits,
+		request.estimatedSponsorCostMinorUnits,
+	);
+	const remainingBudget =
+		policy.sponsorBudgetMinorUnits - usage.sponsorSpentMinorUnits;
 	if (
-		!isCount(usage.sponsorSpentMinorUnits) ||
-		!isCount(request.estimatedSponsorCostMinorUnits) ||
-		usage.sponsorSpentMinorUnits + request.estimatedSponsorCostMinorUnits >
-			policy.sponsorBudgetMinorUnits
+		!budgetKnown ||
+		request.estimatedSponsorCostMinorUnits > remainingBudget
 	) {
 		refusals.push({
 			code: "SPONSOR_BUDGET_EXCEEDED",
-			detail: `estimated spend ${request.estimatedSponsorCostMinorUnits} exceeds remaining sponsor budget ${
-				policy.sponsorBudgetMinorUnits - usage.sponsorSpentMinorUnits
-			}`,
+			detail: budgetKnown
+				? `estimated spend ${request.estimatedSponsorCostMinorUnits} exceeds remaining sponsor budget ${remainingBudget}`
+				: "the sponsor budget, spend or cost estimate is not a usable amount",
 		});
 	}
 
 	if (
-		!isCount(request.requestedTtlMs) ||
+		!areCounts(request.requestedTtlMs, policy.maxLeaseTtlMs) ||
 		request.requestedTtlMs <= 0 ||
 		request.requestedTtlMs > policy.maxLeaseTtlMs
 	) {
@@ -204,7 +229,10 @@ export function admitAnonymousDeployment(input: {
 	}
 	if (
 		request.requestedRollbackWindowMs !== undefined &&
-		(!isCount(request.requestedRollbackWindowMs) ||
+		(!areCounts(
+			request.requestedRollbackWindowMs,
+			policy.maxRollbackWindowMs,
+		) ||
 			request.requestedRollbackWindowMs > policy.maxRollbackWindowMs)
 	) {
 		refusals.push({
@@ -214,7 +242,7 @@ export function admitAnonymousDeployment(input: {
 	}
 
 	if (
-		!isCount(request.sourceBytes) ||
+		!areCounts(request.sourceBytes, policy.maxSourceBytes) ||
 		request.sourceBytes > policy.maxSourceBytes
 	) {
 		refusals.push({
@@ -222,14 +250,17 @@ export function admitAnonymousDeployment(input: {
 			detail: `source ${request.sourceBytes} bytes exceeds ${policy.maxSourceBytes}`,
 		});
 	}
-	if (!isCount(request.fileCount) || request.fileCount > policy.maxFileCount) {
+	if (
+		!areCounts(request.fileCount, policy.maxFileCount) ||
+		request.fileCount > policy.maxFileCount
+	) {
 		refusals.push({
 			code: "PAYLOAD_TOO_LARGE",
 			detail: `${request.fileCount} files exceeds ${policy.maxFileCount}`,
 		});
 	}
 	if (
-		!isCount(request.largestFileBytes) ||
+		!areCounts(request.largestFileBytes, policy.maxSingleFileBytes) ||
 		request.largestFileBytes > policy.maxSingleFileBytes
 	) {
 		refusals.push({
@@ -238,17 +269,21 @@ export function admitAnonymousDeployment(input: {
 		});
 	}
 
-	if (
-		request.pollAtMs !== undefined &&
-		usage.lastPollAtMs !== undefined &&
-		request.pollAtMs - usage.lastPollAtMs < policy.minPollIntervalMs
-	) {
-		refusals.push({
-			code: "PROVIDER_RATE_LIMITED",
-			detail: "poll interval below the configured minimum",
-			retryAfterMs:
-				usage.lastPollAtMs + policy.minPollIntervalMs - request.pollAtMs,
-		});
+	if (request.pollAtMs !== undefined && usage.lastPollAtMs !== undefined) {
+		const waitMs =
+			usage.lastPollAtMs + policy.minPollIntervalMs - request.pollAtMs;
+		const pollKnown = areCounts(
+			request.pollAtMs,
+			usage.lastPollAtMs,
+			policy.minPollIntervalMs,
+		);
+		if (!pollKnown || waitMs > 0) {
+			refusals.push({
+				code: "PROVIDER_RATE_LIMITED",
+				detail: "poll interval below the configured minimum",
+				...(pollKnown ? { retryAfterMs: waitMs } : undefined),
+			});
+		}
 	}
 
 	if (refusals.length > 0) return { ok: false, refusals };
