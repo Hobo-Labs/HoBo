@@ -339,7 +339,10 @@ The pipeline definition does not change.
 
 - `pipeline graph <name>` lists every node with its Camps. A placed node also
   has its `placement`, `decisionId` and `qualified` Camps. Each Camp shows its
-  current `buildId` and `setId`.
+  current `buildId` and `setId`. The Camps are those of the last completed
+  fan-out and of a newer one that has not completed, such as a halted one.
+  `decisionId` names the newest of those decisions, and `qualified` covers
+  completed fan-outs only.
 - `fanout show --pipeline <name> --node <node>` shows the rollout.
 
 The runner fleet's delivery module in the examples below defines all three.
