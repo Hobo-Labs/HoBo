@@ -29,13 +29,14 @@ import {
 	inspectDestination,
 } from "./local-container-destination.js";
 import {
+	hasLocalInstallation,
 	hasProjectContainers,
 	type LocalContainerHost,
 	LocalContainerQuarantineError,
 	LocalContainerStartError,
 	localContainerEngine,
-	localContainerHost,
 	removeLocalContainers,
+	verifyLocalImages,
 } from "./local-container-engine.js";
 import {
 	containerProjectIdentity,
@@ -71,7 +72,7 @@ export async function approvedLocalContainers(options: {
 	readonly preview?: boolean;
 }): Promise<{ digest: `sha256:${string}` } | undefined> {
 	const { projectDir, hoboHome, definition, workloadDigest } = options;
-	const { verifyImages } = options.host ?? localContainerHost;
+	const verifyImages = options.host?.verifyImages ?? verifyLocalImages;
 	if (!projectDir || !workloadDigest || process.platform !== "linux")
 		return undefined;
 	try {
@@ -174,7 +175,7 @@ export async function resolveLocalContainerSecrets(
 		readonly openSession?: OpenOwnerSession | undefined;
 		readonly onSignOutFailure?: ((message: string) => void) | undefined;
 	},
-	installed = localContainerHost.installed,
+	installed = hasLocalInstallation,
 ): Promise<{
 	secrets: Record<string, string>;
 	accessSecret?: string | undefined;

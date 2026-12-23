@@ -1496,7 +1496,7 @@ describe("merge-group S0 gate set scope", () => {
 			stub(
 				bin,
 				"pnpm",
-				`printf 'pnpm %s\\n' "$*" >> ${JSON.stringify(log)}; [ "$*" != "run lint:all" ] || exit "\${LINT_EXIT:-0}"`,
+				`printf 'pnpm %s\\n' "$*" >> ${JSON.stringify(log)}; case "$*" in "run lint:all") exit "\${LINT_EXIT:-0}" ;; "agent:check "*) exit "\${AGENT_CHECK_EXIT:-0}" ;; esac`,
 			);
 			stub(bin, "mise", `printf 'mise %s\\n' "$*" >> ${JSON.stringify(log)}`);
 			stub(
@@ -1762,6 +1762,19 @@ describe("merge-group S0 gate set scope", () => {
 				assert.equal(failed.at(-1), call);
 			}
 		}
+	});
+
+	it("runs the checks that read the whole repository on a merged tree a pull request checkpoint covers", () => {
+		const isWholeRepo = (call: string) =>
+			call.startsWith("pnpm agent:check -- --whole-repo --base=");
+		const calls = runGate({ HOBO_CI_VERIFIED_IMPACT: "true" });
+		assert.equal(calls.filter(isWholeRepo).length, 1, calls.join("\n"));
+		const failed = runGate({
+			HOBO_CI_VERIFIED_IMPACT: "true",
+			AGENT_CHECK_EXIT: "1",
+			EXPECTED_EXIT: "1",
+		});
+		assert.ok(isWholeRepo(failed.at(-1) ?? ""), failed.join("\n"));
 	});
 
 	it("detects a gate that skips a whole-tree check for a verified checkpoint", () => {
