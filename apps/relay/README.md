@@ -45,8 +45,8 @@ pnpm ci:local --affected --base origin/main
 The checked-in [package configuration](turbo.json) initially selects only this
 package's `test` and `typecheck`. Other packages can opt in with the same task
 tags. This does not enable hosted CI or any GitHub Actions workflow.
-The local runner requires Turbo >=2.11.10 <3; the root dependency is pinned to
-2.11.10 because the planner consumes its GraphQL task metadata. Vercel's own
+The local runner requires Turbo >=2.11.10 <3; the root dependency is an
+exact pin because the planner consumes its GraphQL task metadata. Vercel's own
 documented minimum is Turbo 2.11.7. Recheck the CLI contract before upgrading.
 
 For another checkout, use `pnpm ci:local --cwd /path/to/repository`. Dependencies
@@ -1352,3 +1352,5 @@ The relay verifies the installation, active run and repository before
 returning a label for the dependent job. This path needs no bridge offers.
 It can consume GitHub and vendor minutes. Review billing and repository
 permissions with the vendor before enabling it.
+
+The repeated-interrupt test sends its second SIGINT only after Turbo's task has recorded the first.

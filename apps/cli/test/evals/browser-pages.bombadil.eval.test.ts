@@ -78,8 +78,68 @@ const scratchDir = (prefix: string) => {
 	return dir;
 };
 
-/** Chromium on `url`, with its DevTools endpoint once it says it listens. */
-async function openBrowser(url: string) {
+const devtoolsMessage = z.object({
+	id: z.number().optional(),
+	params: z
+		.object({ name: z.string().optional(), loaderId: z.string().optional() })
+		.optional(),
+	result: z
+		.object({
+			loaderId: z.string().optional(),
+			errorText: z.string().optional(),
+		})
+		.optional(),
+	error: z.object({ message: z.string() }).optional(),
+});
+
+async function onlyTab(endpoint: string) {
+	for (;;) {
+		const targets = z
+			.array(z.object({ type: z.string(), webSocketDebuggerUrl: z.string() }))
+			.parse(await (await fetch(`${endpoint}/json/list`)).json());
+		const tab = targets.find((target) => target.type === "page");
+		if (tab !== undefined) return tab.webSocketDebuggerUrl;
+	}
+}
+
+async function finishFirstNavigation(endpoint: string, url: string) {
+	const socket = new WebSocket(await onlyTab(endpoint));
+	try {
+		await new Promise<void>((resolve, reject) => {
+			const loaded = new Set<string>();
+			let wanted: string | undefined;
+			socket.onopen = () => {
+				for (const command of [
+					{ id: 1, method: "Page.enable" },
+					{
+						id: 2,
+						method: "Page.setLifecycleEventsEnabled",
+						params: { enabled: true },
+					},
+					{ id: 3, method: "Page.navigate", params: { url } },
+				])
+					socket.send(JSON.stringify(command));
+			};
+			socket.onmessage = (event) => {
+				const { id, params, result, error } = devtoolsMessage.parse(
+					JSON.parse(String(event.data)),
+				);
+				const failure = error?.message ?? result?.errorText;
+				if (failure !== undefined) reject(new Error(failure));
+				if (id === 3) wanted = result?.loaderId;
+				if (params?.name === "load" && params.loaderId !== undefined)
+					loaded.add(params.loaderId);
+				if (wanted !== undefined && loaded.has(wanted)) resolve();
+			};
+			socket.onclose = () =>
+				reject(new Error(`Chromium closed the tab before loading ${url}`));
+		});
+	} finally {
+		socket.close();
+	}
+}
+
+async function openBlankBrowser() {
 	const profile = scratchDir("hobo-bombadil-profile-");
 	const child: ChildProcess = spawn(
 		browser,
@@ -94,7 +154,7 @@ async function openBrowser(url: string) {
 			"--disable-backgrounding-occluded-windows",
 			"--remote-debugging-port=0",
 			`--user-data-dir=${profile}`,
-			url,
+			"about:blank",
 		],
 		{ stdio: ["ignore", "ignore", "pipe"] },
 	);
@@ -123,9 +183,10 @@ async function openBrowser(url: string) {
 
 /** Bombadil explores `url` against `spec`; the violations it reports, if any. */
 async function exploreOnce(url: string, spec: string) {
-	const page = await openBrowser(url);
+	const page = await openBlankBrowser();
 	const output = scratchDir("hobo-bombadil-out-");
 	try {
+		await finishFirstNavigation(page.endpoint, url);
 		const child = spawn(
 			process.execPath,
 			[

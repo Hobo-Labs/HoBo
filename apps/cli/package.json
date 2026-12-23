@@ -81,6 +81,8 @@
 		"@hobo/cd-core": "workspace:*",
 		"@hobo/cd-package-registries": "workspace:*",
 		"@hobo/cd-release": "workspace:*",
+		"@hobo/cd-argocd": "workspace:*",
+		"@hobo/cd-gitops": "workspace:*",
 		"@hobo/cd-kube-fleet": "workspace:*",
 		"@hobo/ci-core": "workspace:*",
 		"@hobo/ci-gh-actions": "workspace:*",
