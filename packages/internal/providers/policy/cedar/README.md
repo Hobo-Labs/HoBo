@@ -30,6 +30,11 @@ Wire form of the verdict is pinned in
 [`data-models/provider_cedar.proto`](./data-models/provider_cedar.proto)
 (+ CUE bounds); the HTTP boundary is fixtured in
 [`contracts/pacts/provider-cedar-boundary.pact.json`](./contracts/pacts/provider-cedar-boundary.pact.json).
+[`test/cedar-boundary-pact.test.ts`](./test/cedar-boundary-pact.test.ts) replays
+it: the adapter must send the recorded request, and the Cedar engine
+(`@cedar-policy/cedar-wasm`) must answer it with the recorded verdict under a
+production freeze policy. The test maps the engine's answer onto the
+cedar-agent response shape, so no cedar-agent server has verified the HTTP layer.
 
 ## Architecture evidence
 
