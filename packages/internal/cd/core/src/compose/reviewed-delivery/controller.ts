@@ -12,6 +12,8 @@ import type {
 	ReconcilerId,
 	ReconcilerLease,
 } from "../../ports.js";
+import { createCampExecution } from "../../promotion/camp-execution.js";
+import { promotionIdFor, rollbackIdFor } from "../../promotion/ids.js";
 import {
 	createPlanGeneration,
 	planIdentity,
@@ -587,6 +589,28 @@ export function createReviewedDelivery<
 				}
 			}
 		};
+		async function unsent(planDigest: Digest, ctx: CdContext) {
+			if (advancing) return false;
+			const r = await current(ctx);
+			if (r.plan.planDigest !== planDigest) return false;
+			const execution = createCampExecution(instance.cd.scope.base);
+			for (const { operationId, yard, key, step } of r.nodes) {
+				let intended = false;
+				for await (const event of instance.store.read(
+					`cd-operation-${operationId}`,
+				)) {
+					if (event.type !== "release.OperationIntent") return false;
+					intended = true;
+				}
+				if (!intended) continue;
+				if (!yard || !validCamp(yard.campId, step)) return false;
+				const operation = yard.restore
+					? (`rollback:${rollbackIdFor(tenant, key)}` as const)
+					: (`promotion:${promotionIdFor(tenant, key)}` as const);
+				if (await execution.claimed(yard.campId, operation)) return false;
+			}
+			return !advancing;
+		}
 		const proposals: ReleaseProposalReads | undefined = inventory
 			? {
 					async mayRead(expected, ctx) {
@@ -733,6 +757,7 @@ export function createReviewedDelivery<
 					return result.ok ? { ok: true, value: result.evidence } : result;
 				},
 				dispatch,
+				unsent,
 			},
 		};
 	}

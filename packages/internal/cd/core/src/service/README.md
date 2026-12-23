@@ -270,6 +270,13 @@ Release, plan, and operation reads give the decision behind a hold in the
 | `INSUFFICIENT_EVIDENCE` | A submitted operation ended without a proven result. |
 | `UNKNOWN_OUTCOME` | The host could not confirm how a step ended. It does not send that write again. |
 
+A `rolloutStatus` of `NOT_STARTED` means the host stopped before it sent
+anything, and the journal proves it: no step has a result, and no Camp was
+claimed. The operation is `cancelled` with the reason `STALE_PLAN`. The host does
+not send the plan by itself, and the plan cannot run again. Propose a new plan;
+no rollback is needed. A step that a hosted or native provider had begun is
+always `UNKNOWN_OUTCOME`.
+
 After `UNKNOWN_OUTCOME`, check what the destination serves, because the new
 revision may already be live. This happens when the host dies while it writes or
 checks a release and nobody finishes the work within two minutes. The step's
