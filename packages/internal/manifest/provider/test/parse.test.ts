@@ -111,6 +111,13 @@ describe("refusals", () => {
 			"schema: must be hobo.provider-manifest/v1",
 		],
 		[
+			"terms reviewed on a day that does not exist",
+			(doc) => {
+				at(doc, "terms").reviewedOn = "2026-02-30";
+			},
+			"terms: needs the vendor's https terms url and the reviewedOn calendar date",
+		],
+		[
 			"duplicate flow id",
 			(doc) => {
 				at(doc, "auth", "flows", 1).id = "console-oauth";

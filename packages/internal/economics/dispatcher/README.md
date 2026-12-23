@@ -26,6 +26,13 @@ stations routing control loop).
   them; Stations' `createRoutingControlLoop` takes it as its `dispatch` port.
   The `station-traffic-routing-*` tests drive that loop, its cutover and
   hardening paths through `@hobo/stations` with this dispatcher injected.
+  With a flip limit of one, ten samples alternating around a budget threshold
+  move traffic once. An exhausted `recoveryLedgerView` denies recovery before
+  any checkpoint or provider write, even when the ordinary ledger has room.
+  A `restore` that `beforeApply` rejects stays recovery-pending across restart
+  with no further write, and a budget signal from an earlier policy revision is
+  denied. These are local tests against an in-memory routing port, not evidence
+  of live provider recovery.
 - Every entry point takes a typed request (`DispatchRequest`,
   `CandidateDispatchRequest`, `DispatchReservationRequest`,
   `DispatchReplayInput`, `PlacementRequest`, `ExpireRequest`), and the package
