@@ -11,6 +11,7 @@ import {
 import { machineOwner, readState, sameFile } from "../src/cd-machine-files.js";
 import {
 	BUILD_HEADER,
+	LAUNCHD_EXIT_POLLS,
 	LAUNCHD_QUIET_POLLS,
 	stopLaunchdJob,
 	systemServices,
@@ -489,13 +490,13 @@ it("signals each launchd process once and waits for it to exit", async () => {
 	const stopped = "gui/501/shop = {\n\tstate = not running\n}";
 	expect(await stop([stopped])).toEqual([]);
 	const signal = "kill SIGTERM gui/501/shop";
-	const draining = Array.from({ length: 60 }, () => running);
+	const draining = Array.from({ length: LAUNCHD_EXIT_POLLS }, () => running);
 	expect(await stop([...draining, stopped])).toEqual([signal]);
 	const throttled = Array.from(
 		{ length: LAUNCHD_QUIET_POLLS - 1 },
 		() => stopped,
 	);
-	expect(await stop([...throttled, running, stopped])).toEqual([signal]);
+	expect(await stop([...throttled, ...draining, stopped])).toEqual([signal]);
 	expect(await stop([running, running, stopped], 1)).toEqual([signal, signal]);
 	expect(await stop([running, running.replace("42", "43"), stopped])).toEqual([
 		signal,

@@ -14,6 +14,7 @@ export const BUILD_HEADER = "x-hobo-build";
 const run = promisify(execFile);
 
 export const LAUNCHD_QUIET_POLLS = 25;
+export const LAUNCHD_EXIT_POLLS = 60;
 
 export async function stopLaunchdJob(
 	target: string,
@@ -23,7 +24,8 @@ export async function stopLaunchdJob(
 	let signalled: string | undefined;
 	let signalFailure: unknown;
 	let quiet = 0;
-	for (let attempt = 0; attempt < 90; attempt++) {
+	const limit = LAUNCHD_EXIT_POLLS + 2 * LAUNCHD_QUIET_POLLS;
+	for (let attempt = 0; attempt < limit; attempt++) {
 		if (attempt) await pause();
 		const { stdout } = await launchctl(["print", target]);
 		const pid = /^\s*pid = (\d+)$/mu.exec(stdout)?.[1];
