@@ -22,6 +22,8 @@
 		"test/ci-relay-deploy.test.ts",
 		"test/lane-e2e.test.ts",
 		"test/cloudflare-deploy.test.ts",
+		"test/cloudflare-steering-lane.test.ts",
+		"test/live-cloudflare-steering.test.ts",
 		"test/resolver-iac-provider.test.ts",
 		"test/credentials-opensesame.test.ts",
 		"test/opensesame-aws-sts.test.ts"

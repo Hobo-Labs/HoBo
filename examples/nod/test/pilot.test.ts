@@ -17,6 +17,7 @@ const owner = {
 	cleanedUp: true,
 	criticalIncident: false,
 } as const;
+const cohort = { withdrawals: 0, criticalIncident: false };
 
 it("keeps ten owners in the denominator across retries and counts stage samples separately", () => {
 	const rows = Array.from({ length: 8 }, (_, index) => ({
@@ -24,21 +25,25 @@ it("keeps ten owners in the denominator across retries and counts stage samples 
 		slot: index + 1,
 		replyMs: 600000 - index,
 	}));
-	const result = summarizePilot([
-		...rows,
-		{ ...owner, slot: 9, retries: 2, outcome: "timeout", replyMs: null },
-		{
-			...owner,
-			slot: 10,
-			outcome: "abandoned",
-			modelMs: null,
-			replyMs: null,
-			cleanedUp: false,
-		},
-	]);
+	const result = summarizePilot(
+		[
+			...rows,
+			{ ...owner, slot: 9, retries: 2, outcome: "timeout", replyMs: null },
+			{
+				...owner,
+				slot: 10,
+				outcome: "abandoned",
+				modelMs: null,
+				replyMs: null,
+				cleanedUp: false,
+			},
+		],
+		{ ...cohort, withdrawals: 3 },
+	);
 	expect(result).toMatchObject({
 		halt: false,
 		observed: 10,
+		withdrawals: 3,
 		independentReplies: 8,
 		retries: 2,
 		cleanedUp: 9,
@@ -52,12 +57,15 @@ it("keeps ten owners in the denominator across retries and counts stage samples 
 
 it("flags a critical incident immediately and excludes coached, manual and late replies", () => {
 	expect(
-		summarizePilot([
-			{ ...owner, criticalIncident: true, outcome: "coached" },
-			{ ...owner, slot: 2, terminalCommands: 1 },
-			{ ...owner, slot: 3, replyMs: 600001 },
-			{ ...owner, slot: 4, configurationEdits: 1 },
-		]),
+		summarizePilot(
+			[
+				{ ...owner, criticalIncident: true, outcome: "coached" },
+				{ ...owner, slot: 2, terminalCommands: 1 },
+				{ ...owner, slot: 3, replyMs: 600001 },
+				{ ...owner, slot: 4, configurationEdits: 1 },
+			],
+			cohort,
+		),
 	).toMatchObject({
 		halt: true,
 		observed: 4,
@@ -67,13 +75,19 @@ it("flags a critical incident immediately and excludes coached, manual and late 
 	});
 });
 
+it("keeps the halt when the affected owner withdraws", () => {
+	expect(
+		summarizePilot([owner], { withdrawals: 1, criticalIncident: true }),
+	).toMatchObject({ halt: true, observed: 1, withdrawals: 1 });
+});
+
 it("rejects repeated owners, missing stages and inconsistent outcomes", () => {
-	expect(summarizePilot([]).reply).toEqual({
+	expect(summarizePilot([], cohort).reply).toEqual({
 		count: 0,
 		medianMs: null,
 		p90Ms: null,
 	});
-	expect(() => summarizePilot([owner, owner])).toThrow();
+	expect(() => summarizePilot([owner, owner], cohort)).toThrow();
 	for (const row of [
 		{ ...owner, slot: 11 },
 		{ ...owner, replyMs: null },
@@ -81,5 +95,23 @@ it("rejects repeated owners, missing stages and inconsistent outcomes", () => {
 		{ ...owner, readyMs: 21 },
 		{ ...owner, retries: -1 },
 	])
-		expect(() => summarizePilot([row])).toThrow();
+		expect(() => summarizePilot([row], cohort)).toThrow();
+	expect(() =>
+		summarizePilot([owner], { ...cohort, withdrawals: -1 }),
+	).toThrow();
+});
+
+it("refuses content in an observation without repeating it", () => {
+	const named = { ...owner, name: "fixture" };
+	expect(() => summarizePilot([named], cohort)).toThrow(
+		/^Unknown pilot observation field: name$/,
+	);
+	const keyed = { ...owner, "person@example.test": true };
+	expect(() => summarizePilot([keyed], cohort)).toThrow(
+		/^Unknown pilot observation field: \(name withheld\)$/,
+	);
+	const noted = JSON.parse(JSON.stringify({ ...owner, reopened: "fixture" }));
+	expect(() => summarizePilot([noted], cohort)).toThrow(
+		/^Invalid observation$/,
+	);
 });

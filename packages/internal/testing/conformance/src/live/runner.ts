@@ -1,6 +1,7 @@
 import type {
 	CreatorAuthorityAfterClaim,
 	ProviderClass,
+	RealizationKind,
 } from "@hobo/manifest-profiles";
 import type { EvidenceSourceRef } from "@hobo/manifest-trust";
 
@@ -59,6 +60,8 @@ export type LiveConformanceOptions = {
 	readonly providerClass: ProviderClass;
 	readonly creatorAuthorityAfterClaim: CreatorAuthorityAfterClaim;
 	readonly claimActionCount: number;
+	readonly realizations: readonly RealizationKind[];
+	readonly sponsorBacked: boolean;
 	readonly sourceRefs: readonly EvidenceSourceRef[];
 	readonly resourceKinds?: readonly string[];
 	readonly freshnessWindowMs?: number;
@@ -125,6 +128,8 @@ export async function runLiveAnonymousConformance(
 		reports,
 		creatorAuthorityAfterClaim: options.creatorAuthorityAfterClaim,
 		claimActionCount: options.claimActionCount,
+		realizations: options.realizations,
+		sponsorBacked: options.sponsorBacked,
 		sourceRefs: options.sourceRefs,
 		signer: ports.signer,
 		additionalChecks: {
