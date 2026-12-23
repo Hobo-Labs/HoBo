@@ -97,42 +97,33 @@ describe.skipIf(!real.available)(
 			INTEGRATION_TIMEOUT,
 		);
 
-		it(
-			"keeps computed health exports on the import-free StarlingMonkey path",
-			async () => {
-				const sourceRoot = await writeSourceRoot();
-				await writeFile(
-					join(sourceRoot, "src/service.ts"),
-					'const prefix = "service"; export function health() { return prefix + ":ok"; }',
-				);
-				const { component } = await real.componentize({
-					sourceRoot,
-					sourceDateEpoch: SOURCE_DATE_EPOCH,
-				});
-				expect(component.metadata).not.toContain("componentize-qjs");
-				expect(await callHealth(component.bytes, sourceRoot)).toBe(
-					"service:ok",
-				);
-			},
-			INTEGRATION_TIMEOUT,
-		);
-
-		it.each([
-			["literal", 'export function health() { return "hello-bindle:ok"; }'],
+		it.concurrent.each([
+			[
+				"literal",
+				'export function health() { return "hello-bindle:ok"; }',
+				"hello-bindle:ok",
+			],
 			[
 				"computed",
 				'const prefix = "service"; export function health() { return prefix + ":ok"; }',
+				"service:ok",
+			],
+			[
+				"module-level clock",
+				"const start = Date.now(); while (Date.now() < start + 5); const waited = Date.now() > start; export function health() { return String(waited); }",
+				"true",
 			],
 		])(
 			"builds identical %s component bytes from separate source folders",
-			async (_kind, source) => {
+			async (kind, source, expected) => {
 				const build = async () => {
 					const sourceRoot = await writeSourceRoot();
 					await writeFile(join(sourceRoot, "src/service.ts"), source);
-					return real.componentize({
+					const built = await real.componentize({
 						sourceRoot,
 						sourceDateEpoch: SOURCE_DATE_EPOCH,
 					});
+					return { ...built, sourceRoot };
 				};
 				const first = await build();
 				const second = await build();
@@ -143,6 +134,30 @@ describe.skipIf(!real.available)(
 				expect(second.component.digest).toBe(first.component.digest);
 				expect(second.component.metadata).toBe(first.component.metadata);
 				expect(second.oci).toEqual(first.oci);
+				expect(first.component.metadata.includes("componentize-qjs")).toBe(
+					kind === "literal",
+				);
+				expect(await callHealth(first.component.bytes, first.sourceRoot)).toBe(
+					expected,
+				);
+			},
+			INTEGRATION_TIMEOUT,
+		);
+
+		it.concurrent.each(["crypto.randomUUID()", "Math.random()"])(
+			"refuses to fix a module-level %s into the component",
+			async (expression) => {
+				const sourceRoot = await writeSourceRoot();
+				await writeFile(
+					join(sourceRoot, "src/service.ts"),
+					`const value = ${expression}; export function health() { return String(value); }`,
+				);
+				await expect(
+					real.componentize({
+						sourceRoot,
+						sourceDateEpoch: SOURCE_DATE_EPOCH,
+					}),
+				).rejects.toThrow("componentize.real.compile_failed");
 			},
 			INTEGRATION_TIMEOUT,
 		);

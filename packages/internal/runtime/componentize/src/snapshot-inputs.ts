@@ -8,15 +8,29 @@ const SECTION = {
 	code: 10,
 };
 const I32 = 0x7f;
-const RANDOM_BYTE = 0x5a;
+const I64 = 0x7e;
+const CLOCK_STEP = 1_000_000n;
+const SECOND = 1_000_000_000n;
+const STREAM_MULTIPLIER = 6_364_136_223_846_793_005n;
+const STREAM_INCREMENT = 1_442_695_040_888_963_407n;
+const WIZER_HOST = /^wasi_snapshot_preview1#/u;
+const HOST_INPUT = /^wasi:(?:clocks|random)\/|#(?:clock_|random_)/u;
+const HOST_WAIT = /^wasi:clocks\/monotonic-clock@[^#]+#subscribe-/u;
 
 interface Section {
 	readonly id: number;
 	readonly payload: Uint8Array;
 }
 
+export interface SnapshotInputs {
+	readonly clockSeconds: number;
+	readonly randomSeed: bigint;
+}
+
 interface PinContext {
 	readonly epochSeconds: bigint;
+	readonly elapsed: readonly number[];
+	readonly nextRandom: readonly number[];
 	readonly exportedFunction: (name: string) => number;
 }
 
@@ -31,55 +45,61 @@ const PINNED_IMPORTS: readonly PinnedImport[] = [
 	{
 		name: /^wasi_snapshot_preview1#random_get$/u,
 		parameters: 2,
-		body: () => [...fillRandom([0x20, 0], [0x20, 1]), 0x41, 0],
+		body: ({ nextRandom }) => [...fillRandom(0, 1, nextRandom), 0x41, 0],
 	},
 	{
 		name: /^wasi_snapshot_preview1#clock_time_get$/u,
 		parameters: 3,
-		body: ({ epochSeconds }) => [
-			...[0x20, 2, 0x42],
-			...signed(epochSeconds * 1_000_000_000n),
-			...[0x37, 0, 0],
-			...[0x41, 0],
+		body: ({ epochSeconds, elapsed }) => [
+			...[0x20, 2, ...elapsed, 0x42, ...signed(epochSeconds * SECOND), 0x7c],
+			...[0x37, 0, 0, 0x41, 0],
 		],
 	},
 	{
 		name: /^wasi:clocks\/monotonic-clock@0\.2\.\d+#now$/u,
 		parameters: 0,
-		body: () => [0x42, 0],
+		body: ({ elapsed }) => elapsed,
 	},
 	{
 		name: /^wasi:clocks\/wall-clock@0\.2\.\d+#now$/u,
 		parameters: 1,
-		body: ({ epochSeconds }) => [
-			...[0x20, 0, 0x42, ...signed(epochSeconds), 0x37, 0, 0],
-			...[0x20, 0, 0x41, 0, 0x36, 0, 8],
+		locals: [1, I64],
+		body: ({ epochSeconds, elapsed }) => [
+			...[...elapsed, 0x21, 1],
+			...[0x20, 0, 0x20, 1, 0x42, ...signed(SECOND), 0x80],
+			...[0x42, ...signed(epochSeconds), 0x7c, 0x37, 0, 0],
+			...[0x20, 0, 0x20, 1, 0x42, ...signed(SECOND), 0x82, 0xa7, 0x36, 0, 8],
 		],
 	},
 	{
 		name: /^wasi:random\/random@0\.2\.\d+#get-random-bytes$/u,
 		parameters: 2,
-		locals: [1, I32],
-		body: ({ exportedFunction }) => [
-			...[0x41, 0, 0x41, 0, 0x41, 1, 0x20, 0, 0xa7],
+		locals: [2, I32],
+		body: ({ nextRandom, exportedFunction }) => [
+			...[0x20, 0, 0xa7, 0x21, 3],
+			...[0x41, 0, 0x41, 0, 0x41, 1, 0x20, 3],
 			...[0x10, ...unsigned(exportedFunction("cabi_realloc")), 0x21, 2],
-			...fillRandom([0x20, 2], [0x20, 0, 0xa7]),
 			...[0x20, 1, 0x20, 2, 0x36, 2, 0],
-			...[0x20, 1, 0x20, 0, 0xa7, 0x36, 2, 4],
+			...[0x20, 1, 0x20, 3, 0x36, 2, 4],
+			...fillRandom(2, 3, nextRandom),
 		],
 	},
 ];
 
 export function pinSnapshotInputs(
 	module: Uint8Array,
-	epochSeconds: bigint,
-	releaseAfterExport?: string,
+	{ clockSeconds, randomSeed }: SnapshotInputs,
+	wizerInit?: string,
 ): Uint8Array {
 	const sections = readSections(module);
 	const imports = readImports(section(sections, SECTION.import));
 	const pinned = imports.functions.flatMap((entry, index) => {
+		if (wizerInit !== undefined && !WIZER_HOST.test(entry.name)) return [];
 		const pin = PINNED_IMPORTS.find(({ name }) => name.test(entry.name));
-		return pin ? [{ index, type: entry.type, pin }] : [];
+		if (pin) return [{ index, type: entry.type, pin }];
+		if (HOST_INPUT.test(entry.name) && !HOST_WAIT.test(entry.name))
+			throw new Error(`componentize.real.unpinned_runtime: ${entry.name}`);
+		return [];
 	});
 	if (pinned.length === 0)
 		throw new Error("componentize.real.unpinned_runtime: no clock or random");
@@ -87,15 +107,22 @@ export function pinSnapshotInputs(
 	const functions = section(sections, SECTION.function);
 	const declared = new Reader(functions).unsigned();
 	const firstPinned = imports.functions.length + declared;
+	const globals = section(sections, SECTION.global);
+	const clock = imports.globals + new Reader(globals).unsigned();
 	const context: PinContext = {
-		epochSeconds,
+		epochSeconds: BigInt(clockSeconds),
+		elapsed: advance(clock, [0x42, ...signed(CLOCK_STEP), 0x7c]),
+		nextRandom: advance(clock + 1, [
+			...[0x42, ...signed(STREAM_MULTIPLIER), 0x7e],
+			...[0x42, ...signed(STREAM_INCREMENT), 0x7c],
+		]),
 		exportedFunction: (name) =>
 			exportedFunction(section(sections, SECTION.export), name).index,
 	};
 	const release =
-		releaseAfterExport === undefined
+		wizerInit === undefined
 			? undefined
-			: releaseGate(sections, imports, releaseAfterExport);
+			: releaseGate(sections, imports, wizerInit, clock + 2);
 	const types = pinned.map(({ type }) => type);
 	const bodies = pinned.map(({ index, pin }) => [
 		...(pin.locals ? [1, ...pin.locals] : [0]),
@@ -103,19 +130,22 @@ export function pinSnapshotInputs(
 		...pin.body(context),
 		0x0b,
 	]);
-	const rewritten = new Map<number, Uint8Array>();
+	const rewritten = new Map<number, Uint8Array>([
+		[
+			SECTION.global,
+			appendEntries(globals, [
+				[I64, 1, 0x42, 0, 0x0b],
+				[I64, 1, 0x42, ...signed(BigInt.asIntN(64, randomSeed)), 0x0b],
+				[I32, 1, 0x41, 1, 0x0b],
+			]),
+		],
+	]);
 	if (release) {
 		types.push(release.type);
 		bodies.push([
 			...[0, 0x10, ...unsigned(release.function)],
 			...[0x41, 0, 0x24, ...unsigned(release.global), 0x0b],
 		]);
-		rewritten.set(
-			SECTION.global,
-			appendEntries(section(sections, SECTION.global), [
-				[I32, 1, 0x41, 1, 0x0b],
-			]),
-		);
 		rewritten.set(SECTION.export, release.exports(firstPinned + pinned.length));
 	}
 	rewritten.set(
@@ -145,6 +175,7 @@ function releaseGate(
 	sections: readonly Section[],
 	imports: ReturnType<typeof readImports>,
 	name: string,
+	global: number,
 ) {
 	const exports = section(sections, SECTION.export);
 	const target = exportedFunction(exports, name);
@@ -156,9 +187,7 @@ function releaseGate(
 	return {
 		function: target.index,
 		type,
-		global:
-			imports.globals +
-			new Reader(section(sections, SECTION.global)).unsigned(),
+		global,
 		exports: (replacement: number) =>
 			Buffer.concat([
 				exports.subarray(0, target.start),
@@ -294,13 +323,23 @@ function redirectBody(
 	return copied === 0 ? body : Buffer.concat([...parts, body.subarray(copied)]);
 }
 
+function advance(global: number, step: readonly number[]): readonly number[] {
+	const index = unsigned(global);
+	return [0x23, ...index, ...step, 0x24, ...index, 0x23, ...index];
+}
+
 function fillRandom(
-	pointer: readonly number[],
-	length: readonly number[],
+	pointer: number,
+	remaining: number,
+	nextRandom: readonly number[],
 ): readonly number[] {
-	return [...pointer, 0x41, ...signed(BigInt(RANDOM_BYTE)), ...length].concat([
-		0xfc, 11, 0,
-	]);
+	return [
+		...[0x02, 0x40, 0x03, 0x40, 0x20, remaining, 0x45, 0x0d, 1],
+		...[0x20, pointer, ...nextRandom, 0x42, 56, 0x88, 0xa7, 0x3a, 0, 0],
+		...[0x20, pointer, 0x41, 1, 0x6a, 0x21, pointer],
+		...[0x20, remaining, 0x41, 1, 0x6b, 0x21, remaining],
+		...[0x0c, 0, 0x0b, 0x0b],
+	];
 }
 
 function unsigned(value: number): number[] {

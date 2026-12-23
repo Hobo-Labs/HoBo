@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { pinSnapshotInputs } from "./snapshot-inputs.js";
+import { pinSnapshotInputs, type SnapshotInputs } from "./snapshot-inputs.js";
 
 export const COMPONENTIZE_JS_SPECIFIER = "@bytecodealliance/componentize-js";
 
@@ -13,7 +13,7 @@ export interface StarlingMonkeyInput {
 	readonly worldName: string;
 	readonly disableFeatures: readonly string[];
 	readonly env: Readonly<Record<string, string>>;
-	readonly clockSeconds: number;
+	readonly snapshot: SnapshotInputs;
 }
 
 interface IsolatedBuild {
@@ -59,13 +59,13 @@ export async function compileStarlingMonkey(
 			await readFile(
 				new URL("../lib/starlingmonkey_embedding.wasm", toolchain),
 			),
-			BigInt(input.clockSeconds),
+			input.snapshot,
 			"componentize.wizer",
 		),
 	);
 	const build: IsolatedBuild = {
 		toolchain,
-		epochMilliseconds: input.clockSeconds * 1000,
+		epochMilliseconds: input.snapshot.clockSeconds * 1000,
 		output,
 		options: {
 			sourcePath: input.sourcePath,

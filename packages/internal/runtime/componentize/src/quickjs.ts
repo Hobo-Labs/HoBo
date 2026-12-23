@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { pinSnapshotInputs } from "./snapshot-inputs.js";
+import { pinSnapshotInputs, type SnapshotInputs } from "./snapshot-inputs.js";
 
 const QUICKJS_SPECIFIER = "componentize-qjs";
 const WASM_HEADER = Buffer.from("0061736d01000000", "hex");
@@ -43,7 +43,7 @@ export interface QuickJsInput {
 	readonly witPath: string;
 	readonly worldName: string;
 	readonly source: string;
-	readonly clockSeconds: number;
+	readonly snapshot: SnapshotInputs;
 }
 
 export interface QuickJs {
@@ -57,15 +57,13 @@ export async function loadQuickJs(): Promise<QuickJs | undefined> {
 	const runtime = module && (await embeddedRuntime());
 	if (!runtime) return undefined;
 	return {
-		compile: async ({ witPath, worldName, source, clockSeconds }) => {
+		compile: async ({ witPath, worldName, source, snapshot }) => {
 			const { component } = await module.componentize({
 				witPath,
 				world: worldName,
 				jsSource: source,
 				stubWasi: true,
-				runtimeBytes: Buffer.from(
-					pinSnapshotInputs(runtime, BigInt(clockSeconds)),
-				),
+				runtimeBytes: Buffer.from(pinSnapshotInputs(runtime, snapshot)),
 			});
 			return component;
 		},

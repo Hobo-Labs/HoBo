@@ -21,6 +21,7 @@ const TYPES = section(1, [
 	[0x60, 0, 1, 0x7f],
 	[0x60, 0, 0],
 ]);
+const INPUTS = { clockSeconds: 0, randomSeed: 0n };
 const HEADER = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0];
 
 function wasiModule(...extra: number[]): Uint8Array<ArrayBuffer> {
@@ -63,7 +64,12 @@ describe("pinSnapshotInputs", () => {
 			throw new Error("host input reached");
 		};
 		const { instance } = await WebAssembly.instantiate(
-			Uint8Array.from(pinSnapshotInputs(wasiModule(), 1_767_225_600n)),
+			Uint8Array.from(
+				pinSnapshotInputs(wasiModule(), {
+					clockSeconds: 1_767_225_600,
+					randomSeed: 7n,
+				}),
+			),
 			{
 				wasi_snapshot_preview1: { random_get: host, clock_time_get: host },
 				env: { untouched: () => 7 },
@@ -80,14 +86,20 @@ describe("pinSnapshotInputs", () => {
 			0, 0, 7,
 		]);
 		const memory = new DataView(guestMemory.buffer);
-		expect(memory.getUint32(0, true)).toBe(0x5a5a5a5a);
+		const firstRandom = memory.getUint32(0, true);
+		const firstClock = memory.getBigUint64(8, true);
+		expect(firstRandom).not.toBe(0);
 		expect(memory.getUint32(4, true)).toBe(0);
-		expect(memory.getBigUint64(8, true)).toBe(1_767_225_600_000_000_000n);
+		expect(firstClock).toBe(1_767_225_600_001_000_000n);
+		call("random");
+		call("clock");
+		expect(memory.getUint32(0, true)).not.toBe(firstRandom);
+		expect(memory.getBigUint64(8, true) - firstClock).toBe(1_000_000n);
 	});
 
 	it("returns to the host once the snapshot export has run", async () => {
 		const { instance } = await WebAssembly.instantiate(
-			Uint8Array.from(pinSnapshotInputs(wasiModule(), 0n, "snapshot")),
+			Uint8Array.from(pinSnapshotInputs(wasiModule(), INPUTS, "snapshot")),
 			{
 				wasi_snapshot_preview1: {
 					random_get: (pointer: number, length: number) => pointer + length,
@@ -113,10 +125,10 @@ describe("pinSnapshotInputs", () => {
 					...TYPES,
 					...section(2, [functionImport("untouched", 2)]),
 				]),
-				0n,
+				INPUTS,
 			),
 		).toThrow("componentize.real.unpinned_runtime");
-		expect(() => pinSnapshotInputs(wasiModule(0xff), 0n)).toThrow(
+		expect(() => pinSnapshotInputs(wasiModule(0xff), INPUTS)).toThrow(
 			"componentize.real.unpinned_runtime: opcode ff",
 		);
 	});

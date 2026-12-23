@@ -19,6 +19,7 @@ import {
 	type WasmOciDescriptor,
 } from "./componentize.js";
 import { loadQuickJs, QUICKJS_ENGINE } from "./quickjs.js";
+import type { SnapshotInputs } from "./snapshot-inputs.js";
 import {
 	type SourceDateEpoch,
 	sourceDateEpochToUnixSeconds,
@@ -47,7 +48,7 @@ const DISABLED_FEATURES = Object.freeze([
 	"http",
 ] as const);
 
-const MAX_CLOCK_SECONDS = 9_223_372_036;
+const MAX_CLOCK_SECONDS = 9_223_000_000;
 
 export const REAL_COMPONENT_MIN_BYTES = 1024;
 
@@ -216,7 +217,6 @@ async function runRealComponentize(
 	options: RealComponentizeOptions,
 ): Promise<RealComponentizeResult> {
 	const epochSeconds = sourceDateEpochToUnixSeconds(input.sourceDateEpoch);
-	const clockSeconds = Math.min(Number(epochSeconds), MAX_CLOCK_SECONDS);
 	const entry = options.entry ?? DEFAULT_ENTRY;
 	const wit = options.wit ?? {
 		source: DEFAULT_WIT_SOURCE,
@@ -233,6 +233,11 @@ async function runRealComponentize(
 		throw new Error(`componentize.real.missing_entry: ${entry} (${cause})`);
 	}
 	source = source.replaceAll("\r\n", "\n");
+	const sourceDigest = sha256Text(source);
+	const snapshot: SnapshotInputs = {
+		clockSeconds: Math.min(Number(epochSeconds), MAX_CLOCK_SECONDS),
+		randomSeed: BigInt(`0x${sourceDigest.slice(-16)}`),
+	};
 
 	const workspace = await realpath(
 		await mkdtemp(join(tmpdir(), "hobo-real-componentize-")),
@@ -259,7 +264,7 @@ async function runRealComponentize(
 				witPath,
 				worldName: wit.worldName,
 				source: componentSource,
-				clockSeconds,
+				snapshot,
 			});
 			engine = QUICKJS_ENGINE;
 		} else {
@@ -275,7 +280,7 @@ async function runRealComponentize(
 						worldName: wit.worldName,
 						disableFeatures: [...DISABLED_FEATURES, "fetch-event"],
 						env,
-						clockSeconds,
+						snapshot,
 					})
 				: parseComponentBytes(
 						await impl(jsEntryPath, {
@@ -298,7 +303,7 @@ async function runRealComponentize(
 		witWorld: wit.witWorld,
 		sourceDateEpoch: input.sourceDateEpoch,
 		entry,
-		sourceDigest: sha256Text(source),
+		sourceDigest,
 		toolchain: PINNED_TOOLCHAIN,
 		engine,
 	});
