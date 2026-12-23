@@ -99,6 +99,7 @@ export {
 	type ResidencyGateVerdict,
 	type SecretlessConfigGateVerdict,
 } from "./gatekeeper.js";
+export { type ObligationStanding, obligationStanding } from "./obligations.js";
 export {
 	createPermissiveDefaultPack,
 	definePolicyRule,
