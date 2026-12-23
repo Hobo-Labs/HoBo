@@ -140,6 +140,24 @@ Every member and witness needs its own id: a repeated id is refused with
 - Live subscriptions follow the writer, but delivery across a move is not yet
   proven when writes race the move.
 
+## Tenant keys
+
+`createPostgresTenantKeyStore({ pool, schema })` keeps the wrapped data keys that
+make a tenant's journal erasable, for the `TenantKeyStore` port of
+`@hobo/control-plane/tenant-lifecycle`. It holds keys only as the owner's wrapper
+encrypted them. Shredding a key deletes its row, leaves a tombstone in the same
+transaction, and vacuums the table. A tombstone cannot be removed or replaced, so
+a shredded key is never minted again. Shredding a tenant also deletes the key of
+every person in it. One advisory lock per tenant orders minting and shredding
+across processes.
+
+Give the keys a schema of their own on a server or database that journal backups
+do not cover. The scheduled fleet backups copy only the journal's schema. Backups
+and write-ahead logs of the key database can still hold a deleted row until they
+expire. Keep them for less time than you promise for an erasure. Losing this
+schema makes every sealed event unreadable, so it needs a backup of its own.
+`test/tenant-keys.test.ts` runs these rules on the live lane.
+
 ## Defaults
 
 Mirrors `CD_DEFAULTS` (PostgreSQL 16 or newer; statement timeout 5 s;
