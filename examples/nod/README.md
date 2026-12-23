@@ -20,16 +20,24 @@ hosting. If a plan is ineligible, review a separately billed API option
 the owner chooses or use the local edition. Keep the managed purchase
 pending when neither path fits.
 
-| Path | What the owner does | Evidence |
-| --- | --- | --- |
-| Existing ChatGPT plan | Use **Settings → Models** in Nod and sign in. Nod documents a **Callback URL** field in Nod for a hosted server when the browser return page does not load. | Upstream documents Plus or Pro eligibility. HoBo remote verification and elapsed time are pending. |
-| Owner-funded API model | Enter the owner’s key directly in **Settings → Models** in Nod. Check the selected model, paid quota, data terms and spending limits with the provider. | Upstream documents API-key connection and Nod Usage. No paid connection was exercised here. |
-| Sponsor-funded allowance | Review an offer only after terms and provider approval are verified. | Paper estimate only. No funded connection is offered. |
+| Before you pay | ChatGPT Plus or Pro | Your own API account | The bundled model |
+| --- | --- | --- | --- |
+| What you need | Your own Plus or Pro plan. If an organization manages it, an admin must allow third-party apps. [Countries OpenAI supports](https://help.openai.com/en/articles/7947663-chatgpt-supported-countries) | A key from a model provider that Nod supports. [Providers in Nod](https://nod.n8n.io/docs/connect/models/) | A machine that meets the local edition’s requirements. No model account. [Local edition guide](https://github.com/Hobo-Labs/HoBo/blob/main/examples/nod/README.md#start-the-assistant) |
+| Extra charges | OpenAI bills your plan. Nod uses what the plan already includes. | The provider bills you for each request. | No model bill. Replies can take several minutes. |
+| Who receives your chats | OpenAI. | The provider you choose. | Only whoever runs the machine. |
+| Where chats are processed | Unknown. OpenAI names servers in the United States and other countries. | Unknown. It depends on the provider. | On that machine. |
+| Sign-in on a rented server | Unknown. Nod documents a Callback URL field for this. HoBo hasn’t tested it. | None. You paste the key in Nod. | None. |
+| Usage limit | Unknown. See Settings → Usage in ChatGPT. | Unknown. Check your account’s quota and spending limit. | None. Speed depends on the machine. |
+| Data policy | Unknown. OpenAI’s policy depends on where you live. It covers ChatGPT but not its API, and HoBo hasn’t confirmed which applies here. [OpenAI privacy policy, with US and EU versions](https://openai.com/policies/row-privacy-policy/) | Unknown. Read your provider’s terms before you send chats. | No model provider is involved. |
+| Next step in Nod | Open Settings → Models, choose OpenAI, then Sign in with ChatGPT. | Open Settings → Models, choose the provider, then Use an API key. | Follow the local edition guide, then start a chat. |
 
-The [Nod model connection](https://nod.n8n.io/docs/connect/models/) and
-[spending](https://nod.n8n.io/docs/use/spending/) docs were checked on
-December 16, 2026. Connection support in those docs is upstream evidence.
-HoBo does not use it as a live readiness result.
+[`src/model-paths.ts`](src/model-paths.ts) holds these facts. A test keeps this
+table equal to that file, so change the file first. They come from Nod’s [model connection](https://nod.n8n.io/docs/connect/models/)
+and [spending](https://nod.n8n.io/docs/use/spending/) docs and the OpenAI pages
+linked in that file, read on December 23, 2026. HoBo has not signed in to a
+ChatGPT plan from a remote server or used a paid connection, so it treats
+those docs as upstream evidence, not as a live readiness result. No
+sponsor-funded model connection is offered.
 
 For a paper budget, assume ten owners, twenty turns per owner, 4,000 input
 tokens and 1,000 output tokens per turn. That is 800,000 input and 200,000
@@ -277,6 +285,37 @@ explains what stays on the host. See Nod’s
 and [notices](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/NOTICE)
 for upstream terms.
 
+## What schedules can do here
+
+Nod can save a one-time or recurring schedule when you ask in chat. The server
+holds the schedule and starts the run itself, so Nod documents that a
+self-hosted server keeps working with every client closed. Results wait in
+Nod until you return.
+
+**This edition does not monitor websites, and HoBo makes no claim that it
+does.** No HoBo run has yet shown a schedule finishing while its owner was
+away.
+
+| Limit | What it means here |
+| --- | --- |
+| No outbound access | The server, browser, workspace and model have no route to the internet. A scheduled run cannot open a web page. |
+| Public addresses only | Nod’s browser and web tools refuse loopback, private and container addresses. A test page on this host does not get around the first limit. |
+| Open tab for notifications | The web app shows a browser notification only while a Nod tab is open. Telegram and WhatsApp delivery needs outbound access. |
+| Running host | `hobo down` or a sleeping host stops schedules. A run that came due meanwhile starts once, late, when Nod is running again. Later runs of a recurring schedule that also came due are skipped. |
+| Small local model | HoBo has not tested whether Qwen3.5-2B saves and follows a schedule reliably. Open **Scheduled** in Nod to confirm the saved time and instruction. |
+
+Within those limits you can try reminders and work on local files. To stop
+a schedule, use its switch in **Scheduled**, or select **Delete schedule** to remove it.
+
+These limits come from this Bindle’s [services](local.compose.json) and from
+Nod’s [schedule guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/use/schedules.md#keep-nod-running),
+[security model](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/trust/security-model.md)
+and [notification guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/use/chat.md#notifications)
+at the pinned revision, read on December 23, 2026. The
+[offline check trial](study/offline-check.md) describes the evidence needed
+before anyone claims more, and `scripts/test/nod-claims.test.ts` fails on common
+wordings of the claim.
+
 ## Check local readiness
 
 From the repository root, run `node examples/nod/src/status.mts`. It checks
@@ -419,6 +458,7 @@ owner confirmation when Nod has no signal. Do not record the conversation.
 
 | Event | When to record it |
 | --- | --- |
+| `model-declared` | The owner says which model they can use, before the hosting review. |
 | `review-confirmed` | Hosting review is confirmed. Start the attempt timer at zero. |
 | `server-ready` | The Nod server completes its readiness check. |
 | `owner-accessed` | The owner reaches the signed-in Nod interface. |
@@ -427,7 +467,10 @@ owner confirmation when Nod has no signal. Do not record the conversation.
 | `cancelled` | The owner stops a reviewed attempt. |
 | `failed` | The reviewed attempt fails before the reply. |
 
-Each event contains only its name and elapsed milliseconds. Deployment time
+Each event contains only its name and elapsed milliseconds. `model-declared`
+also has the choice: `plan`, `api`, `local` or `none`. Its time starts when the
+model step opens, and it never counts as a reviewed attempt. Only the last
+choice in an attempt counts. Deployment time
 ends at server readiness. Report the wait between readiness and owner access
 separately. Treat an unfinished trace as abandoned when the observation
 window closes. Keep retries together for one observation session so only the

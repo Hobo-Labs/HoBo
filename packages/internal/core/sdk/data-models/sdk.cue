@@ -177,8 +177,8 @@ package sdk
 	grantId: #Digest
 }
 
-#OperationAction:   "retry" | "promote" | "restore" | "cleanup" | "renew-certificate" | "expand-volume" | "refresh-binding"
-#ObservedCondition: "healthy" | "health-failed" | "certificate-expired" | "volume-full" | "credential-stale" | "unknown"
+#OperationAction:   "retry" | "promote" | "restore" | "cleanup" | "renew-certificate" | "expand-volume" | "refresh-binding" | "pause" | "resume"
+#ObservedCondition: "healthy" | "health-failed" | "certificate-expired" | "volume-full" | "credential-stale" | "stopped" | "unknown"
 #DeploymentObservation: {
 	revision:     #Identifier
 	condition:    #ObservedCondition
