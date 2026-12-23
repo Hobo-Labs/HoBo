@@ -307,12 +307,14 @@ ${applicationClient}function clearObservation(){
  text("application","Deployment controls")
  for(const id of ["context","health","next","scope","history","audit","facts"])text(id,"")
  offered=undefined
+ get("plan").hidden=get("change").hidden=false
  for(const id of ["context","history","audit","restore","retry","pause","resume","confirm"])get(id).hidden=true
  for(const id of ["id","approval","target","grant"])get(id).value=""
 }
 function onObservation(r){
  fact=r.fact
  offered=r.actions
+ get("plan").hidden=get("change").hidden=offered?.length===0
  for(const option of get("action").options)option.hidden=option.disabled=!can(option.value)
  deployment=path(r.scope)
  text("scope",r.scope.tenant+" / "+r.scope.environment+" / "+r.scope.resource)
@@ -322,7 +324,7 @@ function onObservation(r){
  get("health").className=fact.condition==="healthy"&&!stale?"good":"warn"
  if(stale)text("health","Observation out of date")
  show("facts",[["Revision",fact.revision],["Last observed",local(fact.observedAtMs)],["Evidence",fact.evidenceRef],...(can("restore")?[["Restore point",fact.rollbackRef]]:[])])
- text("next",r.remedy?.next||(fact.condition==="stopped"?"Plan a resume when you want it running again.":"Diagnose this deployment for recovery guidance."))
+ text("next",r.remedy?.next||(fact.condition==="stopped"?can("resume")?"Plan a resume when you want it running again.":restart:"Diagnose this deployment for recovery guidance."))
  if(!stale){
   get("restore").hidden=!fact.rollbackRef||!can("restore")
   get("retry").hidden=fact.condition!=="health-failed"||!can("retry")

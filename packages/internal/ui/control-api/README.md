@@ -245,7 +245,8 @@ page address keeps its operation ID, so reopening it checks progress and does
 not run the change again.
 
 List the changes the host can carry out as `actions` on the handler, for example
-`["retry", "pause", "resume"]`. The page then hides every other change. Leave it
+`["retry", "pause", "resume"]`. The page then hides every other change. The list
+is read after each observation, so it can change with the deployment. Leave it
 out to show them all.
 
 Give the observer a `confirm(revision)` function to let the owner record that

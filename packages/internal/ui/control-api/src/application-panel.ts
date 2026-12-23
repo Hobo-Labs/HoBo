@@ -66,6 +66,7 @@ function headline(label,next){
 }
 const causes={"disk-full":"volume-full","tls-failed":"certificate-expired","service-unhealthy":"health-failed","install-failed":"health-failed"}
 const loopback=host=>["127.0.0.1","localhost","[::1]"].includes(host)
+const restart="This host cannot resume it. Start it again with the command that deployed it."
 function renderApplication(a,current,confirmable){
  if(a===undefined)return
  if(a&&!a.stale&&fact.condition==="stopped"&&a.state!=="stopped")a={...a,install:"stopped",reachability:"unknown",state:"stopped",next:"",open:null,faults:a.faults.filter(f=>["disk-full","tls-failed"].includes(f.reason))}
@@ -81,7 +82,7 @@ function renderApplication(a,current,confirmable){
  }
  if(current&&(fact.condition==="healthy"||needs.includes(fact.condition)||fact.condition==="unknown"&&["starting","unknown"].includes(a?.state))){
   const cause=a?.faults.find(f=>causes[f.reason]===fact.condition)
-  const next=[cause?.action||a?.next||(a?get("next").textContent:"No check of this application is available. Check that its host is connected, then refresh.")]
+  const next=[fact.condition==="stopped"&&!can("resume")?restart:cause?.action||a?.next||(a?get("next").textContent:"No check of this application is available. Check that its host is connected, then refresh.")]
   if(fact.condition==="healthy"&&needs.length)next.push("The deployment check does not show this yet. Diagnose again before planning a change.")
   if(confirm)next.push("When it replies, confirm that here.")
   if(elsewhere)next.push("Open "+a.open+" on the computer that runs it.")

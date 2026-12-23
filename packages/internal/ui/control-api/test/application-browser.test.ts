@@ -373,7 +373,20 @@ it("asks the owner to confirm a reply and offers only attached changes", async (
 		await page.getByRole("button", { name: "Refresh status" }).click();
 		await observed(page);
 		expect(await page.locator("#resume").isVisible()).toBe(false);
+		expect(await text(page, "next")).toContain("cannot resume it");
+		expect(await page.locator("#plan").isVisible()).toBe(true);
 	} finally {
 		await local.close();
+	}
+	const removed = await openApplicationWorld({ actions: [] });
+	try {
+		removed.state.condition = "stopped";
+		const page = await open(390, 844);
+		await page.goto(removed.url);
+		await observed(page);
+		expect(await page.locator("#plan").isVisible()).toBe(false);
+		expect(await page.locator("#change").isVisible()).toBe(false);
+	} finally {
+		await removed.close();
 	}
 }, 30_000);
