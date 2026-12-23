@@ -261,7 +261,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   run the whole workspace because they change every task's hash inputs. Missing or invalid base content
   fails closed. A lockfile-only diff runs everything, but lockfile plus package
   paths stay scoped to those packages. `apps/agent-plugin` has no manifest, so its paths run the
-  `apps/cli` lane, whose tests build and import that bundle, instead of the whole workspace. Workflows and root scripts are covered by the
+  `apps/cli` lane, whose tests build and import that bundle, instead of the whole workspace.
+  `examples/browser-runtime` has no manifest either: its `README.md` selects no package lane, because
+  no package reads it, and its `wit` files still run the whole workspace. Workflows and root scripts are covered by the
   root checks in the same gate. `scripts/test/affected-lanes.test.ts` pins the skip logic. Dependents are
   not added yet: several packages carry pre-existing biome lint debt that a dependents sweep would surface.
   The impact job and its merge-group S0 step have a 20-minute limit so large affected sets can finish
@@ -712,6 +714,21 @@ Measured back to back on one CPU (`taskset -c 0`, `CI=1`, `HOBO_TEST_MAX_WORKERS
 whose load rose through both runs: 896.5 s wall and 461.8 s CPU before (load 3.8 → 24.6), 460.4 s wall
 and 241.9 s CPU after (load 24.6 → 37.3). CPU is the steadier figure. The wasm files, `fileParallelism`,
 and the CLI's eager imports are left for later changes.
+
+All its test files share one module graph (`isolate: false`). Until December 2026 the 42 default-run files
+that stub an environment variable, a global, a spy or the clock ran in a second, isolated project, and
+each loaded the whole CLI again: 77 s of imports, against about 15 s for the other 285 files together.
+`apps/cli/test/support/restore-process-state.ts` now puts the environment, the globals, spies and timers
+back before each file, so those files need no graph of their own. It cannot undo a replaced module, so
+`restore-process-state.test.ts` rejects `vi.mock` and its relatives in this package: pass the dependency
+in instead.
+
+The binary used to load every command before it ran one: 4,646 modules for `hobo status`. `src/cli.ts` now
+wraps each command in `lazyCommand`, which imports it on its first run, so the same start loads 2,258, and
+`hobo <verb> --help` or an unknown verb is answered from the argument parser alone (`src/text-request.ts`,
+about 140 modules). `cli-start-up.test.ts` fails if `cli.ts` imports a command statically again or if that
+text differs from the composed CLI's. What a start still loads is mostly `@hobo/ci` and, through it,
+`@hobo/ci-gh-actions`.
 
 ## Changed paths on stdin
 
