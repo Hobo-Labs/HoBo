@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DurableEventStore } from "@hobo/core";
+import { type DurableEventStore, EVENTSTORE_LIMITS } from "@hobo/core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -22,7 +22,7 @@ import { createCampExecution } from "../../src/promotion/camp-execution.js";
 import { PROMOTION_REASON } from "../../src/promotion/index.js";
 import { pipelineNode, resolvedFor } from "./doubles.js";
 import { type HarnessOptions, harness } from "./harness.js";
-import { camp, fid, pid, TENANT } from "./store.js";
+import { camp, fid, OPERATOR, pid, TENANT } from "./store.js";
 
 const DEV = camp("dev-1");
 const PROD = camp("dev-2");
@@ -362,6 +362,26 @@ it("stops an interrupted promotion when a reviewed rollback replaces it", async 
 	expect(f.h.rollouts.plans).toHaveLength(0);
 	expect(f.h.verification.started).toHaveLength(0);
 	expect((await f.h.desired.current(DEV))?.buildId).toBe("f0");
+});
+
+it("stops a promotion that began after the first page of the journal", async () => {
+	const batch = EVENTSTORE_LIMITS.maxBatchEvents;
+	for (let seq = 0; seq < EVENTSTORE_LIMITS.maxReadPage; seq += batch)
+		await first.append(
+			"host-status",
+			Array.from({ length: batch }, () => ({
+				type: "deployment.StatusObserved",
+				data: {},
+			})),
+			{ expectedSeq: seq, actor: OPERATOR, tenant: TENANT },
+		);
+	const f = fixture();
+	const promotionId = await interruptedRollout(f);
+	const current = await f.h.desired.current(DEV);
+	accepted(await f.rollback(second, "undo", current?.setId as SetId));
+	expect(await typesOf(second, promotionId)).toContain(
+		CD_EVENTS.EnvPromoteRejected,
+	);
 });
 
 it("holds a Camp in doubt after a rollback loses its result until a reviewed Set is named", async () => {
