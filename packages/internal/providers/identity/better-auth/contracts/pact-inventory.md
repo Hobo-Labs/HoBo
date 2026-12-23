@@ -7,22 +7,17 @@ principal, or a refusal carrying a `code` and remediation.
 
 | Boundary | Consumer | Provider | Protocol | Pact file/test | Provider verification | Mock used | Status |
 |----------|----------|----------|----------|----------------|----------------------|-----------|--------|
-| Better Auth issuer adapter surface (config parse, claims mapping, runtime gate) | HoboAuthAuthoring | HoboBetterAuthAdapter | in-process HTTP-shaped | `pacts/better-auth-issuer-boundary.pact.json` | not executed — see note | none | pact_only |
+| Better Auth issuer adapter surface (config parse, claims mapping, runtime gate) | HoboAuthAuthoring | HoboBetterAuthAdapter | in-process HTTP-shaped | `pacts/better-auth-issuer-boundary.pact.json` | `test/issuer-boundary-pact.test.ts` | none | provider_verified in process |
 
 ## Notes
 
-- Three of the six interactions are **refusals**, which is the point of the
-  document: the inline-secret rejection, the missing-`basePath` rejection, the
-  unmapped-claim rejection, and the gated-runtime rejection are the behaviors a
-  consumer most needs pinned, because each of them is a case where degrading
-  quietly would be easy and wrong.
-- **No executable consumer/provider tests ship here.** The refusal codes,
-  remediation strings, and mapped-principal shapes in the pact are asserted
-  directly by `test/config.test.ts`, `test/claims.test.ts`,
-  `test/claims-conformance.test.ts`, and `test/descriptor.test.ts` against the
-  same parse boundaries. The pact records the boundary's shape for a future host
-  that mounts it over real HTTP; it is not yet driven by a verifier, and this
-  row says so rather than claiming `provider_verified`.
-- The signing secret appears in every interaction as a **locator**
-  (`hobo-secret://…`). No interaction in this file carries signing material,
-  and the inline-secret interaction exists to prove one cannot be introduced.
+- The replay sends all six recorded requests to `parseBetterAuthConfig`,
+  `mapClaimsToPrincipal` and `assertBetterAuthRuntimeAvailable`, and compares
+  each whole response body. The test supplies the HTTP routes and status codes,
+  because this package serves none.
+- Four of the six interactions are refusals: an inline secret, a missing
+  `basePath`, an unmapped claim and an absent runtime.
+- The signing secret appears only as a `hobo-secret://` locator. The
+  inline-secret interaction proves that a value is refused.
+- No deployed Better Auth issuer has verified this Pact, and no result is
+  published to a Pact Broker.
