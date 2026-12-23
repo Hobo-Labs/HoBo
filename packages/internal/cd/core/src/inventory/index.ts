@@ -2,8 +2,6 @@ export {
 	type CampContact,
 	CONTACT_METRIC,
 	createCampContact,
-	createLeaseWatch,
-	type LeaseWatch,
 	withFirstContact,
 } from "./contact.js";
 export {

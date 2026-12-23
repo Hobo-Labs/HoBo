@@ -47,7 +47,6 @@ import type {
 	FanoutCostAuthority,
 } from "../../src/compose/wire.js";
 import { CD_STREAMS } from "../../src/events.js";
-import { createLeaseWatch } from "../../src/inventory/index.js";
 import { createPlacementEngine } from "../../src/placement/index.js";
 import type {
 	BuildId,
@@ -66,7 +65,6 @@ import {
 	diffResolvedSets,
 } from "../../src/promotion/index.js";
 import { createDriftPolicy } from "../../src/reconcile/index.js";
-import { createInProcessTransport } from "../../src/reconcile/transport.js";
 import { createHarnessRolloutEngine } from "../../src/rollout/index.js";
 import { clock, OPERATOR, T0, TENANT } from "../promotion/store.js";
 import { fakeTopology, recordingSink, staticCatalog } from "./fakes.js";
@@ -760,27 +758,6 @@ describe("fan-out drives convergence through the composed promotion service (D20
 		s.hosts.down.delete(HOST_B);
 		for (let i = 0; i < 12; i += 1) await pass(s, conductor, 10_000);
 		expect(await reachable()).toBe(ConditionStatus.TRUE);
-	});
-
-	it("tells a lease this process holds from one another process holds", async () => {
-		const s = await station(COST);
-		const base = { store: s.store, tenant: TENANT, now: s.clock.now };
-		const [mine, other] = [createLeaseWatch(base), createLeaseWatch(base)];
-		const transport = mine.transport(
-			createInProcessTransport({ ...base, desired: s.cd.desired }),
-		);
-		expect(await other.heldElsewhere(PILOT)).toBe(false);
-		const lease = await transport.claim({
-			reconcilerId: "conductor:test" as ReconcilerId,
-			campId: PILOT,
-			holderId: "test",
-			ttlMs: 30_000,
-		});
-		if (!lease.ok) throw new Error(lease.reasons[0]?.message);
-		expect(await mine.heldElsewhere(PILOT)).toBe(false);
-		expect(await other.heldElsewhere(PILOT)).toBe(true);
-		s.clock.advance(31_000);
-		expect(await other.heldElsewhere(PILOT)).toBe(false);
 	});
 
 	it("refuses the fan-out's promotions before any Camp starts when no pricing authority is composed", async () => {

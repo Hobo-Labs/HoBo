@@ -58,6 +58,15 @@ export const RECONCILE_METRICS = Object.freeze({
 	mutations: "hobo.cd.reconcile.mutations",
 } as const);
 
+export function hostUnanswered(
+	observation: ReconcileObservationRecord,
+): boolean {
+	return (
+		observation.status === ReconcileStatus.BLOCKED &&
+		observation.reasons.some(({ code }) => code === "realize-failed")
+	);
+}
+
 export type CampReconcilerDeps = CdBase & {
 	readonly diagnostics?: ReconcileDiagnostics;
 	readonly reconcilerId: ReconcilerId;
@@ -372,11 +381,7 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 	function noteObservation(observed: ReconcileObservationRecord): void {
 		const campId = observed.campId as CampId;
 		mem(campId).lastObservedAtMs = d.now();
-		if (
-			observed.status !== ReconcileStatus.BLOCKED ||
-			observed.resources.length > 0
-		)
-			d.answered?.(campId).catch(() => undefined);
+		if (!hostUnanswered(observed)) d.answered?.(campId).catch(() => undefined);
 	}
 
 	async function apply(

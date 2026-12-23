@@ -242,17 +242,19 @@ describe("feed backend failures", () => {
 		expect(JSON.stringify(station.telemetry.points)).not.toContain(marker);
 	});
 
-	it("reports an agent's lease claims and renewals as Camp contact, and refused ones not at all", async () => {
+	it("takes each authenticated request of an agent for contact with every Camp it serves", async () => {
 		const station = await createStation();
 		const { transport, reconcilerId } = await provisionAgent(station);
 		const contacts = () =>
-			station.inventory.observed.filter(({ conditions }) =>
-				conditions.some(
-					({ type, status }) =>
-						type === CampConditionType.REACHABLE &&
-						status === ConditionStatus.TRUE,
-				),
-			);
+			station.inventory.observed
+				.filter(({ conditions }) =>
+					conditions.some(
+						({ type, status }) =>
+							type === CampConditionType.REACHABLE &&
+							status === ConditionStatus.TRUE,
+					),
+				)
+				.map(({ campId }) => campId);
 		const claimed = await transport.claim({
 			reconcilerId,
 			campId: camp("eu-1"),
@@ -260,22 +262,14 @@ describe("feed backend failures", () => {
 			ttlMs: 30_000,
 		});
 		if (!claimed.ok) throw new Error("The fixture claim was refused.");
-		await vi.waitFor(() =>
-			expect(contacts()).toMatchObject([
-				{ campId: "eu-1", source: SignalSource.STATION },
-			]),
-		);
+		await vi.waitFor(() => expect(contacts()).toEqual([...station.camps]));
 		await transport.renew(claimed.value);
-		expect(contacts()).toHaveLength(1);
+		expect(contacts()).toHaveLength(station.camps.length);
 		station.clock.advance(10_000);
-		expect((await transport.renew(claimed.value)).ok).toBe(true);
-		expect(contacts()).toHaveLength(2);
-		station.clock.advance(10_000);
-		station.store.renewSubscription = async () => {
-			throw new Error("unavailable");
-		};
-		expect((await transport.renew(claimed.value)).ok).toBe(false);
-		expect(contacts()).toHaveLength(2);
+		await collect(transport.feed({ lease: claimed.value, signal: signal() }));
+		await vi.waitFor(() =>
+			expect(contacts()).toHaveLength(2 * station.camps.length),
+		);
 	});
 
 	it.each(["claim", "renew", "report", "checkpoint"] as const)(

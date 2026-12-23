@@ -24,6 +24,7 @@ import {
 import { CD_DEFAULTS, CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import {
 	AUTO_TAINTS,
+	createCampContact,
 	createCampInventory,
 	mergeContact,
 } from "../../src/inventory/index.js";
@@ -117,10 +118,12 @@ describe("Camp contact", () => {
 		condition(await inventory.status(camp("eu-1")), CampConditionType.REACHABLE)
 			?.status;
 
-	it("does not take a BLOCKED report with no observed resource for an answer from the Camp", async () => {
+	it("counts a report of a refusal as contact, but not one of a host that did not answer", async () => {
 		const h = harness();
 		await contact(h, "eu-1");
-		for (let i = 0; i < 10; i += 1) {
+		for (let i = 0; i < 20; i += 1) {
+			if (i === 10)
+				expect(await reachable(h.inventory)).toBe(ConditionStatus.TRUE);
 			h.time.advance(10 * SECOND);
 			await h.store.append(
 				"cd-camp-status-eu-1",
@@ -134,6 +137,9 @@ describe("Camp contact", () => {
 								reconcilerId: "conductor:eu-1",
 								fenceToken: "7",
 								status: "RECONCILE_STATUS_BLOCKED",
+								reasons: [
+									{ code: i < 10 ? "resolved-set-missing" : "realize-failed" },
+								],
 							},
 						},
 					},
@@ -145,30 +151,40 @@ describe("Camp contact", () => {
 		expect(await reachable(h.inventory)).toBe(ConditionStatus.FALSE);
 	});
 
-	it("leaves a Camp that is silent here to the replica whose reconciler holds its lease", async () => {
+	it("shares contact between replicas through the journal, so neither calls a live Camp unreachable", async () => {
 		const h = harness();
-		let held = true;
-		const replica = createCampInventory({
-			store: h.store,
+		const replica = () =>
+			createCampInventory({
+				store: h.store,
+				tenant: TENANT,
+				now: h.time.now,
+				topology: h.topo,
+				rails: h.rails,
+				desired: h.desired,
+				authorizer: h.authorizer,
+				telemetry: h.telemetry,
+				replicas: 2,
+			});
+		const [serving, other] = [replica(), replica()];
+		const report = createCampContact({
 			tenant: TENANT,
 			now: h.time.now,
-			topology: h.topo,
-			rails: h.rails,
-			desired: h.desired,
-			authorizer: h.authorizer,
-			telemetry: h.telemetry,
-			heldElsewhere: async () => held,
+			inventory: serving,
 		});
-		await contact(h, "eu-1");
-		await replica.tick(h.station);
-		h.time.advance(5 * MINUTE);
+		await report(camp("eu-1"));
+		await other.tick(h.station);
 		const appends = h.store.appendCalls;
-		await replica.tick(h.station);
-		expect(await reachable(replica)).toBe(ConditionStatus.TRUE);
-		expect(h.store.appendCalls).toBe(appends);
-		held = false;
-		await replica.tick(h.station);
-		expect(await reachable(replica)).toBe(ConditionStatus.FALSE);
+		for (let i = 0; i < 30; i += 1) {
+			h.time.advance(10 * SECOND);
+			await report(camp("eu-1"));
+			await serving.tick(h.station);
+			await other.tick(h.station);
+			expect(await reachable(other)).toBe(ConditionStatus.TRUE);
+		}
+		expect(h.store.appendCalls - appends).toBeLessThanOrEqual(7);
+		h.time.advance(91 * SECOND);
+		await other.tick(h.station);
+		expect(await reachable(serving)).toBe(ConditionStatus.FALSE);
 	});
 });
 

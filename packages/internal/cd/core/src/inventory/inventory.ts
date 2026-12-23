@@ -32,7 +32,6 @@ import {
 	ConditionStatus,
 	type ReasonRecord,
 	ReconcileObservationRecordSchema,
-	ReconcileStatus,
 	type SelectorRecord,
 	SignalSource,
 	TaintEffect,
@@ -58,6 +57,7 @@ import type {
 	TelemetrySink,
 	TopologyReader,
 } from "../ports.js";
+import { hostUnanswered } from "../reconcile/reconciler.js";
 import {
 	type ContactState,
 	defaultStatus,
@@ -100,7 +100,7 @@ export type CampInventoryDeps = CdBase & {
 	readonly authorizer: CdAuthorizer;
 	readonly telemetry: TelemetrySink;
 	readonly members?: CampMembers | undefined;
-	readonly heldElsewhere?: (campId: CampId) => Promise<boolean>;
+	readonly replicas?: number;
 };
 
 export type { CampMembers };
@@ -130,6 +130,7 @@ type CampState = {
 	status: CampStatusRecord | undefined;
 	seq: number;
 	contact: ContactState;
+	recordedMs?: number | undefined;
 };
 
 type Change = Readonly<{
@@ -352,10 +353,7 @@ function unanswered<D>(data: D): boolean {
 		ReconcileObservationRecordSchema,
 		objectAt(json, "observation") ?? json,
 	);
-	return (
-		observation?.status === ReconcileStatus.BLOCKED &&
-		observation.resources.length === 0
-	);
+	return observation !== undefined && hostUnanswered(observation);
 }
 
 export function createCampInventory(d: CampInventoryDeps): CampInventory {
@@ -371,10 +369,26 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 		const status = decode(CampStatusRecordSchema, event.data);
 		if (status === undefined) return;
 		state.status = status;
-		state.contact = mergeContact(state.contact, contactFromMeta(event.meta));
+		const recorded = contactFromMeta(event.meta);
+		state.recordedMs = latest(state.recordedMs, recorded.lastContactMs);
+		state.contact = mergeContact(state.contact, recorded);
 	}
 
+	const loading = new Map<string, Promise<CampState>>();
 	async function load(campId: string): Promise<CampState> {
+		const next = (loading.get(campId) ?? Promise.resolve()).then(
+			() => read(campId),
+			() => read(campId),
+		);
+		loading.set(campId, next);
+		try {
+			return await next;
+		} finally {
+			if (loading.get(campId) === next) loading.delete(campId);
+		}
+	}
+
+	async function read(campId: string): Promise<CampState> {
 		const state = camps.get(campId) ?? {
 			status: undefined,
 			seq: 0,
@@ -419,21 +433,6 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 		}
 	}
 
-	async function unobserved(campId: CampId, atMs: number): Promise<boolean> {
-		const state = await load(campId);
-		const last = state.contact.lastContactMs;
-		return (
-			state.status?.conditions.some(
-				({ type, status }) =>
-					type === CampConditionType.REACHABLE &&
-					status === ConditionStatus.TRUE,
-			) === true &&
-			last !== undefined &&
-			atMs - last > CD_DEFAULTS.unreachableAfterMs &&
-			(await d.heldElsewhere?.(campId)) === true
-		);
-	}
-
 	const commit = (...args: Parameters<typeof commitOne>) =>
 		exclusive(args[0], () => commitOne(...args));
 
@@ -455,14 +454,20 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 			if (Array.isArray(change)) return refuse(...change);
 			const changed =
 				before === undefined || !sameStatus(before, change.status);
-			if (!changed) {
+			const share =
+				(d.replicas ?? 1) > 1 &&
+				(change.contact.lastContactMs ?? 0) - (state.recordedMs ?? 0) >=
+					CD_DEFAULTS.unreachableAfterMs / 2;
+			if (!changed && !share) {
 				state.contact = change.contact;
 				return { ok: true, value: before };
 			}
-			const status = create(CampStatusRecordSchema, {
-				...change.status,
-				updatedAt: iso(atMs),
-			});
+			const status = changed
+				? create(CampStatusRecordSchema, {
+						...change.status,
+						updatedAt: iso(atMs),
+					})
+				: before;
 			const events: EventInput[] = [
 				...change.audit,
 				...taintAudit(before, status),
@@ -486,7 +491,11 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 				if (last !== undefined) state.seq = last.seq;
 				state.status = status;
 				state.contact = change.contact;
-				emitChange(before, status, atMs);
+				state.recordedMs = latest(
+					state.recordedMs,
+					change.contact.lastContactMs,
+				);
+				if (changed) emitChange(before, status, atMs);
 				return { ok: true, value: status };
 			} catch (error) {
 				if (!isConflict(error) || attempt >= MAX_RETRIES) throw error;
@@ -1148,46 +1157,41 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 				const campId = topology.campId;
 				let observation: Awaited<ReturnType<DesiredStateReader["status"]>>;
 				if (active.has(campId)) observation = await d.desired.status(campId);
-				const kept = (await unobserved(campId, atMs))
-					? (await load(campId)).status
-					: undefined;
-				const result = kept
-					? { ok: true as const, value: kept }
-					: await commit(
+				const result = await commit(
+					campId,
+					ctx.principal,
+					atMs,
+					async (state) => {
+						const previous = baseStatus(state, topology, campId);
+						const observedClaims =
+							observation !== undefined && observation.claims.length > 0
+								? mergeClaims(
+										previous.claims,
+										observation.claims,
+										`reconciler:${observation.reconcilerId}`,
+										iso(atMs),
+									)
+								: undefined;
+						if (observedClaims !== undefined && !observedClaims.ok)
+							return [...observedClaims.reasons];
+						const merged =
+							observedClaims === undefined
+								? previous
+								: create(CampStatusRecordSchema, {
+										...previous,
+										claims: observedClaims.value,
+									});
+						const status = await rederive(
 							campId,
-							ctx.principal,
-							atMs,
-							async (state) => {
-								const previous = baseStatus(state, topology, campId);
-								const observedClaims =
-									observation !== undefined && observation.claims.length > 0
-										? mergeClaims(
-												previous.claims,
-												observation.claims,
-												`reconciler:${observation.reconcilerId}`,
-												iso(atMs),
-											)
-										: undefined;
-								if (observedClaims !== undefined && !observedClaims.ok)
-									return [...observedClaims.reasons];
-								const merged =
-									observedClaims === undefined
-										? previous
-										: create(CampStatusRecordSchema, {
-												...previous,
-												claims: observedClaims.value,
-											});
-								const status = await rederive(
-									campId,
-									merged,
-									topology,
-									state.contact,
-									atMs,
-								);
-								return { status, contact: state.contact, audit: [] };
-							},
+							merged,
 							topology,
+							state.contact,
+							atMs,
 						);
+						return { status, contact: state.contact, audit: [] };
+					},
+					topology,
+				);
 				if (result.ok) {
 					if (
 						result.value.taints.some((t) => t.effect === TaintEffect.NO_PLACE)

@@ -30,11 +30,7 @@ import {
 } from "../builds/release-journal.js";
 import { CD_DEFAULTS } from "../events.js";
 import { verifyApplicationContent } from "../ingest/release-normalization.js";
-import {
-	createCampContact,
-	createLeaseWatch,
-	withFirstContact,
-} from "../inventory/contact.js";
+import { createCampContact, withFirstContact } from "../inventory/contact.js";
 import type {
 	ApprovalPort,
 	ArtifactStore,
@@ -229,6 +225,7 @@ export type CdComposeInput = Readonly<{
 	telemetryEndpoint?: string;
 	telemetryHeaders?: Readonly<Record<string, string>>;
 	members?: CampMembers;
+	replicas?: number;
 	fleet?: DeliveryFleet;
 	releaseContent?: import("../feed/release-content.js").ReleaseContentAuthority;
 	engines?: readonly CdEngineRegistration[];
@@ -452,7 +449,6 @@ export function wireContinuousDelivery(
 			now: base.now,
 		}),
 	);
-	const leases = createLeaseWatch(base);
 	const inventory = put(
 		"inventory",
 		f.createCampInventory({
@@ -463,7 +459,7 @@ export function wireContinuousDelivery(
 			authorizer,
 			telemetry: sink,
 			members: input.members,
-			heldElsewhere: leases.heldElsewhere,
+			replicas: input.replicas ?? 1,
 		}),
 	);
 	const placement = put(
@@ -720,14 +716,12 @@ export function wireContinuousDelivery(
 		const transport: ReconcilerTransport =
 			r.transport ??
 			withFirstContact(
-				leases.transport(
-					f.createInProcessTransport({
-						...base,
-						desired,
-						posture,
-						topology: input.topology,
-					}),
-				),
+				f.createInProcessTransport({
+					...base,
+					desired,
+					posture,
+					topology: input.topology,
+				}),
 				desired,
 				contact,
 			);

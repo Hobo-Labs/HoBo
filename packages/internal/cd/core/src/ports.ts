@@ -1533,7 +1533,7 @@ export interface CdFactories {
 			readonly authorizer: CdAuthorizer;
 			readonly telemetry: TelemetrySink;
 			readonly members?: CampMembers | undefined;
-			readonly heldElsewhere?: (campId: CampId) => Promise<boolean>;
+			readonly replicas?: number;
 		},
 	): CampInventory;
 	createPlacementEngine(

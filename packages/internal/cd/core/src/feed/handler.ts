@@ -387,7 +387,6 @@ export function createDeliveryFeedHandler(
 		});
 		if (!lease.ok) return refuse(lease.reasons);
 		remember(record, lease.value);
-		contact(camp.value).catch(() => undefined);
 		return respond(201, okBody(leaseJson(lease.value)));
 	}
 
@@ -410,10 +409,8 @@ export function createDeliveryFeedHandler(
 				? Math.min(body.ttlMs, CD_DEFAULTS.unreachableAfterMs)
 				: CD_DEFAULTS.leaseTtlMs;
 		const renewed = await journal.renew(lease.value, ttlMs);
-		if (renewed.ok) {
-			remember(record, renewed.value);
-			contact(renewed.value.campId).catch(() => undefined);
-		} else forget(lease.value);
+		if (renewed.ok) remember(record, renewed.value);
+		else forget(lease.value);
 		return renewed.ok
 			? respond(200, okBody(leaseJson(renewed.value)))
 			: refuse(renewed.reasons);
@@ -801,6 +798,8 @@ export function createDeliveryFeedHandler(
 		const auth = await authenticated(request);
 		if (!auth.ok) return refuse(auth.reasons);
 		const record = auth.value;
+		for (const campId of record.campIds)
+			contact(campId as CampId).catch(() => undefined);
 		if (path === FEED_ROUTES.leases) return claim(record, body);
 		if (path === FEED_ROUTES.leaseRenew) return leaseOp(record, body, "renew");
 		if (path === FEED_ROUTES.leaseRelease)
