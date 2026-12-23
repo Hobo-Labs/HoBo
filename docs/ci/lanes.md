@@ -930,3 +930,14 @@ suites that need a server. Workspace shards skip them. The lane fails when a tes
 
 It is separate from `data-live` because the CLI's imports would select that lane on 49 of the last 60 changes
 to `main` instead of 24 (measured on 2026-12-23).
+
+## Fleet on nats-server and an iroh relay
+
+The `fleet-integration` lane runs on pull requests that change the fleet's authority, core, NATS or p2p
+package. It runs the NATS suites, the authority's restore and rotation suites and the p2p suite, which those
+packages' own `test` scripts exclude. `nats-server` comes from `mise.toml`; the iroh relay is a download
+checked against a pinned digest.
+
+The sandbox suites (`fleet/agent/test/sandbox/isolation` and `fleet/authority/acceptance/enroll-and-run`) need
+a runner that can start a gVisor sandbox. Only the `Fleet integration` workflow prepares one, and it runs on a
+`fleet/**` push or by hand.
