@@ -1,5 +1,3 @@
-// WP3 provenance verifier: Sigstore bundles (sigstore@5.0.1), HoBo-signed
-// attestations, builder and signer pins, exact subjects, fail-closed.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -29,6 +27,10 @@ import {
 	type SourceAssurancePolicy,
 	verifySourceAssurance,
 } from "../../src/provenance/index.js";
+import {
+	sigstoreTrust,
+	verifySigstoreBundle,
+} from "../../src/provenance/sigstore.js";
 import {
 	actionsAttestBundle,
 	actionsAttestStatement,
@@ -242,6 +244,27 @@ describe("Sigstore bundles", () => {
 				),
 			),
 		).toBe(PROVENANCE_REASON.subjectMismatch);
+	});
+
+	it("verifies a certificate of any length", () => {
+		const root = createTestTrustRoot();
+		const trust = sigstoreTrust(root.trustedRoot, {
+			ctlogThreshold: 1,
+			tlogThreshold: 1,
+		});
+		const refused = Array.from({ length: 48 }, (_, padding) => padding).filter(
+			(padding) =>
+				!verifySigstoreBundle(
+					trust,
+					actionsAttestBundle(root, {
+						statement: STATEMENT,
+						signedAtMs: SIGNED_AT,
+						san: `${RELEASE_WORKFLOW}${"0".repeat(padding)}`,
+					}),
+					STATEMENT,
+				).ok,
+		);
+		expect(refused).toEqual([]);
 	});
 
 	it("A wrong signer identity fails", async () => {

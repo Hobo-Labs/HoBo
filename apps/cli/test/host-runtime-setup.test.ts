@@ -95,15 +95,17 @@ describe("host runtime packages setup", () => {
 		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-parity-cn-"));
 		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
 		initBareMetalYard({ hoboHome, componentHost: "cloud-native" });
-		const port = 26000 + Math.floor(Math.random() * 500);
 		const serve = await serveProjectOnHost({
 			projectDir: helloBindleDir,
 			hoboHome,
-			port,
+			port: 0,
 			componentHost: "cloud-native",
 		});
 		cleanups.push(() => serve.close());
 		expect(serve.componentHost).toBe("cloud-native");
+		expect(serve.exposedEndpoints.map(({ port }) => port)).toEqual([
+			Number(new URL(serve.primaryUrl).port),
+		]);
 		expect(serve.bindleEnv).toEqual({
 			GREETING_PREFIX: "howdy",
 			APP_TITLE: "howdy",

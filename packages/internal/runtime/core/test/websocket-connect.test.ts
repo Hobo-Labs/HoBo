@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
 	createWebSocketConnectBoundary,
 	type WebSocketConnectClose,
@@ -144,6 +144,45 @@ describe("bounded WebSocket connection attempts", () => {
 		expect(host.occupied()).toBe(false);
 	});
 
+	it.each([
+		{ step: "the attempt starts", expiresDuringCheck: undefined },
+		{ step: "the repeated authorization ends", expiresDuringCheck: 2 },
+	])(
+		"frees capacity without opening when the deadline passes before $step",
+		async ({ expiresDuringCheck }) => {
+			const timeoutMs = 5;
+			let now = 0;
+			const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+			onTestFinished(() => clock.mockRestore());
+			const native = transport();
+			const open = vi.fn(
+				async () =>
+					({ kind: "connected", transport: native, bind: () => true }) as const,
+			);
+			let checks = 0;
+			const { host, connector } = boundary(
+				{
+					verify: () => {
+						if (++checks === expiresDuringCheck) now = timeoutMs;
+						return true;
+					},
+					open,
+				},
+				timeoutMs,
+			);
+			const expired = connector.connect("wss://example.test");
+			if (expiresDuringCheck === undefined) now = timeoutMs;
+			expect(await expired).toEqual({ tag: "unknown" });
+			expect(open).not.toHaveBeenCalled();
+			expect(connector.occupied()).toBe(false);
+			expect(host.occupied()).toBe(false);
+			expect((await connector.connect("wss://example.test")).tag).toBe(
+				"connected",
+			);
+			expect(open).toHaveBeenCalledOnce();
+		},
+	);
+
 	it("never issues a handle when the binding cannot be established", async () => {
 		const native = transport();
 		const { host, connector } = boundary({
@@ -185,6 +224,7 @@ describe("bounded WebSocket connection attempts", () => {
 			val: "forbidden",
 		});
 		expect(open).not.toHaveBeenCalled();
+		expect(connector.occupied()).toBe(false);
 		expect(host.occupied()).toBe(false);
 	});
 

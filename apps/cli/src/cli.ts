@@ -1,5 +1,6 @@
-import { type DeviceClock, prepareVercelConnection } from "@hobo/cd";
+import type { DeviceClock } from "@hobo/cd";
 import {
+	ciProjectDir,
 	hoboToolsDir,
 	infisicalOwnerSession,
 	machineRunner,
@@ -45,41 +46,19 @@ import {
 } from "@hobo-labs/platform-sdk/providers/gcp";
 import { createKubernetesProvider } from "@hobo-labs/platform-sdk/runtimes/kubernetes";
 import type { CollectionTarget } from "@hobo-labs/sdk";
-import { createAccessCommand } from "./access-command.js";
 import {
 	createAddCommand,
 	installableProvidersFor,
 	registerInstallable,
 } from "./add-command.js";
-import { ownerStoreAlchemyAuth } from "./alchemy-auth-custody.js";
-import { createAttestCommand } from "./attest-command.js";
-import { createAuthMdIdentityCommand } from "./auth-md-command.js";
 import { normalizeComponentHostKind } from "./bare-metal-yard.js";
-import { createBrokerCommand } from "./broker-command.js";
-import { createBrokerAwareUpCommand } from "./broker-up-command.js";
-import { createCanDeployCommand } from "./can-deploy-command.js";
-import { createCdDeliveryCommand } from "./cd-delivery-command.js";
-import { defaultJournalProvisioners } from "./cd-journal-provisioners.js";
 import {
 	type CdMcpDelegation,
 	createCdAgentHost,
 } from "./cd-mcp-delegation.js";
-import {
-	cdPlacementRuntime,
-	createCdLifecycleCommand,
-	createCdPlanCommand,
-	createCdVercelUpCommand,
-	retainPreparedOnDown,
-} from "./cd-placement.js";
 import { isCdReleaseCommand } from "./cd-release-command.js";
 import type { CdReleaseClient } from "./cd-release-session.js";
-import { createCiCommand } from "./ci-command.js";
-import { secretStoreOwnershipVerifier } from "./ci-secret-store.js";
-import {
-	createCiRelayPlanCommand,
-	createCiRelayUpCommand,
-} from "./ci-up-relay.js";
-import { createClaimCommand } from "./claim-command.js";
+import { CI_HELP } from "./ci-help.js";
 import {
 	createDefaultYardRuntime,
 	deployEnvironment,
@@ -87,55 +66,27 @@ import {
 	resolveProjectDevRuntime,
 	toRegistrableProvider,
 } from "./compose.js";
-import { createConnectionCommand } from "./connection-command.js";
 import type { DeploymentRecords } from "./deployment-records.js";
 import {
 	deploymentRecordSources,
 	openDeploymentRecords,
 } from "./deployment-records-adapter.js";
-import { createDerivativeCommand } from "./derivative-command.js";
-import { createDoctorCommand } from "./doctor-command.js";
-import { createDriftCommand } from "./drift-command.js";
-import { createEraseCommand } from "./erase-command.js";
-import { resolveCdProject, resolveCiProject } from "./family-projects.js";
-import { createFeatureCommand } from "./feature-command.js";
-import { createFleetCommand } from "./fleet-command.js";
-import { createFleetRuntime } from "./fleet-runtime.js";
-import { createGenerateCommand } from "./generate-command.js";
+import { familyProjectResolver } from "./family-projects.js";
 import type { createProductionHostingExecution } from "./hosting-execution.js";
-import { createIdentityCommand } from "./identity-command.js";
-import { createImportCommand } from "./import-command.js";
-import { createIncidentCommand } from "./incident-command.js";
-import { createInspectCommand } from "./inspect-command.js";
+import { lazyCommand } from "./lazy-command.js";
 import { createLocalDeploymentDownCommand } from "./local-deployment.js";
 import { createLocalProvider } from "./local-provider.js";
-import { createBrokerAwareLoginCommand } from "./login-command.js";
-import { createLogsCommand } from "./logs-command.js";
-import { createMessagingCommand } from "./messaging-command.js";
-import { createOfferCommand } from "./offer-command.js";
 import type { OperationsSession } from "./operations.js";
 import type { OwnerStoreSessions } from "./owner-store-session.js";
 import { createProviderCeremonyUp } from "./provider-ceremony.js";
-import { createRecipesCommand } from "./recipes-command.js";
-import { createRegistryCommand } from "./registry-command.js";
 import type { RelayOwnerSessions } from "./relay-owner-session.js";
-import { createReplayCommand } from "./replay-command.js";
-import { createRunbookCommand } from "./runbook-command.js";
+import type { CaptureRelayWriter } from "./relay-writer-capture.js";
 import {
 	createRuntimeInstallableFactory,
 	RUNTIME_INSTALL_IDS,
 } from "./runtime-catalog.js";
-import { createSandboxCommand } from "./sandbox-command.js";
 import { createSecretStoreProvider } from "./secret-store-providers.js";
-import {
-	type ControlMounts,
-	createServeControlCommand,
-} from "./serve-control-command.js";
-import { createStationCommand } from "./station-command.js";
-import { createStatusCommand } from "./status-command.js";
-import { createTrailsCommand } from "./trails-command.js";
-import { createVerifyCommand } from "./verify-command.js";
-import { serveProjectOnLocalYard } from "./wasm-host.js";
+import type { ControlMounts } from "./serve-control-command.js";
 
 // For an entry point that composes this CLI in its own process (a shell that
 // loads this module from another package): the directories the
@@ -306,20 +257,28 @@ export function createComposedHoboCli(
 			: undefined;
 	// `sandbox` and its `test` alias share one command; each run() boots its OWN
 	// fresh runtime-local Camp (isolation), so no shared runtime is threaded here.
-	const sandbox = createSandboxCommand();
+	const sandbox = lazyCommand(async () => {
+		const { createSandboxCommand } = await import("./sandbox-command.js");
+		return createSandboxCommand();
+	});
 	const containerOwner = options.ownerSession;
 	const add = createAddCommand({ runtime });
 	// Every infra `up` holds a ceremony for what it is missing: a resource no
 	// connected provider serves opens the setup page, offers the installable
 	// providers for its port, connects the chosen ones and runs up again.
 	const up = createProviderCeremonyUp(
-		createBrokerAwareUpCommand({
-			...(deployRuntime ? { runtime: deployRuntime } : undefined),
-			persistentLocal: !explicitFixture,
-			ownerEntries: containerOwner
-				? (cwd) => containerOwner.entries(cwd, "cd")
-				: undefined,
-			authMdFetch: options.authMdFetch ?? fetch,
+		lazyCommand<"up">(async () => {
+			const { createBrokerAwareUpCommand } = await import(
+				"./broker-up-command.js"
+			);
+			return createBrokerAwareUpCommand({
+				...(deployRuntime ? { runtime: deployRuntime } : undefined),
+				persistentLocal: !explicitFixture,
+				ownerEntries: containerOwner
+					? (cwd) => containerOwner.entries(cwd, "cd")
+					: undefined,
+				authMdFetch: options.authMdFetch ?? fetch,
+			});
 		}),
 		{ add, candidates: installableProvidersFor },
 	);
@@ -342,21 +301,29 @@ export function createComposedHoboCli(
 		implemented: true,
 		run: async () => cdUnavailableResult(action),
 	});
-	const cdDownFallback =
-		!deployRuntime ||
-		deployRuntime.deployment.kind === "cd" ||
-		deployRuntime.hostingExecution
-			? cdUnavailable("down")
-			: createDownCommand({
-					runtime: {
-						...cdPlacementRuntime(deployRuntime),
-						executor: retainPreparedOnDown(deployRuntime.executor),
-					},
-				});
-	const cdDown = createLocalDeploymentDownCommand(
-		runtime.store,
-		cdDownFallback,
-	);
+	const cdDown = lazyCommand<"down">(async () => {
+		if (
+			!deployRuntime ||
+			deployRuntime.deployment.kind === "cd" ||
+			deployRuntime.hostingExecution
+		)
+			return createLocalDeploymentDownCommand(
+				runtime.store,
+				cdUnavailable("down"),
+			);
+		const { cdPlacementRuntime, retainPreparedOnDown } = await import(
+			"./cd-placement.js"
+		);
+		return createLocalDeploymentDownCommand(
+			runtime.store,
+			createDownCommand({
+				runtime: {
+					...cdPlacementRuntime(deployRuntime),
+					executor: retainPreparedOnDown(deployRuntime.executor),
+				},
+			}),
+		);
+	});
 	// `plan` (and every `--what-if`) never opens a page, but a rejection for a
 	// missing provider says which `hobo add` would satisfy each resource.
 	const plan = createProviderCeremonyUp(createPlanCommand({ runtime }), {
@@ -370,53 +337,65 @@ export function createComposedHoboCli(
 	): OwnerChannel | undefined =>
 		ownerForFamily(options.ownerChannel, family, cwd);
 	const ownerSession = options.ownerSession;
-	const ci = createCiCommand({
-		...(options.ciAgentHost && { agentHost: options.ciAgentHost }),
-		runtime,
-		ownerFor: (cwd) => familyOwner("ci", cwd),
-		ownerInfisicalSessionFor: (cwd) => {
-			const ownerChannel = familyOwner("ci", cwd);
-			if (!ownerChannel) return undefined;
-			return async () => {
-				const outcome = await infisicalOwnerSession({
-					family: "ci",
-					run: machineRunner(),
-					which: (bin) => whichOnPath(bin),
-					toolsDir: hoboToolsDir(),
-					emit: () => undefined,
-					interactive: false,
-					owner: ownerChannel,
-				});
-				return outcome.kind === "session"
-					? { ok: true, session: outcome.jwt }
-					: outcome.kind === "refused"
-						? { ok: false, code: outcome.code, message: outcome.message }
-						: {
-								ok: false,
-								code: "HOBO_CI_INFISICAL_SIGN_IN",
-								message: "Infisical's sign-in did not complete.",
-							};
-			};
-		},
-		...(ownerSession !== undefined
-			? {
-					get providerRelayOrigin() {
-						return options.relaySessions?.held()?.origin;
-					},
-					ownerCredentials: (cwd: string) =>
-						ownerSession.credentials(cwd, "ci"),
-					fleetAgentVault: (cwd: string) => ownerSession.agentVault(cwd, "ci"),
-					ownerEntries: (cwd: string) => ownerSession.entries(cwd, "ci"),
-				}
-			: undefined),
-	});
-	const delivery = createCdDeliveryCommand({
-		remoteOwner:
-			options.ownerChannel !== undefined || options.delegatedCd !== undefined,
-		hosting: options.hosting?.supervisor,
-		...(options.ownerSession !== undefined
-			? { credentialsFor: options.ownerSession.credentials }
-			: undefined),
+	const ci = {
+		help: CI_HELP,
+		...lazyCommand<"ci">(async () => {
+			const { createCiCommand } = await import("./ci-command.js");
+			return createCiCommand({
+				...(options.ciAgentHost && { agentHost: options.ciAgentHost }),
+				runtime,
+				ownerFor: (cwd) => familyOwner("ci", cwd),
+				ownerInfisicalSessionFor: (cwd) => {
+					const ownerChannel = familyOwner("ci", cwd);
+					if (!ownerChannel) return undefined;
+					return async () => {
+						const outcome = await infisicalOwnerSession({
+							family: "ci",
+							run: machineRunner(),
+							which: (bin) => whichOnPath(bin),
+							toolsDir: hoboToolsDir(),
+							emit: () => undefined,
+							interactive: false,
+							owner: ownerChannel,
+						});
+						return outcome.kind === "session"
+							? { ok: true, session: outcome.jwt }
+							: outcome.kind === "refused"
+								? { ok: false, code: outcome.code, message: outcome.message }
+								: {
+										ok: false,
+										code: "HOBO_CI_INFISICAL_SIGN_IN",
+										message: "Infisical's sign-in did not complete.",
+									};
+					};
+				},
+				...(ownerSession !== undefined
+					? {
+							get providerRelayOrigin() {
+								return options.relaySessions?.held()?.origin;
+							},
+							ownerCredentials: (cwd: string) =>
+								ownerSession.credentials(cwd, "ci"),
+							fleetAgentVault: (cwd: string) =>
+								ownerSession.agentVault(cwd, "ci"),
+							ownerEntries: (cwd: string) => ownerSession.entries(cwd, "ci"),
+						}
+					: undefined),
+			});
+		}),
+	};
+	const delivery = lazyCommand(async () => {
+		const { createCdDeliveryCommand } = await import(
+			"./cd-delivery-command.js"
+		);
+		return createCdDeliveryCommand({
+			remoteOwner:
+				options.ownerChannel !== undefined || options.delegatedCd !== undefined,
+			hosting: options.hosting?.supervisor,
+			...(options.ownerSession !== undefined
+				? { credentialsFor: options.ownerSession.credentials }
+				: undefined),
+		});
 	});
 
 	const cli = createHoboCli({
@@ -426,7 +405,7 @@ export function createComposedHoboCli(
 			// the existing CI surface.
 			ci: createLifecycleFamilyCommand({
 				family: "ci",
-				resolveProject: resolveCiProject,
+				resolveProject: familyProjectResolver("ci", ciProjectDir()),
 				up,
 				down,
 				// GitHub first: the App and its credentials in the owner's secret
@@ -449,10 +428,14 @@ export function createComposedHoboCli(
 				},
 				// The relay is placed through its own Yards (the Vercel project
 				// hobo-ci and the Yards its junction joins), and `up` delivers it.
-				plan: createCiRelayPlanCommand(runtime, plan),
+				plan: lazyCommand<"plan">(async () => {
+					const { createCiRelayPlanCommand } = await import("./ci-up-relay.js");
+					return createCiRelayPlanCommand(runtime, plan);
+				}),
 				upWith: (credentials) => ({
 					implemented: true,
-					run: (input) => {
+					run: async (input) => {
+						const { createCiRelayUpCommand } = await import("./ci-up-relay.js");
 						const cdOwner = familyOwner("cd", input.context.cwd);
 						const relayUpDeps: Parameters<typeof createCiRelayUpCommand>[2] = {
 							...(ownerSession !== undefined
@@ -477,84 +460,108 @@ export function createComposedHoboCli(
 				}),
 				fallback: ci,
 			}),
-			cd: createCdLifecycleCommand({
-				family: "cd",
-				resolveProject: resolveCdProject,
-				up,
-				down: cdDown,
-				// The journal and config are placed on the Yards cd up makes for
-				// them (the journal's fleet, the owner's config service).
-				plan: createCdPlanCommand(runtime, (placed) =>
-					createProviderCeremonyUp(createPlanCommand({ runtime: placed }), {
-						add,
-						candidates: installableProvidersFor,
-						interactive: false,
-					}),
-				),
-				// Vercel first, then converge through the Vercel provider junction:
-				// the same journal, registry and actor host (one writer), with an
-				// executor whose IaC provider deploys with the junction's token,
-				// resolved from the owner's secret store for this run only.
-				// hobo cd up also provisions the CD journal's fleet.
-				upUnavailable: () =>
-					runtime.deployment.kind === "cd" || runtime.hostingExecution
-						? cdUnavailableResult("up")
-						: undefined,
-				prepare: async (input) => {
-					const cwd = input.run.context.cwd;
-					const shared = await ownerSession?.reuseCdStore?.(cwd);
-					if (shared && shared.status !== "established") {
-						return {
-							kind: "refused",
-							result: {
-								ok: false,
-								status: "needs-connection",
-								code:
-									shared.status === "sign-in-needed"
-										? shared.code
-										: "HOBO_CD_STORE_CHOICE",
-								message: "The connected owner store is unavailable for CD.",
-								remediation: [
-									"Check the connected store or select a separate CD store with choose_secret_store.",
-								],
-								data: { command: "cd", connection: "vercel" },
-							},
-						};
-					}
-					const cdOwner = familyOwner("cd", cwd);
-					return prepareVercelConnection(input, {
-						journalProvisioners: defaultJournalProvisioners(),
-						runCommand: machineRunner(),
-						cwd: input.run.context.cwd,
-						...ownerPreparation(cdOwner),
-						...(options.clock !== undefined
-							? { now: options.clock.now, sleep: options.clock.sleep }
-							: undefined),
-						...(options.retrySleep !== undefined
-							? { retrySleep: options.retrySleep }
-							: undefined),
-						which: (bin) => whichOnPath(bin),
-					});
-				},
-				upWith: (credentials, revision) =>
-					runtime.deployment.kind === "cd" || runtime.hostingExecution
-						? cdUnavailable("up")
-						: createCdVercelUpCommand({
-								credentials,
-								runtime,
-								revision,
-								upWith: (placed) =>
-									createBrokerAwareUpCommand({
-										runtime: placed,
-										persistentLocal: !explicitFixture,
-										authMdFetch: options.authMdFetch ?? fetch,
-									}),
-							}),
-				fallback: delivery,
+			cd: lazyCommand<"cd">(async () => {
+				const [
+					{ cdProjectDir, prepareVercelConnection },
+					{ createBrokerAwareUpCommand },
+					{
+						createCdLifecycleCommand,
+						createCdPlanCommand,
+						createCdVercelUpCommand,
+					},
+				] = await Promise.all([
+					import("@hobo/cd"),
+					import("./broker-up-command.js"),
+					import("./cd-placement.js"),
+				]);
+				return createCdLifecycleCommand({
+					family: "cd",
+					resolveProject: familyProjectResolver("cd", cdProjectDir()),
+					up,
+					down: cdDown,
+					// The journal and config are placed on the Yards cd up makes for
+					// them (the journal's fleet, the owner's config service).
+					plan: createCdPlanCommand(runtime, (placed) =>
+						createProviderCeremonyUp(createPlanCommand({ runtime: placed }), {
+							add,
+							candidates: installableProvidersFor,
+							interactive: false,
+						}),
+					),
+					// Vercel first, then converge through the Vercel provider junction:
+					// the same journal, registry and actor host (one writer), with an
+					// executor whose IaC provider deploys with the junction's token,
+					// resolved from the owner's secret store for this run only.
+					// hobo cd up also provisions the CD journal's fleet.
+					upUnavailable: () =>
+						runtime.deployment.kind === "cd" || runtime.hostingExecution
+							? cdUnavailableResult("up")
+							: undefined,
+					prepare: async (input) => {
+						const cwd = input.run.context.cwd;
+						const shared = await ownerSession?.reuseCdStore?.(cwd);
+						if (shared && shared.status !== "established") {
+							return {
+								kind: "refused",
+								result: {
+									ok: false,
+									status: "needs-connection",
+									code:
+										shared.status === "sign-in-needed"
+											? shared.code
+											: "HOBO_CD_STORE_CHOICE",
+									message: "The connected owner store is unavailable for CD.",
+									remediation: [
+										"Check the connected store or select a separate CD store with choose_secret_store.",
+									],
+									data: { command: "cd", connection: "vercel" },
+								},
+							};
+						}
+						const cdOwner = familyOwner("cd", cwd);
+						return prepareVercelConnection(input, {
+							journalProvisioners: (
+								await import("./cd-journal-provisioners.js")
+							).defaultJournalProvisioners(),
+							runCommand: machineRunner(),
+							cwd: input.run.context.cwd,
+							...ownerPreparation(cdOwner),
+							...(options.clock !== undefined
+								? { now: options.clock.now, sleep: options.clock.sleep }
+								: undefined),
+							...(options.retrySleep !== undefined
+								? { retrySleep: options.retrySleep }
+								: undefined),
+							which: (bin) => whichOnPath(bin),
+						});
+					},
+					upWith: (credentials, revision) =>
+						runtime.deployment.kind === "cd" || runtime.hostingExecution
+							? cdUnavailable("up")
+							: createCdVercelUpCommand({
+									credentials,
+									runtime,
+									revision,
+									upWith: (placed) =>
+										createBrokerAwareUpCommand({
+											runtime: placed,
+											persistentLocal: !explicitFixture,
+											authMdFetch: options.authMdFetch ?? fetch,
+										}),
+								}),
+					fallback: delivery,
+				});
 			}),
-			fleet: createFleetCommand((progress) =>
-				createFleetRuntime({ env: process.env, progress }),
-			),
+			fleet: lazyCommand(async () => {
+				const [{ createFleetCommand }, { createFleetRuntime }] =
+					await Promise.all([
+						import("./fleet-command.js"),
+						import("./fleet-runtime.js"),
+					]);
+				return createFleetCommand((progress) =>
+					createFleetRuntime({ env: process.env, progress }),
+				);
+			}),
 			build: createBuildCommand({ requireRealComponentize: true }),
 			// Local loop: open the Yard, place the Bindle into a Camp, run the Camp's
 			// component host (services__* + bindle env + external-only TCP).
@@ -565,6 +572,9 @@ export function createComposedHoboCli(
 							resolveRuntime: resolveProjectDevRuntime,
 							serveProject: async ({ projectDir, port, emitProgress }) => {
 								const hostEnv = process.env.HOBO_YARD_HOST;
+								const { serveProjectOnLocalYard } = await import(
+									"./wasm-host.js"
+								);
 								const serve = await serveProjectOnLocalYard({
 									projectDir,
 									...(port !== undefined ? { port } : undefined),
@@ -607,103 +617,220 @@ export function createComposedHoboCli(
 			// Identity plane: persist profile + optional default broker association.
 			// The composition root injects the platform fetch — the login/grant
 			// modules never reach for the global, so tests drive them offline.
-			login: createBrokerAwareLoginCommand({
-				fetchImpl: fetch,
-				...(ownerSession !== undefined
-					? {
-							alchemyAuth: (cwd: string) =>
-								ownerStoreAlchemyAuth(ownerSession, cwd),
-						}
-					: undefined),
-				...(options.ownerChannel !== undefined
-					? { relay: "owner-channel" as const }
-					: options.relaySessions !== undefined
+			login: lazyCommand(async () => {
+				const [{ createBrokerAwareLoginCommand }, { ownerStoreAlchemyAuth }] =
+					await Promise.all([
+						import("./login-command.js"),
+						import("./alchemy-auth-custody.js"),
+					]);
+				return createBrokerAwareLoginCommand({
+					fetchImpl: fetch,
+					...(ownerSession !== undefined
 						? {
-								relay: {
-									sessions: options.relaySessions,
-									...(process.stderr.isTTY
-										? { openBrowser: openInBrowser }
-										: undefined),
-								},
-								privateProgress: (message: string) =>
-									process.stderr.write(`${message}\n`),
+								alchemyAuth: (cwd: string) =>
+									ownerStoreAlchemyAuth(ownerSession, cwd),
 							}
 						: undefined),
+					...(options.ownerChannel !== undefined
+						? { relay: "owner-channel" as const }
+						: options.relaySessions !== undefined
+							? {
+									relay: {
+										sessions: options.relaySessions,
+										...(process.stderr.isTTY
+											? {
+													openBrowser: openInBrowser,
+													captureWriter: async (
+														input: Parameters<CaptureRelayWriter>[0],
+													) =>
+														(
+															await import("./relay-writer-capture.js")
+														).captureRelayWriter(input),
+												}
+											: undefined),
+									},
+									privateProgress: (message: string) =>
+										process.stderr.write(`${message}\n`),
+								}
+							: undefined),
+				});
 			}),
 			// Durable Connections: authorize once, mint short-lived tokens thereafter.
-			connection: createConnectionCommand(),
+			connection: lazyCommand(async () => {
+				const { createConnectionCommand } = await import(
+					"./connection-command.js"
+				);
+				return createConnectionCommand();
+			}),
 			// Continuous identity migration observe surface (Matching/policy-driven; zero Bindle config).
-			identity: createAuthMdIdentityCommand({
-				fallback: createIdentityCommand(),
-				fetchImpl: options.authMdFetch ?? fetch,
-				store: runtime.store,
+			identity: lazyCommand(async () => {
+				const [{ createAuthMdIdentityCommand }, { createIdentityCommand }] =
+					await Promise.all([
+						import("./auth-md-command.js"),
+						import("./identity-command.js"),
+					]);
+				return createAuthMdIdentityCommand({
+					fallback: createIdentityCommand(),
+					fetchImpl: options.authMdFetch ?? fetch,
+					store: runtime.store,
+				});
 			}),
 			// Continuous migration Trails observe surface (identity hands-off + app-authored recipes).
-			trails: createTrailsCommand(),
+			trails: lazyCommand(async () => {
+				const { createTrailsCommand } = await import("./trails-command.js");
+				return createTrailsCommand();
+			}),
 			// Elevated / cross-env access request + break-glass (short-lived capability).
-			access: createAccessCommand(
-				options.operations ? { operations: options.operations } : undefined,
-			),
+			access: lazyCommand(async () => {
+				const { createAccessCommand } = await import("./access-command.js");
+				return createAccessCommand(
+					options.operations ? { operations: options.operations } : undefined,
+				);
+			}),
 			// OpenFeature flags + canary/experiment observe (Harness ADR-0083).
-			feature: createFeatureCommand(),
+			feature: lazyCommand(async () => {
+				const { createFeatureCommand } = await import("./feature-command.js");
+				return createFeatureCommand();
+			}),
 			// Continuous delivery observe / rollback (attested apply plane).
 			// CD failure disposition (A2H default / sandboxed self-heal).
-			incident: createIncidentCommand(),
-			down,
-			doctor: createDoctorCommand({
-				...(options.doctorHost && { doctorHost: options.doctorHost }),
-				...(options.ownerSession && {
-					ownerSession: options.ownerSession.status,
-				}),
+			incident: lazyCommand(async () => {
+				const { createIncidentCommand } = await import("./incident-command.js");
+				return createIncidentCommand();
 			}),
-			messaging: createMessagingCommand(),
-			verify: createVerifyCommand(),
-			"can-deploy": createCanDeployCommand({
-				async checkConfiguration(cwd) {
-					const { checkRelayDeployment } = await import(
-						"./ci-relay-preflight.js"
-					);
-					return checkRelayDeployment(cwd, () =>
-						ownerSession?.entries(cwd, "ci"),
-					);
-				},
+			down,
+			doctor: lazyCommand(async () => {
+				const { createDoctorCommand } = await import("./doctor-command.js");
+				return createDoctorCommand({
+					...(options.doctorHost && { doctorHost: options.doctorHost }),
+					...(options.ownerSession && {
+						ownerSession: options.ownerSession.status,
+					}),
+				});
+			}),
+			messaging: lazyCommand(async () => {
+				const { createMessagingCommand } = await import(
+					"./messaging-command.js"
+				);
+				return createMessagingCommand();
+			}),
+			verify: lazyCommand(async () => {
+				const { createVerifyCommand } = await import("./verify-command.js");
+				return createVerifyCommand();
+			}),
+			"can-deploy": lazyCommand(async () => {
+				const { createCanDeployCommand } = await import(
+					"./can-deploy-command.js"
+				);
+				return createCanDeployCommand({
+					async checkConfiguration(cwd) {
+						const { checkRelayDeployment } = await import(
+							"./ci-relay-preflight.js"
+						);
+						return checkRelayDeployment(cwd, () =>
+							ownerSession?.entries(cwd, "ci"),
+						);
+					},
+				});
 			}),
 			// The broker (the Conductor) resolves against the same live,
 			// approval-gated registry the Planner matches over.
-			broker: createBrokerCommand({ catalog: runtime.registry }),
-			// Station occupancy setup/ops (main control-plane setup path; not lifecycle).
-			station: createStationCommand(),
-			// Session Replay (DOM/session reconstruction; distinct from event-log replay).
-			replay: createReplayCommand(),
-			serve: createServeControlCommand(
-				options.controlMounts
-					? { controlMounts: options.controlMounts }
-					: undefined,
-			),
-			status: createStatusCommand({
-				sources: deploymentRecordSources({ store: runtime.store }),
+			broker: lazyCommand(async () => {
+				const { createBrokerCommand } = await import("./broker-command.js");
+				return createBrokerCommand({ catalog: runtime.registry });
 			}),
-			inspect: createInspectCommand({ records: deploymentRecords }),
-			drift: createDriftCommand({ runtime, records: deploymentRecords }),
-			attest: createAttestCommand({ runtime }),
-			claim: createClaimCommand({
-				runtime,
-				fetchImpl: options.authMdFetch ?? fetch,
-				// `hobo claim finalize secret-store` (ADR-0179 amendment).
-				verifyOwnership: secretStoreOwnershipVerifier({ env: process.env }),
+			// Station occupancy setup/ops (main control-plane setup path; not lifecycle).
+			station: lazyCommand(async () => {
+				const { createStationCommand } = await import("./station-command.js");
+				return createStationCommand();
+			}),
+			// Session Replay (DOM/session reconstruction; distinct from event-log replay).
+			replay: lazyCommand(async () => {
+				const { createReplayCommand } = await import("./replay-command.js");
+				return createReplayCommand();
+			}),
+			serve: lazyCommand(async () => {
+				const { createServeControlCommand } = await import(
+					"./serve-control-command.js"
+				);
+				return createServeControlCommand(
+					options.controlMounts
+						? { controlMounts: options.controlMounts }
+						: undefined,
+				);
+			}),
+			status: lazyCommand(async () => {
+				const { createStatusCommand } = await import("./status-command.js");
+				return createStatusCommand({
+					sources: deploymentRecordSources({ store: runtime.store }),
+				});
+			}),
+			inspect: lazyCommand(async () => {
+				const { createInspectCommand } = await import("./inspect-command.js");
+				return createInspectCommand({ records: deploymentRecords });
+			}),
+			drift: lazyCommand(async () => {
+				const { createDriftCommand } = await import("./drift-command.js");
+				return createDriftCommand({ runtime, records: deploymentRecords });
+			}),
+			attest: lazyCommand(async () => {
+				const { createAttestCommand } = await import("./attest-command.js");
+				return createAttestCommand({ runtime });
+			}),
+			claim: lazyCommand(async () => {
+				const [{ createClaimCommand }, { secretStoreOwnershipVerifier }] =
+					await Promise.all([
+						import("./claim-command.js"),
+						import("./ci-secret-store.js"),
+					]);
+				return createClaimCommand({
+					runtime,
+					fetchImpl: options.authMdFetch ?? fetch,
+					// `hobo claim finalize secret-store` (ADR-0179 amendment).
+					verifyOwnership: secretStoreOwnershipVerifier({ env: process.env }),
+				});
 			}),
 			// Anonymous-to-owned: what HoBo can deploy before a provider login,
 			// and the proposal a human consents to before anything is created.
-			recipes: createRecipesCommand(),
-			offer: createOfferCommand({ runtime }),
-			registry: createRegistryCommand({ runtime }),
+			recipes: lazyCommand(async () => {
+				const { createRecipesCommand } = await import("./recipes-command.js");
+				return createRecipesCommand();
+			}),
+			offer: lazyCommand(async () => {
+				const { createOfferCommand } = await import("./offer-command.js");
+				return createOfferCommand({ runtime });
+			}),
+			registry: lazyCommand(async () => {
+				const { createRegistryCommand } = await import("./registry-command.js");
+				return createRegistryCommand({ runtime });
+			}),
 			add,
-			import: createImportCommand({ runtime }),
-			generate: createGenerateCommand({ runtime }),
-			derivative: createDerivativeCommand({ runtime }),
-			logs: createLogsCommand(),
-			runbook: createRunbookCommand({ runtime }),
-			erase: createEraseCommand({ runtime }),
+			import: lazyCommand(async () => {
+				const { createImportCommand } = await import("./import-command.js");
+				return createImportCommand({ runtime });
+			}),
+			generate: lazyCommand(async () => {
+				const { createGenerateCommand } = await import("./generate-command.js");
+				return createGenerateCommand({ runtime });
+			}),
+			derivative: lazyCommand(async () => {
+				const { createDerivativeCommand } = await import(
+					"./derivative-command.js"
+				);
+				return createDerivativeCommand({ runtime });
+			}),
+			logs: lazyCommand(async () => {
+				const { createLogsCommand } = await import("./logs-command.js");
+				return createLogsCommand();
+			}),
+			runbook: lazyCommand(async () => {
+				const { createRunbookCommand } = await import("./runbook-command.js");
+				return createRunbookCommand({ runtime });
+			}),
+			erase: lazyCommand(async () => {
+				const { createEraseCommand } = await import("./erase-command.js");
+				return createEraseCommand({ runtime });
+			}),
 			sandbox,
 			test: sandbox,
 		} satisfies VerbCommands,

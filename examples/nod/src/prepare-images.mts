@@ -1,132 +1,92 @@
-import { spawnSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { images, revision } from "./images.ts";
 
-const tree = "3d7052b52b9cb02191b8962c8babc544a9d607dd";
+import { inspectImage, type Run } from "./host.mts";
+import type { ImageName, Release } from "./release.ts";
+
 const dockerfiles = {
 	server: "deployment/self-host/Dockerfile",
 	workspace: "Dockerfile.workspace",
 	browser: "Dockerfile.browser",
 } as const;
 
-export async function prepareImages(scratch: string, offline: boolean) {
-	function run(command: "git" | "docker" | "tar", ...args: string[]) {
-		const result = spawnSync(command, args, {
-			cwd: scratch,
-			env: {
-				PATH: "/usr/local/bin:/usr/bin:/bin",
-				HOME: scratch,
-				DOCKER_HOST: "unix:///var/run/docker.sock",
-				DOCKER_CONFIG: join(scratch, "docker"),
-				GIT_CONFIG_NOSYSTEM: "1",
-				GIT_CONFIG_GLOBAL: "/dev/null",
-				GIT_TERMINAL_PROMPT: "0",
-			},
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
-			timeout: args[0] === "build" ? 3_600_000 : 900_000,
-		});
-		if (result.status !== 0)
-			throw new Error(
-				`${command} ${args[0]} failed. Check disk space, connectivity and tool permissions.`,
-			);
-		return result.stdout.trim();
-	}
+export type ImageIds = Readonly<Record<ImageName, string>>;
 
-	const host = run(
-		"docker",
-		"version",
-		"--format",
-		"{{.Server.Os}}/{{.Server.Arch}} {{.Server.APIVersion}}",
-	);
-	const version = /^linux\/amd64 1\.(\d+)$/u.exec(host)?.[1];
-	if (
-		!version ||
-		Number(version) < 48 ||
-		!/^v?2\./u.test(run("docker", "compose", "version", "--short"))
-	)
-		throw new Error(
-			"Nod needs Linux amd64, Docker Engine 28 or newer and Compose v2.",
-		);
+export const sourceArchive = "nod.tar";
+export const sourceDirectory = "src";
 
-	function inspect(image: string, built: boolean) {
-		const format =
-			"{{.Os}}/{{.Architecture}} {{.Id}}" +
-			(built
-				? ' {{index .Config.Labels "org.opencontainers.image.revision"}}'
-				: "");
-		const [platform, id, label] = run(
-			"docker",
-			"image",
-			"inspect",
-			"--format",
-			format,
-			image,
-		).split(" ");
-		if (
-			platform !== "linux/amd64" ||
-			!id ||
-			!/^sha256:[a-f0-9]{64}$/u.test(id) ||
-			(built && label !== revision)
-		)
-			throw new Error(
-				`Invalid platform, revision or image identity for ${image}.`,
-			);
-		return id;
-	}
+export async function prepareImages(
+	run: Run,
+	scratch: string,
+	release: Release,
+	offline: boolean,
+): Promise<ImageIds> {
+	const { images, revision } = release;
 
-	function dependency(image: string) {
+	async function dependency(image: string) {
 		try {
-			return inspect(image, false);
+			return await inspectImage(run, image);
 		} catch {
 			if (offline)
 				throw new Error(`Missing verified local dependency ${image}.`);
-			run("docker", "pull", "--quiet", "--platform", "linux/amd64", image);
-			return inspect(image, false);
+			await run(
+				"docker",
+				"pull",
+				"--quiet",
+				"--platform",
+				"linux/amd64",
+				image,
+			);
+			return await inspectImage(run, image);
 		}
 	}
-	const node = dependency(images.node);
-	const postgres = dependency(images.postgres);
-	const inference = dependency(images.inference);
+	const node = await dependency(images.node);
+	const postgres = await dependency(images.postgres);
+	const inference = await dependency(images.inference);
 
-	const source = join(scratch, "src");
+	const source = join(scratch, sourceDirectory);
 	if (!offline) {
 		console.log("Preparing the pinned Nod source and images.");
-		run("git", "init", "--quiet");
-		run(
+		await run("git", "init", "--quiet");
+		await run(
 			"git",
 			"fetch",
 			"--quiet",
 			"--depth=1",
 			"--no-tags",
-			"https://github.com/n8n-io/nod.git",
+			release.repository,
 			revision,
 		);
 		if (
-			run("git", "rev-parse", "FETCH_HEAD") !== revision ||
-			run("git", "rev-parse", "FETCH_HEAD^{tree}") !== tree
+			(await run("git", "rev-parse", "FETCH_HEAD")) !== revision ||
+			(await run("git", "rev-parse", "FETCH_HEAD^{tree}")) !== release.tree
 		)
 			throw new Error(
 				"Nod source identity does not match the approved release.",
 			);
 		await mkdir(source);
-		run("git", "archive", "--format=tar", "--output=nod.tar", revision);
-		run(
+		await run(
+			"git",
+			"archive",
+			"--format=tar",
+			`--output=${sourceArchive}`,
+			revision,
+		);
+		await run(
 			"tar",
 			"--extract",
 			"--file",
-			"nod.tar",
+			sourceArchive,
 			"--no-same-owner",
 			"--directory",
 			source,
 		);
 	}
 
-	function application(service: keyof typeof dockerfiles) {
+	async function application(service: keyof typeof dockerfiles) {
 		const image = images[service];
 		if (!offline) {
-			const id = run(
+			const id = await run(
 				"docker",
 				"build",
 				"--quiet",
@@ -140,20 +100,23 @@ export async function prepareImages(scratch: string, offline: boolean) {
 				image,
 				source,
 			);
-			if (inspect(image, true) !== id)
+			if ((await inspectImage(run, image, revision)) !== id)
 				throw new Error(`Unexpected build receipt for ${image}.`);
 			return id;
 		}
-		return inspect(image, true);
+		return await inspectImage(run, image, revision);
 	}
 	return {
-		server: application("server"),
-		browser: application("browser"),
-		workspace: application("workspace"),
+		server: await application("server"),
+		browser: await application("browser"),
+		workspace: await application("workspace"),
+		node,
 		postgres,
-		runtime: node,
-		ingress: node,
-		"model-api": node,
 		inference,
 	};
+}
+
+export function serviceImages(ids: ImageIds) {
+	const { node, ...services } = ids;
+	return { ...services, runtime: node, ingress: node, "model-api": node };
 }

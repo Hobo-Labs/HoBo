@@ -28,9 +28,9 @@ oracleProperty({
 		statement:
 			"CI returns only an offer from its approved shortlist. A dispatcher refusal leaves work unassigned, and a foreign winner raises an integration error.",
 		authority:
-			"packages/internal/ci/src/routing.ts and packages/dispatcher/contracts/pacts/dispatch_decision.pact.json",
+			"packages/internal/ci/core/src/routing.ts and packages/internal/economics/dispatcher/contracts/pacts/dispatch_decision.pact.json",
 		limits:
-			"The real dispatcher produces its decision for a registered, empty or different candidate set. This oracle checks the CI consumer of that result.",
+			"The real dispatcher decides from a registered provider, its ledger account and its hard budget. An exhausted budget refuses. This oracle checks the CI consumer of that result.",
 	},
 	histories: {
 		arbitrary: fc.record({
@@ -70,22 +70,25 @@ oracleProperty({
 			provider: "github",
 			providerAccountId: "payer",
 		});
-		const registry = createDispatcherRegistry(
-			h.reply === "refused"
-				? []
-				: [
-						{
-							providerId: h.reply === "accepted" ? offer.id : "foreign",
-							category: "runner",
-						},
-					],
-		);
+		const providerId = h.reply === "foreign" ? "foreign" : offer.id;
 		const decision = decideDispatch({
-			registry,
+			registry: createDispatcherRegistry([{ providerId, category: "runner" }]),
 			dispatchId: "ci",
 			category: "runner",
 			units: h.minutes,
-			ledgerView: { view: "CreditLedgerView", seq: 0, accounts: [] },
+			ledgerView: {
+				view: "CreditLedgerView",
+				seq: 7,
+				accounts: [
+					{
+						providerId,
+						dimension: "runner.minutes",
+						listUnitCost: 1,
+						budgetCap: 100,
+						spendToDate: h.reply === "refused" ? 100 : 0,
+					},
+				],
+			},
 		});
 		const allowance = create(SandboxAllowanceSchema, { creations: h.free });
 		const quote = {

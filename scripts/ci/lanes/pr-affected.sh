@@ -32,7 +32,7 @@ for filter in "${FILTERS[@]}"; do
 	esac
 done
 checks=(lint test:unit)
-if [[ "${EVENT_NAME:-}" == pull_request && ( "${HOBO_PR_ROOT_LINT:-}" == 1 || -n "${HOBO_WORKSPACE_SUITES:-}" ) ]]; then
+if [[ ( "${EVENT_NAME:-}" == pull_request || "${HOBO_CI_QUEUE_REFRESH:-}" == true ) && ( "${HOBO_PR_ROOT_LINT:-}" == 1 || -n "${HOBO_WORKSPACE_SUITES:-}" ) ]]; then
   if pnpm exec turbo run lint test:unit "${FILTERS[@]}" --dry=json |
     node --no-warnings scripts/ci/affected-lanes.mts --remaining-checks > "$LANE_TMP/remaining-checks"; then
     mapfile -t checks < "$LANE_TMP/remaining-checks"

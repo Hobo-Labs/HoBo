@@ -19,7 +19,25 @@ describe("toCapabilityManifest", () => {
 		const manifest = toCapabilityManifest(example());
 		const parsed = parsePublishedManifest(manifest.published);
 		expect(parsed.errors).toEqual([]);
+		expect(parsed.terms).toEqual({
+			url: "https://acme-cloud.example.com/terms",
+			reviewedOn: "2026-11-10",
+		});
 		expect(manifest.providerId).toBe("acme-cloud");
+	});
+
+	it("publishes no terms for a manifest without a review record", () => {
+		const manifest = toCapabilityManifest(
+			mustParse(`
+schema: hobo.provider-manifest/v1
+provider: { id: tiny, displayName: Tiny }
+capabilities:
+  regions: [eu]
+  mappings:
+    - { id: web, port: compute, providerService: tiny.web }
+`),
+		);
+		expect(manifest.capabilities).not.toHaveProperty("terms");
 	});
 
 	it("indexes each document by the digest of what it published", () => {

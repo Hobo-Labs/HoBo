@@ -33,6 +33,7 @@ import {
 	poolHealth,
 	prBatchHostedHasIdleCapacity,
 	providerLedgerObserver,
+	ROUTE_NOTICE_VERSION,
 	ROUTED_WORKFLOW_PATHS,
 	readBatchDemand,
 	type SeenJob,
@@ -103,7 +104,6 @@ export type RecordedRun = Readonly<{
 export type RecordedNotice = Readonly<{
 	tier: string;
 	runner: string;
-	slip: string;
 	why: string;
 	refusedBy: string;
 }>;
@@ -1263,10 +1263,10 @@ function parseDecision(value: JsonValue): RecordedDecision | undefined {
 	const attempt = asNumber(decision?.attempt);
 	const workflow = asText(decision?.workflow);
 	const decidedAt = asText(decision?.decidedAt);
-	const fields = ["tier", "runner", "slip", "why", "refusedBy"].map((key) =>
+	const fields = ["tier", "runner", "why", "refusedBy"].map((key) =>
 		asText(notice?.[key]),
 	);
-	const [tier, runner, slip, why, refusedBy] = fields;
+	const [tier, runner, why, refusedBy] = fields;
 	if (
 		runId === undefined ||
 		attempt === undefined ||
@@ -1274,7 +1274,6 @@ function parseDecision(value: JsonValue): RecordedDecision | undefined {
 		decidedAt === undefined ||
 		tier === undefined ||
 		runner === undefined ||
-		slip === undefined ||
 		why === undefined ||
 		refusedBy === undefined
 	)
@@ -1284,7 +1283,7 @@ function parseDecision(value: JsonValue): RecordedDecision | undefined {
 		attempt,
 		workflow,
 		decidedAt,
-		notice: { tier, runner, slip, why, refusedBy },
+		notice: { tier, runner, why, refusedBy },
 	};
 }
 
@@ -1354,6 +1353,17 @@ export function ghGet(path: string, cacheDir?: string): JsonValue {
 			execFileSync("sleep", ["--", String(2 ** attempt)]);
 		}
 	}
+}
+
+const LAST_SLIP_NOTICE_VERSION = 2;
+
+function recordsRoute(notice: Readonly<Record<string, JsonValue>>): boolean {
+	const version = asNumber(notice.v);
+	return (
+		(version === LAST_SLIP_NOTICE_VERSION ||
+			version === ROUTE_NOTICE_VERSION) &&
+		!!asText(notice.runner)
+	);
 }
 
 export function capture(input: {
@@ -1433,7 +1443,7 @@ export function capture(input: {
 				);
 				for (const annotation of annotations.map(asObject)) {
 					const notice = asObject(parseJson(asText(annotation?.message) ?? ""));
-					if (notice?.v !== 2 || !asText(notice.runner)) continue;
+					if (!notice || !recordsRoute(notice)) continue;
 					decisions.push({
 						runId: id,
 						attempt,
@@ -1442,7 +1452,6 @@ export function capture(input: {
 						notice: {
 							tier: asText(notice.tier) ?? "",
 							runner: asText(notice.runner) ?? "",
-							slip: asText(notice.slip) ?? "",
 							why: asText(notice.why) ?? "",
 							refusedBy: asText(notice.refusedBy) ?? "",
 						},

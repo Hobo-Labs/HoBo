@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "Operate a read-only CI agent pilot"
-description: "Rehearse access denial, change inference providers, investigate a release and remove a pilot without granting write access."
+description: "Rehearse access denial, set budgets, change the configuration or provider, prepare telemetry, diagnose errors and remove a pilot without granting write access."
 tags: [hobo, ci, agents, monitoring, runbook]
 ---
 
@@ -93,6 +93,65 @@ grant version through `restrictMonitoring`. Give the test principal only the
    grant with the same narrow scope, reconnect and repeat discovery and
    status. Never retry under the local operator's identity.
 
+## Set budget limits
+
+Agree the limits before the first turn. `observe` still calls the configured
+engines to resolve conflicts locally, so it uses tokens and can incur charges.
+
+1. Set the `budget` fields of the `agent` block in `.hobo/ci.json`. The
+   [policy table](../../packages/internal/providers/ci/queue-agent/README.md#configure-it)
+   lists each field and its default. `maxTokensPerDay` covers all repositories
+   that share one agent journal and resets at midnight UTC.
+2. Cap the same five fields in the host's
+   [`queueProfile`](../../packages/internal/providers/ci/queue-agent/README.md#host-managed-inference).
+   A project budget above that ceiling stops startup.
+3. Set a hard spend limit at each model provider. The agent counts tokens,
+   not money, and receives reported usage only after inference.
+4. Limit hosted runners separately with `spendLimitUsd` or
+   `minutesLimitPercent` in the
+   [runner order](../../packages/internal/ci/core/RUNNER-ORDER.md#the-walk).
+   These steer routing and do not enforce billing. A limited step with no
+   usage measurement is skipped.
+
+When the daily limit would be exceeded, the agent makes no engine call and
+records `ci.agent.BudgetExhausted` in its journal once per repository and day.
+Queue planning continues. Raise a limit only with the budget owner's approval,
+through the configuration change below.
+
+## Change or revert the configuration
+
+The agent reads its configuration only at startup. Change one thing at a time.
+
+1. **Save the way back.** Record the approved `.hobo/ci.json` revision, the
+   installed HoBo version and the host's engine ports. Note the state
+   directory, which holds the journal and clones.
+2. **Drain.** Pause automatic restarts at the supervisor, then send SIGTERM. Wait for `agent.stopped` from the standalone
+   daemon, or `service.drained` and exit code zero from a relay host.
+   After `service.drain_timeout` a pass may still own the journal. Confirm the
+   process is gone and no replacement has started before continuing.
+3. **Apply.** Change the project file and the host's `trustedConfig` together.
+   A host that supplies `trustedConfig` refuses to start when they differ. A
+   host without it accepts the project file as it is, so confirm the binding
+   first. Every host refuses unknown fields.
+4. **Restart** with the same state directory. Require an `agent.pass` entry
+   with `failures` at 0. That alone does not prove the engine works. Open a
+   controlled conflict and require a validated result with measured usage.
+   The journal keeps an earlier failure or abstention until the pull request
+   head, the base, the engine list or the `resolution` policy changes. A new
+   key or a larger budget does not retry it.
+5. **Revert** by draining again and restoring the saved file and engine ports
+   together. To run without the agent, start the relay with
+   `hobo ci serve --no-agent` or remove the `agent` block. Deterministic CI
+   continues either way.
+
+To downgrade HoBo, drain first and copy the state directory. Restore the
+earlier version with the configuration saved for it, because an earlier
+version refuses fields it does not know. For monitoring, revoke the observer
+grant and remove the journal projections first. Then restore the
+[MCP server and its clients](../../apps/mcp/README.md#inspect-an-agent-run)
+together. If the earlier version cannot read the journal, keep writes off and
+follow [worker recovery](agent-recovery.md).
+
 ## Replace a provider
 
 Stop new turns, drain the agent and save the approved configuration revision
@@ -112,6 +171,53 @@ the restricted host. Require the expected engine, validated result, measured
 usage and zero GitHub writes. An idle queue proves no inference. On failure,
 drain and restore the prior configuration with a freshly verified grant, or
 leave inference off.
+
+## Prepare telemetry
+
+Complete these steps before the incident drill. Without them the monitoring
+tools stay hidden or their evidence stays unknown.
+
+1. Grant each `tool:monitoring-*` name individually. A source without an
+   installed reader does not appear in discovery.
+2. Set `OTEL_EXPORTER_OTLP_ENDPOINT` on the HoBo CD host to export its metrics
+   as OTLP/HTTP JSON. By default nothing is exported. A failed export never
+   fails a delivery.
+3. Run an independent probe and alert receiver that keep working when
+   inference or the collector is down. Alert there on missing or stale CD
+   metrics. `CdTelemetryExportFailing` travels through the same exporter, so
+   it cannot report a full outage. For repairs follow the
+   [telemetry runbook](../runbooks/cd/telemetry.md).
+4. Immediately before each investigation, including the drill, bind one
+   projection set for each service, environment and Camp as described in
+   [service monitoring sources](../../apps/mcp/README.md#service-monitoring-sources).
+   Use a trusted UTC clock and a closed window of at most five minutes that
+   ended within the last minute. The binding expires when that minute passes,
+   so a later investigation needs a new grant and a fresh window.
+5. Read one `monitoring-health` page at once and check its observation time.
+   An empty page means no matching observations, not a healthy service.
+
+## Opt in to HoBo CD
+
+HoBo CD is optional. The CI agent, its budgets and the CI read tools work
+without it. Release reads through `cd` need a delivery host.
+
+1. Read [HoBo CD](../../apps/cli/CD.md) and choose the journal, artifact store
+   and Camps. Preview with `--simulate`, which labels its results and
+   still asks for sign-in:
+
+   ```sh
+   hobo cd status --simulate --json
+   ```
+
+2. To allow release actions, configure the owner entries and operator grants for the
+   [authenticated release host](../../apps/cli/CD.md#starting-an-authenticated-release-host).
+   Then set `HOBO_CD_RELEASE_HOST=enabled` and run `hobo serve cd`. Without
+   that setting the server mounts no release actions.
+3. To opt out, remove the operator grants, stop the host and unset
+   `HOBO_CD_RELEASE_HOST`. Any other value refuses startup. Keep the journal
+   for its retention period.
+
+A real delivery needs separate approval. This pilot only reads releases.
 
 ## Drill an incident and remove the pilot
 
@@ -147,6 +253,38 @@ leave inference off.
    period. A connection-only pilot has no workflow labels to restore, machines
    to detach or adopted runners to release. Leave existing repository settings
    intact. Use [CI removal](remove.md) only for resources actually added.
+
+Scheduled evidence has its own journal. Before you delete it, follow
+[journal maintenance](../../packages/internal/providers/ci/queue-agent/README.md#maintain-an-offline-evidence-journal)
+to check legal holds, then export, expire or erase each connection.
+
+## Diagnose a symptom
+
+Run the failing command again with `--json` and read `code`. For a failed
+sign-in, `code` is `HOBO_SESSION_REQUIRED` and `reason` names the cause. MCP
+tools return the same kind of code. The [CI error catalog](errors.md) lists
+every `HOBO_CI_*` message.
+
+| Symptom | Code or event | First step | Escalate to |
+| --- | --- | --- | --- |
+| Sign-in expired or was declined | `HOBO_RELAY_LOGIN_EXPIRED`, `HOBO_RELAY_LOGIN_DENIED` | Start a fresh read and approve the new code | Relay operations |
+| Wrong person approved the sign-in | `HOBO_RELAY_LOGIN_NOT_OWNER` | Sign in as an administrator of the App installation | Identity operations |
+| Relay does not answer | `HOBO_RELAY_LOGIN_UNREACHABLE`, [`HOBO_CI_RELAY_ERROR`](errors.md#hobo_ci_relay_error) | Check the `--relay` origin and its `/readyz` | Relay operations |
+| Relay setup is incomplete | `HOBO_RELAY_LOGIN_NOT_CONFIGURED`, [`HOBO_CI_INSTALL_REQUIRED`](errors.md#hobo_ci_install_required) | Finish the GitHub App installation, then retry | Relay operations |
+| CI account credential is missing | [`HOBO_CI_ACCOUNT_CREDENTIAL_UNAVAILABLE`](errors.md#hobo_ci_account_credential_unavailable) | Have the owner reconnect the store with `choose_secret_store` | Relay operations |
+| Repository is linked to another account or installation | [`HOBO_CI_ACCOUNT_MISMATCH`](errors.md#hobo_ci_account_mismatch), [`HOBO_CI_INSTALLATION_MISMATCH`](errors.md#hobo_ci_installation_mismatch) | Read `hobo ci status --relay <origin> --repo <owner/name> --json`, which ignores the saved link, and compare it with the approved scope. Do not relink to clear the error | Relay operations |
+| Relay's `/mcp` refuses a read | [`HOBO_CI_MCP_AUTH_REQUIRED`](errors.md#hobo_ci_mcp_auth_required), [`HOBO_CI_MCP_SCOPE_REQUIRED`](errors.md#hobo_ci_mcp_scope_required) | Check that the account token is sent and has `policy:read` | Relay operations |
+| Monitoring tool is denied | `MCP_SCOPE_DENIED` | Compare the grant, version and Camp. Reissue only the same scope | Relay operations |
+| Monitoring read is waiting or throttled | `MCP_OWNER_APPROVAL_PENDING`, `MCP_RATE_LIMITED` | Wait for the owner or the read allowance, then repeat that read | Relay operations |
+| Monitoring evidence is missing | `MCP_OBSERVATION_UNAVAILABLE`, `MCP_INVALID_PROJECTION`, `MCP_CURSOR_INVALID` | Treat the state as unknown. Restart the query, renew an expired window, then check the reader | SRE |
+| No runner takes the job | [`HOBO_CI_NO_RUNNER`](errors.md#hobo_ci_no_runner), [`HOBO_CI_RUNNER_ORDER_INVALID`](errors.md#hobo_ci_runner_order_invalid) | Preview with the job's own labels and measured usage, such as `hobo ci route --github ubuntu-24.04 --facts facts.json --json`. Without `--facts` no limit is measured | CI engineering |
+| Agent does not start, credential not read | `reads owner://… only from the owner's secret store` | Start it from a host that supplies the `ownerStore` binding or a `credentials` resolver | CI engineering |
+| Agent does not start, configuration refused | `configuration differs from trusted host profile`, `invalid CI agent configuration` | Compare the project file with `trustedConfig` | CI engineering |
+| Agent does not start, host profile refused | `Restore the exact owner-approved CI agent configuration`, `Reduce the approved queue budget to the host limits`, `Approve the full queue engine chain including each fallback` | Correct the project file to fit the approved `queueProfile`. Widen the profile only with the owner's approval | CI engineering |
+| Relay host with an agent does not start | `HoBo CI service could not start` | This entry prints no cause. Check the three rows above, the App settings and the state directory | Relay operations |
+| Agent starts but resolves nothing | `agent.engine_failed` with a reason and HTTP status, `ci.agent.BudgetExhausted` | Check the key for 401, the provider account for 402, or the daily limit | CI engineering |
+| Agent only suggests in `apply` mode | `ci.agent.ApplyWithheld` | Confirm the base branch requires a named status check | CI engineering |
+| Release host does not start | `cd-operator-host-refused` | Check the owner session, grants, HTTPS identity and release bindings | Delivery operations |
 
 ## Route support
 

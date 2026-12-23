@@ -109,6 +109,10 @@ keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
   `<id>.scope.sh`. The planner `scripts/ci/ci-lanes.mts` packs lanes first-fit
   into up to 16 buckets with a default packing target of 180 s of estimated
   lane work. Full eight-shard plans can distribute existing lanes across RelayRunner workers.
+- A lane that lists `pull_request` but not `merge_group` declares `"verdict"`:
+  `"tree"` when only the tested tree decides it, so a refreshed merge group runs
+  it too, or `"outside"` when a live service, an advisory feed or pull request
+  metadata can change it, so it runs on pull requests only.
 - `<id>.scope.sh` runs with Node and no `node_modules`. It exits 78 when the
   change does not need the lane, and may print `shards=[…]`.
 - A lane script never repeats checkout, preflight, the turbo cache, the pnpm
@@ -215,7 +219,7 @@ for real ones. Known pins:
   providers out of its merge-queue order there.
 - Never delete the routing engine: `route-runner.mts`, `pool-routing.mts`,
   `runner-routing.mts`, `reroute-stranded.mts`, `provider-ledger.mts`,
-  `routing-slip-probe.mts`, `routing-replay.mts`, the `verify-ci-pool-routing`
+  `ref-message.mts`, `routing-replay.mts`, the `verify-ci-pool-routing`
   skill, and `provider-ledger.yml`. Relay work changes only `runs-on`,
   `needs` and `if`, even when no workflow calls the engine.
 - Measure routing changes with `scripts/ci/routing-replay.mts` against
