@@ -22,7 +22,7 @@ const MAPPED_POOLS = {
 };
 
 function plan(
-	weightStrategy: "static" | "prefer-healthy" | "locality" = "static",
+	steering: "static" | "prefer-healthy" | "latency" | "geography" = "static",
 	match?: {
 		readonly pathPrefix?: string;
 		readonly headers?: Readonly<Record<string, string>>;
@@ -51,7 +51,17 @@ function plan(
 				{
 					...(match ? { match } : undefined),
 					backends,
-					weightStrategy,
+					weightStrategy: steering,
+					...(steering === "geography"
+						? {
+								geographies: [
+									{
+										areas: ["western-europe", "GB"],
+										backendIds: ["backend:canary", "backend:primary"],
+									},
+								],
+							}
+						: undefined),
 				},
 			],
 		},
@@ -342,7 +352,39 @@ describe("Cloudflare traffic routing", () => {
 		});
 	});
 
-	it("reports a provider-safe partial result for unsupported locality routing", async () => {
+	it("sends geography and latency steering and matches each readback", async () => {
+		for (const [steering, loadBalancer, policy, capability] of [
+			["geography", "lb-geography", "geo", "geography-aware"],
+			["latency", "lb-latency", "dynamic_latency", "latency-aware"],
+		] as const) {
+			const { calls, fetchImpl } = cloudflare();
+			const routing = createCloudflareTrafficRouting({
+				apiToken: "test-token",
+				zoneId: "zone-a",
+				loadBalancerIdsByPlan: { "plan:checkout": loadBalancer },
+				poolIdsByBackend: MAPPED_POOLS,
+				trafficSteering: "geo-and-latency",
+				healthChecksConfigured: true,
+				fetchImpl,
+			});
+			await expect(routing.apply(plan(steering))).resolves.toMatchObject({
+				realized: "partial",
+				unmet: ["weighted-backends"],
+				capabilities: [capability, "health-aware"],
+			});
+			expect(JSON.parse(calls[0]?.body ?? "null")).toMatchObject({
+				steering_policy: policy,
+			});
+			await expect(routing.status("plan:checkout")).resolves.toMatchObject({
+				active: true,
+				notes: [
+					"Cloudflare applied the provider-safe subset of the routing plan",
+				],
+			});
+		}
+	});
+
+	it("reports a provider-safe partial result for latency without the steering entitlement", async () => {
 		const routing = createCloudflareTrafficRouting({
 			apiToken: "test-token",
 			zoneId: "zone-a",
@@ -351,10 +393,14 @@ describe("Cloudflare traffic routing", () => {
 			fetchImpl: cloudflare().fetchImpl,
 		});
 
-		await expect(routing.apply(plan("locality"))).resolves.toMatchObject({
+		await expect(routing.apply(plan("latency"))).resolves.toMatchObject({
 			realized: "partial",
 			appliedRules: 1,
-			unmet: ["weightStrategy:locality"],
+			unmet: [
+				"weightStrategy:latency",
+				"plan:traffic-steering",
+				"health-monitoring",
+			],
 		});
 	});
 

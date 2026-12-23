@@ -42,7 +42,7 @@ function audit(name: string, source: string) {
 		target: ts.ScriptTarget.ES2022,
 	};
 	const host = ts.createCompilerHost(options);
-	host.readFile = (file) => (file === path ? source : undefined);
+	host.overlay = new Map([[path, source]]);
 	const program = ts.createProgram([path], options, host);
 	const file = program.getSourceFile(path);
 	ok(file);
