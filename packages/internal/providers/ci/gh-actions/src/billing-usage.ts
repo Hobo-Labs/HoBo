@@ -29,17 +29,36 @@ const usageItem = z.object({
 	unitType: z.string(),
 	quantity: z.number(),
 	grossAmount: z.number().optional(),
+	netAmount: z.number().optional(),
 });
 const usageReport = z.object({ usageItems: z.array(usageItem) });
 const accountPlan = z.object({ plan: z.object({ name: z.string() }) });
 
-export function actionsMinutesUsed(
-	items: readonly z.infer<typeof usageItem>[],
-): number {
+type UsageItem = z.infer<typeof usageItem>;
+
+function isActionsCompute(item: UsageItem): boolean {
+	return (
+		item.product.toLowerCase() === "actions" &&
+		item.unitType.toLowerCase() === "minutes"
+	);
+}
+
+export function actionsBilledUsd(
+	items: readonly UsageItem[],
+): number | undefined {
+	let usd = 0;
+	for (const item of items) {
+		if (!isActionsCompute(item)) continue;
+		if (item.netAmount === undefined) return undefined;
+		usd += item.netAmount;
+	}
+	return usd;
+}
+
+export function actionsMinutesUsed(items: readonly UsageItem[]): number {
 	let minutes = 0;
 	for (const item of items) {
-		if (item.product.toLowerCase() !== "actions") continue;
-		if (item.unitType.toLowerCase() !== "minutes") continue;
+		if (!isActionsCompute(item)) continue;
 		minutes +=
 			item.grossAmount === undefined
 				? item.quantity
@@ -97,6 +116,17 @@ export class GithubMinutesReader implements MinutesReader {
 		return usage;
 	}
 
+	async billedUsd(owner: string): Promise<number | undefined> {
+		try {
+			const token = await this.deps.token(owner);
+			if (token === undefined) return undefined;
+			const items = await this.report(owner, token, this.deps.now());
+			return items && actionsBilledUsd(items);
+		} catch {
+			return undefined;
+		}
+	}
+
 	private async getJson(
 		path: string,
 		token: string,
@@ -142,16 +172,11 @@ export class GithubMinutesReader implements MinutesReader {
 		return parsed.success ? parsed.data.plan.name : undefined;
 	}
 
-	private async read(
+	private async report(
 		owner: string,
+		token: string,
 		nowMs: number,
-	): Promise<MinutesUsage | undefined> {
-		const token = await this.deps.token(owner);
-		if (token === undefined) return undefined;
-		const plan = await this.planOf(owner, token);
-		const includedMinutes =
-			plan === undefined ? undefined : includedMinutesOfPlan(plan);
-		if (includedMinutes === undefined) return undefined;
+	): Promise<readonly UsageItem[] | undefined> {
 		const now = new Date(nowMs);
 		const name = encodeURIComponent(owner);
 		const query = `year=${now.getUTCFullYear()}&month=${now.getUTCMonth() + 1}`;
@@ -164,8 +189,22 @@ export class GithubMinutesReader implements MinutesReader {
 		);
 		if (body === undefined) return undefined;
 		const report = usageReport.safeParse(JSON.parse(body));
-		if (!report.success) return undefined;
-		const usedMinutes = actionsMinutesUsed(report.data.usageItems);
+		return report.success ? report.data.usageItems : undefined;
+	}
+
+	private async read(
+		owner: string,
+		nowMs: number,
+	): Promise<MinutesUsage | undefined> {
+		const token = await this.deps.token(owner);
+		if (token === undefined) return undefined;
+		const plan = await this.planOf(owner, token);
+		const includedMinutes =
+			plan === undefined ? undefined : includedMinutesOfPlan(plan);
+		if (includedMinutes === undefined) return undefined;
+		const items = await this.report(owner, token, nowMs);
+		if (items === undefined) return undefined;
+		const usedMinutes = actionsMinutesUsed(items);
 		const windowMs = GITHUB_BURN_WINDOW_HOURS * 60 * 60_000;
 		const recent = this.deps.recentMinutes
 			? await this.deps.recentMinutes(owner, nowMs - windowMs)

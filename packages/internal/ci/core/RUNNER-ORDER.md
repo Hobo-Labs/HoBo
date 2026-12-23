@@ -5,12 +5,22 @@ that can run it now. This file describes the model in
 [`src/runner-order/`](src/runner-order/index.ts); the records are in
 [`data-models/runner_route.proto`](data-models/runner_route.proto).
 
-It answers a different question from [allocation routing](README.md#apply-routing-and-budgets).
-Allocation routing ranks the offers an account has published by what a job
-would cost and reserves budget for the winner. A runner order is the
-preference a person writes down: "my machines, then Blacksmith while it is
-under $100 this month, then GitHub-hosted". Nothing is ranked. The order is
-walked as written.
+## Preference order and economic allocation
+
+Two decisions can apply to a job, and they answer different questions:
+
+| | Preference order | Economic allocation |
+| --- | --- | --- |
+| Question | Which runner type does the person want tried first? | Which published offer costs least within the budget? |
+| Input | The committed `runnerOrder`, walked as written | The account's offers, prices, allowances and budget ([allocation routing](README.md#apply-routing-and-budgets)) |
+| Ranks by cost | Never | Yes, under the account's routing strategy |
+| Money | Reads the month's spend to pass over a step at its limit; holds nothing | Reserves minutes and money for the winner on a lease |
+| Record | `RunnerRouteDecision`, in the route journal | `Lease` |
+
+A runner order is the preference a person writes down: "my machines, then
+Blacksmith while it is under $100 this month, then GitHub-hosted". A step's
+spend limit moves a job to the next step. It is not a budget, and passing a
+step over says nothing about which runner would have been cheapest.
 
 ## The pieces
 
@@ -126,6 +136,49 @@ step; otherwise a measured limit or runway refusal is enforced by the walk.
    act on. The decision fails with it instead of leaving a job queued for a
    runner that will never come.
 
+## Job receipts
+
+`jobReceipt` ([`src/runner-order/receipt.ts`](src/runner-order/receipt.ts))
+joins one journaled decision to what the relay later learned about the job. It
+is pure and changes nothing. Each part stays in its own field:
+
+| Field | What it states | Comes from |
+| --- | --- | --- |
+| `decision` | The runner that won, or the refusal, and every step passed over | The route journal (preference order) |
+| `run` | How long the job waited and ran | The routed job in the stored run attempt |
+| `reservation` | Minutes and money held for the job | Its lease (economic allocation) |
+| `estimate` | The run time at the list price of the label it ran on: the lease's when there is one, else the decision's. `vendor-list` is a price the vendor prints; `modeled` is one HoBo derived | The run time and the dated list prices |
+| `observedUsage` | Money recorded against the job after it ran, plus the minutes the relay recorded. `estimated` is HoBo's own settlement; `provider-final` is money the provider confirmed | The settled lease |
+| `reconciliation` | `within-reservation` or `over-reservation`, with the distance in minutes and money, and the money's distance from the estimate | Only `provider-final` usage |
+
+A part that is not known is `{ "status": "unknown", "reason": "..." }`; it is
+never zero and never filled from another part. So a reservation is not reported
+as a charge, HoBo's own settlement is not reported as a bill, and a label with
+no list price is reported as unmetered. An overrun can appear long after the
+job finished, when the provider's final usage replaces HoBo's estimate.
+
+The decision is made by the job that asked for a runner. The receipt describes
+the job that then ran on it: the one that names the asking job in `needs`, or,
+because GitHub's job webhooks leave `needs` out, the only job in the attempt
+with the chosen label that was queued after the decision. `run.matchedBy` says
+which. A label match is an inference: a job that names the same label itself,
+without asking the order, can fit it too. When several jobs or decisions share
+the label, when not every decision of the attempt could be read, or when several
+reservations fit, none is picked. A lease made for the job shows as its
+reservation, but its host and usage count only once its runner was seen running
+the job.
+
+The hosted price list covers the hosted providers' labels. It has no entry for
+a machine, or for a GitHub-hosted label, whose minutes come out of the plan's
+included minutes first. Those labels are unmetered here, which does not mean
+free.
+
+The estimate leaves out free allowances and credits, and hosts are often billed
+in whole minutes, so a small `overEstimateMicros` is normal and does not change
+the status. Minutes are the relay's own record even when the money is
+`provider-final`; they are `null` when none were recorded. Minutes over the
+reservation count as over it even when included minutes paid for them.
+
 ## Machines
 
 A machine is someone's computer, so the rules are about whose jobs it runs
@@ -175,10 +228,11 @@ relay is left alone.
   No claim path calls the walk for a fleet job yet.
 - Billing reads. `MinutesUsage` and the monthly spend are inputs. They are
   filled by `LedgerSpendReader` ([`src/runner-order/spend.ts`](src/runner-order/spend.ts))
-  and by `GithubMinutesReader` in `@hobo/ci-gh-actions`; a reader that cannot
-  answer leaves the step allowed.
+  and by `GithubMinutesReader` in `@hobo/ci-gh-actions`; when a reader cannot
+  answer, a step with a limit is passed over.
 - Prices. The financial models and the dated list prices
-  (`HOSTED_LIST_PRICES`) are in `src/fleet/models.ts`.
+  (`HOSTED_LIST_PRICES`) are in `@hobo/ci-runner-catalog`
+  (`src/runner-financial-catalog.ts`).
 
 What each RelayRunner claim reached is on the generated
 [parity scorecard](../../../../docs/ci/parity-scorecard.md) (ADR-0183).

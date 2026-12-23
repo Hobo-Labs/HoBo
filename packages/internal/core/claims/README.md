@@ -67,9 +67,11 @@ A human can own the infrastructure while the pre-claim agent is revoked. An
 - Two facts keep a resource out of the cleanup: verified ownership, and the
   provider's latest report that it was claimed (`providerReportedClaim`), because
   a claimed resource may already sit in the owner's account. A failed
-  verification leaves such an item in repair. Only the provider reporting it
-  expired returns it to the cleanup. Until ownership is verified the host denies
-  access, because the lease is `expired`.
+  verification leaves such an item in repair. A claim reported after the item
+  expired also stops its cleanup, but grants no ownership and the item stays
+  expired. Only the provider reporting it expired returns it to the cleanup.
+  Until ownership is verified the host denies access, because the lease is
+  `expired`.
 - A recheck that fails before expiry withdraws verified ownership; one that
   fails afterwards does not. A host applies a due `ExpireGuestLease` before any
   later command, because `VerifyOwnership` carries no time of its own.

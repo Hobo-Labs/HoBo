@@ -68,12 +68,6 @@ export type CreateDbInvocationInput = {
 	/** Launcher. `npx` by default; a host may point at a vendored binary. */
 	readonly launcher?: readonly string[];
 	readonly userAgent?: string;
-	/**
-	 * Requested lifetime. The pinned CLI accepts `30m` or `1h`–`24h`; omitting
-	 * it takes the documented 24-hour default. A shorter TTL is the cheapest
-	 * available blast-radius control on an anonymous database, so it is worth
-	 * being able to ask for one.
-	 */
 	readonly ttl?: string;
 	readonly timeoutMs?: number;
 	readonly maxOutputBytes?: number;

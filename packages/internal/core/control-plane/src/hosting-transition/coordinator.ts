@@ -131,6 +131,15 @@ function operationOf(
 		throw new Error("hosting transition has no pending operation");
 	return state.operation;
 }
+function settledOutcome(
+	state: HostingTransitionState,
+): "deployed" | "decommissioned" | "restored" {
+	if (state.restorationConfirmed) return "restored";
+	return planOf(state).intent === "decommission"
+		? "decommissioned"
+		: "deployed";
+}
+
 function commitmentOf(state: HostingTransitionState): HostingPlanCommitment {
 	const commitment = planOf(state).commitment;
 	if (!commitment?.evidence?.budget)
@@ -425,6 +434,7 @@ export function createHostingTransitionCoordinator(
 				reservationId: loaded.state.reservationId,
 				planHash: financialPlanHash,
 				commitment: commitmentOf(loaded.state),
+				intent: plan.intent === "decommission" ? "decommission" : "deploy",
 			});
 			if (!result.ok) return block(loaded, result.reason);
 			if (result.reservationId !== loaded.state.reservationId)
@@ -1130,6 +1140,7 @@ export function createHostingTransitionCoordinator(
 					settledMicros: observation.settledMicros,
 					evidenceRef: observation.evidenceRef,
 					sourceStoppedEvidenceRef: state.retirementEvidenceRef,
+					outcome: settledOutcome(state),
 				});
 				if (!settled.ok) return pending(loaded, settled.reason, true);
 				const confirmed = await options.budget.lookup(identity(state));

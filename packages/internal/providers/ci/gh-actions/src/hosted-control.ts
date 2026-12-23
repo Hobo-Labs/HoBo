@@ -1035,6 +1035,10 @@ export function createHostedControlPlane(options: {
 			if (path === "/ci/accounts/self/leases" && request.method === "GET") {
 				const leases = (await store.all())
 					.filter((entry) => entry.accountId === principal.accountId)
+					.sort(
+						(left, right) =>
+							Date.parse(left.createdAt) - Date.parse(right.createdAt),
+					)
 					.slice(-100);
 				// The account's lease and record events, as this route has always
 				// returned them. A job's own events (queued, completed, expired)

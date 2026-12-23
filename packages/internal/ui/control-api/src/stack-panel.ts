@@ -86,7 +86,7 @@ async function requestServices(intent){
  for(const control of controls)control.inert=true
  text("service-status",write?"Running the approved action. Waiting for verification…":"Checking services and access…")
  try {
-  const reply=await fetch("/v1/operations/stack",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(body)})
+  const reply=await fetch("/v1/operations/stack",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json",...session()},body:JSON.stringify(body)})
   if([403,404,409].includes(reply.status)){
    clearObservation()
    reset()
