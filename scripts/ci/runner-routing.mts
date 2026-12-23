@@ -3,42 +3,13 @@ import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
-// public-contract: the git ref the box relay writes the routing slip to.
-export const ROUTING_SLIP_REF = "refs/hobo/routing-slip";
-export const ROUTING_SLIP_VERSION = 1;
-export const ROUTING_SLIP_LIFETIME_MS = 10 * 60_000;
-
-export const ROUTING_SLIP_READ_TIMEOUT_MS = 3_000;
-export const ROUTING_SLIP_READ_ATTEMPTS = 3;
-export const ROUTING_SLIP_RETRY_BASE_MS = 250;
+export const REF_READ_TIMEOUT_MS = 3_000;
+export const REF_READ_ATTEMPTS = 3;
+export const REF_READ_RETRY_BASE_MS = 250;
 const TRANSIENT_STATUSES: ReadonlySet<number> = new Set([
 	429, 500, 502, 503, 504,
 ]);
 export const RUNNER_ROUTING_PATH = ".hobo/ci.json";
-
-export const ROUTING_SLIP_CLASSES = ["pr", "fork", "trunk"] as const;
-export type RoutingSlipClassName = (typeof ROUTING_SLIP_CLASSES)[number];
-export const ROUTING_SLIP_TIERS = [
-	"fleet",
-	"local",
-	"github",
-	"refused",
-] as const;
-export type RoutingSlipTier = (typeof ROUTING_SLIP_TIERS)[number];
-const OPEN_REASONS = ["fleet-open", "fleet-busy", "pinned"] as const;
-const LEGACY_REFUSED_REASONS = ["no-node", "no-capacity", "stalled"] as const;
-const REFUSED_REASONS = [
-	...LEGACY_REFUSED_REASONS,
-	"local-pin-on-fork",
-] as const;
-export type RoutingSlipReason =
-	| (typeof OPEN_REASONS)[number]
-	| (typeof REFUSED_REASONS)[number];
-export type RoutingSlipRefusal =
-	| "malformed"
-	| "wrong-repository"
-	| "label-not-allowed"
-	| "expired";
 
 /** GitHub's generic self-hosted labels: any self-hosted runner has them. */
 export const GENERIC_RUNNER_LABELS: ReadonlySet<string> = new Set([
@@ -51,11 +22,13 @@ export const GENERIC_RUNNER_LABELS: ReadonlySet<string> = new Set([
 ]);
 
 const LABEL = /^[a-z0-9][a-z0-9_.-]{0,79}$/u;
-const REPOSITORY = /^[a-z0-9][a-z0-9_-]{0,38}\/[a-z0-9_.-]{1,100}$/u;
-const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
-const NODE_ID = /^[A-Za-z0-9_-]{1,64}$/u;
-const COMMIT = /^[0-9a-f]{7,40}$/u;
 const SHA = /^[0-9a-f]{40}$/u;
+
+export function reportsRunnerDisconnect(annotationMessage: string): boolean {
+	return annotationMessage.startsWith(
+		"The self-hosted runner lost communication with the server.",
+	);
+}
 
 /** What `JSON.parse` returns. */
 export type JsonValue =
@@ -417,198 +390,7 @@ export function readRunnerRouting(
 	return parseRunnerRouting(asObject(parseJson(text))?.runnerRouting);
 }
 
-/**
- * Every label a slip may name: the four a run is routed to. The box label is
- * one job's, chosen by `boxRunner`, never a run's route.
- */
-export function routingLabels(
-	policy: Pick<RunnerRouting, "labels">,
-): ReadonlySet<string> {
-	const { fleet, trunk, local, github } = policy.labels;
-	return new Set([fleet, trunk, local, github]);
-}
-
-export type RoutingSlipRoute = Readonly<{
-	runner: string;
-	tier: RoutingSlipTier;
-	reason: RoutingSlipReason;
-}>;
-
-export type ParsedRoutingSlip = Readonly<{
-	repository: string;
-	issuedAtMs: number;
-	expiresAtMs: number;
-	classes: Readonly<Record<RoutingSlipClassName, RoutingSlipRoute>>;
-	relay: Readonly<{ nodeId: string; commit: string }>;
-}>;
-
-export type RoutingSlipJudgement =
-	| Readonly<{ ok: true; slip: ParsedRoutingSlip }>
-	| Readonly<{ ok: false; why: RoutingSlipRefusal }>;
-
-function timeOf(value: string): number | undefined {
-	if (!TIME.test(value)) return undefined;
-	const ms = Date.parse(value);
-	return Number.isFinite(ms) && new Date(ms).toISOString() === value
-		? ms
-		: undefined;
-}
-
-type WireRoute = Readonly<{ runner: string; tier: string; reason: string }>;
-type WireSlip = Readonly<{
-	version: number;
-	repository: string;
-	issuedAt: string;
-	expiresAt: string;
-	classes: ReadonlyMap<string, WireRoute>;
-	relay: Readonly<{ nodeId: string; commit: string }>;
-}>;
-
-function wireRoute(value: JsonValue | undefined): WireRoute | undefined {
-	const fields = exactly(value, ["runner", "tier", "reason"]);
-	const runner = asText(fields?.runner);
-	const tier = asText(fields?.tier);
-	const reason = asText(fields?.reason);
-	return runner !== undefined && tier !== undefined && reason !== undefined
-		? { runner, tier, reason }
-		: undefined;
-}
-
-/** The slip's wire shape exactly: camelCase names, JSON types, nothing else. */
-function wireSlip(value: JsonValue | undefined): WireSlip | undefined {
-	const top = exactly(value, [
-		"version",
-		"repository",
-		"issuedAt",
-		"expiresAt",
-		"classes",
-		"relay",
-	]);
-	const version = asNumber(top?.version);
-	const repository = asText(top?.repository);
-	const issuedAt = asText(top?.issuedAt);
-	const expiresAt = asText(top?.expiresAt);
-	const classObject = asObject(top?.classes);
-	const relayFields = exactly(top?.relay, ["nodeId", "commit"]);
-	const nodeId = asText(relayFields?.nodeId);
-	const commit = asText(relayFields?.commit);
-	if (
-		version === undefined ||
-		repository === undefined ||
-		issuedAt === undefined ||
-		expiresAt === undefined ||
-		!classObject ||
-		nodeId === undefined ||
-		commit === undefined
-	)
-		return undefined;
-	const classes = new Map<string, WireRoute>();
-	for (const [name, entry] of Object.entries(classObject)) {
-		const route = wireRoute(entry);
-		if (!route) return undefined;
-		classes.set(name, route);
-	}
-	return {
-		version,
-		repository,
-		issuedAt,
-		expiresAt,
-		classes,
-		relay: { nodeId, commit },
-	};
-}
-
-function routeOf(entry: WireRoute): RoutingSlipRoute | undefined {
-	const tier = oneOf(entry.tier, ROUTING_SLIP_TIERS);
-	if (tier === "refused") {
-		const reason = oneOf(entry.reason, REFUSED_REASONS);
-		return entry.runner === "" && reason
-			? { runner: "", tier, reason }
-			: undefined;
-	}
-	if (tier === "local" || tier === "github") {
-		const reason = oneOf(entry.reason, LEGACY_REFUSED_REASONS);
-		if (reason)
-			return routingLabel(entry.runner) !== undefined
-				? { runner: "", tier: "refused", reason }
-				: undefined;
-	}
-	const reason =
-		tier === "fleet"
-			? oneOf(entry.reason, OPEN_REASONS)
-			: oneOf(entry.reason, ["pinned"] as const);
-	return tier && reason && routingLabel(entry.runner) !== undefined
-		? { runner: entry.runner, tier, reason }
-		: undefined;
-}
-
-/** The slip, or why it is none. The same rules, in the same order, as the package's. */
-export function judgeRoutingSlip(
-	text: string,
-	context: Readonly<{
-		repository: string;
-		nowMs: number;
-		labels: ReadonlySet<string>;
-	}>,
-): RoutingSlipJudgement {
-	const refused = (why: RoutingSlipRefusal): RoutingSlipJudgement => ({
-		ok: false,
-		why,
-	});
-	const wire = wireSlip(parseJson(text));
-	if (!wire || wire.version !== ROUTING_SLIP_VERSION)
-		return refused("malformed");
-	if (wire.repository !== context.repository.toLowerCase())
-		return refused("wrong-repository");
-	if (!REPOSITORY.test(wire.repository)) return refused("malformed");
-	const pr = wire.classes.get("pr");
-	const fork = wire.classes.get("fork");
-	const trunk = wire.classes.get("trunk");
-	if (
-		wire.classes.size !== ROUTING_SLIP_CLASSES.length ||
-		!pr ||
-		!fork ||
-		!trunk
-	)
-		return refused("malformed");
-	if (
-		[pr, fork, trunk].some(
-			(entry) => entry.tier !== "refused" && !context.labels.has(entry.runner),
-		)
-	)
-		return refused("label-not-allowed");
-	const issuedAtMs = timeOf(wire.issuedAt);
-	const expiresAtMs = timeOf(wire.expiresAt);
-	if (issuedAtMs === undefined || expiresAtMs === undefined)
-		return refused("malformed");
-	if (expiresAtMs - issuedAtMs > ROUTING_SLIP_LIFETIME_MS)
-		return refused("malformed");
-	const prRoute = routeOf(pr);
-	const forkRoute = routeOf(fork);
-	const trunkRoute = routeOf(trunk);
-	if (!prRoute || !forkRoute || !trunkRoute) return refused("malformed");
-	if (!NODE_ID.test(wire.relay.nodeId) || !COMMIT.test(wire.relay.commit))
-		return refused("malformed");
-	if (
-		issuedAtMs > context.nowMs ||
-		expiresAtMs <= issuedAtMs ||
-		expiresAtMs <= context.nowMs
-	)
-		return refused("expired");
-	return {
-		ok: true,
-		slip: {
-			repository: wire.repository,
-			issuedAtMs,
-			expiresAtMs,
-			classes: { pr: prRoute, fork: forkRoute, trunk: trunkRoute },
-			relay: wire.relay,
-		},
-	};
-}
-
-/** What reading the ref found: a commit message to judge, or why there is none. */
-export type RoutingSlipRead =
+export type RefMessageRead =
 	| Readonly<{ kind: "found"; sha: string; text: string }>
 	| Readonly<{ kind: "none"; why: string }>;
 
@@ -616,7 +398,7 @@ function retryDelayMs(response: Response, attempt: number): number {
 	const header = response.headers.get("retry-after")?.trim() ?? "";
 	const seconds = /^\d+$/u.test(header) ? Number(header) : undefined;
 	return seconds === undefined
-		? ROUTING_SLIP_RETRY_BASE_MS * 2 ** (attempt - 1)
+		? REF_READ_RETRY_BASE_MS * 2 ** (attempt - 1)
 		: seconds * 1000;
 }
 
@@ -644,24 +426,20 @@ async function readJson(response: Response): Promise<JsonValue | undefined> {
 	return parseJson(await response.text());
 }
 
-/**
- * Reads the slip's commit: `GET /git/ref/hobo/routing-slip`, then
- * `GET /git/commits/<sha>`. Never throws; a missing ref is "no routing slip".
- */
-export async function readRoutingSlip(input: {
+export async function readRefMessage(input: {
 	apiUrl: string;
 	repository: string;
 	token: string;
 	fetch?: typeof fetch | undefined;
 	timeoutMs?: number;
-	ref?: string;
-}): Promise<RoutingSlipRead> {
+	ref: string;
+}): Promise<RefMessageRead> {
 	const get = input.fetch ?? fetch;
-	const timeoutMs = input.timeoutMs ?? ROUTING_SLIP_READ_TIMEOUT_MS;
+	const timeoutMs = input.timeoutMs ?? REF_READ_TIMEOUT_MS;
 	const deadlineMs = performance.now() + timeoutMs;
 	const signal = AbortSignal.timeout(timeoutMs);
 	const base = `${input.apiUrl.replace(/\/$/u, "")}/repos/${input.repository}/git`;
-	const ref = (input.ref ?? ROUTING_SLIP_REF).replace(/^refs\//u, "");
+	const ref = input.ref.replace(/^refs\//u, "");
 	const read = async (path: string): Promise<Response> => {
 		for (let attempt = 1; ; attempt += 1) {
 			let answer: Response | Error;
@@ -681,10 +459,10 @@ export async function readRoutingSlip(input: {
 			const waitMs =
 				answer instanceof Response
 					? retryDelayMs(answer, attempt)
-					: ROUTING_SLIP_RETRY_BASE_MS * 2 ** (attempt - 1);
+					: REF_READ_RETRY_BASE_MS * 2 ** (attempt - 1);
 			if (
 				!transient ||
-				attempt >= ROUTING_SLIP_READ_ATTEMPTS ||
+				attempt >= REF_READ_ATTEMPTS ||
 				performance.now() + waitMs >= deadlineMs
 			) {
 				if (answer instanceof Response) return answer;
@@ -694,23 +472,21 @@ export async function readRoutingSlip(input: {
 			await delay(waitMs, undefined, { signal });
 		}
 	};
-	const unreadable = (status: number): RoutingSlipRead => ({
+	const unreadable = (status: number): RefMessageRead => ({
 		kind: "none",
-		why: `the routing slip could not be read (HTTP ${status})`,
+		why: `the ref could not be read (HTTP ${status})`,
 	});
 	try {
 		const refResponse = await read(`/ref/${ref}`);
-		if (refResponse.status === 404)
-			return { kind: "none", why: "no routing slip" };
+		if (refResponse.status === 404) return { kind: "none", why: "no such ref" };
 		if (refResponse.status !== 200) return unreadable(refResponse.status);
 		const sha = refCommit(await readJson(refResponse));
-		if (!sha)
-			return { kind: "none", why: "the routing slip ref is not a commit" };
+		if (!sha) return { kind: "none", why: "the ref is not a commit" };
 		const commitResponse = await read(`/commits/${sha}`);
 		if (commitResponse.status !== 200) return unreadable(commitResponse.status);
 		const message = asText(asObject(await readJson(commitResponse))?.message);
 		return message === undefined
-			? { kind: "none", why: "the routing slip commit has no message" }
+			? { kind: "none", why: "the commit has no message" }
 			: { kind: "found", sha, text: message };
 	} catch (error) {
 		return {
@@ -718,8 +494,8 @@ export async function readRoutingSlip(input: {
 			why:
 				signal.aborted ||
 				(error instanceof Error && error.name === "TimeoutError")
-					? "the routing slip was not read in time"
-					: "the routing slip could not be read",
+					? "the ref was not read in time"
+					: "the ref could not be read",
 		};
 	}
 }
