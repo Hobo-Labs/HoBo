@@ -448,8 +448,9 @@ checks the facts you collect and reports what happened. It does not copy
 data, change DNS or connect to either host. You run the move yourself with
 the [upstream backup and restore steps](https://nod.n8n.io/docs/deploy/server-operations/).
 
-Run the commands below from `examples/nod` in a checkout that is
-[installed and built](#start-the-assistant).
+Run the `pnpm` commands below from `examples/nod` in a checkout that is
+[installed and built](#start-the-assistant). Run the `docker` and `sh`
+commands in the folder of the Nod installation they name.
 
 ### Check the move first
 
@@ -545,18 +546,114 @@ backup below. It replaces the test backup, so its checksum always differs. If
 its files are larger, run the check again before you copy it. Stop the move if
 the cost or disk space no longer fits.
 
+### Prepare the new host
+
+Do the slow work before you stop anything. The new host needs Docker Engine 25
+or newer and the same processor type as the bundle. Unpack the same Nod bundle
+into an empty folder there and run these commands in it. Stop if the first
+line prints anything but `OK`.
+
+```sh
+sha256sum --check --quiet checksums.sha256 && echo OK
+cat architecture && docker info --format '{{.Architecture}}'
+```
+
+`amd64` goes with `x86_64`, and `arm64` with `aarch64`. If they match, load the
+images:
+
+```sh
+docker image load --input images.tar.gz
+for image in $(grep -oE '[a-z]+:[^ ]+@sha256:[0-9a-f]{64}' compose.yaml | sort -u); do
+  docker pull "$image"
+done
+```
+
+- Do not run `setup.sh` or `install.sh` in this folder. Both create an `.env`
+  file, and the restore refuses a folder that has one.
+- Every restore uses up its folder and project name, including the test restore
+  and one that fails. Stop the test copy when you have checked it, and unpack
+  the bundle into another empty folder for the real move. You do not need to
+  load the images again.
+- Check that the new host can reach your model. An address such as
+  `localhost`, or one on the old host's private network, stops working after
+  the move.
+- Choose how you encrypt the backup, and make sure you can decrypt it on the
+  new host. It holds the access token and the Vault key.
+
+To fill in `volumeBytes`, run this in the old server's folder:
+
+```sh
+project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env)
+node=$(grep -oE 'node:[^ ]+@sha256:[0-9a-f]{64}' compose.yaml | head -1)
+for volume in postgres-data server-data workspace-data workspace-tools browser-data; do
+  echo "$volume"
+  docker run --rm --network none \
+    --mount "type=volume,src=${project}_$volume,dst=/data,readonly" \
+    "$node" du -sb /data
+done
+```
+
 ### Measure the move
 
-On the old server, make the final backup in this order:
+Wait until Nod has finished its current reply. A reply that is cut off ends as
+interrupted, and the owner has to ask again.
+
+In the Nod folder on the old server, make the final backup in this order:
 
 1. Run `docker compose stop server browser workspace`. Postgres has to keep
    running for the backup.
-2. Run the upstream `backup.sh`. It restarts only what was running before, so
-   Nod stays stopped.
-3. Run `docker compose stop` and keep the old server stopped. Two running
-   copies would run the same schedules twice.
+2. Take both checksums described [below](#compare-the-two-copies).
+3. Run `sh backup.sh /absolute/new-backup-folder`. The folder must not exist
+   yet. The script restarts only what was running before, so Nod stays stopped.
+4. Run `docker compose --profile https stop` and keep the old server stopped.
+   Two running copies would run the same schedules twice.
+5. Pack and encrypt the backup folder, and note the checksum of the archive.
 
 Do not delete anything on the old host. You need it to recover.
+
+In the unused Nod folder on the new host:
+
+1. Copy the encrypted archive over, check its checksum and unpack it.
+2. Run `sh restore.sh /absolute/backup-folder new-project-name`. It leaves Nod
+   stopped.
+3. Check `NOD_BIND_ADDRESS`, `PORT` and `NOD_PUBLIC_URL` in the restored `.env`.
+   They still hold the old host's values.
+4. Run `docker compose up -d --wait postgres` and take both checksums again.
+   Continue only if they match.
+5. Point the address at the new host. The old server is stopped, so nobody can
+   write to it.
+6. Run `docker compose up -d --wait`. If you use the HTTPS profile, wait until
+   the address resolves to the new host and run
+   `docker compose --profile https up -d --wait` instead, because the new
+   certificate needs that. The images are loaded, so you do not need
+   `install.sh`, which loads them again while Nod is down.
+7. Open the address and check that Nod answers.
+
+If a checksum differs or Nod does not start, stop the new copy and
+[review the move](#review-an-interrupted-move) before you start either one.
+
+#### Compare the two copies
+
+Run these commands in the Nod folder while Nod is stopped and Postgres runs:
+
+```sh
+docker compose exec -T postgres pg_dump -U nod -d nod --data-only </dev/null |
+  grep -vE '^\\(un)?restrict ' | LC_ALL=C sort | sha256sum
+
+project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env)
+node=$(grep -oE 'node:[^ ]+@sha256:[0-9a-f]{64}' compose.yaml | head -1)
+docker run --rm --network none \
+  --mount "type=volume,src=${project}_workspace-data,dst=/data,readonly" \
+  "$node" sh -c 'cd /data && find . -type f -print0 | sort -z | xargs -0r sha256sum' |
+  sha256sum
+```
+
+The first checksum covers the whole database: chats, settings, schedules and
+encrypted passwords. Warnings about circular foreign keys are expected. Any
+other error makes the checksum worthless, even if both match. The second covers
+the workspace files and is the value for `workspace` in the record below.
+
+#### Record what happened
 
 From a third machine, check Nod's address before, during and after the move.
 Write one line per check to `probes.csv` with the elapsed milliseconds and
@@ -608,8 +705,34 @@ between two checks. Check more often to bring them closer. Several outages are
 added together. If no check failed, the downtime is `unknown`, because a
 short outage could fall between two checks.
 
-No move between two real hosts has been recorded yet. The tests use synthetic
-records.
+### What a real move showed
+
+On December 23, 2026 the pinned Nod was moved between two Docker
+daemons on one machine. Each had its own images, volumes, network address and
+home folder. This was not a move between two physical hosts. The
+data was synthetic, but Nod, its replies from the local Qwen3.5-2B model and
+the reminders were real.
+
+| Move | Result | Unreachable |
+| --- | --- | --- |
+| New host's Docker killed during the restore | Went back to the old server with every chat, setting and password unchanged | About 134 seconds, including the review |
+| Old to new, started with `install.sh` | Passed | About 129 seconds, 91 of them in `install.sh` |
+| New host back to the old one, started with `docker compose up` | Passed | About 40 seconds |
+| Old to new again, with the steps above as written | Passed. Both checksums matched before Nod started | About 38 seconds |
+
+- The browser stayed signed in, because the address and access token did not
+  change. The saved password could still be read.
+- While the source was stopped, a message sent to the address was refused. The
+  source stayed stopped when its Docker restarted, and its database checksum
+  was the same after the move.
+- A message sent just before the stop was kept. Its unfinished reply was
+  marked interrupted.
+- A reminder that fell due during the move ran once, on the new host.
+
+The backup was about 0.2 MB. A larger one takes longer to copy and restore. The
+address was served by the owner's own TLS proxy, so the HTTPS profile was not
+tried. A move between two physical hosts, with a real DNS change, has not been
+recorded yet.
 
 ### Review an interrupted move
 
