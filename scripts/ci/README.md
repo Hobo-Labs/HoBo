@@ -301,8 +301,8 @@ history instead of hand-written queues.
 
 - `capture` records every run in a window with every attempt's jobs
   (labels, `created_at`, `started_at`, `completed_at`, conclusion, runner) and
-  each route job's `hobo-ci-route` notice, plus `.hobo/ci.json` at a given
-  commit. `--cache <dir>` keeps each GitHub answer on disk so an interrupted
+  each route job's `hobo-ci-route` notice (version 2 or 3), plus
+  `.hobo/ci.json` at a given commit. `--cache <dir>` keeps each GitHub answer on disk so an interrupted
   capture resumes.
 - `replay` rebuilds, from those timestamps alone, what each Actions API read
   the route job makes would have answered at any past instant. A run reads

@@ -1355,6 +1355,17 @@ export function ghGet(path: string, cacheDir?: string): JsonValue {
 	}
 }
 
+const LAST_SLIP_NOTICE_VERSION = 2;
+
+function recordsRoute(notice: Readonly<Record<string, JsonValue>>): boolean {
+	const version = asNumber(notice.v);
+	return (
+		(version === LAST_SLIP_NOTICE_VERSION ||
+			version === ROUTE_NOTICE_VERSION) &&
+		!!asText(notice.runner)
+	);
+}
+
 export function capture(input: {
 	repository: string;
 	from: string;
@@ -1432,8 +1443,7 @@ export function capture(input: {
 				);
 				for (const annotation of annotations.map(asObject)) {
 					const notice = asObject(parseJson(asText(annotation?.message) ?? ""));
-					if (notice?.v !== ROUTE_NOTICE_VERSION || !asText(notice.runner))
-						continue;
+					if (!notice || !recordsRoute(notice)) continue;
 					decisions.push({
 						runId: id,
 						attempt,
