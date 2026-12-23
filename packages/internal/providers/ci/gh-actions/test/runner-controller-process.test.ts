@@ -451,19 +451,25 @@ async function supervisedHost(
 	const stopDeadline = new Promise<void>((resolve) => {
 		deadlinePassed = resolve;
 	});
+	let stopStarted: () => void = () => undefined;
+	const waitingOnStop = new Promise<void>((resolve) => {
+		stopStarted = resolve;
+	});
 	const supervisor = createControllerSupervisor({
 		files,
 		launch: launcher.launch,
 		now: () => nowMs,
-		sleep: () => stopDeadline,
+		sleep: () => {
+			stopStarted();
+			return stopDeadline;
+		},
 	});
 	const started = new Map<number, number>();
 	async function beat(): Promise<void> {
 		// The supervisor runs beside the agent: a tick blocked on a stop
 		// deadline does not hold up the agent's polls.
 		const tick = supervisor.tick();
-		if (options.stubborn)
-			await Promise.race([tick, new Promise((done) => setImmediate(done))]);
+		if (options.stubborn) await Promise.race([tick, waitingOnStop]);
 		else await tick;
 		const child = launcher.live()[0];
 		if (!child?.pid) {

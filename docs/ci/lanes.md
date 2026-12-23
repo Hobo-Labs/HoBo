@@ -833,6 +833,9 @@ so signal V1 reports them when they are red or have not passed lately.
 
 `agent:check` selects `lint:oracles` for a change to an oracle law or to a source the laws cover.
 
+`standards:check` refuses a root check command that no lane runs unless `LOCAL_ONLY_COMMANDS` in
+`scripts/checks/unreached-commands.mts` says why it is local-only.
+
 Other local verification commands include the following.
 
 - `pnpm run verify:state-machines` for model checks and `pnpm run verify:state-machines:tlc` for differential checking.
