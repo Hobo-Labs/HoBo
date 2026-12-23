@@ -5,9 +5,10 @@ The boundary this package provides is the `hobo:training-engine` port
 
 - `pacts/training_engine_optimize.pact.json` — the port boundary pact: an
   optimize request over recorded trajectories yields a provenance-pinned
-  artifact candidate. The provider side is exercised directly by
-  `test/engine.test.ts` (the engine parses its boundary with
-  `parseOptimizeRequest` and re-parses its own output with
+  artifact candidate. `test/engine.test.ts` replays each interaction through
+  `createAxTrainingEngine` with an injected mock model and compares the
+  recorded response with the emitted candidate (the engine parses its
+  boundary with `parseOptimizeRequest` and re-parses its own output with
   `parseTrainingCandidate`, so an engine bug cannot emit an out-of-contract
   candidate).
 
