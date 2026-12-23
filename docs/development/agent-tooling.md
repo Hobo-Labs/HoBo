@@ -707,6 +707,19 @@ after a release, and pnpm applies the same wait to the other packages it resolve
   are not proposed, because the manifest is not what decides their version. Update the override or patch by
   hand. Add a package to `ignore` when you patch or override it, and remove it with the patch.
 
+Some `overrides` exist only because a parent package pins a version with a known advisory and no parent release
+fixes it. Remove one as soon as its parent allows the fixed version:
+
+| Override | Remove when |
+| --- | --- |
+| `@ai-sdk/harness-opencode>ws` | the adapter depends on `ws` 8.23.0 or later |
+| `@dagger.io/dagger>adm-zip` | the Dagger SDK depends on `adm-zip` 0.6.1 or later |
+| `@opentelemetry/otlp-transformer@0.212.0>protobufjs` | `@agentv/core` no longer brings in `otlp-transformer` 0.212 |
+| `@opentelemetry/sdk-node@0.218.0>@opentelemetry/propagator-jaeger` | the Dagger SDK uses an `sdk-node` that depends on 2.9.0 or later |
+| `@vercel/cli-config>zod` | every `@vercel` package uses a `cli-config` that depends on zod 4.6.6 or later |
+| `jaeger-client>uuid` | the Dagger SDK no longer brings in `jaeger-client` |
+| `svgo>css-select`, `svgo>css-what` | `svgo` depends on `css-select` 7 and `css-what` 8.1.0 or later |
+
 To take the newest version the existing ranges allow, name the packages and keep the seven-day wait. This
 changes only `pnpm-lock.yaml`; `--no-save` keeps the manifests as they are:
 
