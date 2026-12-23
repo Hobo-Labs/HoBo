@@ -57,6 +57,11 @@ driver — and only survivors are ranked. Ranking is lexicographic:
 9. provider maturity class
 10. stable definition id
 
+An expired candidate is refused with `EVIDENCE_STALE`. The refusal names the
+expiry and what to do: choose a product with current evidence, update to a
+release that checked this one again, or have a person re-read the definition's
+sources and record the date they read them.
+
 A cheaper or faster candidate never compensates for a failed gate. There is no
 weighted scalar score in the production path.
 
