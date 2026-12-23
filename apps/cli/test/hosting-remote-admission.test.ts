@@ -21,6 +21,7 @@ it("cannot bypass a production runtime's budget requirement through anonymous re
 	});
 	let calls = 0;
 	try {
+		mkdirSync(join(cwd, ".hobo"));
 		const command = createBrokerAwareUpCommand({
 			runtime,
 			createRemoteClient: () => {
@@ -46,6 +47,13 @@ it("cannot bypass a production runtime's budget requirement through anonymous re
 		});
 		expect(result.code).toBe("HOBO_HOSTING_AUTHORITY_REQUIRED");
 		expect(calls).toBe(0);
+		const injected = await createComposedHoboCli({
+			yardRuntime: runtime,
+			requireRealExecution: true,
+		}).run(["up", "--json"], { cwd });
+		expect(JSON.parse(injected.stdout).code).toBe(
+			"HOBO_HOSTING_AUTHORITY_REQUIRED",
+		);
 	} finally {
 		// SAFETY: this constructor creates the concrete runtime-local SQLite store.
 		(runtime.store as RuntimeLocalEventStore).close();
