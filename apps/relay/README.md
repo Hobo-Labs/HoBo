@@ -1352,3 +1352,5 @@ The relay verifies the installation, active run and repository before
 returning a label for the dependent job. This path needs no bridge offers.
 It can consume GitHub and vendor minutes. Review billing and repository
 permissions with the vendor before enabling it.
+
+The repeated-interrupt test sends its second SIGINT only after Turbo's task has recorded the first.
