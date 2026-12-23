@@ -309,7 +309,7 @@ describe("as the release workflow runs it", () => {
 			"github.event_name": "schedule",
 			"github.ref": "refs/heads/main",
 			"github.repository": "Hobo-Labs/HoBo",
-			"vars.HOBO_NPM_PUBLISH": "true",
+			"needs.release-main-train-gate.outputs.npm_publish": "true",
 		};
 		const manual: Context = {
 			...nightly,
