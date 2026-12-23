@@ -123,6 +123,19 @@ export {
 	verifyMachineAdvert,
 } from "./runner-order/machine-registry.js";
 export {
+	type JobReceipt,
+	type JobReceiptSources,
+	jobReceipt,
+	type ReceiptEstimate,
+	type ReceiptReconciliation,
+	type ReceiptReservation,
+	type ReceiptRun,
+	type ReceiptUnknown,
+	type ReceiptUsage,
+	type RunnerListPrice,
+	runnerListPrice,
+} from "./runner-order/receipt.js";
+export {
 	billedMinutes,
 	type FinishedJobSource,
 	LedgerSpendReader,

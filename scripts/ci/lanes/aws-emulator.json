@@ -43,6 +43,8 @@
     "packages/internal/data/events/corpus/golden-replay-baseline.json",
     "packages/internal/economics/dispatcher/**",
     "packages/internal/providers/cloud/aws/**",
+    "packages/internal/providers/secrets/opensesame/**",
+    "tools/service-emulators/**",
     "pnpm-lock.yaml",
     "package.json",
     "turbo.json",
