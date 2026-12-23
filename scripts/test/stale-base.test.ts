@@ -17,6 +17,10 @@ import {
 	staleBase,
 	staleReasons,
 } from "../ci/stale-base.mts";
+import {
+	REPO_SCAN_NODE_TESTS,
+	REPO_SCAN_VITEST_TESTS,
+} from "../lib/repo-scan-tests.ts";
 
 const PACKAGES = new Set([
 	"packages/internal/ci/core/package.json",
@@ -158,30 +162,45 @@ describe("stale base", () => {
 		assert.deepEqual(staleReasons(ownTest, pact), shared);
 		assert.deepEqual(staleReasons(pact, ownTest), shared);
 	});
-	it("refuses a whole-tree guard test change checked before the base changed any file", () => {
+	const scans = [...REPO_SCAN_VITEST_TESTS, ...REPO_SCAN_NODE_TESTS];
+	it("queues a whole-tree test change, which the merge group runs on the merged tree", () => {
 		const removedLiteral = delta(
 			"packages/internal/providers/ci/gh-actions/test/cli-docker-driver.test.ts",
 		);
-		const editedAllowances = delta(
-			"scripts/ci/README.md",
-			"scripts/ci/dependent-tests.mts",
-			"scripts/test/dependent-tests.test.ts",
-			"test/fixture-paths-at-root.test.ts",
-		);
-		assert.deepEqual(staleReasons(removedLiteral, editedAllowances), [
-			"the pull request changes test/fixture-paths-at-root.test.ts, which scans every tracked file, and the base changed files",
-		]);
-		assert.deepEqual(staleReasons(editedAllowances, removedLiteral), [
-			"the base changed test/fixture-paths-at-root.test.ts, which scans every tracked file",
-		]);
-		assert.deepEqual(staleReasons(delta(), editedAllowances), []);
-		assert.deepEqual(
-			staleReasons(
-				removedLiteral,
-				delta("scripts/ci/README.md", "scripts/test/dependent-tests.test.ts"),
+		const editedScans = delta("scripts/ci/README.md", ...scans);
+		assert.deepEqual(staleReasons(removedLiteral, editedScans), []);
+		assert.deepEqual(staleReasons(editedScans, removedLiteral), []);
+	});
+	it("keeps every other refusal when either side also changes whole-tree tests", () => {
+		const paths = fc.uniqueArray(
+			fc.constantFrom(
+				"apps/cli/src/index.ts",
+				"apps/cli/package.json",
+				"packages/internal/ci/core/test/support/fixture.ts",
+				"pnpm-lock.yaml",
+				"tsconfig.base.json",
+				"oxlint.config.ts",
+				"biome.json",
+				"docs/ci/lanes.md",
 			),
-			[],
 		);
+		const edits = fc.subarray(scans);
+		let refused = 0;
+		fc.assert(
+			fc.property(paths, paths, edits, edits, (base, pull, onBase, onPull) => {
+				const without = staleReasons(delta(...base), delta(...pull));
+				const reasons = staleReasons(
+					delta(...base, ...onBase),
+					delta(...pull, ...onPull),
+				);
+				if (without.length > 0) refused += 1;
+				for (const reason of without) assert.ok(reasons.includes(reason));
+				for (const reason of reasons)
+					assert.ok(without.includes(reason) || /lint rules/u.test(reason));
+			}),
+			{ seed: 1257 },
+		);
+		assert.ok(refused > 0);
 	});
 });
 
