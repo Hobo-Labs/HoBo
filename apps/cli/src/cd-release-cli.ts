@@ -1,14 +1,18 @@
 import { parseRelease, releaseId } from "@hobo/cd-core/builds";
 import {
+	isReleaseBreach,
 	isReleaseHistory,
 	isReleaseTrail,
+	isVerifiedRevision,
 	parseReleaseActionResponse,
 	RELEASE_ACTION_REASONS,
 	RELEASE_ROLLOUT_STATUSES,
 	type ReleaseActionResponse,
 	type ReleaseActionVerb,
+	type ReleaseBreach,
 	type ReleaseTrail,
 	SERVICE_FAILURES,
+	type VerifiedRevision,
 } from "@hobo/cd-core/service";
 import { type JsonValue, parseBudgetPolicyDocumentJson } from "@hobo/core";
 import {
@@ -77,7 +81,10 @@ const assignment = z
 		recovery: label.optional(),
 		assurance: label.optional(),
 		evidenceRefs: z.array(id),
+		stable: z.custom<VerifiedRevision>(isVerifiedRevision).optional(),
+		breach: z.custom<ReleaseBreach>(isReleaseBreach).optional(),
 	})
+	.refine((step) => !step.breach || step.rolloutStatus === "HEALTH_BREACH")
 	.refine(
 		(step) =>
 			!!step.operationId ||
@@ -264,6 +271,24 @@ type OperationWatch = {
 	previous?: z.infer<typeof detail>;
 	pending: boolean;
 };
+function lineageLines({ stable, breach }: z.infer<typeof assignment>) {
+	const lines = [
+		stable
+			? `Stable ${stable.version} ${stable.revision} release ${stable.releaseId}`
+			: "Stable none verified",
+	];
+	if (!breach) return lines;
+	const { previous } = breach;
+	if (!previous)
+		return [...lines, `${breach.reason} no previous healthy revision`];
+	lines.push(
+		`${breach.reason} previous healthy ${previous.version} ${previous.revision}`,
+		`hobo cd releases show ${previous.releaseId}`,
+	);
+	if (previous.restoredBy)
+		lines.push(`Restored by plan ${previous.restoredBy}`);
+	return lines;
+}
 function readResult(
 	path: string,
 	body: JsonValue,
@@ -403,6 +428,7 @@ function readResult(
 		const link = target.operationId ? ` operation ${target.operationId}` : "";
 		lines.push(
 			`Target ${target.targetId} ${target.memberKey} ${target.revision}${step}${link}`,
+			...lineageLines(target),
 		);
 	}
 	if (value.observed)
