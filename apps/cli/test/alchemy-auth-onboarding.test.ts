@@ -478,6 +478,8 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 			shared,
 			revoke: (more: { readonly "secondary-db"?: string } = {}) =>
 				cli.run(makeLoginInput({ revoke: true, home, ...more }, home)),
+			resume: () => cli.run(makeLoginInput({ resume: true, home }, home)),
+			authDb,
 			sessions: () => {
 				const db = openSqlite(authDb);
 				try {
@@ -528,12 +530,39 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		const { secondaryDbPath, ...older } = alchemyAuth;
 		writeFileSync(path, JSON.stringify({ ...profile, alchemyAuth: older }));
 
+		expect(await box.resume()).toMatchObject({ ok: true });
 		const first = await box.revoke();
 		expect(first.code).toBe("HOBO_AUTH_REVOCATION_UNCONFIRMED");
 		expect(first.message).toContain("--secondary-db");
+		const mistyped = await box.revoke({
+			"secondary-db": `${secondaryDbPath}-typo`,
+		});
+		expect(mistyped.message).toContain(`${secondaryDbPath}-typo`);
 		const second = await box.revoke({ "secondary-db": secondaryDbPath });
 		expect(second.data).toMatchObject({ revoked: true });
 		const cache = openSqlite(secondaryDbPath);
+		try {
+			expect(
+				cache
+					.prepare("SELECT value FROM hobo_better_auth_secondary_kv")
+					.all()
+					.filter((row) => String(row.value).includes('"session"')),
+			).toEqual([]);
+		} finally {
+			cache.close();
+		}
+	}, 60_000);
+
+	it("clears a session that only the cache still holds", async () => {
+		const box = await signIn("cache-only", () => ({
+			storage: "secondary-sqlite",
+		}));
+		const auth = openSqlite(box.authDb);
+		auth.exec('DELETE FROM "session"');
+		auth.close();
+		const revoked = await box.revoke();
+		expect(revoked.code).toBe("HOBO_AUTH_REVOCATION_UNCONFIRMED");
+		const cache = openSqlite(join(box.shared, "better-auth-secondary.sqlite"));
 		try {
 			expect(
 				cache

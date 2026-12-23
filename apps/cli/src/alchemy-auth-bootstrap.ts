@@ -64,6 +64,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import {
+	type EndedAuthSession,
 	findEndedAuthSession,
 	forgetEndedAuthSession,
 	recordEndedAuthSession,
@@ -394,6 +395,7 @@ function resolveSecondaryDbPath(input: {
 }
 
 interface SessionCaches {
+	readonly chosenPath: string | undefined;
 	readonly paths: readonly string[];
 	readonly unrecorded: boolean;
 }
@@ -412,12 +414,20 @@ function sessionCaches(input: {
 		join(input.hoboHome, SECONDARY_STORE),
 	].filter((path) => path !== undefined);
 	return {
+		chosenPath: input.chosenPath,
 		paths: [...new Set(paths)],
 		unrecorded:
-			input.chosenPath === undefined &&
-			named.length === 0 &&
-			input.profile?.storageKind === "secondary-sqlite",
+			input.chosenPath === undefined && lacksSecondaryPath(input.profile),
 	};
+}
+
+function lacksSecondaryPath(
+	profile: HoboAlchemyAuthProfile | undefined,
+): boolean {
+	return (
+		profile?.storageKind === "secondary-sqlite" &&
+		formerSecondaryDbPaths(profile, undefined).length === 0
+	);
 }
 
 function isAbsent(path: string): boolean {
@@ -469,29 +479,29 @@ function clearCachedSession(
 function clearSessionCaches(
 	caches: SessionCaches,
 	token: string,
-	ended: RevocationOutcome,
-): Effect.Effect<RevocationOutcome, never, RuntimeContext> {
+): Effect.Effect<
+	{ readonly cleared: boolean; readonly failed: readonly string[] },
+	never,
+	RuntimeContext
+> {
 	return Effect.gen(function* () {
 		const answers = yield* Effect.forEach(caches.paths, (path) =>
 			clearCachedSession(path, token).pipe(
 				Effect.map((answer) => ({ path, answer })),
 			),
 		);
-		const failed = answers
-			.filter(({ answer }) => answer === "failed")
-			.map(({ path }) => path);
-		if (failed.length > 0)
-			return revocationUnknown(
-				`the auth store ended the session, but it may still be cached in ${failed.join(", ")}; make each file usable or delete it`,
-			);
-		if (
-			caches.unrecorded &&
-			!answers.some(({ answer }) => answer === "cleared")
-		)
-			return revocationUnknown(
-				"the auth store ended the session, but this profile does not say where its secondary store is; pass it with --secondary-db",
-			);
-		return ended;
+		const missingChoice =
+			caches.chosenPath !== undefined && !existsSync(caches.chosenPath);
+		return {
+			cleared: answers.some(({ answer }) => answer === "cleared"),
+			failed: answers
+				.filter(
+					({ path, answer }) =>
+						answer === "failed" ||
+						(missingChoice && path === caches.chosenPath),
+				)
+				.map(({ path }) => path),
+		};
 	});
 }
 
@@ -672,23 +682,49 @@ function buildLiveDomainPorts(input: {
 										}),
 								});
 								const active = yield* lookUp;
+								const finish = (
+									ended: EndedAuthSession,
+									outcome: RevocationOutcome,
+								) =>
+									Effect.gen(function* () {
+										const { cleared, failed } = yield* clearSessionCaches(
+											input.caches,
+											token,
+										);
+										const cacheCleared = cleared || ended.cacheCleared;
+										recordEndedAuthSession(input.hoboHome, {
+											...ended,
+											cacheCleared,
+										});
+										if (failed.length > 0)
+											return revocationUnknown(
+												`the auth store ended the session, but it may still be cached in ${failed.join(", ")}; make each file usable, or delete it and keep its directory`,
+											);
+										return input.caches.unrecorded && !cacheCleared
+											? revocationUnknown(
+													"the auth store ended the session, but this profile does not say where its secondary store is; pass it with --secondary-db",
+												)
+											: outcome;
+									});
 								if (!active) {
 									const ended = findEndedAuthSession(
 										input.hoboHome,
 										handleDigest,
+										input.authDbPath,
 									);
-									return ended === undefined
-										? revocationUnknown(
-												"Better Auth names no active session for the held session cookie",
-											)
-										: yield* clearSessionCaches(
-												input.caches,
-												token,
-												alreadyGone(
-													providerIssuedId(ended.issuerSessionId),
-													"an earlier sign-out answered 200 and the auth store no longer has the session",
-												),
-											);
+									if (ended === undefined) {
+										yield* clearSessionCaches(input.caches, token);
+										return revocationUnknown(
+											"Better Auth names no active session for the held session cookie",
+										);
+									}
+									return yield* finish(
+										ended,
+										alreadyGone(
+											providerIssuedId(ended.issuerSessionId),
+											"an earlier sign-out answered 200 and the auth store no longer has the session",
+										),
+									);
 								}
 								const response = yield* Effect.tryPromise({
 									try: () =>
@@ -718,15 +754,18 @@ function buildLiveDomainPorts(input: {
 									[200],
 								);
 								if (!accessEnded(answered)) return answered;
-								recordEndedAuthSession(input.hoboHome, {
+								const ended = {
 									handleDigest,
 									issuerSessionId: active.session.id,
-								});
+									authDbPath: input.authDbPath,
+									cacheCleared: false,
+								};
+								recordEndedAuthSession(input.hoboHome, ended);
 								if (yield* lookUp)
 									return revocationUnknown(
 										"Better Auth still accepts the session after signing it out",
 									);
-								return yield* clearSessionCaches(input.caches, token, answered);
+								return yield* finish(ended, answered);
 							}).pipe(
 								Effect.scoped,
 								Effect.provide(authLayer),
@@ -746,7 +785,6 @@ function buildLiveDomainPorts(input: {
 						);
 						input.onSessionRevoked?.(handleDigest, outcome);
 						if (!accessEnded(outcome)) throw new Error(outcome.reason);
-						forgetEndedAuthSession(input.hoboHome);
 						return { revoked: true };
 					},
 					catch: (error) =>
@@ -1114,10 +1152,7 @@ export async function runHoboAlchemySetup(
 		authDbPath,
 		domainDbPath,
 		...(secondaryDbPath !== undefined ? { secondaryDbPath } : undefined),
-		formerSecondaryDbPaths: formerSecondaryDbPaths(
-			existingProfile,
-			secondaryDbPath,
-		),
+		formerSecondaryDbPaths: [],
 	};
 	upsertAlchemyAuthProfile(options.hoboHome, alchemyProfile);
 
@@ -1201,6 +1236,9 @@ export async function resumeHoboAlchemySession(
 		authDbPath,
 		profile: existingProfile,
 	});
+	const guessedSecondary =
+		options.secondaryDbPath === undefined &&
+		lacksSecondaryPath(existingProfile);
 	const domainDbPath =
 		options.domainDbPath ??
 		existingProfile?.domainDbPath ??
@@ -1399,7 +1437,9 @@ export async function resumeHoboAlchemySession(
 			allowCrossBoxReuse: resumed.sessionView.allowCrossBoxReuse,
 			authDbPath,
 			domainDbPath,
-			...(secondaryDbPath !== undefined ? { secondaryDbPath } : undefined),
+			...(secondaryDbPath !== undefined && !guessedSecondary
+				? { secondaryDbPath }
+				: undefined),
 			formerSecondaryDbPaths: formerSecondaryDbPaths(
 				existingProfile,
 				secondaryDbPath,
@@ -1597,8 +1637,10 @@ export async function revokeHoboAlchemySession(
 
 	const { outcome } = answer;
 	const revoked = accessEnded(outcome);
-	if (revoked && hashSessionCookie(cookieHeader) === answer.handleDigest)
+	if (revoked && hashSessionCookie(cookieHeader) === answer.handleDigest) {
 		await options.sessionCustody?.clearSessionCookie?.();
+		forgetEndedAuthSession(options.hoboHome, answer.handleDigest);
+	}
 
 	return {
 		revoked,
