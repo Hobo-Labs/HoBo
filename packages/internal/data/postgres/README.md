@@ -425,6 +425,15 @@ check and key constraints, indexes and data all return, and a table that did not
 exist at the snapshot is dropped. A snapshot is kept until
 `dropSchemaSnapshot(ref)`.
 
+Foreign keys between tables in `schemaTables` are recorded with their full
+definition: name, columns, `ON DELETE`/`ON UPDATE`, deferrability and whether
+they are validated. `restore` runs in one transaction. It drops those keys,
+recreates the tables and adds the recorded keys back, so a failure at any step,
+including a row that violates a key, leaves the live tables as they were. It
+refuses before it drops anything if a table outside the snapshot now references
+one inside it. A snapshot taken before keys were recorded had none, and restores
+without any.
+
 ### Native transfer: logical-copy
 
 `migration.postgres.logical-copy/v1` is the binding's one native realization:
@@ -518,7 +527,7 @@ Each is a real limit, stated so nobody over-claims fidelity.
 | `POSTGRES_CAPTURE_UNCHANGED_TOAST_REREAD` | A native `UPDATE` that leaves a large out-of-line value untouched does not log that value. The binding completes the row by re-reading it, so that one change may carry a newer row than the log position it sits at; later changes still arrive in order and the stream converges. With `REPLICA IDENTITY FULL` the value is taken from the old image instead and no re-read happens. Writes through the binding always log every column. |
 | `POSTGRES_CAPTURE_SLOT_NOT_FAILOVER_SAFE` | A slot is not carried to a standby; after a failover the subscription is lost and says so. |
 | `POSTGRES_SCHEMA_SNAPSHOT_IS_A_COPY` | A snapshot is a table copy in the same database, not a provider point-in-time restore: it costs space and time in proportion to the data. |
-| `POSTGRES_SCHEMA_SNAPSHOT_REFUSES_DEPENDENT_OBJECTS` | `snapshot()` refuses, by name, a table with foreign keys (either direction), triggers, identity or sequence-backed columns, row security, grants, partitions or inheritance, a table owned by another role, a table in a publication — none of which survive drop-and-recreate — and a dataset table, which carries the fence. It refuses rather than restoring something quietly different. |
+| `POSTGRES_SCHEMA_SNAPSHOT_REFUSES_DEPENDENT_OBJECTS` | `snapshot()` refuses, by name, a table with a foreign key to or from a table outside `schemaTables`, or with triggers, identity or sequence-backed columns, row security, grants, partitions or inheritance, a table owned by another role, a table in a publication — none of which survive drop-and-recreate — and a dataset table, which carries the fence. It refuses rather than restoring something quietly different. |
 | `POSTGRES_SCHEMA_RESTORE_RECREATES_TABLE` | A restored table is a new relation: index and key-constraint names are regenerated and its object id changes. A view that came to depend on the table fails the restore loudly. |
 | `POSTGRES_RETIRE_IS_LOGGED_AS_DELETES` | `retire` deletes rows and the write-ahead log records deletes, so a subscription still reading the dataset captures them. The copy executors drop a migration's own forward channel before retiring, so the retirement never follows the data to the new authority; a reader of someone else's sees the scope leave the store. |
 | `POSTGRES_NATIVE_COPY_WHOLE_DATASET_SAME_NAME` | `logical-copy` moves a whole dataset table into an empty table of the same schema-qualified name in another database. One tenant of a pooled table, a renamed namespace or dataset, a target that already holds rows, and the source database as its own target are refused by name. |

@@ -1109,4 +1109,196 @@ describe.skipIf(!LIVE_URL)("PostgreSQL engine binding — live", () => {
 		);
 		assert.ok(empty instanceof DataCoreError);
 	}, 60_000);
+
+	describe("a schema snapshot of tables with foreign keys", () => {
+		const open = (schemaTables: readonly string[]) => {
+			const binding = createPostgresEngine({
+				executor: harness.executor,
+				namespace: freshNamespace(),
+				ephemeral: true,
+				schemaTables,
+			});
+			opened.push(binding);
+			return { binding, port: requirePort(binding, "schema") };
+		};
+		const KEYS =
+			"SELECT k.conrelid::regclass::text AS child, k.conname AS name, pg_get_constraintdef(k.oid) AS definition, k.convalidated AS validated FROM pg_constraint k JOIN pg_namespace n ON n.oid = k.connamespace WHERE k.contype = 'f' AND n.nspname = current_schema() ORDER BY 1, 2";
+
+		test("restores parent and child with every property of the key, and the cascade still works", async () => {
+			const { port } = open(["fk_child", "fk_parent"]);
+			await port.applyPhase("expand", [
+				"CREATE TABLE fk_parent (id text PRIMARY KEY, region text NOT NULL, UNIQUE (id, region))",
+				'CREATE TABLE fk_child (id text PRIMARY KEY, "parentId" text, region text, stale text)',
+				'ALTER TABLE fk_child ADD CONSTRAINT "Child parent" FOREIGN KEY ("parentId", region) REFERENCES fk_parent (id, region) MATCH FULL ON UPDATE CASCADE ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED',
+				"INSERT INTO fk_parent VALUES ('p1', 'eu'), ('p2', 'us')",
+				"INSERT INTO fk_child VALUES ('c1', 'p1', 'eu', 'gone'), ('c2', 'p2', 'us', 'p2')",
+			]);
+			await port.applyPhase("expand", [
+				"ALTER TABLE fk_child ADD CONSTRAINT unchecked FOREIGN KEY (stale) REFERENCES fk_parent (id) ON DELETE SET NULL NOT VALID",
+			]);
+			const keys = await port.verify(KEYS);
+			assert.equal(keys.length, 2);
+			assert.match(
+				String(keys[0]?.definition),
+				/DEFERRABLE INITIALLY DEFERRED/u,
+			);
+			assert.deepEqual(
+				keys.map((key) => key.validated),
+				[true, false],
+			);
+			const snapshot = await port.snapshot();
+			await port.applyPhase("contract", [
+				'ALTER TABLE fk_child DROP CONSTRAINT "Child parent"',
+				"ALTER TABLE fk_child ADD CONSTRAINT replacement FOREIGN KEY (region) REFERENCES fk_parent (id) NOT VALID",
+				"DELETE FROM fk_parent WHERE id = 'p1'",
+			]);
+			await port.restore(snapshot);
+			assert.deepEqual(await port.verify(KEYS), keys);
+			await port.applyPhase("expand", [
+				"DELETE FROM fk_parent WHERE id = 'p1'",
+			]);
+			assert.deepEqual(
+				await port.verify("SELECT id FROM fk_child ORDER BY id"),
+				[{ id: "c2" }],
+			);
+		}, 60_000);
+
+		test("restores a self-reference and a two-table cycle", async () => {
+			const { port } = open(["fk_node", "fk_left", "fk_right"]);
+			await port.applyPhase("expand", [
+				"CREATE TABLE fk_node (id text PRIMARY KEY, up text REFERENCES fk_node (id) ON DELETE CASCADE)",
+				"INSERT INTO fk_node VALUES ('leaf', NULL), ('root', NULL)",
+				"UPDATE fk_node SET up = 'root' WHERE id = 'leaf'",
+				"CREATE TABLE fk_left (id text PRIMARY KEY, other text)",
+				"CREATE TABLE fk_right (id text PRIMARY KEY, other text REFERENCES fk_left (id))",
+				"INSERT INTO fk_left VALUES ('l', 'r')",
+				"INSERT INTO fk_right VALUES ('r', 'l')",
+				"ALTER TABLE fk_left ADD FOREIGN KEY (other) REFERENCES fk_right (id)",
+			]);
+			const keys = await port.verify(KEYS);
+			assert.equal(keys.length, 3);
+			const snapshot = await port.snapshot();
+			await port.applyPhase("contract", [
+				"DELETE FROM fk_node",
+				"UPDATE fk_left SET other = NULL",
+			]);
+			await port.restore(snapshot);
+			assert.deepEqual(await port.verify(KEYS), keys);
+			assert.deepEqual(
+				await port.verify(
+					"SELECT id, up AS other FROM fk_node UNION ALL SELECT id, other FROM fk_left UNION ALL SELECT id, other FROM fk_right ORDER BY id",
+				),
+				[
+					{ id: "l", other: "r" },
+					{ id: "leaf", other: "root" },
+					{ id: "r", other: "l" },
+					{ id: "root", other: null },
+				],
+			);
+		}, 60_000);
+
+		test("drops tables created with keys after the snapshot, whatever order they are listed in", async () => {
+			const { port } = open(["fk_parent", "fk_child"]);
+			const snapshot = await port.snapshot();
+			await port.applyPhase("expand", [
+				"CREATE TABLE fk_parent (id text PRIMARY KEY)",
+				"CREATE TABLE fk_child (id text REFERENCES fk_parent (id))",
+			]);
+			await port.restore(snapshot);
+			assert.deepEqual(
+				await port.verify(
+					"SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name LIKE 'fk_%'",
+				),
+				[],
+			);
+		}, 60_000);
+
+		test("refuses, by name, a key that crosses the edge in either direction", async () => {
+			for (const inside of ["fk_child", "fk_parent"]) {
+				const { port } = open([inside]);
+				await port.applyPhase("expand", [
+					"CREATE TABLE fk_parent (id text PRIMARY KEY)",
+					"CREATE TABLE fk_child (id text CONSTRAINT crossing REFERENCES fk_parent (id))",
+				]);
+				const refused = await rejection(() => port.snapshot());
+				assert.ok(refused instanceof DataCoreError);
+				assert.match(
+					refused.message,
+					/NO_FOREIGN_KEYS.*crossing, from fk_child to fk_parent/u,
+				);
+			}
+		}, 60_000);
+
+		test("refuses a restore, before dropping anything, once an outside table references the set", async () => {
+			const { port } = open(["fk_parent"]);
+			await port.applyPhase("expand", [
+				"CREATE TABLE fk_parent (id text PRIMARY KEY)",
+			]);
+			const snapshot = await port.snapshot();
+			await port.applyPhase("expand", [
+				"INSERT INTO fk_parent VALUES ('later')",
+				"CREATE TABLE fk_outside (id text CONSTRAINT latecomer REFERENCES fk_parent (id))",
+			]);
+			const refused = await rejection(() => port.restore(snapshot));
+			assert.ok(refused instanceof DataCoreError);
+			assert.match(refused.message, /latecomer on fk_outside/u);
+			assert.deepEqual(await port.verify("SELECT id FROM fk_parent"), [
+				{ id: "later" },
+			]);
+			assert.equal((await port.verify(KEYS)).length, 1);
+		}, 60_000);
+
+		test("a row that violates a key at re-add leaves the live tables as they were", async () => {
+			const { port } = open(["fk_child", "fk_parent"]);
+			await port.applyPhase("expand", [
+				"CREATE TABLE fk_parent (id text PRIMARY KEY)",
+				"CREATE TABLE fk_child (id text REFERENCES fk_parent (id))",
+				"INSERT INTO fk_parent VALUES ('p')",
+				"INSERT INTO fk_child VALUES ('p')",
+			]);
+			const snapshot = await port.snapshot();
+			await pool.query(`DELETE FROM "${snapshot.ref}".fk_parent`);
+			await port.applyPhase("expand", [
+				"ALTER TABLE fk_child ADD COLUMN live text DEFAULT 'kept'",
+			]);
+			const keys = await port.verify(KEYS);
+			const oid = "SELECT 'fk_child'::regclass::oid::text AS oid";
+			const before = await port.verify(oid);
+			const failed = await rejection(() => port.restore(snapshot));
+			assert.equal(sqlStateOf(failed), "23503");
+			assert.deepEqual(await port.verify(KEYS), keys);
+			assert.deepEqual(await port.verify(oid), before);
+			assert.deepEqual(await port.verify("SELECT * FROM fk_child"), [
+				{ id: "p", live: "kept" },
+			]);
+		}, 60_000);
+
+		test("restores a snapshot recorded before keys were, and refuses an unreadable record", async () => {
+			const { binding, port } = open(["fk_parent", "fk_child"]);
+			await port.applyPhase("expand", [
+				"CREATE TABLE fk_parent (id text PRIMARY KEY)",
+				"CREATE TABLE fk_child (id text)",
+			]);
+			const snapshot = await port.snapshot();
+			const record = (foreignKeys: string) =>
+				pool.query(
+					`UPDATE "${binding.namespace}".hobo_data_schema_snapshots SET tables_json = $1 WHERE snapshot_ref = $2`,
+					[
+						`[{"name":"fk_parent","present":true},{"name":"fk_child","present":true${foreignKeys}}]`,
+						snapshot.ref,
+					],
+				);
+			await port.applyPhase("expand", [
+				"ALTER TABLE fk_child ADD CONSTRAINT added FOREIGN KEY (id) REFERENCES fk_parent (id)",
+			]);
+			await record(',"foreignKeys":[{"name":"added"}]');
+			const refused = await rejection(() => port.restore(snapshot));
+			assert.ok(refused instanceof DataCoreError);
+			assert.match(refused.message, /unreadable; nothing was restored/u);
+			assert.equal((await port.verify(KEYS)).length, 1);
+			await record("");
+			await port.restore(snapshot);
+			assert.deepEqual(await port.verify(KEYS), []);
+		}, 60_000);
+	});
 });
