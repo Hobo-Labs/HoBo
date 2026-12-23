@@ -342,6 +342,7 @@ describe("job-scope", () => {
 				"packages/internal/economics/broker/test/budget-postgres.test.ts",
 				"packages/internal/economics/broker/test/fenced-budget-settlement.test.ts",
 				"packages/internal/economics/broker/test/iac-postgres.test.ts",
+				"packages/internal/economics/broker/test/tenant-quota-postgres.test.ts",
 				"packages/internal/ci/core/test/shared-budget.test.ts",
 				"packages/internal/ci/core/test/shared-budget-liability.test.ts",
 				"packages/internal/data/mongodb/test/live.test.ts",
