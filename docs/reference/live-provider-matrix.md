@@ -231,6 +231,32 @@ its environment is absent. Status is recorded here only when a lane has run.
 | Cloudflare delivery through a reconciler | Cloudflare credentials | Required by R16; not yet recorded |
 | Prometheus-backed verification | A Prometheus HTTP API endpoint | Required by R16; not yet recorded |
 
+### Native service supervisors
+
+`apps/cli/test/live-machine-supervisor.test.ts` delivers three releases to a
+disposable service through the machine installer and the host's own supervisor.
+It covers installation, promotion, restart, revoked approvals, operator
+rollback and recovery from a failed health probe. It needs no credentials or
+enrollment, and it removes the service and its files afterwards. Without a
+usable supervisor the lane fails, because a skipped run proves nothing.
+`test:live` leaves it out, since it creates a service on the host. Run it
+from a checkout after `pnpm install` and `pnpm run build -- --filter @hobo/cli`:
+
+```sh
+pnpm --filter @hobo/cli exec vitest run --config vitest.native.config.ts
+```
+
+| Host | Session it needs | Recorded native run |
+|---|---|---|
+| Linux | A systemd user manager (`systemctl --user` answers) | 2026-12-23, systemd 255 in a private mount namespace, Node.js 22 and 24 |
+| macOS | A terminal in the logged-in user's GUI session, without `sudo` | None. Not yet supported |
+| Windows | An elevated terminal, to create and delete one service | None. Not yet supported |
+
+In a Linux container that runs as root without systemd, prefix the command with
+`bash apps/cli/test/support/systemd-user-manager.sh`. It starts a systemd user
+manager in its own mount namespace and stops it when the command ends. No CI
+lane runs this check.
+
 ## Credential delivery (who holds the token)
 
 | Source | Providers | Status |

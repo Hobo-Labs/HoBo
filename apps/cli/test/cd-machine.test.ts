@@ -1,9 +1,19 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
-import { installMachine } from "../src/cd-machine.js";
+import {
+	installMachine,
+	type MachineAuthority,
+	type RecoveryDecision,
+} from "../src/cd-machine.js";
+import { machineOwner, readState } from "../src/cd-machine-files.js";
+import {
+	BUILD_HEADER,
+	stopLaunchdJob,
+	systemServices,
+} from "../src/cd-machine-service.js";
 import { openCdRuntime } from "../src/cd-runtime.js";
 
 it("promotes, reconciles and reads a real retained static application through a configured Camp", async () => {
@@ -173,4 +183,331 @@ it("checks service readiness, rolls back an unhealthy version and fences stale w
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
+});
+
+it("stops a Camp's service instead of restoring a build its grant no longer allows, then accepts the next pass", async () => {
+	const home = await mkdtemp(join(tmpdir(), "cd-revoked-"));
+	onTestFinished(() => rm(home, { recursive: true, force: true }));
+	const root = join(home, "installed");
+	await mkdir(root);
+	const camp = "east/shop";
+	const grants = join(home, "grants.json");
+	const topology = join(home, "topology.json");
+	const service = { name: "shop", port: 8010 };
+	const changes: string[] = [];
+	let failing = false;
+	let beforeChange = async () => {};
+	const spies = [
+		vi.spyOn(systemServices, "available").mockResolvedValue(true),
+		vi
+			.spyOn(systemServices, "healthy")
+			.mockImplementation(async () => !failing),
+		vi
+			.spyOn(systemServices, "change")
+			.mockImplementation(async (_name, action) => {
+				changes.push(action);
+				await beforeChange();
+				if (failing && action === "restart") throw new Error("restart failed");
+			}),
+	];
+	onTestFinished(() => {
+		for (const spy of spies) spy.mockRestore();
+	});
+	await writeFile(
+		topology,
+		JSON.stringify({
+			camps: [
+				{
+					campId: camp,
+					yardId: "east",
+					provider: "hobo-application",
+					envType: "staging",
+				},
+			],
+		}),
+	);
+	const opened = await openCdRuntime({
+		env: { HOBO_CD_APPLICATION_TARGETS: grants },
+		home,
+		cwd: home,
+		simulate: false,
+		topologyFiles: [topology],
+	});
+	if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
+	onTestFinished(() => opened.value.close());
+	const { host, cd, ctx } = opened.value;
+	const spec = {
+		schemaVersion: "hobo.application/v1" as const,
+		bindle: "shop",
+		kind: "service" as const,
+		platform: "portable" as const,
+		arch: "universal" as const,
+		entry: "app.js",
+		version: "1",
+		files: ["app.js"],
+	};
+	const entry = Buffer.from("retired");
+	await installMachine(
+		{ type: "machine", root, service },
+		{
+			app: { spec, files: new Map([["app.js", entry]]), entry },
+			owner: machineOwner(ctx.tenant, camp, "shop"),
+			build: `sha256:${"a".repeat(64)}`,
+			fence: 1n,
+			write: true,
+			signal: new AbortController().signal,
+		},
+	);
+	await writeFile(join(home, "app.json"), JSON.stringify(spec));
+	await writeFile(join(home, "app.js"), "replacement");
+	const recorded = await runCdDeploySubcommand(host, ["build", "record"], {
+		file: "app.json",
+		format: "json",
+	});
+	expect(recorded.ok, recorded.message).toBe(true);
+	const [next] = await cd.build.list({});
+	if (!next) throw new Error("No release");
+	const allow = (...allowed: string[]) =>
+		writeFile(
+			grants,
+			JSON.stringify([
+				{
+					tenant: ctx.tenant,
+					camp,
+					bindle: "shop",
+					allowed,
+					delivery: { type: "machine", root, service },
+				},
+			]),
+		);
+	await allow(next.buildId, `sha256:${"a".repeat(64)}`);
+	const promoted = await runCdDeploySubcommand(
+		host,
+		["promote", next.buildId],
+		{ camp, format: "json" },
+	);
+	expect(promoted.ok, promoted.message).toBe(true);
+	await cd.promotions.tick(ctx);
+	await cd.rollouts.tick(ctx);
+	const reconcile = async () =>
+		JSON.stringify(
+			await runCdDeploySubcommand(host, ["reconcile"], {
+				camp,
+				format: "json",
+			}),
+		);
+	const active = async () =>
+		(
+			await readState(
+				join(root, "active.json"),
+				machineOwner(ctx.tenant, camp, "shop"),
+			)
+		).active?.build;
+	changes.length = 0;
+	failing = true;
+	beforeChange = () => writeFile(grants, "[{");
+	expect(await reconcile()).toContain("BLOCKED");
+	expect(changes).toEqual(["restart"]);
+	expect(await active()).toBe(next.buildId);
+	await allow(next.buildId, `sha256:${"a".repeat(64)}`);
+	failing = false;
+	beforeChange = async () => {};
+	await reconcile();
+	expect(await active()).toBe(`sha256:${"a".repeat(64)}`);
+	changes.length = 0;
+	failing = true;
+	beforeChange = () => writeFile(grants, "[]");
+	expect(await reconcile()).toContain("BLOCKED");
+	expect(changes).toEqual(["restart", "stop"]);
+	expect(await active()).toBeUndefined();
+	failing = false;
+	beforeChange = async () => {};
+	await allow(next.buildId);
+	expect(await reconcile()).toContain("CONVERGED");
+	expect(await active()).toBe(next.buildId);
+});
+
+async function switchedMachine() {
+	const root = await mkdtemp(join(tmpdir(), "cd-switch-"));
+	onTestFinished(() => rm(root, { recursive: true, force: true }));
+	const changes: string[] = [];
+	const state = {
+		decision: "approved" as RecoveryDecision | Error,
+		revoked: "",
+		stopAt: "",
+		healthy: true,
+	};
+	const authority: MachineAuthority = {
+		current: async () => true,
+		restore: async (build) => {
+			if (build === state.revoked) return "revoked";
+			if (state.decision instanceof Error) throw state.decision;
+			return state.decision;
+		},
+		checkpoint: async (phase) => {
+			if (phase === state.stopAt) throw new Error("host stopped");
+		},
+	};
+	const entry = Buffer.from("a");
+	let fence = 1n;
+	const install = (letter: string) =>
+		installMachine(
+			{ type: "machine", root, service: { name: "shop", port: 8010 } },
+			{
+				app: {
+					spec: {
+						schemaVersion: "hobo.application/v1",
+						bindle: "shop",
+						kind: "service",
+						platform: "portable",
+						arch: "universal",
+						entry: "app.js",
+						version: "1",
+						files: ["app.js"],
+					},
+					files: new Map([["app.js", entry]]),
+					entry,
+				},
+				owner: "one",
+				build: `sha256:${letter.repeat(64)}`,
+				fence: fence++,
+				write: true,
+				signal: new AbortController().signal,
+			},
+			{
+				available: async () => true,
+				change: async (_name, action) => {
+					changes.push(action);
+				},
+				healthy: async () => state.healthy,
+			},
+			authority,
+		);
+	expect(await install("a")).toBe(true);
+	changes.length = 0;
+	return {
+		state,
+		changes,
+		install,
+		damage: () => rm(join(root, "a".repeat(64)), { recursive: true }),
+		saved: () => readState(join(root, "active.json"), "one"),
+	};
+}
+
+it("finishes an interrupted switch to a healthy build when the previous one was revoked", async () => {
+	const { state, changes, install, saved } = await switchedMachine();
+	state.stopAt = "during-health";
+	await expect(install("b")).rejects.toThrow("host stopped");
+	expect((await saved()).recovery?.build).toBe(`sha256:${"a".repeat(64)}`);
+	state.stopAt = "";
+	state.decision = "revoked";
+	expect(await install("b")).toBe(true);
+	expect(changes).toEqual(["restart"]);
+	const { active, recovery } = await saved();
+	expect(active?.build).toBe(`sha256:${"b".repeat(64)}`);
+	expect(recovery).toBeUndefined();
+});
+
+it("keeps a healthy build serving when the next one is requested after an interrupted switch", async () => {
+	const { state, changes, install, saved } = await switchedMachine();
+	state.stopAt = "during-health";
+	await expect(install("b")).rejects.toThrow("host stopped");
+	state.stopAt = "";
+	state.revoked = `sha256:${"a".repeat(64)}`;
+	expect(await install("c")).toBe(true);
+	expect(changes).toEqual(["restart", "restart"]);
+	const { active, predecessor } = await saved();
+	expect(active?.build).toBe(`sha256:${"c".repeat(64)}`);
+	expect(predecessor?.build).toBe(`sha256:${"b".repeat(64)}`);
+});
+
+it("stops an interrupted install that has no recovery approval when another build is requested", async () => {
+	const { state, changes, install, saved } = await switchedMachine();
+	state.revoked = `sha256:${"a".repeat(64)}`;
+	state.stopAt = "during-health";
+	await expect(install("b")).rejects.toThrow("host stopped");
+	expect((await saved()).recovery).toBeNull();
+	state.stopAt = "";
+	state.decision = "pending";
+	expect(await install("c")).toBe(false);
+	expect(changes).toEqual(["restart", "stop"]);
+	expect(await install("c")).toBe(true);
+});
+
+it("stops an interrupted switch to an unhealthy build when the previous one was revoked", async () => {
+	const { state, changes, install, saved } = await switchedMachine();
+	state.stopAt = "during-health";
+	await expect(install("b")).rejects.toThrow("host stopped");
+	state.stopAt = "";
+	state.decision = "revoked";
+	state.healthy = false;
+	expect(await install("b")).toBe(false);
+	expect(changes).toEqual(["restart", "stop"]);
+	expect((await saved()).active).toBeUndefined();
+});
+
+it("does not keep a revoked, damaged build as a recovery target", async () => {
+	const { state, install, damage, saved } = await switchedMachine();
+	await damage();
+	state.decision = "revoked";
+	state.stopAt = "after-switch";
+	await expect(install("b")).rejects.toThrow("host stopped");
+	expect((await saved()).recovery).toBeNull();
+	state.stopAt = "";
+	state.decision = "approved";
+	expect(await install("b")).toBe(true);
+	expect((await saved()).active?.build).toBe(`sha256:${"b".repeat(64)}`);
+});
+
+it("upgrades a healthy machine while its recovery approval cannot be read", async () => {
+	const { state, install } = await switchedMachine();
+	state.decision = new Error("offline");
+	expect(await install("b")).toBe(true);
+});
+
+it("signals each launchd process once and waits for it to exit", async () => {
+	const stop = async (states: string[], refusals = 0) => {
+		const signals: string[] = [];
+		await stopLaunchdJob(
+			"gui/501/shop",
+			async ([command = "", ...args]) => {
+				if (command !== "print") {
+					signals.push([command, ...args].join(" "));
+					if (signals.length <= refusals) throw new Error("Not signalled.");
+					return { stdout: "" };
+				}
+				const [state = "", ...rest] = states;
+				if (rest.length) states = rest;
+				return { stdout: state };
+			},
+			async () => {},
+		);
+		return signals;
+	};
+	const running = "gui/501/shop = {\n\tstate = running\n\tpid = 42\n}";
+	const stopped = "gui/501/shop = {\n\tstate = not running\n}";
+	expect(await stop([stopped])).toEqual([]);
+	const signal = "kill SIGTERM gui/501/shop";
+	const draining = Array.from({ length: 60 }, () => running);
+	expect(await stop([...draining, stopped])).toEqual([signal]);
+	const scheduled = "gui/501/shop = {\n\tstate = spawn scheduled\n}";
+	expect(await stop([scheduled, running, stopped])).toEqual([signal]);
+	expect(await stop([running, running, stopped], 1)).toEqual([signal, signal]);
+	expect(await stop([running, running.replace("42", "43"), stopped])).toEqual([
+		signal,
+		signal,
+	]);
+	await expect(stop([running])).rejects.toThrow("did not stop");
+});
+
+it("documents the build header that readiness checks read", async () => {
+	const guide = await readFile(
+		join(import.meta.dirname, "..", "CD.md"),
+		"utf8",
+	);
+	const documented = guide.match(/x-hobo-build[\w-]*/giu) ?? [];
+	expect(documented.length).toBeGreaterThan(0);
+	expect([...new Set(documented.map((name) => name.toLowerCase()))]).toEqual([
+		BUILD_HEADER,
+	]);
 });
