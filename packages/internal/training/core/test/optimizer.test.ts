@@ -2,6 +2,9 @@ import type { TrainingEnginePort } from "@hobo/core";
 import { parseOptimizeRequest, parseTrainingArtifactProgram } from "@hobo/core";
 import { isJsonString } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
+import pact from "../contracts/pacts/training-engine-optimize.pact.json" with {
+	type: "json",
+};
 import {
 	BUILTIN_TRAINING_ENGINE_ID,
 	BUILTIN_TRAINING_ENGINE_VERSION,
@@ -205,6 +208,17 @@ describe("trace capture", () => {
 });
 
 describe("port conformance", () => {
+	it.each(pact.interactions)("$description", async ({ request, response }) => {
+		const engine = createBuiltinTrainingEngine({ seed: 7 });
+		const { id, engineId, provenance, body } = await engine.optimize(
+			parseOptimizeRequest(request.body),
+		);
+		expect(body.case).toBe("artifact");
+		expect({ id, engineId, provenance, artifact: body.value }).toMatchObject(
+			response.body,
+		);
+	});
+
 	it("satisfies core's TrainingEnginePort", async () => {
 		const engine = createBuiltinTrainingEngine(CONFIG);
 		const port: TrainingEnginePort = engine;

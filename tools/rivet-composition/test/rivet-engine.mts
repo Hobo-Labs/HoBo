@@ -7,7 +7,8 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
 
-const LOWEST_ENGINE_PORT = 10_000;
+const HIGHEST_FETCH_BLOCKED_PORT = 10_080;
+export const LOWEST_ENGINE_PORT = HIGHEST_FETCH_BLOCKED_PORT + 1;
 const LINUX_DEFAULT_FIRST_EPHEMERAL_PORT = 32_768;
 const PORT_SEARCH_LIMIT = 1_000;
 const ENGINE_START_ATTEMPTS = 3;
