@@ -1,87 +1,76 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import {
-	parseRunId,
-	parseStreamName,
-	StreamerBackpressureError,
-	StreamerClosedError,
-} from "@hobo/core";
+import { parseRunId, parseSeq, parseStreamName } from "@hobo/core";
 import { describe, expect, it } from "vitest";
-
+import pact from "../contracts/streamer-port.pact.json" with { type: "json" };
 import { createLocalStreamer } from "../src/streamer/local-streamer.js";
 
-const pactPath = join(
-	dirname(fileURLToPath(import.meta.url)),
-	"..",
-	"contracts",
-	"streamer-port.pact.json",
-);
+type Recorded = (typeof pact.interactions)[number]["request"];
 
-describe("streamer-port pact", () => {
-	it("satisfies hobo-logs-cli consumer interactions against runtime-local Streamer", async () => {
-		const pact = JSON.parse(readFileSync(pactPath, "utf8"));
+const BUFFER_LIMIT = 2;
 
-		expect(pact.consumer.name).toBe("hobo-logs-cli");
-		expect(pact.provider.name).toBe("@hobo/runtime-local");
-
-		const streamer = createLocalStreamer({
-			bufferLimit: 2,
-			runIdPrefix: "run",
-		});
-		const runId = parseRunId("run:logs-follow");
-		const run = streamer.createRun({ runId });
-		const logs = run.getWritable(parseStreamName("logs"));
-		await logs.write({ line: "boot" });
-
-		const attached = streamer.getRun(runId);
-		const frames = [];
-		for await (const frame of attached.read()) {
-			frames.push(frame);
-			break;
-		}
-
-		expect(frames[0]).toMatchObject({
-			runId: "run:logs-follow",
-			seq: 1,
-			stream: "logs",
-			chunk: { line: "boot" },
-		});
-
-		const backpressureRunId = parseRunId("run:backpressure");
-		const backpressureRun = streamer.createRun({ runId: backpressureRunId });
-		const stdout = backpressureRun.getWritable(parseStreamName("stdout"));
-		backpressureRun.readable[Symbol.asyncIterator]();
-
-		await stdout.write("one");
-		await stdout.write("two");
-		try {
-			await stdout.write("overflow");
-			throw new Error("expected backpressure");
-		} catch (error) {
-			expect(error).toBeInstanceOf(StreamerBackpressureError);
-			expect((error as StreamerBackpressureError).code).toBe(
-				"STREAMER_BACKPRESSURE",
-			);
-			expect((error as StreamerBackpressureError).runId).toBe(
-				backpressureRunId,
-			);
-			expect((error as StreamerBackpressureError).bufferLimit).toBe(2);
-		}
-
-		const closedRunId = parseRunId("run:closed");
-		const closedRun = streamer.createRun({ runId: closedRunId });
-		const closedStdout = closedRun.getWritable(parseStreamName("stdout"));
-		await closedStdout.write("before");
-		streamer.teardownRun(closedRunId);
-
-		try {
-			await closedStdout.write("late");
-			throw new Error("expected closed");
-		} catch (error) {
-			expect(error).toBeInstanceOf(StreamerClosedError);
-			expect((error as StreamerClosedError).code).toBe("STREAMER_CLOSED");
-			expect((error as StreamerClosedError).runId).toBe(closedRunId);
-		}
+function startRun(path: string) {
+	const [, runId = ""] = /^\/streamer\/runs\/([^/]+)\//u.exec(path) ?? [];
+	const streamer = createLocalStreamer({
+		bufferLimit: BUFFER_LIMIT,
+		runIdPrefix: "run",
 	});
+	const id = parseRunId(runId);
+	return { streamer, id, run: streamer.createRun({ runId: id }) };
+}
+
+const PROVIDER_STATES = new Map<
+	string,
+	(started: ReturnType<typeof startRun>) => Promise<void>
+>([
+	[
+		"run:logs-follow has written one boot line to logs",
+		async ({ run }) => {
+			await run.getWritable(parseStreamName("logs")).write({ line: "boot" });
+		},
+	],
+	[
+		"run:backpressure has an attached reader with a full buffer",
+		async ({ run }) => {
+			run.readable[Symbol.asyncIterator]();
+			const stdout = run.getWritable(parseStreamName("stdout"));
+			for (let written = 0; written < BUFFER_LIMIT; written += 1)
+				await stdout.write(`chunk ${written}`);
+		},
+	],
+	[
+		"run:closed has been torn down",
+		async ({ streamer, id }) => {
+			streamer.teardownRun(id);
+		},
+	],
+]);
+
+async function answer(
+	{ streamer, id, run }: ReturnType<typeof startRun>,
+	{ body, path }: Recorded,
+) {
+	if (path.endsWith("/attach")) {
+		const reader = streamer
+			.getRun(id)
+			.read({ fromSeq: parseSeq(body.fromSeq ?? 1) });
+		for await (const frame of reader) return { frames: [frame] };
+	}
+	try {
+		await run.getWritable(parseStreamName(body.stream ?? "")).write(body.chunk);
+	} catch (error) {
+		return error;
+	}
+	return undefined;
+}
+
+describe("streamer-port pact against the runtime-local Streamer", () => {
+	it.each(pact.interactions)(
+		"$description",
+		async ({ providerState, request, response }) => {
+			const prepare = PROVIDER_STATES.get(providerState);
+			if (!prepare) throw new Error(`unknown state: ${providerState}`);
+			const started = startRun(request.path);
+			await prepare(started);
+			expect(await answer(started, request)).toMatchObject(response.body);
+		},
+	);
 });
