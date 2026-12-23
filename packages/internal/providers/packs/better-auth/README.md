@@ -32,9 +32,11 @@ infrastructure inside the adapter.
   match what Better Auth 1.7 reads and writes. Foreign keys are a separate
   list, because `SchemaIr` does not model them.
 - `sqlite-migration.ts` — the SQLite form of the same plan.
-  `readBetterAuthSqliteSchema` reads the pack-owned tables of a live store as
-  the `currentSchema` input, and refuses a store with a missing cascading
-  reference, a partial or expression index, or a nullable primary key.
+  `readBetterAuthSqliteSchema` reads the columns and indexes the pack declares
+  from a live store as the `currentSchema` input. Tables, columns and indexes
+  the host added are left alone. It refuses a store whose declared part has a
+  missing cascading reference, a partial or expression index, or a nullable
+  primary key.
   `planBetterAuthSqliteMigration` turns the relational plan into the
   expand-only plan the gated migration executor runs, with a verify query and
   recovery probe that report every missing column, unique key, index and
