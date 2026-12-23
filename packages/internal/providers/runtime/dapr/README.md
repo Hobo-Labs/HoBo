@@ -63,6 +63,9 @@ await journal.append("Cart/1", lease, {
   state transactions: on Redis, `daprd` 1.19.0 and earlier keep part of a
   transaction they refuse. Clocks decide only when a lease has expired: keep them
   synchronised, or a lease can pass on early.
+- An event is limited to 1 MiB of JSON with its `eventId`, and a lease to 24 hours.
+- For a sidecar with `DAPR_API_TOKEN`, pass a `fetch` that adds the
+  `dapr-api-token` header.
 - State encryption is untested. Do not turn on `primaryEncryptionKey` for this
   store.
 - Every process must use the same Dapr app id or a component `keyPrefix` they

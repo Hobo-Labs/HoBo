@@ -21,7 +21,7 @@ let deployment: DaprDeployment;
 
 function open() {
 	const requests: string[] = [];
-	let lost: "request" | "reply" | undefined;
+	let lost: "request" | "reply" | "body" | undefined;
 	let interrupt: (() => Promise<void>) | undefined;
 	let now = 1_000;
 	const createJournal = (campId = "prod") =>
@@ -44,7 +44,10 @@ function open() {
 					await run?.();
 				}
 				if (losing === "request") throw new Error("connection refused");
-				const response = await fetch(url, init);
+				const response = await fetch(
+					url,
+					losing === "body" ? { ...init, body: "{" } : init,
+				);
 				if (losing === "reply") throw new Error("connection reset");
 				return response;
 			},
@@ -58,7 +61,7 @@ function open() {
 		beforeNextWrite(action: () => Promise<void>) {
 			interrupt = action;
 		},
-		loseNext(part: "request" | "reply") {
+		loseNext(part: "request" | "reply" | "body") {
 			lost = part;
 		},
 		advance(ms: number) {
@@ -273,18 +276,34 @@ describe.skipIf(binaries === undefined)("the Dapr actor journal", () => {
 		});
 
 		it("reports a definite failure when the sidecar refuses the request", async () => {
-			const { key, journal } = open();
+			const { key, journal, loseNext } = open();
 			const lease = await journal.acquire(key, { holderId: "a" });
+			loseNext("body");
 			await expect(
-				journal.append(key, lease, {
-					...added("e1", 0),
-					event: { type: "added", text: "x".repeat(5 * 1024 * 1024) },
-				}),
+				journal.append(key, lease, added("e1", 0)),
 			).rejects.toMatchObject({
 				operation: "append",
 				requiresReconciliation: false,
 			});
 			await journal.append(key, lease, added("e1", 0));
+		});
+
+		it("bounds what the head has to carry", async () => {
+			const { key, journal, other } = open();
+			const lease = await journal.acquire(key, { holderId: "a" });
+			const sized = (length: number) => ({
+				...added("e1", 0),
+				event: { type: "added", text: "é".repeat(length / 2) },
+			});
+			await expect(
+				journal.append(key, lease, sized(1_048_576)),
+			).rejects.toThrow(RangeError);
+			await journal.append(key, lease, sized(1_048_000));
+			await lease.release();
+			await expect(
+				other.acquire(key, { holderId: "b".repeat(513) }),
+			).rejects.toThrow(RangeError);
+			await other.acquire(key, { holderId: "b".repeat(512) });
 		});
 
 		it("succeeds once when only the reply was lost", async () => {

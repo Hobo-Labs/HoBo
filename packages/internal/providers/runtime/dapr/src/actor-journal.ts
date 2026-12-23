@@ -125,6 +125,9 @@ const NEW_HEAD: JournalHead = {
 };
 const DEFAULT_LEASE_TTL_MS = 30_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 5_000;
+const MAX_LEASE_TTL_MS = 86_400_000;
+const MAX_EVENT_BYTES = 1_048_576;
+const MAX_HOLDER_ID_LENGTH = 512;
 const MAX_PAGE = 100;
 const JSON_HEADERS = { "content-type": "application/json" };
 
@@ -185,10 +188,9 @@ function canonicalJson(value: JsonValue): string {
 
 const LONE_SURROGATE_ESCAPE = /(?<!\\)(?:\\\\)*\\ud[89a-f]/u;
 
-function requireWellFormed<T extends JsonValue>(value: T, field: string): T {
+function requireWellFormed(value: JsonValue, field: string): void {
 	if (LONE_SURROGATE_ESCAPE.test(JSON.stringify(value)))
 		throw new TypeError(`${field} must contain well-formed Unicode`);
-	return value;
 }
 
 const wasRefused = (error: Error): boolean =>
@@ -205,6 +207,8 @@ export function createDaprActorJournal(
 		"leaseTtlMs",
 		1,
 	);
+	if (leaseTtlMs > MAX_LEASE_TTL_MS)
+		throw new RangeError(`leaseTtlMs must be at most ${MAX_LEASE_TTL_MS}`);
 	const requestTimeoutMs = requireCount(
 		options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
 		"requestTimeoutMs",
@@ -406,6 +410,13 @@ export function createDaprActorJournal(
 	): Promise<DaprRecordedEvent> {
 		if (head.latest !== undefined && head.revision === revision)
 			return head.latest;
+		return archivedAt(key, revision);
+	}
+
+	async function archivedAt(
+		key: string,
+		revision: number,
+	): Promise<DaprRecordedEvent> {
 		const stored = await readState(eventKey(key, revision));
 		if (stored === undefined)
 			throw new Error(`dapr actor journal ${key} has no event ${revision}`);
@@ -477,10 +488,18 @@ export function createDaprActorJournal(
 			(_, index) => eventKey(key, afterRevision + index + 1),
 		);
 		const byKey = await readArchived(archived);
+		const recorded = await Promise.all(
+			archived.map((name, index) => {
+				const found = byKey.get(name) ?? undefined;
+				return found === undefined
+					? archivedAt(key, afterRevision + index + 1)
+					: parseRecordedEvent(found);
+			}),
+		);
 		return {
 			revision,
 			events: [
-				...archived.map((name) => parseRecordedEvent(byKey.get(name))),
+				...recorded,
 				...(latest !== undefined && end === revision && end > afterRevision
 					? [latest]
 					: []),
@@ -507,11 +526,14 @@ export function createDaprActorJournal(
 	}
 
 	const journal: DaprActorJournal = {
-		acquire: async (key, { holderId }) =>
-			acquire(
-				key,
-				requireWellFormed(requireText(holderId, "holderId"), "holderId"),
-			),
+		async acquire(key, { holderId }) {
+			requireWellFormed(requireText(holderId, "holderId"), "holderId");
+			if (holderId.length > MAX_HOLDER_ID_LENGTH)
+				throw new RangeError(
+					`holderId must be at most ${MAX_HOLDER_ID_LENGTH} characters`,
+				);
+			return acquire(key, holderId);
+		},
 
 		async append(key, lease, input) {
 			const grantId = grants.get(lease);
@@ -519,16 +541,22 @@ export function createDaprActorJournal(
 				throw new DaprStaleFenceError(
 					`stale fence for ${key}: token ${lease.fenceToken}`,
 				);
+			const eventId = requireText(input.eventId, "eventId");
+			const event = copyFoldEvent(input.event);
+			requireWellFormed(eventId, "eventId");
+			requireWellFormed(event, "event");
+			const bytes = Buffer.byteLength(JSON.stringify({ eventId, event }));
+			if (bytes > MAX_EVENT_BYTES)
+				throw new RangeError(
+					`event is ${bytes} bytes; the limit is ${MAX_EVENT_BYTES}`,
+				);
 			return append(key, lease, grantId, {
-				eventId: requireWellFormed(
-					requireText(input.eventId, "eventId"),
-					"eventId",
-				),
+				eventId,
+				event,
 				expectedRevision: requireCount(
 					input.expectedRevision,
 					"expectedRevision",
 				),
-				event: requireWellFormed(copyFoldEvent(input.event), "event"),
 			});
 		},
 
