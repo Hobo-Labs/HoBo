@@ -4,6 +4,7 @@ export type ApplicationText = string
 export type ApplicationTime = number
 export type ApplicationMebibyte = number
 export type ApplicationAddress = string
+export type ApplicationIdentifier = string
 export type OperationName = string
 
 export interface CueDefinitions {
@@ -12,6 +13,7 @@ ApplicationTime?: ApplicationTime
 ApplicationMebibyte?: ApplicationMebibyte
 ApplicationAddress?: ApplicationAddress
 ApplicationGuide?: ApplicationGuide
+ApplicationIdentifier?: ApplicationIdentifier
 ApplicationScope?: ApplicationScope
 ApplicationService?: ApplicationService
 ApplicationCapacity?: ApplicationCapacity
@@ -37,10 +39,10 @@ label: ApplicationText
 url: ApplicationAddress
 }
 export interface ApplicationScope {
-environment: OperationName
-project: OperationName
-resource: OperationName
-tenant: OperationName
+environment: ApplicationIdentifier
+project: ApplicationIdentifier
+resource: ApplicationIdentifier
+tenant: ApplicationIdentifier
 }
 export interface ApplicationService {
 /**
@@ -71,7 +73,7 @@ address?: ApplicationAddress
 backupVerifiedAtMs?: ApplicationTime
 cpuPercent?: number
 disk?: ApplicationCapacity
-evidenceRef: OperationName
+evidenceRef: ApplicationIdentifier
 /**
  * @maxItems 12
  */
@@ -88,7 +90,7 @@ name: ApplicationText
 observedAtMs: ApplicationTime
 ownerAccess: ("confirmed" | "not-applicable" | "unknown")
 reachability: ("reachable" | "unexpected-response" | "unreachable" | "unknown")
-revision: OperationName
+revision: ApplicationIdentifier
 scope: ApplicationScope
 /**
  * @maxItems 64

@@ -6,7 +6,7 @@ import {
 	queueRedeliveryDelaySeconds,
 	redeliverRefusedWakeup,
 } from "../src/queue-forwarding.js";
-import { parseRelayQueueMessage } from "../src/relay-queue.js";
+import { isRepairTick, parseRelayQueueMessage } from "../src/relay-queue.js";
 import { StoreUnavailable } from "../src/store-unavailable.js";
 
 const wire = (deliveryId: string) => ({
@@ -20,8 +20,7 @@ const wire = (deliveryId: string) => ({
 });
 const codec = {
 	parse: parseRelayQueueMessage,
-	isRepairTick: (message: ReturnType<typeof parseRelayQueueMessage>) =>
-		message.kind === "repair",
+	isRepairTick,
 	maxBodyBytes: 4096,
 };
 const origin = "https://hobo.example";

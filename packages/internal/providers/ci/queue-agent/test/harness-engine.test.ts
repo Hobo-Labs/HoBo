@@ -4,6 +4,7 @@ import {
 	createAiSdkHarnessRunner,
 	createHarnessEngine,
 	parseHarnessAnswer,
+	withDestroyed,
 } from "../src/harness-engine.js";
 
 const request: EngineRequest = {
@@ -122,6 +123,32 @@ describe("harness engine", () => {
 			await expect(engine.resolve(request)).rejects.toThrow();
 		},
 	);
+	it.each([
+		["the session never starts", ["sandbox"], "start"],
+		["the run fails", ["session", "sandbox"], "run"],
+		["the session cleanup fails", ["session", "sandbox"], "cleanup"],
+	])("destroys the sandbox when %s", async (_, destroyed, failing) => {
+		const calls: string[] = [];
+		const resource = (name: string, fails: boolean) => ({
+			async destroy() {
+				calls.push(name);
+				if (fails) throw new Error("stuck");
+			},
+		});
+		const run = withDestroyed(resource("sandbox", false), async () => {
+			if (failing === "start") throw new Error("start");
+			return withDestroyed(
+				resource("session", failing === "cleanup"),
+				async () => {
+					if (failing === "run") throw new Error("run");
+					return "answer";
+				},
+			);
+		});
+		await expect(run).rejects.toThrow(failing);
+		expect(calls).toEqual(destroyed);
+	});
+
 	it("does not run cancelled work or accept a late answer", async () => {
 		const controller = new AbortController();
 		let calls = 0;

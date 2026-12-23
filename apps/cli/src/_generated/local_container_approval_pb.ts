@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file local_container_approval.proto.
  */
 export const file_local_container_approval: GenFile = /*@__PURE__*/
-  fileDesc("Ch5sb2NhbF9jb250YWluZXJfYXBwcm92YWwucHJvdG8SFGhvYm8ubG9jYWxjb250YWluZXJzIjMKE0xvY2FsQ29udGFpbmVyQXNzZXQSDAoEcGF0aBgBIAEoCRIOCgZzaGEyNTYYAiABKAkinAUKFkxvY2FsQ29udGFpbmVyQXBwcm92YWwSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSEwoLcHJvamVjdF9kaXIYAiABKAkSFgoOY29tcG9zZV9zaGEyNTYYAyABKAkSSAoGaW1hZ2VzGAQgAygLMjguaG9iby5sb2NhbGNvbnRhaW5lcnMuTG9jYWxDb250YWluZXJBcHByb3ZhbC5JbWFnZXNFbnRyeRJICgZhc3NldHMYBSADKAsyOC5ob2JvLmxvY2FsY29udGFpbmVycy5Mb2NhbENvbnRhaW5lckFwcHJvdmFsLkFzc2V0c0VudHJ5EkYKBWZpbGVzGAYgAygLMjcuaG9iby5sb2NhbGNvbnRhaW5lcnMuTG9jYWxDb250YWluZXJBcHByb3ZhbC5GaWxlc0VudHJ5EhsKDnNvY2tldF9zZXJ2aWNlGAcgASgJSACIAQESSgoHc2VjcmV0cxgIIAMoCzI5LmhvYm8ubG9jYWxjb250YWluZXJzLkxvY2FsQ29udGFpbmVyQXBwcm92YWwuU2VjcmV0c0VudHJ5Gi0KC0ltYWdlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaWAoLQXNzZXRzRW50cnkSCwoDa2V5GAEgASgJEjgKBXZhbHVlGAIgASgLMikuaG9iby5sb2NhbGNvbnRhaW5lcnMuTG9jYWxDb250YWluZXJBc3NldDoCOAEaLAoKRmlsZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGi4KDFNlY3JldHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBQhEKD19zb2NrZXRfc2VydmljZWIGcHJvdG8z");
+  fileDesc("Ch5sb2NhbF9jb250YWluZXJfYXBwcm92YWwucHJvdG8SFGhvYm8ubG9jYWxjb250YWluZXJzIjMKE0xvY2FsQ29udGFpbmVyQXNzZXQSDAoEcGF0aBgBIAEoCRIOCgZzaGEyNTYYAiABKAkiTwoZTG9jYWxDb250YWluZXJEZXN0aW5hdGlvbhIZChFtaW5fZnJlZV9kaXNrX21pYhgBIAEoDRIXCg9hZG9wdGVkX3ZvbHVtZXMYAiADKAki9wUKFkxvY2FsQ29udGFpbmVyQXBwcm92YWwSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSEwoLcHJvamVjdF9kaXIYAiABKAkSFgoOY29tcG9zZV9zaGEyNTYYAyABKAkSSAoGaW1hZ2VzGAQgAygLMjguaG9iby5sb2NhbGNvbnRhaW5lcnMuTG9jYWxDb250YWluZXJBcHByb3ZhbC5JbWFnZXNFbnRyeRJICgZhc3NldHMYBSADKAsyOC5ob2JvLmxvY2FsY29udGFpbmVycy5Mb2NhbENvbnRhaW5lckFwcHJvdmFsLkFzc2V0c0VudHJ5EkYKBWZpbGVzGAYgAygLMjcuaG9iby5sb2NhbGNvbnRhaW5lcnMuTG9jYWxDb250YWluZXJBcHByb3ZhbC5GaWxlc0VudHJ5EhsKDnNvY2tldF9zZXJ2aWNlGAcgASgJSACIAQESSgoHc2VjcmV0cxgIIAMoCzI5LmhvYm8ubG9jYWxjb250YWluZXJzLkxvY2FsQ29udGFpbmVyQXBwcm92YWwuU2VjcmV0c0VudHJ5EkkKC2Rlc3RpbmF0aW9uGAogASgLMi8uaG9iby5sb2NhbGNvbnRhaW5lcnMuTG9jYWxDb250YWluZXJEZXN0aW5hdGlvbkgBiAEBGi0KC0ltYWdlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaWAoLQXNzZXRzRW50cnkSCwoDa2V5GAEgASgJEjgKBXZhbHVlGAIgASgLMikuaG9iby5sb2NhbGNvbnRhaW5lcnMuTG9jYWxDb250YWluZXJBc3NldDoCOAEaLAoKRmlsZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGi4KDFNlY3JldHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBQhEKD19zb2NrZXRfc2VydmljZUIOCgxfZGVzdGluYXRpb25iBnByb3RvMw");
 
 /**
  * @generated from message hobo.localcontainers.LocalContainerAsset
@@ -33,6 +33,28 @@ export type LocalContainerAsset = Message<"hobo.localcontainers.LocalContainerAs
  */
 export const LocalContainerAssetSchema: GenMessage<LocalContainerAsset> = /*@__PURE__*/
   messageDesc(file_local_container_approval, 0);
+
+/**
+ * @generated from message hobo.localcontainers.LocalContainerDestination
+ */
+export type LocalContainerDestination = Message<"hobo.localcontainers.LocalContainerDestination"> & {
+  /**
+   * @generated from field: uint32 min_free_disk_mib = 1;
+   */
+  minFreeDiskMib: number;
+
+  /**
+   * @generated from field: repeated string adopted_volumes = 2;
+   */
+  adoptedVolumes: string[];
+};
+
+/**
+ * Describes the message hobo.localcontainers.LocalContainerDestination.
+ * Use `create(LocalContainerDestinationSchema)` to create a new message.
+ */
+export const LocalContainerDestinationSchema: GenMessage<LocalContainerDestination> = /*@__PURE__*/
+  messageDesc(file_local_container_approval, 1);
 
 /**
  * @generated from message hobo.localcontainers.LocalContainerApproval
@@ -77,6 +99,11 @@ export type LocalContainerApproval = Message<"hobo.localcontainers.LocalContaine
    * @generated from field: map<string, string> secrets = 8;
    */
   secrets: { [key: string]: string };
+
+  /**
+   * @generated from field: optional hobo.localcontainers.LocalContainerDestination destination = 10;
+   */
+  destination?: LocalContainerDestination | undefined;
 };
 
 /**
@@ -84,5 +111,5 @@ export type LocalContainerApproval = Message<"hobo.localcontainers.LocalContaine
  * Use `create(LocalContainerApprovalSchema)` to create a new message.
  */
 export const LocalContainerApprovalSchema: GenMessage<LocalContainerApproval> = /*@__PURE__*/
-  messageDesc(file_local_container_approval, 1);
+  messageDesc(file_local_container_approval, 2);
 
