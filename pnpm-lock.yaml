@@ -5890,6 +5890,10 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@cedar-policy/cedar-wasm':
+        specifier: 4.15.0
+        version: 4.15.0
 
   packages/internal/providers/policy/opa:
     dependencies:
