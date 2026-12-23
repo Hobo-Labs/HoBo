@@ -73,6 +73,7 @@ export type CdPassReport = Readonly<{
 	journal: CdJournalPass;
 	skipped: boolean;
 	skipReason?: string;
+	escalations?: "failed";
 }>;
 
 export type CdHost = CdOperatorHost &
@@ -394,19 +395,24 @@ export async function composeCdHost(
 
 	async function advanceEscalations(signal: AbortSignal): Promise<boolean> {
 		if (runtime.escalations === undefined) return true;
-		try {
-			await runtime.escalations.tick({
-				...runtime.ctx,
-				principal: servicePrincipal,
-				signal: AbortSignal.any([
-					signal,
-					AbortSignal.timeout(ESCALATION_PASS_MS),
-				]),
-			});
-			return true;
-		} catch {
-			return false;
-		}
+		const bounded = AbortSignal.any([
+			signal,
+			AbortSignal.timeout(
+				Math.min(ESCALATION_PASS_MS, Math.ceil(passDeadlineMs / 2)),
+			),
+		]);
+		const ticked = runtime.escalations
+			.tick({ ...runtime.ctx, principal: servicePrincipal, signal: bounded })
+			.then(
+				() => true,
+				() => false,
+			);
+		const expired = new Promise<boolean>((resolve) => {
+			if (bounded.aborted) resolve(false);
+			else
+				bounded.addEventListener("abort", () => resolve(false), { once: true });
+		});
+		return Promise.race([ticked, expired]);
 	}
 
 	async function runPass(
@@ -495,6 +501,7 @@ export async function composeCdHost(
 				reconciled: Object.freeze(reconciled),
 				journal,
 				skipped: false,
+				...(escalated ? undefined : { escalations: "failed" as const }),
 			});
 		} finally {
 			await releaseFleetPass(fleet.lease);
