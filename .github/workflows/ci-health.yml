@@ -52,11 +52,13 @@ jobs:
             scripts/ci/manual-lanes.mts
             scripts/ci/signal-issues.mts
             scripts/ci/ci-lanes.mts
+            scripts/ci/outside-network.mts
             scripts/ci/affected-lanes.mts
             scripts/ci/locked-dependencies.mts
             scripts/ci/job-scope.mts
             scripts/lib/manual-verification-tests.mts
             scripts/lib/read-stdin.mts
+            scripts/lib/vitest-slow-test-reporter.ts
             scripts/lib/root-imports.mts
             scripts/lib/workspace-packages.mts
             .hobo/ci.json

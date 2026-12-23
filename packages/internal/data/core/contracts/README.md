@@ -18,7 +18,7 @@ one it skips and names the reason. In CI:
 - The `Live Valkey over RESP` job supplies Valkey for the `data/kv` rows, and
   fails if one of those tests is skipped.
 - `data/eventstore-postgres` starts its own PostgreSQL container in the ordinary
-  workspace tests. No check fails if that container is missing.
+  workspace tests, and fails if no server is available.
 
 | Pact | Provider side in the test | Test |
 | --- | --- | --- |

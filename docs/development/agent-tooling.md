@@ -732,6 +732,7 @@ fixes it. Remove one as soon as its parent allows the fixed version:
 | `@vercel/cli-config>zod` | every `@vercel` package uses a `cli-config` that depends on zod 4.6.6 or later |
 | `@bytecodealliance/jco-std>minimatch` | `jco-std` 0.12.3 or later is installed |
 | `@earendil-works/pi-coding-agent>minimatch`, `@earendil-works/pi-coding-agent>semver` | the coding agent depends on `minimatch` 11.0.10 and `semver` 7.8.6 or later |
+| `@opencode/util>cross-spawn` | `@ai-sdk/harness-opencode` 2.0.11 or later is installed |
 | `@opentelemetry/core@2.5.1`, `@opentelemetry/core@2.7.1` | `@agentv/core` and the Dagger SDK use OpenTelemetry 2.8.0 or later |
 | `@vercel/queue>minimatch` | `@vercel/queue` depends on `minimatch` 11.0.10 or later |
 | `firecrawl>axios` | `firecrawl` 4.61.0 or later is installed |

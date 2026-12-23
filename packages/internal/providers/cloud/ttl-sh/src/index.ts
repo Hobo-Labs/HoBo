@@ -43,6 +43,7 @@ export {
 	type TtlShErrorCode,
 	type TtlShErrorDetail,
 	type TtlShErrorOptions,
+	type TtlShLeaseReading,
 	TtlShProviderError,
 	ttlShErrorForStatus,
 } from "./errors.js";
