@@ -6,6 +6,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -19,6 +20,7 @@ import {
 	type ReadRootFile,
 } from "./affected-lanes.mts";
 import { diskTree, reach, type Tree } from "./job-scope.mts";
+import { networkProbeOption, undeclaredCalls } from "./outside-network.mts";
 
 export type LaneNeeds = Readonly<{
 	install: boolean;
@@ -43,6 +45,7 @@ export type Lane = Readonly<{
 	from: string | readonly string[];
 	events: readonly string[];
 	verdict: LaneVerdict | undefined;
+	downloads: readonly string[];
 	paths: readonly string[] | undefined;
 	turbo: boolean;
 	shards: number | undefined;
@@ -157,6 +160,7 @@ type RawLane = Readonly<{
 	from?: Json;
 	events?: Json;
 	verdict?: Json;
+	downloads?: Json;
 	paths?: Json;
 	turbo?: Json;
 	shards?: Json;
@@ -249,6 +253,7 @@ export function parseLane(text: string, file: string): Lane {
 		from: strings(raw.from) ?? String(raw.from ?? ""),
 		events,
 		verdict,
+		downloads: strings(raw.downloads) ?? [],
 		paths: strings(raw.paths),
 		turbo: raw.turbo === true,
 		shards,
@@ -1017,8 +1022,15 @@ function runOne(
 		join(dir, `${laneId}.json`),
 	);
 	const log = join(root, `${slug}.log`);
+	const networkLog = join(tmp, "outside-network.log");
+	rmSync(networkLog, { force: true });
 	const env: NodeJS.ProcessEnv = {
 		...laneEnv(process.env, lane),
+		...(lane.verdict === "tree" && {
+			NODE_OPTIONS: [process.env.NODE_OPTIONS, networkProbeOption(networkLog)]
+				.filter(Boolean)
+				.join(" "),
+		}),
 		LANE_ID: laneId,
 		LANE_TMP: tmp,
 		JAVA_TOOL_OPTIONS: [
@@ -1060,7 +1072,11 @@ function runOne(
 		child.stderr?.on("data", (chunk: Buffer) => appendFileSync(log, chunk));
 		child.on("close", (code, signal) => {
 			clearTimeout(timer);
-			const exit = code ?? (signal ? 124 : 1);
+			const outside = undeclaredCalls(networkLog, lane.downloads);
+			const misdeclared =
+				outside.length > 0 && process.env.EVENT_NAME === "pull_request";
+			const finished = code ?? (signal ? 124 : 1);
+			const exit = finished === 0 && misdeclared ? 1 : finished;
 			const status =
 				exit === 0 ? "passed" : exit === NOT_NEEDED ? "not-needed" : "failed";
 			if (status === "passed") onPassed?.(report);
@@ -1068,6 +1084,10 @@ function runOne(
 			process.stdout.write(
 				`::group::${status === "failed" ? "❌" : status === "passed" ? "✅" : "➖"} ${lane.name} (${run}) ${Math.round((Date.now() - started) / 1000)}s\n${text}\n::endgroup::\n`,
 			);
+			if (outside.length > 0)
+				process.stdout.write(
+					`::${misdeclared ? "error" : "warning"} title=lane ${run} reached outside hosts::${outside.map(({ host, source }) => `${host} from ${source}`).join("; ")}. ${lane.id}.json declares its verdict "tree". Fake the call, declare the verdict "outside", or list the host in "downloads" when the content is checked against a pinned digest.\n`,
+				);
 			if (status === "failed")
 				process.stdout.write(
 					`::error title=lane ${run} failed::${lane.name} exited ${exit}\n`,
