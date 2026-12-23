@@ -1,4 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandRunInput } from "@hobo/commands";
@@ -425,6 +431,53 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 			expect(cachedSessions()).toHaveLength(0);
 		},
 	);
+
+	it("ends the session but reports it unconfirmed when a cache cannot be cleared", async () => {
+		const home = makeTempDir("hobo-alchemy-broken-cache-");
+		const shared = makeTempDir("hobo-alchemy-broken-cache-shared-");
+		let heldCookieHeader: string | null = null;
+		const cli = createBrokerAwareLoginCommand({
+			env: { HOBO_HOME: home },
+			alchemyAuth: () => ({
+				resolveOwnerSecret: (name: string) =>
+					name === "HOBO_AUTH_SECRET"
+						? "broken-cache-signing-secret-at-least-32-chars"
+						: undefined,
+				sessionCustody: {
+					getSessionCookie: () => heldCookieHeader,
+					putSessionCookie: (cookie: string) => {
+						heldCookieHeader = cookie;
+					},
+				},
+			}),
+		});
+		const authDb = join(shared, "auth.sqlite");
+		await cli.run(
+			makeLoginInput(
+				{
+					setup: true,
+					home,
+					workspace: "ws-broken-cache",
+					session: "sess-broken-cache",
+					email: "broken-cache@hobo.localhost",
+					box: "box-broken-cache",
+					"auth-db": authDb,
+				},
+				home,
+			),
+		);
+		const broken = join(home, "better-auth-secondary.sqlite");
+		writeFileSync(broken, "not a database".repeat(100));
+		const revoked = await cli.run(makeLoginInput({ revoke: true, home }, home));
+		expect(revoked.code).toBe("HOBO_AUTH_REVOCATION_UNCONFIRMED");
+		expect(revoked.message).toContain(broken);
+		const db = openSqlite(authDb);
+		try {
+			expect(db.prepare('SELECT id FROM "session"').all()).toEqual([]);
+		} finally {
+			db.close();
+		}
+	}, 60_000);
 
 	it("pairs an auth store only with its own secondary store", async () => {
 		const home = makeTempDir("hobo-alchemy-pair-");

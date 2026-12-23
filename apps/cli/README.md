@@ -1751,9 +1751,10 @@ tool result.
   its path, so `--resume` and `--revoke` use the store setup used. Without
   `--secondary-db` that is `better-auth-secondary.sqlite` beside the auth store, so
   give two auth stores in one directory different paths. Other users cannot read
-  it. `--revoke` also removes the session from the store recorded earlier, the one
-  beside the auth store and the one in `$HOBO_HOME`, and reports success only
-  after that.
+  it. `--revoke` also removes the session from every store the profile has used,
+  the one beside the auth store and the one in `$HOBO_HOME`. If one cannot be
+  cleared, the auth store still ends the session, but the revoke is reported as
+  unconfirmed and names the file to delete.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
 - **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer it waits while the issuer retries the sign-out up to five times, about 15 seconds, then returns the same code, keeps the cookie, and says the session may still be live. The undelivered sign-out stays on record: any later login command tries it again, and running `--revoke` again reports the new outcome. HoBo never signs out a session whose cookie does not match the revoked one; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.

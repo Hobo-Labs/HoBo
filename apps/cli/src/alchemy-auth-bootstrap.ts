@@ -19,7 +19,6 @@ import {
 import { readCheckpoint } from "@hobo/iac-alchemy/host/checkpoint";
 import { DomainDeliveries } from "@hobo/iac-alchemy/host/sqlite";
 import {
-	BetterAuthStorageError,
 	createHoboBetterAuthLayer,
 	createNodeSqliteBetterAuthDatabaseLayer,
 	createSqliteSecondaryStorageLayer,
@@ -423,34 +422,37 @@ function possibleSecondaryDbPaths(input: {
 	readonly profile: HoboAlchemyAuthProfile | undefined;
 }): readonly string[] {
 	const paths = [
-		input.profile?.secondaryDbPath,
+		...formerSecondaryDbPaths(input.profile, undefined),
 		join(dirname(input.authDbPath), SECONDARY_STORE),
 		join(input.hoboHome, SECONDARY_STORE),
 	].filter((path) => path !== undefined);
 	return [...new Set(paths)].filter((path) => existsSync(path));
 }
 
+function formerSecondaryDbPaths(
+	profile: HoboAlchemyAuthProfile | undefined,
+	current: string | undefined,
+): readonly string[] {
+	const paths = [
+		...(profile?.formerSecondaryDbPaths ?? []),
+		profile?.secondaryDbPath,
+	].filter((path) => path !== undefined);
+	return [...new Set(paths)].filter((path) => path !== current);
+}
+
 function forgetCachedSession(
 	paths: readonly string[],
 	token: string,
-): Effect.Effect<void, BetterAuthStorageError, RuntimeContext> {
-	return Effect.forEach(
-		paths,
-		(path) =>
-			Effect.gen(function* () {
-				const storage = yield* SecondaryStorage;
-				yield* storage.delete(token);
-			}).pipe(
-				Effect.provide(createSqliteSecondaryStorageLayer(path)),
-				Effect.mapError(
-					(cause) =>
-						new BetterAuthStorageError({
-							message: `cannot remove the session from ${path}`,
-							cause,
-						}),
-				),
-			),
-		{ discard: true },
+): Effect.Effect<readonly string[], never, RuntimeContext> {
+	return Effect.filter(paths, (path) =>
+		Effect.gen(function* () {
+			const storage = yield* SecondaryStorage;
+			yield* storage.delete(token);
+			return false;
+		}).pipe(
+			Effect.provide(createSqliteSecondaryStorageLayer(path)),
+			Effect.catch(() => Effect.succeed(true)),
+		),
 	);
 }
 
@@ -469,6 +471,21 @@ function buildLiveDomainPorts(input: {
 		outcome: RevocationOutcome,
 	) => void;
 }) {
+	type EndedSession = {
+		readonly token: string;
+		readonly outcome: RevocationOutcome;
+	};
+	const signedOut = new Map<SessionHandleDigest, EndedSession>();
+	const clearCaches = ({ token, outcome }: EndedSession) =>
+		forgetCachedSession(input.possibleSecondaryDbPaths, token).pipe(
+			Effect.map((uncleared) =>
+				uncleared.length === 0
+					? outcome
+					: revocationUnknown(
+							`the auth store ended the session, but it may still be cached in ${uncleared.join(", ")}; delete these files`,
+						),
+			),
+		);
 	const vaultPort = OwnerVaultPort.toLayer(
 		Effect.succeed({
 			verifyKeyLocator: ({ vaultProvider, signingKeyLocator }) =>
@@ -605,14 +622,13 @@ function buildLiveDomainPorts(input: {
 											),
 										}),
 								});
+								const ended = signedOut.get(handleDigest);
 								if (!active)
-									return revocationUnknown(
-										"Better Auth names no active session for the held session cookie",
-									);
-								yield* forgetCachedSession(
-									input.possibleSecondaryDbPaths,
-									active.session.token,
-								);
+									return ended === undefined
+										? revocationUnknown(
+												"Better Auth names no active session for the held session cookie",
+											)
+										: yield* clearCaches(ended);
 								const response = yield* Effect.tryPromise({
 									try: () =>
 										nativeAuth.handler(
@@ -635,11 +651,32 @@ function buildLiveDomainPorts(input: {
 											),
 										}),
 								});
-								return revocationFromStatus(
+								const remaining = yield* Effect.tryPromise({
+									try: () =>
+										nativeAuth.api.getSession({
+											headers: new Headers({ cookie: cookieHeader }),
+										}),
+									catch: (cause) =>
+										new IssuerSessionInvalid({
+											handleDigest,
+											reason: NonEmptyReason.make(
+												cause instanceof Error ? cause.message : String(cause),
+											),
+										}),
+								});
+								if (remaining)
+									return revocationUnknown(
+										"Better Auth still accepts the session after signing it out",
+									);
+								const outcome = revocationFromStatus(
 									providerIssuedId(active.session.id),
 									response.status,
 									[200],
 								);
+								if (!accessEnded(outcome)) return outcome;
+								const session = { token: active.session.token, outcome };
+								signedOut.set(handleDigest, session);
+								return yield* clearCaches(session);
 							}).pipe(
 								Effect.scoped,
 								Effect.provide(authLayer),
@@ -1044,6 +1081,10 @@ export async function runHoboAlchemySetup(
 		authDbPath,
 		domainDbPath,
 		...(secondaryDbPath !== undefined ? { secondaryDbPath } : undefined),
+		formerSecondaryDbPaths: formerSecondaryDbPaths(
+			existingProfile,
+			secondaryDbPath,
+		),
 	};
 	upsertAlchemyAuthProfile(options.hoboHome, alchemyProfile);
 
@@ -1110,7 +1151,11 @@ export async function resumeHoboAlchemySession(
 			DEFAULT_HOBO_AUTH_SIGNING_KEY_LOCATOR,
 	);
 	const storageKind: BetterAuthStorageKind =
-		options.storageKind ?? existingProfile?.storageKind ?? "sqlite-shared";
+		options.storageKind ??
+		(options.secondaryDbPath === undefined
+			? existingProfile?.storageKind
+			: "secondary-sqlite") ??
+		"sqlite-shared";
 	const boxId = BoxId.make(
 		options.boxId ?? existingProfile?.boxId ?? defaultBoxId(),
 	);
@@ -1124,7 +1169,6 @@ export async function resumeHoboAlchemySession(
 		authDbPath,
 		profile: existingProfile,
 	});
-	const recordedSecondary = secondaryDbPath ?? existingProfile?.secondaryDbPath;
 	const domainDbPath =
 		options.domainDbPath ??
 		existingProfile?.domainDbPath ??
@@ -1321,9 +1365,11 @@ export async function resumeHoboAlchemySession(
 			allowCrossBoxReuse: resumed.sessionView.allowCrossBoxReuse,
 			authDbPath,
 			domainDbPath,
-			...(recordedSecondary !== undefined
-				? { secondaryDbPath: recordedSecondary }
-				: undefined),
+			...(secondaryDbPath !== undefined ? { secondaryDbPath } : undefined),
+			formerSecondaryDbPaths: formerSecondaryDbPaths(
+				existingProfile,
+				secondaryDbPath,
+			),
 		});
 
 		return {
