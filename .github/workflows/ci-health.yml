@@ -53,6 +53,7 @@ jobs:
             .github/workflows/
             scripts/ci/lanes/*.json
             scripts/ci/ci-health.mts
+            scripts/ci/runner-routing.mts
             scripts/ci/manual-lanes.mts
             scripts/ci/signal-issues.mts
             scripts/ci/ci-lanes.mts
@@ -120,6 +121,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/merge-flow-metrics.mts
             scripts/ci/ci-health.mts
+            scripts/ci/runner-routing.mts
             scripts/ci/signal-issues.mts
             scripts/ci/data-models/merge_flow.cue
             scripts/lib/input-schemas.mts
@@ -171,6 +173,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/main-red.mts
             scripts/ci/ci-health.mts
+            scripts/ci/runner-routing.mts
             scripts/lib/input-schemas.mts
             /package.json
             packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
@@ -206,6 +209,7 @@ jobs:
             scripts/ci/dependency-advisories.mts
             scripts/ci/signal-issues.mts
             scripts/ci/ci-health.mts
+            scripts/ci/runner-routing.mts
             scripts/ci/data-models/dependency_advisories.cue
             scripts/lib/input-schemas.mts
             scripts/lib/pnpm-lockfile.mts
