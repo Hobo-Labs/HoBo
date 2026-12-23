@@ -114,7 +114,7 @@ export function buildPostgresContainerSpec(
 		POSTGRES_USER: ownerRole,
 		POSTGRES_DB: database,
 		POSTGRES_HOST_AUTH_METHOD: hostAuthMethod,
-		POSTGRES_INITDB_ARGS: `--auth-host=${hostAuthMethod}`,
+		POSTGRES_INITDB_ARGS: `--auth-host=${hostAuthMethod} --set=password_encryption=scram-sha-256`,
 		// Set explicitly even though it matches the image default: a future image
 		// that changes PGDATA should fail this pack's conformance rather than
 		// silently write to a directory outside the mounted volume.

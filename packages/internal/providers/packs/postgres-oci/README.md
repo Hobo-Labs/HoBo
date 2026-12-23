@@ -94,7 +94,9 @@ The image applies `POSTGRES_HOST_AUTH_METHOD` to non-loopback addresses only. It
 network namespace, such as a sidecar in the same pod, could connect as the
 superuser without a password. The spec also sets
 `POSTGRES_INITDB_ARGS=--auth-host=<hostAuthMethod>`, which makes every TCP
-connection authenticate. Connections over the Unix socket inside the container
+connection authenticate. With `md5` alone, `initdb` would also store passwords as
+MD5 hashes, so the spec adds `--set=password_encryption=scram-sha-256`: roles get
+SCRAM verifiers under either method. Connections over the Unix socket inside the container
 stay trusted; the probes and conformance cases use it.
 
 Both settings are read only when `initdb` creates the data directory. On a volume
@@ -225,7 +227,8 @@ HOBO_TEST_POSTGRES_OCI=1 pnpm exec vitest run packages/internal/providers/packs/
 ```
 
 On December 23, 2026 all seven cases passed against the pinned `linux/amd64`
-digest, and the lane removed its container and volume. The `linux/arm64` digest
+digest with `scram-sha-256` and with `md5`, and the lane removed its containers
+and volumes. The `linux/arm64` digest
 has not been run. The opt-in runner uses the pack's container spec directly and
 does not exercise Yard scheduling or hosted provider provisioning.
 

@@ -40,9 +40,11 @@ async function ready(container: string): Promise<void> {
 	);
 }
 
-it.skipIf(process.env.HOBO_TEST_POSTGRES_OCI !== "1")(
-	"runs every conformance case on the pinned container",
-	async () => {
+it
+	.skipIf(process.env.HOBO_TEST_POSTGRES_OCI !== "1")
+	.each(["scram-sha-256", "md5"])(
+	"runs every conformance case on the pinned container with %s",
+	async (hostAuthMethod) => {
 		const architecture =
 			process.arch === "arm64" ? "linux/arm64" : "linux/amd64";
 		const manifest = verifiedPostgresPack(architecture);
@@ -52,7 +54,11 @@ it.skipIf(process.env.HOBO_TEST_POSTGRES_OCI !== "1")(
 		const spec = buildPostgresContainerSpec(
 			manifest,
 			parsePackConfiguration(manifest, {
-				values: { dataVolume: "pgdata", superuserPasswordRef: SUPERUSER_REF },
+				values: {
+					dataVolume: "pgdata",
+					superuserPasswordRef: SUPERUSER_REF,
+					hostAuthMethod,
+				},
 				volumeBindings: [
 					{
 						volumeName: "pgdata",
@@ -133,6 +139,17 @@ it.skipIf(process.env.HOBO_TEST_POSTGRES_OCI !== "1")(
 				report.results.filter((result) => result.outcome !== "pass"),
 			).toEqual([]);
 			expect(report.outcome).toBe("pass");
+			expect(
+				docker(
+					"exec",
+					resource,
+					"psql",
+					"--username=postgres",
+					"--tuples-only",
+					"--no-align",
+					"--command=SELECT left(rolpassword, 13) FROM pg_authid WHERE rolname = 'postgres'",
+				).stdout.trim(),
+			).toBe("SCRAM-SHA-256");
 		} finally {
 			const removedContainer =
 				!createdContainer || docker("rm", "--force", resource).status === 0;
