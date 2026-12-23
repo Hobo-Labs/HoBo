@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -42,6 +43,9 @@ describe("the nightly S0 stage gate", () => {
 			({ id }) => id === "stage-gate-s0",
 		);
 		assert.deepEqual(lane?.events, []);
+		assert.ok(
+			steps.some(({ run }) => run === "bash scripts/ci/lanes/stage-gate-s0.sh"),
+		);
 	});
 
 	it("holds no credential beyond reading the repository", () => {
@@ -50,30 +54,52 @@ describe("the nightly S0 stage gate", () => {
 		assert.doesNotMatch(JSON.stringify(workflow), /secrets\./u);
 	});
 
-	it("builds the packages before it runs the whole gate", () => {
-		assert.ok(
-			steps.some(({ run }) => run === "bash scripts/ci/lanes/stage-gate-s0.sh"),
-		);
-		const build = script.indexOf('turbo run build --filter "./packages/**"');
-		const gate = script.indexOf("tools/stage-gate/dist/cli.js run s0 --out ");
-		assert.ok(build >= 0 && build < gate);
+	it("builds, always runs the gate, and fails when either one fails", () => {
+		const stubs = `
+pnpm() { echo "pnpm $*"; return "$BUILD_EXIT"; }
+node() { echo "node $*"; return "$GATE_EXIT"; }
+`;
+		for (const [build, gate] of [
+			[0, 0],
+			[1, 0],
+			[0, 3],
+			[1, 1],
+		] as const) {
+			const run = spawnSync("bash", ["-c", `${stubs}\n${script}`], {
+				encoding: "utf8",
+				env: {
+					PATH: process.env.PATH ?? "",
+					BUILD_EXIT: String(build),
+					GATE_EXIT: String(gate),
+				},
+			});
+			const [first, second, ...rest] = run.stdout.trim().split("\n");
+			assert.match(first ?? "", /^pnpm exec turbo run build /u);
+			assert.match(second ?? "", /^node tools\/stage-gate\/.* run s0 --out /u);
+			assert.deepEqual(rest, []);
+			assert.equal(run.status, gate || build);
+		}
 	});
 
-	it("uploads the record the lane wrote when the gate passes or fails", () => {
+	it("uploads the record the lane wrote when the gate passes, fails or runs out of time", () => {
 		const out = /run s0 --out (\S+)/u.exec(script)?.[1];
 		assert.ok(out);
 		assert.equal(upload?.with?.path, out);
 		assert.equal(upload?.with?.["if-no-files-found"], "error");
-		for (const failed of [false, true])
+		for (const [failed, cancelled] of [
+			[false, false],
+			[true, false],
+			[false, true],
+		] as const)
 			assert.equal(
 				evaluateExpression(
 					(upload?.if ?? "").replace(/^\$\{\{|\}\}$/gu, ""),
 					() => null,
 					new Map([
-						["success", !failed],
+						["success", !failed && !cancelled],
 						["failure", failed],
 						["always", true],
-						["cancelled", false],
+						["cancelled", cancelled],
 					]),
 				),
 				true,

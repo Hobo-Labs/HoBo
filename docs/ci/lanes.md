@@ -834,7 +834,8 @@ so signal V1 reports them when they are red or have not passed lately.
 
 [`stage-gate-s0.yml`](../../.github/workflows/stage-gate-s0.yml) runs the whole S0 gate of
 [`@hobo/stage-gate`](../../tools/stage-gate/README.md) every day at 05:23 UTC and on dispatch, from a clean checkout with
-no Turbo cache. It uploads the `StageGateRecord` whether the gate passes or fails and keeps it for 90 days. It is not a
+no Turbo cache. It uploads the `StageGateRecord` whether the gate passes or fails and keeps it for 90 days. A package
+that does not build fails the run and still leaves a record, unless the gate itself cannot build. It is not a
 pull request lane: `artifact-trust` runs the gate's four component checks there, and the affected checks cover the rest.
 
 `agent:check` selects `lint:oracles` for a change to an oracle law or to a source the laws cover.
