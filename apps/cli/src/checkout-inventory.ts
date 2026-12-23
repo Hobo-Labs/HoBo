@@ -79,7 +79,8 @@ function declaredVercelSettings(manifest: string): string[] {
 	const parsed = parseJsonValue(manifest);
 	return isJsonObject(parsed)
 		? Object.keys(parsed).filter(
-				(name) => name !== "crons" && /^[a-z]{1,40}$/iu.test(name),
+				(name) =>
+					!["crons", "version"].includes(name) && /^[a-z]{1,40}$/iu.test(name),
 			)
 		: [];
 }

@@ -87,13 +87,14 @@ export function keepsPlatformFiles(mounts: readonly JsonValue[]): boolean {
 	);
 }
 
-const hostPath = /^(?:[/~]|\.\.?(?:\/|$)|\$\{?[a-z_])/iu;
+const hostPath = /^(?:[/~]|\.\.?(?:\/|$))|\$\{?[a-z_]/iu;
 const systemPath =
-	/\.sock$|^\/(?:dev|proc|sys)(?:\/|$)|^\/etc\/(?:localtime|timezone)$/u;
+	/\.sock\}?$|^\/(?:dev|proc|sys)(?:\/|$)|^\/etc\/(?:localtime|timezone)$/u;
 
 function hostPathAccess(mount: JsonValue): "read" | "write" | undefined {
 	if (isJsonString(mount)) {
-		const [source = "", target, mode = ""] = mount.split(":");
+		const [source = "", target, mode = ""] =
+			mount.match(/(?:\$\{[^}]*\}|[^:])+/gu) ?? [];
 		if (
 			target === undefined ||
 			!hostPath.test(source) ||
@@ -102,7 +103,7 @@ function hostPathAccess(mount: JsonValue): "read" | "write" | undefined {
 			return undefined;
 		return mode.split(",").includes("ro") ? "read" : "write";
 	}
-	if (!isJsonObject(mount)) return undefined;
+	if (!isJsonObject(mount) || mount.type === "image") return undefined;
 	const source = isJsonString(mount.source) ? mount.source : "";
 	if (
 		(mount.type !== "bind" && !hostPath.test(source)) ||
@@ -121,7 +122,7 @@ export function readsHostPath(mounts: readonly JsonValue[]): boolean {
 }
 
 export const hostFileReason =
-	"This service reads a path on the source host, which the export does not include. It can hold a certificate, key or configuration. An owner must move it privately and replace the mount, then export and inspect again.";
+	"This service reads a path on the source host, which the export does not include. It can hold a certificate, a key, configuration or data that another service writes. An owner must move it privately and replace the mount, then export and inspect again.";
 
 export const hostPathReason =
 	"This service can write to storage that the export does not describe: a path on the source host, or a location named by a variable. An owner must stop writes, copy every host path this service mounts separately and replace each mount with a named volume, then export and inspect again.";

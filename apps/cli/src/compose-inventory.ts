@@ -514,14 +514,6 @@ export function composeInventory(
 		inventory.record(`host-folder/${name}`, "volume", "unsupported", reason);
 		inventory.require(`service/${name}`, `host-folder/${name}`);
 	}
-	for (const { id, kind, disposition } of inventory.entries()) {
-		if (kind !== "volume" || disposition !== "move-separately") continue;
-		const users = inventory
-			.entries()
-			.filter((entry) => inventory.requirements(entry.id).includes(id));
-		if (users.length > 0 && users.every((user) => user.kind === "database"))
-			inventory.record(id, kind, disposition, reasons.databaseVolume);
-	}
 	const undecided = !stated && !platform;
 	const generated = stated ? stated === "coolify" : platforms.has("coolify");
 	const settingTemplates = new Set(

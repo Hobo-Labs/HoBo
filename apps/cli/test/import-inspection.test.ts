@@ -675,6 +675,7 @@ it("orders a Vercel project after its external database", async () => {
 		expect.stringMatching(/does not use the data being moved/u),
 		expect.stringMatching(/^Writes stop .*database\/external-db\.$/u),
 		expect.stringMatching(/read-only mode: function\/search, service\/web/u),
+		expect.stringMatching(/check them by hand/u),
 		expect.stringMatching(/no job runs twice/u),
 	]);
 });
@@ -1114,9 +1115,6 @@ it("pauses the services that use the data being moved", async () => {
 		"Affected: service/cache, service/db, volume/rows.",
 	);
 	expect(assumptions).toContain("read-only mode: service/api, service/web.");
-	const reasonOf = (id: string) =>
-		data.entries.find((entry: { id: string }) => entry.id === id)?.reason;
-	expect(reasonOf("volume/rows")).toContain("You do not need both");
 });
 
 it("lists storage named by a variable and private host files", async () => {
@@ -1125,6 +1123,17 @@ it("lists storage named by a variable and private host files", async () => {
 			photos: {
 				volumes: [
 					{ type: "volume", source: "${UPLOADS}/photos", target: "/data" },
+				],
+			},
+			staged: { volumes: ["data_${STAGE}:/data"] },
+			proxy: {
+				volumes: [
+					{
+						type: "volume",
+						source: "${SOCKET:-/var/run/docker.sock}",
+						target: "/d.sock",
+					},
+					{ type: "image", source: "${ASSETS}", target: "/assets" },
 				],
 			},
 			signer: {
@@ -1141,6 +1150,7 @@ it("lists storage named by a variable and private host files", async () => {
 						target: "/etc/localtime",
 						read_only: true,
 					},
+					"${KEY:?set}:/key:ro",
 				],
 			},
 		},
@@ -1148,6 +1158,12 @@ it("lists storage named by a variable and private host files", async () => {
 	expect(inventory).toEqual({
 		"host-file/signer": "config unsupported",
 		"host-folder/photos": "volume unsupported",
+		"host-folder/staged": "volume unsupported",
+		"service/proxy": "worker unsupported",
+		"service/staged": "worker unsupported",
+		"variable/ASSETS": "variable-reference unsupported",
+		"variable/KEY": "variable-reference unsupported",
+		"variable/STAGE": "variable-reference unsupported",
 		"service/photos": "worker unsupported",
 		"service/signer": "worker unsupported",
 		"variable/UPLOADS": "variable-reference unsupported",

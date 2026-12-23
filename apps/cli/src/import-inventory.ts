@@ -27,8 +27,6 @@ export const reasons = {
 	service:
 		"Review the target runtime and verify the new service before switching traffic.",
 	volume: "Verify ownership, data size and restore before moving this volume.",
-	databaseVolume:
-		"Only a database uses this volume. Export that database with its own tools, or stop it and copy this volume. You do not need both.",
 	database:
 		"Measure data, check backup and restore, then rehearse a separate cutover.",
 	secret:
@@ -47,7 +45,9 @@ const MAX_INPUT_BYTES = 1024 * 1024;
 
 const databaseImages = new Set([
 	"cassandra",
+	"clickhouse",
 	"clickhouse-server",
+	"cockroach",
 	"couchdb",
 	"elasticsearch",
 	"influxdb",
@@ -56,8 +56,10 @@ const databaseImages = new Set([
 	"mongo",
 	"mongodb",
 	"mysql",
+	"mysql-server",
 	"neo4j",
 	"opensearch",
+	"percona",
 	"pgvector",
 	"postgis",
 	"postgres",
