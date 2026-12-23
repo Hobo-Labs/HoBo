@@ -124,6 +124,17 @@ export function gitHead(
 	})();
 }
 
+export function hasUncommittedChanges(dir: string): Promise<boolean> {
+	return new Promise((resolve) =>
+		execFile(
+			"git",
+			["status", "--porcelain", "--untracked-files=no"],
+			{ cwd: dir, env: withoutSecretEnv(process.env) },
+			(error, stdout) => resolve(error !== null || stdout.trim() !== ""),
+		),
+	);
+}
+
 /**
  * How the relay's vercel.json differs from its plan: the Bindle lowered to
  * intents (queues, and the schedule with its cadence), checked against the
@@ -168,6 +179,7 @@ export interface CiRelayUpDeps {
 	readonly head?: typeof gitHead;
 	readonly snapshot?: typeof relayCommitSnapshot;
 	readonly platformDrift?: typeof relayPlatformDrift;
+	readonly uncommitted?: typeof hasUncommittedChanges;
 	readonly env?: NodeJS.ProcessEnv;
 	readonly ownerSession?: TrustedVault;
 	readonly ownerSettings?: Parameters<
@@ -219,7 +231,7 @@ export function createCiRelayUpCommand(
 					"HOBO_CI_UP_NO_BRANCH",
 					"hobo ci up deploys the current branch, and this checkout is not on one.",
 					[
-						"Check out a local branch, or use hobo ci deploy --managed --ref <ref> --sha <full-commit>.",
+						"Check out a local branch, or use hobo ci deploy --ref <ref> --sha <full-commit> --target preview.",
 					],
 				);
 
@@ -262,6 +274,12 @@ export function createCiRelayUpCommand(
 							"Commit a vercel.json that matches the relay's Bindle, then run hobo ci up again.",
 						],
 					);
+				if (await (deps.uncommitted ?? hasUncommittedChanges)(relayDir))
+					return refused(
+						"HOBO_CI_UP_UNCOMMITTED",
+						"hobo ci up builds this checkout as the current commit, and it holds changes that are not committed.",
+						["Commit or stash the changes, then run hobo ci up again."],
+					);
 				input.emitProgress(
 					`delivering ${head.ref}@${head.sha.slice(0, 12)} to the relay's preview on Vercel`,
 				);
@@ -271,10 +289,12 @@ export function createCiRelayUpCommand(
 					sha: head.sha,
 					target: "preview",
 					team,
+					provision: true,
+					wait: true,
 				};
 				const sessionKey = projectOf(input);
 				return await (deps.deploy ?? runCiRelayDeploy)({
-					cwd: snapshot.dir,
+					cwd: relayDir,
 					values,
 					env: deps.env ?? process.env,
 					credentials,

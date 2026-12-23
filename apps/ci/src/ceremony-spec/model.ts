@@ -322,7 +322,7 @@ export const CEREMONY = {
 		event.ok === true &&
 		((event.code === "HOBO_OK" && event.status === "deployed") ||
 			(event.tool === "ci" &&
-				event.code === "HOBO_CI_MANAGED_PREVIEW" &&
+				event.code === "HOBO_CI_DEPLOYED" &&
 				event.status === "ok")),
 } as const;
 

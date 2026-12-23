@@ -23,22 +23,13 @@ import {
 // `--provision` first attaches the chosen Marketplace bindings (the cache)
 // with the Vercel CLI, idempotently (`ci-relay-provision.ts`).
 //
-// What it deliberately does not do: set a secret (a `--set` must name a field
-// the app's `config()` schema declares non-secret, and pass the name and value
-// screen in `vercel-env-policy.ts`), provision a database or a storage
-// integration, or create the project unless `--create-project` asks.
-//
 // `--dry-run` forms the plan (`VercelGitDeploymentPlan`,
 // data-models/vercel_git_deployment.proto) with the same functions the client
 // sends with, names the delivery CD would run, reads no token and opens no
 // connection.
 //
-// HONEST SCOPE: exercised against fake transports and a temporary journal
-// only. No live deployment has been made from this repository through this
-// verb.
 
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -49,9 +40,12 @@ import {
 	VercelApiError,
 	VercelEnvRefusal,
 	type VercelFetch,
+	type VercelPlannedRequest,
 	VercelProductionDeploymentMissingError,
 	VercelPromotionUnconfirmedError,
 	VercelTransportError,
+	vercelEnvCreateRequest,
+	vercelEnvListRequest,
 } from "@hobo/cloud-vercel/deployment-client";
 import {
 	refusedEnvKeyReason,
@@ -63,7 +57,6 @@ import {
 	compileProjectManifest,
 	loadBindleDefinition,
 } from "@hobo/commands";
-import type { IacOutputs, IacProgram } from "@hobo/control-plane";
 import {
 	BUNDLED_SECRET_STORE_BINDING_FILE,
 	type ParsedSecretStoreBinding,
@@ -117,6 +110,7 @@ import {
 import {
 	commitCheckingProbe,
 	deployedPreviewSuites,
+	RELAY_PREVIEW_DEPLOYMENT_SUITE,
 	RelayDeploymentReadRefusal,
 	recordVerifiedPreviewRecords,
 	relayOrigin,
@@ -144,11 +138,6 @@ import {
 	isJsonString,
 	parseJsonObject,
 } from "./json.js";
-import {
-	createVercelDeployProvider,
-	planVercelGitDeployment,
-	type VercelDeployProviderOptions,
-} from "./vercel-deploy-provider.js";
 import {
 	checkoutHeadOf,
 	findStagedBuild,
@@ -201,13 +190,10 @@ export const CI_DEPLOY_OPTIONS = [
 	"target",
 	"team",
 	"set",
-	"root-directory",
-	"create-project",
 	"provision",
 	"wait",
 	"dry-run",
 	"deadline",
-	"build",
 ] as const;
 
 export { CI_DEPLOY_ONLY_OPTIONS } from "./ci-deploy-options.js";
@@ -266,13 +252,13 @@ export const RELAY_VERIFY_PATHS = Object.freeze({
 	production: Object.freeze(["/healthz", "/readyz"]),
 } as const);
 
+const GIT_REF = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,249}$/u;
+const GIT_SHA = /^[0-9a-f]{40}$/u;
+
 const HTTPS_ORIGIN = /^https:\/\/[^/?#\s]+\/?$/u;
 
 const ISO_TIME =
 	/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/u;
-
-// A directory of the repository: relative, and never above it.
-const ROOT_DIRECTORY = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,255}$/u;
 
 function usage(message: string): CommandResult {
 	return { ok: false, status: "usage", code: "HOBO_CLI_USAGE", message };
@@ -363,7 +349,7 @@ function describePlan(plan: VercelGitDeploymentPlan): string {
 	const commit =
 		source === undefined
 			? ""
-			: `${source.org}/${source.repo}@${source.ref}${source.sha ? ` (${source.sha})` : ""}`;
+			: `${source.org}/${source.repo}@${source.ref} (${source.sha})`;
 	const placement = plan.placement;
 	const lines = [
 		`Deploy ${plan.bindle} (${plan.resources.map((resource) => `${resource.kind} ${resource.name}`).join(", ")})`,
@@ -374,11 +360,9 @@ function describePlan(plan: VercelGitDeploymentPlan): string {
 			: []),
 		`  to Vercel project ${plan.project}, scope ${plan.scope}, target ${plan.target}`,
 		`  from github ${commit}`,
-		plan.createMissingProject
-			? "  creating the project if Vercel has none by that name"
-			: "  into a project that must already exist (pass --create-project to create it)",
+		"  into a project that must already exist",
 		plan.settings.length > 0
-			? `Settings set for ${plan.target} first (non-secret): ${plan.settings.map((setting) => `${setting.key}=${setting.value}`).join(" ")}`
+			? `Settings set for production first (non-secret): ${plan.settings.map((setting) => `${setting.key}=${setting.value}`).join(" ")}`
 			: "Settings: none set",
 		plan.operatorSecrets.length > 0
 			? `Not set by this command (the operator or a storage integration holds them): ${plan.operatorSecrets.join(", ")}`
@@ -414,6 +398,7 @@ function describeDelivery(
 	yard: Yard,
 	target: "preview" | "production",
 	commit: string,
+	verifiedBy: string,
 ): string {
 	return [
 		"Delivered by @hobo/cd-core (deploy/delivery.ts):",
@@ -422,29 +407,14 @@ function describeDelivery(
 		...(target === "production"
 			? ["  only if preview qualified the same Freight (the same commit)"]
 			: []),
-		"  a conductor reconciler realizes it as the Vercel git deployment above, converged once Vercel reports READY",
-		`  --wait verifies it with probes of ${RELAY_VERIFY_PATHS[target].join(" and ")} at ${RELAY_VERIFY_ORIGIN[target]} (fail closed on no data) and qualifies it`,
+		target === "preview"
+			? "  a conductor reconciler builds that commit once and stages the build, converged once Vercel reports READY"
+			: "  a conductor reconciler points production at the build preview staged, converged once production serves it",
+		verifiedBy === RELAY_PREVIEW_DEPLOYMENT_SUITE
+			? "  --wait verifies it by its Vercel deployment record (READY, this commit) and qualifies it"
+			: `  --wait verifies it with probes of ${RELAY_VERIFY_PATHS[target].join(" and ")} at ${verifiedBy} (fail closed on no data) and qualifies it`,
 		"  in the shared CD journal (HOBO_HOME/cd, or HOBO_CD_SQLITE_PATH / HOBO_CD_POSTGRES_URL), the one hobo cd reads",
 	].join("\n");
-}
-
-// The provider and driver come from the Yard: it is the one place a provider is
-// named (ADR-0157).
-function programFor(
-	definition: BindleDefinition,
-	placement: RelayPlacement,
-	resourceId: string,
-	deploymentId: string,
-): IacProgram {
-	return {
-		programId: `${deploymentId}:${resourceId}`,
-		deploymentId,
-		resourceId,
-		provider: placement.providerId,
-		driver: placement.providerId,
-		action: "apply",
-		stackName: `${definition.name}-${resourceId}`,
-	};
 }
 
 export function relayVercelExecutable(
@@ -499,35 +469,45 @@ interface PrebuiltState {
 	promotedFrom?: string;
 }
 
-function prebuiltRequests(
-	git: ReturnType<typeof planVercelGitDeployment>["requests"],
+type PlannedRequest = Readonly<VercelPlannedRequest & { when: string }>;
+
+function deployRequests(
+	configuration: ReadonlyMap<string, string>,
 	project: string,
 	target: "preview" | "production",
 	teamId: string | undefined,
-): readonly Readonly<{
-	method: string;
-	path: string;
-	body?: unknown;
-	when: string;
-}>[] {
+): readonly PlannedRequest[] {
 	const team =
-		teamId !== undefined && teamId !== ""
-			? `teamId=${encodeURIComponent(teamId)}`
-			: "";
-	const projectRead = {
+		teamId !== undefined ? `teamId=${encodeURIComponent(teamId)}` : "";
+	const projectRead: PlannedRequest = {
 		method: "GET",
 		path: `/v9/projects/${encodeURIComponent(project)}${team ? `?${team}` : ""}`,
 		when: "always: the project's canonical id, and the deployment production serves",
 	};
-	const staged = {
+	const staged: PlannedRequest = {
 		method: "GET",
 		path: `/v6/deployments?projectId=${encodeURIComponent(project)}&limit=100&target=production${team ? `&${team}` : ""}`,
 		when: "always: the production build staged for this Freight (meta hoboFreight)",
 	};
+	const settingsRead = vercelEnvListRequest(project, teamId);
 	if (target === "preview")
 		return [
 			projectRead,
-			...git.filter((request) => !request.path.startsWith("/v13/deployments")),
+			...(configuration.size > 0
+				? [
+						{
+							...settingsRead,
+							when: "always: read what the project holds, before any write",
+						},
+					]
+				: []),
+			...[...configuration].map(([key, value]) => ({
+				...vercelEnvCreateRequest(
+					{ project, target: "production", key, value },
+					teamId,
+				),
+				when: `only if ${key} is not set for production; a plain production-only value that differs is edited instead, and one already as asked is left alone`,
+			})),
 			staged,
 		];
 	return [
@@ -546,9 +526,6 @@ function prebuiltRequests(
 	];
 }
 
-export const RELAY_PRODUCTION_NEEDS_PREBUILT =
-	"HOBO_CI_DEPLOY_PRODUCTION_NEEDS_PREBUILT";
-
 export async function runCiRelayDeploy(
 	input: CiRelayDeployInput,
 ): Promise<CommandResult> {
@@ -561,13 +538,15 @@ export async function runCiRelayDeploy(
 	const repoFlag = text("repo");
 	if (repoFlag !== undefined && !validRepository(repoFlag))
 		return usage(
-			"hobo ci deploy needs --repo <owner/name>: the GitHub repository Vercel builds.",
+			"hobo ci deploy needs --repo <owner/name>: the GitHub repository that holds the source.",
 		);
 	const ref = text("ref");
 	if (ref === undefined)
 		return usage(
 			"hobo ci deploy needs --ref <branch|tag|sha>: the git ref to deploy.",
 		);
+	if (!GIT_REF.test(ref) || ref.includes(".."))
+		return usage("--ref must be a branch, a tag or a commit sha.");
 	const deadlineFlag = text("deadline");
 	const parsedDeadlineAt =
 		deadlineFlag === undefined
@@ -609,24 +588,13 @@ export async function runCiRelayDeploy(
 		return usage(
 			"A staged production deployment requires HOBO_CI_RELAY_PUBLIC_URL to name the public HTTPS origin.",
 		);
-	const build = text("build") ?? "git";
-	if (build !== "git" && build !== "prebuilt")
+	const sha = text("sha");
+	if (sha === undefined)
 		return usage(
-			"--build is git (the default: Vercel builds from its Git integration) or prebuilt (HoBo builds once, stages, then promotes the same build).",
+			"hobo ci deploy needs --sha <commit>: HoBo builds only the checkout of the commit the Freight pins.",
 		);
-	const prebuilt = build === "prebuilt";
-	if (prebuilt && text("sha") === undefined)
-		return usage(
-			"hobo ci deploy --build prebuilt needs --sha <commit>: HoBo builds only the checkout of the commit the Freight pins.",
-		);
-	if (target === "production" && !prebuilt)
-		return refused(
-			RELAY_PRODUCTION_NEEDS_PREBUILT,
-			"hobo ci deploy --target production --build git is refused: a git build carries none of the relay's store coordinates, so production could never read its configuration and never qualifies. Deploy production with --build prebuilt --sha <commit> and the owner's store session (HoBo MCP's choose_secret_store): HoBo bundles the coordinates into the build it makes and removes them afterwards.",
-		);
-	const buildTarget: "preview" | "production" = prebuilt
-		? "production"
-		: target;
+	if (!GIT_SHA.test(sha))
+		return usage("--sha must be a full 40-character lowercase commit sha.");
 	let storeBindingText: string | undefined;
 	try {
 		storeBindingText = await readSecretStoreBindingText(input.bindingStore);
@@ -661,9 +629,8 @@ export async function runCiRelayDeploy(
 	const teamId =
 		text("team") ??
 		bitwarden?.vercelTeamId ??
-		(storeBinding?.vercelTeamId || undefined) ??
-		env.VERCEL_TEAM_ID;
-	if (teamId !== undefined && teamId !== "" && !TEAM_ID.test(teamId))
+		(storeBinding?.vercelTeamId || env.VERCEL_TEAM_ID || undefined);
+	if (teamId !== undefined && !TEAM_ID.test(teamId))
 		return usage(
 			"The Vercel team must be the canonical team id (team_ and the rest), from --team, the secret store binding or VERCEL_TEAM_ID; a slug or a name selects no team.",
 		);
@@ -711,7 +678,7 @@ export async function runCiRelayDeploy(
 			);
 		placement = resolveRelayPlacement(
 			yard,
-			buildTarget,
+			"production",
 			await loadRelayJoinedYards(
 				input.cwd,
 				yard,
@@ -728,7 +695,7 @@ export async function runCiRelayDeploy(
 	const repository = repoFlag ?? placement.repository;
 	if (repository === undefined || !validRepository(repository))
 		return usage(
-			"hobo ci deploy needs --repo <owner/name>: the GitHub repository Vercel builds (or a Yard whose properties name it).",
+			"hobo ci deploy needs --repo <owner/name>: the GitHub repository that holds the source (or a Yard whose properties name it).",
 		);
 	const [org = "", repo = ""] = repository.split("/");
 	const project = text("project") ?? placement.project;
@@ -808,74 +775,36 @@ export async function runCiRelayDeploy(
 		),
 	);
 
-	const sha = text("sha");
-	if (stagedProduction && sha === undefined)
-		return usage(
-			"A staged production deployment requires --sha naming the commit preview already qualified.",
-		);
-	const createProject = values["create-project"] === true;
-	// The Yard's root directory is saved on a project this deploy creates; an
-	// existing project keeps its own unless the command names one.
-	const rootDirectory =
-		text("root-directory") ??
-		(createProject ? placement.rootDirectory : undefined);
-	if (
-		rootDirectory !== undefined &&
-		(!ROOT_DIRECTORY.test(rootDirectory) || rootDirectory.includes(".."))
-	)
-		return usage(
-			"--root-directory is a directory of the repository, such as apps/relay.",
-		);
-	const options: Omit<VercelDeployProviderOptions, "token" | "fetch"> = {
-		projectName: project,
-		target,
-		createMissingProject: createProject,
-		...(stagedProduction ? { stageProduction: true } : undefined),
-		configuration: Object.fromEntries(configuration),
-		gitArtifact: {
-			org,
-			repo,
-			ref,
-			...(sha !== undefined ? { sha } : undefined),
-			...(rootDirectory !== undefined ? { rootDirectory } : undefined),
-		},
-		...(teamId !== undefined && teamId !== "" ? { teamId } : undefined),
-	};
-
 	const provision = values.provision === true;
 	let plan: VercelGitDeploymentPlan;
 	try {
-		const requests = planVercelGitDeployment(options);
 		plan = create(VercelGitDeploymentPlanSchema, {
 			schemaVersion: PLAN_SCHEMA_VERSION,
 			bindle: definition.name,
 			resources,
-			project: requests.project,
-			scope: requests.scope,
-			target: requests.target,
+			project,
+			scope: teamId ?? "token-default",
+			target,
 			gitSource: {
 				type: "github",
 				org,
 				repo,
 				ref,
-				sha: sha ?? "",
-				rootDirectory: rootDirectory ?? "",
+				sha,
 			},
-			createMissingProject: requests.createMissingProject,
 			settings: [...configuration].map(([key, value]) => ({ key, value })),
 			operatorSecrets: declared
 				.filter((field) => field.sensitivity === "sensitive")
 				.map((field) => field.name)
 				.sort(),
-			requests: (prebuilt
-				? prebuiltRequests(requests.requests, project, target, teamId)
-				: requests.requests
-			).map((request) => ({
-				method: request.method,
-				path: request.path,
-				body: request.body !== undefined ? JSON.stringify(request.body) : "",
-				when: request.when,
-			})),
+			requests: deployRequests(configuration, project, target, teamId).map(
+				(request) => ({
+					method: request.method,
+					path: request.path,
+					body: request.body !== undefined ? JSON.stringify(request.body) : "",
+					when: request.when,
+				}),
+			),
 			placement: {
 				yard: placement.yard,
 				camp: placement.camp,
@@ -895,13 +824,11 @@ export async function runCiRelayDeploy(
 				? planRelayProvisioning(
 						placement.attachments,
 						project,
-						buildTarget,
+						"production",
 					).map((command) => ({ args: [...command.args], when: command.when }))
 				: [],
 		});
 	} catch (error) {
-		// The client's own checks: a ref that is not a ref, a sha that is not a
-		// commit sha. Their messages are fixed text and quote no input.
 		return usage(
 			error instanceof TypeError
 				? error.message
@@ -909,12 +836,16 @@ export async function runCiRelayDeploy(
 		);
 	}
 	const planJson = toJson(VercelGitDeploymentPlanSchema, plan);
+	const verifiedBy =
+		target === "production" || protectedPreview
+			? RELAY_VERIFY_ORIGIN[target]
+			: RELAY_PREVIEW_DEPLOYMENT_SUITE;
 
 	if (values["dry-run"] === true)
 		return {
 			status: "dry-run",
 			code: "HOBO_CI_DEPLOY_PLANNED",
-			message: `Dry run: nothing was sent to Vercel, and no deploy token was read. Runtime configuration remains unverified. Run hobo can-deploy before delivery.\n${describePlan(plan)}\n${describeDelivery(relayYard, target, `${org}/${repo}@${sha ?? ref}`)}`,
+			message: `Dry run: nothing was sent to Vercel, and no deploy token was read. Runtime configuration remains unverified. Run hobo can-deploy before delivery.\n${describePlan(plan)}\n${describeDelivery(relayYard, target, `${org}/${repo}@${sha}`, verifiedBy)}`,
 			data: {
 				command: "ci deploy",
 				dryRun: true,
@@ -923,15 +854,11 @@ export async function runCiRelayDeploy(
 					pipeline: HOBO_CI_COMPONENTS.relay.pipeline,
 					node: target,
 					campId: relayCampId(relayYard, target),
-					verifiedBy: RELAY_VERIFY_ORIGIN[target],
+					verifiedBy,
 				},
 			},
 		};
 
-	if (target === "production" && sha === undefined)
-		return usage(
-			"hobo ci deploy --target production needs --sha <commit>: production takes exactly the commit preview verified, and a ref alone names no commit.",
-		);
 	const wait = values.wait === true;
 	if (
 		target === "production" &&
@@ -947,11 +874,9 @@ export async function runCiRelayDeploy(
 		"";
 	if (
 		bitwarden &&
-		(!prebuilt ||
-			!bundlesStoreBinding ||
+		(!bundlesStoreBinding ||
 			!wait ||
 			stagedProduction ||
-			createProject ||
 			teamId !== bitwarden.vercelTeamId ||
 			project !== bitwarden.vercelProjectName ||
 			bitwarden.environment !== "production" ||
@@ -969,57 +894,20 @@ export async function runCiRelayDeploy(
 				`--wait verifies ${target} with probes of ${RELAY_VERIFY_PATHS[target].join(" and ")} at ${origin}, which is not set to an https origin. Set it (apps/relay/CONFIG-SERVICE.md), or deploy without --wait (nothing is verified or qualified then).`,
 			);
 	}
-	if (target === "preview" && wait && originGiven === "" && sha === undefined)
-		return usage(
-			"hobo ci deploy --target preview --wait needs --sha <commit> when no HOBO_CI_RELAY_PREVIEW_URL is set: the deployment record must be verified against the Freight's commit.",
-		);
-	const recordVerifiedPreview =
-		target === "preview" &&
-		wait &&
-		(prebuilt || !HTTPS_ORIGIN.test(originGiven));
-	if (
-		target === "preview" &&
-		wait &&
-		sha !== undefined &&
-		HTTPS_ORIGIN.test(originGiven) &&
-		!recordVerifiedPreview &&
-		previewProbeOidcSetting === null
-	)
+	const recordVerifiedPreview = target === "preview" && wait;
+	if (recordVerifiedPreview && previewProbeOidcSetting === null)
 		return usage(
 			"HOBO_CI_RELAY_PREVIEW_PROBE_OIDC accepts only true or false.",
 		);
 
-	if (prebuilt || definition.name === HOBO_CI_COMPONENTS.relay.bindle) {
-		let production = placement;
-		if (!prebuilt) {
-			try {
-				production = resolveRelayPlacement(
-					relayYard,
-					"production",
-					await loadRelayJoinedYards(
-						input.cwd,
-						relayYard,
-						bitwarden ? "bitwardenRelayJunction" : undefined,
-					),
-				);
-			} catch {
-				return refused(
-					"HOBO_CI_RELAY_PLACEMENT_INVALID",
-					"HoBo could not verify the production Yard for this preview.",
-				);
-			}
-		}
-		const blocked = await relayPreflight({
-			placement: prebuilt
-				? { ...placement, settings: configuration }
-				: production,
-			text: storeBindingText,
-			store: input.bindingStore,
-			owner: input.owner,
-			fetch: input.credentialFetch,
-		});
-		if (blocked) return blocked;
-	}
+	const blocked = await relayPreflight({
+		placement: { ...placement, settings: configuration },
+		text: storeBindingText,
+		store: input.bindingStore,
+		owner: input.owner,
+		fetch: input.credentialFetch,
+	});
+	if (blocked) return blocked;
 	const deployToken = await readRelayDeployToken({
 		...(input.ownerCredentials !== undefined
 			? { ownerCredentials: input.ownerCredentials }
@@ -1046,17 +934,14 @@ export async function runCiRelayDeploy(
 	const withoutToken = (value: string) => value.split(token).join("[redacted]");
 
 	input.emitProgress(
-		`delivering ${definition.name} to Vercel project ${project} (${target}, Camp ${placement.camp}) from ${org}/${repo}@${sha ?? ref} through @hobo/cd-core`,
+		`delivering ${definition.name} to Vercel project ${project} (${target}, Camp ${placement.camp}) from ${org}/${repo}@${sha} through @hobo/cd-core`,
 	);
 	const client = service.createClient({
 		token,
 		...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
 		...(input.sleep !== undefined ? { sleep: input.sleep } : undefined),
-		...(teamId !== undefined && teamId !== "" ? { teamId } : undefined),
+		...(teamId !== undefined ? { teamId } : undefined),
 	});
-	// The conductor's Vercel side: the git deployment of the commit the
-	// Freight pins, and its readiness. Failures keep the codes and messages
-	// this command always returned.
 	interface CreatedDeployment {
 		deploymentId?: string;
 		commit?: string;
@@ -1118,12 +1003,6 @@ export async function runCiRelayDeploy(
 		| Readonly<{ ok: false; code: string; message: string }>
 	> => {
 		const pinned = pin.sha;
-		if (pinned === undefined)
-			return {
-				ok: false,
-				code: "HOBO_CI_DEPLOY_SOURCE_UNPINNED",
-				message: `Freight ${freightId} pins no commit: a prebuilt delivery builds only a pinned commit.`,
-			};
 		if (target === "production" && !stagedProduction) {
 			const promoted = await promoteStagedBuild({
 				...(bitwarden
@@ -1200,7 +1079,7 @@ export async function runCiRelayDeploy(
 			return {
 				ok: false,
 				code: "HOBO_CI_DEPLOY_CHECKOUT_MISMATCH",
-				message: `${input.cwd} is not inside a git checkout: --build prebuilt builds the checkout of the Freight's commit.`,
+				message: `${input.cwd} is not inside a git checkout: hobo ci deploy builds the checkout of the Freight's commit.`,
 			};
 		const read = await client.readProject(project);
 		if (bitwarden && read.id !== bitwarden.vercelProjectId)
@@ -1223,9 +1102,7 @@ export async function runCiRelayDeploy(
 				vercelBuildEnvironment(env, {
 					VERCEL_TOKEN: token,
 					VERCEL_PROJECT_ID: read.id,
-					...(teamId !== undefined && teamId !== ""
-						? { VERCEL_ORG_ID: teamId }
-						: undefined),
+					...(teamId !== undefined ? { VERCEL_ORG_ID: teamId } : undefined),
 				}),
 			);
 		const staged = await stageVercelBuild({
@@ -1285,8 +1162,7 @@ export async function runCiRelayDeploy(
 					throw Error("Unexpected Vercel project or changed owner binding.");
 				let attached: readonly AttachmentResult[] = [];
 				if (provision && placement.attachments.length > 0) {
-					const team =
-						teamId !== undefined && teamId !== "" ? teamId : undefined;
+					const team = teamId !== undefined ? teamId : undefined;
 					attached =
 						team === undefined
 							? placement.attachments.map((attachment) => ({
@@ -1297,7 +1173,7 @@ export async function runCiRelayDeploy(
 							: await provisionRelayAttachments({
 									attachments: placement.attachments,
 									project,
-									target: buildTarget,
+									target: "production",
 									run:
 										input.runVercelCli ??
 										vercelCliFrom(relayVercelExecutable(env), env, {
@@ -1311,66 +1187,20 @@ export async function runCiRelayDeploy(
 							`${result.attachment.integration} ${result.attachment.resource}: ${result.outcome}${result.reason ? ` (${result.reason})` : ""}`,
 						);
 				}
-				if (prebuilt) {
-					const realized = await realizePrebuilt(pin, context.freightId);
-					if (!realized.ok)
-						return {
-							ok: false,
-							code: realized.code,
-							message: withoutToken(realized.message),
-						};
-					if (isJsonString(realized.outputs.url))
-						deploymentUrl = normalizeDeploymentUrl(
-							realized.outputs.url,
-							project,
-						);
+				const realized = await realizePrebuilt(pin, context.freightId);
+				if (!realized.ok)
 					return {
-						ok: true,
-						outputs: Object.fromEntries(
-							Object.entries({
-								...realized.outputs,
-								yard: placement.yard,
-								camp: placement.camp,
-								...(attached.length > 0
-									? { provisioned: describeAttachments(attached) }
-									: undefined),
-							}).map(([key, value]) => [key, withoutToken(value)]),
-						),
+						ok: false,
+						code: realized.code,
+						message: withoutToken(realized.message),
 					};
-				}
-				const [pinOrg = org, pinRepo = repo] = pin.repository.split("/");
-				const provider = createVercelDeployProvider({
-					...options,
-					gitArtifact: {
-						...options.gitArtifact,
-						org: pinOrg,
-						repo: pinRepo,
-						ref: pin.ref,
-						...(pin.sha !== undefined ? { sha: pin.sha } : undefined),
-					},
-					token,
-					...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
-				});
-				const deploymentId = `hobo-ci-deploy-${randomUUID()}`;
-				// The provider realizes the whole Bindle as one deployment: the
-				// first resource's apply deploys, and the rest answer with the
-				// same outputs.
-				let outputs: IacOutputs = {};
-				for (const resource of resources)
-					outputs = await provider.apply(
-						programFor(definition, placement, resource.name, deploymentId),
-					);
-				if (isJsonString(outputs.deploymentId) && outputs.deploymentId) {
-					created.deploymentId = outputs.deploymentId;
-					if (pin.sha !== undefined) created.commit = pin.sha;
-				}
-				if (isJsonString(outputs.url))
-					deploymentUrl = normalizeDeploymentUrl(outputs.url, project);
+				if (isJsonString(realized.outputs.url))
+					deploymentUrl = normalizeDeploymentUrl(realized.outputs.url, project);
 				return {
 					ok: true,
 					outputs: Object.fromEntries(
 						Object.entries({
-							...outputs,
+							...realized.outputs,
 							yard: placement.yard,
 							camp: placement.camp,
 							...(attached.length > 0
@@ -1387,7 +1217,7 @@ export async function runCiRelayDeploy(
 			}
 		},
 		async readyState(deploymentId) {
-			if (prebuilt && target === "production" && !stagedProduction) {
+			if (target === "production" && !stagedProduction) {
 				let serving = false;
 				try {
 					serving = await servesProduction(
@@ -1424,8 +1254,7 @@ export async function runCiRelayDeploy(
 		return usage(
 			`${definition.name} did not compile to a declaration, so there is nothing to record as Freight.`,
 		);
-	const verifyOrigin =
-		wait && sha !== undefined ? relayOrigin(originGiven) : undefined;
+	const verifyOrigin = wait ? relayOrigin(originGiven) : undefined;
 	const baseProbe =
 		input.probe ?? createBoundedFetchTransport({ fetchImpl: globalThis.fetch });
 	const previewProbe =
@@ -1449,32 +1278,14 @@ export async function runCiRelayDeploy(
 				})
 			: baseProbe;
 	const commitVerified =
-		protectedPreview ||
-		(stagedProduction && verifyOrigin !== undefined) ||
-		(target === "production" && wait && sha !== undefined) ||
-		(target === "preview" &&
-			wait &&
-			sha !== undefined &&
-			HTTPS_ORIGIN.test(originGiven) &&
-			!recordVerifiedPreview &&
-			protectedPreview);
-	if (stagedProduction && sha !== undefined && verifyOrigin === undefined)
+		verifyOrigin !== undefined && (protectedPreview || target === "production");
+	if (stagedProduction && verifyOrigin === undefined)
 		return refused(
 			"HOBO_CI_DEPLOY_PREVIEW_COMMIT_UNVERIFIED",
 			`A staged production deploy pinned to --sha verifies exactly that commit's deployment; ${RELAY_VERIFY_ORIGIN.production} is not set to an https origin, so this deploy would verify none.`,
 		);
-	if (
-		verifyOrigin !== undefined &&
-		sha !== undefined &&
-		!commitVerified &&
-		!recordVerifiedPreview
-	)
-		return refused(
-			"HOBO_CI_DEPLOY_PREVIEW_COMMIT_UNVERIFIED",
-			`A --wait deploy pinned to --sha verifies exactly that commit's deployment; this ${target} deploy would verify none. Pass --sha with GitHub OIDC verification (preview) or --target production with --sha.`,
-		);
 	const verifyProbe =
-		commitVerified && verifyOrigin !== undefined && sha !== undefined
+		commitVerified && verifyOrigin !== undefined
 			? commitCheckingProbe(previewProbe, {
 					origin: verifyOrigin,
 					commit: sha.toLowerCase(),
@@ -1496,9 +1307,7 @@ export async function runCiRelayDeploy(
 				message: `${RELAY_DELIVERY_FILE}: ${loaded.code}: ${loaded.message}. ${loaded.remediation}`,
 			};
 		records = recordVerifiedPreviewRecords(loaded.value);
-		input.emitProgress(
-			`verifying preview by the deployment record (no ${RELAY_VERIFY_ORIGIN.preview} set)`,
-		);
+		input.emitProgress("verifying preview by its Vercel deployment record");
 	}
 	const verifiedPaths = new Set<string>();
 	const projectedProbe: HttpTransport | undefined =
@@ -1547,8 +1356,7 @@ export async function runCiRelayDeploy(
 		source: {
 			repository: `${org}/${repo}`,
 			ref,
-			...(sha !== undefined ? { sha } : undefined),
-			...(rootDirectory !== undefined ? { rootDirectory } : undefined),
+			sha,
 		},
 		realization,
 		wait,
@@ -1563,10 +1371,8 @@ export async function runCiRelayDeploy(
 								? {
 										deploymentId: created.deploymentId,
 										commit: created.commit,
-										project: prebuilt
-											? (prebuiltState.projectId ?? project)
-											: project,
-										target: prebuilt ? "production" : "preview",
+										project: prebuiltState.projectId ?? project,
+										target: "production",
 									}
 								: undefined,
 						deployment: readDeployment,
@@ -1591,7 +1397,7 @@ export async function runCiRelayDeploy(
 							}).map(([key, value]) => [key, withoutToken(value)]),
 						);
 						const liveOrigin = relayOrigin(env.HOBO_CI_RELAY_PUBLIC_URL);
-						if (!safe.deploymentId || !liveOrigin || !sha)
+						if (!safe.deploymentId || !liveOrigin)
 							return {
 								ok: false as const,
 								code: "HOBO_CI_DEPLOY_PROMOTION_REFUSED",
@@ -1894,7 +1700,6 @@ export async function runCiRelayDeploy(
 			? delivered.realization.data?.rollback
 			: undefined;
 	if (
-		prebuilt &&
 		target === "production" &&
 		!delivered.ok &&
 		prebuiltState.promoted !== undefined &&
@@ -1913,7 +1718,6 @@ export async function runCiRelayDeploy(
 			},
 		};
 	if (
-		prebuilt &&
 		target === "production" &&
 		!delivered.ok &&
 		prebuiltState.promotedFrom !== undefined &&
@@ -2114,7 +1918,7 @@ export async function runCiRelayDeploy(
 		};
 	}
 	const why =
-		verify !== undefined && sha !== undefined
+		verify !== undefined
 			? relayVerifyFailure(
 					verify.origin,
 					sha.toLowerCase(),

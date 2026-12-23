@@ -670,43 +670,43 @@
     {
       "name": "VercelPlanGitSource",
       "file": "vercel_git_deployment.cue",
-      "line": 36,
+      "line": 35,
       "supported": true
     },
     {
       "name": "VercelPlanRequest",
       "file": "vercel_git_deployment.cue",
-      "line": 45,
+      "line": 43,
       "supported": true
     },
     {
       "name": "VercelPlanPlacement",
       "file": "vercel_git_deployment.cue",
-      "line": 52,
+      "line": 50,
       "supported": true
     },
     {
       "name": "ProfileId",
       "file": "vercel_git_deployment.cue",
-      "line": 60,
+      "line": 58,
       "supported": true
     },
     {
       "name": "VercelPlanBinding",
       "file": "vercel_git_deployment.cue",
-      "line": 62,
+      "line": 60,
       "supported": true
     },
     {
       "name": "VercelPlanCliCommand",
       "file": "vercel_git_deployment.cue",
-      "line": 74,
+      "line": 72,
       "supported": true
     },
     {
       "name": "VercelGitDeploymentPlan",
       "file": "vercel_git_deployment.cue",
-      "line": 79,
+      "line": 77,
       "supported": true
     },
     {
