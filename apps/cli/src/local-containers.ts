@@ -22,6 +22,7 @@ import {
 } from "./bare-metal-yard.js";
 import {
 	type DeployedResource,
+	type DestinationHost,
 	deployedResources,
 	inspectDestination,
 } from "./local-container-destination.js";
@@ -88,11 +89,11 @@ export async function approvedLocalContainers(options: {
 export async function inspectLocalDestination(
 	projectDir: string,
 	hoboHome: string,
-	inspect = inspectDestination,
+	host: Partial<DestinationHost>,
 ) {
 	const project = await readContainerApproval(projectDir, hoboHome);
 	const plan = await readApprovedCompose(projectDir, project.approval);
-	return inspect({ ...project, plan });
+	return inspectDestination({ ...project, plan }, host);
 }
 
 const terminalSignIn: OwnerSignIn = async ({ cwd, vault }) => {

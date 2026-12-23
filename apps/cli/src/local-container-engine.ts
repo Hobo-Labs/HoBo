@@ -270,7 +270,7 @@ async function inspectImages(ids: readonly string[], run = dockerCommand) {
 	return output.split("\n").map((row) => approvedImage.parse(JSON.parse(row)));
 }
 
-async function inspectVolumes(projectName: string, run = dockerCommand) {
+export async function inspectVolumes(projectName: string, run = dockerCommand) {
 	const names = await run([
 		"volume",
 		"ls",

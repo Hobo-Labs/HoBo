@@ -1,11 +1,15 @@
+import { once } from "node:events";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { isJsonString } from "../src/json.js";
 import {
 	deployedResources,
-	dockerFirewallDisabled,
+	dockerFirewall,
 	inspectDestination,
+	loopbackPortAvailable,
 } from "../src/local-container-destination.js";
 import {
 	containerProjectIdentity,
@@ -38,7 +42,12 @@ const healthcheck = {
 
 async function owner(
 	name: string,
-	{ port = 4312, minFreeDiskMib = 0, adoptedVolumes = [] as string[] } = {},
+	{
+		port = 4312,
+		minFreeDiskMib = 0,
+		adoptedVolumes = [] as string[],
+		extraVolume = false,
+	} = {},
 ) {
 	const root = await temporaryRoot();
 	const project = join(root, name);
@@ -59,7 +68,7 @@ async function owner(
 			},
 		},
 		networks: { entry: {}, private: { internal: true } },
-		volumes: { data: {} },
+		volumes: { data: {}, ...(extraVolume && { cache: {} }) },
 	});
 	await writeFile(join(project, "local.compose.json"), raw);
 	await writeFile(
@@ -86,7 +95,10 @@ function sharedHost() {
 	const state = {
 		architecture: "x86_64",
 		freeDiskMib: 100_000 as number | undefined,
-		firewallDisabled: false,
+		image: "linux/amd64",
+		firewall: "enabled" as "enabled" | "disabled" | "unknown",
+		emulated: [] as string[],
+		workerRunning: false,
 		occupied: new Set<number>(),
 		containers: [] as {
 			id: string;
@@ -95,9 +107,15 @@ function sharedHost() {
 			approval: string;
 			project: string;
 			port?: number;
+			volume?: string;
 		}[],
 		networks: [] as { name: string; project: string }[],
-		volumes: [] as { name: string; project: string }[],
+		volumes: [] as {
+			name: string;
+			project: string;
+			driver: string;
+			options?: Record<string, string>;
+		}[],
 	};
 	const listed = (entries: readonly object[]) =>
 		entries.map((entry) => JSON.stringify(entry)).join("\n");
@@ -111,19 +129,23 @@ function sharedHost() {
 					ServerVersion: "29.0.0",
 				});
 			case "image":
-				return "linux/amd64";
+				return state.image;
 			case "ps": {
-				const publish = args.find((arg) => arg.startsWith("publish="));
+				const filter = args[args.indexOf("--filter") + 1];
 				return listed(
 					state.containers.filter(
-						({ port }) => !publish || publish === `publish=${port}`,
+						({ port, volume }) =>
+							!args.includes("--filter") ||
+							[`publish=${port}`, `volume=${volume}`].includes(filter ?? ""),
 					),
 				);
 			}
 			case "network":
 				return listed(state.networks);
 			case "volume":
-				return listed(state.volumes);
+				return args[1] === "ls"
+					? state.volumes.map(({ name }) => name).join("\n")
+					: listed(state.volumes);
 			default:
 				throw new Error(`Unexpected engine command ${args[0]}`);
 		}
@@ -132,7 +154,9 @@ function sharedHost() {
 		inspectDestination(destination, {
 			run,
 			freeDiskMib: async () => state.freeDiskMib,
-			firewallDisabled: async () => state.firewallDisabled,
+			firewall: async () => state.firewall,
+			emulates: async (architecture) => state.emulated.includes(architecture),
+			workerRunning: async () => state.workerRunning,
 			portAvailable: async (port) => !state.occupied.has(port),
 		});
 	async function install(target: Owner) {
@@ -142,7 +166,8 @@ function sharedHost() {
 			if (action !== "create") continue;
 			const entry = { name, project: projectName };
 			if (kind === "network") state.networks.push(entry);
-			else if (kind === "volume") state.volumes.push(entry);
+			else if (kind === "volume")
+				state.volumes.push({ ...entry, driver: "local" });
 			else
 				state.containers.push({
 					...entry,
@@ -172,7 +197,7 @@ describe.runIf(process.platform === "linux")("local destination", () => {
 				engineVersion: "29.0.0",
 				freeDiskMib: 100_000,
 				port: { number: 4312, available: true },
-				firewall: "unknown",
+				firewall: { state: "enabled", backend: undefined },
 				outboundNetworks: [`${projectName}_entry`],
 			},
 			plan: {
@@ -267,7 +292,11 @@ describe.runIf(process.platform === "linux")("local destination", () => {
 			project: "",
 		});
 		state.networks.push({ name: `${projectName}_entry`, project: "" });
-		state.volumes.push({ name: `${projectName}_data`, project: "other" });
+		state.volumes.push({
+			name: `${projectName}_data`,
+			project: "other",
+			driver: "local",
+		});
 		const { plan } = await inspect(target);
 		expect(plan.blockers.map(({ id }) => id)).toEqual([
 			"unknown-container-owner",
@@ -287,7 +316,7 @@ describe.runIf(process.platform === "linux")("local destination", () => {
 		expect(await blockers(target)).toMatchObject([
 			{ id: "adopted-volume-missing" },
 		]);
-		state.volumes.push({ name, project: "" });
+		state.volumes.push({ name, project: "", driver: "local" });
 		const { plan } = await inspect(target);
 		expect(plan.blockers).toEqual([]);
 		expect(plan.resources).toContainEqual({
@@ -300,6 +329,88 @@ describe.runIf(process.platform === "linux")("local destination", () => {
 			name,
 			origin: "adopted",
 		});
+	});
+
+	it("refuses an adopted volume that is in use or stored elsewhere", async () => {
+		const target = await owner("app", { adoptedVolumes: ["data"] });
+		const name = `${target.destination.projectName}_data`;
+		const { state, blockers } = sharedHost();
+		state.volumes.push({
+			name,
+			project: "",
+			driver: "local",
+			options: { device: "/backup" },
+		});
+		state.containers.push({
+			id: "1",
+			name: "old-database",
+			service: "",
+			approval: "",
+			project: "old",
+			volume: name,
+		});
+		expect(await blockers(target)).toEqual([
+			{
+				id: "adopted-volume-unsupported",
+				instruction: expect.not.stringContaining("volume rm"),
+			},
+			{
+				id: "adopted-volume-in-use",
+				instruction: expect.stringContaining("Stop container old-database"),
+			},
+		]);
+	});
+
+	it("asks for hobo down when containers of an earlier approval have no worker", async () => {
+		const target = await owner("app");
+		const { state, blockers, install } = sharedHost();
+		await install(target);
+		for (const container of state.containers)
+			container.approval = `sha256:${"9".repeat(64)}`;
+		expect(await blockers(target)).toEqual([
+			{
+				id: "earlier-approval",
+				instruction: expect.stringContaining("Run `hobo down`"),
+			},
+		]);
+		state.workerRunning = true;
+		expect(await blockers(target)).toEqual([]);
+	});
+
+	it("checks free space when a restored volume joins volumes that are still empty", async () => {
+		const target = await owner("app", {
+			minFreeDiskMib: 50_000,
+			adoptedVolumes: ["data"],
+			extraVolume: true,
+		});
+		const { projectName } = target.destination;
+		const { state, blockers } = sharedHost();
+		state.freeDiskMib = 1_000;
+		state.volumes.push({
+			name: `${projectName}_data`,
+			project: "",
+			driver: "local",
+		});
+		expect(await blockers(target)).toMatchObject([{ id: "insufficient-disk" }]);
+		state.volumes.push({
+			name: `${projectName}_cache`,
+			project: projectName,
+			driver: "local",
+		});
+		expect(await blockers(target)).toEqual([]);
+	});
+
+	it("runs images that the engine supports natively or through emulation", async () => {
+		const target = await owner("app");
+		const { state, blockers } = sharedHost();
+		state.image = "linux/386";
+		expect(await blockers(target)).toEqual([]);
+		state.image = "linux/arm64";
+		expect(await blockers(target)).toMatchObject([
+			{ id: "unsupported-architecture" },
+		]);
+		state.emulated = ["arm64"];
+		expect(await blockers(target)).toEqual([]);
 	});
 
 	it("requires the approved free space only for a first install", async () => {
@@ -323,7 +434,7 @@ describe.runIf(process.platform === "linux")("local destination", () => {
 		const target = await owner("app");
 		const { state, blockers } = sharedHost();
 		state.architecture = "aarch64";
-		state.firewallDisabled = true;
+		state.firewall = "disabled";
 		expect((await blockers(target)).map(({ id }) => id)).toEqual([
 			"unsupported-architecture",
 			"firewall-disabled",
@@ -332,13 +443,19 @@ describe.runIf(process.platform === "linux")("local destination", () => {
 });
 
 it.each([
-	["no settings", undefined, undefined, false],
-	["the settings file", '{"iptables":false}', undefined, true],
-	["the command line", undefined, ["dockerd", "--iptables=false"], true],
-	["a flag over the file", '{"iptables":false}', ["--iptables=true"], false],
-])(
-	"reads disabled firewall rules from %s",
-	async (_, settings, args, disabled) => {
+	["no settings and no engine process", {}, "unknown"],
+	["default settings", { args: ["dockerd"] }, "enabled"],
+	["the settings file", { settings: '{"iptables":false}' }, "disabled"],
+	["the command line", { args: ["dockerd", "--iptables=false"] }, "disabled"],
+	[
+		"a flag over the file",
+		{ settings: '{"iptables":false}', args: ["dockerd", "--iptables=true"] },
+		"enabled",
+	],
+	["invalid settings", { settings: "not json", args: ["dockerd"] }, "unknown"],
+] satisfies [string, { settings?: string; args?: string[] }, string][])(
+	"reads the firewall state from %s",
+	async (_, { settings, args }, state) => {
 		const root = await temporaryRoot();
 		const paths = {
 			pid: join(root, "docker.pid"),
@@ -351,6 +468,33 @@ it.each([
 			await mkdir(join(root, "42"));
 			await writeFile(join(root, "42", "cmdline"), args.join("\0"));
 		}
-		expect(await dockerFirewallDisabled(paths)).toBe(disabled);
+		expect(await dockerFirewall(paths)).toBe(state);
 	},
 );
+
+it("does not take unreadable engine settings for an active firewall", async () => {
+	const root = await temporaryRoot();
+	await mkdir(join(root, "daemon.json"));
+	expect(
+		await dockerFirewall({
+			pid: join(root, "docker.pid"),
+			processes: root,
+			settings: join(root, "daemon.json"),
+		}),
+	).toBe("unknown");
+});
+
+it("finds the listener on a port that this account may not bind", async () => {
+	const server = createServer();
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	const address = server.address();
+	if (!address || isJsonString(address)) throw new Error("No port");
+	const denied = async () => "EACCES";
+	expect(await loopbackPortAvailable(address.port)).toBe(false);
+	expect(await loopbackPortAvailable(address.port, denied)).toBe(false);
+	server.close();
+	await once(server, "close");
+	expect(await loopbackPortAvailable(address.port)).toBe(true);
+	expect(await loopbackPortAvailable(address.port, denied)).toBe(true);
+});

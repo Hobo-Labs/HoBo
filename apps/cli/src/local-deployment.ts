@@ -561,6 +561,11 @@ function refuseQuarantine(
 	};
 }
 
+export async function hasRunningWorker(projectDir: string) {
+	const receipt = await readLocalDeployment(projectDir);
+	return receipt !== undefined && processAlive(receipt.pid);
+}
+
 function keptVolumes(receipt: LocalDeploymentReceipt) {
 	return receipt.resources
 		.filter(({ kind }) => kind === "volume")

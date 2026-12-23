@@ -198,7 +198,7 @@ it("stops before credentials or containers exist when the host is not ready", as
 			engineVersion: "29.0.0",
 			freeDiskMib: 1,
 			port: { number: 8080, available: false },
-			firewall: "iptables",
+			firewall: { state: "enabled" as const, backend: "iptables" },
 			outboundNetworks: [],
 		},
 	};

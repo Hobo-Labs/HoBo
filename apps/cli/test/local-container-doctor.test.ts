@@ -88,7 +88,8 @@ async function fixture() {
 	const inspect = () =>
 		buildLocalHostingDoctorSection(home, {}, project, run, {
 			portAvailable: async () => true,
-			firewallDisabled: async () => false,
+			firewall: async () => "enabled",
+			emulates: async () => false,
 		});
 	return { root, project, home, marker, approve, inspect, run, engine };
 }

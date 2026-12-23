@@ -1,8 +1,9 @@
+import { existsSync } from "node:fs";
 import { readFile, statfs } from "node:fs/promises";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { z } from "zod";
 import { parseJsonValue } from "./json.js";
-import { dockerCommand } from "./local-container-engine.js";
+import { dockerCommand, inspectVolumes } from "./local-container-engine.js";
 import { unknownVolumeOwner } from "./local-container-isolation.js";
 import {
 	type LocalContainerPlan,
@@ -11,16 +12,19 @@ import {
 
 type Destination = Pick<
 	LocalContainerPlan,
-	"projectName" | "approval" | "plan"
+	"projectName" | "approval" | "digest" | "plan"
 >;
 export type DestinationBlocker = {
 	readonly id:
 		| "unsupported-architecture"
 		| "firewall-disabled"
+		| "earlier-approval"
 		| "unknown-container-owner"
 		| "unknown-network-owner"
 		| "unknown-volume-owner"
 		| "adopted-volume-missing"
+		| "adopted-volume-unsupported"
+		| "adopted-volume-in-use"
 		| "port-in-use"
 		| "insufficient-disk";
 	readonly instruction: string;
@@ -35,8 +39,11 @@ export type DestinationHost = {
 	readonly run: typeof dockerCommand;
 	readonly freeDiskMib: (path: string) => Promise<number | undefined>;
 	readonly portAvailable: (port: number) => Promise<boolean>;
-	readonly firewallDisabled: () => Promise<boolean>;
+	readonly firewall: () => Promise<FirewallState>;
+	readonly emulates: (architecture: string) => Promise<boolean>;
+	readonly workerRunning: () => Promise<boolean>;
 };
+type FirewallState = "enabled" | "disabled" | "unknown";
 
 const engineInfo = z.object({
 	OSType: z.string(),
@@ -45,7 +52,7 @@ const engineInfo = z.object({
 	ServerVersion: z.string(),
 	FirewallBackend: z.object({ Driver: z.string() }).nullish(),
 });
-const owned = z.object({ name: z.string(), project: z.string() });
+const owned = z.object({ name: z.string(), project: z.string().nullish() });
 const listedContainer = owned.extend({
 	id: z.string(),
 	service: z.string(),
@@ -64,33 +71,86 @@ function rows<T>(output: string, schema: z.ZodType<T>) {
 		.map((row) => schema.parse(parseJsonValue(row)));
 }
 
-export async function dockerFirewallDisabled(
+async function readOptional(path: string) {
+	try {
+		return await readFile(path, "utf8");
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT")
+			return undefined;
+		throw error;
+	}
+}
+
+export async function dockerFirewall(
 	paths = {
 		pid: "/var/run/docker.pid",
 		processes: "/proc",
 		settings: "/etc/docker/daemon.json",
 	},
-) {
-	const read = (path: string) => readFile(path, "utf8").catch(() => "");
-	const pid = (await read(paths.pid)).trim();
-	const args = /^[1-9][0-9]*$/u.test(pid)
-		? (await read(`${paths.processes}/${pid}/cmdline`)).split("\0")
-		: [];
-	const flag = args.filter((arg) => /^--?iptables(?:=|$)/u.test(arg)).at(-1);
-	if (flag) return /=(?:0|f|false)$/iu.test(flag);
-	const position = args.findIndex((arg) => /^--?config-file(?:=|$)/u.test(arg));
-	const configured = args[position]?.includes("=")
-		? args[position]?.split("=", 2)[1]
-		: args[position + 1];
-	const raw = await read(
-		position >= 0 && configured ? configured : paths.settings,
-	);
-	if (!raw.trim()) return false;
+): Promise<FirewallState> {
 	try {
-		return daemonSettings.parse(parseJsonValue(raw)).iptables === false;
+		const pid = z.coerce
+			.number()
+			.int()
+			.positive()
+			.optional()
+			.parse((await readOptional(paths.pid))?.trim());
+		const args = pid
+			? (await readFile(`${paths.processes}/${pid}/cmdline`, "utf8")).split(
+					"\0",
+				)
+			: [];
+		const flag = args.filter((arg) => /^--?iptables(?:=|$)/u.test(arg)).at(-1);
+		if (flag) return /=(?:0|f|false)$/iu.test(flag) ? "disabled" : "enabled";
+		const position = args.findIndex((arg) =>
+			/^--?config-file(?:=|$)/u.test(arg),
+		);
+		const configured = args[position]?.includes("=")
+			? args[position]?.split("=", 2)[1]
+			: args[position + 1];
+		const raw = await readOptional(
+			position >= 0 && configured ? configured : paths.settings,
+		);
+		if (
+			raw?.trim() &&
+			daemonSettings.parse(parseJsonValue(raw)).iptables === false
+		)
+			return "disabled";
+		return pid ? "enabled" : "unknown";
 	} catch {
-		return false;
+		return "unknown";
 	}
+}
+
+function acceptsConnections(port: number) {
+	return new Promise<boolean>((resolve) => {
+		const socket = connect({ host: "127.0.0.1", port, timeout: 1000 });
+		const finish = (accepted: boolean) => {
+			socket.destroy();
+			resolve(accepted);
+		};
+		socket.once("connect", () => finish(true));
+		socket.once("timeout", () => finish(false));
+		socket.once("error", () => finish(false));
+	});
+}
+
+function bindError(port: number) {
+	return new Promise<string | undefined>((resolve) => {
+		const server = createServer();
+		server.once("error", (error) =>
+			resolve("code" in error ? String(error.code) : "unknown"),
+		);
+		server.listen({ host: "127.0.0.1", port, exclusive: true }, () =>
+			server.close(() => resolve(undefined)),
+		);
+	});
+}
+
+export async function loopbackPortAvailable(port: number, bind = bindError) {
+	const failure = await bind(port);
+	if (failure === "EADDRINUSE") return false;
+	return failure === undefined || !(await acceptsConnections(port));
 }
 
 const localHost: DestinationHost = {
@@ -103,25 +163,26 @@ const localHost: DestinationHost = {
 			return undefined;
 		}
 	},
-	portAvailable: (port) =>
-		new Promise((resolve) => {
-			const server = createServer();
-			server.once("error", (error) =>
-				resolve(!("code" in error && error.code === "EADDRINUSE")),
-			);
-			server.listen({ host: "127.0.0.1", port, exclusive: true }, () =>
-				server.close(() => resolve(true)),
-			);
-		}),
-	firewallDisabled: dockerFirewallDisabled,
+	portAvailable: loopbackPortAvailable,
+	firewall: dockerFirewall,
+	emulates: async (architecture) => {
+		const emulator =
+			engineArchitectures.find(([, name]) => name === architecture)?.[0] ??
+			architecture;
+		return existsSync(`/proc/sys/fs/binfmt_misc/qemu-${emulator}`);
+	},
+	workerRunning: async () => false,
 };
+
+const engineArchitectures = [
+	["x86_64", "amd64"],
+	["aarch64", "arm64"],
+] as const;
+const nativeCompatibility = new Set(["amd64/386", "arm64/arm"]);
 
 function platformArchitecture(engine: string) {
 	return (
-		new Map([
-			["x86_64", "amd64"],
-			["aarch64", "arm64"],
-		]).get(engine) ?? engine
+		engineArchitectures.find(([machine]) => machine === engine)?.[1] ?? engine
 	);
 }
 
@@ -174,9 +235,9 @@ export async function inspectDestination(
 	overrides: Partial<DestinationHost> = {},
 ) {
 	const host = { ...localHost, ...overrides };
-	const { projectName, approval, plan } = destination;
+	const { projectName, approval, digest, plan } = destination;
 	const port = publishedPort(plan);
-	const [info, platforms, containers, networks, volumes, available, disabled] =
+	const [info, platforms, containers, networks, volumes, available, firewall] =
 		await Promise.all([
 			host
 				.run(["info", "--format", "{{json .}}"])
@@ -194,11 +255,9 @@ export async function inspectDestination(
 			host
 				.run(["network", "ls", "--format", ownedFormat])
 				.then((raw) => rows(raw, owned)),
-			host
-				.run(["volume", "ls", "--format", ownedFormat])
-				.then((raw) => rows(raw, owned)),
+			inspectVolumes(projectName, host.run),
 			host.portAvailable(port),
-			host.firewallDisabled(),
+			host.firewall(),
 		]);
 	const freeDiskMib = await host.freeDiskMib(info.DockerRootDir);
 	const platform = `${info.OSType}/${platformArchitecture(info.Architecture)}`;
@@ -208,19 +267,43 @@ export async function inspectDestination(
 		networks,
 		volumes,
 	});
+	const runningWith = async (filter: string) =>
+		rows(
+			await host.run([
+				"ps",
+				"--no-trunc",
+				"--filter",
+				filter,
+				"--format",
+				containerFormat,
+			]),
+			listedContainer,
+		);
 	const planned = (kind: PlannedResource["kind"]) =>
 		resources.filter((resource) => resource.kind === kind);
 	const blockers: DestinationBlocker[] = [];
 
-	const unsupported = platforms
+	const foreignPlatforms = platforms
 		.split("\n")
-		.find((image) => image && image !== platform);
+		.filter((image) => image && image !== platform);
+	let unsupported: string | undefined;
+	for (const image of foreignPlatforms) {
+		const [system, architecture = ""] = image.split("/");
+		if (
+			system !== info.OSType ||
+			(!nativeCompatibility.has(
+				`${platformArchitecture(info.Architecture)}/${architecture}`,
+			) &&
+				!(await host.emulates(architecture)))
+		)
+			unsupported ??= image;
+	}
 	if (unsupported)
 		blockers.push({
 			id: "unsupported-architecture",
 			instruction: `Use a ${unsupported} host. Docker Engine here runs ${platform}, but the approved images need ${unsupported}.`,
 		});
-	if (disabled)
+	if (firewall === "disabled")
 		blockers.push({
 			id: "firewall-disabled",
 			instruction:
@@ -243,6 +326,15 @@ export async function inspectDestination(
 			id: "unknown-container-owner",
 			instruction: `Review container ${foreign.name}. HoBo did not create it and this Bindle needs its name. Rename or remove it, then run \`hobo up\` again.`,
 		});
+	const earlier = members.find(
+		({ approval: approvedBy }) => approvedBy && approvedBy !== digest,
+	);
+	if (earlier && !(await host.workerRunning()))
+		blockers.push({
+			id: "earlier-approval",
+			instruction:
+				"Run `hobo down`, then `hobo up`. Containers from an earlier approval of this Bindle remain. Stored data is kept.",
+		});
 	const network = planned("network").find(({ action }) => action === "refuse");
 	if (network)
 		blockers.push({
@@ -250,14 +342,30 @@ export async function inspectDestination(
 			instruction: `Review network ${network.name}. HoBo did not create it and this Bindle needs its name. Remove it, then run \`hobo up\` again.`,
 		});
 	for (const { name, action } of planned("volume")) {
-		if (
-			action === "adopt" &&
-			!volumes.some((existing) => existing.name === name)
-		)
+		const existing = volumes.find((volume) => volume.name === name);
+		if (action === "adopt" && !existing)
 			blockers.push({
 				id: "adopted-volume-missing",
 				instruction: `Restore volume ${name}, or remove it from the adopted volumes in the approval so that HoBo creates an empty one.`,
 			});
+		if (action === "adopt" && existing) {
+			if (
+				existing.driver !== "local" ||
+				Object.keys(existing.options ?? {}).length
+			)
+				blockers.push({
+					id: "adopted-volume-unsupported",
+					instruction: `Copy the data of volume ${name} into a volume without driver options and give the copy this name. HoBo adopts only volumes in Docker's own storage.`,
+				});
+			const user = (await runningWith(`volume=${name}`)).find(
+				({ project }) => project !== projectName,
+			);
+			if (user)
+				blockers.push({
+					id: "adopted-volume-in-use",
+					instruction: `Stop container ${user.name}. It still uses the adopted volume ${name}.`,
+				});
+		}
 		if (action === "refuse")
 			blockers.push({
 				id: "unknown-volume-owner",
@@ -265,17 +373,7 @@ export async function inspectDestination(
 			});
 	}
 	if (!available) {
-		const [holder] = rows(
-			await host.run([
-				"ps",
-				"--no-trunc",
-				"--filter",
-				`publish=${port}`,
-				"--format",
-				containerFormat,
-			]),
-			listedContainer,
-		);
+		const [holder] = await runningWith(`publish=${port}`);
 		if (holder?.project !== projectName)
 			blockers.push({
 				id: "port-in-use",
@@ -283,9 +381,11 @@ export async function inspectDestination(
 			});
 	}
 	const required = approval.destination?.minFreeDiskMib ?? 0;
+	const storage = planned("volume").map(({ action }) => action);
 	const firstInstall =
 		!members.length &&
-		planned("volume").every(({ action }) => action === "create");
+		!storage.includes("reuse") &&
+		(!storage.length || storage.includes("create"));
 	if (firstInstall && required > 0 && (freeDiskMib ?? 0) < required)
 		blockers.push({
 			id: "insufficient-disk",
@@ -300,9 +400,7 @@ export async function inspectDestination(
 			engineVersion: info.ServerVersion,
 			freeDiskMib,
 			port: { number: port, available },
-			firewall: disabled
-				? "disabled"
-				: (info.FirewallBackend?.Driver ?? "unknown"),
+			firewall: { state: firewall, backend: info.FirewallBackend?.Driver },
 			outboundNetworks: Object.entries(plan.networks)
 				.filter(([, { internal }]) => !internal)
 				.map(([key]) => `${projectName}_${key}`),

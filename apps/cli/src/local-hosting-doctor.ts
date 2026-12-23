@@ -21,6 +21,7 @@ import {
 	readApprovedCompose,
 	readContainerApproval,
 } from "./local-container-plan.js";
+import { hasRunningWorker } from "./local-deployment.js";
 import { hostToRuntimeInstallId } from "./runtime-catalog.js";
 
 async function inspectHostTools(
@@ -150,7 +151,11 @@ async function inspectLocalContainers(
 		};
 	let inspected: Awaited<ReturnType<typeof inspectDestination>>;
 	try {
-		inspected = await inspectDestination(destination, { ...host, run });
+		inspected = await inspectDestination(destination, {
+			workerRunning: () => hasRunningWorker(projectDir),
+			...host,
+			run,
+		});
 	} catch {
 		return {
 			status: "destination_unknown",

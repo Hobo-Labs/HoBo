@@ -67,7 +67,7 @@ import {
 	inspectLocalDestination,
 	resolveLocalContainerSecrets,
 } from "./local-containers.js";
-import { startLocalDeployment } from "./local-deployment.js";
+import { hasRunningWorker, startLocalDeployment } from "./local-deployment.js";
 import {
 	fingerprintLocalDeployment,
 	isLocalDeploymentFingerprint,
@@ -825,7 +825,9 @@ async function runLocalUp(input: {
 			!isLocalDeploymentFingerprint(digest)
 		)
 			throw new Error("Invalid local container placement");
-		const destination = await inspectLocalDestination(projectDir, hoboHome);
+		const destination = await inspectLocalDestination(projectDir, hoboHome, {
+			workerRunning: () => hasRunningWorker(projectDir),
+		});
 		const [blocker] = destination.plan.blockers;
 		if (blocker)
 			return {
@@ -1036,6 +1038,12 @@ export async function deployEmbeddedService(
 			return result;
 		},
 	});
-	if (!lease || !result.ok) throw new Error(result.message);
+	if (!lease || !result.ok)
+		throw new Error(
+			[
+				result.message,
+				...("remediation" in result ? (result.remediation ?? []) : []),
+			].join(" "),
+		);
 	return lease;
 }
