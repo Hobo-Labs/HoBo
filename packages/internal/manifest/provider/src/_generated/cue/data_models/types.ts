@@ -8,6 +8,8 @@ export type UtcTimestamp = string
 export type NonNegativeDecimal = string
 export type PositiveDecimal = string
 export type ExtensionName = string
+export type TermsUrl = string
+export type CalendarDate = string
 
 export interface CueDefinitions {
 Slug?: Slug
@@ -19,7 +21,10 @@ NonNegativeDecimal?: NonNegativeDecimal
 PositiveDecimal?: PositiveDecimal
 ExtensionName?: ExtensionName
 StringMap?: StringMap
+TermsUrl?: TermsUrl
+CalendarDate?: CalendarDate
 ProviderIdentity?: ProviderIdentity
+ProviderTerms?: ProviderTerms
 SourceRef?: SourceRef
 AuthScope?: AuthScope
 AuthMdFlow?: AuthMdFlow
@@ -45,6 +50,10 @@ description?: string
 displayName: string
 homepage?: HttpsUrl
 id: Slug
+}
+export interface ProviderTerms {
+reviewedOn: CalendarDate
+url: TermsUrl
 }
 export interface SourceRef {
 checkedAt: Date
