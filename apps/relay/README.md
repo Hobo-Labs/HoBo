@@ -141,7 +141,7 @@ project. Since ADR-0179 phase 4b it declares no database:
 | Resource | Kind | What it is here |
 |---|---|---|
 | `relay` | `api` | the HTTP entry, `api/relay.ts`, which every route is rewritten to |
-| `hobo-ci` | `queue` | repair ticks, consumed by `api/queue.ts` |
+| `hobo-ci` | `queue` | repair ticks and stranded-run sweeps, consumed by `api/queue.ts` |
 | `hobo-ci-intake` | `queue` | verified webhook deliveries, consumed by `api/intake.ts` |
 | `hobo-ci-lease-steps` | `queue` | delayed per-lease steps, consumed by `api/lease-steps.ts` |
 | `hobo-ci-repair` | `schedule` | the repair tick, every 15 minutes, onto `hobo-ci` |
@@ -559,7 +559,7 @@ means promoting an earlier deployment.
    ([Helpers on the cache](#helpers-on-the-cache)).
 
 **Queue topics** ([`src/relay-queue.ts`](src/relay-queue.ts); records
-`HostedQueueDelivery` and `HostedLeaseStep` in
+`HostedQueueDelivery`, `HostedLeaseStep` and `HostedStrandedSweep` in
 [`data-models/queue.proto`](data-models/queue.proto), constrained by
 [`queue.cue`](data-models/queue.cue)):
 
@@ -568,6 +568,7 @@ means promoting an earlier deployment.
 | `hobo-ci-intake` | `api/intake.ts` | a verified delivery (body base64, retained up to 7 days) | the GitHub delivery id |
 | `hobo-ci-lease-steps` | `api/lease-steps.ts` | one lease step, delayed until due | `${leaseId}:${step}:${n}` |
 | `hobo-ci` | `api/queue.ts` | the repair tick (schedule `hobo-ci-repair`, every 15 minutes) | none |
+| `hobo-ci` | `api/queue.ts` | a stranded-run sweep, delayed to the start of its four-minute window | `stranded-sweep:${window}` |
 
 - **Intake.** `POST /ci/github/webhooks` checks the signature, records the
   delivery's dedupe markers in the cache (3 commands), sends the delivery to
@@ -596,6 +597,27 @@ means promoting an earlier deployment.
   then the runtime's full tick over every in-flight lease. A sealed cache move
   schedules a delayed repair message (idempotency key
   `cache-fleet-activate-<epoch>`) for when its seal is over.
+- **Stranded-run sweep.** GitHub skips scheduled workflows when it is busy, and a
+  scheduled workflow itself waits for a GitHub-hosted runner, so the relay also
+  looks for workflow runs whose jobs no runner pool picks up
+  ([`src/stranded-sweep.ts`](src/stranded-sweep.ts)). It runs
+  [`sweepStrandedRuns`](../../packages/internal/ci/core/README.md#stranded-runs),
+  the code the scheduled **Merge queue reaper** workflow runs, for each connected
+  repository whose committed `.hobo/ci.json` has a complete `runnerRouting`
+  policy. Each production repair tick queues a sweep for the current four-minute
+  window and the next eight, about 32 minutes, so sweeps go on when the next tick
+  is late, and the idempotency key keeps one message per window. A job counts as
+  stranded after five minutes, so its run is cancelled within about nine minutes
+  and re-run once the cancel settles. Sweeps
+  share four minutes between the connected repositories, starting with a
+  different one each window; what one could not finish, the next takes up from the
+  last 24 hours of cancelled runs. A failed sweep is acknowledged and dropped.
+  Each swept repository logs `hobo_ci_stranded_sweep` with counts by outcome. The
+  App's installation needs `actions: write`, `contents: read` and `checks: read`;
+  the last tells runs the relay cancelled from runs a person cancelled. The App
+  manifest does not request `checks: read` yet. Without all three the relay
+  cancels nothing, logs `hobo_ci_stranded_sweep_not_permitted` and leaves the
+  repository to the workflow. The sweep runs only in production.
 - **The handoff.** In production each consumer hands its message to the current
   production deployment's `POST /ci/internal/queue-wakeup` (authenticated with
   `CRON_SECRET`, from the config service), as since PR #1881: a repair tick that
@@ -1071,7 +1093,9 @@ the shortest interval Vercel's Hobby plan allows, and that plan adds up to 15
 minutes of jitter. Every deployment declares the schedule, so a deployment
 outside production acknowledges the scheduler's run without working it. Normal
 work uses an immediate queue wakeup, and the queue schedules a delayed
-continuation for larger delivery histories. `GET /ci/internal/tick` remains for an
+continuation for larger delivery histories. Each production tick also queues the
+[stranded-run sweeps](#the-stateless-relay) until past the next tick, which is how
+the relay looks every four minutes on a 15-minute schedule. `GET /ci/internal/tick` remains for an
 operator's own scheduler.
 
 Production queue messages stay pinned to their publishing deployment. Each
