@@ -106,6 +106,11 @@ same terms under `data.review`. Offers are signed with an Ed25519 key derived
 from the owner's claim key. The owner's secret store supplies that key when one
 is configured. Otherwise the first offer creates it under `HOBO_HOME/claims`.
 
+A recipe is unavailable when HoBo has no driver for one of its products.
+`hobo recipes list` and `hobo recipes show` name the products and the reason,
+and `hobo offer` refuses with `HOBO_OFFER_RECIPE_UNAVAILABLE` and the same
+reason. All three count drivers installed with `hobo add`.
+
 `hobo offer accept` compiles the offer again. It refuses a changed digest or a
 missing consent, then signs and records the decision. An offer covers the whole
 Bindle, so HoBo refuses to compile one for a Bindle with resources it cannot

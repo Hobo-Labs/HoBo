@@ -12,15 +12,22 @@ import {
 } from "@hobo/manifest-recipes";
 import { importCurrentModule } from "./current-module-import.js";
 import {
+	describeUnavailable,
+	recipeUnavailableReasons,
+} from "./recipe-availability.js";
+import {
 	buildRecipeContext,
 	compileTopology,
 	definitionsOf,
 	deploymentRequestFromBindle,
+	driverCatalogOf,
 	EVIDENCE_DIRECTORY,
 	isAcceptedCompilation,
 	isBindlePrimitive,
+	loadProjectRecipes,
 	RecipePlaneError,
 	requireRecipe,
+	requireRecipeTerms,
 	type SolutionRecipe,
 } from "./recipe-plane.js";
 
@@ -48,6 +55,28 @@ export async function loadOfferProposal(input: {
 	const { runtime, recipeId, projectDir, home } = input;
 	let recipe: SolutionRecipe;
 	try {
+		const terms = requireRecipeTerms(
+			recipeId,
+			await loadProjectRecipes(projectDir),
+		);
+		const unavailableReasons = recipeUnavailableReasons(
+			terms,
+			await driverCatalogOf(runtime),
+		);
+		if (unavailableReasons.length > 0)
+			return {
+				ok: false,
+				refusal: {
+					ok: false,
+					status: "unavailable",
+					code: "HOBO_OFFER_RECIPE_UNAVAILABLE",
+					message: `hobo offer ${recipeId}: this recipe is unavailable: ${describeUnavailable(unavailableReasons)}.`,
+					remediation: [
+						"Run `hobo recipes list` to see which recipes are available.",
+					],
+					data: { command: "offer", recipeId, unavailableReasons },
+				},
+			};
 		recipe = await requireRecipe(recipeId, projectDir);
 	} catch (error) {
 		if (!(error instanceof RecipePlaneError)) throw error;
@@ -121,7 +150,6 @@ export async function loadOfferProposal(input: {
 		bindle.name,
 		recipe.delivers,
 	);
-	await runtime.registry.refresh?.();
 	const context = await buildRecipeContext({
 		definitions: definitionsOf(runtime),
 		evidenceDirectory: join(home, EVIDENCE_DIRECTORY),
