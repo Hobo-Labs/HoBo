@@ -735,6 +735,9 @@ pnpm update -r --depth Infinity <package...> --lockfile-only --no-save --ignore-
   --config.minimum-release-age=10080 --config.minimum-release-age-strict=false --config.trust-lockfile=true
 ```
 
+With `minimumReleaseAgeStrict` off, pnpm adds every younger version it accepts to `minimumReleaseAgeExclude` in
+`pnpm-workspace.yaml`. Delete those entries before committing, or the packages skip the one-week wait.
+
 `docs:freshness` does not count the generated `pnpm-lock.yaml` as authored code, so a lockfile-only
 update (with at most a workspace `package.json` pin, which the gate also does not count) needs no
 documentation line. A root `package.json` or `pnpm-workspace.yaml` change still does.
