@@ -70,11 +70,12 @@ The assessment gives you:
 - the blockers to resolve first
 - the order to move services, databases and volumes
 - steps for your source platform
-- what will pause during the move, and why
+- what will pause during the move, and which services stay down with it
 - who moves the data, and when to stop
 
 HoBo does not estimate how long the move will take. Measure downtime in a
-rehearsal. It also never fills in a secret. An owner sets each secret again at
+rehearsal. Services that use the data being moved can be down for the whole
+copy and restore, not only for the route change. It also never fills in a secret. An owner sets each secret again at
 the destination.
 
 ### What stays blocked
@@ -83,7 +84,7 @@ the destination.
 |---|---|
 | Railway | Settings, including sealed values, and mounts without a matching volume |
 | Vercel | Settings, including Secret variables, and functions |
-| Docker Compose | Missing references, host folders, privileged services and variables without a value |
+| Docker Compose | Missing references, host folders and files, storage named by a variable, privileged services and variables without a value |
 | Coolify | Its proxy network, server folders, shared variables and generated values |
 | Dokploy | `dokploy-network`, `../files` folders and shared variables |
 
