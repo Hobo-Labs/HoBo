@@ -1,6 +1,3 @@
-// FreightSources end to end over recorded fixtures: every Accept bullet of
-// WP2 and the §10 rows WP2 owns are named tests here.
-
 import { createHmac } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import type {
@@ -12,18 +9,18 @@ import type {
 import {
 	ArtifactKind,
 	AssemblyRule,
+	BuildSourceRecordSchema,
+	BuildSubject,
 	CD_DEFAULTS,
 	CD_EVENTS,
 	CD_STREAMS,
-	FreightSourceRecordSchema,
-	FreightSubject,
 	SelectionStrategy,
 	SOURCE_SCHEMA,
 	SubscriptionKind,
 	SubscriptionRecordSchema,
 } from "@hobo/cd-core";
 import {
-	createFreightSources,
+	createBuildSources,
 	createSubscriptionDrivers,
 	discoveryOutcome,
 	encode,
@@ -110,7 +107,7 @@ function harness(
 				? { ...readers, readRailEvents: railReader(options.readRailEvents) }
 				: readers,
 		);
-	const sources = createFreightSources({
+	const sources = createBuildSources({
 		registrySources,
 		store,
 		tenant: TENANT,
@@ -152,7 +149,7 @@ function source(
 	subscriptions: ReturnType<typeof sub>[],
 	extra: SourceInit = {},
 ) {
-	return create(FreightSourceRecordSchema, {
+	return create(BuildSourceRecordSchema, {
 		name,
 		bindle,
 		subscriptions,
@@ -291,7 +288,7 @@ describe("define", () => {
 
 	it("refuses an unauthorized definition", async () => {
 		const h = harness();
-		const denied = createFreightSources({
+		const denied = createBuildSources({
 			registrySources,
 			store: h.store,
 			tenant: TENANT,
@@ -313,20 +310,20 @@ describe("define", () => {
 });
 
 describe("discovery against recorded fixtures for every kind", () => {
-	it("OCI: records one Freight per new tag with the image digest", async () => {
+	it("OCI: records one build per new tag with the image digest", async () => {
 		const h = harness(OCI_FIXTURES);
 		await defineOk(h, source("app", "web", [image]));
-		const freight = await pollOk(h, "app");
-		expect(freight.map((item) => item.manifest?.artifacts[0]?.digest)).toEqual([
+		const build = await pollOk(h, "app");
+		expect(build.map((item) => item.manifest?.artifacts[0]?.digest)).toEqual([
 			DIGESTS["1.0.0"],
 			DIGESTS["1.1.0"],
 			DIGESTS["1.2.0"],
 		]);
-		expect(freight[0]?.manifest?.labels["hobo.cd/source"]).toBe("app");
-		expect(h.telemetry.count(SOURCE_METRIC.freightRecorded)).toBe(3);
+		expect(build[0]?.manifest?.labels["hobo.cd/source"]).toBe("app");
+		expect(h.telemetry.count(SOURCE_METRIC.buildRecorded)).toBe(3);
 	});
 
-	it("Git: records Freight whose declaration hash is the filtered tree digest", async () => {
+	it("Git: records a build whose declaration hash is the filtered tree digest", async () => {
 		const h = harness(gitExchanges("t3"));
 		const decl = sub({
 			name: "decl",
@@ -336,15 +333,15 @@ describe("discovery against recorded fixtures for every kind", () => {
 			includePaths: ["deploy"],
 		});
 		await defineOk(h, source("decl", "web", [decl]));
-		const [freight] = await pollOk(h, "decl");
-		expect(freight?.manifest?.declarationHash).toBe(
-			freight?.manifest?.artifacts[0]?.digest,
+		const [build] = await pollOk(h, "decl");
+		expect(build?.manifest?.declarationHash).toBe(
+			build?.manifest?.artifacts[0]?.digest,
 		);
-		expect(freight?.manifest?.source?.commit).toBe(gitFixture.commits.c3);
-		expect(freight?.manifest?.source?.repository).toBe(gitFixture.base);
+		expect(build?.manifest?.source?.commit).toBe(gitFixture.commits.c3);
+		expect(build?.manifest?.source?.repository).toBe(gitFixture.base);
 	});
 
-	it("package registries: records Freight for npm, PyPI, crates, RubyGems, NuGet and Maven", async () => {
+	it("package registries: records builds for npm, PyPI, crates, RubyGems, NuGet and Maven", async () => {
 		const h = harness(PACKAGE_FIXTURES);
 		const cases = [
 			["npm", "@acme/web"],
@@ -366,13 +363,13 @@ describe("discovery against recorded fixtures for every kind", () => {
 					}),
 				]),
 			);
-			const freight = await pollOk(h, `pkg-${ecosystem}`);
-			expect(freight.length, ecosystem).toBeGreaterThan(0);
-			expect(freight[0]?.manifest?.artifacts[0]?.ecosystem).toBe(ecosystem);
+			const build = await pollOk(h, `pkg-${ecosystem}`);
+			expect(build.length, ecosystem).toBeGreaterThan(0);
+			expect(build[0]?.manifest?.artifacts[0]?.ecosystem).toBe(ecosystem);
 		}
 	});
 
-	it("HTTP index: records Freight from the index", async () => {
+	it("HTTP index: records builds from the index", async () => {
 		const index = "https://downloads.example.com/web/index.json";
 		const h = harness([
 			{
@@ -397,13 +394,13 @@ describe("discovery against recorded fixtures for every kind", () => {
 				}),
 			]),
 		);
-		const freight = await pollOk(h, "assets");
-		expect(freight.map((item) => item.manifest?.artifacts[0]?.digest)).toEqual([
+		const build = await pollOk(h, "assets");
+		expect(build.map((item) => item.manifest?.artifacts[0]?.digest)).toEqual([
 			digestOf("one"),
 		]);
 	});
 
-	it("HOBO_CI: records Freight with origin HOBO_CI and the CI run id", async () => {
+	it("HOBO_CI: records builds with origin HOBO_CI and the CI run id", async () => {
 		const wasm = encode("wasm");
 		const lease = {
 			pipelineId: "web-build",
@@ -433,9 +430,9 @@ describe("discovery against recorded fixtures for every kind", () => {
 				}),
 			]),
 		);
-		const [freight] = await pollOk(h, "ci");
-		expect(freight?.origin).toBe(5);
-		expect(freight?.manifest?.source?.ciRunId).toBe("run-9");
+		const [build] = await pollOk(h, "ci");
+		expect(build?.origin).toBe(5);
+		expect(build?.manifest?.source?.ciRunId).toBe("run-9");
 	});
 });
 
@@ -511,8 +508,8 @@ describe("assembly", () => {
 				assembly: AssemblyRule.SAME_COMMIT,
 			}),
 		);
-		const freight = await pollOk(h, "paired");
-		const pairs = freight.map((item) => ({
+		const build = await pollOk(h, "paired");
+		const pairs = build.map((item) => ({
 			commit: item.manifest?.source?.commit,
 			declaration: item.manifest?.declarationHash,
 			digests: item.manifest?.artifacts
@@ -568,11 +565,11 @@ describe("require_provenance", () => {
 	it("unsigned images are skipped with a reason; the signed one is recorded with verified provenance", async () => {
 		const h = harness(OCI_FIXTURES);
 		await defineOk(h, source("signed", "web", [signed]));
-		const freight = await pollOk(h, "signed");
-		expect(freight.map((item) => item.manifest?.artifacts[0]?.digest)).toEqual([
+		const build = await pollOk(h, "signed");
+		expect(build.map((item) => item.manifest?.artifacts[0]?.digest)).toEqual([
 			DIGESTS["1.2.0"],
 		]);
-		expect(freight[0]?.manifest?.provenance[0]?.verified).toBe(true);
+		expect(build[0]?.manifest?.provenance[0]?.verified).toBe(true);
 		const skipped = discoveries(h, "signed").filter(
 			(item) => item.outcome === "skipped",
 		);
@@ -634,7 +631,7 @@ describe("webhooks only nudge (I15)", () => {
 		expect(h.fixture.requests.length).toBeGreaterThan(0);
 	});
 
-	it("a valid webhook creates no Freight by itself; it schedules a poll", async () => {
+	it("a valid webhook creates no build by itself; it schedules a poll", async () => {
 		const h = harness(OCI_FIXTURES);
 		await defineOk(h, source("app", "web", [image], { automatic: false }));
 		const response = await h.sources.nudge(harborPush("harbor-token"), h.ctx);
@@ -876,7 +873,7 @@ describe("HOBO_RAIL (D24)", () => {
 	const D1 = digestOf("rail-v1");
 	const D2 = digestOf("rail-v2");
 
-	it("the same digest approved twice yields one Freight with subject RAIL", async () => {
+	it("the same digest approved twice yields one build with subject RAIL", async () => {
 		const events = [
 			{
 				cursor: "1",
@@ -908,7 +905,7 @@ describe("HOBO_RAIL (D24)", () => {
 		expect(second).toEqual([]);
 		expect(h.ledger.recorded.size).toBe(1);
 		const manifest = first[0]?.manifest;
-		expect(manifest?.subject).toBe(FreightSubject.RAIL);
+		expect(manifest?.subject).toBe(BuildSubject.RAIL);
 		expect(manifest?.bindle).toBe("rail-prod");
 		expect(manifest?.declarationHash).toBe(D1);
 		expect(manifest?.artifacts).toEqual([]);
@@ -941,8 +938,8 @@ describe("HOBO_RAIL (D24)", () => {
 			],
 		});
 		await defineOk(h, railSource());
-		const freight = await pollOk(h, "rail-prod");
-		expect(freight.map((item) => item.manifest?.declarationHash)).toEqual([D2]);
+		const build = await pollOk(h, "rail-prod");
+		expect(build.map((item) => item.manifest?.declarationHash)).toEqual([D2]);
 	});
 
 	it("refuses a Rail source whose bindle is not the Rail id", async () => {
@@ -964,22 +961,22 @@ describe("HOBO_RAIL (D24)", () => {
 });
 
 describe("ledger refusals", () => {
-	it("a refused manifest is recorded with the ledger's reasons and never retried as Freight", async () => {
+	it("a refused manifest is recorded with the ledger's reasons and never retried as builds", async () => {
 		const h = harness(OCI_FIXTURES);
 		h.ledger.refuseWhen = (manifest) =>
 			manifest.artifacts[0]?.digest === DIGESTS["1.1.0"];
 		await defineOk(h, source("app", "web", [image]));
-		const freight = await pollOk(h, "app");
-		expect(freight.length).toBe(2);
+		const build = await pollOk(h, "app");
+		expect(build.length).toBe(2);
 		const refused = discoveries(h, "app").find(
 			(item) => item.data.version === "1.1.0",
 		);
 		expect(refused?.outcome).toBe("refused");
 		expect(refused?.reasons.map((item) => item.code)).toEqual([
-			"source-freight-refused",
-			"freight-artifact-unverified",
+			"source-build-refused",
+			"build-artifact-unverified",
 		]);
-		expect(h.telemetry.count(SOURCE_METRIC.freightRefused)).toBe(1);
+		expect(h.telemetry.count(SOURCE_METRIC.buildRefused)).toBe(1);
 	});
 });
 
