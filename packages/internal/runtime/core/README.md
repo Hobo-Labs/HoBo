@@ -1381,6 +1381,13 @@ Retired task bodies are released. Keep ordered history across failover
 and the full deduplication horizon. Dimension retention for unique tasks
 and review unresolved dead letters regularly.
 
+`pnpm run bench:agent-load` replays seeded tenants, pull request bursts, alerts
+and faults through the dispatcher, budget and SQLite journal. Its short
+variant, `test/authoring/agent-load.test.ts`, checks starvation, spend and
+refusal before inference in CI. The
+[capacity guide](../../../../docs/ci/agent-capacity.md) covers options, sizing,
+shedding and alarms.
+
 ### Single-process budget and worker controls
 
 Construct one `createAgentBudget` pool per accounting window and inject
