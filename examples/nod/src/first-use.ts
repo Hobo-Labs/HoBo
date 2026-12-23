@@ -1,3 +1,4 @@
+import { requireKnownFields } from "./known-fields.ts";
 import { type ModelPathId, modelPaths } from "./model-paths.ts";
 
 const milestones = [
@@ -31,6 +32,16 @@ const eventKinds: ReadonlySet<string> = new Set([
 	"cancelled",
 	"failed",
 ]);
+const eventFields: ReadonlySet<string> = new Set(["kind", "elapsedMs"]);
+const declarationFields: ReadonlySet<string> = new Set([
+	"kind",
+	"choice",
+	"elapsedMs",
+]);
+const actionFields: ReadonlySet<string> = new Set([
+	"terminalCommands",
+	"configurationEdits",
+]);
 
 function lastDeclaration(attempt: readonly FirstUseEvent[]) {
 	let last: { choice: ModelChoice; elapsedMs: number } | undefined;
@@ -41,8 +52,8 @@ function lastDeclaration(attempt: readonly FirstUseEvent[]) {
 			continue;
 		}
 		if (started) throw new TypeError("Model choice must precede the review");
+		requireKnownFields("model choice", Object.keys(event), declarationFields);
 		if (
-			Object.keys(event).length !== 3 ||
 			!modelChoices.has(event.choice) ||
 			!Number.isSafeInteger(event.elapsedMs) ||
 			event.elapsedMs < (last?.elapsedMs ?? 0)
@@ -59,6 +70,7 @@ export function summarizeFirstUse(
 	actions: { terminalCommands: number; configurationEdits: number },
 ) {
 	if (!optedIn) return undefined;
+	requireKnownFields("first-use action", Object.keys(actions), actionFields);
 	if (
 		!Number.isSafeInteger(actions.terminalCommands) ||
 		actions.terminalCommands < 0 ||
@@ -78,17 +90,15 @@ export function summarizeFirstUse(
 	}[] = [];
 	const modelChecks: { choice: ModelChoice; elapsedMs: number }[] = [];
 	for (const attempt of attempts) {
-		if (counts.completed) break;
 		const declared = lastDeclaration(attempt);
-		if (declared) modelChecks.push(declared);
 		const times: number[] = [];
 		let lastElapsed = 0;
-		let outcome: "completed" | "abandoned" | "failed" = "abandoned";
+		let ended: FirstUseEvent["kind"] | undefined;
 
 		for (const event of attempt) {
 			if (event.kind === "model-declared") continue;
+			requireKnownFields("first-use event", Object.keys(event), eventFields);
 			if (
-				Object.keys(event).length !== 2 ||
 				!eventKinds.has(event.kind) ||
 				!Number.isSafeInteger(event.elapsedMs) ||
 				event.elapsedMs < lastElapsed
@@ -96,10 +106,15 @@ export function summarizeFirstUse(
 				throw new TypeError("Invalid first-use event");
 			}
 			lastElapsed = event.elapsedMs;
+			if (ended) {
+				if (event.kind !== ended)
+					throw new TypeError("First-use attempt already ended");
+				continue;
+			}
 			if (event.kind === "failed" || event.kind === "cancelled") {
 				if (!times.length) throw new TypeError("First-use review is missing");
-				outcome = event.kind === "failed" ? "failed" : "abandoned";
-				break;
+				ended = event.kind;
+				continue;
 			}
 			if (event.kind === milestones[times.length - 1]) continue;
 			if (event.kind !== milestones[times.length]) {
@@ -109,22 +124,24 @@ export function summarizeFirstUse(
 				throw new TypeError("First-use review must start at zero");
 			}
 			times.push(event.elapsedMs);
-			if (event.kind === "first-reply") {
-				const [review = 0, ready = 0, owner = 0, model = 0, reply = 0] = times;
-				timings.push({
-					deploymentMs: ready - review,
-					ownerWaitMs: owner - ready,
-					modelSetupMs: model - owner,
-					firstReplyWaitMs: reply - model,
-					totalMs: reply - review,
-				});
-				outcome = "completed";
-				break;
-			}
+			if (event.kind === "first-reply") ended = event.kind;
 		}
+		if (counts.completed) continue;
+		if (declared) modelChecks.push(declared);
 		if (!times.length) continue;
 		counts.attempts++;
-		counts[outcome]++;
+		if (ended === "first-reply") {
+			const [review = 0, ready = 0, owner = 0, model = 0, reply = 0] = times;
+			timings.push({
+				deploymentMs: ready - review,
+				ownerWaitMs: owner - ready,
+				modelSetupMs: model - owner,
+				firstReplyWaitMs: reply - model,
+				totalMs: reply - review,
+			});
+			counts.completed++;
+		} else if (ended === "failed") counts.failed++;
+		else counts.abandoned++;
 	}
 	return {
 		...counts,

@@ -118,7 +118,11 @@ describe("claim status view", () => {
 		expect(view.items).toHaveLength(2);
 		expect(view.atomicity).toBe("best-effort-saga");
 		// Two providers, two clocks; the earliest is the one that bites first.
-		expect(view.earliestDeadline).toBe(1_900_000_000_000);
+		expect(view.earliestDeadline).toBe(view.trialEndsAt);
+		expect(view.trialEndsAt).toBe(1_700_003_600_000);
+		expect(view.items.map(({ deadline }) => deadline)).toContain(
+			1_900_000_000_000,
+		);
 	});
 
 	it("surfaces outstanding post-claim obligations", () => {

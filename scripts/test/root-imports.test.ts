@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { describe, it } from "node:test";
 import type { JsonValue } from "@hobo/core/json";
@@ -68,6 +77,14 @@ function testEntry(dir: string, subpath: string): string {
 	return posix.join(dir, entry);
 }
 
+function wholePackagesFromSource(
+	entries: Iterable<readonly [string, string]>,
+): string[] {
+	return [...entries]
+		.filter(([, target]) => /\/src\/index\.[cm]?tsx?$/u.test(target))
+		.map(([specifier]) => specifier);
+}
+
 function owner(specifier: string): Readonly<{ dir: string }> {
 	const [scope = "", name = ""] = specifier.split("/");
 	const found = readWorkspaceInventory(root).find(
@@ -100,14 +117,70 @@ describe("the root package's #hobo imports", () => {
 			published.set(dir, modules);
 			assert.ok(modules.has(target), `${specifier}: ${target}`);
 			assert.ok(
-				subpath === ""
-					? target.endsWith("/src/index.ts")
-					: [`${subpath}.ts`, `${subpath}/index.ts`].some(
-							(path) => target === `${dir}/src/${path}`,
-						),
+				[`${subpath}.ts`, `${subpath}/index.ts`].some(
+					(path) => target === `${dir}/src/${path}`,
+				),
 				`${specifier} must match the path of ${target}`,
 			);
 		}
+	});
+
+	it("never offer a whole package from source, which its dist consumers would duplicate", () => {
+		assert.deepEqual(wholePackagesFromSource(imports), []);
+		assert.deepEqual(
+			wholePackagesFromSource([
+				...imports,
+				["#hobo/core", "./packages/internal/core/kernel/src/index.ts"],
+			]),
+			["#hobo/core"],
+		);
+	});
+
+	it("are type-checked by one checker, so no machine hides a duplicate type", () => {
+		const { scripts }: Readonly<{ scripts: Readonly<Record<string, string>> }> =
+			JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+		const compilers = (scripts["typecheck:root"] ?? "").split("&&");
+		assert.ok(compilers.length > 0);
+		for (const compiler of compilers)
+			assert.match(compiler, /\btsrs -p \S+ --checkers 1\b/u);
+	});
+
+	it("fail to type-check when one package's types come from src and dist", (t) => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-type-copies-"));
+		t.after(() => rmSync(dir, { recursive: true, force: true }));
+		const write = (file: string, text: string) => {
+			mkdirSync(join(dir, posix.dirname(file)), { recursive: true });
+			writeFileSync(join(dir, file), text);
+		};
+		write("pkg/src/index.ts", "export class Id { private key = 1; }\n");
+		write("pkg/dist/index.d.ts", "export declare class Id { private key; }\n");
+		write(
+			"tsconfig.json",
+			JSON.stringify({
+				compilerOptions: {
+					module: "nodenext",
+					noEmit: true,
+					strict: true,
+					types: [],
+				},
+				files: ["use.ts"],
+			}),
+		);
+		const check = (made: string) => {
+			write(
+				"use.ts",
+				`import { Id } from "${made}";\nimport type { Id as Wanted } from "./pkg/dist/index.js";\nexport const id: Wanted = new Id();\n`,
+			);
+			return spawnSync(
+				join(root, "node_modules/.bin/tsrs"),
+				["-p", join(dir, "tsconfig.json"), "--checkers", "1"],
+				{ encoding: "utf8" },
+			);
+		};
+		const mixed = check("./pkg/src/index.js");
+		assert.notEqual(mixed.status, 0);
+		assert.match(mixed.stdout, /separate declarations of a private property/u);
+		assert.equal(check("./pkg/dist/index.js").status, 0);
 	});
 
 	it("reports a package's private module as unpublished", () => {

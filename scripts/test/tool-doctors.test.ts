@@ -1,9 +1,15 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	runToolDoctors,
 	TOOL_DOCTORS,
 	type ToolDoctorRunner,
+	toolDoctorsSince,
 } from "../checks/tool-doctors.mts";
 
 function runnerFor(
@@ -88,6 +94,49 @@ describe("tool doctors", () => {
 			name: "cue fmt",
 			problems: ["schemas/a.cue needs cue fmt", "schemas/b.cue needs cue fmt"],
 		});
+	});
+
+	it("checks only the CUE files a change touched when given its base", () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-tool-doctors-"));
+		const git = (...args: string[]) =>
+			execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+		const commit = (file: string, text: string) => {
+			writeFileSync(join(dir, file), text);
+			git("add", "--all");
+			git(
+				"-c",
+				"user.name=lane",
+				"-c",
+				"user.email=lane@localhost",
+				"commit",
+				"--quiet",
+				"-m",
+				file,
+			);
+			return git("rev-parse", "HEAD");
+		};
+		const cueProblems = (base: string) => {
+			const doctor = toolDoctorsSince(base).find(
+				({ name }) => name === "cue fmt",
+			);
+			assert.ok(doctor);
+			const run = spawnSync(doctor.command, [...doctor.args], {
+				cwd: dir,
+				encoding: "utf8",
+			});
+			return doctor.problems(`${run.stdout}\n${run.stderr}`, run.status);
+		};
+		try {
+			git("init", "--quiet", "--initial-branch=main");
+			const old = commit("old.cue", "a:    1\n");
+			const clean = commit("notes.md", "text\n");
+			assert.deepEqual(cueProblems(old), []);
+			commit("new.cue", "b:    1\n");
+			assert.deepEqual(cueProblems(clean), ["new.cue needs cue fmt"]);
+			assert.notDeepEqual(cueProblems("missing-base"), []);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	it("fails a doctor that could not start", () => {
