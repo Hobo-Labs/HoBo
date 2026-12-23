@@ -68,7 +68,8 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   `validation-part-docker`.
 - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only and
   publishes the Biome and anti-slop lint cache.
-- Recovery: `validation-probe` runs when a validation job or its relay fails.
+- Recovery: `validation-probe` runs when a validation job or its relay fails,
+  unless the job's `checks-failed` output says a check failed.
   It retries only when every failure was a runner that never set up or
   dropped mid-job, and `scripts/ci/validation-fallback.mts` picks an
   independent provider from `main`'s routing scripts. For a merge group it
