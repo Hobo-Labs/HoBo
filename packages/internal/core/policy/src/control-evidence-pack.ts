@@ -16,23 +16,34 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "@hobo/core/json";
+import {
+	checkArtifactEvidenceRef,
+	checkEventStreamEvidenceRef,
+	checkGateEvidenceRef,
+	checkRetentionEvidenceRef,
+} from "./_generated/cue/policy/parse.js";
+import type {
+	ArtifactEvidenceRef,
+	EventStreamEvidenceRef,
+	GateEvidenceRef,
+	RetentionEvidenceRef,
+} from "./_generated/cue/policy/types.js";
 
 export const CONTROL_EVIDENCE_PACK_SCHEMA = "hobo.control-evidence-pack/v1";
 
-export type ControlEvidenceKind =
-	| "event-stream"
-	| "gate"
-	| "artifact"
-	| "retention";
+export type ControlEvidenceRef =
+	| { readonly kind: "event-stream"; readonly ref: EventStreamEvidenceRef }
+	| { readonly kind: "gate"; readonly ref: GateEvidenceRef }
+	| { readonly kind: "artifact"; readonly ref: ArtifactEvidenceRef }
+	| { readonly kind: "retention"; readonly ref: RetentionEvidenceRef };
 
-export interface ControlEvidenceRef {
-	readonly kind: ControlEvidenceKind;
-	/** Stable evidence id, e.g. `event-stream:policy.Decided`. */
-	readonly ref: string;
-}
+export type ControlEvidenceKind = ControlEvidenceRef["kind"];
+
+export type ControlEvidenceRefId = ControlEvidenceRef["ref"];
 
 export type ControlStatus = "implemented" | "partial" | "planned";
 
+// domain-view:
 export interface ControlMapping {
 	readonly controlId: string;
 	readonly title: string;
@@ -40,6 +51,7 @@ export interface ControlMapping {
 	readonly status: ControlStatus;
 }
 
+// domain-view:
 export interface ControlEvidencePack {
 	readonly schema: typeof CONTROL_EVIDENCE_PACK_SCHEMA;
 	readonly framework: string;
@@ -54,13 +66,48 @@ export class ControlEvidenceParseError extends TypeError {
 	}
 }
 
-const EVIDENCE_KINDS = new Set<ControlEvidenceKind>([
-	"event-stream",
-	"gate",
-	"artifact",
-	"retention",
-]);
 const STATUSES = new Set<ControlStatus>(["implemented", "partial", "planned"]);
+
+function parseControlEvidenceRef(
+	controlId: string,
+	value: JsonValue | undefined,
+): ControlEvidenceRef {
+	if (!isJsonObject(value)) {
+		throw new ControlEvidenceParseError(
+			`control ${controlId} evidence must be an object`,
+		);
+	}
+	const { kind, ref } = value;
+	switch (kind) {
+		case "event-stream": {
+			const checked = checkEventStreamEvidenceRef(ref);
+			if (checked.ok) return Object.freeze({ kind, ref: checked.value });
+			break;
+		}
+		case "gate": {
+			const checked = checkGateEvidenceRef(ref);
+			if (checked.ok) return Object.freeze({ kind, ref: checked.value });
+			break;
+		}
+		case "artifact": {
+			const checked = checkArtifactEvidenceRef(ref);
+			if (checked.ok) return Object.freeze({ kind, ref: checked.value });
+			break;
+		}
+		case "retention": {
+			const checked = checkRetentionEvidenceRef(ref);
+			if (checked.ok) return Object.freeze({ kind, ref: checked.value });
+			break;
+		}
+		default:
+			throw new ControlEvidenceParseError(
+				`control ${controlId} evidence kind must be event-stream|gate|artifact|retention`,
+			);
+	}
+	throw new ControlEvidenceParseError(
+		`control ${controlId} evidence ref ${JSON.stringify(ref) ?? "undefined"} is not a registered ${kind} ref`,
+	);
+}
 
 /** Parse-don't-validate boundary for untrusted pack documents. */
 export function parseControlEvidencePack(
@@ -117,31 +164,12 @@ export function parseControlEvidencePack(
 				`control ${control.controlId} must cite at least one evidence ref`,
 			);
 		}
-		const evidence = control.evidence.map((raw) => {
-			// SAFETY: assertion required at this I/O or test boundary.
-			const item = raw as JsonObject;
-			if (
-				!isJsonString(item.kind) ||
-				// SAFETY: assertion required at this I/O or test boundary.
-				!EVIDENCE_KINDS.has(item.kind as ControlEvidenceKind)
-			) {
-				throw new ControlEvidenceParseError(
-					`control ${control.controlId} evidence kind must be one of ${[...EVIDENCE_KINDS].join("|")}`,
-				);
-			}
-			if (!isJsonString(item.ref) || item.ref === "") {
-				throw new ControlEvidenceParseError(
-					`control ${control.controlId} evidence ref must be non-empty`,
-				);
-			}
-			return Object.freeze({
-				// SAFETY: assertion required at this I/O or test boundary.
-				kind: item.kind as ControlEvidenceKind,
-				ref: item.ref,
-			});
-		});
+		const { controlId } = control;
+		const evidence = control.evidence.map((raw) =>
+			parseControlEvidenceRef(controlId, raw),
+		);
 		return Object.freeze({
-			controlId: control.controlId,
+			controlId,
 			title: control.title,
 			evidence: Object.freeze(evidence),
 			// SAFETY: assertion required at this I/O or test boundary.
@@ -158,6 +186,7 @@ export function parseControlEvidencePack(
 	});
 }
 
+// domain-view:
 export interface ControlCoverageReport {
 	readonly framework: string;
 	readonly total: number;
@@ -170,29 +199,24 @@ export interface ControlCoverageReport {
 	}[];
 }
 
-/**
- * Coverage: a control is satisfied when EVERY cited evidence ref is present
- * in the available-evidence set. `planned` controls are never counted as
- * satisfied regardless of evidence — the pack's own status is honest first.
- */
 export function evaluateControlCoverage(
 	pack: ControlEvidencePack,
-	availableEvidence: readonly string[],
+	availableEvidence: readonly ControlEvidenceRefId[],
 ): ControlCoverageReport {
-	const available = new Set(availableEvidence);
+	const available = new Set<ControlEvidenceRefId>(availableEvidence);
 	const missing: { controlId: string; missingRefs: readonly string[] }[] = [];
 	let satisfied = 0;
 	for (const control of pack.controls) {
 		const missingRefs = control.evidence
 			.filter((entry) => !available.has(entry.ref))
 			.map((entry) => entry.ref);
-		if (missingRefs.length === 0 && control.status !== "planned") {
+		if (missingRefs.length === 0 && control.status === "implemented") {
 			satisfied += 1;
 		} else {
 			missing.push({
 				controlId: control.controlId,
 				missingRefs: Object.freeze(
-					missingRefs.length > 0 ? missingRefs : ["status:planned"],
+					missingRefs.length > 0 ? missingRefs : [`status:${control.status}`],
 				),
 			});
 		}
@@ -206,12 +230,6 @@ export function evaluateControlCoverage(
 	});
 }
 
-/**
- * Seed pack: a small, honest NIST SP 800-53 rev5 subset mapped to evidence
- * HoBo actually has (implemented) or has designed (partial/planned). This is
- * a starting vocabulary, not a compliance claim — HoBo exports evidence for
- * external GRC programs; it does not attest.
- */
 export const NIST_800_53_SEED_PACK: ControlEvidencePack =
 	parseControlEvidencePack({
 		schema: CONTROL_EVIDENCE_PACK_SCHEMA,
@@ -224,7 +242,7 @@ export const NIST_800_53_SEED_PACK: ControlEvidencePack =
 				status: "implemented",
 				evidence: [
 					{ kind: "event-stream", ref: "event-stream:policy.Decided" },
-					{ kind: "gate", ref: "gate:gatekeeper.Decided" },
+					{ kind: "event-stream", ref: "event-stream:gatekeeper.Decided" },
 				],
 			},
 			{
@@ -288,13 +306,18 @@ export const NIST_800_53_SEED_PACK: ControlEvidencePack =
 				controlId: "SI-12",
 				title: "Information management & retention (erasure)",
 				status: "partial",
-				evidence: [{ kind: "artifact", ref: "artifact:crypto-shred-erasure" }],
+				evidence: [
+					{
+						kind: "event-stream",
+						ref: "event-stream:subject.ErasureRequested",
+					},
+				],
 			},
 			{
 				controlId: "AU-6",
 				title: "Audit review, analysis & reporting",
-				status: "planned",
+				status: "partial",
 				evidence: [{ kind: "artifact", ref: "artifact:ocsf-export" }],
 			},
 		],
-	});
+	} satisfies ControlEvidencePack);

@@ -405,3 +405,5 @@ corepack pnpm --filter @hobo/ci-ado test:contracts
 corepack pnpm --filter @hobo/ci-ado test:coverage
 corepack pnpm codegen:check --filter packages/internal/providers/ci/ado
 ```
+
+The repeated-cancellation test sends its second signal only after the running command has recorded the first.

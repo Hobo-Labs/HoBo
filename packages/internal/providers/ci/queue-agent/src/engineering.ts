@@ -39,6 +39,7 @@ export interface EngineeringEvidence {
 	state: string;
 	fork: boolean;
 	paths: readonly string[];
+	generated?: readonly string[];
 }
 
 type EngineeringRole = "review" | "stewardship" | "analytics" | "issues";
@@ -203,6 +204,7 @@ export function createEngineeringSchedules(host: EngineeringHost) {
 			if (review.verifyFixes && !checkpoint)
 				throw new Error("Missing review checkpoint");
 			const prior = checkpoint?.previous;
+			const generated = new Set(evidence.generated);
 			const fixes =
 				review.verifyFixes && prior?.unresolved.length
 					? await review.verifyFixes(
@@ -235,6 +237,7 @@ export function createEngineeringSchedules(host: EngineeringHost) {
 						unresolved: [],
 					},
 					fixes,
+					generated,
 				);
 				if (result.threads.unresolved.length > unresolvedLimit)
 					throw new Error("Review thread limit exceeded");
@@ -247,6 +250,7 @@ export function createEngineeringSchedules(host: EngineeringHost) {
 				review.runner,
 				signal,
 				known,
+				generated,
 			);
 			return reviewPublications(target, result);
 		});

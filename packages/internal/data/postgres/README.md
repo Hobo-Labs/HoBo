@@ -356,7 +356,9 @@ connection — any session that can run a query can tail the log.
   slot's consistent point to end, then runs one decoding probe over it. A slot
   that fails the probe has had nothing read from it, so it is dropped and
   another is created — the one statement the binding ever repeats, and only
-  for that one failure. If the open transactions do not end, or several slots
+  for that one failure. The server reports a failed probe before it releases the
+  slot, so the drop is repeated, a bounded number of times, while the slot is
+  still in use. If the open transactions do not end, or several slots
   in a row are poisoned, `start` fails with `CAPTURE_SLOT_UNPROVEN`
   (`detail.reason`: `TRANSACTIONS_STILL_OPEN` or `UNDECODABLE`) and nothing is
   left started; start the subscription again later.
@@ -424,6 +426,16 @@ drops the live tables and recreates them from the copy — structure, defaults,
 check and key constraints, indexes and data all return, and a table that did not
 exist at the snapshot is dropped. A snapshot is kept until
 `dropSchemaSnapshot(ref)`.
+
+Foreign keys between tables in `schemaTables` are added to the copies with their
+full definition: name, columns, `ON DELETE`/`ON UPDATE`, deferrability,
+comment and whether they are validated. `snapshot()` therefore fails if a key could not be
+added back, for example because existing rows violate it. `restore` runs in one
+transaction. It drops the live keys, recreates the tables and adds the copies'
+keys back, so a failure at any step leaves the live tables as they were. It
+refuses before it drops anything if a table outside the snapshot now references
+one inside it. A snapshot taken by a version that refused keys has none, and
+restores without any.
 
 ### Native transfer: logical-copy
 
@@ -518,7 +530,7 @@ Each is a real limit, stated so nobody over-claims fidelity.
 | `POSTGRES_CAPTURE_UNCHANGED_TOAST_REREAD` | A native `UPDATE` that leaves a large out-of-line value untouched does not log that value. The binding completes the row by re-reading it, so that one change may carry a newer row than the log position it sits at; later changes still arrive in order and the stream converges. With `REPLICA IDENTITY FULL` the value is taken from the old image instead and no re-read happens. Writes through the binding always log every column. |
 | `POSTGRES_CAPTURE_SLOT_NOT_FAILOVER_SAFE` | A slot is not carried to a standby; after a failover the subscription is lost and says so. |
 | `POSTGRES_SCHEMA_SNAPSHOT_IS_A_COPY` | A snapshot is a table copy in the same database, not a provider point-in-time restore: it costs space and time in proportion to the data. |
-| `POSTGRES_SCHEMA_SNAPSHOT_REFUSES_DEPENDENT_OBJECTS` | `snapshot()` refuses, by name, a table with foreign keys (either direction), triggers, identity or sequence-backed columns, row security, grants, partitions or inheritance, a table owned by another role, a table in a publication — none of which survive drop-and-recreate — and a dataset table, which carries the fence. It refuses rather than restoring something quietly different. |
+| `POSTGRES_SCHEMA_SNAPSHOT_REFUSES_DEPENDENT_OBJECTS` | `snapshot()` refuses, by name, a table with a foreign key to or from a table outside `schemaTables`, a foreign key whose enforcement is disabled or whose target shares its name with a PostgreSQL catalog, triggers, identity or sequence-backed columns, row security, grants, partitions or inheritance, a table owned by another role, a table in a publication — none of which survive drop-and-recreate — and a dataset table, which carries the fence. It refuses rather than restoring something quietly different. |
 | `POSTGRES_SCHEMA_RESTORE_RECREATES_TABLE` | A restored table is a new relation: index and key-constraint names are regenerated and its object id changes. A view that came to depend on the table fails the restore loudly. |
 | `POSTGRES_RETIRE_IS_LOGGED_AS_DELETES` | `retire` deletes rows and the write-ahead log records deletes, so a subscription still reading the dataset captures them. The copy executors drop a migration's own forward channel before retiring, so the retirement never follows the data to the new authority; a reader of someone else's sees the scope leave the store. |
 | `POSTGRES_NATIVE_COPY_WHOLE_DATASET_SAME_NAME` | `logical-copy` moves a whole dataset table into an empty table of the same schema-qualified name in another database. One tenant of a pooled table, a renamed namespace or dataset, a target that already holds rows, and the source database as its own target are refused by name. |
@@ -1106,7 +1118,9 @@ in `data-models/postgres_capability.proto`, `postgres_engine.proto` and
 Pact-shaped boundary contracts in
 `contracts/pacts/postgres-conformance.pact.json`,
 `postgres-engine-executor.pact.json`, `postgres-native-transfer.pact.json` and
-`postgres-fleet.pact.json`.
+`postgres-fleet.pact.json`. `test/conformance-pact.test.ts` replays the first one
+against the conformance runner, profile selection and the `pg_dump` command
+builder.
 
 Run `node model/usage-month.mts` in this package with CUE, Buf and Z3 available after building the calculator and backend routing packages. The proof reads the Protobuf descriptor and resolved CUE record. It checks every fleet usage unit, the safe integer range for counters and the UTC year and month bounds against the emitted billing calendar. Periods use four to six year digits and a two-digit month. PostgreSQL stores the key as text. The fleet policy integration tests cover counter writes and retries.
 

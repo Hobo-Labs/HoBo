@@ -150,7 +150,9 @@ process bounds and untrusted artifact bytes before effects.
 Operator commands run as authenticated actors against the supplied event-store.
 Waiver and runbook projections replay durable events; the event stream is their
 read store. Completed runbooks also write snapshots, while recovery checks the
-event history and observed action postconditions before repeating work. Chaos
+event history and observed action postconditions before repeating work. `executeRunbook`
+folds its stream into one history (trigger, conditions, started and completed
+steps) and resumes from it. Chaos
 replay reads its recorded terminal result without injecting another fault.
 Existing wrapped engine types remain
 owned by their engine packages. The package opts into Protobuf generation with
@@ -162,7 +164,9 @@ including refusal of a failed process reported as successful.
 `test/waiver-chaos-execution.test.ts` covers real EventStore lifecycle/probes.
 `test/provider-runner-execution.test.ts` runs real processes, real loopback HTTP,
 generated provider compilation/loading, signature checks, configured model HTTP,
-and the existing runner-provider adapter. The authoring tests continue to check
+and the existing runner-provider adapter. Each of the three also lists what its
+boundary refuses and checks that a refusal ran no process, called no service and
+changed no target. The authoring tests continue to check
 parsed declarations, policy/dispatcher composition and resource/plugin contracts.
 
 The older declaration-submission PACT file documents the authoring wire shape;
@@ -272,7 +276,7 @@ The proof command also checks the approval claim model and a mutation
 that omits compare-and-swap. The model assumes a linearizable append with
 strictly increasing sequence and a single approved snapshot for an ID.
 SQLite tests separately exercise concurrency, revocation, edited arguments,
-probe failure and replay. Provider behavior and identity verification are
+probe failure, replay and altered operation histories, which deny every caller. Provider behavior and identity verification are
 outside that proof.
 
 The generated Protobuf and CUE records are in `data-models/access.proto`

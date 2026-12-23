@@ -547,6 +547,7 @@ Usage:
   hobo cd <subcommand> [--format json|text] [--simulate] [--yard <file,...>]
   hobo cd up [--what-if] [--mode incremental|complete] [--project <dir>] [-y]
   hobo cd down [--what-if] [--project <dir>]
+               [--recovery <resource>=<evidence>]...
   hobo cd plan [--mode incremental|complete] [--project <dir>]
 
 status shows which build each environment runs and how builds move through the
@@ -882,14 +883,23 @@ Example:
 
 Usage:
   hobo down [global flags] [--what-if]
+            [--recovery <resource>=<evidence>]...
 
 Role: ${verb.role}
 ${statusLine}
 Tear down what up realized: reverse-dependency destroy of every provisioned
 resource, with progress on stderr.
 
+A resource that can hold data is destroyed only after you state how to recover
+it. Repeat --recovery for each one. <evidence> is one of:
+  backup:<reference>    a backup you took
+  rollback:<reference>  a restore point you can return to
+  waiver:<reason>       why the data can be lost
+HoBo records the statement; it does not test the backup. Keep credentials and
+signed URLs out of it.
+
 Example:
-  hobo down
+  hobo down --recovery orders=backup:snapshots/orders-0142
 `;
 	}
 

@@ -44,8 +44,8 @@ function grant(profile, names) {
 const target = { campId: camp, promotions: [], observed: {}, desired: {} }
 const envelopes = {
   "ci --json status": { connected: true, isolated: true },
-  "deploy --json --camp yard/test status": { simulated: true, camps: [target] },
-  "deploy --json --camp yard/test logs": {
+  "cd --json --camp yard/test status": { simulated: true, camps: [target] },
+  "cd --json --camp yard/test logs": {
     simulated: true, ...target, sets: [{}], trails: []
   }
 }

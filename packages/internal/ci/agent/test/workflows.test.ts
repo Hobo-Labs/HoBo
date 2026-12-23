@@ -1,25 +1,17 @@
 import { expect, it } from "vitest";
+import { compareJobHistory, inspectWorkflow } from "../src/workflows.js";
 import {
-	compareJobHistory,
-	inspectWorkflow,
-	type JobSample,
-} from "../src/workflows.js";
+	before,
+	constrainedWorkflow,
+	riskyWorkflow,
+	runnerOutage,
+	sample,
+	sharedAnchorsWorkflow,
+	truncatedWorkflows,
+} from "./fixtures/workflows.js";
 
 it("ranks workflow risks and treats shell steps and reusable jobs as data", () => {
-	const source = `on: pull_request_target
-permissions: write-all
-jobs:
-  check:
-    strategy:
-      matrix:
-        node: [22,22]
-    steps:
-      - uses: actions/checkout@main
-      - run: pnpm install
-  call:
-    uses: acme/workflows/.github/workflows/lint.yaml@main
-`;
-	const result = inspectWorkflow(source);
+	const result = inspectWorkflow(riskyWorkflow);
 	if (result.status !== "analyzed") throw new Error("expected recommendations");
 	expect(
 		result.recommendations
@@ -46,65 +38,15 @@ jobs:
 	]);
 });
 it("accepts a constrained workflow and declines invalid or oversized documents", () => {
-	expect(
-		inspectWorkflow(`on: pull_request
-permissions: {contents: read}
-concurrency: group
-jobs:
-  check:
-    timeout-minutes: 15
-    steps:
-      - uses: actions/setup-node@${"a".repeat(40)}
-        with: { cache: pnpm }
-      - run: pnpm install
-  call:
-    uses: ./.github/workflows/local.yml
-`),
-	).toEqual({ status: "analyzed", recommendations: [] });
-	for (const source of [
-		"on: {",
-		"on: push\njobs: {a: *missing}",
-		"a".repeat(524289),
-	])
+	expect(inspectWorkflow(constrainedWorkflow)).toEqual({
+		status: "analyzed",
+		recommendations: [],
+	});
+	for (const source of [...truncatedWorkflows, "a".repeat(524289)])
 		expect(inspectWorkflow(source).status).not.toBe("analyzed");
 });
-const sample: JobSample = {
-	runId: 1,
-	attempt: 1,
-	startedMs: 1,
-	route: "linux",
-	runner: "self",
-	available: true,
-	fallback: false,
-	cache: "warm",
-	conclusion: "success",
-	queueMs: 5,
-	durationMs: 45,
-	costMicros: null,
-};
-const before = { startMs: 0, endMs: 100, samples: [sample] };
 it("compares matched windows, reporting partial data, outliers, retries and runner mix separately", () => {
-	const runs: Partial<JobSample>[] = [
-		{},
-		{ durationMs: 100 },
-		{ durationMs: 30 },
-		{ conclusion: "infrastructure", available: false },
-		{ conclusion: "failure" },
-		{ conclusion: "flaky", attempt: 2 },
-		{ conclusion: "cancelled", durationMs: 200 },
-		{ cache: "cold" },
-		{ runner: "hosted", fallback: true },
-	];
-	const result = compareJobHistory("example/repo", before, {
-		startMs: 100,
-		endMs: 200,
-		samples: runs.map((r, i) => ({
-			...sample,
-			runId: i + 2,
-			startedMs: 101,
-			...r,
-		})),
-	});
+	const result = compareJobHistory("example/repo", before, runnerOutage);
 	expect(result.cohorts).toMatchObject([
 		{
 			uncertainty: "small-sample",
@@ -141,23 +83,7 @@ it("does not double count run attempts or compare misfiled samples", () => {
 });
 
 it("applies shared timeouts, permissions and aliased steps to each validation job", () => {
-	const result = inspectWorkflow(`on: pull_request
-concurrency: validation
-jobs:
-  relay-validate:
-    timeout-minutes: &timeout 40
-    permissions: &read {contents: read}
-    steps: &validation
-      - uses: actions/checkout@main
-      - env: &environment {CHECK: yes}
-        run: pnpm test
-      - env: *environment
-        run: pnpm lint
-  validate:
-    timeout-minutes: *timeout
-    permissions: *read
-    steps: *validation
-`);
+	const result = inspectWorkflow(sharedAnchorsWorkflow);
 	expect(result).toEqual({
 		status: "analyzed",
 		recommendations: [

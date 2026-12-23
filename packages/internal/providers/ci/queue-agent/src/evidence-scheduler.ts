@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
 	collectPullEvidence,
 	type EvidenceRead,
+	type GeneratedPaths,
 	type PullEvidence,
 	repositoryPath,
 } from "./evidence.js";
@@ -49,6 +50,7 @@ export type EvidenceScheduler = ReturnType<typeof createEvidenceScheduler>;
 export function createEvidenceScheduler(options: {
 	read: EvidenceRead;
 	journalPath?: string;
+	generated?: GeneratedPaths;
 	schedules: Partial<Record<Role, Schedule>>;
 	queueEnabled?: (connection: RelayConnection) => boolean;
 	events?: {
@@ -132,6 +134,19 @@ export function createEvidenceScheduler(options: {
 			return;
 		}
 	}
+	const generatedPaths: GeneratedPaths = async (
+		connection,
+		baseSha,
+		signal,
+	) => {
+		try {
+			return await options.generated?.(connection, baseSha, signal);
+		} catch {
+			signal.throwIfAborted();
+			failed("capture", connection);
+			return;
+		}
+	};
 	async function pass(connection: RelayConnection) {
 		const key = keyFor(connection);
 		if (lifetime.signal.aborted || active.has(key)) return;
@@ -182,6 +197,7 @@ export function createEvidenceScheduler(options: {
 						connection,
 						number,
 						signal,
+						options.generated && generatedPaths,
 					);
 					if (!evidence) {
 						retry.add(number);

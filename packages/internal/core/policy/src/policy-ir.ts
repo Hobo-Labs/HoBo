@@ -237,12 +237,14 @@ export function toWitDecisionRecord<T, R>(decisionInput: T, requestInput?: R) {
 			policy_ids: decision.evidence.policyIds,
 			input_hash: decision.evidence.inputHash,
 			engine: decision.evidence.engine,
+			...(decision.evidence.pack && { pack: decision.evidence.pack }),
 		},
 	};
 }
 
 export function fromWitDecisionRecord(recordInput, requestInput) {
 	const record = expectObject(recordInput, "$");
+	const evidence = expectObject(record.evidence, "$.evidence");
 	return parseDecision(
 		{
 			schemaVersion: record.schema_version,
@@ -253,9 +255,10 @@ export function fromWitDecisionRecord(recordInput, requestInput) {
 			approvals: record.approvals,
 			obligations: record.obligations,
 			evidence: {
-				policyIds: expectObject(record.evidence, "$.evidence").policy_ids,
-				inputHash: expectObject(record.evidence, "$.evidence").input_hash,
-				engine: expectObject(record.evidence, "$.evidence").engine,
+				policyIds: evidence.policy_ids,
+				inputHash: evidence.input_hash,
+				engine: evidence.engine,
+				pack: evidence.pack,
 			},
 		},
 		requestInput,
@@ -400,6 +403,9 @@ function parseEvidence(input, request, path) {
 		policyIds: parseStringArray(evidence.policyIds, `${path}.policyIds`),
 		inputHash: expectNonEmptyString(evidence.inputHash, `${path}.inputHash`),
 		engine: expectNonEmptyString(evidence.engine, `${path}.engine`),
+		...(evidence.pack !== undefined && {
+			pack: parsePackRef(evidence.pack, `${path}.pack`),
+		}),
 	};
 	if (!/^sha256:[a-f0-9]{64}$/.test(parsed.inputHash)) {
 		throw new PolicyIrValidationError(
@@ -416,6 +422,14 @@ function parseEvidence(input, request, path) {
 		);
 	}
 	return parsed;
+}
+
+function parsePackRef(input, path) {
+	const pack = expectObject(input, path);
+	return {
+		id: expectNonEmptyString(pack.id, `${path}.id`),
+		version: expectNonEmptyString(pack.version, `${path}.version`),
+	};
 }
 
 function parseObligations(input, path) {

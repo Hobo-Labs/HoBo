@@ -1,39 +1,32 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
-import * as ConfigProvider from "effect/ConfigProvider";
+import { openSqlite } from "@hobo/core/sqlite";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpServer from "effect/http/HttpServer";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import { Kysely, sql } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	BetterAuthMemory,
 	BetterAuthStorageError,
-	createHoboBetterAuthHttpApp,
-	createHoboBetterAuthLayer,
 	createMemorySecondaryStorageLayer,
 	createNodeSqliteBetterAuthDatabaseLayer,
 	createSqliteSecondaryStorageLayer,
-	HoboBetterAuthCurrentUser,
 	RuntimeContext,
 	runHoboBetterAuthMigrations,
 	SecondaryStorage,
+	verifyHoboBetterAuthSchema,
 } from "../src/alchemy/index.js";
 import { NodeSqliteDialect } from "../src/alchemy/node-sqlite-dialect.js";
-
-const MeResponseSchema = Schema.Struct({
-	userId: Schema.NonEmptyString,
-	email: Schema.String,
-	name: Schema.String,
-	sessionId: Schema.NonEmptyString,
-});
-const decodeMeResponse = Schema.decodeUnknownSync(MeResponseSchema);
+import {
+	buildConfigLayer,
+	createAuthServerLayer as createServerLayer,
+	decodeMeResponse,
+	extractCookieHeader,
+} from "./auth-server.js";
 
 const tempDirs: string[] = [];
 
@@ -43,71 +36,16 @@ afterEach(() => {
 	}
 });
 
-const SHARED_OWNER_SIGNING_SECRET =
-	"hobo-owner-brokered-better-auth-signing-secret-v1-32bytes!";
-
-function extractCookieHeader(headers: Record<string, string>): string {
-	const raw = headers["set-cookie"] ?? "";
-	return raw
-		.split(/,(?=\s*[A-Za-z0-9_.-]+=)/u)
-		.map((part) => part.split(";")[0]?.trim() ?? "")
-		.filter((part) => part.length > 0)
-		.join("; ");
-}
-
-function buildConfigLayer(options: {
-	readonly baseUrl: string;
-	readonly signingSecret?: string;
-}) {
-	return ConfigProvider.layer(
-		ConfigProvider.fromUnknown({
-			HOBO_AUTH_SECRET: options.signingSecret ?? SHARED_OWNER_SIGNING_SECRET,
-			HOBO_AUTH_BASE_URL: options.baseUrl,
-			HOBO_AUTH_BASE_PATH: "/api/auth",
-			HOBO_AUTH_TRUSTED_ORIGINS: `${options.baseUrl},http://box-b.hobo.localhost`,
-		}),
-	);
-}
-
-function createAuthServerLayer(options: {
+function createAuthServerLayer({
+	dbPath,
+	...options
+}: Omit<Parameters<typeof createServerLayer>[0], "database"> & {
 	readonly dbPath: string;
-	readonly baseUrl: string;
-	readonly secondaryStorage?: Layer.Layer<SecondaryStorage>;
-	readonly signingSecret?: string;
 }) {
-	const dbLayer = createNodeSqliteBetterAuthDatabaseLayer(options.dbPath);
-	const configLayer = buildConfigLayer({
-		baseUrl: options.baseUrl,
-		signingSecret: options.signingSecret,
+	return createServerLayer({
+		...options,
+		database: createNodeSqliteBetterAuthDatabaseLayer(dbPath),
 	});
-	const authDeps =
-		options.secondaryStorage !== undefined
-			? Layer.mergeAll(dbLayer, options.secondaryStorage, configLayer)
-			: Layer.mergeAll(dbLayer, configLayer);
-	const authLayer = createHoboBetterAuthLayer({
-		id: "HoboAuthTest",
-		storeSessionInDatabase: true,
-	}).pipe(Layer.provide(authDeps));
-
-	const httpApp = createHoboBetterAuthHttpApp({
-		protectedHandler: Effect.gen(function* () {
-			const user = yield* HoboBetterAuthCurrentUser;
-			return HttpServerResponse.jsonUnsafe(
-				{
-					userId: user.userId,
-					email: user.email,
-					name: user.name,
-					sessionId: user.sessionId,
-				},
-				{ status: 200 },
-			);
-		}),
-	});
-
-	return HttpServer.serve()(httpApp).pipe(
-		Layer.provide(Layer.mergeAll(authLayer, RuntimeContext.phantom)),
-		Layer.provideMerge(NodeHttpServer.layerTest),
-	);
 }
 
 describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reuse, and SecondaryStorage contract", () => {
@@ -493,5 +431,141 @@ describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reus
 		expect(rows.rows.map((row) => row.label)).toEqual(["tx1", "tx2"]);
 
 		await dialect.close();
+	});
+
+	describe("verifyHoboBetterAuthSchema", () => {
+		const openStore = () => {
+			const dir = mkdtempSync(join(tmpdir(), "hobo-better-auth-schema-"));
+			tempDirs.push(dir);
+			const dbPath = join(dir, "auth.sqlite");
+			const services = Layer.mergeAll(
+				createNodeSqliteBetterAuthDatabaseLayer(dbPath),
+				buildConfigLayer({ baseUrl: "http://127.0.0.1" }),
+				RuntimeContext.phantom,
+			);
+			const query = (statement: string) => {
+				const db = openSqlite(dbPath);
+				try {
+					return db.prepare(statement).all();
+				} finally {
+					db.close();
+				}
+			};
+			return {
+				migrate: () =>
+					Effect.runPromise(
+						runHoboBetterAuthMigrations().pipe(Effect.provide(services)),
+					),
+				verify: () =>
+					Effect.runPromise(
+						verifyHoboBetterAuthSchema().pipe(Effect.provide(services)),
+					),
+				query,
+			};
+		};
+
+		it("refuses an empty store and leaves it empty", async () => {
+			const store = openStore();
+			await expect(store.verify()).rejects.toThrow(
+				/missing schema.*create table "user"/su,
+			);
+			expect(store.query("SELECT name FROM sqlite_master")).toEqual([]);
+		});
+
+		it("accepts a migrated store and reports the signing key fingerprint", async () => {
+			const store = openStore();
+			await store.migrate();
+			expect((await store.verify()).signingKeyFingerprint).toMatch(
+				/^sha256:[0-9a-f]{64}$/u,
+			);
+		});
+
+		it("refuses a store with a missing column", async () => {
+			const store = openStore();
+			await store.migrate();
+			store.query(`ALTER TABLE "session" DROP COLUMN "userAgent"`);
+			await expect(store.verify()).rejects.toThrow(
+				/missing schema.*userAgent/su,
+			);
+		});
+
+		it("names a missing required column on a populated store", async () => {
+			const store = openStore();
+			await store.migrate();
+			store.query(
+				`INSERT INTO "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt") VALUES ('u1', 'Ada', 'ada@example.test', 0, '2026-01-01', '2026-01-01')`,
+			);
+			store.query(`ALTER TABLE "user" DROP COLUMN "name"`);
+			await expect(store.verify()).rejects.toThrow(/does not fit.*name/su);
+		});
+
+		it("refuses a required column Better Auth never writes", async () => {
+			const store = openStore();
+			await store.migrate();
+			store.query(`DROP TABLE "verification"`);
+			store.query(
+				`CREATE TABLE "verification" ("id" text not null primary key, "identifier" text not null, "value" text not null, "expiresAt" date not null, "createdAt" date not null, "updatedAt" date not null, "tenant" text not null)`,
+			);
+			await expect(store.verify()).rejects.toThrow(/tenant/u);
+		});
+
+		it("refuses a database that cannot be inspected", async () => {
+			await expect(
+				Effect.runPromise(
+					verifyHoboBetterAuthSchema().pipe(
+						Effect.provide(
+							Layer.mergeAll(
+								BetterAuthMemory(),
+								buildConfigLayer({ baseUrl: "http://127.0.0.1" }),
+								RuntimeContext.phantom,
+							),
+						),
+					),
+				),
+			).rejects.toThrow(/cannot be inspected/u);
+		});
+	});
+
+	it("issues Secure, HttpOnly, SameSite=Lax session cookies for an HTTPS issuer", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-better-auth-cookie-"));
+		tempDirs.push(dir);
+		const dbPath = join(dir, "auth.sqlite");
+		const baseUrl = "https://auth.example.test";
+		await Effect.runPromise(
+			runHoboBetterAuthMigrations().pipe(
+				Effect.provide(
+					Layer.mergeAll(
+						createNodeSqliteBetterAuthDatabaseLayer(dbPath),
+						buildConfigLayer({ baseUrl, trustedOrigins: baseUrl }),
+						RuntimeContext.phantom,
+					),
+				),
+			),
+		);
+		const cookies = await Effect.runPromise(
+			Effect.gen(function* () {
+				const client = yield* HttpClient.HttpClient;
+				const response = yield* client.execute(
+					HttpClientRequest.post("/api/auth/sign-up/email").pipe(
+						HttpClientRequest.setHeader("origin", baseUrl),
+						HttpClientRequest.bodyJsonUnsafe({
+							email: "cookie@hobo.test",
+							password: "cookie-strong-password-321!",
+							name: "Cookie Owner",
+						}),
+					),
+				);
+				return response.headers["set-cookie"] ?? "";
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(
+					createAuthServerLayer({ dbPath, baseUrl, trustedOrigins: baseUrl }),
+				),
+			),
+		);
+		expect(cookies).toMatch(/^__Secure-better-auth\.session_token=/u);
+		expect(cookies).toMatch(/; Secure/iu);
+		expect(cookies).toMatch(/; HttpOnly/iu);
+		expect(cookies).toMatch(/; SameSite=Lax/iu);
 	});
 });

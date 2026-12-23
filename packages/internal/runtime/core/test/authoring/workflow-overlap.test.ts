@@ -51,7 +51,7 @@ it("rejects concurrent resumes using the same store even across engine instances
 	const [completed, rejected] = await Promise.all([running, result]);
 	expect(completed.status).toBe("completed");
 	expect(rejected).toBeInstanceOf(Error);
-	expect(String(rejected)).toMatch(/already executing/i);
+	expect(String(rejected)).toMatch(/already executing for this store/);
 	expect(calls).toBe(1);
 	expect((await second.resume(wf, "resume-overlap", null)).result).toBe("done");
 	expect(calls).toBe(1);
@@ -68,14 +68,18 @@ it("keeps a run fenced after its parent exits while a durable command remains ac
 	const wf = defineWorkflow({
 		name: "pending-overlap",
 		async run(ctx) {
-			const step = ctx.step("effect", async () => {
-				calls++;
-				if (calls === 1) {
-					entered.resolve();
-					await release.promise;
-				} else duplicate.resolve();
-				return "done";
-			});
+			const step = ctx.step(
+				"effect",
+				async () => {
+					calls++;
+					if (calls === 1) {
+						entered.resolve();
+						await release.promise;
+					} else duplicate.resolve();
+					return "done";
+				},
+				{ idempotencyKey: "effect" },
+			);
 			if (!detached) return step;
 			orphan = step.catch((error) => error);
 			await entered.promise;
@@ -99,7 +103,7 @@ it("keeps a run fenced after its parent exits while a durable command remains ac
 	await orphan;
 	const rejected = await result;
 	expect(rejected).toBeInstanceOf(Error);
-	expect(String(rejected)).toMatch(/already executing/i);
+	expect(String(rejected)).toMatch(/already executing for this store/);
 	expect(earlyCalls).toBe(1);
 	const recovered = await second.resume(wf, "pending-overlap", null);
 	expect(recovered.status).toBe("completed");

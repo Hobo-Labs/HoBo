@@ -204,8 +204,10 @@ claim actions, locator-shaped secret refs).
 The public schema test vets real records with the pinned cue v0.18.0 that
 `cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`, then the `.tools`
 cache, then `PATH`) and fails when it is missing; it no longer falls back to
-whatever `cue` is on `PATH`. The channel-binding test starts its probe with the
-repository TypeScript loader, found through `repoPath`.
+whatever `cue` is on `PATH`. The channel-binding test runs the probe in process
+against `test/postgres-session-server.ts`, a loopback TLS server that speaks
+enough of the PostgreSQL protocol to check the client's SCRAM proof and its
+channel binding, report a session identity and deliver notifications.
 
 ## Event architecture
 

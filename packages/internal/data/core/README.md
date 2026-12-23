@@ -675,7 +675,8 @@ pnpm --filter @hobo/data-core run test
 Offline and deterministic. Gates protecting this package: TypeScript (`strict`,
 `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`), the protobuf records
 and CUE invariants in `data-models/`, and the two Pact contracts in
-`contracts/pacts/`, both replayed against the code by `test/pact.test.ts`.
+`contracts/pacts/`, both replayed against the code by `test/pact.test.ts`. The
+[pact inventory](contracts/README.md) covers every data-plane package.
 `test/second-review.test.ts` holds the late authority move, the rollback
 exceptions, fence ownership, the erasure window, and the paused transfer.
 `test/native-realization.test.ts` checks that unsupported authority evidence stops a resume.

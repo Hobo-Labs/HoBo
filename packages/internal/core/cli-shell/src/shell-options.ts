@@ -20,6 +20,11 @@ export type ShellOption =
 	  }>
 	| Readonly<{
 			verbs: readonly VerbName[];
+			key: FlagKeyHolding<readonly string[]>;
+			kind: "list";
+	  }>
+	| Readonly<{
+			verbs: readonly VerbName[];
 			key: FlagKeyHolding<SecretSource>;
 			kind: "secret";
 	  }>
@@ -86,6 +91,7 @@ export const SHELL_OPTIONS = {
 	"--what-if": { verbs: ["up", "down"], key: "whatIf", kind: "switch" },
 	"--dry-run": { verbs: ["up", "down"], key: "whatIf", kind: "switch" },
 	"--preview": { verbs: ["up", "down"], key: "whatIf", kind: "switch" },
+	"--recovery": { verbs: ["down"], key: "recovery", kind: "list" },
 	"--mode": {
 		verbs: ["up", "plan"],
 		key: "mode",

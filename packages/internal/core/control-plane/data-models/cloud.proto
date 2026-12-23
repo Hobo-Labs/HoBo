@@ -377,6 +377,17 @@ message ReopenedResource {
   string spec_hash = 2;
 }
 
+message RecoveryEvidence {
+  string resource_id = 1;
+  string statement = 2;
+}
+
+message RecoveryEvidenceRecord {
+  string deployment_id = 1;
+  string subject = 2;
+  RecoveryEvidence evidence = 3;
+}
+
 // deployment.Reopened: explicitly start a new reviewed run after rollback.
 message DeploymentReopenedRecord {
   string deployment_id = 1;

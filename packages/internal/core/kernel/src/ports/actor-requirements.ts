@@ -200,9 +200,22 @@ export function evaluateActorResolver(
 
 export const NATIVE_ACTOR_CAPABILITIES: ActorResolverCapabilities = {
 	family: "native",
-	concurrency: ["serial", "provider-native"],
-	commit: ["before-ack", "explicit"],
-	inbox: ["none", "durable-at-least-once-deduplicated"],
+	concurrency: ["serial"],
+	commit: ["before-ack"],
+	inbox: ["none"],
+	movableWithinFleet: false,
+	regionPinned: false,
+	websocketHibernation: ["none", "preferred"],
+	tenantIsolation: ["trusted"],
+	componentModelWasm: false,
+	experimental: false,
+};
+
+export const DAPR_ACTOR_CAPABILITIES: ActorResolverCapabilities = {
+	family: "dapr",
+	concurrency: ["serial"],
+	commit: ["before-ack"],
+	inbox: ["none"],
 	movableWithinFleet: false,
 	regionPinned: false,
 	websocketHibernation: ["none", "preferred"],
@@ -213,15 +226,11 @@ export const NATIVE_ACTOR_CAPABILITIES: ActorResolverCapabilities = {
 
 export const RIVET_ACTOR_CAPABILITIES: ActorResolverCapabilities = {
 	family: "rivet",
-	concurrency: ["serial", "parallel", "provider-native"],
-	commit: ["before-ack", "explicit", "batched"],
-	inbox: [
-		"none",
-		"durable-at-most-once-after-receive",
-		"durable-at-least-once-deduplicated",
-	],
+	concurrency: ["serial"],
+	commit: ["before-ack"],
+	inbox: ["none", "durable-at-least-once-deduplicated"],
 	movableWithinFleet: false,
-	regionPinned: true,
+	regionPinned: false,
 	websocketHibernation: ["none", "preferred"],
 	tenantIsolation: ["trusted", "semi-trusted"],
 	componentModelWasm: false,

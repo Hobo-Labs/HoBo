@@ -24,7 +24,10 @@ function observer(tenant = "acme") {
 		},
 	);
 }
-function scenario() {
+function scenario(
+	delivered = "agent.WorkFailed",
+	phases = ["authorizing", "waiting"],
+) {
 	const auth = observer();
 	const task = {
 		tenant: "acme",
@@ -43,7 +46,7 @@ function scenario() {
 	};
 	const snapshots = Array.from({ length: 26 }, (_, i) => ({
 		...initial,
-		state: i % 2 === 0 ? "authorizing" : "waiting",
+		state: phases[i % phases.length] ?? "waiting",
 		sequence: i + 2,
 		eventDigest: (i + 2).toString(16).padStart(64, "0"),
 	}));
@@ -105,7 +108,7 @@ function scenario() {
 			{
 				tenant: "acme",
 				seq: 2,
-				type: "agent.WorkFailed",
+				type: delivered,
 				data: delivery,
 				meta: { at: 123 },
 			},
@@ -253,4 +256,36 @@ it("rejects phases from other sources", async () => {
 	expect((await server.callTool("agent-usage", {}, auth)).code).toBe(
 		"MCP_INVALID_PROJECTION",
 	);
+});
+
+it.each([
+	["agent.WorkLeased", "running"],
+	["agent.WorkDeferred", "pending"],
+	["agent.WorkCompleted", "resolved"],
+])("reads the delivery %s as %s", async (type, state) => {
+	const { read } = scenario(type);
+	expect((await read("agent-deliveries")).rows?.[0]?.state).toBe(state);
+});
+
+it("refuses a delivery record it does not know", async () => {
+	const { auth, server } = scenario("agent.WorkRenamed");
+	expect((await server.callTool("agent-deliveries", {}, auth)).code).toBe(
+		"MCP_INVALID_PROJECTION",
+	);
+});
+
+it("reads how an agent task ended", async () => {
+	const { read } = scenario(undefined, [
+		"denied",
+		"failed",
+		"expired",
+		"completed",
+	]);
+	const { rows } = await read("agent-activity");
+	expect(rows?.slice(1, 5).map((row) => row.state)).toEqual([
+		"denied",
+		"failed",
+		"failed",
+		"resolved",
+	]);
 });

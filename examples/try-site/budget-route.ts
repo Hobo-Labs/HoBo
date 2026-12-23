@@ -40,7 +40,7 @@ const isDollarAmount = Schema.is(
 	),
 );
 
-function dollarsToMicros(
+export function dollarsToMicros(
 	yard: ProviderYard,
 	key: "monthlyEstimate" | "initialCredit",
 ) {

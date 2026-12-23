@@ -222,3 +222,171 @@ describe("operator runbook execution", () => {
 		}
 	});
 });
+
+describe("operator runbook refusals", () => {
+	const approve = { authorizeApproval: async () => true };
+	const observed = (conditions: string[]) => ({
+		queries: { "inspect api": async () => ({ conditions, evidence: null }) },
+	});
+	it.each<[string, Partial<RunbookExecutionOptions>]>([
+		["SDK_RUNBOOK_INPUT_INVALID", { executionId: " " }],
+		["SDK_RUNBOOK_INPUT_INVALID", { tenant: "" }],
+		[
+			"SDK_RUNBOOK_SEVERITY_INVALID",
+			{ incident: { alert: "api-down", severity: "critical" } },
+		],
+		["SDK_RUNBOOK_QUERY_MISSING", { queries: {} }],
+		["SDK_RUNBOOK_DIAGNOSIS_INVALID", observed([""])],
+		["SDK_RUNBOOK_ACTION_MISSING", { ...approve, actions: {} }],
+	])("refuses with %s before any effect", async (code, change) => {
+		const f = await fixture();
+		try {
+			await expect(
+				executeRunbook(f.declaration, { ...f.options, ...change }),
+			).rejects.toMatchObject({ code });
+			expect(f.mutations()).toBe(0);
+		} finally {
+			await f.close();
+		}
+	});
+
+	it.each([
+		["SEV1", ">=SEV2", true],
+		["SEV2", ">=SEV2", true],
+		["SEV3", ">=SEV2", false],
+		["SEV2", "SEV2", true],
+		["SEV1", "SEV2", false],
+		["SEV9", undefined, true],
+	])(
+		"matches %s against the floor %s: %s",
+		async (severity, floor, matches) => {
+			const f = await fixture();
+			try {
+				const declaration = {
+					...f.declaration,
+					on: {
+						alert: "api-down",
+						...(floor ? { severity: floor } : undefined),
+					},
+				};
+				const result = await executeRunbook(declaration, {
+					...f.options,
+					incident: { alert: "api-down", severity },
+				});
+				expect(result.status).toBe(matches ? "blocked" : "unmatched");
+			} finally {
+				await f.close();
+			}
+		},
+	);
+
+	it("blocks when no declared fix matches the diagnosis", async () => {
+		const f = await fixture();
+		try {
+			expect(
+				await executeRunbook(f.declaration, {
+					...f.options,
+					...approve,
+					...observed(["disk-full"]),
+				}),
+			).toMatchObject({ status: "blocked", reason: "no-matching-fix" });
+			expect(f.mutations()).toBe(0);
+		} finally {
+			await f.close();
+		}
+	});
+
+	it("does not repeat an interrupted effect that cannot be observed", async () => {
+		const f = await fixture();
+		try {
+			let executions = 0;
+			const options = {
+				...f.options,
+				...approve,
+				actions: {
+					failover: {
+						async execute() {
+							executions++;
+							throw new Error("connection lost before commit");
+						},
+						verify: async () => ({ satisfied: false, evidence: null }),
+					},
+				},
+			};
+			await expect(executeRunbook(f.declaration, options)).rejects.toThrow(
+				"connection lost",
+			);
+			await expect(
+				executeRunbook(f.declaration, options),
+			).rejects.toMatchObject({ code: "SDK_RUNBOOK_EFFECT_AMBIGUOUS" });
+			expect(executions).toBe(1);
+		} finally {
+			await f.close();
+		}
+	});
+
+	it("skips a fix that an interrupted run already completed", async () => {
+		const f = await fixture();
+		try {
+			const [failover] = f.declaration.fix;
+			if (!failover) throw new Error("the runbook declares no fix");
+			const declaration = {
+				...f.declaration,
+				fix: [failover, { ...failover, do: "notify" }],
+			};
+			const options = { ...f.options, ...approve };
+			await expect(executeRunbook(declaration, options)).rejects.toMatchObject({
+				code: "SDK_RUNBOOK_ACTION_MISSING",
+			});
+			const notify = {
+				execute: async () => {},
+				verify: async () => ({ satisfied: true, evidence: null }),
+			};
+			expect(
+				await executeRunbook(declaration, {
+					...options,
+					actions: { ...options.actions, notify },
+				}),
+			).toMatchObject({
+				status: "completed",
+				completedActions: ["recover-api:0:failover", "recover-api:1:notify"],
+			});
+			expect(f.mutations()).toBe(1);
+		} finally {
+			await f.close();
+		}
+	});
+
+	it.each([
+		[
+			"SDK_RUNBOOK_TENANT_MISMATCH",
+			"tenant-b",
+			"runbook.Diagnosed",
+			{ detail: { conditions: [] } },
+		],
+		["SDK_RUNBOOK_EVENT_INVALID", "tenant-a", "runbook.Diagnosed", {}],
+		[
+			"SDK_RUNBOOK_EVENT_INVALID",
+			"tenant-a",
+			"runbook.Diagnosed",
+			{ detail: { conditions: [1] } },
+		],
+	])(
+		"refuses with %s to replay an altered stream",
+		async (code, tenant, type, data) => {
+			const f = await fixture();
+			try {
+				await f.store.append(
+					`sdk-runbook:${JSON.stringify(["tenant-a", "incident-1"])}`,
+					[{ type, data }],
+					{ expectedSeq: 0, tenant, actor: f.options.actor },
+				);
+				await expect(
+					executeRunbook(f.declaration, f.options),
+				).rejects.toMatchObject({ code });
+			} finally {
+				await f.close();
+			}
+		},
+	);
+});

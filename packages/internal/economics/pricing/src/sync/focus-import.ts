@@ -1,22 +1,23 @@
 import { create } from "@bufbuild/protobuf";
+import type { FocusBillingRow } from "../_generated/cue/billing_record/types.js";
 import {
 	type ActualCharge,
 	ActualChargeSchema,
 	type Money,
 	MoneySchema,
 } from "../_generated/pricing_pb.js";
-import { formatDecimal, parseDecimal } from "../decimal.js";
-import type { FocusBillingRow } from "./provider-port.js";
+import { parseBilledAmount } from "../billing-comparison.js";
+import { formatDecimal } from "../decimal.js";
 
 export type FocusImportRejection = Readonly<{
-	code: "INCOMPLETE_PROVIDER_BILLING" | "INVALID_SYNC_INPUT" | "CROSS_CURRENCY";
+	code: "INCOMPLETE_PROVIDER_BILLING" | "INVALID_SYNC_INPUT";
 	message: string;
 }>;
 
 export type FocusImportResult = ActualCharge | FocusImportRejection;
 
 function money(decimal: string, currency: string): Money | undefined {
-	const parsed = parseDecimal(decimal);
+	const parsed = parseBilledAmount(decimal);
 	if (parsed === undefined) return undefined;
 	return create(MoneySchema, { decimal: formatDecimal(parsed), currency });
 }

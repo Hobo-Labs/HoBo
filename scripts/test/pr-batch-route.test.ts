@@ -1280,6 +1280,7 @@ exit "$VERIFY_STATUS"
 							PATH: `${directory}:${process.env.PATH ?? ""}`,
 							EVENT_NAME: "merge_group",
 							MERGE_GROUP_BASE_SHA: "a".repeat(40),
+							HOBO_CI_QUEUE_REFRESH: "false",
 							PROVEN_LANE_CHECKPOINT: "fixture",
 							VERIFY_STATUS: String(status),
 							GITHUB_OUTPUT: join(directory, "outputs"),

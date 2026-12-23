@@ -150,6 +150,7 @@ interface TrafficLog {
 }
 
 interface TrafficGenerator {
+	served: (body: string) => Promise<void>;
 	stop: (minRequests?: number) => Promise<TrafficLog>;
 }
 
@@ -173,12 +174,19 @@ function startTrafficGenerator(): TrafficGenerator {
 			await sleep(2);
 		}
 	})();
+	const until = async (reached: () => boolean) => {
+		const deadline = Date.now() + 5_000;
+		while (!reached() && Date.now() < deadline) {
+			await sleep(2);
+		}
+	};
 	return {
+		served: async (body) => {
+			const before = log.bodies.length;
+			await until(() => log.bodies.lastIndexOf(body) >= before);
+		},
 		stop: async (minRequests = 0) => {
-			const deadline = Date.now() + 5_000;
-			while (log.total < minRequests && Date.now() < deadline) {
-				await sleep(2);
-			}
+			await until(() => log.total >= minRequests);
 			running = false;
 			await worker;
 			return log;
@@ -228,11 +236,11 @@ test("milestone: budget-pressured swap from A to B with zero failed requests acr
 	});
 
 	const traffic = startTrafficGenerator();
-	await sleep(30);
+	await traffic.served("A");
 
 	const outcome = await loop.handleSignal(BUDGET_SIGNAL);
 
-	await sleep(30);
+	await traffic.served("B");
 	const log = await traffic.stop(11);
 
 	assert.equal(outcome.action, "reapplied");
@@ -316,11 +324,11 @@ test("milestone: health-gate failure at 50% rolls back automatically with zero f
 	});
 
 	const traffic = startTrafficGenerator();
-	await sleep(30);
+	await traffic.served("A");
 
 	const outcome = await loop.handleSignal(BUDGET_SIGNAL);
 
-	await sleep(30);
+	await traffic.served("A");
 	const log = await traffic.stop();
 
 	assert.equal(outcome.action, "rolled-back");

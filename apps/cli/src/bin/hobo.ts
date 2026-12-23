@@ -3,6 +3,7 @@ import { parseCliRequest } from "@hobo/commands/argv";
 import type { DefaultYardRuntimeOptions } from "../compose.js";
 import { localFleetRequest } from "../fleet-local.js";
 import { withoutRelayFlag } from "../relay-args.js";
+import { answeredWithText, runTextRequest } from "../text-request.js";
 
 async function main(argv: readonly string[]): Promise<number> {
 	if (argv[0] === "cd" && argv[1]) {
@@ -27,6 +28,12 @@ async function main(argv: readonly string[]): Promise<number> {
 		return exitCode;
 	}
 	const request = parsed?.request;
+	if (request && answeredWithText(request)) {
+		const { stdout, stderr, exitCode } = await runTextRequest(args);
+		if (stdout) process.stdout.write(stdout);
+		if (stderr) process.stderr.write(stderr);
+		return exitCode;
+	}
 	if (request?.verb === "inspect" && request.args[0] === "source") {
 		const { runSourceInspection } = await import("../source-inspection.js");
 		const { stdout, stderr, exitCode } = await runSourceInspection(args);

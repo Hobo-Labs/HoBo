@@ -65,17 +65,7 @@ export type PostgresContainerSpec = {
 	readonly resources: VerifiedPackManifest["resourceBounds"];
 };
 
-/**
- * Environment values that must never be set here.
- *
- * `POSTGRES_PASSWORD` is in the list because the `_FILE` variant is the whole
- * point, and `POSTGRES_HOST_AUTH_METHOD: trust` is in it because that is the one
- * setting that turns an authenticated database into an open one.
- */
-const FORBIDDEN_ENV_KEYS = new Set([
-	"POSTGRES_PASSWORD",
-	"POSTGRES_INITDB_ARGS",
-]);
+const FORBIDDEN_ENV_KEYS = new Set(["POSTGRES_PASSWORD"]);
 
 export function buildPostgresContainerSpec(
 	manifest: VerifiedPackManifest,
@@ -124,6 +114,7 @@ export function buildPostgresContainerSpec(
 		POSTGRES_USER: ownerRole,
 		POSTGRES_DB: database,
 		POSTGRES_HOST_AUTH_METHOD: hostAuthMethod,
+		POSTGRES_INITDB_ARGS: `--auth-host=${hostAuthMethod} --set=password_encryption=scram-sha-256`,
 		// Set explicitly even though it matches the image default: a future image
 		// that changes PGDATA should fail this pack's conformance rather than
 		// silently write to a directory outside the mounted volume.

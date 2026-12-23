@@ -275,7 +275,7 @@ describe("stale base preflight", () => {
 			if (args.includes("diff"))
 				return args.at(-2) === bottom.head
 					? "apps/cli/b.ts\0"
-					: "apps/cli/a.ts\0";
+					: "tsconfig.base.json\0";
 			if (args.includes("cat-file")) return 'packages:\n  - "apps/*"\n';
 			if (args.includes("ls-tree")) return "apps/cli/package.json\0";
 			throw new Error("unexpected command");
@@ -288,7 +288,10 @@ describe("stale base preflight", () => {
 		};
 		const result = landStacks(guarded, { apply: true });
 		assert.equal(result.refused, true);
-		assert.match(result.report.join("\n"), /#1: refused:.*[\s\S]*apps\/cli/u);
+		assert.match(
+			result.report.join("\n"),
+			/#1: refused:.*[\s\S]*tsconfig\.base\.json/u,
+		);
 		assert.deepEqual(landed, []);
 	});
 	it("refuses incomplete history without stopping independent stacks", () => {

@@ -1,6 +1,10 @@
 {
-	"consumer": { "name": "hobo-capability-matching" },
-	"provider": { "name": "hobo-postgres-product" },
+	"consumer": {
+		"name": "hobo-capability-matching"
+	},
+	"provider": {
+		"name": "hobo-postgres-product"
+	},
 	"interactions": [
 		{
 			"description": "a conformant product reports the subset it advertises, and nothing more",
@@ -32,14 +36,107 @@
 							"status": "pass"
 						},
 						{
+							"caseId": "postgres.wire.tls",
+							"capabilityKey": "tls",
+							"status": "pass"
+						},
+						{
+							"caseId": "postgres.wire.server-version",
+							"capabilityKey": "serverVersionMajor",
+							"status": "pass"
+						},
+						{
+							"caseId": "postgres.binding.connection-uri",
+							"capabilityKey": "connectionUriBinding",
+							"status": "pass"
+						},
+						{
+							"caseId": "postgres.binding.credential-is-reference",
+							"capabilityKey": "connectionUriBinding",
+							"status": "pass"
+						},
+						{
 							"caseId": "postgres.schema.ddl",
 							"capabilityKey": "ddl",
 							"status": "pass"
+						},
+						{
+							"caseId": "postgres.schema.constraints",
+							"capabilityKey": "constraints",
+							"status": "pass"
+						},
+						{
+							"caseId": "postgres.transactions.commit",
+							"capabilityKey": "transactions",
+							"status": "pass"
+						},
+						{
+							"caseId": "postgres.transactions.rollback",
+							"capabilityKey": "transactionRollback",
+							"status": "pass"
 						}
 					],
-					"skipped": [{ "caseId": "postgres.types.jsonb", "reason": "not-advertised" }]
+					"skipped": [
+						{
+							"caseId": "postgres.transactions.isolation",
+							"reason": "not-advertised"
+						},
+						{
+							"caseId": "postgres.statements.prepared",
+							"reason": "not-advertised"
+						},
+						{
+							"caseId": "postgres.types.json",
+							"reason": "not-advertised"
+						},
+						{
+							"caseId": "postgres.types.jsonb",
+							"reason": "not-advertised"
+						},
+						{
+							"caseId": "postgres.extensions.installable",
+							"reason": "not-advertised"
+						},
+						{
+							"caseId": "postgres.connectivity.limits",
+							"reason": "not-advertised"
+						},
+						{
+							"caseId": "postgres.connectivity.pooled-endpoint",
+							"reason": "not-advertised"
+						},
+						{
+							"caseId": "postgres.connectivity.edge-transport",
+							"reason": "not-advertised"
+						},
+						{
+							"caseId": "postgres.migration.pg-dump",
+							"reason": "not-advertised"
+						},
+						{
+							"caseId": "postgres.migration.tooling",
+							"reason": "not-advertised"
+						},
+						{
+							"caseId": "postgres.migration.logical-replication",
+							"reason": "not-advertised"
+						},
+						{
+							"caseId": "postgres.credentials.rotation",
+							"reason": "not-advertised"
+						},
+						{
+							"caseId": "postgres.portability.export",
+							"reason": "not-advertised"
+						},
+						{
+							"caseId": "postgres.portability.import",
+							"reason": "not-advertised"
+						}
+					]
 				}
-			}
+			},
+			"providerState": "every executor reports that its check is satisfied"
 		},
 		{
 			"description": "a run with no executor for an applicable case is unknown, never pass",
@@ -47,7 +144,9 @@
 				"method": "POST",
 				"path": "/conformance/data.postgres/v1/run",
 				"body": {
-					"advertised": { "postgresWireProtocol": true },
+					"advertised": {
+						"postgresWireProtocol": true
+					},
 					"executors": []
 				}
 			},
@@ -65,7 +164,8 @@
 						}
 					]
 				}
-			}
+			},
+			"providerState": "no executor is injected"
 		},
 		{
 			"description": "a relational-but-not-Postgres product is rejected rather than ranked lower",
@@ -73,8 +173,15 @@
 				"method": "POST",
 				"path": "/matching/resolve",
 				"body": {
-					"requiredProfiles": [{ "profileId": "data.postgres/v1", "versionRange": ">=1" }],
-					"candidateProfiles": ["data.sqlite/v1"]
+					"requiredProfiles": [
+						{
+							"profileId": "data.postgres/v1",
+							"versionRange": ">=1"
+						}
+					],
+					"candidateProfiles": [
+						"data.sqlite/v1"
+					]
 				}
 			},
 			"response": {
@@ -138,9 +245,15 @@
 			},
 			"response": {
 				"status": 400,
-				"body": { "code": "UNSAFE_COMMAND_ARGUMENT" }
+				"body": {
+					"code": "UNSAFE_COMMAND_ARGUMENT"
+				}
 			}
 		}
 	],
-	"metadata": { "pactSpecification": { "version": "2.0.0" } }
+	"metadata": {
+		"pactSpecification": {
+			"version": "2.0.0"
+		}
+	}
 }

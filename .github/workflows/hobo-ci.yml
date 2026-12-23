@@ -54,6 +54,7 @@ jobs:
       proven-base: ${{ steps.pr-tree.outputs.proven-base }}
       proven-tree: ${{ steps.pr-tree.outputs.proven-tree }}
       gates-nothing: ${{ steps.preflight.outputs.gates-nothing }}
+      queue-refresh: ${{ steps.group-head.outputs.refresh }}
     steps: &validation-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         id: checkout
@@ -115,7 +116,7 @@ jobs:
           fi
       - name: Look up verified PR tree
         id: pr-tree
-        if: github.job == 'validate' && github.event_name == 'merge_group' && steps.group-tree.outputs.unchanged != 'true'
+        if: github.job == 'validate' && github.event_name == 'merge_group' && steps.group-tree.outputs.unchanged != 'true' && steps.group-head.outputs.refresh == 'false'
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -146,6 +147,7 @@ jobs:
         if: steps.preflight.outputs.gates-nothing != 'true' && steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes != ''
         continue-on-error: true
         env:
+          HOBO_CI_QUEUE_REFRESH: ${{ steps.group-head.outputs.refresh || needs.validate.outputs.queue-refresh }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || '' }}
           PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || '' }}
@@ -155,6 +157,7 @@ jobs:
         id: distribute
         if: steps.preflight.outputs.gates-nothing != 'true' && github.job == 'validate' && github.event_name != 'push' && (steps.pr-tree.outputs.proven-lanes == '' || (steps.scope.outcome == 'success' && steps.scope.outputs.redistribute == 'true'))
         env:
+          HOBO_CI_QUEUE_REFRESH: ${{ steps.group-head.outputs.refresh || needs.validate.outputs.queue-refresh }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node --no-warnings scripts/ci/workflow.mts distribute
       - name: Check the planning runner binding
@@ -170,6 +173,8 @@ jobs:
           install-toolchain: "false"
       - name: Reconstruct the plan before installing packages
         if: steps.preflight.outputs.gates-nothing != 'true' && github.job == 'validate-parts'
+        env:
+          HOBO_CI_QUEUE_REFRESH: ${{ steps.group-head.outputs.refresh || needs.validate.outputs.queue-refresh }}
         run: node --no-warnings scripts/ci/workflow.mts plan-part
       - name: Restore Turbo task results
         if: steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
@@ -181,6 +186,7 @@ jobs:
         if: steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'self-hosted'
         uses: $/.github/actions/deps-layer
         env: &verification-install
+          HOBO_CI_QUEUE_REFRESH: ${{ steps.group-head.outputs.refresh || needs.validate.outputs.queue-refresh }}
           HOBO_CI_PART: ${{ matrix.part }}
           HOBO_CI_GROUPS: ${{ github.job == 'validate-parts' && needs.validate.outputs.groups || '' }}
           HOBO_CI_SCOPE_INSTALL: "true"
@@ -198,6 +204,7 @@ jobs:
         id: check
         if: steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         env:
+          HOBO_CI_QUEUE_REFRESH: ${{ steps.group-head.outputs.refresh || needs.validate.outputs.queue-refresh }}
           HOBO_CI_PART: ${{ matrix.part }}
           HOBO_CI_GROUPS: ${{ github.job == 'validate-parts' && needs.validate.outputs.groups || '' }}
           GH_TOKEN: ${{ github.token }}

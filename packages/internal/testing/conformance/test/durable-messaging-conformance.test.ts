@@ -8,7 +8,7 @@ import {
 	durableMessagingOperation,
 } from "@hobo/core";
 import { compareSequences, sequence } from "@hobo/core/order";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	DURABLE_MESSAGING_CONFORMANCE_CASES,
 	type DurableMessagingConformanceHarness,
@@ -45,6 +45,10 @@ function inertHarness(
 		}),
 	};
 }
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("durable messaging conformance runner", () => {
 	it.each([
@@ -1032,9 +1036,19 @@ describe("durable messaging conformance runner", () => {
 				resolveFactory = resolve;
 			},
 		);
-		const report = await runDurableMessagingConformance(() => factory, {
-			caseTimeoutMs: 5,
-		});
+		const called = Promise.withResolvers<void>();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const running = runDurableMessagingConformance(
+			() => {
+				called.resolve();
+				return factory;
+			},
+			{ caseTimeoutMs: 5 },
+		);
+		await called.promise;
+		await vi.advanceTimersByTimeAsync(5);
+		const report = await running;
+		vi.useRealTimers();
 		expect(report.cases[0]?.status).toBe("unknown");
 		resolveFactory(
 			inertHarness(async () => {

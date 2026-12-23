@@ -39,6 +39,13 @@ export {
 	type ResourceReconciliationVerification,
 	resolveResourceReconciliation,
 } from "./recovery.js";
+export {
+	provisionedRecoverySubjects,
+	type RecoverySubject,
+	recordRecoveryEvidence,
+	recoveryEvidenceStream,
+	requiresRecoveryEvidence,
+} from "./recovery-evidence.js";
 
 export {
 	destroyResource,

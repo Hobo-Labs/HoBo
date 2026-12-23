@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
 
+const root = join(import.meta.dirname, "../..");
 const workflow = readFileSync(
-	join(import.meta.dirname, "../../.github/workflows/release-hobo.yml"),
+	join(root, ".github/workflows/release-hobo.yml"),
 	"utf8",
 );
 
@@ -24,7 +32,12 @@ const met = Array.from({ length: 6 }, () => "success").join(" ");
 
 function runGuard(env: Record<string, string>) {
 	return spawnSync("bash", ["-e", "-c", script], {
-		env: { PATH: "/usr/bin:/bin", SDK_TAG: "false", ...env },
+		env: {
+			PATH: "/usr/bin:/bin",
+			SDK_TAG: "false",
+			NPM_PUBLISH: "false",
+			...env,
+		},
 		encoding: "utf8",
 	});
 }
@@ -39,8 +52,6 @@ test("the SDK publication gate runs for every train that would publish npm", () 
 		guardRelay,
 		/github\.event_name == 'workflow_dispatch' && inputs\.push_images/,
 	);
-	assert.doesNotMatch(guardRelay, /vars\./);
-	assert.doesNotMatch(guard, /vars\./);
 	assert.match(
 		guard,
 		/\n {4}if: \$\{\{ !cancelled\(\) && needs\.relay-release-npm-required\.result == 'success' \}\}\n/u,
@@ -90,8 +101,8 @@ test("the gate mirrors every clause of release-npm's condition except the switch
 		[
 			"!cancelled() &&",
 			"needs.route.result == 'success' &&",
-			"vars.HOBO_NPM_PUBLISH == 'true' &&",
 			"needs.release-main-train-gate.result == 'success' &&",
+			"needs.release-main-train-gate.outputs.npm_publish == 'true' &&",
 			"needs.release-oci-build-tag.result == 'success' &&",
 			"needs.release-oci-build-cli.result == 'success' &&",
 			"(needs.release-qualify.result == 'success' || needs.release-main-train-gate.outputs.run != 'true') &&",
@@ -116,6 +127,62 @@ test("the gate mirrors every clause of release-npm's condition except the switch
 		?.trim()
 		.split(/\s*\n\s*/u);
 	assert.equal(prerequisites?.length, 6);
+});
+
+const settingPath = "deploy/release/npm-publication.json";
+const gate = job("release-main-train-gate");
+const settingScript =
+	/\n {8}id: npm\n {8}run: \|\n((?: {10}.*\n)+)/u.exec(gate)?.[1] ?? "";
+
+function readSetting(text: string) {
+	const cwd = mkdtempSync(join(tmpdir(), "hobo-npm-publication-"));
+	try {
+		mkdirSync(join(cwd, "deploy/release"), { recursive: true });
+		writeFileSync(join(cwd, settingPath), text);
+		writeFileSync(join(cwd, "output"), "");
+		const { status } = spawnSync("bash", ["-e", "-c", settingScript], {
+			cwd,
+			env: { PATH: "/usr/bin:/bin", GITHUB_OUTPUT: join(cwd, "output") },
+		});
+		return { status, output: readFileSync(join(cwd, "output"), "utf8") };
+	} finally {
+		rmSync(cwd, { recursive: true, force: true });
+	}
+}
+
+test("npm publication stays off until a commit to main turns it on", () => {
+	assert.deepEqual(readSetting(readFileSync(join(root, settingPath), "utf8")), {
+		status: 0,
+		output: "npm_publish=false\n",
+	});
+	assert.match(
+		gate,
+		/\n {6}npm_publish: \$\{\{ steps\.npm\.outputs\.npm_publish \}\}\n/u,
+	);
+	assert.match(
+		gate,
+		/if: env\.MAIN_TRAIN != 'true'\n {8}uses: actions\/checkout@[0-9a-f]{40}\n {8}with:\n {10}ref: refs\/heads\/main\n/u,
+	);
+	assert.match(
+		guard,
+		/NPM_PUBLISH: \$\{\{ needs\.release-main-train-gate\.outputs\.npm_publish \}\}/u,
+	);
+	assert.doesNotMatch(workflow, /\bvars\./u);
+});
+
+test("the release gate refuses a malformed npm publication setting", () => {
+	assert.deepEqual(readSetting('{\n\t"publish": true\n}\n'), {
+		status: 0,
+		output: "npm_publish=true\n",
+	});
+	for (const text of [
+		"",
+		"{}",
+		"true",
+		'{"publish": "true"}',
+		'{"publish": true, "channel": "alpha"}',
+	])
+		assert.deepEqual(readSetting(text), { status: 1, output: "" }, text);
 });
 
 test("the gate passes a published SDK and an owner switch-off, and fails anything else", () => {
@@ -147,6 +214,12 @@ test("the gate passes a published SDK and an owner switch-off, and fails anythin
 		1,
 	);
 	assert.equal(runGuard({ NPM_RESULT: "skipped" }).status, 1);
+	for (const NPM_PUBLISH of ["true", ""])
+		assert.equal(
+			runGuard({ NPM_RESULT: "skipped", PREREQUISITES: met, NPM_PUBLISH })
+				.status,
+			1,
+		);
 	assert.equal(
 		runGuard({
 			NPM_RESULT: "skipped",
@@ -176,8 +249,6 @@ test("release tags require the SDK publication gate except an independent CLI ta
 		/\(startsWith\(github\.ref, 'refs\/tags\/cli-v'\) \|\| needs\.release-npm-required\.result == 'success'\) &&/,
 	);
 	assert.match(independent, /needs: \[[^\]]*release-npm-required/);
-	assert.doesNotMatch(main, /vars\./);
-	assert.doesNotMatch(independent, /vars\./);
 	assert.match(
 		job("release-tag"),
 		/needs: \[relay-release-tag, [^\]]*release-npm-required/,

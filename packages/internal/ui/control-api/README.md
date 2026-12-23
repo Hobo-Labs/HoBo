@@ -25,6 +25,12 @@ Origin, for a proxy that preserves Host. The server also refuses a cross-site
 `Sec-Fetch-Site` and requires `application/json` on every POST, so a web page
 cannot change or read the owner's local state.
 
+The CD action routes answer every spelling of their own path, encoded or not,
+and never pass one to the read service. A request carries exactly one
+credential. An endpoint that throws or returns an unreadable answer is reported
+as `UNAVAILABLE` without its details, and the server refuses to start with
+limits or an origin it cannot hold to.
+
 PACT: `contracts/pacts/control-api.pact.json`
 
 Its tests import other workspace packages by name, never through `../` into their files.

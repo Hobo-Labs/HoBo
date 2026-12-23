@@ -158,8 +158,9 @@ exactly which engine version produced the SQL that ran.
   `@hobo/trails`'s `DataMigrationPlan`. Adapters may not depend on layer-3
   packages, so the two shapes are kept in sync by review rather than by the
   compiler.
-- **The PACT file is documentation, not an executed verification.** This package
-  is pure and exposes no HTTP surface; behavior is covered by the unit tests.
+- **The PACT is replayed in process.** `test/schema-diff-pact.test.ts` runs every
+  interaction against the adapter and compares the whole answer. The package
+  exposes no HTTP surface, so the paths and status codes in the pact are labels.
 
 ## Layering
 

@@ -1,9 +1,7 @@
-import {
-	componentizeHelloBindle,
-	type RealComponentize,
-	type SourceDateEpoch,
-	validateWasmComponentArtifact,
-	type WasmOciDescriptor,
+import type {
+	RealComponentize,
+	SourceDateEpoch,
+	WasmOciDescriptor,
 } from "@hobo/runtime-componentize";
 
 import type { BuildArtifact } from "./parse.js";
@@ -27,23 +25,6 @@ export type ComponentizeOutput = {
 export type ComponentizeFn = (
 	input: ComponentizeInput,
 ) => Promise<ComponentizeOutput>;
-
-export const defaultComponentize: ComponentizeFn = async (input) => {
-	const result = await componentizeHelloBindle({
-		sourceRoot: input.sourceRoot,
-		sourceDateEpoch: input.sourceDateEpoch,
-	});
-	validateWasmComponentArtifact(result.component);
-	return {
-		component: {
-			path: result.component.path,
-			mediaType: result.component.mediaType,
-			digest: result.component.digest,
-			bytes: Buffer.from(result.component.bytes),
-			witWorld: result.component.witWorld,
-		},
-	};
-};
 
 export function adaptRealComponentize(real: RealComponentize): ComponentizeFn {
 	return async (input) => {

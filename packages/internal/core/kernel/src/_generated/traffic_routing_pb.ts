@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file traffic_routing.proto.
  */
 export const file_traffic_routing: GenFile = /*@__PURE__*/
-  fileDesc("ChV0cmFmZmljX3JvdXRpbmcucHJvdG8SCWhvYm8uY29yZSKWAQobVHJhZmZpY1JvdXRpbmdCYWNrZW5kUmVjb3JkEgoKAmlkGAEgASgJEg8KB3NlcnZpY2UYAiABKAkSFgoObG9jYXRpb25faGludHMYAyADKAkSEwoGd2VpZ2h0GAQgASgNSACIAQESFQoIZW5kcG9pbnQYBSABKAlIAYgBAUIJCgdfd2VpZ2h0QgsKCV9lbmRwb2ludCK5AQoZVHJhZmZpY1JvdXRpbmdNYXRjaFJlY29yZBIYCgtwYXRoX3ByZWZpeBgBIAEoCUgAiAEBEkIKB2hlYWRlcnMYAiADKAsyMS5ob2JvLmNvcmUuVHJhZmZpY1JvdXRpbmdNYXRjaFJlY29yZC5IZWFkZXJzRW50cnkaLgoMSGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCDgoMX3BhdGhfcHJlZml4IvcCChhUcmFmZmljUm91dGluZ1J1bGVSZWNvcmQSOAoFbWF0Y2gYASABKAsyJC5ob2JvLmNvcmUuVHJhZmZpY1JvdXRpbmdNYXRjaFJlY29yZEgAiAEBEjgKCGJhY2tlbmRzGAIgAygLMiYuaG9iby5jb3JlLlRyYWZmaWNSb3V0aW5nQmFja2VuZFJlY29yZBJLCg93ZWlnaHRfc3RyYXRlZ3kYAyABKA4yMi5ob2JvLmNvcmUuVHJhZmZpY1JvdXRpbmdSdWxlUmVjb3JkLldlaWdodFN0cmF0ZWd5Io8BCg5XZWlnaHRTdHJhdGVneRIfChtXRUlHSFRfU1RSQVRFR1lfVU5TUEVDSUZJRUQQABIaChZXRUlHSFRfU1RSQVRFR1lfU1RBVElDEAESIgoeV0VJR0hUX1NUUkFURUdZX1BSRUZFUl9IRUFMVEhZEAISHAoYV0VJR0hUX1NUUkFURUdZX0xPQ0FMSVRZEANCCAoGX21hdGNoIrcBCiBUcmFmZmljUm91dGluZ0F2YWlsYWJpbGl0eVJlY29yZBIhChRtaW5faGVhbHRoeV9iYWNrZW5kcxgBIAEoDUgAiAEBEiMKFm1pbl9kaXN0aW5jdF9sb2NhdGlvbnMYAiABKA1IAYgBARIXCg9sb2NhdGlvbl9sYWJlbHMYAyADKAlCFwoVX21pbl9oZWFsdGh5X2JhY2tlbmRzQhkKF19taW5fZGlzdGluY3RfbG9jYXRpb25zImoKHlRyYWZmaWNSb3V0aW5nUmVzaWxpZW5jeVJlY29yZBIXCgp0aW1lb3V0X21zGAEgASgNSACIAQESFAoHcmV0cmllcxgCIAEoDUgBiAEBQg0KC190aW1lb3V0X21zQgoKCF9yZXRyaWVzIqACChpUcmFmZmljUm91dGluZ0ludGVudFJlY29yZBIPCgdzZXJ2aWNlGAEgASgJEhEKCXRlbmFudF9pZBgCIAEoCRIyCgVydWxlcxgDIAMoCzIjLmhvYm8uY29yZS5UcmFmZmljUm91dGluZ1J1bGVSZWNvcmQSRgoMYXZhaWxhYmlsaXR5GAQgASgLMisuaG9iby5jb3JlLlRyYWZmaWNSb3V0aW5nQXZhaWxhYmlsaXR5UmVjb3JkSACIAQESQgoKcmVzaWxpZW5jeRgFIAEoCzIpLmhvYm8uY29yZS5UcmFmZmljUm91dGluZ1Jlc2lsaWVuY3lSZWNvcmRIAYgBAUIPCg1fYXZhaWxhYmlsaXR5Qg0KC19yZXNpbGllbmN5Ip8CChhUcmFmZmljUm91dGluZ1BsYW5SZWNvcmQSDwoHcGxhbl9pZBgBIAEoCRI1CgZpbnRlbnQYAiABKAsyJS5ob2JvLmNvcmUuVHJhZmZpY1JvdXRpbmdJbnRlbnRSZWNvcmQSOAoIYmFja2VuZHMYAyADKAsyJi5ob2JvLmNvcmUuVHJhZmZpY1JvdXRpbmdCYWNrZW5kUmVjb3JkEhcKCnN0YXRpb25faWQYBCABKAlIAIgBARIWCglyYWlsX2hhc2gYBSABKAlIAYgBARISCgpjcmVhdGVkX2F0GAYgASgJEhAKCGRlZ3JhZGVkGAcgASgIEg0KBW5vdGVzGAggAygJQg0KC19zdGF0aW9uX2lkQgwKCl9yYWlsX2hhc2gizQIKH1RyYWZmaWNSb3V0aW5nQXBwbHlSZXN1bHRSZWNvcmQSDwoHcGxhbl9pZBgBIAEoCRITCgtwcm92aWRlcl9pZBgIIAEoCRJICghyZWFsaXplZBgDIAEoDjI2LmhvYm8uY29yZS5UcmFmZmljUm91dGluZ0FwcGx5UmVzdWx0UmVjb3JkLlJlYWxpemF0aW9uEg0KBW5vdGVzGAQgAygJEhUKDWFwcGxpZWRfcnVsZXMYBSABKA0SDQoFdW5tZXQYBiADKAkSFAoMY2FwYWJpbGl0aWVzGAcgAygJIm8KC1JlYWxpemF0aW9uEhsKF1JFQUxJWkFUSU9OX1VOU1BFQ0lGSUVEEAASFAoQUkVBTElaQVRJT05fRlVMTBABEhcKE1JFQUxJWkFUSU9OX1BBUlRJQUwQAhIUChBSRUFMSVpBVElPTl9OT05FEAMilgEKGlRyYWZmaWNSb3V0aW5nU3RhdHVzUmVjb3JkEg8KB3BsYW5faWQYASABKAkSDgoGYWN0aXZlGAIgASgIEkgKCHJlYWxpemVkGAMgASgOMjYuaG9iby5jb3JlLlRyYWZmaWNSb3V0aW5nQXBwbHlSZXN1bHRSZWNvcmQuUmVhbGl6YXRpb24SDQoFbm90ZXMYBCADKAkiPQogVHJhZmZpY1JvdXRpbmdSZXZva2VSZXN1bHRSZWNvcmQSCgoCb2sYASABKAgSDQoFbm90ZXMYAiADKAliBnByb3RvMw");
+  fileDesc("ChV0cmFmZmljX3JvdXRpbmcucHJvdG8SCWhvYm8uY29yZSKWAQobVHJhZmZpY1JvdXRpbmdCYWNrZW5kUmVjb3JkEgoKAmlkGAEgASgJEg8KB3NlcnZpY2UYAiABKAkSFgoObG9jYXRpb25faGludHMYAyADKAkSEwoGd2VpZ2h0GAQgASgNSACIAQESFQoIZW5kcG9pbnQYBSABKAlIAYgBAUIJCgdfd2VpZ2h0QgsKCV9lbmRwb2ludCK5AQoZVHJhZmZpY1JvdXRpbmdNYXRjaFJlY29yZBIYCgtwYXRoX3ByZWZpeBgBIAEoCUgAiAEBEkIKB2hlYWRlcnMYAiADKAsyMS5ob2JvLmNvcmUuVHJhZmZpY1JvdXRpbmdNYXRjaFJlY29yZC5IZWFkZXJzRW50cnkaLgoMSGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCDgoMX3BhdGhfcHJlZml4IkMKHVRyYWZmaWNSb3V0aW5nR2VvZ3JhcGh5UmVjb3JkEg0KBWFyZWFzGAEgAygJEhMKC2JhY2tlbmRfaWRzGAIgAygJIvQDChhUcmFmZmljUm91dGluZ1J1bGVSZWNvcmQSOAoFbWF0Y2gYASABKAsyJC5ob2JvLmNvcmUuVHJhZmZpY1JvdXRpbmdNYXRjaFJlY29yZEgAiAEBEjgKCGJhY2tlbmRzGAIgAygLMiYuaG9iby5jb3JlLlRyYWZmaWNSb3V0aW5nQmFja2VuZFJlY29yZBJLCg93ZWlnaHRfc3RyYXRlZ3kYAyABKA4yMi5ob2JvLmNvcmUuVHJhZmZpY1JvdXRpbmdSdWxlUmVjb3JkLldlaWdodFN0cmF0ZWd5Ej0KC2dlb2dyYXBoaWVzGAQgAygLMiguaG9iby5jb3JlLlRyYWZmaWNSb3V0aW5nR2VvZ3JhcGh5UmVjb3JkIs0BCg5XZWlnaHRTdHJhdGVneRIfChtXRUlHSFRfU1RSQVRFR1lfVU5TUEVDSUZJRUQQABIaChZXRUlHSFRfU1RSQVRFR1lfU1RBVElDEAESIgoeV0VJR0hUX1NUUkFURUdZX1BSRUZFUl9IRUFMVEhZEAISHQoZV0VJR0hUX1NUUkFURUdZX0dFT0dSQVBIWRAEEhsKF1dFSUdIVF9TVFJBVEVHWV9MQVRFTkNZEAUiBAgDEAMqGFdFSUdIVF9TVFJBVEVHWV9MT0NBTElUWUIICgZfbWF0Y2gitwEKIFRyYWZmaWNSb3V0aW5nQXZhaWxhYmlsaXR5UmVjb3JkEiEKFG1pbl9oZWFsdGh5X2JhY2tlbmRzGAEgASgNSACIAQESIwoWbWluX2Rpc3RpbmN0X2xvY2F0aW9ucxgCIAEoDUgBiAEBEhcKD2xvY2F0aW9uX2xhYmVscxgDIAMoCUIXChVfbWluX2hlYWx0aHlfYmFja2VuZHNCGQoXX21pbl9kaXN0aW5jdF9sb2NhdGlvbnMiagoeVHJhZmZpY1JvdXRpbmdSZXNpbGllbmN5UmVjb3JkEhcKCnRpbWVvdXRfbXMYASABKA1IAIgBARIUCgdyZXRyaWVzGAIgASgNSAGIAQFCDQoLX3RpbWVvdXRfbXNCCgoIX3JldHJpZXMioAIKGlRyYWZmaWNSb3V0aW5nSW50ZW50UmVjb3JkEg8KB3NlcnZpY2UYASABKAkSEQoJdGVuYW50X2lkGAIgASgJEjIKBXJ1bGVzGAMgAygLMiMuaG9iby5jb3JlLlRyYWZmaWNSb3V0aW5nUnVsZVJlY29yZBJGCgxhdmFpbGFiaWxpdHkYBCABKAsyKy5ob2JvLmNvcmUuVHJhZmZpY1JvdXRpbmdBdmFpbGFiaWxpdHlSZWNvcmRIAIgBARJCCgpyZXNpbGllbmN5GAUgASgLMikuaG9iby5jb3JlLlRyYWZmaWNSb3V0aW5nUmVzaWxpZW5jeVJlY29yZEgBiAEBQg8KDV9hdmFpbGFiaWxpdHlCDQoLX3Jlc2lsaWVuY3kinwIKGFRyYWZmaWNSb3V0aW5nUGxhblJlY29yZBIPCgdwbGFuX2lkGAEgASgJEjUKBmludGVudBgCIAEoCzIlLmhvYm8uY29yZS5UcmFmZmljUm91dGluZ0ludGVudFJlY29yZBI4CghiYWNrZW5kcxgDIAMoCzImLmhvYm8uY29yZS5UcmFmZmljUm91dGluZ0JhY2tlbmRSZWNvcmQSFwoKc3RhdGlvbl9pZBgEIAEoCUgAiAEBEhYKCXJhaWxfaGFzaBgFIAEoCUgBiAEBEhIKCmNyZWF0ZWRfYXQYBiABKAkSEAoIZGVncmFkZWQYByABKAgSDQoFbm90ZXMYCCADKAlCDQoLX3N0YXRpb25faWRCDAoKX3JhaWxfaGFzaCLNAgofVHJhZmZpY1JvdXRpbmdBcHBseVJlc3VsdFJlY29yZBIPCgdwbGFuX2lkGAEgASgJEhMKC3Byb3ZpZGVyX2lkGAggASgJEkgKCHJlYWxpemVkGAMgASgOMjYuaG9iby5jb3JlLlRyYWZmaWNSb3V0aW5nQXBwbHlSZXN1bHRSZWNvcmQuUmVhbGl6YXRpb24SDQoFbm90ZXMYBCADKAkSFQoNYXBwbGllZF9ydWxlcxgFIAEoDRINCgV1bm1ldBgGIAMoCRIUCgxjYXBhYmlsaXRpZXMYByADKAkibwoLUmVhbGl6YXRpb24SGwoXUkVBTElaQVRJT05fVU5TUEVDSUZJRUQQABIUChBSRUFMSVpBVElPTl9GVUxMEAESFwoTUkVBTElaQVRJT05fUEFSVElBTBACEhQKEFJFQUxJWkFUSU9OX05PTkUQAyKWAQoaVHJhZmZpY1JvdXRpbmdTdGF0dXNSZWNvcmQSDwoHcGxhbl9pZBgBIAEoCRIOCgZhY3RpdmUYAiABKAgSSAoIcmVhbGl6ZWQYAyABKA4yNi5ob2JvLmNvcmUuVHJhZmZpY1JvdXRpbmdBcHBseVJlc3VsdFJlY29yZC5SZWFsaXphdGlvbhINCgVub3RlcxgEIAMoCSI9CiBUcmFmZmljUm91dGluZ1Jldm9rZVJlc3VsdFJlY29yZBIKCgJvaxgBIAEoCBINCgVub3RlcxgCIAMoCWIGcHJvdG8z");
 
 /**
  * Provider-neutral wire records for ADR-0143 TrafficRouting plans and results.
@@ -74,6 +74,28 @@ export const TrafficRoutingMatchRecordSchema: GenMessage<TrafficRoutingMatchReco
   messageDesc(file_traffic_routing, 1);
 
 /**
+ * @generated from message hobo.core.TrafficRoutingGeographyRecord
+ */
+export type TrafficRoutingGeographyRecord = Message<"hobo.core.TrafficRoutingGeographyRecord"> & {
+  /**
+   * @generated from field: repeated string areas = 1;
+   */
+  areas: string[];
+
+  /**
+   * @generated from field: repeated string backend_ids = 2;
+   */
+  backendIds: string[];
+};
+
+/**
+ * Describes the message hobo.core.TrafficRoutingGeographyRecord.
+ * Use `create(TrafficRoutingGeographyRecordSchema)` to create a new message.
+ */
+export const TrafficRoutingGeographyRecordSchema: GenMessage<TrafficRoutingGeographyRecord> = /*@__PURE__*/
+  messageDesc(file_traffic_routing, 2);
+
+/**
  * @generated from message hobo.core.TrafficRoutingRuleRecord
  */
 export type TrafficRoutingRuleRecord = Message<"hobo.core.TrafficRoutingRuleRecord"> & {
@@ -91,6 +113,11 @@ export type TrafficRoutingRuleRecord = Message<"hobo.core.TrafficRoutingRuleReco
    * @generated from field: hobo.core.TrafficRoutingRuleRecord.WeightStrategy weight_strategy = 3;
    */
   weightStrategy: TrafficRoutingRuleRecord_WeightStrategy;
+
+  /**
+   * @generated from field: repeated hobo.core.TrafficRoutingGeographyRecord geographies = 4;
+   */
+  geographies: TrafficRoutingGeographyRecord[];
 };
 
 /**
@@ -98,7 +125,7 @@ export type TrafficRoutingRuleRecord = Message<"hobo.core.TrafficRoutingRuleReco
  * Use `create(TrafficRoutingRuleRecordSchema)` to create a new message.
  */
 export const TrafficRoutingRuleRecordSchema: GenMessage<TrafficRoutingRuleRecord> = /*@__PURE__*/
-  messageDesc(file_traffic_routing, 2);
+  messageDesc(file_traffic_routing, 3);
 
 /**
  * @generated from enum hobo.core.TrafficRoutingRuleRecord.WeightStrategy
@@ -120,16 +147,21 @@ export enum TrafficRoutingRuleRecord_WeightStrategy {
   PREFER_HEALTHY = 2,
 
   /**
-   * @generated from enum value: WEIGHT_STRATEGY_LOCALITY = 3;
+   * @generated from enum value: WEIGHT_STRATEGY_GEOGRAPHY = 4;
    */
-  LOCALITY = 3,
+  GEOGRAPHY = 4,
+
+  /**
+   * @generated from enum value: WEIGHT_STRATEGY_LATENCY = 5;
+   */
+  LATENCY = 5,
 }
 
 /**
  * Describes the enum hobo.core.TrafficRoutingRuleRecord.WeightStrategy.
  */
 export const TrafficRoutingRuleRecord_WeightStrategySchema: GenEnum<TrafficRoutingRuleRecord_WeightStrategy> = /*@__PURE__*/
-  enumDesc(file_traffic_routing, 2, 0);
+  enumDesc(file_traffic_routing, 3, 0);
 
 /**
  * @generated from message hobo.core.TrafficRoutingAvailabilityRecord
@@ -156,7 +188,7 @@ export type TrafficRoutingAvailabilityRecord = Message<"hobo.core.TrafficRouting
  * Use `create(TrafficRoutingAvailabilityRecordSchema)` to create a new message.
  */
 export const TrafficRoutingAvailabilityRecordSchema: GenMessage<TrafficRoutingAvailabilityRecord> = /*@__PURE__*/
-  messageDesc(file_traffic_routing, 3);
+  messageDesc(file_traffic_routing, 4);
 
 /**
  * @generated from message hobo.core.TrafficRoutingResiliencyRecord
@@ -178,7 +210,7 @@ export type TrafficRoutingResiliencyRecord = Message<"hobo.core.TrafficRoutingRe
  * Use `create(TrafficRoutingResiliencyRecordSchema)` to create a new message.
  */
 export const TrafficRoutingResiliencyRecordSchema: GenMessage<TrafficRoutingResiliencyRecord> = /*@__PURE__*/
-  messageDesc(file_traffic_routing, 4);
+  messageDesc(file_traffic_routing, 5);
 
 /**
  * @generated from message hobo.core.TrafficRoutingIntentRecord
@@ -215,7 +247,7 @@ export type TrafficRoutingIntentRecord = Message<"hobo.core.TrafficRoutingIntent
  * Use `create(TrafficRoutingIntentRecordSchema)` to create a new message.
  */
 export const TrafficRoutingIntentRecordSchema: GenMessage<TrafficRoutingIntentRecord> = /*@__PURE__*/
-  messageDesc(file_traffic_routing, 5);
+  messageDesc(file_traffic_routing, 6);
 
 /**
  * @generated from message hobo.core.TrafficRoutingPlanRecord
@@ -267,7 +299,7 @@ export type TrafficRoutingPlanRecord = Message<"hobo.core.TrafficRoutingPlanReco
  * Use `create(TrafficRoutingPlanRecordSchema)` to create a new message.
  */
 export const TrafficRoutingPlanRecordSchema: GenMessage<TrafficRoutingPlanRecord> = /*@__PURE__*/
-  messageDesc(file_traffic_routing, 6);
+  messageDesc(file_traffic_routing, 7);
 
 /**
  * @generated from message hobo.core.TrafficRoutingApplyResultRecord
@@ -314,7 +346,7 @@ export type TrafficRoutingApplyResultRecord = Message<"hobo.core.TrafficRoutingA
  * Use `create(TrafficRoutingApplyResultRecordSchema)` to create a new message.
  */
 export const TrafficRoutingApplyResultRecordSchema: GenMessage<TrafficRoutingApplyResultRecord> = /*@__PURE__*/
-  messageDesc(file_traffic_routing, 7);
+  messageDesc(file_traffic_routing, 8);
 
 /**
  * @generated from enum hobo.core.TrafficRoutingApplyResultRecord.Realization
@@ -345,7 +377,7 @@ export enum TrafficRoutingApplyResultRecord_Realization {
  * Describes the enum hobo.core.TrafficRoutingApplyResultRecord.Realization.
  */
 export const TrafficRoutingApplyResultRecord_RealizationSchema: GenEnum<TrafficRoutingApplyResultRecord_Realization> = /*@__PURE__*/
-  enumDesc(file_traffic_routing, 7, 0);
+  enumDesc(file_traffic_routing, 8, 0);
 
 /**
  * @generated from message hobo.core.TrafficRoutingStatusRecord
@@ -377,7 +409,7 @@ export type TrafficRoutingStatusRecord = Message<"hobo.core.TrafficRoutingStatus
  * Use `create(TrafficRoutingStatusRecordSchema)` to create a new message.
  */
 export const TrafficRoutingStatusRecordSchema: GenMessage<TrafficRoutingStatusRecord> = /*@__PURE__*/
-  messageDesc(file_traffic_routing, 8);
+  messageDesc(file_traffic_routing, 9);
 
 /**
  * @generated from message hobo.core.TrafficRoutingRevokeResultRecord
@@ -399,5 +431,5 @@ export type TrafficRoutingRevokeResultRecord = Message<"hobo.core.TrafficRouting
  * Use `create(TrafficRoutingRevokeResultRecordSchema)` to create a new message.
  */
 export const TrafficRoutingRevokeResultRecordSchema: GenMessage<TrafficRoutingRevokeResultRecord> = /*@__PURE__*/
-  messageDesc(file_traffic_routing, 9);
+  messageDesc(file_traffic_routing, 10);
 

@@ -67,7 +67,8 @@ control plane and does not execute the image. Repeated reconciles check adoption
 without a second create. The
 emulator's temporary credentials and certificate are written under
 `~/.aws/emulator/<port>` and removed by the emulator on clean shutdown. The
-normal unit lane skips this test;
+normal unit lane skips this test. The `aws-emulator` CI lane runs it with the
+emulator package whose digest `@hobo/yard-aws` pins;
 the explicit command fails if the binary cannot start. `HOBO_AWS_EMULATOR_BIN`
 is for a native executable, not a Docker image.
 

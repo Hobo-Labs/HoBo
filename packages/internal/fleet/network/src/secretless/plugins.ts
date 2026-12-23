@@ -3,6 +3,7 @@
  * First-class: postgres, tcp, mysql, redis. Plugin interface is open for more.
  */
 import { createHash } from "node:crypto";
+import { createExtensionRegistry } from "@hobo/core";
 
 export type SecretlessProtocolId =
 	| "postgres"
@@ -128,15 +129,14 @@ export interface ProtocolPluginRegistry {
 export function createPluginRegistry(
 	extra: readonly ProtocolPlugin[] = [],
 ): ProtocolPluginRegistry {
-	const map = new Map<string, ProtocolPlugin>();
-	for (const p of [...DEFAULT_PLUGINS, ...extra]) {
-		map.set(p.id, p);
-	}
+	const plugins = createExtensionRegistry<ProtocolPlugin>(
+		"hobo.secretless-protocol/v1",
+		[...DEFAULT_PLUGINS, ...extra].map((plugin) => [plugin.id, plugin]),
+		{ duplicates: "throw", order: "registration" },
+	);
 	return {
-		get: (id) => map.get(id),
-		list: () => Object.freeze([...map.values()]),
-		register(plugin) {
-			map.set(plugin.id, plugin);
-		},
+		get: plugins.get,
+		list: () => Object.freeze(plugins.list().map(({ extension }) => extension)),
+		register: (plugin) => plugins.register(plugin.id, plugin),
 	};
 }

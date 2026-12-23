@@ -1,3 +1,7 @@
+import type {
+	AuthMdConnectorAuth,
+	ConnectorDescriptor,
+} from "@hobo/core/connector-descriptor";
 import type { JsonObject, JsonValue } from "@hobo/core/json";
 import type { ConnectionClient } from "./connection.js";
 
@@ -188,22 +192,13 @@ export interface ProviderAnnotation {
 	readonly config: JsonObject;
 }
 
-export interface ConnectorAuthDefinition {
-	readonly protocol: "auth.md";
-	readonly discovery: string;
-}
-
 /** Metadata owned by a connector package, never by application code. */
 export interface ConnectorDefinition<
 	Id extends string = string,
 	Capability extends string = string,
-> {
+> extends ConnectorDescriptor<Id, Capability, AuthMdConnectorAuth, string> {
 	readonly kind: "connector-definition";
-	readonly id: Id;
-	readonly origin: string;
 	readonly audience?: string;
-	readonly auth: ConnectorAuthDefinition;
-	readonly capabilities: readonly Capability[];
 }
 
 /** Opaque value exported by connector packages and consumed by b.connector(). */
@@ -230,7 +225,7 @@ export interface BindleConnectorRecord {
 	readonly name: string;
 	readonly target: string;
 	readonly origin: string;
-	readonly auth: ConnectorAuthDefinition;
+	readonly auth: AuthMdConnectorAuth;
 	readonly audience?: string;
 	readonly allow: readonly string[];
 }

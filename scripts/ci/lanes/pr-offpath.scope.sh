@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if ! git rev-parse --verify --quiet HEAD^2 >/dev/null; then
+if [ "${EVENT_NAME:-}" = "merge_group" ] && [ -n "${CI_BASE:-}" ]; then
+	BASE="$CI_BASE"
+elif git rev-parse --verify --quiet HEAD^2 >/dev/null; then
+	BASE="HEAD^1"
+else
 	echo "HEAD is not a PR merge commit; running every check" >&2
 	echo "--filter=*"
 	exit 0
 fi
-BASE="HEAD^1"
 CHANGED="$(git diff --name-only --no-renames "$BASE" HEAD)"
 LANES="$(printf '%s\n' "$CHANGED" \
 	| node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base="$BASE" \

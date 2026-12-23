@@ -5,61 +5,176 @@
 	"provider": {
 		"name": "DispatcherDecisionBoundary"
 	},
+	"metadata": {
+		"contractKind": "library-call"
+	},
 	"interactions": [
 		{
 			"description": "budget-pressured traffic dispatch selects the cheapest in-budget backend",
 			"request": {
-				"method": "POST",
-				"path": "/dispatcher/decide",
-				"body": {
+				"operation": "decideDispatch",
+				"input": {
 					"category": "traffic-backend",
 					"objective": "maximize-credits",
-					"units": 100
+					"dispatchId": "route-swap-pact",
+					"units": 100,
+					"registry": [
+						{
+							"providerId": "vercel-primary",
+							"category": "traffic-backend",
+							"listUnitCost": 0.05
+						},
+						{
+							"providerId": "netlify-standby",
+							"category": "traffic-backend",
+							"listUnitCost": 0.08
+						},
+						{
+							"providerId": "lakebed-cheap",
+							"category": "traffic-backend",
+							"listUnitCost": 0.01
+						}
+					],
+					"ledgerView": {
+						"view": "CreditLedgerView",
+						"seq": 7,
+						"asOf": "2026-07-01T00:00:00.000Z",
+						"accounts": [
+							{
+								"providerId": "vercel-primary",
+								"dimension": "traffic.requests",
+								"currency": "USD",
+								"listUnitCost": 0.05,
+								"budgetCap": 20,
+								"spendToDate": 3
+							},
+							{
+								"providerId": "netlify-standby",
+								"dimension": "traffic.requests",
+								"currency": "USD",
+								"listUnitCost": 0.08,
+								"budgetCap": 20,
+								"spendToDate": 0
+							},
+							{
+								"providerId": "lakebed-cheap",
+								"dimension": "traffic.requests",
+								"currency": "USD",
+								"listUnitCost": 0.01,
+								"budgetCap": 5,
+								"spendToDate": 4.5
+							}
+						]
+					}
 				}
 			},
 			"response": {
-				"status": 200,
-				"body": {
-					"ok": true,
-					"selectedProvider": "lakebed-cheap",
-					"dispatchEvent": { "type": "dispatch.Decided" }
+				"ok": true,
+				"objective": "maximize-credits",
+				"selectedProvider": "vercel-primary",
+				"ranking": [
+					{
+						"providerId": "vercel-primary",
+						"totalCost": 5,
+						"budgetExceeded": false
+					},
+					{
+						"providerId": "netlify-standby",
+						"totalCost": 8,
+						"budgetExceeded": false
+					},
+					{
+						"providerId": "lakebed-cheap",
+						"totalCost": 1,
+						"budgetExceeded": true,
+						"eligible": false,
+						"rejectionReason": "budget-cap-exceeded"
+					}
+				],
+				"dispatchEvent": {
+					"type": "dispatch.Decided",
+					"data": {
+						"dispatchId": "route-swap-pact",
+						"category": "traffic-backend",
+						"selectedProvider": "vercel-primary",
+						"ledgerInput": {
+							"view": "CreditLedgerView",
+							"seq": 7,
+							"reservationId": "reservation-intent-route-swap-pact"
+						}
+					}
 				}
 			}
 		},
 		{
 			"description": "no registered candidates fails closed without a dispatch.Decided fact",
 			"request": {
-				"method": "POST",
-				"path": "/dispatcher/decide",
-				"body": {
+				"operation": "decideDispatch",
+				"input": {
 					"category": "runner",
-					"objective": "maximize-credits"
+					"objective": "maximize-credits",
+					"dispatchId": "no-candidates-pact",
+					"registry": [],
+					"ledgerView": {
+						"view": "CreditLedgerView",
+						"seq": 7,
+						"asOf": "2026-07-01T00:00:00.000Z",
+						"accounts": []
+					}
 				}
 			},
 			"response": {
-				"status": 200,
-				"body": {
-					"ok": false,
-					"reason": "no registered runner candidates"
-				}
+				"ok": false,
+				"reason": "no registered runner candidates",
+				"ranking": []
 			}
 		},
 		{
 			"description": "all registered hosting backends exceed the hard budget and no decision fact is emitted",
 			"request": {
-				"method": "POST",
-				"path": "/dispatcher/decide",
-				"body": { "category": "traffic-backend", "objective": "maximize-credits", "units": 2 }
+				"operation": "decideDispatch",
+				"input": {
+					"category": "traffic-backend",
+					"objective": "min-cost",
+					"dispatchId": "hard-cap-pact",
+					"units": 2,
+					"registry": [
+						{
+							"providerId": "cloud",
+							"category": "traffic-backend",
+							"listUnitCost": 1
+						}
+					],
+					"ledgerView": {
+						"view": "CreditLedgerView",
+						"seq": 8,
+						"asOf": "2026-07-01T00:00:00.000Z",
+						"accounts": [
+							{
+								"providerId": "cloud",
+								"dimension": "traffic.requests",
+								"currency": "USD",
+								"listUnitCost": 1,
+								"budgetCap": 1,
+								"spendToDate": 0
+							}
+						]
+					}
+				}
 			},
 			"response": {
-				"status": 200,
-				"body": { "ok": false, "reason": "no eligible candidates within budget and capacity" }
+				"ok": false,
+				"reason": "no eligible candidates within budget and capacity",
+				"ranking": [
+					{
+						"providerId": "cloud",
+						"totalCost": 2,
+						"budgetExceeded": true,
+						"eligible": false,
+						"rejectionReason": "budget-cap-exceeded"
+					}
+				]
 			}
 		}
-	],
-	"metadata": {
-		"pactSpecification": {
-			"version": "3.0.0"
-		}
-	}
+	]
 }

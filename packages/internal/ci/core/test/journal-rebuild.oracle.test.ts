@@ -61,7 +61,7 @@ oracleProperty({
 			providers: oracleProviders,
 		});
 		try {
-			const config = create(ConfigurationSchema, fixture);
+			const config = create(ConfigurationSchema, structuredClone(fixture));
 			const account = config.accounts[0];
 			const github = account?.offers[0];
 			if (!account || !github)

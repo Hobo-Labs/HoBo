@@ -202,7 +202,6 @@ export type {
 	BindleResource,
 	BindleResourceRecord,
 	BindleRuntimeContext,
-	ConnectorAuthDefinition,
 	ConnectorBinding,
 	ConnectorCapability,
 	ConnectorDefinition,

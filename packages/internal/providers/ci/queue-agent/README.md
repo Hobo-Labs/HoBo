@@ -400,6 +400,16 @@ const evidence = createEvidenceScheduler({
 })
 ```
 
+Set the optional `generated` callback to return the generated paths for a
+connection and base commit, read from trusted repository configuration at
+that commit and never from the pull itself. A pull whose callback fails or
+returns `undefined` is skipped while other pulls continue. Failures are
+reported as `capture`. Collection keeps those paths but drops their
+patches, so a truncated generated file no longer marks the evidence
+incomplete. Review skips them, and a change with only generated files
+proposes nothing. A generated path that names a secret file still withholds
+the evidence.
+
 Use the same convention for `stewardship`, `analytics` and `issues`.
 Each grant is checked before dispatch. The scheduler grants no write
 authority. Keep publication behind separate approval, revision checks
@@ -549,7 +559,8 @@ For scheduler-managed reconciliation, set `review.verifyFixes` in place of
 with a private persistent `journalPath` owned by one scheduler. The verifier
 receives the current evidence, previous thread snapshot and cancellation
 signal. Return an empty array unless an independent check confirms a fix.
-Each confirmation must identify the installation, repository, pull number,
+Paths in `evidence.generated` have no patch in the evidence, so their empty
+lines never confirm a fix. Each confirmation must identify the installation, repository, pull number,
 prior head, current base and head, and outstanding finding ID. Never use the
 review runner's own response to confirm a fix. The runner gets no thread
 history. A recurring finding remains open even with a confirmation.
@@ -853,5 +864,10 @@ Feed ordered, deduplicated role observations for the active window into `pilotDa
 On any unauthorized or stale publication, lost protection, unexplained duplicate or boundary breach, set the host pause flag and disable the schedules. Revoke write grants and stop issuing tokens. Drain or cancel outstanding work, preserve the sealed journal and reconcile in-flight effects. Rotate compromised app keys and webhook secrets, verify read-only connectivity, then revoke superseded credentials. Deploy the pinned rollback image with publication disabled and verify the ordinary queue still operates. Retire pilot-only app grants, schedules, temporary checkouts and expired evidence under the approved retention policy. Re-enrollment requires a fresh signed scope.
 
 ## Shared test fixtures
+
+Tests and fixtures that start git import
+[`isolated-git-environment`](../../../../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed.
 
 The relay, daemon, emulated-GitHub and live-model tests take their agent configuration, scripted resolution engines and real Git repositories from `@hobo/ci-agent-core/testing`.

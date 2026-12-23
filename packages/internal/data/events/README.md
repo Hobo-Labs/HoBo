@@ -26,6 +26,10 @@ const { seq } = await orders.execute(deps, "order:1", cmd, ctx);
 await sub.awaitSeq(seq); // reads-your-writes: the just-placed order is now visible
 ```
 
+A subscription holds one materialized view, a value and the `seq` it reflects.
+Events outside the materialization's `readSet` leave it unchanged. `current()`
+returns a copy.
+
 ## Pinned event bodies
 
 `MIGRATION_EVENT_CONTRACTS` (`src/upcaster-corpus.ts`) pins the wire bodies of

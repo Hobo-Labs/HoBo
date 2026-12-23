@@ -66,15 +66,24 @@
 			}
 		},
 		{
-			"description": "management API fails closed without a broker-minted deploy key",
+			"description": "resolving a cloud deployment is refused without a team access token",
+			"providerState": "the credential port holds no CONVEX_TEAM_ACCESS_TOKEN",
 			"request": {
-				"method": "GET",
-				"path": "/providers/convex/deployments"
+				"method": "POST",
+				"path": "/providers/convex/cloud-deployments/reconcile",
+				"body": {
+					"teamId": "4242",
+					"projectId": "7777",
+					"deploymentName": "happy-otter-123",
+					"deploymentType": "prod"
+				}
 			},
 			"response": {
 				"status": 403,
 				"body": {
-					"error": "convex management API is credential-gated: no deploy key present"
+					"code": "RESOLVER_CREDENTIAL_MISSING",
+					"credential": "owner://CONVEX_TEAM_ACCESS_TOKEN",
+					"managementRequests": 0
 				}
 			}
 		}

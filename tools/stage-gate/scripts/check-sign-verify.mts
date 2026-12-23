@@ -27,7 +27,7 @@ const artifact = createArtifactPayload({
 	coordinate: "hobo:examples/hello-bindle",
 	version: "0.1.0",
 	mediaType: build.component.mediaType,
-	bytes: build.component.bytes.toString("base64"),
+	bytes: Buffer.from(build.component.bytes).toString("base64"),
 });
 const candidate = publishSignedArtifact({
 	artifact,

@@ -11,6 +11,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "@hobo/repo-root";
 
+import {
+	type AcceptanceResult,
+	type AcceptanceStep,
+	checkAcceptance,
+} from "../../src/acceptance-check.js";
 import { defineReleaseGate } from "../../src/definition.js";
 import { isJsonObject, isJsonString, parseJsonText } from "../../src/json.js";
 import { runStageGate } from "../../src/runner.js";
@@ -125,6 +130,26 @@ export async function runGate(
 	});
 	const calls = readFileSync(log, "utf8").split("\n").filter(Boolean);
 	return { result, project, calls };
+}
+
+export function checkStep(
+	step: AcceptanceStep,
+	plan: FakePlan,
+	extraEnv: Readonly<Record<string, string>> = {},
+): Promise<AcceptanceResult> {
+	const project = newDir();
+	return checkAcceptance(
+		[step],
+		{
+			...process.env,
+			HOBO_AI_BDD_CMD: JSON.stringify(FAKE_COMMAND),
+			HOBO_AI_BDD_PROJECT: project,
+			FAKE_AI_BDD: JSON.stringify(plan),
+			FAKE_AI_BDD_LOG: join(newDir(), "calls.log"),
+			...extraEnv,
+		},
+		project,
+	);
 }
 
 export function runIdOf(reportPath: string): string {

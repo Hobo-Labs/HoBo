@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { build, type Plugin } from "esbuild";
+import { nodRevision as revision } from "../src/lib/examples/browser/nod/data-path.ts";
 import {
 	imagePartName,
 	splitImage,
@@ -21,7 +22,6 @@ import {
 import { harnesses } from "../src/lib/examples/browser/nod/models.ts";
 import { retryDownload } from "./retry-download.mts";
 
-const revision = "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5";
 const pnpm = "pnpm@10.34.5";
 const distro = {
 	url: "https://github.com/pithings/unkernel/releases/download/v0.3.0-261211-8c60aa6/debian.erofs",

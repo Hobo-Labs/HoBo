@@ -90,7 +90,7 @@ export function parsePublisherConfig(input: JsonValue): PublisherConfig {
 		schemaVersion: PUBLISHER_SCHEMA,
 		name: record.name,
 		engine: record.engine,
-		autoSync: record.autoSync,
+		autoSync: record.autoSync ?? true,
 		prune: record.prune,
 		interval: record.interval === "" ? "1m" : record.interval,
 		repository: {

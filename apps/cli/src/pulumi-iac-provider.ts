@@ -47,13 +47,6 @@ import {
 //      hit the same stack), and
 //   4. map the adapter's per-resource-stack outputs/diff back to the kernel's
 //      `IacDiff`/`IacOutputs`/`IacDriftReport`.
-//
-// HONEST SCOPE: the DEFAULT Pulumi backend is @hobo/iac-pulumi's in-memory
-// Automation-API stand-in; the real pinned `pulumi` CLI engine exists
-// (createPulumiCliAutomationEngine) and is selected with HOBO_PULUMI_LIVE=1 —
-// binary- and credential-gated, exercised by the deploy-hello-bindle-pulumi
-// workflow lane. Either way the deploy path runs the REAL adapter code and the
-// REAL provider.realize() — there is no mock IacProvider.
 // ---------------------------------------------------------------------------
 
 // The subset of the @hobo/iac-pulumi adapter surface this bridge drives. The

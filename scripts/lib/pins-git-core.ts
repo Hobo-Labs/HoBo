@@ -153,6 +153,7 @@ export function gitEnvironment(
 	for (const name of LOCAL_REPO_ENV) {
 		if (!KEPT_CONFIGURATION.has(name)) delete env[name];
 	}
+	delete env.GIT_QUARANTINE_PATH;
 	return env;
 }
 

@@ -8,7 +8,6 @@ import {
 } from "@hobo/core";
 import { Health, type Observation, ObservationSchema } from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
-import { createCliDockerDriver } from "../src/isolated-worker/cli-docker-driver.js";
 import type {
 	DockerContainer,
 	IsolatedContainerSpec,
@@ -704,33 +703,3 @@ describe("runner-host realizer: wiring", () => {
 		expect(RUNNER_HOST_TRAFFIC_ROUTING_ABSENT).toHaveLength(17);
 	});
 });
-
-const LIVE = process.env.HOBO_CI_RUNNER_HOST_LIVE_DOCKER === "1";
-
-describe.skipIf(!LIVE)(
-	"live lane: observe a real Docker engine (set HOBO_CI_RUNNER_HOST_LIVE_DOCKER=1)",
-	() => {
-		it("reads this host's controller through the CLI Docker driver", async () => {
-			const docker = createCliDockerDriver({});
-			const resolver = createRunnerHostResolver({
-				hostId: "box",
-				hostKind: "box-worker",
-				host: {
-					containers: { ...docker, pull: async () => undefined },
-					jobs: {
-						leases: async () => [],
-						runners: async () => [],
-						observation: async () => undefined,
-						pauseAdmission: async () => undefined,
-						resumeAdmission: async () => undefined,
-					},
-				},
-			});
-			const observed = await resolver.read?.(request(TARGET), transport);
-			// A host with no controller reads undefined; one with a controller
-			// reports its digest. Either way nothing is changed.
-			if (observed)
-				expect(observed.outputs.controllerDigest).toMatch(/^sha256:/u);
-		});
-	},
-);

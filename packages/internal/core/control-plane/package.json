@@ -16,6 +16,10 @@
 			"types": "./dist/executor/ambient-credential.d.ts",
 			"default": "./dist/executor/ambient-credential.js"
 		},
+		"./tenant-lifecycle": {
+			"types": "./dist/tenant-lifecycle/index.d.ts",
+			"default": "./dist/tenant-lifecycle/index.js"
+		},
 		"./release": {
 			"types": "./dist/release/index.d.ts",
 			"default": "./dist/release/index.js"

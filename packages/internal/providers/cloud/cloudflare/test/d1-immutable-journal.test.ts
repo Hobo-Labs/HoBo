@@ -22,6 +22,7 @@ class D1Provider {
 	deny = false;
 	loseUpdate = false;
 	loseCreate = false;
+	answer: ((sql: string) => Response | undefined) | undefined;
 	private pause: { enter: () => void; wait: Promise<void> } | undefined;
 	private pauseDocument: { enter: () => void; wait: Promise<void> } | undefined;
 	pauseUpdate() {
@@ -59,6 +60,8 @@ class D1Provider {
 		const request = z
 			.object({ sql: z.string(), params: z.array(z.string()) })
 			.parse(JSON.parse(body.data));
+		const answer = this.answer?.(request.sql);
+		if (answer) return answer;
 		if (
 			/^INSERT\b/u.test(request.sql) &&
 			request.params[0]?.startsWith("doc:") &&
@@ -432,6 +435,243 @@ describe("bounded D1 immutable journal voter", () => {
 					throw new Error("already enrolled");
 				}),
 			).rejects.toThrow("freshness-unverified");
+		} finally {
+			f.provider.close();
+		}
+	});
+
+	async function firstVoter() {
+		const f = await fixture();
+		const voter = f.voters[0],
+			wiring = f.wirings[0],
+			database = f.provider.databases.get(f.members[0]?.resourceId ?? "");
+		if (!voter || !wiring || !database) throw new Error("missing voter");
+		const { replica } = voter;
+		const genesis = (await replica.read())[0];
+		const head = genesis?.reason.split(":")[2];
+		if (!genesis || !head) throw new Error("missing genesis");
+		const { table } = d1ImmutableJournalReplicaIdentity(replica);
+		return { ...f, voter, wiring, database, replica, genesis, head, table };
+	}
+	const digestOf = (value: string) =>
+		createHash("sha256").update(value).digest("hex");
+	const d1Answer = (rows: unknown[][], rowsRead = 1) =>
+		Response.json({
+			success: true,
+			result: [
+				{
+					success: true,
+					meta: {
+						served_by_primary: true,
+						rows_read: rowsRead,
+						rows_written: 0,
+					},
+					results: { rows },
+				},
+			],
+		});
+
+	it.each([
+		[
+			"a link to another predecessor",
+			"json_set(value,'$.entries[0].reason','j:" +
+				"a".repeat(64) +
+				":" +
+				"b".repeat(64) +
+				"')",
+			"invalid-log",
+		],
+		[
+			"an entry decided by someone else",
+			"json_set(value,'$.entries[0].decidedBy','operator')",
+			"invalid-log",
+		],
+		[
+			"an unusable member name",
+			"json_set(value,'$.entries[0].target','')",
+			"invalid-log",
+		],
+		[
+			"more bytes than a log may hold",
+			"value || printf('%16000s','')",
+			"invalid-log",
+		],
+		[
+			"another fleet's identity",
+			"json_set(value,'$.fleetId','other')",
+			"identity-unverified",
+		],
+		[
+			"a seal over an epoch it does not hold",
+			"json_set(value,'$.seal',json_object('transitionId','stop','epoch',2,'digest','" +
+				"a".repeat(64) +
+				"'))",
+			"invalid-seal",
+		],
+	])("refuses a stored log with %s", async (_case, tampered, reason) => {
+		const f = await firstVoter();
+		try {
+			f.database.exec(
+				`UPDATE ${f.table} SET value=${tampered} WHERE key='log'`,
+			);
+			await expect(f.replica.read()).rejects.toMatchObject({ reason });
+		} finally {
+			f.provider.close();
+		}
+	});
+
+	it("refuses a stored document that is not the one its digest names", async () => {
+		const f = await firstVoter();
+		try {
+			const value = digestOf("original");
+			await f.replica.writeDocument(value, "original");
+			f.database.exec(
+				`UPDATE ${f.table} SET value='changed' WHERE key='doc:${value}'`,
+			);
+			await expect(f.replica.readDocument(value)).rejects.toMatchObject({
+				reason: "invalid-document",
+			});
+		} finally {
+			f.provider.close();
+		}
+	});
+
+	it("reports what a provider answer leaves unknown, and changes nothing", async () => {
+		const f = await firstVoter();
+		try {
+			const document = digestOf("next");
+			await f.replica.writeDocument(document, "next");
+			const append = () =>
+				f.replica.accept({
+					...f.genesis,
+					epoch: 2,
+					reason: `j:${f.head}:${document}`,
+				});
+			const seal = () =>
+				f.replica.seal({ transitionId: "stop", epoch: 1, digest: f.head });
+			const failed = () => new Response("{}", { status: 503 });
+			const toUpdates = (answer: () => Response) => (sql: string) =>
+				sql.startsWith("UPDATE") ? answer() : undefined;
+
+			f.provider.answer = failed;
+			await expect(f.replica.read()).rejects.toMatchObject({
+				reason: "read-unavailable",
+			});
+			f.provider.answer = () => d1Answer([], 33);
+			await expect(f.replica.read()).rejects.toMatchObject({
+				reason: "capacity-exceeded",
+			});
+			for (const write of [append, seal]) {
+				f.provider.answer = toUpdates(failed);
+				await expect(write()).rejects.toMatchObject({
+					reason: "write-outcome-unknown",
+				});
+				f.provider.answer = toUpdates(() => d1Answer([[2]]));
+				await expect(write()).rejects.toMatchObject({
+					reason: "invalid-response",
+				});
+			}
+			f.provider.answer = (sql) =>
+				sql.startsWith("INSERT") ? failed() : undefined;
+			await expect(
+				f.replica.writeDocument(digestOf("lost"), "lost"),
+			).rejects.toMatchObject({ reason: "write-outcome-unknown" });
+
+			f.provider.answer = undefined;
+			expect(await f.replica.read()).toEqual([f.genesis]);
+			expect(await append()).toBe("accepted");
+		} finally {
+			f.provider.close();
+		}
+	});
+
+	it("refuses malformed calls and entries that do not extend the log", async () => {
+		const f = await firstVoter();
+		try {
+			const { replica, genesis, head } = f;
+			const next = { ...genesis, reason: `j:${head}:${digestOf("absent")}` };
+			const refused = [
+				[() => replica.read(0), "invalid-limit"],
+				[() => replica.read(34), "invalid-limit"],
+				[() => replica.accept({ ...genesis, epoch: 0 }), "invalid-assignment"],
+				[() => replica.accept({ ...next, epoch: 2 }), "document-unavailable"],
+				[() => replica.readDocument("head"), "invalid-digest"],
+				[() => replica.writeDocument(head, "other"), "invalid-document"],
+				[
+					() => replica.seal({ transitionId: "", epoch: 1, digest: head }),
+					"invalid-seal",
+				],
+			] as const;
+			for (const [call, reason] of refused)
+				await expect(call()).rejects.toMatchObject({ reason });
+			expect(await replica.accept({ ...next, epoch: 3 })).toBe("gap");
+			expect(
+				await replica.seal({
+					transitionId: "stop",
+					epoch: 1,
+					digest: digestOf("another head"),
+				}),
+			).toBe("conflict");
+			expect(await replica.read()).toEqual([genesis]);
+		} finally {
+			f.provider.close();
+		}
+	});
+
+	it("sends nothing without a usable credential or within an unsafe configuration", async () => {
+		const f = await firstVoter();
+		try {
+			f.provider.answer = () => {
+				throw new Error("a request was sent");
+			};
+			const credentials = [
+				async () => "",
+				async () => "token\r\nx-injected: 1",
+				async () => {
+					throw new Error("store locked");
+				},
+			];
+			for (const resolveToken of credentials) {
+				const { replica } = createD1ImmutableJournalReplica({
+					...f.wiring,
+					resolveToken,
+				});
+				await expect(replica.read()).rejects.toMatchObject({
+					reason: "credential-unavailable",
+				});
+			}
+			const { replica } = createD1ImmutableJournalReplica({
+				...f.wiring,
+				maxRequestBytes: 1024,
+			});
+			const body = "x".repeat(2048);
+			f.provider.answer = undefined;
+			await expect(
+				replica.writeDocument(digestOf(body), body),
+			).rejects.toMatchObject({ reason: "request-too-large" });
+			for (const unsafe of [
+				{ anchorDigest: "a".repeat(64) },
+				{ members: f.members.slice(0, 2) },
+				{ databaseId: f.members[1]?.resourceId ?? "" },
+				{ maxLogBytes: 500_001 },
+			])
+				expect(() =>
+					createD1ImmutableJournalReplica({ ...f.wiring, ...unsafe }),
+				).toThrow("invalid-configuration");
+		} finally {
+			f.provider.close();
+		}
+	});
+
+	it("does not adopt a table of another shape as a fresh journal", async () => {
+		const f = await firstVoter();
+		try {
+			f.database.exec(
+				`DROP TABLE ${f.table}; CREATE TABLE ${f.table} (key TEXT, value TEXT)`,
+			);
+			await expect(
+				f.voter.initializeFresh(async () => {}),
+			).rejects.toMatchObject({ reason: "schema-unverified" });
 		} finally {
 			f.provider.close();
 		}

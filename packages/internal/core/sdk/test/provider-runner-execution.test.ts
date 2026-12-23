@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
-import { createHash, generateKeyPairSync, verify } from "node:crypto";
+import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -24,6 +24,8 @@ import {
 	executeProviderGeneration,
 	executeRemoteRunner,
 	loadGeneratedProvider,
+	type ProviderRunnerExecutionContext,
+	type ProviderSynthesisModel,
 } from "../src/provider-runner-execution.js";
 
 describe("executable SDK runner and provider generation", () => {
@@ -580,5 +582,298 @@ describe("executable SDK runner and provider generation", () => {
 			store.close();
 			await rm(directory, { recursive: true, force: true });
 		}
+	});
+});
+
+async function withExecution(
+	run: (
+		context: ProviderRunnerExecutionContext,
+		directory: string,
+		statuses: () => Promise<string[]>,
+	) => Promise<void>,
+) {
+	const directory = await mkdtemp(join(tmpdir(), "sdk-refusal-"));
+	const store = createRuntimeLocalEventStore({
+		dataDir: directory,
+		clock: createManualClock(),
+	});
+	try {
+		await run(
+			{
+				executionId: "refused",
+				store,
+				actor: { kind: "user", id: "operator" },
+				tenant: "test",
+			},
+			directory,
+			async () => {
+				const statuses: string[] = [];
+				for await (const event of store.read(refusedStream))
+					statuses.push(`${event.data.step} ${event.data.status}`);
+				return statuses;
+			},
+		);
+	} finally {
+		store.close();
+		await rm(directory, { recursive: true, force: true });
+	}
+}
+const refusedStream = `sdk-execution:${JSON.stringify(["test", "refused"])}`;
+
+describe("runner refusals", () => {
+	it("starts no process for another runner kind or an invalid job", async () => {
+		await withExecution(async (context, cwd, statuses) => {
+			const job = { jobId: "one", argv: [process.execPath] as const, cwd };
+			const direct = runner.selfHosted();
+			for (const [declaration, change] of [
+				[runner.hosted({ id: GITHUB_RUNNER_PROVIDER_ID }), {}],
+				[runner.selfHosted({ behind: "relay" }), {}],
+				[direct, { jobId: "" }],
+				[direct, { argv: [""] as const }],
+				[direct, { timeoutMs: 0 }],
+				[direct, { timeoutMs: 0.5 }],
+				[direct, { maxOutputBytes: 0 }],
+				[direct, { maxOutputBytes: Number.NaN }],
+			] as const)
+				await expect(
+					executeLocalRunner(declaration, { ...job, ...change }, context),
+				).rejects.toThrow(TypeError);
+			await expect(
+				executeRemoteRunner(
+					direct,
+					job,
+					{ id: "another-provider", run: () => Promise.reject(new Error()) },
+					context,
+				),
+			).rejects.toThrow(/does not match the authored provider/);
+			expect(await statuses()).toEqual([]);
+			await context.store.append(
+				refusedStream,
+				[{ type: "sdk.ExecutionFact", data: {} }],
+				{ expectedSeq: 0, tenant: "other", actor: context.actor },
+			);
+			await expect(executeLocalRunner(direct, job, context)).rejects.toThrow(
+				/another tenant/,
+			);
+		});
+	});
+});
+
+describe("provider generation refusals", () => {
+	const docsUrl = "https://api.example/openapi.json";
+	const document = {
+		openapi: "3.1.0",
+		servers: [{ url: "/v1" }],
+		paths: { "/items": { get: { operationId: "list" }, summary: "Items" } },
+	};
+	const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+	const generate = async (
+		context: ProviderRunnerExecutionContext,
+		outputDir: string,
+		answer: (url: string, init?: RequestInit) => Response,
+		synthesisModel?: ProviderSynthesisModel,
+	) =>
+		executeProviderGeneration(await generateProvider(docsUrl), {
+			context,
+			providerId: "example",
+			outputDir,
+			signingKey: privateKey,
+			conformance: [{ operationId: "list", expectedStatus: 200 }],
+			fetchImpl: async (input, init) => answer(String(input), init),
+			...(synthesisModel ? { synthesisModel } : undefined),
+		});
+	const get = { get: {} };
+
+	it.each<[string, string | typeof document | object]>([
+		["1 MiB", " ".repeat(1024 * 1024 + 1)],
+		["requires a configured synthesis model", "GET /items lists the items"],
+		["OpenAPI document must be an object", []],
+		["requires OpenAPI 3", { ...document, openapi: "2.0" }],
+		["must declare a server URL", { ...document, servers: undefined }],
+		["must declare a server URL", { ...document, servers: [{}] }],
+		["HTTP(S)", { ...document, servers: [{ url: "file:///etc" }] }],
+		[
+			"without embedded credentials",
+			{ ...document, servers: [{ url: "https://user:pass@api.example" }] },
+		],
+		["OpenAPI paths must be an object", { ...document, paths: [] }],
+		["rooted paths", { ...document, paths: { items: get } }],
+		["rooted paths", { ...document, paths: { "//other.example": get } }],
+		["rooted paths", { ...document, paths: { "/items?all": get } }],
+		["no executable operations", { ...document, paths: {} }],
+		[
+			"duplicate OpenAPI operationId list",
+			{
+				...document,
+				paths: {
+					"/a": { get: { operationId: "list" } },
+					"/b": { get: { operationId: "list" } },
+				},
+			},
+		],
+		[
+			"requires explicit operator approval",
+			{ ...document, servers: [{ url: "https://other.example" }] },
+		],
+		[
+			"conformance case required for get /items",
+			{ ...document, paths: { "/items": get } },
+		],
+	])("refuses documentation: %s", async (message, body) => {
+		await withExecution(async (context, directory, statuses) => {
+			const fetched: string[] = [];
+			await expect(
+				generate(context, directory, (url) => {
+					fetched.push(url);
+					return new Response(
+						body instanceof Object ? JSON.stringify(body) : body,
+					);
+				}),
+			).rejects.toThrow(message);
+			expect(fetched).toEqual([docsUrl]);
+			expect(await statuses()).toEqual([
+				"discovery started",
+				"pipeline failed",
+			]);
+		});
+	});
+
+	it("signs nothing when the documentation or a conformance call fails", async () => {
+		await withExecution(async (context, directory) => {
+			await expect(
+				generate(context, directory, () => new Response("", { status: 503 })),
+			).rejects.toThrow("provider documentation HTTP 503");
+			await expect(
+				generate(
+					{ ...context, executionId: "conformance" },
+					directory,
+					(url) =>
+						url === docsUrl
+							? Response.json(document)
+							: new Response("", { status: 500 }),
+				),
+			).rejects.toThrow("conformance list: expected HTTP 200, received 500");
+			await expect(
+				readFile(join(directory, "provider.receipt.json")),
+			).rejects.toMatchObject({ code: "ENOENT" });
+		});
+	});
+
+	const model = {
+		endpoint: "https://model.example/chat",
+		model: "local",
+		authorization: "Bearer model-token",
+	};
+	const completion = (content: string) =>
+		Response.json({ choices: [{ message: { content } }] });
+
+	it("asks the model when JSON documentation is not OpenAPI, and only the model gets its credential", async () => {
+		await withExecution(async (context, directory) => {
+			const credentials: Record<string, string | null> = {};
+			const { receipt } = await generate(
+				context,
+				directory,
+				(url, init) => {
+					credentials[url] = new Headers(init?.headers).get("authorization");
+					if (url === docsUrl) return Response.json({ info: "Items API" });
+					return url === model.endpoint
+						? completion(JSON.stringify(document))
+						: new Response("[]");
+				},
+				model,
+			);
+			expect(receipt.operationCount).toBe(1);
+			expect(credentials).toEqual({
+				[docsUrl]: null,
+				[model.endpoint]: model.authorization,
+				"https://api.example/v1/items": null,
+			});
+		});
+	});
+
+	it.each<[string, () => Response, string?]>([
+		["provider synthesis HTTP 429", () => new Response("", { status: 429 })],
+		["omitted the OpenAPI document", () => Response.json({})],
+		["model choice must be an object", () => Response.json({ choices: [] })],
+		["requires OpenAPI 3", () => completion("{}")],
+		[
+			"without URL credentials",
+			() => completion("{}"),
+			"https://user:pass@model.example/chat",
+		],
+	])(
+		"refuses a model answer: %s",
+		async (message, answer, endpoint = model.endpoint) => {
+			await withExecution(async (context, directory, statuses) => {
+				let asked = 0;
+				await expect(
+					generate(
+						context,
+						directory,
+						(url) => {
+							if (url === docsUrl) return new Response("Items API");
+							asked++;
+							return answer();
+						},
+						{ ...model, endpoint },
+					),
+				).rejects.toThrow(message);
+				expect(asked).toBeLessThanOrEqual(1);
+				expect((await statuses()).at(-1)).toBe("pipeline failed");
+			});
+		},
+	);
+
+	it("refuses a signed module that has no entrypoint", async () => {
+		await withExecution(async (_context, directory) => {
+			const sourcePath = join(directory, "provider.mjs");
+			const source = "export default {};";
+			await writeFile(sourcePath, source);
+			const digest = createHash("sha256").update(source).digest("hex");
+			await expect(
+				loadGeneratedProvider(
+					{
+						providerId: "example",
+						sourcePath,
+						digest,
+						signature: sign(null, Buffer.from(digest), privateKey).toString(
+							"base64",
+						),
+						publicKey: "",
+						operationCount: 0,
+					},
+					publicKey,
+				),
+			).rejects.toThrow(/omitted its execution entrypoint/);
+		});
+	});
+
+	it("sends query parameters and refuses unknown operations, missing parameters and unusable base URLs", async () => {
+		const sent: string[] = [];
+		const provider = createGeneratedHttpProvider(
+			"https://api.example/v1/",
+			[{ id: "read", method: "GET", path: "/items/{id}" }],
+			async (input) => {
+				sent.push(String(input));
+				return new Response();
+			},
+		);
+		await provider.invoke("read", { path: { id: "1" }, query: { q: "a&b" } });
+		expect(sent).toEqual(["https://api.example/v1/items/1?q=a%26b"]);
+		await expect(provider.invoke("write")).rejects.toThrow(
+			/unknown provider operation write/,
+		);
+		await expect(provider.invoke("read")).rejects.toThrow(
+			/missing path parameter id/,
+		);
+		expect(sent).toHaveLength(1);
+		for (const base of [
+			"file:///etc",
+			"https://user@api.example",
+			"https://:pass@api.example",
+			"https://api.example?q=1",
+			"https://api.example#top",
+		])
+			expect(() => createGeneratedHttpProvider(base, [])).toThrow(TypeError);
 	});
 });

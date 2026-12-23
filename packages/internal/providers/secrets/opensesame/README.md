@@ -42,6 +42,9 @@ requests with the short-lived session, including its session token. A missing
 or expired session fails before signing. The adapter invokes the helper for
 each credential resolution.
 
+The tests use a fake helper. No request to a real AWS account has been made through a
+running daemon.
+
 ## The bindings file
 
 `hobo.credentials.json` holds **references only**: where a credential lives and how far a

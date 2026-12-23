@@ -78,3 +78,24 @@ test("re-registering a provider replaces its profile instead of duplicating it",
 	});
 	assert.equal(match?.kind, "full");
 });
+
+test("resolution prefers the earliest registered provider, even after it is replaced", () => {
+	const registry = createStationOfferingRegistry({ stationId: "station:prod" });
+	const relational = (provider: string) => ({
+		provider,
+		offerings: [dataStoreOffering("sql.relational")],
+		fallbacks: [],
+	});
+	registry.register("data-store", relational("zeta"));
+	registry.register("data-store", relational("alpha"));
+	registry.register("data-store", relational("zeta"));
+	assert.deepEqual(
+		registry.profiles("data-store").map(({ provider }) => provider),
+		["zeta", "alpha"],
+	);
+	const resolved = registry.resolve("data-store", {
+		features: ["sql.relational"],
+		negotiation: "require",
+	});
+	assert.equal(resolved.kind === "resolved" && resolved.provider, "zeta");
+});

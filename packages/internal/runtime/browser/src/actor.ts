@@ -1,9 +1,32 @@
+import type { EventEnvelope, EventInput } from "@hobo/core";
 import { isJsonObject, type JsonValue } from "@hobo/core/json";
 import type { BrowserEventStore } from "./browser-store.js";
 
 export interface ActorRevision<S> {
 	readonly revision: number;
 	readonly value: S;
+}
+
+const ACTOR_STATE_UPDATED = "actor.StateUpdated";
+
+type ActorStateUpdatedEvent<S extends JsonValue> = EventInput & {
+	readonly type: typeof ACTOR_STATE_UPDATED;
+	readonly data: { readonly value: S };
+};
+
+function foldActorState<S extends JsonValue>(
+	current: ActorRevision<S>,
+	event: EventEnvelope,
+	decode: (value: JsonValue) => S,
+): ActorRevision<S> {
+	if (
+		event.type !== ACTOR_STATE_UPDATED ||
+		event.seq !== current.revision + 1 ||
+		!isJsonObject(event.data) ||
+		event.data.value === undefined
+	)
+		throw new Error("Invalid actor state");
+	return { revision: event.seq, value: decode(event.data.value) };
 }
 
 export function browserActor<S extends JsonValue>(
@@ -17,15 +40,13 @@ export function browserActor<S extends JsonValue>(
 	let mailbox = Promise.resolve();
 	async function read(): Promise<ActorRevision<S>> {
 		const saved = await store.loadSnapshot?.<S>(key);
-		let revision = saved?.seq ?? 0;
-		let value = saved ? decode(saved.state) : initial;
-		for await (const event of store.read(key, revision + 1)) {
-			if (!isJsonObject(event.data) || event.data.value === undefined)
-				throw new Error("Invalid actor state");
-			value = decode(event.data.value);
-			revision = event.seq;
-		}
-		return { revision, value };
+		let current: ActorRevision<S> = {
+			revision: saved?.seq ?? 0,
+			value: saved ? decode(saved.state) : initial,
+		};
+		for await (const event of store.read(key, current.revision + 1))
+			current = foldActorState(current, event, decode);
+		return current;
 	}
 	function transact(expected: number | undefined, update?: (current: S) => S) {
 		const delivery = mailbox.then(async () => {
@@ -42,16 +63,16 @@ export function browserActor<S extends JsonValue>(
 			});
 			try {
 				const value = decode(update(current.value));
-				await store.append(
-					key,
-					[{ type: "actor.StateUpdated", data: { value } }],
-					{
-						expectedSeq: current.revision,
-						actor: { kind: "system", id: holderId },
-						tenant: "browser",
-						fenceToken: lease.fenceToken,
-					},
-				);
+				const updated: ActorStateUpdatedEvent<S> = {
+					type: ACTOR_STATE_UPDATED,
+					data: { value },
+				};
+				await store.append(key, [updated], {
+					expectedSeq: current.revision,
+					actor: { kind: "system", id: holderId },
+					tenant: "browser",
+					fenceToken: lease.fenceToken,
+				});
 				const revision = current.revision + 1;
 				if (revision % 16 === 0) await store.snapshot(key, value, revision);
 				return { revision, value };

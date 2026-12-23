@@ -7,7 +7,7 @@ import {
 } from "@hobo/data-core";
 import { initializeSqliteDocumentDatabase } from "@hobo/data-sqlite/atomic-document";
 import type { RawAccess } from "rivetkit/db";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
 	createRivetDocumentActor,
 	isRivetDocumentBinding,
@@ -391,12 +391,19 @@ it("reports a lost reply as unknown and retains transport capacity until settlem
 			timeoutMs: 30,
 			verify: () => true,
 		});
-		const pending = executor.transact([{ key: "record", value: "committed" }]);
+		vi.useFakeTimers({
+			toFake: ["setTimeout", "clearTimeout", "performance"],
+		});
+		const outcome = expect(
+			executor.transact([{ key: "record", value: "committed" }]),
+		).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
 		await committed;
-		await expect(pending).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
+		await vi.advanceTimersByTimeAsync(30);
+		await outcome;
 		await expect(executor.get("record")).rejects.toMatchObject({
 			code: "capacity",
 		});
+		vi.useRealTimers();
 		release();
 		await expect
 			.poll(

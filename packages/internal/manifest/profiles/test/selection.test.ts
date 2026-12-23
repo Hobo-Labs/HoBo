@@ -9,7 +9,10 @@
 
 import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describeConcern } from "@hobo/testing-contract-harness";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import pact from "../contracts/pacts/catalog-selection.pact.json" with {
+	type: "json",
+};
 import {
 	type CapabilityRequirementInput,
 	createCapabilityProfileRegistry,
@@ -133,6 +136,26 @@ const projection = (ask: Ask) => {
 		ranked: result.ranked.map((entry) => entry.definitionId),
 	};
 };
+
+const CATALOG: readonly CandidatePatch[] = [
+	{ definitionId: "neon.claimable-postgres/v1" },
+	{ definitionId: "cloudflare.temporary-d1/v1", profiles: ["data.sqlite/v1"] },
+	{ definitionId: "neon.stale/v1", evidenceExpiresAtMs: NOW - 1 },
+];
+
+describe("catalog-selection pact against the capability selection", () => {
+	it.each(pact.interactions)("$description", ({ request, response }) => {
+		const { restrictToDefinitions, ...requirement } = request.body;
+		const candidates = CATALOG.filter(
+			({ definitionId }) =>
+				definitionId !== undefined &&
+				(restrictToDefinitions?.includes(definitionId) ?? true),
+		);
+		const result = run({ candidates, requirement });
+		expect(result).toMatchObject(response.body);
+		expect(result.winner !== undefined).toBe(response.status === 200);
+	});
+});
 
 describeConcern("capability selection", {
 	cases: `${import.meta.dirname}/selection.cases.jsonl`,

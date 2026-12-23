@@ -39,7 +39,10 @@ and records the rationale in `dispatch.Decided` (ADR-0071).
   `unknown` when Depot omits it) and a revoked token's Connect
   `unauthenticated` refusal. Connect JSON uses protobuf JSON field names, so
   requests send `projectId` and `buildId` and responses carry `buildId` and
-  `buildToken`. `test/depot-client.test.ts` drives the client through
+  `buildToken`. An answer
+  without a build is reported with status `unknown`, and a job whose workflow run
+  ends in anything but `success` is reported as failed.
+  `test/depot-client.test.ts` drives the client through
   `pactBackedTransport` (`test/support/pact-depot.ts`) and fails on any
   unmatched call or fidelity violation. Malformed success bodies and the
   other Connect error statuses replace the recorded answer while the request

@@ -4,6 +4,7 @@ import { type HttpsOrigin, parseHttpsOrigin } from "@hobo/ci";
 import {
 	RELAY_OWNER_CREDENTIALS_PATH,
 	RELAY_OWNER_DEVICE_PATH,
+	RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH,
 	RELAY_OWNER_TOKEN_PATH,
 	RelayOwnerCredentialRequestSchema,
 	RelayOwnerCredentialSchema,
@@ -12,6 +13,8 @@ import {
 	RelayOwnerLoginErrorSchema,
 	type RelayOwnerSession as RelayOwnerSessionMessage,
 	RelayOwnerSessionSchema,
+	RelayOwnerSignOutRequestSchema,
+	RelayOwnerSignOutSchema,
 	RelayOwnerTokenRequestSchema,
 } from "@hobo/ci-gh-actions/owner-login";
 import { z } from "zod";
@@ -29,7 +32,13 @@ export type RelayLoginCode =
 	| "HOBO_RELAY_LOGIN_DEVICE_FLOW"
 	| "HOBO_RELAY_LOGIN_DENIED"
 	| "HOBO_RELAY_LOGIN_EXPIRED"
-	| "HOBO_RELAY_LOGIN_NOT_OWNER";
+	| "HOBO_RELAY_LOGIN_NOT_OWNER"
+	| "HOBO_RELAY_SIGN_OUT_NOT_CONFIGURED"
+	| "HOBO_RELAY_SIGN_OUT_SESSION_ENDED"
+	| "HOBO_RELAY_SIGN_OUT_STORE_UNAVAILABLE"
+	| "HOBO_RELAY_SIGN_OUT_UNCONFIRMED"
+	| "HOBO_RELAY_SIGN_OUT_WRITER_INVALID"
+	| "HOBO_RELAY_SIGN_OUT_WRITER_REFUSED";
 
 export class RelayLoginError extends Error {
 	constructor(
@@ -54,10 +63,16 @@ export type RelayLoginDeps = Readonly<{
 	now: () => number;
 }>;
 
+export type RelayStoreWriter = Readonly<{
+	clientId: string;
+	clientSecret: string;
+}>;
+
 export interface RelayOwnerSession {
 	readonly origin: HttpsOrigin;
 	readonly expiresAt: number;
 	readonly credentials: CredentialResolver;
+	readonly signOutEverywhere: (writer: RelayStoreWriter) => Promise<number>;
 }
 
 const MAX_RESPONSE_BYTES = 16_384;
@@ -158,6 +173,61 @@ function refusedLogin(origin: HttpsOrigin, error: string): RelayLoginError {
 	}
 }
 
+const NEW_WRITER_SECRET =
+	"Create a new one-use client secret for hobo-secret-writer, then run the sign-out again.";
+
+function refusedSignOut(
+	origin: HttpsOrigin,
+	error: string | undefined,
+): RelayLoginError {
+	switch (error) {
+		case "not_configured":
+			return new RelayLoginError(
+				"HOBO_RELAY_SIGN_OUT_NOT_CONFIGURED",
+				`The relay at ${origin} cannot sign out everywhere: only a relay whose config service is Infisical offers it. Nothing was signed out.`,
+				[
+					"Ask the relay administrator to move the relay's configuration to Infisical.",
+				],
+			);
+		case "writer_refused":
+			return new RelayLoginError(
+				"HOBO_RELAY_SIGN_OUT_WRITER_REFUSED",
+				"The relay's config service refused the hobo-secret-writer credential. Nothing was signed out.",
+				[
+					"Check the client ID and that hobo-secret-writer may edit secrets in the relay's folder.",
+					NEW_WRITER_SECRET,
+				],
+			);
+		case "store_unavailable":
+			return new RelayLoginError(
+				"HOBO_RELAY_SIGN_OUT_STORE_UNAVAILABLE",
+				"The relay could not confirm the sign-out in its config service, or another sign-out is running. Earlier sessions may still work.",
+				["Wait a minute for the config service to recover.", NEW_WRITER_SECRET],
+			);
+		case "invalid_request":
+			return new RelayLoginError(
+				"HOBO_RELAY_SIGN_OUT_WRITER_INVALID",
+				"The relay did not accept the form of the hobo-secret-writer client ID or client secret. Nothing was signed out.",
+				["Copy both values from the identity's Universal Auth settings."],
+			);
+		case "session_required":
+		case "not_owner":
+			return new RelayLoginError(
+				"HOBO_RELAY_SIGN_OUT_SESSION_ENDED",
+				"The relay no longer accepts this sign-in, so it did not sign out the other sessions.",
+				[
+					"Run the sign-out again and confirm the code as an administrator of the relay's GitHub App installation.",
+				],
+			);
+		default:
+			return new RelayLoginError(
+				"HOBO_RELAY_SIGN_OUT_UNCONFIRMED",
+				`The relay at ${origin} did not confirm the sign-out. Earlier sessions may still work.`,
+				["Check that the relay is ready (GET /readyz).", NEW_WRITER_SECRET],
+			);
+	}
+}
+
 async function post(
 	deps: RelayLoginDeps,
 	url: string,
@@ -240,6 +310,39 @@ function relayCredentials(
 	};
 }
 
+async function signOutEverywhere(
+	origin: HttpsOrigin,
+	sessionToken: string,
+	writer: RelayStoreWriter,
+	deps: RelayLoginDeps,
+): Promise<number> {
+	const answer = await post(
+		deps,
+		`${origin}${RELAY_OWNER_SIGN_OUT_EVERYWHERE_PATH}`,
+		toJson(
+			RelayOwnerSignOutRequestSchema,
+			create(RelayOwnerSignOutRequestSchema, {
+				writerClientId: writer.clientId,
+				writerClientSecret: writer.clientSecret,
+			}),
+		),
+		`Bearer ${sessionToken}`,
+	);
+	if (answer?.status !== 200)
+		throw refusedSignOut(origin, answer && refusalOf(answer.body));
+	let epoch = 0;
+	try {
+		epoch = fromJson(RelayOwnerSignOutSchema, answer.body, {
+			ignoreUnknownFields: true,
+		}).sessionsIssuedBeforeMs;
+	} catch {
+		throw refusedSignOut(origin, undefined);
+	}
+	if (!epoch || Number.isNaN(new Date(epoch).getTime()))
+		throw refusedSignOut(origin, undefined);
+	return epoch;
+}
+
 export async function signInToRelay(input: {
 	readonly origin: HttpsOrigin;
 	readonly deps: RelayLoginDeps;
@@ -308,6 +411,8 @@ export async function signInToRelay(input: {
 					expiresAt,
 					deps,
 				),
+				signOutEverywhere: (writer: RelayStoreWriter) =>
+					signOutEverywhere(origin, session.sessionToken, writer, deps),
 			});
 		}
 		const refusal = refusalOf(answer.body);
@@ -397,6 +502,11 @@ export function createRelayOwnerSessions(
 								);
 							return result;
 						},
+					},
+					async signOutEverywhere(writer: RelayStoreWriter) {
+						if (mine !== attempt)
+							throw refusedSignOut(origin, "session_required");
+						return signedIn.signOutEverywhere(writer);
 					},
 				});
 				return session;

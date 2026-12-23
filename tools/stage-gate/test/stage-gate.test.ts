@@ -165,4 +165,14 @@ describe("runStageGate", () => {
 			"tampered-artifact-refused",
 		]);
 	});
+
+	it("guards every package on a clean checkout and bounds every S0 check", () => {
+		const { checks } = defineStageGateS0();
+		expect(
+			checks.find(({ checkId }) => checkId === "architecture-guard")?.command,
+		).toEqual(["pnpm", "run", "architecture:guard:all"]);
+		expect(checks.filter(({ timeoutMs }) => timeoutMs === undefined)).toEqual(
+			[],
+		);
+	});
 });

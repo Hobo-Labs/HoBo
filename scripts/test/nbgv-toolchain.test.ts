@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
 	mkdtempSync,
@@ -67,6 +68,13 @@ describe("nbgv toolchain scope", () => {
 				MISE_IGNORED_CONFIG_PATHS: "/etc/mise/config.toml",
 			}).MISE_IGNORED_CONFIG_PATHS,
 		).toBe(`${rootToml}:/etc/mise/config.toml`);
+	});
+
+	it("gives the SDK its own directory, so a retry starts empty", () => {
+		expect(
+			nbgvMiseExecEnv(root, { MISE_DOTNET_ISOLATED: "false" })
+				.MISE_DOTNET_ISOLATED,
+		).toBe("true");
 	});
 
 	it("exposes nbgvDotnetResolvable probe (no throw when dotnet missing)", () => {
@@ -154,6 +162,27 @@ esac
 		expect(logs.filter((line) => line.includes("retrying"))).toHaveLength(
 			expected - 1,
 		);
+	});
+
+	it("stops the installer a stalled mise started before it retries", async () => {
+		const home = mkdtempSync(join(tmpdir(), "nbgv-installer-"));
+		const pidFile = join(home, "pid");
+		try {
+			fakeMise(
+				`[ "$n" -eq 1 ] && { sleep 30 & echo $! > "${pidFile}"; wait; }`,
+			);
+			await ensureNbgvToolchainAsync(root, { timeoutMs: 3_000, log: () => {} });
+			const installer = Number(readFileSync(pidFile, "utf8"));
+			expect(installer).toBeGreaterThan(0);
+			const { stdout } = spawnSync(
+				"ps",
+				["-o", "stat=", "-p", String(installer)],
+				{ encoding: "utf8" },
+			);
+			expect(stdout.trim()).toMatch(/^(?:Z.*)?$/u);
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
 	});
 
 	it("installs again when a synchronous download stalls", () => {

@@ -36,11 +36,15 @@ it("resumes a scheduled hole below a later completed parallel step", async () =>
 		name: "parallel-replay",
 		async run(ctx) {
 			return Promise.all([
-				ctx.step("earlier", async () => {
-					earlierCalls += 1;
-					if (earlierCalls === 1) await releaseEarlier.promise;
-					return "earlier";
-				}),
+				ctx.step(
+					"earlier",
+					async () => {
+						earlierCalls += 1;
+						if (earlierCalls === 1) await releaseEarlier.promise;
+						return "earlier";
+					},
+					{ idempotencyKey: "earlier" },
+				),
 				ctx.step("later", () => {
 					laterCalls += 1;
 					return "later";
@@ -48,7 +52,8 @@ it("resumes a scheduled hole below a later completed parallel step", async () =>
 			]);
 		},
 	});
-	const running = createWorkflowEngine({ store }).start(wf, null, {
+	const clock = { now: () => new Date(0).toISOString(), nowMs: () => 0 };
+	const running = createWorkflowEngine({ store, clock }).start(wf, null, {
 		runId: "parallel-replay",
 	});
 	await laterRecorded.promise;
@@ -116,6 +121,7 @@ it("replays generated scheduled gaps without repeating recorded effects", async 
 					const scheduled = nextEnvelope(stream, ++seq, "run.StepScheduled", {
 						name: `step-${index}`,
 						index,
+						idempotencyKey: `key-${index}`,
 					});
 					await store.append(scheduled, seq - 1);
 				}
@@ -135,10 +141,14 @@ it("replays generated scheduled gaps without repeating recorded effects", async 
 						const values: number[] = [];
 						for (const [index] of recorded.entries()) {
 							values.push(
-								await ctx.step(`step-${index}`, () => {
-									calls[index] = (calls[index] ?? 0) + 1;
-									return index;
-								}),
+								await ctx.step(
+									`step-${index}`,
+									() => {
+										calls[index] = (calls[index] ?? 0) + 1;
+										return index;
+									},
+									{ idempotencyKey: `key-${index}` },
+								),
 							);
 						}
 						return values;

@@ -1,4 +1,4 @@
-// Trail contracts (architecture-guard evidence).
+package trails
 
 #TrailStepRecord: {
 	id:           string

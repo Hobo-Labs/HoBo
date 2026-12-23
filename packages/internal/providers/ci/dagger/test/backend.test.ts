@@ -33,6 +33,7 @@ class Engine {
 	exitError = false;
 	exitObserved = false;
 	released: (() => void) | undefined;
+	readonly commandStarted = Promise.withResolvers<void>();
 	readonly client: DaggerClientPort = {
 		container: () => new Container(this),
 		host: () => ({ directory: () => new Snapshot() }),
@@ -136,6 +137,7 @@ class Container implements DaggerContainerPort {
 		if (this.engine.wait)
 			next.pending = new Promise<void>((resolve) => {
 				this.engine.released = resolve;
+				this.engine.commandStarted.resolve();
 			});
 		return next;
 	}
@@ -385,7 +387,7 @@ describe("Dagger portable pipeline execution", () => {
 			pipeline([["write", "first"]], []),
 			{ signal: controller.signal },
 		);
-		await new Promise<void>((resolve) => setTimeout(resolve, 10));
+		await engine.commandStarted.promise;
 		controller.abort();
 		expect((await result).status).toBe("cancelled");
 		expect(engine.stopped).toBe(1);
@@ -422,7 +424,7 @@ describe("Dagger portable pipeline execution", () => {
 			pipeline([["write", "first"]], []),
 			{ signal: controller.signal },
 		);
-		await new Promise<void>((resolve) => setTimeout(resolve, 10));
+		await engine.commandStarted.promise;
 		controller.abort();
 		expect((await result).status).toBe("uncertain");
 		expect(engine.closed).toBe(1);

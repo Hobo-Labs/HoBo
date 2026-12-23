@@ -158,7 +158,8 @@
 				},
 				"body": {
 					"status": "refused",
-					"code": "BETTER_AUTH_CLAIMS_UNKNOWN_FIELD"
+					"code": "BETTER_AUTH_CLAIMS_UNKNOWN_FIELD",
+					"remediation": "map groups explicitly in a new claims-mapping version rather than relying on it being coerced; accepted claims are activeOrganizationId, aud, email, emailVerified, exp, iat, iss, jti, name, nbf, role, roles, sub"
 				}
 			}
 		},

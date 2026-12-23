@@ -132,9 +132,35 @@ callers must still authorize actor operations.
 
 The local SQLite actor host stores `ActorHost.state` events in a dedicated journal stream. Handles for the same actor read the same history, including after reopening the database. Lease ownership and its increasing fence token are stored in SQLite; release or expiry allows a new holder, and stale handles cannot append through the actor host. The host uses a 30-second lease by default, with `leaseTtlMs` and `nowMs` options available for its local clock. The state stream is separate from the command inbox stream.
 
+`test/actor-host.conformance.test.ts` runs the shared `ActorHost` suites from
+`@hobo/testing-conformance/runtime-authoring`, including the reopen suite.
+
+## Journal and `DurableEventStore`
+
+The local journal is not a `DurableEventStore`.
+The shared `streamFencingSuite` runs on this journal and on runtime-local's
+SQLite `DurableEventStore`. They agree on these points:
+
+- An append at a stale revision writes none of its batch.
+- The first lease fences its stream permanently. `append` and `commitCommand`
+  then fail with `MISSING_FENCE`, and a superseded fence is refused. Other
+  streams stay open.
+- Order, revisions and fences survive a reopen.
+
+They differ on these points:
+
+| | Local journal | `DurableEventStore` |
+|---|---|---|
+| Repeated event | Appends it again; only commands deduplicate, by command ID | Deduplicates by `idempotencyKey` |
+| Fence | Must equal the live lease's fence, before its expiry | Accepts the stored epoch or a higher one; expiry is the lease holder's concern |
+| Fencing starts | When the lease is acquired | At the first append that carries a fence |
+| Fenced append | Uses the current revision; takes no `expectedRevision` | Also checks `expectedSeq` |
+| Global order, subscriptions, snapshots, checkpoints | None | `readAll`, `subscribe`, `snapshot` and the optional checkpoint methods |
+| Effects | Outbox rows only, through `commitCommand` | Queue, signal, timer, cron and outbox effects, through `commit` |
+
 ## Event replay
 
-Actor commands append their original payloads so the same fold can rebuild state after a restart. Each command requires its declared `expectedRevision` to match the revision replayed at commit. A stale command receives a durable `failed-terminal` receipt and does not block later commands. The commit receipt is stored with the facts and outbox rows, so a restart can finish a committed command without applying it again.
+Actor commands append their original payloads so the same fold can rebuild state after a restart. Each command requires its declared `expectedRevision` to match the revision replayed at commit. A stale command, or one on a stream that has been leased, receives a durable `failed-terminal` receipt and does not block later commands. The commit receipt is stored with the facts and outbox rows, so a restart can finish a committed command without applying it again.
 
 ## Outbox delivery
 
@@ -409,3 +435,5 @@ Its tests import other packages through their exports
 (`@hobo/runtime-core/durable-messaging-host`), never through `../` paths.
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+Tests of actor work that finishes after its deadline wait until the database call has started and then advance a fake clock. The queue actor takes its timers when it loads, so its test imports it again under the fake clock.

@@ -27,6 +27,7 @@ import {
 export {
 	collectPullEvidence,
 	type EvidenceRead,
+	type GeneratedPaths,
 	githubEvidenceRead,
 	type PullEvidence,
 } from "./evidence.js";

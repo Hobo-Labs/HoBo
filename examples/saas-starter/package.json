@@ -1,0 +1,24 @@
+{
+	"name": "@hobo/example-saas-starter",
+	"version": "0.1.0",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
+		"test": "vitest run --config ../../vitest.config.ts",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here"
+	},
+	"dependencies": {
+		"@bufbuild/protobuf": "2.17.0",
+		"@hobo/bindles": "workspace:*",
+		"@hobo/bindles-hono": "workspace:*",
+		"@hobo/commands": "workspace:*",
+		"hono": "^4.6.14"
+	},
+	"devDependencies": {
+		"@pact-foundation/pact": "17.1.5",
+		"@types/node": "^22.15.3"
+	}
+}

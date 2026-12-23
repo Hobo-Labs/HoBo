@@ -1,10 +1,11 @@
+import "../../../../../../test/setup/isolated-git-environment.js";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parsePipeline } from "@hobo/ci-core/execution";
-import { repoPath, repoRoot } from "@hobo/repo-root";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import pipelineJson from "../examples/local/pipeline.json" with {
 	type: "json",
@@ -56,39 +57,29 @@ it("rejects a stale dev session even when source SHA is unchanged", () => {
 
 it("prepares a frozen Git revision without uncommitted or ignored host files", () => {
 	const source = mkdtempSync(join(tmpdir(), "hobo-ci-cf-source-"));
+	const outer = mkdtempSync(join(tmpdir(), "hobo-ci-cf-outer-"));
 	const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 	let prepared: string | undefined;
 	try {
-		const env = {
-			...Object.fromEntries(
-				Object.entries(process.env).filter(
-					([name]) => !name.startsWith("GIT_"),
-				),
-			),
-			GIT_DIR: join(source, ".git"),
-			GIT_WORK_TREE: source,
-			GIT_INDEX_FILE: join(source, ".git/index"),
-		};
-		execFileSync("git", ["init", "-q", source], { env });
+		execFileSync("git", ["init", "-q", source]);
+		execFileSync("git", ["init", "-q", outer]);
+		writeFileSync(join(outer, "outer.txt"), "outer\n");
+		execFileSync("git", ["-C", outer, "add", "outer.txt"]);
 		writeFileSync(join(source, "tracked.txt"), "committed\n");
-		execFileSync("git", ["-C", source, "add", "tracked.txt"], { env });
-		execFileSync(
-			"git",
-			[
-				"-C",
-				source,
-				"-c",
-				"user.name=Local Test",
-				"-c",
-				"user.email=local@example.test",
-				"-c",
-				"commit.gpgsign=false",
-				"commit",
-				"-qm",
-				"source",
-			],
-			{ env },
-		);
+		execFileSync("git", ["-C", source, "add", "tracked.txt"]);
+		execFileSync("git", [
+			"-C",
+			source,
+			"-c",
+			"user.name=Local Test",
+			"-c",
+			"user.email=local@example.test",
+			"-c",
+			"commit.gpgsign=false",
+			"commit",
+			"-qm",
+			"source",
+		]);
 		writeFileSync(join(source, "tracked.txt"), "uncommitted\n");
 		writeFileSync(join(source, "untracked-secret"), "excluded\n");
 		const output = execFileSync(
@@ -108,12 +99,11 @@ it("prepares a frozen Git revision without uncommitted or ignored host files", (
 			{
 				cwd: packageRoot,
 				encoding: "utf8",
-				// Reproduce a launcher called by a hook in a different repository.
 				env: {
 					...process.env,
-					GIT_DIR: repoPath(import.meta.url, ".git"),
-					GIT_WORK_TREE: repoRoot(import.meta.url),
-					GIT_INDEX_FILE: repoPath(import.meta.url, ".git/index"),
+					GIT_DIR: join(outer, ".git"),
+					GIT_WORK_TREE: outer,
+					GIT_INDEX_FILE: join(outer, ".git/index"),
 				},
 			},
 		);
@@ -143,6 +133,7 @@ it("prepares a frozen Git revision without uncommitted or ignored host files", (
 		expect(readFileSync(config.main, "utf8").length).toBeGreaterThan(1000);
 	} finally {
 		rmSync(source, { recursive: true, force: true });
+		rmSync(outer, { recursive: true, force: true });
 		if (prepared) rmSync(prepared, { recursive: true, force: true });
 	}
 }, 30000);

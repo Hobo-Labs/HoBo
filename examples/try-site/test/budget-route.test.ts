@@ -354,11 +354,16 @@ it("can retry destruction using the private state and stage from a failed teardo
 		const ledger = join(result.stateDirectory, "checkout-teardown.json");
 		expect((await stat(ledger)).mode & 0o077).toBe(0);
 		expect(JSON.parse(await readFile(ledger, "utf8"))).toMatchObject({
-			schema: "hobo.checkout-teardown/v1",
+			schema: "hobo.checkout-teardown/v2",
 			execution: "local-emulator",
 			stage: result.stage,
-			billedMicros: null,
-			targets: [{ yard: "Interrupted", state: "teardown-pending" }],
+			targets: [
+				{
+					yard: "Interrupted",
+					state: "teardown-pending",
+					observedMicros: null,
+				},
+			],
 		});
 		const retry = () =>
 			Effect.runPromise(

@@ -1318,6 +1318,11 @@ covered by the [fleet runbooks](../../docs/runbooks/fleet/index.md).
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
 
+Tests that start git import
+[`isolated-git-environment`](../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed.
+
 Vitest shares modules across ordinary Relay tests. Files that import the Relay
 entry point or reset the module registry belong in the isolated project in
 `vitest.config.ts`. The queue binding logger, for example, reports only once

@@ -1,3 +1,4 @@
+import "./setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -335,20 +336,8 @@ function configureRequiredCouncil(
 }
 
 function gitProcess(root: string, ...args: string[]) {
-	const env = { ...process.env };
-	for (const key of [
-		"GIT_DIR",
-		"GIT_WORK_TREE",
-		"GIT_COMMON_DIR",
-		"GIT_INDEX_FILE",
-		"GIT_OBJECT_DIRECTORY",
-		"GIT_ALTERNATE_OBJECT_DIRECTORIES",
-		"GIT_PREFIX",
-	])
-		delete env[key];
 	const result = spawnSync("git", ["-C", root, ...args], {
 		encoding: "utf8",
-		env,
 	});
 	assert.equal(result.status, 0, result.stderr);
 	return result;

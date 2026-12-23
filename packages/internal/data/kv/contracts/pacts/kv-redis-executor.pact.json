@@ -14,6 +14,7 @@
 	"interactions": [
 		{
 			"description": "a command is a verb followed by arguments that reach the store byte-for-byte",
+			"providerState": "an empty store",
 			"request": {
 				"method": "POST",
 				"path": "/",
@@ -34,7 +35,30 @@
 			}
 		},
 		{
+			"description": "a stored value reads back byte-for-byte",
+			"providerState": "run-42:hobo:conf:utf8 holds the multi-byte value",
+			"request": {
+				"method": "POST",
+				"path": "/",
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": ["GET", "run-42:hobo:conf:utf8"]
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"kind": "value",
+					"value": "café — 🚀"
+				}
+			}
+		},
+		{
 			"description": "a rejected command is an error reply, not a thrown exception",
+			"providerState": "run-42:hobo:conf:not-a-number holds a word",
 			"request": {
 				"method": "POST",
 				"path": "/",
@@ -56,6 +80,7 @@
 		},
 		{
 			"description": "nil is a null value reply and is distinct from the empty string",
+			"providerState": "an empty store",
 			"request": {
 				"method": "POST",
 				"path": "/",
@@ -77,6 +102,7 @@
 		},
 		{
 			"description": "an integer reply may arrive as a numeric string; TTL over REST and over RESP legitimately differ here",
+			"providerState": "run-42:hobo:conf:ttl expires in 60 seconds",
 			"request": {
 				"method": "POST",
 				"path": "/",
@@ -93,18 +119,26 @@
 				"body": {
 					"kind": "value",
 					"value": "60"
+				},
+				"matchingRules": {
+					"body": {
+						"$.value": {
+							"matchers": [{ "match": "regex", "regex": "^([1-9]|[1-5][0-9]|60)$" }]
+						}
+					}
 				}
 			}
 		},
 		{
 			"description": "a value over the declared maximum is refused rather than silently truncated",
+			"providerState": "the store declares a maximum value size",
 			"request": {
 				"method": "POST",
 				"path": "/",
 				"headers": {
 					"Content-Type": "application/json"
 				},
-				"body": ["SET", "run-42:hobo:conf:bounded", "<over-max-value-bytes fill>"]
+				"body": ["SET", "run-42:hobo:conf:bounded", { "fill": "over-max-value-bytes" }]
 			},
 			"response": {
 				"status": 200,
@@ -113,12 +147,13 @@
 				},
 				"body": {
 					"kind": "error",
-					"message": "ERR value is too large"
+					"message": "ERR value is larger than the maximum allowed size"
 				}
 			}
 		},
 		{
 			"description": "a transport failure is not a store answer: the runner aborts the run rather than recording a case result",
+			"providerState": "the store cannot be reached",
 			"request": {
 				"method": "POST",
 				"path": "/",

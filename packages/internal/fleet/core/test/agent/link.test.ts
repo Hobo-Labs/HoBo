@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createMemoryConnector } from "../../examples/memory-connector.js";
 import {
 	DiscoverySchema,
@@ -25,7 +25,15 @@ const envelope = (marker: number) =>
 		signature: new Uint8Array(64),
 	});
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+const DURABLE_KINDS = [
+	"offers",
+	"submissions",
+	"orders",
+	"all-orders",
+	"events",
+	"control",
+	"claims",
+];
 
 describe("createBusLink", () => {
 	it("rejects calls and reads disconnected while no connection is attached", async () => {
@@ -79,6 +87,12 @@ describe("createBusLink", () => {
 			frames.push(sessionId);
 		});
 
+		const everyKindHandled = (sequences: number[]) =>
+			vi.waitFor(() =>
+				expect(
+					DURABLE_KINDS.map((kind) => ({ kind, sequences: seen.get(kind) })),
+				).toEqual(DURABLE_KINDS.map((kind) => ({ kind, sequences }))),
+			);
 		const publishAll = async (marker: number) => {
 			await memory.offers.publish(envelope(marker), FLEET);
 			await memory.submissions.publish(envelope(marker), FLEET);
@@ -106,27 +120,15 @@ describe("createBusLink", () => {
 
 		await publishAll(1);
 		link.attach(await connect());
-		await settle();
+		await everyKindHandled([1]);
 		await publishAll(2);
-		await settle();
+		await everyKindHandled([1, 2]);
+		await vi.waitFor(() => expect(frames).toEqual(["s2"]));
 		await link.detach();
 		expect(link.bus.status()).toBe("disconnected");
 		await publishAll(3);
 		link.attach(await connect());
-		await settle();
-		for (const kind of [
-			"offers",
-			"submissions",
-			"orders",
-			"all-orders",
-			"events",
-			"control",
-			"claims",
-		])
-			expect({ kind, sequences: seen.get(kind) }).toEqual({
-				kind,
-				sequences: [1, 2, 3],
-			});
+		await everyKindHandled([1, 2, 3]);
 		expect(frames).toEqual(["s2"]);
 		await link.close();
 		expect(link.bus.status()).toBe("closed");

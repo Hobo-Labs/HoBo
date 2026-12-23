@@ -9,7 +9,7 @@ import {
 	type RealComponentize,
 	validateRealWasmComponent,
 } from "@hobo/runtime-componentize";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { adaptRealComponentize } from "../src/componentize-adapter.js";
 import { BuildError } from "../src/errors.js";
 import { parseBuildManifest } from "../src/parse.js";
@@ -72,18 +72,11 @@ const fakeReal: RealComponentize = {
 	},
 };
 
-const runnerComponentizeReal = process.env.HOBO_COMPONENTIZE_REAL;
-afterEach(() => {
-	if (runnerComponentizeReal === undefined)
-		delete process.env.HOBO_COMPONENTIZE_REAL;
-	else process.env.HOBO_COMPONENTIZE_REAL = runnerComponentizeReal;
-});
-
-describe("HOBO_COMPONENTIZE_REAL wiring in runBuild", () => {
-	it("fails closed when the real lane is requested but unavailable", async () => {
-		process.env.HOBO_COMPONENTIZE_REAL = "1";
+describe("componentizer selection in runBuild", () => {
+	it("fails closed when the real toolchain is unavailable", async () => {
 		await withSeededProject(async (projectRoot) => {
 			const failure = runBuild({
+				requireRealComponentize: false,
 				json: true,
 				projectRoot,
 				targetRuntime: "wasm",
@@ -101,8 +94,7 @@ describe("HOBO_COMPONENTIZE_REAL wiring in runBuild", () => {
 		});
 	});
 
-	it("uses the real lane artifacts when requested and available", async () => {
-		process.env.HOBO_COMPONENTIZE_REAL = "1";
+	it("uses the real toolchain when no componentizer is injected", async () => {
 		await withSeededProject(async (projectRoot) => {
 			const result = await runBuild({
 				requireRealComponentize: false,
@@ -123,7 +115,6 @@ describe("HOBO_COMPONENTIZE_REAL wiring in runBuild", () => {
 	});
 
 	it("builds a real component from a TypeScript service without an opt-in flag", async () => {
-		delete process.env.HOBO_COMPONENTIZE_REAL;
 		await withTempProject(async (projectRoot) => {
 			await writeBuildFixtureProject(projectRoot, {
 				services: [
@@ -162,28 +153,6 @@ describe("HOBO_COMPONENTIZE_REAL wiring in runBuild", () => {
 			);
 		});
 	}, 300_000);
-
-	it("permits the contract floor only for explicitly selected library fixtures", async () => {
-		delete process.env.HOBO_COMPONENTIZE_REAL;
-		await withSeededProject(async (projectRoot) => {
-			const result = await runBuild({
-				requireRealComponentize: false,
-				json: true,
-				projectRoot,
-				targetRuntime: "wasm",
-				sourceDateEpoch: SOURCE_DATE_EPOCH,
-				realComponentizeFactory: async () => {
-					throw new Error("factory must not be probed without the env flag");
-				},
-			});
-
-			const hello = result.artifacts.find(
-				(artifact) => artifact.service === "hello-bindle",
-			);
-			expect(hello?.kind).toBe("wasm-component");
-			expect(hello?.digest).not.toBe(FIXED_DIGEST);
-		});
-	});
 });
 
 describe("adaptRealComponentize", () => {

@@ -1,0 +1,22 @@
+{
+  "schema": "hobo.provider-manifest/v1",
+  "provider": {
+    "id": "tiny-host",
+    "displayName": "Tiny Host"
+  },
+  "capabilities": {
+    "regions": [
+      "eu"
+    ],
+    "mappings": [
+      {
+        "id": "web",
+        "port": "compute",
+        "providerService": "tiny.web"
+      }
+    ]
+  },
+  "terms": {
+    "url": "https://tiny-host.example.com/terms"
+  }
+}

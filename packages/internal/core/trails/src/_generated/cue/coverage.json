@@ -1,0 +1,360 @@
+{
+  "supported": 57,
+  "total": 58,
+  "definitions": [
+    {
+      "name": "CompatibilityInputsRecord",
+      "file": "migration.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "RollbackEvidenceRecord",
+      "file": "migration.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "MigrationPlanRecord",
+      "file": "migration.cue",
+      "line": 26,
+      "supported": true
+    },
+    {
+      "name": "CompatGateEvidenceRecord",
+      "file": "migration.cue",
+      "line": 38,
+      "supported": true
+    },
+    {
+      "name": "MigrationPlannedEventData",
+      "file": "migration.cue",
+      "line": 44,
+      "supported": true
+    },
+    {
+      "name": "MigrationSnapshotTakenEventData",
+      "file": "migration.cue",
+      "line": 50,
+      "supported": true
+    },
+    {
+      "name": "MigrationPhaseAppliedEventData",
+      "file": "migration.cue",
+      "line": 56,
+      "supported": true
+    },
+    {
+      "name": "MigrationPhaseIntendedEventData",
+      "file": "migration.cue",
+      "line": 65,
+      "supported": true
+    },
+    {
+      "name": "MigrationVerifiedEventData",
+      "file": "migration.cue",
+      "line": 73,
+      "supported": true
+    },
+    {
+      "name": "MigrationCutOverEventData",
+      "file": "migration.cue",
+      "line": 79,
+      "supported": true
+    },
+    {
+      "name": "MigrationRolledBackEventData",
+      "file": "migration.cue",
+      "line": 84,
+      "supported": true
+    },
+    {
+      "name": "MigrationFailedEventData",
+      "file": "migration.cue",
+      "line": 91,
+      "supported": true
+    },
+    {
+      "name": "MigrationExportedEventData",
+      "file": "migration.cue",
+      "line": 97,
+      "supported": true
+    },
+    {
+      "name": "MigrationImportedEventData",
+      "file": "migration.cue",
+      "line": 105,
+      "supported": true
+    },
+    {
+      "name": "MigrationHeldEventData",
+      "file": "migration.cue",
+      "line": 113,
+      "supported": true
+    },
+    {
+      "name": "MigrationResumedEventData",
+      "file": "migration.cue",
+      "line": 121,
+      "supported": true
+    },
+    {
+      "name": "MigrationCompletedEventData",
+      "file": "migration.cue",
+      "line": 127,
+      "supported": true
+    },
+    {
+      "name": "DataDualEvidenceRecord",
+      "file": "migration.cue",
+      "line": 133,
+      "supported": true
+    },
+    {
+      "name": "CanTrailPolicyFindingRecord",
+      "file": "migration.cue",
+      "line": 141,
+      "supported": true
+    },
+    {
+      "name": "CanTrailPolicyVerdictRecord",
+      "file": "migration.cue",
+      "line": 147,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "expression:==",
+          "at": "migration.cue:151:17"
+        }
+      ]
+    },
+    {
+      "name": "TrailStepRecord",
+      "file": "trails.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "TrailDefinitionRecord",
+      "file": "trails.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "TrailRunRecord",
+      "file": "trails.cue",
+      "line": 22,
+      "supported": true
+    },
+    {
+      "name": "CanTrailResultRecord",
+      "file": "trails.cue",
+      "line": 35,
+      "supported": true
+    },
+    {
+      "name": "TrailHistoryEntryRecord",
+      "file": "trails.cue",
+      "line": 49,
+      "supported": true
+    },
+    {
+      "name": "TrailEventRecord",
+      "file": "trails.cue",
+      "line": 61,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutId",
+      "file": "upgrade_rollout.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutInstant",
+      "file": "upgrade_rollout.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutDigest",
+      "file": "upgrade_rollout.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutMigrationVerify",
+      "file": "upgrade_rollout.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutMigrationProbes",
+      "file": "upgrade_rollout.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutMigrationPlan",
+      "file": "upgrade_rollout.cue",
+      "line": 20,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutMigration",
+      "file": "upgrade_rollout.cue",
+      "line": 29,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutYard",
+      "file": "upgrade_rollout.cue",
+      "line": 34,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutWave",
+      "file": "upgrade_rollout.cue",
+      "line": 39,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutPlanInput",
+      "file": "upgrade_rollout.cue",
+      "line": 45,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutPlanned",
+      "file": "upgrade_rollout.cue",
+      "line": 54,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutControllerClaimed",
+      "file": "upgrade_rollout.cue",
+      "line": 63,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutPreflightResult",
+      "file": "upgrade_rollout.cue",
+      "line": 71,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutYardPreflighted",
+      "file": "upgrade_rollout.cue",
+      "line": 84,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutYardStarted",
+      "file": "upgrade_rollout.cue",
+      "line": 93,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutMigrationIntended",
+      "file": "upgrade_rollout.cue",
+      "line": 101,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutSnapshot",
+      "file": "upgrade_rollout.cue",
+      "line": 110,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutMigrationSettled",
+      "file": "upgrade_rollout.cue",
+      "line": 115,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutReleaseSwapIntended",
+      "file": "upgrade_rollout.cue",
+      "line": 127,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutReleaseSwapped",
+      "file": "upgrade_rollout.cue",
+      "line": 136,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutYardUpgraded",
+      "file": "upgrade_rollout.cue",
+      "line": 145,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutYardFailed",
+      "file": "upgrade_rollout.cue",
+      "line": 153,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutMigrationRollbackIntended",
+      "file": "upgrade_rollout.cue",
+      "line": 162,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutMigrationRollbackSettled",
+      "file": "upgrade_rollout.cue",
+      "line": 171,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutYardRolledBack",
+      "file": "upgrade_rollout.cue",
+      "line": 182,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutYardNeedsOperator",
+      "file": "upgrade_rollout.cue",
+      "line": 190,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutSoakStarted",
+      "file": "upgrade_rollout.cue",
+      "line": 199,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutStageSettled",
+      "file": "upgrade_rollout.cue",
+      "line": 208,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutHaltDecided",
+      "file": "upgrade_rollout.cue",
+      "line": 216,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutPaused",
+      "file": "upgrade_rollout.cue",
+      "line": 225,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutClosed",
+      "file": "upgrade_rollout.cue",
+      "line": 232,
+      "supported": true
+    },
+    {
+      "name": "UpgradeRolloutFactRecord",
+      "file": "upgrade_rollout.cue",
+      "line": 240,
+      "supported": true
+    }
+  ]
+}

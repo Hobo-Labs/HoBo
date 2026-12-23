@@ -100,6 +100,20 @@ describe("createExtensionRegistry", () => {
 		]);
 	});
 
+	it("lists in registration order when asked, keeping a replaced entry's place", () => {
+		const registry = createExtensionRegistry<number>(
+			"hobo.example/v1",
+			[["zeta", 1]],
+			{ duplicates: "replace", order: "registration" },
+		);
+		registry.register("alpha", 2);
+		registry.register("zeta", 3);
+		expect(registry.list()).toEqual([
+			{ id: "zeta", extension: 3 },
+			{ id: "alpha", extension: 2 },
+		]);
+	});
+
 	it("require is fail-closed", () => {
 		const registry = createExtensionRegistry<number>("hobo.example/v1", [], {
 			duplicates: "throw",

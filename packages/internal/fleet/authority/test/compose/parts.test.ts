@@ -16,7 +16,7 @@ import {
 	WorkOfferSchema,
 } from "@hobo/fleet-core";
 import { workDigest } from "@hobo/fleet-core/work";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	rankedFromView,
 	withProjectionRanking,
@@ -243,9 +243,13 @@ describe("the projection's ranking for reports (D59)", () => {
 describe("the witness's registry changes", () => {
 	it("reports each key once per new record sequence and ignores re-signs", async () => {
 		let revision = 1;
+		let rounds = 0;
 		const registry: RegistryView = {
 			...unusedRegistry,
-			trust: () => create(TrustRecordSchema, { sequence: 2 }),
+			trust: () => {
+				rounds += 1;
+				return create(TrustRecordSchema, { sequence: 2 });
+			},
 			fleets: async () => [
 				create(FleetRecordSchema, { fleetId: "build", revision }),
 			],
@@ -261,9 +265,11 @@ describe("the witness's registry changes", () => {
 		const subscription = subscribe(async (key, sequence) => {
 			seen.push(`${key}@${sequence}`);
 		});
-		await new Promise((resolve) => setTimeout(resolve, 30));
+		const roundsFrom = async (start: number) =>
+			vi.waitFor(() => expect(rounds).toBeGreaterThan(start + 1));
+		await roundsFrom(rounds);
 		revision = 2;
-		await new Promise((resolve) => setTimeout(resolve, 30));
+		await roundsFrom(rounds);
 		await subscription.stop();
 		expect(seen).toEqual([
 			"trust@2",

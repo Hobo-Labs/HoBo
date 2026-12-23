@@ -16,6 +16,9 @@ import type {
 	PullRequestState,
 } from "./types.js";
 
+const PUSH_REFUSED =
+	/not allowed to push|pre-receive hook|push rule|GL-HOOK-ERR/iu;
+
 function gitlabMrState(body: JsonObject): PullRequestState {
 	const state = pick(body, "state");
 	if (state === "merged") return "merged";
@@ -92,12 +95,19 @@ export function createGitLabClient(
 					`read ${path}: no base64 content`,
 				);
 			}
+			const lastCommitId = pick(body, "last_commit_id");
+			if (lastCommitId === undefined)
+				throw new GitopsError(
+					"gitops-host-response-invalid",
+					`read ${path}: no last_commit_id`,
+				);
 			return {
 				content: Buffer.from(content, "base64").toString("utf8"),
 				blobId: pick(body, "blob_id") ?? "",
+				lastCommitId,
 			};
 		},
-		async commit({ parent, message, changes, branch = repo.branch }) {
+		async commit({ message, changes, branch = repo.branch }) {
 			const response = await send(http, {
 				method: "POST",
 				url: `${base}/commits`,
@@ -105,20 +115,26 @@ export function createGitLabClient(
 				body: JSON.stringify({
 					branch,
 					commit_message: message,
-					start_sha: parent,
 					actions: changes.map((c) => ({
 						action: c.exists ? "update" : "create",
 						file_path: c.path,
 						content: c.content,
+						...(c.exists ? { last_commit_id: c.lastCommitId } : undefined),
 					})),
 				}),
 			});
 			if (response.status === 400) {
-				throw new GitopsError(
-					"gitops-host-conflict",
-					"commit: branch moved or file state changed (HTTP 400)",
-					400,
-				);
+				throw PUSH_REFUSED.test(response.body)
+					? new GitopsError(
+							"gitops-host-refused",
+							"commit: the branch does not accept this push (HTTP 400)",
+							400,
+						)
+					: new GitopsError(
+							"gitops-host-conflict",
+							"commit: file state changed (HTTP 400)",
+							400,
+						);
 			}
 			if (!ok(response)) throw hostFailure(response, "commit");
 			const id = pick(parseJson(response, "commit"), "id");

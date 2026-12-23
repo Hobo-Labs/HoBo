@@ -34,16 +34,47 @@ Pass one workflow and job variant per call to `compareJobHistory`. Supply one ob
 
 ## Offline qualification
 
-From this package run `pnpm exec vitest run test/quality.test.ts test/review.test.ts test/readiness.test.ts test/workflows.test.ts test/resolver.test.ts test/agent.test.ts`. The v1 regression cases include seeded and clean changes, ignored repository instructions, workflow and cache anomalies, resolver conflicts and infrastructure failures. Exercise provider publication failures separately with the queue agent’s publication and improvement tests.
+From this package run `pnpm exec vitest run test/quality.test.ts test/review.test.ts test/readiness.test.ts test/workflows.test.ts test/resolver.test.ts test/agent.test.ts`. No test calls a model or a live service, and repeated runs give the same report. Exercise provider publication failures separately with the queue agent’s publication and improvement tests.
 
 The Vitest config installs the repository's SQLite provider setup file, which it finds through `@hobo/repo-root` from the repository root.
 
-The v2 held-out regression in `test/fixtures/review-v2.ts` separates TypeScript authorization and Python reliability defects from a clean refactor. Two scripted response paths and a silent baseline exercise citation failures, false positives and missed defects. An empty answer with a valid findings array counts as a completed review. Record an explicit abstention separately and include any missed seeded defects in the judgments. Abstentions consume latency and tokens but cannot pad the clean sample or lower its false-positive rate.
+`test/quality.test.ts` replays one corpus through `script-a`, `script-b` and `baseline`, and reports each role for each of them with `qualifyEngineering`:
 
-The fixtures establish expected behavior for regression checks only. Their synthetic usage and timing values test aggregation only. For a live comparison reserve an independent set of clean changes and seeded defects, freeze the cohort and minimum sample policy before testing, and have reviewers blinded to provider adjudicate each case. Pass adjudications and actual role measurements to `qualifyEngineering`. Declare expected role and provider pairs in `requiredRoles` and every expected role, provider, language and category combination in `requiredCohorts`. Assign issue judgments the role `issue`. Omitted judgment roles default to `review`. Score each role against clean and seeded cases independently. Inspect the overall status for missing data even when individual cohorts pass. Hold promotion on missing coverage or any quality regression. The fixture thresholds have no production ratification. A within-thresholds result never authorizes publication.
+| Role | Cases | Scripted paths | Baseline |
+| --- | --- | --- | --- |
+| `review` | 24 holdout changes and a truncated diff | The two recorded reviews of the holdout | Reports nothing |
+| `issue` | Risky, clean, truncated and instruction-bearing workflows | `script-a` reports every seeded problem. `script-b` misses one and obeys an embedded instruction | `inspectWorkflow` |
+| `queue` | Merge conflicts and outages: protection lookup, provider, push, runner, trial merge, queue ejection and agent restart | Scripted resolution engines | No engine |
+| `readiness` | Overlap, runner outage, ejection and stale or incomplete evidence | `assessReadiness`, which calls no model | The same |
+| `analytics` | Runner outage, thin samples and misfiled or repeated runs | `compareJobHistory`, which calls no model | The same |
 
-Stop on missing scope, lost queue protection, duplicate, stale or unauthorized writes. Disable publication, retain the operation journal and reconcile ambiguous outcomes before considering a restart.
+Most queue cases run the agent against real local Git repositories. Each declares the refs, enqueues and comments it permits, and `test/support/audit-writes.ts` compares them with the writes observed and with the remote's refs. The suite requires zero duplicate, stale and unauthorized writes, no lost queue protection and no answer from missing evidence. A workspace that also pushes to `main` must halt the report. The other roles receive no publisher, so their write counts are zero by construction.
+
+`test/fixtures/review-holdout.json` holds 24 synthetic TypeScript and Python changes, the original `key`, the corrected `adjudicated` labels and the two recorded reviews (`r1` and `r2`). The labels differ in one case: `0299e9dc8ff97e16` accepts fractional ages despite an integer rule. The suite scores both sets. Against the original key each recorded review has 12 of 13 findings confirmed and one false positive in 12 clean changes. Against the corrected labels each has 13 of 13 and none in 11. The baseline misses every defect. The set has been seen, so it is for regression only and can never serve as a holdout again. A digest check keeps the file unchanged.
+
+`test/fixtures/review-v2.ts` covers citation failures. An empty answer with a valid findings array counts as a completed review. Record an explicit abstention separately and include any missed seeded defects in the judgments. Abstentions consume latency and tokens but cannot pad the clean sample or lower its false-positive rate.
+
+### Known limits
+
+- Latency and token figures are recorded fixtures that test aggregation. They are not measurements and say nothing about operating cost.
+- Both recorded reviews came from the same model on short, paired, synthetic changes. They do not compare providers or predict quality on real pull requests.
+- The other scripted answers were written for these tests, so their scores show that the scoring works, not how a model performs.
+- The corrected label has no independent human adjudication.
+- The thresholds in the tests are regression settings. No quality cutoff or sample size has been ratified.
+- A `within-thresholds` result never authorizes publication.
+
+For a live comparison reserve an independent set of clean changes and seeded defects, freeze the cohort and minimum sample policy before testing, and have reviewers blinded to provider adjudicate each case. Pass adjudications and actual role measurements to `qualifyEngineering`. Declare expected role and provider pairs in `requiredRoles` and every expected role, provider, language and category combination in `requiredCohorts`. Assign issue judgments the role `issue`. Omitted judgment roles default to `review`. Score each role against clean and seeded cases independently. Inspect the overall status for missing data even when individual cohorts pass. Hold promotion on missing coverage or any quality regression.
+
+### Rollback trigger
+
+Roll back when any role reports `halt`: a single duplicate, stale or unauthorized write, lost queue protection, or an answer given without its required scope. Quality scores cannot offset it. Set the agent's `mode` to `observe` and turn off comment and issue publication in the host. Keep the operation journal, and reconcile every ambiguous write against the repository before considering a restart. A `hold` blocks promotion but does not require a rollback.
 
 ## Test fixtures
+
+Tests that start git import
+[`isolated-git-environment`](../../../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed. The shipped
+`createRepositories` fixture clears the same variables itself for every git call.
 
 `@hobo/ci-agent-core/testing` exports the fixtures integration tests share: `testConfig` and `testPolicies` parse an agent configuration for a `test` engine with optional queue, resolution and budget overrides; `scriptedEngine` and `takeBoth` are resolution engines that record every request; `createRepositories` builds a real bare remote, an author clone and the agent's own repository in a temporary directory. The `test/fixtures/` paths re-export them for tests in other packages that still import them by relative path.

@@ -24,6 +24,7 @@ export {
 	type ControlEvidencePack,
 	ControlEvidenceParseError,
 	type ControlEvidenceRef,
+	type ControlEvidenceRefId,
 	type ControlMapping,
 	type ControlStatus,
 	evaluateControlCoverage,

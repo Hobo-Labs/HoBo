@@ -108,6 +108,8 @@ export interface RecordedResource {
 	readonly specHashRecorded?: boolean;
 
 	readonly hasProvisionedBaseline?: boolean;
+
+	readonly provisionedEventId?: string;
 	readonly plan?: ResourcePlan;
 
 	readonly providerId?: string;
@@ -217,6 +219,7 @@ export function recordedResources(
 	const stable = new Map<string, Omit<RecordedResource, "resourceId">>();
 	const plans = new Map<string, ResourcePlan>();
 	const unresolved = new Map<string, Set<string>>();
+	const provisionedBy = new Map<string, string>();
 	function recordProvisioned(resourceId: string, event: EventEnvelope): void {
 		const previous = states.get(resourceId);
 		const eventHash = specHashOf(event);
@@ -240,6 +243,7 @@ export function recordedResources(
 		};
 		states.set(resourceId, recorded);
 		stable.set(resourceId, recorded);
+		provisionedBy.set(resourceId, event.id);
 	}
 	for (const event of events) {
 		if (event.type === CLOUD_EVENTS.DeploymentImported) {
@@ -263,6 +267,7 @@ export function recordedResources(
 				};
 				states.set(resource, imported);
 				stable.set(resource, imported);
+				provisionedBy.set(resource, event.id);
 			}
 			continue;
 		}
@@ -383,9 +388,16 @@ export function recordedResources(
 	}
 	const out = new Map<string, RecordedResource>();
 	for (const [resourceId, recorded] of states) {
+		const provisionedEventId =
+			stable.get(resourceId)?.state === "Provisioned"
+				? provisionedBy.get(resourceId)
+				: undefined;
 		out.set(resourceId, {
 			resourceId,
 			...recorded,
+			...(provisionedEventId !== undefined
+				? { provisionedEventId }
+				: undefined),
 			...((recorded.state === "Failed" || recorded.state === "Provisioning") &&
 			stable.get(resourceId)?.state === "Provisioned"
 				? { hasProvisionedBaseline: true }

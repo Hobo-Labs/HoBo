@@ -2,15 +2,6 @@
  * The PostgreSQL backend catalog: every PostgreSQL offering HoBo can name,
  * with what it realizes and where each fact was read.
  *
- * STATUS — read this first: this is a catalog of **cited claims**. Nothing
- * here has been provisioned, connected to, or exercised from this repository.
- * Each claim was read in the vendor's own documentation on
- * {@link POSTGRES_BACKEND_CATALOG_OBSERVED_ON} and carries that URL; a claim
- * that could not be confirmed from a primary source is recorded as `unknown`
- * with what is missing, and is never matched. No prices and no free-tier
- * allowances are recorded: both are volatile, and ranking input belongs in
- * `@hobo/pricing` with its own evidence, not in a capability table.
- *
  * Why it lives here and not in `@hobo/core`: the vocabulary and the parser are
  * core's (`parseDataStoreCatalogEntry`); the vendor facts are dated
  * observations that will be refreshed, and nothing depends on this package, so
@@ -30,8 +21,12 @@ import {
 
 export const POSTGRES_BACKEND_CATALOG_OBSERVED_ON = "2026-11-10";
 
-function src(url: string, note: string) {
-	return { url, checkedAt: POSTGRES_BACKEND_CATALOG_OBSERVED_ON, note };
+function src(
+	url: string,
+	note: string,
+	checkedAt = POSTGRES_BACKEND_CATALOG_OBSERVED_ON,
+) {
+	return { url, checkedAt, note };
 }
 
 type Source = ReturnType<typeof src>;
@@ -296,17 +291,18 @@ const ENTRIES = [
 					"direct connection to db.prisma.io on port 5432 with any PostgreSQL client",
 				),
 			),
-			unsupported(
+			native(
 				"backup.pitr",
 				[
 					src(
-						`${PRISMA}/backups`,
-						"'Snapshots are created daily'; 'Point-in-time recovery is coming to Prisma Postgres in November 2026'",
+						`${PRISMA}/point-in-time-recovery`,
+						"'Point-in-time recovery is available on every plan'; 'The restore always creates a new database'; 'Some older databases do not support point-in-time recovery'",
+						"2026-12-23",
 					),
 				],
 				{
 					detail:
-						"daily snapshots only at the observed date; the vendor announces PITR as coming, so re-check",
+						"the recovery window differs by plan, and some older databases are excluded",
 				},
 			),
 			unknown("replica.read", NOT_DOCUMENTED),

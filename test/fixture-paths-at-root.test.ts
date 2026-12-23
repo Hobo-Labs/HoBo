@@ -31,6 +31,7 @@
  * (`join("/", "nonexistent")`) is not seen; that is a limit of the scan, not a
  * licence.
  */
+import "./setup/isolated-git-environment.ts";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";

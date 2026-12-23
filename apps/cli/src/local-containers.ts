@@ -23,6 +23,7 @@ import {
 import {
 	hasLocalVolumes,
 	hasProjectContainers,
+	LocalContainerQuarantineError,
 	LocalContainerStartError,
 	localContainerEngine,
 	removeLocalContainers,
@@ -231,7 +232,8 @@ export async function stopInterruptedLocalStart(
 		try {
 			const project = await readContainerApproval(projectDir, hoboHome);
 			return (await remove(project)) ? "removed" : "none";
-		} catch {
+		} catch (error) {
+			if (error instanceof LocalContainerQuarantineError) throw error;
 			return "unconfirmed";
 		}
 	});

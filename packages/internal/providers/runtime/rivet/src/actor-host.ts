@@ -131,17 +131,14 @@ function completeCommittedCommand(
 	return { revision, commandId: command.commandId };
 }
 
-function rejectStaleCommand(
+function rejectCommand(
 	journal: ActorLocalJournal,
 	streamId: string,
 	command: InboxCommand,
-	actualRevision: number,
+	reason: RivetJournalError,
+	details: JsonObject = {},
 ) {
-	const receipt = JSON.stringify({
-		code: "STALE_REVISION",
-		expectedRevision: command.expectedRevision,
-		actualRevision,
-	});
+	const receipt = JSON.stringify({ code: reason.code, ...details });
 	if (!journal.rejectCommand(streamId, command.commandId, receipt)) {
 		const current = journal.loadCommand(streamId, command.commandId);
 		if (
@@ -154,9 +151,25 @@ function rejectStaleCommand(
 			`command ${command.commandId} is not pending`,
 		);
 	}
-	throw new RivetJournalError(
-		"STALE_REVISION",
-		`expected revision ${command.expectedRevision}, found ${actualRevision}`,
+	throw reason;
+}
+
+function rejectStaleCommand(
+	journal: ActorLocalJournal,
+	streamId: string,
+	command: InboxCommand,
+	actualRevision: number,
+) {
+	const { expectedRevision } = command;
+	return rejectCommand(
+		journal,
+		streamId,
+		command,
+		new RivetJournalError(
+			"STALE_REVISION",
+			`expected revision ${expectedRevision}, found ${actualRevision}`,
+		),
+		{ expectedRevision, actualRevision },
 	);
 }
 
@@ -367,6 +380,11 @@ export function createRivetActorHost(options: {
 						claimed,
 						journal.head(streamId).revision,
 					);
+				if (
+					error instanceof RivetJournalError &&
+					error.code === "MISSING_FENCE"
+				)
+					return rejectCommand(journal, streamId, claimed, error);
 				if (
 					error instanceof RivetJournalError &&
 					error.code === "INBOX_CONFLICT"

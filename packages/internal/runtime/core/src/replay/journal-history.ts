@@ -3,11 +3,14 @@ import type { EventEnvelope } from "./types.js";
 
 const RUNTIME_EVENT_TYPES = new Set([
 	"run.Started",
+	"run.ExecutionClaimed",
+	"run.ExecutionReleased",
 	"run.Completed",
 	"run.Failed",
 	"run.StepScheduled",
 	"run.StepCompleted",
 	"run.StepFailed",
+	"run.StepRepeatAllowed",
 	"run.SleepScheduled",
 	"run.SleepDeadlineSet",
 	"run.SleepCompleted",

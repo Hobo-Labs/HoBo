@@ -1,0 +1,20 @@
+{
+  "id": "stage-gate-s0",
+  "name": "S0 toolchain gate and record",
+  "from": [
+    ".github/workflows/stage-gate-s0.yml#stage-gate-s0"
+  ],
+  "events": [],
+  "turbo": false,
+  "seconds": 257,
+  "needs": {
+    "install": true,
+    "browser": false,
+    "java": false,
+    "docker": false,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 20,
+  "notes": "Not a PR or merge-group lane (events []): stage-gate-s0.yml runs it nightly and on workflow_dispatch, with no Turbo cache so every check executes. The packages are built first because the root consumer contracts import workspace packages from dist. seconds is the slower of two cold local runs on 4 CPUs (257 s while other checks ran, 180 s alone, before the architecture guard covered every package (about 16 s more)), 2026-12-23."
+}

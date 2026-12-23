@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -18,15 +19,12 @@ import {
 	type JsonValue,
 } from "../ci/attestation.mts";
 import { loadLanes } from "../ci/ci-lanes.mts";
-import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import {
 	anyPathMatchesReleaseHoboFilters,
 	loadReleasePathFilters,
 } from "../lib/release-path-filters.mts";
 import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
-
-for (const name of GIT_LOCATION_VARIABLES) delete process.env[name];
 
 type Step = Readonly<{
 	name: string;

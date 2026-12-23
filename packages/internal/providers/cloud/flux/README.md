@@ -38,6 +38,10 @@ after the pact world has matched the request, and the server error comes from a
 `cueBinary()` in `@hobo/repo-root` (`HOBO_CUE_BIN`, then `.tools`, then `PATH`,
 each version-checked) and fail when it is missing.
 
+The same file lists the desired state refused before any call, the malformed
+FluxOS answers reported as `RESOLVER_OUTPUT_UNPARSEABLE`, and that a lost read is
+reported as safe to retry.
+
 `test/app-resolver.test.ts` runs the shared resolver conformance suite from
 `@hobo/testing-conformance/cloud`, a workspace development dependency, so turbo
 builds that package before these tests and impact selection sees the edge.

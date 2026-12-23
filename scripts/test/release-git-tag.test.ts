@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import { spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

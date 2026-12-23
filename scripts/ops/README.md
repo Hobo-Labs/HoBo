@@ -56,3 +56,11 @@ node node_modules/vitest/vitest.mjs run scripts/test/hosting-anonymous-acceptanc
 
 Those tests use actual SQLite connections, reopen, competing claims, private
 file permissions, a real local HTTP allocation and secret-bearing lost replies.
+
+# Live checkout targets
+
+`checkout-live.mts` applies and removes the checkout example on AWS and
+Cloudflare. It creates provider resources only with `--live` and owner-store
+credentials. See the
+[try-site guide](../../examples/try-site/README.md#run-checkout-on-two-live-hosts)
+for prerequisites, evidence and cleanup.

@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -22,17 +23,11 @@ import {
 	relayRunsOn,
 	skipPropagationFindings,
 } from "../checks/lint-actions.ts";
-import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
 
 const ci = (...parts: string[]): string => ["HOBO", "CI", ...parts].join("_");
-
-// Git sets GIT_DIR, GIT_INDEX_FILE and the like for the hooks it runs. These
-// tests run from pre-commit too, and every git command they start (their own
-// or a script's) must act on its own repository, never the one being committed.
-for (const name of GIT_LOCATION_VARIABLES) delete process.env[name];
 
 const lint = fileURLToPath(
 	new URL("../checks/lint-actions.ts", import.meta.url),

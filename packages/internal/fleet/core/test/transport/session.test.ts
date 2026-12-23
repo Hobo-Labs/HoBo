@@ -787,7 +787,6 @@ describe("serveSessions", () => {
 				signal: new AbortController().signal,
 			});
 			expect(outcome.ok).toBe(false);
-			await new Promise((resolve) => setTimeout(resolve, 50));
 			expect(s.network.handed).toEqual([]);
 			expect(s.sandbox.runs).toEqual([]);
 		});

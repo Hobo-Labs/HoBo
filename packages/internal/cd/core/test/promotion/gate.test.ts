@@ -6,6 +6,7 @@ import {
 	type PolicyPack,
 } from "@hobo/contracts";
 import type { ResolvedDeploymentSet } from "@hobo/control-plane";
+import { createInMemoryKms, JwtSvidIssuer } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import {
 	type BuildRecord,
@@ -30,6 +31,7 @@ import { OWNERSHIP_CONFLICT } from "../../src/events.js";
 import type {
 	CampTopology,
 	ChangeWindows,
+	DeltaIntent,
 	Digest,
 	PlacementSubject,
 	PostureService,
@@ -38,6 +40,8 @@ import type {
 	WindowEvaluation,
 } from "../../src/ports.js";
 import { previewCampIdFor } from "../../src/promotion/index.js";
+import type { YardAttestationPolicy } from "../../src/provenance/index.js";
+import { sha256Digest } from "../../src/sources/json.js";
 import {
 	digest,
 	FakeBuild,
@@ -174,6 +178,7 @@ function setup(
 			candidate: readonly BoundaryContract[];
 		};
 		subject?: PlacementSubject;
+		yardAttestation?: YardAttestationPolicy;
 	} = {},
 ) {
 	const c = clock(T0);
@@ -226,6 +231,9 @@ function setup(
 		subject: async () =>
 			options.subject ?? { classifications: [], residency: [] },
 		residencyCatalog: { "us-east-1": ["us"], "eu-central-1": ["eu"] },
+		...(options.yardAttestation && {
+			yardAttestation: options.yardAttestation,
+		}),
 		telemetry,
 	});
 	const builds = new FakeBuild();
@@ -276,6 +284,166 @@ function currentSet(current: boolean, campId: string): CurrentField {
 		value.current = create(SetRecordSchema, { setId: "set_1", campId });
 	return value;
 }
+
+const ENGINE = digest("e1");
+const YARD_SIGNER = "spiffe://acme/yard/yard-a";
+const kms = createInMemoryKms();
+kms.generateRsaKey("yard-1");
+const issuer = new JwtSvidIssuer({
+	issuerUrl: "https://identity.hobo.test",
+	kms,
+	activeKeyId: "yard-1",
+	jwksKeyIds: ["yard-1"],
+});
+
+async function attested(
+	overrides: {
+		yardId?: string;
+		engineDigest?: string;
+		signer?: string;
+		signedStatement?: string;
+		expiresInSeconds?: number;
+		attestedAtMs?: number;
+	} = {},
+): Promise<YardAttestationPolicy> {
+	const statement = JSON.stringify({
+		schema: "hobo.cd.yard-attestation/v1",
+		yardId: overrides.yardId ?? "yard-a",
+		engineDigest: overrides.engineDigest ?? ENGINE,
+		attestedAtMs: overrides.attestedAtMs ?? T0 - 60_000,
+	});
+	const issuedAt = Math.floor(T0 / 1000) - 60;
+	const token = await issuer.signJwtSvid({
+		sub: overrides.signer ?? YARD_SIGNER,
+		aud: "hobo-cd",
+		tenant: TENANT,
+		parentPrincipal: { kind: "service", id: "yard-a" },
+		codeVersion: {
+			digest: sha256Digest(overrides.signedStatement ?? statement),
+			version: "1.0.0",
+		},
+		scope: [],
+		iat: issuedAt,
+		nbf: issuedAt,
+		exp: issuedAt + (overrides.expiresInSeconds ?? 600),
+	});
+	return {
+		engineDigest: ENGINE,
+		maxAgeMs: 600_000,
+		trust: {
+			jwks: issuer.jwks(),
+			issuer: issuer.issuerUrl,
+			audience: "hobo-cd",
+		},
+		signers: new Map([["yard-a", YARD_SIGNER]]),
+		read: async (yardId) =>
+			yardId === "yard-a" ? { statement, token } : undefined,
+	};
+}
+
+async function gateWith(
+	yardAttestation: YardAttestationPolicy,
+	intent: DeltaIntent = "promote",
+) {
+	const s = setup({ yardAttestation });
+	const verdict = await s.gate.evaluate(
+		{ ...input(s.builds.add("f1")), intent },
+		s.ctx,
+	);
+	return {
+		effect: verdict.effect,
+		reasons: verdict.reasons.map((r) => [r.code, r.subject]),
+	};
+}
+
+const refusedFor = (code: string) => ({
+	effect: "deny",
+	reasons: [[code, "attestation:prod-1"]],
+});
+
+describe("cross-Yard policy attestation in deploy eligibility", () => {
+	it("admits a Yard whose enrolled signer attests the required engine build", async () => {
+		expect(await gateWith(await attested())).toEqual({
+			effect: "allow",
+			reasons: [],
+		});
+	});
+
+	it("refuses a Yard that published no attestation", async () => {
+		const policy = await attested();
+		expect(await gateWith({ ...policy, read: async () => undefined })).toEqual(
+			refusedFor(GATE_REASON.yardAttestationMissing),
+		);
+	});
+
+	it.each([
+		["another engine build", { engineDigest: digest("e2") }],
+		["another Yard", { yardId: "yard-b" }],
+	])("refuses an attestation of %s", async (_name, overrides) => {
+		expect(await gateWith(await attested(overrides))).toEqual(
+			refusedFor(GATE_REASON.yardAttestationMismatch),
+		);
+	});
+
+	it.each([
+		["an expired token", { expiresInSeconds: 30 }],
+		["a signer enrolled for no Yard", { signer: "spiffe://acme/yard/yard-b" }],
+		["a token over other bytes", { signedStatement: "{}" }],
+		["a statement as old as the policy allows", { attestedAtMs: T0 - 600_000 }],
+		["a statement dated ahead of the clock", { attestedAtMs: T0 + 1 }],
+		["a malformed statement", { engineDigest: "latest" }],
+	])("refuses %s", async (_name, overrides) => {
+		expect(await gateWith(await attested(overrides))).toEqual(
+			refusedFor(GATE_REASON.yardAttestationUntrusted),
+		);
+	});
+
+	it("fails without a verdict when the attestation cannot be read", async () => {
+		const policy = await attested();
+		const read = async () => {
+			throw new Error("connect ECONNREFUSED");
+		};
+		await expect(gateWith({ ...policy, read })).rejects.toThrow("ECONNREFUSED");
+	});
+
+	it.each([
+		["down", "allow"],
+		["depart", "allow"],
+		["rollback", "deny"],
+	] as const)(
+		"decides a %s on an unattested Yard as %s",
+		async (intent, effect) => {
+			const policy = await attested();
+			const verdict = await gateWith(
+				{ ...policy, read: async () => undefined },
+				intent,
+			);
+			expect(verdict.effect).toBe(effect);
+		},
+	);
+
+	it("accepts a statement the Yard signed while the gate was reading it", async () => {
+		const c = clock();
+		const policy = await attested({ attestedAtMs: T0 + 50 });
+		const read = async (yardId: string) => {
+			c.advance(50);
+			return policy.read(yardId);
+		};
+		const s = setup({ yardAttestation: { ...policy, read } });
+		const verdict = await s.gate.evaluate(input(s.builds.add("f1")), {
+			...s.ctx,
+			now: c.now,
+		});
+		expect(verdict.effect).toBe("allow");
+	});
+
+	it("refuses a signed attestation from a Yard outside the trust root", async () => {
+		const policy = await attested();
+		expect(await gateWith({ ...policy, signers: new Map() })).toEqual(
+			refusedFor(GATE_REASON.yardAttestationUntrusted),
+		);
+	});
+});
 
 describe("deploy gate (gatekeeper.ts)", () => {
 	it("a shadow divergence is recorded while the enforced decision stands (D24)", async () => {

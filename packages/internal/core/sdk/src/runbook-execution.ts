@@ -100,6 +100,90 @@ function stringList(value: JsonValue | undefined): string[] {
 	return value as string[];
 }
 
+type RunbookEvent = Readonly<{
+	type:
+		| "runbook.Triggered"
+		| "runbook.Diagnosed"
+		| "runbook.FixBlocked"
+		| "runbook.RemediationStarted"
+		| "runbook.RemediationCompleted"
+		| "runbook.Failed"
+		| "runbook.Completed";
+	step?: string;
+	detail: JsonObject;
+}>;
+
+type RunbookHistory = Readonly<{
+	seq: number;
+	trigger?: JsonObject;
+	conditions: readonly string[];
+	queries: readonly string[];
+	started: readonly string[];
+	completed: readonly string[];
+	finished: boolean;
+}>;
+
+const EMPTY_RUNBOOK_HISTORY: RunbookHistory = {
+	seq: 0,
+	conditions: [],
+	queries: [],
+	started: [],
+	completed: [],
+	finished: false,
+};
+
+function parseRunbookEvent(event: EventEnvelope): RunbookEvent | undefined {
+	if (event.type === "policy.Decided") return undefined;
+	const data = eventData(event);
+	const detail = object(data.detail);
+	switch (event.type) {
+		case "runbook.Triggered":
+		case "runbook.Diagnosed":
+		case "runbook.FixBlocked":
+		case "runbook.RemediationStarted":
+		case "runbook.RemediationCompleted":
+		case "runbook.Failed":
+		case "runbook.Completed":
+			return {
+				type: event.type,
+				detail,
+				...(isString(data.step) ? { step: data.step } : undefined),
+			};
+		default:
+			return undefined;
+	}
+}
+
+function foldRunbookHistory(
+	history: RunbookHistory,
+	envelope: EventEnvelope,
+): RunbookHistory {
+	const next = { ...history, seq: envelope.seq };
+	const event = parseRunbookEvent(envelope);
+	const steps = event?.step === undefined ? [] : [event.step];
+	switch (event?.type) {
+		case "runbook.Triggered":
+			return { ...next, trigger: event.detail };
+		case "runbook.Diagnosed":
+			return {
+				...next,
+				conditions: [
+					...history.conditions,
+					...stringList(event.detail.conditions),
+				],
+				queries: [...history.queries, ...steps],
+			};
+		case "runbook.RemediationStarted":
+			return { ...next, started: [...history.started, ...steps] };
+		case "runbook.RemediationCompleted":
+			return { ...next, completed: [...history.completed, ...steps] };
+		case "runbook.Completed":
+			return { ...next, finished: true };
+		default:
+			return next;
+	}
+}
+
 /** Execute declared diagnosis and verified remediation through a replayable EventStore actor. */
 export async function executeRunbook(
 	declaration: RunbookDeclaration,
@@ -118,52 +202,37 @@ export async function executeRunbook(
 	const digest = createHash("sha256")
 		.update(JSON.stringify(declaration))
 		.digest("hex");
-	let seq = 0;
-	let triggered = false;
-	const diagnosed: string[] = [];
-	const diagnosedQueries = new Set<string>();
-	const completed: string[] = [];
-	const started = new Set<string>();
+	let history = EMPTY_RUNBOOK_HISTORY;
 	for await (const event of options.store.read(stream)) {
-		seq = event.seq;
 		if (event.tenant !== options.tenant)
 			throw new RunbookExecutionError(
 				"SDK_RUNBOOK_TENANT_MISMATCH",
 				"Execution stream belongs to another tenant",
 			);
-		if (event.type === "policy.Decided") continue;
-		const data = eventData(event);
-		const detail = object(data.detail);
-		if (event.type === "runbook.Triggered") {
-			if (
-				detail.digest !== digest ||
-				detail.alert !== options.incident.alert ||
-				detail.severity !== options.incident.severity
-			)
-				throw new RunbookExecutionError(
-					"SDK_RUNBOOK_REPLAY_MISMATCH",
-					"Execution id is already bound to another runbook or incident",
-				);
-			triggered = true;
-		}
-		if (event.type === "runbook.Diagnosed") {
-			diagnosed.push(...stringList(detail.conditions));
-			if (isString(data.step)) diagnosedQueries.add(data.step);
-		}
-		if (event.type === "runbook.RemediationStarted" && isString(data.step))
-			started.add(data.step);
-		if (event.type === "runbook.RemediationCompleted" && isString(data.step))
-			completed.push(data.step);
-		if (event.type === "runbook.Completed")
+		history = foldRunbookHistory(history, event);
+		if (
+			history.trigger &&
+			(history.trigger.digest !== digest ||
+				history.trigger.alert !== options.incident.alert ||
+				history.trigger.severity !== options.incident.severity)
+		)
+			throw new RunbookExecutionError(
+				"SDK_RUNBOOK_REPLAY_MISMATCH",
+				"Execution id is already bound to another runbook or incident",
+			);
+		if (history.finished)
 			return {
 				executionId: options.executionId,
 				status: "completed",
-				completedActions: completed,
+				completedActions: history.completed,
 				reason: "replayed-completed",
 			};
 	}
+	let seq = history.seq;
+	const diagnosed = [...history.conditions];
+	const completed = [...history.completed];
 	const append = async (
-		type: string,
+		type: RunbookEvent["type"],
 		step: string,
 		status: string,
 		detail: JsonObject,
@@ -196,14 +265,14 @@ export async function executeRunbook(
 			completedActions: [],
 			reason: "trigger-does-not-match",
 		};
-	if (!triggered)
+	if (!history.trigger)
 		await append("runbook.Triggered", "trigger", "started", {
 			digest,
 			alert: options.incident.alert,
 			severity: options.incident.severity,
 		});
 	for (const query of declaration.diagnose) {
-		if (diagnosedQueries.has(query)) continue;
+		if (history.queries.includes(query)) continue;
 		const read = options.queries[query];
 		if (!read)
 			throw new RunbookExecutionError(
@@ -288,7 +357,7 @@ export async function executeRunbook(
 				reason: "approval-required",
 			};
 		}
-		if (started.has(key)) {
+		if (history.started.includes(key)) {
 			const observed = await action.verify(fix.args, options.executionId);
 			if (!observed.satisfied)
 				throw new RunbookExecutionError(

@@ -14,7 +14,12 @@
       "response": {
         "status": 200,
         "headers": { "content-type": "application/json" },
-        "body": { "keys": [{ "kid": "yard-genesis-2026-06", "kty": "OKP", "use": "sig" }] }
+        "body": {
+          "keys": [
+            { "kid": "yard-genesis-2026-06", "kty": "RSA", "use": "sig", "alg": "RS256" },
+            { "kid": "yard-rollover-2026-07", "kty": "RSA", "use": "sig", "alg": "RS256" }
+          ]
+        }
       }
     }
   ]

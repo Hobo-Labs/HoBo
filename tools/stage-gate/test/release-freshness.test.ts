@@ -6,6 +6,7 @@ import { checkAcceptance } from "../src/acceptance-check.js";
 import {
 	ALL_PASS,
 	checkOf,
+	checkStep,
 	earlierRun,
 	FAKE_COMMAND,
 	newDir,
@@ -45,12 +46,11 @@ describe("the release gate records only this run's report", () => {
 	it(
 		"a report that started before the run was spawned is refused",
 		async () => {
-			const run = await runGate({
+			const replay = await checkStep("replay", {
 				...ALL_PASS,
 				run: { exit: 0, report: PASSED, startedAt: "2026-10-13T01:14:10.915Z" },
 			});
-			const replay = checkOf(run, "acceptance-replay");
-			expect(replay).toMatchObject({ status: "failed", exitCode: 1 });
+			expect(replay).toMatchObject({ outcome: "failed", exitCode: 1 });
 			expect(replay.evidence.reason).toMatch(
 				/^report\.json for run [0-9a-f-]+ started at 2026-10-13T01:14:10\.915Z, before this run was started at .* \(5 s of clock skew allowed\): it is not this run's report$/u,
 			);
@@ -83,11 +83,12 @@ describe("the release gate records only this run's report", () => {
 	it(
 		"a report whose run directory is not there after the run is refused",
 		async () => {
-			const run = await runGate({
+			const replay = await checkStep("replay", {
 				...ALL_PASS,
 				run: { exit: 0, report: PASSED, runCopy: "no-directory" },
 			});
-			expect(checkOf(run, "acceptance-replay").evidence.reason).toMatch(
+			expect(replay).toMatchObject({ outcome: "failed", exitCode: 1 });
+			expect(replay.evidence.reason).toMatch(
 				/^report\.json names run [0-9a-f-]{36}, which \.ai-bdd\/runs does not hold: it is not this run's report$/u,
 			);
 		},
@@ -97,11 +98,12 @@ describe("the release gate records only this run's report", () => {
 	it(
 		"a report whose run directory is a symbolic link is refused (ai-bdd creates a directory)",
 		async () => {
-			const run = await runGate({
+			const replay = await checkStep("replay", {
 				...ALL_PASS,
 				run: { exit: 0, report: PASSED, runCopy: "linked" },
 			});
-			expect(checkOf(run, "acceptance-replay").evidence.reason).toMatch(
+			expect(replay).toMatchObject({ outcome: "failed", exitCode: 1 });
+			expect(replay.evidence.reason).toMatch(
 				/^report\.json names run ([0-9a-f-]{36}), but \.ai-bdd\/runs\/\1 is a symbolic link, not the directory ai-bdd creates: it is not this run's report$/u,
 			);
 		},
@@ -123,12 +125,11 @@ describe("the release gate records only this run's report", () => {
 	it.each(PRINTED)(
 		"a report is refused when ai-bdd printed %s",
 		async (_label, printedRun, reason) => {
-			const run = await runGate({
+			const replay = await checkStep("replay", {
 				...ALL_PASS,
 				run: { exit: 0, report: PASSED, printedRun },
 			});
-			const replay = checkOf(run, "acceptance-replay");
-			expect(replay).toMatchObject({ status: "failed", exitCode: 1 });
+			expect(replay).toMatchObject({ outcome: "failed", exitCode: 1 });
 			expect(replay.evidence.reason).toMatch(reason);
 			expect(replay.evidence.report_digest).toBeUndefined();
 		},
