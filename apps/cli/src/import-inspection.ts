@@ -62,6 +62,10 @@ function migrationReview(
 				]
 			: [];
 	const backup = "Required before moving databases or volumes.";
+	const dataTransfer = "Owner-managed backup and verified independent restore.";
+	const dnsOwner = "unverified";
+	const abort =
+		"Stop if a blocker remains or a restore or health check fails. Leave the source route in place.";
 	const rollback =
 		"Keep the source running and retain its route until the destination passes its health checks.";
 	return {
@@ -83,7 +87,10 @@ function migrationReview(
 			"Data size and downtime: unknown until measured in a rehearsal.",
 			"Downtime assumptions:",
 			...assumptions.map((assumption) => `  ${assumption}`),
+			`DNS owner: ${dnsOwner}`,
+			`Data transfer: ${dataTransfer}`,
 			`Backup: ${backup}`,
+			`Abort: ${abort}`,
 			`Rollback: ${rollback}`,
 		].join("\n"),
 		data: {
@@ -97,10 +104,9 @@ function migrationReview(
 				dependencyOrder: order,
 				steps: [...steps],
 				downtimeAssumptions: assumptions,
-				dnsOwner: "unverified",
-				dataTransfer: "Owner-managed backup and verified independent restore.",
-				abort:
-					"Stop if a blocker remains or a restore or health check fails. Leave the source route in place.",
+				dnsOwner,
+				dataTransfer,
+				abort,
 			},
 			applyReady: false,
 			ownership: "source-owner",

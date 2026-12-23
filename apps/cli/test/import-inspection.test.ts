@@ -983,6 +983,6 @@ it("prints the order, source steps and downtime assumptions", async () => {
 		/1\. volume\/data\n {2}2\. service\/app \(after volume\/data\)\n {2}3\. scheduled-job\/tick \(after service\/app\)/u,
 	);
 	expect(stdout).toMatch(
-		/Steps for this checkout source:\n {2}1\. .*Downtime assumptions:\n {2}No duration/su,
+		/Steps for this checkout source:\n {2}1\. .*Downtime assumptions:\n {2}No duration.*DNS owner: .*Data transfer: .*Backup: .*Abort: .*Rollback: /su,
 	);
 });
