@@ -23,6 +23,7 @@ const instructions =
 	"You are Nod, a friendly assistant. Answer the user’s last message directly in one to three short sentences.";
 const systemBudget = 1200;
 const historyBudget = 4000;
+const emptyReply = "The model sent an empty reply.";
 const envelope = "Request data (JSON):\n";
 
 type Delta = { role?: "assistant"; content?: string };
@@ -126,6 +127,7 @@ export async function answerModelRequest(
 			},
 			signal,
 		);
+		if (!answer.trim()) throw new Error(emptyReply);
 		return Response.json({
 			id,
 			object: "chat.completion",
@@ -144,6 +146,7 @@ export async function answerModelRequest(
 	const options = body.stream_options;
 	const includeUsage = isJsonObject(options) && options.include_usage === true;
 	const encoder = new TextEncoder();
+	const first = Promise.withResolvers<void>();
 	const stream = new ReadableStream<Uint8Array>({
 		async start(controller) {
 			const send = (line: string) => controller.enqueue(encoder.encode(line));
@@ -152,9 +155,13 @@ export async function answerModelRequest(
 				await generate(
 					turns,
 					maxTokens,
-					(piece) => send(chunk(id, created, { content: piece }, null)),
+					(piece) => {
+						send(chunk(id, created, { content: piece }, null));
+						first.resolve();
+					},
 					signal,
 				);
+				first.reject(new Error(emptyReply));
 				send(chunk(id, created, {}, "stop"));
 				if (includeUsage)
 					send(
@@ -163,10 +170,12 @@ export async function answerModelRequest(
 				send("data: [DONE]\n\n");
 				controller.close();
 			} catch (error) {
+				first.reject(error);
 				controller.error(error);
 			}
 		},
 	});
+	await first.promise;
 	return new Response(stream, {
 		headers: {
 			"content-type": "text/event-stream",

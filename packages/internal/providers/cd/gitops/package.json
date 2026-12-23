@@ -1,7 +1,7 @@
 {
 	"name": "@hobo/cd-gitops",
 	"version": "0.0.1",
-	"description": "HoBo CD GitOps publisher and Kargo+Argo/Flux pull-based CD flow adapter: renders Sets and typed manifest updates, opens/tracks Git PRs across GitHub/GitLab/Gitea/Bitbucket, and converges only on observed engine status",
+	"description": "HoBo CD GitOps publisher: renders Sets and typed manifest updates, commits them directly or through a pull request on GitHub/GitLab/Gitea/Bitbucket, and converges only on observed Argo CD or Flux status",
 	"license": "MIT",
 	"type": "module",
 	"publishConfig": {
@@ -24,12 +24,9 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@alchemy.run/domain": "2.0.0-beta.88",
 		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/cd-core": "workspace:*",
-		"@hobo/iac-alchemy": "workspace:*",
-		"@hobo/core": "workspace:*",
-		"effect": "4.2.1"
+		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/repo-root": "workspace:*",
