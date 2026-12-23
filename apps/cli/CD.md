@@ -773,7 +773,7 @@ Configure the proxy to use the loopback Host and port, validate the public
 Origin before forwarding, and send only same-origin requests upstream.
 The agent accepts GET and HEAD for `/`, declared public static assets
 and `/healthz`. It sends the retained bytes without compression and the
-active `X-HoBo-builds`. Health checks verify the entire installation and
+active build ID in `X-HoBo-build`. Health checks verify the entire installation and
 Yard binding. Removing the active grant stops serving that version.
 Verify the public Yard URL and bytes independently after each switch.
 
@@ -788,10 +788,19 @@ previous version on disk for rollback. Reserve space for both versions.
 To run a service or native executable, add
 `"service":{"name":"shop","port":8010}` inside `delivery`. Install a service
 first that reads this pointer on start and reports its loaded build ID
-in the `X-HoBo-builds` header on a loopback GET to `/healthz` with status 200.
+in the `X-HoBo-build` header on a loopback GET to `/healthz` with status 200.
 The host restarts that service through the Linux user systemd manager,
 the macOS GUI launchd domain or Windows PowerShell service control.
+Only the Linux path has been run against a real supervisor. Treat macOS and
+Windows services as untested until a native run is recorded.
 A readiness failure restores the previous pointer and requests its restart.
+If the previous build is no longer in `allowed`, the host clears the pointer
+and stops the service instead. If the grants file cannot be read or parsed,
+the next managed pass retries the recovery.
+Do not set `KeepAlive` in a launchd job, since launchd would start it again.
+Leave a launchd job's `ThrottleInterval` at 10 seconds or less. A stop waits
+about 12 seconds without a process, so that a delayed start is stopped too.
+The job has about 30 seconds to exit.
 An interrupted switch is recovered at the next managed pass. The application
 cannot supply service commands, credentials or destination paths.
 
