@@ -52,9 +52,9 @@ function deferred(): Deferred {
 	return { promise, resolve: () => release() };
 }
 
-function settle(): Promise<void> {
+function runEverythingNotWaiting(): Promise<void> {
 	return new Promise((resolve) => {
-		setTimeout(resolve, 20);
+		setImmediate(resolve);
 	});
 }
 
@@ -565,7 +565,7 @@ describe("in-memory executor: transactions interleave", () => {
 			waited = true;
 			return all(executor);
 		});
-		await settle();
+		await runEverythingNotWaiting();
 		assert.equal(waited, false, "the transaction is still open");
 		gate.resolve();
 		assert.equal(
@@ -618,7 +618,11 @@ describe("in-memory executor: transactions interleave", () => {
 		const outside = put(executor, counter(2n)).then(() => {
 			landed = true;
 		});
-		await settle();
+		await executor.bulkWrite({
+			collection: "unheld",
+			operations: [{ kind: "replace", document: counter(2n) }],
+		});
+		await runEverythingNotWaiting();
 		assert.equal(landed, false);
 		assert.deepEqual(await all(executor), []);
 		gate.resolve();
