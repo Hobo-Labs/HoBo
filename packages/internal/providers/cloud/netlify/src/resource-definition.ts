@@ -62,6 +62,7 @@ export type ResourceDefinitionSemanticsData = {
 		readonly data: ContinuityGrade;
 		readonly credentials: CredentialContinuityGrade;
 	};
+	readonly inapplicableChecks?: SelectionCandidate["inapplicableChecks"];
 	readonly supportsExport: boolean;
 	readonly supportsRotation: boolean;
 	readonly supportsRevocation: boolean;
@@ -103,6 +104,9 @@ export function semanticsToSelectionCandidate(
 		claimAtomicity: semantics.claimAtomicity,
 		claimActionCount: semantics.claimActionCount,
 		continuity: semantics.continuity,
+		...(semantics.inapplicableChecks !== undefined
+			? { inapplicableChecks: semantics.inapplicableChecks }
+			: undefined),
 		supportsExport: semantics.supportsExport,
 		supportsRotation: semantics.supportsRotation,
 		supportsRevocation: semantics.supportsRevocation,

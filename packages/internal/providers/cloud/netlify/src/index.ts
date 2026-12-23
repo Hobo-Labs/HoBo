@@ -50,6 +50,7 @@ export {
 	createNetlifyAnonymousStaticSiteDefinition,
 	createNetlifyAuthenticatedSiteDefinition,
 	createNetlifyStaticDeployDefinition,
+	NETLIFY_ANONYMOUS_LIFETIME_SOURCE,
 	NETLIFY_ANONYMOUS_STATIC_SITE_CANDIDATE,
 	NETLIFY_ANONYMOUS_STATIC_SITE_DEFINITION_ID,
 	NETLIFY_AUTHENTICATED_SITE_CANDIDATE,
@@ -96,6 +97,13 @@ export {
 	NETLIFY_UNRESOLVED_PRODUCTS,
 	netlifyProductRefusal,
 } from "./hosting-coverage.js";
+export {
+	createNetlifyLiveAdapter,
+	NETLIFY_LIVE_ADAPTER_VERSION,
+	NETLIFY_LIVE_CONSENT,
+	type NetlifyLiveAdapterOptions,
+	type NetlifyLiveOwner,
+} from "./live-adapter.js";
 export { netlify, PROVIDER_TARGET, type TypedOptionBlock } from "./options.js";
 export {
 	ANONYMOUS_ENV_ALLOWLIST,
