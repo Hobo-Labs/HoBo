@@ -423,6 +423,7 @@ it("restarts once, keeps a lost host unknown and only checks again", async () =>
 	await press(page, "status");
 	await observed(page);
 	expect(new URL(page.url()).hash).toBe("");
+	expect(await page.locator("#id").inputValue()).toBe(hash.slice(1));
 	await page.goto(`${world.url}${hash}`);
 	await page.reload();
 	await page.getByText("Result · unknown", { exact: true }).waitFor();

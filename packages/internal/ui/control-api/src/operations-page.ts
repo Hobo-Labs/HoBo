@@ -240,7 +240,8 @@ async function send(body,done,path="/v1/operations") {
   }
   const offer=reply.headers.get("x-hobo-support-report")
   if(offer==="denied")clearReport()
-  get("support").hidden=!held&&offer!=="available"
+  if(offer==="available")concealed=false
+  get("support").hidden=offer!=="available"&&(!held||concealed)
   get("context").replaceChildren(...section.childNodes)
   get("context").hidden=!get("context").hasChildNodes()
   message("Result · "+result.status,result.status==="escalate")
@@ -359,9 +360,12 @@ function observe(intent){
  forget()
  clearObservation()
  return send({intent},r=>{
-  if(unsettled)release(unsettled)
-  unsettled=undefined
   onObservation(r)
+  if(unsettled){
+   release(unsettled)
+   get("id").value=unsettled
+   unsettled=undefined
+  }
   if(previous&&deployment===path(previous.scope))get("id").value=previous.operationId
  })
 }

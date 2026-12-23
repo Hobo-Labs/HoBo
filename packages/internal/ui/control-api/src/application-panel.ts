@@ -59,10 +59,10 @@ function clearApplication(){
  clearTimeout(expiry)
  for(const id of ["checks","faults","charges","guides","map","host","logs"])text(id,"")
  for(const id of ["open","upkeep","recovery","advanced"])get(id).hidden=true
- get("support").hidden=!held
+ get("support").hidden=!held||concealed
  get("open").removeAttribute("href")
 }
-let held, reported
+let held, reported, concealed=false
 function clearReport(){
  held=reported=undefined
  for(const id of ["report","report-expiry"])text(id,"")
