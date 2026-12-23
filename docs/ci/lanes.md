@@ -191,7 +191,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     suite that no Docker lane runs, one that no lane opt-in gates, or a
     non-Docker lane that runs one. `pinned-images-docker` runs the pinned
     Postgres suite in `@hobo/ci-gh-actions`, which pulls the catalog digest
-    on the runner's own architecture, and the container conformance cases of
+    on the runner's own architecture, the runner-host realizer's read of a
+    real Docker engine, and the container conformance cases of
     `@hobo/packs-postgres-oci`.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
@@ -240,8 +241,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   changes. The PR side excludes inherited files identical in the head and
   base, then includes every actual change from the event base to the group.
   A verified group with the same tree as its base has no changes to compare.
-  For changed groups, an overlap, ambiguous history
-  or unexpected parents fail the step. The drift check reads local Git objects
+  For changed groups, ambiguous history
+  or unexpected parents fail the step, and an overlap selects the lanes a
+  refreshed pull request would run. The drift check reads local Git objects
   and grants no credit toward other checks.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
@@ -776,6 +778,10 @@ ancestor, which once skipped every split validation group and failed the gate.
 The merge-group lookup below reuses only runs of pull requests based on `main`,
 so a lower layer's evidence, tested against its parent layer, is never reused.
 
+When the base changed a package the pull request also changes, or either side
+changed a workspace-wide input, the group skips this lookup and runs every pull request lane on the merged tree
+([overlaps](stack-landing.md#overlaps-the-merge-group-validates)).
+
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint
 binds that commit, tree and base to the runtime. Linux self-hosted runners
@@ -845,7 +851,8 @@ pull request lane: `artifact-trust` runs the gate's four component checks there,
 
 `standards:check` refuses a root check command that no lane runs unless `LOCAL_ONLY_COMMANDS` in
 `scripts/checks/unreached-commands.mts` says why it is local-only. It also refuses a test command, root or
-package, that selects no test (`scripts/checks/empty-test-commands.mts`).
+package, that selects no test (`scripts/checks/empty-test-commands.mts`), and a committed pact that no test
+replays (`scripts/checks/replayed-pacts.mts`).
 
 Other local verification commands include the following.
 
@@ -913,8 +920,9 @@ production packages of the base and the head, asks npm for advisories on each pa
 and fails when an added version has an advisory its package did not already have on the base. An unexpired
 entry in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_advisories.cue) allows one.
 
-- A new advisory cannot fail a pull request that does not add the affected version. The lane does not run in
-  merge groups, so it cannot fail the queue either. The scheduled
+- A new advisory cannot fail a pull request that does not add the affected version. The lane declares
+  `"verdict": "outside"`, so it runs in no merge group, not even one validated as a refreshed pull request, and
+  cannot fail the queue either. The scheduled
   [Dependency health job](health-monitor.md#dependencies) reports it.
 - An added version whose package already had the same advisory on the base passes, because a partial upgrade
   should not be refused. The scheduled job still reports that version.

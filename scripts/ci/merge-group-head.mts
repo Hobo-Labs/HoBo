@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import {
 	type FetchJson,
@@ -26,7 +27,7 @@ export type GroupHeadInput = Readonly<{
 }>;
 
 export type GroupHeadCheck =
-	| Readonly<{ ok: true; tree: string }>
+	| Readonly<{ ok: true; tree: string; overlap: readonly string[] }>
 	| Readonly<{ ok: false; stale: readonly string[]; message: string }>;
 
 function builtFrom(input: GroupHeadInput): readonly string[] {
@@ -42,7 +43,7 @@ function builtFrom(input: GroupHeadInput): readonly string[] {
 export function checkGroupHead(input: GroupHeadInput): GroupHeadCheck {
 	const expected = input.mergeTree(input.base, input.head);
 	if (expected.clean && expected.tree === input.groupTree)
-		return { ok: true, tree: expected.tree };
+		return { ok: true, tree: expected.tree, overlap: [] };
 	const stale = builtFrom(input);
 	const merged = expected.clean
 		? `merges to tree ${expected.tree}`
@@ -153,12 +154,7 @@ export async function checkCheckout(
 	for (const ancestor of ["refs/remotes/origin/main", entry.base]) {
 		if (ancestor !== base) run("merge-base", "--is-ancestor", ancestor, base);
 	}
-	const reasons = staleBase(run, base, head, group);
-	if (reasons.length > 0)
-		throw new Error(
-			`PR #${entry.number} has a stale base. Refresh from main after earlier entries land and let required checks pass again. ${reasons.join(". ")}`,
-		);
-	return checked;
+	return { ...checked, overlap: staleBase(run, base, head, group) };
 }
 
 export function currentHeadReader(
@@ -193,6 +189,15 @@ async function main(): Promise<void> {
 	});
 	if (check.ok) {
 		console.log(`Merge group tree ${check.tree} matches the PR's current head`);
+		if (check.overlap.length > 0)
+			console.log(
+				`::notice title=Validating as a refreshed pull request::Overlap: ${check.overlap.join(". ")}. Every pull request lane runs on this merged tree without checkpoint reuse.`,
+			);
+		if (process.env.GITHUB_OUTPUT)
+			appendFileSync(
+				process.env.GITHUB_OUTPUT,
+				`refresh=${check.overlap.length > 0}\n`,
+			);
 		return;
 	}
 	console.log(`::error title=Stale merge group::${check.message}`);
