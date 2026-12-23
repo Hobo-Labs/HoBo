@@ -8,6 +8,7 @@
   "events": [
     "pull_request"
   ],
+  "verdict": "tree",
   "paths": [
     "packages/internal/economics/pricing/**",
     "packages/internal/providers/cloud/aws-sigv4/**",

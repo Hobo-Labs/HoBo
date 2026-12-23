@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fromJson, toJson } from "@bufbuild/protobuf";
 import { Pact } from "@pact-foundation/pact";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { SessionGrantSchema } from "../../src/_generated/session_authorization_pb.js";
+import { EndUserSessionGrantSchema } from "../../src/_generated/session_authorization_pb.js";
 import {
 	authorizeSession,
 	type SessionGrant,
@@ -60,8 +60,8 @@ const cases = [
 	[
 		"a grant encoded from its protobuf message",
 		toJson(
-			SessionGrantSchema,
-			fromJson(SessionGrantSchema, grant),
+			EndUserSessionGrantSchema,
+			fromJson(EndUserSessionGrantSchema, grant),
 		) as typeof grant,
 		"authorized",
 	],

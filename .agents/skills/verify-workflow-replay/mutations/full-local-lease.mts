@@ -40,8 +40,22 @@ const cases: readonly (readonly [string, string, string, number, string])[] =
 		"release-after-setup-failure",
 		"lease.finished = true;",
 		"lease.finished = false;",
-		2,
+		3,
 		"FAIL  test/authoring/workflow-overlap.test.ts >"
+	],
+	[
+		"execution-claim",
+		"await appendNext(\"run.ExecutionClaimed\", cloneAsJson(next));",
+		"",
+		1,
+		"FAIL  test/authoring/workflow-execution-claim.test.ts >"
+	],
+	[
+		"in-doubt-refusal",
+		"if (run.state === \"in-doubt\") throw",
+		"if (false) throw",
+		1,
+		"FAIL  test/authoring/workflow-execution-claim.test.ts >"
 	],
 	[
 		"completed-step",
