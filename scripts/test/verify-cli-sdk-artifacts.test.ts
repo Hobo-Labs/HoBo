@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -22,6 +23,16 @@ import {
 	verifyCliProvenance,
 	verifyCliSdkArtifacts,
 } from "../release/verify-cli-sdk-artifacts.mts";
+
+async function stoppedListening(url: string): Promise<void> {
+	for (;;) {
+		try {
+			await fetch(`${url}absent`, { headers: { connection: "close" } });
+		} catch {
+			return;
+		}
+	}
+}
 
 test("SDK installs honor a longer test deadline without disabling the default bound", () => {
 	for (const value of [undefined, "", "Infinity", "120000", "2147483648"])
@@ -179,6 +190,7 @@ test("rejects remote dependency transports but accepts registry aliases", () => 
 });
 
 test("registry close waits for packing after a client disconnects", async () => {
+	const order: string[] = [];
 	let started: () => void = () => {};
 	let release: () => void = () => {};
 	const packing = new Promise<void>((resolve) => {
@@ -201,6 +213,7 @@ test("registry close waits for packing after a client disconnects", async () => 
 	const server = await registry(index, "/unused", "/unused", async () => {
 		started();
 		await finish;
+		order.push("packed");
 		return Buffer.from("archive");
 	});
 	const controller = new AbortController();
@@ -209,21 +222,20 @@ test("registry close waits for packing after a client disconnects", async () => 
 		await packing;
 		controller.abort();
 		await assert.rejects(request);
-		let closed = false;
 		const closing = server.close().then(() => {
-			closed = true;
+			order.push("closed");
 		});
-		await new Promise((resolve) => setTimeout(resolve, 25));
-		assert.equal(closed, false);
+		await stoppedListening(server.url);
 		release();
 		await closing;
-		assert.equal(closed, true);
+		assert.deepEqual(order, ["packed", "closed"]);
 	} finally {
 		release();
 	}
 });
 
 test("registry close waits for remaining archives after one pack fails", async () => {
+	const order: string[] = [];
 	let started: () => void = () => {};
 	let release: () => void = () => {};
 	const packing = new Promise<void>((resolve) => {
@@ -254,20 +266,19 @@ test("registry close waits for remaining archives after one pack fails", async (
 		}
 		started();
 		await finish;
+		order.push("packed");
 		return Buffer.from("archive");
 	});
 	try {
 		const response = await fetch(`${server.url}fixture`);
 		assert.equal(response.status, 500);
-		let closed = false;
 		const closing = server.close().then(() => {
-			closed = true;
+			order.push("closed");
 		});
-		await new Promise((resolve) => setTimeout(resolve, 25));
-		assert.equal(closed, false);
+		await stoppedListening(server.url);
 		release();
 		await closing;
-		assert.equal(closed, true);
+		assert.deepEqual(order, ["packed", "closed"]);
 	} finally {
 		release();
 	}

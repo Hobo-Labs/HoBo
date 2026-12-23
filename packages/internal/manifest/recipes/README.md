@@ -149,6 +149,16 @@ Acceptance binds to the offer, topology, **and** catalog digests. Substituting a
 provider, a product, or a recipe changes a digest and invalidates the prior
 consent — a new offer must be accepted.
 
+`acceptOffer` and `declineOffer` take the owner's `OfferSigner` and return
+signed records. Both refuse an empty subject and any secret-shaped value.
+`verifyAcceptance` takes two separate checks: `issuer`, for the key that signed
+the offer, and `owner`, for the one subject who may consent and that subject's
+key. It refuses an offer the issuer did not sign (`OFFER_SIGNATURE_INVALID`), an
+acceptance the owner did not sign (`ACCEPTANCE_SIGNATURE_INVALID`) and a consent
+from anyone else (`SUBJECT_UNAUTHORIZED`). `verifyDecline` applies the same
+issuer and owner checks to a stored refusal, which may also answer an expired
+offer. This package implements no cryptography; the caller supplies the keys.
+
 ## Recipes shipped
 
 Each id has a golden resolved-topology fixture and a golden offer fixture under
@@ -177,6 +187,16 @@ A resource-only Yard with zero Camps is legal and is what the sandbox and
 database recipes resolve to. No empty Camp is ever fabricated to host a managed
 resource.
 
+`test/prisma-binding.test.ts` follows the Vercel and Prisma recipe offline. It
+compiles the recipe against the candidate `@hobo/data-prisma-postgres` ships,
+runs the Prisma driver through the placed Yard on a synthetic `create-db`
+response, checks the returned `binding.postgresql/v1` binding against the
+resolved edge, and hands its secret reference to the PostgreSQL migration client.
+The shipped candidate records creator authority after a claim as unknown, so the
+default trust requirement refuses it until the operator verifies credential
+rotation. The test does not write a Vercel environment variable or contact a
+database.
+
 ## Parse, don't validate
 
 Every entry point here is a parse boundary that returns a derived domain type,
@@ -197,14 +217,13 @@ asserted about them.
 ## Event architecture
 
 This package is pure and emits no events of its own: `compileRecipe`,
-`buildDeploymentOffer`, and `acceptOffer` are functions of their arguments, and
+`buildDeploymentOffer`, `acceptOffer`, and `declineOffer` are functions of their arguments, and
 a recipe is data. What it produces is the input the surrounding event-driven
 control plane acts on.
 
 A `DeploymentOffer` and its `DeploymentOfferAcceptance` are what turn a human
-consent into a deploy **command**. The Conductor carries the accepted offer and
-consent digests into `BrokerRequest.guest`, and the signed `ResolutionReceipt`
-pins them back.
+consent into a deploy **command**. The caller must verify the acceptance before
+it asks the Broker to place anything.
 From there the claim coordinator **actor** in `@hobo/claims` takes over: it
 accepts commands like `BeginClaimItem` and `VerifyOwnership` and emits the
 `claim.*` **events** (`ClaimItemStarted`, `OwnershipVerified`,
@@ -227,7 +246,8 @@ the compiler reads no clock and no ambient state.
   `single-resource`, a resource-only Yard that cannot carry Camps).
 - `contracts/pacts/recipe-compiler.pact.json` — the conductor to compiler
   boundary, including the refusals: sponsor budget exceeded, undisclosed
-  downgrade, and an acceptance invalidated by a changed catalog digest.
+  downgrade, an acceptance invalidated by a changed catalog digest, and one
+  given by another subject.
   `test/contract.test.ts` verifies this package as the provider by running the
   real compiler against every recorded interaction.
 

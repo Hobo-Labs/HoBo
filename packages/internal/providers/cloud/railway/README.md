@@ -122,7 +122,8 @@ string-spelled views remain marked `domain-view:` where declared.
 ## Event architecture
 
 This package is an adapter leaf. Its only hosted durable stream is immutable
-`railway.DeploymentLocated` metadata in the host-supplied store. It owns no
+`railway.DeploymentLocated` metadata in the host-supplied store. Reading the
+stream refuses another event type, a second event, or another tenant or request. It owns no
 financial policy, control loop, or background service.
 The durable machinery is the yard placement plane in `@hobo/economics-broker`
 (`src/yard-placement/`), and what this package contributes is one honest answer
@@ -183,7 +184,9 @@ pnpm --filter @hobo/cloud-railway test
 `test/resolvers.test.ts` exercises the shipped API client with scoped credentials,
 foreign identities, partial GraphQL errors, rate limits, lost mutation replies,
 readiness transitions and positive instance-stop evidence. This is consumer
-contract evidence, not a claim of live-provider verification.
+contract evidence, not a claim of live-provider verification. It also lists the
+deployment evidence the client refuses and the requests it refuses before any
+call reaches Railway.
 
 The cross-package integration test
 [`railway-deployment-journal.test.ts`](../../../../../tools/provider-conformance/test/railway-deployment-journal.test.ts)

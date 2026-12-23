@@ -1,12 +1,19 @@
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import {
+	access,
+	mkdtemp,
+	readFile,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { executePipeline, parsePipeline } from "@hobo/ci-core/execution";
 import { repoRoot } from "@hobo/repo-root";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import config from "../examples/ci.json" with { type: "json" };
 import {
@@ -197,7 +204,7 @@ describe("local ADO command runtime", () => {
 						argv: [
 							process.execPath,
 							"-e",
-							'process.on("SIGTERM", () => {}); const fs = require("node:fs"); fs.writeFileSync("ready.partial", String(process.pid)); fs.renameSync("ready.partial", "ready"); setInterval(() => {}, 1000)',
+							'const fs = require("node:fs"); process.on("SIGTERM", () => fs.writeFileSync("stopping", "")); fs.writeFileSync("ready.partial", String(process.pid)); fs.renameSync("ready.partial", "ready"); setInterval(() => {}, 1000)',
 						],
 					},
 				],
@@ -237,7 +244,9 @@ describe("local ADO command runtime", () => {
 				}
 			}
 			child.kill("SIGTERM");
-			await delay(30);
+			await vi.waitFor(() => access(join(dir, "stopping")), {
+				timeout: 10_000,
+			});
 			child.kill("SIGTERM");
 			expect(await closed).toEqual({ code: 1, signal: null });
 			expect(Buffer.concat(output).toString("utf8")).toContain(

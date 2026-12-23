@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -701,11 +702,12 @@ describe("the workflow lane and the script agree", () => {
 		assert.ok(!lane.includes("$GITHUB_OUTPUT"));
 	});
 
-	it("runs on pull requests and full manual dispatches", () => {
+	it("runs on pull requests, refreshed merge groups and full manual dispatches", () => {
 		assert.deepEqual(definition.events, ["pull_request", "workflow_dispatch"]);
 		assert.equal(scopeStatus("workflow_dispatch"), 0);
 		assert.equal(scopeStatus("pull_request"), 0);
-		for (const event of ["merge_group", "schedule", "push"])
+		assert.equal(scopeStatus("merge_group"), 0);
+		for (const event of ["schedule", "push"])
 			assert.equal(scopeStatus(event), 78, event);
 		assert.ok(scope.indexOf("workflow_dispatch)") < scope.indexOf("git diff"));
 		const plan = jobBlock("route").match(
@@ -725,15 +727,31 @@ describe("the workflow lane and the script agree", () => {
 			LIVE_PACKAGES,
 		);
 		assert.match(script, /--workspace-concurrency=1/u);
-		assert.match(
-			script,
-			/--filter @hobo\/economics-broker test test\/budget-fleet-postgres\.test\.ts/u,
-		);
-		assert.match(
-			scope,
-			/packages\/internal\/economics\/broker\/test\/budget-fleet-postgres\.test\.ts/u,
-		);
-		assert.match(lane, /--filter=@hobo\/economics-broker\.\.\./u);
+		for (const [name, dir] of [
+			["@hobo/economics-broker", "packages/internal/economics/broker"],
+			["@hobo/ci-core", "packages/internal/ci/core"],
+		] as const) {
+			const selected = new RegExp(`--filter ${name} test ([^&]+)`, "u")
+				.exec(script)?.[1]
+				?.trim()
+				.split(" ");
+			assert.deepEqual(
+				selected?.sort(),
+				readdirSync(join(dir, "test"))
+					.map((file) => `test/${file}`)
+					.filter(
+						(file) =>
+							file.endsWith(".test.ts") &&
+							readFileSync(join(dir, file), "utf8").includes(
+								"process.env.HOBO_TEST_POSTGRES_URL",
+							),
+					)
+					.sort(),
+			);
+			for (const file of selected ?? [])
+				assert.ok(scope.includes(`${dir}/${file}`), file);
+			assert.ok(lane.includes(`--filter=${name}...`), name);
+		}
 	});
 });
 

@@ -13,6 +13,11 @@ import {
 	type Locator,
 	type Page,
 } from "playwright";
+import {
+	dataPath,
+	nodRevision,
+	sharingDefaults,
+} from "../src/lib/examples/browser/nod/data-path.ts";
 import type {
 	InferenceRoute,
 	ModelReport,
@@ -496,6 +501,62 @@ async function verifyNodPreview(browser: Browser) {
 	await page.close();
 }
 
+async function verifyDataPath(browser: Browser, width: number) {
+	const page = await openPage(browser, { viewport: { width, height: 844 } });
+	await page.goto(`${origin}/HoBo/examples/#nod`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const details = page.locator("[data-story=nod] [data-nod-data]");
+	const row = async (id: string) =>
+		(await details.locator(`[data-data-path=${id}]`).textContent()) ?? "";
+	await details.locator("summary").focus();
+	await page.keyboard.press("Enter");
+	await details.locator("ul").waitFor();
+	check(
+		`nod data: the keyboard opens it before the app runs at ${width}px`,
+		(await page.locator("[data-app=nod]").isHidden()) &&
+			(await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			)),
+	);
+	const model = await row("model");
+	check(
+		`nod data: with only a model, chats go to hosted models unless kept here at ${width}px`,
+		model.includes("Hosted models receive your conversation") &&
+			model.includes("Free ones may keep chats and train on them") &&
+			model.includes("Keep chats on this device"),
+	);
+	const apps = await row("apps");
+	check(
+		`nod data: a managed app sends its content through n8n and Composio at ${width}px`,
+		apps.includes("can’t reach them here") &&
+			apps.includes("pass through n8n’s connection service and Composio"),
+	);
+	const sharing = await row("sharing");
+	const defaults = sharingDefaults(nodRevision);
+	check(
+		`nod data: disabled sharing names Nod's defaults and HoBo's override at ${width}px`,
+		sharing.includes(`usage sharing ${defaults.usage}`) &&
+			sharing.includes(`conversation traces ${defaults.traces}`) &&
+			sharing.includes("HoBo turns both off here") &&
+			(await details.textContent())?.includes("Settings → Privacy & data") ===
+				true,
+	);
+	await details.locator("div").evaluate(
+		(body, unknown) => {
+			body.innerHTML = unknown;
+		},
+		dataPath(sharingDefaults("unreviewed")),
+	);
+	const unknown = (await details.textContent()) ?? "";
+	check(
+		`nod data: an unknown default makes no privacy claim at ${width}px`,
+		unknown.includes("haven’t confirmed") &&
+			unknown.includes("Settings → Privacy & data") &&
+			!/on this device|turns both off|starts with/u.test(unknown),
+	);
+	await page.context().close();
+}
+
 async function verifyOwnModels(browser: Browser) {
 	const page = await openPage(browser);
 	page.setDefaultTimeout(20_000);
@@ -550,6 +611,215 @@ async function verifyOwnModels(browser: Browser) {
 	);
 	await page.close();
 }
+
+const exposes = (page: Page, secrets: readonly string[]) =>
+	page.evaluate((values) => {
+		const shown = [
+			location.href,
+			document.documentElement.outerHTML,
+			...Array.from(document.querySelectorAll("input"), ({ value }) => value),
+		];
+		return values.some((value) => shown.some((text) => text.includes(value)));
+	}, secrets);
+
+async function verifyChoices(browser: Browser, width: number) {
+	const page = await openPage(browser, { viewport: { width, height: 844 } });
+	page.setDefaultTimeout(20_000);
+	const ready = () => page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const story = page.locator("[data-story]:visible");
+	const verdict = (selector: string) =>
+		story.locator(`${selector} [data-verdict]`).textContent();
+	const destination = page.locator("[data-destination]");
+	const provider = page.locator("[data-policy]");
+	const editor = page.locator("[data-routing]");
+	const secrets = ["vercel-choice-secret", "openai-choice-secret"] as const;
+	const chooseRule = async (node: "route" | "ai", rule: string) => {
+		await story.locator(`[data-node=${node}]:visible`).click();
+		await editor.locator(`[name=rule][value=${rule}]`).check();
+		await editor.locator("[type=submit]").click();
+	};
+	const swap = async (id: string) => {
+		await story.locator("[data-node=source]:visible").click();
+		await page.locator(`[data-pick=${id}]`).click();
+		await page.locator(`[data-story=${id}]`).waitFor();
+	};
+	const choices = () => {
+		const { hash, searchParams } = new URL(page.url());
+		return `${[...searchParams].map((pair) => pair.join("=")).join("&")}${hash}`;
+	};
+	const routed = async () =>
+		(await story.locator("[data-route-plan]").textContent()) ===
+			"Routes to This browser" &&
+		(await verdict("[data-target=netlify]")) === "Off" &&
+		(await verdict("[data-inference=kilo]")) === "Off" &&
+		(await verdict("[data-inference=anthropic]")) === "Blocked";
+	const kept = "rule=standby&off=netlify&ai=free&ai-off=kilo";
+
+	await page.goto(`${origin}/HoBo/examples/?prefer=economy#gateway`);
+	await ready();
+	check(
+		`choices: a gateway link keeps its own rule at ${width}px`,
+		choices() === "prefer=economy#gateway",
+		choices(),
+	);
+	await swap("nod");
+	await story.locator("[data-target=netlify]").click();
+	await destination.locator("[name=include-provider]").uncheck();
+	await destination.locator("[data-save]").click();
+	await story.locator("[data-target=vercel]").click();
+	await destination.locator("[name=sandbox-key]").fill(secrets[0]);
+	await destination.locator("[data-save]").click();
+	await story.locator("[data-inference=kilo]").click();
+	await provider.locator("[name=route-here]").uncheck();
+	await provider.locator("[data-done]").click();
+	await story.locator("[data-inference=openai]").click();
+	await provider.locator("#provider-secret").fill(secrets[1]);
+	await provider.locator("[data-done]").click();
+	check(
+		`choices: tokens are in use but not in the page or its address at ${width}px`,
+		(await verdict("[data-target=vercel]")) === "Ready" &&
+			(await verdict("[data-inference=openai]")) === "Ready" &&
+			!(await exposes(page, secrets)),
+	);
+	await chooseRule("route", "standby");
+	await chooseRule("ai", "free");
+	check(
+		`choices: the address holds only rules and targets at ${width}px`,
+		choices() === `${kept}#nod`,
+		choices(),
+	);
+	await page.reload();
+	await ready();
+	check(
+		`choices: a refresh keeps rules and targets but no token at ${width}px`,
+		(await routed()) &&
+			(await verdict("[data-target=vercel]")) === "Add token" &&
+			choices() === `${kept}#nod` &&
+			!(await exposes(page, secrets)),
+		choices(),
+	);
+	await page.goBack();
+	await page.locator("[data-story=gateway]").waitFor();
+	check(
+		`choices: going back adds them beside the gateway's own rule at ${width}px`,
+		choices() === `prefer=economy&${kept}#gateway`,
+		choices(),
+	);
+	await page.reload();
+	await ready();
+	await swap("nod");
+	check(
+		`choices: going back and refreshing another example keeps them at ${width}px`,
+		(await routed()) && choices() === `${kept}#nod`,
+		choices(),
+	);
+	await chooseRule("route", "all");
+	await chooseRule("ai", "all");
+	await story.locator("[data-target=netlify]").click();
+	await destination.locator("[name=include-provider]").check();
+	await destination.locator("[data-save]").click();
+	await story.locator("[data-inference=kilo]").click();
+	await provider.locator("[name=route-here]").check();
+	await provider.locator("[data-done]").click();
+	check(
+		`choices: the defaults leave the address clean at ${width}px`,
+		choices() === "#nod" &&
+			(await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			)),
+		choices(),
+	);
+	await page.goto(`${origin}/HoBo/examples/#todo?start=9`);
+	await ready();
+	await chooseRule("route", "private");
+	await page.locator("[data-run]").click();
+	await shows(page, "app");
+	await backToRouting(page);
+	await chooseRule("route", "standby");
+	await page.goForward();
+	await shows(page, "app");
+	check(
+		`choices: browser history never brings back an old rule at ${width}px`,
+		choices() === "rule=standby#todo?start=9" &&
+			(await page.locator("[data-app=todo] iframe").isVisible()),
+		choices(),
+	);
+	await page.context().close();
+}
+
+async function verifyRetry(browser: Browser, width: number) {
+	const page = await openPage(browser, { viewport: { width, height: 844 } });
+	page.setDefaultTimeout(20_000);
+	const token = "drop-retry-secret";
+	let deployments = 0;
+	let answer!: () => void;
+	const held = new Promise<void>((resolve) => {
+		answer = resolve;
+	});
+	await page.route(`${NETLIFY}/**`, async (route) => {
+		const request = route.request();
+		const { pathname } = new URL(request.url());
+		if (pathname.endsWith("/drop/token"))
+			return route.fulfill({ json: { token } });
+		if (request.method() === "POST") deployments++;
+		await held;
+		if (request.method() === "GET")
+			return route.fulfill({
+				json: { id: "deploy", site_id: "site", state: "error" },
+			});
+		return route.fallback();
+	});
+	const ready = () => page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const run = page.locator("[data-run]");
+	const story = page.locator("[data-story=hello]");
+	const failed = async () =>
+		(await page.locator("[data-message]").textContent())?.includes(
+			"Netlify hasn’t confirmed the deployment.",
+		) === true &&
+		(await story
+			.locator("[data-target=netlify] [data-verdict]")
+			.textContent()) === "Failed" &&
+		!(await page.locator("[data-copies] a").count());
+	await page.goto(`${origin}/HoBo/examples/?off=browser#todo`);
+	await ready();
+	await page.locator("[data-story=todo] [data-node=source]:visible").click();
+	await page.locator("[data-pick=hello]").click();
+	await run.click();
+	await page.locator("[data-guide][data-state=checking]").waitFor();
+	await page.goBack();
+	answer();
+	await settled(page);
+	check(
+		`retry: going back during a run keeps its app and address at ${width}px`,
+		(await story.isVisible()) && new URL(page.url()).hash === "#hello",
+		page.url(),
+	);
+	check(
+		`retry: a failed verification offers no link to open at ${width}px`,
+		(await failed()) && deployments === 1,
+		`${deployments} deployment(s)`,
+	);
+	await story.locator("[data-target=netlify]").click();
+	await page.locator("[data-destination] [data-save]").click();
+	await run.click();
+	await settled(page);
+	check(
+		`retry: checks the same copy instead of deploying again at ${width}px`,
+		(await failed()) && deployments === 1,
+		`${deployments} deployment(s)`,
+	);
+	await page.reload();
+	await ready();
+	await run.click();
+	await settled(page);
+	check(
+		`retry: a refresh first still makes no second deployment at ${width}px`,
+		(await failed()) && deployments === 1 && !(await exposes(page, [token])),
+		`${deployments} deployment(s)`,
+	);
+	await page.context().close();
+}
+
 async function verifySignIn(page: Page, provider: Locator) {
 	let challenge = "";
 	let exchanged = false;
@@ -875,6 +1145,18 @@ if (STRIPPED) {
 			(await editor.locator("[data-no-cost]").isVisible()) &&
 				!(await editor.locator("[data-cost-options]").isVisible()),
 		);
+		const hosting = editor.locator("[data-hosting]");
+		const privateCosts = await hosting.locator("summary").allTextContents();
+		await rule("all");
+		const allCosts = await hosting.locator("summary").allTextContents();
+		check(
+			"guide: hosting costs follow the chosen rule",
+			privateCosts.join() === "This browserUSD 0.00" &&
+				allCosts.length > 1 &&
+				allCosts.includes(privateCosts.join()),
+			allCosts.join(),
+		);
+		await rule("private");
 		await apply();
 		check(
 			"guide: private mode blocks every cloud",
@@ -1454,8 +1736,14 @@ if (STRIPPED) {
 		for (const width of [390, 1440]) await verifyIntro(browser, width);
 		await Promise.all([
 			verifyNodPreview(browser),
+			verifyDataPath(browser, 390),
+			verifyDataPath(browser, 1440),
 			verifyOwnModels(browser),
 			verifyFullScreen(browser),
+			verifyChoices(browser, 390),
+			verifyChoices(browser, 1440),
+			verifyRetry(browser, 390),
+			verifyRetry(browser, 1440),
 		]);
 	} finally {
 		await browser?.close();
