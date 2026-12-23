@@ -5,19 +5,19 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import {
 	type CiBuild,
-	CiFreightError,
-	ciFreightOutputs,
-	ciFreightResult,
+	CiBuildError,
+	ciBuildOutputs,
+	ciBuildResult,
 	HOBO_DELIVERABLES,
-} from "./freight.js";
+} from "./build.js";
 
-export type CiFreightCliIo = Readonly<{
+export type CiBuildCliIo = Readonly<{
 	write?: (text: string) => void;
 	outputFile?: string;
 }>;
 
 const USAGE =
-	"usage: freight-cli --out <dir> --repository <owner/name> --commit <sha> --ref <ref> --pipeline <id> --run-id <id> --ci-system <name> --builder-id <uri> --deliverable <id>=<file> [...]";
+	"usage: build-cli --out <dir> --repository <owner/name> --commit <sha> --ref <ref> --pipeline <id> --run-id <id> --ci-system <name> --builder-id <uri> --deliverable <id>=<file> [...]";
 
 function parseCliArgs(args: readonly string[]) {
 	return parseArgs({
@@ -45,9 +45,9 @@ function quoteGithubOutput(name: string, value: string): string {
 	return `${name}=${value}\n`;
 }
 
-export async function runCiFreightCli(
+export async function runCiBuildCli(
 	args: readonly string[],
-	io: CiFreightCliIo = {},
+	io: CiBuildCliIo = {},
 ): Promise<number> {
 	const write = io.write ?? ((text: string) => process.stdout.write(text));
 	let parsed: ReturnType<typeof parseCliArgs>;
@@ -110,11 +110,11 @@ export async function runCiFreightCli(
 		write(`no deliverable was given; nothing to emit\n${USAGE}\n`);
 		return 2;
 	}
-	let emitted: ReturnType<typeof ciFreightOutputs>;
+	let emitted: ReturnType<typeof ciBuildOutputs>;
 	try {
-		emitted = ciFreightOutputs(build, built);
+		emitted = ciBuildOutputs(build, built);
 	} catch (error) {
-		if (!(error instanceof CiFreightError)) throw error;
+		if (!(error instanceof CiBuildError)) throw error;
 		for (const reason of error.reasons)
 			write(`refused ${reason.subject}: ${reason.code}: ${reason.message}\n`);
 		return 1;
@@ -129,7 +129,7 @@ export async function runCiFreightCli(
 	const resultPath = join(out, "ci-result.json");
 	await writeFile(
 		resultPath,
-		`${JSON.stringify(ciFreightResult(build, emitted.outputs), null, 2)}\n`,
+		`${JSON.stringify(ciBuildResult(build, emitted.outputs), null, 2)}\n`,
 	);
 	for (const deliverable of Object.values(HOBO_DELIVERABLES))
 		if (!built.some((item) => item.id === deliverable.id))
@@ -139,7 +139,7 @@ export async function runCiFreightCli(
 		appendFileSync(
 			io.outputFile,
 			quoteGithubOutput("ci-result", resultPath) +
-				quoteGithubOutput("freight-bindles", JSON.stringify(bindles)),
+				quoteGithubOutput("build-bindles", JSON.stringify(bindles)),
 		);
 	return 0;
 }
@@ -149,7 +149,7 @@ if (
 	pathToFileURL(resolve(process.argv[1])).href === import.meta.url
 ) {
 	const outputFile = process.env.HOBO_CI_OUTPUT;
-	process.exitCode = await runCiFreightCli(
+	process.exitCode = await runCiBuildCli(
 		process.argv.slice(2),
 		outputFile ? { outputFile } : {},
 	);

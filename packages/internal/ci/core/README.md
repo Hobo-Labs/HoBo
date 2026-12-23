@@ -775,11 +775,11 @@ reliability, reports and the hand-edited trusted-key list) is gone. Ranking,
 claims, observation and member identity are `@hobo/fleet-core`'s; the hobo fleet's
 verdict replaces the repository variables the relay used to publish.
 
-## HoBo's own builds as Freight
+## HoBo's own builds as builds
 
 HoBo delivers itself through HoBo: when HoBo CI builds `main`, each
-deliverable leaves the run as Freight that a `HOBO_CI` Freight source in
-[`@hobo/cd-core`](../../cd/core/src/freight/README.md) reads (`src/freight.ts`).
+deliverable leaves the run as a build that a `HOBO_CI` build source in
+[`@hobo/cd-core`](../../cd/core/src/builds/README.md) reads (`src/build.ts`).
 
 | Deliverable (`HOBO_DELIVERABLES`) | Bindle | CI output path | Kind |
 | --- | --- | --- | --- |
@@ -791,18 +791,18 @@ deliverable leaves the run as Freight that a `HOBO_CI` Freight source in
 
 The relay and runner-fleet rows are the Bindles and paths `hoboSelfDeliverySources`
 in `@hobo/cd-core` subscribes to. For each deliverable a build emits three CI
-outputs (`ciFreightOutputs`):
+outputs (`ciBuildOutputs`):
 
 - its bytes at the output path;
-- `<path>.freight.json`, a `hobo.freight-manifest/v1` document. It is the same
-  canonical document `@hobo/cd-core`'s `writeFreightManifest` writes, byte for
-  byte (`test/fixtures/relay-freight-manifest.json` was written by
+- `<path>.build.json`, a `hobo.cd.build-manifest/v1` document. It is the same
+  canonical document `@hobo/cd-core`'s `writeBuildManifest` writes, byte for
+  byte (`test/fixtures/relay-build-manifest.json` was written by
   `@hobo/cd-core`). `@hobo/ci-core` cannot import `@hobo/cd-core`: `@hobo/cd-core` depends on
   `@hobo/stations`, which depends on `@hobo/ci-core`, so the schema is the contract
-  and not a shared module. `writeCiFreightManifest` refuses what the `@hobo/cd-core`
-  parse boundary refuses, with the same codes (`freight-manifest-invalid`,
-  `freight-secret-in-record`), and never redacts;
-- `freight/provenance.intoto.json`, one in-toto Statement v1 with an SLSA
+  and not a shared module. `writeCiBuildManifest` refuses what the `@hobo/cd-core`
+  parse boundary refuses, with the same codes (`build-manifest-invalid`,
+  `build-secret-in-record`), and never redacts;
+- `build/provenance.intoto.json`, one in-toto Statement v1 with an SLSA
   provenance v1 predicate over every deliverable of the run. Each manifest
   references it by digest. It is unsigned, so the reference says
   `verified: false` and names no verifier: a source with `requireProvenance`
@@ -810,22 +810,22 @@ outputs (`ciFreightOutputs`):
 
 The declaration hash is sha256 over the deliverable's canonical declaration
 (Bindle, output path, kind, ecosystem, media type), so a declaration change
-with the same bytes is new Freight. Every build is bound to one commit; a
+with the same bytes is a new build. Every build is bound to one commit; a
 build without a 7-64 hex commit is refused.
 
-A `@hobo/ci-core` pipeline exposes the outputs with `ciFreightPipelineArtifacts`:
+A `@hobo/ci-core` pipeline exposes the outputs with `ciBuildPipelineArtifacts`:
 they become `PipelineArtifact`s of a passing result, which the store journals
 as `ci.PipelineResultObserved`, the event a `HOBO_CI` source's `CiEventReader`
 reads. An output over the one MiB artifact limit is refused, not truncated.
 The event only triggers: the source re-reads each output and checks its
-sha256 before it records Freight (I15).
+sha256 before it records builds (I15).
 
 On GitHub Actions the outputs are files. After a green push to `main`, the
 **Main full gate (finish)** job packs the SDK and the CLI and runs
-`node packages/internal/ci/core/dist/freight-cli.js --out <dir> --deliverable sdk=<tgz>
---deliverable cli=<tgz> ...` (`src/freight-cli.ts`), then uploads `<dir>` as
-the `hobo-freight-<sha>` run artifact. `<dir>/ci-result.json` is the passing
-`ci.PipelineResultObserved` lease shape (`ciFreightResult`). The job uses no
+`node packages/internal/ci/core/dist/build-cli.js --out <dir> --deliverable sdk=<tgz>
+--deliverable cli=<tgz> ...` (`src/build-cli.ts`), then uploads `<dir>` as
+the `hobo-build-<sha>` run artifact. `<dir>/ci-result.json` is the passing
+`ci.PipelineResultObserved` lease shape (`ciBuildResult`). The job uses no
 credential and records nothing in CD. Deliverables the workflow does not build
 (relay bundle, runner image, site bundle) are printed as
 `skipped <id>: not built by this run`; nothing is invented for them. Reading
@@ -833,7 +833,7 @@ GitHub run artifacts as a `CiEventReader` is not built yet: today a `HOBO_CI`
 source reads the `@hobo/ci-core` store.
 
 When `HOBO_CI_OUTPUT` names an output file, the CLI appends `ci-result` and
-`freight-bindles` lines to it. An `--out` holding a line break exits 2 before
+`build-bindles` lines to it. An `--out` holding a line break exits 2 before
 anything is written, since it would add an output line of its own.
 
 ## GitHub Actions fabric (Hobo-Labs/HoBo)
