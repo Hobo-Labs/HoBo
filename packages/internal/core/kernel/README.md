@@ -518,18 +518,25 @@ its first write.
 The package exports one `*_ACTOR_CAPABILITIES` constant per family. Each states
 what HoBo's own `ActorHost` adapter does, not what the product behind it can do:
 
-| Family | Durable inbox | Movable in fleet | Region pinned | Tenants |
-|---|---|---|---|---|
-| native | No | No | No | Trusted |
-| dapr | No | No | No | Trusted |
-| rivet | At least once, deduplicated | No | No | Trusted, semi-trusted |
-| celld | At least once, deduplicated | Yes | No | Trusted |
+| Family | Lease reaches | Durable inbox | Movable in fleet | Region pinned | Tenants |
+|---|---|---|---|---|---|
+| native | One process | No | No | No | Trusted |
+| dapr | One process | No | No | No | Trusted |
+| rivet | One machine | At least once, deduplicated | No | No | Trusted, semi-trusted |
+| celld | Fleet | At least once, deduplicated | Yes | No | Trusted |
 
 The native, Dapr and Rivet hosts run each actor serially and append events at
 once. Native and Dapr hosts grant leases and keep state in one process: a second
 process does not see them, and they end with it. The Rivet row assumes a journal
-file; an in-memory journal loses its inbox when the process ends. No `ActorHost` adapter exists for celld; its row is experimental and
-describes the intended host.
+file, which processes on one machine share; an in-memory journal reaches one
+process and loses its inbox when that process ends. No `ActorHost` adapter
+exists for celld; its row is experimental and describes the intended host.
+
+`deploymentScope` states where the processes that use the actors run. A
+deployment wider than the lease is refused with `LEASE_SCOPE`, because two
+processes could then hold the same lease. It defaults to one process, so a
+caller that runs more must say so. A host whose own lease reaches less far than
+its family's passes `hostLeaseScope`; it can only narrow the evidence.
 
 ## Position in the event architecture
 

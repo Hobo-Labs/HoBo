@@ -2,6 +2,7 @@ import {
 	type AssertionResult,
 	clampScore,
 	DEFAULT_THRESHOLD,
+	type EvaluationVerdict,
 	runContainsAssertion,
 	runEqualsAssertion,
 	runIcontainsAssertion,
@@ -27,6 +28,10 @@ export type TrajectoryInput = JsonValue;
 export type { AssertionResult } from "@agentv/core";
 export type { AgentVGrade } from "./_generated/agent_v_grade_pb.js";
 
+export type AgentVMetricResult = AssertionResult & {
+	readonly verdict?: EvaluationVerdict;
+};
+
 export type AgentVMetric =
 	| { readonly kind: "equals"; readonly value: string }
 	| { readonly kind: "contains"; readonly value: string }
@@ -41,7 +46,7 @@ export type AgentVMetric =
 			readonly kind: "custom";
 			readonly run: (
 				output: string,
-			) => AssertionResult | Promise<AssertionResult>;
+			) => AgentVMetricResult | Promise<AgentVMetricResult>;
 	  };
 
 export interface AgentVLiveEvalOptions {
@@ -79,6 +84,11 @@ export function createAgentVLiveEvalGrader(
 			const failures: string[] = [];
 			for (const [metric, assertion] of Object.entries(options.metrics)) {
 				const result = await runMetric(assertion, output);
+				if (result.verdict === "skip") {
+					throw new Error(
+						`agentv metric ${metric} could not grade ${trajectory.id}: ${result.assertions.map(({ text }) => text).join("; ")}`,
+					);
+				}
 				const score = clampScore(result.score);
 				scored.push([metric, score]);
 				if (scoreToVerdict(score, threshold) !== "pass") {
@@ -124,7 +134,7 @@ const GRADER_ID = "hobo.live-eval/agentv@4.42.4";
 async function runMetric(
 	metric: AgentVMetric,
 	output: string,
-): Promise<AssertionResult> {
+): Promise<AgentVMetricResult> {
 	switch (metric.kind) {
 		case "equals":
 			return runEqualsAssertion(output, metric.value);
