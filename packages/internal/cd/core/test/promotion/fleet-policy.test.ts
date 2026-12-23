@@ -421,7 +421,7 @@ describe("fleet and policy (D20–D25)", () => {
 		expect(winner.ok).toBe(true);
 		expect(retry.ok).toBe(false);
 		if (!retry.ok)
-			expect(retry.reasons[0]?.code).toBe(PROMOTION_REASON.journalConflict);
+			expect(retry.reasons[0]?.code).toBe(PROMOTION_REASON.campHeld);
 	});
 
 	it("an aggregate over budget is refused before any Camp starts (§10)", async () => {

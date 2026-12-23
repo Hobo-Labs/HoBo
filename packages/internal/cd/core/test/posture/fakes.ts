@@ -509,6 +509,8 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 		throw new Error("the posture service must never apply a Delta (I22)");
 	}
 	async reject(): Promise<void> {}
+	async pending(): Promise<undefined> {}
+	async decision(): Promise<undefined> {}
 }
 
 export async function observe(
