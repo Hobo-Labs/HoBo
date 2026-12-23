@@ -58,6 +58,7 @@ const target = z.object({
 	percent: z.number().int().min(0).max(100).optional(),
 	assurance: label.optional(),
 	evidenceRefs: z.array(digest).max(64),
+	rolloutStatus: label.optional(),
 	hold: z.custom<WindowHold>(isWindowHold).optional(),
 	stable: z.custom<VerifiedRevision>(isVerifiedRevision).optional(),
 	breach: z.custom<ReleaseBreach>(isReleaseBreach).optional(),
@@ -176,16 +177,33 @@ function listHtml(page: z.infer<typeof listing>, cursor: string | null) {
 			: '<p class="empty">No releases in this view.</p>')
 	);
 }
-function reasonsFor(target: Target, facts: Detail) {
+function reasonsFor(
+	target: Target,
+	facts: Detail,
+	observed: Detail["observed"],
+) {
+	const breached = facts.desired.filter((item) => item.breach);
 	return facts.reasons.filter((reason) => {
 		if (reason === "OUTSIDE_WINDOW") return target.hold === reason;
-		if (!facts.desired.some((item) => item.breach)) return true;
-		if (reason === "HEALTH_BREACH") return !!target.breach;
+		if (reason === "HEALTH_BREACH")
+			return !!target.breach || (!!observed && facts.health === "unhealthy");
 		if (reason === "RECOVERY_UNAVAILABLE")
-			return !!target.breach && !target.breach.previous;
+			return (
+				!breached.length ||
+				(!!target.breach &&
+					(!target.breach.previous ||
+						breached.every((item) => item.breach?.previous)))
+			);
 		return true;
 	});
 }
+const stoppedSteps = new Map([
+	["PAUSED", "This step is paused. Resume it to continue."],
+	["POLICY", "The release policy holds this step. Review the plan."],
+	["DEPENDENCY", "An earlier step must finish first."],
+	["REVOKED", "Approval for this step was revoked. Propose a new plan."],
+	["UNKNOWN_OUTCOME", "Resolve the uncertain outcome before retrying."],
+]);
 function decision(
 	target: Target,
 	facts: Detail,
@@ -209,9 +227,11 @@ function decision(
 	if (target.breach)
 		return [
 			"Failed",
-			target.breach.previous
-				? "This revision failed its health policy. Review recovery to the previous healthy revision."
-				: "This revision failed its health policy. No previous healthy revision is recorded.",
+			target.breach.previous && reasons.includes("RECOVERY_UNAVAILABLE")
+				? "This revision failed its health policy. The previous healthy revision cannot be restored."
+				: target.breach.previous
+					? "This revision failed its health policy. Review recovery to the previous healthy revision."
+					: "This revision failed its health policy. No previous healthy revision is recorded.",
 		];
 	if (reasons.includes("DENIED"))
 		return ["Held", "A reviewer rejected this plan. Propose a new one."];
@@ -226,6 +246,8 @@ function decision(
 		return ["Held", "An independent approval is required."];
 	if (reasons.includes("OUTSIDE_WINDOW"))
 		return ["Held", "The change window is closed. Wait for it to open."];
+	const stopped = stoppedSteps.get(target.rolloutStatus ?? "");
+	if (stopped) return ["Held", stopped];
 	if (reasons.includes("HEALTH_UNKNOWN"))
 		return ["Pending", "No health sample for this revision yet."];
 	if (reasons.includes("SOURCE_PENDING"))
@@ -289,7 +311,7 @@ function trust(value: string | undefined) {
 function row(target: Target, facts: Detail) {
 	const observed =
 		facts.observed?.targetId === target.targetId ? facts.observed : undefined;
-	const reasons = reasonsFor(target, facts);
+	const reasons = reasonsFor(target, facts, observed);
 	const [status, reason] = decision(target, facts, observed, reasons);
 	const current = observed?.exposure;
 	const recovery =

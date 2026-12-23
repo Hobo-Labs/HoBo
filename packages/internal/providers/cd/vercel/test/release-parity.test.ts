@@ -260,6 +260,59 @@ it("explains a closed window or a failure only on its own target", async () => {
 	});
 }, 30_000);
 
+async function rows(releaseId: string) {
+	return open("reader", releaseId, async (page) => {
+		const stages = page.locator(".stage");
+		const states = await stages.locator(".release-state").allTextContents();
+		const messages = await stages.locator("p").allTextContents();
+		return states.map((state, index) => `${state}: ${messages[index]}`);
+	});
+}
+
+it("names the step hold, the unhealthy target and a refused recovery where they apply", async () => {
+	const name = app("holds");
+	const rollout = { app: name, version: "2.4.0" };
+	world.observe(name, {});
+	const stopped = await world.settle({ ...rollout, generation: 0 }, "POLICY");
+	expect(await rows(stopped.releaseId)).toEqual([
+		"Held: The release policy holds this step. Review the plan.",
+	]);
+
+	const sampled = app("sampled");
+	world.observe(sampled, { unhealthy: true });
+	const { releaseId } = await world.accept({
+		...rollout,
+		app: sampled,
+		generation: 0,
+		alsoTo: ["region-open"],
+	});
+	expect(await rows(releaseId)).toEqual([
+		"Failed: Unhealthy. Halt exposure and review recovery. · HEALTH_BREACH",
+		"Pending: Awaiting a provider observation. Check the step timeline.",
+	]);
+
+	const { candidate } = await failed(app("unretained"));
+	world.observe(app("unretained"), { reasons: ["RECOVERY_UNAVAILABLE"] });
+	expect(await rows(candidate.releaseId)).toEqual([
+		"Failed: This revision failed its health policy. The previous healthy revision cannot be restored. · RECOVERY_UNAVAILABLE, HEALTH_BREACH",
+	]);
+}, 30_000);
+
+it("marks an open release page stale when a recovery is observed", async () => {
+	const name = app("watched");
+	const { candidate } = await failed(name);
+	await open("reader", candidate.releaseId, async (page) => {
+		const monitor = page.locator("#monitor");
+		await expect.poll(() => monitor.textContent()).toContain("Connected");
+		await world.recover({ app: name, planId: candidate.planId });
+		await expect.poll(() => monitor.textContent()).toContain("Stale");
+		await page.reload();
+		expect(await page.locator(".release-state").textContent()).toBe(
+			"Recovered",
+		);
+	});
+}, 30_000);
+
 it("offers a proposal-only agent no promotion and shows other scopes nothing", async () => {
 	const name = app("scope");
 	world.observe(name, {});

@@ -32,6 +32,8 @@ const reviewer: PrincipalRef = { kind: "user", id: "reviewer" };
 type Condition = Readonly<{
 	closedWindow?: Readonly<{ planId: Digest; stepIds: readonly string[] }>;
 	healthy?: boolean;
+	unhealthy?: boolean;
+	reasons?: readonly string[];
 }>;
 type Rollout = Readonly<{
 	app: string;
@@ -201,7 +203,7 @@ export async function openLineageWorld() {
 		if (!claimed.accepted) throw new Error("The generation was refused");
 		return prepared;
 	}
-	async function settle(rollout: Rollout, status: "READY" | "HEALTH_BREACH") {
+	async function operate(rollout: Rollout) {
 		const accepted = await accept(rollout);
 		const { plan, planId, targetId } = accepted;
 		const action = rollout.operation ?? "deploy";
@@ -232,6 +234,14 @@ export async function openLineageWorld() {
 			],
 			{ tenant, actor: owner, expectedSeq: 0 },
 		);
+		return { ...accepted, operationId };
+	}
+	async function settle(
+		rollout: Rollout,
+		status: "READY" | "HEALTH_BREACH" | "POLICY",
+	) {
+		const operated = await operate(rollout);
+		const { plan, planId } = operated;
 		await store.append(
 			releaseRolloutStream(plan),
 			[
@@ -247,7 +257,34 @@ export async function openLineageWorld() {
 			],
 			{ tenant, actor: owner, expectedSeq: 0 },
 		);
-		return accepted;
+		return operated;
+	}
+	async function recover(source: Pick<Rollout, "app"> & { planId: Digest }) {
+		const { operationId, planId } = await operate({
+			app: source.app,
+			version: "2.3.0",
+			generation: 2,
+			operation: "restore",
+		});
+		const data = {
+			operationId,
+			stepId: "publish",
+			planDigest: planId,
+			sourcePlan: source.planId,
+			sourceStep: "publish",
+			at: now(),
+		};
+		await store.append(
+			`cd-recovery-${operationId}`,
+			[
+				{ type: "release.RecoveryRequested", data },
+				{
+					type: "release.RecoveryObserved",
+					data: { ...data, status: "READY" },
+				},
+			],
+			{ tenant, actor: owner, expectedSeq: 0 },
+		);
 	}
 	async function reject(rollout: Rollout) {
 		const prepared = await prepare(rollout);
@@ -318,8 +355,9 @@ export async function openLineageWorld() {
 					...(condition.closedWindow && {
 						closedWindow: condition.closedWindow,
 					}),
+					...(condition.reasons && { reasons: condition.reasons }),
 					nextActions: reader.principal.kind === "agent" ? [] : ["execute"],
-					...(condition.healthy && {
+					...((condition.healthy || condition.unhealthy) && {
 						observed: {
 							targetId: target.id,
 							revision: target.revision,
@@ -329,8 +367,8 @@ export async function openLineageWorld() {
 							exposure: { unit: "assignments", numerator: 1, denominator: 1 },
 						},
 						health: {
-							state: "healthy",
-							action: "advance",
+							state: condition.unhealthy ? "unhealthy" : "healthy",
+							action: condition.unhealthy ? "halt" : "advance",
 							reason: "HEALTHY",
 							verdict: VerificationVerdict.PASS,
 							healthyForMs: 600_000,
@@ -364,6 +402,7 @@ export async function openLineageWorld() {
 			conditions.set(app, condition),
 		accept,
 		settle,
+		recover,
 		reject,
 		async close() {
 			server.closeAllConnections();
