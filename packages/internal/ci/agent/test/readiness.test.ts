@@ -5,47 +5,14 @@ import {
 	measureReadiness,
 	type ReadinessObservation,
 } from "../src/readiness.js";
-
-const observedAt = "2026-11-06T12:00:00Z";
-const queue = observeQueue({
-	repository: "example/app",
-	baseRef: "main",
-	baseSha: "a".repeat(40),
-	observedAt,
-	entries: [1, 2, 3].map((number) => ({
-		number,
-		headSha: String(number).repeat(40),
-		headRef: `pr-${number}`,
-		enqueuedAt: observedAt,
-		baseRef: number === 2 ? "pr-1" : "main",
-		dependsOn: number === 2 ? [1] : [],
-		changedPaths: ["pkg/a.ts"],
-	})),
-});
-const [parent, entry] = queue.entries;
-if (!parent || !entry) throw new Error("missing stack");
-const current: ReadinessObservation = {
+import {
+	current,
 	entry,
+	observedAt,
+	parent,
 	queue,
-	diff: {
-		baseSha: parent.headSha,
-		headSha: entry.headSha,
-		complete: true,
-		paths: ["pkg/a.ts", "shared.lock"],
-	},
-	state: "open",
-	checks: "success",
-	ejected: false,
-	review: "required",
-	threads: [{ resolved: true, stale: true }],
-	scope: {
-		workspace: "pkg",
-		requiredShared: new Set(["shared.lock"]),
-		generated: new Set(["other/gen.ts"]),
-		ownership: new Set(["CODEOWNERS"]),
-	},
-	reminders: { sent: 0, cooldownMs: 60000, quiet: false },
-};
+} from "./fixtures/readiness.js";
+
 it("uses only the immediate parent, excludes legitimate shared inputs and suppresses stale assessments", () => {
 	expect(assessReadiness(current)).toMatchObject({
 		actions: [
