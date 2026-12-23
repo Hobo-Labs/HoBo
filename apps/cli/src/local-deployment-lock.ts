@@ -4,11 +4,11 @@ import {
 	LocalStateLockBusyError,
 } from "./local-state-lock.js";
 
+export const LOCK_FILE = "local-deployment-lock.sqlite";
+
 export function acquireLocalDeploymentLock(directory: string): () => void {
 	try {
-		return acquireLocalStateLock(
-			join(directory, "local-deployment-lock.sqlite"),
-		);
+		return acquireLocalStateLock(join(directory, LOCK_FILE));
 	} catch (cause) {
 		if (!(cause instanceof LocalStateLockBusyError)) throw cause;
 		throw new Error(

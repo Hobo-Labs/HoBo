@@ -17,7 +17,10 @@ import {
 	snapshotDistributedData,
 } from "./distributed-journal.js";
 
-export { createRivetSqlJournalActor as createRivetDistributedJournalActor } from "./distributed-sql.js";
+export {
+	createRivetSqlJournalActor as createRivetDistributedJournalActor,
+	type RivetJournalActorOptions,
+} from "./distributed-sql.js";
 
 type RemoteDecision =
 	| DistributedJournalResult
