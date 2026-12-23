@@ -1,8 +1,12 @@
 import type { FeedRequest, FeedResponse } from "@hobo/cd-core";
 import {
+	isReleaseBreach,
 	isReleaseHistory,
 	isReleaseTrail,
+	isVerifiedRevision,
+	type ReleaseBreach,
 	type ReleaseTrail,
+	type VerifiedRevision,
 } from "@hobo/cd-core/service";
 import type { CdHost } from "@hobo/cli/cd-platform";
 import { z } from "zod";
@@ -52,6 +56,8 @@ const target = z.object({
 	percent: z.number().int().min(0).max(100).optional(),
 	assurance: label.optional(),
 	evidenceRefs: z.array(digest).max(64),
+	stable: z.custom<VerifiedRevision>(isVerifiedRevision).optional(),
+	breach: z.custom<ReleaseBreach>(isReleaseBreach).optional(),
 });
 const detail = summary
 	.extend({
@@ -177,6 +183,20 @@ function decision(target: Target, facts: Detail, observed: Detail["observed"]) {
 			"Failed",
 			"The step was cancelled. Review the timeline before retrying.",
 		];
+	if (target.breach?.previous?.restoredBy)
+		return [
+			"Recovered",
+			"This revision failed its health policy. The previous healthy revision was restored.",
+		];
+	if (target.breach)
+		return [
+			"Failed",
+			target.breach.previous
+				? "This revision failed its health policy. Review recovery to the previous healthy revision."
+				: "This revision failed its health policy. No previous healthy revision is recorded.",
+		];
+	if (facts.reasons.includes("DENIED"))
+		return ["Held", "A reviewer rejected this plan. Propose a new one."];
 	if (observed && facts.health === "unhealthy")
 		return ["Failed", "Unhealthy. Halt exposure and review recovery."];
 	if (observed && facts.health === "stale")
@@ -186,6 +206,10 @@ function decision(target: Target, facts: Detail, observed: Detail["observed"]) {
 		facts.reasons.includes("APPROVAL_REQUIRED")
 	)
 		return ["Held", "An independent approval is required."];
+	if (facts.reasons.includes("OUTSIDE_WINDOW"))
+		return ["Held", "The change window is closed. Wait for it to open."];
+	if (facts.reasons.includes("HEALTH_UNKNOWN"))
+		return ["Pending", "No health sample for this revision yet."];
 	if (facts.reasons.includes("SOURCE_PENDING"))
 		return ["Pending", "Wait for the provider to finish processing."];
 	if (facts.reasons.length)
@@ -219,6 +243,25 @@ function decision(target: Target, facts: Detail, observed: Detail["observed"]) {
 }
 function fact(name: string, value: string) {
 	return `<div><dt>${name}</dt><dd>${escapeHtml(value)}</dd></div>`;
+}
+function revisionFact(name: string, value: VerifiedRevision) {
+	return `<div><dt>${name}</dt><dd><a href="${link(value.releaseId)}">${escapeHtml(value.version)}</a> · ${escapeHtml(value.revision)}</dd></div>`;
+}
+function lineage({ stable, breach }: Target) {
+	const { previous } = breach ?? {};
+	return [
+		stable
+			? revisionFact("Stable revision", stable)
+			: fact("Stable revision", "None verified"),
+		breach && fact("Failure reason", breach.reason),
+		breach &&
+			(previous
+				? revisionFact("Previous healthy", previous)
+				: fact("Previous healthy", "None recorded")),
+		previous?.restoredBy && fact("Restored by plan", previous.restoredBy),
+	]
+		.filter(Boolean)
+		.join("");
 }
 function trust(value: string | undefined) {
 	if (value === "identical-bytes") return "Identical bytes";
@@ -258,6 +301,7 @@ function row(target: Target, facts: Detail) {
  ${fact("Predecessor", target.predecessorId ?? "Unknown")}
  ${fact("Current revision", observed?.revision ?? "Unknown")}
  ${fact("Proposed revision", target.revision)}
+ ${lineage(target)}
  ${fact("Operation", facts.operationId ?? "No operation recorded")}
  ${fact("Next actions", facts.nextActions.join(", ") || "None")}
  ${fact("Trust", trust(target.assurance))}
