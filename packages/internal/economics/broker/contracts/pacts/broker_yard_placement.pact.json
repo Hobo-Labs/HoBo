@@ -1,28 +1,39 @@
 {
-	"consumer": { "name": "HoboCompositionRoot" },
-	"provider": { "name": "BrokerYardPlacement" },
+	"consumer": {
+		"name": "HoboCompositionRoot"
+	},
+	"provider": {
+		"name": "BrokerYardPlacement"
+	},
 	"interactions": [
 		{
 			"description": "resolve bindle deployment against existing ready yard",
+			"providerState": "the local yard is registered and ready",
 			"request": {
 				"method": "POST",
 				"path": "/v1/yard-placement/resolve",
 				"body": {
 					"schemaVersion": "hobo.bindle-deployment-request/v1",
-					"selectionMode": "compatible",
-					"bindleName": "shop"
+					"bindleName": "shop",
+					"yard": {
+						"selectionMode": "compatible",
+						"allowGenerationRequested": false
+					}
 				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
 					"outcome": "resolved",
-					"schemaVersion": "hobo.yard-placement-receipt/v1"
+					"receipt": {
+						"schemaVersion": "hobo.yard-placement-receipt/v1"
+					}
 				}
 			}
 		},
 		{
 			"description": "reject bindle provider selection on deployment request",
+			"providerState": "the local yard is registered and ready",
 			"request": {
 				"method": "POST",
 				"path": "/v1/yard-placement/resolve",
@@ -40,18 +51,28 @@
 		},
 		{
 			"description": "generation denied by default policy",
+			"providerState": "only an azure yard runtime is registered",
 			"request": {
 				"method": "POST",
-				"path": "/v1/yard-placement/generate",
+				"path": "/v1/yard-placement/resolve",
 				"body": {
-					"allowGenerationRequested": true,
-					"providerId": "azure"
+					"schemaVersion": "hobo.bindle-deployment-request/v1",
+					"yard": {
+						"selectionMode": "compatible-or-generate",
+						"allowGenerationRequested": true
+					}
 				}
 			},
 			"response": {
 				"status": 403,
 				"body": {
-					"code": "yard-generation-denied"
+					"outcome": "rejected",
+					"reasons": [
+						{
+							"plane": "policy",
+							"code": "yard-generation-denied"
+						}
+					]
 				}
 			}
 		},
@@ -61,18 +82,32 @@
 				"method": "POST",
 				"path": "/v1/yard-placement/fold",
 				"body": {
-					"events": [{ "type": "yard.Registered" }, { "type": "yard.Ready" }]
+					"events": [
+						{
+							"type": "yard.Registered"
+						},
+						{
+							"type": "yard.Ready"
+						}
+					]
 				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
-					"schemaVersion": "hobo.yard-inventory/v1"
+					"schemaVersion": "hobo.yard-inventory/v1",
+					"yards": [
+						{
+							"status": "ready"
+						}
+					]
 				}
 			}
 		}
 	],
 	"metadata": {
-		"pactSpecification": { "version": "3.0.0" }
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
 	}
 }
