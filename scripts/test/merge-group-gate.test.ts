@@ -1442,13 +1442,18 @@ describe("merge-group S0 gate set scope", () => {
 					"  *release-build-cli.mts*) exit ${PACK_EXIT:-0} ;;",
 					"  *build-plugin.mts*) exit ${BUNDLE_EXIT:-0} ;;",
 					"  *check-plugin.ts*) exit ${PLUGIN_EXIT:-0} ;;",
+					"  *repo-scan.mts*) exit ${SCAN_EXIT:-0} ;;",
 					`  *proven-tree.mts*) n=$(( $(cat ${JSON.stringify(count)} 2>/dev/null || echo 0) + 1 )); echo "$n" > ${JSON.stringify(count)}; if [ "$n" = 1 ]; then printf '%s\\n' "$PROVEN_OUT"; else printf '%s\\n' "$PROVEN_RECHECK"; fi ;;`,
 					`  *--main-gate*) cat >/dev/null; printf '%s\\n' "$SCOPE_OUT" ;;`,
 					"  *affected-lanes.mts*) cat >/dev/null; echo --filter=./packages/x ;;",
 					"esac",
 				].join("\n"),
 			);
-			stub(bin, "pnpm", `printf 'pnpm %s\\n' "$*" >> ${JSON.stringify(log)}`);
+			stub(
+				bin,
+				"pnpm",
+				`printf 'pnpm %s\\n' "$*" >> ${JSON.stringify(log)}; [ "$*" != "run lint:all" ] || exit "\${LINT_EXIT:-0}"`,
+			);
 			stub(bin, "mise", `printf 'mise %s\\n' "$*" >> ${JSON.stringify(log)}`);
 			stub(
 				bin,
@@ -1624,7 +1629,6 @@ describe("merge-group S0 gate set scope", () => {
 		assert.ok(build >= 0, calls.join("\n"));
 		assert.ok(check > build, calls.join("\n"));
 		assertPluginSequence(calls);
-		assert.equal(calls.includes("pnpm run lint:all"), false, calls.join("\n"));
 	}
 
 	it("keeps the checked-out group head for a repo-wide check", () => {
@@ -1686,6 +1690,55 @@ describe("merge-group S0 gate set scope", () => {
 			),
 			calls.join("\n"),
 		);
+	});
+
+	const treeChecks = [
+		{ call: "node --no-warnings scripts/ci/repo-scan.mts", exit: "SCAN_EXIT" },
+		{ call: "pnpm run lint:all", exit: "LINT_EXIT" },
+	];
+	const changedTreeRoutes = [
+		{ SCOPE_OUT: "repo-wide" },
+		{ SCOPE_OUT: "affected" },
+		{
+			SCOPE_OUT: "affected",
+			PROVEN_BASE: proven,
+			PROVEN_TREE: "b".repeat(40),
+			PROVEN_OUT: proven,
+			PROVEN_RECHECK: proven,
+		},
+		{ HOBO_CI_VERIFIED_IMPACT: "true" },
+	];
+
+	it("runs the whole-tree tests and lint on every changed merged tree and stops when one fails", () => {
+		for (const route of changedTreeRoutes) {
+			const calls = runGate(route);
+			for (const { call, exit } of treeChecks) {
+				assert.equal(calls.filter((entry) => entry === call).length, 1);
+				const failed = runGate({ ...route, [exit]: "1", EXPECTED_EXIT: "1" });
+				assert.equal(failed.at(-1), call);
+			}
+		}
+	});
+
+	it("detects a gate that skips a whole-tree check for a verified checkpoint", () => {
+		for (const { call } of treeChecks) {
+			const calls = runGate({ HOBO_CI_VERIFIED_IMPACT: "true" }, (source) => {
+				const mergeGroup = source.lastIndexOf(
+					'if [ "$EVENT_NAME" = "merge_group" ]; then',
+				);
+				return (
+					source.slice(0, mergeGroup) +
+					source
+						.slice(mergeGroup)
+						.replace(`\t${call}\n`, "")
+						.replace(
+							"\tlane_merge_group_plan\n",
+							`\t${call}\n\tlane_merge_group_plan\n`,
+						)
+				);
+			});
+			assert.ok(!calls.includes(call));
+		}
 	});
 
 	it("widens to the repo-wide check when the proven tree fails its recheck", () => {
