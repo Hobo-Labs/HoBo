@@ -1,7 +1,7 @@
 export function stagePromotion(
 	aggregateId: string,
 	deliveryRunId: string,
-	freightDigest: string,
+	buildDigest: string,
 	appliedRevision: string,
 ) {
 	const flowTarget = "target",
@@ -31,7 +31,7 @@ export function stagePromotion(
 			_tag: "RequestStagePromotion",
 			aggregateId,
 			deliveryRunId,
-			freightDigest,
+			buildDigest,
 			nowMs: 10,
 			upstreamQualifications: [],
 			manualApprovalExpiresAtMs: null,
