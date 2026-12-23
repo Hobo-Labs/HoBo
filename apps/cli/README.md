@@ -2113,3 +2113,5 @@ from `@hobo/secrets-claim-adapters/testing/stub-infisical`, both declared
 dependencies, never through a relative path into another package. The release
 build test takes its GitHub and npm fixtures from `@hobo/cloud-github/testing`
 and `@hobo/cloud-npm/testing`.
+
+The relay delivery test advances fake timers past the wait budget, and the CD telemetry tests check both that a configured endpoint receives metrics and that nothing is sent without one.
