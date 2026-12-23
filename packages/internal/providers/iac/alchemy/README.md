@@ -892,9 +892,11 @@ Import the onboarding model from `@hobo/iac-alchemy/domain/identity`. `AuthWorks
 
 Every `ConfigureBetterAuthIssuer` and `RotateSigningKey` starts its own bootstrap
 run, so a ready workspace returns to `Ready` with the new settings and a
-suspended one recovers when it is configured again. A run finishes the workspace
-only while the settings it was started with are still current; a run that a later
-change replaced is refused with `BootstrapSuperseded`.
+suspended one recovers when it is configured again. A run can finish the workspace
+only while the change that started it is the latest one; otherwise it is refused
+with `BootstrapSuperseded`. A replaced run may still call `bootstrapIssuer` before
+it is refused, so that call must be safe to repeat and must not switch a live
+issuer to the settings it is given.
 
 `AuthSession` records expiry and revocation and checks the signing-key fingerprint before another box can resume a session. `CurrentAuthActor` and `AuthSessionMiddleware` enforce owner isolation.
 `SessionRevocationPolicy` ends a revoked session at the issuer through

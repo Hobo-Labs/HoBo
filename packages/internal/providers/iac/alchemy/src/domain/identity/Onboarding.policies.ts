@@ -18,6 +18,7 @@ import {
 	bootstrapRunId,
 } from "./BootstrapAuthWorkspace.saga.js";
 import { BetterAuthIssuerPort } from "./ExternalSystems.js";
+import { ConfigurationVersion } from "./ids.js";
 
 export class StartBootstrapPolicy extends Domain.Policy(
 	"StartBootstrapPolicy",
@@ -32,8 +33,10 @@ export const StartBootstrapPolicyLive = StartBootstrapPolicy.toLayer(
 		const bootstrap = yield* BootstrapAuthWorkspace;
 
 		return Effect.fn(function* ({ source, event, envelope }) {
-			yield* bootstrap.start(bootstrapRunId(source.id, envelope.seq), {
+			const configurationVersion = ConfigurationVersion.make(envelope.seq);
+			yield* bootstrap.start(bootstrapRunId(source.id, configurationVersion), {
 				workspaceId: source.id,
+				configurationVersion,
 				profileName: event.profileName,
 				stage: event.stage,
 				vaultProvider: event.vaultProvider,

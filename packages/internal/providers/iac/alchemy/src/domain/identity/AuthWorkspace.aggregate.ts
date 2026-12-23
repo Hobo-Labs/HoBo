@@ -12,6 +12,7 @@ import {
 	AuthBasePath,
 	BetterAuthStorageKind,
 	BoxId,
+	ConfigurationVersion,
 	IssuerOrigin,
 	NonEmptyReason,
 	OwnerKeyLocator,
@@ -69,13 +70,6 @@ export class BoxAlreadyAuthorized extends Domain.Rejection(
 export class BootstrapSuperseded extends Domain.Rejection(
 	"BootstrapSuperseded",
 ) {}
-
-const BootstrapTarget = Schema.Struct({
-	signingKeyLocator: OwnerKeyLocator,
-	issuerOrigin: IssuerOrigin,
-	basePath: AuthBasePath,
-	storageKind: BetterAuthStorageKind,
-});
 
 export class OnboardingStarted extends Domain.Event("OnboardingStarted", {
 	ownerPrincipalId: PrincipalId,
@@ -165,7 +159,7 @@ export class CompleteIssuerBootstrap extends Domain.Command(
 	{
 		input: {
 			aggregateId: WorkspaceAuthId,
-			issuer: BootstrapTarget,
+			configurationVersion: ConfigurationVersion,
 			signingKeyFingerprint: SigningKeyFingerprint,
 			reusableAcrossBoxes: Schema.Boolean,
 		},
@@ -177,7 +171,7 @@ export class CompleteIssuerBootstrap extends Domain.Command(
 export class FailIssuerBootstrap extends Domain.Command("FailIssuerBootstrap", {
 	input: {
 		aggregateId: WorkspaceAuthId,
-		issuer: BootstrapTarget,
+		configurationVersion: ConfigurationVersion,
 		reason: NonEmptyReason,
 	},
 	events: [IssuerBootstrapFailedEvent],
@@ -331,7 +325,7 @@ export class AuthWorkspace extends Domain.Aggregate(
 					}),
 				];
 			}),
-			CompleteIssuerBootstrap: (state, cmd) => {
+			CompleteIssuerBootstrap: (state, cmd, ctx) => {
 				if (state._tag !== "ProvisioningIssuer") {
 					return new WorkspaceNotProvisioning({
 						phase:
@@ -344,12 +338,7 @@ export class AuthWorkspace extends Domain.Aggregate(
 										: "suspended",
 					});
 				}
-				if (
-					cmd.issuer.signingKeyLocator !== state.signingKeyLocator ||
-					cmd.issuer.issuerOrigin !== state.issuerOrigin ||
-					cmd.issuer.basePath !== state.basePath ||
-					cmd.issuer.storageKind !== state.storageKind
-				) {
+				if (ctx.version !== cmd.configurationVersion) {
 					return new BootstrapSuperseded();
 				}
 				return [
@@ -359,7 +348,7 @@ export class AuthWorkspace extends Domain.Aggregate(
 					}),
 				];
 			},
-			FailIssuerBootstrap: (state, cmd) => {
+			FailIssuerBootstrap: (state, cmd, ctx) => {
 				if (state._tag !== "ProvisioningIssuer") {
 					return new WorkspaceNotProvisioning({
 						phase:
@@ -372,12 +361,7 @@ export class AuthWorkspace extends Domain.Aggregate(
 										: "suspended",
 					});
 				}
-				if (
-					cmd.issuer.signingKeyLocator !== state.signingKeyLocator ||
-					cmd.issuer.issuerOrigin !== state.issuerOrigin ||
-					cmd.issuer.basePath !== state.basePath ||
-					cmd.issuer.storageKind !== state.storageKind
-				) {
+				if (ctx.version !== cmd.configurationVersion) {
 					return new BootstrapSuperseded();
 				}
 				return [new IssuerBootstrapFailedEvent({ reason: cmd.reason })];

@@ -20,6 +20,7 @@ import {
 	AlchemyStageName,
 	AuthBasePath,
 	BetterAuthStorageKind,
+	ConfigurationVersion,
 	IssuerOrigin,
 	NonEmptyReason,
 	OwnerKeyLocator,
@@ -27,6 +28,8 @@ import {
 	VaultProviderKind,
 	WorkspaceAuthId,
 } from "./ids.js";
+
+const FIRST_CONFIGURATION = ConfigurationVersion.make(2);
 
 const BootstrapOutcomeRefused = Schema.Union([
 	WorkspaceNotProvisioning,
@@ -54,9 +57,11 @@ export type BootstrapRunId = typeof BootstrapRunId.Type;
 
 export const bootstrapRunId = (
 	workspaceId: WorkspaceAuthId,
-	sequence: number,
+	configurationVersion: ConfigurationVersion,
 ): BootstrapRunId =>
-	BootstrapRunId.make(`${String(sequence).padStart(16, "0")}/${workspaceId}`);
+	BootstrapRunId.make(
+		`${String(configurationVersion).padStart(16, "0")}/${workspaceId}`,
+	);
 
 export class BootstrapAuthWorkspace extends Domain.Saga(
 	"BootstrapAuthWorkspace",
@@ -64,6 +69,7 @@ export class BootstrapAuthWorkspace extends Domain.Saga(
 		key: BootstrapRunId,
 		input: {
 			workspaceId: Schema.optional(WorkspaceAuthId),
+			configurationVersion: Schema.optional(ConfigurationVersion),
 			profileName: AlchemyProfileName,
 			stage: AlchemyStageName,
 			vaultProvider: VaultProviderKind,
@@ -89,6 +95,7 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 		return Effect.fn(function* ({
 			key,
 			workspaceId = WorkspaceAuthId.make(key),
+			configurationVersion = FIRST_CONFIGURATION,
 			profileName,
 			stage,
 			vaultProvider,
@@ -97,7 +104,6 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 			basePath,
 			storageKind,
 		}) {
-			const target = { signingKeyLocator, issuerOrigin, basePath, storageKind };
 			const verified = yield* Activity.make({
 				name: "verify-vault-key-locator",
 				success: VaultVerificationResultSchema,
@@ -119,7 +125,7 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 						.send(
 							new FailIssuerBootstrap({
 								aggregateId: workspaceId,
-								issuer: target,
+								configurationVersion,
 								reason: NonEmptyReason.make(
 									`vault-denied:${verified.failure.reason}`,
 								),
@@ -187,7 +193,7 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 						.send(
 							new FailIssuerBootstrap({
 								aggregateId: workspaceId,
-								issuer: target,
+								configurationVersion,
 								reason,
 							}),
 						)
@@ -203,7 +209,7 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 					.send(
 						new CompleteIssuerBootstrap({
 							aggregateId: workspaceId,
-							issuer: target,
+							configurationVersion,
 							signingKeyFingerprint: bootstrapped.success.signingKeyFingerprint,
 							reusableAcrossBoxes: verified.success.reusableAcrossBoxes,
 						}),

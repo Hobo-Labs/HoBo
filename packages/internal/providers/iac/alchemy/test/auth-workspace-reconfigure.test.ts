@@ -61,7 +61,7 @@ function openWorkspace() {
 	dirs.push(dir);
 	const path = join(dir, "domain.sqlite");
 	const bootstrapped: Issuer[] = [];
-	const held = new Map<string, Promise<void>>();
+	const held = new Map<number, Promise<void>>();
 	let failure: string | undefined;
 
 	const vault = OwnerVaultPort.toLayer(
@@ -91,9 +91,10 @@ function openWorkspace() {
 					);
 				}
 				bootstrapped.push({ issuerOrigin, basePath, storageKind });
-				return Effect.promise(
-					() => held.get(storageKind) ?? Promise.resolve(),
-				).pipe(Effect.as({ migrationsApplied: true, signingKeyFingerprint }));
+				const settled = held.get(bootstrapped.length) ?? Promise.resolve();
+				return Effect.promise(() => settled).pipe(
+					Effect.as({ migrationsApplied: true, signingKeyFingerprint }),
+				);
 			},
 			verifySessionHandle: () =>
 				Effect.succeed({ active: true, principalId: OWNER }),
@@ -226,47 +227,53 @@ describe("reconfiguring an auth workspace", () => {
 		expect(await workspace.configure(INITIAL)).toMatchObject({ _tag: "Ready" });
 	});
 
-	it("does not let a superseded bootstrap finish a newer one", async () => {
-		const workspace = openWorkspace();
-		await workspace.begin();
-		let releaseOlder = () => {};
-		let releaseNewer = () => {};
-		workspace.held.set(
-			"sqlite-local",
-			new Promise((resolve) => {
-				releaseOlder = resolve;
-			}),
-		);
-		workspace.held.set(
-			"secondary-sqlite",
-			new Promise((resolve) => {
-				releaseNewer = resolve;
-			}),
-		);
-		const older: Issuer = { ...INITIAL, storageKind: "sqlite-local" };
-		const newer: Issuer = { ...INITIAL, storageKind: "secondary-sqlite" };
-		let afterOlder: string | undefined;
-		const view = await workspace.run((client) =>
-			Effect.gen(function* () {
-				yield* configure(client, older);
-				yield* configure(client, newer);
-				while (workspace.bootstrapped.length < 3) {
-					yield* Effect.sleep("5 millis");
-				}
-				releaseOlder();
-				yield* Effect.sleep("200 millis");
-				afterOlder = (yield* client.WorkspaceOnboardingView.get(WORKSPACE))
-					?._tag;
-				releaseNewer();
-			}),
-		);
-		expect(afterOlder).toBe("ProvisioningIssuer");
-		expect(view).toMatchObject({ _tag: "Ready", ...newer });
-	});
+	it.each<[string, BetterAuthStorageKind]>([
+		["other", "sqlite-local"],
+		["the same", "secondary-sqlite"],
+	])(
+		"does not let a superseded bootstrap with %s settings finish a newer one",
+		async (_, storageKind) => {
+			const workspace = openWorkspace();
+			await workspace.begin();
+			let releaseOlder = () => {};
+			let releaseNewer = () => {};
+			workspace.held.set(
+				2,
+				new Promise((resolve) => {
+					releaseOlder = resolve;
+				}),
+			);
+			workspace.held.set(
+				3,
+				new Promise((resolve) => {
+					releaseNewer = resolve;
+				}),
+			);
+			const older: Issuer = { ...INITIAL, storageKind };
+			const newer: Issuer = { ...INITIAL, storageKind: "secondary-sqlite" };
+			let afterOlder: string | undefined;
+			const view = await workspace.run((client) =>
+				Effect.gen(function* () {
+					yield* configure(client, older);
+					yield* configure(client, newer);
+					while (workspace.bootstrapped.length < 3) {
+						yield* Effect.sleep("5 millis");
+					}
+					releaseOlder();
+					yield* Effect.sleep("200 millis");
+					afterOlder = (yield* client.WorkspaceOnboardingView.get(WORKSPACE))
+						?._tag;
+					releaseNewer();
+				}),
+			);
+			expect(afterOlder).toBe("ProvisioningIssuer");
+			expect(view).toMatchObject({ _tag: "Ready", ...newer });
+		},
+	);
 
 	it("resumes a bootstrap that an earlier version stored under the workspace id", async () => {
 		const workspace = openWorkspace();
-		workspace.held.set("sqlite-shared", new Promise(() => {}));
+		workspace.held.set(1, new Promise(() => {}));
 		expect(await workspace.begin()).toMatchObject({
 			_tag: "ProvisioningIssuer",
 		});
