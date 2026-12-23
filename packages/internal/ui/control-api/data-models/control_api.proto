@@ -33,7 +33,6 @@ message CdReason {
 
 message CdReadEnvelope {
   bool ok = 1;
-  // JSON-encoded view (pipeline graph, Freight timeline, …) when ok.
   string json_value = 2;
   repeated CdReason reasons = 3;
 }
@@ -50,10 +49,9 @@ message CdStreamFrame {
   string json_data = 5;
 }
 
-// The current Freight of one Camp in a pipeline node.
 message CdCampCurrent {
   string camp_id = 1;
-  string freight_id = 2;
+  string build_id = 2;
   string set_id = 3;
 }
 
@@ -64,9 +62,8 @@ message CdPipelineNodeView {
   string placement = 4;
   string decision_id = 5;
   repeated string qualified_camp_ids = 6;
-  string qualified_freight_id = 7;
+  string qualified_build_id = 7;
   repeated CdCampCurrent camps = 8;
-  // JSON-encoded hobo.cd.v1.FreightAvailabilityRecord list.
   string json_available = 9;
 }
 
