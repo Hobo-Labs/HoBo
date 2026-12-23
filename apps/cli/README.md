@@ -1132,7 +1132,11 @@ named on one `hobo:` line. A relaunched process that still holds another provide
 refused with `OPENSESAME_CREDENTIALS_BESIDE_SURROGATE`, which names the variables and
 never their values. `HOBO_PULUMI_LIVE=1` is refused there too
 (`OPENSESAME_LANE_NOT_BROKERED`): the live Pulumi engine authenticates with credentials
-found outside OpenSesame, which only brokers Vercel's token.
+found outside OpenSesame. The surrogate a proxied run holds stands for Vercel's token
+only. OpenSesame can also mint AWS STS sessions through
+`createOpenSesameAwsCredentialResolver` (`@hobo/secrets-opensesame`), which `hobo` does
+not select yet; `test/opensesame-aws-sts.test.ts` signs an AWS request with one, using
+a fake helper and the DynamoDB pact.
 
 Related execution paths:
 
