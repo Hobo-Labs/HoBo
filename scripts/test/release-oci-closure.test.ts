@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -15,24 +16,10 @@ import { releaseOciTurboBuildArgs } from "../release/stage-release-oci-app.mts";
 
 test("a deeply shallow release checkout never fetches or broadens the deployable build", () => {
 	const temp = mkdtempSync(join(tmpdir(), "hobo-release-closure-"));
-	const gitEnv: NodeJS.ProcessEnv = { ...process.env };
-	for (const name of [
-		"GIT_DIR",
-		"GIT_WORK_TREE",
-		"GIT_INDEX_FILE",
-		"GIT_COMMON_DIR",
-		"GIT_OBJECT_DIRECTORY",
-		"GIT_ALTERNATE_OBJECT_DIRECTORIES",
-		"GIT_NAMESPACE",
-		"GIT_PREFIX",
-		"GIT_QUARANTINE_PATH",
-	])
-		delete gitEnv[name];
 	const git = (cwd: string, ...args: string[]): string => {
 		const result = spawnSync("git", args, {
 			cwd,
 			encoding: "utf8",
-			env: gitEnv,
 		});
 		assert.equal(result.status, 0, result.stderr);
 		return result.stdout.trim();
