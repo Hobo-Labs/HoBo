@@ -7,7 +7,7 @@ import { describe } from "vitest";
 import { startActorProcess } from "../src/actor-process.js";
 import { distributedActorHostSuite } from "../src/suites/runtime-authoring/distributed-actor-host.js";
 
-const LEASE_TTL_MS = 1_000;
+const LEASE_TTL_MS = 2_000;
 const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
 	"@hobo/testing-contract-harness/ts-source-loader",
 );

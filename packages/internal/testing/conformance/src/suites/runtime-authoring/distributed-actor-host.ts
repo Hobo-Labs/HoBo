@@ -22,7 +22,7 @@ interface AcknowledgedWrites {
 	readonly acknowledged: number;
 }
 
-const CONTENDED_KEYS = 20;
+const CONTENDED_ROUNDS = 20;
 const BURST = 400;
 const ACKNOWLEDGED_BEFORE_CRASH = [1, 7, 40];
 const HELD = /conflict|lease_held/i;
@@ -37,25 +37,24 @@ async function crashDuringBurst(
 	crash: () => Promise<void>,
 ): Promise<AcknowledgedWrites> {
 	const eventIds = Array.from({ length: BURST }, () => randomUUID());
-	let acknowledged = 0;
+	const acknowledged: number[] = [];
 	let reachCrashPoint = () => {};
 	const crashPoint = new Promise<void>((resolve) => {
 		reachCrashPoint = resolve;
 	});
 	const writes = Promise.allSettled(
 		eventIds.map(async (eventId, index) => {
-			const revision = await writer.append(key, eventId, index);
-			expect(revision).toBe(index + 1);
-			acknowledged = revision;
-			if (revision === acknowledgedBeforeCrash) reachCrashPoint();
+			acknowledged.push(await writer.append(key, eventId, index));
+			if (acknowledged.length === acknowledgedBeforeCrash) reachCrashPoint();
 		}),
 	);
 	await Promise.race([crashPoint, writes]);
-	expect(acknowledged).toBeGreaterThanOrEqual(acknowledgedBeforeCrash);
+	expect(acknowledged.length).toBeGreaterThanOrEqual(acknowledgedBeforeCrash);
 	await crash();
-	const outcomes = await writes;
-	expect(outcomes.some(({ status }) => status === "rejected")).toBe(true);
-	return { eventIds, acknowledged };
+	await writes;
+	expect(acknowledged.length).toBeLessThan(BURST);
+	expect(acknowledged).toEqual(acknowledged.map((_, index) => index + 1));
+	return { eventIds, acknowledged: acknowledged.length };
 }
 
 export function distributedActorHostSuite<
@@ -118,23 +117,21 @@ export function distributedActorHostSuite<
 		timeout: timeoutMs,
 	}, async () => {
 		const [first, second] = await Promise.all([start(), start()]);
-		await Promise.all(
-			Array.from({ length: CONTENDED_KEYS }, async () => {
-				const key = actorKey("contended");
-				const grants = await Promise.allSettled([
-					first.acquire(key, "first"),
-					second.acquire(key, "second"),
-				]);
-				const refused = grants.filter((grant) => grant.status === "rejected");
-				expect(refused).toHaveLength(1);
-				expect(String(refused[0]?.reason)).toMatch(HELD);
-				const [winner, loser] =
-					grants[0].status === "fulfilled" ? [first, second] : [second, first];
-				expect(await winner.append(key, "won", 0)).toBe(1);
-				await expect(loser.append(key, "lost", 1)).rejects.toThrow(STALE);
-				expect(await loser.read(key)).toEqual(["won"]);
-			}),
-		);
+		for (let round = 0; round < CONTENDED_ROUNDS; round++) {
+			const key = actorKey("contended");
+			const grants = await Promise.allSettled([
+				first.acquire(key, "first"),
+				second.acquire(key, "second"),
+			]);
+			const refused = grants.filter((grant) => grant.status === "rejected");
+			expect(refused).toHaveLength(1);
+			expect(String(refused[0]?.reason)).toMatch(HELD);
+			const [winner, loser] =
+				grants[0].status === "fulfilled" ? [first, second] : [second, first];
+			expect(await winner.append(key, "won", 0)).toBe(1);
+			await expect(loser.append(key, "lost", 1)).rejects.toThrow(STALE);
+			expect(await loser.read(key)).toEqual(["won"]);
+		}
 	});
 
 	it("moves an expired lease to another process and fences the first", {

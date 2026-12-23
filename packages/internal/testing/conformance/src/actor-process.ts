@@ -1,5 +1,4 @@
 import { type ChildProcess, fork } from "node:child_process";
-import { once } from "node:events";
 
 export interface ActorProcessDriver {
 	acquire(key: string, holderId: string): Promise<bigint>;
@@ -101,9 +100,11 @@ export async function startActorProcess(
 			log = (log + String(chunk)).slice(-LOG_LIMIT);
 		});
 	const pending = new Map<number, PendingCall>();
-	const exited = once(child, "exit");
+	const exited = new Promise<void>((resolve) => {
+		child.once("exit", () => resolve());
+	});
 	await new Promise<void>((resolve, reject) => {
-		child.once("error", reject);
+		child.on("error", reject);
 		child.once("exit", () => {
 			const error = new Error(`actor process ${child.pid} exited\n${log}`);
 			reject(error);
@@ -126,7 +127,7 @@ export async function startActorProcess(
 
 function actorProcess(
 	child: ChildProcess,
-	exited: Promise<readonly (number | string | null)[]>,
+	exited: Promise<void>,
 	pending: Map<number, PendingCall>,
 ): ActorProcess {
 	let sequence = 0;
