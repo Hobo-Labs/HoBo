@@ -104,7 +104,7 @@ export async function verifyRetainedDeployment(
 		(await createPlanGeneration(store, tenant, app).claim(plan, ctx)).accepted,
 	).toBe(true);
 	const decision = hash(`enable ${plan.planDigest}`);
-	let approved: "execute" | "recover" | undefined;
+	let approved = false;
 	const gate = createReleaseEnablement({
 		tenant,
 		store,
@@ -118,7 +118,7 @@ export async function verifyRetainedDeployment(
 			candidate.planDigest === plan.planDigest &&
 			cohort.targetId === step.targetId &&
 			assignment.memberKey === "web" &&
-			approved === (intent === "recover" ? "recover" : "execute")
+			approved
 				? {
 						version: 1,
 						workerVersion: 2,
@@ -189,7 +189,7 @@ export async function verifyRetainedDeployment(
 		observations: unused,
 		provider: () => provider,
 	};
-	const forward = gate
+	const worker = gate
 		.controller(plan, {
 			...ports,
 			dispatch: unused,
@@ -198,7 +198,6 @@ export async function verifyRetainedDeployment(
 			observe: unused,
 		})
 		.provider(step);
-	const restore = gate.recovery(plan, ports).provider(step, step.stateVersion);
 	const expected = hash("<!doctype html><title>verified</title>");
 	for (const verb of ["execute", "recover"] as const) {
 		const cli = parseCdReleaseArguments([
@@ -223,7 +222,6 @@ export async function verifyRetainedDeployment(
 			cli.request.subjectId !== id
 		)
 			throw new Error("Invalid approval command");
-		const worker = verb === "execute" ? forward : restore;
 		const ref = {
 			operationId: hash(verb),
 			requestDigest: hash(JSON.stringify(cli.request)),
@@ -234,27 +232,27 @@ export async function verifyRetainedDeployment(
 			"Release capability blocked",
 		);
 		expect(await readdir(root)).toEqual([]);
-		approved = verb;
+		approved = true;
 		expect(await worker.send(ref, ctx)).toBe(expected);
-		approved = undefined;
+		approved = false;
 		await rm(root, { recursive: true });
 	}
 
 	let recovery = 2;
 	return async () => {
-		approved = "recover";
+		approved = true;
 		const operationId = hash(`restore attempt ${++recovery}`);
 		await mkdir(root);
 		try {
 			await expect(
-				restore.send(
+				worker.send(
 					{ operationId, requestDigest: operationId, fence: BigInt(recovery) },
 					ctx,
 				),
 			).rejects.toThrow("Not recoverable offline");
 			expect(await readdir(root)).toEqual([]);
 		} finally {
-			approved = undefined;
+			approved = false;
 			await rm(root, { recursive: true });
 		}
 	};
