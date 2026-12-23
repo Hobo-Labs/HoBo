@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { Pool } from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -9,9 +10,11 @@ import {
 const NOW = "2026-12-23T12:00:00.000Z";
 const URL = process.env.HOBO_TEST_POSTGRES_URL;
 const pools: Pool[] = [];
+const proxies: Array<() => void> = [];
 
 afterEach(async () => {
 	await Promise.all(pools.splice(0).map((pool) => pool.end()));
+	for (const close of proxies.splice(0)) close();
 });
 
 function openPool(connectionString = URL): Pool {
@@ -25,6 +28,61 @@ function openAuthority(now = NOW): TenantQuotaAuthority {
 		pool: openPool(),
 		now: () => now,
 	});
+}
+
+async function openInterceptedPool(
+	statement: string,
+	intercept: (connection: { drop(): void; resume(): void }) => void,
+): Promise<Pool> {
+	const target = new globalThis.URL(URL ?? "");
+	const upstreamPort = Number(target.port || 5432);
+	const upstreamHost = target.hostname;
+	const sockets: Socket[] = [];
+	const server = createServer((client) => {
+		const upstream = connect(upstreamPort, upstreamHost);
+		sockets.push(client, upstream);
+		let intercepted = false;
+		const drop = () => {
+			client.destroy();
+			upstream.destroy();
+		};
+		for (const socket of [client, upstream]) {
+			socket.on("error", () => undefined);
+			socket.on("close", () => {
+				if (!intercepted) drop();
+			});
+		}
+		upstream.pipe(client);
+		client.on("data", (data) => {
+			if (!data.includes(statement)) {
+				upstream.write(data);
+				return;
+			}
+			intercepted = true;
+			client.pause();
+			intercept({
+				drop,
+				resume() {
+					intercepted = false;
+					upstream.write(data);
+					client.resume();
+				},
+			});
+		});
+	});
+	await new Promise<void>((resolve) =>
+		server.listen(0, "127.0.0.1", () => resolve()),
+	);
+	proxies.push(() => {
+		for (const socket of sockets) socket.destroy();
+		server.close();
+	});
+	const { port } = server.address() as AddressInfo;
+	target.hostname = "127.0.0.1";
+	target.port = String(port);
+	const pool = openPool(target.href);
+	pool.on("error", () => undefined);
+	return pool;
 }
 
 function deployments(tenantId: string, claimKey: string, units = 1) {
@@ -203,6 +261,132 @@ describe.skipIf(!URL)("tenant quotas on PostgreSQL", () => {
 		expect(await reopened.readUsage(tenantId)).toMatchObject({
 			closedAt: NOW,
 			resources: [{ usedUnits: 0 }],
+		});
+	});
+
+	it("denies claims that race the tenant's first limit", async () => {
+		const tenantId = randomUUID();
+		const operator = openAuthority();
+		await operator.initialize();
+		const waiting: Array<() => void> = [];
+		const bothWaiting = Promise.withResolvers<void>();
+		const racing = createPostgresTenantQuotaAuthority({
+			pool: await openInterceptedPool("AND claim_key=$2", ({ resume }) => {
+				waiting.push(resume);
+				if (waiting.length === 2) bothWaiting.resolve();
+			}),
+			now: () => NOW,
+		});
+		const claims = Promise.allSettled([
+			racing.claim(deployments(tenantId, "a")),
+			racing.claim(deployments(tenantId, "b")),
+		]);
+		await Promise.race([bothWaiting.promise, claims]);
+		await operator.setLimit(limit(tenantId, 1));
+		for (const resume of waiting) resume();
+		for (const result of await claims)
+			expect(result).toMatchObject({
+				status: "rejected",
+				reason: { code: "no-limit" },
+			});
+		expect(await usedDeployments(operator, tenantId)).toBe(0);
+	});
+
+	it("survives a dropped connection and accepts the retried claim", async () => {
+		const tenantId = randomUUID();
+		await openAuthority().setLimit(limit(tenantId, 1));
+		let drops = 0;
+		const authority = createPostgresTenantQuotaAuthority({
+			pool: await openInterceptedPool("SUM(units)", ({ drop, resume }) => {
+				drops += 1;
+				if (drops === 1) drop();
+				else resume();
+			}),
+			now: () => NOW,
+		});
+		await expect(
+			authority.claim(deployments(tenantId, "app")),
+		).rejects.toMatchObject({ code: "unavailable" });
+		expect(await authority.claim(deployments(tenantId, "app"))).toMatchObject({
+			kind: "claimed",
+		});
+	});
+
+	it("starts another authority without waiting for an open claim", async () => {
+		const [busy, other] = [randomUUID(), randomUUID()];
+		const operator = openAuthority();
+		await operator.setLimit(limit(busy, 1));
+		await operator.setLimit(limit(other, 1));
+		const writer = await openPool().connect();
+		try {
+			await writer.query("BEGIN");
+			await writer.query(
+				"INSERT INTO hobo_tenant_quota_claims(tenant_id,claim_key,kind,units,claimed_at) VALUES($1,'open','deployments',1,$2)",
+				[busy, NOW],
+			);
+			const starting = createPostgresTenantQuotaAuthority({
+				pool: openPool(),
+				now: () => NOW,
+				lockTimeoutMs: 500,
+			});
+			expect(await starting.claim(deployments(other, "app"))).toMatchObject({
+				kind: "claimed",
+			});
+		} finally {
+			await writer.query("ROLLBACK");
+			writer.release();
+		}
+	});
+
+	it("serves a role that cannot create tables", async () => {
+		const tenantId = randomUUID();
+		const role = `quota_${tenantId.replaceAll("-", "")}`;
+		await openAuthority().setLimit(limit(tenantId, 1));
+		const admin = openPool();
+		await admin.query(`CREATE ROLE ${role}`);
+		try {
+			await admin.query(
+				`GRANT SELECT,INSERT,UPDATE ON hobo_tenant_quota_tenants,hobo_tenant_quota_limits,hobo_tenant_quota_claims TO ${role}`,
+			);
+			const restricted = new Pool({
+				connectionString: URL,
+				options: `-c role=${role}`,
+			});
+			pools.push(restricted);
+			const authority = createPostgresTenantQuotaAuthority({
+				pool: restricted,
+				now: () => NOW,
+			});
+			expect(
+				(await restricted.query("SELECT current_user AS role")).rows,
+			).toEqual([{ role }]);
+			await authority.claim(deployments(tenantId, "app"));
+			await authority.release({ tenantId, claimKey: "app" });
+			expect((await authority.closeTenant(tenantId)).kind).toBe("closed");
+		} finally {
+			await admin.query(`DROP OWNED BY ${role}`);
+			await admin.query(`DROP ROLE ${role}`);
+		}
+	});
+
+	it("frees the tenant when a host freezes while holding its lock", async () => {
+		const tenantId = randomUUID();
+		const healthy = createPostgresTenantQuotaAuthority({
+			pool: openPool(),
+			now: () => NOW,
+			lockTimeoutMs: 2000,
+		});
+		await healthy.setLimit(limit(tenantId, 1));
+		const frozen = createPostgresTenantQuotaAuthority({
+			pool: await openInterceptedPool("SUM(units)", () => undefined),
+			now: () => NOW,
+			transactionTimeoutMs: 250,
+		});
+		await expect(
+			frozen.claim(deployments(tenantId, "frozen")),
+		).rejects.toMatchObject({ code: "unavailable" });
+		expect(await healthy.claim(deployments(tenantId, "app"))).toMatchObject({
+			kind: "claimed",
 		});
 	});
 

@@ -24,6 +24,13 @@ const SCHEMA_STATEMENTS = [
 	"CREATE INDEX IF NOT EXISTS hobo_tenant_quota_held ON hobo_tenant_quota_claims (tenant_id, kind) INCLUDE (units) WHERE released_at IS NULL",
 ];
 
+const SCHEMA_RELATIONS = [
+	"hobo_tenant_quota_tenants",
+	"hobo_tenant_quota_limits",
+	"hobo_tenant_quota_claims",
+	"hobo_tenant_quota_held",
+];
+
 interface ClaimRow {
 	claim_key: string;
 	kind: string;
@@ -80,6 +87,21 @@ async function withDeadline<T>(
 	}
 }
 
+function deferConnectionErrorToQuery(): void {}
+
+function releaseClient(client: PoolClient, reusable: boolean): void {
+	client.release(!reusable);
+	if (reusable) client.off("error", deferConnectionErrorToQuery);
+}
+
+async function schemaExists(client: PoolClient): Promise<boolean> {
+	const result = await client.query<{ present: boolean }>(
+		"SELECT bool_and(to_regclass(name) IS NOT NULL) AS present FROM unnest($1::text[]) AS name",
+		[SCHEMA_RELATIONS],
+	);
+	return result.rows[0]?.present === true;
+}
+
 export function createPostgresTenantQuotaAuthority(options: {
 	readonly pool: Pool;
 	readonly now?: () => string;
@@ -95,10 +117,16 @@ export function createPostgresTenantQuotaAuthority(options: {
 	const statementTimeoutMs = timeout(options.statementTimeoutMs ?? 15000);
 	const transactionTimeoutMs = timeout(options.transactionTimeoutMs ?? 30000);
 
+	const idleTransactionTimeoutMs = Math.min(
+		lockTimeoutMs,
+		transactionTimeoutMs,
+	);
+
 	async function acquire(): Promise<PoolClient> {
 		let abandoned = false;
 		const pending = pool.connect().then((client) => {
-			if (abandoned) client.release();
+			client.on("error", deferConnectionErrorToQuery);
+			if (abandoned) releaseClient(client, true);
 			return client;
 		});
 		try {
@@ -119,8 +147,12 @@ export function createPostgresTenantQuotaAuthority(options: {
 	): Promise<T> {
 		await client.query("BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE");
 		await client.query(
-			"SELECT set_config('lock_timeout',$1,true),set_config('statement_timeout',$2,true)",
-			[`${lockTimeoutMs}ms`, `${statementTimeoutMs}ms`],
+			"SELECT set_config('lock_timeout',$1,true),set_config('statement_timeout',$2,true),set_config('idle_in_transaction_session_timeout',$3,true)",
+			[
+				`${lockTimeoutMs}ms`,
+				`${statementTimeoutMs}ms`,
+				`${idleTransactionTimeoutMs}ms`,
+			],
 		);
 		try {
 			const result = await operation(client);
@@ -156,16 +188,18 @@ export function createPostgresTenantQuotaAuthority(options: {
 				error instanceof Error ? error : new Error(String(error)),
 			);
 		} finally {
-			client?.release(!reusable);
+			if (client) releaseClient(client, reusable);
 		}
 	}
 
 	let initializing: Promise<void> | undefined;
 	async function initialize(): Promise<void> {
 		initializing ??= transaction(async (client) => {
+			if (await schemaExists(client)) return;
 			await client.query(
 				"SELECT pg_advisory_xact_lock(hashtext('hobo-tenant-quota-schema-v1'))",
 			);
+			if (await schemaExists(client)) return;
 			for (const statement of SCHEMA_STATEMENTS) await client.query(statement);
 		});
 		try {
@@ -279,7 +313,12 @@ export function createPostgresTenantQuotaAuthority(options: {
 			await initialize();
 			return transaction(async (client) => {
 				const tenant = await lockTenant(client, request.tenantId);
-				if (tenant && tenant.closed_at !== null)
+				if (!tenant)
+					throw new TenantQuotaDeniedError(
+						"no-limit",
+						"tenant has no quota for this resource kind",
+					);
+				if (tenant.closed_at !== null)
 					throw new TenantQuotaDeniedError(
 						"tenant-closed",
 						"tenant quota is closed",
@@ -342,12 +381,10 @@ export function createPostgresTenantQuotaAuthority(options: {
 			const reference = accepted(checkTenantQuotaClaimReference(input));
 			await initialize();
 			return transaction(async (client) => {
-				await lockTenant(client, reference.tenantId);
-				const previous = await findClaim(
-					client,
-					reference.tenantId,
-					reference.claimKey,
-				);
+				const tenant = await lockTenant(client, reference.tenantId);
+				const previous = tenant
+					? await findClaim(client, reference.tenantId, reference.claimKey)
+					: undefined;
 				if (!previous)
 					throw new TenantQuotaDeniedError(
 						"claim-unknown",

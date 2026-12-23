@@ -1841,7 +1841,8 @@ quota, which fixes its limits and counts one placement scope.
 | `closeTenant(tenantId)` | Permanently refuses later claims and limit changes with `tenant-closed`, including replays of claims still held. Releases still work. Closing an unknown tenant records it as closed. |
 
 A tenant without a limit for a kind gets `no-limit`; nothing is unlimited by
-default. A limit below present usage keeps the held claims and refuses new ones
+default. That includes a claim that arrives while the first limit is being set.
+A limit below present usage keeps the held claims and refuses new ones
 with `limit-reached` until enough units are released. Every operation that
 changes a tenant locks that tenant's row, so claims from independent processes
 cannot exceed the limit and tenants do not wait for each other. Claim keys
@@ -1855,9 +1856,19 @@ Grant nothing. The write may have committed, so repeat a claim or release with
 the same key. After an unavailable `setLimit`, read the usage first.
 
 The host authenticates the caller and the tenant ID, authorizes limit changes,
-handles pool errors and releases a claim only after the resource is gone. The
-database role needs to create tables in its schema on first use. All writers
-must use the same primary database.
+handles pool errors and releases a claim only after the resource is gone. All
+writers must use the same primary database.
+
+The first use creates the tables and needs a role that can create them. Later
+instances only check that they exist, so a role with `SELECT`, `INSERT` and
+`UPDATE` on the three `hobo_tenant_quota_` tables is enough and starting an
+instance does not block claims. To keep table creation out of the serving role,
+call `initialize()` once with an administrator's pool, then grant that access.
+
+A connection lost during a call is reported as `TenantQuotaUnavailableError`,
+and the pool replaces the connection. If a host freezes between statements,
+PostgreSQL ends its transaction and frees the tenant after the shorter of
+`lockTimeoutMs` (5 seconds by default) and `transactionTimeoutMs` (30 seconds).
 
 `data-models/tenant_quota.cue` owns the kinds, ID format and ranges.
 `pnpm run codegen` generates the parsers used for inputs and stored records, and
