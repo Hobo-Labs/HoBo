@@ -6,6 +6,8 @@
 	},
 	"include": [
 		"verification",
+		"test/live-managed-postgres.test.ts",
+		"test/managed-postgres-lane.test.ts",
 		"test/feature-command.test.ts",
 		"test/placement-fail-fast.test.ts",
 		"test/vercel-client.test-d.ts",
