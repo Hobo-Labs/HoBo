@@ -59,6 +59,28 @@ Deployment transitions use the same stream CAS as resource starts. An active
 transition prevents new applies and permits destroys only for its recorded
 resource IDs. Unresolved work blocks convergence, and rollback cannot overtake
 a pending apply.
+
+An operator teardown calls `runCompensation` with `recoveryEvidence`, which may
+be empty. The transition opens only when the call supplies evidence for every
+live stateful resource. Every port except compute, endpoint, HTTP service,
+network, route, schedule and service counts as stateful, so an unknown port
+needs evidence. Each entry holds one statement for one resource:
+`backup:<reference>`, `rollback:<reference>` or `waiver:<reason>`. A reference
+cannot contain whitespace, `@`, `?` or `#`, which keeps signed URLs and embedded
+credentials out of the log. Each statement is stored as a
+`deployment.RecoveryEvidenceRecorded` event with the actor who gave it, in the
+same append as the transition start. Recorded evidence never admits a later
+teardown. A transition that is already open, including an automatic rollback,
+was admitted when it opened, so resuming it needs no evidence. A caller that
+delegates the destroy uses `recordRecoveryEvidence`, which applies the same rule
+and writes to `recovery-evidence:<deploymentId>`. Without evidence the result is
+`needs-human` with
+`missingRecoveryEvidence`. If a live resource is no longer in the plan, the
+result is `needs-human` with a `resource-outside-plan` pending operation.
+Neither case writes an event or calls a provider. The automatic rollback of a
+failed first apply omits `recoveryEvidence` and is not gated. The gate records
+what the operator states; it does not check that a backup restores.
+
 The resume verifier is a trusted host boundary: a point-in-time status check
 alone is insufficient unless credentials or the provider enforce that fence
 through the resumed operation.
@@ -368,7 +390,25 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
 
 - **Gateway** (`src/gateway/`) — command ingress. Authenticates + authorizes the
   principal, turns a `Deploy` command into facts, and serves read models.
-  Commands are never stored; only past-tense events are appended.
+  Commands are never stored; only past-tense events are appended. With a
+  `tenantQuota`, `deploy` claims one `deployments` unit before it records
+  anything, and throws `DeploymentQuotaDeniedError` when the tenant is at its
+  limit, has no limit or is closed. The PostgreSQL authority in
+  `@hobo/economics-broker` fits the port. Give the same `tenantQuota` to
+  `runOrchestrator`: a deployment that was rolled back holds no unit, `deploy` only
+  plans it, and the orchestrator claims a unit before it reopens it. A deployment
+  holds one unit through retries and updates. A rejected first plan gives it back. After a teardown has recorded `deployment.RolledBack`,
+  call `releaseDeploymentQuota`; otherwise the unit returns at the next `deploy` of
+  that deployment. Without a `tenantQuota` nothing is limited.
+
+  The quota does not cover everything yet. A budgeted hosting deployment keeps its
+  unit after it is decommissioned, because that is recorded on another stream, so
+  do not set `tenantQuota` for budgeted hosting. If `deploy` fails before its
+  request is recorded, the unit stays with that deployment ID until the ID is
+  deployed again. If the orchestrator claims but cannot reopen, because it
+  failed or a concurrent `deploy` moved the journal, it stays until that
+  deployment has run and been torn down. Imports hold no unit until their first `deploy`, and CD and
+  release streams do not pass through `deploy`.
 - **Store** (`src/store/`) — the core **EventStore** port (an append-only event
   store) backed by runtime-local's sqlite engine in tests (Decision D6). The
   aggregate write path runs as a single-writer **actor** via the ActorHost lease.
