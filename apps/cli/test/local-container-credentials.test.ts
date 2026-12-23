@@ -3,11 +3,25 @@ import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { LocalDeploymentReceiptSchema } from "../src/_generated/composition_pb.js";
+import * as containers from "../src/local-containers.js";
 import type { startLocalDeployment } from "../src/local-deployment.js";
 import { localContainerProject } from "./support/local-container-project.js";
 
+const readyHost = {
+	plan: { projectName: "hobo-sample", resources: [], blockers: [] },
+	inventory: {
+		platform: "linux/amd64",
+		engineVersion: "29.0.0",
+		freeDiskMib: 1,
+		port: { number: 8080, available: true },
+		firewall: { state: "enabled" as const, backend: "iptables" },
+		outboundNetworks: [],
+	},
+};
+
 const removals: Array<() => Promise<void>> = [];
 afterEach(async () => {
+	vi.restoreAllMocks();
 	await Promise.all(removals.splice(0).map((remove) => remove()));
 });
 
@@ -15,6 +29,9 @@ async function fixture(
 	options: { accessSecret?: undefined; close?: () => Promise<void> } = {},
 ) {
 	const installed = vi.fn(async () => false);
+	const destination = vi
+		.spyOn(containers, "inspectLocalDestination")
+		.mockResolvedValue(readyHost);
 	const start = vi.fn<typeof startLocalDeployment>(async (launch) => {
 		await launch.rotateLocalContainerAccess?.();
 		return {
@@ -34,7 +51,7 @@ async function fixture(
 		host: { installed, verifyImages: async () => undefined },
 	});
 	removals.push(app.remove);
-	return { ...app, start, installed };
+	return { ...app, start, installed, destination };
 }
 
 describe.runIf(process.platform === "linux")(
@@ -149,6 +166,26 @@ describe.runIf(process.platform === "linux")(
 				data: { warning },
 			});
 			expect(stderr).toHaveBeenCalledTimes(4);
+		});
+
+		it("replaces no credential on a host that is not ready", async () => {
+			const app = await fixture();
+			await app.up();
+			const saved = new Map(app.values);
+			app.start.mockClear();
+			app.destination.mockResolvedValue({
+				...readyHost,
+				plan: {
+					...readyHost.plan,
+					blockers: [{ id: "port-in-use", instruction: "Free port 8080." }],
+				},
+			});
+			await expect(app.up("--rotate-access")).resolves.toMatchObject({
+				code: "HOBO_LOCAL_DESTINATION_BLOCKED",
+				remediation: ["Free port 8080."],
+			});
+			expect(app.values).toEqual(saved);
+			expect(app.start).not.toHaveBeenCalled();
 		});
 
 		it("refuses to rotate for a remote target, an unnamed credential or a changed approval", async () => {

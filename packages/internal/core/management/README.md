@@ -245,6 +245,36 @@ duplicate checkpoints and advisory limits. Thirteen changes to the model
 must each produce a counterexample. The API must authenticate every read,
 including exports. No probe, notification or refresh authorizes a deployment.
 
+## Tell an owner whether an application is usable
+
+`applicationStatus(observation, now)` from `@hobo/management/operations`
+turns one `ApplicationObservation` into the state an owner sees: `starting`,
+`ready-for-sign-in`, `model-needed`, `running`, `degraded`, `stopped` or
+`unknown`. It also returns the next step, the address to open and a list of
+faults. The observer supplies the application name, service recovery steps,
+guides and address, so this package names no application.
+
+- An observation is current for five minutes. An older or future one is
+  `unknown`, keeps its timestamp and withholds the address, service health,
+  CPU, memory, disk and TLS results.
+- Omit any value that was not measured. Report `model` as `unknown` until the
+  owner confirms it. Never read a conversation to decide. Use
+  `not-applicable` for an application without a model or a sign-in page.
+- An application is usable only when its installation is complete, its address
+  answers, TLS is verified or loopback-only, and every service is healthy. A
+  missing result keeps it `unknown`.
+- A disk that is 95% full, failed TLS, an unhealthy or stopped service, a
+  failed install and an unexpected response each return their own action and
+  a 24-character correlation ID. The ID is a digest of the scope, revision,
+  evidence reference, time and reason, so repeated reads return the same one.
+- Logs carry a time, service, level and reason code. The contract has no
+  field for message text.
+- Unverified TLS and an unreachable or stopped installation withhold the
+  address. Service faults are not reported while an installation starts.
+
+The function only reads its input. It cannot start, stop or restart anything.
+The contracts are `data-models/application.{proto,cue}`.
+
 ## Read a project from a durable Yard
 
 Pass `readYardProject` from `@hobo/management/operations` the authenticated

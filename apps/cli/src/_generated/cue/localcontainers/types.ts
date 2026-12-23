@@ -2,6 +2,7 @@
 
 export interface CueDefinitions {
 LocalContainerAsset?: LocalContainerAsset
+LocalContainerDestination?: LocalContainerDestination
 LocalContainerApproval?: LocalContainerApproval
 }
 /**
@@ -12,12 +13,17 @@ export interface LocalContainerAsset {
 path: string
 sha256: string
 }
+export interface LocalContainerDestination {
+adoptedVolumes: string[]
+minFreeDiskMib: number
+}
 export interface LocalContainerApproval {
 accessSecret?: string
 assets: {
 [k: string]: LocalContainerAsset | undefined
 }
 composeSha256: string
+destination?: LocalContainerDestination
 files: {
 [k: string]: string | undefined
 }

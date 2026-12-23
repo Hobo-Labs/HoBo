@@ -92,6 +92,7 @@ describe("HoBo Broker resolve surface — provider verification of the pact", ()
 				expect(placements[0]?.providerId).toBe(
 					expectedReceipt.placements[0].providerId,
 				);
+				expect(receipt.consent).toEqual(expectedReceipt.consent);
 			}
 			const expectedRejection = interaction.response.body.rejection;
 			if (expectedRejection !== undefined) {
