@@ -88,3 +88,5 @@ own: session grants are commands of the authority, and the acceptor's signed
 session-close fact is recorded by the authority's recorder into the event store,
 from which the usage projection (materialized view) is built. It runs no actor,
 keeps no snapshot and has no read store.
+
+The transport tests wait for the handler calls they expect and do not sleep.

@@ -208,6 +208,64 @@ export function runHoboBetterAuthMigrations(
 	});
 }
 
+export function verifyHoboBetterAuthSchema(
+	options: HoboBetterAuthOptions = {},
+): Effect.Effect<
+	{ readonly signingKeyFingerprint: string },
+	Config.ConfigError | BetterAuthMigrationError,
+	Database | RuntimeContext
+> {
+	return Effect.gen(function* () {
+		const config = yield* readHoboBetterAuthConfig;
+		const { migrate } = yield* Database;
+		if (migrate === undefined) {
+			return yield* new BetterAuthMigrationError({
+				message:
+					"This Better Auth database cannot be inspected, so its schema is unverified",
+			});
+		}
+		const problems = yield* Effect.scoped(
+			Effect.gen(function* () {
+				const connect = yield* migrate.connect;
+				const database = yield* connect;
+				return yield* Effect.tryPromise({
+					try: async () => {
+						const migrations = await getMigrations(
+							{
+								...buildBetterAuthProps(config, options),
+								database,
+								secret: Redacted.value(config.signingSecret),
+							},
+							{ throwOnUnsafe: false },
+						);
+						const missing = await migrations.compileMigrations();
+						return [
+							...(missing.replaceAll(";", "").trim() === ""
+								? []
+								: [`missing schema: ${missing}`]),
+							...migrations.unsafeChanges,
+							...migrations.schemaProblems,
+						];
+					},
+					catch: (cause) =>
+						new BetterAuthMigrationError({
+							message: "Failed to inspect the Better Auth schema",
+							cause,
+						}),
+				});
+			}),
+		);
+		if (problems.length > 0) {
+			return yield* new BetterAuthMigrationError({
+				message: `The Better Auth store does not fit this version. Run its gated migration first. ${problems.join("; ")}`,
+			});
+		}
+		return {
+			signingKeyFingerprint: fingerprintSigningSecret(config.signingSecret),
+		};
+	});
+}
+
 export interface HoboBetterAuthService {
 	readonly config: HoboBetterAuthResolvedConfig;
 	readonly signingKeyFingerprint: string;

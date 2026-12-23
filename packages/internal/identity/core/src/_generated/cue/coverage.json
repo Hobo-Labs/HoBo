@@ -1,0 +1,358 @@
+{
+  "supported": 49,
+  "total": 53,
+  "definitions": [
+    {
+      "name": "PrincipalRef",
+      "file": "identity.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "CodeVersion",
+      "file": "identity.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "ScopeEntry",
+      "file": "identity.cue",
+      "line": 15,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "identity.cue:18:26"
+        }
+      ]
+    },
+    {
+      "name": "AttestationBinding",
+      "file": "identity.cue",
+      "line": 21,
+      "supported": true
+    },
+    {
+      "name": "JwtSvidRecord",
+      "file": "identity.cue",
+      "line": 29,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "identity.cue:33:33"
+        },
+        {
+          "construct": "bound-nonliteral",
+          "at": "identity.cue:18:26",
+          "via": "#ScopeEntry"
+        }
+      ]
+    },
+    {
+      "name": "IdentityIssuedEventData",
+      "file": "identity.cue",
+      "line": 38,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "identity.cue:42:33"
+        },
+        {
+          "construct": "bound-nonliteral",
+          "at": "identity.cue:18:26",
+          "via": "#ScopeEntry"
+        }
+      ]
+    },
+    {
+      "name": "IdentityRotatedEventData",
+      "file": "identity.cue",
+      "line": 46,
+      "supported": true
+    },
+    {
+      "name": "IdentityRevokedEventData",
+      "file": "identity.cue",
+      "line": 54,
+      "supported": true
+    },
+    {
+      "name": "IdentityServiceEvidence",
+      "file": "identity.cue",
+      "line": 60,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "identity.cue:63:31"
+        }
+      ]
+    },
+    {
+      "name": "TokenScope",
+      "file": "identity.cue",
+      "line": 68,
+      "supported": true
+    },
+    {
+      "name": "VaultedCredentialRef",
+      "file": "identity.cue",
+      "line": 74,
+      "supported": true
+    },
+    {
+      "name": "TokenGrantRecord",
+      "file": "identity.cue",
+      "line": 78,
+      "supported": true
+    },
+    {
+      "name": "OidcFederationAssertion",
+      "file": "identity.cue",
+      "line": 95,
+      "supported": true
+    },
+    {
+      "name": "ProviderStsExchangeRequest",
+      "file": "identity.cue",
+      "line": 104,
+      "supported": true
+    },
+    {
+      "name": "ExchangedProviderCredential",
+      "file": "identity.cue",
+      "line": 112,
+      "supported": true
+    },
+    {
+      "name": "TokenGrantedEventData",
+      "file": "identity.cue",
+      "line": 124,
+      "supported": true
+    },
+    {
+      "name": "TokenUsedEventData",
+      "file": "identity.cue",
+      "line": 133,
+      "supported": true
+    },
+    {
+      "name": "TokenRevokedEventData",
+      "file": "identity.cue",
+      "line": 140,
+      "supported": true
+    },
+    {
+      "name": "ConnectionRecord",
+      "file": "identity.cue",
+      "line": 148,
+      "supported": true
+    },
+    {
+      "name": "ConnectionCreatedEventData",
+      "file": "identity.cue",
+      "line": 166,
+      "supported": true
+    },
+    {
+      "name": "ConnectionAuthorizedEventData",
+      "file": "identity.cue",
+      "line": 177,
+      "supported": true
+    },
+    {
+      "name": "ConnectionTokenIssuedEventData",
+      "file": "identity.cue",
+      "line": 186,
+      "supported": true
+    },
+    {
+      "name": "ConfigResolvedEventData",
+      "file": "identity.cue",
+      "line": 195,
+      "supported": true
+    },
+    {
+      "name": "SecretAccessedEventData",
+      "file": "identity.cue",
+      "line": 204,
+      "supported": true
+    },
+    {
+      "name": "ConfigFieldRecord",
+      "file": "identity.cue",
+      "line": 215,
+      "supported": true
+    },
+    {
+      "name": "MappingSpecRecord",
+      "file": "identity.cue",
+      "line": 226,
+      "supported": true
+    },
+    {
+      "name": "IdentityMigrationRecord",
+      "file": "identity.cue",
+      "line": 237,
+      "supported": true
+    },
+    {
+      "name": "MigrationStartedEventData",
+      "file": "identity.cue",
+      "line": 258,
+      "supported": true
+    },
+    {
+      "name": "DualLinkedEventData",
+      "file": "identity.cue",
+      "line": 268,
+      "supported": true
+    },
+    {
+      "name": "DualConsistencyCheckedEventData",
+      "file": "identity.cue",
+      "line": 275,
+      "supported": true
+    },
+    {
+      "name": "MigratedEventData",
+      "file": "identity.cue",
+      "line": 282,
+      "supported": true
+    },
+    {
+      "name": "MigrationCutoverEventData",
+      "file": "identity.cue",
+      "line": 288,
+      "supported": true
+    },
+    {
+      "name": "MigrationAbortedEventData",
+      "file": "identity.cue",
+      "line": 293,
+      "supported": true
+    },
+    {
+      "name": "MigrationCompensatedEventData",
+      "file": "identity.cue",
+      "line": 299,
+      "supported": true
+    },
+    {
+      "name": "CanMigrateResult",
+      "file": "identity.cue",
+      "line": 305,
+      "supported": true
+    },
+    {
+      "name": "FlagDefinitionRecord",
+      "file": "identity.cue",
+      "line": 317,
+      "supported": true
+    },
+    {
+      "name": "FlagEvaluationRecord",
+      "file": "identity.cue",
+      "line": 329,
+      "supported": true
+    },
+    {
+      "name": "RolloutTargetGroupRecord",
+      "file": "identity.cue",
+      "line": 337,
+      "supported": true
+    },
+    {
+      "name": "RolloutResumePointRecord",
+      "file": "identity.cue",
+      "line": 345,
+      "supported": true
+    },
+    {
+      "name": "RolloutPendingApprovalRecord",
+      "file": "identity.cue",
+      "line": 350,
+      "supported": true
+    },
+    {
+      "name": "RolloutStageRecord",
+      "file": "identity.cue",
+      "line": 356,
+      "supported": true
+    },
+    {
+      "name": "RolloutPolicyRecord",
+      "file": "identity.cue",
+      "line": 367,
+      "supported": true
+    },
+    {
+      "name": "RolloutStateRecord",
+      "file": "identity.cue",
+      "line": 375,
+      "supported": true
+    },
+    {
+      "name": "ExperimentDefinitionRecord",
+      "file": "identity.cue",
+      "line": 389,
+      "supported": true
+    },
+    {
+      "name": "ExperimentAssignmentRecord",
+      "file": "identity.cue",
+      "line": 395,
+      "supported": true
+    },
+    {
+      "name": "Text",
+      "file": "session_authorization.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "Instant",
+      "file": "session_authorization.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "Version",
+      "file": "session_authorization.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "SessionActor",
+      "file": "session_authorization.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "SessionScope",
+      "file": "session_authorization.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "SessionDelegation",
+      "file": "session_authorization.cue",
+      "line": 20,
+      "supported": true
+    },
+    {
+      "name": "SessionRequest",
+      "file": "session_authorization.cue",
+      "line": 27,
+      "supported": true
+    },
+    {
+      "name": "SessionGrant",
+      "file": "session_authorization.cue",
+      "line": 43,
+      "supported": true
+    }
+  ]
+}
