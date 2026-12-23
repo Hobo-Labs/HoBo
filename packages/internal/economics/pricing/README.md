@@ -62,6 +62,31 @@ statements that the CLI and the site must both reproduce. The CUE rules for
 `usage` are in `data-models/placement_usage.cue`, with fixtures in
 `data-models/fixtures/placement_usage`.
 
+## Placement recommendations
+
+`placementRecommendation(book, inventory)` from
+`@hobo/economics-pricing/placement-recommendation` picks one plan from the same
+cost book and returns the full statement beside it. A plan has the cost of the
+first month and of a later month without credit, payer, region, account, stored
+data, credit, quote expiry, and the cost after a stop.
+Set `maxFirstMonthCost` in the quotes, or there is no recommendation.
+
+When no plan fits, `plan` is `null` and `remedies` names single changes to try:
+raise the limit, change the region, add an account, correct a credit, or get a
+price. The quotes hold one region, so changing it drops the earlier matches.
+A remedy can reveal a further reason once it is applied. An option that fails
+for several reasons gets no remedy, but the statement still lists its reasons.
+
+`placementRecommendationView` turns the result into text. It keeps the provider,
+resources, move and plans over the limit apart from the summary, and the model
+cost on its own line. Show `PLACEMENT_RECOMMENDATION_BASIS` with it, because the
+lowest estimate is not a promised saving. The recommendation reserves and deploys
+nothing. Compute it again when an input changes, and discard any confirmation of
+the earlier plan.
+
+`serverCostBook` in `@hobo/economics-pricing/placement-testing` compares a
+dedicated VM with an adopted server. Its rates are fixtures, not provider prices.
+
 ## Pricing availability and developer-supplied models
 
 `pricingUnavailable(reason)` represents an offering with no known model;

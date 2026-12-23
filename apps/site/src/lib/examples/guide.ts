@@ -727,7 +727,14 @@ export async function startGuide() {
 					? ci.routing()
 					: kind === "sandbox"
 						? boxes.routing()
-						: pool.routing();
+						: pool.routing(
+								kind,
+								kind === "nod"
+									? inference.model()
+									: kind === "agent"
+										? { kind: "local" }
+										: undefined,
+							);
 		const scope = get(`[data-pick=${kind}] strong`).textContent ?? "";
 		settingsDialog.open(scope, config, () => {
 			ci.invalidate();
