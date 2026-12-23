@@ -1257,7 +1257,10 @@ describe.skipIf(!LIVE_URL)("PostgreSQL engine binding — live", () => {
 				"INSERT INTO fk_child VALUES ('p')",
 			]);
 			const snapshot = await port.snapshot();
-			await pool.query(`DELETE FROM "${snapshot.ref}".fk_parent`);
+			await harness.executor.transaction(async (tx) => {
+				await tx.query("SET LOCAL session_replication_role = replica");
+				await tx.query(`DELETE FROM "${snapshot.ref}".fk_parent`);
+			});
 			await port.applyPhase("expand", [
 				"ALTER TABLE fk_child ADD COLUMN live text DEFAULT 'kept'",
 			]);
@@ -1273,32 +1276,111 @@ describe.skipIf(!LIVE_URL)("PostgreSQL engine binding — live", () => {
 			]);
 		}, 60_000);
 
-		test("restores a snapshot recorded before keys were, and refuses an unreadable record", async () => {
-			const { binding, port } = open(["fk_parent", "fk_child"]);
+		test("restores a snapshot whose copies carry no keys, as older ones do", async () => {
+			const { port } = open(["fk_parent", "fk_child"]);
 			await port.applyPhase("expand", [
 				"CREATE TABLE fk_parent (id text PRIMARY KEY)",
 				"CREATE TABLE fk_child (id text)",
 			]);
 			const snapshot = await port.snapshot();
-			const record = (foreignKeys: string) =>
-				pool.query(
-					`UPDATE "${binding.namespace}".hobo_data_schema_snapshots SET tables_json = $1 WHERE snapshot_ref = $2`,
-					[
-						`[{"name":"fk_parent","present":true},{"name":"fk_child","present":true${foreignKeys}}]`,
-						snapshot.ref,
-					],
-				);
 			await port.applyPhase("expand", [
 				"ALTER TABLE fk_child ADD CONSTRAINT added FOREIGN KEY (id) REFERENCES fk_parent (id)",
 			]);
-			await record(',"foreignKeys":[{"name":"added"}]');
-			const refused = await rejection(() => port.restore(snapshot));
-			assert.ok(refused instanceof DataCoreError);
-			assert.match(refused.message, /unreadable; nothing was restored/u);
-			assert.equal((await port.verify(KEYS)).length, 1);
-			await record("");
 			await port.restore(snapshot);
 			assert.deepEqual(await port.verify(KEYS), []);
+		}, 60_000);
+
+		test("refuses to snapshot keys that could not be added back", async () => {
+			const { binding, port } = open(["fk_child", "fk_parent"]);
+			await port.applyPhase("expand", [
+				"CREATE TABLE fk_parent (id text PRIMARY KEY)",
+				"CREATE TABLE fk_child (id text CONSTRAINT lapsed REFERENCES fk_parent (id))",
+				"ALTER TABLE fk_child DISABLE TRIGGER ALL",
+				"INSERT INTO fk_child VALUES ('orphan')",
+			]);
+			const disabled = await rejection(() => port.snapshot());
+			assert.ok(disabled instanceof DataCoreError);
+			assert.match(disabled.message, /ENFORCED_FOREIGN_KEYS_ONLY.*lapsed/u);
+			await port.applyPhase("expand", [
+				"ALTER TABLE fk_child ENABLE TRIGGER ALL",
+			]);
+			const orphaned = await rejection(() => port.snapshot());
+			assert.equal(sqlStateOf(orphaned), "23503");
+			await port.applyPhase("expand", [
+				"DELETE FROM fk_child",
+				"ALTER TABLE fk_child RENAME CONSTRAINT lapsed TO fk_child_id_key",
+				"ALTER TABLE fk_child ADD CONSTRAINT custom UNIQUE (id)",
+			]);
+			const clashing = await rejection(() => port.snapshot());
+			assert.equal(sqlStateOf(clashing), "42710");
+			const left = await pool.query(
+				`SELECT 1 FROM "${binding.namespace}".hobo_data_schema_snapshots`,
+			);
+			assert.equal(left.rowCount, 0);
+		}, 60_000);
+
+		test("undoes a phase that partitioned either side of a key", async () => {
+			for (const partitioned of ["fk_child", "fk_parent"]) {
+				const { port } = open(["fk_child", "fk_parent"]);
+				const create = (name: string, body: string, split: boolean) => [
+					`CREATE TABLE ${name} (${body})${split ? " PARTITION BY LIST (id)" : ""}`,
+					...(split
+						? [`CREATE TABLE ${name}_1 PARTITION OF ${name} DEFAULT`]
+						: []),
+				];
+				const both = (split: string) => [
+					...create("fk_parent", "id text PRIMARY KEY", split === "fk_parent"),
+					...create(
+						"fk_child",
+						"id text REFERENCES fk_parent (id)",
+						split === "fk_child",
+					),
+					"INSERT INTO fk_parent VALUES ('p')",
+					"INSERT INTO fk_child VALUES ('p')",
+				];
+				await port.applyPhase("expand", both(""));
+				const keys = await port.verify(KEYS);
+				const snapshot = await port.snapshot();
+				await port.applyPhase("contract", ["DROP TABLE fk_child, fk_parent"]);
+				await port.applyPhase("contract", both(partitioned));
+				await port.restore(snapshot);
+				assert.deepEqual(await port.verify(KEYS), keys);
+				assert.deepEqual(await port.verify("SELECT id FROM fk_child"), [
+					{ id: "p" },
+				]);
+			}
+		}, 60_000);
+
+		test("copies rows whose check calls functions found through the search path", async () => {
+			const { binding } = open(["fk_parent"]);
+			const namespace = binding.namespace;
+			const executor: typeof harness.executor = {
+				...harness.executor,
+				query: harness.executor.query.bind(harness.executor),
+				transaction: (body) =>
+					harness.executor.transaction(async (tx) => {
+						await tx.query(`SET LOCAL search_path = "${namespace}", public`);
+						return body(tx);
+					}),
+			};
+			const pathed = createPostgresEngine({
+				executor,
+				namespace,
+				schemaTables: ["fk_parent"],
+			});
+			const port = requirePort(pathed, "schema");
+			await port.applyPhase("expand", [
+				"CREATE FUNCTION fk_norm(value text) RETURNS text LANGUAGE sql AS 'SELECT lower(value)'",
+				"CREATE FUNCTION fk_ok(value text) RETURNS boolean LANGUAGE plpgsql AS 'BEGIN RETURN fk_norm(value) = value; END'",
+				"CREATE TABLE fk_parent (id text PRIMARY KEY CHECK (fk_ok(id)))",
+				"INSERT INTO fk_parent VALUES ('p')",
+			]);
+			const snapshot = await port.snapshot();
+			await port.applyPhase("contract", ["DELETE FROM fk_parent"]);
+			await port.restore(snapshot);
+			assert.deepEqual(await port.verify("SELECT id FROM fk_parent"), [
+				{ id: "p" },
+			]);
 		}, 60_000);
 	});
 });
