@@ -186,7 +186,7 @@ test("fixture ${index}", async () => {
 		);
 		assert.equal(
 			scripts.scripts["test:scripts"],
-			"node scripts/ci/root-build.mts build --filter=@hobo/example-try-site && sh scripts/dev/with-pinned-node.sh node scripts/dev/run-tests.ts --category=scripts",
+			"node scripts/ci/root-build.mts build --filter=@hobo/example-try-site --filter=@hobo/data-neon --filter=@hobo/data-prisma-postgres --filter=@hobo/data-upstash && sh scripts/dev/with-pinned-node.sh node scripts/dev/run-tests.ts --category=scripts",
 		);
 		const runner = readFileSync(join(root, "scripts/dev/run-tests.ts"), "utf8");
 		assert.deepEqual(TEST_CATEGORIES.scripts, [
