@@ -410,6 +410,7 @@ export type HealthEvidence = Readonly<{
 	timelyPickups: number;
 	slowPickups: number;
 	abandoned: number;
+	disconnected: number;
 	abandonedSinceLastPickup: boolean;
 	stuckWaiting: number;
 	refusedSinceLastSustained: number;
@@ -430,13 +431,14 @@ export function classifyPoolHealth(evidence: HealthEvidence): HealthVerdict {
 		timelyPickups,
 		slowPickups,
 		abandoned,
+		disconnected,
 		abandonedSinceLastPickup,
 		stuckWaiting,
 		refusedSinceLastSustained,
 	} = evidence;
 	if (refusedSinceLastSustained >= FAILED_AT_START_LIMIT) return down;
 	if (stuckWaiting > 0 || abandonedSinceLastPickup) return down;
-	const outcomes = timelyPickups + slowPickups + abandoned;
+	const outcomes = timelyPickups + slowPickups + abandoned + disconnected;
 	if (outcomes === 0)
 		return { state: "unproven", trafficShare: UNPROVEN_POOL_TRAFFIC_SHARE };
 	const ratio = timelyPickups / outcomes;
