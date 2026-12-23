@@ -2,47 +2,34 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import type { OwnerChannel } from "#hobo/ci";
 
 const root = realpathSync(path.join(import.meta.dirname, "..", ".."));
 
-const ownerChannel: OwnerChannel = {
-	async openUrl(url, message) {
-		process.stderr.write(`${message}\n${url}\n`);
-	},
-	async captureSecret() {
-		return undefined;
-	},
-	holds() {
-		return false;
-	},
-};
-
 async function resolveEntries(names: readonly string[]) {
-	const session = await import("#hobo/cli/owner-store-session");
-	const ci = await import("#hobo/ci");
-	const sessions = session.createOwnerStoreSessions({
-		signIn: session.ownerChannelSignIn({
-			owner: ownerChannel,
-			deps: {
-				runCommand: ci.machineRunner(),
-				which: (bin) => ci.whichOnPath(bin),
-			},
-		}),
-	});
+	const { createCdOwnerSessions } = await import(
+		"#hobo/cli/cd-release-session"
+	);
+	const sessions = createCdOwnerSessions({ cwd: root, env: process.env });
 	const entries = new Map<string, string>();
 	try {
-		if ((await sessions.establish(root, "cd")).status !== "established")
-			return entries;
+		const session = await sessions.establish(root, "cd");
+		if (session.status === "unchosen")
+			throw new Error("Choose an owner store with HoBo before a live run");
+		if (session.status !== "established")
+			throw new Error(
+				`Owner store sign-in needed: ${session.reason ?? session.code}`,
+			);
 		const store = sessions.entries(root, "cd");
 		for (const name of names) {
 			const value = (await store.read(name))?.trim();
 			if (value) entries.set(name, value);
 		}
-		return entries;
 	} finally {
-		await sessions.close();
+		await sessions.close().catch(() => {
+			console.error("The owner store did not confirm the sign-out.");
+		});
 	}
+	return entries;
 }
 
 function commit() {

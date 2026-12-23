@@ -128,7 +128,7 @@ const recordResources = Effect.fn(function* (
 			type: row.resourceType,
 			instanceId: row.instanceId,
 			ids: ownedIds(row.attr),
-			row: JSON.parse(JSON.stringify(row)),
+			row,
 		});
 	}
 	const resources = [

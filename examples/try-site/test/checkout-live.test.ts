@@ -10,6 +10,7 @@ import * as Provider from "alchemy/Provider";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
 	checkoutApplication,
@@ -27,7 +28,7 @@ import { teamCheckout } from "./fixtures/team-yard.js";
 type RemoteService = Resource<
 	"Test.RemoteService",
 	{ applicationName: string },
-	{ url: string; serviceName: string }
+	{ url: string; serviceName: string; token: Redacted.Redacted<string> }
 >;
 const RemoteService = Resource<RemoteService>("Test.RemoteService");
 
@@ -103,6 +104,7 @@ function remoteHosts() {
 									? {
 											url: `https://${hostname}`,
 											serviceName: `service-${instanceId}`,
+											token: Redacted.make("provider-token"),
 										}
 									: undefined,
 							),
@@ -123,10 +125,12 @@ function remoteHosts() {
 								return {
 									url: `https://${hostname}`,
 									serviceName: `service-${instanceId}`,
+									token: Redacted.make("provider-token"),
 								};
 							}),
-						delete: ({ instanceId }) =>
+						delete: ({ instanceId, output }) =>
 							Effect.sync(() => {
+								expect(Redacted.value(output.token)).toBe("provider-token");
 								if (faults.keep !== name) services.delete(instanceId);
 							}),
 					}),
@@ -293,7 +297,7 @@ it("probes both hosts at one revision, then verifies removal twice", async () =>
 		const path = join(directory, `checkout-${name}-evidence.json`);
 		expect((await stat(path)).mode & 0o077).toBe(0);
 		expect(await readFile(path, "utf8")).not.toMatch(
-			/example\.test|service-|owner-store/u,
+			/example\.test|service-|owner-store|provider-token/u,
 		);
 	}
 });

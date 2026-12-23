@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { open, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { encodeState, reviveStateRecursive } from "alchemy/State";
 import type { ResourceState } from "alchemy/State/ResourceState";
 import { hasProperty, isString } from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -56,7 +57,9 @@ const Ledger = Schema.Struct({
 	targets: Schema.Array(Target),
 });
 
-const decodeLedger = Schema.decodeUnknownSync(Schema.fromJsonString(Ledger));
+const decodeLedger = Schema.decodeUnknownSync(Ledger);
+const ledgerText = (value: typeof Ledger.Type) =>
+	JSON.stringify(encodeState(value));
 
 export type CheckoutLedger = typeof Ledger.Type;
 export type CheckoutLedgerTarget = typeof Target.Type;
@@ -75,6 +78,7 @@ export const checkoutLedgerPath = (directory: string) =>
 	join(directory, "checkout-teardown.json");
 
 async function syncDirectory(directory: string) {
+	if (process.platform === "win32") return;
 	const handle = await open(directory, "r");
 	try {
 		await handle.sync();
@@ -121,7 +125,7 @@ function ledgerFile(
 			await writePrivateFile(
 				directory,
 				"checkout-teardown.json",
-				JSON.stringify(value),
+				ledgerText(value),
 			);
 		},
 	};
@@ -162,7 +166,7 @@ export async function createCheckoutLedger(
 			...target,
 		})),
 	};
-	await writeFile(checkoutLedgerPath(directory), JSON.stringify(value), {
+	await writeFile(checkoutLedgerPath(directory), ledgerText(value), {
 		mode: 0o600,
 		flush: true,
 		flag: "wx",
@@ -176,6 +180,10 @@ export async function openCheckoutLedger(
 ): Promise<CheckoutLedgerFile> {
 	return ledgerFile(
 		directory,
-		decodeLedger(await readFile(checkoutLedgerPath(directory), "utf8")),
+		decodeLedger(
+			reviveStateRecursive(
+				JSON.parse(await readFile(checkoutLedgerPath(directory), "utf8")),
+			),
+		),
 	);
 }

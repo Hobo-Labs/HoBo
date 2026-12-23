@@ -154,10 +154,11 @@ accounts. Routine tests and CI never start it. Without `--live` or the
 required credentials it reports `skipped` and creates nothing. A skipped
 run is unverified.
 
-Before the first run:
+Before the first run on macOS or Linux:
 
 - Save `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
-  `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in the owner store.
+  `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in the owner store
+  you chose with HoBo.
   `AWS_SESSION_TOKEN` is optional. The command reads them in memory and
   ignores shell variables with those names.
 - Create Alchemy’s AWS assets bucket once per account and Region with
