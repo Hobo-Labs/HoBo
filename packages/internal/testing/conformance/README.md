@@ -50,6 +50,18 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
   `actorHostReopenSuite(open)` is for hosts that keep state on disk: events,
   an unexpired lease and the fence survive closing and reopening the host.
   A host that holds its state in memory cannot run it.
+  `distributedActorHostSuite(open, { timeoutMs, crashBackend })` checks a lease
+  and its journal from separate operating-system processes. Two processes race
+  for the same leases and one wins each; an expired lease moves to the other
+  process and the first is fenced; and a process killed with SIGKILL during a
+  run of 400 writes leaves every acknowledged event, in order, for its
+  successor. `crashBackend` must kill and restart the storage or engine behind
+  the hosts. When it is given, the suite also requires events, the lease and its
+  fence to survive that. `leaseTtlMs` is the real lease length, because the
+  suite waits for leases to expire. `@hobo/testing-conformance/actor-process`
+  has the two ends of a worker: `serveActorProcess(driver)` runs in the worker's
+  module and `startActorProcess(command)` starts and kills it. SIGKILL ends a
+  process, not the machine: the suite does not test power loss.
   `streamFencingSuite(openStore)` checks an event stream on disk: a stale
   revision writes none of its batch, a fenced stream refuses unfenced and
   superseded writers while other streams stay open, and order, revisions and
