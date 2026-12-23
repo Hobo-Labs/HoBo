@@ -2,9 +2,15 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGateway } from "@ai-sdk/gateway";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { type JsonObject, parseJsonObject } from "@hobo/core/json";
+import {
+	isJsonArray,
+	isJsonObject,
+	type JsonObject,
+	parseJsonObject,
+} from "@hobo/core/json";
 import { type LanguageModel, streamText } from "ai";
 import { type ChatCall, chatError, readChat, writeChat } from "./chat-wire.js";
+import { modelBalance, type Work } from "./model-balance.js";
 import type { Generate } from "./model-route.js";
 import { answerModelRequest, contextLength, modelId } from "./model-route.js";
 import {
@@ -76,6 +82,19 @@ export interface Harnesses {
 	ask(id: HarnessId, body: string, signal: AbortSignal): Promise<Response>;
 }
 
+function workOf(parsed: JsonObject, { tools }: ChatCall): Work {
+	if (!Object.keys(tools).length) return { kind: "background" };
+	const messages = isJsonArray(parsed.messages) ? parsed.messages : [];
+	const asked = messages.findLastIndex(
+		(message) => isJsonObject(message) && message.role === "user",
+	);
+	return {
+		kind: "chat",
+		turn: JSON.stringify(messages[asked] ?? null),
+		continues: asked < messages.length - 1,
+	};
+}
+
 type Call = { parsed: JsonObject; body: ChatCall; signal: AbortSignal };
 
 export function modelRouter(options: {
@@ -85,6 +104,8 @@ export function modelRouter(options: {
 	fetcher: typeof fetch;
 	report: (report: ModelReport) => void;
 }) {
+	const balance = modelBalance();
+	const answers: ModelReport["answers"] = {};
 	const connections = () =>
 		options.routes().filter((route) => route.tag !== "browser");
 
@@ -110,23 +131,9 @@ export function modelRouter(options: {
 		route: InferenceRoute,
 		{ parsed, body, signal }: Call,
 		last: boolean,
-		answered: () => void,
 	) {
 		if (route.tag === "browser")
-			return answerModelRequest(
-				parsed,
-				(turns, max, onText, stop) =>
-					options.generate(
-						turns,
-						max,
-						(text) => {
-							answered();
-							onText(text);
-						},
-						stop,
-					),
-				signal,
-			);
+			return answerModelRequest(parsed, options.generate, signal);
 		const { harness } = route;
 		if (harness && !route.endpoint && Object.keys(body.tools).length)
 			return options.harness(
@@ -168,35 +175,36 @@ export function modelRouter(options: {
 		const parsed = parseJsonObject(await request.text());
 		const { signal } = request;
 		const call = { parsed, body: readChat(parsed), signal };
-		const routes = options.routes();
+		const work = workOf(parsed, call.body);
+		const routes = balance.order(options.routes(), work);
 		const failed: InferenceTarget[] = [];
+		const report = (answered?: InferenceTarget) => {
+			if (work.kind !== "chat") return;
+			if (answered && !work.continues)
+				answers[answered] = (answers[answered] ?? 0) + 1;
+			const busy = new Set([...balance.resting(routes), ...failed]);
+			options.report({ answered, answers: { ...answers }, busy: [...busy] });
+		};
 		let response = chatError(503, "Turn on a target for HoBo AI.");
 		for (const [i, route] of routes.entries()) {
-			let reported = false;
-			const answered = () => {
-				if (reported) return;
-				reported = true;
-				options.report({ answered: route.tag, failed });
-			};
-			response = await ask(
-				route,
-				call,
-				i === routes.length - 1,
-				answered,
-			).catch((error) =>
-				chatError(
-					502,
-					error instanceof Error ? error.message : "The model stopped.",
-				),
+			balance.sent(route, work);
+			response = await ask(route, call, i === routes.length - 1).catch(
+				(error) =>
+					chatError(
+						502,
+						error instanceof Error ? error.message : "The model stopped.",
+					),
 			);
 			if (signal.aborted) return response;
 			if (response.ok) {
-				if (route.tag !== "browser") answered();
+				balance.answered(route, work);
+				report(route.tag);
 				return response;
 			}
+			balance.failed(route, response);
 			failed.push(route.tag);
 		}
-		options.report({ failed });
+		report();
 		return response;
 	};
 }

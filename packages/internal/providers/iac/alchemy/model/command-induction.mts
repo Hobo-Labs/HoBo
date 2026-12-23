@@ -17,7 +17,6 @@ import { symbolicKeys } from "./provider-keys.mts";
 import { routeWitness } from "./relay-frames.mts";
 import { parse, read } from "./routing-syntax.mts";
 
-type Definition = Awaited<ReturnType<typeof load>>;
 type Slice = {
 	rules: string[];
 	fields: string[];
@@ -81,15 +80,6 @@ function project(fn: Handler, fields: Set<string>) {
 	});
 	ok(result);
 	return result;
-}
-function completion(def: Definition) {
-	const body = arrow(def.decide.CompleteStagePromotion).body;
-	ok(ts.isBlock(body));
-	const prefix = body.statements
-		.slice(0, 5)
-		.map((s) => s.getText())
-		.join("\n");
-	return `(state,cmd)=>{${prefix}\nreturn events;}`;
 }
 function extract(path: string, name: string) {
 	const text = read(path);
@@ -176,17 +166,6 @@ const plans = new Map([
 		"GhRelayRouter",
 		{ dir: "../../../ci/gh-actions/dist/domain", commands: ["RouteGhJob"] },
 	],
-	[
-		"CdStage",
-		{
-			dir: "../dist/domain/cd",
-			commands: [
-				"ConfigureCdStage",
-				"RequestStagePromotion",
-				"CompleteStagePromotion",
-			],
-		},
-	],
 ]);
 type Step = ProofInput & { command: string; tags: string[] };
 async function prepare(name: string, dir: string, commands: string[]) {
@@ -207,30 +186,15 @@ async function prepare(name: string, dir: string, commands: string[]) {
 			ok(event);
 			const handler = def.evolve[event];
 			ok(handler);
-			const configuring = event === "CdStageConfigured";
 			const sourcePrefix =
-				event === "GhProviderTrialStarted"
-					? symbolicKeys(prefix)
-					: configuring
-						? prefix.replace(
-								'Domain.Event("CdStageConfigured", {',
-								'Domain.Event("CdStageConfigured", {slotConfig:OriginSlotConfig,previous:Schema.optional(OriginSlotStatus),',
-							)
-						: prefix;
-			if (configuring) ok(sourcePrefix !== prefix);
-			const complete = event === "StagePromotionCompleted";
+				event === "GhProviderTrialStarted" ? symbolicKeys(prefix) : prefix;
 			const fields = Object.keys(library[event].fields).filter(
 				(k) => k !== "_tag",
 			);
-			if (configuring) fields.push("slotConfig", "previous");
 			const extra =
 				event === "GhRouteDecisionRecorded"
 					? ",context:GhJobContext,machines:Schema.Array(GhMachineSnapshot)"
 					: "";
-			const tag =
-				command === "CompleteStagePromotion" && !complete
-					? `Tail${event}`
-					: command;
 			for (const slice of name === "StationFleet" ? fleetSlices : [undefined]) {
 				const rules = slice
 					? slice.rules.filter(
@@ -260,31 +224,19 @@ async function prepare(name: string, dir: string, commands: string[]) {
 					covered.add(k);
 					return `${k}:${fn.getText()}`;
 				});
-				const payload = name === "CdStage" && !configuring;
-				const inputFields = fields
-					.map((k) => `${k}:${event}.fields.${k}`)
-					.join(",");
-				const input = payload
-					? `payload:Schema.Struct({${inputFields}})`
-					: inputFields;
-				const object = payload
-					? "cmd.payload"
-					: `{${fields.map((k) => `${k}:cmd.${k}`).join(",")}}`;
-				const ctor = release || complete ? command : "Apply";
+				const input = fields.map((k) => `${k}:${event}.fields.${k}`).join(",");
+				const object = `{${fields.map((k) => `${k}:cmd.${k}`).join(",")}}`;
+				const ctor = release ? command : "Apply";
 				const schema =
 					ctor === command
 						? ""
-						: `class Apply extends Domain.Command("${tag}",{input:{aggregateId:${id},${input}${extra}},events:[${event}]}){}`;
+						: `class Apply extends Domain.Command("${command}",{input:{aggregateId:${id},${input}${extra}},events:[${event}]}){}`;
 				const decide = release
 					? String(def.decide[command])
-					: complete
-						? completion(def)
-						: `(state,cmd)=>{${admission(event, slice)}return [new ${event}(${object})];}`;
+					: `(state,cmd)=>{${admission(event, slice)}return [new ${event}(${object})];}`;
 				const evolve = tags.map((t) => {
 					const fn = def.evolve[t];
 					ok(fn);
-					if (configuring)
-						return `${t}:${String(fn).replaceAll(/syncSlotsForConfig\(event.config, (?:\[\]|state.slots)\)/g, "[syncSlotForConfig(event.slotConfig,event.previous)]")}`;
 					return (
 						t +
 						":" +
@@ -299,7 +251,7 @@ async function prepare(name: string, dir: string, commands: string[]) {
  ${base.join(",")},commands:[${ctor}],
  invariants:{${invariants.join(",")}},
  transitions:{${transitions.map((k) => `${k}:${def.transitions[k]}`).join(",")}},
- decide:{${tag}:${decide}},evolve:{${evolve.join(",")}}
+ decide:{${command}:${decide}},evolve:{${evolve.join(",")}}
  }){}`;
 				pending.push({
 					command,

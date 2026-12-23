@@ -1,7 +1,15 @@
 import type { HttpTransport, JsonObject } from "@hobo/core";
 import type { GitRepositoryRecord } from "../_generated/gitops_pb.js";
 import { GitopsError } from "../errors.js";
-import { encodePath, hostFailure, ok, parseJson, pick, send } from "../http.js";
+import {
+	encodePath,
+	hostFailure,
+	ok,
+	parseJson,
+	parseJsonList,
+	pick,
+	send,
+} from "../http.js";
 import { isJsonNumber } from "../json.js";
 import type {
 	GitHostClient,
@@ -75,6 +83,15 @@ export function createGitHubClient(
 			);
 		return found;
 	};
+	const getPullRequest = async (prId: string) =>
+		githubPrInfo(
+			await json(
+				"GET",
+				`/pulls/${encodeURIComponent(prId)}`,
+				"get pull request",
+			),
+			"get pull request",
+		);
 	return {
 		async head(branch = repo.branch) {
 			const ref = await json(
@@ -158,13 +175,23 @@ export function createGitHubClient(
 			});
 			return githubPrInfo(created, "open pull request");
 		},
-		async getPullRequest(prId) {
-			const fetched = await json(
-				"GET",
-				`/pulls/${encodeURIComponent(prId)}`,
-				"get pull request",
-			);
-			return githubPrInfo(fetched, "get pull request");
+		getPullRequest,
+		async findPullRequest(headBranch) {
+			const [owner = ""] = repo.repository.split("/", 1);
+			const query = new URLSearchParams({
+				head: `${owner}:${headBranch}`,
+				base: repo.branch,
+				state: "all",
+			});
+			const response = await send(http, {
+				method: "GET",
+				url: `${base}/pulls?${query}`,
+				headers: await headers(),
+			});
+			if (!ok(response)) throw hostFailure(response, "find pull request");
+			const [found] = parseJsonList(response, "find pull request");
+			if (found === undefined) return undefined;
+			return getPullRequest(githubPrInfo(found, "find pull request").id);
 		},
 		async mergePullRequest({ prId, method = "merge", commitTitle }) {
 			const merged = await json(
