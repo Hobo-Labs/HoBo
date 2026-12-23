@@ -525,7 +525,9 @@ including preview, pricing assessment and refresh. Hold it through the actual
 completion of all work, including work that continues after a timeout, and
 release it only then. Checking a registry at each callback alone cannot establish
 continuous exclusivity. The adapter's checks do not repair a compromised or
-concurrently modified store. Stable ownership identifies the logical scope;
+concurrently modified store. `test/deadline.test.ts` expires an operation at
+each reading of its clock in turn: a timed-out apply keeps its hold, asks for
+reconciliation and never reaches the provider a second time. Stable ownership identifies the logical scope;
 the host must independently authorize each new declaration and operation
 generation without treating an old declaration as permanent ownership.
 The verifier must refuse an unrecognized existing scope or changed owner until
