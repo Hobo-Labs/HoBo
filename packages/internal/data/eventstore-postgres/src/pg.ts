@@ -49,6 +49,9 @@ export function createPgPool(config: PostgresStoreConfig): PgPoolLike {
 		max: config.poolSize,
 	});
 	pool.on("error", () => {});
+	pool.on("connect", (client) => {
+		client.on("error", () => {});
+	});
 	return pool;
 }
 
