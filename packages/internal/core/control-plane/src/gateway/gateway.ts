@@ -438,6 +438,7 @@ async function admitDeployment(
 						reservationId,
 						planHash: outcome.planHash,
 						commitment: outcome.hostingCommitment,
+						intent: "deploy",
 					});
 					if (!reserved.ok)
 						outcome = admissionRejected(

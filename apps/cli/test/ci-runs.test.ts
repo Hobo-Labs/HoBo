@@ -4,6 +4,7 @@ import { GITHUB_REST_ORIGIN } from "../src/ci-github-app.js";
 import {
 	type CiRunExec,
 	type CiRunOptions,
+	runCiProcess,
 	runCiRuns,
 } from "../src/ci-runs.js";
 import {
@@ -170,6 +171,105 @@ describe("HoBo CI GitHub Actions run boundary", () => {
 			expect(result.code).toBe("HOBO_CLI_USAGE");
 			expect(fixture.calls).toEqual([]);
 		}
+	});
+
+	it.each<
+		readonly [
+			string,
+			readonly string[],
+			CiRunOptions,
+			string,
+			(readonly string[])?,
+		]
+	>([
+		["watch", [], {}, "Use hobo ci list, inspect, logs, grep, or rerun."],
+		["list", ["123"], {}, "Too many arguments"],
+		["inspect", ["123", "124"], {}, "Too many arguments"],
+		["list", [], { branch: "" }, "--branch requires a nonempty text value."],
+		["list", [], { branch: "a\u0007b" }, "--branch requires a nonempty"],
+		["list", [], { "all-branches": "yes" }, "does not take a value"],
+		["list", [], { branch: "a", "git-branch": "b" }, "Choose --git-branch"],
+		["list", [], { commit: "HEAD" }, "--commit requires a Git commit SHA."],
+		["list", [], { "all-branches": true, status: "stuck" }, "--status must be"],
+		["list", [], {}, "Detached HEAD", ["\n"]],
+		["grep", [], {}, "requires a search string"],
+		["grep", ["x".repeat(1025)], {}, "requires a search string"],
+	])(
+		"refuses %s %j %j before calling GitHub",
+		async (command, args, options, message, git = []) => {
+			const fixture = harness([], { git });
+			const result = await fixture.run(command, args, options);
+			expect(result).toMatchObject({ ok: false, code: "HOBO_CLI_USAGE" });
+			expect(result.message).toContain(message);
+			expect(fixture.requests).toEqual([]);
+		},
+	);
+
+	it("refuses a rerun of a run that is still going, and a task the run does not have", async () => {
+		const running = harness([
+			runJson({ status: "in_progress", conclusion: null }),
+		]);
+		expect((await running.run("rerun", ["123"])).message).toBe(
+			"Only finished runs can be rerun.",
+		);
+		expect(running.calls.some((call) => call.startsWith("POST"))).toBe(false);
+		const absent = harness([runJson()], { jobs: [restJob(1, "Unit")] });
+		expect(
+			(await absent.run("logs", ["123"], { task: "Lint" })).message,
+		).toContain("Requested task was not found");
+	});
+
+	it("reports that no run exists for the current commit", async () => {
+		const fixture = harness([listJson([])], { git: [`${sha}\n`] });
+		expect((await fixture.run("inspect")).ok).toBe(false);
+		expect(fixture.calls).toHaveLength(2);
+	});
+
+	it("refuses a run GitHub answered under another identity", async () => {
+		const fixture = harness([runJson({ id: 999 })]);
+		expect(await fixture.run("inspect", ["123"])).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_GITHUB_FAILED",
+		});
+	});
+
+	it("asks for Git when the machine has none", async () => {
+		const result = await runCiRuns({
+			command: "list",
+			repository: "owner/project",
+			cwd: process.cwd(),
+			args: [],
+			options: {},
+			env: { PATH: "" },
+			credentials: installationCredentials(),
+			fetch: githubRestFetch(() => {
+				throw new Error("Unexpected GitHub request");
+			}).fetch,
+		});
+		expect(result).toMatchObject({ ok: false, code: "HOBO_CI_TOOL_REQUIRED" });
+	});
+
+	it("reads a subprocess's output, bounds it, and tells its failures apart", async () => {
+		const node = (script: string, timeout = 30_000) =>
+			runCiProcess(process.execPath, ["-e", script], {
+				cwd: process.cwd(),
+				env: {},
+				timeout,
+				maxBuffer: 1024,
+			});
+		expect(await node("process.stdout.write('ready')")).toEqual({
+			stdout: "ready",
+			stderr: "",
+		});
+		expect(await node("process.stdout.write('x'.repeat(4096))")).toMatchObject({
+			truncated: true,
+		});
+		await expect(node("process.exit(3)")).rejects.toMatchObject({
+			kind: "failed",
+		});
+		await expect(
+			node("setInterval(() => {}, 1000)", 200),
+		).rejects.toMatchObject({ kind: "timeout" });
 	});
 
 	it("resolves inspect to the current commit without opening a picker", async () => {
