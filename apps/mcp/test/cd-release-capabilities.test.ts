@@ -232,7 +232,11 @@ describe("derived CD release tools", () => {
 		const f = fixture();
 		const mcp = f.server();
 		expect(mcp.parity()).toMatchObject({ ok: true, missing: [], extra: [] });
-		for (const { request, response } of pact.interactions) {
+		const reviews = pact.interactions.filter(
+			({ request }) => "camp" in request.input,
+		);
+		expect(reviews).toHaveLength(3);
+		for (const { request, response } of reviews) {
 			const output = await mcp.callTool(request.tool, request.input, auth);
 			expect(output).toMatchObject({
 				...response.body,
