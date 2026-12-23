@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import { spawnSync } from "node:child_process";
 import {
 	mkdirSync,
@@ -27,23 +28,6 @@ afterEach(() => {
 		rmSync(dir, { recursive: true, force: true });
 });
 
-function gitEnv(): NodeJS.ProcessEnv {
-	const env: NodeJS.ProcessEnv = { ...process.env };
-	for (const name of [
-		"GIT_DIR",
-		"GIT_WORK_TREE",
-		"GIT_INDEX_FILE",
-		"GIT_COMMON_DIR",
-		"GIT_OBJECT_DIRECTORY",
-		"GIT_ALTERNATE_OBJECT_DIRECTORIES",
-		"GIT_NAMESPACE",
-		"GIT_PREFIX",
-		"GIT_QUARANTINE_PATH",
-	])
-		delete env[name];
-	return env;
-}
-
 function repo() {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-release-scope-"));
 	repos.push(dir);
@@ -53,7 +37,7 @@ function repo() {
 			encoding: "utf8",
 			input,
 			env: {
-				...gitEnv(),
+				...process.env,
 				GIT_CONFIG_GLOBAL: "/dev/null",
 				GIT_CONFIG_NOSYSTEM: "1",
 			},

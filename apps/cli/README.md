@@ -510,6 +510,17 @@ container identities, health and HTTP response. Stop with `hobo down`
 before changing the approved deployment. Named volumes and owner entries
 survive shutdown. Keep backups of both.
 
+`hobo up` reports `Preparing`, `Starting`, `Checking` and `Ready` on standard
+error. It reports `Ready` only after every service is healthy, the endpoint
+answers and the lease is recorded. If a service is unhealthy, stops or times
+out, the error names it, the started containers are removed and the volumes
+stay. Run `hobo up` again to retry. Interrupting a start removes its
+containers the same way. If the worker is killed before it can clean up, the
+next `hobo up` finds the same project, replaces containers that cannot resume
+and continues with the same volumes. `hobo down` also removes containers left
+by a killed worker, including those from an earlier approval. It fails if it
+cannot confirm that they are gone.
+
 The bounded authorization model projects to the following flow. It omits 64
 internal steps and does not cover execution after placement.
 

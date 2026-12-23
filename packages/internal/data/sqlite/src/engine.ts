@@ -216,7 +216,20 @@ export function createSchemaPort(
 	return {
 		snapshot(): SchemaSnapshotRef {
 			const ref = `${host.path}.snapshot-${randomUUID()}`;
-			host.connection().exec("PRAGMA wal_checkpoint(TRUNCATE)");
+			const checkpoint = host
+				.connection()
+				.prepare("PRAGMA wal_checkpoint(TRUNCATE)")
+				.get();
+			const logged = Number(checkpoint?.log ?? -1);
+			const folded = Number(checkpoint?.checkpointed ?? -1);
+			if (
+				Number(checkpoint?.busy ?? 0) !== 0 &&
+				(logged < 0 || folded < logged)
+			) {
+				throw new Error(
+					"the store is in use by another connection, so a snapshot could miss committed rows; close it and retry",
+				);
+			}
 			copyFileSync(host.path, ref, constants.COPYFILE_EXCL);
 			return Object.freeze({ ref, takenAt: clock() });
 		},

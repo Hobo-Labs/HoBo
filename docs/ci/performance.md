@@ -51,8 +51,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   outputs `box_runner`, `runnerRouting.labels.box`), set once the deployed box daemon is seen to serve
   `hobo-box`; otherwise it asks for `hobo` as before. No repository variable decides it (ADR-0181). The runner-image and cold-loop jobs do not need the label: they materialize the
   content-keyed worker image from the host cache or GHCR wherever they run.
-- **Artifact trust is an attested job.** `artifact-trust` (signed hello-bindle install and the
-  stripped-signature refusal, run by `tools/stage-gate`) is in `COVERED_JOBS`, so a signed local run
+- **Artifact trust is an attested job.** `artifact-trust` (hello-bindle built as a real
+  component, then its determinism, health, signed install and tamper refusal, run by
+  `tools/stage-gate`) is in `COVERED_JOBS`, so a signed local run
   may stand in for it on a pull request, like the other covered jobs.
 - **The release contract reuses the worker image.** `release-hobo.yml` job
   `release-contract` resolves `hobo-ci-worker` through
@@ -261,7 +262,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   run the whole workspace because they change every task's hash inputs. Missing or invalid base content
   fails closed. A lockfile-only diff runs everything, but lockfile plus package
   paths stay scoped to those packages. `apps/agent-plugin` has no manifest, so its paths run the
-  `apps/cli` lane, whose tests build and import that bundle, instead of the whole workspace. Workflows and root scripts are covered by the
+  `apps/cli` lane, whose tests build and import that bundle, instead of the whole workspace.
+  `examples/browser-runtime` has no manifest either: its `README.md` selects no package lane, because
+  no package reads it, and its `wit` files still run the whole workspace. Workflows and root scripts are covered by the
   root checks in the same gate. `scripts/test/affected-lanes.test.ts` pins the skip logic. Dependents are
   not added yet: several packages carry pre-existing biome lint debt that a dependents sweep would surface.
   The impact job and its merge-group S0 step have a 20-minute limit so large affected sets can finish
@@ -514,7 +517,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   containers of the lane older than 30 minutes. A leaked pair therefore holds memory for at most 25
   minutes and disk until the next job starts on that box.
   The job is in the worker's `heavy` memory class (it installs, builds about two dozen packages and
-  runs six package suites, including Broker recovery against PostgreSQL). The two servers are **not** counted by admission — up to 2 GiB beside the job
+  runs seven package suites; from `@hobo/economics-broker` and `@hobo/ci-core` it runs only the files that need PostgreSQL). The two servers are **not** counted by admission — up to 2 GiB beside the job
   that the daemon does not see — which the heavy reservation is meant to leave room for; this has
   not been measured on a box.
   The images are digest-pinned in `packages/internal/data/core/deploy/live-engine-images.json`.
@@ -533,13 +536,15 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `@hobo/data-node-sqlite` because the fence test starts a Node worker that loads the provider's built installer.
   A green exit is not taken as proof either:
   the live tests skip themselves when their variable is missing, so the step ends with
-  `data-live-servers.mts verify`, which reads the run's output and fails unless each of the six
+  `data-live-servers.mts verify`, which reads the run's output and fails unless each of the seven
   packages printed a summary and no test in it was skipped, failed or left todo. The
   directory on Vitest's `RUN` line says which package a summary belongs to. The start step
   prints the server versions and addresses the run was against. Five of these packages run under the root
   vitest config and `packages/internal/core/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
   `capVitestWorkers` (the root config through `vitestWorkerLimit`, which leaves `maxWorkers` out
-  when no cap applies, as `exactOptionalPropertyTypes` requires). The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
+  when no cap applies, as `exactOptionalPropertyTypes` requires). `packages/internal/ci/core` has its own config with no
+  cap, and the lane runs two of its files. Its global setup starts a local PostgreSQL when the runner has one
+  installed, so its workspace run skips these tests on some runners and not on others. The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
   override every config (single-worker pins included) and which `scripts/test/memory-env.test.ts`
   forbids in any workflow. The job is scoped by `scripts/ci/job-scope.mts` (below) to the live test files, so a
   pull request that cannot reach the data engines frees the slot after checkout
@@ -640,6 +645,13 @@ builder reduced the shard to 41.73 seconds. This replay already had the
 workspace build outputs. It measures the marginal cost of the pricing lane
 after that build, excluding checkout, bootstrap and the other lanes.
 
+## The ci/core test suite
+
+`packages/internal/ci/core/vitest.config.ts` sets `isolate: false`, so its test files share their worker's
+module graph instead of each re-importing it. On four CPUs that took the suite from about 29 s to 11 s with
+the same tests passing, in file order and in four shuffled orders. A test that edits an imported JSON
+fixture must copy it first (`structuredClone`), because every file in the worker gets the same object.
+
 ## The ci-gh-actions test suite
 
 `packages/internal/providers/ci/gh-actions/vitest.config.ts` runs its test files in two projects. `shared` (everything
@@ -712,6 +724,21 @@ Measured back to back on one CPU (`taskset -c 0`, `CI=1`, `HOBO_TEST_MAX_WORKERS
 whose load rose through both runs: 896.5 s wall and 461.8 s CPU before (load 3.8 → 24.6), 460.4 s wall
 and 241.9 s CPU after (load 24.6 → 37.3). CPU is the steadier figure. The wasm files, `fileParallelism`,
 and the CLI's eager imports are left for later changes.
+
+All its test files share one module graph (`isolate: false`). Until December 2026 the 42 default-run files
+that stub an environment variable, a global, a spy or the clock ran in a second, isolated project, and
+each loaded the whole CLI again: 77 s of imports, against about 15 s for the other 285 files together.
+`apps/cli/test/support/restore-process-state.ts` now puts the environment, the globals, spies and timers
+back before each file, so those files need no graph of their own. It cannot undo a replaced module, so
+`restore-process-state.test.ts` rejects `vi.mock` and its relatives in this package: pass the dependency
+in instead.
+
+The binary used to load every command before it ran one: 4,646 modules for `hobo status`. `src/cli.ts` now
+wraps each command in `lazyCommand`, which imports it on its first run, so the same start loads 2,258, and
+`hobo <verb> --help` or an unknown verb is answered from the argument parser alone (`src/text-request.ts`,
+about 140 modules). `cli-start-up.test.ts` fails if `cli.ts` imports a command statically again or if that
+text differs from the composed CLI's. What a start still loads is mostly `@hobo/ci` and, through it,
+`@hobo/ci-gh-actions`.
 
 ## Changed paths on stdin
 
@@ -1006,7 +1033,7 @@ the remaining jobs follow the ordinary fleet routing decision.
 When even the route job has no runner, `pnpm ci:attest fleet --local-signoff` uses
 [`basecamp/gh-signoff`](https://github.com/basecamp/gh-signoff) to post
 per-job commit statuses after choosing the local fallback and running the checks.
-It first considers the committed fleet policy, routing slip, and queue; known
+It first considers the committed fleet policy and the queue; known
 runner capacity stays ahead of the opt-in local fallback, and unknown capacity
 waits. It verifies the exact
 head, live remote base, local signature and event coverage first. The statuses

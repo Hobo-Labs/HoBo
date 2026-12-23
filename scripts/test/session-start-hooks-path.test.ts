@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -122,14 +123,7 @@ function tempDir(): string {
 // at the outer one).
 const globalConfig = join(tempDir(), "gitconfig");
 writeFileSync(globalConfig, "");
-const inherited = new Set([
-	"CI",
-	"HOBO_SKIP_HOOKS",
-	"GIT_DIR",
-	"GIT_WORK_TREE",
-	"GIT_INDEX_FILE",
-	"GIT_COMMON_DIR",
-]);
+const inherited = new Set(["CI", "HOBO_SKIP_HOOKS"]);
 const env = Object.fromEntries(
 	Object.entries(process.env).filter(([name]) => !inherited.has(name)),
 );

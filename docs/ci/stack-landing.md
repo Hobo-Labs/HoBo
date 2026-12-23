@@ -111,23 +111,39 @@ that names the linked package outside Markdown without declaring it, because
 only such a package can start resolving it through the root. An added root
 `imports` name changes no package, because a package resolves `#` names through
 its own manifest. Both stay workspace-wide when the linked package has a `bin`,
-when an `imports` name changed, was removed or contains `*`, when anything else
-in the manifest changes, or when the lockfile changed beyond the root links and
-no package changed with it.
+when an `imports` name changed, was removed or contains `*`, or when anything
+else in the manifest changes.
+
+A `pnpm-lock.yaml` or `pnpm-workspace.yaml` edit counts as a change to each
+package whose resolved dependencies it changes, whether or not the pull request
+also edits package files. `scripts/ci/locked-dependencies.mts` makes that
+comparison for lane selection too. A workspace setting outside the resolutions,
+a changed root dependency that has a command and a lockfile that cannot be
+compared all count as workspace-wide.
+
 The merge-group checkout omits file contents, so the check fetches the few it
 needs by commit and path. The stack waits when any of these conditions hold.
 
 - The two sides change a common package, or a workspace-wide input affects
-  packages on the other side. Changing the workspace definition while both
-  sides have changes also requires a refresh.
-- One side changes a lint engine, its rules, its configuration or a root
-  `lint*` script and the other edits files selected by that engine. This
-  includes root source files and excludes generated files outside the lint scope.
-  A pact is not a lint rule: only its own package's tests are linted against it,
-  so it falls under the package comparison above.
-- One side changes a [whole-tree test](../../scripts/lib/repo-scan-tests.ts)
-  and the other changes any file. For example, #6292 changed an allowance in
-  `test/fixture-paths-at-root.test.ts` while #6280 removed the literal it covered.
+  packages on the other side.
+
+Two kinds of overlap reach every tracked file and do not stop the attempt. The
+merge group checks the merged tree instead, in the `pr-gate-validation` lane and
+before any checkpoint reuse:
+
+- An edit to a [whole-tree test](../../scripts/lib/repo-scan-tests.ts) can
+  conflict with any other change. For example, #6292 changed an allowance in
+  `test/fixture-paths-at-root.test.ts` while #6280 removed the literal it
+  covered. `scripts/ci/repo-scan.mts` runs every listed test in about two
+  seconds and fails when one fails, is missing or cannot start.
+- An edit to a lint engine, its rules, its root configuration (`biome.json`
+  included) or a root `lint*` script can reject a file the other side added.
+  `pnpm run lint:all` lints the whole merged tree. With the main branch's cache
+  it takes about 8 seconds on four CPUs. After a rule change nothing is cached,
+  and it takes about 22 seconds on four CPUs and 44 on two. A package's own `biome.jsonc` falls under the
+  package comparison above.
+
+The overlaps above still stop the attempt, whatever else changed.
 
 A shallow checkout, missing objects or several best common ancestors also
 stop the attempt. Restore full history before retrying. For an overlap, merge
@@ -155,5 +171,6 @@ pull request record, as the script did before, and requires a counterexample.
 Run it with `node --test scripts/test/land-stacks.test.ts`. No TLA+ model
 covers the merge queue; the property is the gate.
 
-Run `node --test scripts/test/stale-base.test.ts scripts/test/merge-group-head.test.ts scripts/test/land-stacks.test.ts`
-to check the drift rules, squash and merge groups, and stack retries offline.
+Run `node --test scripts/test/stale-base.test.ts scripts/test/merge-group-head.test.ts scripts/test/land-stacks.test.ts scripts/test/repo-scan.test.ts`
+to check the drift rules, squash and merge groups, stack retries and the
+whole-tree tests on a merged tree offline.

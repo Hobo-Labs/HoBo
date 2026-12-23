@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -17,6 +18,10 @@ import {
 	staleBase,
 	staleReasons,
 } from "../ci/stale-base.mts";
+import {
+	REPO_SCAN_NODE_TESTS,
+	REPO_SCAN_VITEST_TESTS,
+} from "../lib/repo-scan-tests.ts";
 
 const PACKAGES = new Set([
 	"packages/internal/ci/core/package.json",
@@ -77,72 +82,28 @@ describe("stale base", () => {
 		);
 	});
 
-	it("refuses linted code queued after the base changed a lint rule", () => {
-		assert.deepEqual(
-			staleReasons(
-				delta("tools/oxlint/anti-slop-hobo/rules/no-tagged-digest-image.ts"),
-				delta(
-					"packages/internal/providers/secrets/bitwarden/test/support/pact-world.ts",
-				),
-			),
-			["the base changed the lint rules or their configuration"],
-		);
-		assert.deepEqual(
-			staleReasons(delta("oxlint.config.ts"), delta("docs/ci/lanes.md")),
-			[],
-		);
-	});
-
-	it("refuses a lint rule change queued after the base changed linted files", () => {
-		assert.deepEqual(
-			staleReasons(
-				delta("apps/cli/src/index.ts"),
-				delta("tools/oxlint/anti-slop-hobo/rules/no-tagged-digest-image.ts"),
-			),
-			[
-				"the pull request changes the lint rules or their configuration and the base changed linted files",
-			],
-		);
-		assert.deepEqual(
-			staleReasons(delta("docs/ci/lanes.md"), delta("biome.json")),
-			[],
-		);
-	});
-
-	it("checks both directions using each engine's source and configuration paths", () => {
-		for (const [input, file] of [
-			["oxlint.config.ts", "vitest.config.ts"],
-			["scripts/lib/lint-engines.mts", "apps/cli/src/index.ts"],
-			[
-				"scripts/lib/lint-scope.mts",
-				".github/actions/hobo-checkout/repo-checkout.mts",
-			],
-			["apps/site/biome.jsonc", "apps/site/src/styles/global.css"],
-			["scripts/lib/lint-run.mts", "deploy/release/train.delivery.ts"],
-		] as const) {
-			for (const [a, b] of [
-				[input, file],
-				[file, input],
-			] as const) {
-				assert.match(
-					staleReasons(delta(a), delta(b)).join(" "),
-					/lint rules/u,
-					`${a} / ${b}`,
-				);
-			}
-		}
-	});
-	it("ignores files outside the affected engine's scope in both directions", () => {
-		for (const file of [
-			"apps/site/README.md",
-			"_generated/foo.ts",
-			"apps/site/src/_generated/foo.ts",
-			"apps/site/src/styles/global.css",
+	it("queues a lint rule change, which the merge group runs on the merged tree", () => {
+		for (const rules of [
+			"oxlint.config.ts",
+			"tools/oxlint/anti-slop-hobo/rules/no-tagged-digest-image.ts",
+			"scripts/lib/lint-scope.mts",
+			".editorconfig",
+			"biome.json",
+			"biome.jsonc",
 		]) {
-			const config = delta("oxlint.config.ts");
-			assert.deepEqual(staleReasons(config, delta(file)), [], file);
-			assert.deepEqual(staleReasons(delta(file), config), [], file);
+			const linted = delta("apps/cli/src/index.ts", "vitest.config.ts");
+			assert.deepEqual(staleReasons(linted, delta(rules)), [], rules);
+			assert.deepEqual(staleReasons(delta(rules), linted), [], rules);
 		}
+	});
+	it("still refuses a package's own lint configuration with that package", () => {
+		assert.deepEqual(
+			staleReasons(
+				delta("apps/site/biome.jsonc"),
+				delta("apps/site/src/styles/global.css"),
+			),
+			["the base changed apps/site, which it also changes"],
+		);
 	});
 	it("queues #6626's pacts after main changed linted files in other packages", () => {
 		const infisical = "packages/internal/providers/secrets/infisical";
@@ -158,30 +119,40 @@ describe("stale base", () => {
 		assert.deepEqual(staleReasons(ownTest, pact), shared);
 		assert.deepEqual(staleReasons(pact, ownTest), shared);
 	});
-	it("refuses a whole-tree guard test change checked before the base changed any file", () => {
+	const scans = [...REPO_SCAN_VITEST_TESTS, ...REPO_SCAN_NODE_TESTS];
+	it("queues a whole-tree test change, which the merge group runs on the merged tree", () => {
 		const removedLiteral = delta(
 			"packages/internal/providers/ci/gh-actions/test/cli-docker-driver.test.ts",
 		);
-		const editedAllowances = delta(
-			"scripts/ci/README.md",
-			"scripts/ci/dependent-tests.mts",
-			"scripts/test/dependent-tests.test.ts",
-			"test/fixture-paths-at-root.test.ts",
-		);
-		assert.deepEqual(staleReasons(removedLiteral, editedAllowances), [
-			"the pull request changes test/fixture-paths-at-root.test.ts, which scans every tracked file, and the base changed files",
-		]);
-		assert.deepEqual(staleReasons(editedAllowances, removedLiteral), [
-			"the base changed test/fixture-paths-at-root.test.ts, which scans every tracked file",
-		]);
-		assert.deepEqual(staleReasons(delta(), editedAllowances), []);
-		assert.deepEqual(
-			staleReasons(
-				removedLiteral,
-				delta("scripts/ci/README.md", "scripts/test/dependent-tests.test.ts"),
+		const editedScans = delta("scripts/ci/README.md", ...scans);
+		assert.deepEqual(staleReasons(removedLiteral, editedScans), []);
+		assert.deepEqual(staleReasons(editedScans, removedLiteral), []);
+	});
+	it("keeps every other refusal when either side also changes whole-tree tests or lint rules", () => {
+		const paths = fc.uniqueArray(
+			fc.constantFrom(
+				"apps/cli/src/index.ts",
+				"apps/cli/package.json",
+				"packages/internal/ci/core/test/support/fixture.ts",
+				"pnpm-lock.yaml",
+				"tsconfig.base.json",
+				"docs/ci/lanes.md",
 			),
-			[],
 		);
+		const edits = fc.subarray([...scans, "oxlint.config.ts", "biome.json"]);
+		let refused = 0;
+		fc.assert(
+			fc.property(paths, paths, edits, edits, (base, pull, onBase, onPull) => {
+				const without = staleReasons(delta(...base), delta(...pull));
+				if (without.length > 0) refused += 1;
+				assert.deepEqual(
+					staleReasons(delta(...base, ...onBase), delta(...pull, ...onPull)),
+					without,
+				);
+			}),
+			{ seed: 1257 },
+		);
+		assert.ok(refused > 0);
 	});
 });
 
@@ -293,7 +264,7 @@ describe("common ancestor", () => {
 			staleBase(fake({ pull: nul("pnpm-workspace.yaml") }), base, head).join(
 				" ",
 			),
-			/workspace definition/u,
+			/workspace-wide input changed: pnpm-workspace\.yaml/u,
 		);
 	});
 });
@@ -375,31 +346,6 @@ describe("root configuration contents", () => {
 
 	it("finds the disagreement when the contents are not read", () => {
 		assert.equal(fc.check(agrees(() => unreadable)).failed, true);
-	});
-
-	it("counts a changed root lint script as a lint rule change", () => {
-		const manifest = (scripts: Record<string, string>) =>
-			JSON.stringify({ scripts });
-		const changed = (before: string, after: string) =>
-			deltaOf(
-				["package.json"],
-				inputs((_path, side) => (side === "base" ? before : after)),
-			);
-		const source = delta("apps/cli/src/index.ts");
-		assert.match(
-			staleReasons(
-				changed(manifest({ "lint:all": "a" }), manifest({ "lint:all": "b" })),
-				source,
-			).join(),
-			/lint rules/u,
-		);
-		assert.deepEqual(
-			staleReasons(
-				changed(manifest({ "test:root": "a" }), manifest({ "test:root": "b" })),
-				source,
-			),
-			[],
-		);
 	});
 });
 
@@ -527,6 +473,94 @@ describe("drift in a partial clone", () => {
 				expected,
 			);
 		}
+	});
+
+	describe("a locked dependency change", () => {
+		const WORKSPACE =
+			'packages:\n  - "packages/internal/providers/ci/*"\n  - "apps/*"\n';
+		const ACTIONS = "packages/internal/providers/ci/gh-actions";
+		const locked = (cli: string, actions: string, root = "1.0.0") =>
+			[
+				"lockfileVersion: '9.0'",
+				"importers:",
+				...[
+					[".", "tool", root],
+					["apps/cli", "left", cli],
+					[ACTIONS, "right", actions],
+				].flatMap(([dir, name, version]) => [
+					`  ${dir}:`,
+					"    dependencies:",
+					`      ${name}:`,
+					`        specifier: ${version}`,
+					`        version: ${version}`,
+				]),
+				"packages:",
+				...[`left@${cli}`, `right@${actions}`, `tool@${root}`].flatMap(
+					(key) => [
+						`  ${key}:`,
+						`    resolution: {integrity: sha512-${key}}`,
+						...(key.startsWith("tool") ? ["    hasBin: true"] : []),
+					],
+				),
+				"snapshots:",
+				...[`left@${cli}`, `right@${actions}`, `tool@${root}`].map(
+					(key) => `  ${key}: {}`,
+				),
+				"",
+			].join("\n");
+		const overridden = `${WORKSPACE}overrides:\n  left: 2.0.0\n`;
+		let parent = "";
+		const verdict = (
+			base: Readonly<Record<string, string>>,
+			head: Readonly<Record<string, string>>,
+		) => {
+			const [a, b] = [commit(parent, base), commit(parent, head)];
+			return staleBase(partialClone(a, b), a, b).join();
+		};
+		before(() => {
+			parent = commit(fork, {
+				"pnpm-lock.yaml": locked("1.0.0", "1.0.0"),
+				"apps/cli/left.ts": 'import "left";\n',
+				[`${ACTIONS}/right.ts`]: 'import "right";\n',
+			});
+		});
+
+		it("queues an override that reaches only packages the other side leaves alone", () => {
+			const update = {
+				"pnpm-lock.yaml": locked("2.0.0", "1.0.0"),
+				"pnpm-workspace.yaml": overridden,
+			};
+			const edit = { [CONTRACT]: "after\n" };
+			assert.equal(verdict(edit, update), "");
+			assert.equal(verdict(update, edit), "");
+		});
+
+		it("refuses a locked change to a package the other side edits", () => {
+			const update = {
+				"pnpm-lock.yaml": locked("1.0.0", "2.0.0"),
+				"apps/cli/a.ts": "after\n",
+			};
+			const edit = { [CONTRACT]: "after\n" };
+			for (const reason of [verdict(edit, update), verdict(update, edit)])
+				assert.match(
+					reason,
+					/the base changed packages\/internal\/providers\/ci\/gh-actions, which it also changes/u,
+				);
+		});
+
+		it("refuses a workspace setting, a root command or an unreadable lockfile", () => {
+			for (const update of [
+				{ "pnpm-workspace.yaml": `${WORKSPACE}linkWorkspacePackages: true\n` },
+				{ "pnpm-workspace.yaml": WORKSPACE.replace('  - "apps/*"\n', "") },
+				{ "pnpm-lock.yaml": locked("1.0.0", "1.0.0", "2.0.0") },
+				{ "pnpm-lock.yaml": "importers: {}\n" },
+			])
+				assert.notEqual(
+					verdict({ [CONTRACT]: "after\n" }, update),
+					"",
+					JSON.stringify(update),
+				);
+		});
 	});
 
 	it("counts a package the pull request adds as that package alone", () => {
