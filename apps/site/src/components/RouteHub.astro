@@ -1,0 +1,24 @@
+---
+import Icon from "./ExampleIcon.astro";
+import Logo from "./Logo.astro";
+
+interface Props {
+	node: "route" | "ai";
+	name: string;
+	label: string;
+}
+const { node, name, label } = Astro.props;
+---
+
+<button
+	type="button"
+	class="route-hub"
+	data-node={node}
+	aria-haspopup="dialog"
+	aria-controls="routing-rules"
+	aria-label={label}
+>
+	<Logo size={76} />
+	<i class="node-tool"><Icon name="settings" size={14} /></i>
+	<span>{name}<b class="edit-rules">Edit rules</b></span>
+</button>

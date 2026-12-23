@@ -1,0 +1,41 @@
+---
+import { inferenceName, inferenceTargets } from "../lib/examples/browser/nod/model-plan";
+import Icon from "./ExampleIcon.astro";
+import RouteHub from "./RouteHub.astro";
+import RouteLines from "./RouteLines.astro";
+
+interface Props {
+	from: number;
+}
+const { from } = Astro.props;
+---
+
+<RouteLines count={from} trace="data-path" join />
+<button type="button" class="pane-step" data-pane="ai" aria-label="Go to HoBo AI">
+	<Icon name="arrow" size={18} />
+</button>
+<button type="button" class="pane-step" data-pane="deploy" aria-label="Back to deployment targets">
+	<Icon name="arrow" size={18} />
+</button>
+<RouteHub node="ai" name="HoBo AI" label="HoBo AI routing rules" />
+<RouteLines count={inferenceTargets.length} trace="data-inference-path" />
+<fieldset class="route-targets" aria-label="Inference targets">
+	{
+		inferenceTargets.map((target) => (
+			<button
+				type="button"
+				data-node="inference"
+				aria-haspopup="dialog"
+				class="route-target"
+				data-inference={target}
+			>
+				<div>
+					<span data-name>{inferenceName(target)}</span>{" "}
+					<Icon name="settings" size={14} />
+					<small data-inference-model />
+				</div>
+				<span class="target-verdict" data-verdict />
+			</button>
+		))
+	}
+</fieldset>

@@ -720,7 +720,7 @@ export function createComposedHoboCli(
 			? { delegatedCd: createCdAgentHost(options.delegatedCd) }
 			: undefined),
 		async run(argv, runOptions) {
-			if (argv[0] === "cd" && isCdReleaseCommand(argv[1])) {
+			if (argv[0] === "cd" && isCdReleaseCommand(argv.slice(1))) {
 				const { runCdReleaseCommand } = await import("./cd-release-cli.js");
 				const cwd = runOptions?.cwd ?? process.cwd();
 				return runCdReleaseCommand(argv.slice(1), {

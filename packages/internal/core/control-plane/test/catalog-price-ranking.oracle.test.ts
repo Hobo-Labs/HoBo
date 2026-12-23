@@ -3,6 +3,8 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
 import {
 	assessCostObjective,
+	classifyPriceQuality,
+	type DeclaredCost,
 	definitionPriceQuality,
 	foldRegistryStream,
 	plan,
@@ -23,10 +25,14 @@ const manifest = parseManifest({
 	},
 });
 
+type Quality = "priced" | "unpriced" | "unparseable";
 type Example = {
+	sku?: string;
+	unit?: string;
 	marginalPrice?: string;
 	pricingStatus?: string;
-	quality: "priced" | "unpriced" | "unparseable";
+	quality: Quality;
+	declaredQuality?: Quality;
 	order?: number;
 };
 const examples = {
@@ -42,6 +48,23 @@ const examples = {
 		marginalPrice: "1",
 		pricingStatus: "pending",
 		quality: "unpriced",
+		declaredQuality: "unparseable",
+	},
+	blankSku: { sku: " ", marginalPrice: "1", quality: "unpriced" },
+	unavailableUnit: {
+		unit: "unknown",
+		marginalPrice: "1",
+		quality: "unpriced",
+	},
+	longestUnit: {
+		unit: "u".repeat(128),
+		marginalPrice: "",
+		quality: "unpriced",
+	},
+	overlongUnit: {
+		unit: "u".repeat(129),
+		marginalPrice: "1",
+		quality: "unparseable",
 	},
 	verified: {
 		marginalPrice: "0.00",
@@ -95,6 +118,18 @@ function rows(h: Scenario) {
 	}));
 }
 
+function declaredCost(id: string, evidence: Example): DeclaredCost {
+	const { sku, unit, marginalPrice, pricingStatus } = evidence;
+	return JSON.parse(
+		JSON.stringify({
+			sku: sku ?? `${id}-compute`,
+			unit: unit ?? "hour",
+			marginalPrice: marginalPrice ?? "",
+			pricingStatus,
+		}),
+	);
+}
+
 oracleProperty({
 	id: "catalog-price-ranking",
 	owns: [
@@ -140,6 +175,10 @@ oracleProperty({
 					],
 				],
 				["scientific notation", ["scientific", "large"]],
+				[
+					"unusable sku or unit",
+					["blankSku", "unavailableUnit", "overlongUnit", "longestUnit"],
+				],
 				["one unknown", ["unverified"]],
 				["empty list", []],
 				["unsupported cost request", ["verified"], "cost"],
@@ -180,6 +219,9 @@ oracleProperty({
 		const ranked = h.objective === "min-cost" && !!sorted.length;
 		return {
 			quality: input.map((row) => row.evidence.quality),
+			declaredQuality: input.map(
+				(row) => row.evidence.declaredQuality ?? row.evidence.quality,
+			),
 			ranking: ranked ? sorted.map((row) => row.id) : [],
 			tie:
 				ranked &&
@@ -205,7 +247,12 @@ oracleProperty({
 		const input = rows(h);
 		const incoming = h.reverse ? [...input].reverse() : input;
 		const events = incoming.flatMap(({ id, evidence }) => {
-			const { quality: _quality, order: _order, ...cost } = evidence;
+			const {
+				quality: _quality,
+				declaredQuality: _declaredQuality,
+				order: _order,
+				...cost
+			} = evidence;
 			return [
 				{
 					type: "provider.Registered",
@@ -248,6 +295,9 @@ oracleProperty({
 				quality: [...definitions]
 					.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 					.map(definitionPriceQuality),
+				declaredQuality: input.map(({ id, evidence }) =>
+					classifyPriceQuality(declaredCost(id, evidence)),
+				),
 				ranking: decision?.ranking.map((row) => row.definitionId) ?? [],
 				tie: decision?.tie ?? false,
 				unclaimed:

@@ -338,14 +338,8 @@ export const CI_OPTIONS = {
 	target: { type: "string" },
 	team: { type: "string" },
 	set: { type: "string", multiple: true },
-	"root-directory": { type: "string" },
-	build: { type: "string" },
-	"create-project": { type: "boolean" },
 	provision: { type: "boolean" },
-	adopt: { type: "boolean" },
-	managed: { type: "boolean" },
 	deadline: { type: "string" },
-	budget: { type: "string" },
 	"owner-id": { type: "string" },
 	name: { type: "string" },
 	"auth-md": { type: "string", multiple: true },
@@ -531,8 +525,6 @@ export function createCiCommand(
 		checkoutHead?: (repoRoot: string) => Promise<string>;
 		/** HOBO_HOME for `hobo ci deploy`'s CD journal; the default home when absent. */
 		hoboHome?: string;
-		/** The transport `hobo ci deploy --adopt` reads GitHub's Deployments API with. */
-		githubHttp?: HttpTransport;
 		/** The transport `hobo ci deploy --wait`'s verification probes use. */
 		probeHttp?: HttpTransport;
 		/** The Yard runtime `hobo ci secret-store provision` records its claim in. */
@@ -757,72 +749,8 @@ export function createCiCommand(
 			}
 			if (command === "deploy") {
 				const owner = deps.ownerFor?.(flags.cwd);
-				const ownerSession = owner?.vault ?? deps.ownerSession;
-				const ownerSettings = owner?.storeSettings ?? deps.ownerSettings;
 				if (positionals.length !== 1)
 					return usage("hobo ci deploy takes no positional arguments.");
-				if (values.managed === true) {
-					const { CI_DEPLOY_MANAGED_OPTIONS, runCiRelayManaged } = await import(
-						"./ci-relay-managed.js"
-					);
-					const allowed = new Set<string>(CI_DEPLOY_MANAGED_OPTIONS);
-					const unsupported = Object.entries(values).find(
-						([key, value]) => value !== undefined && !allowed.has(key),
-					);
-					if (unsupported)
-						return usage(
-							`--${unsupported[0]} does not apply to hobo ci deploy --managed.`,
-						);
-					return runCiRelayManaged({
-						owner,
-						cwd: flags.cwd,
-						values,
-						env: deps.env ?? process.env,
-						...bindingStoreFor(deps.ownerEntries, flags.cwd),
-						...(deps.deployCredentials !== undefined
-							? { credentials: deps.deployCredentials }
-							: undefined),
-						...(ownerSession !== undefined ? { ownerSession } : undefined),
-						...(ownerSettings !== undefined ? { ownerSettings } : undefined),
-						...(deps.fetch !== undefined ? { fetch: deps.fetch } : undefined),
-						...(deps.sleep !== undefined ? { sleep: deps.sleep } : undefined),
-						...(deps.now !== undefined ? { now: deps.now } : undefined),
-						...(deps.hoboHome !== undefined
-							? { home: deps.hoboHome }
-							: undefined),
-						emitProgress,
-					});
-				}
-				if (values.adopt === true) {
-					const { CI_DEPLOY_ADOPT_OPTIONS, runCiRelayAdopt } = await import(
-						"./ci-relay-adopt.js"
-					);
-					const adoptable = new Set<string>(CI_DEPLOY_ADOPT_OPTIONS);
-					const other = Object.entries(values).find(
-						([key, value]) => value !== undefined && !adoptable.has(key),
-					);
-					if (other)
-						return usage(
-							`--${other[0]} does not apply to hobo ci deploy --adopt: it observes the deployment Vercel's Git integration made and configures none.`,
-						);
-					return runCiRelayAdopt({
-						cwd: flags.cwd,
-						values,
-						env: deps.env ?? process.env,
-						...(deps.githubHttp !== undefined
-							? { github: deps.githubHttp }
-							: undefined),
-						...(deps.probeHttp !== undefined
-							? { probe: deps.probeHttp }
-							: undefined),
-						...(deps.sleep !== undefined ? { sleep: deps.sleep } : undefined),
-						...(deps.now !== undefined ? { now: deps.now } : undefined),
-						...(deps.hoboHome !== undefined
-							? { home: deps.hoboHome }
-							: undefined),
-						emitProgress,
-					});
-				}
 				const { CI_DEPLOY_OPTIONS, runCiRelayDeploy } = await import(
 					"./ci-relay-deploy.js"
 				);

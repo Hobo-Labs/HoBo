@@ -32,19 +32,17 @@ package hobo
 	name: string & !=""
 }
 
-// The commit Vercel builds. GitHub only: the client forms no other source.
 #VercelPlanGitSource: {
 	type:           "github"
 	org:            =~"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$"
 	repo:           =~"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$"
 	ref:            =~"^[A-Za-z0-9][A-Za-z0-9._/-]{0,249}$"
-	sha?:           =~"^[0-9a-f]{40}$"
-	rootDirectory?: =~"^[A-Za-z0-9][A-Za-z0-9._/-]{0,255}$"
+	sha:            =~"^[0-9a-f]{40}$"
 }
 
 #VercelPlanRequest: {
 	method: "GET" | "POST" | "PATCH"
-	path:   =~"^/v[0-9]+/[A-Za-z0-9._/%-]+(\\?teamId=team_[A-Za-z0-9]+)?$"
+	path:   =~"^/v[0-9]+/([A-Za-z0-9._/%-]|<[a-z ]+>)+(\\?[A-Za-z]+=[A-Za-z0-9._%-]+(&[A-Za-z]+=[A-Za-z0-9._%-]+)*)?$"
 	body?:  string
 	when:   string & !=""
 }
@@ -86,7 +84,6 @@ package hobo
 	// Production is never implied: the record says which.
 	target:                "preview" | "production"
 	gitSource:             #VercelPlanGitSource
-	createMissingProject?: bool
 	settings?:             [...#VercelPlanSetting]
 	operatorSecrets?:      [...(string & !="")]
 	requests:              [#VercelPlanRequest, ...#VercelPlanRequest]
