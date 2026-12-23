@@ -19,6 +19,12 @@ const IMPLEMENTATION_EXTENSIONS = new Set([
 	".wit",
 ]);
 
+const UNTRACKED_DIRECTORIES = new Set([
+	".git",
+	".turbo",
+	"dist",
+	"node_modules",
+]);
 const DOC_ONLY_EXTENSIONS = new Set([".md", ".mdx", ".txt"]);
 const SOURCE_EXTENSIONS = new Set([
 	".cjs",
@@ -886,7 +892,7 @@ function listFiles(base, current) {
 	const files = [];
 
 	for (const entry of entries) {
-		if (entry.name === "node_modules" || entry.name === ".git") continue;
+		if (UNTRACKED_DIRECTORIES.has(entry.name)) continue;
 
 		const absolute = path.join(current, entry.name);
 		if (entry.isDirectory()) {

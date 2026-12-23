@@ -650,6 +650,28 @@ test.each([
 	},
 );
 
+test("architecture guard takes no evidence from build output", async () => {
+	const parser = "export const parseDemo = (input) => input;\n";
+	assert.deepEqual(
+		await problemCodesFor(unparsedJson, {
+			"packages/family/demo-contract/dist/demo.js": parser,
+			"packages/family/demo-contract/.turbo/demo.js": parser,
+		}),
+		["missing-parse-derived-type"],
+	);
+	assert.deepEqual(
+		await problemCodesFor("export const ok = true;\n", {
+			"scripts/checks/architecture-guardrails-baseline.json": JSON.stringify({
+				"missing-parse-derived-type": [otherProof],
+			}),
+			[`${otherProof}/src/other.ts`]:
+				"export const load = (input: unknown) => input;\n",
+			[`${otherProof}/dist/other.js`]: parser,
+		}),
+		[],
+	);
+});
+
 test("architecture guard ignores docs-only package edits", async () => {
 	await withFixture(async (root) => {
 		await write(root, "packages/family/demo-contract/README.md", "# Demo\n");

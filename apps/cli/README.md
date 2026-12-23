@@ -512,7 +512,9 @@ survive shutdown. Keep backups of both.
 
 `hobo up` reports `Preparing`, `Starting`, `Checking` and `Ready` on standard
 error. It reports `Ready` only after every service is healthy, the endpoint
-answers and the lease is recorded. If a service is unhealthy, stops or times
+answers and the lease is recorded. The worker of a Bindle without approved
+containers lets the system assign its loopback port when it binds, so no other
+process can take the port first. If a service is unhealthy, stops or times
 out, the error names it, the started containers are removed and the volumes
 stay. Run `hobo up` again to retry. Interrupting a start removes its
 containers the same way. If the worker is killed before it can clean up, the
@@ -631,10 +633,34 @@ credentials when applicable.
 ## Review an existing app before importing
 
 Run `hobo import inspect --cwd ./checkout` to review an ordinary application
-checkout. For a local Compose service export, use
+checkout. It lists the app as one web or worker service, setting names from
+`.env.example`, `.env.sample` or `.env.template`, cron paths from
+`vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. An
+app built on a database image is listed as a database. A Dockerfile without
+`EXPOSE` needs `port=<port>`, or your confirmation that it is a worker. The
+review runs no package script, build or container. Setting values are never shown.
+If the checkout has a Compose file, the review asks for its JSON export.
+An app with a `hobo.bindle.json` needs no import and gets a source review.
+
+For a local Compose service export, use
 `hobo import inspect --cwd ./checkout file=compose-export.json --json`.
-Use the JSON format emitted by Compose. The preview reads the export as data
-and shows each service, named volume, hostname and secret reference once.
+Create it with
+`docker compose --profile '*' config --no-interpolate --format json`, which
+includes services behind a profile and leaves variables as names. The review
+shows each service, volume, hostname, network, config and secret reference
+once. A service labeled `hobo.schedule` is a scheduled job. Hostnames come from `hostname` and
+from Traefik `Host` rules in `labels` or `deploy.labels`.
+
+Every entry is marked `adopt`, `recreate`, `move-separately` or `unsupported`.
+`plan.blockers` lists what to resolve before apply. Each blocker has an `id`
+and an `instruction`. Blockers include missing `depends_on` services,
+undeclared or external volumes, secrets, configs and networks, and variables
+such as `${TAG}` that have no value or default. Variables are listed by name.
+A service with an `env_file` is also blocked because the export omits its
+settings. Compose drops build arguments without a value, so check those by
+hand. The command exits with code 0 once the review is complete, even when
+`plan.blockers` is not empty.
+
 Prepare a verified backup and restore before moving state. Keep ownership and
 traffic at the source until the destination passes health checks. Unknown
 data size and downtime remain explicit, and the preview does not apply changes.
@@ -660,6 +686,8 @@ The CLI returns only after a real HTTP readiness probe. Authenticated loopback
 control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
+Both paths pass a Bindle’s 204, 205 and 304 responses through without a body and
+keep each `Set-Cookie` header separate.
 
 Every plain-HTTP loopback listener the CLI opens (served Bindles, the worker
 control port, the CD listener, fleet pairing and the GitHub App callback)
@@ -1160,7 +1188,11 @@ named on one `hobo:` line. A relaunched process that still holds another provide
 refused with `OPENSESAME_CREDENTIALS_BESIDE_SURROGATE`, which names the variables and
 never their values. `HOBO_PULUMI_LIVE=1` is refused there too
 (`OPENSESAME_LANE_NOT_BROKERED`): the live Pulumi engine authenticates with credentials
-found outside OpenSesame, which only brokers Vercel's token.
+found outside OpenSesame. The surrogate a proxied run holds stands for Vercel's token
+only. OpenSesame can also mint AWS STS sessions through
+`createOpenSesameAwsCredentialResolver` (`@hobo/secrets-opensesame`), which `hobo` does
+not select yet; `test/opensesame-aws-sts.test.ts` signs an AWS request with one, using
+a fake helper and the DynamoDB pact.
 
 Related execution paths:
 
@@ -2099,6 +2131,13 @@ The isolated CLI project sets `typecheck.checker` to `tsrs` so Vitest runs the s
 checker as the CLI typecheck script for both `.test-d.ts` files.
 
 ## Shared test fixtures
+
+The Vitest and ci-parity suites that start git import
+[`isolated-git-environment`](../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed.
+`test/support/restore-process-state.ts` puts the environment back before each file,
+so it imports that module before it takes its baseline.
 
 Tests take the synthetic 1Password service-account token from
 `@hobo/ci/testing/onepassword-service-account` and the stub Infisical server

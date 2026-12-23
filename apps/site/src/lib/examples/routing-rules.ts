@@ -1,7 +1,9 @@
-import { costLines } from "./cost-lines.js";
+import { hostingLines } from "./cost-lines.js";
 import { guideElement } from "./guide-element.js";
-import type { CostView } from "./live/hosting-costs.js";
+import type { HostingView } from "./live/hosting-costs.js";
+import type { HostingNeeds } from "./live/hosting-needs.js";
 import { daily, dailyLimit, setDaily } from "./live/spending.js";
+import { needsForm } from "./needs-form.js";
 
 export type Rule = {
 	id: string;
@@ -20,10 +22,32 @@ export type RoutingRules = {
 		note: string;
 	};
 	cost?: (rule: string) => string;
-	hosting?: (rule: string) => CostView;
+	hosting?: {
+		needs: HostingNeeds;
+		view: (rule: string, needs: HostingNeeds) => HostingView;
+	};
 	preview: (rule: string, cents: number) => [string, string];
-	save: (rule: string, cents: number) => void;
+	save: (rule: string, cents: number, needs?: HostingNeeds) => void;
 };
+
+function redraw(panel: HTMLElement, lines: readonly HTMLElement[]) {
+	const sections = () => [
+		...panel.querySelectorAll<HTMLDetailsElement>("details[data-key]"),
+	];
+	const opened = new Set(
+		sections().flatMap(({ open, dataset }) => (open ? [dataset.key] : [])),
+	);
+	const active = document.activeElement;
+	const focused = panel.contains(active)
+		? active?.closest<HTMLElement>("[data-key]")?.dataset.key
+		: undefined;
+	panel.replaceChildren(...lines);
+	for (const section of sections()) {
+		section.open = opened.has(section.dataset.key);
+		if (focused && section.dataset.key === focused)
+			section.querySelector("summary")?.focus({ preventScroll: true });
+	}
+}
 
 export function routingDialog(root: HTMLElement) {
 	const dialog = guideElement<HTMLDialogElement>(root, "[data-routing]");
@@ -35,6 +59,8 @@ export function routingDialog(root: HTMLElement) {
 	const total = guideElement<HTMLInputElement>(dialog, "[name=daily]");
 	const help = guideElement(dialog, "#daily-help");
 	const hosting = guideElement<HTMLElement>(dialog, "[data-hosting]");
+	const plans = guideElement<HTMLElement>(hosting, "[data-plans]");
+	const needs = needsForm(dialog);
 	const custom = guideElement<HTMLButtonElement>(dialog, "[data-custom]");
 	const amountField = guideElement(dialog, "[data-cost-options] label");
 	const apply = guideElement<HTMLButtonElement>(dialog, "[type=submit]");
@@ -66,6 +92,8 @@ export function routingDialog(root: HTMLElement) {
 			}
 		}
 		const initial = total.value;
+		plans.replaceChildren();
+		needs.show(config.hosting?.needs);
 		rules.replaceChildren();
 		amounts.replaceChildren();
 		let current = config.current;
@@ -125,9 +153,13 @@ export function routingDialog(root: HTMLElement) {
 						: budget.note,
 			);
 			hosting.hidden = !config.hosting;
-			hosting.replaceChildren(
-				...(config.hosting ? costLines(config.hosting(current)) : []),
-			);
+			const wanted = needs.read();
+			const view = wanted && config.hosting?.view(current, wanted);
+			const headline = view
+				? view.recommendation.summary.title
+				: "Check the limit and credit";
+			if (config.hosting) set("recommended", headline);
+			redraw(plans, view ? hostingLines(view) : []);
 			const cents = fixed ? 0 : limit.valueAsNumber;
 			for (const btn of amounts.querySelectorAll("button"))
 				btn.setAttribute(
@@ -135,7 +167,9 @@ export function routingDialog(root: HTMLElement) {
 					String(Number(btn.dataset.amount) === cents),
 				);
 			apply.disabled =
-				(!fixed && !limit.validity.valid) || !total.validity.valid;
+				(!fixed && !limit.validity.valid) ||
+				!total.validity.valid ||
+				(!!config.hosting && !wanted);
 			try {
 				const effective = budget
 					? dailyLimit(cents, budget.whole, total.value)
@@ -157,9 +191,11 @@ export function routingDialog(root: HTMLElement) {
 				const [title, detail] = apply.disabled
 					? [
 							"Check your limit",
-							budget?.whole
-								? "Use whole cents from 0 to 100."
-								: "Use 0 to 100 cents with up to four decimal places.",
+							config.hosting
+								? "Enter a hosting limit, and an amount and end date for any credit."
+								: budget?.whole
+									? "Use whole cents from 0 to 100."
+									: "Use 0 to 100 cents with up to four decimal places.",
 						]
 					: config.preview(current, effective);
 				set("prediction", title);
@@ -185,7 +221,11 @@ export function routingDialog(root: HTMLElement) {
 					return;
 				}
 			}
-			config.save(current, limit.disabled ? 0 : limit.valueAsNumber);
+			config.save(
+				current,
+				limit.disabled ? 0 : limit.valueAsNumber,
+				needs.read(),
+			);
 			dialog.close();
 			saved();
 		};
