@@ -433,6 +433,20 @@ describe("release operator commands", () => {
 			`Target ${target}`,
 			"Held OUTSIDE_WINDOW",
 		]);
+		const credential = `ghp_${"a".repeat(36)}`;
+		const leaked = { ...healthy, revision: credential };
+		for (const step of [
+			{ ...promoted, stable: leaked },
+			{
+				...promoted,
+				rolloutStatus: "HEALTH_BREACH",
+				breach: { reason: "HEALTH_BREACH", previous: leaked },
+			},
+		]) {
+			const refused = await read(step);
+			expect(refused.exitCode).toBe(1);
+			expect(refused.stdout + refused.stderr).not.toContain(credential);
+		}
 		const settled = await read({ ...promoted, hold: "OUTSIDE_WINDOW" });
 		expect(settled.stdout + settled.stderr).not.toContain("Held");
 		const failed = {

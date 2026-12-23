@@ -281,7 +281,7 @@ destination:
   change window. Other destinations of the release do not carry it.
 
 A withdrawn release is never offered as `stable` or `previous`, and neither is
-a revision that later failed on the same destination. An earlier healthy
-revision takes its place. The view reads
+a revision that later failed on the same destination, whichever release carried
+it. An earlier healthy revision takes its place. The view reads
 the HoBo journal only, so a revision changed directly at the provider does not
 appear in either field.

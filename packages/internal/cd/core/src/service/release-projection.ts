@@ -172,6 +172,7 @@ const SERVING: ReadonlySet<string> = new Set<ReleaseOperation>([
 	"activate",
 	"shift",
 	"install",
+	"assign",
 	"release",
 	"complete",
 	"restore",
@@ -255,8 +256,8 @@ export function releaseProjection(
 		JSON.stringify([app, target.targetId, target.memberKey]);
 	const revisionKey = (
 		destination: string,
-		{ releaseId, revision }: Pick<VerifiedRevision, "releaseId" | "revision">,
-	) => JSON.stringify([destination, releaseId, revision]);
+		{ revision }: Pick<VerifiedRevision, "revision">,
+	) => JSON.stringify([destination, revision]);
 	const revisionOf = (
 		plan: PlanEntry,
 		release: ReleaseEntry,
