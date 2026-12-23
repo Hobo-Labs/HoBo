@@ -10,6 +10,7 @@ import {
 	inputOrDefault,
 	readEnvironment,
 } from "../lib/input-schemas.mts";
+import { reportsRunnerDisconnect } from "./runner-routing.mts";
 
 export const SIGNALS = ["H1", "H2", "H3", "H6", "H8", "H11"] as const;
 export type Signal = (typeof SIGNALS)[number];
@@ -479,11 +480,7 @@ export function signalH6(
 				failedLocalRunnerJob(job) &&
 				pages.annotations
 					.get(job.id)
-					?.some((annotation) =>
-						annotation.message.startsWith(
-							"The self-hosted runner lost communication with the server.",
-						),
-					)
+					?.some((annotation) => reportsRunnerDisconnect(annotation.message))
 			)
 				disconnects.push(
 					`${job.htmlUrl || pages.run.htmlUrl}: ${job.name} lost communication on ${job.runnerName}`,
