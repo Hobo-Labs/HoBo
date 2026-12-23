@@ -7,7 +7,7 @@ import { withoutRelayFlag } from "../relay-args.js";
 async function main(argv: readonly string[]): Promise<number> {
 	if (argv[0] === "cd" && argv[1]) {
 		const { isCdReleaseCommand } = await import("../cd-release-command.js");
-		if (isCdReleaseCommand(argv[1])) {
+		if (isCdReleaseCommand(argv.slice(1))) {
 			const { runCdReleaseCommand } = await import("../cd-release-cli.js");
 			const { exitCode, stdout, stderr } = await runCdReleaseCommand(
 				argv.slice(1),

@@ -332,7 +332,7 @@ export async function promoteStagedBuild(
 		return {
 			ok: false,
 			code: VERCEL_PREBUILT_REFUSAL.notStaged,
-			message: `Project ${input.project} has no build staged for Freight ${input.freightId}: production promotes only the build its staging node uploaded and verified. Run hobo ci deploy --target preview --build prebuilt for ${input.sha} first.`,
+			message: `Project ${input.project} has no build staged for Freight ${input.freightId}: production promotes only the build its staging node uploaded and verified. Run hobo ci deploy --target preview for ${input.sha} first.`,
 		};
 	const stagedSha = staged.meta[VERCEL_PREBUILT_META.sha];
 	if (stagedSha !== input.sha.toLowerCase())

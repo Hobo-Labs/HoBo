@@ -149,14 +149,13 @@ credential in the owner's store and follow [the bootstrap sequence](BOOTSTRAP.md
   store's origin, project, environment, folder and the relay's identity from
   `deploy/secret-store.binding.json` inside the function bundle
   (`vercel.json` `includeFiles`). That file exists only in a build HoBo makes:
-  `hobo ci deploy --build prebuilt` writes those six fields from the owner store
+  `hobo ci deploy` writes those six fields from the owner store
   session just before `vercel build`, and removes the file once the build is
   staged. The path is ignored by git, and `secrets:guard` rejects a commit of
   it. A command that needs the coordinates without an owner store session
   stops with `HOBO_CI_SECRET_STORE_SESSION_REQUIRED`. The loader never reads a
   coordinate from the environment. In production a missing binding or an
-  explicit `env` selector stops startup. HoBo refuses `--build git` for
-  production (`HOBO_CI_DEPLOY_PRODUCTION_NEEDS_PREBUILT`).
+  explicit `env` selector stops startup.
 - **Connecting** (once): the `hobo-deploy` skill walks the owner through the
   dashboard one step at a time, every value prefilled: projects `hobo-ci`
   (folder `/hobo-ci-relay`, `prod`) and `hobo-ci-deploy` (`prod`);
@@ -321,7 +320,7 @@ project and reader remain part of the binding `connect` records.
 **Built, not proven**: no qualifying production run is linked yet. Link both
 observations here:
 
-- A successful `hobo ci deploy --target production --build prebuilt --wait`
+- A successful `hobo ci deploy --target production --wait`
   run from an owner store session whose progress records `deploy token read
   from the owner's store session`, and whose production deploy and origin
   verification (`/healthz` naming the commit, `/readyz` 200) succeed.
@@ -442,16 +441,17 @@ session when `hobo ci` or `hobo cd` runs and never commits or prints them.
 No store coordinate is a Vercel variable. The config-service binding of the
 relay's Yard ([`deploy/yard.ts`](deploy/yard.ts)) names the capability and the
 path its coordinates are bundled at (`bundledBindingFile`), and asks the deploy
-for no input. `hobo ci deploy --build prebuilt` writes the relay's six
+for no input. `hobo ci deploy` writes the relay's six
 coordinates from the owner store session into that path for the duration of
 `vercel build` only. A `--set` of an `INFISICAL_*` coordinate is refused like
-any other undeclared setting. A Git build carries no coordinates, so its
-production `/readyz` stays not ready and HoBo never qualifies it.
+any other undeclared setting. A build made any other way carries no
+coordinates, so its production `/readyz` stays not ready and HoBo never
+qualifies it.
 
 ## The deploy workflow on `main`
 
 No GitHub Actions workflow deploys the relay. The relay deploys only through
-HoBo with the owner's store session: `hobo ci deploy --build prebuilt` (or
+HoBo with the owner's store session: `hobo ci deploy` (or
 `hobo ci up` for preview) after HoBo MCP's `choose_secret_store`, which reads
 the relay's coordinates (`HOBO_CI_SECRET_STORE_BINDING`) and the Vercel deploy
 token (`owner://HOBO_CD_VERCEL_TOKEN`) from that session and fails closed with

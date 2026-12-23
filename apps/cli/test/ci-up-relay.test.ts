@@ -22,6 +22,7 @@ import {
 	createCiRelayPlanCommand,
 	createCiRelayUpCommand,
 	gitHead,
+	hasUncommittedChanges,
 	relayCommitPlatformDrift,
 	relayCommitSnapshot,
 	relayPlatformDrift,
@@ -114,7 +115,8 @@ describe("hobo ci up through the relay's Yards", () => {
 		let delivered: Parameters<typeof runCiRelayDeploy>[0] | undefined;
 		const up = createCiRelayUpCommand(vault, never, {
 			head: async () => ({ ref: "feature/x", sha: "a".repeat(40) }),
-			snapshot: async () => ({ dir: RELAY, close: async () => {} }),
+			snapshot: async () => ({ dir: "/snapshot", close: async () => {} }),
+			uncommitted: async () => false,
 			platformDrift: async () => [],
 			deploy: async (request) => {
 				delivered = request;
@@ -135,6 +137,8 @@ describe("hobo ci up through the relay's Yards", () => {
 			sha: "a".repeat(40),
 			target: "preview",
 			team: undefined,
+			provision: true,
+			wait: true,
 		});
 		expect(delivered?.credentials?.reveal("VERCEL_TOKEN")).toBe(
 			"from-the-store",
@@ -167,7 +171,8 @@ describe("hobo ci up through the relay's Yards", () => {
 				},
 			},
 			head: async () => ({ ref: "feature/x", sha: "a".repeat(40) }),
-			snapshot: async () => ({ dir: RELAY, close: async () => {} }),
+			snapshot: async () => ({ dir: "/snapshot", close: async () => {} }),
+			uncommitted: async () => false,
 			platformDrift: async () => [],
 			deploy: async (request) => {
 				delivered = request;
@@ -193,7 +198,8 @@ describe("hobo ci up through the relay's Yards", () => {
 		let delivered: Parameters<typeof runCiRelayDeploy>[0] | undefined;
 		const up = createCiRelayUpCommand(vault, never, {
 			head: async () => ({ ref: "feature/x", sha: "a".repeat(40) }),
-			snapshot: async () => ({ dir: RELAY, close: async () => {} }),
+			snapshot: async () => ({ dir: "/snapshot", close: async () => {} }),
+			uncommitted: async () => false,
 			platformDrift: async () => [],
 			deploy: async (request) => {
 				delivered = request;
@@ -225,7 +231,8 @@ describe("hobo ci up through the relay's Yards", () => {
 				opened: { id: "bitwarden", port, reference: () => "private" },
 			}),
 			head: async () => ({ ref: "feature/x", sha: "a".repeat(40) }),
-			snapshot: async () => ({ dir: RELAY, close: async () => {} }),
+			snapshot: async () => ({ dir: "/snapshot", close: async () => {} }),
+			uncommitted: async () => false,
 			platformDrift: async () => [],
 			deploy: async (request) => {
 				delivered = request;
@@ -314,6 +321,7 @@ export default bindle("relay", (b) => {
 			writeFileSync(join(project, "vercel.json"), JSON.stringify(config));
 			writeFileSync(join(project, "deploy", "yard.ts"), "modified yard");
 			writeFileSync(base, '{"compilerOptions":{"strict":false}}');
+			expect(await hasUncommittedChanges(project)).toBe(true);
 			expect(await relayPlatformDrift(project)).toEqual([]);
 			expect(await relayCommitPlatformDrift(project, sha)).toEqual([
 				'vercel.json schedules.tick must be { "schedule": "*/5 * * * *", "topic": "jobs" }',
@@ -344,6 +352,9 @@ export default bindle("relay", (b) => {
 				"fix config",
 			);
 			const fixed = git("rev-parse", "HEAD");
+			git("stash", "-q");
+			writeFileSync(join(project, "untracked.txt"), "");
+			expect(await hasUncommittedChanges(project)).toBe(false);
 			config.schedules.tick.schedule = "0 0 * * *";
 			writeFileSync(join(project, "vercel.json"), JSON.stringify(config));
 			expect(await relayCommitPlatformDrift(project, fixed)).toEqual([]);
@@ -352,7 +363,25 @@ export default bindle("relay", (b) => {
 		}
 	});
 
-	it("uses the checked snapshot for delivery and closes it afterwards", async () => {
+	it("refuses a checkout with uncommitted changes: the build would not be the commit it names", async () => {
+		const vault = createTrustedVault();
+		vault.put("VERCEL_TOKEN", "from-the-store");
+		const up = createCiRelayUpCommand(vault, never, {
+			head: async () => ({ ref: "feature/x", sha: "a".repeat(40) }),
+			snapshot: async () => ({ dir: "/snapshot", close: async () => {} }),
+			platformDrift: async () => [],
+			uncommitted: async (dir) => dir === RELAY,
+			deploy: async () => {
+				throw new Error("nothing is deployed");
+			},
+		});
+		expect(await up.run(input())).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_UP_UNCOMMITTED",
+		});
+	});
+
+	it("checks the snapshot, then delivers the checkout itself, and closes the snapshot afterwards", async () => {
 		const vault = createTrustedVault();
 		vault.put("VERCEL_TOKEN", "from-the-store");
 		const source = join(tmpdir(), "commit-source");
@@ -369,8 +398,9 @@ export default bindle("relay", (b) => {
 				expect(dir).toBe(source);
 				return [];
 			},
+			uncommitted: async () => false,
 			deploy: async (request) => {
-				expect(request.cwd).toBe(source);
+				expect(request.cwd).toBe(RELAY);
 				return {
 					ok: true,
 					status: "deployed",
@@ -396,6 +426,7 @@ export default bindle("relay", (b) => {
 				},
 			}),
 			platformDrift: async () => [],
+			uncommitted: async () => false,
 			deploy: async () => ({
 				ok: true,
 				status: "deployed",
@@ -412,7 +443,8 @@ export default bindle("relay", (b) => {
 		vault.put("VERCEL_TOKEN", "from-the-store");
 		const up = createCiRelayUpCommand(vault, never, {
 			head: async () => ({ ref: "feature/x", sha: "a".repeat(40) }),
-			snapshot: async () => ({ dir: RELAY, close: async () => {} }),
+			snapshot: async () => ({ dir: "/snapshot", close: async () => {} }),
+			uncommitted: async () => false,
 			platformDrift: async () => ["the committed schedule has drifted"],
 			deploy: async () => {
 				throw new Error("must not deploy");

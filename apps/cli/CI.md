@@ -696,7 +696,9 @@ Secrets never pass through HoBo:
 ## Deploying the hosted relay with HoBo
 
 `hobo ci deploy` deploys the hosted relay (`apps/relay`, declared as a
-HoBo app in its `src/bindle.ts`) to Vercel from a git ref. Where it goes comes
+HoBo app in its `src/bindle.ts`) to Vercel. HoBo builds the checkout of
+`--sha` itself, stages that build, and promotes the same build to production;
+the Vercel project is never connected to Git. Where it goes comes
 from the relay's Yard, `apps/relay/deploy/yard.ts` (ADR-0179 phase 6):
 the Yard names the provider, the project and repository, and the binding rows;
 the target names a Camp (`production` or `preview`), and the rows that Camp
@@ -704,7 +706,7 @@ requires project the non-secret settings. Run it in the relay's project
 directory or pass `--cwd apps/relay`:
 
 ```sh
-hobo ci deploy --cwd apps/relay --ref main --team team_… --dry-run
+hobo ci deploy --cwd apps/relay --ref main --sha <commit> --team team_… --dry-run
 ```
 
 `--dry-run` prints the placement, the chosen bindings and every request it
@@ -717,18 +719,12 @@ chooses the config-service binding. Its coordinates and the team live only in
 the owner's own secret store (`HOBO_CI_SECRET_STORE_BINDING`); `hobo ci deploy`
 reads them through the owner store session (HoBo MCP's `choose_secret_store`)
 and fails closed with `HOBO_CI_SECRET_STORE_SESSION_REQUIRED` without one.
-Managed delivery uses the CI-scoped owner channel,
-and every Vercel, GitHub journal and public-health request rejects redirects and combines
-the delivery deadline with the caller's cancellation signal.
-The coordinates never become Vercel variables: `--build prebuilt` bundles the relay's
-coordinates into the build only (a `--dry-run` plans without a session). A
-production deploy with `--build git` carries no coordinates and could never
-qualify, so it is refused, in a dry run too, with
-`HOBO_CI_DEPLOY_PRODUCTION_NEEDS_PREBUILT`:
+The coordinates never become Vercel variables: the relay's coordinates are
+bundled into the build only (a `--dry-run` plans without a session):
 
 ```sh
 hobo ci deploy --cwd apps/relay --ref main --sha <commit> \
-  --target production --build prebuilt --provision --wait --dry-run
+  --target production --provision --wait --dry-run
 ```
 
 | Option | Means |
@@ -737,19 +733,24 @@ hobo ci deploy --cwd apps/relay --ref main --sha <commit> \
 | `--set NAME=value` | A non-secret setting the Bindle's `config()` declares, or an input a chosen binding asks for. Never a setting the Yard already sets, never a secret, and never a storage integration's variable (`DATABASE_*`, `REDIS_*`, `KV_*`, `UPSTASH_*`, `TURSO_*`, `LIBSQL_*`, `BLOB_*`, `VALKEY_*`) or a store coordinate (any `INFISICAL_*` name, `*_PROJECT_ID`, `*_TEAM_ID`, `*_ORG_ID`, `*_IDENTITY_ID`, OIDC, subject or binding name) |
 | `--provision` | Before deploying, attach the Marketplace bindings the Camp chooses (the Upstash cache), idempotently. Uses `HOBO_VERCEL_CLI`, the pinned workspace Vercel CLI, or `vercel` on `PATH`. A failed attachment is reported in `provisioned` and the deploy goes ahead |
 | `--wait` | Drive the deployment to READY and verification with a 20-minute budget checked between passes; ERROR or CANCELED is `HOBO_CI_DEPLOY_NOT_READY` |
-| `--create-project` | Create the project when Vercel has none by that name, with the Yard's root directory |
-| `--build git\|prebuilt` | `git` (the default): Vercel builds the commit through its Git integration; preview only, since production needs the bundled store binding (`HOBO_CI_DEPLOY_PRODUCTION_NEEDS_PREBUILT`). `prebuilt` (what the relay's owner-session deploy runs): HoBo builds the checkout of `--sha` once (`vercel pull`, `vercel build --prod`, `vercel deploy --prebuilt --prod --skip-domain`, the CLI `HOBO_VERCEL_CLI` names, with production's settings set first) and the preview node qualifies that staged production build by its record; `--target production` then promotes that exact build (no rebuild) and, when production verification fails, rolls production back to the deployment it served before (`HOBO_CI_DEPLOY_ROLLED_BACK`). Needs `--sha`, and a checkout at that commit (`HOBO_CI_DEPLOY_CHECKOUT_MISMATCH`) |
+| `--sha` | Required. The commit the Freight pins and the build is made from; the checkout must be at it (`HOBO_CI_DEPLOY_CHECKOUT_MISMATCH`) |
 
-Preview `--wait` requires `--sha` and verifies the commit on the deployment
-just created with a GitHub OIDC token scoped to that deployment's origin. The
-deployment URL must normalize to an `https` `*.vercel.app` host under the
-project name, using Vercel's [generated deployment or Git-branch URL
-form](https://vercel.com/docs/deployments/generated-urls); otherwise the
-protected probe fails closed (HTTP 503) and no token is minted. If protected
-OIDC probing is unavailable or disabled, or `--sha` is omitted, the command
-refuses before creation with `HOBO_CI_DEPLOY_PREVIEW_COMMIT_UNVERIFIED`; a
-shared preview origin cannot substitute for that attestation. Protected probing
-is enabled by `HOBO_CI_RELAY_PREVIEW_PROBE_OIDC=true`, and
+`--target preview` builds once (`vercel pull`, `vercel build --prod`,
+`vercel deploy --prebuilt --prod --skip-domain`, with production's settings set
+first) and stages a production build that serves no domain. `--target
+production` promotes that exact build, with no rebuild. When production
+verification fails, HoBo rolls production back to the deployment it served
+before (`HOBO_CI_DEPLOY_ROLLED_BACK`). The Vercel project must already exist.
+
+Preview `--wait` verifies the staged build by its Vercel deployment record:
+READY, this project, target production, the Freight's commit. With
+`HOBO_CI_RELAY_PREVIEW_URL` set and protected probing enabled, it instead
+probes `/healthz` on the deployment just created, with a GitHub OIDC token
+scoped to that deployment's origin. The deployment URL must normalize to an
+`https` `*.vercel.app` host under the project name, using Vercel's [generated
+deployment URL form](https://vercel.com/docs/deployments/generated-urls);
+otherwise the protected probe fails closed (HTTP 503) and no token is minted.
+Protected probing is enabled by `HOBO_CI_RELAY_PREVIEW_PROBE_OIDC=true`, and
 `HOBO_CI_RELAY_STAGED_PRODUCTION=true` uses the same probe on a staged
 production deployment before promoting it ([staged
 production](../../apps/relay/README.md#deploying-the-relay-with-hobo)). Each opt-in

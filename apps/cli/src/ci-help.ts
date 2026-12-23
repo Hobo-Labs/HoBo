@@ -106,37 +106,22 @@ Serve options (hobo ci serve):
   --engine <name>             Serve only this engine (repeatable; default: profile + repo inventory)
   --home <path>               HOBO_HOME for serve state (control tokens, db)
 
-Deploy options (hobo ci deploy; run in the relay's project directory, or pass --cwd):
+Deploy options (hobo ci deploy; run in the relay's project directory, or pass --cwd).
+HoBo builds --sha once, stages it on the preview node, then promotes that same
+build to production:
   --repo <owner/repository>   The repository containing the source
   --ref <branch|tag|sha>      The git ref to deploy
-  --sha <commit>              Pin the full commit sha the ref names
+  --sha <commit>              The full commit sha to deliver (required); the checkout must be at it
   --project <name>            The Vercel project
-  --target preview|production Deployment target (default: preview; managed defaults to production)
+  --target preview|production Deployment target (default: preview)
   --team <team_id>            Vercel team id (default: VERCEL_TEAM_ID)
   --set <NAME=value>          Non-secret setting to apply first (repeatable); secrets are refused
-  --root-directory <dir>      Project root directory to save on the project
-  --create-project            Create the project when Vercel has none by that name
-  --build git|prebuilt        git (default; preview only) or prebuilt: HoBo builds --sha once
-                              with the store binding bundled from the owner's store session,
-                              then promotes that build. Production needs prebuilt
-                              (HOBO_CI_DEPLOY_PRODUCTION_NEEDS_PREBUILT)
   --dry-run                   Print what would be sent; reads no token, sends nothing
                               A real run reads the deploy credential from its trusted
                               vault or the isolated secret-store project, not the environment,
                               and the team and the config service's coordinates from the
                               owner's store session (HoBo MCP's choose_secret_store);
                               without one it stops with HOBO_CI_SECRET_STORE_SESSION_REQUIRED.
-  --managed                   Deliver --sha through HoBo CD: upload the pinned workspace,
-                              verify preview, stage production, check its public health,
-                              and attempt rollback on failure. No Git connection is needed.
-                              Use --target preview for a preview-only delivery.
-  --adopt                     Optional: adopt a deployment Vercel's Git integration
-                              made of --sha (takes --sha, --repo, --ref only). Reads
-                              GitHub's Deployments API with GITHUB_TOKEN, never a Vercel
-                              token; verifies preview by its deployment record (READY,
-                              that commit) and production at HOBO_CI_RELAY_URL or the
-                              Yard's productionOrigin: /healthz must name the commit,
-                              /readyz must answer 200. Creates or changes nothing on Vercel.
 
 Secret store options (hobo ci secret-store plan|provision; ADR-0179 amendment):
   --auth-md <origin>          A store that may publish auth.md (repeatable)
