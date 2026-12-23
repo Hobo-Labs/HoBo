@@ -2234,7 +2234,7 @@ records that `hobo ci` commands and agents read from one route table.
   `lease` for the offer a new lease took, `provider` for an answer to
   `POST /ci/providers/route`. Neither walks the committed runner order.
   Automatic retry reads `relay` entries only. The Node host records leases in
-  its SQLite journal when it has one. A stateless host can pass
+  its SQLite journal when it has one. `apps/relay` passes
   `CacheRouteJournal`, which keeps the last 24 hours, at most 1,000 entries
   per account. Each is written after the decision stands. A write that fails or
   takes over a second is reported as `hobo_ci_route_record_failed` and changes
@@ -2242,7 +2242,8 @@ records that `hobo ci` commands and agents read from one route table.
   job without a lease has no entry yet, and a lease cancelled while it was
   being made has none.
 - `createConnectedReadApi` builds the read API from a host's connections and
-  the stores it has.
+  the stores it has. A token reads only the repositories connected through the
+  installations it is bound to.
 - A host that keeps no machine registry or run history (the
   stateless Vercel host, ADR-0179) passes `undefined` for it. Its paths then
   answer 404 `not-stored-here` with the command that reads GitHub instead,
@@ -2265,7 +2266,8 @@ records that `hobo ci` commands and agents read from one route table.
 
 `createReadApi` returns a handler that answers a read API path and returns
 `undefined` for any other, so a relay can try it before its control routes.
-No deployed relay serves it yet, so the channel is built, not proven.
+`apps/relay` and the Node relay both mount it. It has not been checked on a
+deployed relay.
 
 ## MCP insight tools
 
