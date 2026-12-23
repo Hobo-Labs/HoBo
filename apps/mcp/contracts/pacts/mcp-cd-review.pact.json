@@ -128,6 +128,105 @@
 					"output": null
 				}
 			}
+		},
+		{
+			"description": "read the promotion graph of a granted pipeline",
+			"request": {
+				"tool": "cd",
+				"input": {
+					"args": [
+						"pipeline",
+						"graph",
+						"checkout",
+						"--json"
+					]
+				}
+			},
+			"response": {
+				"status": "inspected",
+				"body": {
+					"ok": true,
+					"code": "INSPECTED",
+					"output": {
+						"pipeline": "checkout",
+						"nodes": [
+							{
+								"name": "preview",
+								"fromSources": [
+									"registry"
+								],
+								"fromNodes": [],
+								"originSlots": [],
+								"holds": [],
+								"available": [],
+								"camps": [
+									{
+										"campId": "east/preview",
+										"buildId": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+										"setId": "set-1"
+									}
+								]
+							},
+							{
+								"name": "fleet",
+								"fromSources": [],
+								"fromNodes": [
+									"preview"
+								],
+								"originSlots": [],
+								"holds": [],
+								"availability": "AVAILABILITY_ONE_OF",
+								"available": [
+									{
+										"pipeline": "checkout",
+										"node": "fleet",
+										"buildId": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+										"via": [
+											"preview"
+										],
+										"availableAt": "2026-12-01T00:00:00Z"
+									}
+								],
+								"camps": [
+									{
+										"campId": "east/prod"
+									},
+									{
+										"campId": "west/prod"
+									}
+								],
+								"placement": "all-regions",
+								"decisionId": "decision-1",
+								"qualified": {
+									"campIds": []
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "another pipeline's promotion graph is denied",
+			"request": {
+				"tool": "cd",
+				"input": {
+					"args": [
+						"pipeline",
+						"graph",
+						"payments",
+						"--json"
+					]
+				}
+			},
+			"response": {
+				"status": "denied",
+				"body": {
+					"ok": false,
+					"code": "MCP_SCOPE_DENIED",
+					"output": null
+				}
+			}
 		}
 	]
 }

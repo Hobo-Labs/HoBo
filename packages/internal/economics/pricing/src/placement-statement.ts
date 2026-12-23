@@ -10,6 +10,7 @@ import {
 	type Decimal,
 	decimalFromBigInt,
 	formatDecimal,
+	minDecimal,
 	multiplyDecimal,
 	type PlacementComparison,
 	parseDecimal,
@@ -17,6 +18,7 @@ import {
 	roundDecimalToMultiple,
 	subtractDecimal,
 } from "@hobo/economics-calculator";
+import type { ApprovedQuote } from "./_generated/cue/billing_record/types.js";
 import { parsePlacementUsage } from "./_generated/cue/placement_usage/parse.js";
 import type { ResourceUsage } from "./_generated/cue/placement_usage/types.js";
 
@@ -214,6 +216,66 @@ function refusal(result: Comparison) {
 	return serving.some(({ status }) => status === "estimated")
 		? []
 		: ["no-compatible-hosting"];
+}
+
+export function placementQuote(
+	book: PlacementCostBook,
+	inventory: PlacementInventory,
+	optionId: string,
+): ApprovedQuote {
+	const statement = placementStatement(book, inventory);
+	const priced =
+		"options" in statement
+			? statement.options.find(({ id }) => id === optionId)
+			: undefined;
+	const usage = parsePlacementUsage({ usage: book.usage }).usage ?? [];
+	const option = comparePlacementCosts(
+		comparison(book.quotes, usage, inventory),
+	).options.find(({ id }) => id === optionId);
+	if (priced?.status !== "estimated" || option?.status !== "estimated")
+		throw new RangeError(`${optionId} has no complete estimate to approve`);
+	const instant = (day: number) =>
+		new Date(day * 86_400_000).toISOString().replace(".000Z", "Z");
+	const monthly = (resource: string, daily: string) => {
+		const amount = formatDecimal(multiplyDecimal(decimal(daily), MONTH));
+		const kept = resource === "disk" || resource === "backups";
+		return { resource, amount, stoppedAmount: kept ? amount : "0" };
+	};
+	const { hosting, ...others } = option.totals.daily;
+	const moving = formatDecimal(
+		sum([option.totals.transfer, option.totals.overlap]),
+	);
+	return {
+		currency: book.quotes.currency,
+		minorDigits: book.quotes.minorDigits,
+		window: {
+			start: instant(inventory.startDay),
+			end: instant(inventory.startDay + 30),
+		},
+		resources: [
+			monthly("hosting", hosting),
+			...[
+				...Object.entries(others).map(([name, daily]) => monthly(name, daily)),
+				{ resource: "move", amount: moving, stoppedAmount: "0", once: true },
+			].filter(({ amount }) => amount !== "0"),
+		],
+		...(priced.credit && {
+			credit: {
+				id: optionId,
+				granted: priced.credit.granted,
+				applied: formatDecimal(
+					minDecimal(
+						decimal(priced.credit.applied),
+						decimal(priced.credit.granted),
+					),
+				),
+				expires: instant(priced.credit.expiresDay),
+				...(priced.credit.startsDay !== null && {
+					starts: instant(priced.credit.startsDay),
+				}),
+			},
+		}),
+	};
 }
 
 export function placementStatement(

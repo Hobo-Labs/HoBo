@@ -42,12 +42,14 @@ describe("workflow event recovery", () => {
 			).rejects.toThrow("event response lost");
 			expect(effects).toBe(0);
 			const engine = createWorkflowEngine({ store });
-			expect((await engine.resume(wf, "lost-event", null)).result).toBe(2);
+			const { result } = await engine.resume(wf, "lost-event", null);
 			expect(effects).toBe(1);
 			const events = await store.readStream("run/lost-event");
 			expect(
-				events.filter((event) => event.type === "app.Recorded"),
-			).toHaveLength(1);
+				events
+					.filter((event) => event.type === "app.Recorded")
+					.map((event) => event.seq),
+			).toEqual([result]);
 		},
 	);
 

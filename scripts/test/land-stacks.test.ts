@@ -45,7 +45,7 @@ function fake(pulls: Pull[], method: MergeMethod, segments: number[] = []) {
 		pulls: () => open,
 		mergeMethod: () => method,
 		passingRun: () => true,
-		baseDrift: () => [],
+		requireComparableHistory: () => undefined,
 		branchTip: (branch) => tipOf(open, branch),
 		landStack(top, how) {
 			landed.push({ number: top.number, head: top.head, method: how });
@@ -253,7 +253,7 @@ describe("landing", () => {
 });
 
 describe("stale base preflight", () => {
-	it("compares every layer against fresh main even if the top already contains main", () => {
+	it("lands a stack that overlaps fresh main and leaves the overlap to the merge group", () => {
 		const base = "b".repeat(40);
 		const fork = "f".repeat(40);
 		const bottom = pull(1, "main");
@@ -283,23 +283,20 @@ describe("stale base preflight", () => {
 		const { gh, landed } = fake([bottom, top], "merge");
 		const guarded = {
 			...gh,
-			baseDrift: github(runner, "o/r", (...args) => runner("git", ...args))
-				.baseDrift,
+			requireComparableHistory: github(runner, "o/r", (...args) =>
+				runner("git", ...args),
+			).requireComparableHistory,
 		};
 		const result = landStacks(guarded, { apply: true });
-		assert.equal(result.refused, true);
-		assert.match(
-			result.report.join("\n"),
-			/#1: refused:.*[\s\S]*tsconfig\.base\.json/u,
-		);
-		assert.deepEqual(landed, []);
+		assert.equal(result.refused, false, result.report.join("\n"));
+		assert.ok(landed.length > 0);
 	});
 	it("refuses incomplete history without stopping independent stacks", () => {
 		const { gh, landed } = fake([...chain(1, 2), pull(3, "main")], "merge");
 		const result = landStacks(
 			{
 				...gh,
-				baseDrift(planned) {
+				requireComparableHistory(planned) {
 					if (planned.bottom.number === 1) throw new Error("unknown ancestor");
 					return [];
 				},
@@ -407,7 +404,7 @@ describe("queue entries carry the branch's current head", () => {
 			pulls: () => [bottom],
 			mergeMethod: () => "merge",
 			passingRun: () => true,
-			baseDrift: () => [],
+			requireComparableHistory: () => undefined,
 			branchTip: () => pushed,
 			landStack(top) {
 				calls.push(top.head);
@@ -485,7 +482,7 @@ describe("queue entries carry the branch's current head", () => {
 				pulls: () => current.pulls,
 				mergeMethod: () => current.method,
 				passingRun: () => true,
-				baseDrift: () => [],
+				requireComparableHistory: () => undefined,
 				branchTip: (branch) => branchTip(current, branch),
 				landStack(top) {
 					landed.push(landedLayers(current.pulls, top));
@@ -561,7 +558,7 @@ describe("layer merge commits under a squash-only main", () => {
 			mergeMethod: () => "squash",
 			allowsMergeCommits: () => allowsMergeCommits,
 			passingRun: () => true,
-			baseDrift: () => [],
+			requireComparableHistory: () => undefined,
 			branchTip: (branch) => tipOf(open, branch),
 			mergeLayer(layer) {
 				calls.push(`merge #${layer.number} at ${layer.head.slice(-2)}`);
@@ -658,17 +655,17 @@ describe("layer merge commits under a squash-only main", () => {
 			assert.deepEqual(calls, []);
 		}
 	});
-	it("folds layers behind main but does not queue the bottom until it is fresh", () => {
+	it("folds layers behind main but does not queue a bottom whose history cannot be compared", () => {
 		const { gh, calls } = layered(chain(1, 2, 3), true);
 		const checked: number[][] = [];
 		const result = landStacks(
 			{
 				...gh,
-				baseDrift(planned) {
+				requireComparableHistory(planned) {
 					checked.push(
 						[planned.bottom, ...planned.ready].map((layer) => layer.number),
 					);
-					return ["#1: refused: stale"];
+					throw new Error("unknown ancestor");
 				},
 			},
 			{ apply: true },
@@ -766,7 +763,7 @@ describe("GitHub refusals", () => {
 			pulls: () => chain(1, 2, 3, 4),
 			mergeMethod: () => "squash",
 			passingRun: () => true,
-			baseDrift: () => [],
+			requireComparableHistory: () => undefined,
 			branchTip: (branch) => tipOf(chain(1, 2, 3, 4), branch),
 			landStack(top, how) {
 				calls.push(`#${top.number} ${how ?? "queue"}`);
@@ -805,7 +802,9 @@ describe("GitHub refusals", () => {
 			const result = landStacks(
 				{
 					...gh,
-					baseDrift: () => (calls.length ? ["#2: refused: stale"] : []),
+					requireComparableHistory: () => {
+						if (calls.length > 0) throw new Error("unknown ancestor");
+					},
 				},
 				{ apply: true },
 			);
@@ -940,7 +939,7 @@ describe("layer merges through git", () => {
 				...gh,
 				pulls: () => stack,
 				branchTip: (branch) => tipOf(stack, branch),
-				baseDrift: () => [],
+				requireComparableHistory: () => undefined,
 				passingRun: () => true,
 				mergeMethod: () => "squash",
 				allowsMergeCommits: () => true,
@@ -1065,7 +1064,10 @@ describe("the committed ruleset against GitHub's stacked pull request rules", ()
 				return JSON.stringify({ status: "enqueued" });
 			throw new Error(`unexpected request: ${args.join(" ")}`);
 		};
-		const gh: Gh = { ...github(run, "o/r"), baseDrift: () => [] };
+		const gh: Gh = {
+			...github(run, "o/r"),
+			requireComparableHistory: () => undefined,
+		};
 		return { gh, run, requests };
 	};
 

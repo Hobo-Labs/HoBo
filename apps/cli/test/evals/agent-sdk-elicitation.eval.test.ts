@@ -1,3 +1,4 @@
+import "../../../../test/setup/isolated-git-environment.js";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
