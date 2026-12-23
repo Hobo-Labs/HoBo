@@ -279,7 +279,9 @@ export function createPostgresTenantKeyStore(
 				);
 				return tombstoneFrom(kept.rows[0] ?? {});
 			});
-			await connected((client) => client.query(`VACUUM ${s}.keys`));
+			await connected((client) => client.query(`VACUUM ${s}.keys`)).catch(
+				() => undefined,
+			);
 			return held;
 		},
 

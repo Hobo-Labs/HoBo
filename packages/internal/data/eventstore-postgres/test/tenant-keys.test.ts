@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import pg from "pg";
+import { expect, it, vi } from "vitest";
 import {
 	createPgPool,
 	createPostgresTenantKeyStore,
@@ -22,12 +23,17 @@ async function replicas(
 		stores: readonly [PostgresTenantKeyStore, PostgresTenantKeyStore],
 		schema: string,
 	) => Promise<void>,
+	statementTimeoutMs = 5_000,
 ): Promise<void> {
 	const schema = freshSchema();
 	const pools: PgPoolLike[] = [];
 	const open = () => {
 		const pool = createPgPool(
-			parsePostgresStoreConfig({ connectionString: POSTGRES_URL, schema }),
+			parsePostgresStoreConfig({
+				connectionString: POSTGRES_URL,
+				schema,
+				statementTimeoutMs,
+			}),
 		);
 		pools.push(pool);
 		return createPostgresTenantKeyStore({ pool, schema, now: () => T0 });
@@ -64,6 +70,9 @@ describeLive("tenant key store", () => {
 				adminQuery(`DELETE FROM "${schema}".tombstones`),
 			).rejects.toThrow(/permanent/);
 			await expect(
+				adminQuery(`TRUNCATE "${schema}".tombstones`),
+			).rejects.toThrow(/permanent/);
+			await expect(
 				adminQuery(
 					`INSERT INTO "${schema}".keys VALUES ('acme', $1, 'k', 'w', $2)`,
 					[SUBJECT, T0],
@@ -97,6 +106,56 @@ describeLive("tenant key store", () => {
 				await b.find({ tenant: "globex", subject: SUBJECT }),
 			).toMatchObject({ state: "live", keyId: "globex-person" });
 			expect(await collect(b.tombstones())).toEqual([tombstone]);
+		});
+	});
+
+	it("confirms a shred even when the table cannot be vacuumed", async () => {
+		await replicas(async ([a, b], schema) => {
+			const scope = { tenant: "acme", subject: SUBJECT };
+			await a.mint(scope, { keyId: "k", wrapped: "w" });
+			const reader = new pg.Client({ connectionString: POSTGRES_URL });
+			await reader.connect();
+			try {
+				await reader.query("BEGIN");
+				await reader.query(
+					`LOCK TABLE "${schema}".keys IN SHARE UPDATE EXCLUSIVE MODE`,
+				);
+				const tombstone = { ...scope, statement: "request:1", shreddedAt: T0 };
+				expect(await a.shred(tombstone)).toEqual(tombstone);
+				expect(await b.find(scope)).toEqual({ state: "shredded", tombstone });
+			} finally {
+				await reader.end();
+			}
+		}, 500);
+	});
+
+	it("reports a dropped connection to the caller only", async () => {
+		await replicas(async ([a], schema) => {
+			await a.ready();
+			const holder = new pg.Client({ connectionString: POSTGRES_URL });
+			await holder.connect();
+			try {
+				await holder.query("BEGIN");
+				await holder.query(
+					`LOCK TABLE "${schema}".keys IN ACCESS EXCLUSIVE MODE`,
+				);
+				const minted = expect(
+					a.mint({ tenant: "acme" }, { keyId: "k", wrapped: "w" }),
+				).rejects.toMatchObject({ failure: "unavailable" });
+				await vi.waitFor(async () => {
+					const killed = await adminQuery(
+						`SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+						WHERE wait_event_type = 'Lock' AND query LIKE '%${schema}%'`,
+					);
+					expect(killed).toHaveLength(1);
+				});
+				await minted;
+			} finally {
+				await holder.end();
+			}
+			expect(
+				await a.mint({ tenant: "acme" }, { keyId: "k", wrapped: "w" }),
+			).toMatchObject({ state: "live" });
 		});
 	});
 

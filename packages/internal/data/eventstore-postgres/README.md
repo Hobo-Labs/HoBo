@@ -145,16 +145,20 @@ Every member and witness needs its own id: a repeated id is refused with
 `createPostgresTenantKeyStore({ pool, schema })` keeps the wrapped data keys that
 make a tenant's journal erasable, for the `TenantKeyStore` port of
 `@hobo/control-plane/tenant-lifecycle`. It holds keys only as the owner's wrapper
-encrypted them. Shredding a key deletes its row, leaves a tombstone in the same
-transaction, and vacuums the table. A tombstone cannot be removed or replaced, so
-a shredded key is never minted again. Shredding a tenant also deletes the key of
+encrypted them. Shredding a key deletes its row and leaves a tombstone in the same
+transaction, then tries to vacuum the table. A failed vacuum does not fail the
+shred, and autovacuum repeats it. Triggers refuse to update, delete or truncate
+tombstones, so a shredded key is never minted again. Create the pool with
+`createPgPool`, which survives a server that drops a connection in use. Shredding a tenant also deletes the key of
 every person in it. One advisory lock per tenant orders minting and shredding
 across processes.
 
 Give the keys a schema of their own on a server or database that journal backups
-do not cover. The scheduled fleet backups copy only the journal's schema. Backups
-and write-ahead logs of the key database can still hold a deleted row until they
-expire. Keep them for less time than you promise for an erasure. Losing this
+do not cover. The scheduled fleet backups copy only the journal's schema. No query
+returns a deleted row, but its bytes, still encrypted by the owner's wrapper, can
+stay in the table's file until PostgreSQL reuses the space, and in backups and
+write-ahead logs until they expire. Keep those for less time than you promise for
+an erasure, and destroy the wrapper secret to retire every key at once. Losing this
 schema makes every sealed event unreadable, so it needs a backup of its own.
 `test/tenant-keys.test.ts` runs these rules on the live lane.
 

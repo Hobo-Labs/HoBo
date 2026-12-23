@@ -35,6 +35,12 @@ CREATE TRIGGER tombstones_are_permanent
 CREATE TRIGGER closures_are_permanent
   BEFORE UPDATE OR DELETE ON ${s}.closures
   FOR EACH ROW EXECUTE FUNCTION ${s}.keep_row();
+CREATE TRIGGER tombstones_are_not_truncated
+  BEFORE TRUNCATE ON ${s}.tombstones
+  FOR EACH STATEMENT EXECUTE FUNCTION ${s}.keep_row();
+CREATE TRIGGER closures_are_not_truncated
+  BEFORE TRUNCATE ON ${s}.closures
+  FOR EACH STATEMENT EXECUTE FUNCTION ${s}.keep_row();
 CREATE FUNCTION ${s}.refuse_shredded_key() RETURNS trigger
 LANGUAGE plpgsql AS $shredded$
 BEGIN
