@@ -850,7 +850,8 @@ pull request lane: `artifact-trust` runs the gate's four component checks there,
 
 `standards:check` refuses a root check command that no lane runs unless `LOCAL_ONLY_COMMANDS` in
 `scripts/checks/unreached-commands.mts` says why it is local-only. It also refuses a test command, root or
-package, that selects no test (`scripts/checks/empty-test-commands.mts`).
+package, that selects no test (`scripts/checks/empty-test-commands.mts`), and a committed pact that no test
+replays (`scripts/checks/replayed-pacts.mts`).
 
 Other local verification commands include the following.
 
