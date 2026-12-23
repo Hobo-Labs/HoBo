@@ -10,19 +10,19 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import process from "node:process";
 import {
-	foldBudgetSignals,
-	scopedBudgetSignalUpdate,
-} from "@hobo/economics-broker";
-import { decideCandidateDispatch } from "@hobo/economics-dispatcher";
-import type { OwnerChannel } from "#hobo/ci";
-import {
 	allowDecision,
 	type PolicyDecision,
 	parseTenantId,
 	type RoutingPlan,
 	type RoutingPlanId,
 	type TrafficRoutingPort,
-} from "#hobo/core";
+} from "@hobo/core";
+import {
+	foldBudgetSignals,
+	scopedBudgetSignalUpdate,
+} from "@hobo/economics-broker";
+import { decideCandidateDispatch } from "@hobo/economics-dispatcher";
+import type { OwnerChannel } from "#hobo/ci";
 import { guardLoopbackRequests } from "#hobo/core/loopback";
 import { checkoutApplication } from "#hobo/example-try-site/checkout/application";
 import {
