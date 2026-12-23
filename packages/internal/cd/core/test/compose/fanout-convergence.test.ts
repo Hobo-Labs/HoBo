@@ -718,6 +718,10 @@ describe("fan-out drives convergence through the composed promotion service (D20
 			outcome: "failed",
 			code: "fanout-aggregate-quote-missing",
 		});
+		const refusals: string[] = [];
+		for await (const { type, data } of s.store.read(`cd-fanout-${fanoutId}`))
+			if (type === "fanout.Progressed") refusals.push(JSON.stringify(data));
+		expect(refusals.join("\n")).toContain("Export fanoutCost");
 		expect(s.hosts.running.get(PILOT)).toBe(baseline);
 		expect(s.gateAsked).toEqual([]);
 	});
