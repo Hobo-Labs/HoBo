@@ -9,13 +9,26 @@ one part of the system. For smaller snippets, see [reusable patterns](../package
 - [**Hello, Bo**](hello-bindle/README.md) — follow a greeting from a public
   web page to a private API. Run `pnpm hobo dev --serve --cwd examples/hello-bindle`
   and open `/?name=Bo` on the printed URL.
-- [**Multi-cloud shop**](multi-cloud-shop/README.md) — see how a storefront,
-  API, key-value store and queue fit in one Bindle.
 - [**Browser examples**](try-site/README.md) — explore the hello-world and
   to-do apps in the Examples console.
 - [**Route checkout by budget**](try-site/README.md#route-checkout-by-budget)
   — with Docker running, try the [three-request demo](../README.md#quickstart)
   and see why the final request stops at the gateway.
+
+## Walk through a complete sample
+
+Each sample runs on your machine with synthetic data. None uses a live
+provider, payment, email or cloud account. Each README covers setup time, reset
+and stop steps, source and limitations.
+
+| Sample | What you’ll see | Execution mode |
+| --- | --- | --- |
+| [Storefront](multi-cloud-shop/README.md) | List products and queue a fake order. A retry keeps one order. | Local fixture |
+| [SaaS starter](saas-starter/README.md) | Sign in as a fixture user and save a private record. A second user can’t read it. | Local fixture |
+| [Durable agent](durable-agent/README.md) | A workflow resumes after an interruption and its tool runs once. | Tests only, no standalone Bindle |
+
+Start the SaaS starter with `pnpm hobo dev --serve --cwd examples/saas-starter`.
+Run the agent tests with `pnpm --filter @hobo/example-durable-agent test`.
 
 ## Compare deployment recipes
 
@@ -28,12 +41,10 @@ and leaderboard fixtures compile their deployment offers for review.
 
 | Example | What to look for |
 | --- | --- |
-| [Durable agent](durable-agent/README.md) | A workflow invokes tools. This example has no standalone Bindle. |
 | [Self-hosted Yard](self-host-yard/README.md) | The control plane runs in-process with a SQLite event log. |
 | [Runner balancing](ci-runner-balancing/README.md) | The dispatcher compares available credits and billable cost. |
 | [Research connector](firecrawl-research/README.md) | See how an app declares an external service. Live calls need a Station-issued connection token. |
 
-For example, run the agent tests with `pnpm --filter @hobo/example-durable-agent test`.
 Each example’s README explains its requirements and what the tests cover.
 
 ## GitHub Pages try catalog
@@ -71,5 +82,7 @@ catalogs, terminal output, or browser storage.
   proto message carries a matching CUE `#Type:` constraint; generated output
   is checked in under `src/_generated/` (`buf generate data-models --template
   ../../buf.gen.yaml -o src/_generated`).
-- Service boundaries ship executable PACT contracts under `contracts/pacts/`.
+- Service boundaries ship executable PACT contracts. New examples generate
+  theirs from consumer tests in `test/contracts/<name>.pact.test.ts`. Older
+  ones replay a file under `contracts/pacts/`.
 - `npm run architecture:guard` must pass for any example change.
