@@ -515,6 +515,20 @@ stateDiagram-v2
   s0 --> s1: record exact associations
 ```
 
+Hosted deployments can also be bound to the tenant's plan. With
+`planAdmission: {admission, usage, now}`, `resolveBindleDeployment` projects the
+request's usage and asks the `PlanAdmission` port from `@hobo/core` before any
+quote, budget or provider step. A denial rejects the request on the `plan` plane
+with the port's code, and an unreachable port rejects it as
+`plan-admission-unavailable`. A resolved result carries `plan` with the
+`admissionKey`. The host puts that key on the deployment's usage events and
+releases it when the deployment ends. A rejected request releases an admission it
+created, unless a provider may already have started generating the Yard; that
+result keeps `plan`, so the host can reconcile it. Replaying a request never
+releases an earlier admission. If the port's reply is lost, the message names the
+key that may still be held. If a release fails, the result adds `plan-release-failed` with the key to release.
+Without `planAdmission` no plan applies.
+
 Funded hosting requires `hostingBudget: {authority, quotes, now}` and a bound
 `authorizeHosting` callback. The callback returns the existing `GateDecision`
 plus a generated `HostingPolicyProof` tied to request digest, quote, budget
