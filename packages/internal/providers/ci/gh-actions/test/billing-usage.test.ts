@@ -11,6 +11,7 @@ import {
 } from "@hobo/ci-core/runner-order/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	actionsBilledUsd,
 	actionsMinutesUsed,
 	GITHUB_INCLUDED_COMPUTE_SOURCE,
 	GITHUB_INCLUDED_COMPUTE_USD,
@@ -114,6 +115,50 @@ describe("included compute per plan", () => {
 				},
 			]),
 		).toBeCloseTo(100, 10);
+	});
+});
+
+describe("what GitHub bills for Actions compute", () => {
+	const compute = { product: "actions", unitType: "minutes", quantity: 100 };
+
+	it("sums the amounts left after GitHub's discounts", () => {
+		expect(
+			actionsBilledUsd([
+				{ ...compute, grossAmount: 60, netAmount: 0 },
+				{ ...compute, grossAmount: 18, netAmount: 18 },
+				{ ...compute, product: "Actions", unitType: "Minutes", netAmount: 1.5 },
+				{ ...compute, unitType: "GigabyteHours", netAmount: 9 },
+				{ ...compute, product: "copilot", netAmount: 9 },
+			]),
+		).toBeCloseTo(19.5, 10);
+	});
+
+	it("is unknown when a row does not say what was billed", () => {
+		expect(
+			actionsBilledUsd([
+				{ ...compute, netAmount: 1 },
+				{ ...compute, grossAmount: 6 },
+			]),
+		).toBeUndefined();
+	});
+
+	it("is read without asking for the plan", async () => {
+		const { minutes, asked } = reader();
+		expect(await minutes.billedUsd("octo")).toBe(0);
+		expect(asked()).toEqual([USAGE_PATH]);
+	});
+
+	it("is unknown without a token or the billing permission", async () => {
+		const missing = reader({ token: async () => undefined });
+		expect(await missing.minutes.billedUsd("octo")).toBeUndefined();
+		expect(missing.asked()).toEqual([]);
+		expect(await reader().minutes.billedUsd("locked-org")).toBeUndefined();
+		const failing = reader({
+			token: async () => {
+				throw new Error("no installation");
+			},
+		});
+		expect(await failing.minutes.billedUsd("octo")).toBeUndefined();
 	});
 });
 
