@@ -131,6 +131,20 @@ it("blocks cross-site and malformed calls before dispatch and uses fresh console
 	);
 });
 
+it("shows the console only to a resolved session", async () => {
+	await usingServer(
+		{ operations: { resolve: async () => undefined } },
+		async (url) => {
+			const page = await fetch(`${url}/operations`);
+			expect(page.status).toBe(403);
+			expect(await page.json()).toEqual({
+				status: "denied",
+				reason: "resource_access",
+			});
+		},
+	);
+});
+
 it("disables the console and endpoint when no resolver is configured", async () => {
 	await usingServer({}, async (url) => {
 		for (const route of ["/operations", path]) {
