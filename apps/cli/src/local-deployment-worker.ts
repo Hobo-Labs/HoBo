@@ -59,12 +59,12 @@ function stop(reason: string): Promise<void> {
 		if (awaitingCommit) clearTimeout(awaitingCommit);
 		startup.abort();
 		await containerStart?.catch(() => undefined);
-		await closeServe?.();
+		if (hosting) await closeServe?.();
 		hosting = false;
 		if (expiry) clearTimeout(expiry);
 		if (receipt) await clearLocalDeployment(receipt, reason);
 	})().catch((error) => {
-		if (hosting) closing = undefined;
+		closing = undefined;
 		throw error;
 	});
 	return closing;
@@ -230,7 +230,12 @@ process.on("message", (message) => {
 					primaryUrl: receipt.primaryUrl,
 					projectDir: receipt.projectDir,
 				};
-				if (request.method === "GET" && request.url === path && !closing) {
+				if (
+					request.method === "GET" &&
+					request.url === path &&
+					hosting &&
+					!closing
+				) {
 					const expected = request.headers["x-hobo-local-container-digest"];
 					if (expected !== undefined && expected !== localContainerDigest) {
 						response.writeHead(409).end();

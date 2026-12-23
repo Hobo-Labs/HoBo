@@ -142,8 +142,24 @@ function publishedPorts(bindings: z.infer<typeof ports>) {
 	);
 }
 
-const maskedPaths = ["/proc/kcore", "/proc/keys", "/sys/firmware"];
-const readonlyPaths = ["/proc/sys", "/proc/sysrq-trigger"];
+const maskedPaths = [
+	"/proc/acpi",
+	"/proc/kcore",
+	"/proc/keys",
+	"/proc/latency_stats",
+	"/proc/sched_debug",
+	"/proc/scsi",
+	"/proc/timer_list",
+	"/proc/timer_stats",
+	"/sys/firmware",
+];
+const readonlyPaths = [
+	"/proc/bus",
+	"/proc/fs",
+	"/proc/irq",
+	"/proc/sys",
+	"/proc/sysrq-trigger",
+];
 const bridge = "com.docker.network.bridge";
 const harmlessOptions = new Set([
 	"com.docker.network.driver.mtu",

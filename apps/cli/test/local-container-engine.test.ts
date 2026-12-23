@@ -108,8 +108,24 @@ function approvedIsolation(name: string) {
 			PortBindings: (web ? bindings : {}) as Record<string, PortBinding[]>,
 			VolumesFrom: null as string[] | null,
 			Sysctls: null as Record<string, string> | null,
-			MaskedPaths: ["/proc/kcore", "/proc/keys", "/sys/firmware"],
-			ReadonlyPaths: ["/proc/sys", "/proc/sysrq-trigger"],
+			MaskedPaths: [
+				"/proc/acpi",
+				"/proc/kcore",
+				"/proc/keys",
+				"/proc/latency_stats",
+				"/proc/sched_debug",
+				"/proc/scsi",
+				"/proc/timer_list",
+				"/proc/timer_stats",
+				"/sys/firmware",
+			],
+			ReadonlyPaths: [
+				"/proc/bus",
+				"/proc/fs",
+				"/proc/irq",
+				"/proc/sys",
+				"/proc/sysrq-trigger",
+			],
 			GroupAdd: null as string[] | null,
 		},
 		networking: {
@@ -234,6 +250,7 @@ function fixture() {
 		volumeOptions: null as Record<string, string> | null,
 		others: [] as Running[],
 		vanished: [] as string[],
+		replacement: undefined as Running | undefined,
 		status: 200,
 	};
 	const commands: string[][] = [];
@@ -252,9 +269,15 @@ function fixture() {
 					].join("\n");
 				return current.map((member) => member.id).join("\n");
 			case "inspect":
-				if (args.includes(gone)) throw new Error("No such container");
+				if (args.includes(gone)) {
+					if (state.replacement) state.others.push(state.replacement);
+					throw new Error("No such container");
+				}
 				if (state.others.some(({ id }) => args.includes(id)))
-					return state.others.map((other) => JSON.stringify(other)).join("\n");
+					return state.others
+						.filter(({ id }) => args.includes(id))
+						.map((other) => JSON.stringify(other))
+						.join("\n");
 				return current.map(inspected).join("\n");
 			case "network":
 				return networkCommand(args, current, state.networkDrift);
@@ -820,7 +843,9 @@ describe("local container drift", () => {
 			"unmasked system paths",
 			"different container protections",
 			({ host }) => {
-				host.MaskedPaths = ["/proc/acpi"];
+				host.MaskedPaths = host.MaskedPaths.filter(
+					(path) => path !== "/proc/scsi",
+				);
 			},
 		],
 		[
@@ -1019,6 +1044,14 @@ describe("local container drift", () => {
 		state.others = [{ ...other, mounts: [] }];
 		state.vanished = [gone];
 		await expect(engine.check()).resolves.toBe(true);
+		state.vanished = [gone];
+		state.replacement = {
+			...other,
+			id: "5".repeat(64),
+			modes: [`container:${"2".repeat(64)}`],
+			mounts: [],
+		};
+		await expect(engine.check()).rejects.toThrow("shares a namespace");
 	});
 
 	it("resumes containers that mount the same file from an earlier snapshot", async () => {
@@ -1056,6 +1089,11 @@ describe("local container drift", () => {
 		};
 		mounting("/etc/config.yml");
 		await expect(engine.start()).rejects.toThrow("unapproved mount");
+		mounting(`${work}/${"a".repeat(64)}/config.yml`);
+		await expect(
+			engine.start(undefined, AbortSignal.abort()),
+		).rejects.toMatchObject({ name: "AbortError" });
+		expect(docker.containers.size).toBe(0);
 		mounting(`${work}/${"a".repeat(64)}/config.yml`);
 		docker.duringUp = () => mounting(mount.source);
 		await expect(engine.start()).resolves.toMatchObject({ status: 200 });

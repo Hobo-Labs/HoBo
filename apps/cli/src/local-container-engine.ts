@@ -247,11 +247,8 @@ async function inspectRunning(run = dockerCommand) {
 	try {
 		return await inspect(ids);
 	} catch (error) {
-		const remaining = new Set(await listed());
 		const found = await Promise.all(
-			ids
-				.filter((id) => remaining.has(id))
-				.map((id) => inspect([id]).catch(() => id)),
+			(await listed()).map((id) => inspect([id]).catch(() => id)),
 		);
 		const missed = found.filter(isJsonString);
 		const stillRunning = missed.length ? await listed() : [];
@@ -505,6 +502,8 @@ export function localContainerEngine(
 		});
 		return { ...member, isolation: { ...member.isolation, mounts } };
 	}
+	const resumableMembers = async () =>
+		(await projectContainers(input, transport.run)).map(onCurrentSnapshot);
 	async function removeUnusableLeftovers() {
 		const leftovers = await inspectProject(projectName, transport.run);
 		if (leftovers.some((member) => isEarlierApproval(member, digest)))
@@ -512,8 +511,8 @@ export function localContainerEngine(
 				"Containers from an earlier approval of this Bindle remain",
 				"Stored data was kept. Run `hobo down`, then `hobo up` to retry",
 			);
-		const found = await projectContainers(input, transport.run);
-		await refuseDrift(found.map(onCurrentSnapshot));
+		const found = await resumableMembers();
+		await refuseDrift(found);
 		const unusable = found.filter(
 			(member) =>
 				!canResume(member) ||
@@ -623,8 +622,7 @@ export function localContainerEngine(
 				return ready;
 			} catch (error) {
 				if (signal?.aborted) {
-					if (!owned)
-						await refuseDrift(await projectContainers(input, transport.run));
+					if (!owned) await refuseDrift(await resumableMembers());
 					await close();
 					throw error;
 				}

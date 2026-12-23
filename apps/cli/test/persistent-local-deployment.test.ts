@@ -4,6 +4,7 @@ import {
 	mkdir,
 	mkdtemp,
 	readFile,
+	rename,
 	rm,
 	stat,
 	writeFile,
@@ -252,6 +253,24 @@ return new Response("application unavailable", {status: 503});
 				pid: updated.data.pid,
 				reused: true,
 			});
+			const history = join(project, ".hobo/local-deployment-events");
+			const running = JSON.parse(
+				await readFile(join(project, ".hobo/local-deployment.json"), "utf8"),
+			);
+			const authorization = `Bearer ${await readFile(join(project, ".hobo/local-deployment.token"), "utf8")}`;
+			await rename(history, `${history}.kept`);
+			await writeFile(history, "");
+			const interrupted = await fetch(`${running.controlUrl}/shutdown`, {
+				method: "POST",
+				headers: { authorization },
+			});
+			expect(interrupted.status).toBe(500);
+			expect(
+				(await fetch(running.controlUrl, { headers: { authorization } }))
+					.status,
+			).toBe(404);
+			await rm(history);
+			await rename(`${history}.kept`, history);
 			expect(await command(["down"])).toMatchObject({
 				ok: true,
 				status: "destroyed",
