@@ -220,6 +220,13 @@ available of `HOBO_TEST_POSTGRES_URL`, a Docker engine (digest-pinned
 `postgres:17-alpine`), or local PostgreSQL ≥ 16 binaries (an ephemeral
 cluster). With none available, each live suite is skipped and the reason is
 in its name. `HOBO_STORAGE_POSTGRES_LANE=off` skips the lane on purpose.
+The server it starts accepts local connections without a password and runs
+with `wal_level=logical`. The setup exports its address as
+`HOBO_TEST_POSTGRES_URL` until the run ends, so in a run that spans packages
+(`pnpm run test:coverage`) every suite gated on that variable uses it too.
+This package's suites run in a database of their own on that server: the role
+isolation proof reads every function in its database, so another package's
+`SECURITY DEFINER` function would fail it.
 The statement-timeout test migrates and seeds its schema through a store with
 the default timeout before it opens the 200 ms store, so a slow migration on a
 loaded runner cannot trip the short timeout. The store worker and the PACT
