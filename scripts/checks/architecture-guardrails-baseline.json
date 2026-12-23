@@ -10,11 +10,5 @@
 		"packages/internal/core/commands",
 		"packages/internal/core/sdk",
 		"packages/internal/runtime/wit"
-	],
-	"missing-pact-contract": [
-		"apps/site"
-	],
-	"missing-contracts-pact": [
-		"apps/site"
 	]
 }
