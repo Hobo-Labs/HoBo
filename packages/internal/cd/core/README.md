@@ -283,3 +283,5 @@ Run `vitest run --sequence.shuffle.files --sequence.seed=6511` from this
 package to check for file-order dependencies.
 
 The rollout traffic test takes `observation` from `@hobo/stations/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.
+
+The drain tests advance fake timers, and the drift test passes its own `sleep` to the reconciler, so neither depends on how much real time a tick takes.
