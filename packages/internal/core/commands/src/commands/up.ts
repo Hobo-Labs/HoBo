@@ -2,10 +2,10 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { DeployConfig } from "@hobo/deployment-client";
 import {
+	BUILD_FILE,
 	createFixtureSession,
 	createYardClient,
 	type DeliverOptions,
-	FREIGHT_FILE,
 	loadSession,
 	type ProgressEvent,
 	type YardRuntime,
@@ -28,11 +28,11 @@ function progressLine(step: ProgressEvent): string {
 		: `${step.type}: ${step.detail}`;
 }
 
-async function readFreightFile(
+async function readBuildFile(
 	projectDir: string,
 ): Promise<Uint8Array | undefined> {
 	try {
-		return await readFile(path.join(projectDir, FREIGHT_FILE));
+		return await readFile(path.join(projectDir, BUILD_FILE));
 	} catch {
 		return undefined;
 	}
@@ -98,15 +98,15 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule<"up"> {
 			if (flags.region) config.region = flags.region;
 			if (flags.mode === "incremental" || flags.mode === "complete")
 				config.mode = flags.mode;
-			const freightManifest =
+			const buildManifest =
 				runtime.deployment.kind === "cd"
-					? await readFreightFile(projectDir)
+					? await readBuildFile(projectDir)
 					: undefined;
 			const options: DeliverOptions = {
 				deploymentId,
 				session,
 				config,
-				freightManifest,
+				buildManifest,
 				to: flags.to ?? undefined,
 				rollback: flags.rollback,
 				anonymous,

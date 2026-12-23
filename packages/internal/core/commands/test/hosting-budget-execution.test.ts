@@ -13,7 +13,7 @@ import {
 } from "@hobo/deployment-client";
 import {
 	createFakeDelivery,
-	fakeFreightManifestCodec,
+	fakeBuildManifestCodec,
 } from "@hobo/deployment-client/testing/cd-delivery-fakes";
 import {
 	hostingFixture,
@@ -365,7 +365,7 @@ describe("production CLI budget execution", () => {
 			const deployment: YardRuntime["deployment"] =
 				kind === "cloud"
 					? { kind }
-					: { kind, cd: fake.cd, freightManifest: fakeFreightManifestCodec };
+					: { kind, cd: fake.cd, buildManifest: fakeBuildManifestCodec };
 			const options = { deploymentId: "one", session };
 			const original = await createYardClient(fx.runtime).up(manifest, options);
 			expect(original.status).toBe("waiting");
@@ -539,7 +539,7 @@ describe("production CLI budget execution", () => {
 			deployment: {
 				kind: "cd",
 				cd: fake.cd,
-				freightManifest: fakeFreightManifestCodec,
+				buildManifest: fakeBuildManifestCodec,
 			},
 		});
 		const options = { deploymentId: "one", session };
