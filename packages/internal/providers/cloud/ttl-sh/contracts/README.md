@@ -29,13 +29,15 @@ re-checks the surface, the diff against this file is the review.
 | manifest read after the TTL | A reaped artifact is a 404, which maps to `LEASE_EXPIRED` and is **not** retryable — the fix is a new push, not a retry |
 | 429 | Maps to `PROVIDER_RATE_LIMITED`, carrying `Retry-After` |
 | 401 with `WWW-Authenticate` | A challenge this registry must never issue; it maps to `PROVIDER_CONTRACT_CHANGED`, never to "go find a credential" |
-| 302 off-host | Refused rather than followed, because the redirect target is not on the allowlist |
+| 302 off-host on a manifest read | Refused rather than followed, because the redirect target is not on the allowlist |
 
 The last two are the reason the pact is worth having. Both are shapes a
 general-purpose registry client would handle helpfully — retry with auth, follow
 the redirect — and both are exactly wrong here: this registry is anonymous and
-single-origin, so either response means the thing answering is not the thing
-this package was written against.
+serves manifests from one origin, so either response means the thing answering is
+not the thing this package was written against. Blob reads are outside this
+contract: this package makes none, and the registry may redirect them to object
+storage for the host that pulls the image.
 
 ### No credential appears in this directory
 

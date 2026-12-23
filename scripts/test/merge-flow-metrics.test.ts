@@ -527,7 +527,7 @@ describe("merge flow workflow", () => {
 		for (const specifier of imports)
 			assert.match(
 				specifier,
-				/^(node:|\.\/(?:ci-health|signal-issues)\.mts$|\.\.\/lib\/input-schemas\.mts$)/,
+				/^(node:|\.\/(?:ci-health|queue-conflicts|signal-issues)\.mts$|\.\.\/lib\/input-schemas\.mts$)/,
 				specifier,
 			);
 	});

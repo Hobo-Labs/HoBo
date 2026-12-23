@@ -1454,13 +1454,343 @@ oracleProperty({
 	],
 });
 
+const fixtureRate = fc.record({
+	price: fc.oneof(
+		{ weight: 20, arbitrary: fc.integer({ min: 0, max: 12_000 }) },
+		{ weight: 1, arbitrary: fc.constant(Number.MAX_SAFE_INTEGER) },
+	),
+	discountBps: fc.constantFrom(0, 1, 1250, 10_000),
+	feeBps: fc.constantFrom(0, 1, 300, 20_000),
+	feeMicros: fc.integer({ min: 0, max: 3 }),
+});
+const commercial = fc.record({
+	first: fc.constantFrom(-60_000, 0, 1),
+	next: fc.constantFrom(-60_000, 0, 1, 119_999, 120_000, 120_001),
+	rates: fc.tuple(fixtureRate, fixtureRate),
+	freeQuarters: fc.integer({ min: 0, max: 12 }),
+	external: fc.constantFrom(
+		"none",
+		"none",
+		"covering",
+		"covering",
+		"covering",
+		"ended",
+		"ending",
+		"later",
+	),
+	externalQuarters: fc.integer({ min: 0, max: 12 }),
+	backend: fc.constantFrom("gh-actions", "gh-actions", "gh-actions", "sandbox"),
+	defect: fc.constantFrom(
+		"none",
+		"none",
+		"none",
+		"impossible rate date",
+		"impossible period date",
+		"empty period",
+	),
+	fallback: fc.boolean(),
+});
+type Commercial = Generated<typeof commercial>;
+const fixtureRise: Commercial = {
+	first: -60_000,
+	next: 120_000,
+	rates: [
+		{ price: 1000, discountBps: 0, feeBps: 0, feeMicros: 0 },
+		{ price: 1001, discountBps: 1250, feeBps: 20_000, feeMicros: 2 },
+	],
+	freeQuarters: 6,
+	external: "covering",
+	externalQuarters: 2,
+	backend: "gh-actions",
+	defect: "none",
+	fallback: false,
+};
+const externalPeriod = {
+	covering: [0, 120_000],
+	ended: [-120_000, 0],
+	ending: [0, 119_999],
+	later: [1, 240_000],
+} as const;
+const commercialLaw = "commercial-terms-pricing";
+oracleProperty({
+	id: commercialLaw,
+	owns: [
+		"src/routing.ts#route",
+		"src/runner-routing/pricing.ts#offerAtCommercialTerms",
+		"src/runner-routing/pricing.ts#commercialTermsOf",
+		"src/runner-routing/pricing.ts#effectiveRateMicros",
+	],
+	law: {
+		statement:
+			"A reservation pays the highest effective rate from its start through its last instant. The discount lowers the provider rate, a percentage fee applies after the discount, a fixed fee is added last, and one rounding goes up. Free minutes used outside HoBo are not promised. Unusable terms refuse the offer with a reason.",
+		authority: "packages/internal/ci/core/README.md, Commercial terms",
+		limits:
+			"One two-minute hosted reservation and at most two dated rates. All rates are fixtures.",
+	},
+	histories: {
+		arbitrary: commercial,
+		runs: 80,
+		fixedSeeds: [858],
+		states: ["priced", "refused"],
+		constructed: [
+			{
+				name: "rate rises at the last instant",
+				enters: ["priced"],
+				build: () => fixtureRise,
+			},
+			{
+				name: "rate falls inside the reservation",
+				enters: ["priced"],
+				build: (): Commercial => ({
+					...fixtureRise,
+					next: 1,
+					rates: [fixtureRise.rates[1], fixtureRise.rates[0]],
+				}),
+			},
+			{
+				name: "rate rises after the reservation",
+				enters: ["priced"],
+				build: (): Commercial => ({ ...fixtureRise, next: 120_001 }),
+			},
+			{
+				name: "superseded rate",
+				enters: ["priced"],
+				build: (): Commercial => ({
+					...fixtureRise,
+					next: 0,
+					rates: [fixtureRise.rates[1], fixtureRise.rates[0]],
+				}),
+			},
+			{
+				name: "gap before the first rate",
+				enters: ["refused"],
+				build: (): Commercial => ({ ...fixtureRise, first: 1 }),
+			},
+			{
+				name: "overlapping rates",
+				enters: ["refused"],
+				build: (): Commercial => ({ ...fixtureRise, first: 0, next: 0 }),
+			},
+			...(["ended", "ending", "later"] as const).map((external) => ({
+				name: `external usage ${external}`,
+				enters: ["refused" as const],
+				build: (): Commercial => ({ ...fixtureRise, external }),
+			})),
+			{
+				name: "sandbox resources",
+				enters: ["refused"],
+				build: (): Commercial => ({ ...fixtureRise, backend: "sandbox" }),
+			},
+			...(
+				[
+					"impossible rate date",
+					"impossible period date",
+					"empty period",
+				] as const
+			).map((defect) => ({
+				name: defect,
+				enters: ["refused" as const],
+				build: (): Commercial => ({ ...fixtureRise, defect }),
+			})),
+			{
+				name: "unusable terms leave another offer eligible",
+				enters: ["refused"],
+				build: (): Commercial => ({ ...fixtureRise, first: 1, fallback: true }),
+			},
+			...([0, 1] as const).map((feeMicros) => ({
+				name: `rate ${feeMicros} above the safe range`,
+				enters: [feeMicros ? ("refused" as const) : ("priced" as const)],
+				build: (): Commercial => ({
+					...fixtureRise,
+					next: 0,
+					external: "none",
+					freeQuarters: 8,
+					rates: [
+						fixtureRise.rates[0],
+						{
+							price: Number.MAX_SAFE_INTEGER,
+							discountBps: 0,
+							feeBps: 0,
+							feeMicros,
+						},
+					],
+				}),
+			})),
+		],
+	},
+	model(h) {
+		const [first, next] = h.rates.map(
+			(rate) =>
+				(BigInt(rate.price) *
+					BigInt(10_000 - rate.discountBps) *
+					BigInt(10_000 + rate.feeBps) +
+					99_999_999n) /
+					100_000_000n +
+				BigInt(rate.feeMicros),
+		) as [bigint, bigint];
+		const exact =
+			h.next <= 0 ? next : h.next <= 120_000 && next > first ? next : first;
+		const refusal =
+			h.backend === "sandbox"
+				? "commercial terms do not cover sandbox resource pricing"
+				: h.defect.startsWith("impossible")
+					? "commercial terms contain an invalid instant"
+					: h.next <= h.first
+						? "commercial rates overlap or are out of order"
+						: h.defect === "empty period"
+							? "external usage period is empty"
+							: h.first > 0
+								? "no commercial rate is effective at the pricing time"
+								: exact > BigInt(Number.MAX_SAFE_INTEGER)
+									? "commercial rate exceeds the safe microdollar range"
+									: h.external !== "none" && h.external !== "covering"
+										? "external usage period does not cover the complete reservation"
+										: null;
+		const fallback = h.fallback
+			? {
+					rate: 500_000,
+					freeMinutes: 0,
+					paidMicros: 1_000_000,
+					creditExpiry: 3_600_000,
+				}
+			: null;
+		if (refusal) return { refusal, selected: fallback };
+		const free = Math.min(
+			8,
+			Math.max(
+				0,
+				h.freeQuarters - (h.external === "covering" ? h.externalQuarters : 0),
+			),
+		);
+		const paid = (exact * BigInt(8 - free) + 3n) / 4n;
+		return {
+			refusal,
+			selected:
+				paid > 1_000_000n
+					? fallback
+					: {
+							rate: Number(exact),
+							freeMinutes: free / 4,
+							paidMicros: Number(paid),
+							creditExpiry: h.external === "covering" ? 120_000 : 3_600_000,
+						},
+		};
+	},
+	reached: (_, __, expected) => [expected.refusal ? "refused" : "priced"],
+	driver(h, observe) {
+		const [first, next] = h.rates;
+		const dated = (offset: number, rate: typeof first) => ({
+			effectiveFrom: timestamp(offset),
+			priceMicrosPerMinute: rate.price,
+			discountBps: rate.discountBps,
+			platformFeeBps: rate.feeBps,
+			platformFeeMicrosPerMinute: rate.feeMicros,
+		});
+		const period =
+			h.defect === "empty period" || h.defect === "impossible period date"
+				? ([0, 0] as const)
+				: h.external === "none"
+					? undefined
+					: externalPeriod[h.external];
+		const impossible = "2026-02-30T00:00:00Z";
+		let refusal: string | null = null;
+		try {
+			const result = route(
+				account(
+					[
+						offer("depot", "depot", {
+							backend: h.backend,
+							budgetMicros: 1_000_000,
+							freeMinutes: h.freeQuarters / 4,
+							commercialTerms: {
+								rates: [
+									dated(h.first, first),
+									{
+										...dated(h.next, next),
+										...(h.defect === "impossible rate date" && {
+											effectiveFrom: impossible,
+										}),
+									},
+								],
+								...(period && {
+									externalUsage: {
+										freeMinutes: h.externalQuarters / 4,
+										periodStart: timestamp(period[0]),
+										periodEnd:
+											h.defect === "impossible period date"
+												? impossible
+												: timestamp(period[1]),
+									},
+								}),
+							},
+						}),
+						...(h.fallback
+							? [
+									offer("fallback", "github", {
+										budgetMicros: 1_000_000,
+										priceMicrosPerMinute: 500_000,
+									}),
+								]
+							: []),
+					],
+					{ budgetMicros: 1_000_000 },
+				),
+				[],
+				now,
+				{
+					providers: oracleProviders,
+					onRefusal: (entry) => {
+						refusal = entry.reason;
+					},
+				},
+			);
+			observe("terms", {
+				refusal,
+				selected: result
+					? {
+							rate: result.offer.priceMicrosPerMinute,
+							freeMinutes: result.freeMinutes,
+							paidMicros: result.paidMicros,
+							creditExpiry: Date.parse(result.offer.validUntil) - nowMs,
+						}
+					: null,
+			});
+		} catch (error) {
+			observe("terms", { error: String(error) });
+		}
+	},
+	check: (_, trace, expected) =>
+		differs("terms", commercialLaw, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "reserve at the rate before the rise",
+			law: commercialLaw,
+			history: { constructed: "rate rises at the last instant" },
+			corrupt: () => [
+				{
+					checkpoint: "terms",
+					value: {
+						refusal: null,
+						selected: {
+							rate: 1000,
+							freeMinutes: 1,
+							paidMicros: 1000,
+							creditExpiry: 120_000,
+						},
+					},
+				},
+			],
+		},
+	],
+});
+
 const lookupLaw = "lease-offer-lookup";
 oracleProperty({
 	id: lookupLaw,
 	owns: ["src/routing.ts#providerOffer"],
 	law: {
 		statement:
-			"For every routed lease, looking up its pinned offer returns that exact configured offer. Removing the offer or changing its payer refuses the lookup.",
+			"For every routed lease, looking up its pinned offer returns that configured offer at the commercial rate of the reservation. Terms that cannot price the reservation leave the configured price. Removing the offer or changing its payer refuses the lookup.",
 		authority:
 			"packages/internal/ci/README.md, 'A job stays on its selected machine until it finishes'; packages/ci-gh-actions/src/hosted-relay.ts",
 		limits:
@@ -1479,6 +1809,7 @@ oracleProperty({
 				"unregistered",
 			),
 			reverse: fc.boolean(),
+			terms: fc.constantFrom("none", "covering", "later"),
 		}),
 		runs: 24,
 		fixedSeeds: [410],
@@ -1491,7 +1822,10 @@ oracleProperty({
 			},
 		],
 	},
-	model: (h) => (h.include && h.payer === "same" ? h.selected : null),
+	model: (h) =>
+		h.include && h.payer === "same"
+			? { id: h.selected, rate: h.terms === "covering" ? 7 : 1 }
+			: null,
 	reached: (h) => (h.include ? [] : ["missing offer"]),
 	driver: (h, observe) => {
 		const offers = ["a", "b", "c"]
@@ -1499,6 +1833,16 @@ oracleProperty({
 			.map((id) =>
 				offer(id, h.payer === "unregistered" ? "unknown" : "depot", {
 					enabled: h.enabled,
+					...(h.terms !== "none" && {
+						commercialTerms: {
+							rates: [
+								{
+									effectiveFrom: timestamp(h.terms === "later" ? 1 : 0),
+									priceMicrosPerMinute: 7,
+								},
+							],
+						},
+					}),
 				}),
 			);
 		if (!h.include) {
@@ -1522,10 +1866,12 @@ oracleProperty({
 							: h.payer === "rebound"
 								? "changed"
 								: h.selected,
+					createdAt: now,
+					reservedMinutes: 2,
 				}),
 				oracleProviders,
 			);
-			observe("offer", result.id);
+			observe("offer", { id: result.id, rate: result.priceMicrosPerMinute });
 		} catch (error) {
 			observe(
 				"offer",

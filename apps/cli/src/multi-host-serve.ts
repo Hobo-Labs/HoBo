@@ -10,17 +10,11 @@ import {
 	createInMemoryMeteringSink,
 	createMeteringBus,
 } from "@hobo/fleet-connectivity";
-import type {
-	FetchHandler,
-	HttpRequest,
-	HttpResponse,
-	ParsedComponentDescriptor,
-} from "@hobo-labs/core";
+import type { FetchHandler } from "@hobo-labs/core";
 import { first, must } from "@hobo-labs/core/total-access";
 import {
 	createInProcessWasmtimeEngine,
 	createRuntimeLocalComponentHost,
-	HTTP_INCOMING_HANDLER,
 } from "@hobo-labs/platform-sdk/runtimes/local";
 import {
 	discoveryEnvForDependency,
@@ -45,7 +39,6 @@ import {
 	normalizeComponentHostKind,
 	openBareMetalYard,
 } from "./bare-metal-yard.js";
-import { componentResponse } from "./component-response.js";
 import { servePrivateOnHost } from "./host-registry.js";
 import {
 	cloneAsJson,
@@ -54,7 +47,11 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
-import { webRequestToHttp } from "./local-yard-serve.js";
+import {
+	componentDescriptor,
+	httpResponseToWeb,
+	webRequestToHttp,
+} from "./local-yard-serve.js";
 import { listenOnLoopback, loopbackPort } from "./loopback-server.js";
 
 interface ResolvedDependency {
@@ -87,47 +84,6 @@ function modulePathFromAnnotations(
 		if (isJsonString(path) && path.length > 0) return path;
 	}
 	return undefined;
-}
-
-function httpResponseToWeb(response: HttpResponse): Response {
-	return componentResponse(response, response.body);
-}
-
-function componentDescriptor(
-	id: string,
-	handler: FetchHandler,
-): ParsedComponentDescriptor {
-	return {
-		parsed: true,
-		id,
-		imports: [],
-		exports: {
-			[HTTP_INCOMING_HANDLER]: {
-				// SAFETY: the export table is heterogeneous by design -- each
-				// interface has its own argument shape, and `ComponentExport`
-				// describes the table, not this entry. The host reads it back through
-				// the matching handler type (`HttpIncomingHandler` in runtime-local),
-				// than a claim that the signatures line up.
-				handle: (async (httpReq: HttpRequest): Promise<HttpResponse> => {
-					const req = httpReq;
-					const webReq = new Request(`http://component.local${req.path}`, {
-						method: req.method,
-						headers: Object.fromEntries(req.headers),
-						...(req.body && req.method !== "GET" && req.method !== "HEAD"
-							? { body: req.body }
-							: undefined),
-					});
-					const webRes = await handler(webReq);
-					return {
-						status: webRes.status,
-						// SAFETY: assertion required at this I/O or test boundary.
-						headers: [...webRes.headers.entries()] as [string, string][],
-						body: await webRes.text(),
-					};
-				}) as never,
-			},
-		},
-	};
 }
 
 export type MultiHostServeResult = BareMetalServeResult & {
