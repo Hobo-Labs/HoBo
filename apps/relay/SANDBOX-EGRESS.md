@@ -86,7 +86,7 @@ WebSockets and IPv6-only hosts. Redirect targets must independently satisfy
 the network policy. Workflows requiring unsupported protocols or hosts cannot
 run through it.
 
-The pinned GitHub runner archive is about 218 MiB. The relay buffers and hashes
+The pinned GitHub runner archive is about 136 MiB. The relay buffers and hashes
 it before upload, and the SDK also buffers a compressed transfer. The quote
 must include Function memory, CPU and transfer costs. Once both VMs have stopped
 and the runner is deleted, the controller settles their measured usage even if
@@ -108,11 +108,13 @@ and Debian packaging notices. The relay needs HTTPS access to the Ubuntu
 snapshot host; the guest does not need that host in its egress allowlist. The
 quote must include this additional package transfer and installation time.
 
-A live, nonpersistent Vercel Sandbox verified the pinned runner 2.338.2 archive
+A live, nonpersistent Vercel Sandbox verified the runner 2.338.2 archive
 digest and its native library dependencies, and `Runner.Listener --version`
 returned `2.338.2`. Its default user was `vercel-sandbox` and `/home/ubuntu`
 was absent, so preparation creates a private home in the guest and startup
 uses the current account name. A second live nonpersistent Sandbox verified
 the private home's permissions and writability and the current `USER` value.
-This does not verify GitHub JIT registration or execution of an actual workflow
+The pin has since moved to 2.339.1, whose
+archive digest and version were checked on Linux x64 outside a Sandbox. This
+does not verify GitHub JIT registration or execution of an actual workflow
 job.
