@@ -238,7 +238,9 @@ async function send(body,done,path="/v1/operations") {
    serviceSource={resource:result.scope.resource,revision:fact.revision}
    get("services").hidden=false
   }
-  get("support").hidden=!held&&reply.headers.get("x-hobo-support-report")!=="available"
+  const offer=reply.headers.get("x-hobo-support-report")
+  if(offer==="denied")clearReport()
+  get("support").hidden=!held&&offer!=="available"
   get("context").replaceChildren(...section.childNodes)
   get("context").hidden=!get("context").hasChildNodes()
   message("Result · "+result.status,result.status==="escalate")
@@ -352,11 +354,12 @@ function onObservation(r){
 }
 function observe(intent){
  const previous=approval?.plan
- if(checking)release(operation())
+ const unknown=checking&&operation()
  reset()
  forget()
  clearObservation()
  return send({intent},r=>{
+  if(unknown)release(unknown)
   onObservation(r)
   if(previous&&deployment===path(previous.scope))get("id").value=previous.operationId
  })

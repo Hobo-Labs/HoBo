@@ -88,6 +88,7 @@ async function requestServices(intent){
  try {
   const reply=await fetch("/v1/operations/stack",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json",...session()},body:JSON.stringify(body)})
   if([403,404,409].includes(reply.status)){
+   if(reply.status===403)clearReport()
    clearObservation()
    reset()
    forget()

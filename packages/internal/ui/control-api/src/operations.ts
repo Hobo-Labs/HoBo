@@ -233,11 +233,11 @@ export async function operationRoute(
 				});
 			if (project === 409)
 				return json(res, 409, { status: "refused", reason: "stale" });
-			if (
+			const owns =
 				run.application?.support &&
-				(await ownsDeployment(run).catch(() => false))
-			)
-				res.setHeader("x-hobo-support-report", "available");
+				(await ownsDeployment(run).catch(() => undefined));
+			if (owns !== undefined)
+				res.setHeader("x-hobo-support-report", owns ? "available" : "denied");
 			if (run.stack) res.setHeader("x-hobo-application-stack", "available");
 			res.writeHead(200, {
 				"content-type": "text/html; charset=utf-8",

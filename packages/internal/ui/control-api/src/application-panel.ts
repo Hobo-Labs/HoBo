@@ -101,7 +101,7 @@ function warnings(a){
  return [
   ...faults.map(f=>[f.action,"Reference "+f.correlationId+" · "+f.reason+(f.service?" · "+f.service:"")+(disk&&f.reason==="disk-full"?" · "+since(disk):"")]),
   ...alerts.filter(alert=>alert!==disk||!full).map(alert=>[alert.action,"Reference "+alert.alertId+" · "+alert.condition+" · "+since(alert)]),
-  ...(a?.alerts===null?[["Alert history is unavailable. Refresh to check again.","No alert was cleared."]]:[])
+  ...(a===null||a?.alerts===null?[["Alert history is unavailable. Refresh to check again.","No alert was cleared."]]:[])
  ]
 }
 function headline(label,next){

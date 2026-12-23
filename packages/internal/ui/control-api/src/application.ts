@@ -31,7 +31,7 @@ export async function observeApplication(observer: ApplicationObserver) {
 		Promise.reject(signal.reason),
 	);
 	const [latest, history] = await Promise.all([
-		Promise.race([observer.observe(signal), expired]),
+		Promise.race([(async () => observer.observe(signal))(), expired]),
 		observer.history &&
 			Promise.race([(async () => observer.history?.(signal))(), expired]).catch(
 				() => null,

@@ -415,6 +415,9 @@ it("restarts once, keeps a lost host unknown and only checks again", async () =>
 	expect(await text(page, "execute")).toBe("Check again");
 	await press(page, "execute");
 	await page.getByText("Result · unknown", { exact: true }).waitFor();
+	await press(page, "status");
+	await page.getByText(/The result is uncertain|Request refused/u).waitFor();
+	expect(new URL(page.url()).hash).toHaveLength(65);
 	world.state.lost = false;
 	await page.reload();
 	await page.getByText("Result · unknown", { exact: true }).waitFor();
@@ -459,6 +462,13 @@ it.each([
 		await observed(page);
 		expect(await rows.count()).toBe(0);
 		world.state.history = undefined;
+		await page.getByRole("button", { name: "Refresh status" }).click();
+		await observed(page);
+		expect(await rows.allTextContents()).toEqual([
+			expect.stringContaining("Alert history is unavailable"),
+		]);
+		world.state.history = [failing, failing];
+		world.state.application = { revision: "r2" };
 		await page.getByRole("button", { name: "Refresh status" }).click();
 		await observed(page);
 		expect(await rows.allTextContents()).toEqual([

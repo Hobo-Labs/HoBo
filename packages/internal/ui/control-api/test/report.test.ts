@@ -63,7 +63,7 @@ it("refuses a second owner and a viewer the report the owner can read and erase"
 	});
 	for (const user of ["second", "viewer"]) {
 		world.state.user = user;
-		expect(await offered()).toBeNull();
+		expect(await offered()).toBe(user === "viewer" ? "denied" : null);
 		for (const body of [
 			{ intent: "preview" },
 			{ intent: "read", reportId },
