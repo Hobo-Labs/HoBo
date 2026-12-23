@@ -34,7 +34,15 @@ import {
 	extractCookieHeader,
 } from "./auth-server.js";
 
-const LIVE_URL = process.env.HOBO_TEST_POSTGRES_URL;
+const withStatedTransport = (configured: string) => {
+	const url = new URL(configured);
+	if (!url.searchParams.has("sslmode")) {
+		url.searchParams.set("sslmode", "disable");
+	}
+	return url.toString();
+};
+const configuredUrl = process.env.HOBO_TEST_POSTGRES_URL;
+const LIVE_URL = configuredUrl && withStatedTransport(configuredUrl);
 const BASE_URL = "http://127.0.0.1";
 
 const databaseLayer = (schema: string, url = LIVE_URL ?? "") =>
