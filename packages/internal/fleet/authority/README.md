@@ -92,7 +92,8 @@ The shipped authority binary imports sign-in factories from `@hobo/fleet-signin`
 
 A service at layer 3. Each HTTP route is one command of `EnrollmentAuthority`;
 commands read their stream on the event store (SQLite through
-`@hobo/runtime-local` in the standalone profile, the journal store in the
+`src/compose/sqlite-store.ts` in the standalone profile, which reads past the
+1,000 events SQLite returns per call; the journal store in the
 high-availability profile), decide, and append `fleet.*` events. The recorder
 and the registry projection are actors that build materialized views by
 replay; snapshots are caches, and the read stores are the `fleet-registry` and
