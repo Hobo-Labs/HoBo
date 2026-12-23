@@ -679,7 +679,9 @@ The AWS emulator lane verifies the pinned package digest on the runner and again
 inside a network-isolated staging container. It extracts into a run-owned Docker
 volume that the emulator mounts read-only. Shared-filesystem callers may instead
 mount the verified executable read-only. After those tests the lane unpacks the
-same verified package and runs the `@hobo/cloud-aws` resolvers against it.
+same verified package and runs the `@hobo/cloud-aws` resolvers against it, then
+the OpenSesame STS session test in `@hobo/service-emulators`. Packages are
+built before either run, outside its 120-second limit.
 Emulator test files run in up to four
 workers with a separate Alchemy profile per file. The runner's memory cap can lower the worker count.
 After verifying the archive, the runner starts Moto while staging the official
@@ -948,6 +950,16 @@ entry in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_a
 - When npm does not answer after four tries, the lane fails.
 
 Run it with `node scripts/ci/dependency-advisories.mts --base=origin/main`.
+
+## CLI stores on PostgreSQL
+
+The `cli-postgres` lane runs on pull requests that change the CLI's CD store, its hosting budget authority or
+the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins and runs the CLI's two
+suites that need a server. Workspace shards skip them. The lane fails when a test is skipped. A merge group
+runs it only when it is validated as a refreshed pull request.
+
+It is separate from `data-live` because the CLI's imports would select that lane on 49 of the last 60 changes
+to `main` instead of 24 (measured on 2026-12-23).
 
 ## Live Valkey
 
