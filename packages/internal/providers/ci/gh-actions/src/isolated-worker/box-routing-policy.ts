@@ -7,6 +7,8 @@ export const DEFAULT_CAPACITY_VOLATILITY_MB = 1024;
 export const DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS = 45_000;
 export const DEFAULT_FLEET_MIN_FREE_RUNNERS = 1;
 export const DEFAULT_ROUTING_STALL_MS = 10 * 60_000;
+export const ROUTING_HOLD_ENTER_MS = 60_000;
+export const ROUTING_HOLD_EXIT_MS = 30_000;
 export const DEFAULT_SELF_UPDATE_INTERVAL_HOURS = 3;
 
 export type BoxRoutingPolicy = Readonly<{

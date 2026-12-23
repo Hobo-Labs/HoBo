@@ -397,13 +397,14 @@ answers 404.
 | `/ci/engines/gh-actions/…` | The same `/ci/` routes, plus `healthz` and `readyz` |
 
 The fleet verdict and reporter status routes were retired with ADR-0180's
-hosted transport (ADR-0181). Runner routing reads the box relay's routing slip
-instead.
+hosted transport (ADR-0181). The box relay publishes no routing
+answer for workflows to read.
 
-Each routing pass has a deadline. After it expires, a delayed response cannot
-start another Git request. The transport checks cancellation again after
-obtaining the shared installation token and forwards the signal to fetch.
-Cancellation cannot undo a request that GitHub has already accepted.
+A caller can pass the GitHub App transport an abort signal. The transport
+checks it before and after obtaining the shared installation token, so a
+cancelled request is never sent and the token exchange carries on for other
+callers, and it forwards the signal to fetch. Cancellation cannot undo a
+request that GitHub has already accepted.
 
 A delivery is authenticated by GitHub's `X-Hub-Signature-256`, or, when the host
 configures an ingress forward secret, by `X-Hobo-Ingress-Forward` from
@@ -1382,15 +1383,8 @@ respective boundaries.
 | CLI | `hobo fleet status` (`hobo ci status` shows the same table) |
 
 A relay that reads no fleet (the hosted relay on Vercel) answers the HTTP read
-with 503 and the MCP tools with `configured: false`, not an error. Routing
-stays with the routing slip (ADR-0181): `routing-slip-decision.ts` evaluates
-it, and a member that is only busy with its own jobs is never refused (R4).
-
-The relay mesh's fleet-state repository variable is no longer in the committed
-`runnerRouting.retiredVariables`, but the slip leader still deletes it at each
-start: `ALWAYS_RETIRED_VARIABLES` in `variable-retirement.ts` adds it to every
-retirement pass, so a repository that still holds the variable loses it
-without anyone listing it again.
+with 503 and the MCP tools with `configured: false`, not an error. These reads
+choose no runner.
 
 ### Routing list
 

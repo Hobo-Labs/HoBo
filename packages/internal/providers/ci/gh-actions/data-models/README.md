@@ -30,8 +30,7 @@ summary). `onboarding.cue` constrains them. The `mesh-*` fixtures pin that an
 older node's advertisement (none of the new fields) is valid, that an
 advertisement cannot state its own trust level or carry a private key, and
 that a report's trust level is one of three. `src/mesh-records.ts` is the only
-place these are parsed and written. Runner selection uses the box relay's routing slip at
-`refs/hobo/routing-slip`.
+place these are parsed and written.
 
 `fleet_verdict.proto` defines the hosted operational reporting contract
 (ADR-0180). `FleetVerdict` lists the blocked labels and their reasons.
@@ -50,24 +49,15 @@ that a capacity figure in a verdict is invalid (none leaves the relay), that
 an enrollment holds no private key, and that a status carries no key at all.
 The scheduled CI health monitor consumes the reporter status and allowance.
 
-`routing_slip.proto` owns the routing slip (ADR-0181): the box relay's
-current routing answer for one repository, one route per class (`pr`, `fork`,
-`trunk`: runner, tier and a reason code), with its issue and expiry times and
-the writing dispatcher's fleet member id (rank 0 of the fleet's
-`DISPATCHER` members) and commit. It is the message of a parentless commit
-at `refs/hobo/routing-slip`. `#RoutingSlip` in `onboarding.cue` constrains it,
-and `#RunnerRouting` the committed `runnerRouting` policy in `.hobo/ci.json`
-(no proto: it is authored JSON, parsed by zod in `src/runner-routing.ts`).
+`#RunnerRouting` in `onboarding.cue` constrains the committed `runnerRouting`
+policy in `.hobo/ci.json` (no proto: it is authored JSON, parsed by zod in
+`src/runner-routing.ts`; the route job's dependency-free reader is
+`scripts/ci/runner-routing.mts`).
 Its `selfUpdate` block (`enabled`, `intervalHours` 1-168) sets how often the
 box relay looks for a newer `main` (ADR-0181, 3.8);
 `runner-routing-self-update-interval.json` pins that an interval of zero is
 invalid.
-`src/routing-slip.ts` is the only place a slip is parsed and written; the
-route job's dependency-free reader `scripts/ci/runner-routing.mts` agrees with
-it on every fixture. The `routing-slip*` fixtures pin that an expired slip, a
-wrong repository, an unknown or missing class, a figure in a reason, a
-generic label and a reason its tier disagrees with are invalid; the
-`runner-routing*` fixtures pin the committed defaults and refuse a generic
+The `runner-routing*` fixtures pin the committed defaults and refuse a generic
 label or a trunk split that leaves no shared slot.
 
 `relay_cache.proto` owns the records the hosted relay keeps in its cache
