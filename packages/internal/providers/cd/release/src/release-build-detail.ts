@@ -11,13 +11,13 @@ import {
 } from "@hobo/redaction";
 import { hasProviderCredentialPrefix } from "@hobo/secrets-locators/credential-patterns";
 import { checkHttpStatusScope } from "./_generated/cue/release/parse.js";
-import type { ReleaseFreightFields } from "./_generated/release_reason_pb.js";
+import type { ReleaseBuildFields } from "./_generated/release_reason_pb.js";
 import {
 	formatOciBlockedDetail,
 	validateOciReasonStructuredDetail,
 } from "./release-oci-detail.js";
 
-export const RELEASE_FREIGHT_DETAIL_KINDS = [
+export const RELEASE_BUILD_DETAIL_KINDS = [
 	"scope-not-allowed",
 	"credential-unresolved",
 	"repository-mismatch",
@@ -37,8 +37,8 @@ export const RELEASE_FREIGHT_DETAIL_KINDS = [
 	"github-http-status",
 ] as const;
 
-export type ReleaseFreightDetailKind =
-	(typeof RELEASE_FREIGHT_DETAIL_KINDS)[number];
+export type ReleaseBuildDetailKind =
+	(typeof RELEASE_BUILD_DETAIL_KINDS)[number];
 
 const RELEASE_PROBE_SCOPE = "release-probe";
 const CD_REALIZE_SCOPE =
@@ -49,7 +49,7 @@ const CREDENTIAL_REF =
 const MAX_CREDENTIAL_REF_LEN = 153;
 const MAX_SCOPE_LEN = 138;
 
-const RELEASE_FREIGHT_VERDICT_CODE = /^[a-z0-9][a-z0-9._:-]{0,63}$/u;
+const RELEASE_BUILD_VERDICT_CODE = /^[a-z0-9][a-z0-9._:-]{0,63}$/u;
 const RESOLVER_VERDICT_CODES = new Set<string>(RESOLVER_ERROR_CODES);
 
 const SIG_OR_HMAC = /(?:\?|&)(?:sig|hmac)=/iu;
@@ -66,53 +66,53 @@ export function isSingleLineBounded(text: string, maxLen: number): boolean {
 	);
 }
 
-export function isValidReleaseFreightCredentialRef(ref: string): boolean {
+export function isValidReleaseBuildCredentialRef(ref: string): boolean {
 	return (
 		isSingleLineBounded(ref, MAX_CREDENTIAL_REF_LEN) && CREDENTIAL_REF.test(ref)
 	);
 }
 
-export function isValidReleaseFreightScope(scope: string): boolean {
+export function isValidReleaseBuildScope(scope: string): boolean {
 	if (!isSingleLineBounded(scope, MAX_SCOPE_LEN)) return false;
 	return scope === RELEASE_PROBE_SCOPE || CD_REALIZE_SCOPE.test(scope);
 }
 
-export function isReleaseFreightScopeAllowed(
+export function isReleaseBuildScopeAllowed(
 	scope: string,
 	allowedScopes: ReadonlySet<string>,
 ): boolean {
-	return isValidReleaseFreightScope(scope) && allowedScopes.has(scope.trim());
+	return isValidReleaseBuildScope(scope) && allowedScopes.has(scope.trim());
 }
 
-function isReleaseFreightDetailKind(
+function isReleaseBuildDetailKind(
 	value: string,
-): value is ReleaseFreightDetailKind {
-	return RELEASE_FREIGHT_DETAIL_KINDS.some((kind) => kind === value);
+): value is ReleaseBuildDetailKind {
+	return RELEASE_BUILD_DETAIL_KINDS.some((kind) => kind === value);
 }
 
-export function releaseFreightDetailKindOf(
+export function releaseBuildDetailKindOf(
 	value: string,
-): ReleaseFreightDetailKind | undefined {
-	return isReleaseFreightDetailKind(value) ? value : undefined;
+): ReleaseBuildDetailKind | undefined {
+	return isReleaseBuildDetailKind(value) ? value : undefined;
 }
 
 function isValidStructuredScope(
-	kind: ReleaseFreightDetailKind,
+	kind: ReleaseBuildDetailKind,
 	requestedScope: string,
 ): boolean {
 	if (kind === "repository-mismatch")
-		return isValidReleaseFreightCredentialRef(requestedScope);
+		return isValidReleaseBuildCredentialRef(requestedScope);
 	if (kind === "github-http-status")
 		return checkHttpStatusScope(requestedScope).ok;
-	return isValidReleaseFreightScope(requestedScope);
+	return isValidReleaseBuildScope(requestedScope);
 }
 
-export type ReleaseFreightStructuredInput = Readonly<
-	Omit<ReleaseFreightFields, "$typeName" | "$unknown">
+export type ReleaseBuildStructuredInput = Readonly<
+	Omit<ReleaseBuildFields, "$typeName" | "$unknown">
 >;
 
-export function releaseFreightStructuredFromFields(
-	fields: ReleaseFreightStructuredInput,
+export function releaseBuildStructuredFromFields(
+	fields: ReleaseBuildStructuredInput,
 ): ReasonStructuredDetail | undefined {
 	const credentialRef = fields.credentialRef.trim();
 	const requestedScope = fields.requestedScope.trim();
@@ -135,10 +135,10 @@ export function validateReasonStructuredDetail(
 	if (oci) return oci;
 	const credentialRef = detail.credentialRef?.trim() ?? "";
 	const requestedScope = detail.requestedScope?.trim() ?? "";
-	const kind = releaseFreightDetailKindOf(detail.detailKind?.trim() ?? "");
+	const kind = releaseBuildDetailKindOf(detail.detailKind?.trim() ?? "");
 	if (
 		!kind ||
-		!isValidReleaseFreightCredentialRef(credentialRef) ||
+		!isValidReleaseBuildCredentialRef(credentialRef) ||
 		!isValidStructuredScope(kind, requestedScope)
 	)
 		return undefined;
@@ -149,7 +149,7 @@ export function validateReasonStructuredDetail(
 	});
 }
 
-export function formatReleaseFreightBlockedDetail(
+export function formatReleaseBuildBlockedDetail(
 	code: string,
 	detail: ReasonStructuredDetail,
 ): string {
@@ -171,60 +171,60 @@ export function formatReleaseFreightBlockedDetail(
 	return `${code}: credential=${validated.credentialRef} scope=${validated.requestedScope} ${validated.detailKind}`;
 }
 
-export function formatReleaseFreightBlockedReason(
+export function formatReleaseBuildBlockedReason(
 	code: string | undefined,
 	detail: ReasonStructuredDetail | undefined,
 ): string {
 	const trimmedCode = code?.trim() || "unknown";
 	const validated = validateReasonStructuredDetail(detail);
 	return validated
-		? formatReleaseFreightBlockedDetail(trimmedCode, validated)
+		? formatReleaseBuildBlockedDetail(trimmedCode, validated)
 		: trimmedCode;
 }
 
-const RELEASE_FREIGHT_CREDENTIAL_CAPTURE =
+const RELEASE_BUILD_CREDENTIAL_CAPTURE =
 	"(github-app://[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}|owner://[A-Z][A-Z0-9_]{0,63})";
 const PARSE_SCOPE_NOT_ALLOWED = new RegExp(
-	`^release Freight refuses ${RELEASE_FREIGHT_CREDENTIAL_CAPTURE}: scope ([^ ]+) is not allowed for workflow github-app credentials$`,
+	`^release builds refuses ${RELEASE_BUILD_CREDENTIAL_CAPTURE}: scope ([^ ]+) is not allowed for workflow github-app credentials$`,
 	"u",
 );
 const PARSE_CREDENTIAL_UNRESOLVED = new RegExp(
-	`^release Freight does not resolve credential ${RELEASE_FREIGHT_CREDENTIAL_CAPTURE} \\(([^)]+)\\)$`,
+	`^release builds do not resolve credential ${RELEASE_BUILD_CREDENTIAL_CAPTURE} \\(([^)]+)\\)$`,
 	"u",
 );
 const PARSE_REPO_MISMATCH = new RegExp(
-	`^release Freight refuses ${RELEASE_FREIGHT_CREDENTIAL_CAPTURE}: expected github-app://([^ ]+)$`,
+	`^release builds refuses ${RELEASE_BUILD_CREDENTIAL_CAPTURE}: expected github-app://([^ ]+)$`,
 	"u",
 );
 const PARSE_MISSING_REPOSITORY = new RegExp(
-	`^release Freight needs GITHUB_REPOSITORY to authorize ${RELEASE_FREIGHT_CREDENTIAL_CAPTURE} \\(([^)]+)\\)$`,
+	`^release builds need GITHUB_REPOSITORY to authorize ${RELEASE_BUILD_CREDENTIAL_CAPTURE} \\(([^)]+)\\)$`,
 	"u",
 );
 const PARSE_MISSING_TOKEN = new RegExp(
-	`^release Freight needs GITHUB_TOKEN to authorize ${RELEASE_FREIGHT_CREDENTIAL_CAPTURE} \\(([^)]+)\\)$`,
+	`^release builds need GITHUB_TOKEN to authorize ${RELEASE_BUILD_CREDENTIAL_CAPTURE} \\(([^)]+)\\)$`,
 	"u",
 );
 
-export function parseReleaseFreightAuthorMessage(
+export function parseReleaseBuildAuthorMessage(
 	message: string,
 	allowedScopes: ReadonlySet<string>,
 ):
 	| Readonly<{
 			credentialRef: string;
 			requestedScope: string;
-			detailKind: ReleaseFreightDetailKind;
+			detailKind: ReleaseBuildDetailKind;
 	  }>
 	| undefined {
 	const text = message.trim();
 	const toDetail = (
 		credentialRef: string,
 		requestedScope: string,
-		detailKind: ReleaseFreightDetailKind,
+		detailKind: ReleaseBuildDetailKind,
 	) => {
-		if (!isValidReleaseFreightCredentialRef(credentialRef)) return undefined;
+		if (!isValidReleaseBuildCredentialRef(credentialRef)) return undefined;
 		if (detailKind === "scope-not-allowed") {
-			if (!isValidReleaseFreightScope(requestedScope)) return undefined;
-		} else if (!isReleaseFreightScopeAllowed(requestedScope, allowedScopes)) {
+			if (!isValidReleaseBuildScope(requestedScope)) return undefined;
+		} else if (!isReleaseBuildScopeAllowed(requestedScope, allowedScopes)) {
 			return undefined;
 		}
 		return { credentialRef, requestedScope, detailKind };
@@ -248,8 +248,8 @@ export function parseReleaseFreightAuthorMessage(
 		const credentialRef = repoMismatch[1] ?? "";
 		const expectedRepository = `github-app://${(repoMismatch[2] ?? "").trim()}`;
 		if (
-			!isValidReleaseFreightCredentialRef(credentialRef) ||
-			!isValidReleaseFreightCredentialRef(expectedRepository)
+			!isValidReleaseBuildCredentialRef(credentialRef) ||
+			!isValidReleaseBuildCredentialRef(expectedRepository)
 		)
 			return undefined;
 		return {
@@ -275,18 +275,18 @@ export function parseReleaseFreightAuthorMessage(
 	return undefined;
 }
 
-export class ReleaseFreightBlockedError extends Error {
-	readonly detailKind: ReleaseFreightDetailKind;
+export class ReleaseBuildBlockedError extends Error {
+	readonly detailKind: ReleaseBuildDetailKind;
 	readonly credentialRef: string;
 	readonly requestedScope: string;
 
 	constructor(
-		detailKind: ReleaseFreightDetailKind,
+		detailKind: ReleaseBuildDetailKind,
 		credentialRef: string,
 		requestedScope: string,
 	) {
 		super("The realizer reported a condition.");
-		this.name = "ReleaseFreightBlockedError";
+		this.name = "ReleaseBuildBlockedError";
 		this.detailKind = detailKind;
 		this.credentialRef = credentialRef;
 		this.requestedScope = requestedScope;
@@ -301,14 +301,14 @@ export class ReleaseFreightBlockedError extends Error {
 	}
 }
 
-export type ReleaseFreightRefusal = Readonly<{
+export type ReleaseBuildRefusal = Readonly<{
 	code: string;
 	structured?: ReasonStructuredDetail;
 }>;
 
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- SAFETY: JavaScript catch values are untrusted; only ReleaseFreightBlockedError carries structured detail.
-export function releaseFreightRefusalOf(error: unknown): ReleaseFreightRefusal {
-	if (error instanceof ReleaseFreightBlockedError) {
+// oxlint-disable-next-line anti-slop/no-unknown-parameters
+export function releaseBuildRefusalOf(error: unknown): ReleaseBuildRefusal {
+	if (error instanceof ReleaseBuildBlockedError) {
 		const structured = validateReasonStructuredDetail(
 			error.toStructuredDetail(),
 		);
@@ -319,7 +319,7 @@ export function releaseFreightRefusalOf(error: unknown): ReleaseFreightRefusal {
 	return { code: "realize-failed" };
 }
 
-export function releaseFreightLogLooksSensitive(text: string): boolean {
+export function releaseBuildLogLooksSensitive(text: string): boolean {
 	const trimmed = text.trim();
 	if (!trimmed) return false;
 	const redacted = redactProviderText(trimmed);
@@ -336,7 +336,7 @@ export function releaseFreightLogLooksSensitive(text: string): boolean {
 	return false;
 }
 
-export function sanitizeReleaseFreightVerdictCodes(
+export function sanitizeReleaseBuildVerdictCodes(
 	codes: readonly string[],
 ): string[] {
 	return codes
@@ -344,28 +344,28 @@ export function sanitizeReleaseFreightVerdictCodes(
 		.filter((code) => {
 			if (code.length === 0) return false;
 			if (RESOLVER_VERDICT_CODES.has(code)) return true;
-			return RELEASE_FREIGHT_VERDICT_CODE.test(code);
+			return RELEASE_BUILD_VERDICT_CODE.test(code);
 		});
 }
 
-export function releaseFreightVerdictCodesForAnnounce(
+export function releaseBuildVerdictCodesForAnnounce(
 	codes: readonly string[],
 	message: string,
 ): string[] {
-	const sanitized = sanitizeReleaseFreightVerdictCodes(codes);
+	const sanitized = sanitizeReleaseBuildVerdictCodes(codes);
 	if (sanitized.length > 0) return sanitized;
 	const trimmed = message.trim();
 	if (RESOLVER_VERDICT_CODES.has(trimmed)) return [trimmed];
 	return [];
 }
 
-export function releaseFreightLogFragment(text: string | undefined): string {
+export function releaseBuildLogFragment(text: string | undefined): string {
 	const trimmed = text?.trim() ?? "";
 	if (!trimmed) return "";
 	const singleLine = trimmed.replaceAll(/[\r\n]/gu, " ").trim();
 	if (!singleLine) return "";
 	const redacted = redactProviderText(singleLine);
-	if (redacted !== singleLine || releaseFreightLogLooksSensitive(singleLine))
+	if (redacted !== singleLine || releaseBuildLogLooksSensitive(singleLine))
 		return "";
 	return singleLine;
 }

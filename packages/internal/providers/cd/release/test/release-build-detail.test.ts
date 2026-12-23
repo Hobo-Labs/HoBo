@@ -10,21 +10,21 @@ import { sanitizeObservation, sanitizeReasons } from "@hobo/cd-core/reconcile";
 import { describe, expect, it } from "vitest";
 import { releaseDiagnostics } from "../src/index.js";
 import {
-	formatReleaseFreightBlockedReason,
-	parseReleaseFreightAuthorMessage,
-	ReleaseFreightBlockedError,
-	releaseFreightLogFragment,
-	releaseFreightVerdictCodesForAnnounce,
-	sanitizeReleaseFreightVerdictCodes,
+	formatReleaseBuildBlockedReason,
+	parseReleaseBuildAuthorMessage,
+	ReleaseBuildBlockedError,
+	releaseBuildLogFragment,
+	releaseBuildVerdictCodesForAnnounce,
+	sanitizeReleaseBuildVerdictCodes,
 	validateReasonStructuredDetail,
-} from "../src/release-freight-detail.js";
+} from "../src/release-build-detail.js";
 
 const ALLOWED = new Set([
 	"release-probe",
 	"cd-realize:hobo-release/pages-candidate",
 ]);
 
-describe("parseReleaseFreightAuthorMessage", () => {
+describe("parseReleaseBuildAuthorMessage", () => {
 	it("rejects injected credential and scope material from legacy author strings", () => {
 		const npmToken = `npm_${randomBytes(12).toString("hex")}`;
 		const jwtPayload = randomBytes(16).toString("base64url");
@@ -35,28 +35,28 @@ describe("parseReleaseFreightAuthorMessage", () => {
 			npmToken,
 		].join("\n");
 		expect(
-			parseReleaseFreightAuthorMessage(
-				`release Freight refuses ${npmToken}: scope cd-realize:hobo-release/pages-candidate is not allowed for workflow github-app credentials`,
+			parseReleaseBuildAuthorMessage(
+				`release builds refuses ${npmToken}: scope cd-realize:hobo-release/pages-candidate is not allowed for workflow github-app credentials`,
 				ALLOWED,
 			),
 		).toBeUndefined();
 		expect(
-			parseReleaseFreightAuthorMessage(
-				`release Freight refuses github-app://Hobo-Labs/HoBo: scope ${jwt} is not allowed for workflow github-app credentials`,
+			parseReleaseBuildAuthorMessage(
+				`release builds refuses github-app://Hobo-Labs/HoBo: scope ${jwt} is not allowed for workflow github-app credentials`,
 				ALLOWED,
 			),
 		).toBeUndefined();
 		expect(
-			parseReleaseFreightAuthorMessage(
-				`release Freight refuses github-app://Hobo-Labs/HoBo: scope ${injectedScope} is not allowed for workflow github-app credentials`,
+			parseReleaseBuildAuthorMessage(
+				`release builds refuses github-app://Hobo-Labs/HoBo: scope ${injectedScope} is not allowed for workflow github-app credentials`,
 				ALLOWED,
 			),
 		).toBeUndefined();
 	});
 
 	it("parses scope-not-allowed from pattern validation, not the allowlist", () => {
-		const parsed = parseReleaseFreightAuthorMessage(
-			"release Freight refuses github-app://Hobo-Labs/HoBo: scope cd-realize:hobo-release/evil is not allowed for workflow github-app credentials",
+		const parsed = parseReleaseBuildAuthorMessage(
+			"release builds refuses github-app://Hobo-Labs/HoBo: scope cd-realize:hobo-release/evil is not allowed for workflow github-app credentials",
 			ALLOWED,
 		);
 		expect(parsed).toEqual({
@@ -67,7 +67,7 @@ describe("parseReleaseFreightAuthorMessage", () => {
 	});
 });
 
-describe("sanitizeReasons structured release freight", () => {
+describe("sanitizeReasons structured release build", () => {
 	it("preserves validated structured detail and keeps free text generic", () => {
 		const token = `npm_${randomBytes(10).toString("hex")}`;
 		const structured = validateReasonStructuredDetail({
@@ -94,16 +94,16 @@ describe("sanitizeReasons structured release freight", () => {
 		expect(reason?.structured).toEqual(structured);
 		expect(JSON.stringify(reason)).not.toContain(token);
 		expect(
-			formatReleaseFreightBlockedReason("realize-failed", reason?.structured),
+			formatReleaseBuildBlockedReason("realize-failed", reason?.structured),
 		).toBe(
 			"realize-failed: credential=github-app://Hobo-Labs/HoBo scope=cd-realize:hobo-release/pages-candidate scope-not-allowed",
 		);
 	});
 });
 
-describe("sanitizeObservation release freight structured verdict", () => {
+describe("sanitizeObservation release build structured verdict", () => {
 	it("preserves typed fields for operator formatting after reconcile sanitization", () => {
-		const structured = new ReleaseFreightBlockedError(
+		const structured = new ReleaseBuildBlockedError(
 			"scope-not-allowed",
 			"github-app://Hobo-Labs/HoBo",
 			"cd-realize:hobo-release/pages-candidate",
@@ -130,7 +130,7 @@ describe("sanitizeObservation release freight structured verdict", () => {
 			management: CampManagement.MANAGED,
 		});
 		expect(
-			formatReleaseFreightBlockedReason(
+			formatReleaseBuildBlockedReason(
 				observation.reasons[0]?.code,
 				observation.reasons[0]?.structured,
 			),
@@ -141,18 +141,18 @@ describe("sanitizeObservation release freight structured verdict", () => {
 	});
 });
 
-describe("releaseFreightVerdictCodesForAnnounce", () => {
+describe("releaseBuildVerdictCodesForAnnounce", () => {
 	it("recovers resolver codes dropped by lowercase-only filtering", () => {
 		expect(
-			releaseFreightVerdictCodesForAnnounce([], "RESOLVER_PROVIDER_REJECTED"),
+			releaseBuildVerdictCodesForAnnounce([], "RESOLVER_PROVIDER_REJECTED"),
 		).toEqual(["RESOLVER_PROVIDER_REJECTED"]);
 	});
 });
 
-describe("sanitizeReleaseFreightVerdictCodes", () => {
+describe("sanitizeReleaseBuildVerdictCodes", () => {
 	it("strips invalid and injected code material", () => {
 		expect(
-			sanitizeReleaseFreightVerdictCodes([
+			sanitizeReleaseBuildVerdictCodes([
 				"realize-failed",
 				"npm-provenance-bundle-missing",
 				"RESOLVER_PROVIDER_REJECTED",
@@ -168,7 +168,7 @@ describe("sanitizeReleaseFreightVerdictCodes", () => {
 	});
 });
 
-describe("formatReleaseFreightBlockedReason for github pages", () => {
+describe("formatReleaseBuildBlockedReason for github pages", () => {
 	it("prints provider, pages-reason, scope, and credential", () => {
 		const detail = validateReasonStructuredDetail({
 			credentialRef: "github-app://Hobo-Labs/HoBo",
@@ -176,7 +176,7 @@ describe("formatReleaseFreightBlockedReason for github pages", () => {
 			detailKind: "github-permission-missing",
 		});
 		expect(
-			formatReleaseFreightBlockedReason("RESOLVER_PROVIDER_REJECTED", detail),
+			formatReleaseBuildBlockedReason("RESOLVER_PROVIDER_REJECTED", detail),
 		).toBe(
 			"RESOLVER_PROVIDER_REJECTED: provider=github pages-reason=github-permission-missing scope=cd-realize:hobo-release/pages-candidate credential=github-app://Hobo-Labs/HoBo",
 		);
@@ -191,7 +191,7 @@ describe("formatReleaseFreightBlockedReason for github pages", () => {
 				detailKind,
 			});
 			expect(
-				formatReleaseFreightBlockedReason("RESOLVER_PROVIDER_REJECTED", detail),
+				formatReleaseBuildBlockedReason("RESOLVER_PROVIDER_REJECTED", detail),
 			).toBe(
 				`RESOLVER_PROVIDER_REJECTED: provider=github pages-reason=${detailKind} scope=cd-realize:hobo-release/pages-candidate credential=github-app://Hobo-Labs/HoBo`,
 			);
@@ -206,7 +206,7 @@ describe("formatReleaseFreightBlockedReason for github pages", () => {
 				detailKind: "github-http-status",
 			});
 		expect(
-			formatReleaseFreightBlockedReason(
+			formatReleaseBuildBlockedReason(
 				"RESOLVER_PROVIDER_REJECTED",
 				detailOf("POST:422"),
 			),
@@ -217,15 +217,13 @@ describe("formatReleaseFreightBlockedReason for github pages", () => {
 	});
 });
 
-describe("releaseFreightLogFragment", () => {
+describe("releaseBuildLogFragment", () => {
 	it("drops sensitive promotion and error material", () => {
 		const jwtPayload = randomBytes(12).toString("base64url");
 		const jwt = `eyJhbGciOiJIUzI1NiJ9.${jwtPayload}.${randomBytes(18).toString("base64url")}`;
-		expect(releaseFreightLogFragment(`promotion refused bearer ${jwt}`)).toBe(
-			"",
-		);
+		expect(releaseBuildLogFragment(`promotion refused bearer ${jwt}`)).toBe("");
 		expect(
-			releaseFreightLogFragment(
+			releaseBuildLogFragment(
 				`release promotion refused: registry bearer ghp_${"a".repeat(36)}`,
 			),
 		).toBe("");
@@ -242,7 +240,7 @@ describe("releaseFreightLogFragment", () => {
 			`prefix xoxb-${opaque}`,
 		];
 		for (const line of cases) {
-			expect(releaseFreightLogFragment(line)).toBe("");
+			expect(releaseBuildLogFragment(line)).toBe("");
 		}
 	});
 
@@ -253,7 +251,7 @@ describe("releaseFreightLogFragment", () => {
 			detailKind: "repository-mismatch",
 		});
 		expect(detail).toBeDefined();
-		expect(formatReleaseFreightBlockedReason("realize-failed", detail)).toBe(
+		expect(formatReleaseBuildBlockedReason("realize-failed", detail)).toBe(
 			"realize-failed: credential=github-app://Hobo-Labs/HoBo expected-repository=owner://NPM_TOKEN repository-mismatch",
 		);
 	});
