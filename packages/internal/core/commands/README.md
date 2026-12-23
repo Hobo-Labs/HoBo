@@ -29,8 +29,8 @@ or complete OCI image archives. It checks codegen freshness first and atomically
 replaces artifacts and their manifest after a successful build. Product WASM
 builds require the real componentizer toolchain. Product container builds use a
 service Dockerfile through Docker Buildx or self-hosted BuildKit
-(`HOBO_CONTAINER_BUILDER=buildctl`). Library fixture callers retain the
-componentizer seam and contract artifact lane for digest-parity tests.
+(`HOBO_CONTAINER_BUILDER=buildctl`). Tests that need synthetic
+component bytes inject their own `componentize` function.
 
 ## Yard deployment
 
