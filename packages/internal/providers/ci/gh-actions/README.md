@@ -924,6 +924,13 @@ For an existing App reviewed for organization runner management, pass
 `organizationRunners: true` to `verifyStoredGithubApp`. This requires exactly
 `organization_self_hosted_runners: write` in addition to the manifest permissions.
 The default verifier and new App conversion reject that extra grant.
+A stored App may also hold `organization_administration: read` and
+`organization_plan: read` (`isOptionalGithubAppGrant`). GitHub requires the first
+for an organization's
+[billing usage](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps#organization-permissions-for-administration)
+and shows the organization's plan, which sets its included minutes, only with
+the second. The manifest asks for neither; an owner grants them so that budgets
+can use what GitHub billed. New App conversion rejects them, as it does any other extra.
 `test/github-app-manifest-validation.test.ts` checks the TypeScript option
 against signed requests. The Protobuf, CUE and Pact wire contracts are unchanged.
 
