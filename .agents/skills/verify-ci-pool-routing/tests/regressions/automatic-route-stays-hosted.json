@@ -1,0 +1,12 @@
+{
+  "fix": "#1972",
+  "was": "R12",
+  "bug": "an automatic run without a pin or verified batch capacity was sent to a fleet label",
+  "edits": [
+    {
+      "file": "route-runner.mts",
+      "find": "tier: \"github\",\n\t\t\trunner: labels.github,\n\t\t\treason: `automatic routing",
+      "replace": "tier: \"fleet\",\n\t\t\trunner: fleetLabel,\n\t\t\treason: `automatic routing"
+    }
+  ]
+}

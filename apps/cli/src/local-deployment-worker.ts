@@ -16,6 +16,7 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
+import { LocalContainerStartError } from "./local-container-engine.js";
 import { readLocalControlToken } from "./local-control-token.js";
 import {
 	clearLocalDeployment,
@@ -26,6 +27,7 @@ import {
 	isLocalDeploymentFingerprint,
 	localDeploymentSnapshotDirectory,
 } from "./local-deployment-fingerprint.js";
+import { advancingPhases } from "./local-start-phase.js";
 import { staticSiteBindle } from "./static-site-bindle.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
@@ -34,15 +36,25 @@ let receipt: LocalDeploymentReceipt | undefined;
 let closeServe: (() => Promise<void>) | undefined;
 let control: Server | undefined;
 let closing: Promise<void> | undefined;
+let containerStart: Promise<unknown> | undefined;
+const startup = new AbortController();
+const reportPhase = advancingPhases((phase) => tell({ type: "phase", phase }));
 let committed = false;
 let expiry: ReturnType<typeof setTimeout> | undefined;
 let awaitingCommit: ReturnType<typeof setTimeout> | undefined;
+
+function tell(message: JsonObject) {
+	if (process.connected)
+		process.send?.(message, undefined, undefined, () => undefined);
+}
 
 function stop(reason: string): Promise<void> {
 	if (closing) return closing;
 	closing = (async () => {
 		if (expiry) clearTimeout(expiry);
 		if (awaitingCommit) clearTimeout(awaitingCommit);
+		startup.abort();
+		await containerStart?.catch(() => undefined);
 		await closeServe?.();
 		if (receipt) await clearLocalDeployment(receipt, reason);
 	})();
@@ -155,15 +167,22 @@ process.on("message", (message) => {
 				launch.bindleName !== site.definition.name)
 		)
 			throw new Error("Static site does not match approved local placement.");
-		const served = await serveProjectOnLocalYard({
+		if (!localContainers) reportPhase("Starting");
+		const serving = serveProjectOnLocalYard({
 			...(site && { definition: site.definition }),
 			projectDir: executionProjectDir,
 			...(localContainers && { localContainers }),
 			hoboHome: launch.hoboHome,
 			componentHost: normalizeComponentHostKind(launch.componentHost),
 			port: launch.port,
+			onPhase: reportPhase,
+			signal: startup.signal,
 		});
+		if (localContainers) containerStart = serving;
+		const served = await serving;
 		closeServe = served.close;
+		startup.signal.throwIfAborted();
+		reportPhase("Checking");
 		const check = site ? () => site.check(served.primaryUrl) : served.check;
 		if (site && (served.probe.status !== 200 || !(await checkServing(check))))
 			throw new Error("Static site did not serve the approved index.html.");
@@ -258,15 +277,16 @@ process.on("message", (message) => {
 			if (!committed)
 				void stop("startup-abandoned").finally(() => process.exit(1));
 		}, 30_000);
-		process.send?.({
+		tell({
 			type: "ready",
 			receipt: toJson(LocalDeploymentReceiptSchema, receipt),
 		});
 	})().catch(async (error) => {
-		process.send?.({
+		tell({
 			type: "error",
 			message:
-				message.localContainerSecrets !== undefined
+				message.localContainerSecrets !== undefined &&
+				!(error instanceof LocalContainerStartError)
 					? "Local container deployment failed. Run hobo doctor to check local hosting."
 					: error instanceof Error
 						? error.message

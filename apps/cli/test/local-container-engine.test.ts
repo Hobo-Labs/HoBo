@@ -1,7 +1,12 @@
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { parseLocalContainerApproval } from "../src/_generated/cue/localcontainers/parse.js";
 import { parseJsonValue } from "../src/json.js";
-import { localContainerEngine } from "../src/local-container-engine.js";
+import {
+	hasProjectContainers,
+	localContainerEngine,
+	removeLocalContainers,
+} from "../src/local-container-engine.js";
 import type { LocalContainerPlan } from "../src/local-container-plan.js";
 
 const snapshot = "/fixture/approved";
@@ -17,14 +22,16 @@ const healthy = [
 		id: "1".repeat(64),
 		image: images.web,
 		approval: digest,
-		healthy: true,
+		state: "running",
+		health: "healthy",
 	},
 	{
 		name: "db",
 		id: "2".repeat(64),
 		image: images.db,
 		approval: digest,
-		healthy: true,
+		state: "running",
+		health: "healthy",
 	},
 ];
 const endpoint = { name: "web", port: 8080 };
@@ -82,8 +89,18 @@ type Member = {
 	id: string;
 	image: string;
 	approval: string;
-	healthy: boolean;
+	state: string;
+	health: string;
 };
+function inspected({ state, health, ...member }: Member) {
+	return JSON.stringify({
+		...member,
+		state: {
+			Status: state,
+			...(health !== "none" && { Health: { Status: health } }),
+		},
+	});
+}
 const password = "17".repeat(32);
 function fixture() {
 	const before: Member[] = [];
@@ -108,7 +125,7 @@ function fixture() {
 			case "ps":
 				return current.map((member) => member.id).join("\n");
 			case "inspect":
-				return current.map((member) => JSON.stringify(member)).join("\n");
+				return current.map(inspected).join("\n");
 			case "port":
 				return state.port;
 			case "compose":
@@ -211,17 +228,18 @@ describe("local container lifecycle", () => {
 		},
 	);
 
-	it.each(["approval", "image", "duplicate"] as const)(
-		"does not adopt or stop a conflicting project with a mismatched %s",
-		async (reason) => {
+	it.each([
+		["approval", images.db, "Run `hobo down`, then `hobo up`"],
+		["approval", "", "membership"],
+		["image", images.db, "membership"],
+	] as const)(
+		"does not adopt or stop a conflicting project with a mismatched %s %s",
+		async (reason, value, message) => {
 			const { state, engine, compose } = fixture();
 			const member = state.active[0];
 			if (!member) throw new Error("Missing member");
-			state.before =
-				reason === "duplicate"
-					? [member, member]
-					: [{ ...member, [reason]: images.db }];
-			await expect(engine.start()).rejects.toThrow("membership");
+			state.before = [{ ...member, [reason]: value }];
+			await expect(engine.start()).rejects.toThrow(message);
 			expect(compose).toEqual([]);
 		},
 	);
@@ -235,7 +253,7 @@ describe("local container lifecycle", () => {
 			if (reason === "health")
 				state.active = state.active.map((member) => ({
 					...member,
-					healthy: false,
+					health: "unhealthy",
 				}));
 			if (reason === "http") state.status = 503;
 			await expect(engine.start()).rejects.toThrow();
@@ -271,9 +289,9 @@ describe("local container lifecycle", () => {
 		if (!db) throw new Error("Missing database");
 		await expect(engine.check()).resolves.toBe(false);
 		state.active.push(db);
-		db.healthy = false;
+		db.health = "unhealthy";
 		await expect(engine.check()).resolves.toBe(false);
-		db.healthy = true;
+		db.health = "healthy";
 		await expect(engine.check()).resolves.toBe(true);
 		db.id = "3".repeat(64);
 		await expect(engine.check()).resolves.toBe(false);
@@ -286,5 +304,247 @@ describe("local container lifecycle", () => {
 		await engine.start();
 		state.incompleteShutdown = true;
 		await expect(engine.close()).rejects.toThrow("shutdown is incomplete");
+	});
+});
+
+function dockerProject() {
+	const containers = new Map<string, Member>();
+	const volumes = new Map<string, string>();
+	const projects = new Set<string>();
+	const removed: string[] = [];
+	let created = 0;
+	const docker = {
+		containers,
+		volumes,
+		projects,
+		removed,
+		duringUp: (_signal?: AbortSignal): Promise<void> | void => undefined,
+		put(name: "web" | "db", state: string, health: string) {
+			const existing = containers.get(name);
+			created += existing ? 0 : 1;
+			containers.set(name, {
+				name,
+				id: existing?.id ?? String(created).padStart(64, "0"),
+				image: images[name],
+				approval: digest,
+				state,
+				health,
+			});
+		},
+	};
+	const run = async (
+		args: readonly string[],
+		_stdin?: string,
+		_timeout?: number,
+		signal?: AbortSignal,
+	) => {
+		const list = Array.from(containers.values());
+		switch (args[0]) {
+			case "image":
+				return [images.web, images.db].join("\n");
+			case "ps":
+				return list.map(({ id }) => id).join("\n");
+			case "inspect":
+				return list.map(inspected).join("\n");
+			case "port":
+				return "127.0.0.1:8080";
+			case "rm":
+				for (const { id, name } of list)
+					if (args.includes(id)) {
+						containers.delete(name);
+						containers.delete(`${name} copy`);
+						removed.push(name);
+					}
+				return "";
+			case "compose": {
+				projects.add(args[args.indexOf("--project-name") + 1] ?? "");
+				if (args.includes("down")) {
+					expect(args).not.toContain("--volumes");
+					containers.clear();
+					return "";
+				}
+				if (!volumes.has("data")) volumes.set("data", "empty");
+				await docker.duringUp(signal);
+				if (
+					list.some(
+						({ id, state, health }) =>
+							state !== "exited" &&
+							health === "unhealthy" &&
+							docker.containers.get("db")?.id === id,
+					)
+				)
+					throw new Error("dependency failed to start");
+				docker.put("db", "running", "healthy");
+				docker.put("web", "running", "healthy");
+				return "";
+			}
+			default:
+				throw new Error("Unexpected engine command");
+		}
+	};
+	const engine = () =>
+		localContainerEngine(
+			plan,
+			snapshot,
+			{ DB_PASSWORD: password },
+			{ run, fetch: async () => new Response(null, { status: 200 }) },
+		);
+	return { docker, run, engine };
+}
+
+describe("interrupted local container starts", () => {
+	it("resumes a start stopped after the images were loaded", async () => {
+		const { docker, engine } = dockerProject();
+		const stop = new AbortController();
+		const phases: string[] = [];
+		await expect(
+			engine().start((phase) => {
+				phases.push(phase);
+				stop.abort();
+			}, stop.signal),
+		).rejects.toThrow();
+		expect(phases).toEqual(["Starting"]);
+		expect(docker.containers.size).toBe(0);
+		await expect(engine().start()).resolves.toMatchObject({ status: 200 });
+		expect(docker.containers.size).toBe(2);
+		expect(docker.volumes.size).toBe(1);
+		expect([...docker.projects]).toEqual([projectName]);
+	});
+
+	it.each([
+		["starting", "running", "starting", []],
+		["healthy", "running", "healthy", []],
+		["stopped", "exited", "unhealthy", []],
+		["unhealthy", "running", "unhealthy", ["db"]],
+		["crash-looping", "restarting", "starting", ["db"]],
+	] as const)(
+		"resumes after the worker was killed while the database was %s",
+		async (_label, state, health, replaced) => {
+			const { docker, engine } = dockerProject();
+			docker.volumes.set("data", "owner file");
+			docker.put("db", state, health);
+			docker.put("web", "created", "none");
+			const before = docker.containers.get("db")?.id;
+			await expect(engine().start()).resolves.toMatchObject({ status: 200 });
+			expect(docker.removed).toEqual(replaced);
+			expect(docker.containers.get("db")?.id === before).toBe(!replaced.length);
+			expect([...docker.containers.keys()].sort()).toEqual(["db", "web"]);
+			expect([...docker.volumes]).toEqual([["data", "owner file"]]);
+			expect([...docker.projects]).toEqual([projectName]);
+		},
+	);
+
+	it("replaces both copies when a killed worker was swapping a container", async () => {
+		const { docker, engine } = dockerProject();
+		docker.volumes.set("data", "owner file");
+		docker.put("db", "running", "healthy");
+		const db = docker.containers.get("db");
+		if (!db) throw new Error("Missing database");
+		docker.containers.set("db copy", { ...db, id: "9".repeat(64) });
+		await expect(engine().start()).resolves.toMatchObject({ status: 200 });
+		expect(docker.removed).toEqual(["db", "db"]);
+		expect([...docker.containers.keys()]).toEqual(["db", "web"]);
+		expect([...docker.volumes]).toEqual([["data", "owner file"]]);
+	});
+
+	it("removes earlier leftovers when the retry is interrupted before startup", async () => {
+		const { docker, engine } = dockerProject();
+		docker.put("db", "running", "healthy");
+		await expect(
+			engine().start(undefined, AbortSignal.abort()),
+		).rejects.toThrow();
+		expect(docker.containers.size).toBe(0);
+	});
+
+	it("names the service and hobo down when rollback cannot remove its containers", async () => {
+		const { state, engine } = fixture();
+		state.failAfterCreate = true;
+		state.incompleteShutdown = true;
+		state.active = state.active.map((member) => ({
+			...member,
+			health: member.name === "db" ? "unhealthy" : "none",
+		}));
+		await expect(engine.start()).rejects.toThrow(
+			/^Service db is unhealthy\. .*could not be removed\. Run `hobo down`/u,
+		);
+	});
+
+	it("rolls back containers when the start is interrupted and keeps the volume", async () => {
+		const { docker, engine } = dockerProject();
+		const stop = new AbortController();
+		docker.duringUp = (signal) => {
+			docker.volumes.set("data", "owner file");
+			docker.put("db", "running", "starting");
+			stop.abort();
+			signal?.throwIfAborted();
+		};
+		await expect(engine().start(undefined, stop.signal)).rejects.toThrow();
+		expect(docker.containers.size).toBe(0);
+		expect(docker.volumes.get("data")).toBe("owner file");
+	});
+
+	it.each([
+		["unhealthy", "running", "unhealthy", "Service db is unhealthy"],
+		["timed out", "running", "starting", "Service db timed out"],
+		["stopped", "exited", "none", "Service db stopped"],
+	] as const)(
+		"names the database and the retry when it is %s and never reports checking",
+		async (_label, state, health, reason) => {
+			const { docker, engine } = dockerProject();
+			docker.duringUp = () => {
+				docker.put("db", state, health);
+				docker.put("web", "created", "none");
+				throw new Error("dependency failed to start");
+			};
+			const phases: string[] = [];
+			const failed = engine().start((phase) => phases.push(phase));
+			await expect(failed).rejects.toThrow(reason);
+			await expect(failed).rejects.toThrow("Run `hobo up` again to retry");
+			await expect(failed).rejects.not.toThrow("Service web");
+			expect(phases).toEqual(["Starting"]);
+			expect(docker.containers.size).toBe(0);
+			expect(docker.volumes.size).toBe(1);
+			docker.duringUp = () => undefined;
+			await expect(engine().start()).resolves.toMatchObject({ status: 200 });
+		},
+	);
+
+	it("reports an engine failure instead of an empty project", async () => {
+		const run = async () => {
+			throw new Error("engine timed out");
+		};
+		await expect(
+			hasProjectContainers(projectName, run, process.execPath),
+		).rejects.toThrow("engine timed out");
+		await expect(
+			hasProjectContainers(
+				projectName,
+				run,
+				join(import.meta.dirname, "missing.sock"),
+			),
+		).resolves.toBe(false);
+	});
+
+	it("removes abandoned containers from any approval and refuses a foreign project", async () => {
+		const { docker, run } = dockerProject();
+		docker.volumes.set("data", "owner file");
+		docker.put("db", "running", "healthy");
+		await removeLocalContainers(plan, run);
+		expect(docker.containers.size).toBe(0);
+		expect(docker.volumes.get("data")).toBe("owner file");
+		docker.put("db", "running", "healthy");
+		await removeLocalContainers(
+			{ ...plan, digest: `sha256:${"0".repeat(64)}` },
+			run,
+		);
+		expect(docker.containers.size).toBe(0);
+		docker.put("db", "running", "healthy");
+		const foreign = docker.containers.get("db");
+		if (!foreign) throw new Error("Missing member");
+		foreign.approval = "";
+		await expect(removeLocalContainers(plan, run)).rejects.toThrow(
+			"membership",
+		);
+		expect(docker.containers.size).toBe(1);
 	});
 });
