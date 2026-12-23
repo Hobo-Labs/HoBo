@@ -1,9 +1,14 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isDeepStrictEqual } from "node:util";
-import { isJsonObject } from "@hobo/core/json";
+import { isJsonObject, isJsonString } from "@hobo/core/json";
 import type { ApplicationStackHost } from "@hobo-labs/platform-sdk/operators";
 import { type ApplicationObserver, readApplication } from "./application.js";
 import { operationPage } from "./operations-page.js";
+import {
+	setOperationSession,
+	signInCode,
+	signInPage,
+} from "./owner-session.js";
 import { html, type ProjectReader, projectOverview } from "./projects.js";
 
 type Argument =
@@ -18,9 +23,11 @@ type Handler = ((
 ) => Promise<{ readonly status: string; readonly reason?: string }>) & {
 	readonly stack?: ApplicationStackHost;
 	readonly application?: ApplicationObserver;
+	readonly actions?: readonly string[];
 };
 export interface OperationsMount {
 	readonly origin?: string;
+	redeem?(code: string): Promise<string | undefined>;
 	resolve(req: IncomingMessage): Promise<Handler | undefined>;
 }
 
@@ -32,6 +39,24 @@ function json(
 	const encoded = JSON.stringify(body);
 	res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
 	res.end(encoded);
+}
+
+const denied = { status: "denied", reason: "resource_access" };
+
+async function confirmReply(run: Handler, body: Argument) {
+	const confirm = run.application?.confirm;
+	if (!confirm)
+		return { code: 409, body: { status: "refused", reason: "unsupported" } };
+	if (
+		!isJsonObject(body) ||
+		Object.keys(body).length !== 2 ||
+		body.intent !== "confirm" ||
+		!isJsonString(body.revision)
+	)
+		return { code: 400, body: { status: "refused", reason: "invalid" } };
+	return (await confirm(body.revision))
+		? { code: 200, body: { status: "confirmed" } }
+		: { code: 409, body: { status: "refused", reason: "stale" } };
 }
 
 async function parse(req: IncomingMessage) {
@@ -105,10 +130,12 @@ export async function operationRoute(
 	res.setHeader("cross-origin-resource-policy", "same-origin");
 	if (!mount)
 		return json(res, 404, { status: "refused", reason: "unsupported" });
-	const page = req.url === "/operations";
+	const signIn = req.url === "/operations/sign-in";
+	if (signIn && !mount.redeem)
+		return json(res, 404, { status: "refused", reason: "unsupported" });
+	const page = req.url === "/operations" || (signIn && req.method === "GET");
 	if (req.method !== (page ? "GET" : "POST"))
 		return json(res, 405, { status: "refused", reason: "method" });
-	const denied = { status: "denied", reason: "resource_access" };
 	try {
 		const origin = new URL(
 			mount.origin ?? `http://127.0.0.1:${req.socket.localPort}`,
@@ -125,7 +152,9 @@ export async function operationRoute(
 		)
 			return json(res, 403, denied);
 		if (page) {
-			if (!(await mount.resolve(req))) return json(res, 403, denied);
+			if (signIn) return signInPage(res, 200);
+			if (!(await mount.resolve(req)))
+				return mount.redeem ? signInPage(res, 403) : json(res, 403, denied);
 			return operationPage(res);
 		}
 		if (
@@ -138,8 +167,19 @@ export async function operationRoute(
 			return json(res, 400, { status: "refused", reason: "invalid" });
 		if (!("body" in parsed) || parsed.body === undefined)
 			return json(res, 413, { status: "refused", reason: "size" });
+		if (signIn) {
+			const code = signInCode(parsed.body);
+			const session = code && (await mount.redeem?.(code));
+			if (!session) return json(res, 403, denied);
+			setOperationSession(req, res, session, origin.protocol === "https:");
+			return json(res, 200, { status: "signed-in" });
+		}
 		const run = await mount.resolve(req);
 		if (!run) return json(res, 403, denied);
+		if (req.url === "/v1/operations/confirm") {
+			const response = await confirmReply(run, parsed.body);
+			return json(res, response.code, response.body);
+		}
 		if (req.url === "/v1/operations/stack") {
 			const { stackOperation } = await import("./stack.js");
 			const response = await stackOperation(req, mount, run, parsed.body);
@@ -196,7 +236,7 @@ export async function operationRoute(
 					? ""
 					: "<h2>Project activity unavailable</h2><p>Check project access and refresh the Yard inventory for this revision.</p>");
 			return res.end(
-				`<section data-observation="${html(JSON.stringify(application === undefined ? result : { ...result, application }))}">${activity}</section>`,
+				`<section data-observation="${html(JSON.stringify({ ...result, application, actions: run.actions, confirmable: run.application?.confirm !== undefined }))}">${activity}</section>`,
 			);
 		}
 		return json(res, status, result);

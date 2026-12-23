@@ -83,7 +83,7 @@ const content = `
 <div class="line"><p id="scope"></p><p id="message" role="status" aria-live="polite">Checking access…</p></div>
 <div class="line"><h1 id="application">Deployment controls</h1><strong id="health"></strong></div>
 <dl id="facts" class="facts"></dl>
-<div class="row"><p id="next"></p><a class="primary" id="open" hidden></a><button id="resume" hidden>Plan resume</button><button id="retry" hidden>Plan retry</button><button id="pause" hidden>Plan pause</button><button id="restore" hidden>Plan restore</button><a href="#plan" id="change">Plan a change</a></div>
+<div class="row"><p id="next"></p><a class="primary" id="open" hidden></a><button id="confirm" hidden>Confirm a reply</button><button id="resume" hidden>Plan resume</button><button id="retry" hidden>Plan retry</button><button id="pause" hidden>Plan pause</button><button id="restore" hidden>Plan restore</button><a href="#plan" id="change">Plan a change</a></div>
 ${applicationSummary}<div id="context" hidden></div>
 ${servicePanel}
 ${applicationPanel}<div class="grid">
@@ -143,7 +143,7 @@ const money = micros => {
  return digits.slice(0,-6)+"."+digits.slice(-6)
 }
 const path = s => [s.tenant,s.project,s.environment,s.resource].join(" / ")
-let fact, deployment, approval, invitation, busy=false
+let offered, fact, deployment, approval, invitation, busy=false
 const message = (s,warn=false) => {
  get("message").toggleAttribute("data-alert",warn)
  text("message",s)
@@ -171,6 +171,7 @@ const outcomes={
  resume:{started:"Resume started. Check progress for a verified result.",recovered:"Resume verified. Refresh status for current health."}
 }
 const phase=r=>outcomes[r.approval?.plan.request.action]?.[r.status]||phases[r.status]
+const can=action=>!offered||offered.includes(action)
 const operation=()=>/^#([a-f0-9]{64})$/.exec(location.hash)?.[1]
 let earlier
 const keep=id=>window.history.replaceState(null,"","#"+id)
@@ -191,7 +192,7 @@ const alerts={
  invalid:"Check the fields and try again.",
  refresh_before_retry:"The result is uncertain. Check progress before trying again."
 }
-async function send(body,done) {
+async function send(body,done,path="/v1/operations") {
  if(busy)return
  busy=true
  const focused=document.activeElement
@@ -202,7 +203,7 @@ async function send(body,done) {
  const controls=document.querySelectorAll("button,input,select,textarea,summary")
  for(const control of controls)control.inert=true
  try {
- const reply=await fetch("/v1/operations",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","accept":reading?"text/html":"application/json"},body:JSON.stringify(body)})
+ const reply=await fetch(path,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","accept":reading?"text/html":"application/json"},body:JSON.stringify(body)})
  if(!reply.ok){
   if(reply.status===403){
    clearObservation()
@@ -305,11 +306,14 @@ ${applicationClient}function clearObservation(){
  fact=deployment=undefined
  text("application","Deployment controls")
  for(const id of ["context","health","next","scope","history","audit","facts"])text(id,"")
- for(const id of ["context","history","audit","restore","retry","pause","resume"])get(id).hidden=true
+ offered=undefined
+ for(const id of ["context","history","audit","restore","retry","pause","resume","confirm"])get(id).hidden=true
  for(const id of ["id","approval","target","grant"])get(id).value=""
 }
 function onObservation(r){
  fact=r.fact
+ offered=r.actions
+ for(const option of get("action").options)option.hidden=option.disabled=!can(option.value)
  deployment=path(r.scope)
  text("scope",r.scope.tenant+" / "+r.scope.environment+" / "+r.scope.resource)
  text("application",r.scope.project)
@@ -317,17 +321,17 @@ function onObservation(r){
  const stale=r.status==="observed"&&(fact.observedAtMs>Date.now()||Date.now()-fact.observedAtMs>=300000)
  get("health").className=fact.condition==="healthy"&&!stale?"good":"warn"
  if(stale)text("health","Observation out of date")
- show("facts",[["Revision",fact.revision],["Last observed",local(fact.observedAtMs)],["Evidence",fact.evidenceRef],["Restore point",fact.rollbackRef]])
+ show("facts",[["Revision",fact.revision],["Last observed",local(fact.observedAtMs)],["Evidence",fact.evidenceRef],...(can("restore")?[["Restore point",fact.rollbackRef]]:[])])
  text("next",r.remedy?.next||(fact.condition==="stopped"?"Plan a resume when you want it running again.":"Diagnose this deployment for recovery guidance."))
  if(!stale){
-  get("restore").hidden=!fact.rollbackRef
-  get("retry").hidden=fact.condition!=="health-failed"
-  get("resume").hidden=fact.condition!=="stopped"
-  get("pause").hidden=fact.condition==="stopped"||r.application===undefined
-  get("action").value=actions[fact.condition]||"retry"
+  get("restore").hidden=!fact.rollbackRef||!can("restore")
+  get("retry").hidden=fact.condition!=="health-failed"||!can("retry")
+  get("resume").hidden=fact.condition!=="stopped"||!can("resume")
+  get("pause").hidden=fact.condition==="stopped"||r.application===undefined||!can("pause")
+  get("action").value=[actions[fact.condition],"retry",...(offered||[])].find(action=>action&&can(action))||""
   suggest()
  }
- renderApplication(r.application,!stale)
+ renderApplication(r.application,!stale,r.confirmable)
  if(stale)fact=undefined
 }
 function observe(intent){
@@ -349,6 +353,11 @@ for(const action of ["restore","retry","pause","resume"])click(action,()=>{
 click("change",event=>{
  event.preventDefault()
  get("action").focus()
+})
+click("confirm",async()=>{
+ let confirmed=false
+ await send({intent:"confirm",revision:fact.revision},()=>{confirmed=true},"/v1/operations/confirm")
+ if(confirmed)await observe("diagnose")
 })
 click("status",()=>observe("status"))
 click("diagnose",()=>observe("diagnose"))

@@ -223,7 +223,9 @@ export async function createControlApiServer(
 				}
 				if (
 					req.url === "/operations" ||
+					req.url === "/operations/sign-in" ||
 					req.url === "/v1/operations" ||
+					req.url === "/v1/operations/confirm" ||
 					req.url === "/v1/operations/stack"
 				) {
 					const { operationRoute } = await import("./operations.js");
@@ -723,6 +725,63 @@ function controlApiDocument(
 								summary:
 									"Review deployment actions in the authenticated console",
 								responses: { "200": { description: "Deployment console" } },
+							},
+						},
+						...(operations.redeem && {
+							"/operations/sign-in": {
+								get: {
+									summary: "Show the owner sign-in page",
+									responses: { "200": { description: "Sign-in page" } },
+								},
+								post: {
+									summary: "Exchange a one-use sign-in code for a session",
+									requestBody: {
+										required: true,
+										content: {
+											"application/json": {
+												schema: {
+													type: "object",
+													additionalProperties: false,
+													required: ["code"],
+													properties: { code: { type: "string" } },
+												},
+											},
+										},
+									},
+									responses: {
+										"200": { description: "Session cookie set" },
+										"403": { description: "Code unknown, used or expired" },
+									},
+								},
+							},
+						}),
+						"/v1/operations/confirm": {
+							post: {
+								summary: "Record that the owner saw the application reply",
+								requestBody: {
+									required: true,
+									content: {
+										"application/json": {
+											schema: {
+												type: "object",
+												additionalProperties: false,
+												required: ["intent", "revision"],
+												properties: {
+													intent: { type: "string", enum: ["confirm"] },
+													revision: { type: "string" },
+												},
+											},
+										},
+									},
+								},
+								responses: {
+									"200": { description: "Confirmation recorded" },
+									"400": { description: "Invalid command" },
+									"403": { description: "Resource access denied" },
+									"409": {
+										description: "Another revision, or not supported",
+									},
+								},
 							},
 						},
 						"/v1/operations/stack": {

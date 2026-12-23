@@ -318,3 +318,62 @@ it("advises on the confirmed failure and keeps disk warnings while stopped", asy
 		expect.stringContaining("Free space"),
 	]);
 });
+
+it("signs in once through the printed link and keeps other browsers out", async () => {
+	const code = "c".repeat(43);
+	const guarded = await openApplicationWorld({ code });
+	try {
+		const link = new URL(`/operations/sign-in#${code}`, guarded.url).href;
+		const page = await open(390, 844);
+		await page.goto(guarded.url);
+		await page.getByText(/Open the sign-in link/u).waitFor();
+		await page.goto(link);
+		await observed(page);
+		expect(page.url()).toBe(guarded.url);
+		const cookies = await page.context().cookies(guarded.url);
+		expect(cookies).toHaveLength(1);
+		expect(cookies[0]).toMatchObject({
+			httpOnly: true,
+			path: "/operations",
+			sameSite: "Strict",
+		});
+		expect(
+			await page.context().cookies(new URL("/", guarded.url).href),
+		).toEqual([]);
+		const other = await open(1280, 900);
+		await other.goto(link);
+		await other.getByText(/expired or was already used/u).waitFor();
+		await other.goto(guarded.url);
+		expect(await other.locator("#application").count()).toBe(0);
+	} finally {
+		await guarded.close();
+	}
+}, 30_000);
+
+it("asks the owner to confirm a reply and offers only attached changes", async () => {
+	const local = await openApplicationWorld({ actions: ["retry", "pause"] });
+	try {
+		local.state.application = { ownerAccess: "unknown", model: "unknown" };
+		const page = await open(1280, 900);
+		await page.goto(local.url);
+		await observed(page);
+		expect(await text(page, "health")).toBe("Ready for sign-in");
+		expect(await text(page, "next")).toContain("When it replies, confirm");
+		expect(
+			await page.locator("#action option:not([hidden])").allTextContents(),
+		).toEqual(["Retry deployment", "Pause deployment"]);
+		expect(await page.locator("#restore").isVisible()).toBe(false);
+		expect(await text(page, "facts")).not.toContain("Restore point");
+		await press(page, "confirm");
+		await page.locator("#health", { hasText: "Running" }).waitFor();
+		expect(local.state.confirmed).toBe("r1");
+		expect(await page.locator("#confirm").isVisible()).toBe(false);
+		local.state.condition = "stopped";
+		local.state.probe++;
+		await page.getByRole("button", { name: "Refresh status" }).click();
+		await observed(page);
+		expect(await page.locator("#resume").isVisible()).toBe(false);
+	} finally {
+		await local.close();
+	}
+}, 30_000);

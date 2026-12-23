@@ -244,6 +244,28 @@ execution as every other change, and need the matching `pause`, `resume` and
 page address keeps its operation ID, so reopening it checks progress and does
 not run the change again.
 
+List the changes the host can carry out as `actions` on the handler, for example
+`["retry", "pause", "resume"]`. The page then hides every other change. Leave it
+out to show them all.
+
+Give the observer a `confirm(revision)` function to let the owner record that
+the application replied. The page offers **Confirm a reply** while the model is
+unknown and the application is reachable. Return false for another revision, and
+report the confirmation as `owner-confirmed` in later observations.
+
+### Sign in a local owner
+
+A host without its own sign-in can add `redeem(code)` to the `operations` mount.
+Print a link to `/operations/sign-in#<code>` where only the owner can read it.
+`redeem` returns a new session value for a valid code and undefined otherwise.
+Accept each code once and expire it. The page exchanges the code for an
+HTTP-only, same-site cookie. Read it in `operations.resolve` with
+`operationSession(request)` and compare it with the value you issued.
+
+Browsers send cookies to every port on the same address, so the cookie is
+limited to the operations paths. Other applications on the computer don’t
+receive it on their own pages.
+
 ### Bind the application stack
 
 Attach the Platform SDK host inside the authenticated operations resolver.
