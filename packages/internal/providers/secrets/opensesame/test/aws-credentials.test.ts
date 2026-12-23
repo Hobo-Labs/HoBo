@@ -1,8 +1,8 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createOpenSesameAwsCredentialResolver } from "../src/index.js";
 
@@ -25,6 +25,7 @@ describe("OpenSesame AWS credential process", () => {
 	});
 
 	afterEach(async () => {
+		vi.useRealTimers();
 		await rm(directory, { recursive: true, force: true });
 	});
 
@@ -68,6 +69,80 @@ describe("OpenSesame AWS credential process", () => {
 			`process.stdout.write(${JSON.stringify(JSON.stringify(invalid))});`,
 		);
 		await expect(resolve(credentialRef)).rejects.toMatchObject({
+			code: "aws_sts_unavailable",
+		});
+	});
+
+	async function countingResolver(expiration: string, failingRun = 0) {
+		const runs = join(directory, "runs");
+		await writeFile(runs, "");
+		const resolve = await resolver(`
+			const { appendFileSync, readFileSync } = require("node:fs");
+			appendFileSync(${JSON.stringify(runs)}, "x");
+			const run = readFileSync(${JSON.stringify(runs)}, "utf8").length;
+			if (run === ${failingRun}) process.exit(1);
+			process.stdout.write(JSON.stringify({
+				...${JSON.stringify({ ...session, Expiration: expiration })},
+				SessionToken: "fake-token-" + run,
+			}));
+		`);
+		return {
+			token: async () => (await resolve(credentialRef)).sessionToken,
+			runs: async () => (await readFile(runs, "utf8")).length,
+		};
+	}
+
+	it("mints one session for resolutions that run at once or follow", async () => {
+		const { token, runs } = await countingResolver(session.Expiration);
+		const tokens = await Promise.all(Array.from({ length: 12 }, token));
+		expect(new Set([...tokens, await token()])).toEqual(
+			new Set(["fake-token-1"]),
+		);
+		expect(await runs()).toBe(1);
+	});
+
+	it("mints again when the session is within five minutes of expiring", async () => {
+		vi.useFakeTimers({
+			toFake: ["Date"],
+			now: Date.parse("2098-12-31T23:00:00Z"),
+		});
+		const { token } = await countingResolver(session.Expiration);
+		expect(await token()).toBe("fake-token-1");
+		vi.setSystemTime(Date.parse("2098-12-31T23:54:59Z"));
+		expect(await token()).toBe("fake-token-1");
+		vi.setSystemTime(Date.parse("2098-12-31T23:55:00Z"));
+		expect(await token()).toBe("fake-token-2");
+	});
+
+	it("asks the helper again after a failed mint", async () => {
+		const { token } = await countingResolver(session.Expiration, 1);
+		await expect(token()).rejects.toMatchObject({
+			code: "aws_sts_unavailable",
+		});
+		expect(await token()).toBe("fake-token-2");
+	});
+
+	it("keeps a session that is still valid when its renewal fails", async () => {
+		vi.useFakeTimers({
+			toFake: ["Date"],
+			now: Date.parse("2098-12-31T23:00:00Z"),
+		});
+		const { token } = await countingResolver(session.Expiration, 2);
+		expect(await token()).toBe("fake-token-1");
+		vi.setSystemTime(Date.parse("2098-12-31T23:59:00Z"));
+		expect(await token()).toBe("fake-token-1");
+		expect(await token()).toBe("fake-token-3");
+	});
+
+	it("refuses when the renewal fails after the session expired", async () => {
+		vi.useFakeTimers({
+			toFake: ["Date"],
+			now: Date.parse("2098-12-31T23:00:00Z"),
+		});
+		const { token } = await countingResolver(session.Expiration, 2);
+		expect(await token()).toBe("fake-token-1");
+		vi.setSystemTime(Date.parse(session.Expiration));
+		await expect(token()).rejects.toMatchObject({
 			code: "aws_sts_unavailable",
 		});
 	});

@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { z } from "zod";
 import { isJsonString } from "./json.js";
 import {
@@ -143,6 +144,7 @@ const container = z.strictObject({
 				Status: z.enum(["", "none", "starting", "healthy", "unhealthy"]),
 			})
 			.nullish(),
+		StartedAt: z.string().optional(),
 	}),
 	isolation: containerIsolation,
 });
@@ -403,6 +405,123 @@ export async function removeLocalContainers(
 	return true;
 }
 
+async function refuseContainerDrift(
+	plan: LocalContainerPlan,
+	containers: readonly Member[],
+	run: typeof dockerCommand,
+) {
+	const { approval, projectName } = plan;
+	const [networks, volumes, images, running] = await Promise.all([
+		inspectNetworks(projectName, run),
+		inspectVolumes(projectName, run),
+		inspectImages(
+			Object.values(approval.images).flatMap((id) => id ?? []),
+			run,
+		),
+		inspectRunning(run),
+	]);
+	const drift = containerDrift(plan, {
+		containers,
+		networks,
+		volumes,
+		images,
+		running,
+	});
+	if (drift) throw new LocalContainerQuarantineError(drift);
+}
+
+function onSnapshot(member: Member, snapshot: string): Member {
+	const parent = `${dirname(snapshot)}/`;
+	const mounts = member.isolation.mounts?.map((mount) => {
+		const [earlier = "", ...path] = mount.Source?.startsWith(parent)
+			? mount.Source.slice(parent.length).split("/")
+			: [];
+		return mount.Type === "bind" && /^[a-f0-9]{64}$/u.test(earlier)
+			? { ...mount, Source: join(snapshot, ...path) }
+			: mount;
+	});
+	return { ...member, isolation: { ...member.isolation, mounts } };
+}
+
+export async function refuseProjectDrift(
+	plan: LocalContainerPlan,
+	snapshot: string,
+	run = dockerCommand,
+) {
+	const members = await projectContainers(plan, run);
+	await refuseContainerDrift(
+		plan,
+		members.map((member) => onSnapshot(member, snapshot)),
+		run,
+	);
+}
+
+export function localContainerControl(
+	project: ContainerProject,
+	run = dockerCommand,
+) {
+	const list = () => projectContainers(project, run);
+	const compose = (...args: string[]) =>
+		run(
+			["compose", "--project-name", project.projectName, ...args],
+			undefined,
+			270_000,
+		);
+	async function start() {
+		await list();
+		await compose("start");
+		const deadline = Date.now() + 240_000;
+		for (;;) {
+			const members = await list();
+			const pending = members.filter((member) => !isHealthy(member));
+			if (members.length && !pending.length) return;
+			const failed = pending.find(
+				({ state }) =>
+					state.Status !== "running" || state.Health?.Status !== "starting",
+			);
+			if (failed || Date.now() > deadline)
+				throw new LocalContainerStartError(
+					describeFailure(
+						(failed ?? pending[0])?.name ?? "containers",
+						failed ?? pending[0],
+					),
+				);
+			await setTimeout(1000);
+		}
+	}
+	return {
+		async members() {
+			return (await list()).map(({ id, name, state }) => ({
+				id,
+				name,
+				status: state.Status,
+				health: state.Health?.Status,
+				startedAt: state.StartedAt,
+			}));
+		},
+		async pause() {
+			await list();
+			await compose("stop", "--timeout", "10");
+		},
+		resume: start,
+		async retry() {
+			const failed = (await list()).filter(
+				({ state }) =>
+					state.Status === "running" && state.Health?.Status === "unhealthy",
+			);
+			if (failed.length)
+				await compose(
+					"restart",
+					"--no-deps",
+					"--timeout",
+					"10",
+					...failed.map(({ name }) => name),
+				);
+			await start();
+		},
+	};
+}
+
 export function localContainerEngine(
 	input: LocalContainerPlan,
 	snapshot: string,
@@ -484,23 +603,7 @@ export function localContainerEngine(
 	}
 	async function refuseDrift(current: readonly Member[]) {
 		refuseReplaced(current);
-		const [networks, volumes, images, running] = await Promise.all([
-			inspectNetworks(projectName, transport.run),
-			inspectVolumes(projectName, transport.run),
-			inspectImages(
-				Object.values(approval.images).flatMap((id) => id ?? []),
-				transport.run,
-			),
-			inspectRunning(transport.run),
-		]);
-		const drift = containerDrift(input, {
-			containers: current,
-			networks,
-			volumes,
-			images,
-			running,
-		});
-		if (drift) throw new LocalContainerQuarantineError(drift);
+		await refuseContainerDrift(input, current, transport.run);
 	}
 	async function probe() {
 		const found = await projectContainers(input, transport.run);
@@ -521,20 +624,10 @@ export function localContainerEngine(
 		active = current;
 		return { status: response.status, body: "" };
 	}
-	function onCurrentSnapshot(member: Member): Member {
-		const parent = `${dirname(snapshot)}/`;
-		const mounts = member.isolation.mounts?.map((mount) => {
-			const [earlier = "", ...path] = mount.Source?.startsWith(parent)
-				? mount.Source.slice(parent.length).split("/")
-				: [];
-			return mount.Type === "bind" && /^[a-f0-9]{64}$/u.test(earlier)
-				? { ...mount, Source: join(snapshot, ...path) }
-				: mount;
-		});
-		return { ...member, isolation: { ...member.isolation, mounts } };
-	}
 	const resumableMembers = async () =>
-		(await projectContainers(input, transport.run)).map(onCurrentSnapshot);
+		(await projectContainers(input, transport.run)).map((member) =>
+			onSnapshot(member, snapshot),
+		);
 	async function refuseUnownedVolumes() {
 		const existing = await inspectVolumes(projectName, transport.run);
 		for (const key of Object.keys(plan.volumes)) {
