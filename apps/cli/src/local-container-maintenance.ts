@@ -1,0 +1,91 @@
+import { createSecretKey, type KeyObject, randomBytes } from "node:crypto";
+import "@hobo-labs/platform-sdk/storage/sqlite/install";
+import {
+	readApprovedCompose,
+	readContainerApproval,
+} from "./local-container-plan.js";
+import { terminalSignIn, withContainerLifecycle } from "./local-containers.js";
+import {
+	createOwnerStoreSessions,
+	type OwnerStoreSessions,
+} from "./owner-store-session.js";
+
+const keyBytes = 32;
+
+export interface LocalContainerMaintenance {
+	readonly id: string;
+	readonly projectName: string;
+	readonly composeSha256: string;
+	readonly images: Readonly<Record<string, string | undefined>>;
+	readonly keyReference: (name: string) => `owner://${string}`;
+	readonly key: (
+		name: string,
+		options: { readonly create: boolean },
+	) => Promise<KeyObject | undefined>;
+	readonly exclusive: <T>(operation: () => Promise<T>) => Promise<T>;
+	readonly close: () => Promise<void>;
+}
+
+export async function openLocalContainerMaintenance(input: {
+	readonly projectDir: string;
+	readonly hoboHome: string;
+	readonly openSession?: () => Pick<
+		OwnerStoreSessions,
+		"establish" | "entries" | "close"
+	>;
+}): Promise<LocalContainerMaintenance> {
+	const { projectDir, hoboHome } = input;
+	const { approval, id, projectName } = await readContainerApproval(
+		projectDir,
+		hoboHome,
+	);
+	await readApprovedCompose(projectDir, approval);
+	const session =
+		input.openSession?.() ??
+		createOwnerStoreSessions({ signIn: terminalSignIn });
+	try {
+		const { status } = await session.establish(projectDir, "cd");
+		if (status !== "established")
+			throw new Error("Sign in to the CD owner store before continuing");
+	} catch (error) {
+		await session.close();
+		throw error;
+	}
+	const entries = session.entries(projectDir, "cd");
+
+	function entryName(name: string) {
+		if (
+			!/^[A-Z][A-Z0-9_]{0,63}$/u.test(name) ||
+			Object.hasOwn(approval.secrets, name)
+		)
+			throw new Error(
+				"Choose a key name that the deployment does not already use",
+			);
+		return `HOBO_${id.slice(0, 16).toUpperCase()}_${name}`;
+	}
+
+	return {
+		id,
+		projectName,
+		composeSha256: approval.composeSha256,
+		images: approval.images,
+		keyReference: (name) => `owner://${entryName(name)}`,
+		async key(name, { create }) {
+			const entry = entryName(name);
+			let value = await entries.read(entry);
+			if (value === undefined) {
+				if (!create) return undefined;
+				await entries.write(entry, randomBytes(keyBytes).toString("base64"));
+				value = await entries.read(entry);
+			}
+			const bytes = Buffer.from(value ?? "", "base64");
+			if (bytes.length !== keyBytes || bytes.toString("base64") !== value)
+				throw new Error(
+					`The owner store did not return a usable key for ${entry}. Recover the original entry from its history.`,
+				);
+			return createSecretKey(bytes);
+		},
+		exclusive: (operation) => withContainerLifecycle(hoboHome, id, operation),
+		close: () => session.close(),
+	};
+}

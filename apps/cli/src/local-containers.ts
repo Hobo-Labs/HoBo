@@ -96,7 +96,7 @@ export async function inspectLocalDestination(
 	return inspectDestination({ ...project, plan }, host);
 }
 
-const terminalSignIn: OwnerSignIn = async ({ cwd, vault }) => {
+export const terminalSignIn: OwnerSignIn = async ({ cwd, vault }) => {
 	const plainEnv = ownerStoreEnvironment(process.env);
 	const interactive = Boolean(process.stdin.isTTY && process.stderr.isTTY);
 	const deps: OwnerStoreDeps = {
@@ -190,7 +190,7 @@ export async function resolveLocalContainerSecrets(
 	}
 }
 
-async function withContainerLifecycle<T>(
+export async function withContainerLifecycle<T>(
 	hoboHome: string,
 	id: string,
 	operation: () => Promise<T>,
