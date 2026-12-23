@@ -2,7 +2,9 @@ import { hostingLines } from "./cost-lines.js";
 import { guideElement } from "./guide-element.js";
 import type { HostingView } from "./live/hosting-costs.js";
 import type { HostingNeeds } from "./live/hosting-needs.js";
+import type { ModelAnswer } from "./live/model-step.js";
 import { daily, dailyLimit, setDaily } from "./live/spending.js";
+import { type ModelQuestion, modelForm } from "./model-form.js";
 import { needsForm } from "./needs-form.js";
 
 export type Rule = {
@@ -24,10 +26,20 @@ export type RoutingRules = {
 	cost?: (rule: string) => string;
 	hosting?: {
 		needs: HostingNeeds;
-		view: (rule: string, needs: HostingNeeds) => HostingView;
+		model?: ModelQuestion;
+		view: (
+			rule: string,
+			needs: HostingNeeds,
+			model: ModelAnswer | undefined,
+		) => HostingView;
 	};
 	preview: (rule: string, cents: number) => [string, string];
-	save: (rule: string, cents: number, needs?: HostingNeeds) => void;
+	save: (
+		rule: string,
+		cents: number,
+		needs?: HostingNeeds,
+		model?: ModelAnswer,
+	) => void;
 };
 
 function redraw(panel: HTMLElement, lines: readonly HTMLElement[]) {
@@ -61,6 +73,7 @@ export function routingDialog(root: HTMLElement) {
 	const hosting = guideElement<HTMLElement>(dialog, "[data-hosting]");
 	const plans = guideElement<HTMLElement>(hosting, "[data-plans]");
 	const needs = needsForm(dialog);
+	const model = modelForm(dialog);
 	const custom = guideElement<HTMLButtonElement>(dialog, "[data-custom]");
 	const amountField = guideElement(dialog, "[data-cost-options] label");
 	const apply = guideElement<HTMLButtonElement>(dialog, "[type=submit]");
@@ -94,9 +107,11 @@ export function routingDialog(root: HTMLElement) {
 		const initial = total.value;
 		plans.replaceChildren();
 		needs.show(config.hosting?.needs);
+		model.show(config.hosting?.model);
 		rules.replaceChildren();
 		amounts.replaceChildren();
 		let current = config.current;
+		let kept: HostingNeeds | undefined;
 		for (const rule of config.rules) {
 			const label = document.createElement("label");
 			const radio = document.createElement("input");
@@ -152,13 +167,18 @@ export function routingDialog(root: HTMLElement) {
 						? "Choose another rule to compare paid services."
 						: budget.note,
 			);
-			hosting.hidden = !config.hosting;
+			const offered = !!config.hosting && model.offers();
+			hosting.hidden = !offered;
+			needs.enable(offered);
 			const wanted = needs.read();
-			const view = wanted && config.hosting?.view(current, wanted);
+			if (offered) kept = wanted;
+			model.region(wanted?.region);
+			const view =
+				wanted && config.hosting?.view(current, wanted, model.answer());
 			const headline = view
 				? view.recommendation.summary.title
 				: "Check the limit and credit";
-			if (config.hosting) set("recommended", headline);
+			if (offered) set("recommended", headline);
 			redraw(plans, view ? hostingLines(view) : []);
 			const cents = fixed ? 0 : limit.valueAsNumber;
 			for (const btn of amounts.querySelectorAll("button"))
@@ -169,7 +189,7 @@ export function routingDialog(root: HTMLElement) {
 			apply.disabled =
 				(!fixed && !limit.validity.valid) ||
 				!total.validity.valid ||
-				(!!config.hosting && !wanted);
+				(offered && !wanted);
 			try {
 				const effective = budget
 					? dailyLimit(cents, budget.whole, total.value)
@@ -224,7 +244,8 @@ export function routingDialog(root: HTMLElement) {
 			config.save(
 				current,
 				limit.disabled ? 0 : limit.valueAsNumber,
-				needs.read(),
+				kept,
+				model.answer(),
 			);
 			dialog.close();
 			saved();

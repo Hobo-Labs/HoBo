@@ -203,7 +203,7 @@ describe.runIf(process.platform === "linux")(
 				app.up("--rotate-access", "--what-if"),
 			).resolves.toMatchObject(refused);
 			await expect(app.up("--rotate-access")).resolves.toMatchObject({
-				code: "HOBO_UP_BROKER_REJECTED",
+				code: "HOBO_LOCAL_DESTINATION_BLOCKED",
 			});
 			expect(app.issued.size + unnamed.issued.size).toBe(0);
 			expect(app.start).not.toHaveBeenCalled();

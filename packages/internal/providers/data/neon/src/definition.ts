@@ -117,12 +117,11 @@ export function createNeonClaimablePostgresCandidate(
 		supportsRevocation: true,
 		// Anonymous, on the provider's free allowance. HoBo sponsors nothing.
 		sponsorExposureMinorUnits: 0,
-		hasRegisteredDriver: overrides.hasRegisteredDriver ?? true,
+		hasRegisteredDriver: overrides.hasRegisteredDriver ?? false,
 		secretCustodyAvailable: overrides.secretCustodyAvailable ?? true,
 	};
 }
 
-/** Default candidate. Re-sign the evidence before catalog publication. */
 export const NEON_CLAIMABLE_POSTGRES_CANDIDATE: SelectionCandidate =
 	createNeonClaimablePostgresCandidate();
 

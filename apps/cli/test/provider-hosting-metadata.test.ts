@@ -309,7 +309,7 @@ describe("production catalog metadata reaches shipped native mutation contracts"
 	);
 
 	it.each(["neon", "prisma", "upstash"] as const)(
-		"routes compiled %s desired parameters through its actual allocation driver",
+		"routes compiled %s desired parameters through its actual driver",
 		async (providerId) => {
 			const { store, journal } = fixture();
 			const scope = {
@@ -403,16 +403,27 @@ describe("production catalog metadata reaches shipped native mutation contracts"
 					}),
 				});
 			}
-			await expect(
-				resolver.reconcile(
-					parseResolveRequest({
-						ref: { slot: "data", productId, logicalId: name },
-						desired: compiled(providerId, productId, parameters),
-						credentialRef: "vault://anonymous/provider",
-					}),
-					dispatch,
-				),
-			).rejects.toThrow("outcome is unconfirmed");
+			const request = parseResolveRequest({
+				ref: { slot: "data", productId, logicalId: name },
+				desired: compiled(providerId, productId, parameters),
+				credentialRef: "vault://anonymous/provider",
+			});
+			if (providerId === "neon") {
+				await expect(resolver.read?.(request, dispatch)).resolves.toBe(
+					undefined,
+				);
+				await expect(
+					resolver.read?.(
+						{ ...request, desired: { ...request.desired, unsupported: true } },
+						dispatch,
+					),
+				).rejects.toThrow("unsupported desired fields");
+				expect(allocations).toBe(0);
+				return;
+			}
+			await expect(resolver.reconcile(request, dispatch)).rejects.toThrow(
+				"outcome is unconfirmed",
+			);
 			expect(allocations).toBe(1);
 		},
 	);

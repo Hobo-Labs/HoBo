@@ -13,6 +13,7 @@ import {
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { embeddedExecutionYard } from "../src/embedded-execution-yard.js";
 import * as containers from "../src/local-containers.js";
+import { LocalDeploymentUnhealthy } from "../src/local-deployment.js";
 
 const homes: string[] = [];
 const workloadDigest = `sha256:${"1".repeat(64)}` as const;
@@ -171,7 +172,19 @@ it("captures the source binding before awaiting the owner policy", async () => {
 	expect(result.resolution.receipt?.placements).toHaveLength(2);
 });
 
-it("stops before credentials or containers exist when the host is not ready", async () => {
+const ready = {
+	plan: { projectName: "hobo-sample", resources: [], blockers: [] },
+	inventory: {
+		platform: "linux/amd64",
+		engineVersion: "29.0.0",
+		freeDiskMib: 1,
+		port: { number: 8080, available: false },
+		firewall: { state: "enabled" as const, backend: "iptables" },
+		outboundNetworks: [],
+	},
+};
+
+async function upFixture(startLocalDeployment = vi.fn()) {
 	const { projectDir, hoboHome } = await fixture();
 	await mkdir(join(projectDir, "src"), { recursive: true });
 	await writeFile(
@@ -183,6 +196,31 @@ it("stops before credentials or containers exist when the host is not ready", as
 			requirements: definition.requirements,
 		})};`,
 	);
+	const up = async () => {
+		const parsed = parseArgv(["up", "--home", hoboHome], { cwd: projectDir });
+		return createBrokerAwareUpCommand({
+			env: {},
+			persistentLocal: true,
+			startLocalDeployment,
+		}).run({
+			context: {
+				cwd: projectDir,
+				projectDir,
+				identity: null,
+				clients: { readApi: "local", runtime: "local" },
+			},
+			flags: { ...parsed.flags },
+			args: parsed.args,
+			verb: "up",
+			emitProgress: () => {},
+		});
+	};
+	return { projectDir, up };
+}
+
+it("stops before credentials or containers exist when the host is not ready", async () => {
+	const start = vi.fn();
+	const { up } = await upFixture(start);
 	vi.spyOn(containers, "approvedLocalContainers").mockResolvedValue(approval);
 	const blocked = {
 		plan: {
@@ -193,35 +231,11 @@ it("stops before credentials or containers exist when the host is not ready", as
 				{ id: "insufficient-disk" as const, instruction: "Free 10 MiB more." },
 			],
 		},
-		inventory: {
-			platform: "linux/amd64",
-			engineVersion: "29.0.0",
-			freeDiskMib: 1,
-			port: { number: 8080, available: false },
-			firewall: { state: "enabled" as const, backend: "iptables" },
-			outboundNetworks: [],
-		},
+		inventory: ready.inventory,
 	};
 	vi.spyOn(containers, "inspectLocalDestination").mockResolvedValue(blocked);
 	const secrets = vi.spyOn(containers, "resolveLocalContainerSecrets");
-	const start = vi.fn();
-	const parsed = parseArgv(["up", "--home", hoboHome], { cwd: projectDir });
-	const result = await createBrokerAwareUpCommand({
-		env: {},
-		persistentLocal: true,
-		startLocalDeployment: start,
-	}).run({
-		context: {
-			cwd: projectDir,
-			projectDir,
-			identity: null,
-			clients: { readApi: "local", runtime: "local" },
-		},
-		flags: { ...parsed.flags },
-		args: parsed.args,
-		verb: "up",
-		emitProgress: () => {},
-	});
+	const result = await up();
 	expect(result).toMatchObject({
 		ok: false,
 		code: "HOBO_LOCAL_DESTINATION_BLOCKED",
@@ -230,4 +244,48 @@ it("stops before credentials or containers exist when the host is not ready", as
 	});
 	expect(secrets).not.toHaveBeenCalled();
 	expect(start).not.toHaveBeenCalled();
+});
+
+it("names what is missing only when the container approval was refused", async () => {
+	const { projectDir, up } = await upFixture();
+	await writeFile(join(projectDir, "local.compose.json"), "{}");
+	vi.spyOn(containers, "approvedLocalContainers").mockResolvedValue(undefined);
+	expect(await up()).toMatchObject({
+		ok: false,
+		code: "HOBO_LOCAL_DESTINATION_BLOCKED",
+		remediation: [
+			expect.stringMatching(/^(?:Review local\.compose|Use a Linux)/u),
+		],
+		data: {
+			localContainers: { approved: false },
+			rejection: { reasons: expect.anything() },
+		},
+	});
+	await writeFile(
+		join(projectDir, "src/bindle.mjs"),
+		`export default ${JSON.stringify({ ...definition, resources: Object.fromEntries(Object.entries(definition.resources).map(([key, value]) => [key, { ...value, kind: "queue" }])) })};`,
+	);
+	expect(await up()).not.toMatchObject({
+		code: "HOBO_LOCAL_DESTINATION_BLOCKED",
+	});
+});
+
+it("says how to recover when the running deployment is not healthy", async () => {
+	const { up } = await upFixture(
+		vi.fn().mockRejectedValue(new LocalDeploymentUnhealthy()),
+	);
+	vi.spyOn(containers, "approvedLocalContainers").mockResolvedValue(approval);
+	vi.spyOn(containers, "inspectLocalDestination").mockResolvedValue(ready);
+	vi.spyOn(containers, "resolveLocalContainerSecrets").mockResolvedValue({
+		secrets: {},
+		accessSecret: undefined,
+		rotation: undefined,
+		resumedSetup: false,
+		current: async () => true,
+		[Symbol.asyncDispose]: async () => undefined,
+	});
+	expect(await up()).toMatchObject({
+		ok: false,
+		remediation: ["Run `hobo down`, then `hobo up`. Stored data is kept."],
+	});
 });

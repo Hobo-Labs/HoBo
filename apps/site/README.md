@@ -548,6 +548,19 @@ dialog names what to change. HoBo has no price for a single region, so choosing
 one leaves no plan. The recommendation is the lowest estimate, not a promised
 saving.
 
+For Nod, the dialog first asks which model the owner's own server can use: a
+ChatGPT plan, an API account, the bundled model or none. The answer is a
+declaration; HoBo can't check it and never asks for a key. The facts come from
+`examples/nod/src/model-paths.ts`, and one that nobody has confirmed reads as
+unknown. Hosting plans show only after a usable answer, and after the owner
+accepts any extra model charge. Another answer, charge, recipient or page model
+asks again. A sign-in marked unsupported shows no plan, and a chosen region
+warns when chats can leave it. The hosting plans can't run the bundled model, so
+that answer points to the local edition guide. Without a model, the owner gets
+help and goes back to Nod with nothing set up. `live/model-step.ts` makes these decisions. The study
+record is off by default, stays in the tab and holds only the choice and its
+time, as the `model-declared` event in `examples/nod/src/first-use.ts`.
+
 Any change to these inputs, the rule, a target or the date recalculates the plan.
 Once applied, it also clears the confirmations given for the earlier plan.
 `live/hosting-costs.ts` holds the plan prices; after 90 days they expire and the
