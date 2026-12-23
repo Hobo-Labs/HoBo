@@ -105,6 +105,7 @@ overrides:
   "@vercel/queue>minimatch": "11.0.13"
   "firecrawl>axios": "1.22.0"
   "jsdom>parse5": "8.1.1"
+  "supports-color@10": "11.0.0"
   "tuf-js>@tufjs/models": "5.0.3"
   "jaeger-client>uuid": "11.1.1"
   "svgo>css-select": "7.0.0"

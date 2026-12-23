@@ -736,6 +736,7 @@ fixes it. Remove one as soon as its parent allows the fixed version:
 | `@vercel/queue>minimatch` | `@vercel/queue` depends on `minimatch` 11.0.10 or later |
 | `firecrawl>axios` | `firecrawl` 4.61.0 or later is installed |
 | `jsdom>parse5` | `jsdom` 31 or later is installed |
+| `supports-color@10` | `@poppinss/dumper` depends on `supports-color` 11; until then a second version splits Vitest into two instances and `rejects.toThrow` fails |
 | `tuf-js>@tufjs/models` | `tuf-js` 6.0.3 or later is installed |
 | `jaeger-client>uuid` | the Dagger SDK no longer brings in `jaeger-client` |
 | `svgo>css-select`, `svgo>css-what` | `svgo` depends on `css-select` 7 and `css-what` 8.1.0 or later |
