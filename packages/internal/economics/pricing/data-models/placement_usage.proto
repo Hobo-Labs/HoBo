@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package hobo.pricing.placement;
+
+message ResourceUsage {
+  string resource = 1;
+  optional string retained_gib = 2;
+  optional string backup_gib = 3;
+  optional string daily_egress_gib = 4;
+  optional string daily_build_minutes = 5;
+}
+
+message PlacementUsage {
+  repeated ResourceUsage usage = 1;
+}
