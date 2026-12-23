@@ -323,6 +323,7 @@ export function verificationInstallDirs(
 			case "cloudflare-workerd":
 				addProvider(seeds, id);
 				break;
+			case "cli-postgres":
 			case "release-integration":
 				seeds.add("@hobo/cli");
 				break;

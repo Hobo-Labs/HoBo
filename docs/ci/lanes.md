@@ -915,3 +915,12 @@ entry in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_a
 - When npm does not answer after four tries, the lane fails.
 
 Run it with `node scripts/ci/dependency-advisories.mts --base=origin/main`.
+
+## CLI stores on PostgreSQL
+
+The `cli-postgres` lane runs on pull requests that change the CLI's CD store, its hosting budget authority or
+the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins and runs the CLI's two
+suites that need a server. Workspace shards skip them. The lane fails when a test is skipped.
+
+It is separate from `data-live` because the CLI's imports would select that lane on 49 of the last 60 changes
+to `main` instead of 24 (measured on 2026-12-23).
