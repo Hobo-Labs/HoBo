@@ -26,41 +26,75 @@ to see a working example without an account. HoBo is in pre-release.</p>
 <li><a href="#use-my-own-server">Use my own server</a> · Rehearse offline</li>
 <li><a href="#use-managed-hosting">Use managed hosting</a> · Check availability</li>
 </ul>
+<p>Already chose an app?</p>
+<ul>
+<li><a href="/HoBo/guide/getting-started/#set-up-nod-on-a-computer-you-control">Set up Nod</a> · Your own assistant</li>
+<li><a href="/HoBo/guide/getting-started/#understand-what-you-could-pay">Understand the cost</a> · Before you pay</li>
+<li><a href="/HoBo/guide/getting-started/#reconnect-a-model">Reconnect a model</a> · When Nod stops answering</li>
+<li><a href="/HoBo/guide/getting-started/#recover-or-stop-nod">Pause or recover Nod</a> · Keep your data</li>
+<li><a href="/HoBo/guide/getting-started/#delete-nod">Delete Nod</a> · Remove its data</li>
+<li><a href="/HoBo/guide/getting-started/#hand-over-a-production-app">Hand over an app</a> · Production checklist</li>
+</ul>
 <h2 id="try-an-app-in-this-tab">Try an app in this tab<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#try-an-app-in-this-tab">#</a></h2>
-<p><a href="/HoBo/examples/">Open Examples</a> in a browser with JavaScript and WebAssembly.
-In the deployment console, keep <strong>Local only</strong> selected. Choose
-<strong>Deploy stations</strong>, then <strong>Hello World</strong>
-and <strong>Deploy app</strong>. Look for the greeting in <strong>Preview</strong>.</p>
-<p>The tab runs the app on your device with no cloud bill. Close it to stop
-the app. The browser may remember settings. You won’t get a public URL.
-If WebAssembly is unavailable, try the local tutorial below.</p>
+<ul>
+<li><strong>You need:</strong> a browser with JavaScript and WebAssembly. No account.</li>
+</ul>
+<ol>
+<li><a href="/HoBo/examples/#hello">Open the Welcome page</a>.</li>
+<li>Select <strong>Edit rules</strong>, choose <strong>Keep it on this device</strong> and select
+<strong>Apply rules</strong>. The default rule also publishes a public Netlify copy.</li>
+<li>Select <strong>Run app</strong> and enter a name.</li>
+</ol>
+<ul>
+<li><strong>Expect:</strong> a greeting with that name. There’s no account, cloud bill or
+public URL. The app stops when you close the tab. Browser settings may stay.</li>
+<li><strong>If it fails:</strong> read the message beside the button and reload to try again.
+If <strong>This browser</strong> says <strong>Unsupported</strong>, use the local tutorial below.</li>
+<li><strong>Next:</strong> <a href="/HoBo/guide/getting-started/#set-up-nod-on-a-computer-you-control">try Nod</a>
+or <a href="/HoBo/guide/getting-started/#understand-what-you-could-pay">check what you could pay</a>.</li>
+</ul>
 <h2 id="develop-on-my-computer">Develop on my computer<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#develop-on-my-computer">#</a></h2>
-<p><a href="/HoBo/guide/getting-started/">Follow Getting started</a> with Git, Node.js 24
-and pnpm 12.30.1. You’ll run a web page and its private API on your computer.
-Add <code>?name=Bo</code> to the printed address and look for <strong>howdy, Bo</strong>.
-If the port is busy, add <code>--port 4100</code> to the command.</p>
-<p>There’s no cloud bill. Closing the browser leaves the server running.
-Press <strong>Ctrl+C</strong> in the terminal to stop it. Your files stay on disk.</p>
+<p><a href="/HoBo/guide/getting-started/#build-a-local-example">Build the local example</a>
+to run a web page and its private API on your computer.</p>
+<ul>
+<li><strong>You need:</strong> Git, Node.js 24 and pnpm 12.30.1.</li>
+<li><strong>Expect:</strong> add <code>?name=Bo</code> to the printed address and look for
+<strong>howdy, Bo</strong>. There’s no cloud bill.</li>
+<li><strong>If it fails:</strong> add <code>--port 4100</code> to the command when the port is busy.</li>
+<li><strong>Next:</strong> press <strong>Ctrl+C</strong> in the terminal to stop the server. Closing the
+browser leaves it running. Your files stay on disk.</li>
+</ul>
 <h2 id="use-my-own-server">Use my own server<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#use-my-own-server">#</a></h2>
-<p>On a machine you administer, use the same <a href="/HoBo/guide/getting-started/">source setup</a>
-and run the <a href="https://github.com/Hobo-Labs/HoBo/tree/main/examples/self-host-yard">self-host example</a>
+<ul>
+<li><strong>You need:</strong> a machine you administer with the same
+<a href="/HoBo/guide/getting-started/#prerequisites">source setup</a>. You pay for it.</li>
+</ul>
+<p>Run the <a href="https://github.com/Hobo-Labs/HoBo/tree/main/examples/self-host-yard">self-host example</a>
 from the repository root.</p>
 <pre class="astro-code astro-code-themes github-light-high-contrast github-dark-high-contrast" style="--shiki-light:#0e1116;--shiki-dark:#f0f3f6;--shiki-light-bg:#ffffff;--shiki-dark-bg:#0a0c10; overflow-x: auto;" tabindex="0" data-language="sh"><code><span class="line"><span style="--shiki-light:#702C00;--shiki-dark:#FFB757">pnpm</span><span style="--shiki-light:#023B95;--shiki-dark:#91CBFF"> --filter</span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF"> @hobo/example-self-host-yard</span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF"> test</span></span></code></pre>
-<p>You pay for the machine. It runs the controller that records deployments
-and simulates the hosting provider. Look for passing tests that reopen a
-local database and recover deployment history. The tests clean up their
-temporary data on exit. They leave no public app or background service.
-Keep the terminal connected until they finish. If you need an always-on
-site, check provider support first.</p>
+<p>It runs the controller that records deployments and simulates the hosting
+provider.</p>
+<ul>
+<li><strong>Expect:</strong> passing tests that reopen a local database and recover
+deployment history. They clean up their temporary data and leave no public
+app or background service.</li>
+<li><strong>If it fails:</strong> keep the terminal connected until the tests finish, then
+check the <a href="/HoBo/troubleshooting/common-failures/">common failures</a>.</li>
+<li><strong>Next:</strong> if you need an always-on site, check
+<a href="/HoBo/guide/status/#what-runs-today">provider support</a> first.</li>
+</ul>
 <h2 id="use-managed-hosting">Use managed hosting<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#use-managed-hosting">#</a></h2>
 <p><strong>HoBo isn’t accepting hosted tenants yet.</strong> <a href="/HoBo/guide/status/#what-runs-today">Check the trail map</a>
-for supported provider paths. For a live deployment you need a supported
-provider account, permission to deploy and a budget. If any are missing,
-stay local. A successful default <code>up</code> uses simulated infrastructure.</p>
-<p>For a live run, the controller sends changes to the provider. Verify the
-app at its provider URL. The provider can keep running the app and billing
-your account after you disconnect. To stop charges, remove the deployment
-and check for retained storage and other billable resources in that account.</p></article></div><script type="application/json" id="page-markdown">"# Where to run your app\n\n> Try HoBo in a browser, develop locally, rehearse on your server or check managed hosting options. See what runs, what persists and who pays.\n\n\nHoBo helps you run an app and decide where to host it. **Start in the browser**\nto see a working example without an account. HoBo is in pre-release.\n\n- [Try an app in this tab](#try-an-app-in-this-tab) · No install\n- [Develop on my computer](#develop-on-my-computer) · Edit the code\n- [Use my own server](#use-my-own-server) · Rehearse offline\n- [Use managed hosting](#use-managed-hosting) · Check availability\n\n## Try an app in this tab\n\n[Open Examples](/HoBo/examples/) in a browser with JavaScript and WebAssembly.\nIn the deployment console, keep **Local only** selected. Choose\n**Deploy stations**, then **Hello World**\nand **Deploy app**. Look for the greeting in **Preview**.\n\nThe tab runs the app on your device with no cloud bill. Close it to stop\nthe app. The browser may remember settings. You won’t get a public URL.\nIf WebAssembly is unavailable, try the local tutorial below.\n\n## Develop on my computer\n\n[Follow Getting started](/HoBo/guide/getting-started/) with Git, Node.js 24\nand pnpm 12.30.1. You’ll run a web page and its private API on your computer.\nAdd `?name=Bo` to the printed address and look for **howdy, Bo**.\nIf the port is busy, add `--port 4100` to the command.\n\nThere’s no cloud bill. Closing the browser leaves the server running.\nPress **Ctrl+C** in the terminal to stop it. Your files stay on disk.\n\n## Use my own server\n\nOn a machine you administer, use the same [source setup](/HoBo/guide/getting-started/)\nand run the [self-host example](https://github.com/Hobo-Labs/HoBo/tree/main/examples/self-host-yard)\nfrom the repository root.\n\n```sh\npnpm --filter @hobo/example-self-host-yard test\n```\n\nYou pay for the machine. It runs the controller that records deployments\nand simulates the hosting provider. Look for passing tests that reopen a\nlocal database and recover deployment history. The tests clean up their\ntemporary data on exit. They leave no public app or background service.\nKeep the terminal connected until they finish. If you need an always-on\nsite, check provider support first.\n\n## Use managed hosting\n\n**HoBo isn’t accepting hosted tenants yet.** [Check the trail map](/HoBo/guide/status/#what-runs-today)\nfor supported provider paths. For a live deployment you need a supported\nprovider account, permission to deploy and a budget. If any are missing,\nstay local. A successful default `up` uses simulated infrastructure.\n\nFor a live run, the controller sends changes to the provider. Verify the\napp at its provider URL. The provider can keep running the app and billing\nyour account after you disconnect. To stop charges, remove the deployment\nand check for retained storage and other billable resources in that account."</script><script>
+for supported provider paths.</p>
+<ul>
+<li><strong>You need:</strong> a supported provider account, permission to deploy and a budget.</li>
+<li><strong>Expect:</strong> simulated infrastructure from a default <code>up</code>. An approved live
+run sends changes to the provider. Verify the app at its provider URL.</li>
+<li><strong>If it fails:</strong> stay local when the account, permission or budget is missing.</li>
+<li><strong>Next:</strong> the provider can keep running the app and billing your account
+after you disconnect. To stop charges, remove the deployment and check for
+retained storage and other billable resources in that account.</li>
+</ul></article></div><script type="application/json" id="page-markdown">"# Where to run your app\n\n> Try HoBo in a browser, develop locally, rehearse on your server or check managed hosting options. See what runs, what persists and who pays.\n\n\nHoBo helps you run an app and decide where to host it. **Start in the browser**\nto see a working example without an account. HoBo is in pre-release.\n\n- [Try an app in this tab](#try-an-app-in-this-tab) · No install\n- [Develop on my computer](#develop-on-my-computer) · Edit the code\n- [Use my own server](#use-my-own-server) · Rehearse offline\n- [Use managed hosting](#use-managed-hosting) · Check availability\n\nAlready chose an app?\n\n- [Set up Nod](/HoBo/guide/getting-started/#set-up-nod-on-a-computer-you-control) · Your own assistant\n- [Understand the cost](/HoBo/guide/getting-started/#understand-what-you-could-pay) · Before you pay\n- [Reconnect a model](/HoBo/guide/getting-started/#reconnect-a-model) · When Nod stops answering\n- [Pause or recover Nod](/HoBo/guide/getting-started/#recover-or-stop-nod) · Keep your data\n- [Delete Nod](/HoBo/guide/getting-started/#delete-nod) · Remove its data\n- [Hand over an app](/HoBo/guide/getting-started/#hand-over-a-production-app) · Production checklist\n\n## Try an app in this tab\n\n- **You need:** a browser with JavaScript and WebAssembly. No account.\n\n1. [Open the Welcome page](/HoBo/examples/#hello).\n2. Select **Edit rules**, choose **Keep it on this device** and select\n   **Apply rules**. The default rule also publishes a public Netlify copy.\n3. Select **Run app** and enter a name.\n\n- **Expect:** a greeting with that name. There’s no account, cloud bill or\n  public URL. The app stops when you close the tab. Browser settings may stay.\n- **If it fails:** read the message beside the button and reload to try again.\n  If **This browser** says **Unsupported**, use the local tutorial below.\n- **Next:** [try Nod](/HoBo/guide/getting-started/#set-up-nod-on-a-computer-you-control)\n  or [check what you could pay](/HoBo/guide/getting-started/#understand-what-you-could-pay).\n\n## Develop on my computer\n\n[Build the local example](/HoBo/guide/getting-started/#build-a-local-example)\nto run a web page and its private API on your computer.\n\n- **You need:** Git, Node.js 24 and pnpm 12.30.1.\n- **Expect:** add `?name=Bo` to the printed address and look for\n  **howdy, Bo**. There’s no cloud bill.\n- **If it fails:** add `--port 4100` to the command when the port is busy.\n- **Next:** press **Ctrl+C** in the terminal to stop the server. Closing the\n  browser leaves it running. Your files stay on disk.\n\n## Use my own server\n\n- **You need:** a machine you administer with the same\n  [source setup](/HoBo/guide/getting-started/#prerequisites). You pay for it.\n\nRun the [self-host example](https://github.com/Hobo-Labs/HoBo/tree/main/examples/self-host-yard)\nfrom the repository root.\n\n```sh\npnpm --filter @hobo/example-self-host-yard test\n```\n\nIt runs the controller that records deployments and simulates the hosting\nprovider.\n\n- **Expect:** passing tests that reopen a local database and recover\n  deployment history. They clean up their temporary data and leave no public\n  app or background service.\n- **If it fails:** keep the terminal connected until the tests finish, then\n  check the [common failures](/HoBo/troubleshooting/common-failures/).\n- **Next:** if you need an always-on site, check\n  [provider support](/HoBo/guide/status/#what-runs-today) first.\n\n## Use managed hosting\n\n**HoBo isn’t accepting hosted tenants yet.** [Check the trail map](/HoBo/guide/status/#what-runs-today)\nfor supported provider paths.\n\n- **You need:** a supported provider account, permission to deploy and a budget.\n- **Expect:** simulated infrastructure from a default `up`. An approved live\n  run sends changes to the provider. Verify the app at its provider URL.\n- **If it fails:** stay local when the account, permission or budget is missing.\n- **Next:** the provider can keep running the app and billing your account\n  after you disconnect. To stop charges, remove the deployment and check for\n  retained storage and other billable resources in that account."</script><script>
 		(() => {
 			const btn = document.querySelector(".copy-md-btn");
 			const src = document.getElementById("page-markdown");
