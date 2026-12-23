@@ -268,6 +268,64 @@ test("architecture guard requires CUE constraints for every protobuf type", asyn
 	});
 });
 
+test("architecture guard matches hand-declared types to suffixed protobuf messages", async () => {
+	await withFixture(async (root) => {
+		const source = "packages/family/demo-contract/src/orders.ts";
+		await writeCompliantDraftModels(root);
+		await write(
+			root,
+			"packages/family/demo-contract/data-models/demo.proto",
+			[
+				'syntax = "proto3";',
+				"message Demo {}",
+				"message OrderRecord {}",
+				"message ShippedEventData {}",
+				"message Record {}",
+				"",
+			].join("\n"),
+		);
+		await write(
+			root,
+			"packages/family/demo-contract/data-models/demo.cue",
+			"Demo: {}\nOrderRecord: {}\nShippedEventData: {}\nRecord: {}\n",
+		);
+		const offenders = async (declarations) => {
+			await write(root, source, declarations);
+			const { problems } = await checkArchitectureGuardrails({
+				root,
+				files: [source],
+			});
+			return problems
+				.filter((problem) => problem.code.startsWith("parallel-proto-"))
+				.map((problem) => [
+					problem.code,
+					problem.message.split("Offenders: ")[1],
+				]);
+		};
+
+		assert.deepEqual(
+			await offenders(
+				"export interface Order {}\nexport type Shipped = {};\nexport interface Other {}\n",
+			),
+			[
+				[
+					"parallel-proto-record-type",
+					"src/orders.ts:1 Order, src/orders.ts:2 Shipped",
+				],
+			],
+		);
+		assert.deepEqual(await offenders("export interface OrderRecord {}\n"), [
+			["parallel-proto-type", "src/orders.ts:1 OrderRecord"],
+		]);
+		assert.deepEqual(
+			await offenders(
+				"// domain-view:\nexport interface Order {}\n// parallel-type-allowed:\nexport type Shipped = {};\n",
+			),
+			[],
+		);
+	});
+});
+
 test("architecture guard does not accept Markdown prose, comments, or string literals as evidence", async () => {
 	await withFixture(async (root) => {
 		await writeCompliantDraftModels(root);

@@ -167,6 +167,12 @@ const REQUIRED_CHECKS = [
 			`Import generated types from src/_generated/**_pb.ts instead of hand-declaring proto-shaped types (AGENTS.md); annotate deliberate exceptions with // parallel-type-allowed:. Offenders: ${evidence.parallelTypeDeclarations.join(", ")}`,
 		passes: (evidence) => evidence.parallelTypeDeclarations.length === 0,
 	},
+	{
+		code: "parallel-proto-record-type",
+		message: (evidence) =>
+			`These types share a name with a protobuf message once its ${PROTO_RECORD_SUFFIXES.join(" or ")} suffix is removed. Import the generated type, or annotate a deliberate domain view with // domain-view:. Offenders: ${evidence.parallelRecordTypeDeclarations.join(", ")}`,
+		passes: (evidence) => evidence.parallelRecordTypeDeclarations.length === 0,
+	},
 ];
 
 export function foreignLockfileProblems(files) {
@@ -535,6 +541,10 @@ async function collectEvidence(root, packageRoot, inventory, sources) {
 			typeScriptSources,
 			protoTypes,
 		),
+		parallelRecordTypeDeclarations: parallelTypeDeclarations(
+			typeScriptSources,
+			protoRecordBaseNames(protoTypes),
+		),
 	};
 }
 
@@ -771,6 +781,20 @@ function identifierWords(identifiers) {
 			.replace(/[_$#-]+/gu, " "),
 	);
 	return ` ${words.join(" ").toLowerCase().replace(/\s+/gu, " ").trim()} `;
+}
+
+const PROTO_RECORD_SUFFIXES = ["Record", "EventData"];
+
+function protoRecordBaseNames(protoTypes) {
+	return new Set(
+		[...protoTypes].flatMap((name) =>
+			PROTO_RECORD_SUFFIXES.filter(
+				(suffix) => name.endsWith(suffix) && name !== suffix,
+			)
+				.map((suffix) => name.slice(0, -suffix.length))
+				.filter((base) => !protoTypes.has(base)),
+		),
+	);
 }
 
 const PARALLEL_TYPE_MARKERS = ["domain-view:", "parallel-type-allowed:"];
