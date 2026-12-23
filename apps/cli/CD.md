@@ -279,7 +279,7 @@ asks for every Camp its bootstrap token covers; narrow that with
 | Sources | `source define`, `source list`, `source poll` |
 | Pipelines | `pipeline apply`, `pipeline show`, `pipeline graph`, `pipeline list` |
 | Windows | `window define`, `window list`, `window override` |
-| Promotion | `promote`, `approve`, `reject`, `status`, `logs`, `rollback`, `reconcile`, `preview create`, `preview list`, `verify show`, `metrics` |
+| Promotion | `promote`, `approve`, `reject`, `status`, `logs`, `rollback`, `reconcile`, `preview create`, `preview list`, `verify show`, `verify rerun`, `verify stop`, `metrics` |
 | Agents | `agent token`, `agent enroll`, `agent approve-key`, `agent accept`, `agent run`, `agent revoke` |
 | Publishers | `publisher define` |
 | Fleet | `campset define`, `campset list`, `camp list`, `camp show`, `camp enroll`, `camp taint`, `camp untaint`, `camp manage`, `placement define`, `placement decide`, `placement show`, `scores report`, `fanout show`, `fanout halt`, `fanout resume`, `fanout rollback`, `failover list`, `failover approve`, `rebalance` |
@@ -305,6 +305,22 @@ suite without a configured runner is refused before a promotion is recorded.
 Implement `supports` on the suite runner to answer for the suites it can run.
 The host that requests a promotion needs the same `deliveryHooks` as the host
 that runs it.
+
+### Running a verification again
+
+`verify rerun` runs a finished verification again on the revision its Camp still
+runs, and prints the new verification ID. It refuses if the Camp has moved to
+another revision. The same ID, reason and key return the same run and say if it
+has finished. Pass a new `--idempotency-key` to run it once more for the same
+reason. `hobo serve cd` runs the checks on its next tick. A passing re-run does not revive a failed
+promotion: promote again.
+
+`verify stop` ends a running verification as inconclusive, so a promotion that
+waits on it fails. Both commands need a `--reason`, which the journal records
+with the caller. A re-run is refused if this host cannot run one of the
+verification's suites, so an embedded host with its own `deliveryHooks` must
+issue re-runs that use them. See the
+[verification runbook](../../docs/runbooks/cd/verification.md).
 
 ### Choosing and approving a release
 
@@ -426,7 +442,9 @@ hobo cd preview list
 hobo cd promote origin hobo-ci-relay --pipeline hobo-ci-relay --node preview
 hobo cd approve promo_example
 hobo cd reject promo_example --reason failed-smoke-check
-hobo cd verify show verification-1
+hobo cd verify show ver-3f9c1a7e5b2d40863f9c1a7e5b2d4086
+hobo cd verify rerun ver-3f9c1a7e5b2d40863f9c1a7e5b2d4086 --reason metrics-source-restored --idempotency-key verify-rerun-1
+hobo cd verify stop ver-3f9c1a7e5b2d40863f9c1a7e5b2d4086 --reason wrong-thresholds
 hobo cd metrics --window-ms 604800000 --camp hobo-ci-relay/hobo-ci-relay/production
 hobo cd agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/box --mode agent --ttl-ms 3600000 --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 hobo cd agent enroll --token-file agent.token --authority https://authority.example --tenant acme --fleet hobo-ci-runner-fleet --key-dir agent-keys
