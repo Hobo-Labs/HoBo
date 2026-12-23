@@ -28,6 +28,16 @@ import "list"
 	ports:               [...#CapabilityPort]
 	regions:             [...string] & list.MinItems(1)
 	equivalence_classes: [...string]
+	terms?:              #ProviderTerms
+}
+
+#TermsUrl: string & =~"^https://[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*)?$"
+
+#CalendarDate: string & =~"^([0-9]{4}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))|([0-9]{2}(0[48]|[2468][048]|[13579][26])|([02468][048]|[13579][26])00)-02-29)$"
+
+#ProviderTerms: {
+	url:         #TermsUrl
+	reviewed_on: #CalendarDate
 }
 
 #AuthFlow: {

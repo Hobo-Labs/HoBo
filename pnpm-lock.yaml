@@ -523,9 +523,15 @@ importers:
       '@hobo/cd':
         specifier: workspace:*
         version: link:../cd
+      '@hobo/cd-argocd':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cd/argocd
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../packages/internal/cd/core
+      '@hobo/cd-gitops':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cd/gitops
       '@hobo/cd-kube-fleet':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cd/kube-fleet
@@ -1383,12 +1389,18 @@ importers:
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../packages/internal/cd/core
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/kernel
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/local
+      '@hobo/trails':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/trails
     devDependencies:
       '@types/node':
         specifier: 24.19.5

@@ -13,6 +13,7 @@ import type {
 	HostingPolicyProof,
 	HostingQuote,
 } from "../budget-authority.js";
+import type { OfferConsent } from "../offer-consent.js";
 
 // public-contract: yard instance registration schema id.
 export const YARD_INSTANCE_SCHEMA = "hobo.yard-instance/v1" as const;
@@ -267,6 +268,7 @@ export interface BindleDeploymentRequest {
 		readonly features: readonly string[];
 		readonly region?: string;
 	}[];
+	readonly consent?: OfferConsent;
 }
 
 export interface ScopeSelector {
@@ -369,6 +371,7 @@ interface YardPlacementReceiptBase {
 	readonly executionUnits: readonly ExecutionUnit[];
 	readonly contributingPolicyIds: readonly string[];
 	readonly resolverPins: readonly ResolverPin[];
+	readonly consent?: OfferConsent;
 	readonly contentHash: ContentHash;
 }
 
