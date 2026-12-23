@@ -8,6 +8,7 @@ import {
 import {
 	createPgExecutor,
 	createPostgresEngine,
+	type PostgresEngine,
 	quoteIdentifier,
 } from "@hobo/data-postgres";
 import pg from "pg";
@@ -88,15 +89,17 @@ describe.skipIf(!LIVE_URL)("planBetterAuthPostgresMigration — live", () => {
 	let pool: pg.Pool;
 	let namespace: string;
 	let port: SchemaApplyPort;
+	let engine: PostgresEngine;
 
 	const open = (schemaTables: readonly string[]) => {
-		const { schema } = createPostgresEngine({
+		engine = createPostgresEngine({
 			executor: createPgExecutor(pool),
 			namespace,
 			schemaTables,
+			ephemeral: true,
 		});
-		if (schema === undefined) throw new Error("no schema port");
-		return schema;
+		if (engine.schema === undefined) throw new Error("no schema port");
+		return engine.schema;
 	};
 
 	const query = async (sql: string) => port.verify(sql);
@@ -139,6 +142,7 @@ describe.skipIf(!LIVE_URL)("planBetterAuthPostgresMigration — live", () => {
 	});
 
 	afterEach(async () => {
+		await engine.close();
 		await pool.query(
 			`DROP SCHEMA IF EXISTS ${quoteIdentifier(namespace)} CASCADE`,
 		);
