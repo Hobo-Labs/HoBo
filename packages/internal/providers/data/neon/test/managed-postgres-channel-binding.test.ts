@@ -1,186 +1,102 @@
-import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { type AddressInfo, createServer, type Socket } from "node:net";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { createSecureContext, TLSSocket } from "node:tls";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { repoPath } from "@hobo/repo-root";
-import { generate } from "selfsigned";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { probeNeonManagedSession } from "../src/managed-postgres.js";
+import {
+	type Authentication,
+	type SessionIdentity,
+	servePostgresSession,
+	trustedCertificate,
+} from "./postgres-session-server.js";
 
-const TYPESCRIPT_LOADER = repoPath(
-	import.meta.url,
-	"scripts/lib/ts-loader.mts",
-);
-
-type Authentication = "plain-scram" | "md5" | "plus" | "trust";
-
-function int32(value: number): Buffer {
-	const buffer = Buffer.alloc(4);
-	buffer.writeInt32BE(value);
-	return buffer;
-}
-
-function message(type: string, body: Buffer): Buffer {
-	return Buffer.concat([Buffer.from(type), int32(body.length + 4), body]);
-}
+const identity: SessionIdentity = {
+	database: "postgres",
+	username: "test",
+	primary: true,
+	readWrite: true,
+	canCreate: true,
+	version: 170000,
+};
 
 describe("managed Neon channel binding", () => {
-	let directory: string;
-	let certificate: string;
-	let key: string;
+	let certificate: Awaited<ReturnType<typeof trustedCertificate>>;
 
 	beforeAll(async () => {
-		directory = mkdtempSync(join(tmpdir(), "hobo-neon-tls-test-"));
-		certificate = join(directory, "test-cert.pem");
-		key = join(directory, "test-key.pem");
-		const pems = await generate([{ name: "commonName", value: "127.0.0.1" }], {
-			algorithm: "sha256",
-			extensions: [
-				{
-					name: "subjectAltName",
-					altNames: [
-						{ type: 2, value: "localhost" },
-						{ type: 7, ip: "127.0.0.1" },
-					],
-				},
-			],
-		});
-		writeFileSync(key, pems.private, { mode: 0o600 });
-		writeFileSync(certificate, pems.cert);
-	}, 30_000);
-
-	afterAll(() => {
-		if (directory) rmSync(directory, { recursive: true, force: true });
+		certificate = await trustedCertificate();
 	});
 
-	async function runServer(authentication: Authentication): Promise<Buffer> {
-		const context = createSecureContext({
-			cert: readFileSync(certificate),
-			key: readFileSync(key),
+	afterAll(() => certificate.distrust());
+
+	async function probe(
+		authentication: Authentication,
+		observed = identity,
+		password = "test-only",
+	) {
+		const server = await servePostgresSession({
+			certificate,
+			authentication,
+			password: "test-only",
+			identity: observed,
 		});
-		const sockets = new Set<Socket>();
-		let received = Buffer.alloc(0);
-		let authSent = false;
-		let sawRequest = false;
-		let tlsReady = false;
-		let tlsError = "";
-		const server = createServer((socket) => {
-			sockets.add(socket);
-			socket.on("close", () => sockets.delete(socket));
-			socket.once("data", () => {
-				sawRequest = true;
-				socket.write("S");
-				const secure = new TLSSocket(socket, {
-					isServer: true,
-					secureContext: context,
-				});
-				secure.on("secure", () => {
-					tlsReady = true;
-				});
-				secure.on("error", (error) => {
-					tlsError = error.message;
-				});
-				let startup = Buffer.alloc(0);
-				let sent = false;
-				secure.on("data", (data: Buffer) => {
-					if (sent) {
-						received = Buffer.concat([received, data]);
-						if (authentication === "plus") secure.destroy();
-						return;
-					}
-					startup = Buffer.concat([startup, data]);
-					if (startup.length < 4 || startup.length < startup.readInt32BE())
-						return;
-					sent = true;
-					authSent = true;
-					if (authentication === "trust") {
-						secure.write(
-							Buffer.concat([
-								message("R", int32(0)),
-								message("Z", Buffer.from("I")),
-							]),
-						);
-					} else if (authentication === "md5") {
-						secure.write(
-							message("R", Buffer.concat([int32(5), Buffer.alloc(4)])),
-						);
-					} else {
-						const mechanisms =
-							authentication === "plus"
-								? "SCRAM-SHA-256\0SCRAM-SHA-256-PLUS\0\0"
-								: "SCRAM-SHA-256\0\0";
-						secure.write(
-							message("R", Buffer.concat([int32(10), Buffer.from(mechanisms)])),
-						);
-					}
-				});
-			});
-		});
-		await new Promise<void>((resolve, reject) => {
-			server.once("error", reject);
-			server.listen(0, "127.0.0.1", resolve);
-		});
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Node net listen fixture.
-		const address = server.address() as AddressInfo;
-		const source = pathToFileURL(
-			join(
-				dirname(fileURLToPath(import.meta.url)),
-				"../src/managed-postgres.ts",
-			),
-		).href;
-		const script = `import {probeNeonManagedSession} from ${JSON.stringify(source)};
-try { await probeNeonManagedSession({host:"127.0.0.1",port:${address.port},database:"postgres",username:"test",password:"test-only"}); process.exitCode=1; }
-catch { process.exitCode=0; }`;
 		try {
-			const child = spawn(
-				process.execPath,
-				[
-					"--import",
-					TYPESCRIPT_LOADER,
-					"--input-type=module",
-					"--eval",
-					script,
-				],
-				{
-					env: { ...process.env, NODE_EXTRA_CA_CERTS: certificate },
-					stdio: "ignore",
-					timeout: 20_000,
-				},
+			const outcome = await probeNeonManagedSession({
+				host: "127.0.0.1",
+				port: server.port,
+				database: identity.database,
+				username: identity.username,
+				password,
+			}).then(
+				() => "verified",
+				(error: Error) => error.message,
 			);
-			const status = await new Promise<number | null>((resolve, reject) => {
-				child.once("error", reject);
-				child.once("exit", resolve);
-			});
-			expect(status).toBe(0);
-			expect({ sawRequest, tlsReady, tlsError, authSent }).toEqual({
-				sawRequest: true,
-				tlsReady: true,
-				tlsError: "",
-				authSent: true,
-			});
-			return received;
+			return { outcome, sent: server.received(), queries: server.queries };
 		} finally {
-			for (const socket of sockets) socket.destroy();
-			await new Promise<void>((resolve) => server.close(() => resolve()));
+			await server.close();
 		}
 	}
 
-	it.each(["plain-scram", "md5", "trust"] as const)(
+	const refused = "Neon direct PostgreSQL session could not be verified";
+
+	it.each(["plain-scram", "md5", "cleartext", "trust"] as const)(
 		"refuses %s without sending a password or a query",
 		async (authentication) => {
-			const sent = await runServer(authentication);
+			const { outcome, sent } = await probe(authentication);
+			expect(outcome).toBe(refused);
 			expect(
 				sent.length === 0 || sent.equals(Buffer.from([88, 0, 0, 0, 4])),
 			).toBe(true);
 		},
-		30_000,
 	);
 
-	it("selects SCRAM-PLUS even when ordinary SCRAM is offered first", async () => {
-		const sent = await runServer("plus");
-		expect(sent[0]).toBe("p".charCodeAt(0));
+	it("verifies a primary over SCRAM-PLUS, though ordinary SCRAM is offered first", async () => {
+		const { outcome, sent, queries } = await probe("plus");
+		expect(outcome).toBe("verified");
 		expect(sent.subarray(5).toString("utf8")).toMatch(/^SCRAM-SHA-256-PLUS\0/u);
-	}, 30_000);
+		expect(queries.map((query) => query.split(" ", 1)[0])).toEqual([
+			"SELECT",
+			"LISTEN",
+			"SELECT",
+			"UNLISTEN",
+		]);
+	});
+
+	it.each<Partial<SessionIdentity>>([
+		{ database: "other" },
+		{ username: "other" },
+		{ primary: false },
+		{ readWrite: false },
+		{ canCreate: false },
+		{ version: 159999 },
+	])("refuses a session that reports %o", async (change) => {
+		const { outcome, queries } = await probe("plus", {
+			...identity,
+			...change,
+		});
+		expect(outcome).toBe(refused);
+		expect(queries).toHaveLength(1);
+	});
+
+	it("sends no query after the server cannot confirm the password", async () => {
+		const { outcome, queries } = await probe("plus", identity, "other");
+		expect(outcome).toBe(refused);
+		expect(queries).toEqual([]);
+	});
 });
