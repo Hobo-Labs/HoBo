@@ -2440,6 +2440,9 @@ export async function resolveBindleDeployment(
 			`${yard.providerId}.yard.event-store/v1`,
 		]),
 		resolverPins: pins,
+		...(request.consent === undefined
+			? undefined
+			: { consent: request.consent }),
 	};
 
 	const receipt: YardPlacementReceipt = Object.freeze({
@@ -2484,6 +2487,7 @@ export function buildDeploymentRequestFromParts(options: {
 	readonly resources: BindleDeploymentRequest["resources"];
 	readonly ownerTenantId?: string;
 	readonly objective?: string;
+	readonly consent?: BindleDeploymentRequest["consent"];
 }): BindleDeploymentRequest {
 	const requestId = `req-${randomUUID()}`;
 	const requirements = options.requirements ?? {
@@ -2522,6 +2526,9 @@ export function buildDeploymentRequestFromParts(options: {
 			spendEstimateUsd: 0,
 			ownerTenantId: options.ownerTenantId ?? "local",
 			resources: options.resources,
+			...(options.consent === undefined
+				? undefined
+				: { consent: options.consent }),
 		}),
 	);
 }

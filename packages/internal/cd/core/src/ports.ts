@@ -45,6 +45,7 @@ import type {
 	ChangeWindowRecord,
 	Cohort,
 	ComplianceRecord,
+	DeltaDecisionRecord,
 	DeltaRecord,
 	DepartureAction,
 	DiscoveredArtifactRecord,
@@ -381,6 +382,8 @@ export interface DeltaLedger {
 		ctx: CdContext,
 	): Promise<void>;
 	get(deltaId: DeltaId): Promise<DeltaRecord | undefined>;
+	pending(campId: CampId): Promise<DeltaRecord | undefined>;
+	decision(deltaId: DeltaId): Promise<DeltaDecisionRecord | undefined>;
 }
 
 export type ManualSelection = Readonly<{
@@ -553,6 +556,7 @@ export interface PromotionService {
 			idempotencyKey: string;
 			toSetId?: SetId;
 			expectedCurrentSetId?: SetId;
+			promotionId?: PromotionId;
 		}>,
 		ctx: CdContext,
 	): Promise<Outcome<PromotionRecord>>;
@@ -1559,6 +1563,7 @@ export interface CdFactories {
 			readonly promotions: PromotionService;
 			readonly inventory: CampInventory;
 			readonly desired: DesiredStateReader & DeltaLedger;
+			readonly campPolicy: Pick<CampPolicy, "binding">;
 			readonly windows: ChangeWindows;
 			readonly authorizer: CdAuthorizer;
 			readonly telemetry: TelemetrySink;

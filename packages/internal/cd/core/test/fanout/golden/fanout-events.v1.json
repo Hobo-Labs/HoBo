@@ -189,6 +189,14 @@
 			"updatedAt": "2026-11-12T12:01:00.001Z"
 		}
 	},
+	"fanout.Progressed:rollback-requested": {
+		"campId": "c001",
+		"outcome": "rollback-requested",
+		"promotionId": "rollback_a7322abdff670bf24d0dd421",
+		"catchUp": false,
+		"reasons": [],
+		"atMs": 1794484860001
+	},
 	"fanout.Progressed:rolled-back": {
 		"campId": "c001",
 		"outcome": "rolled-back",

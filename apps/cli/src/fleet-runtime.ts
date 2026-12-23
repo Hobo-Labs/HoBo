@@ -1306,7 +1306,7 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 			};
 		},
 		async forward(port, serve) {
-			const server = createTcpServer((socket) => {
+			const server = createTcpServer({ allowHalfOpen: true }, (socket) => {
 				const chunks: Buffer[] = [];
 				socket.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
 				socket.on("end", () => {
@@ -1317,9 +1317,10 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 				});
 				socket.on("error", () => socket.destroy());
 			});
-			await new Promise<void>((done) =>
-				server.listen(port, "127.0.0.1", () => done()),
-			);
+			await new Promise<void>((done, reject) => {
+				server.once("error", reject);
+				server.listen(port, "127.0.0.1", () => done());
+			});
 			await untilStopped();
 			server.close();
 		},
