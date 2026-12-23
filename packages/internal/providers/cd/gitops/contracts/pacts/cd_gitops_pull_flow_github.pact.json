@@ -134,7 +134,7 @@
 							"path": "env/prod/kustomization.yaml",
 							"mode": "100644",
 							"type": "blob",
-							"content": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nimages:\n  - name: ghcr.io/acme/checkout\n    newTag: v2.4.0\n    digest: \"sha256:freight-checkout-v240\"\n"
+							"content": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nimages:\n  - name: ghcr.io/acme/checkout\n    newTag: v2.4.0\n    digest: \"sha256:build-checkout-v240\"\n"
 						}
 					]
 				}
@@ -162,7 +162,7 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"message": "hobo: promote sha256:freight-checkout-v240 to stage prod (camp-prod)\n\nhobo-delivery-run: run-pr-direct-1\nhobo-stage: prod\nhobo-camp: camp-prod\nhobo-freight: sha256:freight-checkout-v240\n",
+					"message": "hobo: promote sha256:build-checkout-v240 to stage prod (camp-prod)\n\nhobo-delivery-run: run-pr-direct-1\nhobo-stage: prod\nhobo-camp: camp-prod\nhobo-build: sha256:build-checkout-v240\n",
 					"tree": "tree-new-1",
 					"parents": [
 						"sha-init-0"
@@ -221,10 +221,10 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"title": "Promote sha256:freight-checkout-v240 to prod",
+					"title": "Promote sha256:build-checkout-v240 to prod",
 					"head": "hobo/promote/stage-prod/run-run-pr-direct-1",
 					"base": "main",
-					"body": "HoBo CD promotion for stage `prod` (camp `camp-prod`).\n\n- Delivery run: `run-pr-direct-1`\n- Freight digest: `sha256:freight-checkout-v240`\n- Previous revision: `sha-init-0`"
+					"body": "HoBo CD promotion for stage `prod` (camp `camp-prod`).\n\n- Delivery run: `run-pr-direct-1`\n- Build digest: `sha256:build-checkout-v240`\n- Previous revision: `sha-init-0`"
 				}
 			},
 			"response": {
@@ -357,7 +357,7 @@
 				},
 				"body": {
 					"encoding": "base64",
-					"content": "YXBpVmVyc2lvbjoga3VzdG9taXplLmNvbmZpZy5rOHMuaW8vdjFiZXRhMQpraW5kOiBLdXN0b21pemF0aW9uCmltYWdlczoKICAtIG5hbWU6IGdoY3IuaW8vYWNtZS9jaGVja291dAogICAgbmV3VGFnOiB2Mi40LjAKICAgIGRpZ2VzdDogInNoYTI1NjpmcmVpZ2h0LWNoZWNrb3V0LXYyNDAiCg==",
+					"content": "YXBpVmVyc2lvbjoga3VzdG9taXplLmNvbmZpZy5rOHMuaW8vdjFiZXRhMQpraW5kOiBLdXN0b21pemF0aW9uCmltYWdlczoKICAtIG5hbWU6IGdoY3IuaW8vYWNtZS9jaGVja291dAogICAgbmV3VGFnOiB2Mi40LjAKICAgIGRpZ2VzdDogInNoYTI1NjpidWlsZC1jaGVja291dC12MjQwIgo=",
 					"sha": "blob-env/prod/kustomization.yaml"
 				}
 			}
@@ -640,7 +640,7 @@
 							"path": "env/dev/kustomization.yaml",
 							"mode": "100644",
 							"type": "blob",
-							"content": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nimages:\n  - name: ghcr.io/acme/checkout\n    newTag: v2.4.0\n    digest: \"sha256:freight-checkout-v240\"\n"
+							"content": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nimages:\n  - name: ghcr.io/acme/checkout\n    newTag: v2.4.0\n    digest: \"sha256:build-checkout-v240\"\n"
 						}
 					]
 				}
@@ -668,7 +668,7 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"message": "hobo: promote sha256:freight-checkout-v240 to stage dev (camp-dev)\n\nhobo-delivery-run: run-dev-1\nhobo-stage: dev\nhobo-camp: camp-dev\nhobo-freight: sha256:freight-checkout-v240\n",
+					"message": "hobo: promote sha256:build-checkout-v240 to stage dev (camp-dev)\n\nhobo-delivery-run: run-dev-1\nhobo-stage: dev\nhobo-camp: camp-dev\nhobo-build: sha256:build-checkout-v240\n",
 					"tree": "tree-new-1",
 					"parents": [
 						"sha-init-0"
@@ -836,7 +836,7 @@
 							"path": "env/prod/kustomization.yaml",
 							"mode": "100644",
 							"type": "blob",
-							"content": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nimages:\n  - name: ghcr.io/acme/checkout\n    newTag: v2.4.0\n    digest: \"sha256:freight-checkout-v240\"\n"
+							"content": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nimages:\n  - name: ghcr.io/acme/checkout\n    newTag: v2.4.0\n    digest: \"sha256:build-checkout-v240\"\n"
 						}
 					]
 				}
@@ -864,7 +864,7 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"message": "hobo: promote sha256:freight-checkout-v240 to stage prod (camp-prod)\n\nhobo-delivery-run: run-prod-1\nhobo-stage: prod\nhobo-camp: camp-prod\nhobo-freight: sha256:freight-checkout-v240\n",
+					"message": "hobo: promote sha256:build-checkout-v240 to stage prod (camp-prod)\n\nhobo-delivery-run: run-prod-1\nhobo-stage: prod\nhobo-camp: camp-prod\nhobo-build: sha256:build-checkout-v240\n",
 					"tree": "tree-new-2",
 					"parents": [
 						"sha-commit-1"
@@ -923,10 +923,10 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"title": "Promote sha256:freight-checkout-v240 to prod",
+					"title": "Promote sha256:build-checkout-v240 to prod",
 					"head": "hobo/promote/stage-prod/run-run-prod-1",
 					"base": "main",
-					"body": "HoBo CD promotion for stage `prod` (camp `camp-prod`).\n\n- Delivery run: `run-prod-1`\n- Freight digest: `sha256:freight-checkout-v240`"
+					"body": "HoBo CD promotion for stage `prod` (camp `camp-prod`).\n\n- Delivery run: `run-prod-1`\n- Build digest: `sha256:build-checkout-v240`"
 				}
 			},
 			"response": {
@@ -1099,7 +1099,7 @@
 							"path": "env/prod/release.json",
 							"mode": "100644",
 							"type": "blob",
-							"content": "{\"run\":\"run-closed-pr\",\"freight\":\"sha256:freight-bad-2\"}\n"
+							"content": "{\"run\":\"run-closed-pr\",\"build\":\"sha256:build-bad-2\"}\n"
 						}
 					]
 				}
@@ -1127,7 +1127,7 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"message": "hobo: promote sha256:freight-bad-2 to stage prod-pr (camp-prod-pr)\n\nhobo-delivery-run: run-closed-pr\nhobo-stage: prod-pr\nhobo-camp: camp-prod-pr\nhobo-freight: sha256:freight-bad-2\n",
+					"message": "hobo: promote sha256:build-bad-2 to stage prod-pr (camp-prod-pr)\n\nhobo-delivery-run: run-closed-pr\nhobo-stage: prod-pr\nhobo-camp: camp-prod-pr\nhobo-build: sha256:build-bad-2\n",
 					"tree": "tree-new-1",
 					"parents": [
 						"sha-init-0"
@@ -1186,10 +1186,10 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"title": "Promote sha256:freight-bad-2 to prod-pr",
+					"title": "Promote sha256:build-bad-2 to prod-pr",
 					"head": "hobo/promote/stage-prod-pr/run-run-closed-pr",
 					"base": "main",
-					"body": "HoBo CD promotion for stage `prod-pr` (camp `camp-prod-pr`).\n\n- Delivery run: `run-closed-pr`\n- Freight digest: `sha256:freight-bad-2`"
+					"body": "HoBo CD promotion for stage `prod-pr` (camp `camp-prod-pr`).\n\n- Delivery run: `run-closed-pr`\n- Build digest: `sha256:build-bad-2`"
 				}
 			},
 			"response": {
@@ -1262,7 +1262,7 @@
 							"path": "env/prod/release.json",
 							"mode": "100644",
 							"type": "blob",
-							"content": "{\"run\":\"run-good-base\",\"freight\":\"sha256:freight-good-1\"}\n"
+							"content": "{\"run\":\"run-good-base\",\"build\":\"sha256:build-good-1\"}\n"
 						}
 					]
 				}
@@ -1290,7 +1290,7 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"message": "hobo: promote sha256:freight-good-1 to stage prod-direct (camp-prod-direct)\n\nhobo-delivery-run: run-good-base\nhobo-stage: prod-direct\nhobo-camp: camp-prod-direct\nhobo-freight: sha256:freight-good-1\n",
+					"message": "hobo: promote sha256:build-good-1 to stage prod-direct (camp-prod-direct)\n\nhobo-delivery-run: run-good-base\nhobo-stage: prod-direct\nhobo-camp: camp-prod-direct\nhobo-build: sha256:build-good-1\n",
 					"tree": "tree-new-2",
 					"parents": [
 						"sha-init-0"
@@ -1382,7 +1382,7 @@
 				},
 				"body": {
 					"encoding": "base64",
-					"content": "eyJydW4iOiJydW4tZ29vZC1iYXNlIiwiZnJlaWdodCI6InNoYTI1NjpmcmVpZ2h0LWdvb2QtMSJ9Cg==",
+					"content": "eyJydW4iOiJydW4tZ29vZC1iYXNlIiwiYnVpbGQiOiJzaGEyNTY6YnVpbGQtZ29vZC0xIn0K",
 					"sha": "blob-env/prod/release.json"
 				}
 			}
@@ -1431,7 +1431,7 @@
 							"path": "env/prod/release.json",
 							"mode": "100644",
 							"type": "blob",
-							"content": "{\"run\":\"run-degraded-rollback\",\"freight\":\"sha256:freight-bad-2\"}\n"
+							"content": "{\"run\":\"run-degraded-rollback\",\"build\":\"sha256:build-bad-2\"}\n"
 						}
 					]
 				}
@@ -1459,7 +1459,7 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"message": "hobo: promote sha256:freight-bad-2 to stage prod-direct (camp-prod-direct)\n\nhobo-delivery-run: run-degraded-rollback\nhobo-stage: prod-direct\nhobo-camp: camp-prod-direct\nhobo-freight: sha256:freight-bad-2\n",
+					"message": "hobo: promote sha256:build-bad-2 to stage prod-direct (camp-prod-direct)\n\nhobo-delivery-run: run-degraded-rollback\nhobo-stage: prod-direct\nhobo-camp: camp-prod-direct\nhobo-build: sha256:build-bad-2\n",
 					"tree": "tree-new-3",
 					"parents": [
 						"sha-commit-2"
@@ -1551,7 +1551,7 @@
 				},
 				"body": {
 					"encoding": "base64",
-					"content": "eyJydW4iOiJydW4tZGVncmFkZWQtcm9sbGJhY2siLCJmcmVpZ2h0Ijoic2hhMjU2OmZyZWlnaHQtYmFkLTIifQo=",
+					"content": "eyJydW4iOiJydW4tZGVncmFkZWQtcm9sbGJhY2siLCJidWlsZCI6InNoYTI1NjpidWlsZC1iYWQtMiJ9Cg==",
 					"sha": "blob-env/prod/release.json"
 				}
 			}
@@ -1600,7 +1600,7 @@
 							"path": "env/prod/release.json",
 							"mode": "100644",
 							"type": "blob",
-							"content": "{\"run\":\"run-good-base\",\"freight\":\"sha256:freight-good-1\"}\n"
+							"content": "{\"run\":\"run-good-base\",\"build\":\"sha256:build-good-1\"}\n"
 						}
 					]
 				}

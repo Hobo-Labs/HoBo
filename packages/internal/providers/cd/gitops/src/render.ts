@@ -126,7 +126,7 @@ export function renderPublication(
 	const baseAnnotations = {
 		"hobo.dev/camp-id": set.campId,
 		"hobo.dev/set-id": set.setId,
-		"hobo.dev/freight-id": set.freightId,
+		"hobo.dev/build-id": set.buildId,
 		"hobo.dev/content-hash": set.contentHash,
 	};
 	const annotations =
