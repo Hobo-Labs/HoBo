@@ -59,17 +59,26 @@ function serviceKind(service: JsonObject) {
 		: "worker";
 }
 
-function keepsData(service: JsonObject): boolean {
+function writesVolume(
+	name: string,
+	services: JsonObject,
+	seen = new Set<string>(),
+): boolean {
+	const service = Object.hasOwn(services, name) ? services[name] : undefined;
+	if (!isJsonObject(service) || seen.has(name)) return false;
+	seen.add(name);
+	const mounts = Array.isArray(service.volumes) ? service.volumes : [];
 	return (
-		isJsonString(service.image) &&
-		!isJsonObject(service.build) &&
-		Array.isArray(service.volumes) &&
-		service.volumes.some(
+		mounts.some(
 			(mount) =>
 				isJsonObject(mount) &&
 				mount.type === "volume" &&
 				mount.read_only !== true,
-		)
+		) ||
+		strings(service.volumes_from).some((source) => {
+			const [from = "", mode] = source.split(":");
+			return mode !== "ro" && writesVolume(from, services, seen);
+		})
 	);
 }
 
@@ -266,7 +275,10 @@ export function composeInventory(
 							!Object.hasOwn(declared.get("volumes") ?? {}, mount.source))),
 			);
 		const askOwner =
-			(kind === "web" || kind === "worker") && keepsData(service);
+			kind !== "database" &&
+			isJsonString(service.image) &&
+			!isJsonObject(service.build) &&
+			writesVolume(name, services);
 		inventory.record(
 			`service/${name}`,
 			kind,

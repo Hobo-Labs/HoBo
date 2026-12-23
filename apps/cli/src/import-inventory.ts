@@ -50,10 +50,14 @@ const databaseRepositories = new Set([
 	"mariadb-galera",
 	"mongo",
 	"mongodb",
+	"mongodb-atlas-local",
 	"mongodb-community-server",
+	"mongodb-enterprise-server",
 	"mongodb-sharded",
 	"mysql",
 	"mysql-server",
+	"mysql/community-server",
+	"mysql/enterprise-server",
 	"percona",
 	"percona-distribution-postgresql",
 	"percona-server",
@@ -75,8 +79,12 @@ const databaseRepositories = new Set([
 ]);
 
 export function isDatabaseImage(image: string): boolean {
-	const repository = image.split("/").at(-1)?.split(/[:@]/u)[0] ?? "";
-	return databaseRepositories.has(repository.toLowerCase());
+	const path = image.toLowerCase().split("/");
+	const name = path.at(-1)?.split(/[:@]/u)[0] ?? "";
+	return (
+		databaseRepositories.has(name) ||
+		databaseRepositories.has(`${path.at(-2)}/${name}`)
+	);
 }
 
 export class Inventory {
