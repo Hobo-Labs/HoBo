@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -9,8 +10,13 @@ import {
 	type Browser,
 	type BrowserContextOptions,
 	chromium,
+	type Locator,
 	type Page,
 } from "playwright";
+import type {
+	InferenceRoute,
+	ModelReport,
+} from "../src/lib/examples/browser/nod/models.ts";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -155,7 +161,15 @@ async function verifyIntro(browser: Browser, width: number) {
 	await page.close();
 }
 
+const defaultRoutes: InferenceRoute[] = [
+	{ tag: "kilo", model: "kilo-auto/free" },
+	{ tag: "openrouter", model: "nvidia/nemotron-3-ultra-550b-a55b:free" },
+	{ tag: "browser" },
+];
+
 interface NodTestWindow extends Window {
+	nodRoutes?: InferenceRoute[];
+	reportNodAnswer?(report: ModelReport): void;
 	nodStarts?: number;
 	nodTerminations?: number;
 	finishNodStart?(): void;
@@ -179,8 +193,10 @@ async function verifyNodPreview(browser: Browser) {
 					if (!String(url).includes("nod-kernel.js")) return new NativeWorker(url, options);
 				}
 				postMessage(message) {
+					if (message.type === "routes") window.nodRoutes = message.routes;
 					if (message.type === "start") {
 						window.nodStarts = (window.nodStarts ?? 0) + 1;
+						window.reportNodAnswer = (report) => this.onmessage({ data: { type: "report", report } });
 						window.finishNodStart = () => this.onmessage({ data: { type: "ready" } });
 					}
 					if (message.type === "stop") window.finishNodStop = (error) => this.onmessage({ data: { type: "stopped", error } });
@@ -237,6 +253,29 @@ async function verifyNodPreview(browser: Browser) {
 	);
 	await run.click();
 	await starts(2);
+	for (const included of [false, true]) {
+		await story.locator("[data-inference=kilo]").click();
+		await page.locator("[name=route-here]").setChecked(included);
+		await page.locator("[data-policy] [data-done]").click();
+	}
+	check(
+		"nod: changing a target while Nod starts keeps the progress in view",
+		(await page.locator("[data-step]").textContent()) ===
+			"Starting in this browser…",
+	);
+	await story.locator("[data-target=vercel]").click();
+	const destination = page.locator("[data-destination]");
+	await destination.locator("[name=sandbox-key]").fill("example");
+	await destination.locator("[data-save]").click();
+	check(
+		"nod: adding a cloud while Nod starts says that it publishes a copy",
+		(await page.locator("[data-message]").textContent())?.startsWith(
+			"Live on Netlify. Publishes a public copy on Vercel.",
+		) === true,
+	);
+	await story.locator("[data-target=vercel]").click();
+	await destination.locator("[name=include-provider]").uncheck();
+	await destination.locator("[data-save]").click();
 	await finishStart();
 	await panel.locator("iframe[title=Nod]").waitFor();
 	await page
@@ -278,6 +317,133 @@ async function verifyNodPreview(browser: Browser) {
 			}),
 		);
 	}
+	await page.locator("[data-view-routing]").click();
+	const target = (tag: string) => story.locator(`[data-inference=${tag}]`);
+	const verdict = (tag: string) =>
+		target(tag).locator("[data-verdict]").textContent();
+	const save = page.locator("[data-policy] [data-done]");
+	const routes = () =>
+		page.evaluate(() => {
+			const controls: NodTestWindow = window;
+			return JSON.stringify(controls.nodRoutes);
+		});
+	check(
+		"nod: routes to free models with nothing set up",
+		(await routes()) === JSON.stringify(defaultRoutes) &&
+			(await verdict("kilo")) === "Primary" &&
+			(await verdict("browser")) === "Standby" &&
+			(await verdict("openrouter")) === "Standby" &&
+			(await verdict("vercel")) === "Add key",
+	);
+	check(
+		"nod: every deployment target joins at HoBo AI",
+		(await story.locator("[data-join] path").count()) ===
+			(await story.locator("[data-target]").count()),
+	);
+	await page.evaluate(() => {
+		const controls: NodTestWindow = window;
+		controls.reportNodAnswer?.({ answered: "browser", failed: ["kilo"] });
+	});
+	check(
+		"nod: the map shows which model answered",
+		(await verdict("browser")) === "Answered" &&
+			(await verdict("kilo")) === "Busy" &&
+			(await story.locator("[data-inference-path][data-traced]").count()) === 1,
+	);
+	await verifySignIn(page, target("openrouter"));
+	check(
+		"nod: signing in sends OpenRouter chats with the visitor's own key",
+		(await routes()) ===
+			JSON.stringify([
+				{
+					tag: "openrouter",
+					model: "nvidia/nemotron-3-ultra-550b-a55b:free",
+					key: "sk-or-example",
+					free: true,
+				},
+				defaultRoutes[0],
+				defaultRoutes[2],
+			]) && (await verdict("openrouter")) === "Primary",
+	);
+	await target("openrouter").click();
+	await page.locator("#provider-secret").fill("");
+	await save.click();
+	await verifyPanes(page, story);
+	const list = "https://api.kilo.ai/api/gateway/models";
+	const free = "example/other-free";
+	await page.route(list, (route) =>
+		route.fulfill({
+			json: {
+				data: ["kilo-auto/free", free].map((id) => ({
+					id,
+					name: id,
+					isFree: true,
+					architecture: {
+						input_modalities: ["text"],
+						output_modalities: ["text"],
+					},
+					supported_parameters: ["max_tokens", "tools"],
+					pricing: { prompt: "0", completion: "0" },
+				})),
+			},
+			headers: { "access-control-allow-origin": "*" },
+		}),
+	);
+	const choose = async (id: string) => {
+		await target("kilo").click();
+		await page.locator(`[name=gateway-model][value="${id}"]`).check();
+		await save.click();
+	};
+	await choose(free);
+	check(
+		"nod: any of Kilo's free models works without a key",
+		(await routes()).startsWith(
+			JSON.stringify([{ tag: "kilo", model: free, free: true }]).slice(0, -1),
+		),
+	);
+	await choose("kilo-auto/free");
+	await page.unroute(list);
+	await target("anthropic").click();
+	await save.click();
+	check(
+		"nod: a provider needs a key, and only offers harnesses that support it",
+		(await page.locator("[data-model-error]").textContent()) ===
+			"Add an API key to use this model." &&
+			(await page
+				.locator("[data-run-with] button:visible")
+				.allTextContents()
+				.then((names) => names.map((name) => name.trim()).join())) ===
+				"Nod only,Pi,OpenCode",
+	);
+	await page.locator("#provider-secret").fill("anthropic-example");
+	await page.locator("[data-harness=pi]").click();
+	await save.click();
+	check(
+		"nod: a running Nod starts with the chosen provider and harness",
+		(await verdict("anthropic")) === "Primary" &&
+			(await routes()) ===
+				JSON.stringify([
+					{
+						tag: "anthropic",
+						model: "claude-haiku-5-5",
+						key: "anthropic-example",
+						free: false,
+						harness: "pi",
+					},
+					...defaultRoutes,
+				]),
+	);
+	await story.locator("[data-node=ai]").click();
+	await page.locator("[data-rules] [value=private]").check();
+	await page.locator("[data-routing] [type=submit]").click();
+	check(
+		"nod: HoBo AI's rules can keep chats on this device",
+		(await routes()) === JSON.stringify([{ tag: "browser" }]) &&
+			(await verdict("kilo")) === "Blocked" &&
+			(await fullScreen.getAttribute("href"))?.endsWith(
+				"/examples/app/?ai=private#nod",
+			) === true,
+	);
 	await page.evaluate(() => {
 		location.hash = "#hello";
 	});
@@ -310,6 +476,127 @@ async function verifyNodPreview(browser: Browser) {
 		(await status.textContent())?.includes("could not save its data") === true,
 	);
 	await page.close();
+}
+
+async function verifyOwnModels(browser: Browser) {
+	const page = await openPage(browser);
+	page.setDefaultTimeout(20_000);
+	await page.goto(`${origin}/HoBo/examples/#nod`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const target = (tag: string) =>
+		page.locator(`[data-story=nod] [data-inference=${tag}]`);
+	const save = page.locator("[data-policy] [data-done]");
+	await target("kilo").click();
+	await page.locator("[name=route-here]").uncheck();
+	await save.click();
+	check(
+		"nod: a target can be turned off",
+		(await target("kilo").locator("[data-verdict]").textContent()) === "Off",
+	);
+	await target("openrouter").click();
+	await page.locator("#provider-secret").fill("openrouter-example");
+	await save.click();
+	const terms =
+		(await page.locator("[data-publish-terms]").textContent()) ?? "";
+	check(
+		"nod: a published copy's free providers are named even with a key here",
+		terms.includes("Kilo’s terms") &&
+			terms.includes("OpenRouter’s terms") &&
+			terms.includes("Free models may train on your chats."),
+	);
+	await page.locator("[data-story=nod] [data-target=netlify]").click();
+	const destination = page.locator("[data-destination]");
+	await destination.locator("[name=include-provider]").uncheck();
+	await destination.locator("[data-save]").click();
+	check(
+		"nod: with a key and no cloud copy, only full screen uses free models",
+		(await page.locator("[data-publish-terms]").textContent())?.startsWith(
+			"Full screen leaves your key out and accepts Kilo’s terms",
+		) === true,
+	);
+	await target("openai").click();
+	await page.locator("[data-edit-endpoint]").click();
+	await page.locator("[data-api-url]").fill("http://localhost:1234");
+	await page.locator("[data-custom-model]").fill("mine");
+	await page.locator("[data-custom-in]").fill("0");
+	await page.locator("[data-custom-out]").fill("0");
+	await page.locator("[data-loopback] input").check();
+	await save.click();
+	await page.locator("[data-story=nod] [data-node=ai]").click();
+	await page.locator("[data-rules] [value=free]").check();
+	await page.locator("[data-routing] [type=submit]").click();
+	check(
+		"nod: a free custom server still answers when only free models are allowed",
+		(await target("openai").locator("[data-verdict]").textContent()) ===
+			"Primary",
+	);
+	await page.close();
+}
+async function verifySignIn(page: Page, provider: Locator) {
+	let challenge = "";
+	let exchanged = false;
+	const context = page.context();
+	const signInPage = (url: URL) =>
+		url.hostname === "openrouter.ai" && url.pathname === "/auth";
+	const keyExchange = "https://openrouter.ai/api/v1/auth/keys";
+	await context.route(signInPage, async (route) => {
+		const asked = new URL(route.request().url()).searchParams;
+		challenge = asked.get("code_challenge") ?? "";
+		const back = new URL(asked.get("callback_url") ?? "");
+		back.searchParams.set("code", "code-example");
+		back.searchParams.set("state", asked.get("state") ?? "");
+		await route.fulfill({ status: 302, headers: { location: back.href } });
+	});
+	await context.route(keyExchange, async (route) => {
+		const sent = route.request().postDataJSON();
+		exchanged =
+			sent.code === "code-example" &&
+			createHash("sha256").update(sent.code_verifier).digest("base64url") ===
+				challenge;
+		await route.fulfill({
+			json: { key: "sk-or-example" },
+			headers: { "access-control-allow-origin": "*" },
+		});
+	});
+	await provider.click();
+	const opened = context.waitForEvent("page");
+	await page.locator("[data-sign-in]").click();
+	const tab = await opened;
+	await page.locator("[data-key-note]").getByText("Signed in.").waitFor();
+	if (!tab.isClosed()) await tab.waitForEvent("close");
+	check("nod: OpenRouter sign-in proves the tab that started it", exchanged);
+	await page.locator("[data-policy] [data-done]").click();
+	await context.unroute(signInPage);
+	await context.unroute(keyExchange);
+}
+
+async function verifyPanes(page: Page, story: Locator) {
+	const size = page.viewportSize();
+	await page.setViewportSize({ width: 390, height: 844 });
+	const ai = story.locator("[data-node=ai]");
+	const app = story.locator("[data-node=source]");
+	const inView = async (node: Locator) => {
+		const box = await node.boundingBox();
+		return box !== null && box.x >= 0 && box.x + box.width <= 390;
+	};
+	const started = (await inView(app)) && !(await inView(ai));
+	const settled = (left: boolean) =>
+		page.waitForFunction((atStart) => {
+			const map = document.querySelector("[data-inference-map]");
+			if (!map) return false;
+			const end = map.scrollWidth - map.clientWidth;
+			return end > 0 && Math.abs(map.scrollLeft - (atStart ? 0 : end)) < 2;
+		}, left);
+	await story.locator("[data-pane=ai]").click();
+	await settled(false);
+	const moved = (await inView(ai)) && !(await inView(app));
+	await story.locator("[data-pane=deploy]").click();
+	await settled(true);
+	check(
+		"nod: a narrow map moves between deployment and AI routing",
+		started && moved && (await inView(app)),
+	);
+	if (size) await page.setViewportSize(size);
 }
 
 async function verifyFullScreen(browser: Browser) {
@@ -1147,7 +1434,11 @@ if (STRIPPED) {
 			pageErrors.slice(0, 3).join(" · "),
 		);
 		for (const width of [390, 1440]) await verifyIntro(browser, width);
-		await Promise.all([verifyNodPreview(browser), verifyFullScreen(browser)]);
+		await Promise.all([
+			verifyNodPreview(browser),
+			verifyOwnModels(browser),
+			verifyFullScreen(browser),
+		]);
 	} finally {
 		await browser?.close();
 	}

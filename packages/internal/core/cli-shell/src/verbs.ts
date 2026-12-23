@@ -553,23 +553,25 @@ status shows which build each environment runs and how builds move through the
 pipelines: promotions in flight, held or awaiting approval. For the app in the
 working directory, use hobo status.
 
-Freight:
-  hobo cd freight record --file <freight-manifest.json>
-  hobo cd freight list [--bindle <name>] [--limit <n>]
-  hobo cd freight show <freight-id|alias>
-  hobo cd freight yank <freight-id|alias> --reason <text>
-  hobo cd freight approve <freight-id|alias> --camp <camp> --reason <text> [--ttl-ms <ms>]
+Builds:
+  hobo cd build record --file <build-manifest.json>
+  hobo cd build list [--bindle <name>] [--limit <n>]
+  hobo cd build show <build-id|alias>
+  hobo cd build yank <build-id|alias> --reason <text>
+  hobo cd build bypass <build-id|alias> --camp <camp> --reason <text> [--ttl-ms <ms>]
 Sources and pipelines (also as code: hobo.delivery.ts):
   hobo cd source define --file <f> | list | poll <name>
   hobo cd pipeline apply --file <pipeline.json|hobo.delivery.ts> | show <name> | list
   hobo cd window define --file <f> | list | override <window> --camp <a,b> --reason <text>
   hobo cd publisher define --file <publisher.json>
 Promotion:
-  hobo cd promote <freight> --camp <a,b> [--pipeline <p> --node <n>] [--strategy <s>] [--propose]
+  hobo cd promote <build> --camp <a,b> [--pipeline <p> --node <n>] [--strategy <s>] [--propose]
+  hobo cd approve <promotion-id>
+  hobo cd reject <promotion-id> --reason <text>
   hobo cd logs --camp <camp> [--limit <n>]
   hobo cd rollback --camp <camp> --reason <text> [--to <set-id>]
   hobo cd reconcile --camp <camp>
-  hobo cd preview create <freight> --source-camp <camp> | preview list
+  hobo cd preview create <build> --source-camp <camp> | preview list
   hobo cd verify show <verification-id>
   hobo cd metrics [--window-ms <ms>]
 Agents (double opt-in; a reconciler is a fleet device with role RECONCILER):
@@ -585,7 +587,7 @@ Fleet and policy:
   hobo cd failover list|approve
   hobo cd rebalance --pipeline <p> --node <n> --reason <text>
   hobo cd compliance show <camp>
-  Rails promote through \`promote\` with Rail Freight.
+  Rails promote through \`promote\` too.
 Hosting supervision:
   hobo cd hosting-status|hosting-resume|hosting-cancel|hosting-resume-mutation <deployment-id>
 

@@ -1466,6 +1466,43 @@ test("Effect diagnostics follow workspace dependencies and root configs", () => 
 	}
 });
 
+test("oracle laws and the sources they cover select lint:oracles in CI", () => {
+	const selectsOracleLint = (file: string) =>
+		selectRelevantChecks({
+			files: [file],
+			base: "origin/main",
+			promotion: true,
+		}).checks.some((check) => check.args.join(" ") === "run lint:oracles");
+	for (const file of [
+		"packages/internal/economics/dispatcher/src/quoted-dispatch.ts",
+		"packages/internal/ci/core/test/routing.oracle.test.ts",
+		"eslint.oracle.config.mjs",
+	])
+		assert.ok(selectsOracleLint(file), file);
+	assert.ok(
+		!selectsOracleLint("packages/internal/economics/pricing/src/index.ts"),
+	);
+});
+
+test("every file that can start a root check selects standards:check in CI", () => {
+	for (const file of [
+		"package.json",
+		"turbo.json",
+		"mise.toml",
+		".mise/tasks/fabric.toml",
+		".github/workflows/verification.yml",
+		"scripts/ci/lanes/deep-tests.sh",
+	])
+		assert.ok(
+			selectRelevantChecks({
+				files: [file],
+				base: "origin/main",
+				promotion: true,
+			}).checks.some(({ args }) => args[1] === "standards:check"),
+			file,
+		);
+});
+
 const isPackageBoundaries = (check: Check) =>
 	check.command === "pnpm" &&
 	check.args[0] === "run" &&

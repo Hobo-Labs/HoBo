@@ -2376,6 +2376,59 @@ describe("a package's manifest and build config", () => {
 		);
 	});
 
+	it("re-tests only a manifest's readers when just its verification scripts change", () => {
+		const path = "packages/lib/package.json";
+		const lib = (scripts: Record<string, string>, extra = {}) =>
+			manifest("@t/lib", "vitest run", {
+				exports: {
+					".": "./dist/index.js",
+					"./client": "./dist/client.js",
+					"./feat/a": "./dist/feat/a.js",
+				},
+				...extra,
+				scripts,
+			});
+		const before = { build: "tsc -p tsconfig.build.json", test: "vitest run" };
+		const after = { ...before, test: "vitest run --typecheck" };
+		const planned = (previous: string | undefined, next: string) =>
+			scoped(
+				planDependentTests(
+					[path],
+					extend(
+						{
+							...built,
+							readBase: (file) => (file === path ? previous : undefined),
+						},
+						{
+							[path]: next,
+							"packages/app/test/manifest.test.ts": `const path = "${path}";`,
+						},
+					),
+				),
+			);
+		const narrowed = planned(lib(before), lib(after));
+		assert.ok(narrowed.full.includes("packages/lib"));
+		assert.deepEqual(narrowed.subsets["packages/app"], [
+			"test/computed.test.ts",
+			"test/manifest.test.ts",
+		]);
+		const chained = { ...before, build: "npm run typecheck && tsc" };
+		for (const [previous, next] of [
+			[undefined, lib(after)],
+			[lib(before), lib({ ...after, build: "tsc" })],
+			[lib(before), lib(after, { type: "commonjs" })],
+			[
+				lib({ ...chained, typecheck: "tsc --noEmit" }),
+				lib({ ...chained, typecheck: "tsc" }),
+			],
+		] as const)
+			assert.ok(
+				planned(previous, next).subsets["packages/app"]?.includes(
+					"test/cli.test.ts",
+				),
+			);
+	});
+
 	for (const path of [
 		"packages/lib/package.json",
 		"packages/lib/tsconfig.json",

@@ -1,5 +1,6 @@
 import { guideElement } from "../../guide-element.js";
 import { type NodPlaces, type NodSession, startNod } from "./host.js";
+import { inferenceName } from "./model-plan.js";
 
 let closing = Promise.resolve("");
 
@@ -43,6 +44,18 @@ export function mountNod(
 				},
 				model(percent) {
 					model = percent >= 100 ? "Model ready" : `Model ${percent}%`;
+					show();
+				},
+				harness(text) {
+					step = text || "Nod is running.";
+					show();
+				},
+				answered({ answered }) {
+					if (!session) return;
+					step = answered
+						? `Nod is running. ${inferenceName(answered)} answered.`
+						: "Nod is running. No model could answer.";
+					model = "";
 					show();
 				},
 			},

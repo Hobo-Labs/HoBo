@@ -424,6 +424,20 @@ export function selectRelevantChecks(
 		});
 	}
 
+	const oracleSourcesChanged = touchedAny([
+		/^packages\/internal\/(?:ci\/core|core\/commands|core\/control-plane|core\/deployment-client|economics\/(?:broker|dispatcher)|providers\/ci\/runner-catalog)\/(?:src\/.+\.ts|test\/[^/]+\.oracle\.test\.ts)$/u,
+		/^eslint\.oracle\.config\.mjs$/u,
+		/^scripts\/(?:checks\/oracles-lint|lib\/lane-verdicts)\.mts$/u,
+	]);
+	if (oracleSourcesChanged) {
+		checks.push({
+			command: "pnpm",
+			args: ["run", "lint:oracles"],
+			reason:
+				"an oracle law or a source one covers changed; oracles must stay independent of the code they judge",
+		});
+	}
+
 	const packageGraphChanged = touchedAny([
 		/^(?:packages|apps|tools)\/.*\.(?:[cm]?ts|tsx)$/u,
 		/^(?:packages|apps|tools)\/.*package\.json$/u,
@@ -998,7 +1012,8 @@ export function selectRelevantChecks(
 		});
 	}
 
-	if (automationChanged || sourceChanged || docsChanged) {
+	const miseChanged = touchedAny([/^mise\.toml$/u, /^\.mise\/tasks\//u]);
+	if (automationChanged || sourceChanged || docsChanged || miseChanged) {
 		checks.push({
 			command: "pnpm",
 			args: staged

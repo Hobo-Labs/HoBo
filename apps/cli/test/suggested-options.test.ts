@@ -54,7 +54,7 @@ describe("commands the CLI suggests", () => {
 		["hobo ci usage --since 30d --bogus", "hobo ci usage", "--bogus"],
 		["hobo ci fleet caches --plan --force", "hobo ci fleet caches", "--force"],
 		["hobo cd plan --mode complete --force", "hobo cd plan", "--force"],
-		["hobo cd freight list --reason x", "hobo cd freight list", "--reason"],
+		["hobo cd build list --reason x", "hobo cd build list", "--reason"],
 		["hobo cd releases show <id> --app x", "hobo cd releases show", "--app"],
 		["hobo fleet token create --token x", "hobo fleet token create", "--token"],
 		["hobo access request <env> --unlock", "hobo access request", "--unlock"],

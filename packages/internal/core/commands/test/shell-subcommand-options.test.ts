@@ -9,7 +9,7 @@ describe("subcommand-declared options", () => {
 	it("accepts the flags a cd subcommand declares, typed", () => {
 		const parsed = parseArgv([
 			"cd",
-			"freight",
+			"build",
 			"record",
 			"--file",
 			"manifest.json",
@@ -18,7 +18,7 @@ describe("subcommand-declared options", () => {
 			"--simulate",
 		]);
 		expect(parsed.verb).toBe("cd");
-		expect(parsed.args).toEqual(["freight", "record"]);
+		expect(parsed.args).toEqual(["build", "record"]);
 		expect(parsed.flags.subcommandOptions.file).toBe("manifest.json");
 		expect(parsed.flags.subcommandOptions.format).toBe("json");
 		expect(parsed.flags.subcommandOptions.simulate).toBe(true);
@@ -49,10 +49,10 @@ describe("subcommand-declared options", () => {
 
 	it("refuses a flag the resolved subcommand does not declare", () => {
 		expect(() =>
-			parseArgv(["cd", "freight", "list", "--file", "x.json"]),
+			parseArgv(["cd", "build", "list", "--file", "x.json"]),
 		).toThrow(/Unknown option "--file"/);
 		expect(() =>
-			parseArgv(["cd", "freight", "list", "--file", "x.json"]),
+			parseArgv(["cd", "build", "list", "--file", "x.json"]),
 		).toThrow(UsageError);
 	});
 

@@ -836,7 +836,7 @@ Allowed browser-driven tests must use mocked service boundaries derived from Pac
 Use these lanes instead:
 
 - `pnpm test:unit` for the root `test/` Vitest set (a broad sweep: run it only when the user explicitly asks; package suites run through their own `test` scripts).
-- `pnpm test:types` for type-level checks.
+- `pnpm run typecheck` for type-level checks, each package's `*.test-d.ts` files included.
 - `pnpm test:schema` for protobuf/CUE/schema compatibility and generated contract checks.
 - `pnpm test:contract:consumer` for consumer Pact-style contracts.
 - `pnpm test:contract:provider` for provider verification against mocked dependencies.
@@ -848,7 +848,7 @@ Use these lanes instead:
 - `pnpm eval:agent:mock` for deterministic agent evals.
 - `pnpm test:property` for fast-check control-plane oracles in `@hobo/fuzz` (simulators only).
 - `pnpm test:fuzz` for Jazzer-shaped serialized-input smoke (does not start a long campaign).
-- `pnpm test:fuzz:nightly` for the docker-gated RESTler/Toxiproxy/Testcontainers plan. Skip without Docker. Never live Azure/AWS/GCP/paid SaaS.
+- `pnpm test:fuzz:nightly` prints the docker-gated RESTler/Toxiproxy/Testcontainers plan; it runs no check. Never live Azure/AWS/GCP/paid SaaS.
 - `pnpm test:mutation` for the mutation-score gate. Scoped on purpose — see "Mutation testing" below.
 
 ### Fixture paths: never a made-up directory at the filesystem root
@@ -922,7 +922,7 @@ Reference implementation: `packages/internal/providers/ci/ado/test/ado.test.ts`.
 
 ### Mutation testing
 
-`pnpm test:mutation` runs Stryker. Line coverage proves a test *executed* a
+`pnpm test:mutation` runs Stryker, as does the manual `cd-mutation` lane. Line coverage proves a test *executed* a
 line; mutation score proves a test would **notice** if that line changed.
 
 It is scoped deliberately, not aspirationally: each config names the specific
@@ -1155,7 +1155,7 @@ with `assertInputLinear`, not swept), and a differential at 5k texts (20k for a
 detector). Sweeps,
 growth measurements and full-size differentials go in `*.deep.test.ts`, which
 the package's `vitest.config.ts` (extending the root config) excludes and
-`test:deep` runs (`vitest.deep.config.ts`, a turbo task, `pnpm run test:deep`).
+`test:deep` runs (`vitest.deep.config.ts`, a turbo task, `pnpm run test:deep`, and the manual `deep-tests` lane).
 The shared shapes are swept once, in `@hobo/redaction`; a caller
 sweeps only what it adds (`ownPatterns(…, SHARED_PATTERNS)`), and callers that
 share a profile (`LONG_TOKEN_RUN_PROFILE`) test it once, where it is defined,

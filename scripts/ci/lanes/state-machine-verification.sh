@@ -40,3 +40,4 @@ fi
 export FORMAL_MODEL_TIMEOUT_SEC=600
 export FORMAL_SKILL_TIMEOUT_SEC=900
 timeout 20m pnpm run verify:state-machines -- "--jobs=$(nproc)" "--shard=${SHARD}/${SHARD_TOTAL}" "${selected[@]}"
+if [ "$SHARD" = 0 ] && [ "${#selected[@]}" = 0 ]; then timeout 15m pnpm run test:domain-verification; fi

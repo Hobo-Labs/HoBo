@@ -1,10 +1,4 @@
-import {
-	type VercelYardSpecOptions,
-	vercelAdoptionVerdict,
-	vercelGitDeploymentRecords,
-	vercelGitDeploymentStatus,
-	vercelYardSpec,
-} from "@hobo/cloud-vercel";
+import { type VercelYardSpecOptions, vercelYardSpec } from "@hobo/cloud-vercel";
 import { createVercelClient } from "@hobo/cloud-vercel/deployment-client";
 import { configureYard } from "@hobo/iac-alchemy/yard";
 import { isProviderYard, type ProviderYard } from "@hobo/stations/yard";
@@ -111,9 +105,6 @@ const gitService = Object.freeze({
 			VercelServiceDeployment(name, props),
 	),
 	createClient: createVercelClient,
-	deploymentRecords: vercelGitDeploymentRecords,
-	deploymentStatus: vercelGitDeploymentStatus,
-	adoptionVerdict: vercelAdoptionVerdict,
 });
 
 const mappings = Object.freeze({

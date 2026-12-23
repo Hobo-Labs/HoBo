@@ -132,15 +132,15 @@ asks for every Camp its bootstrap token covers; narrow that with
 
 | Group | Subcommands |
 |---|---|
-| Freight | `freight record`, `freight list`, `freight show`, `freight timeline`, `freight yank`, `freight approve` |
+| Builds | `build record`, `build list`, `build show`, `build yank`, `build bypass` |
 | Sources | `source define`, `source list`, `source poll` |
 | Pipelines | `pipeline apply`, `pipeline show`, `pipeline graph`, `pipeline list` |
 | Windows | `window define`, `window list`, `window override` |
-| Promotion | `promote`, `status`, `logs`, `rollback`, `reconcile`, `preview create`, `preview list`, `verify show`, `metrics` |
+| Promotion | `promote`, `approve`, `reject`, `status`, `logs`, `rollback`, `reconcile`, `preview create`, `preview list`, `verify show`, `metrics` |
 | Agents | `agent token`, `agent enroll`, `agent approve-key`, `agent accept`, `agent run`, `agent revoke` |
 | Publishers | `publisher define` |
 | Fleet | `campset define`, `campset list`, `camp list`, `camp show`, `camp enroll`, `camp taint`, `camp untaint`, `camp manage`, `placement define`, `placement decide`, `placement show`, `scores report`, `fanout show`, `fanout halt`, `fanout resume`, `fanout rollback`, `failover list`, `failover approve`, `rebalance` |
-| Policy | `compliance show`; Rails promote with `promote` and Rail Freight |
+| Policy | `compliance show`; Rails promote with `promote` |
 | Hosting | `hosting-status`, `hosting-resume`, `hosting-cancel`, `hosting-resume-mutation` (unchanged) |
 
 `status` answers two questions: which build each environment (Camp) runs, and
@@ -150,7 +150,7 @@ build, the promotions in flight with their state (`AWAITING_APPROVAL`,
 automatic promotion. `--camp` and `--pipeline` narrow it. It does not report the
 app in the working directory; `hobo status` does.
 
-`freight timeline` orders its entries by instant, so times written with
+`build show` lists the build's history in time order, by instant, so times written with
 different UTC offsets sort correctly. Expiry, observation and sequence checks
 across the CD commands compare instants and sequence numbers, never their text.
 
@@ -170,9 +170,14 @@ Promote the current automatic candidate successfully to resume that slot.
 Supply a fresh idempotency key to request a new promotion of a previously
 requested digest.
 
-A pending promotion is decided by its promotion ID. Rejecting it requires a
-reason. Quote a reason that contains spaces. A time-limited `freight approve`
-exception only covers lineage for the named Camp. It cannot approve a proposal.
+`approve` and `reject` decide every release that waits for a person. Name a
+pending promotion by its promotion ID, or name a [reviewed release
+plan](#operating-a-completed-release) with `--app`, `--subject` and
+`--plan-digest`. A plan lives on the release host, which requires the approver
+to be a different principal from the proposer. Rejecting requires `--reason`;
+quote one that contains spaces. `build bypass` is
+different: it lets one build skip the earlier stages for the named Camp until it
+expires. It cannot approve a proposal.
 
 After a restart, any `hobo cd` subcommand given `--relay` and the relay's https
 origin (or HoBo MCP's `relay_login`) signs in to the owner's already configured CI relay with one
@@ -192,17 +197,16 @@ request (I12).
 Run from the repository root. Every line below is executed by
 `test/cd-md-examples.test.ts` against the built binary (with `--simulate` and a
 temporary `HOBO_HOME`); none may fail in the shell. Names such as
-`hobo-ci-relay@1` or `freight-manifest.json` stand for your own Freight and
+`hobo-ci-relay@1` or `freight-manifest.json` stand for your own builds and
 files.
 
 ```sh
 hobo cd
-hobo cd freight record --file freight-manifest.json
-hobo cd freight list --bindle hobo-ci-relay --limit 20
-hobo cd freight show hobo-ci-relay@1
-hobo cd freight timeline hobo-ci-relay@1
-hobo cd freight yank hobo-ci-relay@1 --reason cve-2026-0001
-hobo cd freight approve hobo-ci-relay@1 --camp hobo-ci-relay/hobo-ci-relay/production --reason hotfix --ttl-ms 3600000
+hobo cd build record --file freight-manifest.json
+hobo cd build list --bindle hobo-ci-relay --limit 20
+hobo cd build show hobo-ci-relay@1
+hobo cd build yank hobo-ci-relay@1 --reason cve-2026-0001
+hobo cd build bypass hobo-ci-relay@1 --camp hobo-ci-relay/hobo-ci-relay/production --reason hotfix --ttl-ms 3600000
 hobo cd source define --file apps/relay/deploy/delivery.ts
 hobo cd source list
 hobo cd source poll hobo-ci-relay
@@ -223,8 +227,8 @@ hobo cd reconcile --camp hobo-ci-relay/hobo-ci-relay/preview --yard apps/relay/d
 hobo cd preview create hobo-ci-relay@1 --source-camp hobo-ci-relay/hobo-ci-relay/preview --ttl-ms 86400000 --pipeline hobo-ci-relay --node preview --idempotency-key preview-42
 hobo cd preview list
 hobo cd promote origin hobo-ci-relay --pipeline hobo-ci-relay --node preview
-hobo cd promote approve promo_example
-hobo cd promote reject promo_example failed-smoke-check
+hobo cd approve promo_example
+hobo cd reject promo_example --reason failed-smoke-check
 hobo cd verify show verification-1
 hobo cd metrics --window-ms 604800000 --camp hobo-ci-relay/hobo-ci-relay/production
 hobo cd agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/box --mode agent --ttl-ms 3600000 --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
@@ -270,7 +274,7 @@ no HoBo secret. Pipe the token into the command, which reads it from standard
 input:
 
 ```sh
-hobo cd freight record --file freight.json --publisher-token-file -
+hobo cd build record --file freight.json --publisher-token-file -
 hobo cd source poll billing --publisher-token-file -
 ```
 
@@ -515,7 +519,7 @@ workspace package each was built from), and the tarballs land in the app's
 `node_modules` with their dependencies and peers, so the SDK stays importable
 from the image as before.
 
-1. `freight record`: the manifest names each artifact by sha256 digest, the
+1. `build record`: the manifest names each artifact by sha256 digest, the
    release commit, the run id and the workflow as builder, and a declaration
    (a Bindle with one resource on the family's product) under its canonical
    hash. Tarballs, their Sigstore bundles and the Pages tree go into the HoBo
@@ -653,9 +657,8 @@ Remaining gaps and limits:
   `HOBO_CI_RUNNER_RELEASE_INDEX` set so each Freight pairs the image with its
   releases. Until a release index is published, a process host is adopted
   by hand once (`HOBO_CI_CONTROLLER_RELEASE` under the controller supervisor,
-  packages/internal/providers/ci/gh-actions/README.md); there is no `--adopt` for a runner
-  host's first Set (unlike the relay's `--adopt`, apps/relay/README.md), so a
-  fresh host stays unplaced until its agent reports against one.
+  packages/internal/providers/ci/gh-actions/README.md); there is no adoption command for a
+  runner host's first Set, so a fresh host stays unplaced until its agent reports against one.
 - **`planning-declaration-missing`** on a runner fleet promotion: the Freight
   was ingested by hand, or the fleet's source was redefined after it
   discovered the Freight; the Station plans only Freight whose declaration
@@ -684,7 +687,7 @@ Remaining gaps and limits:
 
 ## Recording built applications
 
-Use `hobo cd freight record --file dist/application.json` from a trusted
+Use `hobo cd build record --file dist/application.json` from a trusted
 build directory. The input lists the finished files to retain. Keep credentials,
 signing material and unrelated files outside the output. For example, a static
 site with two files uses this manifest.

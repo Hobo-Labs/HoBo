@@ -624,9 +624,7 @@ describe("hobo up --to and --rollback select desired state", () => {
 			expect(result.exitCode).toBe(1);
 			const envelope = envelopeOf(result.stdout);
 			expect(envelope.code).toBe(DELIVERY_REFUSAL.freightUnknown);
-			expect(envelope.remediation?.join("\n")).toContain(
-				"hobo cd freight list",
-			);
+			expect(envelope.remediation?.join("\n")).toContain("hobo cd build list");
 			expect(count(await journal(store), CD_EVENTS.SetCreated)).toBe(0);
 		});
 	});
