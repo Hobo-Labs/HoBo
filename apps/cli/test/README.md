@@ -23,3 +23,9 @@ replay them.
 `ci-relay-yard.test.ts` and the `fixtures/relay-yards/other-provider` Yard take
 the relay's existing connections from the `@hobo/relay/deploy/connections`
 entry, a declared dependency, never through a relative path into `apps/relay`.
+
+The PostgreSQL case in `cd-release-restore.test.ts` runs when
+`HOBO_TEST_POSTGRES_URL` names a server on this machine, by loopback address or
+by Unix socket (`postgresql://user@%2Fsocket%2Fdirectory/postgres`). It drops its
+databases without `FORCE` first: `pool.end()` returns before its connections
+close, and terminating them raises an error no test handles.
