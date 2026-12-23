@@ -51,6 +51,9 @@ const decision = evaluateGatekeeper({
 // decision.policyDecided.type === "policy.Decided"  (recorded even on allow)
 ```
 
+Every decision `evaluatePolicyPack` returns, and its `policy.Decided` event,
+names the pack that decided in `evidence.pack: { id, version }`.
+
 Composes [`@hobo/policy`](../policy) and reuses the port vocabulary from
 [`@hobo/core`](../kernel); the `DeploymentPlan` a deploy gates over is mirrored
 structurally so this package stays inward of `@hobo/control-plane`.
