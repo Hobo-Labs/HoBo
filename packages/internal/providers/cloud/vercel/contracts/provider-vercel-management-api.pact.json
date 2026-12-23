@@ -372,7 +372,7 @@
 							"type": "LAMBDAS",
 							"target": "production",
 							"meta": {
-								"hoboFreight": "frt_1",
+								"hoboBuild": "frt_1",
 								"hoboSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 							}
 						}
