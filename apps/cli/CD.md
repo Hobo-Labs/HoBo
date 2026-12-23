@@ -1842,7 +1842,10 @@ Wait until the stopped host's claims expire, 60 seconds after it stopped, then
 submit the same reviewed plan with a new command idempotency key. An earlier
 submission returns `CONFLICT`. The operation keeps its own key, so it continues
 without a second change. If the host stopped before it claimed the Camp, the
-operation stays `uncertain` and needs provider evidence.
+new command starts the change, because the journal proves that nothing was sent.
+If another operation settled the Camp first, the journal cannot prove the
+result and the command returns `UNKNOWN_OUTCOME`. Read the Camp's current Set
+and what the provider serves, then propose a new plan.
 
 A recovery whose Set was recorded before the host stopped returns `STALE_PLAN`.
 The provider can still run the earlier build, and the Camp refuses other plans

@@ -7,8 +7,10 @@ import { CD_DEFAULTS, CD_EVENTS, CD_STREAMS } from "@hobo/cd-core";
 import { PROMOTION_REASON } from "@hobo/cd-core/promotion";
 import { repoPath } from "@hobo/repo-root";
 import { expect, it, onTestFinished } from "vitest";
+import { yardProvider } from "../src/cd-production-yard.js";
 import { parseJsonObject } from "../src/json.js";
 import {
+	hash,
 	live,
 	retainedYard,
 	station,
@@ -22,7 +24,7 @@ const loaders = [
 ];
 const hobo = join(import.meta.dirname, "..", "dist", "bin", "hobo.js");
 
-const afterLeasesMs = 120_000;
+const afterLeasesMs = 80_000;
 const workerRunMs = 60_000;
 
 type Plan = Awaited<ReturnType<ReturnType<typeof yardOperator>["prepare"]>>;
@@ -35,6 +37,7 @@ function start(home: string, args: readonly string[]) {
 			HOME: home,
 			HOBO_HOME: home,
 			HOBO_STATION: station,
+			NODE_COMPILE_CACHE: join(home, "compiled"),
 			NODE_NO_WARNINGS: "1",
 		},
 		stdio: ["ignore", "pipe", "pipe"],
@@ -80,7 +83,7 @@ it("recovers a promotion and a rollback with their own keys after kill -9", asyn
 		plan: Plan,
 		verb: "execute" | "recover",
 		command: string,
-		stop?: Readonly<{ type: string; marker: string }>,
+		stop?: Readonly<{ type: string; stream: string; marker: string }>,
 	) =>
 		start(home, [
 			...[
@@ -93,18 +96,19 @@ it("recovers a promotion and a rollback with their own keys after kill -9", asyn
 			plan.active.releaseId,
 			plan.planDigest,
 			`${command}-${plan.active.generation}`,
-			...(stop ? [stop.type, CD_STREAMS.campSpec(live), stop.marker] : []),
+			...(stop ? [stop.type, stop.stream, stop.marker] : []),
 		]);
 	const killed = async (
 		plan: Plan,
 		verb: "execute" | "recover",
-		type: string,
+		point: Readonly<{ type: string; stream: string }>,
+		command = "first",
 	) => {
 		await writeFile(join(home, "active.json"), JSON.stringify(plan.active), {
 			mode: 0o600,
 		});
-		const marker = join(home, `${plan.active.generation}.stopped`);
-		const holder = worker(plan, verb, "first", { type, marker });
+		const marker = join(home, `${plan.active.generation}-${command}.stopped`);
+		const holder = worker(plan, verb, command, { ...point, marker });
 		await Promise.race([
 			expect.poll(() => existsSync(marker), { timeout: 30_000 }).toBe(true),
 			holder.closed.then(() => {
@@ -113,6 +117,14 @@ it("recovers a promotion and a rollback with their own keys after kill -9", asyn
 		]);
 		holder.child.kill("SIGKILL");
 		expect(await holder.closed).toBe("SIGKILL");
+	};
+	const campEvent = (type: string) => ({
+		type,
+		stream: CD_STREAMS.campSpec(live),
+	});
+	const beforeSending = {
+		type: "release.OperationIntent",
+		stream: "cd-operation-",
 	};
 	const rollBack = async (setId: string, key: string) => {
 		const clock = `const now = Date.now; Date.now = () => now() + ${time.now - Date.now()};`;
@@ -155,7 +167,14 @@ it("recovers a promotion and a rollback with their own keys after kill -9", asyn
 	const sets = () => operator.runtime.cd.desired.history(live);
 
 	const promotion = await operator.prepare(one, live, "none");
-	await killed(promotion, "execute", CD_EVENTS.DeltaOpened);
+	await killed(promotion, "execute", beforeSending);
+	pass(afterLeasesMs);
+	await killed(
+		promotion,
+		"execute",
+		campEvent(CD_EVENTS.DeltaOpened),
+		"second",
+	);
 	expect(await sets()).toHaveLength(0);
 	await refused("unknown");
 	expect(await finish(promotion, "execute")).toBe("ACCEPTED");
@@ -191,7 +210,9 @@ it("recovers a promotion and a rollback with their own keys after kill -9", asyn
 		undefined,
 		target.setId,
 	);
-	await killed(recovery, "recover", CD_EVENTS.DeltaOpened);
+	await killed(recovery, "recover", beforeSending);
+	pass(afterLeasesMs);
+	await killed(recovery, "recover", campEvent(CD_EVENTS.DeltaOpened), "second");
 	expect(await sets()).toHaveLength(2);
 	await refused(target.setId);
 	expect(await finish(recovery, "recover", "first")).toBe("UNKNOWN_OUTCOME");
@@ -215,7 +236,7 @@ it("recovers a promotion and a rollback with their own keys after kill -9", asyn
 		undefined,
 		target.setId,
 	);
-	await killed(landed, "recover", CD_EVENTS.SetCreated);
+	await killed(landed, "recover", campEvent(CD_EVENTS.SetCreated));
 	expect(await sets()).toHaveLength(5);
 	expect(await finish(landed, "recover")).toBe("STALE_PLAN");
 	expect(await sets()).toHaveLength(5);
@@ -223,11 +244,42 @@ it("recovers a promotion and a rollback with their own keys after kill -9", asyn
 	const [kept] = await sets();
 	if (!kept) throw new Error("Missing landed Set");
 	expect((await rollBack(kept.setId, "settle")).status).toBe(0);
+	const observed = async (key: string) => {
+		const operationId = hash(key);
+		const configDigest = hash("reviewed");
+		const provider = yardProvider(
+			operator.runtime,
+			{
+				enrolled: undefined,
+				rollout: undefined,
+				requireProbe: false,
+				configDigest,
+				campId: live,
+				sourceCampId: undefined,
+				baseId: worse,
+				base: undefined,
+				buildId: one.buildId,
+				planHash: kept.planHash,
+				restore: target.setId,
+				current: kept,
+			},
+			key,
+			{ operationId, configDigest },
+			async () => false,
+		);
+		const { status } = await provider.observe(
+			{ operationId, requestDigest: configDigest, fence: 1n },
+			operator.runtime.ctx,
+		);
+		return status;
+	};
+	expect(await observed(landed.planDigest)).toBe("unknown");
+	expect(await observed("never-used")).toBe("absent");
 	const replaced = await ship(three, kept.setId);
 	expect(sent()).toBe(10);
 
 	const last = await operator.prepare(two, live, replaced);
-	await killed(last, "execute", CD_EVENTS.SetCreated);
+	await killed(last, "execute", campEvent(CD_EVENTS.SetCreated));
 	expect(await sets()).toHaveLength(7);
 	expect(sent()).toBe(10);
 	expect(await finish(last, "execute")).toBe("ACCEPTED");

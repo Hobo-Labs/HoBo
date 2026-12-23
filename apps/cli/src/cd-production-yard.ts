@@ -501,6 +501,9 @@ export function yardProvider(
 	const id = restore
 		? rollbackIdFor(cd.scope.base.tenant, key)
 		: promotionIdFor(cd.scope.base.tenant, key);
+	const operationKey = restore
+		? (`rollback:${id}` as const)
+		: (`promotion:${id}` as const);
 	const evidenceDigest = planIdentity([id, campId, buildId, planHash]);
 	const execution = createCampExecution(cd.scope.base);
 	async function run<T>(
@@ -623,12 +626,24 @@ export function yardProvider(
 		idempotent: true,
 		async observe(ref, ctx) {
 			return run(ref, ctx, async () => {
-				const observed = await receipt();
-				return observed ||
+				if (
+					(await receipt()) ||
 					(restore &&
-						(await execution.interrupted(campId, ctx)) === `rollback:${id}`)
-					? { status: "accepted" as const, evidenceDigest }
-					: { status: "unknown" as const };
+						(await execution.interrupted(campId, ctx)) === operationKey)
+				)
+					return { status: "accepted" as const, evidenceDigest };
+				if (await execution.claimed(campId, operationKey))
+					return { status: "unknown" as const };
+				return {
+					status: "absent" as const,
+					evidenceDigest: planIdentity([
+						"never-claimed",
+						operationKey,
+						campId,
+						buildId,
+						planHash,
+					]),
+				};
 			});
 		},
 		async send(ref, ctx) {
