@@ -5,6 +5,7 @@ image=$(node -p 'require("./packages/internal/data/core/deploy/live-engine-image
 log="${LANE_TMP:?LANE_TMP is required}/better-auth-postgres.log"
 
 timeout 400 pnpm exec turbo run build --filter=@hobo/identity-better-auth... --filter=@hobo/packs-better-auth... \
+  --filter=@hobo/iac-alchemy... \
   --output-logs=new-only --concurrency="${HOBO_TURBO_CONCURRENCY:-100%}"
 
 postgres=$(timeout 180 docker run --detach --publish 127.0.0.1::5432 \
@@ -19,6 +20,8 @@ timeout 120 pnpm --filter @hobo/identity-better-auth exec vitest run --config ..
   test/postgres-database.test.ts 2>&1 | tee "$log"
 timeout 120 pnpm --filter @hobo/packs-better-auth exec vitest run --config ../../../../../vitest.config.ts \
   test/postgres-migration.test.ts 2>&1 | tee -a "$log"
+timeout 180 pnpm --filter @hobo/iac-alchemy exec vitest run \
+  test/better-auth-postgres-boxes.test.ts 2>&1 | tee -a "$log"
 
 if grep -qE '[0-9]+ skipped' "$log"; then
   echo "::error::better-auth-postgres: a PostgreSQL suite skipped tests"
