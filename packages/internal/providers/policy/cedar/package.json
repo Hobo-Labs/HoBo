@@ -30,5 +30,8 @@
 		"@hobo/contracts": "workspace:*",
 		"@hobo/core": "workspace:*"
 	},
+	"devDependencies": {
+		"@cedar-policy/cedar-wasm": "4.15.0"
+	},
 	"description": "HoBo Cedar policy-engine gate-plane adapter extracted from @hobo/economics-broker: Policy IR request onto cedar-agent is_authorized, fail-closed, governed-by-default policy.Decided facts."
 }

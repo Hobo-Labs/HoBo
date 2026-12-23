@@ -137,7 +137,7 @@ describe("what Lakebed can and cannot realize", () => {
 	});
 
 	test("a non-static weight strategy cannot be realized", async () => {
-		for (const weightStrategy of ["prefer-healthy", "locality"]) {
+		for (const weightStrategy of ["prefer-healthy", "latency"]) {
 			const result = await routing().apply(
 				plan({ rules: [{ backends: [backend()], weightStrategy }] }),
 			);
@@ -153,7 +153,7 @@ describe("what Lakebed can and cannot realize", () => {
 			plan({
 				rules: [{ backends: [backend()], weightStrategy: "least-latency" }],
 			}),
-		).toThrow(/expected static \| prefer-healthy \| locality/);
+		).toThrow(/expected static \| prefer-healthy/);
 	});
 
 	test("availability constraints are reported as unmet", async () => {

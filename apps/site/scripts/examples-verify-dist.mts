@@ -13,6 +13,11 @@ import {
 	type Locator,
 	type Page,
 } from "playwright";
+import {
+	dataPath,
+	nodRevision,
+	sharingDefaults,
+} from "../src/lib/examples/browser/nod/data-path.ts";
 import type {
 	InferenceRoute,
 	ModelReport,
@@ -494,6 +499,62 @@ async function verifyNodPreview(browser: Browser) {
 		(await status.textContent())?.includes("could not save its data") === true,
 	);
 	await page.close();
+}
+
+async function verifyDataPath(browser: Browser, width: number) {
+	const page = await openPage(browser, { viewport: { width, height: 844 } });
+	await page.goto(`${origin}/HoBo/examples/#nod`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const details = page.locator("[data-story=nod] [data-nod-data]");
+	const row = async (id: string) =>
+		(await details.locator(`[data-data-path=${id}]`).textContent()) ?? "";
+	await details.locator("summary").focus();
+	await page.keyboard.press("Enter");
+	await details.locator("ul").waitFor();
+	check(
+		`nod data: the keyboard opens it before the app runs at ${width}px`,
+		(await page.locator("[data-app=nod]").isHidden()) &&
+			(await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			)),
+	);
+	const model = await row("model");
+	check(
+		`nod data: with only a model, chats go to hosted models unless kept here at ${width}px`,
+		model.includes("Hosted models receive your conversation") &&
+			model.includes("Free ones may keep chats and train on them") &&
+			model.includes("Keep chats on this device"),
+	);
+	const apps = await row("apps");
+	check(
+		`nod data: a managed app sends its content through n8n and Composio at ${width}px`,
+		apps.includes("can’t reach them here") &&
+			apps.includes("pass through n8n’s connection service and Composio"),
+	);
+	const sharing = await row("sharing");
+	const defaults = sharingDefaults(nodRevision);
+	check(
+		`nod data: disabled sharing names Nod's defaults and HoBo's override at ${width}px`,
+		sharing.includes(`usage sharing ${defaults.usage}`) &&
+			sharing.includes(`conversation traces ${defaults.traces}`) &&
+			sharing.includes("HoBo turns both off here") &&
+			(await details.textContent())?.includes("Settings → Privacy & data") ===
+				true,
+	);
+	await details.locator("div").evaluate(
+		(body, unknown) => {
+			body.innerHTML = unknown;
+		},
+		dataPath(sharingDefaults("unreviewed")),
+	);
+	const unknown = (await details.textContent()) ?? "";
+	check(
+		`nod data: an unknown default makes no privacy claim at ${width}px`,
+		unknown.includes("haven’t confirmed") &&
+			unknown.includes("Settings → Privacy & data") &&
+			!/on this device|turns both off|starts with/u.test(unknown),
+	);
+	await page.context().close();
 }
 
 async function verifyOwnModels(browser: Browser) {
@@ -1454,6 +1515,8 @@ if (STRIPPED) {
 		for (const width of [390, 1440]) await verifyIntro(browser, width);
 		await Promise.all([
 			verifyNodPreview(browser),
+			verifyDataPath(browser, 390),
+			verifyDataPath(browser, 1440),
 			verifyOwnModels(browser),
 			verifyFullScreen(browser),
 		]);

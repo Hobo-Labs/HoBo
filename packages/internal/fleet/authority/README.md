@@ -100,3 +100,5 @@ replay; snapshots are caches, and the read stores are the `fleet-registry` and
 ## Shared test fixtures
 
 The acceptance world imports `createFakeSandboxDriver` and the other plumbing fakes from `@hobo/fleet-core/testing`, a declared dependency, so turbo builds it first and impact selection sees the edge.
+
+The registry-changes test counts the subscription's polling rounds and waits for them, so it does not depend on how long a round takes.
