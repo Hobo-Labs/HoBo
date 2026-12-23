@@ -85,7 +85,13 @@ function open(
 		staleInstallation?: number;
 	}> = {},
 ) {
-	const vendor = { usd: 7.5, githubUsd: 6, down: false, cacheDown: false };
+	const vendor = {
+		usd: 7.5,
+		githubUsd: 6,
+		down: false,
+		cacheDown: false,
+		configDown: false,
+	};
 	const requests: { url: URL; authorization: string | null }[] = [];
 	const lines: { event: string; provider: string }[] = [];
 	let nowMs = START;
@@ -101,14 +107,17 @@ function open(
 		new CacheProviderSpend({
 			state,
 			environment: "production",
-			current: async () => ({
-				configuration: configurationFor(
-					options.repository ?? "Org/Repo",
-					options.payer ?? TEAM,
-					options.staleInstallation,
-				),
-				vercelToken: options.vercelToken,
-			}),
+			current: async () => {
+				if (vendor.configDown) throw new Error("config service unreachable");
+				return {
+					configuration: configurationFor(
+						options.repository ?? "Org/Repo",
+						options.payer ?? TEAM,
+						options.staleInstallation,
+					),
+					vercelToken: options.vercelToken,
+				};
+			},
 			installationToken: async (id) => {
 				if (id === options.staleInstallation) throw new Error("not installed");
 				return `installation-${id}`;
@@ -233,13 +242,29 @@ describe("provider spend on the relay's cache", () => {
 		expect(await spend.observed(account)).toEqual(new Map());
 	});
 
-	it("reads and asks nothing for a payer it cannot measure", async () => {
+	it("budgets on the last reading while the config service is down", async () => {
+		const world = open({ vercelToken: "usage-token" });
+		const spend = world.instance();
+		await spend.refresh();
+		world.vendor.configDown = true;
+		world.advance(2 * MINUTE);
+		expect([...(await spend.observed(account)).keys()]).toEqual([
+			"sandbox",
+			"hosted",
+		]);
+		await expect(spend.refresh()).resolves.toBeUndefined();
+		expect(world.lines.at(-1)).toEqual({
+			event: "hobo_ci_provider_spend_unmeasured",
+			provider: "all",
+		});
+	});
+
+	it("asks nothing for a payer it cannot measure", async () => {
 		const world = open({ repository: "Someone/Repo" });
 		const spend = world.instance();
 		await spend.refresh();
 		expect(await spend.observed(account)).toEqual(new Map());
 		expect(world.requests).toEqual([]);
-		expect(world.meter.usage().total).toBe(0);
 	});
 
 	it("measures the other payers when one id cannot name a cache record", async () => {
@@ -280,14 +305,14 @@ describe("provider spend on the relay's cache", () => {
 		});
 	});
 
-	it("shares one cache read a minute between budget checks", async () => {
+	it("shares one cache read per payer a minute between budget checks", async () => {
 		const world = open();
 		const spend = world.instance();
 		await Promise.all([spend.observed(account), spend.observed(account)]);
-		expect(world.meter.usage().total).toBe(1);
+		expect(world.meter.usage().total).toBe(2);
 		world.advance(MINUTE);
 		await spend.observed(account);
-		expect(world.meter.usage().total).toBe(2);
+		expect(world.meter.usage().total).toBe(4);
 	});
 
 	it("treats a malformed record as unmeasured and replaces it", async () => {

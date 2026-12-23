@@ -675,7 +675,9 @@ command for the usage counter in each relay-clock minute the relay did work
 (four in the test's hour, so it pinned **103** in phase 4b). Phase 5 pins
 **104**: settling reads the proxy VM's own meter into the cache before the VM
 is stopped (3 commands), and the warm-up repair tick, which now runs the
-scanners, moves one usage-counter flush out of the measured phases. The store's own
+scanners, moves one usage-counter flush out of the measured phases. Measured
+spend pins **106**: budget checks read each payer's [reading](#provider-spend)
+at most once a minute, also when nothing has measured it (2 commands). The store's own
 per-step cost on a workflow-bridge path is in
 [`@hobo/ci-gh-actions`](../../packages/internal/providers/ci/gh-actions/README.md#command-cost) (62 before
 phase 4b, 43 after).
@@ -838,7 +840,8 @@ store corrects the configured figure with it
 - **Unmeasured.** Without a token, permission or reading, exposure stays the
   configured spend plus holds. The tick logs
   `hobo_ci_provider_spend_measured` or `hobo_ci_provider_spend_unmeasured` with
-  the provider's name.
+  the provider's name, or `all` when it could not read the configuration.
+  Budget checks keep using the month's last reading meanwhile.
 - **What GitHub costs.** The month's billed amount for Actions compute, after
   included and public-repository minutes. GitHub does not say how late usage appears, so the reading claims to
   cover only up to the start of the month.

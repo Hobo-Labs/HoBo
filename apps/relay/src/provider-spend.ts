@@ -63,11 +63,15 @@ export type CacheProviderSpendOptions = Readonly<{
 	log: ProviderSpendLog;
 }>;
 
-type Payer = Readonly<{
+type SpendRecord = Readonly<{
 	key: EphemeralKey;
 	provider: string;
-	read: () => Promise<ProviderOfferSpend | undefined>;
 }>;
+
+type Payer = SpendRecord &
+	Readonly<{
+		read: () => Promise<ProviderOfferSpend | undefined>;
+	}>;
 
 type Memo = Readonly<{
 	atMs: number;
@@ -108,12 +112,11 @@ export class CacheProviderSpend implements ProviderUsagePort {
 	async observed(
 		account: Account,
 	): Promise<ReadonlyMap<string, ProviderOfferSpend>> {
-		const { configuration, vercelToken } = await this.options.current();
 		const month = monthStartMs(this.options.now());
 		const readings = await Promise.all(
 			account.offers.map(async (offer) => {
-				const payer = this.payer(offer, account.id, configuration, vercelToken);
-				const spend = payer && (await this.remembered(payer));
+				const record = this.recordOf(offer);
+				const spend = record && (await this.remembered(record));
 				return [offer.id, spend] as const;
 			}),
 		);
@@ -127,7 +130,9 @@ export class CacheProviderSpend implements ProviderUsagePort {
 	}
 
 	async refresh(): Promise<void> {
-		const { configuration, vercelToken } = await this.options.current();
+		const current = await this.options.current().catch(() => undefined);
+		if (!current) return this.unmeasured({ provider: "all" });
+		const { configuration, vercelToken } = current;
 		const payers = new Map<string, Payer>();
 		for (const account of configuration?.accounts ?? [])
 			for (const offer of account.offers) {
@@ -147,17 +152,16 @@ export class CacheProviderSpend implements ProviderUsagePort {
 		configuration: Configuration | undefined,
 		vercelToken: string | undefined,
 	): Payer | undefined {
-		const { provider, providerAccountId } = offer;
-		const key = this.keyOf(provider, providerAccountId);
-		if (!key) return undefined;
-		if (provider === "vercel" && offer.backend === "sandbox" && vercelToken)
-			return {
-				key,
-				provider,
-				read: () => this.vercel(providerAccountId, vercelToken),
-			};
-		if (provider !== "github" || offer.backend !== "gh-actions")
-			return undefined;
+		const record = this.recordOf(offer);
+		if (!record) return undefined;
+		const { providerAccountId } = offer;
+		if (record.provider === "vercel")
+			return vercelToken
+				? {
+						...record,
+						read: () => this.vercel(providerAccountId, vercelToken),
+					}
+				: undefined;
 		const installations = new Set(
 			(configuration?.connections ?? [])
 				.filter(
@@ -170,8 +174,7 @@ export class CacheProviderSpend implements ProviderUsagePort {
 		);
 		if (installations.size === 0) return undefined;
 		return {
-			key,
-			provider,
+			...record,
 			read: async () => {
 				for (const installationId of installations) {
 					const spend = await this.github(providerAccountId, installationId);
@@ -182,23 +185,28 @@ export class CacheProviderSpend implements ProviderUsagePort {
 		};
 	}
 
-	private keyOf(
-		provider: string,
-		providerAccountId: string,
-	): EphemeralKey | undefined {
+	private recordOf(offer: Offer): SpendRecord | undefined {
+		const { provider, backend, providerAccountId } = offer;
+		if (
+			!(provider === "vercel" && backend === "sandbox") &&
+			!(provider === "github" && backend === "gh-actions")
+		)
+			return undefined;
 		try {
-			return this.keys.providerSpend(provider, providerAccountId);
+			const key = this.keys.providerSpend(provider, providerAccountId);
+			return { key, provider };
 		} catch {
 			return undefined;
 		}
 	}
 
-	private unmeasured({ provider }: Payer): void {
+	private unmeasured({ provider }: Readonly<{ provider: string }>): void {
 		this.options.log({ event: "hobo_ci_provider_spend_unmeasured", provider });
 	}
 
-	private remembered(payer: Payer): Promise<RelayProviderSpend | undefined> {
-		const { key } = payer;
+	private remembered({
+		key,
+	}: SpendRecord): Promise<RelayProviderSpend | undefined> {
 		const atMs = this.options.now();
 		const kept = this.memo.get(key);
 		if (kept && atMs - kept.atMs < MEMO_MS) return kept.spend;
