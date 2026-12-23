@@ -4,6 +4,7 @@
 	"interactions": [
 		{
 			"description": "append commits events with database-local positions",
+			"providerState": "the journal is empty",
 			"request": {
 				"method": "append",
 				"streamId": "order:1",
@@ -22,6 +23,7 @@
 		},
 		{
 			"description": "stale expectedSeq is rejected as an optimistic sequence conflict",
+			"providerState": "order:1 holds one event",
 			"request": {
 				"method": "append",
 				"streamId": "order:1",
@@ -38,6 +40,7 @@
 		},
 		{
 			"description": "a stale fence token is rejected distinctly from a sequence conflict",
+			"providerState": "actor:a holds one event appended under fence token 5",
 			"request": {
 				"method": "append",
 				"streamId": "actor:a",
@@ -56,6 +59,6 @@
 	],
 	"metadata": {
 		"pactSpecification": { "version": "2.0.0" },
-		"evidence": "contracts/consumer/journal-boundary.test.ts"
+		"evidence": "contracts/provider/journal-boundary.test.ts"
 	}
 }
