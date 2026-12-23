@@ -210,3 +210,5 @@ the default unit/contract tests remain offline. Run it with `pnpm --filter
 ## Test fixtures
 
 `@hobo/ci-dagger/testing` exports `createLocalDaggerConnection`, a consumer-contract fixture that evaluates fluent SDK commands as real POSIX processes in a temporary workspace mounted at `/workspace`. It is not a Dagger engine or a sandbox. `test/fixtures/local-engine.ts` re-exports it for tests in other packages that still import it by relative path.
+
+The cancellation tests wait until the fake engine has started the command before they abort.
