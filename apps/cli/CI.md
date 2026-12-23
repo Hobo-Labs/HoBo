@@ -619,7 +619,9 @@ keeps 24 hours of decisions, at most 1,000 per account, and can lose them. A job
 the relay refused has no lease, so no decision is recorded for it.
 The `--run` option lists one run, or one attempt of it, and adds a receipt to each decision. It
 only reads: the journal, the attempt's stored jobs, and the account's leases. The
-credential needs the `policy:read` scope. The JSON result holds the same facts in
+credential needs the `policy:read` scope. It reads only repositories
+connected through the GitHub installations it is bound to; when there are none,
+the command fails and says so. The JSON result holds the same facts in
 `data.receipts`, one for each entry in `data.entries`:
 
 | Field | Text line | Meaning |

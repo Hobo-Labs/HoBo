@@ -148,6 +148,7 @@ async function run(
 	env: NodeJS.ProcessEnv = RELAY_ENV,
 	cwd: string = tmpdir(),
 	store: Readonly<Record<string, string>> = FAKE_OWNER_STORE,
+	fetch: ReturnType<typeof fakeReadApiFetch> = fakeReadApiFetch(readApi),
 ) {
 	const cli = createHoboCli({
 		commands: {
@@ -155,7 +156,7 @@ async function run(
 				env: { HOBO_HOME: EMPTY_HOBO_HOME, ...env },
 				ownerCredentials: fakeOwnerCredentials(store),
 				now: () => NOW,
-				fetch: fakeReadApiFetch(readApi),
+				fetch,
 				commands: [CI_ACTIVITY_COMMAND],
 			}),
 		},
@@ -730,6 +731,22 @@ function relayDecision(
 }
 
 describe("the relay's own decisions", () => {
+	it("fails with the reason when the credential can read no repository", async () => {
+		const error =
+			"this token can read no repository: none is connected to its account through a GitHub installation the token is bound to";
+		const result = await run(
+			api(),
+			[],
+			RELAY_ENV,
+			tmpdir(),
+			FAKE_OWNER_STORE,
+			async () => Response.json({ code: "not-found", error }, { status: 404 }),
+		);
+		expect(result.exitCode).not.toBe(0);
+		expect(result.output).toContain(error);
+		expect(result.output).not.toContain("No routing decision matches");
+	});
+
 	it("joins a lease decision to its lease and says it did not walk the order", async () => {
 		const { receipt, text } = await receiptOf(
 			api({
