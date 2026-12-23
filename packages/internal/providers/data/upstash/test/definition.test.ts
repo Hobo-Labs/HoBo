@@ -8,6 +8,7 @@ import {
 	createCapabilityProfileRegistry,
 	DEFAULT_TRUST_POLICY,
 	parseCapabilityRequirement,
+	providerEvidenceExpiresAtMs,
 	STANDARD_CAPABILITY_PROFILES,
 	selectCapabilityImplementation,
 	type TrustPolicy,
@@ -21,6 +22,7 @@ import {
 	UPSTASH_CLAIM_ACTION_COUNT,
 	UPSTASH_CLAIM_STRATEGY_REF,
 	UPSTASH_DEFINITION_ID,
+	UPSTASH_EVIDENCE_CHECKED_AT,
 	UPSTASH_PROFILE_IMPLEMENTATIONS,
 	UPSTASH_RESOURCE_DEFINITION,
 	UPSTASH_RESOURCE_SEMANTICS,
@@ -204,6 +206,12 @@ describe("trust gating", () => {
 			requireExportProfile: true,
 		});
 		expect(outcome.winner).toBeUndefined();
+	});
+
+	it("expires its evidence with the shared provider window", () => {
+		expect(UPSTASH_TEMPORARY_REDIS_CANDIDATE.evidenceExpiresAtMs).toBe(
+			providerEvidenceExpiresAtMs(UPSTASH_EVIDENCE_CHECKED_AT),
+		);
 	});
 
 	it("is rejected once its dated evidence has aged out", () => {
