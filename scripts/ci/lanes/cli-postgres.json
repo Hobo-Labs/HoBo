@@ -3,6 +3,7 @@
   "name": "CLI stores on PostgreSQL",
   "from": "scripts/ci/lanes/cli-postgres.sh",
   "events": ["pull_request"],
+  "verdict": "tree",
   "paths": [
     "apps/cli/src/cd-store.ts",
     "apps/cli/src/hosting-budget-authority.ts",
