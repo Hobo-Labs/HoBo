@@ -45,7 +45,7 @@ hobo cd status
   job, or update the pins in a reviewed change.
 - **Prod is refused with `lineage-unsatisfied`.** That Freight has not been
   qualified in staging, or its soak has not elapsed. For a true hotfix, use
-  `hobo cd freight approve` (a governed approval that expires within
+  `hobo cd build bypass` (a governed approval that expires within
   72 h).
 - **A rollout holds over the weekend.** `weekend-freeze` is closed. The
   rollout resumes at the next stage boundary once the window opens. Rollback
