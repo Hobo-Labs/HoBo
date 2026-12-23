@@ -171,7 +171,7 @@ export function routingDialog(root: HTMLElement) {
 			hosting.hidden = !offered;
 			needs.enable(offered);
 			const wanted = needs.read();
-			kept = wanted ?? kept;
+			if (offered) kept = wanted;
 			model.region(wanted?.region);
 			const view =
 				wanted && config.hosting?.view(current, wanted, model.answer());

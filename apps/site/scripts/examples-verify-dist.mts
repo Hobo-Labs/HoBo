@@ -1153,6 +1153,18 @@ async function verifyModelStep(browser: Browser, width: number) {
 			changes.length === 0,
 		changes.join(),
 	);
+	await answer("plan").check();
+	await accept.check();
+	for (const typed of ["1500", "15000"]) await limit.fill(typed);
+	const refused = await apply.isDisabled();
+	await answer("none").check();
+	await apply.click();
+	await open();
+	check(
+		`nod model: an invalid hosting limit is never saved at ${width}px`,
+		refused && (await limit.inputValue()) === "20",
+		await limit.inputValue(),
+	);
 	await page.context().close();
 }
 
