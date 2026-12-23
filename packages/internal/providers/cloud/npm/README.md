@@ -3,7 +3,7 @@
 The npm realizer for HoBo.CD:
 it realizes one **published package version** on an npm-compatible registry —
 `registry.npmjs.org`, GitHub Packages (`npm.pkg.github.com`) or a Verdaccio
-origin — from a Freight tarball, through the existing `ResourceResolver` port
+origin — from a build tarball, through the existing `ResourceResolver` port
 of `@hobo/core`. No provider port methods are added, no SDK is used and no
 shell resolver runs (decision R2): every call is an HTTPS request through the
 host's `HttpTransport`, wrapped in `guardTransport` pinned to the bound
@@ -39,7 +39,7 @@ Desired state (`ResolveRequest.desired`, `NpmPackageVersionDesired` in
 | `registry` | Must equal the bound registry origin, else refused. |
 | `packageName`, `version` | Must equal the `package.json` inside the tarball. SemVer without build metadata. |
 | `distTag` | Required, explicit. Moving it is the promotion lever. |
-| `artifactDigest` | `sha256:` digest of the Freight tarball in the artifact store. |
+| `artifactDigest` | `sha256:` digest of the build tarball in the artifact store. |
 | `artifactCoordinate` | Optional `store://<backend>/<digest>`; must name the same digest. |
 | `provenanceDigest` | Optional digest of the Sigstore bundle blob (npmjs only). |
 | `access` | Directive: `public` / `restricted` at first publish. |
@@ -53,8 +53,8 @@ Desired state (`ResolveRequest.desired`, `NpmPackageVersionDesired` in
   - version absent → `PUT /<name>` with the npm publish document: the tarball
     as a base64 attachment, `dist.integrity` (sha512) and `dist.shasum`, the
     dist-tag set explicitly, and the provenance bundle as
-    `<name>-<version>.sigstore` when the Freight carries one;
-  - version present and `dist.integrity` matches the Freight bytes →
+    `<name>-<version>.sigstore` when the build carries one;
+  - version present and `dist.integrity` matches the build bytes →
     converged on the bytes (`adopt`, or `noop` when the ref is pinned); a
     dist-tag that points elsewhere is moved with
     `PUT /-/package/<name>/dist-tags/<tag>` (`update`);
@@ -74,14 +74,14 @@ Desired state (`ResolveRequest.desired`, `NpmPackageVersionDesired` in
   the registry shows our bytes, it converged; if not, the reconcile is refused
   as "not observable" and the next pass republishes or adopts.
 - **Observe (`read`).** `GET /<name>`; compare `dist.integrity` (sha256/384/512
-  SRI) and `dist.shasum` with the Freight bytes and the dist-tag with the
+  SRI) and `dist.shasum` with the build bytes and the dist-tag with the
   version. `undefined` when the version was never published.
 - **Delete = deprecate.** `GET /<name>?write=true`, then `PUT /<name>` with the
   packument whose version carries `deprecated`, then observe it. Absent is
   already retired. A version with other bytes is never deprecated. Unpublish
   is refused by policy: it breaks every lockfile that pinned the version and
   the version can never be reused.
-- **Promotion.** Promoting Freight from `candidate` to `stable` is a reconcile
+- **Promotion.** Promoting builds from `candidate` to `stable` is a reconcile
   with `distTag: "stable"`: one dist-tag move, never a rebuild or republish (I1).
 - **Provenance.** The bundle is bound to the tarball before upload: its DSSE
   in-toto statement must name `pkg:npm/<name>@<version>` with this tarball's
@@ -89,7 +89,7 @@ Desired state (`ResolveRequest.desired`, `NpmPackageVersionDesired` in
   Signatures are verified by the registry. HoBo's own releases produce the
   bundle with `signNpmProvenance` from `@hobo/cd-npm-signer` (keyless
   Sigstore in the release job; the statement npm's client builds) and record
-  it in the Freight as `<package>@<version>.sigstore`. Only npmjs accepts
+  it in the build as `<package>@<version>.sigstore`. Only npmjs accepts
   provenance; elsewhere it is `RESOLVER_PRODUCT_UNSUPPORTED`.
 - **Credentials (I9).** `credentialRef` resolves through the host. In
   `oidc-trusted-publishing` mode it yields the CI's OIDC ID token, exchanged at
@@ -182,14 +182,14 @@ dist-tag move through the unescaped route.
 
 | Symptom | Meaning | Action |
 |---|---|---|
-| `NpmVersionConflictError` `npm-version-integrity-mismatch` | The registry already holds different bytes under this version. | Do not retry. Bump the version, build new Freight and promote it. Investigate how the other bytes got published. |
+| `NpmVersionConflictError` `npm-version-integrity-mismatch` | The registry already holds different bytes under this version. | Do not retry. Bump the version, build a new build and promote it. Investigate how the other bytes got published. |
 | `NpmVersionConflictError` `npm-version-previously-unpublished` | The version was unpublished; npm never accepts it again. | Publish under a new version. |
 | `RESOLVER_PROVIDER_REJECTED` "is not observable on the registry (the reply was lost)" | A publish or dist-tag move had an ambiguous outcome and the registry does not show it yet. | Reconcile again: the next pass adopts the version if it landed, or publishes it if it did not. npmjs reads can lag a publish by seconds. |
 | `RESOLVER_PROVIDER_REJECTED` "is not observable … HTTP 403" | The registry refused the publish and does not hold our bytes. | Check the credential's publish rights and the package's scope/owner; for GitHub Packages the scope must be the owning org or user. |
 | `RESOLVER_CREDENTIAL_MISSING` | The credentialRef resolved to nothing usable, or the registry answered 401/403 to a read. | Re-issue the token behind the credentialRef in the credential resolver. |
 | `NpmOtpRequiredError` "demands a one-time password (2FA)" | The token's account enforces 2FA on writes (`www-authenticate: OTP`). | Bind an npm automation token or a granular access token with bypass-2FA; on npmjs prefer OIDC trusted publishing. Re-issuing the same token kind does not help. |
 | "npm OIDC token exchange returned HTTP 4xx" | npm has no trusted publisher matching this CI identity, or the package does not exist yet. | Configure a trusted publisher for the package on npmjs.com (repository, workflow, environment). Publish the first version with a token. |
-| "is not in the artifact store" / "do not hash to the Freight digest" | The tarball or bundle blob is missing or corrupt. | Re-put the build output into the artifact store and re-record the Freight; nothing was published. |
+| "is not in the artifact store" / "do not hash to the build digest" | The tarball or bundle blob is missing or corrupt. | Re-put the build output into the artifact store and re-record the build; nothing was published. |
 | "does not attest … with this tarball's sha512" | The provenance bundle belongs to other bytes. | Attach the bundle generated for this exact tarball. |
 | `RESOLVER_PRODUCT_UNSUPPORTED` for provenance, OIDC or an unscoped name | The bound registry lacks that capability. | Drop `provenanceDigest`, use token auth, or scope the package, per the registry table in `src/registry.ts`. |
 | Rollout refused for traffic routing on an npm Camp | The npm profile declares no TrafficRouting offering. | Express staged release as dist-tag channels (`candidate` → `stable`) in the pipeline instead. |
