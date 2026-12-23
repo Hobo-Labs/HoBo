@@ -1595,6 +1595,10 @@ Beyond M0, this package also ships:
   route is PROVIDER-verified against `broker_resolution.pact.json`
   (`contracts/provider/`). The `hobo broker` CLI verb (and its derived MCP
   tool) runs the same pipeline against the composed Yard's live registry.
+- **Yard placement** — `contracts/provider/yard-placement.provider.test.ts`
+  replays every interaction of `broker_yard_placement.pact.json` through
+  `resolveBindleDeployment` and the inventory fold. The pact is a library
+  boundary; no HTTP route serves its paths.
 
 Branding note: product surfaces call this component **the Conductor**; code
 and technical docs keep **broker**.

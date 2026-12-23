@@ -323,6 +323,8 @@ describe("job-scope", () => {
 		const jobs = ["artifact-trust", "data-live"].map(scopeEntries);
 		assert.deepEqual(jobs, [
 			[
+				"tools/stage-gate/scripts/check-hello-bindle-determinism.mts",
+				"tools/stage-gate/scripts/check-hello-bindle-health.mts",
 				"tools/stage-gate/scripts/check-sign-verify.mts",
 				"tools/stage-gate/scripts/check-tamper-refuse.mts",
 			],
