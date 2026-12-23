@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -232,10 +232,12 @@ it("cleans up cancellation handlers when spawning fails", async () => {
 
 it("keeps handling repeated cancellation signals until shutdown is acknowledged", async () => {
 	const target =
-		'process.on("SIGTERM",()=>setTimeout(()=>process.exit(0),250));process.stdout.write("READY");setInterval(()=>{},1000)';
+		'const {existsSync}=require("node:fs");process.on("SIGTERM",()=>{process.stdout.write("STOPPING");setInterval(()=>existsSync(process.argv[1])&&process.exit(0),5)});process.stdout.write("READY");setInterval(()=>{},1000)';
+	const directory = await mkdtemp(join(tmpdir(), "hobo-ci-shutdown-"));
+	const release = join(directory, "release");
 	const program = `
 		import {runHostProcess, runnerEnvironment} from "./src/bootstrap.ts";
-		try { await runHostProcess(process.execPath, ["-e", ${JSON.stringify(target)}], process.cwd(), runnerEnvironment(process.env), 30000); }
+		try { await runHostProcess(process.execPath, ["-e", ${JSON.stringify(target)}, ${JSON.stringify(release)}], process.cwd(), runnerEnvironment(process.env), 30000); }
 		catch { process.stdout.write("ACK"); process.exitCode = 1; }
 	`;
 	const child = spawn(
@@ -259,11 +261,15 @@ it("keeps handling repeated cancellation signals until shutdown is acknowledged"
 	try {
 		await ready;
 		child.kill("SIGTERM");
-		await new Promise((resolve) => setTimeout(resolve, 25));
+		await vi.waitFor(() => expect(output).toContain("STOPPING"), {
+			timeout: 10_000,
+		});
 		child.kill("SIGTERM");
+		await writeFile(release, "");
 		expect((await stopped)[0]).toBe(1);
 		expect(output).toContain("ACK");
 	} finally {
 		if (child.exitCode === null) child.kill("SIGKILL");
+		await rm(directory, { recursive: true, force: true });
 	}
 });

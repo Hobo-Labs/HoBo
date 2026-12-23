@@ -54,6 +54,36 @@ export function statusStream(component: Component): string {
 	return `slo-${OBJECTIVES[component].componentId}`;
 }
 
+type SloMeasuredEvent = EventInput & {
+	readonly type: typeof STATUS_SIGNAL_EVENTS.SloMeasured;
+	readonly data: SloMeasuredData & JsonObject;
+};
+
+function sloMeasured(
+	component: Component,
+	minute: number,
+	window: Samples | undefined,
+): SloMeasuredEvent {
+	const { componentId, componentLabel, target } = OBJECTIVES[component];
+	const measuredAt = new Date(minute + MINUTE_MS).toISOString();
+	return {
+		type: STATUS_SIGNAL_EVENTS.SloMeasured,
+		data: {
+			componentId,
+			componentLabel,
+			sloName: SLO_NAME,
+			attainment:
+				window === undefined || window.total === 0
+					? 1
+					: window.up / window.total,
+			target,
+			measuredAt,
+			scopeKey: SCOPE_KEY,
+		},
+		meta: { idempotencyKey: `${componentId}/${measuredAt}` },
+	};
+}
+
 export function createStatusFeed(
 	options: Readonly<{ store: FleetEventStore; now: Clock; log: FleetLog }>,
 ): Readonly<{
@@ -96,28 +126,11 @@ function statusFeed(options: StatusFeedOptions): StatusFeed {
 	};
 
 	const emit = async (component: Component, minute: number): Promise<void> => {
-		const objective = OBJECTIVES[component];
-		const window = samples.get(component)?.get(minute);
-		const measuredAt = new Date(minute + MINUTE_MS).toISOString();
-		const data: SloMeasuredData & JsonObject = {
-			componentId: objective.componentId,
-			componentLabel: objective.componentLabel,
-			sloName: SLO_NAME,
-			attainment:
-				window === undefined || window.total === 0
-					? 1
-					: window.up / window.total,
-			target: objective.target,
-			measuredAt,
-			scopeKey: SCOPE_KEY,
-		};
-		const event: EventInput = {
-			type: STATUS_SIGNAL_EVENTS.SloMeasured,
-			data,
-			meta: {
-				idempotencyKey: `${objective.componentId}/${measuredAt}`,
-			},
-		};
+		const event = sloMeasured(
+			component,
+			minute,
+			samples.get(component)?.get(minute),
+		);
 		const stream = statusStream(component);
 		for (let attempt = 0; ; attempt += 1) {
 			const expectedSeq = await headOf(component);

@@ -1,0 +1,196 @@
+syntax = "proto3";
+
+package hobo.trails;
+
+message UpgradeRolloutMigrationVerify {
+  string after_backfill = 1;
+  optional string after_contract = 2;
+}
+
+message UpgradeRolloutMigrationProbes {
+  optional string expand = 1;
+  optional string backfill = 2;
+  optional string contract = 3;
+}
+
+message UpgradeRolloutMigrationPlan {
+  string migration_id = 1;
+  repeated string expand = 2;
+  repeated string backfill = 3;
+  repeated string contract = 4;
+  UpgradeRolloutMigrationVerify verify = 5;
+  optional UpgradeRolloutMigrationProbes probes = 6;
+}
+
+message UpgradeRolloutMigration {
+  optional string tenant = 1;
+  UpgradeRolloutMigrationPlan plan = 2;
+}
+
+message UpgradeRolloutYard {
+  string yard_id = 1;
+  repeated UpgradeRolloutMigration migrations = 2;
+}
+
+message UpgradeRolloutWave {
+  repeated UpgradeRolloutYard yards = 1;
+  uint32 max_parallelism = 2;
+  uint32 failure_budget = 3;
+}
+
+message UpgradeRolloutPlanInput {
+  string rollout_id = 1;
+  string target_release = 2;
+  UpgradeRolloutYard canary = 3;
+  repeated UpgradeRolloutWave waves = 4;
+  uint32 soak_ms = 5;
+  string upgraded_yards_on_halt = 6;
+}
+
+message UpgradeRolloutPlanned {
+  string plan_digest = 1;
+  string target_release = 2;
+  string at = 3;
+}
+
+message UpgradeRolloutControllerClaimed {
+  string controller_id = 1;
+  string at = 2;
+}
+
+message UpgradeRolloutPreflightResult {
+  string status = 1;
+  optional string from_release = 2;
+  string report_digest = 3;
+  repeated string reasons = 4;
+}
+
+message UpgradeRolloutYardPreflighted {
+  string yard_id = 1;
+  UpgradeRolloutPreflightResult result = 2;
+  string at = 3;
+}
+
+message UpgradeRolloutYardStarted {
+  string yard_id = 1;
+  string at = 2;
+}
+
+message UpgradeRolloutMigrationIntended {
+  string yard_id = 1;
+  string migration_id = 2;
+  string at = 3;
+}
+
+message UpgradeRolloutSnapshot {
+  string ref = 1;
+  string taken_at = 2;
+}
+
+message UpgradeRolloutMigrationSettled {
+  string yard_id = 1;
+  string migration_id = 2;
+  string status = 3;
+  optional UpgradeRolloutSnapshot snapshot = 4;
+  repeated string reasons = 5;
+  string at = 6;
+}
+
+message UpgradeRolloutReleaseSwapIntended {
+  string yard_id = 1;
+  string direction = 2;
+  string at = 3;
+}
+
+message UpgradeRolloutReleaseSwapped {
+  string yard_id = 1;
+  string direction = 2;
+  string at = 3;
+}
+
+message UpgradeRolloutYardUpgraded {
+  string yard_id = 1;
+  string at = 2;
+}
+
+message UpgradeRolloutYardFailed {
+  string yard_id = 1;
+  string reason = 2;
+  string at = 3;
+}
+
+message UpgradeRolloutMigrationRollbackIntended {
+  string yard_id = 1;
+  string migration_id = 2;
+  string at = 3;
+}
+
+message UpgradeRolloutMigrationRollbackSettled {
+  string yard_id = 1;
+  string migration_id = 2;
+  string status = 3;
+  repeated string reasons = 4;
+  string at = 5;
+}
+
+message UpgradeRolloutYardRolledBack {
+  string yard_id = 1;
+  string at = 2;
+}
+
+message UpgradeRolloutYardNeedsOperator {
+  string yard_id = 1;
+  string reason = 2;
+  string at = 3;
+}
+
+message UpgradeRolloutSoakStarted {
+  uint32 stage = 1;
+  string until = 2;
+  string at = 3;
+}
+
+message UpgradeRolloutStageSettled {
+  uint32 stage = 1;
+  string at = 2;
+}
+
+message UpgradeRolloutHaltDecided {
+  string cause = 1;
+  string reason = 2;
+  string at = 3;
+}
+
+message UpgradeRolloutPaused {
+  string at = 1;
+}
+
+message UpgradeRolloutClosed {
+  string status = 1;
+  string at = 2;
+}
+
+message UpgradeRolloutFactRecord {
+  string type = 1;
+  oneof data {
+    UpgradeRolloutPlanned planned = 2;
+    UpgradeRolloutControllerClaimed controller_claimed = 3;
+    UpgradeRolloutYardPreflighted yard_preflighted = 4;
+    UpgradeRolloutYardStarted yard_started = 5;
+    UpgradeRolloutMigrationIntended migration_intended = 6;
+    UpgradeRolloutMigrationSettled migration_settled = 7;
+    UpgradeRolloutReleaseSwapIntended release_swap_intended = 8;
+    UpgradeRolloutReleaseSwapped release_swapped = 9;
+    UpgradeRolloutYardUpgraded yard_upgraded = 10;
+    UpgradeRolloutYardFailed yard_failed = 11;
+    UpgradeRolloutMigrationRollbackIntended migration_rollback_intended = 12;
+    UpgradeRolloutMigrationRollbackSettled migration_rollback_settled = 13;
+    UpgradeRolloutYardRolledBack yard_rolled_back = 14;
+    UpgradeRolloutYardNeedsOperator yard_needs_operator = 15;
+    UpgradeRolloutSoakStarted soak_started = 16;
+    UpgradeRolloutStageSettled stage_settled = 17;
+    UpgradeRolloutHaltDecided halt_decided = 18;
+    UpgradeRolloutClosed closed = 19;
+    UpgradeRolloutPaused paused = 20;
+  }
+}

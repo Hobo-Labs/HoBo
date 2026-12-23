@@ -398,11 +398,12 @@ function streamed(
 	base: string,
 	headers: OutgoingHttpHeaders,
 	chunks: string[],
+	path = commandPath,
 ) {
 	return new Promise<number | undefined>((resolve, reject) => {
 		const client = httpRequest(
-			base + commandPath,
-			{ method: "POST", headers },
+			base,
+			{ method: "POST", headers, path },
 			(res) => {
 				res.resume();
 				res.on("end", () => resolve(res.statusCode));
@@ -511,6 +512,79 @@ describe("authenticated CD commands", () => {
 		expect((await post(url, commandPath, payload.padEnd(65536))).status).toBe(
 			202,
 		);
+	});
+
+	it("answers a disguised action path itself and never passes it to the read service", async () => {
+		const read = recordingMount(async () => ({
+			status: 200,
+			headers: {},
+			body: new Uint8Array(),
+		}));
+		const f = fixture();
+		const { url } = await start(read.mount, f.mount());
+		for (const path of [
+			"/v1/cd/actions/../releases",
+			"/v1/cd/%zz",
+			"/v1/cd\\actions\\execute",
+		])
+			expect(await streamed(url, fixtureHeaders, [payload], path), path).toBe(
+				400,
+			);
+		expect(read.seen).toHaveLength(0);
+		expect(f.invoked).toEqual([]);
+	});
+
+	it("takes exactly one credential, and an origin only from its own host", async () => {
+		const f = fixture();
+		const { url } = await start(undefined, f.mount());
+		const { authorization, ...anonymous } = fixtureHeaders;
+		for (const [headers, status] of [
+			[anonymous, 401],
+			[{ ...anonymous, authorization: "Basic fixture" }, 401],
+			[{ ...anonymous, authorization, cookie: "session=fixture" }, 401],
+			[{ ...fixtureHeaders, origin }, 403],
+		] as const)
+			expect((await post(url, commandPath, payload, headers)).status).toBe(
+				status,
+			);
+		expect(f.invoked).toEqual([]);
+	});
+
+	it("refuses to start with limits or an origin it cannot hold to", async () => {
+		const mount = fixture().mount();
+		for (const [change, reason] of [
+			[{ timeoutMs: 0 }, /limits/u],
+			[{ requestsPerMinute: 0.5 }, /limits/u],
+			[{ origin: `${origin}/console` }, /origin/u],
+			[{ origin: "ftp://review.example.test" }, /origin/u],
+		] as const)
+			await expect(start(undefined, { ...mount, ...change })).rejects.toThrow(
+				reason,
+			);
+	});
+
+	it("reports a failed or unreadable command answer as unavailable, without its details", async () => {
+		const mount = fixture().mount();
+		const answers: readonly CdActionMount["endpoint"]["invoke"][] = [
+			async () => {
+				throw new Error("raw-private-message");
+			},
+			async (...call) => ({
+				...(await mount.endpoint.invoke(...call)),
+				body: JSON.parse('"raw-private-message"'),
+			}),
+		];
+		for (const invoke of answers) {
+			const { url } = await start(undefined, {
+				...mount,
+				endpoint: { ...mount.endpoint, invoke },
+			});
+			const response = await post(url);
+			expect(response.status).toBe(503);
+			const text = await response.text();
+			expect(text).toContain("UNAVAILABLE");
+			expect(text).not.toContain("raw-private-message");
+		}
 	});
 
 	it("requires both a trusted origin and a current cookie CSRF proof; quotas are scoped to a principal", async () => {

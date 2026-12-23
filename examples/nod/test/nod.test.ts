@@ -10,6 +10,7 @@ import pact from "../contracts/pacts/ingress-to-nod.pact.json" with {
 	type: "json",
 };
 import nod from "../src/bindle.js";
+import { revision } from "../src/images.js";
 import { createIngress, ready } from "../src/ingress.mts";
 import { completionBody, modelCatalog } from "../src/model-api.mts";
 import { localNodStatus } from "../src/status.mts";
@@ -59,6 +60,60 @@ it("waits for all eight healthy containers before exposing one local assistant",
 		PORT: String(port),
 		NOD_PUBLIC_URL: `http://127.0.0.1:${port}`,
 	});
+});
+
+it("states Nod's sharing defaults only for the installed revision", async () => {
+	const read = (name: string) =>
+		readFile(new URL(`../${name}`, import.meta.url), "utf8");
+	const { server } = JSON.parse(await read("local.compose.json")).services;
+	const revision = server.image.split(":").at(-1);
+	expect(revision).toMatch(/^[0-9a-f]{40}$/u);
+	for (const name of ["owner.md", "README.md"]) {
+		expect(await read(name)).toContain(
+			`/blob/${revision}/docs/src/content/docs/trust/privacy.md`,
+		);
+	}
+	expect(server.environment).toMatchObject({
+		NOD_ANALYTICS_ENABLED: "false",
+		NOD_FEEDBACK_ENABLED: "false",
+		NOD_ONBOARDING_EMAIL_URL: "",
+		NOD_TRACES_URL: "",
+		OTEL_EXPORTER_OTLP_ENDPOINT: "",
+	});
+	expect(await read("owner.md")).toContain("HoBo turns both off");
+});
+
+it("gives only the runtime the Docker socket and publishes no private service", async () => {
+	const path = new URL("../local.compose.json", import.meta.url);
+	const compose: {
+		services: Record<
+			string,
+			{
+				ports?: string[];
+				network_mode?: string;
+				volumes?: { source: string; target: string }[];
+			}
+		>;
+	} = JSON.parse(await readFile(path, "utf8"));
+	const services = Object.entries(compose.services);
+	const exposed = services.filter(([, { volumes = [] }]) =>
+		volumes.some(({ source, target }) =>
+			[source, target].some(
+				(place) =>
+					place === "/" ||
+					/^\/(?:var\/)?run(?:\/|$)/u.test(place) ||
+					place.includes("docker.sock"),
+			),
+		),
+	);
+	expect(exposed.map(([name]) => name)).toEqual(["runtime"]);
+	expect(compose.services.runtime?.ports).toBeUndefined();
+	for (const name of ["postgres", "browser", "workspace", "server"]) {
+		expect(compose.services[name], name).toBeDefined();
+		expect(compose.services[name]?.ports, name).toBeUndefined();
+	}
+	for (const name of ["browser", "workspace"])
+		expect(compose.services[name]?.network_mode, name).toBe("none");
 });
 
 async function listen(server: Server) {
@@ -283,5 +338,18 @@ it("skips thinking on short model checks and preserves tool calls and conversati
 	]) {
 		const body = Buffer.from(JSON.stringify({ ...request, ...options }));
 		expect(completionBody(body)).toBe(body);
+	}
+});
+
+it("cites schedule limits only from the installed Nod revision", async () => {
+	for (const name of ["README.md", "study/offline-check.md"]) {
+		const text = await readFile(new URL(`../${name}`, import.meta.url), "utf8");
+		expect(text).toContain(
+			`/blob/${revision}/docs/src/content/docs/use/schedules.md`,
+		);
+		for (const [, cited] of text.matchAll(
+			/github\.com\/n8n-io\/nod\/(?:blob|tree)\/([^/)\s]+)/gu,
+		))
+			expect(cited, name).toBe(revision);
 	}
 });

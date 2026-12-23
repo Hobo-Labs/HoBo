@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -29,10 +30,6 @@ after(() => {
 const inherited = new Set([
 	"CI",
 	"HOBO_SKIP_HOOKS",
-	"GIT_DIR",
-	"GIT_WORK_TREE",
-	"GIT_INDEX_FILE",
-	"GIT_COMMON_DIR",
 	"HOBO_MERGE_DRIVER_NESTED",
 ]);
 const env = {

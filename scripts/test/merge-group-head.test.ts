@@ -1,11 +1,21 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import fc from "fast-check";
 import { asList, asObject } from "../ci/attestation.mts";
+import { loadLanes, plan } from "../ci/ci-lanes.mts";
 import { checkCheckout, currentHeadReader } from "../ci/merge-group-head.mts";
+import { planEvent } from "../ci/workflow.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 const PACT_WORLD =
@@ -84,6 +94,7 @@ describe("merge-group head check", () => {
 		assert.deepEqual(await check(group, current), {
 			ok: true,
 			tree: git("rev-parse", `${group}^{tree}`),
+			overlap: [],
 		});
 	});
 
@@ -113,10 +124,13 @@ describe("merge-group head check", () => {
 				"-m",
 				"group",
 			);
-			await assert.rejects(
-				check(group, current, preceding),
-				/stale base.*bitwarden/u,
-			);
+			assert.deepEqual(await check(group, current, preceding), {
+				ok: true,
+				tree,
+				overlap: [
+					"the base also changed packages/internal/providers/secrets/bitwarden",
+				],
+			});
 		}
 		const refreshed = git(
 			"commit-tree",
@@ -141,6 +155,7 @@ describe("merge-group head check", () => {
 		assert.deepEqual(await check(group, refreshed, preceding), {
 			ok: true,
 			tree,
+			overlap: [],
 		});
 	});
 	it("ignores an identical squashed lower layer but still catches new changes to its package", async () => {
@@ -163,12 +178,16 @@ describe("merge-group head check", () => {
 				"group",
 			);
 		assert.notEqual(squashed, lower);
-		assert.equal((await check(merge(lower), lower, squashed)).ok, true);
-		assert.equal((await check(merge(upper), upper, squashed)).ok, true);
-		await assert.rejects(
-			check(merge(samePackage), samePackage, squashed),
-			/stale base.*apps\/cli/u,
-		);
+		const overlapWith = async (head: string) => {
+			const result = await check(merge(head), head, squashed);
+			assert.ok(result.ok);
+			return result.overlap;
+		};
+		assert.deepEqual(await overlapWith(lower), []);
+		assert.deepEqual(await overlapWith(upper), []);
+		assert.deepEqual(await overlapWith(samePackage), [
+			"the base also changed apps/cli",
+		]);
 		const wrong = git(
 			"commit-tree",
 			git("rev-parse", `${squashed}^{tree}`),
@@ -204,6 +223,135 @@ describe("merge-group head check", () => {
 			git("update-ref", "refs/remotes/origin/main", base);
 		}
 	});
+
+	const PACKAGE_DIRS = [
+		"apps/cli",
+		"apps/site",
+		"packages/internal/providers/secrets/bitwarden",
+	];
+	const WIDE = "tsconfig.base.json";
+	const lanes = loadLanes();
+	const planned = (event: string, changed: readonly string[]) =>
+		plan({
+			lanes,
+			event,
+			changed,
+			attestedJobs: [],
+			scope: () => ({ needed: true, reason: "" }),
+			targetSeconds: 180,
+			maxBuckets: 16,
+			cpus: 4,
+		}).planned;
+	const edits = fc.uniqueArray(
+		fc.constantFrom(
+			...PACKAGE_DIRS.flatMap((path) => [`${path}/a.ts`, `${path}/b.ts`]),
+			WIDE,
+			"docs/notes.md",
+		),
+		{ minLength: 1, maxLength: 4 },
+	);
+	const commitEdits = (
+		from: string,
+		side: string,
+		paths: readonly string[],
+	) => {
+		git("checkout", "--quiet", "--detach", from);
+		for (const path of paths) {
+			mkdirSync(dirname(join(dir, path)), { recursive: true });
+			writeFileSync(join(dir, path), `${side}\n`);
+		}
+		git("add", "--all");
+		git("commit", "--quiet", "-m", side);
+		return git("rev-parse", "HEAD");
+	};
+	const groupPlanMatchesRefresh = (
+		seen: Record<"conflicts" | "overlaps" | "separate", number>,
+		report = (overlap: readonly string[]) => overlap,
+	) =>
+		fc.asyncProperty(edits, edits, async (onBase, onPull) => {
+			const advanced = commitEdits(base, "base", onBase);
+			const head = commitEdits(base, "pull", onPull);
+			let tree: string;
+			try {
+				tree = git("merge-tree", "--write-tree", advanced, head);
+			} catch {
+				seen.conflicts += 1;
+				return;
+			}
+			const group = git("commit-tree", tree, "-p", advanced, "-m", "group");
+			const result = await check(group, head, advanced);
+			assert.ok(result.ok);
+			assert.equal(result.tree, tree);
+			const touched = [onBase, onPull].map((side) =>
+				PACKAGE_DIRS.filter(
+					(path) =>
+						side.includes(WIDE) ||
+						side.some((file) => file.startsWith(`${path}/`)),
+				),
+			);
+			const overlaps = PACKAGE_DIRS.some((path) =>
+				touched.every((side) => side.includes(path)),
+			);
+			const overlap = report(result.overlap);
+			if (!overlaps) {
+				assert.deepEqual(overlap, []);
+				seen.separate += 1;
+				return;
+			}
+			seen.overlaps += 1;
+			const refreshed = git(
+				"commit-tree",
+				tree,
+				"-p",
+				head,
+				"-p",
+				advanced,
+				"-m",
+				"refresh",
+			);
+			const changed = (to: string) =>
+				git("diff", "--name-only", advanced, to).split("\n");
+			const event = planEvent("merge_group", String(overlap.length > 0));
+			assert.deepEqual(
+				planned(event, changed(group)),
+				planned("pull_request", changed(refreshed)),
+			);
+		});
+
+	it("gives an overlapping group the plan of the same pull request freshly merged onto the queue base", async () => {
+		const seen = { conflicts: 0, overlaps: 0, separate: 0 };
+		await fc.assert(groupPlanMatchesRefresh(seen), {
+			numRuns: 60,
+			seed: 1257,
+		});
+		assert.ok(
+			Object.values(seen).every((count) => count > 0),
+			JSON.stringify(seen),
+		);
+	});
+
+	for (const [name, dropped] of [
+		["a shared package", /also changed/u],
+		["a workspace-wide input", /workspace-wide/u],
+	] as const)
+		it(`finds a check that drops ${name}`, async () => {
+			const result = await fc.check(
+				groupPlanMatchesRefresh(
+					{ conflicts: 0, overlaps: 0, separate: 0 },
+					(overlap) => overlap.filter((reason) => !dropped.test(reason)),
+				),
+				{ numRuns: 60, seed: 1257, endOnFailure: true },
+			);
+			assert.equal(result.failed, true);
+		});
+
+	it("plans nothing until the head check has said whether to refresh", () => {
+		for (const missing of [undefined, "", "yes"])
+			assert.throws(() => planEvent("merge_group", missing), /did not say/u);
+		assert.equal(planEvent("merge_group", "false"), "merge_group");
+		assert.equal(planEvent("pull_request", undefined), "pull_request");
+	});
+
 	it("fails when the current head cannot be read", async () => {
 		await assert.rejects(
 			check(squashGroup(current), ""),
@@ -269,4 +417,34 @@ it("runs before any tool setup or install in every validation job that can gate 
 		);
 		assert.ok(check > 0 && check < firstSetup);
 	}
+});
+
+it("hands every planning step the refresh answer and skips checkpoint lookup for a refresh", () => {
+	const jobs = asObject(
+		workflowDocument(readFileSync(".github/workflows/hobo-ci.yml", "utf8"))
+			.jobs,
+	);
+	const validate = asObject(jobs?.validate);
+	assert.equal(
+		asObject(validate?.outputs)?.["queue-refresh"],
+		"${{ steps.group-head.outputs.refresh }}",
+	);
+	const steps = asList(validate?.steps)?.map(asObject) ?? [];
+	assert.match(
+		String(steps.find((step) => step?.id === "pr-tree")?.if),
+		/&& steps\.group-head\.outputs\.refresh == 'false'$/u,
+	);
+	const planning = steps.filter((step) =>
+		/workflow\.mts|pnpm-install\.mts|ci:verify/u.test(String(step?.run)),
+	);
+	assert.equal(planning.length, 5);
+	for (const step of [
+		...planning,
+		steps.find((entry) => String(entry?.uses).endsWith("/deps-layer")),
+	])
+		assert.equal(
+			asObject(step?.env)?.HOBO_CI_QUEUE_REFRESH,
+			"${{ steps.group-head.outputs.refresh || needs.validate.outputs.queue-refresh }}",
+			String(step?.name),
+		);
 });
