@@ -512,7 +512,9 @@ survive shutdown. Keep backups of both.
 
 `hobo up` reports `Preparing`, `Starting`, `Checking` and `Ready` on standard
 error. It reports `Ready` only after every service is healthy, the endpoint
-answers and the lease is recorded. If a service is unhealthy, stops or times
+answers and the lease is recorded. The worker of a Bindle without approved
+containers lets the system assign its loopback port when it binds, so no other
+process can take the port first. If a service is unhealthy, stops or times
 out, the error names it, the started containers are removed and the volumes
 stay. Run `hobo up` again to retry. Interrupting a start removes its
 containers the same way. If the worker is killed before it can clean up, the
@@ -660,6 +662,8 @@ The CLI returns only after a real HTTP readiness probe. Authenticated loopback
 control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
+Both paths pass a Bindle’s 204, 205 and 304 responses through without a body and
+keep each `Set-Cookie` header separate.
 
 Every plain-HTTP loopback listener the CLI opens (served Bindles, the worker
 control port, the CD listener, fleet pairing and the GitHub App callback)
