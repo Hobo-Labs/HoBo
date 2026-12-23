@@ -68,6 +68,7 @@ export const RELAY_QUEUED_API_PER_MINUTE = 10;
 export const RELAY_QUEUED_SCAN_TTL_MS = 24 * HOUR;
 export const RELAY_VERIFIED_INSTALLATION_TTL_MS = 24 * HOUR;
 export const RELAY_WORKER_HEALTH_TTL_MS = 24 * HOUR;
+export const RELAY_PROVIDER_SPEND_TTL_MS = EPHEMERAL_STATE_MAX_TTL_MS;
 export const RELAY_REVOKED_SESSION_FAMILY_TTL_MS = EPHEMERAL_STATE_MAX_TTL_MS;
 export const RELAY_OWNER_SIGN_OUT_LOCK_TTL_MS = MINUTE;
 
@@ -87,6 +88,7 @@ export const RELAY_TTL = Object.freeze({
 	queuedScan: ttl(RELAY_QUEUED_SCAN_TTL_MS),
 	verifiedInstallations: ttl(RELAY_VERIFIED_INSTALLATION_TTL_MS),
 	workerHealth: ttl(RELAY_WORKER_HEALTH_TTL_MS),
+	providerSpend: ttl(RELAY_PROVIDER_SPEND_TTL_MS),
 	revokedSessionFamily: ttl(RELAY_REVOKED_SESSION_FAMILY_TTL_MS),
 	ownerSignOutLock: ttl(RELAY_OWNER_SIGN_OUT_LOCK_TTL_MS),
 });
@@ -179,6 +181,10 @@ export function relayCacheKeys(environment: string) {
 		workerHealth: (scope: string, component: string) =>
 			key(
 				`worker-health:${segment(scope, "health scope")}:${segment(component, "component")}`,
+			),
+		providerSpend: (provider: string, providerAccountId: string) =>
+			key(
+				`provider-spend:${segment(provider, "provider")}:${segment(providerAccountId, "provider account id")}`,
 			),
 		feedRing: (accountId: string) =>
 			`${prefix}feed:${segment(accountId, "account id")}`,
