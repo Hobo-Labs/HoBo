@@ -86,20 +86,25 @@ const me = (cookie: string) =>
 		};
 	});
 
-const signOut = (cookie: string) =>
+const signOut = (
+	cookie: string,
+	body: { readonly callbackURL?: number } = {},
+) =>
 	Effect.gen(function* () {
 		const client = yield* HttpClient.HttpClient;
 		const response = yield* client.execute(
 			HttpClientRequest.post("/api/auth/sign-out").pipe(
 				HttpClientRequest.setHeader("origin", BASE_URL),
 				HttpClientRequest.setHeader("cookie", cookie),
-				HttpClientRequest.bodyJsonUnsafe({}),
+				HttpClientRequest.bodyJsonUnsafe(body),
 			),
 		);
 		return response.status;
 	});
 
-async function stallingProxy() {
+const READY_FOR_QUERY = Buffer.from([0x5a, 0, 0, 0, 5, 0x49]);
+
+async function stallingProxy(options?: { readonly silentAfterLogin: true }) {
 	const target = new URL(LIVE_URL ?? "");
 	const sockets: Socket[] = [];
 	const stalled = new Set<Socket>();
@@ -113,6 +118,10 @@ async function stallingProxy() {
 			from.on("error", () => {});
 			from.on("close", () => to.destroy());
 			from.pipe(to);
+			from.on("data", (chunk: Buffer) => {
+				const ready = from === outbound && chunk.includes(READY_FOR_QUERY);
+				if (options?.silentAfterLogin && ready) inbound.unpipe();
+			});
 		}
 	});
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -172,13 +181,19 @@ describe("createPostgresBetterAuthDatabaseLayer", () => {
 		expect(report).not.toContain("synthetic-password");
 	});
 
-	it("refuses a remote URL that does not mention TLS", async () => {
-		const outcome = await verify(
-			databaseLayer("public", "postgresql://user:synthetic@db.example/auth"),
-		);
-		expect(String(outcome)).toContain("does not say whether to use TLS");
-		expect(String(outcome)).not.toContain("synthetic@");
-	});
+	it.each(["", "?sslmode="])(
+		"refuses a remote URL that does not choose TLS (%j)",
+		async (query) => {
+			const outcome = await verify(
+				databaseLayer(
+					"public",
+					`postgresql://user:synthetic@db.example/auth${query}`,
+				),
+			);
+			expect(String(outcome)).toContain("does not say whether to use TLS");
+			expect(String(outcome)).not.toContain("synthetic@");
+		},
+	);
 
 	it.each([
 		["memory", createMemorySecondaryStorageLayer().layer],
@@ -382,12 +397,50 @@ describe.skipIf(!LIVE_URL)(
 						});
 						expect(yield* signOut(cookie)).toBe(503);
 						yield* Effect.promise(() => locker.query("ROLLBACK"));
+						expect(yield* signOut(cookie, { callbackURL: 5 })).toBe(400);
 						expect(yield* signOut(cookie)).toBe(200);
 						expect((yield* me(cookie)).status).toBe(401);
 					}),
 				);
 			} finally {
 				locker.release(true);
+			}
+		});
+
+		it("leaves nothing behind when a sign-up fails halfway", async () => {
+			const locker = await admin.connect();
+			try {
+				await onBox(
+					createPostgresBetterAuthDatabaseLayer({
+						connectionString: Redacted.make(LIVE_URL ?? ""),
+						schema,
+						queryTimeoutMs: 500,
+					}),
+					Effect.gen(function* () {
+						yield* Effect.promise(async () => {
+							await locker.query("BEGIN");
+							await locker.query(
+								`LOCK TABLE ${pg.escapeIdentifier(schema)}."account" IN EXCLUSIVE MODE`,
+							);
+						});
+						const interrupted = yield* Effect.exit(signUp);
+						expect(Exit.isFailure(interrupted)).toBe(true);
+						yield* Effect.promise(() => locker.query("ROLLBACK"));
+						expect((yield* me(yield* signUp)).status).toBe(200);
+					}),
+				);
+			} finally {
+				locker.release(true);
+			}
+		});
+
+		it("gives up on a schema check when the server goes silent", async () => {
+			const proxy = await stallingProxy({ silentAfterLogin: true });
+			try {
+				const outcome = await verify(proxiedLayer(proxy.url));
+				expect(JSON.stringify(outcome)).toContain("BetterAuthMigrationError");
+			} finally {
+				await proxy.close();
 			}
 		});
 

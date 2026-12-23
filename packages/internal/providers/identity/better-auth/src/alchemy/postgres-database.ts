@@ -28,7 +28,7 @@ function requireStatedTransport(connectionString: string): void {
 	const local = host.startsWith("/") || LOOPBACK.has(host);
 	const stated =
 		URL.canParse(connectionString) &&
-		new URL(connectionString).searchParams.has("sslmode");
+		new URL(connectionString).searchParams.get("sslmode") === "disable";
 	if (local || ssl || stated) return;
 	throw new Error(
 		`The PostgreSQL URL for ${host} does not say whether to use TLS. Add sslmode=verify-full, or sslmode=disable to send sessions unencrypted.`,
@@ -45,7 +45,10 @@ async function checkOut(pool: pg.Pool): Promise<PostgresPoolClient> {
 				try {
 					return await query(sql, [...parameters]);
 				} catch (cause) {
-					lost ||= !(cause instanceof pg.DatabaseError);
+					lost ||=
+						!(cause instanceof pg.DatabaseError) ||
+						cause.severity === "FATAL" ||
+						cause.severity === "PANIC";
 					throw cause;
 				}
 			},
@@ -136,13 +139,24 @@ export function createPostgresBetterAuthDatabaseLayer(
 							message: `Failed to open the PostgreSQL Better Auth database at ${host}:${port}`,
 							cause,
 						}),
-				});
+				}).pipe(
+					Effect.timeoutOrElse({
+						duration: connectTimeoutMs,
+						orElse: () =>
+							Effect.fail(
+								new BetterAuthMigrationError({
+									message: `The PostgreSQL Better Auth database at ${host}:${port} did not answer in time`,
+								}),
+							),
+					}),
+				);
 			});
 			return {
 				provider: "postgres",
 				runtime: Effect.succeed({
 					dialect: new PostgresDialect({ pool: serving }),
 					type: "postgres",
+					transaction: true,
 				}),
 				migrate: {
 					identity: {

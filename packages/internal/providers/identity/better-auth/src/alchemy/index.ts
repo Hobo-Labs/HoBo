@@ -213,6 +213,8 @@ export function runHoboBetterAuthMigrations(
 	});
 }
 
+const SCHEMA_CHECK_TIMEOUT_MS = 60_000;
+
 export function verifyHoboBetterAuthSchema(
 	options: HoboBetterAuthOptions = {},
 ): Effect.Effect<
@@ -258,6 +260,16 @@ export function verifyHoboBetterAuthSchema(
 							cause,
 						}),
 				});
+			}),
+		).pipe(
+			Effect.timeoutOrElse({
+				duration: SCHEMA_CHECK_TIMEOUT_MS,
+				orElse: () =>
+					Effect.fail(
+						new BetterAuthMigrationError({
+							message: "The Better Auth schema check did not finish in time",
+						}),
+					),
 			}),
 		);
 		if (problems.length > 0) {
@@ -423,7 +435,12 @@ export function createHoboBetterAuthHttpApp(options: {
 			pathname.startsWith(`${auth.config.basePath}/`)
 		) {
 			const response = yield* auth.instance.fetch;
-			if (pathname !== `${auth.config.basePath}/sign-out`) return response;
+			if (
+				pathname !== `${auth.config.basePath}/sign-out` ||
+				response.status >= 300
+			) {
+				return response;
+			}
 			const remaining = yield* Effect.result(resolveHoboBetterAuthSession());
 			return remaining._tag === "Failure" &&
 				remaining.failure._tag === "HoboBetterAuthUnauthorized"
