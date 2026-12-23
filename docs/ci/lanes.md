@@ -835,7 +835,8 @@ so signal V1 reports them when they are red or have not passed lately.
 `agent:check` selects `lint:oracles` for a change to an oracle law or to a source the laws cover.
 
 `standards:check` refuses a root check command that no lane runs unless `LOCAL_ONLY_COMMANDS` in
-`scripts/checks/unreached-commands.mts` says why it is local-only.
+`scripts/checks/unreached-commands.mts` says why it is local-only. It also refuses a test command, root or
+package, that selects no test (`scripts/checks/empty-test-commands.mts`).
 
 Other local verification commands include the following.
 
