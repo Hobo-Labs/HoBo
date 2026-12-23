@@ -16,6 +16,10 @@ import {
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { createDefaultYardRuntime } from "../src/compose.js";
+import {
+	type CredentialPresenter,
+	createCredentialPresenter,
+} from "../src/credential-presenter.js";
 import type { JsonObject } from "../src/json.js";
 import { ownerOfferAuthority, pinOfferOwner } from "../src/offer-authority.js";
 import { createOfferCommand } from "../src/offer-command.js";
@@ -55,7 +59,9 @@ async function scenario(options: BrokerOptions = {}) {
 	const clock = { now: NOW };
 	let loseResponse = false;
 	let refuseSession = false;
-	let answer = (placed: RemotePlaceResult) => placed;
+	let answer = (
+		placed: RemotePlaceResult,
+	): RemotePlaceResult | Promise<RemotePlaceResult> => placed;
 	const client = (brokerUri: string): RemoteBrokerClient => {
 		const inner = createRemoteBrokerClient({
 			brokerUri,
@@ -109,6 +115,7 @@ async function scenario(options: BrokerOptions = {}) {
 	};
 	const up = (
 		args: readonly string[] = ["--broker", BROKER, "--anonymous"],
+		presenter?: CredentialPresenter,
 	) => {
 		const parsed = parseArgv([
 			"up",
@@ -123,6 +130,7 @@ async function scenario(options: BrokerOptions = {}) {
 			env: {},
 			now: () => clock.now,
 			createRemoteClient: client,
+			...(presenter && { presenter }),
 			startLocalDeployment: async () => {
 				calls.push("local");
 				throw new Error("unexpected local start");
@@ -624,6 +632,46 @@ describe("one deployment per accepted offer", () => {
 		});
 	});
 
+	it("reports the second of two deployments that overlapping requests create", async () => {
+		const world = await accepted();
+		const bothPlaced = Promise.withResolvers<void>();
+		let placed = 0;
+		world.answerWith(async (result) => {
+			placed += 1;
+			const deploymentId = `dep-${placed}`;
+			if (placed === 2) bothPlaced.resolve();
+			await bothPlaced.promise;
+			return { ...result, deploymentId };
+		});
+		const codes = (await Promise.all([world.up(), world.up()])).map(
+			({ code }) => code,
+		);
+		expect(codes.toSorted()).toEqual(["HOBO_OK", "HOBO_UP_OFFER_NOT_HONOURED"]);
+		expect((await world.up()).code).toBe("HOBO_UP_OFFER_NOT_HONOURED");
+		expect(placed).toBe(2);
+	});
+
+	it("records the deployment before its agent registration, which can fail", async () => {
+		const world = await accepted();
+		const presenter = createCredentialPresenter();
+		const result = await world.up(undefined, {
+			...presenter,
+			presentAnonymous: (input) => ({
+				...presenter.presentAnonymous(input),
+				metadata: { protocol: "auth.md", resource: "https://missing.example" },
+			}),
+		});
+		expect(result.ok).toBe(false);
+		expect(await world.offer(["status"])).toMatchObject({
+			data: {
+				deployment: {
+					outcome: "confirmed",
+					deploymentId: expect.any(String),
+				},
+			},
+		});
+	});
+
 	it("asks the broker for the accepted Camp", async () => {
 		const world = await scenario();
 		await writeRecipe(
@@ -842,20 +890,23 @@ describe("the composed CLI", () => {
 		expect(existsSync(path.join(world.home, "claims/action-key"))).toBe(false);
 	});
 
-	it("gives an agent and the owner one digest for the same terms", async () => {
-		const agent = await shipped(true);
-		const args = [
+	it("gives an agent a review command that shows the owner the same terms digest", async () => {
+		const world = await shipped(true);
+		const preview = await world.run([
 			"offer",
 			RECIPE_ID,
 			"--at",
 			String(NOW),
 			"--home",
-			agent.home,
-		];
-		const preview = await agent.run(args);
-		const { result } = await agent.review();
-		const { data } = result as { data: { termsDigest: string } };
-		expect(data.termsDigest).toMatch(/^sha256:[0-9a-f]{64}$/u);
-		expect(preview.data.termsDigest).toBe(data.termsDigest);
+			world.home,
+		]);
+		const { ownerCommand } = preview.data.review as { ownerCommand: string };
+		world.clock.now += MINUTE;
+		const owned = await world.offer(
+			ownerCommand.replaceAll("'", "").split(" ").slice(2),
+		);
+		const { termsDigest } = owned.data as { termsDigest: string };
+		expect(termsDigest).toMatch(/^sha256:[0-9a-f]{64}$/u);
+		expect(preview.data.termsDigest).toBe(termsDigest);
 	});
 });

@@ -128,6 +128,15 @@ function withDeployment(
 	return { ...journal, deployments };
 }
 
+function otherDeployment(
+	recorded: OfferDeployment | undefined,
+	{ deploymentId }: OfferDeployment,
+): string | undefined {
+	return recorded?.deploymentId === deploymentId
+		? undefined
+		: recorded?.deploymentId;
+}
+
 function applyDeployment(
 	journal: OfferJournal,
 	type: string,
@@ -137,7 +146,10 @@ function applyDeployment(
 	const current = journal.deployments.get(digest);
 	if (type === DEPLOYMENT_SETTLED)
 		return withDeployment(journal, digest, {
-			deployment,
+			deployment:
+				otherDeployment(current?.deployment, deployment) === undefined
+					? deployment
+					: { ...deployment, outcome: "terms-not-confirmed" },
 			open: current?.open ?? 0,
 		});
 	if (type === DEPLOYMENT_REQUESTED)
@@ -309,7 +321,7 @@ export async function recordDeploymentRefused(
 export async function recordDeploymentSettled(
 	project: OfferProject,
 	deployment: Required<OfferDeployment>,
-): Promise<void> {
+): Promise<string | undefined> {
 	const current = deploymentOf(
 		await readOfferJournal(project),
 		deployment.offerDigest,
@@ -318,8 +330,12 @@ export async function recordDeploymentSettled(
 		current?.deploymentId === deployment.deploymentId &&
 		current.outcome === deployment.outcome
 	)
-		return;
-	await appendCurrent(project, DEPLOYMENT_SETTLED, deployment);
+		return undefined;
+	const before = await appendCurrent(project, DEPLOYMENT_SETTLED, deployment);
+	return otherDeployment(
+		deploymentOf(before, deployment.offerDigest),
+		deployment,
+	);
 }
 
 export function decisionSummary(decision: OfferDecision) {

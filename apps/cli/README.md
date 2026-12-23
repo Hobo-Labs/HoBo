@@ -146,7 +146,8 @@ deployment, `possible` after a request with no confirmed result, and otherwise
 `no`. Accept a new offer to deploy later changes. The built-in local host does
 not report recipe product ids, so HoBo refuses to run an accepted offer there.
 
-If the broker does not confirm the terms, HoBo stops with
+If the broker does not confirm the terms, or creates a second deployment for
+the offer, HoBo stops with
 `HOBO_UP_OFFER_NOT_HONOURED` and will not send that offer again.
 
 If a response is lost, run `hobo up` again to recover the same deployment.

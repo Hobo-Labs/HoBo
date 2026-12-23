@@ -603,12 +603,6 @@ export function createBrokerAwareUpCommand(
 						...(binding && { offer: binding }),
 					});
 
-					await recordAuthMdDeployment(
-						hoboHome,
-						credential,
-						placed.deploymentId,
-					);
-
 					const claimHint = `hobo claim <account> --broker ${target.uri} --token-file -`;
 					emitProgress(
 						`hobo up: temporary deployment ${placed.primaryUrl} — claim before ${session.expiresAt}`,
@@ -624,13 +618,17 @@ export function createBrokerAwareUpCommand(
 						placed,
 						target.uri,
 						emitProgress,
-						attempt,
 						{
 							claimToken: session.claimToken,
 							claimUrl: session.claimUrl,
 							expiresAt: session.expiresAt,
 							claimHint,
 						},
+					);
+					await recordAuthMdDeployment(
+						hoboHome,
+						credential,
+						placed.deploymentId,
 					);
 					if (unbound) return unbound;
 
@@ -711,14 +709,13 @@ export function createBrokerAwareUpCommand(
 						}),
 				);
 
-				await recordAuthMdDeployment(hoboHome, credential, placed.deploymentId);
 				const unbound = await settleRemoteOffer(
 					offer,
 					placed,
 					target.uri,
 					emitProgress,
-					attempt,
 				);
+				await recordAuthMdDeployment(hoboHome, credential, placed.deploymentId);
 				if (unbound) return unbound;
 
 				return {
@@ -859,13 +856,14 @@ async function recordSettled(
 	deploymentId: string,
 	outcome: "confirmed" | "terms-not-confirmed",
 	emitProgress: (message: string) => void,
-): Promise<void> {
+): Promise<string | undefined> {
 	try {
-		await offer.settled(target, deploymentId, outcome);
+		return await offer.settled(target, deploymentId, outcome);
 	} catch {
 		emitProgress(
 			`hobo up: deployed ${deploymentId}, but its link to offer ${offer.consent.offerDigest} was not saved. Run hobo up again to save it.`,
 		);
+		return undefined;
 	}
 }
 
@@ -874,33 +872,21 @@ async function settleRemoteOffer(
 	placed: RemotePlaceResult,
 	target: string,
 	emitProgress: (message: string) => void,
-	attempt: OfferAttempt | undefined,
 	access: JsonObject = {},
 ) {
 	if (offer === undefined) return undefined;
-	const replaced = attempt?.replaced(placed.deploymentId);
-	if (
-		replaced === undefined &&
+	const honoured =
 		placed.offerDigest === offer.consent.offerDigest &&
 		placed.providerIds?.length === offer.providerIds.length &&
-		offer.providerIds.every((id) => placed.providerIds?.includes(id))
-	) {
-		await recordSettled(
-			offer,
-			target,
-			placed.deploymentId,
-			"confirmed",
-			emitProgress,
-		);
-		return undefined;
-	}
-	await recordSettled(
+		offer.providerIds.every((id) => placed.providerIds?.includes(id));
+	const replaced = await recordSettled(
 		offer,
 		target,
 		placed.deploymentId,
-		"terms-not-confirmed",
+		honoured ? "confirmed" : "terms-not-confirmed",
 		emitProgress,
 	);
+	if (honoured && replaced === undefined) return undefined;
 	return {
 		ok: false,
 		status: "offer_not_honoured",

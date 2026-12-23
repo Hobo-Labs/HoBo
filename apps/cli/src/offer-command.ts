@@ -90,7 +90,7 @@ function unsignedPreview(offer: DeploymentOffer): CommandResult {
 	const { payloadDigest: termsDigest } = signature;
 	const review = {
 		...offerTerms(offer),
-		ownerCommand: `hobo offer ${quoteShellString(offer.recipeId)}`,
+		ownerCommand: `hobo offer ${quoteShellString(offer.recipeId)} --at ${offer.issuedAtMs}`,
 	};
 	return {
 		ok: true,
@@ -163,6 +163,10 @@ function offerTerms(offer: DeploymentOffer) {
 			yard: placement.yardId,
 		})),
 		persistence: offer.persistence,
+		downgrades: offer.degradationNotices.map(({ kind, detail }) => ({
+			kind,
+			detail,
+		})),
 		access: {
 			credentialCustody: offer.credentialCustody,
 			afterClaim: offer.claimSummary.items.map((item) => ({
@@ -194,6 +198,9 @@ function formatOfferTerms(
 				`Destination: ${place.capability} on ${place.providerId} (${place.product}, Yard ${place.yard})`,
 		),
 		`Persistence: ${review.persistence}`,
+		...review.downgrades.map(
+			({ kind, detail }) => `Downgrade: ${detail} (${kind})`,
+		),
 		`Access: ${review.access.credentialCustody} credential custody`,
 		...review.access.afterClaim.map(
 			(access) =>

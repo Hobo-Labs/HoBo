@@ -91,4 +91,26 @@ describe("the CLI's TypeScript loader", () => {
 			expect(run.stdout).toBe("accepted changed\n");
 		},
 	);
+
+	it("rereads a current CommonJS entry module", async () => {
+		const dir = await project({
+			"entry.cjs": "module.exports = 'accepted';\n",
+			"main.ts": [
+				"import { writeFileSync } from 'node:fs';",
+				`import { importCurrentModule } from ${JSON.stringify(new URL("../src/current-module-import.ts", import.meta.url).href)};`,
+				"const entry = new URL('./entry.cjs', import.meta.url).pathname;",
+				"const terms = async () => (await importCurrentModule(entry) as { default: string }).default;",
+				"const before = await terms();",
+				"writeFileSync(entry, \"module.exports = 'changed';\\n\");",
+				"console.log(before, await terms());",
+			].join("\n"),
+		});
+		const run = spawnSync(
+			process.execPath,
+			["--import", typescriptLoaderFile(), join(dir, "main.ts")],
+			{ encoding: "utf8" },
+		);
+		expect(run.stderr).toBe("");
+		expect(run.stdout).toBe("accepted changed\n");
+	});
 });

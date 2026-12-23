@@ -81,7 +81,7 @@ function isInstalled(url: string): boolean {
 	return url.includes("/node_modules/");
 }
 
-function forgetCommonJs(file: string): void {
+export function forgetCommonJs(file: string): void {
 	const { cache } = createRequire(import.meta.url);
 	const pending = [file];
 	for (let next = pending.pop(); next !== undefined; next = pending.pop()) {

@@ -37,7 +37,6 @@ export type ExistingDeployment = "no" | "yes" | "possible";
 export interface OfferAttempt {
 	refused(): Promise<void>;
 	existing(deploymentId: string): ExistingDeployment;
-	replaced(deploymentId: string): string | undefined;
 }
 
 export interface AuthorizedOffer {
@@ -56,7 +55,7 @@ export interface AuthorizedOffer {
 		target: string,
 		deploymentId: string,
 		outcome: "confirmed" | "terms-not-confirmed",
-	): Promise<void>;
+	): Promise<string | undefined>;
 }
 
 export type OfferGate =
@@ -217,8 +216,6 @@ function authorized(
 					if (before.deploymentId === undefined) return "possible";
 					return before.deploymentId === placedId ? "yes" : "no";
 				},
-				replaced: (placedId) =>
-					before?.deploymentId === placedId ? undefined : before?.deploymentId,
 			};
 		},
 		settled: (target, deploymentId, outcome) =>
