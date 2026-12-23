@@ -96,7 +96,8 @@ pass it. It accepts a `hobo-<lease UUID>` runner or a scale-set pod
 (`hobo-trunk-runner-*`, `hobo-runner-*`). `dagger_acceptance=true` adds
 `dagger-native`, which needs a container engine rather than the fleet: it goes
 through RelayRunner and installs mise's tools, the workspace dependencies and
-the checksum-pinned Dagger CLI itself.
+the checksum-pinned Dagger CLI (1.0.0, the version `@hobo/ci-dagger` is tested
+with) itself.
 
 The manual recipe checks the actual self-hosted runner,
 repository, ref and checked-out SHA, then uploads that evidence. Verify that the
