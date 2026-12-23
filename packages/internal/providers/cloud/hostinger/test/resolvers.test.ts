@@ -629,6 +629,100 @@ describe("the MySQL resolver converges a database inside a hosting account", () 
 	});
 });
 
+describe("a listing that cannot establish which resource exists", () => {
+	const databases = resolverFor(HOSTINGER_MYSQL_PRODUCT_ID);
+	const answering = (answer: TransportResponse) => fakeTransport(() => answer);
+
+	it.each<[string, TransportResponse, string]>([
+		[
+			"two databases of one name",
+			json(200, [{ name: "appdb" }, { name: "appdb" }]),
+			"RESOLVER_PROVIDER_REJECTED",
+		],
+		["no list", json(200, { databases: [] }), "RESOLVER_OUTPUT_UNPARSEABLE"],
+		["a broken record", json(200, ["appdb"]), "RESOLVER_OUTPUT_UNPARSEABLE"],
+		[
+			"another page",
+			json(200, { data: [], links: { next: "/2" } }),
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+		],
+		[
+			"a later last page",
+			json(200, { data: [], meta: { current_page: 1, last_page: 2 } }),
+			"RESOLVER_OUTPUT_UNPARSEABLE",
+		],
+		[
+			"a refusal in HTML",
+			{ status: 502, headers: {}, body: "<html>" },
+			"RESOLVER_PROVIDER_REJECTED",
+		],
+		[
+			"a refusal without detail",
+			{ status: 500, headers: {}, body: "" },
+			"RESOLVER_PROVIDER_REJECTED",
+		],
+	])("creates nothing after %s", async (_case, answer, code) => {
+		const fake = answering(answer);
+		expect(
+			await codeOf(async () => {
+				await databases.reconcile(databaseRequest(), fake.transport);
+			}),
+		).toBe(code);
+		expect(fake.mutating()).toHaveLength(0);
+	});
+
+	it("reports a database without a host as not ready", async () => {
+		const fake = answering(json(200, { data: [{ name: "appdb" }] }));
+		const read = await databases.read?.(databaseRequest(), fake.transport);
+		expect(read?.outputs).toMatchObject({
+			ready: false,
+			databaseName: "appdb",
+		});
+		expect(read?.outputs).not.toHaveProperty("endpoint");
+	});
+});
+
+describe("requests a resolver refuses before any call", () => {
+	it("refuses another product's request", async () => {
+		const fake = databaseWorld();
+		expect(
+			await codeOf(async () => {
+				await resolverFor(HOSTINGER_VPS_PRODUCT_ID).reconcile(
+					databaseRequest(),
+					fake.transport,
+				);
+			}),
+		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
+		expect(fake.calls).toHaveLength(0);
+	});
+
+	it("refuses a pinned identity that is not the requested name", async () => {
+		const fake = databaseWorld();
+		const named = databaseRequest();
+		expect(
+			await codeOf(async () => {
+				await resolverFor(HOSTINGER_MYSQL_PRODUCT_ID).delete(
+					{ ...named, ref: { ...named.ref, physicalId: "otherdb" } },
+					fake.transport,
+				);
+			}),
+		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
+		expect(fake.calls).toHaveLength(0);
+	});
+
+	it("creates no database with an empty password", async () => {
+		const fake = databaseWorld();
+		expect(
+			await codeOf(async () => {
+				await resolverFor(HOSTINGER_MYSQL_PRODUCT_ID, {
+					resolveDatabasePassword: async () => "",
+				}).reconcile(databaseRequest(), fake.transport);
+			}),
+		).toBe("RESOLVER_CREDENTIAL_MISSING");
+		expect(fake.mutating()).toHaveLength(0);
+	});
+});
+
 describe("the registry covers exactly the products with a convergent API", () => {
 	it("registers a resolver for every resolved product id", () => {
 		const registry = hostingerResolverRegistry(options());
