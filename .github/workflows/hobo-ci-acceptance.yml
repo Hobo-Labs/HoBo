@@ -116,8 +116,8 @@ jobs:
           cache: true
       - name: Install the Dagger CLI the package pins
         env:
-          DAGGER_VERSION: 1.0.0-beta.21
-          DAGGER_SHA256: c5ac777a5c99089869660943381136e22177b59a46412e310c2fef594760a041
+          DAGGER_VERSION: 1.0.0
+          DAGGER_SHA256: c904337c5b2bb118dfbb56531a36e927bc32310211a13550c2c23bcb2de7db9d
         run: |
           set -euo pipefail
           archive="dagger_v${DAGGER_VERSION}_linux_amd64.tar.gz"
