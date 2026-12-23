@@ -10,33 +10,33 @@
 			"state.config.upstreamStages: a check written by hand",
 			"state.config.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
 			"state.config.originSlots[n].slotId: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
-			"state.currentFreightDigest: a string matching the RegExp ^sha256:.+$",
+			"state.currentBuildDigest: a string matching the RegExp ^sha256:.+$",
 			"ConfigureCdStage.config.upstreamStages: a check written by hand",
 			"ConfigureCdStage.config.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
 			"ConfigureCdStage.config.originSlots[n].slotId: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
 			"ConfigureCdStage.slotConfig.slotId: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
 			"ConfigureCdStage.slotConfig.upstreamStages: a check written by hand",
 			"ConfigureCdStage.previous.slotId: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
-			"ConfigureCdStage.previous.currentFreightDigest: a string matching the RegExp ^sha256:.+$",
+			"ConfigureCdStage.previous.currentBuildDigest: a string matching the RegExp ^sha256:.+$",
 			"ConfigureCdStage.payload.originSlot: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
-			"RequestStagePromotion.payload.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"RequestStagePromotion.payload.buildDigest: a string matching the RegExp ^sha256:.+$",
 			"RequestStagePromotion.payload.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
 			"RequestStagePromotion.payload.originSlot: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
-			"RequestStagePromotion.payload.supersededFreightDigest: a string matching the RegExp ^sha256:.+$",
+			"RequestStagePromotion.payload.supersededBuildDigest: a string matching the RegExp ^sha256:.+$",
 			"TailStageAutoPromotionHoldSet.payload.originSlot: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
-			"TailStageAutoPromotionHoldSet.payload.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"TailStageAutoPromotionHoldSet.payload.buildDigest: a string matching the RegExp ^sha256:.+$",
 			"TailStageAutoPromotionHoldCleared.payload.originSlot: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
-			"TailStagePromotionStarted.payload.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"TailStagePromotionStarted.payload.buildDigest: a string matching the RegExp ^sha256:.+$",
 			"TailStagePromotionStarted.payload.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
 			"TailStagePromotionStarted.payload.originSlot: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$"
 		],
 		"unkept": [
 			"ConfigureCdStage writes state.config.upstreamStages, which has to be a check written by hand: the prover does not read that check, so it is not proved kept",
 			"ConfigureCdStage writes state.config.flowTarget, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$: the prover does not read that check, so it is not proved kept",
-			"ConfigureCdStage writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
-			"RequestStagePromotion writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
-			"CompleteStagePromotion writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
-			"TailStagePromotionStarted writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept"
+			"ConfigureCdStage writes state.currentBuildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"RequestStagePromotion writes state.currentBuildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"CompleteStagePromotion writes state.currentBuildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"TailStagePromotionStarted writes state.currentBuildDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept"
 		],
 		"steps": [
 			{
@@ -45,7 +45,7 @@
 					"CdStageConfigured"
 				],
 				"rules": [
-					"verifiedFreight"
+					"verifiedBuild"
 				],
 				"paths": 48,
 				"verdicts": [
@@ -61,7 +61,7 @@
 					"StageAutoPromotionHoldCleared"
 				],
 				"rules": [
-					"verifiedFreight"
+					"verifiedBuild"
 				],
 				"paths": 49,
 				"verdicts": [
@@ -79,7 +79,7 @@
 					"StagePromotionStarted"
 				],
 				"rules": [
-					"verifiedFreight"
+					"verifiedBuild"
 				],
 				"paths": 127,
 				"verdicts": [
@@ -95,7 +95,7 @@
 					"StagePromotionQueued"
 				],
 				"rules": [
-					"verifiedFreight"
+					"verifiedBuild"
 				],
 				"paths": 337,
 				"verdicts": [
@@ -111,7 +111,7 @@
 					"StagePromotionSuperseded"
 				],
 				"rules": [
-					"verifiedFreight"
+					"verifiedBuild"
 				],
 				"paths": 13,
 				"verdicts": [
@@ -127,7 +127,7 @@
 					"StagePromotionCompleted"
 				],
 				"rules": [
-					"verifiedFreight"
+					"verifiedBuild"
 				],
 				"paths": 2337,
 				"verdicts": [
@@ -145,7 +145,7 @@
 					"StageAutoPromotionHoldSet"
 				],
 				"rules": [
-					"verifiedFreight"
+					"verifiedBuild"
 				],
 				"paths": 49,
 				"verdicts": [
@@ -163,7 +163,7 @@
 					"StageAutoPromotionHoldCleared"
 				],
 				"rules": [
-					"verifiedFreight"
+					"verifiedBuild"
 				],
 				"paths": 49,
 				"verdicts": [
@@ -181,7 +181,7 @@
 					"StagePromotionStarted"
 				],
 				"rules": [
-					"verifiedFreight"
+					"verifiedBuild"
 				],
 				"paths": 127,
 				"verdicts": [

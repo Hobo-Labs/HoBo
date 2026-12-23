@@ -2,11 +2,11 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import {
 	ApproverId,
+	BuildAlias,
+	BuildArtifactRef,
+	BuildDigest,
 	DeliveryRunId,
 	EpochMs,
-	FreightAlias,
-	FreightArtifactRef,
-	FreightDigest,
 	NonEmptyReason,
 	StageId,
 	WarehouseId,
@@ -29,24 +29,21 @@ export const StageManualApprovalRecord = Schema.Struct({
 });
 export type StageManualApprovalRecord = typeof StageManualApprovalRecord.Type;
 
-export class FreightAlreadyRecorded extends Domain.Rejection(
-	"FreightAlreadyRecorded",
+export class BuildAlreadyRecorded extends Domain.Rejection(
+	"BuildAlreadyRecorded",
 	{
-		alias: FreightAlias,
+		alias: BuildAlias,
 	},
 ) {}
 
-export class FreightNotRecorded extends Domain.Rejection(
-	"FreightNotRecorded",
+export class BuildNotRecorded extends Domain.Rejection(
+	"BuildNotRecorded",
 	{},
 ) {}
 
-export class FreightAlreadyYanked extends Domain.Rejection(
-	"FreightAlreadyYanked",
-	{
-		reason: NonEmptyReason,
-	},
-) {}
+export class BuildAlreadyYanked extends Domain.Rejection("BuildAlreadyYanked", {
+	reason: NonEmptyReason,
+}) {}
 
 export class ApprovalExpiryInvalid extends Domain.Rejection(
 	"ApprovalExpiryInvalid",
@@ -56,20 +53,20 @@ export class ApprovalExpiryInvalid extends Domain.Rejection(
 	},
 ) {}
 
-export class FreightRecorded extends Domain.Event("FreightRecorded", {
+export class BuildRecorded extends Domain.Event("BuildRecorded", {
 	warehouseId: WarehouseId,
-	alias: FreightAlias,
-	artifacts: Schema.NonEmptyArray(FreightArtifactRef),
+	alias: BuildAlias,
+	artifacts: Schema.NonEmptyArray(BuildArtifactRef),
 	recordedAtMs: EpochMs,
 }) {}
 
-export class FreightAliasUpdated extends Domain.Event("FreightAliasUpdated", {
-	previousAlias: FreightAlias,
-	alias: FreightAlias,
+export class BuildAliasUpdated extends Domain.Event("BuildAliasUpdated", {
+	previousAlias: BuildAlias,
+	alias: BuildAlias,
 }) {}
 
-export class FreightQualifiedInStage extends Domain.Event(
-	"FreightQualifiedInStage",
+export class BuildQualifiedInStage extends Domain.Event(
+	"BuildQualifiedInStage",
 	{
 		stageId: StageId,
 		deliveryRunId: DeliveryRunId,
@@ -78,8 +75,8 @@ export class FreightQualifiedInStage extends Domain.Event(
 	},
 ) {}
 
-export class FreightManuallyApproved extends Domain.Event(
-	"FreightManuallyApproved",
+export class BuildManuallyApproved extends Domain.Event(
+	"BuildManuallyApproved",
 	{
 		stageId: StageId,
 		approver: ApproverId,
@@ -89,128 +86,128 @@ export class FreightManuallyApproved extends Domain.Event(
 	},
 ) {}
 
-export class FreightYanked extends Domain.Event("FreightYanked", {
+export class BuildYanked extends Domain.Event("BuildYanked", {
 	reason: NonEmptyReason,
 	yankedAtMs: EpochMs,
 }) {}
 
-export class RecordFreight extends Domain.Command(
-	"RecordFreight",
+export class RecordBuild extends Domain.Command(
+	"RecordBuild",
 	{
 		input: {
-			aggregateId: FreightDigest,
+			aggregateId: BuildDigest,
 			warehouseId: WarehouseId,
-			alias: FreightAlias,
-			artifacts: Schema.NonEmptyArray(FreightArtifactRef),
+			alias: BuildAlias,
+			artifacts: Schema.NonEmptyArray(BuildArtifactRef),
 			recordedAtMs: EpochMs,
 		},
-		events: [FreightRecorded],
-		rejects: [FreightAlreadyRecorded],
+		events: [BuildRecorded],
+		rejects: [BuildAlreadyRecorded],
 	},
 	{
 		description:
-			"Record an immutable content-addressed Freight bundle discovered from a Warehouse.",
+			"Record an immutable content-addressed build bundle discovered from a Warehouse.",
 	},
 ) {}
 
-export class SetFreightAlias extends Domain.Command(
-	"SetFreightAlias",
+export class SetBuildAlias extends Domain.Command(
+	"SetBuildAlias",
 	{
-		input: { aggregateId: FreightDigest, alias: FreightAlias },
-		events: [FreightAliasUpdated],
-		rejects: [FreightNotRecorded, FreightAlreadyYanked],
+		input: { aggregateId: BuildDigest, alias: BuildAlias },
+		events: [BuildAliasUpdated],
+		rejects: [BuildNotRecorded, BuildAlreadyYanked],
 	},
 	{
 		description:
-			"Assign or update the human-readable alias for an active Freight bundle.",
+			"Assign or update the human-readable alias for an active build bundle.",
 	},
 ) {}
 
-export class RecordFreightQualification extends Domain.Command(
-	"RecordFreightQualification",
+export class RecordBuildQualification extends Domain.Command(
+	"RecordBuildQualification",
 	{
 		input: {
-			aggregateId: FreightDigest,
+			aggregateId: BuildDigest,
 			stageId: StageId,
 			deliveryRunId: DeliveryRunId,
 			qualifiedAtMs: EpochMs,
 			summary: NonEmptyReason,
 		},
-		events: [FreightQualifiedInStage],
-		rejects: [FreightNotRecorded, FreightAlreadyYanked],
+		events: [BuildQualifiedInStage],
+		rejects: [BuildNotRecorded, BuildAlreadyYanked],
 	},
 	{
 		description:
-			"Record verified qualification of a Freight bundle in a Stage to unlock downstream lineage.",
+			"Record verified qualification of a build bundle in a Stage to unlock downstream lineage.",
 	},
 ) {}
 
-export class ApproveFreightForStage extends Domain.Command(
-	"ApproveFreightForStage",
+export class ApproveBuildForStage extends Domain.Command(
+	"ApproveBuildForStage",
 	{
 		input: {
-			aggregateId: FreightDigest,
+			aggregateId: BuildDigest,
 			stageId: StageId,
 			approver: ApproverId,
 			reason: NonEmptyReason,
 			approvedAtMs: EpochMs,
 			expiresAtMs: EpochMs,
 		},
-		events: [FreightManuallyApproved],
-		rejects: [FreightNotRecorded, FreightAlreadyYanked, ApprovalExpiryInvalid],
+		events: [BuildManuallyApproved],
+		rejects: [BuildNotRecorded, BuildAlreadyYanked, ApprovalExpiryInvalid],
 	},
 	{
 		description:
-			"Grant an expiring manual approval allowing Freight to bypass upstream verification for one Stage.",
+			"Grant an expiring manual approval allowing builds to bypass upstream verification for one Stage.",
 	},
 ) {}
 
-export class YankFreight extends Domain.Command(
-	"YankFreight",
+export class YankBuild extends Domain.Command(
+	"YankBuild",
 	{
 		input: {
-			aggregateId: FreightDigest,
+			aggregateId: BuildDigest,
 			reason: NonEmptyReason,
 			yankedAtMs: EpochMs,
 		},
-		events: [FreightYanked],
-		rejects: [FreightNotRecorded, FreightAlreadyYanked],
+		events: [BuildYanked],
+		rejects: [BuildNotRecorded, BuildAlreadyYanked],
 	},
 	{
-		description: "Mark a Freight bundle unusable for future Stage promotions.",
+		description: "Mark a build bundle unusable for future Stage promotions.",
 	},
 ) {}
 
-export const CdFreightState = Schema.Union([
+export const CdBuildState = Schema.Union([
 	Schema.TaggedStruct("Unrecorded", {}),
 	Schema.TaggedStruct("Active", {
 		warehouseId: WarehouseId,
-		alias: FreightAlias,
-		artifacts: Schema.NonEmptyArray(FreightArtifactRef),
+		alias: BuildAlias,
+		artifacts: Schema.NonEmptyArray(BuildArtifactRef),
 		recordedAtMs: EpochMs,
 		qualifications: Schema.Array(StageQualificationRecord),
 		approvals: Schema.Array(StageManualApprovalRecord),
 	}),
 	Schema.TaggedStruct("Yanked", {
 		warehouseId: WarehouseId,
-		alias: FreightAlias,
+		alias: BuildAlias,
 		reason: NonEmptyReason,
 		yankedAtMs: EpochMs,
 	}),
 ]).pipe(Schema.toTaggedUnion("_tag"));
-export type CdFreightState = typeof CdFreightState.Type;
+export type CdBuildState = typeof CdBuildState.Type;
 
-export class CdFreight extends Domain.Aggregate("CdFreight", {
-	id: FreightDigest,
-	state: CdFreightState,
+export class CdBuild extends Domain.Aggregate("CdBuild", {
+	id: BuildDigest,
+	state: CdBuildState,
 	initial: { _tag: "Unrecorded" },
 	keyOf: (command) => command.aggregateId,
 	commands: [
-		RecordFreight,
-		SetFreightAlias,
-		RecordFreightQualification,
-		ApproveFreightForStage,
-		YankFreight,
+		RecordBuild,
+		SetBuildAlias,
+		RecordBuildQualification,
+		ApproveBuildForStage,
+		YankBuild,
 	],
 
 	transitions: {
@@ -221,14 +218,14 @@ export class CdFreight extends Domain.Aggregate("CdFreight", {
 			before._tag !== "Yanked" &&
 			(after._tag !== "Yanked" ||
 				(before._tag === "Active" &&
-					command._tag === "YankFreight" &&
+					command._tag === "YankBuild" &&
 					after.reason === command.reason)),
 		qualificationHistory: ({ before, after, command }) =>
 			before._tag !== "Active" ||
 			after._tag !== "Active" ||
 			after.qualifications.length ===
 				before.qualifications.length +
-					(command._tag === "RecordFreightQualification" &&
+					(command._tag === "RecordBuildQualification" &&
 					!before.qualifications.some(
 						(entry) =>
 							entry.stageId === command.stageId &&
@@ -238,12 +235,12 @@ export class CdFreight extends Domain.Aggregate("CdFreight", {
 						: 0),
 	},
 	decide: {
-		RecordFreight: (state, cmd) => {
+		RecordBuild: (state, cmd) => {
 			if (state._tag !== "Unrecorded") {
-				return new FreightAlreadyRecorded({ alias: state.alias });
+				return new BuildAlreadyRecorded({ alias: state.alias });
 			}
 			return [
-				new FreightRecorded({
+				new BuildRecorded({
 					warehouseId: cmd.warehouseId,
 					alias: cmd.alias,
 					artifacts: cmd.artifacts,
@@ -251,29 +248,29 @@ export class CdFreight extends Domain.Aggregate("CdFreight", {
 				}),
 			];
 		},
-		SetFreightAlias: (state, cmd) => {
+		SetBuildAlias: (state, cmd) => {
 			if (state._tag === "Unrecorded") {
-				return new FreightNotRecorded({});
+				return new BuildNotRecorded({});
 			}
 			if (state._tag === "Yanked") {
-				return new FreightAlreadyYanked({
+				return new BuildAlreadyYanked({
 					reason: state.reason,
 				});
 			}
 			if (state.alias === cmd.alias) return [];
 			return [
-				new FreightAliasUpdated({
+				new BuildAliasUpdated({
 					previousAlias: state.alias,
 					alias: cmd.alias,
 				}),
 			];
 		},
-		RecordFreightQualification: (state, cmd) => {
+		RecordBuildQualification: (state, cmd) => {
 			if (state._tag === "Unrecorded") {
-				return new FreightNotRecorded({});
+				return new BuildNotRecorded({});
 			}
 			if (state._tag === "Yanked") {
-				return new FreightAlreadyYanked({
+				return new BuildAlreadyYanked({
 					reason: state.reason,
 				});
 			}
@@ -284,7 +281,7 @@ export class CdFreight extends Domain.Aggregate("CdFreight", {
 			);
 			if (alreadyQualified) return [];
 			return [
-				new FreightQualifiedInStage({
+				new BuildQualifiedInStage({
 					stageId: cmd.stageId,
 					deliveryRunId: cmd.deliveryRunId,
 					qualifiedAtMs: cmd.qualifiedAtMs,
@@ -292,12 +289,12 @@ export class CdFreight extends Domain.Aggregate("CdFreight", {
 				}),
 			];
 		},
-		ApproveFreightForStage: (state, cmd) => {
+		ApproveBuildForStage: (state, cmd) => {
 			if (state._tag === "Unrecorded") {
-				return new FreightNotRecorded({});
+				return new BuildNotRecorded({});
 			}
 			if (state._tag === "Yanked") {
-				return new FreightAlreadyYanked({
+				return new BuildAlreadyYanked({
 					reason: state.reason,
 				});
 			}
@@ -308,7 +305,7 @@ export class CdFreight extends Domain.Aggregate("CdFreight", {
 				});
 			}
 			return [
-				new FreightManuallyApproved({
+				new BuildManuallyApproved({
 					stageId: cmd.stageId,
 					approver: cmd.approver,
 					reason: cmd.reason,
@@ -317,17 +314,17 @@ export class CdFreight extends Domain.Aggregate("CdFreight", {
 				}),
 			];
 		},
-		YankFreight: (state, cmd) => {
+		YankBuild: (state, cmd) => {
 			if (state._tag === "Unrecorded") {
-				return new FreightNotRecorded({});
+				return new BuildNotRecorded({});
 			}
 			if (state._tag === "Yanked") {
-				return new FreightAlreadyYanked({
+				return new BuildAlreadyYanked({
 					reason: state.reason,
 				});
 			}
 			return [
-				new FreightYanked({
+				new BuildYanked({
 					reason: cmd.reason,
 					yankedAtMs: cmd.yankedAtMs,
 				}),
@@ -335,7 +332,7 @@ export class CdFreight extends Domain.Aggregate("CdFreight", {
 		},
 	},
 	evolve: {
-		FreightRecorded: (_state, event) => ({
+		BuildRecorded: (_state, event) => ({
 			_tag: "Active" as const,
 			warehouseId: event.warehouseId,
 			alias: event.alias,
@@ -344,14 +341,14 @@ export class CdFreight extends Domain.Aggregate("CdFreight", {
 			qualifications: [],
 			approvals: [],
 		}),
-		FreightAliasUpdated: (state, event) =>
+		BuildAliasUpdated: (state, event) =>
 			state._tag === "Active"
 				? {
 						...state,
 						alias: event.alias,
 					}
 				: state,
-		FreightQualifiedInStage: (state, event) =>
+		BuildQualifiedInStage: (state, event) =>
 			state._tag === "Active"
 				? {
 						...state,
@@ -366,7 +363,7 @@ export class CdFreight extends Domain.Aggregate("CdFreight", {
 						],
 					}
 				: state,
-		FreightManuallyApproved: (state, event) =>
+		BuildManuallyApproved: (state, event) =>
 			state._tag === "Active"
 				? {
 						...state,
@@ -382,7 +379,7 @@ export class CdFreight extends Domain.Aggregate("CdFreight", {
 						],
 					}
 				: state,
-		FreightYanked: (state, event) =>
+		BuildYanked: (state, event) =>
 			state._tag === "Active"
 				? {
 						_tag: "Yanked" as const,
