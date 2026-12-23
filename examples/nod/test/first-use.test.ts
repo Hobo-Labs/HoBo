@@ -32,6 +32,7 @@ describe("Nod pilot first use", () => {
 			completed: 1,
 			abandoned: 2,
 			failed: 1,
+			modelChecks: [],
 			timings: [
 				{
 					deploymentMs: 100,
@@ -44,6 +45,39 @@ describe("Nod pilot first use", () => {
 			zeroTerminalCommands: true,
 			zeroConfigurationEdits: false,
 		});
+	});
+
+	it("reports the last model choice of each attempt apart from the reviewed ones", () => {
+		const plan = {
+			kind: "model-declared",
+			choice: "plan",
+			elapsedMs: 900,
+		} as const;
+		const none = {
+			kind: "model-declared",
+			choice: "none",
+			elapsedMs: 1500,
+		} as const;
+		expect(
+			summarizeFirstUse(
+				true,
+				[
+					[plan, none],
+					[plan, ...complete],
+				],
+				actions,
+			),
+		).toMatchObject({
+			attempts: 1,
+			completed: 1,
+			modelChecks: [
+				{ choice: "none", elapsedMs: 1500 },
+				{ choice: "plan", elapsedMs: 900 },
+			],
+		});
+		const account = { ...plan, account: "fixture" };
+		for (const attempt of [[account], [none, plan], [review, plan]])
+			expect(() => summarizeFirstUse(true, [attempt], actions)).toThrow();
 	});
 
 	it("omits opt-outs and rejects unexpected fields or order", () => {
