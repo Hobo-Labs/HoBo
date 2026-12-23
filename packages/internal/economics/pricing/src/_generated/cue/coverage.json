@@ -1,6 +1,6 @@
 {
-  "supported": 33,
-  "total": 85,
+  "supported": 36,
+  "total": 88,
   "definitions": [
     {
       "name": "Decimal",
@@ -2515,6 +2515,24 @@
           "via": "#UsageCharge"
         }
       ]
+    },
+    {
+      "name": "Amount",
+      "file": "placement_usage.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "ResourceUsage",
+      "file": "placement_usage.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "PlacementUsage",
+      "file": "placement_usage.cue",
+      "line": 13,
+      "supported": true
     }
   ]
 }
