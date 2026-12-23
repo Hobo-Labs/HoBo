@@ -274,7 +274,8 @@ async function main() {
 		await rm(scratch, { recursive: true, force: true });
 		forgetScratch();
 	}
-	console.log("Local assets verified. Use hobo up to deploy.");
+	console.log("Local assets verified.");
+	if (!process.connected) console.log("Use hobo up to deploy.");
 	console.log(
 		`Owner sign-in entry: HOBO_${projectId.slice(0, 16).toUpperCase()}_NOD_AUTH_TOKEN`,
 	);

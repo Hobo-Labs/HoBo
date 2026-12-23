@@ -147,8 +147,15 @@ operating system would conflict. It opens no port and does not install the
    `choose_secret_store` with family `cd`. Sign in through your private
    owner channel. The store holds the sign-in token, database password
    and encryption key for this project.
-3. Run these commands from `examples/nod`. Use the same HoBo home and
-   project directory for every command.
+3. Run `hobo serve control` from `examples/nod`, open the sign-in link it
+   prints and choose **Install Nod**. The page says what the install does,
+   shows each step and offers **Open my Nod** when it answers. Keep the command
+   running until then. You can reload the page. If the command stops, run it
+   again, open the new link and continue the same install. Then go to step 4.
+
+   To install from the terminal instead, run these commands from
+   `examples/nod`. Use the same HoBo home and project directory for every
+   command.
 
    ```sh
    export HOBO_HOME="${HOBO_HOME:-$HOME/.hobo}"
