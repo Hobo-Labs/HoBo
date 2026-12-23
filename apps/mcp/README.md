@@ -124,6 +124,9 @@ grant rotation. Use the same clock for all participating servers. This shares
 only the in-process limits. Cursors and audit windows stay private to each
 server. Use a gateway limit for deployments with multiple processes.
 
+`pnpm --filter @hobo/mcp bench:gateway-load` replays seeded load against these
+limits. See [size agent capacity](../../docs/ci/agent-capacity.md#mcp-gateway-runs).
+
 Disable a profile by revoking its session or version. A revoked grant cannot
 release an in-flight result. Do not fall back to the local operator.
 
