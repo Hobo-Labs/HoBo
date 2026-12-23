@@ -27,6 +27,7 @@ const histories = fc.record({
 	observation: fc.constantFrom("2026-10-01T00:00:00Z", "2026-11-02T03:04:05Z"),
 	expiry: fc.constantFrom("2026-12-01T00:00:00Z", "2027-01-02T03:04:05Z"),
 	allowance: fc.boolean(),
+	terms: fc.constantFrom("none", "priced", "no window", "not yet effective"),
 });
 
 const visibility = fc.record({
@@ -137,17 +138,19 @@ const base: History = {
 	observation: "2026-10-01T00:00:00Z",
 	expiry: "2026-12-01T00:00:00Z",
 	allowance: false,
+	terms: "none",
 };
 const law = "fleet-occupancy-evidence";
 oracleProperty({
 	id: law,
+	work: { ratio: 1 },
 	owns: [
 		"src/runner-routing/offers.ts#runnerProvidersFromAccount",
 		"src/runner-routing/offers.ts#hoboFromFleet",
 	],
 	law: {
 		statement:
-			"A box uses observed fleet slots, capped by its offer, and is healthy only when the fleet and circuit breaker are healthy. Held payer leases cannot be hidden by an optimistic fleet snapshot; non-box occupancy counts held leases, not completed work. Projected offers retain their binding, label, budget, evidence and available allowance.",
+			"A box uses observed fleet slots, capped by its offer, and is healthy only when the fleet and circuit breaker are healthy. Held payer leases cannot be hidden by an optimistic fleet snapshot; non-box occupancy counts held leases, not completed work. Projected offers retain their binding, label, budget, evidence and available allowance. Commercial terms replace the configured rate and credits for the requested pricing window, and an offer they cannot price is left out.",
 		authority:
 			"packages/internal/providers/ci/runner-catalog/test/runner-routing-offers.test.ts, fleet capacity and payer lease occupancy; apps/site/src/pages/ci/fleet-balancing.md, placement eligibility",
 		limits:
@@ -184,10 +187,20 @@ oracleProperty({
 				enters: ["external leases"],
 				build: () => ({ ...base, isolated: false }),
 			},
+			...(["priced", "no window", "not yet effective"] as const).map(
+				(terms) => ({
+					name: `commercial terms: ${terms}`,
+					enters: ["external leases" as const],
+					build: () => ({ ...base, isolated: false, allowance: true, terms }),
+				}),
+			),
 		],
 	},
 	model(h) {
+		if (h.terms === "no window" || h.terms === "not yet effective") return null;
+		const credits = h.allowance ? (h.terms === "priced" ? "0.5" : "1") : null;
 		return {
+			rate: h.terms === "priced" ? "0.000007" : "0.000000",
 			activeJobs: h.isolated ? Math.max(0, h.total - h.free, h.held) : h.held,
 			concurrency: h.isolated ? Math.min(h.ceiling, h.total) : h.ceiling,
 			healthy: !h.breaker && (!h.isolated || h.healthy > 0),
@@ -201,8 +214,8 @@ oracleProperty({
 			observedAt: h.observation,
 			validUntil: h.expiry,
 			budget: 123,
-			allowance: h.allowance ? "1" : null,
-			remaining: h.allowance ? "1" : null,
+			allowance: credits,
+			remaining: credits,
 		};
 	},
 	reached(h) {
@@ -230,6 +243,22 @@ oracleProperty({
 			freeMinutes: h.allowance ? 1 : 0,
 			enabled: true,
 			bridgeAcknowledged: true,
+			...(h.terms !== "none" && {
+				commercialTerms: {
+					rates: [
+						{
+							effectiveFrom:
+								h.terms === "not yet effective" ? h.expiry : h.observation,
+							priceMicrosPerMinute: 7,
+						},
+					],
+					externalUsage: {
+						freeMinutes: 0.5,
+						periodStart: h.observation,
+						periodEnd: h.expiry,
+					},
+				},
+			}),
 		});
 		const account = create(AccountSchema, { id: "account", offers: [offer] });
 		const leases = [
@@ -244,31 +273,40 @@ oracleProperty({
 			}),
 		);
 		try {
-			const member = runnerProvidersFromAccount(account, leases, {
+			const members = runnerProvidersFromAccount(account, leases, {
 				catalog: oracleCatalog,
 				poolLabel: "custom-hobo",
 				unhealthyOfferIds: h.breaker ? new Set(["member"]) : new Set(),
+				...(h.terms !== "no window" && {
+					pricingWindow: { at: h.observation, minutes: 1 },
+				}),
 				hoboCapacity: create(FleetCapacitySchema, {
 					totalSlots: h.total,
 					freeSlots: h.free,
 					healthy: h.healthy,
 				}),
-			})[0];
+			});
+			const [member] = members;
+			if (members.length > 0 && !member)
+				throw new Error("missing projected offer");
 			observe(
 				"occupancy",
-				member && {
-					activeJobs: member.activeJobs,
-					concurrency: member.concurrency,
-					healthy: member.healthy,
-					binding: member.model.binding,
-					label: member.model.runsOn,
-					source: member.model.evidence.source,
-					observedAt: member.model.evidence.observedAt,
-					validUntil: member.model.evidence.validUntil,
-					budget: member.payerBudgetMicros,
-					allowance: member.model.monthlyFreeMinutes ?? null,
-					remaining: member.commercial.allowanceRemainingMinutes ?? null,
-				},
+				member
+					? {
+							rate: member.model.usdPerMinute,
+							activeJobs: member.activeJobs,
+							concurrency: member.concurrency,
+							healthy: member.healthy,
+							binding: member.model.binding,
+							label: member.model.runsOn,
+							source: member.model.evidence.source,
+							observedAt: member.model.evidence.observedAt,
+							validUntil: member.model.evidence.validUntil,
+							budget: member.payerBudgetMicros,
+							allowance: member.model.monthlyFreeMinutes ?? null,
+							remaining: member.commercial.allowanceRemainingMinutes ?? null,
+						}
+					: null,
 			);
 		} catch (error) {
 			observe("occupancy", {

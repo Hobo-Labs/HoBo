@@ -137,6 +137,12 @@ The SDK reference documents the allowed actions, five-minute expiry,
 spending cap in millionths and audit lookup. Use `inspect` with the original
 operation ID after any interrupted delivery.
 
+A result of `failed`, `unknown`, `denied`, `refused` or `unavailable` exits
+with an error. For `unknown`, the executor named in the plan can send the same
+`execute` request again. It only checks the deployment and never repeats the
+change. If a later operation has started, the result stays `unknown`. Use
+`diagnose` instead of trying again.
+
 The TypeScript command handler shares the SDK’s generated Protobuf and CUE
 parser. `test/operations.test.ts` replays one decision through the SDK,
 CLI, MCP, console and API. It checks concurrent delivery and refusal paths
@@ -1421,7 +1427,7 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 |---------|----------------|---------|
 | local component host | bindle entrypoint as `(Request) => Response` | `@hobo/runtime-local` + `packages/internal/providers/bindles/hono` |
 | wasm host | bundles `src/<name>.ts` to wasi:http in Wasmtime sandboxes | `@hobo/runtime-wasm` |
-| oci host | WASM packed as OCI, scheduled on Kubernetes through kubectl | `@hobo/runtime-oci` |
+| oci host | container images on Kubernetes through kubectl; it can't run private components yet | `@hobo/runtime-oci` |
 | cloud-native host | local mock and the explicitly registered Cloudflare remote handler | `@hobo/runtime-cloud-native` |
 | mesh env | `x-hobo-env-*` when a Camp injects configuration | Camp mesh |
 
