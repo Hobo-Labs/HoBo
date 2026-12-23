@@ -69,7 +69,8 @@ export function digestRef(seed: string): string {
 	return stableDigest({ seed });
 }
 
-export type ProviderTerms = Readonly<WireFields<ProviderTermsWire>>;
+export interface ProviderTerms
+	extends Readonly<WireFields<ProviderTermsWire>> {}
 
 export function parseProviderTerms(
 	value: JsonValue | undefined,

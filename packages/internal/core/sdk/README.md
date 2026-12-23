@@ -150,7 +150,9 @@ process bounds and untrusted artifact bytes before effects.
 Operator commands run as authenticated actors against the supplied event-store.
 Waiver and runbook projections replay durable events; the event stream is their
 read store. Completed runbooks also write snapshots, while recovery checks the
-event history and observed action postconditions before repeating work. Chaos
+event history and observed action postconditions before repeating work. `executeRunbook`
+folds its stream into one history (trigger, conditions, started and completed
+steps) and resumes from it. Chaos
 replay reads its recorded terminal result without injecting another fault.
 Existing wrapped engine types remain
 owned by their engine packages. The package opts into Protobuf generation with
