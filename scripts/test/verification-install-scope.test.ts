@@ -396,10 +396,23 @@ test("installs only the live data engines and their dependencies for the data-li
 		"@hobo/data-mongodb",
 		"@hobo/trails",
 		"@hobo/economics-broker",
+		"@hobo/ci-core",
 	])
 		assert.ok(selected.has(name), name);
 	for (const name of ["@hobo/site", "@hobo/cli"])
 		assert.ok(!selected.has(name), name);
+});
+
+test("installs only the Redis-protocol packages and their dependencies for the kv-live lane", () => {
+	const dirs = verificationInstallDirs(
+		{ planned: ["kv-live"] },
+		"HEAD",
+		"pull_request",
+	);
+	assert.ok(dirs);
+	assert.ok(dirs.includes("./packages/internal/data/kv"));
+	assert.ok(dirs.includes("./packages/internal/providers/data/upstash"));
+	assert.ok(!dirs.includes("./apps/cli"));
 });
 
 test("plans a validation group's install from its own workspace shards", () => {
