@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { z } from "zod";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { readMergeHeads } from "../lib/staged-merge-files.mts";
 import {
@@ -8,6 +9,25 @@ import {
 } from "../lib/workspace-packages.mts";
 
 const config = "pnpm-workspace.yaml";
+
+const DEPENDENCY_FIELDS = new Set([
+	"dependencies",
+	"devDependencies",
+	"optionalDependencies",
+	"peerDependencies",
+]);
+
+const MANIFEST_SCHEMA = z.record(z.string(), z.unknown());
+
+function withoutDependencyPins(
+	manifest: z.infer<typeof MANIFEST_SCHEMA>,
+): string {
+	return JSON.stringify(
+		Object.fromEntries(
+			Object.entries(manifest).filter(([key]) => !DEPENDENCY_FIELDS.has(key)),
+		),
+	);
+}
 
 export function checkPrScope(
 	staged: boolean,
@@ -21,6 +41,34 @@ export function checkPrScope(
 			maxBuffer: GIT_OUTPUT_MAX_BUFFER,
 			stdio: "pipe",
 		});
+	}
+
+	const pinOnly = new Map<string, boolean>();
+	function isDependencyPinOnly(from: string, path: string): boolean {
+		if (path !== "package.json" && !path.endsWith("/package.json"))
+			return false;
+		const key = `${from}\0${path}`;
+		const cached = pinOnly.get(key);
+		if (cached !== undefined) return cached;
+		let exempt = false;
+		try {
+			const before = withoutDependencyPins(
+				MANIFEST_SCHEMA.parse(JSON.parse(git("show", `${from}:${path}`))),
+			);
+			const after = withoutDependencyPins(
+				MANIFEST_SCHEMA.parse(
+					JSON.parse(git("show", staged ? `:${path}` : `HEAD:${path}`)),
+				),
+			);
+			exempt = before === after;
+		} catch {
+			exempt = false;
+		}
+		pinOnly.set(key, exempt);
+		return exempt;
+	}
+	function scopePaths(from: string, paths: readonly string[]) {
+		return paths.filter((path) => !isDependencyPinOnly(from, path));
 	}
 
 	const parents = staged ? readMergeHeads(cwd) : [];
@@ -297,7 +345,10 @@ export function checkPrScope(
 			: [[], resolution];
 	for (const diff of diffs) {
 		const { scope, from } = diff;
-		const paths = scope === "Staged" ? unresolved : diff.paths;
+		const paths = scopePaths(
+			from,
+			scope === "Staged" ? unresolved : diff.paths,
+		);
 		if (paths.length < 2) continue;
 		const packages = packagesOf(from, paths);
 		if (packages.size > 1 && scope === "PR" && base !== undefined) {
@@ -312,13 +363,16 @@ export function checkPrScope(
 					layers.push({ tip: incoming, from: "HEAD", paths: shared });
 				for (const path of rest) layers[0]?.paths.add(path);
 			} else for (const path of unresolved) layers[0]?.paths.add(path);
-			const changedByPr = new Set(diff.paths);
+			const changedByPr = new Set(scopePaths(from, diff.paths));
 			const mixed = layers
 				.map((layer) => ({
 					tip: layer.tip,
 					packages: packagesOf(
 						from,
-						[...layer.paths].filter((path) => changedByPr.has(path)),
+						scopePaths(
+							from,
+							[...layer.paths].filter((path) => changedByPr.has(path)),
+						),
 					),
 				}))
 				.find((layer) => layer.packages.size > 1);
