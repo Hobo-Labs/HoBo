@@ -50,13 +50,13 @@ export function tenantScopedAppId(
 	return [tenant, ...scoped].join(APP_ID_SEPARATOR);
 }
 
-const KUBERNETES_APP_ID = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/u;
+const KUBERNETES_APP_ID = /^[a-z](?:[a-z0-9-]{0,56}[a-z0-9])?$/u;
 
 function appIdFor(mode: DaprDeployMode, appId: string): string {
 	if (mode === "kubernetes" && !KUBERNETES_APP_ID.test(appId))
 		throw new MessagingParseError(
 			"appId",
-			"at most 58 lowercase letters, digits and hyphens on Kubernetes",
+			"at most 58 lowercase letters, digits and hyphens, starting with a letter, on Kubernetes",
 			appId,
 		);
 	return appId;

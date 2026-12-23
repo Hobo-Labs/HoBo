@@ -100,9 +100,14 @@ granted for another key. Appended events are copied. The package runs the shared
 list it in `scopes`, and a sidecar with another id does not load them. Any
 character other than a letter, a digit or a single inner `-` is escaped, so
 `acme.com` becomes `acme_2e_com`. On Kubernetes, Dapr names a Service
-`<app-id>-dapr`, so `mode: "kubernetes"` refuses an id that is not at most 58
-lowercase letters, digits and hyphens. Earlier versions joined the parts with
-dots, which `daprd` refuses.
+`<app-id>-dapr`, so `mode: "kubernetes"` refuses an id that does not start with a
+letter or is not at most 58 lowercase letters, digits and hyphens. Earlier
+versions joined the parts with dots, which `daprd` refuses.
+
+A name that already has the form `tenant--camp--app` for this tenant is kept.
+Its parts are escaped only where they are not escaped yet, so `acme--prod--a.b`
+and `acme--prod--a_2e_b` are the same id. Pass the bare app name to have an
+underscore in it escaped.
 
 A generated Kafka component carries `fromBinding:` references. `daprd` does not
 resolve them; replace them before you load the component.

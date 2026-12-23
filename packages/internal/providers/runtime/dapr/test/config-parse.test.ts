@@ -123,6 +123,7 @@ describe("tenantScopedAppId", () => {
 			{ appId: "a".repeat(45) },
 			{ tenantId: "acme.com" },
 			{ tenantId: "Acme" },
+			{ tenantId: "3m" },
 		])
 			expect(() => parse(overrides)).toThrow(/Kubernetes/u);
 	});
