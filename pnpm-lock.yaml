@@ -357,11 +357,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/internal/ui/connect
       undici:
-        specifier: 7.29.0
-        version: 7.29.0
+        specifier: 7.30.5
+        version: 7.30.5
       zod:
-        specifier: 4.3.6
-        version: 4.3.6
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@hobo/bindles':
         specifier: workspace:*
@@ -25311,7 +25311,7 @@ snapshots:
       tar-stream: 3.1.7
       undici: 7.30.5
       xdg-app-paths: 5.1.0
-      zod: 4.1.11
+      zod: 4.6.7
     transitivePeerDependencies:
       - bare-abort-controller
       - react-native-b4a
@@ -29961,7 +29961,7 @@ snapshots:
       async-retry: 1.3.3
       debug: 4.4.3(supports-color@10.2.2)
       ws: 8.23.2
-      zod: 4.1.11
+      zod: 4.6.7
     transitivePeerDependencies:
       - bare-abort-controller
       - bufferutil
