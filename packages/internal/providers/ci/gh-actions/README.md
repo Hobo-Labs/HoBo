@@ -2582,6 +2582,11 @@ and on 404 verify the host mounted /mcp. A timeout is inconclusive.
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
 
+Tests that start git import
+[`isolated-git-environment`](../../../../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed.
+
 `@hobo/ci-gh-actions/bootstrap` exports the pinned runner version and digests,
 and `@hobo/ci-gh-actions/webhook-signature` exports `signWebhookBody` and
 `verifyWebhookSignature`, so other packages and the root tests import them by
