@@ -1,7 +1,15 @@
 import type { HttpTransport, JsonObject } from "@hobo/core";
 import type { GitRepositoryRecord } from "../_generated/gitops_pb.js";
 import { GitopsError } from "../errors.js";
-import { encodePath, hostFailure, ok, parseJson, pick, send } from "../http.js";
+import {
+	encodePath,
+	hostFailure,
+	objectsIn,
+	ok,
+	parseJson,
+	pick,
+	send,
+} from "../http.js";
 import { isJsonNumber } from "../json.js";
 import type {
 	GitHostClient,
@@ -150,6 +158,25 @@ export function createBitbucketClient(
 				parseJson(response, "get pull request"),
 				"get pull request",
 			);
+		},
+		async findPullRequest(headBranch) {
+			const query = new URLSearchParams({
+				q: `source.branch.name = "${headBranch}" AND source.repository.full_name = "${repo.repository}" AND destination.branch.name = "${repo.branch}"`,
+				sort: "-created_on",
+			});
+			for (const state of ["OPEN", "MERGED", "DECLINED", "SUPERSEDED"])
+				query.append("state", state);
+			const response = await send(http, {
+				method: "GET",
+				url: `${base}/pullrequests?${query}`,
+				headers: await auth(),
+			});
+			if (!ok(response)) throw hostFailure(response, "find pull request");
+			const [found] = objectsIn(
+				parseJson(response, "find pull request").values,
+				"find pull request",
+			);
+			return found && bitbucketPrInfo(found, "find pull request");
 		},
 		async mergePullRequest({ prId, method = "merge", commitTitle }) {
 			const strategy =

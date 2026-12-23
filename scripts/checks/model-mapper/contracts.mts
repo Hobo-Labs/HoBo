@@ -6,7 +6,6 @@ import type {
 	EpochMs as RelayTime,
 	RetryAttempt,
 } from "@hobo/ci-gh-actions/domain";
-import type { EpochMs, SoakMs } from "@hobo/iac-alchemy/domain/cd";
 import type {
 	HostedRunnerProvider,
 	RunnerStepKey,
@@ -27,7 +26,6 @@ type Same<A, B> = [A, B, keyof A, keyof B] extends [B, A, keyof B, keyof A]
 type Assert<T extends true> = T;
 export type DomainContracts = [
 	Assert<Same<RetryAttempt, 1 | 2>>,
-	Assert<SoakMs extends EpochMs ? false : true>,
 	Assert<RelayTime extends BackoffMs ? false : true>,
 	Assert<NonNegativeCount extends BackoffMs ? false : true>,
 	Assert<Same<ResourceScope, Payload<WireScope>>>,

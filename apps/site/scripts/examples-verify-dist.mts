@@ -330,9 +330,10 @@ async function verifyNodPreview(browser: Browser) {
 	check(
 		"nod: routes to free models with nothing set up",
 		(await routes()) === JSON.stringify(defaultRoutes) &&
-			(await verdict("kilo")) === "Primary" &&
-			(await verdict("browser")) === "Standby" &&
-			(await verdict("openrouter")) === "Standby" &&
+			(await verdict("kilo")) === "Ready" &&
+			(await verdict("browser")) === "Ready" &&
+			(await verdict("openrouter")) === "Ready" &&
+			(await story.locator("[data-inference][data-quoted]").count()) === 3 &&
 			(await verdict("vercel")) === "Add key",
 	);
 	check(
@@ -342,28 +343,43 @@ async function verifyNodPreview(browser: Browser) {
 	);
 	await page.evaluate(() => {
 		const controls: NodTestWindow = window;
-		controls.reportNodAnswer?.({ answered: "browser", failed: ["kilo"] });
+		controls.reportNodAnswer?.({
+			answered: "browser",
+			answers: { browser: 1, openrouter: 2 },
+			busy: ["kilo"],
+		});
 	});
 	check(
-		"nod: the map shows which model answered",
-		(await verdict("browser")) === "Answered" &&
+		"nod: the map shows how chats spread across the models",
+		(await verdict("browser")) === "1 chat" &&
+			(await verdict("openrouter")) === "2 chats" &&
 			(await verdict("kilo")) === "Busy" &&
-			(await story.locator("[data-inference-path][data-traced]").count()) === 1,
+			(await story.locator("[data-inference-path][data-traced]").count()) ===
+				1 &&
+			(await story.locator("[data-inference]").evaluateAll((targets) =>
+				targets.every((target) => {
+					const name = target.querySelector("div")?.getBoundingClientRect();
+					const verdict = target
+						.querySelector("[data-verdict]")
+						?.getBoundingClientRect();
+					return !!name && !!verdict && name.right <= verdict.left;
+				}),
+			)),
 	);
 	await verifySignIn(page, target("openrouter"));
 	check(
 		"nod: signing in sends OpenRouter chats with the visitor's own key",
 		(await routes()) ===
 			JSON.stringify([
+				defaultRoutes[0],
 				{
 					tag: "openrouter",
 					model: "nvidia/nemotron-3-ultra-550b-a55b:free",
 					key: "sk-or-example",
 					free: true,
 				},
-				defaultRoutes[0],
 				defaultRoutes[2],
-			]) && (await verdict("openrouter")) === "Primary",
+			]),
 	);
 	await target("openrouter").click();
 	await page.locator("#provider-secret").fill("");
@@ -419,10 +435,12 @@ async function verifyNodPreview(browser: Browser) {
 	await page.locator("[data-harness=pi]").click();
 	await save.click();
 	check(
-		"nod: a running Nod starts with the chosen provider and harness",
-		(await verdict("anthropic")) === "Primary" &&
+		"nod: a provider with a key joins the targets that were ready",
+		(await verdict("anthropic")) === "Ready" &&
+			(await story.locator("[data-inference][data-quoted]").count()) === 4 &&
 			(await routes()) ===
 				JSON.stringify([
+					...defaultRoutes.slice(0, 2),
 					{
 						tag: "anthropic",
 						model: "claude-haiku-5-5",
@@ -430,7 +448,7 @@ async function verifyNodPreview(browser: Browser) {
 						free: false,
 						harness: "pi",
 					},
-					...defaultRoutes,
+					...defaultRoutes.slice(2),
 				]),
 	);
 	await story.locator("[data-node=ai]").click();
@@ -528,7 +546,7 @@ async function verifyOwnModels(browser: Browser) {
 	check(
 		"nod: a free custom server still answers when only free models are allowed",
 		(await target("openai").locator("[data-verdict]").textContent()) ===
-			"Primary",
+			"Ready",
 	);
 	await page.close();
 }

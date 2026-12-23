@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import ts from "typescript";
 
-const inputs = new Set(["StationFleet", "CdStage", "GhRelayRouter"]);
+const inputs = new Set(["StationFleet", "GhRelayRouter"]);
 function localSources(source: URL) {
 	const files = new Set([fileURLToPath(source)]);
 	for (const file of files) {
