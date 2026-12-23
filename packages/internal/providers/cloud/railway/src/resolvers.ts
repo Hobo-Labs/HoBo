@@ -4,6 +4,8 @@ import {
 	canonicalJson,
 	createResolverRegistry,
 	type DurableEventStore,
+	type EventEnvelope,
+	type EventInput,
 	guardTransport,
 	type HttpTransport,
 	type PrincipalRef,
@@ -51,6 +53,13 @@ export interface RailwayResolverOptions extends ResolverTelemetryOptions {
 		readonly nowMs: () => number;
 	};
 }
+
+const DEPLOYMENT_LOCATED = "railway.DeploymentLocated";
+
+type DeploymentLocatedEvent = EventInput & {
+	readonly type: typeof DEPLOYMENT_LOCATED;
+	readonly data: JsonValue;
+};
 
 const PROJECT_TOKEN =
 	"query hoboProjectToken { projectToken { projectId environmentId } }";
@@ -533,41 +542,46 @@ export function createRailwayResolvers(
 		context: ReturnType<typeof creation>,
 	): Promise<RailwayDeploymentIdentity | undefined> {
 		let identity: RailwayDeploymentIdentity | undefined;
-		for await (const event of context.config.store.read(context.streamId)) {
-			if (
-				event.tenant !== context.config.tenantId ||
-				event.streamId !== context.streamId ||
-				event.seq !== 1 ||
-				identity
-			)
-				reject(
-					"Railway deployment identity history is foreign or not immutable",
-				);
-			const found = fromJson(
-				RailwayDeploymentIdentitySchema,
-				JSON.parse(JSON.stringify(event.data)),
-			);
-			for (const field of [
-				"tenantId",
-				"projectId",
-				"environmentId",
-				"serviceId",
-				"logicalId",
-				"operationId",
-				"commitSha",
-			] as const)
-				if (found[field] !== context.identity[field])
-					reject("Railway deployment identity was reused with another request");
-			if (
-				found.requestDigest !== context.requestDigest ||
-				!Number.isSafeInteger(found.recordedAtMs) ||
-				found.recordedAtMs < 0
-			)
-				reject("Railway deployment identity digest or timestamp is invalid");
-			identifier(found.deploymentId, "stored native deployment id");
-			identity = found;
-		}
+		for await (const event of context.config.store.read(context.streamId))
+			identity = foldDeploymentIdentity(identity, event, context);
 		return identity;
+	}
+	function foldDeploymentIdentity(
+		identity: RailwayDeploymentIdentity | undefined,
+		event: EventEnvelope,
+		context: ReturnType<typeof creation>,
+	): RailwayDeploymentIdentity {
+		if (
+			event.type !== DEPLOYMENT_LOCATED ||
+			event.tenant !== context.config.tenantId ||
+			event.streamId !== context.streamId ||
+			event.seq !== 1 ||
+			identity
+		)
+			reject("Railway deployment identity history is foreign or not immutable");
+		const found = fromJson(
+			RailwayDeploymentIdentitySchema,
+			JSON.parse(JSON.stringify(event.data)),
+		);
+		for (const field of [
+			"tenantId",
+			"projectId",
+			"environmentId",
+			"serviceId",
+			"logicalId",
+			"operationId",
+			"commitSha",
+		] as const)
+			if (found[field] !== context.identity[field])
+				reject("Railway deployment identity was reused with another request");
+		if (
+			found.requestDigest !== context.requestDigest ||
+			!Number.isSafeInteger(found.recordedAtMs) ||
+			found.recordedAtMs < 0
+		)
+			reject("Railway deployment identity digest or timestamp is invalid");
+		identifier(found.deploymentId, "stored native deployment id");
+		return found;
 	}
 	function pinned(
 		target: ReturnType<typeof deployment>,
@@ -641,6 +655,10 @@ export function createRailwayResolvers(
 						requestDigest: context.requestDigest,
 						recordedAtMs,
 					});
+					const located: DeploymentLocatedEvent = {
+						type: DEPLOYMENT_LOCATED,
+						data: toJson(RailwayDeploymentIdentitySchema, identity),
+					};
 					await context.config.store.commit({
 						streamId: context.streamId,
 						append: {
@@ -649,12 +667,7 @@ export function createRailwayResolvers(
 							actor: context.config.actor,
 							fenceToken: context.config.fenceToken,
 						},
-						events: [
-							{
-								type: "railway.DeploymentLocated",
-								data: toJson(RailwayDeploymentIdentitySchema, identity),
-							},
-						],
+						events: [located],
 					});
 					await journal.acknowledge(context.mutationId, context.requestDigest);
 					return { ...accepted, action: "create" };
