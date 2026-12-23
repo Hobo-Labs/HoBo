@@ -232,8 +232,13 @@ function openRehearsal(root: string) {
 
 	function decide(next: Decision) {
 		decision = next;
-		note("decision", next.action === "hold" ? next.reason : next.action);
+		note("decision", describeDecision());
 		return next;
+	}
+
+	function describeDecision() {
+		if (!decision) return "undecided";
+		return decision.action === "hold" ? decision.reason : decision.action;
 	}
 
 	async function transfer(
@@ -405,6 +410,7 @@ function openRehearsal(root: string) {
 		setOperatorAccess,
 		inventory,
 		summarize,
+		describeDecision,
 		contents: () => checksum(root),
 		loseDestinationRecord() {
 			if (!destination) return;
@@ -421,8 +427,8 @@ type Rehearsal = ReturnType<typeof openRehearsal>;
 const cases = {
 	"failed-readiness": {
 		failure: "readiness",
-		expected: "source-kept",
-		finish: async () => "source-kept",
+		expected: "review-source-return",
+		finish: async (rehearsal) => rehearsal.describeDecision(),
 	},
 	"failed-after-write": {
 		failure: "after-write",
@@ -451,10 +457,11 @@ const cases = {
 	},
 	"unknown-state": {
 		failure: "after-write",
-		expected: "held unchanged",
-		finish(rehearsal) {
+		expected: "held unchanged, writer-or-snapshot-state-unverified",
+		async finish(rehearsal) {
 			rehearsal.loseDestinationRecord();
-			return holdUnchanged(rehearsal);
+			const held = await holdUnchanged(rehearsal);
+			return `${held}, ${rehearsal.describeDecision()}`;
 		},
 	},
 } satisfies Record<
@@ -493,7 +500,7 @@ async function rehearseCase(name: keyof typeof cases, root: string) {
 	);
 	await rehearsal.runSchedules();
 	const summary = await rehearsal.summarize();
-	const held = expected === "held unchanged";
+	const held = name === "unknown-state";
 	return {
 		case: name,
 		passed:

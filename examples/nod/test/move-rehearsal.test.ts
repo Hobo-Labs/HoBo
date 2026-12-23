@@ -92,10 +92,9 @@ it("changes nothing while operator access is lost, then recovers once it returns
 it("stops with every writer closed when no copy holds the last confirmed record", () => {
 	const entry = rehearsed("unknown-state");
 	expect(entry).toMatchObject({
-		outcome: "held unchanged",
+		outcome: "held unchanged, writer-or-snapshot-state-unverified",
 		sourceAcceptsWrites: false,
 		lastVerifiedRecord: null,
-		decision: { reason: "writer-or-snapshot-state-unverified" },
 		report: {
 			verdict: "failed",
 			lostWrites: [entry.report.lastCommitted],
