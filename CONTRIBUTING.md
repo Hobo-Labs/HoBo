@@ -250,6 +250,11 @@ issue. For example, introduce a compatible contract in `packages/core` against
 `apps/cli` against the SDK branch. Open and link one PR per layer. Keep each
 layer working with its dependencies and name the next layer in the description.
 
+Dependency-only version bumps across multiple `package.json` manifests (such as
+Dependabot's `shared-pins` group) are treated like the root lockfile: they pin
+shared dependencies rather than change package behaviour, so they do not count
+toward the package limit. Any other edit in a manifest still counts.
+
 The pre-commit hook checks both the index and the cumulative PR diff. Preview
 it with `node scripts/checks/pr-scope.mts --staged --base=origin/main`.
 If `lint:pr-scope` lists multiple packages, split them onto separate branches.

@@ -621,6 +621,28 @@ describe("lint:pr-scope", () => {
 		assert.match(result.stderr, /gh stack/u);
 	});
 
+	it("permits grouped dependency version bumps across workspace manifests", () => {
+		const { cwd, git, write } = fixture();
+		write("pnpm-lock.yaml", "lockfile");
+		write("apps/cli/package.json", '{"dependencies":{"react":"19.3.1"}}');
+		write("apps/site/package.json", '{"devDependencies":{"pg":"8.23.1"}}');
+		git("add", ".");
+		assert.equal(checkPrScope(true, "main", cwd), undefined);
+		git("commit", "-qm", "chore(deps): shared pins");
+		assert.equal(checkPrScope(false, "main", cwd), undefined);
+	});
+
+	it("still counts a manifest change beyond dependency pins", () => {
+		const { cwd, git, write } = fixture();
+		write("apps/cli/package.json", '{"scripts":{"test":"vitest"}}');
+		write("apps/site/package.json", '{"scripts":{"test":"vitest"}}');
+		git("add", ".");
+		assert.match(
+			checkPrScope(true, "main", cwd) ?? "",
+			/2 workspace packages/u,
+		);
+	});
+
 	it("checks a PR but permits unrelated PRs in the same merge group", () => {
 		const { git, check } = fixture();
 		git("rm", "-q", "apps/site/src/file.ts", "apps/cli/src/file.ts");
