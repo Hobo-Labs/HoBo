@@ -162,7 +162,9 @@ including refusal of a failed process reported as successful.
 `test/waiver-chaos-execution.test.ts` covers real EventStore lifecycle/probes.
 `test/provider-runner-execution.test.ts` runs real processes, real loopback HTTP,
 generated provider compilation/loading, signature checks, configured model HTTP,
-and the existing runner-provider adapter. The authoring tests continue to check
+and the existing runner-provider adapter. Each of the three also lists what its
+boundary refuses and checks that a refusal ran no process, called no service and
+changed no target. The authoring tests continue to check
 parsed declarations, policy/dispatcher composition and resource/plugin contracts.
 
 The older declaration-submission PACT file documents the authoring wire shape;
@@ -272,7 +274,7 @@ The proof command also checks the approval claim model and a mutation
 that omits compare-and-swap. The model assumes a linearizable append with
 strictly increasing sequence and a single approved snapshot for an ID.
 SQLite tests separately exercise concurrency, revocation, edited arguments,
-probe failure and replay. Provider behavior and identity verification are
+probe failure, replay and altered operation histories, which deny every caller. Provider behavior and identity verification are
 outside that proof.
 
 The generated Protobuf and CUE records are in `data-models/access.proto`
