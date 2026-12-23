@@ -26,7 +26,7 @@ import {
 	HoboBetterAuth,
 	RuntimeContext,
 	readHoboBetterAuthConfig,
-	runHoboBetterAuthMigrations,
+	verifyHoboBetterAuthSchema,
 } from "@hobo/identity-better-auth/alchemy";
 import {
 	AlchemyProfileName,
@@ -61,6 +61,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import { migrateBetterAuthStore } from "./better-auth-store.js";
 import {
 	type HoboAlchemyAuthProfile,
 	type HoboAlchemyStorageKind,
@@ -368,6 +369,29 @@ function createRealBetterAuthLayer(input: {
 	};
 }
 
+async function prepareAuthStore(input: {
+	readonly authDbPath: string;
+	readonly configLayer: ReturnType<typeof createBetterAuthConfigLayer>;
+}): Promise<void> {
+	ensureParentDir(input.authDbPath);
+	await migrateBetterAuthStore(input.authDbPath);
+	await Effect.runPromise(
+		verifyHoboBetterAuthSchema({
+			enableEmailAndPassword: true,
+			storeSessionInDatabase: true,
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(
+				Layer.mergeAll(
+					createNodeSqliteBetterAuthDatabaseLayer(input.authDbPath),
+					input.configLayer,
+					RuntimeContext.phantom,
+				),
+			),
+		),
+	);
+}
+
 function buildLiveDomainPorts(input: {
 	readonly signingKeyFingerprint: SigningKeyFingerprint;
 	readonly reusableAcrossBoxes: boolean;
@@ -415,28 +439,7 @@ function buildLiveDomainPorts(input: {
 			bootstrapIssuer: ({ issuerOrigin, signingKeyFingerprint }) =>
 				Effect.tryPromise({
 					try: async () => {
-						const { dbLayer } = createRealBetterAuthLayer({
-							authDbPath: input.authDbPath,
-							...(input.secondaryDbPath !== undefined
-								? { secondaryDbPath: input.secondaryDbPath }
-								: undefined),
-							configLayer: input.configLayer,
-						});
-						await Effect.runPromise(
-							runHoboBetterAuthMigrations({
-								enableEmailAndPassword: true,
-								storeSessionInDatabase: true,
-							}).pipe(
-								Effect.scoped,
-								Effect.provide(
-									Layer.mergeAll(
-										dbLayer,
-										input.configLayer,
-										RuntimeContext.phantom,
-									),
-								),
-							),
-						);
+						await prepareAuthStore(input);
 						return {
 							migrationsApplied: true,
 							signingKeyFingerprint,
@@ -702,6 +705,15 @@ export async function runHoboAlchemySetup(
 					current.signingKeyLocator === signingKeyLocator &&
 					current.signingKeyFingerprint === signingKeyFingerprint
 				) {
+					yield* Effect.tryPromise({
+						try: () => prepareAuthStore({ authDbPath, configLayer }),
+						catch: (error) =>
+							new HoboAlchemyAuthError(
+								"HOBO_AUTH_STORE_NOT_READY",
+								`The Better Auth store at ${authDbPath} is not ready: ${error instanceof Error ? error.message : String(error)}`,
+								["Fix the cause and rerun hobo login --setup."],
+							),
+					});
 					if (!current.authorizedBoxes.includes(boxId)) {
 						const authReceipt = yield* client.AuthorizeBox({
 							aggregateId: workspaceId,
@@ -744,7 +756,7 @@ export async function runHoboAlchemySetup(
 								"HOBO_AUTH_BOOTSTRAP_SUSPENDED",
 								`Auth workspace bootstrap failed closed: ${view.reason}`,
 								[
-									"Verify owner://HOBO_AUTH_SECRET and rerun hobo login --setup.",
+									"Fix the cause above, verify owner://HOBO_AUTH_SECRET and rerun hobo login --setup.",
 								],
 							),
 						);
