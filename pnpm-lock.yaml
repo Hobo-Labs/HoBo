@@ -3400,12 +3400,18 @@ importers:
       '@hobo/data-convex':
         specifier: workspace:*
         version: link:../../providers/data/convex
+      '@hobo/data-prisma-postgres':
+        specifier: workspace:*
+        version: link:../../providers/data/prisma-postgres
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../tools/redaction-test-harness
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../providers/secrets/locators
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
@@ -5921,6 +5927,10 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+    devDependencies:
+      '@cedar-policy/cedar-wasm':
+        specifier: 4.15.0
+        version: 4.15.0
 
   packages/internal/providers/policy/opa:
     dependencies:
@@ -7516,6 +7526,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
     devDependencies:
+      '@bytecodealliance/jco-transpile':
+        specifier: 0.25.0
+        version: 0.25.0
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../repo-root
