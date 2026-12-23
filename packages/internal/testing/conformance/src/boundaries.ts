@@ -177,6 +177,7 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/internal/providers/cd/gitops",
 	"packages/internal/providers/cd/kube-fleet",
 	"packages/internal/providers/cd/package-registries",
+	"packages/internal/providers/cd/pagerduty",
 	"packages/internal/providers/cd/release",
 	"packages/internal/providers/cd/s3",
 	"packages/internal/providers/cd/sources",

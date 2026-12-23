@@ -506,7 +506,7 @@ The worker launches without pulling or building images. HoBo generates
 credentials in the selected CD owner store and refuses to replace missing
 keys when data volumes exist. Container administrators can read the service
 environment. Reapplying the same Bindle checks the authenticated lease,
-container identities, health and HTTP response. Stop with `hobo down`
+container identities, isolation, health and HTTP response. Stop with `hobo down`
 before changing the approved deployment. Named volumes and owner entries
 survive shutdown. Keep backups of both.
 
@@ -520,6 +520,23 @@ next `hobo up` finds the same project, replaces containers that cannot resume
 and continues with the same volumes. `hobo down` also removes containers left
 by a killed worker, including those from an earlier approval. It fails if it
 cannot confirm that they are gone.
+
+Before it resumes containers, reports `Ready` or reuses a lease, HoBo compares
+what Docker is running with the approved plan. It checks networks, mounts,
+published ports, capabilities, privileged access, host namespaces, the
+container user and container protections. It also checks for outside containers
+that join an approved network or namespace or use the same volumes. Each
+container runs in a private cgroup namespace. If anything differs, the
+deployment is quarantined. `hobo up` names the service, network or volume and
+refuses to continue, and HoBo starts, replaces and removes nothing. The
+containers keep their current state until you act. A difference that appears
+during a new start fails that start, which removes its containers as described
+above. Run the printed recovery commands in order. They end with `hobo up`, and
+they first remove a replaced container, disconnect or stop an outside container, or
+remove a changed network or volume when one is the cause. HoBo never removes a
+volume itself. If the difference is only an extra network connection,
+disconnecting it also clears the quarantine. Only
+the account that owns the approval can start or stop the deployment.
 
 The bounded authorization model projects to the following flow. It omits 64
 internal steps and does not cover execution after placement.
@@ -1462,6 +1479,10 @@ The committed hello-bindle upload helpers require explicit `fixtureArtifact:true
 and are never selected by environment. Their teardown performs native deletion
 and an independent absence read; missing receipts and uncertain deletion refuse.
 Existence alone reports content drift rather than claiming verified artifact identity.
+The Vercel helper sends no `target` for a preview, which is how Vercel's API asks
+for one. `test/live-hello-bindle.test.ts` runs both helpers against real accounts
+when an operator selects it; see the
+[live provider matrix](../../docs/reference/live-provider-matrix.md).
 
 ### Fail-closed refusals (`ResolverIacError`, each with a `remediation`)
 
@@ -1692,7 +1713,10 @@ Fleet help and logout work offline even after a HoBo session expires.
 Sign-out does not revoke issuer tokens, log out another process, scan other
 projects, or disconnect the owner's secret store. Revoke credentials at the
 issuer to invalidate copies elsewhere. Use `hobo login --revoke` separately
-for Alchemy sessions. Sign in again after changing issuers.
+for Alchemy sessions. Use `hobo login --relay <https-origin> --revoke` to sign
+the owner out of a CI relay on every machine
+([CI.md](CI.md#reconnect-after-a-restart-hobo-login---relay)). Sign in again
+after changing issuers.
 
 HoBo replaces profile and project session files atomically with private files
 (mode `0600` on POSIX). Keep their directories under your account and remove
