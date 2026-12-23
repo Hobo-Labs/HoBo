@@ -140,6 +140,50 @@ describe("cost of equivalent placements", () => {
 			});
 		}
 	});
+	it("spends one credit once across a service and its retained disk", () => {
+		const {
+			serviceDay: _service,
+			transferGib: _transfer,
+			overlap: _overlap,
+			...rates
+		} = move;
+		const bill = (services: number, retainedGib: string) => {
+			const [option] = comparePlacementCosts({
+				...request,
+				services,
+				retainedGib,
+				backupGib: "0",
+				dailyEgressGib: "0",
+				dailyBuildMinutes: "0",
+				migrationGib: "0",
+				terms: [
+					{
+						...rates,
+						id: "a-destination",
+						serviceDay: "0.2",
+						diskGibDay: "0.02",
+						transferGib: "0",
+						overlap: "0",
+						validUntilDay: 200,
+						credit: { asset: "USD", amount: "8", expires: 130 },
+					},
+					incumbent,
+				],
+			}).options;
+			if (option?.status !== "estimated") throw new Error("missing estimate");
+			return option.totals;
+		};
+		const service = bill(1, "0");
+		const both = bill(1, "10");
+		expect(service).toMatchObject({ day30: "0", credit: { applied30: "6" } });
+		expect(both).toMatchObject({
+			day30: "4",
+			day90: "28",
+			dailyAfterCreditExpiry: "0.4",
+			daily: { hosting: "0.2", disk: "0.2" },
+			credit: { available: "8", applied30: "8", applied90: "8" },
+		});
+	});
 	it("excludes the inadequate tier before comparing and keeps zero distinct from missing", () => {
 		const small = {
 			...move,

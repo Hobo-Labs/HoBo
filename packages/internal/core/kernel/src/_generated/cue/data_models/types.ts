@@ -23,10 +23,12 @@ export type StreamerRunStatus = ("completed" | "closed" | "failed")
  * ADR-0143 provider-neutral routing constraints. Provider capability gaps are
  * represented by ApplyResult rather than weakening these boundary invariants.
  */
-export type WeightStrategy = ("static" | "prefer-healthy" | "locality")
+export type WeightStrategy = ("static" | "prefer-healthy" | "geography" | "latency")
+export type RoutingRegion = ("western-north-america" | "eastern-north-america" | "western-europe" | "eastern-europe" | "northern-south-america" | "southern-south-america" | "oceania" | "middle-east" | "northern-africa" | "southern-africa" | "southern-asia" | "southeast-asia" | "northeast-asia")
+export type RoutingCountry = string
 export type ProviderKind = string
 export type Realization = ("full" | "partial" | "none")
-export type Capability = ("weighted-backends" | "health-aware" | "locality-aware" | "path-prefix" | "header-match" | "availability-constraints" | "resiliency")
+export type Capability = ("weighted-backends" | "health-aware" | "geography-aware" | "latency-aware" | "path-prefix" | "header-match" | "availability-constraints" | "resiliency")
 export type OpenInferenceSpanKind = ("OPEN_INFERENCE_SPAN_KIND_UNSPECIFIED" | "OPEN_INFERENCE_SPAN_KIND_LLM" | "OPEN_INFERENCE_SPAN_KIND_CHAIN" | "OPEN_INFERENCE_SPAN_KIND_TOOL" | "OPEN_INFERENCE_SPAN_KIND_RETRIEVER" | "OPEN_INFERENCE_SPAN_KIND_RERANKER" | "OPEN_INFERENCE_SPAN_KIND_EMBEDDING" | "OPEN_INFERENCE_SPAN_KIND_AGENT" | "OPEN_INFERENCE_SPAN_KIND_GUARDRAIL" | "OPEN_INFERENCE_SPAN_KIND_EVALUATOR" | "OPEN_INFERENCE_SPAN_KIND_PROMPT")
 
 export interface CueDefinitions {
@@ -99,10 +101,13 @@ StreamerRunStatus?: StreamerRunStatus
 StreamerFrame?: StreamerFrame
 StreamerRunResult?: StreamerRunResult
 WeightStrategy?: WeightStrategy
+RoutingRegion?: RoutingRegion
+RoutingCountry?: RoutingCountry
 ProviderKind?: ProviderKind
 Realization?: Realization
 Capability?: Capability
 TrafficRoutingBackendRecord?: TrafficRoutingBackendRecord
+TrafficRoutingGeographyRecord?: TrafficRoutingGeographyRecord
 TrafficRoutingAvailabilityRecord?: TrafficRoutingAvailabilityRecord
 TrafficRoutingResiliencyRecord?: TrafficRoutingResiliencyRecord
 TrafficRoutingRevokeResultRecord?: TrafficRoutingRevokeResultRecord
@@ -442,6 +447,16 @@ id: string
 location_hints?: string[]
 service: string
 weight?: number
+}
+export interface TrafficRoutingGeographyRecord {
+/**
+ * @minItems 1
+ */
+areas: [(RoutingRegion | RoutingCountry), ...((RoutingRegion | RoutingCountry))[]]
+/**
+ * @minItems 1
+ */
+backend_ids: [string, ...(string)[]]
 }
 export interface TrafficRoutingAvailabilityRecord {
 location_labels?: string[]

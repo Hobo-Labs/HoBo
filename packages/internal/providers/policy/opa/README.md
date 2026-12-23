@@ -24,6 +24,9 @@ Wire form of the decision document is pinned in
 [`data-models/provider_opa.proto`](./data-models/provider_opa.proto) (+ CUE
 bounds); the HTTP boundary is fixtured in
 [`contracts/pacts/provider-opa-boundary.pact.json`](./contracts/pacts/provider-opa-boundary.pact.json).
+[`test/opa-boundary-pact.test.ts`](./test/opa-boundary-pact.test.ts) replays it:
+the adapter must send the recorded request and lower the recorded answer to the
+whole gate decision. The answer comes from the Pact. The test runs no OPA server.
 
 ## Architecture evidence
 

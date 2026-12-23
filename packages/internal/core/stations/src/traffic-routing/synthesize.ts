@@ -51,7 +51,7 @@ export function synthesizeRoutingPlan(
 		policyDecision: PolicyDecision;
 		now?: string;
 		planId?: string;
-		weightStrategy?: RoutingWeightStrategy;
+		weightStrategy?: Exclude<RoutingWeightStrategy, "geography">;
 	}>,
 ): RoutingSynthesisResult {
 	if (!input.topology.stationId) {

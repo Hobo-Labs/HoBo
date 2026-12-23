@@ -1,3 +1,4 @@
+import { UNCLAIMED_STREAM_EPOCH } from "@hobo/core";
 import { isJsonBigInt, isJsonNumber, isJsonString } from "@hobo/core/json";
 import { openSqlite } from "@hobo/core/sqlite";
 
@@ -404,6 +405,15 @@ export function createActorLocalJournal(
 		return epoch;
 	}
 
+	function assertUnfenced(streamId: string) {
+		const { ownerEpoch } = streamHead(streamId);
+		if (ownerEpoch > UNCLAIMED_STREAM_EPOCH)
+			throw new RivetJournalError(
+				"MISSING_FENCE",
+				`stream ${streamId} is fenced at owner epoch ${ownerEpoch}; append with its lease`,
+			);
+	}
+
 	function appendAtRevision(
 		streamId: string,
 		expectedRevision: number,
@@ -519,9 +529,10 @@ export function createActorLocalJournal(
 			});
 		},
 		append(streamId, expectedRevision, facts) {
-			return this.transaction(() =>
-				appendAtRevision(streamId, expectedRevision, facts),
-			);
+			return this.transaction(() => {
+				assertUnfenced(streamId);
+				return appendAtRevision(streamId, expectedRevision, facts);
+			});
 		},
 		readFacts(streamId, fromSeq = 1) {
 			const rows = readEvents.all(streamId, fromSeq);
@@ -627,39 +638,14 @@ export function createActorLocalJournal(
 						"INBOX_CONFLICT",
 						`command ${input.commandId} expected revision does not match its inbox entry`,
 					);
-				const current = streamHead(input.streamId).revision;
-				if (current !== input.expectedRevision) {
-					throw new RivetJournalError(
-						"STALE_REVISION",
-						`expected revision ${input.expectedRevision}, found ${current}`,
-					);
-				}
-				let seq = current;
-				for (const fact of input.facts) {
-					seq += 1;
-					insertEvent.run(
-						input.streamId,
-						seq,
-						fact.eventId,
-						fact.type,
-						fact.payload,
-						fact.metadataJson,
-						fact.causationId ?? null,
-						fact.correlationId ?? null,
-						fact.tenant,
-						fact.project ?? null,
-						fact.lane ?? null,
-					);
-				}
-				const updated = casHead.run(seq, input.streamId, current);
-				if (updated.changes !== 1) {
-					throw new RivetJournalError(
-						"STALE_REVISION",
-						`cas failed at revision ${current}`,
-					);
-				}
+				assertUnfenced(input.streamId);
+				const { revision } = appendAtRevision(
+					input.streamId,
+					input.expectedRevision,
+					input.facts,
+				);
 				const committed = commitInboxWithReceipt.run(
-					JSON.stringify({ revision: seq }),
+					JSON.stringify({ revision }),
 					input.streamId,
 					input.commandId,
 				);
@@ -676,7 +662,7 @@ export function createActorLocalJournal(
 						effect.payloadJson,
 					);
 				}
-				return { revision: seq };
+				return { revision };
 			});
 		},
 		completeCommand(streamId, commandId, resultJson) {

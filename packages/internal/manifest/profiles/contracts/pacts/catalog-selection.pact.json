@@ -14,9 +14,10 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"definitionId": "neon.claimable-postgres/v1",
-					"realization": "native",
-					"catalogHash": "sha256:*"
+					"winner": {
+						"definitionId": "neon.claimable-postgres/v1",
+						"implementsProfiles": [{ "profileId": "data.postgres/v1", "realization": "native" }]
+					}
 				}
 			}
 		},
