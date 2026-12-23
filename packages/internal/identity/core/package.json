@@ -17,10 +17,12 @@
 		"access": "public"
 	},
 	"dependencies": {
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/core": "workspace:*",
 		"@hobo/fleet-core": "workspace:*"
 	},
 	"devDependencies": {
+		"@pact-foundation/pact": "17.1.5",
 		"fast-check": "^4.3.0"
 	},
 	"scripts": {
@@ -29,6 +31,6 @@
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && tsrs -p test/tsconfig.types.json",
 		"test": "vitest run",
-		"test:contract:consumer": "vitest run contracts/consumer"
+		"test:contract:consumer": "vitest run contracts/consumer test/contracts"
 	}
 }
