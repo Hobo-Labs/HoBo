@@ -329,7 +329,7 @@ it("gives the same way out of an unknown outcome in the CLI and the dashboard", 
 
 	const setId = "set_0123456789abcdef";
 	const kept = await interrupt("kept", setId);
-	const keep = `hobo cd rollback --camp production --to ${setId} --reason unknown-outcome --idempotency-key ${kept.operationId}`;
+	const keep = `hobo cd rollback --camp production --to ${setId} --reason unknown-outcome --idempotency-key keep-${kept.operationId}`;
 	expect(await rows(kept.releaseId)).toEqual([
 		`Held: The result of this step is unknown, and this plan cannot run again. Check what the destination serves. Run this on the CD host, then propose a new plan: ${keep} · UNKNOWN_OUTCOME`,
 	]);
