@@ -146,10 +146,6 @@ resource_ref: string
 rotated_at_ms: EpochMillis
 }
 export interface VercelDropClassificationRecord {
-/**
- * Retaining a Drop project requires a Vercel account, which is exactly why
- * it is not a direct anonymous deployment.
- */
 account_required_to_retain?: true
 bootstrap_class?: "anonymous-claimable"
 definition_id?: "vercel.drop-station/v1"

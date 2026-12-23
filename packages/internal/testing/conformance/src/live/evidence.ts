@@ -18,6 +18,7 @@
 import type {
 	CreatorAuthorityAfterClaim,
 	ProviderClass,
+	RealizationKind,
 } from "@hobo/manifest-profiles";
 import {
 	computeEvidenceDigest,
@@ -127,6 +128,8 @@ export type LiveEvidenceInput = {
 	readonly reports: readonly AnonymousConformanceReport[];
 	readonly creatorAuthorityAfterClaim: CreatorAuthorityAfterClaim;
 	readonly claimActionCount: number;
+	readonly realizations?: readonly RealizationKind[];
+	readonly sponsorBacked?: boolean;
 	readonly sourceRefs: readonly EvidenceSourceRef[];
 	readonly signer: EvidenceSigner;
 	/** Extra checks the runner decided, such as cleanup. */
@@ -258,6 +261,12 @@ export function emitAnonymousTrustEvidence(
 		checks,
 		creatorAuthorityAfterClaim: input.creatorAuthorityAfterClaim,
 		claimActionCount: input.claimActionCount,
+		...(input.realizations !== undefined
+			? { realizations: input.realizations }
+			: undefined),
+		...(input.sponsorBacked !== undefined
+			? { sponsorBacked: input.sponsorBacked }
+			: undefined),
 		sourceRefs: input.sourceRefs,
 	} as const;
 

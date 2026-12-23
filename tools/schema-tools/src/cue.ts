@@ -157,11 +157,6 @@ async function downloadCue(repoRoot: string): Promise<string> {
 		throw new Error(`failed to extract CUE archive: ${extract.stderr}`);
 	}
 
-	const extracted = join(cacheDir, platform() === "win32" ? "cue.exe" : "cue");
-	if (existsSync(extracted) && extracted !== target) {
-		const { rename } = await import("node:fs/promises");
-		await rename(extracted, target);
-	}
 	if (!existsSync(target)) {
 		throw new Error(`CUE binary missing after extract in ${cacheDir}`);
 	}

@@ -412,6 +412,7 @@ it("retains the owner across bootstrap, rotation, session reuse and revocation",
 			{
 				_tag: "CompleteIssuerBootstrap",
 				aggregateId,
+				configurationVersion: 2,
 				signingKeyFingerprint,
 				reusableAcrossBoxes: true,
 			},
@@ -422,7 +423,12 @@ it("retains the owner across bootstrap, rotation, session reuse and revocation",
 			},
 		],
 		[
-			{ _tag: "FailIssuerBootstrap", aggregateId, reason: "timeout" },
+			{
+				_tag: "FailIssuerBootstrap",
+				aggregateId,
+				configurationVersion: 2,
+				reason: "timeout",
+			},
 			{ _tag: "AuthorizeBox", aggregateId, boxId: "desktop" },
 		],
 	);

@@ -40,6 +40,11 @@ export const AuthBasePath = Schema.NonEmptyString.check(
 ).pipe(Schema.brand("AuthBasePath"));
 export type AuthBasePath = typeof AuthBasePath.Type;
 
+export const ConfigurationVersion = Schema.Int.check(
+	Schema.isGreaterThanOrEqualTo(1),
+).pipe(Schema.brand("ConfigurationVersion"));
+export type ConfigurationVersion = typeof ConfigurationVersion.Type;
+
 export const OwnerKeyLocator = Schema.NonEmptyString.check(
 	Schema.isPattern(/^owner:\/\/[A-Z][A-Z0-9_]{1,127}$/u),
 ).pipe(Schema.brand("OwnerKeyLocator"));

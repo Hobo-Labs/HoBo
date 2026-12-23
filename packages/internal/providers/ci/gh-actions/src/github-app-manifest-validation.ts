@@ -22,6 +22,18 @@ const Hook = z.object({
 
 const REQUESTED_LATER: ReadonlySet<string> = new Set(["checks"]);
 
+const OPTIONAL_READS: ReadonlySet<string> = new Set([
+	"organization_administration",
+	"organization_plan",
+]);
+
+export function isOptionalGithubAppGrant([permission, level]: readonly [
+	string,
+	string,
+]): boolean {
+	return level === "read" && OPTIONAL_READS.has(permission);
+}
+
 type GithubAppVerificationOptions = {
 	appId: number;
 	pem: string;
@@ -52,6 +64,7 @@ export async function verifyStoredGithubApp(
 		undefined,
 		options.organizationRunners === true,
 		options.newlyCreated === true,
+		isOptionalGithubAppGrant,
 	);
 }
 
@@ -60,6 +73,7 @@ async function verifyGithubApp(
 	converted?: z.infer<typeof App>,
 	organizationRunners = false,
 	newlyCreated = converted !== undefined,
+	isOptional: (grant: readonly [string, string]) => boolean = () => false,
 ): Promise<void> {
 	const appId = Id.parse(options.appId);
 	const ownerId = Id.parse(options.expectedOwnerId);
@@ -102,8 +116,11 @@ async function verifyGithubApp(
 			external.hash ||
 			external.username ||
 			external.password ||
-			JSON.stringify(Object.entries(app.permissions).sort(compareEntryKeys)) !==
-				JSON.stringify(required) ||
+			JSON.stringify(
+				Object.entries(app.permissions)
+					.filter((grant) => !isOptional(grant))
+					.sort(compareEntryKeys),
+			) !== JSON.stringify(required) ||
 			JSON.stringify([...app.events].sort()) !== JSON.stringify(expectedEvents)
 		)
 			throw new Error(

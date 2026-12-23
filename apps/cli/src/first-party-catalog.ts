@@ -44,12 +44,17 @@ export const CATALOG_GAPS: readonly CatalogGap[] = Object.freeze([
 	{
 		providerId: "neon",
 		detail:
-			"exports NEON_CLAIMABLE_POSTGRES_CANDIDATE but no ResourceDefinitionSemantics block, so it carries no trustEvidenceRef and cannot be evidence-gated",
+			"Neon is retiring neon.new, and HoBo does not support its replacement, Claimable Neon, yet",
 	},
 	{
 		providerId: "cloudflare",
 		detail:
-			"CLOUDFLARE_TEMPORARY_ACCOUNT_DEFINITIONS are SelectionCandidates only; the semantics block naming bootstrap/claim strategy and evidence refs is not declared yet",
+			"the Cloudflare temporary-account products do not declare the claim strategy and trust evidence the catalog requires",
+	},
+	{
+		providerId: "convex",
+		detail:
+			"the Convex hosting forms are descriptions only, without a catalog entry or trust evidence",
 	},
 ]);
 
