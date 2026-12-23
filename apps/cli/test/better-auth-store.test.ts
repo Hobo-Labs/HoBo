@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import {
 	chmodSync,
 	existsSync,
@@ -15,6 +17,7 @@ import { openSqlite } from "@hobo/core/sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	authStoreCopies,
+	holdingAuthStore,
 	migrateBetterAuthStore,
 } from "../src/better-auth-store.js";
 
@@ -30,7 +33,8 @@ const run = (sql: string) => {
 	}
 };
 
-const migrate = () => migrateBetterAuthStore(path);
+const migrate = () =>
+	holdingAuthStore(path, () => migrateBetterAuthStore(path));
 
 const inJournal = <T>(use: (db: ReturnType<typeof openSqlite>) => T): T => {
 	const db = openSqlite(`${path}.migrations`);
@@ -205,6 +209,26 @@ describe("migrateBetterAuthStore", () => {
 			"rejected",
 		]);
 		await migrate();
+	});
+
+	it("waits out another setup that only touched the lock", async () => {
+		await migrate();
+		const other = spawn(process.execPath, [
+			"--no-warnings",
+			"--input-type=module",
+			"-e",
+			`import { DatabaseSync } from "node:sqlite";
+			const lock = new DatabaseSync(process.argv[1]);
+			lock.exec("BEGIN");
+			lock.prepare("SELECT * FROM sqlite_master").all();
+			process.stdout.write("held");
+			setTimeout(() => lock.close(), 150);`,
+			`${path}.migrations-lock`,
+		]);
+		const ended = once(other, "exit");
+		await once(other.stdout, "data");
+		await migrate();
+		await ended;
 	});
 
 	it("says what is wrong with a lock file it cannot use", async () => {

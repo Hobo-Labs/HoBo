@@ -13,6 +13,11 @@ export {
 	uuidV5,
 } from "./lease-id.js";
 export {
+	NO_PROVIDER_USAGE,
+	type ProviderOfferSpend,
+	type ProviderUsagePort,
+} from "./provider-usage.js";
+export {
 	deriveSandboxProxyToken,
 	type ProxyTokenKey,
 	parseProxyTokenKey,
@@ -63,9 +68,6 @@ export {
 	type RelaySessionStoreOptions,
 } from "./sessions.js";
 export {
-	NO_PROVIDER_USAGE,
-	type ProviderUsageObservation,
-	type ProviderUsagePort,
 	type RelayAcceptedDelivery,
 	RelayCacheStore,
 	type RelayCacheStoreOptions,

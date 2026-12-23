@@ -22,6 +22,7 @@ import {
 	type PgOutputTuple,
 	POSTGRES_SCHEMA_FIXTURE,
 	POSTGRES_SCHEMA_FIXTURE_TABLE,
+	type PostgresCaptureObjects,
 	type PostgresEngine,
 	type PostgresExecutor,
 	parseLsn,
@@ -90,6 +91,122 @@ export function livePool(max = 12): pg.Pool {
 	// An idle client dropped by the server is not a test failure.
 	pool.on("error", () => {});
 	return pool;
+}
+
+const SERVER_WAIT_VIEWS = Object.freeze({
+	pg_stat_activity:
+		"SELECT pid, datname::text AS database, backend_type, state, wait_event_type, wait_event, backend_xid::text AS xid, backend_xmin::text AS xmin, (clock_timestamp() - xact_start)::text AS open_for, left(query, 160) AS query FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND (xact_start IS NOT NULL OR backend_type LIKE 'logical replication%' OR backend_type = 'walsender') ORDER BY xact_start NULLS LAST",
+	pg_locks:
+		"SELECT pid, locktype, mode, granted, transactionid::text AS xid, relation::regclass::text AS relation, pg_blocking_pids(pid) AS blocked_by FROM pg_locks WHERE pid <> pg_backend_pid() AND (NOT granted OR locktype = 'transactionid') ORDER BY granted, pid",
+	pg_replication_slots:
+		"SELECT slot_name::text AS slot, database::text AS database, temporary, active_pid, catalog_xmin::text AS catalog_xmin, restart_lsn::text AS restart_lsn, confirmed_flush_lsn::text AS confirmed_flush_lsn FROM pg_replication_slots ORDER BY slot_name",
+});
+
+async function describeServerWaits(pool: pg.Pool): Promise<string> {
+	const sections: string[] = [];
+	for (const [view, sql] of Object.entries(SERVER_WAIT_VIEWS)) {
+		const lines = await pool.query(sql).then(
+			(result) => result.rows.map((row) => JSON.stringify(row)),
+			(cause) => [`unavailable: ${String(cause)}`],
+		);
+		sections.push([`${view} (${lines.length})`, ...lines].join("\n  "));
+	}
+	return sections.join("\n");
+}
+
+export interface LiveWaitLimits {
+	readonly rounds?: number;
+	readonly pauseMs?: number;
+}
+
+export async function waitUntil(
+	pool: pg.Pool,
+	what: string,
+	holds: () => Promise<boolean>,
+	{ rounds = 400, pauseMs = 25 }: LiveWaitLimits = {},
+): Promise<void> {
+	for (let round = 0; round < rounds; round += 1) {
+		if (await holds()) return;
+		await new Promise((resolve) => {
+			setTimeout(resolve, pauseMs);
+		});
+	}
+	throw new Error(
+		`timed out waiting until ${what}\n${await describeServerWaits(pool)}`,
+	);
+}
+
+async function rollBackAndRelease(
+	sessions: readonly pg.PoolClient[],
+): Promise<void> {
+	for (const session of sessions) {
+		await session.query("ROLLBACK").catch(() => undefined);
+		session.release();
+	}
+}
+
+async function abandonSlotCreation(
+	pool: pg.Pool,
+	slot: string,
+	starting: Promise<unknown>,
+): Promise<void> {
+	const settled = starting.then(
+		() => true,
+		() => true,
+	);
+	const stillPending = () =>
+		new Promise<boolean>((resolve) => {
+			setTimeout(() => resolve(false), 250);
+		});
+	while (!(await Promise.race([settled, stillPending()]))) {
+		await pool.query(
+			"SELECT pg_cancel_backend(active_pid) FROM pg_replication_slots WHERE slot_name = $1::name AND active AND confirmed_flush_lsn IS NULL",
+			[slot],
+		);
+	}
+}
+
+export interface UnfinishedCapture {
+	readonly sessions: readonly pg.PoolClient[];
+	readonly slot: string;
+	readonly starting: Promise<unknown> | undefined;
+}
+
+export async function releaseUnfinishedCapture(
+	pool: pg.Pool,
+	{ sessions, slot, starting }: UnfinishedCapture,
+): Promise<void> {
+	await rollBackAndRelease(sessions);
+	if (starting !== undefined) {
+		await abandonSlotCreation(pool, slot, starting);
+	}
+}
+
+export async function captureObjectsOf(
+	pool: pg.Pool,
+	namespace: string,
+	subscription: string,
+): Promise<PostgresCaptureObjects> {
+	const current = await pool.query(
+		"SELECT current_database()::text AS database",
+	);
+	return captureObjectNames(
+		String(current.rows[0]?.database ?? ""),
+		namespace,
+		subscription,
+	);
+}
+
+export async function slotWaitsForTransaction(
+	pool: pg.Pool,
+	slot: string,
+	xids: readonly string[],
+): Promise<boolean> {
+	const found = await pool.query(
+		"SELECT 1 FROM pg_locks JOIN pg_replication_slots ON active_pid = pid WHERE slot_name = $1::name AND NOT granted AND locktype = 'transactionid' AND transactionid::text = ANY($2::text[])",
+		[slot, xids],
+	);
+	return found.rows.length > 0;
 }
 
 /** The one namespace with a fixed name; declared here because the leak check below needs it. */

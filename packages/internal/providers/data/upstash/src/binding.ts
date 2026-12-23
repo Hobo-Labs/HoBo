@@ -22,7 +22,7 @@ export const UPSTASH_BINDING_PROFILE = "binding.redis-rest/v1" as const;
 export type BuildBindingInput = {
 	readonly bindingId: string;
 	readonly resourceRef: string;
-	readonly databaseId: string;
+	readonly nativeIdentityRef: ParsedSecretRef;
 	/** Bare hostname. A hostname is not a credential; a token is. */
 	readonly restEndpointHost: string;
 	readonly tokenRef: ParsedSecretRef;
@@ -49,7 +49,7 @@ export function buildUpstashCapabilityBinding(
 	input: BuildBindingInput,
 ): CapabilityBinding {
 	const metadataRefs = {
-		databaseId: input.databaseId,
+		nativeIdentityRef: input.nativeIdentityRef.ref,
 		restEndpointHost: input.restEndpointHost,
 		...(input.urlRef !== undefined
 			? { restUrlRef: input.urlRef.ref }

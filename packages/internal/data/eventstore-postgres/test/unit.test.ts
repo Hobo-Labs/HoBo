@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { OptimisticSequenceConflictError } from "@hobo/core";
 import { continuityFleetPlan } from "@hobo/economics-backend-routing";
 import { repoPath } from "@hobo/repo-root";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import type { TestProject } from "vitest/node";
 import {
 	createPostgresEventStore,
 	createPostgresFleetEventStore,
@@ -26,6 +27,7 @@ import {
 	storagePostgresErrorCode,
 	translatePgError,
 } from "../src/index.js";
+import setup from "./support/global-setup.js";
 import { databaseUrl, planLane, socketUrl } from "./support/postgres-lane.js";
 
 describe("configuration (parse, don't validate)", () => {
@@ -410,5 +412,25 @@ describe("live-lane selection", () => {
 			kind: "unavailable",
 			reason: "disabled by HOBO_STORAGE_POSTGRES_LANE=off",
 		});
+	});
+
+	it("fails a CI run that has no server, and skips elsewhere", async () => {
+		onTestFinished(() => {
+			vi.unstubAllEnvs();
+		});
+		vi.stubEnv("HOBO_TEST_POSTGRES_URL", "");
+		vi.stubEnv("HOBO_STORAGE_POSTGRES_LANE", "off");
+		const provide = vi.fn<TestProject["provide"]>();
+		const project = { provide };
+
+		vi.stubEnv("CI", "true");
+		await expect(setup(project)).rejects.toThrow(
+			/CI must run the live PostgreSQL suites.*HOBO_STORAGE_POSTGRES_LANE=off/u,
+		);
+		expect(provide).not.toHaveBeenCalled();
+
+		vi.stubEnv("CI", "false");
+		await setup(project);
+		expect(provide).toHaveBeenCalledWith("postgresUrl", "");
 	});
 });

@@ -68,6 +68,14 @@ describe("the pinned archive digest", () => {
 		});
 	}
 
+	it("refuses an entry that names the archive without its sha256", () => {
+		const archive = cueArchiveName("linux", "x64");
+		const lock = `[tools.cue."platforms.linux-x64"]\nurl = "https://github.com/cue-lang/cue/releases/download/${CUE_VERSION}/${archive}"`;
+		expect(() => pinnedCueArchiveDigest(lock, archive)).toThrow(
+			/pins no sha256/u,
+		);
+	});
+
 	it("refuses an archive mise.lock does not pin", () => {
 		expect(() =>
 			pinnedCueArchiveDigest(MISE_LOCK, cueArchiveName("win32", "arm64")),

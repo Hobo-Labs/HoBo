@@ -62,7 +62,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import {
+	AuthStoreLockError,
 	AuthStoreMigrationError,
+	holdingAuthStore,
 	migrateBetterAuthStore,
 } from "./better-auth-store.js";
 import {
@@ -698,8 +700,45 @@ function buildLiveDomainPorts(input: {
 	return { vaultPort, issuerPort };
 }
 
+function authStoreNotReady(
+	authDbPath: string,
+	error: Error,
+	copies: readonly string[] = [],
+): HoboAlchemyAuthError {
+	return new HoboAlchemyAuthError(
+		"HOBO_AUTH_STORE_NOT_READY",
+		`The Better Auth store at ${authDbPath} is not ready: ${error.message}`,
+		[
+			"Fix the cause and rerun hobo login --setup.",
+			...(copies.length > 0
+				? [
+						`Copies of the store hold sessions and password hashes. Delete each once you no longer need it: ${copies.join(", ")}`,
+					]
+				: []),
+		],
+	);
+}
+
 export async function runHoboAlchemySetup(
 	options: HoboAlchemySetupOptions,
+): Promise<HoboAlchemySetupResult> {
+	const authDbPath =
+		options.authDbPath ?? join(options.hoboHome, "better-auth.sqlite");
+	ensureParentDir(authDbPath);
+	try {
+		return await holdingAuthStore(authDbPath, () =>
+			setUpWorkspace(options, authDbPath),
+		);
+	} catch (error) {
+		if (error instanceof AuthStoreLockError)
+			throw authStoreNotReady(authDbPath, error);
+		throw error;
+	}
+}
+
+async function setUpWorkspace(
+	options: HoboAlchemySetupOptions,
+	authDbPath: string,
 ): Promise<HoboAlchemySetupResult> {
 	const vaultProvider = options.vaultProvider ?? "owner-store";
 	const profileName = AlchemyProfileName.make(options.profileName ?? "default");
@@ -725,12 +764,9 @@ export async function runHoboAlchemySetup(
 	);
 	const ttlSeconds = TtlSeconds.make(options.ttlSeconds ?? 86_400);
 	const allowCrossBoxReuse = options.allowCrossBoxReuse ?? true;
-	const authDbPath =
-		options.authDbPath ?? join(options.hoboHome, "better-auth.sqlite");
 	const domainDbPath =
 		options.domainDbPath ?? join(options.hoboHome, "auth-onboarding.sqlite");
 
-	ensureParentDir(authDbPath);
 	ensureParentDir(domainDbPath);
 
 	const { signingSecret, signingKeyFingerprint, configLayer } =
@@ -773,17 +809,10 @@ export async function runHoboAlchemySetup(
 			error instanceof AuthStoreMigrationError
 				? error.copies
 				: keptStoreSnapshots;
-		throw new HoboAlchemyAuthError(
-			"HOBO_AUTH_STORE_NOT_READY",
-			`The Better Auth store at ${authDbPath} is not ready: ${error instanceof Error ? error.message : String(error)}`,
-			[
-				"Fix the cause and rerun hobo login --setup.",
-				...(copies.length > 0
-					? [
-							`Copies of the store hold sessions and password hashes. Delete each once you no longer need it: ${copies.join(", ")}`,
-						]
-					: []),
-			],
+		throw authStoreNotReady(
+			authDbPath,
+			error instanceof Error ? error : new Error(String(error)),
+			copies,
 		);
 	}
 

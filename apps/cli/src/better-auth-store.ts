@@ -35,6 +35,7 @@ import {
 } from "@hobo/trails";
 import { isJsonString } from "./json.js";
 
+const LOCK_WAIT_MS = 1000;
 const AUTH_STORE = data("auth_db", { paradigm: "relational" });
 const SIGNING_SECRET_REF = "hobo-secret://owner/auth/signing-key";
 const BUNDLE_PLAN = planBetterAuthBundle(
@@ -96,10 +97,12 @@ export function keepPrivate(path: string): void {
 	}
 }
 
-class AuthStoreBusyError extends Error {
+export class AuthStoreLockError extends Error {}
+
+class AuthStoreBusyError extends AuthStoreLockError {
 	constructor(path: string, options: ErrorOptions) {
 		super(
-			`another hobo login --setup is migrating ${path}; rerun when it finishes`,
+			`another hobo login --setup is using ${path}; rerun when it finishes`,
 			options,
 		);
 	}
@@ -114,13 +117,14 @@ export class AuthStoreMigrationError extends Error {
 	}
 }
 
-async function holdingStoreLock<T>(
-	path: string,
-	migrate: () => Promise<T>,
+export async function holdingAuthStore<T>(
+	storePath: string,
+	setUp: () => Promise<T>,
 ): Promise<T> {
+	const path = actualPath(storePath);
 	const lockPath = `${path}.migrations-lock`;
 	createLikeStore(lockPath, path);
-	const lock = openSqlite(lockPath);
+	const lock = openSqlite(lockPath, { timeout: LOCK_WAIT_MS });
 	try {
 		try {
 			lock.exec("BEGIN EXCLUSIVE");
@@ -128,9 +132,11 @@ async function holdingStoreLock<T>(
 			const reason = cause instanceof Error ? cause.message : String(cause);
 			throw /\b(?:locked|busy)\b/iu.test(reason)
 				? new AuthStoreBusyError(path, { cause })
-				: new Error(`cannot lock ${lockPath}: ${reason}`, { cause });
+				: new AuthStoreLockError(`cannot lock ${lockPath}: ${reason}`, {
+						cause,
+					});
 		}
-		return await migrate();
+		return await setUp();
 	} finally {
 		lock.close();
 	}
@@ -162,14 +168,12 @@ export async function migrateBetterAuthStore(
 	storePath: string,
 ): Promise<readonly string[]> {
 	const path = actualPath(storePath);
-	return holdingStoreLock(path, async () => {
-		try {
-			await migrateLockedStore(path);
-		} catch (error) {
-			throw new AuthStoreMigrationError(authStoreCopies(path), error);
-		}
-		return authStoreCopies(path);
-	});
+	try {
+		await applyStoreMigration(path);
+	} catch (error) {
+		throw new AuthStoreMigrationError(authStoreCopies(path), error);
+	}
+	return authStoreCopies(path);
 }
 
 function named(violations: DataMigrationResult["violations"]): string[] {
@@ -178,7 +182,7 @@ function named(violations: DataMigrationResult["violations"]): string[] {
 	);
 }
 
-async function migrateLockedStore(path: string): Promise<void> {
+async function applyStoreMigration(path: string): Promise<void> {
 	keepPrivate(path);
 	createLikeStore(`${path}.migrations`, path);
 	const driver = createNodeSqliteDriver({ path: `${path}.migrations` });

@@ -72,6 +72,9 @@ constrained the outcome, and how many candidates were considered.
 canonical row key from the same `(profile, productId, connectivityId)` tuple
 `@hobo/yards` canonicalizes rows by, and `canonicalizeAppliedRows` sorts and
 deduplicates a collection of them so authoring order can never become signal.
+`parseSecretRef` refuses an empty or oversized reference and a field selector that
+is not a simple name, and `parseCapabilityBinding` refuses another schema version.
+
 A resolution that considered zero candidates is refused: something was chosen,
 so something existed to choose from.
 
