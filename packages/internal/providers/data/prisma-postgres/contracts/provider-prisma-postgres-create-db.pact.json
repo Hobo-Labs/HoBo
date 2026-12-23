@@ -14,9 +14,9 @@
 			"transport": "child-process",
 			"specifier": "create-db@1.2.1",
 			"note": "This provider is a pinned child process, not an HTTP service. The pact shape is kept so every boundary in the repo reads the same way, with one honest substitution: `request` is the argv plus the explicit environment handed to an injected ProcessRunner, and `response.status` is the process exit code with the stdout document as the body.",
-			"executedBy": "test/contract.test.ts, against contracts/create-db-cli-boundary.contract.json, which carries the same interactions in the runner's own vocabulary and is the machine-readable half"
+			"executedBy": "test/contract.test.ts"
 		},
-		"redaction": "The pinned CLI prints a `connectionString` and a `claimUrl`. Neither appears in this document. The connection string is parsed and deposited into SecretCustodyPort inside one function scope and travels onward only as the `hobo-secret://…` locator shown below; the claim URL is bearer authority for the transfer ceremony, so only its required host is recorded. The sanitized stdout fixtures under test/fixtures/ are what the tests actually feed the parser.",
+		"redaction": "The pinned CLI prints a `connectionString` and a `claimUrl`. Neither appears in this document. The connection string is parsed and deposited into SecretCustodyPort inside one function scope and travels onward only as a `hobo-secret://…` locator; the claim URL is bearer authority for the transfer ceremony, so only its required host is recorded. The sanitized stdout fixtures under test/fixtures/ are what the tests actually feed the parser.",
 		"invariants": {
 			"noShell": "argv is an array handed to an injected ProcessRunner; no shell is ever spawned",
 			"noAmbientEnvironment": "the child receives exactly CI, NO_COLOR, and FORCE_COLOR",
@@ -63,8 +63,6 @@
 				},
 				"body": {
 					"success": true,
-					"connectionString": "<redacted at the parse boundary; the record keeps only hobo-secret://<tenant>/prisma/<resource>#connection-string>",
-					"claimUrl": "<redacted bearer URL; the host must equal create-db.prisma.io and the query must carry projectID=proj_…>",
 					"deletionDate": "2026-08-09T13:00:00.000Z",
 					"region": "us-east-1",
 					"name": "2026-08-08T13:00:00.000Z",
@@ -72,13 +70,13 @@
 				},
 				"stdoutFixture": "create.success.json",
 				"parsedInto": {
+					"claimHost": "create-db.prisma.io",
 					"endpoint": {
 						"host": "db.prisma.io",
 						"port": 5432,
 						"databaseName": "postgres",
 						"tls": true
 					},
-					"credentialRef": "hobo-secret://<tenant>/prisma/<resource>#connection-string",
 					"expirySource": "cli-local-clock",
 					"documentedTtlHours": 24
 				}
@@ -151,7 +149,9 @@
 					"message": "We're experiencing a high volume of requests. Please try again later.",
 					"status": 429,
 					"rateLimitInfo": {
-						"retryAfterMs": 60000
+						"retryAfterMs": 60000,
+						"currentCount": 11,
+						"maxRequests": 10
 					}
 				},
 				"stdoutFixture": "create.rate-limited.json",

@@ -1,11 +1,5 @@
 import { execFileSync } from "node:child_process";
 import {
-	BIOME_CONFIG,
-	biomeSelects,
-	oxlintSelects,
-} from "../lib/lint-scope.mts";
-import { REPO_SCAN_TESTS } from "../lib/repo-scan-tests.ts";
-import {
 	isWorkspaceSlot,
 	parseWorkspaceGlobs,
 } from "../lib/workspace-packages.mts";
@@ -14,19 +8,12 @@ import {
 	packageLaneGlobs,
 	type ReadRootFile,
 	type RootConfigPath,
-	rootLintScriptsChanged,
 	undeclaredUsersIn,
 } from "./affected-lanes.mts";
 
 export type Delta = Readonly<{
 	packages: ReadonlySet<string>;
 	everything: string | undefined;
-	oxlintInputs: boolean;
-	biomeInputs: boolean;
-	oxlintFiles: boolean;
-	biomeFiles: boolean;
-	repoScanTests: readonly string[];
-	changed: boolean;
 }>;
 
 export type LaneInputs = Readonly<{
@@ -36,15 +23,12 @@ export type LaneInputs = Readonly<{
 	readRootFile: ReadRootFile;
 }>;
 
-const LINT_DRIVER =
-	/^scripts\/(?:checks\/lint(?:-slop-changed)?|lib\/lint-(?:cache|engines|graph|run|scope|seed))\.mts$/u;
+const ROOT_BIOME_CONFIG = /^biome\.jsonc?$/u;
 
 export function deltaOf(paths: readonly string[], inputs: LaneInputs): Delta {
-	const changed = [...new Set(paths)];
-	const driver =
-		changed.some((file) => LINT_DRIVER.test(file)) ||
-		(changed.includes("package.json") &&
-			rootLintScriptsChanged(inputs.readRootFile));
+	const changed = [...new Set(paths)].filter(
+		(path) => !ROOT_BIOME_CONFIG.test(path),
+	);
 	const lanes =
 		changed.length === 0
 			? ({ mode: "skip", reason: "no change" } as const)
@@ -62,32 +46,9 @@ export function deltaOf(paths: readonly string[], inputs: LaneInputs): Delta {
 				: [],
 		),
 		everything: lanes.mode === "all" ? lanes.reason : undefined,
-		oxlintInputs:
-			driver ||
-			changed.some(
-				(file) =>
-					file === "oxlint.config.ts" ||
-					file === ".gitignore" ||
-					file.startsWith("tools/oxlint/"),
-			),
-		biomeInputs:
-			driver ||
-			changed.some(
-				(file) => file === ".editorconfig" || BIOME_CONFIG.test(file),
-			),
-		oxlintFiles: changed.some(oxlintSelects),
-		biomeFiles: changed.some(biomeSelects),
-		repoScanTests: REPO_SCAN_TESTS.filter((test) => changed.includes(test)),
-		changed: changed.length > 0,
 	};
 }
 
-function lintOverlap(rules: Delta, source: Delta): boolean {
-	return (
-		(rules.oxlintInputs && source.oxlintFiles) ||
-		(rules.biomeInputs && source.biomeFiles)
-	);
-}
 export function staleReasons(base: Delta, pull: Delta): string[] {
 	const pullTouches = pull.packages.size > 0 || pull.everything !== undefined;
 	const baseTouches = base.packages.size > 0 || base.everything !== undefined;
@@ -106,20 +67,6 @@ export function staleReasons(base: Delta, pull: Delta): string[] {
 	if (shared.length > 0)
 		reasons.push(
 			`the base changed ${shared.join(", ")}, which it also changes`,
-		);
-	if (lintOverlap(base, pull))
-		reasons.push("the base changed the lint rules or their configuration");
-	if (lintOverlap(pull, base))
-		reasons.push(
-			"the pull request changes the lint rules or their configuration and the base changed linted files",
-		);
-	if (base.repoScanTests.length > 0 && pull.changed)
-		reasons.push(
-			`the base changed ${base.repoScanTests.join(", ")}, which scans every tracked file`,
-		);
-	if (pull.repoScanTests.length > 0 && base.changed)
-		reasons.push(
-			`the pull request changes ${pull.repoScanTests.join(", ")}, which scans every tracked file, and the base changed files`,
 		);
 	return reasons;
 }

@@ -1638,3 +1638,5 @@ In `testRuntime`, advance virtual time explicitly. Due handlers run serially in
 deadline order within a run. Timers they create wait for the next advance.
 Replay compares emitted data, timer and hook records, and handler checkpoints.
 The virtual clock measures logical progress only.
+
+Tests of host work that finishes after its deadline wait until the call has started and then advance a fake clock past the deadline. Test files here share one module cache, so a test that imports a module under the fake clock calls `vi.resetModules()` once real timers are back.
