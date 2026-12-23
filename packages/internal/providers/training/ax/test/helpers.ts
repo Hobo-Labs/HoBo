@@ -86,3 +86,24 @@ export function mockModel(category: string) {
 		}),
 	});
 }
+
+export function tunableModel(tuned: string) {
+	return new AxMockAIService({
+		name: "mock-tunable",
+		features: { functions: false, streaming: false },
+		chatResponse: async ({ chatPrompt }) => {
+			const system = JSON.stringify(chatPrompt[0]);
+			const user = JSON.stringify(chatPrompt.at(-1));
+			const expected = user.includes("password") ? "access" : "outage";
+			const known = expected === "access" || system.includes(tuned);
+			const content = system.includes("`Feedback Summary`.")
+				? "Feedback Summary: outages are mislabelled"
+				: system.includes("`New Value`.")
+					? `New Value: ${tuned}`
+					: `Category: ${known ? expected : "unknown"}`;
+			return {
+				results: [{ index: 0, content, finishReason: "stop" as const }],
+			};
+		},
+	});
+}

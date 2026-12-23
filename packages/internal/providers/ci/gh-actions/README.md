@@ -1281,7 +1281,7 @@ and a late apply result cannot regress a ready connection to pending.
 | GET | `/ci/accounts/self/repositories/{operation}` | `policy:read` |
 | POST | `/ci/accounts/self/repositories/{operation}/apply` | `repositories:write` |
 | POST | `/ci/accounts/self/repositories/{operation}/connect` | `repositories:write` plus current revision |
-| GET | `/ci/accounts/self/leases` or `/leases/{id}` | `policy:read` |
+| GET | `/ci/accounts/self/leases` (the 100 newest by creation time, oldest first) or `/leases/{id}` | `policy:read` |
 | POST | `/ci/accounts/self/leases/{id}/reconcile` | `operations:write` |
 
 The last endpoint accepts generated `ReconcileRequest` JSON containing a verified

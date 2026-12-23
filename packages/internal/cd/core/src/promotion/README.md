@@ -76,9 +76,13 @@ retry with the same idempotency key; a release canary retries it until its wait
 budget ends. A drive that only waits writes nothing. If the claim store fails,
 the operation fails with the store's error, not as a held Camp.
 
-A held Trails migration is the one wait that needs a claim, because `run` may
-change data. After a hold the service waits 10 s before it claims the Camp and
-asks Trails again, then doubles the wait up to 640 s. The wait is kept in memory,
+A stopped Trails migration is the one wait that needs a claim, because `run` may
+change data. Trails either held the migration or could not run it, for example
+because a database dropped its connection (`trails-migration-error`). Both leave
+the promotion in progress. The service waits 10 s before it claims the Camp and
+asks Trails again, then doubles the wait up to 640 s. An attempt that could not
+run also counts as a step error in the metrics. A migration that failed and
+restored its snapshot (`trails-migration-failed`) ends the promotion. The wait is kept in memory,
 so a restarted worker asks once more. A tick for one `promotionId` asks at once,
 because its caller, such as a release canary, has its own deadline.
 

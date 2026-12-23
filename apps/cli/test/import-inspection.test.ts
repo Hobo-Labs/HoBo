@@ -384,6 +384,26 @@ it("moves an app built on a database image separately", async () => {
 	expect(inventory).toEqual({ "service/app": "database move-separately" });
 });
 
+it.each([
+	[
+		"registry.example/library/postgres",
+		"port=5432",
+		"database move-separately",
+	],
+	["registry.example:5000/postgres", "kind=image", "database move-separately"],
+	["registry.example/team/postgres-admin", "port=5432", "web recreate"],
+])(
+	"lists a reviewed %s image with %s as %s",
+	async (repository, option, expected) => {
+		const { inventory } = await inspectTwice(
+			checkoutWith({}),
+			`image=${repository}@sha256:${"a".repeat(64)}`,
+			option,
+		);
+		expect(inventory).toEqual({ "service/app": expected });
+	},
+);
+
 it("blocks a checkout whose declarations it cannot list", async () => {
 	const root = checkoutWith({
 		Dockerfile: "FROM scratch\nEXPOSE 8080\nVOLUME $DATA\n",
