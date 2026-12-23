@@ -938,7 +938,7 @@ Run it with `node scripts/ci/dependency-advisories.mts --base=origin/main`.
 The `fleet-integration` lane runs on pull requests that change the fleet's authority, core, NATS or p2p
 package. It runs the NATS suites, the authority's restore and rotation suites and the p2p suite, which those
 packages' own `test` scripts exclude. `nats-server` comes from `mise.toml`; the iroh relay is a download
-checked against a pinned digest. A merge group runs the lane only when it is validated as a refreshed pull
+fetched with `fetchPinned`, which refuses other bytes than the pinned digest names. A merge group runs the lane only when it is validated as a refreshed pull
 request.
 
 The sandbox suites (`fleet/agent/test/sandbox/isolation` and `fleet/authority/acceptance/enroll-and-run`) need
