@@ -15,6 +15,10 @@ import {
 	sha256Ref,
 	uniqueStringArray,
 } from "./parse-utils.js";
+import {
+	type ProviderTerms,
+	parseProviderTerms,
+} from "./ports/capability-manifest.js";
 import type { InterfaceStability } from "./ports.js";
 
 export const CORE_SCHEMA_VERSION = "hobo.core/v1";
@@ -60,6 +64,7 @@ export interface CapabilityManifestBundle {
 		}>;
 		regions: string[];
 		equivalenceClasses: string[];
+		terms?: ProviderTerms;
 	};
 	auth: {
 		issuer: string;
@@ -195,7 +200,7 @@ function parseCapabilities(
 	assertNoExtra(
 		source,
 		"capabilities.json",
-		["ports", "regions", "equivalenceClasses"],
+		["ports", "regions", "equivalenceClasses", "terms"],
 		ManifestParseError,
 	);
 	const seenPorts = new Set<string>();
@@ -247,7 +252,29 @@ function parseCapabilities(
 			"capabilities.equivalenceClasses",
 			ManifestParseError,
 		),
+		...(source.terms === undefined
+			? undefined
+			: { terms: parseCapabilityTerms(source.terms) }),
 	};
+}
+
+function parseCapabilityTerms(input: JsonValue): ProviderTerms {
+	const source = expectObject(input, "capabilities.terms", ManifestParseError);
+	assertNoExtra(
+		source,
+		"capabilities.terms",
+		["url", "reviewedOn"],
+		ManifestParseError,
+	);
+	const terms = parseProviderTerms(source);
+	if (terms === undefined) {
+		throw new ManifestParseError(
+			"capabilities.terms",
+			"an HTTPS URL and a calendar date",
+			input,
+		);
+	}
+	return terms;
 }
 
 function parseAuth(
