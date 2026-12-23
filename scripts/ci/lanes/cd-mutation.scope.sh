@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [ "${EVENT_NAME:-}" = "workflow_dispatch" ]; then
-	echo "Running the requested CD mutation sweep"
+	echo "Running the requested mutation sweep"
 	exit 0
 fi
 if [[ "${CI_BASE:-}" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "${CI_BASE}^{commit}" 2>/dev/null; then
@@ -14,7 +14,7 @@ else
 	exit 0
 fi
 changed="$(git diff --name-only "$BASE" HEAD)"
-if grep -qE '^(packages/internal/cd/(core|resolver-components)/(src|test)/|examples/cd-conformance-kit/|test/mutation/((stryker|tsconfig|vitest)\.cd\.|tsrs-checker\.mts$)|scripts/ci/lanes/cd-mutation\.)' <<<"$changed"; then
+if grep -qE '^(packages/internal/cd/(core|resolver-components)/(src|test)/|examples/cd-conformance-kit/|test/mutation/|packages/internal/core/kernel/(src/ports/|test/|stryker\.config\.mjs$|vitest\.mutation\.config\.ts$)|scripts/checks/doc-links\.ts$|test/doc-links\.test\.ts$|scripts/ci/lanes/cd-mutation\.)' <<<"$changed"; then
 	echo "The change reaches the cd mutation lane"
 	exit 0
 fi
