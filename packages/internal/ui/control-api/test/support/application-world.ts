@@ -9,6 +9,7 @@ import {
 	resourceCommands,
 } from "@hobo-labs/platform-sdk/operators";
 import {
+	type ApplicationInstaller,
 	createControlApiServer,
 	type OperationsMount,
 	operationSession,
@@ -35,10 +36,12 @@ const services = (browser: "healthy" | "unhealthy" | "starting" | "stopped") =>
 export async function openApplicationWorld({
 	actions,
 	code,
+	installer,
 	viewer = false,
 }: {
 	readonly actions?: readonly string[];
 	readonly code?: string;
+	readonly installer?: ApplicationInstaller;
 	readonly viewer?: boolean;
 } = {}) {
 	const hoboHome = await mkdtemp(join(tmpdir(), "application-world-"));
@@ -93,6 +96,7 @@ export async function openApplicationWorld({
 	});
 	const session = Object.assign(commands, {
 		...(actions && { actions }),
+		...(installer && { installer }),
 		application: {
 			async confirm(revision: string) {
 				if (revision !== "r1") return false;

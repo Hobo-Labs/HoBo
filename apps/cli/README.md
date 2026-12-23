@@ -132,9 +132,48 @@ The page works on `127.0.0.1` only. The project supplies the checks. Its
 `package.json` exports `./application` as a path, or with an `import` or
 `default` path. Its `localObserver({ scope, project, confirmedByOwner, dataPath })` returns an
 `ApplicationObserver` from `@hobo/ui-control-api`. HoBo runs that module with
-your permissions, as it does the Bindle. Without a container approval or that
-export, `hobo serve control` serves no operations page of its own. If the module
+your permissions, as it does the Bindle. Without that export, or without both a
+container approval and a [`localInstallation`](#install-from-the-owner-page),
+`hobo serve control` serves no operations page of its own. If the module
 fails to load, the command says so and serves everything else.
+
+#### Install from the owner page
+
+A Bindle can let its owner install it from this page. Its `./application`
+module also exports `localInstallation`:
+
+```ts
+export const localInstallation = {
+  name: "Nod",
+  terms: ["Nod runs in containers on this computer."],
+  async prepare({ hoboHome, signal }) {},
+};
+```
+
+`terms` are the plain sentences the owner reads before starting. `prepare`
+downloads and builds what the Bindle needs and records its container approval.
+It must stop when `signal` aborts, and throw an error whose message names the
+next action. `localObserver` must return a fact before the first install too,
+for example that the application is stopped. Before an approval exists, HoBo
+loads the module only on Linux, for an owner in their own terminal, in a project
+that has a `local.compose.json`. HoBo then runs the same deployment as `hobo up`, with the same
+approval, owner store, checks and receipt.
+
+The page shows each step, the possible charges and what to do after a failure.
+A local install reserves and bills nothing. HoBo refuses it if the project, your
+HoBo profile or an environment variable selects a hosted target. Only a signed-in owner can start
+it. Reloading the page, a second click or a second `hobo serve control` joins
+the running install. Keep the command running until the install finishes. If it
+stops, run it again, open the new link and continue. Finished preparation is
+kept. **Open my** application appears once it answers and its address asks for
+sign-in.
+
+To send someone here with an application chosen, link to
+`http://127.0.0.1:8790/operations?app=<Bindle name>`. The page keeps the choice
+through sign-in and says so if it manages another application. The link only
+selects. It never starts an install.
+
+#### Change a running deployment
 
 The page offers these changes after you review and approve each one:
 

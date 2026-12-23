@@ -1,8 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { readFile, realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, realpath } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { deploymentIdFor, loadBindleDefinition } from "@hobo/commands";
 import {
@@ -44,6 +44,12 @@ import {
 	isLocalDeploymentFingerprint,
 	localDeploymentSnapshotDirectory,
 } from "./local-deployment-fingerprint.js";
+import {
+	type DeployLocally,
+	deployWithUp,
+	type LocalInstallation,
+	openLocalInstallation,
+} from "./local-installation.js";
 
 type Scope = ApplicationObservation["scope"];
 type LocalObserver = (input: {
@@ -133,9 +139,7 @@ async function deployedDrift(
 	await refuseProjectDrift(plan, snapshot, run);
 }
 
-async function observerOf(
-	projectDir: string,
-): Promise<LocalObserver | undefined> {
+async function applicationOf(projectDir: string, approved: boolean) {
 	const manifest = join(projectDir, "package.json");
 	if (!existsSync(manifest)) return undefined;
 	const { exports } = parseJsonObject(await readFile(manifest, "utf8"));
@@ -144,16 +148,30 @@ async function observerOf(
 	const entry = isJsonObject(target)
 		? (target.import ?? target.default)
 		: target;
-	if (!isJsonString(entry))
+	if (!isJsonString(entry)) {
+		if (!approved) return undefined;
 		throw new Error(
 			"Export ./application as a path, or with an import or default path.",
 		);
-	const module: { localObserver?: LocalObserver } = await import(
-		pathToFileURL(join(projectDir, entry)).href
-	);
-	if (!module.localObserver)
+	}
+	const module: {
+		localObserver?: LocalObserver;
+		localInstallation?: LocalInstallation;
+	} = await import(pathToFileURL(join(projectDir, entry)).href);
+	const { localInstallation, localObserver } = module;
+	if (!approved && !localInstallation) return undefined;
+	if (
+		localInstallation &&
+		![localInstallation.name, ...localInstallation.terms].every((line) =>
+			/^[^\p{Cc}]{1,1000}$/u.test(line),
+		)
+	)
+		throw new Error(
+			`${entry} needs a localInstallation name and terms of 1 to 1000 characters without line breaks.`,
+		);
+	if (!localObserver)
 		throw new Error(`${entry} does not export localObserver.`);
-	return module.localObserver;
+	return { localInstallation, localObserver };
 }
 
 export async function openLocalApplication(
@@ -165,15 +183,21 @@ export async function openLocalApplication(
 	},
 	run = dockerCommand,
 	refuseDrift = deployedDrift,
+	deploy: DeployLocally = deployWithUp(),
 ) {
-	const { hoboHome } = input;
+	const hoboHome = resolve(input.hoboHome);
 	if (!existsSync(input.projectDir)) return undefined;
 	const projectDir = await realpath(input.projectDir);
 	const { id, projectName } = containerProjectIdentity(projectDir);
-	if (!hasContainerApproval(hoboHome, id)) return undefined;
-	const found = await observerOf(projectDir);
-	if (!found) return undefined;
-	const createObserver = found;
+	const approved = hasContainerApproval(hoboHome, id);
+	const installable =
+		process.platform === "linux" &&
+		input.ownerPresent &&
+		existsSync(join(projectDir, "local.compose.json"));
+	if (!approved && !installable) return undefined;
+	const application = await applicationOf(projectDir, approved);
+	if (!application) return undefined;
+	const { localInstallation, localObserver: createObserver } = application;
 	const definition = await loadBindleDefinition(projectDir);
 	if (!definition) return undefined;
 
@@ -183,9 +207,24 @@ export async function openLocalApplication(
 		environment: "local",
 		resource: projectName,
 	};
+	const records = join(hoboHome, "local-containers");
+	await mkdir(records, { recursive: true, mode: 0o700 });
 	const store = createRuntimeLocalEventStore({
-		dataDir: join(hoboHome, "local-containers", `${id}.operations`),
+		dataDir: join(records, `${id}.operations`),
 	});
+	const installer =
+		localInstallation &&
+		openLocalInstallation({
+			id,
+			projectName,
+			projectDir,
+			hoboHome,
+			installation: localInstallation,
+			store,
+			deploy,
+			run,
+			report: input.report,
+		});
 	const confirmations = `application-confirmation:${projectName}`;
 	const control = async () =>
 		localContainerControl(
@@ -349,6 +388,7 @@ export async function openLocalApplication(
 		},
 		{
 			actions: offered,
+			...(installer && { installer }),
 			application: {
 				clock: { now: () => new Date().toISOString() },
 				observe,
@@ -377,6 +417,9 @@ export async function openLocalApplication(
 	return {
 		operations,
 		invitation: signIn.invitation,
-		close: () => store.close(),
+		async close() {
+			await installer?.close();
+			store.close();
+		},
 	};
 }

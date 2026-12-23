@@ -468,6 +468,7 @@ describe("the device runtime", () => {
 			log: quiet,
 		});
 		const before = new Set(process.listeners("SIGTERM"));
+		const interrupts = new Set(process.listeners("SIGINT"));
 		const port = await freePort();
 		const forwarding = runtime.io.forward(port, async (input) => {
 			const text = Buffer.from(input).toString("utf8");
@@ -483,7 +484,12 @@ describe("the device runtime", () => {
 			runtime.io.forward(port, async () => new Uint8Array()),
 		).rejects.toThrow("EADDRINUSE");
 		for (const stop of process.listeners("SIGTERM"))
-			if (!before.has(stop)) stop("SIGTERM");
+			if (!before.has(stop)) {
+				process.off("SIGTERM", stop);
+				stop("SIGTERM");
+			}
+		for (const stop of process.listeners("SIGINT"))
+			if (!interrupts.has(stop)) process.off("SIGINT", stop);
 		await forwarding;
 		await expect(exchange(port, "question")).rejects.toThrow("ECONNREFUSED");
 	});
