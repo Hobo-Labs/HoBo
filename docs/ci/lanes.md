@@ -169,8 +169,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     split and writes them to `validate`'s `docker-lanes` output. The split
     and its merge-group rule see only the other lanes. While a merge group is
     active, a pull request splits only when queued and running jobs plus its
-    groups fit in 15 of the 20 hosted runners; an unreadable count keeps it on
-    one runner. `relay-validate-docker` runs when
+    groups fit in 15 of the 20 hosted runners. A run that GitHub counts but does
+    not list counts as one job; an unreadable count or a full page of runs keeps
+    the pull request on one runner. `relay-validate-docker` runs when
     `docker-lanes` is not empty and asks for `github: ubuntu-latest` alone,
     which only GitHub-hosted runners answer. The job reuses the validation
     steps with `HOBO_CI_DOCKER=only` (`scopeLanes` in
