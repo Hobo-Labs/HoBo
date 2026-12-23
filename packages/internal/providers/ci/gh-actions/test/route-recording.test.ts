@@ -475,12 +475,16 @@ describe("reading the decisions of a hosted relay", () => {
 		);
 		const sim = new GithubSimulator();
 		sims.push(sim);
-		const reader = (accountId: string) =>
+		const reader = (accountId: string, installationId: number) =>
 			createConnectedReadApi({
 				authenticate: (authorization) =>
 					authorization === undefined
 						? undefined
-						: { accountId, installationIds: [10], scopes: ["policy:read"] },
+						: {
+								accountId,
+								installationIds: [installationId],
+								scopes: ["policy:read"],
+							},
 				connections: async () => [
 					{
 						accountId: "hobo-labs",
@@ -493,8 +497,16 @@ describe("reading the decisions of a hosted relay", () => {
 				journal,
 				nowMs: clock.now,
 			});
-		const read = (accountId: string, path: string, signedIn = true) =>
-			reader(accountId)(
+		const read = (
+			accountId: string,
+			path: string,
+			signedIn = true,
+			installationId = 10,
+		) =>
+			reader(
+				accountId,
+				installationId,
+			)(
 				new Request(`https://relay.example/ci/accounts/self${path}`, {
 					headers: signedIn ? { authorization: "Bearer reader" } : {},
 				}),
@@ -512,6 +524,12 @@ describe("reading the decisions of a hosted relay", () => {
 			(await read("other-co", "/routes?repository=Org/Repo"))?.status,
 		).toBe(404);
 		expect((await read("hobo-labs", "/routes", false))?.status).toBe(401);
+		const elsewhere = await read("hobo-labs", "/routes", true, 11);
+		expect(await elsewhere?.json()).toEqual({ routes: [] });
+		expect(
+			(await read("hobo-labs", "/runner-order?repository=Org/Repo", true, 11))
+				?.status,
+		).toBe(404);
 		expect(await (await read("hobo-labs", "/runs"))?.json()).toMatchObject({
 			code: "not-stored-here",
 		});

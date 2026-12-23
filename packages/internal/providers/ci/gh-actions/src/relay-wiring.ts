@@ -179,9 +179,13 @@ export function createConnectedReadApi(
 	const { connections } = options;
 	return createReadApi({
 		authenticate: options.authenticate,
-		repositories: async (accountId) =>
+		repositories: async ({ accountId, installationIds }) =>
 			(await connections())
-				.filter((connection) => connection.accountId === accountId)
+				.filter(
+					(connection) =>
+						connection.accountId === accountId &&
+						installationIds.includes(connection.installationId),
+				)
 				.map((connection) => ({
 					name: connection.repository,
 					public: connection.public,

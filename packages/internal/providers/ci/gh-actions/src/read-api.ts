@@ -36,7 +36,7 @@ import {
 } from "@hobo/ci-core/insights/breakdown";
 import type { MinuteRate } from "@hobo/ci-core/insights/usage";
 import { z } from "zod";
-import type { ControlAuthenticator } from "./control-auth.js";
+import type { ControlAuthenticator, ControlPrincipal } from "./control-auth.js";
 import { jobTimes, usageReport } from "./runner-usage.js";
 
 export const READ_API_SCOPE = "policy:read";
@@ -54,9 +54,16 @@ export type AccountRepository = Readonly<{
 	public: boolean;
 }>;
 
+export type ReadApiReader = Pick<
+	ControlPrincipal,
+	"accountId" | "installationIds"
+>;
+
 export type ReadApiDeps = Readonly<{
 	authenticate: ControlAuthenticator;
-	repositories: (accountId: string) => Promise<readonly AccountRepository[]>;
+	repositories: (
+		reader: ReadApiReader,
+	) => Promise<readonly AccountRepository[]>;
 	order: RunnerOrderSource;
 	journal: RouteJournal | undefined;
 	machines: MachineRegistry | undefined;
@@ -475,10 +482,10 @@ function parseQuery(route: ReadApiRoute, params: URLSearchParams): Query {
 
 async function coveredRepositories(
 	deps: ReadApiDeps,
-	accountId: string,
+	reader: ReadApiReader,
 	repository: string | undefined,
 ): Promise<readonly AccountRepository[]> {
-	const connected = await deps.repositories(accountId);
+	const connected = await deps.repositories(reader);
 	if (repository === undefined)
 		return connected.slice(0, READ_API_MAX_REPOSITORIES);
 	const wanted = repository.toLowerCase();
@@ -550,11 +557,12 @@ function soleOwner(
 
 async function answer(
 	deps: ReadApiDeps,
-	accountId: string,
+	reader: ReadApiReader,
 	matched: Matched,
 	query: Query,
 ): Promise<string> {
 	const { route } = matched;
+	const { accountId } = reader;
 	const nowMs = deps.nowMs();
 	const depth = query.offset + query.limit + 1;
 	const listSince = query.since ?? nowMs - READ_API_LIST_WINDOW_MS;
@@ -563,7 +571,7 @@ async function answer(
 		case "getRunnerOrder": {
 			const [repository] = await coveredRepositories(
 				deps,
-				accountId,
+				reader,
 				query.repository,
 			);
 			const name = repository?.name ?? "";
@@ -579,11 +587,9 @@ async function answer(
 		case "listRouteDecisions": {
 			const journal = stored(deps.journal, route);
 			if (query.repository !== undefined)
-				await coveredRepositories(deps, accountId, query.repository);
+				await coveredRepositories(deps, reader, query.repository);
 			const connected = new Set(
-				(await deps.repositories(accountId)).map(({ name }) =>
-					name.toLowerCase(),
-				),
+				(await deps.repositories(reader)).map(({ name }) => name.toLowerCase()),
 			);
 			const events: readonly RunnerRouteEvent[] = await journal.decisions({
 				accountId,
@@ -625,7 +631,7 @@ async function answer(
 			const store = stored(deps.insights, route);
 			const repositories = await coveredRepositories(
 				deps,
-				accountId,
+				reader,
 				query.repository,
 			);
 			const runs = await storedRuns(store, repositories, listSince, depth);
@@ -642,7 +648,7 @@ async function answer(
 			const store = stored(deps.insights, route);
 			const repositories = await coveredRepositories(
 				deps,
-				accountId,
+				reader,
 				query.repository,
 			);
 			const wanted = matched.run;
@@ -666,13 +672,13 @@ async function answer(
 			);
 		}
 		default:
-			return report(deps, accountId, route, query, reportSince);
+			return report(deps, reader, route, query, reportSince);
 	}
 }
 
 async function report(
 	deps: ReadApiDeps,
-	accountId: string,
+	reader: ReadApiReader,
 	route: ReadApiRoute,
 	query: Query,
 	sinceMs: number,
@@ -680,7 +686,7 @@ async function report(
 	const store = stored(deps.insights, route);
 	const repositories = await coveredRepositories(
 		deps,
-		accountId,
+		reader,
 		query.repository,
 	);
 	const runs = await storedRuns(
@@ -775,7 +781,7 @@ export function createReadApi(
 					`account scope required: ${READ_API_SCOPE}`,
 				);
 			const query = parseQuery(matched.route, url.searchParams);
-			return json(200, await answer(deps, principal.accountId, matched, query));
+			return json(200, await answer(deps, principal, matched, query));
 		} catch (error) {
 			if (error instanceof ReadApiRefusal) return refusal(error);
 			throw error;
