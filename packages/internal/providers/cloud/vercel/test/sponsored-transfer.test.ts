@@ -60,6 +60,7 @@ function provisioned() {
 		createdAt: NOW,
 		transferCodeExpiresAt: TRANSFER_DEADLINE,
 		fencingToken: FENCE,
+		costCapRef: "cost-cap://sponsor/trials",
 	});
 	let state = initialState("deployment-1", FENCE);
 	const commands = sponsoredProjectTransferBootstrapCommands({
@@ -144,6 +145,9 @@ describe("vercel.sponsored-project-transfer/v1 classification", () => {
 			VERCEL_SPONSORED_PROJECT_TRANSFER_DEFINITION_ID,
 		);
 		expect(VERCEL_DROP_CLASSIFICATION.directAnonymousDeployment).toBe(false);
+		expect(VERCEL_DROP_CLASSIFICATION.rationale).toMatch(
+			/HoBo ships no transport/u,
+		);
 		expect(VERCEL_DROP_CLASSIFICATION.accountRequiredToRetain).toBe(true);
 		expect(VERCEL_DROP_CLASSIFICATION.bootstrapClass).toBe(
 			"anonymous-claimable",
@@ -241,6 +245,7 @@ describe("application and database are two ownership facts", () => {
 			createdAt: NOW,
 			transferCodeExpiresAt: TRANSFER_DEADLINE,
 			fencingToken: FENCE,
+			costCapRef: "cost-cap://sponsor/trials",
 		});
 		expect(lease.expiresAt).toBeUndefined();
 		expect(lease.claimBy).toBe(TRANSFER_DEADLINE);
@@ -385,6 +390,39 @@ describe("the claim bundle completes only when both subjects move", () => {
 		expect(result.report.failureCode).toBe("CLAIM_PARTIALLY_COMPLETED");
 	});
 
+	it("reports a claim that arrives after the trial expired as lost", () => {
+		const { state } = provisioned();
+		const late: SponsoredClaimOutcome = {
+			at: TRANSFER_DEADLINE + 1,
+			bundleId: "bundle-1",
+			project: CLAIMED_AND_VERIFIED,
+			associatedResource: RESOURCE_CLAIMED_AND_VERIFIED,
+		};
+		let expired = state;
+		for (const itemId of Object.values(SPONSORED_CLAIM_ITEM_IDS)) {
+			expired = reduce(
+				expired,
+				{
+					kind: "ObserveClaimItem",
+					itemId,
+					observedStatus: "expired",
+					at: TRANSFER_DEADLINE,
+				},
+				{ fencingToken: FENCE },
+			).state;
+		}
+		const { report } = runSponsoredProjectTransferClaim(expired, late, {
+			fencingToken: FENCE,
+		});
+		expect(report).toEqual({
+			bundleStatus: "expired",
+			lifecycle: "Expired",
+			atomicSuccess: false,
+			outstandingItemIds: Object.values(SPONSORED_CLAIM_ITEM_IDS),
+			failureCode: "CLAIM_PARTIALLY_COMPLETED",
+		});
+	});
+
 	it("rejects a stale worker holding the wrong fence", () => {
 		const { state } = provisioned();
 		expect(() =>
@@ -403,6 +441,39 @@ describe("the claim bundle completes only when both subjects move", () => {
 });
 
 describe("Matching sees a narrow, honest capability surface", () => {
+	it.each([
+		{ bytes: 4_500_000, selected: true },
+		{ bytes: 4_500_001, selected: false },
+		{ bytes: 20 * 1024 * 1024, selected: false },
+	])(
+		"answers a $bytes byte request body with selected=$selected",
+		({ bytes, selected }) => {
+			const result = selectCapabilityImplementation({
+				requirement: parseCapabilityRequirement({
+					requiredProfiles: [{ profileId: "api.http/v1" }],
+					features: [
+						{
+							key: "maxBodyBytes",
+							operator: "at-least",
+							value: bytes,
+							necessity: "required",
+						},
+					],
+				}),
+				registry: REGISTRY,
+				candidates: [VERCEL_SPONSORED_PROJECT_TRANSFER_CANDIDATE],
+				policy: {
+					...DEFAULT_TRUST_POLICY,
+					sponsorBudgetMinorUnits: DEFAULT_SPONSOR_EXPOSURE_MINOR_UNITS,
+				},
+				nowMs: NOW,
+			});
+			expect(result.winner?.definitionId).toBe(
+				selected ? VERCEL_SPONSORED_PROJECT_TRANSFER_DEFINITION_ID : undefined,
+			);
+		},
+	);
+
 	it("does not select on a limit no doc states", () => {
 		const result = selectCapabilityImplementation({
 			requirement: parseCapabilityRequirement({
@@ -430,7 +501,7 @@ describe("Matching sees a narrow, honest capability surface", () => {
 		);
 	});
 
-	it("refuses a websocket requirement rather than pretending functions upgrade", () => {
+	it("refuses a websocket requirement the sponsored deployment does not configure", () => {
 		const result = selectCapabilityImplementation({
 			requirement: parseCapabilityRequirement({
 				requiredProfiles: [{ profileId: "api.http/v1" }],

@@ -210,6 +210,10 @@ kind's start fence in [`src/fleet-work/`](src/fleet-work/README.md).
 
 ## Test this branch
 
+Restore a replaced global in the test file itself (`vi.restoreAllMocks()` in
+`afterEach`). `pnpm run test:coverage` runs these files without this package's
+`restoreMocks` setting.
+
 Run from the monorepo root with Node 24, Linux x64, bash and git:
 
 ```sh
@@ -397,13 +401,14 @@ answers 404.
 | `/ci/engines/gh-actions/…` | The same `/ci/` routes, plus `healthz` and `readyz` |
 
 The fleet verdict and reporter status routes were retired with ADR-0180's
-hosted transport (ADR-0181). Runner routing reads the box relay's routing slip
-instead.
+hosted transport (ADR-0181). The box relay publishes no routing
+answer for workflows to read.
 
-Each routing pass has a deadline. After it expires, a delayed response cannot
-start another Git request. The transport checks cancellation again after
-obtaining the shared installation token and forwards the signal to fetch.
-Cancellation cannot undo a request that GitHub has already accepted.
+A caller can pass the GitHub App transport an abort signal. The transport
+checks it before and after obtaining the shared installation token, so a
+cancelled request is never sent and the token exchange carries on for other
+callers, and it forwards the signal to fetch. Cancellation cannot undo a
+request that GitHub has already accepted.
 
 A delivery is authenticated by GitHub's `X-Hub-Signature-256`, or, when the host
 configures an ingress forward secret, by `X-Hobo-Ingress-Forward` from
@@ -1382,15 +1387,8 @@ respective boundaries.
 | CLI | `hobo fleet status` (`hobo ci status` shows the same table) |
 
 A relay that reads no fleet (the hosted relay on Vercel) answers the HTTP read
-with 503 and the MCP tools with `configured: false`, not an error. Routing
-stays with the routing slip (ADR-0181): `routing-slip-decision.ts` evaluates
-it, and a member that is only busy with its own jobs is never refused (R4).
-
-The relay mesh's fleet-state repository variable is no longer in the committed
-`runnerRouting.retiredVariables`, but the slip leader still deletes it at each
-start: `ALWAYS_RETIRED_VARIABLES` in `variable-retirement.ts` adds it to every
-retirement pass, so a repository that still holds the variable loses it
-without anyone listing it again.
+with 503 and the MCP tools with `configured: false`, not an error. These reads
+choose no runner.
 
 ### Routing list
 
@@ -1826,10 +1824,24 @@ passes the job's REST `created_at` to `queue` and, from the pickup metadata the
 webhook recorded, to `reserve`.
 
 **Budgets without history.** Routing counts every account's in-flight holds
-from the in-flight indexes plus the spend a `ProviderUsagePort` reports
-(`NO_PROVIDER_USAGE`: no provider usage API is bound in the repository yet, so
-exposure is configured spend plus holds); finished leases count nothing.
-An index the cache lost comes back with `holdsKnown: false`, and priced offers
+from the in-flight indexes plus the account's spend. That spend is the
+configured figure, corrected by what a `ProviderUsagePort` measured per offer
+(`withProviderUsage`) in reserving, in the launch checks and in
+`policySnapshot()`, which routing reads. A reading says which instant its charges
+reach. It replaces a configured figure from an earlier month, only raises one
+from the same month, and is ignored when it is from a month before it. A
+watermark moves to the instant the charges reach, never to the time of the
+read, so spend the provider has not billed yet still counts from the leases.
+The account's moves only when every priced offer its policy leaves enabled is
+measured, and an
+offer's stays while it also dates free minutes or a Sandbox allowance; the
+launch checks can then count recently finished leases twice, which reads high.
+A failed read keeps the configured spend and reports
+`hobo_ci_relay_provider_usage_unavailable`. `configuration()` and lease
+rebuild read the configuration as written: rebuild needs when a price was
+observed, and webhook intake needs no spend. Finished
+leases add nothing to admission. `NO_PROVIDER_USAGE`, the default, measures
+nothing. An index the cache lost comes back with `holdsKnown: false`, and priced offers
 (a per-minute price, or any Sandbox offer) stay paused until the rebuild pass
 calls `markHoldsKnown`. Each provider entitlement belongs to one configured
 account and offer. The relay counts native payer holds across the in-flight
@@ -1912,6 +1924,7 @@ the port's 30-day cap.
 | `session-grant:<mac>`, `session-family:<mac>` | `code:<id>` / `refresh:<id>` spent marker; revoked family marker | until the code or refresh token expires; 30 days | `CacheRelaySessionFamilies` |
 | `invitation:<mac>`, `owner-session:<mac>` | redemption time; `RelayCacheOwnerSession` | until the invitation expires; 10 min | `CacheOwnerBootstrap` |
 | `worker-health:<deployment>:<component>` | `RelayWorkerHealth` (`@hobo/relay`) | 24 h | `@hobo/relay`'s `CacheWorkerHealth` |
+| `provider-spend:<provider>:<providerAccountId>` | what the provider's usage API last reported for the month | 30 days, refreshed | the host's `ProviderUsagePort` |
 | `ring:{hobo-ci:<environment>:feed:<accountId>}:seq`, `…:e:<n>` | counter; `hobo.ci.CiEvent` JSON | 1 h, 500 entries per account | A lease's change of state; `ci.BudgetOverrun`, `ci.AssignmentUnknown`, `ci.LeaseRebuilt`; `ci.JobQueued`, `ci.JobExpired`, `ci.JobAssignmentCleared`, and `ci.JobCompleted` for a job no lease took. Not a write that leaves a lease's state alone (an observed job id, a Sandbox sub-stage) |
 
 ### Helpers on the cache (phase 5)
@@ -2288,6 +2301,11 @@ and day each was read.
 - `DepotUsageReader`, `NamespaceUsageReader` and `WarpbuildUsageReader` make
   read calls only. A refusal, another shape or a network failure is
   "unmeasured"; a reader never throws.
+- `VercelSandboxUsageReader` reads what a Vercel team's Sandboxes cost this
+  month from Vercel's billing charges. It serves the hosted relay's budgets,
+  not a runner order, so it takes a team id and has no subscription.
+  `contracts/vercel-usage.pact.test.ts` generates its consumer pact; Vercel has
+  not verified it.
 - A subscription holds an owner-store credential reference
   (`owner://NAME`), never a token. `ownerStoreCredentialResolver` resolves it
   per sync through the owner store session, and no reading keeps it.

@@ -98,6 +98,7 @@ export {
 	METER_USAGE_RECORDED_EVENT,
 	type MeteredUsageFold,
 } from "./metering.js";
+export type { OfferConsent } from "./offer-consent.js";
 export {
 	buildOpaInput,
 	createOpaGatePlane,
@@ -289,3 +290,4 @@ export { createSqliteBudgetAdmissionAuthority } from "./budget-sqlite.js";
 export * from "./iac-financial-services.js";
 export * from "./iac-target.js";
 export * from "./iac-unpriced.js";
+export * from "./tenant-quota/index.js";

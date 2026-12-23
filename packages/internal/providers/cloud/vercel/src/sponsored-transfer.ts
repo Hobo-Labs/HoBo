@@ -18,10 +18,6 @@
  * emits **two** {@link ClaimItem}s — application and database — with atomicity
  * `provider-bundled`, and the shared `@hobo/claims` reducer is what refuses to
  * call a half-finished bundle a success.
- *
- * Vercel Drop (`./temporary-station.js`) is a different product and stays
- * separate. Drop requires a Vercel account to claim the resulting project, so it
- * is not direct anonymous deployment either.
  */
 
 import {
@@ -90,7 +86,7 @@ export const SPONSORED_PROJECT_TRANSFER_SOURCES: readonly VerifiedSourceRef[] =
 		Object.freeze({
 			url: "https://vercel.com/docs/functions/limitations",
 			checkedOn: CHECKED,
-			note: "request/response body cap 4.5 MB; Hobby max duration 300s default and maximum; streaming supported",
+			note: "request body cap 4.5 MB by default; response body cap 4.5 MB unless streamed; Hobby max duration 300s default and maximum; streaming supported",
 		}),
 	]);
 
@@ -251,10 +247,9 @@ export function createVercelSponsoredProjectTransferCandidate(
 			customDomain: true,
 			streaming: true,
 			streamingResponse: true,
-			// Vercel Functions are request/response; no documented upgrade path.
 			websocketUpgrade: false,
 			egress: true,
-			maxBodyBytes: 4_718_592,
+			maxBodyBytes: 4_500_000,
 			timeoutMs: 300_000,
 			// Transfer-shaped facts Matching can gate on directly.
 			sponsorBacked: true,
@@ -437,7 +432,7 @@ export type SponsoredLeaseInput = {
 	readonly createdAt: Instant;
 	readonly transferCodeExpiresAt: Instant;
 	readonly fencingToken: string;
-	readonly costCapRef?: string;
+	readonly costCapRef: string;
 };
 
 /**
@@ -460,9 +455,7 @@ export function createSponsoredProjectTransferLease(
 		claimBy: input.transferCodeExpiresAt,
 		renewable: false,
 		renewalCount: 0,
-		...(input.costCapRef !== undefined
-			? { costCapRef: input.costCapRef }
-			: undefined),
+		costCapRef: input.costCapRef,
 		cleanupPolicy: "delete",
 		status: "active",
 		fencingToken: input.fencingToken,
@@ -638,6 +631,15 @@ export type SponsoredClaimResult = {
 	readonly report: SponsoredClaimReport;
 };
 
+function itemIsExpired(
+	state: ClaimCoordinatorState,
+	{ itemId }: { readonly itemId: string },
+): boolean {
+	return (
+		state.bundle?.items.find((item) => item.id === itemId)?.status === "expired"
+	);
+}
+
 /**
  * Fold an observed claim attempt through the shared `@hobo/claims` reducer.
  *
@@ -654,6 +656,8 @@ export function runSponsoredProjectTransferClaim(
 	let state = initial;
 	const events: ClaimEvent[] = [];
 	for (const command of sponsoredProjectTransferClaimCommands(outcome)) {
+		if (command.kind === "CompleteClaimItem" && itemIsExpired(state, command))
+			continue;
 		const result = reduce(state, command, options);
 		state = result.state;
 		events.push(...result.events);
