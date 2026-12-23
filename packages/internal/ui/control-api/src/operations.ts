@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { isDeepStrictEqual } from "node:util";
 import { isJsonObject } from "@hobo/core/json";
 import type { ApplicationStackHost } from "@hobo-labs/platform-sdk/operators";
+import { type ApplicationObserver, readApplication } from "./application.js";
 import { operationPage } from "./operations-page.js";
 import { html, type ProjectReader, projectOverview } from "./projects.js";
 
@@ -16,6 +17,7 @@ type Handler = ((
 	input: Argument,
 ) => Promise<{ readonly status: string; readonly reason?: string }>) & {
 	readonly stack?: ApplicationStackHost;
+	readonly application?: ApplicationObserver;
 };
 export interface OperationsMount {
 	readonly origin?: string;
@@ -60,16 +62,16 @@ export function observation(result: Awaited<ReturnType<Handler>>) {
 
 async function overview(
 	req: IncomingMessage,
-	projects: ProjectReader,
+	projects: ProjectReader | undefined,
 	mount: OperationsMount,
 	result: Awaited<ReturnType<Handler>>,
 ) {
 	const initial = observation(result);
 	if (!initial) return;
 	const { scope, fact } = initial;
-	const project = await projectOverview(projects, req, scope, fact).catch(
-		() => undefined,
-	);
+	const project = projects
+		? await projectOverview(projects, req, scope, fact).catch(() => undefined)
+		: undefined;
 	const check = await mount.resolve(req);
 	if (!check) return 403;
 	const verified = await check({ intent: "status" });
@@ -159,9 +161,20 @@ export async function operationRoute(
 			(parsed.body.intent === "diagnose" || parsed.body.intent === "status") &&
 			["observed", "diagnosed", "escalate"].includes(result.status)
 		) {
-			const project = projects
-				? await overview(req, projects, mount, result)
-				: undefined;
+			const seen = observation(result);
+			const application =
+				run.application && seen
+					? await readApplication(
+							run.application,
+							seen.scope,
+							seen.fact.revision,
+						)
+					: undefined;
+			if (application === "denied") return json(res, 403, denied);
+			const project =
+				projects || run.application
+					? await overview(req, projects, mount, result)
+					: undefined;
 			if (project === 403) return json(res, 403, denied);
 			if (project === 409)
 				return json(res, 409, { status: "refused", reason: "stale" });
@@ -171,8 +184,13 @@ export async function operationRoute(
 				"content-security-policy":
 					"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 			});
+			const activity =
+				project ??
+				(run.application && !projects
+					? ""
+					: "<h2>Project activity unavailable</h2><p>Check project access and refresh the Yard inventory for this revision.</p>");
 			return res.end(
-				`<section data-observation="${html(JSON.stringify(result))}">${project ?? "<h2>Project activity unavailable</h2><p>Check project access and refresh the Yard inventory for this revision.</p>"}</section>`,
+				`<section data-observation="${html(JSON.stringify(application === undefined ? result : { ...result, application }))}">${activity}</section>`,
 			);
 		}
 		return json(res, status, result);

@@ -1,6 +1,11 @@
 import { randomBytes } from "node:crypto";
 import type { ServerResponse } from "node:http";
 
+import {
+	applicationClient,
+	applicationPanel,
+	applicationSummary,
+} from "./application-panel.js";
 import { serviceClient, servicePanel } from "./stack-panel.js";
 
 const style = `
@@ -29,13 +34,20 @@ a:hover{text-decoration-thickness:2px}
 #price{background:var(--cream);padding:.75rem 1rem}
 #scope{margin:1rem 0 .3rem}
 #health{font-size:1.2rem}
-#facts{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:auto auto;grid-auto-flow:column;gap:.2rem 1rem;background:var(--cream);padding:1rem 1.2rem}
-#facts:empty{display:none}
+.facts{grid-template-rows:auto auto;grid-template-columns:none;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:.2rem 1rem;background:var(--cream);padding:1rem 1.2rem}
+.facts:empty,#faults:empty{display:none}
+#faults,#guides{list-style:none;padding:0}
+#faults li{border-left:3px solid var(--spark);padding:.2rem .75rem;margin:.75rem 0}
+#faults small{display:block}
+#guides li{padding:.35rem 0}
+#upkeep>.grid{border:0;margin:0;padding:0}
+a.primary{background:var(--ink);color:var(--paper);border-radius:.25rem;padding:.6rem .9rem;text-decoration:none}
+a.primary:hover{text-decoration:underline}
 #next{flex:1 1 20rem;margin:0}
 #services .row { margin-top:1rem }
 #services details { padding-top:0;border:0;margin:.4rem 0 1rem }
 #services dt {color:var(--mute)}
-#context,#services,.grid,details{margin-top:1.6rem;border-top:2px solid;padding-top:1.3rem}
+#context,#services,#upkeep,.grid,details{margin-top:1.6rem;border-top:2px solid;padding-top:1.3rem}
 .grid,.overview{display:grid;gap:2.1rem;grid-template-columns:1fr 1fr}
 .overview{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:1.5rem}
 .overview section>p{margin:.35rem 0 .8rem}
@@ -48,8 +60,8 @@ section,details,.row>*{min-width:0}
 summary{cursor:pointer;font-weight:700}
 dl{display:grid;grid-template-columns:minmax(5rem,auto) minmax(0,1fr);gap:.7rem}
 dd{margin:0;font-weight:600}
-@media(max-width:58rem){.overview{grid-template-columns:1fr 1fr}.overview section:last-child{grid-column:1/-1}#facts{grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,auto)}#facts dt:nth-child(4n+3){margin-top:.65rem}}
-@media(max-width:44rem){.grid,.overview{grid-template-columns:1fr;gap:1.4rem}main{padding:1rem}#facts{padding:.85rem}#facts dd{font-size:.94rem}.grid section+section{border-top:1px solid;padding-top:1.4rem}}
+@media(max-width:58rem){.overview{grid-template-columns:1fr 1fr}.overview section:last-child{grid-column:1/-1}.facts{grid-template-columns:minmax(6rem,auto) minmax(0,1fr);grid-template-rows:none;grid-auto-flow:row;grid-auto-columns:auto}}
+@media(max-width:44rem){.grid,.overview{grid-template-columns:1fr;gap:1.4rem}main{padding:1rem}.facts{padding:.85rem}.facts dd{font-size:.94rem}.grid section+section{border-top:1px solid;padding-top:1.4rem}}
 button,input,select,textarea{border:1.5px solid var(--ink);border-radius:.25rem;background:var(--paper);color:var(--ink);font:inherit;min-height:2.7rem;padding:.48rem .7rem;max-width:100%}
 button{cursor:pointer;font-weight:600}
 button.primary{background:var(--ink);color:var(--paper)}
@@ -70,16 +82,16 @@ const content = `
 <header><b>HoBo <span>/ Operations</span></b><nav><button id="status">Refresh status</button><button id="diagnose">Diagnose</button></nav></header>
 <div class="line"><p id="scope"></p><p id="message" role="status" aria-live="polite">Checking access…</p></div>
 <div class="line"><h1 id="application">Deployment controls</h1><strong id="health"></strong></div>
-<dl id="facts"></dl>
-<div class="row"><p id="next"></p><button id="restore" hidden>Plan restore</button><a href="#plan">Plan a change</a></div>
-<div id="context" hidden></div>
+<dl id="facts" class="facts"></dl>
+<div class="row"><p id="next"></p><a class="primary" id="open" hidden></a><button id="resume" hidden>Plan resume</button><button id="retry" hidden>Plan retry</button><button id="pause" hidden>Plan pause</button><button id="restore" hidden>Plan restore</button><a href="#plan">Plan a change</a></div>
+${applicationSummary}<div id="context" hidden></div>
 ${servicePanel}
-<div class="grid">
+${applicationPanel}<div class="grid">
 <section>
 <h2>Plan a change</h2>
 <form id="plan">
 <div class="row"><label>Action<select id="action">
-<option value="retry">Retry deployment</option><option value="promote">Promote revision</option><option value="restore">Restore backup</option><option value="cleanup">Remove revision</option><option value="renew-certificate">Renew certificate</option><option value="expand-volume">Replace full volume</option><option value="refresh-binding">Refresh binding</option>
+<option value="retry">Retry deployment</option><option value="promote">Promote revision</option><option value="restore">Restore backup</option><option value="cleanup">Remove revision</option><option value="renew-certificate">Renew certificate</option><option value="expand-volume">Replace full volume</option><option value="refresh-binding">Refresh binding</option><option value="pause">Pause deployment</option><option value="resume">Resume deployment</option>
 </select></label>
 <label>Target<input id="target" required maxlength="128" autocomplete="off"></label></div>
 <div class="row"><label>Spending limit<input required id="budget" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,6})?" maxlength="17" value="0"></label>
@@ -124,7 +136,7 @@ const value = id => get(id).value
 const text = (id,s) => { get(id).textContent=s }
 const click = (id,fn) => { get(id).onclick=fn }
 const local = ms => new Date(ms).toLocaleString()
-const labels={"health-failed":"Health check failed","certificate-expired":"Certificate expired","volume-full":"Storage full","credential-stale":"Credential needs renewal",healthy:"Healthy",unknown:"Needs investigation"}
+const labels={"health-failed":"Health check failed","certificate-expired":"Certificate expired","volume-full":"Storage full","credential-stale":"Credential needs renewal",healthy:"Healthy",stopped:"Stopped",unknown:"Needs investigation"}
 const money = micros => {
  if(!Number.isSafeInteger(micros)||micros<0)throw Error("Invalid amount")
  const digits=String(micros).padStart(7,"0")
@@ -154,6 +166,16 @@ const phases={
  failed:"Verification failed. Check the latest evidence before trying again.",
  recovered:"Recovery verified. Refresh status for current health."
 }
+const outcomes={
+ pause:{started:"Pause started. Check progress for a verified result.",recovered:"Pause verified. Stored data is kept. Refresh status to see it stopped."},
+ resume:{started:"Resume started. Check progress for a verified result.",recovered:"Resume verified. Refresh status for current health."}
+}
+const phase=r=>outcomes[r.approval?.plan.request.action]?.[r.status]||phases[r.status]
+const operation=()=>/^#([a-f0-9]{64})$/.exec(location.hash)?.[1]
+function remember(r){
+ const pending=["approved","started"].includes(r.status)
+ if(pending||operation()===r.approval.plan.operationId)window.history.replaceState(null,"",pending?"#"+r.approval.plan.operationId:location.pathname)
+}
 const alerts={
  stale:"The plan or observation changed or expired. Diagnose again and request a new plan.",
  resource_access:"You do not have access to this action. Ask the owner to check your invitation.",
@@ -175,7 +197,12 @@ async function send(body,done) {
  try {
  const reply=await fetch("/v1/operations",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","accept":reading?"text/html":"application/json"},body:JSON.stringify(body)})
  if(!reply.ok){
-  if(reply.status===403){clearObservation();reset();forget()}
+  if(reply.status===403){
+   clearObservation()
+   reset()
+   forget()
+   if(body.intent==="inspect"&&body.operationId===operation())window.history.replaceState(null,"",location.pathname)
+  }
   else if(body.intent==="execute"||body.intent==="approve")reset()
   const error=await reply.json()
   message(alerts[error.reason]||"Request refused.",true)
@@ -192,14 +219,14 @@ async function send(body,done) {
    get("services").hidden=false
   }
   get("context").replaceChildren(...section.childNodes)
-  get("context").hidden=false
+  get("context").hidden=!get("context").hasChildNodes()
   message("Result · "+result.status,result.status==="escalate")
   return
  }
  const r=await reply.json()
  if(["started","failed","recovered"].includes(r.status)){
   clearObservation()
-  text("next",phases[r.status])
+  text("next",phase(r))
  }
  message("Result · "+r.status,r.status==="failed")
  done(r)
@@ -227,6 +254,7 @@ function reset(){
 }
 function review(r){
  reset()
+ remember(r)
  const p=r.approval.plan,q=p.request,b=p.before
  if(deployment && deployment!==path(p.scope))clearObservation()
  const items=[
@@ -244,14 +272,14 @@ function review(r){
  get("hint").hidden=true
  get("phase").hidden=false
  get("phase").tabIndex=-1
- text("phase",phases[r.status]||"Check progress for a verified result.")
+ text("phase",phase(r)||"Check progress for a verified result.")
  get("phase").className=r.status==="recovered"?"good":r.status==="failed"?"warn":""
  get("id").value=p.operationId
  get("approval").value=JSON.stringify(r.approval)
  approval=r.approval
  get("approve").disabled=r.status!=="proposed"
  get("execute").disabled=get("cancel").disabled=r.status!=="approved"
- get("execute").textContent=q.action==="cleanup"?"Remove revision":"Run change"
+ get("execute").textContent={cleanup:"Remove revision",pause:"Pause deployment",resume:"Resume deployment"}[q.action]||"Run change"
  get("execute").classList.toggle("danger",q.action==="cleanup")
  if(r.audit){get("audit").hidden=false;text("audit",JSON.stringify(r.audit,null,2))}
 }
@@ -260,12 +288,13 @@ function suggest(){
  get("target").value=value("action")==="promote"?"":value("action")==="restore"?fact.rollbackRef:fact.revision
 }
 ${serviceClient}
-function clearObservation(){
+${applicationClient}function clearObservation(){
  clearServices()
+ clearApplication()
  fact=deployment=undefined
  text("application","Deployment controls")
  for(const id of ["context","health","next","scope","history","audit","facts"])text(id,"")
- for(const id of ["context","history","audit","restore"])get(id).hidden=true
+ for(const id of ["context","history","audit","restore","retry","pause","resume"])get(id).hidden=true
  for(const id of ["id","approval","target","grant"])get(id).value=""
 }
 function onObservation(r){
@@ -278,26 +307,31 @@ function onObservation(r){
  get("health").className=fact.condition==="healthy"&&!stale?"good":"warn"
  if(stale)text("health","Observation out of date")
  show("facts",[["Revision",fact.revision],["Last observed",local(fact.observedAtMs)],["Evidence",fact.evidenceRef],["Restore point",fact.rollbackRef]])
- text("next",r.remedy?.next||"Diagnose this deployment for recovery guidance.")
+ text("next",r.remedy?.next||(fact.condition==="stopped"?"Plan a resume when you want it running again.":"Diagnose this deployment for recovery guidance."))
  if(!stale){
   get("restore").hidden=!fact.rollbackRef
+  get("retry").hidden=r.remedy?.action!=="retry"
+  get("resume").hidden=fact.condition!=="stopped"
+  get("pause").hidden=fact.condition==="stopped"||r.application===undefined
   get("action").value=r.remedy?.action||"retry"
   suggest()
- }else fact=undefined
+ }
+ renderApplication(r.application,!stale)
+ if(stale)fact=undefined
 }
 function observe(intent){
  const previous=approval?.plan
  reset()
  forget()
  clearObservation()
- send({intent},r=>{
+ return send({intent},r=>{
   onObservation(r)
   if(previous&&deployment===path(previous.scope))get("id").value=previous.operationId
  })
 }
-click("restore",()=>{
+for(const action of ["restore","retry","pause","resume"])click(action,()=>{
  reset()
- get("action").value="restore"
+ get("action").value=action
  suggest()
  get("target").focus()
 })
@@ -340,7 +374,14 @@ get("sharing").onsubmit=e=>{
 click("invite",()=>send({intent:"invite",invitation,grantId:value("grant")},()=>{forget();message("Invitation created. Share its ID with the named recipient.")}))
 for(const intent of ["accept","revoke"])click(intent,()=>send({intent,grantId:value("grant")},forget))
 click("grants",()=>send({intent:"audit"},r=>{get("history").hidden=false;text("history",JSON.stringify(r.grants,null,2))}))
-observe("diagnose")
+async function start(){
+ await observe("diagnose")
+ const operationId=operation()
+ if(!operationId||!deployment)return
+ await send({intent:"inspect",operationId},review)
+ if(!approval&&!operation())await observe("diagnose")
+}
+start()
 `;
 
 export function operationPage(res: ServerResponse) {
