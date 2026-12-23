@@ -20,11 +20,13 @@ const VERIFICATION_WORKFLOW = `${WORKFLOWS_DIR}/verification.yml`;
 const SUITE_INPUT = "${{ inputs.verification }}";
 const DAY_MS = 86_400_000;
 export const MAX_PASS_AGE_DAYS = 30;
+export const MAX_NIGHTLY_PASS_AGE_DAYS = 3;
+const NIGHTLY_WORKFLOWS = ["coverage-nightly.yml"];
 const RUNS_PER_PAGE = 100;
-const VERDICTS = ["success", "failure", "timed_out"];
+const VERDICTS = ["success", "failure", "timed_out", "startup_failure"];
 const MAX_RUN_PAGES = 5;
 const GUIDE =
-	"See docs/ci/health-monitor.md (manual-only checks) for what this signal means and what to do.";
+	"See docs/ci/health-monitor.md (manual-only and nightly checks) for what this signal means and what to do.";
 
 export type ManualCheck = Readonly<{
 	id: string;
@@ -32,6 +34,7 @@ export type ManualCheck = Readonly<{
 	job: string | undefined;
 	runTitle: string | undefined;
 	needsRecentPass: boolean;
+	nightly?: boolean;
 }>;
 
 export type Outcome = Readonly<{
@@ -155,9 +158,14 @@ function needsAttention(check: ManualCheck, state: LaneState): boolean {
 	);
 }
 
+function passAgeLimit(check: ManualCheck): number {
+	return check.nightly ? MAX_NIGHTLY_PASS_AGE_DAYS : MAX_PASS_AGE_DAYS;
+}
+
 export function laneState(
 	outcomes: readonly Outcome[],
 	nowMs: number,
+	maxPassAgeDays = MAX_PASS_AGE_DAYS,
 ): LaneState {
 	const newestFirst = [...outcomes].sort(
 		(a, b) => Date.parse(b.at) - Date.parse(a.at),
@@ -166,7 +174,7 @@ export function laneState(
 	if (!latest) return { kind: "never run" };
 	const pass = newestFirst.find((outcome) => outcome.passed);
 	if (!latest.passed || !pass) return { kind: "red", failure: latest, pass };
-	const stale = ageInDays(pass, nowMs) > MAX_PASS_AGE_DAYS;
+	const stale = ageInDays(pass, nowMs) > maxPassAgeDays;
 	return { kind: stale ? "stale" : "passed", pass };
 }
 
@@ -201,6 +209,7 @@ function describeAction(check: ManualCheck, state: LaneState): string {
 export function manualLanesVerdict(
 	lanes: readonly Readonly<{ lane: ManualCheck; state: LaneState }>[],
 	nowMs: number,
+	kind: "manual-only" | "nightly" = "manual-only",
 ): Verdict {
 	const attention = (["red", "stale", "never run"] as const).flatMap((kind) => {
 		const ids = lanes
@@ -214,8 +223,8 @@ export function manualLanesVerdict(
 		state: attention.length > 0 ? "breach" : "clear",
 		summary:
 			attention.length > 0
-				? `manual-only checks: ${attention.join("; ")}`
-				: `no manual-only check is red, and each of the ${lanes.filter(({ lane }) => lane.needsRecentPass).length} that should pass did so on main in the last ${MAX_PASS_AGE_DAYS} days`,
+				? `${kind} checks: ${attention.join("; ")}`
+				: `no ${kind} check is red, and each of the ${lanes.filter(({ lane }) => lane.needsRecentPass).length} that should pass did so on main in the last ${kind === "nightly" ? MAX_NIGHTLY_PASS_AGE_DAYS : MAX_PASS_AGE_DAYS} days`,
 		evidence: lanes.map(
 			({ lane, state }) =>
 				`\`${lane.id}\`: ${describeState(state, nowMs)}${describeAction(lane, state)}`,
@@ -232,10 +241,13 @@ async function readOutcomes(
 	const outcomes = new Map<string, Outcome[]>();
 	for (const { id } of lanes) outcomes.set(id, []);
 	const file = workflow.split("/").at(-1);
+	const event = lanes.every(({ nightly }) => nightly)
+		? ""
+		: `event=${DISPATCH}&`;
 	for (let page = 1; ; page += 1) {
 		const listed = asObject(
 			await http.github(
-				`/repos/${repository}/actions/workflows/${file}/runs?event=${DISPATCH}&branch=main&status=completed&per_page=${RUNS_PER_PAGE}&page=${page}`,
+				`/repos/${repository}/actions/workflows/${file}/runs?${event}branch=main&status=completed&per_page=${RUNS_PER_PAGE}&page=${page}`,
 			),
 		);
 		const runs = asList(listed?.workflow_runs).map(asObject);
@@ -283,7 +295,7 @@ async function readOutcomes(
 		if (complete || runs.length < RUNS_PER_PAGE) return outcomes;
 		if (page === MAX_RUN_PAGES)
 			throw new Error(
-				`${workflow}: the newest ${page * RUNS_PER_PAGE} dispatched runs do not show a pass of every lane`,
+				`${workflow}: the newest ${page * RUNS_PER_PAGE} runs do not show a pass of every lane`,
 			);
 	}
 }
@@ -305,8 +317,28 @@ export async function readManualLanes(
 			byWorkflow.set(id, outcomes);
 	return lanes.map((lane) => ({
 		lane,
-		state: laneState(byWorkflow.get(lane.id) ?? [], nowMs),
+		state: laneState(byWorkflow.get(lane.id) ?? [], nowMs, passAgeLimit(lane)),
 	}));
+}
+
+export function nightlyChecks(
+	readWorkflow: (path: string) => string,
+): ManualCheck[] {
+	return NIGHTLY_WORKFLOWS.map((id) => {
+		const workflow = `${WORKFLOWS_DIR}/${id}`;
+		const events = workflowEvents(readWorkflow(workflow));
+		for (const event of ["schedule", DISPATCH])
+			if (!events.includes(event))
+				throw new Error(`${workflow} must run on ${event}`);
+		return {
+			id,
+			workflow,
+			job: undefined,
+			runTitle: undefined,
+			needsRecentPass: true,
+			nightly: true,
+		};
+	});
 }
 
 export function manualChecks(): ManualCheck[] {
@@ -347,6 +379,18 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 			manualLanesVerdict(
 				await readManualLanes(http, repository, manualChecks(), now.getTime()),
 				now.getTime(),
+			),
+		),
+		V2: await attempt(async () =>
+			manualLanesVerdict(
+				await readManualLanes(
+					http,
+					repository,
+					nightlyChecks((path) => readFileSync(path, "utf8")),
+					now.getTime(),
+				),
+				now.getTime(),
+				"nightly",
 			),
 		),
 	};

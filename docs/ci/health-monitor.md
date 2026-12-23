@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2), the manual-only check signal (V1), their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2), the manual-only check signal (V1), the nightly check signal (V2), their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -24,7 +24,7 @@ computed and their numbers are not reused.
 | Lint allowance: the GitHub-hosted jobs `ci-health`, `merge-flow`, `main-red` and `dependencies`, which run independently of the fleet they watch | `scripts/checks/lint-actions.ts` (`recoveryJobs`) |
 | Merge-flow script, its tests and recorded window | [`scripts/ci/merge-flow-metrics.mts`](../../scripts/ci/merge-flow-metrics.mts), `scripts/test/merge-flow-metrics.test.ts`, `scripts/test/fixtures/merge-flow/` |
 | Dependency script and its tests | [`scripts/ci/dependency-monitor.mts`](../../scripts/ci/dependency-monitor.mts), `scripts/test/dependency-monitor.test.ts` |
-| Manual-only check script and its tests | [`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), `scripts/test/manual-lanes.test.ts` |
+| Manual-only and nightly check script and its tests | [`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), `scripts/test/manual-lanes.test.ts`, `scripts/test/coverage-nightly.test.ts` |
 | Merge-flow thresholds (CUE schema and values) | [`scripts/ci/data-models/merge_flow.cue`](../../scripts/ci/data-models/merge_flow.cue) |
 
 The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read` for its sparse
@@ -242,3 +242,17 @@ A whole-run result covers only the jobs that dispatch started: a pass of `hobo-c
 The 30 days come from how often people really dispatched on `main`: between 2 November and 22 December 2026 the
 longest gap between two dispatches of one workflow that was in use was 22 days (`hobo-ci.yml`, 11 November to 3
 December).
+
+## Nightly checks
+
+**V2** covers the nightly workflows listed in `NIGHTLY_WORKFLOWS` in
+[`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), now only
+[`coverage-nightly.yml`](../../.github/workflows/coverage-nightly.yml). The same step reads every completed run on
+`main`, scheduled or dispatched, and uses the states above with a limit of 3 days instead of 30. A missed coverage
+floor fails the run, so it shows as red. GitHub can skip a scheduled run, so one or two missing nights are allowed and
+a third raises the signal as stale. Cancelled runs are not verdicts. The signal is `unknown` when a listed workflow no
+longer has a schedule.
+
+For a red run, open its `Coverage floors` job for the floors that were missed, or the failed shard for its tests. Add
+tests for the uncovered behaviour or remove dead code; do not lower the floor. The signal closes after the next pass,
+which a dispatch can give sooner. The other nightly workflows are not covered by V2.
