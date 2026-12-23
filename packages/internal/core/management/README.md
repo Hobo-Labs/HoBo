@@ -298,9 +298,9 @@ These alerts are for display. Nothing here sends a notification.
 ## Prepare a redacted support report
 
 `SupportReports` holds one report per deployment in the memory of the process.
-`preview(session, status, alerts)` builds it and returns exactly what
-`read(session, reportId)` returns later. `cancel` erases it. No method sends
-it anywhere.
+`preview(session, history)` builds it from the same observation history as the
+alerts and returns exactly what `read(session, reportId)` returns later.
+`cancel` erases it. No method sends it anywhere.
 
 The report has the revision, state, installation, reachability, TLS, update and
 backup results, their timestamps, and the reason codes and correlation IDs of
@@ -311,7 +311,9 @@ names, logs, guides and charges. A revision that contains `@` is left out too.
 Pass a session whose `authorize` proves on every call that the caller owns the
 deployment. Anything other than `true` returns nothing, the same answer as for a
 missing report. A report is erased 24 hours after its preview, when the process
-ends, or when a new preview replaces it.
+ends, or when a new preview replaces it. A process holds at most 1,024 reports.
+When it is full, a preview for another deployment throws and the held reports
+stay.
 
 ## Read a project from a durable Yard
 

@@ -68,10 +68,7 @@ function opened(
 	};
 }
 
-export function applicationAlerts(
-	history: Iterable<Observed>,
-	now: number,
-): readonly (ApplicationAlert & { readonly action: string })[] {
+export function applicationHistory(history: Iterable<Observed>, now: number) {
 	const observations = new Map<string, ApplicationObservation>();
 	let scope: ApplicationObservation["scope"] | undefined;
 	let count = 0;
@@ -88,10 +85,19 @@ export function applicationAlerts(
 				seen,
 			);
 	}
+	return [...observations.values()].sort(
+		(a, b) =>
+			a.observedAtMs - b.observedAtMs ||
+			(a.evidenceRef < b.evidenceRef ? -1 : 1),
+	);
+}
+
+export function applicationAlerts(
+	history: Iterable<Observed>,
+	now: number,
+): readonly (ApplicationAlert & { readonly action: string })[] {
 	const active = new Map<Condition, ApplicationAlert>();
-	for (const seen of [...observations.values()].sort(
-		(a, b) => a.observedAtMs - b.observedAtMs,
-	))
+	for (const seen of applicationHistory(history, now))
 		for (const condition of conditions) {
 			const verdict = failing(seen, condition);
 			if (verdict === false) active.delete(condition);

@@ -77,6 +77,13 @@ it("orders and deduplicates the history, ignores the future and refuses another 
 	expect(
 		applicationAlerts([...failed, ...failed, recovered], now + 2 * minute),
 	).toMatchObject([{ failures: 3 }]);
+	const tied = [
+		{ ...at(4, {}), evidenceRef: "probe-a" },
+		{ ...at(4, failures.disk), evidenceRef: "probe-b" },
+	];
+	expect(applicationAlerts(tied, now * 2)).toEqual(
+		applicationAlerts(tied.toReversed(), now * 2),
+	);
 	expect(() =>
 		applicationAlerts(
 			[at(0, {}), at(1, { scope: { ...healthy.scope, tenant: "other" } })],
