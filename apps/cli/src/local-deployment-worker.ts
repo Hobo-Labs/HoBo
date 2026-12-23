@@ -40,6 +40,7 @@ let receipt: LocalDeploymentReceipt | undefined;
 let closeServe: (() => Promise<void>) | undefined;
 let control: Server | undefined;
 let closing: Promise<void> | undefined;
+let hosting = true;
 let containerStart: Promise<unknown> | undefined;
 const startup = new AbortController();
 const reportPhase = advancingPhases((phase) => tell({ type: "phase", phase }));
@@ -59,10 +60,11 @@ function stop(reason: string): Promise<void> {
 		startup.abort();
 		await containerStart?.catch(() => undefined);
 		await closeServe?.();
+		hosting = false;
 		if (expiry) clearTimeout(expiry);
 		if (receipt) await clearLocalDeployment(receipt, reason);
 	})().catch((error) => {
-		closing = undefined;
+		if (hosting) closing = undefined;
 		throw error;
 	});
 	return closing;

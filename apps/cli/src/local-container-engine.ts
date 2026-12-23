@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { z } from "zod";
+import { isJsonString } from "./json.js";
 import {
 	approvedImage,
 	type ContainerDrift,
@@ -225,22 +227,37 @@ function isEarlierApproval(member: Member, digest: string) {
 }
 
 async function inspectRunning(run = dockerCommand) {
-	const list = async () => {
-		const ids = await run(["ps", "--quiet", "--no-trunc"]);
-		if (!ids) return [];
-		const output = await run([
-			"inspect",
-			"--type",
-			"container",
-			"--format",
-			runningFormat,
-			...ids.split("\n"),
-		]);
-		return output
+	const listed = async () =>
+		(await run(["ps", "--quiet", "--no-trunc"])).split("\n").filter(Boolean);
+	const inspect = async (ids: readonly string[]) =>
+		(
+			await run([
+				"inspect",
+				"--type",
+				"container",
+				"--format",
+				runningFormat,
+				...ids,
+			])
+		)
 			.split("\n")
 			.map((row) => runningContainer.parse(JSON.parse(row)));
-	};
-	return list().catch(list);
+	const ids = await listed();
+	if (!ids.length) return [];
+	try {
+		return await inspect(ids);
+	} catch (error) {
+		const remaining = new Set(await listed());
+		const found = await Promise.all(
+			ids
+				.filter((id) => remaining.has(id))
+				.map((id) => inspect([id]).catch(() => id)),
+		);
+		const missed = found.filter(isJsonString);
+		const stillRunning = missed.length ? await listed() : [];
+		if (missed.some((id) => stillRunning.includes(id))) throw error;
+		return found.flatMap((entry) => (isJsonString(entry) ? [] : entry));
+	}
 }
 
 async function inspectImages(ids: readonly string[], run = dockerCommand) {
@@ -476,6 +493,18 @@ export function localContainerEngine(
 		active = current;
 		return { status: response.status, body: "" };
 	}
+	function onCurrentSnapshot(member: Member): Member {
+		const parent = `${dirname(snapshot)}/`;
+		const mounts = member.isolation.mounts?.map((mount) => {
+			const [earlier = "", ...path] = mount.Source?.startsWith(parent)
+				? mount.Source.slice(parent.length).split("/")
+				: [];
+			return mount.Type === "bind" && /^[a-f0-9]{64}$/u.test(earlier)
+				? { ...mount, Source: join(snapshot, ...path) }
+				: mount;
+		});
+		return { ...member, isolation: { ...member.isolation, mounts } };
+	}
 	async function removeUnusableLeftovers() {
 		const leftovers = await inspectProject(projectName, transport.run);
 		if (leftovers.some((member) => isEarlierApproval(member, digest)))
@@ -484,7 +513,7 @@ export function localContainerEngine(
 				"Stored data was kept. Run `hobo down`, then `hobo up` to retry",
 			);
 		const found = await projectContainers(input, transport.run);
-		await refuseDrift(found);
+		await refuseDrift(found.map(onCurrentSnapshot));
 		const unusable = found.filter(
 			(member) =>
 				!canResume(member) ||

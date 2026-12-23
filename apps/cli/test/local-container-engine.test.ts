@@ -108,8 +108,9 @@ function approvedIsolation(name: string) {
 			PortBindings: (web ? bindings : {}) as Record<string, PortBinding[]>,
 			VolumesFrom: null as string[] | null,
 			Sysctls: null as Record<string, string> | null,
-			MaskedPaths: ["/proc/kcore"],
-			ReadonlyPaths: ["/proc/sys"],
+			MaskedPaths: ["/proc/kcore", "/proc/keys", "/sys/firmware"],
+			ReadonlyPaths: ["/proc/sys", "/proc/sysrq-trigger"],
+			GroupAdd: null as string[] | null,
 		},
 		networking: {
 			Ports: (web ? bindings : {}) as Record<string, PortBinding[] | null>,
@@ -142,7 +143,6 @@ function approvedIsolation(name: string) {
 						},
 					]),
 		],
-		imageVolumes: { "/cache/": {} },
 		user: "",
 	};
 }
@@ -203,7 +203,11 @@ function networkCommand(
 function imageCommand(args: readonly string[], ids: readonly string[]) {
 	return args.includes("{{.Id}}")
 		? ids.join("\n")
-		: ids.map((id) => JSON.stringify({ id, config: {} })).join("\n");
+		: ids
+				.map((id) =>
+					JSON.stringify({ id, config: { Volumes: { "/cache/": {} } } }),
+				)
+				.join("\n");
 }
 type Running = { id: string; name: string; modes: string[]; mounts: object[] };
 function volumeCommand(
@@ -215,6 +219,7 @@ function volumeCommand(
 		? name
 		: JSON.stringify({ name, driver: "local", options });
 }
+const gone = "6".repeat(64);
 const password = "17".repeat(32);
 function fixture() {
 	const before: Member[] = [];
@@ -228,6 +233,7 @@ function fixture() {
 		networkDrift: undefined as ((networks: Networks) => void) | undefined,
 		volumeOptions: null as Record<string, string> | null,
 		others: [] as Running[],
+		vanished: [] as string[],
 		status: 200,
 	};
 	const commands: string[][] = [];
@@ -240,9 +246,13 @@ function fixture() {
 				return imageCommand(args, state.imageIds);
 			case "ps":
 				if (!args.includes("--all"))
-					return state.others.map(({ id }) => id).join("\n");
+					return [
+						...state.others.map(({ id }) => id),
+						...state.vanished.splice(0),
+					].join("\n");
 				return current.map((member) => member.id).join("\n");
 			case "inspect":
+				if (args.includes(gone)) throw new Error("No such container");
 				if (state.others.some(({ id }) => args.includes(id)))
 					return state.others.map((other) => JSON.stringify(other)).join("\n");
 				return current.map(inspected).join("\n");
@@ -470,6 +480,7 @@ function dockerProject() {
 				approval: digest,
 				state,
 				health,
+				...(existing?.drift && { drift: existing.drift }),
 			});
 		},
 	};
@@ -765,9 +776,16 @@ describe("local container drift", () => {
 		],
 		[
 			"an anonymous volume the image never declared",
-			"unapproved mount at /cache",
-			({ imageVolumes }) => {
-				Reflect.deleteProperty(imageVolumes, "/cache/");
+			"unapproved mount at /etc/app",
+			({ mounts }) => {
+				mounts.push({
+					Type: "volume",
+					Name: "9".repeat(64),
+					Source: "/engine/volumes/added",
+					Destination: "/etc/app",
+					Driver: "local",
+					RW: true,
+				});
 			},
 		],
 		[
@@ -802,7 +820,14 @@ describe("local container drift", () => {
 			"unmasked system paths",
 			"different container protections",
 			({ host }) => {
-				host.MaskedPaths = [];
+				host.MaskedPaths = ["/proc/acpi"];
+			},
+		],
+		[
+			"another group",
+			"different container protections",
+			({ host }) => {
+				host.GroupAdd = ["0"];
 			},
 		],
 		[
@@ -983,6 +1008,58 @@ describe("local container drift", () => {
 			);
 		},
 	);
+
+	it("accepts harmless daemon network defaults and containers that exit during the check", async () => {
+		const { state, engine } = fixture();
+		state.networkDrift = ([entry]) => {
+			if (entry) entry.options["com.docker.network.driver.mtu"] = "1400";
+		};
+		await engine.start();
+		const other = { id: "8".repeat(64), name: "/other", modes: ["bridge"] };
+		state.others = [{ ...other, mounts: [] }];
+		state.vanished = [gone];
+		await expect(engine.check()).resolves.toBe(true);
+	});
+
+	it("resumes containers that mount the same file from an earlier snapshot", async () => {
+		const { docker, run } = dockerProject();
+		const work = "/fixture/.hobo/local-deployment-work";
+		const current = `${work}/${"b".repeat(64)}`;
+		const { web, db } = plan.plan.services;
+		if (!web || !db) throw new Error("Missing service");
+		const mount = {
+			type: "bind" as const,
+			source: `${current}/config.yml`,
+			target: "/config.yml",
+			read_only: true as const,
+			bind: { create_host_path: false as const },
+		};
+		const engine = localContainerEngine(
+			{
+				...plan,
+				plan: {
+					...plan.plan,
+					services: { web: { ...web, volumes: [mount] }, db },
+				},
+			},
+			current,
+			{ DB_PASSWORD: password },
+			{ run, fetch: async () => new Response(null, { status: 200 }) },
+		);
+		const mounting = (source: string) => {
+			docker.put("web", "exited", "none");
+			const member = docker.containers.get("web");
+			if (member)
+				member.drift = ({ mounts }) => {
+					mounts.push(bind(source, "/config.yml"));
+				};
+		};
+		mounting("/etc/config.yml");
+		await expect(engine.start()).rejects.toThrow("unapproved mount");
+		mounting(`${work}/${"a".repeat(64)}/config.yml`);
+		docker.duringUp = () => mounting(mount.source);
+		await expect(engine.start()).resolves.toMatchObject({ status: 200 });
+	});
 
 	it("keeps drifted containers when the retry is interrupted and lets hobo down remove them", async () => {
 		const { docker, run, engine } = dockerProject();

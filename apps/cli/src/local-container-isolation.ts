@@ -23,6 +23,7 @@ export const containerIsolation = z.object({
 		UTSMode: z.string(),
 		UsernsMode: z.string(),
 		CgroupnsMode: z.string(),
+		GroupAdd: names,
 		CapAdd: names,
 		CapDrop: names,
 		SecurityOpt: names,
@@ -53,11 +54,10 @@ export const containerIsolation = z.object({
 			}),
 		)
 		.nullish(),
-	imageVolumes: z.record(z.string(), z.object({})).nullish(),
 	user: z.string(),
 });
 export const isolationFormat =
-	'"isolation":{"host":{{json .HostConfig}},"networking":{{json .NetworkSettings}},"mounts":{{json .Mounts}},"imageVolumes":{{json .Config.Volumes}},"user":{{json .Config.User}}}';
+	'"isolation":{"host":{{json .HostConfig}},"networking":{{json .NetworkSettings}},"mounts":{{json .Mounts}},"user":{{json .Config.User}}}';
 
 export const projectNetwork = z.object({
 	id: z.string(),
@@ -83,8 +83,12 @@ export const volumeFormat =
 
 export const approvedImage = z.object({
 	id: z.string(),
-	config: z.object({ User: z.string().default("") }),
+	config: z.object({
+		User: z.string().default(""),
+		Volumes: z.record(z.string(), z.object({})).nullish(),
+	}),
 });
+type ApprovedImage = z.infer<typeof approvedImage>;
 export const imageFormat = '{"id":{{json .Id}},"config":{{json .Config}}}';
 
 export const runningContainer = z.object({
@@ -113,7 +117,7 @@ type Observed = {
 	readonly containers: readonly IsolatedContainer[];
 	readonly networks: readonly ProjectNetwork[];
 	readonly volumes: readonly ProjectVolume[];
-	readonly images: readonly z.infer<typeof approvedImage>[];
+	readonly images: readonly ApprovedImage[];
 	readonly running: readonly z.infer<typeof runningContainer>[];
 };
 type Project = Pick<LocalContainerPlan, "projectName" | "plan">;
@@ -138,6 +142,16 @@ function publishedPorts(bindings: z.infer<typeof ports>) {
 	);
 }
 
+const maskedPaths = ["/proc/kcore", "/proc/keys", "/sys/firmware"];
+const readonlyPaths = ["/proc/sys", "/proc/sysrq-trigger"];
+const bridge = "com.docker.network.bridge";
+const harmlessOptions = new Set([
+	"com.docker.network.driver.mtu",
+	`${bridge}.enable_icc`,
+	`${bridge}.enable_ip_masquerade`,
+	`${bridge}.host_binding_ipv4`,
+]);
+
 function joinsAnotherNamespace(mode: string) {
 	return mode === "host" || mode.startsWith("container:");
 }
@@ -155,7 +169,7 @@ function plannedMounts({ volumes = [] }: Service, projectName: string) {
 
 function isImageVolume(
 	{ Type, Name, Destination, Driver }: Mount,
-	declared: IsolatedContainer["isolation"]["imageVolumes"],
+	declared: ApprovedImage["config"]["Volumes"],
 ) {
 	return (
 		Type === "volume" &&
@@ -168,9 +182,10 @@ function isImageVolume(
 }
 
 function mountDrift(
-	{ isolation: { mounts, imageVolumes } }: IsolatedContainer,
+	{ isolation: { mounts } }: IsolatedContainer,
 	spec: Service,
 	projectName: string,
+	image: ApprovedImage | undefined,
 ) {
 	const planned = new Set(plannedMounts(spec, projectName));
 	for (const mount of mounts ?? []) {
@@ -183,7 +198,7 @@ function mountDrift(
 		].join("\n");
 		if (planned.delete(found) && (Type !== "volume" || Driver === "local"))
 			continue;
-		if (!isImageVolume(mount, imageVolumes))
+		if (!isImageVolume(mount, image?.config.Volumes))
 			return `has an unapproved mount at ${Destination}`;
 	}
 	return planned.size ? "is missing an approved mount" : undefined;
@@ -196,6 +211,7 @@ function serviceDrift(
 	{ networks, images }: Observed,
 ) {
 	const { host, networking, user } = container.isolation;
+	const image = images.find(({ id }) => id === container.image);
 	if (
 		host.Privileged ||
 		host.Devices?.length ||
@@ -218,16 +234,15 @@ function serviceDrift(
 	if (
 		host.ReadonlyRootfs !== (spec.read_only === true) ||
 		!sameSet(host.SecurityOpt ?? [], spec.security_opt ?? []) ||
-		!host.MaskedPaths?.length ||
-		!host.ReadonlyPaths?.length ||
+		host.GroupAdd?.length ||
+		maskedPaths.some((path) => !host.MaskedPaths?.includes(path)) ||
+		readonlyPaths.some((path) => !host.ReadonlyPaths?.includes(path)) ||
 		Object.keys(host.Sysctls ?? {}).length ||
-		user !==
-			(spec.user ??
-				images.find(({ id }) => id === container.image)?.config.User)
+		user !== (spec.user ?? image?.config.User)
 	)
 		return "has different container protections";
 	if (host.VolumesFrom?.length) return "shares another container's mounts";
-	const mounts = mountDrift(container, spec, projectName);
+	const mounts = mountDrift(container, spec, projectName, image);
 	if (mounts) return mounts;
 	const planned = (spec.ports ?? []).map((port) => `${port}/tcp`);
 	const active = publishedPorts(networking.Ports);
@@ -339,7 +354,9 @@ export function containerDrift(
 				foreign ||
 				network.internal !== internal ||
 				network.driver !== "bridge" ||
-				Object.keys(network.options ?? {}).length
+				Object.keys(network.options ?? {}).some(
+					(option) => !harmlessOptions.has(option),
+				)
 			)
 				return {
 					reason: `Network ${key} has different isolation`,
