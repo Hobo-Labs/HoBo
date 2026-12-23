@@ -42,6 +42,9 @@ Capability Manifest.
   HoBo's immutable journal. The voter conditionally appends its assignment log
   and atomically checks the generation seal when inserting a document, so a
   delayed write cannot add a new document after that seal.
+  `test/d1-immutable-journal.test.ts` tampers with the stored log, schema and
+  documents and checks that the voter refuses each, and that an unreadable
+  provider answer leaves the log as it was.
 
 ## Scope (out)
 
