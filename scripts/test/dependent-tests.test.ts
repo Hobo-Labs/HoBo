@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -67,6 +68,13 @@ it("installs Chromium for selected browser tests and whole browser suites", () =
 			subsets: new Map([
 				["apps/cli", ["test/mcp-store-choice-visual.test.ts"]],
 			]),
+		}),
+		true,
+	);
+	assert.equal(
+		workspaceTestsNeedChromium({
+			...plan,
+			full: ["packages/internal/ui/control-api"],
 		}),
 		true,
 	);

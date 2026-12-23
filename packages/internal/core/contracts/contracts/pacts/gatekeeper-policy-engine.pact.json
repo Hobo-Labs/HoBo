@@ -50,6 +50,7 @@
           ],
           "evidence": {
             "engine": "hobo.contracts/policy-pack@0.1.0",
+            "pack": { "id": "yard-prod-governance", "version": "1.0.0" },
             "policyIds": ["prod-deploy-requires-approval"],
             "inputHash": "sha256:edb4223d408831d91137e9e8243ad7947320c668b62e781d8cc058a925b00667"
           }

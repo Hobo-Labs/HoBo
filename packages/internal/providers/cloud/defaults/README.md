@@ -117,10 +117,11 @@ with `negotiation: "prefer"` to match self-hosted on those terms; the match is
 been provisioned or connected to from this repository. A claim that could not
 be confirmed from a primary source is `unknown`, says what is missing, and is
 never matched; `postgresBackendEvidence()` reports cited-versus-unknown counts
-per entry. No prices or free-tier allowances are recorded. Amazon Aurora DSQL
-is recorded in `POSTGRES_BACKEND_EXCLUSIONS` rather than given a provider id,
-because it is PostgreSQL-compatible rather than PostgreSQL. The full table, the
-naming decision and the sources' date are in
+per entry. Each source carries the date it was read. No prices or free-tier
+allowances are recorded. Amazon Aurora DSQL is recorded in
+`POSTGRES_BACKEND_EXCLUSIONS` rather than given a provider id, because it is
+PostgreSQL-compatible rather than PostgreSQL. The full table, the naming
+decision and the sources' date are in
 [`docs/design/postgres-backend-catalog.md`](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/postgres-backend-catalog.md).
 
 Pass a `quoteMonthlyFee` source to `placePostgresFleet` to use commercial rates.
@@ -131,6 +132,8 @@ Placement ranks on the USD monthly fixed fee and records the agreement,
 charge, rate card, and evidence. Storage and transfer usage charges are
 separate. If the binding or rate is missing or stale, the fee remains
 unknown. Explicit offer fees still take precedence.
+Each offer is parsed before ranking. Its id defaults to the provider name, and
+a malformed id, health, fee, latency or failure domain is refused.
 
 ## Self-hosted PostgreSQL: which registered providers could host it
 

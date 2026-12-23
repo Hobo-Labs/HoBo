@@ -34,11 +34,15 @@ export type Privilege = Readonly<{
 	permissions: Readonly<Record<string, string>>;
 }>;
 
+const LANE_VERDICTS = ["tree", "outside"] as const;
+export type LaneVerdict = (typeof LANE_VERDICTS)[number];
+
 export type Lane = Readonly<{
 	id: string;
 	name: string;
 	from: string | readonly string[];
 	events: readonly string[];
+	verdict: LaneVerdict | undefined;
 	paths: readonly string[] | undefined;
 	turbo: boolean;
 	shards: number | undefined;
@@ -152,6 +156,7 @@ type RawLane = Readonly<{
 	name?: Json;
 	from?: Json;
 	events?: Json;
+	verdict?: Json;
 	paths?: Json;
 	turbo?: Json;
 	shards?: Json;
@@ -221,6 +226,17 @@ export function parseLane(text: string, file: string): Lane {
 		throw new Error(`${file}: file name must be <id>.json`);
 	const events = strings(raw.events);
 	if (!events) throw new Error(`${file}: events must be a list`);
+	const verdict = LANE_VERDICTS.find((known) => known === raw.verdict);
+	if (raw.verdict !== undefined && !verdict)
+		throw new Error(`${file}: verdict must be "tree" or "outside"`);
+	if (
+		!verdict &&
+		events.includes("pull_request") &&
+		!events.includes("merge_group")
+	)
+		throw new Error(
+			`${file}: a pull request lane outside merge groups must declare its verdict: "tree" when only the tested tree decides it, or "outside" when a live service, an advisory feed or pull request metadata can change it`,
+		);
 	const shards = raw.shards === undefined ? undefined : Number(raw.shards);
 	if (
 		shards !== undefined &&
@@ -232,6 +248,7 @@ export function parseLane(text: string, file: string): Lane {
 		name: raw.name === undefined ? id : String(raw.name),
 		from: strings(raw.from) ?? String(raw.from ?? ""),
 		events,
+		verdict,
 		paths: strings(raw.paths),
 		turbo: raw.turbo === true,
 		shards,
@@ -556,17 +573,37 @@ export function matchesLaneInputs(
 	return files.some((path) => matchesAny(path, lane.paths ?? []));
 }
 
+export const REFRESHED_MERGE_GROUP = "merge_group_refreshed";
+
+export function runsPullRequestLanes(
+	env: NodeJS.ProcessEnv = process.env,
+): boolean {
+	return (
+		env.EVENT_NAME === "pull_request" ||
+		(env.EVENT_NAME === "merge_group" && env.HOBO_CI_QUEUE_REFRESH === "true")
+	);
+}
+
+function runsOn(lane: Lane, event: string): boolean {
+	return event === REFRESHED_MERGE_GROUP
+		? lane.events.includes("merge_group") ||
+				(lane.events.includes("pull_request") && lane.verdict === "tree")
+		: lane.events.includes(event);
+}
+
 export function plan(input: PlanInput): Plan {
+	const coversPullRequest =
+		input.event === "pull_request" || input.event === REFRESHED_MERGE_GROUP;
 	const skipped: { id: string; reason: string }[] = [];
 	const selected: LaneRun[] = [];
 	const providerChanges =
-		input.event === "pull_request" && input.changed
+		coversPullRequest && input.changed
 			? providerInputs(input.changed, input.readRootFile)
 			: undefined;
 	const unchangedMergeGroup =
 		input.event.startsWith("merge_group") && input.changed?.length === 0;
 	for (const lane of input.lanes) {
-		if (!lane.events.includes(input.event)) continue;
+		if (!runsOn(lane, input.event)) continue;
 		if (
 			unchangedMergeGroup &&
 			(PR_TREE_DELTA_LANES.has(lane.id) || lane.id === "release-integration")
@@ -617,7 +654,7 @@ export function plan(input: PlanInput): Plan {
 	}
 	const covered = new Set<string>();
 	if (
-		input.event === "pull_request" &&
+		coversPullRequest &&
 		input.changed &&
 		selected.some(({ lane }) => lane.id === "workspace-tests")
 	) {
@@ -629,7 +666,7 @@ export function plan(input: PlanInput): Plan {
 		}
 	}
 	if (
-		input.event === "pull_request" &&
+		coversPullRequest &&
 		input.changed &&
 		selected.some(({ lane }) => lane.id === "workspace-tests") &&
 		onlyProviderTests(input.changed)
@@ -1067,7 +1104,7 @@ export async function runLanes(
 	const workspace = parallelWorkspace ? workspaceBatchRuns(serial) : [];
 	const rivetCheck = "pricing-gate:1/2";
 	const pricingFirst =
-		process.env.EVENT_NAME === "pull_request" &&
+		runsPullRequestLanes() &&
 		workspace.length > 0 &&
 		serial.includes(rivetCheck);
 	if (pricingFirst)
@@ -1084,7 +1121,7 @@ export async function runLanes(
 	const serialDone = (async () => {
 		let suites: string[] = options.assignment?.suites ?? [];
 		const collect =
-			process.env.EVENT_NAME === "pull_request" &&
+			runsPullRequestLanes() &&
 			(options.assignment ||
 				serial.includes("pricing-gate:0/2") ||
 				serial.includes("pr-affected"))

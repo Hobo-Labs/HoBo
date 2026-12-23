@@ -1,13 +1,3 @@
-/**
- * Dapr-backed ActorHost: maps HoBo single-writer lease + fence onto Dapr
- * virtual-actor single-threaded concurrency + placement.
- *
- * Residual divergence (declared): Dapr reminders/timers are optional; state may
- * fold from HoBo event stream (default) or Dapr state store when configured.
- * Fencing is emulated with monotonic tokens per actor key for parity with
- * native ActorHost conformance assertions.
- */
-
 import {
 	type ActorHost,
 	type ActorLease,
@@ -17,6 +7,12 @@ import {
 	type MeteringBus,
 	type TenantId,
 } from "@hobo/core";
+import {
+	cloneAsJson,
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+} from "@hobo/core/json";
 import { mustGet } from "@hobo/core/total-access";
 import type { DaprSidecarClient } from "./dapr-client.js";
 import type { DaprRuntimeConfig } from "./types.js";
@@ -25,7 +21,6 @@ export interface DaprActorLease extends ActorLease {
 	readonly placement: "dapr";
 }
 
-/** The canonical `@hobo/core` state handle (ADR-0156), under its Dapr name. */
 export type DaprActorStateHandle<S> = ActorStateHandle<S>;
 
 export interface DaprActorHost extends ActorHost {
@@ -85,6 +80,14 @@ export interface CreateDaprActorHostOptions {
 	readonly nowMs?: () => number;
 	readonly metering?: MeteringBus;
 	readonly client?: DaprSidecarClient;
+}
+
+function copyEvent(event: FoldEvent): FoldEvent {
+	const copy = cloneAsJson(event);
+	if (!isJsonObject(copy) || !isJsonString(copy.type) || !copy.type.trim())
+		throw new TypeError("actor event type is required");
+	const record: JsonObject = copy;
+	return { ...record, type: copy.type };
 }
 
 export function createDaprActorHost(
@@ -200,6 +203,7 @@ export function createDaprActorHost(
 					if (
 						!rec ||
 						rec.released ||
+						lease.key !== key ||
 						rec.fenceToken !== lease.fenceToken ||
 						rec.holderId !== lease.holderId
 					) {
@@ -211,7 +215,7 @@ export function createDaprActorHost(
 						throw new DaprStaleFenceError(`lease expired for ${key}`);
 					}
 					const stream = mustGet(streams, key);
-					stream.events.push(event);
+					stream.events.push(copyEvent(event));
 					emit({
 						type: "actor.StateAppended",
 						key,
