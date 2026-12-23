@@ -190,7 +190,7 @@ export async function resolveLocalContainerSecrets(
 	}
 }
 
-async function withContainerLifecycle<T>(
+export async function withContainerLifecycle<T>(
 	hoboHome: string,
 	id: string,
 	operation: () => Promise<T>,
@@ -210,7 +210,7 @@ async function withContainerLifecycle<T>(
 	}
 }
 
-function hasContainerApproval(hoboHome: string, id: string) {
+export function hasContainerApproval(hoboHome: string, id: string) {
 	return (
 		process.platform === "linux" &&
 		existsSync(join(hoboHome, "local-containers", `${id}.json`))
