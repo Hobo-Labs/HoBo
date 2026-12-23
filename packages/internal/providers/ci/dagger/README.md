@@ -4,7 +4,8 @@
 It also executes the same parsed `@hobo/ci-core` command pipeline used by the
 GitHub Actions and Cloudflare CI adapters. `createDaggerBackend` binds the source
 workspace and a digest-pinned toolchain image to a Dagger SDK connection. The
-pinned upstream SDK is `@dagger.io/dagger` 0.21.11.
+pinned upstream SDK is `@dagger.io/dagger` 0.21.12. It is patched to compare the
+checksum of the engine CLI archive before unpacking it, and to unpack it with `tar` 8.
 
 ## Native Dagger CI checks without Cloud execution
 

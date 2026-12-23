@@ -714,6 +714,7 @@ fixes it. Remove one as soon as its parent allows the fixed version:
 | --- | --- |
 | `@ai-sdk/harness-opencode>ws` | the adapter depends on `ws` 8.23.0 or later |
 | `@dagger.io/dagger>adm-zip` | the Dagger SDK depends on `adm-zip` 0.6.1 or later |
+| `@dagger.io/dagger>tar`, and `patches/@dagger.io__dagger@0.21.12.patch` | the Dagger SDK depends on `tar` 8 and checks its CLI archive before unpacking it |
 | `@opentelemetry/otlp-transformer@0.212.0>protobufjs` | `@agentv/core` no longer brings in `otlp-transformer` 0.212 |
 | `@opentelemetry/sdk-node@0.218.0>@opentelemetry/propagator-jaeger` | the Dagger SDK uses an `sdk-node` that depends on 2.9.0 or later |
 | `@vercel/cli-config>zod` | every `@vercel` package uses a `cli-config` that depends on zod 4.6.6 or later |
