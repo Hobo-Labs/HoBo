@@ -5,6 +5,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { expect } from "vitest";
+
 import type {
 	KvRedisExecutor,
 	RedisCommand,
@@ -14,8 +16,27 @@ import type {
 type Interaction = {
 	readonly description: string;
 	readonly request: { readonly body: RedisCommand };
-	readonly response: { readonly body: RedisReply };
+	readonly response: {
+		readonly body: RedisReply;
+		readonly matchingRules?: {
+			readonly body: {
+				readonly "$.message": {
+					readonly matchers: readonly [{ readonly regex: string }];
+				};
+			};
+		};
+	};
 };
+
+function expectedReply({ response }: Interaction): RedisReply {
+	const rule = response.matchingRules?.body["$.message"].matchers[0];
+	return rule === undefined
+		? response.body
+		: {
+				kind: "error",
+				message: expect.stringMatching(new RegExp(rule.regex)),
+			};
+}
 
 export function loadEphemeralPact(): readonly Interaction[] {
 	const path = fileURLToPath(
@@ -41,7 +62,7 @@ export async function verifyEphemeralPactProvider(
 		results.push({
 			description: interaction.description,
 			actual: await executor.execute(interaction.request.body),
-			expected: interaction.response.body,
+			expected: expectedReply(interaction),
 		});
 	}
 	return results;
