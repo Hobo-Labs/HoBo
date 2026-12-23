@@ -191,7 +191,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     suite that no Docker lane runs, one that no lane opt-in gates, or a
     non-Docker lane that runs one. `pinned-images-docker` runs the pinned
     Postgres suite in `@hobo/ci-gh-actions`, which pulls the catalog digest
-    on the runner's own architecture, and the container conformance cases of
+    on the runner's own architecture, the runner-host realizer's read of a
+    real Docker engine, and the container conformance cases of
     `@hobo/packs-postgres-oci`.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
@@ -775,6 +776,10 @@ status function): GitHub skips a job whose implicit `success()` sees a skipped
 ancestor, which once skipped every split validation group and failed the gate.
 The merge-group lookup below reuses only runs of pull requests based on `main`,
 so a lower layer's evidence, tested against its parent layer, is never reused.
+
+When the base changed a package the pull request also changes, the group skips
+this lookup and runs every pull request lane on the merged tree
+([shared packages](stack-landing.md#a-package-both-sides-changed)).
 
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint
