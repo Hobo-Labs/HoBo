@@ -4,7 +4,6 @@
 		"packages/internal/providers/cloud/defaults"
 	],
 	"missing-event-architecture": [
-		"apps/cd",
 		"packages/internal/data/events",
 		"packages/internal/fleet/authority",
 		"packages/internal/fleet/nats",
