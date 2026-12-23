@@ -37,6 +37,7 @@ export {
 	type DeploymentRolledBackData,
 	deploymentClaimed,
 	deploymentDeployed,
+	deploymentHeld,
 	deploymentImported,
 	deploymentPlanned,
 	deploymentPlanRejected,
@@ -88,6 +89,12 @@ export {
 	isAmbientCredentialKey,
 	type ScopedCredential,
 } from "./executor/executor.js";
+export {
+	claimDeployment,
+	type DeploymentClaimResult,
+	type DeploymentClaimStatus,
+	holdDeployment,
+} from "./gateway/claims.js";
 export {
 	DeploymentHistoryMovedError,
 	type DeploymentQuotaAuthority,
@@ -144,6 +151,7 @@ export {
 } from "./hosting-transition/model.js";
 export { type LowerOptions, lowerManifest } from "./intent.js";
 export {
+	ANONYMOUS_PRINCIPAL,
 	type CompensationContext,
 	type CompensationDeps,
 	type CompensationResult,
@@ -151,15 +159,21 @@ export {
 	classifyResource,
 	currentEpochStart,
 	DEPLOYMENT_MODES,
+	type DeploymentAccessScope,
 	type DeploymentChangeSet,
 	type DeploymentMode,
+	type DeploymentOwnership,
 	type DesiredSpecHash,
 	desiredSpecHash,
 	destroyResource,
+	ERASED_PRINCIPAL_PREFIX,
+	foldDeploymentOwnership,
 	foldResourceActor,
 	hasUnresolvedReconciliation,
+	holdsDeployment,
 	iacProgramFor,
 	isConverged,
+	mayAccessDeployment,
 	type OrchestratorContext,
 	type OrchestratorDeps,
 	type OrchestratorResult,
@@ -184,6 +198,7 @@ export {
 	type ResourceReconciliationDeps,
 	ResourceReconciliationError,
 	type ResourceReconciliationVerification,
+	readAccessibleDeployment,
 	reconcileResource,
 	recordedResources,
 	recordRecoveryEvidence,

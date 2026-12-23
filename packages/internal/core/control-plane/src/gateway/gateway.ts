@@ -26,6 +26,12 @@ import {
 	DeploymentHistoryScopeError,
 	readDeploymentHistory,
 } from "../orchestrator/history-scope.js";
+import {
+	advanceDeploymentOwnership,
+	type DeploymentOwnership,
+	foldDeploymentOwnership,
+	holdsDeployment,
+} from "../orchestrator/ownership.js";
 import type {
 	DeploymentPlan,
 	MatchDecided,
@@ -107,21 +113,33 @@ export function authorize(actor: PrincipalRef): AuthzResult {
 	return { allowed: true };
 }
 
+function assertHeldBy(
+	ownership: DeploymentOwnership,
+	actor: PrincipalRef,
+): void {
+	if (!holdsDeployment(ownership, actor))
+		throw new UnauthorizedCommandError(
+			"deployment belongs to a different principal",
+		);
+}
+
 interface DeploymentState {
 	requested: boolean;
 	occupancy: DeploymentOccupancy;
+	ownership: DeploymentOwnership;
 }
 
 type DeploymentIntent = DeployCommand & {
 	bindleHash: string;
 	tenant: string;
+	actor: PrincipalRef;
 	claimedAt: number | undefined;
 };
 
 const deploymentAggregate: Aggregate<DeploymentState, DeploymentIntent> =
 	defineAggregate<DeploymentState, DeploymentIntent>({
 		name: "deployment",
-		initialState: { requested: false, occupancy: VACANT },
+		initialState: { requested: false, occupancy: VACANT, ownership: {} },
 		evolve: (state, event) => ({
 			requested:
 				event.type === "deployment.Requested" ||
@@ -129,8 +147,10 @@ const deploymentAggregate: Aggregate<DeploymentState, DeploymentIntent> =
 					event.type !== "deployment.Planned" &&
 					event.type !== "deployment.PlanRejected"),
 			occupancy: occupy(state.occupancy, event),
+			ownership: advanceDeploymentOwnership(state.ownership, event),
 		}),
 		decide: (state, command, emitter) => {
+			assertHeldBy(state.ownership, command.actor);
 			if (
 				command.claimedAt !== undefined &&
 				command.claimedAt !== vacatedAt(state.occupancy)
@@ -228,11 +248,8 @@ async function admitDeployment(
 			throw new UnauthorizedCommandError(
 				"deployment belongs to a different tenant",
 			);
-		if (canonicalJson(original.actor) !== canonicalJson(context.actor))
-			throw new UnauthorizedCommandError(
-				"deployment belongs to a different principal",
-			);
 	}
+	assertHeldBy(foldDeploymentOwnership(prior), context.actor);
 	let latestIndex = -1;
 	for (const [index, event] of prior.entries())
 		if (event.type === "deployment.Requested") latestIndex = index;
@@ -353,6 +370,7 @@ async function admitDeployment(
 				...command,
 				bindleHash,
 				tenant: context.tenant,
+				actor: context.actor,
 				claimedAt,
 			},
 			{
