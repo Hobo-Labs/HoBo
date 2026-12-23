@@ -26,7 +26,7 @@ import {
 	storagePostgresErrorCode,
 	translatePgError,
 } from "../src/index.js";
-import { planLane } from "./support/postgres-lane.js";
+import { databaseUrl, planLane, socketUrl } from "./support/postgres-lane.js";
 
 describe("configuration (parse, don't validate)", () => {
 	it("fills every default and mirrors the CD_DEFAULTS Postgres values", () => {
@@ -336,6 +336,24 @@ describe("live-lane selection", () => {
 		isRoot: () => false,
 		hasPostgresUser: () => false,
 		...overrides,
+	});
+
+	it.each([
+		[
+			"postgres://u:p@h:5432/postgres?sslmode=require",
+			"postgres://u:p@h:5432/own?sslmode=require",
+		],
+		["postgresql://u@h", "postgresql://u@h/own"],
+		["postgresql://u@/postgres?host=%2Ftmp", "postgresql://u@/own?host=%2Ftmp"],
+		[socketUrl("/tmp/Pg-1"), "postgresql://hobo@%2Ftmp%2FPg-1/own"],
+	])("names another database on the server of %s", (server, expected) => {
+		expect(databaseUrl(server, "own")).toBe(expected);
+	});
+
+	it("writes a socket address every URL reader understands", () => {
+		const { host, hostname } = new URL(socketUrl("/tmp/Pg-1"));
+		expect(decodeURIComponent(hostname)).toBe("/tmp/Pg-1");
+		expect(host).toBe(hostname);
 	});
 
 	it("prefers an explicit URL, then a container, then local binaries", () => {
