@@ -22,6 +22,7 @@ import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { reconcileWithLease } from "@hobo/cd-core/compose";
 import {
 	foldPromotion,
+	PROMOTION_REASON,
 	planIdentity,
 	promotionIdFor,
 	rollbackIdFor,
@@ -436,7 +437,10 @@ export async function yardHead(
 	ctx: CdContext,
 ) {
 	const { campId, baseId, buildId, planHash, current, restore } = review;
-	if ((current?.setId ?? "") === baseId) return;
+	const receipt = restore
+		? await host.cd.promotions.get(rollbackIdFor(ctx.tenant, key))
+		: undefined;
+	if ((current?.setId ?? "") === baseId || (restore && !receipt)) return;
 	if (
 		!current ||
 		current.tenant !== ctx.tenant ||
@@ -447,9 +451,6 @@ export async function yardHead(
 	)
 		return unavailable();
 	if (restore) {
-		const receipt = await host.cd.promotions.get(
-			rollbackIdFor(ctx.tenant, key),
-		);
 		if (
 			!receipt ||
 			receipt.state !== PromotionState.ROLLED_BACK ||
@@ -490,6 +491,7 @@ export function yardProvider(
 	const id = restore
 		? rollbackIdFor(cd.scope.base.tenant, key)
 		: promotionIdFor(cd.scope.base.tenant, key);
+	const evidenceDigest = planIdentity([id, campId, buildId, planHash]);
 	async function run<T>(
 		ref: OperationRef,
 		ctx: CdContext,
@@ -526,8 +528,24 @@ export function yardProvider(
 			return unavailable();
 		return {
 			state: record.state,
-			evidenceDigest: planIdentity([id, campId, buildId, planHash]),
+			evidenceDigest,
 		};
+	}
+	async function rollBack(toSetId: SetId, ctx: CdContext) {
+		const outcome = await cd.promotions.rollback(
+			{
+				campId,
+				idempotencyKey: key,
+				toSetId,
+				expectedCurrentSetId: validSet(baseId) ? baseId : unavailable(),
+				reason: "Reviewed Yard recovery",
+			},
+			ctx,
+		);
+		if (outcome.ok) return "recorded" as const;
+		return outcome.reasons.some((r) => r.code === PROMOTION_REASON.campHeld)
+			? ("held" as const)
+			: unavailable();
 	}
 	async function reconcile(
 		ref: OperationRef,
@@ -538,6 +556,8 @@ export function yardProvider(
 			return unavailable();
 		const promotion = { promotionId: id, allowDriverOnly: true };
 		if (!restore) await cd.promotions.tick(ctx, promotion);
+		else if (!(await receipt()) && (await rollBack(restore, ctx)) === "held")
+			return "pending" as const;
 		const current = await cd.desired.current(campId);
 		const applied = await yardHead(host, { ...review, current }, key, ctx);
 		const before = (await receipt()) ?? unavailable();
@@ -603,29 +623,22 @@ export function yardProvider(
 		},
 		async send(ref, ctx) {
 			return run(ref, ctx, async () => {
-				const outcome = restore
-					? await cd.promotions.rollback(
-							{
-								campId,
-								idempotencyKey: key,
-								toSetId: restore,
-								expectedCurrentSetId: validSet(baseId) ? baseId : unavailable(),
-								reason: "Reviewed Yard recovery",
-							},
-							ctx,
-						)
-					: await cd.promotions.promote(
-							{
-								buildId,
-								idempotencyKey: key,
-								targets: [campId],
-								driverOnly: true,
-								...review.rollout,
-								...(sourceCampId && { sourceCampId }),
-							},
-							ctx,
-						);
-				if (!outcome.ok) return unavailable();
+				if (restore) {
+					if ((await rollBack(restore, ctx)) === "held") return evidenceDigest;
+				} else {
+					const outcome = await cd.promotions.promote(
+						{
+							buildId,
+							idempotencyKey: key,
+							targets: [campId],
+							driverOnly: true,
+							...review.rollout,
+							...(sourceCampId && { sourceCampId }),
+						},
+						ctx,
+					);
+					if (!outcome.ok) return unavailable();
+				}
 				return (await receipt())?.evidenceDigest ?? unavailable();
 			});
 		},
