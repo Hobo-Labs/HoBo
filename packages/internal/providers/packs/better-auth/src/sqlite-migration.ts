@@ -28,25 +28,14 @@ const CANONICAL_TYPE_BY_SQLITE: ReadonlyMap<string, string> = new Map(
 	]),
 );
 
-const PACK_TABLES = buildBetterAuthRelationalSchemaIr({
-	organizations: { enabled: true },
-}).tables.map((table) => table.name);
-
-const OWNED = PACK_TABLES.map(literal).join(", ");
-
 const INDEX_COLUMNS =
-	"(SELECT group_concat(i.name) FROM pragma_index_info(l.name) i)";
+	"(SELECT group_concat(coalesce(i.name, '')) FROM pragma_index_info(l.name) i)";
 
-const COLUMNS_QUERY = `SELECT m.name AS tableName, c.name AS columnName, lower(c.type) AS type, c."notnull" AS required, c.pk AS primaryKey, EXISTS (SELECT 1 FROM pragma_index_list(m.name) l WHERE l."unique" = 1 AND ${INDEX_COLUMNS} = c.name) AS uniqueColumn FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND m.name IN (${OWNED}) ORDER BY m.name, c.cid`;
+const COLUMNS_QUERY = `SELECT m.name AS tableName, c.name AS columnName, lower(c.type) AS type, c."notnull" AS required, c.pk AS primaryKey, EXISTS (SELECT 1 FROM pragma_index_list(m.name) l WHERE l."unique" = 1 AND l.partial = 0 AND ${INDEX_COLUMNS} = c.name) AS uniqueColumn FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' ORDER BY m.name, c.cid`;
 
-const INDEXES_QUERY = `SELECT m.name AS tableName, l.name AS indexName, l."unique" AS uniqueIndex, i.name AS columnName FROM sqlite_master m JOIN pragma_index_list(m.name) l JOIN pragma_index_info(l.name) i WHERE m.type = 'table' AND l.origin = 'c' AND m.name IN (${OWNED}) AND NOT (l."unique" = 1 AND (SELECT count(*) FROM pragma_index_info(l.name)) = 1) ORDER BY m.name, l.name, i.seqno`;
+const INDEXES_QUERY = `SELECT m.name AS tableName, l.name AS indexName, l."unique" AS uniqueIndex, l.partial AS partial, i.name AS columnName FROM sqlite_master m JOIN pragma_index_list(m.name) l JOIN pragma_index_info(l.name) i WHERE m.type = 'table' ORDER BY m.name, l.name, i.seqno`;
 
-const UNSUPPORTED_QUERY = [
-	`WITH expected_reference(tbl, col, parent) AS (VALUES ${rows(BETTER_AUTH_FOREIGN_KEYS.map((key) => [key.table, key.column, key.references]))})`,
-	`SELECT 'missing cascading reference on ' || e.tbl || '.' || e.col AS problem FROM expected_reference e JOIN pragma_table_info(e.tbl) c ON c.name = e.col WHERE NOT ${referenceExists("e")}`,
-	`UNION ALL SELECT 'partial or expression index ' || l.name FROM sqlite_master m JOIN pragma_index_list(m.name) l WHERE m.type = 'table' AND m.name IN (${OWNED}) AND (l.partial = 1 OR EXISTS (SELECT 1 FROM pragma_index_info(l.name) i WHERE i.name IS NULL))`,
-	`UNION ALL SELECT 'nullable primary key ' || m.name || '.' || c.name FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND m.name IN (${OWNED}) AND c.pk > 0 AND c."notnull" = 0`,
-].join(" ");
+const MISSING_REFERENCES_QUERY = `WITH expected_reference(tbl, col, parent) AS (VALUES ${rows(BETTER_AUTH_FOREIGN_KEYS.map((key) => [key.table, key.column, key.references]))}) SELECT e.tbl AS tableName, e.col AS columnName FROM expected_reference e JOIN pragma_table_info(e.tbl) c ON c.name = e.col WHERE NOT ${referenceExists("e")}`;
 
 function referenceExists(row: string): string {
 	return `EXISTS (SELECT 1 FROM pragma_foreign_key_list(${row}.tbl) f WHERE f."from" = ${row}.col AND f."table" = ${row}.parent AND f."to" = 'id' AND f.on_delete = 'CASCADE')`;
@@ -194,47 +183,71 @@ export async function readBetterAuthSqliteSchema(
 	query: (
 		sql: string,
 	) => readonly JsonObject[] | Promise<readonly JsonObject[]>,
+	config: Parameters<typeof buildBetterAuthRelationalSchemaIr>[0],
 ): Promise<SchemaIr> {
-	const unsupported = await query(UNSUPPORTED_QUERY);
-	if (unsupported.length > 0) {
-		refuse(
-			`Better Auth store is not in a shape this pack can migrate: ${unsupported.map((row) => String(row.problem)).join("; ")}`,
-		);
-	}
 	const columns = await query(COLUMNS_QUERY);
 	const indexes = await query(INDEXES_QUERY);
+	const missingReferences = await query(MISSING_REFERENCES_QUERY);
+	const tables = buildBetterAuthRelationalSchemaIr(config).tables.flatMap(
+		(declared) => {
+			const names = new Set(declared.columns.map((column) => column.name));
+			const stored = columns.filter(
+				(row) =>
+					row.tableName === declared.name && names.has(String(row.columnName)),
+			);
+			if (stored.length === 0) return [];
+			for (const row of missingReferences) {
+				if (row.tableName === declared.name) {
+					refuse(
+						`missing cascading reference on ${declared.name}.${row.columnName}`,
+					);
+				}
+			}
+			return [
+				{
+					name: declared.name,
+					columns: stored.map((row) => {
+						if (Number(row.primaryKey) > 0 && Number(row.required) === 0) {
+							refuse(`nullable primary key ${declared.name}.${row.columnName}`);
+						}
+						return {
+							name: String(row.columnName),
+							type:
+								CANONICAL_TYPE_BY_SQLITE.get(String(row.type)) ??
+								String(row.type),
+							nullable: Number(row.required) === 0,
+							primaryKey: Number(row.primaryKey) > 0,
+							unique: Number(row.uniqueColumn) === 1,
+						};
+					}),
+					indexes: declared.indexes.flatMap((index) => {
+						const entries = indexes.filter(
+							(row) =>
+								row.tableName === declared.name && row.indexName === index.name,
+						);
+						if (entries.length === 0) return [];
+						if (
+							entries.some(
+								(row) => Number(row.partial) === 1 || row.columnName === null,
+							)
+						) {
+							refuse(`partial or expression index ${index.name}`);
+						}
+						return [
+							{
+								name: index.name,
+								columns: entries.map((row) => String(row.columnName)),
+								unique: entries.some((row) => Number(row.uniqueIndex) === 1),
+							},
+						];
+					}),
+				},
+			];
+		},
+	);
 	return parseSchemaIr({
 		contract: SCHEMA_IR_CONTRACT,
 		dialect: "postgres",
-		tables: [...new Set(columns.map((row) => String(row.tableName)))].map(
-			(name) => ({
-				name,
-				columns: columns
-					.filter((row) => row.tableName === name)
-					.map((row) => ({
-						name: String(row.columnName),
-						type:
-							CANONICAL_TYPE_BY_SQLITE.get(String(row.type)) ??
-							String(row.type),
-						nullable: Number(row.required) === 0,
-						primaryKey: Number(row.primaryKey) > 0,
-						unique: Number(row.uniqueColumn) === 1,
-					})),
-				indexes: [
-					...new Set(
-						indexes
-							.filter((row) => row.tableName === name)
-							.map((row) => String(row.indexName)),
-					),
-				].map((index) => {
-					const entries = indexes.filter((row) => row.indexName === index);
-					return {
-						name: index,
-						columns: entries.map((row) => String(row.columnName)),
-						unique: entries.some((row) => Number(row.uniqueIndex) === 1),
-					};
-				}),
-			}),
-		),
+		tables,
 	});
 }

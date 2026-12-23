@@ -41,7 +41,10 @@ const query = async (sql: string) => port.verify(sql);
 const planFor = async (organizations: boolean, storeId = "store-1") =>
 	planBetterAuthSqliteMigration(
 		planBetterAuthRelationalMigrations(bundle(organizations), {
-			currentSchema: await readBetterAuthSqliteSchema(query),
+			currentSchema: await readBetterAuthSqliteSchema(
+				query,
+				bundle(organizations).config,
+			),
 		}),
 		{ storeId },
 	);
@@ -78,7 +81,10 @@ describe("planBetterAuthSqliteMigration", () => {
 			const result = await evolve(organizations);
 			expect(result.violations).toEqual([]);
 			expect(result.status).toBe("completed");
-			const stored = await readBetterAuthSqliteSchema(query);
+			const stored = await readBetterAuthSqliteSchema(
+				query,
+				bundle(organizations).config,
+			);
 			const byName = <T extends { readonly name: string }>(
 				items: readonly T[],
 			) => [...items].sort((left, right) => (left.name < right.name ? -1 : 1));
@@ -182,9 +188,9 @@ describe("planBetterAuthSqliteMigration", () => {
 			/partial or expression index verification_identifier_idx/u,
 		],
 		[
-			"an expression index",
-			`create table "user" ("id" text not null primary key, "email" text not null unique); create index "by_email" on "user" (lower("email"))`,
-			/partial or expression index by_email/u,
+			"an expression in a declared index",
+			`create table "verification" ("id" text not null primary key, "identifier" text not null); create index "verification_identifier_idx" on "verification" (lower("identifier"))`,
+			/partial or expression index verification_identifier_idx/u,
 		],
 		[
 			"a nullable primary key",
@@ -194,6 +200,40 @@ describe("planBetterAuthSqliteMigration", () => {
 	])("refuses a store with %s before planning", async (_, ddl, message) => {
 		await port.applyPhase("expand", [ddl]);
 		await expect(planFor(false)).rejects.toThrow(message);
+	});
+
+	it("leaves columns, indexes and tables the pack does not declare alone", async () => {
+		await evolve(true);
+		await port.applyPhase("expand", [
+			`alter table "user" add column "note" text`,
+			`create index "by_email" on "user" (lower("email"))`,
+			`create index "open_sessions" on "session" ("expiresAt") where "expiresAt" > 0`,
+			`create table "host_audit" ("id" integer primary key)`,
+		]);
+		for (const organizations of [true, false]) {
+			expect((await planFor(organizations)).expand).toEqual([]);
+			expect((await evolve(organizations)).status).toBe("completed");
+		}
+		expect(
+			await port.verify(
+				`select name from sqlite_master where name in ('by_email', 'open_sessions', 'host_audit') order by name`,
+			),
+		).toEqual([
+			{ name: "by_email" },
+			{ name: "host_audit" },
+			{ name: "open_sessions" },
+		]);
+	});
+
+	it("does not take a partial or wider unique index for a unique column", async () => {
+		await port.applyPhase("expand", [
+			`create table "user" ("id" text not null primary key, "name" text not null, "email" text not null, "emailVerified" integer not null, "image" text, "createdAt" date not null, "updatedAt" date not null)`,
+			`create unique index "partial_email" on "user" ("email") where "emailVerified" = 1`,
+			`create unique index "wide_email" on "user" ("email", lower("name"))`,
+		]);
+		await expect(planFor(false)).rejects.toThrow(
+			/refuses destructive step narrow-column on table user/u,
+		);
 	});
 
 	it("accepts a separate unique index and a column default", async () => {
