@@ -338,12 +338,18 @@ describe("Delta lifecycle", () => {
 	it("reject closes the Delta with delta.Rejected and frees the Camp for a new Delta", async () => {
 		const { desired, store, telemetry } = setup();
 		unwrap(await desired.open(delta("d1"), ctxAt(T0)));
+		expect((await desired.pending(PROD))?.deltaId).toBe("d1");
+		expect(await desired.decision(deltaId("d1"))).toBeUndefined();
 		await desired.reject(
 			deltaId("d1"),
 			[reasonOf("window-closed", "freeze", "wait", "prod-aws")],
 			ctxAt(T0 + 1),
 		);
 		await desired.reject(deltaId("d1"), [], ctxAt(T0 + 2));
+		expect(await desired.pending(PROD)).toBeUndefined();
+		expect(await desired.decision(deltaId("d1"))).toMatchObject({
+			setId: "",
+		});
 		expect(
 			store.log.filter((e) => e.event.type === CD_EVENTS.DeltaRejected),
 		).toHaveLength(1);
@@ -449,6 +455,7 @@ describe("apply", () => {
 			),
 		);
 		expect(again).toEqual(set);
+		expect((await desired.decision(deltaId("d1")))?.setId).toBe(set.setId);
 		expect(
 			store.log.filter((e) => e.event.type === CD_EVENTS.SetCreated),
 		).toHaveLength(1);

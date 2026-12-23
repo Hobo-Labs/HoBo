@@ -42,9 +42,10 @@ export type MachineRelease = Readonly<{
 	write: boolean;
 	signal: AbortSignal;
 }>;
+export type RecoveryDecision = "approved" | "pending" | "revoked";
 export type MachineAuthority = Readonly<{
 	current(): Promise<boolean>;
-	restore(build: string): Promise<boolean>;
+	restore(build: string): Promise<RecoveryDecision>;
 	checkpoint?(
 		phase: "before-switch" | "after-switch" | "during-health",
 	): Promise<void>;
@@ -105,13 +106,17 @@ export async function installMachine(
 		await guard();
 		await update(statePath, saved);
 	};
-	const restore = async (saved: State, prior: Pointer | null) => {
+	const decide = async (candidate: Pointer) =>
+		authority ? await authority.restore(candidate.build) : "approved";
+	const expected = (candidate: Pointer) =>
+		decide(candidate).catch((): RecoveryDecision => "pending");
+	const restore = async (saved: State, candidate: Pointer | null) => {
 		await guard();
-		if (prior) {
-			await intact(root, prior);
-			if (authority && !(await authority.restore(prior.build)))
-				throw new Error("Recovery approval unavailable.");
-		}
+		const decision = candidate ? await decide(candidate) : "approved";
+		if (decision === "pending")
+			throw new Error("Recovery approval unavailable.");
+		const prior = decision === "approved" ? candidate : null;
+		if (prior) await intact(root, prior);
 		const restoring = {
 			...saved,
 			active: prior ?? undefined,
@@ -125,6 +130,7 @@ export async function installMachine(
 			else await services.change(service.name, "stop");
 		}
 		await persist({ ...restoring, recovery: undefined });
+		return prior;
 	};
 	const finish = async (saved: State, changed = true) => {
 		if (changed) await persist(saved);
@@ -138,13 +144,28 @@ export async function installMachine(
 			await persist({ ...saved, installed });
 	};
 	try {
-		const previous = await readState(statePath, owner);
+		let previous = await readState(statePath, owner);
 		if (BigInt(previous.fence) > fence)
 			throw new Error("Stale installation fence.");
 		if (previous.recovery !== undefined) {
 			if (!write) return false;
-			await restore(previous, previous.recovery);
-			return previous.recovery?.build === build;
+			const { active: serving, recovery } = previous;
+			const finished =
+				(!recovery || (await expected(recovery)) === "revoked") &&
+				service &&
+				serving &&
+				(serving.build === build || (await expected(serving)) === "approved") &&
+				(await services.healthy(service.port, serving.build, signal)) &&
+				(await intact(root, serving).then(
+					() => true,
+					() => false,
+				));
+			if (!finished) {
+				const restored = await restore(previous, recovery);
+				return restored?.build === build;
+			}
+			previous = { ...previous, fence: String(fence), recovery: undefined };
+			await persist(previous);
 		}
 		const active =
 			previous.active?.build === build && previous.active.entry === next.entry;
@@ -167,7 +188,13 @@ export async function installMachine(
 			);
 			return true;
 		}
-		if (retained.active && service) await intact(root, retained.active);
+		const restorable =
+			retained.active &&
+			service &&
+			(await expected(retained.active)) !== "revoked"
+				? retained.active
+				: null;
+		if (restorable) await intact(root, restorable);
 		await stage(root, next, app, target.stagingBytes);
 		await persist(retained);
 		await authority?.checkpoint?.("before-switch");
@@ -176,7 +203,7 @@ export async function installMachine(
 			...retained,
 			active: next,
 			predecessor: service ? previous.predecessor : predecessor,
-			recovery: service ? (retained.active ?? null) : undefined,
+			recovery: service ? restorable : undefined,
 		};
 		await persist(pending);
 		await authority?.checkpoint?.("after-switch");
@@ -193,8 +220,7 @@ export async function installMachine(
 			await intact(root, next);
 			await guard();
 		} catch (error) {
-			if (!interrupted && service)
-				await restore(pending, retained.active ?? null);
+			if (!interrupted && service) await restore(pending, restorable);
 			throw error;
 		}
 		await finish({ ...pending, predecessor, recovery: undefined }, !!service);

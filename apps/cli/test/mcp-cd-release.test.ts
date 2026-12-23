@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import {
 	createReleaseActionEndpoint,
 	createReleaseActionService,
@@ -16,9 +17,13 @@ import {
 } from "@hobo/mcp";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { createCdDeliveryCommand } from "../src/cd-delivery-command.js";
+import { createOwnerPipelineGraphReader } from "../src/cd-pipeline-graph-owner.js";
 import { parseCdReleaseArguments } from "../src/cd-release-command.js";
 import type { JsonObject } from "../src/json.js";
-import { handleMcpMessage } from "../src/mcp-stdio.js";
+import { composeHoboMcp } from "../src/mcp-serve.js";
+import { handleMcpMessage, localOperatorAuth } from "../src/mcp-stdio.js";
+import { FLEET_GRAPH, fleetGraphCd, host } from "./support/cd-fakes.js";
 import { proposalPlan } from "./support/cd-parity.js";
 
 const failedRevision = `sha256:${"d".repeat(64)}` as const;
@@ -277,4 +282,80 @@ it("rejects malformed CD arguments before coercion or owner dispatch", async () 
 		user,
 		undefined,
 	);
+});
+
+it("gives the local owner the same promotion graph over MCP and the CLI", async () => {
+	const opened = vi.fn(async (_: Readonly<{ cwd: string }>) => ({
+		ok: true as const,
+		value: { host: host(fleetGraphCd()), close: async () => {} },
+	}));
+	const cli = createHoboCli({
+		commands: { cd: createCdDeliveryCommand({ openCd: opened }) },
+	});
+	const mcp = createHoboMcpServer({
+		cli,
+		cdPipelineGraph: createOwnerPipelineGraphReader(cli, {
+			cwd: "/project",
+			tenant: "acme",
+		}),
+	});
+	const read = (caller: AuthContext, pipeline = "web") =>
+		mcp.callTool("cd", { args: ["pipeline", "graph", pipeline] }, caller);
+	expect(localOperatorAuth({ HOBO_TENANT: " " }).tenant).toBe("local");
+	const owner = localOperatorAuth({ HOBO_TENANT: " acme " });
+
+	const overMcp = await read(owner);
+	expect(overMcp).toMatchObject({ ok: true, code: "INSPECTED" });
+	expect(opened).toHaveBeenLastCalledWith(
+		expect.objectContaining({ cwd: "/project" }),
+	);
+	const overCli = await cli.run(["cd", "--json", "pipeline", "graph", "web"]);
+	expect(JSON.parse(overCli.stdout).data).toMatchObject(FLEET_GRAPH);
+	expect(overMcp.output).toEqual(FLEET_GRAPH);
+	expect(await read(owner, "absent")).toMatchObject({
+		ok: false,
+		code: "NOT_FOUND",
+	});
+
+	opened.mockClear();
+	expect(
+		await read(
+			localOperatorAuth({ HOBO_TENANT: "acme", HOBO_MCP_TOOLS: "plan" }),
+		),
+	).toMatchObject({ ok: false });
+	expect(
+		await read({ ...owner, scope: [owner.scope].flat().slice(0, -1) }),
+	).toMatchObject({ ok: false, code: "MCP_SCOPE_DENIED" });
+	expect(await read({ ...owner, principal: auth.principal })).toMatchObject({
+		ok: false,
+	});
+	expect(await read({ ...owner, tenant: "globex" })).toMatchObject({
+		ok: false,
+		code: "NOT_FOUND",
+	});
+	expect(opened).not.toHaveBeenCalled();
+});
+
+it("reads the local CD journal through the composed MCP server", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "hobo-cd-graph-"));
+	vi.stubEnv("XDG_STATE_HOME", join(dir, "state"));
+	vi.stubEnv("HOBO_HOME", join(dir, "home"));
+	vi.stubEnv("HOBO_TENANT", "");
+	const composed = composeHoboMcp({
+		projectDir: dir,
+		output: new PassThrough(),
+		remote: false,
+	});
+	onTestFinished(async () => {
+		await composed.close();
+		vi.unstubAllEnvs();
+		rmSync(dir, { force: true, recursive: true });
+	});
+	expect(
+		await composed.server.callTool(
+			"cd",
+			{ args: ["pipeline", "graph", "absent"] },
+			localOperatorAuth({}),
+		),
+	).toMatchObject({ ok: false, code: "NOT_FOUND" });
 });

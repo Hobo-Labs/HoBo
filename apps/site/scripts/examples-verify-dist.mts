@@ -611,6 +611,215 @@ async function verifyOwnModels(browser: Browser) {
 	);
 	await page.close();
 }
+
+const exposes = (page: Page, secrets: readonly string[]) =>
+	page.evaluate((values) => {
+		const shown = [
+			location.href,
+			document.documentElement.outerHTML,
+			...Array.from(document.querySelectorAll("input"), ({ value }) => value),
+		];
+		return values.some((value) => shown.some((text) => text.includes(value)));
+	}, secrets);
+
+async function verifyChoices(browser: Browser, width: number) {
+	const page = await openPage(browser, { viewport: { width, height: 844 } });
+	page.setDefaultTimeout(20_000);
+	const ready = () => page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const story = page.locator("[data-story]:visible");
+	const verdict = (selector: string) =>
+		story.locator(`${selector} [data-verdict]`).textContent();
+	const destination = page.locator("[data-destination]");
+	const provider = page.locator("[data-policy]");
+	const editor = page.locator("[data-routing]");
+	const secrets = ["vercel-choice-secret", "openai-choice-secret"] as const;
+	const chooseRule = async (node: "route" | "ai", rule: string) => {
+		await story.locator(`[data-node=${node}]:visible`).click();
+		await editor.locator(`[name=rule][value=${rule}]`).check();
+		await editor.locator("[type=submit]").click();
+	};
+	const swap = async (id: string) => {
+		await story.locator("[data-node=source]:visible").click();
+		await page.locator(`[data-pick=${id}]`).click();
+		await page.locator(`[data-story=${id}]`).waitFor();
+	};
+	const choices = () => {
+		const { hash, searchParams } = new URL(page.url());
+		return `${[...searchParams].map((pair) => pair.join("=")).join("&")}${hash}`;
+	};
+	const routed = async () =>
+		(await story.locator("[data-route-plan]").textContent()) ===
+			"Routes to This browser" &&
+		(await verdict("[data-target=netlify]")) === "Off" &&
+		(await verdict("[data-inference=kilo]")) === "Off" &&
+		(await verdict("[data-inference=anthropic]")) === "Blocked";
+	const kept = "rule=standby&off=netlify&ai=free&ai-off=kilo";
+
+	await page.goto(`${origin}/HoBo/examples/?prefer=economy#gateway`);
+	await ready();
+	check(
+		`choices: a gateway link keeps its own rule at ${width}px`,
+		choices() === "prefer=economy#gateway",
+		choices(),
+	);
+	await swap("nod");
+	await story.locator("[data-target=netlify]").click();
+	await destination.locator("[name=include-provider]").uncheck();
+	await destination.locator("[data-save]").click();
+	await story.locator("[data-target=vercel]").click();
+	await destination.locator("[name=sandbox-key]").fill(secrets[0]);
+	await destination.locator("[data-save]").click();
+	await story.locator("[data-inference=kilo]").click();
+	await provider.locator("[name=route-here]").uncheck();
+	await provider.locator("[data-done]").click();
+	await story.locator("[data-inference=openai]").click();
+	await provider.locator("#provider-secret").fill(secrets[1]);
+	await provider.locator("[data-done]").click();
+	check(
+		`choices: tokens are in use but not in the page or its address at ${width}px`,
+		(await verdict("[data-target=vercel]")) === "Ready" &&
+			(await verdict("[data-inference=openai]")) === "Ready" &&
+			!(await exposes(page, secrets)),
+	);
+	await chooseRule("route", "standby");
+	await chooseRule("ai", "free");
+	check(
+		`choices: the address holds only rules and targets at ${width}px`,
+		choices() === `${kept}#nod`,
+		choices(),
+	);
+	await page.reload();
+	await ready();
+	check(
+		`choices: a refresh keeps rules and targets but no token at ${width}px`,
+		(await routed()) &&
+			(await verdict("[data-target=vercel]")) === "Add token" &&
+			choices() === `${kept}#nod` &&
+			!(await exposes(page, secrets)),
+		choices(),
+	);
+	await page.goBack();
+	await page.locator("[data-story=gateway]").waitFor();
+	check(
+		`choices: going back adds them beside the gateway's own rule at ${width}px`,
+		choices() === `prefer=economy&${kept}#gateway`,
+		choices(),
+	);
+	await page.reload();
+	await ready();
+	await swap("nod");
+	check(
+		`choices: going back and refreshing another example keeps them at ${width}px`,
+		(await routed()) && choices() === `${kept}#nod`,
+		choices(),
+	);
+	await chooseRule("route", "all");
+	await chooseRule("ai", "all");
+	await story.locator("[data-target=netlify]").click();
+	await destination.locator("[name=include-provider]").check();
+	await destination.locator("[data-save]").click();
+	await story.locator("[data-inference=kilo]").click();
+	await provider.locator("[name=route-here]").check();
+	await provider.locator("[data-done]").click();
+	check(
+		`choices: the defaults leave the address clean at ${width}px`,
+		choices() === "#nod" &&
+			(await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			)),
+		choices(),
+	);
+	await page.goto(`${origin}/HoBo/examples/#todo?start=9`);
+	await ready();
+	await chooseRule("route", "private");
+	await page.locator("[data-run]").click();
+	await shows(page, "app");
+	await backToRouting(page);
+	await chooseRule("route", "standby");
+	await page.goForward();
+	await shows(page, "app");
+	check(
+		`choices: browser history never brings back an old rule at ${width}px`,
+		choices() === "rule=standby#todo?start=9" &&
+			(await page.locator("[data-app=todo] iframe").isVisible()),
+		choices(),
+	);
+	await page.context().close();
+}
+
+async function verifyRetry(browser: Browser, width: number) {
+	const page = await openPage(browser, { viewport: { width, height: 844 } });
+	page.setDefaultTimeout(20_000);
+	const token = "drop-retry-secret";
+	let deployments = 0;
+	let answer!: () => void;
+	const held = new Promise<void>((resolve) => {
+		answer = resolve;
+	});
+	await page.route(`${NETLIFY}/**`, async (route) => {
+		const request = route.request();
+		const { pathname } = new URL(request.url());
+		if (pathname.endsWith("/drop/token"))
+			return route.fulfill({ json: { token } });
+		if (request.method() === "POST") deployments++;
+		await held;
+		if (request.method() === "GET")
+			return route.fulfill({
+				json: { id: "deploy", site_id: "site", state: "error" },
+			});
+		return route.fallback();
+	});
+	const ready = () => page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const run = page.locator("[data-run]");
+	const story = page.locator("[data-story=hello]");
+	const failed = async () =>
+		(await page.locator("[data-message]").textContent())?.includes(
+			"Netlify hasn’t confirmed the deployment.",
+		) === true &&
+		(await story
+			.locator("[data-target=netlify] [data-verdict]")
+			.textContent()) === "Failed" &&
+		!(await page.locator("[data-copies] a").count());
+	await page.goto(`${origin}/HoBo/examples/?off=browser#todo`);
+	await ready();
+	await page.locator("[data-story=todo] [data-node=source]:visible").click();
+	await page.locator("[data-pick=hello]").click();
+	await run.click();
+	await page.locator("[data-guide][data-state=checking]").waitFor();
+	await page.goBack();
+	answer();
+	await settled(page);
+	check(
+		`retry: going back during a run keeps its app and address at ${width}px`,
+		(await story.isVisible()) && new URL(page.url()).hash === "#hello",
+		page.url(),
+	);
+	check(
+		`retry: a failed verification offers no link to open at ${width}px`,
+		(await failed()) && deployments === 1,
+		`${deployments} deployment(s)`,
+	);
+	await story.locator("[data-target=netlify]").click();
+	await page.locator("[data-destination] [data-save]").click();
+	await run.click();
+	await settled(page);
+	check(
+		`retry: checks the same copy instead of deploying again at ${width}px`,
+		(await failed()) && deployments === 1,
+		`${deployments} deployment(s)`,
+	);
+	await page.reload();
+	await ready();
+	await run.click();
+	await settled(page);
+	check(
+		`retry: a refresh first still makes no second deployment at ${width}px`,
+		(await failed()) && deployments === 1 && !(await exposes(page, [token])),
+		`${deployments} deployment(s)`,
+	);
+	await page.context().close();
+}
+
 async function verifySignIn(page: Page, provider: Locator) {
 	let challenge = "";
 	let exchanged = false;
@@ -676,6 +885,124 @@ async function verifyPanes(page: Page, story: Locator) {
 		started && moved && (await inView(app)),
 	);
 	if (size) await page.setViewportSize(size);
+}
+
+async function verifyHosting(browser: Browser) {
+	const page = await openPage(browser, {
+		viewport: { width: 390, height: 844 },
+	});
+	page.setDefaultTimeout(10_000);
+	await page.clock.setFixedTime("2026-12-24T12:00:00Z");
+	await page.goto(`${origin}/HoBo/examples/#todo`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const editor = page.locator("[data-routing]");
+	const hosting = editor.locator("[data-hosting]");
+	const open = () =>
+		page.locator("[data-story=todo] [data-node=route]:visible").click();
+	const apply = editor.locator("[type=submit]");
+	const limit = hosting.locator("[name=hosting-limit]");
+	const ends = hosting.locator("[name=credit-expires]");
+	const compare = hosting.locator("[data-key=compare]");
+	const heading = compare.locator("> summary");
+	const headline = () => hosting.locator("[data-recommended]").textContent();
+	const personal = () =>
+		compare.locator('[data-key="Netlify Personal"] b').textContent();
+	const over = hosting.locator("[data-key=details] dd").last();
+
+	await open();
+	await hosting.locator("[name=credit-provider]").selectOption("netlify");
+	check(
+		"hosting: an unfinished credit blocks Apply and shows no plan",
+		(await headline()) === "Check the limit and credit" &&
+			(await apply.isDisabled()) &&
+			(await compare.count()) === 0,
+	);
+	await hosting.locator("[name=credit-amount]").fill("8");
+	const costs: (string | null)[] = [];
+	for (const date of ["2027-02-01", "2026-12-24", "2027-02-01"]) {
+		await ends.fill(date);
+		costs.push(await personal());
+	}
+	check(
+		"hosting: an $8 credit counts until it expires",
+		costs.join() === "USD 1.00,USD 9.00,USD 1.00",
+		costs.join(),
+	);
+	await limit.fill("0");
+	const strict = await over.textContent();
+	await limit.fill("1");
+	check(
+		"hosting: a new limit changes which plans are over it",
+		!!strict?.includes("Netlify Personal") &&
+			!(await over.textContent())?.includes("Netlify Personal"),
+		strict ?? "",
+	);
+	await heading.focus();
+	await page.keyboard.press("Enter");
+	const back = compare.getByRole("button", {
+		name: "Back to the recommendation",
+	});
+	const rows = await compare.locator("details").count();
+	for (let i = 0; i <= rows; i++) await page.keyboard.press("Tab");
+	const reached = await back.evaluate((el) => el.matches(":focus"));
+	await page.keyboard.press("Enter");
+	check(
+		"hosting: a keyboard at 390 px compares and goes back with inputs kept",
+		reached &&
+			(await compare.getAttribute("open")) === null &&
+			(await heading.evaluate((el) => el.matches(":focus"))) &&
+			(await limit.inputValue()) === "1" &&
+			(await ends.inputValue()) === "2027-02-01" &&
+			(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)),
+	);
+	await apply.click();
+
+	const consent = page.locator("[name=include-tasks]");
+	await page.locator("[data-import-tasks] summary").click();
+	await consent.check();
+	await open();
+	await apply.click();
+	const kept = await consent.isChecked();
+	await open();
+	await limit.fill("2");
+	await page.keyboard.press("Escape");
+	const cancelled = await consent.isChecked();
+	await open();
+	await limit.fill("2");
+	await apply.click();
+	check(
+		"hosting: only an applied change clears an open confirmation",
+		kept && cancelled && !(await consent.isChecked()),
+	);
+
+	await consent.check();
+	await page.clock.setFixedTime("2026-12-25T12:00:00Z");
+	const run = page.locator("[data-run]");
+	await run.click();
+	check(
+		"hosting: a new day asks for the confirmation again before it runs",
+		!(await consent.isChecked()) &&
+			(await page.locator("[data-step]").textContent()) ===
+				"Your hosting plan changed",
+	);
+
+	await page.locator("[data-story=todo] [data-target=browser]").click();
+	const target = page.locator("[data-destination]");
+	await target.locator("[name=include-provider]").uncheck();
+	await target.locator("[data-save]").click();
+	await open();
+	const moved = await headline();
+	await hosting.locator("[name=hosting-region]").selectOption("European Union");
+	check(
+		"hosting: a region without a price says what to change",
+		moved === "Recommended: move to new hosting" &&
+			(await headline()) === "No plan fits yet" &&
+			(await hosting
+				.getByText("Change the region to Anywhere to consider")
+				.isVisible()),
+		moved ?? "",
+	);
+	await page.context().close();
 }
 
 async function verifyFullScreen(browser: Browser) {
@@ -937,15 +1264,24 @@ if (STRIPPED) {
 				!(await editor.locator("[data-cost-options]").isVisible()),
 		);
 		const hosting = editor.locator("[data-hosting]");
-		const privateCosts = await hosting.locator("summary").allTextContents();
+		const compare = hosting.locator("[data-key=compare]");
+		const costRows = () =>
+			compare.locator("details > summary").allTextContents();
+		const headline = () => hosting.locator("[data-recommended]").textContent();
+		const privateCosts = await costRows();
 		await rule("all");
-		const allCosts = await hosting.locator("summary").allTextContents();
+		const allCosts = await costRows();
 		check(
 			"guide: hosting costs follow the chosen rule",
-			privateCosts.join() === "This browserUSD 0.00" &&
+			privateCosts.join() === "This browser (selected)USD 0.00" &&
 				allCosts.length > 1 &&
 				allCosts.includes(privateCosts.join()),
 			allCosts.join(),
+		);
+		check(
+			"guide: one hosting plan is recommended, with no promised saving",
+			(await headline()) === "Recommended: keep your current hosting" &&
+				(await hosting.getByText("It does not promise a saving").count()) === 1,
 		);
 		await rule("private");
 		await apply();
@@ -1526,11 +1862,16 @@ if (STRIPPED) {
 		);
 		for (const width of [390, 1440]) await verifyIntro(browser, width);
 		await Promise.all([
+			verifyHosting(browser),
 			verifyNodPreview(browser),
 			verifyDataPath(browser, 390),
 			verifyDataPath(browser, 1440),
 			verifyOwnModels(browser),
 			verifyFullScreen(browser),
+			verifyChoices(browser, 390),
+			verifyChoices(browser, 1440),
+			verifyRetry(browser, 390),
+			verifyRetry(browser, 1440),
 		]);
 	} finally {
 		await browser?.close();

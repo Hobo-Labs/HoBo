@@ -59,6 +59,24 @@ describe("secret reference parsing", () => {
 		);
 	});
 
+	it.each([
+		["an empty reference", "", /non-empty/u],
+		["an oversized reference", `hobo-secret://t/${"a".repeat(2048)}`, /2048/u],
+		["an empty field", "vault://kv/db#", /simple field name/u],
+		["a field that is a path", "vault://kv/db#a/b", /simple field name/u],
+		["a lone separator", "hobo-secret:///", /at least one path segment/u],
+	])("rejects %s", (_case, reference, reason) => {
+		expect(() =>
+			parseSecretRef(
+				reference,
+				new Map([
+					["vault", true],
+					["hobo-secret", false],
+				]),
+			),
+		).toThrow(reason);
+	});
+
 	it("rejects uppercase schemes rather than silently normalizing", () => {
 		expect(() => parseSecretRef("HOBO-SECRET://tenant/path")).toThrow(
 			/lowercase/u,

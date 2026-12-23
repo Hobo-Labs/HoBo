@@ -34,6 +34,8 @@ import {
 	type CompileRecipeInput,
 	DEFAULT_RECIPE_POLICY,
 	type DeploymentRequest,
+	type OfferOwner,
+	type OfferSignatureVerifier,
 	type OfferSigner,
 	parseDeploymentRequest,
 	parseRecipePolicy,
@@ -326,6 +328,26 @@ export const SIGNER: OfferSigner = {
 		// about binding, not about a signature scheme this package does not own.
 		return `sig:${payloadDigest.slice("sha256:".length, "sha256:".length + 16)}`;
 	},
+};
+
+export const OWNER_SIGNER: OfferSigner = { ...SIGNER, keyId: "test-owner-1" };
+
+function verifierOf(signer: OfferSigner): OfferSignatureVerifier {
+	return {
+		verify: (signature) =>
+			signature.algorithm === signer.algorithm &&
+			signature.keyId === signer.keyId &&
+			constantTimeEqual(
+				signature.signature,
+				signer.sign(signature.payloadDigest),
+			),
+	};
+}
+
+export const ISSUER = verifierOf(SIGNER);
+export const OWNER: OfferOwner = {
+	...verifierOf(OWNER_SIGNER),
+	subjectRef: "guest/owner",
 };
 
 export function policyWith(

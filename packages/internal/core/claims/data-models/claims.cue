@@ -35,6 +35,13 @@
 	_renewalsBounded: true & (renewable | renewal_count == 0)
 }
 
+#GuestLeaseCleanupRequestRecord: {
+	lease_id:       string & !=""
+	subject_ref:    string & !=""
+	cleanup_policy: #CleanupPolicy
+	due_at?:        #Instant
+}
+
 #SubjectKind: "yard" | "camp" | "resource" | "connector" | "bindle" | "agent-principal"
 
 #OwnershipMode: "account-claim" | "organization-claim" | "workspace-claim" | "project-transfer" |
@@ -67,8 +74,9 @@
 	creator_authority_after_claim: "absent" | "reauthorization-required" | "rotatable" | "retained" | "unknown"
 	verification_ref:              string & !=""
 	post_claim_actions:            [...#PostClaimActionRecord]
-	status:                        "pending" | "in-progress" | "observed" | "verified" | "needs-rotation" | "completed" | "expired" | "failed"
+	status:                        "pending" | "in-progress" | "observed" | "verified" | "needs-rotation" | "completed" | "expired" | "repairable-failure" | "compensating" | "failed"
 	evidence_ref?:                 string
+	provider_reported_claim?:      bool
 	// Completion requires evidence. A provider redirect is not ownership.
 	_completedHasEvidence: true & (status != "completed" | evidence_ref != _|_)
 }

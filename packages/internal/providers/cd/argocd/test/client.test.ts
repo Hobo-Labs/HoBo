@@ -196,7 +196,15 @@ describe("ArgoCdControlClient", () => {
 		},
 	);
 
-	it("reports a missing credential before requesting a sync", async () => {
+	it.each([
+		["a missing", async () => ({})],
+		[
+			"an unreadable",
+			async () => {
+				throw new Error("resolver detail");
+			},
+		],
+	])("reports %s credential before calling Argo CD", async (_case, resolve) => {
 		const http = vi.fn<HttpTransport>();
 		const client = createArgoCdControlClient(
 			{
@@ -206,20 +214,19 @@ describe("ArgoCdControlClient", () => {
 				tokenRef: "owner://ARGO_TOKEN",
 			},
 			http,
-			{
-				async resolve() {
-					return {};
-				},
-			},
+			{ resolve },
 		);
-		const result = await client.requestSync(
-			{ name: "hobo-prod", namespace: "argocd", revision: REV },
-			ctx,
-		);
-		expect(result).toMatchObject({
-			ok: false,
-			reasons: [{ code: "argocd-credential-missing" }],
-		});
+		const application = { name: "hobo-prod", namespace: "argocd" };
+		for (const result of [
+			await client.requestSync({ ...application, revision: REV }, ctx),
+			await client.getWorkload(application, ctx),
+		]) {
+			expect(result).toMatchObject({
+				ok: false,
+				reasons: [{ code: "argocd-credential-missing" }],
+			});
+			expect(JSON.stringify(result)).not.toContain("resolver detail");
+		}
 		expect(http).not.toHaveBeenCalled();
 	});
 

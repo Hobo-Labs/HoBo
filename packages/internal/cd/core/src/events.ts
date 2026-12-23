@@ -82,6 +82,7 @@ export const CD_STREAMS = Object.freeze({
 	artifact: (digest: string) => `cd-artifact-${digest}`,
 	campSpec: (campId: string) => `cd-camp-${campId}`,
 	campStatus: (campId: string) => `cd-camp-status-${campId}`,
+	campExecution: (campId: string) => `cd-execution-${campId}`,
 	promotion: (promotionId: string) => `cd-promotion-${promotionId}`,
 	pipeline: (name: string) => `cd-pipeline-${name}`,
 	window: (name: string) => `cd-window-${name}`,

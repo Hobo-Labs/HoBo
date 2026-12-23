@@ -54,3 +54,38 @@ test("candidate dispatch refuses duplicate candidates like the registry", () => 
 		/duplicate dispatcher provider/u,
 	);
 });
+
+test("candidate dispatch reads the ledger exactly as decideDispatch does", () => {
+	const ledgerView = {
+		view: "CreditLedgerView" as const,
+		seq: 1,
+		accounts: [
+			{
+				providerId: "backend:lakebed",
+				dimension: "traffic-backend",
+				reservedCost: Number.NaN,
+			},
+		],
+		reservations: [
+			{
+				reservationId: "reservation-1",
+				providerId: "backend:lakebed",
+				dimension: "traffic-backend",
+				status: "pending" as const,
+				units: 1,
+				reservedCost: 5,
+				expectedSeq: 0,
+				committedSeq: 1,
+				owner: { subject: "station-1", tenant: "acme", namespace: "edge" },
+			},
+		],
+	};
+	assert.deepEqual(
+		decideCandidateDispatch({ ...request, ledgerView, candidates }),
+		decideDispatch({
+			...request,
+			ledgerView,
+			registry: createDispatcherRegistry(candidates),
+		}),
+	);
+});

@@ -437,7 +437,7 @@ export type SponsoredLeaseInput = {
 	readonly createdAt: Instant;
 	readonly transferCodeExpiresAt: Instant;
 	readonly fencingToken: string;
-	readonly costCapRef?: string;
+	readonly costCapRef: string;
 };
 
 /**
@@ -460,9 +460,7 @@ export function createSponsoredProjectTransferLease(
 		claimBy: input.transferCodeExpiresAt,
 		renewable: false,
 		renewalCount: 0,
-		...(input.costCapRef !== undefined
-			? { costCapRef: input.costCapRef }
-			: undefined),
+		costCapRef: input.costCapRef,
 		cleanupPolicy: "delete",
 		status: "active",
 		fencingToken: input.fencingToken,
@@ -638,6 +636,15 @@ export type SponsoredClaimResult = {
 	readonly report: SponsoredClaimReport;
 };
 
+function itemIsExpired(
+	state: ClaimCoordinatorState,
+	{ itemId }: { readonly itemId: string },
+): boolean {
+	return (
+		state.bundle?.items.find((item) => item.id === itemId)?.status === "expired"
+	);
+}
+
 /**
  * Fold an observed claim attempt through the shared `@hobo/claims` reducer.
  *
@@ -654,6 +661,8 @@ export function runSponsoredProjectTransferClaim(
 	let state = initial;
 	const events: ClaimEvent[] = [];
 	for (const command of sponsoredProjectTransferClaimCommands(outcome)) {
+		if (command.kind === "CompleteClaimItem" && itemIsExpired(state, command))
+			continue;
 		const result = reduce(state, command, options);
 		state = result.state;
 		events.push(...result.events);

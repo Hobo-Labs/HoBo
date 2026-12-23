@@ -223,7 +223,11 @@ store, independent running-application probe and on-call outbox destination.
    The existing promotion service authorizes the service principal and
    enforces expected-current, retention, freeze and rollback gates.
 3. Call `attempt(evidence, ctx)` once. A reservation is durable before
-   dispatch. An accepted rollback only means a request was recorded.
+   dispatch. If another operation holds the Camp, nothing was changed, so
+   `attempt` repeats the same request each second. It stops when the lease,
+   approval or proposal expires, and then escalates. Any other refusal or error is
+   uncertain and is never repeated. Pass `wait` to replace the timer.
+   An accepted rollback only means a request was recorded.
    Run `verify(ctx)` independently after restart and until the deadline.
    Require fresh Crew convergence and a separate healthy application probe
    on the exact restored Set and builds. Bound the probe with a host timeout.

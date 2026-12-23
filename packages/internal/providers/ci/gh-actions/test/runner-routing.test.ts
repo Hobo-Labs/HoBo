@@ -3,10 +3,7 @@ import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { CiProjectDocumentSchema } from "../src/project-schema.js";
 import { parseCiRunnerRouting } from "../src/relay-routing.js";
-import {
-	parseRunnerRouting,
-	runnerRoutingLabels,
-} from "../src/runner-routing.js";
+import { parseRunnerRouting } from "../src/runner-routing.js";
 
 const fixture = (name: string) =>
 	readFileSync(
@@ -48,16 +45,6 @@ describe("committed runner routing", () => {
 		expect(
 			CiProjectDocumentSchema.parse(JSON.parse(committed)).runnerRouting,
 		).toEqual(JSON.parse(fixture("valid/runner-routing.json")));
-	});
-
-	it("names the labels a routing slip may use", () => {
-		const policy = parseCiRunnerRouting(committed);
-		expect(policy && [...runnerRoutingLabels(policy)].sort()).toEqual([
-			"hobo",
-			"hobo-local-host",
-			"hobo-trunk",
-			"ubuntu-24.04",
-		]);
 	});
 
 	it("is nothing for a file without the block or that is not JSON", () => {

@@ -27,7 +27,11 @@ import { fileSettingsStore } from "@hobo/ui-connect";
 import { createTrustedVault } from "@hobo-labs/core";
 import type { AgentVaultProxyDeps } from "./agent-vault-broker.js";
 import type { createBitwardenRelayHost } from "./bitwarden-host.js";
-import type { CdMcpDelegation } from "./cd-mcp-delegation.js";
+import {
+	type CdMcpDelegation,
+	createDelegatedPipelineGraphReader,
+} from "./cd-mcp-delegation.js";
+import { createOwnerPipelineGraphReader } from "./cd-pipeline-graph-owner.js";
 import { isStagedCdSelection } from "./cd-staged-selection.js";
 import { ownerSecretStoreBindingStore } from "./ci-secret-store.js";
 import { createComposedHoboCli, ownerForFamily } from "./cli.js";
@@ -56,6 +60,7 @@ import {
 import {
 	createMcpStdioSession,
 	localOperatorAuth,
+	localTenant,
 	type McpStdioSession,
 	serveMcpStdio,
 } from "./mcp-stdio.js";
@@ -171,6 +176,7 @@ export function composeHoboMcp(options: {
 	readonly output: NodeJS.WritableStream;
 	/** Where the capture connector keeps its non-secret state. */
 	readonly projectDir: string;
+	readonly workingDir?: string;
 	/** The owner is not at this machine (a remote dev box). */
 	readonly remote: boolean;
 	readonly ephemeralOwner?: boolean;
@@ -1078,8 +1084,15 @@ export function composeHoboMcp(options: {
 			? { retrySleep: options.retrySleep }
 			: undefined),
 	});
+	const cdPipelineGraph = options.delegatedCd
+		? createDelegatedPipelineGraphReader(options.delegatedCd)
+		: createOwnerPipelineGraphReader(cli, {
+				cwd: options.workingDir ?? options.projectDir,
+				tenant: localTenant(process.env),
+			});
 	const server = createHoboMcpServer({
 		isStagedCdSelection,
+		...(cdPipelineGraph ? { cdPipelineGraph } : undefined),
 		...(options.monitor
 			? {
 					projections: localProjections(options.monitor, cli.deploymentRecords),
@@ -1334,15 +1347,14 @@ export async function serveHoboMcp(
 	// process, before anything connects.
 	applyEgressToProcess(process.env);
 	const monitor = monitorTargetOf(process.argv);
+	const workingDir = monitor?.cwd ?? process.cwd();
 	const composed = composeHoboMcp({
 		output: io.output,
+		workingDir,
 		ownerAccess: process.argv.includes("--separate-owner-stores")
 			? "separate"
 			: "reuse",
-		projectDir: secretCaptureProjectDir(
-			monitor?.cwd ?? process.cwd(),
-			process.env,
-		),
+		projectDir: secretCaptureProjectDir(workingDir, process.env),
 		remote: true,
 		...(monitor ? { monitor } : undefined),
 	});

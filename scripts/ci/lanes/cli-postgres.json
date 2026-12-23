@@ -1,0 +1,31 @@
+{
+  "id": "cli-postgres",
+  "name": "CLI stores on PostgreSQL",
+  "from": "scripts/ci/lanes/cli-postgres.sh",
+  "events": ["pull_request"],
+  "verdict": "tree",
+  "paths": [
+    "apps/cli/src/cd-store.ts",
+    "apps/cli/src/hosting-budget-authority.ts",
+    "apps/cli/test/cd-store-fleet.test.ts",
+    "apps/cli/test/hosting-postgres-budget-authority.test.ts",
+    "packages/internal/ci/core/src/shared-budget*.ts",
+    "packages/internal/data/eventstore-sqlite/src/**",
+    "packages/internal/data/core/deploy/live-engine-images.json",
+    "packages/internal/economics/broker/src/**",
+    "scripts/ci/lanes/cli-postgres.sh",
+    "scripts/ci/lanes/cli-postgres.json"
+  ],
+  "turbo": true,
+  "seconds": 90,
+  "needs": {
+    "install": true,
+    "browser": false,
+    "java": false,
+    "docker": true,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 15,
+  "notes": "Runs the CLI's two PostgreSQL suites, the CD journal on a PostgreSQL fleet and the hosting budget authority, against the PostgreSQL 16 image data-live pins. Workspace shards skip them because their runner has no server. Fails when any of the tests is skipped. Separate from data-live because the CLI's imports would select that lane on most pull requests."
+}

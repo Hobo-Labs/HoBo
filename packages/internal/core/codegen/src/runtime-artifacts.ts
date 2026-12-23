@@ -78,7 +78,7 @@ export function renderRuntimeArtifacts(
 	const recordImports = `import type { ${imports} } from ${JSON.stringify(layout.imports.bindingsSpecifier)};`;
 	const fallbackValidation = renderFallbackValidation(model);
 	const runtimeSource = `import type { DurableEventStore, EventStore, PrincipalRef } from "@hobo/core";
-import { createWorkflowEngine, defineWorkflow, workflowName, workflowRunId } from ${JSON.stringify(layout.imports.runtimeModule)};
+import { createEventStoreRunIndex, createWorkflowEngine, createWorkflowSweeper, defineWorkflow, workflowName, workflowRunId, type JsonValue, type WorkflowDefinition, type WorkflowEngine, type WorkflowSweeper, type WorkflowSweeperOptions } from ${JSON.stringify(layout.imports.runtimeModule)};
 import { createEventStoreReader, type EventStoreWriter } from ${JSON.stringify(`${layout.imports.runtimeModule}/replay`)};
 ${recordImports}
 
@@ -90,6 +90,9 @@ export type GeneratedJson = null | boolean | number | string | GeneratedJson[] |
 export type GeneratedStepName = ${literalUnion(steps)};
 export type GeneratedWorkflowName = ${literalUnion(workflows)};
 export type GeneratedHandler = (input: GeneratedJson) => unknown | Promise<unknown>;
+export interface GeneratedHandlerOptions {
+  readonly idempotent?: boolean;
+}
 export interface StepSignatures {
 ${stepSignatures}
 }
@@ -97,7 +100,7 @@ export interface WorkflowSignatures {
 ${workflowSignatures}
 }
 export interface GeneratedRuntimeOptions {
-  readonly store: EventStore & Pick<DurableEventStore, "loadSnapshot">;
+  readonly store: EventStore & Pick<DurableEventStore, "loadSnapshot" | "readAll">;
   readonly tenant: string;
   readonly project?: string;
   readonly actor?: PrincipalRef;
@@ -147,6 +150,8 @@ export function createGeneratedRuntime(options: GeneratedRuntimeOptions) {
   const stepHandlers = new Map<string, GeneratedHandler>();
   const workflowHandlers = new Map<string, GeneratedHandler>();
   const pipelines = new Map<string, readonly GeneratedStepName[]>();
+  const repeatableSteps = new Set<string>();
+  const repeatableWorkflows = new Set<string>();
   const declaredSteps = new Set<string>(${JSON.stringify(steps)});
   const stepResources: Readonly<Record<string, ResourceName | null>> = ${JSON.stringify(stepResources)};
   const declaredWorkflows = new Set<string>(${JSON.stringify(workflows)});
@@ -252,6 +257,28 @@ export function createGeneratedRuntime(options: GeneratedRuntimeOptions) {
   };
   const workflowEngine = createWorkflowEngine({ store: workflowStore });
 
+  function runIdFor(name: GeneratedWorkflowName, runId: string) {
+    return workflowRunId(prefix + "/" + encodeURIComponent(name) + "/" + encodeURIComponent(nonEmpty(runId, "runId")));
+  }
+  function repeatOptions(repeatable: boolean, name: string) {
+    return repeatable ? { idempotencyKey: name } : {};
+  }
+  function definitionOf(name: GeneratedWorkflowName): WorkflowDefinition<JsonValue, unknown> | undefined {
+    const handler = workflowHandlers.get(name);
+    const pipeline = pipelines.get(name);
+    if (!handler && !pipeline?.every(step => stepHandlers.has(step))) return undefined;
+    return defineWorkflow<JsonValue, unknown>({
+      name: workflowName(name),
+      async run(context, args) {
+        const input = jsonValue(args);
+        if (handler) return context.step(name, async () => jsonValue(await handler(input)), repeatOptions(repeatableWorkflows.has(name), name));
+        let value = input;
+        for (const step of pipeline ?? []) value = await context.step(step, () => invokeStep(step, value), repeatOptions(repeatableSteps.has(step), step));
+        return value;
+      },
+    });
+  }
+
   async function invokeStep(name: GeneratedStepName, input: GeneratedJson): Promise<GeneratedJson> {
     const handler = stepHandlers.get(name);
     if (!handler) throw new Error("No implementation registered for declared step: " + name);
@@ -265,14 +292,15 @@ export function createGeneratedRuntime(options: GeneratedRuntimeOptions) {
   return {
     store: options.store,
     resource,
-    registerStep(name: GeneratedStepName, handler: GeneratedHandler) {
+    registerStep(name: GeneratedStepName, handler: GeneratedHandler, handling: GeneratedHandlerOptions = {}) {
       if (!declaredSteps.has(name)) throw new Error("Step is not declared: " + name);
       if (stepHandlers.has(name)) throw new Error("Step already registered: " + name);
       stepHandlers.set(name, handler);
+      if (handling.idempotent) repeatableSteps.add(name); else repeatableSteps.delete(name);
       return () => { if (stepHandlers.get(name) === handler) stepHandlers.delete(name); };
     },
     invokeStep,
-    registerWorkflow(name: GeneratedWorkflowName, implementation: GeneratedHandler | readonly GeneratedStepName[]) {
+    registerWorkflow(name: GeneratedWorkflowName, implementation: GeneratedHandler | readonly GeneratedStepName[], handling: GeneratedHandlerOptions = {}) {
       if (!declaredWorkflows.has(name)) throw new Error("Workflow is not declared: " + name);
       if (workflowHandlers.has(name) || pipelines.has(name)) throw new Error("Workflow already registered: " + name);
       if (Array.isArray(implementation)) {
@@ -280,23 +308,14 @@ export function createGeneratedRuntime(options: GeneratedRuntimeOptions) {
         for (const step of pipeline) if (!declaredSteps.has(step)) throw new Error("Workflow references undeclared step: " + step);
         pipelines.set(name, pipeline);
       } else workflowHandlers.set(name, implementation as GeneratedHandler);
+      if (handling.idempotent) repeatableWorkflows.add(name); else repeatableWorkflows.delete(name);
       return () => { workflowHandlers.delete(name); pipelines.delete(name); };
     },
     async runWorkflow(name: GeneratedWorkflowName, input: GeneratedJson, runId: string = globalThis.crypto.randomUUID()) {
       if (!declaredWorkflows.has(name)) throw new Error("Workflow is not declared: " + name);
-      const handler = workflowHandlers.get(name);
-      const pipeline = pipelines.get(name);
-      if (!handler && !pipeline) throw new Error("No implementation registered for declared workflow: " + name);
-      const definition = defineWorkflow<GeneratedJson, GeneratedJson>({
-        name: workflowName(name),
-        async run(context, args) {
-          if (handler) return context.step(name, async () => jsonValue(await handler(args)));
-          let value = args;
-          for (const step of pipeline ?? []) value = await context.step(step, () => invokeStep(step, value));
-          return value;
-        },
-      });
-      const engineRunId = workflowRunId(prefix + "/" + encodeURIComponent(name) + "/" + encodeURIComponent(nonEmpty(runId, "runId")));
+      const definition = definitionOf(name);
+      if (!definition) throw new Error("No implementation registered for declared workflow or one of its steps: " + name);
+      const engineRunId = runIdFor(name, runId);
       const parsedInput = jsonValue(input);
       const journal = await workflowStore.readStream("run/" + engineRunId);
       const started = journal.find(event => event.type === "run.Started");
@@ -310,6 +329,24 @@ export function createGeneratedRuntime(options: GeneratedRuntimeOptions) {
         : await workflowEngine.start(definition, parsedInput, { runId: engineRunId });
       if (result.status !== "completed") throw new Error(result.error?.message ?? "Workflow execution failed");
       return { runId, result: result.result, status: result.status };
+    },
+    inspectWorkflow(name: GeneratedWorkflowName, runId: string) {
+      return workflowEngine.inspect(runIdFor(name, runId));
+    },
+    settleWorkflow(name: GeneratedWorkflowName, runId: string, stepIndex: number, outcome: Parameters<WorkflowEngine["settle"]>[2]) {
+      return workflowEngine.settle(runIdFor(name, runId), stepIndex, outcome);
+    },
+    createWorkflowSweeper(sweep: Pick<WorkflowSweeperOptions, "onEvent" | "wakesPerSweep">): WorkflowSweeper {
+      const index = createEventStoreRunIndex(options.store, { tenant: options.tenant });
+      return createWorkflowSweeper({
+        ...sweep,
+        engine: workflowEngine,
+        definitions: [...workflowHandlers.keys(), ...pipelines.keys()].flatMap(name => definitionOf(name as GeneratedWorkflowName) ?? []),
+        runs: {
+          async unfinished() { return (await index.unfinished()).filter(runId => runId.startsWith(prefix + "/")); },
+          finish: runId => index.finish(runId),
+        },
+      });
     },
     close() { for (const unsubscribe of subscribers) unsubscribe(); },
   };
@@ -352,18 +389,18 @@ ${model.resources
 	])
 	.join("\n")}
 `;
-	const stepSource = `import { generatedRuntime, type GeneratedStepName, type StepSignatures } from ${JSON.stringify(specifier(stepsPath, runtimePath))};
+	const stepSource = `import { generatedRuntime, type GeneratedHandlerOptions, type GeneratedStepName, type StepSignatures } from ${JSON.stringify(specifier(stepsPath, runtimePath))};
 export type { GeneratedStepName, GeneratedHandler, GeneratedJson, StepSignatures } from ${JSON.stringify(specifier(stepsPath, runtimePath))};
-export function registerStep<N extends GeneratedStepName>(name: N, handler: (input: StepSignatures[N]["input"]) => StepSignatures[N]["output"] | Promise<StepSignatures[N]["output"]>) {
-  return generatedRuntime().registerStep(name, input => handler(input as unknown as StepSignatures[N]["input"]));
+export function registerStep<N extends GeneratedStepName>(name: N, handler: (input: StepSignatures[N]["input"]) => StepSignatures[N]["output"] | Promise<StepSignatures[N]["output"]>, options?: GeneratedHandlerOptions) {
+  return generatedRuntime().registerStep(name, input => handler(input as unknown as StepSignatures[N]["input"]), options);
 }
 export async function invokeStep<N extends GeneratedStepName>(name: N, input: StepSignatures[N]["input"]): Promise<StepSignatures[N]["output"]> {
   return await generatedRuntime().invokeStep(name, input as unknown as import(${JSON.stringify(specifier(stepsPath, runtimePath))}).GeneratedJson) as unknown as StepSignatures[N]["output"];
 }
 `;
-	const workflowSource = `import { generatedRuntime, type GeneratedWorkflowName, type GeneratedStepName, type GeneratedHandler, type GeneratedJson } from ${JSON.stringify(specifier(workflowsPath, runtimePath))};
+	const workflowSource = `import { generatedRuntime, type GeneratedWorkflowName, type GeneratedStepName, type GeneratedHandler, type GeneratedHandlerOptions, type GeneratedJson } from ${JSON.stringify(specifier(workflowsPath, runtimePath))};
 export type { GeneratedWorkflowName, WorkflowSignatures } from ${JSON.stringify(specifier(workflowsPath, runtimePath))};
-export function registerWorkflow(name: GeneratedWorkflowName, implementation: GeneratedHandler | readonly GeneratedStepName[]) { return generatedRuntime().registerWorkflow(name, implementation); }
+export function registerWorkflow(name: GeneratedWorkflowName, implementation: GeneratedHandler | readonly GeneratedStepName[], options?: GeneratedHandlerOptions) { return generatedRuntime().registerWorkflow(name, implementation, options); }
 export function runWorkflow(name: GeneratedWorkflowName, input: GeneratedJson, runId?: string) { return generatedRuntime().runWorkflow(name, input, runId); }
 `;
 	const outputs: readonly (readonly [string, string])[] = [

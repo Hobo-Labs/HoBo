@@ -40,7 +40,7 @@ package session_authorization
 	...
 }
 
-#SessionGrant: {
+#EndUserSessionGrant: {
 	issuer!:      #Text
 	audience!:    #Text
 	relay!:       #Text

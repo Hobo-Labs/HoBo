@@ -98,6 +98,15 @@ import (
 	_unique_resource_ids: true & list.UniqueItems([for requirement in requirements {requirement.resource_id}])
 	spend_estimate_usd:   number & >=0
 	guest?:               #GuestResolutionInput
+	consent?:             #OfferConsent
+}
+
+#OfferConsent: {
+	offer_digest:      #Digest
+	topology_digest:   #Digest
+	resolution_digest: #Digest
+	catalog_digest:    #Digest
+	acceptance_digest: #Digest
 }
 
 #Digest:  string & =~"^sha256:[0-9a-f]{64}$"
@@ -224,6 +233,7 @@ import (
 	quote_hash?:             string & =~"^sha256:"
 	pricing_binding_digest?: string & =~"^sha256:"
 	authorized_usd?:         number & >=0
+	consent?:                #OfferConsent
 	for placement in placements {
 		if placement.pricing_status == "unknown" {
 			quote_hash:             string & =~"^sha256:"

@@ -10,6 +10,7 @@ import pact from "../contracts/pacts/ingress-to-nod.pact.json" with {
 	type: "json",
 };
 import nod from "../src/bindle.js";
+import { revision } from "../src/images.js";
 import { createIngress, ready } from "../src/ingress.mts";
 import { completionBody, modelCatalog } from "../src/model-api.mts";
 import { localNodStatus } from "../src/status.mts";
@@ -337,5 +338,18 @@ it("skips thinking on short model checks and preserves tool calls and conversati
 	]) {
 		const body = Buffer.from(JSON.stringify({ ...request, ...options }));
 		expect(completionBody(body)).toBe(body);
+	}
+});
+
+it("cites schedule limits only from the installed Nod revision", async () => {
+	for (const name of ["README.md", "study/offline-check.md"]) {
+		const text = await readFile(new URL(`../${name}`, import.meta.url), "utf8");
+		expect(text).toContain(
+			`/blob/${revision}/docs/src/content/docs/use/schedules.md`,
+		);
+		for (const [, cited] of text.matchAll(
+			/github\.com\/n8n-io\/nod\/(?:blob|tree)\/([^/)\s]+)/gu,
+		))
+			expect(cited, name).toBe(revision);
 	}
 });

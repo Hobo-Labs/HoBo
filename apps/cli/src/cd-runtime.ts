@@ -51,6 +51,7 @@ import {
 	type SetResolver,
 	type TelemetrySink,
 	type TopologyReader,
+	type VerifyPort,
 } from "@hobo/cd-core";
 import { createCdBaselinePack } from "@hobo/cd-core/authz";
 import {
@@ -150,11 +151,19 @@ import {
 } from "./cd-delivery-module.js";
 import type { AgentRunFlags, CdDeployHost } from "./cd-deploy.js";
 import {
+	composeGitopsCamps,
+	GITOPS_REMEDIATIONS,
+	gitopsPlannerProviders,
+	loadGitopsPublishers,
+	undeclaredPublisher,
+} from "./cd-gitops-camps.js";
+import {
 	bindAppleObservation,
 	bindNativeRelease,
 	bindNativeTarget,
 	type NativeReleaseHost,
 } from "./cd-native-release-bindings.js";
+import { portPlannerProviders } from "./cd-planner-offerings.js";
 import {
 	createRepositoryPreviews,
 	type PreviewAuthority,
@@ -317,6 +326,8 @@ export type CdRuntime = Readonly<{
 	host: CdDeployHost;
 	store: DurableEventStore;
 	conductor(campIds: readonly CampId[], holderId?: string): CampReconciler;
+	publisher(campIds: readonly CampId[], holderId?: string): CampReconciler;
+	publishes(campId: CampId): boolean;
 	maintainJournal?: () => Promise<void>;
 	close(): Promise<void>;
 }>;
@@ -540,6 +551,16 @@ async function openComposedCdRuntime(
 			"A CD Rail declaration could not be read or validated.",
 			declaredRails.remediation,
 		);
+	const gitopsPublishers = await loadGitopsPublishers(files, {
+		cwd: options.cwd,
+		importModule,
+	});
+	if (!gitopsPublishers.ok)
+		return refusal(
+			gitopsPublishers.code,
+			gitopsPublishers.message,
+			gitopsPublishers.remediation,
+		);
 	let declaredTopology: TopologyReader;
 	try {
 		declaredTopology = staticTopologyReader([
@@ -555,6 +576,10 @@ async function openComposedCdRuntime(
 			);
 		throw error;
 	}
+	const declaredCamps = await declaredTopology.camps();
+	const undeclared = undeclaredPublisher(declaredCamps, gitopsPublishers.value);
+	if (undeclared)
+		return refusal(undeclared.code, undeclared.message, undeclared.remediation);
 	const now = options.now ?? (() => Date.now());
 	const principal = options.principal ?? cdPrincipal(options.env);
 	let opened: Awaited<ReturnType<CdStoreOpener>> | undefined;
@@ -661,7 +686,13 @@ async function openComposedCdRuntime(
 			},
 			fallback,
 		);
-	const catalogCamps = (await declaredTopology.camps()).filter(
+	const gitopsCamps = composeGitopsCamps({
+		camps: declaredCamps,
+		publishers: gitopsPublishers.value,
+		http,
+		credentials,
+	});
+	const catalogCamps = declaredCamps.filter(
 		(camp) =>
 			camp.provider === APPLICATION_PROVIDER ||
 			declared.routes?.has(camp.campId) ||
@@ -703,6 +734,12 @@ async function openComposedCdRuntime(
 			? { conductor: () => createSimulatedRealizer() }
 			: undefined),
 		...(kube?.value.realizer ? { conductor: kube.value.realizer } : undefined),
+		...(gitopsCamps.campIds.size > 0
+			? {
+					publisher: () =>
+						config.simulate ? createSimulatedRealizer() : gitopsCamps.realizer,
+				}
+			: undefined),
 		...options.realizers,
 	};
 	// Matching offers each declared Camp kind exactly its own product: the
@@ -710,7 +747,8 @@ async function openComposedCdRuntime(
 	// product. Nothing else is offered.
 	const plannerProviders = [
 		...catalogPlannerProviders(catalogCamps, declared.routes),
-		...runnerHostPlannerProviders(await declaredTopology.camps()),
+		...runnerHostPlannerProviders(declaredCamps),
+		...gitopsPlannerProviders(declaredCamps),
 	];
 	const registry =
 		options.registry ??
@@ -936,6 +974,7 @@ async function openComposedCdRuntime(
 	const fanoutCost = options.fanoutCost;
 	const adapters = defaultCdAdapters(host);
 	let yardResolver: SetResolver | undefined;
+	let verifySuites: VerifyPort = unconfiguredSuites();
 	const cd: ComposedContinuousDelivery = composeContinuousDelivery({
 		...(options.releaseContent
 			? { releaseContent: options.releaseContent }
@@ -956,7 +995,13 @@ async function openComposedCdRuntime(
 						enrollment?.authorize,
 					),
 			}),
-			diagnostics: releaseDiagnostics,
+			diagnostics: {
+				...releaseDiagnostics,
+				remediations: new Map([
+					...releaseDiagnostics.remediations,
+					...GITOPS_REMEDIATIONS,
+				]),
+			},
 			resolver: (scope) => {
 				const resolver = withYardResolution(
 					withRunnerHostRealization(adapters.resolver(scope), scope.desired),
@@ -969,8 +1014,8 @@ async function openComposedCdRuntime(
 				return resolver;
 			},
 
-			suites: (scope) =>
-				createRunnerHostVerifySuite({
+			suites: (scope) => {
+				verifySuites = createRunnerHostVerifySuite({
 					desired: scope.desired,
 					inventory: scope.inventory,
 					otherwise: yardVerifySuite(
@@ -980,7 +1025,9 @@ async function openComposedCdRuntime(
 							adapters.suites?.(scope) ??
 							unconfiguredSuites(),
 					),
-				}),
+				});
+				return verifySuites;
+			},
 			// Fan-out promotions read placed Camps from the recorded decision
 			// and the aggregate gate from these authorities (compose/wire.ts).
 			...(fanoutCost !== undefined
@@ -988,6 +1035,7 @@ async function openComposedCdRuntime(
 				: undefined),
 		},
 		http,
+		engines: gitopsCamps.engines,
 		verificationHttp: options.verificationHttp ?? http,
 		...(options.probeHttp ? { probeHttp: options.probeHttp } : undefined),
 		credentials,
@@ -1027,6 +1075,17 @@ async function openComposedCdRuntime(
 		campIds: readonly CampId[],
 		holderId = `hobo-cli:${process.pid}`,
 	) => conductorFor(cd, { campIds, holderId });
+	const publisher = (
+		campIds: readonly CampId[],
+		holderId = `hobo-cli:${process.pid}`,
+	) =>
+		cd.createReconciler({
+			mode: ReconcilerMode.PUBLISHER,
+			reconcilerId: `publisher:${holderId}` as ReconcilerId,
+			campIds,
+			holderId,
+		});
+	const publishes = (campId: CampId) => gitopsCamps.campIds.has(campId);
 	const authority = options.hostedRelease;
 	const retained = options.applicationSources?.retention;
 	const hostedRelease =
@@ -1056,6 +1115,7 @@ async function openComposedCdRuntime(
 					productionYard: {
 						enrollment,
 						resolver: yardResolver,
+						suites: verifySuites,
 						routes: declared.routes,
 					},
 				}),
@@ -1104,13 +1164,16 @@ async function openComposedCdRuntime(
 			ctx,
 			store,
 			conductor,
+			publisher,
+			publishes,
 			host: {
 				readYardTrail: (set, resource) => readYardTrail(base, set, resource),
 				cd,
 				ctx,
 				cwd: options.cwd,
 				simulated: config.simulate,
-				conductor: (campIds) => conductor(campIds),
+				conductor: (campIds) =>
+					campIds.every(publishes) ? publisher(campIds) : conductor(campIds),
 				runAgent: async ({ flags }) => {
 					const kubeRealizer = kube?.value.realizer;
 					const agentCamps = campsOf(flags);
@@ -1251,68 +1314,16 @@ export function catalogPlannerProviders(
 	camps: readonly CampTopology[],
 	routes?: ReadonlyMap<string, YardRoute>,
 ): RegistrableProvider[] {
-	const byProvider = new Map<string, Set<string>>();
-	for (const camp of camps) {
-		const id =
-			camp.provider === APPLICATION_PROVIDER || routes?.has(camp.campId)
-				? APPLICATION_PROVIDER
-				: catalogRealizedProvider(camp.provider);
-		if (!id) continue;
-		const regions = byProvider.get(id) ?? new Set<string>();
-		for (const region of camp.regions) regions.add(region);
-		byProvider.set(id, regions);
-	}
-	return [...byProvider.entries()]
-		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-		.map(([id, regions]) => {
-			// SAFETY: keys come from catalogRealizedProvider above.
-			const port =
-				id === APPLICATION_PROVIDER
-					? APPLICATION_PORT
-					: CATALOG_REALIZED_PRODUCTS[
-							id as keyof typeof CATALOG_REALIZED_PRODUCTS
-						];
-			return {
-				id,
-				regions: [...regions].sort(),
-				capabilities: [
-					{
-						port,
-						satisfies(request) {
-							if (request.port !== port) return { kind: "none" };
-							return (request.features ?? []).length === 0
-								? { kind: "full" }
-								: { kind: "partial", missing: [...(request.features ?? [])] };
-						},
-						estimateCost() {
-							return {
-								marginalPrice: "0",
-								sku: port,
-								unit: "publication",
-								pricingStatus: "unknown",
-							};
-						},
-					},
-				],
-				capabilityManifest() {
-					return {
-						providerId: id,
-						published: {},
-						capabilities: {
-							capabilities: [
-								{
-									port,
-									features: [],
-									productIds: [port],
-									realizedBy: "catalog resolver realizer",
-								},
-							],
-						},
-						cost: { facts: [] },
-					};
-				},
-			} satisfies RegistrableProvider;
-		});
+	const offered = {
+		unit: "publication",
+		realizedBy: "catalog resolver realizer",
+	};
+	return portPlannerProviders(camps, (camp) => {
+		if (camp.provider === APPLICATION_PROVIDER || routes?.has(camp.campId))
+			return { ...offered, id: APPLICATION_PROVIDER, port: APPLICATION_PORT };
+		const id = catalogRealizedProvider(camp.provider);
+		return id && { ...offered, id, port: CATALOG_REALIZED_PRODUCTS[id] };
+	});
 }
 
 /**
@@ -1326,57 +1337,17 @@ export function catalogPlannerProviders(
 export function runnerHostPlannerProviders(
 	camps: readonly CampTopology[],
 ): RegistrableProvider[] {
-	const byProvider = new Map<string, Set<string>>();
-	for (const camp of camps) {
-		if (runnerHostIdForCamp(camp.campId) === undefined) continue;
-		const regions = byProvider.get(camp.provider) ?? new Set<string>();
-		for (const region of camp.regions) regions.add(region);
-		byProvider.set(camp.provider, regions);
-	}
-	const port = RUNNER_HOST_PRODUCT_ID;
-	return [...byProvider.entries()]
-		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-		.map(([id, regions]) => ({
-			id,
-			regions: [...regions].sort(),
-			capabilities: [
-				{
-					port,
-					satisfies(request) {
-						if (request.port !== port) return { kind: "none" };
-						return (request.features ?? []).length === 0
-							? { kind: "full" }
-							: { kind: "partial", missing: [...(request.features ?? [])] };
-					},
-					estimateCost() {
-						// The host is the operator's own machine: no metered price.
-						return {
-							marginalPrice: "0",
-							sku: port,
-							unit: "runner-host",
-							pricingStatus: "unknown",
-						};
-					},
+	return portPlannerProviders(camps, (camp) =>
+		runnerHostIdForCamp(camp.campId) === undefined
+			? undefined
+			: {
+					id: camp.provider,
+					port: RUNNER_HOST_PRODUCT_ID,
+					unit: "runner-host",
+					realizedBy: "runner-host realizer (hobo cd agent run)",
+					pinsProduct: true,
 				},
-			],
-			capabilityManifest() {
-				return {
-					providerId: id,
-					published: {},
-					capabilities: {
-						capabilities: [
-							{
-								port,
-								features: [],
-								productId: port,
-								realizedBy: "runner-host realizer (hobo cd agent run)",
-							},
-						],
-					},
-					cost: { facts: [] },
-				};
-			},
-		}));
+	);
 }
 
 export function sourceDeclaredBindle(

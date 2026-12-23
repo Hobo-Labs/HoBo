@@ -8,6 +8,7 @@ import {
 	MANIFEST_INDEX_SCHEMA,
 	MANIFEST_PATHS,
 	MANIFEST_SCHEMA,
+	type ProviderTerms,
 	stableDigest,
 } from "./capability-manifest.js";
 import type {
@@ -219,6 +220,7 @@ export function publishMappedManifest<Key extends string>(input: {
 	transcribedOn: string;
 	status?: (rate: MonthlyRate) => "estimate" | "unknown";
 	auth: { mode: string; tokenAudience: string; exchange: string };
+	terms?: ProviderTerms;
 }): ManifestBundle {
 	const {
 		providerId,
@@ -229,10 +231,12 @@ export function publishMappedManifest<Key extends string>(input: {
 		transcribedOn,
 		status,
 		auth,
+		terms,
 	} = input;
 	const capabilitiesDocument = {
 		schema: CAPABILITIES_SCHEMA,
 		providerId,
+		...(terms === undefined ? undefined : { terms: { ...terms } }),
 		equivalenceClasses: ports.map((port) => {
 			const mapping = classes[port];
 

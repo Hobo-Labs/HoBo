@@ -512,6 +512,9 @@ describe("the runner fleet's verify suite (Station side)", () => {
 					}),
 			},
 			otherwise: {
+				async supports(target) {
+					return target.suite === "app-smoke";
+				},
 				async run(request) {
 					others.push(request.suite);
 					return { ok: true, value: {} };
@@ -523,8 +526,20 @@ describe("the runner fleet's verify suite (Station side)", () => {
 		async function suiteRun(campId: CampId, name: string) {
 			return suite.run({ suite: name, campId, buildId: BUILD as BuildId }, ctx);
 		}
-		return { run, others };
+		const supports = (name: string, campId: CampId = BOX) =>
+			suite.supports?.({ suite: name, campId });
+		return { run, supports, others };
 	}
+
+	it("supports its own suite on runner hosts only and asks the next runner about others", async () => {
+		const { supports } = suiteWith({});
+		expect(await supports(RUNNER_HOST_VERIFY_SUITE)).toBe(true);
+		expect(await supports(RUNNER_HOST_VERIFY_SUITE, "acme/web" as CampId)).toBe(
+			false,
+		);
+		expect(await supports("app-smoke")).toBe(true);
+		expect(await supports("absent")).toBe(false);
+	});
 
 	it("passes on the agent's own CONVERGED report of the current Set with the host ready", async () => {
 		const { run } = suiteWith({

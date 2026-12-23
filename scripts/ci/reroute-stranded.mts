@@ -2,13 +2,21 @@
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { githubHostedOnly } from "../../.github/actions/ci-runner-preflight/runner-binding.mts";
+import {
+	actionsClient,
+	MAX_REROUTE_ATTEMPT,
+	MAX_REROUTES_PER_SWEEP,
+	type RerouteReport,
+	sweepStrandedRuns,
+	sweptLabels,
+} from "#hobo/ci-core/stranded-sweep";
 import {
 	asList,
 	earlierSweep,
 	type FailedRun,
-	GITHUB_HOSTED_RUNNER_GROUP,
+	HELD_RUNS_TITLE,
 	recoverCapturedRuns,
+	sweepScope,
 } from "./capture-recovery.mts";
 import {
 	LEDGER_WORKFLOW,
@@ -16,28 +24,13 @@ import {
 	refreshDecision,
 } from "./ledger-refresh.mts";
 import {
-	externalCandidates,
-	PROBE_WORKFLOW_PATH,
-	ROUTED_WORKFLOW_PATHS,
-	type SeenJob,
-	seenJobs,
-} from "./route-runner.mts";
-import {
 	asNumber,
 	asObject,
 	asText,
 	type JsonValue,
-	parseJson,
 	RUNNER_ROUTING_PATH,
-	readRunnerRouting,
 } from "./runner-routing.mts";
 
-export const STRANDED_AFTER_SECONDS = 5 * 60;
-export const BACKLOG_STRANDED_AFTER_SECONDS = 10 * 60;
-export const MAX_REROUTES_PER_SWEEP = 10;
-export const MAX_REROUTE_ATTEMPT = 3;
-export const CANCEL_SETTLE_SECONDS = 120;
-export const CANCEL_POLL_SECONDS = 10;
 export const PROBE_REFRESH_SECONDS = 5 * 60;
 export const SWEEP_WINDOW_SECONDS = 5 * 60;
 export const SWEEP_GATE_RUNS = 30;
@@ -53,73 +46,6 @@ export function probeIsStale(
 		Number.NEGATIVE_INFINITY,
 	);
 	return !(nowMs - newest < PROBE_REFRESH_SECONDS * 1000);
-}
-const REROUTABLE_EVENTS: ReadonlySet<string> = new Set([
-	"pull_request",
-	"push",
-	"workflow_dispatch",
-	"schedule",
-]);
-
-export type SweptRun = Readonly<{
-	id: number;
-	event: string;
-	path: string;
-	attempt: number;
-	name: string;
-	startedAtMs?: number | undefined;
-}>;
-
-export type StrandedRun = Readonly<{
-	run: SweptRun;
-	label: string;
-	waitedSeconds: number;
-	why: "no-pickup" | "backlog" | "misbound";
-}>;
-
-export function sweptRuns(page: JsonValue | undefined): SweptRun[] {
-	const runs = asObject(page)?.workflow_runs;
-	if (!Array.isArray(runs)) return [];
-	return runs.flatMap((entry: JsonValue) => {
-		const run = asObject(entry);
-		const id = asNumber(run?.id);
-		const path = asText(run?.path);
-		const event = asText(run?.event);
-		const status = asText(run?.status);
-		if (
-			!run ||
-			id === undefined ||
-			!path ||
-			!event ||
-			status === "completed" ||
-			path === PROBE_WORKFLOW_PATH ||
-			!ROUTED_WORKFLOW_PATHS.has(path)
-		)
-			return [];
-		const startedAtMs = Date.parse(
-			asText(run.run_started_at) ?? asText(run.created_at) ?? "",
-		);
-		const swept = {
-			id,
-			event,
-			path,
-			attempt: asNumber(run.run_attempt) ?? 1,
-			name: asText(run.name) ?? path,
-		};
-		return [Number.isFinite(startedAtMs) ? { ...swept, startedAtMs } : swept];
-	});
-}
-
-export function mayHoldStrandedJobs(
-	runs: readonly SweptRun[],
-	nowMs: number,
-): boolean {
-	return runs.some(
-		(run) =>
-			REROUTABLE_EVENTS.has(run.event) &&
-			(run.startedAtMs === undefined ||
-				secondsBetween(run.startedAtMs, nowMs) >= STRANDED_AFTER_SECONDS),
-	);
 }
 
 export function sweepsThisWindow(
@@ -148,118 +74,6 @@ export function sweepsThisWindow(
 	);
 }
 
-export function sweptLabels(config: string | undefined): ReadonlySet<string> {
-	const routing = readRunnerRouting(config);
-	if (!routing) return new Set();
-	const { fleet, trunk, local, github } = routing.labels;
-	return new Set(
-		[
-			fleet,
-			trunk,
-			local,
-			...externalCandidates(config, routing.externalPools ?? []).map(
-				(candidate) => candidate.label,
-			),
-		]
-			.map((label) => label.toLowerCase())
-			.filter((label) => label !== github.toLowerCase()),
-	);
-}
-
-const secondsBetween = (fromMs: number, toMs: number) =>
-	Math.max(0, Math.floor((toMs - fromMs) / 1000));
-
-export function labelProgressing(
-	jobs: readonly SeenJob[],
-	label: string,
-	nowMs: number,
-	windowSeconds = STRANDED_AFTER_SECONDS,
-): boolean {
-	return jobs.some(
-		(job) =>
-			job.labels.length === 1 &&
-			job.labels[0]?.toLowerCase() === label &&
-			job.startedAtMs !== undefined &&
-			secondsBetween(job.startedAtMs, nowMs) <= windowSeconds,
-	);
-}
-
-export function strandedRuns(input: {
-	runs: readonly SweptRun[];
-	jobsByRun: ReadonlyMap<number, readonly SeenJob[]>;
-	probeJobs: readonly SeenJob[];
-	labels: ReadonlySet<string>;
-	nowMs: number;
-}): StrandedRun[] {
-	const everyJob = [
-		...input.probeJobs,
-		...[...input.jobsByRun.values()].flat(),
-	];
-	const stranded: StrandedRun[] = [];
-	for (const run of input.runs) {
-		if (!REROUTABLE_EVENTS.has(run.event)) continue;
-		const misbound = (input.jobsByRun.get(run.id) ?? []).find(
-			(job) =>
-				job.startedAtMs !== undefined &&
-				job.runnerGroup !== undefined &&
-				job.runnerGroup !== GITHUB_HOSTED_RUNNER_GROUP &&
-				githubHostedOnly(job.labels),
-		);
-		if (misbound?.startedAtMs !== undefined) {
-			stranded.push({
-				run,
-				label: misbound.labels.join(","),
-				waitedSeconds: secondsBetween(misbound.startedAtMs, input.nowMs),
-				why: "misbound",
-			});
-			continue;
-		}
-		const waiting = (input.jobsByRun.get(run.id) ?? []).flatMap((job) => {
-			const label = job.labels[0]?.toLowerCase();
-			return job.labels.length === 1 &&
-				label !== undefined &&
-				(input.labels.has(label) ||
-					(run.path === ".github/workflows/hobo-ci.yml" &&
-						!githubHostedOnly(job.labels))) &&
-				job.startedAtMs === undefined &&
-				job.abandonedAtMs === undefined
-				? [
-						{
-							label,
-							waitedSeconds: secondsBetween(job.createdAtMs, input.nowMs),
-						},
-					]
-				: [];
-		});
-		const worst = waiting
-			.map((job) => ({
-				...job,
-				why:
-					job.waitedSeconds >= STRANDED_AFTER_SECONDS &&
-					!labelProgressing(everyJob, job.label, input.nowMs)
-						? ("no-pickup" as const)
-						: job.waitedSeconds >= BACKLOG_STRANDED_AFTER_SECONDS
-							? ("backlog" as const)
-							: undefined,
-			}))
-			.filter(
-				(job): job is typeof job & { why: "no-pickup" | "backlog" } =>
-					job.why !== undefined,
-			)
-			.sort((left, right) => right.waitedSeconds - left.waitedSeconds)[0];
-		if (worst)
-			stranded.push({
-				run,
-				label: worst.label,
-				waitedSeconds: worst.waitedSeconds,
-				why: worst.why,
-			});
-	}
-	return stranded.sort(
-		(left, right) => right.waitedSeconds - left.waitedSeconds,
-	);
-}
-
 type Fetch = typeof fetch;
 
 export type RerouteIo = Readonly<{
@@ -269,12 +83,6 @@ export type RerouteIo = Readonly<{
 	log: (line: string) => void;
 	config: string | undefined;
 }>;
-
-const isTransient = (message: string) =>
-	/ answered (429|5\d\d)$/u.test(message);
-
-export const READ_ATTEMPTS = 4;
-export const READ_BACKOFF_SECONDS = 1;
 
 const escapeCommand = (message: string) =>
 	message.replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A");
@@ -297,43 +105,20 @@ export async function main(
 ): Promise<number> {
 	const token = env.GITHUB_TOKEN ?? "";
 	const repository = env.GITHUB_REPOSITORY ?? "";
-	const api = (env.GITHUB_API_URL ?? "https://api.github.com").replace(
-		/\/$/u,
-		"",
-	);
+	const api = env.GITHUB_API_URL ?? "https://api.github.com";
 	if (!token || !/^[\w.-]+\/[\w.-]+$/u.test(repository)) {
 		io.log("reroute-stranded: GITHUB_TOKEN and GITHUB_REPOSITORY are required");
 		return 2;
 	}
 	const dryRun = env.REROUTE_STRANDED_DRY_RUN !== "false";
-	const headers = {
-		accept: "application/vnd.github+json",
-		authorization: `Bearer ${token}`,
-		"x-github-api-version": "2022-11-28",
-	};
-	const get = async (path: string): Promise<JsonValue> => {
-		for (let attempt = 1; ; attempt += 1) {
-			let failure: Error | undefined;
-			try {
-				const response = await io.fetch(`${api}/repos/${repository}${path}`, {
-					headers,
-				});
-				if (response.ok) return parseJson(await response.text()) ?? null;
-				failure = new Error(`${path} answered ${response.status}`);
-				if (response.status < 500 && response.status !== 429) throw failure;
-			} catch (error) {
-				if (failure !== undefined && !isTransient(failure.message)) throw error;
-				failure = error instanceof Error ? error : new Error(String(error));
-			}
-			if (attempt >= READ_ATTEMPTS) throw failure;
-			await io.sleep(READ_BACKOFF_SECONDS * 2 ** (attempt - 1));
-		}
-	};
-	const post = (path: string, body?: Readonly<Record<string, string>>) => {
-		const init: RequestInit = { method: "POST", headers };
-		if (body !== undefined) init.body = JSON.stringify(body);
-		return io.fetch(`${api}/repos/${repository}${path}`, init);
-	};
+	const client = actionsClient({
+		fetch: io.fetch,
+		sleep: io.sleep,
+		apiUrl: api,
+		repository,
+		token,
+	});
+	const { get, post } = client;
 	const ownRunId = Number(env.GITHUB_RUN_ID ?? "");
 	const gateWorkflow = env.REROUTE_STRANDED_GATE_WORKFLOW ?? "";
 	if (
@@ -353,10 +138,10 @@ export async function main(
 		}
 	}
 	const record = (
-		run: Pick<SweptRun, "id" | "path" | "attempt">,
+		run: RerouteReport["run"],
 		runner: string,
 		waitedSeconds: number,
-		why: StrandedRun["why"] | "captured",
+		why: RerouteReport["why"] | "captured",
 		action: string,
 	) =>
 		io.log(
@@ -380,6 +165,19 @@ export async function main(
 					`/actions/workflows/${gateWorkflow}/runs?event=workflow_run&status=success&per_page=${SWEEP_GATE_RUNS}`,
 				).catch(() => undefined)
 			: undefined;
+	const scope = await sweepScope(
+		get,
+		io.now(),
+		earlierSweep(
+			earlierSweeps,
+			SWEEP_WINDOW_SECONDS,
+			SKIPPED_REQUEST_RUN_TITLE,
+		),
+	);
+	const held: number[] = [];
+	const cancelled: number[] = [];
+	const carryHeldRuns = () =>
+		io.log(`::notice title=${HELD_RUNS_TITLE}::${JSON.stringify(held)}`);
 	let failed = await recoverCapturedRuns(
 		{
 			get,
@@ -392,33 +190,17 @@ export async function main(
 			maxAttempt: MAX_REROUTE_ATTEMPT,
 			maxReruns: MAX_REROUTES_PER_SWEEP,
 		},
-		earlierSweep(
-			earlierSweeps,
-			SWEEP_WINDOW_SECONDS,
-			SKIPPED_REQUEST_RUN_TITLE,
-		),
+		scope,
+		held,
+		cancelled,
 	);
 	const labels = sweptLabels(io.config);
 	if (labels.size === 0) {
+		held.push(...cancelled);
+		carryHeldRuns();
 		io.log("reroute-stranded: no self-hosted or external label is routed");
 		return failed > 0 ? 1 : 0;
 	}
-	const runs = new Map<number, SweptRun>();
-	for (const status of ["queued", "in_progress"])
-		for (const run of sweptRuns(
-			await get(`/actions/runs?status=${status}&per_page=100`),
-		))
-			runs.set(run.id, run);
-	const jobsByRun = new Map<number, readonly SeenJob[]>();
-	const anyOldEnough = mayHoldStrandedJobs([...runs.values()], io.now());
-	if (anyOldEnough)
-		for (const run of runs.values())
-			jobsByRun.set(
-				run.id,
-				seenJobs(
-					await get(`/actions/runs/${run.id}/jobs?filter=latest&per_page=100`),
-				),
-			);
 	const defaultBranch = env.REROUTE_STRANDED_PROBE_REF ?? "";
 	const ledgerWorkflow = `/actions/workflows/${LEDGER_WORKFLOW}`;
 	const ledgerRunsPage = await get(`${ledgerWorkflow}/runs?per_page=20`).catch(
@@ -437,67 +219,22 @@ export async function main(
 			);
 		}
 	}
-	const stranded = strandedRuns({
-		runs: [...runs.values()],
-		jobsByRun,
-		probeJobs: [],
+	const sweep = await sweepStrandedRuns({
+		client,
 		labels,
-		nowMs: io.now(),
+		interruptedSinceMs: scope.sinceMs,
+		carried: cancelled,
+		cancelledBy: new Set(["github-actions[bot]"]),
+		dryRun,
+		now: io.now,
+		sleep: io.sleep,
+		report: ({ run, label, waitedSeconds, why, action }) =>
+			record(run, label, waitedSeconds, why, action),
+		log: io.log,
 	});
-	io.log(
-		`reroute-stranded: ${runs.size} unfinished routed run(s), ${stranded.length} stranded on ${[...labels].join(", ")}${dryRun ? " (dry run)" : ""}`,
-	);
-	for (const { run, label, waitedSeconds, why } of stranded.slice(
-		0,
-		MAX_REROUTES_PER_SWEEP,
-	)) {
-		const recordStranded = (action: string) =>
-			record(run, label, waitedSeconds, why, action);
-		if (run.attempt >= MAX_REROUTE_ATTEMPT) {
-			recordStranded("left-for-attempt-limit");
-			continue;
-		}
-		if (dryRun) {
-			recordStranded("dry-run");
-			continue;
-		}
-		const cancel = await post(`/actions/runs/${run.id}/cancel`);
-		if (!cancel.ok && cancel.status !== 409) {
-			failed += 1;
-			recordStranded(`cancel-answered-${cancel.status}`);
-			continue;
-		}
-		const settles = async () => {
-			for (
-				let waited = 0;
-				waited <= CANCEL_SETTLE_SECONDS;
-				waited += CANCEL_POLL_SECONDS
-			) {
-				const state = asObject(
-					await get(`/actions/runs/${run.id}`).catch(() => null),
-				);
-				if (asText(state?.status) === "completed") return true;
-				await io.sleep(CANCEL_POLL_SECONDS);
-			}
-			return false;
-		};
-		const forced = !(await settles());
-		if (forced) {
-			await post(`/actions/runs/${run.id}/force-cancel`);
-			if (!(await settles())) {
-				failed += 1;
-				recordStranded("cancel-did-not-settle");
-				continue;
-			}
-		}
-		const rerun = await post(`/actions/runs/${run.id}/rerun`);
-		if (!rerun.ok) {
-			failed += 1;
-			recordStranded(`rerun-answered-${rerun.status}`);
-			continue;
-		}
-		recordStranded(forced ? "rerouted-after-force-cancel" : "rerouted");
-	}
+	held.push(...sweep.held);
+	failed += sweep.failed;
+	carryHeldRuns();
 	return failed > 0 ? 1 : 0;
 }
 

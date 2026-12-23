@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { MAX_REROUTES_PER_SWEEP } from "#hobo/ci-core/stranded-sweep";
 import { bindingMessage } from "../../.github/actions/ci-runner-preflight/runner-binding.mts";
 import {
 	earlierSweep,
@@ -12,7 +13,6 @@ import {
 } from "../ci/capture-recovery.mts";
 import { workflowJobs } from "../ci/label-capture.mts";
 import {
-	MAX_REROUTES_PER_SWEEP,
 	SKIPPED_REQUEST_RUN_TITLE,
 	SWEEP_WINDOW_SECONDS,
 } from "../ci/reroute-stranded.mts";

@@ -16,6 +16,7 @@ import {
 	verifyProfileToken,
 } from "./oidc-device-grant.js";
 import { inferenceGrant } from "./operational-session.js";
+import { sameFile } from "./same-file.js";
 
 type Access = Parameters<typeof inferenceGrant>[0];
 type Grant = Awaited<ReturnType<typeof inferenceGrant>>;
@@ -56,13 +57,13 @@ const catalog = {
 type Finding = keyof typeof catalog;
 function snapshot(home: string) {
 	const file = profilePath(home);
-	const stat = lstatSync(file, { throwIfNoEntry: false });
+	const stat = lstatSync(file, { bigint: true, throwIfNoEntry: false });
 	if (!stat) return;
 	if (
 		process.getuid === undefined ||
-		stat.uid !== process.getuid() ||
+		Number(stat.uid) !== process.getuid() ||
 		!stat.isFile() ||
-		stat.nlink !== 1 ||
+		stat.nlink !== 1n ||
 		realpathSync(file) !== file
 	)
 		throw Error("Unsafe profile");
@@ -78,27 +79,24 @@ function protect(
 		constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
 	);
 	try {
-		const opened = fstatSync(fd);
+		const opened = fstatSync(fd, { bigint: true });
 		const current = snapshot(home);
 		if (
 			!current ||
 			!constantTimeEqual(current.session?.token, before.session?.token) ||
-			opened.ino !== before.stat.ino ||
-			opened.dev !== before.stat.dev ||
-			opened.ctimeMs !== before.stat.ctimeMs ||
-			opened.nlink !== 1 ||
-			current.stat.ino !== opened.ino ||
-			current.stat.dev !== opened.dev
+			!sameFile(opened, before.stat) ||
+			opened.ctimeNs !== before.stat.ctimeNs ||
+			opened.nlink !== 1n ||
+			!sameFile(current.stat, opened)
 		)
 			throw Error("Changed profile");
-		if (!(opened.mode & 0o077)) return "unchanged";
-		fchmodSync(fd, opened.mode & 0o700);
+		if (!(opened.mode & 0o077n)) return "unchanged";
+		fchmodSync(fd, Number(opened.mode & 0o700n));
 		const after = snapshot(home);
 		if (
 			!after ||
-			after.stat.dev !== opened.dev ||
-			after.stat.ino !== opened.ino ||
-			after.stat.mode & 0o077 ||
+			!sameFile(after.stat, opened) ||
+			after.stat.mode & 0o077n ||
 			!constantTimeEqual(after.session?.token, before.session?.token)
 		)
 			throw Error("Profile verification failed");
@@ -195,7 +193,7 @@ export async function assistDoctor(input: {
 			throw Error("Verified owner required");
 	}
 	const findings: Finding[] = [];
-	if (profile && profile.stat.mode & 0o077) findings.push("protect-profile");
+	if (profile && profile.stat.mode & 0o077n) findings.push("protect-profile");
 	if (!["ready", "automatic"].includes(diagnostics.hosting))
 		findings.push("check-host");
 	if (diagnostics.toolchain) findings.push("check-toolchain");

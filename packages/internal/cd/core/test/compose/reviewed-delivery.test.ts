@@ -1,5 +1,5 @@
 import { create, toJson } from "@bufbuild/protobuf";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	BuildRecordSchema,
 	ReleaseRecordedRecordSchema,
@@ -613,6 +613,25 @@ describe("reviewed delivery through SDK composition", () => {
 		expect(await authorizeContent(intent, scope, ctx)).toBeUndefined();
 		expect(writes).toEqual([operationId]);
 	});
+	it("refuses a Yard plan as stale once another operation changed the Set it was reviewed against", async () => {
+		const { actions, approve, ctx, host } = fixture("yard");
+		const current = vi.spyOn(host.cd.desired, "current");
+		current.mockResolvedValue(undefined);
+		const { request, subject } = await approve();
+		expect(await actions.authorize(request, subject, ctx)).toMatchObject({
+			allowed: true,
+		});
+
+		current.mockResolvedValue(
+			setFor("west", resolvedFor("west", [{ name: "application" }]), 1),
+		);
+
+		expect(await actions.authorize(request, subject, ctx)).toEqual({
+			allowed: false,
+			reason: "STALE_PLAN",
+		});
+	});
+
 	it("restores the last healthy hosted assignment only with current receipts and incident authority", async () => {
 		const {
 			actions,

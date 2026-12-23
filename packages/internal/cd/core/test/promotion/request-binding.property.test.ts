@@ -454,10 +454,15 @@ it("does not undo a Set installed after the rollback guard", async () => {
 		h.ctx(),
 	);
 	const current = h.desired.current.bind(h.desired);
-	let reads = 0;
+	let installed = false;
 	vi.spyOn(h.desired, "current").mockImplementation(async (id) => {
-		if (id === camp("dev-1") && ++reads === 3)
+		const claimed = h.store
+			.events("saga.StepEmitted")
+			.some((event) => event.meta?.idempotencyKey === "rollback:execution");
+		if (claimed && !installed) {
+			installed = true;
 			h.desired.seed("dev-1", "f2", resolvedFor("dev-1", "alpha", "f2"));
+		}
 		return current(id);
 	});
 	const result = await h.service.rollback(

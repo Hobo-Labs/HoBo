@@ -14,8 +14,10 @@ import {
 	type ClaimBundle,
 	type ClaimCommand,
 	type ClaimCoordinatorState,
+	type ClaimEvent,
 	type ClaimItem,
 	claimAtomicityOf,
+	cleanupRequests,
 	type GuestLease,
 	initialState,
 	reduce,
@@ -81,7 +83,9 @@ function toBundle(items: readonly ClaimItem[]): ClaimBundle {
 }
 
 /** The five commands every claim case used to restate before its own. */
-const PROVISIONING: readonly ClaimCommand[] = [
+const provisioning = (
+	lease: Partial<GuestLease> = {},
+): readonly ClaimCommand[] => [
 	{
 		kind: "CompileDeploymentOffer",
 		deploymentRef: "deployment-1",
@@ -93,7 +97,7 @@ const PROVISIONING: readonly ClaimCommand[] = [
 		offerDigest: "sha256:abc",
 		acceptedAt: NOW,
 	},
-	{ kind: "ReserveGuestLease", lease: LEASE },
+	{ kind: "ReserveGuestLease", lease: { ...LEASE, ...lease } },
 	{
 		kind: "StartGuestDeployment",
 		deploymentRef: "deployment-1",
@@ -110,6 +114,7 @@ const PROVISIONING: readonly ClaimCommand[] = [
 
 interface Ask {
 	readonly items?: readonly Partial<ClaimItem>[];
+	readonly lease?: Partial<GuestLease>;
 	/** Fold onto a bare initial state instead of a provisioned bundle. */
 	readonly bare?: boolean;
 	readonly commands?: readonly ClaimCommand[];
@@ -138,13 +143,16 @@ function start(ask: Ask): ClaimCoordinatorState {
 	const bare = initialState("deployment-1", FENCE);
 	if (ask.bare) return bare;
 	return attachBundle(
-		fold(bare, PROVISIONING, FENCE),
+		fold(bare, provisioning(ask.lease), FENCE),
 		toBundle(toItems(ask.items)),
 	);
 }
 
 /** Only what the cases assert on, so a case reads as a claim about behaviour. */
-const project = (state: ClaimCoordinatorState, events: readonly unknown[]) => ({
+const project = (
+	state: ClaimCoordinatorState,
+	events: readonly ClaimEvent[],
+) => ({
 	lifecycle: state.lifecycle,
 	bundleStatus: state.bundle?.status ?? null,
 	earliestDeadline: state.bundle?.earliestDeadline ?? null,
@@ -158,8 +166,8 @@ const project = (state: ClaimCoordinatorState, events: readonly unknown[]) => ({
 		// Projected to null so a case can assert "cleared"; JSON has no undefined.
 		failureCode: item.failureCode ?? null,
 	})),
-	// SAFETY: `events: events.map((event) => (event as { kind: string }).kind),` is required at this I/O or test boundary.
-	events: events.map((event) => (event as { kind: string }).kind),
+	cleanup: cleanupRequests(state),
+	events: events.map((event) => event.type),
 });
 
 function after(ask: Ask) {

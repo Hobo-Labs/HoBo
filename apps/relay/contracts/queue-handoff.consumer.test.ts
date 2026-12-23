@@ -7,6 +7,7 @@ import {
 } from "../src/queue-forwarding.js";
 import {
 	encodeRelayQueueMessage,
+	isRepairTick,
 	MAX_DELIVERY_BODY_BYTES,
 	parseRelayQueueMessage,
 	type RelayQueueMessage,
@@ -38,7 +39,7 @@ const origin = "https://ci.example.test";
 const secret = "s".repeat(40);
 
 it("forwards each recorded body exactly, and the relay answers each as recorded", async () => {
-	expect(pact.interactions).toHaveLength(5);
+	expect(pact.interactions).toHaveLength(7);
 	for (const interaction of pact.interactions) {
 		const failing = interaction.providerState === "processing fails";
 		const provider = createQueueHandoffHandler<RelayQueueMessage>({
@@ -49,7 +50,7 @@ it("forwards each recorded body exactly, and the relay answers each as recorded"
 			},
 			codec: {
 				parse: parseRelayQueueMessage,
-				isRepairTick: (message) => message.kind === "repair",
+				isRepairTick,
 				maxBodyBytes: Math.ceil((MAX_DELIVERY_BODY_BYTES * 4) / 3) + 4096,
 			},
 		});

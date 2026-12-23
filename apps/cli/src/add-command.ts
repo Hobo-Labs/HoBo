@@ -7,7 +7,11 @@ import {
 	type RegistrableProvider,
 	registerProviderFact,
 } from "@hobo/control-plane";
-import { type PrincipalRef, parseProviderTerms } from "@hobo-labs/core";
+import {
+	type PrincipalRef,
+	type ProviderTerms,
+	parseProviderTerms,
+} from "@hobo-labs/core";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { installRuntime } from "./installed-runtimes.js";
 import { createLocalProvider } from "./local-provider.js";
@@ -22,6 +26,10 @@ import {
 // them and the event-backed PlannerRegistry makes approved providers matchable.
 // public-contract: provider registration and planning share this stream identifier.
 export const REGISTRY_STREAM = "registry:default";
+
+export function vendorTermsNotice(terms: ProviderTerms): string {
+	return `The operator's vendor agreement governs this provider. Terms: ${terms.url} (reviewed ${terms.reviewedOn}).`;
+}
 
 const ADD_ACTOR: PrincipalRef = { kind: "system", id: "yard/registry" };
 
@@ -214,10 +222,7 @@ export function createAddCommand(
 			const terms = parseProviderTerms(
 				provider.capabilityManifest().capabilities.terms,
 			);
-			if (terms)
-				emitProgress(
-					`The operator's vendor agreement governs this provider. Terms: ${terms.url} (reviewed ${terms.reviewedOn}).`,
-				);
+			if (terms) emitProgress(vendorTermsNotice(terms));
 			const facts = [registerProviderFact(provider)];
 			if (!hold) facts.push(approveProviderFact(provider.id, ADD_ACTOR.id));
 			await runtime.store.append(REGISTRY_STREAM, facts, {

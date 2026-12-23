@@ -1,6 +1,6 @@
 {
-  "supported": 95,
-  "total": 104,
+  "supported": 97,
+  "total": 106,
   "definitions": [
     {
       "name": "Id",
@@ -409,21 +409,27 @@
       ]
     },
     {
-      "name": "LocalDeploymentReceipt",
+      "name": "LocalDeploymentResource",
       "file": "composition.cue",
       "line": 21,
       "supported": true
     },
     {
+      "name": "LocalDeploymentReceipt",
+      "file": "composition.cue",
+      "line": 27,
+      "supported": true
+    },
+    {
       "name": "LocalDeploymentLaunch",
       "file": "composition.cue",
-      "line": 41,
+      "line": 48,
       "supported": true
     },
     {
       "name": "LocalDeploymentLifecycleEvent",
       "file": "composition.cue",
-      "line": 55,
+      "line": 62,
       "supported": true
     },
     {
@@ -716,9 +722,15 @@
       "supported": true
     },
     {
-      "name": "LocalContainerApproval",
+      "name": "LocalContainerDestination",
       "file": "local_container_approval.cue",
       "line": 8,
+      "supported": true
+    },
+    {
+      "name": "LocalContainerApproval",
+      "file": "local_container_approval.cue",
+      "line": 13,
       "supported": true
     }
   ]

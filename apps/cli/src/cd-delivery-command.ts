@@ -62,7 +62,10 @@ export function cdTopologyFiles(
 export const openDefaultCdHost: CdHostOpener = async (input) => {
 	const { openCdRuntime } = await import("./cd-runtime.js");
 	const { withOwnerJournalFleet } = await import("./cd-owner-journal.js");
+	const { lazyOwnerCredentials } = await import("./cd-owner-credentials.js");
 	const journal = await withOwnerJournalFleet(input.env, input.cwd);
+	const owner = input.credentials ? undefined : lazyOwnerCredentials(input);
+	const credentials = input.credentials ?? owner?.credentials;
 	const runtime = await openCdRuntime({
 		env: journal.env,
 		...(journal.readSecret !== undefined
@@ -74,11 +77,15 @@ export const openDefaultCdHost: CdHostOpener = async (input) => {
 		...(input.topologyFiles
 			? { topologyFiles: input.topologyFiles }
 			: undefined),
-		...(input.credentials !== undefined
-			? { credentials: input.credentials }
-			: undefined),
+		...(credentials ? { credentials } : undefined),
+	}).catch(async (error) => {
+		await owner?.close();
+		throw error;
 	});
-	if (!runtime.ok) return runtime;
+	if (!runtime.ok) {
+		await owner?.close();
+		return runtime;
+	}
 	return {
 		ok: true,
 		value: {
@@ -110,7 +117,13 @@ export const openDefaultCdHost: CdHostOpener = async (input) => {
 					);
 				},
 			},
-			close: runtime.value.close,
+			async close() {
+				try {
+					await runtime.value.close();
+				} finally {
+					await owner?.close();
+				}
+			},
 		},
 	};
 };

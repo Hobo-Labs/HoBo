@@ -32,6 +32,7 @@ import {
 	installMachine,
 	type MachineRelease,
 	machineTarget,
+	systemServices,
 } from "./cd-machine.js";
 import { distributionTarget, publishNative } from "./cd-native.js";
 import type { bindNativeTarget } from "./cd-native-release-bindings.js";
@@ -142,7 +143,19 @@ async function deliver(
 	if (Boolean(route) !== (target.delivery.type === "yard"))
 		throw new Error("Unbound application route.");
 	if (target.delivery.type === "machine")
-		return installMachine(target.delivery, release);
+		return installMachine(target.delivery, release, systemServices, {
+			current: async () => true,
+			restore: async (build) => {
+				const content = await readFile(host.file, "utf8");
+				if (!Array.isArray(parseJsonValue(content))) return "pending";
+				try {
+					parseApplicationGrant(content, ctx.tenant, input.campId, build);
+					return "approved";
+				} catch {
+					return "revoked";
+				}
+			},
+		});
 	const destination = target.delivery;
 	if (release.write && distributionTarget.safeParse(destination).success) {
 		if (!host.nativeTarget || camp.envType !== "candidate")

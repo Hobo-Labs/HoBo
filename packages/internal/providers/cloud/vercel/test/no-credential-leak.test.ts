@@ -88,6 +88,7 @@ describe("nothing this package serializes carries credential material", () => {
 			createdAt: NOW,
 			transferCodeExpiresAt: DEADLINE,
 			fencingToken: FENCE,
+			costCapRef: "cost-cap://sponsor/trials",
 		});
 		const bundle = createSponsoredProjectTransferBundle({
 			bundleId: "bundle-1",

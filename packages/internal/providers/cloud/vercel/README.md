@@ -96,7 +96,11 @@ and the Prisma resource does not, the shared `@hobo/claims` reducer refuses
 `CompleteClaimBundle`, the bundle lands in repair with the resource item
 outstanding, and `runSponsoredProjectTransferClaim` reports
 `atomicSuccess: false`. There is no code path that reports atomic success on a
-partial transfer.
+partial transfer. A claim that arrives after an item expired is reported the
+same way, with that item outstanding.
+
+`createSponsoredProjectTransferLease` requires `costCapRef`, the approved
+spending cap that pays for the project until someone claims it.
 
 `RESOURCE_TRANSFER_CAPABLE_MARKETPLACE_PROVIDERS` records all three providers
 the docs name (`neon`, `prisma`, `supabase`); only `prisma` is wired end to end

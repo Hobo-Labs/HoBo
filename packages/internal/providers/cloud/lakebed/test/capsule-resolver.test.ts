@@ -306,6 +306,73 @@ describe("Lakebed capsule resolver", () => {
 		expect(fx.deployed).toHaveLength(0);
 	});
 
+	const compute = { name: "app", port: "compute" };
+	const REFUSED_DESIRED: readonly (readonly [string, JsonObject, RegExp])[] = [
+		["no resources", { resources: [] }, /must list 1 to 32/u],
+		["a resource list that is not one", { resources: "app" }, /must list/u],
+		["a resource that is not an object", { resources: ["app"] }, /not an obj/u],
+		[
+			"an unknown resource key",
+			{ resources: [{ ...compute, replicas: 2 }] },
+			/\[0\]\.replicas is not implemented/u,
+		],
+		[
+			"a resource name a capsule cannot carry",
+			{ resources: [{ ...compute, name: "../app" }] },
+			/name is invalid or repeated/u,
+		],
+		[
+			"a repeated resource name",
+			{ resources: [compute, { name: "app", port: "kv" }] },
+			/\[1\]\.name is invalid or repeated/u,
+		],
+		[
+			"dependencies that are not names",
+			{ resources: [{ ...compute, deps: [1] }] },
+			/deps must be names/u,
+		],
+		[
+			"a dependency on an undeclared resource",
+			{ resources: [{ ...compute, deps: ["cache"] }] },
+			/app depends on unknown cache/u,
+		],
+		[
+			"resources that do not start with compute",
+			{ resources: [{ name: "cache", port: "kv" }, compute] },
+			/must start with the compute capsule/u,
+		],
+		[
+			"a malformed deployment id",
+			{ deploymentId: "Shop_Prod" },
+			/not a valid deployment id/u,
+		],
+		[
+			"an artifact named by tag",
+			{ artifactDigest: "shop:latest" },
+			/sha256 content address/u,
+		],
+	];
+	it.each(REFUSED_DESIRED)(
+		"refuses %s before any deploy",
+		async (_label, desired, message) => {
+			const fx = world();
+			const reconciled = resolver(fx).reconcile(request(desired), fx.transport);
+			await expect(reconciled).rejects.toMatchObject({
+				code: "RESOLVER_PROVIDER_REJECTED",
+			});
+			await expect(reconciled).rejects.toThrow(message);
+			expect(fx.tokensSeen).toEqual([]);
+		},
+	);
+
+	it("refuses a deployment id that is not the pinned one", async () => {
+		const fx = world(LIVE);
+		await expect(
+			resolver(fx).reconcile(request({}, "shop-staging"), fx.transport),
+		).rejects.toThrow(/conflicts with its pinned physical identity/u);
+		expect(fx.mutations()).toBe(0);
+	});
+
 	it("hands the deploy token to the driver host only, never to outcomes or errors (I9)", async () => {
 		const fx = world();
 		const outcome = await resolver(fx).reconcile(request(), fx.transport);
@@ -383,11 +450,30 @@ describe("Lakebed capsule resolver", () => {
 		).rejects.toMatchObject({ code: "RESOLVER_PROVIDER_REJECTED" });
 	});
 
-	it("refuses a host answer with a non-Lakebed endpoint", async () => {
-		const fx = world({ ...LIVE, url: "http://shop.lakebed.app:8080" });
-		await expect(
-			resolver(fx).read?.(request({}, "shop-prod"), fx.transport),
-		).rejects.toMatchObject({ code: "RESOLVER_OUTPUT_UNPARSEABLE" });
+	it.each<readonly [string, LakebedCapsuleRecord, RegExp]>([
+		[
+			"a non-Lakebed endpoint",
+			{ ...LIVE, url: "http://shop.lakebed.app:8080" },
+			/outside https/u,
+		],
+		["a malformed URL", { ...LIVE, url: "shop" }, /URL is malformed/u],
+		[
+			"another deployment's record",
+			{ ...LIVE, deploymentId: "shop-staging" },
+			/described another deployment/u,
+		],
+		[
+			"an artifact that is not a content address",
+			{ ...LIVE, artifactDigest: "latest" },
+			/not a content address/u,
+		],
+	])("refuses a host answer with %s", async (_label, record, message) => {
+		const fx = world(record);
+		const read = resolver(fx).read?.(request({}, "shop-prod"), fx.transport);
+		await expect(read).rejects.toMatchObject({
+			code: "RESOLVER_OUTPUT_UNPARSEABLE",
+		});
+		await expect(read).rejects.toThrow(message);
 	});
 
 	it("deletes by retiring and confirms the retirement by observation", async () => {

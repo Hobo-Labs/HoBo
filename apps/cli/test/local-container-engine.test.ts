@@ -230,15 +230,16 @@ type Running = { id: string; name: string; modes: string[]; mounts: object[] };
 function volumeCommand(
 	args: readonly string[],
 	options: Record<string, string> | null,
+	project = projectName,
 ) {
 	const name = `${projectName}_data`;
 	return args[1] === "ls"
 		? name
-		: JSON.stringify({ name, driver: "local", options });
+		: JSON.stringify({ name, driver: "local", project, options });
 }
 const gone = "6".repeat(64);
 const password = "17".repeat(32);
-function fixture() {
+function fixture(destination?: LocalContainerPlan["approval"]["destination"]) {
 	const before: Member[] = [];
 	const state = {
 		imageIds: [images.web, images.db],
@@ -249,6 +250,7 @@ function fixture() {
 		incompleteShutdown: false,
 		networkDrift: undefined as ((networks: Networks) => void) | undefined,
 		volumeOptions: null as Record<string, string> | null,
+		volumeProject: projectName,
 		others: [] as Running[],
 		vanished: [] as string[],
 		replacement: undefined as Running | undefined,
@@ -283,7 +285,7 @@ function fixture() {
 			case "network":
 				return networkCommand(args, current, state.networkDrift);
 			case "volume":
-				return volumeCommand(args, state.volumeOptions);
+				return volumeCommand(args, state.volumeOptions, state.volumeProject);
 			case "compose":
 				if (!stdin) throw new Error("Missing Compose input");
 				compose.push({ args, stdin });
@@ -303,7 +305,9 @@ function fixture() {
 			new Response(null, { status: state.status }),
 	);
 	const engine = localContainerEngine(
-		plan,
+		destination
+			? { ...plan, approval: { ...plan.approval, destination } }
+			: plan,
 		snapshot,
 		{ DB_PASSWORD: password },
 		{ run, fetch: http },
@@ -374,6 +378,27 @@ describe("local container lifecycle", () => {
 		)) {
 			expect(args).toContain(`label=com.docker.compose.project=${projectName}`);
 		}
+	});
+
+	it("refuses a volume with an unknown owner before any mutation", async () => {
+		const { state, engine, compose } = fixture();
+		state.volumeProject = "";
+		await expect(engine.start()).rejects.toThrow(
+			/^Volume data has an unknown owner\. .*Approve it as an adopted volume/u,
+		);
+		expect(compose).toEqual([]);
+	});
+
+	it("hands an adopted volume to Compose as external so that Compose never owns it", async () => {
+		const { state, engine, compose } = fixture({
+			minFreeDiskMib: 0,
+			adoptedVolumes: ["data"],
+		});
+		state.volumeProject = "";
+		await expect(engine.start()).resolves.toMatchObject({ status: 200 });
+		expect(parseJsonValue(compose[0]?.stdin ?? "")).toMatchObject({
+			volumes: { data: { external: true, name: `${projectName}_data` } },
+		});
 	});
 
 	it.each([

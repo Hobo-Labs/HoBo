@@ -138,6 +138,9 @@ export function deployedPreviewSuites(
 			],
 		}) satisfies Outcome<never>;
 	return {
+		async supports({ suite }) {
+			return suite === RELAY_PREVIEW_DEPLOYMENT_SUITE;
+		},
 		async run(input: Readonly<{ suite: string; buildId: BuildId }>) {
 			if (input.suite !== RELAY_PREVIEW_DEPLOYMENT_SUITE)
 				return refuse(

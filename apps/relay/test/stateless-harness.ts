@@ -207,6 +207,7 @@ export async function openStatelessRelay(
 			head_repository?: object;
 		};
 		providerSettings?: import("@hobo/ci-gh-actions").ProviderSettingsStore;
+		environment?: "production" | "development";
 		githubFor?: (request: Request) => Promise<Response | undefined>;
 	} = {},
 ) {
@@ -528,7 +529,13 @@ export async function openStatelessRelay(
 		now: () => nowMs,
 	});
 	const relay: StatelessRelay = await composeStatelessRelay({
-		env: { VERCEL_ENV: "development" },
+		env:
+			options.environment === "production"
+				? {
+						VERCEL_ENV: "production",
+						VALKEY_URL: "rediss://cache.example.test",
+					}
+				: { VERCEL_ENV: "development" },
 		config: loader,
 		configService: "env",
 		send,
@@ -543,6 +550,7 @@ export async function openStatelessRelay(
 		},
 		sandboxDrivers: { driver, proxyDriver },
 		fetch,
+		sleep: async (seconds) => clock.advance(seconds * 1000),
 		now: clock.now,
 		log: (line) => lines.push({ ...line }),
 	});

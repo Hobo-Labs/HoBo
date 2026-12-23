@@ -27,10 +27,13 @@
 		"@hobo/identity-better-auth-contract": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/data-postgres": "workspace:*",
 		"@hobo/data-sqlite": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^22.15.29",
+		"@types/pg": "8.23.1",
+		"pg": "8.22.0",
 		"vitest": "^5.1.2"
 	},
 	"scripts": {

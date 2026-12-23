@@ -26,6 +26,12 @@ message CapabilitiesFile {
   repeated CapabilityPort ports = 1;
   repeated string regions = 2;
   repeated string equivalence_classes = 3;
+  optional ProviderTerms terms = 4;
+}
+
+message ProviderTerms {
+  string url = 1;
+  string reviewed_on = 2;
 }
 
 message AuthFile {

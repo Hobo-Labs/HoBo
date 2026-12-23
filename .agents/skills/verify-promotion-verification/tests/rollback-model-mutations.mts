@@ -6,6 +6,10 @@ import {runModelCheck} from "@hobo/model-check";
 
 const scratch=mkdtempSync(path.join(os.tmpdir(),'hobo-rollback-model-'));
 const cases=[
+  ['CampExecutionClaim', ['CheckClaim','CheckFence','CheckDoubt','CheckApplied'], [
+    ['CheckClaim','OneRunningOperation'], ['CheckFence','CurrentClaimBeforeEffect'],
+    ['CheckDoubt','NoRelativeRollbackInDoubt'], ['CheckApplied','NoReplacementOfApplied'],
+  ]],
   ['RollbackExecutionFence', ['CheckUnique','CheckStored','CheckAck','CheckLegacy'], [
     ['CheckUnique','AtMostOneEffect'], ['CheckStored','StoredClaimBeforeEffect'],
     ['CheckAck','MatchingAckBeforeEffect'], ['CheckLegacy','NoUnfinishedLegacyEffect'],

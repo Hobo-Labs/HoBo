@@ -338,6 +338,31 @@ describe("hobo fleet output", () => {
 });
 
 describe("the session exchange", () => {
+	it("verifies an audit chain against the trust and journal files it is given", async () => {
+		const { deps } = fakeDeps();
+		const given: unknown[] = [];
+		const result = await runFleetCommand(
+			["audit", "verify", "--trust", "trust.json", "--journal", "audit.jsonl"],
+			{
+				...deps,
+				local: {
+					...deps.local,
+					async verifyAuditChain(entries, _checkpoints, files) {
+						given.push(files);
+						return {
+							ok: true,
+							value: { entries: entries.length, finalThrough: 2 },
+						};
+					},
+				},
+			},
+		);
+		expect(result.ok).not.toBe(false);
+		expect(given).toEqual([
+			{ trustFile: "trust.json", journalFile: "audit.jsonl" },
+		]);
+	});
+
 	it("sends INPUT and END, then reads OUTPUT until EXIT", async () => {
 		const written: Uint8Array[] = [];
 		const stream = {
@@ -357,6 +382,41 @@ describe("the session exchange", () => {
 		expect(done).toEqual({ exitCode: 0 });
 		expect(output).toEqual(["ok\n"]);
 		expect(written.map((chunk) => chunk[0])).toEqual([2, 3]);
+	});
+
+	it("reads the same session however its bytes are split, and refuses an oversized message", async () => {
+		const frames = Buffer.concat([
+			Buffer.from([4, 0, 0, 0, 3]),
+			Buffer.from("one"),
+			Buffer.from([4, 0, 0, 0, 3]),
+			Buffer.from("two"),
+			Buffer.from([5, 0, 0, 0, 4, 0, 0, 0, 7]),
+		]);
+		const read = async (bytes: Uint8Array, size: number) => {
+			const output: Uint8Array[] = [];
+			const done = await exchange(
+				{
+					...scriptedStream(),
+					async *read() {
+						for (let at = 0; at < bytes.length; at += size)
+							yield bytes.subarray(at, at + size);
+					},
+				},
+				new Uint8Array(),
+				async (chunk) => {
+					output.push(chunk);
+				},
+			);
+			return { done, output: Buffer.concat(output).toString("utf8") };
+		};
+		for (let size = 1; size <= frames.length; size += 1)
+			expect(await read(new Uint8Array(frames), size), String(size)).toEqual({
+				done: { exitCode: 7 },
+				output: "onetwo",
+			});
+		const { done } = await read(new Uint8Array([4, 0, 16, 0, 1]), 5);
+		expect(done.exitCode).toBe(1);
+		expect(done.error).toContain("oversized");
 	});
 
 	it("reports an ERROR message and a stream that ends without an exit", async () => {

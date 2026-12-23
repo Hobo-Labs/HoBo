@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MAX_REROUTE_ATTEMPT } from "../ci/reroute-stranded.mts";
+import { MAX_REROUTE_ATTEMPT } from "#hobo/ci-core/stranded-sweep";
 import {
 	failedRun,
 	JOBS,

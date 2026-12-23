@@ -6,6 +6,7 @@ export type YardIdNonblank = string
 export type U64 = string
 export type YardPlacementRequest = YardPlacementRequest1
 export type CampPlacementInput = CampPlacementInput1
+export type OfferDigest = string
 export type YardMicros = number
 
 export interface CueDefinitions {
@@ -24,6 +25,8 @@ YardInstanceRegistration?: YardInstanceRegistration
 YardInventorySnapshot?: YardInventorySnapshot
 YardRuntimeRegistration?: YardRuntimeRegistration
 BindleDeploymentRequest?: BindleDeploymentRequest
+OfferDigest?: OfferDigest
+OfferConsent?: OfferConsent
 YardMicros?: YardMicros
 YardBudgetIdentity?: YardBudgetIdentity
 YardAccountExposure?: YardAccountExposure
@@ -115,6 +118,7 @@ export interface BindleDeploymentRequest {
 bindle_name: string
 bindle_requirements: BindleRequirements
 camp?: CampPlacementInput
+consent?: OfferConsent
 manifest_hash: string
 objective: PlacementNonblank
 owner_tenant_id: string
@@ -128,6 +132,13 @@ requested_shape: {
 properties_json: string
 }
 })
+}
+export interface OfferConsent {
+acceptance_digest: OfferDigest
+catalog_digest: OfferDigest
+offer_digest: OfferDigest
+resolution_digest: OfferDigest
+topology_digest: OfferDigest
 }
 export interface YardBudgetIdentity {
 budget_id: string

@@ -9,7 +9,6 @@ import {
 	openSync,
 	readFileSync,
 	renameSync,
-	type Stats,
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -17,9 +16,10 @@ import { dirname, join } from "node:path";
 import type { YardSession } from "@hobo/commands";
 import type { HoboProfile } from "./hobo-profile.js";
 import { isJsonObject, type JsonObject, parseJsonValue } from "./json.js";
+import { sameFile } from "./same-file.js";
 
-function owned(stat: Stats) {
-	return process.getuid === undefined || stat.uid === process.getuid();
+function owned({ uid }: Readonly<{ uid: number | bigint }>) {
+	return process.getuid === undefined || Number(uid) === process.getuid();
 }
 
 function destination(path: string) {
@@ -31,8 +31,8 @@ function destination(path: string) {
 		(process.platform !== "win32" && (directory.mode & 0o022) !== 0)
 	)
 		throw new Error("HoBo session directory is unsafe.");
-	const file = lstatSync(path, { throwIfNoEntry: false });
-	if (file && (!file.isFile() || !owned(file) || file.nlink !== 1))
+	const file = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+	if (file && (!file.isFile() || !owned(file) || file.nlink !== 1n))
 		throw new Error("HoBo session file is unsafe.");
 	return file;
 }
@@ -47,12 +47,11 @@ export function readSessionDocument(path: string) {
 			(constants.O_NONBLOCK ?? 0),
 	);
 	try {
-		const opened = fstatSync(fd);
+		const opened = fstatSync(fd, { bigint: true });
 		if (
 			!opened.isFile() ||
-			opened.ino !== file.ino ||
-			opened.dev !== file.dev ||
-			opened.nlink !== 1 ||
+			!sameFile(opened, file) ||
+			opened.nlink !== 1n ||
 			!owned(opened)
 		)
 			throw new Error("HoBo session file changed while opening.");
@@ -81,12 +80,11 @@ export function writeSessionDocument(
 			closeSync(fd);
 		}
 		const after = destination(path);
-		if (
-			before?.ino !== after?.ino ||
-			before?.dev !== after?.dev ||
-			before?.ctimeMs !== after?.ctimeMs
-		)
-			throw new Error("HoBo session file changed while saving.");
+		const unchanged =
+			before && after
+				? sameFile(before, after) && before.ctimeNs === after.ctimeNs
+				: before === after;
+		if (!unchanged) throw new Error("HoBo session file changed while saving.");
 		renameSync(temporary, path);
 	} catch (error) {
 		unlinkSync(temporary);

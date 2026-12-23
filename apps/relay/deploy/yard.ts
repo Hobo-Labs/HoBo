@@ -141,6 +141,7 @@ const RELAY_YARD: ReturnType<typeof VercelYard> = VercelYard({
 			properties: {
 				entry: RELAY_PLATFORM.queueEntry,
 				topic: RELAY_PLATFORM.topic,
+				maxDuration: RELAY_PLATFORM.maxDuration,
 			},
 		},
 		// Vercel Queues: intake, per-lease steps (delayed messages) and repairs.

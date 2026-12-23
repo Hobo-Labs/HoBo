@@ -69,16 +69,13 @@ export interface PostgresPlacement {
 	readonly reasons: readonly string[];
 }
 
+type ParsedPostgresOffer = PostgresOffer & { readonly id: string };
+
 interface Candidate {
-	readonly id: string;
-	readonly offer: PostgresOffer;
+	readonly offer: ParsedPostgresOffer;
 	readonly entry: DataStoreCatalogEntry;
 	readonly catalogIndex: number;
 	readonly quote: PostgresMonthlyFeeQuote | undefined;
-}
-
-function offerId(offer: PostgresOffer): string {
-	return offer.id ?? offer.provider;
 }
 
 function byCost(a: Candidate, b: Candidate): number {
@@ -91,7 +88,7 @@ function byCost(a: Candidate, b: Candidate): number {
 		c.offer.probeLatencyMs ?? Number.POSITIVE_INFINITY;
 	if (latency(a) !== latency(b)) return latency(a) < latency(b) ? -1 : 1;
 	if (a.catalogIndex !== b.catalogIndex) return a.catalogIndex - b.catalogIndex;
-	return a.id.localeCompare(b.id);
+	return a.offer.id.localeCompare(b.offer.id);
 }
 
 function independent(a: Candidate, b: Candidate): boolean {
@@ -110,7 +107,8 @@ function isOfferString(value: string): boolean {
 	return Object.prototype.toString.call(value) === "[object String]";
 }
 
-function validateOffer(offer: PostgresOffer, id: string): void {
+function parsePostgresOffer(offer: PostgresOffer): ParsedPostgresOffer {
+	const id = offer.id ?? offer.provider;
 	if (!isOfferString(id) || !/^[a-z0-9][a-z0-9_-]{0,62}$/u.test(id))
 		throw new RangeError(
 			"Postgres offer id must be a short lower-case fleet token",
@@ -141,6 +139,7 @@ function validateOffer(offer: PostgresOffer, id: string): void {
 			new Set(domains).size !== domains.length)
 	)
 		throw new RangeError(`invalid Postgres offer failure domains for ${id}`);
+	return { ...offer, id };
 }
 
 function placed(
@@ -148,7 +147,7 @@ function placed(
 	role: PlacedPostgresBackend["role"],
 ): PlacedPostgresBackend {
 	return {
-		id: candidate.id,
+		id: candidate.offer.id,
 		provider: candidate.offer.provider,
 		vendor: candidate.entry.vendor,
 		role,
@@ -170,9 +169,9 @@ export function placePostgresFleet(
 	const candidates: Candidate[] = [];
 	const seen = new Set<string>();
 
-	for (const offer of offers) {
-		const id = offerId(offer);
-		validateOffer(offer, id);
+	for (const input of offers) {
+		const offer = parsePostgresOffer(input);
+		const { id } = offer;
 		if (seen.has(id)) throw new RangeError(`duplicate Postgres offer id ${id}`);
 		seen.add(id);
 		const catalogIndex = catalog.findIndex(
@@ -226,7 +225,7 @@ export function placePostgresFleet(
 				quote.monthlyFeeMicros < 0)
 		)
 			throw new RangeError(`invalid Postgres offer quote for ${id}`);
-		candidates.push({ id, offer, entry, catalogIndex, quote });
+		candidates.push({ offer, entry, catalogIndex, quote });
 	}
 
 	candidates.sort(byCost);
@@ -281,7 +280,7 @@ export function placePostgresFleet(
 		status: reasons.length === 0 ? "placed" : "degraded",
 		writer: placed(writer, "writer"),
 		standbys: standbys.map((c) => placed(c, "standby")),
-		fleetOrder: [writer.id, ...standbys.map((c) => c.id)],
+		fleetOrder: [writer, ...standbys].map((c) => c.offer.id),
 		skipped,
 		reasons,
 	};

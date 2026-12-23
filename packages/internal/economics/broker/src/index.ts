@@ -98,6 +98,7 @@ export {
 	METER_USAGE_RECORDED_EVENT,
 	type MeteredUsageFold,
 } from "./metering.js";
+export type { OfferConsent } from "./offer-consent.js";
 export {
 	buildOpaInput,
 	createOpaGatePlane,

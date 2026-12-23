@@ -2,15 +2,25 @@ import {
 	type ActorPlacementMode,
 	type ActorRequirements,
 	type ActorResolverCapabilities,
+	DAPR_ACTOR_CAPABILITIES,
 	evaluateActorResolver,
+	NATIVE_ACTOR_CAPABILITIES,
 	parseActorPlacementMode,
+	RIVET_ACTOR_CAPABILITIES,
 } from "@hobo/core";
 import type { JsonValue } from "./json.js";
 
 import type { ActorHost } from "./ports.js";
 
+export type HostedActorPlacementMode = Exclude<ActorPlacementMode, "celld">;
+
+export interface PlacedActorHost<Mode extends HostedActorPlacementMode>
+	extends ActorHost {
+	readonly placementMode: Mode;
+}
+
 export interface PlacementResolved {
-	readonly mode: ActorPlacementMode;
+	readonly mode: HostedActorPlacementMode;
 	readonly host: ActorHost;
 	readonly source: "explicit" | "camp-runtime" | "default";
 }
@@ -18,125 +28,78 @@ export interface PlacementResolved {
 export interface ResolveActorPlacementInput {
 	readonly explicit?: JsonValue;
 	readonly campRuntimeRequirements?: readonly string[];
-	readonly actorRequirements?: ActorRequirements;
-	readonly hostCapabilities?: Readonly<
-		Partial<Record<ActorPlacementMode, ActorResolverCapabilities>>
-	>;
-	readonly allowExperimentalActors?: boolean;
+	readonly actorRequirements: ActorRequirements;
 	readonly nativeHost: ActorHost;
-	readonly daprHost?: ActorHost;
-	readonly rivetHost?: ActorHost;
-	readonly celldHost?: ActorHost;
+	readonly daprHost?: PlacedActorHost<"dapr">;
+	readonly rivetHost?: PlacedActorHost<"rivet">;
 }
+
+const HOST_EVIDENCE = {
+	native: NATIVE_ACTOR_CAPABILITIES,
+	dapr: DAPR_ACTOR_CAPABILITIES,
+	rivet: RIVET_ACTOR_CAPABILITIES,
+} satisfies Record<HostedActorPlacementMode, ActorResolverCapabilities>;
+
+interface PlacementSelection {
+	readonly mode: ActorPlacementMode;
+	readonly source: PlacementResolved["source"];
+}
+
+const CAMP_MODES = ["celld", "rivet", "dapr"] as const;
 
 export function resolveActorPlacement(
 	input: ResolveActorPlacementInput,
 ): PlacementResolved {
-	const selected = selectActorPlacement(input);
-	if (!input.actorRequirements) return selected;
-	const capabilities = input.hostCapabilities?.[selected.mode];
-	if (!capabilities || capabilities.family !== selected.mode) {
+	const { mode, source } = selectActorPlacement(input);
+	if (mode === "celld")
 		throw new Error(
-			`actor placement mode '${selected.mode}' has no matching capability evidence`,
+			"actor placement mode 'celld' is unavailable: no celld ActorHost adapter exists",
 		);
-	}
-	const decision = evaluateActorResolver(
+	const host = hostFor(input, mode);
+	const { accepted, rejections } = evaluateActorResolver(
 		input.actorRequirements,
-		capabilities,
-		{
-			allowExperimental: input.allowExperimentalActors === true,
-		},
+		HOST_EVIDENCE[mode],
 	);
-	if (!decision.accepted) {
+	if (!accepted)
 		throw new Error(
-			`actor placement mode '${selected.mode}' rejected requirements: ${decision.rejections.join(", ")}`,
+			`actor placement mode '${mode}' rejected requirements: ${rejections.join(", ")}`,
 		);
-	}
-	return selected;
+	return { mode, host, source };
+}
+
+function hostFor(
+	input: ResolveActorPlacementInput,
+	mode: HostedActorPlacementMode,
+): ActorHost {
+	if (mode === "native") return input.nativeHost;
+	const host = mode === "dapr" ? input.daprHost : input.rivetHost;
+	if (host?.placementMode !== mode)
+		throw new Error(
+			`actor placement mode '${mode}' requires a ${mode}-backed ActorHost`,
+		);
+	return host;
 }
 
 function selectActorPlacement(
 	input: ResolveActorPlacementInput,
-): PlacementResolved {
-	if (input.explicit !== undefined) {
-		const mode = parseActorPlacementMode(input.explicit);
-		if (mode === "dapr") {
-			if (!input.daprHost) {
-				throw new Error(
-					"actor placement mode 'dapr' requires a Dapr-backed ActorHost",
-				);
-			}
-			return { mode: "dapr", host: input.daprHost, source: "explicit" };
-		}
-		if (mode === "rivet") {
-			if (!input.rivetHost) {
-				throw new Error(
-					"actor placement mode 'rivet' requires a Rivet-backed ActorHost",
-				);
-			}
-			return { mode: "rivet", host: input.rivetHost, source: "explicit" };
-		}
-		if (mode === "celld") {
-			if (!input.celldHost) {
-				throw new Error(
-					"actor placement mode 'celld' requires a celld-backed ActorHost",
-				);
-			}
-			return { mode: "celld", host: input.celldHost, source: "explicit" };
-		}
-		return { mode: "native", host: input.nativeHost, source: "explicit" };
-	}
-
+): PlacementSelection {
+	if (input.explicit !== undefined)
+		return {
+			mode: parseActorPlacementMode(input.explicit),
+			source: "explicit",
+		};
 	const requirements = input.campRuntimeRequirements ?? [];
-	const wantsCelld = requirements.some(
-		(r) => r === "celld" || r === "runtime-celld" || r.startsWith("celld:"),
+	const mode = CAMP_MODES.find((family) =>
+		requirements.some(
+			(requirement) =>
+				requirement === family ||
+				requirement === `runtime-${family}` ||
+				requirement.startsWith(`${family}:`),
+		),
 	);
-	if (wantsCelld) {
-		if (!input.celldHost) {
-			throw new Error(
-				"Camp runtimeRequirements include celld but no celld ActorHost was injected",
-			);
-		}
-		return {
-			mode: "celld",
-			host: input.celldHost,
-			source: "camp-runtime",
-		};
-	}
-
-	const wantsRivet = requirements.some(
-		(r) => r === "rivet" || r === "runtime-rivet" || r.startsWith("rivet:"),
-	);
-	if (wantsRivet) {
-		if (!input.rivetHost) {
-			throw new Error(
-				"Camp runtimeRequirements include rivet but no Rivet ActorHost was injected",
-			);
-		}
-		return {
-			mode: "rivet",
-			host: input.rivetHost,
-			source: "camp-runtime",
-		};
-	}
-
-	const wantsDapr = requirements.some(
-		(r) => r === "dapr" || r === "runtime-dapr" || r.startsWith("dapr:"),
-	);
-	if (wantsDapr) {
-		if (!input.daprHost) {
-			throw new Error(
-				"Camp runtimeRequirements include dapr but no Dapr ActorHost was injected",
-			);
-		}
-		return {
-			mode: "dapr",
-			host: input.daprHost,
-			source: "camp-runtime",
-		};
-	}
-
-	return { mode: "native", host: input.nativeHost, source: "default" };
+	return mode
+		? { mode, source: "camp-runtime" }
+		: { mode: "native", source: "default" };
 }
 
 export async function signalActor(

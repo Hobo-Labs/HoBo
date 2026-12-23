@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file session_authorization.proto.
  */
 export const file_session_authorization: GenFile = /*@__PURE__*/
-  fileDesc("ChtzZXNzaW9uX2F1dGhvcml6YXRpb24ucHJvdG8SEGhvYm8uaWRlbnRpdHkudjEiKAoMU2Vzc2lvbkFjdG9yEgwKBGtpbmQYASABKAkSCgoCaWQYAiABKAkiPQoMU2Vzc2lvblNjb3BlEgwKBHBvcnQYASABKAkSEAoIcmVzb3VyY2UYAiABKAkSDQoFdmVyYnMYAyADKAkiewoRU2Vzc2lvbkRlbGVnYXRpb24SFQoNZXhwaXJlc19hdF9tcxgBIAEoARIUCgdyZXZva2VkGAIgASgISACIAQESLQoFc2NvcGUYAyADKAsyHi5ob2JvLmlkZW50aXR5LnYxLlNlc3Npb25TY29wZUIKCghfcmV2b2tlZCLvAQoOU2Vzc2lvblJlcXVlc3QSDgoGaXNzdWVyGAEgASgJEhAKCGF1ZGllbmNlGAIgASgJEg0KBXJlbGF5GAMgASgJEg4KBnRlbmFudBgEIAEoCRIPCgdwcm9qZWN0GAUgASgJEg0KBW93bmVyGAYgASgJEi0KBWFjdG9yGAcgASgLMh4uaG9iby5pZGVudGl0eS52MS5TZXNzaW9uQWN0b3ISDwoHdmVyc2lvbhgIIAEoARIOCgZoYW5kbGUYCSABKAkSDAoEcG9ydBgKIAEoCRIQCghyZXNvdXJjZRgLIAEoCRIMCgR2ZXJiGAwgASgJIuQCCgxTZXNzaW9uR3JhbnQSDgoGaXNzdWVyGAEgASgJEhAKCGF1ZGllbmNlGAIgASgJEg0KBXJlbGF5GAMgASgJEg4KBnRlbmFudBgEIAEoCRIPCgdwcm9qZWN0GAUgASgJEg0KBW93bmVyGAYgASgJEi0KBWFjdG9yGAcgASgLMh4uaG9iby5pZGVudGl0eS52MS5TZXNzaW9uQWN0b3ISDwoHdmVyc2lvbhgIIAEoARIVCg1leHBpcmVzX2F0X21zGAkgASgBEhQKB3Jldm9rZWQYCiABKAhIAIgBARItCgVzY29wZRgLIAMoCzIeLmhvYm8uaWRlbnRpdHkudjEuU2Vzc2lvblNjb3BlEjwKCmRlbGVnYXRpb24YDCABKAsyIy5ob2JvLmlkZW50aXR5LnYxLlNlc3Npb25EZWxlZ2F0aW9uSAGIAQFCCgoIX3Jldm9rZWRCDQoLX2RlbGVnYXRpb25iBnByb3RvMw");
+  fileDesc("ChtzZXNzaW9uX2F1dGhvcml6YXRpb24ucHJvdG8SEGhvYm8uaWRlbnRpdHkudjEiKAoMU2Vzc2lvbkFjdG9yEgwKBGtpbmQYASABKAkSCgoCaWQYAiABKAkiPQoMU2Vzc2lvblNjb3BlEgwKBHBvcnQYASABKAkSEAoIcmVzb3VyY2UYAiABKAkSDQoFdmVyYnMYAyADKAkiewoRU2Vzc2lvbkRlbGVnYXRpb24SFQoNZXhwaXJlc19hdF9tcxgBIAEoARIUCgdyZXZva2VkGAIgASgISACIAQESLQoFc2NvcGUYAyADKAsyHi5ob2JvLmlkZW50aXR5LnYxLlNlc3Npb25TY29wZUIKCghfcmV2b2tlZCLvAQoOU2Vzc2lvblJlcXVlc3QSDgoGaXNzdWVyGAEgASgJEhAKCGF1ZGllbmNlGAIgASgJEg0KBXJlbGF5GAMgASgJEg4KBnRlbmFudBgEIAEoCRIPCgdwcm9qZWN0GAUgASgJEg0KBW93bmVyGAYgASgJEi0KBWFjdG9yGAcgASgLMh4uaG9iby5pZGVudGl0eS52MS5TZXNzaW9uQWN0b3ISDwoHdmVyc2lvbhgIIAEoARIOCgZoYW5kbGUYCSABKAkSDAoEcG9ydBgKIAEoCRIQCghyZXNvdXJjZRgLIAEoCRIMCgR2ZXJiGAwgASgJIusCChNFbmRVc2VyU2Vzc2lvbkdyYW50Eg4KBmlzc3VlchgBIAEoCRIQCghhdWRpZW5jZRgCIAEoCRINCgVyZWxheRgDIAEoCRIOCgZ0ZW5hbnQYBCABKAkSDwoHcHJvamVjdBgFIAEoCRINCgVvd25lchgGIAEoCRItCgVhY3RvchgHIAEoCzIeLmhvYm8uaWRlbnRpdHkudjEuU2Vzc2lvbkFjdG9yEg8KB3ZlcnNpb24YCCABKAESFQoNZXhwaXJlc19hdF9tcxgJIAEoARIUCgdyZXZva2VkGAogASgISACIAQESLQoFc2NvcGUYCyADKAsyHi5ob2JvLmlkZW50aXR5LnYxLlNlc3Npb25TY29wZRI8CgpkZWxlZ2F0aW9uGAwgASgLMiMuaG9iby5pZGVudGl0eS52MS5TZXNzaW9uRGVsZWdhdGlvbkgBiAEBQgoKCF9yZXZva2VkQg0KC19kZWxlZ2F0aW9uYgZwcm90bzM");
 
 /**
  * @generated from message hobo.identity.v1.SessionActor
@@ -161,9 +161,9 @@ export const SessionRequestSchema: GenMessage<SessionRequest> = /*@__PURE__*/
   messageDesc(file_session_authorization, 3);
 
 /**
- * @generated from message hobo.identity.v1.SessionGrant
+ * @generated from message hobo.identity.v1.EndUserSessionGrant
  */
-export type SessionGrant = Message<"hobo.identity.v1.SessionGrant"> & {
+export type EndUserSessionGrant = Message<"hobo.identity.v1.EndUserSessionGrant"> & {
   /**
    * @generated from field: string issuer = 1;
    */
@@ -226,9 +226,9 @@ export type SessionGrant = Message<"hobo.identity.v1.SessionGrant"> & {
 };
 
 /**
- * Describes the message hobo.identity.v1.SessionGrant.
- * Use `create(SessionGrantSchema)` to create a new message.
+ * Describes the message hobo.identity.v1.EndUserSessionGrant.
+ * Use `create(EndUserSessionGrantSchema)` to create a new message.
  */
-export const SessionGrantSchema: GenMessage<SessionGrant> = /*@__PURE__*/
+export const EndUserSessionGrantSchema: GenMessage<EndUserSessionGrant> = /*@__PURE__*/
   messageDesc(file_session_authorization, 4);
 

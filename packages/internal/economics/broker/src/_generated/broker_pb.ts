@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file broker.proto.
  */
 export const file_broker: GenFile = /*@__PURE__*/
-  fileDesc("Cgxicm9rZXIucHJvdG8SC2hvYm8uYnJva2VyIs4BCg9QbGFjZW1lbnRQb2xpY3kSCgoCaWQYASABKAkSEgoKc2NvcGVfa2luZBgCIAEoCRIRCglvYmplY3RpdmUYAyABKAkSGgoScGlubmVkX3Byb3ZpZGVyX2lkGAQgASgJEhkKEWFsbG93ZWRfcHJvdmlkZXJzGAUgAygJEhgKEGRlbmllZF9wcm92aWRlcnMYBiADKAkSFwoPYWxsb3dlZF9yZWdpb25zGAcgAygJEh4KFnJlcXVpcmVfZXhwbGljaXRfY2FtcHMYCCABKAgiqQEKDUJpbGxpbmdQb2xpY3kSDQoFcXVvdGEYASABKAkSEgoKcXVvdGFfdXNlZBgCIAEoDRITCgtxdW90YV9saW1pdBgDIAEoDRISCgpidWRnZXRfdXNkGAQgASgBEhUKDXNwZW5kX2NhcF91c2QYBSABKAESGAoQYnVkZ2V0X3VubGltaXRlZBgGIAEoCBIbChNzcGVuZF9jYXBfdW5saW1pdGVkGAcgASgIIjcKEURlbGl2ZXJ5UHVibGlzaGVyEg4KBnRhcmdldBgBIAEoCRISCgpyZXBvc2l0b3J5GAIgASgJIn4KDkRlbGl2ZXJ5UG9saWN5EhEKCXN5bmNfbW9kZRgCIAEoCRINCgVwcnVuZRgDIAEoCBIXCg9yZWNvbmNpbGVyX21vZGUYBiABKAkSMQoJcHVibGlzaGVyGAcgASgLMh4uaG9iby5icm9rZXIuRGVsaXZlcnlQdWJsaXNoZXIi2QEKD0Nvbm5lY3RvckNvbmZpZxIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRI8CghzZXR0aW5ncxgEIAMoCzIqLmhvYm8uYnJva2VyLkNvbm5lY3RvckNvbmZpZy5TZXR0aW5nc0VudHJ5EhYKDmNyZWRlbnRpYWxfcmVmGAUgASgJEg8KB2VuYWJsZWQYBiABKAgaLwoNU2V0dGluZ3NFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIvQBCg9Ccm9rZXJQb2xpY3lTZXQSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSEQoJYnJva2VyX2lkGAIgASgJEjgKEnBsYWNlbWVudF9wb2xpY2llcxgDIAMoCzIcLmhvYm8uYnJva2VyLlBsYWNlbWVudFBvbGljeRIrCgdiaWxsaW5nGAQgASgLMhouaG9iby5icm9rZXIuQmlsbGluZ1BvbGljeRItCghkZWxpdmVyeRgFIAEoCzIbLmhvYm8uYnJva2VyLkRlbGl2ZXJ5UG9saWN5EiAKGHJlcXVpcmVkX2Nvbm5lY3Rvcl9raW5kcxgGIAMoCSJZCg1Ub3BvbG9neVNjb3BlEhEKCWJpbmRsZV9pZBgBIAEoCRIPCgdjYW1wX2lkGAIgASgJEg8KB3lhcmRfaWQYAyABKAkSEwoLanVuY3Rpb25faWQYBCABKAkiWgoTUmVzb3VyY2VSZXF1aXJlbWVudBITCgtyZXNvdXJjZV9pZBgBIAEoCRIMCgRwb3J0GAIgASgJEhAKCGZlYXR1cmVzGAMgAygJEg4KBnJlZ2lvbhgEIAEoCSKIAgoNQnJva2VyUmVxdWVzdBIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoCRISCgpyZXF1ZXN0X2lkGAIgASgJEikKBXNjb3BlGAMgASgLMhouaG9iby5icm9rZXIuVG9wb2xvZ3lTY29wZRI2CgxyZXF1aXJlbWVudHMYBCADKAsyIC5ob2JvLmJyb2tlci5SZXNvdXJjZVJlcXVpcmVtZW50Eh8KEnNwZW5kX2VzdGltYXRlX3VzZBgFIAEoAUgAiAEBEjAKBWd1ZXN0GAYgASgLMiEuaG9iby5icm9rZXIuR3Vlc3RSZXNvbHV0aW9uSW5wdXRCFQoTX3NwZW5kX2VzdGltYXRlX3VzZCLKAQoUR3Vlc3RSZXNvbHV0aW9uSW5wdXQSEQoJcmVjaXBlX2lkGAEgASgJEhcKD3RvcG9sb2d5X2RpZ2VzdBgCIAEoCRIUCgxvZmZlcl9kaWdlc3QYAyABKAkSFgoOY29uc2VudF9kaWdlc3QYBCABKAkSFwoPYm9vdHN0cmFwX2NsYXNzGAUgASgJEiQKHHNwb25zb3JfY29zdF9jYXBfbWlub3JfdW5pdHMYBiABKAMSGQoRbWF4X2NsYWltX2FjdGlvbnMYByABKA0irwEKEVBsYWNlbWVudERlY2lzaW9uEhMKC3Jlc291cmNlX2lkGAEgASgJEhMKC3Byb3ZpZGVyX2lkGAIgASgJEhUKDWRlZmluaXRpb25faWQYAyABKAkSDgoGcmVnaW9uGAQgASgJEgsKA3NrdRgFIAEoCRIMCgR1bml0GAYgASgJEhYKDm1hcmdpbmFsX3ByaWNlGAcgASgJEhYKDnByaWNpbmdfc3RhdHVzGAggASgJIsIDChFSZXNvbHV0aW9uUmVjZWlwdBIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoCRISCgpyZXF1ZXN0X2lkGAIgASgJEhEKCWJyb2tlcl9pZBgDIAEoCRIUCgxjYXRhbG9nX2hhc2gYBCABKAkSEwoLcG9saWN5X2hhc2gYBSABKAkSGwoTcGxhY2VtZW50X3BvbGljeV9pZBgGIAEoCRIyCgpwbGFjZW1lbnRzGAcgAygLMh4uaG9iby5icm9rZXIuUGxhY2VtZW50RGVjaXNpb24SEgoKc3RhdGlvbl9pZBgIIAEoCRIRCglyYWlsX2hhc2gYCSABKAkSMwoFZ3Vlc3QYCiABKAsyJC5ob2JvLmJyb2tlci5HdWVzdFJlc29sdXRpb25FdmlkZW5jZRIXCgpxdW90ZV9oYXNoGAsgASgJSACIAQESIwoWcHJpY2luZ19iaW5kaW5nX2RpZ2VzdBgMIAEoCUgBiAEBEhsKDmF1dGhvcml6ZWRfdXNkGA0gASgBSAKIAQFCDQoLX3F1b3RlX2hhc2hCGQoXX3ByaWNpbmdfYmluZGluZ19kaWdlc3RCEQoPX2F1dGhvcml6ZWRfdXNkIpgEChdHdWVzdFJlc29sdXRpb25FdmlkZW5jZRIRCglyZWNpcGVfaWQYASABKAkSFwoPdG9wb2xvZ3lfZGlnZXN0GAIgASgJEhQKDG9mZmVyX2RpZ2VzdBgDIAEoCRIWCg5jb25zZW50X2RpZ2VzdBgEIAEoCRIWCg5ndWVzdF9sZWFzZV9pZBgFIAEoCRIYChBsZWFzZV9leHBpcmVzX2F0GAYgASgJEhcKD2NsYWltX2J1bmRsZV9pZBgHIAEoCRIXCg9jbGFpbV9hdG9taWNpdHkYCCABKAkSGgoSY2xhaW1fYWN0aW9uX2NvdW50GAkgASgNEh8KF2VhcmxpZXN0X2NsYWltX2RlYWRsaW5lGAogASgJEjcKCnBsYWNlbWVudHMYCyADKAsyIy5ob2JvLmJyb2tlci5HdWVzdFBsYWNlbWVudEV2aWRlbmNlEhsKE3RydXN0X2V2aWRlbmNlX3JlZnMYDCADKAkSGAoQY29uZm9ybWFuY2VfcmVmcxgNIAMoCRIaChJzb3VyY2VfZGlzY2xvc3VyZXMYDiADKAkSGgoSY3JlZGVudGlhbF9jdXN0b2R5GA8gAygJEhwKFHdpZGVuaW5nX2Rpc2Nsb3N1cmVzGBAgAygJEiQKHHNwb25zb3JfY29zdF9jYXBfbWlub3JfdW5pdHMYESABKAMSFgoOY2xlYW51cF9wb2xpY3kYEiABKAkinQIKFkd1ZXN0UGxhY2VtZW50RXZpZGVuY2USEwoLcmVzb3VyY2VfaWQYASABKAkSFQoNZGVmaW5pdGlvbl9pZBgCIAEoCRITCgtyZWFsaXphdGlvbhgDIAEoCRIVCg1ydW50aW1lX21vZGVsGAQgASgJEh8KF2NhcGFiaWxpdHlfcHJvZmlsZV9yZWZzGAUgAygJEhwKFGJpbmRpbmdfcHJvZmlsZV9yZWZzGAYgAygJEhgKEGNvbm5lY3Rpdml0eV9yZWYYByABKAkSFwoPYm9vdHN0cmFwX2NsYXNzGAggASgJEhIKCmNsYWltX21vZGUYCSABKAkSJQodY3JlYXRvcl9hdXRob3JpdHlfYWZ0ZXJfY2xhaW0YCiABKAkiPwoPUmVqZWN0aW9uUmVhc29uEg0KBXBsYW5lGAEgASgJEgwKBGNvZGUYAiABKAkSDwoHbWVzc2FnZRgDIAEoCSK/AQoTUmVzb2x1dGlvblJlamVjdGlvbhIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoCRISCgpyZXF1ZXN0X2lkGAIgASgJEhEKCWJyb2tlcl9pZBgDIAEoCRITCgtwb2xpY3lfaGFzaBgEIAEoCRItCgdyZWFzb25zGAUgAygLMhwuaG9iby5icm9rZXIuUmVqZWN0aW9uUmVhc29uEhIKCnN0YXRpb25faWQYBiABKAkSEQoJcmFpbF9oYXNoGAcgASgJIoQBChFCcm9rZXJFbnZpcm9ubWVudBIWCg5lbnZpcm9ubWVudF9pZBgBIAEoCRIaChJhcHByb3ZlZF9wcm92aWRlcnMYAiADKAkSFAoMY2F0YWxvZ19oYXNoGAMgASgJEhAKCGFwcHJvdmVkGAQgASgIEhMKC2FwcHJvdmVkX2J5GAUgASgJImsKE1Jlc29sdXRpb25TaWduYXR1cmUSEQoJYWxnb3JpdGhtGAEgASgJEhYKDnB1YmxpY19rZXlfcGVtGAIgASgJEhEKCXNpZ25hdHVyZRgDIAEoCRIWCg5wYXlsb2FkX2RpZ2VzdBgEIAEoCSJKCg5TY2FsZURpcmVjdGl2ZRITCgtyZXNvdXJjZV9pZBgBIAEoCRIRCglkaXJlY3Rpb24YAiABKAkSEAoIcmVwbGljYXMYAyABKA1iBnByb3RvMw");
+  fileDesc("Cgxicm9rZXIucHJvdG8SC2hvYm8uYnJva2VyIs4BCg9QbGFjZW1lbnRQb2xpY3kSCgoCaWQYASABKAkSEgoKc2NvcGVfa2luZBgCIAEoCRIRCglvYmplY3RpdmUYAyABKAkSGgoScGlubmVkX3Byb3ZpZGVyX2lkGAQgASgJEhkKEWFsbG93ZWRfcHJvdmlkZXJzGAUgAygJEhgKEGRlbmllZF9wcm92aWRlcnMYBiADKAkSFwoPYWxsb3dlZF9yZWdpb25zGAcgAygJEh4KFnJlcXVpcmVfZXhwbGljaXRfY2FtcHMYCCABKAgiqQEKDUJpbGxpbmdQb2xpY3kSDQoFcXVvdGEYASABKAkSEgoKcXVvdGFfdXNlZBgCIAEoDRITCgtxdW90YV9saW1pdBgDIAEoDRISCgpidWRnZXRfdXNkGAQgASgBEhUKDXNwZW5kX2NhcF91c2QYBSABKAESGAoQYnVkZ2V0X3VubGltaXRlZBgGIAEoCBIbChNzcGVuZF9jYXBfdW5saW1pdGVkGAcgASgIIjcKEURlbGl2ZXJ5UHVibGlzaGVyEg4KBnRhcmdldBgBIAEoCRISCgpyZXBvc2l0b3J5GAIgASgJIn4KDkRlbGl2ZXJ5UG9saWN5EhEKCXN5bmNfbW9kZRgCIAEoCRINCgVwcnVuZRgDIAEoCBIXCg9yZWNvbmNpbGVyX21vZGUYBiABKAkSMQoJcHVibGlzaGVyGAcgASgLMh4uaG9iby5icm9rZXIuRGVsaXZlcnlQdWJsaXNoZXIi2QEKD0Nvbm5lY3RvckNvbmZpZxIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRI8CghzZXR0aW5ncxgEIAMoCzIqLmhvYm8uYnJva2VyLkNvbm5lY3RvckNvbmZpZy5TZXR0aW5nc0VudHJ5EhYKDmNyZWRlbnRpYWxfcmVmGAUgASgJEg8KB2VuYWJsZWQYBiABKAgaLwoNU2V0dGluZ3NFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIvQBCg9Ccm9rZXJQb2xpY3lTZXQSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSEQoJYnJva2VyX2lkGAIgASgJEjgKEnBsYWNlbWVudF9wb2xpY2llcxgDIAMoCzIcLmhvYm8uYnJva2VyLlBsYWNlbWVudFBvbGljeRIrCgdiaWxsaW5nGAQgASgLMhouaG9iby5icm9rZXIuQmlsbGluZ1BvbGljeRItCghkZWxpdmVyeRgFIAEoCzIbLmhvYm8uYnJva2VyLkRlbGl2ZXJ5UG9saWN5EiAKGHJlcXVpcmVkX2Nvbm5lY3Rvcl9raW5kcxgGIAMoCSJZCg1Ub3BvbG9neVNjb3BlEhEKCWJpbmRsZV9pZBgBIAEoCRIPCgdjYW1wX2lkGAIgASgJEg8KB3lhcmRfaWQYAyABKAkSEwoLanVuY3Rpb25faWQYBCABKAkiWgoTUmVzb3VyY2VSZXF1aXJlbWVudBITCgtyZXNvdXJjZV9pZBgBIAEoCRIMCgRwb3J0GAIgASgJEhAKCGZlYXR1cmVzGAMgAygJEg4KBnJlZ2lvbhgEIAEoCSK0AgoNQnJva2VyUmVxdWVzdBIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoCRISCgpyZXF1ZXN0X2lkGAIgASgJEikKBXNjb3BlGAMgASgLMhouaG9iby5icm9rZXIuVG9wb2xvZ3lTY29wZRI2CgxyZXF1aXJlbWVudHMYBCADKAsyIC5ob2JvLmJyb2tlci5SZXNvdXJjZVJlcXVpcmVtZW50Eh8KEnNwZW5kX2VzdGltYXRlX3VzZBgFIAEoAUgAiAEBEjAKBWd1ZXN0GAYgASgLMiEuaG9iby5icm9rZXIuR3Vlc3RSZXNvbHV0aW9uSW5wdXQSKgoHY29uc2VudBgHIAEoCzIZLmhvYm8uYnJva2VyLk9mZmVyQ29uc2VudEIVChNfc3BlbmRfZXN0aW1hdGVfdXNkIosBCgxPZmZlckNvbnNlbnQSFAoMb2ZmZXJfZGlnZXN0GAEgASgJEhcKD3RvcG9sb2d5X2RpZ2VzdBgCIAEoCRIZChFyZXNvbHV0aW9uX2RpZ2VzdBgDIAEoCRIWCg5jYXRhbG9nX2RpZ2VzdBgEIAEoCRIZChFhY2NlcHRhbmNlX2RpZ2VzdBgFIAEoCSLKAQoUR3Vlc3RSZXNvbHV0aW9uSW5wdXQSEQoJcmVjaXBlX2lkGAEgASgJEhcKD3RvcG9sb2d5X2RpZ2VzdBgCIAEoCRIUCgxvZmZlcl9kaWdlc3QYAyABKAkSFgoOY29uc2VudF9kaWdlc3QYBCABKAkSFwoPYm9vdHN0cmFwX2NsYXNzGAUgASgJEiQKHHNwb25zb3JfY29zdF9jYXBfbWlub3JfdW5pdHMYBiABKAMSGQoRbWF4X2NsYWltX2FjdGlvbnMYByABKA0irwEKEVBsYWNlbWVudERlY2lzaW9uEhMKC3Jlc291cmNlX2lkGAEgASgJEhMKC3Byb3ZpZGVyX2lkGAIgASgJEhUKDWRlZmluaXRpb25faWQYAyABKAkSDgoGcmVnaW9uGAQgASgJEgsKA3NrdRgFIAEoCRIMCgR1bml0GAYgASgJEhYKDm1hcmdpbmFsX3ByaWNlGAcgASgJEhYKDnByaWNpbmdfc3RhdHVzGAggASgJIu4DChFSZXNvbHV0aW9uUmVjZWlwdBIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoCRISCgpyZXF1ZXN0X2lkGAIgASgJEhEKCWJyb2tlcl9pZBgDIAEoCRIUCgxjYXRhbG9nX2hhc2gYBCABKAkSEwoLcG9saWN5X2hhc2gYBSABKAkSGwoTcGxhY2VtZW50X3BvbGljeV9pZBgGIAEoCRIyCgpwbGFjZW1lbnRzGAcgAygLMh4uaG9iby5icm9rZXIuUGxhY2VtZW50RGVjaXNpb24SEgoKc3RhdGlvbl9pZBgIIAEoCRIRCglyYWlsX2hhc2gYCSABKAkSMwoFZ3Vlc3QYCiABKAsyJC5ob2JvLmJyb2tlci5HdWVzdFJlc29sdXRpb25FdmlkZW5jZRIXCgpxdW90ZV9oYXNoGAsgASgJSACIAQESIwoWcHJpY2luZ19iaW5kaW5nX2RpZ2VzdBgMIAEoCUgBiAEBEhsKDmF1dGhvcml6ZWRfdXNkGA0gASgBSAKIAQESKgoHY29uc2VudBgOIAEoCzIZLmhvYm8uYnJva2VyLk9mZmVyQ29uc2VudEINCgtfcXVvdGVfaGFzaEIZChdfcHJpY2luZ19iaW5kaW5nX2RpZ2VzdEIRCg9fYXV0aG9yaXplZF91c2QimAQKF0d1ZXN0UmVzb2x1dGlvbkV2aWRlbmNlEhEKCXJlY2lwZV9pZBgBIAEoCRIXCg90b3BvbG9neV9kaWdlc3QYAiABKAkSFAoMb2ZmZXJfZGlnZXN0GAMgASgJEhYKDmNvbnNlbnRfZGlnZXN0GAQgASgJEhYKDmd1ZXN0X2xlYXNlX2lkGAUgASgJEhgKEGxlYXNlX2V4cGlyZXNfYXQYBiABKAkSFwoPY2xhaW1fYnVuZGxlX2lkGAcgASgJEhcKD2NsYWltX2F0b21pY2l0eRgIIAEoCRIaChJjbGFpbV9hY3Rpb25fY291bnQYCSABKA0SHwoXZWFybGllc3RfY2xhaW1fZGVhZGxpbmUYCiABKAkSNwoKcGxhY2VtZW50cxgLIAMoCzIjLmhvYm8uYnJva2VyLkd1ZXN0UGxhY2VtZW50RXZpZGVuY2USGwoTdHJ1c3RfZXZpZGVuY2VfcmVmcxgMIAMoCRIYChBjb25mb3JtYW5jZV9yZWZzGA0gAygJEhoKEnNvdXJjZV9kaXNjbG9zdXJlcxgOIAMoCRIaChJjcmVkZW50aWFsX2N1c3RvZHkYDyADKAkSHAoUd2lkZW5pbmdfZGlzY2xvc3VyZXMYECADKAkSJAocc3BvbnNvcl9jb3N0X2NhcF9taW5vcl91bml0cxgRIAEoAxIWCg5jbGVhbnVwX3BvbGljeRgSIAEoCSKdAgoWR3Vlc3RQbGFjZW1lbnRFdmlkZW5jZRITCgtyZXNvdXJjZV9pZBgBIAEoCRIVCg1kZWZpbml0aW9uX2lkGAIgASgJEhMKC3JlYWxpemF0aW9uGAMgASgJEhUKDXJ1bnRpbWVfbW9kZWwYBCABKAkSHwoXY2FwYWJpbGl0eV9wcm9maWxlX3JlZnMYBSADKAkSHAoUYmluZGluZ19wcm9maWxlX3JlZnMYBiADKAkSGAoQY29ubmVjdGl2aXR5X3JlZhgHIAEoCRIXCg9ib290c3RyYXBfY2xhc3MYCCABKAkSEgoKY2xhaW1fbW9kZRgJIAEoCRIlCh1jcmVhdG9yX2F1dGhvcml0eV9hZnRlcl9jbGFpbRgKIAEoCSI/Cg9SZWplY3Rpb25SZWFzb24SDQoFcGxhbmUYASABKAkSDAoEY29kZRgCIAEoCRIPCgdtZXNzYWdlGAMgASgJIr8BChNSZXNvbHV0aW9uUmVqZWN0aW9uEhYKDnNjaGVtYV92ZXJzaW9uGAEgASgJEhIKCnJlcXVlc3RfaWQYAiABKAkSEQoJYnJva2VyX2lkGAMgASgJEhMKC3BvbGljeV9oYXNoGAQgASgJEi0KB3JlYXNvbnMYBSADKAsyHC5ob2JvLmJyb2tlci5SZWplY3Rpb25SZWFzb24SEgoKc3RhdGlvbl9pZBgGIAEoCRIRCglyYWlsX2hhc2gYByABKAkihAEKEUJyb2tlckVudmlyb25tZW50EhYKDmVudmlyb25tZW50X2lkGAEgASgJEhoKEmFwcHJvdmVkX3Byb3ZpZGVycxgCIAMoCRIUCgxjYXRhbG9nX2hhc2gYAyABKAkSEAoIYXBwcm92ZWQYBCABKAgSEwoLYXBwcm92ZWRfYnkYBSABKAkiawoTUmVzb2x1dGlvblNpZ25hdHVyZRIRCglhbGdvcml0aG0YASABKAkSFgoOcHVibGljX2tleV9wZW0YAiABKAkSEQoJc2lnbmF0dXJlGAMgASgJEhYKDnBheWxvYWRfZGlnZXN0GAQgASgJIkoKDlNjYWxlRGlyZWN0aXZlEhMKC3Jlc291cmNlX2lkGAEgASgJEhEKCWRpcmVjdGlvbhgCIAEoCRIQCghyZXBsaWNhcxgDIAEoDWIGcHJvdG8z");
 
 /**
  * One placement policy maintained by the broker for one topology scope kind.
@@ -385,6 +385,11 @@ export type BrokerRequest = Message<"hobo.broker.BrokerRequest"> & {
    * @generated from field: hobo.broker.GuestResolutionInput guest = 6;
    */
   guest?: GuestResolutionInput | undefined;
+
+  /**
+   * @generated from field: hobo.broker.OfferConsent consent = 7;
+   */
+  consent?: OfferConsent | undefined;
 };
 
 /**
@@ -393,6 +398,43 @@ export type BrokerRequest = Message<"hobo.broker.BrokerRequest"> & {
  */
 export const BrokerRequestSchema: GenMessage<BrokerRequest> = /*@__PURE__*/
   messageDesc(file_broker, 8);
+
+/**
+ * @generated from message hobo.broker.OfferConsent
+ */
+export type OfferConsent = Message<"hobo.broker.OfferConsent"> & {
+  /**
+   * @generated from field: string offer_digest = 1;
+   */
+  offerDigest: string;
+
+  /**
+   * @generated from field: string topology_digest = 2;
+   */
+  topologyDigest: string;
+
+  /**
+   * @generated from field: string resolution_digest = 3;
+   */
+  resolutionDigest: string;
+
+  /**
+   * @generated from field: string catalog_digest = 4;
+   */
+  catalogDigest: string;
+
+  /**
+   * @generated from field: string acceptance_digest = 5;
+   */
+  acceptanceDigest: string;
+};
+
+/**
+ * Describes the message hobo.broker.OfferConsent.
+ * Use `create(OfferConsentSchema)` to create a new message.
+ */
+export const OfferConsentSchema: GenMessage<OfferConsent> = /*@__PURE__*/
+  messageDesc(file_broker, 9);
 
 /**
  * What an anonymous or pre-claim caller brings to resolution. Everything here
@@ -450,7 +492,7 @@ export type GuestResolutionInput = Message<"hobo.broker.GuestResolutionInput"> &
  * Use `create(GuestResolutionInputSchema)` to create a new message.
  */
 export const GuestResolutionInputSchema: GenMessage<GuestResolutionInput> = /*@__PURE__*/
-  messageDesc(file_broker, 9);
+  messageDesc(file_broker, 10);
 
 /**
  * One per-resource placement the broker decided.
@@ -504,7 +546,7 @@ export type PlacementDecision = Message<"hobo.broker.PlacementDecision"> & {
  * Use `create(PlacementDecisionSchema)` to create a new message.
  */
 export const PlacementDecisionSchema: GenMessage<PlacementDecision> = /*@__PURE__*/
-  messageDesc(file_broker, 10);
+  messageDesc(file_broker, 11);
 
 /**
  * The receipt for an accepted resolution: content-addressed against the
@@ -581,6 +623,11 @@ export type ResolutionReceipt = Message<"hobo.broker.ResolutionReceipt"> & {
    * @generated from field: optional double authorized_usd = 13;
    */
   authorizedUsd?: number | undefined;
+
+  /**
+   * @generated from field: hobo.broker.OfferConsent consent = 14;
+   */
+  consent?: OfferConsent | undefined;
 };
 
 /**
@@ -588,7 +635,7 @@ export type ResolutionReceipt = Message<"hobo.broker.ResolutionReceipt"> & {
  * Use `create(ResolutionReceiptSchema)` to create a new message.
  */
 export const ResolutionReceiptSchema: GenMessage<ResolutionReceipt> = /*@__PURE__*/
-  messageDesc(file_broker, 11);
+  messageDesc(file_broker, 12);
 
 /**
  * The claim-relevant facts a receipt must pin so a deployment's ownership
@@ -700,7 +747,7 @@ export type GuestResolutionEvidence = Message<"hobo.broker.GuestResolutionEviden
  * Use `create(GuestResolutionEvidenceSchema)` to create a new message.
  */
 export const GuestResolutionEvidenceSchema: GenMessage<GuestResolutionEvidence> = /*@__PURE__*/
-  messageDesc(file_broker, 12);
+  messageDesc(file_broker, 13);
 
 /**
  * Per-placement realization facts, so a receipt distinguishes a
@@ -767,7 +814,7 @@ export type GuestPlacementEvidence = Message<"hobo.broker.GuestPlacementEvidence
  * Use `create(GuestPlacementEvidenceSchema)` to create a new message.
  */
 export const GuestPlacementEvidenceSchema: GenMessage<GuestPlacementEvidence> = /*@__PURE__*/
-  messageDesc(file_broker, 13);
+  messageDesc(file_broker, 14);
 
 /**
  * One machine-readable reason a resolution was rejected, named by the
@@ -799,7 +846,7 @@ export type RejectionReason = Message<"hobo.broker.RejectionReason"> & {
  * Use `create(RejectionReasonSchema)` to create a new message.
  */
 export const RejectionReasonSchema: GenMessage<RejectionReason> = /*@__PURE__*/
-  messageDesc(file_broker, 14);
+  messageDesc(file_broker, 15);
 
 /**
  * The structured rejection for a refused resolution.
@@ -848,7 +895,7 @@ export type ResolutionRejection = Message<"hobo.broker.ResolutionRejection"> & {
  * Use `create(ResolutionRejectionSchema)` to create a new message.
  */
 export const ResolutionRejectionSchema: GenMessage<ResolutionRejection> = /*@__PURE__*/
-  messageDesc(file_broker, 15);
+  messageDesc(file_broker, 16);
 
 /**
  * Approved broker input state a resolution validates against: which providers
@@ -889,7 +936,7 @@ export type BrokerEnvironment = Message<"hobo.broker.BrokerEnvironment"> & {
  * Use `create(BrokerEnvironmentSchema)` to create a new message.
  */
 export const BrokerEnvironmentSchema: GenMessage<BrokerEnvironment> = /*@__PURE__*/
-  messageDesc(file_broker, 16);
+  messageDesc(file_broker, 17);
 
 /**
  * Detached Ed25519 signature over a receipt/rejection's canonical JSON form,
@@ -924,7 +971,7 @@ export type ResolutionSignature = Message<"hobo.broker.ResolutionSignature"> & {
  * Use `create(ResolutionSignatureSchema)` to create a new message.
  */
 export const ResolutionSignatureSchema: GenMessage<ResolutionSignature> = /*@__PURE__*/
-  messageDesc(file_broker, 17);
+  messageDesc(file_broker, 18);
 
 /**
  * A spin-up/spin-down directive for an already-placed resource.
@@ -955,5 +1002,5 @@ export type ScaleDirective = Message<"hobo.broker.ScaleDirective"> & {
  * Use `create(ScaleDirectiveSchema)` to create a new message.
  */
 export const ScaleDirectiveSchema: GenMessage<ScaleDirective> = /*@__PURE__*/
-  messageDesc(file_broker, 18);
+  messageDesc(file_broker, 19);
 

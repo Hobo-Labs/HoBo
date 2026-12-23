@@ -18,7 +18,10 @@ import { findStandardRecipe } from "./catalog.js";
 import {
 	CATALOG_DIGEST,
 	compileInputFor,
+	ISSUER,
 	NOW,
+	OWNER,
+	OWNER_SIGNER,
 	PROFILE_REGISTRY_DIGEST,
 	policyWith,
 	requestForRecipe,
@@ -43,6 +46,7 @@ type Interaction = {
 			readonly policy?: string;
 			readonly requestedRealtime?: string;
 			readonly catalogDigest?: string;
+			readonly acceptedBy?: string;
 		};
 	};
 	readonly response: { readonly status: number; readonly body: Json };
@@ -218,15 +222,18 @@ function respond(interaction: Interaction): PactResponse {
 	if (path === "/offers/accept/verify") {
 		const acceptance = acceptOffer({
 			offer,
-			subjectRef: "guest/anonymous-1",
+			subjectRef: body.acceptedBy ?? "guest/anonymous-1",
 			acceptedAtMs: NOW + 1000,
 			consents: [...offer.requiredConsents],
+			signer: OWNER_SIGNER,
 		});
 		const verification = verifyAcceptance({
 			acceptance,
 			offer,
 			catalogDigest: body.catalogDigest ?? offer.catalogDigest,
 			nowMs: NOW + 1000,
+			issuer: ISSUER,
+			owner: { ...OWNER, subjectRef: "guest/anonymous-1" },
 		});
 		return {
 			status: verification.valid ? 200 : 409,

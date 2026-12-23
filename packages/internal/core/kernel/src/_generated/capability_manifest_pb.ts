@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file capability_manifest.proto.
  */
 export const file_capability_manifest: GenFile = /*@__PURE__*/
-  fileDesc("ChljYXBhYmlsaXR5X21hbmlmZXN0LnByb3RvEglob2JvLmNvcmUikAEKDU1hbmlmZXN0SW5kZXgSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSDgoGaXNzdWVyGAIgASgJEhcKD21hbmlmZXN0X2RpZ2VzdBgDIAEoCRIvCglzaWduYXR1cmUYBCABKAsyHC5ob2JvLmNvcmUuTWFuaWZlc3RTaWduYXR1cmUSDQoFZmlsZXMYBSADKAkiQAoRTWFuaWZlc3RTaWduYXR1cmUSCwoDYWxnGAEgASgJEg4KBmtleV9pZBgCIAEoCRIOCgZkaWdlc3QYAyABKAkiQAoOQ2FwYWJpbGl0eVBvcnQSDAoEcG9ydBgBIAEoCRINCgVraW5kcxgCIAMoCRIRCglzdGFiaWxpdHkYAyABKAkiagoQQ2FwYWJpbGl0aWVzRmlsZRIoCgVwb3J0cxgBIAMoCzIZLmhvYm8uY29yZS5DYXBhYmlsaXR5UG9ydBIPCgdyZWdpb25zGAIgAygJEhsKE2VxdWl2YWxlbmNlX2NsYXNzZXMYAyADKAkisQEKCEF1dGhGaWxlEg4KBmlzc3VlchgBIAEoCRIiCgVmbG93cxgCIAMoCzITLmhvYm8uY29yZS5BdXRoRmxvdxITCgtzY29wZV9tb2RlbBgDIAEoCRIbChNyZXNvdXJjZV9pbmRpY2F0b3JzGAQgAygJEhoKEnRva2VuX2xpZmV0aW1lX3NlYxgFIAEoBRIjCgVhdWRpdBgGIAEoCzIULmhvYm8uY29yZS5BdXRoQXVkaXQiGAoIQXV0aEZsb3cSDAoEdHlwZRgBIAEoCSIbCglBdXRoQXVkaXQSDgoGZXZlbnRzGAEgAygJIhwKCENvc3RGaWxlEhAKCGN1cnJlbmN5GAEgASgJIrwBChhDYXBhYmlsaXR5TWFuaWZlc3RCdW5kbGUSJwoFaW5kZXgYASABKAsyGC5ob2JvLmNvcmUuTWFuaWZlc3RJbmRleBIxCgxjYXBhYmlsaXRpZXMYAiABKAsyGy5ob2JvLmNvcmUuQ2FwYWJpbGl0aWVzRmlsZRIhCgRhdXRoGAMgASgLMhMuaG9iby5jb3JlLkF1dGhGaWxlEiEKBGNvc3QYBCABKAsyEy5ob2JvLmNvcmUuQ29zdEZpbGViBnByb3RvMw");
+  fileDesc("ChljYXBhYmlsaXR5X21hbmlmZXN0LnByb3RvEglob2JvLmNvcmUikAEKDU1hbmlmZXN0SW5kZXgSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSDgoGaXNzdWVyGAIgASgJEhcKD21hbmlmZXN0X2RpZ2VzdBgDIAEoCRIvCglzaWduYXR1cmUYBCABKAsyHC5ob2JvLmNvcmUuTWFuaWZlc3RTaWduYXR1cmUSDQoFZmlsZXMYBSADKAkiQAoRTWFuaWZlc3RTaWduYXR1cmUSCwoDYWxnGAEgASgJEg4KBmtleV9pZBgCIAEoCRIOCgZkaWdlc3QYAyABKAkiQAoOQ2FwYWJpbGl0eVBvcnQSDAoEcG9ydBgBIAEoCRINCgVraW5kcxgCIAMoCRIRCglzdGFiaWxpdHkYAyABKAkiogEKEENhcGFiaWxpdGllc0ZpbGUSKAoFcG9ydHMYASADKAsyGS5ob2JvLmNvcmUuQ2FwYWJpbGl0eVBvcnQSDwoHcmVnaW9ucxgCIAMoCRIbChNlcXVpdmFsZW5jZV9jbGFzc2VzGAMgAygJEiwKBXRlcm1zGAQgASgLMhguaG9iby5jb3JlLlByb3ZpZGVyVGVybXNIAIgBAUIICgZfdGVybXMiMQoNUHJvdmlkZXJUZXJtcxILCgN1cmwYASABKAkSEwoLcmV2aWV3ZWRfb24YAiABKAkisQEKCEF1dGhGaWxlEg4KBmlzc3VlchgBIAEoCRIiCgVmbG93cxgCIAMoCzITLmhvYm8uY29yZS5BdXRoRmxvdxITCgtzY29wZV9tb2RlbBgDIAEoCRIbChNyZXNvdXJjZV9pbmRpY2F0b3JzGAQgAygJEhoKEnRva2VuX2xpZmV0aW1lX3NlYxgFIAEoBRIjCgVhdWRpdBgGIAEoCzIULmhvYm8uY29yZS5BdXRoQXVkaXQiGAoIQXV0aEZsb3cSDAoEdHlwZRgBIAEoCSIbCglBdXRoQXVkaXQSDgoGZXZlbnRzGAEgAygJIhwKCENvc3RGaWxlEhAKCGN1cnJlbmN5GAEgASgJIrwBChhDYXBhYmlsaXR5TWFuaWZlc3RCdW5kbGUSJwoFaW5kZXgYASABKAsyGC5ob2JvLmNvcmUuTWFuaWZlc3RJbmRleBIxCgxjYXBhYmlsaXRpZXMYAiABKAsyGy5ob2JvLmNvcmUuQ2FwYWJpbGl0aWVzRmlsZRIhCgRhdXRoGAMgASgLMhMuaG9iby5jb3JlLkF1dGhGaWxlEiEKBGNvc3QYBCABKAsyEy5ob2JvLmNvcmUuQ29zdEZpbGViBnByb3RvMw");
 
 /**
  * @generated from message hobo.core.ManifestIndex
@@ -121,6 +121,11 @@ export type CapabilitiesFile = Message<"hobo.core.CapabilitiesFile"> & {
    * @generated from field: repeated string equivalence_classes = 3;
    */
   equivalenceClasses: string[];
+
+  /**
+   * @generated from field: optional hobo.core.ProviderTerms terms = 4;
+   */
+  terms?: ProviderTerms | undefined;
 };
 
 /**
@@ -129,6 +134,28 @@ export type CapabilitiesFile = Message<"hobo.core.CapabilitiesFile"> & {
  */
 export const CapabilitiesFileSchema: GenMessage<CapabilitiesFile> = /*@__PURE__*/
   messageDesc(file_capability_manifest, 3);
+
+/**
+ * @generated from message hobo.core.ProviderTerms
+ */
+export type ProviderTerms = Message<"hobo.core.ProviderTerms"> & {
+  /**
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * @generated from field: string reviewed_on = 2;
+   */
+  reviewedOn: string;
+};
+
+/**
+ * Describes the message hobo.core.ProviderTerms.
+ * Use `create(ProviderTermsSchema)` to create a new message.
+ */
+export const ProviderTermsSchema: GenMessage<ProviderTerms> = /*@__PURE__*/
+  messageDesc(file_capability_manifest, 4);
 
 /**
  * @generated from message hobo.core.AuthFile
@@ -170,7 +197,7 @@ export type AuthFile = Message<"hobo.core.AuthFile"> & {
  * Use `create(AuthFileSchema)` to create a new message.
  */
 export const AuthFileSchema: GenMessage<AuthFile> = /*@__PURE__*/
-  messageDesc(file_capability_manifest, 4);
+  messageDesc(file_capability_manifest, 5);
 
 /**
  * @generated from message hobo.core.AuthFlow
@@ -187,7 +214,7 @@ export type AuthFlow = Message<"hobo.core.AuthFlow"> & {
  * Use `create(AuthFlowSchema)` to create a new message.
  */
 export const AuthFlowSchema: GenMessage<AuthFlow> = /*@__PURE__*/
-  messageDesc(file_capability_manifest, 5);
+  messageDesc(file_capability_manifest, 6);
 
 /**
  * @generated from message hobo.core.AuthAudit
@@ -204,7 +231,7 @@ export type AuthAudit = Message<"hobo.core.AuthAudit"> & {
  * Use `create(AuthAuditSchema)` to create a new message.
  */
 export const AuthAuditSchema: GenMessage<AuthAudit> = /*@__PURE__*/
-  messageDesc(file_capability_manifest, 6);
+  messageDesc(file_capability_manifest, 7);
 
 /**
  * @generated from message hobo.core.CostFile
@@ -221,7 +248,7 @@ export type CostFile = Message<"hobo.core.CostFile"> & {
  * Use `create(CostFileSchema)` to create a new message.
  */
 export const CostFileSchema: GenMessage<CostFile> = /*@__PURE__*/
-  messageDesc(file_capability_manifest, 7);
+  messageDesc(file_capability_manifest, 8);
 
 /**
  * @generated from message hobo.core.CapabilityManifestBundle
@@ -253,5 +280,5 @@ export type CapabilityManifestBundle = Message<"hobo.core.CapabilityManifestBund
  * Use `create(CapabilityManifestBundleSchema)` to create a new message.
  */
 export const CapabilityManifestBundleSchema: GenMessage<CapabilityManifestBundle> = /*@__PURE__*/
-  messageDesc(file_capability_manifest, 8);
+  messageDesc(file_capability_manifest, 9);
 

@@ -3,7 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import "@hobo/data-node-sqlite/install";
-import { createVirtualClock, createWallClock } from "./agent-load/clock.js";
+import {
+	createVirtualClock,
+	createWallClock,
+} from "../../../../../test/setup/load/clock.js";
+import { loadStages } from "../../../../../test/setup/load/stages.js";
 import { simulateAgentLoad } from "./agent-load/simulation.js";
 import type { LoadPlan } from "./agent-load/workload.js";
 
@@ -103,12 +107,12 @@ if (values.saturation) {
 		...shared,
 		peakPerSecond: positive("peak"),
 		faults: true,
-		stages: [
-			{ name: "peak", seconds: positive("peak-seconds"), factor: 1 },
-			{ name: "burst", seconds: positive("burst-seconds"), factor: 2 },
-			{ name: "soak", seconds: positive("soak-seconds"), factor: 1 },
-			{ name: "recovery", seconds: positive("recovery-seconds"), factor: 0.5 },
-		],
+		stages: loadStages({
+			peak: positive("peak-seconds"),
+			burst: positive("burst-seconds"),
+			soak: positive("soak-seconds"),
+			recovery: positive("recovery-seconds"),
+		}),
 	});
 	console.log(JSON.stringify({ clock: values.clock, ...report }, null, "\t"));
 }

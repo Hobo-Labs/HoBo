@@ -14,9 +14,14 @@
 				"body": {
 					"schemaVersion": "hobo.broker/v1",
 					"requestId": "req-checkout-1",
-					"scope": { "bindleId": "bindle:checkout" },
+					"scope": {
+						"bindleId": "bindle:checkout"
+					},
 					"requirements": [
-						{ "resourceId": "api", "port": "hobo:http-service" }
+						{
+							"resourceId": "api",
+							"port": "hobo:http-service"
+						}
 					],
 					"spendEstimateUsd": 5
 				}
@@ -29,13 +34,22 @@
 						"schemaVersion": "hobo.broker/v1",
 						"requestId": "req-checkout-1",
 						"placements": [
-							{ "resourceId": "api", "providerId": "@hobo/provider-cheap" }
+							{
+								"resourceId": "api",
+								"providerId": "@hobo/provider-cheap"
+							}
 						]
 					},
 					"events": [
-						{ "type": "broker.Requested" },
-						{ "type": "policy.Decided" },
-						{ "type": "broker.Resolved" }
+						{
+							"type": "broker.Requested"
+						},
+						{
+							"type": "policy.Decided"
+						},
+						{
+							"type": "broker.Resolved"
+						}
 					]
 				}
 			}
@@ -48,9 +62,15 @@
 				"body": {
 					"schemaVersion": "hobo.broker/v1",
 					"requestId": "req-checkout-2",
-					"scope": { "bindleId": "bindle:checkout", "junctionId": "junction:global" },
+					"scope": {
+						"bindleId": "bindle:checkout",
+						"junctionId": "junction:global"
+					},
 					"requirements": [
-						{ "resourceId": "api", "port": "hobo:http-service" }
+						{
+							"resourceId": "api",
+							"port": "hobo:http-service"
+						}
 					],
 					"spendEstimateUsd": 5
 				}
@@ -63,12 +83,19 @@
 						"schemaVersion": "hobo.broker/v1",
 						"requestId": "req-checkout-2",
 						"reasons": [
-							{ "plane": "policy", "code": "explicit-camp-required" }
+							{
+								"plane": "policy",
+								"code": "explicit-camp-required"
+							}
 						]
 					},
 					"events": [
-						{ "type": "broker.Requested" },
-						{ "type": "broker.Rejected" }
+						{
+							"type": "broker.Requested"
+						},
+						{
+							"type": "broker.Rejected"
+						}
 					]
 				}
 			}
@@ -81,9 +108,14 @@
 				"body": {
 					"schemaVersion": "hobo.broker/v1",
 					"requestId": "req-checkout-3",
-					"scope": { "bindleId": "bindle:checkout" },
+					"scope": {
+						"bindleId": "bindle:checkout"
+					},
 					"requirements": [
-						{ "resourceId": "api", "port": "hobo:http-service" }
+						{
+							"resourceId": "api",
+							"port": "hobo:http-service"
+						}
 					],
 					"spendEstimateUsd": 500
 				}
@@ -96,12 +128,81 @@
 						"schemaVersion": "hobo.broker/v1",
 						"requestId": "req-checkout-3",
 						"reasons": [
-							{ "plane": "billing", "code": "spend-cap-exceeded" }
+							{
+								"plane": "billing",
+								"code": "spend-cap-exceeded"
+							}
 						]
 					},
 					"events": [
-						{ "type": "broker.Requested" },
-						{ "type": "broker.Rejected" }
+						{
+							"type": "broker.Requested"
+						},
+						{
+							"type": "broker.Rejected"
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "A request that carries accepted offer digests is resolved with the same digests on its receipt",
+			"request": {
+				"method": "POST",
+				"path": "/broker/resolve",
+				"body": {
+					"schemaVersion": "hobo.broker/v1",
+					"requestId": "req-checkout-consent",
+					"scope": {
+						"bindleId": "bindle:checkout"
+					},
+					"requirements": [
+						{
+							"resourceId": "api",
+							"port": "hobo:http-service"
+						}
+					],
+					"spendEstimateUsd": 5,
+					"consent": {
+						"offerDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"topologyDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"resolutionDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+						"catalogDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+						"acceptanceDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"outcome": "resolved",
+					"receipt": {
+						"schemaVersion": "hobo.broker/v1",
+						"requestId": "req-checkout-consent",
+						"placements": [
+							{
+								"resourceId": "api",
+								"providerId": "@hobo/provider-cheap"
+							}
+						],
+						"consent": {
+							"offerDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+							"topologyDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+							"resolutionDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+							"catalogDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+							"acceptanceDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+						}
+					},
+					"events": [
+						{
+							"type": "broker.Requested"
+						},
+						{
+							"type": "policy.Decided"
+						},
+						{
+							"type": "broker.Resolved"
+						}
 					]
 				}
 			}

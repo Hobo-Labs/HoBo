@@ -39,4 +39,8 @@ package vercel
 	job:     #HostedLeaseStepJob
 }
 
-#Queue: #HostedQueueRepair | #HostedQueueDelivery | #HostedLeaseStep
+#HostedStrandedSweep: {
+	kind!: "stranded-sweep"
+}
+
+#Queue: #HostedQueueRepair | #HostedQueueDelivery | #HostedLeaseStep | #HostedStrandedSweep

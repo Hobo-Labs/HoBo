@@ -113,6 +113,39 @@
       "response": {
         "status": 204
       }
+    },
+    {
+      "description": "hand over a sweep for stranded workflow runs",
+      "request": {
+        "method": "POST",
+        "path": "/ci/internal/queue-wakeup",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "kind": "stranded-sweep"
+        }
+      },
+      "response": {
+        "status": 204
+      }
+    },
+    {
+      "description": "a stranded-run sweep that failed is acknowledged and dropped",
+      "providerState": "processing fails",
+      "request": {
+        "method": "POST",
+        "path": "/ci/internal/queue-wakeup",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "kind": "stranded-sweep"
+        }
+      },
+      "response": {
+        "status": 204
+      }
     }
   ],
   "metadata": {

@@ -7,6 +7,8 @@ import {
 	createGithubAppTransport,
 	type GithubTransport,
 } from "../src/github.js";
+import { withGithubReadCache } from "../src/github-read-cache.js";
+import { createRelayTrace, traceGithubTransport } from "../src/relay-trace.js";
 
 const Interaction = z.object({
 	description: z.string(),
@@ -215,6 +217,33 @@ describe("hand-authored GitHub App REST consumer contract", () => {
 		);
 		expect(write.status).toBe(204);
 		expect(api.calls()).toBe(4);
+	});
+
+	it("cancels a write during the token exchange without cancelling the shared token", async () => {
+		const api = contractTransport(exchange);
+		const trace = createRelayTrace({ sink: async () => {}, resource: {} });
+		const github = traceGithubTransport(
+			withGithubReadCache(api.transport),
+			trace,
+		);
+		const caller = new AbortController();
+		try {
+			const write = github.request(
+				fixtures.installationId,
+				dispatch.request.path,
+				"POST",
+				JSON.stringify(dispatch.request.body),
+				undefined,
+				caller.signal,
+			);
+			const shared = api.transport.installationToken(fixtures.installationId);
+			caller.abort();
+			await expect(write).rejects.toMatchObject({ name: "AbortError" });
+			await expect(shared).resolves.toBe("ghs_consumer_fixture_only");
+			expect(api.calls()).toBe(1);
+		} finally {
+			await trace.close();
+		}
 	});
 
 	it("stops before the API operation when App authentication fails", async () => {

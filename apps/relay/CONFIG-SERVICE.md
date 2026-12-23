@@ -502,7 +502,7 @@ is checked before the deploy deadline, and a failed check re-promotes the
 previous production deployment unless a concurrent promotion has moved
 production. No workflow runs it: only an owner store
 session holds the Vercel token. When `--provision` is requested, the cache step
-runs the Vercel CLI (pinned `vercel@65.2.0`) with the
+runs the Vercel CLI (pinned in `tools/vercel-cli/package.json`) with the
 deploy token in its environment: it lists the project's `upstash` resources,
 and, when `hobo-ci-cache` is missing, connects the team's resource of that name
 for production or provisions one (`vercel integration add upstash/upstash-kv

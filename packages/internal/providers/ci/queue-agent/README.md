@@ -113,9 +113,12 @@ The provider packages are optional peer dependencies and are imported only
 when an engine names them. A `harness` engine runs a coding-agent runtime
 through the AI SDK harness agent with all of the runtime's built-in tools
 switched off and an empty in-memory sandbox, so it sees the conflict text
-and nothing else, like a model engine. The runtime must be installed on the
-host and signs in on its own (Claude Code with `ANTHROPIC_API_KEY`, for
-example); a harness entry takes no `credential`. `credential` is a reference, `owner://NAME`: an
+and nothing else, like a model engine. Of the installed adapters, only `pi`
+starts in that sandbox: `claude-code` and `opencode` need `pnpm` inside it,
+and `codex` refuses the read-only permission mode. For those, pass a
+`harnessRunner` as described under
+[Host-managed inference](#host-managed-inference). A runtime signs in on its
+own; a harness entry takes no `credential`. `credential` is a reference, `owner://NAME`: an
 entry in the owner's secret store, read through the host's owner store
 session. A key written into the file is rejected, by this package and by the
 relay's project-config parser. An entry the store does not hold stops startup.

@@ -5,6 +5,7 @@ import { createQueueHandoffHandler } from "../src/queue-forwarding.js";
 import {
 	createLeaseStepScheduler,
 	encodeRelayQueueMessage,
+	isRepairTick,
 	LEASE_STEP_LADDER_MINUTES,
 	leaseStepKind,
 	MAX_DELIVERY_BODY_BYTES,
@@ -216,7 +217,7 @@ describe("the queue handoff carries the stateless relay's messages", () => {
 			run,
 			codec: {
 				parse: parseRelayQueueMessage,
-				isRepairTick: (message) => message.kind === "repair",
+				isRepairTick,
 				maxBodyBytes: Math.ceil((MAX_DELIVERY_BODY_BYTES * 4) / 3) + 4096,
 			},
 		});
@@ -246,6 +247,7 @@ describe("the queue handoff carries the stateless relay's messages", () => {
 			(await failing(post({ source: "static", name: "hobo-ci-repair" })))
 				.status,
 		).toBe(204);
+		expect((await failing(post({ kind: "stranded-sweep" }))).status).toBe(204);
 		const seen: string[] = [];
 		const working = handler(async (message) => {
 			seen.push(message.kind);

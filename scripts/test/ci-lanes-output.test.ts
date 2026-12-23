@@ -10,7 +10,12 @@ describe("ci-lanes run output", () => {
 		const dir = mkdtempSync(join(tmpdir(), "lanes-out-"));
 		writeFileSync(
 			join(dir, "loud.json"),
-			JSON.stringify({ id: "loud", events: ["pull_request"], needs: {} }),
+			JSON.stringify({
+				id: "loud",
+				events: ["pull_request"],
+				verdict: "tree",
+				needs: {},
+			}),
 		);
 		writeFileSync(
 			join(dir, "loud.sh"),

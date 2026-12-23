@@ -3,6 +3,7 @@
   "name": "Live Valkey over RESP",
   "from": "scripts/ci/lanes/kv-live.sh",
   "events": ["pull_request"],
+  "verdict": "tree",
   "turbo": true,
   "seconds": 26,
   "needs": {

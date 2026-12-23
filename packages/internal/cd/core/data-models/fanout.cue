@@ -99,7 +99,7 @@ import "strings"
 	decision: node:     node
 }
 
-#SlotOutcome: "requested" | "bound" | "succeeded" | "failed" | "deferred" | "rolled-back" | "supersede-requested"
+#SlotOutcome: "requested" | "bound" | "succeeded" | "failed" | "deferred" | "rollback-requested" | "rolled-back" | "supersede-requested"
 
 #FanoutProgressedBody: {
 	// Empty only for the node-level supersede request.
@@ -113,7 +113,7 @@ import "strings"
 	if outcome != "supersede-requested" {
 		campId: #Id
 	}
-	if outcome == "bound" || outcome == "rolled-back" {
+	if outcome == "bound" || outcome == "rollback-requested" || outcome == "rolled-back" {
 		promotionId: #Id
 	}
 }

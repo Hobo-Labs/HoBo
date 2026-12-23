@@ -117,8 +117,19 @@ import (
 	bindle_requirements!: #BindleRequirements
 	resources?:           [...#YardResourceRequest]
 	camp?:                #CampPlacementInput
+	consent?:             #OfferConsent
 	request_digest:       string & =~"^sha256:[0-9a-f]{64}$"
 	yard: requested_shape: properties_json!: string
+}
+
+#OfferDigest: string & =~"^sha256:[0-9a-f]{64}$"
+
+#OfferConsent: {
+	offer_digest!:      #OfferDigest
+	topology_digest!:   #OfferDigest
+	resolution_digest!: #OfferDigest
+	catalog_digest!:    #OfferDigest
+	acceptance_digest!: #OfferDigest
 }
 
 #YardMicros: int & >=0 & <=9007199254740991
@@ -226,6 +237,7 @@ import (
 	funding_source!:      "budget" | "local-proof"
 	inventory_hash:       string & !=""
 	content_hash:         string & !=""
+	consent?:             #OfferConsent
 	(*{
 		cost_routing!:         "catalog"
 		budget_evaluation!:    "not-evaluated"

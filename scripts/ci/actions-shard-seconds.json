@@ -25,7 +25,6 @@
 	"test/relay-host-mcp.test.ts": 1,
 	"test/relay-mcp.test.ts": 3.9,
 	"test/relay.test.ts": 3.8,
-	"test/routing-slip-issuer.test.ts": 1.9,
 	"test/runner-protocol-client.test.ts": 4.5,
 	"test/self-update.test.ts": 2.5,
 	"test/service.test.ts": 1.6,
