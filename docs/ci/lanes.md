@@ -700,7 +700,7 @@ same permissions on another runner preserves the bundle digest.
 | Integration on a ready PR or merge group | Fabric plans affected workspace, CLI behavior, dependency, consumer, action pin, trust and secret checks. The aggregate reporter preserves the required contexts. A failed validation can trigger the recovery probe. | Developer bootstraps, CI parity, formal models, mutation sweeps and forced cold Pages builds run on request. |
 | Integrated main | Fabric checks the push, Actions lock verifies changed action pins, pricing and fleet integration check their affected paths. The dependency-image publisher maintains a CI input. | Pricing and provider emulator jobs ignore edits confined to proof models, checker drivers or the scorecard. Product source, CUE contracts and mixed diffs retain product validation. The live data tests follow the database test inputs, their dependency graph, and shared runner tools. |
 | Release candidate and stable | The HoBo train qualifies the daily revision or authorized release, inspects image layouts, publishes digests, attests and promotes. Pages checks WIT inputs and the site at rollout. Pricing packs, installs and verifies its tagged tarball. The ts-autocode release checks its npm contents. | Integrating a pinned ts-autocode dependency checks the consumer surface. Pricing packaging, live OCI and the full CLI pnpm-deploy rehearsal are available on demand. The release CLI bundles its SDK overlay. Integration exercises the tarball overlay and verifies a consumer import. |
-| Operations and evidence | CI health and fleet probes, queue recovery, PR supersession, the provider ledger, scheduled examples and nightly fuzzing follow their own triggers. | App credentials, hosting and Vercel evidence, fleet scorecards and runner acceptance have manual entries. Reusable lane and relay workflows run on their caller's event. |
+| Operations and evidence | CI health and fleet probes, queue recovery, PR supersession, the provider ledger, scheduled examples, nightly fuzzing and the nightly S0 stage gate follow their own triggers. | App credentials, hosting and Vercel evidence, fleet scorecards and runner acceptance have manual entries. Reusable lane and relay workflows run on their caller's event. |
 
 The Rivet topic claim's protobuf records strings. Its package-local CUE definition
 restricts topic kinds, digest syntax and actor identity. These checks apply at
@@ -840,6 +840,12 @@ so signal V1 reports them when they are red or have not passed lately.
 - `deep-tests` runs `test:deep` in every package that has it, in six shards of the sorted package list.
 - `state-machine-verification` runs `pnpm run test:domain-verification` in its first shard, after that shard's models, when every model is selected.
 
+[`stage-gate-s0.yml`](../../.github/workflows/stage-gate-s0.yml) runs the whole S0 gate of
+[`@hobo/stage-gate`](../../tools/stage-gate/README.md) every day at 05:23 UTC and on dispatch, from a clean checkout with
+no Turbo cache. It uploads the `StageGateRecord` whether the gate passes or fails and keeps it for 90 days. A package
+that does not build fails the run and still leaves a record, unless the gate itself cannot build. It is not a
+pull request lane: `artifact-trust` runs the gate's four component checks there, and the affected checks cover the rest.
+
 `agent:check` selects `lint:oracles` for a change to an oracle law or to a source the laws cover.
 
 `standards:check` refuses a root check command that no lane runs unless `LOCAL_ONLY_COMMANDS` in
@@ -923,3 +929,14 @@ entry in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_a
 - When npm does not answer after four tries, the lane fails.
 
 Run it with `node scripts/ci/dependency-advisories.mts --base=origin/main`.
+
+## Live Valkey
+
+The `kv-live` lane runs on pull requests that change `@hobo/data-kv`, `@hobo/data-upstash` or code their live
+suites import. It copies
+`valkey-server` out of a digest-pinned image and runs both packages' Redis-protocol suites against it. The
+workspace shards skip those suites, because their runners have no server.
+
+The lane took 26 seconds in its first run, image pull included. It fails when the image or the binary is missing,
+and when any of those tests is skipped. To run the same
+tests locally, put `valkey-server` or `redis-server` on `PATH`, or name one in `HOBO_VALKEY_SERVER_BIN`.
