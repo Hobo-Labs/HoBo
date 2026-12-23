@@ -30,11 +30,17 @@ result="$(git diff --name-only "$CI_BASE" HEAD \
     packages/internal/economics/broker/test/budget-postgres.test.ts \
     packages/internal/economics/broker/test/fenced-budget-settlement.test.ts \
     packages/internal/economics/broker/test/iac-postgres.test.ts \
+    packages/internal/economics/broker/test/tenant-quota-postgres.test.ts \
     packages/internal/ci/core/test/shared-budget.test.ts \
     packages/internal/ci/core/test/shared-budget-liability.test.ts \
+    packages/internal/data/eventstore-postgres/test/fleet.test.ts \
+    packages/internal/data/eventstore-postgres/test/tenant-keys.test.ts \
+    tools/control-plane-integration/test/tenant-lifecycle-live.test.ts \
+    tools/control-plane-integration/test/tenant-quota-live.test.ts \
     packages/internal/data/mongodb/test/live.test.ts \
     packages/internal/data/mongodb/test/cross-engine-live.test.ts \
-    packages/internal/core/trails/test/data-patterns-e2e.test.ts)"
+    packages/internal/core/trails/test/data-patterns-e2e.test.ts \
+    packages/internal/core/trails/test/upgrade-rollout-live.test.ts)"
 printf '%s\n' "$result"
 if grep -qx 'run=true' <<<"$result"; then exit 0; fi
 echo "the diff does not reach the live data-engine suites"

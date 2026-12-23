@@ -343,8 +343,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   preparation hook can finish without a second install. A group of
   workspace test shards installs the packages for its own shards. If any of
   those shards needs the complete lockfile, the group installs everything. The
-  data-live group installs its data, broker and CI core packages and their
-  dependencies: 95 of 232 projects on 2026-12-23. A full install there took
+  data-live group installs its data, broker, CI core, journal and tenant packages and their
+  dependencies: 95 of 232 projects on 2026-12-23, before the journal and tenant packages joined. A full install there took
   40–48 seconds; the 64-project pricing install took 20–26 seconds. The
   pr-affected group installs `@hobo/ci-dagger`, the affected packages and the
   packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs.
