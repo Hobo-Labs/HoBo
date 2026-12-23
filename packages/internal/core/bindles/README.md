@@ -121,7 +121,8 @@ resource.
 ## Parse, don't validate
 
 `bindle()` returns frozen `BindleManifest` derived types. Invalid dependency handles are
-unrepresentable past the builder seam.
+unrepresentable past the builder seam. `typecheck` checks the source, then the
+compile-time tests in `test/catalog-types.test-d.ts`.
 
 A service publishes its `ctx.bindings` surface as TypeScript in
 `typescript.ctxBindings`. Each alias is written through

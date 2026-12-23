@@ -370,19 +370,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   When only plugin validation,
   action-lock and secret scanning remain, dependency-layer misses install the plugin
   build's workspace closure. An unchanged merge-group tree alone does not select that
-  closure: other selected lanes still need their own dependencies. Hosted runners first try a dedicated pnpm store seeded
-  on main after lockfile changes, then fall back to the general store.
-  On an unmounted self-hosted worker, same-repository PRs and merge groups try a
-  compact pnpm store from main after a layer miss. It leaves out files over
-  256 KB, so pnpm downloads the packages that contain one. The key requires an exact
-  lockfile, OS and architecture match. Mounted layers must match both the
+  closure: other selected lanes still need their own dependencies. A runner
+  with no mounted store installs from the registry. Mounted layers must match both the
   checkout and the payload marker before replacing workspace links.
-  The fleet prewarm requests Linux through RelayRunner
-  on changes to the lockfile or seed implementation. Routing can still choose
-  another provider. Its self-hosted sparse checkout lists every module the
-  prewarm entry loads at runtime, including the kernel CUE validators behind
-  the workspace build's input schemas; `scripts/test/prewarm-runner-store.test.ts`
-  imports the entry from only those paths.
   Every job that checks out a sparse file list or cone is held to the files its
   `run:` steps execute: `scripts/checks/sparse-checkout-closure.mts` follows each
   invoked script's relative and `#hobo/...` imports (dynamic ones too, type-only
@@ -398,20 +388,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The `pr-gate-validation` lane runs it on every pull request and merge group,
   whatever changed; `scripts/test/sparse-checkout-closure.test.ts` holds its
   negative controls, including the imports that stopped the nightly releases of
-  2026-12-18 to 12-20. An unmounted worker copies complete packages up to 1 MiB
-  from an isolated fetch of the lockfile and its local patches. A repeat
-  manual dispatch on main exercises the saved store. A miss or restore failure
-  leaves the frozen install in place. Prewarm runs on main also request a
-  GitHub-hosted runner through RelayRunner. It publishes in the cache used by
-  hosted pricing and provider jobs, independently of the fleet worker.
-  The pnpm store action's prewarm mode checks the exact compact key on a
-  GitHub-hosted runner on main. A hit skips both the download and the fetch.
-  A miss stages complete packages from an isolated frozen fetch with scripts
-  disabled. This mode never reads or saves the full store.
-  Pricing suites and provider checks probe the dependency layer before downloading
-  a store. On unmounted GitHub-hosted and self-hosted workers they try the compact
-  seed first and keep the full store as a fallback when the seed is missing or
-  unreadable. Provider checks fall back to the pricing suite's Turbo archive on a Fabric miss.
+  2026-12-18 to 12-20.
+  Provider checks fall back to the pricing suite's Turbo archive on a Fabric miss.
   Install logs report actual pnpm reuse and downloads separately from layer matches.
   All verification installs bound fetch concurrency. Plugin-only installs use symlinked executables.
   It runs workspace preparation and resolves native binaries from the lockfile's platform
@@ -434,7 +412,6 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   build archive. A preferred archive match, including a prefix match from an earlier
   commit, avoids a second fallback download. Pricing saves a suite archive only
   after a successful run with new cache files identified by Turbo run summaries.
-  Same-repository hosted runs can restore main's pnpm store before installing dependencies.
   An unreadable base keeps the full fallback. The manual scripts-test lane checks
   the current Fabric workflow alongside the standalone workflows.
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
@@ -708,7 +685,7 @@ same permissions on another runner preserves the bundle digest.
 | Environment or decision | Automatic work | Separate cadence or manual work |
 | --- | --- | --- |
 | Integration on a ready PR or merge group | Fabric plans affected workspace, CLI behavior, dependency, consumer, action pin, trust and secret checks. The aggregate reporter preserves the required contexts. A failed validation can trigger the recovery probe. | Developer bootstraps, CI parity, formal models, mutation sweeps and forced cold Pages builds run on request. |
-| Integrated main | Fabric checks the push, Actions lock verifies changed action pins, pricing and fleet integration check their affected paths. The dependency-image publisher and store prewarm maintain CI inputs. | Pricing and provider emulator jobs ignore edits confined to proof models, checker drivers or the scorecard. Product source, CUE contracts and mixed diffs retain product validation. The live data tests follow the database test inputs, their dependency graph, and shared runner tools. |
+| Integrated main | Fabric checks the push, Actions lock verifies changed action pins, pricing and fleet integration check their affected paths. The dependency-image publisher maintains a CI input. | Pricing and provider emulator jobs ignore edits confined to proof models, checker drivers or the scorecard. Product source, CUE contracts and mixed diffs retain product validation. The live data tests follow the database test inputs, their dependency graph, and shared runner tools. |
 | Release candidate and stable | The HoBo train qualifies the daily revision or authorized release, inspects image layouts, publishes digests, attests and promotes. Pages checks WIT inputs and the site at rollout. Pricing packs, installs and verifies its tagged tarball. The ts-autocode release checks its npm contents. | Integrating a pinned ts-autocode dependency checks the consumer surface. Pricing packaging, live OCI and the full CLI pnpm-deploy rehearsal are available on demand. The release CLI bundles its SDK overlay. Integration exercises the tarball overlay and verifies a consumer import. |
 | Operations and evidence | CI health and fleet probes, queue recovery, PR supersession, the provider ledger, scheduled examples and nightly fuzzing follow their own triggers. | App credentials, hosting and Vercel evidence, fleet scorecards and runner acceptance have manual entries. Reusable lane and relay workflows run on their caller's event. |
 

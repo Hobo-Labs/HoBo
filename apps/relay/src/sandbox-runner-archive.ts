@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 
 // public-contract: bootstrap and its contract tests share the pinned runner version.
-export const SANDBOX_RUNNER_VERSION = "2.338.2";
+export const SANDBOX_RUNNER_VERSION = "2.339.1";
 // public-contract: both host and sandbox verify the same pinned release digest.
 export const SANDBOX_RUNNER_SHA256 =
-	"baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40";
+	"54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f";
 export const SANDBOX_RUNNER_MAX_BYTES = 256 * 1024 * 1024;
 // public-contract: archive verification tests pin the official release URL.
 export const SANDBOX_RUNNER_URL = `https://github.com/actions/runner/releases/download/v${SANDBOX_RUNNER_VERSION}/actions-runner-linux-x64-${SANDBOX_RUNNER_VERSION}.tar.gz`;

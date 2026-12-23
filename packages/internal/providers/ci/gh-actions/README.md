@@ -424,7 +424,7 @@ so an agent can read job state, be told when it
 changes, and act on it without polling the account API or setting itself a
 reminder. It is one module, `createRelayMcp` (`src/relay-mcp.ts`, tools and
 resources in `src/relay-mcp-server.ts`, views in `src/relay-mcp-views.ts`),
-built on the official `@modelcontextprotocol/sdk` (`McpServer` over
+built on the official `@modelcontextprotocol/sdk` 1.32 (`McpServer` over
 `WebStandardStreamableHTTPServerTransport`) and mounted by every HTTP host
 through `HostedRelayApplication.mcp`. A host that mounts none answers 404.
 The MCP transport sees the request headers after `stripReservedHeaders` from
