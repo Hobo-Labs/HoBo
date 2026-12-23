@@ -28,19 +28,38 @@ const menu=find('actions'),panel=find('selection'),form=find('confirm'),reason=f
 const title=verb=>verb[0].toUpperCase()+verb.slice(1).replaceAll('-',' ');
 const headers={'x-requested-with':'HoBo-CD'};
 const digest=value=>/^sha256:[0-9a-f]{64}$/.test(value);
-let choices=[],selected,busy=false,epoch=0;
+let choices=[],selected,ready,busy=false,epoch=0;
 const options={credentials:'same-origin',cache:'no-store',redirect:'error'};
 const announce=(message,focus=true)=>{
  statusLine.textContent=message;
  if(focus) statusLine.focus();
 };
+const post=(verb,command,csrf)=>fetch('/v1/cd/actions/'+verb,{...options,method:'POST',headers:{'content-type':'application/json','x-csrf-token':csrf},body:JSON.stringify(command),signal:AbortSignal.timeout(20000)});
+const reasonOf=result=>/^[A-Z_]{3,64}$/.test(result.reason)?result.reason:'UNAVAILABLE';
+const decline=result=>announce('Action declined · '+reasonOf(result)+'. '+(result.remediation||'Refresh to review current permissions and state.'));
+const slot=item=>'cd-proposal:'+item.request.idempotencyKey;
+const unsettled=['UNKNOWN_OUTCOME','UNAVAILABLE','THROTTLED','UNAUTHENTICATED','DENIED'];
+const recall=item=>item.request.verb==='propose'?JSON.parse(sessionStorage.getItem(slot(item))||'null'):null;
+async function preview(item,command,csrf){
+ const receipt=await (await post('preview-proposal',command,csrf)).json();
+ if(receipt.reason==='INSUFFICIENT_EVIDENCE')return {command,evidence:[]};
+ if(receipt.decision!=='inspected'){decline(receipt);return;}
+ const refs=receipt.evidenceRefs;
+ const [key,plan,targetId,source,policy,predecessor]=refs;
+ const target=item.selection.targets.find(t=>t.targetId===targetId);
+ const member=target&&item.selection.members.find(m=>m.key===target.member);
+ if(refs.length!==6||!refs.every(digest)||targetId!==command.params.targetId||!member||member.revision!==source){
+  announce('Preview discarded. It does not match the selected release. Refresh and review again.');return;
+ }
+ return {command:{...command,idempotencyKey:key},evidence:[['Plan',plan],['Policy',policy],['Predecessor',predecessor]]};
+}
 async function load(){
  const response=await fetch('/v1/cd/dashboard/review/choices',{...options,headers,signal:AbortSignal.timeout(10000)});
  if(!response.ok)throw new Error();
  return response.json();
 }
 function clear(){
- selected=undefined;reason.value='';form.hidden=true;panel.hidden=true;panel.replaceChildren();
+ selected=undefined;ready=undefined;reason.value='';reason.readOnly=false;form.hidden=true;panel.hidden=true;panel.replaceChildren();
 }
 function rows(item){
  const {request:r,selection:s}=item;
@@ -60,20 +79,25 @@ function choose(){
  clear();
  const item=choices[Number(menu.value)];
  if(!menu.value||!item||busy)return;
- selected=item;
+ const unconfirmed=recall(item);
+ show(item,unconfirmed);
+ announce(unconfirmed?'This proposal has no confirmed outcome. Confirm to send the same request again.':'Review this selection before confirming.',false);
+}
+function show(item,proposal){
+ selected=item;ready=proposal;
  const {verb,app}=item.request;
  const facts=node('dl','');
  facts.className='facts';
- for(const [name,value] of rows(item)){
+ for(const [name,value] of [...rows(item),...(ready?ready.evidence:[])]){
   const row=node('div','');
   row.append(node('dt',name),node('dd',value));facts.append(row);
  }
  panel.append(node('h2',title(verb)+' · '+app),facts);panel.hidden=false;
  reason.required=verb!=='inspect-source';
  find('why').hidden=!reason.required;
- submit.textContent='Confirm '+title(verb).toLowerCase()+' · '+item.selection.version;
+ if(ready){reason.value=ready.command.reason;reason.readOnly=true;}
+ submit.textContent=(verb==='propose'&&!ready?'Preview ':'Confirm ')+title(verb).toLowerCase()+' · '+item.selection.version;
  form.hidden=false;
- announce('Review this selection before confirming.',false);
 }
 function reset(){
  epoch++;clear();receipt.replaceChildren();prompt.hidden=true;menu.replaceChildren();
@@ -133,8 +157,9 @@ form.addEventListener('submit',async event=>{
  event.preventDefault();
  if(busy||!selected)return;
  const item=selected;
- const command={...item.request};
- if(command.verb!=='inspect-source'){
+ const proposal=ready;
+ const command=proposal?proposal.command:{...item.request};
+ if(!proposal&&command.verb!=='inspect-source'){
   if(!reason.value.trim()){reason.focus();return;}
   command.reason=reason.value.trim();
  }
@@ -144,11 +169,22 @@ form.addEventListener('submit',async event=>{
  try{
   const data=await load();
   if(!data.choices.some(c=>JSON.stringify(c)===JSON.stringify(item))){changed(item,data);return;}
+  if(command.verb==='propose'&&!proposal){
+   const prepared=await preview(item,command,data.csrf);
+   if(!prepared)return;
+   populate(data);
+   menu.value=String(choices.findIndex(c=>c.request.idempotencyKey===item.request.idempotencyKey));
+   show(item,prepared);
+   announce(prepared.evidence.length?'Preview ready. Review the plan, policy and predecessor, then confirm.':'No governed preview is available. Review the selection, then confirm.');
+   return;
+  }
+  if(proposal)sessionStorage.setItem(slot(item),JSON.stringify(proposal));
   sent=true;
-  const response=await fetch('/v1/cd/actions/'+command.verb,{...options,method:'POST',headers:{'content-type':'application/json','x-csrf-token':data.csrf},body:JSON.stringify(command),signal:AbortSignal.timeout(20000)});
+  const response=await post(command.verb,command,data.csrf);
   const result=await response.json();
   const id=digest(result.operationId)?result.operationId:'';
-  const code=/^[A-Z_]{3,64}$/.test(result.reason)?result.reason:'UNAVAILABLE';
+  const code=reasonOf(result);
+  if(proposal&&!unsettled.includes(code))sessionStorage.removeItem(slot(item));
   if(result.app&&(result.app!==command.app||result.subjectId!==command.subjectId))throw new Error();
   if(code==='UNKNOWN_OUTCOME'||result.decision==='uncertain'){
    announce('UNKNOWN_OUTCOME · Hold writes. Reconcile the provider record. '+id);
@@ -158,9 +194,9 @@ form.addEventListener('submit',async event=>{
    announce('ACCEPTED · '+title(command.verb)+' · '+item.selection.version+' · '+id+'. Awaiting observation.');
    void observe({app:command.app,operationId:id},epoch);
   }else if(response.ok&&result.decision==='inspected'&&code==='INSPECTED'){
-   announce('INSPECTED · '+item.selection.version+' · '+result.evidenceRefs.filter(digest).join(' / '));
+   announce('INSPECTED · '+item.selection.version+' · '+result.evidenceRefs.filter(digest).join(' / ')+'. '+result.remediation);
   }else if(response.ok||response.status>=500)throw new Error();
-  else announce('Action declined · '+code+'. Refresh to review current permissions and state.');
+  else decline(result);
  }catch{announce(sent?'Outcome unknown. Reconcile the operation before another write.':'Confirmation cleared. Refresh to check the operator session.');}
  finally{busy=false;submit.disabled=false;refresh.disabled=false;menu.disabled=false;}
 });

@@ -158,6 +158,13 @@ before deciding whether recovery is complete.
 When the host enables reviewed commands, open `/v1/cd/dashboard/review`.
 Check the exact member revisions, target, exposure and cost before confirming.
 An accepted operation has an ID. Follow its observations to verify delivery.
+A declined action names the service's decision code and its next step.
+
+A proposal takes two steps. **Preview** asks the service for the plan, policy
+and predecessor digests your reason will be bound to. **Confirm** sends exactly
+that proposal. If its outcome is unknown, select it again in the same tab: the
+page replays the same request, so it cannot create a second proposal.
+
 Review a changed selection again. If the outcome is unknown, reconcile the
 provider record before another write.
 
@@ -167,6 +174,14 @@ provider record before another write.
 the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
 through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
 package sits in the workspace.
+
+`test/release-dashboard-browser.test.ts` drives the operator dashboard in
+Chromium at 360 and 1440 px. It covers the four release reads and eleven
+actions in and out of scope, a keyboard-only journey from proposal to recovery,
+and axe checks in light and dark. It needs Playwright's Chromium: run
+`pnpm exec playwright install chromium-headless-shell`, or name a binary in
+`PLAYWRIGHT_CHROMIUM_PATH`. The workspace test lane installs its own through
+`scripts/ci/chromium.sh`.
 
 `test/cd-yard.test.ts` checks the platform cron against `CD_TICK_SCHEDULE`,
 imported from `@hobo/cd` (a devDependency), so turbo builds the CD app first
