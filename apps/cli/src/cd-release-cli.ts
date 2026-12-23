@@ -60,6 +60,9 @@ const page = z.object({
 		.regex(/^[0-9]+\.sha256:[0-9a-f]{64}\.[A-Za-z0-9_-]+$/u)
 		.optional(),
 });
+const printable = (value: VerifiedRevision) =>
+	label.safeParse(value.version).success &&
+	label.safeParse(value.revision).success;
 const assignment = z
 	.object({
 		targetId: id,
@@ -84,8 +87,18 @@ const assignment = z
 		assurance: label.optional(),
 		evidenceRefs: z.array(id),
 		hold: z.custom<WindowHold>(isWindowHold).optional(),
-		stable: z.custom<VerifiedRevision>(isVerifiedRevision).optional(),
-		breach: z.custom<ReleaseBreach>(isReleaseBreach).optional(),
+		stable: z
+			.custom<VerifiedRevision>(
+				(value) => isVerifiedRevision(value) && printable(value),
+			)
+			.optional(),
+		breach: z
+			.custom<ReleaseBreach>(
+				(value) =>
+					isReleaseBreach(value) &&
+					(!value.previous || printable(value.previous)),
+			)
+			.optional(),
 	})
 	.refine((step) => !step.breach || step.rolloutStatus === "HEALTH_BREACH")
 	.refine(
