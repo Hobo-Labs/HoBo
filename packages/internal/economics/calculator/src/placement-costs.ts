@@ -184,7 +184,12 @@ function recommend(
 	const unaffordable = priced.filter(overCap);
 	const eligible = priced
 		.filter((option) => !overCap(option))
-		.sort((a, b) => compare(amount(a.totals.day30), amount(b.totals.day30)));
+		.sort(
+			(a, b) =>
+				compare(amount(a.totals.day30), amount(b.totals.day30)) ||
+				compare(amount(a.totals.day90), amount(b.totals.day90)) ||
+				Number(b.choice === "stay") - Number(a.choice === "stay"),
+		);
 	const selected = eligible[0];
 	const unpriced = serving.some((option) => option.status === "unpriced");
 	return {

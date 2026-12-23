@@ -35,6 +35,7 @@ publication. Stop here for an offline walkthrough. The remaining steps
 require a separately provisioned test tenant.
 
 Run the [worker recovery drill](agent-recovery.md) before replacing an enrolled worker.
+Use the [capacity guide](agent-capacity.md) to size a host and plan load shedding.
 
 ## Connect the test tenant
 
