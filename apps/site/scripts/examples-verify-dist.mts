@@ -678,6 +678,124 @@ async function verifyPanes(page: Page, story: Locator) {
 	if (size) await page.setViewportSize(size);
 }
 
+async function verifyHosting(browser: Browser) {
+	const page = await openPage(browser, {
+		viewport: { width: 390, height: 844 },
+	});
+	page.setDefaultTimeout(10_000);
+	await page.clock.setFixedTime("2026-12-24T12:00:00Z");
+	await page.goto(`${origin}/HoBo/examples/#todo`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const editor = page.locator("[data-routing]");
+	const hosting = editor.locator("[data-hosting]");
+	const open = () =>
+		page.locator("[data-story=todo] [data-node=route]:visible").click();
+	const apply = editor.locator("[type=submit]");
+	const limit = hosting.locator("[name=hosting-limit]");
+	const ends = hosting.locator("[name=credit-expires]");
+	const compare = hosting.locator("[data-key=compare]");
+	const heading = compare.locator("> summary");
+	const headline = () => hosting.locator("[data-recommended]").textContent();
+	const personal = () =>
+		compare.locator('[data-key="Netlify Personal"] b').textContent();
+	const over = hosting.locator("[data-key=details] dd").last();
+
+	await open();
+	await hosting.locator("[name=credit-provider]").selectOption("netlify");
+	check(
+		"hosting: an unfinished credit blocks Apply and shows no plan",
+		(await headline()) === "Check the limit and credit" &&
+			(await apply.isDisabled()) &&
+			(await compare.count()) === 0,
+	);
+	await hosting.locator("[name=credit-amount]").fill("8");
+	const costs: (string | null)[] = [];
+	for (const date of ["2027-02-01", "2026-12-24", "2027-02-01"]) {
+		await ends.fill(date);
+		costs.push(await personal());
+	}
+	check(
+		"hosting: an $8 credit counts until it expires",
+		costs.join() === "USD 1.00,USD 9.00,USD 1.00",
+		costs.join(),
+	);
+	await limit.fill("0");
+	const strict = await over.textContent();
+	await limit.fill("1");
+	check(
+		"hosting: a new limit changes which plans are over it",
+		!!strict?.includes("Netlify Personal") &&
+			!(await over.textContent())?.includes("Netlify Personal"),
+		strict ?? "",
+	);
+	await heading.focus();
+	await page.keyboard.press("Enter");
+	const back = compare.getByRole("button", {
+		name: "Back to the recommendation",
+	});
+	const rows = await compare.locator("details").count();
+	for (let i = 0; i <= rows; i++) await page.keyboard.press("Tab");
+	const reached = await back.evaluate((el) => el.matches(":focus"));
+	await page.keyboard.press("Enter");
+	check(
+		"hosting: a keyboard at 390 px compares and goes back with inputs kept",
+		reached &&
+			(await compare.getAttribute("open")) === null &&
+			(await heading.evaluate((el) => el.matches(":focus"))) &&
+			(await limit.inputValue()) === "1" &&
+			(await ends.inputValue()) === "2027-02-01" &&
+			(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)),
+	);
+	await apply.click();
+
+	const consent = page.locator("[name=include-tasks]");
+	await page.locator("[data-import-tasks] summary").click();
+	await consent.check();
+	await open();
+	await apply.click();
+	const kept = await consent.isChecked();
+	await open();
+	await limit.fill("2");
+	await page.keyboard.press("Escape");
+	const cancelled = await consent.isChecked();
+	await open();
+	await limit.fill("2");
+	await apply.click();
+	check(
+		"hosting: only an applied change clears an open confirmation",
+		kept && cancelled && !(await consent.isChecked()),
+	);
+
+	await consent.check();
+	await page.clock.setFixedTime("2026-12-25T12:00:00Z");
+	const run = page.locator("[data-run]");
+	await run.click();
+	check(
+		"hosting: a new day asks for the confirmation again before it runs",
+		!(await consent.isChecked()) &&
+			(await page.locator("[data-step]").textContent()) ===
+				"Your hosting plan changed",
+	);
+
+	await page.locator("[data-story=todo] [data-target=browser]").click();
+	const target = page.locator("[data-destination]");
+	await target.locator("[name=include-provider]").uncheck();
+	await target.locator("[data-save]").click();
+	await open();
+	const moved = await headline();
+	await hosting.locator("[name=hosting-region]").selectOption("European Union");
+	check(
+		"hosting: a region without a price says what to change",
+		moved === "Recommended: move to new hosting" &&
+			(await headline()) === "No plan fits yet" &&
+			(await hosting
+				.getByText("Change the region to Anywhere to consider")
+				.isVisible()),
+		moved ?? "",
+	);
+	await page.context().close();
+}
+
 async function verifyFullScreen(browser: Browser) {
 	for (const width of [390, 1280]) {
 		const page = await openPage(browser, { viewport: { width, height: 844 } });
@@ -937,15 +1055,24 @@ if (STRIPPED) {
 				!(await editor.locator("[data-cost-options]").isVisible()),
 		);
 		const hosting = editor.locator("[data-hosting]");
-		const privateCosts = await hosting.locator("summary").allTextContents();
+		const compare = hosting.locator("[data-key=compare]");
+		const costRows = () =>
+			compare.locator("details > summary").allTextContents();
+		const headline = () => hosting.locator("[data-recommended]").textContent();
+		const privateCosts = await costRows();
 		await rule("all");
-		const allCosts = await hosting.locator("summary").allTextContents();
+		const allCosts = await costRows();
 		check(
 			"guide: hosting costs follow the chosen rule",
-			privateCosts.join() === "This browserUSD 0.00" &&
+			privateCosts.join() === "This browser (selected)USD 0.00" &&
 				allCosts.length > 1 &&
 				allCosts.includes(privateCosts.join()),
 			allCosts.join(),
+		);
+		check(
+			"guide: one hosting plan is recommended, with no promised saving",
+			(await headline()) === "Recommended: keep your current hosting" &&
+				(await hosting.getByText("It does not promise a saving").count()) === 1,
 		);
 		await rule("private");
 		await apply();
@@ -1526,6 +1653,7 @@ if (STRIPPED) {
 		);
 		for (const width of [390, 1440]) await verifyIntro(browser, width);
 		await Promise.all([
+			verifyHosting(browser),
 			verifyNodPreview(browser),
 			verifyDataPath(browser, 390),
 			verifyDataPath(browser, 1440),

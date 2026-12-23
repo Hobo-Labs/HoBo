@@ -133,6 +133,7 @@ export async function startGuide() {
 			button.textContent = "Cloudflare via desktop";
 	}
 	let revoke: (() => void) | undefined;
+	let confirmed: string | undefined;
 	const hosted = () =>
 		!!story.querySelector("[data-host=cloudflare][aria-pressed=true]");
 	const relayMissing = () => hosted() && !copies.find(kind, "cloudflare");
@@ -325,8 +326,28 @@ export async function startGuide() {
 				: firstRun[app],
 		];
 	}
+	const hostingModel = () =>
+		kind === "nod"
+			? inference.model()
+			: kind === "agent"
+				? ({ kind: "local" } as const)
+				: undefined;
+	function withdraw() {
+		const open = ["cloudflare", "include-state", "include-tasks"]
+			.map(consent)
+			.filter(({ checked }) => checked);
+		for (const box of open) box.checked = false;
+		return open.length > 0;
+	}
+	function planChanged() {
+		const terms = isApp(kind) ? pool.terms(kind, hostingModel()) : undefined;
+		const changed = terms !== confirmed;
+		confirmed = terms;
+		return changed && withdraw();
+	}
 	function actions() {
 		const app = isApp(kind) ? kind : undefined;
+		planChanged();
 		const seed = seeds.get(kind);
 		get("[data-import-state]").hidden = !seed;
 		get("[data-import-label]").textContent =
@@ -727,14 +748,7 @@ export async function startGuide() {
 					? ci.routing()
 					: kind === "sandbox"
 						? boxes.routing()
-						: pool.routing(
-								kind,
-								kind === "nod"
-									? inference.model()
-									: kind === "agent"
-										? { kind: "local" }
-										: undefined,
-							);
+						: pool.routing(kind, hostingModel());
 		const scope = get(`[data-pick=${kind}] strong`).textContent ?? "";
 		settingsDialog.open(scope, config, () => {
 			ci.invalidate();
@@ -818,6 +832,12 @@ export async function startGuide() {
 			return ai.gateway.open();
 		if (!isApp(kind) && (kind !== "ci" || ci.state() !== "routing")) reset();
 		if (run.disabled || run.hidden) return;
+		if (planChanged())
+			return status(
+				"routing",
+				"Your hosting plan changed",
+				"Choose again what to bring, then continue.",
+			);
 		busy(true);
 		label.textContent = "Working…";
 		status(
