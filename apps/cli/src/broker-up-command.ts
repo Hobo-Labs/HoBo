@@ -63,6 +63,7 @@ import {
 import { embeddedExecutionYard } from "./embedded-execution-yard.js";
 import { getRuntimeHost } from "./host-registry.js";
 import { isJsonString, type JsonObject } from "./json.js";
+import { loadContainerPlan } from "./local-container-plan.js";
 import { resolveLocalContainerSecrets } from "./local-containers.js";
 import { startLocalDeployment } from "./local-deployment.js";
 import {
@@ -70,6 +71,11 @@ import {
 	isLocalDeploymentFingerprint,
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
+import {
+	beginLocalTrial,
+	LOCAL_TRIAL_ITEM,
+	type LocalTrial,
+} from "./local-trial.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import {
 	inspectStaticSite,
@@ -119,6 +125,7 @@ export interface BrokerAwareUpCommandDeps {
 	readonly localYardReady?: boolean;
 	/** Product composition keeps the self-hosted process running beyond CLI exit. */
 	readonly persistentLocal?: boolean;
+	readonly trialRuntime?: YardRuntime;
 	/** Starts the persistent local deployment (default: the real worker process). */
 	readonly startLocalDeployment?: typeof startLocalDeployment;
 	readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
@@ -367,6 +374,7 @@ export function createBrokerAwareUpCommand(
 						emitProgress,
 						budgetRequired: budgetRequiredNow,
 						persistent: deps.persistentLocal === true,
+						trialRuntime: deps.trialRuntime,
 						ownerEntries: deps.ownerEntries,
 						start: deps.startLocalDeployment ?? startLocalDeployment,
 						allocatePort: deps.allocateLocalPort ?? systemAssignedPort,
@@ -698,6 +706,7 @@ async function runLocalUp(input: {
 	readonly projectDir: string;
 	readonly hoboHome: string;
 	readonly persistent?: boolean;
+	readonly trialRuntime?: YardRuntime | undefined;
 	readonly site?: StaticSite;
 	readonly start: typeof startLocalDeployment;
 	readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
@@ -853,6 +862,31 @@ async function runLocalUp(input: {
 	if (!(await input.inputsCurrent()))
 		return refuseChangedInputs("source-after-port");
 	if (input.budgetRequired()) return refuseBudgetFallback();
+	let trial: LocalTrial | undefined;
+	if (localContainers) {
+		const plan = await loadContainerPlan(
+			projectDir,
+			hoboHome,
+			executionProjectDir,
+			definition,
+		);
+		if (plan.digest !== localContainers.digest)
+			throw new Error("Local approval changed");
+		const admission = await beginLocalTrial({
+			runtime: input.trialRuntime,
+			hoboHome,
+			plan,
+		});
+		if (admission.kind === "refused") return admission.refusal;
+		if (admission.kind === "trial") {
+			trial = admission.trial;
+			localContainers = { ...localContainers, trialId: trial.id };
+		}
+	}
+	const trialEndsAt =
+		trial?.endsAt === undefined
+			? undefined
+			: new Date(trial.endsAt).toISOString();
 	if (input.persistent) {
 		const { receipt, reused } = await input.start({
 			projectDir,
@@ -862,6 +896,7 @@ async function runLocalUp(input: {
 			...(localContainers && {
 				localContainerDigest: localContainers.digest,
 				localContainerSecrets: localContainers.secrets,
+				localTrial: trial,
 			}),
 			componentHost: placement.componentHost,
 			port,
@@ -878,7 +913,11 @@ async function runLocalUp(input: {
 			code: "HOBO_OK",
 			message: input.site
 				? `${reused ? "Reusing" : "Serving"} ${input.site.summary.files} files at ${receipt.primaryUrl} on local Yard ${placement.yardName} (HTTP ${receipt.probeStatus}). From the same folder run hobo up to refresh or hobo down to stop.`
-				: `hobo up: ${reused ? "reusing" : "running"} ${definition.name} at ${receipt.primaryUrl}`,
+				: `hobo up: ${reused ? "reusing" : "running"} ${definition.name} at ${receipt.primaryUrl}${
+						trialEndsAt === undefined
+							? ""
+							: `. This trial ends at ${trialEndsAt}: access stops, and \`hobo serve control\` then deletes its containers and data. To keep it at the same address, run \`hobo claim finalize ${LOCAL_TRIAL_ITEM}\` first. HoBo charges nothing for it during or after the trial; this machine's own costs are unknown to HoBo`
+					}`,
 			data: {
 				command: "up",
 				projectDir,
@@ -893,7 +932,15 @@ async function runLocalUp(input: {
 				pid: receipt.pid,
 				persistent: true,
 				reused,
-				...(receipt.expiresAt ? { expiresAt: receipt.expiresAt } : undefined),
+				...(trial
+					? {
+							trial: { id: trial.id, endsAt: trialEndsAt ?? null },
+							costAfterTrial: { hoboFeeUsd: "0", machineCosts: "unknown" },
+						}
+					: undefined),
+				...(receipt.expiresAt && (!trial || input.ttlSeconds)
+					? { expiresAt: receipt.expiresAt }
+					: undefined),
 				probe: { status: receipt.probeStatus },
 				...(input.site && {
 					staticSite: input.site.summary,

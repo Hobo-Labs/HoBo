@@ -1,0 +1,50 @@
+const CHECK_MS = 1_000;
+const READ_ATTEMPTS = 60;
+
+export type LocalTrialEnds = {
+	readonly trial: number | undefined;
+	readonly ttl: number | undefined;
+};
+
+export function enforceLocalTrialEnd(input: {
+	readonly ends: LocalTrialEnds;
+	readonly state: () => Promise<"kept" | "running" | "ended">;
+	readonly stop: () => Promise<void>;
+	readonly stopped: () => void;
+}): () => void {
+	let trialEnd = input.ends.trial;
+	let unreadable = 0;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let cancelled = false;
+	const mustStop = async () => {
+		const now = Date.now();
+		if (input.ends.ttl !== undefined && now >= input.ends.ttl) return true;
+		if (trialEnd === undefined || now < trialEnd) return false;
+		try {
+			const state = await input.state();
+			if (state === "kept") trialEnd = undefined;
+			return state === "ended";
+		} catch {
+			unreadable += 1;
+			return unreadable >= READ_ATTEMPTS;
+		}
+	};
+	const check = async () => {
+		if (await mustStop()) {
+			if (cancelled) return;
+			try {
+				await input.stop();
+				input.stopped();
+				return;
+			} catch {
+				cancelled = false;
+			}
+		}
+		if (!cancelled) timer = setTimeout(check, CHECK_MS);
+	};
+	timer = setTimeout(check, 0);
+	return () => {
+		cancelled = true;
+		clearTimeout(timer);
+	};
+}

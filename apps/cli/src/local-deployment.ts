@@ -49,6 +49,7 @@ import {
 	isLocalWorkerPhase,
 	type LocalStartPhase,
 } from "./local-start-phase.js";
+import type { LocalTrial } from "./local-trial.js";
 import { outputSelectionRefusal } from "./static-site.js";
 import { typescriptLoaderFile } from "./typescript-loader-file.js";
 
@@ -246,6 +247,7 @@ export async function startLocalDeployment(
 		readonly expectedLeaseId?: string | null;
 		readonly localContainerDigest?: string;
 		readonly localContainerSecrets?: Record<string, string>;
+		readonly localTrial?: LocalTrial | undefined;
 		readonly onPhase?: (phase: LocalStartPhase) => void;
 	},
 	stopContainers = stopAbandonedLocalContainers,
@@ -256,6 +258,7 @@ export async function startLocalDeployment(
 		staticSite,
 		localContainerDigest,
 		localContainerSecrets,
+		localTrial,
 		onPhase,
 		...launch
 	} = input;
@@ -457,6 +460,10 @@ export async function startLocalDeployment(
 						...approval,
 						staticSite,
 						localContainerSecrets,
+						...(localTrial && {
+							localTrialId: localTrial.id,
+							localTrialEndsAt: localTrial.endsAt,
+						}),
 					});
 				},
 			);

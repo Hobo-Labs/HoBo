@@ -21,6 +21,8 @@ import {
 import { type LocalContainerPlan, socketPath } from "./local-container-plan.js";
 import type { LocalWorkerPhase } from "./local-start-phase.js";
 
+export const TRIAL_LABEL = "io.hobo.trial";
+
 export class LocalContainerStartError extends Error {
 	constructor(
 		readonly reason: string,
@@ -389,7 +391,10 @@ export function localContainerEngine(
 		run: dockerCommand,
 		fetch,
 	},
+	trialId?: string,
 ) {
+	const trialLabels =
+		trialId === undefined ? undefined : { [TRIAL_LABEL]: trialId };
 	const { projectName, plan, endpoint, approval, digest } = input;
 	const primaryUrl = `http://127.0.0.1:${endpoint.port}`;
 	const services = Object.fromEntries(
@@ -420,12 +425,24 @@ export function localContainerEngine(
 					image: approval.images[name],
 					environment,
 					cgroup: "private",
-					labels: { "io.hobo.approval": digest },
+					labels: { "io.hobo.approval": digest, ...trialLabels },
 				},
 			];
 		}),
 	);
-	const config = JSON.stringify({ ...plan, services });
+	const labelled = <T extends object>(entries: Readonly<Record<string, T>>) =>
+		Object.fromEntries(
+			Object.entries(entries).map(([name, spec]) => [
+				name,
+				trialLabels === undefined ? spec : { ...spec, labels: trialLabels },
+			]),
+		);
+	const config = JSON.stringify({
+		...plan,
+		networks: labelled(plan.networks),
+		volumes: labelled(plan.volumes),
+		services,
+	});
 	const compose = (args: string[], timeout: number, signal?: AbortSignal) =>
 		transport.run(
 			[

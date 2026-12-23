@@ -173,7 +173,7 @@ export async function resolveLocalContainerSecrets(
 	}
 }
 
-async function withContainerLifecycle<T>(
+export async function withContainerLifecycle<T>(
 	hoboHome: string,
 	id: string,
 	operation: () => Promise<T>,
@@ -246,6 +246,8 @@ export async function serveLocalContainers(input: {
 	readonly executionProjectDir: string;
 	readonly workloadDigest: string;
 	readonly secrets: Record<string, string>;
+	readonly trialId?: string | undefined;
+	readonly confirmStart?: (() => Promise<void>) | undefined;
 	readonly onPhase?: ((phase: LocalWorkerPhase) => void) | undefined;
 	readonly signal?: AbortSignal | undefined;
 }): Promise<
@@ -281,7 +283,13 @@ export async function serveLocalContainers(input: {
 	});
 	const camp = yard.camps[0];
 	if (!camp) throw new Error("Missing local Camp");
-	const engine = localContainerEngine(plan, executionProjectDir, input.secrets);
+	const engine = localContainerEngine(
+		plan,
+		executionProjectDir,
+		input.secrets,
+		undefined,
+		input.trialId,
+	);
 	const { name, port } = plan.endpoint;
 	const endpoint = {
 		resourceName: name,
@@ -295,9 +303,10 @@ export async function serveLocalContainers(input: {
 	const stopped = new Promise<void>((done) => {
 		complete = done;
 	});
-	const probe = await withContainerLifecycle(hoboHome, plan.id, () =>
-		engine.start(input.onPhase, input.signal),
-	);
+	const probe = await withContainerLifecycle(hoboHome, plan.id, async () => {
+		await input.confirmStart?.();
+		return engine.start(input.onPhase, input.signal);
+	});
 	return {
 		projectDir,
 		bindleName: definition.name,

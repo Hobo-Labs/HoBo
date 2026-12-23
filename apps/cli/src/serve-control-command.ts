@@ -1,17 +1,16 @@
-import { resolve } from "node:path";
 import type { VerbFlags } from "@hobo/cli-shell";
 import {
 	type CommandModule,
 	type CommandResult,
 	UsageError,
 } from "@hobo/commands";
-import { HoboHomeUnavailable } from "@hobo/core/hobo-home";
 import {
 	type ControlApiServerOptions,
 	createControlApiServer,
 } from "@hobo/ui-control-api";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { topologyFilesOf } from "./cd-topology.js";
+import { isDefaultHome } from "./hobo-home.js";
 import type { TrialSweepReport } from "./trial-sweep.js";
 
 export type ControlMounts = Pick<
@@ -135,15 +134,6 @@ async function defaultServeCd(
 }
 
 const TRIAL_SWEEP_INTERVAL_MS = 60_000;
-
-function isDefaultHome(hoboHome: string, env: NodeJS.ProcessEnv): boolean {
-	try {
-		return resolve(hoboHome) === resolve(defaultHoboHome(env));
-	} catch (error) {
-		if (error instanceof HoboHomeUnavailable) return false;
-		throw error;
-	}
-}
 
 async function reportTrialSweep(
 	sweep: NonNullable<ServeControlCommandDeps["sweepTrials"]>,

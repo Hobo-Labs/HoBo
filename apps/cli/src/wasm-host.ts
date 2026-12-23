@@ -123,6 +123,8 @@ export async function serveProjectOnLocalYard(options: {
 		readonly projectDir: string;
 		readonly workloadDigest: string;
 		readonly secrets: Record<string, string>;
+		readonly trialId?: string | undefined;
+		readonly confirmStart?: (() => Promise<void>) | undefined;
 	};
 	readonly onPhase?: (phase: LocalWorkerPhase) => void;
 	readonly signal?: AbortSignal;

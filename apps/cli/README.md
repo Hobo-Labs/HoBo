@@ -535,10 +535,36 @@ containers keep their current state until you act. A difference that appears
 during a new start fails that start, which removes its containers as described
 above. Run the printed recovery commands in order. They end with `hobo up`, and
 they first remove a replaced container, disconnect or stop an outside container, or
-remove a changed network or volume when one is the cause. HoBo never removes a
-volume itself. If the difference is only an extra network connection,
+remove a changed network or volume when one is the cause. HoBo removes a
+volume itself only when it ends a trial that created it. If the difference is only an extra network connection,
 disconnecting it also clears the quarantine. Only
 the account that owns the approval can start or stop the deployment.
+
+#### Trying a container Bindle for a limited time
+
+Add `trialSeconds` (60 to 604800) to the approval to run the Bindle as a trial.
+Setting it is your consent to delete the containers, networks and volumes of
+this deployment when the time is up. `hobo up` records the trial before it
+starts anything and prints when it ends. Repeating `hobo up` or restarting the
+machine does not extend it.
+
+- **Keep it:** run `hobo claim finalize trial` in the project folder before the
+  end. The address, containers and data stay as they are. HoBo first checks that
+  the approval is yours and that Docker still has every approved volume of this
+  trial. A session with `HOBO_AGENT_ID` set cannot keep a trial.
+- **Let it end:** access stops at the deadline. If the deployment's worker was
+  killed, access stops when `hobo serve control` next runs. That command deletes
+  everything with this trial's `io.hobo.trial` label, usually within a minute, and
+  logs the result. It must be running, now or later. `hobo claim status trial`
+  shows the cleanup. An interrupted or failed cleanup is retried after 15 minutes.
+
+HoBo refuses a trial when the project already has containers, networks or
+volumes, when an image stores data in a volume that the Compose file does not
+name, or when `--home` names another home. It also refuses to start when
+`trialSeconds` was removed or changed during a trial: keep the trial first, or
+restore the value. An ended trial cannot be started again in the same folder. Owner
+store entries that HoBo generated for the deployment are kept. HoBo charges
+nothing during or after the trial. It does not know what the machine costs.
 
 The bounded authorization model projects to the following flow. It omits 64
 internal steps and does not cover execution after placement.
