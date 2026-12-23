@@ -409,3 +409,5 @@ Its tests import other packages through their exports
 (`@hobo/runtime-core/durable-messaging-host`), never through `../` paths.
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+Tests of actor work that finishes after its deadline wait until the database call has started and then advance a fake clock. The queue actor takes its timers when it loads, so its test imports it again under the fake clock.

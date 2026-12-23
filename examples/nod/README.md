@@ -257,6 +257,10 @@ of the canary and a fresh approval.
 
 ## Measure a first session
 
+Follow the [first session acceptance script](study/first-session.md) for the
+ordered steps, their pass conditions and the manual baseline sheet. A session
+passes only on a new reply. A green health check alone fails.
+
 Use the [first-use reducer](src/first-use.ts) with synthetic traces or with
 explicitly opted-in owners during an approved study. The reducer runs offline
 and stores or sends nothing. An observer can record milestones directly or get
