@@ -641,6 +641,9 @@ changed file. Shared test infrastructure, `scripts/test/`, and an untraced
 `.github/` path select the whole suite. The static release contract tests
 (`RELEASE_CONTRACT_TESTS`) stay with that selection.
 
+The scripts-test selection builds its file graph once for each repository snapshot, so asking it about
+several changes reads and parses each file once.
+
 Integration checks changed shell syntax and the scoped npm manifest. The
 release train builds and inspects the actual OCI layouts before handoff and
 verifies the installable CLI candidate. Docker runs when the release train
