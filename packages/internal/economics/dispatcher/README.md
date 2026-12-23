@@ -26,6 +26,12 @@ stations routing control loop).
   them; Stations' `createRoutingControlLoop` takes it as its `dispatch` port.
   The `station-traffic-routing-*` tests drive that loop, its cutover and
   hardening paths through `@hobo/stations` with this dispatcher injected.
+- Every entry point takes a typed request (`DispatchRequest`,
+  `CandidateDispatchRequest`, `DispatchReservationRequest`,
+  `DispatchReplayInput`, `PlacementRequest`, `ExpireRequest`), and the package
+  compiles under the base `tsconfig` strictness. `decideCandidateDispatch` and
+  `parseCreditLedgerView` accept a `CreditLedgerSnapshot`, whose accounts are
+  unvalidated until parsed.
 - **`decideQuotedDispatch`** (schema `hobo.dispatcher.quoted/v1`) ranks registered providers
   by minimum incremental **billed** amount from `@hobo/economics-pricing` quotes;
   `decideDispatch` uses credit ranking.
