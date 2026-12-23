@@ -174,7 +174,7 @@ async function incident(halt = false, moved = false) {
 		},
 	};
 	const run = () => recoverRelease(deps, input, lease, f.ctx);
-	return { deps, input, run, state };
+	return { deps, input, run, state, ctx: f.ctx };
 }
 describe("recovery from an observed release breach", () => {
 	it("restores the pinned healthy predecessor exactly once after a 25% breach and lost response", async () => {
@@ -215,8 +215,10 @@ describe("recovery from an observed release breach", () => {
 		]);
 	});
 	it("sends a recovery again only after its provider proves that nothing was sent", async () => {
-		const { run, state, deps } = await incident();
-		const provider = deps.provider;
+		const { run, state, deps, input, ctx } = await incident();
+		const { provider, observations } = deps;
+		const [step] = input.recovery.assignments;
+		if (!step) throw new Error("Missing recovery step");
 		let proven = false;
 		Object.assign(deps, {
 			provider: (...args: Parameters<typeof provider>) => ({
@@ -234,7 +236,15 @@ describe("recovery from an observed release breach", () => {
 		expect(await run()).toMatchObject({ value: { state: "uncertain" } });
 		expect(await run()).toMatchObject({ value: { state: "uncertain" } });
 		expect(state.calls).toBe(0);
+		const beforeSend = (await observations(step, ctx)).map((sample) => ({
+			...sample,
+			revision: "old",
+		}));
 		proven = true;
+		Object.assign(deps, { observations: async () => beforeSend });
+		expect(await run()).toMatchObject({ value: { state: "verifying" } });
+		expect(await run()).toMatchObject({ value: { state: "verifying" } });
+		Object.assign(deps, { observations });
 		expect(await run()).toMatchObject({ value: { state: "recovered" } });
 		expect(state.calls).toBe(1);
 	});

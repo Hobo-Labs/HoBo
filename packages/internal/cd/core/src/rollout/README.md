@@ -297,7 +297,9 @@ for the same plan asks the step's provider what happened. `accepted` finishes
 the operation. `absent`, from an idempotent provider, sends it once more under
 the new lease. Return `absent` only when durable records prove that nothing was
 sent; `createCampExecution(…).claimed` tells a Camp provider whether an operation ever
-held the Camp. Any other answer leaves the operation `uncertain`.
+held the Camp. Any other answer leaves the operation `uncertain`. A recovery sent
+later than it was requested records `release.RecoverySent`, and its health window
+starts there.
 
 ## Optional release review
 
