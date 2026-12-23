@@ -50,7 +50,11 @@ import {
 } from "@hobo/data-core";
 import { PostgresDataError } from "../errors.js";
 import { LOGICAL_COPY_PROFILE } from "../migration-profiles.js";
-import type { CapturePort } from "./capture.js";
+import {
+	type CapturePort,
+	OBJECT_IN_USE,
+	RELEASE_ATTEMPTS,
+} from "./capture.js";
 import { sqlStateOf } from "./executor.js";
 import {
 	captureObjectNames,
@@ -123,7 +127,6 @@ export const NATIVE_SUBSCRIPTION_WORKERS =
 const SLOT_NAME = /^hobo_s_[0-9a-f]{12}_[0-9a-f]{24}$/u;
 const PUBLICATION_NAME = /^hobo_p_[0-9a-f]{12}_[0-9a-f]{24}$/u;
 const SUBSCRIPTION_NAME = /^hobo_n_[0-9a-f]{12}_[0-9a-f]{24}$/u;
-const OBJECT_IN_USE = "55006";
 const DUPLICATE_OBJECT = "42710";
 
 // domain-view:
@@ -238,8 +241,6 @@ export interface NativePortInput {
 export interface PostgresNativePort extends NativeTransferPort {
 	stopAll(): Promise<void>;
 }
-
-const RELEASE_ATTEMPTS = 40;
 
 export function createNativeTransferPort(
 	input: NativePortInput,

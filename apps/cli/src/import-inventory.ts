@@ -1,0 +1,99 @@
+import { constants } from "node:fs";
+import { open } from "node:fs/promises";
+
+type InventoryKind =
+	| "web"
+	| "worker"
+	| "database"
+	| "volume"
+	| "scheduled-job"
+	| "hostname"
+	| "secret-reference"
+	| "config"
+	| "network"
+	| "service-reference"
+	| "variable-reference"
+	| "manifest";
+type Disposition = "adopt" | "recreate" | "move-separately" | "unsupported";
+
+export interface InventoryEntry {
+	readonly id: string;
+	readonly kind: InventoryKind;
+	readonly disposition: Disposition;
+	readonly reason: string;
+}
+
+export const reasons = {
+	service:
+		"Review the target runtime and verify the new service before switching traffic.",
+	volume: "Verify ownership, data size and restore before moving this volume.",
+	database:
+		"Measure data, check backup and restore, then rehearse a separate cutover.",
+	secret:
+		"An owner must resolve this reference in the destination before apply.",
+	hostname: "Verify ownership and routing before reusing this hostname.",
+	config:
+		"Check this configuration for private values, then recreate it at the destination.",
+	network:
+		"Recreate this network at the destination and check which services can reach it.",
+	schedule:
+		"Recreate this schedule at the destination and stop the source schedule at cutover.",
+} as const;
+
+export const resourceName = /^[a-z0-9][a-z0-9_.-]{0,127}$/iu;
+const MAX_INPUT_BYTES = 1024 * 1024;
+
+const databaseImages = new Set([
+	"postgres",
+	"mysql",
+	"mariadb",
+	"mongodb",
+	"mongo",
+	"redis",
+]);
+
+export function isDatabaseImage(image: string): boolean {
+	return databaseImages.has(image.split("/").at(-1)?.split(/[:@]/u)[0] ?? "");
+}
+
+export class Inventory {
+	readonly #entries = new Map<string, InventoryEntry>();
+
+	record(
+		id: string,
+		kind: InventoryKind,
+		disposition: Disposition,
+		reason: string,
+	) {
+		this.#entries.set(id, { id, kind, disposition, reason });
+	}
+
+	entries(): InventoryEntry[] {
+		return [...this.#entries.values()];
+	}
+}
+
+export async function readBoundedText(
+	path: string,
+): Promise<string | undefined> {
+	const file = await open(
+		path,
+		constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+	);
+	try {
+		const before = await file.stat();
+		if (!before.isFile() || before.size > MAX_INPUT_BYTES) return undefined;
+		const bytes = Buffer.alloc(before.size);
+		const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
+		const after = await file.stat();
+		if (
+			bytesRead !== before.size ||
+			after.size !== before.size ||
+			after.mtimeMs !== before.mtimeMs
+		)
+			return undefined;
+		return bytes.toString("utf8").replace(/^\uFEFF/u, "");
+	} finally {
+		await file.close();
+	}
+}

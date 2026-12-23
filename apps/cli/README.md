@@ -502,6 +502,44 @@ mount requires explicit approval of one private service. Even a read-only
 socket mount gives that service control over the daemon. Treat that image
 and every file it executes as trusted host code.
 
+Before it reads credentials or starts anything, `hobo up` inspects the host
+without changing it. `hobo doctor` reports the same inspection as
+`data.localHosting.destination`. The inventory lists the Docker Engine
+platform and version, free disk space, the loopback port, the firewall state
+and the networks with outbound access. The plan marks each container, network
+and volume as `create`, `reuse`, `adopt` or `refuse`. If the host is not ready,
+`hobo up` returns `HOBO_LOCAL_DESTINATION_BLOCKED` with one next step.
+`plan.blockers` lists every problem found:
+
+| Blocker | Cause |
+| --- | --- |
+| `unsupported-architecture` | Docker Engine cannot run the platform of the approved images, natively or through registered QEMU emulation. |
+| `firewall-disabled` | Docker Engine runs with `iptables` set to false, so internal networks are not isolated. |
+| `unknown-container-owner`, `unknown-network-owner`, `unknown-volume-owner` | A resource with a name this Bindle needs was not created by HoBo. |
+| `earlier-approval` | Containers from an earlier approval remain and no worker runs them. |
+| `adopted-volume-missing` | The approval adopts a volume that does not exist. |
+| `adopted-volume-unsupported` | An adopted volume has driver options or stores its data outside Docker's own storage. |
+| `adopted-volume-in-use` | A container outside this Bindle still uses an adopted volume. |
+| `port-in-use` | Another container or program holds the loopback port. |
+| `insufficient-disk` | A first install has less free space than the approval requires. |
+
+The firewall state is `unknown`, and does not block, when the account cannot
+read the Docker Engine process or its settings. Check `iptables` yourself then.
+The free space check applies until HoBo has created the first volume. It is
+skipped when every volume is adopted, because their data is already on disk.
+
+The approval can hold an optional `destination` with two required fields.
+`minFreeDiskMib` is the free space a first install needs, or 0 for no
+minimum. `adoptedVolumes` lists volume keys from `local.compose.json` whose
+data HoBo did not create, such as a restored backup. HoBo uses an adopted
+volume, never generates new credentials over it and refuses any other volume
+that it did not create.
+
+The deployment receipt records each resource with the origin `created` or
+`adopted`. `hobo down` removes containers and networks. It lists the volumes
+it kept with their origin in `data.kept`, and `--what-if` lists them in
+`data.wouldKeep`.
+
 The worker launches without pulling or building images. HoBo generates
 credentials in the selected CD owner store and refuses to replace missing
 keys when data volumes exist. Container administrators can read the service
@@ -633,10 +671,34 @@ credentials when applicable.
 ## Review an existing app before importing
 
 Run `hobo import inspect --cwd ./checkout` to review an ordinary application
-checkout. For a local Compose service export, use
+checkout. It lists the app as one web or worker service, setting names from
+`.env.example`, `.env.sample` or `.env.template`, cron paths from
+`vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. An
+app built on a database image is listed as a database. A Dockerfile without
+`EXPOSE` needs `port=<port>`, or your confirmation that it is a worker. The
+review runs no package script, build or container. Setting values are never shown.
+If the checkout has a Compose file, the review asks for its JSON export.
+An app with a `hobo.bindle.json` needs no import and gets a source review.
+
+For a local Compose service export, use
 `hobo import inspect --cwd ./checkout file=compose-export.json --json`.
-Use the JSON format emitted by Compose. The preview reads the export as data
-and shows each service, named volume, hostname and secret reference once.
+Create it with
+`docker compose --profile '*' config --no-interpolate --format json`, which
+includes services behind a profile and leaves variables as names. The review
+shows each service, volume, hostname, network, config and secret reference
+once. A service labeled `hobo.schedule` is a scheduled job. Hostnames come from `hostname` and
+from Traefik `Host` rules in `labels` or `deploy.labels`.
+
+Every entry is marked `adopt`, `recreate`, `move-separately` or `unsupported`.
+`plan.blockers` lists what to resolve before apply. Each blocker has an `id`
+and an `instruction`. Blockers include missing `depends_on` services,
+undeclared or external volumes, secrets, configs and networks, and variables
+such as `${TAG}` that have no value or default. Variables are listed by name.
+A service with an `env_file` is also blocked because the export omits its
+settings. Compose drops build arguments without a value, so check those by
+hand. The command exits with code 0 once the review is complete, even when
+`plan.blockers` is not empty.
+
 Prepare a verified backup and restore before moving state. Keep ownership and
 traffic at the source until the destination passes health checks. Unknown
 data size and downtime remain explicit, and the preview does not apply changes.
@@ -1164,7 +1226,11 @@ named on one `hobo:` line. A relaunched process that still holds another provide
 refused with `OPENSESAME_CREDENTIALS_BESIDE_SURROGATE`, which names the variables and
 never their values. `HOBO_PULUMI_LIVE=1` is refused there too
 (`OPENSESAME_LANE_NOT_BROKERED`): the live Pulumi engine authenticates with credentials
-found outside OpenSesame, which only brokers Vercel's token.
+found outside OpenSesame. The surrogate a proxied run holds stands for Vercel's token
+only. OpenSesame can also mint AWS STS sessions through
+`createOpenSesameAwsCredentialResolver` (`@hobo/secrets-opensesame`), which `hobo` does
+not select yet; `test/opensesame-aws-sts.test.ts` signs an AWS request with one, using
+a fake helper and the DynamoDB pact.
 
 Related execution paths:
 
@@ -1768,7 +1834,8 @@ tool result.
   password hashes. A completed migration deletes its own snapshot. One from a
   stopped migration is kept, even after a later setup succeeds. Setup lists every
   copy that remains (`data.keptStoreSnapshots`), so delete each one once you no
-  longer need it. Setup also removes other users' access to an existing store
+  longer need it. A store that already fits is only checked, without a snapshot.
+  Setup also removes other users' access to an existing store
   you own; group access stays. Only
   one setup migrates a store at a time. Columns and indexes you added are left
   alone, but a store whose Better Auth columns
@@ -1840,6 +1907,9 @@ state version, revision, exposure and promotion digests. Health counts
 alone cannot establish exposure. Without that reader, preview and
 agent proposals fail closed. Human bearer grants remain user-only.
 Delegate an agent through a separately authenticated operator session.
+
+The MCP CD tool can also read a pipeline's promotion graph. See
+[Promotion graph over MCP](CD.md#promotion-graph-over-mcp).
 
 `test/cd-production-graph.test.ts` drives this controller review end to
 end: it prepares the review, dispatches and replays the first target, then
@@ -2142,3 +2212,5 @@ from `@hobo/secrets-claim-adapters/testing/stub-infisical`, both declared
 dependencies, never through a relative path into another package. The release
 build test takes its GitHub and npm fixtures from `@hobo/cloud-github/testing`
 and `@hobo/cloud-npm/testing`.
+
+The relay delivery test advances fake timers past the wait budget, and the CD telemetry tests check both that a configured endpoint receives metrics and that nothing is sent without one.

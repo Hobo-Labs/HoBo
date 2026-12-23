@@ -1,6 +1,8 @@
 import {
+	collectStream,
 	manifestHostingPolicy,
 	parseDeploymentMode,
+	recordedResources,
 } from "@hobo/control-plane";
 import {
 	createFixtureSession,
@@ -15,7 +17,11 @@ import { externalBoundaryRefusal } from "../cloud/boundaries.js";
 import { COST_BOOK_FILE, costLines, projectCosts } from "../cloud/costs.js";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { stubResult } from "../cloud/stub.js";
-import { changeSummaryLine, upWhatIf } from "../cloud/what-if.js";
+import {
+	changeSummaryLine,
+	deliveryResources,
+	upWhatIf,
+} from "../cloud/what-if.js";
 import type { CommandModule } from "../shell/registry.js";
 
 export interface PlanCommandDeps {
@@ -152,18 +158,22 @@ export function createPlanCommand(
 			}
 
 			const journaledRuntime = preflightRuntime ? undefined : runtime;
-			let changes: Awaited<ReturnType<typeof upWhatIf>> | undefined;
+			let changes: ReturnType<typeof upWhatIf> | undefined;
 			if (journaledRuntime) {
 				try {
-					changes = await upWhatIf(
-						journaledRuntime.store,
-						deploymentId,
-						rendered.plan,
-						mode,
-						hosted || journaledRuntime.deployment.kind !== "cd"
-							? undefined
-							: journaledRuntime.deployment,
-					);
+					const recorded =
+						!hosted && journaledRuntime.deployment.kind === "cd"
+							? await deliveryResources(
+									journaledRuntime.deployment,
+									deploymentId,
+								)
+							: recordedResources(
+									await collectStream(
+										journaledRuntime.store,
+										`deployment:${deploymentId}`,
+									),
+								);
+					changes = upWhatIf(recorded, rendered.plan, mode);
 				} catch (error) {
 					return {
 						ok: false,
