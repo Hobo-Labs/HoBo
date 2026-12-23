@@ -5,6 +5,7 @@ import { parseJsonValue } from "../src/json.js";
 import {
 	hasProjectContainers,
 	localContainerEngine,
+	mountedVolumes,
 	removeLocalContainers,
 } from "../src/local-container-engine.js";
 import type { LocalContainerPlan } from "../src/local-container-plan.js";
@@ -1150,5 +1151,22 @@ describe("local container drift", () => {
 		);
 		expect(docker.containers.size).toBe(0);
 		expect(docker.volumes.size).toBe(1);
+	});
+});
+
+describe("mounted volumes", () => {
+	it("lists each volume once and asks Docker nothing more without containers", async () => {
+		const run = vi
+			.fn(async (_args: string[]) => "")
+			.mockResolvedValueOnce("1\n2")
+			.mockResolvedValueOnce("shared\nanonymous\n\nshared");
+		expect(await mountedVolumes(projectName, run)).toEqual([
+			"anonymous",
+			"shared",
+		]);
+		expect(run.mock.calls[1]?.[0].slice(-2)).toEqual(["1", "2"]);
+		run.mockClear();
+		expect(await mountedVolumes(projectName, run)).toEqual([]);
+		expect(run).toHaveBeenCalledOnce();
 	});
 });
