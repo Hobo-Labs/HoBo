@@ -76,7 +76,9 @@ ancestor with the base using `git merge-base --all`. It compares the two file
 lists from that ancestor, keeping both sides of renames. If a lower layer has
 already landed as a squash, an inherited file identical in the head and base
 does not count as an edit by the upper layer. It reads the
-workspace definition and package paths from the base tree. For a changed root
+workspace definition and package paths from the base tree. A package that only
+the pull request's tree holds is one it adds, and counts as a change to that
+package. For a changed root
 `package.json`, `turbo.json` or toolchain pin it reads both versions from Git at
 fixed commits and classifies the edit with `affectedLanes`, the same function
 that selects package lanes. A root script or root task edit is therefore not
