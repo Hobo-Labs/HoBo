@@ -25,13 +25,11 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
 import {
 	type HoboBetterAuthResolvedConfig,
 	readHoboBetterAuthConfig,
 } from "./config.js";
 import { NodeSqliteDialect } from "./node-sqlite-dialect.js";
-import { CONCURRENT_SIGN_UPS } from "./postgres-database.js";
 
 export {
 	createPostgresBetterAuthDatabaseLayer,
@@ -428,7 +426,6 @@ export function createHoboBetterAuthHttpApp(options: {
 		HoboBetterAuthCurrentUser | HttpServerRequest.HttpServerRequest
 	>;
 }) {
-	const signUps = Semaphore.makeUnsafe(CONCURRENT_SIGN_UPS);
 	return Effect.gen(function* () {
 		const auth = yield* HoboBetterAuth;
 		const request = yield* HttpServerRequest.HttpServerRequest;
@@ -437,9 +434,6 @@ export function createHoboBetterAuthHttpApp(options: {
 			pathname === auth.config.basePath ||
 			pathname.startsWith(`${auth.config.basePath}/`)
 		) {
-			if (pathname.startsWith(`${auth.config.basePath}/sign-up/`)) {
-				return yield* signUps.withPermit(auth.instance.fetch);
-			}
 			const response = yield* auth.instance.fetch;
 			if (
 				pathname !== `${auth.config.basePath}/sign-out` ||

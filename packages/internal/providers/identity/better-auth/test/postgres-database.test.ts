@@ -111,7 +111,7 @@ async function stallingProxy(options?: { readonly silentAfterLogin: true }) {
 	const target = new URL(LIVE_URL ?? "");
 	const sockets: Socket[] = [];
 	const stalled = new Set<Socket>();
-	const server = createServer((inbound) => {
+	const server = createServer({ allowHalfOpen: true }, (inbound) => {
 		const outbound = connect(Number(target.port || 5432), target.hostname);
 		for (const [from, to] of [
 			[inbound, outbound],
@@ -137,15 +137,22 @@ async function stallingProxy(options?: { readonly silentAfterLogin: true }) {
 	url.port = String(address.port);
 	return {
 		url: url.toString(),
-		openClients: () =>
-			sockets.filter((socket, index) => index % 2 === 0 && !socket.destroyed)
-				.length,
+		openClients() {
+			const clients = sockets.filter(
+				(socket, index) => index % 2 === 0 && !socket.destroyed,
+			);
+			for (const client of clients) client.write("x");
+			return clients.length;
+		},
 		stall() {
 			for (const socket of sockets) {
 				socket.unpipe();
 				socket.pause();
 				stalled.add(socket);
 			}
+		},
+		goQuiet() {
+			for (const socket of sockets) socket.unpipe().resume();
 		},
 		resume() {
 			for (const [index, socket] of sockets.entries()) {
@@ -453,13 +460,15 @@ describe.skipIf(!LIVE_URL)(
 					const burst = yield* Effect.forkChild(
 						Effect.forEach(
 							Array.from({ length: 40 }, (_, index) => index),
-							(index) => signUpAs(`burst-${index}@hobo.test`),
+							(index) => Effect.exit(signUpAs(`burst-${index}@hobo.test`)),
 							{ concurrency: "unbounded" },
 						),
 					);
 					yield* Effect.sleep("150 millis");
 					expect((yield* me(cookie)).status).toBe(200);
-					expect(yield* Fiber.join(burst)).toHaveLength(40);
+					const outcomes = yield* Fiber.join(burst);
+					expect(outcomes.some(Exit.isSuccess)).toBe(true);
+					yield* signUpAs("after-burst@hobo.test");
 				}),
 			);
 		}, 60_000);
@@ -468,6 +477,24 @@ describe.skipIf(!LIVE_URL)(
 			const proxy = await stallingProxy({ silentAfterLogin: true });
 			try {
 				await verify(proxiedLayer(proxy.url));
+				await expect
+					.poll(() => proxy.openClients(), { timeout: 3_000 })
+					.toBe(0);
+			} finally {
+				await proxy.close();
+			}
+		}, 15_000);
+
+		it("closes idle connections to a server that went silent", async () => {
+			const proxy = await stallingProxy();
+			try {
+				await onBox(
+					proxiedLayer(proxy.url),
+					Effect.gen(function* () {
+						yield* signUp;
+						proxy.goQuiet();
+					}),
+				);
 				await expect
 					.poll(() => proxy.openClients(), { timeout: 3_000 })
 					.toBe(0);

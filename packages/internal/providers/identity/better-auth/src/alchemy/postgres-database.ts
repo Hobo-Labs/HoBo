@@ -1,3 +1,4 @@
+import { Socket } from "node:net";
 import {
 	BetterAuthMigrationError,
 	Database,
@@ -6,6 +7,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Semaphore from "effect/Semaphore";
 import {
 	PostgresDialect,
 	type PostgresPool,
@@ -21,8 +23,6 @@ export type PostgresBetterAuthDatabaseOptions = Readonly<{
 	readonly queryTimeoutMs?: number;
 }>;
 
-export const CONCURRENT_SIGN_UPS = 4;
-
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
 function requireStatedTransport(connectionString: string): void {
@@ -37,15 +37,32 @@ function requireStatedTransport(connectionString: string): void {
 	);
 }
 
-async function checkOut(pool: pg.Pool): Promise<PostgresPoolClient> {
-	const client = await pool.connect();
-	const query = client.query.bind(client);
+function lease(
+	pool: pg.Pool,
+	transactions: Semaphore.Semaphore,
+	waitMs: number,
+): PostgresPoolClient {
+	let client: Promise<pg.PoolClient> | undefined;
+	let inTransaction = false;
 	let lost = false;
-	const leased: PostgresPoolClient = Object.create(client, {
+
+	const open = async (sql: string): Promise<pg.PoolClient> => {
+		if (/^\s*(begin|start transaction)\b/iu.test(sql)) {
+			await Effect.runPromise(
+				transactions.take(1).pipe(Effect.timeout(waitMs)),
+			);
+			inTransaction = true;
+		}
+		return await pool.connect();
+	};
+
+	const leased: PostgresPoolClient = Object.create(null, {
 		query: {
 			value: async (sql: string, parameters: readonly unknown[]) => {
+				client ??= open(sql);
+				const connected = await client;
 				try {
-					return await query(sql, [...parameters]);
+					return await connected.query(sql, [...parameters]);
 				} catch (cause) {
 					lost ||=
 						!(cause instanceof pg.DatabaseError) ||
@@ -56,10 +73,13 @@ async function checkOut(pool: pg.Pool): Promise<PostgresPoolClient> {
 			},
 		},
 		release: {
-			value: (destroy?: boolean) =>
-				client.release(
-					destroy === true || lost || client.getTransactionStatus() !== "I",
-				),
+			value: async (destroy?: boolean) => {
+				const connected = await client?.catch(() => undefined);
+				connected?.release(
+					destroy === true || lost || connected.getTransactionStatus() !== "I",
+				);
+				if (inTransaction) Effect.runSync(transactions.release(1));
+			},
 		},
 	});
 	return leased;
@@ -77,7 +97,7 @@ export function createPostgresBetterAuthDatabaseLayer(
 		readonly max: number;
 		readonly queryTimeoutMs: number;
 	}) => {
-		const open = new Set<pg.Client>();
+		const sockets = new Set<Socket>();
 		return Effect.acquireRelease(
 			Effect.sync(() => {
 				const connectionString = Redacted.value(options.connectionString);
@@ -88,9 +108,14 @@ export function createPostgresBetterAuthDatabaseLayer(
 					connectionTimeoutMillis: connectTimeoutMs,
 					query_timeout: limits.queryTimeoutMs,
 					keepAlive: true,
+					stream: () => {
+						const socket = new Socket();
+						sockets.add(socket);
+						socket.once("close", () => sockets.delete(socket));
+						return socket;
+					},
 					onConnect: async (client) => {
 						client.on("error", () => {});
-						if (client instanceof pg.Client) open.add(client);
 						const timeout = String(limits.queryTimeoutMs);
 						await client.query(
 							"SELECT set_config('search_path', $1, false), set_config('statement_timeout', $2, false), set_config('idle_in_transaction_session_timeout', $2, false)",
@@ -99,9 +124,6 @@ export function createPostgresBetterAuthDatabaseLayer(
 					},
 				});
 				pool.on("error", () => {});
-				pool.on("remove", (client) => {
-					if (client instanceof pg.Client) open.delete(client);
-				});
 				return pool;
 			}),
 			(pool) =>
@@ -109,7 +131,7 @@ export function createPostgresBetterAuthDatabaseLayer(
 					Effect.timeoutOption(connectTimeoutMs),
 					Effect.ensuring(
 						Effect.sync(() => {
-							for (const client of open) client.end().catch(() => {});
+							for (const socket of sockets) socket.destroy();
 						}),
 					),
 					Effect.ignore,
@@ -121,20 +143,16 @@ export function createPostgresBetterAuthDatabaseLayer(
 		Database,
 		Effect.gen(function* () {
 			const max = options.maxConnections ?? 10;
-			if (max <= CONCURRENT_SIGN_UPS) {
-				return yield* Effect.die(
-					new Error(
-						`maxConnections must be above ${CONCURRENT_SIGN_UPS}, or sign-ups could hold every connection`,
-					),
-				);
-			}
+			const transactions = Semaphore.makeUnsafe(
+				Math.max(1, Math.floor(max / 2)),
+			);
 			const pool = yield* openPool({
 				max,
 				queryTimeoutMs,
 			});
 			const serving: PostgresPool = {
 				options: {},
-				connect: () => checkOut(pool),
+				connect: async () => lease(pool, transactions, connectTimeoutMs),
 				end: async () => {},
 			};
 			const { host, port, database } = new pg.Client({
