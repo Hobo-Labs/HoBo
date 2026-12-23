@@ -5860,6 +5860,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+      '@hobo/data-core':
+        specifier: workspace:*
+        version: link:../../../data/core
       '@hobo/identity-auth-adapter-contract':
         specifier: workspace:*
         version: link:../../../identity/auth-adapter-contract
@@ -5876,6 +5879,9 @@ importers:
         specifier: workspace:*
         version: link:../../secrets/locators
     devDependencies:
+      '@hobo/data-sqlite':
+        specifier: workspace:*
+        version: link:../../../data/sqlite
       '@hobo/manifest-profiles':
         specifier: workspace:*
         version: link:../../../manifest/profiles
