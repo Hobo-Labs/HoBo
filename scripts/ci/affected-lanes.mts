@@ -164,16 +164,6 @@ function onlyLocksRootLinks(
 	return head.slice(0, start) + root + head.slice(end + 1) === base;
 }
 
-export function rootLintScriptsChanged(read: ReadRootFile): boolean {
-	const base = parseRootObject(read("package.json", "base"))?.scripts;
-	const head = parseRootObject(read("package.json", "head"))?.scripts;
-	if (!isJsonObject(base) || !isJsonObject(head)) return true;
-	return [...new Set([...Object.keys(base), ...Object.keys(head)])].some(
-		(name) =>
-			/^(?:pre|post)?lint(?::|$)/u.test(name) && base[name] !== head[name],
-	);
-}
-
 const rootVerificationScripts = new Set([
 	"actions:lint",
 	"test:root",
