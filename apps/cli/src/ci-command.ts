@@ -1300,18 +1300,11 @@ export function createCiCommand(
 				let jobAdmission: "push" | "pull" | undefined;
 				if (!values.relay) {
 					try {
-						const projectLoad: Parameters<
-							typeof loadCiProjectFromDirectory
-						>[0] = {
+						const project = await loadCiProjectFromDirectory({
 							repositoryRoot: root,
 							env,
 							hoboCiRelay: (await loadOptionalHoboRelays(root))?.ci,
-						};
-						if (values.config !== undefined)
-							projectLoad.configPath = String(values.config);
-						if (values.environment !== undefined)
-							projectLoad.environment = String(values.environment);
-						const project = await loadCiProjectFromDirectory(projectLoad);
+						});
 						selectedEnvironment = project.environmentName;
 						allowInsecureLoopback = project.environment.allowInsecureLoopback;
 						jobAdmission = project.environment.jobAdmission ?? undefined;

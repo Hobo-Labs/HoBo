@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHoboCli, parseArgv } from "@hobo/commands";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createServeControlCommand } from "../src/serve-control-command.js";
 import { type NamedFlags, parsedInput } from "./support/parsed-input.js";
@@ -293,6 +293,70 @@ describe("ambient defaults", () => {
 			console.error = original;
 		}
 		expect(String(seen[0])).toContain("hobo serve control:");
+	});
+});
+
+describe("hobo serve cd", () => {
+	it("binds the simulated runtime the CLI composes itself", async () => {
+		const dir = home();
+		const { result } = await serve(["cd"], {
+			flags: { simulate: true, cwd: dir },
+			hoboHome: dir,
+		});
+		expect(result).toMatchObject({
+			ok: true,
+			code: "HOBO_SERVE_CD_BOUND",
+			data: { simulated: true, hoboHome: dir },
+		});
+	});
+
+	it("reports why the runtime cannot be composed, with a remedy", async () => {
+		const dir = home();
+		const { result } = await serve(["cd"], {
+			flags: { cwd: dir },
+			env: { HOBO_CD_TOPOLOGY: join(dir, "absent-yard.ts") },
+			hoboHome: dir,
+		});
+		expect(result).toMatchObject({ ok: false, status: "refused" });
+		expect(result.remediation?.length).toBeGreaterThan(0);
+	});
+
+	it("reloads on SIGHUP, survives a refused reload, and closes once on SIGTERM", async () => {
+		const lines: string[] = [];
+		const reload = vi
+			.fn<() => Promise<void>>()
+			.mockResolvedValueOnce()
+			.mockRejectedValueOnce(new Error("private detail"));
+		const close = vi.fn(async () => {});
+		const listeners = process.listenerCount("SIGHUP");
+		const running = createServeControlCommand({
+			hoboHome: home(),
+			env: {},
+			log: (line) => lines.push(line),
+			serveCd: async () => ({
+				ok: true,
+				url: "http://127.0.0.1:1",
+				port: 1,
+				reload,
+				close,
+			}),
+		}).run(parsedInput("serve", ["cd"], { simulate: true }) as never);
+		await vi.waitFor(() =>
+			expect(process.listenerCount("SIGHUP")).toBe(listeners + 1),
+		);
+		process.emit("SIGHUP");
+		process.emit("SIGHUP");
+		await vi.waitFor(() => expect(lines).toHaveLength(2));
+		expect(lines[0]).toContain("reloaded");
+		expect(lines[1]).toContain("reload refused");
+		expect(lines.join()).not.toContain("private detail");
+		process.emit("SIGTERM");
+		expect(await running).toMatchObject({
+			ok: true,
+			code: "HOBO_SERVE_CD_STOPPED",
+		});
+		expect(close).toHaveBeenCalledOnce();
+		expect(process.listenerCount("SIGHUP")).toBe(listeners);
 	});
 });
 
