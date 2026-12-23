@@ -5,6 +5,7 @@ import {
 	type CommandResult,
 	UsageError,
 } from "@hobo/commands";
+import { HoboHomeUnavailable } from "@hobo/core/hobo-home";
 import {
 	type ControlApiServerOptions,
 	createControlApiServer,
@@ -40,7 +41,8 @@ export interface ServeControlCommandDeps {
 	readonly log?: (line: string) => void;
 	readonly sweepTrials?: (
 		signal: AbortSignal,
-	) => Promise<readonly TrialSweepReport[]>;
+		report: (report: TrialSweepReport) => void,
+	) => Promise<void>;
 	readonly sweepIntervalMs?: number;
 	readonly serveCd?: (input: {
 		readonly env: NodeJS.ProcessEnv;
@@ -134,20 +136,28 @@ async function defaultServeCd(
 
 const TRIAL_SWEEP_INTERVAL_MS = 60_000;
 
+function isDefaultHome(hoboHome: string, env: NodeJS.ProcessEnv): boolean {
+	try {
+		return resolve(hoboHome) === resolve(defaultHoboHome(env));
+	} catch (error) {
+		if (error instanceof HoboHomeUnavailable) return false;
+		throw error;
+	}
+}
+
 async function reportTrialSweep(
 	sweep: NonNullable<ServeControlCommandDeps["sweepTrials"]>,
 	signal: AbortSignal,
 	log: (line: string) => void,
 ) {
 	try {
-		for (const { deploymentRef, outcomes, error } of await sweep(signal)) {
-			if (error !== undefined)
-				log(`hobo trials: ${deploymentRef} could not be checked (${error})`);
-			for (const { subjectRef, outcome, reason } of outcomes)
-				log(
-					`hobo trials: ${deploymentRef} cleanup ${outcome} for ${subjectRef}: ${reason}`,
-				);
-		}
+		await sweep(signal, (report) =>
+			log(
+				"error" in report
+					? `hobo trials: ${report.deploymentRef} could not be checked (${report.error})`
+					: `hobo trials: ${report.deploymentRef} cleanup ${report.outcome} for ${report.subjectRef}: ${report.reason}`,
+			),
+		);
 	} catch (error) {
 		log(
 			`hobo trials: the sweep failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -204,6 +214,7 @@ export function createServeControlCommand(
 			}
 			const hoboHome =
 				deps.hoboHome ?? (flags.home ? flags.home : defaultHoboHome(env));
+			const ownsTrials = isDefaultHome(hoboHome, env);
 			const port =
 				deps.port ??
 				(flags.port != null
@@ -232,7 +243,6 @@ export function createServeControlCommand(
 				};
 			}
 
-			const ownsTrials = resolve(hoboHome) === resolve(defaultHoboHome(env));
 			if (!ownsTrials && deps.sweepTrials !== undefined)
 				log(
 					"hobo trials: not checked, because --home names a different home than HOBO_HOME",

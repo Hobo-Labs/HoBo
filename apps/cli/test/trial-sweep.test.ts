@@ -15,6 +15,8 @@ import { createServeControlCommand } from "../src/serve-control-command.js";
 import {
 	sweepTrials,
 	type TrialResourceRemover,
+	type TrialSweepInput,
+	type TrialSweepReport,
 	trialCleanupStatus,
 } from "../src/trial-sweep.js";
 import { parsedInput } from "./support/parsed-input.js";
@@ -84,6 +86,12 @@ const observe = (observedStatus: "claimed"): ClaimCommand => ({
 	at: CREATED,
 });
 
+async function collectSweep(input: Omit<TrialSweepInput, "report">) {
+	const reports: TrialSweepReport[] = [];
+	await sweepTrials({ ...input, report: (report) => reports.push(report) });
+	return reports;
+}
+
 async function trial(over: Partial<GuestLease> = {}) {
 	const runtime = createDefaultYardRuntime();
 	runtimes.push(runtime);
@@ -117,7 +125,7 @@ async function trial(over: Partial<GuestLease> = {}) {
 		apply,
 		vercel,
 		sweep: (at: number, removers = { vercel }) =>
-			sweepTrials({ runtime, now: () => at, removers }),
+			collectSweep({ runtime, now: () => at, removers }),
 		status: async () =>
 			trialCleanupStatus(
 				runtime,
@@ -136,7 +144,7 @@ describe("sweeping trials", () => {
 	it("expires a due trial nobody asked about and removes its resource once", async () => {
 		const { sweep, vercel, runtime } = await trial();
 		expect(await sweep(DEADLINE)).toMatchObject([
-			{ deploymentRef: TRIAL, outcomes: [{ outcome: "removed" }] },
+			{ deploymentRef: TRIAL, outcome: "removed" },
 		]);
 		expect(await sweep(DEADLINE + 1)).toEqual([]);
 		expect(vercel).toHaveBeenCalledTimes(1);
@@ -154,9 +162,7 @@ describe("sweeping trials", () => {
 	it("leaves a resource alone for good once the provider says it is claimed", async () => {
 		const { runtime, sweep, vercel } = await trial();
 		vercel.mockResolvedValueOnce("claimed");
-		expect(await sweep(DEADLINE)).toMatchObject([
-			{ outcomes: [{ outcome: "claimed" }] },
-		]);
+		expect(await sweep(DEADLINE)).toMatchObject([{ outcome: "claimed" }]);
 		const { state } = await loadClaimState(runtime, TRIAL, DEADLINE);
 		expect(state.bundle?.items).toMatchObject([
 			{ status: "expired", providerReportedClaim: true },
@@ -177,18 +183,14 @@ describe("sweeping trials", () => {
 			},
 		};
 		expect(
-			await sweepTrials({
+			await collectSweep({
 				runtime: { ...runtime, store },
 				now: () => DEADLINE,
 				removers: { vercel },
 			}),
 		).toMatchObject([
-			{
-				outcomes: [
-					{ provisioningKey: "first", outcome: "failed" },
-					{ provisioningKey: "retry", outcome: "removed" },
-				],
-			},
+			{ provisioningKey: "first", outcome: "failed" },
+			{ provisioningKey: "retry", outcome: "removed" },
 		]);
 		expect(vercel).toHaveBeenCalledTimes(1);
 	});
@@ -204,9 +206,7 @@ describe("sweeping trials", () => {
 	it("reports a failed removal once, without provider text, and retries it later", async () => {
 		const { sweep, vercel, status } = await trial();
 		vercel.mockRejectedValue(new TypeError("token abc123 refused"));
-		expect(await sweep(DEADLINE)).toMatchObject([
-			{ outcomes: [{ outcome: "failed" }] },
-		]);
+		expect(await sweep(DEADLINE)).toMatchObject([{ outcome: "failed" }]);
 		expect(await sweep(DEADLINE + 1)).toEqual([]);
 		expect(vercel).toHaveBeenCalledTimes(1);
 		expect(await status()).toMatchObject([{ outcome: "failed" }]);
@@ -214,7 +214,7 @@ describe("sweeping trials", () => {
 		expect(await sweep(DEADLINE + RETRY)).toEqual([]);
 		vercel.mockResolvedValue("removed");
 		expect(await sweep(DEADLINE + 2 * RETRY)).toMatchObject([
-			{ outcomes: [{ outcome: "removed" }] },
+			{ outcome: "removed" },
 		]);
 		expect(vercel).toHaveBeenCalledTimes(3);
 	});
@@ -227,32 +227,33 @@ describe("sweeping trials", () => {
 		expect(reports.flat()).toHaveLength(1);
 	});
 
-	it("stops waiting for a provider when it is told to stop", async () => {
-		const { runtime } = await trial();
+	it("stops waiting for a provider when it is told to stop, without calling that a failure", async () => {
+		const { runtime, status } = await trial();
 		const stop = new AbortController();
 		const hung: TrialResourceRemover = () => {
 			stop.abort();
 			return new Promise(() => {});
 		};
 		expect(
-			await sweepTrials({
+			await collectSweep({
 				runtime,
 				now: () => DEADLINE,
 				removers: { vercel: hung },
 				signal: stop.signal,
 			}),
-		).toMatchObject([{ outcomes: [{ outcome: "failed" }] }]);
+		).toEqual([]);
+		expect(await status()).toMatchObject([{ outcome: "pending" }]);
 	});
 
 	it("says when HoBo cannot remove a provider's resource", async () => {
 		const { runtime, status } = await trial();
 		expect(await status()).toMatchObject([{ outcome: "pending" }]);
-		await sweepTrials({ runtime, now: () => DEADLINE, removers: {} });
+		await collectSweep({ runtime, now: () => DEADLINE, removers: {} });
 		expect(await status()).toMatchObject([
 			{
 				outcome: "unsupported",
 				reason:
-					"HoBo cannot remove vercel trial resources yet; remove it at the provider",
+					"HoBo cannot remove vercel trial resources yet; confirm at the provider that nobody claimed it before removing it there",
 			},
 		]);
 	});
@@ -266,13 +267,28 @@ describe("sweeping trials", () => {
 		).toEqual(["first", "retry"]);
 	});
 
+	it("expires every due trial even when no time is left for removals", async () => {
+		const { runtime, vercel } = await trial();
+		let reads = 0;
+		expect(
+			await collectSweep({
+				runtime,
+				now: () => DEADLINE + 60_000 * Math.max(0, reads++ - 1),
+				removers: { vercel },
+			}),
+		).toEqual([]);
+		expect(vercel).not.toHaveBeenCalled();
+		expect(
+			(await rebuildClaimState(runtime, TRIAL, `${TRIAL}:0`)).state.lease
+				?.status,
+		).toBe("expired");
+	});
+
 	it("does not delete what the provider retains", async () => {
 		const { sweep, vercel } = await trial({
 			cleanupPolicy: "retain-until-provider-expiry",
 		});
-		expect(await sweep(DEADLINE)).toMatchObject([
-			{ outcomes: [{ outcome: "held" }] },
-		]);
+		expect(await sweep(DEADLINE)).toMatchObject([{ outcome: "held" }]);
 		expect(vercel).not.toHaveBeenCalled();
 	});
 });
@@ -280,19 +296,19 @@ describe("sweeping trials", () => {
 describe("hobo serve control", () => {
 	const serve = async (args: { home: string; HOBO_HOME: string }) => {
 		const lines: string[] = [];
-		const sweeps = vi.fn(async () => [
-			{
-				deploymentRef: TRIAL,
-				outcomes: [
-					{
-						subjectRef: APP,
-						provisioningKey: "first",
-						outcome: "failed" as const,
-						reason: "the vercel removal failed (TypeError)",
-					},
-				],
-			},
-		]);
+		const sweeps = vi.fn(
+			async (
+				_signal: AbortSignal,
+				report: (report: TrialSweepReport) => void,
+			) =>
+				report({
+					deploymentRef: TRIAL,
+					subjectRef: APP,
+					provisioningKey: "first",
+					outcome: "failed",
+					reason: "the vercel removal failed (TypeError)",
+				}),
+		);
 		const listening = createServeControlCommand({
 			env: { HOBO_HOME: args.HOBO_HOME },
 			port: 0,
@@ -325,9 +341,13 @@ describe("hobo serve control", () => {
 			);
 		}));
 
-	it("does not sweep another home's trials", () =>
+	it.each([
+		["another home", (other: string) => other],
+		["a default home that cannot be resolved", () => "./relative"],
+	])("does not sweep when HOBO_HOME is %s", (_case, defaultHome) =>
 		withHomes(async (home, other) => {
-			const { sweeps } = await serve({ home: other, HOBO_HOME: home });
+			const { sweeps } = await serve({ home, HOBO_HOME: defaultHome(other) });
 			expect(sweeps).not.toHaveBeenCalled();
-		}));
+		}),
+	);
 });

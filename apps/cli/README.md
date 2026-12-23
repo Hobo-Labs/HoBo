@@ -631,8 +631,13 @@ of the following and logs the result:
 - A resource the provider reports as claimed is recorded as claimed and left
   alone.
 - With any other policy, or for a provider without a remover, it leaves the
-  resource and says so. The shipped CLI has no removers yet, so an operator
-  removes those resources at the provider.
+  resource and says so. The shipped CLI has no removers yet. An owner may have
+  claimed such a resource without running `hobo claim finalize`, so an operator
+  confirms at the provider that nobody claimed it before removing it there.
+
+Each check expires every due trial first. It then handles up to eight trials at
+once and starts no new cleanup after a minute, so a slow provider does not hold
+up expiry. The rest wait for the next check.
 
 `hobo claim status` shows the result for each resource. A host that composes the
 CLI passes removers as `trialResourceRemovers`.

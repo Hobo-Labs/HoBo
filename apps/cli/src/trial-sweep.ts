@@ -22,6 +22,8 @@ export const TRIAL_CLEANUP_RECORDED = "trial.CleanupRecorded";
 const REMOVAL_TIMEOUT_MS = 30_000;
 const RETRY_AFTER_MS = 900_000;
 const RECORD_ATTEMPTS = 5;
+const CONCURRENT_TRIALS = 8;
+const REMOVAL_BUDGET_MS = 60_000;
 
 export type TrialResource = GuestLeaseCleanupRequest & {
 	readonly providerId: string;
@@ -42,17 +44,17 @@ export type TrialCleanupOutcome = {
 
 type Settled = Pick<TrialCleanupOutcome, "outcome" | "reason">;
 
-export type TrialSweepReport = {
-	readonly deploymentRef: string;
-	readonly outcomes: readonly TrialCleanupOutcome[];
-	readonly error?: string;
-};
+export type TrialSweepReport = { readonly deploymentRef: string } & (
+	| TrialCleanupOutcome
+	| { readonly error: string }
+);
 
 export type TrialSweepInput = {
 	readonly runtime: YardRuntime;
 	readonly now: () => number;
 	readonly removers: Readonly<Record<string, TrialResourceRemover>>;
 	readonly signal?: AbortSignal;
+	readonly report: (report: TrialSweepReport) => void;
 };
 
 const trialCleanupStreamFor = (deploymentRef: string) =>
@@ -214,7 +216,7 @@ async function removeUnclaimed(
 	remover: TrialResourceRemover,
 	resource: TrialResource,
 	stop: AbortSignal | undefined,
-): Promise<Settled> {
+): Promise<Settled | undefined> {
 	const deadline = AbortSignal.timeout(REMOVAL_TIMEOUT_MS);
 	const signal =
 		stop === undefined ? deadline : AbortSignal.any([stop, deadline]);
@@ -236,6 +238,7 @@ async function removeUnclaimed(
 							: "the provider removed it",
 				};
 	} catch (error) {
+		if (stop?.aborted) return undefined;
 		return {
 			outcome: "failed",
 			reason: `the ${resource.providerId} removal failed (${errorCode(error)})`,
@@ -304,7 +307,7 @@ async function settle(
 					}
 				: {
 						outcome: "unsupported",
-						reason: `HoBo cannot remove ${resource.providerId} trial resources yet; remove it at the provider`,
+						reason: `HoBo cannot remove ${resource.providerId} trial resources yet; confirm at the provider that nobody claimed it before removing it there`,
 					},
 		);
 		return outcome !== undefined &&
@@ -319,6 +322,7 @@ async function settle(
 		const { state } = await loadClaimState(runtime, deploymentRef, now());
 		if (claimItemsFor(state, subjectRef).length === 0) return undefined;
 	}
+	if (signal?.aborted) return undefined;
 	const reserved = await appendAt(runtime.store, deploymentRef, history.seq, {
 		type: TRIAL_CLEANUP_STARTED,
 		data: { provisioningKey, retryAt: now() + RETRY_AFTER_MS },
@@ -329,6 +333,7 @@ async function settle(
 	);
 	if (current === undefined) return undefined;
 	const settled = await removeUnclaimed(remover, current, signal);
+	if (settled === undefined) return undefined;
 	if (settled.outcome === "claimed")
 		await recordProviderClaim(input, deploymentRef, subjectRef);
 	const outcome = settledAs(settled);
@@ -343,38 +348,50 @@ async function settle(
 async function sweepTrial(
 	input: TrialSweepInput,
 	deploymentRef: string,
-): Promise<TrialSweepReport> {
-	const outcomes: TrialCleanupOutcome[] = [];
-	try {
-		for (const resource of await dueResources(input, deploymentRef)) {
-			if (input.signal?.aborted) break;
-			try {
-				const outcome = await settle(input, deploymentRef, resource);
-				if (outcome !== undefined) outcomes.push(outcome);
-			} catch (error) {
-				outcomes.push({
-					subjectRef: resource.subjectRef,
-					provisioningKey: resource.provisioningKey,
-					outcome: "failed",
-					reason: `the cleanup could not be completed or recorded (${errorCode(error)})`,
-				});
-			}
+	canContinue: () => boolean,
+): Promise<void> {
+	for (const resource of await dueResources(input, deploymentRef)) {
+		if (!canContinue()) return;
+		try {
+			const outcome = await settle(input, deploymentRef, resource);
+			if (outcome !== undefined) input.report({ deploymentRef, ...outcome });
+		} catch (error) {
+			input.report({
+				deploymentRef,
+				subjectRef: resource.subjectRef,
+				provisioningKey: resource.provisioningKey,
+				outcome: "failed",
+				reason: `the cleanup could not be completed or recorded (${errorCode(error)})`,
+			});
 		}
-		return { deploymentRef, outcomes };
-	} catch (error) {
-		return { deploymentRef, outcomes, error: errorCode(error) };
 	}
 }
 
-export async function sweepTrials(
-	input: TrialSweepInput,
-): Promise<readonly TrialSweepReport[]> {
-	const reports: TrialSweepReport[] = [];
-	for (const deploymentRef of await trialDeployments(input.runtime)) {
-		if (input.signal?.aborted) break;
-		const report = await sweepTrial(input, deploymentRef);
-		if (report.outcomes.length > 0 || report.error !== undefined)
-			reports.push(report);
+export async function sweepTrials(input: TrialSweepInput): Promise<void> {
+	const { runtime, now, signal, report } = input;
+	const readable: string[] = [];
+	for (const deploymentRef of await trialDeployments(runtime)) {
+		if (signal?.aborted) return;
+		try {
+			await loadClaimState(runtime, deploymentRef, now());
+			readable.push(deploymentRef);
+		} catch (error) {
+			report({ deploymentRef, error: errorCode(error) });
+		}
 	}
-	return reports;
+	const removalsEndAt = now() + REMOVAL_BUDGET_MS;
+	const canContinue = () => !signal?.aborted && now() < removalsEndAt;
+	const remaining = readable.values();
+	await Promise.all(
+		Array.from({ length: CONCURRENT_TRIALS }, async () => {
+			for (const deploymentRef of remaining) {
+				if (!canContinue()) return;
+				try {
+					await sweepTrial(input, deploymentRef, canContinue);
+				} catch (error) {
+					report({ deploymentRef, error: errorCode(error) });
+				}
+			}
+		}),
+	);
 }

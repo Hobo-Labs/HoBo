@@ -758,12 +758,13 @@ export function createComposedHoboCli(
 					...(options.controlMounts
 						? { controlMounts: options.controlMounts }
 						: undefined),
-					sweepTrials: async (signal) => {
+					sweepTrials: async (signal, report) => {
 						const { sweepTrials } = await import("./trial-sweep.js");
 						return sweepTrials({
 							runtime,
 							now: Date.now,
 							signal,
+							report,
 							removers: options.trialResourceRemovers ?? {},
 						});
 					},

@@ -322,7 +322,7 @@ async function performClaimCeremony(
 				[count("pending"), "waiting"],
 				[count("held"), "held"],
 				[count("failed"), "failed"],
-				[count("unsupported"), "to remove at the provider"],
+				[count("unsupported"), "to check at the provider"],
 			]
 				.filter(([total]) => total !== 0)
 				.map(([total, label]) => `${total} ${label}`)
