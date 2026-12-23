@@ -11,6 +11,9 @@ with CUE bounds in
 [`data-models/training_optimizer.cue`](./data-models/training_optimizer.cue);
 the port boundary is fixtured in
 [`contracts/pacts/training-engine-optimize.pact.json`](./contracts/pacts/training-engine-optimize.pact.json).
+The default package tests parse that recorded request, replay it through
+`createBuiltinTrainingEngine` with the recorded seed and compare the whole
+candidate, including the trajectory hash and the optimized program.
 The port request/response records (`OptimizeRequest`, `TrainingCandidate`,
 `Trajectory`) are core's — this package never redefines them.
 

@@ -61,6 +61,60 @@ it("waits for all eight healthy containers before exposing one local assistant",
 	});
 });
 
+it("states Nod's sharing defaults only for the installed revision", async () => {
+	const read = (name: string) =>
+		readFile(new URL(`../${name}`, import.meta.url), "utf8");
+	const { server } = JSON.parse(await read("local.compose.json")).services;
+	const revision = server.image.split(":").at(-1);
+	expect(revision).toMatch(/^[0-9a-f]{40}$/u);
+	for (const name of ["owner.md", "README.md"]) {
+		expect(await read(name)).toContain(
+			`/blob/${revision}/docs/src/content/docs/trust/privacy.md`,
+		);
+	}
+	expect(server.environment).toMatchObject({
+		NOD_ANALYTICS_ENABLED: "false",
+		NOD_FEEDBACK_ENABLED: "false",
+		NOD_ONBOARDING_EMAIL_URL: "",
+		NOD_TRACES_URL: "",
+		OTEL_EXPORTER_OTLP_ENDPOINT: "",
+	});
+	expect(await read("owner.md")).toContain("HoBo turns both off");
+});
+
+it("gives only the runtime the Docker socket and publishes no private service", async () => {
+	const path = new URL("../local.compose.json", import.meta.url);
+	const compose: {
+		services: Record<
+			string,
+			{
+				ports?: string[];
+				network_mode?: string;
+				volumes?: { source: string; target: string }[];
+			}
+		>;
+	} = JSON.parse(await readFile(path, "utf8"));
+	const services = Object.entries(compose.services);
+	const exposed = services.filter(([, { volumes = [] }]) =>
+		volumes.some(({ source, target }) =>
+			[source, target].some(
+				(place) =>
+					place === "/" ||
+					/^\/(?:var\/)?run(?:\/|$)/u.test(place) ||
+					place.includes("docker.sock"),
+			),
+		),
+	);
+	expect(exposed.map(([name]) => name)).toEqual(["runtime"]);
+	expect(compose.services.runtime?.ports).toBeUndefined();
+	for (const name of ["postgres", "browser", "workspace", "server"]) {
+		expect(compose.services[name], name).toBeDefined();
+		expect(compose.services[name]?.ports, name).toBeUndefined();
+	}
+	for (const name of ["browser", "workspace"])
+		expect(compose.services[name]?.network_mode, name).toBe("none");
+});
+
 async function listen(server: Server) {
 	server.listen(0, "127.0.0.1");
 	await once(server, "listening");

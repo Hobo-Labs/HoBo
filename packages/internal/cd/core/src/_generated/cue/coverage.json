@@ -1,6 +1,6 @@
 {
-  "supported": 235,
-  "total": 298,
+  "supported": 236,
+  "total": 299,
   "definitions": [
     {
       "name": "Digest",
@@ -2824,6 +2824,12 @@
           "at": "verification.cue:220:2"
         }
       ]
+    },
+    {
+      "name": "YardAttestation",
+      "file": "yard_attestation.cue",
+      "line": 3,
+      "supported": true
     }
   ]
 }

@@ -161,5 +161,29 @@ export {
 	type UpgradeDryRunRequest,
 	UpgradePreflightParseError,
 } from "./upgrade-preflight.js";
+export {
+	defineUpgradeRollout,
+	type RunUpgradeRolloutOptions,
+	runUpgradeRollout,
+	type UpgradeRolloutClock,
+	UpgradeRolloutError,
+	type UpgradeRolloutErrorCode,
+	type UpgradeRolloutFact,
+	type UpgradeRolloutHealth,
+	type UpgradeRolloutJournal,
+	type UpgradeRolloutMigration,
+	type UpgradeRolloutMigrationBinding,
+	type UpgradeRolloutMigrationTarget,
+	type UpgradeRolloutOutcome,
+	type UpgradeRolloutPlan,
+	type UpgradeRolloutPlanInput,
+	type UpgradeRolloutPorts,
+	type UpgradeRolloutReleaseSwap,
+	type UpgradeRolloutStatus,
+	type UpgradeRolloutWave,
+	type UpgradeRolloutYard,
+	type UpgradeRolloutYardOutcome,
+	type UpgradeRolloutYardStatus,
+} from "./upgrade-rollout.js";
 
 export const HOBO_TRAILS_PACKAGE = "@hobo/trails";

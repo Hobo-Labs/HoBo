@@ -1,3 +1,8 @@
+import type {
+	ConnectorDescriptor,
+	CredentialRefConnectorAuth,
+} from "@hobo/core";
+
 export const YARD_GENERATION_CONNECTORS = {
 	azure: {
 		kind: "azure",
@@ -82,19 +87,76 @@ export const YARD_GENERATION_CONNECTORS = {
 	},
 } as const;
 
+const AGENT37_API_HOST = "api.agent37.com";
+const CREDENTIAL_REF = { protocol: "credential-ref" } as const;
+
 export const BROKER_CONNECTOR_DEFINITIONS = [
-	{ kind: "custom", requiredSettings: [] },
-	{ kind: "github-app", requiredSettings: ["appId", "installationId"] },
-	{ kind: "pulumi", requiredSettings: ["organization"] },
-	{ kind: "azure", requiredSettings: ["subscriptionId", "tenantId"] },
-	{ kind: "vercel", requiredSettings: ["teamId"] },
-	{ kind: "cloudflare", requiredSettings: ["accountId"] },
+	{
+		kind: "custom",
+		id: "custom",
+		origin: null,
+		auth: CREDENTIAL_REF,
+		capabilities: [],
+		requiredSettings: [],
+	},
+	{
+		kind: "github-app",
+		id: "github-app",
+		origin: "https://api.github.com",
+		auth: CREDENTIAL_REF,
+		capabilities: [],
+		requiredSettings: ["appId", "installationId"],
+	},
+	{
+		kind: "pulumi",
+		id: "pulumi",
+		origin: "https://api.pulumi.com",
+		auth: CREDENTIAL_REF,
+		capabilities: [],
+		requiredSettings: ["organization"],
+	},
+	{
+		kind: "azure",
+		id: "azure",
+		origin: "https://management.azure.com",
+		auth: CREDENTIAL_REF,
+		capabilities: [],
+		requiredSettings: ["subscriptionId", "tenantId"],
+	},
+	{
+		kind: "vercel",
+		id: "vercel",
+		origin: "https://api.vercel.com",
+		auth: CREDENTIAL_REF,
+		capabilities: [],
+		requiredSettings: ["teamId"],
+	},
+	{
+		kind: "cloudflare",
+		id: "cloudflare",
+		origin: "https://api.cloudflare.com",
+		auth: CREDENTIAL_REF,
+		capabilities: [],
+		requiredSettings: ["accountId"],
+	},
 	{
 		kind: "agent37",
+		id: "agent37",
+		origin: `https://${AGENT37_API_HOST}`,
+		auth: CREDENTIAL_REF,
+		capabilities: [],
 		requiredSettings: ["workspaceId"],
 		httpsOrigins: {
-			apiOrigin: "api.agent37.com",
+			apiOrigin: AGENT37_API_HOST,
 			execOrigin: "sandbox.agent37.app",
 		},
 	},
-] as const;
+] as const satisfies readonly (ConnectorDescriptor<
+	string,
+	never,
+	CredentialRefConnectorAuth
+> & {
+	readonly kind: string;
+	readonly requiredSettings: readonly string[];
+	readonly httpsOrigins?: Readonly<Record<string, string>>;
+})[];

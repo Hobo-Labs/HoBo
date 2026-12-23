@@ -850,8 +850,8 @@ describe("PR batch routing", () => {
 			}),
 		);
 		assert.deepEqual(
-			[decision.tier, decision.runner, decision.slip?.kind],
-			["agent37", "hobo-agent37", "unasked"],
+			[decision.tier, decision.runner, decision.why],
+			["agent37", "hobo-agent37", "batch"],
 		);
 		assert.match(
 			decision.reason,
@@ -1144,11 +1144,7 @@ describe("PR batch routing", () => {
 					throw new Error("unexpected claim");
 				},
 			});
-			assert.equal(decision.slip?.kind, "unasked");
-			assert.equal(
-				decision.slip?.kind === "unasked" && decision.slip.why,
-				"pinned",
-			);
+			assert.equal(decision.why, "pinned");
 		}
 	});
 
@@ -1284,6 +1280,7 @@ exit "$VERIFY_STATUS"
 							PATH: `${directory}:${process.env.PATH ?? ""}`,
 							EVENT_NAME: "merge_group",
 							MERGE_GROUP_BASE_SHA: "a".repeat(40),
+							HOBO_CI_QUEUE_REFRESH: "false",
 							PROVEN_LANE_CHECKPOINT: "fixture",
 							VERIFY_STATUS: String(status),
 							GITHUB_OUTPUT: join(directory, "outputs"),

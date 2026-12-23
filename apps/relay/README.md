@@ -1309,14 +1309,19 @@ reporter enrollment, kill switch and daily allowance are gone
 (ADR-0181, which supersedes ADR-0180's hosted
 transport). The relay ignores the retired config-store keys
 `HOBO_CI_FLEET_REPORTERS_JSON`, `HOBO_CI_FLEET_VERDICT_SERVING` and
-`HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES` on startup. Routing reads each runner's own `Observation` as a member of fleet `hobo`, through
-`@hobo/fleet-core/client` (see [No fleet verdicts](#the-stateless-relay) above), and the box relay hands
-each run its route as a routing slip at `refs/hobo/routing-slip`, which the route job reads with its
-own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself is covered by the
-[fleet runbooks](../../docs/runbooks/fleet/index.md).
+`HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES` on startup. A runner's health is its own `Observation` as a member of fleet `hobo`, read through
+`@hobo/fleet-core/client` (see [No fleet verdicts](#the-stateless-relay) above). In this repository's
+workflows, RelayRunner relays choose the runner for most jobs, and the repository's routing script,
+`scripts/ci/route-runner.mts`, does not ask this relay for a route. Operating the fleet itself is
+covered by the [fleet runbooks](../../docs/runbooks/fleet/index.md).
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+Tests that start git import
+[`isolated-git-environment`](../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed.
 
 Vitest shares modules across ordinary Relay tests. Files that import the Relay
 entry point or reset the module registry belong in the isolated project in

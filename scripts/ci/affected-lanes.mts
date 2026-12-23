@@ -164,16 +164,6 @@ function onlyLocksRootLinks(
 	return head.slice(0, start) + root + head.slice(end + 1) === base;
 }
 
-export function rootLintScriptsChanged(read: ReadRootFile): boolean {
-	const base = parseRootObject(read("package.json", "base"))?.scripts;
-	const head = parseRootObject(read("package.json", "head"))?.scripts;
-	if (!isJsonObject(base) || !isJsonObject(head)) return true;
-	return [...new Set([...Object.keys(base), ...Object.keys(head)])].some(
-		(name) =>
-			/^(?:pre|post)?lint(?::|$)/u.test(name) && base[name] !== head[name],
-	);
-}
-
 const rootVerificationScripts = new Set([
 	"actions:lint",
 	"test:root",
@@ -418,6 +408,10 @@ const NON_PACKAGE_DIRS: ReadonlySet<string> = new Set([
 	"tools/pins",
 ]);
 
+const NON_PACKAGE_DOCS: ReadonlySet<string> = new Set([
+	"examples/browser-runtime/README.md",
+]);
+
 const NON_PACKAGE_OWNERS: ReadonlyMap<string, string> = new Map([
 	["apps/agent-plugin", "apps/cli"],
 ]);
@@ -442,7 +436,8 @@ function packageLaneOf(
 		}
 		if (!matchesWorkspaceGlob(dir, globs)) continue;
 		if (exists(`${dir}/package.json`)) return { kind: "package", dir };
-		if (NON_PACKAGE_DIRS.has(dir)) return { kind: "outside" };
+		if (NON_PACKAGE_DIRS.has(dir) || NON_PACKAGE_DOCS.has(path))
+			return { kind: "outside" };
 		const owner = NON_PACKAGE_OWNERS.get(dir);
 		if (owner !== undefined && exists(`${owner}/package.json`))
 			return { kind: "package", dir: owner };

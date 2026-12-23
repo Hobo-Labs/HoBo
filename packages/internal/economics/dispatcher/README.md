@@ -26,6 +26,13 @@ stations routing control loop).
   them; Stations' `createRoutingControlLoop` takes it as its `dispatch` port.
   The `station-traffic-routing-*` tests drive that loop, its cutover and
   hardening paths through `@hobo/stations` with this dispatcher injected.
+  With a flip limit of one, ten samples alternating around a budget threshold
+  move traffic once. An exhausted `recoveryLedgerView` denies recovery before
+  any checkpoint or provider write, even when the ordinary ledger has room.
+  A `restore` that `beforeApply` rejects stays recovery-pending across restart
+  with no further write, and a budget signal from an earlier policy revision is
+  denied. These are local tests against an in-memory routing port, not evidence
+  of live provider recovery.
 - **`decideQuotedDispatch`** (schema `hobo.dispatcher.quoted/v1`) ranks registered providers
   by minimum incremental **billed** amount from `@hobo/economics-pricing` quotes;
   `decideDispatch` uses credit ranking.
@@ -512,3 +519,5 @@ Candidate rankings and decision vectors are total orders, identifiers sort by UT
 ## Shared test fixtures
 
 The traffic-routing tests take `observation` from `@hobo/stations/testing` and the pricing fixtures from `@hobo/economics-pricing/testing`, both declared dependencies, never through a relative path into another package, so turbo and impact selection see the edge.
+
+The cutover tests wait until the traffic generator has been answered by the expected upstream before and after the swap.
