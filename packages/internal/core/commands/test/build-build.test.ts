@@ -14,14 +14,14 @@ import {
 import { isJsonArray, isJsonObject, type JsonValue } from "@hobo/core/json";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
+	BUILD_FILE,
 	DECLARATION_MEDIA_TYPE,
-	FREIGHT_FILE,
 	type YardDelivery,
 } from "@hobo/deployment-client";
 import {
 	createFakeDelivery,
 	type FakeDelivery,
-	fakeFreightManifestCodec,
+	fakeBuildManifestCodec,
 } from "@hobo/deployment-client/testing/cd-delivery-fakes";
 import {
 	createManualClock,
@@ -95,7 +95,7 @@ function harness(): BuildHarness {
 	});
 	const delivery: YardDelivery = {
 		cd: fake.cd,
-		freightManifest: fakeFreightManifestCodec,
+		buildManifest: fakeBuildManifestCodec,
 		telemetry: fake.telemetry,
 		now: () => 1_700_000_000_000,
 	};
@@ -116,7 +116,7 @@ function fieldOf(
 async function withDeclaredBuildProject(
 	callback: (projectRoot: string) => Promise<void>,
 ): Promise<void> {
-	const projectRoot = await mkdtemp(path.join(tmpdir(), "hobo-build-freight-"));
+	const projectRoot = await mkdtemp(path.join(tmpdir(), "hobo-build-build-"));
 	try {
 		await writeBuildFixtureProject(projectRoot);
 		const bindlePath = path.join(projectRoot, "hobo.bindle.json");
@@ -137,7 +137,7 @@ type BuildEnvelope = {
 	code: string;
 	data: {
 		artifacts: Array<{ service: string; digest: string; path: string }>;
-		freight?: {
+		build?: {
 			path: string;
 			declarationHash: string;
 			artifacts: Array<{ name: string; digest: string; kind: string }>;
@@ -157,8 +157,8 @@ function buildCli(delivery?: YardDelivery) {
 	});
 }
 
-describe("hobo build emits Freight", () => {
-	it("writes .hobo/freight.json via writeFreightManifest and stores every artifact's bytes", async () => {
+describe("hobo build emits builds", () => {
+	it("writes .hobo/cd-build.json via writeBuildManifest and stores every artifact's bytes", async () => {
 		await withDeclaredBuildProject(async (projectRoot) => {
 			const { fake, delivery } = harness();
 			const result = await buildCli(delivery).run(["build", "--json"], {
@@ -167,14 +167,14 @@ describe("hobo build emits Freight", () => {
 			expect(result.exitCode).toBe(0);
 			const envelope = JSON.parse(result.stdout) as BuildEnvelope;
 			expect(envelope.ok).toBe(true);
-			const freight = envelope.data.freight;
-			expect(freight?.path).toBe(FREIGHT_FILE);
+			const build = envelope.data.build;
+			expect(build?.path).toBe(BUILD_FILE);
 
-			const written = await readFile(path.join(projectRoot, FREIGHT_FILE));
-			const parsed = fakeFreightManifestCodec.parse(written);
+			const written = await readFile(path.join(projectRoot, BUILD_FILE));
+			const parsed = fakeBuildManifestCodec.parse(written);
 			expect(parsed.ok).toBe(true);
 			if (!parsed.ok) return;
-			expect(Buffer.from(fakeFreightManifestCodec.write(parsed.value))).toEqual(
+			expect(Buffer.from(fakeBuildManifestCodec.write(parsed.value))).toEqual(
 				Buffer.from(written),
 			);
 			const declaration = canonicalManifestHash(
@@ -216,7 +216,7 @@ describe("hobo build emits Freight", () => {
 		});
 	});
 
-	it("hobo up records the built artifacts as the LOCAL_BUILD Freight", async () => {
+	it("hobo up records the built artifacts as the LOCAL_BUILD build", async () => {
 		await withDeclaredBuildProject(async (projectRoot) => {
 			const { fake, delivery, runtime } = harness();
 			await buildCli(delivery).run(["build", "--json"], { cwd: projectRoot });
@@ -231,11 +231,11 @@ describe("hobo build emits Freight", () => {
 			const result = await up.run(["up", "--json"], { cwd: projectRoot });
 			const envelope = JSON.parse(result.stdout) as { status: string };
 			expect(envelope.status).toBe("deployed");
-			const recorded = fake.calls.find((c) => c.port === "freight.record");
-			const built = fakeFreightManifestCodec.parse(
-				await readFile(path.join(projectRoot, FREIGHT_FILE)),
+			const recorded = fake.calls.find((c) => c.port === "build.record");
+			const built = fakeBuildManifestCodec.parse(
+				await readFile(path.join(projectRoot, BUILD_FILE)),
 			);
-			if (!built.ok) throw new Error("freight.json unreadable");
+			if (!built.ok) throw new Error("build.json unreadable");
 			const recordedArtifacts = fieldOf(
 				fieldOf(recorded?.input, "manifest"),
 				"artifacts",
@@ -248,24 +248,22 @@ describe("hobo build emits Freight", () => {
 		});
 	});
 
-	it("is unchanged without delivery wiring: no freight.json is written", async () => {
+	it("is unchanged without delivery wiring: no build.json is written", async () => {
 		await withDeclaredBuildProject(async (projectRoot) => {
 			const result = await buildCli().run(["build", "--json"], {
 				cwd: projectRoot,
 			});
 			expect(result.exitCode).toBe(0);
 			const envelope = JSON.parse(result.stdout) as BuildEnvelope;
-			expect(envelope.data.freight).toBeUndefined();
+			expect(envelope.data.build).toBeUndefined();
 			await expect(
-				readFile(path.join(projectRoot, FREIGHT_FILE)),
+				readFile(path.join(projectRoot, BUILD_FILE)),
 			).rejects.toThrow();
 		});
 	});
 
-	it("skips Freight visibly when the project has no hobo.manifest/v1 declaration", async () => {
-		const projectRoot = await mkdtemp(
-			path.join(tmpdir(), "hobo-build-freight-"),
-		);
+	it("skips builds visibly when the project has no hobo.manifest/v1 declaration", async () => {
+		const projectRoot = await mkdtemp(path.join(tmpdir(), "hobo-build-build-"));
 		try {
 			await writeBuildFixtureProject(projectRoot);
 			await runCodegen({ projectRoot, check: false });
@@ -275,16 +273,16 @@ describe("hobo build emits Freight", () => {
 			});
 			expect(result.exitCode).toBe(0);
 			const envelope = JSON.parse(result.stdout) as BuildEnvelope;
-			expect(envelope.data.freight?.skipped).toContain("hobo.manifest/v1");
+			expect(envelope.data.build?.skipped).toContain("hobo.manifest/v1");
 			await expect(
-				readFile(path.join(projectRoot, FREIGHT_FILE)),
+				readFile(path.join(projectRoot, BUILD_FILE)),
 			).rejects.toThrow();
 		} finally {
 			await rm(projectRoot, { recursive: true, force: true });
 		}
 	});
 
-	it("refuses with HOBO_BUILD_FREIGHT_DIGEST_MISMATCH when the store addresses bytes differently", async () => {
+	it("refuses with HOBO_BUILD_BUILD_DIGEST_MISMATCH when the store addresses bytes differently", async () => {
 		await withDeclaredBuildProject(async (projectRoot) => {
 			const { delivery } = harness();
 			const lying: YardDelivery = {
@@ -307,10 +305,10 @@ describe("hobo build emits Freight", () => {
 			const envelope = JSON.parse(result.stdout) as BuildEnvelope & {
 				remediation: string[];
 			};
-			expect(envelope.code).toBe("HOBO_BUILD_FREIGHT_DIGEST_MISMATCH");
+			expect(envelope.code).toBe("HOBO_BUILD_BUILD_DIGEST_MISMATCH");
 			expect(envelope.remediation.length).toBeGreaterThan(0);
 			await expect(
-				readFile(path.join(projectRoot, FREIGHT_FILE)),
+				readFile(path.join(projectRoot, BUILD_FILE)),
 			).rejects.toThrow();
 		});
 	});
