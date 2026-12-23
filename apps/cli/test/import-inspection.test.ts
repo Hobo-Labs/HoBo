@@ -289,6 +289,30 @@ it("inventories a Git app once without running its package scripts", async () =>
 	expect(output).not.toContain("fixture-private-value");
 });
 
+it("blocks platform settings that a checkout keeps for its host", async () => {
+	const { inventory, blockers, output } = await inspectTwice(
+		checkoutWith({
+			Dockerfile: "FROM scratch\nEXPOSE 3000\n",
+			"railway.toml": '[deploy]\ncronSchedule = "fixture-private-value"\n',
+			"vercel.json": JSON.stringify({
+				crons: [{ path: "/api/tick", schedule: "* * * * *" }],
+				functions: { "fixture-private-value": { maxDuration: 600 } },
+			}),
+		}),
+	);
+	expect(inventory).toEqual({
+		"platform-settings/railway.toml": "manifest unsupported",
+		"platform-settings/vercel.json": "manifest unsupported",
+		"scheduled-job/api/tick": "scheduled-job recreate",
+		"service/app": "web recreate",
+	});
+	expect(blockers["platform-settings/vercel.json"]).toContain("functions");
+	expect(blockers["platform-settings/railway.toml"]).toContain(
+		"source=railway",
+	);
+	expect(output).not.toContain("fixture-private-value");
+});
+
 it("asks about an app without a port and keeps its volumes separate", async () => {
 	const { inventory } = await inspectTwice(
 		checkoutWith({
@@ -648,8 +672,9 @@ it("orders a Vercel project after its external database", async () => {
 	expect(data.downtime).toBe("unknown");
 	expect(data.plan.downtimeAssumptions).toEqual([
 		expect.stringMatching(/^No duration is estimated/u),
-		expect.stringMatching(/only answers requests/u),
+		expect.stringMatching(/does not use the data being moved/u),
 		expect.stringMatching(/^Writes stop .*database\/external-db\.$/u),
+		expect.stringMatching(/read-only mode: function\/search, service\/web/u),
 		expect.stringMatching(/no job runs twice/u),
 	]);
 });
@@ -1052,6 +1077,7 @@ it("pauses writes for an app that keeps data in a host folder", async () => {
 		},
 	});
 	expect(inventory).toEqual({
+		"host-file/agent": "config unsupported",
 		"host-folder/app": "volume unsupported",
 		"host-folder/guess": "volume unsupported",
 		"host-folder/short": "volume unsupported",
@@ -1067,6 +1093,65 @@ it("pauses writes for an app that keeps data in a host folder", async () => {
 	expect(data.plan.downtimeAssumptions.join(" ")).toMatch(
 		/Writes stop.*Affected: host-folder\/app, host-folder\/guess, host-folder\/short, host-folder\/unset\./u,
 	);
+});
+
+it("pauses the services that use the data being moved", async () => {
+	const { data } = await inspectCompose({
+		services: {
+			web: { ports: [{ target: 80 }], depends_on: ["api"] },
+			api: { depends_on: ["db", "cache"] },
+			cache: { image: "docker.io/valkey/valkey:9" },
+			docs: { ports: [{ target: 81 }], volumes: [] },
+			db: {
+				image: "postgres:16",
+				volumes: [{ type: "volume", source: "rows" }],
+			},
+		},
+		volumes: { rows: {} },
+	});
+	const assumptions = data.plan.downtimeAssumptions.join(" ");
+	expect(assumptions).toContain(
+		"Affected: service/cache, service/db, volume/rows.",
+	);
+	expect(assumptions).toContain("read-only mode: service/api, service/web.");
+	const reasonOf = (id: string) =>
+		data.entries.find((entry: { id: string }) => entry.id === id)?.reason;
+	expect(reasonOf("volume/rows")).toContain("You do not need both");
+});
+
+it("lists storage named by a variable and private host files", async () => {
+	const { inventory } = await inspectCompose({
+		services: {
+			photos: {
+				volumes: [
+					{ type: "volume", source: "${UPLOADS}/photos", target: "/data" },
+				],
+			},
+			signer: {
+				volumes: [
+					{
+						type: "bind",
+						source: "/opt/app/cert.p12",
+						target: "/cert.p12",
+						read_only: true,
+					},
+					{
+						type: "bind",
+						source: "/etc/localtime",
+						target: "/etc/localtime",
+						read_only: true,
+					},
+				],
+			},
+		},
+	});
+	expect(inventory).toEqual({
+		"host-file/signer": "config unsupported",
+		"host-folder/photos": "volume unsupported",
+		"service/photos": "worker unsupported",
+		"service/signer": "worker unsupported",
+		"variable/UPLOADS": "variable-reference unsupported",
+	});
 });
 
 it("asks which platform runs an app that carries marks of both", async () => {

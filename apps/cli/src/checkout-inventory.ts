@@ -75,6 +75,15 @@ function listsOnlySettingNames(template: string): boolean {
 	);
 }
 
+function declaredVercelSettings(manifest: string): string[] {
+	const parsed = parseJsonValue(manifest);
+	return isJsonObject(parsed)
+		? Object.keys(parsed).filter(
+				(name) => name !== "crons" && /^[a-z]{1,40}$/iu.test(name),
+			)
+		: [];
+}
+
 function cronPaths(manifest: string): string[] | undefined {
 	const parsed = parseJsonValue(manifest);
 	if (!isJsonObject(parsed)) return undefined;
@@ -187,8 +196,24 @@ export async function checkoutInventory(
 					compose,
 					`This file can declare more services, databases and volumes. ${composeExport}`,
 				);
+		for (const railway of ["railway.json", "railway.toml"].map(at))
+			if ((await read(railway)) !== undefined)
+				inventory.record(
+					`platform-settings/${railway}`,
+					"manifest",
+					"unsupported",
+					"Railway can read build, start, health check and cron settings from this file, which this review does not read. Recreate each one at the destination. The file does not list volumes, databases or settings, so also inspect an inventory of the project with source=railway.",
+				);
 		const vercel = await read(at("vercel.json"));
 		if (vercel !== undefined) {
+			const declared = declaredVercelSettings(vercel);
+			if (declared.length > 0)
+				inventory.record(
+					`platform-settings/${at("vercel.json")}`,
+					"manifest",
+					"unsupported",
+					`Vercel applies these settings from this file: ${declared.join(", ")}. Recreate each one at the destination before apply.`,
+				);
 			const schedules = new Map<string, number>();
 			recordPaths(at("vercel.json"), cronPaths(vercel), (path) => {
 				const count = (schedules.get(path) ?? 0) + 1;

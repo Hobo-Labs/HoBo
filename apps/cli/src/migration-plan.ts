@@ -20,7 +20,7 @@ export const migrationSteps = {
 	compose: [
 		"Confirm who runs the Docker host and who owns the DNS records.",
 		"Set each listed secret and variable again at the destination.",
-		"Stop writes, then export each database with its own tools and copy each named volume. Copy host folders separately.",
+		"Stop writes, then export each database with its own tools and copy each named volume that no database uses. Copy host folders separately.",
 		"Restore every copy somewhere separate and verify it.",
 		"Recreate the services in dependency order. Check build arguments without a value by hand, because Compose leaves them out of the export. Run health checks.",
 		"Measure downtime in a rehearsal, then change the route. Keep the Compose project running until the destination passes its health checks.",
@@ -28,7 +28,7 @@ export const migrationSteps = {
 	coolify: [
 		"Confirm who runs the Coolify server and who owns the DNS records. Compose cannot export is_directory, content or exclude_from_hc, so remove them from a copy of the file and list the folders they create.",
 		"Move each value that Coolify generated, such as SERVICE_PASSWORD_ and SERVICE_USER_ variables, privately from Coolify to the destination. Do not generate new values for existing data.",
-		"Stop writes, then export each database with its own tools and copy each volume. Coolify adds its resource ID to volume names, so check the real names on the server. Copy folders under /data/coolify separately.",
+		"Stop writes, then export each database with its own tools and copy each volume that no database uses. Coolify adds its resource ID to volume names, so check the real names on the server. Copy folders under /data/coolify separately.",
 		"Restore every copy somewhere separate and verify it.",
 		"Recreate the services in dependency order. Replace the coolify network, the proxy labels and the SERVICE_URL_ and SERVICE_FQDN_ addresses with destination routes. Run health checks.",
 		"Measure downtime in a rehearsal, then change the DNS records. Keep the Coolify resource running until the destination passes its health checks.",
@@ -36,7 +36,7 @@ export const migrationSteps = {
 	dokploy: [
 		"Confirm who runs the Dokploy server and who owns the DNS records. Check the Domains tab, because Dokploy can add routes that are not in the Compose file.",
 		"Set each listed secret and variable again at the destination, including project and environment variables from Dokploy.",
-		"Stop writes, then export each database with its own tools and copy each named volume. Dokploy volume backups leave out ../files folders, so copy those separately.",
+		"Stop writes, then export each database with its own tools and copy each named volume that no database uses. Dokploy volume backups leave out ../files folders, so copy those separately.",
 		"Restore every copy somewhere separate and verify it.",
 		"Recreate the services in dependency order. Replace dokploy-network and the Traefik labels with destination routes. Run health checks.",
 		"Measure downtime in a rehearsal, then change the DNS records. Keep the Dokploy service running until the destination passes its health checks.",
@@ -118,25 +118,50 @@ export function dependencyOrder(inventory: Inventory): DependencyOrder {
 	return { order };
 }
 
-export function downtimeAssumptions(
-	entries: readonly InventoryEntry[],
-): string[] {
+function reaches(
+	inventory: Inventory,
+	from: string,
+	targets: ReadonlySet<string>,
+): boolean {
+	const seen = new Set([from]);
+	for (const id of seen)
+		for (const required of inventory.requirements(id)) {
+			if (targets.has(required)) return true;
+			seen.add(required);
+		}
+	return false;
+}
+
+export function downtimeAssumptions(inventory: Inventory): string[] {
+	const entries = inventory.entries().sort((a, b) => a.id.localeCompare(b.id));
 	const has = (...kinds: InventoryEntry["kind"][]) =>
 		entries.some(({ kind }) => kinds.includes(kind));
 	const runsCode = has("web", "worker", "scheduled-job");
 	const stored = entries
 		.filter(({ kind }) => kind === "database" || kind === "volume")
 		.map(({ id }) => id);
+	const paused = entries
+		.filter(
+			({ id, kind }) =>
+				["web", "worker", "scheduled-job"].includes(kind) &&
+				reaches(inventory, id, new Set(stored)),
+		)
+		.map(({ id }) => id);
 	return [
 		"No duration is estimated. Measure each pause in a rehearsal.",
 		...(runsCode
 			? [
-					"A service that only answers requests can start at the destination while the source still serves traffic, so it should pause only for the route change.",
+					"A service that does not use the data being moved can start at the destination while the source still serves traffic, so it should pause only for the route change.",
 				]
 			: []),
 		...(stored.length > 0
 			? [
 					`Writes stop from the final copy until the restored copy passes its checks. The pause grows with data size. Affected: ${stored.join(", ")}.`,
+				]
+			: []),
+		...(paused.length > 0
+			? [
+					`These depend on that data, so expect them to be down for the whole pause unless the app has a read-only mode: ${paused.join(", ")}.`,
 				]
 			: []),
 		...(runsCode

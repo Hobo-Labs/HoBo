@@ -87,32 +87,44 @@ export function keepsPlatformFiles(mounts: readonly JsonValue[]): boolean {
 	);
 }
 
-const hostPath = /^(?:[/~]|\.\.?(?:\/|$))/u;
-const systemPath = /\.sock$|^\/(?:dev|proc|sys)(?:\/|$)/u;
+const hostPath = /^(?:[/~]|\.\.?(?:\/|$)|\$\{?[a-z_])/iu;
+const systemPath =
+	/\.sock$|^\/(?:dev|proc|sys)(?:\/|$)|^\/etc\/(?:localtime|timezone)$/u;
 
-function writableHostPath(mount: JsonValue): boolean {
+function hostPathAccess(mount: JsonValue): "read" | "write" | undefined {
 	if (isJsonString(mount)) {
 		const [source = "", target, mode = ""] = mount.split(":");
-		return (
-			target !== undefined &&
-			!mode.split(",").includes("ro") &&
-			hostPath.test(source) &&
-			!systemPath.test(source)
-		);
+		if (
+			target === undefined ||
+			!hostPath.test(source) ||
+			systemPath.test(source)
+		)
+			return undefined;
+		return mode.split(",").includes("ro") ? "read" : "write";
 	}
-	if (!isJsonObject(mount) || mount.read_only === true) return false;
+	if (!isJsonObject(mount)) return undefined;
 	const source = isJsonString(mount.source) ? mount.source : "";
-	return (
-		(mount.type === "bind" || hostPath.test(source)) && !systemPath.test(source)
-	);
+	if (
+		(mount.type !== "bind" && !hostPath.test(source)) ||
+		systemPath.test(source)
+	)
+		return undefined;
+	return mount.read_only === true ? "read" : "write";
 }
 
 export function writesHostPath(mounts: readonly JsonValue[]): boolean {
-	return mounts.some(writableHostPath);
+	return mounts.some((mount) => hostPathAccess(mount) === "write");
 }
 
+export function readsHostPath(mounts: readonly JsonValue[]): boolean {
+	return mounts.some((mount) => hostPathAccess(mount) === "read");
+}
+
+export const hostFileReason =
+	"This service reads a path on the source host, which the export does not include. It can hold a certificate, key or configuration. An owner must move it privately and replace the mount, then export and inspect again.";
+
 export const hostPathReason =
-	"This service can write to a path on the source host, which the export does not include. An owner must stop writes, copy every host path this service mounts separately and replace each mount with a named volume, then export and inspect again.";
+	"This service can write to storage that the export does not describe: a path on the source host, or a location named by a variable. An owner must stop writes, copy every host path this service mounts separately and replace each mount with a named volume, then export and inspect again.";
 
 export function hostFolderReason(platform: ComposePlatform): string {
 	return `${titles[platform]} keeps files for this service in a folder on the source server. An owner must stop writes, copy every host path this service mounts separately and replace each mount with a named volume, then export and inspect again.`;

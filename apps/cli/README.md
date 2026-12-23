@@ -635,7 +635,9 @@ credentials when applicable.
 Run `hobo import inspect --cwd ./checkout` to review an ordinary application
 checkout. It lists the app as one web or worker service, setting names from
 `.env.example`, `.env.sample` or `.env.template`, cron paths from
-`vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. An
+`vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. A
+`railway.json` or `railway.toml`, and any other setting in `vercel.json`, is
+blocked as `platform-settings/` until you recreate it at the destination. An
 app built on a database image is listed as a database. A Dockerfile without
 `EXPOSE` needs `port=<port>`, or your confirmation that it is a worker. The
 review runs no package script, build or container. Setting values are never shown.
@@ -658,7 +660,9 @@ undeclared or external volumes, secrets, configs and networks, and variables
 such as `${TAG}` that have no value or default. Variables are listed by name.
 A service with an `env_file` is also blocked because the export omits its
 settings. A bind mount that a service can write to is listed as `host-folder/`,
-and its data must be copied separately. Compose drops build arguments without a value, so check those by
+and its data must be copied separately. So is storage named by a variable, such
+as `${UPLOAD_LOCATION}/photos`. A path that a service only reads, such as a
+certificate, is listed as `host-file/`. Compose drops build arguments without a value, so check those by
 hand. The command exits with code 0 once the review is complete, even when
 `plan.blockers` is not empty.
 
@@ -689,7 +693,7 @@ HoBo does not sign in to the source, copy data or change a route.
 | `plan.blockers` | What to resolve before apply. |
 | `plan.dependencyOrder` | Each resource once, with the resources it comes `after`. |
 | `plan.steps` | The steps for this source: Railway, Vercel, Compose, Coolify, Dokploy or a checkout. |
-| `plan.downtimeAssumptions` | What pauses and why. |
+| `plan.downtimeAssumptions` | What pauses and why, including the services that depend on the data being moved. |
 | `plan.dataTransfer`, `plan.dnsOwner`, `plan.abort` | Who moves the data, whether the DNS owner is confirmed and when to stop. |
 
 `dataSize` and `downtime` stay `unknown` until you measure them in a rehearsal.

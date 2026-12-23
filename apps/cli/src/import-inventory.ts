@@ -27,6 +27,8 @@ export const reasons = {
 	service:
 		"Review the target runtime and verify the new service before switching traffic.",
 	volume: "Verify ownership, data size and restore before moving this volume.",
+	databaseVolume:
+		"Only a database uses this volume. Export that database with its own tools, or stop it and copy this volume. You do not need both.",
 	database:
 		"Measure data, check backup and restore, then rehearse a separate cutover.",
 	secret:
@@ -44,12 +46,28 @@ export const resourceName = /^[a-z0-9][a-z0-9_.-]{0,127}$/iu;
 const MAX_INPUT_BYTES = 1024 * 1024;
 
 const databaseImages = new Set([
-	"postgres",
-	"mysql",
+	"cassandra",
+	"clickhouse-server",
+	"couchdb",
+	"elasticsearch",
+	"influxdb",
+	"keydb",
 	"mariadb",
-	"mongodb",
 	"mongo",
+	"mongodb",
+	"mysql",
+	"neo4j",
+	"opensearch",
+	"pgvector",
+	"postgis",
+	"postgres",
+	"postgresql",
 	"redis",
+	"redis-stack",
+	"redis-stack-server",
+	"timescaledb",
+	"timescaledb-ha",
+	"valkey",
 ]);
 
 export function isDatabaseImage(image: string): boolean {

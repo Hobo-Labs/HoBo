@@ -43,7 +43,7 @@ function migrationReview(
 		};
 	const { order } = ordered;
 	const entries = inventory.entries().sort((a, b) => a.id.localeCompare(b.id));
-	const assumptions = downtimeAssumptions(entries);
+	const assumptions = downtimeAssumptions(inventory);
 	const steps = migrationSteps[source];
 	const inventoryDigest = `sha256:${createHash("sha256").update(JSON.stringify({ entries, order })).digest("hex")}`;
 	const blocked = (entry: InventoryEntry) =>
