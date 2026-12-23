@@ -1,4 +1,13 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import {
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
@@ -11,6 +20,7 @@ import {
 	MemberState,
 	SandboxTier,
 } from "@hobo/fleet-core";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import pact from "../contracts/ci-cli.pact.json";
 import {
@@ -21,6 +31,16 @@ import {
 } from "../src/ci-command.js";
 import { OwnerCredentialUnavailable } from "../src/owner-store-session.js";
 import { ownerStoreEntries } from "./support/owner-store-stand-in.js";
+
+const policy = JSON.parse(
+	readFileSync(
+		repoPath(
+			import.meta.url,
+			"packages/internal/ci/core/data-models/fixtures/valid/desired-policy.json",
+		),
+		"utf8",
+	),
+);
 
 const FLEET_VIEWS: CiFleetStatus = async () => ({
 	ok: true,
@@ -156,6 +176,18 @@ async function fixture(
 	const cli = createHoboCli({ commands: { ci: createCiCommand(deps) } });
 	return { cli, home, requests };
 }
+
+const savedLink = (
+	change: Partial<
+		Record<"relayOrigin" | "accountId" | "repository", string>
+	> = {},
+) =>
+	JSON.stringify({
+		relayOrigin: "https://relay.example",
+		accountId: "account-test",
+		repository: "example/project",
+		...change,
+	});
 
 const consent = ["--yes", "--accept-all-matching-jobs"];
 
@@ -679,6 +711,158 @@ describe("hobo ci setup", () => {
 			requests.filter((path) => path.includes("isolated-connect")),
 		).toHaveLength(1);
 	});
+	it("reads the repository and its project file from Git itself", async () => {
+		const asked: string[] = [];
+		const { cli, home } = await fixture({
+			deps: { git: undefined },
+			env: {
+				HOBO_CI_PROJECT_CONFIG: "relays.json",
+				HOBO_CI_ENVIRONMENT: "next",
+			},
+			fetch: async (url) => {
+				asked.push(new URL(String(url)).origin);
+				return Response.json({ revision: 7, account: { id: "account-test" } });
+			},
+		});
+		const git = (...args: string[]) =>
+			execFileSync("git", args, { cwd: home, stdio: "ignore" });
+		git("init");
+		git("remote", "add", "origin", "https://github.com/example/project.git");
+		const environment = (relayOrigin: string) => ({ relayOrigin, policy });
+		await writeFile(
+			join(home, "relays.json"),
+			JSON.stringify({
+				defaultEnvironment: "main",
+				environments: {
+					main: environment("https://main.example"),
+					next: environment("https://next.example"),
+				},
+			}),
+		);
+		await mkdir(join(home, "nested"));
+		const result = await cli.run(["ci", "status"], {
+			cwd: join(home, "nested"),
+		});
+		expect(result.stdout).toContain("example/project");
+		expect(result.exitCode).toBe(0);
+		expect(asked).toEqual(["https://next.example"]);
+	});
+
+	it("reconnects through the one remote that matches the saved link", async () => {
+		const urls = {
+			origin: "git@github.com:someone/fork.git",
+			upstream: "https://github.com/example/project.git",
+			mirror: "https://git.example/project.git",
+		};
+		const { cli, home, requests } = await fixture({
+			deps: {
+				git: async (args) => {
+					if (args[0] === "rev-parse") return home;
+					if (args.length === 1) return Object.keys(urls).join("\n");
+					return (
+						Object.entries(urls).find(([name]) => name === args[2])?.[1] ?? ""
+					);
+				},
+			},
+		});
+		const enable = (...args: string[]) =>
+			cli.run(["ci", "enable", ...args, ...consent], { cwd: home });
+		expect(
+			(await enable("--relay", "https://relay.example", "--remote", "upstream"))
+				.exitCode,
+		).toBe(0);
+		requests.length = 0;
+		expect((await enable()).exitCode).toBe(0);
+		expect(requests.length).toBeGreaterThan(0);
+		urls.origin = "git@github.com:example/project.git";
+		requests.length = 0;
+		const ambiguous = await enable();
+		expect(ambiguous.exitCode).toBe(2);
+		expect(ambiguous.stdout).toContain("--remote");
+		expect(requests).toEqual([]);
+	});
+
+	it.each([
+		["https://relay.example", false],
+		["http://localhost:8787", true],
+		["http://127.0.0.1:8787", true],
+	])(
+		"asks the project's relay %s with loopback allowed: %s",
+		async (relayOrigin, allowInsecureLoopback) => {
+			const asked: string[] = [];
+			const { cli, home } = await fixture({
+				fetch: async (url) => {
+					asked.push(new URL(String(url)).origin);
+					return Response.json({
+						revision: 7,
+						account: { id: "account-test" },
+					});
+				},
+			});
+			await mkdir(join(home, ".hobo"));
+			await writeFile(
+				join(home, ".hobo/ci.json"),
+				JSON.stringify({
+					defaultEnvironment: "local",
+					environments: {
+						local: { relayOrigin, allowInsecureLoopback, policy },
+					},
+				}),
+			);
+			const result = await cli.run(["ci", "status"], { cwd: home });
+			expect(result.exitCode).toBe(0);
+			expect(asked).toEqual([relayOrigin]);
+		},
+	);
+
+	it.each([
+		["a damaged link", "{"],
+		...[
+			"not an origin",
+			"http://relay.example",
+			"https://user@relay.example",
+			"https://relay.example/path",
+			"https://relay.example/?query",
+		].map((relayOrigin) => [
+			`the relay ${relayOrigin}`,
+			savedLink({ relayOrigin }),
+		]),
+		["an account no relay issues", savedLink({ accountId: "not an account" })],
+		["a repository that is not one", savedLink({ repository: "project" })],
+	])("asks to reconnect when the saved link holds %s", async (_, link) => {
+		const { cli, home, requests } = await fixture();
+		await cli.run(
+			["ci", "enable", "--relay", "https://relay.example", ...consent],
+			{ cwd: home },
+		);
+		const [file] = await readdir(join(home, "ci/links"));
+		await writeFile(join(home, "ci/links", file ?? ""), link);
+		requests.length = 0;
+		const result = await cli.run(["ci", "status"], { cwd: home });
+		expect(result.exitCode).toBe(2);
+		expect(result.stdout).toContain("The saved CI link is invalid");
+		expect(requests).toEqual([]);
+	});
+
+	it.each([undefined, "", "not an account"])(
+		"changes nothing when the relay names the account %j",
+		async (id) => {
+			const methods: string[] = [];
+			const { cli, home } = await fixture({
+				fetch: async (_url, init) => {
+					methods.push(init?.method ?? "GET");
+					return Response.json({ revision: 7, account: { id } });
+				},
+			});
+			const result = await cli.run(
+				["ci", "enable", "--relay", "https://relay.example", ...consent],
+				{ cwd: home },
+			);
+			expect(result.exitCode).not.toBe(0);
+			expect(methods).toEqual(["GET"]);
+		},
+	);
+
 	it("prints the App installation page when the account has no installation", async () => {
 		const { cli, home } = await fixture({
 			fetch: async (url) =>

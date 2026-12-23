@@ -29,3 +29,6 @@ every store operation and requires each one to refuse. `ci-serve.test.ts`,
 `ci-app-create.test.ts`, `local-deployment-receipt.test.ts` and
 `auth-md-state-concurrency.test.ts` keep their refusals in tables: add a row for
 a new refusal rather than a test.
+`ci-command.test.ts` reads relay origins from the project file and from the saved
+link: a refused origin is a row in the saved-link table, because the project
+loader refuses it first.

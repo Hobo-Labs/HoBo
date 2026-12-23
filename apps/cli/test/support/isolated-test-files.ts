@@ -39,6 +39,7 @@ export const ISOLATED_TEST_FILES = [
 	"test/owner-session-persist.test.ts",
 	"test/owner-write-guard-portability.test.ts",
 	"test/owner-write-guard.test.ts",
+	"test/plugin-loader.test.ts",
 	"test/serve-control-command.test.ts",
 	"test/vercel-deploy.test.ts",
 	"test/vercel-git-deploy.test.ts",
