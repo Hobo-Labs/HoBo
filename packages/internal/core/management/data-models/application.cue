@@ -18,10 +18,10 @@ import "list"
 	resource:    #ApplicationIdentifier
 }
 #ApplicationService: {
-	name:      #OperationName
-	state:     "starting" | "healthy" | "unhealthy" | "stopped" | "unknown"
+	name:       #OperationName
+	state:      "starting" | "healthy" | "unhealthy" | "stopped" | "unknown"
 	dependsOn!: [...#OperationName] & list.MaxItems(64)
-	recovery?: #ApplicationText
+	recovery?:  #ApplicationText
 }
 #ApplicationCapacity: {
 	usedMiB:  #ApplicationMebibyte
@@ -39,27 +39,27 @@ import "list"
 	code:    string & =~"^[a-z][a-z0-9-]{0,63}$"
 }
 #ApplicationObservation: {
-	scope:           #ApplicationScope
-	name:            #ApplicationText
-	revision:        #ApplicationIdentifier
-	evidenceRef:     #ApplicationIdentifier
-	observedAtMs:    #ApplicationTime
-	install:         "starting" | "complete" | "failed" | "stopped" | "unknown"
-	reachability:    "reachable" | "unexpected-response" | "unreachable" | "unknown"
-	ownerAccess:     "confirmed" | "not-applicable" | "unknown"
-	model:           "needed" | "owner-confirmed" | "not-applicable" | "unknown"
-	tls:             "valid" | "failed" | "loopback-only" | "unknown"
-	lastHealthyAtMs?: #ApplicationTime
-	address?:        #ApplicationAddress
-	services!: [...#ApplicationService] & list.MaxItems(64)
-	logs!: [...#ApplicationLog] & list.MaxItems(200)
-	guides!: [...#ApplicationGuide] & list.MaxItems(12)
-	stoppedCharges?: [...#ApplicationCharge] & list.MaxItems(24)
-	cpuPercent?:     number & >=0 & <=100
-	memory?:         #ApplicationCapacity
-	disk?:           #ApplicationCapacity
-	update?:         "current" | "available"
-	backup?:         "verified" | "failed"
+	scope:               #ApplicationScope
+	name:                #ApplicationText
+	revision:            #ApplicationIdentifier
+	evidenceRef:         #ApplicationIdentifier
+	observedAtMs:        #ApplicationTime
+	install:             "starting" | "complete" | "failed" | "stopped" | "unknown"
+	reachability:        "reachable" | "unexpected-response" | "unreachable" | "unknown"
+	ownerAccess:         "confirmed" | "not-applicable" | "unknown"
+	model:               "needed" | "owner-confirmed" | "not-applicable" | "unknown"
+	tls:                 "valid" | "failed" | "loopback-only" | "unknown"
+	lastHealthyAtMs?:    #ApplicationTime
+	address?:            #ApplicationAddress
+	services!:           [...#ApplicationService] & list.MaxItems(64)
+	logs!:               [...#ApplicationLog] & list.MaxItems(200)
+	guides!:             [...#ApplicationGuide] & list.MaxItems(12)
+	stoppedCharges?:     [...#ApplicationCharge] & list.MaxItems(24)
+	cpuPercent?:         number & >=0 & <=100
+	memory?:             #ApplicationCapacity
+	disk?:               #ApplicationCapacity
+	update?:             "current" | "available"
+	backup?:             "verified" | "failed"
 	backupVerifiedAtMs?: #ApplicationTime
 }
 #ApplicationReference: string & =~"^[a-f0-9]{24}$"
