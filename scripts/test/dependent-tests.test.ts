@@ -86,6 +86,18 @@ it("installs Chromium for selected browser tests and whole browser suites", () =
 		true,
 	);
 	assert.equal(
+		workspaceTestsNeedChromium({
+			...plan,
+			subsets: new Map([
+				[
+					"packages/internal/providers/cd/vercel",
+					["test/release-parity.test.ts"],
+				],
+			]),
+		}),
+		true,
+	);
+	assert.equal(
 		workspaceTestsNeedChromium({ mode: "all", reason: "unresolved scope" }),
 		true,
 	);
