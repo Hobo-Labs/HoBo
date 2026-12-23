@@ -29,7 +29,7 @@ export type ChaosObservation = Readonly<{
 	failoverBudget: number;
 	purgedBeforeReplacementQualified: number;
 	checkpointRegressions: number;
-	unverifiedFreight: number;
+	unverifiedBuild: number;
 }>;
 
 export interface ChaosWorld {
@@ -82,8 +82,8 @@ function checkInvariants(
 		"no lost or duplicate checkpoint across failover (§10 WP17)",
 	);
 	check(
-		o.unverifiedFreight === 0,
-		`${at}: Freight created without a verified read`,
+		o.unverifiedBuild === 0,
+		`${at}: Builds created without a verified read`,
 		"trigger, don't trust (I15)",
 	);
 }
