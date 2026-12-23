@@ -59,7 +59,7 @@ These are **ranking inputs with dated sources**, not billing: published list pri
 | *yes, on a local relay* | The trusted runner on a workstation, for local environments |
 | *no: modelled only* | The fleet can price and rank it, but no host driver exists, so policy does not accept it |
 
-For a **public repository**, that leaves the box as the only provider admission can use today. A label provider can take public-repository jobs once a workflow asks for its label, which the [routing slip](/HoBo/ci/route-table/) does not name yet: it routes only to the fleet, a local box or GitHub-hosted.
+For a **public repository**, that leaves the box as the only provider admission can use today. A label provider can take public-repository jobs once a workflow asks for its label. The [route table](/HoBo/ci/route-table/) previews that label, but no workflow reads it yet.
 
 ## Who each provider serves
 
