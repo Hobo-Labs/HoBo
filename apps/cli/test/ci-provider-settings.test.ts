@@ -159,3 +159,76 @@ it("previews the hosted workflow using the connected repository and selected pla
 		decision: { runner: "tuist-macos" },
 	});
 });
+
+const PAIR_CODE = "0123456789abcdef";
+
+function hostedCli(send: typeof fetch) {
+	const cli = createHoboCli({
+		commands: {
+			ci: createCiCommand({
+				env: {},
+				providerRelayOrigin: "https://relay.example",
+				git: async () => tmpdir(),
+				ownerCredentials: () => ({
+					resolve: async () => ({ token: "account", source: "test" }),
+				}),
+				fetch: send,
+			}),
+		},
+	});
+	return async (...args: string[]) => {
+		const result = await cli.run(["ci", ...args, "--json"], { cwd: tmpdir() });
+		const { code, message } = JSON.parse(result.stdout);
+		return { exitCode: result.exitCode, code, message };
+	};
+}
+
+it("pairs a browser once and says when the relay refuses the code", async () => {
+	const sent: string[] = [];
+	const run = hostedCli(async (input, init) => {
+		const request = new Request(input, init);
+		sent.push(request.headers.get("x-hobo-pair") ?? "");
+		return sent.length === 1
+			? Response.json({ paired: true })
+			: new Response(null, { status: 403 });
+	});
+	expect(await run("providers", "--pair", PAIR_CODE)).toMatchObject({
+		exitCode: 0,
+		message: "Browser paired for 15 minutes. Return to the provider page.",
+	});
+	expect(sent).toEqual([PAIR_CODE]);
+	expect(await run("providers", "--pair", PAIR_CODE)).toMatchObject({
+		code: "HOBO_CI_PROVIDER_SESSION",
+	});
+	expect(await run("providers", "extra")).toMatchObject({ exitCode: 2 });
+	expect(sent).toHaveLength(2);
+});
+
+it("tells a refused hosted preview from one with no runner, and asks nothing for a bad request", async () => {
+	let requests = 0;
+	let answer = () => new Response(null, { status: 403 });
+	const run = hostedCli(async () => {
+		requests++;
+		return answer();
+	});
+	const hosted = (...args: string[]) =>
+		run("route", "--hosted", "--repo", "org/repo", ...args);
+	expect(await hosted("--platform", "plan9-x64")).toMatchObject({
+		exitCode: 2,
+	});
+	expect(await hosted("--namespace", "auto")).toMatchObject({ exitCode: 2 });
+	expect(requests).toBe(0);
+	expect(await hosted()).toMatchObject({ code: "HOBO_CI_PROVIDER_SESSION" });
+	expect(await run("route", "--repo", "org/repo")).toMatchObject({
+		code: "HOBO_CI_PROVIDER_SESSION",
+	});
+	answer = () =>
+		Response.json({
+			repository: "org/repo",
+			private: true,
+			ownerType: "User",
+			decision: null,
+		});
+	expect(await hosted()).toMatchObject({ code: "HOBO_CI_NO_RUNNER" });
+	expect(requests).toBe(3);
+});

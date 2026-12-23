@@ -140,6 +140,7 @@
 		"typecheck": "tsrs --noEmit -p tsconfig.json && tsrs --noEmit -p tsconfig.domain-tests.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../../scripts/checks/lint.mts --engine=biome --here",
 		"test": "vitest run",
+		"bench:webhook-load": "node --import ../../../../../scripts/lib/ts-loader.mts bench/webhook-load.mts",
 		"test:deep": "vitest run --config vitest.deep.config.ts",
 		"start": "node dist/main.js",
 		"test:act": "node --import ../../../../../scripts/lib/ts-loader.mts scripts/act-harness.ts",

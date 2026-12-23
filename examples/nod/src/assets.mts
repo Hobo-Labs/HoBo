@@ -67,7 +67,7 @@ async function download(asset: Asset, path: string) {
 	}
 }
 
-async function present(path: string) {
+export async function present(path: string) {
 	try {
 		await lstat(path);
 		return true;

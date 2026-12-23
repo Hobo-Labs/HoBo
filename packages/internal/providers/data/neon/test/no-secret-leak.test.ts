@@ -6,10 +6,7 @@ import { parseJsonValue } from "@hobo/core/json";
  * scan the serialized bytes for anything credential-shaped.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import {
-	createInMemoryIdempotencyStore,
-	createNeonClient,
-} from "../src/client.js";
+import { createNeonClient } from "../src/client.js";
 import { createNeonClaimableDatabaseDriver } from "../src/driver.js";
 import { NeonProviderError } from "../src/errors.js";
 import {
@@ -22,7 +19,9 @@ import {
 	FIXTURE_DATABASE_ID,
 	FIXTURE_NOW_MS,
 	fixedClock,
+	type NeonApiState,
 	neonApi,
+	recordedCreateStore,
 	verifyNeonApisHonouredPact,
 } from "./harness.js";
 
@@ -41,18 +40,22 @@ const FORBIDDEN_LITERALS = [
 async function artifacts() {
 	const custody = createStubCustody();
 	const clock = fixedClock(FIXTURE_NOW_MS);
-	const client = createNeonClient({
-		transport: neonApi({ state: "claimed" }).transport,
-		store: createInMemoryIdempotencyStore(),
-		clock,
-	});
-	const driver = createNeonClaimableDatabaseDriver({ client, custody, clock });
-	const provisioned = await driver.provision({
+	const driverFor = (state: NeonApiState) =>
+		createNeonClaimableDatabaseDriver({
+			client: createNeonClient({
+				transport: neonApi({ state }).transport,
+				store: recordedCreateStore("hobo:resource:demo-db:0001"),
+				clock,
+			}),
+			custody,
+			clock,
+		});
+	const provisioned = await driverFor("unclaimed").provision({
 		ref: "hobo-test",
 		idempotencyKey: "hobo:resource:demo-db:0001",
 		resourceRef: "hobo://yard/demo/data/main",
 	});
-	const claimed = await driver.observe({
+	const claimed = await driverFor("claimed").observe({
 		databaseId: FIXTURE_DATABASE_ID,
 		resourceRef: provisioned.resourceRef,
 		previous: provisioned,
