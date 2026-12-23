@@ -23,18 +23,6 @@ export type FleetVerdictMode = ("shadow" | "report")
 export type FleetReporterId = string
 export type FleetVerdictLabel = string
 export type RelayMcpSetupEntry = string
-/**
- * The routing slip (ADR-0181): the box relay's current routing answer for one
- * repository, kept as the message of a parentless commit at
- * `refs/hobo/routing-slip`. Times are the relay's `toISOString()` (fixed
- * width, so a later time sorts later). A class's reason is a code, never a
- * figure, and agrees with its tier: the fleet is open or busy, or refused.
- */
-export type RoutingSlipTime = string
-/**
- * A runner label routing may name. GitHub's generic self-hosted labels match
- * any self-hosted runner, so no policy or slip may name one.
- */
 export type RunnerRoutingLabel = string
 export type RelayCacheJobKey = string
 export type RelayCacheLeaseId = string
@@ -116,9 +104,7 @@ FleetVerdictAllowanceUse?: FleetVerdictAllowanceUse
 RelayMcpSetupEntry?: RelayMcpSetupEntry
 RelayMcpSetupStatus?: RelayMcpSetupStatus
 RelayMcpSetupResult?: RelayMcpSetupResult
-RoutingSlipTime?: RoutingSlipTime
 RunnerRoutingLabel?: RunnerRoutingLabel
-RoutingSlipRelay?: RoutingSlipRelay
 RunnerRoutingPool?: RunnerRoutingPool
 RelayCacheJobKey?: RelayCacheJobKey
 RelayCacheLeaseId?: RelayCacheLeaseId
@@ -512,10 +498,6 @@ outcome: ("written" | "declined" | "cancelled" | "nothing-to-provide" | "nothing
 refused?: RelayMcpSetupEntry[]
 remaining?: RelayMcpSetupEntry[]
 written?: RelayMcpSetupEntry[]
-}
-export interface RoutingSlipRelay {
-commit: string
-nodeId: MeshNodeId
 }
 export interface RunnerRoutingPool {
 /**

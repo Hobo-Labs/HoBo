@@ -1,17 +1,19 @@
-import { generateKeyPairSync, sign as signBytes } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NETLIFY_ANONYMOUS_STATIC_SITE_DEFINITION_ID } from "@hobo/cloud-netlify";
 import { parseArgv } from "@hobo/commands";
 import { placementCostBook } from "@hobo/economics-pricing/placement-testing";
-import { computeEvidenceDigest } from "@hobo/manifest-trust";
 import { afterEach, describe, expect, it } from "vitest";
 import { FIRST_PARTY_DEFINITIONS } from "../src/first-party-catalog.js";
 import type { JsonObject } from "../src/json.js";
 import { createOfferCommand } from "../src/offer-command.js";
-import { EVIDENCE_DIRECTORY } from "../src/recipe-plane.js";
-import { TRUST_ROOTS_DIRECTORY } from "../src/trust-root.js";
+import {
+	createOfferKeys,
+	publishOfferEvidence,
+	publishTrustRoot,
+	writeOfferProject,
+} from "./support/offer-projects.js";
 
 // The pre-provision path, whole: the products the binary ships with, evidence
 // signed by a key the Station was told to trust, and an offer a human could
@@ -30,7 +32,7 @@ const NOW = 1_754_700_000_000;
 const DAY = 24 * 60 * 60 * 1000;
 const RECIPE_ID = "recipe.netlify.claimable-generated-report/v1";
 
-const keyPair = generateKeyPairSync("ed25519");
+const keys = createOfferKeys();
 
 function context(cwd: string) {
 	// SAFETY: assertion required at this I/O or test boundary.
@@ -38,111 +40,23 @@ function context(cwd: string) {
 }
 
 async function projectWithStaticSite(installRecipe = true): Promise<string> {
-	const dir = await mkdtemp(path.join(tmpdir(), "hobo-offer-accept-"));
-	dirs.push(dir);
-	await mkdir(path.join(dir, "src"), { recursive: true });
-	// A real Bindle module: the loader imports it, so it has to execute.
-	await writeFile(
-		path.join(dir, "src", "bindle.mjs"),
-		[
-			"export default {",
-			'  name: "generated-report",',
-			"  resources: {",
-			"    site: {",
-			'      kind: "web",',
-			'      name: "site",',
-			'      stableId: "web:site",',
-			"      declaredAllow: [],",
-			"      annotations: [],",
-			"      dependsOn: [],",
-			"    },",
-			"  },",
-			"  edges: [],",
-			"  requirements: { require: [], prefer: [], runtimes: [], labels: {} },",
-			"  entrypoint: () => undefined,",
-			"};",
-			"",
-		].join("\n"),
-	);
-	if (installRecipe) {
-		const recipes = new URL(
-			"./fixtures/offers/netlify-report.ts",
-			import.meta.url,
-		);
-		await mkdir(path.join(dir, ".hobo"));
-		await writeFile(
-			path.join(dir, ".hobo", "recipes.mjs"),
-			`export { default } from ${JSON.stringify(recipes.href)};`,
-		);
-	}
+	const dir = await tempHome("hobo-offer-accept-");
+	await writeOfferProject(dir, {
+		name: "generated-report",
+		resources: { site: "web" },
+		...(installRecipe ? { recipes: "netlify-report" } : undefined),
+	});
 	return dir;
 }
 
-/** Evidence for the real Netlify definition, signed by a real Ed25519 key. */
-async function publishNetlifyEvidence(
-	home: string,
-	options: { readonly signWith?: ReturnType<typeof generateKeyPairSync> } = {},
-): Promise<void> {
-	const body = {
-		schemaVersion: "hobo.trust-evidence/v1",
+const publishNetlifyEvidence = (home: string, signWith = keys) =>
+	publishOfferEvidence(home, signWith, NOW, {
 		providerId: "netlify",
 		productDefinitionId: NETLIFY_ANONYMOUS_STATIC_SITE_DEFINITION_ID,
-		adapterVersion: "1.0.0",
-		providerClass: "verified-emerging",
-		testedAt: NOW - DAY,
-		expiresAt: NOW + 30 * DAY,
-		checks: {
-			"bootstrap.official-contract": "pass",
-			"claim.documented-contract": "pass",
-			"conformance.suite": "pass",
-			"credential.rotation": "pass",
-			"portability.standard-binding": "pass",
-		},
-		creatorAuthorityAfterClaim: "rotatable",
-		claimActionCount: 1,
-		realizations: ["native"],
-		sponsorBacked: false,
-		sourceRefs: [
-			{
-				url: "https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/",
-				checkedAt: "2026-08-08",
-			},
-		],
-	} as const;
-	// SAFETY: assertion required at this I/O or test boundary.
-	const evidenceDigest = computeEvidenceDigest({
-		...body,
-		evidenceDigest: "",
-		signature: "",
-	} as never);
-	const signature = `ed25519:${signBytes(
-		null,
-		Buffer.from(evidenceDigest, "utf8"),
-		(options.signWith ?? keyPair).privateKey,
-	).toString("base64")}`;
+	});
 
-	const directory = path.join(home, EVIDENCE_DIRECTORY);
-	await mkdir(directory, { recursive: true });
-	await writeFile(
-		path.join(directory, "netlify.json"),
-		JSON.stringify({ ...body, evidenceDigest, signature }, null, 2),
-	);
-}
-
-async function publishTrustRoot(home: string): Promise<void> {
-	const directory = path.join(home, TRUST_ROOTS_DIRECTORY);
-	await mkdir(directory, { recursive: true });
-	await writeFile(
-		path.join(directory, "operator.json"),
-		JSON.stringify({
-			id: "operator-root/v1",
-			publicKeyPem: keyPair.publicKey
-				.export({ type: "spki", format: "pem" })
-				.toString(),
-			providerIds: ["netlify"],
-		}),
-	);
-}
+const publishNetlifyTrustRoot = (home: string) =>
+	publishTrustRoot(home, keys, ["netlify"]);
 
 async function tempHome(prefix: string): Promise<string> {
 	const dir = await mkdtemp(path.join(tmpdir(), prefix));
@@ -207,7 +121,7 @@ describe("hobo offer against the shipped catalog", () => {
 	it("compiles a signed, secret-free offer from real evidence", async () => {
 		const projectDir = await projectWithStaticSite();
 		const home = await tempHome("hobo-home-accept-");
-		await publishTrustRoot(home);
+		await publishNetlifyTrustRoot(home);
 		await publishNetlifyEvidence(home);
 
 		const result = await runOffer(projectDir, home);
@@ -236,7 +150,7 @@ describe("hobo offer against the shipped catalog", () => {
 	it("prices the hosting after the trial from the project's cost book", async () => {
 		const projectDir = await projectWithStaticSite();
 		const home = await tempHome("hobo-home-costs-");
-		await publishTrustRoot(home);
+		await publishNetlifyTrustRoot(home);
 		await publishNetlifyEvidence(home);
 		const costBook = path.join(projectDir, "hobo.costs.json");
 		await writeFile(costBook, siteCostBook);
@@ -253,7 +167,7 @@ describe("hobo offer against the shipped catalog", () => {
 	it("requires an imported Yard even when the product has trusted evidence", async () => {
 		const projectDir = await projectWithStaticSite(false);
 		const home = await tempHome("hobo-home-no-yard-");
-		await publishTrustRoot(home);
+		await publishNetlifyTrustRoot(home);
 		await publishNetlifyEvidence(home);
 		const result = await runOffer(projectDir, home);
 		expect(result.code).toBe("HOBO_OFFER_YARDS_REQUIRED");
@@ -278,10 +192,8 @@ describe("hobo offer against the shipped catalog", () => {
 	it("refuses evidence signed by a key nobody registered", async () => {
 		const projectDir = await projectWithStaticSite();
 		const home = await tempHome("hobo-home-wrongkey-");
-		await publishTrustRoot(home);
-		await publishNetlifyEvidence(home, {
-			signWith: generateKeyPairSync("ed25519"),
-		});
+		await publishNetlifyTrustRoot(home);
+		await publishNetlifyEvidence(home, createOfferKeys());
 
 		const result = await runOffer(projectDir, home);
 
@@ -297,7 +209,7 @@ describe("hobo offer against the shipped catalog", () => {
 	it("refuses once the evidence has expired", async () => {
 		const projectDir = await projectWithStaticSite();
 		const home = await tempHome("hobo-home-stale-");
-		await publishTrustRoot(home);
+		await publishNetlifyTrustRoot(home);
 		await publishNetlifyEvidence(home);
 
 		const command = createOfferCommand({
