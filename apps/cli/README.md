@@ -502,6 +502,44 @@ mount requires explicit approval of one private service. Even a read-only
 socket mount gives that service control over the daemon. Treat that image
 and every file it executes as trusted host code.
 
+Before it reads credentials or starts anything, `hobo up` inspects the host
+without changing it. `hobo doctor` reports the same inspection as
+`data.localHosting.destination`. The inventory lists the Docker Engine
+platform and version, free disk space, the loopback port, the firewall state
+and the networks with outbound access. The plan marks each container, network
+and volume as `create`, `reuse`, `adopt` or `refuse`. If the host is not ready,
+`hobo up` returns `HOBO_LOCAL_DESTINATION_BLOCKED` with one next step.
+`plan.blockers` lists every problem found:
+
+| Blocker | Cause |
+| --- | --- |
+| `unsupported-architecture` | Docker Engine cannot run the platform of the approved images, natively or through registered QEMU emulation. |
+| `firewall-disabled` | Docker Engine runs with `iptables` set to false, so internal networks are not isolated. |
+| `unknown-container-owner`, `unknown-network-owner`, `unknown-volume-owner` | A resource with a name this Bindle needs was not created by HoBo. |
+| `earlier-approval` | Containers from an earlier approval remain and no worker runs them. |
+| `adopted-volume-missing` | The approval adopts a volume that does not exist. |
+| `adopted-volume-unsupported` | An adopted volume has driver options or stores its data outside Docker's own storage. |
+| `adopted-volume-in-use` | A container outside this Bindle still uses an adopted volume. |
+| `port-in-use` | Another container or program holds the loopback port. |
+| `insufficient-disk` | A first install has less free space than the approval requires. |
+
+The firewall state is `unknown`, and does not block, when the account cannot
+read the Docker Engine process or its settings. Check `iptables` yourself then.
+The free space check applies until HoBo has created the first volume. It is
+skipped when every volume is adopted, because their data is already on disk.
+
+The approval can hold an optional `destination` with two required fields.
+`minFreeDiskMib` is the free space a first install needs, or 0 for no
+minimum. `adoptedVolumes` lists volume keys from `local.compose.json` whose
+data HoBo did not create, such as a restored backup. HoBo uses an adopted
+volume, never generates new credentials over it and refuses any other volume
+that it did not create.
+
+The deployment receipt records each resource with the origin `created` or
+`adopted`. `hobo down` removes containers and networks. It lists the volumes
+it kept with their origin in `data.kept`, and `--what-if` lists them in
+`data.wouldKeep`.
+
 The worker launches without pulling or building images. HoBo generates
 credentials in the selected CD owner store and refuses to replace missing
 keys when data volumes exist. Container administrators can read the service
@@ -1787,6 +1825,19 @@ works after a restart. A confirmed `--revoke` replaces the cookie with
 tool result.
 
 - **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
+- **Secondary session store (`--storage secondary-sqlite`):** the profile records
+  every path it has used, so `--resume` and `--revoke` find the store setup used.
+  Without `--secondary-db` that is `better-auth-secondary.sqlite` beside the auth
+  store, so give two auth stores in one directory different paths. `--revoke`
+  signs out in the auth store, checks that the session is gone, then removes it
+  from those stores, the one beside the auth store and the one in `$HOBO_HOME`.
+  If a store cannot be cleared, the session has still ended in the auth store, but
+  the revoke is unconfirmed and names the file. Repair or delete it and run
+  `--revoke` again. `$HOBO_HOME/ended-auth-sessions`
+  keeps the session's digest and id, never its token, until then. A profile from
+  before paths were recorded may need `--secondary-db`. HoBo clears only the
+  stores this box knows: a secondary store another box uses keeps its copy until
+  the session expires.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
 - **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer it waits while the issuer retries the sign-out up to five times, about 15 seconds, then returns the same code, keeps the cookie, and says the session may still be live. The undelivered sign-out stays on record: any later login command tries it again, and running `--revoke` again reports the new outcome. HoBo never signs out a session whose cookie does not match the revoked one; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
@@ -2148,3 +2199,5 @@ from `@hobo/secrets-claim-adapters/testing/stub-infisical`, both declared
 dependencies, never through a relative path into another package. The release
 build test takes its GitHub and npm fixtures from `@hobo/cloud-github/testing`
 and `@hobo/cloud-npm/testing`.
+
+The relay delivery test advances fake timers past the wait budget, and the CD telemetry tests check both that a configured endpoint receives metrics and that nothing is sent without one.
