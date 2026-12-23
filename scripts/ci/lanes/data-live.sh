@@ -9,6 +9,7 @@ timeout 420 pnpm exec turbo run build \
   --filter=@hobo/data-postgres... \
   --filter=@hobo/data-mongodb... \
   --filter=@hobo/trails... \
+  --filter=@hobo/economics-billing... \
   --filter=@hobo/economics-broker... \
   --filter=@hobo/ci-core... \
   --output-logs=new-only --concurrency="${HOBO_TURBO_CONCURRENCY:-100%}"

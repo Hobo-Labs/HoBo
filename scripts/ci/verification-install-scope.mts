@@ -55,6 +55,7 @@ const DATA_LIVE_BUILDS = [
 	"@hobo/data-postgres",
 	"@hobo/data-mongodb",
 	"@hobo/trails",
+	"@hobo/economics-billing",
 	"@hobo/economics-broker",
 	"@hobo/ci-core",
 ];
