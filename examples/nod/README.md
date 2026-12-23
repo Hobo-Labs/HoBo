@@ -48,7 +48,7 @@ their own plan separately when the allowance ends.
 ## Start the assistant
 
 Use a single-owner Linux amd64 machine with Docker Engine 28 or newer,
-Compose v2, Git, tar, Node 24, pnpm 12.30.1 and a `hobo` CLI with local
+Compose v2 or newer, Git, tar, Node 24, pnpm 12.30.1 and a `hobo` CLI with local
 container support. Allow 50 GB of free disk for the model, images and
 builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
 4312 free.
@@ -59,7 +59,7 @@ builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
    `@hobo/bindles` library, so install and build its dependencies once.
 
    ```sh
-   git clone --depth 1 https://github.com/Hobo-Labs/HoBo.git
+   git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/Hobo-Labs/HoBo.git
    cd HoBo
    pnpm --filter hobo-design --filter '@hobo/example-nod...' install --frozen-lockfile --ignore-scripts
    pnpm exec turbo run build --filter=@hobo/example-nod
@@ -164,6 +164,64 @@ node prepare.mts --approve-local --home "$HOBO_HOME" --offline \
   --proxy /opt/nod/deployment/self-host/docker-proxy.mjs
 hobo up
 ```
+
+## Keep a copy that outlives upstream
+
+Upstream build artifacts expire, and a rebuild gives new image digests. Keep
+a retained bundle so any later host can install exactly what you installed.
+Retained bundles need Docker’s containerd image store, the default for new
+Docker Engine 29 installations. Preparation stops if the host uses another
+store.
+
+Add `--store` to a normal preparation to build and retain a bundle:
+
+```sh
+node prepare.mts --approve-local --home "$HOBO_HOME" --store /srv/nod-store
+```
+
+The store holds the source archive, all six images, the proxy, the model,
+upstream’s `LICENSE` and `NOTICE`, and a manifest. The manifest records the
+revision, source tree, architecture, image digests, checksums and a
+provenance statement. The statement is unsigned and describes your own
+build. The command prints the bundle identity as `sha256:<hex>`, its size and
+the time taken to fetch and build from upstream. Record the identity somewhere
+other than the store, because it is what later hosts trust.
+
+To install on another host, copy or mount the store there and name the bundle:
+
+```sh
+node prepare.mts --approve-local --home "$HOBO_HOME" \
+  --store /srv/nod-store --bundle sha256:<hex>
+hobo up
+```
+
+This never contacts upstream. It checks everything it will use before it
+copies an asset or loads an image, then confirms that Docker reports the
+recorded digests. It stops if the bundle is for another release or
+architecture, lacks its provenance or notices, or has a damaged or missing
+file. There is no fallback to a newer build. Images already on the host are
+reused, so repeating the command is quick. Each run prints the bytes read, the
+time and how many images were loaded. Allow free space in the HoBo home for a
+second copy of the bundle while it is checked.
+
+Linux arm64 is unavailable until an arm64 build is independently verified.
+
+### Keep bundles for your backups
+
+A backup can only be restored with the bundle it was made on. Record each
+backup by the SHA-256 of its archive. From `examples/nod`:
+
+| Command | What it does |
+| --- | --- |
+| `node src/retained.mts list --store <dir>` | Lists bundles and the backups that need them. |
+| `node src/retained.mts verify --store <dir> --bundle <id>` | Checks every retained file against its checksum. |
+| `node src/retained.mts keep --store <dir> --bundle <id> --backup <sha256>` | Verifies the bundle and keeps it for this backup. |
+| `node src/retained.mts release --store <dir> --backup <sha256>` | Records that the backup is gone. |
+| `node src/retained.mts forget --store <dir> --bundle <id>` | Deletes a bundle. Refuses while a backup needs it. |
+| `node src/retained.mts clean --store <dir>` | Deletes files left by an interrupted run. |
+
+`list` and `verify` also work on a store mounted read-only. HoBo does not find backups for you. A bundle without a recorded backup can
+be deleted with `forget`. Include the store in your own backups.
 
 ## What runs locally
 

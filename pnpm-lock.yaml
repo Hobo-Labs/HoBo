@@ -1362,9 +1362,21 @@ importers:
 
   examples/nod:
     dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/internal/core/bindles
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../../packages/internal/cd/core
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/data/node-sqlite
+      '@hobo/runtime-local':
+        specifier: workspace:*
+        version: link:../../packages/internal/runtime/local
     devDependencies:
       '@types/node':
         specifier: 24.19.5
