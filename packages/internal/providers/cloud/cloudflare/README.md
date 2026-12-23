@@ -337,7 +337,9 @@ dependency on that adapter. `@hobo/iac-pulumi` is imported **only** from
   weights as unit fractions. `test/traffic-routing-units.test.ts` replays it
   through `pactBackedTransport`, answering the n-th pool create with the
   recorded pool n, and pins the 80/20 split to its fully recorded request
-  body. No provider has verified this pact.
+  body. No provider has verified this pact. The same file keeps in tables what the
+  adapter refuses to send, which Cloudflare answers stop a route, and which
+  pool-health answers it reports as unknown.
 - The tests that replay these pacts keep inline doubles only for replies the
   documented API cannot produce: truncated or non-JSON bodies, envelopes
   missing required fields, inconsistent pagination, a lookup answering a
