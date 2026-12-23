@@ -591,8 +591,9 @@ The deployment receipt records each resource with the origin `created` or
 it kept with their origin in `data.kept`, and `--what-if` lists them in
 `data.wouldKeep`. The list includes anonymous volumes, which Docker creates
 when an image declares a data path that `local.compose.json` does not mount. The
-next `hobo up` does not reuse those. A local deployment refuses `--recovery`
-before it stops anything, because it removes no data volume.
+next `hobo up` does not reuse those. For a local deployment,
+`hobo down --recovery` is refused before anything stops, because `down` removes
+no data volume.
 
 The worker launches without pulling or building images. HoBo generates
 credentials in the selected CD owner store and refuses to replace missing
