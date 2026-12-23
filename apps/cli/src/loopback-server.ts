@@ -73,10 +73,8 @@ export async function listenOnLoopback(
 						const response = await handler(
 							new Request(new URL(path, `http://${host}`), init),
 						);
-						res.writeHead(
-							response.status,
-							Object.fromEntries(response.headers.entries()),
-						);
+						res.setHeaders(response.headers);
+						res.writeHead(response.status);
 						res.end(Buffer.from(await response.arrayBuffer()));
 					} catch {
 						if (res.headersSent) res.destroy();

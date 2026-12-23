@@ -32,6 +32,11 @@ import {
 import { NodeSqliteDialect } from "./node-sqlite-dialect.js";
 
 export {
+	createPostgresBetterAuthDatabaseLayer,
+	type PostgresBetterAuthDatabaseOptions,
+} from "./postgres-database.js";
+
+export {
 	BetterAuth,
 	type BetterAuthApiError,
 	type BetterAuthInstance,
@@ -208,6 +213,8 @@ export function runHoboBetterAuthMigrations(
 	});
 }
 
+const SCHEMA_CHECK_TIMEOUT_MS = 60_000;
+
 export function verifyHoboBetterAuthSchema(
 	options: HoboBetterAuthOptions = {},
 ): Effect.Effect<
@@ -254,6 +261,16 @@ export function verifyHoboBetterAuthSchema(
 						}),
 				});
 			}),
+		).pipe(
+			Effect.timeoutOrElse({
+				duration: SCHEMA_CHECK_TIMEOUT_MS,
+				orElse: () =>
+					Effect.fail(
+						new BetterAuthMigrationError({
+							message: "The Better Auth schema check did not finish in time",
+						}),
+					),
+			}),
 		);
 		if (problems.length > 0) {
 			return yield* new BetterAuthMigrationError({
@@ -265,6 +282,8 @@ export function verifyHoboBetterAuthSchema(
 		};
 	});
 }
+
+const hostLocalStorage = new WeakSet<SecondaryStorageService>();
 
 export interface HoboBetterAuthService {
 	readonly config: HoboBetterAuthResolvedConfig;
@@ -284,6 +303,18 @@ export function createHoboBetterAuthLayer(
 		HoboBetterAuth,
 		Effect.gen(function* () {
 			const config = yield* readHoboBetterAuthConfig;
+			const { provider } = yield* Database;
+			const secondary = yield* Effect.serviceOption(SecondaryStorage);
+			if (
+				provider !== "sqlite" &&
+				Option.exists(secondary, (storage) => hostLocalStorage.has(storage))
+			) {
+				return yield* Effect.die(
+					new Error(
+						`A host-local SecondaryStorage cannot be used with a ${provider} store: a session signed out on one box would stay valid on another. Remove it, or supply one that every box shares.`,
+					),
+				);
+			}
 			const props = buildBetterAuthProps(config, options);
 			const instance = yield* BetterAuth(props);
 			return {
@@ -403,7 +434,21 @@ export function createHoboBetterAuthHttpApp(options: {
 			pathname === auth.config.basePath ||
 			pathname.startsWith(`${auth.config.basePath}/`)
 		) {
-			return yield* auth.instance.fetch;
+			const response = yield* auth.instance.fetch;
+			if (
+				pathname !== `${auth.config.basePath}/sign-out` ||
+				response.status >= 300
+			) {
+				return response;
+			}
+			const remaining = yield* Effect.result(resolveHoboBetterAuthSession());
+			return remaining._tag === "Failure" &&
+				remaining.failure._tag === "HoboBetterAuthUnauthorized"
+				? response
+				: HttpServerResponse.jsonUnsafe(
+						{ error: "sign_out_unconfirmed", code: "AUTH_BACKEND_ERROR" },
+						{ status: 503 },
+					);
 		}
 		if (pathname === "/healthz") {
 			return HttpServerResponse.jsonUnsafe({ status: "ok" }, { status: 200 });
@@ -517,6 +562,7 @@ export function createMemorySecondaryStorageLayer(options?: {
 		}),
 	};
 
+	hostLocalStorage.add(service);
 	return {
 		layer: Layer.succeed(SecondaryStorage, service),
 		controller: {
@@ -677,6 +723,7 @@ export function createSqliteSecondaryStorageLayer(
 			}),
 	};
 
+	hostLocalStorage.add(service);
 	return Layer.succeed(SecondaryStorage, service);
 }
 
