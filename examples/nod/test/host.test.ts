@@ -120,6 +120,7 @@ it("shows why a tool failed without its credentials or terminal codes", async ()
 	const build = [
 		...Array.from({ length: 40 }, (_, step) => `step ${step}`),
 		"\u001b[31mERROR\u001b[0m: proxy http://owner:hunter2@proxy.test:8080 refused",
+		"password=abc\u200bhunter2",
 		"exit code: 1",
 	].join("\n");
 	const shown = readableError(build);

@@ -30,7 +30,7 @@ async function lastText(stream: Readable) {
 export function readableError(output: string) {
 	const plain = stripVTControlCharacters(output)
 		.replaceAll("\r", "\n")
-		.replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, " ");
+		.replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, "");
 	return redactMatches(plain, CREDENTIAL_PATTERNS)
 		.split("\n")
 		.filter((line) => line.trim())

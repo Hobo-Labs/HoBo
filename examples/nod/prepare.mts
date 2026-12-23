@@ -23,6 +23,7 @@ import { removeWhenInterrupted } from "./src/cleanup.mts";
 import {
 	approvedDestination,
 	hostCommands,
+	readableError,
 	requireBuildSpace,
 	requireDigestPreservingStore,
 	requireImageBuilder,
@@ -95,9 +96,6 @@ async function main() {
 			"Retaining a bundle needs the pinned source. Omit --offline.",
 		);
 
-	const outbound = proxySettings(process.env);
-	if (outbound.proxied) useProxy(outbound.variables);
-
 	const retention = values.store
 		? await loadRetention(values.store)
 		: undefined;
@@ -105,6 +103,9 @@ async function main() {
 		values.bundle === undefined
 			? undefined
 			: retention?.requireDigest(values.bundle, "bundle");
+
+	const outbound = proxySettings(bundle || values.offline ? {} : process.env);
+	if (outbound.proxied) useProxy(outbound.variables);
 
 	const projectDir = await realpath(import.meta.dirname);
 	const composePath = join(projectDir, "local.compose.json");
@@ -270,5 +271,7 @@ try {
 	await main();
 } catch (error) {
 	console.error(error instanceof Error ? error.message : error);
+	if (error instanceof Error && error.cause instanceof Error)
+		console.error(readableError(error.cause.message));
 	process.exitCode = 1;
 }

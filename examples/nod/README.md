@@ -151,7 +151,7 @@ operating system would conflict. It opens no port and does not install the
    Docker Hub, `ghcr.io` and the npm, Debian and PyPI hosts that the image
    builds use.
    If your network needs a proxy, set `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`
-   before you run preparation. The checks, downloads and image builds use them,
+   before you run preparation with Node 24.14 or newer. The checks, downloads and image builds use them,
    and a proxy on this computer’s own loopback address works. Docker downloads
    base images itself, so also [set the proxy for the Docker daemon](https://docs.docker.com/engine/daemon/proxy/).
    A proxy that replaces TLS certificates is not supported, because the image
