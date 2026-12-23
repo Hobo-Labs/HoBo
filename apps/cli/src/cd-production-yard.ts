@@ -16,6 +16,7 @@ import {
 	SetOrigin,
 	type SetRecord,
 	type SetResolver,
+	type VerifyPort,
 } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { reconcileWithLease } from "@hobo/cd-core/compose";
@@ -217,6 +218,7 @@ export type YardDriver = Readonly<{
 	enrollment: YardEnrollment;
 	resolver: SetResolver;
 	routes: ReadonlyMap<string, YardRoute> | undefined;
+	suites: VerifyPort;
 }>;
 type Host = Pick<
 	CdRuntime,
@@ -385,6 +387,7 @@ export async function reviewYard(
 		target.app,
 		base,
 		!!restore,
+		host.productionYard?.suites ?? unavailable(),
 	);
 	const configDigest = planIdentity([
 		destination.configDigest,

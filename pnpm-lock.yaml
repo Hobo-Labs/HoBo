@@ -1395,6 +1395,9 @@ importers:
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
+      '@hobo/management':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/management
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/local
@@ -6972,6 +6975,12 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      axe-core:
+        specifier: 4.14.1
+        version: 4.14.1
+      playwright:
+        specifier: 1.62.1
+        version: 1.62.1
       typescript:
         specifier: 7.1.2
         version: 7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)
