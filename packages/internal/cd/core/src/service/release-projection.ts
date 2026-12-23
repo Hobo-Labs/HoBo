@@ -20,6 +20,7 @@ import {
 } from "../builds/json.js";
 import { parseRelease, releaseId } from "../builds/release.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
+import type { ReleaseOperation } from "../placement/release-capability.js";
 import type { Digest } from "../ports.js";
 import { planIdentity } from "../promotion/release-plan.js";
 import {
@@ -28,6 +29,7 @@ import {
 } from "../reconcile/release-operations.js";
 import { acceptedReceipt, followStream } from "./release-continuation.js";
 import { safeText } from "./release-label.js";
+import type { ReleaseBreach, VerifiedRevision } from "./release-lineage.js";
 import { releaseTrailProjection } from "./release-trails.js";
 import type { ReleaseReader } from "./release-views.js";
 import type { ReleaseReadRoute } from "./routes.js";
@@ -143,12 +145,37 @@ export const RELEASE_ROLLOUT_STATUSES = [
 	"REVOKED",
 ] as const;
 type RolloutStatus = (typeof RELEASE_ROLLOUT_STATUSES)[number];
+type BreachLink = {
+	previous: VerifiedRevision | undefined;
+	restoredBy?: Digest;
+};
+type DestinationLineage = Readonly<{
+	stable?: VerifiedRevision;
+	breach?: ReleaseBreach;
+}>;
 type StepView = {
 	configDigest: Digest;
 	operationId: Digest;
 	startedAt: number;
 	status?: RolloutStatus;
+	breach?: BreachLink;
 };
+const RESTORING: ReadonlySet<string> = new Set<ReleaseOperation>([
+	"restore",
+	"shift-back",
+]);
+const SERVING: ReadonlySet<string> = new Set<ReleaseOperation>([
+	"deploy",
+	"publish",
+	"promote",
+	"activate",
+	"shift",
+	"install",
+	"release",
+	"complete",
+	"restore",
+	"shift-back",
+]);
 type PlanEntry = {
 	submission?: {
 		requestDigest: Digest;
@@ -214,6 +241,79 @@ export function releaseProjection(
 	const proposers = new Map<string, ReadonlySet<string>>();
 	const scheduled = new Map<string, JsonObject>();
 	const admitted = new Map<string, PlanEntry>();
+	const verified = new Map<string, VerifiedRevision>();
+	const breaches = new Map<string, BreachLink[]>();
+	const destinationKey = (app: string, target: PlanEntry["desired"][number]) =>
+		JSON.stringify([app, target.targetId, target.memberKey]);
+	function settle(
+		plan: PlanEntry,
+		release: ReleaseEntry,
+		target: PlanEntry["desired"][number],
+		step: StepView,
+	) {
+		const key = destinationKey(release.app, target);
+		if (step.status === "HEALTH_BREACH") {
+			step.breach = { previous: verified.get(key) };
+			breaches.set(key, [...(breaches.get(key) ?? []), step.breach]);
+			return;
+		}
+		const route = plan.desired.filter(
+			(item) => destinationKey(release.app, item) === key,
+		);
+		const serving = route.filter(
+			(item) => item.operation && SERVING.has(item.operation),
+		);
+		if (
+			route.some((item) => plan.steps.get(item.stepId)?.status !== "READY") ||
+			!serving.some((item) => item.percent === 100)
+		)
+			return;
+		if (
+			serving.every((item) => item.operation && RESTORING.has(item.operation))
+		)
+			for (const breach of breaches.get(key) ?? [])
+				if (
+					breach.previous?.releaseId === plan.releaseId &&
+					breach.previous.revision === target.revision
+				)
+					breach.restoredBy = plan.planId;
+		breaches.delete(key);
+		verified.set(key, {
+			releaseId: plan.releaseId,
+			planId: plan.planId,
+			version: release.version,
+			revision: target.revision,
+		});
+	}
+	const retained = (revision: VerifiedRevision | undefined) =>
+		revision && !releases.get(revision.releaseId)?.withdrawn
+			? revision
+			: undefined;
+	function lineage(
+		plan: PlanEntry,
+		target: PlanEntry["desired"][number],
+		breach: BreachLink | undefined,
+	): DestinationLineage {
+		const app = releases.get(plan.releaseId)?.app;
+		const stable = app
+			? retained(verified.get(destinationKey(app, target)))
+			: undefined;
+		const previous = retained(breach?.previous);
+		return {
+			...(stable && { stable }),
+			...(breach && {
+				breach: {
+					reason: "HEALTH_BREACH" as const,
+					...(previous && {
+						previous: {
+							...previous,
+							...(breach.restoredBy && { restoredBy: breach.restoredBy }),
+						},
+					}),
+				},
+			}),
+		};
+	}
 	function operation(id: string): ProjectedOperation | undefined {
 		const actual = operations.get(id);
 		const plan = admitted.get(id);
@@ -292,7 +392,12 @@ export function releaseProjection(
 								? "REVOKED"
 								: "POLICY"
 						: (step?.status ?? (current?.submitted ? "PENDING" : undefined));
-			return { ...target, operationId, rolloutStatus };
+			return {
+				...target,
+				operationId,
+				rolloutStatus,
+				...lineage(plan, target, step?.breach),
+			};
 		});
 	}
 	const apps = new Set(reader.apps);
@@ -643,6 +748,8 @@ export function releaseProjection(
 					return;
 				step.status = status;
 				step.startedAt = startedAt;
+				if (status === "READY" || status === "HEALTH_BREACH")
+					settle(plan, release, target, step);
 				linked = operation?.operationId;
 			}
 			plan.rolloutVersion = seq;

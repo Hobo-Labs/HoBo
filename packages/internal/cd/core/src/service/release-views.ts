@@ -42,7 +42,7 @@ const REASONS = [
 	"UNKNOWN_OUTCOME",
 	"INSUFFICIENT_EVIDENCE",
 	"RECOVERY_UNAVAILABLE",
-	"window-closed",
+	"OUTSIDE_WINDOW",
 	"REVOKED",
 ];
 export type ReleaseReader = Readonly<{
@@ -495,18 +495,32 @@ export async function releaseView(
 			(item) =>
 				item.rolloutStatus === "READY" || item.rolloutStatus === "PENDING",
 		);
+	const breached = desired.filter((item) => item.breach);
+	if (
+		withdrawn ||
+		review === "rejected" ||
+		(desired.length > 0 &&
+			desired.every((item) => item.breach || item.rolloutStatus === "READY"))
+	)
+		facts.reasons = facts.reasons.filter(
+			(reason) => reason !== "OUTSIDE_WINDOW",
+		);
+	if (
+		breached.some((item) => !item.breach?.previous) &&
+		!facts.reasons.includes("RECOVERY_UNAVAILABLE")
+	)
+		facts.reasons.push("RECOVERY_UNAVAILABLE");
 	const decisionReason = withdrawn
 		? "REVOKED"
 		: review === "rejected"
 			? "DENIED"
-			: facts.reasons.includes("window-closed")
-				? "CONFLICT"
+			: breached.length > 0
+				? "HEALTH_BREACH"
 				: (facts.pendingApprovals ?? 0) > 0
 					? "APPROVAL_REQUIRED"
 					: facts.health !== "healthy" && facts.reasons.length === 0 && !tracked
-						? "INSUFFICIENT_EVIDENCE"
+						? "HEALTH_UNKNOWN"
 						: undefined;
-	facts.reasons = facts.reasons.filter((reason) => reason !== "window-closed");
 	if (decisionReason !== undefined && !facts.reasons.includes(decisionReason))
 		facts.reasons.push(decisionReason);
 	const trails = index.trails?.history(subject, operation?.stepId);

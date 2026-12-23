@@ -751,6 +751,31 @@ describe("reviewed delivery through SDK composition", () => {
 		};
 		await expect(delivery.current(ctx)).rejects.toThrow();
 	});
+	it("reports a closed change window and withholds execution until it opens", async () => {
+		const { approve, ctx, delivery, state } = fixture();
+		await approve();
+		const read = async () => {
+			const { plan } = await delivery.current(ctx);
+			return delivery.details(
+				{
+					app,
+					releaseId: id,
+					planId: plan.planDigest,
+					operationId: undefined,
+				},
+				ctx,
+			);
+		};
+		expect(await read()).toMatchObject({
+			reasons: [],
+			nextActions: ["execute"],
+		});
+		state.row = { ...state.row, windowOpen: false };
+		expect(await read()).toMatchObject({
+			reasons: ["OUTSIDE_WINDOW"],
+			nextActions: [],
+		});
+	});
 	it("admits a single reviewed generation without writing and revalidates each worker tick", async () => {
 		const { actions, approve, delivery, state, ctx, enable, writes, store } =
 			fixture();

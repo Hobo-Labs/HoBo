@@ -4,6 +4,12 @@ export * from "./health.js";
 export * from "./openapi.js";
 export * from "./release-actions.js";
 export * from "./release-continuation.js";
+export {
+	isReleaseBreach,
+	isVerifiedRevision,
+	type ReleaseBreach,
+	type VerifiedRevision,
+} from "./release-lineage.js";
 export { RELEASE_ROLLOUT_STATUSES } from "./release-projection.js";
 export {
 	isReleaseHistory,
