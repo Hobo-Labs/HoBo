@@ -272,7 +272,8 @@ it("removes containers from a start interrupted before its lease was recorded", 
 		});
 		stopInterrupted.mockResolvedValue("none");
 		await expect(down(false)).resolves.toMatchObject({
-			message: "No local deployment is running",
+			message:
+				"No deployment is running for the account signed in to this project",
 		});
 		const release = acquireLocalDeploymentLock(join(projectDir, ".hobo"));
 		await expect(down(false)).rejects.toThrow("Another hobo up operation");

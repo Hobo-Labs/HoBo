@@ -1473,6 +1473,24 @@ that reads it from standard input. Human and agent principals stay distinct: the
 presenter mints ES256 DPoP proofs and audience-bound JWT-SVIDs, verifying each
 before sending it.
 
+### Who can use a deployment
+
+The first account that is signed in when it runs `hobo up` holds the project's
+deployment. For every other account `hobo up`, `hobo import` and `hobo claim`
+are refused, and `hobo inspect`, `status`, `attest`, `drift`, `erase`, `down`
+and `claim status` answer as if there is no deployment. This also applies to
+you while you are signed out. A deployment started while signed out can be
+inspected and stopped by every account in the project. Run `hobo claim` for your
+own account to take it over.
+
+To hand a deployment over, run `hobo claim <account>`. Nothing changes until
+that account signs in to the project and runs `hobo claim` for itself.
+
+A local deployment's holder is recorded in the project's `.hobo` folder and
+stays after `hobo down`, because its volumes are kept too. These checks separate
+accounts that use HoBo. They do not protect the project from a person who can
+edit its files.
+
 Validate integration changes with `pnpm --filter @hobo/cli run test`. Vitest loads workspace packages' built `dist` exports through Node rather than re-transforming that dependency graph through Vite; hobo's own source and tests still use the Vite loader. `@hobo/commands` stays on the Vite loader so dynamic bindle imports resolve `.js` specifiers in TypeScript sources.
 
 ## Local substrate auto-discovery (`src/local-substrates.ts`)
