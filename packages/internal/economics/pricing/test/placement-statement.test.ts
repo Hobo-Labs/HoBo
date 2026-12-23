@@ -145,6 +145,7 @@ describe("placement statement", () => {
 				"Duplicate",
 			],
 			[{ usage: [{ resource: "web", disk: "1" }], quotes }, "usage"],
+			[{ usage: [usage[0], usage[0]], quotes }, "web more than once"],
 		] as const)
 			expect(() => parsePlacementCostBook(cloneAsJson(input))).toThrow(message);
 		expect(() =>
@@ -211,6 +212,32 @@ describe("placement statement", () => {
 		).toContain(
 			"credit-window: current-host has a credit that ends before it starts",
 		);
+	});
+
+	it("shows a credit that accounts for the whole difference after rounding", () => {
+		const [current, small] = book.quotes.terms;
+		const statement = placementStatement(
+			withQuotes({
+				terms: [
+					{
+						...current,
+						serviceDay: "0.0335",
+						diskGibDay: "0",
+						credit: { asset: "USD", amount: "8", expires: 20_015 },
+					},
+					small,
+				],
+			}),
+			inventory,
+		);
+		expect(
+			"options" in statement &&
+				statement.options.find(({ id }) => id === "current-host"),
+		).toMatchObject({
+			beforeCredit: "1.01",
+			credit: { applied: "0.51" },
+			total: "0.5",
+		});
 	});
 
 	it("marks a paused app as offline and never selects it", () => {

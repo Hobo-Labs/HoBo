@@ -177,13 +177,16 @@ function costs(
 ) {
 	const { daily } = totals;
 	const recurring = multiplyDecimal(sum(Object.values(daily)), MONTH);
+	const beforeCredit = round(
+		addDecimal(recurring, sum([totals.transfer, totals.overlap])),
+	);
 	return {
-		beforeCredit: round(
-			addDecimal(recurring, sum([totals.transfer, totals.overlap])),
-		),
+		beforeCredit,
 		credit: credit
 			? {
-					applied: round(decimal(totals.credit?.applied30 ?? "0")),
+					applied: formatDecimal(
+						subtractDecimal(decimal(beforeCredit), decimal(totals.day30)),
+					),
 					granted: formatDecimal(decimal(credit.amount)),
 					startsDay: credit.starts ?? null,
 					expiresDay: credit.expires,
@@ -480,6 +483,7 @@ export function parsePlacementCostBook(value: JsonValue): PlacementCostBook {
 	);
 	if (extra) throw new RangeError(`Unknown field ${extra}`);
 	const usage = parsePlacementUsage({ usage: book.usage }).usage ?? [];
+	unique(usage, ({ resource }) => resource, "Usage");
 	const quotes = new Map(parseUntrustedRecord(book.quotes));
 	const derived = Object.keys(DERIVED).find((key) => quotes.has(key));
 	if (derived)
