@@ -9,6 +9,10 @@
     "pull_request"
   ],
   "verdict": "tree",
+  "downloads": [
+    "github.com",
+    "release-assets.githubusercontent.com"
+  ],
   "paths": [
     "packages/internal/economics/pricing/**",
     "packages/internal/providers/cloud/aws-sigv4/**",

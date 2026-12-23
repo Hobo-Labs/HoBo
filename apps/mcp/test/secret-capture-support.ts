@@ -141,6 +141,33 @@ export function memoryConnector(
 	return { connector, runtime, deploy, ended };
 }
 
+export function ownerBrowser(
+	outcome: "opens" | "reports failure" | "throws" = "opens",
+) {
+	const pages: URL[] = [];
+	return {
+		pages,
+		async open(url: string): Promise<boolean> {
+			if (outcome === "throws") {
+				pages.push(new URL(url));
+				throw new Error("no browser");
+			}
+			if (outcome === "reports failure") {
+				pages.push(new URL(url));
+				return false;
+			}
+			const launched = await fetch(url, { redirect: "manual" });
+			pages.push(new URL(launched.headers.get("location") ?? ""));
+			return true;
+		},
+		lastPage(): URL {
+			const page = pages.at(-1);
+			if (page === undefined) throw new Error("no owner page was opened");
+			return page;
+		},
+	};
+}
+
 /** Everything that left the app toward a host, a log or an audit sink. */
 export function leakWatch() {
 	const seen: string[] = [];
