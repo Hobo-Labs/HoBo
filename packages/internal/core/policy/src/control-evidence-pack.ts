@@ -199,11 +199,6 @@ export interface ControlCoverageReport {
 	}[];
 }
 
-/**
- * Coverage: a control is satisfied when EVERY cited evidence ref is present
- * in the available-evidence set. `planned` controls are never counted as
- * satisfied regardless of evidence — the pack's own status is honest first.
- */
 export function evaluateControlCoverage(
 	pack: ControlEvidencePack,
 	availableEvidence: readonly ControlEvidenceRefId[],
@@ -215,13 +210,13 @@ export function evaluateControlCoverage(
 		const missingRefs = control.evidence
 			.filter((entry) => !available.has(entry.ref))
 			.map((entry) => entry.ref);
-		if (missingRefs.length === 0 && control.status !== "planned") {
+		if (missingRefs.length === 0 && control.status === "implemented") {
 			satisfied += 1;
 		} else {
 			missing.push({
 				controlId: control.controlId,
 				missingRefs: Object.freeze(
-					missingRefs.length > 0 ? missingRefs : ["status:planned"],
+					missingRefs.length > 0 ? missingRefs : [`status:${control.status}`],
 				),
 			});
 		}

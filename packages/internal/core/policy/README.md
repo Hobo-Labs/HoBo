@@ -30,8 +30,10 @@ retention rule ships, then run `pnpm run codegen`.
 
 A control is `implemented` when its cited evidence covers it, `partial` when the
 evidence ships but covers only part of it, and `planned` when none ships.
-`evaluateControlCoverage` counts `partial` controls as satisfied when their
-evidence is available and never counts `planned` ones.
+`evaluateControlCoverage` counts only `implemented` controls as satisfied. With
+all its evidence available, a `partial` or `planned` control is still reported
+as `status:partial` or `status:planned`, and the OSCAL export marks it
+`not-satisfied`.
 
 The NIST SP 800-53, SOC 2 and GDPR seed packs are starting vocabularies, not
 compliance claims: HoBo exports evidence for an external program and does not
@@ -44,7 +46,7 @@ attest. These seed controls are `partial`:
 | AU-6, CC7.2, Art.33 | OCSF export (`hobo attest` exports the credential audit) | Review, anomaly detection and breach notification |
 | CC6.3 | `connection.Revoked`, kept in the never-compacted credential audit | Removal triggered by a role change or termination |
 | C1.1, Art.25 | The residency policy, applied to declared classifications | Discovery and recording of classifications |
-| Art.44 | Residency denials in gatekeeper decisions | The jurisdictions an allowed transfer relied on |
+| Art.44 | Residency verdicts in gatekeeper decisions | Decisions that `hobo verify` prints without storing, and the jurisdictions an allowed transfer relied on |
 
 ## OSCAL export
 

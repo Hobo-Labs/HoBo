@@ -11,7 +11,7 @@ import {
 	OSCAL_VERSION,
 	summarizeOscalExport,
 } from "../src/oscal-export.js";
-import { SOC2_SEED_PACK } from "../src/seed-packs.js";
+import { GDPR_SEED_PACK, SOC2_SEED_PACK } from "../src/seed-packs.js";
 
 const UUID_PATTERN =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
@@ -95,6 +95,21 @@ test("assessment evidence: missing controls are not-satisfied with refs in remar
 		/retention:credential-audit-never-compact/u,
 	);
 	assert.deepEqual(doc, emitOscalAssessmentEvidence(report, SOC2_SEED_PACK));
+});
+
+test("assessment evidence: an OCSF export alone never satisfies breach notification", () => {
+	const report = evaluateControlCoverage(
+		GDPR_SEED_PACK,
+		GDPR_SEED_PACK.controls.flatMap((control) =>
+			control.evidence.map((entry) => entry.ref),
+		),
+	);
+	const doc = emitOscalAssessmentEvidence(report, GDPR_SEED_PACK);
+	const art33 = doc["assessment-results"].results[0]?.findings.find(
+		(entry) => entry.target["target-id"] === "art.33",
+	);
+	assert.equal(art33?.target.status.state, "not-satisfied");
+	assert.match(art33?.target.remarks ?? "", /status:partial/u);
 });
 
 test("assessment evidence: a report from another framework is rejected", () => {

@@ -127,28 +127,31 @@ test.each([
 	);
 });
 
-test("coverage: a planned control never counts, whatever evidence is available", () => {
-	const report = evaluateControlCoverage(
-		parseControlEvidencePack({
-			schema: CONTROL_EVIDENCE_PACK_SCHEMA,
-			framework: "X",
-			version: "1",
-			controls: [
-				{
-					controlId: "A",
-					title: "a",
-					status: "planned",
-					evidence: [{ kind: "artifact", ref: "artifact:ocsf-export" }],
-				},
-			],
-		}),
-		["artifact:ocsf-export"],
-	);
-	assert.equal(report.satisfied, 0);
-	assert.deepEqual(report.missing, [
-		{ controlId: "A", missingRefs: ["status:planned"] },
-	]);
-});
+test.each(["partial", "planned"] as const)(
+	"coverage: a %s control never counts, whatever evidence is available",
+	(status) => {
+		const report = evaluateControlCoverage(
+			parseControlEvidencePack({
+				schema: CONTROL_EVIDENCE_PACK_SCHEMA,
+				framework: "X",
+				version: "1",
+				controls: [
+					{
+						controlId: "A",
+						title: "a",
+						status,
+						evidence: [{ kind: "artifact", ref: "artifact:ocsf-export" }],
+					},
+				],
+			}),
+			["artifact:ocsf-export"],
+		);
+		assert.equal(report.satisfied, 0);
+		assert.deepEqual(report.missing, [
+			{ controlId: "A", missingRefs: [`status:${status}`] },
+		]);
+	},
+);
 
 test.each([
 	["NIST SP 800-53", NIST_800_53_SEED_PACK, ["AU-6"]],
@@ -160,13 +163,23 @@ test.each([
 		const shipped = pack.controls.flatMap((control) =>
 			control.evidence.map((entry) => entry.ref),
 		);
-		assert.equal(evaluateControlCoverage(pack, shipped).coverage, 1);
+		assert.deepEqual(
+			evaluateControlCoverage(pack, shipped).missing,
+			pack.controls
+				.filter((control) => control.status !== "implemented")
+				.map(({ controlId, status }) => ({
+					controlId,
+					missingRefs: [`status:${status}`],
+				})),
+		);
 		const withoutExport = evaluateControlCoverage(
 			pack,
 			shipped.filter((ref) => ref !== "artifact:ocsf-export"),
 		);
 		assert.deepEqual(
-			withoutExport.missing.map((entry) => entry.controlId),
+			withoutExport.missing
+				.filter((entry) => entry.missingRefs.includes("artifact:ocsf-export"))
+				.map((entry) => entry.controlId),
 			exported,
 		);
 	},
