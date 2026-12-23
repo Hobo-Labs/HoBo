@@ -87,6 +87,8 @@ the existing `.github/workflows/hobo-ci-acceptance.yml` in this repository. Its
 reviewed source is `../templates/hobo-ci-smoke.yml`: the two agree on every job,
 runner, permission and step, and the template differs only in omitting the relay
 action's release label, which the source policy forbids on newly added lines.
+`pnpm run actions:lint` refuses an edit to the workflow until its new SHA-256 is
+in `acceptanceDigest` in `scripts/checks/lint-actions.ts`.
 The local `acceptance/workflow.yml` belongs only to act and must not replace that
 manual GitHub recipe. After GitHub discovers the manual workflow on the default
 branch, it can be dispatched for the selected branch.
