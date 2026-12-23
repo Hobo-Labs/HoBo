@@ -1,7 +1,14 @@
 import type { HttpTransport, JsonObject } from "@hobo/core";
 import type { GitRepositoryRecord } from "../_generated/gitops_pb.js";
 import { GitopsError } from "../errors.js";
-import { hostFailure, ok, parseJson, pick, send } from "../http.js";
+import {
+	hostFailure,
+	ok,
+	parseJson,
+	parseJsonList,
+	pick,
+	send,
+} from "../http.js";
 import { isJsonNumber } from "../json.js";
 import type {
 	GitHostClient,
@@ -26,11 +33,16 @@ function gitlabMrInfo(body: JsonObject, what: string): PullRequestInfo {
 			`${what}: missing merge request iid or web_url`,
 		);
 	}
-	const mergeCommitSha = pick(body, "merge_commit_sha");
+	const state = gitlabMrState(body);
+	const mergeCommitSha =
+		pick(body, "merge_commit_sha") ??
+		(state === "merged"
+			? (pick(body, "squash_commit_sha") ?? pick(body, "sha"))
+			: undefined);
 	return {
 		id,
 		url,
-		state: gitlabMrState(body),
+		state,
 		headBranch: pick(body, "source_branch") ?? "",
 		baseBranch: pick(body, "target_branch") ?? "",
 		...(mergeCommitSha !== undefined ? { mergeCommitSha } : undefined),
@@ -157,6 +169,23 @@ export function createGitLabClient(
 				parseJson(response, "get merge request"),
 				"get merge request",
 			);
+		},
+		async findPullRequest(headBranch) {
+			const query = new URLSearchParams({
+				source_branch: headBranch,
+				target_branch: repo.branch,
+				state: "all",
+			});
+			const response = await send(http, {
+				method: "GET",
+				url: `${projectBase}/merge_requests?${query}`,
+				headers: await headers(),
+			});
+			if (!ok(response)) throw hostFailure(response, "find merge request");
+			const found = parseJsonList(response, "find merge request").find(
+				(item) => item.source_project_id === item.target_project_id,
+			);
+			return found && gitlabMrInfo(found, "find merge request");
 		},
 		async mergePullRequest({ prId, method = "merge", commitTitle }) {
 			const response = await send(http, {
