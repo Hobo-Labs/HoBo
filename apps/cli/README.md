@@ -1910,7 +1910,8 @@ tool result.
   longer need it. A store that already fits is only checked, without a snapshot.
   Setup also removes other users' access to an existing store
   you own; group access stays. The secondary store is treated the same way. Only
-  one setup migrates a store at a time. Columns and indexes you added are left
+  one setup uses a store at a time: a second one waits up to a second, then
+  stops with `HOBO_AUTH_STORE_NOT_READY`. Columns and indexes you added are left
   alone, but a store whose Better Auth columns
   have other types or allow null where Better Auth does not is refused
   unchanged. Setup then checks the store against the installed Better Auth
