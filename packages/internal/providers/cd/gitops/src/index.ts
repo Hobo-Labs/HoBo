@@ -1,4 +1,5 @@
 export * from "./_generated/gitops_pb.js";
+export type { PublicationChanges } from "./changes.js";
 export {
 	PUBLISHER_SCHEMA,
 	type PublisherConfig,
@@ -20,22 +21,12 @@ export {
 	type TriggerArgoSyncOptions,
 	triggerArgoSync,
 } from "./engines/index.js";
+export type { EngineTarget } from "./engines/target.js";
 export {
 	GITOPS_FAILURES,
 	GitopsError,
 	type GitopsFailureCode,
 } from "./errors.js";
-export {
-	createArgoCdPullFlowAdapter,
-	createArgoCdPullFlowLayer,
-	createFluxPullFlowAdapter,
-	createFluxPullFlowLayer,
-	createGitopsPullFlowAdapter,
-	type GitopsEngineTarget,
-	type GitopsPullFlowAdapterOptions,
-	type GitopsPullFlowPlan,
-	type GitopsPullFlowRenderContext,
-} from "./flow-adapter.js";
 export {
 	createBitbucketClient,
 	createGiteaClient,

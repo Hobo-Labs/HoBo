@@ -7,7 +7,6 @@ import {
 	replayExpression,
 } from "./routing-syntax.mts";
 import "./relay-frames.mts";
-import "./stage-frames.mts";
 import {
 	arrow,
 	events,
@@ -245,4 +244,4 @@ const zero = source.statements
 ok(zero);
 replayConstant(zero, "NonNegativeCount.make(0)");
 checkAccounting(fleet.evolve);
-console.log("Verified reducer frames for router, fleet and CD stage");
+console.log("Verified reducer frames for router and fleet");

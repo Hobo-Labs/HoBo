@@ -1,126 +1,202 @@
 {
-	"consumer": {
-		"name": "HoboCdGitopsPullFlow"
-	},
-	"provider": {
-		"name": "GitLabRestApiV4"
-	},
-	"metadata": {
-		"pactSpecification": {
-			"version": "3.0.0"
-		},
-		"provenance": "Hand-authored from the GitLab REST API documentation: https://docs.gitlab.com/api/branches/#create-repository-branch, https://docs.gitlab.com/api/merge_requests/#create-mr, https://docs.gitlab.com/api/merge_requests/#get-single-mr and https://docs.gitlab.com/api/merge_requests/#merge-a-merge-request. No provider has verified this pact. Identifiers are synthetic."
-	},
-	"interactions": [
-		{
-			"description": "create branch hobo/promote/prod/run-2 at sha-base-2",
-			"request": {
-				"method": "POST",
-				"path": "/api/v4/projects/acme%2Fgitops/repository/branches",
-				"headers": {
-					"authorization": "Bearer gl-tok"
-				},
-				"body": {
-					"branch": "hobo/promote/prod/run-2",
-					"ref": "sha-base-2"
-				}
-			},
-			"response": {
-				"status": 201,
-				"body": {
-					"name": "hobo/promote/prod/run-2",
-					"merged": false,
-					"protected": false,
-					"default": false,
-					"commit": {
-						"id": "sha-base-2",
-						"short_id": "sha-bas"
-					},
-					"web_url": "https://gitlab.example.test/acme/gitops/-/tree/hobo/promote/prod/run-2"
-				}
-			}
-		},
-		{
-			"description": "open merge request 17 from hobo/promote/prod/run-2 into main",
-			"request": {
-				"method": "POST",
-				"path": "/api/v4/projects/acme%2Fgitops/merge_requests",
-				"headers": {
-					"authorization": "Bearer gl-tok"
-				},
-				"body": {
-					"source_branch": "hobo/promote/prod/run-2",
-					"target_branch": "main",
-					"title": "Promote v2",
-					"description": "Body"
-				}
-			},
-			"response": {
-				"status": 201,
-				"body": {
-					"id": 1017,
-					"iid": 17,
-					"project_id": 7,
-					"title": "Promote v2",
-					"state": "opened",
-					"merge_commit_sha": null,
-					"source_branch": "hobo/promote/prod/run-2",
-					"target_branch": "main",
-					"web_url": "https://gitlab.example.test/acme/gitops/-/merge_requests/17"
-				}
-			}
-		},
-		{
-			"description": "merge merge request 17 without squashing",
-			"request": {
-				"method": "PUT",
-				"path": "/api/v4/projects/acme%2Fgitops/merge_requests/17/merge",
-				"headers": {
-					"authorization": "Bearer gl-tok"
-				},
-				"body": {
-					"squash": false
-				}
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"id": 1017,
-					"iid": 17,
-					"project_id": 7,
-					"title": "Promote v2",
-					"state": "merged",
-					"merge_commit_sha": "sha-merged-gl-17",
-					"source_branch": "hobo/promote/prod/run-2",
-					"target_branch": "main",
-					"web_url": "https://gitlab.example.test/acme/gitops/-/merge_requests/17"
-				}
-			}
-		},
-		{
-			"description": "observe merge request 17 merged as sha-merged-gl-17",
-			"request": {
-				"method": "GET",
-				"path": "/api/v4/projects/acme%2Fgitops/merge_requests/17",
-				"headers": {
-					"authorization": "Bearer gl-tok"
-				}
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"id": 1017,
-					"iid": 17,
-					"project_id": 7,
-					"title": "Promote v2",
-					"state": "merged",
-					"merged_at": "2026-12-01T10:00:00Z",
-					"merge_commit_sha": "sha-merged-gl-17",
-					"source_branch": "hobo/promote/prod/run-2",
-					"target_branch": "main",
-					"web_url": "https://gitlab.example.test/acme/gitops/-/merge_requests/17"
-				}
-			}
-		}
-	]
+  "consumer": {
+    "name": "HoboCdGitopsPullFlow"
+  },
+  "provider": {
+    "name": "GitLabRestApiV4"
+  },
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    },
+    "provenance": "Hand-authored from the GitLab REST API documentation: https://docs.gitlab.com/api/branches/#create-repository-branch, https://docs.gitlab.com/api/merge_requests/#create-mr, https://docs.gitlab.com/api/merge_requests/#get-single-mr and https://docs.gitlab.com/api/merge_requests/#merge-a-merge-request. No provider has verified this pact. Identifiers are synthetic. Lookup by branch follows https://docs.gitlab.com/api/merge_requests/#list-project-merge-requests; that page does not say which commit field a fast-forward merge sets, so that interaction is an assumption."
+  },
+  "interactions": [
+    {
+      "description": "create branch hobo/promote/prod/run-2 at sha-base-2",
+      "request": {
+        "method": "POST",
+        "path": "/api/v4/projects/acme%2Fgitops/repository/branches",
+        "headers": {
+          "authorization": "Bearer gl-tok"
+        },
+        "body": {
+          "branch": "hobo/promote/prod/run-2",
+          "ref": "sha-base-2"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "name": "hobo/promote/prod/run-2",
+          "merged": false,
+          "protected": false,
+          "default": false,
+          "commit": {
+            "id": "sha-base-2",
+            "short_id": "sha-bas"
+          },
+          "web_url": "https://gitlab.example.test/acme/gitops/-/tree/hobo/promote/prod/run-2"
+        }
+      }
+    },
+    {
+      "description": "open merge request 17 from hobo/promote/prod/run-2 into main",
+      "request": {
+        "method": "POST",
+        "path": "/api/v4/projects/acme%2Fgitops/merge_requests",
+        "headers": {
+          "authorization": "Bearer gl-tok"
+        },
+        "body": {
+          "source_branch": "hobo/promote/prod/run-2",
+          "target_branch": "main",
+          "title": "Promote v2",
+          "description": "Body"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": 1017,
+          "iid": 17,
+          "project_id": 7,
+          "title": "Promote v2",
+          "state": "opened",
+          "merge_commit_sha": null,
+          "source_branch": "hobo/promote/prod/run-2",
+          "target_branch": "main",
+          "web_url": "https://gitlab.example.test/acme/gitops/-/merge_requests/17"
+        }
+      }
+    },
+    {
+      "description": "merge merge request 17 without squashing",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v4/projects/acme%2Fgitops/merge_requests/17/merge",
+        "headers": {
+          "authorization": "Bearer gl-tok"
+        },
+        "body": {
+          "squash": false
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": 1017,
+          "iid": 17,
+          "project_id": 7,
+          "title": "Promote v2",
+          "state": "merged",
+          "merge_commit_sha": "sha-merged-gl-17",
+          "source_branch": "hobo/promote/prod/run-2",
+          "target_branch": "main",
+          "web_url": "https://gitlab.example.test/acme/gitops/-/merge_requests/17"
+        }
+      }
+    },
+    {
+      "description": "observe merge request 17 merged as sha-merged-gl-17",
+      "request": {
+        "method": "GET",
+        "path": "/api/v4/projects/acme%2Fgitops/merge_requests/17",
+        "headers": {
+          "authorization": "Bearer gl-tok"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": 1017,
+          "iid": 17,
+          "project_id": 7,
+          "title": "Promote v2",
+          "state": "merged",
+          "merged_at": "2026-12-01T10:00:00Z",
+          "merge_commit_sha": "sha-merged-gl-17",
+          "source_branch": "hobo/promote/prod/run-2",
+          "target_branch": "main",
+          "web_url": "https://gitlab.example.test/acme/gitops/-/merge_requests/17"
+        }
+      }
+    },
+    {
+      "description": "find merge request 17 by its source branch past a fork using the same name",
+      "request": {
+        "method": "GET",
+        "path": "/api/v4/projects/acme%2Fgitops/merge_requests",
+        "headers": {
+          "authorization": "Bearer gl-tok"
+        },
+        "query": "source_branch=hobo%2Fpromote%2Fprod%2Frun-2&target_branch=main&state=all"
+      },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": 1018,
+            "iid": 18,
+            "project_id": 7,
+            "title": "Promote v2",
+            "state": "merged",
+            "merged_at": "2026-12-01T10:00:00Z",
+            "merge_commit_sha": "sha-merged-gl-17",
+            "source_branch": "hobo/promote/prod/run-2",
+            "target_branch": "main",
+            "web_url": "https://gitlab.example.test/acme/gitops/-/merge_requests/18",
+            "source_project_id": 99,
+            "target_project_id": 7
+          },
+          {
+            "id": 1017,
+            "iid": 17,
+            "project_id": 7,
+            "title": "Promote v2",
+            "state": "merged",
+            "merged_at": "2026-12-01T10:00:00Z",
+            "merge_commit_sha": "sha-merged-gl-17",
+            "source_branch": "hobo/promote/prod/run-2",
+            "target_branch": "main",
+            "web_url": "https://gitlab.example.test/acme/gitops/-/merge_requests/17",
+            "source_project_id": 7,
+            "target_project_id": 7
+          }
+        ]
+      }
+    },
+    {
+      "description": "find merge request 19 merged by fast-forward",
+      "request": {
+        "method": "GET",
+        "path": "/api/v4/projects/acme%2Fgitops/merge_requests",
+        "headers": {
+          "authorization": "Bearer gl-tok"
+        },
+        "query": "source_branch=hobo%2Fpromote%2Fprod%2Frun-6&target_branch=main&state=all"
+      },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": 1019,
+            "iid": 19,
+            "project_id": 7,
+            "title": "Promote v2",
+            "state": "merged",
+            "merged_at": "2026-12-01T10:00:00Z",
+            "merge_commit_sha": null,
+            "source_branch": "hobo/promote/prod/run-6",
+            "target_branch": "main",
+            "web_url": "https://gitlab.example.test/acme/gitops/-/merge_requests/19",
+            "source_project_id": 7,
+            "target_project_id": 7,
+            "sha": "sha-head-gl-19",
+            "squash_commit_sha": null
+          }
+        ]
+      }
+    }
+  ]
 }

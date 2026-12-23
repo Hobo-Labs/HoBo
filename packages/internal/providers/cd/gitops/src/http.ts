@@ -85,19 +85,41 @@ export function ok(response: TransportResponse): boolean {
 	return response.status >= 200 && response.status < 300;
 }
 
-export function parseJson(
-	response: TransportResponse,
-	what: string,
-): JsonObject {
-	let value: JsonValue;
+function parseBody(response: TransportResponse, what: string): JsonValue {
 	try {
-		value = JSON.parse(response.body) as JsonValue;
+		return JSON.parse(response.body) as JsonValue;
 	} catch {
 		throw new GitopsError(
 			"gitops-host-response-invalid",
 			`${what}: body is not JSON`,
 		);
 	}
+}
+
+export function objectsIn(
+	value: JsonValue | undefined,
+	what: string,
+): readonly JsonObject[] {
+	if (Array.isArray(value) && value.every((item) => isJsonObject(item)))
+		return value;
+	throw new GitopsError(
+		"gitops-host-response-invalid",
+		`${what}: not a list of JSON objects`,
+	);
+}
+
+export function parseJsonList(
+	response: TransportResponse,
+	what: string,
+): readonly JsonObject[] {
+	return objectsIn(parseBody(response, what), what);
+}
+
+export function parseJson(
+	response: TransportResponse,
+	what: string,
+): JsonObject {
+	const value = parseBody(response, what);
 	if (!isJsonObject(value)) {
 		throw new GitopsError(
 			"gitops-host-response-invalid",
