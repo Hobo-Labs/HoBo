@@ -211,6 +211,7 @@ describeLive("PostgreSQL EventStore on a fleet", () => {
 				ownerEpoch: 0n,
 			});
 			expect(await store.loadStreamHead("deploy:none")).toBeUndefined();
+			expect(store).not.toHaveProperty("getStreamHead");
 			expect(second.firstPosition > first.lastPosition).toBe(true);
 			const history = await collect(store.read("deploy:1"));
 			expect(history.map((event) => event.type)).toEqual([
