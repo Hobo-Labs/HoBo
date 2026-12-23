@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import {
+	localContainerRestart,
 	resolveLocalContainerSecrets,
 	stopAbandonedLocalContainers,
 	stopInterruptedLocalStart,
@@ -234,5 +235,47 @@ it.runIf(process.platform === "linux")(
 		exists.mockResolvedValue(false);
 		await expect(stop()).resolves.toBe(false);
 		expect(remove).not.toHaveBeenCalled();
+	},
+);
+
+it.runIf(process.platform === "linux")(
+	"proves a restart from new healthy start times and never from old ones",
+	async () => {
+		const { input } = await fixture();
+		const { projectDir, hoboHome } = input;
+		const before = { observedAtMs: 1000 };
+		const member = {
+			name: "web",
+			status: "running" as const,
+			health: "starting" as "healthy" | "starting",
+			startedAtMs: 900,
+		};
+		const restart = vi.fn(async (_project: { projectName: string }) => {
+			member.startedAtMs = 2000;
+		});
+		const read = vi.fn(async () => [{ ...member }]);
+		const effect = localContainerRestart(
+			projectDir,
+			hoboHome,
+			{ read, restart },
+			5000,
+		);
+		member.health = "healthy";
+		await expect(effect.verify({ before })).resolves.toBe(false);
+		member.health = "starting";
+		read.mockImplementationOnce(async () => {
+			const seen = [{ ...member }];
+			member.health = "healthy";
+			return seen;
+		});
+		await effect.execute();
+		expect(restart).toHaveBeenCalledTimes(1);
+		expect(read).toHaveBeenCalledTimes(3);
+		await expect(effect.verify({ before })).resolves.toBe(true);
+		read.mockResolvedValueOnce([]);
+		await expect(effect.verify({ before })).resolves.toBe(false);
+		await rm(join(hoboHome, "local-containers"), { recursive: true });
+		await expect(effect.execute()).rejects.toThrow();
+		expect(restart).toHaveBeenCalledTimes(1);
 	},
 );

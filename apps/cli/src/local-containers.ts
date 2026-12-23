@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import {
 	machineRunner,
 	type OwnerStoreDeps,
@@ -32,7 +33,9 @@ import {
 	LocalContainerQuarantineError,
 	LocalContainerStartError,
 	localContainerEngine,
+	readLocalContainers,
 	removeLocalContainers,
+	restartLocalContainers,
 	verifyLocalImages,
 } from "./local-container-engine.js";
 import {
@@ -234,6 +237,45 @@ export async function stopAbandonedLocalContainers(
 	}
 	const project = await readContainerApproval(projectDir, hoboHome);
 	return withContainerLifecycle(hoboHome, id, () => engine.remove(project));
+}
+
+const restartWaitMs = 90_000;
+
+export function localContainerRestart(
+	projectDir: string,
+	hoboHome: string,
+	engine = { read: readLocalContainers, restart: restartLocalContainers },
+	waitMs = restartWaitMs,
+) {
+	const project = () => readContainerApproval(projectDir, hoboHome);
+	return {
+		maximumCostMicros: async () => 0,
+		async execute() {
+			const approved = await project();
+			await withContainerLifecycle(hoboHome, approved.id, () =>
+				engine.restart(approved),
+			);
+			const deadline = Date.now() + waitMs;
+			while (Date.now() < deadline) {
+				const members = await engine.read(approved);
+				if (members.every(({ health }) => health === "healthy")) return;
+				await setTimeout(500);
+			}
+		},
+		async verify({ before }: { before: { observedAtMs: number } }) {
+			const approved = await project();
+			const members = await engine.read(approved);
+			return (
+				members.length === Object.keys(approved.approval.images).length &&
+				members.every(
+					({ health, startedAtMs, status }) =>
+						status === "running" &&
+						health === "healthy" &&
+						startedAtMs > before.observedAtMs,
+				)
+			);
+		},
+	};
 }
 
 export type InterruptedStartCleanup = "none" | "removed" | "unconfirmed";

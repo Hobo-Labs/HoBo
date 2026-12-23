@@ -143,6 +143,7 @@ const container = z.strictObject({
 				Status: z.enum(["", "none", "starting", "healthy", "unhealthy"]),
 			})
 			.nullish(),
+		StartedAt: z.string().optional(),
 	}),
 	isolation: containerIsolation,
 });
@@ -381,6 +382,39 @@ export async function removeLocalContainers(
 	if ((await removableContainers(project, run)).length)
 		throw new Error("Local container shutdown is incomplete");
 	return true;
+}
+
+export async function readLocalContainers(
+	project: ContainerProject,
+	run = dockerCommand,
+) {
+	const members = membersByName(await projectContainers(project, run));
+	return Array.from(members.values(), ({ name, state }) => ({
+		name,
+		status: state.Status,
+		health: state.Health?.Status || "none",
+		startedAtMs: Date.parse(state.StartedAt ?? ""),
+	}));
+}
+
+export async function restartLocalContainers(
+	project: ContainerProject,
+	run = dockerCommand,
+) {
+	if (!(await projectContainers(project, run)).length)
+		throw new Error("This deployment has no local containers to restart");
+	await run(
+		[
+			"compose",
+			"--project-name",
+			project.projectName,
+			"restart",
+			"--timeout",
+			"10",
+		],
+		undefined,
+		120_000,
+	);
 }
 
 export function localContainerEngine(

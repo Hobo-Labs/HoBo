@@ -5,7 +5,9 @@ import { parseJsonValue } from "../src/json.js";
 import {
 	hasProjectContainers,
 	localContainerEngine,
+	readLocalContainers,
 	removeLocalContainers,
+	restartLocalContainers,
 } from "../src/local-container-engine.js";
 import type { LocalContainerPlan } from "../src/local-container-plan.js";
 
@@ -750,6 +752,38 @@ describe("interrupted local container starts", () => {
 			"`docker rm --force",
 		);
 		expect(docker.containers.size).toBe(1);
+	});
+});
+
+describe("local container restart", () => {
+	it("restarts only containers that match their approval", async () => {
+		const { docker, run } = dockerProject();
+		const commands: string[] = [];
+		const recorded: typeof run = async (args, ...rest) => {
+			if (args.includes("restart")) {
+				commands.push(args.join(" "));
+				return "";
+			}
+			return run(args, ...rest);
+		};
+		await expect(restartLocalContainers(plan, recorded)).rejects.toThrow(
+			"no local containers",
+		);
+		docker.put("db", "running", "healthy");
+		await restartLocalContainers(plan, recorded);
+		expect(commands).toEqual([
+			`compose --project-name ${projectName} restart --timeout 10`,
+		]);
+		expect(await readLocalContainers(plan, recorded)).toMatchObject([
+			{ name: "db", status: "running", health: "healthy" },
+		]);
+		const foreign = docker.containers.get("db");
+		if (!foreign) throw new Error("Missing member");
+		foreign.approval = "";
+		await expect(restartLocalContainers(plan, recorded)).rejects.toThrow(
+			"`docker rm --force",
+		);
+		expect(commands).toHaveLength(1);
 	});
 });
 
