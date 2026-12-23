@@ -30,7 +30,7 @@
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/redaction": "workspace:*",
-		"pg": "8.23.1",
+		"pg": "8.22.0",
 		"@hobo/secrets-locators": "workspace:*",
 		"@alchemy.run/neon": "2.0.0-beta.88",
 		"@alchemy.run/sql": "2.0.0-beta.88",

@@ -41,7 +41,7 @@
 		"@hobo/policy-opa": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"effect": "4.2.1",
-		"pg": "8.23.1",
+		"pg": "8.22.0",
 		"zod": "^4.1.13"
 	},
 	"devDependencies": {
