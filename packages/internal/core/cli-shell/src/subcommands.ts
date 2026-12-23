@@ -121,6 +121,8 @@ export const CD_SUBCOMMANDS = table({
 			"propose",
 			"idempotency-key",
 		],
+		approve: [],
+		reject: ["reason"],
 		status: ["camp", "pipeline", "limit"],
 		logs: ["camp", "limit"],
 		rollback: ["camp", "reason", "to", "idempotency-key"],

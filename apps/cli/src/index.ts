@@ -597,10 +597,7 @@ export {
 } from "./trails-command.js";
 export {
 	createVercelDeployProvider,
-	planVercelGitDeployment,
 	type VercelDeployProviderOptions,
-	type VercelGitArtifact,
-	type VercelGitRequestPlan,
 } from "./vercel-deploy-provider.js";
 export {
 	createVerifyCommand,

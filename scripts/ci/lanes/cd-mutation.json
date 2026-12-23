@@ -1,13 +1,13 @@
 {
   "id": "cd-mutation",
-  "name": "CD mutation",
+  "name": "Mutation testing",
   "from": ".github/workflows/hobo-ci.yml#cd-mutation",
   "events": [
     "workflow_dispatch"
   ],
   "turbo": true,
-  "shards": 3,
-  "seconds": 150,
+  "shards": 5,
+  "seconds": 330,
   "needs": {
     "install": true,
     "browser": false,
@@ -18,5 +18,5 @@
   },
   "privileged": null,
   "timeout_minutes": 20,
-  "notes": "Manual Stryker run. Shards run serially because the tool edits source in place."
+  "notes": "Manual Stryker run. Shards run serially because the tool edits source in place. Shards 0 to 2 cover the CD packages; shard 3 runs @hobo/core and the documentation link check; shard 4 samples the oracle check in four packages, leaving out @hobo/ci-core, whose sample alone runs longer than a lane may."
 }

@@ -9,9 +9,9 @@ import {
 import type { HostProcess, RunnerProgram } from "../executor.js";
 
 export const MACOS_RUNNER_SHA256 =
-	"109fff505a34014a7e8d1acb850c33d404811102f572b8fb9788e2fff013cc49";
+	"f959dbe3ace5e5a606cddbdd3ea71f0fedaffcb9b65e1d1e12732a4282287c35";
 export const MACOS_RUNNER_SHA256_ARM64 =
-	"25a065af409ffa317ab4d5a3b614dd15fc9c40f2172bc1b35a1b1258e919a388";
+	"7858ee3f0b31047857e4d2a5ab1858ac57dc585152033cc3c806434376826962";
 
 function macosRunnerUrl(arch: "x64" | "arm64"): string {
 	return `https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-osx-${arch}-${RUNNER_VERSION}.tar.gz`;

@@ -824,11 +824,20 @@ Rivet messaging fixtures. For changes confined to those inputs, the workspace
 suite owns those tests and each cloud provider retains its own emulator checks.
 Missing inputs, production changes or no workspace coverage keep the normal lanes.
 
+Three manual lanes of [`verification.yml`](../../.github/workflows/verification.yml) run suites that no pull request runs,
+so signal V1 reports them when they are red or have not passed lately.
+
+- `cd-mutation` runs every Stryker configuration: three shards of `pnpm run test:mutation:cd`, then `pnpm run test:mutation` for `@hobo/core` and the documentation link check. Its last shard runs the oracle check on a fixed sample of mutants in the four smaller packages that have one; `pnpm test:oracles` covers `@hobo/ci-core` too and every mutant, which takes hours.
+- `deep-tests` runs `test:deep` in every package that has it, in three shards of the sorted package list.
+- `state-machine-verification` runs `pnpm run test:domain-verification` in its first shard, after that shard's models, when every model is selected.
+
+`agent:check` selects `lint:oracles` for a change to an oracle law or to a source the laws cover.
+
 Other local verification commands include the following.
 
 - `pnpm run verify:state-machines` for model checks and `pnpm run verify:state-machines:tlc` for differential checking.
 - `pnpm run test:scripts --manual` and `pnpm run test:root --manual` for the harness tests classified by the test runners.
-- `pnpm run test:ci-parity` for the CI parity scenarios and `pnpm run test:mutation:cd` for Stryker.
+- `pnpm run test:ci-parity` for the CI parity scenarios.
 - `pnpm --filter @hobo/cli run test:release-integration --project development-ceremony` for the operator ceremony and CLI documentation exercises. The ceremony exercises take over `fetch` through `undici`, so keep its version in `apps/cli` equal to the one in `apps/ci`.
 - `HOBO_MANUAL_VERIFICATION=1 pnpm --filter @hobo/cd exec vitest run test/evals/owner-ceremony-smoke.eval.test.ts` for the CD owner exercise.
 
