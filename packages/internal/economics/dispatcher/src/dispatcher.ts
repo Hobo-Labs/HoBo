@@ -346,6 +346,14 @@ export function createDispatcherRegistry(
 export type DispatcherRegistry = ReturnType<typeof createDispatcherRegistry>;
 
 export function decideDispatch(request: DispatchRequest) {
+	return decideFromSnapshot(request);
+}
+
+function decideFromSnapshot(
+	request: Omit<DispatchRequest, "ledgerView"> & {
+		ledgerView: CreditLedgerSnapshot;
+	},
+) {
 	const compareStrings = compareCodeUnits;
 	assertObject(request, "request");
 	const category = requireCategory(request.category);
@@ -448,12 +456,10 @@ export function decideDispatch(request: DispatchRequest) {
 }
 export function decideCandidateDispatch({
 	candidates,
-	ledgerView,
 	...request
 }: CandidateDispatchRequest) {
-	return decideDispatch({
+	return decideFromSnapshot({
 		...request,
-		ledgerView: parseCreditLedgerView(ledgerView),
 		registry: createDispatcherRegistry(candidates),
 	});
 }
