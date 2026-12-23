@@ -107,7 +107,7 @@ export function createVercelDropCliTransport(): VercelDropTransport {
 	return {
 		async deployDrop() {
 			throw new Error(
-				"Vercel CLI uses an authenticated account and cannot provide anonymous temporary deployments; use the scoped REST deployment resolver or an independently verified anonymous transport",
+				"HoBo has no transport for anonymous Vercel temporary deployments and does not fall back to an authenticated account; use the scoped REST deployment resolver or an independently verified anonymous transport",
 			);
 		},
 	};

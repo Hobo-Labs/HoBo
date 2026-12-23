@@ -17,6 +17,10 @@ import {
 	pactBackedTransport,
 } from "@hobo/testing-core";
 import { expect } from "vitest";
+import {
+	createInMemoryIdempotencyStore,
+	type IdempotencyStore,
+} from "../src/client.js";
 import type {
 	SecretCustodyPort,
 	SecretCustodyScope,
@@ -251,6 +255,18 @@ export function createStubRunner(
 			return result;
 		},
 	};
+}
+
+export function recordedCreateStore(idempotencyKey: string): IdempotencyStore {
+	return createInMemoryIdempotencyStore([
+		{
+			key: idempotencyKey,
+			state: "created",
+			ref: "hobo-test",
+			attemptedAtMs: FIXTURE_NOW_MS,
+			databaseId: FIXTURE_DATABASE_ID,
+		},
+	]);
 }
 
 export function fixedClock(startMs: number): () => number {
