@@ -61,6 +61,7 @@ import {
 	loadRecordsOf,
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
+import { UNRESTRICTED_SUBJECT } from "./cd-fanout.js";
 import { readPipelineGraph } from "./cd-pipeline-graph.js";
 import {
 	pipelineStatusLines,
@@ -1752,7 +1753,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						pipeline: need(text(flags, "pipeline"), "--pipeline", usage),
 						node: need(text(flags, "node"), "--node", usage),
 						stationId: need(text(flags, "station"), "--station", usage),
-						subject: { classifications: [], residency: [] },
+						subject: UNRESTRICTED_SUBJECT,
 						...(count !== undefined ? { count } : undefined),
 					},
 					host.ctx,

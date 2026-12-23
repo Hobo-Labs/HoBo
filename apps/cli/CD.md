@@ -341,6 +341,24 @@ The pipeline definition does not change.
 
 The runner fleet's delivery module in the examples below defines all three.
 
+`serve cd` starts the fan-out itself when the node has `autoPromotion` and a
+build qualifies upstream. `promote origin` starts one by hand. Two conditions
+must hold before a Camp changes:
+
+- **Cost is declared.** A delivery module that `serve cd` loads exports
+  `fanoutCost` with two async functions. `quote({ build, campId })` returns the
+  cost of one Camp, and `budget(stationId)` returns `{ limit, used }` in the
+  same unit. The optional `entitlement(stationId)` caps the number of Camps.
+  Only one loaded module may export it, and a JSON file cannot. A missing or
+  invalid figure halts the fan-out with `fanout-failure-budget-exceeded`. The
+  Camp's promotion gives the cause, such as `fanout-aggregate-quote-missing`.
+- **The Camp has reported.** A Camp that no reconciler has contacted carries the
+  `hobo.cd/unreachable` taint. A Placement leaves it out unless it tolerates
+  that taint, and a fan-out defers it. An enrolled agent reports by itself. A
+  Camp that `serve cd` reconciles reports after its first build, so promote that
+  build with `--camp`, `--pipeline` and `--node`. Later builds reach it through
+  the fan-out.
+
 ### Reading drift
 
 `camp show <camp>` reports `drift` from the latest journaled observation.
