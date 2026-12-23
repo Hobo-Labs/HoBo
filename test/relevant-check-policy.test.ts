@@ -1,3 +1,4 @@
+import "./setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { afterAll, beforeAll, test, vi } from "vitest";

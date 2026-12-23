@@ -789,6 +789,8 @@ declare every file, because two pull requests that pass alone can fail together.
 
 `standards:check` refuses a `check:integration` command that has no
 declaration or that `ci:check-wide` does not run, and the planner stops on one.
+`test/relevant-check-policy.test.ts` plans a change to one tracked file under each
+top-level path and expects every check that declares every file.
 `tools:doctor` takes the base in CI and checks the format of changed CUE files
 only; without a base it checks all of them.
 
