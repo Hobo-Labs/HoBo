@@ -96,9 +96,20 @@ revision as unknown until you read its guide.
 
 Use a single-owner Linux amd64 machine with Docker Engine 28 or newer,
 Compose v2 or newer, Git, tar, Node 24, pnpm 12.30.1 and a `hobo` CLI with local
-container support. Allow 50 GB of free disk for the model, images and
+container support. Building the images also needs the Docker Buildx plugin.
+Use a CLI from the same HoBo revision as this directory or newer, because older
+versions reject the approval that preparation writes. Allow 50 GB of free disk for the model, images and
 builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
 4312 free.
+
+On a new Ubuntu 24.04 server, [`host-setup.sh`](host-setup.sh) installs
+Docker Engine, Compose, Git, tar, Node and pnpm. Paste it into the provider’s
+user data field when you create the server and it runs on first boot. You can
+also run `sudo bash examples/nod/host-setup.sh` from the repository root.
+Running it again changes nothing. It keeps tools that already meet the
+requirements and stops with one next step if an existing tool or another
+operating system would conflict. It opens no port and does not install the
+`hobo` CLI. Accounts other than root need access to Docker.
 
 1. Get the Bindle from the HoBo repository. If you already have the
    checkout, start at its root, skip the first two lines and run
@@ -136,6 +147,15 @@ builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
    Preparation fetches the pinned Nod source, verifies the model and proxy,
    builds three images and records approval outside the project. You don’t
    need a separate Nod checkout, n8n installation or HoBo CD setup.
+   Before a build it checks the architecture, the Docker, Compose and Buildx
+   tools, free disk for the images still missing, and access to GitHub and
+   Hugging Face for the downloads it needs. It stops with one next step if a
+   check fails. If your firewall blocks outbound traffic by default, also allow
+   Docker Hub, `ghcr.io` and the npm, Debian and PyPI hosts that the image
+   builds use.
+   `hobo doctor` then reports the host and which containers, networks and
+   volumes HoBo would create, reuse or adopt. A first `hobo up` needs 10 GiB
+   of free disk for the new volumes.
    The script prints the name of the sign-in entry. HoBo starts the services,
    creates the owner entries on first deployment and waits for readiness.
    Recheck the files and repeat preparation if the approved assets change.
@@ -161,6 +181,20 @@ Run `hobo up` again to resume. Keep backups of the volumes and your original
 owner entries together. A different project path identifies a new installation.
 If credentials are missing, reconnect the same store and recover the original
 entries from its history.
+
+HoBo refuses a volume that it did not create. If you restored a volume
+yourself, approve it by name during preparation. Repeat `--adopt` for each one:
+
+```sh
+node prepare.mts --approve-local --home "$HOBO_HOME" --adopt postgres-data
+```
+
+The names are the volume keys in [local.compose.json](local.compose.json).
+Later preparations keep this approval. A new `--adopt` list replaces it, and
+`--adopt ""` clears it.
+Restore the matching owner entries first, because HoBo creates no new
+credentials for existing data. The deployment receipt records adopted
+volumes separately, and `hobo down` keeps every volume.
 
 To preview local storage before pausing or deleting an installation, run
 `node examples/nod/src/teardown-preview.mts pause` or
