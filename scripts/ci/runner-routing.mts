@@ -57,6 +57,12 @@ const NODE_ID = /^[A-Za-z0-9_-]{1,64}$/u;
 const COMMIT = /^[0-9a-f]{7,40}$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 
+export function reportsRunnerDisconnect(annotationMessage: string): boolean {
+	return annotationMessage.startsWith(
+		"The self-hosted runner lost communication with the server.",
+	);
+}
+
 /** What `JSON.parse` returns. */
 export type JsonValue =
 	| null
