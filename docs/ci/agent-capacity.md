@@ -87,6 +87,24 @@ synthetic tokens. No tenant passed its ceiling and every admitted job was
 claimed. The backlog cleared 7 seconds after the burst, 24 seconds after the
 provider pause and 2 seconds after the journal faults.
 
+Ten minutes on the wall clock (45, 30, 480 and 45-second stages), 4,855 jobs
+offered. Other builds and checks ran on the machine at the same time, so read
+the longest times as an upper bound:
+
+| Stage | Offered/s | Completed/s | Queue age p95 / p99 ms | Provider p95 / p99 ms | Platform p95 / p99 ms | Refused: queue / budget / journal |
+| --- | --- | --- | --- | --- | --- | --- |
+| Peak | 8.6 | 8.5 | 1,606 / 2,038 | 1,281 / 2,097 | 1,644 / 2,170 | 0 / 0 / 0 |
+| Burst | 15.7 | 10.8 | 7,500 / 8,890 | 1,292 / 1,776 | 7,502 / 8,892 | 119 / 0 / 0 |
+| Soak | 7.9 | 6.8 | 2,025 / 29,555 | 1,317 / 1,838 | 2,334 / 30,716 | 184 / 159 / 211 |
+| Recovery | 4.5 | 4.3 | 285 / 530 | 1,322 / 1,660 | 286 / 533 | 0 / 15 / 0 |
+
+The faults last as long as in the hour run but fill more of this soak, so its
+p99 is a job that waited out a fault. No tenant passed its ceiling and no
+admitted job was left unfinished. One job was dead-lettered when its tenant's
+budget ran out. Submit, claim and settle each stayed under 4 ms at p99, the
+one-per-second deterministic check ran all 600 times and at most 11 ms late,
+and memory peaked at 184 MB.
+
 Saturation, with no faults:
 
 | What limits the host | Sustained | Saturated | At saturation |
