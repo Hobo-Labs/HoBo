@@ -56,6 +56,12 @@ token for your own Netlify or Vercel account, or set up Cloudflare in the deskto
 companion. Cloudflare's API refuses requests from web pages, so it needs the
 companion. Tokens stay in the tab until it reloads.
 
+The page address keeps your routing rules and the targets you turned off, for
+apps and for HoBo AI, so a refresh keeps them. `guide.ts` writes the same `rule`,
+`off`, `ai` and `ai-off` parameters as the companion link. It never writes a
+token. A refresh also finds copies published from the same tab, so a retry
+checks the existing copy instead of publishing another.
+
 `src/lib/examples/live/pool.ts` turns the pool into a plan with
 `resolveDeployPlan`, the planner in `policy-planner.ts`. **Edit rules** changes the policy it receives.
 `scripts/package-examples.mts` bundles `src/lib/examples/live/direct.ts` as

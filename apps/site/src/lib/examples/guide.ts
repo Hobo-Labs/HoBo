@@ -196,8 +196,16 @@ export async function startGuide() {
 		},
 		refresh,
 	);
+	function rememberChoices() {
+		const address = new URL(location.href);
+		pool.handoff(address.searchParams, true);
+		inference.handoff(address.searchParams, true);
+		if (address.href !== location.href)
+			history.replaceState(history.state, "", address);
+	}
 	function refresh() {
 		if (!isApp(kind)) return reset();
+		rememberChoices();
 		const next = actions();
 		if (state("browser") === "Starting") {
 			publishing = next && `${next} `;
@@ -670,8 +678,8 @@ export async function startGuide() {
 			`${location.pathname + location.search}#${requested}`,
 		);
 	}
-	if (isApp(requested)) pool.restore(params);
-	if (requested === "nod") inference.restore(params);
+	pool.restore(params);
+	inference.restore(params);
 	if (requested === "sandbox") boxes.restore(params);
 	if (requested === "gateway") ai.gateway.restore(params);
 	if (edge && connected)
@@ -699,6 +707,7 @@ export async function startGuide() {
 	function openExample(id: string) {
 		if (!choices.has(id) || id === story.dataset.story) return;
 		history.pushState(null, "", `${location.pathname}#${id}`);
+		rememberChoices();
 		void select(id);
 		guideElement(story, "h2").focus({ preventScroll: true });
 		if (get("#example").getBoundingClientRect().top < 0)
@@ -707,15 +716,21 @@ export async function startGuide() {
 				behavior: "instant",
 			});
 	}
-	window.addEventListener("hashchange", () => {
-		if (run.getAttribute("aria-busy") === "true") return;
-		const id = location.hash.slice(1) || "todo";
-		if (
-			id !== story.dataset.story &&
-			(choices.has(id) || !document.getElementById(id))
-		)
-			void select(id);
-	});
+	function followAddress() {
+		rememberChoices();
+		const id = location.hash.slice(1).split("?")[0] || "todo";
+		const anchor = !choices.has(id) && document.getElementById(id);
+		if (id === story.dataset.story || anchor) return;
+		if (run.getAttribute("aria-busy") === "true")
+			history.replaceState(
+				history.state,
+				"",
+				`${location.pathname + location.search}#${kind}`,
+			);
+		else void select(id);
+	}
+	window.addEventListener("popstate", followAddress);
+	window.addEventListener("hashchange", followAddress);
 	function configure(target?: string) {
 		if (target && kind === "ci") return ci.configure(target);
 		if (target && kind === "sandbox") return boxes.open(target);
