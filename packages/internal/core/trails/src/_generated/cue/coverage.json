@@ -1,6 +1,6 @@
 {
-  "supported": 56,
-  "total": 57,
+  "supported": 57,
+  "total": 58,
   "definitions": [
     {
       "name": "CompatibilityInputsRecord",
@@ -339,15 +339,21 @@
       "supported": true
     },
     {
-      "name": "UpgradeRolloutClosed",
+      "name": "UpgradeRolloutPaused",
       "file": "upgrade_rollout.cue",
       "line": 225,
       "supported": true
     },
     {
+      "name": "UpgradeRolloutClosed",
+      "file": "upgrade_rollout.cue",
+      "line": 232,
+      "supported": true
+    },
+    {
       "name": "UpgradeRolloutFactRecord",
       "file": "upgrade_rollout.cue",
-      "line": 233,
+      "line": 240,
       "supported": true
     }
   ]

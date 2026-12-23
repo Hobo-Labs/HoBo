@@ -21,13 +21,18 @@ export type {
 export type UpgradeRolloutErrorCode =
 	| "INVALID_PLAN"
 	| "PLAN_MISMATCH"
-	| "INVALID_JOURNAL";
+	| "INVALID_JOURNAL"
+	| "ERASURES_NOT_REPLAYED";
 
 export class UpgradeRolloutError extends Error {
 	readonly code: UpgradeRolloutErrorCode;
 
-	constructor(code: UpgradeRolloutErrorCode, message: string) {
-		super(message);
+	constructor(
+		code: UpgradeRolloutErrorCode,
+		message: string,
+		options?: ErrorOptions,
+	) {
+		super(message, options);
 		this.name = "UpgradeRolloutError";
 		this.code = code;
 	}

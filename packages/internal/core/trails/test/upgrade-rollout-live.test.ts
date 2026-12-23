@@ -8,9 +8,9 @@ import {
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-	type DataMigrationJournal,
 	defineUpgradeRollout,
 	runUpgradeRollout,
+	type UpgradeRolloutJournal,
 	type UpgradeRolloutPlanInput,
 	type UpgradeRolloutPorts,
 	type UpgradeRolloutYard,
@@ -45,8 +45,15 @@ function poolFor(database: string): pg.Pool {
 	return pool;
 }
 
-function postgresJournal(pool: pg.Pool): DataMigrationJournal {
+function postgresJournal(pool: pg.Pool): UpgradeRolloutJournal {
 	return {
+		async count(stream) {
+			const { rows } = await pool.query(
+				"SELECT coalesce(max(seq) + 1, 0) AS count FROM facts WHERE stream = $1",
+				[stream],
+			);
+			return rows[0].count;
+		},
 		async load(stream) {
 			const found = await pool.query(
 				"SELECT type, data FROM facts WHERE stream = $1 ORDER BY seq",
@@ -309,7 +316,7 @@ describe.skipIf(!LIVE_URL)("upgrade rollout over PostgreSQL Yards", () => {
 			runUpgradeRollout({
 				plan,
 				ports: crashing.ports(fleet.ports()),
-				journal: crashing.journal(journal),
+				journal: crashing.rolloutJournal(journal),
 				migrationJournal: crashing.journal(journal),
 				clock: fleet.clock,
 			}),
@@ -443,5 +450,46 @@ describe.skipIf(!LIVE_URL)("upgrade rollout over PostgreSQL Yards", () => {
 		);
 		expect(rolledBack.at(0)).toEqual({ yard_id: "yard-c" });
 		expect(rolledBack.at(-1)).toEqual({ yard_id: "canary" });
+	}, 60_000);
+
+	it("restores and replays again on a rerun when erasures could not be replayed", async () => {
+		const fleet = await openFleet();
+		const journal = postgresJournal(fleet.pool("control"));
+		const ports = fleet.ports();
+		const plan = defineUpgradeRollout({
+			...livePlan("live-erasures"),
+			waves: [],
+		});
+		const rollOut = (replayErasures: UpgradeRolloutPorts["replayErasures"]) =>
+			runUpgradeRollout({
+				plan,
+				ports: {
+					...ports,
+					replayErasures,
+					async probeHealth(input) {
+						if (input.release !== TARGET_RELEASE) {
+							return ports.probeHealth(input);
+						}
+						await fleet.erase("canary", "c2");
+						return { healthy: false };
+					},
+				},
+				journal,
+				migrationJournal: journal,
+				clock: fleet.clock,
+			});
+		await expect(
+			rollOut(() => {
+				throw new Error("erasure ledger down");
+			}),
+		).rejects.toMatchObject({ code: "ERASURES_NOT_REPLAYED" });
+		expect((await fleet.describe("canary")).rows).toHaveLength(2);
+
+		const resumed = await rollOut(ports.replayErasures);
+		expect(resumed.status).toBe("rolled-back");
+		expect(await fleet.describe("canary")).toMatchObject({
+			release: FROM_RELEASE,
+			rows: [{ id: "c1", email: "ada@example.test" }],
+		});
 	}, 60_000);
 });

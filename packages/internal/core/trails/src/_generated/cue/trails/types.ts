@@ -18,7 +18,7 @@ reasons: [string, ...(string)[]]
 reportDigest: UpgradeRolloutDigest
 status: "blocked"
 })
-export type UpgradeRolloutFactRecord = (UpgradeRolloutPlanned | UpgradeRolloutControllerClaimed | UpgradeRolloutYardPreflighted | UpgradeRolloutYardStarted | UpgradeRolloutMigrationIntended | UpgradeRolloutMigrationSettled | UpgradeRolloutReleaseSwapIntended | UpgradeRolloutReleaseSwapped | UpgradeRolloutYardUpgraded | UpgradeRolloutYardFailed | UpgradeRolloutMigrationRollbackIntended | UpgradeRolloutMigrationRollbackSettled | UpgradeRolloutYardRolledBack | UpgradeRolloutYardNeedsOperator | UpgradeRolloutSoakStarted | UpgradeRolloutStageSettled | UpgradeRolloutHaltDecided | UpgradeRolloutClosed)
+export type UpgradeRolloutFactRecord = (UpgradeRolloutPlanned | UpgradeRolloutControllerClaimed | UpgradeRolloutYardPreflighted | UpgradeRolloutYardStarted | UpgradeRolloutMigrationIntended | UpgradeRolloutMigrationSettled | UpgradeRolloutReleaseSwapIntended | UpgradeRolloutReleaseSwapped | UpgradeRolloutYardUpgraded | UpgradeRolloutYardFailed | UpgradeRolloutMigrationRollbackIntended | UpgradeRolloutMigrationRollbackSettled | UpgradeRolloutYardRolledBack | UpgradeRolloutYardNeedsOperator | UpgradeRolloutSoakStarted | UpgradeRolloutStageSettled | UpgradeRolloutHaltDecided | UpgradeRolloutPaused | UpgradeRolloutClosed)
 
 export interface CueDefinitions {
 CompatibilityInputsRecord?: CompatibilityInputsRecord
@@ -75,6 +75,7 @@ UpgradeRolloutYardNeedsOperator?: UpgradeRolloutYardNeedsOperator
 UpgradeRolloutSoakStarted?: UpgradeRolloutSoakStarted
 UpgradeRolloutStageSettled?: UpgradeRolloutStageSettled
 UpgradeRolloutHaltDecided?: UpgradeRolloutHaltDecided
+UpgradeRolloutPaused?: UpgradeRolloutPaused
 UpgradeRolloutClosed?: UpgradeRolloutClosed
 UpgradeRolloutFactRecord?: UpgradeRolloutFactRecord
 }
@@ -445,6 +446,12 @@ cause: ("canary-preflight" | "canary-failed" | "failure-budget" | "operator-requ
 reason: string
 }
 type: "upgrade-rollout.HaltDecided"
+}
+export interface UpgradeRolloutPaused {
+data: {
+at: UpgradeRolloutInstant
+}
+type: "upgrade-rollout.Paused"
 }
 export interface UpgradeRolloutClosed {
 data: {

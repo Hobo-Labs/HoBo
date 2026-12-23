@@ -37,6 +37,7 @@ export function memoryRolloutJournal(): UpgradeRolloutJournal {
 	const streams = new Map<string, UpgradeRolloutFact[]>();
 	return {
 		load: (rolloutId) => structuredClone(streams.get(rolloutId) ?? []),
+		count: (rolloutId) => streams.get(rolloutId)?.length ?? 0,
 		append(rolloutId, fact, expectedCount) {
 			const stream = streams.get(rolloutId) ?? [];
 			if (stream.length !== expectedCount) throw new Error("stream moved");
@@ -159,7 +160,12 @@ export class RolloutFleet {
 			},
 			inspectYard: (yardId) => {
 				this.inspected.push(yardId);
-				return this.preflights.get(yardId) ?? preflightRequest();
+				return (
+					this.preflights.get(yardId) ??
+					preflightRequest({
+						currentVersion: this.yards.get(yardId)?.release ?? FROM_RELEASE,
+					})
+				);
 			},
 			bindMigration: (target) => ({
 				port: this.#schemaPort(target),
@@ -260,6 +266,16 @@ export class ControllerProcess {
 			},
 			append: (id, fact, expectedCount) =>
 				this.#write(() => durable.append(id, fact, expectedCount)),
+		};
+	}
+
+	rolloutJournal(durable: UpgradeRolloutJournal): UpgradeRolloutJournal {
+		return {
+			...this.journal(durable),
+			count: (id) => {
+				this.#assertAlive();
+				return durable.count(id);
+			},
 		};
 	}
 

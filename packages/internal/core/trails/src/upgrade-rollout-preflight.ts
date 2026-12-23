@@ -7,6 +7,12 @@ import {
 import type { UpgradeRolloutYard } from "./upgrade-rollout-plan.js";
 import type { PreflightResult } from "./upgrade-rollout-state.js";
 
+export function installedRelease(request: UpgradeDryRunRequest): string {
+	return parseCompatibilityInputs(
+		JSON.parse(JSON.stringify(request.compatibility)),
+	).currentVersion;
+}
+
 export function evaluateYardPreflight(
 	request: UpgradeDryRunRequest,
 	yard: UpgradeRolloutYard,

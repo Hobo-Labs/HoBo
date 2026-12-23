@@ -222,6 +222,13 @@ package trails
 	}
 }
 
+#UpgradeRolloutPaused: {
+	type!: "upgrade-rollout.Paused"
+	data!: {
+		at!: #UpgradeRolloutInstant
+	}
+}
+
 #UpgradeRolloutClosed: {
 	type!: "upgrade-rollout.Closed"
 	data!: {
@@ -247,4 +254,5 @@ package trails
 	#UpgradeRolloutSoakStarted |
 	#UpgradeRolloutStageSettled |
 	#UpgradeRolloutHaltDecided |
+	#UpgradeRolloutPaused |
 	#UpgradeRolloutClosed

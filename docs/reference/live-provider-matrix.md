@@ -70,8 +70,9 @@ the skipped cases. What follows states which cases each engine skips and why.
 
 The [hosted upgrade rollout](../../packages/internal/core/trails/README.md#hosted-upgrade-rollout) in
 `@hobo/trails` has a live suite under the same `HOBO_TEST_POSTGRES_URL`. It treats four PostgreSQL
-databases as Yards, keeps both journals and the controller lease in a fifth, and checks by SQL a rollout that completes after a
-controller crash and one that restores every Yard after a later Yard fails. Its release swap and health
+databases as Yards and keeps both journals and the controller lease in a fifth. It checks by SQL a rollout
+that completes after a controller crash, one that restores every Yard after a later Yard fails, and one
+that rejects when erasures cannot be replayed and replays them on a rerun. Its release swap and health
 probe are test ports, so no hosting provider is exercised.
 
 CI provides both servers in one job. `Live data engines` in `.github/workflows/hobo-ci.yml` starts a

@@ -193,7 +193,11 @@ const outcome = await runUpgradeRollout({
 
 1. Every Yard is inspected, and inspected again just before it is changed. A
    Yard already on the target release is reported as `already-upgraded` and
-   nothing runs on it. A Yard is `preflight-blocked`, with a reason for each
+   nothing runs on it, if the plan's probe for the last phase of each planned
+   migration shows that phase in effect. Without that probe, or when it finds
+   the phase missing, the Yard is `preflight-blocked`. A canary that is
+   `already-upgraded` is probed once, and an unhealthy one halts the rollout as
+   `canary-failed` without being rolled back. Any other Yard is `preflight-blocked`, with a reason for each
    refusal, unless its contract is supported, its upgrade path is supported, it
    is a hosted or self-hosted Yard, and its previous release can be restored. A
    Yard with migrations also needs a satisfied backup and a snapshot reference.
@@ -202,21 +206,29 @@ const outcome = await runUpgradeRollout({
    release is swapped and probed. A migration that reports `contract-blocked`
    before the swap runs its contract phase after it. The controller asks the
    compatibility gate again every 30 seconds for up to 15 minutes, then fails
-   the Yard.
+   the Yard. A halt ends that wait early and fails the Yard too, because it
+   cannot stay on the new release with its contract phase missing.
 3. A stage that upgraded a Yard soaks and is probed again before the next stage
    starts. The canary has no failure budget. A Yard blocked at preflight does
-   not count against a wave's budget. An operator halt is checked before each
-   Yard and at least every 15 seconds of a soak, the last one included.
+   not count against a wave's budget. An operator halt is checked when a run
+   starts, before each Yard, before each contract retry and at least every 15
+   seconds of a soak, the last one included.
 4. A failed Yard returns to its previous release, and its migrations are
    restored newest first, with `replayErasures` called after each restore. Once
    one migration is restored, every older one is restored after it, because a
    newer snapshot contains the older migration's changes. With
    `upgradedYardsOnHalt: "roll-back"`, a halt also returns the upgraded Yards,
-   newest first. `"keep"` leaves them on the new release.
+   newest first. `"keep"` leaves them on the new release. An upgraded Yard is
+   inspected before it is returned. If another release was installed on it, it
+   becomes `needs-operator` and nothing more is rolled back.
 
-A restore replaces the migrated tables with their snapshot. Writes made after
-the snapshot, including those made during the soak, are lost. Stop or capture
-writes for that window, or choose `"keep"`, if they must survive.
+A restore replaces the migrated tables with their snapshot, so writes made
+after the snapshot are lost. That window opens at the snapshot and closes when a
+run returns `completed` or `incomplete`. It covers every soak and stage in
+between, and it stays open after a crash or a rejected run, because the next run
+still rolls back what that one upgraded. Rerun soon after either. Stop or
+capture writes for the window, or choose `"keep"`, if they must survive. A Yard
+that fails is restored under either choice.
 
 | Outcome | Meaning |
 |---|---|
@@ -228,7 +240,10 @@ writes for that window, or choose `"keep"`, if they must survive.
 | `superseded` | Another controller took over after this one's lease lapsed |
 
 An `incomplete` rollout with `preflight-blocked` Yards stays open. Run the same
-plan again to inspect and upgrade them. A Yard is `needs-operator` when its
+plan again to inspect and upgrade them, or request a halt and run it once more to
+close it. Yards upgraded before a run returned `incomplete` are settled. A later
+halt or failure keeps them on the target release, and their `reasons` say so. A
+Yard is `needs-operator` when its
 release or data rollback fails, when the previous release is unhealthy
 afterwards, or when the executor held a migration. That also halts the rollout.
 Such a Yard is never reported as rolled back.
@@ -246,7 +261,19 @@ earlier one checks that claim before every phase, snapshot, restore, release
 swap and migration-journal append, and stops with `superseded`. A call already
 in progress when the lease lapses is not cancelled, and the next controller
 could then apply the same phase again. Do not let a lease expire while its
-holder may still be working. `swapRelease` must be idempotent by `operationKey`.
+holder may still be working.
+
+`journal.count` returns the number of facts stored for a rollout id. It is the
+check described above, so it runs before every change and must read the current
+value. `journal.load` reads the whole stream once, when a run starts, and again
+only after a failed append.
+
+`swapRelease` must be idempotent by `operationKey`. A swap with a `:rollback`
+key can arrive when the Yard is already on `toRelease`, because the upgrade swap
+before it never took effect. It must then succeed.
+
+The controller sets no timeouts. Every port must bound its own calls, or one
+that never answers holds the lease and the rollout.
 
 ### Resume after an error
 
@@ -256,10 +283,25 @@ run: finished Yards are not repeated and the rest of a soak is waited out. Give
 each migration probes so that a phase interrupted by a crash can be settled. The
 same rollout id with another plan is refused with `PLAN_MISMATCH`.
 
-An error from a journal, `bindMigration` or `requestedHalt` rejects the run and
-settles no Yard. `probeHealth` returns `healthy: false` for a release that is
-down, and throws only when it could not find out. The controller tries five
-times, then rejects the run and leaves the Yard as it is.
+`probeHealth` returns `healthy: false` for a release that is down, and throws
+only when it could not find out. The controller calls `probeHealth`,
+`requestedHalt`, `replayErasures` and the inspection before a rollback up to five
+times, 5 seconds apart. When one keeps failing, or `bindMigration` fails, that
+Yard is left as it is and the run rejects at the end. Before that, the other
+Yards that already started are settled, and rolled back if the rollout halted.
+No further Yard starts once such errors and failed Yards exceed the wave's
+budget. Several errors reject as one `AggregateError`. A journal error or a lost
+lease stops the run at once.
+
+When erasures cannot be replayed after a restore, the run rejects with
+`ERASURES_NOT_REPLAYED`. Rows erased since the snapshot are then live again.
+Running the plan again repeats the restore and the replay. A crash between the
+two leaves the same state, so rerun promptly. If a restore itself does not
+report success, the Yard's reason says that such rows may be live.
+
+Reasons carry an error's name and code, never its message, which can quote data.
+Log the full error in the port that threw it. For `snapshot-refused` that is the
+schema port that `bindMigration` returned.
 
 ### Migration streams and snapshots
 
@@ -273,7 +315,9 @@ The rollout never drops a snapshot. The outcome lists each migration's
 `snapshot`, which can hold rows that were erased after it was taken. The operator
 who closes the rollout must drop them once no rollback is needed, with
 `dropSchemaSnapshot(ref)` for `@hobo/data-postgres`, and within the time allowed
-for erasing data.
+for erasing data. After a crash or a rejected run, a snapshot can exist that the
+outcome does not list, because it was taken before its fact was journaled. Check
+the engine's own snapshot registry on each Yard as well.
 
 `test/upgrade-rollout.test.ts` covers the state machine, including a crash at
 every journal write and a takeover inside a phase.
@@ -281,7 +325,7 @@ every journal write and a takeover inside a phase.
 PostgreSQL databases when `HOBO_TEST_POSTGRES_URL` is set. In both, the release
 swap and health probe are test ports. No hosting provider is driven.
 `test/upgrade-rollout-ports.test-d.ts`, checked by `typecheck`, requires the
-lease and the erasure replay.
+lease, the erasure replay and the journal count.
 
 ## Controller update recovery
 

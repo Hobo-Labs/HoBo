@@ -161,6 +161,10 @@ message UpgradeRolloutHaltDecided {
   string at = 3;
 }
 
+message UpgradeRolloutPaused {
+  string at = 1;
+}
+
 message UpgradeRolloutClosed {
   string status = 1;
   string at = 2;
@@ -187,5 +191,6 @@ message UpgradeRolloutFactRecord {
     UpgradeRolloutStageSettled stage_settled = 17;
     UpgradeRolloutHaltDecided halt_decided = 18;
     UpgradeRolloutClosed closed = 19;
+    UpgradeRolloutPaused paused = 20;
   }
 }

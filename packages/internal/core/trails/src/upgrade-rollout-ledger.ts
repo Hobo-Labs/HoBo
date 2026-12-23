@@ -16,6 +16,7 @@ export interface UpgradeRolloutFact {
 
 export interface UpgradeRolloutJournal {
 	load(rolloutId: string): PortResult<readonly UpgradeRolloutFact[]>;
+	count(rolloutId: string): PortResult<number>;
 	append(
 		rolloutId: string,
 		fact: UpgradeRolloutFact,
@@ -58,7 +59,7 @@ export class RolloutLedger {
 	readonly #journal: UpgradeRolloutJournal;
 	readonly #rolloutId: string;
 	#count = 0;
-	#queue: Promise<void> = Promise.resolve();
+	#queue: Promise<unknown> = Promise.resolve();
 
 	private constructor(
 		journal: UpgradeRolloutJournal,
@@ -86,13 +87,28 @@ export class RolloutLedger {
 	}
 
 	assertLeading(): Promise<void> {
+		return this.#enqueue(() => this.#checkLead());
+	}
+
+	whileLeading<T>(work: () => PortResult<T>): Promise<T> {
 		return this.#enqueue(async () => {
-			const stored = await this.#journal.load(this.#rolloutId);
-			if (stored.length !== this.#count) throw new RolloutSuperseded();
+			await this.#checkLead();
+			try {
+				return await work();
+			} catch (error) {
+				await this.#checkLead();
+				throw error;
+			}
 		});
 	}
 
-	#enqueue(work: () => Promise<void>): Promise<void> {
+	async #checkLead(): Promise<void> {
+		if ((await this.#journal.count(this.#rolloutId)) !== this.#count) {
+			throw new RolloutSuperseded();
+		}
+	}
+
+	#enqueue<T>(work: () => Promise<T>): Promise<T> {
 		const result = this.#queue.then(work);
 		this.#queue = result;
 		return result;

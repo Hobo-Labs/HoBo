@@ -39,8 +39,10 @@ export interface YardProgress {
 	started: boolean;
 	upgradeIntended: boolean;
 	upgradeSwapped: boolean;
+	rollbackIntended: boolean;
 	rollbackSwapped: boolean;
 	upgraded: boolean;
+	kept: boolean;
 	failure: string | undefined;
 	rolledBack: boolean;
 	operatorReason: string | undefined;
@@ -85,8 +87,10 @@ export class RolloutState {
 					started: false,
 					upgradeIntended: false,
 					upgradeSwapped: false,
+					rollbackIntended: false,
 					rollbackSwapped: false,
 					upgraded: false,
+					kept: false,
 					failure: undefined,
 					rolledBack: false,
 					operatorReason: undefined,
@@ -115,8 +119,11 @@ export class RolloutState {
 		);
 	}
 
-	upgradedNewestFirst(): readonly YardProgress[] {
-		return this.#upgradeOrder.map((yardId) => this.yard(yardId)).reverse();
+	returnableNewestFirst(): readonly YardProgress[] {
+		return this.#upgradeOrder
+			.map((yardId) => this.yard(yardId))
+			.filter((progress) => !progress.kept)
+			.reverse();
 	}
 
 	soakUntil(stage: number): string | undefined {
@@ -179,11 +186,12 @@ export class RolloutState {
 					fact.data.migrationId,
 				).rollbacks.set(fact.data.migrationId, fact.data);
 				return;
-			case "upgrade-rollout.ReleaseSwapIntended":
-				if (fact.data.direction === "upgrade") {
-					this.#startedYard(fact.data.yardId).upgradeIntended = true;
-				}
+			case "upgrade-rollout.ReleaseSwapIntended": {
+				const progress = this.#startedYard(fact.data.yardId);
+				if (fact.data.direction === "upgrade") progress.upgradeIntended = true;
+				else progress.rollbackIntended = true;
 				return;
+			}
 			case "upgrade-rollout.ReleaseSwapped": {
 				const progress = this.#startedYard(fact.data.yardId);
 				if (fact.data.direction === "upgrade") progress.upgradeSwapped = true;
@@ -211,6 +219,11 @@ export class RolloutState {
 				return;
 			case "upgrade-rollout.HaltDecided":
 				this.halt = fact.data;
+				return;
+			case "upgrade-rollout.Paused":
+				for (const progress of this.#yards.values()) {
+					progress.kept = progress.upgraded && !progress.rolledBack;
+				}
 				return;
 			case "upgrade-rollout.Closed":
 				this.closed = fact.data.status;

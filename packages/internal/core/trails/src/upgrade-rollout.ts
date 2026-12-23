@@ -21,6 +21,7 @@ import {
 	type YardProgress,
 } from "./upgrade-rollout-state.js";
 import {
+	askPort,
 	type UpgradeRolloutClock,
 	type UpgradeRolloutPorts,
 	YardOperator,
@@ -54,7 +55,6 @@ export interface RunUpgradeRolloutOptions {
 	readonly ports: UpgradeRolloutPorts;
 	readonly journal: UpgradeRolloutJournal;
 	readonly migrationJournal: DataMigrationJournal;
-	readonly controllerId?: string;
 	readonly clock?: UpgradeRolloutClock;
 }
 
@@ -128,7 +128,10 @@ function yardStatus(progress: YardProgress): UpgradeRolloutYardStatus {
 	}
 }
 
-function yardOutcome(progress: YardProgress): UpgradeRolloutYardOutcome {
+function yardOutcome(
+	progress: YardProgress,
+	halted: boolean,
+): UpgradeRolloutYardOutcome {
 	const { preflight, inspectionFailure } = progress;
 	const blockedReasons =
 		preflight?.status === "blocked" ? preflight.reasons : [];
@@ -136,6 +139,11 @@ function yardOutcome(progress: YardProgress): UpgradeRolloutYardOutcome {
 		...(inspectionFailure === undefined ? blockedReasons : [inspectionFailure]),
 		...(progress.failure === undefined ? [] : [progress.failure]),
 		...(progress.operatorReason === undefined ? [] : [progress.operatorReason]),
+		...(progress.kept && halted
+			? [
+					"kept on the target release: an earlier run upgraded it and returned incomplete, so this halt did not roll it back",
+				]
+			: []),
 	];
 	return Object.freeze({
 		yardId: progress.yard.yardId,
@@ -174,7 +182,11 @@ function outcomeOf(
 						reason: state.halt.reason,
 					}),
 				}),
-		yards: Object.freeze(state.yards().map(yardOutcome)),
+		yards: Object.freeze(
+			state
+				.yards()
+				.map((progress) => yardOutcome(progress, state.halt !== undefined)),
+		),
 	});
 }
 
@@ -199,6 +211,8 @@ class RolloutController {
 	readonly #ledger: RolloutLedger;
 	readonly #clock: UpgradeRolloutClock;
 	readonly #operator: YardOperator;
+	readonly #failures = new Set<Error>();
+	#halting: Promise<void> | undefined;
 
 	constructor(
 		options: RunUpgradeRolloutOptions,
@@ -216,10 +230,29 @@ class RolloutController {
 			migrationJournal: options.migrationJournal,
 			ledger,
 			clock,
+			halted: () => this.#haltRequested(),
 		});
 	}
 
-	async run(controllerId: string): Promise<ClosedStatus> {
+	async run(): Promise<ClosedStatus> {
+		const status = await this.#advance().catch((error: Error) => {
+			this.#failures.add(error);
+			return undefined;
+		});
+		const failures = [...this.#failures];
+		if (status !== undefined && failures.length === 0) return status;
+		throw (
+			failures.find((error) => error instanceof RolloutSuperseded) ??
+			(failures.length === 1
+				? failures[0]
+				: new AggregateError(
+						failures,
+						failures.map((error) => error.message).join("; "),
+					))
+		);
+	}
+
+	async #advance(): Promise<ClosedStatus | undefined> {
 		const state = this.#ledger.state;
 		if (!state.planned) {
 			await this.#record({
@@ -233,26 +266,28 @@ class RolloutController {
 		}
 		await this.#record({
 			type: "upgrade-rollout.ControllerClaimed",
-			data: { controllerId, at: this.#clock.now() },
+			data: { controllerId: randomUUID(), at: this.#clock.now() },
 		});
-		if (state.halt === undefined) {
+		if (!(await this.#haltRequested())) {
 			for (const progress of state.yards()) {
 				await this.#operator.inspect(progress);
 			}
 		}
 		for (const stage of rolloutStages(this.#plan.definition)) {
-			if (await this.#awaitsCanaryInspection()) return "incomplete";
+			if (await this.#awaitsCanaryInspection()) break;
 			await this.#runStage(stage);
+			if (this.#failures.size > 0 && state.halt === undefined) return undefined;
 		}
-		if (await this.#awaitsCanaryInspection()) return "incomplete";
+		await this.#awaitsCanaryInspection();
 		if (
 			state.halt !== undefined &&
 			this.#plan.definition.upgradedYardsOnHalt === "roll-back"
 		) {
-			for (const progress of state.upgradedNewestFirst()) {
-				await this.#operator.rollBack(progress);
-			}
+			await this.#each(state.returnableNewestFirst(), (progress) =>
+				this.#operator.rollBack(progress),
+			);
 		}
+		if (this.#failures.size > 0) return undefined;
 		const status = closingStatus(state);
 		if (
 			status === "incomplete" &&
@@ -260,6 +295,10 @@ class RolloutController {
 				.yards()
 				.some((progress) => yardStatus(progress) === "preflight-blocked")
 		) {
+			await this.#record({
+				type: "upgrade-rollout.Paused",
+				data: { at: this.#clock.now() },
+			});
 			return status;
 		}
 		await this.#record({
@@ -292,9 +331,22 @@ class RolloutController {
 		const unsettled = yards.filter(readyToSettle);
 		if (state.stageSettled(stage.index) && unsettled.length === 0) return;
 		await this.#settleYards(stage, unsettled);
-		if (await this.#mustHalt(stage)) return;
+		if ((await this.#mustHalt(stage)) || this.#failures.size > 0) return;
 		await this.#soak(stage, yards);
-		if (await this.#breached(stage)) return;
+		if ((await this.#breached(stage)) || this.#failures.size > 0) return;
+		const { canary, targetRelease } = this.#plan.definition;
+		const first = state.yard(canary.yardId);
+		if (
+			first.stage === stage.index &&
+			yardStatus(first) === "already-upgraded" &&
+			!(await this.#operator.healthy(first, targetRelease))
+		) {
+			await this.#halt(
+				"canary-failed",
+				`canary Yard ${canary.yardId} was already on release ${targetRelease} and is unhealthy`,
+			);
+			return;
+		}
 		await this.#record({
 			type: "upgrade-rollout.StageSettled",
 			data: { stage: stage.index, at: this.#clock.now() },
@@ -306,7 +358,6 @@ class RolloutController {
 		yards: readonly YardProgress[],
 	): Promise<void> {
 		const running = new Set<Promise<void>>();
-		const failures: Error[] = [];
 		const inFlightFirst = [
 			...yards.filter((progress) => progress.started),
 			...yards.filter((progress) => !progress.started),
@@ -316,23 +367,40 @@ class RolloutController {
 				while (running.size >= stage.maxParallelism) {
 					await Promise.race(running);
 				}
-				if (failures.length > 0) break;
-				if (!progress.started && (await this.#mustHalt(stage))) break;
-				const task: Promise<void> = this.#operator
-					.settle(progress)
-					.catch((error) => {
-						failures.push(error);
-					})
-					.finally(() => running.delete(task));
+				if (this.#failures.size > 0) await this.#ledger.assertLeading();
+				if (
+					!progress.started &&
+					(this.#failures.size + this.#failed(stage).length >
+						stage.failureBudget ||
+						(await this.#mustHalt(stage)))
+				) {
+					break;
+				}
+				const task: Promise<void> = this.#attempt(
+					this.#operator.settle(progress),
+				).finally(() => running.delete(task));
 				running.add(task);
 			}
 		} finally {
 			await Promise.all(running);
 		}
-		const failure =
-			failures.find((error) => error instanceof RolloutSuperseded) ??
-			failures[0];
-		if (failure !== undefined) throw failure;
+		if (this.#failures.size > 0) await this.#ledger.assertLeading();
+	}
+
+	async #each(
+		yards: readonly YardProgress[],
+		work: (progress: YardProgress) => Promise<void>,
+	): Promise<void> {
+		for (const progress of yards) {
+			await this.#attempt(work(progress));
+			if (this.#failures.size > 0) await this.#ledger.assertLeading();
+		}
+	}
+
+	#attempt(work: Promise<void>): Promise<void> {
+		return work.catch((error: Error) => {
+			this.#failures.add(error);
+		});
 	}
 
 	async #soak(
@@ -341,7 +409,7 @@ class RolloutController {
 	): Promise<void> {
 		const state = this.#ledger.state;
 		const upgraded = yards.filter(
-			(progress) => yardStatus(progress) === "upgraded",
+			(progress) => yardStatus(progress) === "upgraded" && !progress.kept,
 		);
 		if (upgraded.length === 0) return;
 		let until = state.soakUntil(stage.index);
@@ -363,20 +431,24 @@ class RolloutController {
 			if (await this.#mustHalt(stage)) return;
 		}
 		const { targetRelease } = this.#plan.definition;
-		for (const progress of upgraded) {
+		await this.#each(upgraded, async (progress) => {
 			if (!(await this.#operator.healthy(progress, targetRelease))) {
 				await this.#operator.fail(
 					progress,
 					`release ${targetRelease} is unhealthy after the soak`,
 				);
 			}
-		}
+		});
 	}
 
 	async #mustHalt(stage: RolloutStage): Promise<boolean> {
-		if (await this.#breached(stage)) return true;
-		const request = await this.#ports.requestedHalt(
-			this.#plan.definition.rolloutId,
+		return (await this.#breached(stage)) || this.#haltRequested();
+	}
+
+	async #haltRequested(): Promise<boolean> {
+		if (this.#ledger.state.halt !== undefined) return true;
+		const request = await askPort(this.#clock, () =>
+			this.#ports.requestedHalt(this.#plan.definition.rolloutId),
 		);
 		if (request === undefined) return false;
 		await this.#halt("operator-request", request.reason || "no reason given");
@@ -386,12 +458,7 @@ class RolloutController {
 	async #breached(stage: RolloutStage): Promise<boolean> {
 		const state = this.#ledger.state;
 		if (state.halt !== undefined) return true;
-		const failed = state
-			.yards()
-			.filter(
-				(progress) =>
-					progress.stage === stage.index && progress.failure !== undefined,
-			);
+		const failed = this.#failed(stage);
 		const stuck = failed.find(
 			(progress) => progress.operatorReason !== undefined,
 		);
@@ -410,11 +477,21 @@ class RolloutController {
 		return true;
 	}
 
+	#failed(stage: RolloutStage): readonly YardProgress[] {
+		return this.#ledger.state
+			.yards()
+			.filter(
+				(progress) =>
+					progress.stage === stage.index && progress.failure !== undefined,
+			);
+	}
+
 	#halt(cause: HaltDecision["cause"], reason: string): Promise<void> {
-		return this.#record({
+		this.#halting ??= this.#record({
 			type: "upgrade-rollout.HaltDecided",
 			data: { cause, reason, at: this.#clock.now() },
 		});
+		return this.#halting;
 	}
 
 	#record(fact: UpgradeRolloutFactRecord): Promise<void> {
@@ -444,7 +521,7 @@ async function lead(
 		options.clock ?? SYSTEM_CLOCK,
 	);
 	try {
-		const status = await controller.run(options.controllerId ?? randomUUID());
+		const status = await controller.run();
 		return outcomeOf(options.plan, state, status);
 	} catch (error) {
 		if (!(error instanceof RolloutSuperseded)) throw error;
