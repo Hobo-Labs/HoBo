@@ -7,7 +7,12 @@ import type {
 	ApplicationAlert,
 	ApplicationSupportReport,
 } from "../_generated/cue/management/types.js";
-import type { ApplicationStatus } from "./application.js";
+import {
+	type ApplicationObservation,
+	type ApplicationStatus,
+	applicationStatus,
+} from "./application.js";
+import { applicationAlerts, applicationHistory } from "./application-alerts.js";
 
 const retentionMs = 86_400_000;
 const heldLimit = 1024;
@@ -83,15 +88,22 @@ export class SupportReports {
 
 	async preview(
 		session: SupportSession,
-		status: ApplicationStatus,
-		alerts: readonly ApplicationAlert[],
+		observations: Iterable<ApplicationObservation>,
 	) {
 		const id = await this.admit(session);
-		if (id === undefined || id !== key(status.scope)) return;
-		const report = summarize(status, alerts, this.now());
+		if (id === undefined) return;
+		const now = this.now();
+		const history = applicationHistory(observations, now);
+		const latest = history.at(-1);
+		if (!latest || id !== key(latest.scope)) return;
+		if (!this.held.has(id) && this.held.size >= heldLimit)
+			throw new Error("Too many support reports are held. Try again later");
+		const report = summarize(
+			applicationStatus(latest, now),
+			applicationAlerts(history, now),
+			now,
+		);
 		this.erase(id);
-		const oldest = this.held.keys().next();
-		if (this.held.size >= heldLimit && !oldest.done) this.erase(oldest.value);
 		const expiry = setTimeout(() => this.erase(id), retentionMs);
 		expiry.unref();
 		this.held.set(id, { report, expiry });
@@ -106,8 +118,10 @@ export class SupportReports {
 	}
 
 	async cancel(session: SupportSession, reportId: string) {
-		if (!(await this.read(session, reportId))) return false;
-		this.erase(key(session.scope));
+		const id = await this.admit(session);
+		if (id === undefined || this.held.get(id)?.report.reportId !== reportId)
+			return false;
+		this.erase(id);
 		return true;
 	}
 
