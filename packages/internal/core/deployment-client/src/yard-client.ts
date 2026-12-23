@@ -6,12 +6,12 @@ import {
 	serializeManifest,
 } from "@hobo/bindles";
 import type {
+	BuildId,
 	CampId,
 	CampReconciler,
 	CdContext,
 	ContinuousDelivery,
 	Digest,
-	FreightId,
 	OtelMetricPoint,
 	Outcome,
 	PromotionId,
@@ -20,11 +20,11 @@ import type {
 } from "@hobo/cd-core";
 import {
 	ArtifactKind,
-	FREIGHT_MANIFEST_SCHEMA,
-	type FreightManifestRecord,
-	FreightManifestRecordSchema,
-	FreightOrigin,
-	type FreightRecord,
+	BUILD_MANIFEST_SCHEMA,
+	type BuildManifestRecord,
+	BuildManifestRecordSchema,
+	BuildOrigin,
+	type BuildRecord,
 	type PromotionRecord,
 	PromotionState,
 	type ReasonRecord,
@@ -177,26 +177,24 @@ export interface DownResult {
 	readonly progress: ProgressEvent[];
 }
 
-// public-contract: where `hobo build` writes the hobo.freight-manifest/v1 document.
-export const FREIGHT_FILE = ".hobo/freight.json";
+export const BUILD_FILE = ".hobo/cd-build.json";
 // public-contract: media type of the canonical Bindle bytes stored under declaration_hash.
 export const DECLARATION_MEDIA_TYPE = "application/vnd.hobo.bindle+json";
 // public-contract: artifact name of the stored declaration.
 export const DECLARATION_ARTIFACT = "declaration";
-// public-contract: Freight label marking an anonymous (claimable) deploy.
 export const ANONYMOUS_LABEL = "hobo.dev/anonymous";
 // public-contract: bounded conductor passes before `up` reports "waiting".
 export const DELIVERY_MAX_PASSES = 16;
 
 // public-contract: typed delivery refusals; each carries a remediation.
 export const DELIVERY_REFUSAL = Object.freeze({
-	freightInvalid: "HOBO_FREIGHT_INVALID",
-	freightStale: "HOBO_FREIGHT_STALE",
-	artifactMissing: "HOBO_FREIGHT_ARTIFACT_MISSING",
-	declarationMismatch: "HOBO_FREIGHT_DECLARATION_MISMATCH",
-	freightRefused: "HOBO_FREIGHT_REFUSED",
-	freightUnknown: "HOBO_FREIGHT_UNKNOWN",
-	freightForeign: "HOBO_FREIGHT_FOREIGN",
+	buildInvalid: "HOBO_BUILD_INVALID",
+	buildStale: "HOBO_BUILD_STALE",
+	artifactMissing: "HOBO_BUILD_ARTIFACT_MISSING",
+	declarationMismatch: "HOBO_BUILD_DECLARATION_MISMATCH",
+	buildRefused: "HOBO_BUILD_REFUSED",
+	buildUnknown: "HOBO_BUILD_UNKNOWN",
+	buildForeign: "HOBO_BUILD_FOREIGN",
 	rollbackUnavailable: "HOBO_ROLLBACK_UNAVAILABLE",
 	promotionRefused: "HOBO_PROMOTION_REFUSED",
 	promotionHeld: "HOBO_PROMOTION_HELD",
@@ -213,19 +211,19 @@ export const DELIVERY_METRIC = Object.freeze({
 	duration: "hobo.cli.delivery.duration",
 } as const);
 
-export interface FreightManifestCodec {
-	write(manifest: FreightManifestRecord): Uint8Array;
-	parse(bytes: Uint8Array): Outcome<FreightManifestRecord>;
+export interface BuildManifestCodec {
+	write(manifest: BuildManifestRecord): Uint8Array;
+	parse(bytes: Uint8Array): Outcome<BuildManifestRecord>;
 }
 
 export type DeliveryPorts = Pick<
 	ContinuousDelivery,
-	"freight" | "artifacts" | "desired" | "promotions" | "createReconciler"
+	"build" | "artifacts" | "desired" | "promotions" | "createReconciler"
 >;
 
 export interface YardDelivery {
 	readonly cd: DeliveryPorts;
-	readonly freightManifest: FreightManifestCodec;
+	readonly buildManifest: BuildManifestCodec;
 	readonly campFor?: (deploymentId: string) => string;
 	readonly telemetry?: TelemetrySink;
 	readonly now?: () => number;
@@ -241,7 +239,7 @@ export type DeliveryMode = "up" | "to" | "rollback" | "anonymous" | "down";
 export type DeliveryReceipt = Readonly<{
 	campId: string;
 	mode: DeliveryMode;
-	freightId?: string | undefined;
+	buildId?: string | undefined;
 	alias?: string | undefined;
 	setId?: string | undefined;
 	promotionId?: string | undefined;
@@ -254,7 +252,7 @@ export interface DeliverOptions {
 	readonly deploymentId: string;
 	readonly session: YardSession;
 	readonly config?: DeployConfig | undefined;
-	readonly freightManifest?: Uint8Array | undefined;
+	readonly buildManifest?: Uint8Array | undefined;
 	readonly to?: string | undefined;
 	readonly rollback?: boolean | undefined;
 	readonly anonymous?: boolean | undefined;
@@ -495,12 +493,9 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 	const deployment = runtime.deployment;
 	if (deployment?.kind !== "cloud" && deployment?.kind !== "cd")
 		throw new TypeError("Choose a Yard deployment authority: cloud or cd.");
-	if (
-		deployment.kind === "cd" &&
-		(!deployment.cd || !deployment.freightManifest)
-	)
+	if (deployment.kind === "cd" && (!deployment.cd || !deployment.buildManifest))
 		throw new TypeError(
-			"CD deployment requires a CD facade and a Freight manifest codec.",
+			"CD deployment requires a CD facade and a build manifest codec.",
 		);
 	const driver =
 		deployment.kind === "cd"
@@ -934,31 +929,31 @@ function createDesiredStateDriver(
 		}
 	}
 
-	async function parseBuiltFreight(
+	async function parseBuiltBuild(
 		bytes: Uint8Array,
 		bindleName: string,
 		declarationHash: Digest,
-	): Promise<FreightManifestRecord | Refused> {
-		const parsed = delivery.freightManifest.parse(bytes);
+	): Promise<BuildManifestRecord | Refused> {
+		const parsed = delivery.buildManifest.parse(bytes);
 		if (!parsed.ok)
 			return refusal(
-				DELIVERY_REFUSAL.freightInvalid,
-				`${FREIGHT_FILE} is not a ${FREIGHT_MANIFEST_SCHEMA} document`,
-				`Delete ${FREIGHT_FILE} and run \`hobo build\` again.`,
+				DELIVERY_REFUSAL.buildInvalid,
+				`${BUILD_FILE} is not a ${BUILD_MANIFEST_SCHEMA} document`,
+				`Delete ${BUILD_FILE} and run \`hobo build\` again.`,
 				parsed.reasons,
 			);
 		const built = parsed.value;
 		if (built.declarationHash !== declarationHash)
 			return refusal(
-				DELIVERY_REFUSAL.freightStale,
-				`${FREIGHT_FILE} was built for declaration ${built.declarationHash}; the project now declares ${declarationHash}`,
-				"Run `hobo build` so the Freight matches the current hobo.bindle.json, then `hobo up`.",
+				DELIVERY_REFUSAL.buildStale,
+				`${BUILD_FILE} was built for declaration ${built.declarationHash}; the project now declares ${declarationHash}`,
+				"Run `hobo build` so the build matches the current hobo.bindle.json, then `hobo up`.",
 			);
 		if (built.bindle !== bindleName)
 			return refusal(
-				DELIVERY_REFUSAL.freightForeign,
-				`${FREIGHT_FILE} names Bindle ${built.bindle}; this project is ${bindleName}`,
-				"Run `hobo build` in this project so its Freight names this Bindle.",
+				DELIVERY_REFUSAL.buildForeign,
+				`${BUILD_FILE} names Bindle ${built.bindle}; this project is ${bindleName}`,
+				"Run `hobo build` in this project so its build names this Bindle.",
 			);
 		for (const artifact of built.artifacts)
 			if (
@@ -978,26 +973,26 @@ function createDesiredStateDriver(
 		bindleName: string,
 		options: DeliverOptions,
 		ctx: CdContext,
-	): Promise<FreightRecord | Refused> {
+	): Promise<BuildRecord | Refused> {
 		const declarationHash = canonicalManifestHash(bindle);
 		const labels: Record<string, string> = options.anonymous
 			? { [ANONYMOUS_LABEL]: "true" }
 			: {};
-		let manifest: FreightManifestRecord;
-		if (options.freightManifest) {
-			const built = await parseBuiltFreight(
-				options.freightManifest,
+		let manifest: BuildManifestRecord;
+		if (options.buildManifest) {
+			const built = await parseBuiltBuild(
+				options.buildManifest,
 				bindleName,
 				declarationHash,
 			);
 			if ("refused" in built) return built;
-			manifest = create(FreightManifestRecordSchema, {
+			manifest = create(BuildManifestRecordSchema, {
 				...built,
 				labels: { ...built.labels, ...labels },
 			});
 		} else {
-			manifest = create(FreightManifestRecordSchema, {
-				schemaVersion: FREIGHT_MANIFEST_SCHEMA,
+			manifest = create(BuildManifestRecordSchema, {
+				schemaVersion: BUILD_MANIFEST_SCHEMA,
 				bindle: bindleName,
 				declarationHash,
 				artifacts: [],
@@ -1019,14 +1014,14 @@ function createDesiredStateDriver(
 				`the artifact store addressed the declaration as ${stored.digest}, expected ${declarationHash}`,
 				"Configure an artifact store that addresses bytes by their sha256 digest.",
 			);
-		const recorded = await cd.freight.record(
-			{ manifest, origin: FreightOrigin.LOCAL_BUILD },
+		const recorded = await cd.build.record(
+			{ manifest, origin: BuildOrigin.LOCAL_BUILD },
 			ctx,
 		);
 		if (!recorded.ok)
 			return refusal(
-				DELIVERY_REFUSAL.freightRefused,
-				"the Freight ledger refused the LOCAL_BUILD Freight",
+				DELIVERY_REFUSAL.buildRefused,
+				"the build ledger refused the LOCAL_BUILD build",
 				recorded.reasons[0]?.remediation ??
 					"Fix the reasons listed, then rerun `hobo up`.",
 				recorded.reasons,
@@ -1034,24 +1029,22 @@ function createDesiredStateDriver(
 		return recorded.value;
 	}
 
-	async function selectFreight(
+	async function selectBuild(
 		to: string,
 		bindleName: string,
-	): Promise<FreightRecord | Refused> {
-		const byId = isDigest(to)
-			? await cd.freight.get(freightIdOf(to))
-			: undefined;
-		const found = byId ?? (await cd.freight.getByAlias(to));
+	): Promise<BuildRecord | Refused> {
+		const byId = isDigest(to) ? await cd.build.get(buildIdOf(to)) : undefined;
+		const found = byId ?? (await cd.build.getByAlias(to));
 		if (!found)
 			return refusal(
-				DELIVERY_REFUSAL.freightUnknown,
-				`no recorded Freight has id or alias ${to}`,
-				"List recorded Freight with `hobo cd build list` and pass its id or alias to `--to`.",
+				DELIVERY_REFUSAL.buildUnknown,
+				`no recorded build has id or alias ${to}`,
+				"List recorded builds with `hobo cd build list` and pass its id or alias to `--to`.",
 			);
 		if (found.manifest?.bindle !== bindleName)
 			return refusal(
-				DELIVERY_REFUSAL.freightForeign,
-				`Freight ${found.alias} belongs to Bindle ${found.manifest?.bindle ?? ""}, not ${bindleName}`,
+				DELIVERY_REFUSAL.buildForeign,
+				`Build ${found.alias} belongs to Bindle ${found.manifest?.bindle ?? ""}, not ${bindleName}`,
 				"Pass a revision recorded for this project (`hobo cd build list`).",
 			);
 		return found;
@@ -1083,7 +1076,7 @@ function createDesiredStateDriver(
 				announced = set.setId;
 				emit({
 					type: "set.Created",
-					detail: `${set.setId} (Freight ${set.freightId}, origin ${SetOrigin[set.origin]})`,
+					detail: `${set.setId} (build ${set.buildId}, origin ${SetOrigin[set.origin]})`,
 				});
 			}
 			const applied =
@@ -1124,9 +1117,9 @@ function createDesiredStateDriver(
 
 	async function needsCompletePrune(
 		set: SetRecord,
-		freight: FreightRecord,
+		build: BuildRecord,
 	): Promise<boolean> {
-		const digest = freight.manifest?.declarationHash;
+		const digest = build.manifest?.declarationHash;
 		if (!digest || !isDigest(digest)) return true;
 		const bytes = await cd.artifacts.get(digest);
 		if (!bytes) return true;
@@ -1207,7 +1200,7 @@ function createDesiredStateDriver(
 
 			const before = await cd.desired.current(campId);
 			const baseline = resourceNames(await cd.desired.status(campId));
-			let freight: FreightRecord | undefined;
+			let build: BuildRecord | undefined;
 			let promotionId: PromotionId | undefined;
 			if (mode === "rollback") {
 				if (
@@ -1219,7 +1212,7 @@ function createDesiredStateDriver(
 						refusal(
 							DELIVERY_REFUSAL.rollbackUnavailable,
 							`Camp ${campId} has no deployed predecessor Set to roll back to`,
-							"Deploy at least two revisions with `hobo up` first, or pin one with `hobo up --to <freight|alias>`.",
+							"Deploy at least two revisions with `hobo up` first, or pin one with `hobo up --to <build|alias>`.",
 						),
 					);
 				const rolled = await cd.promotions.rollback(
@@ -1249,26 +1242,26 @@ function createDesiredStateDriver(
 				const bindleName = deploymentId;
 				const selected =
 					options.to !== undefined
-						? await selectFreight(options.to, bindleName)
+						? await selectBuild(options.to, bindleName)
 						: await recordLocal(bindle, bindleName, options, ctx);
 				if ("refused" in selected) return refuse(selected);
-				freight = selected;
+				build = selected;
 				emit({
-					type: "freight.Recorded",
-					detail: `${freight.freightId} (${freight.alias}) ${FreightOrigin[freight.origin]}`,
+					type: "build.Recorded",
+					detail: `${build.buildId} (${build.alias}) ${BuildOrigin[build.origin]}`,
 				});
 				const alreadyDesired =
 					before !== undefined &&
-					before.freightId === freight.freightId &&
+					before.buildId === build.buildId &&
 					before.origin !== SetOrigin.TEARDOWN &&
 					(deploymentMode !== "complete" ||
-						!(await needsCompletePrune(before, freight)));
+						!(await needsCompletePrune(before, build)));
 				if (!alreadyDesired) {
 					const promoted = await cd.promotions.promote(
 						{
-							freightId: freightIdOf(freight.freightId),
+							buildId: buildIdOf(build.buildId),
 							targets: [campId],
-							idempotencyKey: `up|${campId}|${freight.freightId}|${before?.setId ?? "genesis"}|${deploymentMode}`,
+							idempotencyKey: `up|${campId}|${build.buildId}|${before?.setId ?? "genesis"}|${deploymentMode}`,
 							intent: "up",
 							deploymentMode,
 						},
@@ -1278,7 +1271,7 @@ function createDesiredStateDriver(
 						return refuse(
 							refusal(
 								DELIVERY_REFUSAL.promotionRefused,
-								`promotion of ${freight.alias} into Camp ${campId} was refused`,
+								`promotion of ${build.alias} into Camp ${campId} was refused`,
 								promoted.reasons[0]?.remediation ??
 									"Fix the reasons listed, then rerun `hobo up`.",
 								promoted.reasons,
@@ -1335,8 +1328,8 @@ function createDesiredStateDriver(
 						resourceId: name,
 						detail: `converged in Camp ${campId}`,
 					});
-			const selectedFreight =
-				freight ?? (await cd.freight.get(freightIdOf(set.freightId)));
+			const selectedBuild =
+				build ?? (await cd.build.get(buildIdOf(set.buildId)));
 			return finish(
 				{
 					status: statusOf(set, observation),
@@ -1349,8 +1342,8 @@ function createDesiredStateDriver(
 				{
 					passes: outcome.passes,
 					promotionId,
-					freightId: set.freightId,
-					alias: selectedFreight?.alias,
+					buildId: set.buildId,
+					alias: selectedBuild?.alias,
 					setId: set.setId,
 					claimHint: mode === "anonymous" ? ANONYMOUS_CLAIM_HINT : undefined,
 				},
@@ -1443,7 +1436,7 @@ function createDesiredStateDriver(
 			if (!tornDown) {
 				const promoted = await cd.promotions.promote(
 					{
-						freightId: freightIdOf(before.freightId),
+						buildId: buildIdOf(before.buildId),
 						targets: [campId],
 						idempotencyKey: `down|${campId}|${before.setId}`,
 						intent: "down",
@@ -1518,7 +1511,7 @@ function createDesiredStateDriver(
 				{
 					passes: outcome.passes,
 					promotionId,
-					freightId: before.freightId,
+					buildId: before.buildId,
 					setId: outcome.set?.setId,
 					refusal: refused ? DELIVERY_REFUSAL.promotionRefused : undefined,
 				},
@@ -1532,9 +1525,8 @@ export function campIdOf(value: string): CampId {
 	return value as CampId;
 }
 
-function freightIdOf(value: string): FreightId {
-	// SAFETY: Freight ids come from the ledger or a `--to` the ledger then resolves.
-	return value as FreightId;
+function buildIdOf(value: string): BuildId {
+	return value as BuildId;
 }
 
 function promotionIdOf(value: string): PromotionId {
