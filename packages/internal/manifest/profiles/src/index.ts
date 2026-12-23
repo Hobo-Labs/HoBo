@@ -43,6 +43,11 @@ export type {
 } from "@hobo/manifest-request";
 
 export {
+	PROVIDER_EVIDENCE_WINDOW_MS,
+	ProviderEvidenceDateError,
+	providerEvidenceExpiresAtMs,
+} from "./evidence-window.js";
+export {
 	type CapabilityProfileRegistry,
 	createCapabilityProfileRegistry,
 } from "./registry.js";
