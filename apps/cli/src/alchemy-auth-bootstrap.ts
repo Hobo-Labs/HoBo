@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -136,6 +136,7 @@ export interface HoboAlchemySetupResult {
 	readonly betterAuthUserId: string;
 	readonly reusableAcrossBoxes: boolean;
 	readonly keptStoreSnapshots: readonly string[];
+	readonly previousSession?: RevocationOutcome;
 }
 
 export interface HoboAlchemyResumeOptions {
@@ -378,6 +379,70 @@ async function verifyAuthStore(input: {
 			),
 		),
 	);
+}
+
+function sessionTokenOf(cookieHeader: string): string | undefined {
+	for (const pair of cookieHeader.split(";")) {
+		const [name = "", ...value] = pair.trim().split("=");
+		if (!name.endsWith(".session_token")) continue;
+		const signed = decodeURIComponent(value.join("="));
+		const end = signed.lastIndexOf(".");
+		if (end > 0) return signed.slice(0, end);
+	}
+	return undefined;
+}
+
+function endStoredSession(input: {
+	readonly authDbPath: string;
+	readonly configLayer: ReturnType<typeof createBetterAuthConfigLayer>;
+	readonly token: string;
+}): Promise<RevocationOutcome | undefined> {
+	const { authLayer } = createRealBetterAuthLayer(input);
+	return Effect.runPromise(
+		Effect.gen(function* () {
+			const service = yield* HoboBetterAuth;
+			const nativeAuth = yield* service.instance.auth;
+			return yield* Effect.tryPromise(async () => {
+				const { internalAdapter } = await nativeAuth.$context;
+				const found = await internalAdapter.findSession(input.token);
+				if (found === null) return undefined;
+				await internalAdapter.deleteSession(input.token);
+				return (await internalAdapter.findSession(input.token)) === null
+					? sessionEnded(providerIssuedId(found.session.id))
+					: revocationUnknown(
+							`the auth store at ${input.authDbPath} still has the session`,
+						);
+			});
+		}).pipe(Effect.scoped, Effect.provide(authLayer)),
+	);
+}
+
+async function endPreviousSession(input: {
+	readonly cookieHeader: string | null;
+	readonly authDbPaths: readonly string[];
+	readonly configLayer: ReturnType<typeof createBetterAuthConfigLayer>;
+}): Promise<RevocationOutcome | undefined> {
+	if (input.cookieHeader === null) return undefined;
+	try {
+		const token = sessionTokenOf(input.cookieHeader);
+		if (token === undefined)
+			return revocationUnknown("the held cookie names no Better Auth session");
+		for (const authDbPath of new Set(input.authDbPaths)) {
+			if (!existsSync(authDbPath))
+				return revocationUnknown(`the auth store at ${authDbPath} is missing`);
+			const outcome = await endStoredSession({
+				authDbPath,
+				configLayer: input.configLayer,
+				token,
+			});
+			if (outcome !== undefined) return outcome;
+		}
+		return undefined;
+	} catch (error) {
+		return revocationUnknown(
+			error instanceof Error ? error.message : String(error),
+		);
+	}
 }
 
 function buildLiveDomainPorts(input: {
@@ -885,6 +950,13 @@ export async function runHoboAlchemySetup(
 
 	activeCookieHeader = betterAuthSession.cookieHeader;
 	const handleDigest = hashSessionCookie(activeCookieHeader);
+	const recordedAuthDbPath = loadHoboProfile(options.hoboHome)?.alchemyAuth
+		?.authDbPath;
+	const previousSession = await endPreviousSession({
+		cookieHeader: (await options.sessionCustody?.getSessionCookie()) ?? null,
+		authDbPaths: [recordedAuthDbPath ?? authDbPath, authDbPath],
+		configLayer,
+	});
 	await options.sessionCustody?.putSessionCookie?.(activeCookieHeader);
 
 	const sessionDriver = createNodeSqliteDriver({ path: domainDbPath });
@@ -981,6 +1053,7 @@ export async function runHoboAlchemySetup(
 		betterAuthUserId: betterAuthSession.userId,
 		reusableAcrossBoxes: allowCrossBoxReuse,
 		keptStoreSnapshots: authStoreCopies(authDbPath),
+		...(previousSession !== undefined ? { previousSession } : undefined),
 	};
 }
 

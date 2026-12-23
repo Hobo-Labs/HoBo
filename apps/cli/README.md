@@ -1786,7 +1786,7 @@ works after a restart. A confirmed `--revoke` replaces the cookie with
 `signed-out`. Nothing secret reaches the profile, a file, the environment or a
 tool result.
 
-- **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), migrates the Better Auth store, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
+- **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), migrates the Better Auth store, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`. When the owner store still holds the cookie of an earlier session, setup deletes that session from the auth store after the new sign-in succeeds. `previousSession` reports `revoked`, or `unknown` when the old session may still be live, and the message then says why.
 - **Store migration:** `src/better-auth-store.ts` binds the store as the
   relational `hobo:data` resource `auth_db`, plans its schema with
   `@hobo/packs-better-auth` and applies it through the gated executor in

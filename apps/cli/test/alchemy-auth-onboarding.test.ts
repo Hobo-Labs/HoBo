@@ -349,13 +349,14 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		const shared = makeTempDir(`hobo-alchemy-${name}-shared-`);
 		const authDb = join(shared, "auth.sqlite");
 		let heldCookieHeader: string | null = null;
+		const secrets = new Map([
+			["HOBO_AUTH_SECRET", "first-session-signing-secret-at-least-32-chars"],
+			["HOBO_AUTH_OWNER_PASSCODE", "synthetic-owner-passcode"],
+		]);
 		const cli = createBrokerAwareLoginCommand({
 			env: { HOBO_HOME: home },
 			alchemyAuth: () => ({
-				resolveOwnerSecret: (secret: string) =>
-					secret === "HOBO_AUTH_SECRET"
-						? "cached-session-signing-secret-at-least-32-chars"
-						: undefined,
+				resolveOwnerSecret: (secret: string) => secrets.get(secret),
 				sessionCustody: {
 					getSessionCookie: () => heldCookieHeader,
 					putSessionCookie: (cookie: string) => {
@@ -364,28 +365,37 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 				},
 			}),
 		});
-		const setup = await cli.run(
-			makeLoginInput(
-				{
-					setup: true,
+		const setup = (path = authDb) =>
+			cli.run(
+				makeLoginInput(
+					{
+						setup: true,
+						home,
+						workspace: `ws-${name}`,
+						session: `sess-${name}`,
+						email: `${name}@hobo.localhost`,
+						box: `box-${name}`,
+						"auth-db": path,
+					},
 					home,
-					workspace: `ws-${name}`,
-					session: `sess-${name}`,
-					email: `${name}@hobo.localhost`,
-					box: `box-${name}`,
-					"auth-db": authDb,
-				},
-				home,
-			),
-		);
-		expect(setup).toMatchObject({ ok: true });
+				),
+			);
+		const first = await setup();
+		expect(first).toMatchObject({ ok: true });
+		expect(first.data).not.toHaveProperty("previousSession");
 		return {
 			home,
+			setup,
+			rotateKey: () =>
+				secrets.set(
+					"HOBO_AUTH_SECRET",
+					"second-session-signing-secret-at-least-32-chars",
+				),
 			revoke: () => cli.run(makeLoginInput({ revoke: true, home }, home)),
 			resume: () => cli.run(makeLoginInput({ resume: true, home }, home)),
 			authDb,
-			sessions: () => {
-				const db = openSqlite(authDb);
+			sessions: (path = authDb) => {
+				const db = openSqlite(path);
 				try {
 					return db.prepare('SELECT id FROM "session"').all().length;
 				} finally {
@@ -401,6 +411,39 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		expect((await box.revoke()).data).toMatchObject({ revoked: true });
 		expect(box.sessions()).toBe(0);
 	}, 60_000);
+
+	it.each(["with the same key", "after its signing key rotated"])(
+		"signs out the previous session when setup runs again %s",
+		async (when) => {
+			const box = await signIn(when.replaceAll(" ", "-"));
+			if (when.includes("rotated")) box.rotateKey();
+			expect(await box.setup()).toMatchObject({
+				ok: true,
+				data: { previousSession: "revoked" },
+			});
+			expect(box.sessions()).toBe(1);
+			expect(await box.resume()).toMatchObject({ ok: true });
+			expect((await box.revoke()).data).toMatchObject({ revoked: true });
+			expect(box.sessions()).toBe(0);
+		},
+	);
+
+	it("signs out the previous session in the auth store it came from, and says when it cannot", async () => {
+		const box = await signIn("moved");
+		const moved = join(box.home, "moved.sqlite");
+		expect((await box.setup(moved)).data).toMatchObject({
+			previousSession: "revoked",
+		});
+		expect([box.sessions(), box.sessions(moved)]).toEqual([0, 1]);
+
+		rmSync(moved);
+		const lost = await box.setup();
+		expect(lost).toMatchObject({
+			ok: true,
+			data: { previousSession: "unknown" },
+		});
+		expect(lost.message).toContain(moved);
+	});
 
 	it("refuses a session that another box signed out", async () => {
 		const box = await signIn("elsewhere");
