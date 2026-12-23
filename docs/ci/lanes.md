@@ -829,7 +829,7 @@ Three manual lanes of [`verification.yml`](../../.github/workflows/verification.
 so signal V1 reports them when they are red or have not passed lately.
 
 - `cd-mutation` runs every Stryker configuration: three shards of `pnpm run test:mutation:cd`, then `pnpm run test:mutation` for `@hobo/core` and the documentation link check. Its last shard runs the oracle check on a fixed sample of mutants in the four smaller packages that have one; `pnpm test:oracles` covers `@hobo/ci-core` too and every mutant, which takes hours.
-- `deep-tests` runs `test:deep` in every package that has it, in three shards of the sorted package list.
+- `deep-tests` runs `test:deep` in every package that has it, in six shards of the sorted package list.
 - `state-machine-verification` runs `pnpm run test:domain-verification` in its first shard, after that shard's models, when every model is selected.
 
 `agent:check` selects `lint:oracles` for a change to an oracle law or to a source the laws cover.
