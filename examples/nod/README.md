@@ -45,21 +45,48 @@ a request and cost limit, an expiry, and a way to revoke unused capacity.
 Resolve provider terms and quota enforcement before use. An owner can choose
 their own plan separately when the allowance ends.
 
+## Know what stays on the server and what leaves it
+
+Read this before you deploy. The [privacy notice](owner.md) repeats it inside
+Nod.
+
+| Topic | This local edition | A Nod server with the feature on |
+| --- | --- | --- |
+| Hosting operator | You, or whoever administers the host. They can read what Nod stores. | The same applies to a rented server. |
+| Backups | HoBo makes none. Copies you make contain conversations and credentials and remain until you delete them. | Nod’s `backup.sh` runs when the operator starts it. Its guide sets no retention period. |
+| Selected model | Qwen3.5-2B on this host. Chats go to no other model. | A hosted model receives the conversation and what Nod reads for you. |
+| Managed apps, such as Gmail | Unavailable. | Requests and results pass through n8n’s connection service and Composio by default. |
+| Your own n8n | Unavailable. | Optional. Nod connects to the n8n address you approve. |
+| Usage sharing | Off. HoBo sets `NOD_ANALYTICS_ENABLED=false`. | On for new owners. |
+| Conversation traces | Off. HoBo leaves `NOD_TRACES_URL` empty. | Off for new owners. |
+
+You can skip email, calendar and contacts during onboarding. To review
+Nod’s choices, open **Settings → Privacy & data**. The usage switch there can
+read on in this edition, but the server setting still stops the data.
+Nod documents that returning owners keep their saved choices.
+
+The Nod defaults come from its [privacy guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/trust/privacy.md)
+and [server operations guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/deploy/server-operations.md)
+at the pinned revision, read on December 23, 2026. HoBo has not yet confirmed
+them, returning owners’ choices or declining access on an installed Nod.
+Treat the defaults of any other revision as unknown until you read its guide.
+
 ## Start the assistant
 
 Use a single-owner Linux amd64 machine with Docker Engine 28 or newer,
-Compose v2, Git, tar, Node 24, pnpm 12.30.1 and a `hobo` CLI with local
+Compose v2 or newer, Git, tar, Node 24, pnpm 12.30.1 and a `hobo` CLI with local
 container support. Allow 50 GB of free disk for the model, images and
 builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
 4312 free.
 
 1. Get the Bindle from the HoBo repository. If you already have the
-   checkout, start at its root and skip the first two lines. The installed
+   checkout, start at its root, skip the first two lines and run
+   `git submodule update --init --depth 1`. The installed
    CLI handles deployment. This example also imports the workspace’s
    `@hobo/bindles` library, so install and build its dependencies once.
 
    ```sh
-   git clone --depth 1 https://github.com/Hobo-Labs/HoBo.git
+   git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/Hobo-Labs/HoBo.git
    cd HoBo
    pnpm --filter hobo-design --filter '@hobo/example-nod...' install --frozen-lockfile --ignore-scripts
    pnpm exec turbo run build --filter=@hobo/example-nod
@@ -147,7 +174,8 @@ browser has full access to the assistant.
 Sign out of the old installation and clear its site data before retiring
 the old address. Run `hobo down` before updating the project. Keep the same
 directory, HoBo home, owner store and volumes. Review the changed files,
-repeat preparation to approve the new relay and service configuration,
+install and build again as in step 1, repeat preparation to approve the
+new relay and service configuration,
 then run `hobo doctor` and `hobo up`. Update bookmarks and private forwarding
 targets to port 4312. Sign in again and check that your history is present.
 
@@ -164,6 +192,64 @@ node prepare.mts --approve-local --home "$HOBO_HOME" --offline \
   --proxy /opt/nod/deployment/self-host/docker-proxy.mjs
 hobo up
 ```
+
+## Keep a copy that outlives upstream
+
+Upstream build artifacts expire, and a rebuild gives new image digests. Keep
+a retained bundle so any later host can install exactly what you installed.
+Retained bundles need Docker’s containerd image store, the default for new
+Docker Engine 29 installations. Preparation stops if the host uses another
+store.
+
+Add `--store` to a normal preparation to build and retain a bundle:
+
+```sh
+node prepare.mts --approve-local --home "$HOBO_HOME" --store /srv/nod-store
+```
+
+The store holds the source archive, all six images, the proxy, the model,
+upstream’s `LICENSE` and `NOTICE`, and a manifest. The manifest records the
+revision, source tree, architecture, image digests, checksums and a
+provenance statement. The statement is unsigned and describes your own
+build. The command prints the bundle identity as `sha256:<hex>`, its size and
+the time taken to fetch and build from upstream. Record the identity somewhere
+other than the store, because it is what later hosts trust.
+
+To install on another host, copy or mount the store there and name the bundle:
+
+```sh
+node prepare.mts --approve-local --home "$HOBO_HOME" \
+  --store /srv/nod-store --bundle sha256:<hex>
+hobo up
+```
+
+This never contacts upstream. It checks everything it will use before it
+copies an asset or loads an image, then confirms that Docker reports the
+recorded digests. It stops if the bundle is for another release or
+architecture, lacks its provenance or notices, or has a damaged or missing
+file. There is no fallback to a newer build. Images already on the host are
+reused, so repeating the command is quick. Each run prints the bytes read, the
+time and how many images were loaded. Allow free space in the HoBo home for a
+second copy of the bundle while it is checked.
+
+Linux arm64 is unavailable until an arm64 build is independently verified.
+
+### Keep bundles for your backups
+
+A backup can only be restored with the bundle it was made on. Record each
+backup by the SHA-256 of its archive. From `examples/nod`:
+
+| Command | What it does |
+| --- | --- |
+| `node src/retained.mts list --store <dir>` | Lists bundles and the backups that need them. |
+| `node src/retained.mts verify --store <dir> --bundle <id>` | Checks every retained file against its checksum. |
+| `node src/retained.mts keep --store <dir> --bundle <id> --backup <sha256>` | Verifies the bundle and keeps it for this backup. |
+| `node src/retained.mts release --store <dir> --backup <sha256>` | Records that the backup is gone. |
+| `node src/retained.mts forget --store <dir> --bundle <id>` | Deletes a bundle. Refuses while a backup needs it. |
+| `node src/retained.mts clean --store <dir>` | Deletes files left by an interrupted run. |
+
+`list` and `verify` also work on a store mounted read-only. HoBo does not find backups for you. A bundle without a recorded backup can
+be deleted with `forget`. Include the store in your own backups.
 
 ## What runs locally
 
