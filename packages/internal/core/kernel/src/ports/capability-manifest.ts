@@ -23,12 +23,10 @@
  */
 
 import { createHash } from "node:crypto";
-import {
-	isJsonObject,
-	isJsonString,
-	type JsonObject,
-	type JsonValue,
-} from "../json.js";
+import type { ProviderTerms as ProviderTermsWire } from "../_generated/capability_manifest_pb.js";
+import { checkProviderTerms } from "../_generated/cue/data_models/parse.js";
+import { isJsonObject, type JsonObject, type JsonValue } from "../json.js";
+import type { WireFields } from "./provider-wire.js";
 
 export const MANIFEST_SCHEMA = "hobo.capability-manifest/v1";
 export const CAPABILITIES_SCHEMA = "hobo.capabilities/v1";
@@ -71,28 +69,22 @@ export function digestRef(seed: string): string {
 	return stableDigest({ seed });
 }
 
-export interface ProviderTerms {
-	readonly url: string;
-	readonly reviewedOn: string;
-}
+export interface ProviderTerms
+	extends Readonly<WireFields<ProviderTermsWire>> {}
 
 export function parseProviderTerms(
 	value: JsonValue | undefined,
 ): ProviderTerms | undefined {
 	if (!isJsonObject(value)) return undefined;
-	const { url, reviewedOn } = value;
-	if (!isJsonString(url) || !/^https:\/\/[^\s]+$/u.test(url)) return undefined;
-	const parsed = URL.parse(url);
-	if (!parsed?.hostname || parsed.username || parsed.password) return undefined;
-	if (!isJsonString(reviewedOn) || !/^\d{4}-\d{2}-\d{2}$/u.test(reviewedOn))
-		return undefined;
-	const date = new Date(`${reviewedOn}T00:00:00.000Z`);
-	if (
-		!Number.isFinite(date.getTime()) ||
-		date.toISOString().slice(0, 10) !== reviewedOn
-	)
-		return undefined;
-	return Object.freeze({ url: parsed.href, reviewedOn });
+	const terms = checkProviderTerms({
+		url: value.url,
+		reviewed_on: value.reviewedOn,
+	});
+	if (!terms.ok) return undefined;
+	const url = URL.parse(terms.value.url)?.href;
+	return url === undefined
+		? undefined
+		: Object.freeze({ url, reviewedOn: terms.value.reviewed_on });
 }
 
 export interface PublishedManifestParseResult {

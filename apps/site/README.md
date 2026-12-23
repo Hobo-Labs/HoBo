@@ -56,6 +56,12 @@ token for your own Netlify or Vercel account, or set up Cloudflare in the deskto
 companion. Cloudflare's API refuses requests from web pages, so it needs the
 companion. Tokens stay in the tab until it reloads.
 
+The page address keeps your routing rules and the targets you turned off, for
+apps and for HoBo AI, so a refresh keeps them. `guide.ts` writes the same `rule`,
+`off`, `ai` and `ai-off` parameters as the companion link. It never writes a
+token. A refresh also finds copies published from the same tab, so a retry
+checks the existing copy instead of publishing another.
+
 `src/lib/examples/live/pool.ts` turns the pool into a plan with
 `resolveDeployPlan`, the planner in `policy-planner.ts`. **Edit rules** changes the policy it receives.
 `scripts/package-examples.mts` bundles `src/lib/examples/live/direct.ts` as
@@ -273,6 +279,10 @@ CUE and exercise the WIT contract. The consumer tests in
 and task guests and check their status codes and response bodies. The
 rendered test waits for the failed download message before pressing Enter
 because two consecutive failures can both display **Try again**.
+
+The same command holds the examples page and its edge handler to one Pact
+contract. `contracts/examples-edge.pact.test.ts` runs the page's real request
+code, then replays it against the real handler. No cloud provider is called.
 
 ## Working on the site
 
@@ -528,16 +538,23 @@ Apply rules updates the diagram. Cancel or Escape discards the changes.
 The panel never publishes a copy, sends a prompt, or starts a job.
 
 App rules run everywhere, keep a standby, use one target at a time, or stay in
-the browser. The demo has a fixed free budget. The same dialog estimates what
-keeping the app would cost: the first month before and after credit, the change
-from running it in this browser, the monthly cost after credit ends, what remains
-after a stop, and the dated price source of each plan. Model cost is separate.
-Changing the rule or a target recalculates it. `live/hosting-costs.ts` holds the
-plan prices; after 90 days they expire and the cloud plans show no totals
-until someone checks them again. Sandbox rules can require
-a container or a virtual machine. The sandbox compares one-minute estimates
-and accepts up to four decimal places in cents. Without keys, the estimate
-uses the published price list. Execution considers connected services only.
+the browser. The demo has a fixed free budget. The same dialog recommends one
+plan for keeping the app online: its monthly range, who pays, region, account,
+stored data, expiry dates and the cost after a stop. Set a first-month limit, a
+region, a provider credit with its end date, or your connected accounts only.
+The provider, the resources and the full comparison open under it. Model cost is
+separate, because a model sign-in or plan can cost extra. When nothing fits, the
+dialog names what to change. HoBo has no price for a single region, so choosing
+one leaves no plan. The recommendation is the lowest estimate, not a promised
+saving.
+
+Any change to these inputs, the rule, a target or the date recalculates the plan.
+Once applied, it also clears the confirmations given for the earlier plan.
+`live/hosting-costs.ts` holds the plan prices; after 90 days they expire and the
+cloud plans show no totals until someone checks them again. Sandbox rules can
+require a container or a virtual machine. The sandbox compares one-minute
+estimates and accepts up to four decimal places in cents. Without keys, the
+estimate uses the published price list. Execution considers connected services only.
 
 The LLM gateway routes each question to a provider and the model selected
 on its card. Anthropic uses its [Messages API](https://platform.claude.com/docs/en/api/messages/create).
