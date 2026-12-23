@@ -313,7 +313,9 @@ export function trackedPactReplayFindings(base: string): LedgerFindings {
 			),
 			read: (file) => readFileSync(file, "utf8"),
 		},
-		JSON.parse(readFileSync(PACT_LEDGER, "utf8")),
+		existsSync(PACT_LEDGER)
+			? JSON.parse(readFileSync(PACT_LEDGER, "utf8"))
+			: { consumerOnly: {}, unreplayed: [] },
 		ledgerAt(base),
 	);
 }
