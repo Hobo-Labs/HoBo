@@ -53,10 +53,15 @@ export { isJsonObject, isJsonString } from "./json.js";
 export {
 	createGitopsPublisher,
 	createPublisherRegistry,
+	type GitopsPublisher,
 	type GitopsPublisherOptions,
 	type PublisherRegistry,
 	publisherTarget,
 } from "./publisher.js";
+export {
+	createPublisherRealizer,
+	type PublisherRealizerOptions,
+} from "./realizer.js";
 export {
 	canonicalJson,
 	type EngineDocumentRef,
