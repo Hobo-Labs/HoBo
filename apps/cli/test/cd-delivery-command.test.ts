@@ -22,6 +22,7 @@ import {
 	matchCdSubcommand,
 	runCdDeploySubcommand,
 } from "../src/cd-deploy.js";
+import { isCdReleaseCommand } from "../src/cd-release-command.js";
 import { createIncidentCommand } from "../src/incident-command.js";
 import {
 	type Call,
@@ -52,6 +53,8 @@ const REQUIRED = [
 	"window list",
 	"window override",
 	"promote",
+	"approve",
+	"reject",
 	"status",
 	"logs",
 	"rollback",
@@ -311,8 +314,11 @@ describe("hobo cd CD subcommands (WP18)", () => {
 			args: [{ ...flags, origin: "ci", idempotencyKey: "" }, ctx],
 		});
 		for (const args of [
-			["promote", "reject", "prm-1"],
-			["promote", "approve", "prm-1", "other"],
+			["reject", "prm-1"],
+			["reject"],
+			["approve", "prm-1", "other"],
+			["approve"],
+			["promote", "approve", "prm-1"],
 		])
 			expect((await runCdDeploySubcommand(runtime, args, {})).ok).toBe(false);
 		expect(
@@ -324,19 +330,11 @@ describe("hobo cd CD subcommands (WP18)", () => {
 			).ok,
 		).toBe(false);
 		expect(
-			(
-				await runCdDeploySubcommand(
-					runtime,
-					["promote", "approve", "prm-1"],
-					{},
-				)
-			).ok,
+			(await runCdDeploySubcommand(runtime, ["approve", "prm-1"], {})).ok,
 		).toBe(true);
-		const denied = await runCdDeploySubcommand(
-			runtime,
-			["promote", "reject", "prm-1", "smoke test failed"],
-			{},
-		);
+		const denied = await runCdDeploySubcommand(runtime, ["reject", "prm-1"], {
+			reason: "smoke test failed",
+		});
 		expect(denied.ok).toBe(false);
 		expect(calls.slice(1)).toEqual([
 			{ module: "promotions", method: "approve", args: ["prm-1", ctx] },
@@ -346,6 +344,20 @@ describe("hobo cd CD subcommands (WP18)", () => {
 				args: ["prm-1", "smoke test failed", ctx],
 			},
 		]);
+	});
+	it.each([
+		[["approve", "prm-1"], false],
+		[["reject", "prm-1", "--reason", "smoke test failed"], false],
+		[["reject", "--reason", "smoke test failed", "prm-1"], false],
+		[["approve", "prm-1", "--format", "json"], false],
+		[["approve"], true],
+		[["reject", "--help"], true],
+		[["approve", "--app", "web", "--plan-digest", "sha256:0"], true],
+		[["reject", "--subject-id", "sha256:0", "--reason", "slow"], true],
+		[["execute", "prm-1"], true],
+		[["promote", "brave-otter"], false],
+	])("routes %j to the reviewed-plan commands: %s", (words, reviewed) => {
+		expect(isCdReleaseCommand(words)).toBe(reviewed);
 	});
 	it("promote calls PromotionService with a deterministic idempotency key (I12)", async () => {
 		const calls: Call[] = [];

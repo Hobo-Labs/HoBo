@@ -136,7 +136,7 @@ asks for every Camp its bootstrap token covers; narrow that with
 | Sources | `source define`, `source list`, `source poll` |
 | Pipelines | `pipeline apply`, `pipeline show`, `pipeline graph`, `pipeline list` |
 | Windows | `window define`, `window list`, `window override` |
-| Promotion | `promote`, `status`, `logs`, `rollback`, `reconcile`, `preview create`, `preview list`, `verify show`, `metrics` |
+| Promotion | `promote`, `approve`, `reject`, `status`, `logs`, `rollback`, `reconcile`, `preview create`, `preview list`, `verify show`, `metrics` |
 | Agents | `agent token`, `agent enroll`, `agent approve-key`, `agent accept`, `agent run`, `agent revoke` |
 | Publishers | `publisher define` |
 | Fleet | `campset define`, `campset list`, `camp list`, `camp show`, `camp enroll`, `camp taint`, `camp untaint`, `camp manage`, `placement define`, `placement decide`, `placement show`, `scores report`, `fanout show`, `fanout halt`, `fanout resume`, `fanout rollback`, `failover list`, `failover approve`, `rebalance` |
@@ -170,9 +170,13 @@ Promote the current automatic candidate successfully to resume that slot.
 Supply a fresh idempotency key to request a new promotion of a previously
 requested digest.
 
-A pending promotion is decided by its promotion ID. Rejecting it requires a
-reason. Quote a reason that contains spaces. A time-limited `freight approve`
-exception only covers lineage for the named Camp. It cannot approve a proposal.
+`approve` and `reject` decide every release that waits for a person. Name a
+pending promotion by its promotion ID, or name a [reviewed release
+plan](#operating-a-completed-release) with `--app`, `--subject` and
+`--plan-digest`. A plan lives on the release host, which requires the approver
+to be a different principal from the proposer. Rejecting requires `--reason`;
+quote one that contains spaces. A time-limited `freight approve` exception only
+covers lineage for the named Camp. It cannot approve a proposal.
 
 After a restart, any `hobo cd` subcommand given `--relay` and the relay's https
 origin (or HoBo MCP's `relay_login`) signs in to the owner's already configured CI relay with one
@@ -223,8 +227,8 @@ hobo cd reconcile --camp hobo-ci-relay/hobo-ci-relay/preview --yard apps/relay/d
 hobo cd preview create hobo-ci-relay@1 --source-camp hobo-ci-relay/hobo-ci-relay/preview --ttl-ms 86400000 --pipeline hobo-ci-relay --node preview --idempotency-key preview-42
 hobo cd preview list
 hobo cd promote origin hobo-ci-relay --pipeline hobo-ci-relay --node preview
-hobo cd promote approve promo_example
-hobo cd promote reject promo_example failed-smoke-check
+hobo cd approve promo_example
+hobo cd reject promo_example --reason failed-smoke-check
 hobo cd verify show verification-1
 hobo cd metrics --window-ms 604800000 --camp hobo-ci-relay/hobo-ci-relay/production
 hobo cd agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/box --mode agent --ttl-ms 3600000 --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
@@ -653,9 +657,8 @@ Remaining gaps and limits:
   `HOBO_CI_RUNNER_RELEASE_INDEX` set so each Freight pairs the image with its
   releases. Until a release index is published, a process host is adopted
   by hand once (`HOBO_CI_CONTROLLER_RELEASE` under the controller supervisor,
-  packages/internal/providers/ci/gh-actions/README.md); there is no `--adopt` for a runner
-  host's first Set (unlike the relay's `--adopt`, apps/relay/README.md), so a
-  fresh host stays unplaced until its agent reports against one.
+  packages/internal/providers/ci/gh-actions/README.md); there is no adoption command for a
+  runner host's first Set, so a fresh host stays unplaced until its agent reports against one.
 - **`planning-declaration-missing`** on a runner fleet promotion: the Freight
   was ingested by hand, or the fleet's source was redefined after it
   discovered the Freight; the Station plans only Freight whose declaration

@@ -878,72 +878,32 @@ not credentials, are on that allowlist. The helper's outputs say what happened:
 there is none: the scope Vercel gives a request with no `teamId`, which for a
 team's token need not be a personal account.
 
-**Deploying a commit instead of a file tree (`gitArtifact`).** A workspace
-package that Vercel has to build from the repository is not a file tree to
-upload: it is a commit. `createVercelDeployProvider({ token, projectName,
-gitArtifact: { org, repo, ref, sha? } })` is the explicit alternative to
-`fixtureArtifact` (the two together, or a git artifact with no `projectName`,
-are refused when the provider is made). Its `apply` sends one
-`POST /v13/deployments` whose body carries a `gitSource`
-(`{ type: "github", org, repo, ref, sha? }`) in place of `files`:
-`createVercelClient().createDeployment` takes either shape, and the file-tree
-request is unchanged byte for byte. What a git deployment does differently:
+**Non-secret project configuration.** `createVercelClient().setProjectEnv`
+sets a name-to-value map on a project for one environment: one
+`GET /v10/projects/{project}/env`, then a `POST` to the same path
+(`{ key, value, type: "plain", target: [environment] }`) for each name that
+environment lacks, and a `PATCH /v9/projects/{project}/env/{id}`
+(`{ value }`) for each plain variable of that environment alone whose value
+differs. A name already as asked is left alone, so a second run sends only the
+read. It never asks Vercel to decrypt a value. Refused with a
+`VercelEnvRefusal`, before any write: a variable the project already holds
+encrypted or sensitive (the operator's), one shared with another environment
+under a different value, and a listing that runs past one page.
 
-- **Preview unless told otherwise.** The default target is `preview`, sent as a
-  request with no `target` (Vercel reads that as preview); `target:
-  "production"` is the only way to production, and any other target is refused
-  when the provider is made.
-- **No project settings unless given.** Vercel saves a deployment's
-  `projectSettings` on the project, so a git deployment sends none and an
-  existing project keeps its own; `gitArtifact.rootDirectory` sends
-  `{ rootDirectory }` for a project that has none yet.
-- **Configuration first, and only non-secret configuration.** `configuration`
-  (a name-to-value map) is set on the project for the target's environment
-  before the deployment, through `createVercelClient().setProjectEnv`: one
-  `GET /v10/projects/{project}/env`, then a `POST` to the same path
-  (`{ key, value, type: "plain", target: [environment] }`) for each name that
-  environment lacks, and a `PATCH /v9/projects/{project}/env/{id}`
-  (`{ value }`) for each plain variable of that environment alone whose value
-  differs. A name already as asked is left alone, so a second run sends the
-  read and the deployment and nothing else. It never asks Vercel to decrypt a
-  value. Refused with a `VercelEnvRefusal`, before any write: a variable the
-  project already holds encrypted or sensitive (the operator's), one shared
-  with another environment under a different value (editing it would change an
-  environment nobody asked to configure), and a listing that runs past one
-  page.
-- **Secrets are refused by name.** `src/vercel-env-policy.ts` screens every
-  name and value before the first request: `isForbiddenSecretEnvKey` from
-  `@hobo/bindles`, a storage integration's names (`DATABASE_*`, `POSTGRES_*`,
-  `PG*`, `REDIS_*`, …), and any name with a credential word in it (`TOKEN`,
-  `SECRET`, `KEY`, `PASSWORD`, `PRIVATE`, `CREDENTIAL`, `AUTH`, …); a value
-  that looks like a connection string, a bearer header, a private key or a JWT,
-  or that holds the client's own token; and a value with a control character.
-  The refusal names the variable and never quotes a value. Connection strings
-  and tokens reach a project from its operator or a storage integration; this
-  path is never handed one, sends none, and provisions no storage.
-- **`createMissingProject: false`** turns off the project create on "Project
-  not found" (it defaults to `true`, the fixture path's behaviour). For a
-  project that must already exist, such as a live service in a team, a wrong or
-  missing `teamId` is then a refusal instead of a second project.
+Secrets are refused by name. The policy screens every name and value before the
+first request: `isForbiddenSecretEnvKey` from `@hobo/bindles`, a storage
+integration's names (`DATABASE_*`, `POSTGRES_*`, `PG*`, `REDIS_*`, …), and any
+name with a credential word in it (`TOKEN`, `SECRET`, `KEY`, `PASSWORD`,
+`PRIVATE`, `CREDENTIAL`, `AUTH`, …); a value that looks like a connection
+string, a bearer header, a private key or a JWT, or that holds the client's own
+token; and a value with a control character. The refusal names the variable and
+never quotes a value.
 
-The outputs add, in the same string form: `artifact` (`"git"`),
-`gitRepository` (`org/repo`), `gitRef`, `gitSha` (empty when not pinned), and
-`configCreated`, `configUpdated` and `configUnchanged`, each the variable
-names comma-joined. `planVercelGitDeployment(options)` returns the requests an
-`apply` would send (method, path with the team query, JSON body, and when each
-is sent), formed by the functions the client sends with and with no token, no
-client and no network. A credential binding's scope for this mode needs `POST`
-on `/v13/deployments`, and for configuration `GET` and `POST` on
-`/v10/projects/{project}/env` and `PATCH` on `/v9/projects/{project}/env/*`.
-
-Each request shape was checked against Vercel's REST reference (the pages are
-named in `src/vercel-client.ts`). `contracts/vercel-git-deploy.pact.json` is
-the hand-authored consumer pact for this boundary, and
+`contracts/vercel-git-deploy.pact.json` is the hand-authored consumer pact for
+the client's deployment and configuration requests, and
 `test/vercel-git-deploy.test.ts` replays it through `pactBackedTransport`
-(`@hobo/testing-core`), which sequences the pact's own recorded listings so the
-second-run claim is made against recorded states. **Status: exercised against
-a fake transport only. No live deployment has been made from this repository
-through this mode, and Vercel has not verified the pact.**
+(`@hobo/testing-core`). **Status: exercised against a fake transport only;
+Vercel has not verified the pact.**
 
 **`hobo cd`: continuous delivery from the binary.** [`CD.md`](CD.md) is
 the reference. Every `cd`/`incident`/`serve cd` subcommand takes exactly
@@ -987,10 +947,9 @@ nearest `tsconfig.json` and records a pass in `<HOBO_HOME>/cache/module-types`,
 keyed by a hash of the module, its local imports and its tsconfig chain; for the
 relay Yard it costs 0.29 s CPU cold and 0.09 s warm. The Yard names the provider, the project and repository;
 the target names a Camp, and the binding rows that Camp requires project the
-non-secret settings), and realizes it as one git-source Vercel deployment
-through the git-artifact mode above: the non-secret settings first, then each of
-the Bindle's resources applied through the provider the Yard names, which
-deploys once. Only Vercel Yards are realized (`HOBO_CI_DEPLOY_YARD_PROVIDER`
+non-secret settings), and realizes it as one Vercel deployment that HoBo
+builds from the checkout of the commit: the non-secret settings first, then one
+build staged for preview and promoted, unchanged, to production. Only Vercel Yards are realized (`HOBO_CI_DEPLOY_YARD_PROVIDER`
 otherwise). No workflow runs this deploy command: it reads the Vercel token
 `owner://HOBO_CD_VERCEL_TOKEN` through the owner's store session, which no
 GitHub Actions job holds.
@@ -1002,28 +961,26 @@ verified; the changed cross-Yard path still needs that evidence.
 
 ```sh
 # From the repository root. Nothing is sent; no token is read.
-hobo ci deploy --cwd apps/relay --ref main \
+hobo ci deploy --cwd apps/relay --ref main --sha <40-hex commit> \
   --team team_… --set HOBO_CI_PUBLIC_URL=https://… --dry-run
 
 # With the owner's store session (HoBo MCP's choose_secret_store): production,
 # built by HoBo with the store coordinates bundled in, the cache attached first.
 hobo ci deploy --cwd apps/relay --ref main \
-  --sha <40-hex commit> --target production --build prebuilt --provision --wait
+  --sha <40-hex commit> --target production --provision --wait
 ```
 
 | Option | Meaning |
 |---|---|
-| `--ref <branch\|tag\|sha>` | the git ref Vercel builds (required) |
+| `--ref <branch\|tag\|sha>` | the git ref the commit is on (required) |
 | `--repo <owner/name>` | the GitHub repository; default the Yard's `repository` property |
-| `--sha <commit>` | pins the full commit sha, so a branch that moves cannot change what is deployed |
+| `--sha <commit>` | the full commit sha HoBo builds (required); the checkout must be at it |
 | `--project <name>` | the Vercel project; default the Yard's `project` property |
 | `--target preview\|production` | default `preview`; production is never implied |
 | `--team <team_id>` | the Vercel team, else `VERCEL_TEAM_ID`; a canonical `team_…` id, or the token's own scope when neither is set |
 | `--set NAME=value` | a non-secret setting to apply for the target's environment first (repeatable): a `config()` `env.*` field, or an input a chosen binding asks for |
-| `--root-directory <dir>` | sent as `projectSettings.rootDirectory`, which Vercel saves on the project |
-| `--create-project` | create the project when Vercel has none by that name, with the Yard's `rootDirectory`; without it a missing project is a refusal |
 | `--provision` | attach the Marketplace bindings the Camp chooses first, idempotently, with the Vercel CLI (`src/ci-relay-provision.ts`); a failure is reported, not fatal |
-| `--wait` | wait up to 15 minutes for READY and verify the relay; requires `HOBO_CI_RELAY_PREVIEW_URL` for preview or `HOBO_CI_RELAY_URL` for production; ERROR, CANCELED or timeout is `HOBO_CI_DEPLOY_NOT_READY` |
+| `--wait` | drive the deployment to READY and verify it, with a 20-minute budget: preview by its Vercel deployment record, production at `HOBO_CI_RELAY_URL`; ERROR, CANCELED or timeout is `HOBO_CI_DEPLOY_NOT_READY` |
 | `--dry-run` | print the plan and send nothing |
 
 A real run reads the deploy token from the owner's secret store as the
@@ -1033,11 +990,9 @@ committed); a token preloaded in an embedding
 caller's vault never bypasses that reader. A `VERCEL_TOKEN` supplied in the
 command's environment is ignored. When `--provision` runs the Vercel CLI, HoBo
 passes that child the token from the run's fresh vault. The target project must
-build `apps/relay` (or the chosen `--root-directory`), and Vercel's
-GitHub integration must be able to read the
-repository.
+already exist, with `apps/relay` as its root directory.
 
-A `--build prebuilt` stage identifies its build by the deployment URL that
+Staging identifies its build by the deployment URL that
 `vercel deploy` prints, then checks that the build carries this Freight and
 commit (`src/vercel-prebuilt.ts`). It never takes the newest build for the
 Freight, which a retry or another runner may have uploaded. An upload that
@@ -1103,22 +1058,24 @@ a fake transport only; no live deployment was made from this repository by this
 change.**
 
 ```text
-Dry run: nothing was sent to Vercel, and VERCEL_TOKEN was not read.
+Dry run: nothing was sent to Vercel, and no deploy token was read.
 Deploy hobo-ci-relay (kv cache, secret config, queue hobo-ci, queue hobo-ci-intake, queue hobo-ci-lease-steps, schedule hobo-ci-repair, api relay)
+  placed by Yard hobo-ci-relay (provider vercel, iad1), Camp hobo-ci-relay/production
   to Vercel project hobo-ci, scope team_hobo, target preview
-  from github example/hobo@main
-  into a project that must already exist (pass --create-project to create it)
-Settings set for preview first (non-secret): HOBO_CI_PUBLIC_URL=https://ci.example.test
+  from github example/hobo@main (0123456789abcdef0123456789abcdef01234567)
+  into a project that must already exist
+Settings set for production first (non-secret): HOBO_CI_PUBLIC_URL=https://ci.example.test
 Not set by this command (the operator or a storage integration holds them): CRON_SECRET, HOBO_CI_BOOTSTRAP_TOKEN_SHA256, …
 Requests to https://api.vercel.com:
-  1. GET /v10/projects/hobo-ci/env?teamId=team_hobo
+  1. GET /v9/projects/hobo-ci?teamId=team_hobo
+     always: the project's canonical id, and the deployment production serves
+  2. GET /v10/projects/hobo-ci/env?teamId=team_hobo
      always: read what the project holds, before any write
-  2. POST /v10/projects/hobo-ci/env?teamId=team_hobo
-     {"key":"HOBO_CI_PUBLIC_URL","value":"https://ci.example.test","type":"plain","target":["preview"]}
-     only if HOBO_CI_PUBLIC_URL is not set for preview; a plain preview-only value that differs is edited instead, and one already as asked is left alone
-  3. POST /v13/deployments?teamId=team_hobo
-     {"name":"hobo-ci","project":"hobo-ci","gitSource":{"type":"github","org":"example","repo":"hobo","ref":"main"}}
-     always: one deployment, built by Vercel from the commit
+  3. POST /v10/projects/hobo-ci/env?teamId=team_hobo
+     {"key":"HOBO_CI_PUBLIC_URL","value":"https://ci.example.test","type":"plain","target":["production"]}
+     only if HOBO_CI_PUBLIC_URL is not set for production; a plain production-only value that differs is edited instead, and one already as asked is left alone
+  4. GET /v6/deployments?projectId=hobo-ci&limit=100&target=production&teamId=team_hobo
+     always: the production build staged for this Freight (meta hoboFreight)
 ```
 
 **Credentials from OpenSesame (`HOBO_MCP_HANDSHAKE=opensesame`, ADR-0170).**

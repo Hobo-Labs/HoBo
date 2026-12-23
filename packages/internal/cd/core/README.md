@@ -185,7 +185,7 @@ unknown or incomplete weekday codes are refused.
 - **A promotion is stuck.** `hobo cd status` shows its state. `AWAITING_WINDOW`
   means a closed Change window (override with `hobo cd window override`, a
   governed action); `lineage-unsatisfied` means upstream has not qualified or
-  soaked; a pending approval needs `hobo cd freight approve`.
+  soaked; a pending approval needs `hobo cd approve <promotion-id>`.
 - **A Camp does not converge.** `hobo cd camp show <camp>` lists conditions
   and taints. `LEASED=false` or `REACHABLE=false` means no reconciler holds the
   Camp's lease: check the agent (`hobo cd agent run` logs) or the conductor

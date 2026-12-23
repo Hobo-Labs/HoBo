@@ -20,6 +20,8 @@ export const CD_RELEASE_HELP = `HoBo CD • completed releases
   hobo cd adopt --app NAME --subject SOURCE --candidate-id DIGEST
   hobo cd propose --app NAME --subject RELEASE_ID --target-id DIGEST
   hobo cd approve|reject|execute|pause|resume|retry|recover --app NAME --subject ID --plan-digest DIGEST
+  hobo cd approve PROMOTION_ID
+  hobo cd reject PROMOTION_ID --reason TEXT
   hobo cd resolve-uncertain --app NAME --subject OPERATION_ID --plan-digest DIGEST --evidence-digest DIGEST --outcome accepted|absent
 
 For a read-only proposal preview, use --preview --expected-version N --reason TEXT.
@@ -27,6 +29,8 @@ Review the returned plan and pass its exact idempotency key when submitting.
 Every write requires --expected-version N --reason TEXT --idempotency-key KEY --reviewed.
 Inspect an enrolled source by name. The subscription defaults to the same name.
 Use plans show before writing to review reasons, target and generation.
+approve and reject decide a reviewed plan when given its --plan-digest, and a
+promotion in this machine's delivery journal when given its promotion ID.
 Use the release ID as the subject for proposal, independent approval, execution and recovery.
 Use the same key and exact arguments to retrieve an interrupted request's receipt.
 Accepted work is pending observation. Follow its ID with operations show.
@@ -55,14 +59,34 @@ const fields = {
 function verb(value: string): value is ReleaseActionVerb {
 	return Object.hasOwn(fields, value);
 }
-export function isCdReleaseCommand(value: string | undefined) {
-	return Boolean(
-		value &&
-			(verb(value) ||
-				["actions", "releases", "plans", "operations", "inspect-expo"].includes(
-					value,
-				)),
+function decidesPromotion(command: string, rest: readonly string[]): boolean {
+	if (command !== "approve" && command !== "reject") return false;
+	const planOptions = actionOptions(command, false).filter(
+		(name) => name !== "reason",
 	);
+	return (
+		rest.some((word) => !word.startsWith("-")) &&
+		!rest.some(
+			(word) =>
+				word.startsWith("--") &&
+				planOptions.includes(
+					OPTION_ALIASES.get(word.slice(2)) ?? word.slice(2),
+				),
+		)
+	);
+}
+
+export function isCdReleaseCommand(words: readonly string[]): boolean {
+	const [command, ...rest] = words;
+	if (!command) return false;
+	if (verb(command)) return !decidesPromotion(command, rest);
+	return [
+		"actions",
+		"releases",
+		"plans",
+		"operations",
+		"inspect-expo",
+	].includes(command);
 }
 export type CdReleaseCommand =
 	| Readonly<{
@@ -215,7 +239,7 @@ export function parseCdReleaseArguments(
 	allowPreview = false,
 ): CdReleaseCommand | undefined {
 	const [group, ...rest] = argv;
-	if (!group || !isCdReleaseCommand(group)) return;
+	if (!group || !isCdReleaseCommand(argv)) return;
 	const json =
 		argv.includes("--json") ||
 		argv.some((flag, i) => flag === "--format" && argv[i + 1] === "json");

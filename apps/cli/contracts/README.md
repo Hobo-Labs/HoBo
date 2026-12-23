@@ -90,10 +90,11 @@ writes with a Universal Auth token only for `HOBO_CI_CONFIG_JSON` in
 `VERCEL_TOKEN` and `HOBO_CI_WEBHOOK_SECRET` stay on a stub limited to
 `/api/v4/secrets/<name>` that accepts only the token the pact's login issued.
 
-`hobo ci deploy` adds no endpoint to that pact: `test/ci-relay-deploy.test.ts`
-drives the real CLI against the real relay declaration
-(`../../../apps/relay/src/bindle.ts`) and the same pact-backed transport, and
-checks the request sequence, the outputs, and that a second run writes nothing.
+`hobo ci deploy` adds no endpoint to that pact: it uploads a build with the
+Vercel CLI, and `test/ci-relay-deploy.test.ts` drives the real CLI against the
+real relay declaration (`../../../apps/relay/src/bindle.ts`) with a fake
+Vercel. The pact itself is replayed through the client in
+`test/vercel-git-deploy.test.ts`.
 Its dry-run record is `data-models/vercel_git_deployment.proto`
 (`VercelGitDeploymentPlan`), constrained by `vercel_git_deployment.cue` with
 valid fixtures that are the command's own output and invalid ones for a
