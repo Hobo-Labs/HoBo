@@ -51,8 +51,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   outputs `box_runner`, `runnerRouting.labels.box`), set once the deployed box daemon is seen to serve
   `hobo-box`; otherwise it asks for `hobo` as before. No repository variable decides it (ADR-0181). The runner-image and cold-loop jobs do not need the label: they materialize the
   content-keyed worker image from the host cache or GHCR wherever they run.
-- **Artifact trust is an attested job.** `artifact-trust` (signed hello-bindle install and the
-  stripped-signature refusal, run by `tools/stage-gate`) is in `COVERED_JOBS`, so a signed local run
+- **Artifact trust is an attested job.** `artifact-trust` (hello-bindle built as a real
+  component, then its determinism, health, signed install and tamper refusal, run by
+  `tools/stage-gate`) is in `COVERED_JOBS`, so a signed local run
   may stand in for it on a pull request, like the other covered jobs.
 - **The release contract reuses the worker image.** `release-hobo.yml` job
   `release-contract` resolves `hobo-ci-worker` through
@@ -516,7 +517,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   containers of the lane older than 30 minutes. A leaked pair therefore holds memory for at most 25
   minutes and disk until the next job starts on that box.
   The job is in the worker's `heavy` memory class (it installs, builds about two dozen packages and
-  runs six package suites, including Broker recovery against PostgreSQL). The two servers are **not** counted by admission — up to 2 GiB beside the job
+  runs seven package suites; from `@hobo/economics-broker` and `@hobo/ci-core` it runs only the files that need PostgreSQL). The two servers are **not** counted by admission — up to 2 GiB beside the job
   that the daemon does not see — which the heavy reservation is meant to leave room for; this has
   not been measured on a box.
   The images are digest-pinned in `packages/internal/data/core/deploy/live-engine-images.json`.
@@ -535,13 +536,15 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `@hobo/data-node-sqlite` because the fence test starts a Node worker that loads the provider's built installer.
   A green exit is not taken as proof either:
   the live tests skip themselves when their variable is missing, so the step ends with
-  `data-live-servers.mts verify`, which reads the run's output and fails unless each of the six
+  `data-live-servers.mts verify`, which reads the run's output and fails unless each of the seven
   packages printed a summary and no test in it was skipped, failed or left todo. The
   directory on Vitest's `RUN` line says which package a summary belongs to. The start step
   prints the server versions and addresses the run was against. Five of these packages run under the root
   vitest config and `packages/internal/core/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
   `capVitestWorkers` (the root config through `vitestWorkerLimit`, which leaves `maxWorkers` out
-  when no cap applies, as `exactOptionalPropertyTypes` requires). The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
+  when no cap applies, as `exactOptionalPropertyTypes` requires). `packages/internal/ci/core` has its own config with no
+  cap, and the lane runs two of its files. Its global setup starts a local PostgreSQL when the runner has one
+  installed, so its workspace run skips these tests on some runners and not on others. The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
   override every config (single-worker pins included) and which `scripts/test/memory-env.test.ts`
   forbids in any workflow. The job is scoped by `scripts/ci/job-scope.mts` (below) to the live test files, so a
   pull request that cannot reach the data engines frees the slot after checkout
