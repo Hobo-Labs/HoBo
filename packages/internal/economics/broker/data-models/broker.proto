@@ -100,6 +100,15 @@ message BrokerRequest {
   // Anonymous/claimable resolution inputs (ADR-0151). Absent on a request
   // from an authenticated owner deploying into an owned Yard.
   GuestResolutionInput guest = 6;
+  OfferConsent consent = 7;
+}
+
+message OfferConsent {
+  string offer_digest = 1;
+  string topology_digest = 2;
+  string resolution_digest = 3;
+  string catalog_digest = 4;
+  string acceptance_digest = 5;
 }
 
 // What an anonymous or pre-claim caller brings to resolution. Everything here
@@ -148,6 +157,7 @@ message ResolutionReceipt {
   optional string quote_hash = 11;
   optional string pricing_binding_digest = 12;
   optional double authorized_usd = 13;
+  OfferConsent consent = 14;
 }
 
 // The claim-relevant facts a receipt must pin so a deployment's ownership
