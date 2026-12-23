@@ -556,11 +556,50 @@ or is not a JSON object is also refused; only an absent configuration or a
 valid object without a runner order selects the default.
 
 The preview receipt records reported capacity, included minutes, and monthly
-provider spend from the supplied facts. Machine slots are a snapshot before
+provider spend from the supplied facts. `listPrice` is the per-minute list price
+of the winning label: `vendor-list` when the vendor prints it, `modeled` when
+HoBo derived it, and `unknown` with a reason when the label is unmetered or no
+runner can take the job. Spend that is not supplied is unknown, so a step with
+a spend limit is passed over. Machine slots are a snapshot before
 job-label and sharing filters. The runner-order decision lists each skipped
-step and its reason. The receipt always records zero jobs and reservations
+step and its reason. That order is a preference: it does not rank runners by
+cost, and a list price never changes the winner. Budgets and reservations belong
+to [economic allocation](../../packages/internal/ci/core/RUNNER-ORDER.md#preference-order-and-economic-allocation).
+The receipt always records zero jobs and reservations
 created. Actual charges stay unknown until usage is reconciled outside the
 preview.
+
+### Compare the estimate with what a job used
+
+```sh
+hobo ci activity --run 123456789
+hobo ci activity --run 123456789/2 --repo owner/name --json
+```
+
+`hobo ci activity` lists each routed job from the relay's journal.
+The `--run` option lists one run, or one attempt of it, and adds a receipt to each decision. It
+only reads: the journal, the attempt's stored jobs, and the account's leases. The
+credential needs the `policy:read` scope. The JSON result holds the same facts in
+`data.receipts`, one for each entry in `data.entries`:
+
+| Field | Text line | Meaning |
+| --- | --- | --- |
+| `decision` | first lines | The runner that won, or the refusal, and every step passed over |
+| `run` | `run` | The job that ran on the chosen runner, its wait and its run time |
+| `reservation` | `reservation` | Minutes and money held for it. Never a charge |
+| `estimate` | `list-price estimate` | Run time at the list price, marked `vendor-list` or `modeled` |
+| `observedUsage` | `observed usage` | Recorded money and minutes, marked `estimated` (HoBo's own) or `provider-final` |
+| `reconciliation` | `reconciliation` | Final money against the reservation and the estimate |
+
+A part that is not known has `status: "unknown"` and a `reason`; it is never shown
+as zero. Money is reconciled only once the provider's final amount is recorded,
+which can be days after the job, so run the command again to see a late overrun.
+A runner outside the fleet has no lease, so its reservation and usage stay
+unknown. The relay returns its newest 100 leases, so an older job's reservation
+can also be unknown. [Job receipts](../../packages/internal/ci/core/RUNNER-ORDER.md#job-receipts)
+gives the matching rules.
+
+### Where the order is used
 
 No relay endpoint or route job walks a runner order yet: this command is how
 an order is checked before it is committed.
@@ -606,7 +645,11 @@ prove deployed relay/runner readiness.
 `test/ci-init.test.ts` runs `hobo ci init` through the real CLI against
 temporary workflow files and compares the rewritten bytes.
 `test/ci-route.test.ts` runs `hobo ci route` through the real CLI against a
-temporary repository; `test/ci-insights.test.ts` runs `signals` and `diagnose`
+temporary repository, with a fixture for an available machine, used-up included
+minutes, a capped provider, no affordable runner, and an unmetered label.
+`test/ci-activity.test.ts` reads receipts through the read API's own handler,
+including a late overrun; its leases are fixtures, not a provider's bill.
+`test/ci-insights.test.ts` runs `signals` and `diagnose`
 over a process seam and executes every read in
 `contracts/ci-insights-github.pact.json`.
 The product unit harness isolates module state between files, gives claim tests
