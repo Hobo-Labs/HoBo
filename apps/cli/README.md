@@ -137,6 +137,10 @@ The SDK reference documents the allowed actions, five-minute expiry,
 spending cap in millionths and audit lookup. Use `inspect` with the original
 operation ID after any interrupted delivery.
 
+A result of `failed`, `unknown`, `denied`, `refused` or `unavailable` exits
+with an error. For `unknown`, send the same `execute` request again. It only
+checks the deployment and never repeats the change.
+
 The TypeScript command handler shares the SDK’s generated Protobuf and CUE
 parser. `test/operations.test.ts` replays one decision through the SDK,
 CLI, MCP, console and API. It checks concurrent delivery and refusal paths
