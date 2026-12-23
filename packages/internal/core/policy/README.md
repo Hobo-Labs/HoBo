@@ -14,6 +14,11 @@ the result unknown, and an empty set is decided explicitly.
 Canonical JSON keeps every own key of a parsed object as data, so a context key
 named `__proto__` stays in the request and changes its `inputHash`.
 
+Decision evidence can name the policy pack that decided, as
+`evidence.pack: { id, version }`. The parser keeps it in the decision, in the
+`policy.Decided` event and across the WIT record, and refuses a pack that names
+only one of the two.
+
 ## Exports
 
 - `@hobo/policy` — policy IR parsers plus agent guardrail evaluation.

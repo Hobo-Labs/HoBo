@@ -16,17 +16,25 @@ message TrafficRoutingMatchRecord {
   map<string, string> headers = 2;
 }
 
+message TrafficRoutingGeographyRecord {
+  repeated string areas = 1;
+  repeated string backend_ids = 2;
+}
+
 message TrafficRoutingRuleRecord {
   enum WeightStrategy {
     WEIGHT_STRATEGY_UNSPECIFIED = 0;
     WEIGHT_STRATEGY_STATIC = 1;
     WEIGHT_STRATEGY_PREFER_HEALTHY = 2;
     WEIGHT_STRATEGY_LOCALITY = 3;
+    WEIGHT_STRATEGY_GEOGRAPHY = 4;
+    WEIGHT_STRATEGY_LATENCY = 5;
   }
 
   optional TrafficRoutingMatchRecord match = 1;
   repeated TrafficRoutingBackendRecord backends = 2;
   WeightStrategy weight_strategy = 3;
+  repeated TrafficRoutingGeographyRecord geographies = 4;
 }
 
 message TrafficRoutingAvailabilityRecord {
