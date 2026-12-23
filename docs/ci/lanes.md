@@ -983,6 +983,45 @@ entry in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_a
 
 Run it with `node scripts/ci/dependency-advisories.mts --base=origin/main`.
 
+## Seven-day wait on new versions
+
+The `release-age` lane runs on pull requests that change `pnpm-lock.yaml`. It compares the lockfile with the
+base and reads from npm when each added `name@version` came out. Development dependencies count too.
+
+| Result | When | Exit |
+| --- | --- | --- |
+| Refused | an added version is less than seven days old, npm gives no publish time for it, it does not come from the npm registry, or an exception names a version the lockfile does not hold | 1 |
+| Unknown | npm did not answer after four tries | 2 |
+| Passed | every added version is at least seven days old or has an exception | 0 |
+
+- Unknown blocks the pull request. Passing it would let anyone skip the wait during an outage, and a re-run
+  settles it once npm answers.
+- The lane declares `"verdict": "outside"`, so it runs in no merge group. Each pull request in a group was
+  checked on its own, and an npm outage should not empty the queue.
+- A version already on the base is ignored, unless its `resolution` line changed.
+- Versions only get older, so a pull request that passed does not fail later because of age. For the same
+  reason, the lane does not fail when an exception's version turns a week old. The scheduled
+  [Dependency health job](health-monitor.md#dependencies) reports that exception as D3.
+
+An exception is for a security fix that cannot wait. Add it to
+[`release_age.cue`](../../scripts/ci/data-models/release_age.cue) in the pull request that adds the version, and
+delete it once that has merged. It names the exact version, the advisory and a reason of at least 30 characters:
+
+```cue
+exceptions: [
+	{
+		package:  "example"
+		version:  "3.0.1"
+		advisory: "GHSA-2222-3333-4444"
+		reason:   "fixes a request smuggling bug that our public relay is exposed to"
+	},
+]
+```
+
+Run it with `node scripts/ci/release-age.mts --base=origin/main`. To replay an old change, add
+`--head=<commit> --as-of=<ISO time>`. Replayed at its merge time, #6755 is refused for 15 of the 50 versions it
+added.
+
 ## Fleet on nats-server and an iroh relay
 
 The `fleet-integration` lane runs on pull requests that change the fleet's authority, core, NATS or p2p
