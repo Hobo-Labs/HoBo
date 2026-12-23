@@ -21,9 +21,9 @@
 		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/core": "workspace:*",
 		"@hobo/fleet-core": "workspace:*",
-		"@nats-io/jetstream": "3.4.0",
-		"@nats-io/jwt": "0.0.11",
-		"@nats-io/transport-node": "3.4.0"
+		"@nats-io/jetstream": "3.5.0",
+		"@nats-io/jwt": "0.1.0",
+		"@nats-io/transport-node": "3.5.0"
 	},
 	"devDependencies": {
 		"@hobo/testing-conformance": "workspace:*",
