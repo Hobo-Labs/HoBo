@@ -187,8 +187,10 @@ describe("recovery from an observed release breach", () => {
 				databaseRestored: false,
 			},
 		});
+		expect(await run()).toMatchObject({ value: { state: "recovered" } });
+		state.healthy = false;
 		const again = await run();
-		expect(again).toMatchObject({ value: { state: "recovered" } });
+		expect(again).toMatchObject({ value: { state: "failed" } });
 		expect(state.calls).toBe(1);
 		const facts = [];
 		if (again.ok)
@@ -199,14 +201,16 @@ describe("recovery from an observed release breach", () => {
 		expect(facts).toMatchObject([
 			{ type: "release.RecoveryRequested" },
 			{
-				type: "release.RecoveryVerified",
+				type: "release.RecoveryObserved",
 				data: {
+					status: "READY",
 					stepId: "recovery",
 					planDigest: input.recovery.planDigest,
 					sourcePlan: input.original.planDigest,
 					sourceStep: "second",
 				},
 			},
+			{ type: "release.RecoveryObserved", data: { status: "HEALTH_BREACH" } },
 		]);
 	});
 	it("halts without claiming installed clients reverted", async () => {
