@@ -4,6 +4,7 @@ import path from "node:path";
 import {
 	type CliContext,
 	createFixtureSession,
+	loadSession,
 	persistSession,
 } from "@hobo/commands";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
@@ -138,10 +139,94 @@ describe("createClaimCommand", () => {
 			await persistSession(cwd, createFixtureSession({ subject: "bob" }));
 			expect(await claim("bob")).toBe("denied");
 			await persistSession(cwd, createFixtureSession({ subject: "alice" }));
-			expect(await claim("acm")).toBe("claimed");
-			expect(await claim("acme")).toBe("denied");
-			await persistSession(cwd, createFixtureSession({ subject: "acm" }));
 			expect(await claim("acme")).toBe("claimed");
+			await persistSession(cwd, createFixtureSession({ subject: "bob" }));
+			expect(await claim("bob")).toBe("denied");
+			await persistSession(cwd, createFixtureSession({ subject: "acme" }));
+			expect(await claim("carol")).toBe("claimed");
+		});
+	});
+
+	it("lets the account that made a claim correct it until the new owner accepts it", async () => {
+		await withProject(async (cwd) => {
+			const runtime = createDefaultYardRuntime();
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const cli = createComposedHoboCli({ yardRuntime: runtime });
+			const signIn = (subject: string, tenant?: string) =>
+				persistSession(
+					cwd,
+					createFixtureSession({ subject, ...(tenant && { tenant }) }),
+				);
+			const claim = async (account: string) =>
+				envelope((await cli.run(["claim", account, "--json"], { cwd })).stdout);
+			await cli.run(["up", "--json"], { cwd });
+			await signIn("alice");
+			expect((await claim("acm")).message).toContain(
+				"until acm signs in and runs `hobo claim acm`",
+			);
+
+			await signIn("bob");
+			expect((await claim("bob")).status).toBe("denied");
+			await signIn("alice", "other");
+			expect((await claim("alice")).status).toBe("denied");
+			await signIn("alice");
+			expect((await claim("acme")).status).toBe("claimed");
+			expect((await claim("acme")).message).not.toContain("accepted");
+			expect((await claim("carol")).status).toBe("claimed");
+
+			await signIn("carol");
+			expect((await claim("carol")).message).toContain("accepted");
+			expect((await claim("carol")).message).not.toContain("accepted");
+			await signIn("alice");
+			expect((await claim("alice")).status).toBe("denied");
+		});
+	});
+
+	it.each([
+		["other", "other"],
+		[undefined, "other"],
+	])(
+		"keeps a deployment from tenant %s usable after a claim from tenant %s",
+		async (deployedIn, claimedIn) => {
+			await withProject(async (cwd) => {
+				const runtime = createDefaultYardRuntime();
+				openStores.push(runtime.store as RuntimeLocalEventStore);
+				const cli = createComposedHoboCli({ yardRuntime: runtime });
+				await persistSession(
+					cwd,
+					createFixtureSession({
+						...(deployedIn && { subject: "alice", tenant: deployedIn }),
+					}),
+				);
+				const deployer = await loadSession(cwd);
+				if (!deployer) throw new Error("Expected the deploying session");
+				const run = async (...args: string[]) =>
+					envelope((await cli.run([...args, "--json"], { cwd })).stdout).status;
+				expect(await run("up")).toBe("deployed");
+				await persistSession(
+					cwd,
+					createFixtureSession({ subject: "alice", tenant: claimedIn }),
+				);
+				expect(await run("claim", "acme")).toBe("claimed");
+				await persistSession(cwd, deployer);
+				expect(await run("up")).toBe("deployed");
+				expect(await run("down")).toBe("destroyed");
+			});
+		},
+	);
+
+	it("does not treat an anonymous session as the account that made a claim", async () => {
+		await withProject(async (cwd) => {
+			const runtime = createDefaultYardRuntime();
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const cli = createComposedHoboCli({ yardRuntime: runtime });
+			await persistSession(cwd, createFixtureSession());
+			await cli.run(["up", "--json"], { cwd });
+			await cli.run(["claim", "acme", "--json"], { cwd });
+			const denied = envelope(
+				(await cli.run(["claim", "intruder", "--json"], { cwd })).stdout,
+			);
+			expect(denied.code).toBe("HOBO_CLAIM_DENIED");
 		});
 	});
 
