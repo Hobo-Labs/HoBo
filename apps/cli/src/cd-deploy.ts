@@ -1162,7 +1162,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		reconcile: {
 			usage: "hobo cd reconcile --camp <camp>",
-			summary: "One bounded conductor pass for a Camp (fenced lease)",
+			summary: "One bounded reconcile pass for a Camp (fenced lease)",
 			run: async (host, _args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS.reconcile.usage;
 				const campId = asCamp(need(text(flags, "camp"), "--camp", usage));

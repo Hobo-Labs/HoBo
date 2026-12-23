@@ -523,9 +523,15 @@ importers:
       '@hobo/cd':
         specifier: workspace:*
         version: link:../cd
+      '@hobo/cd-argocd':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cd/argocd
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../packages/internal/cd/core
+      '@hobo/cd-gitops':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cd/gitops
       '@hobo/cd-kube-fleet':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cd/kube-fleet
