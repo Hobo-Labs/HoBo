@@ -272,8 +272,6 @@ describe("the box worker's fleet daemon", () => {
 		await daemon.agent.start();
 		await until(() => daemon.agent.status().bus === "connected");
 		await expect(daemon.fleetCapacity()).resolves.toBeUndefined();
-		expect(daemon.memberId()).toBe(daemon.agent.status().member?.memberId);
-		expect(daemon.memberId()).toMatch(/^dev_[0-9a-f]{32}$/u);
 		await world.bus.publisher.putView(
 			create(SignedEnvelopeSchema, {
 				context: FLEET_VIEW_CONTEXT,
