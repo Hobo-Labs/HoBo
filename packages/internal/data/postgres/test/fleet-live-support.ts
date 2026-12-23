@@ -8,7 +8,13 @@ import {
 	type SqlExecutor,
 	type SqlSession,
 } from "../src/index.js";
-import { freshNamespace, LIVE_URL, livePool } from "./engine-support.js";
+import {
+	type CompanionDatabase,
+	createCompanionDatabase,
+	freshNamespace,
+	livePool,
+	liveUrlFor,
+} from "./engine-support.js";
 
 export const layout: FleetLayout = parseFleetLayout({
 	dataPrefix: "app_",
@@ -56,16 +62,21 @@ export type LiveFleet = {
 export function openLiveFleet(): LiveFleet {
 	const admin = livePool(1);
 	const pools: pg.Pool[] = [];
-	const schemas: string[] = [];
+	let ownDatabase: Promise<CompanionDatabase> | undefined;
 	return {
 		async backend(id, settings = {}) {
 			const schema = freshNamespace();
-			await admin.query(`CREATE SCHEMA ${quoteIdentifier(schema)}`);
-			schemas.push(schema);
+			ownDatabase ??= createCompanionDatabase(admin);
+			const database = await ownDatabase;
+			await database.pool.query(`CREATE SCHEMA ${quoteIdentifier(schema)}`);
 			const options = Object.entries({ ...settings, search_path: schema })
 				.map(([name, value]) => `-c ${name}=${value}`)
 				.join(" ");
-			const pool = new pg.Pool({ connectionString: LIVE_URL, options, max: 3 });
+			const pool = new pg.Pool({
+				connectionString: liveUrlFor(database.name),
+				options,
+				max: 3,
+			});
 			pool.on("error", () => {});
 			pools.push(pool);
 			const fault: LiveBackend["fault"] = { up: true, loseReplyTo: undefined };
@@ -99,8 +110,7 @@ export function openLiveFleet(): LiveFleet {
 		},
 		async close() {
 			await Promise.all(pools.map((pool) => pool.end()));
-			for (const schema of schemas)
-				await admin.query(`DROP SCHEMA ${quoteIdentifier(schema)} CASCADE`);
+			await (await ownDatabase)?.drop(admin);
 			await admin.end();
 		},
 	};
