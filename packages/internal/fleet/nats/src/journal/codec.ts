@@ -11,6 +11,7 @@ import {
 	StorageType,
 	type StreamConfig,
 } from "@nats-io/jetstream";
+import type { JournalMessage } from "./transport.js";
 
 // public-contract: the stream and subject names of the topology table.
 export const JOURNAL_STREAM = "FLEET_JOURNAL";
@@ -75,6 +76,11 @@ export type JournalBatch = Readonly<{
 	events: readonly EventEnvelope[];
 }>;
 
+export type JournalEvent = Readonly<{
+	position: EventPosition;
+	event: EventEnvelope;
+}>;
+
 export class JournalCorrupt extends Error {
 	constructor(message: string) {
 		super(`journal: ${message}`);
@@ -128,6 +134,16 @@ export function decodeBatch(data: Uint8Array, streamId: string): JournalBatch {
 		return envelope;
 	});
 	return { ownerEpoch: BigInt(epoch), events: envelopes };
+}
+
+export function decodeEvents(message: JournalMessage): JournalEvent[] {
+	return decodeBatch(
+		message.data,
+		streamIdOfSubject(message.subject),
+	).events.map((event, index) => ({
+		position: positionOf(message.seq, index),
+		event,
+	}));
 }
 
 function isDecimal(value: JsonValue | undefined): value is string {

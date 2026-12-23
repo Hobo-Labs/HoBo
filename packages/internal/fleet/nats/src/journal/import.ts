@@ -5,11 +5,10 @@ import {
 } from "@hobo/core";
 import type { Outcome } from "@hobo/fleet-core";
 import {
-	decodeBatch,
+	decodeEvents,
 	encodeBatch,
 	JOURNAL_SUBJECTS,
 	MAX_BATCH_EVENTS,
-	streamIdOfSubject,
 	streamSequenceOf,
 	subjectOfStream,
 } from "./codec.js";
@@ -94,8 +93,7 @@ export async function importJournal(
 	const lastOfSubject = new Map<string, number>();
 	let present = 0;
 	for await (const message of transport.messages(JOURNAL_SUBJECTS, 1)) {
-		const streamId = streamIdOfSubject(message.subject);
-		for (const stored of decodeBatch(message.data, streamId).events) {
+		for (const { event: stored } of decodeEvents(message)) {
 			if (events[present]?.id !== stored.id)
 				return failure(
 					"conflict",

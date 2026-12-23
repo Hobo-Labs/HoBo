@@ -66,7 +66,9 @@ An adapter package at layer 3. It handles no command of its own: the
 authority's commands append `fleet.*` events to the event store, and this
 package carries them. The journal event store is one stream on which every
 append is one message with `Nats-Expected-Last-Subject-Sequence` as the
-compare-and-set. Each device's subscriptions are an actor's mailbox. The
+compare-and-set. Import, catch-up reads and subscriptions decode a message into
+positioned events the same way, and the store folds each stream's messages into
+its head. Each device's subscriptions are an actor's mailbox. The
 `fleet-registry` and `fleet-views` key-value buckets are the read stores of the
 authority's projections (materialized views); they hold no snapshot that is not
 rebuilt by replay of the event store.
