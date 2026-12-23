@@ -607,12 +607,14 @@ describe("publishing through a pull request", () => {
 		const world = pullRequestWorld("unpublished");
 		const port = publisherOn(world.http);
 		const input = { set: release, resolved, signal };
+		expect(await port.published(input, ctx)).toEqual({ ok: true, value: {} });
 		const published = await port.publish(input, ctx);
 		expect(published).toEqual({
 			ok: true,
 			value: { revision: "sha-commit-1" },
 		});
 		expect(await port.publish(input, ctx)).toEqual(published);
+		expect(await port.published(input, ctx)).toEqual(published);
 		expect(opensOf(world)).toHaveLength(1);
 
 		const observe = () =>
@@ -672,5 +674,8 @@ describe("publishing through a pull request", () => {
 		const again = await port.publish({ set: release, resolved, signal }, ctx);
 		if (again.ok) throw new Error("expected refusal");
 		expect(again.reasons[0]?.code).toBe("gitops-pull-request-closed");
+		expect(
+			await port.published({ set: release, resolved, signal }, ctx),
+		).toEqual(again);
 	});
 });

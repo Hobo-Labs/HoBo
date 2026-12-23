@@ -295,10 +295,8 @@ async function listen(handler: FetchHandler, port: number): Promise<Server> {
 						const response = await handler(
 							webRequestFromNode(req, Buffer.concat(chunks), port),
 						);
-						res.writeHead(
-							response.status,
-							Object.fromEntries(response.headers.entries()),
-						);
+						res.setHeaders(response.headers);
+						res.writeHead(response.status);
 						res.end(Buffer.from(await response.arrayBuffer()));
 					} catch (error) {
 						res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });

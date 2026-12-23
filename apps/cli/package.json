@@ -164,6 +164,7 @@
 		"@hobo-labs/engine": "workspace:*"
 	},
 	"devDependencies": {
+		"@pact-foundation/pact": "17.1.5",
 		"@cucumber/cucumber": "^13.0.0",
 		"@hobo/repo-root": "workspace:*",
 		"drizzle-kit": "0.31.11",
@@ -173,6 +174,7 @@
 		"@hobo/ci-agent": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/data-core": "workspace:*",
+		"@hobo/data-postgres": "workspace:*",
 		"@hobo/data-sqlite": "workspace:*",
 		"@hobo/data-events": "workspace:*",
 		"@hobo/runners-agent37": "workspace:*",

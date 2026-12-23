@@ -61,6 +61,27 @@ it("waits for all eight healthy containers before exposing one local assistant",
 	});
 });
 
+it("states Nod's sharing defaults only for the installed revision", async () => {
+	const read = (name: string) =>
+		readFile(new URL(`../${name}`, import.meta.url), "utf8");
+	const { server } = JSON.parse(await read("local.compose.json")).services;
+	const revision = server.image.split(":").at(-1);
+	expect(revision).toMatch(/^[0-9a-f]{40}$/u);
+	for (const name of ["owner.md", "README.md"]) {
+		expect(await read(name)).toContain(
+			`/blob/${revision}/docs/src/content/docs/trust/privacy.md`,
+		);
+	}
+	expect(server.environment).toMatchObject({
+		NOD_ANALYTICS_ENABLED: "false",
+		NOD_FEEDBACK_ENABLED: "false",
+		NOD_ONBOARDING_EMAIL_URL: "",
+		NOD_TRACES_URL: "",
+		OTEL_EXPORTER_OTLP_ENDPOINT: "",
+	});
+	expect(await read("owner.md")).toContain("HoBo turns both off");
+});
+
 it("gives only the runtime the Docker socket and publishes no private service", async () => {
 	const path = new URL("../local.compose.json", import.meta.url);
 	const compose: {
