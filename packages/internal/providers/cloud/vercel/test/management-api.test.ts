@@ -401,10 +401,14 @@ describe("an unclaimed sponsored project is removed from the sponsor team", () =
 	const DELETE = `DELETE /v9/projects/${PROJECT_ID}?teamId=${TEAM}`;
 	const remove = (
 		projectId: string,
-		options: { answer?: TransportResponse; nowMs?: number } = {},
+		options: {
+			answer?: TransportResponse;
+			answerTo?: string;
+			nowMs?: number;
+		} = {},
 	) => {
 		const methods: string[] = [];
-		const { answer } = options;
+		const { answer, answerTo } = options;
 		const world = pactBackedTransport(MANAGEMENT_PACT, {
 			lifecycle: {
 				initial: "present",
@@ -425,13 +429,14 @@ describe("an unclaimed sponsored project is removed from the sponsor team", () =
 			createGuardedTransport({
 				request: async (request) => {
 					methods.push(request.method);
-					return answer ?? world.transport(request);
+					const replaced = !answerTo || methods.join() === answerTo;
+					return answer && replaced ? answer : world.transport(request);
 				},
 			}),
 			{ ...sponsoringCredential(), sponsorAccountId: TEAM },
 			{
 				projectId,
-				transferCodeExpiresAt: EXPIRES_AT,
+				lastTransferCodeExpiresAt: EXPIRES_AT,
 				nowMs: options.nowMs ?? EXPIRES_AT + SPONSORED_PROJECT_REMOVAL_DELAY_MS,
 			},
 		);
@@ -477,6 +482,24 @@ describe("an unclaimed sponsored project is removed from the sponsor team", () =
 			expect(methods).toEqual([]);
 		},
 	);
+
+	it.each(["GET,DELETE", "GET,DELETE,GET"])(
+		"asks for another try when Vercel fails at %s",
+		async (answerTo) => {
+			const answer = { status: 503, headers: {}, body: "{}" };
+			const { result, methods } = remove(PROJECT_ID, { answer, answerTo });
+			await expect(result).rejects.toMatchObject({ retryable: true });
+			expect(methods.join()).toBe(answerTo);
+		},
+	);
+
+	it("hands a transfer that never finishes to a person", async () => {
+		const { result, methods } = remove("prj_FAKEmovingproject000000000", {
+			nowMs: EXPIRES_AT + 25 * 60 * 60_000,
+		});
+		await expect(result).rejects.toMatchObject({ retryable: false });
+		expect(methods).toEqual(["GET"]);
+	});
 
 	it.each([
 		["another project", { id: "prj_other", accountId: TEAM }],

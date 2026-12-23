@@ -303,19 +303,25 @@ export async function observeOrAdoptProject(
 	}
 }
 
-export const SPONSORED_PROJECT_REMOVAL_DELAY_MS = 15 * 60_000;
+export const SPONSORED_PROJECT_REMOVAL_DELAY_MS = 60 * 60_000;
+
+const STALLED_TRANSFER_MS = 24 * 60 * 60_000;
 
 export type RemoveSponsoredProjectInput = {
 	readonly projectId: string;
-	readonly transferCodeExpiresAt: number;
+	readonly lastTransferCodeExpiresAt: number;
 	readonly nowMs: number;
 };
 
 export type SponsoredProjectRemoval = "removed" | "claimed" | "not-visible";
 
-function laterError(message: string, status?: number) {
+function laterError(
+	message: string,
+	options: { readonly status?: number; readonly retryable?: boolean } = {},
+) {
+	const { status, retryable = true } = options;
 	return new VercelProviderError("PROVIDER_OPERATION_AMBIGUOUS", message, {
-		retryable: true,
+		retryable,
 		detail: {
 			operation: "removeSponsoredProject",
 			...(status === undefined ? undefined : { status }),
@@ -378,9 +384,11 @@ export async function removeSponsoredProject(
 	options: ApiCallOptions = {},
 ): Promise<SponsoredProjectRemoval> {
 	const operation = "removeSponsoredProject";
-	const { projectId, transferCodeExpiresAt, nowMs } = input;
+	const { projectId, lastTransferCodeExpiresAt, nowMs } = input;
 	const { sponsorAccountId } = credential;
-	if (!(nowMs >= transferCodeExpiresAt + SPONSORED_PROJECT_REMOVAL_DELAY_MS))
+	if (
+		!(nowMs >= lastTransferCodeExpiresAt + SPONSORED_PROJECT_REMOVAL_DELAY_MS)
+	)
 		throw laterError(`project ${projectId} can still be claimed`);
 	const project = await visibleProject(
 		transport,
@@ -397,25 +405,54 @@ export async function removeSponsoredProject(
 		);
 	if (requireString(project, "accountId", operation) !== sponsorAccountId)
 		return "claimed";
-	if (isTransferring(project, sponsorAccountId))
-		throw laterError(`project ${projectId} is moving to its new owner`);
-	const { status, body } = await transport.request(
-		authorizedRequest(
-			credential,
-			{
-				method: "DELETE",
-				url: `${VERCEL_API_BASE}/v9/projects/${encodeURIComponent(projectId)}?teamId=${encodeURIComponent(sponsorAccountId)}`,
-			},
-			options,
-		),
-	);
+	if (isTransferring(project, sponsorAccountId)) {
+		const { transferStartedAt: started } = project;
+		const stalled =
+			isJsonNumber(started) && nowMs - started > STALLED_TRANSFER_MS;
+		throw laterError(
+			stalled
+				? `the transfer of project ${projectId} has not finished after a day; check it in Vercel`
+				: `project ${projectId} is moving to its new owner`,
+			{ retryable: !stalled },
+		);
+	}
+	const { status, body } = await transport
+		.request(
+			authorizedRequest(
+				credential,
+				{
+					method: "DELETE",
+					url: `${VERCEL_API_BASE}/v9/projects/${encodeURIComponent(projectId)}?teamId=${encodeURIComponent(sponsorAccountId)}`,
+				},
+				options,
+			),
+		)
+		.catch((error) => {
+			if (
+				error instanceof VercelProviderError &&
+				error.code === "PROVIDER_OPERATION_AMBIGUOUS"
+			)
+				throw laterError(`the deletion of project ${projectId} is unknown`);
+			throw error;
+		});
 	if (status === 404 || status === 410) return "not-visible";
-	if (status === 409)
-		throw laterError(`vercel cannot delete project ${projectId} now`, status);
+	if (status === 409 || status >= 500)
+		throw laterError(`vercel did not confirm deleting project ${projectId}`, {
+			status,
+		});
 	if (status !== 204)
 		throw providerErrorForStatus(status, { method: "DELETE", operation, body });
-	if (await visibleProject(transport, credential, projectId, options))
-		throw laterError(`vercel still returns project ${projectId}`);
+	const remaining = await visibleProject(
+		transport,
+		credential,
+		projectId,
+		options,
+	).catch(() => {
+		throw laterError(
+			`vercel accepted deleting project ${projectId}, but reading it again failed`,
+		);
+	});
+	if (remaining) throw laterError(`vercel still returns project ${projectId}`);
 	return "removed";
 }
 

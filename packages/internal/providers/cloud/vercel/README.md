@@ -112,10 +112,12 @@ verification and rotation steps exist.
 Vercel does not document that it removes an unclaimed project, so the sponsor
 keeps paying for it. `removeSponsoredProject` deletes it by project id.
 
-It refuses until 15 minutes after the transfer code expired
-(`SPONSORED_PROJECT_REMOVAL_DELAY_MS`), because a transfer accepted at the last
-moment continues after Vercel's 202 answer. It then deletes only a project that
-the sponsor team owns and that is not being transferred.
+Pass the latest expiry of all transfer codes issued for the project. It refuses
+until an hour after that (`SPONSORED_PROJECT_REMOVAL_DELAY_MS`), because a
+transfer accepted at the last moment continues after Vercel's 202 answer. It
+then deletes only a project that the sponsor team owns and that is not being
+transferred. Vercel does not document how soon the sponsor's view shows an
+accepted transfer, so check that before you run this for customers.
 
 | Answer | Meaning |
 | --- | --- |
@@ -123,7 +125,9 @@ the sponsor team owns and that is not being transferred.
 | `claimed` | Another account owns it. Nothing was deleted. |
 | `not-visible` | This token cannot see it. It was deleted, a claim moved it, or the token has no access. Check in Vercel before you treat it as gone. |
 
-An error with `retryable: true` means try again later. The sponsoring token must
+An error with `retryable: true` means try again later. If it says that Vercel
+accepted the deletion, a later `not-visible` completes it. Any other error needs a
+person. The sponsoring token must
 also be allowed to read and delete the project. An associated database has its
 own provider and is not removed here. Contract tests cover these calls. They have
 not run against Vercel.
