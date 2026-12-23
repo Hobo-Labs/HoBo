@@ -58,6 +58,8 @@ export interface HoboAlchemyAuthProfile {
 	readonly expiresAtMs: number;
 	readonly allowCrossBoxReuse: boolean;
 	readonly authDbPath?: string;
+	readonly secondaryDbPath?: string;
+	readonly formerSecondaryDbPaths?: readonly string[];
 	readonly domainDbPath?: string;
 }
 
@@ -388,6 +390,15 @@ function parseAlchemyAuthProfile(
 		allowCrossBoxReuse,
 		...(isJsonString(raw.authDbPath) && raw.authDbPath.length > 0
 			? { authDbPath: raw.authDbPath }
+			: undefined),
+		...(isJsonString(raw.secondaryDbPath) && raw.secondaryDbPath.length > 0
+			? { secondaryDbPath: raw.secondaryDbPath }
+			: undefined),
+		...(Array.isArray(raw.formerSecondaryDbPaths)
+			? {
+					formerSecondaryDbPaths:
+						raw.formerSecondaryDbPaths.filter(isJsonString),
+				}
 			: undefined),
 		...(isJsonString(raw.domainDbPath) && raw.domainDbPath.length > 0
 			? { domainDbPath: raw.domainDbPath }

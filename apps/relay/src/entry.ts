@@ -22,6 +22,7 @@ import {
 	type RetryHandler,
 } from "@vercel/queue";
 import { ProjectionError } from "./bitwarden-runtime.js";
+import { STRANDED_SWEEP_HANDOFF_TIMEOUT_MS } from "./function-limits.js";
 import {
 	forwardQueueHandoff,
 	QueueHandoffError,
@@ -446,6 +447,9 @@ async function queueCallback(
 		origin: config.HOBO_CI_PUBLIC_URL,
 		secret: config.CRON_SECRET,
 		body: encodeRelayQueueMessage(parsed),
+		...(parsed.kind === "stranded-sweep"
+			? { timeoutMs: STRANDED_SWEEP_HANDOFF_TIMEOUT_MS }
+			: undefined),
 	});
 }
 

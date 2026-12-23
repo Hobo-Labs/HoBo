@@ -32,7 +32,6 @@ describe("CD runtime telemetry", () => {
 			});
 			await runCdDeploySubcommand(opened.value.host, ["camp", "list"], {});
 			await opened.value.close();
-			await new Promise((resolve) => setTimeout(resolve, 50));
 			expect(urls.filter((u) => u.includes("/v1/"))).toEqual([]);
 		} finally {
 			await rm(home, { recursive: true, force: true });
@@ -55,7 +54,11 @@ describe("CD runtime telemetry", () => {
 			expect(opened.value.config.telemetryEndpoint).toBe(
 				"http://collector.test:4318",
 			);
+			await runCdDeploySubcommand(opened.value.host, ["reconcile"], {
+				camp: "edge/prod",
+			});
 			await opened.value.close();
+			expect(urls).toContain("http://collector.test:4318/v1/metrics");
 		} finally {
 			await rm(home, { recursive: true, force: true });
 		}

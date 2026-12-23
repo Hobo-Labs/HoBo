@@ -1,4 +1,12 @@
 import {
+	GITHUB_HOSTED_RUNNER_GROUP,
+	headRepositoryId,
+	RECOVERY_LOOKBACK_SECONDS,
+	refusedForGood,
+	SIBLING_RUNS,
+	siblingVerdict,
+} from "#hobo/ci-core/stranded-sweep";
+import {
 	CAPTURE_TITLE,
 	githubHostedOnly,
 } from "../../.github/actions/ci-runner-preflight/runner-binding.mts";
@@ -13,14 +21,11 @@ import {
 export const asList = (value: JsonValue | undefined): readonly JsonValue[] =>
 	Array.isArray(value) ? value : [];
 
-export const RECOVERY_LOOKBACK_SECONDS = 24 * 60 * 60;
 export const HELD_RUNS_TITLE = "hobo-ci-held-runs";
 export const LONGEST_RUN_SECONDS = 3 * 60 * 60;
 export const MAX_FAILED_RUN_PAGES = 3;
 export const RUNS_PER_PAGE = 100;
 export const JOBS_PER_PAGE = 100;
-export const SIBLING_RUNS = 30;
-export const GITHUB_HOSTED_RUNNER_GROUP = "GitHub Actions";
 
 export const RESULT_GATES: ReadonlySet<string> = new Set([
 	"PR impact gate",
@@ -46,6 +51,7 @@ export type FailedRun = Readonly<{
 	path: string;
 	event: string;
 	branch: string;
+	headRepositoryId?: number | undefined;
 	attempt: number;
 	createdAtMs: number;
 	completedAtMs: number;
@@ -169,6 +175,7 @@ export function failedRuns(page: JsonValue | undefined): FailedRun[] {
 						path,
 						event,
 						branch: asText(run.head_branch) ?? "",
+						headRepositoryId: headRepositoryId(run),
 						attempt: asNumber(run.run_attempt) ?? 1,
 						createdAtMs,
 						completedAtMs,
@@ -223,14 +230,6 @@ export function stoppedByPreflight(annotations: JsonValue): boolean {
 	});
 }
 
-async function refusedForGood(response: Response): Promise<boolean> {
-	return (
-		response.status < 500 &&
-		response.status !== 429 &&
-		!/rate limit/iu.test(await response.text())
-	);
-}
-
 type Evidence = Readonly<{ runner: string; onlyCaptures: boolean }>;
 
 async function captureEvidence(
@@ -259,29 +258,6 @@ async function captureEvidence(
 	return { runner: first.runner, onlyCaptures };
 }
 
-export function siblingVerdict(
-	run: FailedRun,
-	siblingPage: JsonValue,
-): "free" | "left-for-newer-run" | "held-for-unfinished-run" {
-	const others = asList(asObject(siblingPage)?.workflow_runs).flatMap(
-		(entry) => {
-			const other = asObject(entry);
-			const id = asNumber(other?.id);
-			return other && id !== undefined && id !== run.id
-				? [{ id, event: other.event, finished: other.status === "completed" }]
-				: [];
-		},
-	);
-	if (
-		REPLACED_BY_A_NEWER_RUN.has(run.event) &&
-		others.some((other) => other.id > run.id && other.event === run.event)
-	)
-		return "left-for-newer-run";
-	return others.some((other) => !other.finished)
-		? "held-for-unfinished-run"
-		: "free";
-}
-
 async function listFailedRuns(
 	io: CaptureIo,
 	sinceMs: number,
@@ -306,16 +282,34 @@ async function listFailedRuns(
 	return [...found.values()];
 }
 
+export type SweepScope = Readonly<{
+	carried: readonly number[];
+	floorMs: number;
+	sinceMs: number;
+}>;
+
+export async function sweepScope(
+	get: CaptureIo["get"],
+	nowMs: number,
+	earlier: EarlierSweep | undefined,
+): Promise<SweepScope> {
+	const floorMs = nowMs - RECOVERY_LOOKBACK_SECONDS * 1000;
+	const carried = earlier
+		? await heldBy(earlier, get).catch(() => undefined)
+		: undefined;
+	return {
+		carried: carried ?? [],
+		floorMs,
+		sinceMs: earlier && carried ? Math.max(floorMs, earlier.sinceMs) : floorMs,
+	};
+}
+
 export async function recoverCapturedRuns(
 	io: CaptureIo,
-	earlier: EarlierSweep | undefined,
+	{ carried, floorMs, sinceMs }: SweepScope,
+	held: number[],
+	cancelled: number[],
 ): Promise<number> {
-	const floorMs = io.nowMs - RECOVERY_LOOKBACK_SECONDS * 1000;
-	const carried = earlier
-		? await heldBy(earlier, io.get).catch(() => undefined)
-		: undefined;
-	const sinceMs =
-		earlier && carried ? Math.max(floorMs, earlier.sinceMs) : floorMs;
 	const found = new Map(
 		(await listFailedRuns(io, sinceMs)).map((run) => [run.id, run]),
 	);
@@ -323,12 +317,18 @@ export async function recoverCapturedRuns(
 	let captured = 0;
 	let reruns = 0;
 	let failed = 0;
-	for (const id of carried ?? []) {
+	for (const id of carried) {
 		if (found.has(id)) continue;
 		try {
 			const run = await io.get(`/actions/runs/${id}`);
 			for (const held of failedRuns({ workflow_runs: [run] }))
 				found.set(id, held);
+			const view = asObject(run);
+			if (
+				view?.conclusion === "cancelled" &&
+				Date.parse(asText(view.updated_at) ?? "") >= floorMs
+			)
+				cancelled.push(id);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			if (!FINAL_READ_FAILURE.test(message)) failed += 1;
@@ -340,7 +340,6 @@ export async function recoverCapturedRuns(
 		sinceMs,
 		new Set(carried),
 	);
-	const held: number[] = [];
 	const settle = async (
 		run: FailedRun,
 		evidence: Evidence,
@@ -398,7 +397,6 @@ export async function recoverCapturedRuns(
 			io.report(run, runner, `errored-${message}`, waitedSeconds);
 		}
 	}
-	io.log(`::notice title=${HELD_RUNS_TITLE}::${JSON.stringify(held)}`);
 	io.log(
 		`reroute-stranded: ${candidates.length} failed run(s) since the last sweep, ${captured} failed by a captured job${io.dryRun ? " (dry run)" : ""}`,
 	);
