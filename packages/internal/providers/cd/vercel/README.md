@@ -149,6 +149,9 @@ Open `/v1/cd/dashboard?view=releases` with an authorized session. Select a
 version to compare requested exposure, observed revisions, health evidence
 and recovery choices for each target. Refresh a stale page before acting.
 
+`Promoted` means the revision passed its health policy but the host reports no
+current sample. `Healthy` also needs a current sample and audience evidence.
+
 **Stable revision** is the last one that served the whole target and passed. It
 matches **Proposed revision** after a promotion. A failed step shows the
 **Failure reason** and links **Previous healthy** to that release. A closed

@@ -129,7 +129,7 @@ const paths = {
 		);
 		return {
 			candidate,
-			badge: "Pending",
+			badge: "Promoted",
 			reasons: ["HEALTH_UNKNOWN"],
 			stable: candidate,
 		};

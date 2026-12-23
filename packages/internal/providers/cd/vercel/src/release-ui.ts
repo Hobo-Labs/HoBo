@@ -13,7 +13,7 @@ a:hover{color:var(--accent)}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem;margin:.9rem 0 0}
 dt,.history time{color:var(--quiet);font-size:.9rem}dd{margin:0}.release-state{font-weight:700;color:var(--waiting)}
 [data-state="Failed"],[data-state="Stale"]{color:var(--accent)}
-[data-state="Healthy"],[data-state="Recovered"]{color:var(--positive)}
+[data-state="Healthy"],[data-state="Promoted"],[data-state="Recovered"]{color:var(--positive)}
 .summary{padding:.7rem 0 1.1rem;border-bottom:1px solid var(--line)}
 .summary p,.stage p{margin:.5rem 0 0}
 .history{padding:0;list-style:none;border-left:2px solid var(--ink)}

@@ -264,6 +264,15 @@ function decision(
 	if (stopped) return ["Held", stopped];
 	if (observed && observed.revision !== target.revision)
 		return ["Held", "The current revision differs. Verify the destination."];
+	if (
+		!observed &&
+		target.rolloutStatus === "READY" &&
+		reasons.every((reason) => reason === "HEALTH_UNKNOWN")
+	)
+		return [
+			"Promoted",
+			"This revision passed its health policy. No current health sample.",
+		];
 	if (reasons.includes("HEALTH_UNKNOWN"))
 		return ["Pending", "No health sample for this revision yet."];
 	if (reasons.includes("SOURCE_PENDING"))
