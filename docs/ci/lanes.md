@@ -193,8 +193,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     Postgres suite in `@hobo/ci-gh-actions`, which pulls the catalog digest
     on the runner's own architecture, the runner-host realizer's read of a
     real Docker engine, the container conformance cases of
-    `@hobo/packs-postgres-oci`, and the `storage.litestream` pattern of
-    `@hobo/patterns` with a file replica and a NATS replica.
+    `@hobo/packs-postgres-oci`, the `storage.litestream` pattern of
+    `@hobo/patterns` with a file replica and a NATS replica, and the Service
+    resolver of `@hobo/cloud-kubernetes` against a k3s API server.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
   - `required-checks` is `PR impact gate`, the only check the `main`
