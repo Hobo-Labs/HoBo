@@ -165,6 +165,7 @@ export const evidenceArb: fc.Arbitrary<HealthEvidence> = fc.record({
 	timelyPickups: fc.integer({ min: 0, max: 6 }),
 	slowPickups: fc.integer({ min: 0, max: 6 }),
 	abandoned: fc.integer({ min: 0, max: 3 }),
+	disconnected: fc.integer({ min: 0, max: 3 }),
 	abandonedSinceLastPickup: fc.boolean(),
 	stuckWaiting: fc.integer({ min: 0, max: 3 }),
 	refusedSinceLastSustained: fc.integer({ min: 0, max: 3 }),
