@@ -317,9 +317,11 @@ promotion: promote again.
 
 `verify stop` ends a running verification as inconclusive, so a promotion that
 waits on it fails. Both commands need a `--reason`, which the journal records
-with the caller. A re-run is refused if this host cannot run one of the
-verification's suites, so an embedded host with its own `deliveryHooks` must
-issue re-runs that use them. See the
+with the caller. A re-run is refused with
+`verification-suite-unsupported` if this host cannot run one of the
+verification's suites. The built-in `hobo:yard-serving` suite needs the Camp's
+routes, so pass the same `--yard` file as the promotion. An embedded host with
+its own `deliveryHooks` must issue re-runs that use them. See the
 [verification runbook](../../docs/runbooks/cd/verification.md).
 
 ### Choosing and approving a release
@@ -443,7 +445,7 @@ hobo cd promote origin hobo-ci-relay --pipeline hobo-ci-relay --node preview
 hobo cd approve promo_example
 hobo cd reject promo_example --reason failed-smoke-check
 hobo cd verify show ver-3f9c1a7e5b2d40863f9c1a7e5b2d4086
-hobo cd verify rerun ver-3f9c1a7e5b2d40863f9c1a7e5b2d4086 --reason metrics-source-restored --idempotency-key verify-rerun-1
+hobo cd verify rerun ver-3f9c1a7e5b2d40863f9c1a7e5b2d4086 --reason metrics-source-restored --idempotency-key verify-rerun-1 --yard apps/relay/deploy/yard.ts
 hobo cd verify stop ver-3f9c1a7e5b2d40863f9c1a7e5b2d4086 --reason wrong-thresholds
 hobo cd metrics --window-ms 604800000 --camp hobo-ci-relay/hobo-ci-relay/production
 hobo cd agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/box --mode agent --ttl-ms 3600000 --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
