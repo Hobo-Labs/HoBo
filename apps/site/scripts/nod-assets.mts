@@ -19,6 +19,7 @@ import {
 	splitImage,
 } from "../src/lib/examples/browser/nod/image.ts";
 import { harnesses } from "../src/lib/examples/browser/nod/models.ts";
+import { retryDownload } from "./retry-download.mts";
 
 const revision = "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5";
 const pnpm = "pnpm@10.34.5";
@@ -47,9 +48,12 @@ mkdirSync(cache, { recursive: true });
 async function pinned(name: string, asset: { url: string; sha256: string }) {
 	const cached = join(cache, name);
 	if (!existsSync(cached)) {
-		const response = await fetch(asset.url);
-		if (!response.ok) throw new Error(`Could not download ${name}`);
-		const bytes = new Uint8Array(await response.arrayBuffer());
+		const bytes = await retryDownload(name, async () => {
+			const response = await fetch(asset.url);
+			if (!response.ok)
+				throw new Error(`The server answered ${response.status}`);
+			return new Uint8Array(await response.arrayBuffer());
+		});
 		if (sha256(bytes) !== asset.sha256)
 			throw new Error(`Could not verify ${name}`);
 		writeFileSync(cached, bytes);
@@ -205,17 +209,19 @@ async function buildApp(target: string) {
 	const work = mkdtempSync(join(tmpdir(), "hobo-nod-"));
 	try {
 		run("git", ["init", "-q"], work);
-		run(
-			"git",
-			[
-				"fetch",
-				"-q",
-				"--depth",
-				"1",
-				"https://github.com/n8n-io/nod.git",
-				revision,
-			],
-			work,
+		await retryDownload("the Nod source", () =>
+			run(
+				"git",
+				[
+					"fetch",
+					"-q",
+					"--depth",
+					"1",
+					"https://github.com/n8n-io/nod.git",
+					revision,
+				],
+				work,
+			),
 		);
 		run("git", ["checkout", "-q", "FETCH_HEAD"], work);
 		run(
