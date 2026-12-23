@@ -125,7 +125,19 @@ describe("composed hobo up/down drives the REAL @hobo/iac-pulumi adapter", () =>
 			}
 
 			const down = envelope(
-				(await cli.run(["down", "--json"], { cwd })).stdout,
+				(
+					await cli.run(
+						[
+							"down",
+							"--json",
+							"--recovery",
+							"sessions=waiver:fixture",
+							"--recovery",
+							"assets=waiver:fixture",
+						],
+						{ cwd },
+					)
+				).stdout,
 			);
 			expect(down.ok).toBe(true);
 			expect(down.status).toBe("destroyed");
