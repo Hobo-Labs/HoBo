@@ -74,7 +74,7 @@ export default defineConfig({
 		 */
 		isolate: true,
 		fileParallelism: true,
-		pool: "threads",
+		pool: "forks",
 		globalSetup: [
 			// The run's root of throwaway HOBO_HOMEs (test/setup/hobo-test-homes.ts).
 			fileURLToPath(
@@ -102,6 +102,9 @@ export default defineConfig({
 			fileURLToPath(
 				new URL("./test/setup/isolate-hobo-home.ts", import.meta.url),
 			),
+			fileURLToPath(
+				new URL("./test/setup/install-sqlite-provider.ts", import.meta.url),
+			),
 		],
 		testTimeout: 30_000,
 		hookTimeout: 30_000,
@@ -118,7 +121,10 @@ export default defineConfig({
 			// Live lanes: these fail by design when their binary or toolchain is
 			// absent, which is a deliberate "no silent skip" policy, not coverage.
 			"**/test/live-*.test.ts",
+			"packages/internal/providers/runtime/rivet/test/*live*.test.ts",
 			"**/*.integration.test.ts",
+			"**/test/real/**",
+			"**/*.deep.test.ts",
 			// Asserts that a bindle importing an *uninstalled* workspace package
 			// surfaces BindleImportError rather than a confusing "no bindle". Its
 			// premise is a module that cannot resolve, and this lane's alias map
@@ -227,7 +233,7 @@ export default defineConfig({
 				 * Packages under 50 statements are not gated: the percentages swing
 				 * too far on a single line to mean anything.
 				 */
-				"packages/{secrets/{1password,bitwarden,infisical,openbao,opensesame},identity/better-auth,data/drizzle,bindles/hono}/**":
+				"packages/internal/providers/{secrets/{1password,bitwarden,infisical,openbao,opensesame},identity/better-auth,data/drizzle,bindles/hono}/**":
 					{ statements: 87, branches: 85, functions: 84, lines: 89 },
 				"packages/internal/identity/auth-md/**": {
 					statements: 85,
@@ -312,12 +318,6 @@ export default defineConfig({
 					branches: 78,
 					functions: 87,
 					lines: 87,
-				},
-				"packages/{connectors,swe}/**": {
-					statements: 88,
-					branches: 80,
-					functions: 88,
-					lines: 88,
 				},
 				"packages/internal/testing/contract-harness/**": {
 					statements: 86,
