@@ -28,7 +28,30 @@ infrastructure inside the adapter.
   governed data-plane migrations (not adapter-private DDL).
   `buildBetterAuthRelationalSchemaIr` adds `organization`, `member`, and
   `invitation`, plus `session.activeOrganizationId`, when
-  `config.organizations.enabled` is set.
+  `config.organizations.enabled` is set. Columns, nullability and indexes
+  match what Better Auth 1.7 reads and writes. Foreign keys are a separate
+  list, because `SchemaIr` does not model them.
+- `sqlite-migration.ts` — the SQLite form of the same plan.
+  `readBetterAuthSqliteSchema` reads the columns and indexes the pack declares
+  from a live store as the `currentSchema` input. Tables, columns and indexes
+  the host added are left alone. It refuses a store whose declared part has a
+  missing cascading reference, a partial or expression index, or a nullable
+  primary key.
+  `planBetterAuthSqliteMigration` turns the relational plan into the
+  expand-only plan the gated migration executor runs, with a verify query and
+  recovery probe that report every missing column, unique key, index and
+  reference. It refuses any step SQLite can only make by rebuilding a table.
+  The migration id is a digest of `storeId` and the desired schema: planning
+  again after an interruption resumes the same migration. Give each database
+  its own `storeId`, and a new one when the database is recreated.
+- `postgres-migration.ts` — the PostgreSQL form, with the same rules:
+  `readBetterAuthPostgresSchema` and `planBetterAuthPostgresMigration`. It works
+  in the connection's current schema and adds references once every table
+  exists. The migration port must list every Better Auth table in
+  `schemaTables`, and every host table that references one, so that a snapshot
+  holds both ends of each reference. A snapshot is a full copy of those tables,
+  including password hashes and session tokens. Drop it with
+  `dropSchemaSnapshot(result.snapshot)` once the migration has completed.
 - `secrets.ts` — `wireBetterAuthSigningSecret`: camp `SecretsPort` resolution at
   bundle init; the caller supplies the selected camp's authority, and only an
   unfragmented `hobo-secret` locator for that authority is accepted. Other
@@ -42,7 +65,11 @@ infrastructure inside the adapter.
 
 - **No `better-auth` npm dependency** in this package or lockfile slice.
 - **No database provisioning, migration apply, or HTTP serving.** Relational
-  schema planning and bundle gating only.
+  schema planning and bundle gating only. The host runs the planned migration.
+- **SQL is rendered for SQLite and PostgreSQL only.** Steps other than adding a
+  table, an index or a nullable column are refused on both.
+- **The live PostgreSQL tests need `HOBO_TEST_POSTGRES_URL`** and are skipped
+  without it.
 
 ## Parse, don't validate
 
