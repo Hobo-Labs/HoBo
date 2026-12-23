@@ -21,6 +21,8 @@ type Container = Readonly<{
 	Image: string;
 }>;
 
+export { localInstallation } from "./installation.mts";
+
 const mebibyte = 1024 * 1024;
 const modelRecovery =
 	"Nod cannot reply until its local model recovers. Plan a retry of this revision.";
