@@ -11,6 +11,7 @@ import {
 	objectAt,
 	stringAt,
 } from "../builds/json.js";
+import { readJournal } from "../journal.js";
 import type { CdBase, CdContext, OtelMetricPoint, OtelSpan } from "../ports.js";
 import { CD_METRICS } from "./semconv.js";
 
@@ -304,7 +305,7 @@ export function createReleaseSignals(
 				: { tenant: d.tenant, after: cursor };
 		let changed = false;
 		const through = cursor === undefined ? await restore() : undefined;
-		for await (const { event, position } of d.store.readAll(scope)) {
+		for await (const { event, position } of readJournal(d.store, scope)) {
 			if (cursor !== undefined && position <= cursor) continue;
 			const replay = through !== undefined && position <= through;
 			const handled = observe(event, authorized && !replay);

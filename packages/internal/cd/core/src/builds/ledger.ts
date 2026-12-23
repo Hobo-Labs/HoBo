@@ -16,6 +16,7 @@ import {
 	VerificationVerdict,
 } from "../_generated/cd_pb.js";
 import { BUILD_SCHEMA, CD_DEFAULTS, CD_EVENTS, CD_STREAMS } from "../events.js";
+import { readJournal } from "../journal.js";
 import type {
 	ArtifactVerifier,
 	BuildLedger,
@@ -273,7 +274,8 @@ export function createBuildLedger(deps: BuildLedgerDeps): BuildLedger {
 			tenant: deps.tenant,
 			filter: { type: CD_EVENTS.BuildRecorded },
 		};
-		for await (const entry of deps.store.readAll(
+		for await (const entry of readJournal(
+			deps.store,
 			indexedTo === undefined ? options : { ...options, after: indexedTo },
 		)) {
 			indexedTo = entry.position;
@@ -290,7 +292,7 @@ export function createBuildLedger(deps: BuildLedgerDeps): BuildLedger {
 			[CD_EVENTS.PolicyBindingChanged, "#rail"],
 		];
 		for (const [type, suffix] of histories) {
-			for await (const entry of deps.store.readAll({
+			for await (const entry of readJournal(deps.store, {
 				tenant: deps.tenant,
 				filter: { type },
 			})) {
@@ -318,7 +320,7 @@ export function createBuildLedger(deps: BuildLedgerDeps): BuildLedger {
 
 	async function inFlightPromotions(): Promise<readonly RetentionPin[]> {
 		const requested = new Map<string, string>();
-		for await (const entry of deps.store.readAll({
+		for await (const entry of readJournal(deps.store, {
 			tenant: deps.tenant,
 			filter: { type: CD_EVENTS.EnvPromoteRequested },
 		})) {
@@ -330,7 +332,7 @@ export function createBuildLedger(deps: BuildLedgerDeps): BuildLedger {
 			if (buildId !== "") requested.set(entry.event.streamId, buildId);
 		}
 		for (const type of TERMINAL_PROMOTION_EVENTS) {
-			for await (const entry of deps.store.readAll({
+			for await (const entry of readJournal(deps.store, {
 				tenant: deps.tenant,
 				filter: { type },
 			})) {
