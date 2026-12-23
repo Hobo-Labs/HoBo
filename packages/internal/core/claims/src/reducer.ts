@@ -524,7 +524,13 @@ export function reduce(
 		case "ObserveClaimItem": {
 			const bundle = requireBundle(state);
 			const updated = replaceItem(bundle, command.itemId, (item) => {
-				if (FINISHED_ITEM_STATUSES.has(item.status)) return item;
+				if (item.status === "expired" && command.observedStatus === "claimed")
+					return { ...item, providerReportedClaim: true };
+				if (
+					item.status !== "expired" &&
+					FINISHED_ITEM_STATUSES.has(item.status)
+				)
+					return item;
 				if (command.observedStatus === "expired") {
 					const { providerReportedClaim: _withdrawn, ...rest } = item;
 					return { ...rest, status: "expired" satisfies ClaimItemStatus };

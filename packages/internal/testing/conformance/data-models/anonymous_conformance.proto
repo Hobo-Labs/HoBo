@@ -83,6 +83,10 @@ message EvidenceProvenanceRecord {
 
 // The subset of hobo.trust-evidence/v1 an artifact carries. @hobo/trust owns
 // the canonical record; this mirrors it for the wire form of the artifact.
+message DeclaredRealizationsRecord {
+  repeated string kinds = 1;
+}
+
 message TrustEvidenceSummaryRecord {
   string schema_version = 1;
   string provider_id = 2;
@@ -96,6 +100,8 @@ message TrustEvidenceSummaryRecord {
   uint32 claim_action_count = 10;
   string evidence_digest = 11;
   string signature = 12;
+  DeclaredRealizationsRecord realizations = 13;
+  optional bool sponsor_backed = 14;
 }
 
 message AnonymousTrustEvidenceArtifactRecord {
