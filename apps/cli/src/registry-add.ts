@@ -16,9 +16,13 @@ import {
 	resolveAuthFlows,
 	toPricingCatalog,
 } from "@hobo/manifest-provider";
-import type { JsonValue, PrincipalRef } from "@hobo-labs/core";
+import {
+	type JsonValue,
+	type PrincipalRef,
+	parseProviderTerms,
+} from "@hobo-labs/core";
 
-import { REGISTRY_STREAM } from "./add-command.js";
+import { REGISTRY_STREAM, vendorTermsNotice } from "./add-command.js";
 import { isJsonObject, isJsonString } from "./json.js";
 import {
 	catalogRegisteredFact,
@@ -141,10 +145,14 @@ export async function runRegistryAdd(
 
 	const ports = provider.capabilities.map((capability) => capability.port);
 	const billing = toPricingCatalog(parsed.manifest);
+	const terms = parseProviderTerms(
+		provider.capabilityManifest().capabilities.terms,
+	);
 	const data = {
 		command: "registry add",
 		file,
 		provider: provider.id,
+		...(terms === undefined ? undefined : { terms: { ...terms } }),
 		ports,
 		regions: [...provider.regions],
 		authFlows: resolveAuthFlows(parsed.manifest).map((flow) => flow.type),
@@ -233,6 +241,7 @@ export async function runRegistryAdd(
 				data: { ...data, approved: true, pricingCatalog, registration },
 			};
 		}
+		if (terms) emitProgress(vendorTermsNotice(terms));
 		await runtime.store.append(REGISTRY_STREAM, refreshFacts, append);
 		await runtime.registry.refresh?.();
 		const what = [
@@ -254,6 +263,7 @@ export async function runRegistryAdd(
 		};
 	}
 
+	if (terms) emitProgress(vendorTermsNotice(terms));
 	if (installed) {
 		await runtime.store.append(
 			REGISTRY_STREAM,
