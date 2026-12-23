@@ -65,6 +65,7 @@ interface PulumiDriftReport {
 }
 export interface PulumiAutomationAdapter {
 	readonly id: string;
+	assertDeployable?(program: IacProgramDocument): void;
 	preview(program: IacProgramDocument): Promise<PulumiPreviewDiff>;
 	apply(program: IacProgramDocument): Promise<PulumiApplyOutputs>;
 	destroy(program: IacProgramDocument): Promise<JsonValue>;
@@ -121,14 +122,30 @@ export function createPulumiBackedIacProvider(
 		);
 	const providersById: ReadonlyMap<string, CloudProvider> = providers.entries;
 
-	async function realizeFor(
+	async function plannedFor(
 		program: IacProgram,
-	): Promise<IacProgramDocument | undefined> {
+	): Promise<DeploymentPlan | undefined> {
 		const events = await collectStream(
 			store,
 			`deployment:${program.deploymentId}`,
 		);
-		const plan = planFromStream(events);
+		return planFromStream(events);
+	}
+
+	async function assertPlanDeployable(program: IacProgram): Promise<void> {
+		if (!adapter?.assertDeployable) return;
+		const plan = await plannedFor(program);
+		for (const resource of plan?.resources ?? []) {
+			const provider = providersById.get(resource.provider);
+			if (provider)
+				adapter.assertDeployable(realize(program, resource, provider));
+		}
+	}
+
+	async function realizeFor(
+		program: IacProgram,
+	): Promise<IacProgramDocument | undefined> {
+		const plan = await plannedFor(program);
 		const resource = plan?.resources.find((r) => r.name === program.resourceId);
 		if (!resource) {
 			return undefined;
@@ -141,6 +158,14 @@ export function createPulumiBackedIacProvider(
 				`pulumi-iac-provider: no realize()-capable provider for ${program.provider}`,
 			);
 		}
+		return realize(program, resource, provider);
+	}
+
+	function realize(
+		program: IacProgram,
+		resource: DeploymentPlan["resources"][number],
+		provider: CloudProvider,
+	): IacProgramDocument {
 		const { realizationParameters, ...planned } = resource;
 		const resourcePlan: ResourcePlan = {
 			...planned,
@@ -160,6 +185,7 @@ export function createPulumiBackedIacProvider(
 	return {
 		id: `pulumi-backed:${adapter.id}`,
 		async preview(program: IacProgram): Promise<IacDiff> {
+			if (program.action !== "destroy") await assertPlanDeployable(program);
 			const iac = await realizeFor(program);
 			if (iac === undefined) {
 				return {
@@ -174,6 +200,7 @@ export function createPulumiBackedIacProvider(
 			};
 		},
 		async apply(program: IacProgram): Promise<IacOutputs> {
+			await assertPlanDeployable(program);
 			const iac = await realizeFor(program);
 			if (iac === undefined) {
 				throw new Error(

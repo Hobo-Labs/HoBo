@@ -1597,6 +1597,11 @@ durable `deployment.Planned` fact**, never fabricated: the plan node's
 `productId` keys the resolver lookup (ADR-0157) and its `realizationParameters`
 become `ResolveRequest.desired`.
 
+The Pulumi bridge hands the engine one resource at a time. Before the first one
+is previewed or applied it checks every resource in the app's plan, so a Worker
+the engine will not deploy stops the app before its stores are created. A
+teardown skips that check.
+
 ### Selection precedence (`selectIacProvider`)
 
 1. an explicit Pulumi `adapter` override, or `HOBO_PULUMI_LIVE=1` → the Pulumi

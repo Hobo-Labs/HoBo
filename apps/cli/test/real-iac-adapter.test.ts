@@ -96,6 +96,62 @@ async function withProject(
 	}
 }
 
+describe("an app with a resource the engine will not deploy", () => {
+	function refusing(name: string): SpyAdapter {
+		return {
+			...spyOnRealAdapter(),
+			assertDeployable(program) {
+				if (program.resources.some((resource) => resource.name === name))
+					throw new Error(`Worker '${name}' has no code to deploy`);
+			},
+		};
+	}
+
+	it("is refused before any other resource is previewed or applied", async () => {
+		for (const name of ["service", "sessions", "assets"]) {
+			await withProject(async (cwd) => {
+				const adapter = refusing(name);
+				const runtime = createDefaultYardRuntime({ iacAdapter: adapter });
+				openStores.push(runtime.store as RuntimeLocalEventStore);
+				const cli = createComposedHoboCli({ yardRuntime: runtime });
+
+				const up = await cli.run(["up", "--json"], { cwd });
+				expect(envelope(up.stdout).ok).toBe(false);
+				expect(`${up.stdout}${up.stderr}`).toContain(
+					`Worker '${name}' has no code to deploy`,
+				);
+				expect(adapter.previewed).toEqual([]);
+				expect(adapter.applied).toEqual([]);
+			});
+		}
+	});
+
+	it("can still be destroyed", async () => {
+		await withProject(async (cwd) => {
+			let refuse = false;
+			const spy = spyOnRealAdapter();
+			const adapter: SpyAdapter = {
+				...spy,
+				assertDeployable() {
+					if (refuse) throw new Error("not deployable");
+				},
+			};
+			const runtime = createDefaultYardRuntime({ iacAdapter: adapter });
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const cli = createComposedHoboCli({ yardRuntime: runtime });
+			expect(
+				envelope((await cli.run(["up", "--json"], { cwd })).stdout).ok,
+			).toBe(true);
+			refuse = true;
+			const down = envelope(
+				(await cli.run(["down", "--json"], { cwd })).stdout,
+			);
+			expect(down.status).toBe("destroyed");
+			expect(spy.destroyed).toHaveLength(3);
+		});
+	});
+});
+
 describe("composed hobo up/down drives the REAL @hobo/iac-pulumi adapter", () => {
 	it("up realizes each resource and applies it through the real adapter, reaching deployment.Deployed", async () => {
 		await withProject(async (cwd) => {
