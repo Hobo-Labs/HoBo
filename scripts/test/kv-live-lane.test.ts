@@ -51,3 +51,38 @@ test("fails before any suite when the server cannot run", () => {
 	assert.notEqual(status, 0);
 	assert.deepEqual(calls, ["create", "cp", "rm"]);
 });
+
+function reachesLane(file: string): boolean {
+	const scope = readFileSync("scripts/ci/lanes/kv-live.scope.sh", "utf8");
+	const entries = scope.match(/^ {4}\S+(?= \\$|\)"$)/gmu) ?? [];
+	const { stdout } = spawnSync(
+		process.execPath,
+		[
+			"--experimental-strip-types",
+			"--no-warnings",
+			"scripts/ci/job-scope.mts",
+			"--base=HEAD",
+			"--product-only",
+			...entries.map((entry) => entry.trim()),
+		],
+		{ encoding: "utf8", input: `${file}\n` },
+	);
+	return stdout.split("\n").includes("run=true");
+}
+
+test("runs for changes the live suites depend on and skips the rest", () => {
+	for (const file of [
+		"packages/internal/data/kv/src/ephemeral-state.ts",
+		"packages/internal/data/kv/contracts/pacts/ephemeral-state-executor.pact.json",
+		"packages/internal/data/core/src/index.ts",
+		"packages/internal/providers/data/upstash/src/rest-executor.ts",
+		"scripts/ci/lanes/kv-live.sh",
+		"scripts/ci/lanes/kv-live.json",
+	])
+		assert.equal(reachesLane(file), true, file);
+	assert.equal(
+		reachesLane("packages/internal/providers/data/convex/src/index.ts"),
+		false,
+	);
+	assert.equal(reachesLane("docs/ci/lanes.md"), false);
+});

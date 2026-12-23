@@ -918,7 +918,8 @@ Run it with `node scripts/ci/dependency-advisories.mts --base=origin/main`.
 
 ## Live Valkey
 
-The `kv-live` lane runs on pull requests that change `@hobo/data-kv` or `@hobo/data-upstash`. It copies
+The `kv-live` lane runs on pull requests that change `@hobo/data-kv`, `@hobo/data-upstash` or code their live
+suites import. It copies
 `valkey-server` out of a digest-pinned image and runs both packages' Redis-protocol suites against it. The
 workspace shards skip those suites, because their runners have no server.
 

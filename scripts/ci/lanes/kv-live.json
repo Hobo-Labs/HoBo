@@ -3,12 +3,6 @@
   "name": "Live Valkey over RESP",
   "from": "scripts/ci/lanes/kv-live.sh",
   "events": ["pull_request"],
-  "paths": [
-    "packages/internal/data/kv/**",
-    "packages/internal/providers/data/upstash/**",
-    "scripts/ci/lanes/kv-live.sh",
-    "scripts/ci/lanes/kv-live.json"
-  ],
   "turbo": true,
   "seconds": 40,
   "needs": {
