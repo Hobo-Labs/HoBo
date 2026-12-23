@@ -1599,8 +1599,9 @@ become `ResolveRequest.desired`.
 
 The Pulumi bridge hands the engine one resource at a time. Before the first one
 is previewed or applied it checks every resource in the app's plan, so a Worker
-the engine will not deploy stops the app before its stores are created. A
-teardown skips that check.
+the engine will not deploy stops the app before its stores are created. `hobo up`
+runs the same check before it starts and names that resource with
+`HOBO_RESOURCE_NOT_DEPLOYABLE`. A teardown skips the check.
 
 ### Selection precedence (`selectIacProvider`)
 

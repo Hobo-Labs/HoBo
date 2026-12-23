@@ -103,6 +103,26 @@ function toIacOutputs(result: PulumiApplyOutputs): IacOutputs {
 	return outputs;
 }
 
+export function realizePlannedResource(
+	deploymentId: string,
+	resource: DeploymentPlan["resources"][number],
+	provider: CloudProvider,
+): IacProgramDocument {
+	const { realizationParameters, ...planned } = resource;
+	const resourcePlan: ResourcePlan = {
+		...planned,
+		deploymentId,
+		...(realizationParameters !== undefined
+			? {
+					realizationParameters: parseJsonObject(
+						JSON.stringify(realizationParameters),
+					),
+				}
+			: undefined),
+	};
+	return provider.realize(resourcePlan).iac;
+}
+
 export function createPulumiBackedIacProvider(
 	options: PulumiBackedIacProviderOptions,
 ): IacProvider {
@@ -138,7 +158,9 @@ export function createPulumiBackedIacProvider(
 		for (const resource of plan?.resources ?? []) {
 			const provider = providersById.get(resource.provider);
 			if (provider)
-				adapter.assertDeployable(realize(program, resource, provider));
+				adapter.assertDeployable(
+					realizePlannedResource(program.deploymentId, resource, provider),
+				);
 		}
 	}
 
@@ -158,28 +180,7 @@ export function createPulumiBackedIacProvider(
 				`pulumi-iac-provider: no realize()-capable provider for ${program.provider}`,
 			);
 		}
-		return realize(program, resource, provider);
-	}
-
-	function realize(
-		program: IacProgram,
-		resource: DeploymentPlan["resources"][number],
-		provider: CloudProvider,
-	): IacProgramDocument {
-		const { realizationParameters, ...planned } = resource;
-		const resourcePlan: ResourcePlan = {
-			...planned,
-			deploymentId: program.deploymentId,
-			...(realizationParameters !== undefined
-				? {
-						realizationParameters: parseJsonObject(
-							JSON.stringify(realizationParameters),
-						),
-					}
-				: undefined),
-		};
-		const { iac } = provider.realize(resourcePlan);
-		return iac;
+		return realizePlannedResource(program.deploymentId, resource, provider);
 	}
 
 	return {

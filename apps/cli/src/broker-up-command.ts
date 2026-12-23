@@ -82,6 +82,7 @@ import {
 } from "./static-site.js";
 import { staticSiteBindle, staticSiteName } from "./static-site-bindle.js";
 import { importTypeScriptModule } from "./typescript-module-import.js";
+import { undeployableResourceRefusal } from "./undeployable-resource.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
 const systemAssignedPort = async () => 0;
@@ -323,6 +324,14 @@ export function createBrokerAwareUpCommand(
 				if (target.kind === "local") {
 					// Event-sourced Yard lane when runtime is wired (claim/inspect).
 					if (yardUp && !site) {
+						if (deps.runtime && !budgetRequiredNow()) {
+							const refused = await undeployableResourceRefusal(
+								deps.runtime,
+								projectDir,
+								{ env, region: flags.region },
+							);
+							if (refused) return refused;
+						}
 						const yardResult = await yardUp.run(input);
 						// Only fall through when the Yard path is a pure stub (no manifest).
 						if (yardResult.code !== "HOBO_CLI_STUB") {
