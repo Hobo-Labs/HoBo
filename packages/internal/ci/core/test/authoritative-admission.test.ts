@@ -214,6 +214,46 @@ describe("authoritative durable CI admission", () => {
 		expect(s.settle(lease.id, 1, 20, LATER)).toBeUndefined();
 		expect(s.reserve(account, job(2), LATER)).toBeUndefined();
 	});
+	it("settles at the rate reserved across a scheduled change", async () => {
+		const { config, account, offer } = await configuration();
+		offer.freeMinutes = 0.5;
+		offer.commercialTerms = {
+			rates: [
+				{
+					effectiveFrom: "2026-10-27T00:00:00Z",
+					priceMicrosPerMinute: 100,
+				},
+				{
+					effectiveFrom: LATER,
+					priceMicrosPerMinute: 100,
+					discountBps: 1250,
+					platformFeeBps: 3000,
+					platformFeeMicrosPerMinute: 2,
+				},
+			],
+			externalUsage: {
+				freeMinutes: 0.25,
+				periodStart: "2026-10-27T00:00:00Z",
+				periodEnd: "2026-10-27T13:00:00Z",
+			},
+		};
+		const s = store();
+		s.configure(config, 0, NOW);
+		const lease = s.reserve(account, job(), NOW);
+		if (!lease) throw new Error("missing lease");
+		expect(lease).toMatchObject({
+			priceMicrosPerMinute: 116,
+			reservedFreeMinutes: 0.25,
+			reservedPaidMicros: 203,
+			freeValidUntil: "2026-10-27T13:00:00Z",
+		});
+		expect(
+			s.settle(lease.id, 1, lease.reservedMinutes, "2026-10-27T12:02:00Z"),
+		).toMatchObject({
+			priceMicrosPerMinute: lease.priceMicrosPerMinute,
+			paidMicros: lease.reservedPaidMicros,
+		});
+	});
 	it("expires only untouched queued demand, persists tombstones and never releases uncertain holds", async () => {
 		const { config, account } = await configuration();
 		const s = store();
