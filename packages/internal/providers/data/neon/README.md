@@ -1,7 +1,32 @@
 # @hobo/data-neon
 
-Neon PostgreSQL as HoBo products: an anonymous claimable database and an
-account-owned project. Both expose the `data.postgres/v1` capability.
+Neon PostgreSQL as HoBo products: an account-owned project and an anonymous
+claimable database. Both expose the `data.postgres/v1` capability. New claimable
+databases are refused because Neon is retiring the service behind them.
+
+## Neon is retiring neon.new
+
+<https://neon.new/> says "We are sunsetting neon.new in favor of Claimable
+Neon." The page gives no end date. `neon.claimable-postgres/v1` therefore creates
+no new databases:
+
+- `createNeonClaimableDatabaseDriver().provision()` and the
+  `createNeonClaimableResolver()` reconcile throw `PRODUCT_RETIRING` before any
+  request, journal claim or custody write. The message says "Neon is retiring
+  neon.new" and names `neon.managed-postgres/v1` as the alternative.
+- `NEON_CLAIMABLE_POSTGRES_CANDIDATE` has no registered driver, so selection
+  rejects it with `NO_REGISTERED_DRIVER`.
+- Databases created earlier keep working. `provision()` adopts a database the
+  idempotency store recorded, and `observe()`, `verifyOwnership()`,
+  `verifyClaim()`, `attestRotation()`, the resolver's `read`, and the `pg_dump`
+  export are unchanged.
+- The refusal also covers a create whose outcome was never recorded. Its journal
+  entry stays as it was, so check it before you treat the database as absent.
+
+Claimable Neon is a different API with a separate host, identity tokens and
+claim flow ([reference](https://neon.com/docs/reference/claimable-neon)). This
+package does not support it. The low-level `createNeonClient().createDatabase()`
+call is not blocked: `hobo cd up` still uses it for its journal databases.
 
 ## Account-owned projects
 
@@ -66,7 +91,7 @@ alone does not provide high availability.
 | Product / definition id | `neon.claimable-postgres/v1` |
 | Capability profile | `data.postgres/v1` (**native**) — therefore `data.relational/v1` by refinement |
 | Runtime models | `wasm`, `oci`, `vm_iaas`, `paas`, `serverless_faas` |
-| Bootstrap | public anonymous, claimable — unauthenticated `POST`, no account, no card |
+| Bootstrap | public anonymous, claimable. New databases are refused with `PRODUCT_RETIRING` |
 | Claim boundary | **resource** (one database / Neon project), never the account |
 | Claim atomicity | `single-resource` |
 | Binding profiles produced | `binding.postgresql/v1`, `binding.neon-serverless/v1` |
@@ -251,7 +276,8 @@ outstanding would be a false read model, so the projection cannot get there.
 
 `NeonProviderError.code` is one of `PROVIDER_RATE_LIMITED`,
 `PROVIDER_AUTH_FAILED`, `PROVIDER_CONTRACT_CHANGED`,
-`PROVIDER_OPERATION_AMBIGUOUS`, `PROVISIONING_CONFLICT`, `LEASE_EXPIRED`,
+`PROVIDER_OPERATION_AMBIGUOUS`, `PROVISIONING_CONFLICT`, `PRODUCT_RETIRING`,
+`LEASE_EXPIRED`,
 `CLAIM_EXPIRED`, `CLAIM_NOT_VERIFIED`, `BINDING_ROTATION_REQUIRED`,
 `MIGRATION_FAILED`, `SECRET_CUSTODY_UNAVAILABLE`. Messages are redacted at
 construction.
@@ -275,14 +301,15 @@ const client = createNeonClient({
 
 const driver = createNeonClaimableDatabaseDriver({ client, custody, clock: () => Date.now() });
 
-const record = await driver.provision({
-  ref: "my-app",
-  idempotencyKey: "hobo:resource:main-db:0001",
+const record = await driver.observe({
+  databaseId,
   resourceRef: "hobo://yard/demo/data/main",
 });
 
 console.log(await toProvisionReceipt(record, publicSerialization));
 ```
+
+`databaseId` is the private id of a database created earlier.
 
 The host supplies `publicSerialization = { custody, deriveOperationKey, scope }`.
 Create `deriveOperationKey` with `createClaimableOperationKeyDeriver` from
@@ -304,7 +331,7 @@ The claimable-database tests answer every `neon.new` request from
 `contracts/provider-neon-boundary.pact.json` through `@hobo/testing-core`
 `pactBackedTransport` (`neonApi` in `test/harness.ts`). A `PactLifecycle`
 picks which recorded interaction answers a read (unclaimed, claiming,
-claimed) or a create (created, ambiguous 500). Timeouts, dropped connections,
+claimed) or a client create (created, ambiguous 500). Timeouts, dropped connections,
 429s and 5xx reads come from `chaosTransport` faults over the same pact, and
 each test fails if a request matched no interaction or broke its recorded
 path, headers or body. Only hostile bodies (a foreign database id, a moved
@@ -363,8 +390,7 @@ shared resolver protocol. Supply a durable CAS resource repository and mutation
 journal, tenant/account/deployment-incarnation scope, clock, and secret custody.
 The provider idempotency key derives from that entire scope and the logical
 resource; a reused author key cannot adopt another deployment's database.
-Creation is attempted once. A lost response keeps the attempt uncertain and
-cannot trigger a second anonymous allocation. Reads use the actual provider GET
+A reconcile without a repository record throws `PRODUCT_RETIRING`. Reads use the actual provider GET
 and pin the original physical id and endpoint. Claim URLs and serialized
 capability bindings enter custody; persisted outcomes contain locators only.
 The anonymous surface has no verified delete operation. Its native expiry is

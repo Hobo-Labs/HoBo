@@ -143,6 +143,18 @@ describe("activityFeed", () => {
 		expect(entry?.why).toBe("Asked; no answer is recorded yet.");
 	});
 
+	it("narrows to one run and one of its attempts", () => {
+		const events = [
+			event({ atMs: 1_000, jobId: "j1", runId: 1 }),
+			event({ atMs: 2_000, jobId: "j2", runId: 2 }),
+		];
+		const jobIds = (filter: Parameters<typeof activityFeed>[1]) =>
+			activityFeed(events, filter).entries.map((entry) => entry.jobId);
+		expect(jobIds({ runId: 2 })).toEqual(["j2"]);
+		expect(jobIds({ runId: 2, runAttempt: 1 })).toEqual(["j2"]);
+		expect(jobIds({ runId: 2, runAttempt: 2 })).toEqual([]);
+	});
+
 	it("says why nothing took a job", () => {
 		const [entry] = activityFeed([
 			event({ atMs: 1_000, jobId: "j1", outcome: "none" }),

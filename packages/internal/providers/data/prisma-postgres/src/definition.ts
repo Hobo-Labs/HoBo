@@ -15,10 +15,11 @@
  * createPrismaClaimablePostgresCandidate({ creatorAuthorityAfterClaim: "rotatable" })
  * ```
  */
-import type {
-	CreatorAuthorityAfterClaim,
-	ProfileImplementation,
-	SelectionCandidate,
+import {
+	type CreatorAuthorityAfterClaim,
+	type ProfileImplementation,
+	providerEvidenceExpiresAtMs,
+	type SelectionCandidate,
 } from "@hobo/manifest-profiles";
 
 import { PINNED_CREATE_DB_VERSION } from "./cli.js";
@@ -29,8 +30,6 @@ import {
 } from "./driver.js";
 
 export const PRISMA_EVIDENCE_CHECKED_AT = "2026-08-08";
-
-const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 
 export const PRISMA_CONFORMANCE_REF =
 	"hobo.conformance/data.postgres/v1#prisma.claimable-postgres@2026-08-08";
@@ -102,7 +101,7 @@ export function createPrismaClaimablePostgresCandidate(
 		providerClass: "verified-emerging",
 		evidenceExpiresAtMs:
 			overrides.evidenceExpiresAtMs ??
-			Date.parse(PRISMA_EVIDENCE_CHECKED_AT) + NINETY_DAYS_MS,
+			providerEvidenceExpiresAtMs(PRISMA_EVIDENCE_CHECKED_AT),
 		evidenceSignatureValid: overrides.evidenceSignatureValid ?? true,
 		creatorAuthorityAfterClaim:
 			overrides.creatorAuthorityAfterClaim ?? "unknown",
