@@ -452,6 +452,9 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   `Capability.satisfies`; region/colocation; min-cost objective ranking with a
   stable tiebreak. Unsatisfiable resources emit `deployment.PlanRejected` with a
   machine-readable remediation.
+- `parseProfileDefinition` refuses a definition whose `inapplicableChecks` its own
+  facts contradict, or that names a check no product may excuse. The list then
+  reaches the trust gate through `toSelectionCandidate`.
 
 ### Records: parse, don't validate
 

@@ -384,6 +384,13 @@ describe("Trails durable data handover", () => {
 					upsertMutation("", encodeRecordKey(schema, record), record),
 				],
 			});
+			await target.close();
+			await expect(executeDataHandover(input())).rejects.toThrow();
+			expect((await journal.load(initial.migrationId)).at(-1)?.type).toBe(
+				"migration.Failed",
+			);
+			expect((await inspectDataHandover(input())).status).toBe("running");
+			target = createSqliteEngine({ path: targetPath, clock: () => NOW });
 			const first = await executeDataHandover({
 				...input(),
 				pauseAfter: "verify",

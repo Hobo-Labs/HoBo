@@ -12,6 +12,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./actor-process": {
+			"types": "./dist/actor-process.d.ts",
+			"default": "./dist/actor-process.js"
+		},
 		"./cloud": {
 			"types": "./dist/cloud/index.d.ts",
 			"default": "./dist/cloud/index.js"

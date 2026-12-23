@@ -11,7 +11,12 @@ import pact from "../contracts/pacts/training_engine_optimize.pact.json" with {
 };
 
 import { createAxTrainingEngine } from "../src/index.js";
-import { mockModel, optimizeRequest, trajectory } from "./helpers.js";
+import {
+	mockModel,
+	optimizeRequest,
+	trajectory,
+	tunableModel,
+} from "./helpers.js";
 
 const TRAJECTORIES = [
 	trajectory("t1", "cannot reset password", "access", 0.95),
@@ -81,6 +86,51 @@ test("optimize is deterministic for the same request (stable provenance)", async
 		JSON.parse(JSON.stringify(second.provenance)),
 	);
 	assert.equal(first.id, second.id);
+});
+
+test("the artifact carries the text the optimizer tuned", async () => {
+	const tuned = "Name the queue that owns the ticket.";
+	const candidate = await createAxTrainingEngine({
+		ai: tunableModel(tuned),
+		maxMetricCalls: 200,
+	}).optimize(
+		parseOptimizeRequest(
+			optimizeRequest([
+				trajectory("t1", "cannot reset password", "access", 0.95),
+				trajectory("t2", "site is down", "outage", 0.97),
+				trajectory("t3", "password expired", "access", 0.95),
+				trajectory("t4", "api is down", "outage", 0.97),
+			]),
+		),
+	);
+	assert.equal(candidate.body.case, "artifact");
+	if (candidate.body.case !== "artifact") return;
+	const { instructions } = parseTrainingArtifactProgram(
+		candidate.body.value.programJson,
+	);
+	expect(instructions).toContain(tuned);
+});
+
+test("an untuned program keeps the rubric objective verbatim", async () => {
+	const request = optimizeRequest([
+		trajectory("t1", "cannot reset password", "access", 0.95),
+		trajectory("t2", "password expired", "access", 0.95),
+	]);
+	const objective = 'extract \\d+ digits from "quoted" text';
+	const { body } = await createAxTrainingEngine({
+		ai: mockModel("access"),
+		maxMetricCalls: 8,
+	}).optimize(
+		parseOptimizeRequest({
+			...request,
+			rubric: { ...request.rubric, objective },
+		}),
+	);
+	assert.equal(body.case, "artifact");
+	if (body.case !== "artifact") return;
+	const program = parseTrainingArtifactProgram(body.value.programJson);
+	assert.notEqual(program.enginePayloadJson, "");
+	assert.equal(program.instructions, objective);
 });
 
 test("optimize parses its boundary and rejects malformed requests", async () => {

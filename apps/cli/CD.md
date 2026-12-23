@@ -159,8 +159,13 @@ the conductor, in `serve cd` and in `cd reconcile`. Its label
   commit as the resource's `outputsHash`.
 - **Not converging**: a rollout that sees no convergence within its progress
   deadline (30 minutes by default) fails, and HoBo publishes the previous Set
-  again if there was one. A BLOCKED Camp, for example one whose token the Git host or
-  engine refuses, fails at once.
+  again if there was one. A Camp that is BLOCKED before it first converges, for
+  example because the Git host refuses its token, fails at once. When Argo CD or
+  Flux refuses the token or does not answer, the Camp keeps waiting with
+  `gitops-engine-unobservable`.
+- **After CONVERGED** the promotion stays `ROLLING_OUT` while HoBo watches the
+  Camp, for 10 minutes by default. If the Camp is not CONVERGED at the end, the
+  promotion fails and HoBo publishes the previous Set again.
 - HoBo commits an engine document and a ConfigMap with the Set. The workloads
   that read the ConfigMap are yours.
 - **Departing removes nothing.** The Camp's files stay in Git, its Argo CD
@@ -183,9 +188,11 @@ otherwise create the files or the Application again.
 3. In the Git repository, delete the directory that holds
    `argo-cd.application.json`. It is the printed `path` without `/manifests`.
    Commit and push.
-4. Delete the Application if it is still there, then the ConfigMap if it is
+4. Delete the Application if step 2 still lists it, then the ConfigMap if it is
    still there. A root application that prunes deletes the first and leaves the
-   second. `hobo-system` is the default `destinationNamespace`:
+   second. Use an Argo CD account that can delete applications, not HoBo's.
+   `argocd app delete` answers `permission denied` for an Application that is
+   already gone. `hobo-system` is the default `destinationNamespace`:
 
    ```sh
    argocd app delete argocd/APPLICATION_NAME
@@ -202,13 +209,18 @@ You need a Git repository with HoBo's GitHub App installed, an Argo CD
 instance that can read that repository, and an Argo CD account token that can
 `get` applications. The host opens your secret store without a page, so it needs
 1Password with its desktop app on that machine, or Infisical with a workload
-OIDC identity. An Infisical or Bitwarden sign-in made in HoBo MCP stays in that
+OIDC identity. For Infisical, HoBo reads the workload token the way GitHub
+Actions offers it, from `ACTIONS_ID_TOKEN_REQUEST_URL` and
+`ACTIONS_ID_TOKEN_REQUEST_TOKEN`, so another host needs an issuer that answers
+the same way. An Infisical or Bitwarden sign-in made in HoBo MCP stays in that
 process, and `hobo serve cd` cannot use it.
 
 1. In Argo CD, create one root application over `pathPrefix` with automated
    sync, `directory.recurse: true` and
    `directory.include: "*/argo-cd.application.json"`. Each Camp's own
-   application applies its `manifests/` directory.
+   application applies its `manifests/` directory. Until HoBo's first commit
+   creates `pathPrefix`, the root application reports
+   `app path does not exist`. It recovers without help.
 2. Connect your secret store to this project (HoBo MCP `choose_secret_store`)
    and store the Argo CD token in it as `ARGO_CD_TOKEN`.
 3. Save the JSON above as `topology.json`, with your repository, Argo CD URL
@@ -234,7 +246,8 @@ process, and `hobo serve cd` cannot use it.
    Argo CD must say `Synced` and `Healthy`, and the Camp
    `RECONCILE_STATUS_CONVERGED` with that commit as `outputsHash`. If another
    commit reached the branch after HoBo's, compare with HoBo's commit instead of
-   the branch head.
+   the branch head. Argo CD can take a few minutes to notice a commit without a
+   Git webhook.
 
 `pipeline apply --file <module>` also reads the module it applies as topology.
 Serialized Camp and Yard records use the generated `cd_topology.proto` schemas.
@@ -992,8 +1005,17 @@ Only the Linux path has been run against a real supervisor. Treat macOS and
 Windows services as untested until a native run is recorded.
 A readiness failure restores the previous pointer and requests its restart.
 If the previous build is no longer in `allowed`, the host clears the pointer
-and stops the service instead. If the grants file cannot be read or parsed,
-the next managed pass retries the recovery.
+and stops the service instead.
+
+If the grants file is missing, unreadable or invalid, or has two grants for the
+Camp, the host cannot confirm the previous build's approval. It keeps that build
+on record but does not start it, so the service can stay down until the file is
+fixed. The next managed pass then finishes the recovery, even if the failed
+build is no longer in `allowed`. To stop the service during a paused recovery,
+keep the Camp's grant and set `allowed` to `[]`. This does not affect other
+Camps in the file. Deleting the grant stops nothing, because the grant tells
+the host where the machine is.
+
 Do not set `KeepAlive` in a launchd job, since launchd would start it again.
 Leave a launchd job's `ThrottleInterval` at 10 seconds or less. A stop waits
 about 12 seconds without a process, so that a delayed start is stopped too.
@@ -1135,6 +1157,16 @@ a ready provider observation with matching identity and digest. Rollback
 records a new transition from the replaced Set. The same build can travel
 through several Yards. Each Trail identifies the approved binding on its
 own route. Data handover and traffic shifts require separate registrations.
+
+Release, plan and operation reads print the last verified revision of each
+target as `Stable`. After a promotion it has the candidate's digest. A failed
+step prints `HEALTH_BREACH`, the previous healthy version and digest, and the
+command that opens that release. `Restored by plan` appears once a restore
+passes. A target waiting for its change window prints `Held OUTSIDE_WINDOW`.
+A version or revision that looks like a credential is refused, not printed.
+The final lines give the reasons for a hold, such as `OUTSIDE_WINDOW`,
+`APPROVAL_REQUIRED`, `DENIED` or `HEALTH_UNKNOWN`. A read with any of these
+reasons exits nonzero.
 
 For reviewed deliveries, use the [operator examples](#operating-a-completed-release)
 to inspect a release with `releases show` and `--json`. The optional `trails`

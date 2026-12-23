@@ -1,3 +1,4 @@
+import { Server } from "node:net";
 import { inspect } from "node:util";
 import type { JsonValue } from "@hobo/core/json";
 import { isJsonObject } from "@hobo-labs/core/json-value";
@@ -25,6 +26,7 @@ import {
 	http,
 	leakWatch,
 	memoryConnector,
+	ownerBrowser,
 	SPECS,
 	sealAsTheFormDoes,
 	synthetic,
@@ -196,9 +198,13 @@ function setup(
 	options: Parameters<typeof memoryConnector>[0] & {
 		clock?: { at: number };
 		onEnd?: () => void;
+		browser?: ReturnType<typeof ownerBrowser>;
+		elicit?: () => Promise<JsonValue | undefined>;
+		remote?: boolean;
 	} = {},
 ) {
 	const store = memoryConnector(options);
+	const browser = options.browser ?? ownerBrowser();
 	const notifications: { method: string; params: JsonValue }[] = [];
 	const clock = options.clock ?? { at: Date.parse("2026-11-12T10:00:00Z") };
 	const app = createSecretCaptureApp({
@@ -207,11 +213,14 @@ function setup(
 		now: () => clock.at,
 		onEnd: options.onEnd,
 		notify: (method, params) => notifications.push({ method, params }),
+		openOwnerPage: browser.open,
+		elicit: options.elicit,
+		remote: options.remote,
 	});
 	apps.push(app);
 	const watch = leakWatch();
 	watches.push(watch);
-	return { app, store, notifications, clock, watch };
+	return { app, store, notifications, clock, watch, browser };
 }
 
 function result(outcome: SecretCaptureOutcome) {
@@ -224,7 +233,6 @@ type TicketView = {
 	name: string;
 	state: string;
 	channel: string;
-	url?: string;
 	key: { kty: "EC"; crv: "P-256"; x: string; y: string };
 	formToken?: string;
 };
@@ -239,6 +247,24 @@ function ticketOf(outcome: SecretCaptureOutcome): TicketView {
 				: shown.structuredContent,
 		),
 	);
+}
+
+function ticketInPage(
+	body: string,
+): Pick<TicketView, "ticketId" | "name" | "key"> {
+	return JSON.parse(
+		/<script type="application\/json" id="hobo-capture-config">(.*?)<\/script>/su.exec(
+			body,
+		)?.[1] ?? "{}",
+	).ticket;
+}
+
+function elicitedPage(outcome: SecretCaptureOutcome): URL {
+	if (outcome.kind !== "error") throw new Error("expected -32042");
+	const data: { elicitations: { url: string }[] } = JSON.parse(
+		JSON.stringify(outcome.error.data),
+	);
+	return new URL(data.elicitations[0]?.url ?? "");
 }
 
 describe("host negotiation (MCP Apps 2026-01-26, MCP 2025-11-25 elicitation)", () => {
@@ -1199,19 +1225,8 @@ describe("the fallback: URL-mode elicitation to a loopback page", () => {
 		// The fragment token is never in the page.
 		expect(page.body).not.toContain(url.hash.slice(1));
 
-		const ticket = {
-			ticketId: elicitation?.elicitationId ?? "",
-			name: "HOBO_CI_WEBHOOK_SECRET",
-			key:
-				// SAFETY: the embedded config is the page's own JSON.
-				(
-					JSON.parse(
-						/<script type="application\/json" id="hobo-capture-config">(.*?)<\/script>/su.exec(
-							page.body,
-						)?.[1] ?? "{}",
-					) as { ticket: { key: TicketView["key"] } }
-				).ticket.key,
-		};
+		const ticket = ticketInPage(page.body);
+		expect(ticket.ticketId).toBe(elicitation?.elicitationId);
 		const sealed = await sealAsTheFormDoes(ticket, value);
 		const posted = await http(`${url.origin}${url.pathname}`, {
 			method: "POST",
@@ -1266,15 +1281,17 @@ describe("the fallback: URL-mode elicitation to a loopback page", () => {
 	});
 
 	it("refuses a rebound Host, a foreign Origin and a wrong token", async () => {
-		const { app, store } = setup();
-		const opened = await app.callTool(
+		const { app, store, browser } = setup();
+		await app.callTool(
 			CAPTURE_SECRET_TOOL,
 			{ name: "HOBO_CI_WEBHOOK_SECRET" },
 			NEITHER,
 		);
-		const ticket = ticketOf(opened);
-		const url = new URL(ticket.url ?? "");
+		const url = browser.lastPage();
 		const target = `${url.origin}${url.pathname}`;
+		const ticket = ticketInPage(
+			(await http(target, { headers: { host: url.host } })).body,
+		);
 		expect(
 			(
 				await http(target, {
@@ -1317,8 +1334,226 @@ describe("the fallback: URL-mode elicitation to a loopback page", () => {
 });
 
 describe("the fallback: a host with neither", () => {
-	it("names the loopback page and tells the agent the owner opens it", async () => {
-		const { app } = setup();
+	it("opens the page in the owner's browser, stores what they enter and tells the agent only the ticket", async () => {
+		const { app, store, watch, browser } = setup();
+		const answer = result(
+			watch.outcome(
+				await app.callTool(
+					CAPTURE_SECRET_TOOL,
+					{ name: "DEPLOY_TOKEN" },
+					NEITHER,
+				),
+			),
+		);
+		expect(browser.pages).toHaveLength(1);
+		const url = browser.lastPage();
+		expect(url.href).toMatch(
+			/^http:\/\/127\.0\.0\.1:\d+\/capture\/cap_[A-Za-z0-9_-]{22}#[A-Za-z0-9_-]{43}$/u,
+		);
+		expect(answer.structuredContent).toMatchObject({
+			channel: "loopback-page",
+			state: "awaiting-owner",
+		});
+		expect(answer.structuredContent).not.toHaveProperty("url");
+		expect(answer.structuredContent).not.toHaveProperty("key");
+		const target = `${url.origin}${url.pathname}`;
+		const ticket = ticketInPage(
+			(await http(target, { headers: { host: url.host } })).body,
+		);
+		const value = synthetic("SYNTHETIC-deploy", 20);
+		const posted = await http(target, {
+			method: "POST",
+			headers: {
+				host: url.host,
+				origin: url.origin,
+				"content-type": "application/json",
+			},
+			body: JSON.stringify({
+				token: url.hash.slice(1),
+				sealed: await sealAsTheFormDoes(ticket, value),
+			}),
+		});
+		expect(posted.status).toBe(200);
+		const read = await store.deploy.access("DEPLOY_TOKEN");
+		expect(read.status === "ok" && read.material).toBe(value);
+		watch.record(app.events());
+		watch.assertNever(value, url.hash.slice(1));
+	});
+
+	it("keeps one page while the owner types and opens a new one on replace", async () => {
+		const { app, browser } = setup();
+		const open = (replace: boolean) =>
+			app.callTool(
+				CAPTURE_SECRET_TOOL,
+				{ name: "DEPLOY_TOKEN", replace },
+				NEITHER,
+			);
+		const first = ticketOf(await open(false));
+		expect(ticketOf(await open(false)).ticketId).toBe(first.ticketId);
+		expect(browser.pages).toHaveLength(1);
+		expect(ticketOf(await open(true)).ticketId).not.toBe(first.ticketId);
+		expect(browser.pages).toHaveLength(2);
+	});
+
+	it.each(["reports failure", "throws"] as const)(
+		"asks in the host's form when the browser %s",
+		async (failure) => {
+			const value = synthetic("SYNTHETIC-deploy", 20);
+			const { app, store, browser } = setup({
+				browser: ownerBrowser(failure),
+				elicit: async () => ({ action: "accept", content: { value } }),
+			});
+			const answer = result(
+				await app.callTool(
+					CAPTURE_SECRET_TOOL,
+					{ name: "DEPLOY_TOKEN" },
+					FORM_ONLY,
+				),
+			);
+			expect(answer.structuredContent).toMatchObject({ status: "stored" });
+			const read = await store.deploy.access("DEPLOY_TOKEN");
+			expect(read.status === "ok" && read.material).toBe(value);
+			const url = browser.lastPage();
+			expect(
+				(
+					await http(`${url.origin}${url.pathname}`, {
+						headers: { host: url.host },
+					})
+				).status,
+			).toBe(410);
+		},
+	);
+
+	it("keeps a page the owner reached even when the launcher then reports failure", async () => {
+		const browser = ownerBrowser();
+		const { app } = setup({
+			browser: {
+				...browser,
+				async open(address) {
+					await browser.open(address);
+					const url = browser.lastPage();
+					await http(`${url.origin}${url.pathname}`, {
+						headers: { host: url.host },
+					});
+					return false;
+				},
+			},
+		});
+		expect(
+			ticketOf(
+				await app.callTool(
+					CAPTURE_SECRET_TOOL,
+					{ name: "DEPLOY_TOKEN" },
+					NEITHER,
+				),
+			).state,
+		).toBe("awaiting-owner");
+	});
+
+	it("answers an overlapping call only once the browser has opened or failed", async () => {
+		const failing = ownerBrowser("reports failure");
+		const browser = ownerBrowser();
+		const reports: ((opened: boolean) => void)[] = [];
+		const { app } = setup({
+			browser: {
+				...browser,
+				async open(address) {
+					await (reports.length === 0 ? failing : browser).open(address);
+					return new Promise<boolean>((resolve) => reports.push(resolve));
+				},
+			},
+		});
+		const capture = () =>
+			app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, NEITHER);
+		const first = capture();
+		await vi.waitFor(() => expect(reports).toHaveLength(1));
+		const second = capture();
+		reports[0]?.(false);
+		expect(result(await first).structuredContent).toMatchObject({
+			code: "SECRET_CAPTURE_NO_OWNER_FORM",
+		});
+		await vi.waitFor(() => expect(reports).toHaveLength(2));
+		reports[1]?.(true);
+		const shown = ticketOf(await second);
+		expect(shown.state).toBe("awaiting-owner");
+		expect(browser.lastPage().pathname).toBe(`/capture/${shown.ticketId}`);
+	});
+
+	it("counts a launcher that keeps running as an opened page", async () => {
+		const browser = ownerBrowser();
+		const { app } = setup({
+			browser: {
+				...browser,
+				async open(address) {
+					await browser.open(address);
+					return new Promise<boolean>(() => undefined);
+				},
+			},
+		});
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			const pending = app.callTool(
+				CAPTURE_SECRET_TOOL,
+				{ name: "DEPLOY_TOKEN" },
+				NEITHER,
+			);
+			while (browser.pages.length === 0)
+				await new Promise((resolve) => setImmediate(resolve));
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(ticketOf(await pending).state).toBe("awaiting-owner");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("tells a repeated call that the host's form is open, not a browser page", async () => {
+		let answer: ((value: JsonValue) => void) | undefined;
+		const { app } = setup({
+			remote: true,
+			elicit: () =>
+				new Promise((resolve) => {
+					answer = resolve;
+				}),
+		});
+		const capture = () =>
+			app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, FORM_ONLY);
+		const first = capture();
+		await vi.waitFor(() => expect(answer).toBeDefined());
+		const text = result(await capture()).content[0]?.text;
+		expect(text).toContain("already showing the owner a form");
+		expect(text).not.toContain("replace");
+		answer?.({ action: "decline" });
+		await first;
+	});
+
+	it("moves to another channel when the client no longer takes URL elicitations", async () => {
+		const { app, browser } = setup();
+		const capture = (support: typeof NEITHER) =>
+			app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, support);
+		const elicited = elicitedPage(await capture(URL_ONLY));
+		const shown = ticketOf(await capture(NEITHER));
+		expect(shown.channel).toBe("loopback-page");
+		expect(browser.lastPage().pathname).not.toBe(elicited.pathname);
+	});
+
+	it("sends an MCP Apps host back to its own form when no browser opens", async () => {
+		const { app } = setup({ browser: ownerBrowser("reports failure") });
+		expect(
+			result(
+				await app.callTool(
+					CAPTURE_SECRET_TOOL,
+					{ name: "DEPLOY_TOKEN", channel: "loopback-page" },
+					APPS,
+				),
+			).structuredContent,
+		).toMatchObject({
+			code: "SECRET_CAPTURE_NO_OWNER_FORM",
+			nextStep: expect.stringContaining("channel auto"),
+		});
+	});
+
+	it("refuses when no browser opens and the host has no form", async () => {
+		const { app } = setup({ browser: ownerBrowser("reports failure") });
 		const answer = result(
 			await app.callTool(
 				CAPTURE_SECRET_TOOL,
@@ -1326,21 +1561,165 @@ describe("the fallback: a host with neither", () => {
 				NEITHER,
 			),
 		);
-		const ticket: TicketView = JSON.parse(
-			JSON.stringify(answer.structuredContent),
+		expect(answer.isError).toBe(true);
+		expect(answer.structuredContent).toMatchObject({
+			code: "SECRET_CAPTURE_NO_OWNER_FORM",
+		});
+		expect(app.events().map((event) => event.type)).toEqual([
+			"secret.CaptureOpened",
+			"secret.CaptureClosed",
+		]);
+	});
+
+	it("keeps the MCP Apps form open when HoBo's own ask leaves apps out", async () => {
+		const { app } = setup({ elicit: async () => ({ action: "decline" }) });
+		const capture = (support: typeof APPS) =>
+			app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, support);
+		const shown = ticketOf(await capture({ ...APPS, formElicitation: true }));
+		const again = ticketOf(await capture(FORM_ONLY));
+		expect(again).toMatchObject({
+			ticketId: shown.ticketId,
+			state: "awaiting-owner",
+		});
+	});
+
+	it("opens nothing for a waiting call once captures are ended", async () => {
+		const browser = ownerBrowser();
+		const reports: ((opened: boolean) => void)[] = [];
+		const { app } = setup({
+			browser: {
+				...browser,
+				async open(address) {
+					await browser.open(address);
+					return new Promise<boolean>((resolve) => reports.push(resolve));
+				},
+			},
+		});
+		const capture = () =>
+			app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, NEITHER);
+		const calls = [capture(), capture()];
+		await vi.waitFor(() => expect(reports).toHaveLength(1));
+		await app.callTool(END_SECRET_CAPTURE_TOOL, {}, NEITHER);
+		reports[0]?.(true);
+		const [, waiting] = await Promise.all(calls);
+		expect(waiting && result(waiting).structuredContent).toMatchObject({
+			code: "SECRET_CAPTURE_CLOSED",
+		});
+		expect(browser.pages).toHaveLength(1);
+	});
+
+	it("asks in the host's form when the local page cannot start, and tries the page again later", async () => {
+		const { app, browser } = setup({
+			elicit: async () => ({ action: "decline" }),
+		});
+		const listen = vi
+			.spyOn(Server.prototype, "listen")
+			.mockImplementationOnce(function (this: Server) {
+				queueMicrotask(() => this.emit("error", new Error("EPERM")));
+				return this;
+			});
+		try {
+			const capture = () =>
+				app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, FORM_ONLY);
+			expect(result(await capture()).structuredContent).toMatchObject({
+				code: "SECRET_CAPTURE_DECLINED",
+			});
+			expect(ticketOf(await capture()).channel).toBe("loopback-page");
+			expect(browser.pages).toHaveLength(1);
+		} finally {
+			listen.mockRestore();
+		}
+	});
+
+	it("starts the browser with a one-use address that holds no form token", async () => {
+		const launches: string[] = [];
+		const browser = ownerBrowser();
+		const { app } = setup({
+			browser: {
+				...browser,
+				async open(address) {
+					launches.push(address);
+					return browser.open(address);
+				},
+			},
+		});
+		await app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, NEITHER);
+		const launch = new URL(launches[0] ?? "");
+		expect(launch.href).toMatch(
+			/^http:\/\/127\.0\.0\.1:\d+\/open\/[A-Za-z0-9_-]{43}$/u,
 		);
-		expect(ticket.channel).toBe("loopback-page");
-		expect(ticket.url).toMatch(
-			/^http:\/\/127\.0\.0\.1:\d+\/capture\/cap_[A-Za-z0-9_-]{22}#[A-Za-z0-9_-]{43}$/u,
+		expect(launch.href).not.toContain(browser.lastPage().hash.slice(1));
+		const again = await http(launch.href, { headers: { host: launch.host } });
+		expect(again.status).toBe(410);
+	});
+
+	it("shows one host form when calls overlap a browser that fails", async () => {
+		const browser = ownerBrowser("reports failure");
+		const reports: ((opened: boolean) => void)[] = [];
+		const answers: ((value: JsonValue) => void)[] = [];
+		const { app } = setup({
+			browser: {
+				...browser,
+				async open(address) {
+					await browser.open(address);
+					return new Promise<boolean>((resolve) => reports.push(resolve));
+				},
+			},
+			elicit: () => new Promise((resolve) => answers.push(resolve)),
+		});
+		const capture = () =>
+			app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, FORM_ONLY);
+		const first = capture();
+		const others = [capture(), capture()];
+		await vi.waitFor(() => expect(reports).toHaveLength(1));
+		reports[0]?.(false);
+		for (const other of await Promise.all(others))
+			expect(ticketOf(other).channel).toBe("form-elicitation");
+		expect(browser.pages).toHaveLength(1);
+		expect(answers).toHaveLength(1);
+		answers[0]?.({ action: "decline" });
+		await first;
+	});
+
+	it("never opens a page on this machine for a remote owner", async () => {
+		const { app, browser } = setup({ remote: true });
+		const answer = result(
+			await app.callTool(
+				CAPTURE_SECRET_TOOL,
+				{ name: "DEPLOY_TOKEN", channel: "loopback-page" },
+				URL_ONLY,
+			),
 		);
-		const text = answer.content[0]?.text ?? "";
-		expect(text).toContain("Ask the owner to open");
-		expect(text).toContain("Do not open, fetch or submit that page yourself");
-		expect(text).toContain("never ask for the value in the chat");
+		expect(answer.structuredContent).toMatchObject({
+			code: "SECRET_CAPTURE_NO_OWNER_FORM",
+		});
+		expect(browser.pages).toEqual([]);
+	});
+
+	it("does not count the redirect alone as a page the owner reached", async () => {
+		const browser = ownerBrowser();
+		const { app } = setup({
+			browser: {
+				...browser,
+				async open(address) {
+					await browser.open(address);
+					return false;
+				},
+			},
+		});
+		expect(
+			result(
+				await app.callTool(
+					CAPTURE_SECRET_TOOL,
+					{ name: "DEPLOY_TOKEN" },
+					NEITHER,
+				),
+			).structuredContent,
+		).toMatchObject({ code: "SECRET_CAPTURE_NO_OWNER_FORM" });
 	});
 
 	it("can force the page for an MCP Apps host whose window cannot encrypt", async () => {
-		const { app } = setup();
+		const { app, browser } = setup();
 		const ticket = ticketOf(
 			await app.callTool(
 				CAPTURE_SECRET_TOOL,
@@ -1349,7 +1728,71 @@ describe("the fallback: a host with neither", () => {
 			),
 		);
 		expect(ticket.channel).toBe("loopback-page");
+		expect(browser.pages).toHaveLength(1);
 	});
+});
+
+describe("what the model sees of an open form", () => {
+	const flags = [false, true] as const;
+	const hosts = flags.flatMap((apps) =>
+		flags.flatMap((urlElicitation) =>
+			flags.flatMap((formElicitation) =>
+				(["auto", "loopback-page"] as const).map((channel) => ({
+					support: { apps, urlElicitation, formElicitation },
+					channel,
+				})),
+			),
+		),
+	);
+
+	it.each(hosts)(
+		"never holds the form token: $support asking for $channel",
+		async ({ support, channel }) => {
+			const { app, browser } = setup({
+				elicit: async () => ({ action: "decline" }),
+			});
+			const capture = () =>
+				app.callTool(
+					CAPTURE_SECRET_TOOL,
+					{ name: "DEPLOY_TOKEN", channel },
+					support,
+				);
+			const outcomes = [await capture(), await capture()];
+			const opened = outcomes[0];
+			const tokens = [
+				...browser.pages.map((page) => page.hash.slice(1)),
+				...outcomes.flatMap((outcome) =>
+					outcome.kind === "error"
+						? [elicitedPage(outcome).hash.slice(1)]
+						: [ticketOf(outcome).formToken ?? []].flat(),
+				),
+			];
+			expect(tokens.length).toBeGreaterThan(0);
+			const ticketId =
+				opened?.kind === "result"
+					? ticketOf(opened).ticketId
+					: browser.pages.length > 0
+						? browser.lastPage().pathname.slice("/capture/".length)
+						: opened === undefined
+							? ""
+							: elicitedPage(opened).pathname.slice("/capture/".length);
+			outcomes.push(
+				await app.callTool(SECRET_CAPTURE_STATUS_TOOL, { ticketId }, support),
+			);
+			const visible = JSON.stringify(
+				outcomes.map((outcome) =>
+					outcome.kind === "result"
+						? [outcome.result.content, outcome.result.structuredContent]
+						: outcome.error.message,
+				),
+			);
+			for (const token of tokens) {
+				expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/u);
+				expect(visible).not.toContain(token);
+			}
+			expect(visible).not.toContain("/capture/");
+		},
+	);
 });
 
 describe("expiry and closing", () => {
@@ -1380,19 +1823,13 @@ describe("expiry and closing", () => {
 	});
 
 	it("closes every open capture and stops the page", async () => {
-		const { app } = setup();
-		const ticket = ticketOf(
-			await app.callTool(
-				CAPTURE_SECRET_TOOL,
-				{ name: "DEPLOY_TOKEN" },
-				NEITHER,
-			),
-		);
+		const { app, browser } = setup();
+		await app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, NEITHER);
 		const end = result(
 			await app.callTool(END_SECRET_CAPTURE_TOOL, {}, NEITHER),
 		);
 		expect(end.structuredContent).toMatchObject({ closedCaptures: 1 });
-		await expect(http(ticket.url ?? "")).rejects.toThrow();
+		await expect(http(browser.lastPage().href)).rejects.toThrow();
 	});
 });
 
