@@ -40,7 +40,7 @@ GitHub matches a job to a runner by label, and fixes the label when the job is q
 | **Inject** | The job keeps the label `hobo`. The relay starts a runner with that label on compute it controls. | Any time, including after the job is waiting |
 | **Label** | The provider's own GitHub App brings the runner. The job has to ask for the provider's label. | Only before the job is queued |
 
-Injected capacity is the only kind that can rescue a job that is already waiting. Label capacity has to be chosen ahead of the queue; that is what the box relay's [routing slip](/HoBo/ci/route-table/) is for.
+Injected capacity is the only kind that can rescue a job that is already waiting. Label capacity has to be chosen before the job is queued. The [route table](/HoBo/ci/route-table/) previews which label the planner would request.
 
 ## What a job goes through
 
@@ -60,8 +60,8 @@ Pre-release, like the rest of HoBo; the [Trail map](/HoBo/guide/status/) lists w
 |---|---|
 | Box admission on `hobo` and `hobo-trunk` | A workflow that reads the route table |
 | Provider models, pricing and fleet balancing | Counting label-routed jobs against the budget |
-| Routing slips for fleet, local and GitHub-hosted capacity | Host drivers for the eleven sandbox providers, from Agent37 to Runloop |
 | Box host health | Health for rented providers |
+| | Host drivers for the eleven sandbox providers, from Agent37 to Runloop |
 
 ## Related
 
