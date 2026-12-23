@@ -39,6 +39,7 @@ OperationRequest?: OperationRequest
 OperationPlan?: OperationPlan
 OperationReference?: OperationReference
 OperationStart?: OperationStart
+OperationAttempt?: OperationAttempt
 OperationApproval?: OperationApproval
 OperationCompletion?: OperationCompletion
 ResourceQuery?: ResourceQuery
@@ -218,6 +219,10 @@ operationId: Digest
 export interface OperationStart {
 operationId: Digest
 startedAtMs: EpochMs
+}
+export interface OperationAttempt {
+attemptedAtMs: EpochMs
+operationId: Digest
 }
 export interface OperationApproval {
 approvalDigest: Digest

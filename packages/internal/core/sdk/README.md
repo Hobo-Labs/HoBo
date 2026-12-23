@@ -269,17 +269,19 @@ proposal, approval and execution. After an attempt the host must take a
 new probe. Recovery requires a distinct healthy fact measured between
 dispatch and verification, inclusive, and a postcondition that returns
 the boolean `true`. A pause requires a distinct `stopped` fact instead.
-A thrown error, missing result or malformed verdict
+A thrown execution on a reachable host or a verdict other than `true`
 records a failed operation. The service validates the completion before
 appending it. Inspecting or replaying that result preserves the failure
 without invoking the driver again.
 
-A probe that throws or reports `unknown` after an attempt leaves the operation
-`unknown` and records `operation.Unreachable`. The named executor sends the
+An attempt without a verdict leaves the operation `unknown` and records
+`operation.Unreachable`. This happens when the probe throws or reports
+`unknown`, when it predates the dispatch, or when the postcondition throws. The named executor sends the
 same `execute` request to check again. That check runs a new probe and the
-postcondition, and never invokes the driver. A probe taken before the start
-proves nothing and leaves the operation `unknown`. It ends in `recovered` or
-`failed`, or stays `unknown` while the host cannot be reached.
+postcondition, and never invokes the driver. It ends in `recovered` or
+`failed`, or stays `unknown` while there is no verdict. Once a later operation
+has started, the earlier one stays `unknown`, because a new probe describes
+the later change.
 
 For cleanup the probe must establish the health of the retained deployment
 or environment and the driver must verify removal of the target. Keep

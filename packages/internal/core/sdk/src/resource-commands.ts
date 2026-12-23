@@ -11,6 +11,7 @@ import {
 	checkResourceSharing,
 	parseDeploymentObservation,
 	parseOperationApproval,
+	parseOperationAttempt,
 	parseOperationCompletion,
 	parseOperationReference,
 	parseOperationStart,
@@ -231,7 +232,8 @@ function progress(state: AccessState, id: string, ownerId: string) {
 		| "recovered"
 		| "unknown"
 		| undefined;
-	let startedAtMs: number | undefined;
+	let attemptedAtMs: number | undefined;
+	let superseded = false;
 	let evidenceRef: string | undefined;
 	for (const event of state.events) {
 		if (!event.type.startsWith("operation.")) continue;
@@ -276,8 +278,14 @@ function progress(state: AccessState, id: string, ownerId: string) {
 		const ref =
 			event.type === "operation.Started"
 				? parseOperationStart(event.data)
-				: parseOperationReference(event.data);
-		if (ref.operationId !== id) continue;
+				: event.type === "operation.Unreachable"
+					? parseOperationAttempt(event.data)
+					: parseOperationReference(event.data);
+		if (ref.operationId !== id) {
+			superseded ||=
+				(status === "started" || status === "unknown") && "startedAtMs" in ref;
+			continue;
+		}
 		audit.push(entry);
 		if (
 			!approval ||
@@ -292,14 +300,14 @@ function progress(state: AccessState, id: string, ownerId: string) {
 					event.actor.kind !== approval.plan.executor.kind
 		)
 			throw new AccessDenied();
-		if ("startedAtMs" in ref) {
-			status = "started";
-			startedAtMs = ref.startedAtMs;
-		} else if (event.type === "operation.Unreachable") status = "unknown";
-		else if (event.type === "operation.Cancelled") status = "cancelled";
+		if ("startedAtMs" in ref) status = "started";
+		else if ("attemptedAtMs" in ref) {
+			status = "unknown";
+			attemptedAtMs = ref.attemptedAtMs;
+		} else if (event.type === "operation.Cancelled") status = "cancelled";
 		else throw new AccessDenied();
 	}
-	return { status, approval, evidenceRef, audit, startedAtMs };
+	return { status, approval, evidenceRef, audit, attemptedAtMs, superseded };
 }
 
 function restartedWithin(state: AccessState, now: number) {
@@ -508,42 +516,39 @@ export function resourceCommands(host: ResourceCommandHost) {
 	};
 	const probe = async (
 		plan: DeploymentOperation,
-		sinceMs: number | undefined,
+		attemptedAtMs: number,
+		dispatched: boolean,
 	) => {
 		const { request, before } = plan;
-		const after = await current().catch(() => undefined);
-		if (!after || after.condition === "unknown") return;
-		const { evidenceRef } = after;
-		const renewed =
-			sinceMs !== undefined &&
-			dispatchWindow(sinceMs, after.observedAtMs, clock()) &&
-			evidenceRef !== before.evidenceRef;
-		const expected = request.action === "pause" ? "stopped" : "healthy";
-		let verified = false;
 		try {
-			verified =
-				renewed &&
+			const after = await current();
+			const { evidenceRef } = after;
+			if (after.condition === "unknown") return;
+			if (!dispatched) return { verified: false, evidenceRef };
+			if (
+				evidenceRef === before.evidenceRef ||
+				!dispatchWindow(attemptedAtMs, after.observedAtMs, clock())
+			)
+				return;
+			const expected = request.action === "pause" ? "stopped" : "healthy";
+			const verified =
 				after.condition === expected &&
 				(await effects[request.action]?.verify(
 					structuredClone(plan),
 					after,
 				)) === true;
+			return { verified, evidenceRef };
 		} catch {
-			verified = false;
+			return;
 		}
-		return { renewed, verified, evidenceRef };
 	};
 	const settle = async (
 		{ operationId, before }: DeploymentOperation,
+		attemptedAtMs: number,
 		verdict: { verified: boolean; evidenceRef: string } | undefined,
 	) => {
 		const checked =
-			verdict &&
-			parseOperationCompletion({
-				operationId,
-				verified: verdict.verified,
-				evidenceRef: verdict.evidenceRef,
-			});
+			verdict && parseOperationCompletion({ operationId, ...verdict });
 		for (let attempt = 0; ; attempt++) {
 			const next = await read();
 			const { status, evidenceRef } = progress(next, operationId, ownerId);
@@ -557,7 +562,10 @@ export function resourceCommands(host: ResourceCommandHost) {
 				throw new AccessDenied();
 			try {
 				if (!checked) {
-					await next.append("operation.Unreachable", { operationId });
+					await next.append("operation.Unreachable", {
+						operationId,
+						attemptedAtMs,
+					});
 					return {
 						status: "unknown",
 						evidenceRef: before.evidenceRef,
@@ -579,11 +587,8 @@ export function resourceCommands(host: ResourceCommandHost) {
 	): Promise<Applied> => {
 		const state = await read();
 		state.authorize("read");
-		const { status, approval, evidenceRef, audit, startedAtMs } = progress(
-			state,
-			operationId,
-			ownerId,
-		);
+		const { status, approval, evidenceRef, audit, attemptedAtMs, superseded } =
+			progress(state, operationId, ownerId);
 		if (!approval || !status) throw new AccessDenied();
 		const { plan } = approval;
 		const { executor, request } = plan;
@@ -603,14 +608,11 @@ export function resourceCommands(host: ResourceCommandHost) {
 		}
 		if (executor.id !== actor.id || executor.kind !== actor.kind)
 			throw new AccessDenied();
-		if (status === "unknown") {
+		if (attemptedAtMs !== undefined && status === "unknown" && !superseded) {
 			verifyExecutor(state, plan);
 			if (!effects[request.action]) refuse("unsupported");
-			const latest = await probe(plan, startedAtMs);
-			return {
-				...result,
-				...(await settle(plan, latest?.renewed ? latest : undefined)),
-			};
+			const verdict = await probe(plan, attemptedAtMs, true);
+			return { ...result, ...(await settle(plan, attemptedAtMs, verdict)) };
 		}
 		if (status !== "approved") return result;
 		cooled(state, request);
@@ -632,26 +634,27 @@ export function resourceCommands(host: ResourceCommandHost) {
 			if (!previous.status || previous.status === "approved") throw error;
 			return { ...result, status: previous.status };
 		}
-		let attempted = false;
-		let dispatchedAtMs: number | undefined;
+		let attemptedAt: number | undefined;
+		let dispatched = false;
 		try {
-			const dispatch = structuredClone(plan);
+			const operation = structuredClone(plan);
 			verifyExecutor(await read(), plan);
 			const now = clock();
 			if (!grantWindow(fact.observedAtMs, request.expiresAtMs, now, false))
 				refuse("stale");
-			attempted = true;
-			await effect.execute(dispatch);
-			dispatchedAtMs = now;
+			attemptedAt = now;
+			await effect.execute(operation);
+			dispatched = true;
 		} catch {
-			dispatchedAtMs = undefined;
+			dispatched = false;
 		}
-		const unproven = attempted
-			? undefined
-			: { verified: false, evidenceRef: plan.before.evidenceRef };
+		const verdict =
+			attemptedAt === undefined
+				? { verified: false, evidenceRef: fact.evidenceRef }
+				: await probe(plan, attemptedAt, dispatched);
 		return {
 			...result,
-			...(await settle(plan, (await probe(plan, dispatchedAtMs)) ?? unproven)),
+			...(await settle(plan, attemptedAt ?? fact.observedAtMs, verdict)),
 		};
 	};
 	const dispatch = async (

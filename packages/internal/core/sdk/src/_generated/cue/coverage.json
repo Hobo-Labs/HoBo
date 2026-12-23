@@ -1,6 +1,6 @@
 {
-  "supported": 40,
-  "total": 43,
+  "supported": 41,
+  "total": 44,
   "definitions": [
     {
       "name": "WaiverDeclaration",
@@ -231,57 +231,63 @@
       "supported": true
     },
     {
-      "name": "OperationApproval",
+      "name": "OperationAttempt",
       "file": "sdk.cue",
       "line": 205,
       "supported": true
     },
     {
-      "name": "OperationCompletion",
+      "name": "OperationApproval",
       "file": "sdk.cue",
       "line": 206,
       "supported": true
     },
     {
+      "name": "OperationCompletion",
+      "file": "sdk.cue",
+      "line": 207,
+      "supported": true
+    },
+    {
       "name": "ResourceQuery",
       "file": "sdk.cue",
-      "line": 211,
+      "line": 212,
       "supported": true
     },
     {
       "name": "ResourceProposal",
       "file": "sdk.cue",
-      "line": 214,
+      "line": 215,
       "supported": true
     },
     {
       "name": "ResourceDecision",
       "file": "sdk.cue",
-      "line": 218,
+      "line": 219,
       "supported": true
     },
     {
       "name": "ResourceExecution",
       "file": "sdk.cue",
-      "line": 222,
+      "line": 223,
       "supported": true
     },
     {
       "name": "ResourceInvitation",
       "file": "sdk.cue",
-      "line": 226,
+      "line": 227,
       "supported": true
     },
     {
       "name": "ResourceSharing",
       "file": "sdk.cue",
-      "line": 230,
+      "line": 231,
       "supported": true
     },
     {
       "name": "ResourceAcceptance",
       "file": "sdk.cue",
-      "line": 231,
+      "line": 232,
       "supported": true
     }
   ]

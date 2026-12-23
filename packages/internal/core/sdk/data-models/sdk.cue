@@ -142,7 +142,7 @@ package sdk
 	#OperatorExecutionFact | #RunbookDiagnosis | #RunbookExecutionResult |
 	#WaiverExecutionState | #LocalRunnerJob | #RunnerExecutionResult |
 	#GeneratedProviderReceipt | #Invitation | #ResourceGrant | #ResourceScope | #GrantReference |
-	#ResourceQuery | #ResourceProposal | #ResourceDecision | #ResourceExecution | #ResourceInvitation | #ResourceSharing | #ResourceAcceptance | #OperationApproval | #OperationStart | #OperationCompletion
+	#ResourceQuery | #ResourceProposal | #ResourceDecision | #ResourceExecution | #ResourceInvitation | #ResourceSharing | #ResourceAcceptance | #OperationApproval | #OperationStart | #OperationAttempt | #OperationCompletion
 
 #Identifier: string & =~"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$"
 #Digest:     string & =~"^[a-f0-9]{64}$"
@@ -202,6 +202,7 @@ package sdk
 }
 #OperationReference: {operationId: #Digest}
 #OperationStart:     {operationId: #Digest, startedAtMs: #EpochMs}
+#OperationAttempt:   {operationId: #Digest, attemptedAtMs: #EpochMs}
 #OperationApproval:  {approvalDigest: #Digest, plan: #OperationPlan}
 #OperationCompletion: {
 	operationId: #Digest

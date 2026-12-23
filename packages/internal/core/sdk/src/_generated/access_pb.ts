@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file access.proto.
  */
 export const file_access: GenFile = /*@__PURE__*/
-  fileDesc("CgxhY2Nlc3MucHJvdG8SD2hvYm8uc2RrLmFjY2VzcyJXCg1SZXNvdXJjZVNjb3BlEg4KBnRlbmFudBgBIAEoCRIPCgdwcm9qZWN0GAIgASgJEhMKC2Vudmlyb25tZW50GAMgASgJEhAKCHJlc291cmNlGAQgASgJIiUKCVByaW5jaXBhbBIMCgRraW5kGAEgASgJEgoKAmlkGAIgASgJIoIBCgpJbnZpdGF0aW9uEi0KCXJlY2lwaWVudBgBIAEoCzIaLmhvYm8uc2RrLmFjY2Vzcy5QcmluY2lwYWwSDAoEcm9sZRgCIAEoCRIPCgdhY3Rpb25zGAMgAygJEg8KB3B1cnBvc2UYBCABKAkSFQoNZXhwaXJlc19hdF9tcxgFIAEoASKcAQoNUmVzb3VyY2VHcmFudBIQCghncmFudF9pZBgBIAEoCRItCglyZWNpcGllbnQYAiABKAsyGi5ob2JvLnNkay5hY2Nlc3MuUHJpbmNpcGFsEgwKBHJvbGUYAyABKAkSDwoHYWN0aW9ucxgEIAMoCRIUCgxpc3N1ZWRfYXRfbXMYBSABKAESFQoNZXhwaXJlc19hdF9tcxgGIAEoASIiCg5HcmFudFJlZmVyZW5jZRIQCghncmFudF9pZBgBIAEoCSKAAQoVRGVwbG95bWVudE9ic2VydmF0aW9uEhAKCHJldmlzaW9uGAEgASgJEhEKCWNvbmRpdGlvbhgCIAEoCRIUCgxldmlkZW5jZV9yZWYYAyABKAkSFgoOb2JzZXJ2ZWRfYXRfbXMYBCABKAESFAoMcm9sbGJhY2tfcmVmGAUgASgJImAKEE9wZXJhdGlvblJlcXVlc3QSDgoGYWN0aW9uGAEgASgJEg4KBnRhcmdldBgCIAEoCRIVCg1idWRnZXRfbWljcm9zGAMgASgBEhUKDWV4cGlyZXNfYXRfbXMYBCABKAEihQIKDU9wZXJhdGlvblBsYW4SMgoHcmVxdWVzdBgBIAEoCzIhLmhvYm8uc2RrLmFjY2Vzcy5PcGVyYXRpb25SZXF1ZXN0EjYKBmJlZm9yZRgCIAEoCzImLmhvYm8uc2RrLmFjY2Vzcy5EZXBsb3ltZW50T2JzZXJ2YXRpb24SLQoFc2NvcGUYAyABKAsyHi5ob2JvLnNkay5hY2Nlc3MuUmVzb3VyY2VTY29wZRIsCghleGVjdXRvchgEIAEoCzIaLmhvYm8uc2RrLmFjY2Vzcy5QcmluY2lwYWwSFQoNYXV0aG9yaXphdGlvbhgFIAEoCRIUCgxvcGVyYXRpb25faWQYBiABKAkiKgoST3BlcmF0aW9uUmVmZXJlbmNlEhQKDG9wZXJhdGlvbl9pZBgBIAEoCSI9Cg5PcGVyYXRpb25TdGFydBIUCgxvcGVyYXRpb25faWQYASABKAkSFQoNc3RhcnRlZF9hdF9tcxgCIAEoASJaChFPcGVyYXRpb25BcHByb3ZhbBIXCg9hcHByb3ZhbF9kaWdlc3QYASABKAkSLAoEcGxhbhgCIAEoCzIeLmhvYm8uc2RrLmFjY2Vzcy5PcGVyYXRpb25QbGFuIlMKE09wZXJhdGlvbkNvbXBsZXRpb24SFAoMb3BlcmF0aW9uX2lkGAEgASgJEhAKCHZlcmlmaWVkGAIgASgIEhQKDGV2aWRlbmNlX3JlZhgDIAEoCSIfCg1SZXNvdXJjZVF1ZXJ5Eg4KBmludGVudBgBIAEoCSJWChBSZXNvdXJjZVByb3Bvc2FsEg4KBmludGVudBgBIAEoCRIyCgdyZXF1ZXN0GAIgASgLMiEuaG9iby5zZGsuYWNjZXNzLk9wZXJhdGlvblJlcXVlc3QiWAoQUmVzb3VyY2VEZWNpc2lvbhIOCgZpbnRlbnQYASABKAkSNAoIYXBwcm92YWwYAiABKAsyIi5ob2JvLnNkay5hY2Nlc3MuT3BlcmF0aW9uQXBwcm92YWwiOQoRUmVzb3VyY2VFeGVjdXRpb24SDgoGaW50ZW50GAEgASgJEhQKDG9wZXJhdGlvbl9pZBgCIAEoCSJVChJSZXNvdXJjZUludml0YXRpb24SDgoGaW50ZW50GAEgASgJEi8KCmludml0YXRpb24YAiABKAsyGy5ob2JvLnNkay5hY2Nlc3MuSW52aXRhdGlvbiJkCg9SZXNvdXJjZVNoYXJpbmcSDgoGaW50ZW50GAEgASgJEi8KCmludml0YXRpb24YAiABKAsyGy5ob2JvLnNkay5hY2Nlc3MuSW52aXRhdGlvbhIQCghncmFudF9pZBgDIAEoCSI2ChJSZXNvdXJjZUFjY2VwdGFuY2USDgoGaW50ZW50GAEgASgJEhAKCGdyYW50X2lkGAIgASgJYgZwcm90bzM");
+  fileDesc("CgxhY2Nlc3MucHJvdG8SD2hvYm8uc2RrLmFjY2VzcyJXCg1SZXNvdXJjZVNjb3BlEg4KBnRlbmFudBgBIAEoCRIPCgdwcm9qZWN0GAIgASgJEhMKC2Vudmlyb25tZW50GAMgASgJEhAKCHJlc291cmNlGAQgASgJIiUKCVByaW5jaXBhbBIMCgRraW5kGAEgASgJEgoKAmlkGAIgASgJIoIBCgpJbnZpdGF0aW9uEi0KCXJlY2lwaWVudBgBIAEoCzIaLmhvYm8uc2RrLmFjY2Vzcy5QcmluY2lwYWwSDAoEcm9sZRgCIAEoCRIPCgdhY3Rpb25zGAMgAygJEg8KB3B1cnBvc2UYBCABKAkSFQoNZXhwaXJlc19hdF9tcxgFIAEoASKcAQoNUmVzb3VyY2VHcmFudBIQCghncmFudF9pZBgBIAEoCRItCglyZWNpcGllbnQYAiABKAsyGi5ob2JvLnNkay5hY2Nlc3MuUHJpbmNpcGFsEgwKBHJvbGUYAyABKAkSDwoHYWN0aW9ucxgEIAMoCRIUCgxpc3N1ZWRfYXRfbXMYBSABKAESFQoNZXhwaXJlc19hdF9tcxgGIAEoASIiCg5HcmFudFJlZmVyZW5jZRIQCghncmFudF9pZBgBIAEoCSKAAQoVRGVwbG95bWVudE9ic2VydmF0aW9uEhAKCHJldmlzaW9uGAEgASgJEhEKCWNvbmRpdGlvbhgCIAEoCRIUCgxldmlkZW5jZV9yZWYYAyABKAkSFgoOb2JzZXJ2ZWRfYXRfbXMYBCABKAESFAoMcm9sbGJhY2tfcmVmGAUgASgJImAKEE9wZXJhdGlvblJlcXVlc3QSDgoGYWN0aW9uGAEgASgJEg4KBnRhcmdldBgCIAEoCRIVCg1idWRnZXRfbWljcm9zGAMgASgBEhUKDWV4cGlyZXNfYXRfbXMYBCABKAEihQIKDU9wZXJhdGlvblBsYW4SMgoHcmVxdWVzdBgBIAEoCzIhLmhvYm8uc2RrLmFjY2Vzcy5PcGVyYXRpb25SZXF1ZXN0EjYKBmJlZm9yZRgCIAEoCzImLmhvYm8uc2RrLmFjY2Vzcy5EZXBsb3ltZW50T2JzZXJ2YXRpb24SLQoFc2NvcGUYAyABKAsyHi5ob2JvLnNkay5hY2Nlc3MuUmVzb3VyY2VTY29wZRIsCghleGVjdXRvchgEIAEoCzIaLmhvYm8uc2RrLmFjY2Vzcy5QcmluY2lwYWwSFQoNYXV0aG9yaXphdGlvbhgFIAEoCRIUCgxvcGVyYXRpb25faWQYBiABKAkiKgoST3BlcmF0aW9uUmVmZXJlbmNlEhQKDG9wZXJhdGlvbl9pZBgBIAEoCSI9Cg5PcGVyYXRpb25TdGFydBIUCgxvcGVyYXRpb25faWQYASABKAkSFQoNc3RhcnRlZF9hdF9tcxgCIAEoASJBChBPcGVyYXRpb25BdHRlbXB0EhQKDG9wZXJhdGlvbl9pZBgBIAEoCRIXCg9hdHRlbXB0ZWRfYXRfbXMYAiABKAEiWgoRT3BlcmF0aW9uQXBwcm92YWwSFwoPYXBwcm92YWxfZGlnZXN0GAEgASgJEiwKBHBsYW4YAiABKAsyHi5ob2JvLnNkay5hY2Nlc3MuT3BlcmF0aW9uUGxhbiJTChNPcGVyYXRpb25Db21wbGV0aW9uEhQKDG9wZXJhdGlvbl9pZBgBIAEoCRIQCgh2ZXJpZmllZBgCIAEoCBIUCgxldmlkZW5jZV9yZWYYAyABKAkiHwoNUmVzb3VyY2VRdWVyeRIOCgZpbnRlbnQYASABKAkiVgoQUmVzb3VyY2VQcm9wb3NhbBIOCgZpbnRlbnQYASABKAkSMgoHcmVxdWVzdBgCIAEoCzIhLmhvYm8uc2RrLmFjY2Vzcy5PcGVyYXRpb25SZXF1ZXN0IlgKEFJlc291cmNlRGVjaXNpb24SDgoGaW50ZW50GAEgASgJEjQKCGFwcHJvdmFsGAIgASgLMiIuaG9iby5zZGsuYWNjZXNzLk9wZXJhdGlvbkFwcHJvdmFsIjkKEVJlc291cmNlRXhlY3V0aW9uEg4KBmludGVudBgBIAEoCRIUCgxvcGVyYXRpb25faWQYAiABKAkiVQoSUmVzb3VyY2VJbnZpdGF0aW9uEg4KBmludGVudBgBIAEoCRIvCgppbnZpdGF0aW9uGAIgASgLMhsuaG9iby5zZGsuYWNjZXNzLkludml0YXRpb24iZAoPUmVzb3VyY2VTaGFyaW5nEg4KBmludGVudBgBIAEoCRIvCgppbnZpdGF0aW9uGAIgASgLMhsuaG9iby5zZGsuYWNjZXNzLkludml0YXRpb24SEAoIZ3JhbnRfaWQYAyABKAkiNgoSUmVzb3VyY2VBY2NlcHRhbmNlEg4KBmludGVudBgBIAEoCRIQCghncmFudF9pZBgCIAEoCWIGcHJvdG8z");
 
 /**
  * @generated from message hobo.sdk.access.ResourceScope
@@ -313,6 +313,28 @@ export const OperationStartSchema: GenMessage<OperationStart> = /*@__PURE__*/
   messageDesc(file_access, 9);
 
 /**
+ * @generated from message hobo.sdk.access.OperationAttempt
+ */
+export type OperationAttempt = Message<"hobo.sdk.access.OperationAttempt"> & {
+  /**
+   * @generated from field: string operation_id = 1;
+   */
+  operationId: string;
+
+  /**
+   * @generated from field: double attempted_at_ms = 2;
+   */
+  attemptedAtMs: number;
+};
+
+/**
+ * Describes the message hobo.sdk.access.OperationAttempt.
+ * Use `create(OperationAttemptSchema)` to create a new message.
+ */
+export const OperationAttemptSchema: GenMessage<OperationAttempt> = /*@__PURE__*/
+  messageDesc(file_access, 10);
+
+/**
  * @generated from message hobo.sdk.access.OperationApproval
  */
 export type OperationApproval = Message<"hobo.sdk.access.OperationApproval"> & {
@@ -332,7 +354,7 @@ export type OperationApproval = Message<"hobo.sdk.access.OperationApproval"> & {
  * Use `create(OperationApprovalSchema)` to create a new message.
  */
 export const OperationApprovalSchema: GenMessage<OperationApproval> = /*@__PURE__*/
-  messageDesc(file_access, 10);
+  messageDesc(file_access, 11);
 
 /**
  * @generated from message hobo.sdk.access.OperationCompletion
@@ -359,7 +381,7 @@ export type OperationCompletion = Message<"hobo.sdk.access.OperationCompletion">
  * Use `create(OperationCompletionSchema)` to create a new message.
  */
 export const OperationCompletionSchema: GenMessage<OperationCompletion> = /*@__PURE__*/
-  messageDesc(file_access, 11);
+  messageDesc(file_access, 12);
 
 /**
  * @generated from message hobo.sdk.access.ResourceQuery
@@ -376,7 +398,7 @@ export type ResourceQuery = Message<"hobo.sdk.access.ResourceQuery"> & {
  * Use `create(ResourceQuerySchema)` to create a new message.
  */
 export const ResourceQuerySchema: GenMessage<ResourceQuery> = /*@__PURE__*/
-  messageDesc(file_access, 12);
+  messageDesc(file_access, 13);
 
 /**
  * @generated from message hobo.sdk.access.ResourceProposal
@@ -398,7 +420,7 @@ export type ResourceProposal = Message<"hobo.sdk.access.ResourceProposal"> & {
  * Use `create(ResourceProposalSchema)` to create a new message.
  */
 export const ResourceProposalSchema: GenMessage<ResourceProposal> = /*@__PURE__*/
-  messageDesc(file_access, 13);
+  messageDesc(file_access, 14);
 
 /**
  * @generated from message hobo.sdk.access.ResourceDecision
@@ -420,7 +442,7 @@ export type ResourceDecision = Message<"hobo.sdk.access.ResourceDecision"> & {
  * Use `create(ResourceDecisionSchema)` to create a new message.
  */
 export const ResourceDecisionSchema: GenMessage<ResourceDecision> = /*@__PURE__*/
-  messageDesc(file_access, 14);
+  messageDesc(file_access, 15);
 
 /**
  * @generated from message hobo.sdk.access.ResourceExecution
@@ -442,7 +464,7 @@ export type ResourceExecution = Message<"hobo.sdk.access.ResourceExecution"> & {
  * Use `create(ResourceExecutionSchema)` to create a new message.
  */
 export const ResourceExecutionSchema: GenMessage<ResourceExecution> = /*@__PURE__*/
-  messageDesc(file_access, 15);
+  messageDesc(file_access, 16);
 
 /**
  * @generated from message hobo.sdk.access.ResourceInvitation
@@ -464,7 +486,7 @@ export type ResourceInvitation = Message<"hobo.sdk.access.ResourceInvitation"> &
  * Use `create(ResourceInvitationSchema)` to create a new message.
  */
 export const ResourceInvitationSchema: GenMessage<ResourceInvitation> = /*@__PURE__*/
-  messageDesc(file_access, 16);
+  messageDesc(file_access, 17);
 
 /**
  * @generated from message hobo.sdk.access.ResourceSharing
@@ -491,7 +513,7 @@ export type ResourceSharing = Message<"hobo.sdk.access.ResourceSharing"> & {
  * Use `create(ResourceSharingSchema)` to create a new message.
  */
 export const ResourceSharingSchema: GenMessage<ResourceSharing> = /*@__PURE__*/
-  messageDesc(file_access, 17);
+  messageDesc(file_access, 18);
 
 /**
  * @generated from message hobo.sdk.access.ResourceAcceptance
@@ -513,5 +535,5 @@ export type ResourceAcceptance = Message<"hobo.sdk.access.ResourceAcceptance"> &
  * Use `create(ResourceAcceptanceSchema)` to create a new message.
  */
 export const ResourceAcceptanceSchema: GenMessage<ResourceAcceptance> = /*@__PURE__*/
-  messageDesc(file_access, 18);
+  messageDesc(file_access, 19);
 

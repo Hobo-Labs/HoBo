@@ -43,7 +43,7 @@ const sample: DeploymentFact = {
 
 type Forged = {
 	readonly event: string;
-	readonly data: "approval" | "reference" | "start" | "completion";
+	readonly data: "approval" | "reference" | "start" | "attempt" | "completion";
 	readonly by?: PrincipalRef;
 };
 
@@ -512,6 +512,44 @@ it.each([
 	},
 );
 
+it("never credits an unproven operation with the result of a later one", async () => {
+	const f = await fixture();
+	const driver = f.host.effects.retry;
+	if (!driver) throw Error("missing retry driver");
+	const start = async (action: string, target: string) => {
+		const p = await f.owner({
+			intent: "propose",
+			request: { ...request, action, target },
+		});
+		if (!("approval" in p)) throw Error("missing proposal");
+		await f.owner({ intent: "approve", approval: p.approval });
+		return { intent: "execute", operationId: p.operationId };
+	};
+	try {
+		const first = await start("retry", "v1");
+		const verify = driver.verify;
+		Reflect.set(driver, "verify", async () => {
+			throw Error("connection lost");
+		});
+		expect(await f.owner(first)).toMatchObject({ status: "unknown" });
+		Reflect.set(driver, "verify", verify);
+		const second = await start("promote", "v2");
+		expect(await f.owner(second)).toMatchObject({ status: "unknown" });
+		f.setFact({
+			...sample,
+			condition: "healthy",
+			evidenceRef: "probe-3",
+			observedAtMs: 200,
+		});
+		expect(await f.owner(second)).toMatchObject({ status: "recovered" });
+		Reflect.set(driver, "verify", async () => true);
+		expect(await f.owner(first)).toMatchObject({ status: "unknown" });
+		expect(f.calls()).toBe(2);
+	} finally {
+		await f.close();
+	}
+});
+
 it("does not inherit an approval across revocation and re-invitation", async () => {
 	const f = await fixture();
 	try {
@@ -616,7 +654,7 @@ it("rejects an otherwise healthy observation captured before dispatch", async ()
 		});
 		expect(
 			await stale({ intent: "execute", operationId: proposal.operationId }),
-		).toMatchObject({ status: "failed" });
+		).toMatchObject({ status: "unknown" });
 		expect(f.calls()).toBe(1);
 	} finally {
 		await f.close();
@@ -719,12 +757,12 @@ it.each<
 	["a start before approval", "none", "Started", "start"],
 	["a start by someone else", "approved", "Started", "start", worker],
 	["a second start", "started", "Started", "start"],
-	["a lost host before the start", "approved", "Unreachable", "reference"],
+	["a lost host before the start", "approved", "Unreachable", "attempt"],
 	[
 		"a lost host reported by someone else",
 		"started",
 		"Unreachable",
-		"reference",
+		"attempt",
 		worker,
 	],
 	[
@@ -758,6 +796,7 @@ it.each<
 				approval: JSON.parse(JSON.stringify(approval)),
 				reference: { operationId },
 				start: { operationId, startedAtMs: 200 },
+				attempt: { operationId, attemptedAtMs: 200 },
 				completion: { operationId, verified: true, evidenceRef: "forged" },
 			} satisfies Record<Forged["data"], JsonObject>;
 			const stream = await accessStream(f.host);
