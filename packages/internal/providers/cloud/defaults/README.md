@@ -113,7 +113,7 @@ const resolved = resolveDataStore(postgresBackendProfiles(), {
 been provisioned or connected to from this repository. A claim that could not
 be confirmed from a primary source is `unknown`, says what is missing, and is
 never matched; `postgresBackendEvidence()` reports cited-versus-unknown counts
-per entry. No prices or free-tier allowances are recorded. Amazon Aurora DSQL
+per entry. Each source carries the date it was read. No prices or free-tier allowances are recorded. Amazon Aurora DSQL
 is recorded in `POSTGRES_BACKEND_EXCLUSIONS` rather than given a provider id,
 because it is PostgreSQL-compatible rather than PostgreSQL. The full table, the
 naming decision and the sources' date are in
