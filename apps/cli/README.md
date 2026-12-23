@@ -512,7 +512,9 @@ survive shutdown. Keep backups of both.
 
 `hobo up` reports `Preparing`, `Starting`, `Checking` and `Ready` on standard
 error. It reports `Ready` only after every service is healthy, the endpoint
-answers and the lease is recorded. If a service is unhealthy, stops or times
+answers and the lease is recorded. The worker of a Bindle without approved
+containers lets the system assign its loopback port when it binds, so no other
+process can take the port first. If a service is unhealthy, stops or times
 out, the error names it, the started containers are removed and the volumes
 stay. Run `hobo up` again to retry. Interrupting a start removes its
 containers the same way. If the worker is killed before it can clean up, the
@@ -660,6 +662,8 @@ The CLI returns only after a real HTTP readiness probe. Authenticated loopback
 control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
+Both paths pass a Bindle’s 204, 205 and 304 responses through without a body and
+keep each `Set-Cookie` header separate.
 
 Every plain-HTTP loopback listener the CLI opens (served Bindles, the worker
 control port, the CD listener, fleet pairing and the GitHub App callback)
@@ -1479,6 +1483,10 @@ The committed hello-bindle upload helpers require explicit `fixtureArtifact:true
 and are never selected by environment. Their teardown performs native deletion
 and an independent absence read; missing receipts and uncertain deletion refuse.
 Existence alone reports content drift rather than claiming verified artifact identity.
+The Vercel helper sends no `target` for a preview, which is how Vercel's API asks
+for one. `test/live-hello-bindle.test.ts` runs both helpers against real accounts
+when an operator selects it; see the
+[live provider matrix](../../docs/reference/live-provider-matrix.md).
 
 ### Fail-closed refusals (`ResolverIacError`, each with a `remediation`)
 
@@ -2108,6 +2116,13 @@ The isolated CLI project sets `typecheck.checker` to `tsrs` so Vitest runs the s
 checker as the CLI typecheck script for both `.test-d.ts` files.
 
 ## Shared test fixtures
+
+The Vitest and ci-parity suites that start git import
+[`isolated-git-environment`](../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed.
+`test/support/restore-process-state.ts` puts the environment back before each file,
+so it imports that module before it takes its baseline.
 
 Tests take the synthetic 1Password service-account token from
 `@hobo/ci/testing/onepassword-service-account` and the stub Infisical server

@@ -1,3 +1,4 @@
+import "../../../../test/setup/isolated-git-environment.ts";
 import { vi } from "vitest";
 
 const BASELINE = Symbol.for("hobo.cli-test-process-state");

@@ -815,6 +815,9 @@ importers:
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
+      '@hobo/data-postgres':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/postgres
       '@hobo/data-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/data/sqlite
@@ -1178,6 +1181,9 @@ importers:
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@sqlite.org/sqlite-wasm':
         specifier: 3.54.1-build1
         version: 3.54.1-build1
@@ -1368,9 +1374,21 @@ importers:
 
   examples/nod:
     dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/internal/core/bindles
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../../packages/internal/cd/core
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/data/node-sqlite
+      '@hobo/runtime-local':
+        specifier: workspace:*
+        version: link:../../packages/internal/runtime/local
     devDependencies:
       '@types/node':
         specifier: 24.19.5
@@ -2478,6 +2496,9 @@ importers:
 
   packages/internal/core/trails:
     dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/data-core':
         specifier: workspace:*
         version: link:../../data/core
@@ -2485,6 +2506,9 @@ importers:
         specifier: workspace:*
         version: link:../../identity/core
     devDependencies:
+      '@hobo/data-postgres':
+        specifier: workspace:*
+        version: link:../../data/postgres
       '@hobo/data-sqlite':
         specifier: workspace:*
         version: link:../../data/sqlite
@@ -2497,6 +2521,12 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      pg:
+        specifier: 8.22.0
+        version: 8.22.0
       typescript:
         specifier: 7.1.2
         version: 7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)
@@ -5758,6 +5788,9 @@ importers:
       kysely:
         specifier: 0.29.9
         version: 0.29.9
+      pg:
+        specifier: 8.22.0
+        version: 8.22.0
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.1
@@ -5765,6 +5798,9 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
       typescript:
         specifier: 7.1.2
         version: 7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)
@@ -19663,7 +19699,7 @@ packages:
     resolution: {integrity: sha512-Ywn4OnzGukp7CDMrp08RQ50YKmuwG47brZgIVPTvBaaAfQlRlygrRqSrxdCiL9M+LlzLBiJ68IR1QqvzHyjC7g==}
     engines: {node: '>=20.9.0'}
     peerDependencies:
-      '@types/node': 24.19.5
+      '@types/node': '*'
     peerDependenciesMeta:
       '@types/node':
         optional: true
