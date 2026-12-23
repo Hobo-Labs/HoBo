@@ -268,6 +268,46 @@ it("accepts a stored App registered before Checks access was requested, never a 
 	).rejects.toThrow("does not match");
 });
 
+it("accepts read access to organization billing and plan only on stored Apps", async () => {
+	const verifyLive = (
+		level: string,
+		verify = verifyStoredGithubApp,
+		registered: Readonly<Record<string, string>> = app().permissions,
+	) => {
+		const permissions = {
+			...registered,
+			organization_administration: level,
+			organization_plan: "read",
+		};
+		return verify({
+			appId: 42,
+			pem: privateKey,
+			expectedOrigin: origin,
+			expectedOwnerId: 123,
+			now: () => 2_000_000,
+			fetch: async (url) =>
+				String(url).endsWith("/app")
+					? Response.json({ ...app(), permissions })
+					: Response.json({
+							url: `${origin}/ci/github/webhooks`,
+							content_type: "json",
+							insecure_ssl: "0",
+						}),
+		});
+	};
+	await expect(verifyLive("read")).resolves.toBeUndefined();
+	const { checks: _checks, ...beforeChecks } = app().permissions;
+	await expect(
+		verifyLive("read", verifyStoredGithubApp, beforeChecks),
+	).resolves.toBeUndefined();
+	await expect(verifyLive("write")).rejects.toThrow("does not match");
+	await expect(
+		verifyLive("read", (options) =>
+			verifyConvertedGithubApp({ ...options, metadata: app() }),
+		),
+	).rejects.toThrow("does not match");
+});
+
 it("reports a verification request its pact world does not record", async () => {
 	const world = pactWorlds().open(recorded(liveApp("as reviewed")));
 	await expect(
