@@ -380,7 +380,9 @@ For example, use a probe with a 60 second interval and the default ramp.
 The service checks lineage, traffic capability and suite availability
 before admission. For each target Camp it asks `VerifyPort.supports` about
 every external verification suite and SUITE hook. The query must have no side
-effects. A `false` answer or an error refuses the promotion before any write.
+effects. A `false` answer refuses the promotion before any write. If the query
+fails, the request throws without writing and the caller retries it. A runner
+that does not implement `supports` is admitted and fails when the suite runs.
 The driver requires a verified healthy predecessor at the target.
 The route observer must independently attest the active Set and digest,
 measurement time and consecutive healthy samples. Return no evidence when

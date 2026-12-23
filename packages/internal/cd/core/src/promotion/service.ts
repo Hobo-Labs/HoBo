@@ -1928,12 +1928,9 @@ export function createPromotionService(
 	}
 
 	async function supportsSuite(target: SuiteTarget): Promise<boolean> {
-		if (!d.suites.supports) return d.suitesConfigured !== false;
-		try {
-			return (await d.suites.supports(target)) === true;
-		} catch {
-			return false;
-		}
+		return d.suites.supports
+			? (await d.suites.supports(target)) === true
+			: d.suitesConfigured !== false;
 	}
 
 	async function unsupportedSuite(

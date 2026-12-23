@@ -117,19 +117,16 @@ describe("promotion saga (WP6)", () => {
 					},
 					h.ctx(),
 				);
-			for (const supported of [
-				(target: SuiteTarget) => target.campId !== "prod-2",
-				() => {
-					throw new Error("suite host unreachable");
-				},
-			]) {
-				h.suites.supported = supported;
-				const refused = await promote();
-				expect(!refused.ok && refused.reasons[0]).toMatchObject({
-					code: PROMOTION_REASON.suiteUnsupported,
-					subject: "smoke",
-				});
-			}
+			h.suites.supported = (target: SuiteTarget) => target.campId !== "prod-2";
+			const refused = await promote();
+			expect(!refused.ok && refused.reasons[0]).toMatchObject({
+				code: PROMOTION_REASON.suiteUnsupported,
+				subject: "smoke",
+			});
+			h.suites.supported = () => {
+				throw new Error("suite host unreachable");
+			};
+			await expect(promote()).rejects.toThrow("suite host unreachable");
 			expect(h.suites.queried).toEqual([
 				{ suite: "smoke", campId: "prod-1" },
 				{ suite: "smoke", campId: "prod-2" },
