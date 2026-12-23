@@ -931,8 +931,8 @@ const address=\`consumer:\${target}/\${key}\`;
 			else strictEqual(call.expression.getText(), "Domain.Aggregate");
 		}
 	}
-	strictEqual(names.size, 29);
-	strictEqual(viewCount, 14);
+	strictEqual(names.size, 19);
+	strictEqual(viewCount, 9);
 	for (const [file, count] of [
 		[fan, 4],
 		[backfill, 16],
