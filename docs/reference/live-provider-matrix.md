@@ -267,7 +267,7 @@ keeps its journal when it could not confirm the deletion.
 
 ## HoBo.CD live lanes
 
-HoBo.CD has four credential- or availability-gated lanes. Each must skip with a visible reason when
+HoBo.CD has five credential- or availability-gated lanes. Each must skip with a visible reason when
 its environment is absent. Status is recorded here only when a lane has run.
 
 | Lane | Gate | Status |
@@ -275,6 +275,7 @@ its environment is absent. Status is recorded here only when a lane has run.
 | `@hobo/cd-kube-fleet` OCM and Karmada realizers against hubs in `kind` (`test/kind-lane.test.ts`) | `HOBO_KIND_OCM_*`, `HOBO_KIND_KARMADA_*` | Lane exists; skips naming the missing variable. No archived run yet |
 | Vercel delivery through a reconciler | Vercel credentials | Required by R16; not yet recorded |
 | Cloudflare delivery through a reconciler | Cloudflare credentials | Required by R16; not yet recorded |
+| GitOps publisher to Argo CD (`@hobo/cd-gitops`, composed by `hobo serve cd`) | A Git repository with HoBo's GitHub App, and an Argo CD instance | **Built, not run live**: `apps/cli/test/cd-gitops-camps.test.ts` drives a promotion to CONVERGED at the published commit over hand-written GitHub and Argo CD pacts. No production observation yet; the steps are in [CD.md](../../apps/cli/CD.md#observe-one-production-delivery) |
 | Prometheus-backed verification | A Prometheus HTTP API endpoint | Required by R16; not yet recorded |
 
 ### Native service supervisors
@@ -300,8 +301,11 @@ pnpm --filter @hobo/cli exec vitest run --config vitest.native.config.ts
 
 In a Linux container that runs as root without systemd, prefix the command with
 `bash apps/cli/test/support/systemd-user-manager.sh`. It starts a systemd user
-manager in its own mount namespace and stops it when the command ends. No CI
-lane runs this check.
+manager in its own mount namespace and stops it when the command ends.
+
+[`native-supervisor.yml`](../../.github/workflows/native-supervisor.yml) runs
+the Linux check every day on a GitHub-hosted machine. No lane covers macOS or
+Windows.
 
 ## Credential delivery (who holds the token)
 

@@ -32,6 +32,7 @@ const TEST_CORPORA = [
 	"scripts/test/fixtures/fleet-vocabulary",
 	"scripts/test/fixtures/interactive-package-manager-spawn",
 	"scripts/test/fixtures/partial-order",
+	"scripts/test/fixtures/require-isolated-git-fixture",
 	"scripts/test/fixtures/require-process-group-guard",
 	"scripts/test/fixtures/tagged-digest-image",
 ];

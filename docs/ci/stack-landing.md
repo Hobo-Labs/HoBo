@@ -69,6 +69,16 @@ Run the same command again once `gh api repos/<owner>/<repo>/pulls/<n> --jq
 push after the check is still GitHub's to handle: the request carries the
 checked head, so GitHub refuses it or takes the entry out of the queue.
 
+## When to turn auto-merge on
+
+Turn auto-merge on only after the HoBo CI Fabric run for the pushed commit
+exists. Queued a second after a push, a pull request can enter the queue on a
+head that never gets a run. Check with
+`gh api "repos/{owner}/{repo}/actions/workflows/hobo-ci.yml/runs?head_sha=<sha>&event=pull_request" --jq .total_count`.
+`stack:land` needs no separate check: it queues only a head whose newest run
+passed, and names that commit in the request. The merge group
+[checks the gate again](lanes.md) on every path.
+
 ## When a stack has fallen behind
 
 Before each landing request or method retry, `stack:land` fetches the tip of
