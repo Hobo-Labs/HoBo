@@ -31,14 +31,14 @@ jobs:
   relay-verify:
     if: github.ref == 'refs/heads/main' && !contains(fromJSON('["ci-deps-image", "ci-runner-image", "dev-cold-loop-gate", "release-oci-live"]'), inputs.verification)
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
     with:
       os: linux
 
   relay-verify-docker:
     if: github.ref == 'refs/heads/main' && contains(fromJSON('["ci-deps-image", "ci-runner-image", "dev-cold-loop-gate", "release-oci-live"]'), inputs.verification)
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
     with:
       github: ubuntu-latest
 

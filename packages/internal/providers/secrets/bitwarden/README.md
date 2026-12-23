@@ -46,6 +46,8 @@ Secrets Manager store and checks that one database is made.
 
 ## Gates
 
+- **TypeScript**: `pnpm --filter @hobo/secrets-bitwarden typecheck` checks the
+  source, then the tests and contracts.
 - **Protobuf + CUE**: [`data-models/adapter_bitwarden.proto`](data-models/adapter_bitwarden.proto)
   and [`.cue`](data-models/adapter_bitwarden.cue) (closed: a binding cannot
   carry a token; HTTPS API only); fixtures in `data-models/fixtures/`.
