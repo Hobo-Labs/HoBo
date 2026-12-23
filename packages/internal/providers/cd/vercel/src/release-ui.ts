@@ -36,16 +36,29 @@ window.addEventListener('pageshow',event=>{if(event.persisted)stale()});
 if(statusLine.dataset.after && 'EventSource' in window){
  const stream=new EventSource('/v1/cd/stream?scope=releases&after='+statusLine.dataset.after);
  const stop=()=>{stream.close();stale()};
+ let comparing=false,again=false;
+ const compare=async()=>{
+  if(comparing){again=true;return}
+  comparing=true;
+  try{
+   do{
+    again=false;
+    const response=await fetch(location.href);
+    const page=new DOMParser().parseFromString(await response.text(),'text/html');
+    if(page.getElementById('monitor')?.dataset.decisions!==statusLine.dataset.decisions)return stop();
+   }while(again && stream.readyState!==EventSource.CLOSED);
+  }catch{stop()}finally{comparing=false}
+ };
  stream.onopen=()=>{statusLine.textContent='Connected · Watching for changes.'};
  for(const event of ['error','end','gap'])stream.addEventListener(event,stop);
- for(const event of ['release.Recorded','release.EvidenceAttached','release.Withdrawn','release.PlanAccepted','release.OperationIntent','release.OperationAccepted','release.OperationUncertain','release.OperationCancelled','release.PlanProposed','release.PlanApproved','release.PlanRejected','release.ControlChanged','trail.Planned','trail.Validated','saga.StepEmitted','deployment.Converged','deployment.ReconcileBlocked','rollout.ShiftRequested','rollout.TrafficObserved','cd.YardAuthorityObserved','cd.YardTrafficRestored','env.PromoteRequested','env.PromoteRejected','env.PromoteSuperseded','env.Promoted','env.PromoteRolledBack']){
+ for(const event of ['release.Recorded','release.EvidenceAttached','release.Withdrawn','release.PlanAccepted','release.OperationIntent','release.OperationAccepted','release.OperationUncertain','release.OperationCancelled','release.PlanProposed','release.PlanApproved','release.PlanRejected','release.StepObserved','release.ControlChanged','trail.Planned','trail.Validated','saga.StepEmitted','deployment.Converged','deployment.ReconcileBlocked','rollout.ShiftRequested','rollout.TrafficObserved','cd.YardAuthorityObserved','cd.YardTrafficRestored','env.PromoteRequested','env.PromoteRejected','env.PromoteSuperseded','env.Promoted','env.PromoteRolledBack']){
   stream.addEventListener(event,message=>{
    try{
     if(JSON.parse(message.data).data.releaseId===statusLine.dataset.release)stop();
+    else if(event==='release.StepObserved')compare();
    }catch{stop()}
   });
  }
- stream.addEventListener('release.StepObserved',stop);
  window.addEventListener('pagehide',()=>stream.close());
 }else if(statusLine.dataset.after)stale();
 `;
