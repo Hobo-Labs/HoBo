@@ -23,7 +23,24 @@ afterEach(async () => {
 });
 const linux = it.runIf(process.platform === "linux");
 const image = `sha256:${fingerprint("image")}`;
-const raw = JSON.stringify({ services: { web: { image } } });
+const raw = JSON.stringify({
+	services: {
+		web: {
+			image,
+			pull_policy: "never",
+			networks: ["entry"],
+			ports: ["127.0.0.1:8080:8080"],
+			healthcheck: {
+				test: ["CMD", "true"],
+				interval: "1s",
+				timeout: "1s",
+				retries: 1,
+			},
+		},
+	},
+	networks: { entry: {} },
+	volumes: {},
+});
 async function fixture() {
 	const root = await realpath(
 		await mkdtemp(join(tmpdir(), "hobo-container-doctor-")),
@@ -52,14 +69,28 @@ async function fixture() {
 			{ mode: 0o600 },
 		);
 	}
+	const engine = { architecture: "x86_64" };
 	const run = vi.fn(async (args: readonly string[]) => {
 		if (args[0] === "version") return "27.4.0";
 		if (args[0] === "compose") return "2.34.0";
-		if (args[0] === "image") return image;
+		if (args[0] === "image")
+			return args.includes("{{.Id}}") ? image : "linux/amd64";
+		if (args[0] === "info")
+			return JSON.stringify({
+				OSType: "linux",
+				Architecture: engine.architecture,
+				DockerRootDir: root,
+				ServerVersion: "27.4.0",
+			});
+		if (["ps", "network", "volume"].includes(args[0] ?? "")) return "";
 		throw new Error("Unexpected command");
 	});
-	const inspect = () => buildLocalHostingDoctorSection(home, {}, project, run);
-	return { root, project, home, marker, approve, inspect, run };
+	const inspect = () =>
+		buildLocalHostingDoctorSection(home, {}, project, run, {
+			portAvailable: async () => true,
+			firewallDisabled: async () => false,
+		});
+	return { root, project, home, marker, approve, inspect, run, engine };
 }
 
 it("preserves automatic first-run diagnostics without a local Compose plan", async () => {
@@ -122,25 +153,46 @@ linux(
 	},
 );
 
-linux("checks only local versions and approved image IDs", async () => {
-	const { approve, inspect, run } = await fixture();
-	await approve();
-	expect((await inspect()).report).toMatchObject({
-		status: "ready",
-		componentHost: "oci",
-		localContainers: {
-			approved: true,
-			dockerReady: true,
-			composeReady: true,
-			imagesReady: true,
-		},
-	});
-	expect(run.mock.calls).toEqual([
-		[["version", "--format", "{{.Server.Version}}"]],
-		[["compose", "version", "--short"]],
-		[["image", "inspect", "--format", "{{.Id}}", image]],
-	]);
-});
+linux(
+	"checks the approved images and reads this host without changing it",
+	async () => {
+		const { approve, inspect, run } = await fixture();
+		await approve();
+		expect((await inspect()).report).toMatchObject({
+			status: "ready",
+			componentHost: "oci",
+			localContainers: {
+				approved: true,
+				dockerReady: true,
+				composeReady: true,
+				imagesReady: true,
+			},
+			destination: {
+				inventory: { platform: "linux/amd64", port: { number: 8080 } },
+				plan: { blockers: [] },
+			},
+		});
+		expect(
+			new Set(
+				run.mock.calls.map(([args]) =>
+					args
+						.slice(0, args[0] === "version" || args[0] === "info" ? 1 : 2)
+						.join(" "),
+				),
+			),
+		).toEqual(
+			new Set([
+				"version",
+				"compose version",
+				"image inspect",
+				"info",
+				"ps --all",
+				"network ls",
+				"volume ls",
+			]),
+		);
+	},
+);
 
 linux.each([
 	["version", "tools_missing", "Docker Engine", 1],
@@ -170,5 +222,22 @@ linux(
 		await approve();
 		run.mockResolvedValue("2.32.0");
 		expect((await inspect()).report.status).toBe("images_missing");
+	},
+);
+
+linux(
+	"suggests one next step when this host cannot run the Bindle",
+	async () => {
+		const { approve, inspect, engine } = await fixture();
+		await approve();
+		engine.architecture = "aarch64";
+		const result = await inspect();
+		expect(result.report).toMatchObject({
+			status: "destination_blocked",
+			destination: { plan: { blockers: [{ id: "unsupported-architecture" }] } },
+		});
+		expect(result.remediation).toEqual([
+			expect.stringContaining("Use a linux/amd64 host"),
+		]);
 	},
 );
