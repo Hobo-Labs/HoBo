@@ -87,7 +87,9 @@ deployed or failure-independent quorum.
 | Idempotency | `Idempotency-Key: <uuidv4>`, and the key **becomes** the database id | same | 2026-08-08 |
 | Lifetime unclaimed | ~72 hours; the response states a calendar date | [announcement](https://upstash.com/blog/redis-database-for-agents) | 2026-08-08 |
 | Claim | Open the console URL and attach it to your Upstash account | same | 2026-08-08 |
-| Data plane | Upstash Redis REST: `https://<host>.upstash.io`, bearer token, JSON command array | [getstarted](https://upstash.com/docs/redis/sdks/ts/getstarted) | 2026-08-08 |
+| Access while unclaimed | "anyone with it's ID can claim, view or edit its data", so the database ID is a secret | [announcement](https://upstash.com/blog/redis-database-for-agents) | no human check of this sentence recorded |
+| Data plane | Upstash Redis REST: `https://<host>.upstash.io` and a bearer token | [getstarted](https://upstash.com/docs/redis/sdks/ts/getstarted) | 2026-08-08 |
+| REST wire format | JSON command array in; `{result}` or `{error}` out; 400 for a failed command | [REST API](https://upstash.com/docs/redis/features/restapi) | no human check recorded |
 
 ### Facts that could not be verified
 
@@ -101,7 +103,7 @@ closed rather than landing here.
 | Region / residency | `regions: []`. The surface neither accepts a region nor reports one back. |
 | A delete or teardown endpoint | Assumed not to exist. `destroy` refuses on a live database and returns manual guidance. |
 | A token-rotation API | Assumed not to exist. Rotation is modelled as a **blocking human action** in the owner's console, never as something this driver can perform. |
-| RESP/TLS protocol access | Not declared. Upstash databases do speak RESP, but the no-signup response documents only the REST endpoint, and there is no conformance evidence for a protocol connection built from it. `binding.redis-protocol/v1` is **not** produced. |
+| RESP/TLS protocol access | Not declared. Upstash databases do speak RESP, and the no-signup response can carry a `Redis URL`, which is kept in custody, but there is no conformance evidence for a protocol connection built from it. `binding.redis-protocol/v1` is **not** produced. |
 | Whether a given database has been claimed | Unobservable. The response carries nothing that distinguishes claimed from unclaimed, so claim state comes from an explicit `ClaimAttestation` rather than a heuristic. |
 
 ## Parsing a credential out of prose
@@ -111,14 +113,14 @@ version header, and no JSON alternative. The tempting approach — find somethin
 URL-shaped, find something token-shaped — keeps "working" after Upstash
 restyles the page and hands the caller the wrong string instead of an error.
 
-So `parseStartRedisResponse` (contract `upstash.start-redis.markdown/v1`) does no
-scraping:
+So `parseStartRedisResponse` (contracts `upstash.start-redis.markdown/v1` and,
+when the response carries a `Redis URL`, `/v2`) does no scraping:
 
 - the document must open with the exact expected heading, so an error page or a
   captive portal fails on line one instead of being mined for fields;
-- exactly five labels are understood — `Database ID`, `Endpoint`, `Token`,
-  `Metrics`, `Expires` — each required, each permitted once. **An unreviewed
-  sixth field is a rejection.** The field Upstash is most likely to add is
+- `Database ID`, `Endpoint`, `Token`, `Metrics` and `Expires` are required and
+  `Redis URL` is optional, each permitted once. **Any other field is a
+  rejection.** The field Upstash is most likely to add is
   another credential, and skipping it would mean a token this driver neither
   deposits nor redacts;
 - a repeated label is a rejection, because its value is ambiguous;
@@ -167,11 +169,21 @@ nothing downstream ever sees the value.
   raw native IDs, claim URLs and their occurrences inside input resource refs
   never enter public receipts or facts. Both projections re-scan their output
   and reject a custody locator that republishes a native capability.
+- The emitted `CapabilityBinding` names the database through
+  `metadataRefs.nativeIdentityRef`, a custody locator. The compiled plan carries
+  `idempotencyKeyDigest`, because the key becomes the database ID; the caller
+  keeps the key itself in private custody. `provision` and the compiler refuse a
+  `resourceRef` that contains the key.
+- `verifyClaim`, `observeMetrics`, `manualTeardownGuidance` and the outcome of
+  `destroy` leave the ID and the claim URL out. The owner opens the claim URL
+  from custody (`claimRef` in the receipt). An error's `cause` keeps only a
+  redacted name and message.
 - The credential scan copies every key into a null-prototype record, so
   material nested under a parsed `__proto__` key is scanned as data.
 
-Tests assert the token appears in no receipt, no fact, no binding, no error
-message, and no fixture.
+Tests assert that the token and the database ID appear in no receipt, fact,
+binding, plan or error. `test/native-identity-secrecy.test.ts` holds the ID
+checks.
 
 ## Idempotency, and why adoption is a re-POST
 
@@ -330,7 +342,7 @@ the adapter and the scripts; it does not measure Upstash.
 demos, scratch state, and CI fixtures. Not suitable for anything whose loss
 matters: the database is deleted at expiry unless a human intervenes, there is no
 export path (`migrationProfiles: []`), no revocation (`supportsRevocation: false`),
-and until it is claimed, anyone holding its id and token can read and write it.
+and until it is claimed, anyone who has its ID can claim, read or edit it.
 
 The candidate does clear `DEFAULT_TRUST_POLICY` — its authority is rotatable and
 the claim takes two actions — so a policy that should not land here needs to say
@@ -545,6 +557,7 @@ because the value happened to be small.
 | `test/contract.test.ts` | replays `contracts/*.pact.json` through the real client |
 | `test/conformance.test.ts` | the full `kv.redis-compatible/v1` suite over the real REST adapter |
 | `test/ephemeral-state.test.ts` | the ephemeral-state suite over the REST adapter and a local HTTP server (in-memory engine; real Valkey/Redis when a binary is present), 400 error envelopes, Marketplace env resolution |
+| `test/native-identity-secrecy.test.ts` | the database ID stays out of plans, bindings, receipts, facts, claim and teardown output, metrics, and errors with their causes |
 | `test/definition.test.ts` | declaration honesty, selection outcomes, `PROFILE_INCOMPATIBLE` for queue and topic |
 
 ## Layout
@@ -560,6 +573,7 @@ because the value happened to be small.
 | `src/ephemeral-state.ts` | `EphemeralStatePort` over REST and the Marketplace env resolver |
 | `src/compile.ts` | the pure compiler |
 | `src/receipt.ts` | receipts, facts, and the credential scanner |
+| `src/native-identity.ts` | finds the database ID in any text, encoded forms included |
 | `src/transport.ts` | the injected transport port and its guard |
 | `src/wire.ts` | `DomainView`, how a domain type refines a generated message |
 | `src/_generated/` | `pnpm run codegen` output; never hand-edited |

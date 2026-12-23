@@ -283,10 +283,13 @@ adapter has a leak that quietly redacting one artifact would hide.
 
 ## Evidence lifecycle
 
-1. **Taken.** A live run emits a `TrustEvidence` body (signed via the injected
-   signer, digested by `@hobo/manifest-trust`) wrapped in an artifact whose provenance
-   carries the adapter version, the product-definition digest, the date a human
-   checked the provider docs, the run tag, the signer id, and the suite ids.
+1. **Taken.** The adapter states which realization kinds it used and whether a
+   sponsor paid (`realizations`, `sponsorBacked`): `evaluateTrust` refuses
+   evidence that leaves either out. A live run emits a `TrustEvidence` body
+   (signed via the injected signer, digested by `@hobo/manifest-trust`) wrapped
+   in an artifact whose provenance carries the adapter version, the
+   product-definition digest, the date a human checked the provider docs, the
+   run tag, the signer id, and the suite ids.
 2. **Never improved.** `assertNoUpgradedUnknowns` re-derives the truth from the
    reports and refuses to emit if any check reads better in the artifact than it
    did in the run. A skipped case cannot become a passing artifact — including

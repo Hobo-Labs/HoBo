@@ -1,0 +1,61 @@
+syntax = "proto3";
+package hobo.broker;
+
+message TenantQuotaLimitChange {
+  string tenant_id = 1;
+  string kind = 2;
+  uint64 max_units = 3;
+  uint64 expected_revision = 4;
+}
+
+message TenantQuotaLimit {
+  string tenant_id = 1;
+  string kind = 2;
+  uint64 max_units = 3;
+  uint64 revision = 4;
+  string updated_at = 5;
+}
+
+message TenantQuotaClaimRequest {
+  string tenant_id = 1;
+  string claim_key = 2;
+  string kind = 3;
+  uint64 units = 4;
+}
+
+message TenantQuotaClaimReference {
+  string tenant_id = 1;
+  string claim_key = 2;
+}
+
+message TenantQuotaClaim {
+  string tenant_id = 1;
+  string claim_key = 2;
+  string kind = 3;
+  uint64 units = 4;
+  string claimed_at = 5;
+  optional string released_at = 6;
+}
+
+message TenantQuotaReference {
+  string tenant_id = 1;
+}
+
+message TenantQuotaClosure {
+  string tenant_id = 1;
+  string closed_at = 2;
+}
+
+message TenantQuotaResourceUsage {
+  string kind = 1;
+  uint64 max_units = 2;
+  uint64 used_units = 3;
+  uint64 revision = 4;
+  string updated_at = 5;
+}
+
+message TenantQuotaUsage {
+  string tenant_id = 1;
+  optional string closed_at = 2;
+  repeated TenantQuotaResourceUsage resources = 3;
+}

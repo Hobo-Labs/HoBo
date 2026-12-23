@@ -401,6 +401,112 @@ describe("hobo ci serve multi-engine", () => {
 		}
 	});
 
+	it("starts nothing for a plan it cannot hold to", async () => {
+		const cwd = await projectRoot();
+		for (const [reason, options, remotes] of [
+			["admission must be push or pull", { admission: "both" }, "origin"],
+			["invalid relay origin", { origin: "http://relay.example" }, "origin"],
+			[
+				"invalid relay origin",
+				{ origin: "https://a:b@relay.example" },
+				"origin",
+			],
+			["invalid relay port", { origin: "http://127.0.0.1:0" }, "origin"],
+			[
+				"does not match environment local",
+				{ origin: "https://relay.example" },
+				"origin",
+			],
+			["invalid --port", { port: "0" }, "origin"],
+			["invalid --port", { port: "http" }, "origin"],
+			["refusing non-loopback bind", { host: "0.0.0.0" }, "origin"],
+			["invalid installation id", { installationId: "-1" }, "origin"],
+			["missing git remote", { remote: "upstream" }, "origin"],
+			["missing git remote", {}, "first\nsecond"],
+			["missing git remote", {}, ""],
+		] as const) {
+			const result = await runCiServe({
+				cwd,
+				options: { environment: "local", ...options },
+				env: {},
+				git: async (args) =>
+					args.length === 1 ? remotes : "git@github.com:example/project.git",
+				startRelay: async () => {
+					throw new Error("the relay must not start");
+				},
+			});
+			expect(result, reason).toMatchObject({ ok: false, status: "usage" });
+			expect(result.message).toContain(reason);
+		}
+	});
+
+	it("prints the plan without its secrets, on a free port when the origin names none", async () => {
+		const cwd = await projectRoot(
+			JSON.stringify({
+				...minimalProject,
+				environments: {
+					local: {
+						...minimalProject.environments.local,
+						relayOrigin: "http://localhost",
+					},
+				},
+			}),
+		);
+		const result = await runCiServe({
+			cwd,
+			options: {
+				config: join(cwd, ".hobo", "ci.json"),
+				environment: "local",
+				repo: "example/chosen",
+				printConfig: true,
+			},
+			env: {},
+			git: async () => {
+				throw new Error("--repo needs no remote");
+			},
+		});
+		const printed = JSON.parse(result.message ?? "");
+		expect(printed.repository).toBe("example/chosen");
+		expect(printed.bind.port).toBeGreaterThan(1023);
+		expect(new URL(printed.relayOrigin).port).toBe(String(printed.bind.port));
+	});
+
+	it("serves until it is told to stop, then stops the relay", async () => {
+		const cwd = await projectRoot();
+		const home = await mkdtemp(join(tmpdir(), "hobo-ci-signal-"));
+		directories.push(home);
+		let stops = 0;
+		const listeners = process.listenerCount("SIGTERM");
+		const served = runCiServe({
+			cwd,
+			options: {
+				environment: "local",
+				admission: "push",
+				port: String(await testPort()),
+				home,
+			},
+			env: {},
+			git,
+			startRelay: async (env, ports) => {
+				const relay = await startRelayFromEnvironment(env, ports);
+				return {
+					...relay,
+					async stop() {
+						stops += 1;
+						await relay.stop();
+					},
+				};
+			},
+		});
+		await vi.waitFor(() =>
+			expect(process.listenerCount("SIGTERM")).toBeGreaterThan(listeners),
+		);
+		expect(stops).toBe(0);
+		process.emit("SIGTERM");
+		expect(await served).toEqual({ message: "HoBo CI relay stopped." });
+		expect(stops).toBe(1);
+	});
+
 	it("print-config lists resolved engines", async () => {
 		const cwd = await projectRoot();
 		const plan = await resolveCiServePlan({

@@ -25,7 +25,10 @@
 // (CLOUDFLARE_TEMPORARY_HYPERDRIVE in @hobo/provider-cloudflare), so requiring
 // at least one claim here would refuse a real, deliberate catalog row.
 
-import "list"
+import (
+	"list"
+	"struct"
+)
 
 #SelectionCandidateSchemaVersion: "hobo.selection-candidate/v1"
 
@@ -74,6 +77,17 @@ import "list"
 	credentials: #CredentialContinuity
 }
 
+#InapplicableChecks: {
+	"binding.rotation-preserves-identity"?:               "no-credential-survives-claim"
+	"bootstrap.proof-of-work-bounded"?:                   "no-proof-of-work"
+	"bootstrap.provider-reported-expiry"?:                "expiry-documented-by-provider"
+	"migration.cutover-after-verification"?:              "no-export-path"
+	"migration.export-integrity-digest"?:                 "no-export-path"
+	"migration.import-verified-at-distinct-destination"?: "no-export-path"
+	"migration.source-survives-failed-import"?:           "no-export-path"
+	"portability.export-profile"?:                        "no-export-path"
+}
+
 #SelectionCandidateRecord: {
 	schema_version: #SelectionCandidateSchemaVersion
 	definition_id:  string & !=""
@@ -109,4 +123,25 @@ import "list"
 	sponsor_exposure_minor_units:  uint
 	has_registered_driver:         bool
 	secret_custody_available:      bool
+	inapplicable_checks?:          #InapplicableChecks & struct.MinFields(1)
+	if inapplicable_checks != _|_ {
+		_excuses: [for reason in inapplicable_checks {reason}]
+		if list.Contains(_excuses, "no-export-path") {
+			supports_export:    false
+			migration_profiles: []
+		}
+		if list.Contains(_excuses, "no-credential-survives-claim") {
+			supports_rotation: false
+			continuity: credentials: "revoked" | "not-applicable"
+		}
+		if list.Contains(_excuses, "no-proof-of-work") {
+			structured_capabilities: bootstrap: "anonymous-claimable" | "public-anonymous-claimable"
+		}
+		if list.Contains(_excuses, "expiry-documented-by-provider") {
+			structured_capabilities: {
+				expirySource:       "documented-window"
+				claimDeadlineHours: >0
+			}
+		}
+	}
 }
