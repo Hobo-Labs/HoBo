@@ -6,6 +6,7 @@ export type OfferingStability = "stable" | "preview" | "experimental";
 
 export type OfferingFidelity = "real" | "simulated" | "mocked" | "camp-only";
 
+// domain-view:
 export interface ResourceOffering<Id extends string = string> {
 	readonly id: Id;
 	readonly stability: OfferingStability;
@@ -13,6 +14,7 @@ export interface ResourceOffering<Id extends string = string> {
 	readonly features: readonly string[];
 }
 
+// domain-view:
 export interface ResourceOfferingProfile<
 	Id extends string = string,
 	Provider extends string = string,
@@ -22,6 +24,7 @@ export interface ResourceOfferingProfile<
 	readonly fallbacks: readonly Id[];
 }
 
+// domain-view:
 export interface ResourceOfferingRequest<Id extends string = string> {
 	readonly features?: readonly Id[];
 	readonly negotiation?: OfferingNegotiation;
@@ -66,39 +69,45 @@ export function matchResourceOfferings<
 	request: ResourceOfferingRequest<Id> = {},
 ): ResourceOfferingMatch<Id> {
 	const requested = request.features ?? [];
-	const negotiation = request.negotiation ?? "prefer";
-	const native = new Set(profile.offerings.map((entry) => entry.id));
-	const fallbacks = profile.fallbacks.filter((id) => !native.has(id));
-	const available = new Set([...native, ...fallbacks]);
-
 	if (requested.length === 0) {
 		return {
 			kind: "full",
 			offerings: profile.offerings.map((entry) => entry.id),
 		};
 	}
+	return request.negotiation === "require"
+		? matchRequired(resourceClass, profile, requested)
+		: matchPreferred(resourceClass, profile, requested);
+}
 
-	const present = requested.filter((id) => available.has(id));
-	const missing = requested.filter((id) => !available.has(id));
-	const usedFallbacks = present.filter((id) => fallbacks.includes(id));
+function matchRequired<Id extends string, Provider extends string>(
+	resourceClass: string,
+	profile: ResourceOfferingProfile<Id, Provider>,
+	requested: readonly Id[],
+): ResourceOfferingMatch<Id> {
+	const missing = requested.filter((id) => !guarantees(profile, id));
+	if (missing.length === 0) return { kind: "full", offerings: requested };
+	const shortfalls = missing.map((id) => describeShortfall(profile, id));
+	return {
+		kind: "none",
+		missing,
+		remediation: `provider ${profile.provider} lacks required ${resourceClass} offerings: ${shortfalls.join(", ")}`,
+	};
+}
+
+function matchPreferred<Id extends string, Provider extends string>(
+	resourceClass: string,
+	profile: ResourceOfferingProfile<Id, Provider>,
+	requested: readonly Id[],
+): ResourceOfferingMatch<Id> {
+	const native = new Set(profile.offerings.map((entry) => entry.id));
+	const fallbacks = new Set(profile.fallbacks.filter((id) => !native.has(id)));
+	const present = requested.filter((id) => native.has(id) || fallbacks.has(id));
+	const missing = requested.filter((id) => !present.includes(id));
+	const usedFallbacks = present.filter((id) => fallbacks.has(id));
 
 	if (missing.length === 0 && usedFallbacks.length === 0) {
 		return { kind: "full", offerings: present };
-	}
-	if (missing.length === 0) {
-		return {
-			kind: "partial",
-			offerings: present,
-			missing: [],
-			fallbacks: usedFallbacks,
-		};
-	}
-	if (negotiation === "require") {
-		return {
-			kind: "none",
-			missing,
-			remediation: `provider ${profile.provider} lacks required ${resourceClass} offerings: ${missing.join(", ")}`,
-		};
 	}
 	if (present.length === 0) {
 		return {
@@ -133,13 +142,14 @@ export function resolveResourceOfferings<
 			remediation: `no ${resourceClass} provider profiles registered`,
 		};
 	}
-	let lastMissing: readonly Id[] = request.features ?? [];
-	let lastRemediation = `no provider satisfied ${resourceClass} request`;
-	for (const profile of profiles) {
+	const requested = request.features ?? [];
+	let closestMissing = requested;
+	for (const profile of byStability(profiles, request)) {
 		const match = matchResourceOfferings(resourceClass, profile, request);
 		if (match.kind === "none") {
-			lastMissing = match.missing;
-			lastRemediation = match.remediation;
+			if (match.missing.length < closestMissing.length) {
+				closestMissing = match.missing;
+			}
 			continue;
 		}
 		const strategy =
@@ -153,11 +163,58 @@ export function resolveResourceOfferings<
 			match,
 		};
 	}
+	const sources = uniqueIds(requested).map((id) => {
+		const providers = profiles
+			.filter((profile) => guarantees(profile, id))
+			.map((profile) => profile.provider);
+		return `${id} from ${providers.join(" or ") || "no registered provider"}`;
+	});
 	return {
 		kind: "unresolved",
-		missing: lastMissing,
-		remediation: lastRemediation,
+		missing: closestMissing,
+		remediation: `no registered provider satisfies the requested ${resourceClass} offerings: ${sources.join("; ")}`,
 	};
+}
+
+function byStability<Id extends string, Provider extends string>(
+	profiles: readonly ResourceOfferingProfile<Id, Provider>[],
+	request: ResourceOfferingRequest<Id>,
+): readonly ResourceOfferingProfile<Id, Provider>[] {
+	const requested = request.features ?? [];
+	if (request.negotiation !== "require" || requested.length === 0) {
+		return profiles;
+	}
+	const reliesOnPreview = (profile: ResourceOfferingProfile<Id, Provider>) =>
+		profile.offerings.some(
+			(entry) => entry.stability !== "stable" && requested.includes(entry.id),
+		);
+	return [
+		...profiles.filter((profile) => !reliesOnPreview(profile)),
+		...profiles.filter(reliesOnPreview),
+	];
+}
+
+function guarantees<Id extends string, Provider extends string>(
+	profile: ResourceOfferingProfile<Id, Provider>,
+	id: Id,
+): boolean {
+	return profile.offerings.some(
+		(entry) =>
+			entry.id === id &&
+			entry.fidelity === "real" &&
+			entry.stability !== "experimental",
+	);
+}
+
+function describeShortfall<Id extends string, Provider extends string>(
+	profile: ResourceOfferingProfile<Id, Provider>,
+	id: Id,
+): string {
+	const native = profile.offerings.find((entry) => entry.id === id);
+	if (native !== undefined) {
+		return `${id} (${native.fidelity === "real" ? native.stability : native.fidelity})`;
+	}
+	return profile.fallbacks.includes(id) ? `${id} (fallback only)` : id;
 }
 
 function uniqueIds<Id extends string>(values: readonly Id[]): readonly Id[] {
