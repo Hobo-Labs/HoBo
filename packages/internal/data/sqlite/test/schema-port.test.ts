@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, test } from "vitest";
@@ -56,6 +56,30 @@ describe("schema snapshots", () => {
 		);
 		rerun.restore(before);
 		assert.deepEqual(columns(rerun), ["id"]);
+	});
+
+	test("a snapshot is refused while a reader keeps committed rows in the log", () => {
+		const file = storeFile();
+		const other = new DatabaseSync(file);
+		cleanups.push(() => other.close());
+		other.exec("PRAGMA journal_mode = WAL");
+		const writer = new DatabaseSync(file);
+		cleanups.push(() => writer.close());
+		other.exec("BEGIN; SELECT * FROM t");
+		other.prepare("SELECT * FROM t").all();
+		writer.exec("INSERT INTO t (id) VALUES ('2')");
+		const schema = port(file);
+		assert.throws(() => schema.snapshot(), /in use by another connection/u);
+		assert.deepEqual(
+			readdirSync(path.dirname(file)).filter((name) =>
+				name.includes(".snapshot-"),
+			),
+			[],
+		);
+		other.exec("COMMIT");
+		const copy = new DatabaseSync(schema.snapshot().ref);
+		cleanups.push(() => copy.close());
+		assert.equal(copy.prepare("SELECT id FROM t").all().length, 2);
 	});
 
 	test("one port's snapshots do not share a ref either", () => {

@@ -166,6 +166,9 @@ as one transaction each.
 The `schema` port snapshots by copying the store file, so a `:memory:` store
 does not declare it (`SQLITE_SCHEMA_SNAPSHOT_NEEDS_FILE`).
 
+- **Snapshots are complete or refused.** The write-ahead log is folded into the
+  store file before the copy. If another connection prevents that, `snapshot()`
+  throws instead of copying a store that lacks its latest commits.
 - **Snapshots are never overwritten.** A ref is `<store>.snapshot-<uuid>`, and
   the copy is exclusive. (Refs used to be numbered per port instance from 1,
   so re-running a crashed migration copied the half-migrated store over the
