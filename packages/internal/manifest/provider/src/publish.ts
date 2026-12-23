@@ -23,7 +23,11 @@ import {
 	resolveAuthFlows,
 } from "./auth.js";
 import { pricingProductRef } from "./billing.js";
-import { type ParsedProviderManifest, perUnitPrice } from "./parse.js";
+import {
+	type ParsedProviderManifest,
+	perUnitPrice,
+	readTerms,
+} from "./parse.js";
 
 /** A document under construction: known fields first, optional ones added. */
 type Draft = Map<string, JsonValue>;
@@ -132,11 +136,13 @@ export function toCapabilitiesDocument(
 ): JsonObject {
 	const providerId = manifest.provider?.id ?? "";
 	const mappings = manifest.capabilities?.mappings ?? [];
+	const terms = manifest.terms && readTerms(manifest.terms);
 	const resourceClass = (mapping: CapabilityMapping) =>
 		mapping.resourceClass === "" ? mapping.id : mapping.resourceClass;
 	return {
 		schema: CAPABILITIES_SCHEMA,
 		providerId,
+		...(terms === undefined ? undefined : { terms: { ...terms } }),
 		apis: apiDocument(manifest),
 		equivalenceClasses: mappings.map((mapping) => ({
 			class: mapping.id,

@@ -390,7 +390,25 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
 
 - **Gateway** (`src/gateway/`) — command ingress. Authenticates + authorizes the
   principal, turns a `Deploy` command into facts, and serves read models.
-  Commands are never stored; only past-tense events are appended.
+  Commands are never stored; only past-tense events are appended. With a
+  `tenantQuota`, `deploy` claims one `deployments` unit before it records
+  anything, and throws `DeploymentQuotaDeniedError` when the tenant is at its
+  limit, has no limit or is closed. The PostgreSQL authority in
+  `@hobo/economics-broker` fits the port. Give the same `tenantQuota` to
+  `runOrchestrator`: a deployment that was rolled back holds no unit, `deploy` only
+  plans it, and the orchestrator claims a unit before it reopens it. A deployment
+  holds one unit through retries and updates. A rejected first plan gives it back. After a teardown has recorded `deployment.RolledBack`,
+  call `releaseDeploymentQuota`; otherwise the unit returns at the next `deploy` of
+  that deployment. Without a `tenantQuota` nothing is limited.
+
+  The quota does not cover everything yet. A budgeted hosting deployment keeps its
+  unit after it is decommissioned, because that is recorded on another stream, so
+  do not set `tenantQuota` for budgeted hosting. If `deploy` fails before its
+  request is recorded, the unit stays with that deployment ID until the ID is
+  deployed again. If the orchestrator claims but cannot reopen, because it
+  failed or a concurrent `deploy` moved the journal, it stays until that
+  deployment has run and been torn down. Imports hold no unit until their first `deploy`, and CD and
+  release streams do not pass through `deploy`.
 - **Store** (`src/store/`) — the core **EventStore** port (an append-only event
   store) backed by runtime-local's sqlite engine in tests (Decision D6). The
   aggregate write path runs as a single-writer **actor** via the ActorHost lease.

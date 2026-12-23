@@ -504,11 +504,11 @@ export function github(
 		baseDrift(planned) {
 			const base = tip("main");
 			return [planned.bottom, ...planned.ready].flatMap((layer) => {
-				const reasons = staleBase(history, base, layer.head);
-				return reasons.length > 0
+				const { refusals } = staleBase(history, base, layer.head);
+				return refusals.length > 0
 					? [
 							`#${layer.number}: refused: refresh ${layer.branch} from main and let required checks pass again`,
-							...reasons.map((line) => `  ${line}`),
+							...refusals.map((line) => `  ${line}`),
 						]
 					: [];
 			});

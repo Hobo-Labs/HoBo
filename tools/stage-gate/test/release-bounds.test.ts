@@ -9,6 +9,7 @@ import { runStageGate } from "../src/runner.js";
 import {
 	ALL_PASS,
 	checkOf,
+	checkStep,
 	FAKE_COMMAND,
 	type FakePlan,
 	gone,
@@ -178,15 +179,25 @@ describe("the release gate bounds ai-bdd", () => {
 	it.each(["0", "-5", "abc", "1.5", ""])(
 		"HOBO_AI_BDD_TIMEOUT_MS=%j is a usage error",
 		async (value) => {
-			const run = await runGate(ALL_PASS, FAKE_COMMAND, newDir(), {
+			const plans = await checkStep("plans-fresh", ALL_PASS, {
 				HOBO_AI_BDD_TIMEOUT_MS: value,
 			});
-			const plans = checkOf(run, "acceptance-plans-fresh");
-			expect(plans).toMatchObject({ status: "failed", exitCode: 2 });
+			expect(plans).toMatchObject({ outcome: "failed", exitCode: 2 });
 			expect(plans.evidence.reason).toContain("HOBO_AI_BDD_TIMEOUT_MS");
 		},
-		TIMEOUT,
 	);
+
+	it.each([
+		["HOBO_AI_BDD_CMD", "ai-bdd", /JSON array of non-empty strings/u],
+		["HOBO_AI_BDD_CMD", '["ai-bdd",""]', /JSON array of non-empty strings/u],
+		["HOBO_AI_BDD_PROJECT", "", /is not set/u],
+		["HOBO_AI_BDD_PROJECT", process.execPath, /is not a directory/u],
+		["HOBO_AI_BDD_RUNS_DIR", "", /is empty/u],
+	])("%s=%j is a usage error", async (name, value, reason) => {
+		const plans = await checkStep("plans-fresh", ALL_PASS, { [name]: value });
+		expect(plans).toMatchObject({ outcome: "failed", exitCode: 2 });
+		expect(plans.evidence.reason).toMatch(reason);
+	});
 
 	it(
 		"a passing replay that prints more than 16 MiB is not killed for its output",
