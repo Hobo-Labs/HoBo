@@ -174,3 +174,18 @@ it("refuses message text, credentials in an address and unknown fields", () => {
 	])
 		expect(() => applicationStatus({ ...healthy, ...change }, now)).toThrow();
 });
+
+it("accepts every identifier the deployment observation accepts", () => {
+	const revision = `web@sha256:${"a".repeat(64)}`;
+	const scope = {
+		...healthy.scope,
+		tenant: "owner@example.com",
+		resource: "r".repeat(128),
+	};
+	expect(status({ revision, scope })).toMatchObject({
+		revision,
+		scope,
+		state: "running",
+	});
+	expect(() => status({ revision: "r".repeat(129) })).toThrow();
+});
