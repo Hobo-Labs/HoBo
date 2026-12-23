@@ -1,0 +1,27 @@
+.data-path {
+	font-size: 0.88rem;
+	overflow-wrap: anywhere;
+}
+[data-story] > .data-path {
+	margin: 1rem var(--inset) 0;
+}
+.data-path summary {
+	font-weight: 650;
+}
+.data-path ul {
+	display: grid;
+	gap: 0.6rem;
+	margin: 0.6rem 0 0;
+	padding: 0;
+	list-style: none;
+	max-width: 70ch;
+	color: var(--text-mute);
+}
+.data-path strong {
+	display: block;
+	color: var(--text);
+}
+.guide .data-path p {
+	max-width: 70ch;
+	margin-top: 0.6rem;
+}
