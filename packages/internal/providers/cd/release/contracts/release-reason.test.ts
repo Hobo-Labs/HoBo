@@ -4,7 +4,7 @@ import { type JsonValue, toJson } from "@bufbuild/protobuf";
 import { ReasonStructuredDetailSchema } from "@hobo/cd-core";
 import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
-import { validateReasonStructuredDetail } from "../src/release-freight-detail.js";
+import { validateReasonStructuredDetail } from "../src/release-build-detail.js";
 
 const schema = fileURLToPath(
 	new URL("../data-models/release_reason.cue", import.meta.url),
@@ -26,7 +26,7 @@ function vet(definition: string, value: JsonValue) {
 }
 
 describe("release diagnostics shape", () => {
-	it("accepts structured release Freight detail emitted by validateReasonStructuredDetail", () => {
+	it("accepts structured release builds detail emitted by validateReasonStructuredDetail", () => {
 		const structured = validateReasonStructuredDetail({
 			credentialRef: "github-app://Hobo-Labs/HoBo",
 			requestedScope: "cd-realize:hobo-release/pages-candidate",
