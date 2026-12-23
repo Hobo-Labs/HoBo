@@ -38,9 +38,12 @@ export interface KubernetesClient {
 		readonly path: string;
 		readonly headers?: Readonly<Record<string, string>>;
 		readonly body?: unknown;
+		readonly bodyBase64?: string;
 	}): Promise<{
 		readonly status: number;
 		readonly headers: Record<string, string>;
+		readonly headerList?: readonly (readonly [string, string])[];
+		readonly bodyBase64?: string;
 		readonly json?: unknown;
 		readonly text?: string;
 	}>;
@@ -230,6 +233,9 @@ export function createKubectlKubernetesClient(
 						? { headers: options.headers }
 						: undefined),
 					...(options.body !== undefined ? { body: options.body } : undefined),
+					...(options.bodyBase64 !== undefined
+						? { bodyBase64: options.bodyBase64 }
+						: undefined),
 				},
 			});
 			if (response.status >= 400) {
@@ -240,12 +246,20 @@ export function createKubectlKubernetesClient(
 			const body = response.body as {
 				status: number;
 				headers?: Record<string, string>;
+				headerList?: readonly (readonly [string, string])[];
+				bodyBase64?: string;
 				json?: unknown;
 				text?: string;
 			};
 			return {
 				status: body.status,
 				headers: body.headers ?? {},
+				...(body.headerList !== undefined
+					? { headerList: body.headerList }
+					: undefined),
+				...(body.bodyBase64 !== undefined
+					? { bodyBase64: body.bodyBase64 }
+					: undefined),
 				...(body.json !== undefined ? { json: body.json } : undefined),
 				...(body.text !== undefined ? { text: body.text } : undefined),
 			};

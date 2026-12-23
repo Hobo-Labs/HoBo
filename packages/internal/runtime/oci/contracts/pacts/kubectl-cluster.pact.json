@@ -122,6 +122,40 @@
 			}
 		},
 		{
+			"description": "proxy a binary request and response",
+			"request": {
+				"method": "POST",
+				"path": "/kubectl/http-proxy",
+				"body": {
+					"namespace": "hobo-dev",
+					"service": "api",
+					"method": "POST",
+					"path": "/echo",
+					"bodyBase64": "/wD+"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"status": 200,
+					"headers": {
+						"content-type": "application/octet-stream"
+					},
+					"headerList": [
+						[
+							"set-cookie",
+							"a=1"
+						],
+						[
+							"set-cookie",
+							"b=2"
+						]
+					],
+					"bodyBase64": "/wD+"
+				}
+			}
+		},
+		{
 			"description": "delete deployment and service",
 			"request": {
 				"method": "DELETE",
