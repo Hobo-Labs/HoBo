@@ -502,6 +502,44 @@ mount requires explicit approval of one private service. Even a read-only
 socket mount gives that service control over the daemon. Treat that image
 and every file it executes as trusted host code.
 
+Before it reads credentials or starts anything, `hobo up` inspects the host
+without changing it. `hobo doctor` reports the same inspection as
+`data.localHosting.destination`. The inventory lists the Docker Engine
+platform and version, free disk space, the loopback port, the firewall state
+and the networks with outbound access. The plan marks each container, network
+and volume as `create`, `reuse`, `adopt` or `refuse`. If the host is not ready,
+`hobo up` returns `HOBO_LOCAL_DESTINATION_BLOCKED` with one next step.
+`plan.blockers` lists every problem found:
+
+| Blocker | Cause |
+| --- | --- |
+| `unsupported-architecture` | Docker Engine cannot run the platform of the approved images, natively or through registered QEMU emulation. |
+| `firewall-disabled` | Docker Engine runs with `iptables` set to false, so internal networks are not isolated. |
+| `unknown-container-owner`, `unknown-network-owner`, `unknown-volume-owner` | A resource with a name this Bindle needs was not created by HoBo. |
+| `earlier-approval` | Containers from an earlier approval remain and no worker runs them. |
+| `adopted-volume-missing` | The approval adopts a volume that does not exist. |
+| `adopted-volume-unsupported` | An adopted volume has driver options or stores its data outside Docker's own storage. |
+| `adopted-volume-in-use` | A container outside this Bindle still uses an adopted volume. |
+| `port-in-use` | Another container or program holds the loopback port. |
+| `insufficient-disk` | A first install has less free space than the approval requires. |
+
+The firewall state is `unknown`, and does not block, when the account cannot
+read the Docker Engine process or its settings. Check `iptables` yourself then.
+The free space check applies until HoBo has created the first volume. It is
+skipped when every volume is adopted, because their data is already on disk.
+
+The approval can hold an optional `destination` with two required fields.
+`minFreeDiskMib` is the free space a first install needs, or 0 for no
+minimum. `adoptedVolumes` lists volume keys from `local.compose.json` whose
+data HoBo did not create, such as a restored backup. HoBo uses an adopted
+volume, never generates new credentials over it and refuses any other volume
+that it did not create.
+
+The deployment receipt records each resource with the origin `created` or
+`adopted`. `hobo down` removes containers and networks. It lists the volumes
+it kept with their origin in `data.kept`, and `--what-if` lists them in
+`data.wouldKeep`.
+
 The worker launches without pulling or building images. HoBo generates
 credentials in the selected CD owner store and refuses to replace missing
 keys when data volumes exist. Container administrators can read the service
