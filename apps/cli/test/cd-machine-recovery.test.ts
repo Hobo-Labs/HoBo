@@ -68,11 +68,11 @@ const ctx: CdContext = {
 	principal: { kind: "agent", id: "north-worker" },
 };
 const digest = (value: string) => sha256Digest(Buffer.from(value));
-const freight = (version: number) => digest(`freight-${version}`);
+const build = (version: number) => digest(`build-${version}`);
 const targetId = digest("north/shop");
 const pointer = z.object({
-	active: z.object({ freight: z.string(), entry: z.string() }).optional(),
-	predecessor: z.object({ freight: z.string() }).optional(),
+	active: z.object({ build: z.string(), entry: z.string() }).optional(),
+	predecessor: z.object({ build: z.string() }).optional(),
 });
 
 async function fixture() {
@@ -108,7 +108,7 @@ async function fixture() {
 			return;
 		}
 		probes.push(loaded);
-		res.writeHead(200, { "x-hobo-freight": loaded }).end();
+		res.writeHead(200, { "x-hobo-build": loaded }).end();
 	});
 	server.listen(0, "127.0.0.1");
 	await once(server, "listening");
@@ -180,7 +180,7 @@ async function fixture() {
 			setId: `set-${version}`,
 			campId,
 			tenant: ctx.tenant,
-			freightId: freight(version),
+			buildId: build(version),
 		});
 		const resolved = createResolvedDeploymentSet({
 			tenant: ctx.tenant,
@@ -243,7 +243,7 @@ async function fixture() {
 					targetId,
 					tenant: ctx.tenant,
 					reconcilerId,
-					freight: freight(version),
+					build: build(version),
 					target: {
 						type: "machine",
 						root,
@@ -306,9 +306,9 @@ async function fixture() {
 					const current = (await active()).active;
 					loaded =
 						action === "restart" && current
-							? current.freight === freight(state.failed)
+							? current.build === build(state.failed)
 								? digest("wrong")
-								: current.freight
+								: current.build
 							: "";
 					if (current)
 						expect(
@@ -318,7 +318,7 @@ async function fixture() {
 				},
 				async healthy(port, expected, signal) {
 					const ok = await systemServices.healthy(port, expected, signal);
-					if (!ok) throw new Error("Wrong loaded Freight.");
+					if (!ok) throw new Error("Wrong loaded builds.");
 					return ok;
 				},
 			},
@@ -349,25 +349,20 @@ const ready = ReconcileStatus.CONVERGED;
 const blocked = ReconcileStatus.BLOCKED;
 
 describe("enrolled machine activation", () => {
-	it("switches healthy versions, then restarts and independently probes the last healthy Freight", async () => {
+	it("switches healthy versions, then restarts and independently probes the last healthy build", async () => {
 		const f = await fixture();
 		expect((await f.run(1)).status).toBe(ready);
 		expect((await f.run(2)).resources[0]).toMatchObject({
 			kind: "service",
-			physicalId: freight(2),
+			physicalId: build(2),
 			healthy: true,
 		});
 		f.state.failed = 3;
 		expect((await f.run(3)).status).toBe(blocked);
-		expect(f.changes).toEqual([
-			freight(1),
-			freight(2),
-			digest("wrong"),
-			freight(2),
-		]);
+		expect(f.changes).toEqual([build(1), build(2), digest("wrong"), build(2)]);
 		expect(f.probes).toEqual(f.changes);
-		expect((await f.active()).active?.freight).toBe(freight(2));
-		expect((await f.active()).predecessor?.freight).toBe(freight(1));
+		expect((await f.active()).active?.build).toBe(build(2));
+		expect((await f.active()).predecessor?.build).toBe(build(1));
 	});
 	it.each(["before-switch", "after-switch", "during-health"])(
 		"recovers after %s on reopen",
@@ -377,7 +372,7 @@ describe("enrolled machine activation", () => {
 			f.state.crash = phase;
 			expect((await f.run(2)).status).toBe(blocked);
 			const before = phase === "before-switch";
-			expect((await f.active()).active?.freight).toBe(freight(before ? 1 : 2));
+			expect((await f.active()).active?.build).toBe(build(before ? 1 : 2));
 			const observed = await readFile(f.path);
 			const changes = f.changes.length;
 			expect((await f.run(2, true)).status).not.toBe(ready);
@@ -385,18 +380,18 @@ describe("enrolled machine activation", () => {
 			expect(f.changes.length).toBe(changes);
 			f.state.crash = "";
 			expect((await f.run(1, false, 3)).status).toBe(ready);
-			expect((await f.active()).active?.freight).toBe(freight(1));
-			expect(f.probes.at(-1)).toBe(freight(1));
+			expect((await f.active()).active?.build).toBe(build(1));
+			expect(f.probes.at(-1)).toBe(build(1));
 		},
 	);
 	it("retains active, predecessor and held releases, never mutating in observe-only mode", async () => {
 		const f = await fixture();
-		f.state.held = [freight(1)];
+		f.state.held = [build(1)];
 		for (let v = 1; v <= 4; v++) expect((await f.run(v)).status).toBe(ready);
 		const installed = async () =>
 			(await readdir(f.root)).filter((v) => /^[a-f0-9]{64}$/u.test(v)).sort();
 		expect(await installed()).toEqual(
-			[1, 3, 4].map((v) => freight(v).slice(7)).sort(),
+			[1, 3, 4].map((v) => build(v).slice(7)).sort(),
 		);
 		f.state.held = [];
 		const before = await readFile(f.path);
@@ -408,7 +403,7 @@ describe("enrolled machine activation", () => {
 		]);
 		expect((await f.run(4)).status).toBe(ready);
 		expect(await installed()).toEqual(
-			[3, 4].map((v) => freight(v).slice(7)).sort(),
+			[3, 4].map((v) => build(v).slice(7)).sort(),
 		);
 	});
 	it("rejects revoked enrollment, wrong host, expired lease, low disk, unavailable supervisor and corrupted content", async () => {
@@ -432,9 +427,9 @@ describe("enrolled machine activation", () => {
 			Object.assign(f.state, prior);
 		}
 		expect((await f.run(2)).status).toBe(blocked);
-		expect(f.changes).toEqual([freight(1)]);
+		expect(f.changes).toEqual([build(1)]);
 		expect(f.state.writes).toBe(1);
-		expect(await readdir(f.root)).not.toContain(freight(4).slice(7));
+		expect(await readdir(f.root)).not.toContain(build(4).slice(7));
 	});
 	it("refuses symlink and modified predecessor content before switching", async () => {
 		const f = await fixture();
@@ -448,8 +443,8 @@ describe("enrolled machine activation", () => {
 		await rm(entry);
 		await symlink(f.path, entry, "file");
 		expect((await f.run(3)).status).toBe(blocked);
-		expect((await f.active()).active?.freight).toBe(freight(1));
-		expect(f.changes).toEqual([freight(1)]);
+		expect((await f.active()).active?.build).toBe(build(1));
+		expect(f.changes).toEqual([build(1)]);
 	});
 	it("requires current recovery approval and retains the attempt for the next authorized reopen", async () => {
 		const f = await fixture();
@@ -457,10 +452,10 @@ describe("enrolled machine activation", () => {
 		f.state.approved = false;
 		f.state.failed = 2;
 		expect((await f.run(2)).status).toBe(blocked);
-		expect(f.changes).toEqual([freight(1), digest("wrong")]);
+		expect(f.changes).toEqual([build(1), digest("wrong")]);
 		f.state.approved = true;
 		expect((await f.run(1, false, 3)).status).toBe(ready);
-		expect(f.probes.at(-1)).toBe(freight(1));
+		expect(f.probes.at(-1)).toBe(build(1));
 	});
 	it("reports static bytes as installed without claiming service traffic", async () => {
 		const f = await fixture();
@@ -509,7 +504,7 @@ describe("enrolled machine activation", () => {
 		expect(await readFile(f.path)).toEqual(saved);
 		f.state.assetAllowed = true;
 		expect((await f.run(1, false, 4)).status).toBe(ready);
-		expect((await f.active()).active?.freight).toBe(freight(1));
+		expect((await f.active()).active?.build).toBe(build(1));
 		expect([f.state.reads, f.state.writes]).toEqual([3, 3]);
 	});
 	it("retains the static predecessor across an interrupted switch and restores it without restaging", async () => {
@@ -522,8 +517,8 @@ describe("enrolled machine activation", () => {
 		f.state.crash = "after-switch";
 		expect((await f.run(2)).status).toBe(blocked);
 		const switched = await f.active();
-		expect(switched.active?.freight).toBe(freight(2));
-		expect(switched.predecessor?.freight).toBe(freight(1));
+		expect(switched.active?.build).toBe(build(2));
+		expect(switched.predecessor?.build).toBe(build(1));
 		f.state.crash = "";
 		f.state.budget = 0;
 		const saved = await readFile(f.path);
@@ -534,7 +529,7 @@ describe("enrolled machine activation", () => {
 		expect((await f.run(1, false, 4)).status).toBe(ready);
 		const restored = await f.active();
 		expect(restored.active).toEqual(original);
-		expect(restored.predecessor?.freight).toBe(freight(2));
+		expect(restored.predecessor?.build).toBe(build(2));
 		expect((await stat(original.entry)).ino).toBe(inode);
 		expect(await readFile(original.entry, "utf8")).toBe("binary-1");
 		if (!switched.active) throw new Error("Missing switched installation.");
@@ -574,7 +569,7 @@ it("uses a private registered machine with the Station lease and refuses changed
 	const { file, campId, reconcilerId, holderId } = machine;
 	const grant = await machine.grant(
 		{ spec, entry, files: content },
-		freight(1),
+		build(1),
 		releaseId,
 		memberKey,
 	);
@@ -582,11 +577,11 @@ it("uses a private registered machine with the Station lease and refuses changed
 	const pin = enrollment.yardBinding;
 	const previous = {
 		...grant,
-		allowed: [freight(2)],
+		allowed: [build(2)],
 		enrollment: {
 			...enrollment,
 			releaseId: digest("previous"),
-			yardBinding: { ...pin, freight: freight(2) },
+			yardBinding: { ...pin, build: build(2) },
 		},
 	};
 	const save = (pins = enrollment, retained = previous) =>
@@ -599,7 +594,7 @@ it("uses a private registered machine with the Station lease and refuses changed
 		);
 	await save();
 	await expect(
-		applicationGrant(file, tenant, campId, freight(1)),
+		applicationGrant(file, tenant, campId, build(1)),
 	).rejects.toThrow();
 	const member = await machine.open();
 	const opened = await openCdRuntime({
@@ -667,7 +662,7 @@ it("uses a private registered machine with the Station lease and refuses changed
 		create(DeltaRecordSchema, {
 			deltaId,
 			campId,
-			freightId: freight(1),
+			buildId: build(1),
 			intent: "promote",
 			changes: diffResolvedSets(undefined, resolved),
 		}),
@@ -722,12 +717,12 @@ it("uses a private registered machine with the Station lease and refuses changed
 	expect(await host.holds(review, input, ctx)).toBe(false);
 	await save();
 	expect((await run()).resources[0]).toMatchObject({
-		physicalId: freight(1),
+		physicalId: build(1),
 		kind: "installed",
 		healthy: false,
 	});
 	expect(f.state.reads).toBe(2);
-	expect((await f.active()).active?.freight).toBe(freight(1));
+	expect((await f.active()).active?.build).toBe(build(1));
 	f.state.assetAllowed = false;
 	expect((await install.observe(input, ctx)).status).toBe(ready);
 	expect((await run()).status).toBe(blocked);

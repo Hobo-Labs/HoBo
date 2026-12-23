@@ -203,7 +203,7 @@ export function fakeVercel(staged?: { sha: string; bindingDigest: string }) {
 				target: "production",
 				meta: {
 					hoboSha: staged.sha,
-					hoboFreight: `hobo-cd-${staged.sha}`,
+					hoboBuild: `hobo-cd-${staged.sha}`,
 					hoboCdBindingSha256: staged.bindingDigest,
 				},
 			});

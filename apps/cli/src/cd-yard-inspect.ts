@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import { type CampId, CampManagement, type FreightId } from "@hobo/cd-core";
+import { type BuildId, type CampId, CampManagement } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
-import { freightIdentity, releaseId as identity } from "@hobo/cd-core/freight";
+import { buildIdentity, releaseId as identity } from "@hobo/cd-core/builds";
 import {
 	checkControllerTarget,
 	checkId,
@@ -21,7 +21,7 @@ function unavailable(): never {
 	throw new Error("No matching Yard enrollment.");
 }
 
-function validFreight(value: string): value is FreightId {
+function validBuild(value: string): value is BuildId {
 	return !!parseDigest(value);
 }
 
@@ -50,15 +50,15 @@ export async function inspectYard(
 		identity(view.release) !== releaseId ||
 		member?.subject.case !== "content" ||
 		!binding ||
-		!validFreight(binding.freightId) ||
+		!validBuild(binding.buildId) ||
 		!sourceEvidence ||
 		!parseDigest(sourceEvidence) ||
 		!(await cd.releases.isEligible(releaseId, ctx))
 	)
 		return unavailable();
-	const { freightId } = binding;
-	const { manifest } = (await cd.freight.get(freightId)) ?? {};
-	if (!manifest || freightIdentity(manifest).freightId !== freightId)
+	const { buildId } = binding;
+	const { manifest } = (await cd.build.get(buildId)) ?? {};
+	if (!manifest || buildIdentity(manifest).buildId !== buildId)
 		return unavailable();
 	const app = await readApplication(manifest, cd.artifacts);
 	const { kind, bindle, version, arch, platform } = app.spec;
@@ -77,7 +77,7 @@ export async function inspectYard(
 		grants.toString("utf8"),
 		tenant,
 		campId,
-		freightId,
+		buildId,
 	);
 	const { delivery } = grant;
 	if (
@@ -150,7 +150,7 @@ export async function inspectYard(
 			route,
 			delivery.station,
 			service,
-			freightId,
+			buildId,
 			tenant,
 			campId,
 			ctx.now(),

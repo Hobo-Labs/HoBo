@@ -55,7 +55,7 @@ it("promotes, reconciles and reads a real retained static application through a 
 			format: "json",
 		});
 		expect(result.ok, result.message).toBe(true);
-		const [first] = await cd.freight.list({});
+		const [first] = await cd.build.list({});
 		if (!first) throw new Error("No release");
 		const allow = async (bind: string) =>
 			writeFile(
@@ -65,7 +65,7 @@ it("promotes, reconciles and reads a real retained static application through a 
 						tenant: ctx.tenant,
 						camp,
 						bindle: bind,
-						allowed: [first.freightId],
+						allowed: [first.buildId],
 						delivery: { type: "machine", root },
 					},
 				]),
@@ -91,13 +91,10 @@ it("promotes, reconciles and reads a real retained static application through a 
 		expect(out.ok, JSON.stringify(out)).toBe(true);
 		expect(JSON.stringify(out)).toContain("CONVERGED");
 		expect(
-			await readFile(
-				join(root, first.freightId.slice(7), "index.html"),
-				"utf8",
-			),
+			await readFile(join(root, first.buildId.slice(7), "index.html"), "utf8"),
 		).toBe("hello");
 		expect(await readFile(join(root, "active.json"), "utf8")).toContain(
-			first.freightId,
+			first.buildId,
 		);
 	} finally {
 		await opened.value.close();
@@ -143,7 +140,7 @@ it("checks service readiness, rolls back an unhealthy version and fences stale w
 	const release = {
 		app,
 		owner: "one",
-		freight: `sha256:${"a".repeat(64)}`,
+		build: `sha256:${"a".repeat(64)}`,
 		fence: 2n,
 		write: true,
 		signal: new AbortController().signal,
@@ -159,13 +156,13 @@ it("checks service readiness, rolls back an unhealthy version and fences stale w
 		await expect(
 			installMachine(
 				target,
-				{ ...release, freight: `sha256:${"b".repeat(64)}`, fence: 3n },
+				{ ...release, build: `sha256:${"b".repeat(64)}`, fence: 3n },
 				service,
 			),
 		).rejects.toThrow();
 		expect(changes).toHaveLength(3);
 		expect(await readFile(join(root, "active.json"), "utf8")).toContain(
-			release.freight,
+			release.build,
 		);
 		await expect(installMachine(target, release, service)).rejects.toThrow(
 			/Stale/,

@@ -1,10 +1,10 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unknown-parameters, anti-slop/no-chained-type-assertions, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type -- SAFETY: a recording stand-in for the whole frozen ContinuousDelivery facade, cast once; members the tests do not stub resolve to a recorded call. */
 import { create } from "@bufbuild/protobuf";
 import {
+	type BuildRecord,
+	BuildRecordSchema,
 	type CdContext,
 	type ContinuousDelivery,
-	type FreightRecord,
-	FreightRecordSchema,
 	type PromotionRecord,
 	PromotionRecordSchema,
 	PromotionState,
@@ -23,7 +23,7 @@ const LIST_METHODS = new Set([
 	"list",
 	"sets",
 	"qualifications",
-	"approvals",
+	"bypasses",
 	"compliance",
 	"conflicts",
 	"remediations",
@@ -89,9 +89,9 @@ export function host(
 	return { cd, ctx, cwd: "/tmp", simulated: false, ...over };
 }
 
-export const FREIGHT: FreightRecord = create(FreightRecordSchema, {
-	schemaVersion: "hobo.cd.freight/v1",
-	freightId: `sha256:${"f".repeat(64)}`,
+export const BUILD: BuildRecord = create(BuildRecordSchema, {
+	schemaVersion: "hobo.cd.build/v1",
+	buildId: `sha256:${"f".repeat(64)}`,
 	alias: "brave-otter",
 	manifest: { bindle: "web", declarationHash: `sha256:${"d".repeat(64)}` },
 });
@@ -101,7 +101,7 @@ export function promotion(
 ): PromotionRecord {
 	return create(PromotionRecordSchema, {
 		promotionId: "prm-1",
-		freightId: FREIGHT.freightId,
+		buildId: BUILD.buildId,
 		targetCampIds: ["yard/prod"],
 		state: PromotionState.QUEUED,
 		...over,

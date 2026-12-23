@@ -38,7 +38,7 @@ import type { YardDelivery, YardRelease } from "../src/cd-yard-contract.js";
 import { isJsonObject, isJsonString, parseJsonObject } from "../src/json.js";
 
 const artifactDigest = `sha256:${"a".repeat(64)}`;
-const freight = `sha256:${"b".repeat(64)}`;
+const build = `sha256:${"b".repeat(64)}`;
 const owner = `sha256:${"c".repeat(64)}`;
 const image = `us-docker.pkg.dev/hosting-test/images/app@${artifactDigest}`;
 const name = `app-${"b".repeat(16)}`;
@@ -84,7 +84,7 @@ function release(
 			files: new Map([["image", entry]]),
 			entry,
 		},
-		freight,
+		build,
 		artifactDigest,
 		image,
 		owner,

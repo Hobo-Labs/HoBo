@@ -3,17 +3,17 @@ import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
+	type BuildId,
+	BuildManifestRecordSchema,
+	BuildRecordSchema,
 	type CampId,
 	CampManagement,
-	type FreightId,
-	FreightManifestRecordSchema,
-	FreightRecordSchema,
 	ReconcileStatus,
 	SetRecordSchema,
 } from "@hobo/cd-core";
 import {
-	formatReleaseFreightBlockedReason,
-	ReleaseFreightBlockedError,
+	formatReleaseBuildBlockedReason,
+	ReleaseBuildBlockedError,
 	validateReasonStructuredDetail,
 } from "@hobo/cd-release";
 import { SITE_V1 } from "@hobo/cloud-github/testing";
@@ -52,7 +52,7 @@ function artifactStore(...blobs: Uint8Array[]) {
 	};
 }
 
-function freight(
+function build(
 	artifacts: {
 		readonly name: string;
 		readonly kind: ArtifactKind;
@@ -60,9 +60,9 @@ function freight(
 		readonly coordinate: string;
 	}[],
 ) {
-	return create(FreightRecordSchema, {
-		freightId: DIGEST,
-		manifest: create(FreightManifestRecordSchema, { artifacts }),
+	return create(BuildRecordSchema, {
+		buildId: DIGEST,
+		manifest: create(BuildManifestRecordSchema, { artifacts }),
 	});
 }
 
@@ -70,12 +70,12 @@ const set = (campId: CampId) =>
 	create(SetRecordSchema, {
 		setId: "set-1",
 		campId,
-		freightId: DIGEST,
+		buildId: DIGEST,
 	});
 
 const realizeCtx = {} as never;
 
-describe("release Freight structured detail through catalog resolvers", () => {
+describe("release builds structured detail through catalog resolvers", () => {
 	it.each([
 		{
 			family: "oci" as const,
@@ -143,19 +143,15 @@ describe("release Freight structured detail through catalog resolvers", () => {
 					camps: async () => [declared],
 					camp: async () => declared,
 				},
-				freight: async (id: FreightId) =>
-					id === DIGEST ? freight(artifacts) : undefined,
+				build: async (id: BuildId) =>
+					id === DIGEST ? build(artifacts) : undefined,
 				artifacts: artifactStore(...blobs),
 				http: async () => {
 					throw new Error("transport must not run");
 				},
 				credentials: {
 					resolve: async (ref, scope) => {
-						throw new ReleaseFreightBlockedError(
-							"scope-not-allowed",
-							ref,
-							scope,
-						);
+						throw new ReleaseBuildBlockedError("scope-not-allowed", ref, scope);
 					},
 				},
 				now: () => 0,
@@ -178,10 +174,7 @@ describe("release Freight structured detail through catalog resolvers", () => {
 			expect(structured?.detailKind).toBe("scope-not-allowed");
 			expect(structured?.requestedScope).toBe(`cd-realize:${campId}`);
 			expect(
-				formatReleaseFreightBlockedReason(
-					observed.reasons[0]?.code,
-					structured,
-				),
+				formatReleaseBuildBlockedReason(observed.reasons[0]?.code, structured),
 			).toContain("scope-not-allowed");
 			expect(JSON.stringify(observed)).not.toContain("npm_");
 		},
@@ -199,8 +192,8 @@ describe("release Freight structured detail through catalog resolvers", () => {
 				camps: async () => [declared],
 				camp: async () => declared,
 			},
-			freight: async () =>
-				freight([
+			build: async () =>
+				build([
 					{
 						name: "site",
 						kind: ArtifactKind.STATIC_ASSETS,
@@ -226,7 +219,7 @@ describe("release Freight structured detail through catalog resolvers", () => {
 		);
 		const reason = observed.reasons[0];
 		expect(
-			formatReleaseFreightBlockedReason(reason?.code, reason?.structured),
+			formatReleaseBuildBlockedReason(reason?.code, reason?.structured),
 		).toBe(
 			"RESOLVER_PROVIDER_REJECTED: provider=github pages-reason=github-http-status http=GET:502 credential=github-app://Hobo-Labs/HoBo",
 		);

@@ -329,7 +329,7 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 		);
 		const result = await cd.ingest.manifest({ manifest }, ctx);
 		if (!result.ok) throw new Error(JSON.stringify(result.reasons));
-		allowed.push(result.value.freightId);
+		allowed.push(result.value.buildId);
 		await writeFile(
 			file,
 			JSON.stringify([
@@ -518,7 +518,7 @@ it("uses the Station cutover saga at each approved share and restores the old ta
 		{
 			camp: expect.any(String),
 			setId: expect.stringMatching(/^set_/u),
-			freightId: expect.stringMatching(/^sha256:/u),
+			buildId: expect.stringMatching(/^sha256:/u),
 		},
 	]);
 });

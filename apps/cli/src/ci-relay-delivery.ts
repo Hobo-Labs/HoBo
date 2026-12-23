@@ -1,43 +1,20 @@
 import { sourceAdapterFactories } from "@hobo/cd-source-adapters";
-// HoBo delivering its own CI relay through `@hobo/cd` (ADR-0179 phase
-// 6).
-//
-// `hobo ci deploy` is a thin front over this module: the relay build is
-// recorded as Freight, promoted through the relay's pipeline (preview, then
-// production, which takes only Freight preview qualified) and the CD gate,
-
-//
-// What the Freight holds: the relay Bindle (`hobo-ci-relay`), the canonical
-// declaration stored under its own hash, and a source pin (repository, ref,
-// commit) stored in the CD artifact store, so two commits are two Freight and
-// production deploys exactly the commit preview qualified. Provenance: the CI
-// run that recorded it (`GITHUB_RUN_ID`, `GITHUB_WORKFLOW_REF`) when present;
 
 //
 // Matching: no provider package resolves the relay's queues, schedule, cache
 // or config service yet (yard.ts says so). The planner registry here is the
 // relay Yard's own declared catalog: a provider `yard:<name>` advertising the
 
-// deployment (`vercel.json` declares the queues and the schedule; the
-// Marketplace attaches the cache). A Yard on any other provider is refused
-// before this module runs.
-//
-// Composition: this is `composeContinuousDelivery` with the same factories,
-// adapters, store and artifact selection as `openCdRuntime`, with two host
-// inputs that runtime does not take today: the planning declaration digest
-// (`canonicalManifestHash`, the digest the Freight names) and the relay's
-// Yard-declared registry.
-
 import { randomUUID } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
+	type BuildId,
+	BuildManifestRecordSchema,
+	BuildOrigin,
+	type BuildRecord,
 	type CampId,
 	type CdContext,
-	type FreightId,
-	FreightManifestRecordSchema,
-	FreightOrigin,
-	type FreightRecord,
 	HookKind,
 	HookPoint,
 	HookRecordSchema,
@@ -103,7 +80,7 @@ import { isJsonString, type JsonObject, parseJsonObject } from "./json.js";
 
 export const RELAY_DELIVERY_FILE = "deploy/delivery.ts";
 
-export const RELAY_FREIGHT_ARTIFACTS = Object.freeze({
+export const RELAY_BUILD_ARTIFACTS = Object.freeze({
 	declaration: "declaration",
 	source: "relay/source",
 } as const);
@@ -112,13 +89,13 @@ export const RELAY_SOURCE_MEDIA_TYPE =
 	"application/vnd.hobo.relay-source+json" as const;
 
 const DECLARATION_MEDIA_TYPE = "application/vnd.hobo.bindle+json";
-const FREIGHT_MANIFEST_SCHEMA = "hobo.freight-manifest/v1";
+const BUILD_MANIFEST_SCHEMA = "hobo.cd.build-manifest/v1";
 
 // reason codes (which travel in `reasons`).
 export const RELAY_DELIVERY_REFUSAL = Object.freeze({
 	unavailable: "HOBO_CI_DEPLOY_DELIVERY_UNAVAILABLE",
 	recordsInvalid: "HOBO_CI_DEPLOY_DELIVERY_INVALID",
-	freightRefused: "HOBO_CI_DEPLOY_FREIGHT_REFUSED",
+	buildRefused: "HOBO_CI_DEPLOY_BUILD_REFUSED",
 	notQualified: "HOBO_CI_DEPLOY_NOT_QUALIFIED",
 	promotionRefused: "HOBO_CI_DEPLOY_PROMOTION_REFUSED",
 	verificationFailed: "HOBO_CI_DEPLOY_VERIFICATION_FAILED",
@@ -149,7 +126,7 @@ export type RelayRealizationFailure = Readonly<{
 export interface RelayRealization {
 	deploy(
 		source: RelaySourcePin,
-		context: Readonly<{ freightId: string }>,
+		context: Readonly<{ buildId: string }>,
 	): Promise<
 		| Readonly<{ ok: true; outputs: Readonly<Record<string, string>> }>
 		| RelayRealizationFailure
@@ -209,7 +186,7 @@ export type RelayDeliveryReport = Readonly<{
 	pipeline: string;
 	node: RelayTargetName;
 	campId: string;
-	freightId: string;
+	buildId: string;
 	alias: string;
 	promotionId?: string;
 	state?: string;
@@ -398,13 +375,12 @@ function reason(code: string, message: string, remediation: string) {
 	return create(ReasonRecordSchema, { code, message, remediation });
 }
 
-/** The source pin a Freight's `relay/source` artifact holds. */
 async function pinOf(
-	freight: FreightRecord | undefined,
+	build: BuildRecord | undefined,
 	read: (digest: `sha256:${string}`) => Promise<Uint8Array | undefined>,
 ): Promise<RelaySourcePin | undefined> {
-	const artifact = freight?.manifest?.artifacts.find(
-		(candidate) => candidate.name === RELAY_FREIGHT_ARTIFACTS.source,
+	const artifact = build?.manifest?.artifacts.find(
+		(candidate) => candidate.name === RELAY_BUILD_ARTIFACTS.source,
 	);
 	if (!artifact?.digest.startsWith("sha256:")) return undefined;
 	// SAFETY: checked to carry the sha256: prefix above.
@@ -438,7 +414,7 @@ type Realized =
 export function relayRealizer(
 	input: Readonly<{
 		realization: RelayRealization;
-		freight: (id: FreightId) => Promise<FreightRecord | undefined>;
+		build: (id: BuildId) => Promise<BuildRecord | undefined>;
 		read: (digest: `sha256:${string}`) => Promise<Uint8Array | undefined>;
 		now: () => number;
 		/** False: report CONVERGING once deployed, without reading readiness. */
@@ -559,21 +535,20 @@ export function relayRealizer(
 		},
 		async converge(at) {
 			if (!realized.has(at.desired.setId)) {
-				// SAFETY: a Set names the Freight id it was resolved from.
-				const freight = await input.freight(at.desired.freightId as FreightId);
-				const pin = await pinOf(freight, input.read);
+				const build = await input.build(at.desired.buildId as BuildId);
+				const pin = await pinOf(build, input.read);
 				if (!pin) {
 					realized.set(at.desired.setId, {
 						kind: "failed",
 						failure: {
 							ok: false,
 							code: "HOBO_CI_DEPLOY_SOURCE_UNPINNED",
-							message: `Freight ${at.desired.freightId} pins no relay source commit`,
+							message: `Build ${at.desired.buildId} pins no relay source commit`,
 						},
 					});
 				} else {
 					const deployed = await input.realization.deploy(pin, {
-						freightId: String(at.desired.freightId),
+						buildId: String(at.desired.buildId),
 					});
 					realized.set(
 						at.desired.setId,
@@ -593,8 +568,7 @@ export function relayRealizer(
 	};
 }
 
-/** Record the relay build as Freight (idempotent: one commit, one Freight). */
-async function recordFreight(
+async function recordBuild(
 	cd: ReturnType<typeof composeContinuousDelivery>,
 	input: RelayDeliveryInput,
 	ctx: CdContext,
@@ -603,7 +577,7 @@ async function recordFreight(
 	const declaration = await cd.artifacts.put(
 		encoder.encode(serializeManifest(input.declaration)),
 		{
-			name: RELAY_FREIGHT_ARTIFACTS.declaration,
+			name: RELAY_BUILD_ARTIFACTS.declaration,
 			kind: ArtifactKind.SOURCE_TREE,
 			mediaType: DECLARATION_MEDIA_TYPE,
 		},
@@ -618,17 +592,17 @@ async function recordFreight(
 	const source = await cd.artifacts.put(
 		encoder.encode(JSON.stringify(pin)),
 		{
-			name: RELAY_FREIGHT_ARTIFACTS.source,
+			name: RELAY_BUILD_ARTIFACTS.source,
 			kind: ArtifactKind.SOURCE_TREE,
 			mediaType: RELAY_SOURCE_MEDIA_TYPE,
 		},
 		ctx,
 	);
 	const runId = input.env.GITHUB_RUN_ID?.trim() ?? "";
-	return cd.freight.record(
+	return cd.build.record(
 		{
-			manifest: create(FreightManifestRecordSchema, {
-				schemaVersion: FREIGHT_MANIFEST_SCHEMA,
+			manifest: create(BuildManifestRecordSchema, {
+				schemaVersion: BUILD_MANIFEST_SCHEMA,
 				bindle: HOBO_CI_COMPONENTS.relay.bindle,
 				declarationHash: canonicalManifestHash(input.declaration),
 				artifacts: [declaration, source],
@@ -642,7 +616,7 @@ async function recordFreight(
 				},
 				labels: { "hobo.dev/component": "ci-relay" },
 			}),
-			origin: FreightOrigin.MANIFEST,
+			origin: BuildOrigin.MANIFEST,
 		},
 		ctx,
 	);
@@ -664,11 +638,6 @@ async function applyRecords(
 	return [];
 }
 
-/**
- * Deliver the relay to one Camp: record Freight, promote it through the
- * pipeline node the target names, and drive the promotion (gate, Set,
- * conductor realization, verification, qualification) to its end.
- */
 export async function deliverRelay(
 	input: RelayDeliveryInput,
 ): Promise<RelayDeliveryOutcome> {
@@ -761,26 +730,26 @@ async function deliverWith(
 						),
 					],
 				};
-			if (request.campId !== campId || request.freightId !== freight.freightId)
+			if (request.campId !== campId || request.buildId !== build.buildId)
 				return {
 					ok: false,
 					reasons: [
 						reason(
 							RELAY_DELIVERY_REFUSAL.unavailable,
 							"The relay finalization suite ran for another promotion",
-							"Run the finalizer for the Freight and Camp being delivered.",
+							"Run the finalizer for the build and Camp being delivered.",
 						),
 					],
 				};
 			const set = await cd.desired.current(request.campId);
-			if (set?.freightId !== request.freightId)
+			if (set?.buildId !== request.buildId)
 				return {
 					ok: false,
 					reasons: [
 						reason(
 							RELAY_DELIVERY_REFUSAL.promotionRefused,
-							`Camp ${request.campId}'s desired Set ${set?.setId ?? "(none)"} carries Freight ${set?.freightId ?? "(none)"}, not ${request.freightId}: the finalizer never runs for another promotion's candidate`,
-							"Re-run hobo ci deploy for the Freight being delivered; its own promotion drives the finalizer.",
+							`Camp ${request.campId}'s desired Set ${set?.setId ?? "(none)"} carries build ${set?.buildId ?? "(none)"}, not ${request.buildId}: the finalizer never runs for another promotion's candidate`,
+							"Re-run hobo ci deploy for the build being delivered; its own promotion drives the finalizer.",
 						),
 					],
 				};
@@ -829,7 +798,7 @@ async function deliverWith(
 								request.subject.node !== node ||
 								request.subject.promotionId !== promotionId ||
 								request.subject.campId !== campId ||
-								request.subject.freightId !== freight.freightId
+								request.subject.buildId !== build.buildId
 							)
 								return runner.run({ ...request, hooks }, ctx);
 							return runner.run(
@@ -863,7 +832,7 @@ async function deliverWith(
 					conductor: (scope) => {
 						realizer = relayRealizer({
 							realization: input.realization,
-							freight: (id) => scope.freight.get(id),
+							build: (id) => scope.build.get(id),
 							read: (digest) => scope.artifacts.get(digest),
 							now,
 							observeReadiness: input.wait !== false,
@@ -875,10 +844,9 @@ async function deliverWith(
 					registry,
 					declarationDigest: (declaration) =>
 						canonicalManifestHash(declaration),
-					async declaration(freight) {
+					async declaration(build) {
 						const bytes = await cd.artifacts.get(
-							// SAFETY: a Freight's declaration hash is a sha256 digest.
-							freight.manifest?.declarationHash as `sha256:${string}`,
+							build.manifest?.declarationHash as `sha256:${string}`,
 						);
 						if (!bytes) return undefined;
 						return parseManifest(JSON.parse(new TextDecoder().decode(bytes)));
@@ -976,14 +944,14 @@ async function deliverWith(
 			message: `CD refused the relay's delivery records: ${describeReasons(refusedRecords)}`,
 		};
 
-	const recorded = await recordFreight(cd, input, ctx);
+	const recorded = await recordBuild(cd, input, ctx);
 	if (!recorded.ok)
 		return {
 			ok: false,
-			code: RELAY_DELIVERY_REFUSAL.freightRefused,
-			message: `CD refused the relay Freight: ${describeReasons(recorded.reasons)}`,
+			code: RELAY_DELIVERY_REFUSAL.buildRefused,
+			message: `CD refused the relay build: ${describeReasons(recorded.reasons)}`,
 		};
-	const freight = recorded.value;
+	const build = recorded.value;
 	const report = (
 		promotion?: PromotionRecord,
 		set?: SetRecord,
@@ -991,8 +959,8 @@ async function deliverWith(
 		pipeline,
 		node,
 		campId,
-		freightId: freight.freightId,
-		alias: freight.alias,
+		buildId: build.buildId,
+		alias: build.alias,
 		...(promotion
 			? {
 					promotionId: promotion.promotionId,
@@ -1003,20 +971,16 @@ async function deliverWith(
 		reasons: reasonsOf(promotion?.reasons ?? []),
 	});
 	emit(
-		`Freight ${freight.alias} (${freight.freightId}) records ${input.source.repository}@${input.source.sha}`,
+		`Build ${build.alias} (${build.buildId}) records ${input.source.repository}@${input.source.sha}`,
 	);
 
-	// Production takes only Freight preview qualified (the pipeline's
-	// from_nodes); refuse before anything reaches Vercel.
 	if (node === "production") {
 		const available = await cd.pipelines.available({ pipeline, node });
-		const ours = available.find(
-			(entry) => entry.freightId === freight.freightId,
-		);
+		const ours = available.find((entry) => entry.buildId === build.buildId);
 		if (!ours) {
-			const qualified = await cd.freight.qualifications(
+			const qualified = await cd.build.qualifications(
 				// SAFETY: the ledger's own id.
-				freight.freightId as FreightId,
+				build.buildId as BuildId,
 			);
 			const atPreview = qualified.some(
 				(entry) => entry.campId === previewCampId,
@@ -1025,19 +989,19 @@ async function deliverWith(
 				ok: false,
 				code: RELAY_DELIVERY_REFUSAL.notQualified,
 				message: atPreview
-					? `Freight ${freight.alias} is qualified at ${previewCampId} but not available to ${pipeline}/production (yanked, or its soak has not elapsed).`
-					: `Freight ${freight.alias} (${input.source.sha}) has not been qualified at ${previewCampId}: production takes only Freight preview verified. Run hobo ci deploy --target preview for this commit first.`,
+					? `Build ${build.alias} is qualified at ${previewCampId} but not available to ${pipeline}/production (yanked, or its soak has not elapsed).`
+					: `Build ${build.alias} (${input.source.sha}) has not been qualified at ${previewCampId}: production takes only builds preview verified. Run hobo ci deploy --target preview for this commit first.`,
 				report: report(),
 			};
 		}
 	}
 
-	const idempotencyKey = `relay:${freight.freightId}:${campId}`;
+	const idempotencyKey = `relay:${build.buildId}:${campId}`;
 	const promotionId = promotionIdFor(config.tenant, idempotencyKey);
 	const requested = await cd.promotions.promote(
 		{
 			// SAFETY: the ledger's own id.
-			freightId: freight.freightId as FreightId,
+			buildId: build.buildId as BuildId,
 			targets: [campId],
 			idempotencyKey,
 			driverOnly: finalizePromotion !== undefined,
@@ -1051,10 +1015,10 @@ async function deliverWith(
 		return {
 			ok: false,
 			code: RELAY_DELIVERY_REFUSAL.promotionRefused,
-			message: `CD refused to promote ${freight.alias} to ${campId}: ${describeReasons(requested.reasons)}`,
+			message: `CD refused to promote ${build.alias} to ${campId}: ${describeReasons(requested.reasons)}`,
 			report: { ...report(), reasons: reasonsOf(requested.reasons) },
 		};
-	emit(`promotion ${promotionId} of ${freight.alias} to ${campId}`);
+	emit(`promotion ${promotionId} of ${build.alias} to ${campId}`);
 
 	const holderId = `hobo-ci-deploy:${process.pid}:${randomUUID()}`;
 	const conductor = conductorFor(cd, {
@@ -1121,15 +1085,15 @@ async function deliverWith(
 					return {
 						ok: false,
 						code: RELAY_DELIVERY_REFUSAL.promotionRefused,
-						message: `The promotion of ${freight.alias} to ${campId} ended promoted, but no desired Set exists to bind its finalizer to: the finalizer never runs without the Set it promoted.`,
+						message: `The promotion of ${build.alias} to ${campId} ended promoted, but no desired Set exists to bind its finalizer to: the finalizer never runs without the Set it promoted.`,
 						report: report(terminal, set),
 						handover,
 					};
-				if (set.freightId !== freight.freightId)
+				if (set.buildId !== build.buildId)
 					return {
 						ok: false,
 						code: RELAY_DELIVERY_REFUSAL.promotionRefused,
-						message: `The promotion of ${freight.alias} to ${campId} ended ${PromotionState[terminal.state]}, but the Camp's desired Set ${set.setId} carries Freight ${set.freightId}, not ${freight.freightId}: the finalizer never runs for another promotion's candidate.`,
+						message: `The promotion of ${build.alias} to ${campId} ended ${PromotionState[terminal.state]}, but the Camp's desired Set ${set.setId} carries build ${set.buildId}, not ${build.buildId}: the finalizer never runs for another promotion's candidate.`,
 						report: report(terminal, set),
 						handover,
 					};
@@ -1158,7 +1122,7 @@ async function deliverWith(
 			code: verificationFailed
 				? RELAY_DELIVERY_REFUSAL.verificationFailed
 				: RELAY_DELIVERY_REFUSAL.promotionRefused,
-			message: `The promotion of ${freight.alias} to ${campId} ended ${PromotionState[terminal.state]}: ${describeReasons(terminal.reasons)}`,
+			message: `The promotion of ${build.alias} to ${campId} ended ${PromotionState[terminal.state]}: ${describeReasons(terminal.reasons)}`,
 			report: report(terminal, set),
 			handover,
 		};
@@ -1240,7 +1204,7 @@ async function deliverWith(
 			return {
 				ok: false,
 				code: RELAY_DELIVERY_REFUSAL.incomplete,
-				message: `The promotion of ${freight.alias} to ${campId} is held (${PromotionState[promotion.state]}); approve it or wait for its window, then run hobo ci deploy again.`,
+				message: `The promotion of ${build.alias} to ${campId} is held (${PromotionState[promotion.state]}); approve it or wait for its window, then run hobo ci deploy again.`,
 				report: report(promotion, set),
 				handover,
 			};
@@ -1249,7 +1213,7 @@ async function deliverWith(
 			return {
 				ok: false,
 				code: RELAY_DELIVERY_REFUSAL.incomplete,
-				message: `The promotion of ${freight.alias} to ${campId} had not finished (${promotion ? PromotionState[promotion.state] : "unknown"}) when the wait ran out. Inspect the journal and provider operation before another deployment.`,
+				message: `The promotion of ${build.alias} to ${campId} had not finished (${promotion ? PromotionState[promotion.state] : "unknown"}) when the wait ran out. Inspect the journal and provider operation before another deployment.`,
 				report: report(promotion, set),
 				handover,
 			};

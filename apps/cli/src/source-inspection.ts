@@ -12,10 +12,10 @@ const bindleHelp =
 	"In the trusted Bindle folder, run hobo up --what-if, then hobo up. Check hosting with hobo doctor.";
 const packageSteps = [
 	"hobo cd camp list --yard ./yard.ts",
-	"hobo cd build record --file freight.json --yard ./yard.ts",
-	"hobo cd promote <freight> --camp <camp> --yard ./yard.ts",
+	"hobo cd build record --file build.json --yard ./yard.ts",
+	"hobo cd promote <build> --camp <camp> --yard ./yard.ts",
 ];
-const packageHelp = `Choose a registered Camp, record the pinned package and promote the same Freight using your trusted Yard module.\n${packageSteps.join("\n")}`;
+const packageHelp = `Choose a registered Camp, record the pinned package and promote the same build using your trusted Yard module.\n${packageSteps.join("\n")}`;
 
 export async function inspectDeliverySource(
 	input: VerbRunInput<"inspect">,
