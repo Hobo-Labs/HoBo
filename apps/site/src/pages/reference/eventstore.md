@@ -71,7 +71,9 @@ A newly created stream starts at `owner_epoch = 0`. Its first successful write w
 
 ## Engines
 
-SQLite storage engine · local runtime · browser runtime · WIT `hobo:storage@0.1.0`
+SQLite storage engine · local runtime · browser runtime
+
+Components cannot reach these engines yet: [`hobo:storage@0.1.0`](/HoBo/reference/wit-storage/) is a contract without a host.
 
 ## Related testing
 

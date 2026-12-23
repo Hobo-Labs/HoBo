@@ -15,13 +15,8 @@ HoBo’s portability contract is **WIT/WASM** (Component Model / wasmCloud-shape
 | Property | Benefit |
 |---|---|
 | Typed capability imports | Deny-by-default sandbox is structural |
-| Host-supplied storage | Engines swap without guest SQL |
 | OCI fallback | Pragmatic packaging where components are not ready |
 | Same Bindle, N runtimes | Conformance-tested portability |
-
-## Storage capability
-
-Guests use `hobo:storage@0.1.0` — **not** filesystem paths. Hosts bind SQLite partitions or other engines. See [WIT & storage](/HoBo/reference/wit-storage/).
 
 ## Messaging capability
 
