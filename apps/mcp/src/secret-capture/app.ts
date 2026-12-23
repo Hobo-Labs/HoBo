@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { collectUnique } from "@hobo/core/collect-unique";
 import type { JsonObject, JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
+import { appOnlyTool, type McpToolDefinition } from "../app-only-tool.js";
 import {
 	type SecretCaptureCode,
 	SecretCaptureError,
@@ -169,13 +170,7 @@ export type SecretCaptureEvent = Readonly<{
 }>;
 
 /** An MCP tool as `tools/list` lists it. */
-export type SecretCaptureToolDefinition = Readonly<{
-	name: string;
-	title: string;
-	description: string;
-	inputSchema: JsonValue;
-	_meta?: JsonValue;
-}>;
+export type SecretCaptureToolDefinition = McpToolDefinition;
 
 /** An MCP `CallToolResult`. */
 export type SecretCaptureToolResult = Readonly<{
@@ -418,6 +413,7 @@ export function createSecretCaptureApp(
 	const tickets = new Map<string, Ticket>();
 	const log: SecretCaptureEvent[] = [];
 	const rounds = new Map<string, Promise<void>>();
+	let endings = 0;
 	let seq = 0;
 	let page: Promise<LoopbackCapturePage> | undefined;
 
@@ -583,22 +579,6 @@ export function createSecretCaptureApp(
 		return requested === "loopback-page"
 			? [...browser, ...link, ...form]
 			: [...link, ...browser, ...form];
-	}
-
-	function hostShows(
-		channel: SecretCaptureChannel,
-		support: SecretCaptureHostSupport,
-	): boolean {
-		switch (channel) {
-			case "mcp-app":
-				return support.apps;
-			case "url-elicitation":
-				return support.urlElicitation;
-			case "form-elicitation":
-				return support.formElicitation;
-			case "loopback-page":
-				return true;
-		}
 	}
 
 	function refuseNoPage(
@@ -772,6 +752,20 @@ export function createSecretCaptureApp(
 			emit("secret.CaptureRefused", { name: spec.name, code: refusal.code });
 			throw refusal;
 		}
+		const replace = objectAt(args, "replace") === true;
+		const endingsBefore = endings;
+		for (
+			let round = rounds.get(spec.name);
+			!replace && round !== undefined;
+			round = rounds.get(spec.name)
+		)
+			await round;
+		if (endings !== endingsBefore)
+			throw new SecretCaptureError(
+				"SECRET_CAPTURE_CLOSED",
+				`${spec.name}'s capture was ended before its form opened.`,
+				`Call ${CAPTURE_SECRET_TOOL} again when the owner is ready.`,
+			);
 		const handoff =
 			spec.target === "handoff" ? options.handoffFor?.(spec.name) : undefined;
 		if (spec.target === "handoff" && options.handoffFor && !handoff)
@@ -780,7 +774,6 @@ export function createSecretCaptureApp(
 				`Nothing in this process is waiting for ${spec.name}.`,
 				"Run the ceremony that asks for it through this MCP server first.",
 			);
-		const replace = objectAt(args, "replace") === true;
 		const latest = () =>
 			[...tickets.values()]
 				.filter(
@@ -788,12 +781,6 @@ export function createSecretCaptureApp(
 						ticket.spec.name === spec.name && ticket.handoff === handoff,
 				)
 				.at(-1);
-		for (
-			let round = rounds.get(spec.name);
-			!replace && round !== undefined;
-			round = rounds.get(spec.name)
-		)
-			await round;
 		const previous = latest();
 		// A retry after URL elicitation, or a repeated call while the owner is
 		// still typing, gets the same capture back.
@@ -801,7 +788,7 @@ export function createSecretCaptureApp(
 			previous !== undefined &&
 			!replace &&
 			((previous.state === "awaiting-owner" &&
-				hostShows(previous.channel, support)) ||
+				(previous.channel !== "url-elicitation" || support.urlElicitation)) ||
 				((previous.state === "stored" || previous.state === "authorized") &&
 					now() < previous.expiresAtMs &&
 					// A hand-over the run already took is spent: ask afresh.
@@ -902,8 +889,13 @@ export function createSecretCaptureApp(
 			};
 		}
 		if (channel !== "mcp-app") {
-			const { origin } = await loopback();
-			ticket.page = new OwnerPage(origin, ticket.id, ticket.form.mint());
+			const served = await loopback().catch(() => undefined);
+			if (served === undefined) {
+				page = undefined;
+				keys.destroy();
+				return undefined;
+			}
+			ticket.page = new OwnerPage(served.origin, ticket.id, ticket.form.mint());
 		}
 		tickets.set(ticket.id, ticket);
 		emit("secret.CaptureOpened", ticketFields(ticket));
@@ -1046,6 +1038,37 @@ export function createSecretCaptureApp(
 		return deliver(ticket, secret);
 	}
 
+	const submitTool = appOnlyTool<Ticket, SecretCaptureToolResult>({
+		name: SUBMIT_SECRET_VALUE_TOOL,
+		title: "Submit a sealed secret (capture form only)",
+		description: "Used by the HoBo capture form itself. Not for the agent.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				ticketId: { type: "string" },
+				formToken: { type: "string" },
+				sealed: { type: "object" },
+			},
+			required: ["ticketId", "formToken", "sealed"],
+			additionalProperties: false,
+		},
+		resourceUri: SECRET_CAPTURE_RESOURCE_URI,
+		owners(args) {
+			const id = stringArg(args, "ticketId") ?? "";
+			const ticket = TICKET_ID.test(id) ? openTicket(id) : undefined;
+			return ticket?.channel === "mcp-app" ? [ticket] : [];
+		},
+		credential: (args) => args.formToken,
+		refuse() {
+			throw new SecretCaptureError(
+				"SECRET_CAPTURE_UNKNOWN_TICKET",
+				"This capture is closed, expired or was not opened in a form.",
+				`Open a new one with ${CAPTURE_SECRET_TOOL}.`,
+			);
+		},
+		handle: (authority, args) => submit(authority, args.sealed ?? null),
+	});
+
 	/** A captured value to where its spec sends it: the run, the store, or the writer session. */
 	async function deliver(
 		ticket: Ticket,
@@ -1183,22 +1206,9 @@ export function createSecretCaptureApp(
 					`${SUBMIT_SECRET_VALUE_TOOL} is the capture form's own tool and this host did not negotiate MCP Apps.`,
 					`Use ${CAPTURE_SECRET_TOOL}; it opens the local page instead.`,
 				);
-			const id = stringArg(args, "ticketId") ?? "";
-			const ticket = TICKET_ID.test(id) ? openTicket(id) : undefined;
-			const authority =
-				ticket?.channel === "mcp-app"
-					? authorizeForm(ticket, objectAt(args, "formToken"))
-					: undefined;
-			if (authority === undefined)
-				throw new SecretCaptureError(
-					"SECRET_CAPTURE_UNKNOWN_TICKET",
-					"This capture is closed, expired or was not opened in a form.",
-					`Open a new one with ${CAPTURE_SECRET_TOOL}.`,
-				);
-			const sealed = objectAt(args, "sealed");
 			return {
 				kind: "result",
-				result: await submit(authority, sealed ?? null),
+				result: await submitTool.call(isJsonObject(args) ? args : {}),
 			};
 		}
 		if (tool === SECRET_CAPTURE_STATUS_TOOL) {
@@ -1255,6 +1265,7 @@ export function createSecretCaptureApp(
 		writerSession: "ended" | "none" | "unavailable";
 	}> {
 		let captures = 0;
+		endings += 1;
 		for (const ticket of tickets.values())
 			if (ticket.state === "awaiting-owner") {
 				shut(ticket, "closed");
@@ -1353,28 +1364,7 @@ export function createSecretCaptureApp(
 				},
 			};
 			if (!support.apps) return [capture, status, end];
-			const submitTool: SecretCaptureToolDefinition = {
-				name: SUBMIT_SECRET_VALUE_TOOL,
-				title: "Submit a sealed secret (capture form only)",
-				description: "Used by the HoBo capture form itself. Not for the agent.",
-				inputSchema: {
-					type: "object",
-					properties: {
-						ticketId: { type: "string" },
-						formToken: { type: "string" },
-						sealed: { type: "object" },
-					},
-					required: ["ticketId", "formToken", "sealed"],
-					additionalProperties: false,
-				},
-				_meta: {
-					ui: {
-						resourceUri: SECRET_CAPTURE_RESOURCE_URI,
-						visibility: ["app"],
-					},
-				},
-			};
-			return [capture, submitTool, status, end];
+			return [capture, submitTool.definition, status, end];
 		},
 		resources(support) {
 			if (!support.apps) return [];

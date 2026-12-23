@@ -1,3 +1,4 @@
+import { Server } from "node:net";
 import { inspect } from "node:util";
 import type { JsonValue } from "@hobo/core/json";
 import { isJsonObject } from "@hobo-labs/core/json-value";
@@ -1400,6 +1401,66 @@ describe("the fallback: a host with neither", () => {
 			"secret.CaptureOpened",
 			"secret.CaptureClosed",
 		]);
+	});
+
+	it("keeps the MCP Apps form open when HoBo's own ask leaves apps out", async () => {
+		const { app } = setup({ elicit: async () => ({ action: "decline" }) });
+		const capture = (support: typeof APPS) =>
+			app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, support);
+		const shown = ticketOf(await capture({ ...APPS, formElicitation: true }));
+		const again = ticketOf(await capture(FORM_ONLY));
+		expect(again).toMatchObject({
+			ticketId: shown.ticketId,
+			state: "awaiting-owner",
+		});
+	});
+
+	it("opens nothing for a waiting call once captures are ended", async () => {
+		const browser = ownerBrowser();
+		const reports: ((opened: boolean) => void)[] = [];
+		const { app } = setup({
+			browser: {
+				...browser,
+				async open(address) {
+					await browser.open(address);
+					return new Promise<boolean>((resolve) => reports.push(resolve));
+				},
+			},
+		});
+		const capture = () =>
+			app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, NEITHER);
+		const calls = [capture(), capture()];
+		await vi.waitFor(() => expect(reports).toHaveLength(1));
+		await app.callTool(END_SECRET_CAPTURE_TOOL, {}, NEITHER);
+		reports[0]?.(true);
+		const [, waiting] = await Promise.all(calls);
+		expect(waiting && result(waiting).structuredContent).toMatchObject({
+			code: "SECRET_CAPTURE_CLOSED",
+		});
+		expect(browser.pages).toHaveLength(1);
+	});
+
+	it("asks in the host's form when the local page cannot start, and tries the page again later", async () => {
+		const { app, browser } = setup({
+			elicit: async () => ({ action: "decline" }),
+		});
+		const listen = vi
+			.spyOn(Server.prototype, "listen")
+			.mockImplementationOnce(function (this: Server) {
+				queueMicrotask(() => this.emit("error", new Error("EPERM")));
+				return this;
+			});
+		try {
+			const capture = () =>
+				app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, FORM_ONLY);
+			expect(result(await capture()).structuredContent).toMatchObject({
+				code: "SECRET_CAPTURE_DECLINED",
+			});
+			expect(ticketOf(await capture()).channel).toBe("loopback-page");
+			expect(browser.pages).toHaveLength(1);
+		} finally {
+			listen.mockRestore();
+		}
 	});
 
 	it("starts the browser with a one-use address that holds no form token", async () => {

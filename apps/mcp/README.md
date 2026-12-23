@@ -334,6 +334,7 @@ the protocol over `postMessage` itself, and the composing server
 |---|---|
 | Tools, resource, tickets, channel choice | `src/secret-capture/app.ts` (`createSecretCaptureApp`) |
 | The form (MCP App resource and loopback page) | `src/secret-capture/html.ts` |
+| App-only tools (the credential check before the handler) | `src/app-only-tool.ts` (`appOnlyTool`) |
 | Sealing (ECDH-ES P-256, HKDF-SHA256, AES-256-GCM) | `src/secret-capture/seal.ts`; the browser source `SECRET_CAPTURE_SEAL_SOURCE` is what the tests run |
 | Loopback fallback page | `src/secret-capture/loopback.ts` |
 | The page's address, readable only by the browser opener and the URL elicitation | `src/secret-capture/owner-page.ts` |
@@ -396,7 +397,11 @@ while another is still finding a channel for the same name waits for it.
   count against the capture. `_meta.ui.visibility: ["app"]` hides the tool,
   and the token is what the server checks. The submit path takes a
   `FormAuthority` that only `authorizeForm` in
-  `src/secret-capture/form-token.ts` creates. Hosts keep `_meta` out of
+  `src/secret-capture/form-token.ts` creates. An app-only tool is declared
+  with `appOnlyTool` (`src/app-only-tool.ts`): `McpToolDefinition` refuses a
+  hand-written `visibility: ["app"]`, and the tool's handler runs only after
+  the presented credential matched a `FormGrant` the server minted
+  (`test/app-only-tool.type-tests.ts`). Hosts keep `_meta` out of
   the model's context: MCP Apps 2026-01-26 (Data Passing) says `_meta` is
   "not intended for model context" and delivers it to the view in
   `ui/notifications/tool-result`; the OpenAI Apps SDK calls it
