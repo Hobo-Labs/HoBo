@@ -257,7 +257,10 @@ financial contract, exercise the public entry point, and inspect admission,
 spend and held funds after retries. From the repository root,
 `pnpm test:oracles --sample 5 --seed 4728` replays a small fixed sample.
 `pnpm test:oracles` checks every mutation in the configured sources and
-requires an owning law for each one. Run `pnpm lint:oracles` after editing an
+requires an owning law for each one. The oracle tool expects the TypeScript 5
+compiler API; `scripts/ci/oracle-typescript.mts` adapts the workspace's
+TypeScript 7 to it. A package that adds a `test:oracles` script joins the root
+command's filters. Run `pnpm lint:oracles` after editing an
 oracle or the production code it covers. Read the installed
 `@tanstack/oracles/skills/oracles-design/SKILL.md` when adding or changing a
 law. Keep a reproducible case for every defect the oracle exposes.
