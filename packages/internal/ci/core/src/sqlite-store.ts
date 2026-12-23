@@ -40,7 +40,11 @@ import {
 	parseCiPolicy,
 } from "./policy.js";
 import type { CiProviderRegistry } from "./provider-contract.js";
-import { ACTIVE_STATES, route } from "./routing.js";
+import { ACTIVE_STATES, type CiOfferPassed, route } from "./routing.js";
+import {
+	announceLease,
+	type ReservedLease,
+} from "./runner-order/lease-decision.js";
 import { accountForRepository } from "./runner-settings.js";
 import type { CiSharedBudgetHooks } from "./shared-budget.js";
 import {
@@ -131,6 +135,7 @@ export class SqliteCiStore {
 			sharedBudget?: CiSharedBudgetHooks;
 			providers: CiProviderRegistry;
 			now?: () => number;
+			onLeaseReserved?: (reserved: ReservedLease) => void;
 		} = { providers: new Map() },
 	) {
 		this.db = openSqlite(path);
@@ -447,6 +452,7 @@ export class SqliteCiStore {
 		at: string,
 		expectedRevision?: number,
 	): Promise<Lease | undefined> {
+		let reserved: ReservedLease | undefined;
 		return this.tx(() => {
 			this.checkRevision(expectedRevision);
 			const config = this.leases.configuration()?.configuration;
@@ -518,6 +524,23 @@ export class SqliteCiStore {
 				return existing;
 			}
 			const blocked = new Set<string>();
+			const offers = new Map(
+				effective.offers.map((offer) => [offer.id, offer]),
+			);
+			const switchedOff = (offerId: string): CiOfferPassed | undefined => {
+				if (blocked.has(offerId))
+					return {
+						reason: "budget_limit",
+						detail: "the shared budget refused it",
+					};
+				if (offers.get(offerId)?.enabled !== true) return undefined;
+				return {
+					reason: "offer_unusable",
+					detail: requiresIsolation
+						? "it cannot isolate this job"
+						: "it has no workflow to run this job",
+				};
+			};
 			while (blocked.size < effective.offers.length) {
 				const selected = route(
 					{
@@ -544,6 +567,7 @@ export class SqliteCiStore {
 						phase: this.options.sharedBudget ? "plan" : "admit",
 						attempt: job.runAttempt + history.leases.length,
 						queueDurationMs: history.durationMs,
+						switchedOff,
 					},
 				);
 				if (!selected) return undefined;
@@ -598,9 +622,13 @@ export class SqliteCiStore {
 				}
 				this.append(lease, "ci.LeaseReserved", at);
 				this.db.prepare("DELETE FROM pending_jobs WHERE job_key=?").run(key);
+				reserved = { lease, passedOver: selected.passedOver };
 				return lease;
 			}
 			return undefined;
+		}).then((lease) => {
+			if (reserved) announceLease(this.options.onLeaseReserved, reserved);
+			return lease;
 		});
 	}
 	transition(

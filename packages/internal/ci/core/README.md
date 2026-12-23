@@ -1019,6 +1019,27 @@ it keeps a job's first answer when the answer is redelivered.
   before `sinceMs` and answered after it keeps its request time), and
   builds the page from at most `ACTIVITY_JOURNAL_READ_LIMIT` (20,000) of them.
 
+The journal also takes the decisions the relay makes itself, told apart by
+`mode`. A `relay` entry answers a relay job and walks the committed runner
+order. A `lease` entry records which offer a queued job's lease took, by price
+and budget. A `provider` entry records a pick by the account's provider
+priority. The last two do not walk the committed runner order, and their `why`
+says so.
+
+- `route` returns `passedOver`: every offer it did not choose, once each, with
+  a reason (`offer_unusable`, `offer_full`, `budget_limit` or `ranked_lower`)
+  and the figures behind it. It never changes the choice.
+- `SqliteCiStore` calls its `onLeaseReserved` option once per new lease, after
+  the lease is committed. An existing lease calls nothing, and an observer that
+  throws leaves the lease as it is, so a lost entry never stops a job.
+- `leaseRouteEvent(reserved, node)` turns that into a journal event whose
+  `jobId` is the lease's id. The lease names its GitHub job.
+- `jobReceipt` joins a `lease` entry to its own lease by id, never by label,
+  and to the run by the GitHub job that lease names. Usage counts only when that lease's
+  runner ran this job.
+
+A job that has no lease yet has no `lease` entry; that is not a routing choice.
+
 ## Machine registry
 
 A connected machine is kept in a machine registry (ADR-0183). The rules are in

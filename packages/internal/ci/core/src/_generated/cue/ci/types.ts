@@ -14,7 +14,7 @@ export type RunnerLabel = string
 export type InsightConclusion = ("success" | "failure" | "cancelled" | "skipped" | "timed_out" | "unknown")
 export type RunnerStepKey = string
 export type ConcreteRunnerLabel = RunnerLabel
-export type RunnerSkipReason = ("not_configured" | "public_repository" | "fork_pull_request" | "needs_isolation" | "no_size" | "too_many_labels" | "not_provider_label" | "minutes_limit" | "minutes_runway" | "spend_limit" | "provider_unhealthy" | "fleet_off" | "fleet_full" | "no_machine" | "machine_paused" | "machine_not_shared" | "machine_full")
+export type RunnerSkipReason = ("not_configured" | "public_repository" | "fork_pull_request" | "needs_isolation" | "no_size" | "too_many_labels" | "not_provider_label" | "minutes_limit" | "minutes_runway" | "spend_limit" | "provider_unhealthy" | "fleet_off" | "fleet_full" | "no_machine" | "machine_paused" | "machine_not_shared" | "machine_full" | "offer_unusable" | "offer_full" | "budget_limit" | "ranked_lower")
 
 export interface CueDefinitions {
 SandboxAllowance?: SandboxAllowance
@@ -70,6 +70,7 @@ RelayJobStepInput?: RelayJobStepInput
 RelayJobStep?: RelayJobStep
 RelayJobMessage?: RelayJobMessage
 RelayJobAnnotation?: RelayJobAnnotation
+QueuedJobRequest?: QueuedJobRequest
 MachineAdvert?: MachineAdvert
 ProviderOutcomeRecord?: ProviderOutcomeRecord
 ProviderHealthRecord?: ProviderHealthRecord
@@ -454,6 +455,14 @@ workflowRef?: string
 export interface RelayJobAnnotation {
 level: ("error" | "warning" | "notice")
 message: string
+}
+export interface QueuedJobRequest {
+event?: string
+job?: string
+private?: boolean
+repository: string
+runAttempt: number
+runId: number
 }
 export interface MachineAdvert {
 accountId: string

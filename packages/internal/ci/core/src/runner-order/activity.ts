@@ -25,6 +25,7 @@ export type ActivityEntry = Readonly<{
 	event: string;
 	mode: string;
 	node: string;
+	leaseId: string;
 	requestedAtMs: number | undefined;
 	decidedAtMs: number | undefined;
 	atMs: number;
@@ -84,6 +85,23 @@ function outcomeOf(decision: RunnerRouteDecision): ActivityOutcome {
 	);
 }
 
+const CHOSEN_BY: ReadonlyMap<string, string> = new Map([
+	[
+		"lease",
+		"The relay chose it by price and budget among the account's offers; it did not walk the committed runner order.",
+	],
+	[
+		"provider",
+		"The relay chose it by the account's provider priority; it did not walk the committed runner order.",
+	],
+]);
+
+function whyOf(mode: string, decision: RunnerRouteDecision): string {
+	const chosenBy = CHOSEN_BY.get(mode);
+	const why = describeDecision(decision);
+	return chosenBy === undefined ? why : `${why} ${chosenBy}`;
+}
+
 type Gathered = {
 	requested: RunnerRouteEvent | undefined;
 	decided: RunnerRouteEvent | undefined;
@@ -104,6 +122,7 @@ function entryOf(key: string, gathered: Gathered): ActivityEntry | undefined {
 		event: request.event,
 		mode: source.mode,
 		node: source.node,
+		leaseId: source.mode === "lease" ? source.jobId : "",
 		requestedAtMs: gathered.requested?.atMs,
 		decidedAtMs: gathered.decided?.atMs,
 		atMs: source.atMs,
@@ -112,7 +131,7 @@ function entryOf(key: string, gathered: Gathered): ActivityEntry | undefined {
 		step: decision?.step ?? "",
 		machineId: decision?.machineId ?? "",
 		unhealthyFallback: decision?.unhealthyFallback ?? false,
-		why: decision ? describeDecision(decision) : PENDING_WHY,
+		why: decision ? whyOf(source.mode, decision) : PENDING_WHY,
 		passedOver: decision ? passedOver(decision) : Object.freeze([]),
 	});
 }
