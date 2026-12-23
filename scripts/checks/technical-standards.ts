@@ -2,11 +2,14 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { duplicateManifestKeys } from "./duplicate-manifest-keys.mts";
+import { trackedEmptyTestCommandFindings } from "./empty-test-commands.mts";
+import { reportLeftovers } from "./ledger-findings.mts";
 import {
 	PINNED_FETCH_HELPER,
 	trackedPinnedDownloadFindings,
 } from "./pinned-downloads.mts";
 import { trackedUnpinnedNodeFindings } from "./pinned-node-entrypoints.mts";
+import { PACT_LEDGER, trackedPactReplayFindings } from "./replayed-pacts.mts";
 import { trackedTsxFindings } from "./tsx-runner.mts";
 import { ciCallers, unreachedCommandFindings } from "./unreached-commands.mts";
 
@@ -39,7 +42,10 @@ Enforces HoBo's compile-time-first technical standards on changed files:
 - Git hooks, agent hooks, root lane scripts and the formal-check runner start
   lanes under the Node that mise.toml pins.
 - Every root test, check, lint and verify command runs in a workflow or CI lane,
-  or declares why it is local-only.`);
+  or declares why it is local-only.
+- Every declared test command, root or package, selects at least one test, and
+  none passes an empty selection.
+- A test replays every committed *.pact.json, or ${PACT_LEDGER} lists it.`);
 		process.exit(0);
 	}
 }
@@ -397,12 +403,36 @@ const rootScripts: Record<string, string> | undefined = JSON.parse(
 ).scripts;
 const unreachedFindings = rootScripts
 	? unreachedCommandFindings(rootScripts, ciCallers())
-	: [];
-if (unreachedFindings.length > 0) {
+	: { refused: [], leftover: [] };
+reportLeftovers("LOCAL_ONLY_COMMANDS", unreachedFindings.leftover);
+if (unreachedFindings.refused.length > 0) {
 	fail(
 		[
 			"A root check that no workflow or CI lane runs can break with nothing reporting it. Run it in the lane that owns its files (scripts/ci/lanes), delete it when another command runs the same files, or say why it is local-only in LOCAL_ONLY_COMMANDS (scripts/checks/unreached-commands.mts):",
-			...unreachedFindings.map((finding) => `- ${finding}`),
+			...unreachedFindings.refused.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
+const emptyFindings = rootScripts
+	? trackedEmptyTestCommandFindings(rootScripts)
+	: [];
+if (emptyFindings.length > 0) {
+	fail(
+		[
+			"A test command that selects no test passes without testing anything. Point it at the tests it names, or remove it with its docs (scripts/checks/empty-test-commands.mts):",
+			...emptyFindings.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
+const pactFindings = trackedPactReplayFindings(effectiveBase() || "HEAD");
+reportLeftovers(PACT_LEDGER, pactFindings.leftover);
+if (pactFindings.refused.length > 0) {
+	fail(
+		[
+			`A committed pact that no test replays proves nothing. Load it in a test and drive its recorded interactions through the real code. If that cannot be done, give the reason under consumerOnly in ${PACT_LEDGER}. Its unreplayed list only shrinks:`,
+			...pactFindings.refused.map((finding) => `- ${finding}`),
 		].join("\n"),
 	);
 }

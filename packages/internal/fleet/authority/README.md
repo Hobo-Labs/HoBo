@@ -33,6 +33,7 @@ Each part has its own README next to its code.
 - **Status feed** — [`src/status/README.md`](src/status/README.md).
   `createStatusFeed`: one `slo.Measured` event per finished minute for the
   enrollment API (target 0.999) and the NATS callout (target 0.9995).
+  Its idempotency key is the component and the minute, so a retry adds no event.
 - **Authority service** —
   [`src/service/README.md`](src/service/README.md). The HTTP service over
   `EnrollmentAuthority` (41 routes plus `/healthz` and `/readyz`, each with
@@ -85,6 +86,7 @@ The shipped authority binary imports sign-in factories from `@hobo/fleet-signin`
   issuer (ES256 JWKS, as the pact's example); the deployed `JwtSvidIssuer`
   serves RS256 keys, whose JWKS would not type-match the example's `x`/`y`.
 - **Tests:** `test/`, with `*.integration.test.ts` against `nats-server`.
+  `test:integration` fails when it selects no file.
 
 ## Architecture placement
 
@@ -99,3 +101,5 @@ replay; snapshots are caches, and the read stores are the `fleet-registry` and
 ## Shared test fixtures
 
 The acceptance world imports `createFakeSandboxDriver` and the other plumbing fakes from `@hobo/fleet-core/testing`, a declared dependency, so turbo builds it first and impact selection sees the edge.
+
+The registry-changes test counts the subscription's polling rounds and waits for them, so it does not depend on how long a round takes.

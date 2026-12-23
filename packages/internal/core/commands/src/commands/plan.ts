@@ -1,6 +1,8 @@
 import {
+	collectStream,
 	manifestHostingPolicy,
 	parseDeploymentMode,
+	recordedResources,
 } from "@hobo/control-plane";
 import {
 	createFixtureSession,
@@ -12,15 +14,21 @@ import {
 	type YardSession,
 } from "@hobo/deployment-client";
 import { externalBoundaryRefusal } from "../cloud/boundaries.js";
+import { COST_BOOK_FILE, costLines, projectCosts } from "../cloud/costs.js";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { stubResult } from "../cloud/stub.js";
-import { changeSummaryLine, upWhatIf } from "../cloud/what-if.js";
+import {
+	changeSummaryLine,
+	deliveryResources,
+	upWhatIf,
+} from "../cloud/what-if.js";
 import type { CommandModule } from "../shell/registry.js";
 
 export interface PlanCommandDeps {
 	readonly runtime?: YardRuntime;
 	readonly preflightRuntime?: YardPreflightRuntime;
 	readonly session?: YardSession;
+	readonly now?: () => number;
 }
 
 export function createPlanCommand(
@@ -55,6 +63,22 @@ export function createPlanCommand(
 			if (boundary !== undefined) return boundary;
 
 			const deploymentId = deploymentIdFor(projectDir);
+			let costs: Awaited<ReturnType<typeof projectCosts>>;
+			try {
+				costs = await projectCosts(projectDir, bindle, {
+					now: (deps.now ?? Date.now)(),
+					...(flags.region ? { region: flags.region } : undefined),
+				});
+			} catch (error) {
+				return {
+					ok: false,
+					status: "rejected",
+					code: "HOBO_PLAN_COSTS_INVALID",
+					message: `hobo plan: ${COST_BOOK_FILE} is not valid: ${error instanceof Error ? error.message : String(error)}`,
+					remediation: [`Correct ${COST_BOOK_FILE} and retry.`],
+					data: { command: "plan", deploymentId },
+				};
+			}
 			const budgetId =
 				flags.budgetId ??
 				preflightRuntime?.defaultHostingBudgetId ??
@@ -134,18 +158,22 @@ export function createPlanCommand(
 			}
 
 			const journaledRuntime = preflightRuntime ? undefined : runtime;
-			let changes: Awaited<ReturnType<typeof upWhatIf>> | undefined;
+			let changes: ReturnType<typeof upWhatIf> | undefined;
 			if (journaledRuntime) {
 				try {
-					changes = await upWhatIf(
-						journaledRuntime.store,
-						deploymentId,
-						rendered.plan,
-						mode,
-						hosted || journaledRuntime.deployment.kind !== "cd"
-							? undefined
-							: journaledRuntime.deployment,
-					);
+					const recorded =
+						!hosted && journaledRuntime.deployment.kind === "cd"
+							? await deliveryResources(
+									journaledRuntime.deployment,
+									deploymentId,
+								)
+							: recordedResources(
+									await collectStream(
+										journaledRuntime.store,
+										`deployment:${deploymentId}`,
+									),
+								);
+					changes = upWhatIf(recorded, rendered.plan, mode);
 				} catch (error) {
 					return {
 						ok: false,
@@ -163,7 +191,7 @@ export function createPlanCommand(
 				ok: true,
 				status: "ok",
 				code: "HOBO_OK",
-				message: `hobo plan ok (${rendered.resources.length} resources, ${changes ? `${changeSummaryLine(changes)}, ` : "placement only, "}planHash ${rendered.planHash})`,
+				message: `hobo plan ok (${rendered.resources.length} resources, ${changes ? `${changeSummaryLine(changes)}, ` : "placement only, "}planHash ${rendered.planHash})${costs ? `\n${costLines(costs)}` : ""}`,
 				data: {
 					command: "plan",
 					deploymentId,
@@ -172,6 +200,7 @@ export function createPlanCommand(
 					resources: rendered.resources,
 					plan: rendered.plan,
 					changes,
+					...(costs ? { costs } : undefined),
 				},
 			};
 		},

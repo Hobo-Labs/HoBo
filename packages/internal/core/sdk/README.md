@@ -150,7 +150,9 @@ process bounds and untrusted artifact bytes before effects.
 Operator commands run as authenticated actors against the supplied event-store.
 Waiver and runbook projections replay durable events; the event stream is their
 read store. Completed runbooks also write snapshots, while recovery checks the
-event history and observed action postconditions before repeating work. Chaos
+event history and observed action postconditions before repeating work. `executeRunbook`
+folds its stream into one history (trigger, conditions, started and completed
+steps) and resumes from it. Chaos
 replay reads its recorded terminal result without injecting another fault.
 Existing wrapped engine types remain
 owned by their engine packages. The package opts into Protobuf generation with
@@ -162,7 +164,9 @@ including refusal of a failed process reported as successful.
 `test/waiver-chaos-execution.test.ts` covers real EventStore lifecycle/probes.
 `test/provider-runner-execution.test.ts` runs real processes, real loopback HTTP,
 generated provider compilation/loading, signature checks, configured model HTTP,
-and the existing runner-provider adapter. The authoring tests continue to check
+and the existing runner-provider adapter. Each of the three also lists what its
+boundary refuses and checks that a refusal ran no process, called no service and
+changed no target. The authoring tests continue to check
 parsed declarations, policy/dispatcher composition and resource/plugin contracts.
 
 The older declaration-submission PACT file documents the authoring wire shape;
@@ -239,6 +243,11 @@ credentials, signed URLs or provider error text, in the observation.
    expand-volume and refresh-binding require the corresponding verified
    incident and its revision. Promote needs a different target. Restore
    requires the rollback reference. Cleanup targets the current revision.
+   Pause stops the current revision and keeps its stored data. Resume requires
+   an observed `stopped` condition. Restart targets the current revision and
+   needs a condition other than `stopped` or `unknown`. A second restart
+   within five minutes of the last start returns `cooldown`. All three need
+   the deploy permission.
 3. Review the outcome, executor, maximum charge, expiry, rollback pointer
    and digest with the owner. For a read-only requester the planned executor
    is the owner. Forward the returned approval object unchanged to the owner.
@@ -259,10 +268,21 @@ operation ID as the idempotency key. The service checks the bound at
 proposal, approval and execution. After an attempt the host must take a
 new probe. Recovery requires a distinct healthy fact measured between
 dispatch and verification, inclusive, and a postcondition that returns
-the boolean `true`. A thrown error, missing result or malformed verdict
+the boolean `true`. A pause requires a distinct `stopped` fact instead.
+A thrown execution on a reachable host or a verdict other than `true`
 records a failed operation. The service validates the completion before
 appending it. Inspecting or replaying that result preserves the failure
 without invoking the driver again.
+
+An attempt without a verdict leaves the operation `unknown` and records
+`operation.Unreachable`. This happens when the probe throws or reports
+`unknown`, when it predates the dispatch, or when the postcondition throws. The named executor sends the
+same `execute` request to check again. That check runs a new probe and the
+postcondition, and never invokes the driver. It ends in `recovered` or
+`failed`, or stays `unknown` while there is no verdict. Once a later operation
+has started, the earlier one stays `unknown`, because a new probe describes
+the later change.
+
 For cleanup the probe must establish the health of the retained deployment
 or environment and the driver must verify removal of the target. Keep
 irreversible operations disabled when their safety conditions cannot be
@@ -272,7 +292,7 @@ The proof command also checks the approval claim model and a mutation
 that omits compare-and-swap. The model assumes a linearizable append with
 strictly increasing sequence and a single approved snapshot for an ID.
 SQLite tests separately exercise concurrency, revocation, edited arguments,
-probe failure and replay. Provider behavior and identity verification are
+probe failure, replay and altered operation histories, which deny every caller. Provider behavior and identity verification are
 outside that proof.
 
 The generated Protobuf and CUE records are in `data-models/access.proto`
@@ -290,13 +310,14 @@ java -cp "$TLA2TOOLS" tlc2.TLC -workers 1 -config ResourceOperation.cfg Resource
 
 The model covers two delivering clients and one viewer on a single
 operation. It explores acceptance, cancellation, revocation, re-invitation,
-stale facts, claim races and both health outcomes. An operation can remain
+stale facts, claim races, both health outcomes and a host that cannot be
+reached and is checked again. An operation can remain
 started after a crash. There is no liveness assumption about a provider.
 The claim checks the exact executor grant and the service checks it again before dispatch. Setting `VerifyExecutor = FALSE` must violate `LiveExecutor`. Setting
 `CompareSequence = FALSE` must violate current approval. Adding
 `INVARIANT NoRecovery` must produce a witness for the recovery path.
-The outcome model groups verifier responses into success, rejection
-and malformed results. Setting `StrictVerdict = FALSE` must violate
+The outcome model groups verifier responses into success, rejection,
+malformed results and an unreachable host. Setting `StrictVerdict = FALSE` must violate
 `ExactOutcome`. Adding `INVARIANT NoMalformed` separately must reach
 a malformed result. The SQLite consumer test checks the actual SDK
 against 15 JavaScript values, including nonserializable verdicts.

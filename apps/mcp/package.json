@@ -53,7 +53,8 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"bench:gateway-load": "node --import ../../scripts/lib/ts-loader.mts bench/gateway-load.mts",
+		"typecheck": "tsrs -p tsconfig.type-tests.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../vitest.config.ts",

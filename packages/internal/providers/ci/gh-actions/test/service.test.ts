@@ -35,6 +35,7 @@ const services: { stop(): Promise<{ drained: boolean }> }[] = [];
 const finish: (() => void)[] = [];
 const directories: string[] = [];
 afterEach(async () => {
+	vi.useRealTimers();
 	for (const release of finish.splice(0)) release();
 	await Promise.all(services.splice(0).map((service) => service.stop()));
 	for (const directory of directories.splice(0))
@@ -129,8 +130,12 @@ it("gates startup and permissions, and caches readiness probes", async () => {
 	let probes = 0;
 	let permitted = true;
 	let admitted = 0;
+	let ticks = 0;
 	const h = setup(
 		{
+			tick: async () => {
+				ticks++;
+			},
 			readinessProbe: async () => {
 				probes++;
 				await gate.promise;
@@ -164,7 +169,8 @@ it("gates startup and permissions, and caches readiness probes", async () => {
 		(await fetch(`${h.base()}/ci/github/webhooks`, delivery())).status,
 	).toBe(202);
 	expect(admitted).toBe(1);
-	await new Promise((resolve) => setTimeout(resolve, 50));
+	const before = ticks;
+	await vi.waitFor(() => expect(ticks).toBeGreaterThan(before + 2));
 	expect(probes).toBe(1);
 	permitted = false;
 	expect(await h.service.checkReadiness()).toBe(false);
@@ -283,13 +289,15 @@ it("isolates failed leases, discovers unknown hosts and never overlaps worker ti
 		now: () => NOW,
 	});
 	services.push(service);
+	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 	await service.start();
+	await vi.advanceTimersByTimeAsync(10);
 	await expect
 		.poll(() => seen)
 		.toEqual(["reconcile:10", "discover", "reconcile:20"]);
 	// Later timer ticks do not start a second pass over the leases, and the
 	// outbox is not drained before the pass over known leases has finished.
-	await new Promise((resolve) => setTimeout(resolve, 50));
+	await vi.advanceTimersByTimeAsync(50);
 	expect(seen).toHaveLength(3);
 	expect(pending).not.toHaveBeenCalled();
 	gate.resolve();
@@ -341,6 +349,7 @@ it("keeps control-plane setup available while provider readiness fails", async (
 });
 
 it("expires cached readiness while a long worker tick is still active", async () => {
+	vi.useFakeTimers({ toFake: ["Date"] });
 	const gate = deferred();
 	const entered = deferred();
 	finish.push(gate.resolve);
@@ -354,7 +363,9 @@ it("expires cached readiness while a long worker tick is still active", async ()
 	await h.service.start();
 	await entered.promise;
 	expect(h.service.ready()).toBe(true);
-	await new Promise((resolve) => setTimeout(resolve, 50));
+	vi.setSystemTime(Date.now() + 29);
+	expect(h.service.ready()).toBe(true);
+	vi.setSystemTime(Date.now() + 1);
 	expect(h.service.ready()).toBe(false);
 	expect((await fetch(`${h.base()}/readyz`)).status).toBe(503);
 });
@@ -567,18 +578,19 @@ it("runs the optional agent beside the worker: never overlapping, never delaying
 	);
 
 	const slow = deferred();
+	const entered = deferred();
 	finish.push(slow.resolve);
 	let finished = false;
 	const draining = setup({
 		agentIntervalMs: 5,
 		agentTick: async () => {
+			entered.resolve();
 			await slow.promise;
 			finished = true;
 		},
 	});
 	await draining.service.start();
-	await vi.waitFor(() => expect(draining.service.ready()).toBe(true));
-	await new Promise((resolve) => setTimeout(resolve, 30));
+	await entered.promise;
 	const stopped = draining.service.stop();
 	expect(draining.history).toEqual([]);
 	slow.resolve();
@@ -596,8 +608,9 @@ it("does not schedule an agent that was not configured, and does not run one bef
 		},
 		readinessProbe: async () => false,
 	});
+	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 	await h.service.start();
-	await new Promise((resolve) => setTimeout(resolve, 60));
+	await vi.advanceTimersByTimeAsync(60);
 	expect(passes).toBe(0);
 	expect(() => setup({ agentIntervalMs: 0 })).toThrow("invalid agent interval");
 });

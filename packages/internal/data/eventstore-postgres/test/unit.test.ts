@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { OptimisticSequenceConflictError } from "@hobo/core";
 import { continuityFleetPlan } from "@hobo/economics-backend-routing";
 import { repoPath } from "@hobo/repo-root";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import type { TestProject } from "vitest/node";
 import {
 	createPostgresEventStore,
 	createPostgresFleetEventStore,
@@ -26,7 +27,8 @@ import {
 	storagePostgresErrorCode,
 	translatePgError,
 } from "../src/index.js";
-import { planLane } from "./support/postgres-lane.js";
+import setup from "./support/global-setup.js";
+import { databaseUrl, planLane, socketUrl } from "./support/postgres-lane.js";
 
 describe("configuration (parse, don't validate)", () => {
 	it("fills every default and mirrors the CD_DEFAULTS Postgres values", () => {
@@ -338,6 +340,24 @@ describe("live-lane selection", () => {
 		...overrides,
 	});
 
+	it.each([
+		[
+			"postgres://u:p@h:5432/postgres?sslmode=require",
+			"postgres://u:p@h:5432/own?sslmode=require",
+		],
+		["postgresql://u@h", "postgresql://u@h/own"],
+		["postgresql://u@/postgres?host=%2Ftmp", "postgresql://u@/own?host=%2Ftmp"],
+		[socketUrl("/tmp/Pg-1"), "postgresql://hobo@%2Ftmp%2FPg-1/own"],
+	])("names another database on the server of %s", (server, expected) => {
+		expect(databaseUrl(server, "own")).toBe(expected);
+	});
+
+	it("writes a socket address every URL reader understands", () => {
+		const { host, hostname } = new URL(socketUrl("/tmp/Pg-1"));
+		expect(decodeURIComponent(hostname)).toBe("/tmp/Pg-1");
+		expect(host).toBe(hostname);
+	});
+
 	it("prefers an explicit URL, then a container, then local binaries", () => {
 		expect(
 			planLane(
@@ -392,5 +412,25 @@ describe("live-lane selection", () => {
 			kind: "unavailable",
 			reason: "disabled by HOBO_STORAGE_POSTGRES_LANE=off",
 		});
+	});
+
+	it("fails a CI run that has no server, and skips elsewhere", async () => {
+		onTestFinished(() => {
+			vi.unstubAllEnvs();
+		});
+		vi.stubEnv("HOBO_TEST_POSTGRES_URL", "");
+		vi.stubEnv("HOBO_STORAGE_POSTGRES_LANE", "off");
+		const provide = vi.fn<TestProject["provide"]>();
+		const project = { provide };
+
+		vi.stubEnv("CI", "true");
+		await expect(setup(project)).rejects.toThrow(
+			/CI must run the live PostgreSQL suites.*HOBO_STORAGE_POSTGRES_LANE=off/u,
+		);
+		expect(provide).not.toHaveBeenCalled();
+
+		vi.stubEnv("CI", "false");
+		await setup(project);
+		expect(provide).toHaveBeenCalledWith("postgresUrl", "");
 	});
 });

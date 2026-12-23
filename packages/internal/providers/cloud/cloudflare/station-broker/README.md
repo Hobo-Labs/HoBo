@@ -5,8 +5,8 @@ Pages). Fixes CORS: browsers cannot read `api.cloudflare.com` Temporary Accounts
 responses, so this Worker runs Temporary Accounts **server-side** and returns
 only `stationUrl` + `claimUrl` (never temporary `apiToken`).
 
-**Local website:** prefer same-origin `astro dev` middleware
-(`POST /HoBo/api/cf-temp/station`) — no external relay required.
+The [Examples page](../../../../../../apps/site/README.md#running-and-claiming-apps)
+uses the desktop companion for Cloudflare and doesn't call this relay.
 
 ## Auth model
 
@@ -17,8 +17,8 @@ only `stationUrl` + `claimUrl` (never temporary `apiToken`).
 node --import ./scripts/lib/ts-loader.mts scripts/ops/bootstrap-cf-cors-relay.mts
 ```
 
-Prints `relayUrl` + `claimUrl`. Set Examples `PUBLIC_HOBO_STATION_BROKER_URL` /
-`?stationBroker=` to `relayUrl`. Open `claimUrl` in a browser to keep the relay
+Prints `relayUrl` + `claimUrl`. Send the static site's `POST /station` requests
+to `relayUrl`. Open `claimUrl` in a browser to keep the relay
 past ~60m (Cloudflare claim — not an API token in the repo).
 
 Agents/CLI alternative: `deployTemporaryWithCf()` (`cf deploy --prebuilt --temporary-account`)
@@ -38,8 +38,7 @@ relay module so browser `POST /station` uploads Environment Stations onto that
 same account via Workers Scripts API. Response never includes `apiToken`.
 
 If Cloudflare returns edge error **1042** on `/station`, Temporary Workers are
-blocked from managing sibling Workers Scripts on that account — use local
-same-origin `/api/cf-temp`, open the `claimUrl`, or provision stations with
+blocked from managing sibling Workers Scripts on that account — open the `claimUrl`, or provision stations with
 `provisionTemporaryEnvironmentStation` / `cf deploy --temporary-account` from an
 agent (still zero permanent secrets).
 

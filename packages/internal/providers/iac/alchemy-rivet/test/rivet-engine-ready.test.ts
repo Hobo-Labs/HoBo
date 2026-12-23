@@ -1,5 +1,14 @@
 import { expect, it, vi } from "vitest";
-import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
+import {
+	LOWEST_FIXTURE_PORT,
+	startLocalRivetTestEngine,
+} from "./support/rivet-test-engine.js";
+
+it("reserves engine ports only above the last port fetch blocks", async () => {
+	await expect(
+		fetch(`http://127.0.0.1:${LOWEST_FIXTURE_PORT - 1}/namespaces`),
+	).rejects.toMatchObject({ cause: { message: "bad port" } });
+});
 
 it("starts a local engine when the caller disables Rust logs", async () => {
 	vi.stubEnv("RUST_LOG", "off");

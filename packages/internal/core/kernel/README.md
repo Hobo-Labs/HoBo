@@ -273,6 +273,15 @@ Offering ids cover topology (`replica.multi-region`, `write.multi-writer`,
 facts (`pool.transaction`, `auth.password`, `auth.identity-token`,
 `tls.public-ca`).
 
+Offering resolution negotiates in two ways. `prefer` accepts fallbacks and any
+stability or fidelity, and takes the first provider that covers part of the
+request. `require` accepts only native offerings with `real` fidelity that are
+not `experimental`; a fallback-only, simulated, mocked or camp-only offering
+counts as missing. A `preview` offering satisfies `require`, but providers whose
+requested offerings are all `stable` resolve first. When nothing resolves,
+the remediation lists the qualifying providers for each feature or, if there
+are none, the providers that fall short and why.
+
 `ports/data-store-catalog.ts` adds evidence: `parseDataStoreCatalogEntry`
 refuses an asserted claim that names no dated vendor source, `unknown` is the
 only unsourced realization, and `dataStoreProfileOf` derives the resolver
@@ -502,6 +511,26 @@ created with the default mode, so a shared parent stays usable by others.
 `prepareHoboHome(env)` resolves and creates it; an entry point calls it before
 its first write.
 
+## Actor placement evidence
+
+`evaluateActorResolver(requirements, capabilities)` compares an actor's parsed
+`ActorRequirements` with what a host family provides and lists every mismatch.
+The package exports one `*_ACTOR_CAPABILITIES` constant per family. Each states
+what HoBo's own `ActorHost` adapter does, not what the product behind it can do:
+
+| Family | Durable inbox | Movable in fleet | Region pinned | Tenants |
+|---|---|---|---|---|
+| native | No | No | No | Trusted |
+| dapr | No | No | No | Trusted |
+| rivet | At least once, deduplicated | No | No | Trusted, semi-trusted |
+| celld | At least once, deduplicated | Yes | No | Trusted |
+
+The native, Dapr and Rivet hosts run each actor serially and append events at
+once. Native and Dapr hosts grant leases and keep state in one process: a second
+process does not see them, and they end with it. The Rivet row assumes a journal
+file; an in-memory journal loses its inbox when the process ends. No `ActorHost` adapter exists for celld; its row is experimental and
+describes the intended host.
+
 ## Position in the event architecture
 
 `@hobo/core` defines the vocabulary of the event architecture — envelopes, principal
@@ -616,6 +645,8 @@ receivers. Provider suites still check each product catalog and traffic profile.
 `publishManifestBundle` in `@hobo/core/provider-mapping` hashes the capability, auth and cost documents in that order and emits the canonical four files. Execution hosts can add their schema ID to the index.
 
 `publishMappedManifest` combines the selected ports with provider-owned rates, pricing status, regions and authentication settings. For Pulumi resources, `createResourceRealizer` uses the first declared output as the endpoint. A single plan binds provider IDs, while a deployment uses intra-stack references.
+
+An adapter with a recorded review passes `terms` with the vendor's terms URL and the `reviewedOn` date to `publishMappedManifest`, which publishes them in `capabilities.json`. `parsePublishedManifest` and `parseCapabilityManifestBundle` return the parsed `terms` and refuse a link that is not HTTPS, carries credentials or holds characters a URL must percent-encode, and a date that is not a calendar day. The rules live in `#ProviderTerms` (`data-models/capability_manifest.cue`), which generates the `parseProviderTerms` check. A manifest without `terms` still parses. Omit `terms` until someone has reviewed the vendor's page: the date records that review and is not legal approval.
 
 The Yard event fold maps provider-specific signal names, identifier fallbacks and external references into the ordered registration, attestation and readiness events. The provider supplies the inventory defaults and the durable descriptor ID.
 
