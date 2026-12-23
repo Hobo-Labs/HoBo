@@ -510,7 +510,8 @@ and the networks with outbound access. The plan marks each container, network
 and volume as `create`, `reuse`, `adopt` or `refuse`. If the host is not ready,
 `hobo up` returns `HOBO_LOCAL_DESTINATION_BLOCKED` with one next step.
 It returns the same code when Docker Engine or Compose is unavailable, an
-approved image is missing or the approval does not match `local.compose.json`.
+approved image is missing or the approval does not match the Bindle,
+`local.compose.json`, mounted files or image tags.
 `plan.blockers` lists every problem found:
 
 | Blocker | Cause |
