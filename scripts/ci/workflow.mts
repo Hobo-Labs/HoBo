@@ -81,6 +81,7 @@ export function remainingLanes(
 ): string {
 	if (event !== "merge_group" || !process.env.PROVEN_LANE_CHECKPOINT)
 		return lanes;
+	if (process.env.HOBO_CI_QUEUE_OVERLAP === "true") return lanes;
 	try {
 		return execFileSync(
 			"timeout",
@@ -168,7 +169,8 @@ function prepareMergeGroup(): void {
 		return;
 	const lanes = planVerification(event, base).planned;
 	const planned = lanes.join(",");
-	const verified = verifyImpact(base, planned);
+	const verified =
+		process.env.HOBO_CI_QUEUE_OVERLAP !== "true" && verifyImpact(base, planned);
 	const output = checkpointScope(lanes, verified, () =>
 		remainingLanes(event, base, planned),
 	);
@@ -449,7 +451,8 @@ function verify(): void {
 			if (group.includes("pr-gate-validation")) {
 				try {
 					process.env.HOBO_CI_VERIFIED_IMPACT = String(
-						verifyImpact(base, planned),
+						process.env.HOBO_CI_QUEUE_OVERLAP !== "true" &&
+							verifyImpact(base, planned),
 					);
 				} catch {
 					process.env.HOBO_CI_VERIFIED_IMPACT = "false";

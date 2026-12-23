@@ -1741,6 +1741,56 @@ describe("merge-group S0 gate set scope", () => {
 		}
 	});
 
+	it("checks the combined tree when the queue base overlaps the pull request, even with a verified checkpoint", () => {
+		const verified = runGate({
+			HOBO_CI_VERIFIED_IMPACT: "true",
+			SCOPE_OUT: "affected",
+		});
+		assert.equal(
+			verified.some((call) => call.startsWith("pnpm agent:check")),
+			false,
+			verified.join("\n"),
+		);
+		const overlap = runGate({
+			HOBO_CI_VERIFIED_IMPACT: "true",
+			HOBO_CI_QUEUE_OVERLAP: "true",
+			SCOPE_OUT: "affected",
+		});
+		for (const call of [
+			"node --no-warnings scripts/ci/repo-scan.mts",
+			"pnpm run lint:all",
+		])
+			assert.equal(overlap.filter((entry) => entry === call).length, 1);
+		assert.ok(
+			overlap.includes(
+				`pnpm agent:check -- --promotion --base=${groupBase} --external-workspace-tests --external-plugin-check`,
+			),
+			overlap.join("\n"),
+		);
+	});
+
+	it("keeps the queue base for an overlapping group even when a proven tree is offered", () => {
+		const calls = runGate({
+			HOBO_CI_QUEUE_OVERLAP: "true",
+			SCOPE_OUT: "affected",
+			PROVEN_BASE: proven,
+			PROVEN_TREE: "b".repeat(40),
+			PROVEN_OUT: proven,
+			PROVEN_RECHECK: proven,
+		});
+		assert.equal(
+			calls.some((call) => call.includes("proven-tree.mts")),
+			false,
+			calls.join("\n"),
+		);
+		assert.ok(
+			calls.includes(
+				`pnpm agent:check -- --promotion --base=${groupBase} --external-workspace-tests --external-plugin-check`,
+			),
+			calls.join("\n"),
+		);
+	});
+
 	it("widens to the repo-wide check when the proven tree fails its recheck", () => {
 		const calls = runGate({
 			SCOPE_OUT: "affected",

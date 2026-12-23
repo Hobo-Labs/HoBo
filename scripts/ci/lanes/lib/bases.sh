@@ -25,7 +25,7 @@ lane_merge_group_plan() {
 	fi
 	if [ -n "$MERGE_BASE" ] && ! git cat-file -e "${MERGE_BASE}^{commit}" 2>/dev/null; then MERGE_BASE=""; fi
 	export MERGE_TREE=""
-	if [ -n "$MERGE_BASE" ] && [ -n "${PROVEN_BASE:-}" ]; then
+	if [ "${HOBO_CI_QUEUE_OVERLAP:-}" != "true" ] && [ -n "$MERGE_BASE" ] && [ -n "${PROVEN_BASE:-}" ]; then
 		local proven
 		proven="$(node --experimental-strip-types --no-warnings scripts/ci/proven-tree.mts \
 			--proven="$PROVEN_BASE" --tree="${PROVEN_TREE:-}" --base="$MERGE_BASE")" || proven=""

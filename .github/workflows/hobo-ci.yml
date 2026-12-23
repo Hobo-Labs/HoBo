@@ -53,6 +53,7 @@ jobs:
       partial-checkpoint: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.partial == 'true' && steps.pr-tree.outputs.proven-lanes || '' }}
       proven-base: ${{ steps.pr-tree.outputs.proven-base }}
       proven-tree: ${{ steps.pr-tree.outputs.proven-tree }}
+      queue-overlap: ${{ steps.group-head.outputs.queue-overlap }}
       gates-nothing: ${{ steps.preflight.outputs.gates-nothing }}
     steps: &validation-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -150,6 +151,7 @@ jobs:
           PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || '' }}
           PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || '' }}
           PROVEN_LANE_CHECKPOINT: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes || '' }}
+          HOBO_CI_QUEUE_OVERLAP: ${{ github.job == 'validate-parts' && needs.validate.outputs.queue-overlap || steps.group-head.outputs.queue-overlap }}
         run: node --no-warnings scripts/ci/workflow.mts prepare-merge-group
       - name: Plan independent validation jobs
         id: distribute
@@ -208,6 +210,7 @@ jobs:
           HOBO_CI_DOCKER_LANES: ${{ github.job == 'validate-docker' && needs.validate.outputs.docker-lanes || '' }}
           HOBO_CI_WORKER_EVIDENCE: ${{ github.job == 'validate-parts' && needs.validate.outputs.worker-evidence || '' }}
           HOBO_CI_VERIFIED_IMPACT: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.verified-impact == 'true' }}
+          HOBO_CI_QUEUE_OVERLAP: ${{ github.job == 'validate-parts' && needs.validate.outputs.queue-overlap || steps.group-head.outputs.queue-overlap }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || (github.job == 'validate-parts' && needs.validate.outputs.proven-base) || '' }}
           PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || (github.job == 'validate-parts' && needs.validate.outputs.proven-tree) || '' }}

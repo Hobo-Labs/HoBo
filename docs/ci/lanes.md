@@ -239,9 +239,18 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   changes. The PR side excludes inherited files identical in the head and
   base, then includes every actual change from the event base to the group.
   A verified group with the same tree as its base has no changes to compare.
-  For changed groups, an overlap, ambiguous history
-  or unexpected parents fail the step. The drift check reads local Git objects
-  and grants no credit toward other checks.
+  For changed groups, unexpected parents, ambiguous history or unreadable
+  objects fail the step. An overlap does not: the group is the combined tree
+  of the queue base and the pull request, so the step reports the overlap as a
+  notice and writes the step output and the `validate` job output
+  `queue-overlap=true`. The scope and check steps, and `validate-parts`
+  through the job output, then receive `HOBO_CI_QUEUE_OVERLAP=true`. With it,
+  lane checkpoints recorded by the pull request's own run cover nothing
+  (`remainingLanes` keeps every planned lane and the `pr-gate-validation`
+  checkpoint is not verified), and a proven-tree delta is not used, so the
+  lanes check the combined tree against the queue base. Without an overlap the
+  reuse paths are unchanged. The drift check reads local Git objects and
+  grants no credit toward other checks.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
   in that checkout. Only the planner looks up queue evidence. When the work left

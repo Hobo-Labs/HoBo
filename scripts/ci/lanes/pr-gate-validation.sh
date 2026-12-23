@@ -88,9 +88,12 @@ if [ "$EVENT_NAME" = "merge_group" ]; then
 	fi
 	node --no-warnings scripts/ci/repo-scan.mts
 	pnpm run lint:all
-	if [ "${HOBO_CI_VERIFIED_IMPACT:-}" = "true" ]; then
+	if [ "${HOBO_CI_VERIFIED_IMPACT:-}" = "true" ] && [ "${HOBO_CI_QUEUE_OVERLAP:-}" != "true" ]; then
 		echo "Matching PR checkpoint covers affected checks. Plugin validation completed on the queue commit."
 		exit 0
+	fi
+	if [ "${HOBO_CI_QUEUE_OVERLAP:-}" = "true" ]; then
+		echo "The queue base changed something this pull request also changes; checking the combined tree without the pull request's checkpoint."
 	fi
 	lane_merge_group_plan
 	export HOBO_RELEVANT_CHECK_CONCURRENCY=1

@@ -148,7 +148,11 @@ queue entry, wait for it to land before updating from `main`.
 
 The [merge-group head check](lanes.md) repeats the comparison on the actual
 queue base, including earlier entries, even when GitHub enqueued the change
-directly. This guard only refuses stale changes. Git history cannot tell which
+directly. In the merge group this guard refuses a group built from an old
+head, wrong parents or unreadable history. An overlap is reported instead, and
+the merge group then checks the combined tree without reusing the pull
+request's checkpoints. `stack:land` still waits on an overlap before it
+queues a stack. Git history cannot tell which
 base a CI run tested. Ordinary validation, approvals and merge queue rules
 still apply.
 

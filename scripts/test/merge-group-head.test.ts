@@ -95,7 +95,7 @@ describe("merge-group head check", () => {
 		assert.deepEqual(result.stale, [stale]);
 	});
 
-	it("includes a preceding entry in both squash and two-parent groups", async () => {
+	it("passes a preceding entry in the same package in both squash and two-parent groups, reporting the overlap", async () => {
 		git("checkout", "--quiet", "--detach", base);
 		const preceding = commitFile(
 			"packages/internal/providers/secrets/bitwarden/src/change.ts",
@@ -113,10 +113,11 @@ describe("merge-group head check", () => {
 				"-m",
 				"group",
 			);
-			await assert.rejects(
-				check(group, current, preceding),
-				/stale base.*bitwarden/u,
-			);
+			const result = await check(group, current, preceding);
+			assert.equal(result.ok, true);
+			assert.ok(result.ok);
+			assert.equal(result.tree, tree);
+			assert.match((result.overlap ?? []).join(". "), /bitwarden/u);
 		}
 		const refreshed = git(
 			"commit-tree",
@@ -143,7 +144,7 @@ describe("merge-group head check", () => {
 			tree,
 		});
 	});
-	it("ignores an identical squashed lower layer but still catches new changes to its package", async () => {
+	it("ignores an identical squashed lower layer and reports new changes to its package as an overlap", async () => {
 		git("checkout", "--quiet", "--detach", base);
 		const lower = commitFile("apps/cli/a.ts", "cli\n", "lower");
 		const upper = commitFile("apps/site/b.ts", "site\n", "upper");
@@ -165,10 +166,14 @@ describe("merge-group head check", () => {
 		assert.notEqual(squashed, lower);
 		assert.equal((await check(merge(lower), lower, squashed)).ok, true);
 		assert.equal((await check(merge(upper), upper, squashed)).ok, true);
-		await assert.rejects(
-			check(merge(samePackage), samePackage, squashed),
-			/stale base.*apps\/cli/u,
-		);
+		const overlap = await check(merge(samePackage), samePackage, squashed);
+		assert.ok(overlap.ok);
+		assert.match((overlap.overlap ?? []).join(". "), /apps\/cli/u);
+		for (const head of [lower, upper]) {
+			const result = await check(merge(head), head, squashed);
+			assert.ok(result.ok);
+			assert.equal(result.overlap, undefined);
+		}
 		const wrong = git(
 			"commit-tree",
 			git("rev-parse", `${squashed}^{tree}`),
@@ -268,5 +273,19 @@ it("runs before any tool setup or install in every validation job that can gate 
 				String(step?.uses ?? "").startsWith("$/.github/actions/"),
 		);
 		assert.ok(check > 0 && check < firstSetup);
+		const overlapEnv =
+			"${{ github.job == 'validate-parts' && needs.validate.outputs.queue-overlap || steps.group-head.outputs.queue-overlap }}";
+		for (const id of ["scope", "check"]) {
+			const step = steps.find((entry) => entry?.id === id);
+			assert.equal(
+				asObject(step?.env)?.HOBO_CI_QUEUE_OVERLAP,
+				overlapEnv,
+				`${name} ${id}`,
+			);
+		}
 	}
+	assert.equal(
+		asObject(asObject(jobs?.validate)?.outputs)?.["queue-overlap"],
+		"${{ steps.group-head.outputs.queue-overlap }}",
+	);
 });
