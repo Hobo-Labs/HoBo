@@ -30,6 +30,12 @@ export {
 	sensitivityForField,
 	validateConfigFields,
 } from "./config-sensitivity.js";
+export type {
+	AuthMdConnectorAuth,
+	ConnectorAuth,
+	ConnectorDescriptor,
+	CredentialRefConnectorAuth,
+} from "./connector-descriptor.js";
 export type { Container } from "./container.js";
 export { createContainer } from "./container.js";
 export {
