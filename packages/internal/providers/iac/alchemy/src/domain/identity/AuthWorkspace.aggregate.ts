@@ -12,6 +12,7 @@ import {
 	AuthBasePath,
 	BetterAuthStorageKind,
 	BoxId,
+	ConfigurationVersion,
 	IssuerOrigin,
 	NonEmptyReason,
 	OwnerKeyLocator,
@@ -64,6 +65,10 @@ export class BoxAlreadyAuthorized extends Domain.Rejection(
 	{
 		boxId: BoxId,
 	},
+) {}
+
+export class BootstrapSuperseded extends Domain.Rejection(
+	"BootstrapSuperseded",
 ) {}
 
 export class OnboardingStarted extends Domain.Event("OnboardingStarted", {
@@ -154,18 +159,23 @@ export class CompleteIssuerBootstrap extends Domain.Command(
 	{
 		input: {
 			aggregateId: WorkspaceAuthId,
+			configurationVersion: ConfigurationVersion,
 			signingKeyFingerprint: SigningKeyFingerprint,
 			reusableAcrossBoxes: Schema.Boolean,
 		},
 		events: [IssuerBootstrapCompleted],
-		rejects: [WorkspaceNotProvisioning],
+		rejects: [WorkspaceNotProvisioning, BootstrapSuperseded],
 	},
 ) {}
 
 export class FailIssuerBootstrap extends Domain.Command("FailIssuerBootstrap", {
-	input: { aggregateId: WorkspaceAuthId, reason: NonEmptyReason },
+	input: {
+		aggregateId: WorkspaceAuthId,
+		configurationVersion: ConfigurationVersion,
+		reason: NonEmptyReason,
+	},
 	events: [IssuerBootstrapFailedEvent],
-	rejects: [WorkspaceNotProvisioning],
+	rejects: [WorkspaceNotProvisioning, BootstrapSuperseded],
 }) {}
 
 export class AuthorizeBox extends Domain.Command("AuthorizeBox", {
@@ -315,7 +325,7 @@ export class AuthWorkspace extends Domain.Aggregate(
 					}),
 				];
 			}),
-			CompleteIssuerBootstrap: (state, cmd) => {
+			CompleteIssuerBootstrap: (state, cmd, ctx) => {
 				if (state._tag !== "ProvisioningIssuer") {
 					return new WorkspaceNotProvisioning({
 						phase:
@@ -328,6 +338,9 @@ export class AuthWorkspace extends Domain.Aggregate(
 										: "suspended",
 					});
 				}
+				if (ctx.version !== cmd.configurationVersion) {
+					return new BootstrapSuperseded();
+				}
 				return [
 					new IssuerBootstrapCompleted({
 						signingKeyFingerprint: cmd.signingKeyFingerprint,
@@ -335,7 +348,7 @@ export class AuthWorkspace extends Domain.Aggregate(
 					}),
 				];
 			},
-			FailIssuerBootstrap: (state, cmd) => {
+			FailIssuerBootstrap: (state, cmd, ctx) => {
 				if (state._tag !== "ProvisioningIssuer") {
 					return new WorkspaceNotProvisioning({
 						phase:
@@ -347,6 +360,9 @@ export class AuthWorkspace extends Domain.Aggregate(
 										? "ready"
 										: "suspended",
 					});
+				}
+				if (ctx.version !== cmd.configurationVersion) {
+					return new BootstrapSuperseded();
 				}
 				return [new IssuerBootstrapFailedEvent({ reason: cmd.reason })];
 			},

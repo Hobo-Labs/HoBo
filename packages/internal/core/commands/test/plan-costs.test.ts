@@ -10,10 +10,17 @@ import {
 import { cloneAsJson, type JsonValue } from "@hobo/core/json";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
+	billingSections,
+	billingStatement,
+	parseBillingRecord,
+} from "@hobo/economics-pricing/billing-statement";
+import {
 	PLACEMENT_ASSUMPTIONS,
 	placementSections,
 } from "@hobo/economics-pricing/placement-statement";
 import {
+	billingAsOf,
+	billingRecord,
 	placementCostBook,
 	placementGolden,
 	placementInventory,
@@ -220,5 +227,75 @@ describe("hobo plan hosting costs", () => {
 			code: "HOBO_PLAN_COSTS_INVALID",
 		});
 		expect(envelope.message).toContain("hobo.costs.json is not valid");
+	});
+});
+
+describe("hobo plan bills", () => {
+	const billedDay = Date.parse(billingAsOf) / 86_400_000;
+
+	it("shows bills, unsettled items and one renewal warning in JSON and text", async () => {
+		await write("hobo.billing.json", cloneAsJson(billingRecord));
+		const { exitCode, envelope } = await plan(billedDay);
+		const statement = billingStatement(
+			parseBillingRecord(cloneAsJson(billingRecord)),
+			{ asOf: new Date(billingAsOf).toISOString() },
+		);
+		expect(exitCode).toBe(0);
+		expect(envelope.ok).toBe(true);
+		expect(envelope.data.billing).toEqual(cloneAsJson(statement));
+		const { stdout } = await cli(billedDay).run(["plan"], { cwd: project });
+		for (const { title, lines } of billingSections(statement)) {
+			expect(stdout).toContain(title);
+			for (const { label, value } of lines)
+				expect(stdout).toContain(`  ${label}: ${value}`);
+		}
+		expect(stdout.match(/Warning:/gu)).toHaveLength(1);
+		expect(stdout).toContain(
+			"hobo down removes every resource, stored data included",
+		);
+	});
+
+	it("accepts the quote it printed", async () => {
+		await costBook("5");
+		const { envelope } = await plan();
+		const quote = envelope.data.quotes["current-host"];
+		await write("hobo.billing.json", {
+			quote,
+			period: quote.window,
+			charges: [],
+		});
+		expect((await plan()).envelope.data.billing).toMatchObject({
+			unsettled: [{ reason: "period-open" }, { reason: "not-billed-yet" }],
+			windows: [{ totals: [{ billed: null }] }],
+		});
+	});
+
+	it("leaves the plan unchanged without a billing record", async () => {
+		const { envelope } = await plan();
+		expect(envelope.data).not.toHaveProperty("billing");
+	});
+
+	it.each([
+		["not JSON", "{"],
+		["no quote", '{"charges":[]}'],
+		[
+			"a charge that ends before it starts",
+			JSON.stringify({
+				...billingRecord,
+				charges: billingRecord.charges.map((charge) => ({
+					...charge,
+					chargePeriodEnd: charge.chargePeriodStart,
+				})),
+			}),
+		],
+	])("refuses a billing record with %s", async (_name, text) => {
+		await writeFile(path.join(project, "hobo.billing.json"), text);
+		const { exitCode, envelope } = await plan(billedDay);
+		expect(exitCode).not.toBe(0);
+		expect(envelope).toMatchObject({
+			ok: false,
+			code: "HOBO_PLAN_BILLING_INVALID",
+		});
+		expect(envelope.message).toContain("hobo.billing.json is not valid");
 	});
 });
