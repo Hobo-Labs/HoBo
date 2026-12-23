@@ -28,8 +28,9 @@ it("keeps the source serving every record when readiness fails before activation
 		"source-reopened",
 	]);
 	expect(entry.destination).toEqual({ ...entry.before, copy: "destination" });
-	expect(entry.sourceReopened).toBe(true);
-	expect(entry.lastVerifiedRecord).toEqual(entry.source?.lastRecord);
+	expect(entry.sourceAcceptsWrites).toBe(true);
+	expect(entry.lastVerifiedRecord).toEqual(entry.before?.lastRecord);
+	expect(entry.source?.lastRecord.number).toBe(5);
 	expect(entry.report).toMatchObject({
 		lostWrites: [],
 		activeSchedulers: 1,
@@ -43,11 +44,16 @@ it.each(["failed-after-write", "interrupted-recovery", "operator-access-lost"])(
 	(name) => {
 		const entry = rehearsed(name);
 		expect(entry.passed).toBe(true);
-		expect(entry.sourceReopened).toBe(false);
+		expect(entry.sourceAcceptsWrites).toBe(false);
 		expect(entry.source).toEqual(entry.before);
-		expect(entry.destination?.lastRecord.number).toBe(4);
-		expect(entry.lastVerifiedRecord).toEqual(entry.recovered?.lastRecord);
-		expect(entry.lastVerifiedRecord?.digest).toBe(entry.report.lastCommitted);
+		expect(entry.lastVerifiedRecord).toEqual(entry.destination?.lastRecord);
+		expect(entry.lastVerifiedRecord).toMatchObject({
+			number: 4,
+			digest: entry.trace.find(
+				({ step }) => step === "destination-write-confirmed",
+			)?.detail,
+		});
+		expect(entry.recovered?.lastRecord.number).toBe(5);
 		expect(entry.report).toMatchObject({
 			failures: [],
 			unmeasured: ["vaultReadable"],
@@ -87,7 +93,7 @@ it("stops with every writer closed when no copy holds the last confirmed record"
 	const entry = rehearsed("unknown-state");
 	expect(entry).toMatchObject({
 		outcome: "held unchanged",
-		sourceReopened: false,
+		sourceAcceptsWrites: false,
 		lastVerifiedRecord: null,
 		decision: { reason: "writer-or-snapshot-state-unverified" },
 		report: {

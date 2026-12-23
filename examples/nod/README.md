@@ -548,13 +548,13 @@ the folder at the end.
 | Case | What happens |
 | --- | --- |
 | `failed-readiness` | The new copy fails its check before the switch. The old copy opens again with every record. |
-| `failed-after-write` | The new copy takes a write and then fails. A fresh copy is made from it, and the old copy stays closed. |
+| `failed-after-write` | The new copy takes a write and then fails. A fresh copy is made from it. The old copy is started by mistake and refuses writes. |
 | `interrupted-recovery` | Recovery stops while the fresh copy is compared, then again at the last check before the switch, and finishes on the third try. |
 | `operator-access-lost` | Recovery holds and changes no file until access returns. |
 | `unknown-state` | The new copy has lost its last record. Every copy stays closed. |
 
 For each case, the JSON output lists the checksum and last record of every
-copy before and after, the decision, the last verified record, the outage, the
+copy before and after, the decision, the record verified before a copy reopened, the outage, the
 cost of running both hosts, what they still cost per hour and a trace of the
 steps. It holds no record text, file paths or addresses, so you can share it.
 The command exits with an error code if a case ends differently.

@@ -132,7 +132,8 @@ function openRehearsal(root: string) {
 		source,
 		join(root, "destination"),
 	);
-	const serving: Authority[] = [moveAuthority];
+	const authorities: Authority[] = [moveAuthority];
+	const running = new Set([source]);
 	const acknowledged: string[] = [];
 	const due: string[] = [];
 	const ran: string[] = [];
@@ -144,7 +145,10 @@ function openRehearsal(root: string) {
 	let destination: string | undefined;
 	let transferredHead: string | undefined;
 	let transferredBytes = 0;
+	let destinationConfirmedWrite = false;
 	let recovered: string | undefined;
+	let recoveryAuthority: Authority | undefined;
+	let lastVerifiedRecord: ReturnType<typeof lastRecord> | null = null;
 	let decision: Decision | undefined;
 
 	const now = () => elapsedMs;
@@ -155,7 +159,8 @@ function openRehearsal(root: string) {
 
 	async function writersFor(copy: string) {
 		const writers: Authority[] = [];
-		for (const authority of serving) {
+		if (!running.has(copy)) return writers;
+		for (const authority of authorities) {
 			const opened = await authority
 				.withWriter(async (routed) => routed === copy)
 				.catch(() => false);
@@ -194,21 +199,34 @@ function openRehearsal(root: string) {
 			}
 	}
 
+	function reopen(copy: string) {
+		const record = lastRecord(copy);
+		if (record.digest !== acknowledged.at(-1))
+			throw new Error("The reopened copy lacks the last confirmed record");
+		lastVerifiedRecord = record;
+		current = copy;
+		running.add(copy);
+	}
+
+	function destinationWrites(head: string) {
+		if (destinationConfirmedWrite) return "observed";
+		return head === transferredHead ? "none" : "unknown";
+	}
+
 	function inspect(copy: string) {
 		if (!operatorAccess) throw new OperatorAccessLost();
 		return lastRecord(copy).digest;
 	}
 
-	async function review() {
+	function review() {
 		if (!destination) throw new Error("Rehearse the move before its recovery");
 		const destinationSnapshot = inspect(destination);
 		return reviewMoveReturn({
-			fenced: (await activeWriters()) === 0,
+			fenced: running.size === 0,
 			lastCommitted: acknowledged.at(-1) ?? "none",
 			sourceSnapshot: inspect(source),
 			destinationSnapshot,
-			destinationWrites:
-				destinationSnapshot === transferredHead ? "none" : "observed",
+			destinationWrites: destinationWrites(destinationSnapshot),
 		});
 	}
 
@@ -245,8 +263,9 @@ function openRehearsal(root: string) {
 				now,
 				verify,
 				async drain() {
+					running.delete(from);
 					await probe();
-					return activeWriters();
+					return running.size;
 				},
 			},
 		);
@@ -267,28 +286,39 @@ function openRehearsal(root: string) {
 				await probe();
 				if (failure !== "readiness") return true;
 				note("readiness-failed");
-				decide(await review());
+				decide(review());
 				return false;
 			},
 			async afterActivation() {
-				if (destination && (await write(destination, "destination record")))
+				if (!destination) return false;
+				current = destination;
+				running.add(destination);
+				destinationConfirmedWrite = await write(
+					destination,
+					"destination record",
+				);
+				if (destinationConfirmedWrite)
 					note("destination-write-confirmed", acknowledged.at(-1));
 				await probe();
+				running.delete(destination);
 				return false;
 			},
 		});
-		if (status !== "returned" && destination) current = destination;
+		if (status === "returned") reopen(source);
 		note(status === "returned" ? "source-reopened" : "destination-failed");
 		await probe();
 	}
 
 	async function repair(failed: string, interruption?: Interruption) {
-		const authority = localMoveAuthority(
-			join(root, "recovery-authority"),
-			failed,
-			join(root, "recovered"),
-		);
-		const { status, target } = await transfer(authority, failed, {
+		if (!recoveryAuthority) {
+			recoveryAuthority = localMoveAuthority(
+				join(root, "recovery-authority"),
+				failed,
+				join(root, "recovered"),
+			);
+			authorities.push(recoveryAuthority);
+		}
+		const { status, target } = await transfer(recoveryAuthority, failed, {
 			async capture(copy) {
 				await probe();
 				if (interruption === "copy-check" && copy !== failed)
@@ -301,15 +331,14 @@ function openRehearsal(root: string) {
 		});
 		if (status !== "switched" || !target) return false;
 		recovered = target;
-		current = target;
-		serving.push(authority);
+		reopen(target);
 		return true;
 	}
 
 	async function recover(interruption?: Interruption) {
 		let next: Decision;
 		try {
-			next = decide(await review());
+			next = decide(review());
 		} catch (error) {
 			if (!(error instanceof OperatorAccessLost)) throw error;
 			note("operator-access-lost");
@@ -342,8 +371,7 @@ function openRehearsal(root: string) {
 	async function summarize() {
 		return {
 			decision,
-			lastVerifiedRecord:
-				decision && decision.action !== "hold" ? lastRecord(current) : null,
+			lastVerifiedRecord,
 			report: reportMove(
 				probes.join("\n"),
 				parseMoveRecord({
@@ -373,6 +401,7 @@ function openRehearsal(root: string) {
 		move,
 		recover,
 		runSchedules,
+		startByMistake: (copy: string) => running.add(copy),
 		setOperatorAccess,
 		inventory,
 		summarize,
@@ -457,7 +486,11 @@ async function rehearseCase(name: keyof typeof cases, root: string) {
 	due.push("reminder-2");
 	await rehearsal.runSchedules();
 	const outcome = await finish(rehearsal);
-	const sourceReopened = await rehearsal.write(source, "late source record");
+	rehearsal.startByMistake(source);
+	const sourceAcceptsWrites = await rehearsal.write(
+		source,
+		"late source record",
+	);
 	await rehearsal.runSchedules();
 	const summary = await rehearsal.summarize();
 	const held = expected === "held unchanged";
@@ -465,12 +498,12 @@ async function rehearseCase(name: keyof typeof cases, root: string) {
 		case: name,
 		passed:
 			outcome === expected &&
-			sourceReopened === (failure === "readiness") &&
+			sourceAcceptsWrites === (failure === "readiness") &&
 			(held
 				? summary.report.activeSchedulers === 0
 				: summary.report.failures.length === 0),
 		outcome,
-		sourceReopened,
+		sourceAcceptsWrites,
 		inventory: { before, after: rehearsal.inventory() },
 		...summary,
 	};
