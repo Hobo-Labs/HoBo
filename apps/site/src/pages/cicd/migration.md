@@ -24,6 +24,49 @@ Use **Clear review** to remove the results or cancel a pending read. Selecting
 another file replaces the previous review, even if the new file is unreadable
 or too large.
 
+## Assess an app on another platform
+
+The HoBo CLI can assess an app from a file you export. It covers Railway,
+Vercel and Docker Compose, including Compose files written for Coolify or
+Dokploy.
+
+```bash
+hobo import inspect file=compose-export.json
+hobo import inspect file=compose-export.json source=coolify
+hobo import inspect file=compose-export.json source=dokploy
+hobo import inspect file=railway.json source=railway
+hobo import inspect file=vercel.json source=vercel
+```
+
+**This is an assessment of an export, not a connected, automated migration.**
+HoBo reads one local file. It does not sign in to the source platform, copy
+data, change DNS or change the source app. You carry out the steps it lists.
+
+The assessment gives you:
+
+- the blockers to resolve first
+- the order to move services, databases and volumes
+- steps for your source platform
+- what will pause during the move, and why
+- who moves the data, and when to stop
+
+HoBo does not estimate how long the move will take. Measure downtime in a
+rehearsal. It also never fills in a secret. An owner sets each secret again at
+the destination.
+
+### What stays blocked
+
+| Source | Blocked until you act |
+|---|---|
+| Railway | Settings, including sealed values, and mounts without a matching volume |
+| Vercel | Settings, including Secret variables, and functions |
+| Docker Compose | Missing references, host folders, privileged services and variables without a value |
+| Coolify | Its proxy network, server folders, shared variables and generated values |
+| Dokploy | `dokploy-network`, `../files` folders and shared variables |
+
+The [CLI guide](https://github.com/Hobo-Labs/HoBo/blob/main/apps/cli/README.md#review-an-existing-app-before-importing)
+shows how to prepare each file. Remove private values before you share one.
+
 ## Same path as deploy
 
 | Step | Deploy (`hobo up`) | Continuous migrate |
