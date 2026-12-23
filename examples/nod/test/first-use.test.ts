@@ -19,10 +19,14 @@ describe("Nod pilot first use", () => {
 			true,
 			[
 				[],
-				[review, { kind: "failed", elapsedMs: 40 }],
+				[
+					review,
+					{ kind: "failed", elapsedMs: 40 },
+					{ kind: "failed", elapsedMs: 45 },
+				],
 				[review, ready],
 				[review, { kind: "cancelled", elapsedMs: 30 }],
-				complete,
+				[...complete, { kind: "first-reply", elapsedMs: 210 }],
 				complete,
 			],
 			actions,
@@ -48,8 +52,27 @@ describe("Nod pilot first use", () => {
 
 	it("omits opt-outs and rejects unexpected fields or order", () => {
 		const event = { ...review, prompt: "fixture" };
+		const failed = { kind: "failed", elapsedMs: 300 } as const;
 		expect(summarizeFirstUse(false, [[event]], actions)).toBeUndefined();
-		expect(() => summarizeFirstUse(true, [[event]], actions)).toThrow();
+		for (const attempts of [
+			[[event]],
+			[[...complete, { ...complete[5], prompt: "fixture" }]],
+			[[review, failed, { ...failed, prompt: "fixture" }]],
+			[complete, [event]],
+		])
+			expect(() => summarizeFirstUse(true, attempts, actions)).toThrow(
+				/^Unknown first-use event field: prompt$/,
+			);
+		const noted = { ...actions, note: "fixture" };
+		expect(() => summarizeFirstUse(true, [complete], noted)).toThrow(
+			/^Unknown first-use action field: note$/,
+		);
+		for (const attempts of [
+			[[...complete, failed]],
+			[[review, failed, { ...ready, elapsedMs: 301 }]],
+			[complete, [ready]],
+		])
+			expect(() => summarizeFirstUse(true, attempts, actions)).toThrow();
 		expect(() => summarizeFirstUse(true, [[ready]], actions)).toThrow();
 		expect(() =>
 			summarizeFirstUse(
