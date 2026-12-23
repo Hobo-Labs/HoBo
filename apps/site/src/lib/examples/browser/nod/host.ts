@@ -5,7 +5,7 @@ import {
 import { moduleWorker } from "../module-worker.js";
 import type { HostMessage, WorkerMessage } from "./messages.js";
 import { modelReport, modelRoutes } from "./model-choice.js";
-import type { ModelReport } from "./models.js";
+import { type ModelReport, noReport } from "./models.js";
 import { portOffer, portRequest } from "./protocol.js";
 
 export type NodProgress = {
@@ -179,7 +179,7 @@ export async function startNod(
 				reject(error);
 			}
 		};
-		modelReport.set({ failed: [] });
+		modelReport.set(noReport);
 		unfollow = modelRoutes.follow((routes) =>
 			worker.postMessage({ type: "routes", routes } satisfies HostMessage),
 		);

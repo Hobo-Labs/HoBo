@@ -192,6 +192,42 @@ describe("GitOps publisher — convergence only on observation", () => {
 		).toBe(ReconcileStatus.CONVERGING);
 	});
 
+	it("asks Argo CD to sync a named application, then reads its status again", async () => {
+		let applied = "0ld0000";
+		const http = routes({
+			"GET /api/v1/applications/checkout?appNamespace=apps": () =>
+				argoApp("Synced", "Healthy", applied),
+			"POST /api/v1/applications/checkout/sync": () => {
+				applied = "abc1234";
+				return json(200, {});
+			},
+		});
+		const port = createGitopsPublisher({
+			config: config(),
+			http,
+			credentials: credentials(),
+			engineTarget: () => ({ name: "checkout", namespace: "apps" }),
+			triggerSync: true,
+		});
+		const input = { set, revision: "abc1234", signal };
+		const done = await port.observe(input, ctx);
+		expect(done.status).toBe(ReconcileStatus.CONVERGED);
+		expect(done.resources[0]?.physicalId).toContain("/apps/checkout");
+		await port.observe(input, ctx);
+		expect(http.requests.filter((r) => r.method === "POST")).toHaveLength(1);
+	});
+
+	it("refuses to trigger a sync on Flux", () => {
+		expect(() =>
+			createGitopsPublisher({
+				config: config("GITOPS_ENGINE_FLUX"),
+				http: routes({}),
+				credentials: credentials(),
+				triggerSync: true,
+			}),
+		).toThrow("gitops-config-invalid");
+	});
+
 	it("BLOCKED when the engine reports the revision degraded or failed", async () => {
 		const degraded = await observe(() =>
 			argoApp("Synced", "Degraded", "abc1234"),

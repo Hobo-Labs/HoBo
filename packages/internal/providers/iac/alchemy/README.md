@@ -960,9 +960,7 @@ an accepted example of every command so a rule cannot pass just because
 its command always fails. The trace tests check state schemas, invariants
 and transitions after accepted commands.
 
-SQLite tails compare event and entry positions as sequences. For CD stages,
-use `SoakMs` for a nonnegative duration and `EpochMs` for an instant. The
-soak period begins at qualification and ends after the configured duration.
+SQLite tails compare event and entry positions as sequences.
 Station runner candidates are ordered by role,
 utilization, cost, priority and then pool ID in UTF-16 code units, never by
 locale.
@@ -984,7 +982,7 @@ These checks cover the specified histories. Only the solver checks establish
 properties for unbounded command sequences.
 
 Run `node --run test:domain-verification` from the repository root for the
-15 additional aggregates. Install the Z3 CLI on `PATH`. Turbo builds both
+10 additional aggregates. Install the Z3 CLI on `PATH`. Turbo builds both
 providers and their dependencies. Node launches the checks directly.
 
 Run `node --run typecheck:domain-models` from the root for the static
@@ -997,7 +995,7 @@ definitions in the generator coverage manifest. Regenerate the bindings
 after schema edits. The mapper checks names and the selected payload
 contracts, and relies on the generators for field semantics.
 The contracts also check relay literals, retry attempts and distinct
-types for epoch timestamps, soak durations and retry backoff delays.
+types for epoch timestamps and retry backoff delays.
 
 After building, `node model/check-domain-frames.mts` checks the following
 properties against the emitted JavaScript.
@@ -1053,12 +1051,12 @@ routing checks below additionally verify the fleet and station implementations.
 
 ### Composing command proofs
 
-Five commands exceed the 4,096-path limit in Alchemy beta.88. The relay
-parser also calls string operations the interpreter does not translate.
-For these six commands the checker additionally requires every step in
+Three commands exceed the 4,096-path limit in Alchemy beta.88. One of them,
+`RouteGhJob`, also calls string operations the interpreter does not translate.
+For these three commands the checker additionally requires every step in
 [the induction report](model/induction-coverage.json) to pass. Run just
 these proofs with `node model/command-induction.mts` after building both
-providers. Pass `StationFleet`, `CdStage` or `GhRelayRouter` to select one.
+providers. Pass `StationFleet` or `GhRelayRouter` to select one.
 
 The induction checker defaults to three workers. Set `HOBO_PROOF_WORKERS`
 to change the limit, capped at four workers and the available CPU count.
@@ -1073,21 +1071,21 @@ each run in a separate Node process and checks the output against the
 single-worker run. It includes startup and frame checks in elapsed time.
 Use the direct checker below to measure whole-command diagnostics separately.
 
-Run `node model/check-aggregate-proofs.mts --fresh` to verify all 15
+Run `node model/check-aggregate-proofs.mts --fresh` to verify all 10
 aggregates without using diagnostic receipts. With at least four available
-CPUs the checker runs StationFleet, the CdStage and GhRelayRouter pair,
+CPUs the checker runs StationFleet, GhRelayRouter
 and the other aggregates in three separate processes. Each process uses
 one induction worker when needed. The checker verifies the partition,
 prints each group's output together and requires all three to succeed.
 Naming aggregates or setting `HOBO_PROOF_WORKERS` keeps the direct reports
 sequential. Set it to 1 to benchmark with one induction worker.
 
-For StationFleet, CdStage and GhRelayRouter, the checker runs the recorded
+For StationFleet and GhRelayRouter, the checker runs the recorded
 induction plan alongside the whole-command check. Both must pass. It checks
 the current command results against the complete recorded report, including
 every unresolved command, before accepting a fresh run.
 
-All 15 direct reports and all induction steps use the same
+All 10 direct reports and all induction steps use the same
 [solver adapter](model/fresh-solver.mts). Within each report it groups
 assertions connected by shared constants or functions. Ground assertions
 are checked too. One unsatisfiable group rules out the path. Satisfiable
@@ -1108,7 +1106,7 @@ parser and exact fractions. Missing, unsupported or reordered reads fall
 back to Alchemy’s original solver.
 The command limits, replay checks and coverage files remain in force.
 
-For StationFleet, CdStage and GhRelayRouter the default run reuses results
+For StationFleet and GhRelayRouter the default run reuses results
 only when the [diagnostic receipt](model/diagnostic-receipts.json) matches.
 Each receipt covers the emitted aggregate and its local imports, the order
 helpers, runtime platform and Node version, package lock, prover, parser,
@@ -1157,12 +1155,6 @@ events, rules, path count, bounds, replay counts and solver assumptions.
   each ID embeds the advancing decimal sequence before the pool suffix and
   releases only remove entries. Z3 checks that the new sequence exceeds every
   previously issued sequence. Imported snapshots must satisfy that premise.
-- **CdStage.** Check each declared event for arbitrary schema inputs.
-  Configuration checks one arbitrary slot against an optional prior status.
-  The source check verifies the lookup and map applying that same function.
-  Completion checks the decision through its first event. The remaining events
-  preserve the completed build, verification flag and time. The trace suite
-  exercises a three-slot reconfiguration after supersession and completion.
 - **GhRelayRouter.** Check provider trials and recorded decisions separately.
   The machine case uses the privacy, access, availability and capacity guards
   extracted from the compiled loop. Ignoring label matching admits more
@@ -1546,7 +1538,7 @@ BackfillListing binds the installed in-memory list loop to a sorted scan. At eac
 
 BackfillQueue checks the in-memory scheduler, queue insertion, timer replacement and due scan against the installed implementation. Each immediate reservation is in exactly one stage before invocation, including the gap before enqueue and after dequeue. Invocation releases the key before the callback can schedule again. A captured due timer can fire only while current and at most once. Delayed and immediate jobs may coexist. The proof counts per encoded key and assumes standard Set, Map, effect sequencing, object identity, single delivery of dequeued work and finite clock values. It does not establish key uniqueness or eventual delivery.
 
-JobPair orders two proposed delimiter positions by symmetry. Unequal splits force a delimiter in the protected component. Equal splits recover both fields. Slash protects the leading target or source, pipe protects the trailing job ID or the leading revision target. A collision witness shows why unrestricted pairs would fail. The checker binds the installed address templates, target formatter, revision key and job forms and scans the emitted names of 14 views and 15 aggregates. Customer keys may contain both separators. This covers jobs originating from these registrations with numeric generations and retries of their issued IDs. It relies on standard string and number conversion and excludes foreign stored jobs.
+JobPair orders two proposed delimiter positions by symmetry. Unequal splits force a delimiter in the protected component. Equal splits recover both fields. Slash protects the leading target or source, pipe protects the trailing job ID or the leading revision target. A collision witness shows why unrestricted pairs would fail. The checker binds the installed address templates, target formatter, revision key and job forms and scans the emitted names of 9 views and 10 aggregates. Customer keys may contain both separators. This covers jobs originating from these registrations with numeric generations and retries of their issued IDs. It relies on standard string and number conversion and excludes foreign stored jobs.
 
 StationRace joins the station proposal and reply to the actual actor call after copying, both clock reads and the reservation. The local actor can release only on a delivered refusal that wins the race. A lost acknowledgement, prior settlement or later revision cannot be credited to this actor. Submission returns awaiting even if a competing settlement has already advanced the journal. Six witnesses and nine mutations cover ownership, replies and successor writes. External settlement truth and eventual delivery belong to the journal and provider hosts.
 

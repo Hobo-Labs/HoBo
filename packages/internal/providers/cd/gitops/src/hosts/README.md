@@ -3,8 +3,9 @@
 Each adapter implements `GitHostClient` (`types.ts`) over `HttpTransport`:
 `head()` (branch commit), `read(path, ref)` (file at a commit, or undefined),
 and `commit({ parent, message, changes })` (one commit, several files,
-refused if the branch moved where the host supports a guard). No Git binary,
-no clone, no host SDK.
+refused if the branch moved where the host supports a guard). It also opens, reads,
+finds by head branch, and merges pull requests. No Git binary, no clone, no
+host SDK.
 
 | File | Host | Auth header | Branch-move guard |
 |---|---|---|---|
