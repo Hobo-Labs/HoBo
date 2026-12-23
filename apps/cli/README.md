@@ -816,6 +816,12 @@ It checks the CLI state records with the pinned cue from `cueBinary()` in `@hobo
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
 For an auth.md secret store, `hobo claim open secret-store` starts a fresh claim attempt through `@hobo/identity-secret-store-claim`'s `openOwnedClaimAction` and returns the verification URI, the user code and the code's own expiry as `data.action`; `test/claim-ceremony-verbs.test.ts` checks that the code comes from the provider at open time and that a code that has already expired is refused, never shown.
 
+Pending one-time actions are sealed under `<HoBo home>/claims/actions`, one file
+each. An id made only of letters, digits, `.`, `_` and `-` (at most 128
+characters, starting with a letter or digit) names its own file. Any other id,
+such as Netlify's `<deployment>#claim-url`, is stored under the SHA-256 of the id,
+so no id can share another's file or reach outside that directory.
+
 A trial ends at the earlier of its lease's `claimBy` and `expiresAt`. Every local
 `hobo claim` command applies a due expiry first, so a late `open`, `finalize` or
 `hobo claim <account>` is refused with `CLAIM_EXPIRED` and the provider is not
