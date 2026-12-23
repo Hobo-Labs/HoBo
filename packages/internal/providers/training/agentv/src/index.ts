@@ -3,6 +3,7 @@ export type {
 	AgentVLiveEvalGrader,
 	AgentVLiveEvalOptions,
 	AgentVMetric,
+	AgentVMetricResult,
 	AssertionResult,
 	JsonValue,
 	TrajectoryInput,
