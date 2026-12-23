@@ -125,9 +125,15 @@ needs by commit and path. The stack waits when any of these conditions hold.
   includes root source files and excludes generated files outside the lint scope.
   A pact is not a lint rule: only its own package's tests are linted against it,
   so it falls under the package comparison above.
-- One side changes a [whole-tree test](../../scripts/lib/repo-scan-tests.ts)
-  and the other changes any file. For example, #6292 changed an allowance in
-  `test/fixture-paths-at-root.test.ts` while #6280 removed the literal it covered.
+
+A [whole-tree test](../../scripts/lib/repo-scan-tests.ts) scans every tracked
+file, so an edit to one can conflict with any other change. For example, #6292
+changed an allowance in `test/fixture-paths-at-root.test.ts` while #6280 removed
+the literal it covered. That overlap does not stop the attempt. The merge group
+runs every listed test on the merged tree instead (`scripts/ci/repo-scan.mts`,
+in the `pr-gate-validation` lane) and fails when one fails, is missing or cannot
+start. It does so before any checkpoint reuse, and the scans take about two
+seconds. The overlaps above still stop the attempt, whatever else changed.
 
 A shallow checkout, missing objects or several best common ancestors also
 stop the attempt. Restore full history before retrying. For an overlap, merge
@@ -155,5 +161,6 @@ pull request record, as the script did before, and requires a counterexample.
 Run it with `node --test scripts/test/land-stacks.test.ts`. No TLA+ model
 covers the merge queue; the property is the gate.
 
-Run `node --test scripts/test/stale-base.test.ts scripts/test/merge-group-head.test.ts scripts/test/land-stacks.test.ts`
-to check the drift rules, squash and merge groups, and stack retries offline.
+Run `node --test scripts/test/stale-base.test.ts scripts/test/merge-group-head.test.ts scripts/test/land-stacks.test.ts scripts/test/repo-scan.test.ts`
+to check the drift rules, squash and merge groups, stack retries and the
+whole-tree tests on a merged tree offline.
