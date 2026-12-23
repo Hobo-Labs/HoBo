@@ -787,6 +787,28 @@ describe("SqliteCiStore webhook inbox", () => {
 		expect(await store.claimWebhook(LATER, 5000)).toBeUndefined();
 	});
 
+	it("rotates claims between installations and keeps each one's own order", async () => {
+		const { store } = await configured();
+		const arrivals = [
+			["a1", 10],
+			["a2", 10],
+			["a3", 10],
+			["b1", 20],
+			["c1", 30],
+			["b2", 20],
+		] as const;
+		for (const [id, installationId] of arrivals)
+			await store.acceptWebhook(delivery(id, undefined, { installationId }));
+		const claimed: string[] = [];
+		for (let count = 0; count < arrivals.length; count++) {
+			const claim = await store.claimWebhook(NOW, 5000);
+			if (!claim) throw new Error("no claim");
+			claimed.push(claim.deliveryId);
+			await store.ackWebhook(claim.deliveryId, claim.token);
+		}
+		expect(claimed).toEqual(["a1", "b1", "c1", "a2", "b2", "a3"]);
+	});
+
 	it("retries a failing delivery and quarantines it after the last attempt", async () => {
 		const { store } = await configured();
 		await store.acceptWebhook(delivery("d1"));
