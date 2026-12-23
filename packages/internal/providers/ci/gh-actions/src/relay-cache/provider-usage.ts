@@ -1,0 +1,120 @@
+import { clone } from "@bufbuild/protobuf";
+import {
+	type Account,
+	AccountSchema,
+	monthStartMs,
+	type Offer,
+} from "@hobo/ci-core";
+import { compareCiUsageInstants } from "@hobo/ci-core/store";
+
+export type ProviderOfferSpend = Readonly<{
+	coveredThrough: string;
+	monthSpentMicros: number;
+}>;
+
+export interface ProviderUsagePort {
+	observed(
+		account: Account,
+	): Promise<ReadonlyMap<string, ProviderOfferSpend> | undefined>;
+}
+
+export const NO_PROVIDER_USAGE: ProviderUsagePort = {
+	observed: async () => undefined,
+};
+
+function monthOf(instant: string): number {
+	return monthStartMs(Date.parse(instant));
+}
+
+function isLater(instant: string, than: string): boolean {
+	return compareCiUsageInstants(instant, than) === 1;
+}
+
+function isPriced(offer: Offer): boolean {
+	return offer.priceMicrosPerMinute > 0 || offer.backend === "sandbox";
+}
+
+function earliestOf(
+	instants: readonly (string | undefined)[],
+): string | undefined {
+	let earliest: string | undefined;
+	for (const instant of instants) {
+		if (instant === undefined) return undefined;
+		if (earliest === undefined || isLater(earliest, instant))
+			earliest = instant;
+	}
+	return earliest;
+}
+
+function measureOffer(offer: Offer, measured: ProviderOfferSpend): void {
+	const { coveredThrough, monthSpentMicros } = measured;
+	if (
+		monthSpentMicros < offer.spentMicros &&
+		monthOf(offer.observedAt) === monthOf(coveredThrough)
+	)
+		return;
+	offer.spentMicros = monthSpentMicros;
+	if (
+		offer.freeMinutes === 0 &&
+		offer.sandboxAllowance === undefined &&
+		isLater(coveredThrough, offer.observedAt) &&
+		isLater(offer.validUntil, coveredThrough)
+	)
+		offer.observedAt = coveredThrough;
+}
+
+function measureAccount(
+	account: Account,
+	measured: ReadonlyMap<string, ProviderOfferSpend>,
+	routable: ReadonlySet<string>,
+): Account {
+	const month = Math.max(
+		...[...measured.values()].map((spend) => monthOf(spend.coveredThrough)),
+	);
+	const readingOf = (offer: Offer) => {
+		const spend = measured.get(offer.id);
+		return spend &&
+			monthOf(spend.coveredThrough) === month &&
+			monthOf(offer.observedAt) <= month
+			? spend
+			: undefined;
+	};
+	const watermark = earliestOf(
+		account.offers
+			.filter((offer) => routable.has(offer.id) && isPriced(offer))
+			.map((offer) => readingOf(offer)?.coveredThrough),
+	);
+	const next = clone(AccountSchema, account);
+	let total = 0;
+	for (const [index, offer] of next.offers.entries()) {
+		const spend = readingOf(account.offers[index] ?? offer);
+		const counts = spend !== undefined || monthOf(offer.observedAt) === month;
+		if (spend) measureOffer(offer, spend);
+		if (counts) total += offer.spentMicros;
+	}
+	const previous = account.usageObservedAt;
+	if (previous && monthOf(previous) > month) return next;
+	const replaces =
+		watermark !== undefined && previous !== "" && monthOf(previous) < month;
+	if (
+		watermark !== undefined &&
+		(!previous || isLater(watermark, previous)) &&
+		(replaces || total >= account.spentMicros)
+	)
+		next.usageObservedAt = watermark;
+	next.spentMicros = replaces ? total : Math.max(account.spentMicros, total);
+	return next;
+}
+
+export async function withProviderUsage(
+	account: Account,
+	usage: ProviderUsagePort,
+	routable: ReadonlySet<string>,
+	onUnavailable: () => void = () => undefined,
+): Promise<Account> {
+	const measured = await usage.observed(account).catch(() => {
+		onUnavailable();
+		return undefined;
+	});
+	return measured?.size ? measureAccount(account, measured, routable) : account;
+}

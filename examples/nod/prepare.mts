@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
 	mkdir,
 	mkdtemp,
+	readFile,
 	realpath,
 	rename,
 	rm,
@@ -10,17 +11,23 @@ import {
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
+
 import {
 	digest,
 	ensureAsset,
+	present,
 	privateDirectory,
 	verify,
 } from "./src/assets.mts";
 import { removeWhenInterrupted } from "./src/cleanup.mts";
 import { localCredentials } from "./src/credentials.ts";
 import {
+	approvedDestination,
 	hostCommands,
+	requireBuildSpace,
 	requireDigestPreservingStore,
+	requireImageBuilder,
+	requireOutboundAccess,
 	requireSupportedHost,
 } from "./src/host.mts";
 import {
@@ -63,6 +70,7 @@ async function main() {
 			offline: { type: "boolean", default: false },
 			store: { type: "string" },
 			bundle: { type: "string" },
+			adopt: { type: "string", multiple: true },
 		},
 	});
 	if (!values["approve-local"] || !values.home || !isAbsolute(values.home))
@@ -92,6 +100,8 @@ async function main() {
 			: retention?.requireDigest(values.bundle, "bundle");
 
 	const projectDir = await realpath(import.meta.dirname);
+	const composePath = join(projectDir, "local.compose.json");
+	const compose = JSON.parse(await readFile(composePath, "utf8"));
 	const home = resolve(values.home);
 	if (!outsideProject(projectDir, home))
 		throw new Error("Choose a HoBo home outside the project.");
@@ -112,6 +122,15 @@ async function main() {
 	await privateDirectory(assets);
 
 	const projectId = createHash("sha256").update(projectDir).digest("hex");
+	const approvalPath = join(approvals, `${projectId}.json`);
+	const previous = (await present(approvalPath))
+		? JSON.parse(await readFile(approvalPath, "utf8"))
+		: undefined;
+	const destination = approvedDestination(
+		Object.keys(compose.volumes),
+		values.adopt,
+		previous?.destination?.adoptedVolumes,
+	);
 	const files = [
 		"./src/ingress.mts",
 		"./src/model-api.mts",
@@ -129,6 +148,19 @@ async function main() {
 		const run = hostCommands(scratch);
 		await requireSupportedHost(run);
 		if (retention) await requireDigestPreservingStore(run);
+		if (!bundle && !values.offline) {
+			await requireImageBuilder(run);
+			await requireBuildSpace(run, nodRelease);
+			const modelReady =
+				values.model || (await present(join(approvals, model.name)));
+			const proxyReady =
+				values.proxy || (await present(join(assets, proxy.name)));
+			await requireOutboundAccess([
+				nodRelease.repository,
+				...(proxyReady ? [] : [proxy.url]),
+				...(modelReady ? [] : [model.url]),
+			]);
+		}
 		let images: ImageIds;
 		if (retention && bundle) {
 			const store = await retention.openRetainedStore(
@@ -185,7 +217,7 @@ async function main() {
 		const approval = {
 			schemaVersion: "hobo.local-containers/v1",
 			projectDir,
-			composeSha256: await digest(join(projectDir, "local.compose.json")),
+			composeSha256: await digest(composePath),
 			images: serviceImages(images),
 			files: Object.fromEntries(
 				await Promise.all(
@@ -198,12 +230,13 @@ async function main() {
 			assets: { MODEL_PATH: { path: modelPath, sha256: model.sha256 } },
 			socketService: "runtime",
 			...localCredentials,
+			destination,
 		};
 		await writeFile(temporary, JSON.stringify(approval), {
 			flag: "wx",
 			mode: 0o600,
 		});
-		await rename(temporary, join(approvals, `${projectId}.json`));
+		await rename(temporary, approvalPath);
 	} finally {
 		await rm(temporary, { force: true });
 		await rm(scratch, { recursive: true, force: true });

@@ -361,20 +361,17 @@ export async function hasProjectContainers(
 	}
 }
 
-async function hasLocalInstallation(projectName: string) {
+export async function hasLocalInstallation(projectName: string) {
 	return (
 		(await hasLocalVolumes(projectName)) ||
 		(await hasProjectContainers(projectName))
 	);
 }
 
-export const localContainerHost = {
-	installed: hasLocalInstallation,
-	verifyImages: async (plan: LocalContainerPlan) => {
-		await verifyLocalImages(plan);
-	},
+export type LocalContainerHost = {
+	readonly installed: typeof hasLocalInstallation;
+	readonly verifyImages: (plan: LocalContainerPlan) => Promise<void>;
 };
-export type LocalContainerHost = typeof localContainerHost;
 
 export async function removeLocalContainers(
 	project: ContainerProject,
