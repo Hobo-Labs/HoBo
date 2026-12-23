@@ -4,6 +4,7 @@ import type { JsonValue } from "@hobo/core/json";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	createDaprActorJournal,
+	type DaprFetch,
 	DaprLeaseConflictError,
 	DaprRevisionConflictError,
 	DaprStaleFenceError,
@@ -24,7 +25,7 @@ function open() {
 	let lost: "request" | "reply" | "body" | undefined;
 	let interrupt: (() => Promise<void>) | undefined;
 	let now = 1_000;
-	const createJournal = (campId = "prod") =>
+	const createJournal = (campId = "prod", replacement?: DaprFetch) =>
 		createDaprActorJournal({
 			config: parseDaprRuntimeConfig({
 				tenantId: "acme",
@@ -34,23 +35,25 @@ function open() {
 			stateStoreName: deployment.stateStoreName,
 			leaseTtlMs: 1_000,
 			nowMs: () => now,
-			async fetch(url, init) {
-				requests.push(`${init.method} ${new URL(url).pathname}`);
-				const losing = init.method === "POST" ? lost : undefined;
-				if (init.method === "POST") {
-					lost = undefined;
-					const run = interrupt;
-					interrupt = undefined;
-					await run?.();
-				}
-				if (losing === "request") throw new Error("connection refused");
-				const response = await fetch(
-					url,
-					losing === "body" ? { ...init, body: "{" } : init,
-				);
-				if (losing === "reply") throw new Error("connection reset");
-				return response;
-			},
+			fetch:
+				replacement ??
+				(async (url, init) => {
+					requests.push(`${init.method} ${new URL(url).pathname}`);
+					const losing = init.method === "POST" ? lost : undefined;
+					if (init.method === "POST") {
+						lost = undefined;
+						const run = interrupt;
+						interrupt = undefined;
+						await run?.();
+					}
+					if (losing === "request") throw new Error("connection refused");
+					const response = await fetch(
+						url,
+						losing === "body" ? { ...init, body: "{" } : init,
+					);
+					if (losing === "reply") throw new Error("connection reset");
+					return response;
+				}),
 		});
 	return {
 		key: `Cart/${randomUUID()}`,
@@ -406,6 +409,21 @@ describe.skipIf(binaries === undefined)("the Dapr actor journal", () => {
 				operation: "acquire",
 				requiresReconciliation: false,
 			});
+		});
+
+		it("reads an archived event again when the bulk reply omits it", async () => {
+			const { key, journal, createJournal } = open();
+			const lease = await journal.acquire(key, { holderId: "a" });
+			for (const revision of [0, 1, 2])
+				await journal.append(key, lease, added(`e${revision}`, revision));
+			const stored = await journal.read(key);
+			const partial = createJournal("prod", async (url, init) => {
+				const response = await fetch(url, init);
+				return url.endsWith("/bulk") ? Response.json([]) : response;
+			});
+			expect(await partial.read(key)).toEqual(stored);
+			await overwriteState(stateKey(key, "event:2"), { eventId: "" });
+			await expect(journal.read(key)).rejects.toThrow(DaprStateError);
 		});
 
 		it("refuses a page beyond its limit", async () => {
