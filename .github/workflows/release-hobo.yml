@@ -149,6 +149,7 @@ jobs:
       images: ${{ steps.train.outputs.images }}
       images_first: ${{ steps.train.outputs.images_first }}
       images_after: ${{ steps.train.outputs.images_after }}
+      npm_publish: ${{ steps.npm.outputs.npm_publish }}
     steps:
       - name: Accept a manual main release only from main and without a version
         if: github.event_name == 'workflow_dispatch' && inputs.release_main
@@ -208,6 +209,29 @@ jobs:
         run: |
           set -euo pipefail
           node --no-warnings scripts/release/compute-release-version.mts "$GITHUB_SHA" --github-env --github-output "$GITHUB_OUTPUT"
+
+      - name: Check out the npm publication setting on main
+        if: env.MAIN_TRAIN != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: deploy/release/npm-publication.json
+      - name: Read the committed npm publication setting
+        id: npm
+        run: |
+          setting="$(tr -d '[:space:]' < deploy/release/npm-publication.json)"
+          if [ "$setting" = '{"publish":true}' ]; then
+            publish=true
+          elif [ "$setting" = '{"publish":false}' ]; then
+            publish=false
+          else
+            echo '::error::deploy/release/npm-publication.json must be {"publish": true} or {"publish": false}'
+            exit 1
+          fi
+          echo "npm_publish=${publish}" | tee -a "$GITHUB_OUTPUT"
 
       - name: Images of this release train
         id: train
@@ -1107,8 +1131,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
-      vars.HOBO_NPM_PUBLISH == 'true' &&
       needs.release-main-train-gate.result == 'success' &&
+      needs.release-main-train-gate.outputs.npm_publish == 'true' &&
       needs.release-oci-build-tag.result == 'success' &&
       needs.release-oci-build-cli.result == 'success' &&
       (needs.release-qualify.result == 'success' || needs.release-main-train-gate.outputs.run != 'true') &&
@@ -1211,6 +1235,7 @@ jobs:
       - name: Require the SDK publication unless npm publication is switched off
         env:
           NPM_RESULT: ${{ needs.release-npm.result }}
+          NPM_PUBLISH: ${{ needs.release-main-train-gate.outputs.npm_publish }}
           SDK_TAG: ${{ startsWith(github.ref, 'refs/tags/sdk-v') }}
           PREREQUISITES: >-
             ${{ needs.route.result }}
@@ -1228,8 +1253,8 @@ jobs:
           met=true
           [ "${#results[@]}" -eq 6 ] || met=false
           for result in "${results[@]}"; do [ "$result" = "success" ] || met=false; done
-          if [ "${NPM_RESULT:-}" = "skipped" ] && [ "$met" = true ] && [ "${SDK_TAG:-}" = "false" ]; then
-            msg="npm publication is switched off (repository variable HOBO_NPM_PUBLISH is not 'true'): this release ships without npm packages."
+          if [ "${NPM_RESULT:-}" = "skipped" ] && [ "${NPM_PUBLISH:-}" = "false" ] && [ "$met" = true ] && [ "${SDK_TAG:-}" = "false" ]; then
+            msg="npm publication is switched off (deploy/release/npm-publication.json on main): this release ships without npm packages."
             echo "::notice title=npm not published::$msg"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "- $msg" >> "$GITHUB_STEP_SUMMARY"; fi
             exit 0
