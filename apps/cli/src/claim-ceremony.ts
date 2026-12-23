@@ -186,6 +186,8 @@ async function recordVerification(
 				current.state.deploymentRef,
 				now(),
 			);
+			if (ownershipIsProven(requireItem(current.state, item.id)))
+				return current;
 		}
 	}
 }
@@ -200,9 +202,19 @@ function finalizeIsClosed(
 	);
 }
 
-function ownershipIsProven(item: ClaimItem): boolean {
-	return item.evidenceRef !== undefined && item.status !== "repairable-failure";
+function ownershipIsProven({ evidenceRef, status }: ClaimItem): boolean {
+	return (
+		evidenceRef !== undefined &&
+		(status === "verified" ||
+			status === "needs-rotation" ||
+			status === "completed")
+	);
 }
+
+const unclaimedNotice = ({ cleanup }: ReturnType<typeof claimStatusView>) =>
+	cleanup.length === 0
+		? ""
+		: ` The trial has ended, and ${cleanup.length} other resource(s) that nobody claimed are requested for cleanup.`;
 
 async function performClaimCeremony(
 	input: ClaimCeremonyInput,
@@ -310,12 +322,12 @@ async function performClaimCeremony(
 			code: "HOBO_CLAIM_STATUS",
 			message:
 				outstanding.length === 0
-					? `hobo claim status: every item in ${view.bundleId ?? "the bundle"} is complete.`
+					? `hobo claim status: every item in ${view.bundleId ?? "the bundle"} is complete.${unclaimedNotice(view)}`
 					: `hobo claim status: ${outstanding.length} of ${view.items.length} item(s) outstanding${
 							view.earliestDeadline !== null
-								? `, earliest deadline ${view.earliestDeadline}`
+								? `, earliest deadline ${new Date(view.earliestDeadline).toISOString()}`
 								: ""
-						}.`,
+						}.${unclaimedNotice(view)}`,
 			data: { command: "claim", subcommand: "status", ...view },
 		};
 	}
@@ -326,6 +338,8 @@ async function performClaimCeremony(
 	const item = requireItem(snapshot.state, itemId);
 
 	if (input.subcommand === "open") {
+		if (trialIsClosed(snapshot.state) && item.status !== "completed")
+			return trialClosedRefusal("open", snapshot, itemId);
 		if (item.oneTimeActionRef === undefined) {
 			return {
 				ok: false,
@@ -344,8 +358,6 @@ async function performClaimCeremony(
 				},
 			};
 		}
-		if (trialIsClosed(snapshot.state))
-			return trialClosedRefusal("open", snapshot, itemId);
 		if (item.deadline !== undefined && item.deadline <= nowMs) {
 			return {
 				ok: false,
