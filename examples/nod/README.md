@@ -191,6 +191,36 @@ explains what stays on the host. See Nod’s
 and [notices](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/NOTICE)
 for upstream terms.
 
+## What schedules can do here
+
+Nod can save a one-time or recurring schedule when you ask in chat. The server
+holds the schedule and starts the run itself, so Nod documents that a
+self-hosted server keeps working with every client closed. Results wait in
+Nod until you return.
+
+**This edition does not monitor websites, and HoBo makes no claim that it
+does.** No HoBo run has yet shown a schedule finishing while its owner was
+away.
+
+| Limit | What it means here |
+| --- | --- |
+| No outbound access | The server, browser, workspace and model have no route to the internet. A scheduled run cannot open a web page. |
+| Public addresses only | Nod’s browser and web tools refuse loopback, private and container addresses. A test page on this host does not get around the first limit. |
+| Open tab for notifications | The web app shows a browser notification only while a Nod tab is open. Telegram and WhatsApp delivery needs outbound access. |
+| Running host | `hobo down` or a sleeping host stops schedules. A run that came due meanwhile starts once, late, when Nod is running again. Later runs of a recurring schedule that also came due are skipped. |
+| Small local model | HoBo has not tested whether Qwen3.5-2B saves and follows a schedule reliably. Open **Scheduled** in Nod to confirm the saved time and instruction. |
+
+Within those limits you can try reminders and work on local files. To stop
+one, use its switch in **Scheduled**, or select **Delete schedule** to remove it.
+
+These limits come from this Bindle’s [services](local.compose.json) and from
+Nod’s [schedule guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/use/schedules.md#keep-nod-running),
+[security model](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/trust/security-model.md)
+and [notification guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/use/chat.md#notifications)
+at the pinned revision, read on December 23, 2026. The
+[offline check trial](study/offline-check.md) describes the evidence needed
+before anyone claims more.
+
 ## Check local readiness
 
 From the repository root, run `node examples/nod/src/status.mts`. It checks
