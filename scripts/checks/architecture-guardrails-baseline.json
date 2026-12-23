@@ -4,7 +4,6 @@
 	],
 	"missing-event-architecture": [
 		"packages/internal/fleet/nats",
-		"packages/internal/core/commands",
 		"packages/internal/runtime/wit"
 	]
 }
