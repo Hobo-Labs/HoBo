@@ -14,6 +14,12 @@ message ProviderManifest {
   CapabilitySection capabilities = 4;
   BillingSection billing = 5;
   ApiSection api = 6;
+  ProviderTerms terms = 7;
+}
+
+message ProviderTerms {
+  string url = 1;
+  string reviewed_on = 2;
 }
 
 message ProviderIdentity {
