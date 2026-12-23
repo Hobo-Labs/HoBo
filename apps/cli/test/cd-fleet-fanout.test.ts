@@ -249,7 +249,8 @@ async function openFleet(fanoutCost?: FanoutCostAuthority) {
 		run(["promote", alias], { camp: target, pipeline: "shop", node });
 	await writeFile(
 		join(home, "delivery.mjs"),
-		`export const { campSets, placements, pipelines } = ${JSON.stringify(delivery)};`,
+		`export const { campSets, placements, pipelines } = ${JSON.stringify(delivery)};
+export const fanoutCost = { quote: async () => 1, budget: async () => undefined };`,
 	);
 	await run(["pipeline", "apply"], { file: "delivery.mjs" });
 	const first = await record("1");

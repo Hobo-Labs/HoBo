@@ -353,14 +353,22 @@ must hold before a Camp changes:
   cost of one Camp, and `budget(stationId)` returns `{ limit, used }` in the
   same unit. The optional `entitlement(stationId)` caps the number of Camps.
   Only one loaded module may export it, and a JSON file cannot. A missing or
-  invalid figure halts the fan-out with `fanout-failure-budget-exceeded`. The
-  Camp's promotion gives the cause, such as `fanout-aggregate-quote-missing`.
-- **The Camp has reported.** A Camp that no reconciler has contacted carries the
-  `hobo.cd/unreachable` taint. A Placement leaves it out unless it tolerates
-  that taint, and a fan-out defers it. An enrolled agent reports by itself. A
-  Camp that `serve cd` reconciles reports after its first build, so promote that
-  build with `--camp`, `--pipeline` and `--node`. Later builds reach it through
-  the fan-out.
+  invalid figure halts the fan-out before a Camp changes. `fanout show` then
+  reports `fanout-failure-budget-exceeded` or `fanout-mandatory-group-failed`;
+  check `fanoutCost` first.
+- **The Camp is reachable.** A Camp the Station has had no contact with carries
+  the `hobo.cd/unreachable` taint, which `camp show` lists. A Placement leaves
+  the Camp out unless it tolerates that taint, and a fan-out defers it. To
+  deliver to it anyway, promote the build with `--camp`, `--pipeline` and
+  `--node`.
+
+```js
+export const fanoutCost = {
+  quote: async ({ build, campId }) => 1,
+  budget: async (stationId) =>
+    stationId === "team" ? { limit: 5, used: 0 } : undefined,
+};
+```
 
 ### Reading drift
 
