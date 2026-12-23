@@ -147,7 +147,7 @@ make a tenant's journal erasable, for the `TenantKeyStore` port of
 `@hobo/control-plane/tenant-lifecycle`. It holds keys only as the owner's wrapper
 encrypted them. Shredding a key deletes its row and leaves a tombstone in the same
 transaction, then tries to vacuum the table. A failed vacuum does not fail the
-shred, and autovacuum repeats it. Triggers refuse to update, delete or truncate
+shred. The next shred tries again. Triggers refuse to update, delete or truncate
 tombstones, so a shredded key is never minted again. Create the pool with
 `createPgPool`, which survives a server that drops a connection in use. Shredding a tenant also deletes the key of
 every person in it. One advisory lock per tenant orders minting and shredding
