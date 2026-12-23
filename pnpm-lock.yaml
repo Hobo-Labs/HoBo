@@ -5602,6 +5602,9 @@ importers:
       '@hobo-labs/engine':
         specifier: workspace:*
         version: link:../../../../engine
+      '@hobo/data-sqlite':
+        specifier: workspace:*
+        version: link:../../../data/sqlite
       '@hobo/economics-routing':
         specifier: workspace:*
         version: link:../../../economics/routing
