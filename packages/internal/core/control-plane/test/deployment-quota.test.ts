@@ -11,7 +11,8 @@ import {
 	runCompensation,
 	runOrchestrator,
 } from "../src/index.js";
-import { bindle, memoryStore, registry } from "./support/memory-gateway.js";
+import { bindle, registry } from "./support/memory-gateway.js";
+import { memoryStore } from "./support/memory-store.js";
 
 const ALICE: PrincipalRef = { kind: "user", id: "user:alice" };
 

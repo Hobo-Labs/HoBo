@@ -94,6 +94,7 @@ export {
 	type DeploymentClaimResult,
 	type DeploymentClaimStatus,
 	holdDeployment,
+	mayClaimDeployment,
 } from "./gateway/claims.js";
 export {
 	DeploymentHistoryMovedError,

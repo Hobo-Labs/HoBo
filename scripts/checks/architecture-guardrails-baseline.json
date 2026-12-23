@@ -1,6 +1,5 @@
 {
 	"missing-event-architecture": [
-		"packages/internal/fleet/nats",
 		"packages/internal/runtime/wit"
 	],
 	"parallel-proto-record-type": [
