@@ -140,12 +140,12 @@ export const PRISMA_REMEDIATION: readonly RemediationHint[] = [
 	},
 	{
 		code: "LEASE_EXPIRED",
-		message: `An unclaimed database is reaped after ${PRISMA_DOCUMENTED_TTL_HOURS} hours. Complete the claim ceremony at the claim URL before the deadline, or provision a replacement — expired data is not recoverable.`,
+		message: `Without a ttl, the pinned create-db puts the deadline ${PRISMA_DOCUMENTED_TTL_HOURS} hours after creation. Complete the claim ceremony at the claim URL before the deadline, or provision a replacement — expired data is not recoverable.`,
 	},
 	{
 		code: "PROVIDER_OPERATION_AMBIGUOUS",
 		message:
-			"There is no read-by-id API for a temporary database, so an unresolved create cannot be reconciled from the provider. Observe the local journal and resolve the intent by hand rather than re-running the CLI, which would orphan a second project.",
+			"Prisma can look up a temporary database only by its project id, and an unresolved create never returned one, so it cannot be reconciled from the provider. Observe the local journal and resolve the intent by hand rather than re-running the CLI, which would orphan a second project.",
 	},
 	{
 		code: "MIGRATION_FAILED",

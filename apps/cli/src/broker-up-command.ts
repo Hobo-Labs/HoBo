@@ -79,12 +79,17 @@ import {
 	inspectLocalDestination,
 	resolveLocalContainerSecrets,
 } from "./local-containers.js";
-import { hasRunningWorker, startLocalDeployment } from "./local-deployment.js";
+import {
+	hasRunningWorker,
+	LocalDeploymentUnhealthy,
+	startLocalDeployment,
+} from "./local-deployment.js";
 import {
 	fingerprintLocalDeployment,
 	isLocalDeploymentFingerprint,
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
+import { inspectLocalContainers } from "./local-hosting-doctor.js";
 import {
 	type AuthorizedOffer,
 	authorizeAcceptedOffer,
@@ -836,11 +841,14 @@ export function createBrokerAwareUpCommand(
 					status: "error",
 					code: "HOBO_UP_FAILED",
 					message: `hobo up: ${message}${unconfirmedClaim(ownerClaim)}`,
-					remediation: [
-						"Run `hobo doctor` to check local hosting and runtime tools.",
-						"Use `hobo dev` for a long-lived serve on a free port.",
-						"Re-run with --verbose for progress lines.",
-					],
+					remediation:
+						error instanceof LocalDeploymentUnhealthy
+							? error.remediation
+							: [
+									"Run `hobo doctor` to check local hosting and runtime tools.",
+									"Use `hobo dev` for a long-lived serve on a free port.",
+									"Re-run with --verbose for progress lines.",
+								],
 					data: {
 						command: "up",
 						projectDir,
@@ -1157,6 +1165,30 @@ async function runLocalUp(input: {
 			})
 		: await resolveEmbeddedBindlePlacement(placementRequest);
 	if (placement.outcome === "rejected") {
+		const containers = placement.containerApprovalRefused
+			? await inspectLocalContainers(projectDir, hoboHome)
+			: undefined;
+		const mismatch = containers?.checks.imagesReady;
+		if (containers)
+			return {
+				ok: false,
+				status: "destination_blocked",
+				code: "HOBO_LOCAL_DESTINATION_BLOCKED",
+				message: `hobo up: ${mismatch ? "The approval does not match the current Bindle, its mounted files or its image tags." : containers.summary} HoBo changed nothing.`,
+				remediation: mismatch
+					? [
+							"Restore the approved Bindle, mounted files and image tags, or review the changes and approve them again.",
+						]
+					: containers.remediation,
+				data: {
+					command: "up",
+					projectDir,
+					mode: "local",
+					localContainers: containers.checks,
+					brokerId: placement.brokerId,
+					rejection: placement.resolution.rejection,
+				},
+			};
 		return {
 			ok: false,
 			status: "broker_rejected",

@@ -146,6 +146,7 @@ This is the canonical glossary for HoBo terms.
 | Training artifact | Serialized optimized program (instructions + demos, provenance-pinned JSON) produced by a `training-engine` run and applied at instantiation as the low-risk promotion mode. |
 | The `notify` port | Canonical cloud-messaging transport for email, sms, push, webhooks, ops alerts, app comms, status, and paging. |
 | Token budget | Scoped **`TokenBudget`** object capping LLM inference input/output/total tokens per period (`per-run`, `daily`, `monthly`) for tenant/Camp/agent/model/run scopes; enforced by the pre-inference **`evaluateInferenceTokenBudget`** gate over a seq-pinned `MeteringView`. Distinct from auth `token.*` credential events. |
+| Tenant quota | Per-tenant limit on one hosted resource kind (deployments, yards, databases, storage bytes, concurrent builds), held in PostgreSQL by `@hobo/economics-broker`. Work claims units under a tenant-owned key and releases them when the resource is gone; a tenant with no limit is denied ([broker README](../../packages/internal/economics/broker/README.md#tenant-resource-quotas)). |
 | WIT interface | Canonical language-neutral contract form for a HoBo port. |
 | WIT-first SDK | SDK model where each language uses generated `hobo:sdk` WIT bindings plus a thin idiom layer. |
 | Workload Profile | How a service is realized, such as wasm component, container, serverless, or VM. |

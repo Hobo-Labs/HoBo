@@ -95,8 +95,6 @@ describe("createPrismaClient idempotency", () => {
 	});
 
 	it("refuses to re-run after an ambiguous timeout, because a second run would orphan a project", async () => {
-		// No read-by-id API exists, so a duplicate anonymous project could
-		// never be found again — refusing beats creating one.
 		const runner = createStubRunner([
 			{ throws: new Error("spawn timed out") },
 			stdout(fixture("create.success.json")),
