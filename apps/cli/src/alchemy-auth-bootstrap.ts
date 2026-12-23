@@ -681,6 +681,16 @@ export async function runHoboAlchemySetup(
 	);
 	const middlewareLayer = createSignedAuthSessionMiddlewareLayer(signingSecret);
 
+	try {
+		await prepareAuthStore({ authDbPath, configLayer });
+	} catch (error) {
+		throw new HoboAlchemyAuthError(
+			"HOBO_AUTH_STORE_NOT_READY",
+			`The Better Auth store at ${authDbPath} is not ready: ${error instanceof Error ? error.message : String(error)}`,
+			["Fix the cause and rerun hobo login --setup."],
+		);
+	}
+
 	const domainDriver = createNodeSqliteDriver({ path: domainDbPath });
 	let workspacePhase = "ProvisioningIssuer";
 	try {
@@ -705,15 +715,6 @@ export async function runHoboAlchemySetup(
 					current.signingKeyLocator === signingKeyLocator &&
 					current.signingKeyFingerprint === signingKeyFingerprint
 				) {
-					yield* Effect.tryPromise({
-						try: () => prepareAuthStore({ authDbPath, configLayer }),
-						catch: (error) =>
-							new HoboAlchemyAuthError(
-								"HOBO_AUTH_STORE_NOT_READY",
-								`The Better Auth store at ${authDbPath} is not ready: ${error instanceof Error ? error.message : String(error)}`,
-								["Fix the cause and rerun hobo login --setup."],
-							),
-					});
 					if (!current.authorizedBoxes.includes(boxId)) {
 						const authReceipt = yield* client.AuthorizeBox({
 							aggregateId: workspaceId,

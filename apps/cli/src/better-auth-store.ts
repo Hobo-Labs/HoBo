@@ -1,7 +1,8 @@
 import {
+	chmodSync,
 	closeSync,
+	existsSync,
 	openSync,
-	readdirSync,
 	realpathSync,
 	rmSync,
 } from "node:fs";
@@ -10,6 +11,7 @@ import { data } from "@hobo/bindles/wiring";
 import { openSqlite } from "@hobo/core/sqlite";
 import {
 	createEventStoreMigrationJournal,
+	type MigrationFact,
 	type SchemaApplyPort,
 } from "@hobo/data-core";
 import {
@@ -40,23 +42,22 @@ const BUNDLE_PLAN = planBetterAuthBundle(
 		signingSecretRef: SIGNING_SECRET_REF,
 	},
 );
-const SNAPSHOT_SUFFIX =
-	/^\.snapshot-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 
-function removeSnapshots(path: string): void {
-	const directory = dirname(path);
-	const store = basename(path);
-	for (const name of readdirSync(directory)) {
-		if (
-			name.startsWith(store) &&
-			SNAPSHOT_SUFFIX.test(name.slice(store.length))
-		) {
-			rmSync(join(directory, name), { force: true });
+function recorded(facts: readonly MigrationFact[], type: string): boolean {
+	return facts.some((fact) => fact.type === type);
+}
+
+function removeFinishedSnapshots(facts: readonly MigrationFact[]): void {
+	if (!recorded(facts, MIGRATION_EVENTS.CutOver)) return;
+	for (const fact of facts) {
+		if (fact.type === MIGRATION_EVENTS.SnapshotTaken) {
+			rmSync(String(fact.data.snapshotRef), { force: true });
 		}
 	}
 }
 
 function createPrivately(path: string): void {
+	if (existsSync(path)) return;
 	closeSync(openSync(path, "a", 0o600));
 }
 
@@ -83,7 +84,9 @@ async function holdingStoreLock(
 }
 
 export async function migrateBetterAuthStore(storePath: string): Promise<void> {
-	const path = join(realpathSync(dirname(storePath)), basename(storePath));
+	const path = existsSync(storePath)
+		? realpathSync(storePath)
+		: join(realpathSync(dirname(storePath)), basename(storePath));
 	await holdingStoreLock(path, () => migrateLockedStore(path));
 }
 
@@ -112,7 +115,12 @@ async function migrateLockedStore(path: string): Promise<void> {
 			}
 		};
 		const reportingPort: SchemaApplyPort = {
-			snapshot: () => reporting(() => port.snapshot()),
+			snapshot: () =>
+				reporting(() => {
+					const snapshot = port.snapshot();
+					chmodSync(snapshot.ref, 0o600);
+					return snapshot;
+				}),
 			applyPhase: (phase, statements) =>
 				reporting(() => port.applyPhase(phase, statements)),
 			verify: (sql) => reporting(() => port.verify(sql)),
@@ -138,12 +146,10 @@ async function migrateLockedStore(path: string): Promise<void> {
 				const nextFacts = await journal.load(next.migrationId);
 				const replaced =
 					plan.expand.length > 0 &&
-					facts.some(
-						(fact) =>
-							fact.type === MIGRATION_EVENTS.SnapshotTaken ||
-							fact.type === MIGRATION_EVENTS.PhaseApplied,
-					);
+					(recorded(facts, MIGRATION_EVENTS.SnapshotTaken) ||
+						recorded(facts, MIGRATION_EVENTS.PhaseApplied));
 				if (nextFacts.length === 0 && !replaced) break;
+				removeFinishedSnapshots(facts);
 				generation += 1;
 				plan = next;
 				facts = nextFacts;
@@ -163,7 +169,7 @@ async function migrateLockedStore(path: string): Promise<void> {
 					`Better Auth store migration ${result.status}: ${[...causes, ...result.blockedReasons].join("; ")}${result.snapshot ? `; the store before this run is kept at ${result.snapshot.ref}` : ""}`,
 				);
 			}
-			removeSnapshots(path);
+			removeFinishedSnapshots(await journal.load(plan.migrationId));
 		} finally {
 			port.close();
 		}

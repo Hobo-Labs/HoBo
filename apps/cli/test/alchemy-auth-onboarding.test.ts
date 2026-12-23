@@ -608,7 +608,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		expect(resumedFresh.ok).toBe(true);
 	});
 
-	it("migrates the store of a workspace that is already Ready", async () => {
+	it("recovers after a refused store and migrates the store of a Ready workspace", async () => {
 		const home = makeTempDir("hobo-alchemy-ready-store-");
 		let heldCookieHeader: string | null = null;
 		const cli = createBrokerAwareLoginCommand({
@@ -651,6 +651,9 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		const sessionIndex =
 			"SELECT name FROM sqlite_master WHERE name = 'session_userId_idx'";
 
+		store('CREATE TABLE "user" ("id" text primary key)');
+		expect((await setup()).code).toBe("HOBO_AUTH_STORE_NOT_READY");
+		store('DROP TABLE "user"');
 		expect((await setup()).data).toMatchObject({ workspacePhase: "Ready" });
 		store('DROP INDEX "session_userId_idx"');
 		expect((await setup()).data).toMatchObject({ workspacePhase: "Ready" });

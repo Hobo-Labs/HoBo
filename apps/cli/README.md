@@ -1737,13 +1737,14 @@ tool result.
   `@hobo/trails`. `<auth-db>.migrations` journals each run, so an interrupted
   setup resumes, and a store that was deleted or replaced is migrated again.
   Pre-migration snapshots (`<auth-db>.snapshot-<uuid>`) hold sessions and
-  password hashes. They are deleted once a migration completes and kept if it
-  stops. Only one setup migrates a store at a time. Columns and indexes you
-  added are left alone, but a store whose Better Auth columns have other types
-  or allow null where Better Auth does not is refused unchanged. Setup
-  then checks the store against the installed Better Auth version. If either
-  step fails, a first setup suspends onboarding and a later one stops with
-  `HOBO_AUTH_STORE_NOT_READY`.
+  password hashes. A completed migration deletes its own snapshot. One from a
+  stopped migration is kept, even after a later setup succeeds, so delete it
+  once you no longer need it. Only one setup migrates a store at a time. Columns
+  and indexes you added are left alone, but a store whose Better Auth columns
+  have other types or allow null where Better Auth does not is refused
+  unchanged. Setup then checks the store against the installed Better Auth
+  version. If either step fails, setup stops with `HOBO_AUTH_STORE_NOT_READY`
+  before it changes the workspace, so you can fix the cause and rerun it.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
 - **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer it waits while the issuer retries the sign-out up to five times, about 15 seconds, then returns the same code, keeps the cookie, and says the session may still be live. The undelivered sign-out stays on record: any later login command tries it again, and running `--revoke` again reports the new outcome. HoBo never signs out a session whose cookie does not match the revoked one; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.

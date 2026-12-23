@@ -1,10 +1,10 @@
 import {
+	chmodSync,
 	mkdtempSync,
 	readdirSync,
 	rmSync,
 	statSync,
 	symlinkSync,
-	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -131,25 +131,35 @@ describe("migrateBetterAuthStore", () => {
 		).toHaveLength(1);
 	});
 
-	it("deletes every snapshot of this store, however its path is spelled, and nothing else", async () => {
-		const link = `${directory}-link`;
-		symlinkSync(directory, link);
-		try {
-			await migrate();
-			const uuid = "00000000-0000-4000-8000-000000000000";
-			writeFileSync(`${path}.snapshot-${uuid}`, "");
-			writeFileSync(`${path}.snapshot-notes`, "");
-			writeFileSync(join(directory, `other.sqlite.snapshot-${uuid}`), "");
-			await migrateBetterAuthStore(join(link, "better-auth.sqlite"));
-			expect(
-				readdirSync(directory).filter((name) => name.includes(".snapshot-")),
-			).toEqual([
-				"better-auth.sqlite.snapshot-notes",
-				`other.sqlite.snapshot-${uuid}`,
-			]);
-		} finally {
-			rmSync(link);
+	it("shares its journal with a store reached through a link, and cleans up its own snapshots", async () => {
+		await migrate();
+		run(`DROP INDEX "session_userId_idx"`);
+		const link = join(directory, "linked.sqlite");
+		symlinkSync(path, link);
+		await migrateBetterAuthStore(link);
+		expect(
+			readdirSync(directory).filter(
+				(name) =>
+					name.includes(".snapshot-") || name.startsWith("linked.sqlite."),
+			),
+		).toEqual([]);
+	});
+
+	it("keeps the snapshot of a stopped migration, privately, when the store is recreated", async () => {
+		await migrate();
+		run(`DROP INDEX "session_userId_idx"`);
+		run(`CREATE TABLE "session_userId_idx" ("id" text)`);
+		chmodSync(path, 0o644);
+		await expect(migrate()).rejects.toThrow(/is kept at/u);
+		const snapshots = () =>
+			readdirSync(directory).filter((name) => name.includes(".snapshot-"));
+		const [kept] = snapshots();
+		expect(statSync(join(directory, String(kept))).mode & 0o777).toBe(0o600);
+		for (const suffix of ["", "-wal", "-shm"]) {
+			rmSync(`${path}${suffix}`, { force: true });
 		}
+		await migrate();
+		expect(snapshots()).toEqual([kept]);
 	});
 
 	it("takes a fresh snapshot when an earlier run stopped before the expand", async () => {
