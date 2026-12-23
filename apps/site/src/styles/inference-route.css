@@ -46,7 +46,7 @@
 [data-node="ai"] ~ .route-targets .route-target {
 	padding-block: 0.2rem;
 }
-.guide [data-node="inference"]:is([data-quoted], [data-routed]) {
+.guide [data-node="inference"][data-quoted]:not([data-routed]) {
 	background: var(--spark-soft);
 	border-color: var(--spark);
 }

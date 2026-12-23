@@ -155,6 +155,19 @@ export function createGiteaClient(
 				"get pull request",
 			);
 		},
+		async findPullRequest(headBranch) {
+			const response = await send(http, {
+				method: "GET",
+				url: `${base}/pulls/${encodeURIComponent(repo.branch)}/${encodePath(headBranch)}`,
+				headers: await headers(),
+			});
+			if (response.status === 404) return undefined;
+			if (!ok(response)) throw hostFailure(response, "find pull request");
+			return giteaPrInfo(
+				parseJson(response, "find pull request"),
+				"find pull request",
+			);
+		},
 		async mergePullRequest({ prId, method = "merge", commitTitle }) {
 			const response = await send(http, {
 				method: "POST",

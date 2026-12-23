@@ -133,7 +133,7 @@ export function nodSite(id: string, cloud: boolean, inference: string) {
 		id,
 		"Draft a message with Nod",
 		`<style>.nod-frame{display:block;width:100%;height:max(30rem,calc(100dvh - 6rem));margin-top:1rem;border:2px solid;border-radius:.6rem}</style>
-<p>Nod runs on your device and saves your chats there. ${sendsChats ? "HoBo AI sends each chat to a free model, whose provider may train on it." : "A small model on your device answers."}</p>
+<p>Nod runs on your device and saves your chats there. ${sendsChats ? "HoBo AI shares your chats across every model that’s ready. Free models’ providers may train on them." : "A small model on your device answers."}</p>
 <p>First run downloads about 300 MB. Use a desktop browser with 4 GB of free memory.</p>
 <button data-run disabled>Run Nod</button><div data-nod data-inference="${saved.toString().replaceAll("&", "&amp;")}"></div>`,
 		`import(${JSON.stringify(`${examplesOnPages}browser/nod-page.js`)}).catch(()=>{note.textContent="Couldn’t open Nod. Please reload."})`,

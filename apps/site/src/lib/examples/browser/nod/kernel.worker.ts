@@ -46,9 +46,9 @@ let routes: InferenceRoute[] = defaultRoutes;
 let harness: Harnesses | undefined;
 
 function startHarness() {
-	const [first] = routes;
-	if (first && "harness" in first && first.harness)
-		void harness?.start(first.harness).catch(() => undefined);
+	for (const route of routes)
+		if (route.tag !== "browser" && route.harness)
+			void harness?.start(route.harness).catch(() => undefined);
 }
 
 function hex(buffer: ArrayBuffer) {
