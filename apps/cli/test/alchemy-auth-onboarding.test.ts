@@ -1,4 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdtempSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandRunInput } from "@hobo/commands";
@@ -349,6 +355,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		const shared = makeTempDir(`hobo-alchemy-${name}-shared-`);
 		const authDb = join(shared, "auth.sqlite");
 		let heldCookieHeader: string | null = null;
+		let refuseCookie = false;
 		const secrets = new Map([
 			["HOBO_AUTH_SECRET", "first-session-signing-secret-at-least-32-chars"],
 			["HOBO_AUTH_OWNER_PASSCODE", "synthetic-owner-passcode"],
@@ -360,6 +367,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 				sessionCustody: {
 					getSessionCookie: () => heldCookieHeader,
 					putSessionCookie: (cookie: string) => {
+						if (refuseCookie) throw new Error("owner store refused the write");
 						heldCookieHeader = cookie;
 					},
 				},
@@ -386,6 +394,9 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		return {
 			home,
 			setup,
+			refuseCookies: () => {
+				refuseCookie = true;
+			},
 			rotateKey: () =>
 				secrets.set(
 					"HOBO_AUTH_SECRET",
@@ -436,13 +447,51 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		});
 		expect([box.sessions(), box.sessions(moved)]).toEqual([0, 1]);
 
-		rmSync(moved);
+		renameSync(moved, join(box.home, "renamed.sqlite"));
+		expect(
+			(await box.setup(join(box.home, "renamed.sqlite"))).data,
+		).toMatchObject({ previousSession: "revoked" });
+
+		rmSync(join(box.home, "renamed.sqlite"));
 		const lost = await box.setup();
 		expect(lost).toMatchObject({
 			ok: true,
 			data: { previousSession: "unknown" },
 		});
-		expect(lost.message).toContain(moved);
+		expect(lost.message).toContain("renamed.sqlite is missing");
+	});
+
+	it("keeps the held session when the owner store refuses the new cookie", async () => {
+		const box = await signIn("refused");
+		box.refuseCookies();
+		await expect(box.setup()).rejects.toThrow("refused the write");
+		expect(box.sessions()).toBe(1);
+		expect(await box.resume()).toMatchObject({ ok: true });
+	});
+
+	it("reports a previous session from another HoBo home that it cannot find", async () => {
+		const box = await signIn("other-home");
+		rmSync(join(box.home, "profile.json"));
+		const elsewhere = await box.setup(join(box.home, "own.sqlite"));
+		expect(elsewhere).toMatchObject({
+			ok: true,
+			data: { previousSession: "unknown" },
+		});
+		expect(elsewhere.message).toContain("own.sqlite");
+		expect(box.sessions()).toBe(1);
+	});
+
+	it("says nothing about a previous session that already ended", async () => {
+		const box = await signIn("ended");
+		const db = openSqlite(box.authDb);
+		try {
+			db.prepare('DELETE FROM "session"').run();
+		} finally {
+			db.close();
+		}
+		const again = await box.setup();
+		expect(again).toMatchObject({ ok: true });
+		expect(again.data).not.toHaveProperty("previousSession");
 	});
 
 	it("refuses a session that another box signed out", async () => {

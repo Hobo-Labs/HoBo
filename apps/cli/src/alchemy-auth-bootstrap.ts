@@ -421,28 +421,44 @@ async function endPreviousSession(input: {
 	readonly cookieHeader: string | null;
 	readonly authDbPaths: readonly string[];
 	readonly configLayer: ReturnType<typeof createBetterAuthConfigLayer>;
+	readonly fromThisHome: boolean;
 }): Promise<RevocationOutcome | undefined> {
 	if (input.cookieHeader === null) return undefined;
+	const paths = [...new Set(input.authDbPaths)];
+	const problems: string[] = [];
 	try {
 		const token = sessionTokenOf(input.cookieHeader);
 		if (token === undefined)
 			return revocationUnknown("the held cookie names no Better Auth session");
-		for (const authDbPath of new Set(input.authDbPaths)) {
-			if (!existsSync(authDbPath))
-				return revocationUnknown(`the auth store at ${authDbPath} is missing`);
-			const outcome = await endStoredSession({
-				authDbPath,
-				configLayer: input.configLayer,
-				token,
-			});
-			if (outcome !== undefined) return outcome;
+		for (const authDbPath of paths) {
+			if (!existsSync(authDbPath)) {
+				problems.push(`the auth store at ${authDbPath} is missing`);
+				continue;
+			}
+			try {
+				const outcome = await endStoredSession({
+					authDbPath,
+					configLayer: input.configLayer,
+					token,
+				});
+				if (outcome === undefined) continue;
+				if (accessEnded(outcome)) return outcome;
+				problems.push(outcome.reason);
+			} catch (error) {
+				problems.push(
+					`the auth store at ${authDbPath} failed: ${error instanceof Error ? error.message : String(error)}`,
+				);
+			}
 		}
-		return undefined;
 	} catch (error) {
-		return revocationUnknown(
-			error instanceof Error ? error.message : String(error),
-		);
+		problems.push(error instanceof Error ? error.message : String(error));
 	}
+	if (problems.length > 0) return revocationUnknown(problems.join("; "));
+	return input.fromThisHome
+		? undefined
+		: revocationUnknown(
+				`it was started from another HoBo home and is not in ${paths.join(" or ")}`,
+			);
 }
 
 function buildLiveDomainPorts(input: {
@@ -950,14 +966,27 @@ export async function runHoboAlchemySetup(
 
 	activeCookieHeader = betterAuthSession.cookieHeader;
 	const handleDigest = hashSessionCookie(activeCookieHeader);
-	const recordedAuthDbPath = loadHoboProfile(options.hoboHome)?.alchemyAuth
-		?.authDbPath;
+	const previousCookieHeader =
+		(await options.sessionCustody?.getSessionCookie()) ?? null;
+	try {
+		await options.sessionCustody?.putSessionCookie?.(activeCookieHeader);
+	} catch (error) {
+		const token = sessionTokenOf(activeCookieHeader);
+		if (token !== undefined)
+			await endStoredSession({ authDbPath, configLayer, token }).catch(
+				() => undefined,
+			);
+		throw error;
+	}
+	const recorded = loadHoboProfile(options.hoboHome)?.alchemyAuth;
 	const previousSession = await endPreviousSession({
-		cookieHeader: (await options.sessionCustody?.getSessionCookie()) ?? null,
-		authDbPaths: [recordedAuthDbPath ?? authDbPath, authDbPath],
+		cookieHeader: previousCookieHeader,
+		authDbPaths: [recorded?.authDbPath ?? authDbPath, authDbPath],
 		configLayer,
+		fromThisHome:
+			previousCookieHeader !== null &&
+			hashSessionCookie(previousCookieHeader) === recorded?.handleDigest,
 	});
-	await options.sessionCustody?.putSessionCookie?.(activeCookieHeader);
 
 	const sessionDriver = createNodeSqliteDriver({ path: domainDbPath });
 	let effectiveSessionId = sessionId;
