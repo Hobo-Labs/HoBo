@@ -1,16 +1,4 @@
 import { collectUnique } from "@hobo/core/collect-unique";
-/**
- * Idempotency and adoption for a CLI-shaped provider.
- *
- * Prisma's claimable databases have no documented read-by-id API, so there is
- * nothing to GET after an ambiguous create. That makes the local journal the
- * *only* record of what a previous attempt produced, and makes running the CLI
- * a second time for the same intent strictly worse than failing: it mints a
- * second anonymous project that nobody can find or reap.
- *
- * So: one CLI run per idempotency key, ever. A repeat call adopts the recorded
- * snapshot or raises `PROVIDER_OPERATION_AMBIGUOUS`.
- */
 import {
 	assertBoundedOutput,
 	buildCreateDbArgv,
@@ -122,11 +110,6 @@ export type ObserveOutcome =
 
 export type PrismaClient = {
 	create(input: CreateInput): Promise<CreateOutcome>;
-	/**
-	 * Read the journal. This is the *whole* observation surface: Prisma
-	 * documents no read-by-id endpoint for a claimable database, so there is
-	 * no provider call that could confirm or contradict what is recorded here.
-	 */
 	observe(key: string): Promise<ObserveOutcome>;
 	recordSnapshot(key: string, snapshot: PrismaResourceSnapshot): Promise<void>;
 	markFailed(key: string): Promise<void>;
@@ -191,7 +174,7 @@ export function createPrismaClient(options: PrismaClientOptions): PrismaClient {
 			if (existing?.state === "in-flight") {
 				throw new PrismaProviderError(
 					"PROVIDER_OPERATION_AMBIGUOUS",
-					"a previous create-db run with this idempotency key did not resolve; Prisma exposes no read-by-id API, so a second run would orphan an unreachable project",
+					"a previous create-db run with this idempotency key did not resolve; without its project id nothing can find the database it may have created, so a second run could orphan an unreachable project",
 					{
 						detail: {
 							idempotencyKey: input.idempotencyKey,

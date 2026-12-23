@@ -89,4 +89,5 @@ message SelectionCandidateRecord {
   uint64 sponsor_exposure_minor_units = 19;
   bool has_registered_driver = 20;
   bool secret_custody_available = 21;
+  map<string, string> inapplicable_checks = 22;
 }

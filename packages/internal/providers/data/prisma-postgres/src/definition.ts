@@ -142,7 +142,7 @@ export const PRISMA_SOURCE_REFS: readonly ProviderSourceRef[] = [
 	{
 		url: "https://docs.prisma.io/docs/postgres/npx-create-db",
 		checkedAt: PRISMA_EVIDENCE_CHECKED_AT,
-		note: "create-db CLI: no signup, 24-hour default lifetime, claim URL https://create-db.prisma.io?projectID=proj_…, --json machine-readable output, --region/-r with six documented regions, connection string postgresql://<user>:<password>@db.prisma.io:5432/postgres",
+		note: "create-db CLI: no signup, 24-hour default lifetime, claim URL https://create-db.prisma.io?projectID=proj_…, --json machine-readable output, --region/-r with six documented regions, connection string postgresql://<user>:<password>@db.prisma.io:5432/postgres. The page has since changed the default to 72 hours; the pinned CLI still computes 24",
 	},
 	{
 		url: "https://www.npmjs.com/package/create-db/v/1.2.1",

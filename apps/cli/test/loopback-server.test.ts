@@ -36,6 +36,17 @@ describe("listenOnLoopback", () => {
 
 	afterAll(() => close());
 
+	it("names the busy port and the flag that changes it", async () => {
+		await expect(
+			listenOnLoopback(() => new Response("pong"), port),
+		).rejects.toMatchObject({
+			code: "HOBO_CLI_PORT_IN_USE",
+			message: expect.stringMatching(
+				new RegExp(`^Port ${port} is already in use \\(EADDRINUSE\\).*--port`),
+			),
+		});
+	});
+
 	it("answers a loopback Host on its own port", async () => {
 		await expect(send(port, { host: `127.0.0.1:${port}` })).resolves.toEqual({
 			status: 200,
