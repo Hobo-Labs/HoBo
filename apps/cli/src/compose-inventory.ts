@@ -59,6 +59,20 @@ function serviceKind(service: JsonObject) {
 		: "worker";
 }
 
+function keepsData(service: JsonObject): boolean {
+	return (
+		isJsonString(service.image) &&
+		!isJsonObject(service.build) &&
+		Array.isArray(service.volumes) &&
+		service.volumes.some(
+			(mount) =>
+				isJsonObject(mount) &&
+				mount.type === "volume" &&
+				mount.read_only !== true,
+		)
+	);
+}
+
 function references(service: JsonObject, field: DeclarationField): JsonValue[] {
 	const value = Object.hasOwn(service, field) ? service[field] : undefined;
 	if (field === "networks" && isJsonObject(value)) return Object.keys(value);
@@ -251,21 +265,25 @@ export function composeInventory(
 						(!isJsonString(mount.source) ||
 							!Object.hasOwn(declared.get("volumes") ?? {}, mount.source))),
 			);
+		const askOwner =
+			(kind === "web" || kind === "worker") && keepsData(service);
 		inventory.record(
 			`service/${name}`,
 			kind,
-			unsupported
+			unsupported || askOwner
 				? "unsupported"
 				: kind === "database"
 					? "move-separately"
 					: "recreate",
 			unsupported
 				? "Remove privileged mode, host networking, bind mounts, undeclared volumes and links to outside containers, or review this service manually before apply."
-				: kind === "database"
-					? reasons.database
-					: kind === "scheduled-job"
-						? reasons.schedule
-						: reasons.service,
+				: askOwner
+					? reasons.storedData
+					: kind === "database"
+						? reasons.database
+						: kind === "scheduled-job"
+							? reasons.schedule
+							: reasons.service,
 		);
 		for (const field of declarationFields)
 			for (const reference of references(service, field)) {

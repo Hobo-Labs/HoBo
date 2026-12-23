@@ -748,7 +748,10 @@ Create it with
 `docker compose --profile '*' config --no-interpolate --format json`, which
 includes services behind a profile and leaves variables as names. The review
 shows each service, volume, hostname, network, config and secret reference
-once. A service labeled `hobo.schedule` is a scheduled job. Hostnames come from `hostname` and
+once. Common Postgres, MySQL, MariaDB, Percona, MongoDB, Redis and Valkey
+images are recognized by repository name, with any registry, tag or digest. If
+another prebuilt image writes to a volume, the review asks you to check with its
+owner whether it is a database. A service labeled `hobo.schedule` is a scheduled job. Hostnames come from `hostname` and
 from Traefik `Host` rules in `labels` or `deploy.labels`.
 
 Every entry is marked `adopt`, `recreate`, `move-separately` or `unsupported`.

@@ -29,6 +29,8 @@ export const reasons = {
 	volume: "Verify ownership, data size and restore before moving this volume.",
 	database:
 		"Measure data, check backup and restore, then rehearse a separate cutover.",
+	storedData:
+		"This image keeps data in a volume and may be a database. Ask its owner. If it is one, move its data separately. Otherwise recreate the service.",
 	secret:
 		"An owner must resolve this reference in the destination before apply.",
 	hostname: "Verify ownership and routing before reusing this hostname.",
@@ -43,17 +45,38 @@ export const reasons = {
 export const resourceName = /^[a-z0-9][a-z0-9_.-]{0,127}$/iu;
 const MAX_INPUT_BYTES = 1024 * 1024;
 
-const databaseImages = new Set([
-	"postgres",
-	"mysql",
+const databaseRepositories = new Set([
 	"mariadb",
-	"mongodb",
+	"mariadb-galera",
 	"mongo",
+	"mongodb",
+	"mongodb-community-server",
+	"mongodb-sharded",
+	"mysql",
+	"mysql-server",
+	"percona",
+	"percona-distribution-postgresql",
+	"percona-server",
+	"percona-server-mongodb",
+	"percona-xtradb-cluster",
+	"pgvector",
+	"postgis",
+	"postgres",
+	"postgresql",
+	"postgresql-repmgr",
 	"redis",
+	"redis-cluster",
+	"redis-stack",
+	"redis-stack-server",
+	"timescaledb",
+	"timescaledb-ha",
+	"valkey",
+	"valkey-cluster",
 ]);
 
 export function isDatabaseImage(image: string): boolean {
-	return databaseImages.has(image.split("/").at(-1)?.split(/[:@]/u)[0] ?? "");
+	const repository = image.split("/").at(-1)?.split(/[:@]/u)[0] ?? "";
+	return databaseRepositories.has(repository.toLowerCase());
 }
 
 export class Inventory {

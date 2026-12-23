@@ -471,6 +471,53 @@ it("inventories a Compose web, worker and database stack once", async () => {
 	expect(Object.keys(blockers)).toEqual(["secret/session"]);
 });
 
+it("separates database images by repository and asks about other stored data", async () => {
+	const digest = `@sha256:${"a".repeat(64)}`;
+	const databases = [
+		"postgis/postgis:18-3.6",
+		"bitnami/postgresql",
+		`docker.io/pgvector/pgvector:pg18${digest}`,
+		"timescale/timescaledb-ha:pg18",
+		"registry.example:5000/mirror/percona/percona-server:8.4",
+		`valkey/valkey${digest}`,
+	];
+	const volumes = [{ type: "volume", source: "data" }];
+	const { inventory, data } = await inspectCompose({
+		services: {
+			...Object.fromEntries(
+				databases.map((image, index) => [`db-${index}`, { image, volumes }]),
+			),
+			unknown: { image: "vendor/store:2", volumes },
+			reader: {
+				image: "vendor/reader:2",
+				volumes: [{ type: "volume", source: "data", read_only: true }],
+			},
+			built: { image: "team/app", build: { context: "." }, volumes },
+			exporter: { image: "vendor/postgres-exporter:1" },
+		},
+		volumes: { data: null },
+	});
+	expect(inventory).toEqual({
+		...Object.fromEntries(
+			databases.map((_, index) => [
+				`service/db-${index}`,
+				"database move-separately",
+			]),
+		),
+		"service/unknown": "worker unsupported",
+		"service/reader": "worker recreate",
+		"service/built": "worker recreate",
+		"service/exporter": "worker recreate",
+		"volume/data": "volume move-separately",
+	});
+	expect(data.plan.blockers).toEqual([
+		{
+			id: "service/unknown",
+			instruction: expect.stringMatching(/may be a database/u),
+		},
+	]);
+});
+
 it("reads Compose names through their defaults and blocks the rest", async () => {
 	const { inventory, output } = await inspectCompose({
 		services: {
