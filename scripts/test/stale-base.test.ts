@@ -529,6 +529,48 @@ describe("drift in a partial clone", () => {
 		}
 	});
 
+	it("counts a package the pull request adds as that package alone", () => {
+		const added = {
+			"apps/new/package.json": JSON.stringify({ name: "@hobo/new" }),
+			"apps/new/a.ts": "new\n",
+		};
+		const head = commit(fork, added);
+		const unrelated = commit(fork, { [CONTRACT]: "after\n" });
+		assert.deepEqual(
+			staleBase(partialClone(unrelated, head), unrelated, head),
+			[],
+		);
+		const sameSlot = commit(fork, { ...added, "apps/new/a.ts": "other\n" });
+		assert.match(
+			staleBase(partialClone(sameSlot, head), sameSlot, head).join(),
+			/the base changed apps\/new, which it also changes/u,
+		);
+		const both = commit(fork, { ...added, [CONTRACT]: "pull\n" });
+		assert.match(
+			staleBase(partialClone(unrelated, both), unrelated, both).join(),
+			/changed packages\/internal\/providers\/ci\/gh-actions/u,
+		);
+	});
+
+	it("refuses a package either side removes while the other changes packages", () => {
+		const edited = commit(fork, { "apps/cli/a.ts": "after\n" });
+		const other = commit(fork, { [CONTRACT]: "after\n" });
+		git("checkout", "--quiet", "--detach", fork);
+		git("rm", "--quiet", "-r", "apps/cli");
+		git("commit", "--quiet", "-m", "remove");
+		const removed = git("rev-parse", "HEAD");
+		for (const [base, head] of [
+			[removed, edited],
+			[removed, other],
+			[edited, removed],
+		] as const)
+			assert.notDeepEqual(
+				staleBase(partialClone(base, head), base, head),
+				[],
+				`${base} / ${head}`,
+			);
+	});
+
 	it("queues #6656 after #6646 added root import names, refusing any other import edit", () => {
 		const withImports = (imports: Readonly<Record<string, string>>) => ({
 			"package.json": manifest("build", { imports }),

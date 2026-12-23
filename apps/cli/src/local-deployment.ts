@@ -1,8 +1,9 @@
-import { fork } from "node:child_process";
+import { type ChildProcess, fork } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import {
@@ -12,6 +13,7 @@ import {
 	type YardRuntime,
 } from "@hobo/commands";
 import { collectStream } from "@hobo/control-plane";
+import { HoboHomeUnavailable } from "@hobo/core/hobo-home";
 import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
 import {
 	type LocalDeploymentLaunch,
@@ -20,7 +22,13 @@ import {
 	type LocalDeploymentReceipt,
 	LocalDeploymentReceiptSchema,
 } from "./_generated/composition_pb.js";
+import { defaultHoboHome } from "./hobo-home.js";
 import { isJsonObject, isJsonString } from "./json.js";
+import {
+	type InterruptedStartCleanup,
+	stopAbandonedLocalContainers,
+	stopInterruptedLocalStart,
+} from "./local-containers.js";
 import {
 	handLocalControlToken,
 	LOCAL_DEPLOYMENT_WORKER_STDIO,
@@ -31,11 +39,17 @@ import {
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
 import { acquireLocalDeploymentLock } from "./local-deployment-lock.js";
+import {
+	advancingPhases,
+	isLocalWorkerPhase,
+	type LocalStartPhase,
+} from "./local-start-phase.js";
 import { outputSelectionRefusal } from "./static-site.js";
 import { typescriptLoaderFile } from "./typescript-loader-file.js";
 
 const RECEIPT_FILE = "local-deployment.json";
 const TOKEN_FILE = "local-deployment.token";
+const CONTAINER_HOME_FILE = "local-container-home.json";
 export const LOCAL_DEPLOYMENT_SCHEMA = "hobo.local-deployment/v1";
 
 function directory(projectDir: string) {
@@ -182,6 +196,25 @@ function processAlive(pid: number): boolean {
 	}
 }
 
+async function stopContainerWorker(child: ChildProcess) {
+	if (child.exitCode !== null || child.signalCode !== null || !child.pid)
+		return;
+	const exited = once(child, "exit");
+	child.kill("SIGTERM");
+	const overdue = setTimeout(() => child.kill("SIGKILL"), 240_000);
+	await exited;
+	clearTimeout(overdue);
+}
+
+async function readContainerHome(projectDir: string) {
+	const path = join(directory(projectDir), CONTAINER_HOME_FILE);
+	if (!existsSync(path)) return undefined;
+	const home: unknown = JSON.parse(await readFile(path, "utf8"));
+	if (!isJsonString(home) || !isAbsolute(home))
+		throw new Error("Invalid local container home record");
+	return home;
+}
+
 export async function startLocalDeployment(
 	input: Omit<
 		LocalDeploymentLaunch,
@@ -192,7 +225,9 @@ export async function startLocalDeployment(
 		readonly expectedLeaseId?: string | null;
 		readonly localContainerDigest?: string;
 		readonly localContainerSecrets?: Record<string, string>;
+		readonly onPhase?: (phase: LocalStartPhase) => void;
 	},
+	stopContainers = stopAbandonedLocalContainers,
 ): Promise<{ receipt: LocalDeploymentReceipt; reused: boolean }> {
 	const {
 		expectedContentFingerprint,
@@ -200,8 +235,13 @@ export async function startLocalDeployment(
 		staticSite,
 		localContainerDigest,
 		localContainerSecrets,
+		onPhase,
 		...launch
 	} = input;
+	const reportPhase = advancingPhases<LocalStartPhase>((phase) =>
+		onPhase?.(phase),
+	);
+	reportPhase("Preparing");
 	if (
 		localContainerDigest !== undefined ||
 		localContainerSecrets !== undefined
@@ -258,6 +298,11 @@ export async function startLocalDeployment(
 				healthy = true;
 			} catch (error) {
 				if (processAlive(existing.pid)) throw error;
+				if (
+					existing.componentHost === "oci" &&
+					(!localContainerDigest || existing.hoboHome !== hoboHome)
+				)
+					await stopContainers(projectDir, existing.hoboHome);
 				await clearLocalDeployment(existing, "process-exited");
 			}
 			if (healthy) {
@@ -284,6 +329,7 @@ export async function startLocalDeployment(
 							expectedContentFingerprint
 					)
 						throw new Error("Local project inputs changed before worker reuse");
+					reportPhase("Ready");
 					return { receipt: existing, reused: true };
 				}
 				if (
@@ -305,6 +351,11 @@ export async function startLocalDeployment(
 			leaseId: randomUUID(),
 			contentFingerprint,
 		});
+		if (localContainerDigest)
+			await atomicPrivateFile(
+				join(dir, CONTAINER_HOME_FILE),
+				JSON.stringify(hoboHome),
+			);
 		const js = new URL("./local-deployment-worker.js", import.meta.url);
 		const worker = existsSync(fileURLToPath(js))
 			? js
@@ -326,7 +377,7 @@ export async function startLocalDeployment(
 									"Local deployment did not become ready before the startup deadline",
 								),
 							),
-						localContainerDigest ? 360_000 : 120_000,
+						localContainerDigest ? 480_000 : 120_000,
 					);
 					const finish = () => clearTimeout(timer);
 					child.once("error", (error) => {
@@ -343,6 +394,10 @@ export async function startLocalDeployment(
 					});
 					child.on("message", (message) => {
 						if (!isJsonObject(message)) return;
+						if (message.type === "phase") {
+							if (isLocalWorkerPhase(message.phase)) reportPhase(message.phase);
+							return;
+						}
 						if (message.type === "error") {
 							finish();
 							reject(
@@ -394,9 +449,11 @@ export async function startLocalDeployment(
 			child.send({ type: "committed" });
 			child.disconnect();
 			child.unref();
+			reportPhase("Ready");
 			return { receipt, reused: false };
 		} catch (error) {
-			child.kill("SIGTERM");
+			if (localContainerDigest) await stopContainerWorker(child);
+			else child.kill("SIGTERM");
 			throw error;
 		}
 	} finally {
@@ -407,6 +464,7 @@ export async function startLocalDeployment(
 export async function stopLocalDeploymentLease(
 	projectDir: string,
 	leaseId: string,
+	stopContainers = stopAbandonedLocalContainers,
 ): Promise<void> {
 	const current = await readLocalDeployment(projectDir);
 	if (!current || current.leaseId !== leaseId) return;
@@ -414,13 +472,54 @@ export async function stopLocalDeploymentLease(
 		await controlRequest(current, { shutdown: true });
 	} catch (error) {
 		if (processAlive(current.pid)) throw error;
-		await clearLocalDeployment(current, "process-exited");
+		const releaseLock = acquireLocalDeploymentLock(directory(projectDir));
+		try {
+			if ((await readLocalDeployment(projectDir))?.leaseId !== leaseId) return;
+			if (current.componentHost === "oci")
+				await stopContainers(projectDir, current.hoboHome);
+			await clearLocalDeployment(current, "process-exited");
+		} finally {
+			releaseLock();
+		}
+	}
+}
+
+const cleanupNotices = {
+	none: "",
+	removed:
+		"Removed containers left by an interrupted start. Their volumes were kept.",
+	unconfirmed:
+		"Could not confirm that containers left by an interrupted start were removed. Run `hobo doctor`, then `hobo down` again.",
+} satisfies Record<InterruptedStartCleanup, string>;
+
+async function stopUnrecordedStart(
+	projectDir: string,
+	stopInterruptedStart: typeof stopInterruptedLocalStart,
+): Promise<InterruptedStartCleanup> {
+	const dir = directory(projectDir);
+	if (!existsSync(dir)) return "none";
+	const releaseLock = acquireLocalDeploymentLock(dir);
+	try {
+		if (await readLocalDeployment(projectDir))
+			throw new Error(
+				"A local deployment just started. Run `hobo down` again to stop it.",
+			);
+		return await stopInterruptedStart(
+			projectDir,
+			(await readContainerHome(projectDir)) ?? defaultHoboHome(),
+		);
+	} catch (error) {
+		if (error instanceof HoboHomeUnavailable) return "none";
+		throw error;
+	} finally {
+		releaseLock();
 	}
 }
 
 export function createLocalDeploymentDownCommand(
 	store: YardRuntime["store"],
 	yardDown?: CommandModule<"down">,
+	stopInterruptedStart = stopInterruptedLocalStart,
 ): CommandModule<"down"> {
 	return {
 		implemented: true,
@@ -455,16 +554,34 @@ export function createLocalDeploymentDownCommand(
 					},
 				};
 			}
-			if (!receipt)
-				return yardDown
-					? yardDown.run(input)
-					: {
-							ok: true,
-							status: "not_deployed",
-							code: "HOBO_OK",
-							message: "No local deployment is running",
-							data: { command: "down" },
-						};
+			if (!receipt) {
+				const cleanup = input.flags.whatIf
+					? "none"
+					: await stopUnrecordedStart(projectDir, stopInterruptedStart);
+				const yard = await yardDown?.run(input);
+				const result =
+					yard && (yard.code !== "HOBO_CLI_STUB" || cleanup !== "removed")
+						? yard
+						: {
+								ok: true,
+								status: cleanup === "removed" ? "destroyed" : "not_deployed",
+								code: "HOBO_OK",
+								message:
+									cleanup === "none" ? "No local deployment is running" : "",
+								data: { command: "down" },
+							};
+				return {
+					...result,
+					...(cleanup === "unconfirmed" && {
+						ok: false,
+						status: "failed",
+						code: "HOBO_LOCAL_CLEANUP_UNCONFIRMED",
+					}),
+					message: [cleanupNotices[cleanup], result.message]
+						.filter(Boolean)
+						.join(" "),
+				};
+			}
 			if (input.flags.whatIf)
 				return {
 					ok: true,

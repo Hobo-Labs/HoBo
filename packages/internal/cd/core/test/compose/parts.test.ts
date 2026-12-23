@@ -98,7 +98,12 @@ describe("simulated realizer (--simulate is the only fixture path)", () => {
 describe("fail-closed adapters", () => {
 	it("suites refuse with a typed reason and count the refusal", async () => {
 		const sink = recordingSink();
-		const out = await unconfiguredSuites({ telemetry: sink }).run(
+		const suites = unconfiguredSuites({ telemetry: sink });
+		expect(
+			await suites.supports?.({ suite: "smoke", campId: asCamp("c1") }),
+		).toBe(false);
+		expect(sink.points).toEqual([]);
+		const out = await suites.run(
 			{ suite: "smoke", campId: asCamp("c1"), buildId: "f" as never },
 			ctx,
 		);
