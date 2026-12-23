@@ -3,8 +3,6 @@ name: CI health
 # GitHub-hosted on purpose: it reads the fleet's record, so it must not wait
 # on the fleet. It checks out only the monitor, which loads no package.
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "17 */2 * * *"
   workflow_run:
@@ -25,8 +23,7 @@ permissions:
 
 concurrency:
   group: >-
-    ${{ github.event_name == 'push' && 'ci-health-probe' ||
-        github.event_name == 'workflow_run' && format('ci-health-run-{0}', github.run_id) ||
+    ${{ github.event_name == 'workflow_run' && format('ci-health-run-{0}', github.run_id) ||
         'ci-health' }}
   cancel-in-progress: false
 

@@ -7,7 +7,7 @@ import {
 } from "@hobo/core";
 import { runJournalConformance } from "@hobo/fleet-core/testing";
 import { runEventStoreConformance } from "@hobo/testing-conformance";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	decodeBatch,
 	encodeBatch,
@@ -398,9 +398,10 @@ describe("snapshot and subscribe", () => {
 			],
 			at(0),
 		);
-		await new Promise((resolve) => setTimeout(resolve, 20));
+		await vi.waitFor(() =>
+			expect(seen.map((event) => event.data)).toEqual([{ n: 1 }, { n: 2 }]),
+		);
 		subscription.unsubscribe();
-		expect(seen.map((event) => event.data)).toEqual([{ n: 1 }, { n: 2 }]);
 	});
 
 	it("keeps delivering after a handler throws", async () => {
@@ -412,9 +413,8 @@ describe("snapshot and subscribe", () => {
 		});
 		await store.append("h", [{ type: "fleet.Test", data: {} }], at(0));
 		await store.append("h", [{ type: "fleet.Test", data: {} }], at(1));
-		await new Promise((resolve) => setTimeout(resolve, 20));
+		await vi.waitFor(() => expect(seen).toEqual([1, 2]));
 		subscription.unsubscribe();
-		expect(seen).toEqual([1, 2]);
 	});
 
 	it("survives a subscription the transport could not start, and stops one never started", async () => {
@@ -431,7 +431,7 @@ describe("snapshot and subscribe", () => {
 		subscription.unsubscribe();
 		const early = store.subscribe({ streamId: "nw" }, () => undefined);
 		early.unsubscribe();
-		await new Promise((resolve) => setTimeout(resolve, 10));
+		await store.close();
 		expect(stream.messages).toHaveLength(1);
 	});
 
