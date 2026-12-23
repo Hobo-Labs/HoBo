@@ -88,6 +88,8 @@ export type CdHost = CdOperatorHost &
 		pass(signal?: AbortSignal): Promise<CdPassReport>;
 	}>;
 
+const ESCALATION_PASS_MS = 30_000;
+
 const LEASE_CONFLICT_CODES: ReadonlySet<string> = new Set([
 	"STALE_FENCE",
 	"LEASE_CONFLICT",
@@ -212,6 +214,7 @@ export async function composeCdHost(
 		...(input.operators?.advanceReviewedRelease
 			? { advanceReviewedRelease: input.operators.advanceReviewedRelease }
 			: undefined),
+		...(runtime.escalations ? { escalations: runtime.escalations } : undefined),
 		store: runtime.store,
 		tenant: config.tenant,
 		now: runtime.ctx.now,
@@ -389,6 +392,23 @@ export async function composeCdHost(
 		}
 	}
 
+	async function advanceEscalations(signal: AbortSignal): Promise<boolean> {
+		if (runtime.escalations === undefined) return true;
+		try {
+			await runtime.escalations.tick({
+				...runtime.ctx,
+				principal: servicePrincipal,
+				signal: AbortSignal.any([
+					signal,
+					AbortSignal.timeout(ESCALATION_PASS_MS),
+				]),
+			});
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
 	async function runPass(
 		signal: AbortSignal,
 		allowRecord: () => boolean,
@@ -411,6 +431,7 @@ export async function composeCdHost(
 			});
 		try {
 			if (signal.aborted) throw abortErrorOf(signal);
+			const escalated = await advanceEscalations(signal);
 			const reconciled: CdPassCampReport[] = [];
 			const [reconciler] = reconcilers;
 			const reviewed =
@@ -455,7 +476,10 @@ export async function composeCdHost(
 			const journal = await maintainJournal();
 			if (signal.aborted) throw abortErrorOf(signal);
 			const passCounts =
-				reconcilesOk && tick?.store && tick.steps.every((step) => step.ok);
+				reconcilesOk &&
+				escalated &&
+				tick?.store &&
+				tick.steps.every((step) => step.ok);
 			if (passCounts && allowRecord()) {
 				if (signal.aborted) throw abortErrorOf(signal);
 				await recordSuccessfulPass(managed, allowRecord);

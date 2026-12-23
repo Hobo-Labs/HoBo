@@ -62,6 +62,22 @@ export interface ServeControlCommandDeps {
 	>;
 }
 
+function refusedServe(
+	reasons: readonly Readonly<{
+		code: string;
+		message: string;
+		remediation: string;
+	}>[],
+) {
+	const [first] = reasons;
+	return {
+		ok: false as const,
+		code: first?.code ?? "cd-serve-refused",
+		message: first?.message ?? "the CD runtime could not be composed",
+		remediation: reasons.map((reason) => reason.remediation),
+	};
+}
+
 async function defaultServeCd(
 	input: Parameters<NonNullable<ServeControlCommandDeps["serveCd"]>>[0],
 ): ReturnType<NonNullable<ServeControlCommandDeps["serveCd"]>> {
@@ -89,12 +105,17 @@ async function defaultServeCd(
 	}
 	const { openCdRuntime } = await import("./cd-runtime.js");
 	const { withOwnerJournalFleet } = await import("./cd-owner-journal.js");
+	const { openOnCallSession } = await import("./cd-on-call.js");
 	const journal = await withOwnerJournalFleet(input.env, input.cwd);
+	const onCall = await openOnCallSession(input);
+	if (!onCall.ok) return refusedServe(onCall.reasons);
+	const session = onCall.value;
 	const runtime = await openCdRuntime({
 		env: journal.env,
 		...(journal.readSecret !== undefined
 			? { readSecret: journal.readSecret }
 			: undefined),
+		...(session ? { credentials: session.credentials } : undefined),
 		home: input.hoboHome,
 		cwd: input.cwd,
 		simulate: input.simulate,
@@ -103,13 +124,8 @@ async function defaultServeCd(
 			: undefined),
 	});
 	if (!runtime.ok) {
-		const first = runtime.reasons[0];
-		return {
-			ok: false,
-			code: first?.code ?? "cd-serve-refused",
-			message: first?.message ?? "the CD runtime could not be composed",
-			remediation: runtime.reasons.map((r) => r.remediation),
-		};
+		await session?.close();
+		return refusedServe(runtime.reasons);
 	}
 	const { startCdServer } = await import("./cd-serve.js");
 	const server = await startCdServer({
@@ -117,12 +133,21 @@ async function defaultServeCd(
 		host: input.host,
 		port: input.port,
 		log: input.log,
+	}).catch(async (error) => {
+		await session?.close();
+		throw error;
 	});
 	return {
 		ok: true,
 		url: server.url,
 		port: server.port,
-		close: () => server.close(),
+		async close() {
+			try {
+				await server.close();
+			} finally {
+				await session?.close();
+			}
+		},
 	};
 }
 

@@ -69,7 +69,9 @@ import {
 	type FanoutCostAuthority,
 	parseCdComposeConfig,
 	unconfiguredSuites,
+	unroutedNotifications,
 } from "@hobo/cd-core/compose";
+import type { Escalations } from "@hobo/cd-core/escalation";
 import { createPlacementEngine } from "@hobo/cd-core/placement";
 import {
 	createHookRunner,
@@ -155,6 +157,7 @@ import {
 	bindNativeTarget,
 	type NativeReleaseHost,
 } from "./cd-native-release-bindings.js";
+import { readOnCall } from "./cd-on-call.js";
 import {
 	createRepositoryPreviews,
 	type PreviewAuthority,
@@ -303,6 +306,7 @@ export type CdRuntime = Readonly<{
 	nativeRelease?: ReturnType<typeof bindNativeRelease>;
 	publishedUpdates?: ReturnType<typeof createPublishedUpdateAdapter>;
 	cd: ComposedContinuousDelivery;
+	escalations?: Escalations;
 	releaseRetention?: ApplicationSources["retention"];
 	hostedRelease?: (
 		plan: Parameters<typeof bindHostedRelease>[1],
@@ -584,6 +588,14 @@ async function openComposedCdRuntime(
 		options.http ??
 		createBoundedFetchTransport({ fetchImpl: globalThis.fetch });
 	const credentials = options.credentials ?? hostCredentials();
+	const onCall = readOnCall({
+		env: options.env,
+		simulate: config.simulate,
+		store,
+		credentials,
+		http,
+	});
+	if (!onCall.ok) return onCall;
 	const kube = await openKubeFleet({
 		env: options.env,
 		cwd: options.cwd,
@@ -936,6 +948,8 @@ async function openComposedCdRuntime(
 	const fanoutCost = options.fanoutCost;
 	const adapters = defaultCdAdapters(host);
 	let yardResolver: SetResolver | undefined;
+	let escalations: Escalations | undefined;
+	const composeOnCall = onCall.value;
 	const cd: ComposedContinuousDelivery = composeContinuousDelivery({
 		...(options.releaseContent
 			? { releaseContent: options.releaseContent }
@@ -947,6 +961,19 @@ async function openComposedCdRuntime(
 			...adapters,
 			...applicationSources?.adapters,
 			...options.deliveryHooks,
+			...(composeOnCall && {
+				notify: (scope) => {
+					const { telemetry } = scope;
+					const composed = composeOnCall({
+						telemetry,
+						otherwise:
+							options.deliveryHooks?.notify?.(scope) ??
+							unroutedNotifications({ telemetry }),
+					});
+					escalations = composed.escalations;
+					return composed.notify;
+				},
+			}),
 			...(declared.routes?.size && {
 				traffic: (scope) =>
 					yardTrafficAdapter(
@@ -1051,6 +1078,7 @@ async function openComposedCdRuntime(
 		ok: true,
 		value: Object.freeze({
 			cd,
+			...(escalations ? { escalations } : undefined),
 			...(enrollment &&
 				yardResolver && {
 					productionYard: {
