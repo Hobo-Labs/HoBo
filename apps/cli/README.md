@@ -681,8 +681,16 @@ approved image is missing or the approval does not match the Bindle,
 | `adopted-volume-missing` | The approval adopts a volume that does not exist. |
 | `adopted-volume-unsupported` | An adopted volume has driver options or stores its data outside Docker's own storage. |
 | `adopted-volume-in-use` | A container outside this Bindle still uses an adopted volume. |
+| `unsaved-data` | A service has a volume, but data that belongs in it would land outside: at the image's own volume inside or around it, or at a `PGDATA` that no volume holds. For example, `postgres:17` makes `/var/lib/postgresql/data` a separate volume, so a volume at `/var/lib/postgresql` does not hold its database. |
 | `port-in-use` | Another container or program holds the loopback port. |
 | `insufficient-disk` | A first install has less free space than the approval requires. |
+
+HoBo also checks the containers that exist. If one keeps unsaved data, `hobo up`
+stops before it changes anything and the service keeps running. Copy the data out,
+then run `hobo down`. Use a new volume for the corrected path, because the earlier
+one can hold leftover directories that a database refuses. A service without a
+volume, or whose volume is unrelated to the paths its image declares, is not
+checked.
 
 The firewall state is `unknown`, and does not block, when the account cannot
 read the Docker Engine process or its settings. Check `iptables` yourself then.
