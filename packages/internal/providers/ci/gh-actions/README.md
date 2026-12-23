@@ -1735,9 +1735,10 @@ requested once; after that the agent's requests decide.
 - **A pass waits on a closed admission.** `admission-paused` beside the
   worker's journal is the agent's drain marker; the agent removes it on every
   exit. If an agent was killed mid-pass, remove the file to reopen admission.
-- **Live lane.** `HOBO_CI_RUNNER_HOST_LIVE_DOCKER=1 pnpm vitest run
-  test/runner-host-realizer.test.ts` observes a real Docker engine read-only;
-  it is skipped (and says so) otherwise.
+- **Live lane.** `HOBO_DOCKER_LANE=1 pnpm vitest run
+  test/runner-host-live.test.ts` reads the controller through a real Docker
+  engine. On a host with no controller it starts a stand-in container and
+  removes it. The `pinned-images-docker` CI lane runs it; other runs skip it.
 
 ## Portable pipelines
 
