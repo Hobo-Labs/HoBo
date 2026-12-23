@@ -27,6 +27,7 @@ import {
 	createHoboCli,
 	createPlanCommand,
 	createUpCommand,
+	monthlyCostAfterCredit,
 } from "../src/index.js";
 
 const web = {
@@ -129,6 +130,19 @@ describe("hobo plan hosting costs", () => {
 			for (const assumption of PLACEMENT_ASSUMPTIONS)
 				expect(stdout).toContain(assumption);
 		});
+
+	it("names the selected option's monthly cost once credit ends", () => {
+		expect(
+			placementGolden.map(({ name, statement }) => [
+				name,
+				monthlyCostAfterCredit(statement),
+			]),
+		).toEqual([
+			["credited", "USD 8.00"],
+			["credit-expired", "USD 3.00"],
+			["over-budget", undefined],
+		]);
+	});
 
 	it("drops the earlier total when the Bindle gains a resource", async () => {
 		await costBook("5");

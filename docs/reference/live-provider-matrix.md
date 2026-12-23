@@ -186,36 +186,27 @@ token.
 
 ## Traffic-routing staging cutover lane (`pnpm run staging:cutover`)
 
-The staging demo drives the Station control loop and progressive cutover.
-The verdict includes the routing facts, probe responses, and success rate.
-The default evidence directory is `.hobo/staging-cutover/`. Use
-`--evidence-dir` to choose a different location.
+The staging demo drives the Station control loop and progressive cutover at
+one stable checkout URL. One run sends a request each second while the budget
+moves traffic from the first host to the second, then lowers the cap and
+refuses requests before they are sent. It ends by restoring the first route.
+Prices and the budget are synthetic, and billed costs stay unknown.
 
-Run `pnpm staging:cutover --provider=simple --probes-per-step=41` for
-a loopback checkout rehearsal at one request per second. The report shows
-measured version counts and latency for the baseline and the 10%, 50% and
-100% stages. The local supervisor restricts targets to the two loopback
-checkout handlers and checkpoints routing state. Pricing and the ledger
-are synthetic and billed costs are unknown.
-
-Add `--fail-canary` to the loopback command to inject a failed readiness
-observation at 50% and verify that traffic returns to the incumbent within
-60 seconds. The report records where the fault was injected and how long
-the observed return took. The flag requires the loopback provider.
-
-The Vercel and Cloudflare lanes read their tokens from the owner store
-session (run HoBo MCP's `choose_secret_store` first), never from the
-environment. Their other gates are plain settings in the environment. A
-missing token or setting stops the run with exit 2; nothing is stubbed.
+Run `pnpm staging:cutover --probes-per-step=41` for a loopback rehearsal of
+more than 120 requests. Add `--fail-canary` to inject a failed readiness
+observation at 50% and verify that traffic returns to the first host within
+60 seconds. That flag requires the loopback provider.
 
 | Lane | Binding | Gate | Status |
 |---|---|---|---|
-| `--provider=simple` | Loopback backends + routing proxy | none | **Green** — archived run: 100% probe success across a budget-driven 10→50→100 swap |
-| `--provider=vercel` | Rolling Release canary between two mapped deployments | `owner://VERCEL_TOKEN`; settings `VERCEL_PROJECT`, `VERCEL_DEPLOYMENT_A/B`, `HOBO_STAGING_PROBE_URL` | Cred-gated; fails closed (exit 2) without the owner session or a setting |
-| `--provider=cloudflare` | LB pools + health checks on a staging zone | `owner://CLOUDFLARE_API_TOKEN`; settings `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_ACCOUNT_ID`, `HOBO_STAGING_BACKEND_A/B`, `HOBO_STAGING_PROBE_URL` | Cred-gated; fails closed (exit 2) without the owner session or a setting |
+| `--provider=simple` | Two loopback checkout handlers behind a routing proxy | none | **Green**, local evidence only |
+| `--provider=cloudflare` | One proxied load balancer with an AWS pool and a Worker pool | `--live`, `--checkout-state`, `--allowance-usd`, `owner://CLOUDFLARE_API_TOKEN` and the settings in the [operator guide](../../scripts/ops/README.md#shift-live-checkout-traffic) | Built, tested with fake transports. **Not run live** |
+| `--provider=vercel` | None | none | **Blocked**, exits 2. A rolling release reports `partial` until it completes, so it cannot hold the single-host route a run starts from and returns to |
 
-Success requires `reapplied` **and** zero failed probe samples; any probe
-failure exits non-zero and the archived evidence names the failing samples.
+A missing gate stops the run with exit 2 before the route changes. The run
+passes only when every check in its evidence passes, including zero failed
+requests. The result describes the requests in that run and is not an uptime
+guarantee. The evidence format and exit codes are in the operator guide.
 
 ## Managed PostgreSQL lanes
 
@@ -276,7 +267,7 @@ keeps its journal when it could not confirm the deletion.
 
 ## HoBo.CD live lanes
 
-HoBo.CD has four credential- or availability-gated lanes. Each must skip with a visible reason when
+HoBo.CD has five credential- or availability-gated lanes. Each must skip with a visible reason when
 its environment is absent. Status is recorded here only when a lane has run.
 
 | Lane | Gate | Status |
@@ -284,7 +275,68 @@ its environment is absent. Status is recorded here only when a lane has run.
 | `@hobo/cd-kube-fleet` OCM and Karmada realizers against hubs in `kind` (`test/kind-lane.test.ts`) | `HOBO_KIND_OCM_*`, `HOBO_KIND_KARMADA_*` | Lane exists; skips naming the missing variable. No archived run yet |
 | Vercel delivery through a reconciler | Vercel credentials | Required by R16; not yet recorded |
 | Cloudflare delivery through a reconciler | Cloudflare credentials | Required by R16; not yet recorded |
+| GitOps publisher to Argo CD (`@hobo/cd-gitops`, composed by `hobo serve cd`) | A Git repository with HoBo's GitHub App, and an Argo CD instance | **Built, not run live**: `apps/cli/test/cd-gitops-camps.test.ts` drives a promotion to CONVERGED at the published commit over hand-written GitHub and Argo CD pacts. No production observation yet; the steps are in [CD.md](../../apps/cli/CD.md#observe-one-production-delivery) |
 | Prometheus-backed verification | A Prometheus HTTP API endpoint | Required by R16; not yet recorded |
+
+### Native service supervisors
+
+`apps/cli/test/live-machine-supervisor.test.ts` delivers three releases to a
+disposable service through the machine installer and the host's own supervisor.
+It covers installation, promotion, restart, revoked approvals, operator
+rollback and recovery from a failed health probe. It needs no credentials or
+enrollment, and it removes the service and its files afterwards. Without a
+usable supervisor the lane fails, because a skipped run proves nothing.
+`test:live` leaves it out, since it creates a service on the host. Run it
+from a checkout after `pnpm install` and `pnpm run build -- --filter @hobo/cli`:
+
+```sh
+pnpm --filter @hobo/cli exec vitest run --config vitest.native.config.ts
+```
+
+| Host | Session it needs | Recorded native run |
+|---|---|---|
+| Linux | A systemd user manager (`systemctl --user` answers) | 2026-12-23, systemd 255 in a private mount namespace, Node.js 22 and 24 |
+| macOS | A terminal in the logged-in user's GUI session, without `sudo` | None. Not yet supported |
+| Windows | An elevated terminal, to create and delete one service | None. Not yet supported |
+
+In a Linux container that runs as root without systemd, prefix the command with
+`bash apps/cli/test/support/systemd-user-manager.sh`. It starts a systemd user
+manager in its own mount namespace and stops it when the command ends.
+
+[`native-supervisor.yml`](../../.github/workflows/native-supervisor.yml) runs
+the Linux check every day on a GitHub-hosted machine. No lane covers macOS or
+Windows.
+
+## Traffic-routing geography and latency lane
+
+`apps/cli/test/live-cloudflare-steering.test.ts` checks that Cloudflare sends
+this machine to the origin a geography or latency rule names. It creates two
+monitors, three pools and four DNS-only load balancers on hostnames of its own,
+and deletes them whether or not a scenario passes.
+
+| Scenario | Rule | Passes when |
+|---|---|---|
+| `geography` | This area to origin A, every other region to B | A answers |
+| `geography-swapped` | The same with A and B exchanged | B answers |
+| `geography-failover` | This area to a pool that always fails its health check, then A | A answers |
+| `latency` | The farther origin listed first | The origin with the lower measured round trip answers |
+
+It needs an account with Cloudflare's paid Traffic Steering, and:
+
+| Gate | Value |
+|---|---|
+| `owner://CLOUDFLARE_API_TOKEN` | Token with load balancer, pool and monitor edit permission |
+| `HOBO_CLOUDFLARE_LIVE_ACCOUNT_ID`, `HOBO_CLOUDFLARE_LIVE_ZONE_ID`, `HOBO_CLOUDFLARE_LIVE_ZONE_NAME` | The account and a zone for the temporary hostnames |
+| `HOBO_CLOUDFLARE_LIVE_ORIGIN_A`, `HOBO_CLOUDFLARE_LIVE_ORIGIN_B` | Hostnames or addresses in two regions. Each answers `GET /` on port 80 for any host with status 200 and its own fixed body |
+| `HOBO_CLOUDFLARE_LIVE_AREA` | Where this machine's DNS resolver is: a routing region such as `western-europe`, or a country code |
+| `HOBO_CLOUDFLARE_LIVE_CHECK_REGIONS` | Optional. Comma-separated Cloudflare health-check regions; `ALL_REGIONS` by default, which needs an Enterprise plan |
+| `HOBO_CLOUDFLARE_LIVE_EVIDENCE` | Optional. Evidence file; `.hobo/cloudflare-steering/evidence.json` under `apps/cli` by default |
+
+Run it alone with `pnpm --filter @hobo/cli test:live live-cloudflare-steering`.
+A run takes up to 25 minutes. It prints the name prefix of its Cloudflare
+resources first, so an interrupted run can be cleaned up by hand. The evidence
+records origins as `a` and `b`, with no token, hostname or resource id. No
+archived run yet.
 
 ## Credential delivery (who holds the token)
 

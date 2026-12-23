@@ -75,8 +75,11 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
-import { resolveLocalContainerSecrets } from "./local-containers.js";
-import { startLocalDeployment } from "./local-deployment.js";
+import {
+	inspectLocalDestination,
+	resolveLocalContainerSecrets,
+} from "./local-containers.js";
+import { hasRunningWorker, startLocalDeployment } from "./local-deployment.js";
 import {
 	fingerprintLocalDeployment,
 	isLocalDeploymentFingerprint,
@@ -1201,6 +1204,20 @@ async function runLocalUp(input: {
 			!isLocalDeploymentFingerprint(digest)
 		)
 			throw new Error("Invalid local container placement");
+		const destination = await inspectLocalDestination(projectDir, hoboHome, {
+			workerRunning: () => hasRunningWorker(projectDir),
+		});
+		const [blocker] = destination.plan.blockers;
+		if (blocker)
+			return {
+				ok: false,
+				status: "destination_blocked",
+				code: "HOBO_LOCAL_DESTINATION_BLOCKED",
+				message:
+					"hobo up: this host is not ready for the Bindle. HoBo changed nothing.",
+				remediation: [blocker.instruction],
+				data: { command: "up", projectDir, mode: "local", destination },
+			};
 		try {
 			const secrets = await resolveLocalContainerSecrets({
 				projectDir,
@@ -1411,6 +1428,12 @@ export async function deployEmbeddedService(
 			return result;
 		},
 	});
-	if (!lease || !result.ok) throw new Error(result.message);
+	if (!lease || !result.ok)
+		throw new Error(
+			[
+				result.message,
+				...("remediation" in result ? (result.remediation ?? []) : []),
+			].join(" "),
+		);
 	return lease;
 }

@@ -814,7 +814,7 @@ Example:
 
 Usage:
   hobo login [global flags] [--home <path>] [--broker <uri>]
-  hobo login --relay <https-origin>
+  hobo login --relay <https-origin> [--revoke]
   hobo login --logout [--home <path>]
 
 Role: ${verb.role}
@@ -830,9 +830,16 @@ confirms one code with the configured identity provider. The session lives in th
 memory; nothing is written. hobo ci and hobo cd take --relay <https-origin>
 to sign in the same way when a credential is first needed.
 
+--relay with --revoke signs the owner out of that relay on every machine. It
+needs a terminal and a browser here: the owner signs in once more, then enters
+the client ID and a one-use client secret of the config service's
+hobo-secret-writer identity in private forms. Other running instances of the
+relay follow when they next read their configuration, normally within a minute.
+
 Example:
   hobo login
   hobo login --relay https://relay.example
+  hobo login --relay https://relay.example --revoke
 `;
 	}
 
