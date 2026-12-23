@@ -441,6 +441,11 @@ export function createTtlShResourceSemantics(
 					"A ttl.sh artifact is deleted at its TTL and cannot be recovered or extended. Push the image again — the digest is unchanged, so the new reference addresses the same content — and hand the host the new pull reference.",
 			},
 			{
+				code: "MISSING_BEFORE_EXPIRY",
+				message:
+					"ttl.sh no longer returns this artifact although its TTL has not elapsed. Push the image again and hand the host the new pull reference.",
+			},
+			{
 				code: "CLEANUP_FAILED",
 				message:
 					"ttl.sh documents no public way to delete an artifact, so HoBo leaves it to expire. Use the shortest workable TTL to reduce exposure.",
