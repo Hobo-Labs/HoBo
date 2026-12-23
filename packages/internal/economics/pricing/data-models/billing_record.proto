@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+package hobo.pricing.billing;
+
+message Window {
+  string start = 1;
+  string end = 2;
+}
+
+message FocusBillingRow {
+  string provider_charge_id = 1;
+  string agreement_id = 2;
+  string charge_id = 3;
+  optional string resource_id = 4;
+  optional string credit_id = 5;
+  string billing_period_start = 6;
+  string billing_period_end = 7;
+  string charge_period_start = 8;
+  string charge_period_end = 9;
+  string billed_cost_decimal = 10;
+  string currency = 11;
+  optional string effective_cost_decimal = 12;
+  optional string consumed_quantity = 13;
+  optional string consumed_unit = 14;
+  string category = 15;
+  string completeness = 16;
+  optional string focus_version = 17;
+}
+
+message QuotedResource {
+  string resource = 1;
+  string amount = 2;
+  string stopped_amount = 3;
+  optional bool once = 4;
+  optional string quantity = 5;
+  optional string unit = 6;
+}
+
+message QuotedCredit {
+  string id = 1;
+  string granted = 2;
+  string applied = 3;
+  optional string starts = 4;
+  string expires = 5;
+}
+
+message ApprovedQuote {
+  string currency = 1;
+  uint32 minor_digits = 2;
+  Window window = 3;
+  repeated QuotedResource resources = 4;
+  optional QuotedCredit credit = 5;
+}
+
+message Pause {
+  string from = 1;
+  optional string until = 2;
+}
+
+message ModelUsage {
+  string name = 1;
+  string url = 2;
+}
+
+message BillingRecord {
+  ApprovedQuote quote = 1;
+  Window period = 2;
+  repeated FocusBillingRow charges = 3;
+  repeated Pause pauses = 4;
+  ModelUsage model_usage = 5;
+}

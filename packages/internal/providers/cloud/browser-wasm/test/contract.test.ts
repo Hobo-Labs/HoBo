@@ -327,6 +327,85 @@ describe("host capabilities, verified against the pact", () => {
 	});
 });
 
+function withFields(
+	recorded: PactInteraction,
+	fields: JsonObject,
+): PactInteraction {
+	const body = recorded.response.body;
+	if (!isJsonObject(body)) throw new Error("the pact body is not an object");
+	return {
+		...recorded,
+		response: { ...recorded.response, body: { ...body, ...fields } },
+	};
+}
+
+describe("a host answer that departs from the pact", () => {
+	it.each<readonly [string, JsonObject, RegExp]>([
+		["another schema", { schemaVersion: "v2" }, /declares schema v2/u],
+		["no origin", { origin: null }, /origin is not a string/u],
+		["an origin that is not a URL", { origin: "here" }, /is not a URL/u],
+		[
+			"an origin with a path",
+			{ origin: `${HOST_ORIGIN}/app` },
+			/carries a path or query/u,
+		],
+		["a worker count", { dedicatedWorkers: 4 }, /is not a boolean/u],
+		[
+			"durable storage without workers",
+			{ dedicatedWorkers: false },
+			/OPFS persistence without dedicated workers/u,
+		],
+		["an unknown persistence mode", { persistence: "disk" }, /documented/u],
+		["a memory limit below one guest", { maxMemoryBytes: 1 }, /memory limit/u],
+		[
+			"a memory limit between pages",
+			{ maxMemoryBytes: 268_435_457 },
+			/whole number of 65536 byte pages/u,
+		],
+	])("refuses capabilities with %s", async (_label, fields, message) => {
+		const recorded = interaction("cross-origin isolated context");
+		const fetched = clientOver(
+			transportReplaying(withFields(recorded, fields)),
+		).fetchHostCapabilities();
+		await expect(fetched).rejects.toMatchObject({
+			code: "PROVIDER_CONTRACT_CHANGED",
+		});
+		await expect(fetched).rejects.toThrow(message);
+	});
+
+	it.each<readonly [string, JsonObject, RegExp]>([
+		["a guest id that is no label", { guestId: "../x" }, /RFC 1123 label/u],
+		["a port nobody serves", { port: "blob" }, /port blob is not one/u],
+		["another port's resource class", { port: "kv" }, /match its kv port/u],
+		["a world that is no WIT id", { world: "http" }, /not a WIT world id/u],
+		[
+			"a component on another origin",
+			{ componentPath: "https://elsewhere.test/a.wasm" },
+			/not a same-origin \.wasm path/u,
+		],
+		[
+			"another guest's component",
+			{ componentPath: "/_hobo/guests/other/a.wasm" },
+			/outside try-site's own bundle directory/u,
+		],
+		["a digest by tag", { contentDigest: "latest" }, /not a sha256/u],
+		["an empty component", { byteLength: 0 }, /byteLength is outside/u],
+		["no exports", { exports: [] }, /exports nothing/u],
+		["imports that are not a list", { imports: "wasi:io" }, /not a list/u],
+		["an import that is no WIT id", { imports: ["fs"] }, /WIT interface id/u],
+	])("refuses a manifest with %s", async (_label, fields, message) => {
+		const fetched = clientOver(
+			transportReplaying(
+				withFields(interaction("serve the guest manifest"), fields),
+			),
+		).fetchGuestManifest("try-site");
+		await expect(fetched).rejects.toMatchObject({
+			code: "PROVIDER_CONTRACT_CHANGED",
+		});
+		await expect(fetched).rejects.toThrow(message);
+	});
+});
+
 describe("the guest manifest, verified against the pact", () => {
 	const manifestInteraction = interaction("serve the guest manifest");
 
