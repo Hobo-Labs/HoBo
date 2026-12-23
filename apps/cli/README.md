@@ -97,6 +97,11 @@ arrives in `flags.home`. `hobo offer --at` takes epoch milliseconds and refuses
 anything else. `hobo serve --once` and `hobo serve cd --once` bind, report the
 address and return. Each verb's `--help` lists the options it reads.
 
+When an offer has a trial lease, `hobo offer` also states the estimated monthly cost
+after the trial, from the project's `hobo.costs.json`. Without that file, or when the
+estimate is refused, it says the cost is unknown. An invalid file is refused with
+`HOBO_OFFER_COSTS_INVALID`.
+
 ## Deployment operations
 
 Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
@@ -355,6 +360,43 @@ keep deterministic CI running alone. To downgrade, stop the service, remove
 `engineering` from the host, and restore the previous approved queue settings.
 Keep the evidence journals under `HOBO_HOME/ci/serve/agent` for a later
 upgrade. Legacy queue startup ignores them.
+
+### Bounding the roles with a signed pilot
+
+Add an optional `pilot` to the `CiEngineeringSchedules` object to cap the
+roles with a signed scope. Without it nothing changes.
+
+```ts
+const engineering: CiEngineeringSchedules = {
+  ...approvedSchedules,
+  pilot: {
+    scope: signedScope,
+    verifyScope: (scope) => releaseKey.verifies(scope, signature),
+    window: () => quotaLedger.currentWindow(),
+    observations: () => quotaLedger.observations(),
+  },
+};
+```
+
+The scope must name the served repository and installation, or startup fails.
+The pilot never adds a grant. A role also needs `authorize` and its own
+`enabled`. In dry-run, `observe` permits a preview of every role. In execute
+mode `observe` permits `analytics`, `comments` permits `review` and
+`stewardship`, and `issues` permits `issues`. The queue keeps its own grant.
+
+A pause, an expired scope or window, an unreadable window or a rejected
+signature stops every role and aborts the running ones within a second. Used
+up tokens, comments or issues stop only new runs, so a run in progress can
+pass a limit unless the publisher reserves quota before each write. Each quota
+in the record reports the amount over its limit as `exceededBy`.
+
+`hobo ci serve` prints an `agent.pilot` progress record when it starts serving
+and after each relay tick that changed it. The record holds `permitted`, `paused`,
+the `quotas`, the health of each role, the `evidence` reads and the host
+`telemetry`. Each entry from `observations` carries the time it was recorded
+as `atMs`. Entries from before the current window are left out. An
+`agent.pilot_unavailable` record means the window could not be read or does
+not match the scope.
 
 ## HoBo's relay (`.hobo/hobo.json`)
 
@@ -661,6 +703,25 @@ rotation and revocation.
 It checks the CLI state records with the pinned cue from `cueBinary()` in `@hobo/repo-root`.
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
 For an auth.md secret store, `hobo claim open secret-store` starts a fresh claim attempt through `@hobo/identity-secret-store-claim`'s `openOwnedClaimAction` and returns the verification URI, the user code and the code's own expiry as `data.action`; `test/claim-ceremony-verbs.test.ts` checks that the code comes from the provider at open time and that a code that has already expired is refused, never shown.
+
+A trial ends at the earlier of its lease's `claimBy` and `expiresAt`. Every local
+`hobo claim` command applies a due expiry first, so a late `open`, `finalize` or
+`hobo claim <account>` is refused with `CLAIM_EXPIRED` and the provider is not
+asked. `hobo claim status` then reports `access: "denied"` and lists the
+resources requested for cleanup under the lease's cleanup policy. Resources the
+owner verified are never listed. `hobo claim finalize` reads the clock again
+after the provider answers, and a retry reuses ownership it already recorded.
+Before the deadline `hobo claim <account>` is refused with `CLAIM_NOT_VERIFIED`
+until every item is verified, because naming an account does not transfer the
+resources. `hobo claim status` shows when the trial ends as `trialEndsAt`, and
+names resources that nobody claimed even when every claim item is complete.
+`hobo ci secret-store provision` refuses an ended trial before it creates
+anything. An ended trial cannot be reopened in the same project.
+The expiry and one `claim.GuestLeaseCleanupRequested` event for each unowned
+resource are appended together, so a retry, a restart or a second process adds
+none. A request is not evidence that a provider removed anything, and nothing in
+this package carries it out yet. The records are `GuestLeaseCleanupRequestRecord`
+in `@hobo/claims`; `test/claim-expiry.test.ts` runs the cases on a frozen clock.
 
 Local launch, receipt, and lifecycle event payloads have executable
 Protobuf/CUE contracts in `data-models/composition.*`. Credential material stays
