@@ -19,6 +19,7 @@ import {
 	SLOT_HORIZON,
 	SLOT_PROBE,
 	SLOT_SETTLED,
+	sqlStateOf,
 } from "../src/index.js";
 import { EVERY_TYPE_SCHEMA } from "./engine-support.js";
 
@@ -33,9 +34,16 @@ function unmapped(): Error {
 	);
 }
 
+function stillHeld(): Error {
+	return Object.assign(new Error("replication slot is active for PID 84"), {
+		code: "55006",
+	});
+}
+
 interface Script {
 	settled: boolean[];
 	probes: (Error | "ok")[];
+	dropsAfterCreate?: Error[];
 	subscription?: PostgresRow;
 	peek?: Error;
 	head?: string;
@@ -77,6 +85,10 @@ function scripted(script: Script): Scripted {
 		if (sql.includes("pg_create_logical_replication_slot")) {
 			created += 1;
 			return rows({ lsn: `0/${created}000` });
+		}
+		if (created > 0 && sql.includes("pg_drop_replication_slot")) {
+			const refusal = script.dropsAfterCreate?.shift();
+			if (refusal !== undefined) throw refusal;
 		}
 		if (sql === SLOT_HORIZON) return rows({ horizon: "741" });
 		if (sql === SLOT_SETTLED) {
@@ -228,6 +240,83 @@ describe("a replication slot is proven before its position is handed out", () =>
 			"probe",
 			"record",
 		]);
+	});
+
+	test("a poisoned slot its failed probe has not let go of yet is dropped once the server releases it", async () => {
+		const server = scripted({
+			settled: [],
+			probes: [unmapped()],
+			dropsAfterCreate: [stillHeld(), stillHeld()],
+		});
+		const position = await captureOf(server.engine).start({
+			scope: SCOPE,
+			subscription: "tail",
+		});
+		assert.equal(position, "0/2000");
+		assert.deepEqual(server.waits, [7, 7]);
+		assert.deepEqual(server.steps().slice(6, 11), [
+			"probe",
+			"drop-slot",
+			"drop-slot",
+			"drop-slot",
+			"create",
+		]);
+	});
+
+	test("a start that fails waits for the slot to be released before removing it, so none is left behind", async () => {
+		const failure = Object.assign(new Error("unexpected chunk number"), {
+			code: "XX000",
+		});
+		const server = scripted({
+			settled: [],
+			probes: [failure],
+			dropsAfterCreate: [stillHeld()],
+		});
+		await assert.rejects(
+			async () => {
+				await captureOf(server.engine).start({
+					scope: SCOPE,
+					subscription: "tail",
+				});
+			},
+			(cause) => cause === failure,
+		);
+		assert.deepEqual(server.steps().slice(-3), [
+			"drop-slot",
+			"drop-slot",
+			"drop-publication",
+		]);
+	});
+
+	test("a slot that is never released, or that fails to drop for another reason, is an error", async () => {
+		const other = Object.assign(new Error("permission denied"), {
+			code: "42501",
+		});
+		const endless = Array.from({ length: 200 }, stillHeld);
+		for (const { drops, code, polls } of [
+			{ drops: endless, code: "55006", polls: 78 },
+			{ drops: [other], code: "42501", polls: 0 },
+		]) {
+			const server = scripted({
+				settled: [],
+				probes: [unmapped()],
+				dropsAfterCreate: drops,
+			});
+			await assert.rejects(
+				async () => {
+					await captureOf(server.engine).start({
+						scope: SCOPE,
+						subscription: "tail",
+					});
+				},
+				(cause) => sqlStateOf(cause) === code,
+			);
+			assert.equal(server.waits.length, polls);
+			assert.equal(
+				server.steps().filter((step) => step === "create").length,
+				1,
+			);
+		}
 	});
 
 	test("any other failure of the probe is thrown as it came, once: nothing is retried", async () => {

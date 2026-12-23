@@ -51,7 +51,8 @@ infrastructure inside the adapter.
   `schemaTables`, and every host table that references one, so that a snapshot
   holds both ends of each reference. A snapshot is a full copy of those tables,
   including password hashes and session tokens. Drop it with
-  `dropSchemaSnapshot(result.snapshot)` once the migration has completed.
+  `dropSchemaSnapshot(result.snapshot)` once the run is `completed` or
+  `rolled-back`, and keep it while the run is `held` or `failed`.
 - `secrets.ts` — `wireBetterAuthSigningSecret`: camp `SecretsPort` resolution at
   bundle init; the caller supplies the selected camp's authority, and only an
   unfragmented `hobo-secret` locator for that authority is accepted. Other

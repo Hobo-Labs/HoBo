@@ -2,6 +2,7 @@ import { create, type JsonObject } from "@bufbuild/protobuf";
 import type { ActorLeaseHost, EventInput } from "@hobo/core";
 import { defineSaga } from "@hobo/data-events";
 import {
+	BuildSubject,
 	type CampStatusRecord,
 	DepartureAction,
 	FanoutState,
@@ -12,6 +13,8 @@ import {
 	PromotionState,
 	type ReasonRecord,
 	SelectorRecordSchema,
+	SetOrigin,
+	type SetRecord,
 } from "../_generated/cd_pb.js";
 import {
 	CD_DEFAULTS,
@@ -30,8 +33,10 @@ import type {
 	FanoutId,
 	Outcome,
 	PromotionId,
+	SetId,
 	WindowEvaluation,
 } from "../ports.js";
+import { promotionIdFor, rollbackIdFor } from "../promotion/ids.js";
 import { classify, eligibility } from "./classify.js";
 import { dataResourcesOf } from "./data.js";
 import {
@@ -132,6 +137,10 @@ function asCamp(id: string): CampId {
 
 function asBuild(id: string): BuildId {
 	return id as BuildId;
+}
+
+function asSet(id: string): SetId {
+	return id as SetId;
 }
 
 function asPromotion(id: string): PromotionId {
@@ -319,7 +328,7 @@ export function createFanoutController(
 		why: ReasonRecord,
 		ctx: CdContext,
 	): Promise<void> {
-		if (view.state !== FanoutState.RUNNING) return;
+		if (view.state === FanoutState.HALTED || isTerminal(view)) return;
 		const atMs = ctx.now();
 		await write(view, ctx, [
 			{
@@ -340,13 +349,135 @@ export function createFanoutController(
 			node: view.node,
 			reason: why.code,
 		});
-		if (view.plan.rollbackOnHalt)
-			await rollbackCamps(
-				view,
-				[...view.slots.values()].filter((slot) => slot.state === "failed"),
-				why.message,
+	}
+
+	async function rollbackFailed(
+		view: FanoutView,
+		why: string,
+		ctx: CdContext,
+	): Promise<void> {
+		if (!view.plan.rollbackOnHalt) return;
+		await rollbackCamps(
+			view,
+			[...view.slots.values()].filter((slot) =>
+				retriesRollback(slot, ctx.now()),
+			),
+			why,
+			ctx,
+		);
+	}
+
+	async function runs(view: FanoutView, campId: CampId) {
+		const current = await d.desired.current(campId);
+		const build = await d.build.get(asBuild(view.buildId));
+		if (build?.manifest?.subject === BuildSubject.RAIL) {
+			const binding = await d.campPolicy.binding(campId);
+			return { current, binding, live: binding?.buildId === view.buildId };
+		}
+		return {
+			current,
+			live:
+				current?.buildId === view.buildId &&
+				current.origin !== SetOrigin.TEARDOWN,
+		};
+	}
+
+	async function undoes(
+		view: FanoutView,
+		slot: Slot,
+		unrecorded: boolean,
+	): Promise<
+		| Readonly<{
+				expectedCurrentSetId: SetId;
+				toSetId?: SetId;
+				promotionId?: PromotionId;
+		  }>
+		| undefined
+	> {
+		const campId = asCamp(slot.campId);
+		const own =
+			slot.promotionId === ""
+				? promotionIdFor(d.tenant, campKey(view.fanoutId, campId))
+				: asPromotion(slot.promotionId);
+		const { live, current, binding } = await runs(view, campId);
+		const expectedCurrentSetId = asSet(current?.setId ?? "");
+		if (binding)
+			return live || (unrecorded && binding.promotionId === own)
+				? {
+						expectedCurrentSetId,
+						promotionId: asPromotion(binding.promotionId),
+					}
+				: undefined;
+		if (!current) return undefined;
+		if (!live)
+			return unrecorded && current.origin === SetOrigin.ROLLBACK
+				? { expectedCurrentSetId, toSetId: expectedCurrentSetId }
+				: undefined;
+		let target: SetRecord | undefined = current;
+		while (target?.buildId === view.buildId)
+			target =
+				target.predecessorSetId === ""
+					? undefined
+					: await d.desired.get(asSet(target.predecessorSetId));
+		return { expectedCurrentSetId, toSetId: asSet(target?.setId ?? "") };
+	}
+
+	async function rollbackSlot(
+		view: FanoutView,
+		slot: Slot,
+		why: string,
+		ctx: CdContext,
+	): Promise<Outcome<string>> {
+		const campId = asCamp(slot.campId);
+		const previous =
+			slot.rollback.id === ""
+				? undefined
+				: await d.promotions.get(asPromotion(slot.rollback.id));
+		let promotionId = previous?.promotionId ?? slot.promotionId;
+		const undo = await undoes(
+			view,
+			slot,
+			slot.rollback.id !== "" && previous === undefined,
+		);
+		if (undo) {
+			const idempotencyKey = `${campKey(view.fanoutId, campId)}:rollback:${slot.rollback.attempts + 1}`;
+			await transition(view, slot, "rollback-requested", ctx, {
+				promotionId: rollbackIdFor(d.tenant, idempotencyKey),
+			});
+			const result = await d.promotions.rollback(
+				{
+					campId,
+					reason: why,
+					idempotencyKey,
+					...undo,
+				},
 				ctx,
 			);
+			if (!result.ok) return result;
+			promotionId = result.value.promotionId;
+		}
+		const pending = (await d.promotions.list({ campId })).find(
+			(p) => p.buildId === view.buildId && !TERMINAL_PROMOTION.has(p.state),
+		);
+		if (pending)
+			return refuse(
+				reason(
+					FANOUT_REASON.rollbackIncomplete,
+					`promotion ${pending.promotionId} can still deploy the build to Camp ${campId}`,
+					"wait for that promotion to finish or deny its approval, then roll back again",
+					campId,
+				),
+			);
+		if ((await runs(view, campId)).live)
+			return refuse(
+				reason(
+					FANOUT_REASON.rollbackIncomplete,
+					`Camp ${campId} still runs the build`,
+					"undo what put it there with `hobo cd rollback`, then roll back the fan-out again",
+					campId,
+				),
+			);
+		return { ok: true, value: promotionId };
 	}
 
 	async function rollbackCamps(
@@ -354,28 +485,23 @@ export function createFanoutController(
 		slots: readonly Slot[],
 		why: string,
 		ctx: CdContext,
-	): Promise<string[]> {
+	): Promise<Readonly<{ done: string[]; incomplete: ReasonRecord[] }>> {
 		const done: string[] = [];
+		const incomplete: ReasonRecord[] = [];
+		let restored = 0;
 		for (const slot of slots) {
-			if (slot.rolledBack) {
-				done.push(slot.campId);
-				continue;
-			}
 			try {
-				const result = await d.promotions.rollback(
-					{
-						campId: asCamp(slot.campId),
-						reason: why,
-						idempotencyKey: `${campKey(view.fanoutId, slot.campId)}:rollback`,
-					},
-					ctx,
-				);
+				const result = await rollbackSlot(view, slot, why, ctx);
 				if (result.ok) {
-					await transition(view, slot, "rolled-back", ctx, {
-						promotionId: result.value.promotionId,
-					});
+					if (!slot.rolledBack && result.value !== "") {
+						await transition(view, slot, "rolled-back", ctx, {
+							promotionId: result.value,
+						});
+						restored += 1;
+					}
 					done.push(slot.campId);
 				} else {
+					incomplete.push(...result.reasons);
 					metric(FANOUT_METRIC.refused, ctx.now(), {
 						pipeline: view.pipeline,
 						node: view.node,
@@ -394,6 +520,14 @@ export function createFanoutController(
 				}
 			} catch (error) {
 				if (isConflict(error)) throw error;
+				incomplete.push(
+					reason(
+						FANOUT_REASON.rollbackIncomplete,
+						`the rollback of Camp ${slot.campId} failed before it reported a result`,
+						"restore the failing port, then roll back the fan-out again",
+						slot.campId,
+					),
+				);
 				metric(FANOUT_METRIC.stepError, ctx.now(), {
 					pipeline: view.pipeline,
 					node: view.node,
@@ -401,14 +535,26 @@ export function createFanoutController(
 				});
 			}
 		}
-		if (done.length > 0)
+		if (restored > 0)
 			metric(
 				FANOUT_METRIC.rolledBack,
 				ctx.now(),
 				{ pipeline: view.pipeline, node: view.node },
-				done.length,
+				restored,
 			);
-		return done;
+		return { done, incomplete };
+	}
+
+	function retriesRollback(slot: Slot, atMs: number): boolean {
+		const { attempts, atMs: requestedAtMs } = slot.rollback;
+		return (
+			slot.state === "failed" &&
+			!slot.rolledBack &&
+			(attempts === 0 ||
+				atMs >=
+					requestedAtMs +
+						CD_DEFAULTS.leaseTtlMs * 2 ** Math.min(attempts - 1, 7))
+		);
 	}
 
 	async function qualifiedAt(
@@ -478,7 +624,7 @@ export function createFanoutController(
 			if (slot.state !== "in-flight") continue;
 			try {
 				if (slot.promotionId === "") {
-					await request(view, slot, ctx);
+					if (view.state !== FanoutState.HALTED) await request(view, slot, ctx);
 					continue;
 				}
 				const promotion = await d.promotions.get(asPromotion(slot.promotionId));
@@ -742,15 +888,8 @@ export function createFanoutController(
 						),
 					);
 				await classifyInFlight(view, ctx);
-				if (view.state === FanoutState.HALTED && view.plan.rollbackOnHalt)
-					await rollbackCamps(
-						view,
-						[...view.slots.values()].filter(
-							(slot) => slot.state === "failed" && !slot.rolledBack,
-						),
-						"fan-out halted",
-						ctx,
-					);
+				if (view.state === FanoutState.HALTED)
+					await rollbackFailed(view, "fan-out halted", ctx);
 				const plan = schedule(view.plan, view.slots, {
 					halted: false,
 					catchUp: false,
@@ -826,6 +965,7 @@ export function createFanoutController(
 			compensate: async (_event, _sagaCtx, cause) => {
 				if (cause instanceof FanoutHalt) {
 					await halt(view, cause.reason, ctx);
+					await rollbackFailed(view, cause.reason.message, ctx);
 					return;
 				}
 				throw cause;
@@ -1151,6 +1291,7 @@ export function createFanoutController(
 					),
 					ctx,
 				);
+				await rollbackFailed(view, why, ctx);
 				return { ok: true, value: statusOf(view) };
 			});
 		},
@@ -1190,12 +1331,28 @@ export function createFanoutController(
 			return command(fanoutId, "fanout.rollback", ctx, async (view) => {
 				if (isTerminal(view))
 					return wrongState(view, "a terminal fan-out cannot be rolled back");
+				await halt(
+					view,
+					reason(
+						FANOUT_REASON.rollbackIncomplete,
+						`the rollback has not finished: ${why}`,
+						"run the rollback again until it ends",
+						principalName(ctx.principal),
+					),
+					ctx,
+				);
 				const touched = [...view.slots.values()].filter(
 					(s) =>
 						s.state !== "pending" &&
 						!(s.state === "deferred" && s.promotionId === ""),
 				);
-				const done = await rollbackCamps(view, touched, why, ctx);
+				const { done, incomplete } = await rollbackCamps(
+					view,
+					touched,
+					why,
+					ctx,
+				);
+				if (incomplete.length > 0) return { ok: false, reasons: incomplete };
 				const atMs = ctx.now();
 				const reasons = [
 					reason(

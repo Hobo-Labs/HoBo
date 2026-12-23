@@ -173,12 +173,6 @@ describe("createPulumiAutomationApiEngine", () => {
 		expect(calls).toContain("destroy");
 	});
 
-	// The live lane: real @pulumi/pulumi Automation API + real engine binary.
-	// Runs the shared IaC-backend conformance smoke only where `pulumi` exists
-	// (CI installs it on the deploy-hello-bindle-pulumi lane; dev machines may
-	// not have it). Cloud credentials are NOT required: conformance would need
-	// a live provider, so this lane asserts the typed unsupported-resource gate
-	// instead when only the binary (no creds) is present.
 	it.runIf(pulumiBinaryAvailable())(
 		"creates a real LocalWorkspace when the pulumi engine is present",
 		async () => {
@@ -205,9 +199,4 @@ describe("createPulumiAutomationApiEngine", () => {
 	);
 });
 
-// Conformance parity note: runIacBackendConformance is exercised against the
-// in-memory engine in iac-pulumi-automation-adapter.test.ts; the Automation
-// API engine passes the identical suite on hosts with a pulumi engine + a
-// live provider credential (cred-gated CI lane). Keeping the import here
-// pins the shared-suite contract at compile time.
 void runIacBackendConformance;

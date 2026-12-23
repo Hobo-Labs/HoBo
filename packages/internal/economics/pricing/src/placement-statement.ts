@@ -10,6 +10,7 @@ import {
 	type Decimal,
 	decimalFromBigInt,
 	formatDecimal,
+	minDecimal,
 	multiplyDecimal,
 	type PlacementComparison,
 	parseDecimal,
@@ -17,6 +18,7 @@ import {
 	roundDecimalToMultiple,
 	subtractDecimal,
 } from "@hobo/economics-calculator";
+import type { ApprovedQuote } from "./_generated/cue/billing_record/types.js";
 import { parsePlacementUsage } from "./_generated/cue/placement_usage/parse.js";
 import type { ResourceUsage } from "./_generated/cue/placement_usage/types.js";
 
@@ -177,11 +179,11 @@ function costs(
 ) {
 	const { daily } = totals;
 	const recurring = multiplyDecimal(sum(Object.values(daily)), MONTH);
-	const beforeCredit = round(
-		addDecimal(recurring, sum([totals.transfer, totals.overlap])),
-	);
+	const once = sum([totals.transfer, totals.overlap]);
+	const beforeCredit = round(addDecimal(recurring, once));
 	return {
 		beforeCredit,
+		moveCost: round(once),
 		credit: credit
 			? {
 					applied: formatDecimal(
@@ -214,6 +216,66 @@ function refusal(result: Comparison) {
 	return serving.some(({ status }) => status === "estimated")
 		? []
 		: ["no-compatible-hosting"];
+}
+
+export function placementQuote(
+	book: PlacementCostBook,
+	inventory: PlacementInventory,
+	optionId: string,
+): ApprovedQuote {
+	const statement = placementStatement(book, inventory);
+	const priced =
+		"options" in statement
+			? statement.options.find(({ id }) => id === optionId)
+			: undefined;
+	const usage = parsePlacementUsage({ usage: book.usage }).usage ?? [];
+	const option = comparePlacementCosts(
+		comparison(book.quotes, usage, inventory),
+	).options.find(({ id }) => id === optionId);
+	if (priced?.status !== "estimated" || option?.status !== "estimated")
+		throw new RangeError(`${optionId} has no complete estimate to approve`);
+	const instant = (day: number) =>
+		new Date(day * 86_400_000).toISOString().replace(".000Z", "Z");
+	const monthly = (resource: string, daily: string) => {
+		const amount = formatDecimal(multiplyDecimal(decimal(daily), MONTH));
+		const kept = resource === "disk" || resource === "backups";
+		return { resource, amount, stoppedAmount: kept ? amount : "0" };
+	};
+	const { hosting, ...others } = option.totals.daily;
+	const moving = formatDecimal(
+		sum([option.totals.transfer, option.totals.overlap]),
+	);
+	return {
+		currency: book.quotes.currency,
+		minorDigits: book.quotes.minorDigits,
+		window: {
+			start: instant(inventory.startDay),
+			end: instant(inventory.startDay + 30),
+		},
+		resources: [
+			monthly("hosting", hosting),
+			...[
+				...Object.entries(others).map(([name, daily]) => monthly(name, daily)),
+				{ resource: "move", amount: moving, stoppedAmount: "0", once: true },
+			].filter(({ amount }) => amount !== "0"),
+		],
+		...(priced.credit && {
+			credit: {
+				id: optionId,
+				granted: priced.credit.granted,
+				applied: formatDecimal(
+					minDecimal(
+						decimal(priced.credit.applied),
+						decimal(priced.credit.granted),
+					),
+				),
+				expires: instant(priced.credit.expiresDay),
+				...(priced.credit.startsDay !== null && {
+					starts: instant(priced.credit.startsDay),
+				}),
+			},
+		}),
+	};
 }
 
 export function placementStatement(
@@ -340,13 +402,17 @@ export type PlacementSection = {
 	readonly lines: readonly PlacementLine[];
 };
 
-function money(currency: string, minorDigits: number, value: string) {
+export function placementMoney(
+	currency: string,
+	minorDigits: number,
+	value: string,
+) {
 	const [whole = "0", fraction = ""] = value.split(".");
 	const digits = fraction.padEnd(minorDigits, "0");
 	return `${currency} ${whole}${digits ? `.${digits}` : ""}`;
 }
 
-function creditLine(
+export function placementCreditLine(
 	{ applied, granted, startsDay, expiresDay }: Credit,
 	startDay: number,
 	cash: (value: string) => string,
@@ -372,7 +438,10 @@ type Credit = NonNullable<
 	Extract<Compared["options"][number], { status: "estimated" }>["credit"]
 >;
 
-function modelLine({ model, minorDigits }: Compared): PlacementLine {
+export function placementModelLine({
+	model,
+	minorDigits,
+}: Compared): PlacementLine {
 	const label = "AI model, billed separately";
 	if (!model) return { label, value: "Unknown. No model is declared." };
 	if (model.kind === "local")
@@ -384,7 +453,7 @@ function modelLine({ model, minorDigits }: Compared): PlacementLine {
 	if (!("dailyEstimate" in model)) return { label, value: "Unknown." };
 	return {
 		label,
-		value: `${money(model.currency, minorDigits, model.dailyEstimate)} a day, from ${model.source} dated ${placementDate(model.quotedDay)}`,
+		value: `${placementMoney(model.currency, minorDigits, model.dailyEstimate)} a day, from ${model.source} dated ${placementDate(model.quotedDay)}`,
 	};
 }
 
@@ -405,7 +474,7 @@ export function placementSections(
 	};
 	if (!("options" in statement)) return [summary];
 	const cash = (value: string) =>
-		money(statement.currency, statement.minorDigits, value);
+		placementMoney(statement.currency, statement.minorDigits, value);
 	const options = statement.options.map((option): PlacementSection => {
 		const title = heading(option, statement.selectedId);
 		const source = {
@@ -433,7 +502,7 @@ export function placementSections(
 				{
 					label: "Credit",
 					value: option.credit
-						? creditLine(option.credit, statement.startDay, cash)
+						? placementCreditLine(option.credit, statement.startDay, cash)
 						: "None",
 				},
 				{ label: "First month after credit", value: cash(option.total) },
@@ -469,7 +538,7 @@ export function placementSections(
 				...(statement.limit === null
 					? []
 					: [{ label: "First-month limit", value: cash(statement.limit) }]),
-				modelLine(statement),
+				placementModelLine(statement),
 			],
 		},
 		...options,

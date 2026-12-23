@@ -173,6 +173,12 @@ acknowledge an unrecorded delivery; GitHub delivery repair and monitoring must b
 operational, and operators should review these ceilings against expected load.
 These controls do not replace signature validation or GitHub-side access control.
 
+`claimWebhook` takes turns between installations that have due deliveries and
+returns each installation's deliveries in the order they were accepted. A large
+job matrix in one installation therefore cannot hold back another
+installation's deliveries. The turn is kept in memory. The first claim after a
+restart returns the oldest due delivery and the rotation continues from there.
+
 A verified in-progress assignment records the exact repository, job and attempt
 against its runner lease. It suppresses stale queued demand and cancels only an
 unlaunched duplicate reservation. Launched or ambiguous hosts retain their
@@ -890,6 +896,30 @@ are described in [RELAY-JOB.md](RELAY-JOB.md). In-memory fakes of
 every port and their conformance functions are exported as
 `@hobo/ci-core/runner-order/testing`.
 
+## Stranded runs
+
+`@hobo/ci-core/stranded-sweep` finds workflow runs whose jobs wait on a runner
+pool that is not picking them up, cancels them and re-runs them, so the route job
+chooses a runner again. `sweepStrandedRuns` takes a GitHub client
+(`actionsClient`), the labels a repository routes to (`sweptLabels`, read from its
+`.hobo/ci.json`) and a clock, so any host can run it. The scheduled GitHub Actions
+sweep, `scripts/ci/reroute-stranded.mts`, is one. The module imports nothing,
+because that script runs from a sparse checkout with no packages installed.
+
+Two sweeps may run at the same time. Each reads a run again before it cancels it
+and after GitHub refuses a re-run, and leaves a run whose attempt has moved on.
+All cancelled runs settle together, within four minutes for one sweep. With
+`deadlineMs` a sweep starts no cancel it has no time to settle and stops waiting
+at the deadline.
+
+A run that a sweep cancelled but could not re-run, because GitHub refused the
+re-run, the cancel settled late or the sweep stopped, is taken up by the next one.
+It reads the runs that ended as cancelled since `interruptedSinceMs` and re-runs a
+run only when a job waited five minutes for a swept label, or a self-hosted runner
+took a GitHub-hosted job, and GitHub's annotation on a cancelled job names one of
+the `cancelledBy` logins, the accounts sweeps cancel as. A run a person or another
+app cancelled stays cancelled. Reading the annotation needs `checks: read`; cancelling and re-running need `actions: write`.
+
 ## Route journal and activity
 
 The route journal keeps every relay job a node was asked and every answer it
@@ -1117,3 +1147,5 @@ leases through the SQLite store.
 ## Shared test fixtures
 
 The routing test and the budget-routing consumer contract import `foldBudgetSignals` from `@hobo/economics-broker`, a declared dependency, so turbo builds it first and impact selection sees the edge.
+
+The workspace backend test waits for a file its command creates on start before it closes the session.

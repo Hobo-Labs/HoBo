@@ -143,6 +143,31 @@ describe("createPrismaClient idempotency", () => {
 		expect(runner.runs).toHaveLength(1);
 	});
 
+	it("creates again once the ambiguous attempt is resolved as failed", async () => {
+		const runner = createStubRunner([
+			{ throws: new Error("spawn timed out") },
+			stdout(fixture("create.success.json")),
+		]);
+		const client = createPrismaClient({
+			runner,
+			store: createInMemoryIdempotencyStore(),
+			clock: fixedClock(FIXTURE_NOW_MS),
+		});
+
+		await expect(client.create({ idempotencyKey: KEY })).rejects.toMatchObject({
+			code: "PROVIDER_OPERATION_AMBIGUOUS",
+		});
+		await client.markFailed(KEY);
+		expect(await client.observe(KEY)).toEqual({
+			kind: "failed",
+			attemptedAtMs: FIXTURE_NOW_MS,
+		});
+
+		const outcome = await client.create({ idempotencyKey: KEY });
+		expect(outcome.kind).toBe("created");
+		expect(runner.runs).toHaveLength(2);
+	});
+
 	it("releases the key when the CLI reports a definite failure", async () => {
 		const runner = createStubRunner([
 			{ code: 1, stdout: fixture("create.rate-limited.json"), stderr: "" },

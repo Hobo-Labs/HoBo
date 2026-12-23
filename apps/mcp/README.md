@@ -69,6 +69,33 @@ contract. `test/cd-release-capabilities.test.ts` replays
 `contracts/pacts/mcp-cd-review.pact.json` against the MCP server with
 an injected parser and action transport.
 
+## Read a promotion graph
+
+Call the `cd` tool with `args: ["pipeline", "graph", "<pipeline>"]` to read
+how builds move through one pipeline. An optional trailing `--json` is
+accepted. The result lists each node with its sources, upstream nodes,
+available builds, automatic promotion holds and Camps with their current
+build and Set. A node targeted by a Placement also lists the Camps the
+latest decision selected and the Camps that qualified.
+
+The caller needs the `cd` tool grant and
+`cdPipelineGraphCapability(pipeline)`. That grant covers every Camp in the
+named pipeline, and an app and Camp grant does not include it. Grant
+`CD_ALL_PIPELINE_GRAPHS` only to an operator who may read every pipeline.
+The read refuses `camp`, `cwd` and other arguments, and no other `pipeline`
+subcommand is available.
+
+Supply the data with
+`createHoboMcpServer({cli, cdPipelineGraph})`. The reader receives the
+verified tenant, principal and pipeline and must return a graph only from
+that tenant's journal. The server parses the result with the parser
+generated from `data-models/pipeline_graph.cue` and refuses undeclared
+fields and any hold or build of another pipeline or node. An unknown pipeline
+returns `NOT_FOUND`. A graph over 1 MiB returns `RESULT_TOO_LARGE`; read it
+with `hobo cd pipeline graph`. A server without a reader denies the call.
+`test/cd-pipeline-graph.test.ts` replays the graph interactions of the same
+pact.
+
 ## Scoped monitoring
 
 Observation tools such as `monitoring-health` answer with an
@@ -123,6 +150,9 @@ as `observationBudget` to every `createHoboMcpServer` call, including after
 grant rotation. Use the same clock for all participating servers. This shares
 only the in-process limits. Cursors and audit windows stay private to each
 server. Use a gateway limit for deployments with multiple processes.
+
+`pnpm --filter @hobo/mcp bench:gateway-load` replays seeded load against these
+limits. See [size agent capacity](../../docs/ci/agent-capacity.md#mcp-gateway-runs).
 
 Disable a profile by revoking its session or version. A revoked grant cannot
 release an in-flight result. Do not fall back to the local operator.
@@ -308,7 +338,10 @@ when `pnpm-lock.yaml` no longer matches `node_modules`, then builds what
 `@hobo/cli` imports (`src/source-workspace.ts`). The install reuses the pnpm
 store recorded in `node_modules/.modules.yaml` through `--store-dir`. A host
 environment that names another store, or none, would otherwise make pnpm
-recreate all of `node_modules` from that store.
+recreate all of `node_modules` from that store. The server
+answers the MCP handshake before either step, so a cold install or build does
+not reach the host's startup limit. `test/launch.test.ts` holds that order and
+that a server which cannot start exits 1 and logs why.
 
 ## Scripts
 
@@ -409,6 +442,12 @@ Form-mode elicitation is never used (the MCP spec forbids it for secrets).
   is not a loopback name on the page's port gets 421, and a foreign `Origin`
   gets 403. Enforced by `test/secret-capture.test.ts` → `"refuses a rebound
   Host, a foreign Origin and a wrong token"`.
+- **Bounded submissions.** The loopback page reads at most 64 KiB and passes on
+  only a JSON object with a token and a sealed value. A failure is answered
+  without its reason. Enforced by `test/secret-capture-loopback.test.ts`.
+- **Exact sealed values.** A sealed value is opened only when every part has
+  its exact form and its capture's key still exists. Enforced by
+  `test/secret-capture.test.ts`.
 - **Empty MCP connect/resource domains.** The MCP App resource declares empty
   CSP `connectDomains` and `resourceDomains`. Enforced by
   `test/secret-capture.test.ts` → `"declares empty CSP connectDomains and

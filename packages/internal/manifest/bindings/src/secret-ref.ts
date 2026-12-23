@@ -172,7 +172,8 @@ export function parseSecretRef(
 	}
 
 	const segments = remainder.split("/").filter((segment) => segment.length > 0);
-	if (segments.length < 2) {
+	const [authority, ...path] = segments;
+	if (authority === undefined || path.length === 0) {
 		throw new SecretRefError(
 			"SECRET_REFERENCE_INVALID",
 			"secret reference needs an authority and at least one path segment",
@@ -193,14 +194,6 @@ export function parseSecretRef(
 		}
 	}
 
-	const authority = segments[0];
-	if (authority === undefined) {
-		throw new SecretRefError(
-			"SECRET_REFERENCE_INVALID",
-			"secret reference needs an authority and at least one path segment",
-		);
-	}
-	const path = segments.slice(1);
 	// SAFETY: every segment was validated as an unreserved URI component above.
 	const canonical = `${scheme}://${authority}/${path.join("/")}${
 		field !== undefined ? `#${field}` : ""

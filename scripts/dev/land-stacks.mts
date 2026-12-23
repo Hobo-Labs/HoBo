@@ -28,7 +28,7 @@ export type Gh = Readonly<{
 	mergeMethod(): MergeMethod;
 	allowsMergeCommits?(): boolean;
 	mergeLayer?(layer: Pull, parent: Pull): LandResult;
-	baseDrift(planned: Plan): string[];
+	requireComparableHistory(planned: Plan): void;
 	passingRun(layer: Pull): boolean;
 	branchTip(branch: string): string;
 	landStack(top: Pull, method?: MergeMethod): LandResult;
@@ -232,8 +232,7 @@ function refusals(
 				`#${last.number}: refused: GitHub has not caught up with the branch. Run again once it shows the push`,
 				...stale.map((line) => `  ${line}`),
 			];
-		const drift = fold ? [] : gh.baseDrift(planned);
-		if (drift.length > 0) return drift;
+		if (!fold) gh.requireComparableHistory(planned);
 		return [planned.bottom, ...planned.ready].flatMap((layer) =>
 			fold?.testedTrees.has(layer.head) || gh.passingRun(layer)
 				? []
@@ -501,17 +500,10 @@ export function github(
 				.map((pull) => ({ number: pull.number, files: files(pull.number) }));
 			return duplicateFixRefusals(top(planned).number, changed, issues, others);
 		},
-		baseDrift(planned) {
+		requireComparableHistory(planned) {
 			const base = tip("main");
-			return [planned.bottom, ...planned.ready].flatMap((layer) => {
-				const reasons = staleBase(history, base, layer.head);
-				return reasons.length > 0
-					? [
-							`#${layer.number}: refused: refresh ${layer.branch} from main and let required checks pass again`,
-							...reasons.map((line) => `  ${line}`),
-						]
-					: [];
-			});
+			for (const layer of [planned.bottom, ...planned.ready])
+				staleBase(history, base, layer.head);
 		},
 		passingRun(layer) {
 			if (!/^[0-9a-f]{40}$/u.test(layer.head)) return false;
