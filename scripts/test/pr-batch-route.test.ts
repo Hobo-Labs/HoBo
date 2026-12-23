@@ -850,8 +850,8 @@ describe("PR batch routing", () => {
 			}),
 		);
 		assert.deepEqual(
-			[decision.tier, decision.runner, decision.slip?.kind],
-			["agent37", "hobo-agent37", "unasked"],
+			[decision.tier, decision.runner, decision.why],
+			["agent37", "hobo-agent37", "batch"],
 		);
 		assert.match(
 			decision.reason,
@@ -1144,11 +1144,7 @@ describe("PR batch routing", () => {
 					throw new Error("unexpected claim");
 				},
 			});
-			assert.equal(decision.slip?.kind, "unasked");
-			assert.equal(
-				decision.slip?.kind === "unasked" && decision.slip.why,
-				"pinned",
-			);
+			assert.equal(decision.why, "pinned");
 		}
 	});
 

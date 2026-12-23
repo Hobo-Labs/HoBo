@@ -491,7 +491,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 	{
 		id: "O32",
 		outcome:
-			"The route job reads the routing slip and the release workflow attests the new images",
+			"The route job decides from committed policy and queue evidence, and the release workflow attests the new images",
 		checks: [
 			vitest(
 				"scripts/test/route-runner.test.ts",
@@ -500,7 +500,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 			"pnpm run actions:lint",
 		],
 		threshold:
-			"Reasons derived from the slip's fleetVerdict decide the route, BUSY routes fleet-busy, NO_MEMBER and NO_CAPACITY refuse the backend, no slip changes nothing; the release workflow builds, attests and adds a bill of materials for each image",
+			"Pins and batch capacity decide the route, and automatic routing uses GitHub-hosted without reading a ref; the release workflow builds, attests and adds a bill of materials for each image",
 		fallbackThreshold:
 			"The job presents the repository-secret account credential instead of the OIDC token; the same routing threshold",
 		assumptions: ["A14"],

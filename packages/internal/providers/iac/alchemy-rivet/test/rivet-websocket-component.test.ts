@@ -5,7 +5,7 @@ import type { WebSocket } from "@alchemy.run/rivet";
 import { createWebSocketComponentCallbacks } from "@hobo/runtime-core/websocket-component-callbacks";
 import { createWebSocketWitHost } from "@hobo/runtime-core/websocket-wit-host";
 import * as Effect from "effect/Effect";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import {
 	bindRivetWebSocketCallbacks,
 	bindRivetWebSocketComponent,
@@ -16,6 +16,10 @@ const rivetRoot = dirname(require.resolve("@alchemy.run/rivet/package.json"));
 const { PendingWebSocket } = await import(
 	pathToFileURL(join(rivetRoot, "lib/internal/Sockets.js")).href
 );
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 function socket(): WebSocket {
 	return {
@@ -523,6 +527,11 @@ it("waits for the closed peer's active callback before delivering its local clos
 });
 
 it("releases a timed-out close when the native effect later completes", async () => {
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+	let markClosing = () => {};
+	const closing = new Promise<void>((resolve) => {
+		markClosing = resolve;
+	});
 	const host = createWebSocketWitHost({
 		scope: "instance",
 		limits: {
@@ -542,15 +551,23 @@ it("releases a timed-out close when the native effect later completes", async ()
 	const closed = new Promise<void>((resolve) => {
 		delivered = resolve;
 	});
-	const native = { ...socket(), close: () => Effect.promise(() => pending) };
+	const native = {
+		...socket(),
+		close: () =>
+			Effect.promise(() => {
+				markClosing();
+				return pending;
+			}),
+	};
 	const component = bindRivetWebSocketComponent(
 		host,
 		{
 			onOpen: async () => ({ tag: "handled" }),
 			onMessage: async (peer) => {
-				expect(await host.wit.close(peer, 1000, "late")).toEqual({
-					tag: "unknown",
-				});
+				const outcome = host.wit.close(peer, 1000, "late");
+				await closing;
+				await vi.advanceTimersByTimeAsync(5);
+				expect(await outcome).toEqual({ tag: "unknown" });
 				return { tag: "handled" };
 			},
 			onClose: async () => {
