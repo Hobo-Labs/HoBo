@@ -138,11 +138,6 @@ operating system would conflict. It opens no port and does not install the
    hobo --help
    ```
 
-   The installed `hobo up` and `hobo down` need a HoBo sign-in, even for local
-   containers. They use either a configured relay that this computer can reach,
-   or an OIDC issuer you configured and signed in to with `hobo login`. See
-   [Choose a sign-in provider](../../apps/cli/README.md#choose-a-sign-in-provider).
-
    Review the [local services](local.compose.json) and
    [preparation script](prepare.mts). The restricted runtime proxy needs
    the host Docker socket. Docker administrators can access this installation,
@@ -186,10 +181,11 @@ operating system would conflict. It opens no port and does not install the
    creates the owner entries on first deployment and waits for readiness.
    Recheck the files and repeat preparation if the approved assets change.
 
-   `hobo up` and `hobo down` ask you to [sign in to HoBo](../../apps/cli/README.md#choose-a-sign-in-provider)
-   and need internet access for it, even though Nod runs locally. Without a
-   saved profile, approve the GitHub code each time. `hobo doctor` needs no
-   sign-in.
+   `hobo up` and `hobo down` need no HoBo account for this Nod, because
+   preparation recorded your approval on this computer. They still open your
+   owner store for Nod's credentials. If you configured a broker, Camp, cloud
+   target or OIDC issuer, they ask you to sign in to HoBo first. See
+   [Local containers without a hosted sign-in](../../apps/cli/README.md#local-containers-without-a-hosted-sign-in).
 
 4. Open [Nod on this computer](http://127.0.0.1:4312/). Copy the value of
    the printed sign-in entry from your owner store into Nod’s access form.
