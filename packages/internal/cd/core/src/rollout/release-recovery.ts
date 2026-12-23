@@ -328,7 +328,7 @@ export async function recoverRelease(
 			authorize: authorized,
 			holds: (l) => d.holds(l, step, ctx),
 		});
-		const out = await operations.perform(
+		const out = await operations.resume(
 			{ ...request, idempotencyKey: operationId },
 			lease,
 			{

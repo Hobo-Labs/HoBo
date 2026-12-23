@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isJsonObject } from "../../src/builds/json.js";
 import { evaluateReleaseCompatibility } from "../../src/promotion/release-compatibility.js";
 import { planIdentity } from "../../src/promotion/release-plan.js";
+import type { OperationProvider } from "../../src/reconcile/release-operations.js";
 import {
 	type ReleaseStepPolicy,
 	releaseRolloutStream,
@@ -212,6 +213,30 @@ describe("recovery from an observed release breach", () => {
 			},
 			{ type: "release.RecoveryObserved", data: { status: "HEALTH_BREACH" } },
 		]);
+	});
+	it("sends a recovery again only after its provider proves that nothing was sent", async () => {
+		const { run, state, deps } = await incident();
+		const provider = deps.provider;
+		let proven = false;
+		Object.assign(deps, {
+			provider: (...args: Parameters<typeof provider>) => ({
+				...provider(...args),
+				observe: async () =>
+					proven
+						? { status: "absent", evidenceDigest: digestOf("never sent") }
+						: { status: "unknown" },
+				send: async (...sent: Parameters<OperationProvider["send"]>) => {
+					if (!proven) throw new Error("host stopped");
+					return provider(...args).send(...sent);
+				},
+			}),
+		});
+		expect(await run()).toMatchObject({ value: { state: "uncertain" } });
+		expect(await run()).toMatchObject({ value: { state: "uncertain" } });
+		expect(state.calls).toBe(0);
+		proven = true;
+		expect(await run()).toMatchObject({ value: { state: "recovered" } });
+		expect(state.calls).toBe(1);
 	});
 	it("halts without claiming installed clients reverted", async () => {
 		const { run, state } = await incident(true);
