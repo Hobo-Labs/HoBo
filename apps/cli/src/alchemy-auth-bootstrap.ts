@@ -64,8 +64,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import {
-	AuthStoreBusyError,
-	authStoreCopies,
+	AuthStoreMigrationError,
 	keepPrivate,
 	migrateBetterAuthStore,
 } from "./better-auth-store.js";
@@ -897,12 +896,15 @@ export async function runHoboAlchemySetup(
 	);
 	const middlewareLayer = createSignedAuthSessionMiddlewareLayer(signingSecret);
 
+	let keptStoreSnapshots: readonly string[] = [];
 	try {
-		await migrateBetterAuthStore(authDbPath);
+		keptStoreSnapshots = await migrateBetterAuthStore(authDbPath);
 		await verifyAuthStore({ authDbPath, configLayer });
 	} catch (error) {
 		const copies =
-			error instanceof AuthStoreBusyError ? [] : authStoreCopies(authDbPath);
+			error instanceof AuthStoreMigrationError
+				? error.copies
+				: keptStoreSnapshots;
 		throw new HoboAlchemyAuthError(
 			"HOBO_AUTH_STORE_NOT_READY",
 			`The Better Auth store at ${authDbPath} is not ready: ${error instanceof Error ? error.message : String(error)}`,
@@ -1196,7 +1198,7 @@ export async function runHoboAlchemySetup(
 		sessionCookieHeader: activeCookieHeader,
 		betterAuthUserId: betterAuthSession.userId,
 		reusableAcrossBoxes: allowCrossBoxReuse,
-		keptStoreSnapshots: authStoreCopies(authDbPath),
+		keptStoreSnapshots,
 	};
 }
 

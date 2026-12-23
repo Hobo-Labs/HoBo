@@ -1,5 +1,6 @@
 import {
 	chmodSync,
+	chownSync,
 	closeSync,
 	existsSync,
 	openSync,
@@ -27,7 +28,12 @@ import {
 	planBetterAuthSqliteMigration,
 	readBetterAuthSqliteSchema,
 } from "@hobo/packs-better-auth";
-import { executeDataMigration, MIGRATION_EVENTS } from "@hobo/trails";
+import {
+	type DataMigrationResult,
+	executeDataMigration,
+	MIGRATION_EVENTS,
+} from "@hobo/trails";
+import { isJsonString } from "./json.js";
 
 const AUTH_STORE = data("auth_db", { paradigm: "relational" });
 const SIGNING_SECRET_REF = "hobo-secret://owner/auth/signing-key";
@@ -67,6 +73,19 @@ function createPrivately(path: string): void {
 	closeSync(openSync(path, "a", 0o600));
 }
 
+function createLikeStore(file: string, store: string): void {
+	if (existsSync(file)) return;
+	createPrivately(file);
+	const { gid, mode } = statSync(store, { throwIfNoEntry: false }) ?? {};
+	if (gid === undefined || mode === undefined || (mode & 0o060) === 0) return;
+	try {
+		if (statSync(file).gid !== gid) chownSync(file, -1, gid);
+		chmodSync(file, 0o600 | (mode & 0o060));
+	} catch {
+		return;
+	}
+}
+
 export function keepPrivate(path: string): void {
 	createPrivately(path);
 	for (const file of [path, `${path}-wal`, `${path}-shm`]) {
@@ -77,7 +96,7 @@ export function keepPrivate(path: string): void {
 	}
 }
 
-export class AuthStoreBusyError extends Error {
+class AuthStoreBusyError extends Error {
 	constructor(path: string, options: ErrorOptions) {
 		super(
 			`another hobo login --setup is migrating ${path}; rerun when it finishes`,
@@ -86,12 +105,21 @@ export class AuthStoreBusyError extends Error {
 	}
 }
 
-async function holdingStoreLock(
+export class AuthStoreMigrationError extends Error {
+	constructor(
+		readonly copies: readonly string[],
+		cause: unknown,
+	) {
+		super(cause instanceof Error ? cause.message : String(cause), { cause });
+	}
+}
+
+async function holdingStoreLock<T>(
 	path: string,
-	migrate: () => Promise<void>,
-): Promise<void> {
+	migrate: () => Promise<T>,
+): Promise<T> {
 	const lockPath = `${path}.migrations-lock`;
-	createPrivately(lockPath);
+	createLikeStore(lockPath, path);
 	const lock = openSqlite(lockPath);
 	try {
 		try {
@@ -102,7 +130,7 @@ async function holdingStoreLock(
 				? new AuthStoreBusyError(path, { cause })
 				: new Error(`cannot lock ${lockPath}: ${reason}`, { cause });
 		}
-		await migrate();
+		return await migrate();
 	} finally {
 		lock.close();
 	}
@@ -130,14 +158,29 @@ export function authStoreCopies(storePath: string): readonly string[] {
 	}
 }
 
-export async function migrateBetterAuthStore(storePath: string): Promise<void> {
+export async function migrateBetterAuthStore(
+	storePath: string,
+): Promise<readonly string[]> {
 	const path = actualPath(storePath);
-	await holdingStoreLock(path, () => migrateLockedStore(path));
+	return holdingStoreLock(path, async () => {
+		try {
+			await migrateLockedStore(path);
+		} catch (error) {
+			throw new AuthStoreMigrationError(authStoreCopies(path), error);
+		}
+		return authStoreCopies(path);
+	});
+}
+
+function named(violations: DataMigrationResult["violations"]): string[] {
+	return violations.map((violation) =>
+		Object.values(violation).filter(isJsonString).join(" "),
+	);
 }
 
 async function migrateLockedStore(path: string): Promise<void> {
 	keepPrivate(path);
-	createPrivately(`${path}.migrations`);
+	createLikeStore(`${path}.migrations`, path);
 	const driver = createNodeSqliteDriver({ path: `${path}.migrations` });
 	try {
 		const journal = createEventStoreMigrationJournal(
@@ -199,6 +242,18 @@ async function migrateLockedStore(path: string): Promise<void> {
 				plan = next;
 				facts = nextFacts;
 			}
+			if (
+				plan.expand.length === 0 &&
+				(facts.length === 0 || recorded(facts, MIGRATION_EVENTS.CutOver))
+			) {
+				const violations = named(port.verify(plan.verify.afterBackfill));
+				if (violations.length > 0)
+					throw new Error(
+						`this store does not fit Better Auth, and setup did not change it: ${violations.join("; ")}`,
+					);
+				removeFinishedSnapshots(path, facts);
+				return;
+			}
 			const result = await executeDataMigration({
 				port: reportingPort,
 				plan,
@@ -211,7 +266,7 @@ async function migrateLockedStore(path: string): Promise<void> {
 			});
 			if (result.status !== "completed") {
 				throw new Error(
-					`Better Auth store migration ${result.status}: ${[...causes, ...result.blockedReasons].join("; ")}${result.snapshot ? `; the store before this run is kept at ${result.snapshot.ref}` : ""}`,
+					`Better Auth store migration ${result.status}: ${[...causes, ...result.blockedReasons, ...named(result.violations)].join("; ")}${result.snapshot ? `; the store before this run is kept at ${result.snapshot.ref}` : ""}`,
 				);
 			}
 			removeFinishedSnapshots(path, await journal.load(plan.migrationId));

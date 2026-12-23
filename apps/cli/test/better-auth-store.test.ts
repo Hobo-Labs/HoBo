@@ -219,8 +219,7 @@ describe("migrateBetterAuthStore", () => {
 		await expect(migrate()).rejects.toThrow(/is kept at/u);
 		await expect(migrate()).rejects.toThrow(/is kept at/u);
 		run(`DROP TABLE "session_userId_idx"`);
-		await migrate();
-		const kept = authStoreCopies(path);
+		const kept = await migrate();
 		expect(kept).toHaveLength(2);
 		expect(kept.every((file) => existsSync(file))).toBe(true);
 	});
@@ -264,6 +263,53 @@ describe("migrateBetterAuthStore", () => {
 		for (const file of [path, `${path}.migrations`]) {
 			expect(statSync(file).mode & 0o777).toBe(0o600);
 		}
+	});
+
+	it("gives the group of a shared store access to its lock and journal", async () => {
+		await migrate();
+		for (const file of [`${path}.migrations`, `${path}.migrations-lock`])
+			rmSync(file);
+		chmodSync(path, 0o664);
+		await migrate();
+		for (const file of [`${path}.migrations`, `${path}.migrations-lock`])
+			expect(statSync(file).mode & 0o777).toBe(0o660);
+	});
+
+	it("accepts a store that already fits while another connection reads it", async () => {
+		await migrate();
+		for (const file of [`${path}.migrations`, `${path}.migrations-lock`])
+			rmSync(file);
+		run("PRAGMA journal_mode = WAL");
+		const reader = openSqlite(path);
+		try {
+			reader.exec("BEGIN");
+			reader.prepare('SELECT count(*) FROM "user"').all();
+			const writer = openSqlite(path);
+			writer.exec('CREATE TABLE "mine" ("id" text)');
+			expect(await migrate()).toEqual([]);
+			writer.close();
+		} finally {
+			reader.close();
+		}
+		expect(journaled()).toEqual([]);
+	});
+
+	it.each([
+		["when nothing is missing", ""],
+		["after adding what is missing", 'DROP INDEX "session_userId_idx"'],
+	])("names a column whose type does not fit, %s", async (_, missing) => {
+		await migrate();
+		const [user] = run("SELECT sql FROM sqlite_master WHERE name = 'user'");
+		const changed = String(user?.sql).replace(
+			/"emailVerified" integer/iu,
+			'"emailVerified" BOOLEAN',
+		);
+		expect(changed).toContain("BOOLEAN");
+		run('DROP TABLE "user"');
+		run(changed);
+		if (missing) run(missing);
+		await expect(migrate()).rejects.toThrow(/user emailVerified/u);
+		expect(authStoreCopies(path)).toHaveLength(missing ? 1 : 0);
 	});
 
 	it("refuses a store it cannot expand in place and leaves it unchanged", async () => {

@@ -1834,7 +1834,8 @@ tool result.
   password hashes. A completed migration deletes its own snapshot. One from a
   stopped migration is kept, even after a later setup succeeds. Setup lists every
   copy that remains (`data.keptStoreSnapshots`), so delete each one once you no
-  longer need it. Setup also removes other users' access to an existing store
+  longer need it. A store that already fits is only checked, without a snapshot.
+  Setup also removes other users' access to an existing store
   you own; group access stays. The secondary store is treated the same way. Only
   one setup migrates a store at a time. Columns and indexes you added are left
   alone, but a store whose Better Auth columns
