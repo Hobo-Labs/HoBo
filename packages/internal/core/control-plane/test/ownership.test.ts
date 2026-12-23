@@ -12,7 +12,8 @@ import {
 	holdsDeployment,
 	readAccessibleDeployment,
 } from "../src/index.js";
-import { bindle, memoryStore, registry } from "./support/memory-gateway.js";
+import { bindle, registry } from "./support/memory-gateway.js";
+import { memoryStore } from "./support/memory-store.js";
 
 const user = (name: string): PrincipalRef => ({
 	kind: "user",
@@ -228,6 +229,22 @@ describe("deployment ownership", () => {
 			"already-owned",
 		);
 		await expect(h.admit("anonymous")).rejects.toThrow(refused);
+	});
+
+	it("lets an agent accept a deployment offered to it", async () => {
+		const h = harness();
+		await h.admit("alice");
+		expect(await h.claim("alice", "agent:ci")).toBe("claimed");
+		const accept = await claimDeployment(
+			h.store,
+			{ deploymentId, account: "agent:ci" },
+			{ tenant: TENANT, actor: { kind: "agent", id: "agent:ci" } },
+		);
+		expect(accept).toMatchObject({
+			status: "accepted",
+			newOwner: { kind: "agent", id: "agent:ci" },
+		});
+		await expect(h.admit("alice")).rejects.toThrow(refused);
 	});
 
 	it("drops an earlier claim from the view when an account deploys", () => {

@@ -38,7 +38,7 @@ export type DeploymentClaimResult =
 
 export type DeploymentClaimStatus = DeploymentClaimResult["status"];
 
-function mayClaim(
+export function mayClaimDeployment(
 	ownership: DeploymentOwnership,
 	actor: PrincipalRef,
 ): boolean {
@@ -46,8 +46,11 @@ function mayClaim(
 	if (pendingClaimBy === undefined)
 		return mayAccessDeployment(ownership, actor);
 	if (samePrincipal(ANONYMOUS_PRINCIPAL, actor)) return false;
-	return [owner, holder, pendingClaimBy].some((principal) =>
-		samePrincipal(principal, actor),
+	return (
+		(actor.kind !== "user" && owner?.id === actor.id) ||
+		[owner, holder, pendingClaimBy].some((principal) =>
+			samePrincipal(principal, actor),
+		)
 	);
 }
 
@@ -124,7 +127,7 @@ export async function claimDeployment(
 	if (
 		!authorize(actor).allowed ||
 		!(
-			mayClaim(ownership, actor) ||
+			mayClaimDeployment(ownership, actor) ||
 			(repeated && mayAccessDeployment(ownership, actor))
 		)
 	)
