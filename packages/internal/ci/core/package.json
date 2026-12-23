@@ -120,7 +120,6 @@
 		"@hobo/economics-dispatcher": "workspace:*",
 		"@hobo/economics-pricing": "workspace:*",
 		"@hobo/fleet-core": "workspace:*",
-		"@hobo/secrets-locators": "workspace:*",
 		"effect": "4.2.1",
 		"zod": "^4.1.13"
 	},
