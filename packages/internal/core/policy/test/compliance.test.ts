@@ -98,28 +98,79 @@ test("control-evidence pack parses fail closed", () => {
 	);
 });
 
-test("coverage: seed pack is fully covered by the real evidence set; planned controls never count", () => {
-	const evidence = [
-		"event-stream:policy.Decided",
-		"gate:gatekeeper.Decided",
-		"gate:capability-grants",
-		"event-stream:journal-append-only",
-		"retention:credential-audit-never-compact",
-		"gate:can-deploy",
-		"event-stream:gatekeeper.Decided",
-		"artifact:conformance-report",
-		"artifact:cyclonedx-sbom",
-		"artifact:crypto-shred-erasure",
-		"artifact:ocsf-export",
-	];
-	const report = evaluateControlCoverage(NIST_800_53_SEED_PACK, evidence);
-	assert.equal(report.total, 9);
-	// AU-6 is status:planned — evidence presence cannot satisfy it.
-	assert.equal(report.satisfied, 8);
+test.each([
+	["event-stream", "event-stream:data.Classified"],
+	["gate", "gate:gatekeeper.Decided"],
+	["gate", "artifact:ocsf-export"],
+	["artifact", "gate:can-deploy"],
+	["retention", "event-stream:policy.Decided"],
+	["gate", ""],
+	["gate", null],
+	["policy", "gate:can-deploy"],
+])("a pack citing kind %s with ref %s is rejected", (kind, ref) => {
+	assert.throws(
+		() =>
+			parseControlEvidencePack({
+				schema: CONTROL_EVIDENCE_PACK_SCHEMA,
+				framework: "X",
+				version: "1",
+				controls: [
+					{
+						controlId: "A",
+						title: "a",
+						status: "implemented",
+						evidence: [{ kind, ref }],
+					},
+				],
+			}),
+		/control A evidence (?:ref .* is not a registered|kind must be)/u,
+	);
+});
+
+test("coverage: a planned control never counts, whatever evidence is available", () => {
+	const report = evaluateControlCoverage(
+		parseControlEvidencePack({
+			schema: CONTROL_EVIDENCE_PACK_SCHEMA,
+			framework: "X",
+			version: "1",
+			controls: [
+				{
+					controlId: "A",
+					title: "a",
+					status: "planned",
+					evidence: [{ kind: "artifact", ref: "artifact:ocsf-export" }],
+				},
+			],
+		}),
+		["artifact:ocsf-export"],
+	);
+	assert.equal(report.satisfied, 0);
 	assert.deepEqual(report.missing, [
-		{ controlId: "AU-6", missingRefs: ["status:planned"] },
+		{ controlId: "A", missingRefs: ["status:planned"] },
 	]);
 });
+
+test.each([
+	["NIST SP 800-53", NIST_800_53_SEED_PACK, ["AU-6"]],
+	["SOC 2", SOC2_SEED_PACK, ["CC7.2"]],
+	["GDPR", GDPR_SEED_PACK, ["Art.33"]],
+])(
+	"%s seed: only the controls citing the OCSF export need it",
+	(_name, pack, exported) => {
+		const shipped = pack.controls.flatMap((control) =>
+			control.evidence.map((entry) => entry.ref),
+		);
+		assert.equal(evaluateControlCoverage(pack, shipped).coverage, 1);
+		const withoutExport = evaluateControlCoverage(
+			pack,
+			shipped.filter((ref) => ref !== "artifact:ocsf-export"),
+		);
+		assert.deepEqual(
+			withoutExport.missing.map((entry) => entry.controlId),
+			exported,
+		);
+	},
+);
 
 test("coverage: missing evidence is named per control", () => {
 	const report = evaluateControlCoverage(NIST_800_53_SEED_PACK, [
@@ -127,62 +178,8 @@ test("coverage: missing evidence is named per control", () => {
 	]);
 	const ac3 = report.missing.find((entry) => entry.controlId === "AC-3");
 	assert.ok(ac3);
-	assert.deepEqual(ac3.missingRefs, ["gate:gatekeeper.Decided"]);
+	assert.deepEqual(ac3.missingRefs, ["event-stream:gatekeeper.Decided"]);
 	assert.ok(report.coverage < 0.2);
-});
-
-test("SOC 2 seed pack: honest coverage against today's real evidence set", () => {
-	// Refs that exist in code today: policy/gatekeeper decisions, capability
-	// grants, connection.Revoked (@hobo/identity), append-only journal,
-	// can-deploy, migration.SnapshotTaken (@hobo/trails), retention,
-	// conformance report. NOT present: revocation audit artifact, OCSF
-	// export, data.Classified.
-	const evidence = [
-		"event-stream:policy.Decided",
-		"gate:gatekeeper.Decided",
-		"gate:capability-grants",
-		"event-stream:connection.Revoked",
-		"event-stream:journal-append-only",
-		"gate:can-deploy",
-		"event-stream:gatekeeper.Decided",
-		"event-stream:migration.SnapshotTaken",
-		"retention:credential-audit-never-compact",
-		"artifact:conformance-report",
-	];
-	const report = evaluateControlCoverage(SOC2_SEED_PACK, evidence);
-	assert.equal(report.framework, "SOC 2 Trust Services Criteria");
-	assert.equal(report.total, 8);
-	assert.equal(report.satisfied, 5);
-	assert.deepEqual(report.missing.map((entry) => entry.controlId).sort(), [
-		"C1.1",
-		"CC6.3",
-		"CC7.2",
-	]);
-	const cc63 = report.missing.find((entry) => entry.controlId === "CC6.3");
-	assert.deepEqual(cc63?.missingRefs, ["artifact:connection-revocation-audit"]);
-});
-
-test("GDPR seed pack: coverage names the by-design gap; breach notification stays planned", () => {
-	const evidence = [
-		"event-stream:policy.Decided",
-		"gate:capability-grants",
-		"artifact:crypto-shred-erasure",
-		"event-stream:journal-append-only",
-		"gate:can-deploy",
-		"retention:credential-audit-never-compact",
-		"gate:gatekeeper.Decided",
-		"artifact:residency-evidence",
-		"artifact:ocsf-export",
-	];
-	const report = evaluateControlCoverage(GDPR_SEED_PACK, evidence);
-	assert.equal(report.total, 7);
-	// Art.25 misses data.Classified; Art.33 is status:planned — evidence
-	// presence cannot satisfy it.
-	assert.equal(report.satisfied, 5);
-	const art25 = report.missing.find((entry) => entry.controlId === "Art.25");
-	assert.deepEqual(art25?.missingRefs, ["event-stream:data.Classified"]);
-	const art33 = report.missing.find((entry) => entry.controlId === "Art.33");
-	assert.deepEqual(art33?.missingRefs, ["status:planned"]);
 });
 
 test("seed packs parsed at module load are frozen and schema-pinned", () => {

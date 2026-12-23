@@ -19,6 +19,33 @@ named `__proto__` stays in the request and changes its `inputHash`.
 - `@hobo/policy` — policy IR parsers plus agent guardrail evaluation.
 - `@hobo/policy/guardrails` — agent guardrail surface only.
 
+## Control evidence packs
+
+`data-models/compliance.cue` holds the registry of evidence refs, closed for
+each kind. `ControlEvidenceRef` is typed from it, and `parseControlEvidencePack`
+rejects a ref that is not registered or is cited under another kind. Each fact
+has one ref: a gatekeeper decision is `event-stream:gatekeeper.Decided`, not a
+gate. To cite new evidence, register its ref after the stream, gate, artifact or
+retention rule ships, then run `pnpm run codegen`.
+
+A control is `implemented` when its cited evidence covers it, `partial` when the
+evidence ships but covers only part of it, and `planned` when none ships.
+`evaluateControlCoverage` counts `partial` controls as satisfied when their
+evidence is available and never counts `planned` ones.
+
+The NIST SP 800-53, SOC 2 and GDPR seed packs are starting vocabularies, not
+compliance claims: HoBo exports evidence for an external program and does not
+attest. These seed controls are `partial`:
+
+| Control | What ships | What the evidence does not cover |
+|---|---|---|
+| SA-11, CC4.1 | Conformance reports; SA-11 also cites the CycloneDX SBOM of released images | Evaluation of the tenant's own application |
+| SI-12, Art.17 | `hobo erase` records `subject.ErasureRequested` and projections redact the subject | Proof that keys were destroyed |
+| AU-6, CC7.2, Art.33 | OCSF export (`hobo attest` exports the credential audit) | Review, anomaly detection and breach notification |
+| CC6.3 | `connection.Revoked`, kept in the never-compacted credential audit | Removal triggered by a role change or termination |
+| C1.1, Art.25 | The residency policy, applied to declared classifications | Discovery and recording of classifications |
+| Art.44 | Residency denials in gatekeeper decisions | The jurisdictions an allowed transfer relied on |
+
 ## OSCAL export
 
 `emitOscalAssessmentEvidence` accepts a coverage report that lists one control
