@@ -51,6 +51,7 @@ import {
 	type SetResolver,
 	type TelemetrySink,
 	type TopologyReader,
+	type VerifyPort,
 } from "@hobo/cd-core";
 import { createCdBaselinePack } from "@hobo/cd-core/authz";
 import {
@@ -936,6 +937,7 @@ async function openComposedCdRuntime(
 	const fanoutCost = options.fanoutCost;
 	const adapters = defaultCdAdapters(host);
 	let yardResolver: SetResolver | undefined;
+	let verifySuites: VerifyPort = unconfiguredSuites();
 	const cd: ComposedContinuousDelivery = composeContinuousDelivery({
 		...(options.releaseContent
 			? { releaseContent: options.releaseContent }
@@ -969,8 +971,8 @@ async function openComposedCdRuntime(
 				return resolver;
 			},
 
-			suites: (scope) =>
-				createRunnerHostVerifySuite({
+			suites: (scope) => {
+				verifySuites = createRunnerHostVerifySuite({
 					desired: scope.desired,
 					inventory: scope.inventory,
 					otherwise: yardVerifySuite(
@@ -980,7 +982,9 @@ async function openComposedCdRuntime(
 							adapters.suites?.(scope) ??
 							unconfiguredSuites(),
 					),
-				}),
+				});
+				return verifySuites;
+			},
 			// Fan-out promotions read placed Camps from the recorded decision
 			// and the aggregate gate from these authorities (compose/wire.ts).
 			...(fanoutCost !== undefined
@@ -1056,6 +1060,7 @@ async function openComposedCdRuntime(
 					productionYard: {
 						enrollment,
 						resolver: yardResolver,
+						suites: verifySuites,
 						routes: declared.routes,
 					},
 				}),
