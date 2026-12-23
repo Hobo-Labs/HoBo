@@ -4,6 +4,9 @@
 	"private": true,
 	"license": "MIT",
 	"type": "module",
+	"exports": {
+		"./application": "./src/application.mts"
+	},
 	"scripts": {
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../vitest.config.ts --exclude \".hobo/local-deployment-work/**\"",

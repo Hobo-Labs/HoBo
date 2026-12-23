@@ -328,32 +328,23 @@ the installation is paused, starting or unavailable.
 
 ### Show Nod on the operations page
 
-`localNodObserver` in `src/application.mts` turns local evidence into the
-observation that the [operations page](../../packages/internal/ui/control-api/README.md#deployment-console)
-shows an owner. It reads the sign-in challenge, the health of the eight
-containers and, when you pass `dataPath`, the disk that holds the data. It never
-opens a conversation and never starts, stops or restarts a service.
+Run `hobo serve control` from `examples/nod` in your own terminal to see what
+is running, what failed and what to do next. Use the same HoBo home as
+`hobo up`, and open the sign-in link it prints. See the
+[CLI guide](../../apps/cli/README.md#show-a-local-deployment-to-its-owner) for
+pause, resume and retry.
 
-```ts
-import { localNodObserver, readContainers } from "./src/application.mts";
+The page reads `localObserver` from `src/application.mts`, the module this
+package exports as `./application`. It checks the sign-in challenge, the health
+of the eight containers and, when the host passes `dataPath`, the disk that
+holds the data. It never opens a conversation and never starts, stops or
+restarts a service.
 
-const observer = localNodObserver({
-  scope,
-  dataPath: "/var/lib/docker",
-  containers: (signal) => readContainers(composeProject, signal),
-});
-```
-
-Use the deployment's own `scope` and the Compose project that runs Nod.
-`readContainers` asks the same Docker socket as `hobo up`. An empty list means
-Nod is stopped, as after `hobo down`, unless its address still answers. The
-revision comes from the running server image. `dataPath` must be readable by
-this process. If it is not, the page shows the disk as unknown. Set
-`confirmedByOwner` only after the owner says they signed in and received a
-reply. Until then both stay unknown. A missing container list, disk, cost,
-update or backup result also stays unknown. The host that serves the page must
-authenticate the owner and supply the retry, pause and resume effects. This
-example does not include that host.
+An empty container list means Nod is stopped, as after `hobo down`, unless its
+address still answers. The revision comes from the running server image. If
+`dataPath` is unreadable, the page shows the disk as unknown. The model stays
+unknown until you confirm on the page that Nod replied. A missing container
+list, disk, cost, update or backup result also stays unknown.
 
 ## Prove a real conversation in the browser
 
