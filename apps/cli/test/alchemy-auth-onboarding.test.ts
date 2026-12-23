@@ -592,6 +592,24 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		expect(cached()).toBe(0);
 	}, 60_000);
 
+	it("confirms once a broken store the user named is deleted", async () => {
+		const box = await signIn("named-broken", () => ({}));
+		const named = join(box.shared, "named.sqlite");
+		writeFileSync(named, "not a database".repeat(100));
+		const first = await box.revoke({ "secondary-db": named });
+		expect(first.message).toContain(named);
+		rmSync(named);
+		const second = await box.revoke({ "secondary-db": named });
+		expect(second.data).toMatchObject({ revoked: true });
+	}, 60_000);
+
+	it("still signs out when it cannot keep a record", async () => {
+		const box = await signIn("no-record", () => ({}));
+		writeFileSync(join(box.home, "ended-auth-sessions"), "");
+		expect((await box.revoke()).data).toMatchObject({ revoked: true });
+		expect(box.sessions()).toBe(0);
+	}, 60_000);
+
 	it("clears a session that only the cache still holds", async () => {
 		const box = await signIn("cache-only", () => ({
 			storage: "secondary-sqlite",

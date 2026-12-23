@@ -479,8 +479,9 @@ function clearCachedSession(
 function clearSessionCaches(
 	caches: SessionCaches,
 	token: string,
+	foundBefore: boolean,
 ): Effect.Effect<
-	{ readonly cleared: boolean; readonly failed: readonly string[] },
+	{ readonly found: boolean; readonly failed: readonly string[] },
 	never,
 	RuntimeContext
 > {
@@ -490,15 +491,18 @@ function clearSessionCaches(
 				Effect.map((answer) => ({ path, answer })),
 			),
 		);
-		const missingChoice =
-			caches.chosenPath !== undefined && !existsSync(caches.chosenPath);
+		const chosenExists =
+			caches.chosenPath !== undefined && existsSync(caches.chosenPath);
+		const found =
+			foundBefore ||
+			chosenExists ||
+			answers.some(({ answer }) => answer === "cleared");
 		return {
-			cleared: answers.some(({ answer }) => answer === "cleared"),
+			found,
 			failed: answers
 				.filter(
 					({ path, answer }) =>
-						answer === "failed" ||
-						(missingChoice && path === caches.chosenPath),
+						answer === "failed" || (!found && path === caches.chosenPath),
 				)
 				.map(({ path }) => path),
 		};
@@ -682,25 +686,26 @@ function buildLiveDomainPorts(input: {
 										}),
 								});
 								const active = yield* lookUp;
+								const remember = (session: EndedAuthSession) =>
+									Effect.try(() =>
+										recordEndedAuthSession(input.hoboHome, session),
+									).pipe(Effect.ignore);
 								const finish = (
 									ended: EndedAuthSession,
 									outcome: RevocationOutcome,
 								) =>
 									Effect.gen(function* () {
-										const { cleared, failed } = yield* clearSessionCaches(
+										const { found, failed } = yield* clearSessionCaches(
 											input.caches,
 											token,
+											ended.cacheFound,
 										);
-										const cacheCleared = cleared || ended.cacheCleared;
-										recordEndedAuthSession(input.hoboHome, {
-											...ended,
-											cacheCleared,
-										});
+										yield* remember({ ...ended, cacheFound: found });
 										if (failed.length > 0)
 											return revocationUnknown(
 												`the auth store ended the session, but it may still be cached in ${failed.join(", ")}; make each file usable, or delete it and keep its directory`,
 											);
-										return input.caches.unrecorded && !cacheCleared
+										return input.caches.unrecorded && !found
 											? revocationUnknown(
 													"the auth store ended the session, but this profile does not say where its secondary store is; pass it with --secondary-db",
 												)
@@ -713,7 +718,7 @@ function buildLiveDomainPorts(input: {
 										input.authDbPath,
 									);
 									if (ended === undefined) {
-										yield* clearSessionCaches(input.caches, token);
+										yield* clearSessionCaches(input.caches, token, false);
 										return revocationUnknown(
 											"Better Auth names no active session for the held session cookie",
 										);
@@ -722,10 +727,17 @@ function buildLiveDomainPorts(input: {
 										ended,
 										alreadyGone(
 											providerIssuedId(ended.issuerSessionId),
-											"an earlier sign-out answered 200 and the auth store no longer has the session",
+											"the auth store named this session at an earlier sign-out and no longer has it",
 										),
 									);
 								}
+								const ended = {
+									handleDigest,
+									issuerSessionId: active.session.id,
+									authDbPath: input.authDbPath,
+									cacheFound: false,
+								};
+								yield* remember(ended);
 								const response = yield* Effect.tryPromise({
 									try: () =>
 										nativeAuth.handler(
@@ -754,13 +766,6 @@ function buildLiveDomainPorts(input: {
 									[200],
 								);
 								if (!accessEnded(answered)) return answered;
-								const ended = {
-									handleDigest,
-									issuerSessionId: active.session.id,
-									authDbPath: input.authDbPath,
-									cacheCleared: false,
-								};
-								recordEndedAuthSession(input.hoboHome, ended);
 								if (yield* lookUp)
 									return revocationUnknown(
 										"Better Auth still accepts the session after signing it out",
