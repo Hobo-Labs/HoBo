@@ -191,7 +191,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     suite that no Docker lane runs, one that no lane opt-in gates, or a
     non-Docker lane that runs one. `pinned-images-docker` runs the pinned
     Postgres suite in `@hobo/ci-gh-actions`, which pulls the catalog digest
-    on the runner's own architecture.
+    on the runner's own architecture, and the container conformance cases of
+    `@hobo/packs-postgres-oci`.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
   - `required-checks` is `PR impact gate`, the only check the `main`
@@ -342,8 +343,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   preparation hook can finish without a second install. A group of
   workspace test shards installs the packages for its own shards. If any of
   those shards needs the complete lockfile, the group installs everything. The
-  data-live group installs its seven data and broker packages and their
-  dependencies: 47 of 226 projects on 2026-12-17. A full install there took
+  data-live group installs its data, broker and CI core packages and their
+  dependencies: 95 of 232 projects on 2026-12-23. A full install there took
   40–48 seconds; the 64-project pricing install took 20–26 seconds. The
   pr-affected group installs `@hobo/ci-dagger`, the affected packages and the
   packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs.
