@@ -579,6 +579,9 @@ platform and version, free disk space, the loopback port, the firewall state
 and the networks with outbound access. The plan marks each container, network
 and volume as `create`, `reuse`, `adopt` or `refuse`. If the host is not ready,
 `hobo up` returns `HOBO_LOCAL_DESTINATION_BLOCKED` with one next step.
+It returns the same code when Docker Engine or Compose is unavailable, an
+approved image is missing or the approval does not match the Bindle,
+`local.compose.json`, mounted files or image tags.
 `plan.blockers` lists every problem found:
 
 | Blocker | Cause |
@@ -647,6 +650,8 @@ remove a changed network or volume when one is the cause. HoBo never removes a
 volume itself. If the difference is only an extra network connection,
 disconnecting it also clears the quarantine. Only
 the account that owns the approval can start or stop the deployment.
+`hobo down` from another account returns `HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`
+and changes nothing.
 
 The bounded authorization model projects to the following flow. It omits 64
 internal steps and does not cover execution after placement.

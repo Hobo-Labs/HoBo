@@ -88,6 +88,7 @@ export interface EmbeddedBrokerState {
 }
 
 export interface PlacementResult {
+	readonly containerApprovalRefused?: true;
 	readonly outcome: "resolved" | "rejected";
 	readonly brokerId: string;
 	readonly campId: string;
@@ -465,8 +466,7 @@ async function localContainerApproval(
 	});
 	const graph = contentHashOf(definition);
 	const approval = await approvedLocalContainers(request);
-	if (!approval || !/^sha256:[a-f0-9]{64}$/u.test(approval.digest))
-		return undefined;
+	if (!approval || !/^sha256:[a-f0-9]{64}$/u.test(approval.digest)) return null;
 	const { digest } = approval;
 	return {
 		digest,
@@ -503,16 +503,19 @@ export async function resolveEmbeddedBindlePlacement(
 		options.projectDir,
 		hoboHome,
 	);
-	return resolvePlacement(
+	const placement = await resolvePlacement(
 		{
 			...options,
 			hoboHome,
 			yard,
 			localContainersOnly:
-				approval !== undefined || options.localContainersOnly === true,
+				Boolean(approval) || options.localContainersOnly === true,
 		},
-		approval,
+		approval ?? undefined,
 	);
+	return approval === null && placement.outcome === "rejected"
+		? { ...placement, containerApprovalRefused: true }
+		: placement;
 }
 
 export async function resolveBindlePlacement(options: {
@@ -533,7 +536,7 @@ async function resolvePlacement(
 	options: Parameters<typeof resolveBindlePlacement>[0] & {
 		readonly localContainersOnly?: boolean;
 	},
-	approval?: Awaited<ReturnType<typeof localContainerApproval>>,
+	approval?: NonNullable<Awaited<ReturnType<typeof localContainerApproval>>>,
 ): Promise<PlacementResult> {
 	const requestedCampId = options.campId;
 	const hoboHome = options.hoboHome ?? defaultHoboHome();

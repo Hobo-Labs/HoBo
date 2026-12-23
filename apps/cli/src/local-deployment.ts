@@ -1,7 +1,13 @@
 import { type ChildProcess, fork } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import {
+	accessSync,
+	constants,
+	existsSync,
+	lstatSync,
+	readFileSync,
+} from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,7 +49,10 @@ import {
 	isLocalDeploymentFingerprint,
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
-import { acquireLocalDeploymentLock } from "./local-deployment-lock.js";
+import {
+	acquireLocalDeploymentLock,
+	LOCK_FILE,
+} from "./local-deployment-lock.js";
 import {
 	advancingPhases,
 	isLocalWorkerPhase,
@@ -56,6 +65,53 @@ const RECEIPT_FILE = "local-deployment.json";
 const TOKEN_FILE = "local-deployment.token";
 const CONTAINER_HOME_FILE = "local-container-home.json";
 export const LOCAL_DEPLOYMENT_SCHEMA = "hobo.local-deployment/v1";
+
+class LocalControlFailure extends Error {
+	constructor(readonly status: number) {
+		super(`Local deployment control failed (HTTP ${status})`);
+	}
+}
+
+export class LocalDeploymentUnhealthy extends Error {
+	readonly remediation = [
+		"Run `hobo down`, then `hobo up`. Stored data is kept.",
+	];
+	constructor() {
+		super(
+			"The deployment is recorded as running but its services are not healthy. Docker may have restarted.",
+		);
+	}
+}
+
+export class LocalDeploymentAccessDenied extends Error {
+	constructor() {
+		super(
+			"This account cannot read the deployment. Use the account that ran `hobo up` for this project.",
+		);
+	}
+}
+
+function asDeployingAccount<Result>(read: () => Result): Result {
+	try {
+		return read();
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "EACCES")
+			throw new LocalDeploymentAccessDenied();
+		throw error;
+	}
+}
+
+function present(path: string) {
+	return asDeployingAccount(
+		() => lstatSync(path, { throwIfNoEntry: false }) !== undefined,
+	);
+}
+
+function requireWritable(paths: readonly string[]) {
+	for (const path of paths)
+		if (present(path))
+			asDeployingAccount(() => accessSync(path, constants.W_OK));
+}
 
 function directory(projectDir: string) {
 	return join(resolve(projectDir), ".hobo");
@@ -75,10 +131,10 @@ export async function readLocalDeployment(
 	projectDir: string,
 ): Promise<LocalDeploymentReceipt | undefined> {
 	const path = join(directory(projectDir), RECEIPT_FILE);
-	if (!existsSync(path)) return undefined;
+	if (!present(path)) return undefined;
 	const receipt = fromJson(
 		LocalDeploymentReceiptSchema,
-		JSON.parse(await readFile(path, "utf8")),
+		JSON.parse(asDeployingAccount(() => readFileSync(path, "utf8"))),
 	);
 	const control = new URL(receipt.controlUrl);
 	if (
@@ -135,9 +191,9 @@ async function controlRequest(
 		const refusal = quarantineRefusal.safeParse(
 			await response.json().catch(() => undefined),
 		);
-		throw refusal.success
-			? new LocalContainerQuarantineError(refusal.data.quarantine)
-			: new Error(`Local deployment control failed (HTTP ${response.status})`);
+		if (refusal.success)
+			throw new LocalContainerQuarantineError(refusal.data.quarantine);
+		throw new LocalControlFailure(response.status);
 	}
 	const body: unknown = await response.json();
 	if (
@@ -229,8 +285,10 @@ async function stopContainerWorker(child: ChildProcess) {
 
 export async function readContainerHome(projectDir: string) {
 	const path = join(directory(projectDir), CONTAINER_HOME_FILE);
-	if (!existsSync(path)) return undefined;
-	const home: unknown = JSON.parse(await readFile(path, "utf8"));
+	if (!present(path)) return undefined;
+	const home: unknown = JSON.parse(
+		asDeployingAccount(() => readFileSync(path, "utf8")),
+	);
 	if (!isJsonString(home) || !isAbsolute(home))
 		throw new Error("Invalid local container home record");
 	return home;
@@ -318,7 +376,12 @@ export async function startLocalDeployment(
 				);
 				healthy = true;
 			} catch (error) {
-				if (processAlive(existing.pid)) throw error;
+				if (processAlive(existing.pid))
+					throw existing.componentHost === "oci" &&
+						error instanceof LocalControlFailure &&
+						error.status === 503
+						? new LocalDeploymentUnhealthy()
+						: error;
 				if (
 					existing.componentHost === "oci" &&
 					(!localContainerDigest || existing.hoboHome !== hoboHome)
@@ -520,7 +583,8 @@ async function stopUnrecordedStart(
 	stopInterruptedStart: typeof stopInterruptedLocalStart,
 ): Promise<InterruptedStartCleanup> {
 	const dir = directory(projectDir);
-	if (!existsSync(dir)) return "none";
+	if (!present(dir)) return "none";
+	requireWritable([dir, join(dir, LOCK_FILE)]);
 	const releaseLock = acquireLocalDeploymentLock(dir);
 	try {
 		if (await readLocalDeployment(projectDir))
@@ -539,13 +603,25 @@ async function stopUnrecordedStart(
 	}
 }
 
-function refuseQuarantine(
+function refuseUnsafeStop(
 	run: CommandModule<"down">["run"],
 ): CommandModule<"down">["run"] {
 	return async (input) => {
 		try {
 			return await run(input);
 		} catch (error) {
+			if (error instanceof LocalDeploymentAccessDenied)
+				return {
+					ok: false,
+					status: "refused",
+					code: "HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED",
+					message:
+						"hobo down: this account cannot read the deployment. HoBo changed nothing.",
+					remediation: [
+						"Run `hobo down` with the account that ran `hobo up` for this project.",
+					],
+					data: { command: "down" },
+				};
 			if (!(error instanceof LocalContainerQuarantineError)) throw error;
 			return {
 				ok: false,
@@ -579,7 +655,7 @@ export function createLocalDeploymentDownCommand(
 ): CommandModule<"down"> {
 	return {
 		implemented: true,
-		run: refuseQuarantine(async (input) => {
+		run: refuseUnsafeStop(async (input) => {
 			const projectDir = input.context.projectDir ?? input.context.cwd;
 			const selection = outputSelectionRefusal(input.context.cwd, projectDir);
 			if (selection) return selection;
