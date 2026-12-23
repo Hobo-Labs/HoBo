@@ -24,10 +24,16 @@ message DecisionRequest {
   string input_hash = 6;
 }
 
+message PolicyPackRef {
+  string id = 1;
+  string version = 2;
+}
+
 message DecisionEvidence {
   repeated string policy_ids = 1;
   string input_hash = 2;
   string engine = 3;
+  optional PolicyPackRef pack = 4;
 }
 
 message PolicyDecision {

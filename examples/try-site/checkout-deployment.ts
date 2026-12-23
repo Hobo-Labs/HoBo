@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BindleRequirements } from "@hobo/bindles";
@@ -16,11 +16,15 @@ import {
 import { AlchemyContext, localState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Output from "alchemy/Output";
-import type { StackServices } from "alchemy/Stack";
+import type { StackSecrets, StackServices } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { checkoutApplication } from "./checkout/application.js";
+import {
+	checkoutApplication,
+	checkoutRevision,
+} from "./checkout/application.js";
+import { createCheckoutLedger } from "./checkout-ledger.js";
 
 const readEndpoint = Schema.decodeUnknownSync(
 	Schema.Struct({ url: Schema.URLFromString }),
@@ -63,12 +67,19 @@ export interface CheckoutDeployment<Yard> {
 	readonly request?: CheckoutRequest;
 }
 
-export function checkoutStack(yard: CheckoutYard) {
+export const checkoutStackName = (yard: Pick<CheckoutYard, "name">) =>
+	`Checkout-${yard.name}`;
+
+export function checkoutStack(yard: CheckoutYard, secrets?: StackSecrets) {
 	if (!isProviderYard(yard))
 		throw new TypeError("Import a configured checkout Yard");
 	return Stack(
-		`Checkout-${yard.name}`,
-		{ providers: yard.providers(), state: localState() },
+		checkoutStackName(yard),
+		{
+			providers: yard.providers(),
+			state: localState(),
+			...(secrets && { secrets }),
+		},
 		Effect.gen(function* () {
 			const web = yard.mappings.web;
 			if (!isHttpMapper(web))
@@ -135,28 +146,12 @@ export async function withCheckoutDeployments<
 	const stage = `demo-${randomUUID().slice(0, 8)}`;
 	const directory = await mkdtemp(join(tmpdir(), "hobo-checkout-"));
 	const failedCleanup = new Set<string>();
-	const pending = new Map<Yard, "apply-pending" | "teardown-pending">();
-	const ledgerPath = join(directory, "checkout-teardown.json");
-	const createdAt = new Date().toISOString();
-	const persist = async () => {
-		const temporary = `${ledgerPath}.tmp`;
-		await writeFile(
-			temporary,
-			JSON.stringify({
-				schema: "hobo.checkout-teardown/v1",
-				execution: "local-emulator",
-				stage,
-				createdAt,
-				billedMicros: null,
-				targets: [...pending].map(([yard, state]) => ({
-					yard: yard.name,
-					state,
-				})),
-			}),
-			{ mode: 0o600, flush: true },
-		);
-		await rename(temporary, ledgerPath);
-	};
+	const ledger = await createCheckoutLedger(directory, {
+		execution: "local-emulator",
+		stage,
+		revision: checkoutRevision,
+		targets: yards.map((yard) => ({ yard: yard.name })),
+	});
 	try {
 		return await Effect.runPromise(
 			Effect.scoped(
@@ -164,8 +159,9 @@ export async function withCheckoutDeployments<
 					const deployments: CheckoutDeployment<Yard>[] = [];
 					for (const yard of yards) {
 						const stack = checkoutStack(yard);
-						pending.set(yard, "apply-pending");
-						yield* Effect.promise(persist);
+						yield* Effect.promise(() =>
+							ledger.update(yard.name, { state: "apply-pending" }),
+						);
 						yield* Effect.addFinalizer(() =>
 							Effect.gen(function* () {
 								const removal = yield* Alchemist.plan({
@@ -175,8 +171,9 @@ export async function withCheckoutDeployments<
 									dev: true,
 								});
 								yield* Alchemist.apply(removal);
-								pending.delete(yard);
-								yield* Effect.promise(persist);
+								yield* Effect.promise(() =>
+									ledger.update(yard.name, { state: "absent" }),
+								);
 							}).pipe(
 								Effect.scoped,
 								Effect.tapCause(() =>
@@ -194,9 +191,13 @@ export async function withCheckoutDeployments<
 							dev: true,
 						});
 						const result = yield* Alchemist.apply(plan);
-						pending.set(yard, "teardown-pending");
-						yield* Effect.promise(persist);
 						const endpoint = new URL(result.endpoint);
+						yield* Effect.promise(() =>
+							ledger.update(yard.name, {
+								state: "teardown-pending",
+								endpoint: endpoint.href,
+							}),
+						);
 						const request = transports?.get(yard)?.(endpoint);
 						deployments.push({
 							yard,
