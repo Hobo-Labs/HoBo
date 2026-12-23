@@ -1122,7 +1122,7 @@ describe.skipIf(!LIVE_URL)("PostgreSQL engine binding — live", () => {
 			return { binding, port: requirePort(binding, "schema") };
 		};
 		const KEYS =
-			"SELECT k.conrelid::regclass::text AS child, k.conname AS name, pg_get_constraintdef(k.oid) AS definition, k.convalidated AS validated FROM pg_constraint k JOIN pg_namespace n ON n.oid = k.connamespace WHERE k.contype = 'f' AND n.nspname = current_schema() ORDER BY 1, 2";
+			"SELECT k.conrelid::regclass::text AS child, k.conname AS name, pg_get_constraintdef(k.oid) AS definition, k.convalidated AS validated, obj_description(k.oid, 'pg_constraint') AS comment FROM pg_constraint k JOIN pg_namespace n ON n.oid = k.connamespace WHERE k.contype = 'f' AND n.nspname = current_schema() ORDER BY 1, 2";
 
 		test("restores parent and child with every property of the key, and the cascade still works", async () => {
 			const { port } = open(["fk_child", "fk_parent"]);
@@ -1135,9 +1135,11 @@ describe.skipIf(!LIVE_URL)("PostgreSQL engine binding — live", () => {
 			]);
 			await port.applyPhase("expand", [
 				"ALTER TABLE fk_child ADD CONSTRAINT unchecked FOREIGN KEY (stale) REFERENCES fk_parent (id) ON DELETE SET NULL NOT VALID",
+				`COMMENT ON CONSTRAINT "Child parent" ON fk_child IS 'it''s \\ kept'`,
 			]);
 			const keys = await port.verify(KEYS);
 			assert.equal(keys.length, 2);
+			assert.equal(keys[0]?.comment, "it's \\ kept");
 			assert.match(
 				String(keys[0]?.definition),
 				/DEFERRABLE INITIALLY DEFERRED/u,

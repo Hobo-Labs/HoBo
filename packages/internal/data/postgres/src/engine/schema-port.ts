@@ -124,6 +124,7 @@ SELECT
 	child.relname::text AS child,
 	parent.relname::text AS parent,
 	pg_get_constraintdef(k.oid) AS definition,
+	quote_literal(obj_description(k.oid, 'pg_constraint')) AS comment,
 	pg_table_is_visible(k.confrelid)::text AS portable,
 	EXISTS (SELECT 1 FROM pg_trigger g WHERE g.tgconstraint = k.oid AND g.tgenabled <> 'O')::text AS disabled,
 	(k.conrelid IN (SELECT oid FROM member))::text AS child_inside,
@@ -140,6 +141,7 @@ ORDER BY child.relname, k.conname
 interface TableForeignKey {
 	readonly name: string;
 	readonly definition: string;
+	readonly comment: string | undefined;
 	readonly childSchema: string;
 	readonly child: string;
 	readonly parent: string;
@@ -264,6 +266,7 @@ export function createSchemaPort(
 				child: row.child ?? "",
 				parent: row.parent ?? "",
 				definition: row.definition ?? "",
+				comment: row.comment ?? undefined,
 				portable: row.portable === "true",
 				disabled: row.disabled === "true",
 				childInside: row.child_inside === "true",
@@ -280,6 +283,10 @@ export function createSchemaPort(
 			for (const key of keys) {
 				await tx.query(
 					`ALTER TABLE ${qualifiedName(schema, key.child)} ADD CONSTRAINT ${quoteIdentifier(key.name)} ${key.definition}`,
+				);
+				if (key.comment === undefined) continue;
+				await tx.query(
+					`COMMENT ON CONSTRAINT ${quoteIdentifier(key.name)} ON ${qualifiedName(schema, key.child)} IS ${key.comment}`,
 				);
 			}
 		});

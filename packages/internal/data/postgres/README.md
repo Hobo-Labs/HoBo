@@ -426,8 +426,8 @@ exist at the snapshot is dropped. A snapshot is kept until
 `dropSchemaSnapshot(ref)`.
 
 Foreign keys between tables in `schemaTables` are added to the copies with their
-full definition: name, columns, `ON DELETE`/`ON UPDATE`, deferrability and
-whether they are validated. `snapshot()` therefore fails if a key could not be
+full definition: name, columns, `ON DELETE`/`ON UPDATE`, deferrability,
+comment and whether they are validated. `snapshot()` therefore fails if a key could not be
 added back, for example because existing rows violate it. `restore` runs in one
 transaction. It drops the live keys, recreates the tables and adds the copies'
 keys back, so a failure at any step leaves the live tables as they were. It
