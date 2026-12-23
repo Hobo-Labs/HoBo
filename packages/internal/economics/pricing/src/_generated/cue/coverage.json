@@ -1,7 +1,85 @@
 {
-  "supported": 33,
-  "total": 85,
+  "supported": 49,
+  "total": 101,
   "definitions": [
+    {
+      "name": "Text",
+      "file": "billing_record.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "Amount",
+      "file": "billing_record.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "SignedAmount",
+      "file": "billing_record.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Currency",
+      "file": "billing_record.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Instant",
+      "file": "billing_record.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "Window",
+      "file": "billing_record.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "FocusBillingRow",
+      "file": "billing_record.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "QuotedResource",
+      "file": "billing_record.cue",
+      "line": 34,
+      "supported": true
+    },
+    {
+      "name": "QuotedCredit",
+      "file": "billing_record.cue",
+      "line": 43,
+      "supported": true
+    },
+    {
+      "name": "ApprovedQuote",
+      "file": "billing_record.cue",
+      "line": 51,
+      "supported": true
+    },
+    {
+      "name": "Pause",
+      "file": "billing_record.cue",
+      "line": 59,
+      "supported": true
+    },
+    {
+      "name": "ModelUsage",
+      "file": "billing_record.cue",
+      "line": 64,
+      "supported": true
+    },
+    {
+      "name": "BillingRecord",
+      "file": "billing_record.cue",
+      "line": 69,
+      "supported": true
+    },
     {
       "name": "Decimal",
       "file": "pricing.cue",
@@ -2515,6 +2593,24 @@
           "via": "#UsageCharge"
         }
       ]
+    },
+    {
+      "name": "Amount",
+      "file": "placement_usage.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "ResourceUsage",
+      "file": "placement_usage.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "PlacementUsage",
+      "file": "placement_usage.cue",
+      "line": 13,
+      "supported": true
     }
   ]
 }

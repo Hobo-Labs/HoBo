@@ -1,6 +1,6 @@
 {
-  "supported": 29,
-  "total": 33,
+  "supported": 39,
+  "total": 43,
   "definitions": [
     {
       "name": "McpToolDecisionEffect",
@@ -82,6 +82,66 @@
       "name": "McpToolCallThrottledEvent",
       "file": "mcp.cue",
       "line": 88,
+      "supported": true
+    },
+    {
+      "name": "PipelineName",
+      "file": "pipeline_graph.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "AutoPromotion",
+      "file": "pipeline_graph.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Availability",
+      "file": "pipeline_graph.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "GraphOriginSlot",
+      "file": "pipeline_graph.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "GraphHold",
+      "file": "pipeline_graph.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "GraphAvailableBuild",
+      "file": "pipeline_graph.cue",
+      "line": 21,
+      "supported": true
+    },
+    {
+      "name": "GraphCamp",
+      "file": "pipeline_graph.cue",
+      "line": 28,
+      "supported": true
+    },
+    {
+      "name": "GraphQualified",
+      "file": "pipeline_graph.cue",
+      "line": 33,
+      "supported": true
+    },
+    {
+      "name": "PipelineGraphNode",
+      "file": "pipeline_graph.cue",
+      "line": 37,
+      "supported": true
+    },
+    {
+      "name": "PipelineGraph",
+      "file": "pipeline_graph.cue",
+      "line": 51,
       "supported": true
     },
     {

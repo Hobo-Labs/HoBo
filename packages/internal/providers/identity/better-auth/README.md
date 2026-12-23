@@ -17,13 +17,9 @@ principal model.
 
 ## What is in here
 
-- `ids.ts` — the contract id, adapter id, and the claims-mapping version every
-  other module stamps itself with.
-- `descriptor.ts` — `BETTER_AUTH_DESCRIPTOR`, the registry entry Matching
-  selects on, plus the gate for the not-vendored runtime.
-- `config.ts` — `parseBetterAuthConfig`, the authored-config parse boundary.
-- `secret-locator.ts` — `parseBetterAuthSecretRef`, the locator-or-value
-  decision, made once, at the edge.
+- `@hobo/identity-better-auth-contract` — the contract, adapter and
+  claims-mapping ids, `BETTER_AUTH_DESCRIPTOR`, `parseBetterAuthConfig` and
+  `parseBetterAuthSecretRef`. This package's root re-exports them.
 - `claims.ts` — `mapClaimsToPrincipal`, the versioned claims to principal
   mapping.
 - `claims-conformance.ts` — the executable case list that proves the mapping is
@@ -115,8 +111,9 @@ const principal = mapClaimsToPrincipal(verifiedClaims);
 
 ## Event architecture
 
-This package is pure and owns no aggregate. It issues no command, appends
-nothing, and holds no state between calls.
+The package root is pure and owns no aggregate. It issues no command, appends
+nothing, and holds no state between calls. The Alchemy entry point keeps its
+state in the relational and secondary stores it is given.
 
 Its records are what other components write down. Registering or swapping this
 adapter on a Yard is a command handled by the identity actor, which appends the
@@ -141,23 +138,33 @@ issuer swap.
 
 Read this before assuming what the package does.
 
-- **This is not a running auth server, and `better-auth` is not a dependency.**
-  ADR-0161's non-goals say it plainly: the implementable surface is the
-  registered adapter descriptor, the config parse, the versioned claims to
-  principal mapping, the declared port requirements, and the conformance suite
-  that proves the mapping. Nothing here serves a login page, issues a session,
-  writes a user row, or signs a token.
-- **Runtime execution is declared and gated, never simulated.**
+- **The package root is not a running auth server and never loads `better-auth`.**
+  It holds the registered adapter descriptor, the config parse, the versioned
+  claims to principal mapping, the declared port requirements and the
+  conformance suite that proves the mapping.
+- **The Alchemy entry point runs the real server.** It signs users up and in,
+  writes user and session rows, sets signed session cookies and serves the
+  auth routes. Tests cover a session surviving a restart and being used and
+  revoked from a second server on the same SQLite file and secondary store.
+- **SQLite and PostgreSQL are the relational stores wired here.** Servers share
+  a session on SQLite only when they can open the same file. Boxes on separate
+  hosts need PostgreSQL. Its live tests cover a restart, sign-out from a second
+  server, dropped connections and an outage. They need
+  `HOBO_TEST_POSTGRES_URL` and are skipped without it. No hosted database has
+  been used.
+- **Nothing here has run on a deployed box.** The stable HTTPS issuer origin,
+  the signing key in the owner's store and the registered OAuth callback are
+  the operator's to supply.
+- **The package root gates the runtime and never simulates it.**
   `assertBetterAuthRuntimeAvailable` refuses with
   `BETTER_AUTH_RUNTIME_UNAVAILABLE` and remediation naming the missing package.
   It does not fall back to the thin built-in issuer, because a silent downgrade
   would change who can log in without saying so. Runtime presence is supplied by
-  the caller rather than probed, so the check stays pure — this package performs
-  no module resolution, filesystem access, or network I/O anywhere.
+  the caller rather than probed, so the check stays pure: the package root
+  performs no module resolution, filesystem access, or network I/O.
 - **The package root declares the bundle ports** `hobo:data/relational`,
   `hobo:secrets`, and `hobo:http`. The host provisions the database and
-  brokers the signing secret. The Alchemy entry point provides the migration
-  and HTTP routing helpers described below.
+  brokers the signing secret.
 - **The claims vocabulary is Better Auth's, and it is deliberately closed.**
   Thirteen claims are accepted; everything else is refused. An Entra `groups`
   claim or an OAuth `scope` claim is a refusal, not a passthrough. Widening the
@@ -173,10 +180,10 @@ Read this before assuming what the package does.
   ADR-0073 obligation is visible on the record itself rather than only on the
   adapter descriptor. Consumers reading `subject` / `issuer` / `email` /
   `organizationId` / `roles` are unaffected.
-- **The PACT contract is not verified by an executing provider.** The interaction
-  bodies are asserted by this package's unit tests against the same parse
-  boundaries; `contracts/pact-inventory.md` records the status as `pact_only`
-  rather than claiming provider verification.
+- **The PACT contract is verified in process only.**
+  `test/issuer-boundary-pact.test.ts` replays every recorded request through the
+  parse boundaries and compares the whole response. No deployed issuer has
+  verified it; see `contracts/pact-inventory.md`.
 - **The registered secret-ref scheme list is mirrored from `@hobo/manifest-bindings`, not
   imported.** Adapters may not depend on layer-3 packages, so the vocabulary is
   duplicated and pinned by a test. If `@hobo/manifest-bindings` adds a scheme, this list
@@ -185,9 +192,33 @@ Read this before assuming what the package does.
 
 ## Alchemy runtime
 
+`createPostgresBetterAuthDatabaseLayer` takes a redacted connection string,
+which the host reads from the owner's store, and an optional `schema`. It keeps
+one pool for the layer's lifetime and sets the schema when a connection opens,
+so use a direct or session-pooled URL, not a transaction pooler. It never
+creates the schema. Run the gated migration first. Queries and connection
+attempts are time-limited, so an unreachable database gives 503. Migrations
+through this layer have no query limit. A URL for another host must state
+`sslmode`; use `verify-full`. The two
+`SecondaryStorage` layers here are local to one host, so
+`createHoboBetterAuthLayer` refuses them with PostgreSQL: Better Auth trusts
+that cache first, and a session signed out on one box would stay valid on
+another. A sign-up holds a
+connection while it hashes the password, so transactions use at most half of
+`maxConnections` and session checks keep the rest. It must
+be at least two. A transaction that waits longer than `connectTimeoutMs` gives
+503 `AUTH_BUSY`. That includes a GitHub sign-in during a flood of sign-ups.
+Without a shared cache, Better Auth counts its sign-in rate limit
+separately in each box.
+
+`createHoboBetterAuthHttpApp` answers a sign-out with 503 if the session still
+works afterwards or cannot be checked. Better Auth itself reports success even
+when it fails to delete the session.
+
 `@hobo/identity-better-auth/alchemy` wraps `@alchemy.run/better-auth` with a
 Kysely dialect over the installed `@hobo/core/sqlite` provider (`node:sqlite` by default) (`createNodeSqliteBetterAuthDatabaseLayer`),
-schema migrations (`runHoboBetterAuthMigrations`), `Config.Redacted("HOBO_AUTH_SECRET")`
+schema migrations (`runHoboBetterAuthMigrations`), a read-only schema check
+(`verifyHoboBetterAuthSchema`), `Config.Redacted("HOBO_AUTH_SECRET")`
 signing (`createHoboBetterAuthLayer`, `fingerprintSigningSecret`), a 5-operation
 `SecondaryStorage` (`createMemorySecondaryStorageLayer`,
 `createSqliteSecondaryStorageLayer`) and fail-closed HTTP middleware
@@ -199,3 +230,10 @@ production. Better Auth uses secure cookies for HTTPS issuers. Local HTTP
 issuers and their HTTP trusted origins must use loopback hostnames or addresses. Register the GitHub App callback at
 `<issuer-origin><base-path>/callback/github`. The package root does not load
 Alchemy.
+
+`verifyHoboBetterAuthSchema` compares a store with what this Better Auth
+version needs and never changes its schema. It fails with the missing tables
+and columns, with required columns Better Auth does not write, and when the
+database cannot be inspected. It does not report a dropped index, which the
+gated migration's own verify query covers. Call it after that migration and
+before serving: opening a SQLite store creates a missing file and turns on WAL.

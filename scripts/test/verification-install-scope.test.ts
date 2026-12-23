@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -211,6 +212,7 @@ test("scopes installation to the selected site test, its codegen tools and depen
 						...env,
 						EVENT_NAME: "merge_group",
 						MERGE_GROUP_BASE_SHA: base,
+						HOBO_CI_QUEUE_REFRESH: "false",
 						RUNNER_TEMP: root,
 						GITHUB_OUTPUT: output,
 						PROVEN_PR_TREE: git("rev-parse", "HEAD^{tree}"),
@@ -396,10 +398,23 @@ test("installs only the live data engines and their dependencies for the data-li
 		"@hobo/data-mongodb",
 		"@hobo/trails",
 		"@hobo/economics-broker",
+		"@hobo/ci-core",
 	])
 		assert.ok(selected.has(name), name);
 	for (const name of ["@hobo/site", "@hobo/cli"])
 		assert.ok(!selected.has(name), name);
+});
+
+test("installs only the Redis-protocol packages and their dependencies for the kv-live lane", () => {
+	const dirs = verificationInstallDirs(
+		{ planned: ["kv-live"] },
+		"HEAD",
+		"pull_request",
+	);
+	assert.ok(dirs);
+	assert.ok(dirs.includes("./packages/internal/data/kv"));
+	assert.ok(dirs.includes("./packages/internal/providers/data/upstash"));
+	assert.ok(!dirs.includes("./apps/cli"));
 });
 
 test("plans a validation group's install from its own workspace shards", () => {
