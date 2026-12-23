@@ -13,6 +13,9 @@ timeout 420 pnpm exec turbo run build \
   --filter=@hobo/ci-core... \
   --filter=@hobo/data-eventstore-postgres... \
   --filter=@hobo/control-plane-integration... \
+  --filter=@hobo/packs-better-auth... \
+  --filter=@hobo/identity-better-auth... \
+  --filter=@hobo/iac-alchemy... \
   --output-logs=new-only --concurrency="${HOBO_TURBO_CONCURRENCY:-100%}"
 
 servers_started=false

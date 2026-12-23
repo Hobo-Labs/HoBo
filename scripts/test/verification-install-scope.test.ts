@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { LIVE_PACKAGES } from "../ci/data-live-servers.mts";
 import { readRepo } from "../ci/dependent-tests.mts";
 import { checkpointName } from "../ci/lane-checkpoints.mts";
 import {
@@ -388,16 +389,7 @@ test("installs only the live data engines and their dependencies for the data-li
 			.filter(({ dir }) => dirs.includes(`./${dir}`))
 			.map(({ name }) => name),
 	);
-	for (const name of [
-		"@hobo/data-core",
-		"@hobo/data-sqlite",
-		"@hobo/data-node-sqlite",
-		"@hobo/data-postgres",
-		"@hobo/data-mongodb",
-		"@hobo/trails",
-		"@hobo/economics-broker",
-		"@hobo/ci-core",
-	])
+	for (const name of ["@hobo/data-node-sqlite", ...LIVE_PACKAGES])
 		assert.ok(selected.has(name), name);
 	for (const name of ["@hobo/site", "@hobo/cli"])
 		assert.ok(!selected.has(name), name);

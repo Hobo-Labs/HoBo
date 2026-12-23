@@ -517,7 +517,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   containers of the lane older than 30 minutes. A leaked pair therefore holds memory for at most 25
   minutes and disk until the next job starts on that box.
   The job is in the worker's `heavy` memory class (it installs, builds about two dozen packages and
-  runs nine package suites; from `@hobo/economics-broker`, `@hobo/ci-core`, `@hobo/data-eventstore-postgres` and `@hobo/control-plane-integration` it runs only named files that need PostgreSQL). The two servers are **not** counted by admission — up to 2 GiB beside the job
+  runs twelve package suites; from `@hobo/economics-broker`, `@hobo/ci-core`, `@hobo/data-eventstore-postgres`, `@hobo/control-plane-integration` and `@hobo/iac-alchemy` it runs only named files that need PostgreSQL). The two servers are **not** counted by admission — up to 2 GiB beside the job
   that the daemon does not see — which the heavy reservation is meant to leave room for; this has
   not been measured on a box.
   The images are digest-pinned in `packages/internal/data/core/deploy/live-engine-images.json`.
@@ -536,11 +536,11 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `@hobo/data-node-sqlite` because the fence test starts a Node worker that loads the provider's built installer.
   A green exit is not taken as proof either:
   the live tests skip themselves when their variable is missing, so the step ends with
-  `data-live-servers.mts verify`, which reads the run's output and fails unless each of the nine
+  `data-live-servers.mts verify`, which reads the run's output and fails unless each of the twelve
   packages printed a summary and no test in it was skipped, failed or left todo. The
   directory on Vitest's `RUN` line says which package a summary belongs to. The start step
-  prints the server versions and addresses the run was against. Six of these packages run under the root
-  vitest config and `packages/internal/core/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
+  prints the server versions and addresses the run was against. Eight of these packages run under the root
+  vitest config, and `packages/internal/core/trails` and `packages/internal/providers/iac/alchemy` under their own; all apply `HOBO_TEST_MAX_WORKERS` through
   `capVitestWorkers` (the root config through `vitestWorkerLimit`, which leaves `maxWorkers` out
   when no cap applies, as `exactOptionalPropertyTypes` requires). `packages/internal/ci/core` has its own config with no
   cap, and the lane runs two of its files. Its global setup starts a local PostgreSQL when the runner has one

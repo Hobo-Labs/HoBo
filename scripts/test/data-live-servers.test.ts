@@ -729,6 +729,7 @@ describe("the workflow lane and the script agree", () => {
 		for (const [name, dir] of [
 			["@hobo/economics-broker", "packages/internal/economics/broker"],
 			["@hobo/ci-core", "packages/internal/ci/core"],
+			["@hobo/iac-alchemy", "packages/internal/providers/iac/alchemy"],
 		] as const) {
 			const selected = new RegExp(`--filter ${name} test ([^&]+)`, "u")
 				.exec(script)?.[1]
@@ -749,6 +750,23 @@ describe("the workflow lane and the script agree", () => {
 			);
 			for (const file of selected ?? [])
 				assert.ok(scope.includes(`${dir}/${file}`), file);
+			assert.ok(lane.includes(`--filter=${name}...`), name);
+		}
+	});
+
+	it("builds the Better Auth packages and scopes the lane to their live tests", () => {
+		for (const [name, file] of [
+			[
+				"@hobo/packs-better-auth",
+				"packages/internal/providers/packs/better-auth/test/postgres-migration.test.ts",
+			],
+			[
+				"@hobo/identity-better-auth",
+				"packages/internal/providers/identity/better-auth/test/postgres-database.test.ts",
+			],
+		] as const) {
+			assert.ok(existsSync(file), file);
+			assert.ok(scope.includes(` ${file}`), file);
 			assert.ok(lane.includes(`--filter=${name}...`), name);
 		}
 	});

@@ -57,6 +57,11 @@ const DATA_LIVE_BUILDS = [
 	"@hobo/trails",
 	"@hobo/economics-broker",
 	"@hobo/ci-core",
+	"@hobo/data-eventstore-postgres",
+	"@hobo/control-plane-integration",
+	"@hobo/packs-better-auth",
+	"@hobo/identity-better-auth",
+	"@hobo/iac-alchemy",
 ];
 
 const DATA_LIVE_TESTS = DATA_LIVE_BUILDS.filter(
