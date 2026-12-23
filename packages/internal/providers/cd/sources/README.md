@@ -1,6 +1,6 @@
 # HoBo CD source adapters
 
-Install `sourceAdapterFactories` in the CD host's factory overrides to authenticate repository notifications and query external metrics during verification. Webhooks schedule a poll for matching subscriptions. Polls verify the artifact before recording Freight.
+Install `sourceAdapterFactories` in the CD host's factory overrides to authenticate repository notifications and query external metrics during verification. Webhooks schedule a poll for matching subscriptions. Polls verify the artifact before recording builds.
 
 The exported `webhookReceivers` handle GitHub, GitLab, Bitbucket, Gitea, Forgejo, Harbor, Docker Hub, GHCR, ECR, and Artifact Registry. The core supplies the CloudEvents receiver. Each named receiver resolves its credential at `webhook/<receiver>` with scope `cd:source:nudge`.
 
