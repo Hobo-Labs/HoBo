@@ -149,8 +149,7 @@ describe("createRealComponentize (toolchain probe)", () => {
 			.catch((caught: ComponentizeToolchainError) => caught);
 		expect(error).toBeInstanceOf(ComponentizeToolchainError);
 		if (error instanceof ComponentizeToolchainError) {
-			expect(error.remediation).toMatch(/componentizeHelloBindle/);
-			expect(error.remediation).toMatch(/synthetic contract-shaped floor/);
+			expect(error.remediation).toMatch(/there is no synthetic fallback/);
 		}
 	});
 

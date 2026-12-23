@@ -1,0 +1,6 @@
+{
+	"usage": [
+		{ "resource": "web", "dailyEgressGib": "0.5", "dailyBuildMinutes": "0" },
+		{ "resource": "orders", "retainedGib": "10", "backupGib": "2" }
+	]
+}

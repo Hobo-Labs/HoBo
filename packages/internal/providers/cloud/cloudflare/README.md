@@ -14,13 +14,46 @@ Capability Manifest.
   `cloudflare:kv-namespace`, `cloudflare:r2-bucket`, `cloudflare:queue`,
   `cloudflare:cron-trigger`)
 - `CLOUDFLARE_TRAFFIC_ROUTING_PROFILE` — declared TrafficRouting offerings
-  (`lb.lifecycle`, `lb.weighted`, `lb.health`, `observe.health`) for Matching
+  (`lb.lifecycle`, `lb.weighted`, `lb.health`, `observe.health`) for Matching.
+  `cloudflareTrafficRoutingProfile("geo-and-latency")` adds `lb.locality`
 - `createCloudflareTrafficRouting()` sends a route split as Load Balancing
   `random_steering.pool_weights`, each the backend's share of the summed route
   weights. Each created pool holds one origin with weight 1, its whole pool.
   Both are `UnitFraction` values (0 to 1, `data-models/load_balancing.cue`):
   Cloudflare documents that range for origin weights and for
   `random_steering.default_weight`, and reads pool weights as relative.
+- Set `proxied: true` when Cloudflare should proxy requests to the load
+  balancer's hostname. An update replaces the whole load balancer, and
+  Cloudflare defaults `proxied` to `false`. Without the option, an update turns
+  a proxied load balancer into a DNS-only one. `status()` reports `partial`
+  when the setting Cloudflare returns differs from the one requested.
+  Host-header overrides on pool origins need a proxied load balancer.
+- Geography and latency rules need an Enterprise plan or Cloudflare's paid
+  Traffic Steering add-on. Cloudflare documents no API that reports that
+  entitlement, so the caller declares it with
+  `trafficSteering: "geo-and-latency"`; the default is `"standard"`.
+
+  | `weightStrategy` | Sent as | Without the entitlement |
+  |---|---|---|
+  | `geography` | `steering_policy: "geo"` with `region_pools` and `country_pools` | Refused, because a weighted split would send an area's traffic to other backends |
+  | `latency` | `steering_policy: "dynamic_latency"` | Partial: weighted split |
+
+  Cloudflare finds a client's country from the DNS query's client subnet, or
+  from its resolver when the query has none, and finds its region from the
+  Cloudflare data centre that answers the query. A client near a border can
+  therefore get a neighbouring region; name countries where that matters.
+
+  Each geography lists its backends in failover order. Failover needs
+  `healthChecksConfigured`; without it, a geography with several backends is
+  reported as unmet `health-monitoring`. An area no geography
+  names uses all of the rule's backends in order. When every pool of an area is
+  down, Cloudflare sends its traffic to the rule's first backend.
+  `latency` also needs `healthChecksConfigured`, because
+  Cloudflare measures round-trip time with pool monitors. The monitors must
+  probe from all regions, and Cloudflare uses failover order until it has
+  measurements (about 10 minutes after the first setup). Neither policy applies
+  backend weights, so unequal weights are reported as unmet
+  `weighted-backends`.
 - `createCloudflareProvider()` implementing the `CloudProvider` contract:
   `id`, `regions`, `capabilities`, `realize(plan)`, `capabilityManifest()`,
   `client(port, outputs)`
@@ -302,7 +335,8 @@ dependency on that adapter. `@hobo/iac-pulumi` is imported **only** from
   clock after one `/version` probe returns HTTP 503. The timeout error must
   retain that status even on a busy worker.
 - `contracts/provider-cloudflare-load-balancing.pact.json` — hand-authored
-  consumer expectations for pool and load-balancer creation, written from
+  consumer expectations for creating pools and creating or updating load
+  balancers, written from
   Cloudflare's documented Load Balancing API, with origin weights and pool
   weights as unit fractions. `test/traffic-routing-units.test.ts` replays it
   through `pactBackedTransport`, answering the n-th pool create with the
