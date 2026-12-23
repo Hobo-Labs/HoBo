@@ -1,9 +1,13 @@
 import { readFileSync } from "node:fs";
 import { fromJson, type JsonObject, toJson } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
-import { FreightRecordSchema } from "../../src/_generated/cd_pb.js";
+import { BuildRecordSchema } from "../../src/_generated/cd_pb.js";
 import { sha256Digest } from "../../src/artifacts/digest.js";
 import { createArtifactStore } from "../../src/artifacts/store.js";
+import { canonicalJson } from "../../src/builds/canonical.js";
+import { jsonOf } from "../../src/builds/json.js";
+import { buildIdentity } from "../../src/builds/manifest.js";
+import { parseRelease } from "../../src/builds/release.js";
 import {
 	createReleaseUpgradeProjector,
 	projectReleaseUpgrade,
@@ -12,10 +16,6 @@ import {
 	type UpgradeCheckpoint,
 } from "../../src/compose/release-upgrade.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
-import { canonicalJson } from "../../src/freight/canonical.js";
-import { jsonOf } from "../../src/freight/json.js";
-import { freightIdentity } from "../../src/freight/manifest.js";
-import { parseRelease } from "../../src/freight/release.js";
 import {
 	normalizeApplicationRelease,
 	verifyApplicationContent,
@@ -26,8 +26,8 @@ import {
 	MemoryEventStore,
 	OPERATOR,
 	TENANT,
-} from "../freight/fakes.js";
-import { CORPUS, ID } from "../freight/golden-events.js";
+} from "../builds/fakes.js";
+import { CORPUS, ID } from "../builds/golden-events.js";
 
 const golden: {
 	campId: string;
@@ -42,11 +42,11 @@ const golden: {
 const opts = { tenant: TENANT, actor: OPERATOR, expectedSeq: 0 };
 async function fixture() {
 	const store = new MemoryEventStore();
-	await store.append(CD_STREAMS.freight(ID), [...CORPUS], opts);
+	await store.append(CD_STREAMS.build(ID), [...CORPUS], opts);
 	await store.append(CD_STREAMS.campSpec(golden.campId), golden.events, opts);
 	return store;
 }
-it("preserves the original Freight, hold evidence and current set across every checkpoint boundary", async () => {
+it("preserves the original build, hold evidence and current set across every checkpoint boundary", async () => {
 	const store = await fixture();
 	await store.append(
 		CD_STREAMS.promotion("manual"),
@@ -64,7 +64,7 @@ it("preserves the original Freight, hold evidence and current set across every c
 	const result = await projectReleaseUpgrade(input);
 	if (!result.ok) throw new Error(JSON.stringify(result.reasons));
 	const projection = result.value;
-	expect(projection.freight).toEqual([
+	expect(projection.build).toEqual([
 		expect.objectContaining({
 			id: ID,
 			alias: "juicy-geyser",
@@ -126,22 +126,22 @@ it("refuses unknown event versions and a checkpoint from a different tenant", as
 		}),
 	).toMatchObject({ ok: false });
 	await store.append(
-		CD_STREAMS.freight(ID),
-		[{ type: CD_EVENTS.FreightYanked, v: 9, data: { freightId: ID } }],
+		CD_STREAMS.build(ID),
+		[{ type: CD_EVENTS.BuildYanked, v: 9, data: { buildId: ID } }],
 		{ ...opts, expectedSeq: CORPUS.length },
 	);
 	expect(
 		await projectReleaseUpgrade({ store, tenant: TENANT, resume: first.value }),
 	).toMatchObject({ ok: false, reasons: [{ code: "INCOMPATIBLE" }] });
 });
-it("refuses a checkpoint that repeats a Freight even when its digest matches", async () => {
+it("refuses a checkpoint that repeats a build even when its digest matches", async () => {
 	const store = await fixture();
 	const first = await projectReleaseUpgrade({ store, tenant: TENANT });
 	if (!first.ok) throw new Error("projection failed");
-	const [member] = first.value.freight;
-	if (member === undefined) throw new Error("projection holds no Freight");
+	const [member] = first.value.build;
+	if (member === undefined) throw new Error("projection holds no build");
 	const { digest: _digest, ...projection } = first.value;
-	const repeated = { ...projection, freight: [member, member] };
+	const repeated = { ...projection, build: [member, member] };
 	const value = jsonOf({
 		...repeated,
 		position: repeated.position?.toString(),
@@ -157,12 +157,12 @@ it("refuses a checkpoint that repeats a Freight even when its digest matches", a
 	).toMatchObject({
 		ok: false,
 		reasons: [
-			{ code: "INCOMPATIBLE", message: "Checkpoint repeats a Freight or Camp" },
+			{ code: "INCOMPATIBLE", message: "Checkpoint repeats a build or Camp" },
 		],
 	});
 });
-const proof: ReleaseUpgradeInput["resolve"] = async (freight) => {
-	const artifact = freight.manifest?.artifacts[0];
+const proof: ReleaseUpgradeInput["resolve"] = async (build) => {
+	const artifact = build.manifest?.artifacts[0];
 	if (!artifact) return;
 	return {
 		evidenceDigest: digestOf("verified"),
@@ -187,14 +187,14 @@ async function directProjection(changed: boolean) {
 	const store = new MemoryEventStore();
 	const [original] = CORPUS;
 	if (!original) throw new Error("missing corpus");
-	const record = fromJson(FreightRecordSchema, original.data);
+	const record = fromJson(BuildRecordSchema, original.data);
 	const manifest = record.manifest;
 	if (!manifest) throw new Error("missing manifest");
-	Object.assign(record, freightIdentity(manifest));
+	Object.assign(record, buildIdentity(manifest));
 	if (changed) manifest.declarationHash = digestOf("other declaration");
 	await store.append(
-		CD_STREAMS.freight(record.freightId),
-		[{ ...original, data: toJson(FreightRecordSchema, record) }],
+		CD_STREAMS.build(record.buildId),
+		[{ ...original, data: toJson(BuildRecordSchema, record) }],
 		opts,
 	);
 	const input = { store, tenant: TENANT };
@@ -210,7 +210,7 @@ it("projects incrementally like a full read while resolving members afresh", asy
 	const project = createReleaseUpgradeProjector(TENANT, store);
 	expect(await project({})).toMatchObject({
 		ok: true,
-		value: { freight: [{ status: "legacy-unbound" }] },
+		value: { build: [{ status: "legacy-unbound" }] },
 	});
 	expect(await project({ resolve: proof })).toEqual(result);
 	const stream = CD_STREAMS.campSpec(golden.campId);
@@ -233,7 +233,7 @@ it("projects incrementally like a full read while resolving members afresh", asy
 
 it("refuses activation when direct content keeps its bytes but loses its declaration binding", async () => {
 	const { store, result } = await directProjection(true);
-	expect(result.value.freight[0]?.status).toBe("legacy-unbound");
+	expect(result.value.build[0]?.status).toBe("legacy-unbound");
 	expect(
 		selectReleaseReader(result.value, {
 			mode: "active",
@@ -246,7 +246,7 @@ it("refuses activation when direct content keeps its bytes but loses its declara
 
 it("binds only verified historical content and requires a current reviewed digest plus a drained writer fleet", async () => {
 	const { store, result } = await directProjection(false);
-	expect(result.value.freight[0]?.status).toBe("bound");
+	expect(result.value.build[0]?.status).toBe("bound");
 	expect(
 		selectReleaseReader(result.value, {
 			mode: "active",
@@ -281,15 +281,15 @@ it("requires trusted normalized-content verification even when one stored digest
 	const store = new MemoryEventStore();
 	const [original] = CORPUS;
 	if (!original) throw new Error("missing corpus");
-	const record = fromJson(FreightRecordSchema, original.data);
+	const record = fromJson(BuildRecordSchema, original.data);
 	const manifest = record.manifest;
 	const file = manifest?.artifacts[0];
 	if (!file || !manifest) throw new Error("missing manifest");
 	file.name = "application.index";
-	record.freightId = freightIdentity(manifest).freightId;
+	record.buildId = buildIdentity(manifest).buildId;
 	await store.append(
-		CD_STREAMS.freight(record.freightId),
-		[{ ...original, data: toJson(FreightRecordSchema, record) }],
+		CD_STREAMS.build(record.buildId),
+		[{ ...original, data: toJson(BuildRecordSchema, record) }],
 		opts,
 	);
 	const input = {
@@ -316,7 +316,7 @@ it("requires trusted normalized-content verification even when one stored digest
 	};
 	expect(await projectReleaseUpgrade(input)).toMatchObject({
 		ok: true,
-		value: { freight: [{ status: "legacy-unbound" }] },
+		value: { build: [{ status: "legacy-unbound" }] },
 	});
 	expect(
 		await projectReleaseUpgrade({
@@ -325,7 +325,7 @@ it("requires trusted normalized-content verification even when one stored digest
 		}),
 	).toMatchObject({
 		ok: true,
-		value: { freight: [{ status: "legacy-unbound" }] },
+		value: { build: [{ status: "legacy-unbound" }] },
 	});
 	expect(
 		await projectReleaseUpgrade({
@@ -333,9 +333,9 @@ it("requires trusted normalized-content verification even when one stored digest
 			verifyNormalized: async (release, key, projected) =>
 				release.app === "shop" &&
 				key === "web" &&
-				freightIdentity(projected).freightId === record.freightId,
+				buildIdentity(projected).buildId === record.buildId,
 		}),
-	).toMatchObject({ ok: true, value: { freight: [{ status: "bound" }] } });
+	).toMatchObject({ ok: true, value: { build: [{ status: "bound" }] } });
 });
 
 it("requires an explicit matching key and verified normalized bytes for multi-member replay", async () => {
@@ -372,13 +372,13 @@ it("requires an explicit matching key and verified normalized bytes for multi-me
 		ctx,
 	);
 	if (!normalized.ok) throw new Error(JSON.stringify(normalized.reasons));
-	const record = fromJson(FreightRecordSchema, original.data);
+	const record = fromJson(BuildRecordSchema, original.data);
 	record.manifest = normalized.value.manifest;
-	record.freightId = normalized.value.freightId;
+	record.buildId = normalized.value.buildId;
 	const store = new MemoryEventStore();
 	await store.append(
-		CD_STREAMS.freight(record.freightId),
-		[{ ...original, data: toJson(FreightRecordSchema, record) }],
+		CD_STREAMS.build(record.buildId),
+		[{ ...original, data: toJson(BuildRecordSchema, record) }],
 		opts,
 	);
 	const proof = { release, evidenceDigest: digestOf("web approval") };
@@ -391,7 +391,7 @@ it("requires an explicit matching key and verified normalized bytes for multi-me
 	};
 	const projected = await projectReleaseUpgrade(input);
 	if (!projected.ok) throw new Error("projection failed");
-	expect(projected.value.freight).toMatchObject([
+	expect(projected.value.build).toMatchObject([
 		{
 			status: "bound",
 			releaseId: normalized.value.releaseId,
@@ -413,9 +413,7 @@ it("requires an explicit matching key and verified normalized bytes for multi-me
 			resolve: async () => invalid,
 		});
 		if (!mismatch.ok) throw new Error("projection failed");
-		expect(mismatch.value.freight).toMatchObject([
-			{ status: "legacy-unbound" },
-		]);
+		expect(mismatch.value.build).toMatchObject([{ status: "legacy-unbound" }]);
 		expect(mismatch.value.digest).not.toBe(projected.value.digest);
 		expect(
 			selectReleaseReader(mismatch.value, {

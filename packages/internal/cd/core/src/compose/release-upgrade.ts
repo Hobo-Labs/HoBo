@@ -1,23 +1,19 @@
 import type { DurableEventStore, EventPosition } from "@hobo/core";
 import { collectUnique } from "@hobo/core/collect-unique";
 import {
-	type FreightManifestRecord,
-	type FreightRecord,
-	FreightRecordSchema,
+	type BuildManifestRecord,
+	type BuildRecord,
+	BuildRecordSchema,
 	type ReleaseRecord,
 } from "../_generated/cd_pb.js";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
+import { canonicalJson } from "../builds/canonical.js";
+import { decode, referencedBuildId, stringField } from "../builds/journal.js";
+import { isJsonString, jsonOf } from "../builds/json.js";
+import { buildIdentity } from "../builds/manifest.js";
+import { refuse } from "../builds/reasons.js";
+import { parseRelease, releaseId } from "../builds/release.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
-import { canonicalJson } from "../freight/canonical.js";
-import {
-	decode,
-	referencedFreightId,
-	stringField,
-} from "../freight/journal.js";
-import { isJsonString, jsonOf } from "../freight/json.js";
-import { freightIdentity } from "../freight/manifest.js";
-import { refuse } from "../freight/reasons.js";
-import { parseRelease, releaseId } from "../freight/release.js";
 import type { Digest, Outcome } from "../ports.js";
 import { parseSet } from "../sets/codec.js";
 
@@ -30,7 +26,7 @@ type LegacyMember = Readonly<{
 	releaseId?: string;
 	evidenceDigest?: Digest;
 }>;
-type CampHead = Readonly<{ campId: string; setId: string; freightId: string }>;
+type CampHead = Readonly<{ campId: string; setId: string; buildId: string }>;
 type HoldEvent = Readonly<{
 	action: "pin" | "resume";
 	slot: string;
@@ -42,7 +38,7 @@ type UpgradeProjection = Readonly<{
 	schema: 1;
 	position?: EventPosition;
 	historyDigest: Digest;
-	freight: readonly LegacyMember[];
+	build: readonly LegacyMember[];
 	camps: readonly CampHead[];
 	holds: readonly HoldEvent[];
 }>;
@@ -55,10 +51,10 @@ export type ReleaseUpgradeInput = Readonly<{
 	verifyNormalized?: (
 		release: ReleaseRecord,
 		key: string,
-		manifest: FreightManifestRecord,
+		manifest: BuildManifestRecord,
 	) => Promise<boolean>;
 	resolve?: (
-		freight: FreightRecord,
+		build: BuildRecord,
 	) => Promise<
 		| Readonly<{ release: string; evidenceDigest: Digest; memberKey?: string }>
 		| undefined
@@ -78,7 +74,7 @@ function compare(state: UpgradeProjection) {
 		tenant: state.tenant,
 		position: state.position?.toString(),
 		historyDigest: state.historyDigest,
-		freight: state.freight,
+		build: state.build,
 		camps: state.camps,
 		holds: state.holds,
 	});
@@ -92,11 +88,11 @@ const incompatible = (message: string) =>
 		"Keep legacy reads. Verify the stream version, evidence, checkpoint and writer inventory before retrying.",
 	);
 async function resolveMember(
-	record: FreightRecord,
+	record: BuildRecord,
 	{ resolve, verifyNormalized }: ReleaseUpgradeInput,
 ): Promise<LegacyMember> {
 	const unbound: LegacyMember = {
-		id: record.freightId,
+		id: record.buildId,
 		alias: record.alias,
 		status: "legacy-unbound",
 		retired: false,
@@ -107,7 +103,7 @@ async function resolveMember(
 		!resolve ||
 		!manifest?.declarationHash ||
 		!manifest.artifacts.length ||
-		freightIdentity(manifest).freightId !== record.freightId
+		buildIdentity(manifest).buildId !== record.buildId
 	)
 		return unbound;
 	const proof = await resolve(record);
@@ -141,18 +137,18 @@ type Fold<M> = {
 	historyDigest: Digest;
 	position?: EventPosition;
 	seen?: EventPosition;
-	freight: Map<string, M>;
+	build: Map<string, M>;
 	camps: Map<string, CampHead>;
 	holds: HoldEvent[];
 };
 type Withdrawable = Readonly<{ yanked: boolean; retired: boolean }>;
 type FoldRules<M> = Readonly<{
-	admit(record: FreightRecord): M | Promise<M>;
+	admit(record: BuildRecord): M | Promise<M>;
 	after?: () => Promise<void>;
 }>;
 function startFold<M extends Withdrawable>(
 	resume: UpgradeCheckpoint | undefined,
-	freight: Map<string, M>,
+	build: Map<string, M>,
 	camps: ReadonlyMap<string, CampHead> = new Map(),
 ): Fold<M> {
 	return {
@@ -160,21 +156,21 @@ function startFold<M extends Withdrawable>(
 		...(resume?.position === undefined
 			? undefined
 			: { position: resume.position, seen: resume.position }),
-		freight,
+		build,
 		camps: new Map(camps),
 		holds: [...(resume?.holds ?? [])],
 	};
 }
 function snapshot(
 	tenant: string,
-	state: Omit<Fold<unknown>, "freight" | "seen">,
-	freight: readonly LegacyMember[],
+	state: Omit<Fold<unknown>, "build" | "seen">,
+	build: readonly LegacyMember[],
 ): UpgradeCheckpoint {
 	const data: UpgradeProjection = {
 		schema: 1,
 		tenant,
 		historyDigest: state.historyDigest,
-		freight,
+		build,
 		camps: [...state.camps.values()],
 		holds: [...state.holds],
 	};
@@ -188,7 +184,7 @@ async function fold<M extends Withdrawable>(
 	state: Fold<M>,
 	rules: FoldRules<M>,
 ): Promise<Outcome<never> | undefined> {
-	const { freight, camps, holds } = state;
+	const { build, camps, holds } = state;
 	const options =
 		state.seen === undefined ? { tenant } : { tenant, after: state.seen };
 	for await (const item of store.readAll(options)) {
@@ -207,7 +203,7 @@ async function fold<M extends Withdrawable>(
 			continue;
 		state.position = item.position;
 		const scope = [
-			"freight.",
+			"build.",
 			"set.",
 			"env.",
 			"pipeline.",
@@ -227,27 +223,27 @@ async function fold<M extends Withdrawable>(
 		const value = jsonOf({ type, streamId, seq, v, data, action, slot });
 		if (!value) return incompatible("Unreadable event");
 		state.historyDigest = hash(state.historyDigest + canonicalJson(value));
-		if (type === CD_EVENTS.FreightRecorded) {
-			const record = decode(FreightRecordSchema, data);
+		if (type === CD_EVENTS.BuildRecorded) {
+			const record = decode(BuildRecordSchema, data);
 			if (
 				!record ||
-				!parseDigest(record.freightId) ||
-				streamId !== CD_STREAMS.freight(record.freightId) ||
-				freight.has(record.freightId)
+				!parseDigest(record.buildId) ||
+				streamId !== CD_STREAMS.build(record.buildId) ||
+				build.has(record.buildId)
 			)
-				return incompatible("Invalid Freight identity");
-			freight.set(record.freightId, await rules.admit(record));
+				return incompatible("Invalid build identity");
+			build.set(record.buildId, await rules.admit(record));
 		} else if (
-			type === CD_EVENTS.FreightRetired ||
-			type === CD_EVENTS.FreightYanked
+			type === CD_EVENTS.BuildRetired ||
+			type === CD_EVENTS.BuildYanked
 		) {
-			const id = referencedFreightId(data);
-			const prior = id && freight.get(id);
-			if (!prior || !id || streamId !== CD_STREAMS.freight(id))
+			const id = referencedBuildId(data);
+			const prior = id && build.get(id);
+			if (!prior || !id || streamId !== CD_STREAMS.build(id))
 				return incompatible("Missing withdrawal subject");
-			freight.set(
+			build.set(
 				id,
-				type === CD_EVENTS.FreightYanked
+				type === CD_EVENTS.BuildYanked
 					? { ...prior, yanked: true }
 					: { ...prior, retired: true },
 			);
@@ -262,7 +258,7 @@ async function fold<M extends Withdrawable>(
 				camps.set(campId, {
 					campId,
 					setId: set.setId,
-					freightId: set.freightId,
+					buildId: set.buildId,
 				});
 			} catch {
 				return incompatible("Unreadable active Set");
@@ -282,8 +278,8 @@ export async function projectReleaseUpgrade(
 			compare(resume) !== resume.digest)
 	)
 		return incompatible("Checkpoint does not belong to the active projection");
-	const freight = collectUnique(
-		resume?.freight ?? [],
+	const build = collectUnique(
+		resume?.build ?? [],
 		(m) => m.id,
 		() => false,
 	);
@@ -292,10 +288,10 @@ export async function projectReleaseUpgrade(
 		(c) => c.campId,
 		() => false,
 	);
-	if (freight.kind !== "ok" || camps.kind !== "ok")
-		return incompatible("Checkpoint repeats a Freight or Camp");
-	const state = startFold(resume, new Map(freight.entries), camps.entries);
-	const current = () => snapshot(tenant, state, [...state.freight.values()]);
+	if (build.kind !== "ok" || camps.kind !== "ok")
+		return incompatible("Checkpoint repeats a build or Camp");
+	const state = startFold(resume, new Map(build.entries), camps.entries);
+	const current = () => snapshot(tenant, state, [...state.build.values()]);
 	const { checkpoint } = input;
 	const failed = await fold(tenant, input.store, state, {
 		admit: (record) => resolveMember(record, input),
@@ -303,7 +299,7 @@ export async function projectReleaseUpgrade(
 	});
 	return failed ?? { ok: true, value: current() };
 }
-type Recorded = Withdrawable & Readonly<{ record: FreightRecord }>;
+type Recorded = Withdrawable & Readonly<{ record: BuildRecord }>;
 export function createReleaseUpgradeProjector(
 	tenant: string,
 	store: ReleaseUpgradeInput["store"],
@@ -329,14 +325,14 @@ export function createReleaseUpgradeProjector(
 			camps: new Map(state.camps),
 			holds: [...state.holds],
 		};
-		const freight: LegacyMember[] = [];
-		for (const { record, yanked, retired } of [...state.freight.values()])
-			freight.push({
+		const build: LegacyMember[] = [];
+		for (const { record, yanked, retired } of [...state.build.values()])
+			build.push({
 				...(await resolveMember(record, { tenant, store, ...members })),
 				yanked,
 				retired,
 			});
-		return { ok: true, value: snapshot(tenant, view, freight) };
+		return { ok: true, value: snapshot(tenant, view, build) };
 	};
 }
 export function selectReleaseReader(
@@ -356,18 +352,18 @@ export function selectReleaseReader(
 			"Drain all incompatible writers before enabling release events",
 		);
 	const eligible = new Set(
-		state.freight
+		state.build
 			.filter((m) => m.status === "bound" && !m.yanked && !m.retired)
 			.map((m) => m.id),
 	);
 	if (
-		state.camps.some((camp) => !eligible.has(camp.freightId)) ||
-		state.freight.some(
+		state.camps.some((camp) => !eligible.has(camp.buildId)) ||
+		state.build.some(
 			(m) => !m.retired && !m.yanked && m.status === "legacy-unbound",
 		)
 	)
 		return incompatible(
-			"Supply verified declarations for unresolved active Freight",
+			"Supply verified declarations for unresolved active builds",
 		);
 	return { ok: true, value: { read: "release", write: true } };
 }

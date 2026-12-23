@@ -156,7 +156,7 @@ export type ReconcileObservationLike = Readonly<{
 export type SetRecordLike = Readonly<{
 	setId: string;
 	campId: string;
-	freightId: string;
+	buildId: string;
 }>;
 
 export type RealizeInputLike<TSet extends SetRecordLike, TResolved> = Readonly<{

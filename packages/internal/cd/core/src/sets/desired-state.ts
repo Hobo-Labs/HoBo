@@ -602,7 +602,7 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 						tenant: d.tenant,
 						environment: blob.resolved.environment,
 						campId,
-						freightId: delta.freightId,
+						buildId: delta.buildId,
 						planHash: blob.resolved.planHash,
 						contentHash: blob.resolved.contentHash,
 						predecessorSetId: state.current?.setId ?? "",

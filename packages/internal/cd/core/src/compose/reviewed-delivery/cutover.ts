@@ -32,7 +32,7 @@ type Change = Readonly<{
 	comparison?: Digest;
 	approval?: Digest;
 }>;
-type LegacyView = Pick<UpgradeCheckpoint, "camps" | "freight" | "holds">;
+type LegacyView = Pick<UpgradeCheckpoint, "camps" | "build" | "holds">;
 export type ReleaseComparison = Readonly<{
 	tenant: string;
 	targetId: Digest;
@@ -125,12 +125,12 @@ export function createReleaseCutover(
 				: undefined),
 		});
 		if (!projected.ok) return;
-		const { camps, freight, holds } = projected.value;
+		const { camps, build, holds } = projected.value;
 		const live = structuredClone(
 			await authority.snapshot(
 				cohort,
 				ctx,
-				structuredClone({ camps, freight, holds }),
+				structuredClone({ camps, build, holds }),
 			),
 		);
 		if (
@@ -147,7 +147,7 @@ export function createReleaseCutover(
 			].every((v) => parseDigest(v))
 		)
 			return;
-		const matches = isDeepStrictEqual({ camps, freight, holds }, live.legacy);
+		const matches = isDeepStrictEqual({ camps, build, holds }, live.legacy);
 		const ready = selectReleaseReader(projected.value, {
 			mode: "active",
 			expectedDigest: projected.value.digest,
@@ -166,15 +166,14 @@ export function createReleaseCutover(
 			live.recovery,
 			live.revision,
 			live.observed,
-			JSON.stringify([live.priorCamps ?? camps, freight, holds]),
+			JSON.stringify([live.priorCamps ?? camps, build, holds]),
 		]);
 		return {
 			comparison,
 			generation: live.generation,
 			drift,
 			matches,
-			legacyUnbound: freight.filter((f) => f.status === "legacy-unbound")
-				.length,
+			legacyUnbound: build.filter((f) => f.status === "legacy-unbound").length,
 			canEnable:
 				matches &&
 				!drift &&

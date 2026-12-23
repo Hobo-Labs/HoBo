@@ -1,43 +1,3 @@
-/**
- * npm package-version realizer (HoBo.CD; ADR-0182 D6).
- *
- * The resource is one published version of one package on one npm-compatible
- * registry, plus the dist-tag desired state points at it. It is realized
- * through the existing `ResourceResolver` port and talks HTTP only through the
- * host's `HttpTransport`, wrapped in `guardTransport` pinned to the bound
- * registry.
- *
- * - **converge** (`reconcile`): read the tarball from the artifact store by
- *   the Freight digest, observe the packument, and then exactly one of:
- *   - version absent → `PUT /<name>` with the npm publish document (tarball
- *     attachment, explicit dist-tag, Sigstore provenance attachment when the
- *     Freight carries one);
- *   - version present with matching `dist.integrity` → already converged on
- *     the bytes; only the dist-tag may move (`PUT /-/package/<name>/dist-tags/<tag>`);
- *   - version present with different bytes, or published and later
- *     unpublished → `NpmVersionConflictError`. Versions are immutable.
- *   Every mutation is followed by an observation, and convergence is reported
- *   only from that observation (I5). A lost reply, a timeout or a 5xx is an
- *   ambiguous outcome and is resolved the same way.
- * - **observe** (`read`): `GET /<name>`, compare `dist.integrity`/`dist.shasum`
- *   and `dist-tags`.
- * - **delete**: deprecate the version (`PUT /<name>` with the packument whose
- *   version carries `deprecated`). Unpublish is refused by policy.
- *
- * Dist-tags are the promotion lever: promoting the same Freight from a
- * `candidate` channel to `stable` is a reconcile with a different `distTag`,
- * which moves a pointer and never republishes (I1).
- *
- * Credentials: `credentialRef` resolves through the host to either a registry
- * token or, in `oidc-trusted-publishing` mode, the CI's OIDC ID token, which
- * is exchanged at `POST /-/npm/v1/oidc/token/exchange/package/<name>` for a
- * short-lived publish token. Neither ever reaches an outcome, an error or a
- * record (I9).
- *
- * Reads that confirm a mutation use `?write=true`: npmjs serves plain packument
- * GETs from its CDN (`cache-control: public, max-age=300`), so a plain read can
- * miss a publish that landed; `?write=true` reaches the origin uncached.
- */
 import {
 	createResolverRegistry,
 	guardTransport,
@@ -291,7 +251,7 @@ export function createNpmResolvers(
 		if (bytes === undefined)
 			reject(
 				`npm ${what} ${digest} is not in the artifact store`,
-				"re-put the build output into the artifact store and re-record the Freight",
+				"re-put the build output into the artifact store and re-record the build",
 			);
 		return bytes;
 	}
@@ -307,7 +267,7 @@ export function createNpmResolvers(
 		)
 			reject(
 				`npm tarball package.json is ${JSON.stringify(tarball.manifest.name)}@${JSON.stringify(tarball.manifest.version)}, not ${t.physicalId}`,
-				"set desired.packageName and desired.version from the tarball the Freight carries",
+				"set desired.packageName and desired.version from the tarball the build carries",
 			);
 		if (t.provenanceDigest === undefined) return { tarball };
 		const bundle = await blob(t.provenanceDigest, "provenance bundle");
@@ -483,7 +443,7 @@ export function createNpmResolvers(
 		)
 			throw new NpmVersionConflictError(
 				"npm-version-integrity-mismatch",
-				`${t.physicalId} already exists with different bytes than Freight ${t.artifactDigest}`,
+				`${t.physicalId} already exists with different bytes than build ${t.artifactDigest}`,
 			);
 		if (verdict === "incomparable")
 			reject(

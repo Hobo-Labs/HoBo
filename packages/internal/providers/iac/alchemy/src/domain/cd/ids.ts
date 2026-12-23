@@ -15,20 +15,20 @@ export const CampTargetId = Schema.NonEmptyString.pipe(
 );
 export type CampTargetId = typeof CampTargetId.Type;
 
-export const FreightDigest = Schema.NonEmptyString.check(
+export const BuildDigest = Schema.NonEmptyString.check(
 	Schema.isPattern(/^sha256:.+$/u),
-).pipe(Schema.brand("FreightDigest"));
-export type FreightDigest = typeof FreightDigest.Type;
+).pipe(Schema.brand("BuildDigest"));
+export type BuildDigest = typeof BuildDigest.Type;
 
 export const WarehouseId = Schema.NonEmptyString.pipe(
 	Schema.brand("WarehouseId"),
 );
 export type WarehouseId = typeof WarehouseId.Type;
 
-export const FreightAlias = Schema.NonEmptyString.check(
+export const BuildAlias = Schema.NonEmptyString.check(
 	Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,62}$/u),
-).pipe(Schema.brand("FreightAlias"));
-export type FreightAlias = typeof FreightAlias.Type;
+).pipe(Schema.brand("BuildAlias"));
+export type BuildAlias = typeof BuildAlias.Type;
 
 export const StageId = Schema.NonEmptyString.pipe(Schema.brand("StageId"));
 export type StageId = typeof StageId.Type;
@@ -137,13 +137,13 @@ export const ArtifactKindTag = Schema.Literals([
 ]);
 export type ArtifactKindTag = typeof ArtifactKindTag.Type;
 
-export const FreightArtifactRef = Schema.Struct({
+export const BuildArtifactRef = Schema.Struct({
 	kind: ArtifactKindTag,
 	repository: Schema.NonEmptyString,
 	reference: Schema.NonEmptyString,
-	digest: FreightDigest,
+	digest: BuildDigest,
 });
-export type FreightArtifactRef = typeof FreightArtifactRef.Type;
+export type BuildArtifactRef = typeof BuildArtifactRef.Type;
 
 export const AvailabilityStrategy = Schema.Literals([
 	"direct",

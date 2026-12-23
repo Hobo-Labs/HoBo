@@ -1,10 +1,10 @@
 import { create } from "@bufbuild/protobuf";
 import type { EventEnvelope, JsonObject } from "@hobo/core";
 import {
-	FreightApprovedRecordSchema,
-	FreightQualifiedRecordSchema,
-	type FreightRecord,
-	FreightSubject,
+	BuildBypassedRecordSchema,
+	BuildQualifiedRecordSchema,
+	type BuildRecord,
+	BuildSubject,
 	PipelineRecordSchema,
 	type PolicyBindingRecord,
 	PolicyBindingRecordSchema,
@@ -12,13 +12,13 @@ import {
 } from "../_generated/cd_pb.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
 import type {
+	BuildId,
 	CampId,
 	CampPolicy,
 	CdAuthorizer,
 	CdBase,
 	CdContext,
 	Digest,
-	FreightId,
 	Outcome,
 	TelemetrySink,
 } from "../ports.js";
@@ -107,13 +107,13 @@ export function createCampPolicy(d: CampPolicyDeps): CampPolicy {
 	}
 
 	async function shadowSatisfied(
-		freightId: FreightId,
+		buildId: BuildId,
 		campId: CampId,
 		nowMs: number,
 	): Promise<boolean> {
-		for await (const event of d.store.read(CD_STREAMS.freight(freightId))) {
-			if (event.type === CD_EVENTS.FreightApproved) {
-				const approval = decode(FreightApprovedRecordSchema, event.data);
+		for await (const event of d.store.read(CD_STREAMS.build(buildId))) {
+			if (event.type === CD_EVENTS.BuildBypassed) {
+				const approval = decode(BuildBypassedRecordSchema, event.data);
 				const expires = parseTime(approval?.expiresAt ?? "");
 				if (
 					approval?.campId === campId &&
@@ -121,8 +121,8 @@ export function createCampPolicy(d: CampPolicyDeps): CampPolicy {
 					expires > nowMs
 				)
 					return true;
-			} else if (event.type === CD_EVENTS.FreightQualified) {
-				const qualified = decode(FreightQualifiedRecordSchema, event.data);
+			} else if (event.type === CD_EVENTS.BuildQualified) {
+				const qualified = decode(BuildQualifiedRecordSchema, event.data);
 				if (
 					qualified &&
 					(await nodeMode(qualified.pipeline, qualified.node)) ===
@@ -190,24 +190,24 @@ export function createCampPolicy(d: CampPolicyDeps): CampPolicy {
 		},
 
 		async bind(input, ctx) {
-			const freight: FreightRecord = input.freight;
-			const subject = freight.manifest?.subject ?? FreightSubject.UNSPECIFIED;
-			if (subject !== FreightSubject.RAIL)
+			const build: BuildRecord = input.build;
+			const subject = build.manifest?.subject ?? BuildSubject.UNSPECIFIED;
+			if (subject !== BuildSubject.RAIL)
 				return refuse(
 					reason(
 						POSTURE_REASON.notRail,
-						`Freight ${freight.freightId} is not a Rail (subject ${FreightSubject[subject] ?? subject})`,
-						"Only RAIL Freight binds a Camp's policy; promote Bindle Freight as a Set.",
+						`Build ${build.buildId} is not a Rail (subject ${BuildSubject[subject] ?? subject})`,
+						"Only RAIL builds bind a Camp's policy; promote Bindle builds as a Set.",
 						input.campId,
 					),
 				);
-			const railDigest = asDigest(freight.manifest?.declarationHash ?? "");
+			const railDigest = asDigest(build.manifest?.declarationHash ?? "");
 			if (!railDigest)
 				return refuse(
 					reason(
 						POSTURE_REASON.digestInvalid,
-						`Rail Freight ${freight.freightId} does not carry a sha256 Rail content digest`,
-						"Record the Rail Freight with declaration_hash = the Rail content digest (sha256:<hex>).",
+						`Rail build ${build.buildId} does not carry a sha256 Rail content digest`,
+						"Record the Rail build with declaration_hash = the Rail content digest (sha256:<hex>).",
 						input.campId,
 					),
 				);
@@ -228,7 +228,7 @@ export function createCampPolicy(d: CampPolicyDeps): CampPolicy {
 					railDigest,
 					mode: mode,
 					promotionId: input.promotionId,
-					freightId: freight.freightId,
+					buildId: build.buildId,
 				},
 				ctx,
 			);
@@ -257,17 +257,13 @@ export function createCampPolicy(d: CampPolicyDeps): CampPolicy {
 			const nowMs = ctx.now();
 			if (
 				input.mode === PolicyMode.ENFORCE &&
-				!(await shadowSatisfied(
-					freight.freightId as FreightId,
-					input.campId,
-					nowMs,
-				))
+				!(await shadowSatisfied(build.buildId as BuildId, input.campId, nowMs))
 			)
 				return refuse(
 					reason(
 						POSTURE_REASON.shadowRequired,
 						`Rail ${railDigest} has not qualified on an INFORM node and holds no unexpired approval for Camp ${input.campId}`,
-						"Bind the Rail in INFORM upstream and let its verification qualify it, or record an expiring approval (freight.Approved) for this Camp.",
+						"Bind the Rail in INFORM upstream and let its verification qualify it, or record an expiring approval (build.Bypassed) for this Camp.",
 						input.campId,
 					),
 				);
@@ -280,7 +276,7 @@ export function createCampPolicy(d: CampPolicyDeps): CampPolicy {
 						: (current?.enforcedRailDigest ?? ""),
 				candidateRailDigest:
 					input.mode === PolicyMode.ENFORCE ? "" : railDigest,
-				freightId: freight.freightId,
+				buildId: build.buildId,
 				promotionId: input.promotionId,
 				boundAt: iso(nowMs),
 			});
@@ -350,7 +346,7 @@ export function createCampPolicy(d: CampPolicyDeps): CampPolicy {
 				campId: input.campId,
 				enforcedRailDigest: before?.enforcedRailDigest ?? "",
 				candidateRailDigest: "",
-				freightId: before?.freightId ?? "",
+				buildId: before?.buildId ?? "",
 				promotionId: input.promotionId,
 				boundAt: iso(ctx.now()),
 			});

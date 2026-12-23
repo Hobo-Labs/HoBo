@@ -71,7 +71,7 @@ async function readiness(
 		state.deployment?.setId &&
 			current?.campId === state.campId &&
 			current.setId === state.deployment.setId &&
-			current.freightId === state.freightId &&
+			current.buildId === state.buildId &&
 			observed?.campId === state.campId &&
 			observed.setId === current.setId &&
 			observed.status === ReconcileStatus.CONVERGED,
@@ -83,7 +83,7 @@ async function readiness(
 			: [
 					reason(
 						"verification-suite-failed",
-						"The Camp has not converged on the requested Set and Freight.",
+						"The Camp has not converged on the requested Set and builds.",
 						state.campId,
 					),
 				],
@@ -108,7 +108,7 @@ function iso(ms: number): string {
 function verificationId(
 	input: Readonly<{
 		tenant: string;
-		freightId: string;
+		buildId: string;
 		campId: string;
 		cohortAware: boolean;
 		spec: JsonValue;
@@ -120,7 +120,7 @@ function verificationId(
 		.update(
 			JSON.stringify([
 				input.tenant,
-				input.freightId,
+				input.buildId,
 				input.campId,
 				input.cohortAware,
 				input.spec,
@@ -194,10 +194,10 @@ export function createVerificationEngine(
 		]);
 	};
 	const subject = (
-		state: Pick<VerificationState, "campId" | "freightId">,
+		state: Pick<VerificationState, "campId" | "buildId">,
 	): OtelAttributes => ({
 		"hobo.camp.id": state.campId,
-		"hobo.freight.id": state.freightId,
+		"hobo.build.id": state.buildId,
 	});
 
 	async function load(
@@ -249,7 +249,7 @@ export function createVerificationEngine(
 	): VerificationResultRecord {
 		return create(VerificationResultRecordSchema, {
 			verificationId: state.id,
-			freightId: state.freightId,
+			buildId: state.buildId,
 			campId: state.campId,
 			verdict,
 			checks: [...checks],
@@ -351,7 +351,7 @@ export function createVerificationEngine(
 									{
 										suite: suite.suite,
 										campId: state.campId,
-										freightId: state.freightId,
+										buildId: state.buildId,
 									},
 									ctx,
 								);
@@ -509,7 +509,7 @@ export function createVerificationEngine(
 			const specKey = JSON.stringify(specJson);
 			for (const state of running.values()) {
 				if (
-					state.freightId === input.freightId &&
+					state.buildId === input.buildId &&
 					state.campId === input.campId &&
 					state.cohortAware === input.cohortAware &&
 					state.deployment?.rolloutId === input.deployment?.rolloutId &&
@@ -523,7 +523,7 @@ export function createVerificationEngine(
 			const atMs = ctx.now();
 			const id = verificationId({
 				tenant: d.tenant,
-				freightId: input.freightId,
+				buildId: input.buildId,
 				campId: input.campId,
 				cohortAware: input.cohortAware,
 				spec: specJson,
@@ -536,7 +536,7 @@ export function createVerificationEngine(
 				type: CD_EVENTS.VerificationStarted,
 				data: startedBody({
 					id,
-					freightId: input.freightId,
+					buildId: input.buildId,
 					campId: input.campId,
 					cohortAware: input.cohortAware,
 					startedAtMs: atMs,
@@ -547,7 +547,7 @@ export function createVerificationEngine(
 			};
 			const base: VerificationState = {
 				id,
-				freightId: input.freightId,
+				buildId: input.buildId,
 				campId: input.campId,
 				cohortAware: input.cohortAware,
 				...(input.deployment && { deployment: input.deployment }),
@@ -612,7 +612,7 @@ export function createVerificationEngine(
 			if (state.result) return state.result;
 			return create(VerificationResultRecordSchema, {
 				verificationId: state.id,
-				freightId: state.freightId,
+				buildId: state.buildId,
 				campId: state.campId,
 				verdict: VerificationVerdict.UNSPECIFIED,
 				startedAt: iso(state.startedAtMs),

@@ -30,7 +30,7 @@ import {
 	SITE_DEPLOY,
 	SITE_V1,
 	SITE_V2,
-	siteFreight,
+	siteBuild,
 	TOKEN,
 } from "./support/world.js";
 
@@ -65,10 +65,10 @@ function reasonOf(error: ResolverError): string | undefined {
 	return error instanceof GithubPagesRefusal ? error.reason : undefined;
 }
 
-async function treeOf(freight: typeof SITE_V1) {
+async function treeOf(build: typeof SITE_V1) {
 	const site = await loadSiteContent(
-		parseStaticSiteTree(freight.index, freight.digest),
-		memoryStore(...freight.blobs).get,
+		parseStaticSiteTree(build.index, build.digest),
+		memoryStore(...build.blobs).get,
 	);
 	return site.treeSha;
 }
@@ -107,7 +107,7 @@ describe("branch mode: converge by compare-and-swap commit", () => {
 		world.assertPactHonoured();
 	});
 
-	it("adopts a branch that already holds the Freight tree without writing anything", async () => {
+	it("adopts a branch that already holds the build tree without writing anything", async () => {
 		const world = githubWorld();
 		await resolverFor().reconcile(request(), world.transport);
 		world.finishBuild();
@@ -121,7 +121,7 @@ describe("branch mode: converge by compare-and-swap commit", () => {
 		world.assertPactHonoured();
 	});
 
-	it("updates to new Freight on top of the observed head, uploading only blobs the branch lacks", async () => {
+	it("updates to a new build on top of the observed head, uploading only blobs the branch lacks", async () => {
 		const world = githubWorld();
 		const resolver = resolverFor();
 		await resolver.reconcile(request(), world.transport);
@@ -279,7 +279,7 @@ describe("branch mode: ambiguous outcomes are resolved by observation (I5)", () 
 
 	it("refuses a file over GitHub's blob limit before it writes anything", async () => {
 		const world = githubWorld();
-		const large = siteFreight({
+		const large = siteBuild({
 			"index.html": "x".repeat(GITHUB_BLOB_UPLOAD_MAX_BYTES + 1),
 		});
 		const error = await refusal(
@@ -361,7 +361,7 @@ describe("branch mode: the ref compare-and-swap", () => {
 	});
 });
 
-describe("Freight content loading", () => {
+describe("Builds content loading", () => {
 	it("keeps no file bytes in the computed site content", async () => {
 		const site = await loadSiteContent(
 			parseStaticSiteTree(SITE_V1.index, SITE_V1.digest),
@@ -370,7 +370,7 @@ describe("Freight content loading", () => {
 		for (const blob of site.blobs) expect(blob).not.toHaveProperty("bytes");
 	});
 
-	it("reads the Freight once per digest: steady passes and reads load no file blob", async () => {
+	it("reads the build once per digest: steady passes and reads load no file blob", async () => {
 		const store = memoryStore(...SITE_V1.blobs, ...SITE_V2.blobs);
 		const resolver = resolverFor({}, store);
 		const world = githubWorld();
@@ -383,7 +383,6 @@ describe("Freight content loading", () => {
 		await resolver.read?.(request({}, PHYSICAL), world.transport);
 		expect(steady.outputs.ready).toBe(true);
 		expect(store.reads).toEqual([]);
-		// An update loads only the new Freight, and re-reads only blobs it uploads.
 		await resolver.reconcile(
 			request({ artifactDigest: SITE_V2.digest }, PHYSICAL),
 			world.transport,
@@ -484,7 +483,7 @@ describe("typed refusals", () => {
 		world.assertPactHonoured();
 	});
 
-	it("refuses undeclared desired keys, an unknown mode, a mismatched physical id and missing Freight", async () => {
+	it("refuses undeclared desired keys, an unknown mode, a mismatched physical id and missing builds", async () => {
 		const world = githubWorld();
 		for (const raw of [
 			request({ cname: "docs.example.com" }),
@@ -522,7 +521,7 @@ describe("pages-deployment mode", () => {
 		return githubWorld({ buildType: "workflow" });
 	};
 
-	it("deploys the verified Actions artifact with the Freight tree id as the build version, then converges once GitHub shows it live", async () => {
+	it("deploys the verified Actions artifact with the build tree id as the build version, then converges once GitHub shows it live", async () => {
 		const world = workflowWorld();
 		const resolver = resolverFor(withOidc);
 		const created = parsed(
@@ -598,7 +597,7 @@ describe("pages-deployment mode", () => {
 		world.assertPactHonoured();
 	});
 
-	it("is not converged once another deployment goes live, and redeploys the Freight", async () => {
+	it("is not converged once another deployment goes live, and redeploys the build", async () => {
 		const world = workflowWorld();
 		const resolver = resolverFor(withOidc);
 		const tree = await treeOf(SITE_DEPLOY);
@@ -668,7 +667,7 @@ describe("pages-deployment mode", () => {
 		world.assertPactHonoured();
 	});
 
-	it("refuses with artifact-unavailable when no artifact is declared, it expired, its digest differs, the Freight does not bind it or no OIDC token is bound", async () => {
+	it("refuses with artifact-unavailable when no artifact is declared, it expired, its digest differs, the build does not bind it or no OIDC token is bound", async () => {
 		const world = workflowWorld();
 		const cases: [ResourceResolver, ReturnType<typeof deployment>][] = [
 			[
@@ -683,8 +682,6 @@ describe("pages-deployment mode", () => {
 				resolverFor(withOidc),
 				deployment({ actionsArtifactDigest: `sha256:${"b".repeat(64)}` }),
 			],
-			// The Freight's tree index names no Pages artifact: nothing ties the
-			// artifact GitHub would serve to the tree the Freight records.
 			[resolverFor(withOidc), deployment({ artifactDigest: SITE_V1.digest })],
 			[resolverFor(), deployment()],
 		];

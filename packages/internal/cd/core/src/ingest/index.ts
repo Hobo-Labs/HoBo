@@ -1,7 +1,4 @@
-// "@hobo/cd/ingest" (WP1): push ingress into the Freight ledger: manifests,
-// in-toto/SLSA attestations, inbound CDEvents, and OIDC trusted publishers.
-
-export { writeFreightManifest } from "../freight/manifest.js";
+export { writeBuildManifest } from "../builds/manifest.js";
 export {
 	type ArtifactCdEvent,
 	CDEVENT_ATTESTATION_KEY,
@@ -9,9 +6,9 @@ export {
 	parseArtifactCdEvent,
 } from "./cdevent.js";
 export {
-	createFreightIngest,
+	type BuildIngestDeps,
+	createBuildIngest,
 	DECLARATION_HASH_PARAMETER,
-	type FreightIngestDeps,
 } from "./ingest.js";
 export {
 	cacheLifetimeMs,

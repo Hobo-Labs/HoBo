@@ -455,10 +455,10 @@ which GitHub Pages serves ("Deploy from a branch"). Two things push it:
 - **`pnpm run site:deploy`**, by hand, below.
 
 Both paths deliver the site through HoBo CD: the exact tree is recorded as
-`hobo-release-pages` Freight (a `hobo.static-site-tree/v1` index plus its file
+`hobo-release-pages` builds (a `hobo.static-site-tree/v1` index plus its file
 blobs in the HoBo artifact store) and promoted `hobo-release/pages-candidate` ->
 `hobo-release/pages-stable` through `hobo cd` (`node scripts/release/deploy-site.mts
---release-freight apps/site/dist` in the workflow). The candidate Camp's realizer,
+--release-build apps/site/dist` in the workflow). The candidate Camp's realizer,
 `@hobo/cloud-github`, publishes `gh-pages` itself: one commit `deploy: <sha>`
 on the observed head, moved by compare-and-swap with `GITHUB_TOKEN` (by hand too).
 The journal lives in `HOBO_RELEASE_CD_HOME` (by hand: `HOBO_HOME`, default

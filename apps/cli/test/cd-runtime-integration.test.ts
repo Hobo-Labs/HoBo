@@ -6,10 +6,10 @@ import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
+	type BuildId,
+	BuildManifestRecordSchema,
+	BuildSourceRecordSchema,
 	type CampId,
-	type FreightId,
-	FreightManifestRecordSchema,
-	FreightSourceRecordSchema,
 	ReconcileStatus,
 	SelectionStrategy,
 	SubscriptionKind,
@@ -53,8 +53,8 @@ function siblingModulesBuilt(): boolean {
 		"@hobo",
 		"cd-core",
 	);
-	return ["freight", "promotion", "reconcile", "service", "posture"].every(
-		(m) => existsSync(join(root, "dist", m, "index.js")),
+	return ["build", "promotion", "reconcile", "service", "posture"].every((m) =>
+		existsSync(join(root, "dist", m, "index.js")),
 	);
 }
 
@@ -78,7 +78,7 @@ describe.skipIf(!MERGED)(
 					suites: () => ({
 						async run(input, ctx) {
 							ran.push(
-								[ctx.tenant, input.suite, input.campId, input.freightId].join(
+								[ctx.tenant, input.suite, input.campId, input.buildId].join(
 									"|",
 								),
 							);
@@ -96,7 +96,7 @@ describe.skipIf(!MERGED)(
 							suites: [{ suite: "app-smoke" }],
 						}),
 						campId: "staging" as CampId,
-						freightId: "build-1" as FreightId,
+						buildId: "build-1" as BuildId,
 						cohortAware: false,
 					},
 					ctx,
@@ -127,7 +127,7 @@ describe.skipIf(!MERGED)(
 			if (!opened.ok) return;
 			const deployment = await cdYardDeployment(opened.value);
 			expect(deployment.kind).toBe("cd");
-			expect(await deployment.cd.freight.list({})).toEqual([]);
+			expect(await deployment.cd.build.list({})).toEqual([]);
 			for (const args of [
 				["build", "list"],
 				["source", "list"],
@@ -314,8 +314,8 @@ async function recordSite({ cd, ctx }: CdRuntime) {
 		},
 		ctx,
 	);
-	const manifest = create(FreightManifestRecordSchema, {
-		schemaVersion: "hobo.freight-manifest/v1",
+	const manifest = create(BuildManifestRecordSchema, {
+		schemaVersion: "hobo.cd.build-manifest/v1",
 		bindle: "web",
 		declarationHash: canonicalManifestHash(declaration),
 		artifacts: [source, tree, file],
@@ -345,7 +345,7 @@ async function recordShop({ host, cd }: CdRuntime) {
 		format: "json",
 	});
 	expect(recorded.ok, recorded.message).toBe(true);
-	const release = (await cd.freight.list({})).find(
+	const release = (await cd.build.list({})).find(
 		(item) => item.manifest?.bindle === "shop",
 	);
 	if (!release) throw new Error("Missing recorded application");
@@ -435,7 +435,7 @@ it("keeps application delivery isolated from a journaled static preview through 
 							tenant,
 							camp: shop,
 							bindle: "shop",
-							allowed: [release.freightId],
+							allowed: [release.buildId],
 							delivery: { type: "machine", root },
 						},
 					]),
@@ -450,7 +450,7 @@ it("keeps application delivery isolated from a journaled static preview through 
 			);
 			expect(
 				await readFile(
-					join(root, release.freightId.slice(7), "index.html"),
+					join(root, release.buildId.slice(7), "index.html"),
 					"utf8",
 				),
 			).toBe("shop release");
@@ -622,7 +622,7 @@ it("resumes the original pinned HTTP candidate after a Retry-After and a 304", a
 			await releaseFixture(home, "https");
 		try {
 			const { cd, ctx } = runtime;
-			const source = create(FreightSourceRecordSchema, {
+			const source = create(BuildSourceRecordSchema, {
 				name: "shop",
 				bindle: "shop",
 				subscriptions: [

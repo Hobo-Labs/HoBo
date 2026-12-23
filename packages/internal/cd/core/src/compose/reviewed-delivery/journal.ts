@@ -8,7 +8,7 @@ import {
 	isJsonString,
 	objectAt,
 	stringAt,
-} from "../../freight/json.js";
+} from "../../builds/json.js";
 import type { CdContext } from "../../ports.js";
 import {
 	planIdentity,

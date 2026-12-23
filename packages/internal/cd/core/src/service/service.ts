@@ -204,7 +204,7 @@ export function createCdService(d: CdServiceDeps): CdServiceHost {
 				return async () => {
 					let retired = 0;
 					for (const policy of d.retention)
-						retired += (await cd.freight.retire(policy, c)).length;
+						retired += (await cd.build.retire(policy, c)).length;
 					lastRetentionMs = d.now();
 					emit([
 						point(CD_SERVICE_METRICS.retentionRetired, "counter", retired, {}),

@@ -1,8 +1,8 @@
 import { compareInstants, instant } from "@hobo/core/order";
 import { sha256Digest } from "../../artifacts/digest.js";
-import { canonicalJson } from "../../freight/canonical.js";
-import { stringAt } from "../../freight/json.js";
-import { releaseId } from "../../freight/release.js";
+import { canonicalJson } from "../../builds/canonical.js";
+import { stringAt } from "../../builds/json.js";
+import { releaseId } from "../../builds/release.js";
 import type { CdContext, Digest } from "../../ports.js";
 import { planIdentity, releaseTargetId } from "../../promotion/release-plan.js";
 import {

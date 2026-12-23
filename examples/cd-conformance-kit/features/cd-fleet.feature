@@ -7,7 +7,7 @@ Feature: HoBo.CD fleet and policy journeys
   Scenario: retail edge fleet of 400 Camps
     Given a retail edge fleet of 400 Camps across 4 regions
     And 3 stores are offline
-    When Freight "pos@2.0.0" fans out with a mandatory pilot group of 8 and concurrency 40
+    When build "pos@2.0.0" fans out with a mandatory pilot group of 8 and concurrency 40
     Then the fan-out completes
     And no more than 40 Camps were ever in flight
     And the pilot group finished before any other store started

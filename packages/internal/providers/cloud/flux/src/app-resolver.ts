@@ -119,7 +119,7 @@ function target(raw: ResolveRequest): Target {
 		if (!match?.[1])
 			reject(
 				`Flux component ${component} image must be pinned by sha256 digest`,
-				"promote the Freight's digest-pinned image; tags would rebuild on the node (I1)",
+				"promote the build's digest-pinned image; tags would rebuild on the node (I1)",
 			);
 		digests.set(component, match[1]);
 		pinned.set(component, String(image));

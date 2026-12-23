@@ -34,32 +34,32 @@
 		},
 		{
 			"type": "Synchronous/Messages",
-			"description": "hobo up records LOCAL_BUILD Freight for the project's declaration",
+			"description": "hobo up records LOCAL_BUILD builds for the project's declaration",
 			"request": {
-				"port": "FreightLedger.record",
+				"port": "BuildLedger.record",
 				"contents": {
 					"origin": 6,
 					"manifest": {
-						"schemaVersion": "hobo.freight-manifest/v1",
+						"schemaVersion": "hobo.cd.build-manifest/v1",
 						"bindle": "pact-cd"
 					}
 				}
 			},
 			"response": {
 				"contents": {
-					"freightId": "<freightId>",
+					"buildId": "<buildId>",
 					"alias": "<alias>"
 				}
 			},
 			"matchingRules": {
 				"request.manifest.declarationHash": "^sha256:[0-9a-f]{64}$",
-				"response.freightId": "^sha256:[0-9a-f]{64}$",
+				"response.buildId": "^sha256:[0-9a-f]{64}$",
 				"response.alias": "^.+$"
 			}
 		},
 		{
 			"type": "Synchronous/Messages",
-			"description": "hobo up promotes the Freight into the deployment Camp with intent up",
+			"description": "hobo up promotes the build into the deployment Camp with intent up",
 			"request": {
 				"port": "PromotionService.promote",
 				"contents": {
@@ -74,7 +74,7 @@
 				}
 			},
 			"matchingRules": {
-				"request.freightId": "^sha256:[0-9a-f]{64}$",
+				"request.buildId": "^sha256:[0-9a-f]{64}$",
 				"request.idempotencyKey": "^up\\|pact-cd\\|sha256:[0-9a-f]{64}\\|genesis\\|incremental$",
 				"response.promotionId": "^.+$"
 			}
@@ -118,7 +118,7 @@
 				}
 			},
 			"matchingRules": {
-				"request.freightId": "^sha256:[0-9a-f]{64}$",
+				"request.buildId": "^sha256:[0-9a-f]{64}$",
 				"request.idempotencyKey": "^down\\|pact-cd\\|.+$"
 			}
 		},

@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Activity, DurableDeferred } from "effect/workflow";
+import { CdBuild, RecordBuildQualification } from "./CdBuild.aggregate.js";
 import {
 	CdDeliveryFlow,
 	ConvergenceObservation,
@@ -24,10 +25,6 @@ import {
 	RollbackDeliveryRun,
 } from "./CdDeliveryRun.aggregate.js";
 import {
-	CdFreight,
-	RecordFreightQualification,
-} from "./CdFreight.aggregate.js";
-import {
 	CdStage,
 	CompleteStagePromotion,
 	FailStagePromotion,
@@ -38,13 +35,13 @@ import {
 	VerificationGateFailed,
 } from "./ExecuteCdPromotion.saga.js";
 import {
+	BuildDigest,
 	CampTargetId,
 	CdPromotionId,
 	DeliveryFlowKind,
 	DeliveryFlowTarget,
 	DeliveryRunId,
 	EpochMs,
-	FreightDigest,
 	NonEmptyReason,
 	NonNegativeCount,
 	RealizationRef,
@@ -117,7 +114,7 @@ export class ExecuteCdDeliveryFlow extends Domain.Saga(
 		input: {
 			stageId: StageId,
 			campId: CampTargetId,
-			freightDigest: FreightDigest,
+			buildDigest: BuildDigest,
 			previousRevision: Schema.NullOr(RevisionRef),
 			flowKind: DeliveryFlowKind,
 			flowTarget: DeliveryFlowTarget,
@@ -137,7 +134,7 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 	Effect.gen(function* () {
 		const runs = yield* CdDeliveryRun;
 		const stages = yield* CdStage;
-		const freight = yield* CdFreight;
+		const build = yield* CdBuild;
 		const flow = yield* CdDeliveryFlow;
 		const gate = yield* CdVerificationGate;
 
@@ -145,7 +142,7 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 			key,
 			stageId,
 			campId,
-			freightDigest,
+			buildDigest,
 			previousRevision,
 			flowKind,
 			flowTarget,
@@ -247,7 +244,7 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 					deliveryRunId: key,
 					stageId,
 					campId,
-					freightDigest,
+					buildDigest,
 					flowKind,
 					flowTarget,
 					previousRevision,
@@ -500,11 +497,11 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 			});
 
 			yield* Activity.make({
-				name: "qualify-freight-in-stage",
-				execute: freight
+				name: "qualify-build-in-stage",
+				execute: build
 					.send(
-						new RecordFreightQualification({
-							aggregateId: freightDigest,
+						new RecordBuildQualification({
+							aggregateId: buildDigest,
 							stageId,
 							deliveryRunId: key,
 							qualifiedAtMs: nowMs,

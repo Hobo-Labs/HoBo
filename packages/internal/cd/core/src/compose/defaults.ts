@@ -6,12 +6,12 @@ import {
 	createArtifactVerifier,
 } from "../artifacts/index.js";
 import { createCdAuthorizer } from "../authz/index.js";
+import { createBuildLedger } from "../builds/index.js";
 import { createFailoverController } from "../failover/index.js";
 import { createFanoutController } from "../fanout/index.js";
 import { createDeliveryFeedHandler } from "../feed/index.js";
-import { createFreightLedger } from "../freight/index.js";
 import {
-	createFreightIngest,
+	createBuildIngest,
 	createTrustedPublisherVerifier,
 } from "../ingest/index.js";
 import { createCampInventory } from "../inventory/index.js";
@@ -48,7 +48,7 @@ import {
 import { createCdService } from "../service/index.js";
 import { createDesiredState } from "../sets/index.js";
 import {
-	createFreightSources,
+	createBuildSources,
 	createSubscriptionDrivers,
 } from "../sources/index.js";
 import { createCdTelemetry, createTelemetrySink } from "../telemetry/index.js";
@@ -61,10 +61,10 @@ import type { RailCatalog } from "./rails.js";
 import type { CdComposeAdapters, CdComposeScope } from "./wire.js";
 
 export const defaultCdFactories: CdFactories = Object.freeze({
-	createFreightLedger,
+	createBuildLedger,
 	createTrustedPublisherVerifier,
-	createFreightIngest,
-	createFreightSources,
+	createBuildIngest,
+	createBuildSources,
 	createSubscriptionDrivers,
 	createArtifactStore,
 	createArtifactVerifier,

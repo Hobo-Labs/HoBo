@@ -70,11 +70,11 @@ describe("CDEvents projection (D17, pinned spec)", () => {
 			CDEVENT_TYPES.environmentCreated,
 			CDEVENT_TYPES.serviceDeployed,
 			"dev.cdeventsx.hobo-verification.completed.0.1.0",
-			"dev.cdeventsx.hobo-freight.qualified.0.1.0",
+			"dev.cdeventsx.hobo-build.qualified.0.1.0",
 			CDEVENT_TYPES.artifactPublished,
 			CDEVENT_TYPES.serviceUpgraded,
 			CDEVENT_TYPES.serviceRolledback,
-			"dev.cdeventsx.hobo-freight.yanked.0.1.0",
+			"dev.cdeventsx.hobo-build.yanked.0.1.0",
 			CDEVENT_TYPES.environmentModified,
 			"dev.cdeventsx.hobo-fanout.halted.0.1.0",
 			"dev.cdeventsx.hobo-failover.completed.0.1.0",
@@ -96,7 +96,7 @@ describe("CDEvents projection (D17, pinned spec)", () => {
 		});
 	});
 
-	it("artifact.published fires on freight.Recorded and keeps a purl coordinate", () => {
+	it("artifact.published fires on build.Recorded and keeps a purl coordinate", () => {
 		const events = projectCdEvents(fixtureJournal(), { source: SOURCE });
 		const published = events
 			.filter((e) => e.context.type === CDEVENT_TYPES.artifactPublished)

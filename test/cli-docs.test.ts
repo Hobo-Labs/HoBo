@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -94,7 +94,8 @@ test("guides and sources suggest only options the shell parser accepts", () => {
 			(file) =>
 				file !== "" &&
 				!CHECKED_BY_THEIR_PACKAGE.test(file) &&
-				!NOT_A_SUGGESTION.test(file),
+				!NOT_A_SUGGESTION.test(file) &&
+				existsSync(path.join(root, file)),
 		);
 	assert.ok(files.includes("docs/reference/cli-verbs.md"));
 	assert.ok(files.includes("examples/cd-gitlab/ci/.gitlab-ci.yml"));

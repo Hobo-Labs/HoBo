@@ -2,18 +2,18 @@ import { readFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import {
+	type BuildId,
 	CampManagement,
 	type CampTopology,
 	type CdContext,
 	type CredentialResolver,
-	type FreightId,
 	type RealizeInput,
 	type Realizer,
 	ReconcileObservationRecordSchema,
 	ReconcileStatus,
 } from "@hobo/cd-core";
+import { buildIdentity } from "@hobo/cd-core/builds";
 import type { ComposedContinuousDelivery } from "@hobo/cd-core/compose";
-import { freightIdentity } from "@hobo/cd-core/freight";
 import type { HttpTransport } from "@hobo-labs/core";
 import { z } from "zod";
 import { parseMachineEnrollment } from "./_generated/cue/controller/parse.js";
@@ -70,7 +70,7 @@ export async function applicationGrant(
 	file: string,
 	tenant: string,
 	campId: string,
-	freightId: string,
+	buildId: string,
 ) {
 	if (!isAbsolute(file))
 		throw new Error("Application grants require an absolute path.");
@@ -78,7 +78,7 @@ export async function applicationGrant(
 		await readFile(file, "utf8"),
 		tenant,
 		campId,
-		freightId,
+		buildId,
 	);
 	if (grant.enrollment)
 		throw new Error("An enrolled machine requires its agent.");
@@ -95,13 +95,13 @@ export function parseApplicationGrant(
 	content: string,
 	tenant: string,
 	campId: string,
-	freightId: string,
+	buildId: string,
 ) {
 	const targets = applicationGrants(content, tenant).filter(
 		(d) => d.camp === campId,
 	);
 	const [target] = targets;
-	if (!target || targets.length !== 1 || !target.allowed.includes(freightId))
+	if (!target || targets.length !== 1 || !target.allowed.includes(buildId))
 		throw new Error("Missing unique application grant.");
 	return target;
 }
@@ -121,12 +121,12 @@ type Host = Readonly<{
 	file: string;
 	station: string;
 	routes: ReadonlyMap<string, YardRoute> | undefined;
-	authorize?: (camp: string, freight: string, plan: string) => Promise<void>;
+	authorize?: (camp: string, build: string, plan: string) => Promise<void>;
 	desktopTrust?: DesktopFeedTrust;
 	scope: ComposedContinuousDelivery["scope"];
 	credentials: CredentialResolver;
 	http: HttpTransport;
-	id: (value: string) => FreightId;
+	id: (value: string) => BuildId;
 	playContext?: PlayContext | undefined;
 }>;
 
@@ -185,11 +185,7 @@ async function deliver(
 		const authorize = host.authorize;
 		const check = authorize
 			? () =>
-					authorize(
-						input.campId,
-						input.desired.freightId,
-						input.desired.planHash,
-					)
+					authorize(input.campId, input.desired.buildId, input.desired.planHash)
 			: undefined;
 		await check?.();
 		const services = applicationServices(release.app);
@@ -302,7 +298,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				{
 					kind: "application",
 					resource: "application",
-					physicalId: desired.freightId,
+					physicalId: desired.buildId,
 					healthy: true,
 				},
 			],
@@ -374,15 +370,15 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				host.file,
 				ctx.tenant,
 				campId,
-				desired.freightId,
+				desired.buildId,
 			);
-			const id = host.id(desired.freightId);
-			const record = await scope.freight.get(id);
+			const id = host.id(desired.buildId);
+			const record = await scope.build.get(id);
 			if (
 				!record?.manifest ||
 				record.manifest.bindle !== target.bindle ||
-				freightIdentity(record.manifest).freightId !== id ||
-				!(await scope.freight.isUsable(id))
+				buildIdentity(record.manifest).buildId !== id ||
+				!(await scope.build.isUsable(id))
 			)
 				return blocked();
 			const app = await readApplication(record.manifest, scope.artifacts);
@@ -395,7 +391,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 			const release = {
 				app,
 				owner: JSON.stringify([ctx.tenant, campId, target.bindle]),
-				freight: id,
+				build: id,
 				fence: input.fence,
 				signal,
 				write:
@@ -412,7 +408,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 							{
 								kind: installedOnly ? "installed" : "application",
 								resource: "application",
-								physicalId: isJsonString(ready) ? ready : desired.freightId,
+								physicalId: isJsonString(ready) ? ready : desired.buildId,
 								healthy: !installedOnly,
 							},
 						],

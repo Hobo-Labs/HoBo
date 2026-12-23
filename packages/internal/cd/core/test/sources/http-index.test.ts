@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
 	ArtifactKind,
-	FreightSourceRecordSchema,
+	BuildSourceRecordSchema,
 	SelectionStrategy,
 	SubscriptionKind,
 	SubscriptionRecordSchema,
@@ -12,7 +12,7 @@ import { createStoreOver } from "../../src/artifacts/store.js";
 import { createArtifactVerifier } from "../../src/artifacts/verifier.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import {
-	createFreightSources,
+	createBuildSources,
 	createHttpIndexDriver,
 	createSubscriptionDrivers,
 	type HttpIndexResolution,
@@ -270,7 +270,7 @@ function mirrored() {
 			[ORIGIN, "https://cdn.example.com"].includes(url),
 	};
 	const service = () =>
-		createFreightSources({
+		createBuildSources({
 			...base,
 			drivers,
 			resolution: bindings,
@@ -288,7 +288,7 @@ function mirrored() {
 		});
 	const define = () =>
 		service().define(
-			create(FreightSourceRecordSchema, {
+			create(BuildSourceRecordSchema, {
 				name: "web",
 				bindle: "web",
 				subscriptions: [subscription({ credentialRef: "owner-session/index" })],

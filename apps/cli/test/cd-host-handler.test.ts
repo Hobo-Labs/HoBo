@@ -19,7 +19,7 @@ import {
 	ReleaseRecordSchema,
 } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
-import { releaseId } from "@hobo/cd-core/freight";
+import { releaseId } from "@hobo/cd-core/builds";
 import {
 	createPlanGeneration,
 	inspectReleasePlan,
@@ -917,9 +917,7 @@ async function recordPlan(
 		release,
 		recordedAt: new Date(at).toISOString(),
 		recordedBy: "reviewer",
-		bindings: [
-			{ key: "web", freightId: hash("freight"), evidenceRefs: [proof] },
-		],
+		bindings: [{ key: "web", buildId: hash("build"), evidenceRefs: [proof] }],
 	});
 	await runtime.store.append(
 		CD_STREAMS.release(hash(JSON.stringify([tenant, app, version]))),

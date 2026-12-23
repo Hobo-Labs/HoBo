@@ -1,6 +1,6 @@
 {
 	"consumer": {
-		"name": "npm release Freight"
+		"name": "npm release builds"
 	},
 	"provider": {
 		"name": "npm provenance signer"
@@ -8,7 +8,7 @@
 	"interactions": [
 		{
 			"type": "Synchronous/Messages",
-			"description": "bind the npm package URL and both registry and Freight digests",
+			"description": "bind the npm package URL and both registry and build digests",
 			"request": {
 				"contents": {
 					"contentType": "application/json",

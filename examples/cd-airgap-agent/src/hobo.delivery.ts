@@ -10,10 +10,10 @@ import {
 	ArtifactKind,
 	AutoPromotion,
 	Availability,
+	BuildSourceRecordSchema,
+	BuildSubject,
 	CampSetRecordSchema,
 	CD_DEFAULTS,
-	FreightSourceRecordSchema,
-	FreightSubject,
 	PIPELINE_SCHEMA,
 	PipelineNodeRecordSchema,
 	PipelineRecordSchema,
@@ -37,7 +37,7 @@ export const YARD_HOSTS = Object.freeze([
 export const STATION_FEED = "https://station.plant.internal/v1/cd/";
 export const BINDLE = "factory/plc-gateway";
 
-export const source = create(FreightSourceRecordSchema, {
+export const source = create(BuildSourceRecordSchema, {
 	schemaVersion: SOURCE_SCHEMA,
 	name: "plc-gateway-local",
 	bindle: BINDLE,
@@ -83,7 +83,7 @@ export const pipeline = create(PipelineRecordSchema, {
 	schemaVersion: PIPELINE_SCHEMA,
 	name: "plc-gateway",
 	bindle: BINDLE,
-	subject: FreightSubject.BINDLE,
+	subject: BuildSubject.BINDLE,
 	nodes: [
 		create(PipelineNodeRecordSchema, {
 			name: "bench",

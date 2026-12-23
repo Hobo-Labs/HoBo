@@ -15,7 +15,7 @@ import { isJsonNumber } from "./json.js";
 import { withLocalStateLockQueued } from "./local-state-lock.js";
 
 export const VERCEL_PREBUILT_META = Object.freeze({
-	freight: "hoboFreight",
+	build: "hoboBuild",
 	sha: "hoboSha",
 } as const);
 
@@ -68,7 +68,7 @@ type StageInput = Readonly<{
 	project: string;
 	cwd: string;
 	head: string;
-	freightId: string;
+	buildId: string;
 	sha: string;
 	emit: (message: string) => void;
 	removeOutput?: (directory: string) => void;
@@ -165,13 +165,13 @@ export async function stageVercelBuild(
 		return {
 			ok: false,
 			code: VERCEL_PREBUILT_REFUSAL.checkoutMismatch,
-			message: `The checkout at ${input.cwd} is at ${input.head.trim() || "no commit"}, not the Freight's commit ${input.sha}: HoBo builds only the commit the Freight pins. Check out ${input.sha} and run again.`,
+			message: `The checkout at ${input.cwd} is at ${input.head.trim() || "no commit"}, not the build's commit ${input.sha}: HoBo builds only the commit the build pins. Check out ${input.sha} and run again.`,
 		};
-	if (!META_VALUE.test(input.freightId))
+	if (!META_VALUE.test(input.buildId))
 		return {
 			ok: false,
 			code: VERCEL_PREBUILT_REFUSAL.stageFailed,
-			message: `Freight id ${input.freightId} cannot be carried as Vercel deployment meta.`,
+			message: `Build id ${input.buildId} cannot be carried as Vercel deployment meta.`,
 		};
 	return withLocalStateLockQueued(
 		stageLockPath(input.cwd),
@@ -225,7 +225,7 @@ async function buildAndUpload(
 				"--skip-domain",
 				"--yes",
 				"--meta",
-				`${VERCEL_PREBUILT_META.freight}=${input.freightId}`,
+				`${VERCEL_PREBUILT_META.build}=${input.buildId}`,
 				"--meta",
 				`${VERCEL_PREBUILT_META.sha}=${sha}`,
 			],
@@ -263,7 +263,7 @@ async function buildAndUpload(
 		};
 	if (
 		staged.target !== "production" ||
-		staged.meta[VERCEL_PREBUILT_META.freight] !== input.freightId ||
+		staged.meta[VERCEL_PREBUILT_META.build] !== input.buildId ||
 		staged.meta[VERCEL_PREBUILT_META.sha] !== sha
 	)
 		return {
@@ -291,7 +291,7 @@ async function findUploadedBuild(
 export async function findStagedBuild(
 	client: VercelClient,
 	project: string,
-	freightId: string,
+	buildId: string,
 ): Promise<VercelProjectDeployment | undefined> {
 	const builds = await client.listProjectDeployments({
 		project,
@@ -300,7 +300,7 @@ export async function findStagedBuild(
 	});
 	let newest: VercelProjectDeployment | undefined;
 	for (const build of builds) {
-		if (build.meta[VERCEL_PREBUILT_META.freight] !== freightId) continue;
+		if (build.meta[VERCEL_PREBUILT_META.build] !== buildId) continue;
 		if (
 			newest === undefined ||
 			(build.createdAt ?? 0) > (newest.createdAt ?? 0)
@@ -318,7 +318,7 @@ export async function promoteStagedBuild(
 		) => Promise<void>;
 		client: VercelClient;
 		project: string;
-		freightId: string;
+		buildId: string;
 		sha: string;
 		emit: (message: string) => void;
 	}>,
@@ -326,26 +326,26 @@ export async function promoteStagedBuild(
 	const staged = await findStagedBuild(
 		input.client,
 		input.project,
-		input.freightId,
+		input.buildId,
 	);
 	if (staged === undefined)
 		return {
 			ok: false,
 			code: VERCEL_PREBUILT_REFUSAL.notStaged,
-			message: `Project ${input.project} has no build staged for Freight ${input.freightId}: production promotes only the build its staging node uploaded and verified. Run hobo ci deploy --target preview for ${input.sha} first.`,
+			message: `Project ${input.project} has no build staged for build ${input.buildId}: production promotes only the build its staging node uploaded and verified. Run hobo ci deploy --target preview for ${input.sha} first.`,
 		};
 	const stagedSha = staged.meta[VERCEL_PREBUILT_META.sha];
 	if (stagedSha !== input.sha.toLowerCase())
 		return {
 			ok: false,
 			code: VERCEL_PREBUILT_REFUSAL.notStaged,
-			message: `The build staged for Freight ${input.freightId} (${staged.id}) names commit ${stagedSha ?? "none"}, not ${input.sha}: it is not promoted.`,
+			message: `The build staged for build ${input.buildId} (${staged.id}) names commit ${stagedSha ?? "none"}, not ${input.sha}: it is not promoted.`,
 		};
 	if (staged.readyState !== "READY")
 		return {
 			ok: false,
 			code: VERCEL_PREBUILT_REFUSAL.stagedNotReady,
-			message: `The build staged for Freight ${input.freightId} (${staged.id}) is ${staged.readyState ?? "of unknown state"}, not READY: only a ready build is promoted.`,
+			message: `The build staged for build ${input.buildId} (${staged.id}) is ${staged.readyState ?? "of unknown state"}, not READY: only a ready build is promoted.`,
 		};
 	const read = await input.client.readProject(input.project);
 	await input.authorize?.(read.id, staged);

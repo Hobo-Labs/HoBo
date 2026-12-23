@@ -432,7 +432,7 @@ describe("npm realizer: converge", () => {
 		expect(error).toBeInstanceOf(NpmOtpRequiredError);
 	});
 
-	it("attaches the Freight's Sigstore provenance bundle and observes the registry's attestation", async () => {
+	it("attaches the build's Sigstore provenance bundle and observes the registry's attestation", async () => {
 		const sha512Hex = createHash("sha512").update(TARBALL).digest("hex");
 		const bundle = sigstoreBundle(sha512Hex);
 		const world = registryWorld("provenance");
@@ -668,7 +668,7 @@ describe("npm realizer: parse boundary", () => {
 			expect(world.requests).toHaveLength(0);
 		});
 
-	it("refuses bytes that do not hash to the Freight digest, and a missing blob", async () => {
+	it("refuses bytes that do not hash to the build digest, and a missing blob", async () => {
 		const swapped = memoryStore();
 		swapped.map.set(digestOf(TARBALL), TAMPERED);
 		expect(
@@ -677,7 +677,7 @@ describe("npm realizer: parse boundary", () => {
 					resolverFor(swapped).reconcile(request(), registryWorld().transport),
 				)
 			).message,
-		).toContain("do not hash to the Freight digest");
+		).toContain("do not hash to the build digest");
 		expect(
 			(
 				await refusal(

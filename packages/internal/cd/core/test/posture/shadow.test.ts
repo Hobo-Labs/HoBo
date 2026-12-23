@@ -21,7 +21,7 @@ import {
 	promotion,
 	RecordingAuthorizer,
 	RecordingTelemetry,
-	railFreight,
+	railBuild,
 	TENANT,
 } from "./fakes.js";
 
@@ -96,7 +96,7 @@ describe("ShadowRecorder", () => {
 		await h.campPolicy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(RAIL_B),
+				build: railBuild(RAIL_B),
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p1"),
 			},

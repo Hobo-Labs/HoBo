@@ -105,6 +105,116 @@
       "supported": true
     },
     {
+      "name": "Bindle",
+      "file": "build.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "Slug",
+      "file": "build.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "SourceRef",
+      "file": "build.cue",
+      "line": 33,
+      "supported": true
+    },
+    {
+      "name": "BuildSubject",
+      "file": "build.cue",
+      "line": 53,
+      "supported": true
+    },
+    {
+      "name": "BuildManifestRecord",
+      "file": "build.cue",
+      "line": 55,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "comprehension:multi-clause",
+          "at": "build.cue:65:2"
+        }
+      ]
+    },
+    {
+      "name": "Builds",
+      "file": "build.cue",
+      "line": 70,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "comprehension:multi-clause",
+          "at": "build.cue:65:2",
+          "via": "#BuildManifestRecord"
+        }
+      ]
+    },
+    {
+      "name": "BuildOrigin",
+      "file": "build.cue",
+      "line": 72,
+      "supported": true
+    },
+    {
+      "name": "BuildRecord",
+      "file": "build.cue",
+      "line": 74,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "comprehension:multi-clause",
+          "at": "build.cue:65:2",
+          "via": "#BuildManifestRecord"
+        }
+      ]
+    },
+    {
+      "name": "BuildYankedRecord",
+      "file": "build.cue",
+      "line": 85,
+      "supported": true
+    },
+    {
+      "name": "BuildQualifiedRecord",
+      "file": "build.cue",
+      "line": 92,
+      "supported": true
+    },
+    {
+      "name": "BuildBypassedRecord",
+      "file": "build.cue",
+      "line": 101,
+      "supported": true
+    },
+    {
+      "name": "BuildRetiredRecord",
+      "file": "build.cue",
+      "line": 111,
+      "supported": true
+    },
+    {
+      "name": "RetentionPolicyRecord",
+      "file": "build.cue",
+      "line": 117,
+      "supported": true
+    },
+    {
+      "name": "TrustedPublisherRecord",
+      "file": "build.cue",
+      "line": 125,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "pattern-label",
+          "at": "build.cue:130:19"
+        }
+      ]
+    },
+    {
       "name": "UInt64",
       "file": "failover.cue",
       "line": 15,
@@ -236,12 +346,6 @@
       "name": "Percent",
       "file": "fanout.cue",
       "line": 16,
-      "supported": true
-    },
-    {
-      "name": "Slug",
-      "file": "fanout.cue",
-      "line": 18,
       "supported": true
     },
     {
@@ -377,110 +481,6 @@
         {
           "construct": "if-comprehension",
           "at": "fanout.cue:150:2"
-        }
-      ]
-    },
-    {
-      "name": "Bindle",
-      "file": "freight.cue",
-      "line": 16,
-      "supported": true
-    },
-    {
-      "name": "SourceRef",
-      "file": "freight.cue",
-      "line": 40,
-      "supported": true
-    },
-    {
-      "name": "FreightSubject",
-      "file": "freight.cue",
-      "line": 60,
-      "supported": true
-    },
-    {
-      "name": "FreightManifestRecord",
-      "file": "freight.cue",
-      "line": 62,
-      "supported": false,
-      "unsupported": [
-        {
-          "construct": "comprehension:multi-clause",
-          "at": "freight.cue:72:2"
-        }
-      ]
-    },
-    {
-      "name": "Freight",
-      "file": "freight.cue",
-      "line": 78,
-      "supported": false,
-      "unsupported": [
-        {
-          "construct": "comprehension:multi-clause",
-          "at": "freight.cue:72:2",
-          "via": "#FreightManifestRecord"
-        }
-      ]
-    },
-    {
-      "name": "FreightOrigin",
-      "file": "freight.cue",
-      "line": 80,
-      "supported": true
-    },
-    {
-      "name": "FreightRecord",
-      "file": "freight.cue",
-      "line": 82,
-      "supported": false,
-      "unsupported": [
-        {
-          "construct": "comprehension:multi-clause",
-          "at": "freight.cue:72:2",
-          "via": "#FreightManifestRecord"
-        }
-      ]
-    },
-    {
-      "name": "FreightYankedRecord",
-      "file": "freight.cue",
-      "line": 93,
-      "supported": true
-    },
-    {
-      "name": "FreightQualifiedRecord",
-      "file": "freight.cue",
-      "line": 100,
-      "supported": true
-    },
-    {
-      "name": "FreightApprovedRecord",
-      "file": "freight.cue",
-      "line": 109,
-      "supported": true
-    },
-    {
-      "name": "FreightRetiredRecord",
-      "file": "freight.cue",
-      "line": 119,
-      "supported": true
-    },
-    {
-      "name": "RetentionPolicyRecord",
-      "file": "freight.cue",
-      "line": 125,
-      "supported": true
-    },
-    {
-      "name": "TrustedPublisherRecord",
-      "file": "freight.cue",
-      "line": 133,
-      "supported": false,
-      "unsupported": [
-        {
-          "construct": "pattern-label",
-          "at": "freight.cue:138:19"
         }
       ]
     },
@@ -667,7 +667,7 @@
       "supported": true
     },
     {
-      "name": "FreightOriginSlotRecord",
+      "name": "BuildOriginSlotRecord",
       "file": "pipelines.cue",
       "line": 41,
       "supported": true
@@ -890,7 +890,7 @@
       ]
     },
     {
-      "name": "FreightAvailabilityRecord",
+      "name": "BuildAvailabilityRecord",
       "file": "pipelines.cue",
       "line": 140,
       "supported": true
@@ -1236,158 +1236,158 @@
     {
       "name": "SourceDigest",
       "file": "sources.cue",
-      "line": 18,
+      "line": 7,
       "supported": true
     },
     {
       "name": "SourceSlug",
       "file": "sources.cue",
-      "line": 19,
+      "line": 8,
       "supported": true
     },
     {
       "name": "SourceBindle",
       "file": "sources.cue",
-      "line": 20,
+      "line": 9,
       "supported": true
     },
     {
       "name": "SourceText",
       "file": "sources.cue",
-      "line": 21,
+      "line": 10,
       "supported": true
     },
     {
       "name": "SourceTimestamp",
       "file": "sources.cue",
-      "line": 22,
+      "line": 11,
       "supported": true
     },
     {
       "name": "SourceUint64",
       "file": "sources.cue",
-      "line": 23,
+      "line": 12,
       "supported": true
     },
     {
       "name": "SourceKind",
       "file": "sources.cue",
-      "line": 25,
+      "line": 14,
       "supported": true
     },
     {
       "name": "SourceSelection",
       "file": "sources.cue",
-      "line": 27,
+      "line": 16,
       "supported": true
     },
     {
       "name": "SourceAssembly",
       "file": "sources.cue",
-      "line": 29,
+      "line": 18,
       "supported": true
     },
     {
       "name": "SourceArtifactKind",
       "file": "sources.cue",
-      "line": 31,
+      "line": 20,
       "supported": true
     },
     {
       "name": "SourcePath",
       "file": "sources.cue",
-      "line": 34,
+      "line": 23,
       "supported": true
     },
     {
       "name": "SourceLocator",
       "file": "sources.cue",
-      "line": 37,
+      "line": 26,
       "supported": true
     },
     {
       "name": "SourceSubscription",
       "file": "sources.cue",
-      "line": 39,
+      "line": 28,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:60:2"
+          "at": "sources.cue:49:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:65:2"
+          "at": "sources.cue:54:2"
         },
         {
           "construct": "comprehension:multi-clause",
-          "at": "sources.cue:70:2"
+          "at": "sources.cue:59:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:75:2"
+          "at": "sources.cue:64:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "sources.cue:67:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "sources.cue:74:2"
         },
         {
           "construct": "if-comprehension",
           "at": "sources.cue:78:2"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "sources.cue:85:2"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "sources.cue:89:2"
         }
       ]
     },
     {
-      "name": "SourceFreightSource",
+      "name": "SourceBuildSource",
       "file": "sources.cue",
-      "line": 95,
+      "line": 84,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:106:2"
+          "at": "sources.cue:95:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:111:2"
+          "at": "sources.cue:100:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:60:2",
+          "at": "sources.cue:49:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:65:2",
+          "at": "sources.cue:54:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "comprehension:multi-clause",
-          "at": "sources.cue:70:2",
+          "at": "sources.cue:59:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:75:2",
+          "at": "sources.cue:64:2",
+          "via": "#SourceSubscription"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "sources.cue:67:2",
+          "via": "#SourceSubscription"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "sources.cue:74:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
           "at": "sources.cue:78:2",
-          "via": "#SourceSubscription"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "sources.cue:85:2",
-          "via": "#SourceSubscription"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "sources.cue:89:2",
           "via": "#SourceSubscription"
         }
       ]
@@ -1395,131 +1395,131 @@
     {
       "name": "SourceArtifactRef",
       "file": "sources.cue",
-      "line": 117,
+      "line": 106,
       "supported": true
     },
     {
       "name": "SourceProvenanceRef",
       "file": "sources.cue",
-      "line": 127,
+      "line": 116,
       "supported": true
     },
     {
       "name": "SourceDiscoveredArtifact",
       "file": "sources.cue",
-      "line": 139,
+      "line": 128,
       "supported": true
     },
     {
       "name": "SubscriptionKind",
       "file": "sources.cue",
-      "line": 150,
+      "line": 139,
       "supported": true
     },
     {
       "name": "SelectionStrategy",
       "file": "sources.cue",
-      "line": 151,
+      "line": 140,
       "supported": true
     },
     {
       "name": "AssemblyRule",
       "file": "sources.cue",
-      "line": 152,
+      "line": 141,
       "supported": true
     },
     {
       "name": "SubscriptionRecord",
       "file": "sources.cue",
-      "line": 153,
+      "line": 142,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:60:2",
+          "at": "sources.cue:49:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:65:2",
+          "at": "sources.cue:54:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "comprehension:multi-clause",
-          "at": "sources.cue:70:2",
+          "at": "sources.cue:59:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:75:2",
+          "at": "sources.cue:64:2",
+          "via": "#SourceSubscription"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "sources.cue:67:2",
+          "via": "#SourceSubscription"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "sources.cue:74:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
           "at": "sources.cue:78:2",
-          "via": "#SourceSubscription"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "sources.cue:85:2",
-          "via": "#SourceSubscription"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "sources.cue:89:2",
           "via": "#SourceSubscription"
         }
       ]
     },
     {
-      "name": "FreightSourceRecord",
+      "name": "BuildSourceRecord",
       "file": "sources.cue",
-      "line": 154,
+      "line": 143,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:106:2",
-          "via": "#SourceFreightSource"
+          "at": "sources.cue:95:2",
+          "via": "#SourceBuildSource"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:111:2",
-          "via": "#SourceFreightSource"
+          "at": "sources.cue:100:2",
+          "via": "#SourceBuildSource"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:60:2",
+          "at": "sources.cue:49:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:65:2",
+          "at": "sources.cue:54:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "comprehension:multi-clause",
-          "at": "sources.cue:70:2",
+          "at": "sources.cue:59:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:75:2",
+          "at": "sources.cue:64:2",
+          "via": "#SourceSubscription"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "sources.cue:67:2",
+          "via": "#SourceSubscription"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "sources.cue:74:2",
           "via": "#SourceSubscription"
         },
         {
           "construct": "if-comprehension",
           "at": "sources.cue:78:2",
-          "via": "#SourceSubscription"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "sources.cue:85:2",
-          "via": "#SourceSubscription"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "sources.cue:89:2",
           "via": "#SourceSubscription"
         }
       ]
@@ -1527,34 +1527,34 @@
     {
       "name": "DiscoveredArtifactRecord",
       "file": "sources.cue",
-      "line": 155,
+      "line": 144,
       "supported": true
     },
     {
       "name": "SourceReasonCode",
       "file": "sources.cue",
-      "line": 157,
+      "line": 146,
       "supported": true
     },
     {
       "name": "SourceReason",
       "file": "sources.cue",
-      "line": 159,
+      "line": 148,
       "supported": true
     },
     {
       "name": "SourceDiscoveryMeta",
       "file": "sources.cue",
-      "line": 169,
+      "line": 158,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:177:2"
+          "at": "sources.cue:166:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "sources.cue:180:2"
+          "at": "sources.cue:169:2"
         }
       ]
     },

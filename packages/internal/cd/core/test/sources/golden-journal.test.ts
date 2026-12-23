@@ -8,8 +8,8 @@ import { constantTimeEqual } from "@hobo/core/constant-time";
 import { describe, expect, it, vi } from "vitest";
 import {
 	ArtifactKind,
+	BuildSourceRecordSchema,
 	DiscoveredArtifactRecordSchema,
-	FreightSourceRecordSchema,
 	ReasonRecordSchema,
 	SubscriptionKind,
 } from "../../src/_generated/cd_pb.js";
@@ -18,7 +18,7 @@ import { createStoreOver } from "../../src/artifacts/store.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import {
 	type AttestingDriver,
-	createFreightSources,
+	createBuildSources,
 	createSubscriptionDrivers,
 	urlKey,
 } from "../../src/sources/index.js";
@@ -96,7 +96,7 @@ const CORPUS: readonly Readonly<{
 			cursor: '{"hw":"1.1.0"}',
 			outcome: "recorded",
 			reasons: [],
-			freightIds: [digestOf("freight-1.1.0")],
+			buildIds: [digestOf("build-1.1.0")],
 			decisionId: "decision-2",
 		},
 	},
@@ -128,7 +128,7 @@ const CORPUS: readonly Readonly<{
 					subject: "0.9.0",
 				},
 			],
-			freightIds: [],
+			buildIds: [],
 			decisionId: "decision-2",
 		},
 	},
@@ -171,7 +171,7 @@ describe("golden source journal (v1 corpus)", () => {
 			},
 		]);
 		const ledger = new FakeLedger();
-		const sources = createFreightSources({
+		const sources = createBuildSources({
 			store,
 			tenant: TENANT,
 			now: time.now,
@@ -228,7 +228,7 @@ async function resolutions(requireProvenance = false) {
 	const time = clock();
 	const ctx = context(time.now);
 	const store = new MemoryEventStore();
-	const definition = fromJson(FreightSourceRecordSchema, CORPUS[0]?.data ?? {});
+	const definition = fromJson(BuildSourceRecordSchema, CORPUS[0]?.data ?? {});
 	for (const sub of definition.subscriptions) {
 		sub.requireProvenance = requireProvenance;
 		sub.trustedBuilderIds = requireProvenance ? ["builder"] : [];
@@ -238,7 +238,7 @@ async function resolutions(requireProvenance = false) {
 		[
 			{
 				type: CD_EVENTS.SourceDefined,
-				data: toJson(FreightSourceRecordSchema, definition),
+				data: toJson(BuildSourceRecordSchema, definition),
 			},
 		],
 		{ actor: OPERATOR, tenant: TENANT, expectedSeq: 0 },
@@ -326,7 +326,7 @@ async function resolutions(requireProvenance = false) {
 		},
 	};
 	const restart = () =>
-		createFreightSources({
+		createBuildSources({
 			store,
 			tenant: TENANT,
 			now: time.now,
@@ -334,7 +334,7 @@ async function resolutions(requireProvenance = false) {
 			drivers: [driver],
 			provenance,
 			authorizer: new FakeAuthorizer(
-				fixture.denied ? new Set(["freight.record"]) : new Set(),
+				fixture.denied ? new Set(["build.record"]) : new Set(),
 			),
 			webhookSecrets: new StaticCredentials({
 				"webhook/index": { token: "verified" },
@@ -385,7 +385,7 @@ async function resolutions(requireProvenance = false) {
 }
 
 describe("pinned source resolution checkpoints", () => {
-	it("replays the missing A from the journal after B with unchanged discovery and one Freight per pin", async () => {
+	it("replays the missing A from the journal after B with unchanged discovery and one build per pin", async () => {
 		const {
 			ctx,
 			time,
@@ -559,7 +559,7 @@ describe("pinned source resolution checkpoints", () => {
 		expect(events().at(-1)?.meta).toMatchObject({
 			outcome: "refused",
 			reasons: [
-				{ code: "source-freight-refused" },
+				{ code: "source-build-refused" },
 				{ code: "INTEGRITY_MISMATCH" },
 			],
 		});

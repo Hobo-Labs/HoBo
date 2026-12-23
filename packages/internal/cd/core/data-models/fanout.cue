@@ -62,7 +62,7 @@ import "strings"
 	fanoutId:    #FanoutId
 	pipeline:    #Id
 	node:        #Id
-	freightId:   #Id
+	buildId:   #Id
 	decisionId:  #Id
 	state:       #FanoutState & !="FANOUT_STATE_UNSPECIFIED"
 	groupIndex?: int & >=0
@@ -81,7 +81,7 @@ import "strings"
 	fanoutId:  #FanoutId
 	pipeline:  #Id
 	node:      #Id
-	freightId: #Id
+	buildId: #Id
 	decision: {
 		decisionId: #Id
 		pipeline:   #Id

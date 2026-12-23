@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-	CD_FREIGHT_SUBJECT,
+	CD_BUILD_SUBJECT,
 	type DeliveryModuleLike,
 	type PipelineNodeLike,
 	runDeliveryRecordsConformance,
@@ -29,7 +29,7 @@ function moduleWith(nodes: readonly PipelineNodeLike[]): DeliveryModuleLike {
 		sources: [{ name: "registry", subscriptions: [] }],
 		publishers: [],
 		windows: [],
-		pipelines: [{ name: "release", subject: CD_FREIGHT_SUBJECT.BINDLE, nodes }],
+		pipelines: [{ name: "release", subject: CD_BUILD_SUBJECT.BINDLE, nodes }],
 	};
 }
 

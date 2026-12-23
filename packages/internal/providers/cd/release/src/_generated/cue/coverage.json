@@ -3,13 +3,13 @@
   "total": 10,
   "definitions": [
     {
-      "name": "releaseFreightCredentialRef",
+      "name": "releaseBuildCredentialRef",
       "file": "release_reason.cue",
       "line": 3,
       "supported": true
     },
     {
-      "name": "releaseFreightScope",
+      "name": "releaseBuildScope",
       "file": "release_reason.cue",
       "line": 4,
       "supported": true
@@ -69,7 +69,7 @@
       ]
     },
     {
-      "name": "ReleaseFreightFields",
+      "name": "ReleaseBuildFields",
       "file": "release_reason.cue",
       "line": 68,
       "supported": false,

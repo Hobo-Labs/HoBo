@@ -1,5 +1,5 @@
 import { buildWorkspace, readWorkspace } from "../dev/build-workspace.mts";
-import { cliBuildPlan } from "../release/release-freight-cli.mts";
+import { cliBuildPlan } from "../release/release-build-cli.mts";
 import { buildConcurrencyFromEnv } from "./dependent-tests.mts";
 import { spawnTurbo, turboCacheEmpty } from "./turbo-invoke.mts";
 

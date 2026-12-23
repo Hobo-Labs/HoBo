@@ -1,8 +1,4 @@
 /* oxlint-disable anti-slop/no-reflect-get, anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion */
-// HoBo delivering its own CI relay through @hobo/cd: Freight, the preview ->
-// production pipeline, the gate, the conductor realizer and the probe
-// verification, all offline (a fake Vercel realization, a fake probe
-// transport, an injected clock, a temporary SQLite journal).
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,9 +6,9 @@ import { join } from "node:path";
 import { create, fromJson, type JsonObject, toJson } from "@bufbuild/protobuf";
 import type { HoboManifest } from "@hobo/bindles";
 import {
+	BuildSourceRecordSchema,
 	CD_EVENTS,
 	CD_STREAMS,
-	FreightSourceRecordSchema,
 	HookKind,
 	HookPoint,
 	HookRecordSchema,
@@ -284,8 +280,8 @@ describe("the relay's delivery records (deploy/delivery.ts)", () => {
 		expect(records.sources).toHaveLength(1);
 		const [declared] = records.sources;
 		if (!relay || !declared) throw new Error("missing source");
-		expect(toJson(FreightSourceRecordSchema, declared)).toEqual(
-			toJson(FreightSourceRecordSchema, relay),
+		expect(toJson(BuildSourceRecordSchema, declared)).toEqual(
+			toJson(BuildSourceRecordSchema, relay),
 		);
 	});
 });
@@ -424,14 +420,14 @@ describe("deliverRelay: HoBo's relay delivered by @hobo/cd-core", () => {
 		expect(h.deployed).toEqual([]);
 	});
 
-	it("records Freight, promotes to preview, realizes it and qualifies it on passing probes", async () => {
+	it("records builds, promotes to preview, realizes it and qualifies it on passing probes", async () => {
 		const h = await harness();
 		const outcome = await deliver(h, "preview");
 		expect(outcome.ok, outcome.ok ? "" : outcome.message).toBe(true);
 		if (!outcome.ok) return;
 		expect(outcome.report.state).toBe("PROMOTED");
 		expect(outcome.report.campId).toBe(relayCampId(yard, "preview"));
-		expect(outcome.report.freightId).toMatch(/^sha256:[0-9a-f]{64}$/);
+		expect(outcome.report.buildId).toMatch(/^sha256:[0-9a-f]{64}$/);
 		expect(outcome.handover.url).toBe("https://hobo-ci-1.vercel.app");
 		expect(outcome.handover.readyState).toBe("READY");
 		expect(h.deployed).toEqual([
@@ -488,7 +484,7 @@ describe("deliverRelay: HoBo's relay delivered by @hobo/cd-core", () => {
 		const production = await deliver(h, "production");
 		expect(production.ok, production.ok ? "" : production.message).toBe(true);
 		if (!production.ok || !preview.ok) return;
-		expect(production.report.freightId).toBe(preview.report.freightId);
+		expect(production.report.buildId).toBe(preview.report.buildId);
 		expect(production.report.state).toBe("PROMOTED");
 		expect(h.deployed.map((pin) => pin.sha)).toEqual([SHA, SHA]);
 		expect(h.probed).toContain(`${PRODUCTION}/readyz`);
@@ -816,7 +812,7 @@ describe("deliverRelay: HoBo's relay delivered by @hobo/cd-core", () => {
 		expect(h.deployed).toHaveLength(2);
 	}, 240_000);
 
-	it("records two commits as two Freight, and production refuses the one preview has not qualified", async () => {
+	it("records two commits as two builds, and production refuses the one preview has not qualified", async () => {
 		const h = await harness();
 		expect((await deliver(h, "preview")).ok).toBe(true);
 		const other = await deliver(h, "production", {
@@ -831,7 +827,7 @@ describe("deliverRelay: HoBo's relay delivered by @hobo/cd-core", () => {
 		expect(other.code).toBe(RELAY_DELIVERY_REFUSAL.notQualified);
 	}, 60_000);
 
-	it("fails verification closed when the probes answer 503, and never qualifies the Freight", async () => {
+	it("fails verification closed when the probes answer 503, and never qualifies the build", async () => {
 		const h = await harness();
 		const outcome = await deliver(h, "preview", { http: probes(h, 503) });
 		expect(outcome.ok).toBe(false);

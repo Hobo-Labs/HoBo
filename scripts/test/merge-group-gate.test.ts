@@ -1439,7 +1439,7 @@ describe("merge-group S0 gate set scope", () => {
 					'case "$*" in',
 					"  *ensure-nbgv-toolchain.mts*) exit ${TOOLCHAIN_EXIT:-0} ;;",
 					"  *build-workspace.mts*) exit ${GENERATED_EXIT:-0} ;;",
-					"  *release-freight-cli.mts*) exit ${PACK_EXIT:-0} ;;",
+					"  *release-build-cli.mts*) exit ${PACK_EXIT:-0} ;;",
 					"  *build-plugin.mts*) exit ${BUNDLE_EXIT:-0} ;;",
 					"  *check-plugin.ts*) exit ${PLUGIN_EXIT:-0} ;;",
 					`  *proven-tree.mts*) n=$(( $(cat ${JSON.stringify(count)} 2>/dev/null || echo 0) + 1 )); echo "$n" > ${JSON.stringify(count)}; if [ "$n" = 1 ]; then printf '%s\\n' "$PROVEN_OUT"; else printf '%s\\n' "$PROVEN_RECHECK"; fi ;;`,
@@ -1574,7 +1574,7 @@ describe("merge-group S0 gate set scope", () => {
 	function assertPluginSequence(calls: readonly string[]): void {
 		const build = calls.indexOf(turboPluginBuild);
 		const pack = calls.findIndex((call) =>
-			call.includes("scripts/release/release-freight-cli.mts pack "),
+			call.includes("scripts/release/release-build-cli.mts pack "),
 		);
 		const bundle = calls.findIndex((call) =>
 			call.includes("scripts/agent/build-plugin.mts"),

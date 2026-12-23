@@ -16,7 +16,7 @@ import {
 	VerificationVerdict,
 } from "../_generated/cd_pb.js";
 import { CD_EVENTS } from "../events.js";
-import type { CampId, FreightId, RolloutId, VerificationId } from "../ports.js";
+import type { BuildId, CampId, RolloutId, VerificationId } from "../ports.js";
 import {
 	isJsonArray,
 	isJsonObject,
@@ -115,7 +115,7 @@ export type RollbackState = Readonly<{
 export type RolloutLedgerState = Readonly<{
 	rolloutId: RolloutId;
 	plan: RolloutPlanRecord;
-	freightId: FreightId;
+	buildId: BuildId;
 	windows: readonly string[];
 	obligations: readonly ObligationRef[];
 	plannedAtMs: number;
@@ -192,7 +192,7 @@ export function verdictName(verdict: VerificationVerdict): string {
 export function loweredBody(
 	input: Readonly<{
 		plan: RolloutPlanRecord;
-		freightId: FreightId;
+		buildId: BuildId;
 		windows: readonly string[];
 		obligations: readonly ObligationRef[];
 		atMs: number;
@@ -201,7 +201,7 @@ export function loweredBody(
 ): JsonObject {
 	return {
 		plan: toJson(RolloutPlanRecordSchema, input.plan),
-		freightId: input.freightId,
+		buildId: input.buildId,
 		windows: [...input.windows],
 		obligations: input.obligations.map((o) => toJson(ObligationRefSchema, o)),
 		refused: input.refused,
@@ -373,7 +373,7 @@ function decodeLowered(
 	return {
 		rolloutId,
 		plan,
-		freightId: text(data.freightId) as FreightId,
+		buildId: text(data.buildId) as BuildId,
 		windows: strings(data.windows),
 		obligations,
 		plannedAtMs,

@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import {
 	ArtifactKind,
 	ArtifactRefSchema,
-	FreightManifestRecordSchema,
+	BuildManifestRecordSchema,
 	ProvenanceRefSchema,
 	ReasonRecordSchema,
 } from "../../src/_generated/cd_pb.js";
@@ -239,7 +239,7 @@ describe("artifacts.cue", () => {
 			http: new ScriptedTransport().http,
 		});
 		const outcome = await verifier.verify(
-			create(FreightManifestRecordSchema, {
+			create(BuildManifestRecordSchema, {
 				artifacts: [
 					create(ArtifactRefSchema, {
 						name: "a",

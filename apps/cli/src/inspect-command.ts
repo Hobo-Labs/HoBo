@@ -54,7 +54,7 @@ function recordSummary(record: DeploymentRecord): ResultData {
 				key: record.key,
 				mode: record.mode,
 				live: isLiveDeployment(record),
-				freightId: record.promotion.freightId,
+				buildId: record.promotion.buildId,
 				targetCampIds: record.promotion.targetCampIds,
 			};
 		default:
@@ -227,20 +227,20 @@ function deploymentResult(
 			const { promotion } = record;
 			const live = isLiveDeployment(record);
 			emitProgress(
-				`${promotion.promotionId}: ${promotion.freightId} to ${promotion.targetCampIds.join(", ")}`,
+				`${promotion.promotionId}: ${promotion.buildId} to ${promotion.targetCampIds.join(", ")}`,
 			);
 			return {
 				ok: true,
 				status: live ? "deployed" : "promotion",
 				code: "HOBO_OK",
-				message: `hobo inspect: HoBo CD promotion ${promotion.promotionId} of ${promotion.freightId} is ${live ? "promoted" : "not promoted"}`,
+				message: `hobo inspect: HoBo CD promotion ${promotion.promotionId} of ${promotion.buildId} is ${live ? "promoted" : "not promoted"}`,
 				data: {
 					...base,
 					found: true,
 					mode: "promotion",
 					deploymentStatus: live ? "deployed" : "promotion",
 					promotionId: promotion.promotionId,
-					freightId: promotion.freightId,
+					buildId: promotion.buildId,
 					targetCampIds: promotion.targetCampIds,
 					requestedAt: promotion.requestedAt,
 				},

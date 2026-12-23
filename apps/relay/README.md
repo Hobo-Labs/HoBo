@@ -241,7 +241,7 @@ them yet.
 
 HoBo delivers its own relay: `hobo ci deploy` reads the Bindle and the Yard and
 hands the relay to HoBo CD (`@hobo/cd-core`, [CLI](../cli/CD.md)). It records the
-commit as **Freight** (the `hobo-ci-relay` Bindle, its declaration and a source
+commit as **Builds** (the `hobo-ci-relay` Bindle, its declaration and a source
 pin of the repository, ref and commit, stored by digest in the CD artifact
 store), promotes it through the relay's pipeline and the CD gate, and a
 conductor reconciler realizes it on Vercel. The Set converges only once Vercel
@@ -253,14 +253,14 @@ workspace install. `HOBO_VERCEL_CLI` can select an executable explicitly. Outsid
 the workspace, the command can use `vercel` on `PATH`.
 
 - **Preview stages.** The preview node builds this checkout once, at the
-  Freight's commit and nowhere else, with production's settings (`vercel
+  build's commit and nowhere else, with production's settings (`vercel
   pull`, `vercel build --prod`), and uploads it as a production build that
   serves no domain yet (`vercel deploy --prebuilt --prod --skip-domain`,
-  `meta` `hoboFreight` and `hoboSha`). It qualifies by that deployment's
+  `meta` `hoboBuild` and `hoboSha`). It qualifies by that deployment's
   record: READY, this project's canonical id, target production, the
-  Freight's commit.
+  build's commit.
 - **Production promotes the same build.** The production node finds that
-  exact build by its Freight and points the production domains at it
+  exact build by its build and points the production domains at it
   (`POST /v10/projects/{project}/promote/{deployment}`): no rebuild, so
   production serves the bytes preview verified. It is READY only once
   production serves it.
@@ -277,10 +277,10 @@ The pipeline is delivery-as-code beside the Yard,
 [`deploy/delivery.ts`](deploy/delivery.ts) (`hobo cd pipeline apply --file
 apps/relay/deploy/delivery.ts` applies the same records):
 
-| Node | Camp | Takes Freight from | Verified by |
+| Node | Camp | Takes builds from | Verified by |
 |---|---|---|---|
-| `preview` | `hobo-ci-relay/preview` | the relay's HoBo CI source (`hoboSelfDeliverySources`), or pushed by `hobo ci deploy` | the staged build's Vercel deployment record (READY, this project, the Freight's commit), or a protected probe of its own `/healthz` when `HOBO_CI_RELAY_PREVIEW_PROBE_OIDC=true` |
-| `production` | `hobo-ci-relay/production` | **only** Freight `preview` qualified | probes of `$HOBO_CI_RELAY_URL/healthz` (which must name the Freight's commit) and `/readyz` |
+| `preview` | `hobo-ci-relay/preview` | the relay's HoBo CI source (`hoboSelfDeliverySources`), or pushed by `hobo ci deploy` | the staged build's Vercel deployment record (READY, this project, the build's commit), or a protected probe of its own `/healthz` when `HOBO_CI_RELAY_PREVIEW_PROBE_OIDC=true` |
+| `production` | `hobo-ci-relay/production` | **only** Builds `preview` qualified | probes of `$HOBO_CI_RELAY_URL/healthz` (which must name the build's commit) and `/readyz` |
 
 Each probe must answer 200 on every attempt across a 60 s window; a probe that
 cannot reach the relay is an unhealthy attempt, and no data fails the
@@ -294,7 +294,7 @@ anything is sent, when preview has not qualified that commit
 (`HOBO_CI_DEPLOY_NOT_QUALIFIED`). `--wait` drives the promotion to its end;
 without it the command returns once the deployment exists, unverified. The
 result keeps its JSON contract (`code`, `data.outputs`, `data.plan`) and adds
-`data.delivery` (pipeline, node, Camp, Freight, promotion and its state).
+`data.delivery` (pipeline, node, Camp, builds, promotion and its state).
 
 The journal is the shared CD journal: `$HOBO_HOME/cd`, or the store
 `HOBO_CD_SQLITE_PATH` / `HOBO_CD_POSTGRES_URL` names, the same one
@@ -313,7 +313,7 @@ Delivering through HoBo CD changed the verb for anyone who runs it by hand:
 | `--wait` waited for READY | `--wait` waits for READY, then verifies and qualifies; production needs its probe origin (`HOBO_CI_RELAY_URL`) and is refused without it (`HOBO_CI_DEPLOY_VERIFY_ORIGIN_UNSET`) |
 | `--target production` deployed any ref | every deploy needs `--sha`, and production needs preview's qualification of that commit in the same journal (`HOBO_CI_DEPLOY_NOT_QUALIFIED`) |
 | a 15-minute wait | a 20-minute driving budget checked between passes; `HOBO_CI_DEPLOY_NOT_READY` also covers a rollout deadline |
-| — | new codes: `HOBO_CI_DEPLOY_INCOMPLETE`, `HOBO_CI_DEPLOY_VERIFICATION_FAILED`, `HOBO_CI_DEPLOY_NOT_QUALIFIED`, `HOBO_CI_DEPLOY_SOURCE_UNPINNED`, `HOBO_CI_DEPLOY_DELIVERY_UNAVAILABLE`, `HOBO_CI_DEPLOY_DELIVERY_INVALID`, `HOBO_CI_DEPLOY_FREIGHT_REFUSED`, `HOBO_CI_DEPLOY_PROMOTION_REFUSED` |
+| — | new codes: `HOBO_CI_DEPLOY_INCOMPLETE`, `HOBO_CI_DEPLOY_VERIFICATION_FAILED`, `HOBO_CI_DEPLOY_NOT_QUALIFIED`, `HOBO_CI_DEPLOY_SOURCE_UNPINNED`, `HOBO_CI_DEPLOY_DELIVERY_UNAVAILABLE`, `HOBO_CI_DEPLOY_DELIVERY_INVALID`, `HOBO_CI_DEPLOY_BUILD_REFUSED`, `HOBO_CI_DEPLOY_PROMOTION_REFUSED` |
 
 An in-flight provider operation can outlast the budget. The relay does not
 durably fence it across lease expiry, processes or restarts, so inspect the
@@ -467,7 +467,7 @@ pnpm deploy:alchemy:production
   Vercel project and its deployments; nothing is deleted.
 - **State.** Alchemy keeps local state in `.alchemy/`, which is not committed.
 
-The Alchemy path does not run HoBo CD's Freight, pipeline gates, journal or
+The Alchemy path does not run HoBo CD's builds, pipeline gates, journal or
 preview qualification, and does not set project settings or attach Marketplace
 resources: those come from `hobo ci deploy --provision`, and the stack reuses
 the project they configured.

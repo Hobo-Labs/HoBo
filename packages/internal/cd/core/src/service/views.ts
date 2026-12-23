@@ -6,6 +6,11 @@ import {
 } from "@hobo/core/order";
 import {
 	ArtifactKind,
+	BuildAvailabilityRecordSchema,
+	BuildBypassedRecordSchema,
+	BuildQualifiedRecordSchema,
+	type BuildRecord,
+	BuildRecordSchema,
 	type CampStatusRecord,
 	CampStatusRecordSchema,
 	ComplianceRecordSchema,
@@ -13,11 +18,6 @@ import {
 	type FailoverRecord,
 	FailoverRecordSchema,
 	FanoutStatusRecordSchema,
-	FreightApprovedRecordSchema,
-	FreightAvailabilityRecordSchema,
-	FreightQualifiedRecordSchema,
-	type FreightRecord,
-	FreightRecordSchema,
 	type PipelineNodeRecord,
 	PipelineRecordSchema,
 	PlacementDecisionRecordSchema,
@@ -29,12 +29,12 @@ import {
 import { parseDigest } from "../artifacts/digest.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
 import type {
+	BuildId,
 	CampId,
 	CampTopology,
 	CampView,
 	ContinuousDelivery,
 	Digest,
-	FreightId,
 	Outcome,
 } from "../ports.js";
 import { observedDrift } from "../reconcile/drift.js";
@@ -49,7 +49,7 @@ export type ViewDeps = Readonly<{
 	cd: Pick<
 		ContinuousDelivery,
 		| "pipelines"
-		| "freight"
+		| "build"
 		| "promotions"
 		| "desired"
 		| "inventory"
@@ -73,7 +73,7 @@ function asCampId(campId: string): CampId {
 
 async function currentOf(d: ViewDeps, campId: string): Promise<WireValue> {
 	const set = await d.cd.desired.current(asCampId(campId));
-	return { campId, freightId: set?.freightId, setId: set?.setId };
+	return { campId, buildId: set?.buildId, setId: set?.setId };
 }
 
 function placementCamps(
@@ -96,7 +96,7 @@ async function nodeView(
 		fromNodes: [...node.fromNodes],
 	};
 	const availableJson = available.map((a) =>
-		recordJson(FreightAvailabilityRecordSchema, a),
+		recordJson(BuildAvailabilityRecordSchema, a),
 	);
 	if (node.placement === "") {
 		return {
@@ -117,7 +117,7 @@ async function nodeView(
 		decisionId: q.decision?.decisionId,
 		qualified: {
 			campIds: [...q.qualifiedCampIds],
-			freightId: q.stableFreightId,
+			buildId: q.stableBuildId,
 		},
 		camps: await Promise.all(campIds.map((c) => currentOf(d, c))),
 		available: availableJson,
@@ -182,46 +182,46 @@ export function compareFailoversNewestFirst(
 }
 
 const JOURNAL_KINDS = new Map<string, TimelineKind>([
-	[CD_EVENTS.FreightYanked, "yanked"],
-	[CD_EVENTS.FreightRetired, "retired"],
+	[CD_EVENTS.BuildYanked, "yanked"],
+	[CD_EVENTS.BuildRetired, "retired"],
 ]);
 
-async function findFreight(
+async function findBuild(
 	d: ViewDeps,
 	idOrAlias: string,
-): Promise<FreightRecord | undefined> {
-	const byId = await d.cd.freight.get(idOrAlias as FreightId);
-	return byId ?? (await d.cd.freight.getByAlias(idOrAlias));
+): Promise<BuildRecord | undefined> {
+	const byId = await d.cd.build.get(idOrAlias as BuildId);
+	return byId ?? (await d.cd.build.getByAlias(idOrAlias));
 }
 
-const REPLACES_FREIGHT_LABEL = "hobo.cd/replaces-freight";
+const REPLACES_BUILD_LABEL = "hobo.cd/replaces-build";
 
-export async function freightCustody(
+export async function buildCustody(
 	d: ViewDeps,
-	route: Route<"freightCustody">,
+	route: Route<"buildCustody">,
 ): Promise<Outcome<WireValue>> {
-	const freight = await findFreight(d, route.idOrAlias);
-	if (!freight)
+	const build = await findBuild(d, route.idOrAlias);
+	if (!build)
 		return serviceRefusal(
 			"not-found",
-			"Freight custody record was not found",
-			"freight",
+			"Build custody record was not found",
+			"build",
 		);
-	const digest = parseDigest(freight.freightId);
+	const digest = parseDigest(build.buildId);
 	if (digest === undefined)
 		return serviceRefusal(
 			"not-found",
-			"Freight custody record was not found",
-			"freight",
+			"Build custody record was not found",
+			"build",
 		);
 	let withdrawn = false;
 	let expired = false;
-	for await (const event of d.store.read(CD_STREAMS.freight(digest))) {
-		if (event.type === CD_EVENTS.FreightYanked) withdrawn = true;
-		if (event.type === CD_EVENTS.FreightRetired) expired = true;
+	for await (const event of d.store.read(CD_STREAMS.build(digest))) {
+		if (event.type === CD_EVENTS.BuildYanked) withdrawn = true;
+		if (event.type === CD_EVENTS.BuildRetired) expired = true;
 	}
 
-	const manifest = freight.manifest;
+	const manifest = build.manifest;
 	const provenance = manifest?.provenance ?? [];
 	const subjects = new Map<Digest, Set<string>>();
 	const addSubject = (value: string, kind: string) => {
@@ -275,62 +275,60 @@ export async function freightCustody(
 		});
 	}
 
-	const previousId = parseDigest(
-		manifest?.labels[REPLACES_FREIGHT_LABEL] ?? "",
-	);
+	const previousId = parseDigest(manifest?.labels[REPLACES_BUILD_LABEL] ?? "");
 	const previous =
 		previousId === undefined || previousId === digest
 			? undefined
-			: await findFreight(d, previousId);
+			: await findBuild(d, previousId);
 	const successors =
 		manifest === undefined
 			? []
-			: await d.cd.freight.list({
+			: await d.cd.build.list({
 					bindle: manifest.bindle,
-					labels: { [REPLACES_FREIGHT_LABEL]: digest },
+					labels: { [REPLACES_BUILD_LABEL]: digest },
 					limit: 100,
 				});
-	const replacementFreightIds = successors
-		.map((entry) => parseDigest(entry.freightId))
+	const replacementBuildIds = successors
+		.map((entry) => parseDigest(entry.buildId))
 		.filter((value) => value !== undefined && value !== digest)
 		.sort();
 	return {
 		ok: true,
 		value: {
-			freightId: digest,
+			buildId: digest,
 			withdrawn,
 			expired,
-			replacesFreightId:
+			replacesBuildId:
 				previous?.manifest && previous.manifest.bindle === manifest?.bindle
 					? previousId
 					: undefined,
-			replacementFreightIds,
+			replacementBuildIds,
 			artifacts,
 		},
 	};
 }
 
-export async function freightTimeline(
+export async function buildTimeline(
 	d: ViewDeps,
-	r: Route<"freight">,
+	r: Route<"build">,
 ): Promise<Outcome<WireValue>> {
-	const freight = await findFreight(d, r.idOrAlias);
-	if (!freight)
+	const build = await findBuild(d, r.idOrAlias);
+	if (!build)
 		return serviceRefusal(
 			"not-found",
-			`no Freight with id or alias ${r.idOrAlias}`,
+			`no build with id or alias ${r.idOrAlias}`,
 			r.idOrAlias,
 		);
-	const id = freight.freightId as FreightId;
+	const id = build.buildId as BuildId;
 	const entries: TimelineEntry[] = [
 		{
-			at: freight.recordedAt,
+			at: build.recordedAt,
 			kind: "recorded",
 			campId: undefined,
-			detail: { by: freight.recordedBy },
+			detail: { by: build.recordedBy },
 		},
 	];
-	for await (const event of d.store.read(CD_STREAMS.freight(id))) {
+	for await (const event of d.store.read(CD_STREAMS.build(id))) {
 		const kind = JOURNAL_KINDS.get(event.type);
 		if (kind)
 			entries.push({
@@ -340,24 +338,24 @@ export async function freightTimeline(
 				detail: { type: event.type, by: event.actor.id },
 			});
 	}
-	for (const q of await d.cd.freight.qualifications(id)) {
+	for (const q of await d.cd.build.qualifications(id)) {
 		entries.push({
 			at: q.qualifiedAt,
 			kind: "qualified",
 			campId: q.campId,
-			detail: recordJson(FreightQualifiedRecordSchema, q),
+			detail: recordJson(BuildQualifiedRecordSchema, q),
 		});
 	}
-	for (const a of await d.cd.freight.approvals(id)) {
+	for (const a of await d.cd.build.bypasses(id)) {
 		entries.push({
 			at: a.approvedAt,
 			kind: "approved",
 			campId: a.campId,
-			detail: recordJson(FreightApprovedRecordSchema, a),
+			detail: recordJson(BuildBypassedRecordSchema, a),
 		});
 	}
 	for (const p of await d.cd.promotions.list({ limit: PROMOTIONS_MAX_LIMIT })) {
-		if (p.freightId !== id) continue;
+		if (p.buildId !== id) continue;
 		for (const campId of p.targetCampIds) {
 			entries.push({
 				at: p.requestedAt,
@@ -379,7 +377,7 @@ export async function freightTimeline(
 	return {
 		ok: true,
 		value: {
-			freight: recordJson(FreightRecordSchema, freight),
+			build: recordJson(BuildRecordSchema, build),
 			camps,
 			timeline: entries,
 		},

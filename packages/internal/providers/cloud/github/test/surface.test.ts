@@ -32,7 +32,7 @@ import {
 	request,
 	SITE_DEPLOY,
 	SITE_V1,
-	siteFreight,
+	siteBuild,
 } from "./support/world.js";
 
 describe("package surface", () => {
@@ -146,7 +146,7 @@ describe("GitHub data models vet real records", () => {
 			"#StaticSiteTree",
 			JSON.parse(new TextDecoder().decode(SITE_V1.index)),
 		);
-		const exec = siteFreight({ "bin/run.sh": "#!/bin/sh\n" }, ["bin/run.sh"]);
+		const exec = siteBuild({ "bin/run.sh": "#!/bin/sh\n" }, ["bin/run.sh"]);
 		cueVet("#StaticSiteTree", JSON.parse(new TextDecoder().decode(exec.index)));
 		expect(() =>
 			cueVet("#StaticSiteTree", {

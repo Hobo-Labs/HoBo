@@ -149,7 +149,7 @@ import (
 // finish time; a PASS has at least one check and no failing one.
 #VerificationResultRecord: {
 	verificationId: =~"^ver-[0-9a-f]{32}$"
-	freightId:      string & !=""
+	buildId:      string & !=""
 	campId:         string & !=""
 	verdict:        #VerificationVerdict & !="VERIFICATION_VERDICT_UNSPECIFIED"
 	checks?:        [...#CheckOutcomeRecord]
@@ -175,7 +175,7 @@ import (
 // verification.Started body: identity, start instant and the spec as parsed.
 #VerificationStarted: {
 	verificationId: =~"^ver-[0-9a-f]{32}$"
-	freightId:      string & !=""
+	buildId:      string & !=""
 	campId:         string & !=""
 	cohortAware:    bool
 	deployment?: {

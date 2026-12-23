@@ -1,11 +1,11 @@
 import { rmSync } from "node:fs";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
 import {
+	BuildDigest,
 	CampTargetId,
 	CdCampRealizer,
 	CdPromotionId,
 	CdVerificationGate,
-	FreightDigest,
 	NonEmptyReason,
 	RealizationRef,
 } from "@hobo/iac-alchemy/domain/cd";
@@ -93,13 +93,13 @@ describe("@hobo/iac-alchemy-rivet/host/cd on a local Rivet engine", () => {
 				const opened = await conn.openGate({
 					promotionId: CdPromotionId.make("promo-rivet-1"),
 					campId: CampTargetId.make("camp-us-west"),
-					freightDigest: FreightDigest.make("sha256:rivet-v1"),
+					buildDigest: BuildDigest.make("sha256:rivet-v1"),
 					deadlineMs: 10_000,
 				});
 				const deduped = await conn.openGate({
 					promotionId: CdPromotionId.make("promo-rivet-1"),
 					campId: CampTargetId.make("camp-different"),
-					freightDigest: FreightDigest.make("sha256:rivet-v1"),
+					buildDigest: BuildDigest.make("sha256:rivet-v1"),
 					deadlineMs: 10_000,
 				});
 				expect(deduped.campId).toBe(opened.campId);
@@ -125,7 +125,7 @@ describe("@hobo/iac-alchemy-rivet/host/cd on a local Rivet engine", () => {
 				await conn.openGate({
 					promotionId: CdPromotionId.make("promo-rivet-premature"),
 					campId: CampTargetId.make("camp-ap-south"),
-					freightDigest: FreightDigest.make("sha256:rivet-premature"),
+					buildDigest: BuildDigest.make("sha256:rivet-premature"),
 					deadlineMs: 60_000,
 				});
 				const premature = await conn.expireGate(
@@ -136,7 +136,7 @@ describe("@hobo/iac-alchemy-rivet/host/cd on a local Rivet engine", () => {
 				await conn.openGate({
 					promotionId: CdPromotionId.make("promo-rivet-expiring"),
 					campId: CampTargetId.make("camp-eu-west"),
-					freightDigest: FreightDigest.make("sha256:rivet-v2"),
+					buildDigest: BuildDigest.make("sha256:rivet-v2"),
 					deadlineMs: 60,
 				});
 
@@ -176,7 +176,7 @@ describe("@hobo/iac-alchemy-rivet/host/cd on a local Rivet engine", () => {
 			const gateRejectedByRivetSchema = {
 				promotionId: "",
 				campId: "",
-				freightDigest: "",
+				buildDigest: "",
 				deadlineMs: -1,
 			} as never;
 			await expect(conn.openGate(gateRejectedByRivetSchema)).rejects.toThrow();

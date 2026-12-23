@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isJsonObject } from "../../src/freight/json.js";
+import { isJsonObject } from "../../src/builds/json.js";
 import { evaluateReleaseCompatibility } from "../../src/promotion/release-compatibility.js";
 import { planIdentity } from "../../src/promotion/release-plan.js";
 import {
@@ -12,7 +12,7 @@ import {
 	recoverRelease,
 	recoveryTriggerDigest,
 } from "../../src/rollout/release-recovery.js";
-import { digestOf } from "../freight/fakes.js";
+import { digestOf } from "../builds/fakes.js";
 import { releaseFixture } from "./release-fixture.js";
 
 async function incident(halt = false, moved = false) {

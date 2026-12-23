@@ -1,8 +1,8 @@
 import { clone, create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import {
+	BuildSubject,
 	CD_DEFAULTS,
 	Comparator,
-	FreightSubject,
 	PipelineNodeRecordSchema,
 	PipelineRecordSchema,
 	PolicyMode,
@@ -43,8 +43,8 @@ describe("cd-policy-rollout delivery module", () => {
 			),
 		).toEqual(railDelivery);
 	});
-	it("D24: Rail versions are RAIL Freight discovered from Rail approvals", () => {
-		expect(pipeline.subject).toBe(FreightSubject.RAIL);
+	it("D24: Rail versions are RAIL builds discovered from Rail approvals", () => {
+		expect(pipeline.subject).toBe(BuildSubject.RAIL);
 		expect(source.subscriptions[0]?.kind).toBe(SubscriptionKind.HOBO_RAIL);
 	});
 	it("I23: the ENFORCE node reads only from the INFORM node", () => {

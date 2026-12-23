@@ -25,7 +25,7 @@ run = [
 ["pages:candidate"]
 depends = ["pages:verify-dist"]
 run = [
-  'node --no-warnings scripts/release/release-freight-cli.mts pack "$RUNNER_TEMP/candidate/hobo-release-cli.tgz"',
+  'node --no-warnings scripts/release/release-build-cli.mts pack "$RUNNER_TEMP/candidate/hobo-release-cli.tgz"',
   "node --no-warnings apps/site/ci/scheduled.mts record",
 ]
 

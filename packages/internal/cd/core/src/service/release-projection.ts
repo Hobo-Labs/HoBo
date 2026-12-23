@@ -10,16 +10,16 @@ import {
 } from "../_generated/cue/release/parse.js";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import { principalKey } from "../authz/authorizer.js";
-import { CD_EVENTS, CD_STREAMS } from "../events.js";
-import { decode } from "../freight/journal.js";
+import { decode } from "../builds/journal.js";
 import {
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
 	objectAt,
 	stringAt,
-} from "../freight/json.js";
-import { parseRelease, releaseId } from "../freight/release.js";
+} from "../builds/json.js";
+import { parseRelease, releaseId } from "../builds/release.js";
+import { CD_EVENTS, CD_STREAMS } from "../events.js";
 import type { Digest } from "../ports.js";
 import { planIdentity } from "../promotion/release-plan.js";
 import {
@@ -59,7 +59,7 @@ type ReleaseEntry = {
 	revisions: ReadonlyMap<string, string>;
 	bindings: readonly Readonly<{
 		key: string;
-		freightId: string;
+		buildId: string;
 		evidenceRefs: readonly string[];
 	}>[];
 	timeline: TimelineEntry[];
@@ -337,8 +337,8 @@ export function releaseProjection(
 						binding.key !== members[i]?.key ||
 						binding.evidenceRefs.some((ref) => !parseDigest(ref)) ||
 						(members[i]?.subject.case === "content"
-							? !parseDigest(binding.freightId)
-							: binding.freightId !== ""),
+							? !parseDigest(binding.buildId)
+							: binding.buildId !== ""),
 				)
 			)
 				return;
@@ -360,9 +360,9 @@ export function releaseProjection(
 							: (member.subject.value?.id ?? ""),
 					]),
 				),
-				bindings: record.bindings.map(({ key, freightId, evidenceRefs }) => ({
+				bindings: record.bindings.map(({ key, buildId, evidenceRefs }) => ({
 					key,
-					freightId,
+					buildId,
 					evidenceRefs,
 				})),
 				timeline,
@@ -550,20 +550,20 @@ export function releaseProjection(
 			}
 			if (review === "accepted" && trails) {
 				for (const target of desired) {
-					const freight = release.bindings.find(
+					const build = release.bindings.find(
 						(b) => b.key === target.memberKey,
-					)?.freightId;
+					)?.buildId;
 					const key =
 						desired.length === 1
 							? planId
 							: steps.get(target.stepId)?.operationId;
-					if (key && freight)
+					if (key && build)
 						trails.accept(
 							target,
 							planId,
 							key,
 							id,
-							freight,
+							build,
 							steps.get(target.stepId)?.operationId,
 						);
 				}

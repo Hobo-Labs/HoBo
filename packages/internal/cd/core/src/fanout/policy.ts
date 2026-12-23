@@ -36,7 +36,7 @@ export const FANOUT_REASON = Object.freeze({
 	decisionMismatch: "fanout-decision-mismatch",
 	unknownMandatoryGroup: "fanout-mandatory-group-unknown",
 	duplicateCamp: "fanout-duplicate-camp",
-	freightUnusable: "fanout-freight-unusable",
+	buildUnusable: "fanout-build-unusable",
 	notFound: "fanout-not-found",
 	wrongState: "fanout-wrong-state",
 	operatorHalt: "fanout-halted-by-operator",

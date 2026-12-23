@@ -82,7 +82,7 @@ function release(
 		junction: "joined",
 		camp,
 		environment: camp,
-		freight: digest(`freight-${version}`),
+		build: digest(`build-${version}`),
 		app,
 		...yardArtifact(app),
 		owner: digest(camp),
@@ -137,7 +137,7 @@ function native(counts: Counts, camp: string, deny = false) {
 		]);
 	const live = new Map<string, string>();
 	return (version: string): ConformanceTarget => {
-		const name = `app-${digest(`freight-${version}`).slice(7, 23)}`;
+		const name = `app-${digest(`build-${version}`).slice(7, 23)}`;
 		const physicalId = `${scope}/services/${name}`;
 		const input = release(
 			site,
@@ -344,7 +344,7 @@ it("refuses ambiguous registration, changed bytes and changed promotion identity
 			...run,
 			promoted: {
 				...promoted,
-				release: { ...promoted.release, freight: digest("other") },
+				release: { ...promoted.release, build: digest("other") },
 			},
 		}),
 	).rejects.toThrow(/retained/);

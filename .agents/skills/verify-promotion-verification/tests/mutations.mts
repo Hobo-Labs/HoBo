@@ -101,9 +101,9 @@ killCodeMutants({
 			source,
 			test: binding,
 			before:
-				"version: 1,\n\t\t\t\tfreightId: input.freightId,\n\t\t\t\ttargets: [...input.targets],",
+				"version: 1,\n\t\t\t\tbuildId: input.buildId,\n\t\t\t\ttargets: [...input.targets],",
 			after:
-				"version: 1,\n\t\t\t\tfreightId: input.freightId,\n\t\t\t\ttargets: [...input.targets].sort(),",
+				"version: 1,\n\t\t\t\tbuildId: input.buildId,\n\t\t\t\ttargets: [...input.targets].sort(),",
 			pattern: "binds the target execution order",
 		},
 	],

@@ -225,7 +225,7 @@ injected `nowMs`, each call emits `hobo.cd.resolver.operations` and
 | Symptom | Meaning | Action |
 |---|---|---|
 | `pending`, "does not publish guest … yet" | the host page deployment has not landed the guest | deliver the host page; the reconciler re-observes |
-| `pending`, "publishes another digest" | the origin serves a different version | promote the Freight whose digest the host page publishes, or redeliver the host page |
+| `pending`, "publishes another digest" | the origin serves a different version | promote the build whose digest the host page publishes, or redeliver the host page |
 | `pending`, persistence or memory diagnostic | the host context cannot hold the guest | fix the host page headers (COOP/COEP) or lower the guest's requirement |
 | `RESOLVER_OUTPUT_UNPARSEABLE` | the origin's documents changed shape | compare against `contracts/provider-browser-wasm-host-origin.pact.json` |
 | `RESOLVER_PROVIDER_REJECTED` on delete | the origin still publishes the guest | remove it from the host page deployment, then delete again |

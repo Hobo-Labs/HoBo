@@ -60,7 +60,7 @@ export const deliveries = yards.flatMap((yard) =>
 			state.substitute ? "sha256:" + "9".repeat(64) : artifactDigest,
 		prepare(release) {
 			const physicalId = properties.resource;
-			const { artifactDigest, freight, image, app } = release;
+			const { artifactDigest, build, image, app } = release;
 			return {
 				observe: async () => {
 					const prior = observed.get(physicalId);
@@ -72,7 +72,7 @@ export const deliveries = yards.flatMap((yard) =>
 					writes.push({
 						physicalId,
 						artifactDigest,
-						freight,
+						build,
 						image,
 						files: [...app.files.keys()],
 					});

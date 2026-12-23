@@ -592,7 +592,7 @@ describe("injected CD SVID issuer", () => {
 			digest: sha256Digest(payload),
 		};
 		const releaseId = sha256Digest(Buffer.from("fixture-release"));
-		const freightId = sha256Digest(Buffer.from("fixture-freight"));
+		const buildId = sha256Digest(Buffer.from("fixture-build"));
 		const consume = vi.fn(async () => true);
 		const topology = staticTopologyReader([
 			{
@@ -623,7 +623,7 @@ describe("injected CD SVID issuer", () => {
 							scope.reconcilerId !== ctx.principal.id ||
 							scope.campId !== campId ||
 							scope.releaseId !== releaseId ||
-							scope.freightId !== freightId
+							scope.buildId !== buildId
 						)
 							return;
 						return {
@@ -783,7 +783,7 @@ describe("injected CD SVID issuer", () => {
 					create(DeltaRecordSchema, {
 						deltaId,
 						campId,
-						freightId,
+						buildId,
 						intent: "promote",
 						changes: diffResolvedSets(undefined, resolved),
 					}),

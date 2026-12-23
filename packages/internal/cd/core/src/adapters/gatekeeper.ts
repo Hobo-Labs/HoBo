@@ -29,8 +29,8 @@ import {
 	type TrustRequirement,
 } from "@hobo/manifest-trust";
 import {
+	type BuildRecord,
 	type DeltaRecord,
-	type FreightRecord,
 	ObligationRefSchema,
 	type ReasonRecord,
 	type SetRecord,
@@ -114,13 +114,12 @@ export type DeployGateDeps = CdBase & {
 	readonly contracts: (
 		input: Readonly<{
 			campId: CampId;
-			freight: FreightRecord;
+			build: BuildRecord;
 			resolved: ResolvedDeploymentSet;
 			current?: SetRecord;
 		}>,
 	) => Promise<ContractState>;
-	/** Data classifications and residency constraints of the Freight's subject. */
-	readonly subject: (freight: FreightRecord) => Promise<PlacementSubject>;
+	readonly subject: (build: BuildRecord) => Promise<PlacementSubject>;
 	readonly residencyCatalog?: Readonly<
 		Record<string, readonly JurisdictionId[]>
 	>;
@@ -221,18 +220,15 @@ function residencyVerdict(
 	return { ok: reasons.length === 0, reasons };
 }
 
-function provenanceReasons(
-	freight: FreightRecord,
-	campId: string,
-): ReasonRecord[] {
-	const unverified = (freight.manifest?.provenance ?? []).filter(
+function provenanceReasons(build: BuildRecord, campId: string): ReasonRecord[] {
+	const unverified = (build.manifest?.provenance ?? []).filter(
 		(p) => !p.verified,
 	);
 	return unverified.map((p) =>
 		reason(
 			GATE_REASON.provenanceUnverified,
-			`provenance ${p.statementDigest} of Freight ${freight.freightId} is not verified`,
-			"Re-ingest the Freight with a verifiable attestation (Sigstore bundle or HoBo-signed).",
+			`provenance ${p.statementDigest} of build ${build.buildId} is not verified`,
+			"Re-ingest the build with a verifiable attestation (Sigstore bundle or HoBo-signed).",
 			`trust:${campId}`,
 		),
 	);
@@ -349,7 +345,6 @@ export function createDeployGate(d: DeployGateDeps): DeployGate {
 	): Promise<EnforcedRail | undefined> {
 		const binding = await d.campPolicy.binding(camp.campId);
 		if (binding && binding.enforcedRailDigest !== "") {
-			// SAFETY: binding digests are written by CampPolicy from Rail Freight (sha256:<hex>).
 			const digest = binding.enforcedRailDigest as Digest;
 			return { railDigest: digest, policyPack: await d.resolvePack(digest) };
 		}
@@ -388,18 +383,18 @@ export function createDeployGate(d: DeployGateDeps): DeployGate {
 					reasons,
 				};
 			}
-			const subject = await d.subject(input.freight);
+			const subject = await d.subject(input.build);
 			const residency = residencyVerdict(subject, camp, d.residencyCatalog);
 			const contractQuery: Mutable<Parameters<DeployGateDeps["contracts"]>[0]> =
 				{
 					campId: camp.campId,
-					freight: input.freight,
+					build: input.build,
 					resolved: input.resolved,
 				};
 			if (input.current !== undefined) contractQuery.current = input.current;
 			const contracts = await d.contracts(contractQuery);
 			const extra: ReasonRecord[] = [
-				...provenanceReasons(input.freight, campId),
+				...provenanceReasons(input.build, campId),
 				...trustReasons(d.trust, input.resolved, nowMs, campId),
 				...(await ownershipReasons(
 					d.posture,
@@ -428,8 +423,8 @@ export function createDeployGate(d: DeployGateDeps): DeployGate {
 					context: {
 						target: campId,
 						intent: input.intent,
-						freightId: input.freight.freightId,
-						bindle: input.freight.manifest?.bindle ?? "",
+						buildId: input.build.buildId,
+						bindle: input.build.manifest?.bindle ?? "",
 						envType: camp.envType,
 						stationId: camp.stationId,
 						yardId: camp.yardId,
@@ -553,7 +548,7 @@ export type StationBudget = Readonly<{ limit: number; used: number }>;
 export interface FanoutAggregateGate {
 	/** Refuses `fanout-budget-exceeded` before any Camp of the fan-out starts. */
 	evaluate(
-		input: Readonly<{ fanoutId: FanoutId; freight: FreightRecord }>,
+		input: Readonly<{ fanoutId: FanoutId; build: BuildRecord }>,
 		ctx: CdContext,
 	): Promise<
 		Outcome<Readonly<{ decisionId: string; camps: number; cost: number }>>
@@ -566,9 +561,8 @@ export type FanoutAggregateDeps = Readonly<{
 	placement: PlacementEngine;
 	topology: TopologyReader;
 	rails: RailDeliveryReader;
-	/** Cost quote for running the Freight in one Camp (the pricing authority). */
 	quote: (
-		input: Readonly<{ freight: FreightRecord; campId: CampId }>,
+		input: Readonly<{ build: BuildRecord; campId: CampId }>,
 	) => Promise<number | undefined>;
 	/** The Station budget (the hosting budget authority); undefined when it has none recorded. */
 	budget: (stationId: string) => Promise<StationBudget | undefined>;
@@ -590,7 +584,7 @@ export function createFanoutAggregateGate(
 		reasons: [reason(code, message, remediation, subject)],
 	});
 	return {
-		async evaluate({ fanoutId, freight }, ctx) {
+		async evaluate({ fanoutId, build }, ctx) {
 			const status = await d.fanout.get(fanoutId);
 			if (!status)
 				return refusal(
@@ -640,7 +634,7 @@ export function createFanoutAggregateGate(
 					);
 				let cost = 0;
 				for (const campId of camps) {
-					const quote = await d.quote({ freight, campId });
+					const quote = await d.quote({ build, campId });
 					if (quote === undefined)
 						return refusal(
 							GATE_REASON.quoteMissing,
