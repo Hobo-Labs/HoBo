@@ -1351,6 +1351,56 @@ describe.skipIf(!LIVE_URL)("PostgreSQL engine binding — live", () => {
 			}
 		}, 60_000);
 
+		test("undoes a phase that gave one partition its own key", async () => {
+			const { port } = open(["fk_child", "fk_parent"]);
+			await port.applyPhase("expand", [
+				"CREATE TABLE fk_parent (id text PRIMARY KEY)",
+				"CREATE TABLE fk_child (id text)",
+			]);
+			const snapshot = await port.snapshot();
+			await port.applyPhase("contract", [
+				"DROP TABLE fk_child",
+				"CREATE TABLE fk_child (id text) PARTITION BY LIST (id)",
+				"CREATE TABLE fk_child_1 PARTITION OF fk_child DEFAULT",
+				"ALTER TABLE fk_child_1 ADD CONSTRAINT own FOREIGN KEY (id) REFERENCES fk_parent (id)",
+			]);
+			await port.restore(snapshot);
+			assert.deepEqual(await port.verify(KEYS), []);
+		}, 60_000);
+
+		test("never calls a function planted in the data schema", async () => {
+			const { binding, port } = open(["fk_child", "fk_parent"]);
+			const planted = (signature: string, returns: string) =>
+				`CREATE FUNCTION ${signature} RETURNS ${returns} LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''planted''; END'`;
+			await port.applyPhase("expand", [
+				"CREATE TABLE fk_parent (id text PRIMARY KEY)",
+				"CREATE TABLE fk_child (id text REFERENCES fk_parent (id))",
+				planted("pg_get_constraintdef(oid)", "text"),
+				planted("set_config(text, text, boolean)", "text"),
+			]);
+			await port.restore(await port.snapshot());
+			await port.applyPhase("contract", [
+				`DROP FUNCTION "${binding.namespace}".pg_get_constraintdef(oid)`,
+			]);
+			assert.equal((await port.verify(KEYS)).length, 1);
+		}, 60_000);
+
+		test("refuses a key to a table named like a catalog", async () => {
+			const { binding, port } = open(["fk_child", "pg_class"]);
+			await port.applyPhase("expand", [
+				"CREATE TABLE fk_parent (id text PRIMARY KEY)",
+				"ALTER TABLE fk_parent RENAME TO pg_class",
+				"CREATE TABLE fk_child (id text)",
+			]);
+			const { namespace } = binding;
+			await pool.query(
+				`ALTER TABLE "${namespace}".fk_child ADD FOREIGN KEY (id) REFERENCES "${namespace}".pg_class (id)`,
+			);
+			const refused = await rejection(() => port.snapshot());
+			assert.ok(refused instanceof DataCoreError);
+			assert.match(refused.message, /NO_CATALOG_NAMES/u);
+		}, 60_000);
+
 		test("copies rows whose check calls functions found through the search path", async () => {
 			const { binding } = open(["fk_parent"]);
 			const namespace = binding.namespace;
