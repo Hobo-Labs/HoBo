@@ -135,24 +135,26 @@ function reportUnreadable(
 	refs: readonly string[],
 	credentials: CredentialResolver,
 ): Escalations {
-	let failed = false;
+	let checked = Promise.resolve(true);
 	let checkAtMs = Number.NEGATIVE_INFINITY;
 	async function check(now: number) {
 		if (now >= checkAtMs) {
 			checkAtMs = now + CREDENTIAL_CHECK_MS;
-			failed = !(await readable(refs, credentials));
-			if (failed) checkAtMs = now + CREDENTIAL_RETRY_MS;
+			checked = readable(refs, credentials).then((ok) => {
+				if (!ok) checkAtMs = now + CREDENTIAL_RETRY_MS;
+				return ok;
+			});
 		}
-		if (failed) throw new Error(UNREADABLE);
+		if (!(await checked)) throw new Error(UNREADABLE);
 	}
 	return Object.freeze({
 		...escalations,
 		async tick(ctx) {
-			const [checked, ticked] = await Promise.allSettled([
+			const [readiness, ticked] = await Promise.allSettled([
 				check(ctx.now()),
 				escalations.tick(ctx),
 			]);
-			for (const result of [checked, ticked])
+			for (const result of [readiness, ticked])
 				if (result.status === "rejected") throw result.reason;
 		},
 	} satisfies Escalations);

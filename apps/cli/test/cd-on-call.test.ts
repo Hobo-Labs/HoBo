@@ -9,7 +9,7 @@ import {
 } from "@hobo/cd-core";
 import type { HttpTransport, JsonObject } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { composeCdHost } from "../src/cd-host.js";
 import {
 	onCallCredentialWarning,
@@ -319,6 +319,25 @@ it("keeps a page while the owner's store is closed and sends it once it opens", 
 			ENV.HOBO_CD_PAGERDUTY_FROM_REF,
 		]),
 	);
+});
+
+it("does not report paging as working while the first credential check is pending", async () => {
+	const reads: ((value: { token?: string }) => void)[] = [];
+	const { opened } = await open(ENV, false, {
+		resolve: () => new Promise((settle) => reads.push(settle)),
+	});
+	if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
+	const { escalations, ctx } = opened.value;
+	const ticks = Promise.allSettled([
+		escalations?.tick(ctx),
+		escalations?.tick(ctx),
+	]);
+	await vi.waitFor(() => expect(reads).toHaveLength(1));
+	reads[0]?.({});
+	expect((await ticks).map(({ status }) => status)).toEqual([
+		"rejected",
+		"rejected",
+	]);
 });
 
 it("checks the credentials of an idle host once a minute", async () => {
