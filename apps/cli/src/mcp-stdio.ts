@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { OwnerStoreOperationUncertainError } from "@hobo/ci";
 import { parseArgv, parseLifecycleArgs } from "@hobo/commands";
-import { inputOrDefault, readEnvironment } from "@hobo/core/input";
+import { inputOrDefault, readInput } from "@hobo/core/input";
 import { checkInputText } from "@hobo/core/input-schemas";
 import {
 	type AuthContext,
@@ -75,7 +75,7 @@ export interface JsonRpcResponse {
 export function localTenant(env: Record<string, string | undefined>): string {
 	return inputOrDefault(
 		"HOBO_TENANT",
-		readEnvironment(env, "HOBO_TENANT", checkInputText),
+		readInput(env.HOBO_TENANT?.trim() || undefined, checkInputText),
 		"local",
 	);
 }

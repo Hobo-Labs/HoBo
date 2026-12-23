@@ -307,7 +307,7 @@ async function fixture(
 							subject,
 							pipeline: controls.pipeline,
 							sessionId: controls.sessionId,
-							expiresAt: controls.expiresAt,
+							expiresAt: controls.expiresAt + counts.graphs,
 						}
 					: undefined;
 			},

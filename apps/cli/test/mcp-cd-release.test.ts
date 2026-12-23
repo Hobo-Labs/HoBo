@@ -301,7 +301,8 @@ it("gives the local owner the same promotion graph over MCP and the CLI", async 
 	});
 	const read = (caller: AuthContext, pipeline = "web") =>
 		mcp.callTool("cd", { args: ["pipeline", "graph", pipeline] }, caller);
-	const owner = localOperatorAuth({ HOBO_TENANT: "acme" });
+	expect(localOperatorAuth({ HOBO_TENANT: " " }).tenant).toBe("local");
+	const owner = localOperatorAuth({ HOBO_TENANT: " acme " });
 
 	const overMcp = await read(owner);
 	expect(overMcp).toMatchObject({ ok: true, code: "INSPECTED" });

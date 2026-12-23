@@ -228,13 +228,15 @@ owner's `hobo-mcp` can read every pipeline in the local CD journal unless
 `HOBO_MCP_TOOLS` leaves out `cd`. The read uses the directory the server
 started in and refuses `cwd`, `camp` and other arguments. The caller's tenant
 is `HOBO_MCP_TENANT`, or `HOBO_TENANT` when that is unset. If the two name
-different tenants, the tool answers `NOT_FOUND`.
+different tenants, the tool answers `NOT_FOUND`. Like the shell command, the
+read finds a shared journal through the environment or the saved secret-store
+locator. It does not use a store sign-in held only by the MCP session.
 
 An embedding host that sets `delegatedCd` must also set its `pipelineGraph`
 before an agent can read a graph. The agent needs the pipeline's graph
 capability from `@hobo/mcp`. `pipelineGraph.resolve` must return an unexpired
-grant for the same tenant, subject, principal and pipeline, both before and
-after the read. Without that grant the tool answers `NOT_FOUND`.
+grant for the same tenant, subject, principal, pipeline and session, both
+before and after the read. The expiry may be renewed between the two. Without that grant the tool answers `NOT_FOUND`.
 `pipelineGraph.audit` receives one event for each read that started with a
 valid grant.
 

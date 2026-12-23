@@ -127,7 +127,8 @@ export function createDelegatedPipelineGraphReader(
 		try {
 			const { readPipelineGraph } = await import("./cd-pipeline-graph.js");
 			const graph = await readPipelineGraph(source.cd, context.pipeline);
-			if (!isDeepStrictEqual(await authorized(context), grant)) {
+			const current = await authorized(context);
+			if (current?.sessionId !== grant.sessionId) {
 				reason = "DENIED";
 				return;
 			}
