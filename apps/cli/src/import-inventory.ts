@@ -30,7 +30,7 @@ export const reasons = {
 	database:
 		"Measure data, check backup and restore, then rehearse a separate cutover.",
 	storedData:
-		"This image keeps data in a volume and may be a database. Ask its owner. If it is one, move its data separately. Otherwise recreate the service.",
+		"This image keeps data in a volume and may be a database. Ask its owner before recreating it, and move its data separately.",
 	secret:
 		"An owner must resolve this reference in the destination before apply.",
 	hostname: "Verify ownership and routing before reusing this hostname.",
@@ -55,6 +55,7 @@ const databaseRepositories = new Set([
 	"mongodb-enterprise-server",
 	"mongodb-sharded",
 	"mysql",
+	"mysql-cluster",
 	"mysql-server",
 	"mysql/community-server",
 	"mysql/enterprise-server",
@@ -75,12 +76,16 @@ const databaseRepositories = new Set([
 	"timescaledb",
 	"timescaledb-ha",
 	"valkey",
+	"valkey-bundle",
 	"valkey-cluster",
 ]);
 
 export function isDatabaseImage(image: string): boolean {
 	const path = image.toLowerCase().split("/");
-	const name = path.at(-1)?.split(/[:@]/u)[0] ?? "";
+	const name = (path.at(-1)?.split(/[:@]/u)[0] ?? "").replace(
+		/-\d[\d.]*(?:-c\d+s)?$/u,
+		"",
+	);
 	return (
 		databaseRepositories.has(name) ||
 		databaseRepositories.has(`${path.at(-2)}/${name}`)

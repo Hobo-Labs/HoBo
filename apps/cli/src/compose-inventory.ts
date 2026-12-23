@@ -275,27 +275,28 @@ export function composeInventory(
 							!Object.hasOwn(declared.get("volumes") ?? {}, mount.source))),
 			);
 		const askOwner =
-			kind !== "database" &&
 			isJsonString(service.image) &&
+			!isDatabaseImage(service.image) &&
 			!isJsonObject(service.build) &&
 			writesVolume(name, services);
+		const instructions = [];
+		if (askOwner) instructions.push(reasons.storedData);
+		if (unsupported)
+			instructions.push(
+				"Remove privileged mode, host networking, bind mounts, undeclared volumes and links to outside containers, or review this service manually before apply.",
+			);
+		else if (kind === "database") instructions.push(reasons.database);
+		else if (kind === "scheduled-job") instructions.push(reasons.schedule);
+		else if (!askOwner) instructions.push(reasons.service);
 		inventory.record(
 			`service/${name}`,
 			kind,
-			unsupported || askOwner
+			unsupported
 				? "unsupported"
-				: kind === "database"
+				: kind === "database" || askOwner
 					? "move-separately"
 					: "recreate",
-			unsupported
-				? "Remove privileged mode, host networking, bind mounts, undeclared volumes and links to outside containers, or review this service manually before apply."
-				: askOwner
-					? reasons.storedData
-					: kind === "database"
-						? reasons.database
-						: kind === "scheduled-job"
-							? reasons.schedule
-							: reasons.service,
+			instructions.join(" "),
 		);
 		for (const field of declarationFields)
 			for (const reference of references(service, field)) {
