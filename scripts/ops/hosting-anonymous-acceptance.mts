@@ -15,15 +15,15 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createDurableHostingMutationJournal } from "#hobo/cli/hosting-mutation-journal";
-import * as cloudflare from "#hobo/cloud-cloudflare";
-import * as lakebed from "#hobo/cloud-lakebed";
-import * as netlify from "#hobo/cloud-netlify";
 import {
 	createBoundedFetchTransport,
 	createClaimableOperationKeyDeriver,
 	type JsonObject,
-} from "#hobo/core";
+} from "@hobo/core";
+import { createDurableHostingMutationJournal } from "#hobo/cli/hosting-mutation-journal";
+import * as cloudflare from "#hobo/cloud-cloudflare";
+import * as lakebed from "#hobo/cloud-lakebed";
+import * as netlify from "#hobo/cloud-netlify";
 import * as neon from "#hobo/data-neon";
 import * as prisma from "#hobo/data-prisma-postgres";
 import * as upstash from "#hobo/data-upstash";
