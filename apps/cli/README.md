@@ -97,6 +97,11 @@ arrives in `flags.home`. `hobo offer --at` takes epoch milliseconds and refuses
 anything else. `hobo serve --once` and `hobo serve cd --once` bind, report the
 address and return. Each verb's `--help` lists the options it reads.
 
+When an offer has a trial lease, `hobo offer` also states the estimated monthly cost
+after the trial, from the project's `hobo.costs.json`. Without that file, or when the
+estimate is refused, it says the cost is unknown. An invalid file is refused with
+`HOBO_OFFER_COSTS_INVALID`.
+
 ## Deployment operations
 
 Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
