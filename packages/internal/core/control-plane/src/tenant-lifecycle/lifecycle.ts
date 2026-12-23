@@ -270,6 +270,11 @@ export function createTenantLifecycle(
 		);
 	}
 
+	async function holdsEvents(tenant: string): Promise<boolean> {
+		for await (const _ of everyEvent(journal, { tenant })) return true;
+		return false;
+	}
+
 	async function admitErasure(
 		tenant: string,
 		statement: ParsedTenantErasureStatement,
@@ -359,6 +364,11 @@ export function createTenantLifecycle(
 					`close ${tenant} before erasing it`,
 				);
 			const held = await keys.find({ tenant });
+			if (held === undefined && !(await holdsEvents(tenant)))
+				throw new TenantLifecycleError(
+					"tenant-unknown",
+					`${tenant} has no key and no events, so there is nothing to erase`,
+				);
 			if (held?.state !== "shredded") await admitErasure(tenant, statement);
 			const tombstone = await keys.shred({
 				tenant,

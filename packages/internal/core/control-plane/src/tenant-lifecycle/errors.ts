@@ -1,6 +1,7 @@
 export type TenantLifecycleErrorCode =
 	| "tenant-closed"
 	| "tenant-open"
+	| "tenant-unknown"
 	| "closure-blocked"
 	| "operator-tenant"
 	| "reserved-stream"

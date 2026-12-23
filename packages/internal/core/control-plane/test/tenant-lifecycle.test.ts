@@ -559,6 +559,19 @@ describe("tenant closure and erasure", () => {
 		expect(tenantErasureComplete(receipt)).toBe(false);
 	});
 
+	it("refuses to erase a tenant it has never held", async () => {
+		const h = harness();
+		await h.append("acme", "deployment:acme", REQUESTED);
+		await h.lifecycle.close("amce");
+		await expect(eraseTenant(h, "amce")).rejects.toMatchObject({
+			code: "tenant-unknown",
+		});
+		await h.lifecycle.close("acme");
+		const receipt = await eraseTenant(h, "acme");
+		expect(tenantErasureComplete(receipt)).toBe(true);
+		expect(await eraseTenant(h, "acme")).toEqual(receipt);
+	});
+
 	it("ignores a forged receipt that the operator's key did not seal", async () => {
 		const h = harness();
 		await h.append("acme", "deployment:acme", REQUESTED);
