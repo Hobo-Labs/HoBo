@@ -40,6 +40,10 @@ const minimumRampProbes = 120;
 const requiredIntervalMs = 1_000;
 const requestTimeoutMs = 5_000;
 const longestRecoveryMs = 60_000;
+const poolHealthWaitMs = 120_000;
+const poolHealthPauseMs = 5_000;
+const canaryProbeFactor = 3;
+const longestOverheadMs = 120_000;
 
 const service = "checkout";
 const stationId = "station:staging";
@@ -54,6 +58,19 @@ export const cutoverPlanIds = [
 		(percent) => `plan:${service}:${stationId}:r1:p${percent}`,
 	),
 ];
+
+export const longestRunMs = ({
+	probeIntervalMs,
+	probesPerStep,
+}: Pick<CutoverOptions, "probeIntervalMs" | "probesPerStep">) =>
+	probeIntervalMs *
+		(2 * settlingAttempts +
+			baselineProbes +
+			refusalAttempts +
+			rampSteps.length * canaryProbeFactor * probesPerStep) +
+	poolHealthWaitMs * rampSteps.length +
+	restoreAttempts * restorePauseMs +
+	longestOverheadMs;
 
 export const syntheticOffers = {
 	[incumbentId]: { host: "AWS", monthlyUsd: 8, creditUsd: 8 },
@@ -122,6 +139,7 @@ interface HealthRecord {
 	readonly backendId: string;
 	readonly ready: boolean;
 	readonly stableUrlServed: boolean | null;
+	readonly destinationObserved: boolean;
 	readonly poolHealthy: boolean | null;
 	readonly healthy: boolean;
 }
@@ -385,21 +403,44 @@ export async function runCutover(
 				response.headers.get(checkoutRevisionHeader) === checkoutRevision,
 			() => false,
 		);
+	const readPoolHealth = async (
+		planId: RoutingPlanId,
+		backendId: BackendId,
+		keepWaiting: () => boolean,
+	) => {
+		const deadline = now() + poolHealthWaitMs;
+		for (;;) {
+			const healthy = await binding.poolHealthy?.(planId, backendId);
+			if (
+				healthy !== undefined ||
+				binding.poolHealthy === undefined ||
+				now() >= deadline ||
+				!keepWaiting()
+			)
+				return healthy ?? null;
+			await runtime.pause(poolHealthPauseMs);
+		}
+	};
 	const observeHealth = async (
 		backendId: BackendId,
 		planId: RoutingPlanId,
 		injectedFailure = false,
 		readStableUrl?: () => boolean,
+		destinationObserved = true,
 	) => {
 		const ready = await isReady(backendId);
-		const poolHealthy =
-			(await binding.poolHealthy?.(planId, backendId)) ?? null;
+		const poolHealthy = await readPoolHealth(
+			planId,
+			backendId,
+			() => !signal.aborted && readStableUrl?.() !== false,
+		);
 		const stableUrlServed = readStableUrl?.() ?? null;
 		const observation = {
 			healthy:
 				ready &&
 				(binding.poolHealthy === undefined || poolHealthy === true) &&
 				stableUrlServed !== false &&
+				destinationObserved &&
 				!injectedFailure,
 			observedAt: clock(),
 			observationId: randomUUID(),
@@ -412,6 +453,7 @@ export async function runCutover(
 			backendId,
 			ready,
 			stableUrlServed,
+			destinationObserved,
 			poolHealthy,
 			healthy: observation.healthy,
 		});
@@ -506,6 +548,7 @@ export async function runCutover(
 		}
 	};
 
+	const samplingRequired = binding.execution !== "local-loopback";
 	const targets = new Set<string | undefined>(Object.values(binding.endpoints));
 	const planIds = new Set<string>(cutoverPlanIds);
 	const loopOptions: RoutingControlLoopOptions = {
@@ -569,9 +612,17 @@ export async function runCutover(
 				if (step === undefined) throw new Error("Unexpected ramp step");
 				stage = step;
 				const allServed = () => probe.samples.every(isServed);
-				await probe.until(
-					() => samplesIn(step).length >= options.probesPerStep || !allServed(),
-				);
+				const destinationObserved = () =>
+					!samplingRequired ||
+					samplesIn(step).some(({ version }) => version === "B");
+				await probe.until(() => {
+					const { length } = samplesIn(step);
+					return (
+						!allServed() ||
+						length >= canaryProbeFactor * options.probesPerStep ||
+						(length >= options.probesPerStep && destinationObserved())
+					);
+				});
 				const injectedFailure = options.failCanary && step === 50;
 				if (injectedFailure) failedAt ??= now();
 				return observeHealth(
@@ -579,6 +630,7 @@ export async function runCutover(
 					plan.planId,
 					injectedFailure,
 					allServed,
+					destinationObserved(),
 				);
 			},
 		},
@@ -753,7 +805,6 @@ export async function runCutover(
 					(refusalGets.servedByBackends ?? 0) === 0,
 				seedRestored: cleanup.realized && cleanup.served,
 			};
-	const samplingRequired = binding.execution !== "local-loopback";
 	const passed =
 		failure === null &&
 		Object.values(checks).every(Boolean) &&

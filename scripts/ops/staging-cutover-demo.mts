@@ -33,6 +33,7 @@ import {
 	cutoverPlanIds,
 	destinationId,
 	incumbentId,
+	longestRunMs,
 	meetsLiveSampling,
 	runCutover,
 } from "./staging-cutover-run.mts";
@@ -285,7 +286,7 @@ function publicHttps(value: string, name: string) {
 	return url;
 }
 
-async function readDeployment(directory: string, now: number) {
+async function readDeployment(directory: string, finishBy: number) {
 	const { openCheckoutLedger } = await import(
 		"#hobo/example-try-site/checkout-ledger"
 	);
@@ -310,8 +311,11 @@ async function readDeployment(directory: string, now: number) {
 			`The checkout state records revision ${value.revision}, not ${checkoutRevision}`,
 			2,
 		);
-	if (value.expiresAt === null || !(Date.parse(value.expiresAt) > now))
-		throw new CutoverRefusal("The checkout targets are past their expiry", 2);
+	if (value.expiresAt === null || !(Date.parse(value.expiresAt) > finishBy))
+		throw new CutoverRefusal(
+			`The checkout targets expire before the run could finish at ${new Date(finishBy).toISOString()}`,
+			2,
+		);
 	return {
 		commit: value.commit,
 		endpoints: {
@@ -422,7 +426,10 @@ async function bindCloudflare(
 	const probeUrl = publicHttps(probe, "HOBO_STAGING_PROBE_URL");
 	if (probeUrl.pathname !== "/checkout")
 		throw new CutoverRefusal("HOBO_STAGING_PROBE_URL must end in /checkout", 2);
-	const deployment = await readDeployment(state, deps.now());
+	const deployment = await readDeployment(
+		state,
+		deps.now() + longestRunMs(command),
+	);
 	if (command.allowanceMicros < deployment.reservedMicros)
 		throw new CutoverRefusal(
 			`--allowance-usd must cover the ${deployment.reservedMicros / microsPerDollar} USD reserved for the checkout targets`,

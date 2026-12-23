@@ -59,6 +59,8 @@ function hostedWorld(
 	faults: {
 		readonly failedProbe?: number;
 		readonly unhealthyPool?: string;
+		readonly unknownHealthReads?: number;
+		readonly edgeKeepsSeed?: boolean;
 		readonly interruptAtProbe?: number;
 		readonly interruptAtStart?: boolean;
 		readonly edgeDown?: boolean;
@@ -75,6 +77,7 @@ function hostedWorld(
 	const credit = new Map<string, number>();
 	const served = { probes: 0, requests: 0 };
 	let applying = false;
+	let healthReads = 0;
 	let balancer: LoadBalancer = {
 		name: faults.balancerName ?? hosts.probe,
 		random_steering: { pool_weights: {} },
@@ -89,7 +92,10 @@ function hostedWorld(
 		if (pool !== undefined)
 			return Response.json({
 				success: true,
-				result: { healthy: pool !== faults.unhealthyPool },
+				result:
+					++healthReads <= (faults.unknownHealthReads ?? 0)
+						? {}
+						: { healthy: pool !== faults.unhealthyPool },
 			});
 		if (request.method !== "GET") {
 			writes.push({ method: request.method, url: request.url });
@@ -129,7 +135,7 @@ function hostedWorld(
 			.map(([id]) => id)
 			.sort((a, b) => (credit.get(b) ?? 0) - (credit.get(a) ?? 0));
 		credit.set(pool, (credit.get(pool) ?? 0) - 1);
-		const host = poolHosts.get(pool);
+		const host = faults.edgeKeepsSeed ? "AWS" : poolHosts.get(pool);
 		return host === "AWS" && writes.length > (faults.awsDownAfterWrites ?? 99)
 			? new Response("unavailable", { status: 502 })
 			: checkout(request, host);
@@ -287,6 +293,12 @@ describe("hosted checkout cutover", () => {
 			outcome: "rolled-back",
 		},
 		{
+			fault: { unknownHealthReads: 999 },
+			exitCode: 3,
+			outcome: "reconciliation-required",
+		},
+		{ fault: { edgeKeepsSeed: true }, exitCode: 3, outcome: "rolled-back" },
+		{
 			fault: { interruptAtProbe: 60 },
 			exitCode: 3,
 			outcome: "reconciliation-required",
@@ -305,6 +317,14 @@ describe("hosted checkout cutover", () => {
 			expect(world.routedWeights()).toEqual(seedWeights);
 		},
 	);
+
+	it("waits for a pool whose health is not known yet", async () => {
+		const run = await runHosted(
+			hostedWorld({ unknownHealthReads: 3 }),
+			await deployedCheckout(),
+		);
+		expect(run.exitCode).toBe(0);
+	});
 
 	it("retries the restore after one rejected write", async () => {
 		const world = hostedWorld({ rejectedWrite: 5 });
@@ -356,8 +376,8 @@ describe("hosted checkout cutover", () => {
 		{ reason: "another execution", ledger: { execution: "emulated" as const } },
 		{ reason: "another revision", ledger: { revision: "checkout-0" } },
 		{
-			reason: "a past expiry",
-			ledger: { expiresAt: new Date(start - 1).toISOString() },
+			reason: "an expiry during the run",
+			ledger: { expiresAt: new Date(start + 600_000).toISOString() },
 		},
 		{ reason: "a small allowance", extra: ["--allowance-usd=10"] },
 		{ reason: "too few probes", extra: ["--probes-per-step=39"], exitCode: 1 },

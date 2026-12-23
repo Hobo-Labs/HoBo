@@ -93,7 +93,9 @@ returns to the first host within 60 seconds. It works only on loopback.
 HoBo's admission inside the run enforces the refusal. The load balancer keeps
 its last route, so other clients of the URL still reach a host during that step.
 
-The shift starts only after ten requests in a row at the stable URL reach AWS. A failed health
+The shift starts only after ten requests in a row at the stable URL reach AWS.
+Each stage must also show the Worker answering at the stable URL. A pool whose
+health Cloudflare does not know yet gets up to two minutes to report. A failed health
 check or a failed request at the stable URL returns traffic to AWS. Cleanup
 passes only when ten requests in a row reach AWS again. Ctrl-C, `SIGTERM` and a closed
 terminal stop the ramp and still restore the route. If the process is killed or
@@ -103,7 +105,8 @@ by hand before you remove a target.
 ## Inputs for a live run
 
 First deploy both targets with `checkout-live.mts apply` and keep its private
-state directory. Run the cutover before the targets expire. Then prepare:
+state directory. The run refuses targets that expire before it
+could finish, about 17 minutes at 41 probes a step. Then prepare:
 
 - A Cloudflare zone with Load Balancing.
 - A load balancer used only for the checkout hostname. The run replaces its
