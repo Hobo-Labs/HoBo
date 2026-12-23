@@ -294,6 +294,8 @@ export {
 export {
 	CLOUDFLARE_TRAFFIC_ROUTING_OFFERING_IDS,
 	CLOUDFLARE_TRAFFIC_ROUTING_PROFILE,
+	type CloudflareTrafficSteering,
+	cloudflareTrafficRoutingProfile,
 } from "./traffic-routing-offerings.js";
 export {
 	CLOUDFLARE_API_ALLOWED_HOSTS,

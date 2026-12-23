@@ -8,5 +8,5 @@
 		"resolveJsonModule": true,
 		"types": ["node"]
 	},
-	"include": ["apps", "test", "checkout", "budget-route.ts", "checkout-deployment.ts", "checkout.station.ts"]
+	"include": ["apps", "test", "checkout", "budget-route.ts", "checkout-deployment.ts", "checkout-live.ts", "checkout-live-command.ts", "checkout.station.ts"]
 }
