@@ -23,6 +23,9 @@ refuse a product that only looks similar.
   kv, bucket, queue, topic, secretRef, and webhook/realtime.
 - `selection.ts` — hard compatibility gates followed by a deterministic
   lexicographic ranking.
+- `evidence-window.ts` — how long a provider fact counts after a person read its
+  source. Every provider definition derives its expiry from
+  `providerEvidenceExpiresAtMs(checkedAt)`, so none can give itself longer.
 
 ## Parse, don't validate
 
@@ -33,6 +36,9 @@ ordered `CapabilityRequirement`. Downstream code accepts these parsed types, so
 an unnormalized id or an unbounded version range is unrepresentable past the
 boundary rather than re-checked at each use. The protobuf records in
 `data-models/` are the wire form; the derived types here are narrowings of them.
+Selection parses each version range once into a comparator and a major version.
+`^`, `~` and a bare version mean at least that major, and a range that does not
+parse admits nothing.
 
 ## Selection is pure
 
@@ -53,6 +59,11 @@ driver — and only survivors are ranked. Ranking is lexicographic:
 8. sponsor exposure
 9. provider maturity class
 10. stable definition id
+
+An expired candidate is refused with `EVIDENCE_STALE`. The refusal names the
+expiry and what to do: choose a product with current evidence, update to a
+release that checked this one again, or have a person re-read the definition's
+sources and record the date they read them.
 
 A cheaper or faster candidate never compensates for a failed gate. There is no
 weighted scalar score in the production path.

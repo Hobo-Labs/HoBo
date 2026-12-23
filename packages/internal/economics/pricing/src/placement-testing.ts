@@ -1,3 +1,4 @@
+import type { BillingRecord } from "./_generated/cue/billing_record/types.js";
 import type {
 	PlacementCostBook,
 	PlacementInventory,
@@ -295,3 +296,95 @@ export const serverCostBook = {
 		],
 	},
 } satisfies PlacementCostBook;
+
+const june = {
+	billingPeriodStart: "2026-06-01T00:00:00Z",
+	billingPeriodEnd: "2026-07-01T00:00:00Z",
+} as const;
+const july = {
+	billingPeriodStart: "2026-07-01T00:00:00Z",
+	billingPeriodEnd: "2026-07-31T00:00:00Z",
+} as const;
+const billed = {
+	agreementId: "current-host",
+	currency: "USD",
+	category: "usage",
+	completeness: "complete",
+} as const;
+
+export const billingAsOf = "2026-07-16T00:00:00Z";
+export const billingRecord = {
+	quote: {
+		currency: "USD",
+		minorDigits: 2,
+		window: { start: june.billingPeriodStart, end: june.billingPeriodEnd },
+		resources: [
+			{ resource: "hosting", amount: "8", stoppedAmount: "0" },
+			{ resource: "disk", amount: "1", stoppedAmount: "1" },
+		],
+		credit: {
+			id: "trial",
+			granted: "20",
+			applied: "8",
+			expires: june.billingPeriodEnd,
+		},
+	},
+	period: { start: july.billingPeriodStart, end: july.billingPeriodEnd },
+	charges: [
+		{
+			...billed,
+			...june,
+			providerChargeId: "hosting-june",
+			chargeId: "hosting",
+			resourceId: "hosting",
+			chargePeriodStart: june.billingPeriodStart,
+			chargePeriodEnd: june.billingPeriodEnd,
+			billedCostDecimal: "8",
+		},
+		{
+			...billed,
+			...june,
+			providerChargeId: "disk-june",
+			chargeId: "disk",
+			resourceId: "disk",
+			chargePeriodStart: june.billingPeriodStart,
+			chargePeriodEnd: june.billingPeriodEnd,
+			billedCostDecimal: "1",
+		},
+		{
+			...billed,
+			...june,
+			providerChargeId: "trial-june",
+			chargeId: "trial",
+			creditId: "trial",
+			chargePeriodStart: june.billingPeriodStart,
+			chargePeriodEnd: june.billingPeriodEnd,
+			billedCostDecimal: "-8",
+			category: "credit",
+		},
+		{
+			...billed,
+			...july,
+			providerChargeId: "hosting-july",
+			chargeId: "hosting",
+			resourceId: "hosting",
+			chargePeriodStart: july.billingPeriodStart,
+			chargePeriodEnd: "2026-07-16T00:00:00Z",
+			billedCostDecimal: "4",
+		},
+		{
+			...billed,
+			...july,
+			providerChargeId: "disk-july",
+			chargeId: "disk",
+			resourceId: "disk",
+			chargePeriodStart: july.billingPeriodStart,
+			chargePeriodEnd: "2026-07-16T00:00:00Z",
+			billedCostDecimal: "0.5",
+		},
+	],
+	modelUsage: {
+		name: "Nod Usage",
+		url: "https://nod.n8n.io/docs/use/spending/",
+	},
+} satisfies BillingRecord;

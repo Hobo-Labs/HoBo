@@ -10,17 +10,11 @@ import {
 	createInMemoryMeteringSink,
 	createMeteringBus,
 } from "@hobo/fleet-connectivity";
-import type {
-	FetchHandler,
-	HttpRequest,
-	HttpResponse,
-	ParsedComponentDescriptor,
-} from "@hobo-labs/core";
+import type { FetchHandler } from "@hobo-labs/core";
 import { first, must } from "@hobo-labs/core/total-access";
 import {
 	createInProcessWasmtimeEngine,
 	createRuntimeLocalComponentHost,
-	HTTP_INCOMING_HANDLER,
 } from "@hobo-labs/platform-sdk/runtimes/local";
 import {
 	discoveryEnvForDependency,
@@ -53,8 +47,12 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
-import { webRequestToHttp } from "./local-yard-serve.js";
-import { listenOnLoopback } from "./loopback-server.js";
+import {
+	componentDescriptor,
+	httpResponseToWeb,
+	webRequestToHttp,
+} from "./local-yard-serve.js";
+import { listenOnLoopback, loopbackPort } from "./loopback-server.js";
 
 interface ResolvedDependency {
 	httpUrl?: string;
@@ -86,50 +84,6 @@ function modulePathFromAnnotations(
 		if (isJsonString(path) && path.length > 0) return path;
 	}
 	return undefined;
-}
-
-function httpResponseToWeb(response: HttpResponse): Response {
-	return new Response(response.body, {
-		status: response.status,
-		headers: response.headers,
-	});
-}
-
-function componentDescriptor(
-	id: string,
-	handler: FetchHandler,
-): ParsedComponentDescriptor {
-	return {
-		parsed: true,
-		id,
-		imports: [],
-		exports: {
-			[HTTP_INCOMING_HANDLER]: {
-				// SAFETY: the export table is heterogeneous by design -- each
-				// interface has its own argument shape, and `ComponentExport`
-				// describes the table, not this entry. The host reads it back through
-				// the matching handler type (`HttpIncomingHandler` in runtime-local),
-				// than a claim that the signatures line up.
-				handle: (async (httpReq: HttpRequest): Promise<HttpResponse> => {
-					const req = httpReq;
-					const webReq = new Request(`http://component.local${req.path}`, {
-						method: req.method,
-						headers: Object.fromEntries(req.headers),
-						...(req.body && req.method !== "GET" && req.method !== "HEAD"
-							? { body: req.body }
-							: undefined),
-					});
-					const webRes = await handler(webReq);
-					return {
-						status: webRes.status,
-						// SAFETY: assertion required at this I/O or test boundary.
-						headers: [...webRes.headers.entries()] as [string, string][],
-						body: await webRes.text(),
-					};
-				}) as never,
-			},
-		},
-	};
 }
 
 export type MultiHostServeResult = BareMetalServeResult & {
@@ -303,8 +257,18 @@ export async function serveProjectOnHost(options: {
 	let publicIndex = 0;
 	for (const entry of externalEntries) {
 		host.loadComponent(componentDescriptor(entry.name, entry.handler));
-		const port = basePort + publicIndex;
+		const publicHandler: FetchHandler = async (request) => {
+			const httpReq = await webRequestToHttp(request);
+			const httpRes = await host.handleHttp(entry.name, httpReq);
+			return httpResponseToWeb(httpRes);
+		};
+		const server = await listenOnLoopback(
+			publicHandler,
+			basePort === 0 ? 0 : basePort + publicIndex,
+		);
+		servers.push(server);
 		publicIndex += 1;
+		const port = loopbackPort(server);
 		const url = `http://127.0.0.1:${port}`;
 		const key = serviceDiscoveryKey(entry.name);
 		endpoints.push({
@@ -317,12 +281,6 @@ export async function serveProjectOnHost(options: {
 		});
 		discoveryEntries.push([key, url]);
 		process.env[key] = url;
-		const publicHandler: FetchHandler = async (request) => {
-			const httpReq = await webRequestToHttp(request);
-			const httpRes = await host.handleHttp(entry.name, httpReq);
-			return httpResponseToWeb(httpRes);
-		};
-		servers.push(await listenOnLoopback(publicHandler, port));
 		emit(`hobo dev: exposed ${entry.kind}:${entry.name} at ${url}`);
 	}
 

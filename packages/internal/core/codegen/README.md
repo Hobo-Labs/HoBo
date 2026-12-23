@@ -44,6 +44,39 @@ contract test runs the cue v0.18.0 that its `cueBinary()` resolves.
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
 
+### Recovering generated workflows
+
+A workflow run stops when its process dies. Pass `{ idempotent: true }` as the
+last argument to `registerStep` or `registerWorkflow` when running the handler
+twice does no harm. In a workflow made of a list of steps, each step's own
+setting applies. `runWorkflow` with the same run id then repeats the
+interrupted handler. Keep the option until every run that started with it has
+finished: a run interrupted under it cannot continue without it.
+
+Any other interrupted handler may already have taken effect, so `runWorkflow`
+throws `WorkflowInDoubt`. Find out what happened, then record it:
+
+```ts
+const runtime = generatedRuntime();
+await runtime.inspectWorkflow("ticket.triage", "run-1");
+await runtime.settleWorkflow("ticket.triage", "run-1", 0, { kind: "completed", result });
+```
+
+`{ kind: "failed", message }` records a failure and `{ kind: "not-applied" }`
+allows one more attempt.
+
+Register every step and workflow, then create a sweeper to resume stopped runs
+without a caller. It reports runs whose workflow or steps were not registered
+when it was created as `unregistered` and leaves them alone. It reads only this runtime's runs. `stop` ends the sweeps.
+
+```ts
+const stop = runtime
+  .createWorkflowSweeper({ onEvent: (event) => console.log(event) })
+  .start(30_000);
+```
+
+The store must provide `readAll`, as the SQLite and local stores do.
+
 ### Measuring binary drift
 
 The tree comparator indexes paths under the tree lock and reads one file at a
