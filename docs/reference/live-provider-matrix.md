@@ -253,6 +253,27 @@ run can be cleaned up by hand. Mint the Google token just before the run, becaus
 one token has to outlast both creation and deletion. `managed-postgres-lane.test.ts` covers
 provisioning, interrupted creation and cleanup offline. **No archived run yet.**
 
+## Cloudflare restart gate
+
+`apps/cli/test/live-cloudflare-restart.test.ts` proves that one governed Cloudflare deployment survives a
+Yard restart. A policy pack allows only the run's own private Worker. The Yard then deploys that Worker,
+closes and reopens on the same SQLite journal, and has to report the same Worker, artifact digest and
+Cloudflare version without writing to Cloudflare again. The lane compares that with what Cloudflare
+serves, tears the Worker down from the journal and confirms it is gone.
+
+| Lane | Gate | Status |
+|---|---|---|
+| Governed Worker deployment across a Yard restart | `owner://CLOUDFLARE_API_TOKEN` in the owner's store session, `HOBO_CLOUDFLARE_RESTART_LIVE_ACCOUNT_ID` | **Not yet run.** Covered offline against a fake Cloudflare account by `cloudflare-restart-gate.test.ts` |
+
+Run it with `pnpm --filter @hobo/cli test:live live-cloudflare-restart`. The token needs Workers Scripts
+write access to that account. Unlike the lanes that skip, this one **fails** when the account or the token is
+missing, so a bare `test:live` fails too until both are there.
+
+Each run writes `.hobo/cloudflare-restart/<run>.json` with the policy decision, the deployment before and
+after the restart, the Cloudflare readback and the cleanup result. It holds no token or account ID. The
+lane prints the Worker name (`hobo-live-gate-*`) first, so a killed run can be cleaned up by hand, and
+keeps its journal when it could not confirm the deletion.
+
 ## HoBo.CD live lanes
 
 HoBo.CD has four credential- or availability-gated lanes. Each must skip with a visible reason when
@@ -272,7 +293,7 @@ its environment is absent. Status is recorded here only when a lane has run.
 | Owner store session (`owner://VERCEL_TOKEN`, read through HoBo MCP's `choose_secret_store` session) | Vercel | Default; HoBo reads the token from the owner's store and never from the process environment. A plain `VERCEL_TOKEN` or `CLOUDFLARE_API_TOKEN` in the environment is dropped before composition (`deployEnvironment`); only an OpenSesame `osr_` surrogate is kept |
 | `@hobo/secrets-opensesame` — run under `opensesame dev --agent run`, hold an `osr_` surrogate | **Vercel** | **Real-lane verified, locally**: `test:real` against the real `opensesame`, the plugin's test build and a recording TLS upstream (needs `HOBO_OPENSESAME_KIT`, fails rather than skips; no public test-build asset). The composed `hobo` uses it with `HOBO_MCP_HANDSHAKE=opensesame` (relaunches itself under OpenSesame; refuses a placeholder with `OPENSESAME_PLACEHOLDERS_ONLY`), shown against the stand-in binary, and against the real `opensesame` without the plugin (placeholder refused, SIGTERM 143); surrogate delivery from the composed `hobo` not yet run |
 | Owner store session: `owner://<NAME>` through a `@hobo/cd-core` `CredentialResolver` | Azure DevOps live pipeline verification (`@hobo/ci-ado`, target `credentialRef`) | **Built, not run live**: offline against the Pact broker with an injected resolver; no environment fallback, and the `hobo-ci-ado live` binary refuses without an injected resolver. A live run needs the owner session |
-| `@hobo/secrets-opensesame` | AWS | **Refused** (`provider_not_brokered`): SigV4 signs in process from a live key, and OpenSesame's STS mint does not exist yet |
+| `@hobo/secrets-opensesame` — `createOpenSesameAwsCredentialResolver`, passed as `awsResolverRegistry`'s `resolveCredential` | AWS | **Built, not run live**: each resolution runs OpenSesame's `opensesame-credential-process` helper for a short-lived STS session, and `@hobo/cloud-aws` signs with it and sends its session token, shown offline with a fake helper against the DynamoDB pact. The `hobo` CLI does not select it. A live run needs an OpenSesame daemon with an AWS connection bound to an STS role. A surrogate binding for AWS is still refused (`provider_not_brokered`), because SigV4 signs in process |
 
 A proxied run whose plugin is missing or off exits 0 with a placeholder; the adapter reports that as `placeholders_only`, never as a pass.
 Verified means the adapter against the real OpenSesame binary on Linux — not against `api.vercel.com`.

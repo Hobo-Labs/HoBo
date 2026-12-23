@@ -28,8 +28,7 @@ import { readOfferEvents } from "../src/offer-journal.js";
 import {
 	NOW,
 	projectWithStaticSite,
-	publishNetlifyEvidence,
-	publishTrustRoot,
+	publishNetlifyTrust,
 	RECIPE_ID,
 	tempHome,
 	writeBindle,
@@ -49,8 +48,7 @@ type BrokerOptions = Parameters<typeof createMockRemoteBrokerState>[0];
 async function scenario(options: BrokerOptions = {}) {
 	const projectDir = await projectWithStaticSite();
 	const home = await tempHome("hobo-home-consent-");
-	await publishTrustRoot(home);
-	await publishNetlifyEvidence(home);
+	await publishNetlifyTrust(home);
 	const runtime = createDefaultYardRuntime();
 	stores.push(runtime.store as RuntimeLocalEventStore);
 	const mock = createMockRemoteBrokerState({ brokerUri: BROKER, ...options });
@@ -390,7 +388,7 @@ describe("changed terms", () => {
 					dir,
 					'(r) => ({ ...r, placements: r.placements.map((p) => ({ ...p, capabilityRef: "page" })) })',
 				);
-				await writeBindle(dir, "page");
+				await writeBindle(dir, { page: "web" });
 			},
 		],
 		[
@@ -795,9 +793,7 @@ describe("recipes with unusual terms", () => {
 describe("offers the Bindle cannot fully describe", () => {
 	it("names the resources instead of leaving them out", async () => {
 		const world = await scenario();
-		await writeBindle(world.projectDir, "site", [
-			'    nightly: { kind: "schedule", name: "nightly", stableId: "schedule:nightly", declaredAllow: [], annotations: [], dependsOn: [] },',
-		]);
+		await writeBindle(world.projectDir, { site: "web", nightly: "schedule" });
 		const refusal = await world.offer([RECIPE_ID]);
 		expect(refusal.code).toBe("HOBO_OFFER_RESOURCES_UNCOVERED");
 		expect(refusal.message).toContain("nightly (schedule)");
