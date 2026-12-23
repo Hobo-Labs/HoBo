@@ -90,8 +90,9 @@ Supply the data with
 verified tenant, principal and pipeline and must return a graph only from
 that tenant's journal. The server parses the result with the parser
 generated from `data-models/pipeline_graph.cue` and refuses undeclared
-fields, another pipeline's graph and results over 1 MiB. An unknown pipeline
-returns `NOT_FOUND`. A server without a reader denies the call.
+fields and any hold or build of another pipeline or node. An unknown pipeline
+returns `NOT_FOUND`. A graph over 1 MiB returns `RESULT_TOO_LARGE`; read it
+with `hobo cd pipeline graph`. A server without a reader denies the call.
 `test/cd-pipeline-graph.test.ts` replays the graph interactions of the same
 pact.
 

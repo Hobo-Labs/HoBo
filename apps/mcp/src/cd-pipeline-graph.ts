@@ -62,6 +62,17 @@ function requestedPipeline(
 	return name.ok ? name.value : undefined;
 }
 
+function describesOnly({ pipeline, nodes }: PipelineGraph, requested: string) {
+	return (
+		pipeline === requested &&
+		nodes.every(({ name, holds, available }) =>
+			[...holds, ...available].every(
+				(entry) => entry.pipeline === requested && entry.node === name,
+			),
+		)
+	);
+}
+
 export async function callPipelineGraph(
 	read: CdPipelineGraphReader | undefined,
 	input: ToolCallInput,
@@ -93,14 +104,15 @@ export async function callPipelineGraph(
 				"No promotion graph is available for this pipeline.",
 			);
 		const graph = checkPipelineGraph(found);
-		if (
-			!graph.ok ||
-			graph.value.pipeline !== pipeline ||
-			Buffer.byteLength(JSON.stringify(graph.value)) > MAX_GRAPH_BYTES
-		)
+		if (!graph.ok || !describesOnly(graph.value, pipeline))
 			return refusal(
 				"UNAVAILABLE",
 				"The CD host returned no valid promotion graph.",
+			);
+		if (Buffer.byteLength(JSON.stringify(graph.value)) > MAX_GRAPH_BYTES)
+			return refusal(
+				"RESULT_TOO_LARGE",
+				"This graph is too large for a tool result. Read it with hobo cd pipeline graph.",
 			);
 		return {
 			ok: true,

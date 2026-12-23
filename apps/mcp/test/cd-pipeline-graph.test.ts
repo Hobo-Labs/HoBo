@@ -148,8 +148,21 @@ describe("CD promotion graph reads", () => {
 					...graph,
 					nodes: [{ ...node, fromSources: ["x".repeat(1048576)] }],
 				}),
-				"UNAVAILABLE",
+				"RESULT_TOO_LARGE",
 			],
+			...[
+				{ pipeline: "payments", node: node.name },
+				{ pipeline: "checkout", node: "another-node" },
+			].flatMap((origin): [CdPipelineGraphReader, string][] => {
+				const entry = { ...origin, buildId: "synthetic" };
+				return [
+					{ holds: [{ ...entry, heldAtMs: 1 }] },
+					{ available: [entry] },
+				].map((foreign) => [
+					async () => ({ ...graph, nodes: [{ ...node, ...foreign }] }),
+					"UNAVAILABLE",
+				]);
+			}),
 			[() => Promise.reject(new Error("private-path")), "UNAVAILABLE"],
 		];
 		for (const [reader, code] of cases) {
