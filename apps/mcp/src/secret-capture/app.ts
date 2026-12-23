@@ -536,9 +536,7 @@ export function createSecretCaptureApp(
 				for (const ticket of tickets.values()) {
 					if (ticket.state !== "awaiting-owner") continue;
 					const address = ticket.page?.takeAddress(launchCode);
-					if (address === undefined) continue;
-					ticket.pageServed = true;
-					return address;
+					if (address !== undefined) return address;
 				}
 				return undefined;
 			},
@@ -576,9 +574,9 @@ export function createSecretCaptureApp(
 			support.formElicitation && options.elicit !== undefined
 				? ["form-elicitation"]
 				: [];
+		if (options.remote === true) return form;
 		const browser: readonly SecretCaptureChannel[] =
 			options.openOwnerPage === undefined ? [] : ["loopback-page"];
-		if (options.remote === true) return [...form, ...browser];
 		const link: readonly SecretCaptureChannel[] = support.urlElicitation
 			? ["url-elicitation"]
 			: [];
@@ -623,7 +621,7 @@ export function createSecretCaptureApp(
 	function refuseNoForm(spec: ParsedSecretCaptureSpec): never {
 		throw new SecretCaptureError(
 			"SECRET_CAPTURE_NO_OWNER_FORM",
-			`HoBo cannot show the owner a page from this machine, and this host shows neither HoBo's form (MCP Apps) nor its own elicitation form, so nothing can take ${spec.name} from them safely.`,
+			`The owner is not at this machine, and this host shows neither HoBo's form (MCP Apps) nor its own elicitation form, so nothing can take ${spec.name} from them safely.`,
 			"Do not send the owner to a page, a preview or the chat for it. Tell them this host cannot collect it, and run the ceremony from a host that shows MCP Apps or elicitation forms (Claude Code, Claude Desktop, VS Code).",
 		);
 	}

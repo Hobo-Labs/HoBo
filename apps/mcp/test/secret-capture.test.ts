@@ -1256,17 +1256,17 @@ describe("the fallback: a host with neither", () => {
 	);
 
 	it("keeps a page the owner reached even when the launcher then reports failure", async () => {
-		const browser = ownerBrowser("reports failure");
+		const browser = ownerBrowser();
 		const { app } = setup({
 			browser: {
 				...browser,
 				async open(address) {
-					const opened = await browser.open(address);
+					await browser.open(address);
 					const url = browser.lastPage();
 					await http(`${url.origin}${url.pathname}`, {
 						headers: { host: url.host },
 					});
-					return opened;
+					return false;
 				},
 			},
 		});
@@ -1452,37 +1452,8 @@ describe("the fallback: a host with neither", () => {
 		await first;
 	});
 
-	it("asks a possibly remote owner in the host's form before any browser", async () => {
-		const { app, browser } = setup({
-			remote: true,
-			elicit: async () => ({ action: "decline" }),
-		});
-		await app.callTool(
-			CAPTURE_SECRET_TOOL,
-			{ name: "DEPLOY_TOKEN", channel: "loopback-page" },
-			{ ...FORM_ONLY, urlElicitation: true },
-		);
-		expect(browser.pages).toEqual([]);
-	});
-
-	it("opens a browser for a possibly remote owner when the host shows nothing", async () => {
+	it("never opens a page on this machine for a remote owner", async () => {
 		const { app, browser } = setup({ remote: true });
-		const ticket = ticketOf(
-			await app.callTool(
-				CAPTURE_SECRET_TOOL,
-				{ name: "DEPLOY_TOKEN" },
-				URL_ONLY,
-			),
-		);
-		expect(ticket.channel).toBe("loopback-page");
-		expect(browser.pages).toHaveLength(1);
-	});
-
-	it("refuses a remote owner when no browser opens and the host shows nothing", async () => {
-		const { app } = setup({
-			remote: true,
-			browser: ownerBrowser("reports failure"),
-		});
 		const answer = result(
 			await app.callTool(
 				CAPTURE_SECRET_TOOL,
@@ -1493,6 +1464,29 @@ describe("the fallback: a host with neither", () => {
 		expect(answer.structuredContent).toMatchObject({
 			code: "SECRET_CAPTURE_NO_OWNER_FORM",
 		});
+		expect(browser.pages).toEqual([]);
+	});
+
+	it("does not count the redirect alone as a page the owner reached", async () => {
+		const browser = ownerBrowser();
+		const { app } = setup({
+			browser: {
+				...browser,
+				async open(address) {
+					await browser.open(address);
+					return false;
+				},
+			},
+		});
+		expect(
+			result(
+				await app.callTool(
+					CAPTURE_SECRET_TOOL,
+					{ name: "DEPLOY_TOKEN" },
+					NEITHER,
+				),
+			).structuredContent,
+		).toMatchObject({ code: "SECRET_CAPTURE_NO_OWNER_FORM" });
 	});
 
 	it("can force the page for an MCP Apps host whose window cannot encrypt", async () => {

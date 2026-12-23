@@ -378,9 +378,7 @@ in this order:
 5. A host with none of these gets `SECRET_CAPTURE_NO_OWNER_FORM`.
 
 `channel: "loopback-page"` skips step 1 and puts step 3 before step 2. With
-`remote: true` the owner may not be at this machine, so step 2 is skipped and
-the host's form asks before HoBo tries a browser; a composition whose machine
-the owner is never at gives no `openOwnerPage`.
+`remote: true` the owner is not at this machine, so steps 2 and 3 are skipped.
 Repeating a call while a page is open returns the same ticket and opens no
 second page; `replace: true` closes it and opens a new one. A call that arrives
 while another is still finding a channel for the same name waits for it.
@@ -413,7 +411,9 @@ while another is still finding a channel for the same name waits for it.
   the form token in its fragment, so it goes only to the owner's browser or to
   the host in the URL elicitation. The browser is started with a one-use
   `/open/<code>` address, because other processes can read a launcher's
-  arguments; the first request for it redirects to the page and ends it. Tool text and `structuredContent` hold
+  arguments; the first request for it redirects to the page and ends it. A
+  process that reads those arguments and asks before the browser does still
+  gets the page, and the owner's browser then shows the closed page. Tool text and `structuredContent` hold
   neither the URL, the token nor the sealing key. `OwnerPage` in
   `src/secret-capture/owner-page.ts` keeps the URL in a private field, is not
   assignable to a string or a JSON value, and prints as `[owner page]`.
