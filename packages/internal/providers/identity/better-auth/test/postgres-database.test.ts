@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { connect, createServer, type Socket } from "node:net";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
@@ -53,21 +54,23 @@ const onBox = <A, E>(
 		),
 	);
 
-const signUp = Effect.gen(function* () {
-	const client = yield* HttpClient.HttpClient;
-	const response = yield* client.execute(
-		HttpClientRequest.post("/api/auth/sign-up/email").pipe(
-			HttpClientRequest.setHeader("origin", BASE_URL),
-			HttpClientRequest.bodyJsonUnsafe({
-				email: "postgres@hobo.test",
-				password: "synthetic-fixture-password",
-				name: "Postgres Owner",
-			}),
-		),
-	);
-	expect(response.status).toBe(200);
-	return extractCookieHeader(response.headers);
-});
+const signUpAs = (email: string) =>
+	Effect.gen(function* () {
+		const client = yield* HttpClient.HttpClient;
+		const response = yield* client.execute(
+			HttpClientRequest.post("/api/auth/sign-up/email").pipe(
+				HttpClientRequest.setHeader("origin", BASE_URL),
+				HttpClientRequest.bodyJsonUnsafe({
+					email,
+					password: "synthetic-fixture-password",
+					name: "Postgres Owner",
+				}),
+			),
+		);
+		expect(response.status).toBe(200);
+		return extractCookieHeader(response.headers);
+	});
+const signUp = signUpAs("postgres@hobo.test");
 
 const me = (cookie: string) =>
 	Effect.gen(function* () {
@@ -120,7 +123,7 @@ async function stallingProxy(options?: { readonly silentAfterLogin: true }) {
 			from.pipe(to);
 			from.on("data", (chunk: Buffer) => {
 				const ready = from === outbound && chunk.includes(READY_FOR_QUERY);
-				if (options?.silentAfterLogin && ready) inbound.unpipe();
+				if (options?.silentAfterLogin && ready) inbound.unpipe().resume();
 			});
 		}
 	});
@@ -134,6 +137,9 @@ async function stallingProxy(options?: { readonly silentAfterLogin: true }) {
 	url.port = String(address.port);
 	return {
 		url: url.toString(),
+		openClients: () =>
+			sockets.filter((socket, index) => index % 2 === 0 && !socket.destroyed)
+				.length,
 		stall() {
 			for (const socket of sockets) {
 				socket.unpipe();
@@ -433,6 +439,42 @@ describe.skipIf(!LIVE_URL)(
 				locker.release(true);
 			}
 		});
+
+		it("keeps checking sessions during a burst of sign-ups", async () => {
+			await onBox(
+				createPostgresBetterAuthDatabaseLayer({
+					connectionString: Redacted.make(LIVE_URL ?? ""),
+					schema,
+					maxConnections: 5,
+					connectTimeoutMs: 300,
+				}),
+				Effect.gen(function* () {
+					const cookie = yield* signUp;
+					const burst = yield* Effect.forkChild(
+						Effect.forEach(
+							Array.from({ length: 40 }, (_, index) => index),
+							(index) => signUpAs(`burst-${index}@hobo.test`),
+							{ concurrency: "unbounded" },
+						),
+					);
+					yield* Effect.sleep("150 millis");
+					expect((yield* me(cookie)).status).toBe(200);
+					expect(yield* Fiber.join(burst)).toHaveLength(40);
+				}),
+			);
+		}, 60_000);
+
+		it("closes its connection after giving up on a silent server", async () => {
+			const proxy = await stallingProxy({ silentAfterLogin: true });
+			try {
+				await verify(proxiedLayer(proxy.url));
+				await expect
+					.poll(() => proxy.openClients(), { timeout: 3_000 })
+					.toBe(0);
+			} finally {
+				await proxy.close();
+			}
+		}, 15_000);
 
 		it("gives up on a schema check when the server goes silent", async () => {
 			const proxy = await stallingProxy({ silentAfterLogin: true });

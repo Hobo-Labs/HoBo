@@ -203,7 +203,9 @@ through this layer have no query limit. A URL for another host must state
 `SecondaryStorage` layers here are local to one host, so
 `createHoboBetterAuthLayer` refuses them with PostgreSQL: Better Auth trusts
 that cache first, and a session signed out on one box would stay valid on
-another. Without a shared cache, Better Auth counts its sign-in rate limit
+another. A sign-up holds a connection
+while it hashes the password, so a server runs four at a time and
+`maxConnections` must be above four. Without a shared cache, Better Auth counts its sign-in rate limit
 separately in each box.
 
 `createHoboBetterAuthHttpApp` answers a sign-out with 503 if the session still

@@ -21,6 +21,8 @@ export type PostgresBetterAuthDatabaseOptions = Readonly<{
 	readonly queryTimeoutMs?: number;
 }>;
 
+export const CONCURRENT_SIGN_UPS = 4;
+
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
 function requireStatedTransport(connectionString: string): void {
@@ -74,8 +76,9 @@ export function createPostgresBetterAuthDatabaseLayer(
 	const openPool = (limits: {
 		readonly max: number;
 		readonly queryTimeoutMs: number;
-	}) =>
-		Effect.acquireRelease(
+	}) => {
+		const open = new Set<pg.Client>();
+		return Effect.acquireRelease(
 			Effect.sync(() => {
 				const connectionString = Redacted.value(options.connectionString);
 				requireStatedTransport(connectionString);
@@ -87,6 +90,7 @@ export function createPostgresBetterAuthDatabaseLayer(
 					keepAlive: true,
 					onConnect: async (client) => {
 						client.on("error", () => {});
+						if (client instanceof pg.Client) open.add(client);
 						const timeout = String(limits.queryTimeoutMs);
 						await client.query(
 							"SELECT set_config('search_path', $1, false), set_config('statement_timeout', $2, false), set_config('idle_in_transaction_session_timeout', $2, false)",
@@ -95,20 +99,37 @@ export function createPostgresBetterAuthDatabaseLayer(
 					},
 				});
 				pool.on("error", () => {});
+				pool.on("remove", (client) => {
+					if (client instanceof pg.Client) open.delete(client);
+				});
 				return pool;
 			}),
 			(pool) =>
 				Effect.promise(() => pool.end()).pipe(
 					Effect.timeoutOption(connectTimeoutMs),
+					Effect.ensuring(
+						Effect.sync(() => {
+							for (const client of open) client.end().catch(() => {});
+						}),
+					),
 					Effect.ignore,
 				),
 		);
+	};
 
 	return Layer.effect(
 		Database,
 		Effect.gen(function* () {
+			const max = options.maxConnections ?? 10;
+			if (max <= CONCURRENT_SIGN_UPS) {
+				return yield* Effect.die(
+					new Error(
+						`maxConnections must be above ${CONCURRENT_SIGN_UPS}, or sign-ups could hold every connection`,
+					),
+				);
+			}
 			const pool = yield* openPool({
-				max: options.maxConnections ?? 10,
+				max,
 				queryTimeoutMs,
 			});
 			const serving: PostgresPool = {
@@ -141,7 +162,7 @@ export function createPostgresBetterAuthDatabaseLayer(
 						}),
 				}).pipe(
 					Effect.timeoutOrElse({
-						duration: connectTimeoutMs,
+						duration: connectTimeoutMs + queryTimeoutMs,
 						orElse: () =>
 							Effect.fail(
 								new BetterAuthMigrationError({
