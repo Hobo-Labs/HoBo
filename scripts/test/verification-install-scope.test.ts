@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -211,6 +212,7 @@ test("scopes installation to the selected site test, its codegen tools and depen
 						...env,
 						EVENT_NAME: "merge_group",
 						MERGE_GROUP_BASE_SHA: base,
+						HOBO_CI_QUEUE_REFRESH: "false",
 						RUNNER_TEMP: root,
 						GITHUB_OUTPUT: output,
 						PROVEN_PR_TREE: git("rev-parse", "HEAD^{tree}"),

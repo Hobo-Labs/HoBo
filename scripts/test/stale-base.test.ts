@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -13,9 +14,9 @@ import {
 import {
 	deltaOf,
 	localHistory,
+	overlapOf,
 	rootFileAt,
 	staleBase,
-	staleReasons,
 } from "../ci/stale-base.mts";
 import {
 	REPO_SCAN_NODE_TESTS,
@@ -38,45 +39,47 @@ const inputs = (readRootFile: ReadRootFile) => ({
 });
 const unreadable: ReadRootFile = () => undefined;
 const delta = (...paths: string[]) => deltaOf(paths, inputs(unreadable));
+const QUEUES = { refusals: [], shared: [] };
+const validates = (...shared: string[]) => ({ refusals: [], shared });
 
 describe("stale base", () => {
 	it("lets a pull request queue when the base changed only packages it does not change", () => {
 		assert.deepEqual(
-			staleReasons(
+			overlapOf(
 				delta("apps/cli/src/index.ts"),
 				delta("packages/internal/ci/core/src/fleet/fleet-decisions.ts"),
 			),
-			[],
+			QUEUES,
 		);
 		assert.deepEqual(
-			staleReasons(delta("docs/ci/lanes.md"), delta("apps/cli/src/index.ts")),
-			[],
+			overlapOf(delta("docs/ci/lanes.md"), delta("apps/cli/src/index.ts")),
+			QUEUES,
 		);
 	});
 
-	it("refuses when the base changed a package the pull request also changes", () => {
+	it("names the package both sides changed so the merge group validates it", () => {
 		assert.deepEqual(
-			staleReasons(
+			overlapOf(
 				delta("packages/internal/ci/core/test/support/fixture.ts"),
 				delta("packages/internal/ci/core/test/fleet-store-conformance.test.ts"),
 			),
-			["the base changed packages/internal/ci/core, which it also changes"],
+			validates("packages/internal/ci/core"),
 		);
 	});
 
 	it("refuses when either side changed a workspace-wide input", () => {
 		assert.match(
-			staleReasons(
+			overlapOf(
 				delta("tsconfig.base.json"),
 				delta("apps/cli/src/index.ts"),
-			).join("\n"),
+			).refusals.join("\n"),
 			/the base changed a workspace-wide input/u,
 		);
 		assert.match(
-			staleReasons(
+			overlapOf(
 				delta("apps/cli/src/index.ts"),
 				delta("tsconfig.base.json"),
-			).join("\n"),
+			).refusals.join("\n"),
 			/the pull request changes a workspace-wide input/u,
 		);
 	});
@@ -91,17 +94,17 @@ describe("stale base", () => {
 			"biome.jsonc",
 		]) {
 			const linted = delta("apps/cli/src/index.ts", "vitest.config.ts");
-			assert.deepEqual(staleReasons(linted, delta(rules)), [], rules);
-			assert.deepEqual(staleReasons(delta(rules), linted), [], rules);
+			assert.deepEqual(overlapOf(linted, delta(rules)), QUEUES, rules);
+			assert.deepEqual(overlapOf(delta(rules), linted), QUEUES, rules);
 		}
 	});
-	it("still refuses a package's own lint configuration with that package", () => {
+	it("treats a package's own lint configuration as that package", () => {
 		assert.deepEqual(
-			staleReasons(
+			overlapOf(
 				delta("apps/site/biome.jsonc"),
 				delta("apps/site/src/styles/global.css"),
 			),
-			["the base changed apps/site, which it also changes"],
+			validates("apps/site"),
 		);
 	});
 	it("queues #6626's pacts after main changed linted files in other packages", () => {
@@ -111,12 +114,12 @@ describe("stale base", () => {
 			"packages/internal/providers/secrets/bitwarden/test/client.test.ts",
 			"scripts/ci/stale-base.mts",
 		);
-		assert.deepEqual(staleReasons(elsewhere, pact), []);
-		assert.deepEqual(staleReasons(pact, elsewhere), []);
+		assert.deepEqual(overlapOf(elsewhere, pact), QUEUES);
+		assert.deepEqual(overlapOf(pact, elsewhere), QUEUES);
 		const ownTest = delta(`${infisical}/test/client.test.ts`);
-		const shared = [`the base changed ${infisical}, which it also changes`];
-		assert.deepEqual(staleReasons(ownTest, pact), shared);
-		assert.deepEqual(staleReasons(pact, ownTest), shared);
+		const shared = validates(infisical);
+		assert.deepEqual(overlapOf(ownTest, pact), shared);
+		assert.deepEqual(overlapOf(pact, ownTest), shared);
 	});
 	const scans = [...REPO_SCAN_VITEST_TESTS, ...REPO_SCAN_NODE_TESTS];
 	it("queues a whole-tree test change, which the merge group runs on the merged tree", () => {
@@ -124,10 +127,10 @@ describe("stale base", () => {
 			"packages/internal/providers/ci/gh-actions/test/cli-docker-driver.test.ts",
 		);
 		const editedScans = delta("scripts/ci/README.md", ...scans);
-		assert.deepEqual(staleReasons(removedLiteral, editedScans), []);
-		assert.deepEqual(staleReasons(editedScans, removedLiteral), []);
+		assert.deepEqual(overlapOf(removedLiteral, editedScans), QUEUES);
+		assert.deepEqual(overlapOf(editedScans, removedLiteral), QUEUES);
 	});
-	it("keeps every other refusal when either side also changes whole-tree tests or lint rules", () => {
+	it("keeps every other overlap when either side also changes whole-tree tests or lint rules", () => {
 		const paths = fc.uniqueArray(
 			fc.constantFrom(
 				"apps/cli/src/index.ts",
@@ -142,10 +145,10 @@ describe("stale base", () => {
 		let refused = 0;
 		fc.assert(
 			fc.property(paths, paths, edits, edits, (base, pull, onBase, onPull) => {
-				const without = staleReasons(delta(...base), delta(...pull));
-				if (without.length > 0) refused += 1;
+				const without = overlapOf(delta(...base), delta(...pull));
+				if (without.refusals.length > 0) refused += 1;
 				assert.deepEqual(
-					staleReasons(delta(...base, ...onBase), delta(...pull, ...onPull)),
+					overlapOf(delta(...base, ...onBase), delta(...pull, ...onPull)),
 					without,
 				);
 			}),
@@ -207,23 +210,26 @@ describe("common ancestor", () => {
 		};
 	it("uses the base tree for package ownership and includes the effective group change", () => {
 		const pull = nul("packages/internal/ci/core/b.ts");
-		assert.deepEqual(staleBase(fake({ pull }), base, head), []);
-		assert.match(
+		assert.deepEqual(staleBase(fake({ pull }), base, head), QUEUES);
+		assert.deepEqual(
 			staleBase(
 				fake({ pull, merged: nul("apps/cli/b.ts") }),
 				base,
 				head,
 				group,
-			).join(" "),
-			/apps\/cli/u,
+			),
+			validates("apps/cli"),
 		);
-		assert.match(staleBase(fake(), base, head, group).join(" "), /apps\/cli/u);
+		assert.deepEqual(
+			staleBase(fake(), base, head, group),
+			validates("apps/cli"),
+		);
 	});
 	it("accepts a refreshed head and an unrelated change", () => {
-		assert.deepEqual(staleBase(fake({ forks: base }), base, head), []);
+		assert.deepEqual(staleBase(fake({ forks: base }), base, head), QUEUES);
 		assert.deepEqual(
 			staleBase(fake({ drift: nul("docs/README.md") }), base, head),
-			[],
+			QUEUES,
 		);
 	});
 	it("refuses missing, shallow or ambiguous history", () => {
@@ -260,9 +266,11 @@ describe("common ancestor", () => {
 		);
 		assert.throws(() => staleBase(fake({ globs: "" }), base, head), /globs/u);
 		assert.match(
-			staleBase(fake({ pull: nul("pnpm-workspace.yaml") }), base, head).join(
-				" ",
-			),
+			staleBase(
+				fake({ pull: nul("pnpm-workspace.yaml") }),
+				base,
+				head,
+			).refusals.join(" "),
 			/workspace-wide input changed: pnpm-workspace\.yaml/u,
 		);
 	});
@@ -424,7 +432,7 @@ describe("drift in a partial clone", () => {
 		});
 		const head = commit(fork, { [CONTRACT]: "after\n" });
 		const history = partialClone(base, head);
-		assert.deepEqual(staleBase(history, base, head), []);
+		assert.deepEqual(staleBase(history, base, head), QUEUES);
 		assert.match(
 			staleBase(
 				(...args) => {
@@ -433,7 +441,7 @@ describe("drift in a partial clone", () => {
 				},
 				base,
 				head,
-			).join(),
+			).refusals.join(),
 			/workspace-wide input \(workspace-wide input changed: package\.json\)/u,
 		);
 	});
@@ -450,7 +458,7 @@ describe("drift in a partial clone", () => {
 		]) {
 			const base = commit(fork, files);
 			assert.match(
-				staleBase(partialClone(base, head), base, head).join(),
+				staleBase(partialClone(base, head), base, head).refusals.join(),
 				/workspace-wide input/u,
 			);
 		}
@@ -463,12 +471,12 @@ describe("drift in a partial clone", () => {
 			}),
 		});
 		for (const [path, expected] of [
-			[CONTRACT, /changed packages\/internal\/providers\/ci\/gh-actions/u],
-			["apps/cli/a.ts", /^$/u],
+			[CONTRACT, validates("packages/internal/providers/ci/gh-actions")],
+			["apps/cli/a.ts", QUEUES],
 		] as const) {
 			const head = commit(fork, { [path]: "after\n" });
-			assert.match(
-				staleBase(partialClone(base, head), base, head).join(),
+			assert.deepEqual(
+				staleBase(partialClone(base, head), base, head),
 				expected,
 			);
 		}
@@ -514,7 +522,8 @@ describe("drift in a partial clone", () => {
 			head: Readonly<Record<string, string>>,
 		) => {
 			const [a, b] = [commit(parent, base), commit(parent, head)];
-			return staleBase(partialClone(a, b), a, b).join();
+			const { refusals, shared } = staleBase(partialClone(a, b), a, b);
+			return [...refusals, ...shared].join();
 		};
 		before(() => {
 			parent = commit(fork, {
@@ -534,7 +543,7 @@ describe("drift in a partial clone", () => {
 			assert.equal(verdict(update, edit), "");
 		});
 
-		it("refuses a locked change to a package the other side edits", () => {
+		it("names a package whose locked dependencies change while the other side edits it", () => {
 			const update = {
 				"pnpm-lock.yaml": locked("1.0.0", "2.0.0"),
 				"apps/cli/a.ts": "after\n",
@@ -543,7 +552,7 @@ describe("drift in a partial clone", () => {
 			for (const reason of [verdict(edit, update), verdict(update, edit)])
 				assert.match(
 					reason,
-					/the base changed packages\/internal\/providers\/ci\/gh-actions, which it also changes/u,
+					/^packages\/internal\/providers\/ci\/gh-actions$/u,
 				);
 		});
 
@@ -554,9 +563,9 @@ describe("drift in a partial clone", () => {
 				{ "pnpm-lock.yaml": locked("1.0.0", "1.0.0", "2.0.0") },
 				{ "pnpm-lock.yaml": "importers: {}\n" },
 			])
-				assert.notEqual(
+				assert.match(
 					verdict({ [CONTRACT]: "after\n" }, update),
-					"",
+					/workspace-wide input/u,
 					JSON.stringify(update),
 				);
 		});
@@ -571,21 +580,21 @@ describe("drift in a partial clone", () => {
 		const unrelated = commit(fork, { [CONTRACT]: "after\n" });
 		assert.deepEqual(
 			staleBase(partialClone(unrelated, head), unrelated, head),
-			[],
+			QUEUES,
 		);
 		const sameSlot = commit(fork, { ...added, "apps/new/a.ts": "other\n" });
-		assert.match(
-			staleBase(partialClone(sameSlot, head), sameSlot, head).join(),
-			/the base changed apps\/new, which it also changes/u,
+		assert.deepEqual(
+			staleBase(partialClone(sameSlot, head), sameSlot, head),
+			validates("apps/new"),
 		);
 		const both = commit(fork, { ...added, [CONTRACT]: "pull\n" });
-		assert.match(
-			staleBase(partialClone(unrelated, both), unrelated, both).join(),
-			/changed packages\/internal\/providers\/ci\/gh-actions/u,
+		assert.deepEqual(
+			staleBase(partialClone(unrelated, both), unrelated, both),
+			validates("packages/internal/providers/ci/gh-actions"),
 		);
 	});
 
-	it("refuses a package either side removes while the other changes packages", () => {
+	it("never reports no overlap for a package either side removes while the other changes packages", () => {
 		const edited = commit(fork, { "apps/cli/a.ts": "after\n" });
 		const other = commit(fork, { [CONTRACT]: "after\n" });
 		git("checkout", "--quiet", "--detach", fork);
@@ -599,7 +608,7 @@ describe("drift in a partial clone", () => {
 		] as const)
 			assert.notDeepEqual(
 				staleBase(partialClone(base, head), base, head),
-				[],
+				QUEUES,
 				`${base} / ${head}`,
 			);
 	});
@@ -615,7 +624,12 @@ describe("drift in a partial clone", () => {
 			const from = commit(fork, withImports(before));
 			const base = commit(from, withImports(after));
 			const head = commit(from, { [CONTRACT]: "after\n" });
-			return staleBase(partialClone(base, head), base, head).join();
+			const { refusals, shared } = staleBase(
+				partialClone(base, head),
+				base,
+				head,
+			);
+			return [...refusals, ...shared].join();
 		};
 		const core = { "#hobo/core": "./core.ts" };
 		const order = { ...core, "#hobo/core/order": "./order.ts" };
@@ -682,7 +696,12 @@ describe("drift in a partial clone", () => {
 		) => {
 			const base = commit(from, drift);
 			const head = commit(from, { [pull]: "after\n" });
-			return staleBase(partialClone(base, head), base, head).join();
+			const { refusals, shared } = staleBase(
+				partialClone(base, head),
+				base,
+				head,
+			);
+			return [...refusals, ...shared].join();
 		};
 		const added = {
 			"package.json": linked({ [NAME]: "workspace:*" }),
@@ -696,10 +715,7 @@ describe("drift in a partial clone", () => {
 		});
 
 		it("refuses a package that names the link without declaring it", () => {
-			assert.match(
-				reasons(start(), added, "apps/site/a.ts"),
-				/the base changed apps\/site, which it also changes/u,
-			);
+			assert.match(reasons(start(), added, "apps/site/a.ts"), /^apps\/site$/u);
 		});
 
 		it("refuses every change that is more than an added link", () => {
