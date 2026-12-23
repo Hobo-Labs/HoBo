@@ -110,6 +110,13 @@ export type GuestLease = {
 	readonly fencingToken: string;
 };
 
+export type GuestLeaseCleanupRequest = {
+	readonly leaseId: string;
+	readonly subjectRef: string;
+	readonly cleanupPolicy: GuestLeaseCleanupPolicy;
+	readonly dueAt?: Instant;
+};
+
 export type PostClaimAction =
 	| "rotate-binding"
 	| "revoke-bootstrap-authority"

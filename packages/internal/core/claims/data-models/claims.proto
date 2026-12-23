@@ -24,6 +24,13 @@ message GuestLeaseRecord {
   string fencing_token = 16;
 }
 
+message GuestLeaseCleanupRequestRecord {
+  string lease_id = 1;
+  string subject_ref = 2;
+  string cleanup_policy = 3;
+  string due_at = 4;
+}
+
 message ClaimContinuityRecord {
   string endpoint = 1;
   string data = 2;

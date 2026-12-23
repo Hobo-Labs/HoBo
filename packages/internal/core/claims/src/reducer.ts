@@ -1,3 +1,4 @@
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	assertNoSecrets,
 	type ClaimCommand,
@@ -13,6 +14,7 @@ import {
 	type ClaimItemStatus,
 	type GuestDeploymentState,
 	type GuestLease,
+	type GuestLeaseCleanupRequest,
 	type Instant,
 } from "./types.js";
 
@@ -92,9 +94,7 @@ function deriveBundleStatus(bundle: ClaimBundle): ClaimBundleStatus {
 		return "claimed-needs-remediation";
 	}
 	if (statuses.some((status) => status === "expired")) {
-		return statuses.some((status) => status === "completed")
-			? "partially-claimed"
-			: "expired";
+		return bundle.items.some(ownerHolds) ? "partially-claimed" : "expired";
 	}
 	if (statuses.some((status) => status === "completed"))
 		return "partially-claimed";
@@ -188,6 +188,188 @@ function refreshBundle(
 	};
 }
 
+export function leaseDeadline(lease: GuestLease): Instant | undefined {
+	const { claimBy, expiresAt } = lease;
+	if (claimBy === undefined) return expiresAt;
+	if (expiresAt === undefined) return claimBy;
+	return Math.min(claimBy, expiresAt);
+}
+
+export function leaseIsDue(lease: GuestLease, at: Instant): boolean {
+	const deadline = leaseDeadline(lease);
+	if (deadline === undefined) return false;
+	return compareInstants(instant(deadline), instant(at)) <= 0;
+}
+
+function leaseHasEnded({ status }: GuestLease): boolean {
+	return status === "expired" || status === "destroyed";
+}
+
+function ownerHolds(item: ClaimItem): boolean {
+	return item.evidenceRef !== undefined;
+}
+
+function everyItemMayBeOwned(bundle: ClaimBundle | undefined): boolean {
+	return (
+		bundle !== undefined &&
+		bundle.items.length > 0 &&
+		bundle.items.every((item) => ownerHolds(item) || awaitsVerification(item))
+	);
+}
+
+function awaitsVerification(item: ClaimItem): boolean {
+	return item.status === "observed";
+}
+
+function everyClaimEnded(bundle: ClaimBundle | undefined): boolean {
+	if (bundle === undefined) return false;
+	return (
+		bundle.items.some((item) => item.status === "expired") &&
+		bundle.items.every((item) => item.status === "expired" || ownerHolds(item))
+	);
+}
+
+function expireOpenItems(bundle: ClaimBundle): ClaimBundle {
+	return {
+		...bundle,
+		items: bundle.items.map((item) =>
+			ownerHolds(item) ||
+			awaitsVerification(item) ||
+			FINISHED_ITEM_STATUSES.has(item.status)
+				? item
+				: { ...item, status: "expired" satisfies ClaimItemStatus },
+		),
+	};
+}
+
+function unownedSubjects(state: ClaimCoordinatorState): readonly string[] {
+	const kept = new Set(
+		(state.bundle?.items ?? [])
+			.filter((item) => ownerHolds(item) || awaitsVerification(item))
+			.map((item) => item.subjectRef),
+	);
+	return [...new Set(state.provisionedSubjects)].filter(
+		(subjectRef) => !kept.has(subjectRef),
+	);
+}
+
+export function cleanupRequests(
+	state: ClaimCoordinatorState,
+): readonly GuestLeaseCleanupRequest[] {
+	const { lease } = state;
+	if (lease === undefined || !leaseHasEnded(lease)) return [];
+	const dueAt =
+		lease.cleanupPolicy === "retain-until-provider-expiry"
+			? lease.expiresAt
+			: leaseDeadline(lease);
+	return unownedSubjects(state).map((subjectRef) => ({
+		leaseId: lease.id,
+		subjectRef,
+		cleanupPolicy: lease.cleanupPolicy,
+		...(dueAt !== undefined ? { dueAt } : undefined),
+	}));
+}
+
+function emitNewCleanupRequests(
+	events: ClaimEvent[],
+	before: ClaimCoordinatorState,
+	after: ClaimCoordinatorState,
+): void {
+	const requested = new Set(
+		cleanupRequests(before).map((request) => request.subjectRef),
+	);
+	for (const request of cleanupRequests(after)) {
+		if (requested.has(request.subjectRef)) continue;
+		emit(events, { type: "GuestLeaseCleanupRequested", ...request });
+	}
+}
+
+const ACCEPTED_LEASE_TERMS = [
+	"schemaVersion",
+	"subjectRef",
+	"bootstrapStrategyRef",
+	"bootstrapClass",
+	"createdAt",
+	"renewable",
+	"maximumRenewals",
+	"quotaRef",
+	"costCapRef",
+	"cleanupPolicy",
+	"fencingToken",
+] as const satisfies readonly (keyof GuestLease)[];
+
+const OBSERVED_LEASE_FIELDS = [
+	"expiresAt",
+	"claimBy",
+	"status",
+	"observedProviderVersion",
+] as const satisfies readonly (keyof GuestLease)[];
+
+function earlier(
+	held: Instant | undefined,
+	offered: Instant | undefined,
+): Instant | undefined {
+	if (held === undefined) return offered;
+	if (offered === undefined) return held;
+	return Math.min(held, offered);
+}
+
+function renewalIsAccepted(held: GuestLease, offered: GuestLease): boolean {
+	return (
+		held.renewable &&
+		offered.renewalCount === held.renewalCount + 1 &&
+		(held.maximumRenewals === undefined ||
+			offered.renewalCount <= held.maximumRenewals) &&
+		(leaseDeadline(held) === undefined || leaseDeadline(offered) !== undefined)
+	);
+}
+
+function observeLease(held: GuestLease, offered: GuestLease): GuestLease {
+	const expiresAt = earlier(held.expiresAt, offered.expiresAt);
+	const claimBy = earlier(held.claimBy, offered.claimBy);
+	const observedProviderVersion =
+		offered.observedProviderVersion ?? held.observedProviderVersion;
+	return {
+		...held,
+		...(expiresAt !== undefined ? { expiresAt } : undefined),
+		...(claimBy !== undefined ? { claimBy } : undefined),
+		...(observedProviderVersion !== undefined
+			? { observedProviderVersion }
+			: undefined),
+		status: leaseHasEnded(offered) ? held.status : offered.status,
+	};
+}
+
+function reserveLease(
+	held: GuestLease | undefined,
+	offered: GuestLease,
+): GuestLease {
+	if (held === undefined) return offered;
+	if (held.id !== offered.id) {
+		throw new ClaimError(
+			"PROVISIONING_CONFLICT",
+			`lease ${held.id} already holds this deployment; refusing to reserve ${offered.id}`,
+		);
+	}
+	if (leaseHasEnded(held) || offered.renewalCount < held.renewalCount)
+		return held;
+	const renews = offered.renewalCount > held.renewalCount;
+	if (
+		ACCEPTED_LEASE_TERMS.some((term) => held[term] !== offered[term]) ||
+		(renews && !renewalIsAccepted(held, offered))
+	) {
+		throw new ClaimError(
+			"CONSENT_REQUIRED",
+			`lease ${held.id} cannot change or renew beyond its accepted terms`,
+		);
+	}
+	if (renews) return offered;
+	const observed = observeLease(held, offered);
+	return OBSERVED_LEASE_FIELDS.some((field) => held[field] !== observed[field])
+		? observed
+		: held;
+}
+
 function emit(events: ClaimEvent[], event: ClaimEvent): void {
 	assertNoSecrets(event);
 	events.push(event);
@@ -243,15 +425,17 @@ export function reduce(
 		}
 		case "ReserveGuestLease": {
 			if (SETTLED_LIFECYCLES.has(state.lifecycle)) break;
-			next = { ...state, lease: command.lease };
+			const lease = reserveLease(state.lease, command.lease);
+			if (lease === state.lease) break;
+			next = { ...state, lease };
 			emit(events, {
 				type: "GuestLeaseReserved",
-				leaseId: command.lease.id,
-				...(command.lease.expiresAt !== undefined
-					? { expiresAt: command.lease.expiresAt }
+				leaseId: lease.id,
+				...(lease.expiresAt !== undefined
+					? { expiresAt: lease.expiresAt }
 					: undefined),
-				...(command.lease.claimBy !== undefined
-					? { claimBy: command.lease.claimBy }
+				...(lease.claimBy !== undefined
+					? { claimBy: lease.claimBy }
 					: undefined),
 			});
 			break;
@@ -301,6 +485,12 @@ export function reduce(
 		}
 		case "AttachClaimBundle": {
 			if (state.bundle !== undefined) break;
+			if (state.lease?.status === "expired") {
+				throw new ClaimError(
+					"LEASE_EXPIRED",
+					`lease ${state.lease.id} expired before its claim bundle was attached`,
+				);
+			}
 			next = attachBundle(state, command.bundle);
 			break;
 		}
@@ -365,11 +555,19 @@ export function reduce(
 			if (target !== undefined && FINISHED_ITEM_STATUSES.has(target.status))
 				break;
 			if (!command.verified) {
-				const updated = replaceItem(bundle, command.itemId, (item) => ({
-					...item,
-					status: "repairable-failure" satisfies ClaimItemStatus,
-					failureCode: "CLAIM_NOT_VERIFIED",
-				}));
+				const trialEnded = state.lease?.status === "expired";
+				const updated = replaceItem(bundle, command.itemId, (item) => {
+					const { evidenceRef, ...rest } = item;
+					const keepsOwner = trialEnded && evidenceRef !== undefined;
+					return {
+						...rest,
+						...(keepsOwner ? { evidenceRef } : undefined),
+						status: (trialEnded && !keepsOwner
+							? "expired"
+							: "repairable-failure") satisfies ClaimItemStatus,
+						failureCode: "CLAIM_NOT_VERIFIED",
+					};
+				});
 				next = refreshBundle(state, updated);
 				emit(events, {
 					type: "ClaimRepairRequested",
@@ -506,6 +704,12 @@ export function reduce(
 				);
 			}
 			if (item.status === "completed") break;
+			if (item.status === "expired") {
+				throw new ClaimError(
+					"CLAIM_EXPIRED",
+					`claim item ${command.itemId} expired before its ownership was verified`,
+				);
+			}
 			if (item.status !== "verified" && item.status !== "needs-rotation") {
 				throw new ClaimError(
 					"CLAIM_NOT_VERIFIED",
@@ -551,21 +755,28 @@ export function reduce(
 			break;
 		}
 		case "ExpireGuestLease": {
+			const lease = state.lease;
 			if (
-				state.lifecycle === "OwnerControlled" ||
-				state.lifecycle === "OwnerAndAgentControlled" ||
-				SETTLED_LIFECYCLES.has(state.lifecycle)
+				lease === undefined ||
+				lease.id !== command.leaseId ||
+				lease.status === "expired" ||
+				(!leaseIsDue(lease, command.at) && !everyClaimEnded(state.bundle)) ||
+				state.lifecycle === "Destroyed" ||
+				state.lifecycle === "Compensating"
 			) {
 				break;
 			}
-			const lease = state.lease;
-			next = {
+			const expired: ClaimCoordinatorState = {
 				...state,
-				lifecycle: "Expired",
-				...(lease !== undefined
-					? { lease: { ...lease, status: "expired" as const } }
-					: undefined),
+				lifecycle: everyItemMayBeOwned(state.bundle)
+					? state.lifecycle
+					: "Expired",
+				lease: { ...lease, status: "expired" },
 			};
+			next =
+				state.bundle === undefined
+					? expired
+					: refreshBundle(expired, expireOpenItems(state.bundle));
 			emit(events, {
 				type: "GuestLeaseExpired",
 				leaseId: command.leaseId,
@@ -585,8 +796,19 @@ export function reduce(
 			break;
 		}
 		case "DestroyGuestDeployment": {
-			if (state.lifecycle === "Destroyed") break;
-			next = { ...state, lifecycle: "Destroyed" };
+			if (state.lifecycle === "Destroyed") {
+				if (state.provisionedSubjects.length > 0)
+					next = { ...state, provisionedSubjects: [] };
+				break;
+			}
+			next = {
+				...state,
+				lifecycle: "Destroyed",
+				provisionedSubjects: [],
+				...(state.lease !== undefined
+					? { lease: { ...state.lease, status: "destroyed" as const } }
+					: undefined),
+			};
 			emit(events, {
 				type: "GuestDeploymentDestroyed",
 				deploymentRef: command.deploymentRef,
@@ -606,6 +828,7 @@ export function reduce(
 		}
 	}
 
+	emitNewCleanupRequests(events, state, next);
 	return { state: next, events };
 }
 

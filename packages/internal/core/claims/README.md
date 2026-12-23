@@ -55,6 +55,29 @@ A human can own the infrastructure while the pre-claim agent is revoked. An
   provisioned subject or lease expiry arrives, so a redelivered command cannot
   revive it.
 
+- Expiry takes effect at the earlier of `claimBy` and `expiresAt`, never before,
+  and only for the lease the deployment holds. A lease with no known deadline
+  ends only after every claim is owned or reported expired. Expiry closes every
+  open claim item, so ownership reported afterwards grants nothing, and emits one
+  `GuestLeaseCleanupRequested` for each provisioned resource without verified
+  ownership. A claim the provider reported before expiry stays open until
+  `VerifyOwnership` settles it: success keeps the resource, failure requests its
+  cleanup. The lease is `expired` meanwhile, so the host denies access. A resource provisioned after expiry or destruction gets its own
+  request. A redelivered expiry requests nothing. An owner who has verified
+  every item keeps the deployment; only uncovered resources are cleaned up.
+- A recheck that fails before the deadline withdraws verified ownership. One
+  that fails after expiry cannot add an owned resource to the cleanup. A host
+  applies a due `ExpireGuestLease` before any later command, because
+  `VerifyOwnership` carries no time of its own.
+- `cleanupRequests(state)` lists the same requests with the lease's cleanup
+  policy and due time. A request states what the disclosed policy allows; it is
+  not evidence that a provider removed anything.
+- A deployment has one lease. Reserving it again changes nothing, and another
+  lease id is refused with `PROVISIONING_CONFLICT`. Changed terms, a
+  renewal past the accepted maximum and a renewal without a deadline are refused
+  with `CONSENT_REQUIRED`. Without a renewal the earliest reported deadline
+  stands, and a later one is ignored.
+
 ## Parse, don't validate
 
 Commands cross one parse boundary and become derived domain types before the
@@ -68,8 +91,8 @@ is unrepresentable inside the state machine. The protobuf records in
 `reduce` is the pure core of the claim coordinator **actor**. It accepts
 **commands** (`BeginClaimItem`, `VerifyOwnership`, `RotateCapabilityBinding`,
 `ExpireGuestLease`, …) and returns **events** (`ClaimItemStarted`,
-`OwnershipVerified`, `CapabilityBindingRotated`, `GuestLeaseExpired`, …) that the
-host appends to the durable **event store**. **Projections** fold that stream
+`OwnershipVerified`, `CapabilityBindingRotated`, `GuestLeaseExpired`,
+`GuestLeaseCleanupRequested`, …) that the host appends to the durable **event store**. **Projections** fold that stream
 into the **materialized views** the CLI and site read; periodic **snapshots**
 back the **read store** that answers current status. Provider effects happen
 outside the event-store transaction, keyed by idempotency and adopted on an
