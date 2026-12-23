@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { CD_EVENTS } from "../../src/events.js";
 import type { SetId } from "../../src/ports.js";
+import { createCampExecution } from "../../src/promotion/camp-execution.js";
 import {
 	deliverArtifactRelease,
 	type ReleaseDependencies,
@@ -139,6 +140,45 @@ it("restores the prior route after an unhealthy canary, including after driver r
 	).toEqual(result);
 	expect(h.store.events(CD_EVENTS.EnvPromoteRolledBack)).toHaveLength(1);
 });
+
+it.each([
+	["restored", 3],
+	["rollback-refused", Number.POSITIVE_INFINITY],
+])(
+	"ends %s when another operation holds the Camp for %s waits",
+	async (state, waits) => {
+		const { d, h, policy, approve, hold } = release();
+		await deliverArtifactRelease(d, await approve("staging"), h.ctx());
+		const review = await approve("production");
+		hold.fail = true;
+		const execution = createCampExecution({ store: h.store, tenant: TENANT });
+		const rollback = vi.spyOn(h.service, "rollback");
+		let free: (() => Promise<void>) | undefined;
+		const busy: ReleaseDependencies = {
+			...d,
+			async wait(ms) {
+				await d.wait(ms);
+				if (rollback.mock.calls.length === waits) await free?.();
+				const current = await h.desired.current(policy.production);
+				if (free || current?.buildId !== policy.buildId) return;
+				const held = await execution.acquire(
+					{ campId: policy.production, operation: "rollback:elsewhere" },
+					h.ctx(),
+				);
+				if (!held.ok) throw new Error("fixture claim refused");
+				free = () => held.claim.release("settled");
+			},
+		};
+
+		expect(await deliverArtifactRelease(busy, review, h.ctx())).toMatchObject({
+			state,
+		});
+
+		const keys = rollback.mock.calls.map(([input]) => input.idempotencyKey);
+		expect(new Set(keys).size).toBe(1);
+		expect(keys.length).toBeGreaterThan(1);
+	},
+);
 
 it("rejects unrepresentable deadlines and budgets without time for both phases", async () => {
 	const { d, h, policy } = release();

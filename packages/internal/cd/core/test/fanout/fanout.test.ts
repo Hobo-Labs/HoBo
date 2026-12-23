@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	DepartureAction,
 	FanoutState,
@@ -12,6 +12,7 @@ import {
 	foldFanout,
 	statusOf,
 } from "../../src/fanout/index.js";
+import { PROMOTION_REASON, reason } from "../../src/promotion/reasons.js";
 import {
 	BUILD,
 	camp,
@@ -169,6 +170,13 @@ describe("fan-out: mandatory groups (§10 WP23 row 3)", () => {
 		expect(first.every((id) => Number(String(id).slice(1)) >= 10)).toBe(true);
 	});
 });
+
+function refusal(code: string) {
+	return {
+		ok: false as const,
+		reasons: [reason(code, code, "retry", "c000")],
+	};
+}
 
 describe("fan-out: failure budget (§10 WP23 row 2)", () => {
 	it("exceeding 2% failures halts, and rollback_on_halt restores the failed Camps only", async () => {
@@ -505,6 +513,61 @@ describe("fan-out: control and lifecycle", () => {
 			]),
 		);
 	});
+
+	it.each([
+		{
+			failure: "a held Camp",
+			code: PROMOTION_REASON.campHeld,
+			first: async () => refusal(PROMOTION_REASON.campHeld),
+		},
+		{
+			failure: "a Camp in doubt or a changed Set",
+			code: PROMOTION_REASON.journalConflict,
+			first: async () => refusal(PROMOTION_REASON.journalConflict),
+		},
+		{
+			failure: "a gate that denies the rollback",
+			code: PROMOTION_REASON.gateDenied,
+			first: async () => refusal(PROMOTION_REASON.gateDenied),
+		},
+		{
+			failure: "a store error",
+			code: FANOUT_REASON.rollbackIncomplete,
+			first: async () => {
+				throw new Error("store offline");
+			},
+		},
+	])(
+		"a rollback stopped by $failure halts and finishes on a retry",
+		async ({ code, first }) => {
+			const h = harness();
+			const decision = decisionOf(3, 3);
+			addCamps(h, decision);
+			const started = await h.controller.start(
+				startInput(decision, fanoutOf()),
+				h.ctx,
+			);
+			if (!started.ok) throw new Error("start refused");
+			const id = idOf(started.value);
+			const rollback = vi
+				.spyOn(h.promotions, "rollback")
+				.mockImplementationOnce(first);
+
+			const stopped = await h.controller.rollback(id, "bad release", h.ctx);
+			expect(stopped.ok ? "" : stopped.reasons[0]?.code).toBe(code);
+			expect((await h.controller.get(id))?.state).toBe(FanoutState.HALTED);
+			const retried = await h.controller.rollback(id, "bad release", h.ctx);
+
+			expect(retried.ok && retried.value.state).toBe(FanoutState.ROLLED_BACK);
+			const keys = rollback.mock.calls.map(([input]) => input.idempotencyKey);
+			expect(new Set(keys).size).toBe(4);
+			expect(h.promotions.rollbacks.map((r) => r.campId).sort()).toEqual([
+				"c000",
+				"c001",
+				"c002",
+			]);
+		},
+	);
 
 	it("resume restarts the failure budget from the failures already counted", async () => {
 		const h = harness();

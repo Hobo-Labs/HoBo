@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
 import { expect, it, vi } from "vitest";
 import { isJsonString } from "../src/json.js";
+import { LocalContainerQuarantineError } from "../src/local-container-engine.js";
 import type { InterruptedStartCleanup } from "../src/local-containers.js";
 import {
 	createLocalDeploymentDownCommand,
@@ -31,6 +32,7 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 	const path = `/lease/${identity.leaseId}`;
 	let reported: string | undefined;
 	let healthy = true;
+	let quarantine: { reason: string; commands: string[] } | undefined;
 	let stopped = false;
 	const control = createServer((request, response) => {
 		if (request.headers.authorization !== "Bearer fixture-token") {
@@ -38,6 +40,10 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 			return;
 		}
 		if (request.method === "POST" && request.url === `${path}/shutdown`) {
+			if (quarantine) {
+				response.writeHead(500).end(JSON.stringify({ quarantine }));
+				return;
+			}
 			stopped = true;
 			response.end(JSON.stringify(identity));
 			return;
@@ -51,7 +57,7 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 			return;
 		}
 		if (!healthy) {
-			response.writeHead(503).end();
+			response.writeHead(503).end(JSON.stringify({ quarantine }));
 			return;
 		}
 		response.end(
@@ -90,6 +96,11 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 				schemaVersion: LOCAL_DEPLOYMENT_SCHEMA,
 				controlUrl: `http://127.0.0.1:${address.port}${path}`,
 				contentFingerprint,
+				resources: [
+					{ kind: "container", name: "db", origin: "created" },
+					{ kind: "volume", name: "hobo-sample_data", origin: "adopted" },
+					{ kind: "volume", name: "hobo-sample_cache", origin: "created" },
+				],
 			}),
 		);
 		const phases: string[] = [];
@@ -117,10 +128,42 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 			"Preparing",
 			"Ready",
 		]);
+		const store = createRuntimeLocalEventStore({
+			dataDir: join(projectDir, "home/events"),
+		});
+		await expect(
+			createLocalDeploymentDownCommand(store).run({
+				args: [],
+				verb: "down",
+				flags: { whatIf: true },
+				context: { cwd: projectDir, projectDir },
+				emitProgress: () => undefined,
+			}),
+		).resolves.toMatchObject({
+			data: {
+				wouldDestroy: ["sample"],
+				wouldKeep: [
+					{ name: "hobo-sample_data", origin: "adopted" },
+					{ name: "hobo-sample_cache", origin: "created" },
+				],
+			},
+		});
+		store.close();
 		healthy = false;
 		await expect(start()).rejects.toThrow("HTTP 503");
-		expect(phases).toEqual(["Preparing"]);
+		quarantine = {
+			reason: "Service db publishes different ports",
+			commands: ["hobo down", "hobo up"],
+		};
+		await expect(start()).rejects.toThrow(
+			/^Service db publishes different ports\. .*Run `hobo down`, then `hobo up`/u,
+		);
+		expect(phases).toEqual(["Preparing", "Preparing"]);
+		await expect(
+			stopLocalDeploymentLease(projectDir, identity.leaseId),
+		).rejects.toThrow("Service db publishes different ports");
 		expect(stopped).toBe(false);
+		quarantine = undefined;
 		await stopLocalDeploymentLease(projectDir, identity.leaseId);
 		expect(stopped).toBe(true);
 	} finally {
@@ -216,6 +259,17 @@ it("removes containers from a start interrupted before its lease was recorded", 
 			message: expect.stringMatching(/^Could not confirm.*again\.$/u),
 		});
 		expect(stopInterrupted).toHaveBeenLastCalledWith(projectDir, "/srv/hobo");
+		stopInterrupted.mockRejectedValueOnce(
+			new LocalContainerQuarantineError({
+				reason: "Service db runs in a replaced container",
+				commands: ["docker rm --force 333333333333", "hobo down"],
+			}),
+		);
+		await expect(down(false)).resolves.toMatchObject({
+			ok: false,
+			code: "HOBO_LOCAL_CONTAINERS_QUARANTINED",
+			remediation: ["Run `docker rm --force 333333333333`", "Run `hobo down`"],
+		});
 		stopInterrupted.mockResolvedValue("none");
 		await expect(down(false)).resolves.toMatchObject({
 			message: "No local deployment is running",

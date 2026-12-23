@@ -168,6 +168,7 @@ message DeploymentOffer {
   int64 issued_at_ms = 21;
   int64 expires_at_ms = 22;
   OfferSignature signature = 23;
+  string persistence = 24;
 }
 
 message OfferPlacement {
@@ -249,4 +250,15 @@ message DeploymentOfferAcceptance {
   string subject_ref = 8;
   repeated string consents = 9;
   string acceptance_digest = 10;
+  OfferSignature signature = 11;
+}
+
+message DeploymentOfferDecline {
+  string schema_version = 1;
+  string offer_id = 2;
+  string offer_digest = 3;
+  int64 declined_at_ms = 4;
+  string subject_ref = 5;
+  string decline_digest = 6;
+  OfferSignature signature = 7;
 }
