@@ -20,7 +20,6 @@ import {
 	askSlip,
 	BURST_SECONDS,
 	chooseRunner,
-	confirmDisconnects,
 	confirmMergeGroupFabricFleet,
 	DEFAULT_MAX_QUEUED,
 	DEFAULT_MAX_WAIT_SECONDS,
@@ -36,6 +35,7 @@ import {
 	HOBO_CI_NODE_CPU_PERCENT_VARIABLE,
 	HOBO_POOL_CPU_SATURATED_ABOVE_PERCENT,
 	hasChosen,
+	healthEvidenceJobs,
 	hoboPoolSaturation,
 	idleRunnerOnPage,
 	type JsonValue,
@@ -43,7 +43,6 @@ import {
 	LOCAL_HOST_RUNNER_LABEL,
 	labelLoad,
 	lookupOrder,
-	MAX_DISCONNECT_LOOKUPS,
 	MAX_FINISHED_LOOKUPS,
 	MAX_PROBE_LOOKUPS,
 	MAX_RUN_LOOKUPS,
@@ -4558,26 +4557,28 @@ describe("pool health from CI telemetry", () => {
 				"The self-hosted runner lost communication with the server. Verify the machine is running.",
 		},
 	];
-	const confirm = async (
+	const gather = async (
 		page: readonly JsonValue[],
 		annotations: (path: string) => JsonValue,
+		localPool?: string,
 	) => {
 		const paths: string[] = [];
-		const jobs = await confirmDisconnects({
+		const jobs = await healthEvidenceJobs({
 			read: async (path) => {
 				paths.push(path);
 				return annotations(path);
 			},
 			repository: "o/r",
 			jobs: seenJobs({ jobs: [...page] }),
-			pools: [label, LOCAL_HOST_RUNNER_LABEL],
+			pools: [label, "boat", ...(localPool ? [localPool] : [])],
+			localPool,
 			nowMs: NOW,
 		});
 		return { jobs, paths };
 	};
 
-	it("counts a confirmed disconnect against the pool instead of as a pickup", async () => {
-		const { jobs } = await confirm([interruptedJob(1)], () => lostConnection);
+	it("counts a confirmed disconnect against the pool for an hour instead of as a pickup", async () => {
+		const { jobs } = await gather([interruptedJob(1)], () => lostConnection);
 		const measured = health([...jobs, taken(label, 5, 60)]);
 		assert.deepEqual(
 			[measured.state, measured.trafficShare, measured.disconnected],
@@ -4591,58 +4592,110 @@ describe("pool health from CI telemetry", () => {
 		);
 	});
 
-	it("keeps an interrupted job a pickup when no disconnect is confirmed", async () => {
-		for (const annotations of [
-			() => [{ message: "Process completed with exit code 1." }],
-			() => {
-				throw new Error("GitHub answered 403");
-			},
-		]) {
-			const { jobs } = await confirm([interruptedJob(1)], annotations);
-			assert.equal(health(jobs).state, "healthy");
-			assert.equal(health(jobs).disconnected, 0);
-		}
+	it("counts an interrupted job as a pickup only once its annotations rule a disconnect out", async () => {
+		const ruledOut = await gather([interruptedJob(1)], () => [
+			{ message: "Process completed with exit code 1." },
+		]);
+		assert.equal(health(ruledOut.jobs).state, "healthy");
+		const unreadable = await gather([interruptedJob(1)], () => {
+			throw new Error("GitHub answered 403");
+		});
+		assert.deepEqual(
+			[
+				health(unreadable.jobs).state,
+				health(unreadable.jobs).timelyPickups,
+				health(unreadable.jobs).disconnected,
+			],
+			["unproven", 0, 0],
+		);
 	});
 
-	it("charges a hobo-local runner's disconnect to the local pool, not the hosted label it took", async () => {
-		const { jobs } = await confirm(
+	it("lets a job lost mid-run still clear the setup refusals before it", async () => {
+		const { jobs } = await gather([interruptedJob(1)], () => lostConnection);
+		const history = [
+			taken(label, 5, 1500),
+			refused(1100),
+			refused(1050),
+			...jobs,
+		];
+		assert.deepEqual(
+			[health(history).state, health(history).trafficShare],
+			["degraded", 0.5],
+		);
+	});
+
+	it("charges the pickups and losses of hobo-local runners to an enrolled local pool, whatever label they took", async () => {
+		const onLocal = (id: number, conclusion: string) =>
+			interruptedJob(id, {
+				conclusion,
+				labels: ["ubuntu-24.04"],
+				runner_name: `hobo-local-${id}`,
+			});
+		const page = [
+			onLocal(1, "failure"),
+			onLocal(2, "success"),
+			onLocal(3, "success"),
+			onLocal(4, "success"),
+		];
+		const local = (jobs: readonly SeenJob[]) =>
+			poolHealth(jobs, LOCAL_HOST_RUNNER_LABEL, NOW, DEFAULT_MAX_WAIT_SECONDS);
+		const enrolled = await gather(
+			page,
+			() => lostConnection,
+			LOCAL_HOST_RUNNER_LABEL,
+		);
+		assert.deepEqual(
+			[local(enrolled.jobs).trafficShare, local(enrolled.jobs).disconnected],
+			[0.75, 1],
+		);
+		assert.deepEqual((await gather(page, () => lostConnection)).paths, []);
+	});
+
+	it("charges a hobo-local loss to the label it served when no local pool is enrolled", async () => {
+		const { jobs } = await gather(
+			[interruptedJob(1, { runner_name: "hobo-local-1" })],
+			() => lostConnection,
+		);
+		assert.equal(health(jobs).disconnected, 1);
+	});
+
+	it("reads annotations only for unexplained failures of the pools it weighs", async () => {
+		const { paths } = await gather(
 			[
-				interruptedJob(1, {
-					labels: ["ubuntu-24.04"],
-					runner_name: "hobo-local-1796512541",
+				interruptedJob(1, { conclusion: "success" }),
+				interruptedJob(2, { steps: [{ name: "Test", conclusion: "failure" }] }),
+				interruptedJob(3, { labels: ["ubuntu-latest"] }),
+				interruptedJob(4, {
+					created_at: new Date(NOW - 5010_000).toISOString(),
+					started_at: new Date(NOW - 5000_000).toISOString(),
+					completed_at: new Date(
+						NOW - (SLOW_PICKUP_MEMORY_SECONDS + 1) * 1000,
+					).toISOString(),
 				}),
 			],
+			() => [],
+		);
+		assert.deepEqual(paths, []);
+	});
+
+	it("shares its bounded reads between pools and never counts a loss it could not read as a pickup", async () => {
+		const outage = Array.from({ length: 10 }, (_, at) =>
+			interruptedJob(10 + at),
+		);
+		const older = interruptedJob(9, { labels: ["boat"] });
+		const { jobs, paths } = await gather(
+			[older, ...outage],
 			() => lostConnection,
 		);
 		assert.deepEqual(
-			jobs.map((job) => job.disconnectedPool),
-			[LOCAL_HOST_RUNNER_LABEL],
-		);
-	});
-
-	it("reads annotations only for the newest unexplained failures of the pools it weighs", async () => {
-		const ordinary = [
-			interruptedJob(1, { conclusion: "success" }),
-			interruptedJob(2, { steps: [{ name: "Test", conclusion: "failure" }] }),
-			interruptedJob(3, { labels: ["ubuntu-latest"] }),
-			interruptedJob(4, {
-				completed_at: new Date(
-					NOW - (SLOW_PICKUP_MEMORY_SECONDS + 1) * 1000,
-				).toISOString(),
-				started_at: new Date(NOW - 5000_000).toISOString(),
-				created_at: new Date(NOW - 5010_000).toISOString(),
-			}),
-		];
-		assert.deepEqual((await confirm(ordinary, () => [])).paths, []);
-		const lost = Array.from({ length: MAX_DISCONNECT_LOOKUPS + 2 }, (_, at) =>
-			interruptedJob(10 + at),
-		);
-		const { paths } = await confirm([...ordinary, ...lost], () => []);
-		assert.deepEqual(
 			paths,
-			[14, 13, 12].map(
+			[19, 9, 18].map(
 				(id) => `/repos/o/r/check-runs/${id}/annotations?per_page=50`,
 			),
+		);
+		assert.deepEqual(
+			[health(jobs).trafficShare, health(jobs).timelyPickups],
+			[0, 0],
 		);
 	});
 
@@ -4685,6 +4738,23 @@ describe("reading GitHub within the shared GITHUB_TOKEN budget", () => {
 				Response.json({}, { status: 403 }),
 			)("/x"),
 			/GitHub answered 403/u,
+		);
+	});
+
+	it("gives up on a read when the caller's deadline passes", async () => {
+		const read = githubReader(
+			"https://api.github.com",
+			"token",
+			(_url, init) =>
+				new Promise((_resolve, reject) => {
+					const signal = init?.signal;
+					if (signal?.aborted) reject(signal.reason);
+					signal?.addEventListener("abort", () => reject(signal.reason));
+				}),
+		);
+		await assert.rejects(
+			read("/x", AbortSignal.abort(new Error("late"))),
+			/late/u,
 		);
 	});
 });

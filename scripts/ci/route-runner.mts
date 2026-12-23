@@ -154,11 +154,12 @@ export const SLOW_PICKUP_MEMORY_SECONDS = 60 * 60;
 export const MAX_FINISHED_LOOKUPS = 3;
 export const FAILED_AT_START_SECONDS = 60;
 export const MAX_DISCONNECT_LOOKUPS = 3;
+export const DISCONNECT_READ_TIMEOUT_MS = 3_000;
 
 export type InterruptedJob = Readonly<{
 	jobId: number;
-	runnerName: string;
 	endedAtMs: number;
+	disconnected?: boolean;
 }>;
 
 /** A job seen in the queue; `startedAtMs` is set once a runner has taken it. */
@@ -171,8 +172,8 @@ export type SeenJob = Readonly<{
 	abandonedAtMs?: number;
 	failedAtStartMs?: number;
 	runnerGroup?: string;
+	localRunner?: true;
 	interrupted?: InterruptedJob;
-	disconnectedPool?: string;
 }>;
 
 export type RouteLimits = Readonly<{
@@ -301,15 +302,11 @@ export function poolHealth(
 	queueReadable = true,
 ): PoolHealth {
 	const asking = jobs.filter(
-		(job) =>
-			job.disconnectedPool === undefined &&
-			job.labels.length === 1 &&
-			job.labels[0]?.toLowerCase() === label,
+		(job) => job.labels.length === 1 && job.labels[0]?.toLowerCase() === label,
 	);
-	const disconnected = jobs.filter(
+	const disconnected = asking.filter(
 		(job) =>
-			job.disconnectedPool === label &&
-			job.interrupted !== undefined &&
+			job.interrupted?.disconnected === true &&
 			seconds(job.interrupted.endedAtMs, nowMs) <= windowSeconds,
 	).length;
 	const stuckWaiting = asking.filter((job) => {
@@ -320,6 +317,7 @@ export function poolHealth(
 	}).length;
 	const pickupWaits = asking.flatMap((job) =>
 		job.startedAtMs !== undefined &&
+		(job.interrupted === undefined || job.interrupted.disconnected === false) &&
 		job.failedAtStartMs === undefined &&
 		seconds(job.startedAtMs, nowMs) <= windowSeconds
 			? [seconds(job.createdAtMs, job.startedAtMs)]
@@ -682,9 +680,13 @@ export function seenJobs(jobsPage: JsonValue): SeenJob[] {
 			return [{ runId, labels, createdAtMs, abandonedAtMs: completedAtMs }];
 		if (!asText(job.runner_name) || Number.isNaN(startedAtMs)) return [];
 		const runnerGroup = asText(job.runner_group_name);
-		const started: SeenJob = runnerGroup
-			? { runId, labels, createdAtMs, startedAtMs, runnerGroup }
-			: { runId, labels, createdAtMs, startedAtMs };
+		const taken: SeenJob = { runId, labels, createdAtMs, startedAtMs };
+		const grouped: SeenJob = runnerGroup ? { ...taken, runnerGroup } : taken;
+		const started: SeenJob = asText(job.runner_name)?.startsWith(
+			LOCAL_HOST_RUNNER_NAME_PREFIX,
+		)
+			? { ...grouped, localRunner: true }
+			: grouped;
 		if (asText(job.status) !== "completed") return [started];
 		const finished: SeenJob = { ...started, finished: true };
 		if (
@@ -696,13 +698,9 @@ export function seenJobs(jobsPage: JsonValue): SeenJob[] {
 		if (seconds(startedAtMs, completedAtMs) <= FAILED_AT_START_SECONDS)
 			return [{ ...finished, failedAtStartMs: completedAtMs }];
 		const jobId = asNumber(job.id);
-		const runnerName = asText(job.runner_name);
 		return [
-			jobId !== undefined && runnerName && failedWithoutFailedStep(job)
-				? {
-						...finished,
-						interrupted: { jobId, runnerName, endedAtMs: completedAtMs },
-					}
+			jobId !== undefined && failedWithoutFailedStep(job)
+				? { ...finished, interrupted: { jobId, endedAtMs: completedAtMs } }
 				: finished,
 		];
 	});
@@ -715,16 +713,38 @@ function failedWithoutFailedStep(job: JsonObject): boolean {
 	);
 }
 
-function poolOfRunner(
-	runnerName: string,
-	labels: readonly string[],
-	localPool: string,
-): string | undefined {
-	if (runnerName.startsWith(LOCAL_HOST_RUNNER_NAME_PREFIX)) return localPool;
-	return labels.length === 1 ? labels[0]?.toLowerCase() : undefined;
+type Suspect = Readonly<{
+	job: SeenJob;
+	interrupted: InterruptedJob;
+	pool: string;
+}>;
+
+function suspectsToRead(suspects: readonly Suspect[]): Suspect[] {
+	const readBefore = new Map<string, number>();
+	return [...suspects]
+		.sort(
+			(left, right) => right.interrupted.endedAtMs - left.interrupted.endedAtMs,
+		)
+		.map((suspect) => {
+			const turn = readBefore.get(suspect.pool) ?? 0;
+			readBefore.set(suspect.pool, turn + 1);
+			return { suspect, turn };
+		})
+		.sort((left, right) => left.turn - right.turn)
+		.slice(0, MAX_DISCONNECT_LOOKUPS)
+		.map(({ suspect }) => suspect);
 }
 
-export async function confirmDisconnects(input: {
+function chargedToLocalPool(job: SeenJob, localPool: string): SeenJob {
+	return job.localRunner === true &&
+		job.startedAtMs !== undefined &&
+		job.failedAtStartMs === undefined &&
+		(job.labels.length !== 1 || job.labels[0]?.toLowerCase() !== localPool)
+		? { ...job, labels: [localPool], createdAtMs: job.startedAtMs }
+		: job;
+}
+
+export async function healthEvidenceJobs(input: {
 	read: QueueReader;
 	repository: string;
 	jobs: readonly SeenJob[];
@@ -732,47 +752,46 @@ export async function confirmDisconnects(input: {
 	localPool?: string | undefined;
 	nowMs: number;
 }): Promise<SeenJob[]> {
-	const suspects = input.jobs
-		.flatMap((job) => {
-			const { interrupted } = job;
-			if (
-				interrupted === undefined ||
-				seconds(interrupted.endedAtMs, input.nowMs) > SLOW_PICKUP_MEMORY_SECONDS
-			)
-				return [];
-			const pool = poolOfRunner(
-				interrupted.runnerName,
-				job.labels,
-				input.localPool ?? LOCAL_HOST_RUNNER_LABEL,
-			);
-			return pool !== undefined && input.pools.includes(pool)
-				? [{ job, interrupted, pool }]
+	const { localPool } = input;
+	const jobs =
+		localPool === undefined
+			? [...input.jobs]
+			: input.jobs.map((job) => chargedToLocalPool(job, localPool));
+	const suspects = suspectsToRead(
+		jobs.flatMap((job) => {
+			const pool =
+				job.labels.length === 1 ? job.labels[0]?.toLowerCase() : undefined;
+			return job.interrupted !== undefined &&
+				pool !== undefined &&
+				input.pools.includes(pool) &&
+				seconds(job.interrupted.endedAtMs, input.nowMs) <=
+					SLOW_PICKUP_MEMORY_SECONDS
+				? [{ job, interrupted: job.interrupted, pool }]
 				: [];
-		})
-		.sort(
-			(left, right) => right.interrupted.endedAtMs - left.interrupted.endedAtMs,
-		)
-		.slice(0, MAX_DISCONNECT_LOOKUPS);
-	const confirmed = new Map<SeenJob, string>();
+		}),
+	);
+	if (suspects.length === 0) return jobs;
+	const deadline = AbortSignal.timeout(DISCONNECT_READ_TIMEOUT_MS);
+	const settled = new Map<SeenJob, SeenJob>();
 	await Promise.all(
-		suspects.map(async ({ job, interrupted, pool }) => {
+		suspects.map(async ({ job, interrupted }) => {
 			const annotations = await input
 				.read(
 					`/repos/${input.repository}/check-runs/${interrupted.jobId}/annotations?per_page=50`,
+					deadline,
 				)
 				.catch(() => null);
-			if (
-				asList(annotations).some((annotation) =>
-					reportsRunnerDisconnect(asText(asObject(annotation)?.message) ?? ""),
-				)
-			)
-				confirmed.set(job, pool);
+			if (!Array.isArray(annotations)) return;
+			const disconnected = annotations.some((annotation) =>
+				reportsRunnerDisconnect(asText(asObject(annotation)?.message) ?? ""),
+			);
+			settled.set(job, {
+				...job,
+				interrupted: { ...interrupted, disconnected },
+			});
 		}),
 	);
-	return input.jobs.map((job) => {
-		const disconnectedPool = confirmed.get(job);
-		return disconnectedPool === undefined ? job : { ...job, disconnectedPool };
-	});
+	return jobs.map((job) => settled.get(job) ?? job);
 }
 
 /** Oldest and newest alternately: old runs show long waits, new ones a queue filling up. */
@@ -785,7 +804,10 @@ export function lookupOrder(runIds: readonly number[]): number[] {
 	return ordered;
 }
 
-export type QueueReader = (path: string) => Promise<JsonValue>;
+export type QueueReader = (
+	path: string,
+	deadline?: AbortSignal,
+) => Promise<JsonValue>;
 
 export type QueueView = Readonly<{
 	jobs: readonly SeenJob[];
@@ -1755,16 +1777,15 @@ export async function observeSelfHostedPools(
 					exhaustLookups: true,
 					slowPickupWindowSeconds: RECENT_PICKUP_SECONDS,
 				}).catch(() => undefined);
-	const jobs =
-		view &&
-		(await confirmDisconnects({
-			read: input.read,
-			repository: input.repository,
-			jobs: view.jobs,
-			pools: labels,
-			localPool: input.localLabel,
-			nowMs,
-		}));
+	const jobs = view?.jobs;
+	const healthJobs = await healthEvidenceJobs({
+		read: input.read,
+		repository: input.repository,
+		jobs: jobs ?? [],
+		pools: labels,
+		localPool: input.localLabel,
+		nowMs,
+	});
 	const batchesDeciding = 1 + (view?.undecidedAhead ?? 0);
 	const batchJobs =
 		input.batch === undefined ? undefined : input.batch.jobs * batchesDeciding;
@@ -1884,7 +1905,7 @@ export async function observeSelfHostedPools(
 			label: fleet,
 		});
 		const health = poolHealth(
-			jobs ?? [],
+			healthJobs,
 			fleet,
 			nowMs,
 			input.limits.maxWaitSeconds,
@@ -1910,7 +1931,7 @@ export async function observeSelfHostedPools(
 	if (input.localLabel) {
 		const local = input.localLabel;
 		const health = poolHealth(
-			jobs ?? [],
+			healthJobs,
 			local,
 			nowMs,
 			input.limits.maxWaitSeconds,
@@ -1936,7 +1957,7 @@ export async function observeSelfHostedPools(
 		if (peer.label === input.fleetLabel || peer.label === input.localLabel)
 			continue;
 		const health = poolHealth(
-			jobs ?? [],
+			healthJobs,
 			peer.label,
 			nowMs,
 			input.limits.maxWaitSeconds,
@@ -1997,7 +2018,7 @@ export async function observeSelfHostedPools(
 		);
 		const { idleRunners, onDemand } = externalIdle(candidate, onPage);
 		const health = poolHealth(
-			jobs ?? [],
+			healthJobs,
 			candidate.label,
 			nowMs,
 			input.limits.maxWaitSeconds,
@@ -2395,7 +2416,7 @@ export function githubReader(
 	fetchImpl: typeof fetch = fetch,
 ): QueueReader {
 	const seen = new Map<string, { etag: string; body: JsonValue }>();
-	return async (path) => {
+	return async (path, deadline) => {
 		const cached = seen.get(path);
 		const headers = new Headers({
 			accept: "application/vnd.github+json",
@@ -2405,7 +2426,10 @@ export function githubReader(
 		if (cached) headers.set("if-none-match", cached.etag);
 		const response = await fetchImpl(`${apiUrl}${path}`, {
 			headers,
-			signal: AbortSignal.timeout(20_000),
+			signal: AbortSignal.any([
+				AbortSignal.timeout(20_000),
+				...(deadline ? [deadline] : []),
+			]),
 		});
 		if (response.status === 304 && cached) return cached.body;
 		if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
