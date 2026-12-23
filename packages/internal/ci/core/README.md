@@ -889,6 +889,30 @@ are described in [RELAY-JOB.md](RELAY-JOB.md). In-memory fakes of
 every port and their conformance functions are exported as
 `@hobo/ci-core/runner-order/testing`.
 
+## Stranded runs
+
+`@hobo/ci-core/stranded-sweep` finds workflow runs whose jobs wait on a runner
+pool that is not picking them up, cancels them and re-runs them, so the route job
+chooses a runner again. `sweepStrandedRuns` takes a GitHub client
+(`actionsClient`), the labels a repository routes to (`sweptLabels`, read from its
+`.hobo/ci.json`) and a clock, so any host can run it. The scheduled GitHub Actions
+sweep, `scripts/ci/reroute-stranded.mts`, is one. The module imports nothing,
+because that script runs from a sparse checkout with no packages installed.
+
+Two sweeps may run at the same time. Each reads a run again before it cancels it
+and after GitHub refuses a re-run, and leaves a run whose attempt has moved on.
+All cancelled runs settle together, within four minutes for one sweep. With
+`deadlineMs` a sweep starts no cancel it has no time to settle and stops waiting
+at the deadline.
+
+A run that a sweep cancelled but could not re-run, because GitHub refused the
+re-run, the cancel settled late or the sweep stopped, is taken up by the next one.
+It reads the runs that ended as cancelled since `interruptedSinceMs` and re-runs a
+run only when a job waited five minutes for a swept label, or a self-hosted runner
+took a GitHub-hosted job, and GitHub's annotation on a cancelled job names one of
+the `cancelledBy` logins, the accounts sweeps cancel as. A run a person or another
+app cancelled stays cancelled. Reading the annotation needs `checks: read`; cancelling and re-running need `actions: write`.
+
 ## Route journal and activity
 
 The route journal keeps every relay job a node was asked and every answer it

@@ -60,6 +60,10 @@
 			"types": "./dist/insights/usage.d.ts",
 			"default": "./dist/insights/usage.js"
 		},
+		"./stranded-sweep": {
+			"types": "./dist/stranded-sweep.d.ts",
+			"default": "./dist/stranded-sweep.js"
+		},
 		"./runner-routing/tiers": {
 			"types": "./dist/runner-routing/tiers.d.ts",
 			"default": "./dist/runner-routing/tiers.js"
