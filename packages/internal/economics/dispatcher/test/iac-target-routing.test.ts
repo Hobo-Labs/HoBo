@@ -1063,6 +1063,54 @@ describe("budget-aware target execution", () => {
 		},
 	);
 
+	it.each([
+		["a message over the limit", { message: "x".repeat(4097) }],
+		["no budget", { budget: null }],
+		[
+			"a budget that is not text",
+			{ budget: { evaluation: 1, reservation: "held" } },
+		],
+		[
+			"a reservation id that is not text",
+			{ reservation: { reservationId: 1 } },
+		],
+		["a quote hash that is not text", { quoteHash: 1 }],
+	])("stops safely on a receipt with %s", async (_case, change) => {
+		const ranking = rankIacTargets(
+			request([candidate("cheap", "0.25"), candidate("expensive", "1")]),
+		);
+		let next = 0;
+		const result = await executeRankedIacTargets({
+			requestId: "route-1",
+			ranking,
+			candidates: [
+				{
+					targetId: "cheap",
+					run: async () => {
+						throw {
+							requiresReconciliation: false,
+							executionOutcome: "not-started",
+							admission: { ...decision("cheap", "denied"), ...change },
+						};
+					},
+				},
+				{
+					targetId: "expensive",
+					run: async () => {
+						next++;
+						throw new Error("the first outcome is unknown");
+					},
+				},
+			],
+		});
+		expect(result).toMatchObject({
+			status: "uncertain",
+			code: "EXECUTION_OUTCOME_UNKNOWN",
+			budget: { evaluation: "unavailable", reservation: "unknown" },
+		});
+		expect(next).toBe(0);
+	});
+
 	it("treats throwing receipt accessors as uncertain", async () => {
 		const ranking = rankIacTargets(request([candidate("cheap", "1")]));
 		const admission = Object.defineProperty({}, "requestId", {
@@ -1141,9 +1189,49 @@ describe("budget-aware target execution", () => {
 		expect(calls).toBe(0);
 	});
 
-	it.each([null, 1, ["value"], { output: 1 }])(
-		"retains the hold when provider outputs are malformed: %j",
-		async (bad) => {
+	it("returns a detached copy of the provider's text outputs", async () => {
+		const ranking = rankIacTargets(request([candidate("cheap", "1")]));
+		const outputs = { url: "https://app.example.test" };
+		const result = await executeRankedIacTargets({
+			requestId: "route-1",
+			ranking,
+			candidates: [
+				{
+					targetId: "cheap",
+					run: async (_id, expected) => ({
+						outputs,
+						admission: { ...decision("cheap", "admitted"), ...expected },
+					}),
+				},
+			],
+		});
+		outputs.url = "https://changed.example.test";
+		expect(result).toMatchObject({
+			status: "selected",
+			outputs: { url: "https://app.example.test" },
+		});
+	});
+
+	const block = "x".repeat(65_536);
+	it.each([
+		["null", null],
+		["a number", 1],
+		["an array", ["value"]],
+		["a value that is not text", { output: 1 }],
+		["an instance of a class", new Map()],
+		["a symbol key", { [Symbol("output")]: "value" }],
+		[
+			"too many keys",
+			Object.fromEntries(Array.from({ length: 257 }, (_, i) => [i, ""])),
+		],
+		["an oversized value", { output: `${block}x` }],
+		[
+			"an oversized total",
+			Object.fromEntries(Array.from({ length: 17 }, (_, i) => [i, block])),
+		],
+	])(
+		"retains the hold when provider outputs are malformed: %s",
+		async (_case, bad) => {
 			const ranking = rankIacTargets(request([candidate("cheap", "1")]));
 			const result = await executeRankedIacTargets({
 				requestId: "route-1",
@@ -1349,6 +1437,73 @@ describe("budget-aware target execution", () => {
 });
 
 describe("execution candidate identity", () => {
+	it("runs nothing when the ranking and its candidates do not match", async () => {
+		const ranking = rankIacTargets(
+			request([candidate("cheap", "0.25"), candidate("expensive", "1")]),
+		);
+		const [cheapest, dearest] = ranking.ranking;
+		if (!cheapest || !dearest) throw new Error("fixture missing");
+		let runs = 0;
+		const run = async () => {
+			runs++;
+			throw new Error("an unmatched target must not run");
+		};
+		const candidates = [
+			{ targetId: "cheap", run },
+			{ targetId: "expensive", run },
+		];
+		const hidden = Object.defineProperty({ ...ranking }, "ranking", {
+			enumerable: true,
+			get: run,
+		});
+		const denied = { status: "denied", code: "ROUTING_INPUT_INVALID" };
+		const uninspectable = {
+			status: "uncertain",
+			code: "ROUTING_INPUT_UNINSPECTABLE",
+		};
+		const mismatches: readonly (readonly [
+			Partial<Parameters<typeof executeRankedIacTargets>[0]>,
+			typeof denied,
+		])[] = [
+			[{ ranking: { ...ranking, tenantId: "tenant-b" } }, denied],
+			[{ candidates: candidates.slice(1) }, denied],
+			[{ ranking: { ...ranking, ranking: [dearest, cheapest] } }, denied],
+			[
+				{
+					ranking: {
+						...ranking,
+						ranking: [
+							{ ...dearest, rank: 1 },
+							{ ...cheapest, rank: 2 },
+						],
+					},
+				},
+				denied,
+			],
+			[
+				{ ranking: { ...ranking, coverage: JSON.parse('"none"') } },
+				uninspectable,
+			],
+		];
+		for (const [change, expected] of mismatches)
+			expect(
+				await executeRankedIacTargets({
+					requestId: "route-1",
+					ranking,
+					candidates,
+					...change,
+				}),
+			).toMatchObject({ ...expected, attempts: [] });
+		expect(
+			await executeRankedIacTargets({
+				requestId: "route-1",
+				ranking: hidden,
+				candidates,
+			}),
+		).toMatchObject(uninspectable);
+		expect(runs).toBe(0);
+	});
+
 	it("refuses a target named twice, identical or not, before running any", async () => {
 		const ranking = rankIacTargets(
 			request([candidate("cheap", "0.25"), candidate("expensive", "1")]),
