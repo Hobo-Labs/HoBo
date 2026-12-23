@@ -407,7 +407,7 @@ export function createCommandReader(repo: TrackedRepo, graph: WorkspaceGraph) {
 				return buildCommands(["build", ...words]);
 			case "scripts/ci/build-release-cli.mts":
 				return [{ kind: "build", filters: CLI_BUILD, itself: true }];
-			case "scripts/release/release-freight-cli.mts":
+			case "scripts/release/release-build-cli.mts":
 				return words.includes("restore")
 					? [{ kind: "build", filters: CLI_BUILD, itself: true }]
 					: [];

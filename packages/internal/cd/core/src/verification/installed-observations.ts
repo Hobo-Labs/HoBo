@@ -19,11 +19,11 @@ import {
 	InstallationWindowRecordSchema,
 } from "../_generated/installed_pb.js";
 import { parseDigest } from "../artifacts/digest.js";
+import { body } from "../builds/journal.js";
+import { refuse } from "../builds/reasons.js";
+import { releaseId } from "../builds/release.js";
+import type { ReleaseLedger } from "../builds/release-journal.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
-import { body } from "../freight/journal.js";
-import { refuse } from "../freight/reasons.js";
-import { releaseId } from "../freight/release.js";
-import type { ReleaseLedger } from "../freight/release-journal.js";
 import type {
 	CdAuthorizer,
 	CdBase,

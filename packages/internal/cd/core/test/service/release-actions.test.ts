@@ -803,7 +803,7 @@ describe("reviewed release submission", () => {
 			reconcilerId: agent.principal.id,
 			campId: "west",
 			setId: "set_west0001",
-			freightId: digestOf("freight"),
+			buildId: digestOf("build"),
 			keyThumbprint: digestOf("key"),
 			path: "index.html",
 			size: 5,

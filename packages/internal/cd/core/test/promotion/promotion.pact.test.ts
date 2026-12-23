@@ -104,22 +104,22 @@ function provider() {
 		pipelineNode("staging", { campIds: ["staging-1"] }),
 		pipelineNode("prod", { campIds: ["prod-1"], fromNodes: ["staging"] }),
 	]);
-	h.freight.add("f0");
-	h.freight.add("f1");
+	h.build.add("f0");
+	h.build.add("f1");
 	h.pipelines.makeAvailable("shop", "staging", "f1");
 	h.desired.seed("staging-1", "f0", resolvedFor("staging-1", "alpha", "f0"));
 	return h;
 }
 
 describe("promotion pact (provider verification)", () => {
-	it("PROMOTE: available Freight is promoted", async () => {
+	it("PROMOTE: available builds are promoted", async () => {
 		const h = provider();
 		const request = interaction(
-			"a pipeline requests a promotion of available Freight and it is promoted",
+			"a pipeline requests a promotion of available builds and it is promoted",
 		).request.body;
 		const result = await h.service.promote(
 			{
-				freightId: fid(String(request.freightId)),
+				buildId: fid(String(request.buildId)),
 				targets: [camp("staging-1")],
 				idempotencyKey: String(request.idempotencyKey),
 				pipeline: "shop",
@@ -139,7 +139,7 @@ describe("promotion pact (provider verification)", () => {
 			),
 		];
 		verify(
-			"a pipeline requests a promotion of available Freight and it is promoted",
+			"a pipeline requests a promotion of available builds and it is promoted",
 			{
 				ok: true,
 				record: toJson(PromotionRecordSchema, result.value),
@@ -152,7 +152,7 @@ describe("promotion pact (provider verification)", () => {
 	it("PROMOTE: the same request again returns the same promotion", async () => {
 		const h = provider();
 		const input = {
-			freightId: fid("f1"),
+			buildId: fid("f1"),
 			targets: [camp("staging-1")],
 			idempotencyKey: "k1",
 			pipeline: "shop",
@@ -174,7 +174,7 @@ describe("promotion pact (provider verification)", () => {
 		const h = provider();
 		const result = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("prod-1")],
 				idempotencyKey: "k2",
 				pipeline: "shop",
@@ -183,7 +183,7 @@ describe("promotion pact (provider verification)", () => {
 			h.ctx(),
 		);
 		verify(
-			"Freight that is not available to prod is refused with a typed lineage reason",
+			"A build that is not available to prod is refused with a typed lineage reason",
 			{
 				ok: result.ok,
 				code: result.ok ? "" : result.reasons[0]?.code,
@@ -197,7 +197,7 @@ describe("promotion pact (provider verification)", () => {
 		const h = provider();
 		await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("staging-1")],
 				idempotencyKey: "k1",
 				pipeline: "shop",

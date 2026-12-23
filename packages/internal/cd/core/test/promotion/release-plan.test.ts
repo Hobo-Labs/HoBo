@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRelease } from "../../src/freight/release.js";
+import { parseRelease } from "../../src/builds/release.js";
 import {
 	acceptReleasePlan,
 	createPlanGeneration,
@@ -8,12 +8,7 @@ import {
 	type ReleasePlanInput,
 	recheckReleasePlan,
 } from "../../src/promotion/release-plan.js";
-import {
-	clock,
-	context,
-	digestOf,
-	MemoryEventStore,
-} from "../freight/fakes.js";
+import { clock, context, digestOf, MemoryEventStore } from "../builds/fakes.js";
 
 function fixture() {
 	const time = clock();

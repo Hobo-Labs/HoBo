@@ -107,7 +107,7 @@ async function delivery(deliver: typeof deliverPaired) {
 				const delivery = {
 					node: mode === "wrong-target" ? "other" : target,
 					state: mode === "pending" ? "STARTING" : "PROMOTED",
-					freightId:
+					buildId:
 						mode === "mismatched" ? target : mode === "empty" ? " " : "one",
 				};
 				return {
@@ -177,11 +177,11 @@ const cases = {
 	],
 	"owner-device-delivery": [
 		['pause.kind === "reconcile" ||', "false ||"],
-		["attempt.preview === delivery.freightId", "true"],
+		["attempt.preview === delivery.buildId", "true"],
 		["delivery.node === attempt.target", "true"],
 		['delivery.state === "PROMOTED"', "true"],
 		['reply.code === "HOBO_CI_DEPLOYED"', "true"],
-		["delivery.freightId.trim()", "true"],
+		["delivery.buildId.trim()", "true"],
 		["if (reply.ok === true &&", "if (true &&"],
 	],
 } as const;

@@ -23,8 +23,8 @@ symptom index is [index.md](./index.md).
   (lease refusal, store error, realizer error) and follow the reconcile
   runbook. `hobo.cd.service.reconciler_restarts` climbs while this happens.
 - **503 with `step:sources`.** Discovery failed (registry/Git host
-  unreachable or credentials wrong). Promotions of existing Freight still run;
-  new Freight waits. See the sources runbook.
+  unreachable or credentials wrong). Promotions of existing builds still run;
+  a new build waits. See the sources runbook.
 - **`step:<other>` failing but ready.** Only store, leases and sources gate
   readiness; other steps retry every tick. A step reported as exceeding its
   deadline is skipped until its earlier call settles — look for a hung

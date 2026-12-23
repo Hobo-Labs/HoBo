@@ -27,7 +27,7 @@ abort signal.
 
 For verified HTTP retention, pass `httpIndexResolution` to
 `createHttpIndexDriver` or `createSubscriptionDrivers` and `resolution` to
-`createFreightSources`. Include `size` and `mediaType` in each index entry.
+`createBuildSources`. Include `size` and `mediaType` in each index entry.
 Set `approvedPaths` to exact HTTPS URLs or directory URLs ending in `/`.
 The host supplies `trustedDigest` from an independent source. A one-time
 `resolveHttpsSelection(driver, selection, ctx, resolution)` uses the same

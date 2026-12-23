@@ -22,7 +22,7 @@ import {
 } from "../src/vercel-prebuilt.js";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
-const FREIGHT = "frt_relay_0123";
+const BUILD = "frt_relay_0123";
 const PROJECT_ID = "prj_relay";
 
 function fakeClient(state: {
@@ -84,7 +84,7 @@ function staged(
 		readyState: "READY",
 		target: "production",
 		createdAt: 2,
-		meta: { hoboFreight: FREIGHT, hoboSha: SHA },
+		meta: { hoboBuild: BUILD, hoboSha: SHA },
 		...overrides,
 	};
 }
@@ -108,8 +108,8 @@ function recordingRunner(
 	return { run, runs };
 }
 
-describe("staging a Freight's build", () => {
-	it("pulls, builds and uploads a staged production build in the checkout, tagged with the Freight", async () => {
+describe("staging a build's build", () => {
+	it("pulls, builds and uploads a staged production build in the checkout, tagged with the build", async () => {
 		const deployments: VercelProjectDeployment[] = [];
 		const state = { deployments };
 		const { client } = fakeClient(state);
@@ -120,7 +120,7 @@ describe("staging a Freight's build", () => {
 			project: "hobo-ci",
 			cwd: "/repo",
 			head: `${SHA}\n`,
-			freightId: FREIGHT,
+			buildId: BUILD,
 			sha: SHA,
 			emit: () => {},
 		});
@@ -135,7 +135,7 @@ describe("staging a Freight's build", () => {
 				"--skip-domain",
 				"--yes",
 				"--meta",
-				`hoboFreight=${FREIGHT}`,
+				`hoboBuild=${BUILD}`,
 				"--meta",
 				`hoboSha=${SHA}`,
 			],
@@ -143,7 +143,7 @@ describe("staging a Freight's build", () => {
 		expect(runner.runs.every((r) => r.cwd === "/repo")).toBe(true);
 	});
 
-	it("refuses to build a checkout that is not at the Freight's commit, running nothing", async () => {
+	it("refuses to build a checkout that is not at the build's commit, running nothing", async () => {
 		const { client } = fakeClient({ deployments: [] });
 		const runner = recordingRunner();
 		const result = await stageVercelBuild({
@@ -152,7 +152,7 @@ describe("staging a Freight's build", () => {
 			project: "hobo-ci",
 			cwd: "/repo",
 			head: "f".repeat(40),
-			freightId: FREIGHT,
+			buildId: BUILD,
 			sha: SHA,
 			emit: () => {},
 		});
@@ -172,7 +172,7 @@ describe("staging a Freight's build", () => {
 			project: "hobo-ci",
 			cwd: "/repo",
 			head: SHA,
-			freightId: FREIGHT,
+			buildId: BUILD,
 			sha: SHA,
 			emit: () => {},
 		});
@@ -184,7 +184,7 @@ describe("staging a Freight's build", () => {
 		expect(runner.runs.map((r) => r.args[0])).toEqual(["pull", "build"]);
 	});
 
-	it("takes the build at the URL vercel deploy printed, not a newer build staged for the same Freight elsewhere", async () => {
+	it("takes the build at the URL vercel deploy printed, not a newer build staged for the same build elsewhere", async () => {
 		const elsewhere = staged({
 			id: "dpl_elsewhere",
 			url: "https://hobo-ci-elsewhere.vercel.app",
@@ -199,14 +199,14 @@ describe("staging a Freight's build", () => {
 			project: "hobo-ci",
 			cwd: "/repo",
 			head: SHA,
-			freightId: FREIGHT,
+			buildId: BUILD,
 			sha: SHA,
 			emit: () => {},
 		});
 		expect(result).toEqual({ ok: true, deployment: staged() });
 	});
 
-	it("fails when vercel deploy prints no deployment URL, whatever builds the Freight has", async () => {
+	it("fails when vercel deploy prints no deployment URL, whatever builds the build has", async () => {
 		const { client } = fakeClient({ deployments: [staged()] });
 		const result = await stageVercelBuild({
 			run: recordingRunner({}, undefined, "").run,
@@ -214,7 +214,7 @@ describe("staging a Freight's build", () => {
 			project: "hobo-ci",
 			cwd: "/repo",
 			head: SHA,
-			freightId: FREIGHT,
+			buildId: BUILD,
 			sha: SHA,
 			emit: () => {},
 		});
@@ -224,10 +224,10 @@ describe("staging a Freight's build", () => {
 		});
 	});
 
-	it("fails when the build at the printed URL names another Freight or commit", async () => {
+	it("fails when the build at the printed URL names another build or commit", async () => {
 		for (const meta of [
-			{ hoboFreight: "frt_other", hoboSha: SHA },
-			{ hoboFreight: FREIGHT, hoboSha: "f".repeat(40) },
+			{ hoboBuild: "frt_other", hoboSha: SHA },
+			{ hoboBuild: BUILD, hoboSha: "f".repeat(40) },
 		]) {
 			const { client } = fakeClient({ deployments: [staged({ meta })] });
 			const result = await stageVercelBuild({
@@ -236,7 +236,7 @@ describe("staging a Freight's build", () => {
 				project: "hobo-ci",
 				cwd: "/repo",
 				head: SHA,
-				freightId: FREIGHT,
+				buildId: BUILD,
 				sha: SHA,
 				emit: () => {},
 			});
@@ -247,7 +247,7 @@ describe("staging a Freight's build", () => {
 		}
 	});
 
-	it("fails when the upload reports success but no build carries the Freight", async () => {
+	it("fails when the upload reports success but no build carries the build", async () => {
 		const { client } = fakeClient({ deployments: [] });
 		const runner = recordingRunner();
 		const result = await stageVercelBuild({
@@ -256,7 +256,7 @@ describe("staging a Freight's build", () => {
 			project: "hobo-ci",
 			cwd: "/repo",
 			head: SHA,
-			freightId: FREIGHT,
+			buildId: BUILD,
 			sha: SHA,
 			emit: () => {},
 		});
@@ -268,14 +268,14 @@ describe("staging a Freight's build", () => {
 });
 
 describe("promoting the staged build", () => {
-	it("points production at the newest build staged for the Freight, by the canonical project id, and names what it replaced", async () => {
+	it("points production at the newest build staged for the build, by the canonical project id, and names what it replaced", async () => {
 		const state = {
 			deployments: [
 				staged({ id: "dpl_older", createdAt: 1 }),
 				staged(),
 				staged({
 					id: "dpl_other",
-					meta: { hoboFreight: "frt_other", hoboSha: SHA },
+					meta: { hoboBuild: "frt_other", hoboSha: SHA },
 				}),
 			],
 			production: "dpl_live",
@@ -284,7 +284,7 @@ describe("promoting the staged build", () => {
 		const result = await promoteStagedBuild({
 			client,
 			project: "hobo-ci",
-			freightId: FREIGHT,
+			buildId: BUILD,
 			sha: SHA,
 			emit: () => {},
 		});
@@ -307,7 +307,7 @@ describe("promoting the staged build", () => {
 		const result = await promoteStagedBuild({
 			client,
 			project: "hobo-ci",
-			freightId: FREIGHT,
+			buildId: BUILD,
 			sha: SHA,
 			emit: () => {},
 		});
@@ -316,12 +316,12 @@ describe("promoting the staged build", () => {
 		expect(calls.some((call) => call.startsWith("promote"))).toBe(false);
 	});
 
-	it("refuses to promote when nothing was staged for the Freight: production never builds", async () => {
+	it("refuses to promote when nothing was staged for the build: production never builds", async () => {
 		const { client, calls } = fakeClient({ deployments: [] });
 		const result = await promoteStagedBuild({
 			client,
 			project: "hobo-ci",
-			freightId: FREIGHT,
+			buildId: BUILD,
 			sha: SHA,
 			emit: () => {},
 		});
@@ -335,14 +335,14 @@ describe("promoting the staged build", () => {
 	it("refuses a staged build of another commit, or one not READY", async () => {
 		const wrongCommit = fakeClient({
 			deployments: [
-				staged({ meta: { hoboFreight: FREIGHT, hoboSha: "e".repeat(40) } }),
+				staged({ meta: { hoboBuild: BUILD, hoboSha: "e".repeat(40) } }),
 			],
 		});
 		expect(
 			await promoteStagedBuild({
 				client: wrongCommit.client,
 				project: "hobo-ci",
-				freightId: FREIGHT,
+				buildId: BUILD,
 				sha: SHA,
 				emit: () => {},
 			}),
@@ -354,7 +354,7 @@ describe("promoting the staged build", () => {
 			await promoteStagedBuild({
 				client: building.client,
 				project: "hobo-ci",
-				freightId: FREIGHT,
+				buildId: BUILD,
 				sha: SHA,
 				emit: () => {},
 			}),
@@ -373,7 +373,7 @@ describe("promoting the staged build", () => {
 		const result = await promoteStagedBuild({
 			client,
 			project: "hobo-ci",
-			freightId: FREIGHT,
+			buildId: BUILD,
 			sha: SHA,
 			emit: () => {},
 		});
@@ -436,7 +436,7 @@ describe("the staging checkout's Vercel output", () => {
 				project: "hobo-ci",
 				cwd: checkout,
 				head: SHA,
-				freightId: FREIGHT,
+				buildId: BUILD,
 				sha: SHA,
 				emit: () => {},
 				bundle: { file, text },
@@ -462,7 +462,7 @@ describe("the staging checkout's Vercel output", () => {
 				project: "hobo-ci",
 				cwd: "/repo",
 				head: SHA,
-				freightId: FREIGHT,
+				buildId: BUILD,
 				sha: SHA,
 				emit: () => {},
 				removeOutput: (directory) => removed.push(directory),
@@ -480,7 +480,7 @@ describe("the staging checkout's Vercel output", () => {
 			await promoteStagedBuild({
 				client,
 				project: "hobo-ci",
-				freightId: FREIGHT,
+				buildId: BUILD,
 				sha: SHA,
 				emit: () => {},
 			}),

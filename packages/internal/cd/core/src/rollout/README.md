@@ -50,7 +50,7 @@ Progressive exposure for one promotion, Camp by Camp and stage by stage
    waiting out the progress deadline.
 6. **Rollback (D12, I7).** Zero exposure through Station cutover (the reverse
    cutover to the stable backend), then a rollback Delta (`intent: rollback`,
-   base = the promoted Set, Freight = the predecessor Set's) opened on the
+   base = the promoted Set, builds = the predecessor Set's) opened on the
    Delta ledger for the promotion gate to decide and the reconciler to apply.
    The orchestrator never applies a Set (I2). That Delta records intent and
    target only (no changes); the promotion saga's concrete rollback Delta on
@@ -226,7 +226,7 @@ store, independent running-application probe and on-call outbox destination.
    dispatch. An accepted rollback only means a request was recorded.
    Run `verify(ctx)` independently after restart and until the deadline.
    Require fresh Crew convergence and a separate healthy application probe
-   on the exact restored Set and Freight. Bound the probe with a host timeout.
+   on the exact restored Set and builds. Bound the probe with a host timeout.
    Read observations only from the trusted Camp reconciler. Each v2
    remediation record carries the reservation's positive decimal fence.
    A matching or later lease in that Camp can confirm convergence. Stale

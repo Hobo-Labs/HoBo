@@ -256,8 +256,8 @@ async function main(): Promise<void> {
 	const [value, digestListPath] = process.argv.slice(2);
 	const releaseRef = process.env.HOBO_RELEASE_VERSION?.trim() ?? "";
 	const repository = process.env.GITHUB_REPOSITORY?.trim() ?? "";
-	const freightHome = process.env.HOBO_RELEASE_CD_HOME?.trim() ?? "";
-	if (!value || !digestListPath || !releaseRef || !repository || !freightHome) {
+	const buildHome = process.env.HOBO_RELEASE_CD_HOME?.trim() ?? "";
+	if (!value || !digestListPath || !releaseRef || !repository || !buildHome) {
 		console.error(
 			"usage: HOBO_RELEASE_VERSION=... GITHUB_REPOSITORY=... HOBO_RELEASE_CD_HOME=... push-release-service-image.mts <image-id> <digest-list-path>",
 		);
@@ -288,7 +288,7 @@ async function main(): Promise<void> {
 		await publishReleaseGhcrImages({
 			releaseRef,
 			repository,
-			freightHome,
+			buildHome,
 			images: [image],
 			imageId: id,
 		});

@@ -56,7 +56,7 @@ function installer(version: string): MachineRelease {
 		},
 		write: true,
 		owner: "north",
-		freight: sha256Digest(entry),
+		build: sha256Digest(entry),
 		fence: 1n,
 		signal: new AbortController().signal,
 	};

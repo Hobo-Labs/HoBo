@@ -8,10 +8,10 @@ import { sanitizeReasons } from "@hobo/cd-core/reconcile";
 import { describe, expect, it } from "vitest";
 import { releaseDiagnostics } from "../src/index.js";
 import {
-	formatReleaseFreightBlockedReason,
-	releaseFreightStructuredFromFields,
+	formatReleaseBuildBlockedReason,
+	releaseBuildStructuredFromFields,
 	validateReasonStructuredDetail,
-} from "../src/release-freight-detail.js";
+} from "../src/release-build-detail.js";
 import { ociStructuredScopePayload } from "../src/release-oci-detail.js";
 
 const CREDENTIAL = "owner://GHCR_PUBLISH";
@@ -71,10 +71,7 @@ describe("release oci structured detail", () => {
 		);
 		expect(structured?.detailKind).toBe(kind);
 		expect(
-			formatReleaseFreightBlockedReason(
-				"RESOLVER_PROVIDER_REJECTED",
-				structured,
-			),
+			formatReleaseBuildBlockedReason("RESOLVER_PROVIDER_REJECTED", structured),
 		).toBe(expected(requestedScope));
 	});
 
@@ -116,7 +113,7 @@ describe("release oci structured detail", () => {
 				}),
 			);
 			expect(structured, detailKind).toBeUndefined();
-			const formatted = formatReleaseFreightBlockedReason(
+			const formatted = formatReleaseBuildBlockedReason(
 				"RESOLVER_PROVIDER_REJECTED",
 				create(ReasonStructuredDetailSchema, {
 					credentialRef: CREDENTIAL,
@@ -147,7 +144,7 @@ describe("release oci structured detail", () => {
 		expect(
 			ociStructuredScopePayload("oci-credential-refused", token, REALIZE),
 		).toBe(REALIZE);
-		const redacted = releaseFreightStructuredFromFields({
+		const redacted = releaseBuildStructuredFromFields({
 			credentialRef: CREDENTIAL,
 			requestedScope: ociStructuredScopePayload(
 				"oci-upload-foreign-host",
@@ -158,12 +155,12 @@ describe("release oci structured detail", () => {
 		});
 		expect(redacted?.requestedScope).toBe("foreign-host");
 		expect(
-			formatReleaseFreightBlockedReason("RESOLVER_PROVIDER_REJECTED", redacted),
+			formatReleaseBuildBlockedReason("RESOLVER_PROVIDER_REJECTED", redacted),
 		).toBe(
 			`RESOLVER_PROVIDER_REJECTED: provider=oci-registry oci-reason=oci-upload-foreign-host credential=${CREDENTIAL}`,
 		);
 		const host = runtimeSyntheticHost();
-		const kept = releaseFreightStructuredFromFields({
+		const kept = releaseBuildStructuredFromFields({
 			credentialRef: CREDENTIAL,
 			requestedScope: ociStructuredScopePayload(
 				"oci-upload-foreign-host",
@@ -172,7 +169,7 @@ describe("release oci structured detail", () => {
 			),
 			detailKind: "oci-upload-foreign-host",
 		});
-		const line = formatReleaseFreightBlockedReason(
+		const line = formatReleaseBuildBlockedReason(
 			"RESOLVER_PROVIDER_REJECTED",
 			kept,
 		);

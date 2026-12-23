@@ -9,7 +9,7 @@ import type {
 	ReconcilerLease,
 } from "@hobo/cd-core";
 import { createReleaseAuthority, RELEASE_DECIDED } from "@hobo/cd-core/authz";
-import { releaseId } from "@hobo/cd-core/freight";
+import { releaseId } from "@hobo/cd-core/builds";
 import {
 	acceptReleasePlan,
 	createPlanGeneration,

@@ -12,7 +12,7 @@ export type YardRelease = Readonly<{
 	environment: string;
 	productId: string;
 	app: ApplicationBundle;
-	freight: string;
+	build: string;
 	artifactDigest: string;
 	image?: string;
 	owner: string;
@@ -41,7 +41,7 @@ export type YardDelivery = Readonly<{
 		| ((
 				input: Pick<
 					YardRelease,
-					"app" | "freight" | "artifactDigest" | "image" | "owner"
+					"app" | "build" | "artifactDigest" | "image" | "owner"
 				>,
 		  ) => string | Promise<string>)
 		| undefined;

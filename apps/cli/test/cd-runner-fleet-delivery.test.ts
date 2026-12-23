@@ -1,36 +1,3 @@
-// HoBo's runner fleet delivered by its own @hobo/cd, end to end and offline
-// (packages/ci-gh-actions/deploy/runner-fleet/README.md).
-//
-// 1. The BUILT binary against the repository's real delivery module: the
-//    agent enrolls by double opt-in, the fleet's Placement is decidable
-//    (its declared Rail approves the fleet's provider), and `agent run` on a
-//    box worker registers the runner-host realizer with the worker's job
-//    ports and runs its loop, and so does a local runner whose controller
-//    is a supervised process (its runner presence read from its state
-//    directory).
-// 2. In process, on the durable SQLite journal, the same records in JSON
-//    form, a Station composed by `openCdRuntime` and an agent composed the
-//    way `agent run` composes it (its job ports read from a fake box
-//    worker's data directory), over a loopback transport to the Station's
-//    own feed (real SVID + DPoP): placement decide, a PROGRESSIVE_PER_GROUP
-//    fan-out over the pilot group that defers an unready host, a converge
-//    that swaps the controller digest, and a failed verify that restores it.
-//
-// 3. The fan-out end to end through the composed PromotionService, over a
-//    pilot (the box) and a fleet-ring host: the pilot's promotion is
-//    admitted (lineage from the recorded placement decision, the aggregate
-//    gate within the Rail's max_fanout_camps and the Station budget), and
-//    Matching plans the Freight its source discovered with the fleet's
-//    declared Bindle on the runner-host offering, so the promotion writes
-//    the box's Set with the Freight's image on its runner-host row. The
-//    agent converges it, the Station's runner-host suite verifies it from
-//    the agent's own report, the pilot qualifies and the fleet group starts.
-//    A version that fails verify is restored by the agent, swapped to once
-//    only, and halts the fan-out before the fleet group.
-//
-// Legs 2 and the process host adopt a host's first Set (what it runs today)
-// through the desired-state ledger: a fresh host is not placed until its
-// agent has reported, and it reports against a Set.
 import { spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -41,6 +8,9 @@ import { create, fromJson } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
 	AssemblyRule,
+	type BuildId,
+	BuildManifestRecordSchema,
+	BuildOrigin,
 	CampClaimRecordSchema,
 	CampConditionType,
 	type CampId,
@@ -49,9 +19,6 @@ import {
 	DeltaRecordSchema,
 	FanoutStrategy,
 	type FeedResponse,
-	type FreightId,
-	FreightManifestRecordSchema,
-	FreightOrigin,
 	PromotionState,
 	ReconcileObservationRecordSchema,
 	type ReconcilerId,
@@ -134,11 +101,6 @@ const AGENT_STOP_BACKSTOP_MS = slow(60_000);
 // SAFETY: the runner fleet's Camp id for host `box` (hobo-ci-runners/<host id>).
 const BOX = "hobo-ci-runners/box" as CampId;
 const FLEET = "hobo-ci-runner-fleet";
-/**
- * Recorded OCI image manifests the fake registry serves: each image's digest
- * is the sha256 of its manifest bytes, so Freight ingest verifies it at its
- * coordinate exactly as it would against GHCR.
- */
 const MANIFESTS = new Map(
 	["previous", "target", "broken"].map((release) => {
 		const body = JSON.stringify({
@@ -862,11 +824,11 @@ async function openFleet(
 		// Inventory scans the journal from where it starts (cold start).
 		await station.cd.inventory.tick(ops);
 
-		async function recordFreight(image: string) {
+		async function recordBuild(image: string) {
 			const recorded = await station.cd.ingest.manifest(
 				{
-					manifest: fromJson(FreightManifestRecordSchema, {
-						schemaVersion: "hobo.freight-manifest/v1",
+					manifest: fromJson(BuildManifestRecordSchema, {
+						schemaVersion: "hobo.cd.build-manifest/v1",
 						bindle: FLEET,
 						// Ingested by hand, not discovered by the fleet's source:
 						// no declaration is stored under it, so promotion cannot
@@ -888,21 +850,15 @@ async function openFleet(
 			if (!recorded.ok) throw new Error(recorded.reasons[0]?.message);
 			return recorded.value;
 		}
-		/**
-		 * One image version as the fleet's source discovers it: its Freight
-		 * names the applied source by its definition digest (the source has
-		 * no declaration member), which is what lets the Station plan it with
-		 * the fleet's declared Bindle.
-		 */
-		async function discoverFreight(image: string) {
+		async function discoverBuild(image: string) {
 			const source = (await station.cd.sources.list()).find(
 				(entry) => entry.name === RUNNER_IMAGE_SOURCE,
 			);
 			if (!source) throw new Error("the fleet's source is not applied");
-			const recorded = await station.cd.freight.record(
+			const recorded = await station.cd.build.record(
 				{
-					manifest: fromJson(FreightManifestRecordSchema, {
-						schemaVersion: "hobo.freight-manifest/v1",
+					manifest: fromJson(BuildManifestRecordSchema, {
+						schemaVersion: "hobo.cd.build-manifest/v1",
 						bindle: FLEET,
 						declarationHash: definitionDigest(source),
 						artifacts: [
@@ -916,7 +872,7 @@ async function openFleet(
 						],
 						labels: { [SOURCE_LABEL]: RUNNER_IMAGE_SOURCE },
 					}),
-					origin: FreightOrigin.SOURCE_DISCOVERY,
+					origin: BuildOrigin.SOURCE_DISCOVERY,
 					sourceName: RUNNER_IMAGE_SOURCE,
 				},
 				ops,
@@ -930,7 +886,7 @@ async function openFleet(
 		async function setFor(
 			image: string,
 			deltaId: string,
-			freightId: string,
+			buildId: string,
 			campId: CampId = BOX,
 		) {
 			const resolved = runnerHostResolvedSet({
@@ -946,7 +902,7 @@ async function openFleet(
 				create(DeltaRecordSchema, {
 					deltaId,
 					campId,
-					freightId,
+					buildId,
 					baseSetId: current?.setId ?? "",
 					intent: "promote",
 					changes: diffResolvedSets(base, resolved),
@@ -983,8 +939,8 @@ async function openFleet(
 			ops,
 			agent: boxAgent.agent,
 			agentCtx: boxAgent.agentCtx,
-			recordFreight,
-			discoverFreight,
+			recordBuild,
+			discoverBuild,
 			setFor,
 			async close() {
 				for (const store of agentStores) await store.close();
@@ -1012,7 +968,7 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			ops,
 			agent,
 			agentCtx,
-			recordFreight,
+			recordBuild,
 			setFor,
 		} = fleet;
 		try {
@@ -1033,8 +989,8 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			);
 
 			// Baseline: the digest the box runs today, adopted as its first Set.
-			const baseline = await recordFreight(PREVIOUS);
-			await setFor(PREVIOUS, "delta_e2e_baseline", baseline.freightId);
+			const baseline = await recordBuild(PREVIOUS);
+			await setFor(PREVIOUS, "delta_e2e_baseline", baseline.buildId);
 			const adopted = await agent.reconcileOnce(BOX, agentCtx);
 			expect(ReconcileStatus[adopted.status]).toBe("CONVERGED");
 			expect(host.calls).not.toContain(`pull ${PREVIOUS}`);
@@ -1100,9 +1056,7 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 				});
 			expect(await ingest(false)).toEqual({ ingested: true, ready: false });
 
-			// A PROGRESSIVE_PER_GROUP fan-out of new Freight over the decision:
-			// the mandatory pilot group runs first, one host in flight.
-			const freight = await recordFreight(TARGET);
+			const build = await recordBuild(TARGET);
 			const pipeline = await station.cd.pipelines.get(FLEET);
 			const node = pipeline?.nodes.find((n) => n.name === "fleet");
 			if (!node?.fanout) throw new Error("the fleet node has no fan-out");
@@ -1113,8 +1067,7 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 				{
 					pipeline: FLEET,
 					node: "fleet",
-					// SAFETY: the id the Freight ledger just recorded.
-					freightId: freight.freightId as FreightId,
+					buildId: build.buildId as BuildId,
 					decision: decided.value,
 					fanout: node.fanout,
 					departure: node.departure,
@@ -1148,17 +1101,9 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			expect(await ingest(true)).toEqual({ ingested: true, ready: true });
 			await station.cd.fanout.tick(ops);
 			expect((await progressed()).map((p) => p.outcome)).toContain("requested");
-			// What the requested promotion then does is the next test's subject
-			// (file comment, 3); this run's Freight was ingested by hand, not
-			// discovered by the fleet's source, so promotion cannot plan it and
-			// the legs below write the Set directly.
 
 			// The converge the pilot's promotion asks for: drain, swap by digest, verify.
-			const swapped = await setFor(
-				TARGET,
-				"delta_e2e_target",
-				freight.freightId,
-			);
+			const swapped = await setFor(TARGET, "delta_e2e_target", build.buildId);
 			const converged = await agent.reconcileOnce(BOX, agentCtx);
 			expect(ReconcileStatus[converged.status]).toBe("CONVERGED");
 			expect(converged.setId).toBe(swapped.setId);
@@ -1173,8 +1118,8 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			expect(existsSync(worker.admissionPaused)).toBe(false);
 
 			// A failed verify restores the previous digest.
-			const broken = await recordFreight(BROKEN);
-			await setFor(BROKEN, "delta_e2e_broken", broken.freightId);
+			const broken = await recordBuild(BROKEN);
+			await setFor(BROKEN, "delta_e2e_broken", broken.buildId);
 			const blocked = await agent.reconcileOnce(BOX, agentCtx);
 			expect(ReconcileStatus[blocked.status]).toBe("BLOCKED");
 			expect(blocked.reasons.at(-1)?.code).toBe("runner-host-verify-failed");
@@ -1224,8 +1169,8 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			agents,
 			advance,
 			ingestErrors,
-			recordFreight,
-			discoverFreight,
+			recordBuild,
+			discoverBuild,
 			setFor,
 		} = fleet;
 		const agentOf = (campId: CampId) => {
@@ -1289,12 +1234,12 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 		}
 		try {
 			// Each host adopts what it runs today (no pull: already running).
-			const baseline = await recordFreight(PREVIOUS);
+			const baseline = await recordBuild(PREVIOUS);
 			for (const campId of [BOX, MESH]) {
 				await setFor(
 					PREVIOUS,
 					`delta_adopt_${campId.split("/")[1]}`,
-					baseline.freightId,
+					baseline.buildId,
 					campId,
 				);
 				expect(ReconcileStatus[(await reconcile(campId)).status]).toBe(
@@ -1324,14 +1269,12 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			if (!node?.fanout) throw new Error("the fleet node has no fan-out");
 			expect(RolloutStrategy[node.strategy]).toBe("ALL_AT_ONCE");
 
-			// New image Freight, the way the node takes it: from its source.
-			const target = await discoverFreight(TARGET);
+			const target = await discoverBuild(TARGET);
 			const started = await station.cd.fanout.start(
 				{
 					pipeline: FLEET,
 					node: "fleet",
-					// SAFETY: the id the Freight ledger just recorded.
-					freightId: target.freightId as FreightId,
+					buildId: target.buildId as BuildId,
 					decision: decided.value,
 					fanout: node.fanout,
 					departure: node.departure,
@@ -1342,24 +1285,19 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			if (!started.ok) throw new Error(started.reasons[0]?.message);
 			const fanoutId = started.value.fanoutId;
 
-			// The pilot's turn: its promotion is admitted (lineage from the
-			// recorded decision, the aggregate gate within the Rail's cap and
-			// the Station budget) and Matching resolves the Freight into the
-			// box's Set: the runner-host row on the box's own provider, its
-			// image the Freight's, pinned by digest.
 			await stationTick();
 			await stationTick();
 			expect(budgetAsked).toContain(station.config.stationId);
 			const [promotion] = await station.cd.promotions.list({ campId: BOX });
 			expect(promotion?.fanoutId).toBe(fanoutId);
 			const pilot = await rowOf(BOX);
-			expect(pilot.set?.freightId).toBe(target.freightId);
+			expect(pilot.set?.buildId).toBe(target.buildId);
 			expect(pilot.set?.origin).toBe(SetOrigin.PROMOTION);
 			expect(pilot.row?.name).toBe("runner-controller");
 			expect(pilot.row?.realizationParameters).toEqual({ image: TARGET });
 			expect(pilot.match?.providerId).toBe("self-hosted");
 			// Only the pilot moves: the fleet group waits for it.
-			expect((await rowOf(MESH)).set?.freightId).toBe(baseline.freightId);
+			expect((await rowOf(MESH)).set?.buildId).toBe(baseline.buildId);
 			expect((await progressed(fanoutId)).map((p) => p.campId)).not.toContain(
 				MESH,
 			);
@@ -1388,7 +1326,7 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 				"requested",
 			);
 			const next = await rowOf(MESH);
-			expect(next.set?.freightId).toBe(target.freightId);
+			expect(next.set?.buildId).toBe(target.buildId);
 			expect(next.row?.realizationParameters).toEqual({ image: TARGET });
 			expect(ReconcileStatus[(await reconcile(MESH)).status]).toBe("CONVERGED");
 			expect(hostOf(MESH).runningImage()).toBe(TARGET);
@@ -1404,13 +1342,12 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			// BLOCKED report fails the pilot at once (no wait for the progress
 			// deadline), the compensation restores the host's previous Set, and
 			// the fleet group never starts.
-			const broken = await discoverFreight(BROKEN);
+			const broken = await discoverBuild(BROKEN);
 			const halted = await station.cd.fanout.start(
 				{
 					pipeline: FLEET,
 					node: "fleet",
-					// SAFETY: the id the Freight ledger just recorded.
-					freightId: broken.freightId as FreightId,
+					buildId: broken.buildId as BuildId,
 					decision: decided.value,
 					fanout: node.fanout,
 					departure: node.departure,
@@ -1442,20 +1379,17 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			expect(hostOf(BOX).runningImage()).toBe(TARGET);
 			const promotionsOfBox = await station.cd.promotions.list({ campId: BOX });
 			const failedPromotion = promotionsOfBox.find(
-				(p) => p.freightId === broken.freightId,
+				(p) => p.buildId === broken.buildId,
 			);
 			expect(failedPromotion).toBeDefined();
-			// The restore is a rollback to the previous Freight, and the host's
-			// desired Set is back on it: nothing is left pointing at the
-			// broken version.
 			expect(
 				promotionsOfBox.some(
 					(p) =>
-						p.freightId === target.freightId &&
+						p.buildId === target.buildId &&
 						PromotionState[p.state] === "ROLLED_BACK",
 				),
 			).toBe(true);
-			expect((await rowOf(BOX)).set?.freightId).toBe(target.freightId);
+			expect((await rowOf(BOX)).set?.buildId).toBe(target.buildId);
 			expect((await rowOf(BOX)).row?.realizationParameters).toEqual({
 				image: TARGET,
 			});
@@ -1470,7 +1404,7 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			await fleet.close();
 		}
 	});
-	it("swaps a process host to the release its Freight pairs with the image, from the delivery module's source down to the supervisor", {
+	it("swaps a process host to the release its build pairs with the image, from the delivery module's source down to the supervisor", {
 		timeout: 120_000,
 	}, async () => {
 		const home = await freshDir();
@@ -1564,9 +1498,6 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			expect(appliedSource?.assembly).toBe(AssemblyRule.SAME_VERSION);
 			expect(appliedSource?.subscriptions).toHaveLength(3);
 
-			// One version's Freight as the source assembles it: the image from
-			// GHCR (its manifest digest) and the worker release from the index
-			// (its bytes' digest, the bytes held in the artifact store).
 			const worker = subscription(RUNNER_RELEASE_ARTIFACTS.workerRelease);
 			const image = subscription("hobo-ci-worker");
 			async function recordVersion(index: number, release: string) {
@@ -1584,8 +1515,8 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 				const manifestDigest = digestOf(imageOf(version));
 				const recorded = await station.cd.ingest.manifest(
 					{
-						manifest: fromJson(FreightManifestRecordSchema, {
-							schemaVersion: "hobo.freight-manifest/v1",
+						manifest: fromJson(BuildManifestRecordSchema, {
+							schemaVersion: "hobo.cd.build-manifest/v1",
 							bindle: FLEET,
 							declarationHash: `sha256:${createHash("sha256").update(`${FLEET}@${version}`).digest("hex")}`,
 							artifacts: [
@@ -1684,17 +1615,13 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 				principal: { kind: "service", id: `agent:${reconcilerId}` },
 				now,
 			};
-			// The Set each recorded Freight resolves to: its runner-host row's
-			// parameters come from the Freight's own artifacts, as promotion
-			// binds them (file comment, 3); applied directly here, since this
-			// leg's Freight is ingested by hand rather than source-discovered.
 			async function converge(index: number) {
 				const release = releaseDigests[index] ?? "";
-				const freight = await recordVersion(index, release);
+				const build = await recordVersion(index, release);
 				const parameters = runnerHostRealizationParameters(
-					freight.manifest?.artifacts ?? [],
+					build.manifest?.artifacts ?? [],
 				);
-				if (!parameters) throw new Error("the Freight has no image");
+				if (!parameters) throw new Error("the build has no image");
 				const resolved = runnerHostResolvedSet({
 					campId: BOX,
 					parameters,
@@ -1706,7 +1633,7 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 					create(DeltaRecordSchema, {
 						deltaId,
 						campId: BOX,
-						freightId: freight.freightId,
+						buildId: build.buildId,
 						baseSetId: current?.setId ?? "",
 						intent: "promote",
 						changes: diffResolvedSets(
@@ -1738,8 +1665,6 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			expect(host.running()).toEqual([releaseDigests[0]]);
 			const second = await converge(1);
 			expect(ReconcileStatus[second.observed.status]).toBe("CONVERGED");
-			// The host runs the release by its bytes' digest, not the image's
-			// manifest digest the same Freight carries.
 			expect(second.parameters.workerRelease).toBe(
 				`${RUNNER_RELEASE_ARTIFACTS.workerRelease}@${releaseDigests[1]}`,
 			);

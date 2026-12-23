@@ -73,11 +73,11 @@ function assignments(
 			enrollment.targetId !== first.enrollment?.targetId ||
 			bindle !== first.bindle ||
 			!isDeepStrictEqual(delivery, first.delivery) ||
-			!allowed.includes(enrollment.yardBinding.freight) ||
-			seen.has(enrollment.yardBinding.freight)
+			!allowed.includes(enrollment.yardBinding.build) ||
+			seen.has(enrollment.yardBinding.build)
 		)
 			return unavailable();
-		seen.add(enrollment.yardBinding.freight);
+		seen.add(enrollment.yardBinding.build);
 	}
 	return configured;
 }
@@ -157,20 +157,20 @@ export type Enrollment = NonNullable<
 export function approvedInstallation(
 	enrollment: Enrollment,
 	content: string,
-	freightId: string,
+	buildId: string,
 ) {
 	const { tenant, camp, route, binding, reconcilerId } = enrollment;
 	const { campId } = camp;
 	const grant =
 		assignments(content, tenant, reconcilerId, [campId])?.find(
-			(row) => row.enrollment?.yardBinding.freight === freightId,
+			(row) => row.enrollment?.yardBinding.build === buildId,
 		) ?? unavailable();
 	const { delivery, bindle } = grant;
 	const local = grant.enrollment ?? unavailable();
 	const { yardBinding: pin, files, memberKey, reconcilerId: member } = local;
 	const spec = validateApplication(local.spec);
 	const releaseId = digest(local.releaseId);
-	const freight = digest(freightId);
+	const build = digest(buildId);
 	const projection = machineProjectionDigest(
 		releaseId,
 		memberKey,
@@ -199,7 +199,7 @@ export function approvedInstallation(
 		pin.binding !== yardBindingRowKey(binding) ||
 		pin.configurationDigest !==
 			yardConfigurationDigest(route.yard, binding, projection) ||
-		pin.freight !== freight ||
+		pin.build !== build ||
 		spec.bindle !== bindle ||
 		pin.service !== bindle ||
 		spec.files.length !== files.length ||
@@ -217,7 +217,7 @@ export function approvedInstallation(
 		files,
 		delivery,
 		targetId,
-		freight,
+		build,
 		releaseId,
 	};
 }
@@ -230,16 +230,8 @@ function selection(
 	const { tenant, camp, route } = enrollment;
 	const { desired, resolved, reconcilerId, campId } = input;
 
-	const {
-		pin,
-		projection,
-		spec,
-		files,
-		delivery,
-		targetId,
-		freight,
-		releaseId,
-	} = approvedInstallation(enrollment, content, desired.freightId);
+	const { pin, projection, spec, files, delivery, targetId, build, releaseId } =
+		approvedInstallation(enrollment, content, desired.buildId);
 	const { bindle } = spec;
 	const row = resolved.plan.resources[0];
 	const params = row?.realizationParameters;
@@ -270,7 +262,7 @@ function selection(
 				source.station !== pin.station ||
 				source.junction !== pin.junction ||
 				source.service !== bindle ||
-				source.freight !== freight ||
+				source.build !== build ||
 				source.artifactDigest !== pin.artifactDigest)) ||
 		desired.tenant !== tenant ||
 		resolved.tenant !== tenant ||
@@ -293,7 +285,7 @@ function selection(
 			tenant,
 			targetId,
 			reconcilerId,
-			freight,
+			build,
 			spec,
 			target: delivery,
 			selection: {
@@ -327,7 +319,7 @@ export async function verifyMachineBinding(
 		route,
 		camp.stationId,
 		app,
-		pin.freight,
+		pin.build,
 		tenant,
 		camp.campId,
 		now,

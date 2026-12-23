@@ -1322,7 +1322,7 @@ describe("hobo ci deploy through @hobo/cd-core: preview, then production (fakes,
 });
 
 describe("hobo ci deploy --dry-run names its delivery through @hobo/cd-core", () => {
-	it("says which pipeline node and Camp the Freight is promoted to, and what verifies it", async () => {
+	it("says which pipeline node and Camp the build is promoted to, and what verifies it", async () => {
 		const { fetch, sent } = unreachable();
 		const ran = await deploy(
 			[...RELAY, "--target", "production", "--dry-run"],
@@ -1337,7 +1337,7 @@ describe("hobo ci deploy --dry-run names its delivery through @hobo/cd-core", ()
 		});
 		expect(ran.envelope.message).toEqual(
 			expect.stringContaining(
-				"only if preview qualified the same Freight (the same commit)",
+				"only if preview qualified the same build (the same commit)",
 			),
 		);
 		expect(sent).toEqual([]);

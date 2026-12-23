@@ -23,17 +23,18 @@ import {
 	type FanoutAggregateDeps,
 } from "../adapters/gatekeeper.js";
 import { readArchive } from "../artifacts/distribution.js";
-import { CD_DEFAULTS } from "../events.js";
 import {
 	createReleaseLedger,
 	type ReleaseLedger,
 	type ReleaseSelectionVerifier,
-} from "../freight/release-journal.js";
+} from "../builds/release-journal.js";
+import { CD_DEFAULTS } from "../events.js";
 import { verifyApplicationContent } from "../ingest/release-normalization.js";
 import type {
 	ApprovalPort,
 	ArtifactStore,
 	ArtifactStoreConfig,
+	BuildLedger,
 	CampId,
 	CampInventory,
 	CampMembers,
@@ -55,7 +56,6 @@ import type {
 	Digest,
 	DriftPolicy,
 	FanoutController,
-	FreightLedger,
 	NotificationPort,
 	PipelineController,
 	PlacementEngine,
@@ -130,7 +130,7 @@ export type CdComposeScope = Readonly<{
 	telemetry: TelemetrySink;
 	authorizer: CdAuthorizer;
 	artifacts: ArtifactStore;
-	freight: FreightLedger;
+	build: BuildLedger;
 	releases: ReleaseLedger;
 	desired: DesiredStateReader & DeltaLedger;
 	windows: ChangeWindows;
@@ -333,9 +333,9 @@ export function wireContinuousDelivery(
 			? { registries: input.artifactRegistries, ...artifactVerifierDeps }
 			: artifactVerifierDeps,
 	);
-	const freight = put(
-		"freight",
-		f.createFreightLedger({
+	const build = put(
+		"build",
+		f.createBuildLedger({
 			...base,
 			artifacts: artifactVerifier,
 			telemetry: sink,
@@ -345,7 +345,7 @@ export function wireContinuousDelivery(
 		"releases",
 		createReleaseLedger({
 			...base,
-			freight,
+			build,
 			authorizer,
 			verifySelection: a.verifyReleaseSelection,
 			verifyNormalized: (release, key, manifest, ctx) =>
@@ -384,7 +384,7 @@ export function wireContinuousDelivery(
 						...ciReaders,
 						...base,
 						artifacts,
-						freight,
+						build,
 						releases,
 						publishers,
 						authorizer,
@@ -403,24 +403,24 @@ export function wireContinuousDelivery(
 			? { readRailEvents: input.readRailEvents }
 			: undefined),
 	});
-	const freightSourceDeps = {
+	const buildSourceDeps = {
 		...registryAdapter,
 		...base,
-		ledger: freight,
+		ledger: build,
 		drivers,
 		provenance,
 		authorizer,
 		webhookSecrets: input.webhookSecrets ?? input.credentials,
 	};
-	const sources = f.createFreightSources(
+	const sources = f.createBuildSources(
 		input.webhookReceivers
-			? { ...freightSourceDeps, webhookReceivers: input.webhookReceivers }
-			: freightSourceDeps,
+			? { ...buildSourceDeps, webhookReceivers: input.webhookReceivers }
+			: buildSourceDeps,
 	);
-	const ingest = f.createFreightIngest({
+	const ingest = f.createBuildIngest({
 		...registryAdapter,
 		...base,
-		ledger: freight,
+		ledger: build,
 		publishers,
 		provenance,
 		sources,
@@ -525,7 +525,7 @@ export function wireContinuousDelivery(
 			windows,
 			telemetry: sink,
 			...base,
-			freight,
+			build,
 			promotions: latePromotions.ref,
 			placement,
 			fanout: lateFanout.ref,
@@ -537,7 +537,7 @@ export function wireContinuousDelivery(
 		"fanout",
 		f.createFanoutController({
 			...base,
-			freight,
+			build,
 			promotions: latePromotions.ref,
 			inventory,
 			desired,
@@ -556,7 +556,7 @@ export function wireContinuousDelivery(
 		suitesConfigured: a.suites !== undefined,
 		...(previewHost ? { previewReservations: previewHost } : undefined),
 		...base,
-		freight,
+		build,
 		pipelines,
 		desired,
 		resolver: a.resolver(scope),
@@ -594,7 +594,7 @@ export function wireContinuousDelivery(
 			host: previewHost,
 			authorizer,
 			promotions,
-			freight,
+			build,
 		});
 	if (health) {
 		const release: ReleaseDependencies = {
@@ -603,7 +603,7 @@ export function wireContinuousDelivery(
 			resolver: promotionDeps.resolver,
 			pipelines,
 			desired,
-			freight,
+			build,
 			approvals,
 			promotions,
 			route: (camp: CampId) => health.route(camp),
@@ -740,7 +740,7 @@ export function wireContinuousDelivery(
 	]);
 
 	return Object.freeze({
-		freight,
+		build,
 		releases,
 		releaseGate,
 		ingest,

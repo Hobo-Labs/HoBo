@@ -25,7 +25,7 @@ package cd
 	tenant:            string & !=""
 	environment?:      string
 	campId:            string & !=""
-	freightId?:        "" | #Sha256
+	buildId?:        "" | #Sha256
 	planHash:          #Sha256
 	contentHash:       #Sha256
 	predecessorSetId?: string
@@ -52,7 +52,7 @@ package cd
 	deltaId:             =~"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" & !~"^set_"
 	campId:              string & !=""
 	baseSetId?:          string
-	freightId?:          "" | #Sha256
+	buildId?:          "" | #Sha256
 	changes?:            [...#ResourceChange]
 	infrastructureDiff?: [...#ResourceChange]
 	openedBy?:           string

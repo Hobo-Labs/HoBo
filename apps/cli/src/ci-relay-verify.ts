@@ -1,6 +1,6 @@
 import { clone, create } from "@bufbuild/protobuf";
 import {
-	type FreightId,
+	type BuildId,
 	type Outcome,
 	PipelineRecordSchema,
 	ReasonRecordSchema,
@@ -36,7 +36,6 @@ const READINESS_PARTS = ["configService", "cache", "executionHost"] as const;
 // public-contract: why a relay's production verification failed, by what its
 // production origin answered (`relayVerifyFailure`).
 export const RELAY_VERIFY_REFUSAL = Object.freeze({
-	/** The production origin serves another commit than the Freight's. */
 	commitMismatch: "HOBO_CI_DEPLOY_COMMIT_MISMATCH",
 	/** `/readyz`: the relay's config service holds no valid configuration. */
 	relayNotConfigured: "HOBO_CI_DEPLOY_RELAY_NOT_CONFIGURED",
@@ -44,7 +43,6 @@ export const RELAY_VERIFY_REFUSAL = Object.freeze({
 	relayNotReady: "HOBO_CI_DEPLOY_RELAY_NOT_READY",
 } as const);
 
-/** The status a `/healthz` that does not name the Freight's commit reads as. */
 export const COMMIT_MISMATCH_STATUS = 412;
 
 const ORIGIN = /^https:\/\/[^/?#\s@]+$/u;
@@ -140,7 +138,7 @@ export function deployedPreviewSuites(
 			],
 		}) satisfies Outcome<never>;
 	return {
-		async run(input: Readonly<{ suite: string; freightId: FreightId }>) {
+		async run(input: Readonly<{ suite: string; buildId: BuildId }>) {
 			if (input.suite !== RELAY_PREVIEW_DEPLOYMENT_SUITE)
 				return refuse(
 					"verification-suite-unknown",
@@ -150,7 +148,7 @@ export function deployedPreviewSuites(
 			const intended = observe.intended();
 			if (intended === undefined)
 				throw new Error(
-					`the promotion has created no commit-bound deployment for ${input.freightId} yet`,
+					`the promotion has created no commit-bound deployment for ${input.buildId} yet`,
 				);
 			let deployment:
 				| Readonly<{ readyState?: string; raw: JsonValue }>
@@ -163,7 +161,7 @@ export function deployedPreviewSuites(
 						"verification-deployment-read-refused",
 						`reading Vercel deployment ${intended.deploymentId} failed (HTTP ${error.status}): ${error.message}`,
 						error.status === 404
-							? "The deployment no longer exists under the deploy token's scope; deploy the Freight's commit again."
+							? "The deployment no longer exists under the deploy token's scope; deploy the build's commit again."
 							: "The deploy token cannot read this deployment; check its scope and the team the deployment belongs to.",
 					);
 				throw error;
@@ -207,8 +205,8 @@ export function deployedPreviewSuites(
 				)
 					return refuse(
 						"verification-deployment-mismatch",
-						`Vercel deployment ${intended.deploymentId} is READY but does not match Freight ${input.freightId}: expected commit ${intended.commit}, project ${intended.project}${canonicalProjectId !== undefined ? ` (the deployment's canonical project id is ${canonicalProjectId})` : ""}, target ${intended.target}`,
-						"Inspect the Vercel deployment record and deploy the Freight's commit to the intended preview project again: a project binds by its canonical id, not by a display name another team's project can share.",
+						`Vercel deployment ${intended.deploymentId} is READY but does not match build ${input.buildId}: expected commit ${intended.commit}, project ${intended.project}${canonicalProjectId !== undefined ? ` (the deployment's canonical project id is ${canonicalProjectId})` : ""}, target ${intended.target}`,
+						"Inspect the Vercel deployment record and deploy the build's commit to the intended preview project again: a project binds by its canonical id, not by a display name another team's project can share.",
 					);
 				return {
 					ok: true,

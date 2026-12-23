@@ -43,7 +43,7 @@ export type MachineAssignment = Readonly<{
 	tenant: string;
 	reconcilerId: string;
 	targetId: Digest;
-	freight: Digest;
+	build: Digest;
 	spec: ApplicationSpec;
 	selection: ReleaseSelection;
 	target: MachineTarget;
@@ -64,7 +64,7 @@ export type MachineAgentHost = Readonly<{
 	): Promise<boolean>;
 	approvedRecovery(
 		assignment: MachineAssignment,
-		freight: string,
+		build: string,
 		ctx: CdContext,
 	): Promise<RecoveryCandidate | undefined>;
 	verifyApplication?(
@@ -126,7 +126,7 @@ export async function reconcileMachine(
 	if (!source) throw new Error("Machine assignment unavailable.");
 	const assignment = structuredClone(source);
 	const { desired, resolved, campId, reconcilerId, signal } = input;
-	const { selection, freight } = assignment;
+	const { selection, build } = assignment;
 	const target = machineTarget.parse(assignment.target);
 	const spec = validateApplication(assignment.spec);
 	const resource = resolved.plan.resources[0];
@@ -142,14 +142,14 @@ export async function reconcileMachine(
 		desired.tenant !== ctx.tenant ||
 		resolved.tenant !== ctx.tenant ||
 		!parseDigest(assignment.targetId) ||
-		!parseDigest(freight) ||
+		!parseDigest(build) ||
 		!parseDigest(selection.releaseId) ||
 		assignment.reconcilerId !== reconcilerId ||
 		desired.campId !== campId ||
 		resolved.campId !== campId ||
 		selection.campId !== campId ||
 		selection.setId !== desired.setId ||
-		freight !== desired.freightId ||
+		build !== desired.buildId ||
 		resolved.plan.resources.length !== 1 ||
 		resource.provider !== APPLICATION_PROVIDER ||
 		resource.name !== "application" ||
@@ -182,7 +182,7 @@ export async function reconcileMachine(
 	await checkMachine(
 		target,
 		spec,
-		{ owner, freight, fence: input.fence },
+		{ owner, build, fence: input.fence },
 		services,
 		true,
 	);
@@ -197,12 +197,12 @@ export async function reconcileMachine(
 			throw new Error("Invalid cached machine content.");
 	}
 	if (!write && missing.length)
-		return { installed: false, serving: false, freight };
+		return { installed: false, serving: false, build };
 	const cachedPredecessor =
 		spec.kind === "static" &&
-		previous.predecessor?.freight === freight &&
+		previous.predecessor?.build === build &&
 		missing.length === 0;
-	if (write && previous.active?.freight !== freight && !cachedPredecessor)
+	if (write && previous.active?.build !== build && !cachedPredecessor)
 		await checkMachineCapacity(
 			target.root,
 			selection.files,
@@ -240,7 +240,7 @@ export async function reconcileMachine(
 		{
 			app,
 			owner,
-			freight,
+			build,
 			fence: input.fence,
 			signal,
 			write,
@@ -273,7 +273,7 @@ export async function reconcileMachine(
 			},
 		},
 	);
-	return { installed, serving: installed && !!target.service, freight };
+	return { installed, serving: installed && !!target.service, build };
 }
 
 export function machineAgentRealizer(
@@ -308,7 +308,7 @@ export function machineAgentRealizer(
 							{
 								resource: "application",
 								kind: observed.serving ? "service" : "installed",
-								physicalId: observed.freight,
+								physicalId: observed.build,
 								healthy: observed.serving,
 							},
 						]

@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import {
 	AssemblyRule,
+	BuildSourceRecordSchema,
 	ChangeWindowRecordSchema,
-	FreightSourceRecordSchema,
 	PipelineRecordSchema,
 	SubscriptionKind,
 	TrustedPublisherRecordSchema,
@@ -33,8 +33,8 @@ describe("cd-gitlab delivery module", () => {
 		).toEqual(pipeline);
 		expect(
 			fromBinary(
-				FreightSourceRecordSchema,
-				toBinary(FreightSourceRecordSchema, source),
+				BuildSourceRecordSchema,
+				toBinary(BuildSourceRecordSchema, source),
 			),
 		).toEqual(source);
 		expect(
@@ -57,7 +57,7 @@ describe("cd-gitlab delivery module", () => {
 			ref_protected: "true",
 		});
 	});
-	it("assembles Freight from Git config and the image at the same commit", () => {
+	it("assembles builds from Git config and the image at the same commit", () => {
 		expect(source.assembly).toBe(AssemblyRule.SAME_COMMIT);
 		expect(source.subscriptions.map((s) => s.kind).sort()).toEqual(
 			[SubscriptionKind.OCI_REPOSITORY, SubscriptionKind.GIT_REPOSITORY].sort(),

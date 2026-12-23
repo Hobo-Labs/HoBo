@@ -79,7 +79,7 @@ async function seed(store: DurableEventStore) {
 				data: { campId: "east/shop", version: "2.3.0", digest: content },
 			},
 			{
-				type: "freight.Approved",
+				type: "build.Bypassed",
 				data: { expiresAt: now + 60000, version: "2.4.0" },
 			},
 		],
@@ -139,7 +139,7 @@ function recovery(
 		async project(store) {
 			const active: string[] = [];
 			for await (const event of store.read("camp")) {
-				if (event.type === "freight.Approved") {
+				if (event.type === "build.Bypassed") {
 					const data = z
 						.object({ expiresAt: z.number(), version: z.string() })
 						.parse(event.data);
@@ -320,7 +320,7 @@ it("blocks stale, damaged and incomplete restores before receipt reconciliation"
 				[
 					{ type: "env.Promoted", data: { version: "2.3.0", digest: content } },
 					{
-						type: "freight.Approved",
+						type: "build.Bypassed",
 						data: { version: "2.4.0", expiresAt: now + 60000 },
 					},
 				],

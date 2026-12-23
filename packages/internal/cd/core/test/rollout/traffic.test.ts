@@ -783,7 +783,7 @@ describe("rollout over Station cutover (end to end)", () => {
 		configure(station.port);
 		const store = new MemoryEventStore();
 		const desired = new FakeDesired();
-		desired.promoted("prod-a", "freight-1");
+		desired.promoted("prod-a", "build-1");
 		const base = { store, tenant: TENANT, now: station.time.now };
 		const orchestrator = createRolloutOrchestrator({
 			...base,

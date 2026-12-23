@@ -1,14 +1,3 @@
-// CUE constraints for the Freight-source records in cd.proto (WP2, D3, D24).
-// Values are protobuf JSON (camelCase fields, enum names, uint64 as decimal
-// strings). Proto3 JSON omits defaults, so scalars are optional unless the
-// record is meaningless without them. The file is self-contained (no package
-// clause; every definition is prefixed #Source* so it unifies with the other
-// data-models files): `cue vet -d '#SourceFreightSource' sources.cue x.json`.
-//
-// These mirror the parse boundary `parseFreightSource` (src/sources/parse.ts):
-// what it returns vets clean here; what it refuses for a structural reason
-// fails here too. Driver-specific checks (locator grammar per ecosystem,
-// regex compilation, SemVer range grammar) stay in the parser.
 
 import (
 	"list"
@@ -92,7 +81,7 @@ import (
 }
 
 // hobo.cd.source/v1: the record `source.Defined` carries.
-#SourceFreightSource: {
+#SourceBuildSource: {
 	schemaVersion:  "hobo.cd.source/v1"
 	name:           #SourceSlug
 	bindle:         #SourceBindle
@@ -151,10 +140,10 @@ import (
 #SelectionStrategy:        #SourceSelection
 #AssemblyRule:             #SourceAssembly
 #SubscriptionRecord:       #SourceSubscription
-#FreightSourceRecord:      #SourceFreightSource
+#BuildSourceRecord:      #SourceBuildSource
 #DiscoveredArtifactRecord: #SourceDiscoveredArtifact
 
-#SourceReasonCode: "source-invalid" | "source-unknown" | "source-unauthorized" | "source-driver-unavailable" | "source-provenance-unsupported" | "source-provenance-missing" | "source-provenance-rejected" | "source-rate-limited" | "source-unreachable" | "source-upstream-invalid" | "source-auth-failed" | "source-not-found" | "source-older-than-high-water" | "source-filtered" | "source-rail-retired" | "source-freight-refused" | "source-transport-not-binary-safe" | "source-git-capability-missing" | "unverified-trigger"
+#SourceReasonCode: "source-invalid" | "source-unknown" | "source-unauthorized" | "source-driver-unavailable" | "source-provenance-unsupported" | "source-provenance-missing" | "source-provenance-rejected" | "source-rate-limited" | "source-unreachable" | "source-upstream-invalid" | "source-auth-failed" | "source-not-found" | "source-older-than-high-water" | "source-filtered" | "source-rail-retired" | "source-build-refused" | "source-transport-not-binary-safe" | "source-git-capability-missing" | "unverified-trigger"
 
 #SourceReason: {
 	code:        string & !=""
@@ -171,11 +160,11 @@ import (
 	cursor:         string & strings.MaxRunes(4096)
 	outcome:        "recorded" | "skipped" | "deferred" | "refused"
 	reasons:        [...#SourceReason]
-	freightIds:     [...#SourceDigest]
+	buildIds:     [...#SourceDigest]
 	decisionId:     string & !=""
 
 	if outcome == "recorded" {
-		freightIds: [_, ...]
+		buildIds: [_, ...]
 	}
 	if outcome == "skipped" || outcome == "refused" {
 		reasons: [{code: #SourceReasonCode}, ...]

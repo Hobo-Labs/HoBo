@@ -39,7 +39,7 @@ export function projectDeployment(
 	desired: JsonObject,
 	image: string,
 	owner: string,
-	freight: string,
+	build: string,
 	custom: boolean,
 ) {
 	const spec = object(desired.spec);
@@ -48,7 +48,7 @@ export function projectDeployment(
 	const pod = object(template.spec);
 	const app = container(pod);
 	if (custom ? app.image !== image : Object.hasOwn(app, "image"))
-		throw new Error("Kubernetes requires the image supplied by Freight.");
+		throw new Error("Kubernetes requires the image supplied by builds.");
 	const replicas = spec.replicas ?? 1;
 	const labels = object(desired.labels ?? {});
 	if (
@@ -68,7 +68,7 @@ export function projectDeployment(
 			"Supply a name, namespace and positive replicas. HoBo owns the Deployment selector and pod labels.",
 		);
 	const revision = sha256Digest(
-		Buffer.from(canonicalJson({ desired, owner, freight, image })),
+		Buffer.from(canonicalJson({ desired, owner, build, image })),
 	).slice(7, 39);
 	const matchLabels = { [revisionKey]: revision };
 	return {

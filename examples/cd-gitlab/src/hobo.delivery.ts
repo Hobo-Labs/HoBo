@@ -4,11 +4,11 @@ import {
 	AssemblyRule,
 	AutoPromotion,
 	Availability,
+	BuildSourceRecordSchema,
+	BuildSubject,
 	CD_DEFAULTS,
 	CD_RAMP_DEFAULTS,
 	ChangeWindowRecordSchema,
-	FreightSourceRecordSchema,
-	FreightSubject,
 	PIPELINE_SCHEMA,
 	PipelineNodeRecordSchema,
 	PipelineRecordSchema,
@@ -43,7 +43,7 @@ export const publisher = create(TrustedPublisherRecordSchema, {
 const SIGNER = `https://gitlab.com/${PROJECT}//.gitlab-ci.yml@refs/heads/main`;
 const BUILDER = "https://gitlab.com/acme/platform/billing/-/runners/hosted";
 
-export const source = create(FreightSourceRecordSchema, {
+export const source = create(BuildSourceRecordSchema, {
 	schemaVersion: SOURCE_SCHEMA,
 	name: "billing",
 	bindle: BINDLE,
@@ -104,7 +104,7 @@ export const pipeline = create(PipelineRecordSchema, {
 	schemaVersion: PIPELINE_SCHEMA,
 	name: "billing",
 	bindle: BINDLE,
-	subject: FreightSubject.BINDLE,
+	subject: BuildSubject.BINDLE,
 	nodes: [
 		create(PipelineNodeRecordSchema, {
 			name: "review",

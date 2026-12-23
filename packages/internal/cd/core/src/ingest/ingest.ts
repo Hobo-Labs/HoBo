@@ -1,45 +1,31 @@
-// createFreightIngest (WP1, D3): the push paths into the Freight ledger.
-//
-// - `manifest`: a `hobo.freight-manifest/v1` from any build, authenticated by
-//   a trusted-publisher OIDC token or the calling HoBo principal. Provenance
-//   a pushed manifest *claims* is kept as unverified metadata.
-// - `attestation`: an in-toto Statement v1 with an SLSA v1 predicate, parsed
-//   by @hobo/registry. Its subjects become the artifacts; the ProvenanceVerifier
-//   (Sigstore or HoBo-signed) must verify it and cover every subject.
-// - `cdevent`: an artifact CDEvent schedules polls on matching sources and
-//   creates Freight only from a carried, verifiable attestation (I15).
-//
-// Every path authorizes `freight.record` for the effective principal before
-// the ledger records anything.
-
 import { clone, create } from "@bufbuild/protobuf";
 import type { PrincipalRef } from "@hobo/core";
 import { parseProvenanceStatement } from "@hobo/registry";
 import {
-	FreightManifestRecordSchema,
-	FreightOrigin,
-	type FreightRecord,
-	FreightSubject,
+	BuildManifestRecordSchema,
+	BuildOrigin,
+	type BuildRecord,
+	BuildSubject,
 	type ProvenanceRef,
 	SourceRefSchema,
 } from "../_generated/cd_pb.js";
-import { FREIGHT_MANIFEST_SCHEMA } from "../events.js";
-import { emitCounter, principalName } from "../freight/journal.js";
+import { emitCounter, principalName } from "../builds/journal.js";
 import {
 	isJsonObject,
 	objectAt,
 	parseJsonText,
 	stringAt,
-} from "../freight/json.js";
-import { DIGEST_PATTERN, parseFreightManifest } from "../freight/manifest.js";
-import { reason } from "../freight/reasons.js";
+} from "../builds/json.js";
+import { DIGEST_PATTERN, parseBuildManifest } from "../builds/manifest.js";
+import { reason } from "../builds/reasons.js";
+import { BUILD_MANIFEST_SCHEMA } from "../events.js";
 import type {
+	BuildIngest,
+	BuildLedger,
+	BuildSources,
 	CdAuthorizer,
 	CdBase,
 	CdContext,
-	FreightIngest,
-	FreightLedger,
-	FreightSources,
 	Outcome,
 	ProvenanceVerifier,
 	Refusal,
@@ -52,11 +38,11 @@ import { readTrustedPublishers } from "./publishers.js";
 import { artifactFromSubject, sourcesForPurl } from "./purl.js";
 import { INGEST_METRIC, INGEST_REASON } from "./reasons.js";
 
-export type FreightIngestDeps = CdBase & {
-	readonly ledger: FreightLedger;
+export type BuildIngestDeps = CdBase & {
+	readonly ledger: BuildLedger;
 	readonly publishers: TrustedPublisherVerifier;
 	readonly provenance: ProvenanceVerifier;
-	readonly sources: FreightSources;
+	readonly sources: BuildSources;
 	readonly registrySources?: RegistrySources;
 	readonly authorizer: CdAuthorizer;
 	readonly telemetry?: TelemetrySink;
@@ -86,7 +72,7 @@ type AttestationInput = Readonly<{
 }>;
 
 export async function publisherPrincipal(
-	deps: CdBase & Pick<FreightIngestDeps, "publishers">,
+	deps: CdBase & Pick<BuildIngestDeps, "publishers">,
 	bindle: string,
 	token: string | undefined,
 	ctx: CdContext,
@@ -108,7 +94,7 @@ export async function publisherPrincipal(
 	return { ok: true, value: verified.value.principal };
 }
 
-export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
+export function createBuildIngest(deps: BuildIngestDeps): BuildIngest {
 	function emit(
 		name: string,
 		attributes: Readonly<Record<string, string>>,
@@ -125,8 +111,8 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 
 	function finish(
 		path: string,
-		outcome: Outcome<FreightRecord>,
-	): Outcome<FreightRecord> {
+		outcome: Outcome<BuildRecord>,
+	): Outcome<BuildRecord> {
 		if (outcome.ok) emit(INGEST_METRIC.accepted, { path });
 		else
 			emit(INGEST_METRIC.refused, {
@@ -141,7 +127,7 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 		ctx: CdContext,
 	): Promise<Outcome<string>> {
 		const decision = await deps.authorizer.authorize(
-			"freight.record",
+			"build.record",
 			subject,
 			ctx,
 		);
@@ -151,7 +137,7 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 				reasons: [
 					reason(
 						INGEST_REASON.unauthorized,
-						"freight.record was denied by policy",
+						"build.record was denied by policy",
 						"request the grant from a policy owner",
 						subject.bindle ?? "",
 					),
@@ -162,7 +148,7 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 		if (decision.value.proposalOnly) {
 			return refuse(
 				INGEST_REASON.proposalOnly,
-				`${principalName(ctx.principal)} may only propose Freight`,
+				`${principalName(ctx.principal)} may only propose builds`,
 				"publish from a trusted publisher or a granted principal",
 				subject.bindle ?? "",
 			);
@@ -172,9 +158,9 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 
 	async function fromAttestation(
 		input: AttestationInput,
-		origin: FreightOrigin,
+		origin: BuildOrigin,
 		ctx: CdContext,
-	): Promise<Outcome<FreightRecord>> {
+	): Promise<Outcome<BuildRecord>> {
 		let text: string | undefined;
 		try {
 			text = new TextDecoder("utf-8", { fatal: true }).decode(input.statement);
@@ -272,14 +258,14 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 		const governed = await govern(
 			{
 				bindle: input.bindle,
-				origin: FreightOrigin[origin] ?? "",
+				origin: BuildOrigin[origin] ?? "",
 				declarationHash: declaration,
 			},
 			actx,
 		);
 		if (!governed.ok) return governed;
-		const manifest = create(FreightManifestRecordSchema, {
-			schemaVersion: FREIGHT_MANIFEST_SCHEMA,
+		const manifest = create(BuildManifestRecordSchema, {
+			schemaVersion: BUILD_MANIFEST_SCHEMA,
 			bindle: input.bindle,
 			declarationHash: declaration,
 			artifacts,
@@ -287,14 +273,14 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 				builderId: parsed.statement.predicate.builderId,
 			}),
 			provenance: [...refs],
-			subject: FreightSubject.BINDLE,
+			subject: BuildSubject.BINDLE,
 		});
 		return deps.ledger.record({ manifest, origin }, actx);
 	}
 
 	return {
 		async manifest(input, ctx) {
-			const parsed = parseFreightManifest(input.manifest);
+			const parsed = parseBuildManifest(input.manifest);
 			if (!parsed.ok) return finish("manifest", parsed);
 			const principal = await publisherPrincipal(
 				deps,
@@ -313,12 +299,12 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 				actx,
 			);
 			if (!governed.ok) return finish("manifest", governed);
-			const manifest = clone(FreightManifestRecordSchema, parsed.value);
+			const manifest = clone(BuildManifestRecordSchema, parsed.value);
 			for (const ref of manifest.provenance) ref.verified = false;
 			return finish(
 				"manifest",
 				await deps.ledger.record(
-					{ manifest, origin: FreightOrigin.MANIFEST },
+					{ manifest, origin: BuildOrigin.MANIFEST },
 					actx,
 				),
 			);
@@ -333,7 +319,7 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 			};
 			return finish(
 				"attestation",
-				await fromAttestation(request, FreightOrigin.ATTESTATION, ctx),
+				await fromAttestation(request, BuildOrigin.ATTESTATION, ctx),
 			);
 		},
 
@@ -392,7 +378,7 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 			const trigger = reason(
 				INGEST_REASON.unverifiedTrigger,
 				`CDEvent ${event.value.id} carried an attestation that did not verify; polls scheduled: ${scheduledPolls.join(", ") || "none"}`,
-				"the scheduled polls read the source; fix the attestation to create Freight from the event",
+				"the scheduled polls read the source; fix the attestation to create builds from the event",
 				event.value.subjectId,
 			);
 			if (!carried) {
@@ -441,13 +427,13 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 						bundle: carried.bundle,
 						publisherToken: undefined,
 					},
-					FreightOrigin.CDEVENT,
+					BuildOrigin.CDEVENT,
 					ctx,
 				),
 			);
 			if (!recorded.ok)
 				return { ok: false, reasons: [trigger, ...recorded.reasons] };
-			return { ok: true, value: { freight: recorded.value, scheduledPolls } };
+			return { ok: true, value: { build: recorded.value, scheduledPolls } };
 		},
 	};
 }

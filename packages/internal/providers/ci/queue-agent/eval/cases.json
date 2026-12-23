@@ -325,7 +325,7 @@
 		"paths": [
 			".agents/skills/verify-ci-impact-gate/SKILL.md",
 			".agents/skills/verify-ci-impact-gate/proof/duration.py",
-			"scripts/test/release-freight-realize.test.ts"
+			"scripts/test/release-build-realize.test.ts"
 		],
 		"regions": 3
 	},

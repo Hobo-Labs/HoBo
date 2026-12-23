@@ -7,10 +7,10 @@ import {
 } from "@hobo/secrets-locators/credential-patterns";
 import type { ReleaseRecord } from "../_generated/cd_pb.js";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
-import { canonicalJson } from "../freight/canonical.js";
-import { isJsonObject, jsonOf } from "../freight/json.js";
-import { refuse } from "../freight/reasons.js";
-import { parseRelease, releaseId } from "../freight/release.js";
+import { canonicalJson } from "../builds/canonical.js";
+import { isJsonObject, jsonOf } from "../builds/json.js";
+import { refuse } from "../builds/reasons.js";
+import { parseRelease, releaseId } from "../builds/release.js";
 import {
 	evaluateReleaseCapability,
 	type ReleaseCapabilityProbe,

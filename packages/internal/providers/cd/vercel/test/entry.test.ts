@@ -57,21 +57,21 @@ describe("the CD function's HTTP entry", () => {
 				url: "/api/cd",
 				headers: {
 					"x-vercel-original-url":
-						"https://hobo-cd.vercel.app/v1/cd/freight?x=1",
+						"https://hobo-cd.vercel.app/v1/cd/builds?x=1",
 				},
 			} as never),
 		);
-		expect(path).toBe("/v1/cd/freight?x=1");
+		expect(path).toBe("/v1/cd/builds?x=1");
 	});
 
 	it("uses the invoke path of the /api/cd destination, keeping the query", () => {
 		const path = withVercel("1", () =>
 			incomingRequestPath({
 				url: "/api/cd?x=1",
-				headers: { "x-vercel-invoke-path": "/v1/cd/freight" },
+				headers: { "x-vercel-invoke-path": "/v1/cd/builds" },
 			} as never),
 		);
-		expect(path).toBe("/v1/cd/freight?x=1");
+		expect(path).toBe("/v1/cd/builds?x=1");
 		const probe = withVercel("1", () =>
 			incomingRequestPath({
 				url: "/api/cd",
@@ -86,7 +86,7 @@ describe("the CD function's HTTP entry", () => {
 			incomingRequestPath({
 				url: "/api/cd?x=1",
 				headers: {
-					"x-vercel-original-url": "https://spoofed.example/v1/cd/freight?x=1",
+					"x-vercel-original-url": "https://spoofed.example/v1/cd/builds?x=1",
 				},
 			} as never),
 		);
@@ -94,7 +94,7 @@ describe("the CD function's HTTP entry", () => {
 		const invoke = withVercel(undefined, () =>
 			incomingRequestPath({
 				url: "/api/cd?x=1",
-				headers: { "x-vercel-invoke-path": "/v1/cd/freight" },
+				headers: { "x-vercel-invoke-path": "/v1/cd/builds" },
 			} as never),
 		);
 		expect(invoke).toBe("/api/cd?x=1");
@@ -233,10 +233,10 @@ describe("the CD function's HTTP entry", () => {
 			},
 		} as never;
 		const origin = await serve(createCdHttpEntry(async () => host));
-		const res = await fetch(`${origin}/v1/cd/freight?x=1`);
+		const res = await fetch(`${origin}/v1/cd/builds?x=1`);
 		expect(res.status).toBe(202);
 		expect(await res.text()).toBe("ok");
-		expect(seen).toEqual(["/v1/cd/freight?x=1"]);
+		expect(seen).toEqual(["/v1/cd/builds?x=1"]);
 	});
 
 	it("does not expose internal errors to HTTP clients", async () => {
@@ -247,7 +247,7 @@ describe("the CD function's HTTP entry", () => {
 			},
 		} as never;
 		const origin = await serve(createCdHttpEntry(async () => host));
-		const response = await fetch(`${origin}/v1/cd/freight`);
+		const response = await fetch(`${origin}/v1/cd/builds`);
 		expect(response.status).toBe(500);
 		const body = await response.text();
 		expect(body).not.toContain(secret);
@@ -314,7 +314,7 @@ describe("the CD function's HTTP entry", () => {
 										camps: [
 											{
 												campId: "shop/preview",
-												freightId: "freight-19",
+												buildId: "build-19",
 												setId: "set-42",
 											},
 										],
@@ -351,7 +351,7 @@ describe("the CD function's HTTP entry", () => {
 			"Source: checkout",
 			'Stage: <a href="#stage-0">preview &lt;eu&gt;</a>',
 			"shop/preview",
-			"freight-19",
+			"build-19",
 			"set-42",
 			"No Camps assigned.",
 		])

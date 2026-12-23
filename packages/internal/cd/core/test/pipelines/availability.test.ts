@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
 	Availability,
-	FreightOrigin,
+	BuildOrigin,
 	QuorumRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS } from "../../src/events.js";
@@ -36,18 +36,18 @@ async function arranged(availability: Availability, soakMs = 0n) {
 
 const ids = async (h: ReturnType<typeof harness>, n: string) =>
 	(await h.controller.available({ pipeline: "shop", node: n })).map(
-		(a) => a.freightId,
+		(a) => a.buildId,
 	);
 
 describe("available", () => {
-	it("roots see Freight from their sources, newest first, with the source as via", async () => {
+	it("roots see builds from their sources, newest first, with the source as via", async () => {
 		const h = await arranged(Availability.ONE_OF);
 		h.ledger.add("f1", T0 - 2 * HOUR);
 		h.ledger.add("f2", T0 - HOUR);
 		h.ledger.add("other-source", T0, { sourceName: "charts" });
 		h.ledger.add("other-bindle", T0, { bindle: "acme/other" });
 		const dev = await h.controller.available({ pipeline: "shop", node: "dev" });
-		expect(dev.map((a) => [a.freightId, a.via])).toEqual([
+		expect(dev.map((a) => [a.buildId, a.via])).toEqual([
 			["f2", ["images"]],
 			["f1", ["images"]],
 		]);
@@ -105,11 +105,11 @@ describe("available", () => {
 			pipeline: "shop",
 			node: "prod",
 		});
-		expect(prod.map((a) => a.freightId)).toEqual(["f1"]);
+		expect(prod.map((a) => a.buildId)).toEqual(["f1"]);
 		expect(prod[0]?.availableAt).toBe(new Date(T0 + 30 * MINUTE).toISOString());
 	});
 
-	it("counts only continuous time spent running each Freight across restarts", async () => {
+	it("counts only continuous time spent running each build across restarts", async () => {
 		const h = await arranged(Availability.ONE_OF, BigInt(HOUR));
 		for (const id of ["a", "b"]) h.ledger.add(id, T0 - MINUTE);
 		const enter = async (id: string, minute: number) => {
@@ -128,7 +128,7 @@ describe("available", () => {
 		const replay = await h
 			.build()
 			.available({ pipeline: "shop", node: "prod" });
-		expect(replay.map((x) => x.freightId).sort()).toEqual(["a", "b"]);
+		expect(replay.map((x) => x.buildId).sort()).toEqual(["a", "b"]);
 	});
 	it("an approval bypasses only its Camp and only until expiry (expired approval: refused)", async () => {
 		const h = await arranged(Availability.ONE_OF);
@@ -139,14 +139,14 @@ describe("available", () => {
 			pipeline: "shop",
 			node: "prod",
 		});
-		expect(prod.map((a) => [a.freightId, a.via])).toEqual([
+		expect(prod.map((a) => [a.buildId, a.via])).toEqual([
 			["hotfix", ["approval"]],
 		]);
 		h.c.set(T0 + HOUR);
 		expect(await ids(h, "prod")).toEqual([]);
 	});
 
-	it("I13: yanked or retired Freight is never available", async () => {
+	it("I13: yanked or retired builds are never available", async () => {
 		const h = await arranged(Availability.ONE_OF);
 		h.ledger.add("f1", T0 - HOUR);
 		h.ledger.qualify("f1", "dev-1", "shop", "dev", T0 - MINUTE);
@@ -155,7 +155,7 @@ describe("available", () => {
 		expect(await ids(h, "prod")).toEqual([]);
 	});
 
-	it("matches pushed Freight through origin pseudo-sources only", async () => {
+	it("matches pushed builds through origin pseudo-sources only", async () => {
 		const h = harness();
 		await h.controller.apply(
 			pipeline("shop", [
@@ -164,10 +164,10 @@ describe("available", () => {
 			h.ctx,
 		);
 		h.ledger.add("pushed", T0, {
-			origin: FreightOrigin.MANIFEST,
+			origin: BuildOrigin.MANIFEST,
 			sourceName: "",
 		});
-		h.ledger.add("pulled", T0, { origin: FreightOrigin.SOURCE_DISCOVERY });
+		h.ledger.add("pulled", T0, { origin: BuildOrigin.SOURCE_DISCOVERY });
 		expect(await ids(h, "dev")).toEqual(["pushed"]);
 	});
 
@@ -245,7 +245,7 @@ describe("available: placed upstream (AVAILABILITY_QUORUM)", () => {
 			pipeline: "shop",
 			node: "prod",
 		});
-		expect(prod.map((a) => [a.freightId, a.via])).toEqual([["f1", ["fleet"]]]);
+		expect(prod.map((a) => [a.buildId, a.via])).toEqual([["f1", ["fleet"]]]);
 	});
 
 	it("does not qualify below quorum", async () => {
@@ -271,6 +271,6 @@ describe("available: placed upstream (AVAILABILITY_QUORUM)", () => {
 		for (const id of fleet)
 			h.ledger.qualify("f1", id, "shop", "fleet", T0 - HOUR);
 		expect(await ids(h, "prod")).toEqual([]);
-		expect(h.store.events(CD_EVENTS.PipelineFreightAvailable)).toHaveLength(0);
+		expect(h.store.events(CD_EVENTS.PipelineBuildAvailable)).toHaveLength(0);
 	});
 });

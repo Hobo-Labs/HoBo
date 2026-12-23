@@ -22,16 +22,16 @@ chat tool is required to follow a delivery.
 
 | Journal fact (body) | CDEvent |
 |---|---|
-| `freight.Recorded` (`FreightRecord`, Bindle subject) | `artifact.published` per artifact; subject id = the artifact's purl (`coordinate` if it is a purl, else `pkg:oci/…` / `pkg:generic/…@<digest>`). |
-| `freight.Recorded` (Rail subject) | `dev.cdeventsx.hobo-rail.recorded.0.1.0` |
+| `build.Recorded` (`BuildRecord`, Bindle subject) | `artifact.published` per artifact; subject id = the artifact's purl (`coordinate` if it is a purl, else `pkg:oci/…` / `pkg:generic/…@<digest>`). |
+| `build.Recorded` (Rail subject) | `dev.cdeventsx.hobo-rail.recorded.0.1.0` |
 | first `set.Created` for a Camp (`SetRecord`) / `env.Cloned` | `environment.created` (`name` = Set environment or Camp id) |
 | `set.Created` with origin `CONFIG` or `TOPOLOGY` | `environment.modified` |
-| `env.Promoted` (`PromotionRecord`), per target Camp | `service.deployed` (first Freight of that Bindle on the Camp) else `service.upgraded`; subject id = Bindle, `environment.id` = Camp id, `artifactId` = purl of the Freight's first artifact. |
-| `env.PromoteRolledBack`, per target Camp | `service.rolledback` with the previously deployed Freight's artifact, or `service.removed` when nothing earlier is known. |
+| `env.Promoted` (`PromotionRecord`), per target Camp | `service.deployed` (first build of that Bindle on the Camp) else `service.upgraded`; subject id = Bindle, `environment.id` = Camp id, `artifactId` = purl of the build's first artifact. |
+| `env.PromoteRolledBack`, per target Camp | `service.rolledback` with the previously deployed build's artifact, or `service.removed` when nothing earlier is known. |
 | `deployment.Converged` of a `TEARDOWN`/`DEPARTURE` Set | `service.removed` for every Bindle on the Camp |
 | `env.Expired`, `camp.Departed` | `environment.deleted` |
 | `env.Promoted` of a Rail | `dev.cdeventsx.hobo-rail.promoted.0.1.0` |
-| `freight.Yanked/Qualified/Approved/Retired`, `env.PromoteRejected/Superseded`, `verification.Completed`, `deployment.ReconcileBlocked`, `fanout.Halted/Completed/RolledBack`, `failover.Completed/Refused`, `compliance.Changed`, `policy.BindingChanged` | `dev.cdeventsx.hobo-<subject>.<predicate>.0.1.0`; content = the secret-free record (protobuf JSON). |
+| `build.Yanked/Qualified/Approved/Retired`, `env.PromoteRejected/Superseded`, `verification.Completed`, `deployment.ReconcileBlocked`, `fanout.Halted/Completed/RolledBack`, `failover.Completed/Refused`, `compliance.Changed`, `policy.BindingChanged` | `dev.cdeventsx.hobo-<subject>.<predicate>.0.1.0`; content = the secret-free record (protobuf JSON). |
 
 - Context: `specversion` from the lock, `source` from configuration
   (e.g. `/hobo/cd/<tenant>`), `timestamp` = recorded event time, `chainId` =
@@ -39,7 +39,7 @@ chat tool is required to follow a delivery.
 - `id` is a UUID-shaped sha256 of (source event id, type, discriminator), so
   replay is byte-identical (I8) and receivers can de-duplicate at-least-once
   delivery.
-- HoBo context goes in `customData` (`freightId`, `promotionId`, …) with
+- HoBo context goes in `customData` (`buildId`, `promotionId`, …) with
   `customDataContentType: application/json`; standard `content` carries only
   what the schema allows (`additionalProperties: false`).
 - Bodies are parsed with the generated protobuf schemas; a body that does not

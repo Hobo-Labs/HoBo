@@ -36,7 +36,7 @@ export type FanoutView = {
 	readonly fanoutId: string;
 	readonly pipeline: string;
 	readonly node: string;
-	readonly freightId: string;
+	readonly buildId: string;
 	readonly decision: PlacementDecisionRecord;
 	readonly fanout: FanoutRecord;
 	readonly plan: FanoutPlan;
@@ -95,7 +95,7 @@ function begin(event: EventEnvelope): FanoutView | undefined {
 		fanoutId: started.fanoutId,
 		pipeline: started.pipeline,
 		node: started.node,
-		freightId: started.freightId,
+		buildId: started.buildId,
 		decision: started.decision,
 		fanout: started.fanout,
 		plan: plan.value,
@@ -226,7 +226,7 @@ export function statusOf(view: FanoutView): FanoutStatusRecord {
 		fanoutId: view.fanoutId,
 		pipeline: view.pipeline,
 		node: view.node,
-		freightId: view.freightId,
+		buildId: view.buildId,
 		decisionId: view.decision.decisionId,
 		state: view.state,
 		groupIndex: plan.groupIndex,

@@ -513,17 +513,17 @@ before requesting normal queue entry. Never close and reopen a PR to retry.
   All three are assembled from the toolchain image without `docker build`
   (see `docs/release/pipelines.md`).
 - Each image is exported as an OCI image layout and published as release
-  Freight through `hobo cd`, like the train's other images. The realizer is
+  builds through `hobo cd`, like the train's other images. The realizer is
   the only thing that pushes.
 - The published digest is attested with build provenance and a CycloneDX bill
   of materials by `.github/actions/release-oci-attest` (R18).
-- The Freight journal is uploaded as `hobo-service-freight-<id>`, so the release
-  tag and the GitHub Release, which read the train's `hobo-release-freight-oci-*`
+- The build journal is uploaded as `hobo-service-build-<id>`, so the release
+  tag and the GitHub Release, which read the train's `hobo-release-build-oci-*`
   journals, do not count these images as part of the train.
 
 `scripts/test/fleet-release-workflow.test.ts` holds the job to this description.
 
-## Release Freight realize
+## Release builds realize
 
 [`create-github-release.mts`](../release/create-github-release.mts) opens release CD with
 `releaseWorkflowCredentials`: camps that declare `github-app://<owner>/<repo>`
@@ -538,9 +538,9 @@ only for a built Pages revision matching the current `gh-pages` head. The
 provider receives GitHub's actual build status, so queued and failed builds
 are observed instead of being mistaken for missing builds and requested again.
 Blocked release verdicts and `::error::` lines use
-`releaseFreightLogFragment` from `@hobo/cd-core/reconcile` (`@hobo/redaction`
+`releaseBuildLogFragment` from `@hobo/cd-core/reconcile` (`@hobo/redaction`
 detectors, fail closed) before aggregation or logging.
-`announceVerdict` keeps resolver codes (`releaseFreightVerdictCodesForAnnounce`)
+`announceVerdict` keeps resolver codes (`releaseBuildVerdictCodesForAnnounce`)
 and structured GitHub Pages refusal detail on `::error::` lines instead of
 `blocked (none)`. The `Record and promote the Pages candidate` step of `release-hobo.yml`,
 and the stable job's `Promote the Pages stable channel` step, pass
@@ -553,7 +553,7 @@ That check shells out to `gh`, which the Agent37 runners do not have on PATH (Fa
 47142010641 failed with `spawnSync gh ENOENT`), so the step before it installs a
 checksum-pinned `gh` 2.106.0 when none is present.
 Hermetic checks live in
-[`scripts/test/release-freight.test.ts`](../test/release-freight.test.ts).
+[`scripts/test/release-build.test.ts`](../test/release-build.test.ts).
 Page and OCI realize behavior is documented in [`apps/cli/CD.md`](../../apps/cli/CD.md).
 While holding the Pages publish slot, the stable job verifies that `gh-pages`
 still names its exact candidate source before promotion. A superseded or

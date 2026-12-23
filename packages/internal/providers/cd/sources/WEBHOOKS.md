@@ -1,10 +1,10 @@
 # Webhook receivers (nudges)
 
-`FreightSources.nudge(request)` routes on the last path segment
+`BuildSources.nudge(request)` routes on the last path segment
 (`…/nudge/<receiver>`), authenticates **before** reading the payload, extracts
 normalized repository keys, and schedules a poll of every source with a
 matching subscription. The response is `202 {receiver, scheduled}`. It has no
-path to the ledger: a payload never becomes Freight (I15).
+path to the ledger: a payload never becomes builds (I15).
 
 | Receiver | Authentication | Keys from |
 | --- | --- | --- |

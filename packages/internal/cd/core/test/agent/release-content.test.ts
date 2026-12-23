@@ -57,7 +57,7 @@ async function fixture(requireLease = false) {
 				scope.tenant !== TENANT ||
 				scope.campId !== campId ||
 				scope.releaseId !== releaseId ||
-				scope.freightId !== hash("freight") ||
+				scope.buildId !== hash("build") ||
 				scope.reconcilerId !== ctx.principal.id
 			)
 				return;
@@ -102,7 +102,7 @@ async function fixture(requireLease = false) {
 	};
 	const station = await createStation({ releaseContent: authority });
 	const set = await station.desired.publish(campId, resolvedFor(campId));
-	set.freightId = hash("freight");
+	set.buildId = hash("build");
 	station.artifacts.blobs.set(file.digest, bytes);
 	station.artifacts.blobs.set(other.digest, Buffer.from("not selected"));
 	const agent = await provisionAgent(station);

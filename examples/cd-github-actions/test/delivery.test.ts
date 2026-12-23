@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import {
+	BuildSourceRecordSchema,
 	ChangeWindowRecordSchema,
-	FreightSourceRecordSchema,
 	PipelineRecordSchema,
 	RolloutStrategy,
 	TrustedPublisherRecordSchema,
@@ -36,8 +36,8 @@ describe("cd-github-actions delivery module", () => {
 		).toEqual(pipeline);
 		expect(
 			fromBinary(
-				FreightSourceRecordSchema,
-				toBinary(FreightSourceRecordSchema, source),
+				BuildSourceRecordSchema,
+				toBinary(BuildSourceRecordSchema, source),
 			),
 		).toEqual(source);
 		expect(

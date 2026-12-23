@@ -364,7 +364,7 @@ describe("scoped release client", () => {
 			junction: "express",
 			camp: "east/shop",
 			yard: "east",
-			freightId: evidenceDigest,
+			buildId: evidenceDigest,
 			position: "10",
 			type: "data.held",
 			authority: "source",

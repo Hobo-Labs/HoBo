@@ -53,7 +53,7 @@ export type YardSelectionScope = Readonly<{
 	yard: string;
 	provider: string;
 	camp: string;
-	freight: string;
+	build: string;
 	bindle: string;
 	kind: ApplicationBundle["spec"]["kind"];
 	resource: string;
@@ -137,7 +137,7 @@ type Selection = Readonly<{
 	station: string;
 	camp: string;
 	tenant: string;
-	freight: string;
+	build: string;
 	resource?: string | undefined;
 	productId?: string | undefined;
 	requirement?: CapabilityRequirement | undefined;
@@ -198,7 +198,7 @@ async function yardBudget(
 			station: input.station,
 			tenant: input.tenant,
 			camp: input.camp,
-			freight: input.freight,
+			build: input.build,
 			bindle: input.app.spec.bindle,
 			kind: input.app.spec.kind,
 			resource,

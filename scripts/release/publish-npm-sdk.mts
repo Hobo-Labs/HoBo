@@ -133,8 +133,7 @@ export async function publishNpmSdkArtifacts(
 		stagingDir: string;
 		credentials?: ReleaseCredentials;
 		releaseRef: string;
-		/** HOBO_HOME of the release Freight journal (HOBO_RELEASE_CD_HOME). */
-		freightHome?: string;
+		buildHome?: string;
 	},
 	deps: NpmPublishDeps = {},
 ): Promise<void> {
@@ -142,9 +141,9 @@ export async function publishNpmSdkArtifacts(
 	if (parsed.npmDistTag === "latest") {
 		throw new Error("refusing npm dist-tag latest on release train");
 	}
-	if (!options.freightHome?.trim()) {
+	if (!options.buildHome?.trim()) {
 		throw new Error(
-			"npm publish needs release Freight: set HOBO_RELEASE_CD_HOME to the hobo cd journal directory",
+			"npm publish needs release builds: set HOBO_RELEASE_CD_HOME to the hobo cd journal directory",
 		);
 	}
 	const credentials =
@@ -196,7 +195,7 @@ export async function publishNpmSdkArtifacts(
 		);
 	}
 	const { verdict } = await (deps.qualify ?? qualifyReleaseCandidate)({
-		home: options.freightHome,
+		home: options.buildHome,
 		family: "npm",
 		seams: { credentials },
 		stored,
@@ -207,7 +206,7 @@ export async function publishNpmSdkArtifacts(
 	});
 	if (verdict.outcome !== "qualified")
 		throw new Error(
-			`release Freight npm is ${verdict.outcome} (${verdict.codes.join(", ")}); nothing else publishes`,
+			`release builds npm is ${verdict.outcome} (${verdict.codes.join(", ")}); nothing else publishes`,
 		);
 }
 
@@ -220,7 +219,7 @@ async function main(): Promise<void> {
 	await publishNpmSdkArtifacts({
 		stagingDir,
 		releaseRef: process.env.HOBO_RELEASE_VERSION,
-		freightHome: process.env.HOBO_RELEASE_CD_HOME ?? "",
+		buildHome: process.env.HOBO_RELEASE_CD_HOME ?? "",
 	});
 	const manifest = join(stagingDir, "MANIFEST.json");
 	if (existsSync(manifest)) {

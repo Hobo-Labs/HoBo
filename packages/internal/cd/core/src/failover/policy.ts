@@ -15,7 +15,7 @@ export const FAILOVER_REASON = Object.freeze({
 	unsafe: FAILOVER_UNSAFE,
 	notTainted: "failover-not-tainted",
 	noPlacedNode: "failover-no-placed-node",
-	noQualifiedFreight: "failover-no-qualified-freight",
+	noQualifiedBuild: "failover-no-qualified-build",
 	handoverMissing: "failover-handover-missing",
 	placementContextMissing: "placement-context-missing",
 	noReplacement: "failover-no-replacement",

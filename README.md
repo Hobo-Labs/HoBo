@@ -158,7 +158,7 @@ The default GitHub Actions fleet label is **`runs-on: hobo`**.
 ## HoBo CD
 
 **Which build reaches stable?** HoBo CD promotes an artifact by digest.
-The artifact and its provenance travel together as **Freight**. Promotions can require
+The artifact and its provenance travel together as **Builds**. Promotions can require
 approval, a change window and a health check.
 
 From the [installed checkout](#quickstart), inspect HoBo’s own release

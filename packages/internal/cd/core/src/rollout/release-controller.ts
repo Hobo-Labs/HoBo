@@ -3,14 +3,14 @@ import { collectUnique } from "@hobo/core/collect-unique";
 import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import type { ReleaseDispatch } from "../authz/release.js";
-import { canonicalJson } from "../freight/canonical.js";
+import { canonicalJson } from "../builds/canonical.js";
 import {
 	isJsonNumber,
 	isJsonObject,
 	jsonOf,
 	stringAt,
-} from "../freight/json.js";
-import { refuse } from "../freight/reasons.js";
+} from "../builds/json.js";
+import { refuse } from "../builds/reasons.js";
 import type { CdContext, Digest, Outcome, ReconcilerLease } from "../ports.js";
 import {
 	type ReleaseCompatibilityEvidence,

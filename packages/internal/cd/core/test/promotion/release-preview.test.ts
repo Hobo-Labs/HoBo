@@ -42,7 +42,7 @@ function fixture(beforeAllocate?: () => Promise<void>) {
 			domain: "preview.example.test",
 			ttlMs: HOUR,
 			settingsDigest: digestOf("fixture"),
-			freightId: "f1",
+			buildId: "f1",
 			secrets: [marker],
 		} as PreviewSettings,
 	};
@@ -401,14 +401,14 @@ describe("completed-release previews", () => {
 		expect(f.destroyed).toEqual(opened.value.owned);
 	});
 
-	it("adopts an existing provider revision read-only, without synthetic Freight or cleanup rights", async () => {
+	it("adopts an existing provider revision read-only, without synthetic builds or cleanup rights", async () => {
 		const f = fixture();
-		const { freightId: _, ...settings } = f.controls.settings;
+		const { buildId: _, ...settings } = f.controls.settings;
 		f.controls.settings = { ...settings, existingId: digestOf("external") };
 		const ctx = f.h.ctx();
 		expect(await f.api.open(head, ctx)).toMatchObject({
 			ok: true,
-			value: { state: "ready", owned: [], freightId: "" },
+			value: { state: "ready", owned: [], buildId: "" },
 		});
 		expect(await f.restart().close(head, ctx)).toMatchObject({
 			ok: true,

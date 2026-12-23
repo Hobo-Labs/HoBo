@@ -7,7 +7,7 @@ import {
 	ArtifactKind,
 	type ArtifactRef,
 	ArtifactRefSchema,
-	type FreightSourceRecord,
+	type BuildSourceRecord,
 	SubscriptionKind,
 } from "../_generated/cd_pb.js";
 import type { RegistrySources } from "../ports.js";
@@ -114,7 +114,7 @@ function stripLocator(locator: string): string {
 
 export function sourcesForPurl(
 	purl: Purl,
-	sources: readonly FreightSourceRecord[],
+	sources: readonly BuildSourceRecord[],
 	registrySources?: RegistrySources,
 ): readonly string[] {
 	const fullName = (

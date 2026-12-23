@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file control_api.proto.
  */
 export const file_control_api: GenFile = /*@__PURE__*/
-  fileDesc("ChFjb250cm9sX2FwaS5wcm90bxIQaG9iby5jb250cm9sX2FwaSJFCg9Db250cm9sQXBpRXJyb3ISDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJEhMKC3JlbWVkaWF0aW9uGAMgAygJIlIKEkNvbnRyb2xBcGlSZXNwb25zZRIKCgJvaxgBIAEoCBIMCgRjb2RlGAIgASgJEg8KB21lc3NhZ2UYAyABKAkSEQoJanNvbl9kYXRhGAQgASgJIkQKD1lhcmRTdHJlYW1FdmVudBINCgVldmVudBgBIAEoCRILCgNzZXEYAiABKAQSFQoNanNvbl9zbmFwc2hvdBgDIAEoCSJPCghDZFJlYXNvbhIMCgRjb2RlGAEgASgJEg8KB21lc3NhZ2UYAiABKAkSEwoLcmVtZWRpYXRpb24YAyABKAkSDwoHc3ViamVjdBgEIAEoCSJdCg5DZFJlYWRFbnZlbG9wZRIKCgJvaxgBIAEoCBISCgpqc29uX3ZhbHVlGAIgASgJEisKB3JlYXNvbnMYAyADKAsyGi5ob2JvLmNvbnRyb2xfYXBpLkNkUmVhc29uImEKDUNkU3RyZWFtRnJhbWUSEAoIcG9zaXRpb24YASABKAkSEQoJc3RyZWFtX2lkGAIgASgJEgwKBHR5cGUYAyABKAkSCgoCdHMYBCABKAkSEQoJanNvbl9kYXRhGAUgASgJIkQKDUNkQ2FtcEN1cnJlbnQSDwoHY2FtcF9pZBgBIAEoCRISCgpmcmVpZ2h0X2lkGAIgASgJEg4KBnNldF9pZBgDIAEoCSL2AQoSQ2RQaXBlbGluZU5vZGVWaWV3EgwKBG5hbWUYASABKAkSFAoMZnJvbV9zb3VyY2VzGAIgAygJEhIKCmZyb21fbm9kZXMYAyADKAkSEQoJcGxhY2VtZW50GAQgASgJEhMKC2RlY2lzaW9uX2lkGAUgASgJEhoKEnF1YWxpZmllZF9jYW1wX2lkcxgGIAMoCRIcChRxdWFsaWZpZWRfZnJlaWdodF9pZBgHIAEoCRIuCgVjYW1wcxgIIAMoCzIfLmhvYm8uY29udHJvbF9hcGkuQ2RDYW1wQ3VycmVudBIWCg5qc29uX2F2YWlsYWJsZRgJIAEoCSJRCg9DZFRpbWVsaW5lRW50cnkSCgoCYXQYASABKAkSDAoEa2luZBgCIAEoCRIPCgdjYW1wX2lkGAMgASgJEhMKC2pzb25fZGV0YWlsGAQgASgJYgZwcm90bzM");
+  fileDesc("ChFjb250cm9sX2FwaS5wcm90bxIQaG9iby5jb250cm9sX2FwaSJFCg9Db250cm9sQXBpRXJyb3ISDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJEhMKC3JlbWVkaWF0aW9uGAMgAygJIlIKEkNvbnRyb2xBcGlSZXNwb25zZRIKCgJvaxgBIAEoCBIMCgRjb2RlGAIgASgJEg8KB21lc3NhZ2UYAyABKAkSEQoJanNvbl9kYXRhGAQgASgJIkQKD1lhcmRTdHJlYW1FdmVudBINCgVldmVudBgBIAEoCRILCgNzZXEYAiABKAQSFQoNanNvbl9zbmFwc2hvdBgDIAEoCSJPCghDZFJlYXNvbhIMCgRjb2RlGAEgASgJEg8KB21lc3NhZ2UYAiABKAkSEwoLcmVtZWRpYXRpb24YAyABKAkSDwoHc3ViamVjdBgEIAEoCSJdCg5DZFJlYWRFbnZlbG9wZRIKCgJvaxgBIAEoCBISCgpqc29uX3ZhbHVlGAIgASgJEisKB3JlYXNvbnMYAyADKAsyGi5ob2JvLmNvbnRyb2xfYXBpLkNkUmVhc29uImEKDUNkU3RyZWFtRnJhbWUSEAoIcG9zaXRpb24YASABKAkSEQoJc3RyZWFtX2lkGAIgASgJEgwKBHR5cGUYAyABKAkSCgoCdHMYBCABKAkSEQoJanNvbl9kYXRhGAUgASgJIkIKDUNkQ2FtcEN1cnJlbnQSDwoHY2FtcF9pZBgBIAEoCRIQCghidWlsZF9pZBgCIAEoCRIOCgZzZXRfaWQYAyABKAki9AEKEkNkUGlwZWxpbmVOb2RlVmlldxIMCgRuYW1lGAEgASgJEhQKDGZyb21fc291cmNlcxgCIAMoCRISCgpmcm9tX25vZGVzGAMgAygJEhEKCXBsYWNlbWVudBgEIAEoCRITCgtkZWNpc2lvbl9pZBgFIAEoCRIaChJxdWFsaWZpZWRfY2FtcF9pZHMYBiADKAkSGgoScXVhbGlmaWVkX2J1aWxkX2lkGAcgASgJEi4KBWNhbXBzGAggAygLMh8uaG9iby5jb250cm9sX2FwaS5DZENhbXBDdXJyZW50EhYKDmpzb25fYXZhaWxhYmxlGAkgASgJIlEKD0NkVGltZWxpbmVFbnRyeRIKCgJhdBgBIAEoCRIMCgRraW5kGAIgASgJEg8KB2NhbXBfaWQYAyABKAkSEwoLanNvbl9kZXRhaWwYBCABKAliBnByb3RvMw");
 
 /**
  * @generated from message hobo.control_api.ControlApiError
@@ -146,8 +146,6 @@ export type CdReadEnvelope = Message<"hobo.control_api.CdReadEnvelope"> & {
   ok: boolean;
 
   /**
-   * JSON-encoded view (pipeline graph, Freight timeline, …) when ok.
-   *
    * @generated from field: string json_value = 2;
    */
   jsonValue: string;
@@ -210,8 +208,6 @@ export const CdStreamFrameSchema: GenMessage<CdStreamFrame> = /*@__PURE__*/
   messageDesc(file_control_api, 5);
 
 /**
- * The current Freight of one Camp in a pipeline node.
- *
  * @generated from message hobo.control_api.CdCampCurrent
  */
 export type CdCampCurrent = Message<"hobo.control_api.CdCampCurrent"> & {
@@ -221,9 +217,9 @@ export type CdCampCurrent = Message<"hobo.control_api.CdCampCurrent"> & {
   campId: string;
 
   /**
-   * @generated from field: string freight_id = 2;
+   * @generated from field: string build_id = 2;
    */
-  freightId: string;
+  buildId: string;
 
   /**
    * @generated from field: string set_id = 3;
@@ -273,9 +269,9 @@ export type CdPipelineNodeView = Message<"hobo.control_api.CdPipelineNodeView"> 
   qualifiedCampIds: string[];
 
   /**
-   * @generated from field: string qualified_freight_id = 7;
+   * @generated from field: string qualified_build_id = 7;
    */
-  qualifiedFreightId: string;
+  qualifiedBuildId: string;
 
   /**
    * @generated from field: repeated hobo.control_api.CdCampCurrent camps = 8;
@@ -283,8 +279,6 @@ export type CdPipelineNodeView = Message<"hobo.control_api.CdPipelineNodeView"> 
   camps: CdCampCurrent[];
 
   /**
-   * JSON-encoded hobo.cd.v1.FreightAvailabilityRecord list.
-   *
    * @generated from field: string json_available = 9;
    */
   jsonAvailable: string;

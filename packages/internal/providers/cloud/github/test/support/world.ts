@@ -49,7 +49,7 @@ export {
 	SITE_DEPLOY,
 	SITE_V1,
 	SITE_V2,
-	siteFreight,
+	siteBuild,
 } from "../../src/testing.js";
 
 export function memoryStore(...blobs: Uint8Array[]) {
@@ -131,7 +131,7 @@ const SLOT = {
 		at("GET", `/pages/deployments/${String(id)}`),
 };
 const BRANCHES = ["gh-pages", "main"] as const;
-const FREIGHT_BUILD_VERSION = "a0c9daf45e98407cb437743cec9e0da25c7744fa";
+const BUILD_BUILD_VERSION = "a0c9daf45e98407cb437743cec9e0da25c7744fa";
 
 function interactionsAt(selector: string): readonly PactInteraction[] {
 	return PAGES_PACT.interactions.filter(
@@ -430,8 +430,8 @@ function initialSnapshot(options: WorldOptions): Snapshot {
 			"empty deployment listing",
 			(interaction) => elements(interaction.response.body).length === 0,
 		),
-		[SLOT.pagesDeployment(FREIGHT_BUILD_VERSION)]: describedBy(
-			SLOT.pagesDeployment(FREIGHT_BUILD_VERSION),
+		[SLOT.pagesDeployment(BUILD_BUILD_VERSION)]: describedBy(
+			SLOT.pagesDeployment(BUILD_BUILD_VERSION),
 			"absent Pages deployment",
 			byStatus(404),
 		),
@@ -595,7 +595,7 @@ export function githubWorld(options: WorldOptions = {}) {
 			[SLOT.pages]: describedBy(SLOT.pages, "unpublished site", byStatus(404)),
 		}));
 		if (field(bodyAt(state, SLOT.pages), "build_type") === "workflow")
-			target(SLOT.deploy, () => deployed(state, FREIGHT_BUILD_VERSION));
+			target(SLOT.deploy, () => deployed(state, BUILD_BUILD_VERSION));
 		return { targets, unrecorded };
 	}
 

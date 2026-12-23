@@ -48,7 +48,7 @@ import "strings"
 	node:          #Id
 	fromCampId:    #Id
 	toCampId?:     #Id
-	freightId?:    #Id
+	buildId?:    #Id
 	state:         #FailoverState & !="FAILOVER_STATE_UNSPECIFIED"
 	purge:         #PurgeMode & !="PURGE_MODE_UNSPECIFIED"
 	triggerTaint?: string
@@ -60,7 +60,7 @@ import "strings"
 	// A failover past PROPOSED has a replacement and a promotion.
 	if state == "FAILOVER_STATE_REPLACING" || state == "FAILOVER_STATE_VERIFYING" || state == "FAILOVER_STATE_SHIFTING" || state == "FAILOVER_STATE_PURGING" || state == "FAILOVER_STATE_COMPLETED" {
 		toCampId:    #Id
-		freightId:   #Id
+		buildId:   #Id
 		promotionId: #Id
 	}
 

@@ -5,7 +5,7 @@
 			"seq": 1,
 			"data": {
 				"verificationId": "ver-2bfab39ae838138b12071e8f74c8a50a",
-				"freightId": "sha256:golden",
+				"buildId": "sha256:golden",
 				"campId": "camp-golden",
 				"cohortAware": true,
 				"startedAt": "2026-11-12T12:00:00.000Z",
@@ -244,7 +244,7 @@
 			"seq": 18,
 			"data": {
 				"verificationId": "ver-2bfab39ae838138b12071e8f74c8a50a",
-				"freightId": "sha256:golden",
+				"buildId": "sha256:golden",
 				"campId": "camp-golden",
 				"verdict": "VERIFICATION_VERDICT_FAIL",
 				"checks": [
@@ -282,7 +282,7 @@
 			"seq": 1,
 			"data": {
 				"verificationId": "ver-84a68b3f2e917b1d7d973753e93dea50",
-				"freightId": "sha256:golden",
+				"buildId": "sha256:golden",
 				"campId": "camp-golden",
 				"cohortAware": false,
 				"startedAt": "2026-11-12T12:00:00.000Z",
@@ -314,7 +314,7 @@
 			"seq": 2,
 			"data": {
 				"verificationId": "ver-84a68b3f2e917b1d7d973753e93dea50",
-				"freightId": "sha256:golden",
+				"buildId": "sha256:golden",
 				"campId": "camp-golden",
 				"verdict": "VERIFICATION_VERDICT_FAIL",
 				"checks": [
@@ -348,7 +348,7 @@
 			"seq": 1,
 			"data": {
 				"verificationId": "ver-84a68b3f2e917b1d7d973753e93dea50",
-				"freightId": "sha256:golden",
+				"buildId": "sha256:golden",
 				"campId": "camp-golden",
 				"cohortAware": false,
 				"startedAt": "2026-11-12T12:00:00.000Z",
@@ -393,7 +393,7 @@
 			"seq": 3,
 			"data": {
 				"verificationId": "ver-84a68b3f2e917b1d7d973753e93dea50",
-				"freightId": "sha256:golden",
+				"buildId": "sha256:golden",
 				"campId": "camp-golden",
 				"verdict": "VERIFICATION_VERDICT_INCONCLUSIVE",
 				"checks": [

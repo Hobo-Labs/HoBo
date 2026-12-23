@@ -19,7 +19,7 @@ export const SOURCE_REASON = Object.freeze({
 	olderThanHighWater: "source-older-than-high-water",
 	filtered: "source-filtered",
 	retired: "source-rail-retired",
-	freightRefused: "source-freight-refused",
+	buildRefused: "source-build-refused",
 	transportNotBinarySafe: "source-transport-not-binary-safe",
 	gitCapabilityMissing: "source-git-capability-missing",
 	unverifiedTrigger: UNVERIFIED_TRIGGER,

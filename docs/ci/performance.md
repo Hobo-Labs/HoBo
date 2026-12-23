@@ -269,7 +269,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   referenced by root tests resolve its declarations from `dist` on a clean worker.
 - **Loaded local release checks.** Set `HOBO_TEST_TIMEOUT` to a larger duration in milliseconds
   when a busy machine needs more time for release integration tests. The OCI deploy test retains
-  its six-minute default and the freight realization suite retains its two-minute default; smaller
+  its six-minute default and the build realization suite retains its two-minute default; smaller
   or invalid values cannot reduce those limits. For example, `HOBO_TEST_TIMEOUT=900000` allows
   either check up to fifteen minutes without changing its assertions.
 - **Pricing gate on fleet hosts.** `@hobo/pricing affected gate` sets `HOBO_TEST_TIMEOUT=120000`

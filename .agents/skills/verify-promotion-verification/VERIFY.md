@@ -43,7 +43,7 @@ With `PSTACK_DIR` set to the pstack checkout, regenerate the rollback execution 
 
 ## Scope and evidence
 
-The model has one promotion and one target, abstracting gate, approval, rollout, verification, qualification, and compensation. Pending verification stutters; FAIL and INCONCLUSIVE share the failure path. The real-code checks cover a multi-provider success and an inconclusive result that must not qualify and must restore the predecessor. The generated property uses seed 614443 and 100 cases with 1–4 Camps and varying PASS, FAIL and INCONCLUSIVE results; it records qualification requests before the freight test double can reject a bad one, checks success when all pass, and checks compensation to prior Freight when any fails. The Promotion model does not prove retries (see `ReleaseRetry` for release reconcile retries), journal recovery, group fan-out, provider behavior, or that compensation always succeeds. Disabling the pass-only verdict guard in a scratch copy makes both the direct and generated real-code checks fail.
+The model has one promotion and one target, abstracting gate, approval, rollout, verification, qualification, and compensation. Pending verification stutters; FAIL and INCONCLUSIVE share the failure path. The real-code checks cover a multi-provider success and an inconclusive result that must not qualify and must restore the predecessor. The generated property uses seed 614443 and 100 cases with 1–4 Camps and varying PASS, FAIL and INCONCLUSIVE results; it records qualification requests before the build test double can reject a bad one, checks success when all pass, and checks compensation to prior builds when any fails. The Promotion model does not prove retries (see `ReleaseRetry` for release reconcile retries), journal recovery, group fan-out, provider behavior, or that compensation always succeeds. Disabling the pass-only verdict guard in a scratch copy makes both the direct and generated real-code checks fail.
 
 A Z3 induction proves that an abstract atomic, stable single-key claim preserves matching acknowledgements for any number of requests. It assumes collision-free identities and atomic journal operations and is not a TypeScript refinement or external-effect proof. Setting `PROMOTION_PROOF_MUTATION=omit-binding-check` produces a counterexample.
 
@@ -64,11 +64,11 @@ caused it. Rolling back while a retry is left, or retrying a permanent
 refusal, each yields a counterexample. The model abstracts providers, the
 drive's own pass and wall limits, and timing.
 `scripts/test/release-retry.test.ts` runs the production pass and budget for
-every number of refusals. `scripts/test/release-freight-realize.test.ts` runs
+every number of refusals. `scripts/test/release-build-realize.test.ts` runs
 them with the real orchestrator and the offline registry.
 
 `PromotionVerificationReuse` checks reuse for a completed all-at-once
-rollout. The rollout, promotion, Camp, Freight, applied Set and policy must
+rollout. The rollout, promotion, Camp, builds, applied Set and policy must
 match. The Set must still be current and observed as converged, the result
 must be a fresh PASS, and the promotion must have no AFTER_CONVERGED hooks.
 Ineligible evidence takes the fresh verification path. TLC checks six

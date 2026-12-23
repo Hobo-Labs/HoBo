@@ -4,16 +4,16 @@
 import type { JsonValue } from "@bufbuild/protobuf";
 import type { TransportRequest, TransportResponse } from "@hobo/core";
 import { describe, expect, it } from "vitest";
-import { ArtifactKind, FreightOrigin } from "../src/_generated/cd_pb.js";
+import { ArtifactKind, BuildOrigin } from "../src/_generated/cd_pb.js";
 import { createTrustedPublisherVerifier } from "../src/ingest/index.js";
-import { manifest } from "../test/freight/builders.js";
+import { manifest } from "../test/builds/builders.js";
 import {
 	clock,
 	context,
 	FakeAuthorizer,
 	MemoryEventStore,
 	TENANT,
-} from "../test/freight/fakes.js";
+} from "../test/builds/fakes.js";
 import {
 	GITLAB_ISSUER,
 	githubClaims,
@@ -101,9 +101,9 @@ describe("OIDC issuer HTTP contract", () => {
 });
 
 describe("push ingress contract", () => {
-	it("records Freight from the contracted attestation", async () => {
+	it("records builds from the contracted attestation", async () => {
 		const item = message(
-			"record Freight from a signed in-toto v1 statement with an SLSA v1 predicate",
+			"record builds from a signed in-toto v1 statement with an SLSA v1 predicate",
 		);
 		const h = await ingestHarness();
 		const bytes = new TextEncoder().encode(
@@ -121,7 +121,7 @@ describe("push ingress contract", () => {
 		const recorded = outcome.value.manifest;
 		expect({
 			ok: true,
-			origin: `FREIGHT_ORIGIN_${FreightOrigin[outcome.value.origin]}`,
+			origin: `BUILD_ORIGIN_${BuildOrigin[outcome.value.origin]}`,
 			bindle: recorded?.bindle,
 			declarationHash: recorded?.declarationHash,
 			builderId: recorded?.source?.builderId,
@@ -153,7 +153,7 @@ describe("push ingress contract", () => {
 		if (outcome.ok) {
 			expect({
 				ok: true,
-				origin: `FREIGHT_ORIGIN_${FreightOrigin[outcome.value.origin]}`,
+				origin: `BUILD_ORIGIN_${BuildOrigin[outcome.value.origin]}`,
 				recordedBy: outcome.value.recordedBy,
 			}).toEqual(expected);
 		} else {
@@ -181,7 +181,7 @@ describe("push ingress contract", () => {
 		expect({
 			ok: true,
 			scheduledPolls: outcome.value.scheduledPolls,
-			freightCreated: outcome.value.freight !== undefined,
+			buildCreated: outcome.value.build !== undefined,
 		}).toEqual(item.response[0]?.contents);
 	});
 });

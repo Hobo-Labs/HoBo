@@ -1,34 +1,3 @@
-import {
-	type BitwardenBinding,
-	parseBitwardenBinding,
-} from "@hobo/relay/preflight";
-// `hobo ci deploy` — HoBo delivering its own hosted CI relay, a thin front
-// over @hobo/cd.
-//
-// The relay is a HoBo app (`packages/ci-vercel/src/bindle.ts`), built by Vercel
-// from the git repository. This verb loads that Bindle from the project
-// directory, checks it names no provider, and places it with the relay's Yard
-// (`deploy/yard.ts`, `ci-relay-yard.ts`): the Yard names the provider, the
-// project and repository, and the binding rows; the Camp the target names
-// chooses the rows its environment requires, and those rows project the
-// non-secret settings (the config service's coordinates among them). Only
-// Vercel Yards are realized here today.
-//
-// A real run does not deploy by itself: it hands the relay to CD
-// (`ci-relay-delivery.ts`). The build is recorded as Freight (the Bindle, its
-// declaration and the commit it pins), promoted through the relay's pipeline
-// (`deploy/delivery.ts`: preview, then production, which takes only Freight
-// preview qualified) and the CD gate, and realized by a conductor reconciler
-//
-// `--provision` first attaches the chosen Marketplace bindings (the cache)
-// with the Vercel CLI, idempotently (`ci-relay-provision.ts`).
-//
-// `--dry-run` forms the plan (`VercelGitDeploymentPlan`,
-// data-models/vercel_git_deployment.proto) with the same functions the client
-// sends with, names the delivery CD would run, reads no token and opens no
-// connection.
-//
-
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -57,6 +26,10 @@ import {
 	compileProjectManifest,
 	loadBindleDefinition,
 } from "@hobo/commands";
+import {
+	type BitwardenBinding,
+	parseBitwardenBinding,
+} from "@hobo/relay/preflight";
 import {
 	BUNDLED_SECRET_STORE_BINDING_FILE,
 	type ParsedSecretStoreBinding,
@@ -402,10 +375,10 @@ function describeDelivery(
 ): string {
 	return [
 		"Delivered by @hobo/cd-core (deploy/delivery.ts):",
-		`  records ${commit} as Freight of ${HOBO_CI_COMPONENTS.relay.bindle}`,
+		`  records ${commit} as builds of ${HOBO_CI_COMPONENTS.relay.bindle}`,
 		`  promotes it through pipeline ${HOBO_CI_COMPONENTS.relay.pipeline}, node ${target}, to Camp ${relayCampId(yard, target)}, through the CD gate`,
 		...(target === "production"
-			? ["  only if preview qualified the same Freight (the same commit)"]
+			? ["  only if preview qualified the same build (the same commit)"]
 			: []),
 		target === "preview"
 			? "  a conductor reconciler builds that commit once and stages the build, converged once Vercel reports READY"
@@ -487,7 +460,7 @@ function deployRequests(
 	const staged: PlannedRequest = {
 		method: "GET",
 		path: `/v6/deployments?projectId=${encodeURIComponent(project)}&limit=100&target=production${team ? `&${team}` : ""}`,
-		when: "always: the production build staged for this Freight (meta hoboFreight)",
+		when: "always: the production build staged for this build (meta hoboBuild)",
 	};
 	const settingsRead = vercelEnvListRequest(project, teamId);
 	if (target === "preview")
@@ -591,7 +564,7 @@ export async function runCiRelayDeploy(
 	const sha = text("sha");
 	if (sha === undefined)
 		return usage(
-			"hobo ci deploy needs --sha <commit>: HoBo builds only the checkout of the commit the Freight pins.",
+			"hobo ci deploy needs --sha <commit>: HoBo builds only the checkout of the commit the build pins.",
 		);
 	if (!GIT_SHA.test(sha))
 		return usage("--sha must be a full 40-character lowercase commit sha.");
@@ -997,7 +970,7 @@ export async function runCiRelayDeploy(
 	};
 	const realizePrebuilt = async (
 		pin: Parameters<RelayRealization["deploy"]>[0],
-		freightId: string,
+		buildId: string,
 	): Promise<
 		| Readonly<{ ok: true; outputs: Readonly<Record<string, string>> }>
 		| Readonly<{ ok: false; code: string; message: string }>
@@ -1021,7 +994,7 @@ export async function runCiRelayDeploy(
 					: undefined),
 				client,
 				project,
-				freightId,
+				buildId,
 				sha: pinned,
 				emit: input.emitProgress,
 			});
@@ -1048,14 +1021,14 @@ export async function runCiRelayDeploy(
 		if (target === "production" && stagedProduction) {
 			const read = await client.readProject(project);
 			prebuiltState.projectId = read.id;
-			const existing = await findStagedBuild(client, read.id, freightId);
+			const existing = await findStagedBuild(client, read.id, buildId);
 			if (existing !== undefined) {
 				const stagedSha = existing.meta[VERCEL_PREBUILT_META.sha];
 				if (stagedSha !== pinned.toLowerCase())
 					return {
 						ok: false,
 						code: VERCEL_PREBUILT_REFUSAL.notStaged,
-						message: `The build staged for Freight ${freightId} (${existing.id}) names commit ${stagedSha ?? "none"}, not ${pinned}: it is not promoted.`,
+						message: `The build staged for build ${buildId} (${existing.id}) names commit ${stagedSha ?? "none"}, not ${pinned}: it is not promoted.`,
 					};
 				created.deploymentId = existing.id;
 				created.commit = pinned;
@@ -1079,7 +1052,7 @@ export async function runCiRelayDeploy(
 			return {
 				ok: false,
 				code: "HOBO_CI_DEPLOY_CHECKOUT_MISMATCH",
-				message: `${input.cwd} is not inside a git checkout: hobo ci deploy builds the checkout of the Freight's commit.`,
+				message: `${input.cwd} is not inside a git checkout: hobo ci deploy builds the checkout of the build's commit.`,
 			};
 		const read = await client.readProject(project);
 		if (bitwarden && read.id !== bitwarden.vercelProjectId)
@@ -1111,7 +1084,7 @@ export async function runCiRelayDeploy(
 			project: read.id,
 			cwd: repoRoot,
 			head: await (input.checkoutHead ?? checkoutHeadOf)(repoRoot),
-			freightId,
+			buildId,
 			sha: pinned,
 			emit: input.emitProgress,
 			...(bitwarden
@@ -1187,7 +1160,7 @@ export async function runCiRelayDeploy(
 							`${result.attachment.integration} ${result.attachment.resource}: ${result.outcome}${result.reason ? ` (${result.reason})` : ""}`,
 						);
 				}
-				const realized = await realizePrebuilt(pin, context.freightId);
+				const realized = await realizePrebuilt(pin, context.buildId);
 				if (!realized.ok)
 					return {
 						ok: false,
@@ -1252,7 +1225,7 @@ export async function runCiRelayDeploy(
 	const declaration = await compileProjectManifest(input.cwd);
 	if (declaration === null)
 		return usage(
-			`${definition.name} did not compile to a declaration, so there is nothing to record as Freight.`,
+			`${definition.name} did not compile to a declaration, so there is nothing to record as builds.`,
 		);
 	const verifyOrigin = wait ? relayOrigin(originGiven) : undefined;
 	const baseProbe =
@@ -1519,7 +1492,7 @@ export async function runCiRelayDeploy(
 									return {
 										ok: false as const,
 										code: "HOBO_CI_DEPLOY_PROMOTION_REFUSED",
-										message: `Production traffic names ${error.observedProduction ?? "no deployment"}, not the staged deployment ${safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the Freight being delivered.`,
+										message: `Production traffic names ${error.observedProduction ?? "no deployment"}, not the staged deployment ${safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the build being delivered.`,
 									};
 								promotionError =
 									error instanceof Error
@@ -1538,7 +1511,7 @@ export async function runCiRelayDeploy(
 									return {
 										ok: false as const,
 										code: "HOBO_CI_DEPLOY_PROMOTION_REFUSED",
-										message: `Production traffic names no deployment, not the staged deployment ${safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the Freight being delivered.`,
+										message: `Production traffic names no deployment, not the staged deployment ${safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the build being delivered.`,
 									};
 								else promotionReadAmbiguous = true;
 							}
@@ -1551,7 +1524,7 @@ export async function runCiRelayDeploy(
 								return {
 									ok: false as const,
 									code: "HOBO_CI_DEPLOY_PROMOTION_REFUSED",
-									message: `Production traffic names ${afterPromotion ?? "no deployment"}, not the staged deployment ${safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the Freight being delivered.`,
+									message: `Production traffic names ${afterPromotion ?? "no deployment"}, not the staged deployment ${safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the build being delivered.`,
 								};
 							}
 						}
@@ -1858,8 +1831,8 @@ export async function runCiRelayDeploy(
 			message: [
 				`Deployed ${definition.name} to Vercel project ${project} (${safe.target}): ${safe.url}`,
 				promoted
-					? `  Freight ${delivered.report.alias} promoted through ${delivered.report.pipeline}/${delivered.report.node} to ${delivered.report.campId}: verified and qualified`
-					: `  Freight ${delivered.report.alias} is ${delivered.report.state ?? "in flight"} at ${delivered.report.campId}, not yet verified; run with --wait to verify and qualify it`,
+					? `  build ${delivered.report.alias} promoted through ${delivered.report.pipeline}/${delivered.report.node} to ${delivered.report.campId}: verified and qualified`
+					: `  build ${delivered.report.alias} is ${delivered.report.state ?? "in flight"} at ${delivered.report.campId}, not yet verified; run with --wait to verify and qualify it`,
 				...Object.entries(safe).map(([key, value]) => `  ${key}: ${value}`),
 			].join("\n"),
 			data: {

@@ -1,29 +1,4 @@
 #!/usr/bin/env node
-/**
- * HoBo releases itself through HoBo CD, then creates the GitHub Release.
- *
- * Release Freight: every release artifact family (npm tarballs, GHCR images by
- * digest, the Pages site tree) is recorded as Freight with its provenance (the
- * release commit, the run and the workflow as builder) and promoted
- * `hobo-release/<family>-candidate` -> `hobo-release/<family>-stable` through
- * `release/hobo-release.delivery.ts` exactly as `--yard` loads it. The Camps'
- * realizers publish, and nothing else does: the catalogued resolvers of
- * `@hobo/provider-npm` (each tarball with its Sigstore provenance bundle),
- * `@hobo/provider-oci-registry` (each image's blobs, manifest and tags by
- * digest, from the HoBo artifact store) and `@hobo/provider-github` (the
- * gh-pages branch).
- *
- * A promotion is driven here the way `hobo serve cd` ticks it (promotions,
- * one conductor pass of the Camp, rollouts, verification) until it is
- * PROMOTED, refused, or the realizer reports BLOCKED. The verdict is
- * `qualified` or `blocked`; there is no fallback publisher.
- *
- *   create-github-release.mts promote-stable --freight-home <dir> [...]
- *   create-github-release.mts --tag <tag> [--prerelease]
- *
- * The GitHub Release is created through the REST API directly: the release
- * runners have no `gh` CLI (the runner image does not install it).
- */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -39,12 +14,12 @@ import { join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-	formatReleaseFreightBlockedReason,
-	parseReleaseFreightAuthorMessage,
-	ReleaseFreightBlockedError,
-	releaseFreightLogFragment,
-	releaseFreightStructuredFromFields,
-	releaseFreightVerdictCodesForAnnounce,
+	formatReleaseBuildBlockedReason,
+	parseReleaseBuildAuthorMessage,
+	ReleaseBuildBlockedError,
+	releaseBuildLogFragment,
+	releaseBuildStructuredFromFields,
+	releaseBuildVerdictCodesForAnnounce,
 } from "#hobo/cd-release";
 import {
 	PAGES_RELEASE_VERIFICATION_PROGRESS_MS,
@@ -67,8 +42,6 @@ import {
 	runReleasePass,
 	TERMINAL_PROMOTION_STATES,
 } from "../lib/release-retry.mts";
-
-// ── Release Freight ─────────────────────────────────────────────────────────
 
 const repoRoot = join(import.meta.dirname, "..", "..");
 const GITHUB_CREDENTIAL_DIST = join(
@@ -198,7 +171,7 @@ export function releaseSource(
 	).trim();
 	if (!/^[0-9a-f]{7,64}$/u.test(commit))
 		throw new Error(
-			`release Freight needs the release commit as a git sha, got "${commit}" (set HOBO_RELEASE_REVISION)`,
+			`release builds need the release commit as a git sha, got "${commit}" (set HOBO_RELEASE_REVISION)`,
 		);
 	const repository = inputOrDefault(
 		"GITHUB_REPOSITORY",
@@ -236,8 +209,7 @@ export type ReleaseArtifact = Readonly<{
 	sizeBytes?: string;
 }>;
 
-/** One family's `hobo.freight-manifest/v1` (protobuf JSON form). */
-export function releaseFreightManifest(input: {
+export function releaseBuildManifest(input: {
 	readonly family: ReleaseFamily;
 	readonly declarationHash: string;
 	readonly source: ReleaseSource;
@@ -245,7 +217,7 @@ export function releaseFreightManifest(input: {
 	readonly labels?: Readonly<Record<string, string>> | undefined;
 }) {
 	return {
-		schemaVersion: "hobo.freight-manifest/v1",
+		schemaVersion: "hobo.cd.build-manifest/v1",
 		bindle: releaseBindle(input.family),
 		declarationHash: input.declarationHash,
 		artifacts: [...input.artifacts].sort((a, b) =>
@@ -272,7 +244,7 @@ export function releaseDeclaration(family: ReleaseFamily) {
 
 type CdPromotion = {
 	readonly promotionId?: string;
-	readonly freightId?: string;
+	readonly buildId?: string;
 	readonly state?: string;
 	readonly reasons?: readonly CdReason[];
 };
@@ -283,7 +255,7 @@ export type CdResult = {
 	readonly data?: {
 		readonly reasons?: readonly CdReason[];
 		readonly promotion?: CdPromotion;
-		readonly build?: { readonly freightId?: string; readonly alias?: string };
+		readonly build?: { readonly buildId?: string; readonly alias?: string };
 		readonly usable?: boolean;
 	};
 };
@@ -298,7 +270,7 @@ export type ReleaseVerdict = Readonly<{
 function cdReasonStructured(reason: CdReason) {
 	const raw = reason.structured;
 	if (!raw) return undefined;
-	return releaseFreightStructuredFromFields({
+	return releaseBuildStructuredFromFields({
 		credentialRef: raw.credentialRef ?? "",
 		requestedScope: raw.requestedScope ?? "",
 		detailKind: raw.detailKind ?? "",
@@ -313,7 +285,7 @@ export function releaseBlockedRealizerMessage(
 		const code = reason.code?.trim() || "unknown";
 		const structured = cdReasonStructured(reason);
 		if (structured) {
-			const formatted = formatReleaseFreightBlockedReason(code, structured);
+			const formatted = formatReleaseBuildBlockedReason(code, structured);
 			const oci =
 				code === "RESOLVER_PROVIDER_REJECTED"
 					? ociRegistryFailure(reason.message ?? "")
@@ -327,14 +299,13 @@ export function releaseBlockedRealizerMessage(
 			const oci = ociRegistryFailure(reason.message ?? "");
 			if (oci) return `${code}: ${oci}`;
 		}
-		const parsed = parseReleaseFreightAuthorMessage(
+		const parsed = parseReleaseBuildAuthorMessage(
 			reason.message ?? "",
 			allowed,
 		);
 		if (parsed) {
-			const structured = releaseFreightStructuredFromFields(parsed);
-			if (structured)
-				return formatReleaseFreightBlockedReason(code, structured);
+			const structured = releaseBuildStructuredFromFields(parsed);
+			if (structured) return formatReleaseBuildBlockedReason(code, structured);
 		}
 		return code;
 	});
@@ -420,10 +391,6 @@ const ARTIFACT_KIND = {
 	ARTIFACT_KIND_SOURCE_TREE: 7,
 } as const;
 
-/**
- * Test seams (recorded fixtures, offline): the `HttpTransport` the realizers,
- * Freight verification and probes use; the CD clock; how a promotion is driven.
- */
 export type ReleaseCredentials = Readonly<{
 	resolve(
 		ref: string,
@@ -456,33 +423,25 @@ export function releaseWorkflowCredentials(
 	return {
 		async resolve(ref, scope) {
 			if (!ref.startsWith(GITHUB_APP_REF))
-				throw new ReleaseFreightBlockedError(
-					"credential-unresolved",
-					ref,
-					scope,
-				);
+				throw new ReleaseBuildBlockedError("credential-unresolved", ref, scope);
 			if (!releaseWorkflowGithubAppScopeAllowed(scope))
-				throw new ReleaseFreightBlockedError("scope-not-allowed", ref, scope);
+				throw new ReleaseBuildBlockedError("scope-not-allowed", ref, scope);
 			if (!repository)
-				throw new ReleaseFreightBlockedError(
+				throw new ReleaseBuildBlockedError(
 					"missing-GITHUB_REPOSITORY",
 					ref,
 					scope,
 				);
 			const repo = ref.slice(GITHUB_APP_REF.length);
 			if (repo.toLowerCase() !== repository.toLowerCase())
-				throw new ReleaseFreightBlockedError(
+				throw new ReleaseBuildBlockedError(
 					"repository-mismatch",
 					ref,
 					`${GITHUB_APP_REF}${repository}`,
 				);
 			const token = env.GITHUB_TOKEN?.trim();
 			if (!token)
-				throw new ReleaseFreightBlockedError(
-					"missing-GITHUB_TOKEN",
-					ref,
-					scope,
-				);
+				throw new ReleaseBuildBlockedError("missing-GITHUB_TOKEN", ref, scope);
 			return { token };
 		},
 	};
@@ -587,7 +546,7 @@ export async function openReleaseCd(options: {
 	])
 		if (!existsSync(dist))
 			throw new Error(
-				`release Freight needs the built hobo CLI (${dist}); run pnpm exec turbo run build --filter=@hobo/cli...`,
+				`release builds need the built hobo CLI (${dist}); run pnpm exec turbo run build --filter=@hobo/cli...`,
 			);
 	const hobo = await import(pathToFileURL(HOBO_CLI_DIST).href);
 	const runtimeModule = await import(pathToFileURL(HOBO_CD_RUNTIME_DIST).href);
@@ -711,13 +670,13 @@ export async function openReleaseCd(options: {
 
 type ReleaseReport = {
 	family: ReleaseFamily;
-	freightId: string;
+	buildId: string;
 	alias: string;
 	channels: Partial<Record<ReleaseChannel, ReleaseVerdict>>;
 };
 
 export function releaseReportPath(home: string, family: ReleaseFamily): string {
-	return join(home, `release-freight-${family}.json`);
+	return join(home, `release-build-${family}.json`);
 }
 
 export function releaseChannelVerdict(
@@ -745,7 +704,7 @@ function writeReport(home: string, report: ReleaseReport): void {
 	);
 }
 
-export async function recordReleaseFreight(
+export async function recordReleaseBuild(
 	cd: ReleaseCd,
 	input: {
 		readonly family: ReleaseFamily;
@@ -766,7 +725,7 @@ export async function recordReleaseFreight(
 		 */
 		readonly blobs?: Iterable<Uint8Array> | undefined;
 	},
-): Promise<{ freightId: string; alias: string }> {
+): Promise<{ buildId: string; alias: string }> {
 	const artifacts: ReleaseArtifact[] = [...(input.registry ?? [])];
 	for (const item of input.stored ?? [])
 		artifacts.push(await cd.store(item.bytes, item));
@@ -777,7 +736,7 @@ export async function recordReleaseFreight(
 			mediaType: "application/octet-stream",
 		});
 	if (artifacts.length === 0)
-		throw new Error(`release Freight for ${input.family} has no artifacts`);
+		throw new Error(`release builds for ${input.family} has no artifacts`);
 	const declared = await cd.declaration(releaseDeclaration(input.family));
 	const declaration = await cd.store(declared.bytes, {
 		name: `${releaseBindle(input.family)}.declaration`,
@@ -788,18 +747,18 @@ export async function recordReleaseFreight(
 		throw new Error(
 			`release declaration stored as ${declaration.digest}, not its canonical hash ${declared.digest}`,
 		);
-	const manifest = releaseFreightManifest({
+	const manifest = releaseBuildManifest({
 		family: input.family,
 		declarationHash: declared.digest,
 		source: input.source,
 		artifacts: [...artifacts, declaration],
 		labels: input.labels,
 	});
-	const file = join(cd.home, `release-freight-${input.family}.manifest.json`);
+	const file = join(cd.home, `release-build-${input.family}.manifest.json`);
 	writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
 	const recorded = await cd.run(["build", "record"], { file });
-	const freight = recorded.data?.build;
-	if (!recorded.ok || !freight?.freightId)
+	const build = recorded.data?.build;
+	if (!recorded.ok || !build?.buildId)
 		throw new Error(
 			`hobo cd build record refused ${input.family}: ${recorded.code} ${JSON.stringify(recorded.data?.reasons ?? [])}`,
 		);
@@ -812,11 +771,11 @@ export async function recordReleaseFreight(
 		);
 	writeReport(cd.home, {
 		family: input.family,
-		freightId: freight.freightId,
-		alias: freight.alias ?? "",
+		buildId: build.buildId,
+		alias: build.alias ?? "",
 		channels: {},
 	});
-	return { freightId: freight.freightId, alias: freight.alias ?? "" };
+	return { buildId: build.buildId, alias: build.alias ?? "" };
 }
 
 /** How long and how often a promotion is driven before it reads as blocked. */
@@ -918,12 +877,12 @@ export async function awaitReleasePagesWall<T>(
 	});
 }
 
-export async function promoteReleaseFreight(
+export async function promoteReleaseBuild(
 	cd: ReleaseCd,
 	input: {
 		readonly family: ReleaseFamily;
 		readonly channel: ReleaseChannel;
-		readonly freightId: string;
+		readonly buildId: string;
 		readonly drive?: ReleaseCdSeams["drive"];
 		readonly wall?: ReleasePagesWall;
 	},
@@ -942,11 +901,11 @@ export async function promoteReleaseFreight(
 	let promotionId = "";
 	let verdict: ReleaseVerdict | undefined;
 	try {
-		if (pages) logReleasePages(`promoting ${input.freightId} -> ${camp}`);
+		if (pages) logReleasePages(`promoting ${input.buildId} -> ${camp}`);
 		const requested = await awaitReleasePagesWall(
 			`promote-${input.channel}`,
 			() =>
-				cd.run(["promote", input.freightId], {
+				cd.run(["promote", input.buildId], {
 					camp,
 					pipeline: releaseBindle(input.family),
 					node: input.channel,
@@ -984,7 +943,7 @@ export async function promoteReleaseFreight(
 						);
 					if (at.retrying)
 						console.error(
-							`release Freight ${input.family} -> ${camp}: reconcile blocked (${releaseFreightLogFragment(releaseBlockedRealizerMessage(at.observedReasons))}), reconciling again (${budget.blocked()}/${RELEASE_RETRYABLE_BLOCK_PASSES})`,
+							`release build ${input.family} -> ${camp}: reconcile blocked (${releaseBuildLogFragment(releaseBlockedRealizerMessage(at.observedReasons))}), reconciling again (${budget.blocked()}/${RELEASE_RETRYABLE_BLOCK_PASSES})`,
 						);
 					else settled = classifyRelease(promotionId, at);
 					if (!settled && pass + 1 < drive.passes)
@@ -1005,7 +964,7 @@ export async function promoteReleaseFreight(
 		}
 	} catch (error) {
 		if (!(error instanceof ReleasePromotionWallError)) throw error;
-		const timeoutDetail = releaseFreightLogFragment(error.message);
+		const timeoutDetail = releaseBuildLogFragment(error.message);
 		verdict = {
 			outcome: "blocked",
 			codes: [RELEASE_PROMOTION_TIMEOUT],
@@ -1026,16 +985,16 @@ export async function promoteReleaseFreight(
 export function announceVerdict(
 	family: ReleaseFamily,
 	channel: ReleaseChannel,
-	freightId: string,
+	buildId: string,
 	verdict: ReleaseVerdict,
 	env: Readonly<Record<string, string | undefined>> = process.env,
 ): boolean {
-	const fragment = releaseFreightLogFragment(verdict.message);
-	const codes = releaseFreightVerdictCodesForAnnounce(
+	const fragment = releaseBuildLogFragment(verdict.message);
+	const codes = releaseBuildVerdictCodesForAnnounce(
 		verdict.codes,
 		fragment.length > 0 ? fragment : verdict.message,
 	);
-	const line = `release Freight ${family} ${freightId} -> ${releaseCampId(family, channel)}: ${verdict.outcome} (${codes.join(", ") || "none"})`;
+	const line = `release build ${family} ${buildId} -> ${releaseCampId(family, channel)}: ${verdict.outcome} (${codes.join(", ") || "none"})`;
 	const allowed = verdict.outcome === "qualified";
 	if (!allowed) {
 		const detail =
@@ -1055,13 +1014,13 @@ export async function qualifyReleaseCandidate(input: {
 	readonly home: string;
 	readonly family: ReleaseFamily;
 	readonly env?: Readonly<Record<string, string | undefined>>;
-	readonly stored?: Parameters<typeof recordReleaseFreight>[1]["stored"];
+	readonly stored?: Parameters<typeof recordReleaseBuild>[1]["stored"];
 	readonly registry?: readonly ReleaseArtifact[];
 	readonly labels?: Readonly<Record<string, string>>;
 	readonly blobs?: Iterable<Uint8Array>;
 	readonly seams?: ReleaseCdSeams;
 	readonly wall?: ReleasePagesWall;
-}): Promise<{ freightId: string; verdict: ReleaseVerdict }> {
+}): Promise<{ buildId: string; verdict: ReleaseVerdict }> {
 	const env = input.env ?? process.env;
 	const wall = input.family === "pages" ? input.wall : undefined;
 	const cd = await openReleaseCd({
@@ -1072,12 +1031,12 @@ export async function qualifyReleaseCandidate(input: {
 	try {
 		if (input.family === "pages")
 			logReleasePages(
-				`recording ${releaseBindle("pages")} Freight under ${input.home}`,
+				`recording ${releaseBindle("pages")} builds under ${input.home}`,
 			);
-		const { freightId } = await awaitReleasePagesWall(
+		const { buildId } = await awaitReleasePagesWall(
 			"record",
 			() =>
-				recordReleaseFreight(cd, {
+				recordReleaseBuild(cd, {
 					family: input.family,
 					source: releaseSource(env),
 					stored: input.stored,
@@ -1087,18 +1046,18 @@ export async function qualifyReleaseCandidate(input: {
 				}),
 			wall,
 		);
-		const verdict = await promoteReleaseFreight(cd, {
+		const verdict = await promoteReleaseBuild(cd, {
 			family: input.family,
 			channel: "candidate",
-			freightId,
+			buildId,
 			drive: input.seams?.drive ?? releaseDriveFor(input.family),
 			...(wall ? { wall } : undefined),
 		});
-		if (!announceVerdict(input.family, "candidate", freightId, verdict, env))
+		if (!announceVerdict(input.family, "candidate", buildId, verdict, env))
 			throw new Error(
-				`release Freight ${input.family} blocked: ${verdict.codes.join(", ")}`,
+				`release build ${input.family} blocked: ${verdict.codes.join(", ")}`,
 			);
-		return { freightId, verdict };
+		return { buildId, verdict };
 	} finally {
 		await cd.close();
 	}
@@ -1112,7 +1071,7 @@ export async function promoteReleaseStable(
 ): Promise<boolean> {
 	const families = RELEASE_FAMILIES.filter((f) => readReport(home, f));
 	if (families.length === 0) {
-		console.error(`::error::no release Freight recorded under ${home}`);
+		console.error(`::error::no release build recorded under ${home}`);
 		return false;
 	}
 	const cd = await openReleaseCd({ home, env, seams });
@@ -1120,17 +1079,17 @@ export async function promoteReleaseStable(
 	try {
 		for (const family of families) {
 			const report = readReport(home, family);
-			const freightId = report?.freightId ?? "";
-			const verdict = await promoteReleaseFreight(cd, {
+			const buildId = report?.buildId ?? "";
+			const verdict = await promoteReleaseBuild(cd, {
 				family,
 				channel: "stable",
-				freightId,
+				buildId,
 				drive: seams.drive ?? releaseDriveFor(family),
 				...(family === "pages" && promoteWall !== undefined
 					? { wall: promoteWall }
 					: undefined),
 			});
-			ok = announceVerdict(family, "stable", freightId, verdict, env) && ok;
+			ok = announceVerdict(family, "stable", buildId, verdict, env) && ok;
 		}
 	} finally {
 		await cd.close();
@@ -1448,12 +1407,12 @@ async function main(): Promise<void> {
 	if (process.argv[2] === "promote-stable") {
 		const homes: string[] = [];
 		for (let i = 3; i < process.argv.length; i++) {
-			if (process.argv[i] === "--freight-home")
+			if (process.argv[i] === "--build-home")
 				homes.push(process.argv[++i] ?? "");
 		}
 		if (homes.length === 0 || homes.some((h) => !h.trim())) {
 			console.error(
-				"usage: create-github-release.mts promote-stable --freight-home <dir> [--freight-home <dir>]",
+				"usage: create-github-release.mts promote-stable --build-home <dir> [--build-home <dir>]",
 			);
 			process.exit(2);
 		}

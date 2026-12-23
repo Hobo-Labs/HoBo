@@ -157,7 +157,7 @@ const app: ApplicationBundle = {
 };
 const release = {
 	owner: `sha256:${"b".repeat(64)}`,
-	freight: `sha256:${"c".repeat(64)}`,
+	build: `sha256:${"c".repeat(64)}`,
 	app,
 	image,
 	artifactDigest,
