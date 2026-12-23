@@ -16,6 +16,11 @@ import { PROVIDERS, type Provider } from "./types.js";
 export const placeList = (items: readonly Place[]) =>
 	items.map(placeLabel).join(" + ");
 
+export const joining = (names: readonly string[]) =>
+	names.length > 1
+		? `${names.slice(0, -1).join(", ")} and ${names.at(-1)} join`
+		: `${names[0]} joins`;
+
 export type PlaceState = "Live" | "Starting" | "Stopped";
 
 export function poolControls(
@@ -59,17 +64,12 @@ export function poolControls(
 		const { provision, skipped } = plan(choice);
 		const later = waiting(skipped);
 		const routed = provision.map(({ place }) => place);
-		const names = later.map(placeLabel);
-		const join =
-			names.length > 1
-				? `${names.slice(0, -1).join(", ")} and ${names.at(-1)} join`
-				: `${names[0]} joins`;
 		return [
 			routed.length ? `Routes to ${placeList(routed)}` : "No target is ready",
 			choice === "private"
 				? "Your app stays on this device."
 				: later.length
-					? `${join} once set up. Select a target to configure it.`
+					? `${joining(later.map(placeLabel))} once set up. Select a target to configure it.`
 					: routed.length
 						? "Every target in this pool is ready."
 						: "Select a target to turn it on.",

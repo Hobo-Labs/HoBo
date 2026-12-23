@@ -135,6 +135,8 @@ its own classes, fragments, repeated pieces and periodic texts, the whole
 redactor's growth on each hostile input, a megabyte of each searched whole, the
 negative controls the sweep must catch, the detectors at 150k texts, and the
 long-token profile at 50k texts on three seeds with its growth and sweep.
+Five slow pattern sweeps (`SWEPT_APART`) have a file of their own, so they run
+beside the rest; `hostile-text.deep.test.ts` sweeps every pattern not listed there.
 
 ## Architecture
 

@@ -1,5 +1,5 @@
 import { defaultRoutes } from "./model-plan.js";
-import type { InferenceRoute, ModelReport } from "./models.js";
+import { type InferenceRoute, type ModelReport, noReport } from "./models.js";
 
 function store<T>(initial: T) {
 	let current = initial;
@@ -20,4 +20,4 @@ function store<T>(initial: T) {
 }
 
 export const modelRoutes = store<InferenceRoute[]>(defaultRoutes);
-export const modelReport = store<ModelReport>({ failed: [] });
+export const modelReport = store<ModelReport>(noReport);

@@ -26,23 +26,59 @@ import {
 import type { HttpTransport } from "@hobo/core";
 import { collectUnique } from "@hobo/core/collect-unique";
 import { GitHost, GitopsEngine } from "./_generated/gitops_pb.js";
+import { changesAtRef, type PublicationChanges } from "./changes.js";
 import type { PublisherConfig } from "./config.js";
-import { ENGINE_CREDENTIAL_SCOPE, observeEngine } from "./engines/index.js";
+import { ENGINE_CREDENTIAL_SCOPE } from "./engines/index.js";
+import {
+	type EngineTarget,
+	observeTarget,
+	targetRef,
+} from "./engines/target.js";
 import { GitopsError } from "./errors.js";
 import {
 	createGitHostClient,
-	type FileChange,
 	GIT_CREDENTIAL_SCOPE,
+	type PullRequestInfo,
 } from "./hosts/index.js";
 import { token } from "./http.js";
-import { renderPublication } from "./render.js";
+import { k8sName, renderPublication } from "./render.js";
 
 export type GitopsPublisherOptions = Readonly<{
 	config: PublisherConfig;
 	http: HttpTransport;
 	credentials: CredentialResolver;
 	telemetry?: TelemetrySink;
+	pullRequests?: Readonly<{ branchPrefix: string }>;
+	changesFor?: (
+		set: SetRecord,
+	) => PublicationChanges | Promise<PublicationChanges>;
+	engineTarget?: (set: SetRecord) => EngineTarget;
+	triggerSync?: boolean;
 }>;
+
+type Publication = Readonly<{
+	revision: string;
+	outcome: "committed" | "unchanged" | "pull-request";
+}>;
+
+type PullRequestVerdict =
+	| Readonly<{ merged: string }>
+	| Readonly<{ status: ReconcileStatus; error: GitopsError }>;
+
+function mergeRevision(pull: PullRequestInfo): string {
+	if (pull.mergeCommitSha) return pull.mergeCommitSha;
+	throw new GitopsError(
+		"gitops-host-response-invalid",
+		`merged pull request ${pull.url} has no merge commit`,
+	);
+}
+
+function closedPullRequest(pull: PullRequestInfo): GitopsError {
+	return new GitopsError(
+		"gitops-pull-request-closed",
+		`pull request ${pull.url} was closed without merging`,
+	);
+}
 
 function engineLabel(engine: GitopsEngine): string {
 	switch (engine) {
@@ -100,6 +136,11 @@ export function createGitopsPublisher(
 	options: GitopsPublisherOptions,
 ): PublisherPort {
 	const { config, http, credentials } = options;
+	if (options.triggerSync && config.engine !== GitopsEngine.ARGO_CD)
+		throw new GitopsError(
+			"gitops-config-invalid",
+			"triggerSync requires an Argo CD publisher config",
+		);
 	const target = publisherTarget(config);
 	const labels = {
 		"hobo.gitops.engine": engineLabel(config.engine),
@@ -130,25 +171,106 @@ export function createGitopsPublisher(
 		} catch {}
 	};
 
-	const publishOnce = async (
-		changesFor: readonly { path: string; content: string }[],
+	const branchFor = (set: SetRecord, prefix: string) =>
+		`${prefix}/${k8sName("camp", set.campId)}/${k8sName("set", set.setId)}`;
+
+	const commitOnce = async (
+		changes: PublicationChanges,
 		message: string,
-	): Promise<{ revision: string; unchanged: boolean }> => {
+	): Promise<Publication> => {
 		const head = await host.head();
-		const changes: FileChange[] = [];
-		for (const file of changesFor) {
-			const existing = await host.read(file.path, head);
-			if (existing?.content === file.content) continue;
-			changes.push({
-				path: file.path,
-				content: file.content,
-				exists: existing !== undefined,
-				...(existing?.blobId ? { blobId: existing.blobId } : undefined),
-			});
+		const files = await changesAtRef(host, head, changes);
+		if (files.length === 0) return { revision: head, outcome: "unchanged" };
+		const revision = await host.commit({
+			parent: head,
+			message,
+			changes: files,
+		});
+		return { revision, outcome: "committed" };
+	};
+
+	const existingHead = async (branch: string) => {
+		try {
+			return await host.head(branch);
+		} catch (error) {
+			if (
+				error instanceof GitopsError &&
+				error.code === "gitops-host-not-found"
+			)
+				return undefined;
+			throw error;
 		}
-		if (changes.length === 0) return { revision: head, unchanged: true };
-		const revision = await host.commit({ parent: head, message, changes });
-		return { revision, unchanged: false };
+	};
+
+	const proposeOnce = async (
+		changes: PublicationChanges,
+		message: string,
+		branch: string,
+	): Promise<Publication> => {
+		const existing = await host.findPullRequest(branch);
+		if (existing?.state === "closed") throw closedPullRequest(existing);
+		if (existing?.state === "merged")
+			return { revision: mergeRevision(existing), outcome: "unchanged" };
+		if (existing !== undefined)
+			return { revision: await host.head(branch), outcome: "unchanged" };
+		const base = await host.head();
+		if ((await changesAtRef(host, base, changes)).length === 0)
+			return { revision: base, outcome: "unchanged" };
+		let start = await existingHead(branch);
+		if (start === undefined) {
+			await host.createBranch({ name: branch, fromSha: base });
+			start = base;
+		}
+		const files = await changesAtRef(host, start, changes);
+		const revision =
+			files.length === 0
+				? start
+				: await host.commit({
+						parent: start,
+						message,
+						changes: files,
+						branch,
+					});
+		const [title = message] = message.split("\n", 1);
+		await host.openPullRequest({ headBranch: branch, title, body: message });
+		return { revision, outcome: "pull-request" };
+	};
+
+	const pullRequestVerdict = async (
+		branch: string,
+	): Promise<PullRequestVerdict | undefined> => {
+		try {
+			const pull = await host.findPullRequest(branch);
+			if (pull === undefined) return undefined;
+			if (pull.state === "merged") return { merged: mergeRevision(pull) };
+			if (pull.state === "closed")
+				return {
+					status: ReconcileStatus.BLOCKED,
+					error: closedPullRequest(pull),
+				};
+			return {
+				status: ReconcileStatus.CONVERGING,
+				error: new GitopsError(
+					"gitops-pull-request-open",
+					`pull request ${pull.url} is waiting to be merged`,
+				),
+			};
+		} catch (error) {
+			const failure =
+				error instanceof GitopsError
+					? error
+					: new GitopsError(
+							"gitops-host-unavailable",
+							error instanceof Error ? error.message : String(error),
+						);
+			return {
+				status:
+					failure.code === "gitops-credential-missing"
+						? ReconcileStatus.BLOCKED
+						: ReconcileStatus.CONVERGING,
+				error: failure,
+			};
+		}
 	};
 
 	return {
@@ -166,23 +288,34 @@ export function createGitopsPublisher(
 					);
 				const rendered = renderPublication(config, input.set, input.resolved);
 				const message = commitMessage(input.set);
-				let result: { revision: string; unchanged: boolean };
+				const changes = (await options.changesFor?.(input.set)) ?? {
+					files: rendered.files,
+				};
+				const publishOnce = () =>
+					options.pullRequests === undefined
+						? commitOnce(changes, message)
+						: proposeOnce(
+								changes,
+								message,
+								branchFor(input.set, options.pullRequests.branchPrefix),
+							);
+				let result: Publication;
 				try {
-					result = await publishOnce(rendered.files, message);
+					result = await publishOnce();
 				} catch (error) {
 					if (
 						!(error instanceof GitopsError) ||
 						error.code !== "gitops-host-conflict"
 					)
 						throw error;
-					result = await publishOnce(rendered.files, message);
+					result = await publishOnce();
 				}
 				await metric({
 					name: "hobo.cd.gitops.publishes",
 					atMs,
 					attributes: {
 						...labels,
-						outcome: result.unchanged ? "unchanged" : "committed",
+						outcome: result.outcome,
 					},
 				});
 				return { ok: true, value: { revision: result.revision } };
@@ -207,34 +340,48 @@ export function createGitopsPublisher(
 			const atMs = ctx.now();
 			const observedAt = new Date(atMs).toISOString();
 			const rendered = renderPublication(config, input.set, null);
-			const ref = rendered.engineDocument;
+			const target = options.engineTarget?.(input.set);
+			const ref = targetRef(rendered.engineDocument, target);
 			let status: ReconcileStatus;
 			let healthy = false;
 			let applied = "";
 			const reasons: ReasonRecord[] = [];
 			try {
-				const verdict = await observeEngine(
-					config,
-					ref,
-					input.revision,
-					http,
-					engineToken,
-				);
-				healthy = verdict.healthy;
-				applied = verdict.appliedRevision;
-				status =
-					verdict.state === "converged"
-						? ReconcileStatus.CONVERGED
-						: verdict.state === "blocked"
-							? ReconcileStatus.BLOCKED
-							: ReconcileStatus.CONVERGING;
-				if (verdict.reason !== undefined) {
-					reasons.push(
-						reason(
-							new GitopsError(verdict.reason.code, verdict.reason.message),
-							input.set.campId,
-						),
-					);
+				const pull =
+					options.pullRequests === undefined
+						? undefined
+						: await pullRequestVerdict(
+								branchFor(input.set, options.pullRequests.branchPrefix),
+							);
+				if (pull !== undefined && "error" in pull) {
+					status = pull.status;
+					reasons.push(reason(pull.error, input.set.campId));
+				} else {
+					const verdict = await observeTarget({
+						config,
+						ref,
+						target,
+						revision: pull?.merged ?? input.revision,
+						triggerSync: options.triggerSync === true,
+						http,
+						token: engineToken,
+					});
+					healthy = verdict.healthy;
+					applied = verdict.appliedRevision;
+					status =
+						verdict.state === "converged"
+							? ReconcileStatus.CONVERGED
+							: verdict.state === "blocked"
+								? ReconcileStatus.BLOCKED
+								: ReconcileStatus.CONVERGING;
+					if (verdict.reason !== undefined) {
+						reasons.push(
+							reason(
+								new GitopsError(verdict.reason.code, verdict.reason.message),
+								input.set.campId,
+							),
+						);
+					}
 				}
 			} catch (error) {
 				const failure =

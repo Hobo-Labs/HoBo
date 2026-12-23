@@ -7,11 +7,9 @@
  * once each (`provider-redaction.test.ts`).
  */
 import {
-	asGlobal,
 	assertPatternSweepLinear,
 	assertSweepLinear,
 	matchAllSearch,
-	type PatternSearch,
 	patternFragments,
 	patternSpec,
 	SweepGrowthError,
@@ -36,8 +34,6 @@ import {
 	GLUED_BEARER_PATTERN,
 	JWT_DETECTOR,
 	PRIVATE_KEY_DETECTOR,
-	redactionPattern,
-	redactMatches,
 	redactProviderText,
 } from "../src/provider-redaction.js";
 import {
@@ -45,20 +41,19 @@ import {
 	decodeByPasses,
 	MB,
 	PATTERN_NAMES,
-	type PatternName,
-	patternNamed,
 } from "./adversarial.js";
+import {
+	isSweptWithTheRest,
+	itSweepsEachPattern,
+	type SweptWithTheRest,
+	searchAsRedactor,
+} from "./pattern-sweep.js";
 
 function timed(run: () => void): number {
 	const started = performance.now();
 	run();
 	return performance.now() - started;
 }
-
-/** A shape searched the way `redactMatches` searches it, made global. */
-const searchAsRedactor: PatternSearch = (text, pattern) => {
-	redactMatches(text, [redactionPattern(asGlobal(pattern))]);
-};
 
 function expectLinear(
 	run: (text: string) => void,
@@ -150,28 +145,11 @@ describe("every pattern on a hostile text", () => {
 			alphabet: ALNUM,
 			words: ["bearer", "bearer ", "xBearer", "bearer\t"],
 		},
-		"authorization header": {
-			alphabet: ALNUM,
-			words: [
-				"authorization",
-				"authorization:",
-				'authorization="',
-				"Authorization: Basic",
-			],
-		},
-		"basic or token": {
-			alphabet: ALNUM,
-			words: ["Basic ", "Token ", "Token Ab"],
-		},
 		"postgres url": {
 			alphabet: ALNUM,
 			words: ["postgres://", "prisma+postgres://", "postgresql:"],
 		},
 		"redis url": { alphabet: ALNUM, words: ["redis://", "rediss:"] },
-		"mysql, mongodb or amqp url": {
-			alphabet: ALNUM,
-			words: ["mysql://", "mongodb+srv://", "amqps:"],
-		},
 		"url credentials": {
 			alphabet: ALNUM,
 			words: ["a://", "https://u:", "http://a:b"],
@@ -180,17 +158,6 @@ describe("every pattern on a hostile text", () => {
 		"password element": {
 			alphabet: ALNUM,
 			words: ["<password>", "<password>a", "<password>a</password>"],
-		},
-		"secret key": {
-			alphabet: ALNUM,
-			words: [
-				"token",
-				"password=",
-				"api_key:",
-				'token="',
-				"hobo-token://",
-				"token: secret://",
-			],
 		},
 		"locator tail": {
 			alphabet: ALNUM,
@@ -201,11 +168,7 @@ describe("every pattern on a hostile text", () => {
 				"env://A_B",
 			],
 		},
-		"prefixed key": {
-			alphabet: ALNUM,
-			words: ["sk_", "sk-", "ghp_", "xoxb-", "github_pat_"],
-		},
-	} satisfies Readonly<Record<PatternName, SweepSpec>>;
+	} satisfies Readonly<Record<SweptWithTheRest, SweepSpec>>;
 
 	it(
 		"catches the private-key shape this replaced, B-1 in 0462fa6c",
@@ -233,21 +196,7 @@ describe("every pattern on a hostile text", () => {
 		GROWTH_TIMEOUT_MS,
 	);
 
-	it.each(PATTERN_NAMES.map((name) => [name] as const))(
-		"the %s pattern grows linearly on every class and pair of classes",
-		(name) => {
-			const pattern = patternNamed(name);
-			// Through the search the redactor runs, which reads a match's value
-			// again from the first whitespace in it, over the pattern's own
-			// classes and fragments and the words listed here.
-			assertPatternSweepLinear(
-				pattern,
-				searchAsRedactor,
-				patternSpec(pattern, SWEEP_SPECS[name]),
-			);
-		},
-		GROWTH_TIMEOUT_MS,
-	);
+	itSweepsEachPattern(PATTERN_NAMES.filter(isSweptWithTheRest), SWEEP_SPECS);
 
 	it.each([
 		["the JWT detector", JWT_DETECTOR, SWEEP_SPECS.jwt],
