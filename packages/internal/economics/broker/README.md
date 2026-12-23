@@ -1296,6 +1296,23 @@ and marginal-price ordering, which requires matching units and cannot establish
 the cheapest complete plan. Guest requests reject until consent and claim
 evidence are integrated into admission.
 
+### Accepted offer digests
+
+A broker request or a Yard deployment request can carry `consent`: the digests
+of the accepted deployment offer, its topology, resolution and catalog, and the
+owner's acceptance. The broker copies them to the `ResolutionReceipt` or
+`YardPlacementReceipt` and to the resolution event. They are part of the signed
+receipt and of the Yard request digest that authorizes the work, so a changed
+digest is a different request. All five are required together, and any other
+field is refused, so an approval record cannot carry a claim link or a secret.
+
+The broker neither verifies the acceptance nor compares it with the placements
+it selects. Before resolving, the caller must check the offer's and owner's
+signatures, the subject, expiry and terms with `verifyAcceptance` from
+`@hobo/manifest-recipes`. After resolving and before provisioning, it must
+compare the selected providers with the accepted offer and stop on a mismatch.
+A request without `consent` behaves as before.
+
 Yard-first quote preparation can describe an unpriced resource when exactly one
 eligible definition exists for that resource. The resulting work digest includes
 its unknown pricing status, and placement requires a matching whole-work quote,

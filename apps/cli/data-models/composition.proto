@@ -18,6 +18,12 @@ message ComposedRuntimeManifest {
 }
 
 
+message LocalDeploymentResource {
+  string kind = 1;
+  string name = 2;
+  string origin = 3;
+}
+
 message LocalDeploymentReceipt {
   string schema_version = 1;
   string project_dir = 2;
@@ -36,6 +42,7 @@ message LocalDeploymentReceipt {
   int32 probe_status = 15;
   string expires_at = 16;
   string content_fingerprint = 17;
+  repeated LocalDeploymentResource resources = 18;
 }
 
 message LocalDeploymentLaunch {

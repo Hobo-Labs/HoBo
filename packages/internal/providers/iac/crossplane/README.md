@@ -45,5 +45,7 @@ pnpm --filter @hobo/iac-crossplane test
 pnpm --filter @hobo/iac-crossplane test:contract:consumer
 ```
 
-Cluster-gated tests (`describe.runIf`) additionally run the real conformance
-smoke when `kubectl` reaches a cluster with Crossplane CRDs installed.
+With `HOBO_RUN_LIVE_CROSSPLANE=1`, `test/kubectl-cluster.test.ts` also runs the
+conformance smoke against the cluster `kubectl` selects, and fails when it cannot
+reach one. The cluster needs Crossplane and compositions that make each claim
+ready. No CI lane prepares such a cluster, so CI skips this test.
