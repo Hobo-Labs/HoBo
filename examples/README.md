@@ -9,8 +9,8 @@ one part of the system. For smaller snippets, see [reusable patterns](../package
 - [**Hello, Bo**](hello-bindle/README.md) — follow a greeting from a public
   web page to a private API. Run `pnpm hobo dev --serve --cwd examples/hello-bindle`
   and open `/?name=Bo` on the printed URL.
-- [**Browser examples**](try-site/README.md) — explore the hello-world and
-  to-do apps in the Examples console.
+- [**Browser examples**](try-site/README.md) — run the Welcome page and
+  To-do list on the [Examples page](https://hobo-labs.github.io/HoBo/examples/).
 - [**Route checkout by budget**](try-site/README.md#route-checkout-by-budget)
   — with Docker running, try the [three-request demo](../README.md#quickstart)
   and see why the final request stops at the gateway.
@@ -47,10 +47,10 @@ and leaderboard fixtures compile their deployment offers for review.
 
 Each example’s README explains its requirements and what the tests cover.
 
-## GitHub Pages try catalog
+## Examples page catalog
 
-`examples/try-site/apps/<id>/` is the source of truth for the public Examples
-tabs. Each app owns its display metadata, sparse budget policy, provider-specific
+`examples/try-site/apps/<id>/` holds the source for the Welcome page and To-do
+list on the public Examples page. Each app owns its display metadata, sparse budget policy, provider-specific
 Yard/Junction topology, executable runtime descriptor, and real
 `@hobo/bindles` source. The site build parses those files and emits a static
 catalog; the browser never relies on repository directory listing.
@@ -63,16 +63,19 @@ limits live Environment Stations; `maxConcurrent` only limits bootstrap work.
 Every Yard names one provider. Multi-provider deployments list multiple Yards
 and compose them through the example's Junction.
 
-The static site never provisions a remote provider directly. The
-`browser-wasm` Yard hosts **in-page** on the deployed site (the WIT runtime
-ships with the Pages deploy; `scripts/release/deploy-site.mts` refuses to publish
-without it, and `examples:verify-dist` drives the built artifact end-to-end
-before every publish). Webernetes/Lakebed stations provision through the
-optional local bridge (`?bridge=`); Cloudflare and Netlify report a
-precise executor/bridge requirement until a trusted bootstrap path exists —
-per-target failures skip with remediation and never abort the pool. No token,
-claim URL, or account-level credential belongs in app metadata, generated
-catalogs, terminal output, or browser storage.
+**Run app** opens the app in the reader’s browser and publishes a copy to each
+ready target. Netlify needs no account. Vercel needs the reader’s access token,
+and Cloudflare needs the desktop companion. **Edit rules** changes where copies
+go, and **Keep it on this device** blocks every cloud. When a target fails,
+HoBo reports it and routes around it. The
+[site README](../apps/site/README.md#running-and-claiming-apps) describes the
+targets and claim links.
+
+The browser copy uses the WIT runtime that ships with the Pages deploy.
+`scripts/release/deploy-site.mts` refuses to publish without it, and
+`examples:verify-dist` drives the built site before each publish. No token,
+claim URL or account-level credential belongs in app metadata, generated
+catalogs or terminal output. Access tokens stay in the tab until it reloads.
 
 ## Conventions
 

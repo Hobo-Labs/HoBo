@@ -241,13 +241,13 @@ API keys (`@hobo/data-convex` `provisionConvexBackendAnonymous` rejection
 matrix). Cloudflare Temporary Containers apply returns **403**; opt in with
 `HOBO_CONVEX_OCI_HOST=cloudflare`.
 
-**Local website (preferred):** `pnpm --filter @hobo/site run dev` serves
-same-origin `POST /HoBo/api/cf-temp/station` via Vite middleware → Temporary
-Accounts REST. Examples Deploy stations works with **only the website** — no
-external CORS relay URL, no permanent tokens.
+**Examples page:** Cloudflare refuses Temporary Accounts requests from web
+pages, so the page publishes Cloudflare copies through the
+[desktop companion](../../../../../apps/site/README.md#running-and-claiming-apps).
+It doesn't call the CORS relay below.
 
-**Static hosts (GitHub Pages):** set `PUBLIC_HOBO_STATION_BROKER_URL` to a live
-Temporary Accounts CORS relay from:
+**CORS relay:** for another static site, start a live Temporary Accounts relay
+from the repository root:
 
 ```bash
 node --import ./scripts/lib/ts-loader.mts scripts/ops/bootstrap-cf-cors-relay.mts
@@ -259,8 +259,8 @@ Agents can also call `provisionTemporaryEnvironmentStation()` directly
 never `blob:` as Cloudflare.
 
 Note: Temporary Worker–hosted CORS relays may hit Cloudflare edge **1042** when
-managing sibling Workers Scripts; prefer same-origin `/api/cf-temp` locally, or
-claim the relay account / provision from Node Temporary Accounts.
+managing sibling Workers Scripts; claim the relay account or
+provision from Node Temporary Accounts.
 Aligns with HoBo claim semantics (`deployment.Claimed` / anonymous → account).
 
 ## Boundary note: iac-pulumi is test-only
