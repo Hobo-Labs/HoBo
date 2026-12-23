@@ -488,14 +488,15 @@ export function createDaprActorJournal(
 			(_, index) => eventKey(key, afterRevision + index + 1),
 		);
 		const byKey = await readArchived(archived);
-		const recorded = await Promise.all(
-			archived.map((name, index) => {
-				const found = byKey.get(name) ?? undefined;
-				return found === undefined
-					? archivedAt(key, afterRevision + index + 1)
-					: parseRecordedEvent(found);
-			}),
-		);
+		const recorded: DaprRecordedEvent[] = [];
+		for (const [index, name] of archived.entries()) {
+			const found = byKey.get(name) ?? undefined;
+			recorded.push(
+				found === undefined
+					? await archivedAt(key, afterRevision + index + 1)
+					: parseRecordedEvent(found),
+			);
+		}
 		return {
 			revision,
 			events: [
