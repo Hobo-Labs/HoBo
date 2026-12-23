@@ -1,6 +1,6 @@
 {
-  "supported": 61,
-  "total": 85,
+  "supported": 63,
+  "total": 87,
   "definitions": [
     {
       "name": "HostingFinancialName",
@@ -846,87 +846,99 @@
       "supported": true
     },
     {
-      "name": "DeploymentReopenedRecord",
+      "name": "RecoveryEvidence",
       "file": "cloud.cue",
       "line": 387,
       "supported": true
     },
     {
+      "name": "RecoveryEvidenceRecord",
+      "file": "cloud.cue",
+      "line": 392,
+      "supported": true
+    },
+    {
+      "name": "DeploymentReopenedRecord",
+      "file": "cloud.cue",
+      "line": 398,
+      "supported": true
+    },
+    {
       "name": "CredentialAuditScope",
       "file": "cloud.cue",
-      "line": 396,
+      "line": 407,
       "supported": true
     },
     {
       "name": "CredentialGrantAudit",
       "file": "cloud.cue",
-      "line": 402,
+      "line": 413,
       "supported": true
     },
     {
       "name": "CredentialAuditTimelineEntry",
       "file": "cloud.cue",
-      "line": 415,
+      "line": 426,
       "supported": true
     },
     {
       "name": "CredentialAuditRecord",
       "file": "cloud.cue",
-      "line": 421,
+      "line": 432,
       "supported": true
     },
     {
       "name": "ResolvedDeploymentSetRecord",
       "file": "cloud.cue",
-      "line": 433,
+      "line": 444,
       "supported": true
     },
     {
       "name": "AttestedPrincipalRecord",
       "file": "cloud.cue",
-      "line": 445,
+      "line": 456,
       "supported": true
     },
     {
       "name": "SecretFreeStatusRecord",
       "file": "cloud.cue",
-      "line": 455,
+      "line": 466,
       "supported": true
     },
     {
       "name": "SafetyEnvelopeRecord",
       "file": "cloud.cue",
-      "line": 462,
+      "line": 473,
       "supported": true
     },
     {
       "name": "A2HHandoffRecord",
       "file": "cloud.cue",
-      "line": 474,
+      "line": 485,
       "supported": true
     },
     {
       "name": "TopologyNode",
       "file": "cloud.cue",
-      "line": 488,
+      "line": 499,
       "supported": true
     },
     {
       "name": "TopologyEdge",
       "file": "cloud.cue",
-      "line": 500,
+      "line": 511,
       "supported": true
     },
     {
       "name": "TopologyViewRow",
       "file": "cloud.cue",
-      "line": 507,
+      "line": 518,
       "supported": true
     },
     {
       "name": "LaneGrantRecord",
       "file": "cloud.cue",
-      "line": 514,
+      "line": 525,
       "supported": true
     },
     {

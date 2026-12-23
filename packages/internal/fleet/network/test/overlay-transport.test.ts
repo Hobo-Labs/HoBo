@@ -16,7 +16,7 @@ import {
 } from "@hobo/fleet-core";
 import { createMemoryKeyStore, signEnvelope } from "@hobo/fleet-core/keys";
 import { runTransportConformance } from "@hobo/fleet-core/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createOverlayTransport } from "../src/index.js";
 import {
 	formatOverlayIdentity,
@@ -150,9 +150,6 @@ function acceptOn(acceptor: Device, answer: (peer: string) => boolean) {
 async function stopAll(...devices: Device[]): Promise<void> {
 	for (const each of devices) await each.transport.stop();
 }
-
-const pause = (ms: number) =>
-	new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 describe("createOverlayTransport", () => {
 	it("is the overlay kind and refuses to start before the overlay is joined", async () => {
@@ -397,7 +394,6 @@ describe("accept", () => {
 				signal: new AbortController().signal,
 			});
 			expect(outcome.ok).toBe(false);
-			await pause(50);
 			expect(accepting.seen).toHaveLength(0);
 			expect(accepting.handled).toHaveLength(0);
 		} finally {
@@ -479,8 +475,7 @@ describe("accept", () => {
 				expect(outcome.ok).toBe(true);
 				if (outcome.ok) await outcome.value.close();
 			}
-			await pause(50);
-			expect(calls).toBe(2);
+			await vi.waitFor(() => expect(calls).toBe(2));
 		} finally {
 			await subscription.stop();
 			await stopAll(initiator, acceptor);

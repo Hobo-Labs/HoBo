@@ -11,6 +11,7 @@ TypeScript can also supply executable behavior.
 | `auth` | `@hobo/core` `auth.json` document, flows preference-ordered | `toAuthDocument`, `resolveAuthFlows` |
 | all three | `@hobo/core` `CapabilityManifest` (the four published documents) | `toCapabilityManifest` |
 | all three | a registrable provider for `hobo registry add` | `providerFromManifest` |
+| `terms` | the vendor terms URL and review date in `capabilities.json` | `toCapabilitiesDocument` |
 | `api` | a TypeScript API client, a code-mode MCP server, MCP client config | `generateApiClient`, `generateCodeModeServer`, `generateMcpClientConfig` |
 
 A complete worked example is
@@ -49,6 +50,20 @@ overwrite another provider's definitions and inherit its approval.
 The registry catalog keys a provider's definitions by port. When several
 mappings share a port the first is registered and the others are reported as
 `shadowedMappings`.
+
+## Vendor terms
+
+```yaml
+terms:
+  url: https://acme-cloud.example.com/terms
+  reviewedOn: 2026-11-10
+```
+
+`terms` names the vendor agreement that governs the operator's use of the
+provider and the day someone reviewed it. Both fields are required, the URL
+must be HTTPS without credentials, and the date must be a calendar
+day. Leave the section out until a review has happened. The date records that
+review; it is not legal approval.
 
 ## API specs, clients, and MCP
 

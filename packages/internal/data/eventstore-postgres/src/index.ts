@@ -77,5 +77,15 @@ export {
 	type StoreMetricPoint,
 	type StoreTelemetrySink,
 } from "./telemetry.js";
+export {
+	createPostgresTenantKeyStore,
+	type PostgresTenantClosure,
+	type PostgresTenantKeyMaterial,
+	type PostgresTenantKeyRecord,
+	type PostgresTenantKeyScope,
+	type PostgresTenantKeyStore,
+	type PostgresTenantKeyStoreOptions,
+	type PostgresTenantKeyTombstone,
+} from "./tenant-keys.js";
 
 export const HOBO_STORAGE_POSTGRES_PACKAGE = "@hobo/data-eventstore-postgres";

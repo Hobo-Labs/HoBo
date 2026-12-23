@@ -11,7 +11,15 @@ and the `hobo-stage-gate` CLI emits an append-only `StageGateRecord` JSON file.
 Implemented: the check runner (spawning repo `pnpm` scripts, capturing exit codes
 and failure output tails), the S0 gate definition, record parse/serialize, and
 the fixture scripts under `scripts/` (sign/verify, determinism, health,
-tamper-refuse against `@hobo/runtime-componentize` output). Not here: no durable event
+tamper-refuse). Each script builds `scripts/hello-bindle` into a real WebAssembly
+component with `@hobo/runtime-componentize`, so the recorded digests belong to
+runnable components; the health check instantiates the component and calls its
+`health` export. The `artifact-trust` CI lane runs all four on pull requests,
+and [HoBo stage gate S0](../../.github/workflows/stage-gate-s0.yml) runs the
+whole S0 gate nightly and uploads its record. S0 runs the architecture guard over
+every package (`architecture:guard:all`), because the default form inspects only
+uncommitted changes, and stops any check after six minutes, recording it as
+`not_run`. Not here: no durable event
 engine — records are files/CI artifacts, not appends to a running event store —
 and the gate does not decide promotion; it only produces the evidence record
 other surfaces consume.

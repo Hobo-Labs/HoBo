@@ -6,9 +6,9 @@ Optional **Camp runtime / component-host adapter** realizing HoBo ports onto **D
 |---|---|
 | `ActorHost` / `defineActor` | Virtual actors + placement + reminders |
 | TypeScript `Messaging` client | Pub/sub (incl. `pubsub.kafka`) |
+| Workflows / steps | **Activity-name mapping only** (permanent non-goal: full engine parity) |
 
 The client does not implement the native asynchronous `hobo:durable-messaging` component interface.
-| Workflows / steps | **Activity-name mapping only** (permanent non-goal: full engine parity) |
 
 **ADR-0031 stands:** in-process wasm remains the default preferred path. Dapr is **opt-in** via Camp `runtimeRequirements: ["dapr"]` or explicit wiring.
 
@@ -32,6 +32,21 @@ const bundle = createDaprRuntimeHost({
 // bundle.messaging.fidelity === "live"
 // bundle.actors.fidelity === "live"
 ```
+
+## Actor leases and state
+
+`createDaprActorHost` keeps leases, fences and events in process memory, with or
+without a client. A client also receives the activation and release calls, but
+the host does not wait for them or read state back from Dapr. Another process
+therefore does not see these leases, and a restart loses the state. Use a host
+with durable state when an actor must survive a restart.
+
+Within one host, each key has one live lease and a fence that rises on every
+grant. An append is refused when its lease was released, expired, superseded or
+granted for another key. Appended events are copied. The package runs the shared
+`ActorHost` and messaging suites from `@hobo/testing-conformance`.
+
+## Component YAML
 
 Generate Dapr component YAML (no hand-written secrets). Every name, type,
 version, metadata key and value, and scope is written as a double-quoted YAML
