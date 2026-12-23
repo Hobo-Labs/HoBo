@@ -2,6 +2,7 @@ import { expect, it, type TestContext } from "vitest";
 import { openApplicationWorld } from "./support/application-world.js";
 
 type Body = Record<string, string | boolean>;
+const header = "x-hobo-operations-session";
 const code = "c".repeat(43);
 
 async function guarded({ onTestFinished }: TestContext) {
@@ -19,26 +20,19 @@ async function guarded({ onTestFinished }: TestContext) {
 	return { world, origin, post, signIn };
 }
 
-it("exchanges a code once for a session limited to the operations paths", async (context) => {
+it("exchanges a code once for a session that no cookie carries", async (context) => {
 	const { origin, post, signIn } = await guarded(context);
 	expect((await post("/v1/operations", { intent: "status" })).status).toBe(403);
 	const reply = await signIn();
 	expect(reply.status).toBe(200);
-	const cookies = reply.headers.getSetCookie();
-	expect(cookies.map((cookie) => cookie.split("Path=")[1])).toEqual([
-		"/operations",
-		"/v1/operations",
-	]);
-	for (const cookie of cookies)
-		expect(cookie).toMatch(/HttpOnly; SameSite=Strict/u);
-	const cookie = cookies[0]?.split(";")[0] ?? "";
+	expect(reply.headers.getSetCookie()).toEqual([]);
+	const session = (await reply.json()).session;
 	const status = (headers: Record<string, string>) =>
 		post("/v1/operations", { intent: "status" }, headers);
-	expect((await status({ cookie, origin })).status).toBe(200);
-	expect((await status({ cookie })).status).toBe(403);
-	expect((await status({ cookie: `${cookie}x`, origin })).status).toBe(403);
+	expect((await status({ [header]: session })).status).toBe(200);
+	expect((await status({ [header]: `${session}x` })).status).toBe(403);
 	expect(
-		(await status({ cookie: `${cookie}; ${cookie}`, origin })).status,
+		(await status({ cookie: `${header}=${session}`, origin })).status,
 	).toBe(403);
 	expect((await signIn()).status).toBe(403);
 });
@@ -58,13 +52,11 @@ it("keeps the code usable after a wrong, malformed or cross-site attempt", async
 });
 
 it("records a confirmation only for the signed-in owner and current revision", async (context) => {
-	const { origin, post, signIn, world } = await guarded(context);
+	const { post, signIn, world } = await guarded(context);
 	const path = "/v1/operations/confirm";
 	const body = { intent: "confirm", revision: "r1" };
 	expect((await post(path, body)).status).toBe(403);
-	const cookie =
-		(await signIn()).headers.getSetCookie()[0]?.split(";")[0] ?? "";
-	const headers = { cookie, origin };
+	const headers = { [header]: (await (await signIn()).json()).session };
 	expect((await post(path, { intent: "confirm" }, headers)).status).toBe(400);
 	expect((await post(path, { ...body, revision: "r2" }, headers)).status).toBe(
 		409,
@@ -72,6 +64,18 @@ it("records a confirmation only for the signed-in owner and current revision", a
 	expect(world.state.confirmed).toBeUndefined();
 	expect((await post(path, body, headers)).status).toBe(200);
 	expect(world.state.confirmed).toBe("r1");
+});
+
+it("lets only the resource owner confirm", async ({ onTestFinished }) => {
+	const world = await openApplicationWorld({ viewer: true });
+	onTestFinished(() => world.close());
+	const reply = await fetch(new URL("/v1/operations/confirm", world.url), {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({ intent: "confirm", revision: "r1" }),
+	});
+	expect(reply.status).toBe(403);
+	expect(world.state.confirmed).toBeUndefined();
 });
 
 it("has no sign-in route when the mount does not offer one", async ({

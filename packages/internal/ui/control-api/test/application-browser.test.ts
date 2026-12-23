@@ -330,21 +330,19 @@ it("signs in once through the printed link and keeps other browsers out", async 
 		await page.goto(link);
 		await observed(page);
 		expect(page.url()).toBe(guarded.url);
-		const cookies = await page.context().cookies(guarded.url);
-		expect(cookies).toHaveLength(1);
-		expect(cookies[0]).toMatchObject({
-			httpOnly: true,
-			path: "/operations",
-			sameSite: "Strict",
-		});
-		expect(
-			await page.context().cookies(new URL("/", guarded.url).href),
-		).toEqual([]);
+		expect(await page.context().cookies()).toEqual([]);
+		const pending = "a".repeat(64);
+		await page.goto(`${guarded.url}#${pending}`);
+		await page.evaluate(() => localStorage.clear());
+		await page.reload();
+		await page.getByText(/Open the sign-in link/u).waitFor();
+		expect(page.url()).toBe(`${guarded.url}#${pending}`);
 		const other = await open(1280, 900);
 		await other.goto(link);
 		await other.getByText(/expired or was already used/u).waitFor();
 		await other.goto(guarded.url);
-		expect(await other.locator("#application").count()).toBe(0);
+		await other.getByText(/Open the sign-in link/u).waitFor();
+		expect(await text(other, "facts")).toBe("");
 	} finally {
 		await guarded.close();
 	}
@@ -386,6 +384,11 @@ it("asks the owner to confirm a reply and offers only attached changes", async (
 		await observed(page);
 		expect(await page.locator("#plan").isVisible()).toBe(false);
 		expect(await page.locator("#change").isVisible()).toBe(false);
+		removed.state.condition = "health-failed";
+		removed.state.probe++;
+		await page.getByRole("button", { name: "Diagnose" }).click();
+		await observed(page);
+		expect(await text(page, "next")).toContain("cannot retry it");
 	} finally {
 		await removed.close();
 	}

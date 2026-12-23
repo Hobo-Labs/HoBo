@@ -34,6 +34,7 @@ import {
 	createActionListener as bindActions,
 	type CdActionMount,
 } from "./cd-actions.js";
+import { signInFormat } from "./owner-session.js";
 
 /**
  * A `/v1/cd/` request as the CD handler sees it (structurally identical to
@@ -743,13 +744,15 @@ function controlApiDocument(
 													type: "object",
 													additionalProperties: false,
 													required: ["code"],
-													properties: { code: { type: "string" } },
+													properties: {
+														code: { type: "string", pattern: signInFormat },
+													},
 												},
 											},
 										},
 									},
 									responses: {
-										"200": { description: "Session cookie set" },
+										"200": { description: "The session value" },
 										"403": { description: "Code unknown, used or expired" },
 									},
 								},

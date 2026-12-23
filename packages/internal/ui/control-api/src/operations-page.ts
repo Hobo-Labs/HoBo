@@ -6,6 +6,7 @@ import {
 	applicationPanel,
 	applicationSummary,
 } from "./application-panel.js";
+import { sessionClient, signInPrompt } from "./owner-session.js";
 import { serviceClient, servicePanel } from "./stack-panel.js";
 
 const style = `
@@ -184,9 +185,9 @@ function remember(r){
  else if(r.status!=="proposed")release(id)
 }
 const actions={"health-failed":"retry","certificate-expired":"renew-certificate","volume-full":"expand-volume","credential-stale":"refresh-binding",stopped:"resume"}
-const alerts={
+${sessionClient}const alerts={
  stale:"The plan or observation changed or expired. Diagnose again and request a new plan.",
- resource_access:"You do not have access to this action. Ask the owner to check your invitation.",
+ resource_access:document.body.dataset.signIn!==undefined?"${signInPrompt}":"You do not have access to this action. Ask the owner to check your invitation.",
  unsupported:"This deployment does not support that action.",
  budget:"The maximum cost exceeds the budget.",
  invalid:"Check the fields and try again.",
@@ -203,7 +204,7 @@ async function send(body,done,path="/v1/operations") {
  const controls=document.querySelectorAll("button,input,select,textarea,summary")
  for(const control of controls)control.inert=true
  try {
- const reply=await fetch(path,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","accept":reading?"text/html":"application/json"},body:JSON.stringify(body)})
+ const reply=await fetch(path,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","accept":reading?"text/html":"application/json",...session()},body:JSON.stringify(body)})
  if(!reply.ok){
   if(reply.status===403){
    clearObservation()
@@ -324,7 +325,7 @@ function onObservation(r){
  get("health").className=fact.condition==="healthy"&&!stale?"good":"warn"
  if(stale)text("health","Observation out of date")
  show("facts",[["Revision",fact.revision],["Last observed",local(fact.observedAtMs)],["Evidence",fact.evidenceRef],...(can("restore")?[["Restore point",fact.rollbackRef]]:[])])
- text("next",r.remedy?.next||(fact.condition==="stopped"?can("resume")?"Plan a resume when you want it running again.":restart:"Diagnose this deployment for recovery guidance."))
+ text("next",blocked(r.remedy?.action||actions[fact.condition])||r.remedy?.next||(fact.condition==="stopped"?"Plan a resume when you want it running again.":"Diagnose this deployment for recovery guidance."))
  if(!stale){
   get("restore").hidden=!fact.rollbackRef||!can("restore")
   get("retry").hidden=fact.condition!=="health-failed"||!can("retry")
@@ -417,13 +418,13 @@ async function start(){
 start()
 `;
 
-export function operationPage(res: ServerResponse) {
+export function operationPage(res: ServerResponse, signIn: boolean) {
 	const nonce = randomBytes(24).toString("base64");
 	res.writeHead(200, {
 		"content-type": "text/html; charset=utf-8",
 		"content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
 	});
 	res.end(
-		`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deployment controls · HoBo</title><style nonce="${nonce}">${style}</style></head><body>${content}<script nonce="${nonce}">${client}</script></body></html>`,
+		`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deployment controls · HoBo</title><style nonce="${nonce}">${style}</style></head><body${signIn ? " data-sign-in" : ""}>${content}<script nonce="${nonce}">${client}</script></body></html>`,
 	);
 }

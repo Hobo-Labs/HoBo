@@ -35,9 +35,11 @@ const services = (browser: "healthy" | "unhealthy" | "starting" | "stopped") =>
 export async function openApplicationWorld({
 	actions,
 	code,
+	viewer = false,
 }: {
 	readonly actions?: readonly string[];
 	readonly code?: string;
+	readonly viewer?: boolean;
 } = {}) {
 	const hoboHome = await mkdtemp(join(tmpdir(), "application-world-"));
 	const store = createRuntimeLocalEventStore({ dataDir: hoboHome });
@@ -63,12 +65,16 @@ export async function openApplicationWorld({
 		},
 		verify: async () => true,
 	});
-	const actor = { kind: "user", id: "owner" } as const;
+	const ownerId = "owner";
+	const actor = {
+		kind: "user",
+		id: viewer ? "viewer" : ownerId,
+	} as const;
 	const commands = resourceCommands({
 		scope,
 		actor,
 		tenant: scope.tenant,
-		ownerId: actor.id,
+		ownerId,
 		store,
 		now: () => new Date().toISOString(),
 		policyPack: policyPack("scope", {}, []),

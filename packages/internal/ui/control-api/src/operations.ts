@@ -4,11 +4,7 @@ import { isJsonObject, isJsonString } from "@hobo/core/json";
 import type { ApplicationStackHost } from "@hobo-labs/platform-sdk/operators";
 import { type ApplicationObserver, readApplication } from "./application.js";
 import { operationPage } from "./operations-page.js";
-import {
-	setOperationSession,
-	signInCode,
-	signInPage,
-} from "./owner-session.js";
+import { signInCode, signInPage } from "./owner-session.js";
 import { html, type ProjectReader, projectOverview } from "./projects.js";
 
 type Argument =
@@ -34,7 +30,7 @@ export interface OperationsMount {
 function json(
 	res: ServerResponse,
 	status: number,
-	body: Awaited<ReturnType<Handler>>,
+	body: Awaited<ReturnType<Handler>> & { readonly session?: string },
 ) {
 	const encoded = JSON.stringify(body);
 	res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -44,8 +40,8 @@ function json(
 const denied = { status: "denied", reason: "resource_access" };
 
 async function confirmReply(run: Handler, body: Argument) {
-	const confirm = run.application?.confirm;
-	if (!confirm)
+	const { application } = run;
+	if (!application?.confirm)
 		return { code: 409, body: { status: "refused", reason: "unsupported" } };
 	if (
 		!isJsonObject(body) ||
@@ -54,7 +50,12 @@ async function confirmReply(run: Handler, body: Argument) {
 		!isJsonString(body.revision)
 	)
 		return { code: 400, body: { status: "refused", reason: "invalid" } };
-	return (await confirm(body.revision))
+	const { status } = await run({ intent: "audit" });
+	if (status === "unavailable") throw new Error("Owner check unavailable");
+	if (status !== "audited") return { code: 403, body: denied };
+	const seen = observation(await run({ intent: "status" }));
+	return seen?.fact.revision === body.revision &&
+		(await application.confirm(body.revision))
 		? { code: 200, body: { status: "confirmed" } }
 		: { code: 409, body: { status: "refused", reason: "stale" } };
 }
@@ -152,10 +153,10 @@ export async function operationRoute(
 		)
 			return json(res, 403, denied);
 		if (page) {
-			if (signIn) return signInPage(res, 200);
-			if (!(await mount.resolve(req)))
-				return mount.redeem ? signInPage(res, 403) : json(res, 403, denied);
-			return operationPage(res);
+			if (signIn) return signInPage(res);
+			if (!mount.redeem && !(await mount.resolve(req)))
+				return json(res, 403, denied);
+			return operationPage(res, mount.redeem !== undefined);
 		}
 		if (
 			req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !==
@@ -171,8 +172,7 @@ export async function operationRoute(
 			const code = signInCode(parsed.body);
 			const session = code && (await mount.redeem?.(code));
 			if (!session) return json(res, 403, denied);
-			setOperationSession(req, res, session, origin.protocol === "https:");
-			return json(res, 200, { status: "signed-in" });
+			return json(res, 200, { status: "signed-in", session });
 		}
 		const run = await mount.resolve(req);
 		if (!run) return json(res, 403, denied);

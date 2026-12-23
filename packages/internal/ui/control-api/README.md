@@ -251,7 +251,8 @@ out to show them all.
 
 Give the observer a `confirm(revision)` function to let the owner record that
 the application replied. The page offers **Confirm a reply** while the model is
-unknown and the application is reachable. Return false for another revision, and
+unknown and the application is reachable. Only the resource owner can
+confirm, and only the revision that runs. Return false to refuse, and
 report the confirmation as `owner-confirmed` in later observations.
 
 ### Sign in a local owner
@@ -259,13 +260,16 @@ report the confirmation as `owner-confirmed` in later observations.
 A host without its own sign-in can add `redeem(code)` to the `operations` mount.
 Print a link to `/operations/sign-in#<code>` where only the owner can read it.
 `redeem` returns a new session value for a valid code and undefined otherwise.
-Accept each code once and expire it. The page exchanges the code for an
-HTTP-only, same-site cookie. Read it in `operations.resolve` with
-`operationSession(request)` and compare it with the value you issued.
+Accept each code once and expire it. A code has 43 to 128 letters, digits,
+hyphens or underscores, such as 32 random bytes in base64url. The page keeps
+the session in the browser’s storage for that address and port and sends it as
+the `x-hobo-operations-session` header. Read it in `operations.resolve` with
+`operationSession(request)` and compare it with the value you issued. No cookie
+is set, because browsers send cookies to every port on an address and the
+deployed application often shares it.
 
-Browsers send cookies to every port on the same address, so the cookie is
-limited to the operations paths. Other applications on the computer don’t
-receive it on their own pages.
+`/operations` then serves its empty page to anyone who can reach the server.
+Every observation and change still needs the session.
 
 ### Bind the application stack
 
