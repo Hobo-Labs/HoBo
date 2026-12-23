@@ -275,6 +275,44 @@ guides and address, so this package names no application.
 The function only reads its input. It cannot start, stop or restart anything.
 The contracts are `data-models/application.{proto,cue}`.
 
+## Alert an owner once per condition
+
+`applicationAlerts(history, now)` folds the `ApplicationObservation` history of
+one deployment into at most three active alerts: `disk`, `reachability` and
+`backup`. A repeated failure raises `failures` and `lastSeenAtMs` on the same
+alert. Its `alertId` stays the same until a good observation clears it, and a
+later failure opens a new one.
+
+- A disk alert opens at 95% full. A reachability alert opens when the address
+  does not answer or answers unexpectedly. Report `backup` as `failed` when the
+  last backup attempt failed. `backupVerifiedAtMs` keeps the time of the last
+  good backup in either case.
+- A value that was not measured neither opens nor clears an alert. A stopped
+  installation clears the reachability alert, because its owner stopped it.
+- Keep the history back to the start of each active alert. Dropping older
+  observations changes `openedAtMs` and the ID. Observations of another
+  deployment are refused, and duplicates count once.
+
+These alerts are for display. Nothing here sends a notification.
+
+## Prepare a redacted support report
+
+`SupportReports` holds one report per deployment in the memory of the process.
+`preview(session, status, alerts)` builds it and returns exactly what
+`read(session, reportId)` returns later. `cancel` erases it. No method sends
+it anywhere.
+
+The report has the revision, state, installation, reachability, TLS, update and
+backup results, their timestamps, and the reason codes and correlation IDs of
+faults and alerts. `#ApplicationSupportReport` is closed, so nothing else can be
+added. It leaves out the deployment scope, application name, address, service
+names, logs, guides and charges. A revision that contains `@` is left out too.
+
+Pass a session whose `authorize` proves on every call that the caller owns the
+deployment. Anything other than `true` returns nothing, the same answer as for a
+missing report. A report is erased 24 hours after its preview, when the process
+ends, or when a new preview replaces it.
+
 ## Read a project from a durable Yard
 
 Pass `readYardProject` from `@hobo/management/operations` the authenticated

@@ -59,5 +59,35 @@ import "list"
 	memory?:         #ApplicationCapacity
 	disk?:           #ApplicationCapacity
 	update?:         "current" | "available"
+	backup?:         "verified" | "failed"
 	backupVerifiedAtMs?: #ApplicationTime
+}
+#ApplicationReference: string & =~"^[a-f0-9]{24}$"
+#ApplicationAlert: {
+	alertId:      #ApplicationReference
+	condition:    "disk" | "reachability" | "backup"
+	openedAtMs:   #ApplicationTime
+	lastSeenAtMs: #ApplicationTime
+	failures:     int & >=1 & <=9007199254740991
+}
+#ApplicationFault: {
+	reason:        "disk-full" | "tls-failed" | "service-unhealthy" | "install-failed" | "unexpected-response"
+	correlationId: #ApplicationReference
+}
+#ApplicationSupportReport: {
+	reportId:            #ApplicationReference
+	createdAtMs:         #ApplicationTime
+	deleteAfterMs:       #ApplicationTime
+	observedAtMs:        #ApplicationTime
+	lastHealthyAtMs?:    #ApplicationTime
+	backupVerifiedAtMs?: #ApplicationTime
+	revision?:           string & =~"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+	state:               "starting" | "ready-for-sign-in" | "model-needed" | "running" | "degraded" | "stopped" | "unknown"
+	install:             "starting" | "complete" | "failed" | "stopped" | "unknown"
+	reachability:        "reachable" | "unexpected-response" | "unreachable" | "unknown"
+	tls:                 "valid" | "failed" | "loopback-only" | "unknown"
+	update?:             "current" | "available"
+	backup?:             "verified" | "failed"
+	faults!:             [...#ApplicationFault] & list.MaxItems(128)
+	alerts!:             [...#ApplicationAlert] & list.MaxItems(3)
 }
