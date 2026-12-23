@@ -555,10 +555,10 @@ How each family publishes:
   tarball's sha512 and sha256, a Fulcio certificate for the job's OIDC
   identity, a Rekor entry). The bundle is recorded next to its tarball as
   `<package>@<version>.sigstore`; the realizer binds it to the tarball's
-  sha512 and attaches it to the publish, and npmjs verifies it. Auth is the
-  hobodev token: npm's OIDC exchange routes only for the `%2f`-escaped scope,
-  which the transport guard refuses, so a scoped name cannot use trusted
-  publishing through the realizer. The bundle is not a build
+  sha512 and attaches it to the publish, and npmjs verifies it. Auth is npm
+  trusted publishing: the realizer exchanges the job's GitHub Actions OIDC
+  token for a short-lived publish token, and the transport guard admits only
+  the exact `%2f`-escaped exchange path of the package. The bundle is not a build
   `ProvenanceRef`: a pushed manifest's provenance is unverified by design,
   and the trust gate refuses unverified provenance.
 - **OCI.** `scripts/release/push-release-ghcr-images.mts` builds the image,
@@ -580,8 +580,10 @@ Remaining gaps and limits:
 
 - **Not yet run live.** Both publishers are proven offline against the
   providers' recorded registry worlds (`scripts/test/release-build-realize.test.ts`);
-  the first live npm publish still waits on `HOBO_NPM_PUBLISH` and the
-  hobodev `NPM_TOKEN`. Until then the main train releases without npm: the
+  the first live npm publish still waits on npm trusted publishing and on
+  `publish` in `deploy/release/npm-publication.json`, which is `false`
+  ([first npm publication](../../docs/release/pipelines.md#first-npm-publication)).
+  Until then the main train releases without npm: the
   SDK publication gate passes only when `release-npm` was skipped with every
   job it depends on green, and says so in the run summary
   ([pipelines](../../docs/release/pipelines.md)). The export refuses a Docker daemon older than 25
@@ -771,7 +773,7 @@ Configure the proxy to use the loopback Host and port, validate the public
 Origin before forwarding, and send only same-origin requests upstream.
 The agent accepts GET and HEAD for `/`, declared public static assets
 and `/healthz`. It sends the retained bytes without compression and the
-active `X-HoBo-builds`. Health checks verify the entire installation and
+active build ID in `X-HoBo-build`. Health checks verify the entire installation and
 Yard binding. Removing the active grant stops serving that version.
 Verify the public Yard URL and bytes independently after each switch.
 
@@ -786,10 +788,19 @@ previous version on disk for rollback. Reserve space for both versions.
 To run a service or native executable, add
 `"service":{"name":"shop","port":8010}` inside `delivery`. Install a service
 first that reads this pointer on start and reports its loaded build ID
-in the `X-HoBo-builds` header on a loopback GET to `/healthz` with status 200.
+in the `X-HoBo-build` header on a loopback GET to `/healthz` with status 200.
 The host restarts that service through the Linux user systemd manager,
 the macOS GUI launchd domain or Windows PowerShell service control.
+Only the Linux path has been run against a real supervisor. Treat macOS and
+Windows services as untested until a native run is recorded.
 A readiness failure restores the previous pointer and requests its restart.
+If the previous build is no longer in `allowed`, the host clears the pointer
+and stops the service instead. If the grants file cannot be read or parsed,
+the next managed pass retries the recovery.
+Do not set `KeepAlive` in a launchd job, since launchd would start it again.
+Leave a launchd job's `ThrottleInterval` at 10 seconds or less. A stop waits
+about 12 seconds without a process, so that a delayed start is stopped too.
+The job has about 30 seconds to exit.
 An interrupted switch is recovered at the next managed pass. The application
 cannot supply service commands, credentials or destination paths.
 

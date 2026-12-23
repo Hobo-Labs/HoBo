@@ -6,20 +6,27 @@ import {
 	canonicalOfferBytes,
 	compileRecipe,
 	type DeploymentOffer,
+	declineOffer,
 	OfferSecretLeakError,
+	type OfferSigner,
 	offerDigest,
 	parseDeploymentRequest,
 	parseSolutionRecipe,
 	type RecipeCompilationAccepted,
 	type SolutionRecipe,
+	type VerifyDeclineInput,
 	verifyAcceptance,
+	verifyDecline,
 } from "../src/index.js";
 import { findStandardRecipe } from "./catalog.js";
 import {
 	CATALOG_DIGEST,
 	capabilityFor,
 	compileInputFor,
+	ISSUER,
 	NOW,
+	OWNER,
+	OWNER_SIGNER,
 	PROFILE_REGISTRY_DIGEST,
 	requestForRecipe,
 	SIGNER,
@@ -186,9 +193,10 @@ describe("acceptance binding", () => {
 		const offer = offerFor(sqlApi);
 		const acceptance = acceptOffer({
 			offer,
-			subjectRef: "guest/anonymous-1",
+			subjectRef: OWNER.subjectRef,
 			acceptedAtMs: NOW + 1000,
 			consents: [...offer.requiredConsents],
+			signer: OWNER_SIGNER,
 		});
 		expect(acceptance.offerDigest).toBe(offerDigest(offer));
 		expect(acceptance.topologyDigest).toBe(offer.topologyDigest);
@@ -199,6 +207,8 @@ describe("acceptance binding", () => {
 				offer,
 				catalogDigest: offer.catalogDigest,
 				nowMs: NOW + 1000,
+				issuer: ISSUER,
+				owner: OWNER,
 			}),
 		).toEqual({ valid: true, reasons: [] });
 	});
@@ -207,9 +217,10 @@ describe("acceptance binding", () => {
 		const offer = offerFor(sqlApi);
 		const acceptance = acceptOffer({
 			offer,
-			subjectRef: "guest/anonymous-1",
+			subjectRef: OWNER.subjectRef,
 			acceptedAtMs: NOW + 1000,
 			consents: [...offer.requiredConsents],
+			signer: OWNER_SIGNER,
 		});
 		const verification = verifyAcceptance({
 			acceptance,
@@ -217,6 +228,8 @@ describe("acceptance binding", () => {
 			catalogDigest:
 				"sha256:1111111111111111111111111111111111111111111111111111111111111111",
 			nowMs: NOW + 1000,
+			issuer: ISSUER,
+			owner: OWNER,
 		});
 		expect(verification.valid).toBe(false);
 		expect(verification.reasons.map((reason) => reason.code)).toEqual([
@@ -230,15 +243,18 @@ describe("acceptance binding", () => {
 		const substituted = offerFor(inbox);
 		const acceptance = acceptOffer({
 			offer: original,
-			subjectRef: "guest/anonymous-1",
+			subjectRef: OWNER.subjectRef,
 			acceptedAtMs: NOW + 1000,
 			consents: [...original.requiredConsents],
+			signer: OWNER_SIGNER,
 		});
 		const verification = verifyAcceptance({
 			acceptance,
 			offer: substituted,
 			catalogDigest: substituted.catalogDigest,
 			nowMs: NOW + 1000,
+			issuer: ISSUER,
+			owner: OWNER,
 		});
 		expect(verification.valid).toBe(false);
 		expect(verification.reasons.map((reason) => reason.code)).toEqual([
@@ -253,15 +269,18 @@ describe("acceptance binding", () => {
 		const offer = offerFor(inbox);
 		const acceptance = acceptOffer({
 			offer,
-			subjectRef: "guest/anonymous-1",
+			subjectRef: OWNER.subjectRef,
 			acceptedAtMs: NOW + 1000,
 			consents: [],
+			signer: OWNER_SIGNER,
 		});
 		const verification = verifyAcceptance({
 			acceptance,
 			offer,
 			catalogDigest: offer.catalogDigest,
 			nowMs: offer.expiresAtMs,
+			issuer: ISSUER,
+			owner: OWNER,
 		});
 		expect(verification.valid).toBe(false);
 		expect(new Set(verification.reasons.map((reason) => reason.code))).toEqual(
@@ -273,9 +292,10 @@ describe("acceptance binding", () => {
 		const offer = offerFor(inbox);
 		const acceptance = acceptOffer({
 			offer,
-			subjectRef: "guest/owner",
+			subjectRef: OWNER.subjectRef,
 			acceptedAtMs: NOW,
 			consents: offer.requiredConsents,
+			signer: OWNER_SIGNER,
 		});
 		const changes: Partial<DeploymentOffer>[] = [
 			{
@@ -309,6 +329,8 @@ describe("acceptance binding", () => {
 				acceptance,
 				catalogDigest: offer.catalogDigest,
 				nowMs: NOW,
+				issuer: ISSUER,
+				owner: OWNER,
 			});
 			expect(result.valid).toBe(false);
 			expect(result.reasons.map((reason) => reason.code)).toContain(
@@ -324,12 +346,15 @@ describe("acceptance binding", () => {
 				offer,
 				acceptance: acceptOffer({
 					offer,
-					subjectRef: "guest/owner",
+					subjectRef: OWNER.subjectRef,
 					acceptedAtMs,
 					consents: offer.requiredConsents,
+					signer: OWNER_SIGNER,
 				}),
 				catalogDigest: offer.catalogDigest,
 				nowMs,
+				issuer: ISSUER,
+				owner: OWNER,
 			});
 		expect(check(NOW, NOW).valid).toBe(true);
 		for (const result of [
@@ -348,19 +373,139 @@ describe("acceptance binding", () => {
 		const offer = offerFor(inbox);
 		const acceptance = acceptOffer({
 			offer,
-			subjectRef: "guest/anonymous-1",
+			subjectRef: OWNER.subjectRef,
 			acceptedAtMs: NOW + 1000,
 			consents: [...offer.requiredConsents],
+			signer: OWNER_SIGNER,
 		});
 		const verification = verifyAcceptance({
 			acceptance: { ...acceptance, subjectRef: "guest/someone-else" },
 			offer,
 			catalogDigest: offer.catalogDigest,
 			nowMs: NOW + 1000,
+			issuer: ISSUER,
+			owner: OWNER,
 		});
 		expect(verification.valid).toBe(false);
 		expect(verification.reasons.map((reason) => reason.code)).toEqual([
 			"ACCEPTANCE_DIGEST_MISMATCH",
+			"ACCEPTANCE_SIGNATURE_INVALID",
+			"SUBJECT_UNAUTHORIZED",
 		]);
+	});
+
+	it("refuses a consent signed by an untrusted key or given by another subject", () => {
+		const offer = offerFor(inbox);
+		const check = (
+			subjectRef: string,
+			offerSigner = SIGNER,
+			acceptanceSigner = OWNER_SIGNER,
+		) => {
+			const signed = {
+				...offer,
+				signature: {
+					...offer.signature,
+					keyId: offerSigner.keyId,
+					signature: offerSigner.sign(offer.signature.payloadDigest),
+				},
+			};
+			return verifyAcceptance({
+				acceptance: acceptOffer({
+					offer: signed,
+					subjectRef,
+					acceptedAtMs: NOW,
+					consents: offer.requiredConsents,
+					signer: acceptanceSigner,
+				}),
+				offer: signed,
+				catalogDigest: offer.catalogDigest,
+				nowMs: NOW,
+				issuer: ISSUER,
+				owner: OWNER,
+			}).reasons.map((reason) => reason.code);
+		};
+		const forged = (signer: OfferSigner) => ({
+			...signer,
+			sign: () => "sig:forged",
+		});
+		expect(check(OWNER.subjectRef)).toEqual([]);
+		expect(check("guest/someone-else")).toEqual(["SUBJECT_UNAUTHORIZED"]);
+		for (const signer of [SIGNER, forged(OWNER_SIGNER)]) {
+			expect(check(OWNER.subjectRef, SIGNER, signer)).toEqual([
+				"ACCEPTANCE_SIGNATURE_INVALID",
+			]);
+		}
+		for (const signer of [OWNER_SIGNER, forged(SIGNER)]) {
+			expect(check(OWNER.subjectRef, signer)).toEqual([
+				"OFFER_SIGNATURE_INVALID",
+			]);
+		}
+	});
+
+	it("never signs a consent or subject that carries a secret", () => {
+		const offer = offerFor(inbox);
+		const claimUrl = "https://claim.example.invalid/?token=abc123";
+		expect(() =>
+			acceptOffer({
+				offer,
+				subjectRef: OWNER.subjectRef,
+				acceptedAtMs: NOW,
+				consents: [claimUrl],
+				signer: OWNER_SIGNER,
+			}),
+		).toThrow(OfferSecretLeakError);
+		expect(() =>
+			declineOffer({
+				offer,
+				subjectRef: OWNER.subjectRef,
+				declinedAtMs: NOW,
+				signer: { ...OWNER_SIGNER, keyId: claimUrl },
+			}),
+		).toThrow(OfferSecretLeakError);
+	});
+});
+
+describe("declining an offer", () => {
+	it("signs a refusal that holds for that offer and subject only", () => {
+		const offer = offerFor(inbox);
+		const decline = declineOffer({
+			offer,
+			subjectRef: OWNER.subjectRef,
+			declinedAtMs: NOW,
+			signer: OWNER_SIGNER,
+		});
+		const check = (overrides: Partial<VerifyDeclineInput> = {}) =>
+			verifyDecline({
+				decline,
+				offer,
+				nowMs: NOW,
+				issuer: ISSUER,
+				owner: OWNER,
+				...overrides,
+			});
+		expect(decline.offerDigest).toBe(offerDigest(offer));
+		expect(check()).toBe(true);
+		expect(check({ offer: offerFor(sqlApi) })).toBe(false);
+		expect(
+			check({ owner: { ...OWNER, subjectRef: "guest/someone-else" } }),
+		).toBe(false);
+		expect(check({ decline: { ...decline, declinedAtMs: NOW + 1 } })).toBe(
+			false,
+		);
+		expect(check({ issuer: OWNER })).toBe(false);
+		expect(check({ owner: { ...OWNER, ...ISSUER } })).toBe(false);
+		expect(check({ nowMs: NOW - 1 })).toBe(false);
+	});
+
+	it("refuses a decision without an instant or a named subject", () => {
+		const decide = (declinedAtMs: number, subjectRef: string) => () =>
+			declineOffer({
+				offer: offerFor(inbox),
+				subjectRef,
+				declinedAtMs,
+				signer: OWNER_SIGNER,
+			});
+		expect(decide(0, OWNER.subjectRef)).toThrow(/declinedAtMs/u);
+		expect(decide(NOW, " ")).toThrow(/subjectRef/u);
 	});
 });

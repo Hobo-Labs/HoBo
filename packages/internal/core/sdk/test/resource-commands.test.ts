@@ -80,7 +80,11 @@ async function fixture() {
 			await writeFile(target, plan.operationId);
 			fact = {
 				...fact,
-				condition: fail ? "health-failed" : "healthy",
+				condition: fail
+					? "health-failed"
+					: plan.request.action === "pause"
+						? "stopped"
+						: "healthy",
 				evidenceRef: "probe-2",
 				observedAtMs: time,
 			};
@@ -106,6 +110,8 @@ async function fixture() {
 			"renew-certificate": driver,
 			"expand-volume": driver,
 			"refresh-binding": driver,
+			pause: driver,
+			resume: driver,
 		},
 	};
 	const owner = resourceCommands(host);
@@ -322,6 +328,55 @@ it("checks support, maximum cost and provenance at execution for every release a
 			});
 		}
 		expect(f.calls()).toBe(4);
+	} finally {
+		await f.close();
+	}
+});
+
+it("pauses a revision once, reports it stopped and resumes only from that state", async () => {
+	const f = await fixture();
+	const change = async (action: "pause" | "resume") => {
+		const p = await f.owner({
+			intent: "propose",
+			request: { ...request, action },
+		});
+		if (!("approval" in p)) throw Error("missing proposal");
+		await f.owner({ intent: "approve", approval: p.approval });
+		const run = { intent: "execute", operationId: p.operationId };
+		const [first, replay] = [await f.owner(run), await f.owner(run)];
+		expect(replay).toEqual(first);
+		return first;
+	};
+	try {
+		f.setFact({ ...sample, condition: "healthy" });
+		expect(
+			await f.owner({
+				intent: "propose",
+				request: { ...request, action: "resume" },
+			}),
+		).toMatchObject({ reason: "stale" });
+		expect(await change("pause")).toMatchObject({
+			status: "recovered",
+			effect: expect.stringContaining("keep the stored data"),
+			rollback: "Resume the same revision with its stored data.",
+		});
+		expect(f.calls()).toBe(1);
+		expect(await f.owner({ intent: "diagnose" })).toMatchObject({
+			status: "diagnosed",
+			fact: { condition: "stopped" },
+			remedy: { action: "resume" },
+		});
+		for (const action of ["pause", "retry"])
+			expect(
+				await f.owner({ intent: "propose", request: { ...request, action } }),
+			).toMatchObject({ reason: "stale" });
+		f.setFact({ ...sample, condition: "stopped", evidenceRef: "probe-3" });
+		expect(await change("resume")).toMatchObject({ status: "recovered" });
+		expect(f.calls()).toBe(2);
+		f.fail();
+		f.setFact({ ...sample, condition: "healthy", evidenceRef: "probe-4" });
+		expect(await change("pause")).toMatchObject({ status: "failed" });
+		expect(f.calls()).toBe(3);
 	} finally {
 		await f.close();
 	}
