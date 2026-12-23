@@ -722,7 +722,21 @@ fixes it. Remove one as soon as its parent allows the fixed version:
 
 | Override | Remove when |
 | --- | --- |
-| `@earendil-works/pi-coding-agent>minimatch` | the coding agent depends on `minimatch` 11.0.10 or later |
+| `@ai-sdk/harness-opencode>ws` | the adapter depends on `ws` 8.23.0 or later |
+| `@dagger.io/dagger>adm-zip` | the Dagger SDK depends on `adm-zip` 0.6.1 or later |
+| `@dagger.io/dagger>tar`, and `patches/@dagger.io__dagger@0.21.12.patch` | the Dagger SDK depends on `tar` 8 and checks its CLI archive before unpacking it |
+| `@opentelemetry/otlp-transformer@0.212.0>protobufjs` | `@agentv/core` no longer brings in `otlp-transformer` 0.212 |
+| `@opentelemetry/sdk-node@0.218.0>@opentelemetry/propagator-jaeger` | the Dagger SDK uses an `sdk-node` that depends on 2.9.0 or later |
+| `@vercel/cli-config>zod` | every `@vercel` package uses a `cli-config` that depends on zod 4.6.6 or later |
+| `@bytecodealliance/jco-std>minimatch` | `jco-std` 0.12.3 or later is installed |
+| `@earendil-works/pi-coding-agent>minimatch`, `@earendil-works/pi-coding-agent>semver` | the coding agent depends on `minimatch` 11.0.10 and `semver` 7.8.6 or later |
+| `@opentelemetry/core@2.5.1`, `@opentelemetry/core@2.7.1` | `@agentv/core` and the Dagger SDK use OpenTelemetry 2.8.0 or later |
+| `@vercel/queue>minimatch` | `@vercel/queue` depends on `minimatch` 11.0.10 or later |
+| `firecrawl>axios` | `firecrawl` 4.61.0 or later is installed |
+| `jsdom>parse5` | `jsdom` 31 or later is installed |
+| `tuf-js>@tufjs/models` | `tuf-js` 6.0.3 or later is installed |
+| `jaeger-client>uuid` | the Dagger SDK no longer brings in `jaeger-client` |
+| `svgo>css-select`, `svgo>css-what` | `svgo` depends on `css-select` 7 and `css-what` 8.1.0 or later |
 
 To take the newest version the existing ranges allow, name the packages and keep the seven-day wait. This
 changes only `pnpm-lock.yaml`; `--no-save` keeps the manifests as they are:
@@ -731,6 +745,9 @@ changes only `pnpm-lock.yaml`; `--no-save` keeps the manifests as they are:
 pnpm update -r --depth Infinity <package...> --lockfile-only --no-save --ignore-scripts \
   --config.minimum-release-age=10080 --config.minimum-release-age-strict=false --config.trust-lockfile=true
 ```
+
+With `minimumReleaseAgeStrict` off, pnpm adds every younger version it accepts to `minimumReleaseAgeExclude` in
+`pnpm-workspace.yaml`. Delete those entries before committing, or the packages skip the one-week wait.
 
 `docs:freshness` does not count the generated `pnpm-lock.yaml` as authored code, so a lockfile-only
 update (with at most a workspace `package.json` pin, which the gate also does not count) needs no

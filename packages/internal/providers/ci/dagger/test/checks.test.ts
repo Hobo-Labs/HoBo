@@ -162,7 +162,7 @@ describe("native Dagger checks configuration", () => {
 		{ engine: "cloud" },
 		{ engine: "https://cloud.dagger.io" },
 		{ engine: "tcp://host:1234 --engine=cloud" },
-		{ cliVersion: "0.21.11" },
+		{ cliVersion: "0.21.12" },
 		{ cliVersion: "latest" },
 		{ workspace: "../other" },
 		{ workspace: "/tmp/other" },
@@ -280,7 +280,7 @@ it("rejects mismatched CLI versions before starting an engine", async () => {
 			runDaggerChecks(config, {
 				cwd: root,
 				executable,
-				env: { ...process.env, FIXTURE_VERSION: "0.21.11" },
+				env: { ...process.env, FIXTURE_VERSION: "0.21.12" },
 			}),
 		).rejects.toThrow(/Install Dagger CLI/);
 		expect(
