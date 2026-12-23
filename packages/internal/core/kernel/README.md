@@ -560,6 +560,23 @@ The `MessagingEvent` stream uses `messaging.PastTenseFact` names.
 Messaging audit actions use verb names such as `messaging.publish` and
 `messaging.consume`.
 
+## Usage events and plan admission
+
+`createUsageEvent` gives every `UsageEvent` a `usageKey`. A durable
+`MeteringSink` counts each key once, so a producer that can emit the same usage
+twice (a retry, a replay, a restarted projection) passes its own stable key
+instead of the random default. `attribution` names the workspace, project,
+environment, Camp, Bindle, run, agent and team behind the usage. The customer is
+always `tenantId`.
+
+`PlanAdmission` asks whether a tenant's plan covers work before it starts. The
+request projects the usage of that work under an `admissionKey`. Usage events
+that carry the same `admissionKey` draw down the projection, so work in progress
+is not counted twice, and `release` drops what is left of it when the work ends
+or never starts. `release` returns whether it freed a held projection. An allowed
+decision says whether this call `created` the admission, so a replay does not
+release work that is still running. The port holds no plans and no prices.
+
 ## Shared budget policy verification
 
 The shared policy evaluator checks scope, funded windows, measured constraints,
