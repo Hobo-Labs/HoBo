@@ -373,17 +373,6 @@ export function verificationInstallDirs(
 						continue;
 					if (command !== "pnpm") return undefined;
 					if (args[0] === "run" && ROOT_CHECKS.has(args[1] ?? "")) continue;
-					if (
-						args[0] === "run" &&
-						(args[1] === "test:component" || args[1] === "test:dom")
-					) {
-						const category = args[1].slice("test:".length);
-						if (
-							!existsSync(`test/${category}`) &&
-							!existsSync(`tests/${category}`)
-						)
-							continue;
-					}
 					if (!installWorkspaces?.length) return undefined;
 					for (const name of installWorkspaces) {
 						if (!names.has(name)) return undefined;

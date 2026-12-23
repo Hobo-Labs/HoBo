@@ -174,6 +174,8 @@ Trust record, member record, audit and stream sequences are compared as numbers 
 - **Contract snapshot:** `contracts/api.snapshot.d.ts`, checked by
   `node scripts/dev/emit-fleet-contracts.mts --check`.
 - **Tests:** `test/<area>/` per subpath; `pnpm exec turbo run test --filter @hobo/fleet-core`.
+  A run that selects no file fails. Integration tests live in the packages that
+  implement these ports, so this one has no `test:integration` script.
 - **Integration lane:** `.github/workflows/fleet-integration.yml` runs
   `fleet:verify` and every fleet integration test. Each job runs on the runner
   its RelayRunner relay chooses; no `vars.HOBO_CI_*` variable picks it
