@@ -192,8 +192,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     non-Docker lane that runs one. `pinned-images-docker` runs the pinned
     Postgres suite in `@hobo/ci-gh-actions`, which pulls the catalog digest
     on the runner's own architecture, the runner-host realizer's read of a
-    real Docker engine, and the container conformance cases of
-    `@hobo/packs-postgres-oci`.
+    real Docker engine, the container conformance cases of
+    `@hobo/packs-postgres-oci`, and the `storage.litestream` pattern of
+    `@hobo/patterns` with a file replica and a NATS replica.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
   - `required-checks` is `PR impact gate`, the only check the `main`
@@ -1009,6 +1010,18 @@ exceptions: [
 Run it with `node scripts/ci/release-age.mts --base=origin/main`. To replay an old change, add
 `--head=<commit> --as-of=<ISO time>`. Replayed at its merge time, #6755 is refused for 15 of the 50 versions it
 added.
+
+## Fleet on nats-server and an iroh relay
+
+The `fleet-integration` lane runs on pull requests that change the fleet's authority, core, NATS or p2p
+package. It runs the NATS suites, the authority's restore and rotation suites and the p2p suite, which those
+packages' own `test` scripts exclude. `nats-server` comes from `mise.toml`; the iroh relay is a download
+fetched with `fetchPinned`, which refuses other bytes than the pinned digest names. A merge group runs the lane only when it is validated as a refreshed pull
+request.
+
+The sandbox suites (`fleet/agent/test/sandbox/isolation` and `fleet/authority/acceptance/enroll-and-run`) need
+a runner that can start a gVisor sandbox. Only the `Fleet integration` workflow prepares one, and it runs on a
+`fleet/**` push or by hand.
 
 ## CLI stores on PostgreSQL
 

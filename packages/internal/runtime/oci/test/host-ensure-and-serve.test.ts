@@ -241,9 +241,9 @@ describe("servePrivate — container dependencies", () => {
 	});
 
 	it("forwards a POST body through the cluster boundary", async () => {
-		const proxied: Array<{ body?: unknown }> = [];
+		const proxied: Array<{ bodyBase64?: string }> = [];
 		const fake = fakeK8s({
-			httpProxy: async (options: { body?: unknown }) => {
+			httpProxy: async (options: { bodyBase64?: string }) => {
 				proxied.push(options);
 				return { status: 200, headers: {}, json: { ok: true } };
 			},
@@ -258,7 +258,7 @@ describe("servePrivate — container dependencies", () => {
 				body: '{"sku":"abc"}',
 			}),
 		);
-		expect(proxied[0]?.body).toBe('{"sku":"abc"}');
+		expect(proxied[0]?.bodyBase64).toBe(btoa('{"sku":"abc"}'));
 	});
 
 	it("sends no body for a GET", async () => {
@@ -275,6 +275,7 @@ describe("servePrivate — container dependencies", () => {
 		);
 		await result.handlers.get("db")?.(new Request("http://component.local/"));
 		expect(proxied[0]).not.toHaveProperty("body");
+		expect(proxied[0]).not.toHaveProperty("bodyBase64");
 	});
 
 	it("refuses two resources that map to one Kubernetes name and rolls back", async () => {
@@ -323,7 +324,7 @@ describe("servePrivate — container dependencies", () => {
 		expect(await response?.text()).toBe("");
 	});
 
-	it("DEFECT: throws on an upstream 204 instead of proxying it", async () => {
+	it("proxies an upstream 204", async () => {
 		const fake = fakeK8s({
 			httpProxy: async () => ({ status: 204, headers: {} }),
 		} as never);
@@ -331,9 +332,11 @@ describe("servePrivate — container dependencies", () => {
 			[{ resourceName: "db", image: "postgres:16" }],
 			fake,
 		);
-		await expect(
-			result.handlers.get("db")?.(new Request("http://component.local/")),
-		).rejects.toThrow(/status code 204/);
+		const response = await result.handlers.get("db")?.(
+			new Request("http://component.local/"),
+		);
+		expect(response?.status).toBe(204);
+		expect(response?.body).toBeNull();
 	});
 
 	it("reports the isolation boundary and what it scheduled", async () => {
