@@ -24,6 +24,7 @@ type PublishRequest = {
 	consent: true;
 	seed?: number[];
 	snapshot?: string;
+	inference?: string;
 };
 
 async function loadApp(base: string, binding: "todo" | "hello") {
@@ -205,6 +206,7 @@ export function deployments(panel: HTMLElement, base: string) {
 			tasks?: Task[] | undefined;
 			seed?: number[] | undefined;
 			token?: string | undefined;
+			inference?: string | undefined;
 			server: boolean;
 		},
 	) {
@@ -221,6 +223,7 @@ export function deployments(panel: HTMLElement, base: string) {
 			consent: true,
 		};
 		if (options.seed) body.seed = options.seed;
+		if (options.inference) body.inference = options.inference;
 		if (sealed) body.snapshot = sealed.snapshot;
 		const copy = options.server
 			? await post<Copy>("deploy", body)

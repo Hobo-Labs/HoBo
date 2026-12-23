@@ -56,14 +56,13 @@ export function gatewayControls(
 	let planner: Client["planQuestion"] | undefined;
 	let pending: Promise<void> | undefined;
 	let fetched = 0;
-	const editor = providerEditor(
-		story,
-		(tag, id) => {
+	const editor = providerEditor(root, {
+		changed(tag, id) {
 			selected[tag] = id;
 			primary = tag;
 			change();
 		},
-		(model) => {
+		estimate(model) {
 			if (!planner) return "Checking prices…";
 			try {
 				const quote = planner(
@@ -89,7 +88,9 @@ export function gatewayControls(
 				return "Check the question and budget for an estimate.";
 			}
 		},
-	);
+		note: () =>
+			"You can preview prices without a key. Keys clear after each run.",
+	});
 	const { keys, endpoints } = editor;
 	function change() {
 		limit.dispatchEvent(new Event("input", { bubbles: true }));
@@ -113,13 +114,10 @@ export function gatewayControls(
 	) {
 		const provider = preferred(tag);
 		if (!pending && !offers.some((m) => m.tag === provider.tag)) void refresh();
-		guideElement<HTMLInputElement>(story, "#provider-secret").placeholder =
-			stored(tag) ? "Using saved key · optional override" : "";
-		editor.open(
-			provider,
-			selected[provider.tag] ?? provider.initial,
-			!hosted(),
-		);
+		editor.open(provider, selected[provider.tag] ?? provider.initial, {
+			custom: !hosted(),
+			placeholder: stored(tag) ? "Using saved key · optional override" : "",
+		});
 	}
 	for (const provider of providers) {
 		selected[provider.tag] = provider.initial;

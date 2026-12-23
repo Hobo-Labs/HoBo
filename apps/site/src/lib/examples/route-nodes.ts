@@ -4,6 +4,7 @@ export function routeNodes(
 	root: HTMLElement,
 	swap: (id: string) => void,
 	configure: (target?: string) => void,
+	infer: (target?: string) => void,
 ) {
 	const dialog = guideElement<HTMLDialogElement>(root, "[data-config]");
 	const options = guideElement(root, "[data-options]");
@@ -88,6 +89,8 @@ export function routeNodes(
 				);
 			if (action === "route" || node.dataset.target)
 				return configure(node.dataset.target);
+			if (action === "ai" || action === "inference")
+				return infer(node.dataset.inference);
 			services(story);
 		};
 	}
