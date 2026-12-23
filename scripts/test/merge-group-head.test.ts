@@ -11,7 +11,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import fc from "fast-check";
-import { affectedLanes } from "../ci/affected-lanes.mts";
 import { asList, asObject } from "../ci/attestation.mts";
 import { loadLanes, plan } from "../ci/ci-lanes.mts";
 import { checkCheckout, currentHeadReader } from "../ci/merge-group-head.mts";
@@ -94,7 +93,7 @@ describe("merge-group head check", () => {
 		assert.deepEqual(await check(group, current), {
 			ok: true,
 			tree: git("rev-parse", `${group}^{tree}`),
-			shared: [],
+			overlap: [],
 		});
 	});
 
@@ -127,7 +126,9 @@ describe("merge-group head check", () => {
 			assert.deepEqual(await check(group, current, preceding), {
 				ok: true,
 				tree,
-				shared: ["packages/internal/providers/secrets/bitwarden"],
+				overlap: [
+					"the base also changed packages/internal/providers/secrets/bitwarden",
+				],
 			});
 		}
 		const refreshed = git(
@@ -153,7 +154,7 @@ describe("merge-group head check", () => {
 		assert.deepEqual(await check(group, refreshed, preceding), {
 			ok: true,
 			tree,
-			shared: [],
+			overlap: [],
 		});
 	});
 	it("ignores an identical squashed lower layer but still catches new changes to its package", async () => {
@@ -176,14 +177,16 @@ describe("merge-group head check", () => {
 				"group",
 			);
 		assert.notEqual(squashed, lower);
-		const sharedWith = async (head: string) => {
+		const overlapWith = async (head: string) => {
 			const result = await check(merge(head), head, squashed);
 			assert.ok(result.ok);
-			return result.shared;
+			return result.overlap;
 		};
-		assert.deepEqual(await sharedWith(lower), []);
-		assert.deepEqual(await sharedWith(upper), []);
-		assert.deepEqual(await sharedWith(samePackage), ["apps/cli"]);
+		assert.deepEqual(await overlapWith(lower), []);
+		assert.deepEqual(await overlapWith(upper), []);
+		assert.deepEqual(await overlapWith(samePackage), [
+			"the base also changed apps/cli",
+		]);
 		const wrong = git(
 			"commit-tree",
 			git("rev-parse", `${squashed}^{tree}`),
@@ -225,6 +228,7 @@ describe("merge-group head check", () => {
 		"apps/site",
 		"packages/internal/providers/secrets/bitwarden",
 	];
+	const WIDE = "tsconfig.base.json";
 	const lanes = loadLanes();
 	const planned = (event: string, changed: readonly string[]) =>
 		plan({
@@ -240,7 +244,7 @@ describe("merge-group head check", () => {
 	const edits = fc.uniqueArray(
 		fc.constantFrom(
 			...PACKAGE_DIRS.flatMap((path) => [`${path}/a.ts`, `${path}/b.ts`]),
-			"tsconfig.base.json",
+			WIDE,
 			"docs/notes.md",
 		),
 		{ minLength: 1, maxLength: 4 },
@@ -259,9 +263,9 @@ describe("merge-group head check", () => {
 		git("commit", "--quiet", "-m", side);
 		return git("rev-parse", "HEAD");
 	};
-	const everySharedPackageIsValidated = (
-		seen: { refused: number; validated: number },
-		report = (shared: readonly string[]) => shared,
+	const groupPlanMatchesRefresh = (
+		seen: Record<"conflicts" | "overlaps" | "separate", number>,
+		report = (overlap: readonly string[]) => overlap,
 	) =>
 		fc.asyncProperty(edits, edits, async (onBase, onPull) => {
 			const advanced = commitEdits(base, "base", onBase);
@@ -270,65 +274,75 @@ describe("merge-group head check", () => {
 			try {
 				tree = git("merge-tree", "--write-tree", advanced, head);
 			} catch {
-				seen.refused += 1;
+				seen.conflicts += 1;
 				return;
 			}
 			const group = git("commit-tree", tree, "-p", advanced, "-m", "group");
-			const result = await check(group, head, advanced).catch(
-				(error: Error) => {
-					assert.match(error.message, /stale base/u);
-					return undefined;
-				},
-			);
-			if (!result) {
-				seen.refused += 1;
-				return;
-			}
+			const result = await check(group, head, advanced);
 			assert.ok(result.ok);
 			assert.equal(result.tree, tree);
-			const both = PACKAGE_DIRS.filter((path) =>
-				[onBase, onPull].every((side) =>
-					side.some((file) => file.startsWith(`${path}/`)),
+			const touched = [onBase, onPull].map((side) =>
+				PACKAGE_DIRS.filter(
+					(path) =>
+						side.includes(WIDE) ||
+						side.some((file) => file.startsWith(`${path}/`)),
 				),
 			);
-			const shared = report(result.shared);
-			assert.deepEqual(shared, both);
-			if (both.length === 0) return;
-			seen.validated += 1;
-			const changed = git("diff", "--name-only", advanced, group).split("\n");
-			const event = planEvent("merge_group", String(shared.length > 0));
-			const running = new Set(planned(event, changed));
-			for (const lane of [
-				...planned("pull_request", changed),
-				...planned("merge_group", changed),
-			])
-				assert.ok(running.has(lane), lane);
-			const affected = affectedLanes(changed, (path) =>
-				PACKAGE_DIRS.some((name) => path === `${name}/package.json`),
+			const overlaps = PACKAGE_DIRS.some((path) =>
+				touched.every((side) => side.includes(path)),
 			);
-			assert.ok(affected.mode === "filtered");
-			for (const path of both)
-				assert.ok(affected.filters.includes(`--filter=./${path}`), path);
+			const overlap = report(result.overlap);
+			if (!overlaps) {
+				assert.deepEqual(overlap, []);
+				seen.separate += 1;
+				return;
+			}
+			seen.overlaps += 1;
+			const refreshed = git(
+				"commit-tree",
+				tree,
+				"-p",
+				head,
+				"-p",
+				advanced,
+				"-m",
+				"refresh",
+			);
+			const changed = (to: string) =>
+				git("diff", "--name-only", advanced, to).split("\n");
+			const event = planEvent("merge_group", String(overlap.length > 0));
+			assert.deepEqual(
+				planned(event, changed(group)),
+				planned("pull_request", changed(refreshed)),
+			);
 		});
 
-	it("refuses every group or validates each shared package on its merged tree", async () => {
-		const seen = { refused: 0, validated: 0 };
-		await fc.assert(everySharedPackageIsValidated(seen), {
-			numRuns: 40,
+	it("gives an overlapping group the plan of the same pull request freshly merged onto the queue base", async () => {
+		const seen = { conflicts: 0, overlaps: 0, separate: 0 };
+		await fc.assert(groupPlanMatchesRefresh(seen), {
+			numRuns: 60,
 			seed: 1257,
 		});
-		assert.ok(seen.refused > 0 && seen.validated > 0, JSON.stringify(seen));
+		assert.ok(
+			Object.values(seen).every((count) => count > 0),
+			JSON.stringify(seen),
+		);
 	});
 
-	it("finds a check that drops one shared package", async () => {
-		const result = await fc.check(
-			everySharedPackageIsValidated({ refused: 0, validated: 0 }, (shared) =>
-				shared.slice(1),
-			),
-			{ numRuns: 40, seed: 1257, endOnFailure: true },
-		);
-		assert.equal(result.failed, true);
-	});
+	for (const [name, dropped] of [
+		["a shared package", /also changed/u],
+		["a workspace-wide input", /workspace-wide/u],
+	] as const)
+		it(`finds a check that drops ${name}`, async () => {
+			const result = await fc.check(
+				groupPlanMatchesRefresh(
+					{ conflicts: 0, overlaps: 0, separate: 0 },
+					(overlap) => overlap.filter((reason) => !dropped.test(reason)),
+				),
+				{ numRuns: 60, seed: 1257, endOnFailure: true },
+			);
+			assert.equal(result.failed, true);
+		});
 
 	it("plans nothing until the head check has said whether to refresh", () => {
 		for (const missing of [undefined, "", "yes"])

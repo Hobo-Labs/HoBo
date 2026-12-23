@@ -62,10 +62,7 @@ describe("whole-tree tests on a merged tree", () => {
 		assert.deepEqual(failuresAt(pull), []);
 		const tree = git("merge-tree", "--write-tree", base, pull);
 		const group = git("commit-tree", tree, "-p", base, "-m", "group");
-		assert.deepEqual(staleBase(localHistory(dir), base, pull, group), {
-			refusals: [],
-			shared: [],
-		});
+		assert.deepEqual(staleBase(localHistory(dir), base, pull, group), []);
 		assert.match(failuresAt(group).join(), /fixture-paths-at-root.*exit 1/u);
 	});
 

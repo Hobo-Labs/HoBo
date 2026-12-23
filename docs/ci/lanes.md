@@ -240,8 +240,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   changes. The PR side excludes inherited files identical in the head and
   base, then includes every actual change from the event base to the group.
   A verified group with the same tree as its base has no changes to compare.
-  For changed groups, an overlap, ambiguous history
-  or unexpected parents fail the step. The drift check reads local Git objects
+  For changed groups, ambiguous history
+  or unexpected parents fail the step, and an overlap selects the lanes a
+  refreshed pull request would run. The drift check reads local Git objects
   and grants no credit toward other checks.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
@@ -776,9 +777,9 @@ ancestor, which once skipped every split validation group and failed the gate.
 The merge-group lookup below reuses only runs of pull requests based on `main`,
 so a lower layer's evidence, tested against its parent layer, is never reused.
 
-When the base changed a package the pull request also changes, the group skips
-this lookup and runs every pull request lane on the merged tree
-([shared packages](stack-landing.md#a-package-both-sides-changed)).
+When the base changed a package the pull request also changes, or either side
+changed a workspace-wide input, the group skips this lookup and runs every pull request lane on the merged tree
+([overlaps](stack-landing.md#overlaps-the-merge-group-validates)).
 
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint
