@@ -538,7 +538,9 @@ seconds as `run.compute`, using the reservation ID so a retry counts once, and
 then releases the plan reservation. Retrying a committed budget hold does not ask
 the plan again. A cancelled or budget-refused job releases it
 without usage. The synchronous hooks run inside a SQLite transaction and do not
-support plans.
+support plans. A sandbox job is metered by how long its guest ran, in whole
+seconds. A caller with its own reservation store uses `admitCiCompute` and
+`finishCiCompute` directly.
 
 The root entrypoint and scheduler target Node. Cloudflare Workers import the
 portable `@hobo/ci-core/execution` entrypoint, which has no Node ledger or Dispatcher

@@ -150,7 +150,6 @@ export {
 	type CiPolicyMeasurements,
 	type CiSharedBudgetHooks,
 	type CiSharedBudgetOptions,
-	type CiTenantPlan,
 	ciExecutionDigest,
 	ciFinancialPlanHash,
 	ciRequestDigest,
@@ -158,6 +157,12 @@ export {
 	createCiAsyncSharedBudgetHooks,
 	createCiSharedBudgetHooks,
 } from "./shared-budget.js";
+export {
+	admitCiCompute,
+	type CiTenantPlan,
+	ciComputeSeconds,
+	finishCiCompute,
+} from "./tenant-plan.js";
 export {
 	isWebhookDeliveryId,
 	MAX_WEBHOOKS_PER_INSTALLATION_WINDOW,

@@ -15,6 +15,7 @@ import {
 	createSqliteBudgetAdmissionAuthority,
 } from "@hobo/economics-broker";
 import { afterEach, expect, it } from "vitest";
+import { SandboxMeasuredUsageSchema } from "../src/_generated/ci_pb.js";
 import {
 	ciReservationId,
 	createCiAsyncSharedBudgetHooks,
@@ -147,6 +148,28 @@ it("reserves the job's compute on the plan, then meters what it used", async () 
 		},
 	]);
 	expect(released).toEqual([reference]);
+});
+
+it("meters a sandbox job by how long its guest ran", async () => {
+	const { hooks, usage } = planned();
+	const row = lease();
+	await hooks.reserve(row);
+	await hooks.claim(row);
+	Object.assign(row, {
+		paidMicros: 24,
+		usageCompletedAt: "2026-10-30T12:02:00Z",
+		sandboxStoppedUsage: create(SandboxMeasuredUsageSchema, {
+			durationMs: 61_001,
+		}),
+	});
+	await hooks.settle(row, {
+		usageEvidenceRef: "native:usage",
+		sourceStoppedEvidenceRef: "native:stopped",
+		providerAccounts: [
+			{ providerAccountId: "github:native:account", liabilityMicros: 24 },
+		],
+	});
+	expect(usage.map((event) => event.quantity)).toEqual([62]);
 });
 
 it("refuses a job over the plan limit before it reserves budget", async () => {
