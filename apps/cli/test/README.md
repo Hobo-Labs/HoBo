@@ -29,3 +29,5 @@ once per dependency it uses, with that dependency refusing, and requires the
 command to report the refusal. A new command joins the check through its row in
 the calls table. `fleet-runtime-device.test.ts` drives `hobo fleet connect
 --forward` with a client that half-closes its connection after the request.
+`fleet-runtime.test.ts` replaces `process.stdin`, so it runs isolated: a file
+that changes process-wide state is listed in `support/isolated-test-files.ts`.

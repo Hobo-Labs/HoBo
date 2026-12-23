@@ -23,6 +23,7 @@ export const ISOLATED_TEST_FILES = [
 	"test/evals/ceremony-explorer-unavailable.eval.test.ts",
 	"test/evals/ceremony-explorer.eval.test.ts",
 	"test/evals/mcp-store-choice.eval.test.ts",
+	"test/fleet-runtime.test.ts",
 	"test/import-command.test.ts",
 	"test/journal-guard-preflight.test.ts",
 	"test/mcp-login-onboarding.test.ts",
