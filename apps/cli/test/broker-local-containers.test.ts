@@ -171,7 +171,7 @@ it("captures the source binding before awaiting the owner policy", async () => {
 	expect(result.resolution.receipt?.placements).toHaveLength(2);
 });
 
-it("stops before credentials or containers exist when the host is not ready", async () => {
+async function upFixture(startLocalDeployment = vi.fn()) {
 	const { projectDir, hoboHome } = await fixture();
 	await mkdir(join(projectDir, "src"), { recursive: true });
 	await writeFile(
@@ -183,6 +183,31 @@ it("stops before credentials or containers exist when the host is not ready", as
 			requirements: definition.requirements,
 		})};`,
 	);
+	const up = async () => {
+		const parsed = parseArgv(["up", "--home", hoboHome], { cwd: projectDir });
+		return createBrokerAwareUpCommand({
+			env: {},
+			persistentLocal: true,
+			startLocalDeployment,
+		}).run({
+			context: {
+				cwd: projectDir,
+				projectDir,
+				identity: null,
+				clients: { readApi: "local", runtime: "local" },
+			},
+			flags: { ...parsed.flags },
+			args: parsed.args,
+			verb: "up",
+			emitProgress: () => {},
+		});
+	};
+	return { projectDir, up };
+}
+
+it("stops before credentials or containers exist when the host is not ready", async () => {
+	const start = vi.fn();
+	const { up } = await upFixture(start);
 	vi.spyOn(containers, "approvedLocalContainers").mockResolvedValue(approval);
 	const blocked = {
 		plan: {
@@ -204,24 +229,7 @@ it("stops before credentials or containers exist when the host is not ready", as
 	};
 	vi.spyOn(containers, "inspectLocalDestination").mockResolvedValue(blocked);
 	const secrets = vi.spyOn(containers, "resolveLocalContainerSecrets");
-	const start = vi.fn();
-	const parsed = parseArgv(["up", "--home", hoboHome], { cwd: projectDir });
-	const result = await createBrokerAwareUpCommand({
-		env: {},
-		persistentLocal: true,
-		startLocalDeployment: start,
-	}).run({
-		context: {
-			cwd: projectDir,
-			projectDir,
-			identity: null,
-			clients: { readApi: "local", runtime: "local" },
-		},
-		flags: { ...parsed.flags },
-		args: parsed.args,
-		verb: "up",
-		emitProgress: () => {},
-	});
+	const result = await up();
 	expect(result).toMatchObject({
 		ok: false,
 		code: "HOBO_LOCAL_DESTINATION_BLOCKED",
@@ -230,4 +238,17 @@ it("stops before credentials or containers exist when the host is not ready", as
 	});
 	expect(secrets).not.toHaveBeenCalled();
 	expect(start).not.toHaveBeenCalled();
+});
+
+it("names what is missing when Docker or the approval is unavailable", async () => {
+	const { projectDir, up } = await upFixture();
+	await writeFile(join(projectDir, "local.compose.json"), "{}");
+	expect(await up()).toMatchObject({
+		ok: false,
+		code: "HOBO_LOCAL_DESTINATION_BLOCKED",
+		remediation: [
+			expect.stringMatching(/^(?:Review local\.compose|Use a Linux)/u),
+		],
+		data: { localContainers: { approved: false } },
+	});
 });

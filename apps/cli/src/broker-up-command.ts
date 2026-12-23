@@ -73,6 +73,7 @@ import {
 	isLocalDeploymentFingerprint,
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
+import { inspectLocalContainers } from "./local-hosting-doctor.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import {
 	inspectStaticSite,
@@ -786,6 +787,23 @@ async function runLocalUp(input: {
 			})
 		: await resolveEmbeddedBindlePlacement(placementRequest);
 	if (placement.outcome === "rejected") {
+		const containers = input.site
+			? undefined
+			: await inspectLocalContainers(projectDir, hoboHome);
+		if (containers && containers.status !== "ready")
+			return {
+				ok: false,
+				status: "destination_blocked",
+				code: "HOBO_LOCAL_DESTINATION_BLOCKED",
+				message: `hobo up: ${containers.summary} HoBo changed nothing.`,
+				remediation: containers.remediation,
+				data: {
+					command: "up",
+					projectDir,
+					mode: "local",
+					localContainers: containers.checks,
+				},
+			};
 		return {
 			ok: false,
 			status: "broker_rejected",

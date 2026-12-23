@@ -270,6 +270,14 @@ it("removes containers from a start interrupted before its lease was recorded", 
 			code: "HOBO_LOCAL_CONTAINERS_QUARANTINED",
 			remediation: ["Run `docker rm --force 333333333333`", "Run `hobo down`"],
 		});
+		stopInterrupted.mockRejectedValueOnce(
+			Object.assign(new Error("permission denied"), { code: "EACCES" }),
+		);
+		await expect(down(false)).resolves.toMatchObject({
+			ok: false,
+			code: "HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED",
+			remediation: [expect.stringContaining("account that ran `hobo up`")],
+		});
 		stopInterrupted.mockResolvedValue("none");
 		await expect(down(false)).resolves.toMatchObject({
 			message: "No local deployment is running",

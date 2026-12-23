@@ -539,13 +539,25 @@ async function stopUnrecordedStart(
 	}
 }
 
-function refuseQuarantine(
+function refuseUnsafeStop(
 	run: CommandModule<"down">["run"],
 ): CommandModule<"down">["run"] {
 	return async (input) => {
 		try {
 			return await run(input);
 		} catch (error) {
+			if (error instanceof Error && "code" in error && error.code === "EACCES")
+				return {
+					ok: false,
+					status: "refused",
+					code: "HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED",
+					message:
+						"hobo down: this account cannot read the deployment. HoBo changed nothing.",
+					remediation: [
+						"Run `hobo down` with the account that ran `hobo up` for this project.",
+					],
+					data: { command: "down" },
+				};
 			if (!(error instanceof LocalContainerQuarantineError)) throw error;
 			return {
 				ok: false,
@@ -579,7 +591,7 @@ export function createLocalDeploymentDownCommand(
 ): CommandModule<"down"> {
 	return {
 		implemented: true,
-		run: refuseQuarantine(async (input) => {
+		run: refuseUnsafeStop(async (input) => {
 			const projectDir = input.context.projectDir ?? input.context.cwd;
 			const selection = outputSelectionRefusal(input.context.cwd, projectDir);
 			if (selection) return selection;
