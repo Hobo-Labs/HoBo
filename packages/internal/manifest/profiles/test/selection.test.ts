@@ -171,6 +171,22 @@ describeConcern("capability selection", {
 	}),
 });
 
+describe("an expired candidate", () => {
+	it("is refused with its expiry and what to do about it", () => {
+		const [rejection] = run({
+			candidates: [{ evidenceExpiresAtMs: NOW - 1 }],
+		}).rejections;
+		expect(rejection?.code).toBe("EVIDENCE_STALE");
+		expect(rejection?.detail).toContain(
+			"trust evidence expired at 2026-08-07T23:59:59.999Z",
+		);
+		expect(rejection?.detail).toContain(
+			"Choose a product with current evidence",
+		);
+		expect(rejection?.detail).toContain("records the date they read them");
+	});
+});
+
 describe("compareSelectionCandidates", () => {
 	it("is a total order on the ranked fields and definitionId", () => {
 		const day = 24 * 60 * 60 * 1000;

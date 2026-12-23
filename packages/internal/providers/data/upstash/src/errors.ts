@@ -84,7 +84,10 @@ export const UPSTASH_REDACTION_PROFILE: ProviderRedactionProfile = {
 	// match on, so the rule is structural: any unbroken run of 40+ token
 	// characters is credential material. Searched last, so it cannot split a
 	// JWT or a key the shared shapes redact whole.
-	fallbacks: [/[A-Za-z0-9_-]{40,}/gu],
+	fallbacks: [
+		/[A-Za-z0-9_-]{40,}/gu,
+		/[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/giu,
+	],
 	decodePercent: true,
 	collapseWhitespace: true,
 };
@@ -152,6 +155,14 @@ function redactDetail(detail: ProviderErrorDetail): ProviderErrorDetail {
 	};
 }
 
+function redactCause(cause: Error): Error {
+	if (cause instanceof UpstashProviderError) return cause;
+	const safe = new Error(redactProviderText(cause.message));
+	safe.name = redactProviderText(cause.name, 80);
+	safe.stack = `${safe.name}: ${safe.message}`;
+	return safe;
+}
+
 export class UpstashProviderError extends Error {
 	readonly code: ProviderErrorCode;
 	readonly retryable: boolean;
@@ -165,7 +176,9 @@ export class UpstashProviderError extends Error {
 	) {
 		super(
 			redactProviderText(message),
-			options.cause !== undefined ? { cause: options.cause } : undefined,
+			options.cause !== undefined
+				? { cause: redactCause(options.cause) }
+				: undefined,
 		);
 		this.name = "UpstashProviderError";
 		this.code = code;

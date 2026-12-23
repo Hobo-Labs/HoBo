@@ -67,6 +67,9 @@ const situations = [
 	"caller-funded local hold",
 	"replacement payer after revocation",
 	"zero price with withdrawn credit",
+	"scheduled rate drop",
+	"scheduled rate rise",
+	"revised commercial rate",
 ] as const;
 const histories = situations.flatMap((situation, index) =>
 	(["local", "parent"] as const)
@@ -141,7 +144,7 @@ oracleProperty({
 	],
 	law: {
 		statement:
-			"An execution effect claims one current reservation for its original payer, rate, validity instant and funded runtime. A refused effect preserves the previous state, the original hold and any earlier claim.",
+			"An execution effect claims one current reservation for its original payer, rate, validity instant and funded runtime. A scheduled rate drop keeps the reserved rate; a rise that reaches the later execution window refuses the effect. A refused effect preserves the previous state, the original hold and any earlier claim.",
 		authority:
 			"docs/design/shared-budget-policy.md, transaction and execution boundaries; packages/internal/ci/README.md, routing and budgets",
 		limits:
@@ -158,6 +161,7 @@ oracleProperty({
 			"entire timeout allocated to startup",
 			"trusted parent bound",
 			"caller-funded local hold",
+			"scheduled rate drop",
 		].includes(situation);
 		const previous =
 			phase === "dispatching"
@@ -213,6 +217,20 @@ oracleProperty({
 				offer.freeMinutes = 1;
 				offer.priceMicrosPerMinute = 0;
 			}
+			const fixtureRate = (offset: number, priceMicrosPerMinute: number) => ({
+				effectiveFrom: instant(offset),
+				priceMicrosPerMinute,
+			});
+			if (situation === "scheduled rate drop")
+				offer.commercialTerms = {
+					rates: [fixtureRate(0, 100), fixtureRate(5, 50)],
+				};
+			if (situation === "scheduled rate rise")
+				offer.commercialTerms = {
+					rates: [fixtureRate(0, 100), fixtureRate(120_005, 101)],
+				};
+			if (situation === "revised commercial rate")
+				offer.commercialTerms = { rates: [fixtureRate(0, 100)] };
 			let clock = NOW;
 			const sharedBudget = createCiSharedBudgetHooks({
 				authority: parent,
@@ -291,6 +309,9 @@ oracleProperty({
 					break;
 				case "reduced rate":
 					offerAfter.priceMicrosPerMinute = 99;
+					break;
+				case "revised commercial rate":
+					offerAfter.commercialTerms = { rates: [fixtureRate(0, 99)] };
 					break;
 				case "replacement payer after revocation":
 					accountAfter.offers.push({
