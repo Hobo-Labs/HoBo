@@ -125,6 +125,19 @@ operating system would conflict. It opens no port and does not install the
    cd examples/nod
    ```
 
+   No public `hobo` package is available yet. To use the CLI from this
+   checkout, build it once from the repository root and put it on your `PATH`:
+
+   ```sh
+   pnpm --filter '@hobo/cli...' install --frozen-lockfile --ignore-scripts
+   pnpm exec turbo run build --filter=@hobo/cli
+   chmod +x apps/cli/dist/bin/hobo-launcher.js
+   mkdir -p "$HOME/.local/bin"
+   ln -s "$PWD/apps/cli/dist/bin/hobo-launcher.js" "$HOME/.local/bin/hobo"
+   export PATH="$HOME/.local/bin:$PATH"
+   hobo --help
+   ```
+
    Review the [local services](local.compose.json) and
    [preparation script](prepare.mts). The restricted runtime proxy needs
    the host Docker socket. Docker administrators can access this installation,
@@ -153,6 +166,14 @@ operating system would conflict. It opens no port and does not install the
    check fails. If your firewall blocks outbound traffic by default, also allow
    Docker Hub, `ghcr.io` and the npm, Debian and PyPI hosts that the image
    builds use.
+   If your network needs a proxy, set `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`
+   before you run preparation with Node 24.14 or newer. The checks, downloads and image builds use them,
+   and a proxy on this computer’s own loopback address works. Docker downloads
+   base images itself, so also [set the proxy for the Docker daemon](https://docs.docker.com/engine/daemon/proxy/).
+   A proxy that replaces TLS certificates is not supported, because the image
+   builds do not trust its certificate.
+   If a Docker or Git step fails, preparation shows the end of that tool’s own
+   error with recognized credentials removed.
    `hobo doctor` then reports the host and which containers, networks and
    volumes HoBo would create, reuse or adopt. A first `hobo up` needs 10 GiB
    of free disk for the new volumes.
@@ -160,10 +181,11 @@ operating system would conflict. It opens no port and does not install the
    creates the owner entries on first deployment and waits for readiness.
    Recheck the files and repeat preparation if the approved assets change.
 
-   `hobo up` and `hobo down` ask you to [sign in to HoBo](../../apps/cli/README.md#choose-a-sign-in-provider)
-   and need internet access for it, even though Nod runs locally. Without a
-   saved profile, approve the GitHub code each time. `hobo doctor` needs no
-   sign-in.
+   `hobo up` and `hobo down` need no HoBo account for this Nod, because
+   preparation recorded your approval on this computer. They still open your
+   owner store for Nod's credentials. If you configured a broker, Camp, cloud
+   target or OIDC issuer, they ask you to sign in to HoBo first. See
+   [Local containers without a hosted sign-in](../../apps/cli/README.md#local-containers-without-a-hosted-sign-in).
 
 4. Open [Nod on this computer](http://127.0.0.1:4312/). Copy the value of
    the printed sign-in entry from your owner store into Nod’s access form.
