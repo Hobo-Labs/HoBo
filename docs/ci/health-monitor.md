@@ -151,6 +151,12 @@ The thresholds live as data in `merge_flow.cue`, constrained by `#MergeFlowThres
 The workflow installs the cue release pinned in `mise.lock` (checksum checked) and the script reads
 the values with `cue export`, so CUE enforces the constraints whenever the values are read.
 
+**Conflicts.** For each stuck queue entry the job fetches three commits without history or file contents
+(the pull request's head, `main` and their merge base) and runs `git merge-tree`, which reads only the
+files both sides changed. `contents: read` covers the fetch and `issues: write` the comment, so the job
+needs no further permission. An entry it cannot check keeps the close and reopen advice with the reason,
+and a comment GitHub refuses is a warning on the run.
+
 **Issues.** The same `ci-health` label and assignee, titled `[ci-health] M<n>: <summary>`. A breach opens
 the signal's issue, or rewrites the title and body of the one already open instead of commenting on it, so
 repeated runs do not flood it. Unlike the H signals, a merge-flow issue closes itself with a `Cleared`
