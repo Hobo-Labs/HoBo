@@ -118,7 +118,9 @@ of setting `i`.
 `test` runs the fast tier, in four files so they run in parallel:
 
 - `provider-redaction.test.ts`: what each shape redacts and keeps, the window,
-  profiles and decoding, and every leak rounds 1 to 4 found as a fixed input;
+  profiles and decoding, every leak rounds 1 to 4 found as a fixed input, and
+  that `PATTERN_NAMES` names every shared pattern in order, so a pattern added
+  without a name and a sweep fails here, not only in the deep tier;
 - `regressions.test.ts`: every hostile input a review found a quadratic search
   on, screened once each against a linear scan (`test/adversarial.ts`,
   `assertInputLinear`), and round 5's leaks;

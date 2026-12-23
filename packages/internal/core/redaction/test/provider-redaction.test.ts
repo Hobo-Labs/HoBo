@@ -1,9 +1,11 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+	CREDENTIAL_PATTERNS,
 	containsControlChar,
 	createProviderRedactor,
 	decodePercentFully,
+	PRIVATE_KEY_PATTERN,
 	REDACTION_WINDOW,
 	RedactionPatternError,
 	redactionPattern,
@@ -11,10 +13,52 @@ import {
 	redactProviderText,
 	SIGNED_JWT_PATTERN,
 } from "../src/provider-redaction.js";
-import { decodeByPasses, MB } from "./adversarial.js";
+import {
+	decodeByPasses,
+	MB,
+	PATTERN_NAMES,
+	type PatternName,
+	patternNamed,
+} from "./adversarial.js";
 
 const repeated = (unit: string, length = MB) =>
 	unit.repeat(Math.ceil(length / unit.length));
+
+const JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NX0.dBjftJeZ4CVPmB92K";
+const NAMED_EXAMPLES = {
+	jwt: JWT,
+	"json jwt": JWT,
+	bearer: "Bearer abc.def",
+	"glued bearer": "xBearer abc.def",
+	"authorization header": "Authorization: Basic abc",
+	"basic or token": "Basic dXNlcjpwYXNz",
+	"postgres url": "postgres://u:p@h/db",
+	"redis url": "rediss://default:p@h:6379",
+	"mysql, mongodb or amqp url": "mongodb+srv://u:p@h",
+	"url credentials": "https://user:pass@example.com",
+	"inline credentials": "//user:pass@host",
+	"password element": "<password>hunter2</password>",
+	"secret key": "api_key=abc",
+	"locator tail": "secret://camp/db\\nabc",
+	"prefixed key": "sk_live_abcdefgh",
+} satisfies Readonly<Record<Exclude<PatternName, "private key">, string>>;
+
+describe("the shared pattern names", () => {
+	it("name every pattern the redactor searches", () => {
+		expect(PATTERN_NAMES).toHaveLength(CREDENTIAL_PATTERNS.length);
+	});
+
+	it("private key names the private-key pattern", () => {
+		expect(patternNamed("private key")).toBe(PRIVATE_KEY_PATTERN);
+	});
+
+	it.each(PATTERN_NAMES.filter((name) => name !== "private key"))(
+		"%s names the pattern that finds it",
+		(name) => {
+			expect(NAMED_EXAMPLES[name]).toMatch(patternNamed(name));
+		},
+	);
+});
 
 describe("redactProviderText", () => {
 	it("redacts each shared shape", () => {
@@ -30,6 +74,7 @@ describe("redactProviderText", () => {
 			["mongo mongodb+srv://u:p@h ok", "mongo [redacted] ok"],
 			["url https://user:pass@example.com/x ok", "url [redacted] ok"],
 			["ref //user:pass@host/x", "ref [redacted]host/x"],
+			["m2 <password>hunter2</password> ok", "m2 [redacted] ok"],
 			["NETLIFY_AUTH_TOKEN=nfp_abc ok", "[redacted] ok"],
 			["x-api-key: abc ok", "[redacted] ok"],
 			["pgpassword=hunter2 ok", "[redacted] ok"],
