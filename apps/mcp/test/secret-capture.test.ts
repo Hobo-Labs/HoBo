@@ -689,6 +689,69 @@ describe("refusals before anything is opened", () => {
 	});
 });
 
+describe("requests the capture tools refuse", () => {
+	const refused = async (
+		app: SecretCaptureApp,
+		tool: string,
+		args: JsonValue,
+	) => result(await app.callTool(tool, args, APPS)).structuredContent;
+
+	it("refuses an unknown channel and unknown tickets", async () => {
+		const { app } = setup();
+		expect(
+			await refused(app, CAPTURE_SECRET_TOOL, {
+				name: "DEPLOY_TOKEN",
+				channel: "email",
+			}),
+		).toMatchObject({ code: "SECRET_CAPTURE_INVALID_INPUT" });
+		for (const tool of [SECRET_CAPTURE_STATUS_TOOL, SUBMIT_SECRET_VALUE_TOOL])
+			for (const args of [{}, { ticketId: `cap_${"A".repeat(22)}` }])
+				expect(await refused(app, tool, args)).toMatchObject({
+					code: "SECRET_CAPTURE_UNKNOWN_TICKET",
+				});
+		expect(app.events()).toEqual([]);
+	});
+
+	it("opens no more captures than its limit", async () => {
+		const app = createSecretCaptureApp({
+			specs: SPECS,
+			connector: memoryConnector().connector,
+			maxOpen: 1,
+		});
+		apps.push(app);
+		const first = await app.callTool(
+			CAPTURE_SECRET_TOOL,
+			{ name: "DEPLOY_TOKEN" },
+			APPS,
+		);
+		expect(result(first).isError).toBe(false);
+		expect(
+			await refused(app, CAPTURE_SECRET_TOOL, {
+				name: "HOBO_CI_WEBHOOK_SECRET",
+			}),
+		).toMatchObject({ code: "SECRET_CAPTURE_TOO_MANY_PENDING" });
+	});
+
+	it("refuses a hand-off nothing is waiting for", async () => {
+		const spec = secretCaptureSpec({
+			...SPECS[2],
+			name: "HANDOFF_VALUE",
+			target: "handoff",
+		});
+		for (const waiting of [undefined, () => undefined]) {
+			const app = createSecretCaptureApp({
+				specs: [spec],
+				connector: memoryConnector().connector,
+				...(waiting && { handoffFor: waiting }),
+			});
+			apps.push(app);
+			expect(
+				await refused(app, CAPTURE_SECRET_TOOL, { name: "HANDOFF_VALUE" }),
+			).toMatchObject({ code: "SECRET_STORE_NOT_CONNECTED" });
+		}
+	});
+});
+
 describe("form elicitation", () => {
 	it("returns a receipt and events with name and status, never a store coordinate", async () => {
 		const store = memoryConnector();
