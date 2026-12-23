@@ -3,6 +3,7 @@
 // lane runs the real binding over a scripted executor that answers the
 // decoding call with bytes recorded from a real one.
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
@@ -354,6 +355,25 @@ describe("driver adapter", () => {
 			(cause) => cause === failure,
 		);
 		assert.deepEqual(pool.released, [true]);
+	});
+
+	test("a connection dropped between statements rejects the transaction instead of ending the process", async () => {
+		const gone = new Error("Connection terminated unexpectedly");
+		let connected = true;
+		const pool = fakePool(() => (connected ? { rows: [], rowCount: 0 } : gone));
+		const client = Object.assign(new EventEmitter(), await pool.connect());
+		await assert.rejects(
+			createPgExecutor({
+				query: pool.query,
+				connect: async () => client,
+			}).transaction(async () => {
+				connected = false;
+				assert.doesNotThrow(() => client.emit("error", gone));
+			}),
+			(cause) => cause === gone,
+		);
+		assert.deepEqual(pool.released, [true]);
+		assert.equal(client.listenerCount("error"), 0);
 	});
 
 	test("a nested transaction is a savepoint on the same session", async () => {

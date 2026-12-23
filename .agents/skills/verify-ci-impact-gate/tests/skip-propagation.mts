@@ -36,11 +36,13 @@ type Scenario = Readonly<{
 	failed: ReadonlySet<string>;
 	validationProbe: Probe;
 	directProbe: Exclude<Probe, "retryHere">;
+	checksFailed: boolean;
 }>;
 
 const PRIMARY = ["relay-validate", "validate"];
 const SPLIT = ["relay-validate-parts", "validate-parts"];
 const DOCKER = ["relay-validate-docker", "validate-docker"];
+const CHECKED = ["validate", "validate-parts", "validate-docker"];
 const RUNNERS = [...PRIMARY, ...SPLIT, "validate-direct", "validate-retry"];
 
 function subsets<T>(items: readonly T[]): T[][] {
@@ -65,6 +67,10 @@ function* scenarios(): Generator<Scenario> {
 								"retryElsewhere",
 							] as const)
 								for (const directProbe of ["failure", "stop", "retryElsewhere"] as const)
+									for (const checksFailed of validationProbe === "stop" &&
+									failed.some((id) => CHECKED.includes(id))
+										? [false, true]
+										: [false])
 									yield {
 										event,
 										below,
@@ -75,6 +81,7 @@ function* scenarios(): Generator<Scenario> {
 										failed: new Set(failed),
 										validationProbe,
 										directProbe,
+										checksFailed,
 									};
 }
 
@@ -116,6 +123,8 @@ function outcome(scenario: Scenario) {
 		if (id === "validation-probe") return probeOutcome(scenario.validationProbe);
 		if (id === "direct-probe") return probeOutcome(scenario.directProbe);
 		const result = scenario.failed.has(id) ? "failure" : "success";
+		const checksFailed =
+			scenario.checksFailed && result === "failure" ? "true" : "";
 		if (id === "stack-top")
 			return { result: "success", outputs: { below: String(scenario.below) } };
 		if (id === "validate-direct")
@@ -129,9 +138,10 @@ function outcome(scenario: Scenario) {
 					indexes: scenario.groups ? "[0]" : "[]",
 					local: scenario.groups ? "" : "success",
 					"worker-evidence": "true",
+					"checks-failed": checksFailed,
 				},
 			};
-		return { result };
+		return { result, outputs: { "checks-failed": checksFailed } };
 	};
 }
 
@@ -187,7 +197,10 @@ function gateVerdict(
 
 type Mismatch = Readonly<{ scenario: Scenario; verdict: string; expected: string }>;
 
-function check(workflowText: string, gate: string): { patterns: number; mismatches: Mismatch[] } {
+function check(
+	workflowText: string,
+	gate: string,
+): { patterns: number; mismatches: Mismatch[]; lateVerdicts: Scenario[] } {
 	const graph = gateClosure(needsGraph(workflowText), gate);
 	const step = (graph.get(gate)?.job.steps as readonly Record<string, ExprValue>[]).find(
 		(entry) => (entry.env as Record<string, ExprValue> | undefined)?.GATE !== undefined,
@@ -199,6 +212,7 @@ function check(workflowText: string, gate: string): { patterns: number; mismatch
 	const settle = prepareRun(graph);
 	const patterns = new Set<string>();
 	const mismatches: Mismatch[] = [];
+	const lateVerdicts: Scenario[] = [];
 	for (const scenario of scenarios()) {
 		const settled = settle({
 			runCancelled: scenario.runCancelled,
@@ -211,6 +225,16 @@ function check(workflowText: string, gate: string): { patterns: number; mismatch
 				.map(([id]) => id)
 				.join(","),
 		);
+		if (
+			scenario.attempt === 1 &&
+			CHECKED.some(
+				(id) => settled.get(id)?.outputs["checks-failed"] === "true",
+			) &&
+			["validation-probe", "validate-direct", "direct-probe", "validate-retry"].some(
+				(id) => settled.get(id)?.result !== "skipped",
+			)
+		)
+			lateVerdicts.push(scenario);
 		const verdict = gateVerdict(evaluate, gate, scenario, settled);
 		const expected =
 			!gateRequired(scenario)
@@ -220,7 +244,7 @@ function check(workflowText: string, gate: string): { patterns: number; mismatch
 					: "fail";
 		if (verdict !== expected) mismatches.push({ scenario, verdict, expected });
 	}
-	return { patterns: patterns.size, mismatches };
+	return { patterns: patterns.size, mismatches, lateVerdicts };
 }
 
 function describe(mismatch: Mismatch): string {
@@ -234,8 +258,29 @@ for (const [file, gate] of gates) {
 	const result = check(readFileSync(join(workflows, file), "utf8"), gate);
 	assert.ok(result.patterns >= 10, `${file}: only ${result.patterns} skip patterns reached`);
 	assert.deepEqual(result.mismatches.slice(0, 5).map(describe), [], `${file}: ${result.mismatches.length} scenarios break GateSound`);
+	assert.equal(
+		result.lateVerdicts.length,
+		0,
+		`${file}: a known failure waits for a job other than ${gate}`,
+	);
 	console.log(`${file}: ${gate} matches GateSound under ${result.patterns} skip patterns`);
 }
+
+const probed = check(
+	readFileSync(join(workflows, "hobo-ci.yml"), "utf8").replace(
+		/needs\.validate(?:-parts|-docker)?\.outputs\.checks-failed != 'true' && /gu,
+		"",
+	),
+	"required-checks",
+);
+assert.deepEqual(probed.mismatches, []);
+assert.ok(
+	probed.lateVerdicts.length > 0,
+	"a probe that runs after a known failure must be reported",
+);
+console.log(
+	`Expected counterexample: the probe delays a known failure in ${probed.lateVerdicts.length} scenarios`,
+);
 
 const broken = check(readFileSync(negativeControl, "utf8"), "required-checks");
 assert.ok(

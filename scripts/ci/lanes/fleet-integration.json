@@ -1,0 +1,27 @@
+{
+  "id": "fleet-integration",
+  "name": "Fleet on nats-server and an iroh relay",
+  "from": "scripts/ci/lanes/fleet-integration.sh",
+  "events": ["pull_request"],
+  "verdict": "tree",
+  "paths": [
+    "packages/internal/fleet/authority/**",
+    "packages/internal/fleet/core/**",
+    "packages/internal/fleet/nats/**",
+    "packages/internal/fleet/p2p/**",
+    "scripts/ci/lanes/fleet-integration.sh",
+    "scripts/ci/lanes/fleet-integration.json"
+  ],
+  "turbo": true,
+  "seconds": 130,
+  "needs": {
+    "install": true,
+    "browser": false,
+    "java": false,
+    "docker": false,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 15,
+  "notes": "Runs the NATS, authority restore and rotation, and p2p suites that the packages' own test scripts exclude. nats-server comes from mise.toml; the iroh relay is a pinned download. The sandbox suites need a runner that can start gVisor and are not here."
+}

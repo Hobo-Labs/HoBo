@@ -2,10 +2,7 @@ import { createClaimableOperationKeyDeriver } from "@hobo/core";
 import { parseJsonValue } from "@hobo/core/json";
 import { parseSecretRef } from "@hobo/secrets-locators";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-	createInMemoryIdempotencyStore,
-	createNeonClient,
-} from "../src/client.js";
+import { createNeonClient } from "../src/client.js";
 import { createNeonClaimableDatabaseDriver } from "../src/driver.js";
 import { NeonProviderError } from "../src/errors.js";
 import {
@@ -20,6 +17,7 @@ import {
 	createStubCustody,
 	FIXTURE_NOW_MS,
 	neonApi,
+	recordedCreateStore,
 	verifyNeonApisHonouredPact,
 } from "./harness.js";
 
@@ -31,7 +29,7 @@ async function provision() {
 	const driver = createNeonClaimableDatabaseDriver({
 		client: createNeonClient({
 			transport: neonApi().transport,
-			store: createInMemoryIdempotencyStore(),
+			store: recordedCreateStore("provider-receipt-fixture"),
 			clock,
 		}),
 		custody,
