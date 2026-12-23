@@ -177,11 +177,11 @@ function costs(
 ) {
 	const { daily } = totals;
 	const recurring = multiplyDecimal(sum(Object.values(daily)), MONTH);
-	const beforeCredit = round(
-		addDecimal(recurring, sum([totals.transfer, totals.overlap])),
-	);
+	const once = sum([totals.transfer, totals.overlap]);
+	const beforeCredit = round(addDecimal(recurring, once));
 	return {
 		beforeCredit,
+		moveCost: round(once),
 		credit: credit
 			? {
 					applied: formatDecimal(
@@ -340,13 +340,17 @@ export type PlacementSection = {
 	readonly lines: readonly PlacementLine[];
 };
 
-function money(currency: string, minorDigits: number, value: string) {
+export function placementMoney(
+	currency: string,
+	minorDigits: number,
+	value: string,
+) {
 	const [whole = "0", fraction = ""] = value.split(".");
 	const digits = fraction.padEnd(minorDigits, "0");
 	return `${currency} ${whole}${digits ? `.${digits}` : ""}`;
 }
 
-function creditLine(
+export function placementCreditLine(
 	{ applied, granted, startsDay, expiresDay }: Credit,
 	startDay: number,
 	cash: (value: string) => string,
@@ -372,7 +376,10 @@ type Credit = NonNullable<
 	Extract<Compared["options"][number], { status: "estimated" }>["credit"]
 >;
 
-function modelLine({ model, minorDigits }: Compared): PlacementLine {
+export function placementModelLine({
+	model,
+	minorDigits,
+}: Compared): PlacementLine {
 	const label = "AI model, billed separately";
 	if (!model) return { label, value: "Unknown. No model is declared." };
 	if (model.kind === "local")
@@ -384,7 +391,7 @@ function modelLine({ model, minorDigits }: Compared): PlacementLine {
 	if (!("dailyEstimate" in model)) return { label, value: "Unknown." };
 	return {
 		label,
-		value: `${money(model.currency, minorDigits, model.dailyEstimate)} a day, from ${model.source} dated ${placementDate(model.quotedDay)}`,
+		value: `${placementMoney(model.currency, minorDigits, model.dailyEstimate)} a day, from ${model.source} dated ${placementDate(model.quotedDay)}`,
 	};
 }
 
@@ -405,7 +412,7 @@ export function placementSections(
 	};
 	if (!("options" in statement)) return [summary];
 	const cash = (value: string) =>
-		money(statement.currency, statement.minorDigits, value);
+		placementMoney(statement.currency, statement.minorDigits, value);
 	const options = statement.options.map((option): PlacementSection => {
 		const title = heading(option, statement.selectedId);
 		const source = {
@@ -433,7 +440,7 @@ export function placementSections(
 				{
 					label: "Credit",
 					value: option.credit
-						? creditLine(option.credit, statement.startDay, cash)
+						? placementCreditLine(option.credit, statement.startDay, cash)
 						: "None",
 				},
 				{ label: "First month after credit", value: cash(option.total) },
@@ -469,7 +476,7 @@ export function placementSections(
 				...(statement.limit === null
 					? []
 					: [{ label: "First-month limit", value: cash(statement.limit) }]),
-				modelLine(statement),
+				placementModelLine(statement),
 			],
 		},
 		...options,
