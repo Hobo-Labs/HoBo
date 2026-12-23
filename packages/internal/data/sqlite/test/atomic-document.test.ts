@@ -4,7 +4,7 @@ import {
 	createAtomicDocumentEngine,
 	runEngineConformance,
 } from "@hobo/data-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	createSqliteDocumentExecutor,
 	initializeSqliteDocumentDatabase,
@@ -296,17 +296,23 @@ describe("SQLite atomic document executor", () => {
 				timeoutMs: 20,
 				authorize: () => true,
 			});
-			const pending = executor.transact([{ key: "late", value: "committed" }]);
+			vi.useFakeTimers({
+				toFake: ["setTimeout", "clearTimeout", "performance"],
+			});
+			const outcome = expect(
+				executor.transact([{ key: "late", value: "committed" }]),
+			).rejects.toBeInstanceOf(AtomicDocumentOutcomeUnknown);
 			await running;
-			await expect(pending).rejects.toBeInstanceOf(
-				AtomicDocumentOutcomeUnknown,
-			);
+			await vi.advanceTimersByTimeAsync(20);
+			await outcome;
 			await expect(executor.get("late")).rejects.toBeInstanceOf(
 				SqliteDocumentExecutorError,
 			);
+			vi.useRealTimers();
 			release?.();
 			await viWait(() => executor.get("late"));
 		} finally {
+			vi.useRealTimers();
 			release?.();
 			fixture.database.close();
 		}

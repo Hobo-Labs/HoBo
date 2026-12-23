@@ -85,6 +85,7 @@ The shipped authority binary imports sign-in factories from `@hobo/fleet-signin`
   issuer (ES256 JWKS, as the pact's example); the deployed `JwtSvidIssuer`
   serves RS256 keys, whose JWKS would not type-match the example's `x`/`y`.
 - **Tests:** `test/`, with `*.integration.test.ts` against `nats-server`.
+  `test:integration` fails when it selects no file.
 
 ## Architecture placement
 
@@ -99,3 +100,5 @@ replay; snapshots are caches, and the read stores are the `fleet-registry` and
 ## Shared test fixtures
 
 The acceptance world imports `createFakeSandboxDriver` and the other plumbing fakes from `@hobo/fleet-core/testing`, a declared dependency, so turbo builds it first and impact selection sees the edge.
+
+The registry-changes test counts the subscription's polling rounds and waits for them, so it does not depend on how long a round takes.

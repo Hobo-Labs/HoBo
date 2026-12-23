@@ -388,19 +388,16 @@ and keep only the credential-resolution wrapper.
 
 Gates protecting this package: TypeScript (`strict`,
 `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`), the consumer-driven
-process-boundary contract in `contracts/create-db-cli-boundary.contract.json`
-(executed by `test/contract.test.ts`) and its pact-shaped companion
-`contracts/provider-prisma-postgres-create-db.pact.json`, the protobuf + CUE
+process-boundary pact in `contracts/provider-prisma-postgres-create-db.pact.json`
+(replayed by `test/contract.test.ts`), the protobuf + CUE
 boundary shapes in `data-models/` (generated into `src/_generated/` and checked
 for drift by `pnpm run codegen:check`), and the credential scan in
 `test/no-secret-leak.test.ts`.
 
-The two contract documents describe one boundary in two vocabularies: the
-`.contract.json` is the machine-readable half the runner test executes, and the
-`.pact.json` states the same interactions in the shape every other boundary in
-this repo uses — exit code as status, argv and environment as the request,
-stdout document as the body — with the connection string and claim URL replaced
-by the locator and host rule they become.
+The pact describes a child process in the shape every other boundary in this repo
+uses: exit code as status, argv and environment as the request, stdout document as
+the body. The test replays it through `createPrismaClient` with a stub runner. The
+connection string and claim URL are left out of the pact.
 
 ## Hosting budget execution
 

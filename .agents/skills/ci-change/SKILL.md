@@ -215,7 +215,7 @@ for real ones. Known pins:
   providers out of its merge-queue order there.
 - Never delete the routing engine: `route-runner.mts`, `pool-routing.mts`,
   `runner-routing.mts`, `reroute-stranded.mts`, `provider-ledger.mts`,
-  `routing-slip-probe.mts`, `routing-replay.mts`, the `verify-ci-pool-routing`
+  `ref-message.mts`, `routing-replay.mts`, the `verify-ci-pool-routing`
   skill, and `provider-ledger.yml`. Relay work changes only `runs-on`,
   `needs` and `if`, even when no workflow calls the engine.
 - Measure routing changes with `scripts/ci/routing-replay.mts` against
@@ -357,16 +357,20 @@ ones already on `main`.
   evidence and mark it ready.
 - `hobo-ci.yml` runs on every ready pull request, including each layer of a
   stack, against its own base. Land stacks with
-  `pnpm run stack:land` (preview, then `--apply`): GitHub's stacked merge
-  merges the ready layers downward and queues the `main`-based pull request,
-  so the unit runs CI once. Never retarget layers to `main` or land them
+  `pnpm run stack:land` (preview, then `--apply`): it merges the ready layers
+  downward with merge commits it pushes itself, because GitHub refuses its
+  merge endpoint for stacked pull requests, and queues the `main`-based pull
+  request, so the unit runs merge-group CI once. When a merge changes a layer's
+  tree, or the bottom's new head has no passing run yet, it stops; run it again
+  once that run passes. Never retarget layers to `main` or land them
   one at a time; each layer would rebuild and rerun everything.
   `stack:land` refuses a stack whose branch tip differs from the head GitHub
   reports, which happens for a few seconds after a push; run it again once
   GitHub shows the push (`docs/ci/stack-landing.md`).
-- `main` lands by merge commit so a stack's layers stay ancestors of `main`.
-  `.github/rulesets/main.json` is the intended ruleset; `pnpm run ruleset:check`
-  names any setting on GitHub that differs from it.
+- `main` is squash-only with linear history, and its merge queue squashes.
+  `.github/rulesets/main.json` records that ruleset; `pnpm run ruleset:check`
+  names any merge-method or linear-history setting on GitHub that differs from
+  it. Change the live settings only when the owner asks.
 - Fix a red pull request in place on its branch. Never open a replacement pull
   request, and never close one after landing it.
 - Check the draft flag before calling a pull request ready, and verify every
@@ -400,8 +404,7 @@ ones already on `main`.
   else's branch.
 - Land through the Repository-admin bypass whenever the merge queue or the
   runners are broken, including the fix that repairs them (AGENTS.md):
-  `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=<method> -f sha=<head>`,
-  with the method the repository allows (`merge` once merge commits are on).
+  `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=squash -f sha=<head>`.
   This is a standing permission; do not ask. Never land a fix through the
   pipeline it repairs. A pull request stuck in the merge queue refuses this
   merge; push a merge commit with parents `origin/main` and its head to `main`
