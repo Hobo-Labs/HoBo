@@ -14,14 +14,25 @@ binding cannot load, or the service computes its result, StarlingMonkey builds
 the guest with fetch events disabled. Custom worlds and injected compilers
 keep their existing feature settings.
 
-`componentizeHelloBindle` produces a deterministic contract fixture with a
-`hobo.componentize.contract` custom section. Explicitly selected library
-fixtures and the S0 determinism and signing scripts still use that fixture.
-Source paths are normalized to `/` separators before they are sorted, so the
-source list and the contract digest are the same on Windows and POSIX hosts.
-The current real toolchain embeds temporary paths and produces different
-digests for two builds of the same input. [HOBO-853](https://linear.app/quickdeploy-ai/issue/HOBO-853/make-real-component-builds-the-default-instead-of-synthetic-contract-bytes)
-tracks reproducible real components for the stage evidence.
+Two builds of the same source and `SOURCE_DATE_EPOCH` give the same bytes and
+digest in the built-in world, whatever the source folder, temporary folder or
+working directory. Both engines snapshot guest memory at build time, so while
+the snapshot runs the build answers the runtime's clock imports from
+`SOURCE_DATE_EPOCH` (held at 2262-04-11 for later dates) and its random imports
+with a fixed byte. StarlingMonkey also runs in a child process with a fixed
+clock and fixed guest paths, and its runtime imports are restored after the
+snapshot. The built-in world has no host random source: `crypto` values come
+from a generator inside the component and repeat in every new instance, so they
+are not secret or unique. `componentize-qjs` embeds a different runtime for
+Linux, macOS and Windows, so its digests are comparable only between hosts with
+the same operating system (and, on macOS, the same processor). Custom worlds
+and injected compilers are not pinned.
+
+`componentizeHelloBindle` returns synthetic bytes with a
+`hobo.componentize.contract` custom section, not a runnable component. It is a
+fixture for tests that inject it; no default build selects it. Source paths are
+normalized to `/` separators before they are sorted, so the source list and the
+contract digest are the same on Windows and POSIX hosts.
 
 ## Parse, don't validate
 

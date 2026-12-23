@@ -1,13 +1,21 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+	mkdir,
+	mkdtemp,
+	readFile,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { transpileBytes, writeFiles } from "@bytecodealliance/jco-transpile";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import {
 	COMPONENT_MEDIA_TYPE,
 	createRealComponentize,
+	parseSourceDateEpoch,
 	validateRealWasmComponent,
 } from "../src/index.js";
 
@@ -109,28 +117,66 @@ describe.skipIf(!real.available)(
 			INTEGRATION_TIMEOUT,
 		);
 
-		it(
-			"inputs contract is stable across two runs with the same sourceDateEpoch",
-			async () => {
-				const sourceRoot = await writeSourceRoot();
-				const first = await real.componentize({
-					sourceRoot,
-					sourceDateEpoch: SOURCE_DATE_EPOCH,
-				});
-				const second = await real.componentize({
-					sourceRoot,
-					sourceDateEpoch: SOURCE_DATE_EPOCH,
-				});
+		it.each([
+			["literal", 'export function health() { return "hello-bindle:ok"; }'],
+			[
+				"computed",
+				'const prefix = "service"; export function health() { return prefix + ":ok"; }',
+			],
+		])(
+			"builds identical %s component bytes from separate source folders",
+			async (_kind, source) => {
+				const build = async () => {
+					const sourceRoot = await writeSourceRoot();
+					await writeFile(join(sourceRoot, "src/service.ts"), source);
+					return real.componentize({
+						sourceRoot,
+						sourceDateEpoch: SOURCE_DATE_EPOCH,
+					});
+				};
+				const first = await build();
+				const second = await build();
 
+				expect(
+					Buffer.compare(first.component.bytes, second.component.bytes),
+				).toBe(0);
+				expect(second.component.digest).toBe(first.component.digest);
 				expect(second.component.metadata).toBe(first.component.metadata);
-				expect(first.component.digest).toMatch(/^sha256:[a-f0-9]{64}$/);
-				expect(second.component.digest).toMatch(/^sha256:[a-f0-9]{64}$/);
-				expect(first.oci.manifest.layers[0]?.digest).toBe(
-					first.component.digest,
+				expect(second.oci).toEqual(first.oci);
+			},
+			INTEGRATION_TIMEOUT,
+		);
+
+		it(
+			"keeps runtime random values changing in a component built from a symlinked temporary folder",
+			async () => {
+				const source =
+					"export function health() { return [crypto.randomUUID(), crypto.randomUUID()].join(); }";
+				const build = async (epoch: string) => {
+					const sourceRoot = await writeSourceRoot();
+					await writeFile(join(sourceRoot, "src/service.ts"), source);
+					const { component } = await real.componentize({
+						sourceRoot,
+						sourceDateEpoch: parseSourceDateEpoch(epoch),
+					});
+					return { component, sourceRoot };
+				};
+				const direct = await build("9999-12-31");
+				const link = join(direct.sourceRoot, "linked-tmp");
+				await symlink(tmpdir(), link);
+				vi.stubEnv("TMPDIR", link);
+				const linked = await build("9999-12-31").finally(() =>
+					vi.unstubAllEnvs(),
 				);
-				expect(second.oci.manifest.layers[0]?.digest).toBe(
-					second.component.digest,
+				expect(linked.component.digest).toBe(direct.component.digest);
+
+				const health: string = await callHealth(
+					direct.component.bytes,
+					direct.sourceRoot,
 				);
+				const [first, second] = health.split(",");
+				expect(first).toMatch(/^[0-9a-f-]{36}$/);
+				expect(second).not.toBe(first);
 			},
 			INTEGRATION_TIMEOUT,
 		);
