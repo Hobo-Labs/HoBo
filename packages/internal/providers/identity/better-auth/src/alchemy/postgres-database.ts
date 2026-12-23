@@ -4,8 +4,10 @@ import {
 	Database,
 	type DatabaseService,
 } from "@alchemy.run/better-auth";
+import { APIError } from "better-auth/api";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Semaphore from "effect/Semaphore";
 import {
@@ -48,9 +50,15 @@ function lease(
 
 	const open = async (sql: string): Promise<pg.PoolClient> => {
 		if (/^\s*(begin|start transaction)\b/iu.test(sql)) {
-			await Effect.runPromise(
-				transactions.take(1).pipe(Effect.timeout(waitMs)),
+			const admitted = await Effect.runPromise(
+				transactions.take(1).pipe(Effect.timeoutOption(waitMs)),
 			);
+			if (Option.isNone(admitted)) {
+				throw new APIError("SERVICE_UNAVAILABLE", {
+					code: "AUTH_BUSY",
+					message: "Too many sign-ups are in progress. Try again shortly.",
+				});
+			}
 			inTransaction = true;
 		}
 		return await pool.connect();
@@ -143,9 +151,14 @@ export function createPostgresBetterAuthDatabaseLayer(
 		Database,
 		Effect.gen(function* () {
 			const max = options.maxConnections ?? 10;
-			const transactions = Semaphore.makeUnsafe(
-				Math.max(1, Math.floor(max / 2)),
-			);
+			if (!Number.isInteger(max) || max < 2) {
+				return yield* Effect.die(
+					new Error(
+						`maxConnections must be a whole number of at least 2, not ${max}`,
+					),
+				);
+			}
+			const transactions = Semaphore.makeUnsafe(Math.floor(max / 2));
 			const pool = yield* openPool({
 				max,
 				queryTimeoutMs,

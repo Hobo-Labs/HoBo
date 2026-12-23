@@ -205,7 +205,9 @@ through this layer have no query limit. A URL for another host must state
 that cache first, and a session signed out on one box would stay valid on
 another. A sign-up holds a
 connection while it hashes the password, so transactions use at most half of
-`maxConnections` and session checks keep the rest. Set it to at least two.
+`maxConnections` and session checks keep the rest. It must
+be at least two. A transaction that waits longer than `connectTimeoutMs` gives
+503 `AUTH_BUSY`. That includes a GitHub sign-in during a flood of sign-ups.
 Without a shared cache, Better Auth counts its sign-in rate limit
 separately in each box.
 

@@ -54,7 +54,7 @@ const onBox = <A, E>(
 		),
 	);
 
-const signUpAs = (email: string) =>
+const requestSignUp = (email: string) =>
 	Effect.gen(function* () {
 		const client = yield* HttpClient.HttpClient;
 		const response = yield* client.execute(
@@ -67,6 +67,12 @@ const signUpAs = (email: string) =>
 				}),
 			),
 		);
+		return response;
+	});
+
+const signUpAs = (email: string) =>
+	Effect.gen(function* () {
+		const response = yield* requestSignUp(email);
 		expect(response.status).toBe(200);
 		return extractCookieHeader(response.headers);
 	});
@@ -193,6 +199,19 @@ describe("createPostgresBetterAuthDatabaseLayer", () => {
 		expect(report).toContain("127.0.0.1:1");
 		expect(report).not.toContain("synthetic-password");
 	});
+
+	it.each([1, 2.5, Number.NaN])(
+		"refuses a pool of %s connections",
+		async (maxConnections) => {
+			const outcome = await verify(
+				createPostgresBetterAuthDatabaseLayer({
+					connectionString: Redacted.make("postgresql://127.0.0.1:1/auth"),
+					maxConnections,
+				}),
+			);
+			expect(String(outcome)).toContain("maxConnections must be");
+		},
+	);
 
 	it.each(["", "?sslmode="])(
 		"refuses a remote URL that does not choose TLS (%j)",
@@ -460,14 +479,15 @@ describe.skipIf(!LIVE_URL)(
 					const burst = yield* Effect.forkChild(
 						Effect.forEach(
 							Array.from({ length: 40 }, (_, index) => index),
-							(index) => Effect.exit(signUpAs(`burst-${index}@hobo.test`)),
+							(index) => requestSignUp(`burst-${index}@hobo.test`),
 							{ concurrency: "unbounded" },
 						),
 					);
 					yield* Effect.sleep("150 millis");
 					expect((yield* me(cookie)).status).toBe(200);
 					const outcomes = yield* Fiber.join(burst);
-					expect(outcomes.some(Exit.isSuccess)).toBe(true);
+					const statuses = new Set(outcomes.map(({ status }) => status));
+					expect(statuses).toEqual(new Set([200, 503]));
 					yield* signUpAs("after-burst@hobo.test");
 				}),
 			);
