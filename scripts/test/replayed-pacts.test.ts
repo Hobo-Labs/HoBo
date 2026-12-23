@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { reportLeftovers } from "../checks/ledger-findings.mts";
 import {
 	type PactLedger,
 	pactReplayFindings,
@@ -112,9 +113,10 @@ describe("committed pacts and the tests that replay them", () => {
 	};
 	for (const [form, contents] of Object.entries<Contents>(planted))
 		it(`refuses ${form}`, () => {
-			assert.deepEqual(pactReplayFindings(tree(contents), EMPTY, EMPTY), [
-				`${PACT}: no test replays its interactions`,
-			]);
+			assert.deepEqual(
+				pactReplayFindings(tree(contents), EMPTY, EMPTY).refused,
+				[`${PACT}: no test replays its interactions`],
+			);
 		});
 
 	it("refuses a replayed pact that records nothing", () => {
@@ -127,6 +129,7 @@ describe("committed pacts and the tests that replay them", () => {
 });
 
 describe("the pact ledger", () => {
+	const CLEAN = { refused: [], leftover: [] };
 	const replayed = { [TEST]: `${load}.interactions.map(run);` };
 	const listed: PactLedger = { consumerOnly: {}, unreplayed: [PACT] };
 	const excused: PactLedger = {
@@ -135,12 +138,15 @@ describe("the pact ledger", () => {
 	};
 
 	it("accepts a listed or excused pact", () => {
-		assert.deepEqual(pactReplayFindings(tree({}), listed, listed), []);
-		assert.deepEqual(pactReplayFindings(tree({}), excused, EMPTY), []);
+		assert.deepEqual(pactReplayFindings(tree({}), listed, listed), CLEAN);
+		assert.deepEqual(pactReplayFindings(tree({}), excused, EMPTY), CLEAN);
 	});
 
-	it("refuses entries whose pact is replayed or gone", () => {
-		const replayedEntry = [`${PACT}: a test replays it; remove its entry`];
+	it("reports entries whose pact is replayed or gone without refusing them", () => {
+		const replayedEntry = {
+			refused: [],
+			leftover: [`${PACT}: a test replays it; remove its entry`],
+		};
 		assert.deepEqual(
 			pactReplayFindings(tree(replayed), listed, listed),
 			replayedEntry,
@@ -150,9 +156,18 @@ describe("the pact ledger", () => {
 			replayedEntry,
 		);
 		const gone = { consumerOnly: {}, unreplayed: ["old.pact.json"] };
-		assert.deepEqual(pactReplayFindings(tree(replayed), gone, gone), [
-			"old.pact.json: the file is gone; remove its entry",
-		]);
+		assert.deepEqual(pactReplayFindings(tree(replayed), gone, gone), {
+			refused: [],
+			leftover: ["old.pact.json: the file is gone; remove its entry"],
+		});
+	});
+
+	it("still refuses an unlisted pact beside a leftover entry", () => {
+		const gone = { consumerOnly: {}, unreplayed: ["old.pact.json"] };
+		assert.deepEqual(pactReplayFindings(tree({}), gone, gone), {
+			refused: [`${PACT}: no test replays its interactions`],
+			leftover: ["old.pact.json: the file is gone; remove its entry"],
+		});
 	});
 
 	it("refuses a blank reason and a pact in both lists", () => {
@@ -161,13 +176,13 @@ describe("the pact ledger", () => {
 				tree({}),
 				{ consumerOnly: { [PACT]: " " }, unreplayed: [PACT] },
 				listed,
-			),
+			).refused,
 			[`${PACT}: give the reason`, `${PACT}: listed twice`],
 		);
 	});
 
 	it("only lets the unreplayed list shrink", () => {
-		assert.deepEqual(pactReplayFindings(tree({}), listed, EMPTY), [
+		assert.deepEqual(pactReplayFindings(tree({}), listed, EMPTY).refused, [
 			`${PACT}: the unreplayed list only shrinks; replay the pact`,
 		]);
 		assert.deepEqual(
@@ -175,8 +190,19 @@ describe("the pact ledger", () => {
 				consumerOnly: {},
 				unreplayed: ["packages/old/contracts/api.pact.json"],
 			}),
-			[],
+			CLEAN,
 		);
-		assert.deepEqual(pactReplayFindings(tree({}), listed, undefined), []);
+		assert.deepEqual(pactReplayFindings(tree({}), listed, undefined), CLEAN);
+	});
+
+	it("warns about a leftover entry", () => {
+		const lines: string[] = [];
+		const write = (line: string) => lines.push(line);
+		reportLeftovers("ledger.json", ["gone.pact.json"], true, write);
+		reportLeftovers("ledger.json", ["gone.pact.json"], false, write);
+		assert.deepEqual(lines, [
+			"::warning title=Leftover exception::ledger.json: gone.pact.json",
+			"warning: ledger.json: gone.pact.json",
+		]);
 	});
 });

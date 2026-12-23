@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import ts from "typescript";
 import { gitLsFiles } from "../lib/unit-test-selection.ts";
+import type { LedgerFindings } from "./ledger-findings.mts";
 
 export type Tree = Readonly<{
 	files: readonly string[];
@@ -259,7 +260,7 @@ export function pactReplayFindings(
 	tree: Tree,
 	{ consumerOnly, unreplayed }: PactLedger,
 	base: PactLedger | undefined,
-): string[] {
+): LedgerFindings {
 	const missing = new Set(unreplayedPacts(tree));
 	const known = new Set(unreplayed);
 	const settled = (file: string) =>
@@ -277,20 +278,23 @@ export function pactReplayFindings(
 				return moved < 0;
 			})
 		: [];
-	return [
-		...[...missing]
-			.filter((file) => !known.has(file) && consumerOnly[file] === undefined)
-			.map((file) => `${file}: no test replays its interactions`),
-		...Object.entries(consumerOnly).flatMap(([file, reason]) => [
-			...(missing.has(file) ? [] : [settled(file)]),
-			...(reason.trim() === "" ? [`${file}: give the reason`] : []),
-			...(known.has(file) ? [`${file}: listed twice`] : []),
-		]),
-		...unreplayed.filter((file) => !missing.has(file)).map(settled),
-		...added.map(
-			(file) => `${file}: the unreplayed list only shrinks; replay the pact`,
-		),
-	];
+	return {
+		refused: [
+			...[...missing]
+				.filter((file) => !known.has(file) && consumerOnly[file] === undefined)
+				.map((file) => `${file}: no test replays its interactions`),
+			...Object.entries(consumerOnly).flatMap(([file, reason]) => [
+				...(reason.trim() === "" ? [`${file}: give the reason`] : []),
+				...(known.has(file) ? [`${file}: listed twice`] : []),
+			]),
+			...added.map(
+				(file) => `${file}: the unreplayed list only shrinks; replay the pact`,
+			),
+		],
+		leftover: [...Object.keys(consumerOnly), ...unreplayed]
+			.filter((file) => !missing.has(file))
+			.map(settled),
+	};
 }
 
 function ledgerAt(base: string): PactLedger | undefined {
@@ -301,7 +305,7 @@ function ledgerAt(base: string): PactLedger | undefined {
 	return status === 0 ? JSON.parse(stdout) : undefined;
 }
 
-export function trackedPactReplayFindings(base: string): string[] {
+export function trackedPactReplayFindings(base: string): LedgerFindings {
 	return pactReplayFindings(
 		{
 			files: gitLsFiles(["--", ":!external"]).filter((file) =>

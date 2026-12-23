@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { duplicateManifestKeys } from "./duplicate-manifest-keys.mts";
 import { trackedEmptyTestCommandFindings } from "./empty-test-commands.mts";
+import { reportLeftovers } from "./ledger-findings.mts";
 import {
 	PINNED_FETCH_HELPER,
 	trackedPinnedDownloadFindings,
@@ -402,12 +403,13 @@ const rootScripts: Record<string, string> | undefined = JSON.parse(
 ).scripts;
 const unreachedFindings = rootScripts
 	? unreachedCommandFindings(rootScripts, ciCallers())
-	: [];
-if (unreachedFindings.length > 0) {
+	: { refused: [], leftover: [] };
+reportLeftovers("LOCAL_ONLY_COMMANDS", unreachedFindings.leftover);
+if (unreachedFindings.refused.length > 0) {
 	fail(
 		[
 			"A root check that no workflow or CI lane runs can break with nothing reporting it. Run it in the lane that owns its files (scripts/ci/lanes), delete it when another command runs the same files, or say why it is local-only in LOCAL_ONLY_COMMANDS (scripts/checks/unreached-commands.mts):",
-			...unreachedFindings.map((finding) => `- ${finding}`),
+			...unreachedFindings.refused.map((finding) => `- ${finding}`),
 		].join("\n"),
 	);
 }
@@ -425,11 +427,12 @@ if (emptyFindings.length > 0) {
 }
 
 const pactFindings = trackedPactReplayFindings(effectiveBase() || "HEAD");
-if (pactFindings.length > 0) {
+reportLeftovers(PACT_LEDGER, pactFindings.leftover);
+if (pactFindings.refused.length > 0) {
 	fail(
 		[
 			`A committed pact that no test replays proves nothing. Load it in a test and drive its recorded interactions through the real code. If that cannot be done, give the reason under consumerOnly in ${PACT_LEDGER}. Its unreplayed list only shrinks:`,
-			...pactFindings.map((finding) => `- ${finding}`),
+			...pactFindings.refused.map((finding) => `- ${finding}`),
 		].join("\n"),
 	);
 }
