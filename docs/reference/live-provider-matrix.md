@@ -186,36 +186,27 @@ token.
 
 ## Traffic-routing staging cutover lane (`pnpm run staging:cutover`)
 
-The staging demo drives the Station control loop and progressive cutover.
-The verdict includes the routing facts, probe responses, and success rate.
-The default evidence directory is `.hobo/staging-cutover/`. Use
-`--evidence-dir` to choose a different location.
+The staging demo drives the Station control loop and progressive cutover at
+one stable checkout URL. One run sends a request each second while the budget
+moves traffic from the first host to the second, then lowers the cap and
+refuses requests before they are sent. It ends by restoring the first route.
+Prices and the budget are synthetic, and billed costs stay unknown.
 
-Run `pnpm staging:cutover --provider=simple --probes-per-step=41` for
-a loopback checkout rehearsal at one request per second. The report shows
-measured version counts and latency for the baseline and the 10%, 50% and
-100% stages. The local supervisor restricts targets to the two loopback
-checkout handlers and checkpoints routing state. Pricing and the ledger
-are synthetic and billed costs are unknown.
-
-Add `--fail-canary` to the loopback command to inject a failed readiness
-observation at 50% and verify that traffic returns to the incumbent within
-60 seconds. The report records where the fault was injected and how long
-the observed return took. The flag requires the loopback provider.
-
-The Vercel and Cloudflare lanes read their tokens from the owner store
-session (run HoBo MCP's `choose_secret_store` first), never from the
-environment. Their other gates are plain settings in the environment. A
-missing token or setting stops the run with exit 2; nothing is stubbed.
+Run `pnpm staging:cutover --probes-per-step=41` for a loopback rehearsal of
+more than 120 requests. Add `--fail-canary` to inject a failed readiness
+observation at 50% and verify that traffic returns to the first host within
+60 seconds. That flag requires the loopback provider.
 
 | Lane | Binding | Gate | Status |
 |---|---|---|---|
-| `--provider=simple` | Loopback backends + routing proxy | none | **Green** — archived run: 100% probe success across a budget-driven 10→50→100 swap |
-| `--provider=vercel` | Rolling Release canary between two mapped deployments | `owner://VERCEL_TOKEN`; settings `VERCEL_PROJECT`, `VERCEL_DEPLOYMENT_A/B`, `HOBO_STAGING_PROBE_URL` | Cred-gated; fails closed (exit 2) without the owner session or a setting |
-| `--provider=cloudflare` | LB pools + health checks on a staging zone | `owner://CLOUDFLARE_API_TOKEN`; settings `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_ACCOUNT_ID`, `HOBO_STAGING_BACKEND_A/B`, `HOBO_STAGING_PROBE_URL` | Cred-gated; fails closed (exit 2) without the owner session or a setting |
+| `--provider=simple` | Two loopback checkout handlers behind a routing proxy | none | **Green**, local evidence only |
+| `--provider=cloudflare` | One proxied load balancer with an AWS pool and a Worker pool | `--live`, `--checkout-state`, `--allowance-usd`, `owner://CLOUDFLARE_API_TOKEN` and the settings in the [operator guide](../../scripts/ops/README.md#shift-live-checkout-traffic) | Built, tested with fake transports. **Not run live** |
+| `--provider=vercel` | None | none | **Blocked**, exits 2. A rolling release reports `partial` until it completes, so it cannot hold the single-host route a run starts from and returns to |
 
-Success requires `reapplied` **and** zero failed probe samples; any probe
-failure exits non-zero and the archived evidence names the failing samples.
+A missing gate stops the run with exit 2 before the route changes. The run
+passes only when every check in its evidence passes, including zero failed
+requests. The result describes the requests in that run and is not an uptime
+guarantee. The evidence format and exit codes are in the operator guide.
 
 ## Managed PostgreSQL lanes
 
