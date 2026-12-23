@@ -321,7 +321,12 @@ export async function activeJobs(): Promise<number | undefined> {
 				),
 			),
 		);
-		if (pages.some((page) => page.total_count > page.workflow_runs.length))
+		const unlisted = pages.reduce(
+			(sum, page) =>
+				sum + Math.max(0, page.total_count - page.workflow_runs.length),
+			0,
+		);
+		if (pages.some((page) => page.workflow_runs.length >= ACTIVE_RUN_LIMIT))
 			return undefined;
 		const runs = new Set(
 			pages.flatMap((page) => page.workflow_runs.map((run) => run.id)),
@@ -336,9 +341,12 @@ export async function activeJobs(): Promise<number | undefined> {
 		);
 		if (jobs.some((page) => page.total_count > page.jobs.length))
 			return undefined;
-		return jobs
-			.flatMap((page) => page.jobs)
-			.filter((job) => job.status !== "completed").length;
+		return (
+			unlisted +
+			jobs
+				.flatMap((page) => page.jobs)
+				.filter((job) => job.status !== "completed").length
+		);
 	} catch {
 		return undefined;
 	}
