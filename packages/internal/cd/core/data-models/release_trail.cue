@@ -14,7 +14,7 @@ import "list"
 	stepId:            #Name
 	memberKey:         #Name
 	targetId:          #Digest
-	buildId:         #Digest
+	buildId:           #Digest
 	camp:              #Name
 	station:           #Name
 	junction:          #Name
@@ -43,13 +43,13 @@ import "list"
 }
 
 #TrafficRestored: {
-	camp:      #Name
+	camp:    #Name
 	buildId: #Digest
-	setId:     #Set
+	setId:   #Set
 }
 #AuthorityObserved: {
 	camp:        #Name
-	buildId:   #Digest
+	buildId:     #Digest
 	promotionId: #Name
 	state:       "data.verified" | "data.held" | "data.restored" | "data.transferred" | "data.failed"
 	migration:   #Digest

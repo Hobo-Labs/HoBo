@@ -112,6 +112,7 @@ export const BUILD_SCHEMA = "hobo.cd.build/v1" as const;
 export const SOURCE_SCHEMA = "hobo.cd.source/v1" as const;
 export const SET_SCHEMA = "hobo.cd.set/v1" as const;
 export const DELTA_SCHEMA = "hobo.cd.delta/v1" as const;
+export const ROLLOUT_ROLLBACK_PREFIX = "delta-rollback-" as const;
 export const PROMOTION_SCHEMA = "hobo.cd.promotion/v1" as const;
 export const PIPELINE_SCHEMA = "hobo.cd.pipeline/v1" as const;
 export const PLACEMENT_SCHEMA = "hobo.cd.placement/v1" as const;
