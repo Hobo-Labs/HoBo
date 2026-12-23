@@ -77,6 +77,15 @@ export function keepPrivate(path: string): void {
 	}
 }
 
+export class AuthStoreBusyError extends Error {
+	constructor(path: string, options: ErrorOptions) {
+		super(
+			`another hobo login --setup is migrating ${path}; rerun when it finishes`,
+			options,
+		);
+	}
+}
+
 async function holdingStoreLock(
 	path: string,
 	migrate: () => Promise<void>,
@@ -89,12 +98,9 @@ async function holdingStoreLock(
 			lock.exec("BEGIN EXCLUSIVE");
 		} catch (cause) {
 			const reason = cause instanceof Error ? cause.message : String(cause);
-			throw new Error(
-				/\b(?:locked|busy)\b/iu.test(reason)
-					? `another hobo login --setup is migrating ${path}; rerun when it finishes`
-					: `cannot lock ${lockPath}: ${reason}`,
-				{ cause },
-			);
+			throw /\b(?:locked|busy)\b/iu.test(reason)
+				? new AuthStoreBusyError(path, { cause })
+				: new Error(`cannot lock ${lockPath}: ${reason}`, { cause });
 		}
 		await migrate();
 	} finally {
@@ -109,12 +115,19 @@ function actualPath(storePath: string): string {
 }
 
 export function authStoreCopies(storePath: string): readonly string[] {
-	const path = actualPath(storePath);
-	const prefix = `${basename(path)}.snapshot-`;
-	return readdirSync(dirname(path))
-		.filter((name) => name.startsWith(prefix))
-		.map((name) => join(dirname(path), name))
-		.sort();
+	const directory = dirname(storePath);
+	try {
+		const path = actualPath(storePath);
+		const prefix = `${basename(path)}.snapshot-`;
+		return readdirSync(dirname(path))
+			.filter((name) => name.startsWith(prefix))
+			.map((name) => join(dirname(path), name))
+			.sort();
+	} catch {
+		return [
+			`${join(directory, basename(storePath))}.snapshot-* (cannot list this directory; check it yourself)`,
+		];
+	}
 }
 
 export async function migrateBetterAuthStore(storePath: string): Promise<void> {

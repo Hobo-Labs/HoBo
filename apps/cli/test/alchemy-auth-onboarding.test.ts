@@ -475,7 +475,25 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 			makeLoginInput({ resume: true, home, storage: "sqlite-shared" }, home),
 		);
 		expect(local.ok).toBe(true);
-		expect(loadHoboProfile(home)?.alchemyAuth?.secondaryDbPath).toBeUndefined();
+		const caches = [home, other].map((directory) =>
+			join(directory, "better-auth-secondary.sqlite"),
+		);
+		const cached = () =>
+			caches.map((path) => {
+				const db = openSqlite(path);
+				try {
+					return db
+						.prepare("SELECT value FROM hobo_better_auth_secondary_kv")
+						.all()
+						.filter((row) => String(row.value).includes('"session"')).length;
+				} finally {
+					db.close();
+				}
+			});
+		expect(cached()[1]).toBe(1);
+		const revoked = await cli.run(makeLoginInput({ revoke: true, home }, home));
+		expect(revoked.data).toMatchObject({ revoked: true });
+		expect(cached()[1]).toBe(0);
 	});
 
 	it("fails closed when owner://HOBO_AUTH_SECRET rotates underneath an existing session", async () => {
