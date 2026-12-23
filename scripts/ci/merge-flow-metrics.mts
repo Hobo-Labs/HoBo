@@ -22,6 +22,15 @@ import {
 	parseJson,
 	RateLimited,
 } from "./ci-health.mts";
+import {
+	type ConflictingFiles,
+	commentOnConflict,
+	conflictAdvice,
+	type EntryMerge,
+	fileList,
+	gitConflicts,
+	readEntryMerges,
+} from "./queue-conflicts.mts";
 import { type IssueOptions, syncSignalIssues } from "./signal-issues.mts";
 
 export const MERGE_FLOW_SIGNALS = ["M1", "M2", "M3", "M4"] as const;
@@ -111,6 +120,7 @@ export type Recorded = Readonly<{
 	removals: readonly QueueRemoval[];
 	enqueues: readonly PullEvent[];
 	runs: readonly RunRecord[];
+	entryMerges?: readonly EntryMerge[];
 	truncated: boolean;
 }>;
 
@@ -165,6 +175,7 @@ export type MergeFlowMetrics = Readonly<{
 	removals: Readonly<RemovalCounts>;
 	runlessEntries: readonly RunlessEntry[];
 	queueStall: QueueStall | null;
+	entryMerges: readonly EntryMerge[];
 	waitingOnMain: readonly number[];
 	stacks: Readonly<{
 		count: number;
@@ -559,6 +570,7 @@ export function computeMetrics(
 		removals,
 		runlessEntries: runlessEntries(recorded, thresholds),
 		queueStall: queueStall(recorded, thresholds),
+		entryMerges: recorded.entryMerges ?? [],
 		waitingOnMain: recorded.open
 			.filter(
 				(pull) =>
@@ -684,27 +696,59 @@ export function signalM3(
 	};
 }
 
+export function stuckEntries(
+	recorded: Recorded,
+	thresholds: Thresholds,
+): Map<number, string> {
+	const stall = queueStall(recorded, thresholds);
+	return new Map([
+		...runlessEntries(recorded, thresholds).map(
+			({ number, queuedAt }) => [number, queuedAt] as const,
+		),
+		...(stall?.headStuck ? [[stall.head, stall.headQueuedAt] as const] : []),
+	]);
+}
+
+function stuckAdvice(number: number, merges: readonly EntryMerge[]): string {
+	const merge = merges.find((entry) => entry.number === number);
+	if (merge?.state === "conflicts")
+		return `it conflicts with main in ${fileList(merge.files)}, so ${conflictAdvice(number)}`;
+	const requeue = `close #${number} to take it out of the merge queue (turning auto-merge off leaves it queued), then reopen it and queue it again with \`pnpm run stack:land -- --apply --pr=${number}\``;
+	return merge?.state === "unread"
+		? `${requeue} (whether it conflicts with main could not be read: ${merge.reason})`
+		: requeue;
+}
+
 export function signalM4(
 	metrics: MergeFlowMetrics,
 	thresholds: Thresholds,
 ): SignalResult {
-	const { runlessEntries: entries, queueStall: stall } = metrics;
+	const {
+		runlessEntries: entries,
+		queueStall: stall,
+		entryMerges: merges,
+	} = metrics;
+	const conflicts = new Set(
+		merges.flatMap((entry) =>
+			entry.state === "conflicts" ? [entry.number] : [],
+		),
+	);
 	const evidence = entries.map(
 		(entry) =>
-			`#${entry.number} joined the merge queue at ${entry.queuedAt} and has had no merge_group run for ${entry.waitedMinutes} min, while ${entry.overtakenBy === null ? `it has headed the queue since ${entry.headSince} and the queue builds nothing past it` : `#${entry.overtakenBy}, queued after it, has one`}; close #${entry.number} to take it out of the merge queue (turning auto-merge off leaves it queued), then reopen it and queue it again with \`pnpm run stack:land -- --apply --pr=${entry.number}\``,
+			`#${entry.number} joined the merge queue at ${entry.queuedAt} and has had no merge_group run for ${entry.waitedMinutes} min, while ${entry.overtakenBy === null ? `it has headed the queue since ${entry.headSince} and the queue builds nothing past it` : `#${entry.overtakenBy}, queued after it, has one`}; ${stuckAdvice(entry.number, merges)}`,
 	);
 	if (stall)
 		evidence.push(
 			`nothing landed on main in the ${stall.idleMinutes} min since ${stall.since}, although a queued merge_group run was green all that time (green now: ${stall.green.map((number) => `#${number}`).join(", ")}); the oldest entry is #${stall.head} (queued ${stall.headQueuedAt}): ${
 				stall.headStuck
-					? `it is the likely blocker, so close #${stall.head} to take it out of the merge queue (turning auto-merge off leaves it queued), then reopen it and queue it again with \`pnpm run stack:land -- --apply --pr=${stall.head}\``
+					? `it is the likely blocker; ${stuckAdvice(stall.head, merges)}`
 					: `leave it queued, because its merge_group run is still going or finished within the last ${thresholds.maxQueueStallMinutes} min`
 			}`,
 		);
 	const parts = [
 		...(entries.length > 0
 			? [
-					`${plural(entries.length, "merge-queue entry")} without a merge_group run for over ${thresholds.maxRunlessEntryMinutes} min: ${entries.map((entry) => `#${entry.number}`).join(", ")}`,
+					`${plural(entries.length, "merge-queue entry")} without a merge_group run for over ${thresholds.maxRunlessEntryMinutes} min: ${entries.map((entry) => `#${entry.number}${conflicts.has(entry.number) ? " (conflicts with main)" : ""}`).join(", ")}`,
 				]
 			: []),
 		...(stall
@@ -1221,6 +1265,49 @@ export async function readRecorded(
 	};
 }
 
+export async function withEntryMerges(
+	http: Http,
+	recorded: Recorded,
+	thresholds: Thresholds,
+	conflictingFiles: ConflictingFiles,
+): Promise<Recorded> {
+	return {
+		...recorded,
+		entryMerges: await readEntryMerges(
+			http,
+			recorded.repository,
+			[...stuckEntries(recorded, thresholds).keys()],
+			conflictingFiles,
+		),
+	};
+}
+
+export async function commentOnConflicts(
+	http: Http,
+	report: MergeFlowReport,
+	stuck: ReadonlyMap<number, string>,
+): Promise<string[]> {
+	const lines: string[] = [];
+	for (const merge of report.metrics?.entryMerges ?? []) {
+		const queuedAt = stuck.get(merge.number);
+		if (merge.state !== "conflicts" || queuedAt === undefined) continue;
+		try {
+			const posted = await commentOnConflict(http, report.repository, {
+				...merge,
+				queuedAt,
+			});
+			lines.push(
+				`#${merge.number}: ${posted ? "commented on" : "already commented on"} its conflict with main`,
+			);
+		} catch (error) {
+			lines.push(
+				`::warning title=queue conflict comment failed::#${merge.number}: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+	}
+	return lines;
+}
+
 export async function lastReportAt(
 	http: Http,
 	repository: string,
@@ -1310,6 +1397,7 @@ export type MainIo = Readonly<{
 	now: () => number;
 	log: (line: string) => void;
 	thresholds: () => Thresholds;
+	conflicts: (repository: string, token: string) => ConflictingFiles;
 }>;
 
 const defaultIo = (env: NodeJS.ProcessEnv): MainIo => ({
@@ -1324,6 +1412,8 @@ const defaultIo = (env: NodeJS.ProcessEnv): MainIo => ({
 				"cue",
 			),
 		),
+	conflicts: (repository, token) =>
+		gitConflicts(`https://github.com/${repository}.git`, token),
 });
 
 export async function main(
@@ -1352,6 +1442,7 @@ export async function main(
 		nowMs - thresholds.windowHours * HOUR_MS,
 	).toISOString();
 	let report: MergeFlowReport;
+	let stuck = new Map<number, string>();
 	try {
 		if (
 			!replay &&
@@ -1372,13 +1463,19 @@ export async function main(
 		}
 		const recorded = replay
 			? decodeRecorded(readFileSync(replay))
-			: await readRecorded(
+			: await withEntryMerges(
 					http,
-					repository,
-					windowStart,
-					generatedAt,
-					thresholds.maxRequests,
+					await readRecorded(
+						http,
+						repository,
+						windowStart,
+						generatedAt,
+						thresholds.maxRequests,
+					),
+					thresholds,
+					io.conflicts(repository, access.token ?? ""),
 				);
+		stuck = stuckEntries(recorded, thresholds);
 		if (record) writeFileSync(record, encodeRecorded(recorded));
 		report = evaluate(recorded, {
 			thresholds,
@@ -1441,6 +1538,8 @@ export async function main(
 		);
 		return 2;
 	}
+	for (const line of await commentOnConflicts(http, report, stuck))
+		io.log(line);
 	return report.outcome === "breach" ? 1 : 0;
 }
 

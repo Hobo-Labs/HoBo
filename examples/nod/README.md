@@ -294,11 +294,22 @@ Retained bundles need Docker’s containerd image store, the default for new
 Docker Engine 29 installations. Preparation stops if the host uses another
 store.
 
-Add `--store` to a normal preparation to build and retain a bundle:
+Add `--retain` to a normal preparation to build and retain a bundle:
 
 ```sh
-node prepare.mts --approve-local --home "$HOBO_HOME" --store /srv/nod-store
+node prepare.mts --approve-local --home "$HOBO_HOME" --retain
 ```
+
+The store stays on your own hardware, in `retained/nod` inside the HoBo
+home. HoBo never uploads it. To use another disk, replace `--retain` with
+`--store <absolute path>`.
+
+External storage is your choice. Mount it yourself, then add
+`--external-store` to each command that uses the store. Without that flag,
+HoBo accepts only filesystems it recognizes as local. It refuses network,
+cloud, FUSE, overlay and other layered mounts, including a NAS you own. A
+remote disk that appears as a local block device, such as iSCSI or a cloud
+server’s volume, cannot be told apart from a local one.
 
 The store holds the source archive, all six images, the proxy, the model,
 upstream’s `LICENSE` and `NOTICE`, and a manifest. The manifest records the
@@ -308,13 +319,17 @@ build. The command prints the bundle identity as `sha256:<hex>`, its size and
 the time taken to fetch and build from upstream. Record the identity somewhere
 other than the store, because it is what later hosts trust.
 
-To install on another host, copy or mount the store there and name the bundle:
+To install on another host, copy the store there and name the bundle:
 
 ```sh
 node prepare.mts --approve-local --home "$HOBO_HOME" \
-  --store /srv/nod-store --bundle sha256:<hex>
+  --store <absolute path> --bundle sha256:<hex>
 hobo up
 ```
+
+If that host has no store of its own, you can copy yours to `retained/nod` in
+its HoBo home and omit `--store`. Never copy over an existing store, because
+that replaces its record of bundles and backups.
 
 This never contacts upstream. It checks everything it will use before it
 copies an asset or loads an image, then confirms that Docker reports the
@@ -330,16 +345,18 @@ Linux arm64 is unavailable until an arm64 build is independently verified.
 ### Keep bundles for your backups
 
 A backup can only be restored with the bundle it was made on. Record each
-backup by the SHA-256 of its archive. From `examples/nod`:
+backup by the SHA-256 of its archive. From `examples/nod`, add
+`--home "$HOBO_HOME"`, or `--store <absolute path>` if you chose another
+place, to:
 
 | Command | What it does |
 | --- | --- |
-| `node src/retained.mts list --store <dir>` | Lists bundles and the backups that need them. |
-| `node src/retained.mts verify --store <dir> --bundle <id>` | Checks every retained file against its checksum. |
-| `node src/retained.mts keep --store <dir> --bundle <id> --backup <sha256>` | Verifies the bundle and keeps it for this backup. |
-| `node src/retained.mts release --store <dir> --backup <sha256>` | Records that the backup is gone. |
-| `node src/retained.mts forget --store <dir> --bundle <id>` | Deletes a bundle. Refuses while a backup needs it. |
-| `node src/retained.mts clean --store <dir>` | Deletes files left by an interrupted run. |
+| `node src/retained.mts list` | Lists bundles and the backups that need them. |
+| `node src/retained.mts verify --bundle <id>` | Checks every retained file against its checksum. |
+| `node src/retained.mts keep --bundle <id> --backup <sha256>` | Verifies the bundle and keeps it for this backup. |
+| `node src/retained.mts release --backup <sha256>` | Records that the backup is gone. |
+| `node src/retained.mts forget --bundle <id>` | Deletes a bundle. Refuses while a backup needs it. |
+| `node src/retained.mts clean` | Deletes files left by an interrupted run. |
 
 `list` and `verify` also work on a store mounted read-only. HoBo does not find
 backups for you. A bundle without a recorded backup can be deleted with
