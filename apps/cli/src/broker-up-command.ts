@@ -938,9 +938,7 @@ async function runLocalUp(input: {
 							costAfterTrial: { hoboFeeUsd: "0", machineCosts: "unknown" },
 						}
 					: undefined),
-				...(receipt.expiresAt && (!trial || input.ttlSeconds)
-					? { expiresAt: receipt.expiresAt }
-					: undefined),
+				...(receipt.expiresAt ? { expiresAt: receipt.expiresAt } : undefined),
 				probe: { status: receipt.probeStatus },
 				...(input.site && {
 					staticSite: input.site.summary,

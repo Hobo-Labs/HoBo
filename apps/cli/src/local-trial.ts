@@ -283,6 +283,12 @@ async function admit(
 				"Use another project folder for a trial.",
 			],
 		);
+	if (!kept && plan.approval.socketService !== undefined)
+		return refuse(
+			"HOBO_UP_TRIAL_DOCKER_ACCESS",
+			`service ${plan.approval.socketService} can use the Docker socket, so it could create containers and data that HoBo could not find when the trial ends.`,
+			["Remove `trialSeconds` from the approval to run this deployment."],
+		);
 	const service = kept ? undefined : await undeletableService(plan, run);
 	if (service !== undefined)
 		return refuse(
@@ -359,6 +365,19 @@ export async function localTrialState(
 	);
 	if (state.lease?.id !== trialId || trialIsClosed(state)) return "ended";
 	return trialAwaitsOwner(state) ? "running" : "kept";
+}
+
+export async function stopTrialContainers(
+	projectDir: string,
+	trialId: string,
+	run: Docker = dockerCommand,
+): Promise<void> {
+	const { id } = containerProjectIdentity(await realpath(projectDir));
+	const names = (await objectsOf(projectNameOf(id), run))
+		.filter(({ kind, trial }) => kind === "container" && trial === trialId)
+		.map(({ name }) => name);
+	if (names.length > 0)
+		await run(["rm", "--force", ...names], undefined, REMOVE_TIMEOUT_MS);
 }
 
 export function localTrialRemover(

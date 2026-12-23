@@ -560,7 +560,8 @@ machine does not extend it.
 
 HoBo refuses a trial when the project already has containers, networks or
 volumes, when an image stores data in a volume that the Compose file does not
-name, or when `--home` names another home. It also refuses to start when
+name, when a service can use the Docker socket, or when `--home` names another
+home. It also refuses to start when
 `trialSeconds` was removed or changed during a trial: keep the trial first, or
 restore the value. An ended trial cannot be started again in the same folder. Owner
 store entries that HoBo generated for the deployment are kept. HoBo charges

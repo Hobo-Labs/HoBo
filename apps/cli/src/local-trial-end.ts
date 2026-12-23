@@ -1,5 +1,6 @@
 const CHECK_MS = 1_000;
 const READ_ATTEMPTS = 60;
+const MAX_RETRY_MS = 60_000;
 
 export type LocalTrialEnds = {
 	readonly trial: number | undefined;
@@ -16,6 +17,7 @@ export function enforceLocalTrialEnd(input: {
 	let unreadable = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let cancelled = false;
+	let delay = CHECK_MS;
 	const mustStop = async () => {
 		const now = Date.now();
 		if (input.ends.ttl !== undefined && now >= input.ends.ttl) return true;
@@ -38,9 +40,10 @@ export function enforceLocalTrialEnd(input: {
 				return;
 			} catch {
 				cancelled = false;
+				delay = Math.min(delay * 2, MAX_RETRY_MS);
 			}
 		}
-		if (!cancelled) timer = setTimeout(check, CHECK_MS);
+		if (!cancelled) timer = setTimeout(check, delay);
 	};
 	timer = setTimeout(check, 0);
 	return () => {

@@ -15,6 +15,7 @@ import {
 	localTrialRemover,
 	localTrialState,
 	localTrialVerifier,
+	stopTrialContainers,
 } from "../src/local-trial.js";
 import { sweepTrials, type TrialSweepReport } from "../src/trial-sweep.js";
 
@@ -132,7 +133,7 @@ async function project(options: {
 	const begin = (
 		at = START,
 		hoboHome = home,
-		changes: { trialSeconds?: number } = {},
+		changes: { trialSeconds?: number; socketService?: string } = {},
 	) =>
 		beginLocalTrial({
 			runtime,
@@ -241,6 +242,31 @@ it("refuses an image that stores data in a volume it cannot find later", async (
 	expect(await hidden.begin()).toMatchObject({
 		refusal: { code: "HOBO_UP_TRIAL_DATA_UNTRACKED" },
 	});
+});
+
+it("refuses a service that can create objects outside the trial", async () => {
+	const socket = await project({ trialSeconds: 120 });
+	expect(
+		await socket.begin(START, undefined, { socketService: "app" }),
+	).toMatchObject({ refusal: { code: "HOBO_UP_TRIAL_DOCKER_ACCESS" } });
+});
+
+it("cuts access to the trial's containers and leaves its data and others", async () => {
+	const drifted = await project({ trialSeconds: 120 });
+	const { id } = await drifted.start();
+	const foreign = {
+		kind: "container",
+		name: `${drifted.projectName}-other-1`,
+		trial: "",
+	};
+	drifted.docker.objects.push(foreign);
+	await stopTrialContainers(drifted.projectDir, id, drifted.docker.run);
+	expect(
+		drifted.docker.objects.filter(({ kind }) => kind === "container"),
+	).toEqual([foreign]);
+	expect(drifted.docker.objects.some(({ kind }) => kind === "volume")).toBe(
+		true,
+	);
 });
 
 it("refuses a home that is not checked for ended trials", async () => {
