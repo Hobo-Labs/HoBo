@@ -655,6 +655,7 @@ but refused by their parser). Entries the relay does not use are never named.
 | `HOBO_CI_CONFIG_SERVICE` | optional | Production always requires the Infisical binding. Only local and preview runs accept `env`. |
 | `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` + `KV_REST_API_TOKEN`; `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`; `BLOB_STORE_ID` | injected by each cache's Marketplace integration or store connection | cache-fleet members (or `VALKEY_URL` / `REDIS_URL` for Aiven or a self-hosted Valkey) |
 | `VALKEY_URL`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `BLOB_STORE_ID` | the config service, optional | members the environment does not bind (an Aiven Valkey URL is stored here) |
+| `VERCEL_USAGE_TOKEN` | the config service, optional | lets budgets use what Vercel billed for Sandboxes ([Provider spend](#provider-spend)) |
 | `HOBO_CI_CACHE_OFFERS_JSON` | the config service or project env, optional | the declared offers, budget caps and switch marks ([below](#the-cache-fleet)) |
 | `HOBO_CI_CACHE_MONTHLY_COMMANDS` | project env, optional | Upstash's allowance in the default offers |
 | `HOBO_CI_EVENTS_URL`, `HOBO_CI_EVENTS_TENANT` | project env, optional | relay failures as CloudEvents; an unset or empty tenant is `hobo-ci`, a blank or padded one stops the relay at start |
@@ -810,11 +811,43 @@ What it costs: with two or more members, each busy instance reads the
 register once a minute on every member (about 43,000 reads a month per
 instance per member), and each repair tick about four commands per member.
 
-**Not yet.** That a Vercel Sandbox lookup by an unknown name answers 404 is
-assumed from the SDK's error shape, not observed. Provider usage pulls for
-budgets (Vercel's usage API for Sandbox, GitHub's billing usage API) need
-clients the repository does not have; exposure stays configured spend plus
-in-flight holds, and each cache member is metered at its own client.
+A lookup of a Sandbox name that does not exist was observed to answer 404
+`not_found`, which the rebuild takes as "no such Sandbox". Each cache member is
+metered at its own client.
+
+### Provider spend
+
+Budget exposure is the spend plus in-flight holds. `CacheProviderSpend`
+(`src/provider-spend.ts`) measures that spend for two kinds of offer, and the
+store corrects the configured figure with it
+([rules](../../packages/internal/providers/ci/gh-actions/README.md#keys-values-and-ttls)).
+
+| Offer | Read with | Measured when |
+|---|---|---|
+| Vercel Sandbox | Vercel's billing charges, with `VERCEL_USAGE_TOKEN` | the config service holds the token; `providerAccountId` is the team that pays |
+| `github` on `gh-actions` | GitHub's billing usage, with the relay App's installation token | `providerAccountId` is the login of an owner whose repository the account connects, and the owner has granted the App the organization permission Administration: read, which its manifest does not ask for. GitHub answers no App for a personal account |
+
+- **When.** The repair tick reads each payer at most once an hour, before it
+  admits waiting jobs, and asks again on the next tick when a read fails. A slow
+  provider holds the tick for five seconds at most; its reading then serves the
+  next check.
+- **Cached.** The reading is a `RelayProviderSpend` record
+  ([`data-models/provider_spend.proto`](data-models/provider_spend.proto)) and
+  serves its UTC month only. An instance rereads it at most once a minute. With
+  no measurable offer the relay spends no cache command on it.
+- **Unmeasured.** Without a token, permission or reading, exposure stays the
+  configured spend plus holds. The tick logs
+  `hobo_ci_provider_spend_measured` or `hobo_ci_provider_spend_unmeasured` with
+  the provider's name.
+- **What GitHub costs.** The month's billed amount for Actions compute, after
+  included and public-repository minutes. GitHub does not say how late usage appears, so the reading claims to
+  cover only up to the start of the month.
+- **Budgets follow the calendar month** for a measured offer: the figure starts
+  again on the first, in UTC.
+
+`test/provider-spend.test.ts` covers this with stand-ins, up to a job the
+composed relay refuses because Vercel reports its budget spent. Neither
+provider has been read live.
 
 ### Helpers on the cache
 
