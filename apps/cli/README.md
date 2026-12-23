@@ -394,9 +394,17 @@ in the record reports the amount over its limit as `exceededBy`.
 and after each relay tick that changed it. The record holds `permitted`, `paused`,
 the `quotas`, the health of each role, the `evidence` reads and the host
 `telemetry`. Each entry from `observations` carries the time it was recorded
-as `atMs`. Entries from before the current window are left out. An
-`agent.pilot_unavailable` record means the window could not be read or does
-not match the scope.
+as `atMs`. Entries from before the current window are left out. A `waiting`
+or `failed` entry stays the role's state until a later relay tick runs the role
+again. The newest host entry for a role wins, so while any pull request waits,
+record `waiting` last. An `agent.pilot_unavailable` record means the window could not be
+read or does not match the scope.
+
+`window` and `observations` are called synchronously, at least once a second
+while a role runs. When the ledger is in a remote store such as Redis, keep a
+local snapshot, refresh it several times a second, and throw once it is stale.
+The allowed age adds to the second that a pause needs to abort running roles.
+A throw stops every role until the store answers again.
 
 ## HoBo's relay (`.hobo/hobo.json`)
 
