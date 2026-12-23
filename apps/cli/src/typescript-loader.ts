@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
-import { createRequire, registerHooks } from "node:module";
-import { fileURLToPath } from "node:url";
+import {
+	createRequire,
+	type ResolveFnOutput,
+	type ResolveHookContext,
+	registerHooks,
+} from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const JAVASCRIPT_EXTENSION = /\.([mc]?)js$/u;
 const TYPESCRIPT_EXTENSION = /\.[mc]?ts$/u;
@@ -70,13 +75,56 @@ function stripTypes(file: string, source: string, format: string): string {
 	return result.code;
 }
 
+export const CURRENT_IMPORT = "hobo-current";
+
+function isInstalled(url: string): boolean {
+	return url.includes("/node_modules/");
+}
+
+function forgetCommonJs(file: string): void {
+	const { cache } = createRequire(import.meta.url);
+	const pending = [file];
+	for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+		const loaded = cache[next];
+		if (loaded === undefined) continue;
+		delete cache[next];
+		for (const child of loaded.children)
+			if (!isInstalled(pathToFileURL(child.filename).href))
+				pending.push(child.filename);
+	}
+}
+
+function keepCurrent(
+	specifier: string,
+	context: ResolveHookContext,
+	url: string,
+): string {
+	if (
+		!context.parentURL?.startsWith("file:") ||
+		!url.startsWith("file:") ||
+		!(isRelative(specifier) || specifier.startsWith("#")) ||
+		isInstalled(url)
+	)
+		return url;
+	const current = new URL(context.parentURL).searchParams.get(CURRENT_IMPORT);
+	if (current === null) return url;
+	forgetCommonJs(fileURLToPath(url));
+	const next = new URL(url);
+	next.searchParams.set(CURRENT_IMPORT, current);
+	return next.href;
+}
+
 const scope = globalThis as { [REGISTERED]?: true };
 if (scope[REGISTERED] !== true) {
 	scope[REGISTERED] = true;
 	registerHooks({
 		resolve(specifier, context, nextResolve) {
+			const current = (resolved: ResolveFnOutput): ResolveFnOutput => ({
+				...resolved,
+				url: keepCurrent(specifier, context, resolved.url),
+			});
 			try {
-				return nextResolve(specifier, context);
+				return current(nextResolve(specifier, context));
 			} catch (error) {
 				const fallback = typescriptSpecifier(specifier);
 				const missing =
@@ -84,7 +132,7 @@ if (scope[REGISTERED] !== true) {
 					"code" in error &&
 					error.code === "ERR_MODULE_NOT_FOUND";
 				if (!missing || fallback === undefined) throw error;
-				return nextResolve(fallback, context);
+				return current(nextResolve(fallback, context));
 			}
 		},
 		load(url, context, nextLoad) {

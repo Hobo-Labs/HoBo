@@ -56,4 +56,39 @@ describe("the CLI's TypeScript loader", () => {
 		expect(run.stderr).toBe("");
 		expect(run.stdout).toBe("fresh\n");
 	});
+
+	it.each([
+		["mjs", "terms.mjs", "./terms.mjs", "export default "],
+		["ts", "terms.ts", "./terms.js", "export default "],
+		["mjs", "terms.cjs", "./terms.cjs", "module.exports = "],
+		["mjs", "terms.mjs", "#terms", "export default "],
+	])(
+		"rereads what a current .%s module imports from %s as %s",
+		async (extension, terms, specifier, exporting) => {
+			const dir = await project({
+				[terms]: `${exporting}'accepted';\n`,
+				[`entry.${extension}`]: `export { default } from '${specifier}';\n`,
+				"main.ts": [
+					"import { writeFileSync } from 'node:fs';",
+					`import { importCurrentModule } from ${JSON.stringify(new URL("../src/current-module-import.ts", import.meta.url).href)};`,
+					"const path = (name: string) => new URL(name, import.meta.url).pathname;",
+					`const terms = async () => (await importCurrentModule(path('./entry.${extension}')) as { default: string }).default;`,
+					"const before = await terms();",
+					`writeFileSync(path('./${terms}'), "${exporting}'changed';\\n");`,
+					"console.log(before, await terms());",
+				].join("\n"),
+			});
+			await writeFile(
+				join(dir, "package.json"),
+				'{ "type": "module", "imports": { "#terms": "./terms.mjs" } }\n',
+			);
+			const run = spawnSync(
+				process.execPath,
+				["--import", typescriptLoaderFile(), join(dir, "main.ts")],
+				{ encoding: "utf8" },
+			);
+			expect(run.stderr).toBe("");
+			expect(run.stdout).toBe("accepted changed\n");
+		},
+	);
 });
