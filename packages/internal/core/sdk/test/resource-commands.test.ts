@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { JsonObject, PrincipalRef } from "@hobo/core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { expect, it } from "vitest";
 import { policyPack } from "../src/policy.js";
@@ -40,6 +41,30 @@ const sample: DeploymentFact = {
 	rollbackRef: "backup-v1",
 };
 
+type Forged = {
+	readonly event: string;
+	readonly data: "approval" | "reference" | "completion";
+	readonly by?: PrincipalRef;
+};
+
+async function accessStream(host: ResourceCommandHost): Promise<string> {
+	let stream = "";
+	const probe = resourceCommands({
+		...host,
+		store: {
+			append: host.store.append.bind(host.store),
+			snapshot: host.store.snapshot.bind(host.store),
+			subscribe: host.store.subscribe.bind(host.store),
+			read(id, from) {
+				stream = id;
+				return host.store.read(id, from);
+			},
+		},
+	});
+	await probe({ intent: "audit" });
+	return stream;
+}
+
 async function fixture() {
 	const dataDir = await mkdtemp(join(tmpdir(), "sdk-command-"));
 	const target = join(dataDir, "release");
@@ -55,7 +80,11 @@ async function fixture() {
 			await writeFile(target, plan.operationId);
 			fact = {
 				...fact,
-				condition: fail ? "health-failed" : "healthy",
+				condition: fail
+					? "health-failed"
+					: plan.request.action === "pause"
+						? "stopped"
+						: "healthy",
 				evidenceRef: "probe-2",
 				observedAtMs: time,
 			};
@@ -81,6 +110,8 @@ async function fixture() {
 			"renew-certificate": driver,
 			"expand-volume": driver,
 			"refresh-binding": driver,
+			pause: driver,
+			resume: driver,
 		},
 	};
 	const owner = resourceCommands(host);
@@ -302,6 +333,55 @@ it("checks support, maximum cost and provenance at execution for every release a
 	}
 });
 
+it("pauses a revision once, reports it stopped and resumes only from that state", async () => {
+	const f = await fixture();
+	const change = async (action: "pause" | "resume") => {
+		const p = await f.owner({
+			intent: "propose",
+			request: { ...request, action },
+		});
+		if (!("approval" in p)) throw Error("missing proposal");
+		await f.owner({ intent: "approve", approval: p.approval });
+		const run = { intent: "execute", operationId: p.operationId };
+		const [first, replay] = [await f.owner(run), await f.owner(run)];
+		expect(replay).toEqual(first);
+		return first;
+	};
+	try {
+		f.setFact({ ...sample, condition: "healthy" });
+		expect(
+			await f.owner({
+				intent: "propose",
+				request: { ...request, action: "resume" },
+			}),
+		).toMatchObject({ reason: "stale" });
+		expect(await change("pause")).toMatchObject({
+			status: "recovered",
+			effect: expect.stringContaining("keep the stored data"),
+			rollback: "Resume the same revision with its stored data.",
+		});
+		expect(f.calls()).toBe(1);
+		expect(await f.owner({ intent: "diagnose" })).toMatchObject({
+			status: "diagnosed",
+			fact: { condition: "stopped" },
+			remedy: { action: "resume" },
+		});
+		for (const action of ["pause", "retry"])
+			expect(
+				await f.owner({ intent: "propose", request: { ...request, action } }),
+			).toMatchObject({ reason: "stale" });
+		f.setFact({ ...sample, condition: "stopped", evidenceRef: "probe-3" });
+		expect(await change("resume")).toMatchObject({ status: "recovered" });
+		expect(f.calls()).toBe(2);
+		f.fail();
+		f.setFact({ ...sample, condition: "healthy", evidenceRef: "probe-4" });
+		expect(await change("pause")).toMatchObject({ status: "failed" });
+		expect(f.calls()).toBe(3);
+	} finally {
+		await f.close();
+	}
+});
+
 it("does not inherit an approval across revocation and re-invitation", async () => {
 	const f = await fixture();
 	try {
@@ -494,3 +574,113 @@ it("records only literal verification success and replays every malformed verdic
 		}
 	}
 }, 60000);
+
+it.each<
+	[
+		string,
+		"none" | "approved" | "started",
+		string,
+		Forged["data"],
+		Forged["by"]?,
+	]
+>([
+	["an approval by someone else", "none", "Approved", "approval", worker],
+	["a second approval", "approved", "Approved", "approval"],
+	["a start before approval", "none", "Started", "reference"],
+	["a start by someone else", "approved", "Started", "reference", worker],
+	["a second start", "started", "Started", "reference"],
+	[
+		"a cancellation by someone else",
+		"approved",
+		"Cancelled",
+		"reference",
+		worker,
+	],
+	["a cancellation after the start", "started", "Cancelled", "reference"],
+	["an unknown step", "approved", "Skipped", "reference"],
+	["a check before the start", "approved", "Checked", "completion"],
+	["a check by someone else", "started", "Checked", "completion", worker],
+	["a check without approval", "none", "Checked", "completion"],
+	[
+		"a delegated actor",
+		"approved",
+		"Started",
+		"reference",
+		{ ...actor, delegatedBy: worker },
+	],
+])(
+	"denies everyone an operation whose history holds %s",
+	async (_case, reached, step, data, by = actor) => {
+		const f = await fixture();
+		try {
+			const proposal = await f.owner({ intent: "propose", request });
+			if (!("approval" in proposal)) throw Error("missing proposal");
+			const { approval, operationId } = proposal;
+			const payloads = {
+				approval: JSON.parse(JSON.stringify(approval)),
+				reference: { operationId },
+				completion: { operationId, verified: true, evidenceRef: "forged" },
+			} satisfies Record<Forged["data"], JsonObject>;
+			const stream = await accessStream(f.host);
+			let expectedSeq = 0;
+			const forge = async ({ event, data: kind, by: author }: Forged) => {
+				await f.host.store.append(
+					stream,
+					[{ type: `operation.${event}`, data: payloads[kind] }],
+					{
+						expectedSeq: expectedSeq++,
+						tenant: scope.tenant,
+						project: scope.project,
+						actor: author ?? actor,
+					},
+				);
+			};
+			if (reached !== "none")
+				await forge({ event: "Approved", data: "approval" });
+			if (reached === "started")
+				await forge({ event: "Started", data: "reference" });
+			const inspect = { intent: "inspect", operationId };
+			if (reached !== "none")
+				expect(await f.owner(inspect)).toMatchObject({ status: reached });
+			await forge({ event: step, data, by });
+			for (const intent of ["inspect", "execute", "cancel"])
+				expect(await f.owner({ intent, operationId })).toEqual({
+					status: "denied",
+					reason: "resource_access",
+				});
+			expect(f.calls()).toBe(0);
+		} finally {
+			await f.close();
+		}
+	},
+);
+
+it("does not dispatch when the start cannot be recorded", async () => {
+	const f = await fixture();
+	try {
+		const proposal = await f.owner({ intent: "propose", request });
+		if (!("approval" in proposal)) throw Error("missing proposal");
+		await f.owner({ intent: "approve", approval: proposal.approval });
+		const { store } = f.host;
+		const offline = resourceCommands({
+			...f.host,
+			store: {
+				read: store.read.bind(store),
+				snapshot: store.snapshot.bind(store),
+				subscribe: store.subscribe.bind(store),
+				append: async () => {
+					throw new Error("the disk is full");
+				},
+			},
+		});
+		const run = { intent: "execute", operationId: proposal.operationId };
+		expect(await offline(run)).toEqual({
+			status: "unavailable",
+			reason: "refresh_before_retry",
+		});
+		expect(f.calls()).toBe(0);
+		expect(await f.owner(run)).toMatchObject({ status: "recovered" });
+	} finally {
+		await f.close();
+	}
+});

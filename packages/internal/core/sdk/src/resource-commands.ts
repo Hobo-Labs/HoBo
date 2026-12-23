@@ -84,6 +84,17 @@ const remedies = {
 		next: "Refresh the existing binding through the owner store and probe access.",
 		rollback: "Restore the previous binding before retiring the old reference.",
 	},
+	stopped: {
+		action: "resume",
+		next: "Resume the stopped revision with its stored data and probe it before use.",
+		rollback: "Pause the revision again. Stored data stays in place.",
+	},
+} as const;
+
+const pause = {
+	effect:
+		"Stop the running services and keep the stored data. Storage and host charges can continue.",
+	rollback: "Resume the same revision with its stored data.",
 } as const;
 
 function advice(condition: ObservedCondition) {
@@ -107,6 +118,8 @@ const permissions = {
 	"renew-certificate": "configure",
 	"expand-volume": "configure",
 	"refresh-binding": "configure",
+	pause: "deploy",
+	resume: "deploy",
 } satisfies Record<OperationAction, Permission>;
 
 function allowed(request: OperationRequest, fact: DeploymentFact) {
@@ -114,7 +127,8 @@ function allowed(request: OperationRequest, fact: DeploymentFact) {
 		case "retry":
 		case "renew-certificate":
 		case "expand-volume":
-		case "refresh-binding": {
+		case "refresh-binding":
+		case "resume": {
 			const remedy = advice(fact.condition);
 			return (
 				"action" in remedy &&
@@ -122,6 +136,8 @@ function allowed(request: OperationRequest, fact: DeploymentFact) {
 				request.target === fact.revision
 			);
 		}
+		case "pause":
+			return fact.condition !== "stopped" && request.target === fact.revision;
 		case "promote":
 			return request.target !== fact.revision;
 		case "restore":
@@ -159,23 +175,26 @@ function hashes(
 	};
 }
 
-function view(approval: OperationApproval) {
-	const { request, before } = approval.plan;
+function consequences({ request, before }: OperationPlan) {
+	if (request.action === "pause") return pause;
 	const remedy = advice(before.condition);
+	if ("action" in remedy && remedy.action === request.action)
+		return { effect: remedy.next, rollback: remedy.rollback };
+	return {
+		effect: `${request.action} ${request.target}`,
+		rollback:
+			request.action === "cleanup"
+				? "Destructive. Recover only from a separately verified backup."
+				: `Restore ${before.rollbackRef}`,
+	};
+}
+
+function view(approval: OperationApproval) {
 	return {
 		approval,
 		operationId: approval.plan.operationId,
 		approvalDigest: approval.approvalDigest,
-		effect:
-			"action" in remedy && remedy.action === request.action
-				? remedy.next
-				: `${request.action} ${request.target}`,
-		rollback:
-			request.action === "cleanup"
-				? "Destructive. Recover only from a separately verified backup."
-				: "action" in remedy && remedy.action === request.action
-					? remedy.rollback
-					: `Restore ${before.rollbackRef}`,
+		...consequences(approval.plan),
 		ownerApprovalRequired: true,
 	};
 }
@@ -505,7 +524,8 @@ export function resourceCommands(host: ResourceCommandHost) {
 				dispatchedAtMs !== undefined &&
 				dispatchWindow(dispatchedAtMs, after.observedAtMs, clock()) &&
 				after.evidenceRef !== fact.evidenceRef &&
-				after.condition === "healthy" &&
+				after.condition ===
+					(request.action === "pause" ? "stopped" : "healthy") &&
 				(await effect.verify(structuredClone(plan), after)) === true;
 		} catch {
 			verified = false;

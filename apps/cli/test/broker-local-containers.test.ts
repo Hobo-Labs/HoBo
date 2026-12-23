@@ -1,7 +1,8 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bindle } from "@hobo/bindles";
+import { parseArgv } from "@hobo/commands";
 import { LOCAL_HOST_PROVIDER_ID } from "@hobo-labs/engine/matching/broker";
 import { afterEach, expect, it, vi } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
@@ -9,6 +10,7 @@ import {
 	resolveBindlePlacement,
 	resolveEmbeddedBindlePlacement,
 } from "../src/broker-runtime.js";
+import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { embeddedExecutionYard } from "../src/embedded-execution-yard.js";
 import * as containers from "../src/local-containers.js";
 
@@ -167,4 +169,65 @@ it("captures the source binding before awaiting the owner policy", async () => {
 	expect(result.outcome).toBe("resolved");
 	expect(result.workloadDigest).toBe(workloadDigest);
 	expect(result.resolution.receipt?.placements).toHaveLength(2);
+});
+
+it("stops before credentials or containers exist when the host is not ready", async () => {
+	const { projectDir, hoboHome } = await fixture();
+	await mkdir(join(projectDir, "src"), { recursive: true });
+	await writeFile(
+		join(projectDir, "src/bindle.mjs"),
+		`export default ${JSON.stringify({
+			name: "private-app",
+			resources: definition.resources,
+			edges: definition.edges,
+			requirements: definition.requirements,
+		})};`,
+	);
+	vi.spyOn(containers, "approvedLocalContainers").mockResolvedValue(approval);
+	const blocked = {
+		plan: {
+			projectName: "hobo-sample",
+			resources: [],
+			blockers: [
+				{ id: "port-in-use" as const, instruction: "Free port 8080." },
+				{ id: "insufficient-disk" as const, instruction: "Free 10 MiB more." },
+			],
+		},
+		inventory: {
+			platform: "linux/amd64",
+			engineVersion: "29.0.0",
+			freeDiskMib: 1,
+			port: { number: 8080, available: false },
+			firewall: { state: "enabled" as const, backend: "iptables" },
+			outboundNetworks: [],
+		},
+	};
+	vi.spyOn(containers, "inspectLocalDestination").mockResolvedValue(blocked);
+	const secrets = vi.spyOn(containers, "resolveLocalContainerSecrets");
+	const start = vi.fn();
+	const parsed = parseArgv(["up", "--home", hoboHome], { cwd: projectDir });
+	const result = await createBrokerAwareUpCommand({
+		env: {},
+		persistentLocal: true,
+		startLocalDeployment: start,
+	}).run({
+		context: {
+			cwd: projectDir,
+			projectDir,
+			identity: null,
+			clients: { readApi: "local", runtime: "local" },
+		},
+		flags: { ...parsed.flags },
+		args: parsed.args,
+		verb: "up",
+		emitProgress: () => {},
+	});
+	expect(result).toMatchObject({
+		ok: false,
+		code: "HOBO_LOCAL_DESTINATION_BLOCKED",
+		remediation: ["Free port 8080."],
+		data: { destination: blocked },
+	});
+	expect(secrets).not.toHaveBeenCalled();
+	expect(start).not.toHaveBeenCalled();
 });

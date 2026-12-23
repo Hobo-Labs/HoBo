@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { uniqueEntries } from "../lib/input-schemas.mts";
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
-import { type Lockfile, parseLockfile } from "../lib/pnpm-lockfile.mts";
 import { diffRootFileReader, type ReadRootFile } from "./affected-lanes.mts";
 import {
 	changedFiles,
@@ -20,6 +19,7 @@ import {
 	readRepo,
 } from "./dependent-tests.mts";
 import type { Workspace } from "./job-scope.mts";
+import { changedImporters } from "./locked-dependencies.mts";
 
 const PLANNED_ROOT_FILES: ReadonlySet<string> = new Set([
 	"package.json",
@@ -85,49 +85,6 @@ export function providerSuite(source: string, repo: Repo): ProviderSuite {
 		!isManualVerificationTest(path) &&
 		[...workspaces].some((dir) => path.startsWith(`${dir}/`));
 	return { entries: entries.filter((path) => !planned(path)), workspaces };
-}
-
-function resolvedDependencies(lock: Lockfile, dir: string): string | undefined {
-	const importer = lock.importers.get(dir);
-	if (!importer) return undefined;
-	const seen = new Set<string>();
-	const queue = [...importer.deps];
-	for (let dep = queue.pop(); dep; dep = queue.pop()) {
-		const [name, version] = dep;
-		if (version.startsWith("link:")) continue;
-		const direct = `${name}@${version}`;
-		const key = lock.snapshots.has(direct) ? direct : version;
-		if (seen.has(key)) continue;
-		seen.add(key);
-		const snapshot = lock.snapshots.get(key);
-		if (!snapshot) throw new Error(`Missing lockfile snapshot ${key}`);
-		queue.push(...snapshot.deps);
-	}
-	return JSON.stringify([
-		importer.block,
-		[...seen]
-			.sort()
-			.map((key) => [
-				key,
-				lock.snapshots.get(key)?.block,
-				lock.packages.get(key.replace(/\(.*$/u, "")),
-			]),
-	]);
-}
-
-export function changedImporters(before: string, after: string): Set<string> {
-	const base = parseLockfile(before);
-	const head = parseLockfile(after);
-	if (!base.importers.size || !head.importers.size)
-		throw new Error("The lockfile lists no importers");
-	const dirs = new Set([...base.importers.keys(), ...head.importers.keys()]);
-	if (base.settings !== head.settings) return dirs;
-	return new Set(
-		[...dirs].filter(
-			(dir) =>
-				resolvedDependencies(base, dir) !== resolvedDependencies(head, dir),
-		),
-	);
 }
 
 export function providerScope(

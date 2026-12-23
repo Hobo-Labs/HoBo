@@ -15,6 +15,7 @@ import type {
 	CampPlacementLayout,
 	PlacementLabelEntry,
 } from "../_generated/cue/broker/types.js";
+import { offerConsentFromWire } from "../offer-consent.js";
 import { isValidYardObjective } from "./matching.js";
 import { parseRequestedYardLayout } from "./residency.js";
 import {
@@ -261,6 +262,9 @@ export function deploymentRequestFromWire(
 				}),
 			),
 		),
+		...(wire.consent === undefined
+			? undefined
+			: { consent: offerConsentFromWire(wire.consent) }),
 	});
 }
 

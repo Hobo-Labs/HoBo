@@ -9,16 +9,27 @@ import {
 	type StepOptions,
 	type TokenBroker,
 } from "./ctx.js";
-import { WorkflowExecutionAborted, WorkflowFailure } from "./errors.js";
+import {
+	type InterruptedStep,
+	WorkflowExecutionAborted,
+	WorkflowFailure,
+	WorkflowInDoubt,
+	WorkflowRunClaimed,
+} from "./errors.js";
 import {
 	cloneAsJson,
 	isJsonString,
 	type JsonBag,
 	type JsonValue,
 } from "./json.js";
+import {
+	type ResolveActorPlacementInput,
+	resolveActorPlacement,
+} from "./placement.js";
 import type { ActorHost, RuntimeClock } from "./ports.js";
 import {
 	type ReplayCommand,
+	type ReplayCommandTree,
 	type ReplayEmitCommand,
 	type ReplaySleepCommand,
 	type ReplayStepCommand,
@@ -48,7 +59,10 @@ import {
 import {
 	captureWorkflowInput,
 	captureWorkflowResult,
+	type ExecutionClaim,
+	isNonEmptyPrimitiveString,
 	parseRunCompletedFact,
+	parseRunExecutionClaimedFact,
 	parseRunFailedFact,
 	parseRunStartedFact,
 	readJournaledWorkflowResult,
@@ -140,9 +154,26 @@ export interface WorkflowEngineOptions {
 	seed?: WorkflowSeed;
 	clock?: RuntimeClock;
 	wait?: (delayMs: number) => Promise<void>;
-	actorHost?: ActorHost;
+	actors?: ResolveActorPlacementInput;
+	leaseMs?: number;
 	tokenBroker?: TokenBroker;
 }
+
+export type WorkflowRunState =
+	| { readonly state: "completed" | "failed" | "stopped" }
+	| { readonly state: "claimed"; readonly leaseUntilMs: number }
+	| { readonly state: "sleeping"; readonly wakeAtMs: number }
+	| { readonly state: "in-doubt"; readonly steps: readonly InterruptedStep[] };
+
+export type WorkflowRunInspection = WorkflowRunState & {
+	readonly workflowName: string;
+	readonly args: JsonValue;
+};
+
+export type InterruptedStepOutcome =
+	| { readonly kind: "completed"; readonly result?: JsonValue }
+	| { readonly kind: "failed"; readonly message: string }
+	| { readonly kind: "not-applied" };
 
 export interface WorkflowEngine {
 	readonly store: EventStoreWriter;
@@ -156,6 +187,12 @@ export interface WorkflowEngine {
 		runId: WorkflowRunId,
 		args: A,
 	): Promise<WorkflowRunHandle<R>>;
+	inspect(runId: WorkflowRunId): Promise<WorkflowRunInspection>;
+	settle(
+		runId: WorkflowRunId,
+		stepIndex: number,
+		outcome: InterruptedStepOutcome,
+	): Promise<void>;
 	journal(runId: WorkflowRunId): Promise<{ type: string; data: JsonValue }[]>;
 	toReplayDefinition<A, R>(
 		def: WorkflowDefinition<A, R>,
@@ -175,8 +212,17 @@ type TreeCommandSelection<C extends ReplayCommand> = {
 type WorkflowExecutionLease = {
 	pending: number;
 	finished: boolean;
+	executionId: string | undefined;
 	releaseIfDrained(): void;
 };
+
+const ABANDONED_CLAIMS = new WeakMap<EventStoreWriter, Set<string>>();
+
+function abandonClaim(store: EventStoreWriter, executionId: string): void {
+	const abandoned = ABANDONED_CLAIMS.get(store) ?? new Set();
+	abandoned.add(executionId);
+	ABANDONED_CLAIMS.set(store, abandoned);
+}
 
 const ACTIVE_WORKFLOW_RUNS = new WeakMap<
 	EventStoreWriter,
@@ -198,9 +244,12 @@ function claimWorkflowExecution(
 	const lease: WorkflowExecutionLease = {
 		pending: 0,
 		finished: false,
+		executionId: undefined,
 		releaseIfDrained() {
 			if (!lease.finished || lease.pending !== 0) return;
 			if (runs.get(runId) !== lease) return;
+			if (lease.executionId !== undefined)
+				abandonClaim(store, lease.executionId);
 			runs.delete(runId);
 			if (runs.size === 0 && ACTIVE_WORKFLOW_RUNS.get(store) === runs)
 				ACTIVE_WORKFLOW_RUNS.delete(store);
@@ -211,7 +260,17 @@ function claimWorkflowExecution(
 }
 
 const MAX_COMMAND_INDEX = 1_000_000;
+const DEFAULT_LEASE_MS = 300_000;
 const DEFAULT_WORKFLOW_SEED = workflowSeed("hobo-runtime-authoring-seed");
+
+function placeWorkflowActors(actors: ResolveActorPlacementInput): ActorHost {
+	const { inbox } = actors.actorRequirements;
+	if (inbox !== "none")
+		throw new Error(
+			`workflow signals append directly to actor state and cannot provide inbox '${inbox}'`,
+		);
+	return resolveActorPlacement(actors).host;
+}
 
 export function createWorkflowEngine(
 	options: WorkflowEngineOptions = {},
@@ -219,7 +278,10 @@ export function createWorkflowEngine(
 	const store = options.store ?? createInMemoryEventStore();
 	const seed = options.seed ?? DEFAULT_WORKFLOW_SEED;
 	const tokenBroker = options.tokenBroker ?? DEFAULT_TOKEN_BROKER;
-	const actorHost = options.actorHost;
+	const actorHost = options.actors && placeWorkflowActors(options.actors);
+	const leaseMs = options.leaseMs ?? DEFAULT_LEASE_MS;
+	if (!Number.isSafeInteger(leaseMs) || leaseMs < 3 || leaseMs > 2_147_483_647)
+		throw new TypeError("workflow lease must be 3 to 2147483647 milliseconds");
 	const wait =
 		options.wait ??
 		((delayMs: number) =>
@@ -244,34 +306,75 @@ export function createWorkflowEngine(
 		return { scheduledAtMs, deadlineMs };
 	}
 
-	async function execute<A, R>(
-		def: WorkflowDefinition<A, R>,
-		runId: WorkflowRunId,
-		args: A,
-		lease: WorkflowExecutionLease,
-	): Promise<WorkflowRunHandle<R>> {
+	function newClaim(executionId: string = randomUUID()): ExecutionClaim {
+		return { executionId, leaseUntilMs: makeDeadline(leaseMs).deadlineMs };
+	}
+
+	async function readRun(runId: WorkflowRunId) {
 		const streamId = `run/${runId}`;
 		const journal = captureJournalStream(
 			await store.readStream(streamId),
 			streamId,
 		);
 		validateJournalHistory(journal, runId);
-		let seq = journal.at(-1)?.seq ?? 0;
-		if (!Number.isSafeInteger(seq) || seq < 0) {
-			throw new Error("invalid workflow journal sequence");
-		}
 		const started = journal[0];
 		if (started?.type !== "run.Started") {
 			throw new Error(`missing run.Started for ${runId}`);
 		}
-		const startedFact = parseRunStartedFact(snapshotJournalData(started.data));
-		if (!isDeepStrictEqual(startedFact.args, cloneAsJson(args))) {
+		return {
+			streamId,
+			journal,
+			started: parseRunStartedFact(snapshotJournalData(started.data)),
+			tree: readReplayCommandTree(journal, runId),
+		};
+	}
+
+	function interruptedState(tree: ReplayCommandTree): WorkflowRunState {
+		const { claim } = tree;
+		const current = nowMs();
+		if (
+			claim &&
+			claim.leaseUntilMs > current &&
+			!ABANDONED_CLAIMS.get(store)?.has(claim.executionId)
+		)
+			return { state: "claimed", leaseUntilMs: claim.leaseUntilMs };
+		const steps = [...tree.steps.values()]
+			.filter((step) => step.active && step.inDoubt)
+			.map(({ index, name }) => ({ index, name }));
+		if (steps.length > 0) return { state: "in-doubt", steps };
+		const deadlines = [...tree.sleeps.values()]
+			.filter((sleep) => !sleep.completed)
+			.map((sleep) => sleep.deadlineMs);
+		const wakeAtMs = Math.min(...deadlines) + (claim ? leaseMs : 0);
+		if (deadlines.length > 0 && wakeAtMs > current)
+			return { state: "sleeping", wakeAtMs };
+		return { state: "stopped" };
+	}
+
+	function assertResumable(tree: ReplayCommandTree, runId: string): void {
+		const run = interruptedState(tree);
+		if (run.state === "claimed")
+			throw new WorkflowRunClaimed(runId, run.leaseUntilMs);
+		if (run.state === "in-doubt") throw new WorkflowInDoubt(runId, run.steps);
+	}
+
+	async function execute<A, R>(
+		def: WorkflowDefinition<A, R>,
+		runId: WorkflowRunId,
+		args: A,
+		lease: WorkflowExecutionLease,
+	): Promise<WorkflowRunHandle<R>> {
+		const { streamId, journal, started, tree } = await readRun(runId);
+		let seq = journal.at(-1)?.seq ?? 0;
+		if (!Number.isSafeInteger(seq) || seq < 0) {
+			throw new Error("invalid workflow journal sequence");
+		}
+		if (!isDeepStrictEqual(started.args, cloneAsJson(args))) {
 			throw new Error(`workflow input differs from run.Started for ${runId}`);
 		}
-		if (startedFact.workflowName !== def.name) {
+		if (started.workflowName !== def.name) {
 			throw new Error(`workflow name differs from run.Started for ${runId}`);
 		}
-		const tree = readReplayCommandTree(journal, runId);
 		const terminal = journal.at(-1);
 		if (
 			terminal &&
@@ -298,8 +401,11 @@ export function createWorkflowEngine(
 				error: failure,
 			};
 		}
-		const runSeed = startedFact.seed;
+		const runSeed = started.seed;
+		if (lease.executionId === undefined) assertResumable(tree, runId);
 
+		let claim =
+			lease.executionId !== undefined && tree.claim ? tree.claim : newClaim();
 		let appendTail: Promise<void> = Promise.resolve();
 		let appendFailed = false;
 		type JournalAppendFailure = unknown;
@@ -317,6 +423,80 @@ export function createWorkflowEngine(
 		function assertHealthy(): void {
 			if (appendFailed) throw appendFailure;
 		}
+		async function appendNext(
+			type: string,
+			payload: JsonValue,
+			extraMeta?: JsonBag,
+		): Promise<number> {
+			if (seq >= Number.MAX_SAFE_INTEGER) {
+				throw new Error("workflow journal sequence exhausted");
+			}
+			const nextSeq = seq + 1;
+			const envelope = nextEnvelope(streamId, nextSeq, type, payload, {
+				meta: {
+					idempotencyKey: `${runId}:${type}:${nextSeq}`,
+					...extraMeta,
+				},
+			});
+			await recordEffect(store, envelope, seq);
+			seq = nextSeq;
+			journal.push(envelope);
+			return seq;
+		}
+		async function claimRun(): Promise<number> {
+			const next = newClaim(claim.executionId);
+			await appendNext("run.ExecutionClaimed", cloneAsJson(next));
+			claim = next;
+			lease.executionId = next.executionId;
+			return seq;
+		}
+		let renewalUncertain = false;
+		async function confirmRenewal(): Promise<void> {
+			const events = await store.readStream(streamId);
+			const last = events.at(-1);
+			if (last?.seq === seq + 1 && last.type === "run.ExecutionClaimed") {
+				const recorded = parseRunExecutionClaimedFact(
+					snapshotJournalData(last.data),
+				);
+				if (recorded.executionId === lease.executionId) {
+					journal.push(last);
+					seq = last.seq;
+					claim = recorded;
+				}
+			}
+			if (last?.seq !== seq)
+				throw new Error(`workflow ${runId} was taken over by another host`);
+			renewalUncertain = false;
+		}
+		function renewWhileRunning(): void {
+			appendTail = appendTail.then(async () => {
+				if (appendFailed) return;
+				try {
+					if (renewalUncertain) await confirmRenewal();
+					await claimRun();
+				} catch {
+					renewalUncertain = true;
+				}
+			});
+		}
+		function enqueue(write: () => Promise<number>): Promise<number> {
+			const pending = appendTail.then(async () => {
+				if (appendFailed) throw appendFailure;
+				try {
+					if (renewalUncertain) await confirmRenewal();
+					return await write();
+				} catch (error) {
+					appendFailed = true;
+					appendFailure = error;
+					throw error;
+				}
+			});
+			appendTail = pending.then(
+				() => undefined,
+				() => undefined,
+			);
+			return pending;
+		}
 		function appendEvent<T>(
 			type: string,
 			data: T,
@@ -330,36 +510,55 @@ export function createWorkflowEngine(
 			} catch (error) {
 				snapshot = { ok: false, error };
 			}
-			const pending = appendTail.then(async () => {
-				if (appendFailed) throw appendFailure;
-				try {
-					if (seq >= Number.MAX_SAFE_INTEGER) {
-						throw new Error("workflow journal sequence exhausted");
-					}
-					if (!snapshot.ok) throw snapshot.error;
-					const payload = snapshot.value;
-					const nextSeq = seq + 1;
-					const envelope = nextEnvelope(streamId, nextSeq, type, payload, {
-						meta: {
-							idempotencyKey: `${runId}:${type}:${nextSeq}`,
-							...extraMeta,
-						},
-					});
-					await recordEffect(store, envelope, seq);
-					seq = nextSeq;
-					journal.push(envelope);
-					return seq;
-				} catch (error) {
-					appendFailed = true;
-					appendFailure = error;
-					throw error;
-				}
+			const endsRun = type === "run.Completed" || type === "run.Failed";
+			return enqueue(async () => {
+				if (lease.executionId === undefined || (!endsRun && isClaimDue()))
+					await claimRun();
+				if (!snapshot.ok) throw snapshot.error;
+				return appendNext(type, snapshot.value, extraMeta);
 			});
-			appendTail = pending.then(
-				() => undefined,
-				() => undefined,
+		}
+		function isClaimDue(): boolean {
+			return (
+				lease.executionId === undefined ||
+				claim.leaseUntilMs - nowMs() < leaseMs / 2
 			);
-			return pending;
+		}
+		async function keepClaim(): Promise<void> {
+			if (!isClaimDue()) return;
+			await enqueue(async () => (isClaimDue() ? claimRun() : seq));
+		}
+		async function releaseClaim(): Promise<void> {
+			if (lease.executionId === undefined || lease.pending !== 0) return;
+			try {
+				const { journal: current, tree: latest } = await readRun(runId);
+				if (latest.claim?.executionId !== lease.executionId) return;
+				await recordEffect(
+					store,
+					nextEnvelope(streamId, current.length + 1, "run.ExecutionReleased", {
+						executionId: lease.executionId,
+					}),
+					current.length,
+				);
+				lease.executionId = undefined;
+			} catch {
+				return;
+			}
+		}
+		let runningSteps = 0;
+		let heartbeat: ReturnType<typeof setInterval> | undefined;
+		async function whileClaimed<T>(run: () => Promise<T>): Promise<T> {
+			runningSteps += 1;
+			heartbeat ??= setInterval(renewWhileRunning, Math.floor(leaseMs / 3));
+			try {
+				return await run();
+			} finally {
+				runningSteps -= 1;
+				if (runningSteps === 0) {
+					clearInterval(heartbeat);
+					heartbeat = undefined;
+				}
+			}
 		}
 
 		let stepIndex = tree.steps.size;
@@ -410,12 +609,19 @@ export function createWorkflowEngine(
 		function nextTreeStep(
 			scope: CommandScope,
 			name: string,
+			idempotencyKey: string | undefined,
 		): TreeCommandSelection<ReplayStepCommand> {
 			const previous = scope.commands[scope.cursor];
 			if (previous) {
 				if (previous.kind !== "step" || previous.name !== name) {
 					diverged(scope, "step name differs from journal");
 				}
+				if (
+					!previous.terminal &&
+					previous.idempotencyKey !== undefined &&
+					previous.idempotencyKey !== idempotencyKey
+				)
+					diverged(scope, "step idempotency key differs from journal");
 				scope.cursor += 1;
 				return { command: previous, recorded: true };
 			}
@@ -425,6 +631,8 @@ export function createWorkflowEngine(
 				name,
 				parent: scope.index,
 				active: true,
+				idempotencyKey,
+				inDoubt: false,
 				terminal: undefined,
 				children: [],
 			};
@@ -562,9 +770,21 @@ export function createWorkflowEngine(
 				fn: () => Promise<T> | T,
 				opts?: StepOptions,
 			): Promise<T> {
+				const idempotencyKey = opts?.idempotencyKey;
+				if (
+					idempotencyKey !== undefined &&
+					!isNonEmptyPrimitiveString(idempotencyKey)
+				)
+					throw new TypeError(
+						"step idempotency key must be a non-empty string",
+					);
 				return command(async (scope) => {
 					const parentStepIndex = scope.index;
-					const { command: treeStep, recorded } = nextTreeStep(scope, name);
+					const { command: treeStep, recorded } = nextTreeStep(
+						scope,
+						name,
+						idempotencyKey,
+					);
 					const index = treeStep.index;
 					if (treeStep.terminal?.kind === "completed") {
 						const result = treeStep.terminal.result;
@@ -579,29 +799,36 @@ export function createWorkflowEngine(
 						});
 					}
 					if (!recorded) {
-						await appendEvent("run.StepScheduled", {
-							name,
-							index,
-							parentStepIndex,
-						});
+						const data: JsonBag = { name, index, parentStepIndex };
+						if (idempotencyKey !== undefined)
+							data.idempotencyKey = idempotencyKey;
+						await appendEvent("run.StepScheduled", data);
 					}
 					requireOpen(scope);
 					let attemptScope: CommandScope | undefined;
 					try {
-						const value = await runWithRetries(
-							name,
-							() => {
-								attemptScope = {
-									index,
-									parent: scope,
-									active: true,
-									pending: 0,
-									commands: treeStep.children,
-									cursor: 0,
-								};
-								return runInScope(attemptScope, fn);
-							},
-							opts ?? {},
+						const value = await whileClaimed(() =>
+							runWithRetries(
+								name,
+								async () => {
+									await keepClaim().catch(() => undefined);
+									if (appendFailed)
+										throw new WorkflowExecutionAborted(
+											"workflow journal append failed",
+										);
+									requireOpen(scope);
+									attemptScope = {
+										index,
+										parent: scope,
+										active: true,
+										pending: 0,
+										commands: treeStep.children,
+										cursor: 0,
+									};
+									return runInScope(attemptScope, fn);
+								},
+								opts ?? {},
+							),
 						);
 						requireOpen(scope);
 						const result = captureWorkflowResult(value, name);
@@ -750,16 +977,20 @@ export function createWorkflowEngine(
 						},
 					}
 				: undefined),
-			async tool(name, input) {
-				return effects.step(`tool:${name}`, () => {
-					const impl = def.tools[name];
-					if (!impl) {
-						throw new WorkflowFailure(`tool ${name} is not registered`, {
-							step: `tool:${name}`,
-						});
-					}
-					return impl(cloneAsJson(input));
-				});
+			async tool(name, input, toolOptions) {
+				return effects.step(
+					`tool:${name}`,
+					() => {
+						const impl = def.tools[name];
+						if (!impl) {
+							throw new WorkflowFailure(`tool ${name} is not registered`, {
+								step: `tool:${name}`,
+							});
+						}
+						return impl(cloneAsJson(input));
+					},
+					toolOptions,
+				);
 			},
 		};
 
@@ -778,9 +1009,13 @@ export function createWorkflowEngine(
 			assertHealthy();
 			const result = captureWorkflowResult(value);
 			await appendEvent("run.Completed", { result });
+			lease.executionId = undefined;
 			return { runId, status: "completed", result, error: undefined };
 		} catch (error) {
-			if (appendFailed) throw appendFailure;
+			if (appendFailed) {
+				await releaseClaim();
+				throw appendFailure;
+			}
 			if (error instanceof WorkflowFailure) {
 				assertScopeConsumed(rootScope);
 				const failureData: JsonBag = {
@@ -795,6 +1030,7 @@ export function createWorkflowEngine(
 					failure.step = error.step;
 				}
 				await appendEvent("run.Failed", failureData);
+				lease.executionId = undefined;
 				return {
 					runId,
 					status: "failed",
@@ -802,6 +1038,7 @@ export function createWorkflowEngine(
 					error: failure,
 				};
 			}
+			await releaseClaim();
 			throw error;
 		}
 	}
@@ -815,6 +1052,8 @@ export function createWorkflowEngine(
 				const definition = captureWorkflowDefinition(def);
 				const input = captureWorkflowInput(args);
 				const streamId = `run/${runId}`;
+				const claim = newClaim();
+				lease.executionId = claim.executionId;
 				const started = nextEnvelope(
 					streamId,
 					1,
@@ -823,6 +1062,7 @@ export function createWorkflowEngine(
 						seed,
 						args: input,
 						workflowName: definition.name,
+						claim,
 					}),
 				);
 				await recordEffect(store, started, 0);
@@ -838,6 +1078,63 @@ export function createWorkflowEngine(
 				const definition = captureWorkflowDefinition(def);
 				const input = captureWorkflowInput(args);
 				return await execute(definition, runId, input, lease);
+			} finally {
+				lease.finished = true;
+				lease.releaseIfDrained();
+			}
+		},
+		async inspect(runId) {
+			const { journal, started, tree } = await readRun(runId);
+			const { workflowName, args } = started;
+			const last = journal.at(-1)?.type;
+			if (last === "run.Completed")
+				return { state: "completed", workflowName, args };
+			if (last === "run.Failed") return { state: "failed", workflowName, args };
+			if (ACTIVE_WORKFLOW_RUNS.get(store)?.has(runId))
+				return {
+					state: "claimed",
+					leaseUntilMs: tree.claim?.leaseUntilMs ?? newClaim().leaseUntilMs,
+					workflowName,
+					args,
+				};
+			return { ...interruptedState(tree), workflowName, args };
+		},
+		async settle(runId, stepIndex, outcome) {
+			const lease = claimWorkflowExecution(store, runId);
+			try {
+				const { streamId, journal, tree } = await readRun(runId);
+				const run = interruptedState(tree);
+				if (run.state === "claimed")
+					throw new WorkflowRunClaimed(runId, run.leaseUntilMs);
+				const step = tree.steps.get(stepIndex);
+				if (!step?.active || !step.inDoubt)
+					throw new Error(
+						`workflow step ${stepIndex} is not in doubt for ${runId}`,
+					);
+				const { index, name } = step;
+				let type = "run.StepRepeatAllowed";
+				let data: JsonBag = { index };
+				if (outcome.kind === "completed") {
+					type = "run.StepCompleted";
+					data = {
+						name,
+						index,
+						settled: true,
+					};
+					const result = captureWorkflowResult(outcome.result, name);
+					if (result !== undefined) data.result = result;
+				} else if (outcome.kind === "failed") {
+					type = "run.StepFailed";
+					data = { name, index, message: outcome.message, settled: true };
+				}
+				const settled = nextEnvelope(
+					streamId,
+					journal.length + 1,
+					type,
+					cloneAsJson(data),
+				);
+				readReplayCommandTree([...journal, settled], runId);
+				await recordEffect(store, settled, journal.length);
 			} finally {
 				lease.finished = true;
 				lease.releaseIfDrained();

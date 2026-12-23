@@ -56,3 +56,114 @@ node node_modules/vitest/vitest.mjs run scripts/test/hosting-anonymous-acceptanc
 
 Those tests use actual SQLite connections, reopen, competing claims, private
 file permissions, a real local HTTP allocation and secret-bearing lost replies.
+
+# Live checkout targets
+
+`checkout-live.mts` applies and removes the checkout example on AWS and
+Cloudflare. It creates provider resources only with `--live` and owner-store
+credentials. See the
+[try-site guide](../../examples/try-site/README.md#run-checkout-on-two-live-hosts)
+for prerequisites, evidence and cleanup.
+
+# Shift live checkout traffic
+
+`staging-cutover-demo.mts` moves traffic between the two deployed checkout
+targets at one stable URL. It changes a Cloudflare load balancer and sends
+requests to both hosts, so it needs the owner's approval first.
+
+Rehearse it on loopback. This creates nothing and takes about three minutes:
+
+```sh
+pnpm run build -- --filter @hobo/cli
+pnpm staging:cutover --probes-per-step=41
+```
+
+Add `--fail-canary` to fail the health check at 50% and confirm that traffic
+returns to the first host within 60 seconds. It works only on loopback.
+
+## What a run does
+
+| Step | Synthetic budget | Expected result |
+|---|---|---|
+| Baseline | $5 cap, AWS costs $8 with an $8 credit | AWS keeps the traffic |
+| Credit expires | $5 cap, AWS costs $8, the Worker costs $3 | Traffic moves to the Worker at 10%, 50% and 100% |
+| Cap drops | $2 cap | HoBo refuses each request and sends none |
+| Cleanup | none | The load balancer returns to 100% AWS |
+
+HoBo's admission inside the run enforces the refusal. The load balancer keeps
+its last route, so other clients of the URL still reach a host during that step.
+
+The shift starts only after ten requests in a row at the stable URL reach AWS.
+Each stage must also show the Worker answering at the stable URL. A pool whose
+health Cloudflare does not know yet gets up to two minutes to report. A failed health
+check or a failed request at the stable URL returns traffic to AWS. Cleanup
+passes only when ten requests in a row reach AWS again. Ctrl-C, `SIGTERM` and a closed
+terminal stop the ramp and still restore the route. If the process is killed or
+prints `THE ROUTE WAS NOT RESTORED`, set the load balancer back to the AWS pool
+by hand before you remove a target.
+
+## Inputs for a live run
+
+First deploy both targets with `checkout-live.mts apply` and keep its private
+state directory. The run refuses targets that expire before it
+could finish, about 62 minutes at 41 probes a step. Then prepare:
+
+- A Cloudflare zone with Load Balancing.
+- A load balancer used only for the checkout hostname. The run replaces its
+  whole configuration, so settings such as session affinity, TTL and custom
+  rules return to Cloudflare's defaults. The previous configuration is saved
+  first in a private `load-balancer-*.json` file, and is not put back, also
+  when the run fails.
+- One pool per target. Each needs a health monitor for `/checkout` and a Host
+  header override with the target's own hostname.
+- `owner://CLOUDFLARE_API_TOKEN` in the owner's store, with permission to edit
+  load balancers in that zone and read pools in that account.
+
+| Setting | Value |
+|---|---|
+| `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_ACCOUNT_ID` | The zone and account |
+| `HOBO_STAGING_LOAD_BALANCER_ID` | The load balancer |
+| `HOBO_STAGING_POOL_AWS`, `HOBO_STAGING_POOL_CLOUDFLARE` | The two pools |
+| `HOBO_STAGING_PROBE_URL` | `https://<checkout hostname>/checkout` |
+
+```sh
+pnpm staging:cutover --provider=cloudflare --live \
+  --checkout-state=/absolute/private/path/checkout --allowance-usd=11
+```
+
+The run reads both endpoints from `checkout-teardown.json` in the state
+directory. It refuses a state that is not live, has expired or records another
+checkout revision. `--allowance-usd` must cover the amount reserved there. It is
+an admission check and does not cap what the providers bill. Load Balancing has
+its own charge, which the run does not estimate.
+
+After the run, remove the targets with `checkout-live.mts cleanup`. The cutover
+does not delete the load balancer, the pools or the monitors.
+
+## Evidence
+
+Evidence goes to `.hobo/staging-cutover/`, or to `--evidence-dir`. The report
+records each decision, the policy approval, health observations, every request,
+and the versions, failures and latency at each stage. Refusals are counted apart
+from availability. Requests sent while a route change is being applied are
+listed as `transition`. Billed costs are `null` until the provider's invoice.
+
+`execution` is `live` only when the run used the real network, `emulated` for
+fake transports and `local-loopback` for the rehearsal. Endpoints, hostnames,
+Cloudflare identifiers and the token are replaced with `[private]`. The
+`checkpoint-*.json` and `load-balancer-*.json` files next to the report hold
+those values; keep them private.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Every check passed |
+| 1 | Invalid arguments or an unexpected error |
+| 2 | A gate refused the run before it changed the route |
+| 3 | A check failed |
+| 4 | At least one request failed |
+
+Test the hosted path offline:
+
+```sh
+pnpm exec vitest run scripts/test/staging-cutover-demo.test.ts
+```

@@ -56,6 +56,7 @@ const DATA_LIVE_BUILDS = [
 	"@hobo/data-mongodb",
 	"@hobo/trails",
 	"@hobo/economics-broker",
+	"@hobo/ci-core",
 ];
 
 const DATA_LIVE_TESTS = DATA_LIVE_BUILDS.filter(
@@ -234,6 +235,12 @@ export function providerInstallDirs(id: string): string[] {
 	return dirs;
 }
 
+const FULL_INSTALL_INPUTS: ReadonlySet<string> = new Set([
+	"package.json",
+	"pnpm-lock.yaml",
+	"pnpm-workspace.yaml",
+]);
+
 export function verificationInstallDirs(
 	plan: Pick<Plan, "planned">,
 	base: string,
@@ -249,7 +256,9 @@ export function verificationInstallDirs(
 		.split("\0")
 		.filter(Boolean);
 	if (
-		files.some((file) => file === "package.json" || file.startsWith("scripts/"))
+		files.some(
+			(file) => FULL_INSTALL_INPUTS.has(file) || file.startsWith("scripts/"),
+		)
 	)
 		return undefined;
 	const inventory = new Map(loadLanes().map((lane) => [lane.id, lane]));
@@ -315,6 +324,7 @@ export function verificationInstallDirs(
 			case "cloudflare-workerd":
 				addProvider(seeds, id);
 				break;
+			case "cli-postgres":
 			case "release-integration":
 				seeds.add("@hobo/cli");
 				break;
@@ -330,6 +340,13 @@ export function verificationInstallDirs(
 				}
 				break;
 			}
+			case "kv-live":
+				for (const name of ["@hobo/data-kv", "@hobo/data-upstash"]) {
+					const dir = workspaces.find((entry) => entry.name === name)?.dir;
+					if (!dir) return undefined;
+					testsByDir.add(dir);
+				}
+				break;
 			case "pr-affected": {
 				const affected = affectedInstallSeeds(
 					affectedLanes(files, undefined, undefined, readRoot),
@@ -365,17 +382,6 @@ export function verificationInstallDirs(
 						continue;
 					if (command !== "pnpm") return undefined;
 					if (args[0] === "run" && ROOT_CHECKS.has(args[1] ?? "")) continue;
-					if (
-						args[0] === "run" &&
-						(args[1] === "test:component" || args[1] === "test:dom")
-					) {
-						const category = args[1].slice("test:".length);
-						if (
-							!existsSync(`test/${category}`) &&
-							!existsSync(`tests/${category}`)
-						)
-							continue;
-					}
 					if (!installWorkspaces?.length) return undefined;
 					for (const name of installWorkspaces) {
 						if (!names.has(name)) return undefined;

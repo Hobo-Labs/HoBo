@@ -3,8 +3,6 @@ name: CI health
 # GitHub-hosted on purpose: it reads the fleet's record, so it must not wait
 # on the fleet. It checks out only the monitor, which loads no package.
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "17 */2 * * *"
   workflow_run:
@@ -25,8 +23,7 @@ permissions:
 
 concurrency:
   group: >-
-    ${{ github.event_name == 'push' && 'ci-health-probe' ||
-        github.event_name == 'workflow_run' && format('ci-health-run-{0}', github.run_id) ||
+    ${{ github.event_name == 'workflow_run' && format('ci-health-run-{0}', github.run_id) ||
         'ci-health' }}
   cancel-in-progress: false
 
@@ -53,10 +50,12 @@ jobs:
             .github/workflows/
             scripts/ci/lanes/*.json
             scripts/ci/ci-health.mts
+            scripts/ci/runner-routing.mts
             scripts/ci/manual-lanes.mts
             scripts/ci/signal-issues.mts
             scripts/ci/ci-lanes.mts
             scripts/ci/affected-lanes.mts
+            scripts/ci/locked-dependencies.mts
             scripts/ci/job-scope.mts
             scripts/lib/manual-verification-tests.mts
             scripts/lib/read-stdin.mts
@@ -119,6 +118,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/merge-flow-metrics.mts
             scripts/ci/ci-health.mts
+            scripts/ci/runner-routing.mts
             scripts/ci/signal-issues.mts
             scripts/ci/data-models/merge_flow.cue
             scripts/lib/input-schemas.mts
@@ -170,6 +170,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/main-red.mts
             scripts/ci/ci-health.mts
+            scripts/ci/runner-routing.mts
             scripts/lib/input-schemas.mts
             /package.json
             packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
@@ -205,6 +206,7 @@ jobs:
             scripts/ci/dependency-advisories.mts
             scripts/ci/signal-issues.mts
             scripts/ci/ci-health.mts
+            scripts/ci/runner-routing.mts
             scripts/ci/data-models/dependency_advisories.cue
             scripts/lib/input-schemas.mts
             scripts/lib/pnpm-lockfile.mts

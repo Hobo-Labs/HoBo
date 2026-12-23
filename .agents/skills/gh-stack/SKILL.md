@@ -41,11 +41,12 @@ parent. Keep the lower layers compatible with existing consumers. Use as many
 layers as the dependency chain requires. The number of unmerged PRs in a
 session is unrestricted.
 
-Trunk CI runs once per stack, on its ready top layer, and validates the whole
-stack against `main`; validate lower layers locally. Land it with `pnpm run stack:land -- --apply` (preview without
-`--apply`): it asks GitHub to merge the top ready layer with its stack, the
-same call `gh stack merge` makes, so the layers merge downward and the
-merge queue takes the `main`-based PR as one unit. Never retarget layers to `main` or land them one at a time.
+CI runs on every ready layer against its own base; validate each layer locally
+before marking it ready. Land the stack with `pnpm run stack:land -- --apply` (preview without
+`--apply`): it merges each ready layer into the one below with a merge commit,
+and the merge queue squashes the `main`-based PR into `main` as one unit. Never retarget layers to `main` or land them one at a time.
+
+Turn auto-merge on only after the HoBo CI Fabric run for the pushed commit exists ([how to check](../../../docs/ci/stack-landing.md#when-to-turn-auto-merge-on)); `stack:land` already requires a passing one.
 
 ## Non-interactive rules (never hang)
 

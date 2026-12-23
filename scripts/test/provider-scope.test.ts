@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { type Lane, loadLanes, providerAnswers } from "../ci/ci-lanes.mts";
 import { type Repo, readRepo } from "../ci/dependent-tests.mts";
+import { changedImporters } from "../ci/locked-dependencies.mts";
 import {
-	changedImporters,
 	providerScope,
 	providerSuite,
 	readProviderSuite,

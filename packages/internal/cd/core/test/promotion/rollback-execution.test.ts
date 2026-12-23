@@ -264,7 +264,7 @@ it("fences competing attempts using two SQLite connections", async () => {
 		const conflict = results.find((result) => !result.ok);
 		if (!conflict || conflict.ok)
 			throw new Error("expected competing rollback conflict");
-		expect(conflict.reasons[0]?.code).toBe(PROMOTION_REASON.journalConflict);
+		expect(conflict.reasons[0]?.code).toBe(PROMOTION_REASON.campHeld);
 	} finally {
 		release();
 		effect.mockRestore();
