@@ -50,7 +50,7 @@ it("promotes, reconciles and reads a real retained static application through a 
 			}),
 		);
 		await writeFile(join(home, "index.html"), "hello");
-		const result = await runCdDeploySubcommand(host, ["freight", "record"], {
+		const result = await runCdDeploySubcommand(host, ["build", "record"], {
 			file: "app.json",
 			format: "json",
 		});

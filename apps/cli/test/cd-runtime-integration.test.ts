@@ -129,7 +129,7 @@ describe.skipIf(!MERGED)(
 			expect(deployment.kind).toBe("cd");
 			expect(await deployment.cd.freight.list({})).toEqual([]);
 			for (const args of [
-				["freight", "list"],
+				["build", "list"],
 				["source", "list"],
 				["pipeline", "list"],
 				["window", "list"],
@@ -209,7 +209,7 @@ describe.skipIf(!MERGED)(
 			const out = await createCdDeliveryCommand({
 				env: {},
 				hoboHome: home,
-			}).run(runInput(["freight", "list"], { format: "json" }));
+			}).run(runInput(["build", "list"], { format: "json" }));
 			expect(out.ok, out.message).toBe(true);
 			expect(out.data?.simulated).toBe(false);
 			expect(existsSync(join(home, "cd", "journal.sqlite"))).toBe(true);
@@ -340,7 +340,7 @@ async function recordShop({ host, cd }: CdRuntime) {
 		}),
 	);
 	await writeFile(join(host.cwd, "index.html"), "shop release");
-	const recorded = await runCdDeploySubcommand(host, ["freight", "record"], {
+	const recorded = await runCdDeploySubcommand(host, ["build", "record"], {
 		file: "app.json",
 		format: "json",
 	});

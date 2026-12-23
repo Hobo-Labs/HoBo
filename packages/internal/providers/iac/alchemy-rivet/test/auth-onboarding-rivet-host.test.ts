@@ -23,7 +23,7 @@ import {
 	createAuthOnboardingRivetLayer,
 	createAuthSessionCoordinatorRegistry,
 } from "../src/host/identity.js";
-import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
+import { useLocalRivetTestEngine } from "./support/local-engine-hooks.js";
 
 const tempDirs: string[] = [];
 
@@ -80,9 +80,13 @@ describe("@hobo/iac-alchemy-rivet/host/identity Rivet AuthOnboarding hosting (In
 			});
 		expect(await hostedObjectNames(buildLayer)).toEqual(["AuthOnboarding"]);
 	});
+});
+
+describe("@hobo/iac-alchemy-rivet/host/identity on a local Rivet engine", () => {
+	const localEngine = useLocalRivetTestEngine();
 
 	it("coordinates cross-box sessions in RivetKit SQLite, broadcasts revocation, and expires scheduled sessions via setupTest", async (testCtx) => {
-		const engine = await startLocalRivetTestEngine();
+		const engine = localEngine();
 		const registry = createAuthSessionCoordinatorRegistry({
 			endpoint: engine.endpoint,
 			token: engine.token,
@@ -197,7 +201,6 @@ describe("@hobo/iac-alchemy-rivet/host/identity Rivet AuthOnboarding hosting (In
 			}
 		} finally {
 			await registry.shutdown();
-			await engine.stop();
 		}
 	}, 20_000);
 });
