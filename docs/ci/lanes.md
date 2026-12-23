@@ -191,7 +191,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     suite that no Docker lane runs, one that no lane opt-in gates, or a
     non-Docker lane that runs one. `pinned-images-docker` runs the pinned
     Postgres suite in `@hobo/ci-gh-actions`, which pulls the catalog digest
-    on the runner's own architecture, and the container conformance cases of
+    on the runner's own architecture, the runner-host realizer's read of a
+    real Docker engine, and the container conformance cases of
     `@hobo/packs-postgres-oci`.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
@@ -231,6 +232,16 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   and a split plan runs them only on a second runner. The check cannot see a
   pull request record that still lags when the job reads it.
 
+  Before any of that, the step requires a successful `PR impact gate` on the
+  pull request's exact current head. It takes the newest HoBo CI Fabric
+  `pull_request` run for that commit and reads the gate job from it with
+  `actions: read`. A gate that is missing, pending, failed, skipped or cancelled
+  fails the group at once, and the error says what to do. A missing or pending
+  gate, a failed read or an incomplete listing is read three times, three
+  seconds apart, before it fails. Without this, #7069 was queued one second
+  after a push, GitHub never started its run, and the entry held a group slot
+  for 54 minutes.
+
   After verifying the tree, the same step checks the [base drift rules](stack-landing.md#when-a-stack-has-fallen-behind)
   before any reuse decision. The first parent must equal the event base. A
   second parent must match the current PR head. Squash groups have only one
@@ -240,8 +251,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   changes. The PR side excludes inherited files identical in the head and
   base, then includes every actual change from the event base to the group.
   A verified group with the same tree as its base has no changes to compare.
-  For changed groups, an overlap, ambiguous history
-  or unexpected parents fail the step. The drift check reads local Git objects
+  For changed groups, ambiguous history
+  or unexpected parents fail the step, and an overlap selects the lanes a
+  refreshed pull request would run. The drift check reads local Git objects
   and grants no credit toward other checks.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
@@ -776,6 +788,10 @@ ancestor, which once skipped every split validation group and failed the gate.
 The merge-group lookup below reuses only runs of pull requests based on `main`,
 so a lower layer's evidence, tested against its parent layer, is never reused.
 
+When the base changed a package the pull request also changes, or either side
+changed a workspace-wide input, the group skips this lookup and runs every pull request lane on the merged tree
+([overlaps](stack-landing.md#overlaps-the-merge-group-validates)).
+
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint
 binds that commit, tree and base to the runtime. Linux self-hosted runners
@@ -841,11 +857,18 @@ no Turbo cache. It uploads the `StageGateRecord` whether the gate passes or fail
 that does not build fails the run and still leaves a record, unless the gate itself cannot build. It is not a
 pull request lane: `artifact-trust` runs the gate's four component checks there, and the affected checks cover the rest.
 
+[`native-supervisor.yml`](../../.github/workflows/native-supervisor.yml) installs, promotes, revokes and rolls back a
+managed application on a real systemd user service every day at 04:41 UTC and on dispatch. It asks for a GitHub-hosted
+machine, because the fleet's job containers have no systemd, and starts the runner's user manager itself. It fails when
+there is no manager. macOS and Windows have no lane.
+See [native service supervisors](../reference/live-provider-matrix.md#native-service-supervisors).
+
 `agent:check` selects `lint:oracles` for a change to an oracle law or to a source the laws cover.
 
 `standards:check` refuses a root check command that no lane runs unless `LOCAL_ONLY_COMMANDS` in
 `scripts/checks/unreached-commands.mts` says why it is local-only. It also refuses a test command, root or
-package, that selects no test (`scripts/checks/empty-test-commands.mts`).
+package, that selects no test (`scripts/checks/empty-test-commands.mts`), and a committed pact that no test
+replays (`scripts/checks/replayed-pacts.mts`).
 
 Other local verification commands include the following.
 
@@ -913,8 +936,9 @@ production packages of the base and the head, asks npm for advisories on each pa
 and fails when an added version has an advisory its package did not already have on the base. An unexpired
 entry in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_advisories.cue) allows one.
 
-- A new advisory cannot fail a pull request that does not add the affected version. The lane does not run in
-  merge groups, so it cannot fail the queue either. The scheduled
+- A new advisory cannot fail a pull request that does not add the affected version. The lane declares
+  `"verdict": "outside"`, so it runs in no merge group, not even one validated as a refreshed pull request, and
+  cannot fail the queue either. The scheduled
   [Dependency health job](health-monitor.md#dependencies) reports it.
 - An added version whose package already had the same advisory on the base passes, because a partial upgrade
   should not be refused. The scheduled job still reports that version.
@@ -924,6 +948,16 @@ entry in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_a
 - When npm does not answer after four tries, the lane fails.
 
 Run it with `node scripts/ci/dependency-advisories.mts --base=origin/main`.
+
+## CLI stores on PostgreSQL
+
+The `cli-postgres` lane runs on pull requests that change the CLI's CD store, its hosting budget authority or
+the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins and runs the CLI's two
+suites that need a server. Workspace shards skip them. The lane fails when a test is skipped. A merge group
+runs it only when it is validated as a refreshed pull request.
+
+It is separate from `data-live` because the CLI's imports would select that lane on 49 of the last 60 changes
+to `main` instead of 24 (measured on 2026-12-23).
 
 ## Live Valkey
 

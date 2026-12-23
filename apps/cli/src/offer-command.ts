@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { CommandModule, YardRuntime } from "@hobo/commands";
-import { loadBindleDefinition } from "@hobo/commands";
+import {
+	COST_BOOK_FILE,
+	loadBindleDefinition,
+	loadProjectManifest,
+	monthlyCostAfterCredit,
+	projectCosts,
+} from "@hobo/commands";
 import {
 	assertOfferIsSecretFree,
 	buildDeploymentOffer,
@@ -62,7 +68,19 @@ function localOfferSigner(home: string) {
 	};
 }
 
-export function formatGuestOfferReview(leases: readonly OfferGuestLease[]) {
+async function costAfterTrial(
+	projectDir: string,
+	manifest: NonNullable<Awaited<ReturnType<typeof loadProjectManifest>>>,
+	now: number,
+): Promise<string | undefined> {
+	const costs = await projectCosts(projectDir, manifest, { now });
+	return costs === undefined ? undefined : monthlyCostAfterCredit(costs);
+}
+
+export function formatGuestOfferReview(
+	leases: readonly OfferGuestLease[],
+	monthlyCost?: string,
+) {
 	if (!leases.length) return [];
 	const localTime = new Intl.DateTimeFormat(undefined, {
 		dateStyle: "medium",
@@ -88,6 +106,9 @@ export function formatGuestOfferReview(leases: readonly OfferGuestLease[]) {
 				"Check the resource cleanup policy.";
 			return `${lease.yardId} claim deadline ${deadline}. ${disposition}`;
 		}),
+		monthlyCost === undefined
+			? `Cost after the trial: unknown. Run \`hobo plan\` with a ${COST_BOOK_FILE} file to see an estimate or what it lacks.`
+			: `Cost after the trial: about ${monthlyCost} each month on the hosting that \`hobo plan\` selects, estimated from ${COST_BOOK_FILE}.`,
 		"Provider expiry and charges after the trial require separate verification. Confirm renewed terms before continuing.",
 	];
 }
@@ -225,6 +246,25 @@ export function createOfferCommand(
 				signer: localOfferSigner(home),
 			});
 
+			let monthlyCost: string | undefined;
+			const manifest =
+				offer.guestLeases.length > 0
+					? await loadProjectManifest(projectDir).catch(() => null)
+					: null;
+			if (manifest !== null) {
+				try {
+					monthlyCost = await costAfterTrial(projectDir, manifest, nowMs);
+				} catch (error) {
+					return {
+						ok: false,
+						status: "costs-invalid",
+						code: "HOBO_OFFER_COSTS_INVALID",
+						message: `hobo offer: the cost after the trial could not be read: ${error instanceof Error ? error.message : String(error)}`,
+						remediation: [`Correct ${COST_BOOK_FILE} and retry.`],
+					};
+				}
+			}
+
 			// A leaked credential in an offer would reach the browser and the
 			// terminal, so the check runs on the way out, not only in tests.
 			assertOfferIsSecretFree(offer);
@@ -235,7 +275,7 @@ export function createOfferCommand(
 				code: "HOBO_OFFER_COMPILED",
 				message: [
 					`hobo offer ${recipe.id}: ${offer.claimSummary.actionCount} claim action(s) across ${offer.providers.length} provider(s)`,
-					...formatGuestOfferReview(offer.guestLeases),
+					...formatGuestOfferReview(offer.guestLeases, monthlyCost),
 				].join("\n"),
 				data: { command: "offer", offer },
 			};
