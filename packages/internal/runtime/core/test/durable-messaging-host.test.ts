@@ -1002,6 +1002,18 @@ describe("durable messaging WIT host boundary", () => {
 		});
 		const base = fixture().port;
 		const ensureTopic = vi.fn(base.ensureTopic);
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		vi.resetModules();
+		const {
+			createDurableMessagingLifecycle,
+			createDurableMessagingLimitsGrant,
+			createDurableMessagingWitHost,
+			instantiateDurableMessagingAsync,
+		} = await import("../src/durable-messaging-host.js");
+		let markAuthorizing = () => {};
+		const authorizing = new Promise<void>((resolve) => {
+			markAuthorizing = resolve;
+		});
 		const lifecycle = createDurableMessagingLifecycle({ maxInFlight: 1 });
 		const host = createDurableMessagingWitHost(
 			{ ...base, ensureTopic },
@@ -1009,6 +1021,7 @@ describe("durable messaging WIT host boundary", () => {
 				lifecycle,
 				limitsGrant: createDurableMessagingLimitsGrant(),
 				authorize: async () => {
+					markAuthorizing();
 					await auth;
 					return true;
 				},
@@ -1038,19 +1051,20 @@ describe("durable messaging WIT host boundary", () => {
 			const pending = instantiateDurableMessagingAsync(host, {
 				component,
 				verify: () => true,
-				timeoutMs: 20,
+				timeoutMs: 1_000,
 			});
-			await new Promise((resolve) => setTimeout(resolve, 1));
+			await authorizing;
 			expect(
 				await instantiateDurableMessagingAsync(other, {
 					component,
 					verify: () => true,
 				}),
 			).toEqual({ status: "busy" });
+			await vi.advanceTimersByTimeAsync(1_000);
 			expect(await pending).toEqual({ status: "unknown" });
 			releaseAuth();
 			releaseFactory();
-			await new Promise((resolve) => setTimeout(resolve, 5));
+			await new Promise((resolve) => setImmediate(resolve));
 			expect(ensureTopic).not.toHaveBeenCalled();
 			expect(await other.ensureTopic({ operation, topic: "orders" })).toEqual({
 				tag: "unknown",
@@ -1066,6 +1080,7 @@ describe("durable messaging WIT host boundary", () => {
 		} finally {
 			releaseAuth();
 			releaseFactory();
+			vi.useRealTimers();
 			vi.unstubAllGlobals();
 		}
 	});

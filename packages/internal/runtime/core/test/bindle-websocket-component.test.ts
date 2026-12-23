@@ -17,10 +17,13 @@ const limits = {
 	inFlight: 2,
 	sendTimeoutMs: 50,
 };
-const makeHost = () =>
-	createWebSocketWitHost({ scope: "activation", limits, allow: ["send"] });
+const makeHost = (create = createWebSocketWitHost) =>
+	create({ scope: "activation", limits, allow: ["send"] });
 const digest = `sha256:${"a".repeat(64)}`;
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
 function enableAsync() {
 	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
 }
@@ -133,22 +136,34 @@ it("supports the generic composed starter and rejects an unbound WebSocket impor
 });
 it("blocks admission while starting and retires a host after startup timeout", async () => {
 	enableAsync();
-	const host = makeHost();
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+	vi.resetModules();
+	const onFakeClock = await import("../src/bindle-websocket-component.js");
+	const { createWebSocketWitHost: createHost } = await import(
+		"../src/websocket-wit-host.js"
+	);
+	const host = makeHost(createHost);
+	let markInstantiating = () => {};
+	const instantiating = new Promise<void>((resolve) => {
+		markInstantiating = resolve;
+	});
 	let finish: () => void = () => {};
-	const start = instantiateBindleWebSocketAsync(host.wit, {
+	const start = onFakeClock.instantiateBindleWebSocketAsync(host.wit, {
 		component: {
 			digest,
 			imports: [WEBSOCKET_WIT_INTERFACE],
 			instantiate: () =>
 				new Promise<void>((resolve) => {
 					finish = resolve;
+					markInstantiating();
 				}),
 		},
 		verify: () => true,
-		timeoutMs: 15,
+		timeoutMs: 1_000,
 	});
-	await Promise.resolve();
+	await instantiating;
 	expect(host.reserve("peer")).toEqual({ kind: "unavailable" });
+	await vi.advanceTimersByTimeAsync(1_000);
 	expect(await start).toEqual({ status: "unknown" });
 	expect(host.reserve("peer")).toEqual({ kind: "unavailable" });
 	expect(await host.wit.limits()).toEqual({ tag: "unavailable" });
