@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import fc from "fast-check";
 import {
@@ -274,7 +275,7 @@ describe("stale base preflight", () => {
 			if (args.includes("diff"))
 				return args.at(-2) === bottom.head
 					? "apps/cli/b.ts\0"
-					: "apps/cli/a.ts\0";
+					: "tsconfig.base.json\0";
 			if (args.includes("cat-file")) return 'packages:\n  - "apps/*"\n';
 			if (args.includes("ls-tree")) return "apps/cli/package.json\0";
 			throw new Error("unexpected command");
@@ -287,7 +288,10 @@ describe("stale base preflight", () => {
 		};
 		const result = landStacks(guarded, { apply: true });
 		assert.equal(result.refused, true);
-		assert.match(result.report.join("\n"), /#1: refused:.*[\s\S]*apps\/cli/u);
+		assert.match(
+			result.report.join("\n"),
+			/#1: refused:.*[\s\S]*tsconfig\.base\.json/u,
+		);
 		assert.deepEqual(landed, []);
 	});
 	it("refuses incomplete history without stopping independent stacks", () => {
@@ -975,6 +979,132 @@ describe("layer merges through git", () => {
 			calls.some((call) => call[1] === "push"),
 			false,
 		);
+	});
+});
+
+describe("the committed ruleset against GitHub's stacked pull request rules", () => {
+	const { rules } = JSON.parse(
+		readFileSync(".github/rulesets/main.json", "utf8"),
+	);
+	const mergeCommit = (nth: number) => `${nth}`.padStart(40, "e");
+	const recorded = () => {
+		let open = chain(1, 2, 3);
+		let merges = 0;
+		const requests: string[] = [];
+		const byNumber = (path: string) => {
+			const number = Number(/\/pulls\/(\d+)/u.exec(path)?.[1]);
+			return open.find((candidate) => candidate.number === number);
+		};
+		const git = (args: string[]) => {
+			const [command] = args;
+			if (command === "ls-remote") {
+				const ref = String(args.at(-1));
+				return `${tipOf(open, ref.replace("refs/heads/", ""))}\t${ref}\n`;
+			}
+			if (command === "merge-tree" || command === "rev-parse") return "tree\n";
+			if (command === "config") return "agent\n";
+			if (command === "commit-tree") return `${mergeCommit(++merges)}\n`;
+			if (command === "push") {
+				const [head = "", ref = ""] = String(args.at(-1)).split(":");
+				const branch = ref.replace("refs/heads/", "");
+				requests.push(`push ${branch}`);
+				open = open
+					.filter((candidate) => candidate.base !== branch)
+					.map((candidate) =>
+						candidate.branch === branch ? { ...candidate, head } : candidate,
+					);
+			}
+			return "";
+		};
+		const run = (command: string, ...args: string[]) => {
+			if (command === "git") return git(args);
+			const path = args.find((arg) => arg.startsWith("repos/")) ?? "";
+			if (args.includes(".allow_merge_commit")) return "true\n";
+			if (path.endsWith("/rules/branches/main")) return JSON.stringify(rules);
+			if (path.includes("/issues?")) return "[]";
+			if (path.includes("/runs?")) {
+				const head = /head_sha=(\w+)/u.exec(path)?.[1];
+				return JSON.stringify({
+					total_count: 1,
+					workflow_runs: [
+						{
+							id: 1,
+							run_number: 1,
+							event: "pull_request",
+							path: ".github/workflows/hobo-ci.yml",
+							status: "completed",
+							conclusion: "success",
+							repository: { full_name: "o/r" },
+							head_repository: { full_name: "o/r" },
+							head_sha: head,
+							pull_requests: open
+								.filter((candidate) => candidate.head === head)
+								.map(({ number }) => ({ number })),
+						},
+					],
+				});
+			}
+			if (path.includes("/pulls?"))
+				return JSON.stringify(
+					open.map((candidate) => ({
+						number: candidate.number,
+						title: candidate.title,
+						draft: candidate.draft,
+						head: { ref: candidate.branch, sha: candidate.head },
+						base: { ref: candidate.base },
+					})),
+				);
+			if (args.includes(".merged"))
+				return byNumber(path) ? "false\n" : "true\n";
+			requests.push(args.join(" "));
+			if (path.endsWith("/merge"))
+				throw new Error(
+					"gh: Merging stacked PRs via this endpoint is not supported. Use the asynchronous merge endpoint instead. (HTTP 403)",
+				);
+			if (path.endsWith("/merge-async") && byNumber(path)?.base === "main")
+				return JSON.stringify({ status: "enqueued" });
+			throw new Error(`unexpected request: ${args.join(" ")}`);
+		};
+		const gh: Gh = { ...github(run, "o/r"), baseDrift: () => [] };
+		return { gh, run, requests };
+	};
+
+	it("lands a stack under squash-only main although GitHub answers the merge endpoint with 403", () => {
+		const { gh, requests } = recorded();
+		const result = landStacks(gh, { apply: true });
+		assert.equal(result.refused, false, result.report.join("\n"));
+		assert.deepEqual(requests, [
+			"push layer-2",
+			"push layer-1",
+			`api -X PUT repos/o/r/pulls/1/merge-async -f sha=${mergeCommit(2)} -f merge_method=squash`,
+		]);
+	});
+
+	it("stops with GitHub's 403 and queues nothing when a layer goes through the merge endpoint", () => {
+		const { gh, run, requests } = recorded();
+		const result = landStacks(
+			{
+				...gh,
+				mergeLayer(layer) {
+					try {
+						run(
+							"gh",
+							"api",
+							"-X",
+							"PUT",
+							`repos/o/r/pulls/${layer.number}/merge`,
+						);
+						return { status: "merged", message: "" };
+					} catch (error) {
+						return { status: "failed", message: String(error) };
+					}
+				},
+			},
+			{ apply: true },
+		);
+		assert.equal(result.refused, true);
+		assert.match(result.report.join("\n"), /#3: failed .*HTTP 403/u);
+		assert.deepEqual(requests, ["api -X PUT repos/o/r/pulls/3/merge"]);
 	});
 });
 

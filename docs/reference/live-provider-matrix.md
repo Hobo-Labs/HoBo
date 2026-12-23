@@ -33,9 +33,9 @@ A credential-gated live lane reads its credential as an `owner://<NAME>` entry t
 | `@hobo/cloud-cloudflare` | Yes | **Anonymous temporary** | Temporary Accounts (`provisionTemporaryEnvironmentStation`); composed permanent-token deploy stays operator-only |
 | `@hobo/cloud-lakebed` | Yes | **Anonymous temporary** | Deploy-driver (ADR-0127) + anonymous `lakebed deploy` / injectable transport — **never** `LAKEBED_TOKEN` on Examples path |
 | `@hobo/cloud-vercel` | Yes | **Credential-gated deployment** | The static deployment resolver uses a scoped REST credential. The temporary Station adapter requires an explicitly supplied Drop transport. Its default CLI transport refuses authenticated deployment as an anonymous stamp. |
-| `@hobo/cloud-netlify` | Yes | **Anonymous CLI / Drop** | `netlify deploy --allow-anonymous` (+ injectable transport); Examples `/api/provider-temp/netlify` (`HOBO_NETLIFY_TEMP_MOCK=1` for CI — **never** `NETLIFY_AUTH_TOKEN`) |
-| `@hobo/cloud-browser-wasm` | Yes | Local temporary | Examples same-origin `/api/anon/host/*` via `/api/provider-temp/browser-wasm` |
-| `@hobo/cloud-webernetes` | Yes | Local temporary | Examples same-origin `/api/anon/host/*` via `/api/provider-temp/webernetes` |
+| `@hobo/cloud-netlify` | Yes | **Anonymous CLI / Drop** | `netlify deploy --allow-anonymous` (+ injectable transport); the Examples page publishes through Netlify Drop without an account and **never** reads `NETLIFY_AUTH_TOKEN` |
+| `@hobo/cloud-browser-wasm` | Yes | Local temporary | The Examples page runs apps in the reader’s tab |
+| `@hobo/cloud-webernetes` | Yes | Local temporary | Covered by package tests. The Examples page doesn’t offer this target |
 | `@hobo/cloud-kubernetes` | Yes | Cred-gated / local | Placement driver (`provisionWorkload`, not a resolver) targets a real apiserver through an injected transport (`kubectl proxy` opt-in); the placement driver has offline coverage. Also ships convergent apiserver `ResourceResolver`s for its catalog product ids (count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) (Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, Ingress, PVC, Secret) — the [opt-in Service lifecycle test](../../packages/internal/providers/cloud/kubernetes/README.md#repeat-the-live-service-check) passed against a Kubernetes v1.34.1 apiserver with etcd; the remaining catalog entries have fake-transport proof. The Secret's contents arrive through the injected `resolveSecretData(logicalId)` and never through `desired`; outputs publish the key names and the `k8s://` locator, never a value, and a rotation converges by comparing encoded values in memory so neither version is rendered anywhere. `realize()` emits `hobo.iac-program/v1` (the old driver document stays as `kubernetesDriverProgram()`). Catalog is built-ins only — `data`/`kv`/`queue`/`topic` need operators. **Not** an Examples OOB station target |
 | `@hobo/cloud-aws` | Yes | No default | IR only unless wired through live IaC engine. Ships SigV4-signed `ResourceResolver`s for part of its catalog (`AWS_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) — **fake-transport proof only**, no live call, and no Resource Definitions registered, so a deploy still fails closed |
 | `@hobo/cloud-gcp` | Yes | No default | IR only. Ships HTTP `ResourceResolver`s for part of its catalog (`GCP_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) — **fake-transport proof only**, no live call, and no Resource Definitions registered, so a deploy still fails closed |
@@ -45,11 +45,24 @@ A credential-gated live lane reads its credential as an `owner://<NAME>` entry t
 | `@hobo/cloud-hostinger` | Yes | **Adopt-only** | IR only. Ships `ResourceResolver`s for its catalog product ids (`HOSTINGER_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)): VPS and DNS zone on `/api/vps/v1/` and `/api/dns/v1/`, and web hosting, static site and MySQL on `/api/hosting/v1/`. Buying stays impossible: the guard does not allowlist `/api/billing/v1/`, a VPS is adopt-only, and a website create requires `desired.orderId` — a plan the account already owns. `delete()` on a VPS refuses (it would cancel a paid plan). The MySQL user password arrives through the injected `resolveDatabasePassword(logicalId)`, never through `desired`. **Fake-transport proof only** |
 | `@hobo/cloud-kafka` | Capability | N/A messaging | Not a full cloud Yard provider |
 | `@hobo/data-convex` | Yes | Cred-gated | `realize` → `applyDriverProgram`. Anonymous self-hosting fails closed when no supported host is available. The read-only live lane `apps/cli/test/live-convex.test.ts` (`pnpm --filter @hobo/cli test:live`) observes one deployment with `owner://CONVEX_TEAM_ACCESS_TOKEN` from the owner store session and skips without that session or without `CONVEX_LIVE_TEAM_ID`, `CONVEX_LIVE_PROJECT_ID`, `CONVEX_LIVE_DEPLOYMENT_NAME` and `CONVEX_LIVE_DEPLOYMENT_TYPE` |
-| `@hobo/cloud-npm` | Resolver (`npm.package-version/v1`) | **Cred-gated, read-only live lane** | HoBo.CD realizer (ADR-0182: D6, I14): publishes a build tarball to npmjs, GitHub Packages or Verdaccio, moves dist-tags for promotion, deprecates on delete (unpublish refused). Credential modes: `token`, or `oidc-trusted-publishing` (npmjs, unscoped names only). Offline against a recorded registry world; the live lane (`apps/cli/test/live-npm.test.ts`, `pnpm --filter @hobo/cli test:live`) observes one published version with `owner://NPM_TOKEN` from the owner's store session, and skips until that session is established and `HOBO_NPM_LIVE_REGISTRY`, `HOBO_NPM_LIVE_PACKAGE`, `HOBO_NPM_LIVE_VERSION`, `HOBO_NPM_LIVE_DIST_TAG` and `HOBO_NPM_LIVE_TARBALL` name the version; `HOBO_NPM_LIVE_PROMOTE_TAG` opts into one real dist-tag move. Registered in the `@hobo/cli` production hosting catalog (scope `npm://registries/<origin>`) |
+| `@hobo/cloud-npm` | Resolver (`npm.package-version/v1`) | **Cred-gated, read-only live lane** | HoBo.CD realizer (ADR-0182: D6, I14): publishes a build tarball to npmjs, GitHub Packages or Verdaccio, moves dist-tags for promotion, deprecates on delete (unpublish refused). Credential modes: `token`, or `oidc-trusted-publishing` (npmjs). Offline against a recorded registry world; the live lane (`apps/cli/test/live-npm.test.ts`, `pnpm --filter @hobo/cli test:live`) observes one published version with `owner://NPM_TOKEN` from the owner's store session, and skips until that session is established and `HOBO_NPM_LIVE_REGISTRY`, `HOBO_NPM_LIVE_PACKAGE`, `HOBO_NPM_LIVE_VERSION`, `HOBO_NPM_LIVE_DIST_TAG` and `HOBO_NPM_LIVE_TARBALL` name the version; `HOBO_NPM_LIVE_PROMOTE_TAG` opts into one real dist-tag move. Registered in the `@hobo/cli` production hosting catalog (scope `npm://registries/<origin>`) |
 | `@hobo/cloud-oci-registry` | Resolver (`oci-registry.image/v1`) | **Cred-gated, read-only live lane** | HoBo.CD realizer: copies an image or index by digest (mount, or upload from the artifact store) to any distribution-spec registry (GHCR, Docker Hub, ECR, Artifact Registry, Harbor, Zot), writes declared tags and copies referrers. Credential: basic, bearer or anonymous, exchanged at an allowlisted token realm. Offline against a fake registry; the live lane (`apps/cli/test/live-oci-registry.test.ts`) observes one image with `owner://OCI_REGISTRY_PASSWORD` from the owner's store session, and skips until that session is established and `HOBO_OCI_LIVE_HOST`, `_REPOSITORY`, `_DIGEST`, `_REALM` and `_USERNAME` name the image. In the `@hobo/cli` catalog (scope `oci-registry://registries/<host>`), source registries pull anonymously or by same-host mount; a per-source pull credential is not catalogued yet |
 | `@hobo/cloud-github` | Resolver (`github.pages-site/v1`) | **Cred-gated, read-only live lane** | HoBo.CD GitHub Pages realizer: publishes a static-site tree build to one repository's Pages branch, or through the Pages deployments API (needs the workflow OIDC token). Credential: a GitHub token with `contents: write` and `pages: write`. Offline against a recorded GitHub world; the live lane (`apps/cli/test/live-github-pages.test.ts`) reads with an installation token of HoBo's GitHub App, minted through the owner's CI store session (`github-app://<owner>/<repo>`), and skips until that session is established and `HOBO_GITHUB_PAGES_LIVE_OWNER`, `_REPO` and `_BRANCH` name the site. In the `@hobo/cli` catalog (scope `github://apis/<api base>/accounts/<account>`); the deployment OIDC token is an auxiliary lease on the same account. Distinct from the `@hobo/runners-github` CI runner |
 | `@hobo/cloud-railway` | Resolver (`railway.service/v1`) | **Cred-gated, read-only live lane** | Offline against recorded Railway GraphQL interactions; the live lane (`apps/cli/test/live-railway.test.ts`) observes one deployment with `owner://RAILWAY_PROJECT_TOKEN` from the owner's store session, and skips until that session is established and `RAILWAY_LIVE_PROJECT_ID`, `RAILWAY_LIVE_ENVIRONMENT_ID`, `RAILWAY_LIVE_SERVICE_ID` and `RAILWAY_LIVE_DEPLOYMENT_ID` name the deployment |
 | `@hobo/training-ax` / `agentv` | Eval | N/A | AI-eval adapters |
+
+The committed hello-bindle fixture has two operator-run lanes in
+`apps/cli/test/live-hello-bindle.test.ts` (`pnpm --filter @hobo/cli test:live`). Each checks what it
+deployed and then deletes it, also when the check fails:
+
+- `HOBO_HELLO_LIVE_CLOUDFLARE_ACCOUNT_ID` selects the Worker lane. It uploads `hobo-hello-bindle-<run>` with
+  `owner://CLOUDFLARE_API_TOKEN`, waits for `/hello` on workers.dev and deletes the script.
+- `HOBO_HELLO_LIVE_VERCEL_TEAM_ID` selects the Vercel lane. It creates the project `hobo-hello-bindle-<run>` with
+  `owner://HOBO_CD_VERCEL_TOKEN`, the entry `hobo cd up` writes, waits until Vercel reports its preview `READY`
+  and deletes the project with the deployment. It does not request the page, because a project can put its
+  preview URLs behind a sign-in.
+
+A lane with no setting skips. A selected lane fails without the owner's store session. Neither runs on a schedule.
 
 Shared temp contract: `hobo.temporary-environment-station/v1` in `@hobo/core` (`temporaryStationToAnonymousSessionShape` aligns with broker `AnonymousSessionResult`).
 
@@ -67,6 +80,13 @@ the skipped cases. What follows states which cases each engine skips and why.
 | `@hobo/data-sqlite` | **Real** — every test opens SQLite files | same | SQLite ↔ SQLite passes every case that applies and skips only the native cases (SQLite declares no native profile) and the size case (it states no `maxRecordBytes`); the kit also passes cross-engine with the reference engine in both directions. Capture is a transactional outbox; the fence is entry-point |
 | `@hobo/data-postgres` | Offline: decoder against recorded `pgoutput` bytes, statement and type tests, the executor Pact | **Cred-gated**: `HOBO_TEST_POSTGRES_URL` (needs `wal_level=logical`) | PostgreSQL ↔ PostgreSQL passes every case that applies, the native and crash-window cases included, and skips only the size case (it states no `maxRecordBytes`). The live lane also runs the kit against the reference engine and the cross-engine files with SQLite and MongoDB, both directions. Only PostgreSQL 16 is run; the SQL needs 14+. No driver dependency — an injected executor |
 | `@hobo/data-mongodb` | Offline: the whole kit over an in-memory executor | **Cred-gated**: `HOBO_TEST_MONGODB_URL` (needs a replica set) | Against a one-member replica set, MongoDB ↔ MongoDB passes every case that applies and skips the native cases and the cases that need the `schema` port (MongoDB declares neither). One case is reported `declared-limit`, not passed: `capture.acknowledged-positions-are-final`, under `MONGODB_CAPTURE_ACKNOWLEDGE_RELEASES_NOTHING`. The live lane also runs the cross-engine files with SQLite and PostgreSQL, both directions. Sharded clusters and failover are untested. No driver dependency — an injected executor |
+
+The [hosted upgrade rollout](../../packages/internal/core/trails/README.md#hosted-upgrade-rollout) in
+`@hobo/trails` has a live suite under the same `HOBO_TEST_POSTGRES_URL`. It treats four PostgreSQL
+databases as Yards and keeps both journals and the controller lease in a fifth. It checks by SQL a rollout
+that completes after a controller crash, one that restores every Yard after a later Yard fails, and one
+that rejects when erasures cannot be replayed and replays them on a rerun. Its release swap and health
+probe are test ports, so no hosting provider is exercised.
 
 CI provides both servers in one job. `Live data engines` in `.github/workflows/hobo-ci.yml` starts a
 digest-pinned PostgreSQL 16 (`wal_level=logical`) and a one-member MongoDB 8 replica set as sibling
@@ -87,10 +107,24 @@ under concurrent writers: digest-equal, fenced, flipped once, nothing left behin
 prints are in each run's log. That proof is **one cluster, two databases, PostgreSQL 16 only**. The
 target role must also be able to turn statement logging off for its own transaction on a server that
 logs statements, or the subscription is refused rather than have the source connection string
-logged. Not tested: two separate clusters; any other PostgreSQL version;
-a subscription owner that is not a superuser; an initial copy longer than the poll budget on a real
+logged. Not tested: any other PostgreSQL version; an initial copy longer than the poll budget on a real
 server; cleanup when the source is unreachable, against a real server; open-schema datasets
 natively; a network failure mid-copy; a native `offline-copy` on a real engine (none declares one).
+
+**Two hosted servers.** `apps/cli/test/live-postgres-replication.test.ts`
+(`pnpm --filter @hobo/cli test:live`) runs the kit's native cases from one PostgreSQL server to
+another, then folds a poison event twice through the event store `hobo cd` opens and expects one
+quarantine marker. It reads `owner://POSTGRES_LIVE_SOURCE_PASSWORD` and
+`owner://POSTGRES_LIVE_TARGET_PASSWORD` from the owner store session, and skips until that session is
+established and `HOBO_POSTGRES_LIVE_SOURCE_URL` and `HOBO_POSTGRES_LIVE_TARGET_URL` name the servers,
+without passwords and with `sslmode=require` as the only parameter. The two must be different
+clusters. Each server needs PostgreSQL 16 or later,
+`wal_level=logical`, and a role that may create databases, replicate and create subscriptions
+(`CREATEDB`, `REPLICATION`, `pg_create_subscription`). The target server must be able to reach the
+source. The lane creates one database on each server and drops both, with any subscription,
+publication or slot left in them, whether or not it passes; a killed process leaves databases named
+`hobo_hosted_*`. Its steps passed on 2026-12-23 between two local PostgreSQL 16 clusters, as a
+superuser and as a role with only those grants. **It has not run against hosted servers.**
 
 To run both live lanes locally:
 
@@ -140,7 +174,7 @@ Camp's one credential locator resolved by the host at call time.
 |---|---|---|---|---|
 | GHCR (`ghcr.io/<owner>/hobo/*`) | each built image, `ARTIFACT_KIND_OCI_IMAGE`, the root digest of its exported OCI layout, at its GHCR coordinate | every blob in the HoBo artifact store (`ecosystem: store`); a reused published tag by registry lookup | `@hobo/cloud-oci-registry`, `GITHUB_TOKEN`, byte transport | **realized**: config and layers uploaded (or mounted from the toolchain repository), manifest PUT by digest with its exact bytes, release tag, digest and tag observed (I5); no `docker push`. Stable observes only (pull scope) |
 | GitHub Pages (`gh-pages`) | the `hobo.static-site-tree/v1` index (`ARTIFACT_KIND_STATIC_ASSETS`) plus file blobs | digests in the HoBo artifact store; git tree id computed locally | `@hobo/cloud-github` (branch mode), `GITHUB_TOKEN` | **realized**: Git Data API blobs (looked up before upload, never re-posted), tree, commit `deploy: <sha>`, compare-and-swap ref move; replaces the gh-pages push action. Limits: history grows one commit per deploy; a change of more than about 75 files can hit GitHub's 80-per-minute content-creation limit ([release-channels.md](../../apps/cli/CD.md#hobo-releases-through-hobo-cd)) |
-| npm (`@hobo-labs/*`) | each tarball, `ARTIFACT_KIND_PACKAGE`, and its Sigstore bundle `<package>@<version>.sigstore` | digests in the HoBo artifact store; the bundle bound to the tarball's sha512 | `@hobo/cloud-npm`, hobodev token (`owner://NPM_TOKEN`); stable anonymous | **realized offline, not yet run live**: keyless provenance signed in the release job (`@hobo/cd-core/provenance`), version published with the bundle attached, dist-tag set, both observed; no `npm publish`. Token auth because OIDC trusted publishing of a scoped name does not route through the transport guard. Every refusal blocks |
+| npm (`@hobo-labs/*`) | each tarball, `ARTIFACT_KIND_PACKAGE`, and its Sigstore bundle `<package>@<version>.sigstore` | digests in the HoBo artifact store; the bundle bound to the tarball's sha512 | `@hobo/cloud-npm`, npm trusted publishing (`github-actions://npm-oidc`); stable anonymous | **realized offline, not yet run live**: keyless provenance signed in the release job (`@hobo/cd-core/provenance`), version published with the bundle attached, dist-tag set, both observed; no `npm publish`. Publication is switched off in `deploy/release/npm-publication.json`. Every refusal blocks |
 
 Offline proof: `scripts/test/release-build-realize.test.ts` runs the built
 composition with the release topology against the providers' recorded
@@ -182,6 +216,42 @@ missing token or setting stops the run with exit 2; nothing is stubbed.
 
 Success requires `reapplied` **and** zero failed probe samples; any probe
 failure exits non-zero and the archived evidence names the failing samples.
+
+## Managed PostgreSQL lanes
+
+`apps/cli/test/live-managed-postgres.test.ts` creates one database per product,
+checks it against the PostgreSQL profile and deletes it, whether or not a check
+passes. This is separate from the engine conformance kit above.
+
+| Product | Provisioning path | Gate |
+|---|---|---|
+| Neon | [`POST /projects`](https://neon.com/docs/reference/api/projects/create-project), then the direct host | `owner://NEON_API_KEY`, `HOBO_NEON_LIVE_ORG_ID`, `HOBO_NEON_LIVE_REGION` |
+| Prisma Postgres | [`POST /v1/projects`](https://api.prisma.io/v1/doc), then the direct endpoint | `owner://PRISMA_SERVICE_TOKEN`, `HOBO_PRISMA_LIVE_REGION` |
+| Cloud SQL for PostgreSQL | The `gcp.cloud-sql-postgres/v1` resolver, then the [Admin API](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances) for network access and a user | `owner://GOOGLE_OAUTH_ACCESS_TOKEN`, `HOBO_CLOUD_SQL_LIVE_PROJECT_ID`, `HOBO_CLOUD_SQL_LIVE_REGION`, `HOBO_CLOUD_SQL_LIVE_TIER`, `HOBO_CLOUD_SQL_LIVE_CLIENT_CIDR` |
+
+The vendor pages were read on 2026-12-23. The Neon and Prisma lanes call the
+vendor's management API directly, because the resolver for
+`neon.managed-postgres/v1` has no delete and `prisma.claimable-postgres/v1`
+relies on the vendor's expiry timer. They do not exercise those two products'
+drivers. The Cloud SQL lane asks for `POSTGRES_15`: later versions default to
+the [Enterprise Plus edition](https://docs.cloud.google.com/sql/docs/postgres/editions-intro),
+and the resolver cannot choose an edition.
+
+The profile check covers verified TLS, refusal of a wrong password, a writable
+primary, constraints, rollback, durability across sessions and `LISTEN`/`NOTIFY`.
+Each product writes a receipt to `.hobo/managed-postgres/<product>.json` with the
+server version, each result and what cleanup left behind. It holds no token,
+hostname or project identifier. A run is clean only when the provider confirms that
+nothing with the run's name remains; a refused deletion is retried for up to 30
+minutes. Neon keeps a deleted project
+[recoverable for 7 days](https://neon.com/docs/reference/api/projects/delete-project).
+
+Run one product with
+`pnpm --filter @hobo/cli test:live live-managed-postgres -t Prisma`. These runs cost
+money. The lane prints the resource name (`hobo-live-pg-*`) first, so a killed
+run can be cleaned up by hand. Mint the Google token just before the run, because
+one token has to outlast both creation and deletion. `managed-postgres-lane.test.ts` covers
+provisioning, interrupted creation and cleanup offline. **No archived run yet.**
 
 ## HoBo.CD live lanes
 

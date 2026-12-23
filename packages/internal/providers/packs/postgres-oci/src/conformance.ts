@@ -144,9 +144,14 @@ export const POSTGRES_CONFORMANCE_CASES: readonly PackConformanceCase[] = [
 		id: "rejects-unauthenticated-connection",
 		profileRef: "data.postgres/v1",
 		description:
-			"A connection with no password is refused, so `hostAuthMethod: scram-sha-256` is enforced rather than configured.",
+			"A running server refuses a TCP connection with no password, loopback included, so `hostAuthMethod` is enforced rather than configured.",
 		requires: "container-runtime",
 		steps: [
+			{
+				kind: "exec",
+				argv: ["pg_isready", "--host=127.0.0.1"],
+				expectExitCode: 0,
+			},
 			{
 				kind: "exec",
 				argv: [

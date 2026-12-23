@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bindle } from "@hobo/bindles";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { isJsonObject, type JsonObject, parseJsonValue } from "../src/json.js";
 import {
 	loadContainerPlan,
@@ -23,6 +23,7 @@ import {
 
 const roots: string[] = [];
 afterEach(async () => {
+	vi.restoreAllMocks();
 	await Promise.all(
 		roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
 	);
@@ -190,6 +191,20 @@ it.each(["file", "approvals"] as const)(
 		const app = await fixture();
 		await chmod(app[key], key === "file" ? 0o640 : 0o750);
 		await expect(app.load()).rejects.toThrow();
+	},
+);
+
+it.runIf(process.platform === "linux")(
+	"denies another account the approval without disclosing it",
+	async () => {
+		const app = await fixture();
+		const owner = process.getuid?.() ?? 0;
+		vi.spyOn(process, "getuid").mockReturnValue(owner + 1);
+		for (const operation of [app.read, app.load]) {
+			const denied = operation();
+			await expect(denied).rejects.toThrow("differs from the approved Bindle");
+			await expect(denied).rejects.not.toThrow(app.project);
+		}
 	},
 );
 
