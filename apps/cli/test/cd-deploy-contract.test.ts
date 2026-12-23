@@ -6,13 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
 import { runCdReleaseCommand } from "../src/cd-release-cli.js";
 import { createComposedHoboCli } from "../src/cli.js";
-import {
-	FREIGHT,
-	fakeCd,
-	host,
-	promotion,
-	refusal,
-} from "./support/cd-fakes.js";
+import { BUILD, fakeCd, host, promotion, refusal } from "./support/cd-fakes.js";
 import {
 	candidate,
 	operatorFixture,
@@ -37,7 +31,7 @@ const HOBO_DEPLOY_CD_PACT = Object.freeze({
 		{
 			description: "a promotion request is accepted",
 			providerState: {
-				freight: { getByAlias: () => FREIGHT },
+				build: { getByAlias: () => BUILD },
 				promotions: { promote: () => ({ ok: true, value: promotion() }) },
 			},
 			request: {
@@ -56,7 +50,7 @@ const HOBO_DEPLOY_CD_PACT = Object.freeze({
 		{
 			description: "a promotion is refused by lineage",
 			providerState: {
-				freight: { getByAlias: () => FREIGHT },
+				build: { getByAlias: () => BUILD },
 				promotions: {
 					promote: () =>
 						refusal("lineage-unsatisfied", "Qualify upstream first."),

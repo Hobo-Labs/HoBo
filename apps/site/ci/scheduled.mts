@@ -137,7 +137,7 @@ async function publish(): Promise<void> {
 		throw new Error("Pages manifest does not match the source and release CLI");
 	}
 	const { restoreCliBundle } = await import(
-		"../../../scripts/release/release-freight-cli.mts"
+		"../../../scripts/release/release-build-cli.mts"
 	);
 	restoreCliBundle({ root, bundle, digest: cliDigest, revision });
 

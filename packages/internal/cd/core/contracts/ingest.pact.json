@@ -1,6 +1,6 @@
 {
   "consumer": {
-    "name": "HoboCdFreightIngest"
+    "name": "HoboCdBuildIngest"
   },
   "provider": {
     "name": "AnyCiPublisher"
@@ -9,12 +9,12 @@
     "pactSpecification": {
       "version": "4.0.0"
     },
-    "evidence": "Hand-authored synchronous-message contract for the push ingress: in-toto/SLSA attestations, manifests authenticated by an OIDC trusted-publisher token, and inbound artifact CDEvents. Verified by contracts/ingest.consumer.test.ts against createFreightIngest; the provenance verifier (WP3) and the signing key are test doubles, so the bundle and token here are placeholders the test re-mints."
+    "evidence": "Hand-authored synchronous-message contract for the push ingress: in-toto/SLSA attestations, manifests authenticated by an OIDC trusted-publisher token, and inbound artifact CDEvents. Verified by contracts/ingest.consumer.test.ts against createBuildIngest; the provenance verifier (WP3) and the signing key are test doubles, so the bundle and token here are placeholders the test re-mints."
   },
   "interactions": [
     {
       "type": "Synchronous/Messages",
-      "description": "record Freight from a signed in-toto v1 statement with an SLSA v1 predicate",
+      "description": "record builds from a signed in-toto v1 statement with an SLSA v1 predicate",
       "providerStates": [
         {
           "name": "the bundle signs the exact statement bytes with a trusted builder"
@@ -63,7 +63,7 @@
         {
           "contents": {
             "ok": true,
-            "origin": "FREIGHT_ORIGIN_ATTESTATION",
+            "origin": "BUILD_ORIGIN_ATTESTATION",
             "bindle": "shop",
             "declarationHash": "sha256:e77d7f3dc257d83b08015aa3dfff96a3539291d11e63129fc16a4d0669c33fca",
             "builderId": "https://github.com/actions/runner/github-hosted",
@@ -114,7 +114,7 @@
         {
           "contents": {
             "ok": true,
-            "origin": "FREIGHT_ORIGIN_MANIFEST",
+            "origin": "BUILD_ORIGIN_MANIFEST",
             "recordedBy": "service:workload:github-shop:repo:acme/shop:environment:release"
           },
           "contentType": "application/json"
@@ -182,7 +182,7 @@
             "scheduledPolls": [
               "shop-images"
             ],
-            "freightCreated": false
+            "buildCreated": false
           },
           "contentType": "application/json"
         }

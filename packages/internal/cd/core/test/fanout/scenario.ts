@@ -1,15 +1,15 @@
 import { FanoutStrategy } from "../../src/_generated/cd_pb.js";
-import { decisionOf, fanoutOf, freightIdOf, healthy } from "./fakes.js";
+import { buildIdOf, decisionOf, fanoutOf, healthy } from "./fakes.js";
 import {
 	addCamps,
+	buildB,
 	drive,
-	freightB,
 	harness,
 	idOf,
 	startInput,
 } from "./harness.js";
 
-const freightC = freightIdOf("sha256:cccc");
+const buildC = buildIdOf("sha256:cccc");
 
 export async function fanoutScenario() {
 	const h = harness();
@@ -33,12 +33,12 @@ export async function fanoutScenario() {
 	]);
 	const narrow = decisionOf(8, 4, { decisionId: "narrow" });
 	const b = await h.controller.start(
-		startInput(narrow, fanoutOf(), { freightId: freightB }),
+		startInput(narrow, fanoutOf(), { buildId: buildB }),
 		h.ctx,
 	);
 	if (!b.ok) throw new Error("start B refused");
 	const c = await h.controller.start(
-		startInput(narrow, fanoutOf(), { freightId: freightC }),
+		startInput(narrow, fanoutOf(), { buildId: buildC }),
 		h.ctx,
 	);
 	if (!c.ok) throw new Error("start C refused");

@@ -3,9 +3,9 @@
   "kind": "Application",
   "metadata": {
     "annotations": {
+      "hobo.dev/build-id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
       "hobo.dev/camp-id": "prod",
       "hobo.dev/content-hash": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
-      "hobo.dev/freight-id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
       "hobo.dev/set-id": "set-prod-7"
     },
     "labels": {

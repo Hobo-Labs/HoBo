@@ -164,12 +164,12 @@ function world(
 	]);
 }
 
-describe("release Freight credential refusals", () => {
+describe("release builds credential refusals", () => {
 	it("rethrows blocked credentials without wrapping them as transport refusals", async () => {
 		const blocked = Object.assign(
 			new Error("The realizer reported a condition."),
 			{
-				name: "ReleaseFreightBlockedError",
+				name: "ReleaseBuildBlockedError",
 				detailKind: "scope-not-allowed",
 				credentialRef: "github-app://Hobo-Labs/HoBo",
 				requestedScope: "cd-realize:hobo-release/oci-candidate",

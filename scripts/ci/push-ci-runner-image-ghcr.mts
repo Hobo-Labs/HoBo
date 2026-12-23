@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-/**
- * Push the content-keyed hobo-ci-worker image to GHCR when it is present on
- * this host. Materializes the version tag from :local, pulls, or runs build.sh
- * so fleet-routed jobs do not fail when the build step ran on another box.
- *
- * A version GHCR did not have before also gets a release tag,
- * `release-<UTC yyyymmddHHMMSS>-<version>`: HoBo CD's runner-fleet Freight
- * source polls GHCR for those (packages/ci-gh-actions/deploy/runner-fleet),
- * and their lexical order is publish order, which the content key is not.
- */
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -90,10 +80,6 @@ export type ReleaseTagOutcome =
 	| Readonly<{ published: string }>
 	| Readonly<{ skipped: "already-released" | "push-failed" }>;
 
-/**
- * Tag and push the release tag once per version: only when GHCR did not
- * have the version before this push, so one version is one Freight.
- */
 export function publishRunnerImageReleaseTag(
 	input: Readonly<{
 		image: string;

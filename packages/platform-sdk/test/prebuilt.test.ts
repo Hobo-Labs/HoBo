@@ -299,7 +299,7 @@ it("uses one Station registration for Alchemy and a native plugin, verifies the 
 		junction: "express",
 		camp: "host/live",
 		environment: "production",
-		freight: `sha256:${"b".repeat(64)}`,
+		build: `sha256:${"b".repeat(64)}`,
 		owner: `sha256:${"c".repeat(64)}`,
 		fence: 1n,
 		signal: new AbortController().signal,
@@ -315,9 +315,9 @@ it("uses one Station registration for Alchemy and a native plugin, verifies the 
 		expect(() => delivery.prepare({ ...candidate, fence: 0n })).toThrow(
 			/binding/,
 		);
-		expect(() =>
-			delivery.prepare({ ...candidate, freight: "mutable" }),
-		).toThrow(/binding/);
+		expect(() => delivery.prepare({ ...candidate, build: "mutable" })).toThrow(
+			/binding/,
+		);
 		expect(() =>
 			delivery.prepare({
 				...candidate,

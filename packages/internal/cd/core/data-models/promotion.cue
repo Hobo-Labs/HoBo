@@ -39,7 +39,7 @@ import "strings"
 		"ROLLOUT_STRATEGY_BLUE_GREEN" |
 		"ROLLOUT_STRATEGY_EXPERIMENT"
 
-#FreightSubject: "FREIGHT_SUBJECT_BINDLE" | "FREIGHT_SUBJECT_RAIL"
+#BuildSubject: "BUILD_SUBJECT_BINDLE" | "BUILD_SUBJECT_RAIL"
 
 #DeltaIntent:
 	"promote" | "rollback" | "drift-remediate" | "up" | "down" | "preview" |
@@ -62,7 +62,7 @@ import "strings"
 #PromotionRecord: {
 	schemaVersion: "hobo.cd.promotion/v1"
 	promotionId:   #PromotionId
-	freightId:     #Id
+	buildId:     #Id
 	sourceCampId?: #CampId
 	// Distinct Camps; at least one.
 	targetCampIds:   [#CampId, ...#CampId]
@@ -78,7 +78,7 @@ import "strings"
 	proposal?:       bool
 	idempotencyKey:  #Text
 	fanoutId?:       #Id
-	subject:         #FreightSubject
+	subject:         #BuildSubject
 	deploymentMode?: "incremental" | "complete"
 }
 
@@ -95,7 +95,7 @@ import "strings"
 	// Preview Camps are minted as `<source>--pv-<10 hex>`.
 	campId:       =~"^[A-Za-z0-9][A-Za-z0-9._-]*--pv-[0-9a-f]{10}$"
 	sourceCampId: #CampId
-	freightId:    #Id
+	buildId:    #Id
 	ttlMs:        #UInt64 & !="0"
 	expiresAt:    #Timestamp
 	createdBy:    #Principal

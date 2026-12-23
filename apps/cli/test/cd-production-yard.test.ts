@@ -14,19 +14,19 @@ import { create, toJsonString } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
 	ArtifactRefSchema,
+	BuildOrigin,
 	CD_DEFAULTS,
-	FreightOrigin,
 	PromotionState,
 	ReleaseRecordSchema,
 	SetOrigin,
 } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
-import { projectReleaseUpgrade } from "@hobo/cd-core/compose";
 import {
 	parseRelease,
 	ReleaseBindingRecordSchema,
 	releaseId,
-} from "@hobo/cd-core/freight";
+} from "@hobo/cd-core/builds";
+import { projectReleaseUpgrade } from "@hobo/cd-core/compose";
 import {
 	fileIndexDigest,
 	normalizeApplicationRelease,
@@ -199,19 +199,19 @@ async function record({ cd, ctx }: CdRuntime, v: ReturnType<typeof retained>) {
 		{ name: "evidence", kind: ArtifactKind.PACKAGE, mediaType: "text/plain" },
 		ctx,
 	);
-	const { manifest, freightId } = prepared.value;
-	const freight = await cd.freight.record(
-		{ manifest, origin: FreightOrigin.SOURCE_DISCOVERY },
+	const { manifest, buildId } = prepared.value;
+	const build = await cd.build.record(
+		{ manifest, origin: BuildOrigin.SOURCE_DISCOVERY },
 		ctx,
 	);
-	if (!freight.ok) throw new Error(JSON.stringify(freight.reasons));
+	if (!build.ok) throw new Error(JSON.stringify(build.reasons));
 	const accepted = await cd.releases.record(
 		{
 			release: v.release,
 			bindings: [
 				create(ReleaseBindingRecordSchema, {
 					key,
-					freightId,
+					buildId,
 					evidenceRefs: [v.proof],
 				}),
 			],
@@ -220,7 +220,7 @@ async function record({ cd, ctx }: CdRuntime, v: ReturnType<typeof retained>) {
 		ctx,
 	);
 	if (!accepted.ok) throw new Error(JSON.stringify(accepted.reasons));
-	return { ...v, freightId };
+	return { ...v, buildId };
 }
 type Release = Awaited<ReturnType<typeof record>>;
 const roles = new Map([
@@ -292,7 +292,7 @@ async function retainedYard(now: () => number) {
 			tenant,
 			camp,
 			bindle: app,
-			allowed: recorded.map((v) => v.freightId),
+			allowed: recorded.map((v) => v.buildId),
 			delivery: {
 				type: "yard",
 				yard,
@@ -787,8 +787,8 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 		const projection = await projectReleaseUpgrade({
 			tenant,
 			store: runtime.store,
-			async resolve(freight) {
-				const v = recorded.find((r) => r.freightId === freight.freightId);
+			async resolve(build) {
+				const v = recorded.find((r) => r.buildId === build.buildId);
 				if (v)
 					return {
 						release: toJsonString(ReleaseRecordSchema, v.release),
@@ -801,12 +801,12 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 			},
 		});
 		if (!projection.ok) throw new Error("Bad checkpoint");
-		const { camps, freight, holds } = projection.value;
+		const { camps, build, holds } = projection.value;
 		const capability = restoreSetId ? "restore" : "deploy";
 		const cohort = { tenant, app, targetId, capability };
 		const { expiresAt } = active;
 		active.gate = {
-			legacyDigest: planIdentity({ camps, freight, holds }),
+			legacyDigest: planIdentity({ camps, build, holds }),
 			approvals: hash("approvals"),
 			retention: hash("retention"),
 			recovery: hash("recovery"),
@@ -880,7 +880,7 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	await first.reviewed.replay();
 	const staged = await first.read();
 	if (!staged) throw new Error("Missing source");
-	expect(staged.freightId).toBe(one.freightId);
+	expect(staged.buildId).toBe(one.buildId);
 	expect(first.writes).toMatchObject([
 		{ physicalId: "north-api", files: ["image.ref"], image: one.image },
 		{ physicalId: "north-web", files: ["index.html"] },
@@ -890,7 +890,7 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	expect((await runtime.cd.promotions.list({ campId: source }))[0]?.state).toBe(
 		PromotionState.PROMOTED,
 	);
-	expect(await first.reviewed.ready(source, key, one.freightId)).toBe(true);
+	expect(await first.reviewed.ready(source, key, one.buildId)).toBe(true);
 	const second = await prepare(one, live, "none", staged.setId);
 	await writeFile(grantPath, grants.replace("shop-link", "wrong"));
 	expect((await second.act("execute", "executor", "grant")).reason).not.toBe(
@@ -919,12 +919,12 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	);
 	const target = await second.read();
 	if (!target) throw new Error("Missing target");
-	expect(target.freightId).toBe(staged.freightId);
+	expect(target.buildId).toBe(staged.buildId);
 	expect(second.writes).toMatchObject([
 		{},
 		{},
-		{ physicalId: "south-api", image: one.image, freight: one.freightId },
-		{ physicalId: "south-web", freight: one.freightId },
+		{ physicalId: "south-api", image: one.image, build: one.buildId },
+		{ physicalId: "south-web", build: one.buildId },
 	]);
 	const { resources } = (await runtime.cd.desired.resolved(target)).plan;
 	expect(resources).toMatchObject([
@@ -1024,13 +1024,13 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	const restored = await recovery.read();
 	expect(restored).toMatchObject({
 		origin: SetOrigin.ROLLBACK,
-		freightId: one.freightId,
+		buildId: one.buildId,
 		planHash: target.planHash,
 		predecessorSetId: latest.setId,
 	});
 	expect(recovery.writes.slice(-2)).toMatchObject([
 		{ physicalId: "south-api", image: one.image },
-		{ physicalId: "south-web", freight: one.freightId },
+		{ physicalId: "south-web", build: one.buildId },
 	]);
 
 	const projection = createCdControlApi({
@@ -1096,7 +1096,7 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 			}),
 		]),
 	);
-	expect(JSON.stringify(trailView)).not.toContain(two.freightId);
+	expect(JSON.stringify(trailView)).not.toContain(two.buildId);
 	recovery.fault("mismatch", true);
 	expect((await recovery.act("recover", "responder", "drift")).reason).not.toBe(
 		"ACCEPTED",
@@ -1118,7 +1118,7 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 		).toMatchObject([
 			{
 				type: "trail.Planned",
-				data: { from: { setId: latest.setId }, to: { freight: one.freightId } },
+				data: { from: { setId: latest.setId }, to: { build: one.buildId } },
 			},
 			{ type: "trail.Validated" },
 		]);
@@ -1136,7 +1136,7 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 		const { cd, ctx } = another.value;
 		const changed = await cd.promotions.promote(
 			{
-				freightId: two.freightId,
+				buildId: two.buildId,
 				targets: [source],
 				idempotencyKey: "another-owner-deployment",
 			},
@@ -1145,7 +1145,7 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 		expect(changed.ok).toBe(true);
 		await cd.promotions.tick(ctx);
 		expect(await cd.desired.current(source)).toMatchObject({
-			freightId: two.freightId,
+			buildId: two.buildId,
 		});
 	} finally {
 		await another.value.close();

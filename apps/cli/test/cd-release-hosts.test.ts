@@ -8,7 +8,7 @@ import {
 	ReleaseRecordedRecordSchema,
 } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
-import { parseRelease, releaseId } from "@hobo/cd-core/freight";
+import { parseRelease, releaseId } from "@hobo/cd-core/builds";
 import { planIdentity } from "@hobo/cd-core/promotion";
 import { releaseOperationId } from "@hobo/cd-core/reconcile";
 import {
@@ -146,7 +146,7 @@ async function fixture(
 	const id = releaseId(release);
 	const binding = create(ReleaseBindingRecordSchema, {
 		key,
-		freightId: hash("freight"),
+		buildId: hash("build"),
 		evidenceRefs: [hash("origin")],
 	});
 	const view = create(ReleaseRecordedRecordSchema, {

@@ -1,6 +1,6 @@
 import type { CdContext, Digest, Outcome } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
-import { parseRelease } from "@hobo/cd-core/freight";
+import { parseRelease } from "@hobo/cd-core/builds";
 import type { ReleaseCapability } from "@hobo/cd-core/placement";
 import {
 	evaluateReleaseCompatibility,

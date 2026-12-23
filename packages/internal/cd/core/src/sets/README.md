@@ -8,7 +8,7 @@ desired-state lane every delivery path writes through.
 ## Model
 
 - **Set** (`SetRecord`): the immutable desired state of one Camp. It records
-  the Freight, the gate decision that admitted it (I10), its origin
+  the build, the gate decision that admitted it (I10), its origin
   (`SetOrigin`), its predecessor, and the digest and size of its **resolved-set
   blob**. The plan is never inlined in an event (B3).
 - **Delta** (`DeltaRecord`): a change against the Camp's current Set. One open
@@ -31,7 +31,7 @@ desired-state lane every delivery path writes through.
 
 `apply` checks that the Delta's declared `changes` (resource + kind) equal
 `diffResolvedSets(base, resolved)`; an empty Delta is a no-op only when the
-canonical content hash is unchanged (a new gate decision or Freight with an
+canonical content hash is unchanged (a new gate decision or builds with an
 identical plan still mints a Set, so lineage is never dropped). Delta ids are
 unique across Camps and may not start with `set_`, which lets one `get`
 serve both ports.

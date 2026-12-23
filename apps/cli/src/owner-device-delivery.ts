@@ -62,15 +62,15 @@ function afterDispatch(attempt: Attempt, reply: Reply): Step {
 		isJsonObject(delivery) &&
 		delivery.node === attempt.target &&
 		delivery.state === "PROMOTED" &&
-		isJsonString(delivery.freightId) &&
-		delivery.freightId.trim()
+		isJsonString(delivery.buildId) &&
+		delivery.buildId.trim()
 	) {
 		if (attempt.target === "preview")
 			return {
 				phase: "checking",
-				attempt: { target: "production", preview: delivery.freightId },
+				attempt: { target: "production", preview: delivery.buildId },
 			};
-		if (attempt.preview === delivery.freightId) return { phase: "complete" };
+		if (attempt.preview === delivery.buildId) return { phase: "complete" };
 	}
 	return {
 		phase: "paused",

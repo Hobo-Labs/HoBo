@@ -10,12 +10,12 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file release_reason.proto.
  */
 export const file_release_reason: GenFile = /*@__PURE__*/
-  fileDesc("ChRyZWxlYXNlX3JlYXNvbi5wcm90bxIZaG9iby5wcm92aWRlcnMuY2QucmVsZWFzZSJcChRSZWxlYXNlRnJlaWdodEZpZWxkcxIWCg5jcmVkZW50aWFsX3JlZhgBIAEoCRIXCg9yZXF1ZXN0ZWRfc2NvcGUYAiABKAkSEwoLZGV0YWlsX2tpbmQYAyABKAliBnByb3RvMw");
+  fileDesc("ChRyZWxlYXNlX3JlYXNvbi5wcm90bxIZaG9iby5wcm92aWRlcnMuY2QucmVsZWFzZSJaChJSZWxlYXNlQnVpbGRGaWVsZHMSFgoOY3JlZGVudGlhbF9yZWYYASABKAkSFwoPcmVxdWVzdGVkX3Njb3BlGAIgASgJEhMKC2RldGFpbF9raW5kGAMgASgJYgZwcm90bzM");
 
 /**
- * @generated from message hobo.providers.cd.release.ReleaseFreightFields
+ * @generated from message hobo.providers.cd.release.ReleaseBuildFields
  */
-export type ReleaseFreightFields = Message<"hobo.providers.cd.release.ReleaseFreightFields"> & {
+export type ReleaseBuildFields = Message<"hobo.providers.cd.release.ReleaseBuildFields"> & {
   /**
    * @generated from field: string credential_ref = 1;
    */
@@ -33,9 +33,9 @@ export type ReleaseFreightFields = Message<"hobo.providers.cd.release.ReleaseFre
 };
 
 /**
- * Describes the message hobo.providers.cd.release.ReleaseFreightFields.
- * Use `create(ReleaseFreightFieldsSchema)` to create a new message.
+ * Describes the message hobo.providers.cd.release.ReleaseBuildFields.
+ * Use `create(ReleaseBuildFieldsSchema)` to create a new message.
  */
-export const ReleaseFreightFieldsSchema: GenMessage<ReleaseFreightFields> = /*@__PURE__*/
+export const ReleaseBuildFieldsSchema: GenMessage<ReleaseBuildFields> = /*@__PURE__*/
   messageDesc(file_release_reason, 0);
 

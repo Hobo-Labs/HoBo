@@ -245,13 +245,6 @@ function runbookReason(
 	};
 }
 
-/**
- * `RunbookExecutor` for CD hooks (D4, R2): runs the same runbook documents
- * `hobo runbook <file>` runs, through the same composed CLI and runtime, with
- * no shell escape hatch. `hobo runbook` is unchanged. The hook's `args`
- * (promotion, Camp, Freight, point) are echoed into the result for the audit
- * trail; runbook steps take no templated input.
- */
 export function createRunbookExecutor(
 	deps: RunbookExecutorDeps,
 ): CdRunbookExecutor {

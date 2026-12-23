@@ -58,8 +58,8 @@ export const RELEASE_CONTRACT_TESTS: readonly string[] = [
 	"scripts/test/build-release-browser-wit-on-runner.test.ts",
 	"scripts/test/nbgv-release-version.test.ts",
 	"scripts/test/nbgv-toolchain.test.ts",
-	"scripts/test/release-freight.test.ts",
-	"scripts/test/release-freight-cli.test.ts",
+	"scripts/test/release-build.test.ts",
+	"scripts/test/release-build-cli.test.ts",
 	"scripts/test/deploy-site.test.ts",
 	"scripts/test/verify-cli-sdk-artifacts.test.ts",
 ];

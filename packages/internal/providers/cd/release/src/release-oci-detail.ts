@@ -5,9 +5,9 @@ import {
 } from "@hobo/cd-core";
 import { checkHttpStatusScope } from "./_generated/cue/release/parse.js";
 import {
-	isValidReleaseFreightCredentialRef,
-	isValidReleaseFreightScope,
-} from "./release-freight-detail.js";
+	isValidReleaseBuildCredentialRef,
+	isValidReleaseBuildScope,
+} from "./release-build-detail.js";
 
 // public-contract: closed ReasonStructuredDetail.detailKind values for OCI registry refusals.
 export const RELEASE_OCI_DETAIL_KINDS = [
@@ -52,7 +52,7 @@ function isValidOciRequestedScope(
 		case "oci-blob-not-observed":
 			return requestedScope === OCI_BLOB_NOT_OBSERVED_SCOPE;
 		case "oci-credential-refused":
-			return isValidReleaseFreightScope(requestedScope);
+			return isValidReleaseBuildScope(requestedScope);
 		default:
 			return false;
 	}
@@ -67,7 +67,7 @@ export function validateOciReasonStructuredDetail(
 	const kind = releaseOciDetailKindOf(detail.detailKind?.trim() ?? "");
 	if (
 		!kind ||
-		!isValidReleaseFreightCredentialRef(credentialRef) ||
+		!isValidReleaseBuildCredentialRef(credentialRef) ||
 		!isValidOciRequestedScope(kind, requestedScope)
 	)
 		return undefined;

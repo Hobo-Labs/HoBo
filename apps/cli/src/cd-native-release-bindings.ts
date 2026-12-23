@@ -7,8 +7,8 @@ import type {
 } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
 import { canonicalJson } from "@hobo/cd-core/boundary";
+import { releaseId } from "@hobo/cd-core/builds";
 import type { ComposedContinuousDelivery } from "@hobo/cd-core/compose";
-import { releaseId } from "@hobo/cd-core/freight";
 import type { ReviewedPlan } from "@hobo/cd-core/promotion";
 import {
 	createReleaseOperations,
@@ -435,7 +435,7 @@ export function createNativeBinder(
 			const release: MachineRelease = {
 				app: content.value.application,
 				owner: JSON.stringify([ctx.tenant, camp, plan.app]),
-				freight: content.value.binding.freightId,
+				build: content.value.binding.buildId,
 				fence: ref.fence,
 				signal,
 				write: true,
@@ -534,7 +534,7 @@ export function bindNativeTarget(runtime: Runtime, host: NativeReleaseHost) {
 		const binding = release?.bindings.find(
 			(item) => item.key === step.memberKey,
 		);
-		if (!binding || binding.freightId !== input.desired.freightId)
+		if (!binding || binding.buildId !== input.desired.buildId)
 			refuse("WRONG_TARGET");
 		const result = await run(schedule, ctx);
 		if (!result.ok || result.value.state === "blocked")

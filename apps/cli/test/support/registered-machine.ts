@@ -77,8 +77,8 @@ export function registeredMachine(
 					productId: APPLICATION_PORT,
 					yard: target,
 					kinds: ["static"],
-					projectionDigest: ({ freight }: { freight: string }) =>
-						projections.get(freight),
+					projectionDigest: ({ build }: { build: string }) =>
+						projections.get(build),
 					prepare() {
 						throw new Error("No hosted deployment");
 					},
@@ -93,7 +93,7 @@ export function registeredMachine(
 
 	const grant = async (
 		app: ApplicationBundle,
-		freight: string,
+		build: string,
 		releaseId: string,
 		memberKey: string,
 	) => {
@@ -104,7 +104,7 @@ export function registeredMachine(
 			return { path, size: bytes.length, digest: sha256Digest(bytes) };
 		});
 		projections.set(
-			freight,
+			build,
 			machineProjectionDigest(releaseId, memberKey, reconcilerId, files),
 		);
 		const { pin } = await resolveYardBinding(
@@ -118,7 +118,7 @@ export function registeredMachine(
 			route,
 			station,
 			app,
-			freight,
+			build,
 			tenant,
 			campId,
 			now(),
@@ -144,7 +144,7 @@ export function registeredMachine(
 			tenant,
 			camp: campId,
 			bindle: spec.bindle,
-			allowed: [freight],
+			allowed: [build],
 			delivery: { type: "machine", root },
 			enrollment,
 		};

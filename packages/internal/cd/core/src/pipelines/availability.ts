@@ -1,15 +1,15 @@
 import {
 	Availability,
-	type FreightApprovedRecord,
-	type FreightQualifiedRecord,
-	type FreightRecord,
+	type BuildBypassedRecord,
+	type BuildQualifiedRecord,
+	type BuildRecord,
 	type PipelineNodeRecord,
 	type PipelineRecord,
 	type QuorumRecord,
 } from "../_generated/cd_pb.js";
 import { CD_DEFAULTS } from "../events.js";
 import { effectiveAvailability, isPlaced, subjectOf } from "./graph.js";
-import { freightMatchesOrigin } from "./origin-slots.js";
+import { buildMatchesOrigin } from "./origin-slots.js";
 
 export const VIA_APPROVAL = "approval" as const;
 
@@ -18,11 +18,11 @@ export type PlacedView = Readonly<{
 	mandatoryCampIds: readonly string[];
 }>;
 
-export type FreightFacts = Readonly<{
-	freight: FreightRecord;
+export type BuildFacts = Readonly<{
+	build: BuildRecord;
 	usable: boolean;
-	qualifications: readonly FreightQualifiedRecord[];
-	approvals: readonly FreightApprovedRecord[];
+	qualifications: readonly BuildQualifiedRecord[];
+	approvals: readonly BuildBypassedRecord[];
 	promotedAt: ReadonlyMap<string, number>;
 	completedSoaks?: ReadonlyMap<
 		string,
@@ -42,7 +42,7 @@ export type AvailabilityInput = Readonly<{
 	nodes: ReadonlyMap<string, PipelineNodeRecord>;
 	node: PipelineNodeRecord;
 	nowMs: number;
-	facts: FreightFacts;
+	facts: BuildFacts;
 	placed: ReadonlyMap<string, PlacedView>;
 }>;
 
@@ -128,17 +128,17 @@ function nodeDomain(input: AvailabilityInput): readonly string[] {
 		: input.node.campIds;
 }
 
-export function freightAvailability(
+export function buildAvailability(
 	input: AvailabilityInput,
 ): NodeAvailability | undefined {
-	const { freight } = input.facts;
+	const { build } = input.facts;
 	if (!input.facts.usable) return undefined;
-	if (freight.manifest?.bindle !== input.pipeline.bindle) return undefined;
-	if (subjectOf(freight.manifest.subject) !== subjectOf(input.pipeline.subject))
+	if (build.manifest?.bindle !== input.pipeline.bindle) return undefined;
+	if (subjectOf(build.manifest.subject) !== subjectOf(input.pipeline.subject))
 		return undefined;
 
 	const paths: { via: string; at: number }[] = [];
-	const recordedAt = ms(freight.recordedAt) ?? input.nowMs;
+	const recordedAt = ms(build.recordedAt) ?? input.nowMs;
 	const admittedSources = new Set(input.node.fromSources);
 	const slots = input.node.originSlots ?? [];
 	if (input.node.fromNodes.length === 0) {
@@ -146,7 +146,7 @@ export function freightAvailability(
 			for (const source of slot.fromSources) admittedSources.add(source);
 	}
 	for (const source of admittedSources) {
-		if (freightMatchesOrigin(freight, source) && recordedAt <= input.nowMs)
+		if (buildMatchesOrigin(build, source) && recordedAt <= input.nowMs)
 			paths.push({ via: source, at: recordedAt });
 	}
 
@@ -154,9 +154,7 @@ export function freightAvailability(
 		input.node.fromNodes.length > 0 &&
 		(slots.length === 0 ||
 			slots.some((slot) =>
-				slot.fromSources.some((source) =>
-					freightMatchesOrigin(freight, source),
-				),
+				slot.fromSources.some((source) => buildMatchesOrigin(build, source)),
 			))
 	) {
 		const strategy = effectiveAvailability(input.node, input.nodes);

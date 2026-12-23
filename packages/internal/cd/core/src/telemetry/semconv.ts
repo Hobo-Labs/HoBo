@@ -33,8 +33,8 @@ export const DEPLOYMENT_ENVIRONMENT_NAME =
 export const ERROR_TYPE = "error.type" as const;
 
 export const HOBO_ATTR = Object.freeze({
-	freightId: "hobo.freight.id",
-	freightAlias: "hobo.freight.alias",
+	buildId: "hobo.build.id",
+	buildAlias: "hobo.build.alias",
 	campId: "hobo.camp.id",
 	stationId: "hobo.station.id",
 	yardId: "hobo.yard.id",
@@ -113,7 +113,7 @@ export const RELEASE_RESOURCE = Object.freeze({
 	provider: "cloud.provider",
 	region: "cloud.region",
 	revision: "hobo.cd.revision",
-	digest: "hobo.freight.digest",
+	digest: "hobo.build.digest",
 	commit: "vcs.ref.head.revision",
 	ciRun: CICD.pipelineRunId,
 	cohort: "hobo.cd.cohort",

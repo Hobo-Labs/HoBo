@@ -7,7 +7,7 @@ import {
 	ReleaseRecordedRecordSchema,
 	ReleaseRecordSchema,
 } from "@hobo/cd-core";
-import { releaseId } from "@hobo/cd-core/freight";
+import { releaseId } from "@hobo/cd-core/builds";
 import {
 	createPlanGeneration,
 	inspectReleasePlan,
@@ -219,9 +219,7 @@ export async function parity(runtime: CdRuntime, origin: string) {
 		release,
 		recordedAt: new Date(now).toISOString(),
 		recordedBy: proposer.id,
-		bindings: [
-			{ key: "web", freightId: hash("freight"), evidenceRefs: [proof] },
-		],
+		bindings: [{ key: "web", buildId: hash("build"), evidenceRefs: [proof] }],
 	});
 	const options = { tenant, actor: proposer, expectedSeq: 0 };
 	await store.append(

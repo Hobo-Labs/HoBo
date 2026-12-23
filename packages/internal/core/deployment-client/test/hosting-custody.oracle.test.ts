@@ -10,7 +10,7 @@ import {
 } from "../src/index.js";
 import {
 	createFakeDelivery,
-	fakeFreightManifestCodec,
+	fakeBuildManifestCodec,
 } from "../src/testing/cd-delivery-fakes.js";
 import {
 	hostingFixture,
@@ -218,7 +218,7 @@ oracleProperty({
 					? {
 							kind: "cd",
 							cd: fake.cd,
-							freightManifest: fakeFreightManifestCodec,
+							buildManifest: fakeBuildManifestCodec,
 						}
 					: { kind: "cloud" };
 			const selected = { ...runtime, store, deployment };

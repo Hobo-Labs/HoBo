@@ -487,7 +487,7 @@ identity. A setup response cannot qualify the relay for CI.
 
 **`hobo ci deploy` delivers through HoBo CD.** Run with a deploy token
 (by hand, see the [README](README.md#deploying-the-relay-with-hobo)), it
-records the commit as Freight, delivers it to preview and verifies it there
+records the commit as a build, delivers it to preview and verifies it there
 (`/healthz` only: the preview Camp has no config-service binding, so its
 `/readyz` answers 503 `started:false`), then promotes it to production only
 because preview qualified it, sets the production Camp's non-secret

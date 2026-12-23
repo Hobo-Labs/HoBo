@@ -10,14 +10,14 @@ import type {
 } from "@hobo/core";
 import { PersistenceUnavailableError } from "@hobo/core";
 import type {
+	BuildAvailabilityRecord,
+	BuildBypassedRecord,
+	BuildQualifiedRecord,
+	BuildRecord,
 	CampStatusRecord,
 	ComplianceRecord,
 	FailoverRecord,
 	FanoutStatusRecord,
-	FreightApprovedRecord,
-	FreightAvailabilityRecord,
-	FreightQualifiedRecord,
-	FreightRecord,
 	PipelineRecord,
 	PlacementDecisionRecord,
 	PreviewEnvironmentRecord,
@@ -186,10 +186,10 @@ export function fakeReconciler(
 
 export type FacadeState = {
 	pipelines: PipelineRecord[];
-	available: Record<string, FreightAvailabilityRecord[]>;
-	freight: FreightRecord[];
-	qualifications: FreightQualifiedRecord[];
-	approvals: FreightApprovedRecord[];
+	available: Record<string, BuildAvailabilityRecord[]>;
+	build: BuildRecord[];
+	qualifications: BuildQualifiedRecord[];
+	approvals: BuildBypassedRecord[];
 	promotions: PromotionRecord[];
 	current: Record<string, SetRecord>;
 	status: Record<string, ReconcileObservationRecord>;
@@ -198,7 +198,7 @@ export type FacadeState = {
 	fanouts: FanoutStatusRecord[];
 	failovers: FailoverRecord[];
 	compliance: ComplianceRecord[];
-	fanoutQualified: Record<string, { campIds: string[]; freightId?: string }>;
+	fanoutQualified: Record<string, { campIds: string[]; buildId?: string }>;
 };
 
 export type FakeFacade = ContinuousDelivery & {
@@ -214,7 +214,7 @@ export function emptyState(): FacadeState {
 	return {
 		pipelines: [],
 		available: {},
-		freight: [],
+		build: [],
 		qualifications: [],
 		approvals: [],
 		promotions: [],
@@ -334,7 +334,7 @@ export function fakeFacade(state: FacadeState = emptyState()): FakeFacade {
 				return q
 					? {
 							qualifiedCampIds: q.campIds,
-							...(q.freightId ? { stableFreightId: q.freightId } : {}),
+							...(q.buildId ? { stableBuildId: q.buildId } : {}),
 						}
 					: { qualifiedCampIds: [] };
 			},
@@ -358,23 +358,23 @@ export function fakeFacade(state: FacadeState = emptyState()): FakeFacade {
 				return state.decisions.find((d) => d.decisionId === id);
 			},
 		},
-		freight: {
+		build: {
 			async retire(policy: RetentionPolicyRecord) {
 				await step("retention")();
 				retired.push(policy);
 				return [];
 			},
 			async get(id: string) {
-				return state.freight.find((f) => f.freightId === id);
+				return state.build.find((f) => f.buildId === id);
 			},
 			async getByAlias(alias: string) {
-				return state.freight.find((f) => f.alias === alias);
+				return state.build.find((f) => f.alias === alias);
 			},
 			async qualifications(id: string) {
-				return state.qualifications.filter((q) => q.freightId === id);
+				return state.qualifications.filter((q) => q.buildId === id);
 			},
-			async approvals(id: string) {
-				return state.approvals.filter((a) => a.freightId === id);
+			async bypasses(id: string) {
+				return state.approvals.filter((a) => a.buildId === id);
 			},
 		},
 		desired: {

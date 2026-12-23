@@ -1,10 +1,10 @@
 import type { ReleaseActionRequest } from "../../_generated/cue/release_actions/types.js";
 import type { ReleaseDecision, ReleaseDispatch } from "../../authz/release.js";
+import type { ReleaseLedger } from "../../builds/release-journal.js";
 import type {
 	ReleaseContentGrant,
 	ReleaseContentRequest,
 } from "../../feed/release-content.js";
-import type { ReleaseLedger } from "../../freight/release-journal.js";
 import type { ReleaseCapability } from "../../placement/release-capability.js";
 import type {
 	CdAuthorizer,
@@ -138,9 +138,9 @@ export type DeliveryDestination = Pick<
 export type DeliveryYard = Readonly<{
 	configDigest: Digest;
 	campId: string;
-	freightId: string;
+	buildId: string;
 	base?:
-		| Readonly<{ campId: string; setId: string; freightId: string }>
+		| Readonly<{ campId: string; setId: string; buildId: string }>
 		| undefined;
 	restore?: string | undefined;
 }>;

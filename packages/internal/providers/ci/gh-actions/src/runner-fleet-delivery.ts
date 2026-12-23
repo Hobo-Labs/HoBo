@@ -19,7 +19,6 @@ export const RUNNER_FLEET_PIPELINE = "hobo-ci-runner-fleet";
 export const RUNNER_FLEET_CAMP_SET = "hobo-ci-runner-fleet";
 // public-contract: placement name the runner-fleet pipeline targets (exported for deploy/runner-fleet).
 export const RUNNER_FLEET_PLACEMENT = "hobo-ci-runner-fleet";
-// public-contract: the Freight source polling GHCR for the worker image.
 export const RUNNER_IMAGE_SOURCE = "hobo-ci-runner-image";
 // public-contract: the Yard every runner host Camp belongs to (`<yard>/<host id>`).
 export const RUNNER_FLEET_YARD = "hobo-ci-runners";
@@ -32,9 +31,7 @@ export const RUNNER_FLEET_PROVIDER = "self-hosted";
 export const RUNNER_FLEET_RAIL = "hobo-ci-runner-fleet";
 // public-contract: credential locator the CD Station resolves to read GHCR (never stored).
 export const RUNNER_IMAGE_CREDENTIAL_REF = "owner://HOBO_CI_GHCR_READ_TOKEN";
-// public-contract: the Freight artifact a container-mode controller runs (the worker image).
 export const RUNNER_IMAGE_ARTIFACT = "hobo-ci-worker";
-// public-contract: Freight artifact names and runner-host realization parameter keys of the controller releases.
 export const RUNNER_RELEASE_ARTIFACTS = Object.freeze({
 	workerRelease: "hobo-ci-worker-release",
 	localRunnerRelease: "hobo-ci-local-runner-release",
@@ -80,7 +77,6 @@ const HOST_ID = /^[a-z0-9][a-z0-9-]{0,62}$/u;
 const HOST_KINDS = ["box-worker", "fleet-device", "developer-device"] as const;
 const RINGS = ["pilot", "fleet"] as const;
 
-/** A pilot host must keep taking jobs this long on new Freight before the rest move. */
 const PILOT_SOAK_MS = 10 * 60_000;
 /** Above the box worker's two-hour drain (`restart-worker.sh`), so a draining host is not failed. */
 const HOST_PROGRESS_DEADLINE_MS = 3 * 60 * 60_000;
@@ -162,7 +158,7 @@ export function parseRunnerHosts(text: string): RunnerHostsOutcome {
 	}
 	if (parsed.data.length > 1 && !parsed.data.some((h) => h.ring === "pilot"))
 		problems.push(
-			"no pilot host: mark one host ring pilot so new Freight reaches it first",
+			"no pilot host: mark one host ring pilot so a new build reaches it first",
 		);
 	if (problems.length > 0) return invalid(problems);
 	const hosts: RunnerHost[] = parsed.data.map((host) =>
@@ -504,25 +500,9 @@ export type RunnerFleetDeclaration = Readonly<{
 	>;
 }>;
 
-/**
- * The planning declaration of the `hobo-ci-runner-fleet` Bindle: one
- * resource, the runner controller, asking for the runner-host product as its
- * port (`{ type: "data.v1", port: "hobo:hobo-ci.runner-host/v1" }`), so
- * Matching places it only on an offering of exactly that product (a runner
- * host Camp's). Which controller a Set runs is not declared here: it is the
- * Freight's own artifacts (`runnerHostRealizationParameters`), so one
- * declaration plans every version.
- *
- * The fleet's Freight comes from its source with no declaration member, so
- * its `declaration_hash` is the source definition's digest; the Station
- * pairs this declaration with a Freight only while the source, as applied,
- * still has that digest (`hobo`'s `cd-runtime.ts`).
- */
 export function runnerFleetDeclaration(): RunnerFleetDeclaration {
 	return Object.freeze({
 		schema: "hobo.manifest/v1",
-		// The controller ships as an OCI image (and, for a process host, a
-		// release paired with it in the same Freight).
 		componentHost: Object.freeze({ kind: "oci", version: "1" }),
 		resources: Object.freeze({
 			[RUNNER_HOST_RESOURCE]: Object.freeze({
@@ -536,15 +516,14 @@ export function runnerFleetDeclaration(): RunnerFleetDeclaration {
 const DIGEST = /^sha256:[0-9a-f]{64}$/u;
 const OCI_BY_DIGEST = /^[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}$/u;
 
-/** One artifact of a Freight manifest, as `@hobo/cd` records it. */
-export type RunnerFreightArtifact = Readonly<{
+export type RunnerBuildArtifact = Readonly<{
 	name: string;
 	digest: string;
 	coordinate: string;
 }>;
 
 export function runnerHostRealizationParameters(
-	artifacts: readonly RunnerFreightArtifact[],
+	artifacts: readonly RunnerBuildArtifact[],
 ):
 	| Readonly<
 			{ image: string } & Partial<Record<RunnerReleaseParameter, string>>

@@ -11,8 +11,8 @@ import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import { createPipelineController } from "../../src/pipelines/index.js";
 import type { ChangeWindows } from "../../src/ports.js";
 import {
+	FakeBuildLedger,
 	FakeFanout,
-	FakeFreightLedger,
 	FakePlacement,
 	FakePromotions,
 	FakeTopology,
@@ -58,7 +58,7 @@ export type HarnessOptions = Readonly<{
 export function harness(options: HarnessOptions = {}) {
 	const c = clock(options.start ?? T0);
 	const store = new MemoryEventStore(c.now);
-	const ledger = new FakeFreightLedger();
+	const ledger = new FakeBuildLedger();
 	const promotions = new FakePromotions(store);
 	const placement = new FakePlacement();
 	const fanout = new FakeFanout();
@@ -79,7 +79,7 @@ export function harness(options: HarnessOptions = {}) {
 			store,
 			tenant: TENANT,
 			now: c.now,
-			freight: ledgerPort(ledger),
+			build: ledgerPort(ledger),
 			promotions,
 			placement,
 			fanout,
@@ -117,14 +117,14 @@ export function harness(options: HarnessOptions = {}) {
 			});
 		},
 		async promoted(
-			freightId: string,
+			buildId: string,
 			campIds: readonly string[],
 			pipelineName: string,
 			nodeName: string,
 		) {
 			const prior = [...promotions.records.values()].findLast(
 				(record) =>
-					record.freightId === freightId &&
+					record.buildId === buildId &&
 					record.pipeline === pipelineName &&
 					record.node === nodeName,
 			);
@@ -136,7 +136,7 @@ export function harness(options: HarnessOptions = {}) {
 					PromotionRecordSchema,
 					create(PromotionRecordSchema, {
 						promotionId: id,
-						freightId,
+						buildId,
 						targetCampIds: [...campIds],
 						pipeline: pipelineName,
 						node: nodeName,

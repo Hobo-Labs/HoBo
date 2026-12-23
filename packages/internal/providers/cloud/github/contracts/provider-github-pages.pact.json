@@ -3126,8 +3126,8 @@
 			}
 		},
 		{
-			"description": "look up the Pages deployment of the Freight tree's build version, which GitHub does not show",
-			"providerState": "the Pages deployment of the Freight tree's build version is not visible",
+			"description": "look up the Pages deployment of the build tree's build version, which GitHub does not show",
+			"providerState": "the Pages deployment of the build tree's build version is not visible",
 			"documentation": "https://docs.github.com/en/rest/pages/pages#get-the-status-of-a-github-pages-deployment",
 			"request": {
 				"method": "GET",
@@ -3199,8 +3199,8 @@
 			}
 		},
 		{
-			"description": "observe the Pages deployment of the Freight tree's build version: deployment_queued",
-			"providerState": "the Pages deployment of the Freight tree's build version is deployment_queued",
+			"description": "observe the Pages deployment of the build tree's build version: deployment_queued",
+			"providerState": "the Pages deployment of the build tree's build version is deployment_queued",
 			"documentation": "https://docs.github.com/en/rest/pages/pages#get-the-status-of-a-github-pages-deployment",
 			"request": {
 				"method": "GET",
@@ -3230,8 +3230,8 @@
 			}
 		},
 		{
-			"description": "observe the Pages deployment of the Freight tree's build version: succeed",
-			"providerState": "the Pages deployment of the Freight tree's build version is succeed",
+			"description": "observe the Pages deployment of the build tree's build version: succeed",
+			"providerState": "the Pages deployment of the build tree's build version is succeed",
 			"documentation": "https://docs.github.com/en/rest/pages/pages#get-the-status-of-a-github-pages-deployment",
 			"request": {
 				"method": "GET",
@@ -3261,8 +3261,8 @@
 			}
 		},
 		{
-			"description": "observe the Pages deployment of the Freight tree's build version: deployment_lost",
-			"providerState": "the Pages deployment of the Freight tree's build version is deployment_lost",
+			"description": "observe the Pages deployment of the build tree's build version: deployment_lost",
+			"providerState": "the Pages deployment of the build tree's build version is deployment_lost",
 			"documentation": "https://docs.github.com/en/rest/pages/pages#get-the-status-of-a-github-pages-deployment",
 			"request": {
 				"method": "GET",
@@ -3292,8 +3292,8 @@
 			}
 		},
 		{
-			"description": "observe the Pages deployment of the Freight tree's build version: deployment_content_failed",
-			"providerState": "the Pages deployment of the Freight tree's build version is deployment_content_failed",
+			"description": "observe the Pages deployment of the build tree's build version: deployment_content_failed",
+			"providerState": "the Pages deployment of the build tree's build version is deployment_content_failed",
 			"documentation": "https://docs.github.com/en/rest/pages/pages#get-the-status-of-a-github-pages-deployment",
 			"request": {
 				"method": "GET",
@@ -3424,7 +3424,7 @@
 			}
 		},
 		{
-			"description": "list the github-pages environment deployments: 7000001 of the Freight tree",
+			"description": "list the github-pages environment deployments: 7000001 of the build tree",
 			"providerState": "1 github-pages deployments exist, newest first",
 			"documentation": "https://docs.github.com/en/rest/deployments/deployments#list-deployments",
 			"request": {
@@ -3535,7 +3535,7 @@
 			}
 		},
 		{
-			"description": "list the github-pages environment deployments: 7000002 of a foreign build, 7000001 of the Freight tree",
+			"description": "list the github-pages environment deployments: 7000002 of a foreign build, 7000001 of the build tree",
 			"providerState": "2 github-pages deployments exist, newest first",
 			"documentation": "https://docs.github.com/en/rest/deployments/deployments#list-deployments",
 			"request": {
@@ -3618,7 +3618,7 @@
 			}
 		},
 		{
-			"description": "list the github-pages environment deployments: 7000003 of the Freight tree, 7000002 of a foreign build, 7000001 of the Freight tree",
+			"description": "list the github-pages environment deployments: 7000003 of the build tree, 7000002 of a foreign build, 7000001 of the build tree",
 			"providerState": "3 github-pages deployments exist, newest first",
 			"documentation": "https://docs.github.com/en/rest/deployments/deployments#list-deployments",
 			"request": {
@@ -3745,7 +3745,7 @@
 			}
 		},
 		{
-			"description": "list the github-pages environment deployments: 7000002 of the Freight tree, 7000001 of the Freight tree",
+			"description": "list the github-pages environment deployments: 7000002 of the build tree, 7000001 of the build tree",
 			"providerState": "2 github-pages deployments exist, newest first",
 			"documentation": "https://docs.github.com/en/rest/deployments/deployments#list-deployments",
 			"request": {

@@ -1,8 +1,8 @@
 import { create, toJson } from "@bufbuild/protobuf";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import {
-	FreightRecordSchema,
-	FreightSubject,
+	BuildRecordSchema,
+	BuildSubject,
 	PromotionRecordSchema,
 	PromotionState,
 	ReconcileObservationRecordSchema,
@@ -45,22 +45,22 @@ function json(value: JsonValue): JsonObject {
 	return value;
 }
 
-export async function recordFreight(
+export async function recordBuild(
 	j: Journal,
 	atMs: number,
-	freightId: string,
+	buildId: string,
 ): Promise<void> {
 	await append(
 		j,
 		atMs,
-		CD_STREAMS.freight(freightId),
-		CD_EVENTS.FreightRecorded,
+		CD_STREAMS.build(buildId),
+		CD_EVENTS.BuildRecorded,
 		json(
 			toJson(
-				FreightRecordSchema,
-				create(FreightRecordSchema, {
-					schemaVersion: "hobo.cd.freight/v1",
-					freightId,
+				BuildRecordSchema,
+				create(BuildRecordSchema, {
+					schemaVersion: "hobo.cd.build/v1",
+					buildId,
 					alias: "brave-otter",
 					recordedBy: "user:ops@acme",
 					recordedAt: new Date(atMs).toISOString(),
@@ -72,11 +72,11 @@ export async function recordFreight(
 
 export type PromotionFixture = Readonly<{
 	promotionId: string;
-	freightId: string;
+	buildId: string;
 	targets: readonly string[];
 	pipeline?: string;
 	node?: string;
-	subject?: FreightSubject;
+	subject?: BuildSubject;
 }>;
 
 function promotion(
@@ -90,13 +90,13 @@ function promotion(
 			create(PromotionRecordSchema, {
 				schemaVersion: "hobo.cd.promotion/v1",
 				promotionId: p.promotionId,
-				freightId: p.freightId,
+				buildId: p.buildId,
 				targetCampIds: [...targets],
 				pipeline: p.pipeline ?? "",
 				node: p.node ?? "",
 				state,
 				requestedBy: "user:ops@acme",
-				subject: p.subject ?? FreightSubject.BINDLE,
+				subject: p.subject ?? BuildSubject.BINDLE,
 			}),
 		),
 	);
@@ -151,7 +151,7 @@ export async function rolledBack(
 	j: Journal,
 	atMs: number,
 	rollbackId: string,
-	freightId: string,
+	buildId: string,
 	campId: string,
 ): Promise<void> {
 	await append(
@@ -160,7 +160,7 @@ export async function rolledBack(
 		CD_STREAMS.promotion(rollbackId),
 		CD_EVENTS.EnvPromoteRolledBack,
 		promotion(
-			{ promotionId: rollbackId, freightId, targets: [campId] },
+			{ promotionId: rollbackId, buildId, targets: [campId] },
 			PromotionState.ROLLED_BACK,
 			[campId],
 		),

@@ -123,14 +123,14 @@ const file = {
 	size: bytes.length,
 };
 const releaseId = sha256Digest(Buffer.from("release"));
-const freightId = sha256Digest(Buffer.from("freight"));
+const buildId = sha256Digest(Buffer.from("build"));
 const releaseContent: ReleaseContentAuthority = {
 	async authorize(scope, ctx) {
 		if (
 			scope.tenant !== TENANT ||
 			scope.campId !== "eu-1" ||
 			scope.releaseId !== releaseId ||
-			scope.freightId !== freightId ||
+			scope.buildId !== buildId ||
 			scope.reconcilerId !== ctx.principal.id
 		)
 			return;
@@ -156,7 +156,7 @@ async function transfer(
 ) {
 	const campId = "eu-1";
 	const set = await station.desired.publish(campId, resolvedFor(campId));
-	set.freightId = freightId;
+	set.buildId = buildId;
 	station.artifacts.blobs.set(file.digest, bytes);
 	const agent = await provisionAgent(station);
 	const transport = createHttpTransport({

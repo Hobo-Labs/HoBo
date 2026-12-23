@@ -39,7 +39,7 @@ export function parseNpmTarball(bytes: Uint8Array, digest: string): NpmTarball {
 		);
 	if (sha256Of(bytes) !== digest)
 		reject(
-			"artifact store returned bytes that do not hash to the Freight digest",
+			"artifact store returned bytes that do not hash to the build digest",
 			"repair the blob in the artifact store (re-put the build output); nothing was published",
 		);
 	const sha512 = createHash("sha512").update(bytes);

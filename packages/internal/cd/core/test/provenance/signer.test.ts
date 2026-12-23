@@ -215,7 +215,7 @@ describe("npm provenance signing", () => {
 		).toThrow(/digest does not match/u);
 	});
 
-	it("refuses a bundle the signer made over another statement (nothing reaches the Freight)", async () => {
+	it("refuses a bundle the signer made over another statement (nothing reaches the build)", async () => {
 		const build = githubActionsBuild(ENV);
 		const root = createTestTrustRoot();
 		const other = Buffer.from(

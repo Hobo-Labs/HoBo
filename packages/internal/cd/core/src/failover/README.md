@@ -47,21 +47,21 @@ CUE constraints in `data-models/failover.cue` agree with the recorded bodies
 
 ```
 PROPOSED ──(Rail automatic | approval; Station budget)──▶ REPLACING ─▶ VERIFYING ─▶ SHIFTING ─▶ PURGING ─▶ COMPLETED
-    └─▶ REFUSED (never started: unsafe, no Freight, no replacement, residency, handover, gate)
+    └─▶ REFUSED (never started: unsafe, no build, no replacement, residency, handover, gate)
 REPLACING/VERIFYING/SHIFTING ─▶ ABANDONED (replacement failed, or grace expired: both Camps kept)
 ```
 
 1. **Admission checks.** The source must hold no data resources: none in its
    resolved plan, and none the reconciler observed with a classification or a
    data kind. Otherwise the saga is refused `failover-unsafe`, naming a
-   Trails replica handover. The node must have qualified Freight. Declared
+   Trails replica handover. The node must have qualified builds. Declared
    `handover_outputs` must be present in the source's last observation.
 2. **Replacement.** Placement re-decides one Camp. Tainted Camps, the source
    and current members are excluded. Spread, residency and bindings are
    honoured. The controller then re-checks residency on the replacement's
    **declared** regions with `evaluateResidency` (defense in depth). With a
    `junctions` port, unreachable data is `failover-unsafe`.
-3. **Promote** the node's qualified Freight to the replacement with intent
+3. **Promote** the node's qualified builds to the replacement with intent
    `failover` and `sourceCampId`. The handover outputs are recorded on the
    failover record.
 4. **Verify.** The replacement's promotion must reach PROMOTED (verification
@@ -103,7 +103,7 @@ GRACEFUL. At most the node's fan-out `max_concurrency` moves run at once.
 |---|---|---|
 | `failover-unsafe` | data in the source, or unreachable from the replacement | Trails replica handover first; data never moves |
 | `failover-not-tainted` | `propose` without a NO_RUN taint | taint NO_RUN, or use `rebalance` |
-| `failover-no-qualified-freight` | node has no completed fan-out | complete a fan-out first |
+| `failover-no-qualified-build` | node has no completed fan-out | complete a fan-out first |
 | `failover-handover-missing` | declared output not observed | have the reconciler report it |
 | `placement-context-missing` | no Station/residency context composed | wire `placementContext` (fail closed) |
 | `failover-no-replacement` / `placement-unsatisfiable` | nothing eligible | bind more Camp sets or relax spread |

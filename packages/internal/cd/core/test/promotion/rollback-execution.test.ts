@@ -5,7 +5,7 @@ import type { EventEnvelope } from "@hobo/core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import fc from "fast-check";
 import { expect, it, vi } from "vitest";
-import { FreightSubject, PolicyMode } from "../../src/_generated/cd_pb.js";
+import { BuildSubject, PolicyMode } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS } from "../../src/events.js";
 import { PROMOTION_REASON } from "../../src/promotion/index.js";
 import { SAGA_FACT } from "../../src/promotion/state.js";
@@ -25,9 +25,9 @@ async function railFixture(suffix = "") {
 				policyMode: PolicyMode.INFORM,
 			}),
 		],
-		FreightSubject.RAIL,
+		BuildSubject.RAIL,
 	);
-	h.freight.add("r1", { subject: FreightSubject.RAIL });
+	h.build.add("r1", { subject: BuildSubject.RAIL });
 	h.pipelines.makeAvailable("rollback-fence-rail", "inform", "r1");
 	const request = {
 		campId: camp("dev-1"),
@@ -40,7 +40,7 @@ async function railFixture(suffix = "") {
 async function promoteRail(h: ReturnType<typeof harness>, service = h.service) {
 	const result = await service.promote(
 		{
-			freightId: fid("r1"),
+			buildId: fid("r1"),
 			targets: [camp("dev-1")],
 			idempotencyKey: "rail-fence-promotion",
 			pipeline: "rollback-fence-rail",

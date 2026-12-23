@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emit as emitArtifact } from "../../src/artifacts/telemetry.js";
+import { emitCounter as emitBuild } from "../../src/builds/journal.js";
 import { emit as emitFanout } from "../../src/fanout/journal.js";
-import { emitCounter as emitFreight } from "../../src/freight/journal.js";
 import { emit as emitInventory } from "../../src/inventory/support.js";
 import type { TelemetrySink } from "../../src/ports.js";
 import { emit as emitPosture } from "../../src/posture/journal.js";
@@ -37,7 +37,7 @@ describe("advisory CD metrics", () => {
 				() => emitMetrics(sink, [point]),
 				() => emitArtifact(sink, point.name, point.atMs, point.attributes),
 				() => emitFanout(sink, [point]),
-				() => emitFreight(sink, point),
+				() => emitBuild(sink, point),
 				() => emitInventory(sink, [point]),
 				() => emitPosture(sink, [point]),
 				() => emitPromotion(sink, point),

@@ -121,7 +121,7 @@ class Promote implements fc.AsyncCommand<Model, Real> {
 		const at = real.promotions.findIndex((p) => p.promotionId === this.id);
 		const promotion = create(PromotionRecordSchema, {
 			promotionId: this.id,
-			freightId: `freight-${this.id}`,
+			buildId: `build-${this.id}`,
 			targetCampIds: ["prod"],
 			state: PromotionState.PROMOTED,
 			requestedAt: new Date(

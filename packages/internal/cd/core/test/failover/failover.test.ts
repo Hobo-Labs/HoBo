@@ -22,7 +22,7 @@ import {
 	FAILOVER_REASON,
 	noRunDue,
 } from "../../src/failover/index.js";
-import { camp, FREIGHT, healthy, MINUTE, T0 } from "../fanout/fakes.js";
+import { BUILD, camp, healthy, MINUTE, T0 } from "../fanout/fakes.js";
 import { drive } from "../fanout/harness.js";
 import { topologyOf } from "./fakes.js";
 import {
@@ -49,7 +49,7 @@ describe("failover: provider region dies, Rail permits automation (§10 WP23 row
 			record?.state,
 		);
 		expect(record?.toCampId).toBe("eu-spare"); // a-us-spare sorts first but fails residency
-		expect(record?.freightId).toBe(FREIGHT);
+		expect(record?.buildId).toBe(BUILD);
 		const promote = s.h.promotions.calls.find(
 			(c) => c.request.intent === "failover",
 		);

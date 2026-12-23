@@ -50,13 +50,13 @@ import {
 } from "../fanout/journal.js";
 import { parseFanoutPlan } from "../fanout/policy.js";
 import type {
+	BuildId,
 	CampId,
 	CdAction,
 	CdContext,
 	CdFactories,
 	FailoverController,
 	FailoverId,
-	FreightId,
 	Outcome,
 	PlacementSubject,
 	PromotionId,
@@ -596,15 +596,15 @@ export function createFailoverController(
 			pipeline: f.pipeline,
 			node: f.node,
 		});
-		const freightId = qualified.stableFreightId;
-		if (freightId === undefined)
+		const buildId = qualified.stableBuildId;
+		if (buildId === undefined)
 			return terminal(
 				view,
 				FailoverState.REFUSED,
 				[
 					reason(
-						FAILOVER_REASON.noQualifiedFreight,
-						`${f.pipeline}/${f.node} has no qualified Freight`,
+						FAILOVER_REASON.noQualifiedBuild,
+						`${f.pipeline}/${f.node} has no qualified build`,
 						"complete a fan-out on the node first",
 						f.failoverId,
 					),
@@ -635,7 +635,7 @@ export function createFailoverController(
 			);
 		const promoted = await d.promotions.promote(
 			{
-				freightId,
+				buildId,
 				targets: [asCamp(toCampId)],
 				idempotencyKey: `failover:${f.failoverId}:promote`,
 				requestMode: "automatic",
@@ -672,7 +672,7 @@ export function createFailoverController(
 				failover: {
 					state: FailoverState.REPLACING,
 					toCampId,
-					freightId,
+					buildId,
 					decisionId,
 					promotionId: promoted.value.promotionId,
 					handover: outputs.value,
@@ -716,7 +716,7 @@ export function createFailoverController(
 		if (view.fact.purged || f.purge === PurgeMode.NEVER) return true;
 		const result = await d.promotions.promote(
 			{
-				freightId: f.freightId as FreightId,
+				buildId: f.buildId as BuildId,
 				targets: [asCamp(f.fromCampId)],
 				idempotencyKey: `failover:${f.failoverId}:purge`,
 				requestMode: "automatic",

@@ -1,11 +1,11 @@
 ---
 type: Runbook
-title: "HoBo.CD runbook: Freight ingest"
+title: "HoBo.CD runbook: Build ingest"
 description: "OIDC trusted publishing and attestation pushes. Assembled from the Runbook section of packages/internal/cd/core/src/ingest/README.md."
 tags: [hobo, cd, runbook, ingest]
 ---
 
-# HoBo.CD runbook: Freight ingest
+# HoBo.CD runbook: Build ingest
 
 OIDC trusted publishing and attestation pushes. This page is assembled from the **Runbook** section of `packages/internal/cd/core/src/ingest/README.md`,
 which stays the source of truth; update that section and re-assemble. The
@@ -26,4 +26,4 @@ symptom index is [index.md](./index.md).
 | `provenance-unverified` | The verifier refused, or its result left a subject uncovered or unverified. | Re-sign the exact statement with a trusted builder and signer. Check the source subscriptions' trusted builder and signer pins. |
 | `unverified-trigger` on a CDEvent | The carried attestation did not verify. The polls in the message were still scheduled. | Nothing is lost: the poll reads the source. Fix the attestation if push creation is wanted. |
 | `ingest-journal-conflict` on `trust` | Another trust change for that publisher landed first. | Re-read the publisher (`readTrustedPublishers`) and retry if the change is still wanted. |
-| `cdevent-unsupported` | Not an artifact event. | Send other CDEvents to the outbound boundary, not to Freight ingest. |
+| `cdevent-unsupported` | Not an artifact event. | Send other CDEvents to the outbound boundary, not to build ingest. |

@@ -47,7 +47,7 @@ export function classify(
 							reason(
 								FANOUT_REASON.promotionFailed,
 								`promotion ${promotion.promotionId} for Camp ${campId} ended ${state}`,
-								"inspect the promotion journal; fix the cause and promote newer Freight",
+								"inspect the promotion journal; fix the cause and promote newer builds",
 								campId,
 							),
 						],
@@ -59,8 +59,8 @@ export function classify(
 			reasons: [
 				reason(
 					FANOUT_REASON.superseded,
-					`promotion ${promotion.promotionId} for Camp ${campId} was superseded by newer Freight`,
-					"none: the Camp converges to the node's current qualified Freight",
+					`promotion ${promotion.promotionId} for Camp ${campId} was superseded by newer builds`,
+					"none: the Camp converges to the node's current qualified build",
 					campId,
 				),
 			],
@@ -126,7 +126,7 @@ export function eligibility(
 			reason(
 				FANOUT_REASON.campTainted,
 				`Camp ${campId} carries taint ${taint.key} (${TaintEffect[taint.effect] ?? "?"})`,
-				"clear the cause (or untaint); the Camp catches up to the node's qualified Freight",
+				"clear the cause (or untaint); the Camp catches up to the node's qualified builds",
 				campId,
 			),
 		];

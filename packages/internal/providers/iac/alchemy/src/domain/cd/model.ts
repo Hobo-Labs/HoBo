@@ -3,17 +3,17 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import {
+	CdBuild,
+	StageManualApprovalRecord,
+	StageQualificationRecord,
+} from "./CdBuild.aggregate.js";
+import {
 	CdDeliveryRun,
 	DeliveryRunApproved,
 	DeliveryRunStarted,
 	StartDeliveryRun,
 } from "./CdDeliveryRun.aggregate.js";
 import { CdFanout } from "./CdFanout.aggregate.js";
-import {
-	CdFreight,
-	StageManualApprovalRecord,
-	StageQualificationRecord,
-} from "./CdFreight.aggregate.js";
 import {
 	CdPromotion,
 	CdPromotionApproved,
@@ -38,15 +38,15 @@ import {
 import {
 	ApproverId,
 	BranchName,
+	BuildAlias,
+	BuildArtifactRef,
+	BuildDigest,
 	CampTargetId,
 	DEFAULT_ORIGIN_SLOT,
 	DeliveryFlowKind,
 	DeliveryFlowTarget,
 	DeliveryRunId,
 	EpochMs,
-	FreightAlias,
-	FreightArtifactRef,
-	FreightDigest,
 	NonEmptyReason,
 	NonNegativeCount,
 	type OriginSlotId,
@@ -75,13 +75,13 @@ export const StartCdPromotionPolicyLive = StartCdPromotionPolicy.toLayer(
 				if (event.requiresApproval) return;
 				yield* runPromotion.start(source, {
 					campId: event.campId,
-					freightDigest: event.freightDigest,
+					buildDigest: event.buildDigest,
 				});
 				return;
 			}
 			yield* runPromotion.start(source, {
 				campId: event.campId,
-				freightDigest: event.freightDigest,
+				buildDigest: event.buildDigest,
 			});
 		});
 	}),
@@ -95,7 +95,7 @@ export class StagePromotionToDeliveryRunPolicy extends Domain.Policy(
 	},
 	{
 		description:
-			"Starts a CdDeliveryRun aggregate whenever a Stage starts promoting eligible or queued Freight.",
+			"Starts a CdDeliveryRun aggregate whenever a Stage starts promoting eligible or queued builds.",
 	},
 ) {}
 
@@ -111,7 +111,7 @@ export const StagePromotionToDeliveryRunPolicyLive =
 							aggregateId: event.deliveryRunId,
 							stageId: source.id,
 							campId: event.campId,
-							freightDigest: event.freightDigest,
+							buildDigest: event.buildDigest,
 							previousRevision: event.previousRevision,
 							flowKind: event.deliveryFlow,
 							flowTarget: event.flowTarget,
@@ -149,7 +149,7 @@ export const StartCdDeliveryFlowPolicyLive = StartCdDeliveryFlowPolicy.toLayer(
 			yield* runFlow.start(source, {
 				stageId: event.stageId,
 				campId: event.campId,
-				freightDigest: event.freightDigest,
+				buildDigest: event.buildDigest,
 				previousRevision: event.previousRevision,
 				flowKind: event.flowKind,
 				flowTarget: event.flowTarget,
@@ -165,42 +165,42 @@ export const CdPromotionStatusState = Schema.Union([
 	Schema.TaggedStruct("Idle", {}),
 	Schema.TaggedStruct("PendingApproval", {
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 	}),
 	Schema.TaggedStruct("Approved", {
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		approver: Schema.NullOr(ApproverId),
 	}),
 	Schema.TaggedStruct("Realized", {
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		approver: Schema.NullOr(ApproverId),
 		realizationRef: RealizationRef,
 	}),
 	Schema.TaggedStruct("Verified", {
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		approver: Schema.NullOr(ApproverId),
 		realizationRef: RealizationRef,
 		summary: NonEmptyReason,
 	}),
 	Schema.TaggedStruct("Completed", {
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		approver: Schema.NullOr(ApproverId),
 		realizationRef: RealizationRef,
 	}),
 	Schema.TaggedStruct("RolledBack", {
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		approver: Schema.NullOr(ApproverId),
 		realizationRef: RealizationRef,
 		reason: NonEmptyReason,
 	}),
 	Schema.TaggedStruct("Failed", {
 		campId: Schema.NullOr(CampTargetId),
-		freightDigest: Schema.NullOr(FreightDigest),
+		buildDigest: Schema.NullOr(BuildDigest),
 		approver: Schema.NullOr(ApproverId),
 		realizationRef: Schema.NullOr(RealizationRef),
 		reason: NonEmptyReason,
@@ -221,18 +221,18 @@ export class CdPromotionStatusView extends Domain.View(
 					? {
 							_tag: "PendingApproval" as const,
 							campId: event.campId,
-							freightDigest: event.freightDigest,
+							buildDigest: event.buildDigest,
 						}
 					: {
 							_tag: "Approved" as const,
 							campId: event.campId,
-							freightDigest: event.freightDigest,
+							buildDigest: event.buildDigest,
 							approver: null,
 						},
 			CdPromotionApproved: (_state, event) => ({
 				_tag: "Approved" as const,
 				campId: event.campId,
-				freightDigest: event.freightDigest,
+				buildDigest: event.buildDigest,
 				approver: event.approver,
 			}),
 			CdPromotionRealized: (state, event) =>
@@ -240,7 +240,7 @@ export class CdPromotionStatusView extends Domain.View(
 					? {
 							_tag: "Realized" as const,
 							campId: state.campId,
-							freightDigest: state.freightDigest,
+							buildDigest: state.buildDigest,
 							approver: state.approver,
 							realizationRef: event.realizationRef,
 						}
@@ -250,7 +250,7 @@ export class CdPromotionStatusView extends Domain.View(
 					? {
 							_tag: "Verified" as const,
 							campId: state.campId,
-							freightDigest: state.freightDigest,
+							buildDigest: state.buildDigest,
 							approver: state.approver,
 							realizationRef: state.realizationRef,
 							summary: event.summary,
@@ -261,7 +261,7 @@ export class CdPromotionStatusView extends Domain.View(
 					? {
 							_tag: "Completed" as const,
 							campId: state.campId,
-							freightDigest: state.freightDigest,
+							buildDigest: state.buildDigest,
 							approver: state.approver,
 							realizationRef: event.realizationRef,
 						}
@@ -271,7 +271,7 @@ export class CdPromotionStatusView extends Domain.View(
 					? {
 							_tag: "RolledBack" as const,
 							campId: state.campId,
-							freightDigest: state.freightDigest,
+							buildDigest: state.buildDigest,
 							approver: state.approver,
 							realizationRef: state.realizationRef,
 							reason: event.reason,
@@ -283,7 +283,7 @@ export class CdPromotionStatusView extends Domain.View(
 						return {
 							_tag: "Failed" as const,
 							campId: null,
-							freightDigest: null,
+							buildDigest: null,
 							approver: null,
 							realizationRef: null,
 							reason: event.reason,
@@ -292,7 +292,7 @@ export class CdPromotionStatusView extends Domain.View(
 						return {
 							_tag: "Failed" as const,
 							campId: state.campId,
-							freightDigest: state.freightDigest,
+							buildDigest: state.buildDigest,
 							approver: null,
 							realizationRef: null,
 							reason: event.reason,
@@ -301,7 +301,7 @@ export class CdPromotionStatusView extends Domain.View(
 						return {
 							_tag: "Failed" as const,
 							campId: state.campId,
-							freightDigest: state.freightDigest,
+							buildDigest: state.buildDigest,
 							approver: state.approver,
 							realizationRef: null,
 							reason: event.reason,
@@ -314,7 +314,7 @@ export class CdPromotionStatusView extends Domain.View(
 						return {
 							_tag: "Failed" as const,
 							campId: state.campId,
-							freightDigest: state.freightDigest,
+							buildDigest: state.buildDigest,
 							approver: state.approver,
 							realizationRef: state.realizationRef,
 							reason: event.reason,
@@ -392,32 +392,32 @@ export class CdFanoutStatusView extends Domain.View("CdFanoutStatusView", {
 	},
 }) {}
 
-export const CdFreightCatalogState = Schema.Union([
+export const CdBuildCatalogState = Schema.Union([
 	Schema.TaggedStruct("Unrecorded", {}),
 	Schema.TaggedStruct("Active", {
 		warehouseId: WarehouseId,
-		alias: FreightAlias,
-		artifacts: Schema.NonEmptyArray(FreightArtifactRef),
+		alias: BuildAlias,
+		artifacts: Schema.NonEmptyArray(BuildArtifactRef),
 		recordedAtMs: EpochMs,
 		qualifications: Schema.Array(StageQualificationRecord),
 		approvals: Schema.Array(StageManualApprovalRecord),
 	}),
 	Schema.TaggedStruct("Yanked", {
 		warehouseId: WarehouseId,
-		alias: FreightAlias,
+		alias: BuildAlias,
 		reason: NonEmptyReason,
 		yankedAtMs: EpochMs,
 	}),
 ]);
-export type CdFreightCatalogState = typeof CdFreightCatalogState.Type;
+export type CdBuildCatalogState = typeof CdBuildCatalogState.Type;
 
-export class CdFreightCatalogView extends Domain.View("CdFreightCatalogView", {
-	from: [CdFreight],
-	key: CdFreight,
-	state: CdFreightCatalogState,
+export class CdBuildCatalogView extends Domain.View("CdBuildCatalogView", {
+	from: [CdBuild],
+	key: CdBuild,
+	state: CdBuildCatalogState,
 	initial: { _tag: "Unrecorded" },
 	evolve: {
-		FreightRecorded: (_state, event) => ({
+		BuildRecorded: (_state, event) => ({
 			_tag: "Active" as const,
 			warehouseId: event.warehouseId,
 			alias: event.alias,
@@ -426,14 +426,14 @@ export class CdFreightCatalogView extends Domain.View("CdFreightCatalogView", {
 			qualifications: [],
 			approvals: [],
 		}),
-		FreightAliasUpdated: (state, event) =>
+		BuildAliasUpdated: (state, event) =>
 			state._tag === "Active"
 				? {
 						...state,
 						alias: event.alias,
 					}
 				: state,
-		FreightQualifiedInStage: (state, event) =>
+		BuildQualifiedInStage: (state, event) =>
 			state._tag === "Active"
 				? {
 						...state,
@@ -448,7 +448,7 @@ export class CdFreightCatalogView extends Domain.View("CdFreightCatalogView", {
 						],
 					}
 				: state,
-		FreightManuallyApproved: (state, event) =>
+		BuildManuallyApproved: (state, event) =>
 			state._tag === "Active"
 				? {
 						...state,
@@ -464,7 +464,7 @@ export class CdFreightCatalogView extends Domain.View("CdFreightCatalogView", {
 						],
 					}
 				: state,
-		FreightYanked: (state, event) =>
+		BuildYanked: (state, event) =>
 			state._tag === "Active"
 				? {
 						_tag: "Yanked" as const,
@@ -490,9 +490,9 @@ function syncViewSlots(
 		if (prev === undefined) {
 			return {
 				slotId: slotConfig.slotId,
-				currentFreightDigest: null,
+				currentBuildDigest: null,
 				autoPromotionHeld: false,
-				heldFreightDigest: null,
+				heldBuildDigest: null,
 				lastVerifiedAtMs: null,
 			};
 		}
@@ -500,7 +500,7 @@ function syncViewSlots(
 			return {
 				...prev,
 				autoPromotionHeld: false,
-				heldFreightDigest: null,
+				heldBuildDigest: null,
 			};
 		}
 		return prev;
@@ -523,9 +523,9 @@ function updateViewSlot(
 		...next,
 		update({
 			slotId: originSlot,
-			currentFreightDigest: null,
+			currentBuildDigest: null,
 			autoPromotionHeld: false,
-			heldFreightDigest: null,
+			heldBuildDigest: null,
 			lastVerifiedAtMs: null,
 		}),
 	];
@@ -535,7 +535,7 @@ export const CdStageStatusState = Schema.Union([
 	Schema.TaggedStruct("Unconfigured", {}),
 	Schema.TaggedStruct("Idle", {
 		config: CdStageConfig,
-		currentFreightDigest: Schema.NullOr(FreightDigest),
+		currentBuildDigest: Schema.NullOr(BuildDigest),
 		currentVerified: Schema.Boolean,
 		lastVerifiedAtMs: Schema.NullOr(EpochMs),
 		slots: Schema.Array(OriginSlotStatus),
@@ -543,8 +543,8 @@ export const CdStageStatusState = Schema.Union([
 	Schema.TaggedStruct("Promoting", {
 		config: CdStageConfig,
 		activeRunId: DeliveryRunId,
-		activeFreightDigest: FreightDigest,
-		currentFreightDigest: Schema.NullOr(FreightDigest),
+		activeBuildDigest: BuildDigest,
+		currentBuildDigest: Schema.NullOr(BuildDigest),
 		currentVerified: Schema.Boolean,
 		lastVerifiedAtMs: Schema.NullOr(EpochMs),
 		slots: Schema.Array(OriginSlotStatus),
@@ -553,8 +553,8 @@ export const CdStageStatusState = Schema.Union([
 	Schema.TaggedStruct("Verifying", {
 		config: CdStageConfig,
 		activeRunId: DeliveryRunId,
-		activeFreightDigest: FreightDigest,
-		currentFreightDigest: Schema.NullOr(FreightDigest),
+		activeBuildDigest: BuildDigest,
+		currentBuildDigest: Schema.NullOr(BuildDigest),
 		currentVerified: Schema.Boolean,
 		lastVerifiedAtMs: Schema.NullOr(EpochMs),
 		slots: Schema.Array(OriginSlotStatus),
@@ -575,7 +575,7 @@ export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 				? {
 						_tag: "Idle" as const,
 						config: event.config,
-						currentFreightDigest: null,
+						currentBuildDigest: null,
 						currentVerified: false,
 						lastVerifiedAtMs: null,
 						slots: syncViewSlots(event.config, []),
@@ -592,8 +592,8 @@ export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 						_tag: "Promoting" as const,
 						config: state.config,
 						activeRunId: event.deliveryRunId,
-						activeFreightDigest: event.freightDigest,
-						currentFreightDigest: state.currentFreightDigest,
+						activeBuildDigest: event.buildDigest,
+						currentBuildDigest: state.currentBuildDigest,
 						currentVerified: state.currentVerified,
 						lastVerifiedAtMs: state.lastVerifiedAtMs,
 						slots: state.slots,
@@ -605,7 +605,7 @@ export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 						...state,
 						pending: {
 							deliveryRunId: event.deliveryRunId,
-							freightDigest: event.freightDigest,
+							buildDigest: event.buildDigest,
 							requestedAtMs: event.requestedAtMs,
 							originSlot: event.originSlot ?? DEFAULT_ORIGIN_SLOT,
 							trigger: event.trigger ?? "manual",
@@ -620,8 +620,8 @@ export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 						_tag: "Verifying" as const,
 						config: state.config,
 						activeRunId: state.activeRunId,
-						activeFreightDigest: state.activeFreightDigest,
-						currentFreightDigest: state.currentFreightDigest,
+						activeBuildDigest: state.activeBuildDigest,
+						currentBuildDigest: state.currentBuildDigest,
 						currentVerified: state.currentVerified,
 						lastVerifiedAtMs: state.lastVerifiedAtMs,
 						slots: state.slots,
@@ -633,7 +633,7 @@ export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 				? {
 						_tag: "Idle" as const,
 						config: state.config,
-						currentFreightDigest: event.freightDigest,
+						currentBuildDigest: event.buildDigest,
 						currentVerified: true,
 						lastVerifiedAtMs: event.qualifiedAtMs,
 						slots: updateViewSlot(
@@ -641,7 +641,7 @@ export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 							event.originSlot ?? DEFAULT_ORIGIN_SLOT,
 							(slot) => ({
 								...slot,
-								currentFreightDigest: event.freightDigest,
+								currentBuildDigest: event.buildDigest,
 								lastVerifiedAtMs: event.qualifiedAtMs,
 							}),
 						),
@@ -655,7 +655,7 @@ export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 						slots: updateViewSlot(state.slots, event.originSlot, (slot) => ({
 							...slot,
 							autoPromotionHeld: true,
-							heldFreightDigest: event.freightDigest,
+							heldBuildDigest: event.buildDigest,
 						})),
 					},
 		StageAutoPromotionHoldCleared: (state, event) =>
@@ -666,7 +666,7 @@ export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 						slots: updateViewSlot(state.slots, event.originSlot, (slot) => ({
 							...slot,
 							autoPromotionHeld: false,
-							heldFreightDigest: null,
+							heldBuildDigest: null,
 						})),
 					},
 		StagePromotionFailed: (state) =>
@@ -674,7 +674,7 @@ export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 				? {
 						_tag: "Idle" as const,
 						config: state.config,
-						currentFreightDigest: state.currentFreightDigest,
+						currentBuildDigest: state.currentBuildDigest,
 						currentVerified: state.currentVerified,
 						lastVerifiedAtMs: state.lastVerifiedAtMs,
 						slots: state.slots,
@@ -686,8 +686,8 @@ export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 						_tag: "Verifying" as const,
 						config: state.config,
 						activeRunId: event.deliveryRunId,
-						activeFreightDigest: event.freightDigest,
-						currentFreightDigest: state.currentFreightDigest,
+						activeBuildDigest: event.buildDigest,
+						currentBuildDigest: state.currentBuildDigest,
 						currentVerified: state.currentVerified,
 						lastVerifiedAtMs: state.lastVerifiedAtMs,
 						slots: state.slots,
@@ -699,7 +699,7 @@ export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 				? {
 						_tag: "Idle" as const,
 						config: state.config,
-						currentFreightDigest: state.currentFreightDigest,
+						currentBuildDigest: state.currentBuildDigest,
 						currentVerified: false,
 						lastVerifiedAtMs: state.lastVerifiedAtMs,
 						slots: state.slots,
@@ -713,14 +713,14 @@ export const CdDeliveryRunStatusState = Schema.Union([
 	Schema.TaggedStruct("PendingApproval", {
 		stageId: StageId,
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		flowKind: DeliveryFlowKind,
 		flowTarget: DeliveryFlowTarget,
 	}),
 	Schema.TaggedStruct("Publishing", {
 		stageId: StageId,
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		flowKind: DeliveryFlowKind,
 		flowTarget: DeliveryFlowTarget,
 		approver: Schema.NullOr(ApproverId),
@@ -728,7 +728,7 @@ export const CdDeliveryRunStatusState = Schema.Union([
 	Schema.TaggedStruct("AwaitingPullRequest", {
 		stageId: StageId,
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		flowKind: DeliveryFlowKind,
 		flowTarget: DeliveryFlowTarget,
 		prId: PullRequestId,
@@ -738,7 +738,7 @@ export const CdDeliveryRunStatusState = Schema.Union([
 	Schema.TaggedStruct("AwaitingConvergence", {
 		stageId: StageId,
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		flowKind: DeliveryFlowKind,
 		flowTarget: DeliveryFlowTarget,
 		targetRevision: RevisionRef,
@@ -747,7 +747,7 @@ export const CdDeliveryRunStatusState = Schema.Union([
 	Schema.TaggedStruct("Verifying", {
 		stageId: StageId,
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		flowKind: DeliveryFlowKind,
 		flowTarget: DeliveryFlowTarget,
 		appliedRevision: RevisionRef,
@@ -756,7 +756,7 @@ export const CdDeliveryRunStatusState = Schema.Union([
 	Schema.TaggedStruct("Completed", {
 		stageId: StageId,
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		flowKind: DeliveryFlowKind,
 		flowTarget: DeliveryFlowTarget,
 		appliedRevision: RevisionRef,
@@ -766,7 +766,7 @@ export const CdDeliveryRunStatusState = Schema.Union([
 	Schema.TaggedStruct("RolledBack", {
 		stageId: StageId,
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		flowKind: DeliveryFlowKind,
 		flowTarget: DeliveryFlowTarget,
 		rollbackRevision: Schema.NullOr(RevisionRef),
@@ -774,7 +774,7 @@ export const CdDeliveryRunStatusState = Schema.Union([
 	}),
 	Schema.TaggedStruct("Failed", {
 		stageId: Schema.NullOr(StageId),
-		freightDigest: Schema.NullOr(FreightDigest),
+		buildDigest: Schema.NullOr(BuildDigest),
 		reason: NonEmptyReason,
 	}),
 ]);
@@ -794,7 +794,7 @@ export class CdDeliveryRunStatusView extends Domain.View(
 							_tag: "PendingApproval" as const,
 							stageId: event.stageId,
 							campId: event.campId,
-							freightDigest: event.freightDigest,
+							buildDigest: event.buildDigest,
 							flowKind: event.flowKind,
 							flowTarget: event.flowTarget,
 						}
@@ -802,7 +802,7 @@ export class CdDeliveryRunStatusView extends Domain.View(
 							_tag: "Publishing" as const,
 							stageId: event.stageId,
 							campId: event.campId,
-							freightDigest: event.freightDigest,
+							buildDigest: event.buildDigest,
 							flowKind: event.flowKind,
 							flowTarget: event.flowTarget,
 							approver: null,
@@ -811,7 +811,7 @@ export class CdDeliveryRunStatusView extends Domain.View(
 				_tag: "Publishing" as const,
 				stageId: event.stageId,
 				campId: event.campId,
-				freightDigest: event.freightDigest,
+				buildDigest: event.buildDigest,
 				flowKind: event.flowKind,
 				flowTarget: event.flowTarget,
 				approver: event.approver,
@@ -822,7 +822,7 @@ export class CdDeliveryRunStatusView extends Domain.View(
 							_tag: "AwaitingConvergence" as const,
 							stageId: state.stageId,
 							campId: state.campId,
-							freightDigest: state.freightDigest,
+							buildDigest: state.buildDigest,
 							flowKind: state.flowKind,
 							flowTarget: state.flowTarget,
 							targetRevision: event.revision,
@@ -835,7 +835,7 @@ export class CdDeliveryRunStatusView extends Domain.View(
 							_tag: "AwaitingPullRequest" as const,
 							stageId: state.stageId,
 							campId: state.campId,
-							freightDigest: state.freightDigest,
+							buildDigest: state.buildDigest,
 							flowKind: state.flowKind,
 							flowTarget: state.flowTarget,
 							prId: event.prId,
@@ -849,7 +849,7 @@ export class CdDeliveryRunStatusView extends Domain.View(
 							_tag: "AwaitingConvergence" as const,
 							stageId: state.stageId,
 							campId: state.campId,
-							freightDigest: state.freightDigest,
+							buildDigest: state.buildDigest,
 							flowKind: state.flowKind,
 							flowTarget: state.flowTarget,
 							targetRevision: event.mergeRevision,
@@ -862,7 +862,7 @@ export class CdDeliveryRunStatusView extends Domain.View(
 							_tag: "Verifying" as const,
 							stageId: state.stageId,
 							campId: state.campId,
-							freightDigest: state.freightDigest,
+							buildDigest: state.buildDigest,
 							flowKind: state.flowKind,
 							flowTarget: state.flowTarget,
 							appliedRevision: event.appliedRevision,
@@ -876,7 +876,7 @@ export class CdDeliveryRunStatusView extends Domain.View(
 							_tag: "Completed" as const,
 							stageId: state.stageId,
 							campId: state.campId,
-							freightDigest: state.freightDigest,
+							buildDigest: state.buildDigest,
 							flowKind: state.flowKind,
 							flowTarget: state.flowTarget,
 							appliedRevision: event.appliedRevision,
@@ -890,7 +890,7 @@ export class CdDeliveryRunStatusView extends Domain.View(
 							_tag: "RolledBack" as const,
 							stageId: state.stageId,
 							campId: state.campId,
-							freightDigest: state.freightDigest,
+							buildDigest: state.buildDigest,
 							flowKind: state.flowKind,
 							flowTarget: state.flowTarget,
 							rollbackRevision: event.rollbackRevision,
@@ -900,7 +900,7 @@ export class CdDeliveryRunStatusView extends Domain.View(
 			DeliveryRunFailed: (_state, event) => ({
 				_tag: "Failed" as const,
 				stageId: event.stageId,
-				freightDigest: event.freightDigest,
+				buildDigest: event.buildDigest,
 				reason: event.reason,
 			}),
 		},
@@ -910,11 +910,11 @@ export class CdDeliveryRunStatusView extends Domain.View(
 export class CdRelease extends Domain.Model(
 	"CdRelease",
 	{
-		aggregates: [CdPromotion, CdFanout, CdFreight, CdStage, CdDeliveryRun],
+		aggregates: [CdPromotion, CdFanout, CdBuild, CdStage, CdDeliveryRun],
 		views: [
 			CdPromotionStatusView,
 			CdFanoutStatusView,
-			CdFreightCatalogView,
+			CdBuildCatalogView,
 			CdStageStatusView,
 			CdDeliveryRunStatusView,
 		],
@@ -927,7 +927,7 @@ export class CdRelease extends Domain.Model(
 	},
 	{
 		description:
-			"Continuous delivery Freight lineage, Stage promotion graph, pluggable pull-based delivery flows, verification, fail-closed rollback compensation, and wave fanout model.",
+			"Continuous delivery build lineage, Stage promotion graph, pluggable pull-based delivery flows, verification, fail-closed rollback compensation, and wave fanout model.",
 	},
 ) {}
 
@@ -940,13 +940,13 @@ export class CdReleaseApi extends Domain.Api(
 			"ApproveCdPromotion",
 			"StartCdFanout",
 			"RecordFanoutCampOutcome",
-			"RecordFreight",
-			"SetFreightAlias",
-			"ApproveFreightForStage",
-			"YankFreight",
+			"RecordBuild",
+			"SetBuildAlias",
+			"ApproveBuildForStage",
+			"YankBuild",
 			"ConfigureCdStage",
 			"RequestStagePromotion",
-			"ReverifyStageFreight",
+			"ReverifyStageBuild",
 			"AbortStageVerification",
 			"StartDeliveryRun",
 			"ApproveDeliveryRun",
@@ -954,14 +954,14 @@ export class CdReleaseApi extends Domain.Api(
 		views: [
 			"CdPromotionStatusView",
 			"CdFanoutStatusView",
-			"CdFreightCatalogView",
+			"CdBuildCatalogView",
 			"CdStageStatusView",
 			"CdDeliveryRunStatusView",
 		],
 	},
 	{
 		description:
-			"Control API for HoBo CD Freight, Stage lineage, pluggable pull-based delivery runs, promotions, and multi-camp wave fanout.",
+			"Control API for HoBo CD builds, Stage lineage, pluggable pull-based delivery runs, promotions, and multi-camp wave fanout.",
 	},
 ) {}
 

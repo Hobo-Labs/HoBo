@@ -6,17 +6,17 @@ import {
 } from "@hobo/control-plane";
 import type { JsonObject, PrincipalRef } from "@hobo/core";
 import {
+	type BuildAvailabilityRecord,
+	BuildAvailabilityRecordSchema,
+	type BuildBypassedRecord,
+	BuildBypassedRecordSchema,
+	type BuildQualifiedRecord,
+	BuildQualifiedRecordSchema,
+	type BuildRecord,
+	BuildRecordSchema,
+	BuildSubject,
 	type DeltaRecord,
 	DeltaRecordSchema,
-	type FreightApprovedRecord,
-	FreightApprovedRecordSchema,
-	type FreightAvailabilityRecord,
-	FreightAvailabilityRecordSchema,
-	type FreightQualifiedRecord,
-	FreightQualifiedRecordSchema,
-	type FreightRecord,
-	FreightRecordSchema,
-	FreightSubject,
 	type PipelineNodeRecord,
 	PipelineNodeRecordSchema,
 	type PipelineRecord,
@@ -36,6 +36,8 @@ import {
 } from "../../src/_generated/cd_pb.js";
 import { deltaIdFor, diffResolvedSets } from "../../src/adapters/planning.js";
 import type {
+	BuildId,
+	BuildLedger,
 	CampId,
 	CampPolicy,
 	CdAction,
@@ -45,8 +47,6 @@ import type {
 	DeltaLedger,
 	DeployGate,
 	DesiredStateReader,
-	FreightId,
-	FreightLedger,
 	GateVerdict,
 	NotificationPort,
 	OtelMetricPoint,
@@ -112,36 +112,36 @@ export function digest(seed: string): `sha256:${string}` {
 	return `sha256:${seed.padEnd(64, "0").slice(0, 64)}`;
 }
 
-export class FakeFreight implements FreightLedger {
-	readonly records = new Map<string, FreightRecord>();
+export class FakeBuild implements BuildLedger {
+	readonly records = new Map<string, BuildRecord>();
 	readonly unusable = new Set<string>();
-	readonly approvalList: FreightApprovedRecord[] = [];
-	readonly qualifiedList: FreightQualifiedRecord[] = [];
+	readonly bypassList: BuildBypassedRecord[] = [];
+	readonly qualifiedList: BuildQualifiedRecord[] = [];
 
 	add(
 		id: string,
 		options: {
-			subject?: FreightSubject;
+			subject?: BuildSubject;
 			labels?: Record<string, string>;
 			provenance?: ProvenanceRef[];
 			bindle?: string;
 			artifactDigest?: string;
 			declarationHash?: string;
 		} = {},
-	): FreightRecord {
-		const record = create(FreightRecordSchema, {
-			freightId: id,
+	): BuildRecord {
+		const record = create(BuildRecordSchema, {
+			buildId: id,
 			alias: `alias-${id}`,
 			recordedAt: iso(T0),
 			manifest: {
 				bindle: options.bindle ?? "acme/shop",
 				declarationHash:
 					options.declarationHash ?? digest(`d${id.replace(/[^0-9a-f]/g, "")}`),
-				subject: options.subject ?? FreightSubject.BINDLE,
+				subject: options.subject ?? BuildSubject.BINDLE,
 				labels: options.labels ?? {},
 				provenance: options.provenance ?? [],
 				artifacts:
-					options.subject === FreightSubject.RAIL
+					options.subject === BuildSubject.RAIL
 						? []
 						: [
 								{
@@ -158,10 +158,10 @@ export class FakeFreight implements FreightLedger {
 		return record;
 	}
 
-	approveFor(freightId: string, campId: string, expiresAtMs: number): void {
-		this.approvalList.push(
-			create(FreightApprovedRecordSchema, {
-				freightId,
+	bypassFor(buildId: string, campId: string, expiresAtMs: number): void {
+		this.bypassList.push(
+			create(BuildBypassedRecordSchema, {
+				buildId,
 				campId,
 				approvedBy: "user:ops",
 				expiresAt: iso(expiresAtMs),
@@ -175,25 +175,25 @@ export class FakeFreight implements FreightLedger {
 	async yank(): Promise<never> {
 		throw new Error("not used");
 	}
-	async approve(): Promise<never> {
+	async bypass(): Promise<never> {
 		throw new Error("not used");
 	}
 	async qualify(
 		input: Readonly<{
-			freightId: FreightId;
+			buildId: BuildId;
 			campId: CampId;
 			pipeline: string;
 			node: string;
 			result: VerificationResultRecord;
 		}>,
-	): Promise<Outcome<FreightQualifiedRecord>> {
+	): Promise<Outcome<BuildQualifiedRecord>> {
 		if (input.result.verdict !== VerificationVerdict.PASS)
 			return {
 				ok: false,
 				reasons: [reason("not-pass", "only PASS qualifies", "verify again")],
 			};
-		const record = create(FreightQualifiedRecordSchema, {
-			freightId: input.freightId,
+		const record = create(BuildQualifiedRecordSchema, {
+			buildId: input.buildId,
 			campId: input.campId,
 			pipeline: input.pipeline,
 			node: input.node,
@@ -202,20 +202,20 @@ export class FakeFreight implements FreightLedger {
 		this.qualifiedList.push(record);
 		return { ok: true, value: record };
 	}
-	async get(id: FreightId) {
+	async get(id: BuildId) {
 		return this.records.get(id);
 	}
 	async getByAlias() {
 		return undefined;
 	}
-	async isUsable(id: FreightId) {
+	async isUsable(id: BuildId) {
 		return this.records.has(id) && !this.unusable.has(id);
 	}
-	async qualifications(id: FreightId) {
-		return this.qualifiedList.filter((q) => q.freightId === id);
+	async qualifications(id: BuildId) {
+		return this.qualifiedList.filter((q) => q.buildId === id);
 	}
-	async approvals(id: FreightId) {
-		return this.approvalList.filter((a) => a.freightId === id);
+	async bypasses(id: BuildId) {
+		return this.bypassList.filter((a) => a.buildId === id);
 	}
 	async list() {
 		return [...this.records.values()];
@@ -266,7 +266,7 @@ export class FakePipelines implements PipelineController {
 	define(
 		name: string,
 		nodes: PipelineNodeRecord[],
-		subject = FreightSubject.BINDLE,
+		subject = BuildSubject.BINDLE,
 	): void {
 		this.pipelines.set(
 			name,
@@ -278,11 +278,11 @@ export class FakePipelines implements PipelineController {
 			}),
 		);
 	}
-	makeAvailable(pipeline: string, node: string, freightId: string): void {
+	makeAvailable(pipeline: string, node: string, buildId: string): void {
 		const key = `${pipeline}|${node}`;
 		this.availability.set(key, [
 			...(this.availability.get(key) ?? []),
-			freightId,
+			buildId,
 		]);
 	}
 	async apply(): Promise<never> {
@@ -296,13 +296,13 @@ export class FakePipelines implements PipelineController {
 	}
 	async available(
 		input: Readonly<{ pipeline: string; node: string }>,
-	): Promise<readonly FreightAvailabilityRecord[]> {
+	): Promise<readonly BuildAvailabilityRecord[]> {
 		return (this.availability.get(`${input.pipeline}|${input.node}`) ?? []).map(
-			(freightId) =>
-				create(FreightAvailabilityRecordSchema, {
+			(buildId) =>
+				create(BuildAvailabilityRecordSchema, {
 					pipeline: input.pipeline,
 					node: input.node,
-					freightId,
+					buildId,
 					via: ["upstream"],
 				}),
 		);
@@ -339,15 +339,15 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 
 	seed(
 		campId: string,
-		freightId: string,
+		buildId: string,
 		resolved: ResolvedDeploymentSet,
 	): SetRecord {
-		return this.mint(campId, freightId, resolved, "seed", 1);
+		return this.mint(campId, buildId, resolved, "seed", 1);
 	}
 
 	private mint(
 		campId: string,
-		freightId: string,
+		buildId: string,
 		resolved: ResolvedDeploymentSet,
 		gateDecisionId: string,
 		origin: number,
@@ -357,7 +357,7 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 			tenant: TENANT,
 			setId: `set_${this.nextSet}`,
 			campId,
-			freightId,
+			buildId,
 			planHash: resolved.planHash,
 			contentHash: resolved.contentHash,
 			predecessorSetId: predecessor,
@@ -470,7 +470,7 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 			};
 		const set = this.mint(
 			entry.delta.campId,
-			entry.delta.freightId,
+			entry.delta.buildId,
 			input.resolved,
 			input.gateDecisionId,
 			input.origin,
@@ -588,7 +588,7 @@ export class FakeResolver implements SetResolver {
 				: resolvedFor(
 						input.campId,
 						this.providers.get(input.campId) ?? "alpha",
-						input.freight.freightId,
+						input.build.buildId,
 					);
 		let infrastructureDiff = [] as ReturnType<typeof diffResolvedSets>;
 		if (input.sourceCampId) {
@@ -602,14 +602,14 @@ export class FakeResolver implements SetResolver {
 		const delta = create(DeltaRecordSchema, {
 			deltaId: deltaIdFor({
 				campId: input.campId,
-				freightId: input.freight.freightId,
+				buildId: input.build.buildId,
 				intent: input.intent,
 				baseSetId: base?.setId ?? "",
 				contentHash: resolved.contentHash,
 			}),
 			campId: input.campId,
 			baseSetId: base?.setId ?? "",
-			freightId: input.freight.freightId,
+			buildId: input.build.buildId,
 			changes: diffResolvedSets(before, resolved),
 			infrastructureDiff,
 			openedBy: `${ctx.principal.kind}:${ctx.principal.id}`,
@@ -714,7 +714,7 @@ export class FakeRollouts implements RolloutOrchestrator {
 export class FakeVerification implements VerificationEngine {
 	readonly started: {
 		campId: string;
-		freightId: string;
+		buildId: string;
 		cohortAware: boolean;
 	}[] = [];
 	verdict = VerificationVerdict.PASS;
@@ -725,7 +725,7 @@ export class FakeVerification implements VerificationEngine {
 	): Promise<VerificationId> {
 		this.started.push({
 			campId: input.campId,
-			freightId: input.freightId,
+			buildId: input.buildId,
 			cohortAware: input.cohortAware,
 		});
 		return `verif-${this.started.length}` as VerificationId;
@@ -738,7 +738,7 @@ export class FakeVerification implements VerificationEngine {
 		return create(VerificationResultRecordSchema, {
 			verificationId: id,
 			campId: started.campId,
-			freightId: started.freightId,
+			buildId: started.buildId,
 			verdict: this.verdictByCamp.get(started.campId) ?? this.verdict,
 			reasons: [],
 		});
@@ -790,7 +790,7 @@ export class FakeCampPolicy implements CampPolicy {
 	async bind(
 		input: Readonly<{
 			campId: CampId;
-			freight: FreightRecord;
+			build: BuildRecord;
 			mode: PolicyMode;
 			promotionId: string;
 		}>,
@@ -798,10 +798,10 @@ export class FakeCampPolicy implements CampPolicy {
 		const current =
 			this.bindings.get(input.campId) ??
 			create(PolicyBindingRecordSchema, { campId: input.campId });
-		const digestOf = input.freight.manifest?.declarationHash ?? "";
+		const digestOf = input.build.manifest?.declarationHash ?? "";
 		const next = create(PolicyBindingRecordSchema, {
 			...current,
-			freightId: input.freight.freightId,
+			buildId: input.build.buildId,
 			promotionId: input.promotionId,
 			...(input.mode === PolicyMode.ENFORCE
 				? { enforcedRailDigest: digestOf, candidateRailDigest: "" }

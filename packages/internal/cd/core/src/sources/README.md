@@ -1,28 +1,28 @@
-# `@hobo/cd-core/sources` — Freight sources and pull discovery (WP2)
+# `@hobo/cd-core/sources` — build sources and pull discovery (WP2)
 
-Freight enters HoBo CD by **pull**. A *Freight source* (Kargo's "Warehouse"
+A build enters HoBo CD by **pull**. A *build source* (Kargo's "Warehouse"
 semantics, none of its API) is a named set of subscriptions for one Bindle.
 Each poll reads the upstream (registry, Git host, package registry, HTTP
 index, HoBo CI events or Rail approvals) forward from a high-water mark,
-gates provenance, assembles one Freight per qualifying combination, and
-records it through the Freight ledger. Webhooks only *nudge*: they schedule a
-poll and never create Freight (I15).
+gates provenance, assembles one build per qualifying combination, and
+records it through the build ledger. Webhooks only *nudge*: they schedule a
+poll and never create builds (I15).
 
 ## Surface
 
 | Export | What it is |
 | --- | --- |
-| `createFreightSources(d)` | The frozen `FreightSources` port: `define`, `list`, `poll`, `nudge`, `schedule`, `tick` and `retryResolution`. Supply `resolution` for verified downloads. |
+| `createBuildSources(d)` | The frozen `BuildSources` port: `define`, `list`, `poll`, `nudge`, `schedule`, `tick` and `retryResolution`. Supply `resolution` for verified downloads. |
 | `createSubscriptionDrivers(d)` | One `SubscriptionDriver` per `SubscriptionKind` ([`drivers/`](drivers/README.md)). |
-| `parseFreightSource(record, definedBy)` | The parse boundary for `FreightSourceRecord`. |
+| `parseBuildSource(record, definedBy)` | The parse boundary for `BuildSourceRecord`. |
 | `receiveWebhook(request, secrets)` | The authenticated webhook receivers ([`webhooks/`](webhooks/README.md)). |
 | `assemble(input)` | Pure assembly rules. |
 | `SOURCE_REASON`, `SOURCE_METRIC`, `WEBHOOK_RECEIVERS` | Public reason codes, metric names, receiver ids. |
 
 ## Design
 
-**Parse, don't validate.** Every `FreightSourceRecord` the service stores came
-through `parseFreightSource`, which returns a normalized, derived type (schema
+**Parse, don't validate.** Every `BuildSourceRecord` the service stores came
+through `parseBuildSource`, which returns a normalized, derived type (schema
 stamped, defaults applied: SemVer selection without prereleases for versioned
 kinds, `NEWEST_COMMIT` for a Git branch, `NEWEST_BUILD` for HoBo CI,
 `INDEPENDENT` assembly, the frozen poll interval `CD_DEFAULTS.sourcePollIntervalMs`
@@ -44,15 +44,15 @@ fold them.
 - Command `poll` → one `source.ArtifactDiscovered` per new artifact on the same
   stream. Its `meta` carries the subscription's new `cursor`, the `outcome`
   (`recorded` / `skipped` / `deferred` / `refused`), the `reasons`, the
-  `freightIds` and the authorization `decisionId`.
+  `buildIds` and the authorization `decisionId`.
 - The per-source actor state (definition, cursor per subscription, discovery
   history, seen keys) is the fold of that stream; there is no snapshot because
   the stream is bounded by discoveries, and the fold is rebuilt on every poll.
 - `list` is a read store: a projection (materialized view) over
   `source.Defined` that catches up from its last journal position.
-- For available candidates, Freight is recorded **before** the cursor moves. A crash in between repeats
+- For available candidates, a build is recorded **before** the cursor moves. A crash in between repeats
   the content-addressed (idempotent) record on the next poll instead of
-  losing Freight (I12).
+  losing builds (I12).
 
 When a resolution-capable source defers a download, the same append stores
 `source.ResolutionPending` and its cursor. The journal pins the tenant,
@@ -88,11 +88,11 @@ of every other subscription; `SAME_VERSION` / `SAME_COMMIT` pair artifacts
 sharing a version / commit once every subscription has one. The declaration
 hash is the `SOURCE_TREE` member's digest when a declaration subscription
 exists, otherwise the digest of the source definition. A `HOBO_RAIL` source
-yields subject `RAIL` Freight: `bindle` = Rail id, `declarationHash` = Rail
+yields subject `RAIL` builds: `bindle` = Rail id, `declarationHash` = Rail
 digest, no artifacts (D24).
 
-**Authorization.** `define` is `source.define`; a poll that records Freight
-is `freight.record` (the ingress governs recording). The decision id is
+**Authorization.** `define` is `source.define`; a poll that records build
+is `build.record` (the ingress governs recording). The decision id is
 journaled with every event.
 
 **Scheduling.** `tick` polls `automatic` sources on their interval and any
@@ -112,8 +112,8 @@ truth), but a manual (`automatic: false`) source waits for the next nudge.
 | `hobo.cd.source.poll.duration` | histogram (ms) | `source` |
 | `hobo.cd.source.discovered` | counter | `source`, `subscription` |
 | `hobo.cd.source.skipped` | counter | `source`, `code` |
-| `hobo.cd.source.freight.recorded` | counter | `source` |
-| `hobo.cd.source.freight.refused` | counter | `source`, `code` |
+| `hobo.cd.source.build.recorded` | counter | `source` |
+| `hobo.cd.source.build.refused` | counter | `source`, `code` |
 | `hobo.cd.source.nudges` | counter | `outcome` (HTTP status), `receiver` |
 | `hobo.cd.source.backoff` | gauge (ms) | `source`, `code` |
 | `hobo.cd.source.defined` | counter | `source` |
@@ -128,12 +128,12 @@ truth), but a manual (`automatic: false`) source waits for the next nudge.
 | `source-transport-not-binary-safe` | The composed `HttpTransport` decodes binary bodies as UTF-8 | Compose a transport that returns binary content (packfiles, blobs, packages) as latin1, one char per byte. |
 | `skipped` with `source-provenance-missing` | Image pushed without an attestation | Sign it (Sigstore bundle or in-toto attestation pushed as an OCI referrer) and publish a new tag; the skipped tag stays skipped (forward-only). |
 | `skipped` with `source-provenance-rejected` | Attestation from an unpinned builder/signer | Compare the attestation with `trustedBuilderIds` / `trustedSignerIdentities`; fix the pin or re-sign. |
-| `refused` with `source-freight-refused` | The ledger refused the manifest (e.g. digest not at its coordinate) | Read the ledger reasons in the event meta; fix the artifact and publish a newer version. |
-| `deferred` events, no Freight | Assembly is waiting for another subscription | Check the missing subscription named in the reason; for `SAME_COMMIT` make sure images carry `org.opencontainers.image.revision`. |
+| `refused` with `source-build-refused` | The ledger refused the manifest (e.g. digest not at its coordinate) | Read the ledger reasons in the event meta; fix the artifact and publish a newer version. |
+| `deferred` events, no build | Assembly is waiting for another subscription | Check the missing subscription named in the reason; for `SAME_COMMIT` make sure images carry `org.opencontainers.image.revision`. |
 | Nudges answered `401` | Sender secret differs from `webhook/<receiver>` (scope `cd:source:nudge`) | Re-share the secret with the sender. A `401` never schedules a poll. |
 | Manual source missed an update after a restart | A `202` nudge was pending when the service restarted (schedules are in-process) | Re-send the nudge, or run `poll` for the source. Automatic sources catch up on their next interval. |
 | Nudges answered `202` with `scheduled: []` | Payload names a repository no subscription matches | Compare the payload repository with the subscription locator (keys are normalized: host lowercased, `.git` dropped, Docker Hub `library/`). |
-| A retired Rail was discovered earlier | It was approved, discovered, then retired in a later poll | Yank the Freight through the ledger (`freight.yank`); a Rail retired before discovery is never discovered. |
+| A retired Rail was discovered earlier | It was approved, discovered, then retired in a later poll | Yank the build through the ledger (`build.yank`); a Rail retired before discovery is never discovered. |
 
 Rebuild: everything above is the fold of `cd-source-<name>`; dropping the
 process loses only the in-memory poll schedule and backoff, and the next tick

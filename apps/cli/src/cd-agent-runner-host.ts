@@ -422,7 +422,7 @@ export function createRunnerHostRealizer(
 					remediation:
 						reference === "image"
 							? "resolve the runner fleet's Set to a hobo-ci.runner-host/v1 row whose image realization parameter is pinned by @sha256 digest"
-							: `this host's controller runs as a process: resolve the Set from Freight that carries its release (runnerFleetDelivery releaseIndexBase, runnerHostRealizationParameters), so the row has a digest-pinned ${reference}`,
+							: `this host's controller runs as a process: resolve the Set from build that carries its release (runnerFleetDelivery releaseIndexBase, runnerHostRealizationParameters), so the row has a digest-pinned ${reference}`,
 				},
 			],
 		);
@@ -700,18 +700,6 @@ export type RunnerHostVerifySuiteDeps = Readonly<{
 	otherwise: VerifyPort;
 }>;
 
-/**
- * The verify suite a runner fleet node runs (`RUNNER_HOST_VERIFY_SUITE`),
- * answered from what the host's own agent observed, never assumed: PASS when
- * the agent reported the Camp's current Set, of the verified Freight,
- * CONVERGED (its controller serving at the Set's digest) and the host is
- * READY in Camp inventory (the health its reports carry: advert fresh,
- * healthy). A report on that Set that is not CONVERGED (a failed verify the
- * agent restored, a refused drain) or a host that is not ready FAILs. Until
- * the agent reports on the Set at all the suite does not complete, so the
- * engine retries it each tick up to the node's progress deadline and then
- * fails it for no data. Any other suite goes to `otherwise`.
- */
 export function createRunnerHostVerifySuite(
 	d: RunnerHostVerifySuiteDeps,
 ): VerifyPort {
@@ -737,10 +725,10 @@ export function createRunnerHostVerifySuite(
 					"Run the runner-host suite only on the runner fleet's node.",
 				);
 			const set = await d.desired.current(input.campId);
-			if (!set || set.freightId !== input.freightId)
+			if (!set || set.buildId !== input.buildId)
 				return refuse(
 					"runner-host-verify-superseded",
-					`the current Set of ${input.campId} (${set?.setId ?? "none"}) is not of Freight ${input.freightId}`,
+					`the current Set of ${input.campId} (${set?.setId ?? "none"}) is not of build ${input.buildId}`,
 					"A newer Set replaced the one under verification; verify that Set's promotion instead.",
 				);
 			const observed = await d.desired.status(input.campId);

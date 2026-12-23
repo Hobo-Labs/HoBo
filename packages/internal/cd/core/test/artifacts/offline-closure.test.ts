@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
 	ArtifactKind,
-	FreightOrigin,
+	BuildOrigin,
 	RetentionPolicyRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import {
@@ -19,13 +19,13 @@ import {
 	sha256Digest,
 	verifyReleaseRetention,
 } from "../../src/artifacts/index.js";
-import { createFreightLedger } from "../../src/freight/index.js";
-import { parseRelease } from "../../src/freight/release.js";
+import { createBuildLedger } from "../../src/builds/index.js";
+import { parseRelease } from "../../src/builds/release.js";
 import {
 	canonicalFileIndex,
 	normalizeApplicationRelease,
 } from "../../src/ingest/release-normalization.js";
-import { manifest } from "../freight/builders.js";
+import { manifest } from "../builds/builders.js";
 import {
 	clock,
 	context,
@@ -34,7 +34,7 @@ import {
 	MemoryEventStore,
 	RecordingTelemetry,
 	TENANT,
-} from "../freight/fakes.js";
+} from "../builds/fakes.js";
 import { bytesOf, ScriptedTransport } from "./fakes.js";
 
 const kinds: readonly OfflinePackageKind[] = [
@@ -57,7 +57,7 @@ async function harness() {
 		artifacts,
 		http: network.http,
 	});
-	const freight = createFreightLedger({
+	const build = createBuildLedger({
 		...base,
 		artifacts: verifier,
 		telemetry: new RecordingTelemetry(),
@@ -79,7 +79,7 @@ async function harness() {
 	const [root, ...dependencies] = refs.map((artifact) => artifact.digest);
 	if (root === undefined) throw new Error("missing root");
 	async function record(labels: Record<string, string> = {}) {
-		const result = await freight.record(
+		const result = await build.record(
 			{
 				manifest: manifest({
 					artifacts: refs,
@@ -91,16 +91,16 @@ async function harness() {
 						),
 					),
 				}),
-				origin: FreightOrigin.MANIFEST,
+				origin: BuildOrigin.MANIFEST,
 			},
 			ctx,
 		);
 		if (!result.ok) throw new Error(JSON.stringify(result.reasons));
-		return result.value.freightId;
+		return result.value.buildId;
 	}
-	const freightId = await record();
+	const buildId = await record();
 	const request = {
-		freightId,
+		buildId,
 		roots: [root],
 		subjects: refs.map((artifact, index) => ({
 			digest: artifact.digest,
@@ -111,10 +111,9 @@ async function harness() {
 	return {
 		store,
 		request,
-		read: () =>
-			readOfflinePackageClosure({ store, freight, artifacts }, request),
+		read: () => readOfflinePackageClosure({ store, build, artifacts }, request),
 		record,
-		freight,
+		build,
 		artifacts,
 		network,
 		ctx,
@@ -194,8 +193,8 @@ async function retainedRelease(
 	);
 	if (!result.ok) throw new Error("normalization failed");
 	const normalized = result.value;
-	const recorded = await h.freight.record(
-		{ manifest: normalized.manifest, origin: FreightOrigin.MANIFEST },
+	const recorded = await h.build.record(
+		{ manifest: normalized.manifest, origin: BuildOrigin.MANIFEST },
 		h.ctx,
 	);
 	if (!recorded.ok) throw new Error("record failed");
@@ -442,7 +441,7 @@ describe("release storage policy", () => {
 			}),
 		).toMatchObject(denied);
 		h.time.advance(60_000);
-		await h.freight.retire(
+		await h.build.retire(
 			create(RetentionPolicyRecordSchema, {
 				bindle: "checkout",
 				keepUnpromotedMs: 1n,
@@ -483,8 +482,8 @@ describe("release storage policy", () => {
 							keepUnpromotedMs: 1,
 							legalHoldLabels: [],
 						},
-						candidates: [...closures.keys()].map((freightId) => ({
-							freightId,
+						candidates: [...closures.keys()].map((buildId) => ({
+							buildId,
 							bindle: "shop",
 							recordedAtMs: h.ctx.now() - 100,
 							labels: {},
@@ -492,7 +491,7 @@ describe("release storage policy", () => {
 						deployments: [],
 						pinned:
 							reads >= promote
-								? [{ freightId: "promoting", reason: "in-flight-promotion" }]
+								? [{ buildId: "promoting", reason: "in-flight-promotion" }]
 								: [],
 					},
 				});
@@ -563,10 +562,10 @@ describe("offline package closure", () => {
 		);
 	});
 
-	it("invalidates available bytes when Freight is explicitly replaced, expired, or withdrawn", async () => {
+	it("invalidates available bytes when a build is explicitly replaced, expired, or withdrawn", async () => {
 		const replaced = await harness();
 		await replaced.record({
-			"hobo.cd/replaces-freight": replaced.request.freightId,
+			"hobo.cd/replaces-build": replaced.request.buildId,
 		});
 		expect(
 			(await replaced.read()).entries.every(
@@ -576,7 +575,7 @@ describe("offline package closure", () => {
 
 		const expired = await harness();
 		expired.time.advance(60_000);
-		await expired.freight.retire(
+		await expired.build.retire(
 			create(RetentionPolicyRecordSchema, {
 				bindle: "shop",
 				keepUnpromotedMs: 1n,
@@ -590,8 +589,8 @@ describe("offline package closure", () => {
 		).toBe(true);
 
 		const withdrawn = await harness();
-		const result = await withdrawn.freight.yank(
-			fid(withdrawn.request.freightId),
+		const result = await withdrawn.build.yank(
+			fid(withdrawn.request.buildId),
 			"fixture yank",
 			withdrawn.ctx,
 		);

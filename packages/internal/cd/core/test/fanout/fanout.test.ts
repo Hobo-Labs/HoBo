@@ -13,9 +13,9 @@ import {
 	statusOf,
 } from "../../src/fanout/index.js";
 import {
+	BUILD,
 	camp,
 	decisionOf,
-	FREIGHT,
 	fanoutOf,
 	groupAt,
 	healthy,
@@ -23,8 +23,8 @@ import {
 } from "./fakes.js";
 import {
 	addCamps,
+	buildB,
 	drive,
-	freightB,
 	harness,
 	idOf,
 	startInput,
@@ -56,7 +56,7 @@ describe("fan-out: 400 Camps PROGRESSIVE_PER_GROUP with 3 unreachable (§10 WP23
 			pipeline: "web",
 			node: "prod",
 		});
-		expect(qualified.stableFreightId).toBe(FREIGHT);
+		expect(qualified.stableBuildId).toBe(BUILD);
 		expect(qualified.qualifiedCampIds.length).toBeGreaterThanOrEqual(
 			Math.ceil(0.95 * 400),
 		);
@@ -75,7 +75,7 @@ describe("fan-out: 400 Camps PROGRESSIVE_PER_GROUP with 3 unreachable (§10 WP23
 		const caughtUp = h.promotions.calls.filter((c) =>
 			offline.includes(c.request.targets[0] ?? ""),
 		);
-		expect(caughtUp.every((c) => c.request.freightId === FREIGHT)).toBe(true);
+		expect(caughtUp.every((c) => c.request.buildId === BUILD)).toBe(true);
 		expect(caughtUp.map((c) => c.request.idempotencyKey).sort()).toEqual(
 			offline.map((id) => campKey(started.value.fanoutId, id)).sort(),
 		);
@@ -412,29 +412,29 @@ describe("fan-out: control and lifecycle", () => {
 		).toBe(true);
 	});
 
-	it("refuses yanked Freight at start and halts a running fan-out when its Freight is yanked (I13)", async () => {
+	it("refuses yanked builds at start and halts a running fan-out when its build is yanked (I13)", async () => {
 		const h = harness();
 		const decision = decisionOf(4, 2);
 		addCamps(h, decision);
-		h.freight.yanked.add(freightB);
+		h.build.yanked.add(buildB);
 		const refused = await h.controller.start(
-			startInput(decision, fanoutOf(), { freightId: freightB }),
+			startInput(decision, fanoutOf(), { buildId: buildB }),
 			h.ctx,
 		);
 		expect(refused.ok).toBe(false);
 		if (refused.ok) return;
-		expect(refused.reasons[0]?.code).toBe(FANOUT_REASON.freightUnusable);
+		expect(refused.reasons[0]?.code).toBe(FANOUT_REASON.buildUnusable);
 
 		const started = await h.controller.start(
 			startInput(decision, fanoutOf()),
 			h.ctx,
 		);
 		if (!started.ok) throw new Error("start refused");
-		h.freight.yanked.add(FREIGHT);
+		h.build.yanked.add(BUILD);
 		await h.controller.tick(h.ctx);
 		const status = await h.controller.get(idOf(started.value));
 		expect(status?.state).toBe(FanoutState.HALTED);
-		expect(status?.reasons[0]?.code).toBe(FANOUT_REASON.freightUnusable);
+		expect(status?.reasons[0]?.code).toBe(FANOUT_REASON.buildUnusable);
 	});
 
 	it("refuses a decision for another node, unknown mandatory groups and ambiguous limits", async () => {
@@ -529,7 +529,7 @@ describe("fan-out: control and lifecycle", () => {
 		expect((await h.controller.get(id))?.state).toBe(FanoutState.COMPLETED);
 	});
 
-	it("newer Freight supersedes an in-flight fan-out at the next group boundary, then runs", async () => {
+	it("newer builds supersedes an in-flight fan-out at the next group boundary, then runs", async () => {
 		const h = harness();
 		const decision = decisionOf(20, 5);
 		addCamps(h, decision);
@@ -539,12 +539,12 @@ describe("fan-out: control and lifecycle", () => {
 		);
 		if (!first.ok) throw new Error("start refused");
 		const second = await h.controller.start(
-			startInput(decision, fanoutOf(), { freightId: freightB }),
+			startInput(decision, fanoutOf(), { buildId: buildB }),
 			h.ctx,
 		);
 		if (!second.ok) throw new Error("start refused");
 		expect(
-			h.promotions.calls.filter((c) => c.request.freightId === freightB),
+			h.promotions.calls.filter((c) => c.request.buildId === buildB),
 		).toHaveLength(0);
 		await drive(h);
 		const old = await h.controller.get(idOf(first.value));
@@ -569,7 +569,7 @@ describe("fan-out: control and lifecycle", () => {
 		]);
 		const second = decisionOf(3, 3, { decisionId: "d2" });
 		const b = await h.controller.start(
-			startInput(second, fanoutOf(), { freightId: freightB }),
+			startInput(second, fanoutOf(), { buildId: buildB }),
 			h.ctx,
 		);
 		if (!b.ok) throw new Error("start refused");

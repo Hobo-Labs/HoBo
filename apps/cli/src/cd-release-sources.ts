@@ -2,13 +2,13 @@ import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
 	type ArtifactStore,
+	type BuildId,
+	BuildOrigin,
 	type CdBase,
 	type CdContext,
 	type CdFactories,
 	type CredentialResolver,
 	type Digest,
-	type FreightId,
-	FreightOrigin,
 	type Outcome,
 	ReasonRecordSchema,
 	type Refusal,
@@ -25,18 +25,18 @@ import {
 	sha256Digest,
 	verifyReleaseRetention,
 } from "@hobo/cd-core/artifacts";
+import {
+	buildIdentity,
+	releaseId as identity,
+	type ReleaseBindingRecord,
+	ReleaseBindingRecordSchema,
+	type ReleaseMemberRecord,
+} from "@hobo/cd-core/builds";
 import type {
 	CdComposeAdapters,
 	ComposedContinuousDelivery,
 	ReleaseIntakeDeps,
 } from "@hobo/cd-core/compose";
-import {
-	freightIdentity,
-	releaseId as identity,
-	type ReleaseBindingRecord,
-	ReleaseBindingRecordSchema,
-	type ReleaseMemberRecord,
-} from "@hobo/cd-core/freight";
 import {
 	APPLICATION_DECLARATION_HASH,
 	canonicalFileIndex,
@@ -208,7 +208,7 @@ type GitIntake = (
 type SourceBindings = Readonly<{
 	factories: Pick<
 		CdFactories,
-		"createSubscriptionDrivers" | "createFreightSources"
+		"createSubscriptionDrivers" | "createBuildSources"
 	>;
 	adapters: Pick<
 		CdComposeAdapters,
@@ -299,18 +299,15 @@ export function bindApplicationSources(
 				!request.input.signal.aborted &&
 				(await options.authorize(request.input, ctx));
 			if (!(await approved())) return denied();
-			const freight = await cd.freight.record(
+			const build = await cd.build.record(
 				{
 					manifest: normalized.manifest,
-					origin: FreightOrigin.SOURCE_DISCOVERY,
+					origin: BuildOrigin.SOURCE_DISCOVERY,
 				},
 				ctx,
 			);
-			if (!freight.ok) return freight;
-			if (
-				freight.value.freightId !== normalized.freightId ||
-				!(await approved())
-			)
+			if (!build.ok) return build;
+			if (build.value.buildId !== normalized.buildId || !(await approved()))
 				return denied();
 			return await cd.releases.record(
 				{
@@ -318,7 +315,7 @@ export function bindApplicationSources(
 					bindings: [
 						create(ReleaseBindingRecordSchema, {
 							key,
-							freightId: normalized.freightId,
+							buildId: normalized.buildId,
 							evidenceRefs: assurance.map((item) => item.evidenceDigest),
 						}),
 					],
@@ -512,15 +509,15 @@ export function bindApplicationSources(
 	}
 	const factories: Pick<
 		CdFactories,
-		"createSubscriptionDrivers" | "createFreightSources"
+		"createSubscriptionDrivers" | "createBuildSources"
 	> = {
 		createSubscriptionDrivers: (deps) =>
 			createSubscriptionDrivers(
 				httpIndexResolution ? { ...deps, httpIndexResolution } : deps,
 			),
-		createFreightSources(deps) {
+		createBuildSources(deps) {
 			const withResolution = { ...deps, resolution: resolution() };
-			return sourceAdapterFactories.createFreightSources(withResolution);
+			return sourceAdapterFactories.createBuildSources(withResolution);
 		},
 	};
 	return {
@@ -539,7 +536,7 @@ export function bindApplicationSources(
 	};
 }
 
-function validFreightId(id: string): id is FreightId {
+function validBuildId(id: string): id is BuildId {
 	return Boolean(parseDigest(id));
 }
 
@@ -582,8 +579,8 @@ export async function stageReleaseApplication(
 			return denied();
 		const subject = parseDigest(member.subject.value);
 		if (!subject) return mismatch();
-		if (!validFreightId(binding.freightId)) return mismatch();
-		const { manifest } = (await cd.freight.get(binding.freightId)) ?? {};
+		if (!validBuildId(binding.buildId)) return mismatch();
+		const { manifest } = (await cd.build.get(binding.buildId)) ?? {};
 		if (
 			!manifest?.declarationHash ||
 			!(await cd.artifacts.has(APPLICATION_DECLARATION_HASH))
@@ -592,13 +589,13 @@ export async function stageReleaseApplication(
 				"DECLARATION_REQUIRED",
 				"The selected application declaration is unavailable.",
 			);
-		const { freightId } = freightIdentity(manifest);
+		const { buildId } = buildIdentity(manifest);
 		if (
-			freightId !== binding.freightId ||
+			buildId !== binding.buildId ||
 			manifest.declarationHash !== APPLICATION_DECLARATION_HASH
 		)
 			return mismatch();
-		if (!(await cd.freight.isUsable(freightId)))
+		if (!(await cd.build.isUsable(buildId)))
 			return refuse(
 				"RECOVERY_UNAVAILABLE",
 				"The selected release is no longer eligible.",
@@ -623,7 +620,7 @@ export async function stageReleaseApplication(
 			...receipt,
 			normalized: {
 				manifest,
-				freightId,
+				buildId,
 				releaseId: identity(view.release),
 				treeDigest,
 				...(isArchive ? { archiveDigest: subject } : undefined),
@@ -633,7 +630,7 @@ export async function stageReleaseApplication(
 			...releaseRetention,
 			...cd.scope.base,
 			artifacts: cd.artifacts,
-			freight: cd.freight,
+			build: cd.build,
 		};
 		const checked = await verifyReleaseRetention(deps, request, ctx);
 		if (!checked.ok) return checked;

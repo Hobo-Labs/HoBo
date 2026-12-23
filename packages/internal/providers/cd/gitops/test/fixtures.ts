@@ -34,7 +34,7 @@ export const set: SetRecord = create(SetRecordSchema, {
 	tenant: "acme",
 	environment: "prod",
 	campId: "prod",
-	freightId: `sha256:${"1".repeat(64)}`,
+	buildId: `sha256:${"1".repeat(64)}`,
 	planHash: `sha256:${"2".repeat(64)}`,
 	contentHash: `sha256:${"3".repeat(64)}`,
 	origin: SetOrigin.PROMOTION,

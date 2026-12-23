@@ -81,7 +81,7 @@ export async function resolveYardBinding(
 	route: YardRoute,
 	station: string,
 	app: ApplicationBundle,
-	freight: string,
+	build: string,
 	tenant: string,
 	camp: string,
 	nowMs: number,
@@ -103,7 +103,7 @@ export async function resolveYardBinding(
 		station,
 		camp,
 		tenant,
-		freight,
+		build,
 		resource,
 		nowMs,
 		productId: configured?.[0]?.productId ?? target.productId,
@@ -130,7 +130,7 @@ export async function resolveYardBinding(
 	]);
 	const projectionDigest = await delivery.projectionDigest?.({
 		app,
-		freight,
+		build,
 		owner,
 		...artifact,
 	});
@@ -164,7 +164,7 @@ export async function resolveYardBinding(
 			...(traffic && { traffic }),
 			...(evidence && { selection: evidence }),
 			kind: app.spec.kind,
-			freight,
+			build,
 			artifactDigest: artifact.artifactDigest,
 		},
 	};
@@ -178,14 +178,14 @@ export async function prepareYardRelease(
 	const { camp, route, tenant, station, input } = host;
 	const { yard, junction } = route;
 	const { desired, resolved } = input;
-	const { app, freight, fence, signal } = release;
+	const { app, build, fence, signal } = release;
 	const { delivery, pin, artifact, owner, projectionDigest } =
 		await resolveYardBinding(
 			target,
 			route,
 			station,
 			app,
-			freight,
+			build,
 			tenant,
 			input.campId,
 			host.now(),
@@ -206,7 +206,7 @@ export async function prepareYardRelease(
 		camp.provider !== yard.providerId ||
 		(camp.physicalCampId ?? camp.campId) !== input.campId ||
 		(release.write && camp.management !== CampManagement.MANAGED) ||
-		desired.freightId !== freight ||
+		desired.buildId !== build ||
 		input.fence !== fence ||
 		desired.tenant !== tenant ||
 		desired.environment !== camp.envType ||
@@ -231,7 +231,7 @@ export async function prepareYardRelease(
 		environment: camp.envType,
 		productId,
 		app,
-		freight,
+		build,
 		owner,
 		fence,
 		signal,
@@ -290,7 +290,7 @@ export async function publishToYard(
 		throw new Error("Expired Yard quote.");
 	const mutation = {
 		mutationId: `yard-apply:${desired.setId}${suffix}`,
-		requestDigest: digest([owner, release.freight, artifactDigest]),
+		requestDigest: digest([owner, release.build, artifactDigest]),
 	};
 	const receipt = (
 		setId: string,

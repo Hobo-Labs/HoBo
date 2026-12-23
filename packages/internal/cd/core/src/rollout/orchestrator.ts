@@ -26,6 +26,7 @@ import {
 } from "../events.js";
 import type {
 	ApprovalPort,
+	BuildId,
 	CampId,
 	CdBase,
 	CdContext,
@@ -33,7 +34,6 @@ import type {
 	DeltaId,
 	DeltaLedger,
 	DesiredStateReader,
-	FreightId,
 	OtelAttributes,
 	Outcome,
 	RolloutEngine,
@@ -158,7 +158,7 @@ export function rolloutIdFor(
 	const hash = digest({
 		tenant: input.tenant,
 		promotionId: input.promotion.promotionId,
-		freightId: input.promotion.freightId,
+		buildId: input.promotion.buildId,
 		targets: [...input.promotion.targetCampIds],
 		strategy: input.strategy,
 		stages: [...input.stagePercents],
@@ -494,7 +494,7 @@ export function createRolloutOrchestrator(
 		for (const campId of state.plan.targetCampIds) {
 			if (rollback.deltas.has(campId) || rollback.settled.has(campId)) continue;
 			const current = await d.desired.current(asCamp(campId));
-			if (!current || current.freightId !== state.freightId)
+			if (!current || current.buildId !== state.buildId)
 				return [
 					await append(
 						state,
@@ -526,7 +526,7 @@ export function createRolloutOrchestrator(
 						deltaId,
 						campId,
 						baseSetId: current.setId,
-						freightId: predecessor.freightId,
+						buildId: predecessor.buildId,
 						openedBy: `${ctx.principal.kind}:${ctx.principal.id}`,
 						proposal: false,
 						openedAt: new Date(now).toISOString(),
@@ -750,7 +750,7 @@ export function createRolloutOrchestrator(
 				const { requestId } = await d.approvals.request(
 					{
 						subject,
-						summary: `Expose ${percent}% of Camp ${campId} to Freight ${state.freightId}`,
+						summary: `Expose ${percent}% of Camp ${campId} to build ${state.buildId}`,
 						obligations: [ROLLOUT_OBLIGATIONS.stageApproval],
 						expiresAtMs: now + CD_DEFAULTS.approvalTtlMs,
 					},
@@ -958,13 +958,13 @@ export function createRolloutOrchestrator(
 			const observed = await d.desired.status(campId);
 			const converged =
 				current !== undefined &&
-				current.freightId === state.freightId &&
+				current.buildId === state.buildId &&
 				observed?.status === ReconcileStatus.CONVERGED &&
 				observed.setId === current.setId;
 			if (!converged) {
 				if (
 					current !== undefined &&
-					current.freightId === state.freightId &&
+					current.buildId === state.buildId &&
 					observed?.status === ReconcileStatus.BLOCKED &&
 					observed.setId === current.setId
 				) {
@@ -1013,7 +1013,7 @@ export function createRolloutOrchestrator(
 		) {
 			if (!stage.idleVerificationId) {
 				const id = await d.verification.start(
-					{ spec, freightId: state.freightId, campId, cohortAware: false },
+					{ spec, buildId: state.buildId, campId, cohortAware: false },
 					ctx,
 				);
 				return [
@@ -1186,7 +1186,7 @@ export function createRolloutOrchestrator(
 			const id = await d.verification.start(
 				{
 					spec,
-					freightId: state.freightId,
+					buildId: state.buildId,
 					campId,
 					cohortAware: cohortAware(strategy, percent),
 					...(deployment && { deployment }),
@@ -1240,7 +1240,7 @@ export function createRolloutOrchestrator(
 			create(VerificationResultRecordSchema, {
 				verificationId: stage.verificationId,
 				campId,
-				freightId: state.freightId,
+				buildId: state.buildId,
 				verdict: stage.verdict,
 			});
 		await d.engine.advance(state.rolloutId, outcome, ctx);
@@ -1315,10 +1315,10 @@ export function createRolloutOrchestrator(
 			const promotion = input.promotion;
 			if (promotion.promotionId === "")
 				return refuse("rollout-promotion-missing", "promotion_id is empty");
-			if (promotion.freightId === "")
+			if (promotion.buildId === "")
 				return refuse(
-					"rollout-freight-missing",
-					"freight_id is empty",
+					"rollout-build-missing",
+					"build_id is empty",
 					promotion.promotionId,
 				);
 			if (promotion.targetCampIds.length === 0)
@@ -1399,7 +1399,7 @@ export function createRolloutOrchestrator(
 								type: CD_EVENTS.RolloutLowered,
 								data: loweredBody({
 									plan,
-									freightId: promotion.freightId as FreightId,
+									buildId: promotion.buildId as BuildId,
 									windows: input.windows,
 									obligations: input.obligations,
 									atMs: ctx.now(),
@@ -1496,7 +1496,7 @@ export function createRolloutOrchestrator(
 				state.finished?.status !== "promoted" ||
 				state.plan.strategy !== RolloutStrategy.ALL_AT_ONCE ||
 				state.plan.promotionId !== input.promotionId ||
-				state.freightId !== input.freightId ||
+				state.buildId !== input.buildId ||
 				state.plan.targetCampIds.length !== 1 ||
 				state.plan.targetCampIds[0] !== input.campId ||
 				state.plan.stagePercents.length !== 1 ||
@@ -1523,7 +1523,7 @@ export function createRolloutOrchestrator(
 			if (
 				result?.verdict !== VerificationVerdict.PASS ||
 				result.verificationId !== stage.verificationId ||
-				result.freightId !== input.freightId ||
+				result.buildId !== input.buildId ||
 				result.campId !== input.campId
 			)
 				return undefined;
@@ -1533,7 +1533,7 @@ export function createRolloutOrchestrator(
 				observed?.status !== ReconcileStatus.CONVERGED ||
 				observed.setId !== input.setId ||
 				current?.setId !== input.setId ||
-				current.freightId !== input.freightId ||
+				current.buildId !== input.buildId ||
 				!isFresh(
 					Date.parse(result.finishedAt),
 					ctx.now(),

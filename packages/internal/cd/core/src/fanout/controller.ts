@@ -20,6 +20,7 @@ import {
 	CD_SUBSCRIPTIONS,
 } from "../events.js";
 import type {
+	BuildId,
 	CampId,
 	CampTopology,
 	CdAction,
@@ -27,7 +28,6 @@ import type {
 	CdFactories,
 	FanoutController,
 	FanoutId,
-	FreightId,
 	Outcome,
 	PromotionId,
 	WindowEvaluation,
@@ -130,8 +130,8 @@ function asCamp(id: string): CampId {
 	return id as CampId;
 }
 
-function asFreight(id: string): FreightId {
-	return id as FreightId;
+function asBuild(id: string): BuildId {
+	return id as BuildId;
 }
 
 function asPromotion(id: string): PromotionId {
@@ -415,7 +415,7 @@ export function createFanoutController(
 		view: FanoutView,
 		campId: string,
 	): Promise<number | undefined> {
-		const records = await d.freight.qualifications(asFreight(view.freightId));
+		const records = await d.build.qualifications(asBuild(view.buildId));
 		const found = records.find(
 			(q) =>
 				q.campId === campId &&
@@ -433,7 +433,7 @@ export function createFanoutController(
 		const automatic = view.trigger.meta?.promotionRequestMode === "automatic";
 		const result = await d.promotions.promote(
 			{
-				freightId: asFreight(view.freightId),
+				buildId: asBuild(view.buildId),
 				targets: [asCamp(slot.campId)],
 				idempotencyKey: campKey(view.fanoutId, slot.campId),
 				requestMode: automatic ? "automatic" : "manual",
@@ -546,7 +546,7 @@ export function createFanoutController(
 		const live = history.filter((p) => !TERMINAL_PROMOTION.has(p.state));
 		const same = history.find(
 			(p) =>
-				p.freightId === view.freightId &&
+				p.buildId === view.buildId &&
 				p.state !== PromotionState.SUPERSEDED &&
 				p.state !== PromotionState.REJECTED &&
 				p.state !== PromotionState.FAILED &&
@@ -667,7 +667,7 @@ export function createFanoutController(
 							: data;
 				const result = await d.promotions.promote(
 					{
-						freightId: asFreight(view.freightId),
+						buildId: asBuild(view.buildId),
 						targets: [asCamp(campId)],
 						idempotencyKey: `${campKey(view.fanoutId, campId)}:depart`,
 						requestMode: "automatic",
@@ -731,14 +731,14 @@ export function createFanoutController(
 			step: async () => {
 				if (
 					view.state === FanoutState.RUNNING &&
-					!(await d.freight.isUsable(asFreight(view.freightId)))
+					!(await d.build.isUsable(asBuild(view.buildId)))
 				)
 					throw new FanoutHalt(
 						reason(
-							FANOUT_REASON.freightUnusable,
-							`Freight ${view.freightId} is yanked or retired`,
-							"promote newer Freight; yanked Freight never continues (I13)",
-							view.freightId,
+							FANOUT_REASON.buildUnusable,
+							`Build ${view.buildId} is yanked or retired`,
+							"promote newer builds; yanked builds never continue (I13)",
+							view.buildId,
 						),
 					);
 				await classifyInFlight(view, ctx);
@@ -761,7 +761,7 @@ export function createFanoutController(
 							reason(
 								FANOUT_REASON.mandatoryFailed,
 								"a Camp in a mandatory group failed; remaining groups never start",
-								"fix the cause, then roll back the fan-out or promote newer Freight",
+								"fix the cause, then roll back the fan-out or promote newer builds",
 								view.fanoutId,
 							),
 						);
@@ -779,7 +779,7 @@ export function createFanoutController(
 					await complete(view, FanoutState.SUPERSEDED, ctx, [
 						reason(
 							FANOUT_REASON.superseded,
-							"newer Freight superseded this fan-out at a group boundary",
+							"newer builds superseded this fan-out at a group boundary",
 							"none: the newer fan-out continues",
 							view.fanoutId,
 						),
@@ -929,7 +929,7 @@ export function createFanoutController(
 				{
 					pipeline: input.pipeline,
 					node: input.node,
-					freightId: input.freightId,
+					buildId: input.buildId,
 					fanout: true,
 				},
 				ctx,
@@ -969,13 +969,13 @@ export function createFanoutController(
 				if (modeConflict(existing, input)) return refuseModeConflict(fanoutId);
 				return { ok: true, value: statusOf(existing) };
 			}
-			if (!(await d.freight.isUsable(input.freightId)))
+			if (!(await d.build.isUsable(input.buildId)))
 				return refuse(
 					reason(
-						FANOUT_REASON.freightUnusable,
-						`Freight ${input.freightId} is yanked, retired or unknown`,
-						"promote usable Freight (I13)",
-						input.freightId,
+						FANOUT_REASON.buildUnusable,
+						`Build ${input.buildId} is yanked, retired or unknown`,
+						"promote usable builds (I13)",
+						input.buildId,
 					),
 				);
 			const others = (await all()).filter(
@@ -1005,7 +1005,7 @@ export function createFanoutController(
 				fanoutId,
 				pipeline: input.pipeline,
 				node: input.node,
-				freightId: input.freightId,
+				buildId: input.buildId,
 				decision: input.decision,
 				fanout: input.fanout,
 				departure: input.departure,
@@ -1046,7 +1046,7 @@ export function createFanoutController(
 			for (const other of others) {
 				if (
 					!isActive(other) ||
-					other.freightId === input.freightId ||
+					other.buildId === input.buildId ||
 					other.supersedeRequested
 				)
 					continue;
@@ -1123,9 +1123,7 @@ export function createFanoutController(
 					.filter((slot) => slot.state === "succeeded")
 					.map((slot) => slot.campId),
 			);
-			const ledger = await d.freight.qualifications(
-				asFreight(latest.freightId),
-			);
+			const ledger = await d.build.qualifications(asBuild(latest.buildId));
 			for (const q of ledger)
 				if (q.pipeline === input.pipeline && q.node === input.node)
 					qualified.add(q.campId);
@@ -1135,7 +1133,7 @@ export function createFanoutController(
 					.filter((campId) => members.has(campId))
 					.sort()
 					.map(asCamp),
-				stableFreightId: asFreight(latest.freightId),
+				stableBuildId: asBuild(latest.buildId),
 			};
 		},
 
@@ -1203,7 +1201,7 @@ export function createFanoutController(
 					reason(
 						"fanout-rolled-back",
 						why,
-						"promote newer Freight when ready",
+						"promote newer builds when ready",
 						principalName(ctx.principal),
 					),
 				];

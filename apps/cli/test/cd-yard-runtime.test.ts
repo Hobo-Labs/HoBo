@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { camp } from "@hobo/camps";
 import {
+	BuildBypassedRecordSchema,
 	type CampId,
 	CD_DEFAULTS,
-	FreightApprovedRecordSchema,
 	PlacementDecisionRecordSchema,
 	PromotionState,
 	ReconcileStatus,
@@ -170,7 +170,7 @@ async function promote(
 	await cd.rollouts.tick(ctx);
 }
 
-it("promotes retained OCI Freight between registered Yards, rechecks the provider after restart and rolls back without rebuilding", async () => {
+it("promotes retained OCI builds between registered Yards, rechecks the provider after restart and rolls back without rebuilding", async () => {
 	const home = await mkdtemp(join(tmpdir(), "cd-yard-"));
 	onTestFinished(() => rm(home, { recursive: true, force: true }));
 	const { observed, writes, build, yards, acknowledge, reroute } = providers();
@@ -196,7 +196,7 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 	try {
 		const one = await record(runtime, "1");
 		const two = await record(runtime, "2");
-		const allowed = [one.freightId, two.freightId];
+		const allowed = [one.buildId, two.buildId];
 		const authorize = (
 			route: string,
 			productId = "oak.container/v1",
@@ -342,7 +342,7 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 				tenant,
 				station,
 				junction: junctionName,
-				freight: one.freightId,
+				build: one.buildId,
 				image: image("1"),
 				artifactDigest: `sha256:${"1".repeat(64)}`,
 			});
@@ -379,12 +379,12 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 		expect(result.ok, JSON.stringify(result)).toBe(true);
 		await reconcile(live);
 		expect(
-			writes.map(({ camp, freight, image }) => [camp, freight, image]),
+			writes.map(({ camp, build, image }) => [camp, build, image]),
 		).toEqual([
-			[stage, one.freightId, image("1")],
-			[live, one.freightId, image("1")],
-			[live, two.freightId, image("2")],
-			[live, one.freightId, image("1")],
+			[stage, one.buildId, image("1")],
+			[live, one.buildId, image("1")],
+			[live, two.buildId, image("2")],
+			[live, one.buildId, image("1")],
 		]);
 		await restart();
 		await reconcile(live);
@@ -408,8 +408,8 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 								type: "trail.Planned",
 								data: {
 									origin: "ROLLBACK",
-									from: { freight: two.freightId, camp: live },
-									to: { freight: one.freightId, camp: live },
+									from: { build: two.buildId, camp: live },
+									to: { build: one.buildId, camp: live },
 								},
 							},
 							validated,
@@ -420,8 +420,8 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 							{
 								type: "trail.Planned",
 								data: {
-									from: { freight: one.freightId },
-									to: { freight: two.freightId },
+									from: { build: one.buildId },
+									to: { build: two.buildId },
 								},
 							},
 							validated,
@@ -514,7 +514,7 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 		const [automatic] = await runtime.cd.promotions.list({ campId: live });
 		expect(automatic).toMatchObject({
 			sourceCampId: stage,
-			freightId: two.freightId,
+			buildId: two.buildId,
 			pipeline: "shipping",
 			node: "second",
 		});
@@ -557,7 +557,7 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 			.spyOn(runtime.cd.pipelines, "available")
 			.mockResolvedValue(via);
 		const missing = vi
-			.spyOn(runtime.cd.freight, "qualifications")
+			.spyOn(runtime.cd.build, "qualifications")
 			.mockResolvedValue([]);
 		expect((await request("missing-proof", two.alias, stage)).ok).toBe(false);
 		missing.mockRestore();
@@ -573,16 +573,14 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 		});
 		upstream.mockRestore();
 		placed.mockRestore();
-		const approved = vi
-			.spyOn(runtime.cd.freight, "approvals")
-			.mockResolvedValue([
-				create(FreightApprovedRecordSchema, {
-					freightId: one.freightId,
-					campId: live,
-					approvedAt: new Date(now).toISOString(),
-					expiresAt: new Date(now + 60_000).toISOString(),
-				}),
-			]);
+		const approved = vi.spyOn(runtime.cd.build, "bypasses").mockResolvedValue([
+			create(BuildBypassedRecordSchema, {
+				buildId: one.buildId,
+				campId: live,
+				approvedAt: new Date(now).toISOString(),
+				expiresAt: new Date(now + 60_000).toISOString(),
+			}),
+		]);
 		const hotfix = await request("hotfix", one.alias);
 		expect(hotfix.ok).toBe(true);
 		expect(hotfix).not.toHaveProperty("data.promotion.sourceCampId");
@@ -733,7 +731,7 @@ it("pins each retained service before writing, resumes in dependency order and r
 		await rm(join(home, entry));
 		const result = await runtime.cd.ingest.manifest({ manifest }, runtime.ctx);
 		if (!result.ok) throw new Error(JSON.stringify(result.reasons));
-		const { alias, freightId } = result.value;
+		const { alias, buildId } = result.value;
 		const next = await runtime.cd.ingest.manifest(
 			{ manifest: second },
 			runtime.ctx,
@@ -747,7 +745,7 @@ it("pins each retained service before writing, resumes in dependency order and r
 						tenant,
 						bindle,
 						camp: stage,
-						allowed: [freightId, next.value.freightId],
+						allowed: [buildId, next.value.buildId],
 						delivery: {
 							type: "yard",
 							station,
@@ -803,14 +801,14 @@ it("pins each retained service before writing, resumes in dependency order and r
 		await reconcile(ReconcileStatus.CONVERGED);
 		expect(
 			writes.map((w) => [
-				w.freight,
+				w.build,
 				w.app.resource,
 				Buffer.from(w.app.entry).toString(),
 				[...w.app.files.keys()],
 			]),
 		).toEqual([
-			[freightId, "api", image("2"), [entry]],
-			[freightId, "application", image("1"), [entry]],
+			[buildId, "api", image("2"), [entry]],
+			[buildId, "application", image("1"), [entry]],
 		]);
 		expect(writes[0]?.owner).not.toBe(writes[1]?.owner);
 		const logs = await runCdDeploySubcommand(runtime.host, ["logs"], {
@@ -858,12 +856,12 @@ it("pins each retained service before writing, resumes in dependency order and r
 		runtime = await open();
 		await reconcile(ReconcileStatus.CONVERGED);
 		expect(
-			writes.slice(2).map((w) => [w.freight, w.app.resource, w.image]),
+			writes.slice(2).map((w) => [w.build, w.app.resource, w.image]),
 		).toEqual([
-			[next.value.freightId, "api", image("4")],
-			[next.value.freightId, "application", image("3")],
-			[freightId, "api", image("2")],
-			[freightId, "application", image("1")],
+			[next.value.buildId, "api", image("4")],
+			[next.value.buildId, "application", image("3")],
+			[buildId, "api", image("2")],
+			[buildId, "application", image("1")],
 		]);
 		expect(build).not.toHaveBeenCalled();
 	} finally {

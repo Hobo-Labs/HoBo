@@ -149,7 +149,7 @@ function releaseRow(record: DeploymentRecord): Unsequenced {
 				evidence: evidenceOf(record),
 				state: releaseState(record.promotion.state),
 				metric: "deployment",
-				revisionRef: digest("freight", record.promotion.freightId),
+				revisionRef: digest("build", record.promotion.buildId),
 			};
 		default:
 			return unhandledDeploymentMode(record);
