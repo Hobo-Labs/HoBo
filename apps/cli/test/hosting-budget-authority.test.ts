@@ -36,6 +36,7 @@ import {
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHostingBudgetAuthorityBridge } from "../src/hosting-budget-authority.js";
+import { createProductionHostingExecution } from "../src/hosting-execution.js";
 
 const NOW = Date.parse("2026-10-29T12:00:00.000Z"),
 	END = NOW + 3_600_000,
@@ -294,6 +295,54 @@ const actorContext = {
 	actor: { kind: "user", id: "operator" } as const,
 };
 
+function hostingProvider() {
+	const actions: HostingTransitionAction[] = [];
+	const provider: HostingTransitionProvider = {
+		contractId: "test-hosting/v1",
+		executionGuarantee: "idempotent-operation",
+		effects: hostingTransitionContracts.mutate.effects,
+		resilience: hostingTransitionContracts.mutate.resilience,
+		execute: async (request) => {
+			actions.push(request.operation.action);
+		},
+		observe: async (request) => ({
+			tenantId: request.plan.tenantId,
+			transitionId: request.plan.transitionId,
+			operationId: request.operation.operationId,
+			operationDigest: request.operation.operationDigest,
+			observedAtMs: NOW,
+			outcome: "applied",
+			healthyBackends: 2,
+			jurisdiction: "US",
+			latencyMs: 20,
+			capabilityDigest: "capabilities:v1",
+			ready: true,
+			evidenceRef: `observation:${request.operation.operationId}`,
+			sourceRetired:
+				request.operation.action === HostingTransitionAction.RETIRE,
+			targetRetired:
+				request.operation.action === HostingTransitionAction.RESTORE,
+			usageFinal: request.operation.action === HostingTransitionAction.SETTLE,
+			settledMicros: 40,
+			sourcePlanId: request.plan.sourcePlanId,
+			targetPlanId: request.plan.targetPlanId,
+		}),
+	};
+	return { provider, actions };
+}
+const blueprint = fromJson(
+	HostingTransitionPlanSchema,
+	JSON.parse(
+		readFileSync(
+			repoPath(
+				import.meta.url,
+				"packages/internal/core/control-plane/contracts/hosting-transition-fixtures/valid-plan.json",
+			),
+			"utf8",
+		),
+	),
+);
+
 describe("durable core hosting financial authority composition", () => {
 	it("rejects an entitlement observed later within the current millisecond", async () => {
 		const initial = snapshot();
@@ -386,48 +435,7 @@ describe("durable core hosting financial authority composition", () => {
 		expect(admitted.status).toBe("planned");
 		if (admitted.status !== "planned" || !admitted.hostingReservationId)
 			throw new Error("admission failed");
-		let effects = 0;
-		const provider: HostingTransitionProvider = {
-			contractId: "test-hosting/v1",
-			executionGuarantee: "idempotent-operation",
-			effects: hostingTransitionContracts.mutate.effects,
-			resilience: hostingTransitionContracts.mutate.resilience,
-			execute: async () => {
-				effects++;
-			},
-			observe: async (request) => ({
-				tenantId: request.plan.tenantId,
-				transitionId: request.plan.transitionId,
-				operationId: request.operation.operationId,
-				operationDigest: request.operation.operationDigest,
-				observedAtMs: NOW,
-				outcome: "applied",
-				healthyBackends: 2,
-				jurisdiction: "US",
-				latencyMs: 20,
-				capabilityDigest: "capabilities:v1",
-				ready: true,
-				evidenceRef: `observation:${request.operation.operationId}`,
-				sourceRetired:
-					request.operation.action === HostingTransitionAction.RETIRE,
-				usageFinal: request.operation.action === HostingTransitionAction.SETTLE,
-				settledMicros: 40,
-				sourcePlanId: request.plan.sourcePlanId,
-				targetPlanId: request.plan.targetPlanId,
-			}),
-		};
-		const blueprint = fromJson(
-			HostingTransitionPlanSchema,
-			JSON.parse(
-				readFileSync(
-					repoPath(
-						import.meta.url,
-						"packages/internal/core/control-plane/contracts/hosting-transition-fixtures/valid-plan.json",
-					),
-					"utf8",
-				),
-			),
-		);
+		const { provider, actions } = hostingProvider();
 		const move = createHostingTransitionPlan({
 			...blueprint,
 			transitionId: "move-one",
@@ -457,7 +465,7 @@ describe("durable core hosting financial authority composition", () => {
 		expect((await coordinator.reserve("move-one")).phase).toBe(
 			HostingTransitionPhase.PREPARING,
 		);
-		expect(effects).toBe(0);
+		expect(actions).toEqual([]);
 		expect(fx.authority.read(new Date(NOW).toISOString()).reservedMicros).toBe(
 			60,
 		);
@@ -470,7 +478,7 @@ describe("durable core hosting financial authority composition", () => {
 		expect((await coordinator.reserve("move-two")).phase).toBe(
 			HostingTransitionPhase.BLOCKED,
 		);
-		expect(effects).toBe(0);
+		expect(actions).toEqual([]);
 		expect(fx.authority.read(new Date(NOW).toISOString()).reservedMicros).toBe(
 			60,
 		);
@@ -484,7 +492,7 @@ describe("durable core hosting financial authority composition", () => {
 		const completed = await coordinator.observe("move-one");
 		expect(completed.phase).toBe(HostingTransitionPhase.SETTLED);
 		expect(completed.sourceRetirementConfirmed).toBe(true);
-		expect(effects).toBe(3);
+		expect(actions).toHaveLength(3);
 		expect(fx.authority.read(new Date(NOW).toISOString())).toMatchObject({
 			reservedMicros: 0,
 			spentMicros: 40,
@@ -881,5 +889,227 @@ describe("durable core hosting financial authority composition", () => {
 			new Date(NOW).toISOString(),
 		);
 		expect((await reserve(second.bridge(), "stale", prior)).ok).toBe(false);
+	});
+});
+
+describe("hosting execution of an admitted deployment", () => {
+	const session = {
+		tenant: "tenant",
+		principal: { kind: "user", id: "operator" },
+	} as const;
+	async function admitted(
+		overrides: Partial<
+			Parameters<typeof createProductionHostingExecution>[0]
+		> = {},
+	) {
+		const fx = fixture();
+		const deps = deploymentDeps(fx);
+		const admission = await deploy(deps, deployment("app"), actorContext);
+		if (admission.status !== "planned") throw new Error("admission failed");
+		const { provider, actions } = hostingProvider();
+		const template = {
+			...blueprint,
+			transitionId: "app-move",
+			deploymentId: "app",
+			horizonEndMs: END,
+			adapterContractDigest: hostingAdapterContractDigest(provider),
+			constraints: { ...blueprint.constraints, rollbackHoldUntilMs: 0 },
+		};
+		const retirement = {
+			...template,
+			transitionId: "app-retirement",
+			intent: "decommission",
+			sourcePlanId: admission.planHash,
+			sourceIncarnationId: "app-move",
+			targetPlanId: "retired",
+			constraints: {
+				...template.constraints,
+				minimumHealthyBackends: 0,
+				interruptionAllowed: true,
+			},
+		};
+		const resolved: unknown[] = [];
+		const cleanupQuotes = (evidence: HostingPlanningInput) => ({
+			...evidence,
+			quotes: evidence.quotes.map((quote) => ({
+				...quote,
+				components: [
+					{
+						id: "cleanup",
+						costClass: "cleanup",
+						providerAccountId: "account:host",
+						expectedMicros: 0,
+						boundedMicros: 0,
+						entitlementId: "",
+					},
+				],
+			})),
+		});
+		const evidence = async () => cleanupQuotes(input(fx.authority));
+		const budget = fx.bridge(fx.authority, {
+			resolve: async (request) => {
+				resolved.push(request.intent);
+				return evidence();
+			},
+			revalidate: async (request) =>
+				request.planHash === admission.planHash
+					? input(fx.authority)
+					: evidence(),
+		});
+		const open = (more: typeof overrides = {}) =>
+			createProductionHostingExecution({
+				store: deps.store,
+				budget,
+				budgetId: "hosting",
+				provider,
+				context: {
+					tenantId: "tenant",
+					actor: { kind: "user", id: "operator" },
+					fenceToken: 1n,
+				},
+				nowMs: () => NOW,
+				authorize: async () => ({ allowed: true }),
+				templates: new Map([["app", template]]),
+				decommissionTemplates: new Map([["app", retirement]]),
+				...overrides,
+				...more,
+			});
+		const { bindle } = deployment("app");
+		return {
+			fx,
+			deps,
+			admission,
+			actions,
+			resolved,
+			template,
+			retirement,
+			open,
+			down: { deploymentId: "app", session, bindle },
+		};
+	}
+
+	it("deploys once, retires once and refuses to revive the retired deployment", async () => {
+		const app = await admitted();
+		const host = app.open();
+		const up = { admission: app.admission, session };
+		expect(await host.execution.up(up)).toMatchObject({
+			status: "deployed",
+			provisioned: ["app"],
+		});
+		const deployed = [...app.actions];
+		expect(await app.open().execution.up(up)).toMatchObject({
+			status: "deployed",
+		});
+		expect(app.actions).toEqual(deployed);
+		expect((await host.status("app"))?.plan?.transitionId).toBe("app-move");
+
+		const down = await host.execution.down(app.down);
+		expect(down, JSON.stringify(down)).toMatchObject({ status: "destroyed" });
+		expect(app.resolved).toEqual(["decommission"]);
+		const retired = [...app.actions];
+		expect(await app.open().execution.down(app.down)).toMatchObject({
+			status: "destroyed",
+		});
+		expect(app.actions).toEqual(retired);
+		expect((await host.status("app"))?.plan?.transitionId).toBe(
+			"app-retirement",
+		);
+		await expect(host.execution.up(up)).rejects.toThrow("retiring or retired");
+	});
+
+	it("restores the source and confirms cleanup when a deployment is cancelled mid-move", async () => {
+		const app = await admitted();
+		const host = app.open({ maximumStepsPerResume: 1 });
+		expect(
+			await host.execution.up({ admission: app.admission, session }),
+		).toMatchObject({ status: "waiting", provisioned: [] });
+		expect(app.actions).toEqual([]);
+		const down = await app.open().execution.down(app.down);
+		expect(down, JSON.stringify(down)).toMatchObject({ status: "destroyed" });
+		expect(app.actions).not.toContain(HostingTransitionAction.PREPARE);
+		expect(app.resolved).toEqual([]);
+	});
+
+	it("refuses another principal, an unapproved deployment and an admission it cannot find", async () => {
+		const app = await admitted();
+		const { admission } = app;
+		const host = app.open();
+		for (const foreign of [
+			{ ...session, tenant: "other" },
+			{ ...session, principal: { ...session.principal, id: "intruder" } },
+		]) {
+			await expect(
+				host.execution.up({ admission, session: foreign }),
+			).rejects.toThrow("authenticated runtime scope");
+			await expect(
+				host.execution.down({ ...app.down, session: foreign }),
+			).rejects.toThrow("authenticated runtime scope");
+		}
+		const { hostingReservationId: _hold, ...unfunded } = admission;
+		for (const [altered, reason] of [
+			[unfunded, "requires a reservation"],
+			[{ ...admission, deploymentId: "other" }, "no approved hosting"],
+			[{ ...admission, planHash: PLAN }, "exact funded deployment artifact"],
+			[
+				{ ...admission, hostingReservationId: "another-hold" },
+				"not durably recorded",
+			],
+		] as const)
+			await expect(
+				host.execution.up({ admission: altered, session }),
+			).rejects.toThrow(reason);
+		await expect(
+			app
+				.open({
+					templates: new Map([["app", { ...app.template, tenantId: "other" }]]),
+				})
+				.execution.up({ admission, session }),
+		).rejects.toThrow("another deployment or tenant");
+		await expect(host.execution.down(app.down)).rejects.toThrow("unrecorded");
+		await expect(host.resumeDeployment("app")).rejects.toThrow("unknown");
+		for (const maximumStepsPerResume of [0, 1.5, 257])
+			expect(() => app.open({ maximumStepsPerResume })).toThrow("bounded");
+		expect(app.actions).toEqual([]);
+	});
+
+	it("keeps a deployment running when its retirement is not approved or priced", async () => {
+		const app = await admitted();
+		await app.open().execution.up({ admission: app.admission, session });
+		const deployed = [...app.actions];
+		const quoted = app.fx.bridge();
+		const { resolve: _resolve, ...unpriced } = quoted;
+		for (const [options, reason] of [
+			[{ decommissionTemplates: new Map() }, "approved decommission policy"],
+			[{ budget: unpriced }, "approved decommission policy"],
+			[
+				{
+					decommissionTemplates: new Map([
+						["app", { ...app.retirement, sourcePlanId: "older" }],
+					]),
+				},
+				"active deployment artifact",
+			],
+			[{ budget: quoted }, "bounded cleanup quote"],
+			[
+				{
+					budget: {
+						...quoted,
+						resolve: async () => {
+							const evidence = input(app.fx.authority);
+							return {
+								...evidence,
+								budget: { ...evidence.budget, tenantId: "other" },
+							};
+						},
+					},
+				},
+				"another tenant or budget",
+			],
+		] as const)
+			await expect(
+				app.open(options).execution.down(app.down),
+				reason,
+			).rejects.toThrow(reason);
+		expect(app.actions).toEqual(deployed);
 	});
 });
