@@ -69,6 +69,7 @@ describe("schema snapshots", () => {
 		other.prepare("SELECT * FROM t").all();
 		writer.exec("INSERT INTO t (id) VALUES ('2')");
 		const schema = port(file);
+		schema.verify("PRAGMA busy_timeout = 0");
 		assert.throws(() => schema.snapshot(), /in use by another connection/u);
 		assert.deepEqual(
 			readdirSync(path.dirname(file)).filter((name) =>
@@ -77,6 +78,21 @@ describe("schema snapshots", () => {
 			[],
 		);
 		other.exec("COMMIT");
+		const copy = new DatabaseSync(schema.snapshot().ref);
+		cleanups.push(() => copy.close());
+		assert.equal(copy.prepare("SELECT id FROM t").all().length, 2);
+	});
+
+	test("a reader that already sees every commit does not block a snapshot", () => {
+		const file = storeFile();
+		const reader = new DatabaseSync(file);
+		cleanups.push(() => reader.close());
+		reader.exec("PRAGMA journal_mode = WAL");
+		reader.exec("INSERT INTO t (id) VALUES ('2')");
+		reader.exec("BEGIN");
+		reader.prepare("SELECT * FROM t").all();
+		const schema = port(file);
+		schema.verify("PRAGMA busy_timeout = 0");
 		const copy = new DatabaseSync(schema.snapshot().ref);
 		cleanups.push(() => copy.close());
 		assert.equal(copy.prepare("SELECT id FROM t").all().length, 2);
