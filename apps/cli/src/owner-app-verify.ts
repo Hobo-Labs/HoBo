@@ -126,7 +126,8 @@ function inspectInstallation(
 		Object.entries(live.permissions).some(
 			([key, value]) =>
 				row.permissions[key] !== value &&
-				!isOptionalGithubAppGrant([key, value]),
+				(row.permissions[key] !== undefined ||
+					!isOptionalGithubAppGrant([key, value])),
 		)
 	)
 		throw new AppCheckError("authorize");

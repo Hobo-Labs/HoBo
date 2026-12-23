@@ -152,13 +152,18 @@ it("does not wait for an installation to accept the optional billing reads", asy
 		installationId: 10,
 		clientId: "IvTest",
 	});
-	const withoutActions = fixture(
-		{ ...registration, permissions },
-		{ ...installed, permissions: { ...permissions, actions: "read" } },
-	);
-	expect(
-		await verifyOwnerApp(credentials, signal, target, withoutActions.request),
-	).toBeUndefined();
+	for (const drift of [
+		{ actions: "read" },
+		{ organization_administration: "write" },
+	]) {
+		const drifted = fixture(
+			{ ...registration, permissions },
+			{ ...installed, permissions: { ...permissions, ...drift } },
+		);
+		expect(
+			await verifyOwnerApp(credentials, signal, target, drifted.request),
+		).toBeUndefined();
+	}
 });
 it("rejects mismatched identities, webhook destinations and incomplete installation grants", async () => {
 	const wrong = new Map(credentials).set(
