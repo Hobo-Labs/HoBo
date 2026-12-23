@@ -1,3 +1,4 @@
+export { Renderer } from "@openuidev/react-lang";
 export {
 	checkAction,
 	checkDashboard,
