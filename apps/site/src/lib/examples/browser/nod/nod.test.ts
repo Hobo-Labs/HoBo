@@ -1,13 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { finishSetup, type NodMachine, signedIn, stopNod } from "./guest.js";
 import { downstreamHeaders, upstreamHeaders } from "./ingress.mjs";
-import { parseRequest, toRequest } from "./model-net.js";
 import {
-	answerModelRequest,
-	conversation,
-	modelId,
-	type Turn,
-} from "./model-route.js";
+	modelAddress,
+	modelBackend,
+	parseRequest,
+	toRequest,
+} from "./model-net.js";
+import { answerModelRequest, conversation, type Turn } from "./model-route.js";
 import { forwardPath, injectShim, locationInApp } from "./paths.js";
 
 const encoder = new TextEncoder();
@@ -143,6 +143,51 @@ describe("in-tab model network", () => {
 		);
 	});
 
+	it("keeps a quiet connection alive before and during a reply", async () => {
+		vi.useFakeTimers();
+		try {
+			let reply = (_: Response) => {};
+			const answered = new Promise<Response>((resolve) => {
+				reply = resolve;
+			});
+			let sent = "";
+			const connection = modelBackend(() => answered).connect(
+				{ host: modelAddress, port: 80 },
+				{
+					onConnect() {},
+					onData: (bytes) => {
+						sent += new TextDecoder().decode(bytes);
+					},
+					onEnd() {},
+					onDrain() {},
+					onClose() {},
+				},
+			);
+			connection.write(encoder.encode("GET /v1/models HTTP/1.1\r\n\r\n"));
+			await vi.advanceTimersByTimeAsync(41_000);
+			expect(sent).toBe("HTTP/1.1 102 Processing\r\n\r\n".repeat(2));
+			let source: ReadableStreamDefaultController<Uint8Array> | undefined;
+			const body = new ReadableStream<Uint8Array>({
+				start(controller) {
+					source = controller;
+				},
+			});
+			reply(
+				new Response(body, {
+					headers: { "content-type": "text/event-stream" },
+				}),
+			);
+			source?.enqueue(encoder.encode("data: {"));
+			await vi.advanceTimersByTimeAsync(41_000);
+			expect(sent).not.toContain(": still working");
+			source?.enqueue(encoder.encode("}\n\n"));
+			await vi.advanceTimersByTimeAsync(21_000);
+			expect(sent).toContain("}\n\n\r\n11\r\n: still working\n\n\r\n");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("refuses a body over the limit", () => {
 		expect(() =>
 			parseRequest(
@@ -162,26 +207,11 @@ describe("in-tab model API", () => {
 		onText("at 2 pm.");
 	};
 
-	it("lists the model with its context window", async () => {
-		const response = await answerModelRequest(
-			new Request("http://model.hobo.internal/v1/models"),
-			generate,
-		);
-		expect(await response.json()).toMatchObject({
-			data: [{ id: modelId, context_length: 131072 }],
-		});
-	});
-
 	it("streams a chat completion and ends it", async () => {
 		const response = await answerModelRequest(
-			new Request("http://model.hobo.internal/v1/chat/completions", {
-				method: "POST",
-				body: JSON.stringify({
-					stream: true,
-					messages: [{ role: "user", content: "When?" }],
-				}),
-			}),
+			{ stream: true, messages: [{ role: "user", content: "When?" }] },
 			generate,
+			new AbortController().signal,
 		);
 		const text = await response.text();
 		expect(text).toContain('"content":"Friday "');

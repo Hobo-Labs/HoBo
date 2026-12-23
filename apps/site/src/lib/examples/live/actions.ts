@@ -138,6 +138,7 @@ export function deploymentActions(
 				snapshot,
 				body.packing === true,
 				seed,
+				jsonStringField(body, "inference"),
 			);
 			const request: CloudSource & { provider: Provider } = {
 				provider,
