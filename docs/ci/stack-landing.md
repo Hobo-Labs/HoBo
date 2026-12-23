@@ -112,7 +112,9 @@ only such a package can start resolving it through the root. An added root
 `imports` name changes no package, because a package resolves `#` names through
 its own manifest. Both stay workspace-wide when the linked package has a `bin`,
 when an `imports` name changed, was removed or contains `*`, or when anything
-else in the manifest changes.
+else in the manifest changes. Removing an unused `imports` name therefore
+makes every other open pull request that changes a package stale. Leave the name
+in place in a pull request that has another purpose.
 
 A `pnpm-lock.yaml` or `pnpm-workspace.yaml` edit counts as a change to each
 package whose resolved dependencies it changes, whether or not the pull request
