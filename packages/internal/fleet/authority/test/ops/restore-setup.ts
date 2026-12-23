@@ -1,9 +1,7 @@
 import { join } from "node:path";
 import type { FleetEventStore } from "@hobo/fleet-core";
-import {
-	createRuntimeLocalEventStore,
-	defaultDbPath,
-} from "@hobo/runtime-local";
+import { defaultDbPath } from "@hobo/runtime-local";
+import { createSqliteFleetStore } from "../../src/compose/sqlite-store.js";
 import type { ArchiveDeps } from "../../src/ops/archive.js";
 import { sqliteArchiver } from "../../src/ops/compose.js";
 import { runCeremony } from "../../src/ops/index.js";
@@ -27,13 +25,7 @@ export async function waitFor(
 	}
 }
 
-export function sqliteStore(dataDir: string, now: () => number) {
-	return createRuntimeLocalEventStore({
-		dataDir,
-		dbPath: defaultDbPath(dataDir),
-		clock: { now: () => new Date(now()).toISOString() },
-	});
-}
+export const sqliteStore = createSqliteFleetStore;
 
 export function archiveDeps(
 	fixture: Awaited<ReturnType<typeof opsFixture>>,

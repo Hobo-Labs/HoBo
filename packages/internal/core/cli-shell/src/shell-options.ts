@@ -92,6 +92,7 @@ export const SHELL_OPTIONS = {
 	"--dry-run": { verbs: ["up", "down"], key: "whatIf", kind: "switch" },
 	"--preview": { verbs: ["up", "down"], key: "whatIf", kind: "switch" },
 	"--recovery": { verbs: ["down"], key: "recovery", kind: "list" },
+	"--rotate-access": { verbs: ["up"], key: "rotateAccess", kind: "switch" },
 	"--mode": {
 		verbs: ["up", "plan"],
 		key: "mode",

@@ -3,6 +3,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
+	conditionHolds,
+	type ExprValue,
+	substituteExpressions,
+} from "../ci/attested-jobs.mts";
+import {
 	entryLeft,
 	MIN_AGE_MS,
 	main,
@@ -15,6 +20,7 @@ import {
 } from "../ci/merge-queue-reaper.mts";
 
 import { SKIPPED_REQUEST_RUN_TITLE } from "../ci/reroute-stranded.mts";
+import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 const NOW = Date.parse("2026-11-28T15:40:00Z");
 const live =
@@ -185,10 +191,6 @@ describe("the reaper workflow", () => {
 			workflow,
 			/^concurrency:\n {2}group: >-\n(?: {4,}.+\n)+ {2}cancel-in-progress: false$/mu,
 		);
-		assert.match(
-			workflow,
-			/'ci-queue-recovery-orphans' \|\| 'ci-queue-recovery-reroute'\) \|\|\n +format\('ci-queue-recovery-run-\{0\}', github\.run_id\)/u,
-		);
 		assert.equal([...workflow.matchAll(/^ {4}runs-on:/gmu)].length, 1);
 		assert.doesNotMatch(workflow, /^ {4}with:/mu);
 		assert.match(
@@ -204,10 +206,6 @@ describe("the reaper workflow", () => {
 		);
 		assert.doesNotMatch(workflow, /relayrunner|^ {4}needs:/mu);
 		assert.match(workflow, /^ {4}runs-on: ubuntu-latest$/mu);
-		assert.match(
-			workflow,
-			/ {6}- name: Cancel merge-group runs whose entry left the queue\n {8}if: github\.event_name != 'workflow_run' \|\| \(github\.event\.action == 'completed' && github\.event\.workflow_run\.event == 'merge_group'\)/u,
-		);
 		assert.match(
 			workflow,
 			/ {6}- name: Cancel and re-run .+\n {8}if: \$\{\{ !cancelled\(\) && steps\.checkout\.outcome == 'success' && steps\.setup-node\.outcome == 'success' \}\}/u,
@@ -361,5 +359,188 @@ describe("a run whose queue branch the ref listing misses", () => {
 			lines.some((line) => line.includes("#6094 is still in the merge queue")),
 			lines.join("\n"),
 		);
+	});
+});
+
+describe("the reaper workflow against the QueueRecovery model", () => {
+	const root = join(import.meta.dirname, "../..");
+	const workflow = readFileSync(
+		join(root, ".github/workflows/merge-queue-reaper.yml"),
+		"utf8",
+	);
+	const model = readFileSync(
+		join(
+			root,
+			".agents/skills/verify-ci-queue-recovery/models/QueueRecovery.cfg",
+		),
+		"utf8",
+	);
+	type Wakeup = Readonly<{ event: string; action: string; source: string }>;
+	const wakeups = {
+		requested: [
+			{ event: "workflow_run", action: "requested", source: "merge_group" },
+		],
+		completed: [
+			{ event: "workflow_run", action: "completed", source: "merge_group" },
+		],
+		other: ["pull_request", "push"].map((source) => ({
+			event: "workflow_run",
+			action: "completed",
+			source,
+		})),
+	} satisfies Record<string, readonly Wakeup[]>;
+	type StepSource = Readonly<{ run?: string; if?: string | boolean }>;
+	const condition = (value: StepSource["if"]) =>
+		value === undefined ? undefined : String(value);
+	const contextOf =
+		(wakeup: Wakeup, runId: number) =>
+		(path: string): ExprValue => {
+			const value = new Map<string, ExprValue>([
+				["github.event_name", wakeup.event],
+				["github.event.action", wakeup.action],
+				["github.event.workflow_run.event", wakeup.source],
+				["github.run_id", runId],
+			]).get(path);
+			if (value === undefined) throw new Error(`no value for ${path}`);
+			return value;
+		};
+	const single = <T>(values: readonly T[], what: string): T => {
+		const [value, ...others] = [...new Set(values)];
+		assert.ok(value !== undefined && others.length === 0, what);
+		return value;
+	};
+
+	function recovery(source: string) {
+		const document = JSON.parse(JSON.stringify(workflowDocument(source)));
+		const job = document.jobs.recovery;
+		const steps: readonly StepSource[] = job.steps;
+		const reap = single(
+			steps.filter((step) =>
+				step.run?.includes("scripts/ci/merge-queue-reaper.mts"),
+			),
+			"one step cancels orphans",
+		);
+		return {
+			cancelsInProgress: document.concurrency["cancel-in-progress"],
+			chain: (wakeup: Wakeup, runId = 1) =>
+				substituteExpressions(
+					document.concurrency.group,
+					contextOf(wakeup, runId),
+				),
+			allocates: (wakeup: Wakeup) =>
+				conditionHolds(condition(job.if), contextOf(wakeup, 1)),
+			reaps: (wakeup: Wakeup) =>
+				conditionHolds(condition(reap.if), contextOf(wakeup, 1)),
+		};
+	}
+
+	function modelConstants(source: string) {
+		const { chain, reaps } = recovery(source);
+		const chainOf = (name: keyof typeof wakeups) =>
+			single(
+				wakeups[name].map((wakeup) => chain(wakeup)),
+				name,
+			);
+		return {
+			RequestedChain: `"${chainOf("requested")}"`,
+			CompletedChain: `"${chainOf("completed")}"`,
+			OtherChain: `"${chainOf("other")}"`,
+			ReapingWakeups: `{${Object.entries(wakeups)
+				.filter(([, sources]) => sources.every(reaps))
+				.map(([name]) => `"${name}"`)
+				.join(", ")}}`,
+		};
+	}
+
+	it("gives the checked model the workflow's own chains and orphan passes", () => {
+		for (const [name, value] of Object.entries(modelConstants(workflow)))
+			assert.ok(
+				model.includes(`    ${name} = ${value}\n`),
+				`${name} is ${value} in the workflow, not in QueueRecovery.cfg`,
+			);
+	});
+
+	it("starts a pass for every modelled wakeup and never lets a skipped request displace one", () => {
+		const { allocates, cancelsInProgress, chain } = recovery(workflow);
+		const modelled = Object.values(wakeups).flat();
+		assert.ok(modelled.every(allocates));
+		assert.equal(cancelsInProgress, false);
+		const chains = new Set(modelled.map((wakeup) => chain(wakeup)));
+		for (const source of ["pull_request", "push"]) {
+			const skipped = { event: "workflow_run", action: "requested", source };
+			assert.equal(allocates(skipped), false);
+			assert.ok(!chains.has(chain(skipped)));
+			assert.notEqual(chain(skipped, 1), chain(skipped, 2));
+		}
+	});
+
+	it("reads the workflow before HOBO-1261 as the design the model refutes", () => {
+		const before = workflow
+			.replace(
+				"'ci-queue-recovery' ||",
+				"(github.event.action == 'completed' && github.event.workflow_run.event == 'merge_group' && 'ci-queue-recovery-orphans' || 'ci-queue-recovery-reroute') ||",
+			)
+			.replace(
+				"- name: Cancel merge-group runs whose entry left the queue\n",
+				"- name: Cancel merge-group runs whose entry left the queue\n        if: github.event_name != 'workflow_run' || (github.event.action == 'completed' && github.event.workflow_run.event == 'merge_group')\n",
+			);
+		assert.deepEqual(modelConstants(before), {
+			RequestedChain: '"ci-queue-recovery-reroute"',
+			CompletedChain: '"ci-queue-recovery-orphans"',
+			OtherChain: '"ci-queue-recovery-reroute"',
+			ReapingWakeups: '{"completed"}',
+		});
+	});
+
+	it("waits for a young orphan to reach the minimum age, as WaitsForAge says", async () => {
+		assert.ok(model.includes("    WaitsForAge = TRUE\n"));
+		const events: string[] = [];
+		const started = NOW - 30_000;
+		const fabric = (id: number, base: string, createdAtMs: number) => ({
+			id,
+			event: "merge_group",
+			head_branch: `gh-readonly-queue/main/pr-6842-${base.repeat(40)}`,
+			created_at: new Date(createdAtMs).toISOString(),
+			name: "HoBo CI Fabric",
+		});
+		const fetcher: typeof fetch = async (input, init) => {
+			const url = String(input);
+			if (init?.method === "POST") {
+				events.push(`cancel ${/runs\/(\d+)\//u.exec(url)?.[1]}`);
+				return new Response("", { status: 202 });
+			}
+			if (url.includes("/pulls?state=open"))
+				return Response.json([{ number: 6842 }]);
+			if (url.includes("/issues/6842/events")) return Response.json([]);
+			if (url.includes("status=queued&"))
+				return Response.json({
+					workflow_runs: [
+						fabric(1, "a", started - MIN_AGE_MS),
+						fabric(2, "b", started),
+						fabric(3, "c", started + 20_000),
+					],
+				});
+			assert.doesNotMatch(url, /\/pulls\/6842$/u);
+			return Response.json({ workflow_runs: [] });
+		};
+		const code = await main(
+			{
+				GITHUB_TOKEN: "token",
+				GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+				MERGE_QUEUE_REAPER_DRY_RUN: "false",
+			},
+			fetcher,
+			NOW,
+			() => undefined,
+			async (ms) => {
+				events.push(`wait ${ms}`);
+			},
+		);
+		assert.equal(code, 0);
+		assert.deepEqual(events, [
+			"cancel 1",
+			`wait ${MIN_AGE_MS - 30_000}`,
+			"cancel 2",
+		]);
 	});
 });

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
 	mkdir,
 	mkdtemp,
+	readFile,
 	realpath,
 	rename,
 	rm,
@@ -14,13 +15,18 @@ import { parseArgs } from "node:util";
 import {
 	digest,
 	ensureAsset,
+	present,
 	privateDirectory,
 	verify,
 } from "./src/assets.mts";
 import { removeWhenInterrupted } from "./src/cleanup.mts";
 import {
+	approvedDestination,
 	hostCommands,
+	requireBuildSpace,
 	requireDigestPreservingStore,
+	requireImageBuilder,
+	requireOutboundAccess,
 	requireSupportedHost,
 } from "./src/host.mts";
 import {
@@ -29,6 +35,7 @@ import {
 	serviceImages,
 } from "./src/prepare-images.mts";
 import { nodRelease } from "./src/release.ts";
+import { storeLocation } from "./src/store-location.mts";
 
 const { model, proxy } = nodRelease;
 
@@ -61,8 +68,11 @@ async function main() {
 			model: { type: "string" },
 			proxy: { type: "string" },
 			offline: { type: "boolean", default: false },
+			retain: { type: "boolean", default: false },
 			store: { type: "string" },
+			"external-store": { type: "boolean", default: false },
 			bundle: { type: "string" },
+			adopt: { type: "string", multiple: true },
 		},
 	});
 	if (!values["approve-local"] || !values.home || !isAbsolute(values.home))
@@ -70,21 +80,33 @@ async function main() {
 			"Review the local deployment and use --approve-local --home <absolute HoBo home>.",
 		);
 
-	if (values.store !== undefined && !isAbsolute(values.store))
-		throw new Error("Give --store as an absolute path.");
-	if (values.bundle !== undefined && !values.store)
-		throw new Error("Give the store that holds this bundle with --store.");
+	const usesStore =
+		values.retain || values.store !== undefined || values.bundle !== undefined;
+	if (values["external-store"] && !usesStore)
+		throw new Error(
+			"--external-store applies to a retained bundle. Add --retain, --store or --bundle.",
+		);
+	if (values.retain && values.bundle !== undefined)
+		throw new Error(
+			"Use --retain to keep a new bundle or --bundle to restore one.",
+		);
 	if (values.bundle && (values.offline || values.model || values.proxy))
 		throw new Error(
 			"--bundle supplies the images, model and proxy. Omit --offline, --model and --proxy.",
 		);
-	if (values.store && values.offline)
+	if (usesStore && values.offline)
 		throw new Error(
 			"Retaining a bundle needs the pinned source. Omit --offline.",
 		);
 
-	const retention = values.store
-		? await loadRetention(values.store)
+	const retention = usesStore
+		? await loadRetention(
+				await storeLocation({
+					home: values.home,
+					store: values.store,
+					external: values["external-store"],
+				}),
+			)
 		: undefined;
 	const bundle =
 		values.bundle === undefined
@@ -92,6 +114,8 @@ async function main() {
 			: retention?.requireDigest(values.bundle, "bundle");
 
 	const projectDir = await realpath(import.meta.dirname);
+	const composePath = join(projectDir, "local.compose.json");
+	const compose = JSON.parse(await readFile(composePath, "utf8"));
 	const home = resolve(values.home);
 	if (!outsideProject(projectDir, home))
 		throw new Error("Choose a HoBo home outside the project.");
@@ -112,6 +136,15 @@ async function main() {
 	await privateDirectory(assets);
 
 	const projectId = createHash("sha256").update(projectDir).digest("hex");
+	const approvalPath = join(approvals, `${projectId}.json`);
+	const previous = (await present(approvalPath))
+		? JSON.parse(await readFile(approvalPath, "utf8"))
+		: undefined;
+	const destination = approvedDestination(
+		Object.keys(compose.volumes),
+		values.adopt,
+		previous?.destination?.adoptedVolumes,
+	);
 	const files = [
 		"./src/ingress.mts",
 		"./src/model-api.mts",
@@ -119,9 +152,7 @@ async function main() {
 		"./.assets/docker-proxy.mjs",
 	];
 	const scratch = await mkdtemp(
-		values.store
-			? join(approvals, ".nod-bundle-")
-			: join(tmpdir(), "nod-build-"),
+		retention ? join(approvals, ".nod-bundle-") : join(tmpdir(), "nod-build-"),
 	);
 	const forgetScratch = removeWhenInterrupted(scratch);
 	const temporary = join(approvals, `.${randomUUID()}`);
@@ -129,6 +160,19 @@ async function main() {
 		const run = hostCommands(scratch);
 		await requireSupportedHost(run);
 		if (retention) await requireDigestPreservingStore(run);
+		if (!bundle && !values.offline) {
+			await requireImageBuilder(run);
+			await requireBuildSpace(run, nodRelease);
+			const modelReady =
+				values.model || (await present(join(approvals, model.name)));
+			const proxyReady =
+				values.proxy || (await present(join(assets, proxy.name)));
+			await requireOutboundAccess([
+				nodRelease.repository,
+				...(proxyReady ? [] : [proxy.url]),
+				...(modelReady ? [] : [model.url]),
+			]);
+		}
 		let images: ImageIds;
 		if (retention && bundle) {
 			const store = await retention.openRetainedStore(
@@ -185,7 +229,7 @@ async function main() {
 		const approval = {
 			schemaVersion: "hobo.local-containers/v1",
 			projectDir,
-			composeSha256: await digest(join(projectDir, "local.compose.json")),
+			composeSha256: await digest(composePath),
 			images: serviceImages(images),
 			files: Object.fromEntries(
 				await Promise.all(
@@ -202,12 +246,13 @@ async function main() {
 				NOD_VAULT_KEY: "base64",
 				NOD_POSTGRES_PASSWORD: "hex",
 			},
+			destination,
 		};
 		await writeFile(temporary, JSON.stringify(approval), {
 			flag: "wx",
 			mode: 0o600,
 		});
-		await rename(temporary, join(approvals, `${projectId}.json`));
+		await rename(temporary, approvalPath);
 	} finally {
 		await rm(temporary, { force: true });
 		await rm(scratch, { recursive: true, force: true });

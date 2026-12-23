@@ -122,7 +122,9 @@ only such a package can start resolving it through the root. An added root
 `imports` name changes no package, because a package resolves `#` names through
 its own manifest. Both stay workspace-wide when the linked package has a `bin`,
 when an `imports` name changed, was removed or contains `*`, or when anything
-else in the manifest changes.
+else in the manifest changes. Removing an unused `imports` name therefore
+makes every other open pull request that changes a package stale. Leave the name
+in place in a pull request that has another purpose.
 
 A `pnpm-lock.yaml` or `pnpm-workspace.yaml` edit counts as a change to each
 package whose resolved dependencies it changes, whether or not the pull request
@@ -148,6 +150,18 @@ while the tree stays the same. It runs on the pull request and never in a merge
 group, so nothing outside the tree can evict a good change. Planning fails when
 a lane that runs on pull requests but not in merge groups declares neither
 `tree` nor `outside`.
+
+The lane runner checks a `tree` declaration while the lane runs.
+`scripts/ci/outside-network.mts` records each connection that the lane's own
+Node programs and Vitest runs open to another machine, whichever import or
+package test opened it. On a pull request the lane then fails and names the host
+and the file. A merge group only warns, so the check cannot evict a change. A
+host that serves content checked against a pinned digest is listed in the lane's
+`downloads`. The root Vitest config downloads the pinned wasmtime on a runner
+whose cache is empty, so each `tree` lane that uses that config lists
+`github.com` and `release-assets.githubusercontent.com`. The check does not see tests replayed from the build cache, programs
+that are not Node, calls sent through a local proxy, or processes started with
+`NODE_OPTIONS` cleared.
 
 A pull request that changes a workspace-wide input runs the full
 plan. When only the base changed one, the pull request's own packages and their
@@ -184,6 +198,9 @@ before any checkpoint reuse:
   it takes about 8 seconds on four CPUs. After a rule change nothing is cached,
   and it takes about 22 seconds on four CPUs and 44 on two. A package's own `biome.jsonc` falls under the
   package comparison above.
+
+The lane also runs [every check that reads the whole repository](lanes.md#checks-that-read-the-whole-repository)
+on the merged tree when it reuses the pull request's result.
 
 ### What still stops the attempt
 

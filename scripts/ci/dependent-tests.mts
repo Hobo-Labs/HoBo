@@ -1936,7 +1936,7 @@ const CHROMIUM_TEST_FILES = new Map([
 	],
 	[
 		"packages/internal/providers/cd/vercel",
-		["test/release-dashboard-browser.test.ts"],
+		["test/release-dashboard-browser.test.ts", "test/release-parity.test.ts"],
 	],
 ]);
 
