@@ -1436,6 +1436,7 @@ describe("merge-group S0 gate set scope", () => {
 					"  *release-build-cli.mts*) exit ${PACK_EXIT:-0} ;;",
 					"  *build-plugin.mts*) exit ${BUNDLE_EXIT:-0} ;;",
 					"  *check-plugin.ts*) exit ${PLUGIN_EXIT:-0} ;;",
+					"  *repo-scan.mts*) exit ${SCAN_EXIT:-0} ;;",
 					`  *proven-tree.mts*) n=$(( $(cat ${JSON.stringify(count)} 2>/dev/null || echo 0) + 1 )); echo "$n" > ${JSON.stringify(count)}; if [ "$n" = 1 ]; then printf '%s\\n' "$PROVEN_OUT"; else printf '%s\\n' "$PROVEN_RECHECK"; fi ;;`,
 					`  *--main-gate*) cat >/dev/null; printf '%s\\n' "$SCOPE_OUT" ;;`,
 					"  *affected-lanes.mts*) cat >/dev/null; echo --filter=./packages/x ;;",
@@ -1680,6 +1681,41 @@ describe("merge-group S0 gate set scope", () => {
 			),
 			calls.join("\n"),
 		);
+	});
+
+	const scan = "node --no-warnings scripts/ci/repo-scan.mts";
+	const changedTreeRoutes = [
+		{ SCOPE_OUT: "repo-wide" },
+		{ SCOPE_OUT: "affected" },
+		{
+			SCOPE_OUT: "affected",
+			PROVEN_BASE: proven,
+			PROVEN_TREE: "b".repeat(40),
+			PROVEN_OUT: proven,
+			PROVEN_RECHECK: proven,
+		},
+		{ HOBO_CI_VERIFIED_IMPACT: "true" },
+	];
+
+	it("runs the whole-tree tests on every changed merged tree and stops when one fails", () => {
+		for (const route of changedTreeRoutes) {
+			const calls = runGate(route);
+			assert.equal(calls.filter((call) => call === scan).length, 1);
+			const failed = runGate({ ...route, SCAN_EXIT: "1", EXPECTED_EXIT: "1" });
+			assert.equal(failed.at(-1), scan);
+		}
+	});
+
+	it("detects a gate that skips the whole-tree tests for a verified checkpoint", () => {
+		const moved = (source: string): string => {
+			const without = source.replace(`\t${scan}\n`, "");
+			return without.replace(
+				"\tlane_merge_group_plan\n",
+				`\t${scan}\n\tlane_merge_group_plan\n`,
+			);
+		};
+		const calls = runGate({ HOBO_CI_VERIFIED_IMPACT: "true" }, moved);
+		assert.ok(!calls.includes(scan));
 	});
 
 	it("widens to the repo-wide check when the proven tree fails its recheck", () => {
