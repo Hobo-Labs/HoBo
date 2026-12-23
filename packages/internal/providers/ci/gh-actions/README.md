@@ -210,6 +210,10 @@ kind's start fence in [`src/fleet-work/`](src/fleet-work/README.md).
 
 ## Test this branch
 
+Restore a replaced global in the test file itself (`vi.restoreAllMocks()` in
+`afterEach`). `pnpm run test:coverage` runs these files without this package's
+`restoreMocks` setting.
+
 Run from the monorepo root with Node 24, Linux x64, bash and git:
 
 ```sh
