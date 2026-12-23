@@ -124,8 +124,11 @@ function deriveSignature(
 			.sort()
 			.map((key) => `${key}:string`)
 			.join(", ");
-	const objective = request.rubric.objective.replaceAll('"', "'");
-	return `"${objective}" ${fields(first.input)} -> ${fields(first.output)}`;
+	return `"${signatureDescription(request.rubric.objective)}" ${fields(first.input)} -> ${fields(first.output)}`;
+}
+
+function signatureDescription(objective: string): string {
+	return objective.replaceAll('"', "'");
 }
 
 function jsonFieldString(value: JsonValue): string {
@@ -176,10 +179,17 @@ function scorePrediction(
 	return agreement * expected.reward;
 }
 
-function instructionOf(value: JsonValue | null): string | undefined {
-	if (!isJsonObject(value)) return undefined;
-	const instruction = value.instruction;
-	return isJsonString(instruction) ? instruction : undefined;
+function tunedInstructions(
+	components: Readonly<Record<string, string>>,
+	objective: string,
+): string {
+	const description = components["root::description"]?.trim();
+	const task =
+		!description || description === signatureDescription(objective).trim()
+			? objective
+			: description;
+	const instruction = components["root::instruction"]?.trim();
+	return instruction ? `${instruction}\n\n${task}` : task;
 }
 
 export function createAxTrainingEngine(
@@ -207,6 +217,7 @@ export function createAxTrainingEngine(
 			const examples = ios.map((io) => toExample(io));
 
 			let axSerialized: JsonValue | null = null;
+			let instructions = parsed.rubric.objective;
 			try {
 				const result = await axOptimize(
 					program,
@@ -236,6 +247,10 @@ export function createAxTrainingEngine(
 							axSerializeOptimizedProgram(result.optimizedProgram),
 						),
 					);
+					instructions = tunedInstructions(
+						result.optimizedProgram.componentMap ?? {},
+						parsed.rubric.objective,
+					);
 				}
 			} catch {
 				// Optimizer failure degrades to the deterministic floor below —
@@ -258,7 +273,7 @@ export function createAxTrainingEngine(
 					)
 				: "";
 			const programJson = serializeTrainingArtifactProgram({
-				instructions: instructionOf(axSerialized) ?? parsed.rubric.objective,
+				instructions,
 				demos: ios
 					.filter((io) => io.reward >= DEMO_REWARD_FLOOR)
 					.map((io) => ({ input: io.input, output: io.output })),
