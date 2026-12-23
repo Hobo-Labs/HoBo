@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { createBroker } from "../src/broker.js";
 import {
+	type BrokerConnectorDefinition,
 	createConnectorRegistry as createRegistry,
 	foldConnectorRegistry,
 	parseConnectorConfig as parseConfig,
@@ -15,6 +16,14 @@ const parseConnectorConfig = (config: Parameters<typeof parseConfig>[0]) =>
 	parseConfig(config, BROKER_CONNECTOR_DEFINITIONS);
 const createConnectorRegistry = (initial: readonly unknown[] = []) =>
 	createRegistry(initial, BROKER_CONNECTOR_DEFINITIONS);
+const teamRunner: BrokerConnectorDefinition = {
+	id: "team-runner",
+	origin: null,
+	auth: { protocol: "credential-ref" },
+	capabilities: [],
+	requiredSettings: ["region"],
+};
+
 describe("parseConnectorConfig", () => {
 	it("accepts an independent connector only when its definition is installed", () => {
 		const input = {
@@ -26,10 +35,7 @@ describe("parseConnectorConfig", () => {
 		expect(() => createRegistry().register(input)).toThrow(
 			/no registered connector definition/u,
 		);
-		const registry = createRegistry(
-			[],
-			[{ kind: "team-runner", requiredSettings: ["region"] }],
-		);
+		const registry = createRegistry([], [teamRunner]);
 		expect(registry.register(input).connector.kind).toBe("team-runner");
 		expect(() => registry.register({ ...input, settings: {} })).toThrow(
 			/connector-settings-missing/u,
@@ -44,7 +50,7 @@ describe("parseConnectorConfig", () => {
 				displayName: "Team runner",
 				settings: JSON.parse('{"__proto__":"x","region":"north"}'),
 			},
-			[{ kind: "team-runner", requiredSettings: ["region"] }],
+			[teamRunner],
 		);
 		expect(Object.entries(connector.settings)).toEqual([
 			["__proto__", "x"],
@@ -193,6 +199,31 @@ describe("createConnectorRegistry", () => {
 		expect(disabled.type).toBe(BROKER_EVENTS.ConnectorDisabled);
 		expect(registry.byKind("github-app")).toHaveLength(0);
 		expect(registry.missingKinds(["github-app"])).toEqual(["github-app"]);
+	});
+
+	it("lists connectors in registration order and keeps a disabled one in place", () => {
+		const registry = createConnectorRegistry([
+			{ id: "conn-z", kind: "custom", displayName: "Zeta" },
+			{ id: "conn-a", kind: "custom", displayName: "Alpha" },
+		]);
+		registry.disable("conn-z");
+		expect(registry.list().map(({ id, enabled }) => [id, enabled])).toEqual([
+			["conn-z", false],
+			["conn-a", true],
+		]);
+	});
+
+	it("refuses a second connector with the same id, in config or later", () => {
+		const connector = { id: "conn", kind: "custom", displayName: "First" };
+		const duplicate = /connector-duplicate: conn is already registered/u;
+		expect(() => createConnectorRegistry([connector, connector])).toThrow(
+			duplicate,
+		);
+		const registry = createConnectorRegistry([connector]);
+		expect(() =>
+			registry.register({ ...connector, displayName: "Second" }),
+		).toThrow(duplicate);
+		expect(registry.list()[0]?.displayName).toBe("First");
 	});
 
 	it("folds registration facts back into the read model from zero", async () => {

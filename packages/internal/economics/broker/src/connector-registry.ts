@@ -1,4 +1,9 @@
 import {
+	type ConnectorDescriptor,
+	type CredentialRefConnectorAuth,
+	createExtensionRegistry,
+} from "@hobo/core";
+import {
 	cloneAsJson,
 	isJsonObject,
 	isJsonString,
@@ -9,8 +14,8 @@ import { BROKER_EVENTS, type BrokerEvent, brokerEvent } from "./events.js";
 import { BrokerParseError } from "./policies.js";
 import type { ConnectorConfig, ConnectorKind } from "./types.js";
 
-export interface BrokerConnectorDefinition {
-	readonly kind: string;
+export interface BrokerConnectorDefinition
+	extends ConnectorDescriptor<string, string, CredentialRefConnectorAuth> {
 	readonly requiredSettings: readonly string[];
 	readonly httpsOrigins?: Readonly<Record<string, string>>;
 }
@@ -37,7 +42,7 @@ function validateOrigins(
 		} catch {}
 		throw new BrokerParseError(
 			"invalid-connector-origin",
-			`invalid-connector-origin: ${definition.kind} ${setting} must be the HTTPS origin for ${host} without credentials, a path, query, or fragment`,
+			`invalid-connector-origin: ${definition.id} ${setting} must be the HTTPS origin for ${host} without credentials, a path, query, or fragment`,
 		);
 	}
 }
@@ -62,7 +67,7 @@ export function parseConnectorConfig(
 		);
 	}
 	const kind = raw.kind;
-	const definition = definitions.find((entry) => entry.kind === kind);
+	const definition = definitions.find((entry) => entry.id === kind);
 	if (definition === undefined || !isJsonString(kind) || kind.length === 0) {
 		throw new BrokerParseError(
 			"invalid-connector-kind",
@@ -130,15 +135,35 @@ export function createConnectorRegistry(
 	initial: readonly unknown[] = [],
 	definitions: readonly BrokerConnectorDefinition[] = [],
 ): ConnectorRegistry {
-	const connectors = new Map<string, ConnectorConfig>();
+	const connectors = createExtensionRegistry<ConnectorConfig>(
+		"hobo.broker-connector/v1",
+		[],
+		{ duplicates: "throw", order: "registration" },
+	);
+	const disabled = new Set<string>();
+	const add = (input: JsonValue | undefined): ConnectorConfig => {
+		const connector = parseConnectorConfig(input, definitions);
+		if (connectors.has(connector.id)) {
+			throw new BrokerParseError(
+				"connector-duplicate",
+				`connector-duplicate: ${connector.id} is already registered`,
+			);
+		}
+		connectors.register(connector.id, connector);
+		return connector;
+	};
+	const list = (): ConnectorConfig[] =>
+		connectors
+			.list()
+			.map(({ id, extension }) =>
+				disabled.has(id) ? { ...extension, enabled: false } : extension,
+			);
 	for (const entry of initial) {
-		const parsed = parseConnectorConfig(cloneAsJson(entry), definitions);
-		connectors.set(parsed.id, parsed);
+		add(cloneAsJson(entry));
 	}
 	return {
 		register(input) {
-			const connector = parseConnectorConfig(input, definitions);
-			connectors.set(connector.id, connector);
+			const connector = add(input);
 			return {
 				connector,
 				event: brokerEvent(BROKER_EVENTS.ConnectorRegistered, {
@@ -157,20 +182,20 @@ export function createConnectorRegistry(
 					`connector-unknown: ${id} is not registered`,
 				);
 			}
-			connectors.set(id, { ...existing, enabled: false });
+			disabled.add(id);
 			return brokerEvent(BROKER_EVENTS.ConnectorDisabled, {
 				connectorId: id,
 				kind: existing.kind,
 			});
 		},
-		list: () => [...connectors.values()],
+		list,
 		byKind: (kind) =>
-			[...connectors.values()].filter(
+			list().filter(
 				(connector) => connector.kind === kind && connector.enabled,
 			),
 		missingKinds(required) {
 			const enabledKinds = new Set(
-				[...connectors.values()]
+				list()
 					.filter((connector) => connector.enabled)
 					.map((connector) => connector.kind),
 			);
