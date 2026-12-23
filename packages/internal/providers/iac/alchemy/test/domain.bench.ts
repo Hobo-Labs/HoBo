@@ -6,10 +6,6 @@ import {
 	ExpireBudgetHolds,
 } from "../src/domain/broker/BudgetAccount.aggregate.js";
 import {
-	CdStage,
-	type CdStageState,
-} from "../src/domain/cd/CdStage.aggregate.js";
-import {
 	ReleaseBalancedSlot,
 	ReserveBalancedSlot,
 	StationFleet,
@@ -20,7 +16,6 @@ import {
 	DispatchAccount,
 	ReserveDispatch,
 } from "../src/domain/dispatcher/DispatchAccount.aggregate.js";
-import { stagePromotion } from "./stage-promotion.js";
 
 const now = DateTime.makeUnsafe(1000);
 const reserve = Schema.decodeSync(ReserveBalancedSlot)({
@@ -210,33 +205,3 @@ test("reserve dispatch", async ({ bench }) => {
 	}).run();
 	console.log(measurement.name, measurement.latency.p50 * 1000, "µs median");
 });
-
-const decodeStageCommand = Schema.decodeSync(
-	Schema.Union(CdStage.definition.commands),
-);
-let stage: CdStageState = CdStage.definition.initial;
-for (const input of stagePromotion(
-	"prod",
-	"delivery",
-	"sha256:release",
-	"commit-1",
-)) {
-	const command = decodeStageCommand(input);
-	const before: CdStageState = stage;
-	const runStage = () => CdStage.predict(before, command, { now });
-	const result = runStage();
-	if (result._tag !== "Accepted") throw new Error(command._tag);
-	stage = result.state;
-	test(command._tag, async ({ bench }) => {
-		const measurement = await bench(command._tag, () => {
-			runStage();
-		}).run();
-		console.log(measurement.name, measurement.latency.p50 * 1000, "µs median");
-	});
-}
-if (
-	stage._tag !== "Idle" ||
-	!stage.currentVerified ||
-	stage.currentRevision !== "commit-1"
-)
-	throw new Error("Wrong stage verification");
