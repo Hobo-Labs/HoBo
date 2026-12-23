@@ -90,17 +90,22 @@ export function createSealedEventStore(
 			...append,
 			actor: pseudonymousActor(key, actor),
 		});
-		if (!erasureOnly)
-			await refuseClosed(tenant).catch((error: Error) => {
-				if (error instanceof TenantLifecycleError) throw error;
-				throw new TenantLifecycleError(
-					"append-unconfirmed",
-					`the events of ${streamId} are stored, but the key store could not confirm that ${tenant} is still open: ${error.message}`,
-				);
-			});
+		const unconfirmed = (error: Error) => {
+			if (
+				error instanceof TenantLifecycleError &&
+				error.code === "tenant-closed"
+			)
+				throw error;
+			throw new TenantLifecycleError(
+				"append-unconfirmed",
+				`the events of ${streamId} are stored, but the key store could not confirm them: ${error.message}`,
+			);
+		};
+		if (!erasureOnly) await refuseClosed(tenant).catch(unconfirmed);
 		const open = async (stored: readonly EventEnvelope[]) => {
 			const out: EventEnvelope[] = [];
-			for (const event of stored) out.push(await openEvent(held, event));
+			for (const event of stored)
+				out.push(await openEvent(held, event).catch(unconfirmed));
 			return out;
 		};
 		return {

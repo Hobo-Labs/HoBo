@@ -15,6 +15,7 @@ import type {
 
 export function memoryJournal() {
 	let log: EventEnvelope[] = [];
+	let issued = 0;
 	const append: DurableEventStore["append"] = async (
 		streamId,
 		events,
@@ -42,7 +43,7 @@ export function memoryJournal() {
 				createEventEnvelope({
 					...scope,
 					...event,
-					id: `event-${log.length + appended.length + 1}`,
+					id: `event-${++issued}`,
 					streamId,
 					seq: held.length + appended.length + 1,
 					ts: "2026-12-01T00:00:00.000Z",
@@ -63,7 +64,7 @@ export function memoryJournal() {
 				(event) => event.streamId === streamId && event.seq >= fromSeq,
 			);
 		},
-		async *readAll({ after = 0n, filter, tenant } = {}) {
+		async *readAll({ after = 0n, filter, tenant, limit = 3 } = {}) {
 			const page = log
 				.map((event, index) => ({
 					event,
@@ -75,7 +76,7 @@ export function memoryJournal() {
 						(tenant === undefined || event.tenant === tenant) &&
 						(filter?.type === undefined || event.type === filter.type),
 				);
-			yield* page.slice(0, 3);
+			yield* page.slice(0, limit);
 		},
 		subscribe: () => ({ unsubscribe() {} }),
 		snapshot: async () => {

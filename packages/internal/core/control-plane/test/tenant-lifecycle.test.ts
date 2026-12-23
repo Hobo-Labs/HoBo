@@ -9,6 +9,7 @@ import {
 	createTenantLifecycle,
 	createTenantRecoveryService,
 	subjectErasureComplete,
+	type TenantErasureFailure,
 	type TenantKeyStore,
 	type TenantLifecycleOptions,
 	tenantErasureComplete,
@@ -80,8 +81,12 @@ function withoutKey(
 	h.keys.restore(backup);
 	return {
 		...h.keys.keys,
-		find: async (scope) =>
-			scope.tenant === tenant ? undefined : h.keys.keys.find(scope),
+		find: async (scope) => {
+			const found = await h.keys.keys.find(scope);
+			return scope.tenant === tenant && found?.state === "live"
+				? undefined
+				: found;
+		},
 	};
 }
 
@@ -685,6 +690,35 @@ describe("restored key stores", () => {
 		});
 		const [event] = await collectStream(successor.store, "web");
 		expect(JSON.stringify(event)).not.toContain("alice");
+
+		const everything = async () => {
+			for await (const { event: read } of everyEvent(successor.store, {}))
+				expect(read.tenant).not.toBe("");
+		};
+		await expect(everything()).rejects.toMatchObject({ code: "key-missing" });
+		await successor.close("operator");
+		await successor.erase({
+			tenant: "operator",
+			confirm: "operator",
+			statement: "waiver:the key is lost",
+		});
+		await everything();
+		expect(await successor.reconcile()).toMatchObject({ failures: [] });
+	});
+
+	it("notices a restored journal without being told", async () => {
+		const h = harness();
+		await h.append("acme", "a", noted({}));
+		const keys = h.keys.backup();
+		const early = h.journal.backup();
+		await h.append("acme", "b", REQUESTED, ALICE);
+		h.journal.restore(early);
+		h.keys.restore(keys);
+		await h.append("acme", "c", REQUESTED, ALICE);
+		h.keys.restore(keys);
+		await expect(h.append("acme", "d", noted({}), ALICE)).rejects.toMatchObject(
+			{ code: "key-missing" },
+		);
 	});
 });
 
@@ -693,6 +727,40 @@ describe("appends that the key store fails after the commit", () => {
 		const h = failingAfterCommit("find");
 		const result = await h.append("acme", "web", REQUESTED, ALICE);
 		expect(result.appended).toMatchObject([REQUESTED]);
+	});
+
+	it("says so when a replayed event in the batch cannot be opened", async () => {
+		const h = harness();
+		await h.append("acme", "web", REQUESTED, ALICE);
+		let committed = false;
+		const other = createTenantLifecycle({
+			journal: {
+				...h.journal.journal,
+				append: async (...input) => {
+					const result = await h.journal.journal.append(...input);
+					committed = true;
+					return result;
+				},
+			},
+			keys: {
+				...h.keys.keys,
+				find: async (scope) => {
+					if (committed) throw new Error("the key store is down");
+					return h.keys.keys.find(scope);
+				},
+			},
+			wrapper: createTenantKeyWrapper(new Uint8Array(32).fill(7)),
+			operator: { tenant: "operator", actor: YARD },
+			clock: { now: () => "2026-12-02T00:00:00.000Z" },
+		});
+		await expect(
+			other.store.append("web", [REQUESTED, noted({ n: 1 })], {
+				expectedSeq: 1,
+				tenant: "acme",
+				actor: YARD,
+			}),
+		).rejects.toMatchObject({ code: "append-unconfirmed" });
+		expect(h.journal.backup()).toHaveLength(2);
 	});
 
 	it("says that the outcome is unconfirmed when the closure cannot be read", async () => {
@@ -769,6 +837,50 @@ describe("tenant recovery service", () => {
 			"tick",
 			"reconcile",
 		]);
+	});
+
+	it("repeats a receipt it could not read until a reconcile clears it", async () => {
+		const request = {
+			tenant: "acme",
+			source: "request",
+			eventId: "r",
+		} as const;
+		const receipt = {
+			tenant: "acme",
+			source: "receipt",
+			eventId: "e",
+		} as const;
+		let failures: TenantErasureFailure[] = [
+			{ ...request, reason: "not sealed" },
+			{ ...receipt, reason: "damaged" },
+		];
+		let writer = "a";
+		const service = createTenantRecoveryService({
+			journal: {
+				tick: async () => ({ assignment: { active: writer } }),
+				backups: async () => [],
+				restore: async ({ into }) => into,
+			},
+			lifecycle: {
+				processErasures: async () => NOTHING,
+				reconcile: async () => ({
+					closed: 0,
+					shredded: 0,
+					recorded: 0,
+					subjects: [],
+					failures,
+				}),
+			},
+		});
+		await service.tick();
+		for (const _ of [1, 2])
+			expect((await service.tick()).erasures).toMatchObject({
+				failures: [receipt],
+			});
+		failures = [];
+		writer = "b";
+		await service.tick();
+		expect((await service.tick()).erasures).toEqual(NOTHING);
 	});
 
 	it("still reports the journal's tick when erasure cannot run", async () => {
