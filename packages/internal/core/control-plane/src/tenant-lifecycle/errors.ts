@@ -3,6 +3,7 @@ export type TenantLifecycleErrorCode =
 	| "tenant-open"
 	| "closure-blocked"
 	| "operator-tenant"
+	| "reserved-stream"
 	| "confirmation-mismatch"
 	| "erasure-evidence-stale"
 	| "effect-unsealed"

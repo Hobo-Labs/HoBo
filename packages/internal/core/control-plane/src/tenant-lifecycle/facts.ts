@@ -26,8 +26,10 @@ export interface TenantLifecycleOperator {
 	readonly actor: PrincipalRef;
 }
 
+export const TENANT_LIFECYCLE_STREAMS = "tenant-lifecycle:";
+
 export function tenantLifecycleStream(tenant: string): string {
-	return `tenant-lifecycle:${tenant}`;
+	return `${TENANT_LIFECYCLE_STREAMS}${tenant}`;
 }
 
 export function tenantClosed(data: TenantClosed): EventInput {
@@ -59,7 +61,7 @@ export function subjectErased(data: SubjectErased): EventInput {
 		type: TENANT_LIFECYCLE_EVENTS.SubjectErased,
 		data,
 		meta: {
-			idempotencyKey: `subject-erased:${data.subject}:${data.residualEvents}`,
+			idempotencyKey: `subject-erased:${data.statement}:${data.residualEvents ?? "unknown"}`,
 		},
 	};
 }

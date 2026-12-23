@@ -31,7 +31,9 @@ export {
 } from "./keys.js";
 export {
 	createTenantLifecycle,
+	type SubjectErasureReport,
 	subjectErasureComplete,
+	type TenantErasureFailure,
 	type TenantErasureRequest,
 	type TenantLifecycle,
 	type TenantLifecycleOptions,
@@ -40,14 +42,12 @@ export {
 } from "./lifecycle.js";
 export {
 	createTenantRecoveryService,
+	type JournalTick,
 	type RecoverableJournal,
 	type TenantRecoveryService,
 	type TenantRecoveryTick,
 } from "./recovery-service.js";
-export {
-	createSealedEventStore,
-	type SealedEventStoreOptions,
-} from "./sealed-store.js";
+export type { SealedEventStoreOptions } from "./sealed-store.js";
 export {
 	type PersonalDataPolicy,
 	type PersonalField,

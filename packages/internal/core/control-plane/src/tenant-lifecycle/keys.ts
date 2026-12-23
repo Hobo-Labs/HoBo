@@ -148,20 +148,39 @@ export class DataKey {
 	}
 }
 
+export interface TenantKeyCustody {
+	readonly keys: TenantKeyStore;
+	readonly wrapper: TenantKeyWrapper;
+	readonly sealedBefore: (tenant: string) => Promise<boolean>;
+}
+
 export class KeyRing {
 	readonly #keys: TenantKeyStore;
 	readonly #wrapper: TenantKeyWrapper;
+	readonly #sealedBefore: (tenant: string) => Promise<boolean>;
 	readonly #held = new Map<string, Promise<DataKey | "shredded">>();
 
-	constructor(keys: TenantKeyStore, wrapper: TenantKeyWrapper) {
-		this.#keys = keys;
-		this.#wrapper = wrapper;
+	constructor(custody: TenantKeyCustody) {
+		this.#keys = custody.keys;
+		this.#wrapper = custody.wrapper;
+		this.#sealedBefore = custody.sealedBefore;
 	}
 
 	writing(scope: TenantKeyScope): Promise<DataKey | "shredded"> {
 		return this.#hold("write", scope, async () => {
 			const found = await this.#keys.find(scope);
 			if (found !== undefined) return this.#open(scope, found);
+			if (
+				scope.subject === undefined &&
+				(await this.#sealedBefore(scope.tenant))
+			) {
+				const raced = await this.#keys.find(scope);
+				if (raced !== undefined) return this.#open(scope, raced);
+				throw new TenantLifecycleError(
+					"key-missing",
+					`the key store lost the key that sealed the events of ${scope.tenant}`,
+				);
+			}
 			const keyId = randomBytes(16).toString("hex");
 			const wrapped = await this.#wrapper.wrap(
 				randomBytes(KEY_BYTES),
@@ -189,8 +208,8 @@ export class KeyRing {
 		});
 		if (key !== "shredded" && key.id !== keyId)
 			throw new TenantLifecycleError(
-				"key-missing",
-				`the key store holds a different key for ${scope.tenant}`,
+				"sealed-event-invalid",
+				`an event of ${scope.tenant} names a key that the key store does not hold`,
 			);
 		return key;
 	}

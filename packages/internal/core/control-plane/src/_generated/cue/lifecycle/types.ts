@@ -61,7 +61,7 @@ tenant: TenantId
 unsealedEvents: EventCount
 }
 export interface SubjectErased {
-residualEvents: EventCount
+residualEvents?: EventCount
 shreddedAt: Instant
 statement: SubjectErasureStatement
 subject: SubjectRef

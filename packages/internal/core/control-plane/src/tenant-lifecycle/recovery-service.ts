@@ -1,12 +1,15 @@
-import type { SubjectErased } from "../_generated/cue/lifecycle/types.js";
 import type {
+	SubjectErasureReport,
 	TenantLifecycle,
 	TenantLifecycleReconciliation,
 } from "./lifecycle.js";
 
-export interface RecoverableJournal<Report, Backup> {
+export interface JournalTick {
+	readonly assignment?: { readonly active: string };
+}
+
+export interface RecoverableJournal<Report extends JournalTick, Backup> {
 	tick(): Promise<Report>;
-	writer(): string | undefined;
 	backups(): Promise<readonly Backup[]>;
 	restore(input: {
 		readonly into: string;
@@ -17,10 +20,10 @@ export interface RecoverableJournal<Report, Backup> {
 export interface TenantRecoveryTick<Report> {
 	readonly journal: Report;
 	readonly reconciled?: TenantLifecycleReconciliation;
-	readonly subjects: readonly SubjectErased[];
+	readonly erasures: SubjectErasureReport | { readonly unavailable: string };
 }
 
-export interface TenantRecoveryService<Report, Backup> {
+export interface TenantRecoveryService<Report extends JournalTick, Backup> {
 	tick(): Promise<TenantRecoveryTick<Report>>;
 	backups(): Promise<readonly Backup[]>;
 	restore(input: {
@@ -29,7 +32,10 @@ export interface TenantRecoveryService<Report, Backup> {
 	}): Promise<Backup>;
 }
 
-export function createTenantRecoveryService<Report, Backup>(options: {
+export function createTenantRecoveryService<
+	Report extends JournalTick,
+	Backup,
+>(options: {
 	readonly journal: RecoverableJournal<Report, Backup>;
 	readonly lifecycle: Pick<TenantLifecycle, "processErasures" | "reconcile">;
 }): TenantRecoveryService<Report, Backup> {
@@ -39,12 +45,21 @@ export function createTenantRecoveryService<Report, Backup>(options: {
 
 	async function run(): Promise<TenantRecoveryTick<Report>> {
 		const report = await journal.tick();
-		const writer = journal.writer();
-		if (writer !== undefined && writer === reconciledWriter)
-			return { journal: report, subjects: await lifecycle.processErasures() };
-		const reconciled = await lifecycle.reconcile();
-		if (journal.writer() === writer) reconciledWriter = writer;
-		return { journal: report, reconciled, subjects: reconciled.subjects };
+		const writer = report.assignment?.active;
+		try {
+			if (writer !== undefined && writer === reconciledWriter)
+				return { journal: report, erasures: await lifecycle.processErasures() };
+			const reconciled = await lifecycle.reconcile();
+			reconciledWriter = writer;
+			return { journal: report, reconciled, erasures: reconciled };
+		} catch (error) {
+			return {
+				journal: report,
+				erasures: {
+					unavailable: error instanceof Error ? error.message : String(error),
+				},
+			};
+		}
 	}
 
 	return Object.freeze({

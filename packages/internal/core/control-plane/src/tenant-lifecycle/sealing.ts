@@ -17,6 +17,7 @@ import {
 	parseSealedEvent,
 } from "../_generated/cue/lifecycle/parse.js";
 import type { PersonalValue } from "../_generated/cue/lifecycle/types.js";
+import { CLOUD_EVENTS } from "../events.js";
 import { TenantLifecycleError } from "./errors.js";
 import { bindingContext, type DataKey, type KeyRing } from "./keys.js";
 
@@ -38,6 +39,11 @@ export interface SealingScope {
 }
 
 type Path = PersonalValue["path"];
+
+interface Located {
+	readonly path: Path;
+	readonly value: JsonValue;
+}
 
 interface Mention {
 	readonly subject: string;
@@ -74,15 +80,22 @@ function mentions(
 	return [];
 }
 
-function at(value: JsonValue, path: Path): JsonValue | undefined {
-	let found: JsonValue | undefined = value;
-	for (const segment of path) {
-		if (isJsonArray(found)) found = found[Number(segment)];
-		else if (isJsonObject(found) && Object.hasOwn(found, String(segment)))
-			found = found[String(segment)];
-		else return undefined;
+function locate(root: JsonValue, path: Path): Located | undefined {
+	const [first, ...rest] = path;
+	let value: JsonValue | undefined = root;
+	const segments: (string | number)[] = [];
+	for (const segment of [first, ...rest]) {
+		if (isJsonArray(value)) {
+			segments.push(Number(segment));
+			value = value[Number(segment)];
+		} else if (isJsonObject(value) && Object.hasOwn(value, String(segment))) {
+			segments.push(String(segment));
+			value = value[String(segment)];
+		} else return undefined;
+		if (value === undefined) return undefined;
 	}
-	return found;
+	const [root0 = first, ...others] = segments;
+	return { path: [root0, ...others], value };
 }
 
 function replace(
@@ -134,47 +147,41 @@ export async function sealEvent(
 		data,
 		meta: cloneAsJson(input.meta ?? {}),
 	};
+	const subjects = new Set(people(scope.actor));
 	const declared = policy({
 		streamId: scope.streamId,
 		type: input.type,
 		data,
 	}).map(
-		({ subject, path }): Mention => ({
-			subject,
-			path: ["data", ...path],
-		}),
+		({ subject, path }): Mention => ({ subject, path: ["data", ...path] }),
 	);
-	const subjects = new Set(people(scope.actor));
-	const personal: PersonalValue[] = [];
+	const inData =
+		input.type === CLOUD_EVENTS.SubjectErasureRequested
+			? []
+			: [...declared, ...mentions(original.data, subjects, ["data"])];
 	const fields = [
-		...declared,
+		...inData,
 		...mentions(original.actor, subjects, ["actor"]),
-		...mentions(original.data, subjects, ["data"]),
 		...mentions(original.meta, subjects, ["meta"]),
-	];
+	].sort((left, right) => right.path.length - left.path.length);
 	let document: JsonValue = original;
-	for (const { subject, path } of fields) {
-		const covered = declared.some(
-			(field) =>
-				field.path.length < path.length &&
-				field.path.every((segment, index) => path[index] === segment),
-		);
-		const value = at(document, path);
-		if (covered || value === undefined) continue;
-		const reference = tenantKey.subject(subject);
+	const personal: PersonalValue[] = [];
+	for (const field of fields) {
+		const found = locate(document, field.path);
+		const reference = tenantKey.subject(field.subject);
 		const marker = subjectMarker(reference);
-		if (value === marker) continue;
-		document = replace(document, path, marker);
+		if (found === undefined || found.value === marker) continue;
+		document = replace(document, found.path, marker);
 		const key = await ring.writing({
 			tenant: scope.tenant,
 			subject: reference,
 		});
 		if (key === "shredded") continue;
-		const sealed = { path, subject: reference, key: key.id };
+		const sealed = { path: found.path, subject: reference, key: key.id };
 		personal.push({
 			...sealed,
 			body: key.seal(
-				JSON.stringify(value),
+				JSON.stringify(found.value),
 				personalContext(scope.tenant, { ...sealed, body: "" }),
 			),
 		});
@@ -191,7 +198,7 @@ export async function sealEvent(
 		type: input.type,
 		...(input.v === undefined ? undefined : { v: input.v }),
 		data: parseSealedEvent(sealed),
-		...(isJsonString(idempotencyKey)
+		...(isJsonString(idempotencyKey) && idempotencyKey.length > 0
 			? {
 					meta: {
 						idempotencyKey: tenantKey.reference(
@@ -226,21 +233,18 @@ export function sealOf(event: EventEnvelope): ParsedSealedEvent | undefined {
 export async function openEvent(
 	ring: KeyRing,
 	event: EventEnvelope,
-): Promise<EventEnvelope> {
+): Promise<EventEnvelope | undefined> {
 	const sealed = sealOf(event);
 	if (sealed === undefined) return event;
 	const key = await ring.reading({ tenant: event.tenant }, sealed.key);
-	if (key === "shredded")
-		return createEventEnvelope({
-			...event,
-			data: {},
-			meta: { ...event.meta, erased: true },
-		});
+	if (key === "shredded") return undefined;
 	const opened: JsonObject = parseJsonObject(
 		key.open(sealed.body, eventContext(event, sealed.key)),
 	);
 	let document: JsonValue = opened.document ?? {};
-	for (const entry of isJsonArray(opened.personal) ? opened.personal : []) {
+	for (const entry of isJsonArray(opened.personal)
+		? [...opened.personal].reverse()
+		: []) {
 		const checked = checkPersonalValue(entry);
 		if (!checked.ok)
 			throw new TenantLifecycleError(
@@ -248,6 +252,8 @@ export async function openEvent(
 				"a sealed event holds a malformed personal value",
 			);
 		const { value } = checked;
+		const found = locate(document, value.path);
+		if (found?.value !== subjectMarker(value.subject)) continue;
 		const personalKey = await ring.reading(
 			{ tenant: event.tenant, subject: value.subject },
 			value.key,

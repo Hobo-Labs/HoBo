@@ -49,5 +49,5 @@ package lifecycle
 	subject:        #SubjectRef
 	statement:      #SubjectErasureStatement
 	shreddedAt:     #Instant
-	residualEvents: #EventCount
+	residualEvents?: #EventCount
 }

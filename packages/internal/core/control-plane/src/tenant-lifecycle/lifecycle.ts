@@ -6,13 +6,8 @@ import type {
 	EventInput,
 } from "@hobo/core";
 import { constantTimeEqual } from "@hobo/core/constant-time";
-import {
-	cloneAsJson,
-	isJsonArray,
-	isJsonObject,
-	isJsonString,
-	type JsonValue,
-} from "@hobo/core/json";
+import { CueConstraintError } from "@hobo/core/cue";
+import { isJsonObject, isJsonString } from "@hobo/core/json";
 import {
 	type ParsedTenantErasureStatement,
 	parseSubjectErased,
@@ -36,21 +31,20 @@ import {
 	recordFact,
 	subjectErased,
 	TENANT_LIFECYCLE_EVENTS,
-	type TenantLifecycleOperator,
 	tenantClosed,
 	tenantErased,
 	tenantExported,
 	tenantLifecycleStream,
 } from "./facts.js";
-import { KeyRing, type TenantKeyTombstone } from "./keys.js";
+import type { TenantKeyTombstone } from "./keys.js";
 import {
 	createSealedEventStore,
 	type SealedEventStoreOptions,
+	tenantKeyRing,
 } from "./sealed-store.js";
 import { openEvent, sealOf } from "./sealing.js";
 
 export interface TenantLifecycleOptions extends SealedEventStoreOptions {
-	readonly operator: TenantLifecycleOperator;
 	readonly clock: Clock;
 	readonly closureBlockers?: (tenant: string) => Promise<readonly string[]>;
 }
@@ -61,11 +55,21 @@ export interface TenantErasureRequest {
 	readonly statement: string;
 }
 
-export interface TenantLifecycleReconciliation {
+export interface TenantErasureFailure {
+	readonly tenant: string;
+	readonly eventId: string;
+	readonly reason: string;
+}
+
+export interface SubjectErasureReport {
+	readonly subjects: readonly SubjectErased[];
+	readonly failures: readonly TenantErasureFailure[];
+}
+
+export interface TenantLifecycleReconciliation extends SubjectErasureReport {
 	readonly recorded: number;
 	readonly shredded: number;
 	readonly closed: number;
-	readonly subjects: readonly SubjectErased[];
 }
 
 export interface TenantLifecycle {
@@ -76,7 +80,7 @@ export interface TenantLifecycle {
 		write: (line: string) => Promise<void>,
 	): Promise<TenantExported>;
 	erase(request: TenantErasureRequest): Promise<TenantErased>;
-	processErasures(): Promise<readonly SubjectErased[]>;
+	processErasures(): Promise<SubjectErasureReport>;
 	reconcile(): Promise<TenantLifecycleReconciliation>;
 }
 
@@ -88,20 +92,14 @@ export function subjectErasureComplete(receipt: SubjectErased): boolean {
 	return receipt.residualEvents === 0;
 }
 
-function subjectSlot(tenant: string, subject: string): string {
-	return JSON.stringify([tenant, subject]);
-}
-
-function texts(value: JsonValue): string[] {
-	if (isJsonString(value)) return [value];
-	if (isJsonArray(value)) return value.flatMap(texts);
-	return isJsonObject(value) ? Object.values(value).flatMap(texts) : [];
+function slot(tenant: string, name: string): string {
+	return JSON.stringify([tenant, name]);
 }
 
 export function createTenantLifecycle(
 	options: TenantLifecycleOptions,
 ): TenantLifecycle {
-	const { journal, keys, wrapper, operator, clock } = options;
+	const { journal, keys, operator, clock } = options;
 	const store = createSealedEventStore(options);
 	const record = (tenant: string, fact: EventInput) =>
 		recordFact(store, operator, tenant, fact);
@@ -115,31 +113,58 @@ export function createTenantLifecycle(
 		return parseTenantId(tenant);
 	}
 
-	async function* receipts<T extends { readonly tenant: string }>(
+	async function guarded(
+		event: EventEnvelope,
+		failures: TenantErasureFailure[],
+		run: () => Promise<void>,
+	): Promise<void> {
+		try {
+			await run();
+		} catch (error) {
+			if (
+				!(error instanceof TenantLifecycleError) &&
+				!(error instanceof CueConstraintError)
+			)
+				throw error;
+			failures.push({
+				tenant: event.tenant,
+				eventId: event.id,
+				reason: error.message,
+			});
+		}
+	}
+
+	async function receipts<T extends { readonly tenant: string }>(
 		type: string,
 		parse: (value: EventEnvelope["data"]) => T,
-	): AsyncGenerator<T> {
-		const ring = new KeyRing(keys, wrapper);
+		failures: TenantErasureFailure[] = [],
+	): Promise<T[]> {
+		const found: T[] = [];
+		const ring = tenantKeyRing(options);
+		await ring.writing({ tenant: operator.tenant });
 		for await (const { event } of everyEvent(journal, {
 			tenant: operator.tenant,
 			filter: { type },
 		})) {
 			if (sealOf(event) === undefined) continue;
-			const receipt = parse((await openEvent(ring, event)).data);
-			if (event.streamId === tenantLifecycleStream(receipt.tenant))
-				yield receipt;
+			await guarded(event, failures, async () => {
+				const receipt = parse((await openEvent(ring, event))?.data);
+				if (event.streamId === tenantLifecycleStream(receipt.tenant))
+					found.push(receipt);
+			});
 		}
+		return found;
 	}
 
-	async function erasedSubjects(): Promise<Set<string>> {
-		const erased = new Set<string>();
-		for await (const { tenant, subject } of receipts(
+	const subjectReceipts = (failures?: TenantErasureFailure[]) =>
+		receipts(
 			TENANT_LIFECYCLE_EVENTS.SubjectErased,
 			parseSubjectErased,
-		))
-			erased.add(subjectSlot(tenant, subject));
-		return erased;
-	}
+			failures,
+		);
+
+	const handledRequests = (held: readonly SubjectErased[]) =>
+		new Set(held.map(({ tenant, statement }) => slot(tenant, statement)));
 
 	async function unsealedEvents(tenant: string): Promise<number> {
 		let count = 0;
@@ -148,70 +173,71 @@ export function createTenantLifecycle(
 		return count;
 	}
 
-	async function residualEvents(
-		tenant: string,
-		names: (event: EventEnvelope) => boolean,
-	): Promise<number> {
+	async function residualEvents(tenant: string, id: string): Promise<number> {
+		const needle = JSON.stringify(id).slice(1, -1);
 		let count = 0;
 		for await (const { event } of everyEvent(store, { tenant }))
-			if (event.type !== CLOUD_EVENTS.SubjectErasureRequested && names(event))
+			if (
+				event.type !== CLOUD_EVENTS.SubjectErasureRequested &&
+				JSON.stringify(event).includes(needle)
+			)
 				count += 1;
 		return count;
 	}
 
-	async function recordSubject(
-		tombstone: Required<TenantKeyTombstone>,
-		names: (event: EventEnvelope) => boolean,
-	): Promise<{ receipt: SubjectErased; recorded: boolean }> {
-		const { tenant, subject, statement, shreddedAt } = tombstone;
-		const receipt = parseSubjectErased({
-			tenant,
-			subject,
-			statement,
-			shreddedAt,
-			residualEvents: await residualEvents(tenant, names),
-		});
-		return {
-			receipt,
-			recorded: await record(tenant, subjectErased(receipt)),
-		};
-	}
-
 	async function eraseRequested(
 		done: ReadonlySet<string>,
-	): Promise<SubjectErased[]> {
-		const erased: SubjectErased[] = [];
-		const seen = new Set(done);
-		for await (const { event } of everyEvent(store, {
+		failures: TenantErasureFailure[],
+	): Promise<SubjectErasureReport> {
+		const subjects: SubjectErased[] = [];
+		for await (const { event } of everyEvent(journal, {
 			filter: { type: CLOUD_EVENTS.SubjectErasureRequested },
 		})) {
-			const { tenant, data } = event;
-			const named = isJsonObject(data) ? data.subject : undefined;
-			if (!isJsonString(named) || named.length === 0) continue;
-			const key = await new KeyRing(keys, wrapper).writing({ tenant });
-			if (key === "shredded") continue;
-			const subject = key.subject(named);
-			if (seen.has(subjectSlot(tenant, subject))) continue;
-			seen.add(subjectSlot(tenant, subject));
-			const { statement, shreddedAt } = await keys.shred({
-				tenant,
-				subject,
-				statement: parseSubjectErasureStatement(`request:${event.id}`),
-				shreddedAt: clock.now(),
+			const { tenant } = event;
+			if (sealOf(event) === undefined) {
+				failures.push({
+					tenant,
+					eventId: event.id,
+					reason: "the erasure request is not sealed under its tenant's key",
+				});
+				continue;
+			}
+			await guarded(event, failures, async () => {
+				const statement = parseSubjectErasureStatement(`request:${event.id}`);
+				if (done.has(slot(tenant, statement))) return;
+				const ring = tenantKeyRing(options);
+				const opened = await openEvent(ring, event);
+				if (opened === undefined) return;
+				const named = isJsonObject(opened.data)
+					? opened.data.subject
+					: undefined;
+				if (!isJsonString(named) || named.length === 0) return;
+				const key = await ring.writing({ tenant });
+				if (key === "shredded") return;
+				const subject = key.subject(named);
+				const { shreddedAt } = await keys.shred({
+					tenant,
+					subject,
+					statement,
+					shreddedAt: clock.now(),
+				});
+				const receipt = parseSubjectErased({
+					tenant,
+					subject,
+					statement,
+					shreddedAt,
+					residualEvents: await residualEvents(tenant, named),
+				});
+				await record(tenant, subjectErased(receipt));
+				subjects.push(receipt);
 			});
-			const needle = JSON.stringify(named).slice(1, -1);
-			const { receipt } = await recordSubject(
-				{ tenant, subject, statement, shreddedAt },
-				(held) => JSON.stringify(held).includes(needle),
-			);
-			erased.push(receipt);
 		}
-		return erased;
+		return { subjects, failures };
 	}
 
 	async function recordTombstone(
 		tombstone: TenantKeyTombstone,
-		subjects: ReadonlySet<string>,
+		known: ReadonlySet<string>,
 	): Promise<boolean> {
 		const { tenant, subject, statement, shreddedAt } = tombstone;
 		if (subject === undefined)
@@ -226,15 +252,13 @@ export function createTenantLifecycle(
 					}),
 				),
 			);
-		if (subjects.has(subjectSlot(tenant, subject))) return false;
-		const key = await new KeyRing(keys, wrapper).writing({ tenant });
-		if (key === "shredded") return false;
-		const { recorded } = await recordSubject(
-			{ tenant, subject, statement, shreddedAt },
-			(event) =>
-				texts(cloneAsJson(event)).some((text) => key.subject(text) === subject),
+		if (known.has(slot(tenant, subject))) return false;
+		return record(
+			tenant,
+			subjectErased(
+				parseSubjectErased({ tenant, subject, statement, shreddedAt }),
+			),
 		);
-		return recorded;
 	}
 
 	async function admitErasure(
@@ -244,15 +268,18 @@ export function createTenantLifecycle(
 		if (statement.startsWith("waiver:")) return;
 		const digest = statement.slice("backup:".length);
 		let through: bigint | undefined;
-		for await (const event of store.read(tenantLifecycleStream(tenant))) {
-			if (event.type !== TENANT_LIFECYCLE_EVENTS.TenantExported) continue;
-			const exported = parseTenantExported(event.data);
-			if (constantTimeEqual(exported.digest, digest))
+		for (const exported of await receipts(
+			TENANT_LIFECYCLE_EVENTS.TenantExported,
+			parseTenantExported,
+		))
+			if (
+				exported.tenant === tenant &&
+				constantTimeEqual(exported.digest, digest)
+			)
 				through = BigInt(exported.throughPosition);
-		}
 		let last = 0n;
-		for await (const { position } of everyEvent(journal, { tenant }))
-			last = position;
+		for await (const { position, event } of everyEvent(journal, { tenant }))
+			if (event.type !== CLOUD_EVENTS.SubjectErasureRequested) last = position;
 		if (through === undefined || last > through)
 			throw new TenantLifecycleError(
 				"erasure-evidence-stale",
@@ -334,46 +361,60 @@ export function createTenantLifecycle(
 			return receipt;
 		},
 
-		processErasures: async () => eraseRequested(await erasedSubjects()),
+		async processErasures() {
+			const failures: TenantErasureFailure[] = [];
+			return eraseRequested(
+				handledRequests(await subjectReceipts(failures)),
+				failures,
+			);
+		},
 
 		async reconcile() {
+			const failures: TenantErasureFailure[] = [];
 			let closed = 0;
 			let shredded = 0;
 			let recorded = 0;
-			for await (const fact of receipts(
+			for (const { tenant, closedAt } of await receipts(
 				TENANT_LIFECYCLE_EVENTS.TenantClosed,
 				parseTenantClosed,
+				failures,
 			)) {
-				if ((await keys.closure(fact.tenant)) !== undefined) continue;
-				await keys.close({ tenant: fact.tenant, closedAt: fact.closedAt });
+				if ((await keys.closure(tenant)) !== undefined) continue;
+				await keys.close({ tenant, closedAt });
 				closed += 1;
 			}
-			const again = async (tombstone: TenantKeyTombstone) => {
-				const held = await keys.find(tombstone);
-				if (held?.state === "shredded") return;
-				await keys.shred(tombstone);
+			const held = await subjectReceipts(failures);
+			const erasures: TenantKeyTombstone[] = [
+				...(await receipts(
+					TENANT_LIFECYCLE_EVENTS.TenantErased,
+					parseTenantErased,
+					failures,
+				)),
+				...held,
+			];
+			for (const erasure of erasures) {
+				if ((await keys.find(erasure))?.state === "shredded") continue;
+				const { tenant, subject, statement, shreddedAt } = erasure;
+				await keys.shred({ tenant, subject, statement, shreddedAt });
 				shredded += 1;
-			};
-			for await (const { tenant, statement, shreddedAt } of receipts(
-				TENANT_LIFECYCLE_EVENTS.TenantErased,
-				parseTenantErased,
-			))
-				await again({ tenant, statement, shreddedAt });
-			for await (const { tenant, subject, statement, shreddedAt } of receipts(
-				TENANT_LIFECYCLE_EVENTS.SubjectErased,
-				parseSubjectErased,
-			))
-				await again({ tenant, subject, statement, shreddedAt });
-			const subjects = await eraseRequested(new Set());
+			}
+			const { subjects } = await eraseRequested(
+				handledRequests(held),
+				failures,
+			);
 			for await (const closure of keys.closures())
 				if (
 					await record(closure.tenant, tenantClosed(parseTenantClosed(closure)))
 				)
 					recorded += 1;
-			const known = await erasedSubjects();
+			const known = new Set(
+				[...held, ...subjects].map(({ tenant, subject }) =>
+					slot(tenant, subject),
+				),
+			);
 			for await (const tombstone of keys.tombstones())
 				if (await recordTombstone(tombstone, known)) recorded += 1;
-			return { closed, shredded, recorded, subjects };
+			return { closed, shredded, recorded, subjects, failures };
 		},
 	};
 	return Object.freeze(lifecycle);

@@ -33,5 +33,5 @@ message SubjectErased {
   string subject = 2;
   string statement = 3;
   string shredded_at = 4;
-  uint64 residual_events = 5;
+  optional uint64 residual_events = 5;
 }
