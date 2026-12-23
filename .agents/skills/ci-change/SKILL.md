@@ -215,7 +215,7 @@ for real ones. Known pins:
   providers out of its merge-queue order there.
 - Never delete the routing engine: `route-runner.mts`, `pool-routing.mts`,
   `runner-routing.mts`, `reroute-stranded.mts`, `provider-ledger.mts`,
-  `routing-slip-probe.mts`, `routing-replay.mts`, the `verify-ci-pool-routing`
+  `ref-message.mts`, `routing-replay.mts`, the `verify-ci-pool-routing`
   skill, and `provider-ledger.yml`. Relay work changes only `runs-on`,
   `needs` and `if`, even when no workflow calls the engine.
 - Measure routing changes with `scripts/ci/routing-replay.mts` against
