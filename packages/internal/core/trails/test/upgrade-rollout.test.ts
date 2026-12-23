@@ -458,6 +458,36 @@ describe("upgrade rollout", () => {
 		expect((await run(fleet)).status).toBe("completed");
 	});
 
+	it("counts every unavailable Yard when one outage throws one shared error", async () => {
+		const fleet = new RolloutFleet();
+		const outage = new Error("connection pool is closed");
+		const ports = fleet.ports();
+		const yards = ["a", "b", "c", "d", "e", "f"].map((id) =>
+			yard(`yard-${id}`),
+		);
+		await expect(
+			run(
+				fleet,
+				rolloutPlan({
+					waves: [{ yards, maxParallelism: 1, failureBudget: 1 }],
+				}),
+				{
+					ports: intercepted(ports, {
+						probeHealth: async (target) => {
+							if (target.yardId !== "canary") throw outage;
+							return ports.probeHealth(target);
+						},
+					}),
+				},
+			),
+		).rejects.toBe(outage);
+		expect(fleet.swaps.map(({ yardId }) => yardId)).toEqual([
+			"canary",
+			"yard-a",
+			"yard-b",
+		]);
+	});
+
 	it("closes as incomplete when a tolerated failure leaves a Yard behind", async () => {
 		const fleet = new RolloutFleet();
 		fleet.unhealthy.add(`yard-a@${TARGET_RELEASE}`);
@@ -527,7 +557,7 @@ describe("upgrade rollout", () => {
 		expect(fleet.record("canary").history).toEqual(ORDERS);
 	});
 
-	it("stops waiting for old readers when a halt is requested", async () => {
+	it("stops waiting for old readers when a halt returns Yards", async () => {
 		const fleet = new RolloutFleet();
 		let checks = 0;
 		fleet.sourceSchemaReaders = () => {
@@ -535,7 +565,10 @@ describe("upgrade rollout", () => {
 			if (checks === 3) fleet.haltReason = "stop";
 			return ["old"];
 		};
-		const outcome = await run(fleet, rolloutPlan({ waves: [] }));
+		const outcome = await run(
+			fleet,
+			rolloutPlan({ waves: [], upgradedYardsOnHalt: "roll-back" }),
+		);
 		expect(checks).toBe(3);
 		expect(outcome).toMatchObject({
 			status: "rolled-back",
@@ -544,6 +577,23 @@ describe("upgrade rollout", () => {
 		expect(outcome.yards[0]?.reasons[0]).toContain(
 			"the rollout halted during the wait",
 		);
+	});
+
+	it("finishes the waiting Yard and starts no other when a halt keeps Yards", async () => {
+		const fleet = new RolloutFleet();
+		let checks = 0;
+		fleet.sourceSchemaReaders = () => {
+			checks += 1;
+			if (checks === 3) fleet.haltReason = "stop";
+			return checks < 5 ? ["old"] : [];
+		};
+		const outcome = await run(fleet, rolloutPlan());
+		expect(outcome).toMatchObject({
+			status: "halted",
+			halt: { cause: "operator-request", reason: "stop" },
+		});
+		expect(fleet.record("canary").history).toEqual(ORDERS);
+		expect(fleet.swaps).toHaveLength(1);
 	});
 
 	it("decides one halt when several Yards see the request while waiting", async () => {

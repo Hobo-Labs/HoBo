@@ -87,7 +87,7 @@ export interface YardOperatorContext {
 	readonly migrationJournal: DataMigrationJournal;
 	readonly ledger: RolloutLedger;
 	readonly clock: UpgradeRolloutClock;
-	readonly halted: () => Promise<boolean>;
+	readonly haltRestores: () => Promise<boolean>;
 }
 
 interface Execution<Status> {
@@ -456,7 +456,7 @@ export class YardOperator {
 		migration: UpgradeRolloutMigration,
 		contractWaitMs = 0,
 	): Promise<MigrationSettlement> {
-		const { clock, halted } = this.#context;
+		const { clock, haltRestores } = this.#context;
 		const bound = await this.#bind(yardId, migration);
 		const { migrationId } = bound;
 		await this.#record({
@@ -470,7 +470,7 @@ export class YardOperator {
 			Date.parse(this.#now()) < deadline
 		) {
 			await clock.sleep(CONTRACT_RETRY_MS);
-			if (await halted()) {
+			if (await haltRestores()) {
 				settlement.reasons.push("the rollout halted during the wait");
 				break;
 			}
@@ -589,10 +589,13 @@ export class YardOperator {
 			});
 			const { status, snapshot, blockedReasons } = result;
 			const reasons = [...blockedReasons];
-			if (status === "failed" && snapshot !== undefined) {
+			if (
+				status === "failed" &&
+				snapshot !== undefined &&
+				unreplayed.length === 0
+			) {
 				reasons.push(
-					unreplayed[0]?.message ??
-						`the restore of snapshot ${snapshot.ref} did not report success; if it took effect, rows erased since ${snapshot.takenAt} are live again`,
+					`the restore of snapshot ${snapshot.ref} did not report success; if it took effect, rows erased since ${snapshot.takenAt} are live again`,
 				);
 			}
 			return {

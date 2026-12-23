@@ -230,7 +230,9 @@ class RolloutController {
 			migrationJournal: options.migrationJournal,
 			ledger,
 			clock,
-			halted: () => this.#haltRequested(),
+			haltRestores: async () =>
+				(await this.#haltRequested()) &&
+				this.#plan.definition.upgradedYardsOnHalt === "roll-back",
 		});
 	}
 
@@ -358,6 +360,7 @@ class RolloutController {
 		yards: readonly YardProgress[],
 	): Promise<void> {
 		const running = new Set<Promise<void>>();
+		const unavailable = new Set<string>();
 		const inFlightFirst = [
 			...yards.filter((progress) => progress.started),
 			...yards.filter((progress) => !progress.started),
@@ -370,15 +373,21 @@ class RolloutController {
 				if (this.#failures.size > 0) await this.#ledger.assertLeading();
 				if (
 					!progress.started &&
-					(this.#failures.size + this.#failed(stage).length >
+					(unavailable.size + this.#failed(stage).length >
 						stage.failureBudget ||
 						(await this.#mustHalt(stage)))
 				) {
 					break;
 				}
-				const task: Promise<void> = this.#attempt(
-					this.#operator.settle(progress),
-				).finally(() => running.delete(task));
+				const settled = this.#operator
+					.settle(progress)
+					.catch((error: Error) => {
+						unavailable.add(progress.yard.yardId);
+						throw error;
+					});
+				const task: Promise<void> = this.#attempt(settled).finally(() =>
+					running.delete(task),
+				);
 				running.add(task);
 			}
 		} finally {

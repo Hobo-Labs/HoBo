@@ -206,8 +206,9 @@ const outcome = await runUpgradeRollout({
    release is swapped and probed. A migration that reports `contract-blocked`
    before the swap runs its contract phase after it. The controller asks the
    compatibility gate again every 30 seconds for up to 15 minutes, then fails
-   the Yard. A halt ends that wait early and fails the Yard too, because it
-   cannot stay on the new release with its contract phase missing.
+   the Yard. A halt with `upgradedYardsOnHalt: "roll-back"` ends that wait early
+   and returns the Yard. With `"keep"` no other Yard starts and this one
+   finishes, so the halt itself does not discard its writes.
 3. A stage that upgraded a Yard soaks and is probed again before the next stage
    starts. The canary has no failure budget. A Yard blocked at preflight does
    not count against a wave's budget. An operator halt is checked when a run
@@ -219,8 +220,11 @@ const outcome = await runUpgradeRollout({
    newer snapshot contains the older migration's changes. With
    `upgradedYardsOnHalt: "roll-back"`, a halt also returns the upgraded Yards,
    newest first. `"keep"` leaves them on the new release. An upgraded Yard is
-   inspected before it is returned. If another release was installed on it, it
-   becomes `needs-operator` and nothing more is rolled back.
+   inspected before it is returned, so `inspectYard` must also work while a
+   release is down. If another release was installed on it, it becomes
+   `needs-operator` and nothing more is rolled back. A Yard that started and has
+   not finished is not checked this way. Do not change its release by hand until
+   a run has settled it.
 
 A restore replaces the migrated tables with their snapshot, so writes made
 after the snapshot are lost. That window opens at the snapshot and closes when a
@@ -263,7 +267,8 @@ in progress when the lease lapses is not cancelled, and the next controller
 could then apply the same phase again. Do not let a lease expire while its
 holder may still be working.
 
-`journal.count` returns the number of facts stored for a rollout id. It is the
+`journal.count` returns the number of facts stored for a rollout id, as a
+JavaScript number: `count(*)` arrives from `pg` as a string. It is the
 check described above, so it runs before every change and must read the current
 value. `journal.load` reads the whole stream once, when a run starts, and again
 only after a failed append.
