@@ -336,7 +336,7 @@ describe("a trial nobody kept", () => {
 			code: "CLAIM_EXPIRED",
 		});
 		expect(count(await lost.facts(), "OwnershipVerified")).toBe(0);
-		expect(await lost.cleanupQueue()).toEqual([APP]);
+		expect(count(await lost.facts(), "ClaimStatusObserved")).toBe(1);
 	});
 
 	it("cannot be finalized after it was destroyed", async () => {

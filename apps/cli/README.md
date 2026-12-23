@@ -617,9 +617,28 @@ until every item is verified, because naming an account does not transfer the
 resources. An ended trial cannot be reopened in the same project.
 The expiry and one `claim.GuestLeaseCleanupRequested` event for each unowned
 resource are appended together, so a retry, a restart or a second process adds
-none. A request is not evidence that a provider removed anything, and nothing in
-this package carries it out yet. The records are `GuestLeaseCleanupRequestRecord`
-in `@hobo/claims`; `test/claim-expiry.test.ts` runs the cases on a frozen clock.
+none. A request is not evidence that a provider removed anything.
+
+`hobo serve control` checks every trial in `HOBO_HOME` when it starts and then
+one minute after each check ends, so a trial expires without anyone running a
+claim command. With `--home` set to another directory it checks no trials, and
+`--once` checks none either. For each resource requested for cleanup it does one
+of the following and logs the result:
+
+- With the `delete` policy it asks the provider's remover, which must confirm
+  that the resource is unclaimed before it deletes it. A failure is retried
+  after 15 minutes. Two processes never try the same resource at once.
+- A resource the provider reports as claimed is recorded as claimed and left
+  alone.
+- With any other policy, or for a provider without a remover, it leaves the
+  resource and says so. The shipped CLI has no removers yet, so an operator
+  removes those resources at the provider.
+
+`hobo claim status` shows the result for each resource. A host that composes the
+CLI passes removers as `trialResourceRemovers`.
+The request records are `GuestLeaseCleanupRequestRecord` in `@hobo/claims`;
+`test/claim-expiry.test.ts` and `test/trial-sweep.test.ts` run the cases on a
+frozen clock.
 
 Local launch, receipt, and lifecycle event payloads have executable
 Protobuf/CUE contracts in `data-models/composition.*`. Credential material stays

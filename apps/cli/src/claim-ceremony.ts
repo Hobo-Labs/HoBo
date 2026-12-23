@@ -33,6 +33,7 @@ import {
 	claimOwnerScope,
 	createFileOneTimeActionStore,
 } from "./one-time-action-store-file.js";
+import { trialCleanupStatus } from "./trial-sweep.js";
 
 // The ownership ceremony verbs.
 //
@@ -164,18 +165,35 @@ async function recordVerification(
 ): Promise<ClaimPlaneSnapshot> {
 	let current = await expireDueTrial(runtime, snapshot, now());
 	for (let attempt = 1; ; attempt += 1) {
-		if (finalizeIsClosed(current, item.id)) return current;
+		const closed = finalizeIsClosed(current, item.id);
+		if (
+			closed &&
+			(!verification.verified ||
+				requireItem(current.state, item.id).providerReportedClaim === true)
+		)
+			return current;
 		try {
-			const verified = await applyClaimCommand(runtime, current, {
-				kind: "VerifyOwnership",
-				itemId: item.id,
-				verified: verification.verified,
-				evidenceRef: verification.evidenceRef,
-				creatorAuthorityAfterClaim: item.creatorAuthorityAfterClaim,
-			});
+			const recorded = await applyClaimCommand(
+				runtime,
+				current,
+				closed
+					? {
+							kind: "ObserveClaimItem",
+							itemId: item.id,
+							observedStatus: "claimed",
+							at: now(),
+						}
+					: {
+							kind: "VerifyOwnership",
+							itemId: item.id,
+							verified: verification.verified,
+							evidenceRef: verification.evidenceRef,
+							creatorAuthorityAfterClaim: item.creatorAuthorityAfterClaim,
+						},
+			);
 			return {
-				state: verified.state,
-				seq: verified.seq,
+				state: recorded.state,
+				seq: recorded.seq,
 				commandCount: current.commandCount + 1,
 			};
 		} catch (error) {
@@ -296,12 +314,30 @@ async function performClaimCeremony(
 			(item) => item.status !== "completed",
 		);
 		if (view.access === "denied") {
+			const cleanupStatus = await trialCleanupStatus(runtime, snapshot.state);
+			const count = (outcome: (typeof cleanupStatus)[number]["outcome"]) =>
+				cleanupStatus.filter((entry) => entry.outcome === outcome).length;
+			const summary = [
+				[count("removed"), "removed"],
+				[count("pending"), "waiting"],
+				[count("held"), "held"],
+				[count("failed"), "failed"],
+				[count("unsupported"), "to remove at the provider"],
+			]
+				.filter(([total]) => total !== 0)
+				.map(([total, label]) => `${total} ${label}`)
+				.join(", ");
 			return {
 				ok: true,
 				status: "expired",
 				code: "HOBO_CLAIM_STATUS",
-				message: `hobo claim status: the trial has ended and access is closed. ${view.cleanup.length} resource(s) are requested for cleanup.`,
-				data: { command: "claim", subcommand: "status", ...view },
+				message: `hobo claim status: the trial has ended and access is closed. Cleanup: ${summary || "nothing to remove"}.`,
+				data: {
+					command: "claim",
+					subcommand: "status",
+					...view,
+					cleanupStatus,
+				},
 			};
 		}
 		return {
