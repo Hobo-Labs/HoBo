@@ -83,7 +83,7 @@ returns to the first host within 60 seconds. It works only on loopback.
 
 Add `--deny-recovery` instead to fail the same check and then refuse the
 recovery. The run passes only when the refusal leaves recovery pending, no route
-write follows it, and a control loop restarted from the last checkpoint also
+write follows it, and a control loop restarted from the checkpoint file also
 writes nothing. Traffic stays split at 50% until cleanup restores the first
 host. Cleanup is a separate step and is not counted as recovery.
 

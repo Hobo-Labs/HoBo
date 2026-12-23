@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import {
 	allowDecision,
 	parseTenantId,
@@ -24,6 +25,7 @@ import {
 	createRoutingControlLoop,
 	type RoutingControlLoopOptions,
 	type RoutingControlOutcome,
+	RoutingControlStateRecordSchema,
 	type RoutingTopology,
 	synthesizeRoutingPlan,
 } from "#hobo/stations";
@@ -119,6 +121,7 @@ export interface CutoverOptions {
 	readonly denyRecovery: boolean;
 	readonly checkpointFile: string;
 	readonly saveCheckpoint: (contents: string) => void;
+	readonly loadCheckpoint: () => string;
 }
 
 export interface CutoverRuntime {
@@ -136,10 +139,6 @@ interface ProbeSample {
 	readonly ms: number;
 	readonly version: "A" | "B" | null;
 }
-
-type PersistedState = Parameters<
-	NonNullable<RoutingControlLoopOptions["persistState"]>
->[0];
 
 interface CheckpointReference {
 	readonly at: string;
@@ -418,7 +417,6 @@ export async function runCutover(
 	let recoveryMs: number | null = null;
 	const checkpoints: CheckpointReference[] = [];
 	const routeWrites: RouteWrite[] = [];
-	let persisted: PersistedState | undefined;
 	let denial:
 		| Readonly<{
 				at: string;
@@ -620,9 +618,8 @@ export async function runCutover(
 		admitBudgetSignal: scopedBudgetSignalUpdate,
 		ledgerView: () => ({ view: "CreditLedgerView", seq: 0, accounts: [] }),
 		persistState: async (state) => {
-			const contents = JSON.stringify(state);
+			const contents = toJsonString(RoutingControlStateRecordSchema, state);
 			options.saveCheckpoint(contents);
-			persisted = state;
 			checkpoints.push({
 				at: clock(),
 				stateVersion: state.stateVersion,
@@ -840,7 +837,7 @@ export async function runCutover(
 		shift = await decide();
 		signal.throwIfAborted();
 		if (options.denyRecovery) {
-			if (shift.action !== "reconciliation-required" || !denial || !persisted)
+			if (shift.action !== "reconciliation-required" || !denial)
 				throw new Error(`The denied recovery was ${shift.action}`);
 			if (denial.stage !== 50)
 				throw new Error(
@@ -848,7 +845,10 @@ export async function runCutover(
 				);
 			resumed = await createRoutingControlLoop({
 				...loopOptions,
-				initialState: persisted,
+				initialState: fromJsonString(
+					RoutingControlStateRecordSchema,
+					options.loadCheckpoint(),
+				),
 			}).reconcilePending();
 			const held = samplesIn(50).length + pendingProbes;
 			await probe.until(() => samplesIn(50).length >= held);

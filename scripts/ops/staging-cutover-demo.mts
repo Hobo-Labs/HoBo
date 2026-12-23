@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import {
 	createServer,
 	type IncomingMessage,
@@ -569,6 +569,11 @@ export async function runCutoverCommand(
 						writeAtomically(
 							path.join(command.evidenceDir, checkpointFile),
 							contents,
+						),
+					loadCheckpoint: () =>
+						readFileSync(
+							path.join(command.evidenceDir, checkpointFile),
+							"utf8",
 						),
 				},
 				deps,
