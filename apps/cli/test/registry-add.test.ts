@@ -23,6 +23,7 @@ import {
 	readStoredCatalog,
 	storedCatalogs,
 } from "../src/index.js";
+import { runRegistryAdd } from "../src/registry-add.js";
 
 // `hobo registry add <manifest>` registers a provider described by a
 // hobo.provider-manifest/v1 data file — no provider package involved.
@@ -111,6 +112,55 @@ describe("hobo registry add", () => {
 
 		const third = await run("registry", "add", MANIFEST);
 		expect(third.status).toBe("already_installed");
+	});
+
+	it("shows the reviewed vendor terms whenever it writes the registration", async () => {
+		const { runtime } = cli();
+		const manifest = (reviewed: string) =>
+			tempManifest(
+				"terms.yaml",
+				`schema: hobo.provider-manifest/v1\nprovider: { id: terms-host, displayName: Terms Host }\n${reviewed}capabilities:\n  regions: [r]\n  mappings:\n    - { id: kv, port: kv, providerService: terms.kv }\n`,
+			);
+		const add = async (file: string) => {
+			const notices: string[] = [];
+			const result = await runRegistryAdd({
+				runtime,
+				file,
+				cwd: "/",
+				emitProgress: (line) => {
+					if (line.includes("Terms:")) notices.push(line);
+				},
+			});
+			return { status: result.status, terms: result.data?.terms, notices };
+		};
+		const terms = (reviewedOn: string) => ({
+			url: "https://terms-host.example.com/terms",
+			reviewedOn,
+		});
+		const section = (reviewedOn: string) =>
+			`terms: { url: "https://terms-host.example.com/terms", reviewedOn: ${reviewedOn} }\n`;
+		const notice = (reviewedOn: string) =>
+			`The operator's vendor agreement governs this provider. Terms: https://terms-host.example.com/terms (reviewed ${reviewedOn}).`;
+
+		const undated = manifest("");
+		expect(await add(undated)).toEqual({
+			status: "installed",
+			terms: undefined,
+			notices: [],
+		});
+		const reviewed = manifest(section("2024-02-29"));
+		for (const status of ["approved", "already_installed"]) {
+			expect(await add(reviewed)).toEqual({
+				status,
+				terms: terms("2024-02-29"),
+				notices: status === "approved" ? [notice("2024-02-29")] : [],
+			});
+		}
+		expect(await add(manifest(section("2025-03-01")))).toEqual({
+			status: "updated",
+			terms: terms("2025-03-01"),
+			notices: [notice("2025-03-01")],
+		});
 	});
 
 	it("refuses an invalid manifest whole, listing every issue", async () => {
