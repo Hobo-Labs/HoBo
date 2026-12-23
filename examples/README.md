@@ -9,13 +9,26 @@ one part of the system. For smaller snippets, see [reusable patterns](../package
 - [**Hello, Bo**](hello-bindle/README.md) — follow a greeting from a public
   web page to a private API. Run `pnpm hobo dev --serve --cwd examples/hello-bindle`
   and open `/?name=Bo` on the printed URL.
-- [**Multi-cloud shop**](multi-cloud-shop/README.md) — see how a storefront,
-  API, key-value store and queue fit in one Bindle.
-- [**Browser examples**](try-site/README.md) — explore the hello-world and
-  to-do apps in the Examples console.
+- [**Browser examples**](try-site/README.md) — run the Welcome page and
+  To-do list on the [Examples page](https://hobo-labs.github.io/HoBo/examples/).
 - [**Route checkout by budget**](try-site/README.md#route-checkout-by-budget)
   — with Docker running, try the [three-request demo](../README.md#quickstart)
   and see why the final request stops at the gateway.
+
+## Walk through a complete sample
+
+Each sample runs on your machine with synthetic data. None uses a live
+provider, payment, email or cloud account. Each README covers setup time, reset
+and stop steps, source and limitations.
+
+| Sample | What you’ll see | Execution mode |
+| --- | --- | --- |
+| [Storefront](multi-cloud-shop/README.md) | List products and queue a fake order. A retry keeps one order. | Local fixture |
+| [SaaS starter](saas-starter/README.md) | Sign in as a fixture user and save a private record. A second user can’t read it. | Local fixture |
+| [Durable agent](durable-agent/README.md) | A workflow resumes after an interruption and its tool runs once. | Tests only, no standalone Bindle |
+
+Start the SaaS starter with `pnpm hobo dev --serve --cwd examples/saas-starter`.
+Run the agent tests with `pnpm --filter @hobo/example-durable-agent test`.
 
 ## Compare deployment recipes
 
@@ -28,18 +41,16 @@ and leaderboard fixtures compile their deployment offers for review.
 
 | Example | What to look for |
 | --- | --- |
-| [Durable agent](durable-agent/README.md) | A workflow invokes tools. This example has no standalone Bindle. |
 | [Self-hosted Yard](self-host-yard/README.md) | The control plane runs in-process with a SQLite event log. |
 | [Runner balancing](ci-runner-balancing/README.md) | The dispatcher compares available credits and billable cost. |
 | [Research connector](firecrawl-research/README.md) | See how an app declares an external service. Live calls need a Station-issued connection token. |
 
-For example, run the agent tests with `pnpm --filter @hobo/example-durable-agent test`.
 Each example’s README explains its requirements and what the tests cover.
 
-## GitHub Pages try catalog
+## Examples page catalog
 
-`examples/try-site/apps/<id>/` is the source of truth for the public Examples
-tabs. Each app owns its display metadata, sparse budget policy, provider-specific
+`examples/try-site/apps/<id>/` holds the source for the Welcome page and To-do
+list on the public Examples page. Each app owns its display metadata, sparse budget policy, provider-specific
 Yard/Junction topology, executable runtime descriptor, and real
 `@hobo/bindles` source. The site build parses those files and emits a static
 catalog; the browser never relies on repository directory listing.
@@ -52,16 +63,19 @@ limits live Environment Stations; `maxConcurrent` only limits bootstrap work.
 Every Yard names one provider. Multi-provider deployments list multiple Yards
 and compose them through the example's Junction.
 
-The static site never provisions a remote provider directly. The
-`browser-wasm` Yard hosts **in-page** on the deployed site (the WIT runtime
-ships with the Pages deploy; `scripts/release/deploy-site.mts` refuses to publish
-without it, and `examples:verify-dist` drives the built artifact end-to-end
-before every publish). Webernetes/Lakebed stations provision through the
-optional local bridge (`?bridge=`); Cloudflare and Netlify report a
-precise executor/bridge requirement until a trusted bootstrap path exists —
-per-target failures skip with remediation and never abort the pool. No token,
-claim URL, or account-level credential belongs in app metadata, generated
-catalogs, terminal output, or browser storage.
+**Run app** opens the app in the reader’s browser and publishes a copy to each
+ready target. Netlify needs no account. Vercel needs the reader’s access token,
+and Cloudflare needs the desktop companion. **Edit rules** changes where copies
+go, and **Keep it on this device** blocks every cloud. When a target fails,
+HoBo reports it and routes around it. The
+[site README](../apps/site/README.md#running-and-claiming-apps) describes the
+targets and claim links.
+
+The browser copy uses the WIT runtime that ships with the Pages deploy.
+`scripts/release/deploy-site.mts` refuses to publish without it, and
+`examples:verify-dist` drives the built site before each publish. No token,
+claim URL or account-level credential belongs in app metadata, generated
+catalogs or terminal output. Access tokens stay in the tab until it reloads.
 
 ## Conventions
 
@@ -71,5 +85,7 @@ catalogs, terminal output, or browser storage.
   proto message carries a matching CUE `#Type:` constraint; generated output
   is checked in under `src/_generated/` (`buf generate data-models --template
   ../../buf.gen.yaml -o src/_generated`).
-- Service boundaries ship executable PACT contracts under `contracts/pacts/`.
+- Service boundaries ship executable PACT contracts. New examples generate
+  theirs from consumer tests in `test/contracts/<name>.pact.test.ts`. Older
+  ones replay a file under `contracts/pacts/`.
 - `npm run architecture:guard` must pass for any example change.

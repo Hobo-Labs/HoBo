@@ -291,28 +291,22 @@ For a changed channel between deployed components, link the qualification
 issue. Record the observation there after an authorized deployment.
 
 Mark each layer ready once it is reviewed and passes its local checks; a
-stacked layer keeps targeting its parent. PR CI runs once per stack, on its
-ready top layer, and validates the whole stack against `main`; lower layers
-are validated locally. Do not retarget layers to `main`,
+stacked layer keeps targeting its parent. PR CI runs on every ready layer
+against its own base. Do not retarget layers to `main`,
 land them one at a time, or merge `main` into every layer: each of those
 reruns CI on work that cannot land yet. `pnpm run stack:land` lands every
-stack as one unit. It asks GitHub to merge the top ready layer with its
-stack (the asynchronous stacked merge): GitHub merges each layer into the one
-below, marks it merged, and queues the `main`-based PR, which runs CI once
-for the whole unit. It previews by default; add `--apply` to land, `--pr=N`
+stack as one unit. It merges each ready layer into the one below, top down,
+and queues the `main`-based PR, which the merge queue tests and squashes into
+`main` once for the whole unit. It previews by default; add `--apply` to land, `--pr=N`
 for one stack and `--max=N` to cap the layers. A draft layer holds itself and
-everything above it. When a layer is not a descendant of the layer below it,
-`stack:land` lands the layers under it first, and that layer becomes the
-bottom of the remaining stack. Any other refusal stops before queueing and
-names the layer to fix. An open PR that belongs to no stack is reported rather
+everything above it. A refusal stops before queueing and names the layer to fix. An open PR that belongs to no stack is reported rather
 than skipped: `orphaned` when the branch under it is neither `main` nor an open
 PR's branch (usually the branch of a layer that already merged, which GitHub
 keeps as the base until it is deleted), and `held` when its stack forks or when
 two open PRs have the branch under it. With
-`--pr=N` on such a PR, `stack:land` lands nothing and exits 1. It merges with merge commits only once both the repository settings and
-the `main` ruleset allow them, and squashes otherwise. When only the `main` ruleset
-requires squashing, it merges each layer into the one below with a merge commit
-itself, top down, and then queues the `main`-based PR alone. GitHub refuses its
+`--pr=N` on such a PR, `stack:land` lands nothing and exits 1. The `main`
+ruleset allows only squash merges, but the layers fold with merge commits,
+which the repository settings allow. GitHub refuses its
 merge endpoint for stacked PRs, so `stack:land` builds that merge commit with git,
 signs it off with your git identity, pushes it to the layer below and waits for
 GitHub to mark the layer merged; a layer whose branch moved past its reviewed head
