@@ -24,7 +24,7 @@ jobs:
   relay-dagger-native:
     if: ${{ inputs.dagger_acceptance && !inputs.jit_only }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
     with:
       os: linux
 
