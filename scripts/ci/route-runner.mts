@@ -41,6 +41,7 @@ import {
 	type RunnerRoutingPool,
 	readRoutingSlip,
 	readRunnerRouting,
+	reportsRunnerDisconnect,
 	routingLabels,
 } from "./runner-routing.mts";
 
@@ -48,6 +49,7 @@ import {
 export const DEFAULT_GITHUB_MACHINE_TYPE = "ubuntu-24.04";
 // public-contract: the runs-on label a registered local box serves.
 export const LOCAL_HOST_RUNNER_LABEL = "hobo-local-host";
+const LOCAL_HOST_RUNNER_NAME_PREFIX = "hobo-local-";
 
 export type Agent37PoolObservation = Readonly<{
 	activeRunners: number;
@@ -151,6 +153,13 @@ export const SLOW_PICKUP_MEMORY_SECONDS = 60 * 60;
  */
 export const MAX_FINISHED_LOOKUPS = 3;
 export const FAILED_AT_START_SECONDS = 60;
+export const MAX_DISCONNECT_LOOKUPS = 3;
+
+export type InterruptedJob = Readonly<{
+	jobId: number;
+	runnerName: string;
+	endedAtMs: number;
+}>;
 
 /** A job seen in the queue; `startedAtMs` is set once a runner has taken it. */
 export type SeenJob = Readonly<{
@@ -162,6 +171,8 @@ export type SeenJob = Readonly<{
 	abandonedAtMs?: number;
 	failedAtStartMs?: number;
 	runnerGroup?: string;
+	interrupted?: InterruptedJob;
+	disconnectedPool?: string;
 }>;
 
 export type RouteLimits = Readonly<{
@@ -278,6 +289,7 @@ export type PoolHealth = Readonly<{
 	abandoned: number;
 	stuckWaiting: number;
 	failedAtStart: number;
+	disconnected: number;
 }>;
 
 export function poolHealth(
@@ -289,8 +301,17 @@ export function poolHealth(
 	queueReadable = true,
 ): PoolHealth {
 	const asking = jobs.filter(
-		(job) => job.labels.length === 1 && job.labels[0]?.toLowerCase() === label,
+		(job) =>
+			job.disconnectedPool === undefined &&
+			job.labels.length === 1 &&
+			job.labels[0]?.toLowerCase() === label,
 	);
+	const disconnected = jobs.filter(
+		(job) =>
+			job.disconnectedPool === label &&
+			job.interrupted !== undefined &&
+			seconds(job.interrupted.endedAtMs, nowMs) <= windowSeconds,
+	).length;
 	const stuckWaiting = asking.filter((job) => {
 		if (job.startedAtMs !== undefined || job.abandonedAtMs !== undefined)
 			return false;
@@ -346,6 +367,7 @@ export function poolHealth(
 		abandoned: abandonedAt.length,
 		stuckWaiting,
 		failedAtStart: failedAtStartAt.length,
+		disconnected,
 	};
 	const refusedSinceLastSustained = failedAtStartAt.filter(
 		(at) => at > lastSustainedAtMs,
@@ -358,6 +380,7 @@ export function poolHealth(
 			timelyPickups,
 			slowPickups,
 			abandoned: abandonedAt.length,
+			disconnected,
 			abandonedSinceLastPickup,
 			stuckWaiting,
 			refusedSinceLastSustained,
@@ -377,7 +400,7 @@ export function trafficSample(runId: string, label: string): number {
 }
 
 export function describePoolHealth(label: string, health: PoolHealth): string {
-	return `${label} is ${health.state} (${Math.round(health.trafficShare * 100)}% of traffic: ${health.timelyPickups} timely, ${health.slowPickups} slow, ${health.abandoned} abandoned pickup(s) in the last ${SLOW_PICKUP_MEMORY_SECONDS / 60} minutes, ${health.stuckWaiting} job(s) waiting past the limit, ${health.failedAtStart} refused at start)`;
+	return `${label} is ${health.state} (${Math.round(health.trafficShare * 100)}% of traffic: ${health.timelyPickups} timely, ${health.slowPickups} slow, ${health.abandoned} abandoned pickup(s) in the last ${SLOW_PICKUP_MEMORY_SECONDS / 60} minutes, ${health.stuckWaiting} job(s) waiting past the limit, ${health.failedAtStart} refused at start, ${health.disconnected} lost to a runner disconnect)`;
 }
 
 export function refusingJobs(load: LabelLoad, limits: RouteLimits): boolean {
@@ -663,14 +686,92 @@ export function seenJobs(jobsPage: JsonValue): SeenJob[] {
 			? { runId, labels, createdAtMs, startedAtMs, runnerGroup }
 			: { runId, labels, createdAtMs, startedAtMs };
 		if (asText(job.status) !== "completed") return [started];
+		const finished: SeenJob = { ...started, finished: true };
+		if (
+			asText(job.conclusion) !== "failure" ||
+			Number.isNaN(completedAtMs) ||
+			completedAtMs < startedAtMs
+		)
+			return [finished];
+		if (seconds(startedAtMs, completedAtMs) <= FAILED_AT_START_SECONDS)
+			return [{ ...finished, failedAtStartMs: completedAtMs }];
+		const jobId = asNumber(job.id);
+		const runnerName = asText(job.runner_name);
 		return [
-			asText(job.conclusion) === "failure" &&
-			!Number.isNaN(completedAtMs) &&
-			completedAtMs >= startedAtMs &&
-			seconds(startedAtMs, completedAtMs) <= FAILED_AT_START_SECONDS
-				? { ...started, finished: true, failedAtStartMs: completedAtMs }
-				: { ...started, finished: true },
+			jobId !== undefined && runnerName && failedWithoutFailedStep(job)
+				? {
+						...finished,
+						interrupted: { jobId, runnerName, endedAtMs: completedAtMs },
+					}
+				: finished,
 		];
+	});
+}
+
+function failedWithoutFailedStep(job: JsonObject): boolean {
+	return (
+		Array.isArray(job.steps) &&
+		!job.steps.some((step) => asText(asObject(step)?.conclusion) === "failure")
+	);
+}
+
+function poolOfRunner(
+	runnerName: string,
+	labels: readonly string[],
+	localPool: string,
+): string | undefined {
+	if (runnerName.startsWith(LOCAL_HOST_RUNNER_NAME_PREFIX)) return localPool;
+	return labels.length === 1 ? labels[0]?.toLowerCase() : undefined;
+}
+
+export async function confirmDisconnects(input: {
+	read: QueueReader;
+	repository: string;
+	jobs: readonly SeenJob[];
+	pools: readonly string[];
+	localPool?: string | undefined;
+	nowMs: number;
+}): Promise<SeenJob[]> {
+	const suspects = input.jobs
+		.flatMap((job) => {
+			const { interrupted } = job;
+			if (
+				interrupted === undefined ||
+				seconds(interrupted.endedAtMs, input.nowMs) > SLOW_PICKUP_MEMORY_SECONDS
+			)
+				return [];
+			const pool = poolOfRunner(
+				interrupted.runnerName,
+				job.labels,
+				input.localPool ?? LOCAL_HOST_RUNNER_LABEL,
+			);
+			return pool !== undefined && input.pools.includes(pool)
+				? [{ job, interrupted, pool }]
+				: [];
+		})
+		.sort(
+			(left, right) => right.interrupted.endedAtMs - left.interrupted.endedAtMs,
+		)
+		.slice(0, MAX_DISCONNECT_LOOKUPS);
+	const confirmed = new Map<SeenJob, string>();
+	await Promise.all(
+		suspects.map(async ({ job, interrupted, pool }) => {
+			const annotations = await input
+				.read(
+					`/repos/${input.repository}/check-runs/${interrupted.jobId}/annotations?per_page=50`,
+				)
+				.catch(() => null);
+			if (
+				asList(annotations).some((annotation) =>
+					reportsRunnerDisconnect(asText(asObject(annotation)?.message) ?? ""),
+				)
+			)
+				confirmed.set(job, pool);
+		}),
+	);
+	return input.jobs.map((job) => {
+		const disconnectedPool = confirmed.get(job);
+		return disconnectedPool === undefined ? job : { ...job, disconnectedPool };
 	});
 }
 
@@ -1654,7 +1755,16 @@ export async function observeSelfHostedPools(
 					exhaustLookups: true,
 					slowPickupWindowSeconds: RECENT_PICKUP_SECONDS,
 				}).catch(() => undefined);
-	const jobs: readonly SeenJob[] | undefined = view?.jobs;
+	const jobs =
+		view &&
+		(await confirmDisconnects({
+			read: input.read,
+			repository: input.repository,
+			jobs: view.jobs,
+			pools: labels,
+			localPool: input.localLabel,
+			nowMs,
+		}));
 	const batchesDeciding = 1 + (view?.undecidedAhead ?? 0);
 	const batchJobs =
 		input.batch === undefined ? undefined : input.batch.jobs * batchesDeciding;
@@ -1952,6 +2062,7 @@ export async function observeSelfHostedPools(
 						abandoned: health.abandoned,
 						stuckWaiting: health.stuckWaiting,
 						failedAtStart: health.failedAtStart,
+						disconnected: health.disconnected,
 						admitted,
 					}),
 				)}`,

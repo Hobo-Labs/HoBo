@@ -20,9 +20,11 @@ import {
 	askSlip,
 	BURST_SECONDS,
 	chooseRunner,
+	confirmDisconnects,
 	confirmMergeGroupFabricFleet,
 	DEFAULT_MAX_QUEUED,
 	DEFAULT_MAX_WAIT_SECONDS,
+	describePoolHealth,
 	type ExternalCandidate,
 	externalCandidates,
 	externalPoolProvider,
@@ -38,8 +40,10 @@ import {
 	idleRunnerOnPage,
 	type JsonValue,
 	type LabelLoad,
+	LOCAL_HOST_RUNNER_LABEL,
 	labelLoad,
 	lookupOrder,
+	MAX_DISCONNECT_LOOKUPS,
 	MAX_FINISHED_LOOKUPS,
 	MAX_PROBE_LOOKUPS,
 	MAX_RUN_LOOKUPS,
@@ -4529,6 +4533,116 @@ describe("pool health from CI telemetry", () => {
 		assert.equal(
 			health([taken(label, DEFAULT_MAX_WAIT_SECONDS + 30, old)]).state,
 			"unproven",
+		);
+	});
+
+	const interruptedJob = (
+		id: number,
+		overrides: Readonly<Record<string, JsonValue>> = {},
+	): JsonValue => ({
+		id,
+		run_id: 5,
+		status: "completed",
+		conclusion: "failure",
+		labels: [label],
+		runner_name: `hobo-arc-${id}`,
+		created_at: new Date(NOW - 1000_000).toISOString(),
+		started_at: new Date(NOW - 990_000).toISOString(),
+		completed_at: new Date(NOW - 300_000 + id).toISOString(),
+		steps: [{ name: "Set up job", conclusion: "success" }],
+		...overrides,
+	});
+	const lostConnection: JsonValue = [
+		{
+			message:
+				"The self-hosted runner lost communication with the server. Verify the machine is running.",
+		},
+	];
+	const confirm = async (
+		page: readonly JsonValue[],
+		annotations: (path: string) => JsonValue,
+	) => {
+		const paths: string[] = [];
+		const jobs = await confirmDisconnects({
+			read: async (path) => {
+				paths.push(path);
+				return annotations(path);
+			},
+			repository: "o/r",
+			jobs: seenJobs({ jobs: [...page] }),
+			pools: [label, LOCAL_HOST_RUNNER_LABEL],
+			nowMs: NOW,
+		});
+		return { jobs, paths };
+	};
+
+	it("counts a confirmed disconnect against the pool instead of as a pickup", async () => {
+		const { jobs } = await confirm([interruptedJob(1)], () => lostConnection);
+		const measured = health([...jobs, taken(label, 5, 60)]);
+		assert.deepEqual(
+			[measured.state, measured.trafficShare, measured.disconnected],
+			["degraded", 0.5, 1],
+		);
+		assert.match(describePoolHealth(label, measured), /1 lost to a runner/u);
+		const later = NOW + SLOW_PICKUP_MEMORY_SECONDS * 1000;
+		assert.equal(
+			poolHealth(jobs, label, later, DEFAULT_MAX_WAIT_SECONDS).state,
+			"unproven",
+		);
+	});
+
+	it("keeps an interrupted job a pickup when no disconnect is confirmed", async () => {
+		for (const annotations of [
+			() => [{ message: "Process completed with exit code 1." }],
+			() => {
+				throw new Error("GitHub answered 403");
+			},
+		]) {
+			const { jobs } = await confirm([interruptedJob(1)], annotations);
+			assert.equal(health(jobs).state, "healthy");
+			assert.equal(health(jobs).disconnected, 0);
+		}
+	});
+
+	it("charges a hobo-local runner's disconnect to the local pool, not the hosted label it took", async () => {
+		const { jobs } = await confirm(
+			[
+				interruptedJob(1, {
+					labels: ["ubuntu-24.04"],
+					runner_name: "hobo-local-1796512541",
+				}),
+			],
+			() => lostConnection,
+		);
+		assert.deepEqual(
+			jobs.map((job) => job.disconnectedPool),
+			[LOCAL_HOST_RUNNER_LABEL],
+		);
+	});
+
+	it("reads annotations only for the newest unexplained failures of the pools it weighs", async () => {
+		const ordinary = [
+			interruptedJob(1, { conclusion: "success" }),
+			interruptedJob(2, { steps: [{ name: "Test", conclusion: "failure" }] }),
+			interruptedJob(3, { labels: ["ubuntu-latest"] }),
+			interruptedJob(4, {
+				completed_at: new Date(
+					NOW - (SLOW_PICKUP_MEMORY_SECONDS + 1) * 1000,
+				).toISOString(),
+				started_at: new Date(NOW - 5000_000).toISOString(),
+				created_at: new Date(NOW - 5010_000).toISOString(),
+			}),
+		];
+		assert.deepEqual((await confirm(ordinary, () => [])).paths, []);
+		const lost = Array.from({ length: MAX_DISCONNECT_LOOKUPS + 2 }, (_, at) =>
+			interruptedJob(10 + at),
+		);
+		const { paths } = await confirm([...ordinary, ...lost], () => []);
+		assert.deepEqual(
+			paths,
+			[14, 13, 12].map(
+				(id) => `/repos/o/r/check-runs/${id}/annotations?per_page=50`,
+			),
 		);
 	});
 
