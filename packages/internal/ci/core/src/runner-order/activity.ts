@@ -41,6 +41,8 @@ export type ActivityCursor = Readonly<{ atMs: number; key: string }>;
 
 export type ActivityFilter = Readonly<{
 	repository?: string | undefined;
+	runId?: number | undefined;
+	runAttempt?: number | undefined;
 	outcome?: ActivityOutcome | undefined;
 	step?: string | undefined;
 	machineId?: string | undefined;
@@ -148,6 +150,9 @@ function matches(entry: ActivityEntry, filter: ActivityFilter): boolean {
 	return (
 		(repository === undefined ||
 			entry.repository.toLowerCase() === repository) &&
+		(filter.runId === undefined || entry.runId === filter.runId) &&
+		(filter.runAttempt === undefined ||
+			entry.runAttempt === filter.runAttempt) &&
 		(filter.outcome === undefined || entry.outcome === filter.outcome) &&
 		(filter.step === undefined || entry.step === filter.step) &&
 		(filter.machineId === undefined || entry.machineId === filter.machineId) &&

@@ -53,6 +53,23 @@ of that order. `implementsProfiles` is **not** sorted: selection returns the
 first entry that satisfies a required profile, so its order is a fact about the
 candidate. Two claims for the same profile are refused instead.
 
+## Checks that cannot apply to a product
+
+A static site has nothing to export and no credential to rotate, so it can never
+pass a check for either. Its definition may list those checks in
+`inapplicableChecks`, each with a typed reason. The list is closed:
+
+| Reason | Checks it can excuse | What the product must also declare |
+|---|---|---|
+| `no-export-path` | the four `migration.*` checks and `portability.export-profile` | `supportsExport: false` and no migration profile |
+| `no-credential-survives-claim` | `binding.rotation-preserves-identity` | `supportsRotation: false`, and credentials that are `revoked` or `not-applicable` after a claim |
+| `no-proof-of-work` | `bootstrap.proof-of-work-bounded` | an `anonymous-claimable` or `public-anonymous-claimable` bootstrap |
+| `expiry-documented-by-provider` | `bootstrap.provider-reported-expiry` | `expirySource: "documented-window"` and a positive `claimDeadlineHours` |
+
+Every other check applies to every product. That includes claim, ownership,
+cleanup and creator-access checks. A definition that lists one of them, gives
+another reason, or contradicts its own facts is refused.
+
 ## Round-trip results
 
 The corpus is repository data, read at test time rather than invented:

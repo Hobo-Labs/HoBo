@@ -24,9 +24,17 @@
  * gets its own workspace holding its own state file; a key that escaped its
  * directory would put one resource's state on top of another's.
  */
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { JsonObject } from "@hobo/core/json";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -34,6 +42,7 @@ import {
 	parsePlanChanges,
 	renderTerraformJsonProgram,
 	TERRAFORM_TYPE_TOKENS,
+	TERRAFORM_WORKER_SCRIPT_MISSING,
 	TerraformEngineUnavailableError,
 } from "../src/terraform-cli-engine.js";
 
@@ -259,11 +268,74 @@ describe("rendering a resource to HCL JSON", () => {
 		// A type listed there that throws on render is a lie in the matrix.
 		for (const type of Object.keys(TERRAFORM_TYPE_TOKENS)) {
 			expect(() =>
-				renderTerraformJsonProgram({ name: "r", type } as never, {
-					accountId: "acct",
-				}),
+				renderTerraformJsonProgram(
+					{
+						name: "r",
+						type,
+						inputs: { options: { script: "export default {};" } },
+					},
+					{ accountId: "acct" },
+				),
 			).not.toThrow();
 		}
+	});
+});
+
+describe("a worker with no script", () => {
+	const unscripted = {
+		deploymentId: "dep-1",
+		resources: [
+			{ name: "cache", type: "cloudflare:kv-namespace" },
+			{ name: "api", type: "cloudflare:workers-script" },
+		],
+	};
+	const refused = {
+		code: TERRAFORM_WORKER_SCRIPT_MISSING,
+		message: expect.stringContaining("Worker 'api'"),
+	};
+
+	function recordingEngine() {
+		const log = join(tempDir(), "calls");
+		return {
+			calls: () => (existsSync(log) ? readFileSync(log, "utf8") : ""),
+			engine: engine(
+				`require("node:fs").appendFileSync(${JSON.stringify(log)}, argv.join(" ") + "\\n");`,
+			),
+		};
+	}
+
+	it("keeps a supplied script and refuses a missing, empty or non-string one", () => {
+		const rendered = (options: JsonObject) =>
+			JSON.stringify(
+				renderTerraformJsonProgram(
+					{
+						name: "api",
+						type: "cloudflare:workers-script",
+						inputs: { options },
+					},
+					{ accountId: "acct" },
+				),
+			);
+		expect(rendered({ script: "export default {};" })).toContain(
+			"export default {};",
+		);
+		for (const options of [{}, { script: "" }, { script: 7 }]) {
+			expect(() => rendered(options)).toThrow(expect.objectContaining(refused));
+		}
+	});
+
+	it("is refused before any resource in its program is touched", async () => {
+		const { calls, engine: created } = recordingEngine();
+		await expect(created.preview(unscripted)).rejects.toMatchObject(refused);
+		await expect(created.apply(unscripted, [])).rejects.toMatchObject(refused);
+		await expect(created.refresh(unscripted)).rejects.toMatchObject(refused);
+		expect(calls()).toBe("");
+	});
+
+	it("can still be destroyed", async () => {
+		const { calls, engine: created } = recordingEngine();
+		await created.destroy(unscripted);
+		expect(calls().match(/^destroy /gmu)).toHaveLength(2);
 	});
 });
 

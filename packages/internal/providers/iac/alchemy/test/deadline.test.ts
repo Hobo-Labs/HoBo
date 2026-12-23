@@ -7,7 +7,16 @@ import * as Provider from "alchemy/Provider";
 import { State, type StateService } from "alchemy/State";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
@@ -684,70 +693,107 @@ describe("bounded Alchemy execution deadlines", () => {
 		}
 	});
 
-	it.each([
-		["resolve", "EXECUTION_DEADLINE_BEFORE_ROUTE", "not-started", 0, 0],
-		["admit", "ADMISSION_DEADLINE_UNKNOWN", "not-started", 0, 1],
-		["revalidate", "EXECUTION_DEADLINE_AFTER_ADMISSION", "not-started", 0, 1],
-		["provider", "PROVIDER_DEADLINE_UNKNOWN", "unknown", 1, 1],
-		[
-			"ownership-complete",
-			"ROUTE_COMPLETION_DEADLINE_UNKNOWN",
-			"completed",
-			1,
-			1,
-		],
-	] as const)(
-		"honors the absolute deadline after synchronous %s blocks the timer",
-		async (phase, code, executionOutcome, effects, routeCalls) => {
-			const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
-			const old = process.env.ALCHEMY_HOME;
-			process.env.ALCHEMY_HOME = join(dir, "home");
-			try {
-				const f = fixture(dir, 1_200);
-				await f.provider.preview(program);
-				f.synchronousBlock(phase);
-				await expect(
-					f.provider.applyWithAdmission(program, "request"),
-				).rejects.toMatchObject({
-					code,
-					executionOutcome,
-					requiresReconciliation: true,
-				});
-				if (routeCalls) await f.completed.promise;
-				expect(f.observed()).toMatchObject({ effects, routeCalls });
-				if (routeCalls) expect(f.observed().outcomes).toEqual(["uncertain"]);
-				await expect(
-					f.provider.applyWithAdmission(program, "request"),
-				).rejects.toMatchObject({ requiresReconciliation: true });
-			} finally {
-				if (old === undefined) delete process.env.ALCHEMY_HOME;
-				else process.env.ALCHEMY_HOME = old;
-				rmSync(dir, { recursive: true, force: true });
-			}
-		},
-	);
+	describe("at every point where the clock is read", () => {
+		const readClock = process.hrtime.bigint;
+		let readings = 0;
+		let expiresAtReading = Number.POSITIVE_INFINITY;
+		let create = createAlchemyIacProvider;
+		let directory = "";
+		beforeAll(async () => {
+			directory = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
+			vi.resetModules();
+			process.hrtime.bigint = () => {
+				readings++;
+				return readings >= expiresAtReading
+					? readClock() + 1_000_000_000_000_000n
+					: readClock();
+			};
+			({ createAlchemyIacProvider: create } = await import("../src/index.js"));
+			process.hrtime.bigint = readClock;
+		});
+		afterAll(() => {
+			process.hrtime.bigint = readClock;
+			rmSync(directory, { recursive: true, force: true });
+		});
+		beforeEach(() => vi.stubEnv("ALCHEMY_HOME", join(directory, "home")));
+		afterEach(() => vi.unstubAllEnvs());
 
-	it("does not publish a pricing plan after its synchronous verifier overruns", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-iac-deadline-"));
-		const old = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(dir, "home");
-		try {
-			const f = fixture(dir, 1_200);
-			await f.provider.preview(program);
-			f.synchronousBlock("ownership-plan-2");
-			await expect(f.provider.preview(program)).rejects.toMatchObject({
-				code: "PREVIEW_DEADLINE_EXCEEDED",
-				executionOutcome: "not-started",
-			});
-			f.synchronousBlock("none");
-			await expect(
-				f.provider.applyWithAdmission(program, "request"),
-			).rejects.toMatchObject({ code: "PREVIEW_REQUIRED" });
-		} finally {
-			if (old === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = old;
-			rmSync(dir, { recursive: true, force: true });
+		async function sweep(
+			operation: "preview" | "refresh" | "applyWithAdmission",
+			afterTimeout: (
+				f: ReturnType<typeof fixture>,
+				deployment: typeof program,
+				failure: InstanceType<typeof Error>,
+			) => Promise<void>,
+		) {
+			const codes = new Set<string>();
+			for (let reading = 2; ; reading++) {
+				const deploymentId = `${operation}-${reading}`;
+				const deployment = { ...program, deploymentId };
+				const f = fixture(join(directory, deploymentId), 60_000, create);
+				if (operation === "applyWithAdmission")
+					await f.provider.preview(deployment);
+				readings = 0;
+				expiresAtReading = reading;
+				const failure = await f.provider[operation](deployment, "request").then(
+					() => undefined,
+					(error: InstanceType<typeof Error>) => error,
+				);
+				const reached = readings >= reading;
+				expiresAtReading = Number.POSITIVE_INFINITY;
+				if (!reached) return [...codes];
+				if (failure === undefined) continue;
+				codes.add(Object(failure).code);
+				await afterTimeout(f, deployment, failure);
+			}
 		}
+
+		it.each([
+			["preview", "PREVIEW_DEADLINE_EXCEEDED"],
+			["refresh", "REFRESH_DEADLINE_EXCEEDED"],
+		] as const)(
+			"a timed-out %s leaves nothing to apply",
+			async (operation, code) => {
+				const codes = await sweep(operation, async (f, deployment, failure) => {
+					expect(failure).toMatchObject({ executionOutcome: "not-started" });
+					await expect(
+						f.provider.applyWithAdmission(deployment, "request"),
+					).rejects.toMatchObject({ code: "PREVIEW_REQUIRED" });
+					expect(f.observed()).toMatchObject({ admissions: 0, effects: 0 });
+				});
+				expect(codes).toEqual([code]);
+			},
+		);
+
+		it("a timed-out apply reports its phase, keeps its hold and never runs twice", async () => {
+			const codes = await sweep(
+				"applyWithAdmission",
+				async (f, deployment, failure) => {
+					const { effects, admissions } = f.observed();
+					expect(failure).toMatchObject({ requiresReconciliation: true });
+					if (effects > 0)
+						expect(failure).not.toMatchObject({
+							executionOutcome: "not-started",
+						});
+					if (admissions > 0)
+						await vi.waitFor(() =>
+							expect(f.observed().uncertain).toContain("iac:request"),
+						);
+					await expect(
+						f.provider.applyWithAdmission(deployment, "request"),
+					).rejects.toMatchObject({ requiresReconciliation: true });
+					expect(f.observed()).toMatchObject({ effects, admissions });
+				},
+			);
+			expect(codes).toEqual([
+				"EXECUTION_DEADLINE_BEFORE_ROUTE",
+				"ROUTE_DEADLINE_UNKNOWN",
+				"ADMISSION_DEADLINE_UNKNOWN",
+				"EXECUTION_DEADLINE_AFTER_ADMISSION",
+				"PROVIDER_DEADLINE_UNKNOWN",
+				"ROUTE_COMPLETION_DEADLINE_UNKNOWN",
+			]);
+		});
 	});
 
 	it("uses the captured monotonic clock even if the process clock property changes", async () => {

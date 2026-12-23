@@ -794,6 +794,57 @@ describe("production native provider catalog", () => {
 		).toThrow("claimable resolver scope");
 	});
 
+	it("accepts financial and lifecycle evidence only for its own provider and account", async () => {
+		const fx = fixture();
+		const evidence = { providerId: "cloudflare", providerAccountId: account };
+		let observed = evidence;
+		const asked: string[] = [];
+		const binding = createProductionHostingProviderCatalog([
+			{
+				providerId: "cloudflare",
+				lease: await fx.lease(
+					"cloudflare",
+					`cloudflare://accounts/${cfAccount}`,
+					"token",
+				),
+				options: { accountId: cfAccount },
+				observeOperatingLiability: async ({ node }) => {
+					asked.push(node.provider);
+					return { liability: observed } as never;
+				},
+				observeLifecycle: async ({ node }) => {
+					asked.push(node.provider);
+					return observed as never;
+				},
+			},
+		]).get("cloudflare");
+		const readLifecycle = binding?.observeLifecycle;
+		if (!binding || !readLifecycle) throw new Error("fixture missing binding");
+		const node = { provider: "@hobo/cloud-cloudflare" };
+		const liability = (provider = node.provider) =>
+			binding.observeOperatingLiability({ node: { provider } } as never);
+		const lifecycle = (context = evidence, provider = node.provider) =>
+			readLifecycle({ node: { provider }, context } as never);
+		expect((await liability()).liability.providerId).toBe(node.provider);
+		expect(await lifecycle()).toEqual(evidence);
+		expect(asked).toEqual(["cloudflare", "cloudflare"]);
+		await expect(liability("cloudflare-lookalike")).rejects.toThrow(
+			"explicit catalog alias mapping",
+		);
+		for (const foreign of [
+			{ ...evidence, providerId: "aws" },
+			{ ...evidence, providerAccountId: "other" },
+		]) {
+			observed = evidence;
+			await expect(lifecycle(foreign)).rejects.toThrow(
+				"outside the native catalog scope",
+			);
+			observed = foreign;
+			await expect(liability()).rejects.toThrow("another provider or account");
+			await expect(lifecycle()).rejects.toThrow("another provider or account");
+		}
+	});
+
 	it("refuses changed tenant or a guessed provider alias before new scope proofs", async () => {
 		const fx = fixture();
 		const lease = await fx.lease(

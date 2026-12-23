@@ -21,6 +21,7 @@ import {
 } from "../lib/staged-merge-files.mts";
 import { runScheduled } from "./check-schedule.mts";
 import { type Check, selectRelevantChecks } from "./relevant-check-policy.ts";
+import { selectWholeRepoChecks } from "./whole-repo-checks.mts";
 
 const args = new Set(process.argv.slice(2));
 const baseArg = process.argv.find((arg) => arg.startsWith("--base="));
@@ -30,6 +31,7 @@ const base = requestedBase ?? "HEAD~1";
 const staged = args.has("--staged");
 const all = args.has("--all");
 const explain = args.has("--explain");
+const wholeRepoOnly = args.has("--whole-repo");
 const includeBuild = args.has("--build");
 const finalValidation = args.has("--final");
 const externalWorkspaceTests = args.has("--external-workspace-tests");
@@ -298,26 +300,33 @@ if (files.length === 0) {
 	process.exit(0);
 }
 
-const { checks, scopes } = selectRelevantChecks({
-	files,
-	base,
-	workspaceTestFiles: workspaceTestFiles(records),
-	staged,
-	all,
-	includeBuild,
-	includeBroadSweeps: all || finalValidation,
-	workspaceTestsCoveredExternally: externalWorkspaceTests,
-	promotion: args.has("--promotion"),
-	pluginCheckCoveredExternally: mainCiPluginAttestationCovered,
-	pluginBuildCompleted:
-		args.has("--promotion") &&
-		externalWorkspaceTests &&
-		args.has("--external-plugin-check") &&
-		fs.existsSync("apps/cli/dist/bin/hobo-mcp.js") &&
-		fs.existsSync("apps/agent-plugin/bin/hobo-mcp.mjs"),
-	formatCoveredExternally: externalFormatCheck,
-	rootPackageJsonScriptsOnlyChanged: rootPackageJsonScriptsOnlyChanged(),
-});
+const { checks, scopes } = wholeRepoOnly
+	? {
+			checks: selectWholeRepoChecks({ files, base }).filter(
+				({ installWorkspaces }) => installWorkspaces?.length === 0,
+			),
+			scopes: ["whole repository"],
+		}
+	: selectRelevantChecks({
+			files,
+			base,
+			workspaceTestFiles: workspaceTestFiles(records),
+			staged,
+			all,
+			includeBuild,
+			includeBroadSweeps: all || finalValidation,
+			workspaceTestsCoveredExternally: externalWorkspaceTests,
+			promotion: args.has("--promotion"),
+			pluginCheckCoveredExternally: mainCiPluginAttestationCovered,
+			pluginBuildCompleted:
+				args.has("--promotion") &&
+				externalWorkspaceTests &&
+				args.has("--external-plugin-check") &&
+				fs.existsSync("apps/cli/dist/bin/hobo-mcp.js") &&
+				fs.existsSync("apps/agent-plugin/bin/hobo-mcp.mjs"),
+			formatCoveredExternally: externalFormatCheck,
+			rootPackageJsonScriptsOnlyChanged: rootPackageJsonScriptsOnlyChanged(),
+		});
 
 console.log(`Changed files: ${files.length}`);
 console.log(`Detected scope: ${scopes.join(", ") || "standard"}`);
