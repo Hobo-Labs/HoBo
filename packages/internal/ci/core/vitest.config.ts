@@ -6,6 +6,7 @@ export default defineConfig({
 			repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
 		],
 		environment: "node",
+		isolate: false,
 		globalSetup: ["test/support/postgres-global-setup.ts"],
 		include: ["test/**/*.test.ts", "contracts/**/*.test.ts"],
 	},
