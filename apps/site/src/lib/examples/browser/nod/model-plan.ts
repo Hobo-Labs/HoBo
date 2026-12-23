@@ -33,18 +33,17 @@ export const hasFree = (tag: string): tag is FreeTag =>
 export const inferenceName = (target: InferenceTarget) =>
 	target === "browser" ? "This browser" : providerNames[target];
 
-const preferred = {
-	id: "quality",
-	title: "Prefer my selection",
-	detail:
-		"Start with the provider you picked. Switch to free models if it can’t answer.",
+const everyTarget = {
+	id: "all",
+	title: "Use every target",
+	detail: "Share chats across every target that’s ready. Skip any that’s busy.",
 } as const;
 export const inferenceRules = [
-	preferred,
+	everyTarget,
 	{
 		id: "free",
 		title: "Free models only",
-		detail: "Skip every model that charges your account.",
+		detail: "Share chats across every target that’s free.",
 	},
 	{
 		id: "private",
@@ -54,12 +53,11 @@ export const inferenceRules = [
 ] as const;
 export type InferenceRule = (typeof inferenceRules)[number]["id"];
 export const inferenceRule = (id: string | null | undefined): InferenceRule =>
-	(inferenceRules.find((rule) => rule.id === id) ?? preferred).id;
+	(inferenceRules.find((rule) => rule.id === id) ?? everyTarget).id;
 
 export type InferenceState = {
 	rule: InferenceRule;
 	off: ReadonlySet<InferenceTarget>;
-	primary?: ProviderTag;
 	connections: ReadonlyMap<ProviderTag, ModelConnection>;
 };
 
@@ -74,30 +72,15 @@ export function hold(target: InferenceTarget, state: InferenceState) {
 }
 
 export function planInference(state: InferenceState): InferenceRoute[] {
-	const chosen = (target: InferenceTarget) => {
-		if (target === "browser") return undefined;
+	const ready = inferenceTargets.filter((target) => !hold(target, state));
+	const remote = ready.flatMap((target): InferenceRoute[] => {
+		if (target === "browser") return [];
 		const connection = state.connections.get(target);
-		return connection?.free || state.rule !== "free" ? connection : undefined;
-	};
-	const rank = (target: InferenceTarget) =>
-		target === state.primary
-			? 0
-			: target === "browser"
-				? 3
-				: chosen(target)
-					? 1
-					: 2;
-	return inferenceTargets
-		.filter((target) => !hold(target, state))
-		.sort((a, b) => rank(a) - rank(b))
-		.flatMap((target): InferenceRoute[] => {
-			if (target === "browser") return [{ tag: target }];
-			const connection = chosen(target);
-			if (connection) return [connection];
-			return hasFree(target)
-				? [{ tag: target, model: freeModels[target] }]
-				: [];
-		});
+		if (connection && (connection.free || state.rule !== "free"))
+			return [connection];
+		return hasFree(target) ? [{ tag: target, model: freeModels[target] }] : [];
+	});
+	return ready.includes("browser") ? [...remote, { tag: "browser" }] : remote;
 }
 
 export function saveInference(
@@ -108,7 +91,7 @@ export function saveInference(
 	params.delete("ai-off");
 	if (!state) return;
 	const { rule, off } = state;
-	if (rule !== preferred.id) params.set("ai", rule);
+	if (rule !== everyTarget.id) params.set("ai", rule);
 	if (off.size) params.set("ai-off", [...off].join(","));
 }
 

@@ -1,7 +1,7 @@
 import type { JsonObject, JsonValue } from "@hobo/core/json";
 import { describe, expect, it, vi } from "vitest";
 import { defaultRoutes, planInference, savedRoutes } from "./model-plan.js";
-import { modelId } from "./model-route.js";
+import { type Generate, modelId } from "./model-route.js";
 import { modelRouter } from "./model-router.js";
 import type { InferenceRoute, ModelConnection, ModelReport } from "./models.js";
 
@@ -15,14 +15,15 @@ const at = (path: string, init?: RequestInit) =>
 
 function setup(
 	routes: InferenceRoute[],
-	reply?: (url: string) => Response | Promise<Response>,
+	reply?: (url: string, body: string) => Response | Promise<Response>,
+	generate: Generate = async (_turns, _max, onText) => onText("Here."),
 ) {
 	const sent: { url: string; headers: Headers; body: string }[] = [];
 	const harness: string[] = [];
 	const reports: ModelReport[] = [];
 	const route = modelRouter({
 		routes: () => routes,
-		generate: async (_turns, _max, onText) => onText("Here."),
+		generate,
 		report: (report) => reports.push(report),
 		harness: async (id, body) => {
 			harness.push(`${id} ${JSON.parse(body).model}`);
@@ -30,17 +31,20 @@ function setup(
 		},
 		fetcher: async (input, init) => {
 			const request = new Request(input, init);
-			sent.push({
-				url: request.url,
-				headers: request.headers,
-				body: await request.text(),
-			});
-			return reply?.(request.url) ?? Response.json({ ok: true });
+			const body = await request.text();
+			sent.push({ url: request.url, headers: request.headers, body });
+			return reply?.(request.url, body) ?? Response.json({ ok: true });
 		},
 	});
 	return { route, sent, harness, reports };
 }
 
+const tools = [
+	{
+		type: "function",
+		function: { name: "read", parameters: { type: "object", properties: {} } },
+	},
+];
 const chat = (extra = {}) =>
 	at("/v1/chat/completions", {
 		method: "POST",
@@ -48,6 +52,7 @@ const chat = (extra = {}) =>
 			model: modelId,
 			stream: true,
 			messages: [{ role: "user", content: "Hello" }],
+			tools,
 			...extra,
 		}),
 	});
@@ -83,7 +88,9 @@ describe("HoBo AI", () => {
 			"https://api.kilo.ai/api/gateway/chat/completions",
 		]);
 		expect(sent[0]?.headers.get("authorization")).toBeNull();
-		expect(reports).toEqual([{ answered: "kilo", failed: [] }]);
+		expect(reports).toEqual([
+			{ answered: "kilo", answers: { kilo: 1 }, busy: [] },
+		]);
 	});
 
 	it("moves on when a provider refuses, and ends in this browser", async () => {
@@ -100,7 +107,11 @@ describe("HoBo AI", () => {
 			"nvidia/nemotron-3-ultra-550b-a55b:free",
 		]);
 		expect(reports).toEqual([
-			{ answered: "browser", failed: ["kilo", "openrouter"] },
+			{
+				answered: "browser",
+				answers: { browser: 1 },
+				busy: ["kilo", "openrouter"],
+			},
 		]);
 	});
 
@@ -148,7 +159,11 @@ describe("HoBo AI", () => {
 		const { route, reports } = setup(defaultRoutes, () => stream({}, "stop"));
 		expect(await (await route(chat())).text()).toContain("Here.");
 		expect(reports).toEqual([
-			{ answered: "browser", failed: ["kilo", "openrouter"] },
+			{
+				answered: "browser",
+				answers: { browser: 1 },
+				busy: ["kilo", "openrouter"],
+			},
 		]);
 	});
 
@@ -238,16 +253,165 @@ describe("HoBo AI", () => {
 
 	it("hands turns that offer tools to the harness and answers small requests directly", async () => {
 		const { route, harness, sent } = setup([{ ...anthropic, harness: "pi" }]);
-		await route(chat());
+		await route(chat({ tools: [] }));
 		expect(harness).toEqual([]);
 		expect(sent).toHaveLength(1);
-		const parameters = { type: "object", properties: {} };
-		const tools = [
-			{ type: "function", function: { name: "read", parameters } },
-		];
-		await route(chat({ tools }));
+		await route(chat());
 		expect(harness).toEqual(["pi pi/anthropic/claude-haiku-5-5"]);
 		expect(sent).toHaveLength(1);
+	});
+});
+
+describe("HoBo AI's rotation", () => {
+	const keyed: ModelConnection = {
+		tag: "openai",
+		model: "mine",
+		key: "local",
+		endpoint: "http://localhost:1234/v1/chat/completions",
+	};
+	const say = (content: string) => ({
+		messages: [{ role: "user", content }],
+	});
+	const answeredBy = (reports: ModelReport[]) =>
+		reports.map(({ answered }) => answered);
+
+	it("shares chats across every ready target, keyed or not", async () => {
+		const routes = planInference({
+			rule: "all",
+			off: new Set(),
+			connections: new Map([[keyed.tag, keyed]]),
+		});
+		const { route, reports } = setup(routes, () => stream({ content: "Hi" }));
+		for (let i = 0; i < 8; i++) await route(chat(say(`Chat ${i}`)));
+		expect(answeredBy(reports)).toEqual([
+			"kilo",
+			"openrouter",
+			"openai",
+			"browser",
+			"kilo",
+			"openrouter",
+			"openai",
+			"browser",
+		]);
+		expect(reports.at(-1)?.answers).toEqual({
+			kilo: 2,
+			openrouter: 2,
+			openai: 2,
+			browser: 2,
+		});
+	});
+
+	it("adds a target to the rotation while Nod runs", async () => {
+		const routes = [...defaultRoutes];
+		const { route, reports } = setup(routes, () => stream({ content: "Hi" }));
+		for (let i = 0; i < 4; i++) await route(chat(say(`Chat ${i}`)));
+		routes.push(keyed);
+		for (let i = 4; i < 8; i++) await route(chat(say(`Chat ${i}`)));
+		expect(answeredBy(reports).slice(4)).toEqual([
+			"openai",
+			"openrouter",
+			"browser",
+			"kilo",
+		]);
+	});
+
+	it("keeps the steps of one turn on the model that started it", async () => {
+		const { route, reports } = setup(defaultRoutes, () =>
+			stream({ content: "Hi" }),
+		);
+		const step = [
+			...say("Look it up").messages,
+			{
+				role: "assistant",
+				tool_calls: [
+					{
+						id: "call-1",
+						type: "function",
+						function: { name: "read", arguments: "{}" },
+					},
+				],
+			},
+			{ role: "tool", tool_call_id: "call-1", content: "42" },
+		];
+		await route(chat(say("Look it up")));
+		await route(chat({ messages: step }));
+		await route(chat(say("Next")));
+		expect(answeredBy(reports)).toEqual(["kilo", "kilo", "openrouter"]);
+		expect(reports.at(-1)?.answers).toEqual({ kilo: 1, openrouter: 1 });
+	});
+
+	it("rests a busy target for as long as it asks, then brings it back", async () => {
+		vi.useFakeTimers();
+		try {
+			let busy = true;
+			const { route, reports } = setup(defaultRoutes, (_url, body) =>
+				busy && JSON.parse(body).model === "kilo-auto/free"
+					? Response.json(
+							{ error: { message: "slow down" } },
+							{ status: 429, headers: { "retry-after": "120" } },
+						)
+					: stream({ content: "Hi" }),
+			);
+			for (let i = 0; i < 4; i++) await route(chat(say(`Chat ${i}`)));
+			expect(answeredBy(reports)).toEqual([
+				"openrouter",
+				"browser",
+				"openrouter",
+				"browser",
+			]);
+			expect(reports.map((report) => report.busy)).toEqual(
+				Array(4).fill(["kilo"]),
+			);
+			busy = false;
+			vi.advanceTimersByTime(121_000);
+			await route(chat(say("Later")));
+			expect(reports.at(-1)).toMatchObject({ answered: "kilo", busy: [] });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("does not rest a target that rejects one request as invalid", async () => {
+		const { route, reports } = setup(defaultRoutes, (_url, body) =>
+			body.includes("Too long")
+				? Response.json({ error: { message: "too long" } }, { status: 400 })
+				: stream({ content: "Hi" }),
+		);
+		await route(chat(say("Too long")));
+		await route(chat(say("Short")));
+		expect(answeredBy(reports)).toEqual(["browser", "kilo"]);
+	});
+
+	it("moves on when this browser's model fails before it answers", async () => {
+		const { route, reports } = setup(
+			[{ tag: "browser" }, ...defaultRoutes.slice(0, 1)],
+			() => stream({ content: "Tokyo" }),
+			async () => {
+				throw new Error("The in-tab model could not load.");
+			},
+		);
+		expect(await (await route(chat())).text()).toContain("Tokyo");
+		expect(reports).toEqual([
+			{ answered: "kilo", answers: { kilo: 1 }, busy: ["browser"] },
+		]);
+	});
+
+	it("rotates background requests apart from chats and saves this browser for last", async () => {
+		const { route, sent, reports } = setup(defaultRoutes, () =>
+			stream({ content: "Hi" }),
+		);
+		for (let i = 0; i < 3; i++) {
+			await route(chat(say(`Chat ${i}`)));
+			await route(chat({ ...say(`Note ${i}`), tools: undefined }));
+		}
+		expect(answeredBy(reports)).toEqual(["kilo", "openrouter", "browser"]);
+		expect(sent.map(({ body }) => JSON.parse(body).model)).toEqual([
+			"kilo-auto/free",
+			"kilo-auto/free",
+			"nvidia/nemotron-3-ultra-550b-a55b:free",
+			"nvidia/nemotron-3-ultra-550b-a55b:free",
+			"kilo-auto/free",
+		]);
 	});
 });
 
@@ -386,7 +550,11 @@ describe("harness requests to a provider", () => {
 		const reply = await route(chat({ stream: false }));
 		expect(await reply.text()).toContain("Here.");
 		expect(reports).toEqual([
-			{ answered: "browser", failed: ["kilo", "openrouter"] },
+			{
+				answered: "browser",
+				answers: { browser: 1 },
+				busy: ["kilo", "openrouter"],
+			},
 		]);
 	});
 

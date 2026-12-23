@@ -41,7 +41,7 @@ Follow the repository rules in `AGENTS.md`: self-documenting code with zero expl
 
 ## 3. Alchemy Domain BDD (`@alchemy.run/domain/Story`)
 
-Model stateful HoBo control planes (`CiFleet`, `CdRelease`, `StationRouting`, `DispatchRouting`, `BackendRouting`, `BrokerControl`, and new bounded contexts) as pure `@alchemy.run/domain` models under `packages/<pkg>/src/domain/` and specify behavior with BDD stories before and alongside implementation.
+Model stateful HoBo control planes (`CiFleet`, `StationRouting`, `DispatchRouting`, `BackendRouting`, `BrokerControl`, and new bounded contexts) as pure `@alchemy.run/domain` models under `packages/<pkg>/src/domain/` and specify behavior with BDD stories before and alongside implementation.
 
 ### Building blocks
 
