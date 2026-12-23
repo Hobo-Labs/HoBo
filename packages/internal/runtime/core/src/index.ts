@@ -144,6 +144,8 @@ export {
 } from "./errors.js";
 export type { JsonBag, JsonObject, JsonValue } from "./json.js";
 export {
+	type HostedActorPlacementMode,
+	type PlacedActorHost,
 	type PlacementResolved,
 	type ResolveActorPlacementInput,
 	resolveActorPlacement,
