@@ -16,7 +16,11 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
-import { LocalContainerStartError } from "./local-container-engine.js";
+import {
+	LocalContainerQuarantineError,
+	LocalContainerStartError,
+} from "./local-container-engine.js";
+import type { ContainerDrift } from "./local-container-isolation.js";
 import { readLocalControlToken } from "./local-control-token.js";
 import {
 	clearLocalDeployment,
@@ -51,13 +55,16 @@ function tell(message: JsonObject) {
 function stop(reason: string): Promise<void> {
 	if (closing) return closing;
 	closing = (async () => {
-		if (expiry) clearTimeout(expiry);
 		if (awaitingCommit) clearTimeout(awaitingCommit);
 		startup.abort();
 		await containerStart?.catch(() => undefined);
 		await closeServe?.();
+		if (expiry) clearTimeout(expiry);
 		if (receipt) await clearLocalDeployment(receipt, reason);
-	})();
+	})().catch((error) => {
+		closing = undefined;
+		throw error;
+	});
 	return closing;
 }
 
@@ -96,12 +103,21 @@ function approvedLocalContainers(
 	};
 }
 
-async function checkServing(check?: () => Promise<boolean>): Promise<boolean> {
-	if (!check) return true;
+async function checkServing(check?: () => Promise<boolean>): Promise<{
+	healthy: boolean;
+	quarantine?: ContainerDrift | undefined;
+}> {
+	if (!check) return { healthy: true };
 	try {
-		return await check();
-	} catch {
-		return false;
+		return { healthy: await check() };
+	} catch (error) {
+		return {
+			healthy: false,
+			quarantine:
+				error instanceof LocalContainerQuarantineError
+					? error.drift
+					: undefined,
+		};
 	}
 }
 
@@ -184,7 +200,10 @@ process.on("message", (message) => {
 		startup.signal.throwIfAborted();
 		reportPhase("Checking");
 		const check = site ? () => site.check(served.primaryUrl) : served.check;
-		if (site && (served.probe.status !== 200 || !(await checkServing(check))))
+		if (
+			site &&
+			(served.probe.status !== 200 || !(await checkServing(check)).healthy)
+		)
 			throw new Error("Static site did not serve the approved index.html.");
 		if (localContainers && !served.check)
 			throw new Error("Local container readiness check is missing");
@@ -215,9 +234,11 @@ process.on("message", (message) => {
 						response.writeHead(409).end();
 						return;
 					}
-					void checkServing(check).then((healthy) => {
+					void checkServing(check).then(({ healthy, quarantine }) => {
 						if (!healthy || closing) {
-							response.writeHead(503).end();
+							response
+								.writeHead(503, { "content-type": "application/json" })
+								.end(JSON.stringify({ quarantine }));
 							return;
 						}
 						response
@@ -237,8 +258,14 @@ process.on("message", (message) => {
 							.end(JSON.stringify(identity));
 						control?.close(() => process.exit(0));
 					},
-					() => {
-						response.writeHead(500).end();
+					(error) => {
+						const quarantine =
+							error instanceof LocalContainerQuarantineError
+								? error.drift
+								: undefined;
+						response
+							.writeHead(500, { "content-type": "application/json" })
+							.end(JSON.stringify({ quarantine }));
 					},
 				);
 			}),

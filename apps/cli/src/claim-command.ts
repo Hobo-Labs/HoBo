@@ -316,6 +316,16 @@ export function createClaimCommand(
 				};
 			}
 
+			if (row.claimed)
+				return {
+					ok: false,
+					status: "denied",
+					code: "HOBO_CLAIM_DENIED",
+					message: "hobo claim: another account already owns this deployment.",
+					remediation: ["Ask the current owner to manage the deployment."],
+					data: { command: "claim" },
+				};
+
 			// Continue the fenced deployment stream with the current owner
 			// epoch rather than bypassing the fence (same rule as drift).
 			const fenceToken = currentFenceToken(runtime.store, stream);

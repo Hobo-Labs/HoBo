@@ -98,6 +98,28 @@ describe("createClaimCommand", () => {
 		});
 	});
 
+	it("refuses a second account without disclosing the deployment", async () => {
+		await withProject(async (cwd) => {
+			const runtime = createDefaultYardRuntime();
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const cli = createComposedHoboCli({ yardRuntime: runtime });
+			await cli.run(["up", "--json"], { cwd });
+			await cli.run(["claim", "acme", "--json"], { cwd });
+
+			const { stdout } = await cli.run(["claim", "intruder", "--json"], {
+				cwd,
+			});
+			const denied = envelope(stdout);
+			expect(denied).toMatchObject({ ok: false, code: "HOBO_CLAIM_DENIED" });
+			expect(denied.data).toEqual({ command: "claim" });
+			expect(stdout).not.toMatch(/acme|sessions|deployed/u);
+			const owner = envelope(
+				(await cli.run(["claim", "acme", "--json"], { cwd })).stdout,
+			);
+			expect(owner.status).toBe("already_claimed");
+		});
+	});
+
 	it("requires an account argument", async () => {
 		await withProject(async (cwd) => {
 			const runtime = createDefaultYardRuntime();

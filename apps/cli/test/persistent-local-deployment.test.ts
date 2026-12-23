@@ -208,10 +208,21 @@ return new Response("application unavailable", {status: 503});
 					}),
 				).rejects.toThrow(`different placement bindings (${binding})`);
 			}
-			expect(
-				(await fetch(`${receipt.controlUrl}/shutdown`, { method: "POST" }))
-					.status,
-			).toBe(401);
+			for (const [method, path] of [
+				["GET", ""],
+				["POST", "/shutdown"],
+			] as const)
+				for (const headers of [
+					undefined,
+					{ authorization: `Bearer ${"0".repeat(privateToken.length)}` },
+				]) {
+					const denied = await fetch(`${receipt.controlUrl}${path}`, {
+						method,
+						...(headers && { headers }),
+					});
+					expect(denied.status).toBe(401);
+					expect(await denied.text()).toBe("");
+				}
 			expect((await fetch(url)).status).toBe(200);
 
 			const source = join(project, "src/bindle.mjs");

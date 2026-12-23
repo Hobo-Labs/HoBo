@@ -1,6 +1,17 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { z } from "zod";
+import {
+	type ContainerDrift,
+	containerDrift,
+	containerIsolation,
+	isolationFormat,
+	networkFormat,
+	projectNetwork,
+	projectVolume,
+	recreateCommands,
+	volumeFormat,
+} from "./local-container-isolation.js";
 import { type LocalContainerPlan, socketPath } from "./local-container-plan.js";
 import type { LocalWorkerPhase } from "./local-start-phase.js";
 
@@ -12,6 +23,26 @@ export class LocalContainerStartError extends Error {
 	) {
 		super(`${reason}. ${next}.`, options);
 	}
+}
+
+function commandList(commands: readonly string[]) {
+	return commands.map((command) => `\`${command}\``).join(", then ");
+}
+
+export class LocalContainerQuarantineError extends LocalContainerStartError {
+	constructor(readonly drift: ContainerDrift) {
+		super(
+			drift.reason,
+			`The deployment is quarantined and HoBo changed nothing. Stored data was kept. Run ${commandList(drift.commands)} to recreate the approved containers`,
+		);
+	}
+}
+
+export function interruptedByDrift({ reason, commands }: ContainerDrift) {
+	return new LocalContainerStartError(
+		reason,
+		`HoBo stopped this start. Stored data was kept. Run ${commandList(commands)} to retry`,
+	);
 }
 
 export function dockerCommand(
@@ -101,10 +132,10 @@ const container = z.strictObject({
 			})
 			.nullish(),
 	}),
+	isolation: containerIsolation,
 });
 type Member = z.infer<typeof container>;
-const inspectFormat =
-	'{"id":{{json .Id}},"image":{{json .Image}},"name":{{json (index .Config.Labels "com.docker.compose.service")}},"approval":{{json (index .Config.Labels "io.hobo.approval")}},"state":{{json .State}}}';
+const inspectFormat = `{"id":{{json .Id}},"image":{{json .Image}},"name":{{json (index .Config.Labels "com.docker.compose.service")}},"approval":{{json (index .Config.Labels "io.hobo.approval")}},"state":{{json .State}},${isolationFormat}}`;
 
 function isHealthy(member: Member | undefined) {
 	return (
@@ -159,25 +190,76 @@ async function inspectProject(projectName: string, run = dockerCommand) {
 	return output.split("\n").map((row) => container.parse(JSON.parse(row)));
 }
 
+async function inspectNetworks(projectName: string, run = dockerCommand) {
+	const ids = await run([
+		"network",
+		"ls",
+		"--quiet",
+		"--no-trunc",
+		...projectFilter(projectName),
+	]);
+	if (!ids) return [];
+	const output = await run([
+		"network",
+		"inspect",
+		"--format",
+		networkFormat,
+		...ids.split("\n"),
+	]);
+	return output.split("\n").map((row) => projectNetwork.parse(JSON.parse(row)));
+}
+
 function isEarlierApproval(member: Member, digest: string) {
 	return (
 		member.approval !== digest && /^sha256:[a-f0-9]{64}$/u.test(member.approval)
 	);
 }
 
+async function inspectVolumes(projectName: string, run = dockerCommand) {
+	const names = await run([
+		"volume",
+		"ls",
+		"--quiet",
+		"--filter",
+		`name=${projectName}_`,
+	]);
+	if (!names) return [];
+	const output = await run([
+		"volume",
+		"inspect",
+		"--format",
+		volumeFormat,
+		...names.split("\n"),
+	]);
+	return output.split("\n").map((row) => projectVolume.parse(JSON.parse(row)));
+}
+
+function refuseMembers(refused: readonly Member[], problem: string) {
+	const [first] = refused;
+	if (!first) return;
+	throw new LocalContainerQuarantineError({
+		reason: `Service ${first.name || "without a name"} ${problem}`,
+		commands: [
+			`docker rm --force ${refused.map(({ id }) => id.slice(0, 12)).join(" ")}`,
+			...recreateCommands,
+		],
+	});
+}
+const unapproved = "runs in a container that does not match its approval";
+
 async function projectContainers(
 	{ projectName, approval, digest }: ContainerProject,
 	run = dockerCommand,
 ) {
 	const list = await inspectProject(projectName, run);
-	if (
-		list.some(
+	refuseMembers(
+		list.filter(
 			(member) =>
 				member.approval !== digest ||
 				member.image !== approval.images[member.name],
-		)
-	)
-		throw new Error("Unexpected local container project membership");
+		),
+		unapproved,
+	);
 	return list;
 }
 
@@ -186,21 +268,21 @@ async function removableContainers(
 	run = dockerCommand,
 ) {
 	const list = await inspectProject(projectName, run);
-	if (
-		list.some(
+	refuseMembers(
+		list.filter(
 			(member) =>
 				!isEarlierApproval(member, digest) &&
 				(member.approval !== digest ||
 					member.image !== approval.images[member.name]),
-		)
-	)
-		throw new Error("Unexpected local container project membership");
+		),
+		unapproved,
+	);
 	return list;
 }
 
-async function members(project: ContainerProject, run = dockerCommand) {
+function membersByName(list: readonly Member[]) {
 	const result = new Map<string, Member>();
-	for (const member of await projectContainers(project, run)) {
+	for (const member of list) {
 		if (result.has(member.name))
 			throw new Error("Unexpected local container project membership");
 		result.set(member.name, member);
@@ -308,27 +390,31 @@ export function localContainerEngine(
 			timeout,
 			signal,
 		);
-	let active: Awaited<ReturnType<typeof members>> | undefined;
+	let active: ReturnType<typeof membersByName> | undefined;
+	function refuseReplaced(current: readonly Member[]) {
+		refuseMembers(
+			current.filter(({ id, name }) => active && active.get(name)?.id !== id),
+			"runs in a replaced container",
+		);
+	}
+	async function refuseDrift(current: readonly Member[]) {
+		refuseReplaced(current);
+		const [networks, volumes] = await Promise.all([
+			inspectNetworks(projectName, transport.run),
+			inspectVolumes(projectName, transport.run),
+		]);
+		const drift = containerDrift(input, current, networks, volumes);
+		if (drift) throw new LocalContainerQuarantineError(drift);
+	}
 	async function probe() {
-		const current = await members(input, transport.run);
-		const external = current.get(endpoint.name);
+		const found = await projectContainers(input, transport.run);
+		await refuseDrift(found);
+		const current = membersByName(found);
 		if (
-			!external ||
 			current.size !== Object.keys(services).length ||
-			Array.from(current.values()).some(
-				(member) =>
-					!isHealthy(member) ||
-					(active && active.get(member.name)?.id !== member.id),
-			)
+			Array.from(current.values()).some((member) => !isHealthy(member))
 		)
 			throw new Error("Local container readiness changed");
-		const address = await transport.run([
-			"port",
-			external.id,
-			`${endpoint.port}/tcp`,
-		]);
-		if (address !== `127.0.0.1:${endpoint.port}`)
-			throw new Error("Local container port binding changed");
 		const response = await transport.fetch(primaryUrl, {
 			redirect: "manual",
 			signal: AbortSignal.timeout(3000),
@@ -347,6 +433,7 @@ export function localContainerEngine(
 				"Stored data was kept. Run `hobo down`, then `hobo up` to retry",
 			);
 		const found = await projectContainers(input, transport.run);
+		await refuseDrift(found);
 		const unusable = found.filter(
 			(member) =>
 				!canResume(member) ||
@@ -385,21 +472,20 @@ export function localContainerEngine(
 		);
 	}
 	async function close() {
-		const current = await projectContainers(input, transport.run);
-		if (
-			active &&
-			current.some((member) => active?.get(member.name)?.id !== member.id)
-		)
-			throw new Error("Local container identity changed before shutdown");
+		refuseReplaced(await projectContainers(input, transport.run));
 		await compose(["down", "--timeout", "3"], 60_000);
 		if ((await projectContainers(input, transport.run)).length)
 			throw new Error("Local container shutdown is incomplete");
 	}
-	async function rollBack() {
-		const failure = await startFailure().catch(() => undefined);
+	async function rollBack(drift: LocalContainerQuarantineError | undefined) {
+		const failure = drift
+			? interruptedByDrift(drift.drift)
+			: await startFailure().catch(() => undefined);
 		try {
 			await close();
 		} catch (cause) {
+			if (cause instanceof LocalContainerQuarantineError)
+				throw interruptedByDrift(cause.drift);
 			if (!failure) throw cause;
 			throw new LocalContainerStartError(
 				failure.reason,
@@ -420,7 +506,10 @@ export function localContainerEngine(
 		check: async () =>
 			probe().then(
 				() => true,
-				() => false,
+				(error) => {
+					if (error instanceof LocalContainerQuarantineError) throw error;
+					return false;
+				},
 			),
 		async start(
 			report: (phase: LocalWorkerPhase) => void = () => undefined,
@@ -454,10 +543,15 @@ export function localContainerEngine(
 				return ready;
 			} catch (error) {
 				if (signal?.aborted) {
+					if (!owned)
+						await refuseDrift(await projectContainers(input, transport.run));
 					await close();
 					throw error;
 				}
-				throw owned ? await rollBack() : error;
+				if (!owned) throw error;
+				throw await rollBack(
+					error instanceof LocalContainerQuarantineError ? error : undefined,
+				);
 			}
 		},
 	};

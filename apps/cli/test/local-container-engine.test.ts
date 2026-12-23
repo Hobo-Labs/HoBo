@@ -84,7 +84,70 @@ const plan: LocalContainerPlan = {
 	},
 };
 
+type PortBinding = { HostIp: string; HostPort: string };
+function approvedIsolation(name: string) {
+	const web = name === "web";
+	const bindings = {
+		"8080/tcp": [{ HostIp: "127.0.0.1", HostPort: "8080" }],
+	};
+	return {
+		host: {
+			Privileged: false,
+			PublishAllPorts: false,
+			ReadonlyRootfs: false,
+			NetworkMode: `${projectName}_${web ? "entry" : "internal"}`,
+			PidMode: "",
+			IpcMode: "private",
+			UTSMode: "",
+			UsernsMode: "",
+			CapAdd: null as string[] | null,
+			CapDrop: null as string[] | null,
+			SecurityOpt: null as string[] | null,
+			Devices: null as { PathOnHost: string }[] | null,
+			PortBindings: (web ? bindings : {}) as Record<string, PortBinding[]>,
+			VolumesFrom: null as string[] | null,
+			Sysctls: null as Record<string, string> | null,
+			MaskedPaths: ["/proc/kcore"],
+			ReadonlyPaths: ["/proc/sys"],
+		},
+		networking: {
+			Ports: (web ? bindings : {}) as Record<string, PortBinding[] | null>,
+			Networks: Object.fromEntries(
+				(web ? ["entry", "internal"] : ["internal"]).map((key) => [
+					`${projectName}_${key}`,
+					{ NetworkID: `id-${key}` },
+				]),
+			),
+		},
+		mounts: [
+			{
+				Type: "volume",
+				Name: "f".repeat(64),
+				Source: "/engine/volumes/image",
+				Destination: "/cache",
+				Driver: "local",
+				RW: true,
+			},
+			...(web
+				? []
+				: [
+						{
+							Type: "volume",
+							Name: `${projectName}_data`,
+							Source: "/engine/volumes/data",
+							Destination: "/var/lib/db",
+							Driver: "local",
+							RW: true,
+						},
+					]),
+		],
+		imageVolumes: { "/cache/": {} },
+		user: "",
+	};
+}
+type Isolation = ReturnType<typeof approvedIsolation>;
 type Member = {
+	drift?: (isolation: Isolation) => void;
 	name: string;
 	id: string;
 	image: string;
@@ -92,14 +155,55 @@ type Member = {
 	state: string;
 	health: string;
 };
-function inspected({ state, health, ...member }: Member) {
+function inspected({ state, health, drift, ...member }: Member) {
+	const isolation = approvedIsolation(member.name);
+	if (state !== "running") isolation.networking.Ports = {};
+	drift?.(isolation);
 	return JSON.stringify({
 		...member,
+		isolation,
 		state: {
 			Status: state,
 			...(health !== "none" && { Health: { Status: health } }),
 		},
 	});
+}
+function approvedNetworks(members: readonly Member[]) {
+	return ["entry", "internal"].map((key) => ({
+		id: `id-${key}`,
+		name: `${projectName}_${key}`,
+		driver: "bridge",
+		internal: key === "internal",
+		peers: Object.fromEntries(
+			members
+				.filter(
+					({ name, state }) =>
+						state === "running" && (key === "internal" || name === "web"),
+				)
+				.map(({ id }) => [id, {}]),
+		) as Record<string, Record<string, never>>,
+	}));
+}
+type Networks = ReturnType<typeof approvedNetworks>;
+function networkCommand(
+	args: readonly string[],
+	members: readonly Member[],
+	drift?: (networks: Networks) => void,
+) {
+	const networks = approvedNetworks(members);
+	drift?.(networks);
+	return networks
+		.map((network) => (args[1] === "ls" ? network.id : JSON.stringify(network)))
+		.join("\n");
+}
+function volumeCommand(
+	args: readonly string[],
+	options: Record<string, string> | null,
+) {
+	const name = `${projectName}_data`;
+	return args[1] === "ls"
+		? name
+		: JSON.stringify({ name, driver: "local", options });
 }
 const password = "17".repeat(32);
 function fixture() {
@@ -111,7 +215,8 @@ function fixture() {
 		running: false,
 		failAfterCreate: false,
 		incompleteShutdown: false,
-		port: "127.0.0.1:8080",
+		networkDrift: undefined as ((networks: Networks) => void) | undefined,
+		volumeOptions: null as Record<string, string> | null,
 		status: 200,
 	};
 	const commands: string[][] = [];
@@ -126,8 +231,10 @@ function fixture() {
 				return current.map((member) => member.id).join("\n");
 			case "inspect":
 				return current.map(inspected).join("\n");
-			case "port":
-				return state.port;
+			case "network":
+				return networkCommand(args, current, state.networkDrift);
+			case "volume":
+				return volumeCommand(args, state.volumeOptions);
 			case "compose":
 				if (!stdin) throw new Error("Missing Compose input");
 				compose.push({ args, stdin });
@@ -153,6 +260,11 @@ function fixture() {
 		{ run, fetch: http },
 	);
 	return { state, commands, compose, http, engine };
+}
+
+type Fixture = ReturnType<typeof fixture>;
+function publishEverywhere({ networking }: Isolation) {
+	networking.Ports["8080/tcp"] = [{ HostIp: "0.0.0.0", HostPort: "8080" }];
 }
 
 describe("local container lifecycle", () => {
@@ -230,8 +342,8 @@ describe("local container lifecycle", () => {
 
 	it.each([
 		["approval", images.db, "Run `hobo down`, then `hobo up`"],
-		["approval", "", "membership"],
-		["image", images.db, "membership"],
+		["approval", "", "`docker rm --force 111111111111`, then `hobo down`"],
+		["image", images.db, "`docker rm --force 111111111111`, then `hobo down`"],
 	] as const)(
 		"does not adopt or stop a conflicting project with a mismatched %s %s",
 		async (reason, value, message) => {
@@ -249,7 +361,11 @@ describe("local container lifecycle", () => {
 		async (reason) => {
 			const { state, engine, compose, http } = fixture();
 			if (reason === "compose") state.failAfterCreate = true;
-			if (reason === "binding") state.port = "0.0.0.0:8080";
+			if (reason === "binding")
+				state.active = state.active.map((member) => ({
+					...member,
+					drift: publishEverywhere,
+				}));
 			if (reason === "health")
 				state.active = state.active.map((member) => ({
 					...member,
@@ -271,7 +387,9 @@ describe("local container lifecycle", () => {
 			...member,
 			approval: images.db,
 		}));
-		await expect(engine.start()).rejects.toThrow("membership");
+		await expect(engine.start()).rejects.toThrow(
+			/^Service web .* HoBo stopped this start\. .*`docker rm --force 111111111111 222222222222`, then `hobo down`/u,
+		);
 		expect(compose).toHaveLength(1);
 		expect(compose[0]?.args).toContain("up");
 	});
@@ -282,9 +400,6 @@ describe("local container lifecycle", () => {
 		state.status = 503;
 		await expect(engine.check()).resolves.toBe(false);
 		state.status = 200;
-		state.port = "127.0.0.1:8888";
-		await expect(engine.check()).resolves.toBe(false);
-		state.port = "127.0.0.1:8080";
 		const db = state.active.pop();
 		if (!db) throw new Error("Missing database");
 		await expect(engine.check()).resolves.toBe(false);
@@ -293,10 +408,18 @@ describe("local container lifecycle", () => {
 		await expect(engine.check()).resolves.toBe(false);
 		db.health = "healthy";
 		await expect(engine.check()).resolves.toBe(true);
+		const [web] = state.active;
+		if (!web) throw new Error("Missing web");
 		db.id = "3".repeat(64);
-		await expect(engine.check()).resolves.toBe(false);
-		await expect(engine.close()).rejects.toThrow("identity changed");
+		web.id = "4".repeat(64);
+		const refusal =
+			/^Service web runs in a replaced container\. .*`docker rm --force 444444444444 333333333333`, then `hobo down`/u;
+		await expect(engine.check()).rejects.toThrow(refusal);
+		await expect(engine.close()).rejects.toThrow(refusal);
 		expect(compose).toHaveLength(1);
+		state.active = [];
+		await engine.close();
+		expect(compose).toHaveLength(2);
 	});
 
 	it("reports incomplete shutdown while owned containers remain", async () => {
@@ -318,6 +441,7 @@ function dockerProject() {
 		volumes,
 		projects,
 		removed,
+		networkDrift: undefined as ((networks: Networks) => void) | undefined,
 		duringUp: (_signal?: AbortSignal): Promise<void> | void => undefined,
 		put(name: "web" | "db", state: string, health: string) {
 			const existing = containers.get(name);
@@ -346,8 +470,10 @@ function dockerProject() {
 				return list.map(({ id }) => id).join("\n");
 			case "inspect":
 				return list.map(inspected).join("\n");
-			case "port":
-				return "127.0.0.1:8080";
+			case "network":
+				return networkCommand(args, list, docker.networkDrift);
+			case "volume":
+				return volumeCommand(args, null);
 			case "rm":
 				for (const { id, name } of list)
 					if (args.includes(id)) {
@@ -543,8 +669,275 @@ describe("interrupted local container starts", () => {
 		if (!foreign) throw new Error("Missing member");
 		foreign.approval = "";
 		await expect(removeLocalContainers(plan, run)).rejects.toThrow(
-			"membership",
+			"`docker rm --force",
 		);
 		expect(docker.containers.size).toBe(1);
+	});
+});
+
+describe("local container drift", () => {
+	const added = { HostIp: "127.0.0.1", HostPort: "9000" };
+	const bind = (Source: string, Destination: string) => ({
+		Type: "bind",
+		Name: "",
+		Source,
+		Destination,
+		Driver: "",
+		RW: false,
+	});
+	const drifts: [string, string, (isolation: Isolation) => void][] = [
+		[
+			"an added network",
+			"different networks",
+			({ networking }) => {
+				networking.Networks.bridge = { NetworkID: "id-bridge" };
+			},
+		],
+		[
+			"a same-named foreign network",
+			"different networks",
+			({ networking }) => {
+				networking.Networks[`${projectName}_internal`] = { NetworkID: "other" };
+			},
+		],
+		[
+			"host networking",
+			"different networks",
+			({ host }) => {
+				host.NetworkMode = "host";
+			},
+		],
+		[
+			"an extra published port",
+			"different ports",
+			({ host, networking }) => {
+				host.PortBindings["9000/tcp"] = [added];
+				networking.Ports["9000/tcp"] = [added];
+			},
+		],
+		["a public listener", "different ports", publishEverywhere],
+		[
+			"every exposed port",
+			"different ports",
+			({ host }) => {
+				host.PublishAllPorts = true;
+			},
+		],
+		[
+			"the Docker socket",
+			"unapproved mount at /var/run/docker.sock",
+			({ mounts }) => {
+				mounts.push(bind("/var/run/docker.sock", "/var/run/docker.sock"));
+			},
+		],
+		[
+			"another project's volume",
+			"unapproved mount at /var/lib/db",
+			({ mounts }) => {
+				for (const mount of mounts)
+					if (mount.Destination === "/var/lib/db") mount.Name = "other_data";
+			},
+		],
+		[
+			"a removed volume",
+			"missing an approved mount",
+			({ mounts }) => {
+				mounts.pop();
+			},
+		],
+		[
+			"an anonymous volume the image never declared",
+			"unapproved mount at /cache",
+			({ imageVolumes }) => {
+				Reflect.deleteProperty(imageVolumes, "/cache/");
+			},
+		],
+		[
+			"privileged mode",
+			"privileged access",
+			({ host }) => {
+				host.Privileged = true;
+			},
+		],
+		[
+			"a host device",
+			"privileged access",
+			({ host }) => {
+				host.Devices = [{ PathOnHost: "/dev/kmsg" }];
+			},
+		],
+		[
+			"an added capability",
+			"different Linux capabilities",
+			({ host }) => {
+				host.CapAdd = ["CAP_SYS_ADMIN"];
+			},
+		],
+		[
+			"disabled confinement",
+			"different container protections",
+			({ host }) => {
+				host.SecurityOpt = ["apparmor=unconfined"];
+			},
+		],
+		[
+			"unmasked system paths",
+			"different container protections",
+			({ host }) => {
+				host.MaskedPaths = [];
+			},
+		],
+		[
+			"another container's mounts",
+			"shares another container's mounts",
+			({ host }) => {
+				host.VolumesFrom = ["other"];
+			},
+		],
+		[
+			"the host process namespace",
+			"shares a namespace",
+			({ host }) => {
+				host.PidMode = "host";
+			},
+		],
+	];
+
+	it.each(drifts)(
+		"quarantines a restart after a container gained %s",
+		async (_label, reason, drift) => {
+			for (const status of ["exited", "running"]) {
+				const { docker, engine } = dockerProject();
+				docker.put("db", status, status === "running" ? "healthy" : "none");
+				docker.put("web", status, status === "running" ? "healthy" : "none");
+				const db = docker.containers.get("db");
+				if (!db) throw new Error("Missing database");
+				db.drift = drift;
+				const before = [...docker.containers.values()];
+				const failed = engine().start();
+				await expect(failed).rejects.toThrow(reason);
+				await expect(failed).rejects.toThrow(
+					"HoBo changed nothing. Stored data was kept. Run `hobo down`, then `hobo up`",
+				);
+				expect([...docker.containers.values()]).toEqual(before);
+				expect(docker.removed).toEqual([]);
+				expect(docker.projects.size).toBe(0);
+			}
+		},
+	);
+
+	it("replaces a created leftover that never reached its networks", async () => {
+		const { docker, engine } = dockerProject();
+		docker.put("db", "created", "none");
+		const db = docker.containers.get("db");
+		if (!db) throw new Error("Missing database");
+		db.drift = ({ networking }) => {
+			networking.Networks = {};
+		};
+		docker.duringUp = () => {
+			docker.containers.clear();
+		};
+		await expect(engine().start()).resolves.toMatchObject({ status: 200 });
+	});
+
+	const leftovers: [string, string, (state: Fixture["state"]) => void][] = [
+		[
+			"a volume that points at a host path",
+			`Run \`hobo down\`, then \`docker volume rm ${projectName}_data\`, then \`hobo up\``,
+			(state) => {
+				state.volumeOptions = { type: "none", o: "bind", device: "/etc" };
+			},
+		],
+		[
+			"an outside peer on a leftover network",
+			`Run \`docker network disconnect --force ${projectName}_internal 777777777777\`, then \`hobo down\``,
+			(state) => {
+				state.networkDrift = ([, internal]) => {
+					if (internal) internal.peers["7".repeat(64)] = {};
+				};
+			},
+		],
+		[
+			"a leftover network with a route off this machine",
+			`Run \`docker network rm ${projectName}_internal\`, then \`hobo up\``,
+			(state) => {
+				state.networkDrift = ([, internal]) => {
+					if (internal) internal.internal = false;
+				};
+			},
+		],
+	];
+	it.each(leftovers)(
+		"starts nothing when there is %s and no container",
+		async (_label, recovery, drift) => {
+			const { state, engine, compose } = fixture();
+			drift(state);
+			await expect(engine.start()).rejects.toThrow(recovery);
+			expect(compose).toEqual([]);
+		},
+	);
+
+	const networkDrifts: [string, string, (networks: Networks) => void][] = [
+		[
+			"an outside peer",
+			"Container 777777777777 is attached to network internal without approval",
+			([, internal]) => {
+				if (internal) internal.peers["7".repeat(64)] = {};
+			},
+		],
+		[
+			"an unapproved member as a peer",
+			"Container 222222222222 is attached to network entry without approval",
+			([entry]) => {
+				if (entry) entry.peers["2".repeat(64)] = {};
+			},
+		],
+		[
+			"a route off this machine",
+			"Network internal has different isolation",
+			([, internal]) => {
+				if (internal) internal.internal = false;
+			},
+		],
+	];
+	it.each(networkDrifts)(
+		"withholds readiness while a network has %s and recovers when it is gone",
+		async (_label, reason, drift) => {
+			const { state, engine, compose, commands } = fixture();
+			await engine.start();
+			state.networkDrift = drift;
+			await expect(engine.check()).rejects.toThrow(reason);
+			expect(compose).toHaveLength(1);
+			expect(commands.some(([command]) => command === "rm")).toBe(false);
+			state.networkDrift = undefined;
+			await expect(engine.check()).resolves.toBe(true);
+		},
+	);
+
+	it("keeps drifted containers when the retry is interrupted and lets hobo down remove them", async () => {
+		const { docker, run, engine } = dockerProject();
+		docker.put("db", "exited", "none");
+		const db = docker.containers.get("db");
+		if (!db) throw new Error("Missing database");
+		db.drift = publishEverywhere;
+		await expect(
+			engine().start(undefined, AbortSignal.abort()),
+		).rejects.toThrow("Service db publishes different ports");
+		expect(docker.containers.size).toBe(1);
+		await expect(removeLocalContainers(plan, run)).resolves.toBe(true);
+		await expect(engine().start()).resolves.toMatchObject({ status: 200 });
+	});
+
+	it("rolls back its own start when an outside container joins and names it", async () => {
+		const { docker, engine } = dockerProject();
+		docker.networkDrift = ([, internal]) => {
+			if (internal && docker.containers.size)
+				internal.peers["7".repeat(64)] = {};
+		};
+		await expect(engine().start()).rejects.toThrow(
+			/^Container 777777777777 .*HoBo stopped this start.*`docker network disconnect .*`hobo up` to retry\.$/u,
+		);
+		expect(docker.containers.size).toBe(0);
+		expect(docker.volumes.size).toBe(1);
 	});
 });
