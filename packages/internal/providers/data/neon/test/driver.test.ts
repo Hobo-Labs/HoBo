@@ -20,6 +20,7 @@ import {
 	type NeonApiState,
 	neonApi,
 	recordedBody,
+	recordedCreateStore,
 	type StubCustody,
 	verifyNeonApisHonouredPact,
 } from "./harness.js";
@@ -42,7 +43,7 @@ function buildDriver(
 	const clock = fixedClock(options.nowMs ?? FIXTURE_NOW_MS);
 	const client = createNeonClient({
 		transport,
-		store: createInMemoryIdempotencyStore(),
+		store: recordedCreateStore("hobo:resource:demo-db:0001"),
 		clock,
 	});
 	const driver = createNeonClaimableDatabaseDriver({
@@ -70,6 +71,49 @@ async function provisionFixture(
 }
 
 describe("provision", () => {
+	it("refuses a new database before it contacts Neon or records an intent", async () => {
+		const api = neonApi();
+		const store = createInMemoryIdempotencyStore();
+		const custody = createStubCustody();
+		const clock = fixedClock(FIXTURE_NOW_MS);
+		const driver = createNeonClaimableDatabaseDriver({
+			client: createNeonClient({ transport: api.transport, store, clock }),
+			custody,
+			clock,
+		});
+		await expect(
+			driver.provision({
+				ref: "hobo-test",
+				idempotencyKey: "hobo:resource:demo-db:0001",
+				resourceRef: "hobo://yard/demo/data/main",
+			}),
+		).rejects.toMatchObject({
+			code: "PRODUCT_RETIRING",
+			retryable: false,
+			message: expect.stringMatching(
+				/^Neon is retiring neon\.new\. Choose neon\.managed-postgres\/v1/u,
+			),
+		});
+		expect(api.requests).toEqual([]);
+		expect(custody.deposits).toEqual([]);
+		expect(await store.get("hobo:resource:demo-db:0001")).toBeUndefined();
+	});
+
+	it("adopts a database that an earlier create recorded", async () => {
+		const api = neonApi();
+		const { driver } = buildDriver({ transport: api.transport });
+		const record = await driver.provision({
+			ref: "hobo-test",
+			idempotencyKey: "hobo:resource:demo-db:0001",
+			resourceRef: "hobo://yard/demo/data/main",
+		});
+		expect(record.adopted).toBe(true);
+		expect(record.databaseId).toBe(FIXTURE_DATABASE_ID);
+		expect(record.claim.claimUrl).toContain("neon.new/claim/");
+		expect(api.posts).toEqual([]);
+		expect(api.gets).toHaveLength(1);
+	});
+
 	it("deposits the connection string and lets only the locator leave", async () => {
 		const { record, custody } = await provisionFixture();
 
@@ -214,7 +258,7 @@ describe("observation and ownership", () => {
 		const clock = fixedClock(FIXTURE_NOW_MS);
 		const client = createNeonClient({
 			transport: neonApi().transport,
-			store: createInMemoryIdempotencyStore(),
+			store: recordedCreateStore("hobo:resource:demo-db:0001"),
 			clock,
 		});
 		const driver = createNeonClaimableDatabaseDriver({
@@ -238,7 +282,7 @@ describe("observation and ownership", () => {
 		const clock = fixedClock(FIXTURE_NOW_MS);
 		const client = createNeonClient({
 			transport: neonApi().transport,
-			store: createInMemoryIdempotencyStore(),
+			store: recordedCreateStore("hobo:resource:demo-db:0001"),
 			clock,
 		});
 		const probe: OwnershipProbePort = {
