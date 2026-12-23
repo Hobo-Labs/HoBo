@@ -61,7 +61,7 @@ export function createPlanCommand(
 			try {
 				costs = await projectCosts(projectDir, bindle, {
 					now: (deps.now ?? Date.now)(),
-					region: flags.region ?? null,
+					...(flags.region ? { region: flags.region } : undefined),
 				});
 			} catch (error) {
 				return {

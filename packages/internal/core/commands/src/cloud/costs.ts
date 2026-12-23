@@ -26,7 +26,7 @@ async function readCostBook(projectDir: string): Promise<string | undefined> {
 export async function projectCosts(
 	projectDir: string,
 	bindle: HoboManifest,
-	{ now, region }: { readonly now: number; readonly region: string | null },
+	{ now, region }: { readonly now: number; readonly region?: string },
 ): Promise<PlacementStatement | undefined> {
 	const text = await readCostBook(projectDir);
 	if (text === undefined) return undefined;

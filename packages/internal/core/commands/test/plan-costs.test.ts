@@ -153,6 +153,14 @@ describe("hobo plan hosting costs", () => {
 		expect(stdout).not.toContain("This is an estimate");
 	});
 
+	it("prices any region when the region flag is empty", async () => {
+		await costBook("5");
+		const { stdout } = await cli().run(["plan", "--region", "", "--json"], {
+			cwd: project,
+		});
+		expect(JSON.parse(stdout).data.costs).toMatchObject({ status: "priced" });
+	});
+
 	it("prices the region that the plan targets", async () => {
 		await costBook("5");
 		const { stdout } = await cli().run(["plan", "--region", "ENAM", "--json"], {
