@@ -18,7 +18,8 @@ if both succeed. Job timeouts bound failures, and lane estimates size buckets.
 Edit the shared AWS, Cloudflare and pricing path lists in
 `scripts/ci/provider-paths.mts`. Run `node scripts/ci/provider-paths.mts --write`
 and commit the changed lane JSON and workflow YAML together. `pnpm actions:lint`
-checks for drift. Keep pricing's push-only composition input, its different lane
+checks for drift. It also refuses a provider lane file in any other layout, so run
+the same command after editing one by hand, its `downloads` list included. Keep pricing's push-only composition input, its different lane
 script patterns and the final model exclusions in their original order.
 
 CI scope and local builds read package directories and dependency fields through
