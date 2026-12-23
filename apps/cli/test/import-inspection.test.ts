@@ -582,6 +582,15 @@ it("separates database images by repository and asks about other stored data", a
 		"mongodb/mongodb-atlas-local:8",
 		"registry.example/rhel9/postgresql-15:latest",
 		"quay.io/sclorg/mysql-80-c9s",
+		"cassandra:5",
+		"clickhouse/clickhouse-server:25.8",
+		"cockroachdb/cockroach:v25.3.0",
+		"couchdb:3",
+		"docker.elastic.co/elasticsearch/elasticsearch:9.1.0",
+		"eqalpha/keydb",
+		"influxdb:2",
+		"neo4j:5",
+		"opensearchproject/opensearch:3",
 	];
 	const volumes = [{ type: "volume", source: "data" }];
 	const { inventory, data } = await inspectCompose({
