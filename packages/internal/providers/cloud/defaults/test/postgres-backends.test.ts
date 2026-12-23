@@ -251,7 +251,10 @@ describe("resolving the relay's request", () => {
 
 	it("resolves self-hosted with PITR on the operator's side of the split", () => {
 		const selfHosted = profile("self-hosted-postgres");
-		const match = matchDataStoreOfferings(selfHosted, RELAY_REQUEST);
+		const match = matchDataStoreOfferings(selfHosted, {
+			...RELAY_REQUEST,
+			negotiation: "prefer",
+		});
 		expect(match).toEqual({
 			kind: "partial",
 			offerings: RELAY_REQUEST.features,

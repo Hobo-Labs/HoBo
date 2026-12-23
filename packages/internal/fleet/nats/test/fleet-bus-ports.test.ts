@@ -73,8 +73,6 @@ function collector<T>() {
 	};
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
-
 describe("the claim ledger", () => {
 	it("hands on stored claims of wanted fleets and drops the rest", async () => {
 		const nats = createMemoryNats();
@@ -110,7 +108,7 @@ describe("the claim ledger", () => {
 			"start",
 			(_claim, fleet, digest) => seen.push(`${fleet}/${digest}`),
 		);
-		await settle();
+		await nats.delivered();
 		await subscription.stop();
 		expect(seen.seen).toEqual([`builders/${DIGEST}`]);
 		expect((await bus.claims.holder(FLEET, DIGEST))?.payload).toEqual(
@@ -124,7 +122,8 @@ describe("the claim ledger", () => {
 
 describe("the order channel", () => {
 	it("observes every order with its addressee, dropping unparsable subjects", async () => {
-		const wire = createMemoryNats().connect();
+		const nats = createMemoryNats();
+		const wire = nats.connect();
 		const bus = authorityOn(wire);
 		await bus.orders.deliver(envelope("hobo-fleet/order/v1", "o1"), MEMBER);
 		await wire.streamPublish(
@@ -141,7 +140,7 @@ describe("the order channel", () => {
 		const subscription = bus.orders.observeAll("start", (_order, to) =>
 			seen.push(to),
 		);
-		await settle();
+		await nats.delivered();
 		await subscription.stop();
 		expect(seen.seen).toEqual([MEMBER]);
 	});
@@ -171,7 +170,8 @@ describe("feeds and channels", () => {
 	});
 
 	it("drops events from an unparsable member and relay frames of another shape", async () => {
-		const wire = createMemoryNats().connect();
+		const nats = createMemoryNats();
+		const wire = nats.connect();
 		const bus = authorityOn(wire);
 		await wire.streamPublish(
 			STREAMS.events,
@@ -191,7 +191,7 @@ describe("feeds and channels", () => {
 		);
 		await wire.publish(`fleet.relay.${MEMBER}.s1.extra`, new Uint8Array());
 		await bus.relay.send(MEMBER, "s2", new Uint8Array([1]));
-		await settle();
+		await nats.delivered();
 		await subscription.stop();
 		await relay.stop();
 		expect(events.seen).toEqual([MEMBER]);
@@ -248,7 +248,8 @@ describe("the audit log", () => {
 	});
 
 	it("pairs each witness co-signature with the authority envelope it signs", async () => {
-		const wire = createMemoryNats().connect();
+		const nats = createMemoryNats();
+		const wire = nats.connect();
 		const bus = authorityOn(wire);
 		const checkpoints: WitnessedEnvelope[] = [];
 		const trusts: WitnessedEnvelope[] = [];
@@ -276,7 +277,7 @@ describe("the audit log", () => {
 		await witness(AUDIT_CHECKPOINT_CONTEXT, "unknown");
 		await witness(TRUST_RECORD_CONTEXT, "t1");
 		await wire.streamPublish(STREAMS.audit, AUDIT_SUBJECTS.witness, garbage);
-		await settle();
+		await nats.delivered();
 		for (const subscription of subscriptions) await subscription.stop();
 		expect(checkpoints).toHaveLength(1);
 		expect(checkpoints[0]?.authority?.context).toBe(AUDIT_CHECKPOINT_CONTEXT);
@@ -306,7 +307,7 @@ describe("the witness side of the audit log", () => {
 		await nats
 			.connect()
 			.streamPublish(STREAMS.audit, AUDIT_SUBJECTS.checkpoint, garbage);
-		await settle();
+		await nats.delivered();
 		await subscription.stop();
 		expect(seen.seen.map((checkpoint) => checkpoint.payload)).toEqual([
 			encoder.encode("cp1"),
@@ -330,7 +331,7 @@ describe("the witness side of the audit log", () => {
 			envelope(AUDIT_CHECKPOINT_CONTEXT, "cp1"),
 		);
 		await authority.audit.proposeTrust(envelope(TRUST_RECORD_CONTEXT, "t1"));
-		await settle();
+		await nats.delivered();
 		expect(proposed.seen.map((record) => record.payload)).toEqual([
 			encoder.encode("t1"),
 		]);
@@ -338,7 +339,7 @@ describe("the witness side of the audit log", () => {
 			envelope(AUDIT_CHECKPOINT_CONTEXT, "cp1"),
 		);
 		await witness.audit.proposeTrust(envelope(TRUST_RECORD_CONTEXT, "t1"));
-		await settle();
+		await nats.delivered();
 		for (const subscription of subscriptions) await subscription.stop();
 		expect(nats.stored(STREAMS.audit).map((m) => m.subject)).toEqual([
 			AUDIT_SUBJECTS.checkpoint,
