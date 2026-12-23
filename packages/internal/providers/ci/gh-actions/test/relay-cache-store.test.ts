@@ -11,7 +11,7 @@ import {
 	SandboxMeasuredUsageSchema,
 	SandboxPricingSchema,
 } from "@hobo/ci-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { leaseIdFromBoxRunnerName } from "../src/job-runner-custody.js";
 import {
 	deriveSandboxProxyToken,
@@ -698,7 +698,9 @@ describe("relay cache store: budgets without history", () => {
 				observed: async () =>
 					spent === undefined
 						? undefined
-						: { observedAt: NOW, accountSpentMicros: spent },
+						: new Map([
+								["gh-paid", { coveredThrough: NOW, monthSpentMicros: spent }],
+							]),
 			},
 		});
 		await harness.store.markHoldsKnown("hobo-labs", NOW);
@@ -728,6 +730,46 @@ describe("relay cache store: budgets without history", () => {
 		expect(
 			await harness.store.reserve(account(config), sharedJob(4), LATER, 1),
 		).toBeUndefined();
+	});
+
+	it("serves measured spend to routing and the configured figure to everything else", async () => {
+		const config = pricedConfiguration();
+		const observedAt = "2026-11-03T00:00:00.000Z";
+		const harness = openRelayCache(config, {
+			usage: {
+				observed: async () =>
+					new Map([
+						["gh-paid", { coveredThrough: observedAt, monthSpentMicros: 42 }],
+					]),
+			},
+		});
+		const measured = { id: "gh-paid", spentMicros: 42, observedAt };
+		const policy = await harness.store.policySnapshot();
+		expect(policy.state?.configuration?.accounts[0]?.offers).toMatchObject([
+			measured,
+		]);
+		const evidence = await harness.store.rebuildAccess().snapshot();
+		for (const state of [evidence.state, await harness.store.configuration()])
+			expect(state?.configuration?.accounts[0]?.offers).toMatchObject([
+				{ id: "gh-paid", spentMicros: 0, observedAt: "2026-11-02T00:00:00Z" },
+			]);
+	});
+
+	it("keeps admitting on configured spend when the usage read fails", async () => {
+		const onDiagnostic = vi.fn();
+		const config = pricedConfiguration();
+		const harness = openRelayCache(config, {
+			usage: { observed: () => Promise.reject(new Error("cache timeout")) },
+			onDiagnostic,
+		});
+		await harness.store.markHoldsKnown("hobo-labs", NOW);
+		expect(
+			await harness.store.reserve(account(config), sharedJob(1), NOW, 1),
+		).toBeDefined();
+		expect(onDiagnostic).toHaveBeenCalledWith(
+			"hobo_ci_relay_provider_usage_unavailable",
+			{ accountId: "hobo-labs" },
+		);
 	});
 
 	it("refuses Broker budget-policy accounts, as the hosted relay always has", async () => {

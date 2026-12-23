@@ -19,6 +19,12 @@ const IMPLEMENTATION_EXTENSIONS = new Set([
 	".wit",
 ]);
 
+const UNTRACKED_DIRECTORIES = new Set([
+	".git",
+	".turbo",
+	"dist",
+	"node_modules",
+]);
 const DOC_ONLY_EXTENSIONS = new Set([".md", ".mdx", ".txt"]);
 const SOURCE_EXTENSIONS = new Set([
 	".cjs",
@@ -166,6 +172,12 @@ const REQUIRED_CHECKS = [
 		message: (evidence) =>
 			`Import generated types from src/_generated/**_pb.ts instead of hand-declaring proto-shaped types (AGENTS.md); annotate deliberate exceptions with // parallel-type-allowed:. Offenders: ${evidence.parallelTypeDeclarations.join(", ")}`,
 		passes: (evidence) => evidence.parallelTypeDeclarations.length === 0,
+	},
+	{
+		code: "parallel-proto-record-type",
+		message: (evidence) =>
+			`These types share a name with a protobuf message once its ${PROTO_RECORD_SUFFIXES.join(" or ")} suffix is removed. Import the generated type, or annotate a deliberate domain view with // domain-view:. Offenders: ${evidence.parallelRecordTypeDeclarations.join(", ")}`,
+		passes: (evidence) => evidence.parallelRecordTypeDeclarations.length === 0,
 	},
 ];
 
@@ -535,6 +547,10 @@ async function collectEvidence(root, packageRoot, inventory, sources) {
 			typeScriptSources,
 			protoTypes,
 		),
+		parallelRecordTypeDeclarations: parallelTypeDeclarations(
+			typeScriptSources,
+			protoRecordBaseNames(protoTypes),
+		),
 	};
 }
 
@@ -773,6 +789,20 @@ function identifierWords(identifiers) {
 	return ` ${words.join(" ").toLowerCase().replace(/\s+/gu, " ").trim()} `;
 }
 
+const PROTO_RECORD_SUFFIXES = ["Record", "EventData"];
+
+function protoRecordBaseNames(protoTypes) {
+	return new Set(
+		[...protoTypes].flatMap((name) =>
+			PROTO_RECORD_SUFFIXES.filter(
+				(suffix) => name.endsWith(suffix) && name !== suffix,
+			)
+				.map((suffix) => name.slice(0, -suffix.length))
+				.filter((base) => !protoTypes.has(base)),
+		),
+	);
+}
+
 const PARALLEL_TYPE_MARKERS = ["domain-view:", "parallel-type-allowed:"];
 
 function hasMarkerAbove(lines, index, marker) {
@@ -862,7 +892,7 @@ function listFiles(base, current) {
 	const files = [];
 
 	for (const entry of entries) {
-		if (entry.name === "node_modules" || entry.name === ".git") continue;
+		if (UNTRACKED_DIRECTORIES.has(entry.name)) continue;
 
 		const absolute = path.join(current, entry.name);
 		if (entry.isDirectory()) {

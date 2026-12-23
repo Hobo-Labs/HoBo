@@ -56,6 +56,19 @@ export type GitopsPublisherOptions = Readonly<{
 	triggerSync?: boolean;
 }>;
 
+// domain-view:
+export interface GitopsPublisher extends PublisherPort {
+	published(
+		input: Parameters<PublisherPort["publish"]>[0],
+		ctx: CdContext,
+	): Promise<Outcome<Readonly<{ revision?: string; landed?: boolean }>>>;
+	observe(
+		input: Parameters<PublisherPort["observe"]>[0] &
+			Readonly<{ landed?: boolean; readOnly?: boolean }>,
+		ctx: CdContext,
+	): Promise<ReconcileObservationRecord>;
+}
+
 type Publication = Readonly<{
 	revision: string;
 	outcome: "committed" | "unchanged" | "pull-request";
@@ -111,13 +124,22 @@ export function publisherTarget(config: PublisherConfig): string {
 	return `${engineLabel(config.engine)}:${hostLabel(r.host)}:${r.repository}@${r.branch}/${r.pathPrefix}`;
 }
 
-function reason(error: GitopsError, subject: string): ReasonRecord {
+export function reason(error: GitopsError, subject: string): ReasonRecord {
 	return create(ReasonRecordSchema, {
 		code: error.code,
 		message: error.message,
 		remediation: error.remediation,
 		subject,
 	});
+}
+
+function hostError<Thrown>(error: Thrown): GitopsError {
+	return error instanceof GitopsError
+		? error
+		: new GitopsError(
+				"gitops-host-unavailable",
+				error instanceof Error ? error.message : String(error),
+			);
 }
 
 function commitMessage(set: SetRecord): string {
@@ -134,7 +156,7 @@ function commitMessage(set: SetRecord): string {
 
 export function createGitopsPublisher(
 	options: GitopsPublisherOptions,
-): PublisherPort {
+): GitopsPublisher {
 	const { config, http, credentials } = options;
 	if (options.triggerSync && config.engine !== GitopsEngine.ARGO_CD)
 		throw new GitopsError(
@@ -174,18 +196,43 @@ export function createGitopsPublisher(
 	const branchFor = (set: SetRecord, prefix: string) =>
 		`${prefix}/${k8sName("camp", set.campId)}/${k8sName("set", set.setId)}`;
 
+	const refusedWhenUnmoved = async <T>(
+		last: boolean,
+		write: () => Promise<T>,
+		unmoved: () => Promise<boolean>,
+	): Promise<T> => {
+		try {
+			return await write();
+		} catch (error) {
+			if (
+				last &&
+				error instanceof GitopsError &&
+				error.code === "gitops-host-conflict" &&
+				error.status === 422 &&
+				(await unmoved())
+			)
+				throw new GitopsError(
+					"gitops-host-refused",
+					`${error.message}, and the branch did not move`,
+					error.status,
+				);
+			throw error;
+		}
+	};
+
 	const commitOnce = async (
 		changes: PublicationChanges,
 		message: string,
+		last: boolean,
 	): Promise<Publication> => {
 		const head = await host.head();
 		const files = await changesAtRef(host, head, changes);
 		if (files.length === 0) return { revision: head, outcome: "unchanged" };
-		const revision = await host.commit({
-			parent: head,
-			message,
-			changes: files,
-		});
+		const revision = await refusedWhenUnmoved(
+			last,
+			() => host.commit({ parent: head, message, changes: files }),
+			async () => (await host.head()) === head,
+		);
 		return { revision, outcome: "committed" };
 	};
 
@@ -202,35 +249,62 @@ export function createGitopsPublisher(
 		}
 	};
 
+	const proposal = async (branch: string) => {
+		const existing = await host.findPullRequest(branch);
+		if (existing === undefined) return undefined;
+		if (existing.state === "closed") throw closedPullRequest(existing);
+		return existing.state === "merged"
+			? { revision: mergeRevision(existing), merged: true }
+			: { revision: await host.head(branch), merged: false };
+	};
+
+	const changesOf = async (
+		input: Parameters<PublisherPort["publish"]>[0],
+	): Promise<PublicationChanges> => {
+		const rendered = renderPublication(config, input.set, input.resolved);
+		if (options.changesFor === undefined) return { files: rendered.files };
+		try {
+			return await options.changesFor(input.set);
+		} catch (error) {
+			if (error instanceof GitopsError) throw error;
+			throw new GitopsError(
+				"gitops-config-invalid",
+				`changesFor failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+	};
+
 	const proposeOnce = async (
 		changes: PublicationChanges,
 		message: string,
 		branch: string,
+		last: boolean,
 	): Promise<Publication> => {
-		const existing = await host.findPullRequest(branch);
-		if (existing?.state === "closed") throw closedPullRequest(existing);
-		if (existing?.state === "merged")
-			return { revision: mergeRevision(existing), outcome: "unchanged" };
+		const existing = await proposal(branch);
 		if (existing !== undefined)
-			return { revision: await host.head(branch), outcome: "unchanged" };
+			return { revision: existing.revision, outcome: "unchanged" };
 		const base = await host.head();
 		if ((await changesAtRef(host, base, changes)).length === 0)
 			return { revision: base, outcome: "unchanged" };
 		let start = await existingHead(branch);
 		if (start === undefined) {
-			await host.createBranch({ name: branch, fromSha: base });
+			await refusedWhenUnmoved(
+				last,
+				() => host.createBranch({ name: branch, fromSha: base }),
+				async () => (await existingHead(branch)) === undefined,
+			);
 			start = base;
 		}
-		const files = await changesAtRef(host, start, changes);
+		const parent = start;
+		const files = await changesAtRef(host, parent, changes);
 		const revision =
 			files.length === 0
-				? start
-				: await host.commit({
-						parent: start,
-						message,
-						changes: files,
-						branch,
-					});
+				? parent
+				: await refusedWhenUnmoved(
+						last,
+						() => host.commit({ parent, message, changes: files, branch }),
+						async () => (await host.head(branch)) === parent,
+					);
 		const [title = message] = message.split("\n", 1);
 		await host.openPullRequest({ headBranch: branch, title, body: message });
 		return { revision, outcome: "pull-request" };
@@ -256,13 +330,7 @@ export function createGitopsPublisher(
 				),
 			};
 		} catch (error) {
-			const failure =
-				error instanceof GitopsError
-					? error
-					: new GitopsError(
-							"gitops-host-unavailable",
-							error instanceof Error ? error.message : String(error),
-						);
+			const failure = hostError(error);
 			return {
 				status:
 					failure.code === "gitops-credential-missing"
@@ -286,29 +354,27 @@ export function createGitopsPublisher(
 						"gitops-host-unavailable",
 						"publish aborted before start",
 					);
-				const rendered = renderPublication(config, input.set, input.resolved);
+				const changes = await changesOf(input);
 				const message = commitMessage(input.set);
-				const changes = (await options.changesFor?.(input.set)) ?? {
-					files: rendered.files,
-				};
-				const publishOnce = () =>
+				const publishOnce = (last: boolean) =>
 					options.pullRequests === undefined
-						? commitOnce(changes, message)
+						? commitOnce(changes, message, last)
 						: proposeOnce(
 								changes,
 								message,
 								branchFor(input.set, options.pullRequests.branchPrefix),
+								last,
 							);
 				let result: Publication;
 				try {
-					result = await publishOnce();
+					result = await publishOnce(false);
 				} catch (error) {
 					if (
 						!(error instanceof GitopsError) ||
 						error.code !== "gitops-host-conflict"
 					)
 						throw error;
-					result = await publishOnce();
+					result = await publishOnce(true);
 				}
 				await metric({
 					name: "hobo.cd.gitops.publishes",
@@ -320,13 +386,7 @@ export function createGitopsPublisher(
 				});
 				return { ok: true, value: { revision: result.revision } };
 			} catch (error) {
-				const failure =
-					error instanceof GitopsError
-						? error
-						: new GitopsError(
-								"gitops-host-unavailable",
-								error instanceof Error ? error.message : String(error),
-							);
+				const failure = hostError(error);
 				await metric({
 					name: "hobo.cd.gitops.publishes",
 					atMs,
@@ -336,7 +396,39 @@ export function createGitopsPublisher(
 			}
 		},
 
-		async observe(input, ctx: CdContext): Promise<ReconcileObservationRecord> {
+		async published(input) {
+			try {
+				const changes = await changesOf(input);
+				const proposed =
+					options.pullRequests === undefined
+						? undefined
+						: await proposal(
+								branchFor(input.set, options.pullRequests.branchPrefix),
+							);
+				if (proposed?.merged === false)
+					return { ok: true, value: { revision: proposed.revision } };
+				const head = await host.head();
+				const missing = await changesAtRef(host, head, changes);
+				if (missing.length === 0)
+					return {
+						ok: true,
+						value: proposed
+							? { revision: head, landed: true }
+							: { revision: head },
+					};
+				return {
+					ok: true,
+					value: proposed ? { revision: proposed.revision } : {},
+				};
+			} catch (error) {
+				return {
+					ok: false,
+					reasons: [reason(hostError(error), input.set.campId)],
+				};
+			}
+		},
+
+		async observe(input, ctx): Promise<ReconcileObservationRecord> {
 			const atMs = ctx.now();
 			const observedAt = new Date(atMs).toISOString();
 			const rendered = renderPublication(config, input.set, null);
@@ -348,7 +440,7 @@ export function createGitopsPublisher(
 			const reasons: ReasonRecord[] = [];
 			try {
 				const pull =
-					options.pullRequests === undefined
+					options.pullRequests === undefined || input.landed
 						? undefined
 						: await pullRequestVerdict(
 								branchFor(input.set, options.pullRequests.branchPrefix),
@@ -362,7 +454,10 @@ export function createGitopsPublisher(
 						ref,
 						target,
 						revision: pull?.merged ?? input.revision,
-						triggerSync: options.triggerSync === true,
+						triggerSync:
+							options.triggerSync === true &&
+							!input.readOnly &&
+							(target !== undefined || !config.autoSync),
 						http,
 						token: engineToken,
 					});

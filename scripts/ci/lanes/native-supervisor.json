@@ -1,0 +1,20 @@
+{
+  "id": "native-supervisor",
+  "name": "Managed releases on a systemd user service",
+  "from": [
+    ".github/workflows/native-supervisor.yml#native-supervisor"
+  ],
+  "events": [],
+  "turbo": false,
+  "seconds": 40,
+  "needs": {
+    "install": true,
+    "browser": false,
+    "java": false,
+    "docker": false,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 20,
+  "notes": "Not a PR or merge-group lane (events []): native-supervisor.yml runs it nightly and on workflow_dispatch. It needs a systemd user manager, which the fleet's job containers do not have. seconds is one local run with every build forced (40 s, 163 tasks), 2026-12-23; no hosted run has been measured."
+}

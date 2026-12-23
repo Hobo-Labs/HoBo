@@ -1,4 +1,6 @@
 import {
+	createExtensionRegistry,
+	type ExtensionRegistry,
 	matchResourceOfferings,
 	type ResourceOfferingMatch,
 	type ResourceOfferingProfile,
@@ -42,7 +44,7 @@ export function createStationOfferingRegistry(
 	options: CreateStationOfferingRegistryOptions,
 ): StationOfferingRegistry {
 	const clock = options.clock ?? (() => new Date().toISOString());
-	const classes = new Map<string, Map<string, ResourceOfferingProfile>>();
+	const classes = new Map<string, ExtensionRegistry<ResourceOfferingProfile>>();
 
 	function requireClass(resourceClass: string): string {
 		const trimmed = resourceClass.trim();
@@ -56,10 +58,15 @@ export function createStationOfferingRegistry(
 		stationId: options.stationId,
 		register(resourceClass, profile) {
 			const key = requireClass(resourceClass);
-			const byProvider =
-				classes.get(key) ?? new Map<string, ResourceOfferingProfile>();
-			byProvider.set(profile.provider, profile);
-			classes.set(key, byProvider);
+			const offerings =
+				classes.get(key) ??
+				createExtensionRegistry<ResourceOfferingProfile>(
+					"hobo.station-offering/v1",
+					[],
+					{ duplicates: "replace", order: "registration" },
+				);
+			offerings.register(profile.provider, profile);
+			classes.set(key, offerings);
 			return Object.freeze({
 				stationId: options.stationId,
 				resourceClass: key,
@@ -71,8 +78,10 @@ export function createStationOfferingRegistry(
 			return Object.freeze([...classes.keys()].sort());
 		},
 		profiles(resourceClass) {
-			const byProvider = classes.get(requireClass(resourceClass));
-			return Object.freeze(byProvider ? [...byProvider.values()] : []);
+			const offerings = classes.get(requireClass(resourceClass));
+			return Object.freeze(
+				offerings?.list().map(({ extension }) => extension) ?? [],
+			);
 		},
 		match(resourceClass, provider, request = {}) {
 			const key = requireClass(resourceClass);

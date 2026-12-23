@@ -541,6 +541,7 @@ export function wireContinuousDelivery(
 			promotions: latePromotions.ref,
 			inventory,
 			desired,
+			campPolicy,
 			windows,
 			authorizer,
 			telemetry: sink,

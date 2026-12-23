@@ -88,6 +88,7 @@ const allowedEnabled = new Set([
 	"dev-env-smoke.yml",
 	"fuzz-nightly.yml",
 	"stage-gate-s0.yml",
+	"native-supervisor.yml",
 	"aws-emulator.yml",
 	"cloudflare-workerd.yml",
 	"cloudflare-container.yml",
@@ -951,6 +952,7 @@ const GITHUB_HOSTED_RELAYS = new Set([
 	"cloudflare-container.yml:relay-cloudflare-container",
 	"dev-env-smoke.yml:relay-docker-bootstrap",
 	"fleet-enrollment.yml:relay-strict-store",
+	"native-supervisor.yml:relay-native-supervisor",
 	"release-hobo.yml:relay-release-toolchain-image",
 	"release-hobo.yml:relay-release-oci-build-tag",
 	"release-hobo.yml:relay-release-oci-build-cli",
@@ -994,6 +996,7 @@ const recoveryJobs = new Map<string, string[]>([
 	["ci-health.yml:merge-flow", []],
 	["ci-health.yml:main-red", []],
 	["ci-health.yml:dependencies", []],
+	["ci-health.yml:provider-evidence", []],
 	["merge-queue-reaper.yml:recovery", []],
 	[
 		"hobo-ci.yml:required-checks",

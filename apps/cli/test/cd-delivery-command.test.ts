@@ -9,6 +9,7 @@ import {
 	CD_DEFAULTS,
 	PipelineRecordSchema,
 	PromotionState,
+	ReconcileObservationRecordSchema,
 	ReconcilerMode,
 	RolloutStrategy,
 	TaintEffect,
@@ -28,7 +29,9 @@ import {
 	BUILD,
 	type Call,
 	ctx,
+	FLEET_GRAPH,
 	fakeCd,
+	fleetGraphCd,
 	host,
 	promotion,
 	refusal,
@@ -92,53 +95,19 @@ const REQUIRED = [
 ] as const;
 
 describe("hobo cd CD subcommands (WP18)", () => {
-	it("pipeline graph shows each node and its available build", async () => {
+	it("pipeline graph lists the fleet Camps one Placement selects, each with its build", async () => {
 		const calls: Call[] = [];
-		const cd = fakeCd(
-			{
-				pipelines: {
-					get: () => ({
-						nodes: [
-							{
-								name: "preview",
-								fromSources: ["ci"],
-								fromNodes: ["build"],
-								campIds: ["preview-a"],
-							},
-						],
-					}),
-					available: () => [BUILD],
-					autoPromotionHolds: () => [
-						{
-							pipeline: "web",
-							node: "preview",
-							slot: "release",
-							buildId: "pinned",
-						},
-						{ pipeline: "unrelated", node: "preview", buildId: "private" },
-					],
-				},
-			},
-			calls,
-		);
 		const out = await runCdDeploySubcommand(
-			host(cd),
+			host(fleetGraphCd(calls)),
 			["pipeline", "graph", "web"],
 			{ format: "json" },
 		);
-		expect(out.ok).toBe(true);
-		expect(out.data).toMatchObject({
-			pipeline: "web",
-			nodes: [
-				{
-					name: "preview",
-					fromSources: ["ci"],
-					fromNodes: ["build"],
-					available: [{ buildId: BUILD.buildId }],
-					holds: [{ slot: "release", buildId: "pinned" }],
-					camps: [{ campId: "preview-a" }],
-				},
-			],
+		expect(out).toMatchObject({ ok: true, code: "HOBO_CD_PIPELINE_GRAPH" });
+		expect(out.data).toEqual({
+			command: "cd",
+			subcommand: "pipeline graph",
+			simulated: false,
+			...FLEET_GRAPH,
 		});
 		expect(calls).toContainEqual({
 			module: "pipelines",
@@ -146,6 +115,49 @@ describe("hobo cd CD subcommands (WP18)", () => {
 			args: [{ pipeline: "web", node: "preview" }],
 		});
 	});
+
+	it.each([
+		{ reason: "drift-proposed", proposed: true },
+		{ reason: "drift-escalated", proposed: false },
+	])(
+		"camp show reports out-of-sync resources when the observation says $reason",
+		async ({ reason, proposed }) => {
+			const observed = create(ReconcileObservationRecordSchema, {
+				campId: "eu/web-1",
+				setId: "set-1",
+				resources: [
+					{ resource: "api", kind: "service", driftKind: "" },
+					{
+						resource: "worker",
+						kind: "service",
+						driftKind: "modified:replicas,image",
+						classification: "modified",
+					},
+				],
+				reasons: [{ code: reason }],
+			});
+			const out = await runCdDeploySubcommand(
+				host(
+					fakeCd({
+						inventory: { status: () => ({ campId: "eu/web-1" }) },
+						desired: { status: () => observed },
+					}),
+				),
+				["camp", "show", "eu/web-1"],
+				{ format: "json" },
+			);
+			const finding = expect.objectContaining({
+				resource: "worker",
+				fields: ["image", "replicas"],
+			});
+			expect(out.data).toMatchObject({
+				drift: {
+					resources: [finding],
+					proposedDiff: proposed ? [finding] : [],
+				},
+			});
+		},
+	);
 
 	it("build show includes older promotions and sorts entries chronologically", async () => {
 		const calls: Call[] = [];
@@ -1013,6 +1025,47 @@ describe("createCdDeliveryCommand", () => {
 			runInput(["hosting-status", "dep-1"]),
 		);
 		expect(out.code).toBe("HOBO_HOSTING_NOT_CONFIGURED");
+	});
+
+	it("routes each hosting-* subcommand to its own operation, and refuses the rest", async () => {
+		const asked: string[] = [];
+		const operation = (name: string) => async (deploymentId: string) => {
+			asked.push(`${name} ${deploymentId}`);
+			return deploymentId === "dep-1" ? { phase: 1, version: 3 } : undefined;
+		};
+		const command = createCdDeliveryCommand({
+			env: {},
+			hosting: {
+				status: operation("status"),
+				resumeDeployment: operation("resumeDeployment"),
+				cancel: operation("cancel"),
+				resumeMutation: operation("resumeMutation"),
+			} as never,
+		});
+		for (const [subcommand, name] of [
+			["hosting-status", "status"],
+			["hosting-resume", "resumeDeployment"],
+			["hosting-cancel", "cancel"],
+			["hosting-resume-mutation", "resumeMutation"],
+		] as const) {
+			asked.length = 0;
+			const out = await command.run(runInput([subcommand, "dep-1"]));
+			expect(out).toMatchObject({
+				ok: true,
+				code: "HOBO_HOSTING_STATUS",
+				data: { deploymentId: "dep-1", version: 3 },
+			});
+			expect(asked).toEqual([`${name} dep-1`]);
+		}
+		asked.length = 0;
+		for (const args of [
+			["hosting-destroy", "dep-1"],
+			["hosting-status", "dep-2"],
+		])
+			expect((await command.run(runInput(args))).code).toBe(
+				"HOBO_HOSTING_UNKNOWN",
+			);
+		expect(asked).toEqual(["status dep-2"]);
 	});
 });
 
