@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { EventEnvelope, EventStore } from "@hobo/core";
-import { isJsonObject, isJsonString } from "@hobo/core/json";
+import { isJsonString } from "@hobo/core/json";
 import { CLOUD_EVENTS } from "../events.js";
 import { readDeploymentHistory } from "../orchestrator/history-scope.js";
 
@@ -16,7 +16,9 @@ export interface DeploymentQuotaClaim extends DeploymentQuotaClaimReference {
 
 export interface DeploymentQuotaAuthority {
 	claim(request: DeploymentQuotaClaim): Promise<object>;
-	release(reference: DeploymentQuotaClaimReference): Promise<object>;
+	release(
+		reference: DeploymentQuotaClaimReference,
+	): Promise<{ readonly kind: "released" | "existing" }>;
 }
 
 export interface DeploymentQuotaScope {
@@ -47,36 +49,57 @@ function codeOf(error: Error): string | undefined {
 	return "code" in error && isJsonString(error.code) ? error.code : undefined;
 }
 
-function vacancies(history: readonly EventEnvelope[]): readonly number[] {
-	const live = new Set<string>();
-	const vacated = [0];
-	let planned = false;
-	for (const { type, data, seq } of history) {
-		const resource =
-			isJsonObject(data) && isJsonString(data.resourceId)
-				? data.resourceId
-				: "";
-		switch (type) {
-			case CLOUD_EVENTS.DeploymentPlanned:
-			case CLOUD_EVENTS.DeploymentImported:
-				planned = true;
-				break;
-			case CLOUD_EVENTS.ResourceProvisioning:
-			case CLOUD_EVENTS.ResourceProvisioned:
-				live.add(resource);
-				break;
-			case CLOUD_EVENTS.ResourceDestroyed:
-				live.delete(resource);
-				if (live.size > 0) break;
-				planned = false;
-				vacated.push(seq);
-				break;
-			case CLOUD_EVENTS.DeploymentPlanRejected:
-				if (!planned && live.size === 0) vacated.push(seq);
-				break;
-		}
+export class DeploymentHistoryMovedError extends Error {
+	readonly code = "gateway.history-moved";
+	constructor(deploymentId: string) {
+		super(`deployment ${deploymentId} changed while its quota was claimed`);
+		this.name = "DeploymentHistoryMovedError";
 	}
-	return vacated;
+}
+
+export interface DeploymentOccupancy {
+	readonly vacated: readonly number[];
+	readonly planned: boolean;
+	readonly closed: boolean;
+}
+
+export const VACANT: DeploymentOccupancy = {
+	vacated: [0],
+	planned: false,
+	closed: false,
+};
+
+export function occupy(
+	state: DeploymentOccupancy,
+	{ type, seq }: Pick<EventEnvelope, "type" | "seq">,
+): DeploymentOccupancy {
+	switch (type) {
+		case CLOUD_EVENTS.DeploymentPlanned:
+		case CLOUD_EVENTS.DeploymentImported:
+			return { ...state, planned: true };
+		case CLOUD_EVENTS.DeploymentReopened:
+			return { ...state, planned: true, closed: false };
+		case CLOUD_EVENTS.DeploymentRolledBack:
+			return {
+				vacated: [...state.vacated, seq],
+				planned: false,
+				closed: true,
+			};
+		case CLOUD_EVENTS.DeploymentPlanRejected:
+			return state.planned || state.closed
+				? state
+				: { ...state, vacated: [...state.vacated, seq] };
+		default:
+			return state;
+	}
+}
+
+export function vacatedAt(state: DeploymentOccupancy): number {
+	return state.vacated.at(-1) ?? 0;
+}
+
+function occupancy(history: readonly EventEnvelope[]): DeploymentOccupancy {
+	return history.reduce(occupy, VACANT);
 }
 
 function claimKey(deploymentId: string, vacated: number): string {
@@ -89,15 +112,18 @@ async function releaseVacated(
 	scope: DeploymentQuotaScope,
 	vacated: readonly number[],
 ): Promise<void> {
-	for (const seq of vacated.slice(0, -1))
-		await quota
-			.release({
-				tenantId: scope.tenant,
-				claimKey: claimKey(scope.deploymentId, seq),
-			})
-			.catch((error: Error) => {
-				if (codeOf(error) !== "claim-unknown") throw error;
-			});
+	for (const seq of vacated.slice(0, -1).reverse()) {
+		const reference = {
+			tenantId: scope.tenant,
+			claimKey: claimKey(scope.deploymentId, seq),
+		};
+		try {
+			if ((await quota.release(reference)).kind === "existing") return;
+		} catch (error) {
+			if (!(error instanceof Error) || codeOf(error) !== "claim-unknown")
+				throw error;
+		}
+	}
 }
 
 export async function claimDeploymentQuota(
@@ -105,7 +131,7 @@ export async function claimDeploymentQuota(
 	scope: DeploymentQuotaScope,
 	history: readonly EventEnvelope[],
 ): Promise<void> {
-	const vacated = vacancies(history);
+	const { vacated } = occupancy(history);
 	await releaseVacated(quota, scope, vacated);
 	await quota
 		.claim({
@@ -116,17 +142,56 @@ export async function claimDeploymentQuota(
 		})
 		.catch((error: Error) => {
 			const reason = codeOf(error);
+			if (reason === "claim-released")
+				throw new DeploymentHistoryMovedError(scope.deploymentId);
 			if (reason !== undefined && DENIALS.has(reason))
 				throw new DeploymentQuotaDeniedError(reason, error);
 			throw error;
 		});
 }
 
+interface DeploymentQuotaDeps {
+	readonly store: EventStore;
+	readonly tenantQuota: DeploymentQuotaAuthority;
+}
+
+export async function claimOpenDeploymentQuota(
+	deps: DeploymentQuotaDeps,
+	scope: DeploymentQuotaScope,
+	history: readonly EventEnvelope[],
+): Promise<number> {
+	const before = occupancy(history);
+	const claimedAt = vacatedAt(before);
+	if (before.closed) {
+		await releaseVacated(deps.tenantQuota, scope, before.vacated);
+		return claimedAt;
+	}
+	await claimDeploymentQuota(deps.tenantQuota, scope, history);
+	const after = occupancy(
+		await readDeploymentHistory(deps.store, scope.deploymentId, scope.tenant),
+	);
+	if (vacatedAt(after) === claimedAt) return claimedAt;
+	await releaseStaleClaim(deps.tenantQuota, scope, claimedAt);
+	throw new DeploymentHistoryMovedError(scope.deploymentId);
+}
+
+export async function releaseStaleClaim(
+	quota: DeploymentQuotaAuthority,
+	scope: DeploymentQuotaScope,
+	claimedAt: number,
+): Promise<void> {
+	await quota
+		.release({
+			tenantId: scope.tenant,
+			claimKey: claimKey(scope.deploymentId, claimedAt),
+		})
+		.catch((error: Error) => {
+			if (codeOf(error) !== "claim-unknown") throw error;
+		});
+}
+
 export async function releaseDeploymentQuota(
-	deps: {
-		readonly store: EventStore;
-		readonly tenantQuota: DeploymentQuotaAuthority;
-	},
+	deps: DeploymentQuotaDeps,
 	scope: DeploymentQuotaScope,
 ): Promise<void> {
 	const history = await readDeploymentHistory(
@@ -134,5 +199,5 @@ export async function releaseDeploymentQuota(
 		scope.deploymentId,
 		scope.tenant,
 	);
-	await releaseVacated(deps.tenantQuota, scope, vacancies(history));
+	await releaseVacated(deps.tenantQuota, scope, occupancy(history).vacated);
 }

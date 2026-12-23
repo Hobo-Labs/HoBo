@@ -84,6 +84,7 @@ export {
 	type ScopedCredential,
 } from "./executor/executor.js";
 export {
+	DeploymentHistoryMovedError,
 	type DeploymentQuotaAuthority,
 	type DeploymentQuotaClaim,
 	type DeploymentQuotaClaimReference,
