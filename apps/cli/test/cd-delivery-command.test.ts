@@ -36,12 +36,11 @@ import {
 } from "./support/cd-fakes.js";
 
 const REQUIRED = [
-	"freight record",
-	"freight list",
-	"freight show",
-	"freight timeline",
-	"freight yank",
-	"freight approve",
+	"build record",
+	"build list",
+	"build show",
+	"build yank",
+	"build bypass",
 	"source define",
 	"source list",
 	"source poll",
@@ -148,7 +147,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		});
 	});
 
-	it("freight timeline includes older promotions and sorts entries chronologically", async () => {
+	it("build show includes older promotions and sorts entries chronologically", async () => {
 		const calls: Call[] = [];
 		const target = promotion({ requestedAt: "2026-01-03T00:00:00Z" });
 		const unrelated = promotion({ freightId: `sha256:${"a".repeat(64)}` });
@@ -177,7 +176,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		);
 		const out = await runCdDeploySubcommand(
 			host(cd),
-			["freight", "timeline", "brave-otter"],
+			["build", "show", "brave-otter"],
 			{ format: "json" },
 		);
 		expect(out.ok).toBe(true);
@@ -197,7 +196,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		});
 	});
 
-	it("freight timeline orders entries by instant across UTC offsets, not by text", async () => {
+	it("build show orders entries by instant across UTC offsets, not by text", async () => {
 		const cd = fakeCd(
 			{
 				freight: {
@@ -217,7 +216,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		);
 		const out = await runCdDeploySubcommand(
 			host(cd),
-			["freight", "timeline", "brave-otter"],
+			["build", "show", "brave-otter"],
 			{ format: "json" },
 		);
 		expect(out.ok).toBe(true);
@@ -263,8 +262,8 @@ describe("hobo cd CD subcommands (WP18)", () => {
 	});
 
 	it("matches two-word groups before single words", () => {
-		expect(matchCdSubcommand(["freight", "show", "x"])).toEqual({
-			name: "freight show",
+		expect(matchCdSubcommand(["build", "show", "x"])).toEqual({
+			name: "build show",
 			rest: ["x"],
 		});
 		expect(matchCdSubcommand(["promote", "x"])).toEqual({
@@ -466,12 +465,12 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		expect(out.remediation?.[0]).toMatch(/^hobo cd promote/);
 		const unknown = await runCdDeploySubcommand(
 			host(fakeCd()),
-			["freight", "explode"],
+			["build", "explode"],
 			{},
 		);
 		expect(unknown.status).toBe("usage");
 		expect(
-			unknown.remediation?.every((u) => u.startsWith("hobo cd freight")),
+			unknown.remediation?.every((u) => u.startsWith("hobo cd build")),
 		).toBe(true);
 	});
 
@@ -482,28 +481,28 @@ describe("hobo cd CD subcommands (WP18)", () => {
 					freight: { get: () => undefined, getByAlias: () => undefined },
 				}),
 			),
-			["freight", "show", "ghost"],
+			["build", "show", "ghost"],
 			{},
 		);
 		expect(out).toMatchObject({
 			ok: false,
 			code: "cd-not-found",
-			remediation: ["hobo cd freight list"],
+			remediation: ["hobo cd build list"],
 		});
 	});
 
 	it("--format json|text changes only the message, never the data", async () => {
 		const cd = fakeCd({ freight: { list: () => [FREIGHT] } });
-		const json = await runCdDeploySubcommand(host(cd), ["freight", "list"], {
+		const json = await runCdDeploySubcommand(host(cd), ["build", "list"], {
 			format: "json",
 		});
-		const text = await runCdDeploySubcommand(host(cd), ["freight", "list"], {
+		const text = await runCdDeploySubcommand(host(cd), ["build", "list"], {
 			format: "text",
 		});
 		expect(json.data).toEqual(text.data);
-		expect(json.message).toBe("1 freight");
+		expect(json.message).toBe("1 build");
 		expect(text.message).toContain("brave-otter");
-		const bad = await runCdDeploySubcommand(host(cd), ["freight", "list"], {
+		const bad = await runCdDeploySubcommand(host(cd), ["build", "list"], {
 			format: "yaml",
 		});
 		expect(bad.status).toBe("usage");
@@ -511,11 +510,11 @@ describe("hobo cd CD subcommands (WP18)", () => {
 
 	it("records leave as canonical protobuf JSON (enum names, 64-bit as strings)", async () => {
 		const cd = fakeCd({ freight: { list: () => [FREIGHT] } });
-		const out = await runCdDeploySubcommand(host(cd), ["freight", "list"], {
+		const out = await runCdDeploySubcommand(host(cd), ["build", "list"], {
 			format: "json",
 		});
 		const freight = (
-			out.data?.freight as Record<string, unknown>[] | undefined
+			out.data?.builds as Record<string, unknown>[] | undefined
 		)?.[0];
 		expect(freight?.alias).toBe("brave-otter");
 		expect(freight?.freightId).toBe(FREIGHT.freightId);
@@ -654,7 +653,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		});
 	});
 
-	it("freight approve clamps the hotfix TTL to CD_DEFAULTS.hotfixApprovalMaxMs", async () => {
+	it("build bypass clamps the hotfix TTL to CD_DEFAULTS.hotfixApprovalMaxMs", async () => {
 		const calls: Call[] = [];
 		const cd = fakeCd(
 			{
@@ -665,15 +664,11 @@ describe("hobo cd CD subcommands (WP18)", () => {
 			},
 			calls,
 		);
-		await runCdDeploySubcommand(
-			host(cd),
-			["freight", "approve", "brave-otter"],
-			{
-				camp: "prod",
-				reason: "hotfix",
-				"ttl-ms": String(10 * CD_DEFAULTS.hotfixApprovalMaxMs),
-			},
-		);
+		await runCdDeploySubcommand(host(cd), ["build", "bypass", "brave-otter"], {
+			camp: "prod",
+			reason: "hotfix",
+			"ttl-ms": String(10 * CD_DEFAULTS.hotfixApprovalMaxMs),
+		});
 		const input = calls.find((c) => c.method === "approve")?.args[0] as {
 			expiresAtMs: number;
 		};
@@ -790,7 +785,7 @@ describe("hobo cd CD subcommands (WP18)", () => {
 		});
 		const outputs = [
 			await deploy.run(
-				runInput(["freight", "record"], {
+				runInput(["build", "record"], {
 					file: "freight.json",
 					"publisher-token-file": "id-token",
 				}),

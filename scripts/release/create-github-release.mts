@@ -283,7 +283,7 @@ export type CdResult = {
 	readonly data?: {
 		readonly reasons?: readonly CdReason[];
 		readonly promotion?: CdPromotion;
-		readonly freight?: { readonly freightId?: string; readonly alias?: string };
+		readonly build?: { readonly freightId?: string; readonly alias?: string };
 		readonly usable?: boolean;
 	};
 };
@@ -797,11 +797,11 @@ export async function recordReleaseFreight(
 	});
 	const file = join(cd.home, `release-freight-${input.family}.manifest.json`);
 	writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
-	const recorded = await cd.run(["freight", "record"], { file });
-	const freight = recorded.data?.freight;
+	const recorded = await cd.run(["build", "record"], { file });
+	const freight = recorded.data?.build;
 	if (!recorded.ok || !freight?.freightId)
 		throw new Error(
-			`hobo cd freight record refused ${input.family}: ${recorded.code} ${JSON.stringify(recorded.data?.reasons ?? [])}`,
+			`hobo cd build record refused ${input.family}: ${recorded.code} ${JSON.stringify(recorded.data?.reasons ?? [])}`,
 		);
 	const applied = await cd.run(["pipeline", "apply"], {
 		file: RELEASE_DELIVERY_MODULE,

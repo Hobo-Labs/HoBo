@@ -21,7 +21,7 @@ import {
 	createCiFleetRivetLayer,
 	createCiStationLeaseRegistry,
 } from "../src/host/ci.js";
-import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
+import { useLocalRivetTestEngine } from "./support/local-engine-hooks.js";
 
 const tempDirs: string[] = [];
 
@@ -66,9 +66,13 @@ describe("@hobo/iac-alchemy-rivet/host/ci Rivet hosting (InMemory, HTTP, SQLite,
 			});
 		expect(await hostedObjectNames(buildLayer)).toEqual(["CiFleet"]);
 	});
+});
+
+describe("@hobo/iac-alchemy-rivet/host/ci on a local Rivet engine", () => {
+	const localEngine = useLocalRivetTestEngine("hobo-rivet-test-engine-");
 
 	it("persists CI leases in RivetKit SQLite, broadcasts events, and expires scheduled leases via setupTest", async (testCtx) => {
-		const engine = await startLocalRivetTestEngine("hobo-rivet-test-engine-");
+		const engine = localEngine();
 		const registry = createCiStationLeaseRegistry({
 			endpoint: engine.endpoint,
 			token: engine.token,
@@ -174,7 +178,6 @@ describe("@hobo/iac-alchemy-rivet/host/ci Rivet hosting (InMemory, HTTP, SQLite,
 			}
 		} finally {
 			await registry.shutdown();
-			await engine.stop();
 		}
 	}, 20_000);
 });
