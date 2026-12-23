@@ -98,6 +98,11 @@ export {
 } from "./agent-docs/generate.js";
 export { externalBoundaryRefusal } from "./cloud/boundaries.js";
 export {
+	COST_BOOK_FILE,
+	monthlyCostAfterCredit,
+	projectCosts,
+} from "./cloud/costs.js";
+export {
 	BINDLE_MANIFEST_FILE,
 	deploymentIdFor,
 	loadProjectManifest,

@@ -47,7 +47,7 @@ describe("workflow journal append ordering", () => {
 		expect(effects).toBe(0);
 		expect(
 			(await engine.journal("bad-payload")).map((event) => event.type),
-		).toEqual(["run.Started"]);
+		).toEqual(["run.Started", "run.ExecutionReleased"]);
 	});
 	it.each([Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER + 1, -1])(
 		"refuses to append past an exhausted or invalid sequence %s",
@@ -172,9 +172,13 @@ describe("workflow journal append ordering", () => {
 				name: "uncertain-append",
 				async run(ctx) {
 					await Promise.allSettled([
-						ctx.step("first", () => {
-							effects++;
-						}),
+						ctx.step(
+							"first",
+							() => {
+								effects++;
+							},
+							{ idempotencyKey: "first" },
+						),
 						ctx.step("second", () => {
 							effects++;
 						}),
@@ -189,7 +193,9 @@ describe("workflow journal append ordering", () => {
 			expect(effects).toBe(0);
 			const events = await store.readStream("run/uncertain");
 			expect(events.map((event) => event.type)).toEqual(
-				committed ? ["run.Started", "run.StepScheduled"] : ["run.Started"],
+				committed
+					? ["run.Started", "run.StepScheduled", "run.ExecutionReleased"]
+					: ["run.Started", "run.ExecutionReleased"],
 			);
 			const resumed = await createWorkflowEngine({ store }).resume(
 				wf,

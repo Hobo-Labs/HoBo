@@ -15,6 +15,7 @@ import {
 export { IAC_PROGRAM_API_VERSION, IAC_PROGRAM_KIND, type IacResource };
 export const IAC_PROVIDER = "pulumi";
 
+// domain-view:
 export interface IacProgram extends IacProgramDocument {
 	provider: typeof IAC_PROVIDER;
 }
