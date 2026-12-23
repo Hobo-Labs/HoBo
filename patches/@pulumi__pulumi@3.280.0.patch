@@ -1,0 +1,56 @@
+diff --git a/tsutils.js b/tsutils.js
+index 61fe003..5ae7faa 100644
+--- a/tsutils.js
++++ b/tsutils.js
+@@ -32,7 +32,7 @@ function loadTypeScriptCompilerOptions(tsConfigPath) {
+         // Using local `require("./typescript-shim")` to avoid always loading
+         // and only load on-demand, avoid up to 300s overhead in Node runtime.
+         const ts = require("./typescript-shim");
+-        const tsConfig = ts.parseConfigFileTextToJson(tsConfigPath, tsConfigString).config;
++        const tsConfig = ts.readConfigFile(tsConfigPath, () => tsConfigString).config;
+         return tsConfig["compilerOptions"] ?? {};
+     }
+     catch (err) {
+@@ -47,19 +47,8 @@ exports.loadTypeScriptCompilerOptions = loadTypeScriptCompilerOptions;
+  * @internal
+  */
+ function typeScriptRequireStrings() {
+-    let typescriptRequire = "typescript";
++    const typescriptRequire = require.resolve("typescript");
+     let tsnodeRequire = "ts-node";
+-    try {
+-        // Try loading typescript from node_modules
+-        const ts = require("typescript");
+-        const tsPath = require.resolve("typescript");
+-        log.debug(`Found typescript version ${ts.version} at ${tsPath}`);
+-    }
+-    catch (error) {
+-        // Fallback to the vendored version
+-        typescriptRequire = path.join(__dirname, "vendor", "typescript@3.8.3", "typescript.js");
+-        log.debug(`Using vendored typescript@3.8.3`);
+-    }
+     try {
+         // Try loading ts-node from node_modules
+         const tsn = require(tsnodeRequire);
+diff --git a/typescript-shim.js b/typescript-shim.js
+index 99f0a1d..a068f42 100644
+--- a/typescript-shim.js
++++ b/typescript-shim.js
+@@ -12,15 +12,5 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
+-// This module is a shim for TypeScript. It first tries to load the TypeScript
+-// module from the node_modules directory. If that fails, it falls back to
+-// loading the TypeScript module from the vendor directory.
+-const path = require("path");
+-try {
+-    module.exports = require("typescript");
+-}
+-catch (error) {
+-    const typescriptRequire = path.join(__dirname, "vendor", "typescript@3.8.3", "typescript.js");
+-    module.exports = require(typescriptRequire);
+-}
++module.exports = require("typescript");
+ //# sourceMappingURL=typescript-shim.js.map
+\ No newline at end of file
