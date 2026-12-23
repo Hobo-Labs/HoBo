@@ -224,13 +224,20 @@ function withApplication(
 }
 ```
 
+Read both observations from the same probe. The SDK condition decides which
+change can be planned. When the application shows a failure that the SDK
+condition does not, the page says to diagnose again before planning a change.
+`observe` receives an abort signal and has ten seconds to answer, or the
+observer's `timeoutMs`. After that the application shows as unknown.
+
 Report only what a probe or the owner confirmed and leave everything else out.
 The page shows missing facts as unknown and never infers a model connection
 from private chats. Logs carry reason codes, never message text. Each failure
 shows its owner action and a correlation ID to quote to support.
 
 An observation is current for five minutes. After that the page asks for a
-refresh and hides the link to the application. A refresh only reads. **Plan
+refresh and hides the link to the application. A loopback address is a link only
+when the console is opened on that computer. A refresh only reads. **Plan
 pause**, **Plan resume** and **Plan retry** use the same review, approval and
 execution as every other change, and need the matching `pause`, `resume` and
 `retry` effects on the SDK host. While a change is approved or started, the

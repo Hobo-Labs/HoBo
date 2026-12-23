@@ -62,8 +62,9 @@ describe.each([
 	it("renders every owner state and never runs a change on refresh", async () => {
 		const page = await open(width, height);
 		await page.goto(world.url);
-		for (const { application, label, next, opens } of ownerStates) {
+		for (const { application, condition, label, next, opens } of ownerStates) {
 			world.state.application = application;
+			world.state.condition = condition ?? "healthy";
 			await page.getByRole("button", { name: "Refresh status" }).click();
 			await observed(page);
 			expect(await text(page, "health")).toBe(label);
@@ -133,3 +134,122 @@ it("pauses by keyboard, reconnects after a lost result and resumes", async () =>
 	await page.getByText("Result · recovered", { exact: true }).waitFor();
 	expect(world.executed).toEqual(["pause", "resume"]);
 }, 60_000);
+
+it("offers a retry only when the deployment check confirms the failure", async () => {
+	const page = await open(1280, 900);
+	const degraded = ownerStates.find(
+		({ condition }) => condition === "health-failed",
+	);
+	world.state.application = degraded?.application ?? {};
+	await page.goto(world.url);
+	await observed(page);
+	expect(await text(page, "health")).toBe("Degraded");
+	expect(await text(page, "next")).toContain("Diagnose again before planning");
+	expect(await page.locator("#retry").isVisible()).toBe(false);
+	world.state.condition = "health-failed";
+	await press(page, "status");
+	await observed(page);
+	expect(await text(page, "next")).not.toContain("Diagnose again");
+	await press(page, "retry");
+	await page.keyboard.press("Enter");
+	await page.getByText("Result · proposed", { exact: true }).waitFor();
+	expect(world.executed).toEqual([]);
+});
+
+it("hides a superseded address once the deployment is stopped", async () => {
+	const page = await open(1280, 900);
+	world.state.condition = "stopped";
+	await page.goto(world.url);
+	await observed(page);
+	expect(await text(page, "health")).toBe("Stopped");
+	expect(await text(page, "checks")).not.toContain("Reachable");
+	expect(await page.locator("#open").isVisible()).toBe(false);
+	await press(page, "status");
+	await observed(page);
+	expect(await page.locator("#action").inputValue()).toBe("resume");
+});
+
+it("keeps a pending change across lost replies, failed checks and page links", async () => {
+	const page = await open(1280, 900);
+	await page.goto(world.url);
+	await observed(page);
+	await press(page, "pause");
+	await page.keyboard.press("Enter");
+	await page.getByText("Result · proposed", { exact: true }).waitFor();
+	const lost = { approve: true, diagnose: false, inspect: false };
+	await page.route("**/v1/operations", async (route) => {
+		const { intent } = route.request().postDataJSON();
+		if (intent === "approve" && lost.approve) {
+			await route.fetch();
+			return route.abort();
+		}
+		if (intent === "diagnose" && lost.diagnose) return route.abort();
+		if (intent === "inspect" && lost.inspect) return route.abort();
+		return route.continue();
+	});
+	await press(page, "approve");
+	await page.getByText(/The result is uncertain/u).waitFor();
+	const { hash } = new URL(page.url());
+	expect(hash).toMatch(/^#[a-f0-9]{64}$/u);
+	await press(page, "change");
+	expect(new URL(page.url()).hash).toBe(hash);
+	lost.diagnose = true;
+	await page.reload();
+	await page.getByText("Result · approved", { exact: true }).waitFor();
+	await press(page, "load");
+	expect(new URL(page.url()).hash).toBe(hash);
+	lost.diagnose = false;
+	lost.inspect = true;
+	await page.reload();
+	await page.getByText(/The result is uncertain/u).waitFor();
+	lost.inspect = false;
+	await press(page, "inspect");
+	await page.getByText("Result · approved", { exact: true }).waitFor();
+	expect(world.executed).toEqual([]);
+	await press(page, "cancel");
+	await page.getByText("Result · cancelled", { exact: true }).waitFor();
+	expect(new URL(page.url()).hash).toBe("");
+}, 60_000);
+
+it("does not depend on the clock of the owner's device", async () => {
+	const page = await open(1280, 900);
+	await page.clock.install({ time: Date.now() + 360_000 });
+	await page.goto(world.url);
+	await observed(page);
+	expect(await text(page, "health")).toBe("Running");
+	await page.clock.fastForward(301_000);
+	expect(await text(page, "health")).toBe("Observation out of date");
+	expect(await page.locator("#open").isVisible()).toBe(false);
+});
+
+it("links a loopback address only on the computer that runs it", async () => {
+	world.state.application = {
+		tls: "loopback-only",
+		address: "http://127.0.0.1:3000",
+	};
+	const page = await open(1280, 900);
+	await page.goto(world.url);
+	await observed(page);
+	expect(await page.locator("#open").isVisible()).toBe(true);
+	const upstream = new URL(world.url).origin;
+	await page.route("http://console.example.org/**", async (route) => {
+		const { pathname } = new URL(route.request().url());
+		const { accept = "" } = route.request().headers();
+		const reply = await fetch(`${upstream}${pathname}`, {
+			method: route.request().method(),
+			headers: { accept, "content-type": "application/json" },
+			body: route.request().postData(),
+		});
+		return route.fulfill({
+			status: reply.status,
+			headers: Object.fromEntries(reply.headers),
+			body: await reply.text(),
+		});
+	});
+	await page.goto("http://console.example.org/operations");
+	await observed(page);
+	expect(await page.locator("#open").isVisible()).toBe(false);
+	expect(await text(page, "next")).toContain(
+		"Open http://127.0.0.1:3000 on the computer that runs it.",
+	);
+});

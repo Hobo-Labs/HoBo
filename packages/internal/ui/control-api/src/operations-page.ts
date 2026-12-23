@@ -83,7 +83,7 @@ const content = `
 <div class="line"><p id="scope"></p><p id="message" role="status" aria-live="polite">Checking access…</p></div>
 <div class="line"><h1 id="application">Deployment controls</h1><strong id="health"></strong></div>
 <dl id="facts" class="facts"></dl>
-<div class="row"><p id="next"></p><a class="primary" id="open" hidden></a><button id="resume" hidden>Plan resume</button><button id="retry" hidden>Plan retry</button><button id="pause" hidden>Plan pause</button><button id="restore" hidden>Plan restore</button><a href="#plan">Plan a change</a></div>
+<div class="row"><p id="next"></p><a class="primary" id="open" hidden></a><button id="resume" hidden>Plan resume</button><button id="retry" hidden>Plan retry</button><button id="pause" hidden>Plan pause</button><button id="restore" hidden>Plan restore</button><a href="#plan" id="change">Plan a change</a></div>
 ${applicationSummary}<div id="context" hidden></div>
 ${servicePanel}
 ${applicationPanel}<div class="grid">
@@ -172,10 +172,16 @@ const outcomes={
 }
 const phase=r=>outcomes[r.approval?.plan.request.action]?.[r.status]||phases[r.status]
 const operation=()=>/^#([a-f0-9]{64})$/.exec(location.hash)?.[1]
-function remember(r){
- const pending=["approved","started"].includes(r.status)
- if(pending||operation()===r.approval.plan.operationId)window.history.replaceState(null,"",pending?"#"+r.approval.plan.operationId:location.pathname)
+const keep=id=>window.history.replaceState(null,"","#"+id)
+function release(id){
+ if(id===operation())window.history.replaceState(null,"",location.pathname)
 }
+function remember(r){
+ const id=r.approval.plan.operationId
+ if(["approved","started"].includes(r.status))keep(id)
+ else if(r.status!=="proposed")release(id)
+}
+const actions={"health-failed":"retry","certificate-expired":"renew-certificate","volume-full":"expand-volume","credential-stale":"refresh-binding",stopped:"resume"}
 const alerts={
  stale:"The plan or observation changed or expired. Diagnose again and request a new plan.",
  resource_access:"You do not have access to this action. Ask the owner to check your invitation.",
@@ -201,9 +207,10 @@ async function send(body,done) {
    clearObservation()
    reset()
    forget()
-   if(body.intent==="inspect"&&body.operationId===operation())window.history.replaceState(null,"",location.pathname)
+   if(body.intent==="inspect")release(body.operationId)
   }
   else if(body.intent==="execute"||body.intent==="approve")reset()
+  if(body.intent==="approve"&&reply.status<500)release(body.approval.plan.operationId)
   const error=await reply.json()
   message(alerts[error.reason]||"Request refused.",true)
   return
@@ -310,10 +317,10 @@ function onObservation(r){
  text("next",r.remedy?.next||(fact.condition==="stopped"?"Plan a resume when you want it running again.":"Diagnose this deployment for recovery guidance."))
  if(!stale){
   get("restore").hidden=!fact.rollbackRef
-  get("retry").hidden=r.remedy?.action!=="retry"
+  get("retry").hidden=fact.condition!=="health-failed"
   get("resume").hidden=fact.condition!=="stopped"
   get("pause").hidden=fact.condition==="stopped"||r.application===undefined
-  get("action").value=r.remedy?.action||"retry"
+  get("action").value=actions[fact.condition]||"retry"
   suggest()
  }
  renderApplication(r.application,!stale)
@@ -335,6 +342,10 @@ for(const action of ["restore","retry","pause","resume"])click(action,()=>{
  suggest()
  get("target").focus()
 })
+click("change",event=>{
+ event.preventDefault()
+ get("action").focus()
+})
 click("status",()=>observe("status"))
 click("diagnose",()=>observe("diagnose"))
 get("action").onchange=suggest
@@ -352,7 +363,11 @@ click("load",()=>{
  try {review({status:"proposed",approval:JSON.parse(value("approval"))});message("Check the deployment and terms before approving.")}
  catch {reset();message(alerts.invalid,true)}
 })
-click("approve",()=>{if(approval)send({intent:"approve",approval},review)})
+click("approve",()=>{
+ if(!approval)return
+ keep(approval.plan.operationId)
+ send({intent:"approve",approval},review)
+})
 for(const intent of ["inspect","execute","cancel"])click(intent,()=>send({intent,operationId:value("id")},review))
 function forget(){
  invitation=undefined
@@ -377,7 +392,8 @@ click("grants",()=>send({intent:"audit"},r=>{get("history").hidden=false;text("h
 async function start(){
  await observe("diagnose")
  const operationId=operation()
- if(!operationId||!deployment)return
+ if(!operationId)return
+ get("id").value=operationId
  await send({intent:"inspect",operationId},review)
  if(!approval&&!operation())await observe("diagnose")
 }

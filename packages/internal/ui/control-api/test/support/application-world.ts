@@ -136,6 +136,7 @@ export const ownerStates: readonly {
 	readonly label: string;
 	readonly opens: boolean;
 	readonly next: RegExp;
+	readonly condition?: DeploymentFact["condition"];
 	readonly application: Partial<ApplicationObservation>;
 }[] = [
 	{
@@ -170,24 +171,28 @@ export const ownerStates: readonly {
 		label: "Degraded",
 		opens: true,
 		next: /Chat still works/u,
+		condition: "health-failed",
 		application: { services: services("unhealthy") },
 	},
 	{
 		label: "Degraded",
 		opens: true,
 		next: /Free space/u,
+		condition: "volume-full",
 		application: { disk: { usedMiB: 39_900, totalMiB: 40_000 } },
 	},
 	{
 		label: "Degraded",
 		opens: false,
 		next: /Do not sign in/u,
+		condition: "certificate-expired",
 		application: { tls: "failed" },
 	},
 	{
 		label: "Stopped",
 		opens: false,
 		next: /Plan a resume/u,
+		condition: "stopped",
 		application: {
 			install: "stopped",
 			reachability: "unreachable",

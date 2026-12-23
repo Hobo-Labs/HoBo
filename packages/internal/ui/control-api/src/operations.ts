@@ -75,6 +75,7 @@ async function overview(
 	const check = await mount.resolve(req);
 	if (!check) return 403;
 	const verified = await check({ intent: "status" });
+	if (verified.status === "unavailable") return 503;
 	const current = observation(verified);
 	if (
 		verified.status !== "observed" ||
@@ -176,6 +177,11 @@ export async function operationRoute(
 					? await overview(req, projects, mount, result)
 					: undefined;
 			if (project === 403) return json(res, 403, denied);
+			if (project === 503)
+				return json(res, 503, {
+					status: "unavailable",
+					reason: "refresh_before_retry",
+				});
 			if (project === 409)
 				return json(res, 409, { status: "refused", reason: "stale" });
 			if (run.stack) res.setHeader("x-hobo-application-stack", "available");

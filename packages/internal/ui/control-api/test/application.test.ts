@@ -41,7 +41,8 @@ async function fixture({ onTestFinished }: TestContext) {
 		seen,
 		intents: [] as string[],
 		reads: 0,
-		afterRead: () => {},
+		afterRead: (): void | Promise<void> => {},
+		status: "observed",
 		revoked: false,
 	};
 	const session = (req: IncomingMessage) =>
@@ -54,8 +55,9 @@ async function fixture({ onTestFinished }: TestContext) {
 			return Object.assign(
 				async (input: Parameters<Handler>[0]) => {
 					state.intents.push(JSON.stringify(input));
+					if (state.status !== "observed") return { status: state.status };
 					return {
-						status: "observed",
+						status: state.status,
 						scope,
 						fact: {
 							condition: "healthy",
@@ -69,9 +71,10 @@ async function fixture({ onTestFinished }: TestContext) {
 				{
 					application: {
 						clock: { now: () => new Date(now).toISOString() },
+						timeoutMs: 200,
 						async observe() {
 							state.reads++;
-							state.afterRead();
+							await state.afterRead();
 							return state.seen[owner];
 						},
 					},
@@ -153,4 +156,22 @@ it("only reads when the page refreshes", async (ctx) => {
 	const json = await (await read("first", "application/json")).json();
 	expect(json).not.toHaveProperty("application");
 	expect(state.reads).toBe(3);
+});
+
+it("reports a probe that never answers as unknown", async (ctx) => {
+	const { read, state } = await fixture(ctx);
+	state.afterRead = () => new Promise(() => {});
+	const response = await read("first");
+	expect(response.status).toBe(200);
+	expect(await body(response)).toContain('"application":null');
+});
+
+it("does not report a failed recheck as lost access", async (ctx) => {
+	const { read, state } = await fixture(ctx);
+	state.afterRead = () => {
+		state.status = "unavailable";
+	};
+	const response = await read("first");
+	expect(response.status).toBe(503);
+	expect(await response.text()).not.toContain("example.org");
 });

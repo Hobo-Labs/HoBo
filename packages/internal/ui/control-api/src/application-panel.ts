@@ -64,14 +64,24 @@ function headline(label,next){
  text("next",next)
  get("health").className=["Running","Ready for sign-in"].includes(label)?"good":"warn"
 }
+const causes={"disk-full":"volume-full","tls-failed":"certificate-expired","service-unhealthy":"health-failed","install-failed":"health-failed"}
+const loopback=host=>["127.0.0.1","localhost","[::1]"].includes(host)
 function renderApplication(a,current){
  if(a===undefined)return
+ if(a&&!a.stale&&fact.condition==="stopped"&&a.state!=="stopped")a={...a,install:"stopped",reachability:"unknown",state:"stopped",next:"",open:null,faults:[]}
+ const needs=a?.state==="stopped"?["stopped"]:(a?.faults||[]).map(f=>causes[f.reason]).filter(Boolean)
+ const elsewhere=a?.open&&loopback(new URL(a.open).hostname)&&!loopback(location.hostname)
  const outdated=()=>{
   get("open").hidden=true
   get("open").removeAttribute("href")
   headline("Observation out of date","Refresh status to check again. Refreshing never restarts anything.")
  }
- if(current&&fact.condition==="healthy")headline(states[a?.state]||states.unknown,a?.next||"No check of this application is available. Check that its host is connected, then refresh.")
+ if(current&&(fact.condition==="healthy"||needs.includes(fact.condition))){
+  const next=[a?.next||(a?get("next").textContent:"No check of this application is available. Check that its host is connected, then refresh.")]
+  if(fact.condition==="healthy"&&needs.length)next.push("The deployment check does not show this yet. Diagnose again before planning a change.")
+  if(elsewhere)next.push("Open "+a.open+" on the computer that runs it.")
+  headline(states[a?.state]||states.unknown,next.join(" "))
+ }
  show("checks",[["Installation",known("install",a)],["Address",known("reachability",a)],["Owner access",known("ownerAccess",a)],["Model",known("model",a)],["Last healthy",moment(a?.lastHealthyAtMs)]])
  if(a?.stale)get("checks").append(line("dt","Checked"),line("dd",local(a.observedAtMs)+" · out of date"))
  rows("faults",a?.faults||[],f=>[line("strong",f.action),line("small","Reference "+f.correlationId+" · "+f.reason+(f.service?" · "+f.service:""))])
@@ -82,11 +92,11 @@ function renderApplication(a,current){
  rows("logs",a?.logs||[],l=>[line("strong",l.service+" · "+l.level),line("p",l.code+" · "+local(l.atMs))])
  get("upkeep").hidden=get("advanced").hidden=false
  get("recovery").hidden=!a?.guides.length
- if(a?.open&&current&&fact.condition!=="certificate-expired"){
+ if(a?.open&&!elsewhere&&current&&fact.condition!=="certificate-expired"){
   get("open").href=a.open
   text("open","Open "+a.name)
   get("open").hidden=false
  }
- if(current&&a&&!a.stale)expiry=setTimeout(outdated,Math.max(0,a.expiresAtMs-Date.now()))
+ if(current&&a&&!a.stale)expiry=setTimeout(outdated,a.remainingMs)
 }
 `;
