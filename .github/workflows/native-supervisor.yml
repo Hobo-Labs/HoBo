@@ -1,0 +1,42 @@
+name: HoBo native supervisor
+
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-supervisor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  relay-native-supervisor:
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
+    with:
+      github: ubuntu-latest
+
+  native-supervisor:
+    name: Managed releases on a systemd user service
+    needs: [relay-native-supervisor]
+    if: ${{ !cancelled() && needs.relay-native-supervisor.result == 'success' }}
+    runs-on: ${{ needs.relay-native-supervisor.outputs.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: $/.github/actions/ci-runner-preflight
+      - uses: $/.github/actions/deps-layer
+      - name: Start the runner's systemd user manager
+        run: |
+          set -euo pipefail
+          sudo -n loginctl enable-linger "$(id -un)"
+          sudo -n systemctl start "user@$(id -u).service"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - name: Run the native supervisor lane
+        run: bash scripts/ci/lanes/native-supervisor.sh

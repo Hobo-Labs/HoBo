@@ -833,6 +833,17 @@ export function createDesiredState(d: DesiredStateDeps): DesiredState {
 		update,
 		apply,
 		reject,
+		async pending(campId: CampId) {
+			const { deltas, openDeltaId } = await spec(campId);
+			return openDeltaId === undefined
+				? undefined
+				: deltas.get(openDeltaId)?.record;
+		},
+		async decision(deltaId: DeltaId) {
+			const campId = await campOfDelta(deltaId);
+			if (campId === undefined) return undefined;
+			return (await spec(campId)).deltas.get(deltaId)?.decision;
+		},
 		spec,
 	});
 }

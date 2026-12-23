@@ -49,6 +49,7 @@ describe.skipIf(cue === undefined)(
 					"deferred",
 					"failed",
 					"requested",
+					"rollback-requested",
 					"rolled-back",
 					"succeeded",
 					"supersede-requested",
