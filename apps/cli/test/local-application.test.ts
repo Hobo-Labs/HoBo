@@ -373,16 +373,16 @@ it("pauses and resumes the approved containers, and repeats neither change", asy
 	expect(fixture.world.changes.slice(1)).toEqual(["start"]);
 });
 
-it("restarts only the unhealthy service, and a lost retry stays failed until a new plan", async (ctx) => {
+it("restarts only the unhealthy service, and a lost retry stays unknown and never runs twice", async (ctx) => {
 	const fixture = await deployment(ctx);
 	await fixture.set(["web"], "running", "unhealthy");
 	const first = await serve(ctx, fixture);
 	const session = await signIn(first);
 	fixture.world.failStart = true;
 	const lost = await change(first, session, "retry");
-	expect((await lost.execute()).status).toBe("failed");
+	expect((await lost.execute()).status).toBe("unknown");
 	const done = fixture.world.changes.length;
-	expect((await lost.execute()).status).toBe("failed");
+	expect((await lost.execute()).status).toBe("unknown");
 	expect(fixture.world.changes).toHaveLength(done);
 	expect(fixture.world.changes[0]).toBe("restart --no-deps --timeout 10 web");
 	await first.stop();
@@ -396,7 +396,7 @@ it("restarts only the unhealthy service, and a lost retry stays failed until a n
 			intent: "inspect",
 			operationId: lost.operationId,
 		}),
-	).toMatchObject({ status: "failed" });
+	).toMatchObject({ status: "unknown" });
 	const retry = await change(second, again, "retry");
 	expect((await retry.execute()).status).toBe("recovered");
 });
