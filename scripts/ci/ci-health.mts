@@ -12,13 +12,11 @@ import {
 } from "../lib/input-schemas.mts";
 import { reportsRunnerDisconnect } from "./runner-routing.mts";
 
-export const SIGNALS = ["H1", "H2", "H3", "H6", "H8", "H11"] as const;
+export const SIGNALS = ["H1", "H6", "H8", "H11"] as const;
 export type Signal = (typeof SIGNALS)[number];
 
 export const SIGNAL_NAMES = {
 	H1: "routing did not run",
-	H2: "routing slip unusable",
-	H3: "no routing slip",
 	H6: "stall",
 	H8: "paid minutes",
 	H11: "relay stale",
@@ -58,7 +56,6 @@ export const PAID_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
 	"CI health",
 	"Merge flow",
 	"Dependency health",
-	"Routing slip transport",
 ]);
 export const RUNNER_LABELS: ReadonlySet<string> = new Set([
 	"hobo",
@@ -72,11 +69,6 @@ export const PAID_HOSTED_LABELS: ReadonlySet<string> = new Set([
 
 export const NOTICE_TITLE = "hobo-ci-route";
 export const FALLBACK_TITLE = "hobo-ci-route-fallback";
-
-export const ABSENT_SLIP_WHYS: ReadonlySet<string> = new Set([
-	"no routing slip",
-	"slip expired",
-]);
 
 export type JsonValue =
 	| null
@@ -225,9 +217,9 @@ export type SignalResult = Readonly<{
 }>;
 
 export type RouteNotice = Readonly<{
-	slip: "used" | "refused" | "unasked";
+	tier: string;
 	why: string;
-	refusedBy: "slip" | "queue" | "none";
+	refusedBy: "queue" | "none";
 }>;
 
 export type Refusal = "pin" | "fleet" | "fallback" | "unrouted";
@@ -241,8 +233,6 @@ export type RefusalMinutes = {
 
 export type Signals = Readonly<{
 	H1: SignalResult;
-	H2: SignalResult;
-	H3: SignalResult;
 	H6: SignalResult;
 	H8: SignalResult;
 	H11: SignalResult;
@@ -262,12 +252,6 @@ export type HealthReport = Readonly<{
 	requests: number;
 	signals: Signals;
 	paidMinutes: Readonly<{ total: number; byRefusal: RefusalMinutes }>;
-	slipRefusals: SlipRefusals;
-}>;
-
-export type SlipRefusals = Readonly<{
-	total: number;
-	byReason: Readonly<Record<string, number>>;
 }>;
 
 export type Thresholds = Readonly<{
@@ -294,19 +278,17 @@ function plural(count: number, word: string): string {
 
 export function parseRouteNotice(message: string): RouteNotice | undefined {
 	const record = asObject(parseJson(message));
-	const slip = asText(record?.slip);
+	const tier = asText(record?.tier);
+	const why = asText(record?.why);
 	const refusedBy = asText(record?.refusedBy);
 	if (
-		asNumber(record?.v) !== 2 ||
-		(slip !== "used" && slip !== "refused" && slip !== "unasked") ||
-		(refusedBy !== "slip" && refusedBy !== "queue" && refusedBy !== "none")
+		asNumber(record?.v) !== 3 ||
+		tier === undefined ||
+		why === undefined ||
+		(refusedBy !== "queue" && refusedBy !== "none")
 	)
 		return undefined;
-	return {
-		slip,
-		why: asText(record?.why) ?? "",
-		refusedBy,
-	};
+	return { tier, why, refusedBy };
 }
 
 export function routeCheckRuns(
@@ -352,7 +334,6 @@ export function routeEvidence(pages: RunPages): RouteEvidence {
 			return notice ? [notice] : [];
 		});
 		notices.push(...decisions);
-		if (decisions.some((notice) => notice.refusedBy === "slip")) continue;
 		const warnings = annotations
 			.filter((annotation) => annotation.title === FALLBACK_TITLE)
 			.map((annotation) => annotation.message);
@@ -377,76 +358,6 @@ export function signalH1(evidence: readonly RouteEvidence[]): SignalResult {
 		state: "breach",
 		summary: `${plural(count, "routing failure")} in ${plural(hits.length, "run")}`,
 		evidence: cap(hits.flatMap((entry) => entry.routingFailures)),
-	};
-}
-
-export function h2Breaches(unusable: number, read: number): boolean {
-	return (
-		(read >= 20 && unusable / read > 0.05) || (read >= 5 && unusable === read)
-	);
-}
-
-export function signalH2(evidence: readonly RouteEvidence[]): SignalResult {
-	let read = 0;
-	const lines: string[] = [];
-	for (const entry of evidence)
-		for (const notice of entry.notices) {
-			if (notice.slip === "used") read += 1;
-			if (notice.slip !== "refused" || ABSENT_SLIP_WHYS.has(notice.why))
-				continue;
-			read += 1;
-			lines.push(`${entry.run.htmlUrl}: ${notice.why}`);
-		}
-	return {
-		state: h2Breaches(lines.length, read) ? "breach" : "clear",
-		summary: `${lines.length} of ${read} routing slips unusable`,
-		evidence: cap(lines),
-	};
-}
-
-export function countSlipRefusals(
-	evidence: readonly RouteEvidence[],
-): SlipRefusals {
-	const counts = new Map<string, number>();
-	for (const entry of evidence)
-		for (const notice of entry.notices)
-			if (notice.refusedBy === "slip")
-				counts.set(notice.why, (counts.get(notice.why) ?? 0) + 1);
-	const sorted = [...counts].sort(
-		([a, left], [b, right]) => right - left || a.localeCompare(b),
-	);
-	return {
-		total: sorted.reduce((sum, [, count]) => sum + count, 0),
-		byReason: Object.fromEntries(sorted),
-	};
-}
-
-function describeRefusals(refusals: SlipRefusals): string {
-	return Object.entries(refusals.byReason)
-		.map(([why, count]) => `${why} ${count}`)
-		.join(", ");
-}
-
-export function signalH3(evidence: readonly RouteEvidence[]): SignalResult {
-	const hits = evidence.filter((entry) =>
-		entry.notices.some(
-			(notice) => notice.slip === "refused" && ABSENT_SLIP_WHYS.has(notice.why),
-		),
-	);
-	if (hits.length === 0)
-		return {
-			state: "clear",
-			summary: "every route job that read a slip found a current one",
-			evidence: [],
-		};
-	const reasons = Object.entries(countSlipRefusals(evidence).byReason)
-		.filter(([why]) => ABSENT_SLIP_WHYS.has(why))
-		.map(([why, count]) => `${why} ${count}`)
-		.join(", ");
-	return {
-		state: "breach",
-		summary: `${plural(hits.length, "run")} refused because no current routing slip was available (${reasons})`,
-		evidence: cap(hits.map((entry) => entry.run.htmlUrl)),
 	};
 }
 
@@ -518,7 +429,8 @@ export function runRefusal(entry: RouteEvidence): Refusal {
 	const last = entry.notices.at(-1);
 	if (!last) return "unrouted";
 	if (last.refusedBy !== "none") return "fallback";
-	return last.slip === "unasked" ? "pin" : "fleet";
+	if (last.why === "pinned") return "pin";
+	return last.tier === "github" ? "fallback" : "fleet";
 }
 
 export function paidMinutes(job: WorkflowJob): number {
@@ -618,8 +530,6 @@ export function evaluate(input: EvaluateInput): HealthReport {
 	const h8 = signalH8(input.data.runs, input.thresholds.paidMinutesPerWindow);
 	const signals: Signals = {
 		H1: signalH1(evidence),
-		H2: signalH2(evidence),
-		H3: signalH3(evidence),
 		H6: signalH6(input.data.runs, input.nowMs, input.thresholds.stallMinutes),
 		H8:
 			input.truncated && h8.result.state === "clear"
@@ -646,7 +556,6 @@ export function evaluate(input: EvaluateInput): HealthReport {
 		requests: input.requests,
 		signals,
 		paidMinutes: { total: h8.total, byRefusal: h8.byRefusal },
-		slipRefusals: countSlipRefusals(evidence),
 	};
 }
 
@@ -657,12 +566,6 @@ export function renderReport(report: HealthReport): string {
 		`Window ${report.windowStart} to ${report.windowEnd}: ${plural(report.runs, "run")}${report.truncated ? ", incomplete" : ""}, ${plural(report.requests, "request")}.`,
 	];
 	if (report.failure) lines.push("", `Failed: ${report.failure}`);
-	lines.push(
-		"",
-		report.slipRefusals.total === 0
-			? "Routing slip refusals: none."
-			: `Routing slip refusals: ${report.slipRefusals.total} (${describeRefusals(report.slipRefusals)}).`,
-	);
 	lines.push("", "| Signal | State | Summary |", "| --- | --- | --- |");
 	for (const signal of SIGNALS) {
 		const result = report.signals[signal];
@@ -1282,8 +1185,6 @@ export async function main(
 			requests: http.requests(),
 			signals: {
 				H1: NOT_COMPUTED,
-				H2: NOT_COMPUTED,
-				H3: NOT_COMPUTED,
 				H6: NOT_COMPUTED,
 				H8: NOT_COMPUTED,
 				H11: NOT_COMPUTED,
@@ -1292,7 +1193,6 @@ export async function main(
 				total: 0,
 				byRefusal: { pin: 0, fleet: 0, fallback: 0, unrouted: 0 },
 			},
-			slipRefusals: { total: 0, byReason: {} },
 		};
 	}
 	const markdown = renderReport(report);

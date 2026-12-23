@@ -1,11 +1,24 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { z } from "zod";
 import { type LocalContainerPlan, socketPath } from "./local-container-plan.js";
+import type { LocalWorkerPhase } from "./local-start-phase.js";
+
+export class LocalContainerStartError extends Error {
+	constructor(
+		readonly reason: string,
+		next = "Stored data was kept. Run `hobo up` again to retry",
+		options?: ErrorOptions,
+	) {
+		super(`${reason}. ${next}.`, options);
+	}
+}
 
 export function dockerCommand(
 	args: readonly string[],
 	stdin?: string,
 	timeout = 10000,
+	signal?: AbortSignal,
 ) {
 	return new Promise<string>((resolve, reject) => {
 		const child = execFile(
@@ -18,6 +31,7 @@ export function dockerCommand(
 				encoding: "utf8",
 			},
 			(error, stdout) => {
+				signal?.removeEventListener("abort", interrupt);
 				if (error)
 					reject(
 						new Error(
@@ -29,6 +43,8 @@ export function dockerCommand(
 				else resolve(stdout.trim());
 			},
 		);
+		const interrupt = () => child.kill("SIGTERM");
+		signal?.addEventListener("abort", interrupt, { once: true });
 		child.stdin?.on("error", () => undefined);
 		child.stdin?.end(stdin);
 	});
@@ -69,15 +85,58 @@ const container = z.strictObject({
 	image: z.string(),
 	name: z.string(),
 	approval: z.string(),
-	healthy: z.boolean(),
+	state: z.object({
+		Status: z.enum([
+			"created",
+			"running",
+			"paused",
+			"restarting",
+			"removing",
+			"exited",
+			"dead",
+		]),
+		Health: z
+			.object({
+				Status: z.enum(["", "none", "starting", "healthy", "unhealthy"]),
+			})
+			.nullish(),
+	}),
 });
+type Member = z.infer<typeof container>;
 const inspectFormat =
-	'{"id":{{json .Id}},"image":{{json .Image}},"name":{{json (index .Config.Labels "com.docker.compose.service")}},"approval":{{json (index .Config.Labels "io.hobo.approval")}},"healthy":{{if and .State.Running .State.Health (eq .State.Health.Status "healthy")}}true{{else}}false{{end}}}';
+	'{"id":{{json .Id}},"image":{{json .Image}},"name":{{json (index .Config.Labels "com.docker.compose.service")}},"approval":{{json (index .Config.Labels "io.hobo.approval")}},"state":{{json .State}}}';
 
-async function members(
-	{ projectName, approval, digest }: LocalContainerPlan,
-	run = dockerCommand,
-) {
+function isHealthy(member: Member | undefined) {
+	return (
+		member?.state.Status === "running" &&
+		member.state.Health?.Status === "healthy"
+	);
+}
+
+function canResume({ state: { Status: state, Health: health } }: Member) {
+	return (
+		state === "created" ||
+		state === "exited" ||
+		(state === "running" && health?.Status !== "unhealthy")
+	);
+}
+
+function describeFailure(name: string, member: Member | undefined) {
+	if (!member || member.state.Status === "created")
+		return `Service ${name} did not start`;
+	if (member.state.Status !== "running")
+		return `Service ${name} stopped before it became healthy`;
+	return member.state.Health?.Status === "unhealthy"
+		? `Service ${name} is unhealthy`
+		: `Service ${name} timed out before it became healthy`;
+}
+
+type ContainerProject = Pick<
+	LocalContainerPlan,
+	"projectName" | "approval" | "digest"
+>;
+
+async function inspectProject(projectName: string, run = dockerCommand) {
 	const ids = await run([
 		"ps",
 		"--all",
@@ -85,8 +144,7 @@ async function members(
 		"--no-trunc",
 		...projectFilter(projectName),
 	]);
-	const result = new Map<string, z.infer<typeof container>>();
-	if (!ids) return result;
+	if (!ids) return [];
 	const list = ids.split("\n");
 	if (list.some((id) => !/^[a-f0-9]{64}$/u.test(id)))
 		throw new Error("Local container identity is missing");
@@ -98,18 +156,96 @@ async function members(
 		inspectFormat,
 		...list,
 	]);
-	for (const row of output.split("\n")) {
-		const member = container.parse(JSON.parse(row));
-		if (
-			member.approval !== digest ||
-			member.image !== approval.images[member.name] ||
-			result.has(member.name)
+	return output.split("\n").map((row) => container.parse(JSON.parse(row)));
+}
+
+function isEarlierApproval(member: Member, digest: string) {
+	return (
+		member.approval !== digest && /^sha256:[a-f0-9]{64}$/u.test(member.approval)
+	);
+}
+
+async function projectContainers(
+	{ projectName, approval, digest }: ContainerProject,
+	run = dockerCommand,
+) {
+	const list = await inspectProject(projectName, run);
+	if (
+		list.some(
+			(member) =>
+				member.approval !== digest ||
+				member.image !== approval.images[member.name],
 		)
+	)
+		throw new Error("Unexpected local container project membership");
+	return list;
+}
+
+async function removableContainers(
+	{ projectName, approval, digest }: ContainerProject,
+	run = dockerCommand,
+) {
+	const list = await inspectProject(projectName, run);
+	if (
+		list.some(
+			(member) =>
+				!isEarlierApproval(member, digest) &&
+				(member.approval !== digest ||
+					member.image !== approval.images[member.name]),
+		)
+	)
+		throw new Error("Unexpected local container project membership");
+	return list;
+}
+
+async function members(project: ContainerProject, run = dockerCommand) {
+	const result = new Map<string, Member>();
+	for (const member of await projectContainers(project, run)) {
+		if (result.has(member.name))
 			throw new Error("Unexpected local container project membership");
 		result.set(member.name, member);
 	}
 	return result;
 }
+
+export async function hasProjectContainers(
+	projectName: string,
+	run = dockerCommand,
+	engineSocket = socketPath,
+) {
+	try {
+		return (
+			(await run(["ps", "--all", "--quiet", ...projectFilter(projectName)])) !==
+			""
+		);
+	} catch (error) {
+		if (!existsSync(engineSocket)) return false;
+		throw error;
+	}
+}
+
+export async function removeLocalContainers(
+	project: ContainerProject,
+	run = dockerCommand,
+) {
+	if (!(await removableContainers(project, run)).length) return false;
+	await run(
+		[
+			"compose",
+			"--project-name",
+			project.projectName,
+			"down",
+			"--timeout",
+			"3",
+		],
+		undefined,
+		60_000,
+	);
+	if ((await removableContainers(project, run)).length)
+		throw new Error("Local container shutdown is incomplete");
+	return true;
+}
+
 export function localContainerEngine(
 	input: LocalContainerPlan,
 	snapshot: string,
@@ -154,7 +290,7 @@ export function localContainerEngine(
 		}),
 	);
 	const config = JSON.stringify({ ...plan, services });
-	const compose = (args: string[], timeout: number) =>
+	const compose = (args: string[], timeout: number, signal?: AbortSignal) =>
 		transport.run(
 			[
 				"compose",
@@ -170,6 +306,7 @@ export function localContainerEngine(
 			],
 			config,
 			timeout,
+			signal,
 		);
 	let active: Awaited<ReturnType<typeof members>> | undefined;
 	async function probe() {
@@ -180,7 +317,7 @@ export function localContainerEngine(
 			current.size !== Object.keys(services).length ||
 			Array.from(current.values()).some(
 				(member) =>
-					!member.healthy ||
+					!isHealthy(member) ||
 					(active && active.get(member.name)?.id !== member.id),
 			)
 		)
@@ -202,18 +339,80 @@ export function localContainerEngine(
 		active = current;
 		return { status: response.status, body: "" };
 	}
+	async function removeUnusableLeftovers() {
+		const leftovers = await inspectProject(projectName, transport.run);
+		if (leftovers.some((member) => isEarlierApproval(member, digest)))
+			throw new LocalContainerStartError(
+				"Containers from an earlier approval of this Bindle remain",
+				"Stored data was kept. Run `hobo down`, then `hobo up` to retry",
+			);
+		const found = await projectContainers(input, transport.run);
+		const unusable = found.filter(
+			(member) =>
+				!canResume(member) ||
+				found.some(({ id, name }) => name === member.name && id !== member.id),
+		);
+		if (unusable.length)
+			await transport.run(
+				["rm", "--force", ...unusable.map(({ id }) => id)],
+				undefined,
+				30_000,
+			);
+	}
+	async function startFailure() {
+		const current = new Map(
+			(await projectContainers(input, transport.run)).map((member) => [
+				member.name,
+				member,
+			]),
+		);
+		const pending = Object.entries(plan.services).filter(
+			([name]) => !isHealthy(current.get(name)),
+		);
+		const pendingNames = new Set(pending.map(([name]) => name));
+		const causes = pending.filter(
+			([, spec]) =>
+				!Object.keys(spec.depends_on ?? {}).some((name) =>
+					pendingNames.has(name),
+				),
+		);
+		return new LocalContainerStartError(
+			causes.length
+				? causes
+						.map(([name]) => describeFailure(name, current.get(name)))
+						.join(". ")
+				: `Service ${endpoint.name} did not pass its local HTTP check`,
+		);
+	}
 	async function close() {
-		const current = await members(input, transport.run);
+		const current = await projectContainers(input, transport.run);
 		if (
 			active &&
-			Array.from(current.values()).some(
-				(member) => active?.get(member.name)?.id !== member.id,
-			)
+			current.some((member) => active?.get(member.name)?.id !== member.id)
 		)
 			throw new Error("Local container identity changed before shutdown");
 		await compose(["down", "--timeout", "3"], 60_000);
-		if ((await members(input, transport.run)).size)
+		if ((await projectContainers(input, transport.run)).length)
 			throw new Error("Local container shutdown is incomplete");
+	}
+	async function rollBack() {
+		const failure = await startFailure().catch(() => undefined);
+		try {
+			await close();
+		} catch (cause) {
+			if (!failure) throw cause;
+			throw new LocalContainerStartError(
+				failure.reason,
+				"Stored data was kept, but its containers could not be removed. Run `hobo down`, then `hobo up` to retry",
+				{ cause },
+			);
+		}
+		return (
+			failure ??
+			new LocalContainerStartError(
+				"The local containers did not become healthy",
+			)
+		);
 	}
 	return {
 		primaryUrl,
@@ -223,10 +422,18 @@ export function localContainerEngine(
 				() => true,
 				() => false,
 			),
-		async start() {
-			await verifyLocalImages(input, transport.run);
-			await members(input, transport.run);
+		async start(
+			report: (phase: LocalWorkerPhase) => void = () => undefined,
+			signal?: AbortSignal,
+		) {
+			let owned = false;
 			try {
+				signal?.throwIfAborted();
+				await verifyLocalImages(input, transport.run);
+				await removeUnusableLeftovers();
+				owned = true;
+				report("Starting");
+				signal?.throwIfAborted();
 				await compose(
 					[
 						"up",
@@ -239,11 +446,18 @@ export function localContainerEngine(
 						"never",
 					],
 					270_000,
+					signal,
 				);
-				return await probe();
+				report("Checking");
+				const ready = await probe();
+				signal?.throwIfAborted();
+				return ready;
 			} catch (error) {
-				await close();
-				throw error;
+				if (signal?.aborted) {
+					await close();
+					throw error;
+				}
+				throw owned ? await rollBack() : error;
 			}
 		},
 	};
