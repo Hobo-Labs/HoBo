@@ -32,6 +32,7 @@ export { PulumiEngineUnavailableError } from "./pulumi-engine-errors.js";
 
 export const PULUMI_CLI_MISSING = "pulumi-cli-missing";
 export const PULUMI_UNSUPPORTED_RESOURCE = "pulumi-unsupported-resource-type";
+export const PULUMI_WORKER_SCRIPT_MISSING = "pulumi-worker-script-missing";
 
 // The hobo resource classes provider realize() emits, mapped to real Pulumi
 // YAML type tokens (package:Resource shorthand). Anything else fails closed —
@@ -88,7 +89,7 @@ interface IacProgramLike {
 // on the process env pulumi reads; only the account id is program config.
 export function renderPulumiYamlProgram(
 	resource: IacResourceLike,
-	options: { readonly accountId: string },
+	options: { readonly accountId: string; readonly destroying?: boolean },
 ): string {
 	const token = pulumiYamlToken(resource.type);
 	if (token === undefined) {
@@ -104,9 +105,7 @@ export function renderPulumiYamlProgram(
 	const properties: JsonBag = { accountId: options.accountId };
 	if (token === "cloudflare:WorkersScript") {
 		properties.name = resource.name;
-		properties.content = isJsonString(cfOptions.script)
-			? cfOptions.script
-			: DEFAULT_WORKER_SCRIPT;
+		properties.content = workerScript(resource.name, cfOptions, options);
 	} else if (token === "cloudflare:WorkersKvNamespace") {
 		properties.title = resource.name;
 	} else if (token === "cloudflare:Queue") {
@@ -218,8 +217,27 @@ function cronTrigger(
 	return { scriptName, cron: cron.trim() };
 }
 
-const DEFAULT_WORKER_SCRIPT =
-	'export default { async fetch() { return new Response("hello from hobo"); } };';
+function workerScript(
+	name: string,
+	cfOptions: JsonObject,
+	{ destroying = false }: { readonly destroying?: boolean },
+): string {
+	const { script } = cfOptions;
+	if (isJsonString(script) && script !== "") return script;
+	if (destroying) return "";
+	throw new PulumiEngineUnavailableError(
+		PULUMI_WORKER_SCRIPT_MISSING,
+		`Worker '${name}' has no Cloudflare option \`script\`, so there is no code to deploy. The Pulumi engine never deploys a placeholder Worker. Deploy this Worker through the Alchemy Yard instead.`,
+	);
+}
+
+export function assertRenderable(
+	program: Pick<IacProgramLike, "resources">,
+): void {
+	for (const resource of program.resources) {
+		renderPulumiYamlProgram(resource, { accountId: "unset-account" });
+	}
+}
 
 function outputExpression(
 	token: string,
@@ -325,6 +343,7 @@ export function createPulumiCliAutomationEngine(
 	function ensureStack(
 		program: IacProgramLike,
 		resource: IacResourceLike,
+		destroying = false,
 	): StackLocation {
 		const stackKey = createPerResourceStackKey(program, resource.name);
 		const dir = stackDir(stackKey);
@@ -332,6 +351,7 @@ export function createPulumiCliAutomationEngine(
 			join(dir, "Pulumi.yaml"),
 			renderPulumiYamlProgram(resource, {
 				accountId: env.CLOUDFLARE_ACCOUNT_ID ?? "unset-account",
+				destroying,
 			}),
 		);
 		run(["stack", "select", "--create", "hobo"], dir);
@@ -406,6 +426,7 @@ export function createPulumiCliAutomationEngine(
 		},
 		async preview(program: IacProgramLike) {
 			ensureAvailable();
+			assertRenderable(program);
 			const changes = [];
 			for (const resource of program.resources) {
 				const change = previewResource(program, resource);
@@ -423,6 +444,7 @@ export function createPulumiCliAutomationEngine(
 		},
 		async apply(program: IacProgramLike, expectedChanges: readonly unknown[]) {
 			ensureAvailable();
+			assertRenderable(program);
 			const resources: JsonBag = Object.create(null);
 			for (const resource of program.resources) {
 				const { dir, stackKey } = ensureStack(program, resource);
@@ -452,6 +474,7 @@ export function createPulumiCliAutomationEngine(
 		},
 		async refresh(program: IacProgramLike) {
 			ensureAvailable();
+			assertRenderable(program);
 			const drifted = [];
 			for (const resource of program.resources) {
 				const { dir } = ensureStack(program, resource);
@@ -477,7 +500,7 @@ export function createPulumiCliAutomationEngine(
 			ensureAvailable();
 			const destroyed: JsonBag = Object.create(null);
 			for (const resource of [...program.resources].reverse()) {
-				const { dir, stackKey } = ensureStack(program, resource);
+				const { dir, stackKey } = ensureStack(program, resource, true);
 				run(["destroy", "--yes"], dir);
 				destroyed[resource.name] = {
 					id: `pulumi:stack:${resource.name}`,

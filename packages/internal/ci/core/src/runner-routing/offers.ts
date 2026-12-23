@@ -1,6 +1,6 @@
 import { type BudgetPolicy, parseBudgetPolicy } from "@hobo/core";
 import type { FleetCapacity } from "@hobo/fleet-core";
-import type { Account, Lease } from "../_generated/ci_pb.js";
+import type { Account, Lease, Offer } from "../_generated/ci_pb.js";
 import {
 	ciBudgetLeaseScope,
 	ciBudgetPolicy,
@@ -14,7 +14,11 @@ import {
 import { ACTIVE_STATES, shouldCountLocalUsage } from "../routing.js";
 import type { RunnerProviderState } from "./balance.js";
 import type { RunnerFinancialModel, RunnerOfferCatalog } from "./models.js";
-import { type RunnerCommercialState, usdToMicrosCeil } from "./pricing.js";
+import {
+	offerAtCommercialTerms,
+	type RunnerCommercialState,
+	usdToMicrosCeil,
+} from "./pricing.js";
 
 export function modelledOfferTerms(model: RunnerFinancialModel) {
 	const priceMicrosPerMinute = usdToMicrosCeil(model.usdPerMinute);
@@ -45,6 +49,7 @@ export type RunnerAccountFacts = Readonly<{
 	unhealthyOfferIds?: ReadonlySet<string>;
 	publicRepositoryOfferIds?: ReadonlySet<string>;
 	hoboCapacity?: FleetCapacity;
+	pricingWindow?: Readonly<{ at: string; minutes: number }>;
 }>;
 
 type ProviderOccupancy = Pick<
@@ -82,6 +87,19 @@ function hoboFromFleet(
 	};
 }
 
+function offerInWindow(
+	offer: Offer,
+	window: RunnerAccountFacts["pricingWindow"],
+): Offer | undefined {
+	if (!offer.commercialTerms) return offer;
+	if (!window) return undefined;
+	try {
+		return offerAtCommercialTerms(offer, window.at, window.minutes);
+	} catch {
+		return undefined;
+	}
+}
+
 export function runnerProvidersFromAccount(
 	account: Account,
 	leases: readonly Lease[],
@@ -98,7 +116,9 @@ export function runnerProvidersFromAccount(
 		)
 	)
 		return [];
-	return account.offers.flatMap((offer) => {
+	return account.offers.flatMap((configured) => {
+		const offer = offerInWindow(configured, facts.pricingWindow);
+		if (!offer) return [];
 		const base = facts.catalog.modelForOffer(offer);
 		if (!base) return [];
 		const isolated = base.binding === "inject";

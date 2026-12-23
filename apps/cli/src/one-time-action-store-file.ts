@@ -182,15 +182,13 @@ function parseKey(text: string): Buffer {
 	return key;
 }
 
-export function createFileOneTimeActionStore(
-	options: FileOneTimeActionStoreOptions,
-): FileOneTimeActionStore {
-	const directory = join(options.home, ACTIONS_DIRECTORY);
-	ensureDirectory(directory);
-	const kept = options.key ?? ownerKeys.reveal(CLAIM_ACTION_KEY);
-	const key = kept !== undefined ? parseKey(kept) : loadKey(options.home);
-	const localKeyFile = join(options.home, KEY_FILE);
-	if (kept !== undefined && existsSync(localKeyFile)) {
+export function ownerClaimKey(
+	home: string,
+	provided: string | undefined = ownerKeys.reveal(CLAIM_ACTION_KEY),
+): Buffer {
+	const key = provided !== undefined ? parseKey(provided) : loadKey(home);
+	const localKeyFile = join(home, KEY_FILE);
+	if (provided !== undefined && existsSync(localKeyFile)) {
 		const localKey = Buffer.from(
 			readFileSync(localKeyFile, "utf8").trim(),
 			"base64",
@@ -201,9 +199,22 @@ export function createFileOneTimeActionStore(
 				"the secret-store key does not match the existing local key; keep the original key to preserve pending claim actions",
 			);
 	}
+	return key;
+}
+
+export function ownerSubjectOf(key: Buffer): string {
+	return `owner:${createHmac("sha256", key).update(OWNER_SUBJECT_LABEL).digest("hex").slice(0, 32)}`;
+}
+
+export function createFileOneTimeActionStore(
+	options: FileOneTimeActionStoreOptions,
+): FileOneTimeActionStore {
+	const directory = join(options.home, ACTIONS_DIRECTORY);
+	ensureDirectory(directory);
+	const key = ownerClaimKey(options.home, options.key);
 	const auditLog: OneTimeActionAudit[] = [];
 	const identity = createOwnerAuthority();
-	const subject = `owner:${createHmac("sha256", key).update(OWNER_SUBJECT_LABEL).digest("hex").slice(0, 32)}`;
+	const subject = ownerSubjectOf(key);
 
 	const pathFor = (id: string) => join(directory, `${safeId(id)}.json`);
 

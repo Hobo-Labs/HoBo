@@ -6,6 +6,7 @@
 // are dropped — with everything granted to them — when the suite ends.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
 	type Awaitable,
 	CUSTODY_ROLES,
@@ -41,6 +42,7 @@ import {
 	sqlStateOf,
 } from "../src/index.js";
 import {
+	captureObjectsOf,
 	freshNamespace,
 	LIVE_URL,
 	type LiveHarness,
@@ -48,6 +50,9 @@ import {
 	livePool,
 	NOW,
 	postgresHarness,
+	releaseUnfinishedCapture,
+	slotWaitsForTransaction,
+	waitUntil,
 } from "./engine-support.js";
 
 const EVENTS: DatasetSchema = parseDatasetSchema({
@@ -154,6 +159,25 @@ describe.skipIf(!LIVE_URL)(
 			const leftovers = await leftoverCaptureObjects(pool);
 			await pool.end();
 			assert.deepEqual(leftovers, []);
+		});
+
+		test("a session the server ends between two statements rejects its transaction, and the next one runs", async () => {
+			const executor = createPgExecutor(pool);
+			await assert.rejects(
+				executor.transaction(async (tx) => {
+					const { rows } = await tx.query(
+						"SELECT pg_backend_pid()::text AS pid",
+					);
+					await pool.query("SELECT pg_terminate_backend($1::int, 10000)", [
+						rows[0]?.pid,
+					]);
+					await sleep(200);
+				}),
+			);
+			const { rows } = await executor.transaction((tx) =>
+				tx.query("SELECT 'open' AS session"),
+			);
+			assert.deepEqual(rows, [{ session: "open" }]);
 		});
 
 		// ── 1. years 0001–0099 ──────────────────────────────────────────────────
@@ -734,7 +758,7 @@ describe.skipIf(!LIVE_URL)(
 			//     table, and the server gives up: SQLSTATE XX000.
 			// A and D are only there to hold the slot in each stage long enough.
 			const bindingPool = livePool(1);
-			const sessions = livePool(4);
+			const sessions = livePool(5);
 			const foreign = `hobo_meanwhile_${suffix}`;
 			schemas.push(foreign);
 			const made = `${quoteIdentifier(foreign)}.made_meanwhile`;
@@ -749,18 +773,8 @@ describe.skipIf(!LIVE_URL)(
 			});
 			const times = (sql: string): number =>
 				issued.filter((entry) => entry === sql || entry.includes(sql)).length;
-			const until = async (
-				what: string,
-				holds: () => Promise<boolean>,
-			): Promise<void> => {
-				for (let round = 0; round < 400; round += 1) {
-					if (await holds()) return;
-					await new Promise((resolve) => {
-						setTimeout(resolve, 25);
-					});
-				}
-				throw new Error(`timed out waiting until ${what}`);
-			};
+			const until = (what: string, holds: () => Promise<boolean>) =>
+				waitUntil(pool, what, holds);
 			const binding = createPostgresEngine({
 				executor: watch(createPgExecutor(bindingPool)),
 				namespace: freshNamespace(),
@@ -768,7 +782,14 @@ describe.skipIf(!LIVE_URL)(
 				clock: () => NOW,
 				nativePollIntervalMs: 10,
 			});
-			const [a, c, d, t] = await Promise.all([
+			const { slot } = await captureObjectsOf(
+				pool,
+				binding.namespace,
+				"meanwhile",
+			);
+			let starting: Promise<string> | undefined;
+			const [horizonKeeper, a, c, d, t] = await Promise.all([
+				sessions.connect(),
 				sessions.connect(),
 				sessions.connect(),
 				sessions.connect(),
@@ -784,27 +805,34 @@ describe.skipIf(!LIVE_URL)(
 				await pool.query(`CREATE SCHEMA ${quoteIdentifier(foreign)}`);
 				await pool.query(`CREATE TABLE ${other} (id integer)`);
 				await binding.datasets.ensureDataset(EVENTS);
-				const backend = await bindingPool.query(
-					"SELECT pg_backend_pid()::text AS pid",
+				const waitingOn = (xids: readonly string[]) =>
+					slotWaitsForTransaction(pool, slot, xids);
+
+				const olderSlot = `hobo_horizon_${suffix}`;
+				await horizonKeeper.query(
+					"SELECT pg_create_logical_replication_slot($1::name, 'pgoutput', true)",
+					[olderSlot],
 				);
-				const pid = String(backend.rows[0]?.pid ?? "");
-				const waitingOn = async (xids: readonly string[]): Promise<boolean> => {
-					const found = await pool.query(
-						"SELECT 1 FROM pg_locks WHERE pid = $1::integer AND NOT granted AND locktype = 'transactionid' AND transactionid::text = ANY($2::text[])",
-						[pid, xids],
-					);
-					return found.rows.length > 0;
-				};
 
 				await a.query("BEGIN");
 				await a.query(`INSERT INTO ${other} VALUES (1)`);
 				const scope = scopeOf(EVENTS.name);
 				const capture = requirePort(binding, "capture");
-				const starting = capture.start({ scope, subscription: "meanwhile" });
-				// A failure below must not leave this as an unhandled rejection.
+				starting = Promise.resolve(
+					capture.start({ scope, subscription: "meanwhile" }),
+				);
 				starting.catch(() => undefined);
 				await until("the slot waits for the first open transaction", async () =>
 					waitingOn([await xidOf(a)]),
+				);
+				const horizon = await pool.query(
+					"SELECT age(started.catalog_xmin) >= age(older.catalog_xmin) AS pinned FROM pg_replication_slots started, pg_replication_slots older WHERE started.slot_name = $1::name AND older.slot_name = $2::name",
+					[slot, olderSlot],
+				);
+				assert.deepEqual(
+					horizon.rows,
+					[{ pinned: true }],
+					"an older slot pins the xmin horizon; without it the server can wait one extra round, and then waits for T while T waits for the slot",
 				);
 				await c.query("BEGIN");
 				await c.query(`CREATE TABLE ${made} (id integer PRIMARY KEY)`);
@@ -866,14 +894,90 @@ describe.skipIf(!LIVE_URL)(
 				}
 				await capture.stop("meanwhile");
 			} finally {
-				for (const session of [a, c, d, t]) {
-					await session.query("ROLLBACK").catch(() => undefined);
-					session.release();
-				}
+				await releaseUnfinishedCapture(pool, {
+					sessions: [a, c, d, t, horizonKeeper],
+					slot,
+					starting,
+				});
 				await binding.close();
 				await sessions.end();
 				await bindingPool.end();
 			}
 		}, 120_000);
+
+		test("a wait that expires while a slot is being created names what holds the slot, and cleanup leaves no capture objects even while that transaction stays open", async () => {
+			const bindingPool = livePool(1);
+			const blocker = await pool.connect();
+			const namespace = freshNamespace();
+			const subscription = "abandoned";
+			const binding = createPostgresEngine({
+				executor: createPgExecutor(bindingPool),
+				namespace,
+				ephemeral: true,
+				clock: () => NOW,
+				nativePollIntervalMs: 10,
+			});
+			let starting: Promise<string> | undefined;
+			const objects = await captureObjectsOf(pool, namespace, subscription);
+			const remaining = async (): Promise<readonly string[]> => {
+				const found = await pool.query(
+					"SELECT slot_name::text AS name FROM pg_replication_slots WHERE slot_name = $1::name UNION ALL SELECT pubname::text FROM pg_publication WHERE pubname = $2::name",
+					[objects.slot, objects.publication],
+				);
+				return found.rows.map((row) => String(row.name));
+			};
+			try {
+				await binding.datasets.ensureDataset(EVENTS);
+				await blocker.query("BEGIN");
+				const assigned = await blocker.query(
+					"SELECT pg_current_xact_id()::text AS xid",
+				);
+				const blockingXid = String(assigned.rows[0]?.xid ?? "");
+				starting = Promise.resolve(
+					requirePort(binding, "capture").start({
+						scope: scopeOf(EVENTS.name),
+						subscription,
+					}),
+				);
+				starting.catch(() => undefined);
+				await waitUntil(pool, "the slot waits for the open transaction", () =>
+					slotWaitsForTransaction(pool, objects.slot, [blockingXid]),
+				);
+				const expired = await rejection(() =>
+					waitUntil(pool, "the slot is ready", async () => false, {
+						rounds: 1,
+					}),
+				);
+				const report = expired.message;
+				assert.match(report, /^timed out waiting until the slot is ready\n/u);
+				for (const evidence of [
+					"pg_stat_activity (",
+					"pg_locks (",
+					"pg_replication_slots (",
+					"pg_create_logical_replication_slot",
+					`"granted":false,"xid":"${blockingXid}"`,
+					`"slot":"${objects.slot}"`,
+				]) {
+					assert.ok(report.includes(evidence), `${evidence} in:\n${report}`);
+				}
+				assert.equal((await remaining()).length, 2);
+
+				await releaseUnfinishedCapture(pool, {
+					sessions: [],
+					slot: objects.slot,
+					starting,
+				});
+				await binding.close();
+				assert.deepEqual(await remaining(), []);
+			} finally {
+				await releaseUnfinishedCapture(pool, {
+					sessions: [blocker],
+					slot: objects.slot,
+					starting,
+				});
+				await binding.close();
+				await bindingPool.end();
+			}
+		}, 60_000);
 	},
 );
