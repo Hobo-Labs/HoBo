@@ -37,6 +37,7 @@ import {
 	writeBuildFixtureProject,
 	type YardRuntime,
 } from "../src/index.js";
+import { syntheticComponentize } from "./support/synthetic-componentize.js";
 
 const DECLARATION = {
 	schema: "hobo.manifest/v1",
@@ -150,6 +151,7 @@ function buildCli(delivery?: YardDelivery) {
 	return createHoboCli({
 		commands: {
 			build: createBuildCommand({
+				componentize: syntheticComponentize,
 				requireRealComponentize: false,
 				delivery,
 			}),

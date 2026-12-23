@@ -17,6 +17,7 @@ import { gitEnvironment } from "../ci/local-attest.mts";
 import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 import { planTestSelection } from "../dev/test-selection.mts";
 import { nodeTestArguments } from "../lib/node-test-arguments.ts";
+import { TEST_CATEGORIES } from "../lib/test-request.mts";
 import {
 	isNodeTestFile,
 	isNodeTestSource,
@@ -189,10 +190,9 @@ test("fixture ${index}", async () => {
 			"node scripts/ci/root-build.mts build --filter=@hobo/example-try-site && sh scripts/dev/with-pinned-node.sh node scripts/dev/run-tests.ts --category=scripts",
 		);
 		const runner = readFileSync(join(root, "scripts/dev/run-tests.ts"), "utf8");
-		assert.match(
-			runner,
-			/scripts: \[":\(glob\)scripts\/test\/\*\.test\.ts"\]/u,
-		);
+		assert.deepEqual(TEST_CATEGORIES.scripts, [
+			":(glob)scripts/test/*.test.ts",
+		]);
 		assert.match(runner, /file\.startsWith\("scripts\/test\/"\)/u);
 	});
 

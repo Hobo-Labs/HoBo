@@ -86,6 +86,7 @@ if [ "$EVENT_NAME" = "merge_group" ]; then
 		echo "Merge-group tree equals its base; changed-file checks are complete"
 		exit 0
 	fi
+	node --no-warnings scripts/ci/repo-scan.mts
 	if [ "${HOBO_CI_VERIFIED_IMPACT:-}" = "true" ]; then
 		echo "Matching PR checkpoint covers affected checks. Plugin validation completed on the queue commit."
 		exit 0

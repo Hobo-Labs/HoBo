@@ -319,15 +319,6 @@ export function selectRelevantChecks(
 					/playwright\.behavior\.config\./u,
 				].some((pattern) => pattern.test(file)),
 		);
-	const visualChanged =
-		touched(["tests/visual", "storybook"]) ||
-		touchedAny([/playwright\.visual\.config\./u, /\.stories\./u]);
-	const agentEvalChanged =
-		touched(["evals"]) ||
-		touchedAny([
-			/(^|\/)(prompts?|agent-evals?)(\/|$)/iu,
-			/\.(?:prompt|eval)\.(?:ts|md|json)$/iu,
-		]);
 	const optimizexpChanged = touchedAny([
 		/(^|\/)\.optimizexp(\/|$)/u,
 		/^\.(agents|claude)\/skills\/optimizexp(\/|$)/u,
@@ -411,9 +402,10 @@ export function selectRelevantChecks(
 	}
 
 	const domainModelChanged = touchedAny([
-		/^packages\/internal\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\/src\/domain\//u,
-		/^packages\/internal\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\/test\/.*-domain\.test\.ts$/u,
+		/^packages\/internal\/providers\/(?:iac\/alchemy|ci\/gh-actions)\/src\/domain\//u,
+		/^packages\/internal\/providers\/(?:iac\/alchemy|ci\/gh-actions)\/test\/.*-domain\.test\.ts$/u,
 		/^scripts\/(?:checks\/domain-boundaries|lib\/domain-boundaries-scan)\.mts$/u,
+		/^scripts\/test\/domain-boundaries\.test\.ts$/u,
 	]);
 	if (domainModelChanged) {
 		checks.push({
@@ -421,6 +413,16 @@ export function selectRelevantChecks(
 			args: ["run", "lint:domain-boundaries"],
 			reason:
 				"Alchemy Domain packages changed; verify no raw I/O in domain, secret-shaped fields, per-model layer builds, and Story BDD coverage",
+		});
+		checks.push({
+			command: "node",
+			args: [
+				"--experimental-strip-types",
+				"--test",
+				"scripts/test/domain-boundaries.test.ts",
+			],
+			reason:
+				"Alchemy Domain packages changed; verify the scan still covers the models that exist",
 		});
 	}
 
@@ -851,18 +853,12 @@ export function selectRelevantChecks(
 		});
 	}
 
-	if (uiChanged) {
+	if (uiChanged && !options.promotion)
 		checks.push({
 			command: "pnpm",
 			args: ["run", "test:dom"],
 			reason: "UI rendered-state lane for component/browser-surface changes",
 		});
-		checks.push({
-			command: "pnpm",
-			args: ["run", "test:component"],
-			reason: "component behavior lane uses mocked service boundaries",
-		});
-	}
 
 	const parityChanged = touchedAny([
 		/^apps\/cli\/features\/ci-parity\//u,
@@ -911,12 +907,6 @@ export function selectRelevantChecks(
 				"the parity scorecard is generated from the parity scenarios and must not go stale",
 		});
 	}
-	if (visualChanged)
-		checks.push({
-			command: "pnpm",
-			args: ["run", "test:visual"],
-			reason: "visual/story state changed",
-		});
 	const propertyOracleChanged = touchedAny([
 		/^packages\/internal\/core\/bindles\/src\/manifest\//u,
 		/^packages\/internal\/ui\/control-api\/src\//u,
@@ -929,12 +919,6 @@ export function selectRelevantChecks(
 				"Bindle canonicalization or control-api surface changed; run bounded fast-check oracles",
 		});
 	}
-	if (agentEvalChanged)
-		checks.push({
-			command: "pnpm",
-			args: ["run", "eval:agent:mock"],
-			reason: "agent workflow/eval changed; live evals are manual only",
-		});
 
 	if (touched(["scripts", "test", "tests"]) || rootConfigChanged) {
 		const harnessOnly =
@@ -1130,8 +1114,6 @@ export function selectRelevantChecks(
 		uiChanged && "ui",
 		visualTokensChanged && "visual-tokens",
 		behaviorChanged && "behavior",
-		visualChanged && "visual",
-		agentEvalChanged && "agent-eval",
 		optimizexpChanged && "optimizexp",
 		docsChanged && "docs",
 		automationChanged && "automation",

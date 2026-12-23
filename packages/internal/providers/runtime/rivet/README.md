@@ -65,7 +65,8 @@ Its tests and live fixtures import `@hobo/runtime-core` by name, never through `
   `test/fixtures/isolated-rivet-engine.mts`. It picks the engine, peer,
   metrics and HTTP ports at random below the kernel's ephemeral range, so no
   `listen(0)` call or outbound connection on the host is handed them, and
-  gives each engine its own admin token. A fixture uses its engine only after
+  above port 10080, the last port `fetch` refuses to call. It gives each
+  engine its own admin token. A fixture uses its engine only after
   that engine answers an authenticated request. An engine that exits during
   startup, or a guard port that answers with another engine's token, is a port
   collision: the helper starts again with fresh ports (up to three attempts).

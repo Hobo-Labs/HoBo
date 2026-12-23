@@ -886,6 +886,7 @@ async function runLocalUp(input: {
 			brokerId: placement.brokerId,
 			campId: placement.campId,
 			providerId: placement.providerId,
+			onPhase: (phase) => emitProgress(`hobo up: ${phase}`),
 		});
 		return {
 			ok: true,
