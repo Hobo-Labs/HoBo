@@ -159,6 +159,7 @@ describe("parseLifecycleArgs", () => {
 			flags: {
 				whatIf: true,
 				mode: "complete",
+				recovery: [],
 				project: null,
 				yes: true,
 				handOff: false,
@@ -167,6 +168,12 @@ describe("parseLifecycleArgs", () => {
 		expect(parseLifecycleArgs(["--hand-off"])).toMatchObject({
 			ok: true,
 			flags: { handOff: true },
+		});
+		expect(
+			parseLifecycleArgs(["--recovery", "a=waiver:x", "--recovery=b=backup:y"]),
+		).toMatchObject({
+			ok: true,
+			flags: { recovery: ["a=waiver:x", "b=backup:y"] },
 		});
 		expect(parseLifecycleArgs(["--hand-off=yes"]).ok).toBe(false);
 		expect(parseLifecycleArgs(["--preview"]).ok).toBe(true);
@@ -210,7 +217,14 @@ describe("hobo <family> lifecycle", () => {
 		expect(dataOf(downWhatIf.envelope).wouldDestroy).toHaveLength(3);
 		expect(iac.calls.length).toBe(applied);
 
-		const down = await run(cli, ["cd", "down"]);
+		const down = await run(cli, [
+			"cd",
+			"down",
+			"--recovery",
+			"sessions=waiver:fixture",
+			"--recovery",
+			"assets=waiver:fixture",
+		]);
 		expect(down.exitCode).toBe(0);
 		expect(iac.calls.filter((c) => c.startsWith("destroy:"))).toHaveLength(3);
 
