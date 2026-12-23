@@ -436,6 +436,70 @@ describe("scoped release client", () => {
 			});
 		}
 	});
+	it("accepts the stable revision and a linked breach, and rejects a breach on a step that did not fail", async () => {
+		const healthy = {
+			releaseId,
+			planId,
+			version: "3.0.0",
+			revision: planDigest,
+		};
+		const failed = {
+			...plan.desired[0],
+			targetId,
+			operationId,
+			rolloutStatus: "HEALTH_BREACH",
+			stable: healthy,
+			breach: {
+				reason: "HEALTH_BREACH",
+				previous: { ...healthy, restoredBy: planDigest },
+			},
+		};
+		const read = <T>(step: T) =>
+			fixture(async () =>
+				Response.json({
+					ok: true,
+					value: { ...plan, desired: [step], reasons: ["HEALTH_BREACH"] },
+				}),
+			).plan(planId);
+		expect(await read(failed)).toMatchObject({
+			ok: true,
+			value: { desired: [failed], reasons: ["HEALTH_BREACH"] },
+		});
+		for (const patch of [
+			{ rolloutStatus: "READY" },
+			{ stable: { ...healthy, account: "private" } },
+			{ breach: { previous: healthy } },
+		])
+			expect(await read({ ...failed, ...patch })).toMatchObject({
+				ok: false,
+				reason: "INVALID_RESPONSE",
+			});
+	});
+	it("accepts a closed window only on an unfinished step", async () => {
+		const read = <T>(step: T) =>
+			fixture(async () =>
+				Response.json({
+					ok: true,
+					value: { ...plan, desired: [step], reasons: ["OUTSIDE_WINDOW"] },
+				}),
+			).plan(planId);
+		const held = {
+			...plan.desired[0],
+			targetId,
+			operationId,
+			rolloutStatus: "POLICY",
+			hold: "OUTSIDE_WINDOW",
+		};
+		expect(await read(held)).toMatchObject({
+			ok: true,
+			value: { desired: [held] },
+		});
+		for (const patch of [{ rolloutStatus: "READY" }, { hold: "private-code" }])
+			expect(await read({ ...held, ...patch })).toMatchObject({
+				ok: false,
+				reason: "INVALID_RESPONSE",
+			});
+	});
 	it("retains required trust distinctions and unknown operation state", async () => {
 		const transport = async () =>
 			Response.json({
@@ -579,7 +643,7 @@ describe("release client limits", () => {
 			"an oversized body",
 			"INVALID_RESPONSE",
 			1,
-			() => new Response(" ".repeat(262_145), { headers: json }),
+			() => new Response(" ".repeat(4 * 1024 * 1024 + 1), { headers: json }),
 		],
 		[
 			"a body that is not JSON",
