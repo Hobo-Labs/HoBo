@@ -374,6 +374,132 @@ describe("native destination journal", () => {
 			),
 		).toThrow("STALE_PLAN");
 	});
+	const production = { environment: "production" };
+	const reviewed: readonly {
+		name: string;
+		type: string;
+		revision?: string;
+		operation: string;
+		target: Partial<NativeStep["target"]>;
+		destination: object;
+	}[] = [
+		{
+			name: "public-store",
+			type: "ios",
+			revision: "42",
+			operation: "release",
+			target: { ...production, account: "issuer", project: "128" },
+			destination: {
+				type: "public-store",
+				selection: {
+					action: "release",
+					targetId: hash("apple"),
+					stepId: "apple",
+					target: {
+						store: "apple",
+						account: "issuer",
+						app: "128",
+						build: "42",
+					},
+				},
+			},
+		},
+		{
+			name: "desktop-feed",
+			type: "desktop",
+			operation: "publish",
+			target: { resourceId: "beta" },
+			destination: { type: "desktop-feed", policy: { channel: "beta" } },
+		},
+		{
+			name: "desktop-update",
+			type: "desktop",
+			operation: "install",
+			target: { resourceId: "beta" },
+			destination: { type: "desktop-update", policy: { channel: "beta" } },
+		},
+		{
+			name: "google-play",
+			type: "android",
+			operation: "upload",
+			target: {
+				account: "7",
+				project: "org.example.shop",
+				resourceId: "internal",
+			},
+			destination: {
+				type: "google-play",
+				account: "7",
+				packageName: "org.example.shop",
+				track: "internal",
+				allowUpload: true,
+			},
+		},
+		{
+			name: "expo",
+			type: "expo",
+			revision: "group",
+			operation: "promote",
+			target: { account: "owner", project: "shop", resourceId: "production" },
+			destination: {
+				type: "expo",
+				selection: {
+					accountId: "owner",
+					current: { projectId: "shop", channel: "production" },
+					selected: { groupId: "group" },
+					compatibilityDigest: hash("compatible"),
+				},
+			},
+		},
+	];
+	it.each(reviewed)(
+		"accepts a $name destination only for the exact step that was reviewed",
+		async ({ name, type, revision, operation, target, destination }) => {
+			const f = await fixture();
+			const step = f.input.plan.assignments.find((s) => s.stepId === "apple");
+			if (!step) throw new Error("Apple assignment missing");
+			const chosen = destination as NativeDestination;
+			const approved = {
+				...step,
+				operation,
+				target: { ...step.target, ...target },
+				configDigest: nativeConfigurationDigest(chosen),
+				compatibilityDigest: hash("compatible"),
+			};
+			const review = (
+				changes: Partial<NativeStep> = {},
+				kind = type,
+				id = revision,
+			) =>
+				reviewNativeDestination(chosen, { ...approved, ...changes }, kind, id);
+			expect(() => review()).not.toThrow();
+			for (const field of Object.keys(target))
+				expect(
+					() => review({ target: { ...approved.target, [field]: "other" } }),
+					`${name} ${field}`,
+				).toThrow("WRONG_TARGET");
+			expect(() => review({ operation: "other" })).toThrow("WRONG_TARGET");
+			expect(() => review({}, "other")).toThrow("WRONG_TARGET");
+			expect(() => review({}, type, "other")).toThrow("WRONG_TARGET");
+			expect(() => review({ configDigest: hash("edited") })).toThrow(
+				"STALE_PLAN",
+			);
+		},
+	);
+	it("refuses a destination type no reviewer knows", async () => {
+		const f = await fixture();
+		const [step] = f.input.plan.assignments;
+		if (!step) throw new Error("Assignment missing");
+		const unknown = { type: "fax" } as never;
+		expect(() =>
+			reviewNativeDestination(
+				unknown,
+				{ ...step, configDigest: nativeConfigurationDigest(unknown) },
+				"desktop",
+				undefined,
+			),
+		).toThrow("UNSUPPORTED");
+	});
 	it("resumes a mixed release after restart without redispatch or inferred installations", async () => {
 		const f = await fixture();
 		const result = await f.run();
