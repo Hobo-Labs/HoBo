@@ -43,7 +43,7 @@ const sample: DeploymentFact = {
 
 type Forged = {
 	readonly event: string;
-	readonly data: "approval" | "reference" | "completion";
+	readonly data: "approval" | "reference" | "start" | "completion";
 	readonly by?: PrincipalRef;
 };
 
@@ -112,6 +112,7 @@ async function fixture() {
 			"refresh-binding": driver,
 			pause: driver,
 			resume: driver,
+			restart: driver,
 		},
 	};
 	const owner = resourceCommands(host);
@@ -382,6 +383,135 @@ it("pauses a revision once, reports it stopped and resumes only from that state"
 	}
 });
 
+it("restarts once, waits out the cooldown and refuses a stopped or unknown deployment", async () => {
+	const f = await fixture();
+	const restart = {
+		intent: "propose",
+		request: { ...request, action: "restart", expiresAtMs: 300_100 },
+	};
+	const approved = async () => {
+		const p = await f.owner(restart);
+		if (!("approval" in p)) throw Error("missing proposal");
+		await f.owner({ intent: "approve", approval: p.approval });
+		return p;
+	};
+	try {
+		for (const condition of ["stopped", "unknown"] as const) {
+			f.setFact({ ...sample, condition });
+			expect(await f.owner(restart)).toMatchObject({ reason: "stale" });
+		}
+		f.setFact({ ...sample, condition: "healthy" });
+		const first = await approved();
+		expect(first).toMatchObject({
+			effect: expect.stringContaining("Stored data is kept."),
+			rollback: "If the health check fails, restore backup-v1.",
+		});
+		f.setTime(201);
+		const second = await f.owner({
+			...restart,
+			request: { ...restart.request, budgetMicros: 50 },
+		});
+		if (!("approval" in second)) throw Error("missing proposal");
+		await f.owner({ intent: "approve", approval: second.approval });
+		const run = { intent: "execute", operationId: first.operationId };
+		const [a, b] = [await f.owner(run), await f.owner(run)];
+		expect(a).toMatchObject({ status: "recovered", evidenceRef: "probe-2" });
+		expect(b).toEqual(a);
+		expect(f.calls()).toBe(1);
+		f.setFact({ ...sample, condition: "healthy" });
+		expect(
+			await f.owner({ intent: "execute", operationId: second.operationId }),
+		).toEqual({ status: "refused", reason: "cooldown" });
+		expect(await f.owner(restart)).toMatchObject({ reason: "cooldown" });
+		expect(
+			await f.owner({
+				...restart,
+				request: { ...restart.request, action: "pause" },
+			}),
+		).toMatchObject({ status: "proposed" });
+		const later = 201 + 300_000;
+		f.setTime(later);
+		f.setFact({
+			...sample,
+			condition: "healthy",
+			evidenceRef: "probe-3",
+			observedAtMs: later,
+		});
+		expect(
+			await f.owner({
+				...restart,
+				request: { ...restart.request, expiresAtMs: later + 1000 },
+			}),
+		).toMatchObject({ status: "proposed" });
+		expect(f.calls()).toBe(1);
+	} finally {
+		await f.close();
+	}
+});
+
+it.each([
+	["cannot be read", undefined, true, "recovered"],
+	["reports an unknown condition", "unknown", false, "failed"],
+] as const)(
+	"keeps a restart unknown while the host %s, then rechecks it without restarting again",
+	async (_case, condition, works, settled) => {
+		const f = await fixture();
+		let reachable = true;
+		const driver = f.host.effects.restart;
+		if (!driver) throw Error("missing restart driver");
+		const host: ResourceCommandHost = {
+			...f.host,
+			observe: async () => {
+				if (reachable) return f.host.observe();
+				if (condition) return { ...sample, condition };
+				throw Error("password=hunter2 for owner@example.org");
+			},
+			effects: {
+				restart: {
+					...driver,
+					execute: async (plan) => {
+						if (works) await driver.execute(plan);
+						reachable = false;
+						if (!works) throw Error("connection lost");
+					},
+				},
+			},
+		};
+		const owner = resourceCommands(host);
+		try {
+			const p = await owner({
+				intent: "propose",
+				request: { ...request, action: "restart" },
+			});
+			if (!("approval" in p)) throw Error("missing proposal");
+			await owner({ intent: "approve", approval: p.approval });
+			const run = { intent: "execute", operationId: p.operationId };
+			for (let attempt = 0; attempt < 2; attempt++)
+				expect(await owner(run)).toMatchObject({ status: "unknown" });
+			const inspected = await owner({ ...run, intent: "inspect" });
+			expect(inspected).toMatchObject({
+				status: "unknown",
+				audit: ["Approved", "Started", "Unreachable"].map((event) => ({
+					actor: actor.id,
+					event: `operation.${event}`,
+				})),
+			});
+			expect(JSON.stringify(inspected)).not.toMatch(/hunter2|example\.org/);
+			reachable = true;
+			f.setTime(6000);
+			if (!works) {
+				expect(await owner(run)).toMatchObject({ status: "unknown" });
+				f.setFact({ ...sample, evidenceRef: "probe-2", observedAtMs: 6000 });
+			}
+			expect(await owner(run)).toMatchObject({ status: settled });
+			expect(await owner(run)).toMatchObject({ status: settled });
+			expect(f.calls()).toBe(works ? 1 : 0);
+		} finally {
+			await f.close();
+		}
+	},
+);
+
 it("does not inherit an approval across revocation and re-invitation", async () => {
 	const f = await fixture();
 	try {
@@ -586,9 +716,17 @@ it.each<
 >([
 	["an approval by someone else", "none", "Approved", "approval", worker],
 	["a second approval", "approved", "Approved", "approval"],
-	["a start before approval", "none", "Started", "reference"],
-	["a start by someone else", "approved", "Started", "reference", worker],
-	["a second start", "started", "Started", "reference"],
+	["a start before approval", "none", "Started", "start"],
+	["a start by someone else", "approved", "Started", "start", worker],
+	["a second start", "started", "Started", "start"],
+	["a lost host before the start", "approved", "Unreachable", "reference"],
+	[
+		"a lost host reported by someone else",
+		"started",
+		"Unreachable",
+		"reference",
+		worker,
+	],
 	[
 		"a cancellation by someone else",
 		"approved",
@@ -605,7 +743,7 @@ it.each<
 		"a delegated actor",
 		"approved",
 		"Started",
-		"reference",
+		"start",
 		{ ...actor, delegatedBy: worker },
 	],
 ])(
@@ -619,6 +757,7 @@ it.each<
 			const payloads = {
 				approval: JSON.parse(JSON.stringify(approval)),
 				reference: { operationId },
+				start: { operationId, startedAtMs: 200 },
 				completion: { operationId, verified: true, evidenceRef: "forged" },
 			} satisfies Record<Forged["data"], JsonObject>;
 			const stream = await accessStream(f.host);
@@ -638,7 +777,7 @@ it.each<
 			if (reached !== "none")
 				await forge({ event: "Approved", data: "approval" });
 			if (reached === "started")
-				await forge({ event: "Started", data: "reference" });
+				await forge({ event: "Started", data: "start" });
 			const inspect = { intent: "inspect", operationId };
 			if (reached !== "none")
 				expect(await f.owner(inspect)).toMatchObject({ status: reached });

@@ -4,7 +4,7 @@ export type Identifier = string
 export type Digest = string
 export type EpochMs = number
 export type Permission = ("read" | "deploy" | "configure" | "restore" | "export" | "delete")
-export type OperationAction = ("retry" | "promote" | "restore" | "cleanup" | "renew-certificate" | "expand-volume" | "refresh-binding" | "pause" | "resume")
+export type OperationAction = ("retry" | "promote" | "restore" | "cleanup" | "renew-certificate" | "expand-volume" | "refresh-binding" | "pause" | "resume" | "restart")
 export type ObservedCondition = ("healthy" | "health-failed" | "certificate-expired" | "volume-full" | "credential-stale" | "stopped" | "unknown")
 
 export interface CueDefinitions {
@@ -38,6 +38,7 @@ DeploymentObservation?: DeploymentObservation
 OperationRequest?: OperationRequest
 OperationPlan?: OperationPlan
 OperationReference?: OperationReference
+OperationStart?: OperationStart
 OperationApproval?: OperationApproval
 OperationCompletion?: OperationCompletion
 ResourceQuery?: ResourceQuery
@@ -213,6 +214,10 @@ scope: ResourceScope
 }
 export interface OperationReference {
 operationId: Digest
+}
+export interface OperationStart {
+operationId: Digest
+startedAtMs: EpochMs
 }
 export interface OperationApproval {
 approvalDigest: Digest

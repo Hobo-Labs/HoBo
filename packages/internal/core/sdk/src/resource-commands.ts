@@ -13,6 +13,7 @@ import {
 	parseOperationApproval,
 	parseOperationCompletion,
 	parseOperationReference,
+	parseOperationStart,
 } from "./_generated/cue/sdk/parse.js";
 import type {
 	DeploymentObservation,
@@ -97,6 +98,8 @@ const pause = {
 	rollback: "Resume the same revision with its stored data.",
 } as const;
 
+const restartCooldownMs = 300_000;
+
 function advice(condition: ObservedCondition) {
 	switch (condition) {
 		case "healthy":
@@ -120,6 +123,7 @@ const permissions = {
 	"refresh-binding": "configure",
 	pause: "deploy",
 	resume: "deploy",
+	restart: "deploy",
 } satisfies Record<OperationAction, Permission>;
 
 function allowed(request: OperationRequest, fact: DeploymentFact) {
@@ -138,6 +142,12 @@ function allowed(request: OperationRequest, fact: DeploymentFact) {
 		}
 		case "pause":
 			return fact.condition !== "stopped" && request.target === fact.revision;
+		case "restart":
+			return (
+				fact.condition !== "stopped" &&
+				fact.condition !== "unknown" &&
+				request.target === fact.revision
+			);
 		case "promote":
 			return request.target !== fact.revision;
 		case "restore":
@@ -177,6 +187,12 @@ function hashes(
 
 function consequences({ request, before }: OperationPlan) {
 	if (request.action === "pause") return pause;
+	if (request.action === "restart")
+		return {
+			effect:
+				"Restart the services of this revision once. Requests can fail until the health check passes. Stored data is kept.",
+			rollback: `If the health check fails, restore ${before.rollbackRef}.`,
+		};
 	const remedy = advice(before.condition);
 	if ("action" in remedy && remedy.action === request.action)
 		return { effect: remedy.next, rollback: remedy.rollback };
@@ -213,7 +229,9 @@ function progress(state: AccessState, id: string, ownerId: string) {
 		| "cancelled"
 		| "failed"
 		| "recovered"
+		| "unknown"
 		| undefined;
+	let startedAtMs: number | undefined;
 	let evidenceRef: string | undefined;
 	for (const event of state.events) {
 		if (!event.type.startsWith("operation.")) continue;
@@ -249,15 +267,24 @@ function progress(state: AccessState, id: string, ownerId: string) {
 				event.actor.kind !== approval.plan.executor.kind
 			)
 				throw new AccessDenied();
-			if (status !== "started") throw new AccessDenied();
+			if (status !== "started" && status !== "unknown")
+				throw new AccessDenied();
 			status = completion.verified ? "recovered" : "failed";
 			evidenceRef = completion.evidenceRef;
 			continue;
 		}
-		const ref = parseOperationReference(event.data);
+		const ref =
+			event.type === "operation.Started"
+				? parseOperationStart(event.data)
+				: parseOperationReference(event.data);
 		if (ref.operationId !== id) continue;
 		audit.push(entry);
-		if (!approval || status !== "approved") throw new AccessDenied();
+		if (
+			!approval ||
+			status !==
+				(event.type === "operation.Unreachable" ? "started" : "approved")
+		)
+			throw new AccessDenied();
 		if (
 			event.type === "operation.Cancelled"
 				? event.actor.id !== ownerId || event.actor.kind !== "user"
@@ -265,11 +292,27 @@ function progress(state: AccessState, id: string, ownerId: string) {
 					event.actor.kind !== approval.plan.executor.kind
 		)
 			throw new AccessDenied();
-		if (event.type === "operation.Started") status = "started";
+		if ("startedAtMs" in ref) {
+			status = "started";
+			startedAtMs = ref.startedAtMs;
+		} else if (event.type === "operation.Unreachable") status = "unknown";
 		else if (event.type === "operation.Cancelled") status = "cancelled";
 		else throw new AccessDenied();
 	}
-	return { status, approval, evidenceRef, audit };
+	return { status, approval, evidenceRef, audit, startedAtMs };
+}
+
+function restartedWithin(state: AccessState, now: number) {
+	const restarts = new Set<string>();
+	return state.events.some((event) => {
+		if (event.type === "operation.Approved") {
+			const { plan } = parseOperationApproval(event.data);
+			if (plan.request.action === "restart") restarts.add(plan.operationId);
+		}
+		if (event.type !== "operation.Started") return false;
+		const { operationId, startedAtMs } = parseOperationStart(event.data);
+		return restarts.has(operationId) && now < startedAtMs + restartCooldownMs;
+	});
 }
 
 export type ResourceCommand =
@@ -397,6 +440,10 @@ export function resourceCommands(host: ResourceCommandHost) {
 		)
 			refuse("stale");
 	};
+	const cooled = (state: AccessState, request: OperationRequest) => {
+		if (request.action === "restart" && restartedWithin(state, clock()))
+			refuse("cooldown");
+	};
 	const verifyExecutor = (state: AccessState, plan: OperationPlan) => {
 		const decision = state.authorize(
 			permissions[plan.request.action],
@@ -428,6 +475,7 @@ export function resourceCommands(host: ResourceCommandHost) {
 			plan: { request, before, scope, executor, authorization, operationId },
 		});
 		fresh(approval, before);
+		cooled(state, request);
 		const maximumCostMicros = await quote(approval.plan);
 		const currentAccess = await read();
 		currentAccess.authorize("read");
@@ -447,6 +495,7 @@ export function resourceCommands(host: ResourceCommandHost) {
 		verifyExecutor(state, approval.plan);
 		const { status } = progress(state, operationId, ownerId);
 		if (status) return { status, ...view(approval) };
+		cooled(state, request);
 		await state.append(
 			"operation.Approved",
 			toJson(
@@ -457,13 +506,80 @@ export function resourceCommands(host: ResourceCommandHost) {
 		);
 		return { status: "approved", ...view(approval) };
 	};
+	const probe = async (
+		plan: DeploymentOperation,
+		sinceMs: number | undefined,
+	) => {
+		const { request, before } = plan;
+		const after = await current().catch(() => undefined);
+		if (!after || after.condition === "unknown") return;
+		const { evidenceRef } = after;
+		const renewed =
+			sinceMs !== undefined &&
+			dispatchWindow(sinceMs, after.observedAtMs, clock()) &&
+			evidenceRef !== before.evidenceRef;
+		const expected = request.action === "pause" ? "stopped" : "healthy";
+		let verified = false;
+		try {
+			verified =
+				renewed &&
+				after.condition === expected &&
+				(await effects[request.action]?.verify(
+					structuredClone(plan),
+					after,
+				)) === true;
+		} catch {
+			verified = false;
+		}
+		return { renewed, verified, evidenceRef };
+	};
+	const settle = async (
+		{ operationId, before }: DeploymentOperation,
+		verdict: { verified: boolean; evidenceRef: string } | undefined,
+	) => {
+		const checked =
+			verdict &&
+			parseOperationCompletion({
+				operationId,
+				verified: verdict.verified,
+				evidenceRef: verdict.evidenceRef,
+			});
+		for (let attempt = 0; ; attempt++) {
+			const next = await read();
+			const { status, evidenceRef } = progress(next, operationId, ownerId);
+			if (
+				status === "failed" ||
+				status === "recovered" ||
+				(status === "unknown" && !checked)
+			)
+				return { status, evidenceRef: evidenceRef ?? before.evidenceRef };
+			if (status !== "started" && status !== "unknown")
+				throw new AccessDenied();
+			try {
+				if (!checked) {
+					await next.append("operation.Unreachable", { operationId });
+					return {
+						status: "unknown",
+						evidenceRef: before.evidenceRef,
+					} as const;
+				}
+				await next.append("operation.Checked", { ...checked });
+				return {
+					status: checked.verified ? "recovered" : "failed",
+					evidenceRef: checked.evidenceRef,
+				} as const;
+			} catch (error) {
+				if (attempt === 2) throw error;
+			}
+		}
+	};
 	const apply = async (
 		operationId: string,
 		intent: "cancel" | "execute" | "inspect",
 	): Promise<Applied> => {
 		const state = await read();
 		state.authorize("read");
-		const { status, approval, evidenceRef, audit } = progress(
+		const { status, approval, evidenceRef, audit, startedAtMs } = progress(
 			state,
 			operationId,
 			ownerId,
@@ -487,7 +603,17 @@ export function resourceCommands(host: ResourceCommandHost) {
 		}
 		if (executor.id !== actor.id || executor.kind !== actor.kind)
 			throw new AccessDenied();
+		if (status === "unknown") {
+			verifyExecutor(state, plan);
+			if (!effects[request.action]) refuse("unsupported");
+			const latest = await probe(plan, startedAtMs);
+			return {
+				...result,
+				...(await settle(plan, latest?.renewed ? latest : undefined)),
+			};
+		}
 		if (status !== "approved") return result;
+		cooled(state, request);
 		const effect = effects[request.action];
 		if (!effect) return refuse("unsupported");
 		await quote(plan);
@@ -495,7 +621,10 @@ export function resourceCommands(host: ResourceCommandHost) {
 		fresh(approval, fact);
 		verifyExecutor(state, plan);
 		try {
-			await state.append("operation.Started", { operationId });
+			await state.append("operation.Started", {
+				operationId,
+				startedAtMs: clock(),
+			});
 		} catch (error) {
 			const concurrent = await read();
 			const previous = progress(concurrent, operationId, ownerId);
@@ -503,59 +632,26 @@ export function resourceCommands(host: ResourceCommandHost) {
 			if (!previous.status || previous.status === "approved") throw error;
 			return { ...result, status: previous.status };
 		}
+		let attempted = false;
 		let dispatchedAtMs: number | undefined;
-		let verified = false;
-		let latest = plan.before.evidenceRef;
 		try {
 			const dispatch = structuredClone(plan);
 			verifyExecutor(await read(), plan);
 			const now = clock();
 			if (!grantWindow(fact.observedAtMs, request.expiresAtMs, now, false))
 				refuse("stale");
+			attempted = true;
 			await effect.execute(dispatch);
 			dispatchedAtMs = now;
 		} catch {
 			dispatchedAtMs = undefined;
 		}
-		try {
-			const after = await current();
-			latest = after.evidenceRef;
-			verified =
-				dispatchedAtMs !== undefined &&
-				dispatchWindow(dispatchedAtMs, after.observedAtMs, clock()) &&
-				after.evidenceRef !== fact.evidenceRef &&
-				after.condition ===
-					(request.action === "pause" ? "stopped" : "healthy") &&
-				(await effect.verify(structuredClone(plan), after)) === true;
-		} catch {
-			verified = false;
-		}
-		const checked = parseOperationCompletion({
-			operationId,
-			verified,
-			evidenceRef: latest,
-		});
-		for (let attempt = 0; attempt < 3; attempt++) {
-			const next = await read();
-			const existing = progress(next, operationId, ownerId);
-			if (existing.status === "failed" || existing.status === "recovered")
-				return {
-					...result,
-					status: existing.status,
-					evidenceRef: existing.evidenceRef,
-				};
-			if (existing.status !== "started") throw new AccessDenied();
-			try {
-				await next.append("operation.Checked", { ...checked });
-				break;
-			} catch (error) {
-				if (attempt === 2) throw error;
-			}
-		}
+		const unproven = attempted
+			? undefined
+			: { verified: false, evidenceRef: plan.before.evidenceRef };
 		return {
 			...result,
-			status: checked.verified ? "recovered" : "failed",
-			evidenceRef: checked.evidenceRef,
+			...(await settle(plan, (await probe(plan, dispatchedAtMs)) ?? unproven)),
 		};
 	};
 	const dispatch = async (

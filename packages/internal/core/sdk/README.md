@@ -244,7 +244,10 @@ credentials, signed URLs or provider error text, in the observation.
    incident and its revision. Promote needs a different target. Restore
    requires the rollback reference. Cleanup targets the current revision.
    Pause stops the current revision and keeps its stored data. Resume requires
-   an observed `stopped` condition. Both need the deploy permission.
+   an observed `stopped` condition. Restart targets the current revision and
+   needs a condition other than `stopped` or `unknown`. A second restart
+   within five minutes of the last start returns `cooldown`. All three need
+   the deploy permission.
 3. Review the outcome, executor, maximum charge, expiry, rollback pointer
    and digest with the owner. For a read-only requester the planned executor
    is the owner. Forward the returned approval object unchanged to the owner.
@@ -270,6 +273,14 @@ A thrown error, missing result or malformed verdict
 records a failed operation. The service validates the completion before
 appending it. Inspecting or replaying that result preserves the failure
 without invoking the driver again.
+
+A probe that throws or reports `unknown` after an attempt leaves the operation
+`unknown` and records `operation.Unreachable`. The named executor sends the
+same `execute` request to check again. That check runs a new probe and the
+postcondition, and never invokes the driver. A probe taken before the start
+proves nothing and leaves the operation `unknown`. It ends in `recovered` or
+`failed`, or stays `unknown` while the host cannot be reached.
+
 For cleanup the probe must establish the health of the retained deployment
 or environment and the driver must verify removal of the target. Keep
 irreversible operations disabled when their safety conditions cannot be
@@ -297,13 +308,14 @@ java -cp "$TLA2TOOLS" tlc2.TLC -workers 1 -config ResourceOperation.cfg Resource
 
 The model covers two delivering clients and one viewer on a single
 operation. It explores acceptance, cancellation, revocation, re-invitation,
-stale facts, claim races and both health outcomes. An operation can remain
+stale facts, claim races, both health outcomes and a host that cannot be
+reached and is checked again. An operation can remain
 started after a crash. There is no liveness assumption about a provider.
 The claim checks the exact executor grant and the service checks it again before dispatch. Setting `VerifyExecutor = FALSE` must violate `LiveExecutor`. Setting
 `CompareSequence = FALSE` must violate current approval. Adding
 `INVARIANT NoRecovery` must produce a witness for the recovery path.
-The outcome model groups verifier responses into success, rejection
-and malformed results. Setting `StrictVerdict = FALSE` must violate
+The outcome model groups verifier responses into success, rejection,
+malformed results and an unreachable host. Setting `StrictVerdict = FALSE` must violate
 `ExactOutcome`. Adding `INVARIANT NoMalformed` separately must reach
 a malformed result. The SQLite consumer test checks the actual SDK
 against 15 JavaScript values, including nonserializable verdicts.

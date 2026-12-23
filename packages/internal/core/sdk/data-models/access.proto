@@ -63,6 +63,11 @@ message OperationReference {
   string operation_id = 1;
 }
 
+message OperationStart {
+  string operation_id = 1;
+  double started_at_ms = 2;
+}
+
 message OperationApproval {
   string approval_digest = 1;
   OperationPlan plan = 2;

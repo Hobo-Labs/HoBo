@@ -142,7 +142,7 @@ package sdk
 	#OperatorExecutionFact | #RunbookDiagnosis | #RunbookExecutionResult |
 	#WaiverExecutionState | #LocalRunnerJob | #RunnerExecutionResult |
 	#GeneratedProviderReceipt | #Invitation | #ResourceGrant | #ResourceScope | #GrantReference |
-	#ResourceQuery | #ResourceProposal | #ResourceDecision | #ResourceExecution | #ResourceInvitation | #ResourceSharing | #ResourceAcceptance | #OperationApproval | #OperationCompletion
+	#ResourceQuery | #ResourceProposal | #ResourceDecision | #ResourceExecution | #ResourceInvitation | #ResourceSharing | #ResourceAcceptance | #OperationApproval | #OperationStart | #OperationCompletion
 
 #Identifier: string & =~"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$"
 #Digest:     string & =~"^[a-f0-9]{64}$"
@@ -177,7 +177,7 @@ package sdk
 	grantId: #Digest
 }
 
-#OperationAction:   "retry" | "promote" | "restore" | "cleanup" | "renew-certificate" | "expand-volume" | "refresh-binding" | "pause" | "resume"
+#OperationAction:   "retry" | "promote" | "restore" | "cleanup" | "renew-certificate" | "expand-volume" | "refresh-binding" | "pause" | "resume" | "restart"
 #ObservedCondition: "healthy" | "health-failed" | "certificate-expired" | "volume-full" | "credential-stale" | "stopped" | "unknown"
 #DeploymentObservation: {
 	revision:     #Identifier
@@ -201,6 +201,7 @@ package sdk
 	operationId:   #Digest
 }
 #OperationReference: {operationId: #Digest}
+#OperationStart:     {operationId: #Digest, startedAtMs: #EpochMs}
 #OperationApproval:  {approvalDigest: #Digest, plan: #OperationPlan}
 #OperationCompletion: {
 	operationId: #Digest
