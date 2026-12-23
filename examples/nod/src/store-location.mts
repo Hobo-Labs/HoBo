@@ -3,8 +3,10 @@ import { dirname, isAbsolute, join } from "node:path";
 
 const localFilesystems = new Set([
 	0xef53, 0x58465342, 0x9123683e, 0x2fc12fc1, 0xf2f52010, 0xca451a4e,
-	0x01021994, 0x794c7630, 0x4d44, 0x2011bab0, 0x7366746e,
+	0x3153464a, 0x52654973, 0x01021994, 0x4d44, 0x2011bab0, 0x7366746e,
+	0x5346544e, 0x482b, 0x9660, 0x15013346, 0x73717368, 0xe0f5e1e2,
 ]);
+const storeDirectories = ["", "tmp", "blobs", "blobs/sha256", "journal"];
 
 const filesystemOf = async (path: string) => (await statfs(path)).type;
 
@@ -35,10 +37,12 @@ export async function storeLocation(
 		);
 	const root = store ?? join(home ?? "", "retained", "nod");
 	if (external) return root;
-	for (const path of [root, join(root, "blobs"), join(root, "journal")])
-		if (!localFilesystems.has(await typeOf(await nearestExisting(path))))
+	for (const directory of storeDirectories) {
+		const path = await nearestExisting(join(root, directory));
+		if (!localFilesystems.has(await typeOf(path)))
 			throw new Error(
-				`${root} is not on a disk attached to this machine. Retained bundles stay on your own hardware unless you choose otherwise. Use a local path, or add --external-store to choose this storage.`,
+				`HoBo could not confirm that ${path} is on a disk attached to this machine. Retained bundles stay on your own hardware unless you choose otherwise. Use a local path, or add --external-store to choose this storage.`,
 			);
+	}
 	return root;
 }

@@ -7,10 +7,11 @@ import {
 	readFile,
 	rename,
 	rm,
+	symlink,
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
@@ -390,7 +391,7 @@ it("lists a bundle and the backup that needs it from the command line", async ()
 	const retained = (...args: string[]) =>
 		spawnSync(
 			process.execPath,
-			["src/retained.mts", ...args, "--store", storeRoot],
+			["src/retained.mts", ...args, "--store", storeRoot, "--external-store"],
 			{ cwd: join(import.meta.dirname, ".."), encoding: "utf8" },
 		).stdout;
 	retained("keep", "--bundle", bundle, "--backup", backup);
@@ -515,13 +516,14 @@ it("keeps the store on the owner’s hardware unless they choose external storag
 	const ext4 = 0xef53;
 	const nfs = 0x6969;
 	const fuse = 0x65735546;
+	const overlay = 0x794c7630;
 	expect(await storeLocation({ home: root }, async () => ext4)).toBe(
 		join(root, "retained/nod"),
 	);
 	expect(
 		await storeLocation({ home: root, store: storeRoot }, async () => ext4),
 	).toBe(storeRoot);
-	for (const type of [nfs, fuse, 0]) {
+	for (const type of [nfs, fuse, overlay, 0]) {
 		await expect(
 			storeLocation({ store: storeRoot }, async () => type),
 		).rejects.toThrow(/--external-store/u);
@@ -532,11 +534,19 @@ it("keeps the store on the owner’s hardware unless they choose external storag
 			),
 		).toBe(storeRoot);
 	}
-	await expect(
-		storeLocation({ store: storeRoot }, async (path) =>
-			path.endsWith("blobs") ? nfs : ext4,
-		),
-	).rejects.toThrow(/--external-store/u);
+	const remote = join(root, "remote");
+	for (const directory of ["tmp", "blobs/sha256", "journal"]) {
+		const linked = join(root, "linked", directory);
+		await mkdir(remote, { recursive: true });
+		await mkdir(dirname(linked), { recursive: true });
+		await symlink(remote, linked);
+		await expect(
+			storeLocation({ store: join(root, "linked") }, async (path) =>
+				path.endsWith("remote") ? nfs : ext4,
+			),
+		).rejects.toThrow(/--external-store/u);
+		await rm(join(root, "linked"), { recursive: true });
+	}
 	for (const store of ["", "relative"])
 		await expect(storeLocation({ home: root, store })).rejects.toThrow(
 			/absolute path/u,

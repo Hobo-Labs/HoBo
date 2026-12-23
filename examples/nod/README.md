@@ -221,7 +221,8 @@ home. HoBo never uploads it. To use another disk, replace `--retain` with
 
 External storage is your choice. Mount it yourself, then add
 `--external-store` to each command that uses the store. Without that flag,
-network, cloud and FUSE filesystems are refused, including a NAS you own. A
+HoBo accepts only filesystems it recognizes as local. It refuses network,
+cloud, FUSE, overlay and other layered mounts, including a NAS you own. A
 remote disk that appears as a local block device, such as iSCSI or a cloud
 server’s volume, cannot be told apart from a local one.
 
@@ -241,7 +242,10 @@ node prepare.mts --approve-local --home "$HOBO_HOME" \
 hobo up
 ```
 
-Omit `--store` if you copied it to `retained/nod` in that host’s HoBo home.
+If that host has no store of its own, you can copy yours to `retained/nod` in
+its HoBo home and omit `--store`. Never copy over an existing store, because
+that replaces its record of bundles and backups.
+
 This never contacts upstream. It checks everything it will use before it
 copies an asset or loads an image, then confirms that Docker reports the
 recorded digests. It stops if the bundle is for another release or
