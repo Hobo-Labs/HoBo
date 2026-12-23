@@ -1,7 +1,9 @@
 import { parseDigest } from "@hobo/cd-core/artifacts";
 import { parseRelease, releaseId } from "@hobo/cd-core/builds";
 import {
+	isReleaseBreach,
 	isReleaseHistory,
+	isVerifiedRevision,
 	RELEASE_ACTION_REASONS,
 	RELEASE_ROLLOUT_STATUSES,
 	type ReleaseActionReason,
@@ -230,6 +232,8 @@ function destination(d: Field) {
 			"percent",
 			"evidenceRefs",
 			"dependencyIds",
+			"stable",
+			"breach",
 		]) &&
 		text(d.stepId) &&
 		destinationFields.every((k) => optional(d[k], text)) &&
@@ -243,6 +247,12 @@ function destination(d: Field) {
 				RELEASE_ROLLOUT_STATUSES.some((status) => code === status) &&
 				((code !== "PENDING" && code !== "READY" && code !== "HEALTH_BREACH") ||
 					digest(d.operationId)),
+		) &&
+		optional(d.stable, isVerifiedRevision) &&
+		optional(
+			d.breach,
+			(breach) =>
+				d.rolloutStatus === "HEALTH_BREACH" && isReleaseBreach(breach),
 		) &&
 		optional(d.dependencyIds, (ids) => entries(ids, text, 1024)) &&
 		optional(d.evidenceRefs, (refs) => entries(refs, digest, 64))

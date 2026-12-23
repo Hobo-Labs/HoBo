@@ -369,6 +369,8 @@ alone is insufficient.
 
 Use `list` to select a release, then `release` and `plan` to inspect the
 evidence and proposed changes. After an accepted `action`, pass
-`response.operationId` to `operation` to follow its progress. An
+`response.operationId` to `operation` to follow its progress. Each `desired`
+entry names the `stable` revision of its destination. A failed step also has a
+`breach` with the decision reason and the `previous` healthy revision. An
 `UNKNOWN_OUTCOME` means the service may have received the request. Reconcile
 the original request with the operation history before retrying.
