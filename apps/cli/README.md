@@ -763,17 +763,25 @@ of the following and logs the result:
   after 15 minutes. Two processes never try the same resource at once.
 - A resource the provider reports as claimed is recorded as claimed and left
   alone.
+- One the provider does not find is recorded as not found, because it may have
+  been deleted or moved by its owner.
+- A resource linked to one its owner kept is held, not deleted, and so is one
+  whose user is not confirmed as removed. An app that was kept never loses its
+  database this way. Finish the transfer or remove the resource at the provider.
 - With any other policy, or for a provider without a remover, it leaves the
-  resource and says so. The shipped CLI has no removers yet. An owner may have
+  resource and says so. The shipped CLI has one remover, for local
+  container trials. An owner may have
   claimed such a resource without running `hobo claim finalize`, so an operator
   confirms at the provider that nobody claimed it before removing it there.
 
 Each check expires every due trial first. It then handles up to eight trials at
-once and starts no new cleanup after a minute, so a slow provider does not hold
-up expiry. The rest wait for the next check.
+once, starting at a different one each time, and starts no new cleanup after a
+minute, so a slow provider does not hold up expiry. The rest wait for the next check.
 
 `hobo claim status` shows the result for each resource. A host that composes the
-CLI passes removers as `trialResourceRemovers`.
+CLI passes removers as `trialResourceRemovers`. If its runtime keeps trials in
+its own store, it also sets `hostOwnsTrialStore`, so they are checked whatever
+`--home` is.
 The request records are `GuestLeaseCleanupRequestRecord` in `@hobo/claims`;
 `test/claim-expiry.test.ts` and `test/trial-sweep.test.ts` run the cases on a
 frozen clock.
@@ -840,8 +848,9 @@ The CLI returns only after a real HTTP readiness probe. Authenticated loopback
 control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
-Both paths pass a Bindle’s 204, 205 and 304 responses through without a body and
-keep each `Set-Cookie` header separate.
+Both paths pass a Bindle’s 204, 205 and 304 responses through without a body,
+keep each `Set-Cookie` header separate and carry binary bodies unchanged. This
+holds on the `local`, `cloud-native` and `wasm` component hosts.
 
 Every plain-HTTP loopback listener the CLI opens (served Bindles, the worker
 control port, the CD listener, fleet pairing and the GitHub App callback)

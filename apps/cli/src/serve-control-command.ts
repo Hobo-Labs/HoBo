@@ -44,6 +44,7 @@ export interface ServeControlCommandDeps {
 		report: (report: TrialSweepReport) => void,
 	) => Promise<void>;
 	readonly sweepIntervalMs?: number;
+	readonly hostOwnsTrialStore?: boolean;
 	readonly serveCd?: (input: {
 		readonly env: NodeJS.ProcessEnv;
 		readonly hoboHome: string;
@@ -220,7 +221,8 @@ export function createServeControlCommand(
 			}
 			const hoboHome =
 				deps.hoboHome ?? (flags.home ? flags.home : defaultHoboHome(env));
-			const ownsTrials = isDefaultHome(hoboHome, env);
+			const ownsTrials =
+				deps.hostOwnsTrialStore === true || isDefaultHome(hoboHome, env);
 			const port =
 				deps.port ??
 				(flags.port != null
