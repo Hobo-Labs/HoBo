@@ -11,6 +11,10 @@ import {
 import type { HoboBroker } from "./broker.js";
 import { assessCatalogPrice } from "./catalog-price.js";
 import { parseGuestResolutionEvidence } from "./guest-evidence.js";
+import {
+	OFFER_CONSENT_REQUIREMENT,
+	parseOfferConsent,
+} from "./offer-consent.js";
 import { BrokerParseError } from "./policies.js";
 import { REJECTION_MATRIX } from "./rejections.js";
 import {
@@ -129,6 +133,10 @@ function parseHttpResolutionReceipt(value: JsonObject): ResolutionReceipt {
 		value.guest === undefined
 			? undefined
 			: parseGuestResolutionEvidence(value.guest);
+	const consent = parseOfferConsent(value.consent);
+	if (value.consent !== undefined && consent === undefined) {
+		throw new BrokerParseError("invalid-receipt", OFFER_CONSENT_REQUIREMENT);
+	}
 	const quoteHash = value.quoteHash;
 	const pricingBindingDigest = value.pricingBindingDigest;
 	const authorizedUsd = value.authorizedUsd;
@@ -160,6 +168,7 @@ function parseHttpResolutionReceipt(value: JsonObject): ResolutionReceipt {
 		placementPolicyId: value.placementPolicyId,
 		placements,
 		...(guest === undefined ? undefined : { guest }),
+		...(consent === undefined ? undefined : { consent }),
 		stationId: value.stationId,
 		railHash: value.railHash,
 		...(isJsonString(quoteHash) &&

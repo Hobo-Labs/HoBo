@@ -16,10 +16,8 @@ import {
 	type FleetView,
 	Health,
 	type KeyStore,
-	type MemberId,
 	type Outcome,
 	parseFleetId,
-	parseMemberId,
 	Role,
 	type SandboxDriver,
 	type WorkRunner,
@@ -242,10 +240,6 @@ export function composeFleetDaemon(options: BoxMemberOptions) {
 			const registry = agent.bus()?.registry;
 			if (registry === undefined) return undefined;
 			return registry.view(fleetId);
-		},
-		memberId(): MemberId | undefined {
-			const id = agent.status().member?.memberId;
-			return id === undefined || id === "" ? undefined : parseMemberId(id);
 		},
 	};
 }

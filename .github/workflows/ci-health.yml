@@ -1,7 +1,5 @@
 name: CI health
 
-# GitHub-hosted on purpose: it reads the fleet's record, so it must not wait
-# on the fleet. It checks out only the monitor, which loads no package.
 on:
   schedule:
     - cron: "17 */2 * * *"
@@ -232,3 +230,26 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           DEPENDENCY_MONITOR_DRY_RUN: ${{ inputs.dry-run }}
         run: node scripts/ci/dependency-monitor.mts
+
+  provider-evidence:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Provider evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - run: corepack enable pnpm
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+      - run: pnpm install --frozen-lockfile
+      - name: Build the provider packages
+        run: pnpm exec turbo run build --filter='./packages/internal/providers/**'
+      - name: Read the expiry dates, then raise or close the issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROVIDER_EVIDENCE_DRY_RUN: ${{ inputs.dry-run }}
+        run: node scripts/ci/provider-evidence.mts

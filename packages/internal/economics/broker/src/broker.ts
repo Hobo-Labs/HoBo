@@ -950,6 +950,9 @@ export function createBroker(deps: HoboBrokerDeps): HoboBroker {
 								authorizedUsd: authorizedEstimate,
 							}
 						: undefined),
+					...(request.consent === undefined
+						? undefined
+						: { consent: request.consent }),
 				};
 				events.push(
 					brokerEvent(BROKER_EVENTS.Resolved, {
@@ -962,6 +965,9 @@ export function createBroker(deps: HoboBrokerDeps): HoboBroker {
 						...(quoteHash && bindingDigest
 							? { quoteHash, bindingDigest, authorizedUsd: authorizedEstimate }
 							: undefined),
+						...(request.consent === undefined
+							? undefined
+							: { consent: { ...request.consent } }),
 					}),
 				);
 				const signature = sign(receipt, events);

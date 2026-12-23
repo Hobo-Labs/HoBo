@@ -858,6 +858,12 @@ no Turbo cache. It uploads the `StageGateRecord` whether the gate passes or fail
 that does not build fails the run and still leaves a record, unless the gate itself cannot build. It is not a
 pull request lane: `artifact-trust` runs the gate's four component checks there, and the affected checks cover the rest.
 
+[`native-supervisor.yml`](../../.github/workflows/native-supervisor.yml) installs, promotes, revokes and rolls back a
+managed application on a real systemd user service every day at 04:41 UTC and on dispatch. It asks for a GitHub-hosted
+machine, because the fleet's job containers have no systemd, and starts the runner's user manager itself. It fails when
+there is no manager. macOS and Windows have no lane.
+See [native service supervisors](../reference/live-provider-matrix.md#native-service-supervisors).
+
 `agent:check` selects `lint:oracles` for a change to an oracle law or to a source the laws cover.
 
 `standards:check` refuses a root check command that no lane runs unless `LOCAL_ONLY_COMMANDS` in
@@ -943,6 +949,16 @@ entry in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_a
 - When npm does not answer after four tries, the lane fails.
 
 Run it with `node scripts/ci/dependency-advisories.mts --base=origin/main`.
+
+## CLI stores on PostgreSQL
+
+The `cli-postgres` lane runs on pull requests that change the CLI's CD store, its hosting budget authority or
+the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins and runs the CLI's two
+suites that need a server. Workspace shards skip them. The lane fails when a test is skipped. A merge group
+runs it only when it is validated as a refreshed pull request.
+
+It is separate from `data-live` because the CLI's imports would select that lane on 49 of the last 60 changes
+to `main` instead of 24 (measured on 2026-12-23).
 
 ## Live Valkey
 
