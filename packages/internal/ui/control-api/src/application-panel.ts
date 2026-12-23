@@ -68,7 +68,7 @@ const causes={"disk-full":"volume-full","tls-failed":"certificate-expired","serv
 const loopback=host=>["127.0.0.1","localhost","[::1]"].includes(host)
 function renderApplication(a,current){
  if(a===undefined)return
- if(a&&!a.stale&&fact.condition==="stopped"&&a.state!=="stopped")a={...a,install:"stopped",reachability:"unknown",state:"stopped",next:"",open:null,faults:[]}
+ if(a&&!a.stale&&fact.condition==="stopped"&&a.state!=="stopped")a={...a,install:"stopped",reachability:"unknown",state:"stopped",next:"",open:null,faults:a.faults.filter(f=>["disk-full","tls-failed"].includes(f.reason))}
  const needs=a?.state==="stopped"?["stopped"]:(a?.faults||[]).map(f=>causes[f.reason]).filter(Boolean)
  const elsewhere=a?.open&&loopback(new URL(a.open).hostname)&&!loopback(location.hostname)
  const outdated=()=>{
@@ -77,7 +77,8 @@ function renderApplication(a,current){
   headline("Observation out of date","Refresh status to check again. Refreshing never restarts anything.")
  }
  if(current&&(fact.condition==="healthy"||needs.includes(fact.condition))){
-  const next=[a?.next||(a?get("next").textContent:"No check of this application is available. Check that its host is connected, then refresh.")]
+  const cause=a?.faults.find(f=>causes[f.reason]===fact.condition)
+  const next=[cause?.action||a?.next||(a?get("next").textContent:"No check of this application is available. Check that its host is connected, then refresh.")]
   if(fact.condition==="healthy"&&needs.length)next.push("The deployment check does not show this yet. Diagnose again before planning a change.")
   if(elsewhere)next.push("Open "+a.open+" on the computer that runs it.")
   headline(states[a?.state]||states.unknown,next.join(" "))

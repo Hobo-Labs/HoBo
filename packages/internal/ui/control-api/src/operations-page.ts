@@ -172,6 +172,7 @@ const outcomes={
 }
 const phase=r=>outcomes[r.approval?.plan.request.action]?.[r.status]||phases[r.status]
 const operation=()=>/^#([a-f0-9]{64})$/.exec(location.hash)?.[1]
+let earlier
 const keep=id=>window.history.replaceState(null,"","#"+id)
 function release(id){
  if(id===operation())window.history.replaceState(null,"",location.pathname)
@@ -210,10 +211,13 @@ async function send(body,done) {
    if(body.intent==="inspect")release(body.operationId)
   }
   else if(body.intent==="execute"||body.intent==="approve")reset()
-  if(body.intent==="approve"&&reply.status<500)release(body.approval.plan.operationId)
+  if(body.intent==="approve"&&reply.status<500){
+   if(earlier)keep(earlier)
+   else release(body.approval.plan.operationId)
+  }
   const error=await reply.json()
   message(alerts[error.reason]||"Request refused.",true)
-  return
+  return reply.status
  }
  if(reading){
   if(!reply.headers.get("content-type")?.startsWith("text/html"))throw Error()
@@ -365,6 +369,7 @@ click("load",()=>{
 })
 click("approve",()=>{
  if(!approval)return
+ earlier=operation()
  keep(approval.plan.operationId)
  send({intent:"approve",approval},review)
 })
@@ -390,10 +395,11 @@ click("invite",()=>send({intent:"invite",invitation,grantId:value("grant")},()=>
 for(const intent of ["accept","revoke"])click(intent,()=>send({intent,grantId:value("grant")},forget))
 click("grants",()=>send({intent:"audit"},r=>{get("history").hidden=false;text("history",JSON.stringify(r.grants,null,2))}))
 async function start(){
- await observe("diagnose")
+ const refused=await observe("diagnose")
  const operationId=operation()
  if(!operationId)return
  get("id").value=operationId
+ if(refused===403)return
  await send({intent:"inspect",operationId},review)
  if(!approval&&!operation())await observe("diagnose")
 }

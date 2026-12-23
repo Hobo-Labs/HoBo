@@ -253,3 +253,58 @@ it("links a loopback address only on the computer that runs it", async () => {
 		"Open http://127.0.0.1:3000 on the computer that runs it.",
 	);
 });
+
+it("keeps an earlier pending change when a later approval or a check is refused", async () => {
+	const page = await open(1280, 900);
+	await page.goto(world.url);
+	await observed(page);
+	const propose = async () => {
+		await press(page, "pause");
+		await page.keyboard.press("Enter");
+		await page.getByText("Result · proposed", { exact: true }).waitFor();
+	};
+	await propose();
+	await press(page, "approve");
+	await page.getByText("Result · approved", { exact: true }).waitFor();
+	const { hash } = new URL(page.url());
+	await press(page, "status");
+	await observed(page);
+	await propose();
+	world.state.probe++;
+	await press(page, "approve");
+	await page.getByText(/plan or observation changed/u).waitFor();
+	expect(new URL(page.url()).hash).toBe(hash);
+	await page.route("**/v1/operations", (route) =>
+		route.fulfill({
+			status: 403,
+			json: { status: "denied", reason: "resource_access" },
+		}),
+	);
+	await page.reload();
+	await page.getByText(/You do not have access/u).waitFor();
+	expect(new URL(page.url()).hash).toBe(hash);
+	await page.unroute("**/v1/operations");
+	await page.reload();
+	await page.getByText("Result · approved", { exact: true }).waitFor();
+});
+
+it("advises on the confirmed failure and keeps disk warnings while stopped", async () => {
+	const page = await open(1280, 900);
+	const [unhealthy, full] = ["health-failed", "volume-full"].map(
+		(wanted) =>
+			ownerStates.find(({ condition }) => condition === wanted)?.application,
+	);
+	world.state.application = { ...unhealthy, ...full };
+	world.state.condition = "health-failed";
+	await page.goto(world.url);
+	await observed(page);
+	expect(await text(page, "next")).toContain("Plan a retry");
+	expect(await page.locator("#faults li").count()).toBe(2);
+	world.state.condition = "stopped";
+	await press(page, "status");
+	await observed(page);
+	expect(await text(page, "health")).toBe("Stopped");
+	expect(await page.locator("#faults li").allTextContents()).toEqual([
+		expect.stringContaining("Free space"),
+	]);
+});
