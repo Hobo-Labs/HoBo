@@ -1,8 +1,9 @@
 # Try-site examples
 
-These two examples drive the static `/examples/` Home Station console. Each
+The Welcome page and To-do list on the [Examples page](https://hobo-labs.github.io/HoBo/examples/)
+run the `hello-world` and `todo-api` apps in this folder. Each
 `apps/<id>/` folder owns display metadata, a Bindle definition with its
-executable runtime routes, and sparse deployment policy. `yards.json` lists the hosting previews the static console can display. The [Station module](station.deploy.ts) imports the executable Yards.
+executable runtime routes, and sparse deployment policy. `yards.json` lists the hosting targets in the generated catalog. The [Station module](station.deploy.ts) imports the executable Yards.
 
 ## Environment Station authoring (Pool Code)
 
@@ -47,15 +48,18 @@ The [AWS Stack](checkout/aws.alchemy.run.ts) and [Cloudflare Stack](checkout/clo
 
 ## Temporary / agent stamps (no permanent tokens)
 
-| Yard | Package | Examples path |
-|---|---|---|
-| cloudflare | `@hobo/cloud-cloudflare` | `/api/cf-temp` Temporary Accounts |
-| lakebed | `@hobo/cloud-lakebed` | `/api/lakebed-temp` anonymous deploy |
-| browser-wasm / webernetes / netlify | matching `@hobo/cloud-*` | `/api/provider-temp/:id` |
+The Examples page runs both apps in the reader’s browser. It can also publish
+copies to these targets.
 
-Railway is **not** an Examples OOB yard (no anon/temp deploy API).
-Vercel is **not** an Examples yard (no anonymous deploy API; Vercel deploys
-require an account-backed token).
+| Target | What the reader needs | How the copy is published |
+|---|---|---|
+| Netlify | No account | From the browser through Netlify Drop |
+| Cloudflare | The desktop companion | From the companion with a Temporary Account |
+| Vercel | An access token | From the browser to the reader’s account |
+
+The [site README](../../apps/site/README.md#running-and-claiming-apps) covers
+routing rules, claim links and tokens. The Lakebed and Webernetes Yards in this
+folder are not targets on the page. Railway has no anonymous deploy API.
 
 Shared result shape: `hobo.temporary-environment-station/v1` (`@hobo/core`).
 
@@ -68,7 +72,7 @@ To add an example:
    policy; `maxReplicas` limits independent host previews and `maxConcurrent`
    only limits bootstrap workers. Redundancy and routing values are placement
    intent here; the static demo does not implement cross-host failover or mirroring.
-4. To limit the static preview menu, select entries from `yards.json`. To add a deployment target, import a configured Yard object into the Station.
+4. To limit the targets in the catalog, select entries from `yards.json`. To add a deployment target, import a configured Yard object into the Station.
 5. Run `pnpm --prefix examples/try-site test` and the site tests/build.
 
 GitHub Pages never receives provider credentials.
