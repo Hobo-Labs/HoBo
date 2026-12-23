@@ -270,6 +270,16 @@ export function buildTrafficRouteProgram(
 								}
 							: undefined),
 						backends: rule.backends.map((backend) => backend.id),
+						...(rule.geographies === undefined
+							? undefined
+							: {
+									geographies: rule.geographies.map(
+										({ areas, backendIds }) => ({
+											areas: [...areas],
+											backendIds: [...backendIds],
+										}),
+									),
+								}),
 					})),
 				},
 				outputs: ["routeId", "binding"],

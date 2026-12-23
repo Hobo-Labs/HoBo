@@ -3400,12 +3400,18 @@ importers:
       '@hobo/data-convex':
         specifier: workspace:*
         version: link:../../providers/data/convex
+      '@hobo/data-prisma-postgres':
+        specifier: workspace:*
+        version: link:../../providers/data/prisma-postgres
       '@hobo/redaction-test-harness':
         specifier: workspace:*
         version: link:../../../../tools/redaction-test-harness
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
+      '@hobo/secrets-locators':
+        specifier: workspace:*
+        version: link:../../providers/secrets/locators
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../testing/contract-harness
