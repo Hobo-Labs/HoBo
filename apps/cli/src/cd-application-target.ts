@@ -66,9 +66,7 @@ const grants = z.array(
 		]),
 	}),
 );
-const destinations = grants
-	.min(1)
-	.refine((rows) => rows.every((row) => row.allowed.length > 0));
+const destinations = grants.min(1);
 
 export async function applicationGrant(
 	file: string,
@@ -107,6 +105,20 @@ export function parseApplicationGrant(
 	const [target] = targets;
 	if (!target || targets.length !== 1 || !target.allowed.includes(buildId))
 		throw new Error("Missing unique application grant.");
+	return target;
+}
+
+async function applicationTarget(file: string, tenant: string, campId: string) {
+	if (!isAbsolute(file))
+		throw new Error("Application grants require an absolute path.");
+	const [target, duplicate] = applicationGrants(
+		await readFile(file, "utf8"),
+		tenant,
+	).filter((row) => row.camp === campId);
+	if (!target || duplicate)
+		throw new Error("Missing unique application grant.");
+	if (target.enrollment)
+		throw new Error("An enrolled machine requires its agent.");
 	return target;
 }
 
@@ -392,12 +404,9 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				)
 					return blocked();
 			}
-			const target = await applicationGrant(
-				host.file,
-				ctx.tenant,
-				campId,
-				desired.buildId,
-			);
+			const target = await applicationTarget(host.file, ctx.tenant, campId);
+			const approved = target.allowed.includes(desired.buildId);
+			if (!approved && target.delivery.type !== "machine") return blocked();
 			const id = host.id(desired.buildId);
 			const record = await scope.build.get(id);
 			if (
@@ -422,6 +431,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				signal,
 				write:
 					action === "converge" && camp.management === CampManagement.MANAGED,
+				approved,
 			};
 			const installedOnly =
 				target.delivery.type === "machine" && !target.delivery.service;

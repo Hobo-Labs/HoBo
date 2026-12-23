@@ -158,6 +158,19 @@ async function stopService() {
 	});
 }
 
+async function interruptRecovery() {
+	await writeFile(invalid, JSON.stringify([{ tenant: "local" }]), {
+		mode: 0o600,
+	});
+	for (let pass = 0; pass < 2; pass++) {
+		expect(await reconcile()).toBe(ReconcileStatus.BLOCKED);
+		const { recovery } = interrupted.parse(
+			parseJsonValue(await readFile(join(root, "active.json"), "utf8")),
+		);
+		expect(recovery.build).toBe(version(1));
+	}
+}
+
 function version(number: number) {
 	const build = builds[number - 1];
 	if (!build) throw new Error(`Version ${number} was not recorded.`);
@@ -300,30 +313,27 @@ export const status = 503;`,
 		expect(restored.pid).not.toBe(pid);
 	}, 60_000);
 
-	it("returns to the previous version after the grants file turns invalid during a failed switch", async () => {
+	it("returns to the previous version after an invalid grants file is repaired", async () => {
 		expect((await served()).version).toBe(1);
-		await writeFile(invalid, JSON.stringify([{ tenant: "local" }]), {
-			mode: 0o600,
-		});
-		for (let pass = 0; pass < 2; pass++) {
-			expect(await reconcile()).toBe(ReconcileStatus.BLOCKED);
-			const { recovery } = interrupted.parse(
-				parseJsonValue(await readFile(join(root, "active.json"), "utf8")),
-			);
-			expect(recovery.build).toBe(version(1));
-		}
-		await allow(...builds);
+		await interruptRecovery();
+		await allow(version(1));
 		expect(await reconcile()).toBe(ReconcileStatus.CONVERGING);
 		expect(await activeBuild()).toBe(version(1));
-		expect((await served()).version).toBe(1);
+		const restored = await served();
+		expect(restored.version).toBe(1);
+		expect(await reconcile()).toBe(ReconcileStatus.BLOCKED);
+		expect(await served()).toEqual(restored);
 	}, 60_000);
 
-	it("stops the service when the next version crashes and the previous approval was revoked", async () => {
-		expect((await served()).version).toBe(1);
+	it("stops the service when a repaired grants file approves no version", async () => {
 		await writeFile(crash, "");
-		await allow(version(3));
-		expect(await reconcile()).toBe(ReconcileStatus.BLOCKED);
+		await allow(...builds);
+		await interruptRecovery();
+		await allow();
+		expect(await reconcile()).toBe(ReconcileStatus.CONVERGING);
 		await expect(served()).rejects.toThrow();
 		await expect(activeBuild()).rejects.toThrow();
+		expect(await reconcile()).toBe(ReconcileStatus.BLOCKED);
+		await expect(served()).rejects.toThrow();
 	}, 60_000);
 });

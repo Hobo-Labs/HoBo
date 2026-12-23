@@ -57,7 +57,10 @@ it("waits when the grants file is missing, unreadable or cut short", async () =>
 	).toBe("pending");
 });
 
-it("still refuses a grants file without approvals for a release", () => {
-	for (const content of [[], [grant([])]])
-		expect(() => applicationGrants(JSON.stringify(content), "local")).toThrow();
+it("reads other grants when one approves no build", () => {
+	const rows = [grant([]), grant([build], "east/docs")];
+	expect(
+		applicationGrants(JSON.stringify(rows), "local").map(({ camp }) => camp),
+	).toEqual(["east/shop", "east/docs"]);
+	expect(() => applicationGrants("[]", "local")).toThrow();
 });

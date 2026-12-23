@@ -994,8 +994,9 @@ A readiness failure restores the previous pointer and requests its restart.
 If the previous build is no longer in `allowed`, the host clears the pointer
 and stops the service instead. If the grants file is missing, unreadable or
 invalid, or has two grants for the Camp, the host keeps the previous build on
-record and retries once the file is fixed. To revoke the last build, leave
-`allowed` or the file's array empty.
+record and retries once the file is fixed. That retry runs even if the failed
+build is no longer in `allowed`. To revoke every build, keep the grant and set
+`allowed` to `[]`.
 Do not set `KeepAlive` in a launchd job, since launchd would start it again.
 Leave a launchd job's `ThrottleInterval` at 10 seconds or less. A stop waits
 about 12 seconds without a process, so that a delayed start is stopped too.
