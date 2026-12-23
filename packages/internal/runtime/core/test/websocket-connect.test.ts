@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
 	createWebSocketConnectBoundary,
 	type WebSocketConnectClose,
@@ -46,6 +46,10 @@ function boundary(driver: WebSocketConnectDriver, timeoutMs = 100) {
 }
 
 describe("bounded WebSocket connection attempts", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
 	it("denies unavailable, invalid and unverified endpoints before opening", async () => {
 		const open = vi.fn(async () => ({ kind: "unknown" }) as const);
 		const { host, connector } = boundary({ verify: () => false, open });
@@ -96,11 +100,19 @@ describe("bounded WebSocket connection attempts", () => {
 	});
 
 	it("holds capacity after timeout and closes a late connection without binding it", async () => {
+		vi.useFakeTimers({
+			toFake: ["setTimeout", "clearTimeout", "performance"],
+		});
+		const timeoutMs = 5;
 		type DriverOutcome = Awaited<ReturnType<WebSocketConnectDriver["open"]>>;
 		let finish!: (value: DriverOutcome) => void;
 		let closed: ((metadata: WebSocketConnectClose) => void) | undefined;
 		const pending = new Promise<DriverOutcome>((resolve) => {
 			finish = resolve;
+		});
+		let announceOpen!: () => void;
+		const openCalled = new Promise<void>((resolve) => {
+			announceOpen = resolve;
 		});
 		const bind = vi.fn(() => true);
 		const native = transport();
@@ -109,25 +121,67 @@ describe("bounded WebSocket connection attempts", () => {
 				verify: () => true,
 				open: async (_endpoint, context) => {
 					closed = context.closed;
+					announceOpen();
 					return pending;
 				},
 			},
-			5,
+			timeoutMs,
 		);
-		expect(await connector.connect("wss://example.test")).toEqual({
-			tag: "unknown",
-		});
+		const expired = connector.connect("wss://example.test");
+		await openCalled;
+		vi.advanceTimersByTime(timeoutMs);
+		expect(await expired).toEqual({ tag: "unknown" });
 		expect(await connector.connect("wss://example.test")).toEqual({
 			tag: "rejected",
 			val: "capacity-exceeded",
 		});
 		finish({ kind: "connected", transport: native, bind });
-		await vi.waitFor(() => expect(native.close).toHaveBeenCalledOnce());
+		await vi.advanceTimersByTimeAsync(0);
+		expect(native.close).toHaveBeenCalledOnce();
 		expect(bind).not.toHaveBeenCalled();
 		expect(host.occupied()).toBe(true);
 		closed?.({ code: 1000, reason: "", clean: false });
 		expect(host.occupied()).toBe(false);
 	});
+
+	it.each([
+		{ step: "the attempt starts", expiresDuringCheck: undefined },
+		{ step: "the repeated authorization ends", expiresDuringCheck: 2 },
+	])(
+		"frees capacity without opening when the deadline passes before $step",
+		async ({ expiresDuringCheck }) => {
+			const timeoutMs = 5;
+			let now = 0;
+			const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+			onTestFinished(() => clock.mockRestore());
+			const native = transport();
+			const open = vi.fn(
+				async () =>
+					({ kind: "connected", transport: native, bind: () => true }) as const,
+			);
+			let checks = 0;
+			const { host, connector } = boundary(
+				{
+					verify: () => {
+						if (++checks === expiresDuringCheck) now = timeoutMs;
+						return true;
+					},
+					open,
+				},
+				timeoutMs,
+			);
+			const expired = connector.connect("wss://example.test");
+			if (expiresDuringCheck === undefined) now = timeoutMs;
+			expect(await expired).toEqual({ tag: "unknown" });
+			expect(open).not.toHaveBeenCalled();
+			expect(connector.occupied()).toBe(false);
+			expect(host.occupied()).toBe(false);
+			expect((await connector.connect("wss://example.test")).tag).toBe(
+				"connected",
+			);
+			expect(open).toHaveBeenCalledOnce();
+		},
+	);
 
 	it("never issues a handle when the binding cannot be established", async () => {
 		const native = transport();
@@ -170,6 +224,7 @@ describe("bounded WebSocket connection attempts", () => {
 			val: "forbidden",
 		});
 		expect(open).not.toHaveBeenCalled();
+		expect(connector.occupied()).toBe(false);
 		expect(host.occupied()).toBe(false);
 	});
 

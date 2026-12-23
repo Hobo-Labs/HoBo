@@ -1025,15 +1025,15 @@ describe("ci-health workflow", () => {
 	const root = join(import.meta.dirname, "..", "..");
 	const read = (path: string): string => readFileSync(join(root, path), "utf8");
 
-	it("the monitor imports nothing but node builtins", () => {
+	it("the monitor imports only node builtins and checked-out files, never an installed package", () => {
 		const imports = [
 			...read("scripts/ci/ci-health.mts").matchAll(
-				/^import .* from "([^"]+)";$/gm,
+				/^import [^;]* from "([^"]+)";$/gm,
 			),
 		].map((match) => match[1] ?? "");
 		assert.ok(imports.length > 0);
 		for (const specifier of imports)
-			assert.match(specifier, /^node:/, specifier);
+			assert.match(specifier, /^(?:node:|\.\.?\/)/, specifier);
 	});
 
 	it("runs every two hours and on dispatch, checks out only the monitor and uploads every report", () => {

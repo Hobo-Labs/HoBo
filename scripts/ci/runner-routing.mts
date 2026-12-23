@@ -24,6 +24,12 @@ export const GENERIC_RUNNER_LABELS: ReadonlySet<string> = new Set([
 const LABEL = /^[a-z0-9][a-z0-9_.-]{0,79}$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 
+export function reportsRunnerDisconnect(annotationMessage: string): boolean {
+	return annotationMessage.startsWith(
+		"The self-hosted runner lost communication with the server.",
+	);
+}
+
 /** What `JSON.parse` returns. */
 export type JsonValue =
 	| null
