@@ -1,10 +1,20 @@
-import { readFileSync } from "node:fs";
-import { delimiter, dirname, join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
 import {
+	chmodSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join, resolve } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	ensureNbgvToolchain,
+	ensureNbgvToolchainAsync,
 	NBGV_MISE_DIR,
 	NBGV_MISE_TOML,
 	nbgvDotnetResolvable,
+	nbgvInstallAttemptTimeouts,
 	nbgvMiseExecEnv,
 	nbgvMiseExecPath,
 	nbgvMiseInstallArgv,
@@ -83,5 +93,80 @@ describe("nbgv toolchain scope", () => {
 			new RegExp(`^${name}\\s*=`, "m").test(toml);
 		expect(pins(rootToml, "betterleaks")).toBe(true);
 		expect(pins(releaseToml, "betterleaks")).toBe(false);
+	});
+});
+
+describe("nbgv toolchain install retries", () => {
+	let dir: string | undefined;
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		if (dir) rmSync(dir, { recursive: true, force: true });
+		dir = undefined;
+	});
+
+	function fakeMise(install: string) {
+		dir = mkdtempSync(join(tmpdir(), "nbgv-mise-"));
+		const mise = join(dir, "mise");
+		const attempts = join(dir, "attempts");
+		const installed = join(dir, "installed");
+		writeFileSync(attempts, "");
+		writeFileSync(
+			mise,
+			`#!/bin/sh
+case "$1" in
+which) [ -f "${installed}" ] && echo /fake/dotnet ;;
+trust) exit 0 ;;
+*)
+	echo attempt >> "${attempts}"
+	n=$(wc -l < "${attempts}")
+	${install}
+	touch "${installed}"
+	;;
+esac
+`,
+		);
+		chmodSync(mise, 0o755);
+		vi.stubEnv("PATH", [dir, process.env.PATH].join(delimiter));
+		return () => readFileSync(attempts, "utf8").trim().split("\n").length;
+	}
+
+	const stallOnce = '[ "$n" -eq 1 ] && exec sleep 30';
+	const failTwice = '[ "$n" -le 2 ] && exit 1';
+
+	it("keeps the whole timeout for the last attempt", () => {
+		expect(nbgvInstallAttemptTimeouts(180_000)).toEqual([
+			60_000, 60_000, 180_000,
+		]);
+	});
+
+	it.each([
+		["stalls", stallOnce, 2],
+		["fails", failTwice, 3],
+	])("installs again when a download %s", async (_, install, expected) => {
+		const attempts = fakeMise(install);
+		const logs: string[] = [];
+		await ensureNbgvToolchainAsync(root, {
+			timeoutMs: 3_000,
+			log: (line) => logs.push(line),
+		});
+		expect(attempts()).toBe(expected);
+		expect(logs.filter((line) => line.includes("retrying"))).toHaveLength(
+			expected - 1,
+		);
+	});
+
+	it("installs again when a synchronous download stalls", () => {
+		const attempts = fakeMise(stallOnce);
+		ensureNbgvToolchain(root, { timeoutMs: 3_000, log: () => {} });
+		expect(attempts()).toBe(2);
+	});
+
+	it("reports the last failure once every attempt is spent", async () => {
+		const attempts = fakeMise("exit 7");
+		await expect(
+			ensureNbgvToolchainAsync(root, { timeoutMs: 3_000, log: () => {} }),
+		).rejects.toThrow("failed with exit 7");
+		expect(attempts()).toBe(3);
 	});
 });
