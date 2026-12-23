@@ -2033,6 +2033,9 @@ importers:
       '@hobo/deployment-client':
         specifier: workspace:*
         version: link:../deployment-client
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../economics/pricing
       ts-autocode-grounding:
         specifier: workspace:*
         version: link:../../../../external/ts-autocode/packages/grounding
