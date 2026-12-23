@@ -817,10 +817,7 @@ export async function runHoboAlchemySetup(
 		options.signingKeyLocator ?? DEFAULT_HOBO_AUTH_SIGNING_KEY_LOCATOR,
 	);
 	const storageKind: BetterAuthStorageKind =
-		options.storageKind ??
-		(options.secondaryDbPath === undefined
-			? "sqlite-shared"
-			: "secondary-sqlite");
+		options.storageKind ?? "sqlite-shared";
 	const boxId = BoxId.make(options.boxId ?? defaultBoxId());
 	const workspaceId = WorkspaceAuthId.make(
 		options.workspaceId ?? `ws-${profileName}-${stage}`,
@@ -1218,11 +1215,7 @@ export async function resumeHoboAlchemySession(
 			DEFAULT_HOBO_AUTH_SIGNING_KEY_LOCATOR,
 	);
 	const storageKind: BetterAuthStorageKind =
-		options.storageKind ??
-		(options.secondaryDbPath === undefined
-			? existingProfile?.storageKind
-			: "secondary-sqlite") ??
-		"sqlite-shared";
+		options.storageKind ?? existingProfile?.storageKind ?? "sqlite-shared";
 	const boxId = BoxId.make(
 		options.boxId ?? existingProfile?.boxId ?? defaultBoxId(),
 	);

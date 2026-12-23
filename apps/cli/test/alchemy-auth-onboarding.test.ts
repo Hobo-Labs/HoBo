@@ -478,6 +478,22 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 			shared,
 			revoke: (more: { readonly "secondary-db"?: string } = {}) =>
 				cli.run(makeLoginInput({ revoke: true, home, ...more }, home)),
+			setup: (more: { readonly "secondary-db": string }) =>
+				cli.run(
+					makeLoginInput(
+						{
+							setup: true,
+							home,
+							workspace: `ws-${name}`,
+							session: `sess-${name}`,
+							email: `${name}@hobo.localhost`,
+							box: `box-${name}`,
+							"auth-db": authDb,
+							...more,
+						},
+						home,
+					),
+				),
 			resume: () => cli.run(makeLoginInput({ resume: true, home }, home)),
 			authDb,
 			sessions: () => {
@@ -551,6 +567,29 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		} finally {
 			cache.close();
 		}
+	}, 60_000);
+
+	it("clears a store given without --storage, also after a resume", async () => {
+		const box = await signIn("path-only", () => ({}));
+		const cachePath = join(box.shared, "extra.sqlite");
+		expect(await box.setup({ "secondary-db": cachePath })).toMatchObject({
+			ok: true,
+		});
+		expect(await box.resume()).toMatchObject({ ok: true });
+		const cached = () => {
+			const cache = openSqlite(cachePath);
+			try {
+				return cache
+					.prepare("SELECT value FROM hobo_better_auth_secondary_kv")
+					.all()
+					.filter((row) => String(row.value).includes('"session"')).length;
+			} finally {
+				cache.close();
+			}
+		};
+		expect(cached()).toBe(1);
+		expect((await box.revoke()).data).toMatchObject({ revoked: true });
+		expect(cached()).toBe(0);
 	}, 60_000);
 
 	it("clears a session that only the cache still holds", async () => {
