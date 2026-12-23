@@ -1824,6 +1824,53 @@ and truthful provider capacities. Vitest checks the actual delivery gate,
 the complete 64-case sleep table and randomized reservations through two
 connections. It cannot establish correctness of provider observations.
 
+## Tenant resource quotas
+
+`createPostgresTenantQuotaAuthority({pool, now})` keeps a limit per tenant and
+resource kind in a shared PostgreSQL database for hosted control planes. The
+kinds are `deployments`, `yards`, `databases`, `storage-bytes` and
+`concurrent-builds`. This authority is separate from the SQLite Yard generation
+quota, which fixes its limits and counts one placement scope.
+
+| Operation | Behavior |
+| --- | --- |
+| `setLimit({tenantId, kind, maxUnits, expectedRevision})` | Writes the limit only if `expectedRevision` matches the stored revision, then adds one. Use `0` for a limit that does not exist yet. A competing change gets `revision-conflict`; read the usage again before retrying. |
+| `claim({tenantId, claimKey, kind, units})` | Holds units until release. Repeating the same request returns the `existing` claim. The same key with another kind or amount gets `conflict`. |
+| `release({tenantId, claimKey})` | Frees the units once and returns `existing` afterwards. The key stays recorded, so claiming it again gets `claim-released`. Use a new key for new work. |
+| `readUsage(tenantId)` | Returns each kind's limit, held units and revision, plus the closing time. Returns `undefined` for an unknown tenant. |
+| `closeTenant(tenantId)` | Permanently refuses later claims and limit changes with `tenant-closed`, including replays of claims still held. Releases still work. Closing an unknown tenant records it as closed. |
+
+A tenant without a limit for a kind gets `no-limit`; nothing is unlimited by
+default. A limit below present usage keeps the held claims and refuses new ones
+with `limit-reached` until enough units are released. Every operation that
+changes a tenant locks that tenant's row, so claims from independent processes
+cannot exceed the limit and tenants do not wait for each other. Claim keys
+belong to their tenant: releasing another tenant's key gets the same
+`claim-unknown` as a key that never existed.
+
+`TenantQuotaDeniedError` carries these codes and means the call changed
+nothing. A claim made earlier with the same key can still be held.
+`TenantQuotaUnavailableError` means the database failed or a deadline passed.
+Grant nothing. The write may have committed, so repeat a claim or release with
+the same key. After an unavailable `setLimit`, read the usage first.
+
+The host authenticates the caller and the tenant ID, authorizes limit changes,
+handles pool errors and releases a claim only after the resource is gone. The
+database role needs to create tables in its schema on first use. All writers
+must use the same primary database.
+
+`data-models/tenant_quota.cue` owns the kinds, ID format and ranges.
+`pnpm run codegen` generates the parsers used for inputs and stored records, and
+`data-models/tenant_quota.proto` defines the matching messages. To run the
+PostgreSQL tests against a disposable database:
+
+```sh
+HOBO_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:55432/postgres \
+  pnpm --filter @hobo/economics-broker test test/tenant-quota-postgres.test.ts
+```
+
+Without that variable only the malformed-input and unreachable-database cases run.
+
 ## Ordering
 
 Identifiers sort by UTF-16 code units from `@hobo/core/order`, Yard candidates have a total order that ends with the Yard id, and journal reservation ledger sequences are compared as sequences, not raw numbers. Financial timestamps compare by instant across offsets and fraction precision.

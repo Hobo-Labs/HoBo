@@ -1,6 +1,6 @@
 {
-  "supported": 57,
-  "total": 87,
+  "supported": 71,
+  "total": 101,
   "definitions": [
     {
       "name": "PlacementNonblank",
@@ -1264,6 +1264,90 @@
           "at": "budget_fence_settlement_guard.cue:41:2"
         }
       ]
+    },
+    {
+      "name": "TenantQuotaResourceKind",
+      "file": "tenant_quota.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "TenantQuotaKey",
+      "file": "tenant_quota.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "TenantQuotaTime",
+      "file": "tenant_quota.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "TenantQuotaCount",
+      "file": "tenant_quota.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "TenantQuotaPositive",
+      "file": "tenant_quota.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "TenantQuotaLimitChange",
+      "file": "tenant_quota.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "TenantQuotaLimit",
+      "file": "tenant_quota.cue",
+      "line": 16,
+      "supported": true
+    },
+    {
+      "name": "TenantQuotaClaimRequest",
+      "file": "tenant_quota.cue",
+      "line": 24,
+      "supported": true
+    },
+    {
+      "name": "TenantQuotaClaimReference",
+      "file": "tenant_quota.cue",
+      "line": 31,
+      "supported": true
+    },
+    {
+      "name": "TenantQuotaClaim",
+      "file": "tenant_quota.cue",
+      "line": 36,
+      "supported": true
+    },
+    {
+      "name": "TenantQuotaReference",
+      "file": "tenant_quota.cue",
+      "line": 45,
+      "supported": true
+    },
+    {
+      "name": "TenantQuotaClosure",
+      "file": "tenant_quota.cue",
+      "line": 49,
+      "supported": true
+    },
+    {
+      "name": "TenantQuotaResourceUsage",
+      "file": "tenant_quota.cue",
+      "line": 54,
+      "supported": true
+    },
+    {
+      "name": "TenantQuotaUsage",
+      "file": "tenant_quota.cue",
+      "line": 62,
+      "supported": true
     }
   ]
 }
