@@ -34,6 +34,8 @@ For each scheduled occurrence call `queue(occurrence, resource, cursor)` with a 
 
 Store the `checkpoint()` report and its independently approved digest after each change. On a clean replacement host reopen the same authority and call `recover(newHolder, report, approvedDigest)` with a fresh identity. Verify the returned cursor, resources and pending IDs. Resume through the returned writer. A successful claim increments the owner epoch and fences older writers. If recovery returns read-only, inspect the journal, check authority and inventory, then review a fresh checkpoint before retrying. Never reset a stale epoch or recreate a missing resource automatically.
 
+Replay parses each entry into one of four controller events before applying it: `Opened`, `Claimed`, `Queued` or `Dispatched`. Any other type, or an entry with a missing field, stops recovery.
+
 The package typecheck and `test/control-recovery.test.ts` exercise disposable SQLite recovery after enqueue, resource drift, authorization failure, damaged evidence, replay gaps, competing owners, stale tokens, one durable queue delivery and teardown. Workload files and application database recovery have separate lifecycles.
 
 ## Usage

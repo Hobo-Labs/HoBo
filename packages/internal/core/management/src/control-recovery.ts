@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { DurableEventStore, EventEnvelope } from "@hobo/core";
+import type { DurableEventStore, EventEnvelope, EventInput } from "@hobo/core";
 import { isJsonArray, isJsonObject, isJsonString } from "@hobo/core/json";
 
 function digest(value: string) {
@@ -28,6 +28,58 @@ function policy<T>(value: T) {
 	return String(value);
 }
 
+type ControllerEvent = EventInput &
+	Readonly<
+		| {
+				type: "controller.Opened";
+				data: { resources: string[]; policyDigest: string; cursor: string };
+		  }
+		| { type: "controller.Claimed"; data: { previous: string } }
+		| {
+				type: "controller.Queued";
+				data: { operation: string; resource: string; cursor: string };
+		  }
+		| {
+				type: "controller.Dispatched";
+				data: { operation: string; resource: string };
+		  }
+	>;
+
+function parseControllerEvent(e: EventEnvelope): ControllerEvent {
+	const { type, data } = e;
+	if (e.v !== 1 || e.actor.kind !== "system" || !isJsonObject(data))
+		throw new Error("Controller replay gap");
+	if (type === "controller.Opened" && isJsonArray(data.resources))
+		return {
+			type,
+			data: {
+				resources: inventory(data.resources.map(reference)),
+				policyDigest: policy(data.policyDigest),
+				cursor: reference(data.cursor),
+			},
+		};
+	if (type === "controller.Claimed")
+		return { type, data: { previous: reference(data.previous) } };
+	if (type === "controller.Queued" && data.cursor !== undefined)
+		return {
+			type,
+			data: {
+				operation: reference(data.operation),
+				resource: reference(data.resource),
+				cursor: reference(data.cursor),
+			},
+		};
+	if (type === "controller.Dispatched")
+		return {
+			type,
+			data: {
+				operation: reference(data.operation),
+				resource: reference(data.resource),
+			},
+		};
+	throw new Error("Invalid controller history");
+}
+
 function state() {
 	const resources: string[] = [];
 	return {
@@ -44,44 +96,33 @@ function state() {
 }
 
 function apply(s: ReturnType<typeof state>, e: EventEnvelope) {
-	const data = e.data;
-	if (
-		e.seq !== s.revision + 1 ||
-		e.v !== 1 ||
-		e.actor.kind !== "system" ||
-		!isJsonObject(data)
-	)
-		throw new Error("Controller replay gap");
+	if (e.seq !== s.revision + 1) throw new Error("Controller replay gap");
+	if (!s.revision && e.type !== "controller.Opened")
+		throw new Error("Stale controller");
+	const event = parseControllerEvent(e);
 	const owner = reference(e.actor.id);
-	if (
-		e.type === "controller.Opened" &&
-		!s.revision &&
-		isJsonArray(data.resources)
-	) {
-		s.policyDigest = policy(data.policyDigest);
-		s.resources = inventory(data.resources.map(reference));
-		s.cursor = reference(data.cursor);
+	if (event.type === "controller.Opened") {
+		if (s.revision) throw new Error("Invalid controller history");
+		s.policyDigest = event.data.policyDigest;
+		s.resources = event.data.resources;
+		s.cursor = event.data.cursor;
 		s.owner = owner;
 		s.epoch = 1n;
-	} else if (
-		e.type === "controller.Claimed" &&
-		s.revision &&
-		s.owner !== owner &&
-		data.previous === s.owner
-	) {
+	} else if (event.type === "controller.Claimed") {
+		if (s.owner === owner || event.data.previous !== s.owner)
+			throw new Error("Stale controller");
 		s.owner = owner;
 		s.epoch += 1n;
 	} else {
-		if (s.owner !== owner || !s.revision) throw new Error("Stale controller");
-		const operation = reference(data.operation);
-		const resource = reference(data.resource);
+		if (s.owner !== owner) throw new Error("Stale controller");
+		const { operation, resource } = event.data;
 		if (!s.resources.includes(resource) || s.completed.has(operation))
 			throw new Error("Invalid operation");
-		if (e.type === "controller.Queued" && !s.pending.has(operation)) {
+		if (event.type === "controller.Queued" && !s.pending.has(operation)) {
 			s.pending.set(operation, resource);
-			s.cursor = reference(data.cursor);
+			s.cursor = event.data.cursor;
 		} else if (
-			e.type === "controller.Dispatched" &&
+			event.type === "controller.Dispatched" &&
 			s.pending.get(operation) === resource
 		) {
 			s.pending.delete(operation);
@@ -89,7 +130,9 @@ function apply(s: ReturnType<typeof state>, e: EventEnvelope) {
 		} else throw new Error("Invalid controller history");
 	}
 	s.revision = e.seq;
-	s.audit.update(JSON.stringify([e.id, e.ts, e.seq, e.type, e.actor.id, data]));
+	s.audit.update(
+		JSON.stringify([e.id, e.ts, e.seq, e.type, e.actor.id, e.data]),
+	);
 }
 
 export function createControlRecovery(
@@ -173,18 +216,17 @@ export function createControlRecovery(
 					s.pending.has(operation)
 				)
 					throw new Error("Unknown resource or repeated operation");
+				const queued: ControllerEvent = {
+					type: "controller.Queued",
+					data: {
+						operation: reference(operation),
+						resource,
+						cursor: reference(cursor),
+					},
+				};
 				return store.append(
 					streamId,
-					[
-						{
-							type: "controller.Queued",
-							data: {
-								operation: reference(operation),
-								resource,
-								cursor: reference(cursor),
-							},
-						},
-					],
+					[queued],
 					append(holder, s.revision, epoch),
 				);
 			},
@@ -193,10 +235,14 @@ export function createControlRecovery(
 				const resource = s.pending.get(reference(operation));
 				if (!resource) throw new Error("Operation is not pending");
 				const data = { operation, resource };
+				const dispatched: ControllerEvent = {
+					type: "controller.Dispatched",
+					data,
+				};
 				return store.commit({
 					streamId,
 					append: append(holder, s.revision, epoch),
-					events: [{ type: "controller.Dispatched", data }],
+					events: [dispatched],
 					effects: [
 						{
 							kind: "queue",
@@ -224,11 +270,8 @@ export function createControlRecovery(
 				cursor: reference(cursor),
 			};
 			await attest(holder, data.policyDigest, data.resources);
-			await store.append(
-				streamId,
-				[{ type: "controller.Opened", data }],
-				append(holder, 0, 1n),
-			);
+			const opened: ControllerEvent = { type: "controller.Opened", data };
+			await store.append(streamId, [opened], append(holder, 0, 1n));
 			return writer(holder, 1n);
 		},
 		async checkpoint() {
@@ -249,9 +292,13 @@ export function createControlRecovery(
 				reason = "Reauthorize the replacement and verify its resources";
 				await attest(holder, s.policyDigest, s.resources);
 				reason = "Inspect the latest controller fence before retrying";
+				const claimed: ControllerEvent = {
+					type: "controller.Claimed",
+					data: { previous: s.owner },
+				};
 				await store.append(
 					streamId,
-					[{ type: "controller.Claimed", data: { previous: s.owner } }],
+					[claimed],
 					append(holder, s.revision, s.epoch + 1n),
 				);
 				return {
