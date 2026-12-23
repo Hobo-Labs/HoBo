@@ -21,14 +21,18 @@
 		"access": "public"
 	},
 	"dependencies": {
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/data-core": "workspace:*",
 		"@hobo/identity-core": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/data-postgres": "workspace:*",
 		"@hobo/data-sqlite": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@types/node": "^22.15.29",
+		"@types/pg": "8.23.1",
+		"pg": "8.22.0",
 		"typescript": "7.1.2",
 		"vitest": "^5.1.2"
 	},

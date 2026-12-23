@@ -165,6 +165,67 @@ requests for live execution in free-text planning notes. They use keyword
 matching. The dry-run API uses its typed inputs and produces evidence for a
 separate migration decision.
 
+## Hosted upgrade rollout
+
+`runUpgradeRollout` upgrades a fleet of hosted Yards to one release. It takes a
+plan with one canary Yard, ordered waves, a soak time and, for each wave, a
+maximum parallelism and a failure budget. `defineUpgradeRollout` parses the plan
+against `data-models/upgrade_rollout.cue` and digests it.
+
+```ts
+import { defineUpgradeRollout, runUpgradeRollout } from "@hobo/trails";
+
+const outcome = await runUpgradeRollout({
+	plan: defineUpgradeRollout(input),
+	ports: { inspectYard, bindMigration, swapRelease, probeHealth, requestedHalt },
+	journal,
+	migrationJournal,
+});
+```
+
+1. Every Yard is inspected and evaluated with `evaluateUpgradeDryRun`. A Yard
+   that is blocked, cannot be inspected or was checked for another release is
+   reported as `preflight-blocked` and never changed. A canary in that state
+   stops the rollout before any Yard changes.
+2. On each Yard, every migration runs through `executeDataMigration`, then the
+   release is swapped and probed. A migration that reports `contract-blocked`
+   runs its contract phase after the swap, once the old readers are gone.
+3. A stage that upgraded a Yard soaks and is probed again before the next stage
+   starts. The canary has no failure budget. A Yard blocked at preflight does
+   not count against a wave's budget.
+4. A failed Yard returns to its previous release, and its migrations are
+   restored newest first through the executor's rollback path, with
+   `replayErasures` called after each restore. With
+   `upgradedYardsOnHalt: "roll-back"`, a halt also returns the upgraded Yards,
+   newest first. `"keep"` leaves them on the new release.
+
+A restore replaces the migrated tables with their snapshot. Writes made after
+the snapshot, including those made during the soak, are lost. Stop or capture
+writes for that window, or choose `"keep"`, if they must survive.
+
+The outcome is `completed`, `halted`, `rolled-back`, `needs-operator` or
+`superseded`, with a status and reasons for each Yard. A Yard is
+`needs-operator` when its rollback is held or fails, when the previous release
+is unhealthy afterwards, or when a migration stopped in a state the executor
+will not restore. That also halts the rollout. Such a Yard is never reported as
+rolled back.
+
+Each transition is appended to `journal` as an `upgrade-rollout.*` fact, and
+each migration keeps its own `migration.*` stream in `migrationJournal`. Both
+use compare-and-set appends. Run the same plan again after a crash: finished
+Yards are not repeated and the rest of a soak is waited out. A second controller
+takes the rollout over, and the first stops with `superseded` at its next
+append. A port call already in progress is not cancelled, so `swapRelease` must
+be idempotent by `operationKey`, and give each migration probes so that a phase
+interrupted by a crash can be settled. The same rollout id with another plan is
+refused with `PLAN_MISMATCH`.
+
+`test/upgrade-rollout.test.ts` covers the state machine, including a crash at
+every journal write. `test/upgrade-rollout-live.test.ts` runs the controller
+over disposable PostgreSQL databases when `HOBO_TEST_POSTGRES_URL` is set. In
+both, the release swap and health probe are test ports. No hosting provider is
+driven.
+
 ## Controller update recovery
 
 Use `controllerUpdateDigest` and `reconcileController` from `@hobo/trails/recovery` on the host that owns the controller. Supply the existing dry-run request, independently pinned target artifact, exact source and target schema IDs, and evidence of whether the old binary can read the new schema. Review the digest before applying it. Run with an authorized installer under the controller's exclusive maintenance lease. Its migration and switch ports must fence the expected predecessor and deduplicate by operation key. Keep the absolute checkpoint directory on reliable owner-only storage, outside the replaceable release directory.
