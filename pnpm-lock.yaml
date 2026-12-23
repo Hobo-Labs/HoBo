@@ -523,9 +523,15 @@ importers:
       '@hobo/cd':
         specifier: workspace:*
         version: link:../cd
+      '@hobo/cd-argocd':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cd/argocd
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../packages/internal/cd/core
+      '@hobo/cd-gitops':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cd/gitops
       '@hobo/cd-kube-fleet':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cd/kube-fleet
@@ -1389,6 +1395,9 @@ importers:
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
+      '@hobo/management':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/management
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/local
@@ -5596,6 +5605,9 @@ importers:
       '@hobo-labs/engine':
         specifier: workspace:*
         version: link:../../../../engine
+      '@hobo/data-sqlite':
+        specifier: workspace:*
+        version: link:../../../data/sqlite
       '@hobo/economics-routing':
         specifier: workspace:*
         version: link:../../../economics/routing
@@ -5885,6 +5897,9 @@ importers:
         specifier: workspace:*
         version: link:../../secrets/locators
     devDependencies:
+      '@hobo/data-postgres':
+        specifier: workspace:*
+        version: link:../../../data/postgres
       '@hobo/data-sqlite':
         specifier: workspace:*
         version: link:../../../data/sqlite
@@ -5897,6 +5912,12 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      pg:
+        specifier: 8.22.0
+        version: 8.22.0
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0(supports-color@10.2.2))(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -6954,6 +6975,12 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      axe-core:
+        specifier: 4.14.1
+        version: 4.14.1
+      playwright:
+        specifier: 1.62.1
+        version: 1.62.1
       typescript:
         specifier: 7.1.2
         version: 7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)
@@ -7576,15 +7603,24 @@ importers:
 
   tools/service-emulators:
     devDependencies:
+      '@hobo/aws-sigv4':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/aws-sigv4
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/internal/core/bindles
       '@hobo/ci-gh-actions':
         specifier: workspace:*
         version: link:../../packages/internal/providers/ci/gh-actions
+      '@hobo/cloud-aws':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/aws
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
+      '@hobo/secrets-opensesame':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/secrets/opensesame
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../../packages/internal/testing/conformance

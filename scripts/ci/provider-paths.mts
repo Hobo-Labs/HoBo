@@ -47,6 +47,10 @@ const events = [
 	"packages/internal/data/events/corpus/golden-replay-baseline.json",
 	"packages/internal/economics/dispatcher/**",
 ];
+const openSesameSession = [
+	"packages/internal/providers/secrets/opensesame/**",
+	"tools/service-emulators/**",
+];
 const models = [
 	"!packages/**/model/*.tla",
 	"!packages/**/model/*.cfg",
@@ -106,6 +110,7 @@ function providerPaths(lane: Lane, push: boolean) {
 		rivet,
 		...events,
 		`${cloud + (aws ? "aws" : "cloudflare")}/**`,
+		...(aws ? openSesameSession : []),
 		"pnpm-lock.yaml",
 		"package.json",
 		"turbo.json",

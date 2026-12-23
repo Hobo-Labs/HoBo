@@ -188,6 +188,9 @@ describe("the Yard and the platform configuration agree", () => {
 		expect(platform.functions[RELAY_PLATFORM.httpEntry]?.maxDuration).toBe(
 			RELAY_PLATFORM.maxDuration,
 		);
+		expect(platform.functions[RELAY_PLATFORM.queueEntry]?.maxDuration).toBe(
+			RELAY_PLATFORM.maxDuration,
+		);
 		expect(rowsOf(capability.service.scheduled)[0]?.properties).toEqual({
 			name: RELAY_PLATFORM.schedule,
 			cron: RELAY_PLATFORM.cron,

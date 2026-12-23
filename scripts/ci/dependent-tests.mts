@@ -1929,6 +1929,7 @@ const CHROMIUM_TEST_FILES = new Map([
 			"test/mcp-store-choice-visual.test.ts",
 		],
 	],
+	["packages/internal/ui/control-api", ["test/application-browser.test.ts"]],
 	[
 		"packages/internal/providers/data/wasm-sqlite",
 		["test/opfs.browser.test.ts"],
