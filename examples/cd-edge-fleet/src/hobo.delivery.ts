@@ -2,6 +2,8 @@ import { create } from "@bufbuild/protobuf";
 import {
 	AutoPromotion,
 	Availability,
+	BuildSourceRecordSchema,
+	BuildSubject,
 	CampSetRecordSchema,
 	CD_DEFAULTS,
 	CD_RAMP_DEFAULTS,
@@ -9,8 +11,6 @@ import {
 	FailoverPolicyRecordSchema,
 	FanoutRecordSchema,
 	FanoutStrategy,
-	FreightSourceRecordSchema,
-	FreightSubject,
 	PIPELINE_SCHEMA,
 	PipelineNodeRecordSchema,
 	PipelineRecordSchema,
@@ -35,7 +35,7 @@ import {
 
 export const BINDLE = "retail/pos";
 
-export const source = create(FreightSourceRecordSchema, {
+export const source = create(BuildSourceRecordSchema, {
 	schemaVersion: SOURCE_SCHEMA,
 	name: "pos",
 	bindle: BINDLE,
@@ -117,7 +117,7 @@ export const pipeline = create(PipelineRecordSchema, {
 	schemaVersion: PIPELINE_SCHEMA,
 	name: "pos",
 	bindle: BINDLE,
-	subject: FreightSubject.BINDLE,
+	subject: BuildSubject.BINDLE,
 	nodes: [
 		create(PipelineNodeRecordSchema, {
 			name: "lab",
