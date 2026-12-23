@@ -206,9 +206,25 @@ waiting 2, 10 and 30 seconds between attempts, before it fails the build.
 automatic sign-in, a chat through Nod and a reboot.
 
 Nod's map continues past the deployment targets. They join at **HoBo AI**, which
-routes each chat to an inference target. Nod sees one model, `hobo-ai`, and
-`model-router.ts` tries the targets in order until one answers. The map then
-marks the target that answered and any that was busy.
+routes chats across every inference target that is ready. Nod sees one model,
+`hobo-ai`. `model-balance.ts` decides the order for each request, and
+`model-router.ts` sends it:
+
+- A new chat turn goes to the ready target that has waited longest since its last
+  chat, so chats rotate through every ready target. Adding a key puts that
+  provider into the rotation. It does not replace the others.
+- The later steps of a turn, such as a reply to a tool call, stay with the model
+  that started the turn.
+- When a target refuses or fails before it starts to answer, the next one takes
+  the request. The failed target rests for a minute, or for as long as its
+  `Retry-After` header says when the browser can read it. A request the target
+  rejects as invalid (400, 413 or 422) does not make it rest. Resting targets
+  are tried only after every other target.
+- Nod's background requests, which offer no tools, rotate separately. They need
+  long structured replies, so SmolLM2 gets one only when every provider fails.
+
+The map shows how many chats each target has answered and marks the latest one,
+and any target that is busy.
 
 | Target | Setup | Run with |
 | --- | --- | --- |
@@ -218,12 +234,12 @@ marks the target that answered and any that was busy.
 | Vercel AI Gateway | API key. Starts on a free model. | Nod, Pi, fx, OpenCode |
 | Anthropic, OpenAI | API key, or a custom endpoint | Nod, Pi, OpenCode |
 
-With nothing set up, a chat goes to Kilo, then a free OpenRouter model, then
-this browser. Kilo passes on both, so they share its limit per IP address, and
+With nothing set up, chats rotate through Kilo, a free OpenRouter model and this
+browser. Kilo passes on both, so they share its limit per IP address, and
 either may log chats and train on them. **Sign in with OpenRouter** opens a
 tab, asks for a key that lasts a day, and sends chats straight to OpenRouter.
-**Edit rules** on HoBo AI can prefer the provider you picked, use free models
-only, or keep chats on this device. Select a target to turn it off, add a key,
+**Edit rules** on HoBo AI can limit the rotation to free models or keep chats on
+this device. Select a target to turn it off, add a key,
 or choose a model and what runs it. A published copy and the full-screen page
 follow the same rules and targets, but never receive a key.
 

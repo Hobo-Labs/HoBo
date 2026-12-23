@@ -44,8 +44,10 @@ export type InferenceTarget = "browser" | ProviderTag;
 export type InferenceRoute = { tag: "browser" } | ModelConnection;
 export type ModelReport = {
 	answered?: InferenceTarget;
-	failed: InferenceTarget[];
+	answers: Partial<Record<InferenceTarget, number>>;
+	busy: InferenceTarget[];
 };
+export const noReport: ModelReport = { answers: {}, busy: [] };
 
 export type ModelRoute = {
 	harness?: HarnessId;

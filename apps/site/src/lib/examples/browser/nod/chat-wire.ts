@@ -30,8 +30,15 @@ export type ChatCall = {
 
 type Parts = AsyncIterable<TextStreamPart<ToolSet>>;
 
-export const chatError = (status: number, message: string) =>
-	Response.json({ error: { message } }, { status });
+export const chatError = (
+	status: number,
+	message: string,
+	retryAfter?: string,
+) =>
+	Response.json(
+		{ error: { message } },
+		{ status, headers: retryAfter ? { "retry-after": retryAfter } : {} },
+	);
 
 function userContent(content: JsonValue | undefined): UserContent {
 	if (isJsonString(content)) return content;
@@ -132,10 +139,12 @@ export function readChat(body: JsonObject): ChatCall {
 }
 
 function failure(error: Error) {
-	const status = APICallError.isInstance(error) ? error.statusCode : undefined;
+	const refusal = APICallError.isInstance(error) ? error : undefined;
+	const status = refusal?.statusCode;
 	return {
 		status: status && status >= 400 ? status : 502,
 		message: error.message,
+		retryAfter: refusal?.responseHeaders?.["retry-after"],
 	};
 }
 
@@ -289,7 +298,7 @@ export async function writeChat(
 			},
 		});
 	} catch (error) {
-		const { status, message } = failure(asError(error));
-		return chatError(status, message);
+		const { status, message, retryAfter } = failure(asError(error));
+		return chatError(status, message, retryAfter);
 	}
 }
