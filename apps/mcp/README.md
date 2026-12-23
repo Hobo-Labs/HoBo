@@ -415,6 +415,9 @@ Form-mode elicitation is never used (the MCP spec forbids it for secrets).
 - **Bounded submissions.** The loopback page reads at most 64 KiB and passes on
   only a JSON object with a token and a sealed value. A failure is answered
   without its reason. Enforced by `test/secret-capture-loopback.test.ts`.
+- **Exact sealed values.** A sealed value is opened only when every part has
+  its exact form and its capture's key still exists. Enforced by
+  `test/secret-capture.test.ts`.
 - **Empty MCP connect/resource domains.** The MCP App resource declares empty
   CSP `connectDomains` and `resourceDomains`. Enforced by
   `test/secret-capture.test.ts` → `"declares empty CSP connectDomains and

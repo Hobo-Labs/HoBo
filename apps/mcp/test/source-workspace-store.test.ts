@@ -14,6 +14,7 @@ import {
 	turboBuild,
 	type WorkspaceBuild,
 	withStoreDir,
+	workspaceInstalled,
 	workspaceStoreDir,
 } from "../src/source-workspace.js";
 
@@ -82,6 +83,48 @@ describe("hobo-mcp reinstalls into the store the workspace already uses", () => 
 			args: SOURCE_WORKSPACE_INSTALL_ARGS,
 			storeDir: "/fleet/pnpm-store",
 		});
+	});
+
+	it("starts nothing after a failed or cancelled step, and names the step", async () => {
+		const missing = () => false;
+		for (const [failing, installed, message] of [
+			[1, missing, "installing the workspace's locked dependencies failed"],
+			[2, missing, "building the workspace packages"],
+			[1, () => true, "building the workspace packages"],
+		] as const) {
+			let step = 0;
+			const run = (build: WorkspaceBuild, signal: AbortSignal) => {
+				step = 0;
+				return prepareSourceWorkspace(SOURCE_ENTRY, signal, build, installed);
+			};
+			await expect(
+				run(
+					async () => (++step === failing ? 3 : 0),
+					new AbortController().signal,
+				),
+			).rejects.toThrow(message);
+			expect(step).toBe(failing);
+			const closed = new AbortController();
+			await expect(
+				run(async () => {
+					if (++step === failing) closed.abort();
+					return 0;
+				}, closed.signal),
+			).rejects.toThrow("the host closed the connection");
+			expect(step).toBe(failing);
+		}
+	});
+
+	it("counts a workspace as installed only when its lock is the installed one", () => {
+		const root = installedWith("locked", "{}");
+		expect(workspaceInstalled(root)).toBe(false);
+		mkdirSync(path.join(root, "node_modules", ".pnpm"));
+		writeFileSync(path.join(root, "pnpm-lock.yaml"), "lock: 1\n");
+		const recorded = path.join(root, "node_modules", ".pnpm", "lock.yaml");
+		writeFileSync(recorded, "lock: 0\n");
+		expect(workspaceInstalled(root)).toBe(false);
+		writeFileSync(recorded, "lock: 1\n");
+		expect(workspaceInstalled(root)).toBe(true);
 	});
 
 	it("names the store in an argument", () => {

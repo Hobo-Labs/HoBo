@@ -5,10 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	CAPTURE_SECRET_TOOL,
 	CapturedSecret,
+	createCaptureKeyPair,
 	createSecretCaptureApp,
 	END_SECRET_CAPTURE_TOOL,
 	MCP_APP_MIME_TYPE,
 	negotiateSecretCaptureSupport,
+	parseSealedSecret,
 	SECRET_CAPTURE_RESOURCE_URI,
 	SECRET_CAPTURE_STATUS_TOOL,
 	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
@@ -483,6 +485,49 @@ describe("the MCP App channel", () => {
 	});
 });
 
+describe("the sealed value", () => {
+	const key = createCaptureKeyPair();
+	const sealed = {
+		ticketId: `cap_${"a".repeat(22)}`,
+		epk: { ...key.publicKey },
+		iv: "A".repeat(16),
+		ciphertext: "A".repeat(32),
+	};
+	const invalid = expect.objectContaining({
+		code: "SECRET_CAPTURE_SEAL_INVALID",
+	});
+
+	it("is parsed only when every part has its exact form", () => {
+		expect(parseSealedSecret(sealed).ticketId).toBe(sealed.ticketId);
+		for (const changed of [
+			null,
+			"sealed",
+			{ ...sealed, extra: true },
+			{ ...sealed, ticketId: "cap_short" },
+			{ ...sealed, iv: "A".repeat(8) },
+			{ ...sealed, iv: "not base64url" },
+			{ ...sealed, ciphertext: "A".repeat(20) },
+			{ ...sealed, ciphertext: "=" },
+			{ ...sealed, epk: null },
+			{ ...sealed, epk: { ...sealed.epk, kty: "RSA" } },
+			{ ...sealed, epk: { ...sealed.epk, crv: "P-384" } },
+			{ ...sealed, epk: { ...sealed.epk, x: "AA" } },
+			{ ...sealed, epk: { ...sealed.epk, y: "AA" } },
+		])
+			expect(() => parseSealedSecret(changed), JSON.stringify(changed)).toThrow(
+				invalid,
+			);
+	});
+
+	it("cannot be opened after its key was destroyed", () => {
+		const destroyed = createCaptureKeyPair();
+		destroyed.destroy();
+		expect(() => destroyed.open(parseSealedSecret(sealed), "aad")).toThrow(
+			invalid,
+		);
+	});
+});
+
 describe("size and charset checks", () => {
 	const cases: [string, string, string][] = [
 		["too short", "x".repeat(31), "shorter"],
@@ -753,6 +798,66 @@ describe("requests the capture tools refuse", () => {
 });
 
 describe("form elicitation", () => {
+	const answering = (answers: JsonValue[]) => {
+		const store = memoryConnector();
+		const asked: string[] = [];
+		const app = createSecretCaptureApp({
+			specs: SPECS,
+			connector: store.connector,
+			remote: true,
+			elicit: async (request) => {
+				asked.push(JSON.stringify(request));
+				return answers.shift() ?? null;
+			},
+		});
+		apps.push(app);
+		const capture = () =>
+			app.callTool(
+				CAPTURE_SECRET_TOOL,
+				{ name: "HOBO_CI_WEBHOOK_SECRET" },
+				FORM_ONLY,
+			);
+		return { app, store, asked, capture };
+	};
+	const accept = (value: string) => ({ action: "accept", content: { value } });
+
+	it("asks again after a refused value and stores the corrected one", async () => {
+		const refused = "too-short-a-value";
+		const { app, store, asked, capture } = answering([
+			accept(refused),
+			accept("x".repeat(40)),
+		]);
+		expect(result(await capture()).isError).toBe(false);
+		expect(asked).toHaveLength(2);
+		expect(asked[1]).not.toBe(asked[0]);
+		expect(asked.join("")).not.toContain(refused);
+		expect(app.events().map((event) => event.type)).toContain(
+			"secret.CaptureRejected",
+		);
+		expect((await store.runtime.access("HOBO_CI_WEBHOOK_SECRET")).status).toBe(
+			"ok",
+		);
+	});
+
+	it("stops asking once every attempt was refused", async () => {
+		const { store, asked, capture } = answering(
+			Array.from({ length: 20 }, () => accept("short")),
+		);
+		expect(result(await capture()).isError).toBe(true);
+		expect(asked).toHaveLength(5);
+		expect(
+			(await store.runtime.access("HOBO_CI_WEBHOOK_SECRET")).status,
+		).not.toBe("ok");
+	});
+
+	it("captures nothing when the host withdraws the form", async () => {
+		const { app, capture } = answering([]);
+		expect(JSON.stringify(result(await capture()))).toContain(
+			"SECRET_CAPTURE_NOT_ANSWERED",
+		);
+		expect(app.events().at(-1)?.type).toBe("secret.CaptureClosed");
+	});
+
 	it("returns a receipt and events with name and status, never a store coordinate", async () => {
 		const store = memoryConnector();
 		const app = createSecretCaptureApp({
@@ -1381,6 +1486,29 @@ describe("secret capture specs", () => {
 		expect(JSON.stringify(capture)).toContain(
 			'"enum":["HOBO_CI_WEBHOOK_SECRET"]',
 		);
+	});
+
+	it("refuses a spec it could not enforce", () => {
+		for (const change of [
+			{ target: "elsewhere" },
+			{ charset: "binary" },
+			{ name: "lower case" },
+			{ label: "" },
+			{ label: "x".repeat(81) },
+			{ purpose: "two\nlines" },
+			{ purpose: "x".repeat(241) },
+			{ minBytes: 0 },
+			{ minBytes: 2, maxBytes: 1 },
+			{ maxBytes: 2 ** 31 - 1 },
+			{ pattern: "unanchored" },
+			{ pattern: "^($" },
+		])
+			expect(
+				() => secretCaptureSpec({ ...webhook, ...change }),
+				JSON.stringify(change),
+			).toThrow(
+				expect.objectContaining({ code: "SECRET_CAPTURE_INVALID_INPUT" }),
+			);
 	});
 
 	it("refuses two different specs that share a name", () => {
