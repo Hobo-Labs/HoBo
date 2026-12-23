@@ -22,6 +22,7 @@ import { CD_DEFAULTS, CD_EVENTS } from "../../src/events.js";
 import type { Outcome, RolloutStatus, SetId } from "../../src/ports.js";
 import { createCampExecution } from "../../src/promotion/camp-execution.js";
 import { PROMOTION_REASON } from "../../src/promotion/index.js";
+import { keepSetCommand } from "../../src/service/index.js";
 import { pipelineNode, resolvedFor } from "./doubles.js";
 import { type HarnessOptions, harness } from "./harness.js";
 import { camp, fid, pid, TENANT } from "./store.js";
@@ -674,6 +675,41 @@ it("keeps the Delta of a waiting promotion open during another rollback", async 
 	expectConflict(await f.rollback(second, "during"), "delta-overlap");
 
 	expect(await f.h.desired.pending(DEV)).toEqual(waiting);
+});
+
+it("keeps the current Set with the printed command after a restore that used the operation as its key", async () => {
+	const f = fixture();
+	const { h } = f;
+	const operationId = `sha256:${"a".repeat(64)}`;
+	const { promotionId } = accepted(await f.promote(first));
+	await h.withStore(first).tick(h.ctx(), { promotionId });
+	const older = (await h.desired.current(DEV))?.predecessorSetId;
+	if (!older) throw new Error("The promotion replaced no Set");
+	await interruptAfter(f, "open", () => f.rollback(first, operationId, older));
+	const current = await h.desired.current(DEV);
+	const command = keepSetCommand({
+		campId: DEV,
+		currentSetId: current?.setId,
+		operationId,
+		rolloutStatus: "UNKNOWN_OUTCOME",
+	});
+	const key = command?.split(" ").at(-1);
+	if (!key || !current) throw new Error("No command was offered");
+	const keep = (idempotencyKey: string) =>
+		h.withStore(second).rollback(
+			{
+				campId: DEV,
+				reason: "unknown-outcome",
+				toSetId: current.setId,
+				idempotencyKey,
+			},
+			h.ctx(),
+		);
+
+	expectConflict(await keep(operationId), PROMOTION_REASON.idempotencyReused);
+	accepted(await keep(key));
+
+	expect((await h.desired.current(DEV))?.setId).toBe(current.setId);
 });
 
 it("replaces the Delta an interrupted rollback left open", async () => {

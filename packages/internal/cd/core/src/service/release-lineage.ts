@@ -49,5 +49,5 @@ export function keepSetCommand({
 		!SHELL_SAFE.test(currentSetId)
 	)
 		return;
-	return `hobo cd rollback --camp ${campId} --to ${currentSetId} --reason unknown-outcome --idempotency-key ${operationId}`;
+	return `hobo cd rollback --camp ${campId} --to ${currentSetId} --reason unknown-outcome --idempotency-key keep-${operationId}`;
 }
