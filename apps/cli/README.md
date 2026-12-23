@@ -137,8 +137,9 @@ The SDK reference documents the allowed actions, five-minute expiry,
 spending cap in millionths and audit lookup. Use `inspect` with the original
 operation ID after any interrupted delivery.
 
-A result of `failed`, `unknown`, `denied`, `refused` or `unavailable` exits
-with an error. For `unknown`, the executor named in the plan can send the same
+A result of `denied`, `refused` or `unavailable` exits with an error, and so does
+a change that ends `failed` or `unknown`. An `inspect` that reads such a change
+exits with 0 and shows its status, unless `--quiet` hides it. For `unknown`, the executor named in the plan can send the same
 `execute` request again. It only checks the deployment and never repeats the
 change. If a later operation has started, the result stays `unknown`. Use
 `diagnose` instead of trying again.
