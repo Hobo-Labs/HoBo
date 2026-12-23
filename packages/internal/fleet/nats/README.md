@@ -72,3 +72,5 @@ its head. Each device's subscriptions are an actor's mailbox. The
 `fleet-registry` and `fleet-views` key-value buckets are the read stores of the
 authority's projections (materialized views); they hold no snapshot that is not
 rebuilt by replay of the event store.
+
+The in-memory NATS fake (`test/support/memory-wire.ts`) has `delivered()`, which resolves once every subscription has handled what was published. Tests await it before they check that a message was dropped.

@@ -1,23 +1,9 @@
 {
 	"missing-parse-derived-type": [
-		"packages/internal/manifest/profiles",
 		"packages/internal/providers/cloud/defaults"
 	],
 	"missing-event-architecture": [
-		"apps/cd",
-		"packages/internal/data/events",
-		"packages/internal/fleet/authority",
-		"packages/internal/providers/cloud/railway",
-		"packages/internal/runtime/browser",
 		"packages/internal/core/commands",
-		"packages/internal/core/management",
-		"packages/internal/core/sdk",
 		"packages/internal/runtime/wit"
-	],
-	"missing-pact-contract": [
-		"apps/site"
-	],
-	"missing-contracts-pact": [
-		"apps/site"
 	]
 }

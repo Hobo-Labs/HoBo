@@ -71,4 +71,10 @@ Roll back when any role reports `halt`: a single duplicate, stale or unauthorize
 
 ## Test fixtures
 
+Tests that start git import
+[`isolated-git-environment`](../../../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed. The shipped
+`createRepositories` fixture clears the same variables itself for every git call.
+
 `@hobo/ci-agent-core/testing` exports the fixtures integration tests share: `testConfig` and `testPolicies` parse an agent configuration for a `test` engine with optional queue, resolution and budget overrides; `scriptedEngine` and `takeBoth` are resolution engines that record every request; `createRepositories` builds a real bare remote, an author clone and the agent's own repository in a temporary directory. The `test/fixtures/` paths re-export them for tests in other packages that still import them by relative path.
