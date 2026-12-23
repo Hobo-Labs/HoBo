@@ -23,6 +23,9 @@ refuse a product that only looks similar.
   kv, bucket, queue, topic, secretRef, and webhook/realtime.
 - `selection.ts` — hard compatibility gates followed by a deterministic
   lexicographic ranking.
+- `evidence-window.ts` — how long a provider fact counts after a person read its
+  source. Every provider definition derives its expiry from
+  `providerEvidenceExpiresAtMs(checkedAt)`, so none can give itself longer.
 
 ## Parse, don't validate
 
