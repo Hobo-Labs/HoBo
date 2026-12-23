@@ -697,7 +697,7 @@ export function createFanoutAggregateGate(
 						return refusal(
 							GATE_REASON.quoteMissing,
 							`no cost quote for Camp ${campId}`,
-							"Export fanoutCost from the delivery module, with a quote function that prices this Camp; the aggregate never assumes zero cost.",
+							"Export fanoutCost from the delivery module, with a quote function that prices this Camp. Return 0 only for a Camp whose use adds no cost; the aggregate never assumes it.",
 							campId,
 						);
 					cost += quote;
