@@ -28,7 +28,7 @@ class SimWorld implements ChaosWorld {
 	noRunTaints = 0;
 	failoversInFlight = 0;
 	purgedEarly = 0;
-	unverifiedFreight = 0;
+	unverifiedBuild = 0;
 	readonly faults = new Set<CdChaosFault>();
 	crashed = new Set<string>();
 	flaps = 0;
@@ -40,7 +40,7 @@ class SimWorld implements ChaosWorld {
 	async inject(fault: CdChaosFault): Promise<void> {
 		this.faults.add(fault);
 		if (fault === "source-registry-outage") {
-			if (this.mutant === "trusts-payload") this.unverifiedFreight += 1;
+			if (this.mutant === "trusts-payload") this.unverifiedBuild += 1;
 			this.sourceVersion += 1;
 			return;
 		}
@@ -131,7 +131,7 @@ class SimWorld implements ChaosWorld {
 			failoverBudget: 1,
 			purgedBeforeReplacementQualified: this.purgedEarly,
 			checkpointRegressions: this.checkpointRegressions,
-			unverifiedFreight: this.unverifiedFreight,
+			unverifiedBuild: this.unverifiedBuild,
 		};
 	}
 }
