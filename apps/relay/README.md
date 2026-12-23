@@ -216,12 +216,13 @@ Yard is the binding authority). It is the one place the provider is named.
 A row's `properties.settings` are the non-secret settings it projects onto the
 deployment, and `properties.inputs` the names the deploy must be given. The
 config-service row projects no setting and asks for no input: the store's
-coordinates live only in the owner's secret store, and `hobo ci deploy --build
-prebuilt` bundles them into the production build as
+coordinates live only in the owner's secret store, and `hobo ci deploy`
+bundles them into the production build as
 `deploy/secret-store.binding.json` from the owner's store session. No
-coordinate is ever a Vercel variable. Preview does not choose the config
-service: the relay's Infisical identity trusts production tokens only, so a
-preview reads its environment. The rows the Camps do not choose
+coordinate is ever a Vercel variable. `hobo ci deploy` stages with the
+production Camp's bindings, because preview qualifies the build production
+serves. The `preview` Camp itself does not choose the config service: the
+relay's Infisical identity trusts production tokens only. The rows the Camps do not choose
 are the catalog: to move the cache to Valkey, a Camp requires `kv.valkey/v1`
 instead (the relay's config loader must then accept `VALKEY_URL`, which it does
 not yet). No row holds a credential: the Marketplace integrations write their
@@ -246,8 +247,7 @@ store), promotes it through the relay's pipeline and the CD gate, and a
 conductor reconciler realizes it on Vercel. The Set converges only once Vercel
 reports the deployment READY.
 
-The relay is realized with `--build prebuilt`: HoBo
-is the only builder, and the Vercel project is never connected to Git.
+HoBo is the only builder of the relay, and the Vercel project is never connected to Git.
 The deployment command resolves the pinned CLI from `tools/vercel-cli` in a full
 workspace install. `HOBO_VERCEL_CLI` can select an executable explicitly. Outside
 the workspace, the command can use `vercel` on `PATH`.
@@ -273,49 +273,28 @@ the workspace, the command can use `vercel` on `PATH`.
   check and the rollback cannot be prevented; the result reports the observed
   outcome and requires manual recovery when it is not `rolled-back`.
 
-`--build git` (the default for other callers) still realizes from a git ref
-through `createVercelDeployProvider`'s git-artifact mode, which needs
-Vercel's Git integration.
-
 The pipeline is delivery-as-code beside the Yard,
 [`deploy/delivery.ts`](deploy/delivery.ts) (`hobo cd pipeline apply --file
 apps/relay/deploy/delivery.ts` applies the same records):
 
 | Node | Camp | Takes Freight from | Verified by |
 |---|---|---|---|
-| `preview` | `hobo-ci-relay/preview` | the relay's HoBo CI source (`hoboSelfDeliverySources`), or pushed by `hobo ci deploy` | a probe of `$HOBO_CI_RELAY_PREVIEW_URL/healthz`; with `--sha` it must name that commit (the preview Camp has no config-service binding, so its `/readyz` is not required) |
+| `preview` | `hobo-ci-relay/preview` | the relay's HoBo CI source (`hoboSelfDeliverySources`), or pushed by `hobo ci deploy` | the staged build's Vercel deployment record (READY, this project, the Freight's commit), or a protected probe of its own `/healthz` when `HOBO_CI_RELAY_PREVIEW_PROBE_OIDC=true` |
 | `production` | `hobo-ci-relay/production` | **only** Freight `preview` qualified | probes of `$HOBO_CI_RELAY_URL/healthz` (which must name the Freight's commit) and `/readyz` |
-
-`hobo ci deploy --adopt` verifies the same nodes differently: preview by its
-deployment record, production at `$HOBO_CI_RELAY_URL` or the Yard's
-`productionOrigin` ([token-free relay mode](#token-free-relay-mode-hobo-ci-deploy---adopt)).
 
 Each probe must answer 200 on every attempt across a 60 s window; a probe that
 cannot reach the relay is an unhealthy attempt, and no data fails the
 verification (a node whose origin is unset probes a reserved `.invalid` host).
 PASS is the only qualification. **A failed verification fails the promotion
-and the job.** With `--build prebuilt` a failed production verification also
+and the job.** A failed production verification also
 rolls production back to the deployment it served before the promotion (no
-rebuild). With `--build git` nothing is rolled back: the deployment that
-failed stays live on Vercel, because CI's journal is job-scoped and a
-production Camp there never has a predecessor Set to restore; roll back by
-hand (`vercel rollback`).
-`hobo ci deploy --target production` needs `--sha` and is refused, before
+rebuild).
+`hobo ci deploy --target production` is refused, before
 anything is sent, when preview has not qualified that commit
 (`HOBO_CI_DEPLOY_NOT_QUALIFIED`). `--wait` drives the promotion to its end;
 without it the command returns once the deployment exists, unverified. The
 result keeps its JSON contract (`code`, `data.outputs`, `data.plan`) and adds
 `data.delivery` (pipeline, node, Camp, Freight, promotion and its state).
-
-Known gaps, stated rather than hidden:
-
-- **Preview on the by-hand token path reads a fixed origin.** `/healthz`
-  names the build's commit (`VERCEL_GIT_COMMIT_SHA`), and production on both
-  paths requires it to equal the Freight's commit, so a stale deployment
-  behind `$HOBO_CI_RELAY_URL` no longer qualifies a newer commit
-  (`HOBO_CI_DEPLOY_COMMIT_MISMATCH`). The by-hand preview probe of
-  `$HOBO_CI_RELAY_PREVIEW_URL` (a branch alias) does not check the commit yet;
-  `--adopt` verifies preview by its deployment record instead.
 
 The journal is the shared CD journal: `$HOBO_HOME/cd`, or the store
 `HOBO_CD_SQLITE_PATH` / `HOBO_CD_POSTGRES_URL` names, the same one
@@ -331,8 +310,8 @@ Delivering through HoBo CD changed the verb for anyone who runs it by hand:
 
 | Before | Now |
 |---|---|
-| `--wait` waited for READY | `--wait` waits for READY, then verifies and qualifies; it needs the target's probe origin (`HOBO_CI_RELAY_PREVIEW_URL` or `HOBO_CI_RELAY_URL`) and is refused without it (`HOBO_CI_DEPLOY_VERIFY_ORIGIN_UNSET`) |
-| `--target production` deployed any ref | it needs `--sha`, and preview's qualification of that commit in the same journal (`HOBO_CI_DEPLOY_NOT_QUALIFIED`) |
+| `--wait` waited for READY | `--wait` waits for READY, then verifies and qualifies; production needs its probe origin (`HOBO_CI_RELAY_URL`) and is refused without it (`HOBO_CI_DEPLOY_VERIFY_ORIGIN_UNSET`) |
+| `--target production` deployed any ref | every deploy needs `--sha`, and production needs preview's qualification of that commit in the same journal (`HOBO_CI_DEPLOY_NOT_QUALIFIED`) |
 | a 15-minute wait | a 20-minute driving budget checked between passes; `HOBO_CI_DEPLOY_NOT_READY` also covers a rollout deadline |
 | — | new codes: `HOBO_CI_DEPLOY_INCOMPLETE`, `HOBO_CI_DEPLOY_VERIFICATION_FAILED`, `HOBO_CI_DEPLOY_NOT_QUALIFIED`, `HOBO_CI_DEPLOY_SOURCE_UNPINNED`, `HOBO_CI_DEPLOY_DELIVERY_UNAVAILABLE`, `HOBO_CI_DEPLOY_DELIVERY_INVALID`, `HOBO_CI_DEPLOY_FREIGHT_REFUSED`, `HOBO_CI_DEPLOY_PROMOTION_REFUSED` |
 
@@ -349,7 +328,7 @@ GitHub Actions job can hold that session, so no workflow deploys the relay:
 [`.github/workflows/relay-deploy.yml`](../../.github/workflows/relay-deploy.yml)
 has no push or manual trigger and keeps only the reusable `app-credentials`
 job. Deploy from an owner session (HoBo MCP's `choose_secret_store`, then
-`hobo ci deploy --build prebuilt`, see [BOOTSTRAP.md](BOOTSTRAP.md)): preview
+`hobo ci deploy`, see [BOOTSTRAP.md](BOOTSTRAP.md)): preview
 builds the checkout of `--sha` once and stages it; production promotes that
 same build and is verified at the Yard's production domain (`/healthz` names
 the commit, `/readyz` answers 200), rolling back when that fails
@@ -412,195 +391,44 @@ binding (bundled through `vercel.json` `includeFiles`), and derives its
 session key, Sandbox proxy key and `CRON_SECRET` from the App private key
 (`src/relay-derived-keys.ts`).
 
-#### Token-free relay mode (`hobo ci deploy --adopt`)
-
-The workflow holds no Vercel token, so it does not deploy: it adopts.
-`hobo ci deploy --adopt --sha <commit>` is a publisher with an observe-only
-realization:
-
-1. **Find.** It reads `GET /repos/{owner}/{repo}/deployments?sha=<commit>` and
-   each record's statuses from GitHub's API, through a transport guarded to
-   `api.github.com` and that repository's deployments, GET only, for the
-   lookup's share of the [time budget](#the-adopt-time-budget). The token is the credentialRef `env://GITHUB_TOKEN`, resolved by
-   the CD `CredentialResolver` for each request; it is never recorded, logged
-   or returned. The deployment adopted is the Yard project's (`hobo-ci`)
-   `Production – hobo-ci` record of that exact commit, once a status names its
-   URL (`@hobo/cloud-vercel` `vercelGitDeploymentRecords` /
-   `vercelGitDeploymentStatus`). None in time: `HOBO_CI_ADOPT_NOT_FOUND`, and
-   nothing is recorded.
-2. **Record.** The relay Freight's source pin holds the commit and the adopted
-   deployment: GitHub's deployment record id (GitHub carries no Vercel `dpl_`
-   id), its URL, its state when adopted, and Vercel's inspector URL when
-   reported.
-3. **Promote.** The Freight goes through the relay pipeline, preview then
-   production, in the shared CD journal. The conductor's realizer never creates
-   a deployment: it re-reads the record and its statuses and converges only
-   when the deployment is READY **and** is the deployment of the Freight's
-   commit (`vercelAdoptionVerdict`); ERROR, superseded (`inactive`) or another
-   commit is blocked (`HOBO_CI_DEPLOY_NOT_READY`, the state in the message).
-4. **Verify**, fail closed, without ever probing the per-deployment URL
-   (`hobo-ci-<hash>.vercel.app` answers 401 under Vercel Deployment
-   Protection, and no bypass secret is held):
-   - **production** probes the production domain: `$HOBO_CI_RELAY_URL` when
-     set, else the Yard's `productionOrigin` (`deploy/yard.ts`,
-     `https://hobo-ci.vercel.app`), which Standard Protection leaves public.
-     `/healthz` must answer 200 **and** name the Freight's commit (the relay
-     reports `VERCEL_GIT_COMMIT_SHA`, `src/entry.ts`); `/readyz` must answer
-     200. Every attempt in the window must pass. The commit match is what
-     proves the domain serves the adopted deployment rather than an older one.
-   - **preview** has no unprotected URL (Vercel exempts no GET path from
-     protection), so it is verified by the deployment record: the suite
-     `vercel.git-deployment.ready` re-reads GitHub's record at the end of the
-     window and passes only when the deployment is READY and is the
-     deployment of the Freight's commit.
-
-A production verification that fails ends the command with its reason, read
-from what the production domain answered, and CD records the promotion's end
-in the journal (its compensation restores the predecessor Set there):
-
-| Code | The production domain said | Remediation in the message |
-|---|---|---|
-| `HOBO_CI_DEPLOY_COMMIT_MISMATCH` | `/healthz` names another commit, or none | which deployment Vercel aliased to production; the right origin |
-| `HOBO_CI_DEPLOY_RELAY_NOT_CONFIGURED` | `/readyz` `state: "not-configured"` (with the `missing` and `invalid` entries it names) | fill the relay folder of the owner's own secret store ([folder](CONFIG-SERVICE.md#what-the-folder-holds)) |
-| `HOBO_CI_DEPLOY_RELAY_NOT_READY` | `/readyz` `config-service-denied`, `config-service-unavailable`, `start-failed`, a started relay's false parts, or `/healthz` not 200 | per reason |
-| `HOBO_CI_DEPLOY_VERIFICATION_FAILED` | anything else | — |
-
-With neither `$HOBO_CI_RELAY_URL` nor a `productionOrigin`, the command is
-refused before it reads anything (`HOBO_CI_ADOPT_ORIGIN_UNSET`). Nothing is
-rolled back or changed on Vercel: the realization has no write to do it with.
-Other deploy options (`--set`, `--provision`, `--target`, ...) are refused with
-`--adopt`; it takes `--sha`, `--repo`, `--ref`, `--deadline` and `--budget`
-only. No `GITHUB_TOKEN`: `HOBO_CI_ADOPT_AUTH_REQUIRED` (it never reads
-`VERCEL_TOKEN`).
-
-##### The adopt time budget
-
-The command uses one deadline for its stage budgets. The workflow also has a
-20-minute job cap (`scripts/test/workflow-job-timeouts.test.ts`); an in-flight
-operation can outlast its stage budget.
-`--deadline <ISO-8601 time with a zone>` names it, `--budget <minutes>` (1 to
-20) counts it from now, the earlier wins, the default is 12 minutes and no
-deadline lies more than 20 minutes away (`RELAY_ADOPT_BUDGET` in
-`apps/cli/src/ci-relay-adopt.ts`). It is split across the three stages:
-
-| Stage | Ends | Covers |
-|---|---|---|
-| lookup | 5 minutes before the deadline | Vercel reporting the deployment to GitHub |
-| preview | 3 minutes before the deadline | Vercel's build turning READY, then a 30 s record check |
-| production | at the deadline | a 30 s window of `/healthz` + `/readyz` probes, which fails after 90 s |
-
-A deadline that leaves the lookup less than a minute is refused before
-anything is read. The adopted verification windows are short (three
-observations 10 s apart, every one must pass) because the checks are
-deterministic: a commit match, a 200, a deployment record; a longer window
-adds wait, not evidence. When a stage runs out:
-
-| Code | Meaning |
-|---|---|
-| `HOBO_CI_ADOPT_NOT_FOUND` | Vercel reported no deployment of the commit within the lookup's share |
-| `HOBO_CI_ADOPT_NOT_READY_IN_BUDGET` | the deployment was still not READY (BUILDING, QUEUED) when preview's share ended |
-| `HOBO_CI_ADOPT_BUDGET_EXHAUSTED` | the deadline could not hold every stage, or a READY deployment had not finished verifying when its stage's share ended |
-
-None of them changes anything on Vercel, and the deployment is not lost: the
-next push to `main`, or a re-run of the workflow for the same commit, adopts
-it (the CD journal keeps the in-flight promotion). The workflow prints the
-adoption result and records it in the job summary even when the command fails,
-then preserves its nonzero status. The adopt step's timeout can still fire if
-an in-flight operation does not return.
-
-Stated, not hidden: `/readyz` answers 503 until the relay can read its store,
-so production does not qualify until the store's folder is filled (the old
-smoke check only reported it); it says so as `HOBO_CI_DEPLOY_RELAY_NOT_CONFIGURED`.
-A deployment built before `/healthz` reported its commit fails as
-`HOBO_CI_DEPLOY_COMMIT_MISMATCH` ("names no commit"); the first push that
-carries this change qualifies once Vercel serves it. If the project is set to
-protect all deployments (not Standard), the production domain answers 401 too
-and the message says so. Exercised against recorded-shape GitHub answers, fake
-probes and a temporary journal (`apps/cli/test/ci-relay-adopt.test.ts`);
-no live adoption has run.
-
-HoBo CD delivery from the owner's store session is the by-hand path below.
+#### Deploying by hand
 
 By hand, for a preview or to read a plan:
 
 ```sh
 # From the repository root: print the plan; nothing is sent, no token is read.
-hobo ci deploy --cwd apps/relay --ref main --team team_… \
+hobo ci deploy --cwd apps/relay --ref main --sha <commit> --team team_… \
   --set HOBO_CI_PUBLIC_URL=https://… --dry-run
 
 # A real run reads the deploy token through the owner's store session
-# (HoBo MCP's choose_secret_store first). Preview is the default.
-hobo ci deploy --cwd apps/relay --ref <branch> --team team_…
+# (HoBo MCP's choose_secret_store first). Preview is the default: it builds the
+# checkout, stages the build, verifies its record and qualifies it.
+hobo ci deploy --cwd apps/relay --ref <branch> --sha <commit> \
+  --team team_… --wait
 
-# Verify and qualify it (needs HOBO_CI_RELAY_PREVIEW_URL), then promote it
-# (preview's qualification is read from the same CD journal, so keep HOBO_HOME).
-HOBO_CI_RELAY_PREVIEW_URL=https://… hobo ci deploy \
-  --cwd apps/relay --ref main --sha <commit> --team team_… --wait
+# Production promotes the build preview qualified (its qualification is read
+# from the same CD journal, so keep HOBO_HOME).
+HOBO_CI_RELAY_URL=https://… hobo ci deploy --cwd apps/relay --ref main \
+  --sha <commit> --team team_… --target production --wait
 ```
 
 It needs the owner's store session holding a Vercel access token for the
-project's scope (`hobo cd up` keeps it) and, for `--build git`, Vercel's GitHub
-integration able to read the repository. `--set` takes only the `env.*` fields
+project's scope (`hobo cd up` keeps it). `--set` takes only the `env.*` fields
 of `relayConfig` and the inputs of the bindings the Camp chooses; a `secret.*`
 field, a setting the Yard already sets, an undeclared name, a storage
 integration's variable or a credential-shaped value is refused before anything
 is sent. It never sets `CRON_SECRET` or any other secret, and does not create
-the project unless `--create-project` is given.
+the project: `pnpm deploy:alchemy` does.
 
 Matching for the relay uses the Yard's own declared catalog (a planner provider
 `yard:hobo-ci-relay` advertising the ports its binding rows cover, realized
-only by the git deployment), because no provider package resolves
+only by this deployment), because no provider package resolves
 `vercel.queues/v1`, `vercel.schedules/v1` or the Marketplace cache yet.
 
 **Status: exercised against fakes only (a pact-backed Vercel transport, a fake
 Vercel CLI, fake probe answers, a temporary CD journal, fake GitHub and
 Infisical endpoints). No live deployment of the relay was made from this
 repository by this change.**
-
-`hobo ci deploy --managed` delivers the relay from a pinned commit without a
-connected Git repository or a `VERCEL_TOKEN` in the environment:
-
-```sh
-hobo ci deploy --managed \
-  --cwd apps/relay \
-  --ref main --sha <full-commit-id> \
-  --deadline <ISO-8601-time>
-```
-
-It reads the selected commit from the local Git object database, uploads the
-relay's pinned pnpm workspace inputs, and records the source as Freight in the
-CD journal. Its `git ls-tree` reads name the commit after `--end-of-options`. Dirty and untracked files are excluded. `--dry-run` shows the
-selected project and source without reading a credential or contacting Vercel.
-A live run reads the Vercel connection through HoBo's owner-selected secret
-store and keeps the credential in the run's trusted vault. The agent hand-off
-keeps store selection in the temporary owner session; existing owner settings
-stay outside the repository. A headless runner needs an authorized session or
-workload identity and access to that owner-selected configuration; OIDC
-permission alone does not supply the store selection.
-
-The managed pipeline first builds a preview and checks the provider's
-deployment record for the pinned commit and READY state. Protected preview URLs
-remain protected, so this check does not exercise the preview's runtime. CD
-then builds a production deployment with automatic domain assignment disabled.
-It records the currently serving deployment before promotion, checks that the
-new deployment is READY, promotes it, and requires three successful public
-health observations: `/healthz` must report the pinned commit and `/readyz`
-must return 200. If verification fails while the candidate still owns the
-production alias, CD attempts to restore the previous production deployment.
-It reports a rollback failure separately and does not knowingly replace a
-concurrent release.
-
-In GitHub Actions, CD records a non-secret rollback checkpoint as a GitHub
-deployment before promotion, so a later runner can detect and recover an
-unfinished release. Local runs keep checkpoints beside the CD journal under
-`$HOBO_HOME/cd/releases`. A provider failure can still interrupt rollback, so
-an unconfirmed rollback needs operator inspection. If a promotion response is
-lost and the previous deployment is still serving, CD keeps the unfinished
-checkpoint: a delayed alias change may still be in flight. Local runs can
-detect unfinished checkpoints in the same HoBo home, but the checkpoint is not
-a lock; operators must serialize local and workflow releases. The command's
-tests use fake provider responses; a live deployment must be reported
-separately after it is observed.
 
 ### Deploying the relay with Alchemy
 

@@ -396,8 +396,6 @@ it.skipIf(!supportsOwnerGuard())(
 						revision,
 						"--target",
 						target,
-						"--build",
-						"prebuilt",
 						"--provision",
 						"--wait",
 					],
