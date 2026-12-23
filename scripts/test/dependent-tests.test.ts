@@ -79,6 +79,13 @@ it("installs Chromium for selected browser tests and whole browser suites", () =
 		true,
 	);
 	assert.equal(
+		workspaceTestsNeedChromium({
+			...plan,
+			full: ["packages/internal/providers/cd/vercel"],
+		}),
+		true,
+	);
+	assert.equal(
 		workspaceTestsNeedChromium({ mode: "all", reason: "unresolved scope" }),
 		true,
 	);
@@ -1080,7 +1087,7 @@ describe("workspace inputs excluded from exported builds", () => {
 		});
 		for (const input of [
 			helper,
-			"apps/cli/test/support/isolated-test-files.ts",
+			"apps/cli/test/support/restore-process-state.ts",
 		]) {
 			assert.ok(scoped(planDependentTests([input], tree)).full.includes(cli));
 		}

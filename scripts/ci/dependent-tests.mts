@@ -1932,6 +1932,10 @@ const CHROMIUM_TEST_FILES = new Map([
 		"packages/internal/providers/data/wasm-sqlite",
 		["test/opfs.browser.test.ts"],
 	],
+	[
+		"packages/internal/providers/cd/vercel",
+		["test/release-dashboard-browser.test.ts"],
+	],
 ]);
 
 export function workspaceTestsNeedChromium(plan: TestPlan): boolean {
