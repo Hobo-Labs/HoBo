@@ -588,18 +588,21 @@ describe("SPEC R9: HoBo resolves its own project and environment", () => {
 		]);
 	});
 
-	it("prefers the project named hobo among several", async () => {
-		const api = fakeInfisical([
-			secretsProject("proj-a", "billing"),
-			secretsProject("proj-h", "HoBo"),
-		]);
-		const result = await provisionInfisicalAccess({
-			...base(signedIn(), api),
-			projectId: "missing-project",
-			folder,
-		});
-		expect(result).toMatchObject({ kind: "ready", projectId: "proj-h" });
-	});
+	it.each([
+		["name", secretsProject("proj-h", "HoBo")],
+		["slug", { ...secretsProject("proj-h", "Platform"), slug: "hobo" }],
+	])(
+		"prefers the project with the %s hobo among several",
+		async (_label, own) => {
+			const api = fakeInfisical([secretsProject("proj-a", "billing"), own]);
+			const result = await provisionInfisicalAccess({
+				...base(signedIn(), api),
+				projectId: "missing-project",
+				folder,
+			});
+			expect(result).toMatchObject({ kind: "ready", projectId: "proj-h" });
+		},
+	);
 
 	it("refuses several projects with none named hobo, naming them without ids", async () => {
 		const api = fakeInfisical([
