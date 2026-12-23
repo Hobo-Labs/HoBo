@@ -19,6 +19,7 @@ import {
 	BuildSubject,
 	type DeltaRecord,
 	DeltaRecordSchema,
+	HookKind,
 	HookPoint,
 	type PipelineNodeRecord,
 	PolicyMode,
@@ -73,6 +74,7 @@ import type {
 	RolloutId,
 	SetId,
 	SetResolver,
+	SuiteTarget,
 	TrafficShifter,
 	VerificationId,
 } from "../ports.js";
@@ -83,6 +85,7 @@ import {
 	stagePercentsFor,
 } from "../rollout/lowering.js";
 import {
+	type ParsedVerificationSpec,
 	parseVerificationSpec,
 	READINESS_SUITE,
 } from "../verification/spec.js";
@@ -1924,6 +1927,34 @@ export function createPromotionService(
 		);
 	}
 
+	async function supportsSuite(target: SuiteTarget): Promise<boolean> {
+		if (!d.suites.supports) return d.suitesConfigured !== false;
+		try {
+			return (await d.suites.supports(target)) === true;
+		} catch {
+			return false;
+		}
+	}
+
+	async function unsupportedSuite(
+		policy: ParsedVerificationSpec,
+		node: PipelineNodeRecord | undefined,
+		targets: readonly CampId[],
+	): Promise<SuiteTarget | undefined> {
+		const suites = new Set([
+			...policy.suites
+				.map((item) => item.suite)
+				.filter((suite) => suite !== READINESS_SUITE),
+			...(node?.hooks ?? [])
+				.filter((hook) => hook.kind === HookKind.SUITE)
+				.map((hook) => hook.ref),
+		]);
+		for (const suite of suites)
+			for (const campId of targets)
+				if (!(await supportsSuite({ suite, campId }))) return { suite, campId };
+		return undefined;
+	}
+
 	async function request(
 		input: PromoteRequest,
 		promotionId: PromotionId,
@@ -2052,6 +2083,20 @@ export function createPromotionService(
 				"Reviewed canaries require a traffic adapter.",
 				"Configure weighted traffic before delivering the reviewed release.",
 			);
+		const policy = parseVerificationSpec(node?.verification ?? defaultSpec());
+		if (!policy.ok) return policy;
+		const unsupported = await unsupportedSuite(
+			policy.value,
+			node,
+			input.targets,
+		);
+		if (unsupported)
+			return refusal(
+				PROMOTION_REASON.suiteUnsupported,
+				`No runner supports suite ${unsupported.suite} on Camp ${unsupported.campId}.`,
+				"Compose a runner that supports the suite, or remove it from the node's verification and hooks.",
+				unsupported.suite,
+			);
 		if (!isRail(build) && d.traffic) {
 			const strategy = effectiveStrategy(
 				input.strategy !== undefined &&
@@ -2061,21 +2106,16 @@ export function createPromotionService(
 			);
 			const stages = stagePercentsFor(strategy, stagesFor(strategy, node));
 			if (!stages.ok) return stages;
-			const policy = parseVerificationSpec(node?.verification ?? defaultSpec());
-			if (!policy.ok) return policy;
-			for (const suite of policy.value.suites) {
-				if (
-					suite.suite === READINESS_SUITE
-						? strategy !== RolloutStrategy.ALL_AT_ONCE
-						: d.suitesConfigured === false
-				)
-					return refusal(
-						PROMOTION_REASON.verificationFailed,
-						`Verification suite ${suite.suite} is unavailable for this rollout.`,
-						"Configure verification checks supported by this strategy and a runner for external suites.",
-						suite.suite,
-					);
-			}
+			if (
+				strategy !== RolloutStrategy.ALL_AT_ONCE &&
+				policy.value.suites.some((item) => item.suite === READINESS_SUITE)
+			)
+				return refusal(
+					PROMOTION_REASON.verificationFailed,
+					`Verification suite ${READINESS_SUITE} is unavailable for this rollout.`,
+					"Declare verification checks that this rollout strategy supports.",
+					READINESS_SUITE,
+				);
 			if (needsTraffic(strategy)) {
 				for (const campId of input.targets) {
 					const lowered = lowerCamp({

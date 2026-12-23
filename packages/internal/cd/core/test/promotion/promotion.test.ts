@@ -14,6 +14,7 @@ import {
 	LINEAGE_UNSATISFIED,
 	WINDOW_CLOSED,
 } from "../../src/events.js";
+import type { SuiteTarget } from "../../src/ports.js";
 import {
 	type PlacedCamps,
 	PROMOTION_METRIC,
@@ -35,7 +36,7 @@ function withPipeline(h: ReturnType<typeof harness>) {
 }
 
 describe("promotion saga (WP6)", () => {
-	it("refuses missing canary checks, traffic and suite adapters before admitting a release", async () => {
+	it("refuses missing canary checks and traffic before admitting a release", async () => {
 		const h = harness({
 			traffic: {
 				async offerings() {
@@ -58,10 +59,6 @@ describe("promotion saga (WP6)", () => {
 						},
 					],
 				},
-			},
-			{
-				strategy: RolloutStrategy.ALL_AT_ONCE,
-				verification: { suites: [{ suite: "unconfigured" }] },
 			},
 		].entries()) {
 			h.pipelines.define("shop", [
@@ -86,6 +83,67 @@ describe("promotion saga (WP6)", () => {
 		expect(h.resolver.calls).toHaveLength(0);
 		expect(h.store.events(CD_EVENTS.EnvPromoteRequested)).toHaveLength(0);
 	});
+	it.each([
+		["verification suite", { verification: { suites: [{ suite: "smoke" }] } }],
+		[
+			"SUITE hook",
+			{
+				hooks: [
+					{
+						kind: HookKind.SUITE,
+						point: HookPoint.AFTER_CONVERGED,
+						ref: "smoke",
+					},
+				],
+			},
+		],
+	])(
+		"asks the host about a named %s on every target before any write",
+		async (_kind, fields) => {
+			const h = harness();
+			h.build.add("f1");
+			h.pipelines.makeAvailable("shop", "prod", "f1");
+			h.pipelines.define("shop", [
+				pipelineNode("prod", { campIds: ["prod-1", "prod-2"], ...fields }),
+			]);
+			const promote = () =>
+				h.service.promote(
+					{
+						pipeline: "shop",
+						node: "prod",
+						buildId: fid("f1"),
+						targets: [camp("prod-1"), camp("prod-2")],
+						idempotencyKey: "suite-support",
+					},
+					h.ctx(),
+				);
+			for (const supported of [
+				(target: SuiteTarget) => target.campId !== "prod-2",
+				() => {
+					throw new Error("suite host unreachable");
+				},
+			]) {
+				h.suites.supported = supported;
+				const refused = await promote();
+				expect(!refused.ok && refused.reasons[0]).toMatchObject({
+					code: PROMOTION_REASON.suiteUnsupported,
+					subject: "smoke",
+				});
+			}
+			expect(h.suites.queried).toEqual([
+				{ suite: "smoke", campId: "prod-1" },
+				{ suite: "smoke", campId: "prod-2" },
+				{ suite: "smoke", campId: "prod-1" },
+			]);
+			expect(h.suites.runs).toEqual([]);
+			expect(h.resolver.calls).toHaveLength(0);
+			expect(h.store.events(CD_EVENTS.EnvPromoteRequested)).toHaveLength(0);
+
+			h.suites.supported = () => true;
+			expect((await promote()).ok).toBe(true);
+			expect(h.store.events(CD_EVENTS.EnvPromoteRequested)).toHaveLength(1);
+		},
+	);
 	it("restricts a lineage exemption to its approved Camp", async () => {
 		const h = harness();
 		withPipeline(h);

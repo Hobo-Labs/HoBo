@@ -155,8 +155,10 @@ qualifies and soaks, defers a tainted host and catches it up once it recovers.
   cutover routing composed; a canary is refused as `progressive-unsupported`.
   Compose routing for the provider, or use an all-at-once strategy.
 - **`compose-runbook-unconfigured` / `compose-suite-unconfigured`** — a pipeline
-  declares RUNBOOK or SUITE hooks but the host composed no executor; the hook
-  fails closed and the promotion stops at that hook point.
+  declares RUNBOOK or SUITE hooks but the host composed no executor. A missing
+  suite runner refuses the promotion at admission with
+  `promotion-suite-unsupported`. A missing runbook executor fails the hook, and
+  the promotion stops at that point.
 - **`compose-unbound`** — a module was called during composition. This is a bug
   in an adapter builder: read modules lazily inside adapter methods.
 - **`fanout-aggregate-quote-missing` / `fanout-aggregate-budget-missing`** on a
