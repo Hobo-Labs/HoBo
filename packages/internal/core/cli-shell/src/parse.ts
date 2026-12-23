@@ -56,6 +56,7 @@ export interface CliFlags {
 	readonly budgetId?: string | null;
 	readonly whatIf?: boolean;
 	readonly mode?: string | null;
+	readonly recovery?: readonly string[] | null;
 	readonly relay?: string | null;
 	readonly logout?: boolean;
 	readonly subcommandOptions?: SubcommandOptions;
@@ -155,6 +156,7 @@ export function parseArgv(
 		budgetId: null,
 		whatIf: false,
 		mode: null,
+		recovery: null,
 		relay: null,
 		logout: false,
 	};
@@ -433,6 +435,13 @@ function parseVerbScopedOption(
 		const value = takeValue(argv, index, token);
 		option.validate?.(value);
 		flags[option.key] = value;
+		return index + 1;
+	}
+	if (option.kind === "list") {
+		flags[option.key] = [
+			...(flags[option.key] ?? []),
+			takeValue(argv, index, token),
+		];
 		return index + 1;
 	}
 	if (option.once && flags[option.key])

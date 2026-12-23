@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { JsonObject } from "../src/json.js";
+import type { JsonObject, JsonValue } from "../src/json.js";
 
 import {
 	parseBackendRef,
@@ -169,6 +169,78 @@ describe("parseRoutingRule", () => {
 		expect(
 			parseRoutingRule(rule({ match: { pathPrefix: "/api" } })).match,
 		).toMatchObject({ pathPrefix: "/api" });
+	});
+});
+
+describe("parseRoutingRule geographies", () => {
+	const geography = (geographies: JsonValue) =>
+		rule({
+			weightStrategy: "geography",
+			backends: [backend(), backend({ id: "b2" })],
+			geographies,
+		});
+
+	it("keeps each area's backends in failover order", () => {
+		expect(
+			parseRoutingRule(
+				geography([
+					{ areas: ["western-europe", "GB"], backendIds: ["b2", "b1"] },
+				]),
+			).geographies,
+		).toEqual([{ areas: ["western-europe", "GB"], backendIds: ["b2", "b1"] }]);
+	});
+
+	it.each([
+		["no geographies", undefined, /geographies/u],
+		["an empty list", [], /geographies/u],
+		["no areas", [{ areas: [], backendIds: ["b1"] }], /areas/u],
+		["no backends", [{ areas: ["GB"], backendIds: [] }], /backendIds/u],
+		[
+			"an unknown area",
+			[{ areas: ["WEU"], backendIds: ["b1"] }],
+			/areas\[0\]/u,
+		],
+		[
+			"an unassigned country",
+			[{ areas: ["UK"], backendIds: ["b1"] }],
+			/areas/u,
+		],
+		["a lowercase country", [{ areas: ["gb"], backendIds: ["b1"] }], /areas/u],
+		[
+			"a backend outside the rule",
+			[{ areas: ["GB"], backendIds: ["b3"] }],
+			/backend of this rule/u,
+		],
+		[
+			"a repeated backend",
+			[{ areas: ["GB"], backendIds: ["b1", "b1"] }],
+			/unique backend id/u,
+		],
+		[
+			"an area routed twice",
+			[
+				{ areas: ["GB"], backendIds: ["b1"] },
+				{ areas: ["GB"], backendIds: ["b2"] },
+			],
+			/routed only once/u,
+		],
+	])("rejects %s", (_name, geographies, message) => {
+		const input =
+			geographies === undefined
+				? rule({ weightStrategy: "geography" })
+				: geography(geographies);
+		expect(() => parseRoutingRule(input)).toThrow(message);
+	});
+
+	it("rejects geographies the strategy would ignore", () => {
+		expect(() =>
+			parseRoutingRule(
+				rule({
+					weightStrategy: "latency",
+					geographies: [{ areas: ["GB"], backendIds: ["b1"] }],
+				}),
+			),
+		).toThrow(/outside the geography strategy/u);
 	});
 });
 
