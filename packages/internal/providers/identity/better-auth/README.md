@@ -146,9 +146,12 @@ Read this before assuming what the package does.
   writes user and session rows, sets signed session cookies and serves the
   auth routes. Tests cover a session surviving a restart and being used and
   revoked from a second server on the same SQLite file and secondary store.
-- **SQLite is the only relational store wired here.** Two servers share a
-  session only when they can open the same file. Boxes on separate hosts need
-  a hosted relational database, which has no layer in this package yet.
+- **SQLite and PostgreSQL are the relational stores wired here.** Servers share
+  a session on SQLite only when they can open the same file. Boxes on separate
+  hosts need PostgreSQL. Its live tests cover a restart, sign-out from a second
+  server, dropped connections and an outage. They need
+  `HOBO_TEST_POSTGRES_URL` and are skipped without it. No hosted database has
+  been used.
 - **Nothing here has run on a deployed box.** The stable HTTPS issuer origin,
   the signing key in the owner's store and the registered OAuth callback are
   the operator's to supply.
@@ -188,6 +191,29 @@ Read this before assuming what the package does.
   drift within this package.
 
 ## Alchemy runtime
+
+`createPostgresBetterAuthDatabaseLayer` takes a redacted connection string,
+which the host reads from the owner's store, and an optional `schema`. It keeps
+one pool for the layer's lifetime and sets the schema when a connection opens,
+so use a direct or session-pooled URL, not a transaction pooler. It never
+creates the schema. Run the gated migration first. Queries and connection
+attempts are time-limited, so an unreachable database gives 503. Migrations
+through this layer have no query limit. A URL for another host must state
+`sslmode`; use `verify-full`. The two
+`SecondaryStorage` layers here are local to one host, so
+`createHoboBetterAuthLayer` refuses them with PostgreSQL: Better Auth trusts
+that cache first, and a session signed out on one box would stay valid on
+another. A sign-up holds a
+connection while it hashes the password, so transactions use at most half of
+`maxConnections` and session checks keep the rest. It must
+be at least two. A transaction that waits longer than `connectTimeoutMs` gives
+503 `AUTH_BUSY`. That includes a GitHub sign-in during a flood of sign-ups.
+Without a shared cache, Better Auth counts its sign-in rate limit
+separately in each box.
+
+`createHoboBetterAuthHttpApp` answers a sign-out with 503 if the session still
+works afterwards or cannot be checked. Better Auth itself reports success even
+when it fails to delete the session.
 
 `@hobo/identity-better-auth/alchemy` wraps `@alchemy.run/better-auth` with a
 Kysely dialect over the installed `@hobo/core/sqlite` provider (`node:sqlite` by default) (`createNodeSqliteBetterAuthDatabaseLayer`),
