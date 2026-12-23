@@ -2080,6 +2080,8 @@ The Vitest and ci-parity suites that start git import
 [`isolated-git-environment`](../../test/setup/isolated-git-environment.ts) first, so a
 `GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
 `git commit` to the checkout being committed.
+`test/support/restore-process-state.ts` puts the environment back before each file,
+so it imports that module before it takes its baseline.
 
 Tests take the synthetic 1Password service-account token from
 `@hobo/ci/testing/onepassword-service-account` and the stub Infisical server
