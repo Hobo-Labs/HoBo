@@ -269,6 +269,11 @@ Every refusal carries the exact variable to set: a guard nobody can act on gets
 bypassed. The CI refusal has no override, because "we needed it green in CI" is
 precisely how a lane that spends money ends up scheduled.
 
+An adapter that lists `resourceKinds` is asked for those kinds. A bootstrap case
+that names an allowlisted kind the product does not have, such as a database for
+a static site, asks for the product's own kind instead. The case that must be
+refused keeps its unlisted kind.
+
 Beyond the gate: every resource carries the run's unique tag, the count is capped
 by the grant, cleanup runs unconditionally — a run that failed is the run most
 likely to have left something billable behind — and a handle carrying another

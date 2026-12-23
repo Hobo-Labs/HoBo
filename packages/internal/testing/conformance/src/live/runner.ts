@@ -115,13 +115,11 @@ export async function runLiveAnonymousConformance(
 			handles.push(await ports.provision({ kind, runTag, sequence }));
 		}
 		const watched = watchForContradictedExcuses(
-			ports.bootstrap,
+			requestOwnKind(ports.bootstrap, kinds),
 			options.inapplicableChecks ?? {},
 		);
 		reports = await runAnonymousConformance(
-			options.inapplicableChecks === undefined
-				? ports
-				: { ...ports, bootstrap: watched.bootstrap },
+			{ ...ports, bootstrap: watched.bootstrap },
 			{ subjectId: options.productDefinitionId },
 		);
 		const contradiction = watched.contradictions[0];
@@ -180,6 +178,23 @@ export async function runLiveAnonymousConformance(
 		cleanup,
 		artifact,
 	});
+}
+
+function requestOwnKind(
+	bootstrap: AnonymousExecutorPorts["bootstrap"],
+	kinds: readonly string[],
+): AnonymousExecutorPorts["bootstrap"] {
+	return (request) => {
+		const { requestedResourceKind, allowedResourceKinds } = request;
+		const own = kinds.find((kind) => allowedResourceKinds.includes(kind));
+		return bootstrap(
+			own === undefined ||
+				kinds.includes(requestedResourceKind) ||
+				!allowedResourceKinds.includes(requestedResourceKind)
+				? request
+				: { ...request, requestedResourceKind: own },
+		);
+	};
 }
 
 function watchForContradictedExcuses(

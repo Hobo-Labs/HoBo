@@ -142,6 +142,23 @@ const run = (
 		ports: ports(overrides),
 	});
 
+describe("the kind of resource a live run asks for", () => {
+	it("is the product's own, except where the case must be refused", async () => {
+		const asked = new Map<string, string>();
+		await run({
+			bootstrap: (request) => {
+				asked.set(request.caseId, request.requestedResourceKind);
+				return siteBootstrap(request);
+			},
+		});
+		expect(asked.get("bootstrap/allowlist-refuses-unlisted-kind")).toBe(
+			"gpu-cluster",
+		);
+		asked.delete("bootstrap/allowlist-refuses-unlisted-kind");
+		expect([...new Set(asked.values())]).toEqual(["site"]);
+	});
+});
+
 describe("a live run of a product some checks cannot apply to", () => {
 	it("emits evidence the real gate accepts with the product definition", async () => {
 		const { artifact } = await run();
