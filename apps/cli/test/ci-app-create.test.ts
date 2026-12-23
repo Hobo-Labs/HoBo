@@ -356,6 +356,38 @@ describe("hobo ci app create", () => {
 		});
 	});
 
+	it("waits for the new App's credentials when the store still holds the replaced App's", async () => {
+		const service = store();
+		const entries = [
+			["HOBO_CI_GITHUB_APP_ID", "4242"],
+			["HOBO_CI_GITHUB_APP_PRIVATE_KEY", pem],
+			["HOBO_CI_GITHUB_APP_CLIENT_ID", "Iv23liTestClient"],
+			["HOBO_CI_GITHUB_APP_CLIENT_SECRET", SECRETS.client],
+		] as const;
+		for (const [name] of entries) await service.memory.put(name, "1");
+		await service.memory.put("HOBO_CI_WEBHOOK_SECRET", SECRETS.webhook);
+		const pending = [...entries];
+		const people = github();
+		const checked: number[] = [];
+		const { result, progress } = await run({
+			configService: service,
+			replace: true,
+			handOff: true,
+			handOffMode: "store",
+			sleep: async () => {
+				const next = pending.shift();
+				if (next) await service.memory.put(...next);
+			},
+			fetch: async (input, init) => {
+				checked.push(pending.length);
+				return people.fetch(input, init);
+			},
+		});
+		expect(result).toMatchObject({ data: { appId: 4242, handoff: "store" } });
+		expect(checked.every((left) => left === 0)).toBe(true);
+		expect(progress.join("\n")).toContain("the App being replaced");
+	});
+
 	it("ignores a callback with the wrong state and times out", async () => {
 		const service = store();
 		const { result } = await run(
