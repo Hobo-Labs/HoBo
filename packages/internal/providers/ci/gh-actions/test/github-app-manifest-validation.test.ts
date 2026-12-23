@@ -246,6 +246,37 @@ it("requires explicit, exact organization runner access only on stored Apps", as
 	).rejects.toThrow("webhook URL");
 });
 
+it("accepts read access to organization billing only on stored Apps", async () => {
+	const verifyLive = (level: string, verify = verifyStoredGithubApp) => {
+		const permissions = {
+			...app().permissions,
+			organization_administration: level,
+		};
+		return verify({
+			appId: 42,
+			pem: privateKey,
+			expectedOrigin: origin,
+			expectedOwnerId: 123,
+			now: () => 2_000_000,
+			fetch: async (url) =>
+				String(url).endsWith("/app")
+					? Response.json({ ...app(), permissions })
+					: Response.json({
+							url: `${origin}/ci/github/webhooks`,
+							content_type: "json",
+							insecure_ssl: "0",
+						}),
+		});
+	};
+	await expect(verifyLive("read")).resolves.toBeUndefined();
+	await expect(verifyLive("write")).rejects.toThrow("does not match");
+	await expect(
+		verifyLive("read", (options) =>
+			verifyConvertedGithubApp({ ...options, metadata: app() }),
+		),
+	).rejects.toThrow("does not match");
+});
+
 it("reports a verification request its pact world does not record", async () => {
 	const world = pactWorlds().open(recorded(liveApp("as reviewed")));
 	await expect(
