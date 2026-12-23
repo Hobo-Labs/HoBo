@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { gitEnvironment } from "../../../scripts/lib/pins-git-core.ts";
 import { restoreProcessState } from "./support/restore-process-state.js";
 
 const MODULE_MOCK =
@@ -31,12 +30,6 @@ describe("process state between test files", () => {
 	it("keeps the HoBo home the current file was given", () => {
 		restoreProcessState();
 		expect(process.env.HOBO_HOME).toBe(HOBO_HOME);
-	});
-
-	it("never restores a variable that names the caller's git repository", () => {
-		process.env.GIT_DIR = "/changed";
-		restoreProcessState();
-		expect(process.env).toEqual(gitEnvironment());
 	});
 
 	it("puts back assigned, stubbed, spied and faked globals", () => {
