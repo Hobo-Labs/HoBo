@@ -1,5 +1,7 @@
 import { availableExamples } from "./browser/available.js";
 import { nodDisk } from "./browser/nod/guest.js";
+import { modelRoutes } from "./browser/nod/model-choice.js";
+import { savedRoutes } from "./browser/nod/model-plan.js";
 import { nodFrame } from "./browser/nod/panel.js";
 import type { Task } from "./browser/tasks.js";
 import { guideElement } from "./guide-element.js";
@@ -42,6 +44,7 @@ export async function startAppScreen() {
 			throw new Error(
 				"This browser can’t run this app. Go back and deploy it to a cloud.",
 			);
+		if (id === "nod") modelRoutes.set(savedRoutes(location.search));
 		let tasks: Task[] = [];
 		guideElement<HTMLElement>(root, "[data-preview]").hidden = false;
 		await openApp(

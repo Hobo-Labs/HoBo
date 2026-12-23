@@ -142,7 +142,7 @@ async function managedHost() {
 	});
 	const agentCommand = (args: string[], options: { camp?: string } = {}) =>
 		agent.run(
-			runInput(["promote", ...args], {
+			runInput(args, {
 				...options,
 				format: "json",
 				yard: topology,
@@ -258,7 +258,7 @@ it("serves only owner-approved prebuilt Freight through a managed Camp and resto
 	await advance(before.freightId);
 	await qualify(before);
 	const retained = await fingerprint(before.freightId);
-	const proposal = await agentCommand([after.freightId], { camp });
+	const proposal = await agentCommand(["promote", after.freightId], { camp });
 	expect(proposal.code, proposal.message).toBe("HOBO_CD_PROMOTION_PROPOSED");
 	const { promotionId } = z
 		.object({ promotionId: z.string() })
@@ -273,11 +273,9 @@ it("serves only owner-approved prebuilt Freight through a managed Camp and resto
 		before.freightId,
 	);
 	await verify(before);
-	const result = await runCdDeploySubcommand(
-		runtime.host,
-		["promote", ...approval],
-		{ format: "json" },
-	);
+	const result = await runCdDeploySubcommand(runtime.host, approval, {
+		format: "json",
+	});
 	expect(result.ok, result.message).toBe(true);
 	await advance(after.freightId);
 	await reconcile(ReconcileStatus.BLOCKED);
@@ -291,7 +289,9 @@ it("serves only owner-approved prebuilt Freight through a managed Camp and resto
 	const current = await runtime.cd.desired.current(camp);
 	await runtime.close();
 	runtime = await open();
-	expect(await agentCommand([after.freightId], { camp })).toMatchObject({
+	expect(
+		await agentCommand(["promote", after.freightId], { camp }),
+	).toMatchObject({
 		ok: true,
 		data: { promotion: { promotionId } },
 	});

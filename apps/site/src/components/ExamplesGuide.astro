@@ -8,10 +8,13 @@ import Destination from "./Destination.astro";
 import ExampleConnections from "./ExampleConnections.astro";
 import Icon from "./ExampleIcon.astro";
 import Gateway from "./Gateway.astro";
+import GatewayProvider from "./GatewayProvider.astro";
+import InferenceRoute from "./InferenceRoute.astro";
 import RouteOrigin from "./RouteOrigin.astro";
 import RoutingRules from "./RoutingRules.astro";
 import "../styles/examples-guide.css";
 import "../styles/guide-view.css";
+import "../styles/inference-route.css";
 
 const destinations = [
 	["browser", "This browser"],
@@ -73,11 +76,11 @@ const applications = [
 	{
 		id: "nod",
 		name: appNames.nod,
-		summary: "Draft messages with a private assistant.",
+		summary: "Draft messages with a free AI model.",
 		icon: "computer",
 		title: "Draft a message with Nod",
-		intro: "Ask for a text, then change one detail. Each visitor’s chats stay on their device.",
-		modes: ["Private chat", "Share the app", "Share the app", "Share the app"],
+		intro: "Ask for a text, then change one detail. HoBo AI routes each chat to a model that’s ready.",
+		modes: ["Your own copy", "Share the app", "Share the app", "Share the app"],
 		source: "Nod",
 	},
 ] as const;
@@ -249,7 +252,7 @@ const companion =
 									</div>
 								)}
 								{item.id !== "gateway" && (
-									<div class="route-map" data-routes data-pair={pair ? "true" : "false"} data-four={four || undefined}>
+									<div class="route-map" data-routes data-pair={pair ? "true" : "false"} data-four={four || undefined} data-inference-map={item.id === "nod" || undefined}>
 										<RouteOrigin icon={item.icon} source={item.source} name={item.name} pair={pair} four={four} trace />
 										<fieldset class="route-targets" aria-label="Routing targets">
 											{targets.map(([id, name, mode]) => (
@@ -281,6 +284,7 @@ const companion =
 												</button>
 											))}
 										</fieldset>
+										{item.id === "nod" && <InferenceRoute from={targets.length} />}
 									</div>
 								)}
 
@@ -518,6 +522,7 @@ const companion =
 	</dialog>
 	<RoutingRules />
 	<Destination />
+	<GatewayProvider />
 	<ExampleConnections companion={companion}/>
 	<script is:inline>
 		{

@@ -9,7 +9,6 @@ import {
 import {
 	acceptsCdReleaseOption,
 	CD_RELEASE_COMMANDS,
-	isCdReleaseCommand,
 } from "../../src/cd-release-command.js";
 import { STAGED_OPTIONS } from "../../src/cd-staged-selection.js";
 import { CI_OPTIONS } from "../../src/ci-command.js";
@@ -90,8 +89,10 @@ const cd: AcceptsOption = (words, option) => {
 			...LIFECYCLE_ACTIONS,
 			...CD_SUBCOMMANDS.subcommands.keys(),
 		].some((command) => cd(command.split(" "), option));
-	if (isCdReleaseCommand(first))
-		return acceptsCdReleaseOption(words, longName(option));
+	if (CD_RELEASE_COMMANDS.includes(first)) {
+		if (acceptsCdReleaseOption(words, longName(option))) return true;
+		if (!CD_SUBCOMMANDS.subcommands.has(first)) return false;
+	}
 	if (isLifecycleAction(first))
 		return (
 			lifecycleAccepts(option) || (first === "up" && STAGED_OPTIONS.has(option))

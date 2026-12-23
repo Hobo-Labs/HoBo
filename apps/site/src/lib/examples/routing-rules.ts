@@ -17,6 +17,7 @@ export type RoutingRules = {
 		whole?: boolean;
 		note: string;
 	};
+	cost?: (rule: string) => string;
 	preview: (rule: string, cents: number) => [string, string];
 	save: (rule: string, cents: number) => void;
 };
@@ -109,6 +110,7 @@ export function routingDialog(root: HTMLElement) {
 			limit.disabled = fixed;
 			guideElement(dialog, "[data-cost-options]").hidden = fixed;
 			guideElement(dialog, "[data-no-cost]").hidden = !fixed;
+			set("no-cost", config.cost?.(current) ?? "Free only · 0¢");
 			set("cost-label", budget ? "Budget per " + budget.unit : "Budget");
 			set(
 				"cost-help",

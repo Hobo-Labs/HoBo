@@ -1,5 +1,5 @@
 import type { NetBackend, NetConnection, NetConnectionEvents } from "unkernel";
-import { modelHost } from "./model-route.js";
+import { modelHost } from "./models.js";
 
 export const modelAddress = "198.18.0.10";
 const headerLimit = 64 * 1024;
@@ -127,6 +127,20 @@ function statusLine(status: number, text: string) {
 	return `HTTP/1.1 ${status} ${text || "OK"}\r\n`;
 }
 
+const quietLimitMs = 20_000;
+const stillWorking = encoder.encode("HTTP/1.1 102 Processing\r\n\r\n");
+const comment = encoder.encode(": still working\n\n");
+const eventEnd = /\n\r?\n$/u;
+
+async function whileQuiet<T>(task: Promise<T>, beat: () => void) {
+	const timer = setInterval(beat, quietLimitMs);
+	try {
+		return await task;
+	} finally {
+		clearInterval(timer);
+	}
+}
+
 async function respond(response: Response, write: (bytes: Uint8Array) => void) {
 	let head = statusLine(response.status, response.statusText);
 	response.headers.forEach((value, name) => {
@@ -135,17 +149,26 @@ async function respond(response: Response, write: (bytes: Uint8Array) => void) {
 	});
 	head += "connection: close\r\ntransfer-encoding: chunked\r\n\r\n";
 	write(encoder.encode(head));
-	const reader = response.body?.getReader();
-	for (
-		let next = await reader?.read();
-		next && !next.done;
-		next = await reader?.read()
-	) {
-		const piece = next.value;
-		if (!piece.length) continue;
+	const chunk = (piece: Uint8Array) => {
 		write(encoder.encode(`${piece.length.toString(16)}\r\n`));
 		write(piece);
 		write(encoder.encode("\r\n"));
+	};
+	const events = response.headers
+		.get("content-type")
+		?.startsWith("text/event-stream");
+	let betweenEvents = events;
+	const beat = () => {
+		if (betweenEvents) chunk(comment);
+	};
+	const reader = response.body?.getReader();
+	while (reader) {
+		const { done, value } = await whileQuiet(reader.read(), beat);
+		if (done) break;
+		if (!value.length) continue;
+		chunk(value);
+		betweenEvents =
+			events && eventEnd.test(new TextDecoder().decode(value.slice(-3)));
 	}
 	write(encoder.encode("0\r\n\r\n"));
 }
@@ -196,7 +219,9 @@ export function modelBackend(
 					const send = (bytes: Uint8Array) => {
 						if (!closed) events.onData(bytes);
 					};
-					answer(toRequest(parsed, aborted.signal))
+					whileQuiet(answer(toRequest(parsed, aborted.signal)), () =>
+						send(stillWorking),
+					)
 						.catch(() =>
 							Response.json(
 								{ error: { message: "The in-tab model failed" } },
