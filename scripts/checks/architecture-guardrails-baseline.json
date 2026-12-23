@@ -5,7 +5,6 @@
 	],
 	"missing-event-architecture": [
 		"packages/internal/data/events",
-		"packages/internal/fleet/authority",
 		"packages/internal/fleet/nats",
 		"packages/internal/providers/cloud/railway",
 		"packages/internal/core/commands",
