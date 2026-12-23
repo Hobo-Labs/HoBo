@@ -14,7 +14,7 @@ function runLane(copied: string, summary: string) {
 	chmodSync(join(dir, "server"), 0o755);
 	const commands = {
 		docker: `echo "$1" >>"${calls}"\ncase "$1" in create) echo cid ;; cp) cp "${dir}/server" "$3" ;; esac`,
-		pnpm: `echo "pnpm $HOBO_VALKEY_SERVER_BIN" >>"${calls}"\necho "${summary}"`,
+		pnpm: `echo "pnpm $HOBO_VALKEY_SERVER_BIN $HOBO_DAPRD_BIN" >>"${calls}"\necho "${summary}"`,
 	};
 	for (const [name, body] of Object.entries(commands)) {
 		writeFileSync(join(dir, name), `#!/bin/bash\n${body}\n`);
@@ -30,14 +30,24 @@ function runLane(copied: string, summary: string) {
 	return {
 		status,
 		calls: readFileSync(calls, "utf8").trim().split("\n"),
-		server: `pnpm ${dir}/valkey-server`,
+		server: `pnpm ${dir}/valkey-server ${dir}/daprd`,
 	};
 }
 
-test("runs the suites against the pinned server and removes its container", () => {
+test("runs the suites against the pinned binaries and removes their containers", () => {
 	const { status, calls, server } = runLane(SERVER, "Tests  34 passed (34)");
 	assert.equal(status, 0);
-	assert.deepEqual(calls, ["create", "cp", server, server, server, "rm"]);
+	assert.deepEqual(calls, [
+		"create",
+		"cp",
+		"create",
+		"cp",
+		server,
+		server,
+		server,
+		server,
+		"rm",
+	]);
 });
 
 test("fails when a live suite skips its tests", () => {
@@ -76,6 +86,9 @@ test("runs for changes the live suites depend on and skips the rest", () => {
 		"packages/internal/data/kv/contracts/pacts/ephemeral-state-executor.pact.json",
 		"packages/internal/data/core/src/index.ts",
 		"packages/internal/providers/data/upstash/src/rest-executor.ts",
+		"packages/internal/providers/runtime/dapr/src/actor-journal.ts",
+		"packages/internal/providers/runtime/dapr/test/support/dapr-deployment.ts",
+		"packages/internal/testing/conformance/src/actor-process.ts",
 		"scripts/ci/lanes/kv-live.sh",
 		"scripts/ci/lanes/kv-live.json",
 	])
