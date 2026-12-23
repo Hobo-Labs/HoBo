@@ -1692,7 +1692,10 @@ Fleet help and logout work offline even after a HoBo session expires.
 Sign-out does not revoke issuer tokens, log out another process, scan other
 projects, or disconnect the owner's secret store. Revoke credentials at the
 issuer to invalidate copies elsewhere. Use `hobo login --revoke` separately
-for Alchemy sessions. Sign in again after changing issuers.
+for Alchemy sessions. Use `hobo login --relay <https-origin> --revoke` to sign
+the owner out of a CI relay on every machine
+([CI.md](CI.md#reconnect-after-a-restart-hobo-login---relay)). Sign in again
+after changing issuers.
 
 HoBo replaces profile and project session files atomically with private files
 (mode `0600` on POSIX). Keep their directories under your account and remove
