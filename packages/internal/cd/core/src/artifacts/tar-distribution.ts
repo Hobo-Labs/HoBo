@@ -92,11 +92,11 @@ export async function readTarDistribution(
 			) {
 				budget.countMember();
 				if (extended || size > 65536) invalidDistribution();
-				const meta = (await take(size)).toString("utf8");
+				const meta = await take(size);
 				extended =
 					header.type === "ExtendedHeader"
-						? Pax.parse(meta)
-						: new Pax({ path: meta.replace(/\0$/u, "") });
+						? Pax.parseBytes(meta)
+						: new Pax({ path: meta.toString("utf8").replace(/\0$/u, "") });
 			} else {
 				const directory = header.type === "Directory";
 				if (!directory && header.type !== "File" && header.type !== "OldFile")
