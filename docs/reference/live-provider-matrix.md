@@ -51,6 +51,19 @@ A credential-gated live lane reads its credential as an `owner://<NAME>` entry t
 | `@hobo/cloud-railway` | Resolver (`railway.service/v1`) | **Cred-gated, read-only live lane** | Offline against recorded Railway GraphQL interactions; the live lane (`apps/cli/test/live-railway.test.ts`) observes one deployment with `owner://RAILWAY_PROJECT_TOKEN` from the owner's store session, and skips until that session is established and `RAILWAY_LIVE_PROJECT_ID`, `RAILWAY_LIVE_ENVIRONMENT_ID`, `RAILWAY_LIVE_SERVICE_ID` and `RAILWAY_LIVE_DEPLOYMENT_ID` name the deployment |
 | `@hobo/training-ax` / `agentv` | Eval | N/A | AI-eval adapters |
 
+The committed hello-bindle fixture has two operator-run lanes in
+`apps/cli/test/live-hello-bindle.test.ts` (`pnpm --filter @hobo/cli test:live`). Each checks what it
+deployed and then deletes it, also when the check fails:
+
+- `HOBO_HELLO_LIVE_CLOUDFLARE_ACCOUNT_ID` selects the Worker lane. It uploads `hobo-hello-bindle-<run>` with
+  `owner://CLOUDFLARE_API_TOKEN`, waits for `/hello` on workers.dev and deletes the script.
+- `HOBO_HELLO_LIVE_VERCEL_TEAM_ID` selects the Vercel lane. It creates the project `hobo-hello-bindle-<run>` with
+  `owner://HOBO_CD_VERCEL_TOKEN`, the entry `hobo cd up` writes, waits until Vercel reports its preview `READY`
+  and deletes the project with the deployment. It does not request the page, because a project can put its
+  preview URLs behind a sign-in.
+
+A lane with no setting skips. A selected lane fails without the owner's store session. Neither runs on a schedule.
+
 Shared temp contract: `hobo.temporary-environment-station/v1` in `@hobo/core` (`temporaryStationToAnonymousSessionShape` aligns with broker `AnonymousSessionResult`).
 
 ## Data engines (`packages/data-*`, ADR-0177)

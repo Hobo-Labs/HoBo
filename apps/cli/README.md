@@ -1462,6 +1462,10 @@ The committed hello-bindle upload helpers require explicit `fixtureArtifact:true
 and are never selected by environment. Their teardown performs native deletion
 and an independent absence read; missing receipts and uncertain deletion refuse.
 Existence alone reports content drift rather than claiming verified artifact identity.
+The Vercel helper sends no `target` for a preview, which is how Vercel's API asks
+for one. `test/live-hello-bindle.test.ts` runs both helpers against real accounts
+when an operator selects it; see the
+[live provider matrix](../../docs/reference/live-provider-matrix.md).
 
 ### Fail-closed refusals (`ResolverIacError`, each with a `remediation`)
 
