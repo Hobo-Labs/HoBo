@@ -119,6 +119,7 @@ import { createProviderCeremonyUp } from "./provider-ceremony.js";
 import { createRecipesCommand } from "./recipes-command.js";
 import { createRegistryCommand } from "./registry-command.js";
 import type { RelayOwnerSessions } from "./relay-owner-session.js";
+import type { CaptureRelayWriter } from "./relay-writer-capture.js";
 import { createReplayCommand } from "./replay-command.js";
 import { createRunbookCommand } from "./runbook-command.js";
 import {
@@ -622,7 +623,15 @@ export function createComposedHoboCli(
 								relay: {
 									sessions: options.relaySessions,
 									...(process.stderr.isTTY
-										? { openBrowser: openInBrowser }
+										? {
+												openBrowser: openInBrowser,
+												captureWriter: async (
+													input: Parameters<CaptureRelayWriter>[0],
+												) =>
+													(
+														await import("./relay-writer-capture.js")
+													).captureRelayWriter(input),
+											}
 										: undefined),
 								},
 								privateProgress: (message: string) =>
