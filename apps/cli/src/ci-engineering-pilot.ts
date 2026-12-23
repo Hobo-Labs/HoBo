@@ -121,11 +121,14 @@ export function enrollPilot(input: {
 				if (withdrawn()) withdrawal.abort();
 			}, withdrawalPollMs);
 			watch.unref();
+			const stop = () => clearInterval(watch);
+			signal.addEventListener("abort", stop, { once: true });
 			try {
 				await run(AbortSignal.any([signal, withdrawal.signal]));
 				withdrawal.signal.throwIfAborted();
 			} finally {
-				clearInterval(watch);
+				stop();
+				signal.removeEventListener("abort", stop);
 			}
 		},
 		record(role: Role, state: PilotObservation["state"]) {

@@ -101,19 +101,25 @@ export async function prepareCiEngineering(input: {
 			enabled: (connection) => allowed(role, connection),
 			async run(evidence, signal, ...checkpoint) {
 				signal.throwIfAborted();
-				if (!allowed(role, target)) throw new Error("CI role paused");
-				pilot?.record(role, "running");
-				if (mode === "execute") {
-					const run = (active: AbortSignal) =>
-						schedule.run(evidence, active, ...checkpoint);
-					await (pilot ? pilot.supervise(signal, run) : run(signal));
-				} else {
-					const { number, headSha } = evidence.review;
-					input.report(
-						JSON.stringify({ event: "agent.preview", role, number, headSha }),
-					);
+				try {
+					if (!allowed(role, target)) throw new Error("CI role paused");
+					pilot?.record(role, "running");
+					if (mode === "execute") {
+						const run = (active: AbortSignal) =>
+							schedule.run(evidence, active, ...checkpoint);
+						await (pilot ? pilot.supervise(signal, run) : run(signal));
+					} else {
+						const { number, headSha } = evidence.review;
+						input.report(
+							JSON.stringify({ event: "agent.preview", role, number, headSha }),
+						);
+					}
+					if (!signal.aborted) pilot?.record(role, "completed");
+				} catch (error) {
+					if (!signal.aborted)
+						pilot?.record(role, allowed(role, target) ? "failed" : "paused");
+					throw error;
 				}
-				if (!signal.aborted) pilot?.record(role, "completed");
 			},
 		};
 	}
@@ -157,15 +163,15 @@ export async function prepareCiEngineering(input: {
 			},
 		}),
 		onFailure: (role) => {
-			if (role !== "capture")
-				pilot?.record(role, allowed(role, target) ? "failed" : "paused");
-			else if (readFailed)
-				pilot?.recordEvidence({ state: "failed", reason: "transport" });
-			else if (
-				!pilot?.failRunning() &&
-				roles.some((candidate) => allowed(candidate, target))
-			)
-				pilot?.recordEvidence({ state: "failed" });
+			if (role === "capture") {
+				if (readFailed)
+					pilot?.recordEvidence({ state: "failed", reason: "transport" });
+				else if (
+					!pilot?.failRunning() &&
+					roles.some((candidate) => allowed(candidate, target))
+				)
+					pilot?.recordEvidence({ state: "failed" });
+			}
 			input.report(JSON.stringify({ event: "agent.schedule_failed", role }));
 		},
 	});
@@ -175,7 +181,8 @@ export async function prepareCiEngineering(input: {
 			try {
 				await scheduler.pass(connection);
 			} catch (error) {
-				pilot?.recordEvidence({ state: "failed", reason: "storage" });
+				if (matches(connection))
+					pilot?.recordEvidence({ state: "failed", reason: "storage" });
 				throw error;
 			} finally {
 				if (matches(connection)) reportPilot();

@@ -531,6 +531,11 @@ it("reports evidence transport and storage failures without changing role health
 	expectEvidence({ state: "failed", reason: "transport" });
 	await scheduler.pass(target);
 	expectEvidence({ state: "available" });
+	await expect(
+		scheduler.pass({ ...target, repository: "example/.github" }),
+	).rejects.toThrow();
+	await scheduler.pass(target);
+	expectEvidence({ state: "available" });
 	const failure = vi
 		.spyOn(DatabaseSync.prototype, "prepare")
 		.mockImplementation(() => {
@@ -623,35 +628,45 @@ it("keeps quotas and role health when the host's observations are invalid", asyn
 	});
 });
 
-it("blames a pass timeout on the role still running, not on evidence", async ({
+it("blames a pass timeout on the role still running and ignores its late result", async ({
 	onTestFinished,
 }) => {
 	const f = await pilotFixture(onTestFinished);
 	const timeout = new AbortController();
 	const limit = vi.spyOn(AbortSignal, "timeout");
-	limit.mockReturnValue(timeout.signal);
+	limit.mockReturnValueOnce(timeout.signal);
 	onTestFinished(() => limit.mockRestore());
 	const started = Promise.withResolvers<void>();
+	const abandoned = Promise.withResolvers<void>();
+	const run = vi.fn<ReviewRun>(async () => {});
+	run.mockImplementationOnce(async () => {
+		started.resolve();
+		await abandoned.promise;
+	});
 	const live = await f.open({
 		...policy,
 		mode: "execute",
-		schedules: {
-			review: {
-				...role,
-				run: async () => {
-					started.resolve();
-					await new Promise(() => {});
-				},
-			},
-		},
+		schedules: { review: { ...role, run } },
 		pilot: enroll(),
 	});
 	const tick = live.pass(target);
 	await started.promise;
+	expect(vi.getTimerCount()).toBe(1);
 	timeout.abort();
 	await tick;
+	expect(vi.getTimerCount()).toBe(0);
 	expect(f.dashboards().at(-1)).toMatchObject({
 		evidence: { state: "available" },
 		roles: [{ role: "review", state: "failed" }, {}, {}, {}],
 	});
+	await live.pass(target);
+	expect(run).toHaveBeenCalledTimes(2);
+	abandoned.reject(new Error("late"));
+	await vi.waitFor(() =>
+		expect(f.report).toHaveBeenLastCalledWith(
+			JSON.stringify({ event: "agent.schedule_failed", role: "review" }),
+		),
+	);
+	await live.pass(target);
+	expect(f.dashboards().at(-1).roles[0].state).toBe("completed");
 });
