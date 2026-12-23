@@ -1,6 +1,6 @@
 {
-  "supported": 17,
-  "total": 21,
+  "supported": 18,
+  "total": 22,
   "definitions": [
     {
       "name": "AgentActionClassEffect",
@@ -51,21 +51,27 @@
       "supported": true
     },
     {
-      "name": "DecisionEvidence",
+      "name": "PolicyPackRef",
       "file": "policy_ir.cue",
       "line": 25,
       "supported": true
     },
     {
+      "name": "DecisionEvidence",
+      "file": "policy_ir.cue",
+      "line": 30,
+      "supported": true
+    },
+    {
       "name": "PolicyDecision",
       "file": "policy_ir.cue",
-      "line": 31,
+      "line": 37,
       "supported": true
     },
     {
       "name": "PolicyDecidedEvent",
       "file": "policy_ir.cue",
-      "line": 38,
+      "line": 44,
       "supported": true
     },
     {

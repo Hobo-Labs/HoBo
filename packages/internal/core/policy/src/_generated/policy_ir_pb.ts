@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file policy_ir.proto.
  */
 export const file_policy_ir: GenFile = /*@__PURE__*/
-  fileDesc("Cg9wb2xpY3lfaXIucHJvdG8SC2hvYm8ucG9saWN5Il4KDVBvbGljeVN1YmplY3QSDAoEa2luZBgBIAEoCRIKCgJpZBgCIAEoCRINCgVyb2xlcxgDIAMoCRIOCgZzY29wZXMYBCADKAkSFAoMZGVsZWdhdGVkX2J5GAUgASgJIioKDlBvbGljeVJlc291cmNlEgwKBGtpbmQYASABKAkSCgoCaWQYAiABKAkiuAEKD0RlY2lzaW9uUmVxdWVzdBIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoCRIrCgdzdWJqZWN0GAIgASgLMhouaG9iby5wb2xpY3kuUG9saWN5U3ViamVjdBIOCgZhY3Rpb24YAyABKAkSLQoIcmVzb3VyY2UYBCABKAsyGy5ob2JvLnBvbGljeS5Qb2xpY3lSZXNvdXJjZRINCgVwaGFzZRgFIAEoCRISCgppbnB1dF9oYXNoGAYgASgJIkoKEERlY2lzaW9uRXZpZGVuY2USEgoKcG9saWN5X2lkcxgBIAMoCRISCgppbnB1dF9oYXNoGAIgASgJEg4KBmVuZ2luZRgDIAEoCSJ5Cg5Qb2xpY3lEZWNpc2lvbhIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoCRIOCgZlZmZlY3QYAiABKAkSDgoGcmVhc29uGAMgASgJEi8KCGV2aWRlbmNlGAQgASgLMh0uaG9iby5wb2xpY3kuRGVjaXNpb25FdmlkZW5jZSKMAQoSUG9saWN5RGVjaWRlZEV2ZW50EgoKAmlkGAEgASgJEgwKBHR5cGUYAiABKAkSLQoHcmVxdWVzdBgDIAEoCzIcLmhvYm8ucG9saWN5LkRlY2lzaW9uUmVxdWVzdBItCghkZWNpc2lvbhgEIAEoCzIbLmhvYm8ucG9saWN5LlBvbGljeURlY2lzaW9uYgZwcm90bzM");
+  fileDesc("Cg9wb2xpY3lfaXIucHJvdG8SC2hvYm8ucG9saWN5Il4KDVBvbGljeVN1YmplY3QSDAoEa2luZBgBIAEoCRIKCgJpZBgCIAEoCRINCgVyb2xlcxgDIAMoCRIOCgZzY29wZXMYBCADKAkSFAoMZGVsZWdhdGVkX2J5GAUgASgJIioKDlBvbGljeVJlc291cmNlEgwKBGtpbmQYASABKAkSCgoCaWQYAiABKAkiuAEKD0RlY2lzaW9uUmVxdWVzdBIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoCRIrCgdzdWJqZWN0GAIgASgLMhouaG9iby5wb2xpY3kuUG9saWN5U3ViamVjdBIOCgZhY3Rpb24YAyABKAkSLQoIcmVzb3VyY2UYBCABKAsyGy5ob2JvLnBvbGljeS5Qb2xpY3lSZXNvdXJjZRINCgVwaGFzZRgFIAEoCRISCgppbnB1dF9oYXNoGAYgASgJIiwKDVBvbGljeVBhY2tSZWYSCgoCaWQYASABKAkSDwoHdmVyc2lvbhgCIAEoCSKCAQoQRGVjaXNpb25FdmlkZW5jZRISCgpwb2xpY3lfaWRzGAEgAygJEhIKCmlucHV0X2hhc2gYAiABKAkSDgoGZW5naW5lGAMgASgJEi0KBHBhY2sYBCABKAsyGi5ob2JvLnBvbGljeS5Qb2xpY3lQYWNrUmVmSACIAQFCBwoFX3BhY2sieQoOUG9saWN5RGVjaXNpb24SFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSDgoGZWZmZWN0GAIgASgJEg4KBnJlYXNvbhgDIAEoCRIvCghldmlkZW5jZRgEIAEoCzIdLmhvYm8ucG9saWN5LkRlY2lzaW9uRXZpZGVuY2UijAEKElBvbGljeURlY2lkZWRFdmVudBIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEi0KB3JlcXVlc3QYAyABKAsyHC5ob2JvLnBvbGljeS5EZWNpc2lvblJlcXVlc3QSLQoIZGVjaXNpb24YBCABKAsyGy5ob2JvLnBvbGljeS5Qb2xpY3lEZWNpc2lvbmIGcHJvdG8z");
 
 /**
  * @generated from message hobo.policy.PolicySubject
@@ -114,6 +114,28 @@ export const DecisionRequestSchema: GenMessage<DecisionRequest> = /*@__PURE__*/
   messageDesc(file_policy_ir, 2);
 
 /**
+ * @generated from message hobo.policy.PolicyPackRef
+ */
+export type PolicyPackRef = Message<"hobo.policy.PolicyPackRef"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string version = 2;
+   */
+  version: string;
+};
+
+/**
+ * Describes the message hobo.policy.PolicyPackRef.
+ * Use `create(PolicyPackRefSchema)` to create a new message.
+ */
+export const PolicyPackRefSchema: GenMessage<PolicyPackRef> = /*@__PURE__*/
+  messageDesc(file_policy_ir, 3);
+
+/**
  * @generated from message hobo.policy.DecisionEvidence
  */
 export type DecisionEvidence = Message<"hobo.policy.DecisionEvidence"> & {
@@ -131,6 +153,11 @@ export type DecisionEvidence = Message<"hobo.policy.DecisionEvidence"> & {
    * @generated from field: string engine = 3;
    */
   engine: string;
+
+  /**
+   * @generated from field: optional hobo.policy.PolicyPackRef pack = 4;
+   */
+  pack?: PolicyPackRef | undefined;
 };
 
 /**
@@ -138,7 +165,7 @@ export type DecisionEvidence = Message<"hobo.policy.DecisionEvidence"> & {
  * Use `create(DecisionEvidenceSchema)` to create a new message.
  */
 export const DecisionEvidenceSchema: GenMessage<DecisionEvidence> = /*@__PURE__*/
-  messageDesc(file_policy_ir, 3);
+  messageDesc(file_policy_ir, 4);
 
 /**
  * @generated from message hobo.policy.PolicyDecision
@@ -170,7 +197,7 @@ export type PolicyDecision = Message<"hobo.policy.PolicyDecision"> & {
  * Use `create(PolicyDecisionSchema)` to create a new message.
  */
 export const PolicyDecisionSchema: GenMessage<PolicyDecision> = /*@__PURE__*/
-  messageDesc(file_policy_ir, 4);
+  messageDesc(file_policy_ir, 5);
 
 /**
  * @generated from message hobo.policy.PolicyDecidedEvent
@@ -202,5 +229,5 @@ export type PolicyDecidedEvent = Message<"hobo.policy.PolicyDecidedEvent"> & {
  * Use `create(PolicyDecidedEventSchema)` to create a new message.
  */
 export const PolicyDecidedEventSchema: GenMessage<PolicyDecidedEvent> = /*@__PURE__*/
-  messageDesc(file_policy_ir, 5);
+  messageDesc(file_policy_ir, 6);
 

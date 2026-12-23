@@ -11,6 +11,7 @@ AgentGuardrailEvaluation?: AgentGuardrailEvaluation
 PolicySubject?: PolicySubject
 PolicyResource?: PolicyResource
 DecisionRequest?: DecisionRequest
+PolicyPackRef?: PolicyPackRef
 DecisionEvidence?: DecisionEvidence
 PolicyDecision?: PolicyDecision
 PolicyDecidedEvent?: PolicyDecidedEvent
@@ -60,9 +61,14 @@ resource: PolicyResource
 schema_version: string
 subject: PolicySubject
 }
+export interface PolicyPackRef {
+id: string
+version: string
+}
 export interface DecisionEvidence {
 engine: string
 input_hash: string
+pack?: PolicyPackRef
 policy_ids?: string[]
 }
 export interface PolicyDecision {
