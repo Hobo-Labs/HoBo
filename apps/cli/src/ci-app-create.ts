@@ -554,6 +554,7 @@ async function storeFirst(input: {
 					pem: values.get("HOBO_CI_GITHUB_APP_PRIVATE_KEY") ?? "",
 					expectedOrigin: input.relay,
 					expectedOwnerId: input.ownerId,
+					newlyCreated: true,
 					...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
 				});
 			} catch {
