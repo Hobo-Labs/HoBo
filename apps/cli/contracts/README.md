@@ -30,6 +30,14 @@ against the composed stateless relay in
 `../../../apps/relay/contracts/relay-owner-login.provider.test.ts`. GitHub's device
 flow and a live owner confirmation remain release checks.
 
+`hobo login --relay <https-origin> --revoke` has no file here.
+`test/contracts/relay-owner-sign-out.pact.test.ts` generates its pact with Pact
+in a temporary directory from the real client, for the new epoch and the
+`writer_refused`, `store_unavailable` and `not_configured` refusals, then
+verifies it over HTTP against the owner sign-in of `@hobo/ci-gh-actions` that
+the relay serves. The config service's own answers are a stand-in there;
+`../../../apps/relay` tests its writes.
+
 `test/ci-runs.test.ts` exercises the GitHub REST contract of `hobo ci list`,
 `inspect`, `logs`, `grep` and `rerun`: the exact `api.github.com` paths and
 query parameters, the installation token of HoBo's GitHub App minted once per

@@ -8,7 +8,6 @@
 		"packages/internal/fleet/nats",
 		"packages/internal/providers/cloud/railway",
 		"packages/internal/core/commands",
-		"packages/internal/core/sdk",
 		"packages/internal/runtime/wit"
 	],
 	"missing-pact-contract": [
