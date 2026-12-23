@@ -119,3 +119,18 @@ test("unresolved remediation names the providers that offer each feature", () =>
 			"no registered provider satisfies the requested data-store offerings: sql from relational or ledger; replica from relational; pitr from archive; mesh from no registered provider",
 	});
 });
+
+test("unresolved remediation says why a registered provider does not qualify", () => {
+	const resolved = resolveResourceOfferings(
+		RESOURCE_CLASS,
+		[
+			profile("emulator", [native("pitr", { fidelity: "simulated" })]),
+			profile("operator", [native("sql")], ["pitr"]),
+		],
+		{ features: ["pitr"], negotiation: "require" },
+	);
+	assert.equal(
+		resolved.kind === "unresolved" && resolved.remediation,
+		"no registered provider satisfies the requested data-store offerings: pitr from no qualifying provider (emulator: simulated, operator: fallback only)",
+	);
+});

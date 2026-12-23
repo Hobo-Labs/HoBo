@@ -163,12 +163,9 @@ export function resolveResourceOfferings<
 			match,
 		};
 	}
-	const sources = uniqueIds(requested).map((id) => {
-		const providers = profiles
-			.filter((profile) => guarantees(profile, id))
-			.map((profile) => profile.provider);
-		return `${id} from ${providers.join(" or ") || "no registered provider"}`;
-	});
+	const sources = uniqueIds(requested).map(
+		(id) => `${id} from ${describeSources(profiles, id)}`,
+	);
 	return {
 		kind: "unresolved",
 		missing: closestMissing,
@@ -206,15 +203,40 @@ function guarantees<Id extends string, Provider extends string>(
 	);
 }
 
+function describeSources<Id extends string, Provider extends string>(
+	profiles: readonly ResourceOfferingProfile<Id, Provider>[],
+	id: Id,
+): string {
+	const qualifying = profiles
+		.filter((profile) => guarantees(profile, id))
+		.map((profile) => profile.provider);
+	if (qualifying.length > 0) return qualifying.join(" or ");
+	const weaker = profiles.flatMap((profile) => {
+		const reason = shortfallOf(profile, id);
+		return reason === undefined ? [] : [`${profile.provider}: ${reason}`];
+	});
+	return weaker.length > 0
+		? `no qualifying provider (${weaker.join(", ")})`
+		: "no registered provider";
+}
+
 function describeShortfall<Id extends string, Provider extends string>(
 	profile: ResourceOfferingProfile<Id, Provider>,
 	id: Id,
 ): string {
+	const reason = shortfallOf(profile, id);
+	return reason === undefined ? id : `${id} (${reason})`;
+}
+
+function shortfallOf<Id extends string, Provider extends string>(
+	profile: ResourceOfferingProfile<Id, Provider>,
+	id: Id,
+): string | undefined {
 	const native = profile.offerings.find((entry) => entry.id === id);
 	if (native !== undefined) {
-		return `${id} (${native.fidelity === "real" ? native.stability : native.fidelity})`;
+		return native.fidelity === "real" ? native.stability : native.fidelity;
 	}
-	return profile.fallbacks.includes(id) ? `${id} (fallback only)` : id;
+	return profile.fallbacks.includes(id) ? "fallback only" : undefined;
 }
 
 function uniqueIds<Id extends string>(values: readonly Id[]): readonly Id[] {

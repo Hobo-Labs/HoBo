@@ -279,7 +279,8 @@ request. `require` accepts only native offerings with `real` fidelity that are
 not `experimental`; a fallback-only, simulated, mocked or camp-only offering
 counts as missing. A `preview` offering satisfies `require`, but providers whose
 requested offerings are all `stable` resolve first. When nothing resolves,
-the remediation lists the registered providers that offer each feature.
+the remediation lists the qualifying providers for each feature or, if there
+are none, the providers that fall short and why.
 
 `ports/data-store-catalog.ts` adds evidence: `parseDataStoreCatalogEntry`
 refuses an asserted claim that names no dated vendor source, `unknown` is the
