@@ -321,7 +321,7 @@ function main(argv: readonly string[]): void {
 		return;
 	}
 	throw new Error(
-		"usage: release-freight-cli.mts pack <out.tgz> [--github-output <path>] | restore <bundle.tgz> --digest sha256:<hex>",
+		"usage: release-build-cli.mts pack <out.tgz> [--github-output <path>] | restore <bundle.tgz> --digest sha256:<hex>",
 	);
 }
 

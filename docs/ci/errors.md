@@ -62,12 +62,12 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_DEPLOY_BINDLE_PROVIDER`](#hobo_ci_deploy_bindle_provider) | `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_BUDGET_EXHAUSTED`](#hobo_ci_deploy_budget_exhausted) | `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_BUILD_FAILED`](#hobo_ci_deploy_build_failed) | `apps/cli/src/vercel-prebuilt.ts` |
+| [`HOBO_CI_DEPLOY_BUILD_REFUSED`](#hobo_ci_deploy_build_refused) | `apps/cli/src/ci-relay-delivery.ts` |
 | [`HOBO_CI_DEPLOY_CHECKOUT_MISMATCH`](#hobo_ci_deploy_checkout_mismatch) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/vercel-prebuilt.ts` |
 | [`HOBO_CI_DEPLOY_COMMIT_MISMATCH`](#hobo_ci_deploy_commit_mismatch) | `apps/cli/src/ci-relay-verify.ts` |
 | [`HOBO_CI_DEPLOY_DELIVERY_INVALID`](#hobo_ci_deploy_delivery_invalid) | `apps/cli/src/ci-relay-delivery.ts`, `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_DELIVERY_UNAVAILABLE`](#hobo_ci_deploy_delivery_unavailable) | `apps/cli/src/ci-relay-delivery.ts` |
 | [`HOBO_CI_DEPLOY_FAILED`](#hobo_ci_deploy_failed) | `apps/cli/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_FREIGHT_REFUSED`](#hobo_ci_deploy_freight_refused) | `apps/cli/src/ci-relay-delivery.ts` |
 | [`HOBO_CI_DEPLOY_INCOMPLETE`](#hobo_ci_deploy_incomplete) | `apps/cli/src/ci-relay-delivery.ts` |
 | [`HOBO_CI_DEPLOY_LIVE_VERIFICATION_FAILED`](#hobo_ci_deploy_live_verification_failed) | `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_NOT_QUALIFIED`](#hobo_ci_deploy_not_qualified) | `apps/cli/src/ci-relay-delivery.ts` |
@@ -685,6 +685,18 @@ vercel {…} failed (exit {result.code}) trying to {what}:
 
 What to do: follow the message.
 
+### HOBO_CI_DEPLOY_BUILD_REFUSED
+
+Returned from `apps/cli/src/ci-relay-delivery.ts`.
+
+Message:
+
+```text
+CD refused the relay build: {…}
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_DEPLOY_CHECKOUT_MISMATCH
 
 Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/vercel-prebuilt.ts`.
@@ -692,11 +704,11 @@ Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/vercel-prebuilt.t
 Messages:
 
 ```text
-{input.cwd} is not inside a git checkout: hobo ci deploy builds the checkout of the Freight's commit.
+{input.cwd} is not inside a git checkout: hobo ci deploy builds the checkout of the build's commit.
 ```
 
 ```text
-The checkout at {input.cwd} is at {…}, not the Freight's commit {input.sha}: HoBo builds only the commit the Freight pins. Check out {input.sha} and run again.
+The checkout at {input.cwd} is at {…}, not the build's commit {input.sha}: HoBo builds only the commit the build pins. Check out {input.sha} and run again.
 ```
 
 What to do: follow the message.
@@ -768,7 +780,7 @@ The relay finalization suite ran for another promotion
 What to do:
 
 - Run staged production through hobo ci deploy with its finalizer.
-- Run the finalizer for the Freight and Camp being delivered.
+- Run the finalizer for the build and Camp being delivered.
 
 ### HOBO_CI_DEPLOY_FAILED
 
@@ -782,18 +794,6 @@ hobo ci deploy failed before Vercel answered. Run it with --dry-run to check the
 
 What to do: follow the message.
 
-### HOBO_CI_DEPLOY_FREIGHT_REFUSED
-
-Returned from `apps/cli/src/ci-relay-delivery.ts`.
-
-Message:
-
-```text
-CD refused the relay Freight: {…}
-```
-
-What to do: follow the message.
-
 ### HOBO_CI_DEPLOY_INCOMPLETE
 
 Returned from `apps/cli/src/ci-relay-delivery.ts`.
@@ -801,11 +801,11 @@ Returned from `apps/cli/src/ci-relay-delivery.ts`.
 Messages:
 
 ```text
-The promotion of {freight.alias} to {campId} is held ({…}); approve it or wait for its window, then run hobo ci deploy again.
+The promotion of {build.alias} to {campId} is held ({…}); approve it or wait for its window, then run hobo ci deploy again.
 ```
 
 ```text
-The promotion of {freight.alias} to {campId} had not finished ({…}) when the wait ran out. Inspect the journal and provider operation before another deployment.
+The promotion of {build.alias} to {campId} had not finished ({…}) when the wait ran out. Inspect the journal and provider operation before another deployment.
 ```
 
 What to do: follow the message.
@@ -829,11 +829,11 @@ Returned from `apps/cli/src/ci-relay-delivery.ts`.
 Messages:
 
 ```text
-Freight {freight.alias} is qualified at {previewCampId} but not available to {pipeline}/production (yanked, or its soak has not elapsed).
+Build {build.alias} is qualified at {previewCampId} but not available to {pipeline}/production (yanked, or its soak has not elapsed).
 ```
 
 ```text
-Freight {freight.alias} ({input.source.sha}) has not been qualified at {previewCampId}: production takes only Freight preview verified. Run hobo ci deploy --target preview for this commit first.
+Build {build.alias} ({input.source.sha}) has not been qualified at {previewCampId}: production takes only builds preview verified. Run hobo ci deploy --target preview for this commit first.
 ```
 
 What to do: follow the message.
@@ -863,15 +863,15 @@ Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/vercel-prebuilt.t
 Messages:
 
 ```text
-The build staged for Freight {freightId} ({existing.id}) names commit {…}, not {pinned}: it is not promoted.
+The build staged for build {buildId} ({existing.id}) names commit {…}, not {pinned}: it is not promoted.
 ```
 
 ```text
-Project {input.project} has no build staged for Freight {input.freightId}: production promotes only the build its staging node uploaded and verified. Run hobo ci deploy --target preview for {input.sha} first.
+Project {input.project} has no build staged for build {input.buildId}: production promotes only the build its staging node uploaded and verified. Run hobo ci deploy --target preview for {input.sha} first.
 ```
 
 ```text
-The build staged for Freight {input.freightId} ({staged.id}) names commit {…}, not {input.sha}: it is not promoted.
+The build staged for build {input.buildId} ({staged.id}) names commit {…}, not {input.sha}: it is not promoted.
 ```
 
 What to do: follow the message.
@@ -961,23 +961,23 @@ Returned from `apps/cli/src/ci-relay-delivery.ts`, `apps/cli/src/ci-relay-deploy
 Messages:
 
 ```text
-Camp {request.campId}'s desired Set {…} carries Freight {…}, not {request.freightId}: the finalizer never runs for another promotion's candidate
+Camp {request.campId}'s desired Set {…} carries build {…}, not {request.buildId}: the finalizer never runs for another promotion's candidate
 ```
 
 ```text
-CD refused to promote {freight.alias} to {campId}: {…}
+CD refused to promote {build.alias} to {campId}: {…}
 ```
 
 ```text
-The promotion of {freight.alias} to {campId} ended promoted, but no desired Set exists to bind its finalizer to: the finalizer never runs without the Set it promoted.
+The promotion of {build.alias} to {campId} ended promoted, but no desired Set exists to bind its finalizer to: the finalizer never runs without the Set it promoted.
 ```
 
 ```text
-The promotion of {freight.alias} to {campId} ended {…}, but the Camp's desired Set {set.setId} carries Freight {set.freightId}, not {freight.freightId}: the finalizer never runs for another promotion's candidate.
+The promotion of {build.alias} to {campId} ended {…}, but the Camp's desired Set {set.setId} carries build {set.buildId}, not {build.buildId}: the finalizer never runs for another promotion's candidate.
 ```
 
 ```text
-The promotion of {freight.alias} to {campId} ended {…}: {…}
+The promotion of {build.alias} to {campId} ended {…}: {…}
 ```
 
 ```text
@@ -989,16 +989,16 @@ Production has no current deployment; staged production requires a distinct prev
 ```
 
 ```text
-Production traffic names {…}, not the staged deployment {safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the Freight being delivered.
+Production traffic names {…}, not the staged deployment {safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the build being delivered.
 ```
 
 ```text
-Production traffic names no deployment, not the staged deployment {safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the Freight being delivered.
+Production traffic names no deployment, not the staged deployment {safe.deploymentId}; a concurrent promotion moved it, so production was not changed by this run. Re-run hobo ci deploy for the build being delivered.
 ```
 
 What to do:
 
-- Re-run hobo ci deploy for the Freight being delivered; its own promotion drives the finalizer.
+- Re-run hobo ci deploy for the build being delivered; its own promotion drives the finalizer.
 
 ### HOBO_CI_DEPLOY_RELAY_NOT_CONFIGURED
 
@@ -1116,7 +1116,7 @@ Returned from `apps/cli/src/ci-relay-delivery.ts`.
 Message:
 
 ```text
-Freight {at.desired.freightId} pins no relay source commit
+Build {at.desired.buildId} pins no relay source commit
 ```
 
 What to do: follow the message.
@@ -1128,7 +1128,7 @@ Returned from `apps/cli/src/vercel-prebuilt.ts`.
 Message:
 
 ```text
-The build staged for Freight {input.freightId} ({staged.id}) is {…}, not READY: only a ready build is promoted.
+The build staged for build {input.buildId} ({staged.id}) is {…}, not READY: only a ready build is promoted.
 ```
 
 What to do: follow the message.
@@ -1140,7 +1140,7 @@ Returned from `apps/cli/src/vercel-prebuilt.ts`.
 Messages:
 
 ```text
-Freight id {input.freightId} cannot be carried as Vercel deployment meta.
+Build id {input.buildId} cannot be carried as Vercel deployment meta.
 ```
 
 ```text
@@ -1181,7 +1181,7 @@ reading deployment {done.deploymentId} failed (HTTP {error.status}): {error.mess
 ```
 
 ```text
-The promotion of {freight.alias} to {campId} ended {…}: {…}
+The promotion of {build.alias} to {campId} ended {…}: {…}
 ```
 
 What to do:

@@ -11,4 +11,4 @@ else
 fi
 HOBO_RELEASE_REALIZE_REQUIRED=1 node --no-warnings scripts/ci/run-job-command-report.mts \
   --label release-realize-vitest -- \
-  pnpm exec vitest run scripts/test/release-freight-realize.test.ts
+  pnpm exec vitest run scripts/test/release-build-realize.test.ts
