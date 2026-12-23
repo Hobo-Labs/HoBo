@@ -124,12 +124,14 @@ The agent reads its configuration only at startup. Change one thing at a time.
 1. **Save the way back.** Record the approved `.hobo/ci.json` revision, the
    installed HoBo version and the host's engine ports. Note the state
    directory, which holds the journal and clones.
-2. **Drain.** Send SIGTERM. Wait for `agent.stopped` from the standalone
+2. **Drain.** Pause automatic restarts at the supervisor, then send SIGTERM. Wait for `agent.stopped` from the standalone
    daemon, or `service.drained` and exit code zero from a relay host.
    After `service.drain_timeout` a pass may still own the journal. Confirm the
-   process is gone before continuing.
+   process is gone and no replacement has started before continuing.
 3. **Apply.** Change the project file and the host's `trustedConfig` together.
-   Startup refuses any difference between them, and refuses unknown fields.
+   A host that supplies `trustedConfig` refuses to start when they differ. A
+   host without it accepts the project file as it is, so confirm the binding
+   first. Every host refuses unknown fields.
 4. **Restart** with the same state directory. Require an `agent.pass` entry
    with `failures` at 0. That alone does not prove the engine works. Open a
    controlled conflict and require a validated result with measured usage.
@@ -174,22 +176,24 @@ leave inference off.
 Complete these steps before the incident drill. Without them the monitoring
 tools stay hidden or their evidence stays unknown.
 
-1. Bind one projection set for each service, environment and Camp as described in
+1. Grant each `tool:monitoring-*` name individually. A source without an
+   installed reader does not appear in discovery.
+2. Set `OTEL_EXPORTER_OTLP_ENDPOINT` on the HoBo CD host to export its metrics
+   as OTLP/HTTP JSON. By default nothing is exported. A failed export never
+   fails a delivery.
+3. Run an independent probe and alert receiver that keep working when
+   inference or the collector is down. Alert there on missing or stale CD
+   metrics. `CdTelemetryExportFailing` travels through the same exporter, so
+   it cannot report a full outage. For repairs follow the
+   [telemetry runbook](../runbooks/cd/telemetry.md).
+4. Immediately before each investigation, including the drill, bind one
+   projection set for each service, environment and Camp as described in
    [service monitoring sources](../../apps/mcp/README.md#service-monitoring-sources).
    Use a trusted UTC clock and a closed window of at most five minutes that
-   ended within the last minute. The binding expires when that minute passes.
-   Issue a new grant and projection set with a fresh window immediately before
-   each investigation, including the drill.
-2. Grant each `tool:monitoring-*` name individually. A source without an
-   installed reader does not appear in discovery.
-3. Set `OTEL_EXPORTER_OTLP_ENDPOINT` on the HoBo CD host to export its metrics
-   as OTLP/HTTP JSON. By default nothing is exported. A failed export never
-   fails a delivery, so alert on `CdTelemetryExportFailing` and follow the
-   [telemetry runbook](../runbooks/cd/telemetry.md).
-4. Run an independent probe and alert receiver that keep working when
-   inference or the collector is down.
-5. Read one `monitoring-health` page and check its observation time. An empty
-   page means no matching observations, not a healthy service.
+   ended within the last minute. The binding expires when that minute passes,
+   so a later investigation needs a new grant and a fresh window.
+5. Read one `monitoring-health` page at once and check its observation time.
+   An empty page means no matching observations, not a healthy service.
 
 ## Opt in to HoBo CD
 
@@ -274,8 +278,9 @@ every `HOBO_CI_*` message.
 | Monitoring evidence is missing | `MCP_OBSERVATION_UNAVAILABLE`, `MCP_INVALID_PROJECTION`, `MCP_CURSOR_INVALID` | Treat the state as unknown. Restart the query, renew an expired window, then check the reader | SRE |
 | No runner takes the job | [`HOBO_CI_NO_RUNNER`](errors.md#hobo_ci_no_runner), [`HOBO_CI_RUNNER_ORDER_INVALID`](errors.md#hobo_ci_runner_order_invalid) | Preview with the job's own labels and measured usage, such as `hobo ci route --github ubuntu-24.04 --facts facts.json --json`. Without `--facts` no limit is measured | CI engineering |
 | Agent does not start, credential not read | `reads owner://… only from the owner's secret store` | Start it from a host that supplies the `ownerStore` binding or a `credentials` resolver | CI engineering |
-| Agent does not start, configuration refused | `configuration differs from trusted host profile`, `invalid CI agent configuration` | Compare the project file with `trustedConfig` and the host profile | CI engineering |
-| Relay host with an agent does not start | `HoBo CI service could not start` | This entry prints no cause. Check both rows above, the App settings and the state directory | Relay operations |
+| Agent does not start, configuration refused | `configuration differs from trusted host profile`, `invalid CI agent configuration` | Compare the project file with `trustedConfig` | CI engineering |
+| Agent does not start, host profile refused | `Restore the exact owner-approved CI agent configuration`, `Reduce the approved queue budget to the host limits`, `Approve the full queue engine chain including each fallback` | Correct the project file to fit the approved `queueProfile`. Widen the profile only with the owner's approval | CI engineering |
+| Relay host with an agent does not start | `HoBo CI service could not start` | This entry prints no cause. Check the three rows above, the App settings and the state directory | Relay operations |
 | Agent starts but resolves nothing | `agent.engine_failed` with a reason and HTTP status, `ci.agent.BudgetExhausted` | Check the key for 401, the provider account for 402, or the daily limit | CI engineering |
 | Agent only suggests in `apply` mode | `ci.agent.ApplyWithheld` | Confirm the base branch requires a named status check | CI engineering |
 | Release host does not start | `cd-operator-host-refused` | Check the owner session, grants, HTTPS identity and release bindings | Delivery operations |
