@@ -29,13 +29,6 @@ import {
 	serviceImages,
 } from "./src/prepare-images.mts";
 import { nodRelease } from "./src/release.ts";
-import { restoreBundle, retainBundle } from "./src/retained-bundle.mts";
-import {
-	createStore,
-	openRetainedStore,
-	requireDigest,
-	withStoreWriter,
-} from "./src/retained-store.mts";
 
 const { model, proxy } = nodRelease;
 
@@ -50,6 +43,14 @@ function seconds(elapsedMs: number) {
 function outsideProject(projectDir: string, target: string) {
 	const delta = relative(projectDir, target);
 	return delta === ".." || delta.startsWith("../");
+}
+
+async function loadRetention(root: string) {
+	const [bundles, stores] = await Promise.all([
+		import("./src/retained-bundle.mts"),
+		import("./src/retained-store.mts"),
+	]);
+	return { ...bundles, ...stores, root };
 }
 
 async function main() {
@@ -69,15 +70,11 @@ async function main() {
 			"Review the local deployment and use --approve-local --home <absolute HoBo home>.",
 		);
 
-	const bundle =
-		values.bundle === undefined
-			? undefined
-			: requireDigest(values.bundle, "bundle");
 	if (values.store !== undefined && !isAbsolute(values.store))
 		throw new Error("Give --store as an absolute path.");
-	if (bundle && !values.store)
+	if (values.bundle !== undefined && !values.store)
 		throw new Error("Give the store that holds this bundle with --store.");
-	if (bundle && (values.offline || values.model || values.proxy))
+	if (values.bundle && (values.offline || values.model || values.proxy))
 		throw new Error(
 			"--bundle supplies the images, model and proxy. Omit --offline, --model and --proxy.",
 		);
@@ -85,6 +82,14 @@ async function main() {
 		throw new Error(
 			"Retaining a bundle needs the pinned source. Omit --offline.",
 		);
+
+	const retention = values.store
+		? await loadRetention(values.store)
+		: undefined;
+	const bundle =
+		values.bundle === undefined
+			? undefined
+			: retention?.requireDigest(values.bundle, "bundle");
 
 	const projectDir = await realpath(import.meta.dirname);
 	const home = resolve(values.home);
@@ -102,7 +107,7 @@ async function main() {
 		throw new Error(
 			"Keep the model outside the project, in a path without interpolation.",
 		);
-	if (values.store && !bundle) await createStore(values.store);
+	if (retention && !bundle) await retention.createStore(retention.root);
 	const assets = join(projectDir, ".assets");
 	await privateDirectory(assets);
 
@@ -122,16 +127,16 @@ async function main() {
 	const temporary = join(approvals, `.${randomUUID()}`);
 	try {
 		const run = hostCommands(scratch);
-		requireSupportedHost(run);
-		if (values.store) requireDigestPreservingStore(run);
+		await requireSupportedHost(run);
+		if (retention) await requireDigestPreservingStore(run);
 		let images: ImageIds;
-		if (values.store && bundle) {
-			const store = await openRetainedStore(
-				values.store,
+		if (retention && bundle) {
+			const store = await retention.openRetainedStore(
+				retention.root,
 				join(scratch, "journal"),
 			);
 			try {
-				const restored = await restoreBundle(
+				const restored = await retention.restoreBundle(
 					run,
 					store,
 					scratch,
@@ -157,18 +162,20 @@ async function main() {
 				values.proxy,
 			);
 			images = await prepareImages(run, scratch, nodRelease, values.offline);
-			if (values.store) {
+			if (retention) {
 				const acquiredMs = Date.now() - startedAt;
-				const retained = await withStoreWriter(values.store, (store) =>
-					retainBundle(
-						run,
-						store,
-						scratch,
-						nodRelease,
-						images,
-						{ proxy: proxyPath, model: modelPath },
-						startedAt,
-					),
+				const retained = await retention.withStoreWriter(
+					retention.root,
+					(store) =>
+						retention.retainBundle(
+							run,
+							store,
+							scratch,
+							nodRelease,
+							images,
+							{ proxy: proxyPath, model: modelPath },
+							startedAt,
+						),
 				);
 				console.log(
 					`Retained ${retained.bundle}: ${megabytes(retained.bytes)}, acquired from upstream in ${seconds(acquiredMs)}. Keep this identity with your backups.`,

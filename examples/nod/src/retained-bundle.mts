@@ -89,7 +89,7 @@ function member(object: JsonObject | undefined, key: string) {
 
 async function readArchive(run: Run, archive: string, directory: string) {
 	async function extract(...paths: string[]) {
-		run(
+		await run(
 			"tar",
 			"--extract",
 			"--file",
@@ -263,8 +263,8 @@ async function collectBundle(
 		const archive = join(scratch, archiveOf(name));
 		const tag = restorableTag(release, name);
 		if (tag !== release.images[name])
-			run("docker", "tag", release.images[name], tag);
-		run("docker", "save", "--output", archive, tag);
+			await run("docker", "tag", release.images[name], tag);
+		await run("docker", "save", "--output", archive, tag);
 		await checkArchive(
 			run,
 			release,
@@ -505,7 +505,7 @@ export async function restoreBundle(
 		const digests = filed(archiveOf(name));
 		try {
 			if (
-				inspectImage(run, release.images[name], revisionOf(name)) ===
+				(await inspectImage(run, release.images[name], revisionOf(name))) ===
 				images[name]
 			)
 				continue;
@@ -525,9 +525,10 @@ export async function restoreBundle(
 	for (const { asset, directory } of assets)
 		await ensureAsset(asset, directory, true, staged.get(asset.name));
 	for (const [name, archive] of archives) {
-		run("docker", "load", "--quiet", "--input", archive);
+		await run("docker", "load", "--quiet", "--input", archive);
 		if (
-			inspectImage(run, release.images[name], revisionOf(name)) !== images[name]
+			(await inspectImage(run, release.images[name], revisionOf(name))) !==
+			images[name]
 		)
 			throw new Error(`Docker loaded an unexpected ${name} image.`);
 	}

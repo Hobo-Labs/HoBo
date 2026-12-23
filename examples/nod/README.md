@@ -54,7 +54,8 @@ builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
 4312 free.
 
 1. Get the Bindle from the HoBo repository. If you already have the
-   checkout, start at its root and skip the first two lines. The installed
+   checkout, start at its root, skip the first two lines and run
+   `git submodule update --init --depth 1`. The installed
    CLI handles deployment. This example also imports the workspace’s
    `@hobo/bindles` library, so install and build its dependencies once.
 
@@ -147,7 +148,8 @@ browser has full access to the assistant.
 Sign out of the old installation and clear its site data before retiring
 the old address. Run `hobo down` before updating the project. Keep the same
 directory, HoBo home, owner store and volumes. Review the changed files,
-repeat preparation to approve the new relay and service configuration,
+install and build again as in step 1, repeat preparation to approve the
+new relay and service configuration,
 then run `hobo doctor` and `hobo up`. Update bookmarks and private forwarding
 targets to port 4312. Sign in again and check that your history is present.
 

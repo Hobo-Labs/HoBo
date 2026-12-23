@@ -1,23 +1,27 @@
 import { rmSync } from "node:fs";
 import { constants } from "node:os";
 
-const pending = new Set<string>();
+const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+const pending = new Set<() => void>();
 
-function interrupted(signal: "SIGINT" | "SIGTERM") {
-	for (const path of pending) rmSync(path, { recursive: true, force: true });
+function interrupted(signal: (typeof signals)[number]) {
+	for (const cleanUp of [...pending].reverse()) cleanUp();
 	process.exit(128 + constants.signals[signal]);
 }
 
-export function removeWhenInterrupted(path: string) {
-	if (!pending.size) {
-		process.on("SIGINT", interrupted);
-		process.on("SIGTERM", interrupted);
-	}
-	pending.add(path);
+export function whenInterrupted(cleanUp: () => void) {
+	if (!pending.size)
+		for (const signal of signals) process.on(signal, interrupted);
+	pending.add(cleanUp);
 	return () => {
-		pending.delete(path);
-		if (pending.size) return;
-		process.off("SIGINT", interrupted);
-		process.off("SIGTERM", interrupted);
+		pending.delete(cleanUp);
+		if (!pending.size)
+			for (const signal of signals) process.off(signal, interrupted);
 	};
+}
+
+export function removeWhenInterrupted(path: string) {
+	return whenInterrupted(() =>
+		rmSync(path, { recursive: true, force: true, maxRetries: 5 }),
+	);
 }

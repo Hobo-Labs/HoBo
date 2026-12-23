@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, open, readdir, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, open, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
@@ -14,7 +14,10 @@ import {
 } from "@hobo/cd-core/artifacts";
 import { parseBuildManifest } from "@hobo/cd-core/builds";
 import "@hobo/data-node-sqlite/install";
-import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
+import {
+	createRuntimeLocalEventStore,
+	defaultDbPath,
+} from "@hobo/runtime-local";
 
 import { removeWhenInterrupted } from "./cleanup.mts";
 
@@ -115,7 +118,13 @@ export async function openRetainedStore(root: string, journal: string) {
 	}
 
 	async function clean() {
-		const reachable = await reachableFrom((await state()).bundles);
+		const { bundles, seq } = await state();
+		if (seq === 0 && (await present(join(root, "blobs"))))
+			throw new Error(
+				`The journal at ${root} records no bundle, so nothing was removed. Recover the journal from its backup, or delete the store if it never held a bundle.`,
+			);
+		await rm(join(root, "tmp"), { recursive: true, force: true });
+		const reachable = await reachableFrom(bundles);
 		let removed = 0;
 		for await (const digest of blobs.list(new AbortController().signal)) {
 			if (reachable.has(digest)) continue;
@@ -191,17 +200,29 @@ export async function openRetainedStore(root: string, journal: string) {
 	};
 }
 
-async function namesIn(path: string): Promise<string[]> {
-	return readdir(path).catch((error) => {
-		if (error.code === "ENOENT") return [];
-		throw error;
-	});
+async function present(path: string) {
+	return stat(path).then(
+		() => true,
+		(error) => {
+			if (error.code === "ENOENT") return false;
+			throw error;
+		},
+	);
+}
+
+const journalOf = (root: string) => join(root, "journal");
+const lockOf = (root: string) => join(root, "writer.lock");
+
+function busy(root: string) {
+	return new Error(
+		`Another command is changing this store. If none is running, delete ${lockOf(root)} and retry.`,
+	);
 }
 
 async function requireStore(root: string) {
-	if (!(await namesIn(root)).includes("journal"))
+	if (!(await present(defaultDbPath(journalOf(root)))))
 		throw new Error(
-			`There is no retained store at ${root}. Check the path and that its volume is mounted.`,
+			`There is no retained store with its journal at ${root}. Check the path, that its volume is mounted and that the copy is complete.`,
 		);
 }
 
@@ -210,11 +231,13 @@ export async function withStoreReader<T>(
 	action: (store: RetainedStore) => Promise<T>,
 ) {
 	await requireStore(root);
+	if (await present(lockOf(root))) throw busy(root);
 	const scratch = await mkdtemp(join(tmpdir(), "nod-store-"));
 	const forgetScratch = removeWhenInterrupted(scratch);
 	try {
 		const journal = join(scratch, "journal");
-		await cp(join(root, "journal"), journal, { recursive: true });
+		await cp(journalOf(root), journal, { recursive: true });
+		if (await present(lockOf(root))) throw busy(root);
 		const store = await openRetainedStore(root, journal);
 		try {
 			return await action(store);
@@ -232,16 +255,14 @@ export async function withStoreWriter<T>(
 	action: (store: RetainedStore) => Promise<T>,
 ) {
 	await requireStore(root);
-	const lock = join(root, "writer.lock");
+	const lock = lockOf(root);
 	const held = await open(lock, "wx", 0o600).catch((error) => {
 		if (error.code !== "EEXIST") throw error;
-		throw new Error(
-			`Another command is changing this store. If none is running, delete ${lock} and retry.`,
-		);
+		throw busy(root);
 	});
 	const forgetLock = removeWhenInterrupted(lock);
 	try {
-		const store = await openRetainedStore(root, join(root, "journal"));
+		const store = await openRetainedStore(root, journalOf(root));
 		try {
 			return await action(store);
 		} finally {
@@ -255,10 +276,11 @@ export async function withStoreWriter<T>(
 }
 
 export async function createStore(root: string) {
-	const names = await namesIn(root);
-	if (!names.includes("journal") && names.includes("blobs"))
+	if (await present(defaultDbPath(journalOf(root)))) return;
+	if (await present(join(root, "blobs")))
 		throw new Error(
 			`${root} holds retained files without their journal. Recover the store from its backup or choose an empty directory.`,
 		);
-	await mkdir(join(root, "journal"), { recursive: true, mode: 0o700 });
+	await mkdir(root, { recursive: true, mode: 0o700 });
+	(await openRetainedStore(root, journalOf(root))).close();
 }

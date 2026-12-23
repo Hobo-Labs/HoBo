@@ -5,6 +5,7 @@ import {
 	mkdtemp,
 	readdir,
 	readFile,
+	rename,
 	rm,
 	writeFile,
 } from "node:fs/promises";
@@ -119,7 +120,7 @@ function tar(...args: string[]) {
 function dockerHost(present: readonly ImageName[] = []) {
 	const loaded = new Set(present);
 	const mutations: string[] = [];
-	const run: Run = (command, ...args) => {
+	const run: Run = async (command, ...args) => {
 		if (command === "tar") return tar(...args);
 		const [verb] = args;
 		if (verb === "image") {
@@ -160,7 +161,7 @@ async function retain(
 	const archives = await mkdtemp(join(root, "saved-"));
 	for (const name of imageNames)
 		await imageArchive(join(archives, `${name}.tar`), name);
-	const run: Run = (command, ...args) => {
+	const run: Run = async (command, ...args) => {
 		if (command === "tar") return tar(...args);
 		const [verb, , output = ""] = args;
 		if (verb === "save") {
@@ -415,7 +416,10 @@ it("removes unused files and keeps recorded bundles", async () => {
 			"partial",
 			ArtifactKind.STATIC_ASSETS,
 		);
+		const partial = join(storeRoot, "tmp/interrupted.partial");
+		await writeFile(partial, "partial write");
 		expect(await store.clean()).toBe(1);
+		await expect(readFile(partial)).rejects.toThrow(/ENOENT/u);
 		await store.verifyBlobs(bundle);
 	});
 });
@@ -428,41 +432,80 @@ it("refuses a store path that holds no store", async () => {
 		);
 	await expect(readdir(path)).rejects.toThrow(/ENOENT/u);
 	await rm(join(storeRoot, "journal"), { recursive: true });
+	await mkdir(join(storeRoot, "journal"));
+	await expect(
+		withStoreWriter(storeRoot, (store) => store.clean()),
+	).rejects.toThrow(/no retained store/u);
 	await expect(createStore(storeRoot)).rejects.toThrow(
 		/without their journal/u,
 	);
 });
 
+it("keeps retained files when the journal records no bundle", async () => {
+	const blobs = () => readdir(join(storeRoot, "blobs"), { recursive: true });
+	const before = await blobs();
+	await rm(join(storeRoot, "journal"), { recursive: true });
+	const empty = join(root, "empty");
+	await createStore(empty);
+	await rename(join(empty, "journal"), join(storeRoot, "journal"));
+	await expect(
+		withStoreWriter(storeRoot, (store) => store.clean()),
+	).rejects.toThrow(/records no bundle/u);
+	expect(await blobs()).toEqual(before);
+});
+
+it("stops a running command and removes its files when interrupted", async () => {
+	const directory = join(storeRoot, "interrupted");
+	const script = `
+		import { mkdirSync } from "node:fs";
+		import { removeWhenInterrupted } from "./src/cleanup.mts";
+		import { hostCommands } from "./src/host.mts";
+		const directory = process.argv[1];
+		mkdirSync(directory, { recursive: true });
+		removeWhenInterrupted(directory);
+		setTimeout(() => process.kill(process.pid, "SIGHUP"), 200);
+		await hostCommands(directory)("tar", "--create", "--file=/dev/null", "--files-from=/dev/zero");
+	`;
+	const child = spawnSync(
+		process.execPath,
+		["--input-type=module", "--eval", script, directory],
+		{ cwd: join(import.meta.dirname, ".."), timeout: 10_000 },
+	);
+	expect(child.status).toBe(129);
+	await expect(readFile(directory)).rejects.toThrow(/ENOENT/u);
+});
+
 it("lets one command change a store at a time", async () => {
 	await withStoreWriter(storeRoot, async () => {
-		await expect(withStoreWriter(storeRoot, async () => {})).rejects.toThrow(
-			/Another command/u,
-		);
+		for (const open of [withStoreReader, withStoreWriter])
+			await expect(open(storeRoot, async () => {})).rejects.toThrow(
+				/Another command/u,
+			);
 	});
 });
 
-it("checks the architecture, Compose version and image store of the host", () => {
+it("checks the architecture, Compose version and image store of the host", async () => {
 	const host =
 		(server: string, compose: string, driver = ""): Run =>
-		(_command, verb) =>
+		async (_command, verb) =>
 			verb === "version" ? server : verb === "compose" ? compose : driver;
-	expect(() => requireSupportedHost(host("linux/arm64 1.57", "5.8.1"))).toThrow(
-		/arm64 is unavailable/u,
-	);
-	expect(() => requireSupportedHost(host("linux/amd64 1.47", "5.8.1"))).toThrow(
-		/Docker Engine 28/u,
-	);
-	expect(() =>
+	await expect(
+		requireSupportedHost(host("linux/arm64 1.57", "5.8.1")),
+	).rejects.toThrow(/arm64 is unavailable/u);
+	await expect(
+		requireSupportedHost(host("linux/amd64 1.47", "5.8.1")),
+	).rejects.toThrow(/Docker Engine 28/u);
+	await expect(
 		requireSupportedHost(host("linux/amd64 1.57", "1.29.2")),
-	).toThrow(/Compose v2/u);
-	requireSupportedHost(host("linux/amd64 1.48", "v2.40.0"));
-	requireSupportedHost(host("linux/amd64 1.57", "5.8.1"));
-	expect(() =>
+	).rejects.toThrow(/Compose v2/u);
+	await requireSupportedHost(host("linux/amd64 1.48", "v2.40.0"));
+	await requireSupportedHost(host("linux/amd64 1.57", "5.8.1"));
+	await expect(
 		requireDigestPreservingStore(
 			host("", "", '[["Backing Filesystem","extfs"]]'),
 		),
-	).toThrow(/containerd image store/u);
-	requireDigestPreservingStore(
+	).rejects.toThrow(/containerd image store/u);
+	await requireDigestPreservingStore(
 		host("", "", '[["driver-type","io.containerd.snapshotter.v1"]]'),
 	);
 });

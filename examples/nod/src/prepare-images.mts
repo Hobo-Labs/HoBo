@@ -23,25 +23,32 @@ export async function prepareImages(
 ): Promise<ImageIds> {
 	const { images, revision } = release;
 
-	function dependency(image: string) {
+	async function dependency(image: string) {
 		try {
-			return inspectImage(run, image);
+			return await inspectImage(run, image);
 		} catch {
 			if (offline)
 				throw new Error(`Missing verified local dependency ${image}.`);
-			run("docker", "pull", "--quiet", "--platform", "linux/amd64", image);
-			return inspectImage(run, image);
+			await run(
+				"docker",
+				"pull",
+				"--quiet",
+				"--platform",
+				"linux/amd64",
+				image,
+			);
+			return await inspectImage(run, image);
 		}
 	}
-	const node = dependency(images.node);
-	const postgres = dependency(images.postgres);
-	const inference = dependency(images.inference);
+	const node = await dependency(images.node);
+	const postgres = await dependency(images.postgres);
+	const inference = await dependency(images.inference);
 
 	const source = join(scratch, sourceDirectory);
 	if (!offline) {
 		console.log("Preparing the pinned Nod source and images.");
-		run("git", "init", "--quiet");
-		run(
+		await run("git", "init", "--quiet");
+		await run(
 			"git",
 			"fetch",
 			"--quiet",
@@ -51,21 +58,21 @@ export async function prepareImages(
 			revision,
 		);
 		if (
-			run("git", "rev-parse", "FETCH_HEAD") !== revision ||
-			run("git", "rev-parse", "FETCH_HEAD^{tree}") !== release.tree
+			(await run("git", "rev-parse", "FETCH_HEAD")) !== revision ||
+			(await run("git", "rev-parse", "FETCH_HEAD^{tree}")) !== release.tree
 		)
 			throw new Error(
 				"Nod source identity does not match the approved release.",
 			);
 		await mkdir(source);
-		run(
+		await run(
 			"git",
 			"archive",
 			"--format=tar",
 			`--output=${sourceArchive}`,
 			revision,
 		);
-		run(
+		await run(
 			"tar",
 			"--extract",
 			"--file",
@@ -76,10 +83,10 @@ export async function prepareImages(
 		);
 	}
 
-	function application(service: keyof typeof dockerfiles) {
+	async function application(service: keyof typeof dockerfiles) {
 		const image = images[service];
 		if (!offline) {
-			const id = run(
+			const id = await run(
 				"docker",
 				"build",
 				"--quiet",
@@ -93,16 +100,16 @@ export async function prepareImages(
 				image,
 				source,
 			);
-			if (inspectImage(run, image, revision) !== id)
+			if ((await inspectImage(run, image, revision)) !== id)
 				throw new Error(`Unexpected build receipt for ${image}.`);
 			return id;
 		}
-		return inspectImage(run, image, revision);
+		return await inspectImage(run, image, revision);
 	}
 	return {
-		server: application("server"),
-		browser: application("browser"),
-		workspace: application("workspace"),
+		server: await application("server"),
+		browser: await application("browser"),
+		workspace: await application("workspace"),
 		node,
 		postgres,
 		inference,
