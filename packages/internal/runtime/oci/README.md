@@ -12,7 +12,13 @@ given, else under the HoBo home its environment resolves to (`resolveHoboHome` f
 
 Each resource gets a DNS-1123 Kubernetes name. Two resources that map to the
 same name are refused, and whatever was already scheduled is rolled back. The handler forwards
-the request body of every method except `GET` and `HEAD`.
+the request body of every method except `GET` and `HEAD`. Bodies cross the
+transport as base64, so uploads and responses keep their exact bytes. Statuses
+without a body, redirects and repeated headers pass through.
+
+**A private component’s own code does not run in the pod yet.** The host packs
+its `.wasm` and records the digest, but the pod runs a placeholder that answers
+every request with a greeting. Containers in `containerDependencies` run as given.
 It forwards the request headers unchanged: they come from the bare-metal mesh
 router, which has already stripped reserved headers the caller sent
 (`@hobo/core/reserved-headers`). When kubectl is
