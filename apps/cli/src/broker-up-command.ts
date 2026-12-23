@@ -54,6 +54,7 @@ import {
 	RemoteBrokerClientError,
 } from "./broker-remote-client.js";
 import {
+	LocalApprovalChanged,
 	resolveBindlePlacement,
 	resolveEmbeddedBindlePlacement,
 } from "./broker-runtime.js";
@@ -790,6 +791,9 @@ async function runLocalUp(input: {
 	if (!(await executionInputsCurrent()))
 		return refuseChangedInputs("approved-copy-before-placement");
 
+	if (input.site && input.approvedContainers)
+		return refuseUnapprovedTarget(projectDir, hoboHome);
+
 	const placementRequest = {
 		projectDir,
 		definition,
@@ -797,19 +801,29 @@ async function runLocalUp(input: {
 		workloadDigest: input.workloadDigest,
 		emitProgress,
 	};
-	const placement = input.site
-		? await resolveBindlePlacement({
-				...placementRequest,
-				yard: embeddedExecutionYard(
-					loadBareMetalYardConfig(hoboHome)?.name ??
-						DEFAULT_BARE_METAL_YARD_NAME,
-					"local",
-					projectDir,
-					hoboHome,
-				),
-				selectionMode: "exact",
-			})
-		: await resolveEmbeddedBindlePlacement(placementRequest);
+	let placement: Awaited<ReturnType<typeof resolveBindlePlacement>>;
+	try {
+		placement = input.site
+			? await resolveBindlePlacement({
+					...placementRequest,
+					yard: embeddedExecutionYard(
+						loadBareMetalYardConfig(hoboHome)?.name ??
+							DEFAULT_BARE_METAL_YARD_NAME,
+						"local",
+						projectDir,
+						hoboHome,
+					),
+					selectionMode: "exact",
+				})
+			: await resolveEmbeddedBindlePlacement({
+					...placementRequest,
+					approvedContainers: input.approvedContainers,
+				});
+	} catch (error) {
+		if (error instanceof LocalApprovalChanged)
+			return refuseUnapprovedTarget(projectDir, hoboHome);
+		throw error;
+	}
 	if (placement.outcome === "rejected") {
 		return {
 			ok: false,

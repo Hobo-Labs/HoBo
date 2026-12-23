@@ -16,10 +16,15 @@ import { parseCliRequest } from "@hobo/commands/argv";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, expect, it, vi } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
+import {
+	LocalApprovalChanged,
+	resolveEmbeddedBindlePlacement,
+} from "../src/broker-runtime.js";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { createDefaultYardRuntime } from "../src/compose.js";
 import { saveHoboProfile } from "../src/hobo-profile.js";
+import { installRuntime } from "../src/installed-runtimes.js";
 import * as containers from "../src/local-containers.js";
 import { operationalSession } from "../src/operational-session.js";
 import { createRelayOwnerSessions } from "../src/relay-owner-session.js";
@@ -373,6 +378,38 @@ it("refuses an approval or a Bindle replaced after the check", async () => {
 	}
 	expect(secrets).not.toHaveBeenCalled();
 	expect(startLocalDeployment).not.toHaveBeenCalled();
+});
+
+it("never asks a cluster runtime about approved containers", async () => {
+	const app = await fixture();
+	initBareMetalYard({ hoboHome: app.hoboHome, componentHost: "local" });
+	installRuntime("runtime-oci", app.hoboHome);
+	const runtimeHost = vi.fn(() => {
+		throw new Error("Reached a cluster runtime");
+	});
+	const approve = vi.spyOn(containers, "approvedLocalContainers");
+	const image = `sha256:${hash("web")}`;
+	const place = (digest?: string) =>
+		resolveEmbeddedBindlePlacement({
+			definition: bindle("app", (b) => ({
+				web: b.container({ image, endpoints: { http: { port: 8080 } } }),
+			})),
+			projectDir: app.projectDir,
+			hoboHome: app.hoboHome,
+			workloadDigest: `sha256:${hash("inputs")}`,
+			approvedContainers: digest,
+			runtimeHost,
+		});
+	approve.mockResolvedValue({ digest: app.digest });
+	expect(await place(app.digest)).toMatchObject({
+		outcome: "resolved",
+		localContainerDigest: app.digest,
+	});
+	approve.mockResolvedValue(undefined);
+	await expect(place(app.digest)).rejects.toThrow(LocalApprovalChanged);
+	expect(runtimeHost).not.toHaveBeenCalled();
+	await place();
+	expect(runtimeHost).toHaveBeenCalled();
 });
 
 it("gives an approved local run no Yard to deploy to or tear down from", async () => {

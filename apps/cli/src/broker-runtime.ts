@@ -301,8 +301,11 @@ export function saveEmbeddedBrokerState(
 	return path;
 }
 
+export class LocalApprovalChanged extends Error {}
+
 export async function ensureEmbeddedBroker(
 	options: {
+		readonly localContainersOnly?: boolean;
 		readonly hoboHome?: string;
 		readonly preferWasmSandbox?: boolean;
 		readonly emitProgress?: (message: string) => void;
@@ -323,7 +326,8 @@ export async function ensureEmbeddedBroker(
 	const emit = options.emitProgress ?? (() => {});
 	const installed = installedHostKinds(hoboHome);
 	const wasmInstalled = installed.includes("wasm");
-	const ociInstalled = installed.includes("oci");
+	const ociInstalled =
+		!options.localContainersOnly && installed.includes("oci");
 
 	let wasmAvailable = false;
 	if (wasmInstalled) {
@@ -477,7 +481,9 @@ async function localContainerApproval(
 }
 
 export async function resolveEmbeddedBindlePlacement(
-	input: Omit<Parameters<typeof resolveBindlePlacement>[0], "yard">,
+	input: Omit<Parameters<typeof resolveBindlePlacement>[0], "yard"> & {
+		readonly approvedContainers?: string | undefined;
+	},
 ): Promise<PlacementResult> {
 	const options = { ...input };
 	const hoboHome = options.hoboHome ?? defaultHoboHome();
@@ -486,6 +492,11 @@ export async function resolveEmbeddedBindlePlacement(
 		...(options.definition.requirements?.runtimes ?? []),
 	];
 	const approval = await localContainerApproval(options, hoboHome, runtimes);
+	if (
+		options.approvedContainers &&
+		approval?.digest !== options.approvedContainers
+	)
+		throw new LocalApprovalChanged("The approved local containers changed");
 	const host = approval
 		? "local"
 		: runtimes.includes("oci")
@@ -657,6 +668,7 @@ async function resolvePlacement(
 
 	const { state, broker, catalog, pins } = await ensureEmbeddedBroker({
 		hoboHome,
+		localContainersOnly: approval !== undefined,
 		emitProgress: emit,
 		runtimeHost: options.runtimeHost ?? getRuntimeHost,
 	});
