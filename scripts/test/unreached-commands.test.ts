@@ -18,31 +18,35 @@ describe("root checks that no lane runs", () => {
 			...rootScripts,
 			"test:planted": "node scripts/planted.mts",
 		};
-		assert.deepEqual(unreachedCommandFindings(scripts, callers), [
+		assert.deepEqual(unreachedCommandFindings(scripts, callers).refused, [
 			"test:planted: no workflow or CI lane runs this command",
 		]);
 		const only = { "test:planted": "node scripts/planted.mts" };
 		assert.deepEqual(
 			unreachedCommandFindings(only, [], { "test:planted": "needs a phone" }),
-			[],
+			{ refused: [], leftover: [] },
 		);
 		assert.equal(
-			unreachedCommandFindings(only, [], { "test:planted": " " }).length,
+			unreachedCommandFindings(only, [], { "test:planted": " " }).refused
+				.length,
 			1,
 		);
 	});
 
-	it("refuses a reason for a command that CI runs or that is gone", () => {
+	it("reports a reason for a command that CI runs or that is gone", () => {
 		assert.deepEqual(
 			unreachedCommandFindings(
 				{ "test:run": "node run.mts" },
 				["pnpm run test:run"],
 				{ "test:run": "slow", "test:gone": "slow" },
 			),
-			[
-				"test:run: declared local-only, but CI already runs it",
-				"test:gone: declared local-only, but package.json has no such command",
-			],
+			{
+				refused: [],
+				leftover: [
+					"test:run: declared local-only, but CI already runs it",
+					"test:gone: declared local-only, but package.json has no such command",
+				],
+			},
 		);
 	});
 

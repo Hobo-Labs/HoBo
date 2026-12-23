@@ -7,7 +7,7 @@ import {
 	type ParsedCapabilityProfile,
 	type ProfileId,
 	parseCapabilityProfile,
-	parseProfileId,
+	tryParseProfileId,
 } from "@hobo/manifest-capability";
 
 export type CapabilityProfileRegistry = {
@@ -168,13 +168,7 @@ export function createCapabilityProfileRegistry(
 	const registry: CapabilityProfileRegistry = {
 		digest: digestOf(profiles),
 		get(id) {
-			const ref = (() => {
-				try {
-					return parseProfileId(id).id;
-				} catch {
-					return undefined;
-				}
-			})();
+			const ref = tryParseProfileId(id)?.id;
 			return ref === undefined ? undefined : parsed.get(ref);
 		},
 		require(id) {
