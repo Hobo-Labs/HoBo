@@ -14,9 +14,38 @@ package policy
 	jurisdictions:  [...string & !=""]
 }
 
+#EventStreamEvidenceRef:
+	"event-stream:connection.Revoked" |
+	"event-stream:gatekeeper.Decided" |
+	"event-stream:journal-append-only" |
+	"event-stream:migration.SnapshotTaken" |
+	"event-stream:policy.Decided" |
+	"event-stream:subject.ErasureRequested"
+
+#GateEvidenceRef:
+	"gate:can-deploy" |
+	"gate:capability-grants" |
+	"gate:residency-policy"
+
+#ArtifactEvidenceRef:
+	"artifact:conformance-report" |
+	"artifact:cyclonedx-sbom" |
+	"artifact:ocsf-export"
+
+#RetentionEvidenceRef: "retention:credential-audit-never-compact"
+
 #ControlEvidenceRefRecord: {
-	kind: "event-stream" | "gate" | "artifact" | "retention"
-	ref:  string & !=""
+	kind: "event-stream"
+	ref:  #EventStreamEvidenceRef
+} | {
+	kind: "gate"
+	ref:  #GateEvidenceRef
+} | {
+	kind: "artifact"
+	ref:  #ArtifactEvidenceRef
+} | {
+	kind: "retention"
+	ref:  #RetentionEvidenceRef
 }
 
 #ControlMappingRecord: {
