@@ -9,6 +9,7 @@ import {
 	type DurableCommitRequest,
 	type DurableCommitResult,
 	type DurableEventStore,
+	EVENTSTORE_LIMITS,
 	type EventEnvelope,
 	type EventInput,
 	type EventPosition,
@@ -147,7 +148,7 @@ export class MemoryEventStore implements DurableEventStore {
 				item.event.streamId !== options.filter.streamId
 			)
 				continue;
-			if (options.limit !== undefined && count >= options.limit) return;
+			if (count >= (options.limit ?? EVENTSTORE_LIMITS.maxReadPage)) return;
 			count += 1;
 			yield item;
 		}

@@ -57,6 +57,7 @@ import {
 	compareDigests,
 	type DatasetDigest,
 	DEFAULT_DIGEST_BUCKETS,
+	MAX_DIGEST_BUCKETS,
 } from "../digest.js";
 import type { Position, RecordMutation } from "../envelope.js";
 import {
@@ -304,10 +305,16 @@ async function drain(
 	return { position, applied, caughtUp: false };
 }
 
+interface DigestPair {
+	readonly source: DatasetDigest;
+	readonly target: DatasetDigest;
+}
+
 async function digests(
 	context: CopyContext,
-): Promise<{ source: DatasetDigest; target: DatasetDigest }> {
-	const { options, buckets, targetScope } = context;
+	buckets = context.buckets,
+): Promise<DigestPair> {
+	const { options, targetScope } = context;
 	const source = await requirePort(options.source, "verify").digest({
 		scope: options.scope,
 		buckets,
@@ -317,6 +324,69 @@ async function digests(
 		buckets,
 	});
 	return { source, target };
+}
+
+interface UnfencedMatch {
+	readonly target: DatasetDigest;
+	readonly unsettled: number;
+}
+
+async function verifyUnfenced(
+	context: CopyContext,
+	channel: ForwardChannel,
+): Promise<UnfencedMatch | undefined> {
+	const attempts = (context.options.verifyRechecks ?? 3) + 1;
+	const diverged = new Set<number>();
+	let unsettled: ReadonlySet<number> | undefined;
+	let earlier: DigestPair | undefined;
+	let match: UnfencedMatch | undefined;
+	for (let attempt = 0; attempt < attempts; attempt += 1) {
+		const { caughtUp } = await channel.drain();
+		const pair = await digests(context, MAX_DIGEST_BUCKETS);
+		const { equal, mismatchedBuckets } = compareDigests(
+			pair.source,
+			pair.target,
+		);
+		if (equal) return { target: pair.target, unsettled: 0 };
+		if (caughtUp) {
+			const apart = new Set(mismatchedBuckets);
+			unsettled = new Set(
+				[...(unsettled ?? apart)].filter((bucket) => apart.has(bucket)),
+			);
+			for (const bucket of diverged) {
+				if (!apart.has(bucket)) diverged.delete(bucket);
+			}
+			if (earlier !== undefined) {
+				const moved = new Set([
+					...compareDigests(earlier.source, pair.source).mismatchedBuckets,
+					...compareDigests(earlier.target, pair.target).mismatchedBuckets,
+				]);
+				for (const bucket of apart) {
+					if (!moved.has(bucket)) diverged.add(bucket);
+				}
+				match = { target: pair.target, unsettled: unsettled.size };
+				if (unsettled.size === 0) return match;
+			}
+		}
+		earlier = pair;
+	}
+	return diverged.size === 0 ? match : undefined;
+}
+
+async function reproveAfterCompensation(
+	context: CopyContext,
+	channel: ForwardChannel,
+): Promise<void> {
+	const { options, run } = context;
+	if (!run.compensated()) return;
+	const fence = requirePort(options.source, "fence");
+	if ((await fence.heldToken(options.scope)) !== undefined) return;
+	const matched = await verifyUnfenced(context, channel);
+	if (matched?.unsettled === 0) return;
+	throw new MigrationHold(
+		"shift-reads",
+		"verification failed under an earlier fence, and not every record has matched since; the source was not fenced again",
+	);
 }
 
 function forwardApply(context: CopyContext): ApplyLeg {
@@ -1199,25 +1269,29 @@ export async function runSnapshotAndTail(
 				};
 			});
 			await run.phase("verify", async () => {
-				const attempts = (options.verifyRechecks ?? 3) + 1;
-				for (let attempt = 0; attempt < attempts; attempt += 1) {
-					await channel.drain();
-					const pair = await digests(context);
-					if (compareDigests(pair.source, pair.target).equal) {
-						await run.emit(MIGRATION_EVENTS.Verified, {
-							migrationId: options.runtime.migrationId,
-							point: "pre-flip",
-							count: pair.target.count,
-							digest: pair.target.digest,
-							verifiedAt: options.runtime.clock(),
-						});
-						return { count: pair.target.count, digest: pair.target.digest };
-					}
+				const matched = await verifyUnfenced(context, channel);
+				if (matched === undefined) {
+					throw new MigrationHold(
+						"converge",
+						"source and target digests did not agree after re-checks",
+					);
 				}
-				throw new MigrationHold(
-					"converge",
-					"source and target digests did not agree after re-checks",
-				);
+				const evidence = {
+					count: matched.target.count,
+					digest: matched.target.digest,
+				};
+				await run.emit(MIGRATION_EVENTS.Verified, {
+					migrationId: options.runtime.migrationId,
+					point: "pre-flip",
+					...evidence,
+					verifiedAt: options.runtime.clock(),
+				});
+				return {
+					...evidence,
+					...(matched.unsettled === 0
+						? undefined
+						: { unsettledBuckets: matched.unsettled }),
+				};
 			});
 			await run.phase("shift-reads", async () => {
 				const steps = options.rampSteps ?? [10, 50, 100];
@@ -1227,6 +1301,7 @@ export async function runSnapshotAndTail(
 			await run.phase("fence-and-flip", async () => {
 				const decided = run.cutOverDecision();
 				if (decided !== undefined) return resumeFlip(context, decided);
+				await reproveAfterCompensation(context, channel);
 				const fenceToken = await fenceSource(context, "shift-reads");
 				await channel.claim();
 				const drained = await channel.drain();
