@@ -243,6 +243,69 @@ async function checkDesktop(flags: {
 	}
 }
 it.skipIf(!supportsOwnerGuard())(
+	"names why a store was not connected, and never delivers without one",
+	async () => {
+		const cwd = await mkdtemp(join(tmpdir(), "owner-device-"));
+		vi.stubEnv("XDG_STATE_HOME", cwd);
+		vi.stubEnv("XDG_CONFIG_HOME", cwd);
+		const mcp = composeHoboMcp({
+			output: new PassThrough(),
+			projectDir: cwd,
+			remote: true,
+			ephemeralOwner: true,
+		});
+		const delivered = vi.spyOn(mcp.server, "callTool");
+		const choice = mcp.session.storeChoice;
+		if (!choice) throw new Error("the session offers no store choice");
+		const choose = vi.spyOn(choice, "callTool");
+		const run = async (policy?: "reuse-only" | "ephemeral") => {
+			const reported: string[] = [];
+			await expect(
+				runPairedOperations(
+					mcp,
+					{ cwd, family: "ci" },
+					async (_method, params) =>
+						JSON.stringify(params).includes("approved")
+							? { action: "accept", content: { approved: true } }
+							: { action: "decline", content: {} },
+					new AbortController().signal,
+					"a".repeat(40),
+					(status, code) => reported.push(`${status}:${code ?? ""}`),
+					async () => {},
+					policy,
+					ownerChecks,
+				),
+			).rejects.toThrow();
+			return reported;
+		};
+		try {
+			expect(await run("reuse-only")).toEqual([
+				"refused:HOBO_OWNER_REUSE_UNAVAILABLE",
+			]);
+			expect(choose).not.toHaveBeenCalled();
+			for (const [answer, code] of [
+				[
+					{ status: "refused", code: "HOBO_CI_BITWARDEN_API_KEY_REJECTED" },
+					"HOBO_CI_BITWARDEN_API_KEY_REJECTED",
+				],
+				[{ status: "refused", code: "private detail" }, "HOBO_OWNER_SIGN_IN"],
+				[{ status: "invalid" }, "HOBO_STORE_INVALID"],
+				[{ status: "write-guard-unavailable" }, "HOBO_STORE_GUARD"],
+				[{ status: "established" }, "HOBO_OWNER_SIGN_IN"],
+			] as const) {
+				choose.mockResolvedValue({ content: [], structuredContent: answer });
+				expect((await run("ephemeral")).at(-1)).toBe(`refused:${code}`);
+			}
+			expect(delivered).not.toHaveBeenCalled();
+		} finally {
+			await mcp.close();
+			vi.unstubAllEnvs();
+			await rm(cwd, { recursive: true, force: true });
+		}
+	},
+);
+
+it.skipIf(!supportsOwnerGuard())(
 	"resumes only the selected family and closes on refusal before invoking a second operation",
 	async () => {
 		const cwd = await mkdtemp(join(tmpdir(), "owner-device-"));
@@ -359,6 +422,34 @@ it.skipIf(!supportsOwnerGuard())(
 			expect(mcp.sessions.status(cwd, "cd").established).toBe(false);
 			expect(form).toBe(7);
 			expect(hasDeviceStore(cwd)).toBe(false);
+			for (const answer of ["decline", "accept"] as const) {
+				calls.mockClear();
+				let checks = 0;
+				const reported: string[] = [];
+				await expect(
+					runPairedOperations(
+						mcp,
+						scope,
+						async (_method, params) =>
+							JSON.stringify(params).includes("No deployment has started")
+								? { action: answer, content: {} }
+								: params.paused
+									? { action: "decline", content: {} }
+									: { action: "accept", content: { approved: true } },
+						signal,
+						revision,
+						(status, code) => reported.push(`${status}:${code ?? ""}`),
+						async () => {
+							checks += 1;
+							if (checks === 1) throw new Error("the checkout moved");
+						},
+						undefined,
+						ownerChecks,
+					),
+				).rejects.toThrow();
+				expect(reported).toContain("paused:HOBO_OWNER_PREFLIGHT_FAILED");
+				expect(calls).toHaveBeenCalledTimes(answer === "accept" ? 1 : 0);
+			}
 			const approve = vi.fn(async () => ({
 				action: "accept",
 				content: { approved: true, store: "bitwarden", BWS_SERVER: "us" },

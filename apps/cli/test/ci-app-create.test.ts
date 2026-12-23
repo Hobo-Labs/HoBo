@@ -317,6 +317,27 @@ describe("hobo ci app create", () => {
 		expect(service.memory.names()).toEqual([]);
 	});
 
+	it("stores nothing when GitHub refuses the conversion or answers unreadably", async () => {
+		for (const answer of [
+			() => new Response(null, { status: 404 }),
+			() => Response.json({ id: "not a number" }, { status: 201 }),
+			() => {
+				throw new Error("offline");
+			},
+		]) {
+			const service = store();
+			const { result } = await run(
+				{ configService: service },
+				{ ...github(), fetch: async () => answer() },
+			);
+			expect(result).toMatchObject({
+				ok: false,
+				code: "HOBO_CI_APP_CONVERSION_UNCERTAIN",
+			});
+			expect(service.memory.names()).toEqual([]);
+		}
+	});
+
 	it("ignores a callback with the wrong state and times out", async () => {
 		const service = store();
 		const { result } = await run(
@@ -544,14 +565,40 @@ describe("secretless first: the App's credentials go from GitHub to the store wi
 		});
 	});
 
-	it("app deposit refuses without the code in the environment", async () => {
-		const result = await runCiAppDeposit({
-			cwd: process.cwd(),
+	it("app deposit refuses what it was not given, or a store that holds no usable binding", async () => {
+		const dir = mkdtempSync(path.join(tmpdir(), "hobo-deposit-"));
+		const given = {
+			cwd: dir,
+			bindingStore: ownerStoreStandIn(dir),
 			relay: RELAY,
 			ownerId: String(OWNER),
-			env: {},
+			env: { HOBO_APP_MANIFEST_CODE: "one-time-code" },
 			emitProgress: () => {},
-		});
-		expect(result.message).toContain("HOBO_APP_MANIFEST_CODE");
+			fetch: async () => {
+				throw new Error("nothing may be asked");
+			},
+		};
+		try {
+			for (const [expected, changed] of [
+				["HOBO_APP_MANIFEST_CODE", { env: {} }],
+				["--relay", { relay: undefined }],
+				["--relay", { relay: "not an origin" }],
+				["--relay", { relay: `${RELAY}/path?query=1` }],
+				["--owner-id", { ownerId: undefined }],
+				["--owner-id", { ownerId: "0" }],
+				["connect the store first", {}],
+			] as const) {
+				const result = await runCiAppDeposit({ ...given, ...changed });
+				expect(result.ok, expected).toBe(false);
+				expect(result.message).toContain(expected);
+			}
+			keepInOwnerStore(dir, JSON.stringify({ kind: "unheard-of" }));
+			expect(await runCiAppDeposit(given)).toMatchObject({
+				ok: false,
+				code: "HOBO_CI_CONFIG_SERVICE_UNCONFIGURED",
+			});
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
