@@ -27,12 +27,14 @@ const id = `hobo-supervisor-${randomUUID()}`;
 const name = process.platform === "linux" ? `${id}.service` : id;
 const answer = z.object({ version: z.number(), pid: z.number() });
 const pointer = z.object({ active: z.object({ build: z.string() }) });
+const interrupted = z.object({ recovery: z.object({ build: z.string() }) });
 const cleanups: (() => Promise<void>)[] = [];
 
 let runtime: CdRuntime;
 let home = "";
 let root = "";
 let crash = "";
+let invalid = "";
 let grants = "";
 let port = 0;
 let time = Date.now() - 10 * CD_DEFAULTS.verificationWindowMs;
@@ -175,6 +177,7 @@ describe(`native supervisor on ${process.platform} ${release()} at ${new Date().
 		);
 		root = join(home, "installed");
 		crash = join(home, "crash");
+		invalid = join(home, "invalid.json");
 		await mkdir(root, { mode: 0o700 });
 		grants = join(home, "grants.json");
 		port = await freePort();
@@ -210,7 +213,9 @@ describe(`native supervisor on ${process.platform} ${release()} at ${new Date().
 		for (const [index, startup] of [
 			"export const status = 200;",
 			"export const status = 200;",
-			`import { existsSync } from "node:fs";
+			`import { existsSync, renameSync } from "node:fs";
+if (existsSync(${JSON.stringify(invalid)}))
+	renameSync(${JSON.stringify(invalid)}, ${JSON.stringify(grants)});
 if (existsSync(${JSON.stringify(crash)})) process.exit(1);
 export const status = 503;`,
 		].entries())
@@ -293,6 +298,24 @@ export const status = 503;`,
 		const restored = await served();
 		expect(restored.version).toBe(1);
 		expect(restored.pid).not.toBe(pid);
+	}, 60_000);
+
+	it("returns to the previous version after the grants file turns invalid during a failed switch", async () => {
+		expect((await served()).version).toBe(1);
+		await writeFile(invalid, JSON.stringify([{ tenant: "local" }]), {
+			mode: 0o600,
+		});
+		for (let pass = 0; pass < 2; pass++) {
+			expect(await reconcile()).toBe(ReconcileStatus.BLOCKED);
+			const { recovery } = interrupted.parse(
+				parseJsonValue(await readFile(join(root, "active.json"), "utf8")),
+			);
+			expect(recovery.build).toBe(version(1));
+		}
+		await allow(...builds);
+		expect(await reconcile()).toBe(ReconcileStatus.CONVERGING);
+		expect(await activeBuild()).toBe(version(1));
+		expect((await served()).version).toBe(1);
 	}, 60_000);
 
 	it("stops the service when the next version crashes and the previous approval was revoked", async () => {

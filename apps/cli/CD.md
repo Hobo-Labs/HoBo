@@ -992,8 +992,10 @@ Only the Linux path has been run against a real supervisor. Treat macOS and
 Windows services as untested until a native run is recorded.
 A readiness failure restores the previous pointer and requests its restart.
 If the previous build is no longer in `allowed`, the host clears the pointer
-and stops the service instead. If the grants file cannot be read or parsed,
-the next managed pass retries the recovery.
+and stops the service instead. If the grants file is missing, unreadable or
+invalid, or has two grants for the Camp, the host keeps the previous build on
+record and retries once the file is fixed. To revoke the last build, leave
+`allowed` or the file's array empty.
 Do not set `KeepAlive` in a launchd job, since launchd would start it again.
 Leave a launchd job's `ThrottleInterval` at 10 seconds or less. A stop waits
 about 12 seconds without a process, so that a delayed start is stopped too.
