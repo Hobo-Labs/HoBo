@@ -71,7 +71,7 @@ export type ReleaseReadDetails = Readonly<{
 		}>;
 	}>;
 	pendingApprovals?: number;
-	closedWindowSteps?: readonly string[];
+	closedWindow?: Readonly<{ planId: Digest; stepIds: readonly string[] }>;
 	reasons?: readonly string[];
 	nextActions?: readonly (typeof ACTIONS)[number][];
 }>;
@@ -425,10 +425,23 @@ export async function releaseView(
 			.flatMap((candidate) =>
 				index
 					.destinations(candidate)
-					.filter((item) => current.get(item.targetId) === candidate.planId),
+					.filter((item) => current.get(item.targetId) === candidate.planId)
+					.map((item) => held(candidate.planId, item)),
 			)
 			.slice(-RELEASE_MAX_LIMIT);
 	}
+	const held = (
+		planId: Digest,
+		item: ReturnType<typeof index.destinations>[number],
+	) =>
+		!withdrawn &&
+		index.plans.get(planId)?.review !== "rejected" &&
+		item.rolloutStatus !== "READY" &&
+		!item.breach &&
+		details?.closedWindow?.planId === planId &&
+		details.closedWindow.stepIds.includes(item.stepId)
+			? { ...item, hold: "OUTSIDE_WINDOW" as const }
+			: item;
 	const desired = plan
 		? index
 				.destinations(plan, operation)
@@ -438,6 +451,7 @@ export async function releaseView(
 						(a.targetId === operation.targetId &&
 							a.stepId === operation.stepId),
 				)
+				.map((item) => held(plan.planId, item))
 		: currentDestinations();
 	const facts = observedDetails(
 		operation?.submitted && !operation.evidenceDigest ? undefined : details,
@@ -496,12 +510,6 @@ export async function releaseView(
 				item.rolloutStatus === "READY" || item.rolloutStatus === "PENDING",
 		);
 	const breached = desired.filter((item) => item.breach);
-	const outsideWindow = desired.some(
-		(item) =>
-			item.rolloutStatus !== "READY" &&
-			!item.breach &&
-			details?.closedWindowSteps?.includes(item.stepId),
-	);
 	if (
 		breached.some((item) => !item.breach?.previous) &&
 		!facts.reasons.includes("RECOVERY_UNAVAILABLE")
@@ -510,7 +518,7 @@ export async function releaseView(
 	const decisions = [
 		withdrawn && "REVOKED",
 		!withdrawn && review === "rejected" && "DENIED",
-		!withdrawn && review !== "rejected" && outsideWindow && "OUTSIDE_WINDOW",
+		desired.some((item) => "hold" in item) && "OUTSIDE_WINDOW",
 		(breached.length > 0 || facts.health === "unhealthy") && "HEALTH_BREACH",
 		!withdrawn && (facts.pendingApprovals ?? 0) > 0 && "APPROVAL_REQUIRED",
 	].filter((reason) => reason !== false);

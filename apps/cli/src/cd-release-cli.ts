@@ -4,6 +4,7 @@ import {
 	isReleaseHistory,
 	isReleaseTrail,
 	isVerifiedRevision,
+	isWindowHold,
 	parseReleaseActionResponse,
 	RELEASE_ACTION_REASONS,
 	RELEASE_ROLLOUT_STATUSES,
@@ -13,6 +14,7 @@ import {
 	type ReleaseTrail,
 	SERVICE_FAILURES,
 	type VerifiedRevision,
+	type WindowHold,
 } from "@hobo/cd-core/service";
 import { type JsonValue, parseBudgetPolicyDocumentJson } from "@hobo/core";
 import {
@@ -81,10 +83,17 @@ const assignment = z
 		recovery: label.optional(),
 		assurance: label.optional(),
 		evidenceRefs: z.array(id),
+		hold: z.custom<WindowHold>(isWindowHold).optional(),
 		stable: z.custom<VerifiedRevision>(isVerifiedRevision).optional(),
 		breach: z.custom<ReleaseBreach>(isReleaseBreach).optional(),
 	})
 	.refine((step) => !step.breach || step.rolloutStatus === "HEALTH_BREACH")
+	.refine(
+		(step) =>
+			!step.hold ||
+			(step.rolloutStatus !== "READY" &&
+				step.rolloutStatus !== "HEALTH_BREACH"),
+	)
 	.refine(
 		(step) =>
 			!!step.operationId ||
@@ -271,11 +280,12 @@ type OperationWatch = {
 	previous?: z.infer<typeof detail>;
 	pending: boolean;
 };
-function lineageLines({ stable, breach }: z.infer<typeof assignment>) {
+function lineageLines({ hold, stable, breach }: z.infer<typeof assignment>) {
 	const lines = [
 		stable
 			? `Stable ${stable.version} ${stable.revision} release ${stable.releaseId}`
 			: "Stable none verified",
+		...(hold ? [`Held ${hold}`] : []),
 	];
 	if (!breach) return lines;
 	const { previous } = breach;

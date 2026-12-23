@@ -376,13 +376,41 @@ export async function recoverRelease(
 			await d.observations(step, ctx),
 			ctx,
 		);
-		return result(
-			health.action === "advance"
-				? "recovered"
-				: health.action === "halt"
-					? "failed"
-					: "verifying",
-		);
+		if (health.action !== "advance")
+			return result(health.action === "halt" ? "failed" : "verifying");
+		const verified = async () => {
+			for await (const event of d.store.read(stream))
+				if (event.type === "release.RecoveryVerified") return true;
+			return false;
+		};
+		if (await verified()) return result("recovered");
+		try {
+			await d.store.append(
+				stream,
+				[
+					{
+						type: "release.RecoveryVerified",
+						data: {
+							operationId,
+							stepId: step.stepId,
+							planDigest: recovery.planDigest,
+							sourcePlan: original.planDigest,
+							sourceStep: failedStepId,
+							at: ctx.now(),
+						},
+					},
+				],
+				{
+					expectedSeq: 1,
+					tenant: ctx.tenant,
+					actor: ctx.principal,
+					fenceToken: lease.fence,
+				},
+			);
+		} catch {
+			if (!(await verified())) return result("verifying");
+		}
+		return result("recovered");
 	} catch {
 		return unavailable();
 	}

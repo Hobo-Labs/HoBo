@@ -250,6 +250,29 @@ export function releaseProjection(
 		destination: string,
 		{ releaseId, revision }: Pick<VerifiedRevision, "releaseId" | "revision">,
 	) => JSON.stringify([destination, releaseId, revision]);
+	const revisionOf = (
+		plan: PlanEntry,
+		release: ReleaseEntry,
+		target: PlanEntry["desired"][number],
+	): VerifiedRevision => ({
+		releaseId: plan.releaseId,
+		planId: plan.planId,
+		version: release.version,
+		revision: target.revision,
+	});
+	function recovered(
+		breach: BreachLink,
+		destination: string,
+		candidate: VerifiedRevision,
+	) {
+		const candidateKey = revisionKey(destination, candidate);
+		if (
+			breach.healthy.some(
+				(revision) => revisionKey(destination, revision) === candidateKey,
+			)
+		)
+			breach.restored = candidate;
+	}
 	function settle(
 		plan: PlanEntry,
 		release: ReleaseEntry,
@@ -257,12 +280,7 @@ export function releaseProjection(
 		step: StepView,
 	) {
 		const key = destinationKey(release.app, target);
-		const candidate: VerifiedRevision = {
-			releaseId: plan.releaseId,
-			planId: plan.planId,
-			version: release.version,
-			revision: target.revision,
-		};
+		const candidate = revisionOf(plan, release, target);
 		const candidateKey = revisionKey(key, candidate);
 		const history = verified.get(key) ?? [];
 		if (step.status === "HEALTH_BREACH") {
@@ -290,12 +308,7 @@ export function releaseProjection(
 			serving.every((item) => item.operation && RESTORING.has(item.operation))
 		)
 			for (const breach of breaches.get(key) ?? [])
-				if (
-					breach.healthy.some(
-						(revision) => revisionKey(key, revision) === candidateKey,
-					)
-				)
-					breach.restored = candidate;
+				recovered(breach, key, candidate);
 		breaches.delete(key);
 		regressed.delete(candidateKey);
 		verified.set(key, [...history, candidate]);
@@ -782,6 +795,51 @@ export function releaseProjection(
 			plan.rolloutVersion = seq;
 			const entry = { ...common, releaseId: plan.releaseId, planId };
 			const item = linked ? { ...entry, operationId: linked } : entry;
+			release.timeline.push(item);
+			return item;
+		}
+		if (type === "release.RecoveryVerified") {
+			const operationId = digest(data.operationId);
+			const operation = operationId && operations.get(operationId);
+			const target = plan?.desired.find((item) => item.stepId === data.stepId);
+			const step = target && plan?.steps.get(target.stepId);
+			const release = plan && releases.get(plan.releaseId);
+			const sourceId = digest(data.sourcePlan);
+			const source = sourceId ? plans.get(sourceId) : undefined;
+			const failed = source?.desired.find(
+				(item) => item.stepId === data.sourceStep,
+			);
+			const breach = failed && source?.steps.get(failed.stepId)?.breach;
+			if (
+				!operation ||
+				!target?.operation ||
+				!RESTORING.has(target.operation) ||
+				!step ||
+				!release ||
+				release.withdrawn ||
+				!source ||
+				!breach ||
+				seq !== 2 ||
+				streamId !== `cd-recovery-${operationId}` ||
+				operation.planId !== planId ||
+				operation.stepId !== target.stepId ||
+				operation.state !== "accepted" ||
+				step.status ||
+				releases.get(source.releaseId)?.app !== release.app
+			)
+				return;
+			const key = destinationKey(release.app, target);
+			if (key !== destinationKey(release.app, failed)) return;
+			step.configDigest = operation.requestDigest;
+			step.status = "READY";
+			recovered(breach, key, revisionOf(plan, release, target));
+			settle(plan, release, target, step);
+			const item = {
+				...common,
+				releaseId: plan.releaseId,
+				planId,
+				operationId: operation.operationId,
+			};
 			release.timeline.push(item);
 			return item;
 		}

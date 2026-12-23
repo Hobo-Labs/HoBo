@@ -770,12 +770,12 @@ describe("reviewed delivery through SDK composition", () => {
 			nextActions: [],
 		});
 		expect(await read()).toMatchObject({
-			closedWindowSteps: [],
+			closedWindow: { stepIds: [] },
 			nextActions: ["execute"],
 		});
 		state.row = { ...state.row, windowOpen: false };
 		expect(await read()).toMatchObject({
-			closedWindowSteps: ["deploy"],
+			closedWindow: { stepIds: ["deploy"] },
 			nextActions: [],
 		});
 	});

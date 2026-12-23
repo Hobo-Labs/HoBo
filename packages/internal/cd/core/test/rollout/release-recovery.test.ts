@@ -177,7 +177,7 @@ async function incident(halt = false, moved = false) {
 }
 describe("recovery from an observed release breach", () => {
 	it("restores the pinned healthy predecessor exactly once after a 25% breach and lost response", async () => {
-		const { run, state } = await incident();
+		const { run, state, deps, input } = await incident();
 		state.lost = true;
 		expect(await run()).toMatchObject({ value: { state: "uncertain" } });
 		expect(await run()).toMatchObject({
@@ -187,8 +187,27 @@ describe("recovery from an observed release breach", () => {
 				databaseRestored: false,
 			},
 		});
-		expect(await run()).toMatchObject({ value: { state: "recovered" } });
+		const again = await run();
+		expect(again).toMatchObject({ value: { state: "recovered" } });
 		expect(state.calls).toBe(1);
+		const facts = [];
+		if (again.ok)
+			for await (const event of deps.store.read(
+				`cd-recovery-${again.value.operationId}`,
+			))
+				facts.push(event);
+		expect(facts).toMatchObject([
+			{ type: "release.RecoveryRequested" },
+			{
+				type: "release.RecoveryVerified",
+				data: {
+					stepId: "recovery",
+					planDigest: input.recovery.planDigest,
+					sourcePlan: input.original.planDigest,
+					sourceStep: "second",
+				},
+			},
+		]);
 	});
 	it("halts without claiming installed clients reverted", async () => {
 		const { run, state } = await incident(true);

@@ -25,6 +25,7 @@ const decisions = new Map([
 	["release.OperationUncertain", "uncertain"],
 	["release.OperationCancelled", "cancelled"],
 	["release.RecoveryRequested", "recovery"],
+	["release.RecoveryVerified", "recovered"],
 	["release.PlanAccepted", "plan"],
 	["release.DriftDetected", "drift"],
 	["release.DuplicateSuppressed", "duplicate"],
@@ -53,7 +54,7 @@ export function createReleaseSignals(
 	options: ReleaseSignalOptions = {},
 ) {
 	let cursor: EventPosition | undefined;
-	const checkpoint = "cd-signal-cursor-" + opaque(d.tenant, 64);
+	const checkpoint = `cd-signal-cursor-${opaque(d.tenant, 64)}`;
 	let sequence = 0;
 	let refreshing = Promise.resolve();
 	const pending = new Map<string, number>();

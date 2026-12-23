@@ -793,9 +793,12 @@ export function createReviewedDelivery<
 					r.nodes.find((n) => n.operationId === subject.operationId) ?? r
 				).step.assurance,
 				pendingApprovals: history.version === 1 ? 1 : 0,
-				closedWindowSteps: r.nodes
-					.filter(({ input }) => !input.windowOpen)
-					.map(({ step }) => step.stepId),
+				closedWindow: {
+					planId: r.plan.planDigest,
+					stepIds: r.nodes
+						.filter(({ input }) => !input.windowOpen)
+						.map(({ step }) => step.stepId),
+				},
 			};
 		},
 	};

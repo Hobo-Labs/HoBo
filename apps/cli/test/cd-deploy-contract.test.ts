@@ -383,7 +383,7 @@ describe("release operator commands", () => {
 			version: "1.0.0",
 			revision: target,
 		};
-		const read = <T>(step: T, reasons: string[] = []) =>
+		const read = <T>(step: T, reasons: string[] = [], others: T[] = []) =>
 			runCdReleaseCommand(["plans", "show", plan], {
 				...op.client,
 				env: {},
@@ -398,7 +398,7 @@ describe("release operator commands", () => {
 							releaseId: release,
 							planId: plan,
 							generation: 1,
-							desired: [step],
+							desired: [step, ...others],
 							reasons,
 						},
 					}),
@@ -417,6 +417,24 @@ describe("release operator commands", () => {
 			expect(held.exitCode).toBe(1);
 			expect(held.stderr).toContain(`Stable none verified\n${reason}`);
 		}
+		const waiting = {
+			...promoted,
+			targetId: release,
+			stable: undefined,
+			rolloutStatus: "POLICY",
+		};
+		const mixed = await read(
+			waiting,
+			["OUTSIDE_WINDOW"],
+			[{ ...waiting, targetId: target, hold: "OUTSIDE_WINDOW" }],
+		);
+		expect(mixed.stderr.match(/^(?:Target \S+|Held \S+)/gmu)).toEqual([
+			`Target ${release}`,
+			`Target ${target}`,
+			"Held OUTSIDE_WINDOW",
+		]);
+		const settled = await read({ ...promoted, hold: "OUTSIDE_WINDOW" });
+		expect(settled.stdout + settled.stderr).not.toContain("Held");
 		const failed = {
 			...promoted,
 			rolloutStatus: "HEALTH_BREACH",
