@@ -1,0 +1,6 @@
+{
+	"schema": "hobo.cd.yard-attestation/v1",
+	"yardId": "yard-a",
+	"engineDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	"attestedAtMs": 1796126400000
+}

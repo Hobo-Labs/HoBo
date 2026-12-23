@@ -64,7 +64,7 @@ message GitopsPublisherRecord {
   GitopsEngine engine = 3;
   GitRepositoryRecord repository = 4;
   EngineEndpointRecord endpoint = 5;
-  bool auto_sync = 6;
+  optional bool auto_sync = 6;
   bool prune = 7;
   // Flux reconcile interval (Go duration, default 1m).
   string interval = 8;
