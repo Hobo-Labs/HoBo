@@ -289,6 +289,18 @@ accounting, verified identity and grant adapters, and owner-approved live
 measurements. Discard the simulation after restoring its initial state.
 This package does not enable autonomous traffic control.
 
+### A reviewed step that ended without a result
+
+`createReleaseController` and `recoverRelease` never repeat a send on their own
+judgement. When the host stopped before it recorded a result, the next command
+for the same plan asks the step's provider what happened. `accepted` finishes
+the operation. `absent`, from an idempotent provider, sends it once more under
+the new lease. Return `absent` only when durable records prove that nothing was
+sent; `createCampExecution(…).claimed` tells a Camp provider whether an operation ever
+held the Camp. Any other answer leaves the operation `uncertain`. A recovery sent
+later than it was requested records `release.RecoverySent`, and its health window
+starts there.
+
 ## Optional release review
 
 Pass the trusted delivery advisor and a session-bound runner resolver to

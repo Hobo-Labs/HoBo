@@ -7,6 +7,7 @@ import { canonicalJson } from "../builds/canonical.js";
 import { isJsonObject, stringAt } from "../builds/json.js";
 import { refuse } from "../builds/reasons.js";
 import type { CdContext, Digest, Outcome, ReconcilerLease } from "../ports.js";
+import { streamRevision } from "../posture/journal.js";
 import {
 	type ReleaseCompatibilityEvidence,
 	recheckReleaseCompatibility,
@@ -272,9 +273,14 @@ export async function recoverRelease(
 			return unavailable();
 		const stream = `cd-recovery-${operationId}`;
 		const link = async () => {
+			let at: number | undefined;
 			for await (const event of d.store.read(stream)) {
+				if (event.type === "release.RecoveryObserved") continue;
 				if (
-					event.type !== "release.RecoveryRequested" ||
+					event.type !==
+						(at === undefined
+							? "release.RecoveryRequested"
+							: "release.RecoverySent") ||
 					event.v !== 1 ||
 					event.tenant !== ctx.tenant ||
 					!isJsonObject(event.data) ||
@@ -283,11 +289,12 @@ export async function recoverRelease(
 					!Number.isSafeInteger(event.data.at)
 				)
 					throw new Error("Invalid recovery link");
-				return Number(event.data.at);
+				at = Number(event.data.at);
 			}
-			return undefined;
+			return at;
 		};
 		let startedAt = await link();
+		const resumed = startedAt !== undefined;
 		const unchanged = (state: typeof before) =>
 			state.targetId === step.targetId &&
 			state.stateVersion === step.stateVersion &&
@@ -328,7 +335,7 @@ export async function recoverRelease(
 			authorize: authorized,
 			holds: (l) => d.holds(l, step, ctx),
 		});
-		const out = await operations.perform(
+		const out = await operations.resume(
 			{ ...request, idempotencyKey: operationId },
 			lease,
 			{
@@ -347,6 +354,25 @@ export async function recoverRelease(
 						step.policyVersion !== releaseStepPolicyDigest(policy)
 					)
 						throw new Error("Recovery no longer authorized");
+					if (resumed) {
+						const at = context.now();
+						await d.store.append(
+							stream,
+							[
+								{
+									type: "release.RecoverySent",
+									data: { operationId, trigger, at },
+								},
+							],
+							{
+								expectedSeq: await streamRevision(d.store, stream),
+								tenant: context.tenant,
+								actor: context.principal,
+								fenceToken: lease.fence,
+							},
+						);
+						startedAt = at;
+					}
 					return provider.send(ref, context);
 				},
 			},

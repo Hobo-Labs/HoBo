@@ -689,6 +689,26 @@ it("keeps a rollback result when its claim cannot be released", async () => {
 	expect(rolled.state).toBe(PromotionState.ROLLED_BACK);
 });
 
+it("remembers every operation that ever claimed a Camp", async () => {
+	const { h } = fixture();
+	const execution = createCampExecution({ store: first, tenant: TENANT });
+	const other = createCampExecution({ store: second, tenant: TENANT });
+	const claim = async (operation: "rollback:one" | "rollback:two") => {
+		const acquired = await execution.acquire(
+			{ campId: DEV, operation },
+			h.ctx(),
+		);
+		if (!acquired.ok) throw new Error("The Camp should be free");
+		await acquired.claim.release("settled");
+	};
+	expect(await other.claimed(DEV, "rollback:one")).toBe(false);
+	await claim("rollback:one");
+	await claim("rollback:two");
+	expect(await other.claimed(DEV, "rollback:one")).toBe(true);
+	expect(await other.claimed(DEV, "rollback:other")).toBe(false);
+	expect(await other.claimed(PROD, "rollback:one")).toBe(false);
+});
+
 it("renews a claim again after a renewal fails", async () => {
 	const { h } = fixture();
 	let offline = false;
