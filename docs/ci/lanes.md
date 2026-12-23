@@ -928,8 +928,9 @@ production packages of the base and the head, asks npm for advisories on each pa
 and fails when an added version has an advisory its package did not already have on the base. An unexpired
 entry in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_advisories.cue) allows one.
 
-- A new advisory cannot fail a pull request that does not add the affected version. The lane does not run in
-  merge groups, so it cannot fail the queue either. The scheduled
+- A new advisory cannot fail a pull request that does not add the affected version. The lane declares
+  `"verdict": "outside"`, so it runs in no merge group, not even one validated as a refreshed pull request, and
+  cannot fail the queue either. The scheduled
   [Dependency health job](health-monitor.md#dependencies) reports it.
 - An added version whose package already had the same advisory on the base passes, because a partial upgrade
   should not be refused. The scheduled job still reports that version.
