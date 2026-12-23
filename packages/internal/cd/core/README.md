@@ -272,6 +272,11 @@ or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`
 
 ## Shared test fixtures
 
+The Git fixture generator, `test/sources/fixtures/generate-git.ts`, imports
+[`isolated-git-environment`](../../../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed.
+
 Vitest reuses loaded modules within each CD core worker. Tests that modify
 process state or module singletons must restore them before the next file runs.
 Run `vitest run --sequence.shuffle.files --sequence.seed=6511` from this
