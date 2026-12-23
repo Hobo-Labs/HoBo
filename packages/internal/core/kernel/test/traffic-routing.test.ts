@@ -148,6 +148,39 @@ test("round-trips generated protobuf records and protobuf JSON", () => {
 	);
 });
 
+test("round-trips geography and latency steering through protobuf records", () => {
+	const golden = goldenPlan();
+	const backends = golden.backends;
+	const plan = parseRoutingPlan({
+		...golden,
+		degraded: false,
+		intent: {
+			service: "checkout",
+			tenantId: "tenant-a",
+			rules: [
+				{
+					backends,
+					weightStrategy: "geography",
+					geographies: [
+						{ areas: ["western-europe"], backendIds: ["backend:primary"] },
+						{
+							areas: ["US", "CA"],
+							backendIds: ["backend:canary", "backend:primary"],
+						},
+					],
+				},
+				{ backends, weightStrategy: "latency" },
+			],
+		},
+	});
+	assert.deepEqual(
+		parseTrafficRoutingPlanRecord(
+			toJson(TrafficRoutingPlanRecordSchema, toTrafficRoutingPlanRecord(plan)),
+		),
+		plan,
+	);
+});
+
 test("defaults an omitted weight strategy to static", () => {
 	const rule = parseRoutingRule({
 		backends: [{ id: "backend:primary", service: "checkout" }],

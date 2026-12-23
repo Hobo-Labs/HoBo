@@ -1,8 +1,17 @@
 export {
 	type ActorHostUnderTest,
-	actorSingleWriterSuite,
+	actorHostReopenSuite,
+	actorHostSuite,
 	type CreateActorHostUnderTest,
-} from "./actor-single-writer.js";
+	type OpenReopenableActorHost,
+	type ReopenableActorHost,
+} from "./actor-host.js";
+export { actorSingleWriterSuite } from "./actor-single-writer.js";
+export {
+	type FencedStreamStore,
+	type OpenFencedStreamStore,
+	streamFencingSuite,
+} from "./stream-fencing.js";
 export {
 	type OpenReopenableEventStore,
 	type ReopenableEventStore,
