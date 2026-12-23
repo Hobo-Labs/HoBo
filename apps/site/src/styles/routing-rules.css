@@ -90,11 +90,11 @@ html:has(.guide dialog[open]) {
 	min-width: 0;
 	border: 0;
 }
-[data-rules] {
+:is([data-rules], [data-model-choices]) {
 	display: grid;
 	gap: 0.42rem;
 }
-[data-rules] label {
+:is([data-rules], [data-model-choices]) label {
 	border: 1.5px solid var(--border-strong);
 	display: grid;
 	row-gap: 0.12rem;
@@ -135,22 +135,22 @@ html:has(.guide dialog[open]) {
 	justify-content: flex-start;
 	gap: 0.55rem;
 }
-[data-rules] label:has(:checked) {
+:is([data-rules], [data-model-choices]) label:has(:checked) {
 	background: var(--spark-soft);
 	border-color: var(--spark);
 	box-shadow: 0 0 0 0.5px var(--spark);
 }
-[data-rules] label:hover {
+:is([data-rules], [data-model-choices]) label:hover {
 	border-color: var(--ink);
 }
-[data-rules] input {
+:is([data-rules], [data-model-choices]) input {
 	accent-color: var(--spark);
 	height: 1.1rem;
 	width: 1.1rem;
 	margin: 0;
 	grid-row: span 2;
 }
-[data-rules] span,
+:is([data-rules], [data-model-choices]) span,
 [data-cost-help],
 [data-explanation] {
 	color: var(--text-mute);
@@ -166,7 +166,7 @@ html:has(.guide dialog[open]) {
 	align-items: center;
 	min-height: 2.75rem;
 }
-[data-rules] strong {
+:is([data-rules], [data-model-choices]) strong {
 	line-height: 1.35;
 }
 
@@ -246,7 +246,7 @@ html:has(.guide dialog[open]) {
 	[data-amounts] button {
 		font-size: 0.82rem;
 	}
-	[data-rules] label {
+	:is([data-rules], [data-model-choices]) label {
 		padding: 0.6rem;
 	}
 }
@@ -277,11 +277,11 @@ html:has(.guide dialog[open]) {
 	[data-routing] legend {
 		margin-bottom: 0.4rem;
 	}
-	[data-rules] label {
+	:is([data-rules], [data-model-choices]) label {
 		padding: 0.47rem 0.65rem;
 		column-gap: 0.55rem;
 	}
-	[data-rules] span {
+	:is([data-rules], [data-model-choices]) span {
 		font-size: 0.82rem;
 	}
 	[data-outcome] {
@@ -298,7 +298,7 @@ html:has(.guide dialog[open]) {
 		--gutter: 0.78rem;
 		--spacing: 0.76rem;
 	}
-	[data-rules] strong {
+	:is([data-rules], [data-model-choices]) strong {
 		font-size: 0.9rem;
 	}
 	[data-amounts] button,
@@ -374,7 +374,7 @@ html:has(.guide dialog[open]) {
 		font-size: 0.94rem;
 		margin-bottom: 0.22rem;
 	}
-	[data-rules] span,
+	:is([data-rules], [data-model-choices]) span,
 	[data-cost-help] {
 		font-size: 0.8rem;
 	}
@@ -387,14 +387,14 @@ html:has(.guide dialog[open]) {
 	[data-routing] h2 {
 		font-size: 1.65rem;
 	}
-	[data-rules] label {
+	:is([data-rules], [data-model-choices]) label {
 		padding: 0.22rem 0.48rem;
 		row-gap: 0;
 	}
-	[data-rules] {
+	:is([data-rules], [data-model-choices]) {
 		gap: 0.22rem;
 	}
-	[data-rules] strong {
+	:is([data-rules], [data-model-choices]) strong {
 		font-size: 0.9rem;
 	}
 	[data-outcome] {
@@ -438,6 +438,79 @@ html:has(.guide dialog[open]) {
 [data-credit] {
 	display: grid;
 	gap: 0.45rem;
+}
+[data-model-step] {
+	display: grid;
+	gap: 0.7rem;
+	border-top: 1px solid var(--border);
+	padding-top: 0.8rem;
+	font-size: 0.875rem;
+	line-height: 1.4;
+}
+[data-model-step][hidden],
+[data-model-step] [hidden] {
+	display: none;
+}
+[data-model-step] p {
+	margin: 0;
+	color: var(--text-mute);
+}
+[data-model-step] [data-model-status] {
+	color: var(--text);
+	font-size: 0.875rem;
+	font-weight: 650;
+}
+[data-model-step] dl {
+	display: grid;
+	gap: 0.55rem;
+	margin: 0;
+}
+[data-model-step] dt {
+	color: var(--text-mute);
+}
+[data-model-step] dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+[data-model-step] a {
+	color: var(--spark);
+	text-decoration: underline;
+	text-underline-offset: 0.16em;
+}
+[data-model-unconfirmed] {
+	display: grid;
+	gap: 0.45rem;
+	background: var(--bg-inset);
+	border-radius: 0.7rem;
+	padding: 0.8rem;
+}
+[data-model-step] .check:not([hidden]) {
+	display: grid;
+	grid-template-columns: 1.1rem 1fr;
+	gap: 0.6rem;
+	align-items: center;
+	min-height: 2.75rem;
+}
+[data-model-step] .check input {
+	accent-color: var(--spark);
+	width: 1.1rem;
+	height: 1.1rem;
+	margin: 0;
+}
+[data-model-step] summary {
+	min-height: 2.75rem;
+	padding-block: 0.7rem;
+	cursor: pointer;
+}
+[data-model-trace] {
+	width: 100%;
+	margin-top: 0.45rem;
+	padding: 0.45rem;
+	border: 1.5px solid var(--border-strong);
+	border-radius: 0.5rem;
+	background: var(--bg);
+	color: inherit;
+	font: 0.8rem / 1.4 var(--font-mono);
 }
 [data-hosting] {
 	border-top: 1px solid var(--border);
@@ -542,4 +615,9 @@ html:has(.guide dialog[open]) {
 }
 [data-plans] details details + p {
 	margin-top: 0.6rem;
+}
+[data-hosting] [data-model-region] {
+	color: var(--text);
+	font-size: 0.875rem;
+	font-weight: 650;
 }

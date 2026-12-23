@@ -1,3 +1,4 @@
+import { CliError } from "@hobo/cli-shell";
 import { createCloudflareCloudNativeProvider } from "@hobo/cloud-cloudflare/cloud-native";
 import {
 	createCloudNativeRuntimeHost,
@@ -92,7 +93,7 @@ export async function buildPrivateComponentSpecs(options: {
 	const kind = normalizeComponentHostKind(options.kind);
 	const emit = options.emitProgress ?? (() => {});
 
-	if (kind === "local" || kind === "cloud-native") {
+	if (kind !== "wasm") {
 		return options.privateEntries.map((entry) => ({
 			resourceName: entry.name,
 			projectDir: options.projectDir,
@@ -118,27 +119,23 @@ export async function buildPrivateComponentSpecs(options: {
 				: undefined),
 			emitProgress: emit,
 		});
-		if (kind === "wasm") {
-			specs.push({
-				resourceName: entry.name,
-				projectDir: options.projectDir,
-				wasmPath: prepared.wasmPath,
-				...(entry.modulePath !== undefined
-					? { modulePath: entry.modulePath }
-					: undefined),
-			});
-		} else {
-			specs.push({
-				resourceName: entry.name,
-				projectDir: options.projectDir,
-				wasmPath: prepared.wasmPath,
-				...(entry.modulePath !== undefined
-					? { modulePath: entry.modulePath }
-					: undefined),
-			});
-		}
+		specs.push({
+			resourceName: entry.name,
+			projectDir: options.projectDir,
+			wasmPath: prepared.wasmPath,
+			...(entry.modulePath !== undefined
+				? { modulePath: entry.modulePath }
+				: undefined),
+		});
 	}
 	return specs;
+}
+
+function readableHostError(error: Error & { readonly code?: string }): Error {
+	if (!error.code?.startsWith("HOBO_")) return error;
+	return new CliError(error.message, 1, error.code, [
+		"Run again with HOBO_YARD_HOST=local.",
+	]);
 }
 
 export async function servePrivateOnHost(options: {
@@ -164,15 +161,19 @@ export async function servePrivateOnHost(options: {
 			? { emitProgress: options.emitProgress }
 			: undefined),
 	});
-	return host.servePrivate({
-		hoboHome: options.hoboHome,
-		projectDir: options.projectDir,
-		privateComponents,
-		...(options.bindleEnv !== undefined
-			? { bindleEnv: options.bindleEnv }
-			: undefined),
-		...(options.emitProgress !== undefined
-			? { emitProgress: options.emitProgress }
-			: undefined),
-	});
+	return host
+		.servePrivate({
+			hoboHome: options.hoboHome,
+			projectDir: options.projectDir,
+			privateComponents,
+			...(options.bindleEnv !== undefined
+				? { bindleEnv: options.bindleEnv }
+				: undefined),
+			...(options.emitProgress !== undefined
+				? { emitProgress: options.emitProgress }
+				: undefined),
+		})
+		.catch((error) => {
+			throw error instanceof Error ? readableHostError(error) : error;
+		});
 }

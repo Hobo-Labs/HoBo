@@ -18,7 +18,8 @@ if both succeed. Job timeouts bound failures, and lane estimates size buckets.
 Edit the shared AWS, Cloudflare and pricing path lists in
 `scripts/ci/provider-paths.mts`. Run `node scripts/ci/provider-paths.mts --write`
 and commit the changed lane JSON and workflow YAML together. `pnpm actions:lint`
-checks for drift. Keep pricing's push-only composition input, its different lane
+checks for drift. It also refuses a provider lane file in any other layout, so run
+the same command after editing one by hand, its `downloads` list included. Keep pricing's push-only composition input, its different lane
 script patterns and the final model exclusions in their original order.
 
 CI scope and local builds read package directories and dependency fields through
@@ -192,8 +193,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     non-Docker lane that runs one. `pinned-images-docker` runs the pinned
     Postgres suite in `@hobo/ci-gh-actions`, which pulls the catalog digest
     on the runner's own architecture, the runner-host realizer's read of a
-    real Docker engine, and the container conformance cases of
-    `@hobo/packs-postgres-oci`.
+    real Docker engine, the container conformance cases of
+    `@hobo/packs-postgres-oci`, and the `storage.litestream` pattern of
+    `@hobo/patterns` with a file replica and a NATS replica.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
   - `required-checks` is `PR impact gate`, the only check the `main`
@@ -482,6 +484,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   A GitHub-hosted probe inspects failures in routing, planning, validation groups
   and evidence collection. A rejected runner setup, empty job or disconnected
   worker can trigger a complete replay. A failed check prevents that replay.
+  A validation job that failed a check says so in its `checks-failed` output,
+  which skips the probe, so the gate reports the failure without a second wait
+  for a runner. In a merge group the first failed validation group also stops
+  the others (`fail-fast`); a pull request still runs every group. The probe
+  ignores groups stopped this way when it decides whether a lost runner can be
+  retried. The `VerdictPath` model in `verify-ci-impact-gate` and
+  `scripts/test/verdict-path.test.ts` hold this.
   Fabric reads the provider list and routing code from trusted main. It can try
   one other eligible provider directly, excluding the failed provider across
   machine sizes. Fork PRs skip this direct attempt. A merge group's direct
@@ -970,6 +979,18 @@ entry in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_a
 - When npm does not answer after four tries, the lane fails.
 
 Run it with `node scripts/ci/dependency-advisories.mts --base=origin/main`.
+
+## Fleet on nats-server and an iroh relay
+
+The `fleet-integration` lane runs on pull requests that change the fleet's authority, core, NATS or p2p
+package. It runs the NATS suites, the authority's restore and rotation suites and the p2p suite, which those
+packages' own `test` scripts exclude. `nats-server` comes from `mise.toml`; the iroh relay is a download
+fetched with `fetchPinned`, which refuses other bytes than the pinned digest names. A merge group runs the lane only when it is validated as a refreshed pull
+request.
+
+The sandbox suites (`fleet/agent/test/sandbox/isolation` and `fleet/authority/acceptance/enroll-and-run`) need
+a runner that can start a gVisor sandbox. Only the `Fleet integration` workflow prepares one, and it runs on a
+`fleet/**` push or by hand.
 
 ## CLI stores on PostgreSQL
 

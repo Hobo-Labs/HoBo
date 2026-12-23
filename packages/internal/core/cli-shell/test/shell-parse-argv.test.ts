@@ -365,6 +365,11 @@ describe("mutually exclusive revision selectors", () => {
 	it("accepts either one alone", () => {
 		expect(parse(["up", "--to", "rev-7"]).flags.rollback).toBe(false);
 		expect(parse(["up", "--rollback"]).flags.to).toBeNull();
+		for (const selector of [["--rollback"], ["--to", "rev-7"]])
+			expect(() => parse(["up", "--rotate-access", ...selector])).toThrow(
+				/--rotate-access cannot be combined/u,
+			);
+		expect(parse(["up", "--rotate-access"]).flags.rotateAccess).toBe(true);
 	});
 
 	it("checks the combination after the whole line is parsed", () => {

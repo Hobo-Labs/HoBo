@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { minorUnits } from "@hobo/core/measure";
 import {
 	catalogHashOf,
 	parseDecimal,
@@ -6,7 +7,15 @@ import {
 	type QuoteScenario,
 	stateHashOf,
 } from "@hobo/economics-pricing";
-import { ciUsageAtOrBefore, shiftCiUsageInstant } from "../usage-time.js";
+import type { Offer } from "../_generated/ci_pb.js";
+import { parseCommercialTerms } from "../_generated/cue/ci/parse.js";
+import type { CommercialRate } from "../_generated/cue/ci/types.js";
+import { allocationQuote } from "../decimal-allocation.js";
+import {
+	ciUsageAtOrBefore,
+	compareCiUsageInstants,
+	shiftCiUsageInstant,
+} from "../usage-time.js";
 import type { RunnerFinancialModel } from "./models.js";
 
 const RUNNER_MINUTE = "runner-minute";
@@ -26,6 +35,98 @@ export function usdToMicrosCeil(decimal: string): number | undefined {
 		micros = parsed.coefficient / divisor + 1n;
 	}
 	return micros <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(micros) : undefined;
+}
+
+const BASIS_POINTS = 10_000;
+
+function effectiveRateMicros(rate: CommercialRate): number {
+	const scale = BigInt(BASIS_POINTS) ** 2n;
+	const micros =
+		(BigInt(rate.priceMicrosPerMinute) *
+			BigInt(BASIS_POINTS - (rate.discountBps ?? 0)) *
+			(BigInt(BASIS_POINTS) + BigInt(rate.platformFeeBps ?? 0)) +
+			scale -
+			1n) /
+			scale +
+		BigInt(rate.platformFeeMicrosPerMinute ?? 0);
+	if (micros > BigInt(Number.MAX_SAFE_INTEGER))
+		throw new RangeError("commercial rate exceeds the safe microdollar range");
+	return Number(micros);
+}
+
+export function commercialTermsOf(offer: Offer) {
+	if (!offer.commercialTerms) return undefined;
+	if (offer.backend === "sandbox")
+		throw new Error("commercial terms do not cover sandbox resource pricing");
+	const terms = parseCommercialTerms(offer.commercialTerms);
+	const { rates, externalUsage } = terms;
+	const instants = rates.map((rate) => rate.effectiveFrom);
+	if (externalUsage)
+		instants.push(externalUsage.periodStart, externalUsage.periodEnd);
+	if (instants.some((at) => shiftCiUsageInstant(at, 0) === undefined))
+		throw new Error("commercial terms contain an invalid instant");
+	if (
+		rates.some((rate, index) => {
+			const next = rates[index + 1];
+			return next && ciUsageAtOrBefore(next.effectiveFrom, rate.effectiveFrom);
+		})
+	)
+		throw new Error("commercial rates overlap or are out of order");
+	if (
+		externalUsage &&
+		ciUsageAtOrBefore(externalUsage.periodEnd, externalUsage.periodStart)
+	)
+		throw new Error("external usage period is empty");
+	return terms;
+}
+
+export function offerAtCommercialTerms(
+	offer: Offer,
+	at: string,
+	minutes: number,
+): Offer {
+	const terms = commercialTermsOf(offer);
+	if (!terms) return offer;
+	const { rates, externalUsage } = terms;
+	const durationMs = minutes * 60_000;
+	const started = rates.filter((rate) =>
+		ciUsageAtOrBefore(rate.effectiveFrom, at),
+	).length;
+	if (started === 0)
+		throw new Error("no commercial rate is effective at the pricing time");
+	const priced: Offer = {
+		...offer,
+		priceMicrosPerMinute: Math.max(
+			...rates
+				.slice(started - 1)
+				.filter((rate) =>
+					ciUsageAtOrBefore(rate.effectiveFrom, at, -durationMs),
+				)
+				.map(effectiveRateMicros),
+		),
+	};
+	delete priced.commercialTerms;
+	if (!externalUsage) return priced;
+	if (
+		!ciUsageAtOrBefore(externalUsage.periodStart, at) ||
+		!ciUsageAtOrBefore(at, externalUsage.periodEnd, durationMs)
+	)
+		throw new Error(
+			"external usage period does not cover the complete reservation",
+		);
+	return {
+		...priced,
+		freeMinutes: allocationQuote(
+			offer.freeMinutes,
+			[externalUsage.freeMinutes],
+			0,
+			minorUnits(0),
+		).free,
+		validUntil:
+			compareCiUsageInstants(externalUsage.periodEnd, offer.validUntil) === -1
+				? externalUsage.periodEnd
+				: offer.validUntil,
+	};
 }
 
 const MINUTE_METER = {
