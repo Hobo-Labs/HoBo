@@ -53,6 +53,10 @@ import { compareCodeUnits } from "@hobo/core/order";
  * and its parse boundary, and nothing else.
  */
 import {
+	type InapplicableChecks,
+	inapplicableCheckRefusal,
+} from "./inapplicable-checks.js";
+import {
 	isJsonArray,
 	isJsonBoolean,
 	isJsonNumber,
@@ -145,6 +149,7 @@ export type SelectionCandidate = {
 	readonly sponsorExposureMinorUnits: number;
 	readonly hasRegisteredDriver: boolean;
 	readonly secretCustodyAvailable: boolean;
+	readonly inapplicableChecks?: InapplicableChecks;
 };
 
 declare const selectionCandidateBrand: unique symbol;
@@ -195,6 +200,7 @@ export type SelectionCandidateRecord = {
 	readonly sponsor_exposure_minor_units: number;
 	readonly has_registered_driver: boolean;
 	readonly secret_custody_available: boolean;
+	readonly inapplicable_checks?: InapplicableChecks;
 };
 
 /** Same profile-id syntax `@hobo/capability-profiles` pins. */
@@ -224,6 +230,7 @@ const CANDIDATE_FIELDS = [
 	"sponsorExposureMinorUnits",
 	"hasRegisteredDriver",
 	"secretCustodyAvailable",
+	"inapplicableChecks",
 ] as const;
 
 const IMPLEMENTATION_FIELDS = [
@@ -258,6 +265,7 @@ const RECORD_FIELDS = [
 	"sponsor_exposure_minor_units",
 	"has_registered_driver",
 	"secret_custody_available",
+	"inapplicable_checks",
 ] as const;
 
 const tagOf = Object.prototype.toString;
@@ -547,6 +555,31 @@ function parseEvidenceExpiry(
 	return value;
 }
 
+function parseInapplicableChecks(
+	value: JsonValue | undefined,
+	candidate: SelectionCandidate,
+): InapplicableChecks {
+	const path = "inapplicableChecks";
+	const source = asObject(value, path);
+	const checks = Object.keys(source).sort(compareCodeUnits);
+	if (checks.length === 0) {
+		throw new SelectionCandidateError(
+			path,
+			"must be absent rather than empty when every check applies",
+		);
+	}
+	return Object.fromEntries(
+		checks.map((check) => {
+			const reason = asNonEmptyString(source[check], `${path}.${check}`);
+			const refusal = inapplicableCheckRefusal(candidate, check, reason);
+			if (refusal !== undefined) {
+				throw new SelectionCandidateError(`${path}.${check}`, refusal);
+			}
+			return [check, reason];
+		}),
+	);
+}
+
 export function parseSelectionCandidate<T>(input: T): ParsedSelectionCandidate {
 	const source = asObject(input, "selectionCandidate");
 	rejectUnknownKeys(source, CANDIDATE_FIELDS, "selectionCandidate");
@@ -625,7 +658,19 @@ export function parseSelectionCandidate<T>(input: T): ParsedSelectionCandidate {
 			"secretCustodyAvailable",
 		),
 	};
-	return candidate as ParsedSelectionCandidate;
+	const complete: SelectionCandidate = Object.hasOwn(
+		source,
+		"inapplicableChecks",
+	)
+		? {
+				...candidate,
+				inapplicableChecks: parseInapplicableChecks(
+					source.inapplicableChecks,
+					candidate,
+				),
+			}
+		: candidate;
+	return complete as ParsedSelectionCandidate;
 }
 
 export function toSelectionCandidateRecord(
@@ -670,6 +715,9 @@ export function toSelectionCandidateRecord(
 		sponsor_exposure_minor_units: parsed.sponsorExposureMinorUnits,
 		has_registered_driver: parsed.hasRegisteredDriver,
 		secret_custody_available: parsed.secretCustodyAvailable,
+		...(parsed.inapplicableChecks !== undefined
+			? { inapplicable_checks: parsed.inapplicableChecks }
+			: undefined),
 	};
 }
 
@@ -734,6 +782,9 @@ export function fromSelectionCandidateRecord<T>(
 		sponsorExposureMinorUnits: source.sponsor_exposure_minor_units,
 		hasRegisteredDriver: source.has_registered_driver,
 		secretCustodyAvailable: source.secret_custody_available,
+		...(Object.hasOwn(source, "inapplicable_checks")
+			? { inapplicableChecks: source.inapplicable_checks }
+			: undefined),
 	});
 }
 

@@ -56,6 +56,7 @@ export type GitopsPublisherOptions = Readonly<{
 	triggerSync?: boolean;
 }>;
 
+// domain-view:
 export interface GitopsPublisher extends PublisherPort {
 	published(
 		input: Parameters<PublisherPort["publish"]>[0],

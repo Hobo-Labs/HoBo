@@ -1,8 +1,10 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -12,6 +14,7 @@ import { CUE_VERSION } from "@hobo/repo-root";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+	cueArchiveName,
 	ensureCueBinary,
 	readFileStat,
 	vetCueConstraints,
@@ -157,6 +160,53 @@ describe("finding the CUE binary", () => {
 		});
 	}
 
+	function pinnedDownload(bytes: Buffer<ArrayBuffer>): string {
+		const root = tempDir();
+		const wrongVersion = join(root, "cue");
+		writeFileSync(wrongVersion, "#!/bin/sh\necho 'cue version v0.9.0'\n", {
+			mode: 0o755,
+		});
+		process.env.PATH = `${root}:${originalPath}`;
+		const archive = cueArchiveName();
+		writeFileSync(
+			join(root, "mise.lock"),
+			[
+				'[tools.cue."platforms.host"]',
+				`checksum = "sha256:${createHash("sha256").update(bytes).digest("hex")}"`,
+				`url = "https://github.com/cue-lang/cue/releases/download/${CUE_VERSION}/${archive}"`,
+			].join("\n"),
+		);
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(bytes)));
+		return root;
+	}
+
+	function archiveOf(name: string): Buffer<ArrayBuffer> {
+		const dir = tempDir();
+		writeFileSync(
+			join(dir, name),
+			`#!/bin/sh\necho 'cue version ${CUE_VERSION}'\n`,
+		);
+		execFileSync("tar", ["-czf", "archive.tar.gz", name], { cwd: dir });
+		return readFileSync(join(dir, "archive.tar.gz"));
+	}
+
+	it("unpacks the pinned archive once and then uses the cached binary", async () => {
+		const root = pinnedDownload(archiveOf("cue"));
+		const target = join(root, ".tools", "cue", CUE_VERSION, "cue");
+		expect(await ensureCueBinary(root)).toBe(target);
+		expect(await ensureCueBinary(root)).toBe(target);
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["is not an archive", () => Buffer.from("not gzip"), /failed to extract/u],
+		["holds no cue", () => archiveOf("other"), /missing after extract/u],
+	])("refuses a pinned download that %s", async (_label, bytes, message) => {
+		await expect(ensureCueBinary(pinnedDownload(bytes()))).rejects.toThrow(
+			message,
+		);
+	});
+
 	it("never silently returns an unusable binary", async () => {
 		process.env.PATH = dirname(process.execPath);
 		await expect(ensureCueBinary(tempDir())).rejects.toThrow();
@@ -203,6 +253,19 @@ describe("vetting a package's fixtures", () => {
 		const result = await vetCueConstraints(pkg, root);
 		expect(result.violations[0]?.message).toContain("incomplete value int");
 	});
+
+	it.each(["stderr", "stdout"])(
+		"stops when CUE itself fails on a batch and explains on %s",
+		async (stream) => {
+			fakeCueOnPath(
+				`process.${stream}.write("cannot load package"); process.exit(2);`,
+			);
+			const { root, pkg } = dataModelPackage({ valid: ["a.json", "b.json"] });
+			await expect(vetCueConstraints(pkg, root)).rejects.toThrow(
+				"cue vet exited 2: cannot load package",
+			);
+		},
+	);
 
 	it("falls back to stdout when CUE said nothing on stderr", async () => {
 		fakeCueOnPath(

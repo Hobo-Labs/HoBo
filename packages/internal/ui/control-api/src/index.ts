@@ -1,9 +1,11 @@
+export type { ApplicationObserver } from "./application.js";
 export type {
 	CdActionContext,
 	CdActionEndpoint,
 	CdActionMount,
 	CdOperatorSession,
 } from "./cd-actions.js";
+export { operationSession } from "./owner-session.js";
 export type { ProjectReader } from "./projects.js";
 export {
 	type CdHttpMount,

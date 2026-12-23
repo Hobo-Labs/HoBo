@@ -6,11 +6,6 @@
  * `bootstrap.vercel.sponsored/v1`, `bootstrapClass` on the lease is `sponsor`,
  * and `sponsorExposureMinorUnits` is greater than zero, which is what makes a
  * trust policy with `allowSponsor: false` or a zero sponsor budget reject them.
- *
- * Vercel is never classified as direct anonymous. Vercel Drop still requires a
- * Vercel account, so it is not an anonymous deployment path either; it lives in
- * `temporary-station.ts` and is deliberately not described by these
- * definitions.
  */
 import type {
 	ProfileImplementation,

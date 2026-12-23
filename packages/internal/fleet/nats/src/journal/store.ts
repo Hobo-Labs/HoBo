@@ -20,11 +20,11 @@ import { compareSequences, sequence } from "@hobo/core/order";
 import type { FleetEventStore } from "@hobo/fleet-core";
 import {
 	decodeBatch,
+	decodeEvents,
 	encodeBatch,
 	JOURNAL_SUBJECTS,
 	MAX_BATCH_EVENTS,
 	positionOf,
-	streamIdOfSubject,
 	streamSequenceOf,
 	subjectOfStream,
 } from "./codec.js";
@@ -48,6 +48,23 @@ type Head = {
 	readonly byKey: Map<string, EventEnvelope>;
 };
 
+function foldJournalHead(
+	head: Head,
+	message: JournalMessage,
+	streamId: string,
+): void {
+	if (compareSequences(sequence(message.seq), sequence(head.messageSeq)) <= 0)
+		return;
+	const batch = decodeBatch(message.data, streamId);
+	for (const event of batch.events) {
+		const key = idempotencyKeyOf(event.meta);
+		if (key !== undefined && !head.byKey.has(key)) head.byKey.set(key, event);
+	}
+	head.revision = batch.events.at(-1)?.seq ?? head.revision;
+	head.ownerEpoch = batch.ownerEpoch;
+	head.messageSeq = message.seq;
+}
+
 export function openJournalStore(
 	transport: JournalTransport,
 ): JournalEventStore {
@@ -68,19 +85,6 @@ export function openJournalStore(
 		return created;
 	};
 
-	const apply = (head: Head, message: JournalMessage, streamId: string) => {
-		if (compareSequences(sequence(message.seq), sequence(head.messageSeq)) <= 0)
-			return;
-		const batch = decodeBatch(message.data, streamId);
-		for (const event of batch.events) {
-			const key = idempotencyKeyOf(event.meta);
-			if (key !== undefined && !head.byKey.has(key)) head.byKey.set(key, event);
-		}
-		head.revision = batch.events.at(-1)?.seq ?? head.revision;
-		head.ownerEpoch = batch.ownerEpoch;
-		head.messageSeq = message.seq;
-	};
-
 	const catchUp = async (streamId: string): Promise<Head> => {
 		const head = headOf(streamId);
 		const subject = subjectOfStream(streamId);
@@ -96,7 +100,7 @@ export function openJournalStore(
 		)) {
 			if (compareSequences(sequence(message.seq), sequence(last.seq)) > 0)
 				break;
-			apply(head, message, streamId);
+			foldJournalHead(head, message, streamId);
 		}
 		return head;
 	};
@@ -220,7 +224,7 @@ export function openJournalStore(
 						moved.revision,
 					);
 				}
-				apply(head, { seq: published.seq, subject, data }, streamId);
+				foldJournalHead(head, { seq: published.seq, subject, data }, streamId);
 
 				for (const key of batchDuplicates) {
 					const envelope = head.byKey.get(key);
@@ -269,8 +273,7 @@ export function openJournalStore(
 				if (stopped) return undefined;
 				return transport.watch(subject, from, (message) => {
 					if (stopped) return;
-					const streamId = streamIdOfSubject(message.subject);
-					for (const event of decodeBatch(message.data, streamId).events)
+					for (const { event } of decodeEvents(message))
 						if (filter.type === undefined || filter.type === event.type)
 							deliver(event);
 				});
@@ -323,12 +326,9 @@ export function openJournalStore(
 				after === undefined ? 1 : Math.max(1, streamSequenceOf(after));
 			let yielded = 0;
 			for await (const message of transport.messages(JOURNAL_SUBJECTS, from)) {
-				const streamId = streamIdOfSubject(message.subject);
-				const batch = decodeBatch(message.data, streamId);
-				for (const [index, event] of batch.events.entries()) {
-					const position = positionOf(message.seq, index);
-					if (after !== undefined && position <= after) continue;
-					yield { position, event };
+				for (const positioned of decodeEvents(message)) {
+					if (after !== undefined && positioned.position <= after) continue;
+					yield positioned;
 					yielded += 1;
 					if (yielded >= limit) return;
 				}
