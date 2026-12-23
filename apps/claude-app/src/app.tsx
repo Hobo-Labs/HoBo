@@ -3,9 +3,9 @@ import {
 	createWidgetLibrary,
 	type ParsedAction,
 	type ParsedWidgetView,
+	Renderer,
 	WidgetDataProvider,
 } from "@hobo/ui-widgets";
-import { Renderer } from "@openuidev/react-lang";
 import { useEffect, useMemo, useState } from "react";
 import {
 	MONITOR_SERVER,
@@ -18,7 +18,8 @@ import type { DesktopBridge } from "./desktop.js";
 import { DesktopAlerts } from "./desktop-alerts.js";
 import { observationView } from "./observation-view.js";
 
-export const widgetLibrary = createWidgetLibrary();
+export const widgetLibrary: ReturnType<typeof createWidgetLibrary> =
+	createWidgetLibrary();
 
 type Tracked = Readonly<{
 	status: SourceUpdate["status"];

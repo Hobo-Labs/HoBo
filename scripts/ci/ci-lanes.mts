@@ -773,6 +773,47 @@ function summary(text: string): void {
 	if (file) appendFileSync(file, `${text}\n`);
 }
 
+export const PROVIDER_LANES: ReadonlySet<string> = new Set([
+	"aws-emulator",
+	"cloudflare-container",
+	"cloudflare-workerd",
+	"pricing-gate",
+]);
+
+export function providerAnswers(
+	base: string,
+	script = "scripts/ci/provider-scope.mts",
+): ScopeRunner {
+	let answers: ReadonlyMap<string, ScopeAnswer> | undefined;
+	const read = () => {
+		const result = spawnSync(
+			process.execPath,
+			["--no-warnings", "--", script, `--base=${base}`],
+			{ encoding: "utf8", timeout: 120_000 },
+		);
+		try {
+			if (result.status !== 0) return new Map<string, ScopeAnswer>();
+			return new Map(
+				Object.entries(
+					JSON.parse(result.stdout) as Record<string, ScopeAnswer>,
+				),
+			);
+		} catch {
+			return new Map<string, ScopeAnswer>();
+		}
+	};
+	return (lane) => {
+		answers ??= read();
+		const answer = answers.get(lane.id);
+		return answer?.needed === false
+			? answer
+			: {
+					needed: true,
+					reason: answer?.reason ?? "provider scope failed; planned anyway",
+				};
+	};
+}
+
 function planCommand(args: readonly string[]): number {
 	const laneDir = arg(args, "dir", LANE_DIR);
 	const coalesced = new Set<string>();
@@ -793,16 +834,17 @@ function planCommand(args: readonly string[]): number {
 		arg(args, "target-seconds", String(LANE_BUDGET_SECONDS)),
 	);
 	const changed = changedFiles(base);
+	const readRootFile = diffRootFileReader(base);
+	const shell = shellScope(laneDir, { ...process.env, CI_BASE: base });
+	const provider = providerAnswers(base);
 	const result = plan({
 		lanes,
 		event: arg(args, "event", process.env.EVENT_NAME ?? ""),
 		changed,
-		readRootFile: diffRootFileReader(base),
+		readRootFile,
 		attestedJobs: attested,
-		scope: shellScope(laneDir, {
-			...process.env,
-			CI_BASE: base,
-		}),
+		scope: (lane) =>
+			changed && PROVIDER_LANES.has(lane.id) ? provider(lane) : shell(lane),
 		targetSeconds,
 		maxBuckets: Number(arg(args, "max-buckets", String(MAX_BUCKETS))),
 		cpus: Number(arg(args, "cpus", "4")),
