@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { Renderer } from "@openuidev/react-lang";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import {
 	createWidgetLibrary,
 	parseWidgetView,
+	Renderer,
 	WidgetDataProvider,
 } from "../src/index.js";
 
