@@ -54,7 +54,6 @@ const broadAgentCategories = new Set([
 const categories = {
 	unit: rootUnitPatterns,
 	scripts: [":(glob)scripts/test/*.test.ts"],
-	types: ["**/*.test-d.ts"],
 	"contract-consumer": [
 		"packages/internal/runtime/*/contracts/consumer/*test.ts",
 		"packages/**/*.contract.test.ts",

@@ -89,14 +89,14 @@ async function record(runtime: CdRuntime, version: number) {
 	);
 	const result = await runCdDeploySubcommand(
 		runtime.host,
-		["freight", "record"],
+		["build", "record"],
 		{ format: "json", file },
 	);
 	expect(result.ok, result.message).toBe(true);
 	await rm(source, { recursive: true });
 	const { freightId } = z
 		.object({ freightId: z.string() })
-		.parse(result.data?.freight);
+		.parse(result.data?.build);
 	return { freightId, files };
 }
 

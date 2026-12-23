@@ -658,7 +658,7 @@ describe.skipIf(!built)(
 							},
 						],
 					}),
-				).rejects.toThrow(/freight record refused/);
+				).rejects.toThrow(/build record refused/);
 			} finally {
 				await cd.close();
 			}

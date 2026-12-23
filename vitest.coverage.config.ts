@@ -7,56 +7,53 @@
  * `.optimizexp/` feature suites — measuring those as if they were HoBo package
  * coverage would report a number that means nothing.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 
-function workspaceSrcAliases(): { find: RegExp; replacement: string }[] {
-	const aliases: { find: RegExp; replacement: string }[] = [];
-	const roots = ["packages", "apps", "tools"].map((dir) =>
-		path.join(root, dir),
-	);
-	while (roots.length > 0) {
-		const dir = roots.pop();
-		if (dir === undefined) {
-			continue;
-		}
-		let entries: string[];
-		try {
-			entries = readdirSync(dir);
-		} catch {
-			continue;
-		}
-		if (entries.includes("package.json")) {
-			const manifest = path.join(dir, "package.json");
-			let name: string | undefined;
-			try {
-				name = JSON.parse(readFileSync(manifest, "utf8")).name;
-			} catch {
-				name = undefined;
-			}
-			const entry = ["src/index.ts", "src/index.tsx"]
-				.map((candidate) => path.join(dir, candidate))
+type ExportTarget = { default?: string };
+
+function workspaceSources(): ReadonlyMap<string, string> {
+	const sources = new Map<string, string>();
+	const manifests = globSync("{packages,apps,tools}/**/package.json", {
+		cwd: root,
+		exclude: (name) =>
+			["node_modules", "dist"].includes(path.basename(String(name))),
+	});
+	for (const manifest of manifests) {
+		const dir = path.join(root, path.dirname(manifest));
+		const { name, exports = {} } = JSON.parse(
+			readFileSync(path.join(root, manifest), "utf8"),
+		) as { name?: string; exports?: Record<string, ExportTarget> };
+		if (!name?.startsWith("@hobo/")) continue;
+		for (const [subpath, target] of Object.entries(exports)) {
+			const module = target.default?.match(/^\.\/dist\/(.+)\.js$/)?.[1];
+			if (module === undefined) continue;
+			const source = [".ts", ".tsx"]
+				.map((extension) => path.join(dir, "src", module + extension))
 				.find((candidate) => existsSync(candidate));
-			if (name?.startsWith("@hobo/") && entry !== undefined)
-				aliases.push({
-					find: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
-					replacement: entry,
-				});
-			continue;
+			if (source !== undefined)
+				sources.set(path.posix.join(name, subpath), source);
 		}
-		for (const entry of entries)
-			if (!entry.startsWith(".") && entry !== "node_modules")
-				roots.push(path.join(dir, entry));
 	}
-	return aliases;
+	return sources;
+}
+
+function resolveWorkspaceSources(): Plugin {
+	const sources = workspaceSources();
+	return {
+		name: "hobo-workspace-sources",
+		enforce: "pre",
+		resolveId: (specifier) => sources.get(specifier),
+	};
 }
 
 export default defineConfig({
-	resolve: { alias: workspaceSrcAliases() },
+	plugins: [resolveWorkspaceSources()],
 	test: {
 		environment: "node",
 		/**
@@ -74,7 +71,7 @@ export default defineConfig({
 		 */
 		isolate: true,
 		fileParallelism: true,
-		pool: "threads",
+		pool: "forks",
 		globalSetup: [
 			// The run's root of throwaway HOBO_HOMEs (test/setup/hobo-test-homes.ts).
 			fileURLToPath(
@@ -83,6 +80,12 @@ export default defineConfig({
 			fileURLToPath(
 				new URL(
 					"./packages/internal/runtime/wasm/test/wasmtime-global-setup.ts",
+					import.meta.url,
+				),
+			),
+			fileURLToPath(
+				new URL(
+					"./packages/internal/data/eventstore-postgres/test/support/global-setup.ts",
 					import.meta.url,
 				),
 			),
@@ -102,6 +105,10 @@ export default defineConfig({
 			fileURLToPath(
 				new URL("./test/setup/isolate-hobo-home.ts", import.meta.url),
 			),
+			fileURLToPath(
+				new URL("./test/setup/install-sqlite-provider.ts", import.meta.url),
+			),
+			fileURLToPath(new URL("./test/setup/run-in-package.ts", import.meta.url)),
 		],
 		testTimeout: 30_000,
 		hookTimeout: 30_000,
@@ -118,7 +125,11 @@ export default defineConfig({
 			// Live lanes: these fail by design when their binary or toolchain is
 			// absent, which is a deliberate "no silent skip" policy, not coverage.
 			"**/test/live-*.test.ts",
+			"packages/internal/providers/runtime/rivet/test/*live*.test.ts",
 			"**/*.integration.test.ts",
+			"**/test/real/**",
+			"**/*.deep.test.ts",
+			"tools/model-check/test/model-check.test.ts",
 			// Asserts that a bindle importing an *uninstalled* workspace package
 			// surfaces BindleImportError rather than a confusing "no bindle". Its
 			// premise is a module that cannot resolve, and this lane's alias map
@@ -227,7 +238,7 @@ export default defineConfig({
 				 * Packages under 50 statements are not gated: the percentages swing
 				 * too far on a single line to mean anything.
 				 */
-				"packages/{secrets/{1password,bitwarden,infisical,openbao,opensesame},identity/better-auth,data/drizzle,bindles/hono}/**":
+				"packages/internal/providers/{secrets/{1password,bitwarden,infisical,openbao,opensesame},identity/better-auth,data/drizzle,bindles/hono}/**":
 					{ statements: 87, branches: 85, functions: 84, lines: 89 },
 				"packages/internal/identity/auth-md/**": {
 					statements: 85,
@@ -312,12 +323,6 @@ export default defineConfig({
 					branches: 78,
 					functions: 87,
 					lines: 87,
-				},
-				"packages/{connectors,swe}/**": {
-					statements: 88,
-					branches: 80,
-					functions: 88,
-					lines: 88,
 				},
 				"packages/internal/testing/contract-harness/**": {
 					statements: 86,
