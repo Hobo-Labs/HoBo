@@ -97,9 +97,14 @@ granted for another key. Appended events are copied. The package runs the shared
 
 `tenantScopedAppId` joins tenant, camp and app as `acme--prod--orders`. Start
 `daprd` with this value (`config.appId`) as its `--app-id`: generated components
-list it in `scopes`, and a sidecar with another id does not load them. A part
-cannot contain a dot, a space or `--`, or start or end with `-`. Earlier versions
+list it in `scopes`, and a sidecar with another id does not load them. Any
+character other than a letter, a digit or a single inner `-` is escaped, so
+`acme.com` becomes `acme_2e_com`. Kubernetes allows only lowercase labels as app
+ids, so there use tenant, camp and app names that need no escape. Earlier versions
 joined the parts with dots, which `daprd` refuses.
+
+A generated Kafka component carries `fromBinding:` references. `daprd` does not
+resolve them; replace them before you load the component.
 
 `servePrivate` serves in-process handlers. It throws and names the component when
 one has no handler.

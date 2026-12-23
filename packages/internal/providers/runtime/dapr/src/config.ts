@@ -24,14 +24,10 @@ export function parseDaprDeployMode<T>(value: T): DaprDeployMode {
 const APP_ID_SEPARATOR = "--";
 
 function appIdPart(value: string, field: string): string {
-	const part = nonEmpty(value, field);
-	if (/[.\s]|--|^-|-$/u.test(part))
-		throw new MessagingParseError(
-			field,
-			"text without dots, spaces, '--' or a '-' at either end",
-			part,
-		);
-	return part;
+	return nonEmpty(value, field).replace(
+		/[^A-Za-z0-9-]|^-|-$|(?<=-)-/gu,
+		(character) => `_${character.codePointAt(0)?.toString(16)}_`,
+	);
 }
 
 export function tenantScopedAppId(
@@ -41,10 +37,14 @@ export function tenantScopedAppId(
 ): string {
 	const tenant = appIdPart(tenantId, "tenantId");
 	const camp = appIdPart(campId, "campId");
-	const parts = nonEmpty(app, "app").split(APP_ID_SEPARATOR);
-	const scoped =
-		parts.length === 3 && parts[0] === tenant ? parts : [tenant, camp, app];
-	return scoped.map((part) => appIdPart(part, "app")).join(APP_ID_SEPARATOR);
+	const name = nonEmpty(app, "app");
+	if (
+		name.startsWith(`${tenant}${APP_ID_SEPARATOR}`) &&
+		name.split(APP_ID_SEPARATOR).length === 3 &&
+		/^[\w-]+$/u.test(name)
+	)
+		return name;
+	return [tenant, camp, appIdPart(name, "app")].join(APP_ID_SEPARATOR);
 }
 
 export function parseDaprRuntimeConfig<T>(input: T): DaprRuntimeConfig {

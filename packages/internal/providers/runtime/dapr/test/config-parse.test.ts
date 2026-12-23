@@ -79,15 +79,29 @@ describe("tenantScopedAppId", () => {
 		expect(() => tenantScopedAppId("acme", "camp-1", "")).toThrow(/app/);
 	});
 
-	it("refuses parts that daprd rejects or that could make two ids equal", () => {
-		for (const bad of ["a.b", "a--b", "-a", "a-", "a b"]) {
-			expect(() => tenantScopedAppId(bad, "camp", "app")).toThrow(/tenantId/);
-			expect(() => tenantScopedAppId("acme", bad, "app")).toThrow(/campId/);
-			expect(() => tenantScopedAppId("acme", "camp", bad)).toThrow(/app/);
-		}
-		expect(() => tenantScopedAppId("acme", "camp", "other--camp--app")).toThrow(
-			/app/,
+	it("escapes what daprd rejects or what could make two ids equal", () => {
+		expect(tenantScopedAppId("acme.com", "camp_1", "my app")).toBe(
+			"acme_2e_com--camp_5f_1--my_20_app",
 		);
+		const parts = ["a", "b", "a.b", "a-b", "a--b", "-a", "a-", "a_2e_b", "é"];
+		const ids = parts.flatMap((tenant) =>
+			parts.flatMap((camp) =>
+				parts.map((app) => tenantScopedAppId(tenant, camp, app)),
+			),
+		);
+		expect(new Set(ids).size).toBe(parts.length ** 3);
+		for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9_-]+$/u);
+	});
+
+	it("does not take another tenant's scoped name as its own", () => {
+		expect(tenantScopedAppId("acme", "camp", "other--camp--app")).toBe(
+			"acme--camp--other-_2d_camp-_2d_app",
+		);
+	});
+
+	it("keeps an escaped id when a config is parsed again", () => {
+		const config = parseDaprRuntimeConfig(doc({ tenantId: "acme.com" }));
+		expect(parseDaprRuntimeConfig({ ...config }).appId).toBe(config.appId);
 	});
 
 	it("refuses a non-string in any position", () => {
