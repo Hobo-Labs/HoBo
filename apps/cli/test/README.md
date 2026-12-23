@@ -38,3 +38,8 @@ The PostgreSQL case in `cd-release-restore.test.ts` runs when
 by Unix socket (`postgresql://user@%2Fsocket%2Fdirectory/postgres`). It drops its
 databases without `FORCE` first: `pool.end()` returns before its connections
 close, and terminating them raises an error no test handles.
+
+`cd-production-access.test.ts` opens the release host's operator access against
+a real runtime and keeps each refused certificate, request, session and release
+action in a table. `local-container-serve.test.ts` serves an approved project
+from its snapshot and replaces only the Docker engine.
