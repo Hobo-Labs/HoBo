@@ -1,0 +1,24 @@
+{
+  "id": "kv-live",
+  "name": "Live Valkey over RESP",
+  "from": "scripts/ci/lanes/kv-live.sh",
+  "events": ["pull_request"],
+  "paths": [
+    "packages/internal/data/kv/**",
+    "packages/internal/providers/data/upstash/**",
+    "scripts/ci/lanes/kv-live.sh",
+    "scripts/ci/lanes/kv-live.json"
+  ],
+  "turbo": true,
+  "seconds": 40,
+  "needs": {
+    "install": true,
+    "browser": false,
+    "java": false,
+    "docker": true,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 10,
+  "notes": "Runs the Redis-protocol suites of @hobo/data-kv and @hobo/data-upstash against the valkey-server binary from a digest-pinned image. Workspace shards skip them because the runner has no server. Fails when the binary is missing or any test is skipped. New lane, no replaced job: seconds is an estimate."
+}
