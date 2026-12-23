@@ -219,7 +219,8 @@ Nod’s [schedule guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c
 and [notification guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/use/chat.md#notifications)
 at the pinned revision, read on December 23, 2026. The
 [offline check trial](study/offline-check.md) describes the evidence needed
-before anyone claims more.
+before anyone claims more, and `scripts/test/nod-claims.test.ts` fails on common
+wordings of the claim.
 
 ## Check local readiness
 

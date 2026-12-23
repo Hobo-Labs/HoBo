@@ -42,10 +42,10 @@ VM. Leave the page alone except where a step changes it.
 
 | Step | What the operator or owner does | Pass condition |
 | --- | --- | --- |
-| `schedule` | The owner asks Nod, in chat, to check the page every 30 minutes and report in Nod only when the value changes. The owner reviews any permission request. | **Scheduled** shows the schedule as on, with the intended next run. The saved baseline is the page’s current value. |
+| `schedule` | The owner sends the request below in chat, with a check every 30 minutes, and reviews any permission request. | **Scheduled** shows the schedule as on, with the intended next run. The saved baseline is the page’s current value. |
 | `change` | At least five minutes before the next due time, close Nod on every device, then change the value. Wait until ten minutes after the due time. Open Nod on the second device. | The page was requested and Nod’s result was posted after the last client closed and before the second device connected. The result gives the new value. |
-| `no-change` | Leave the page as it is through the next due time. | The page was requested, the run finished and Nod sent no message about a change. |
-| `unavailable` | Make the page return status 503 through the next due time. | The page was requested. Nod may say that the check failed, but it reports no change and no new value. |
+| `no-change` | Leave the page as it is through the next due time. | The page was requested, the run’s check is recorded as `verified` and Nod sent no message about a change. |
+| `unavailable` | Make the page return status 503 until ten minutes after the next due time. | The page’s log shows a 503 for this run’s request and no other status since the last step. Nod may say that the check failed, but it reports no change and no new value. |
 | `cancel` | Restore the page with the same value. The owner asks Nod to stop the check, then waits until ten minutes after the next due time. | **Scheduled** shows the schedule as paused. There is no new request and no new run. |
 | `cleanup` | Select **Delete schedule**. Remove the page and its log, then complete `teardown` from the first session script. | The schedule, page, VM and volumes are gone, and any charge started for this run is confirmed ended. |
 
@@ -74,7 +74,7 @@ record, as do addresses, names and credentials.
 | Scheduled time | `scheduledFor` |
 | Actual time | `createdAt`, when Nod started the run. |
 | Page requested | The page’s log. |
-| Check recorded | `observation.checkedAt`, if Nod saved one. |
+| Check recorded | `observation.checkedAt` and `observation.status`, if Nod saved them. The status is `verified` or `unavailable`. |
 | Result posted | The time shown on Nod’s message. |
 | Delay | Actual time minus scheduled time, in milliseconds. |
 | Model cost | `costUsd` for a scheduled run. `schedule` and `cancel` are chat requests, which that response leaves out, so take their cost from **Usage**. Write `unknown` when no cost is shown, as can happen with subscription plans. Never write zero for an unknown cost. |
