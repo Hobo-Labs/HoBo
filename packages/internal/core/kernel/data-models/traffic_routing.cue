@@ -2,13 +2,17 @@ package data_models
 
 // ADR-0143 provider-neutral routing constraints. Provider capability gaps are
 // represented by ApplyResult rather than weakening these boundary invariants.
-#WeightStrategy: "static" | "prefer-healthy" | "locality"
+#WeightStrategy: "static" | "prefer-healthy" | "geography" | "latency"
+
+#RoutingRegion: "western-north-america" | "eastern-north-america" | "western-europe" | "eastern-europe" | "northern-south-america" | "southern-south-america" | "oceania" | "middle-east" | "northern-africa" | "southern-africa" | "southern-asia" | "southeast-asia" | "northeast-asia"
+
+#RoutingCountry: string & =~"^(?:A[DEFGILMOQRSTUWXZ]|B[ABDEFGHIJLMNOQRSTVWYZ]|C[ACDFGHIKLMNORUVWXYZ]|D[EJKMOZ]|E[CEGHRST]|F[IJKMOR]|G[ABDEFGHILMNPQRSTUWY]|H[KMNRTU]|I[DELMNOQRST]|J[EMOP]|K[EGHIMNPRWYZ]|L[ABCIKRSTUVY]|M[ACDEFGHKLMNOPQRSTUVWXYZ]|N[ACEFGILOPRUZ]|O[M]|P[AEFGHKLMNRSTWY]|Q[A]|R[EOSUW]|S[ABCDEGHIJKLMNORSTVXYZ]|T[CDFGHJKLMNORTVWZ]|U[AGMSYZ]|V[ACEGINU]|W[FS]|Y[ET]|Z[AMW])$"
 
 #ProviderKind: string & =~"^\\S(.*\\S)?$"
 
 #Realization: "full" | "partial" | "none"
 
-#Capability: "weighted-backends" | "health-aware" | "locality-aware" | "path-prefix" | "header-match" | "availability-constraints" | "resiliency"
+#Capability: "weighted-backends" | "health-aware" | "geography-aware" | "latency-aware" | "path-prefix" | "header-match" | "availability-constraints" | "resiliency"
 
 #TrafficRoutingBackendRecord: {
 	id:              string & !=""
@@ -23,10 +27,27 @@ package data_models
 	headers?: [string & =~"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"]: string
 }
 
+#TrafficRoutingGeographyRecord: {
+	areas:       [#RoutingRegion | #RoutingCountry, ...(#RoutingRegion | #RoutingCountry)]
+	backend_ids: [string & !="", ...string & !=""]
+}
+
 #TrafficRoutingRuleRecord: {
 	match?:           #TrafficRoutingMatchRecord
 	backends:         [#TrafficRoutingBackendRecord, ...#TrafficRoutingBackendRecord]
 	weight_strategy?: #WeightStrategy
+	geographies?:     [...#TrafficRoutingGeographyRecord]
+	if weight_strategy != _|_ {
+		if weight_strategy == "geography" {
+			geographies: [#TrafficRoutingGeographyRecord, ...#TrafficRoutingGeographyRecord]
+		}
+		if weight_strategy != "geography" {
+			geographies?: []
+		}
+	}
+	if weight_strategy == _|_ {
+		geographies?: []
+	}
 }
 
 #TrafficRoutingAvailabilityRecord: {

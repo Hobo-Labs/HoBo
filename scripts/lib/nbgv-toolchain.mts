@@ -41,6 +41,7 @@ export function nbgvMiseExecEnv(
 	return {
 		...base,
 		MISE_CONFIG_DIR: nbgvMiseReleaseDir(repoRoot),
+		MISE_DOTNET_ISOLATED: "true",
 		MISE_IGNORED_CONFIG_PATHS: ignored,
 		PATH: nbgvMiseExecPath(base.PATH, hostNodeExecPath),
 	};
@@ -136,6 +137,7 @@ function runMiseInstallWithHeartbeat(
 	return new Promise((resolve, reject) => {
 		const child = spawn("mise", argv, {
 			cwd: repoRoot,
+			detached: true,
 			stdio: "inherit",
 			env: nbgvMiseExecEnv(repoRoot),
 		});
@@ -146,7 +148,7 @@ function runMiseInstallWithHeartbeat(
 		}, 15_000);
 		const timer = setTimeout(() => {
 			log("nbgv-toolchain: install timeout — sending SIGTERM to mise");
-			child.kill("SIGTERM");
+			if (child.pid !== undefined) process.kill(-child.pid, "SIGTERM");
 		}, timeoutMs);
 		child.on("error", (err) => {
 			clearInterval(heartbeat);
