@@ -627,6 +627,73 @@ the latest committed record. Missing evidence holds the decision. Review
 the output with the owner before opening one writer and scheduler. The
 command neither changes DNS nor touches either installation.
 
+| What you know | What the command prints | What to do |
+| --- | --- | --- |
+| A writer or scheduler may still be running | `writers-not-fenced` | Stop Nod on both hosts, then review again. |
+| You cannot name the last confirmed record | `last-commit-unverified` | Stop. Find the last record Nod confirmed before you open either copy. |
+| The new server failed its TLS or readiness check, took no write, and the old copy matches the last record | `review-source-return` | Restore the old route and start only the old server. |
+| The new server took a write and its copy matches the last record | `review-destination-recovery` | Keep the old server stopped. Repair the new server, or back it up and restore that backup on a fresh installation. |
+| The new server took a write and its copy does not match, or you cannot tell whether it took one | `writer-or-snapshot-state-unverified` | Stop. See below. |
+| You cannot reach one of the hosts | Do not run it | Change nothing. Get access back, then review again from the start. |
+
+**Stop when the state is unknown.** If no copy matches the last confirmed
+record, keep both servers stopped and both copies and every backup in place.
+Do not change DNS, restore over a copy or start Nod to have a look, because
+starting it can run schedules and write. The owner has to compare the copies
+and decide which records to keep. If a recovery is interrupted, keep Nod
+stopped and review again. The decision depends only on the evidence, so the
+same evidence gives the same answer.
+
+Recovery cannot undo what Nod already did elsewhere, such as a message it
+sent. Give the owner the list of actions that ran.
+
+**Costs continue until you stop them.** An aborted move leaves you paying for
+both hosts, at the sum of their hourly prices, plus stored backups and any
+charge for sending data again. Nothing here removes a host for you. Stopping
+Nod does not stop the host charge. Delete a host only after the recovered
+copy is verified and backed up and the owner agrees.
+
+### Rehearse a failed move
+
+Run `pnpm run move:rehearse` to see these decisions carried out on made-up
+data in a temporary folder. It needs no server, contacts nothing and removes
+the folder at the end.
+
+| Case | What happens |
+| --- | --- |
+| `failed-readiness` | The new copy fails its check before the switch. The old copy opens again with every record. |
+| `failed-after-write` | The new copy takes a write and then fails. A fresh copy is made from it. The old copy is started by mistake, and the rehearsal's own write lock refuses its writes. A real Nod has no such lock. |
+| `interrupted-recovery` | Recovery stops while the fresh copy is compared, then again at the last check before the switch, and finishes on the third try. |
+| `operator-access-lost` | Recovery holds and changes no file until access returns. |
+| `unknown-state` | The new copy has lost its last record. Every copy stays closed. |
+
+For each case, the JSON output lists the checksum and last record of every
+copy before and after, the decision, the record verified before a copy
+reopened, the outage, the cost of running both hosts, what they still cost
+per hour and a trace of the steps. It holds no record text, file paths or addresses, so you can share it.
+The command exits with an error code if a case ends differently.
+
+The clock and prices are simulated, so the outage and cost show how they are
+counted and do not predict your move. The rehearsal has no Vault, TLS or DNS,
+and an interruption is a failed step, not a half-written copy or a killed
+process.
+
+**A real Nod behaves differently in three ways.** These were seen with the
+pinned Nod version, moving made-up data between separate installations on one
+machine:
+
+- Nod does not know it has been replaced. An old copy that is started again
+  accepts writes and can run its schedules. Only keeping it stopped prevents
+  that.
+- `backup.sh` starts again whatever was running before it. Stop the `server`
+  service first, or the old copy reopens when the backup ends.
+- An interrupted `backup.sh` leaves no `complete` file, and `restore.sh`
+  refuses that backup. After an interrupted `restore.sh`, use a fresh checkout
+  and a new project name. Keep the unfinished one until the recovery is
+  verified.
+
+A return between two real hosts has not been recorded yet.
+
 ## Review an upgrade on an isolated host
 
 Before stopping a healthy installation, follow the upstream
