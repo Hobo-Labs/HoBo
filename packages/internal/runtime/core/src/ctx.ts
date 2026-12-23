@@ -54,7 +54,7 @@ export interface CtxEffects {
 	random(label?: string): number;
 	actor?(ref: { typeName: string; key: string }): ActorStub;
 	token?: TokenBroker;
-	tool?(name: string, input: JsonValue): Promise<JsonValue>;
+	tool?(name: string, input: JsonValue, opts?: StepOptions): Promise<JsonValue>;
 }
 
 export interface RuntimeContext {
@@ -71,7 +71,7 @@ export interface RuntimeContext {
 	random(label?: string): number;
 	actor(ref: { typeName: string; key: string }): ActorStub;
 	token(request: WitTokenRequest): WitTokenHandle;
-	tool(name: string, input: JsonValue): Promise<JsonValue>;
+	tool(name: string, input: JsonValue, opts?: StepOptions): Promise<JsonValue>;
 }
 
 /**
@@ -116,14 +116,18 @@ export function createRuntimeContext(input: {
 			}
 			return effects.token(request);
 		},
-		async tool(name: string, toolInput: JsonValue): Promise<JsonValue> {
+		async tool(
+			name: string,
+			toolInput: JsonValue,
+			opts?: StepOptions,
+		): Promise<JsonValue> {
 			requireCapability(toolCapability(name));
 			if (!effects.tool) {
 				throw new CapabilityDeniedError(toolCapability(name), [
 					...capabilities,
 				]);
 			}
-			return effects.tool(name, toolInput);
+			return effects.tool(name, toolInput, opts);
 		},
 	});
 }
