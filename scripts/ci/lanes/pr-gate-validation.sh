@@ -88,6 +88,7 @@ if [ "$EVENT_NAME" = "merge_group" ]; then
 	fi
 	node --no-warnings scripts/ci/repo-scan.mts
 	pnpm run lint:all
+	node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
 	if [ "${HOBO_CI_VERIFIED_IMPACT:-}" = "true" ]; then
 		echo "Matching PR checkpoint covers affected checks. Plugin validation completed on the queue commit."
 		exit 0

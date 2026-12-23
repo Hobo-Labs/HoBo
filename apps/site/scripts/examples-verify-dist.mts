@@ -936,6 +936,18 @@ if (STRIPPED) {
 			(await editor.locator("[data-no-cost]").isVisible()) &&
 				!(await editor.locator("[data-cost-options]").isVisible()),
 		);
+		const hosting = editor.locator("[data-hosting]");
+		const privateCosts = await hosting.locator("summary").allTextContents();
+		await rule("all");
+		const allCosts = await hosting.locator("summary").allTextContents();
+		check(
+			"guide: hosting costs follow the chosen rule",
+			privateCosts.join() === "This browserUSD 0.00" &&
+				allCosts.length > 1 &&
+				allCosts.includes(privateCosts.join()),
+			allCosts.join(),
+		);
+		await rule("private");
 		await apply();
 		check(
 			"guide: private mode blocks every cloud",

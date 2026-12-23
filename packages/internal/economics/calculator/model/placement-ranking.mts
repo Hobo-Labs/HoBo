@@ -1,4 +1,4 @@
-import { ok, throws } from "node:assert/strict";
+import { ok, strictEqual, throws } from "node:assert/strict";
 import ts from "typescript";
 import { capture, program, theorem } from "./placement-binding.mts";
 
@@ -147,19 +147,28 @@ const operators = new Map(
 		">=": ">=",
 	}),
 );
+const orderTerms = new Map(
+	Object.entries({
+		"amount(a.totals.day90)": "later",
+		"amount(b.totals.day90)": "otherLater",
+		"a.choice": "choice",
+		"b.choice": "otherChoice",
+		'"stay"': "0",
+	}),
+);
 let blocked = "";
-function lift(node: ts.Node): string {
-	const term = terms.get(node.getText());
+function lift(node: ts.Node, scope = terms): string {
+	const term = scope.get(node.getText()) ?? terms.get(node.getText());
 	if (term) return term;
 	if (
 		ts.isPrefixUnaryExpression(node) &&
 		node.operator === ts.SyntaxKind.ExclamationToken
 	)
-		return `(not ${lift(node.operand)})`;
+		return `(not ${lift(node.operand, scope)})`;
 	if (ts.isBinaryExpression(node)) {
 		const op = operators.get(node.operatorToken.getText());
 		ok(op);
-		return `(${op} ${lift(node.left)} ${lift(node.right)})`;
+		return `(${op} ${lift(node.left, scope)} ${lift(node.right, scope)})`;
 	}
 	ok(ts.isCallExpression(node) && !node.questionDotToken);
 	if (node.expression.getText() === "results.some") {
@@ -178,11 +187,28 @@ function lift(node: ts.Node): string {
 	}
 	if (node.expression.getText() === "mul") {
 		ok(node.arguments.length === 2);
-		return `(* ${node.arguments.map(lift).join(" ")})`;
+		return `(* ${node.arguments.map((argument) => lift(argument)).join(" ")})`;
 	}
 	ok(node.expression.getText() === "compare" && node.arguments.length === 2);
-	const [a, b] = node.arguments.map(lift);
+	const [a, b] = node.arguments.map((argument) => lift(argument, scope));
 	return `(ite (< ${a} ${b}) (- 1) (ite (> ${a} ${b}) 1 0))`;
+}
+function flag(node: ts.Node) {
+	ok(
+		ts.isCallExpression(node) &&
+			node.expression.getText() === "Number" &&
+			node.arguments.length === 1 &&
+			node.arguments[0],
+	);
+	return `(ite ${lift(node.arguments[0], orderTerms)} 1 0)`;
+}
+function liftOrder(node: ts.Node): string {
+	if (!ts.isBinaryExpression(node)) return lift(node, orderTerms);
+	const operator = node.operatorToken.getText();
+	if (operator === "-") return `(- ${flag(node.left)} ${flag(node.right)})`;
+	strictEqual(operator, "||");
+	const first = liftOrder(node.left);
+	return `(ite (distinct ${first} 0) ${first} ${liftOrder(node.right)})`;
 }
 const bindings = Object.fromEntries(
 	["loss", "eligible", "complete", "compare", "tie", "report"].map((k) => [
@@ -224,7 +250,10 @@ const extras = Object.fromEntries(
 		"stale",
 		"unused",
 		"product",
-	].map((key) => [key, lift(extract(key))]),
+	].map((key) => [
+		key,
+		key === "order" ? liftOrder(extract(key)) : lift(extract(key)),
+	]),
 );
 theorem("PlacementExtras", extras);
 for (const [name, fault] of [
@@ -236,6 +265,11 @@ for (const [name, fault] of [
 	["unknown", "false"],
 	["over", "(>= cost cap)"],
 	["order", "(ite (< cost other) (- 1) 1)"],
+	["order", "(ite (< cost other) (- 1) (ite (> cost other) 1 0))"],
+	[
+		"order",
+		"(ite (distinct cost other) (- cost other) (- (ite (= otherChoice 0) 1 0) (ite (= choice 0) 1 0)))",
+	],
 	["absent", "false"],
 	["foreign", "false"],
 	["stale", "(or (> quoted today) (< ends today))"],
@@ -246,5 +280,5 @@ for (const [name, fault] of [
 		code: "ERR_ASSERTION",
 	});
 console.log(
-	"Metered token estimates and first-month hosting selection verified with thirteen mutation controls",
+	"Metered token estimates and first-month hosting selection verified with fifteen mutation controls",
 );
