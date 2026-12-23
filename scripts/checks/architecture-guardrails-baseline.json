@@ -12,7 +12,6 @@
 		"packages/internal/runtime/browser",
 		"packages/internal/core/commands",
 		"packages/internal/core/management",
-		"packages/internal/core/sdk",
 		"packages/internal/runtime/wit"
 	],
 	"missing-pact-contract": [
