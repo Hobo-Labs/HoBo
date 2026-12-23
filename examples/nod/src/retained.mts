@@ -1,4 +1,3 @@
-import { isAbsolute } from "node:path";
 import { parseArgs } from "node:util";
 
 import {
@@ -6,18 +5,23 @@ import {
 	withStoreReader,
 	withStoreWriter,
 } from "./retained-store.mts";
+import { storeLocation } from "./store-location.mts";
 
 const { values, positionals } = parseArgs({
 	allowPositionals: true,
 	options: {
+		home: { type: "string" },
 		store: { type: "string" },
+		"external-store": { type: "boolean", default: false },
 		bundle: { type: "string" },
 		backup: { type: "string" },
 	},
 });
-const root = values.store;
-if (!root || !isAbsolute(root))
-	throw new Error("Give the store as --store <absolute path>.");
+const root = await storeLocation({
+	home: values.home,
+	store: values.store,
+	external: values["external-store"],
+});
 const bundle = () => requireDigest(values.bundle, "bundle");
 const backup = () => requireDigest(values.backup, "backup archive");
 
