@@ -11,6 +11,7 @@ import {
 	createRegistryFromProviders,
 	type IacProgram,
 	type IacProvider,
+	parseRecoveryEvidence,
 } from "@hobo/control-plane";
 import type { JsonObject } from "@hobo/core/json";
 import { at, first } from "@hobo/core/total-access";
@@ -196,6 +197,9 @@ describe("CLI <-> Yard boundary pact", () => {
 		const result = await client.down(bindle, {
 			deploymentId: "pact-down",
 			session,
+			recoveryEvidence: ["sessions", "assets", "ledger"].map((resourceId) =>
+				parseRecoveryEvidence({ resourceId, statement: "waiver:fixture" }),
+			),
 		});
 
 		const expected = interaction(
