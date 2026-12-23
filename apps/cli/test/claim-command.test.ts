@@ -171,11 +171,11 @@ describe("createClaimCommand", () => {
 			expect((await claim("alice")).status).toBe("denied");
 			await signIn("alice");
 			expect((await claim("acme")).status).toBe("claimed");
-			expect((await claim("acme")).message).not.toContain("accepted");
+			expect((await claim("acme")).message).toContain("not accepted it yet");
 			expect((await claim("carol")).status).toBe("claimed");
 
 			await signIn("carol");
-			expect((await claim("carol")).message).toContain("accepted");
+			expect((await claim("carol")).message).toContain("You accepted it");
 			expect((await claim("carol")).message).not.toContain("accepted");
 			await signIn("alice");
 			expect((await claim("alice")).status).toBe("denied");

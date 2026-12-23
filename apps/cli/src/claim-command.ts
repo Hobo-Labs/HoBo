@@ -366,16 +366,20 @@ export function createClaimCommand(
 				previousOwner?.kind === newOwner.kind &&
 				previousOwner?.id === account
 			) {
-				const accepted =
-					ownerSignedIn &&
-					standing.claimedBy !== undefined &&
-					!isOwner(standing.claimedBy);
+				const unaccepted =
+					standing.claimedBy !== undefined && !isOwner(standing.claimedBy);
+				const accepted = unaccepted && ownerSignedIn;
+				const acceptance = accepted
+					? " You accepted it, so the account that claimed it for you can no longer change it."
+					: unaccepted
+						? ` ${account} has not accepted it yet: sign in as ${account} with \`hobo login\`, then run \`hobo claim ${account}\`.`
+						: "";
 				if (accepted) await recordClaim();
 				return {
 					ok: true,
 					status: "already_claimed",
 					code: "HOBO_OK",
-					message: `hobo claim: deployment "${deploymentId}" is already bound to ${account}.${accepted ? " You accepted it, so the account that claimed it for you can no longer change it." : ""}`,
+					message: `hobo claim: deployment "${deploymentId}" is already bound to ${account}.${acceptance}`,
 					data: {
 						command: "claim",
 						mode: "local",
@@ -398,7 +402,7 @@ export function createClaimCommand(
 					message: "hobo claim: another account already owns this deployment.",
 					remediation: [
 						"Sign in to this project as the current owner with `hobo login`, then run `hobo claim` for the new account.",
-						"To correct a claim you made while signed in, sign in as the same account. This works until the new owner accepts it by running `hobo claim` for their own account.",
+						"To correct a claim you made while signed in, sign in as the same account. This works until the new owner signs in and accepts it by running `hobo claim` for their own account.",
 					],
 					data: { command: "claim" },
 				};
