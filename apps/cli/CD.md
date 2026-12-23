@@ -348,27 +348,34 @@ The runner fleet's delivery module in the examples below defines all three.
 build qualifies upstream. `promote origin` starts one by hand. Two conditions
 must hold before a Camp changes:
 
-- **Cost is declared.** A delivery module that `serve cd` loads exports
-  `fanoutCost` with two async functions. `quote({ build, campId })` returns the
-  cost of one Camp, and `budget(stationId)` returns `{ limit, used }` in the
-  same unit. The optional `entitlement(stationId)` caps the number of Camps.
-  Only one loaded module may export it, and a JSON file cannot. A missing or
-  invalid figure halts the fan-out before a Camp changes. `fanout show` then
-  reports `fanout-failure-budget-exceeded` or `fanout-mandatory-group-failed`;
-  check `fanoutCost` first.
+- **Cost is declared.** A module loaded with `--yard` or `HOBO_CD_TOPOLOGY`
+  exports `fanoutCost`, shown below. `quote` returns the cost of one Camp, and
+  `budget` returns `{ limit, used }` in the same unit. The optional
+  `entitlement(stationId)` caps the number of Camps. Only one loaded module may
+  export it, and a JSON file cannot. Without it no fan-out starts: `serve cd`
+  names the waiting nodes when it starts, and `promote origin` refuses with
+  `fanout-cost-missing`. `promote origin` starts the fan-out in its own process,
+  so give it the same modules as `serve cd`.
+
+  Every Camp's promotion checks the whole fan-out against `limit - used`, so
+  leave this fan-out's own Camps out of `used`. A figure that is missing,
+  invalid or cannot be read fails that Camp, which counts against the node's
+  `maxFailures`. `fanout show` lists the failed Camps.
 - **The Camp is reachable.** A Camp the Station has had no contact with carries
   the `hobo.cd/unreachable` taint, which `camp show` lists. A Placement leaves
   the Camp out unless it tolerates that taint, and a fan-out defers it. To
   deliver to it anyway, promote the build with `--camp`, `--pipeline` and
   `--node`.
 
-```js
+```ts
 export const fanoutCost = {
-  quote: async ({ build, campId }) => 1,
-  budget: async (stationId) =>
+  quote: async () => 1,
+  budget: async (stationId: string) =>
     stationId === "team" ? { limit: 5, used: 0 } : undefined,
 };
 ```
+
+`quote` receives `{ build, campId }`.
 
 ### Reading drift
 

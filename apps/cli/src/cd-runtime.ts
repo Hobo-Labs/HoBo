@@ -841,10 +841,10 @@ async function openComposedCdRuntime(
 					previewAuthority,
 				)
 			: undefined;
-	const placementContext = async () => ({
-		stationId: config.stationId,
-		subject: UNRESTRICTED_SUBJECT,
-	});
+	const placementContext = async () =>
+		options.gate?.subject
+			? undefined
+			: { stationId: config.stationId, subject: UNRESTRICTED_SUBJECT };
 	const factories = withRunnerHostHealthIngest(
 		{
 			...defaultCdFactories,
@@ -855,7 +855,9 @@ async function openComposedCdRuntime(
 				return runtimeArtifacts;
 			},
 			createPipelineController: (deps) =>
-				createPipelineController({ ...deps, placementContext }),
+				createPipelineController(
+					fanoutCost ? { ...deps, placementContext } : deps,
+				),
 			createFailoverController: (deps) =>
 				createFailoverController({ ...deps, placementContext }),
 			createPlacementEngine: (deps) =>
@@ -1183,6 +1185,7 @@ async function openComposedCdRuntime(
 				ctx,
 				cwd: options.cwd,
 				simulated: config.simulate,
+				pricesFanouts: fanoutCost !== undefined,
 				conductor: (campIds) =>
 					campIds.every(publishes) ? publisher(campIds) : conductor(campIds),
 				runAgent: async ({ flags }) => {

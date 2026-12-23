@@ -18,6 +18,7 @@ import { packageApplication } from "../src/cd-application.js";
 import * as modules from "../src/cd-delivery-module.js";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
 import { openCdRuntime } from "../src/cd-runtime.js";
+import { startCdServer } from "../src/cd-serve.js";
 import { campIdOf } from "../src/cd-topology.js";
 import type { YardObservation } from "../src/cd-yard-contract.js";
 
@@ -256,6 +257,20 @@ export const fanoutCost = { quote: async () => 1, budget: async () => undefined 
 	const first = await record("1");
 	await promote(first.alias, stage, "staging");
 	const node = { pipeline: "shop", node: "production" };
+	const digest = (version: string) => `sha256:${version.repeat(64)}`;
+	const versions = () =>
+		camps.map((id) => serving.get(id.split("/")[0] ?? "")?.artifactDigest);
+	const shop = {
+		cd,
+		digest,
+		host,
+		node,
+		pass,
+		runtime: opened.value,
+		versions,
+	};
+	if (!fanoutCost)
+		return { ...shop, seen: new Set<string>(), settle: async () => undefined };
 	await until(
 		"a deferred first fan-out",
 		async () => (await cd.fanout.list(node))[0]?.deferred.length === 2,
@@ -267,9 +282,6 @@ export const fanoutCost = { quote: async () => 1, budget: async () => undefined 
 			all.filter(({ state }) => state === PromotionState.PROMOTED).length === 3
 		);
 	});
-	const digest = (version: string) => `sha256:${version.repeat(64)}`;
-	const versions = () =>
-		camps.map((id) => serving.get(id.split("/")[0] ?? "")?.artifactDigest);
 	expect(versions()).toEqual([digest("1"), digest("1"), digest("1")]);
 	const second = await record("2");
 	await promote(second.alias, stage, "staging");
@@ -285,7 +297,7 @@ export const fanoutCost = { quote: async () => 1, budget: async () => undefined 
 		});
 		return rollout();
 	};
-	return { digest, seen, settle, versions };
+	return { ...shop, seen, settle };
 }
 
 it("starts a pipeline's fleet fan-out from the delivery module and moves one Camp at a time", async () => {
@@ -312,7 +324,15 @@ it("starts a pipeline's fleet fan-out from the delivery module and moves one Cam
 });
 
 it.each([
-	["no cost authority", undefined],
+	[
+		"figures that cannot be read",
+		{
+			quote: async () => 1,
+			budget: async () => {
+				throw new Error("billing is down");
+			},
+		},
+	],
 	[
 		"an invalid quote",
 		{
@@ -340,3 +360,35 @@ it.each([
 		expect(versions()).toEqual([digest("2"), digest("1"), digest("1")]);
 	},
 );
+
+it("starts no fan-out without cost figures, and names the export to add", async () => {
+	const { cd, digest, host, node, pass, runtime, versions } = await openFleet();
+	for (let n = 0; n < 10; n++) await pass();
+	expect(versions()).toEqual([digest("1"), undefined, undefined]);
+	expect(await cd.fanout.list(node)).toEqual([]);
+	const refused = await runCdDeploySubcommand(
+		host,
+		["promote", "origin", "local-build"],
+		{ format: "json", ...node },
+	);
+	expect(refused).toMatchObject({
+		ok: false,
+		data: {
+			reasons: [
+				{
+					code: "fanout-cost-missing",
+					remediation: expect.stringContaining("Export fanoutCost"),
+				},
+			],
+		},
+	});
+	const logged: string[] = [];
+	const server = await startCdServer({
+		runtime: { ...runtime, close: async () => {} },
+		host: "127.0.0.1",
+		port: 0,
+		log: (line) => logged.push(line),
+	});
+	await server.close();
+	expect(logged.join("\n")).toContain("no fan-out starts for shop/production");
+});
