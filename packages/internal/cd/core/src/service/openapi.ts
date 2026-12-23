@@ -107,6 +107,7 @@ const fields = {
 			unit: str,
 			percent: integer,
 			predecessorId: str,
+			hold: { const: "OUTSIDE_WINDOW" },
 			stable: obj(revisionKeys, revisionFields),
 			breach: obj(["reason"], {
 				reason: { const: "HEALTH_BREACH" },

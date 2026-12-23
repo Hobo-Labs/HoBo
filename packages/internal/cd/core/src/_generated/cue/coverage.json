@@ -1,6 +1,6 @@
 {
-  "supported": 234,
-  "total": 296,
+  "supported": 235,
+  "total": 297,
   "definitions": [
     {
       "name": "Digest",
@@ -2111,6 +2111,12 @@
       "name": "ReleaseBreach",
       "file": "release_lineage.cue",
       "line": 20,
+      "supported": true
+    },
+    {
+      "name": "WindowHold",
+      "file": "release_lineage.cue",
+      "line": 24,
       "supported": true
     },
     {

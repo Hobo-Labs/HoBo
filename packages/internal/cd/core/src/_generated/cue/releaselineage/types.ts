@@ -3,6 +3,7 @@
 export type Digest = string
 export type Label = string
 export type Name = string
+export type WindowHold = "OUTSIDE_WINDOW"
 
 export interface CueDefinitions {
 Digest?: Digest
@@ -11,6 +12,7 @@ Name?: Name
 VerifiedRevision?: VerifiedRevision
 PreviousRevision?: PreviousRevision
 ReleaseBreach?: ReleaseBreach
+WindowHold?: WindowHold
 }
 export interface VerifiedRevision {
 planId: Digest
