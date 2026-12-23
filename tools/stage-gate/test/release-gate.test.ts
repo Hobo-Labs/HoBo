@@ -9,6 +9,7 @@ import {
 import {
 	ALL_PASS,
 	checkOf,
+	checkStep,
 	FAILED_WITH_AGENT,
 	FAKE_COMMAND,
 	failedReplayReport,
@@ -190,12 +191,11 @@ describe("the release gate through real processes", () => {
 	it(
 		"a report that used the agent is refused although ai-bdd exited 0",
 		async () => {
-			const run = await runGate({
+			const replay = await checkStep("replay", {
 				...ALL_PASS,
 				run: { exit: 0, report: FAILED_WITH_AGENT },
 			});
-			const replay = checkOf(run, "acceptance-replay");
-			expect(replay).toMatchObject({ status: "failed", exitCode: 1 });
+			expect(replay).toMatchObject({ outcome: "failed", exitCode: 1 });
 			expect(replay.evidence.reason).toContain("options.noAgent is false");
 		},
 		TIMEOUT,
@@ -204,11 +204,12 @@ describe("the release gate through real processes", () => {
 	it(
 		"a report whose exit code disagrees with the process is refused",
 		async () => {
-			const run = await runGate({
+			const replay = await checkStep("replay", {
 				...ALL_PASS,
 				run: { exit: 0, report: failedReplayReport() },
 			});
-			expect(checkOf(run, "acceptance-replay").evidence.reason).toBe(
+			expect(replay).toMatchObject({ outcome: "failed", exitCode: 1 });
+			expect(replay.evidence.reason).toBe(
 				"report.json says exit 1 but ai-bdd exited 0",
 			);
 		},
