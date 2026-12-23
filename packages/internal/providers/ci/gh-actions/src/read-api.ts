@@ -580,14 +580,23 @@ async function answer(
 			const journal = stored(deps.journal, route);
 			if (query.repository !== undefined)
 				await coveredRepositories(deps, accountId, query.repository);
+			const connected = new Set(
+				(await deps.repositories(accountId)).map(({ name }) =>
+					name.toLowerCase(),
+				),
+			);
 			const events: readonly RunnerRouteEvent[] = await journal.decisions({
 				accountId,
 				repository: query.repository,
 				sinceMs: listSince,
-				limit: depth,
+				limit: Math.max(depth, READ_API_MAX_OFFSET + 1),
 			});
 			const { rows, next } = page(
-				events.filter((event) => event.accountId === accountId),
+				events.filter(
+					(event) =>
+						event.accountId === accountId &&
+						connected.has(event.request?.repository.toLowerCase() ?? ""),
+				),
 				query,
 			);
 			return pageBody(

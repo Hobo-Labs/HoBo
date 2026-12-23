@@ -1937,6 +1937,7 @@ the port's 30-day cap.
 | `worker-health:<deployment>:<component>` | `RelayWorkerHealth` (`@hobo/relay`) | 24 h | `@hobo/relay`'s `CacheWorkerHealth` |
 | `provider-spend:<provider>:<providerAccountId>` | what the provider's usage API last reported for the month | 30 days, refreshed | the host's `ProviderUsagePort` |
 | `ring:{hobo-ci:<environment>:feed:<accountId>}:seq`, `…:e:<n>` | counter; `hobo.ci.CiEvent` JSON | 1 h, 500 entries per account | A lease's change of state; `ci.BudgetOverrun`, `ci.AssignmentUnknown`, `ci.LeaseRebuilt`; `ci.JobQueued`, `ci.JobExpired`, `ci.JobAssignmentCleared`, and `ci.JobCompleted` for a job no lease took. Not a write that leaves a lease's state alone (an observed job id, a Sandbox sub-stage) |
+| `ring:{hobo-ci:<environment>:routes:<accountId>}:seq`, `…:e:<n>` | counter; `hobo.ci.RunnerRouteEvent` JSON | 24 h, 1,000 entries per account | `CacheRouteJournal`: a new lease and a `POST /ci/providers/route` answer. Losing it loses explanations, never a job |
 
 ### Helpers on the cache (phase 5)
 
@@ -2221,15 +2222,28 @@ records that `hobo ci` commands and agents read from one route table.
 
 - Every path needs an account token with the `policy:read` scope, the one the
   account API's other reads use, and answers only that token's account:
-  routes and machines are read by account id, runs only from the
-  repositories the account has connected. A repository, run or attempt of
+  machines are read by account id, routes and runs only from the
+  repositories the account has connected now. A repository, run or attempt of
   another account answers 404, as one that does not exist would, and a row a
   store hands back for another account is dropped.
 - Stored records are protobuf JSON; reports are plain JSON. Lists take
   `limit` (1 to 200, default 50) and the previous page's `next` as `cursor`,
   and reach at most 1,000 rows deep; `since` is epoch milliseconds, 90 days
   back by default for lists and 30 for reports.
-- A host that keeps no journal, machine registry or run history (the
+- The journal also holds the relay's own decisions, told apart by `mode`:
+  `lease` for the offer a new lease took, `provider` for an answer to
+  `POST /ci/providers/route`. Neither walks the committed runner order.
+  Automatic retry reads `relay` entries only. The Node host records leases in
+  its SQLite journal when it has one. A stateless host can pass
+  `CacheRouteJournal`, which keeps the last 24 hours, at most 1,000 entries
+  per account. Each is written after the decision stands. A write that fails or
+  takes over a second is reported as `hobo_ci_route_record_failed` and changes
+  nothing: a host wraps its writes in `recordRoute` for that limit. A queued
+  job without a lease has no entry yet, and a lease cancelled while it was
+  being made has none.
+- `createConnectedReadApi` builds the read API from a host's connections and
+  the stores it has.
+- A host that keeps no machine registry or run history (the
   stateless Vercel host, ADR-0179) passes `undefined` for it. Its paths then
   answer 404 `not-stored-here` with the command that reads GitHub instead,
   such as `hobo ci signals` or `gh run list`. The runner order is read from
