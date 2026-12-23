@@ -392,10 +392,12 @@ for (const line of automationChanges.split("\n")) {
 		);
 }
 
-const rootScripts: Record<string, string> = JSON.parse(
+const rootScripts: Record<string, string> | undefined = JSON.parse(
 	readFileSync("package.json", "utf8"),
 ).scripts;
-const unreachedFindings = unreachedCommandFindings(rootScripts, ciCallers());
+const unreachedFindings = rootScripts
+	? unreachedCommandFindings(rootScripts, ciCallers())
+	: [];
 if (unreachedFindings.length > 0) {
 	fail(
 		[
