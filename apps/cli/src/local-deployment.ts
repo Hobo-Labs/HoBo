@@ -66,6 +66,12 @@ const TOKEN_FILE = "local-deployment.token";
 const CONTAINER_HOME_FILE = "local-container-home.json";
 export const LOCAL_DEPLOYMENT_SCHEMA = "hobo.local-deployment/v1";
 
+class LocalControlFailure extends Error {
+	constructor(readonly status: number) {
+		super(`Local deployment control failed (HTTP ${status})`);
+	}
+}
+
 export class LocalDeploymentUnhealthy extends Error {
 	readonly remediation = [
 		"Run `hobo down`, then `hobo up`. Stored data is kept.",
@@ -187,11 +193,7 @@ async function controlRequest(
 		);
 		if (refusal.success)
 			throw new LocalContainerQuarantineError(refusal.data.quarantine);
-		throw response.status === 503 &&
-			!shutdown &&
-			receipt.componentHost === "oci"
-			? new LocalDeploymentUnhealthy()
-			: new Error(`Local deployment control failed (HTTP ${response.status})`);
+		throw new LocalControlFailure(response.status);
 	}
 	const body: unknown = await response.json();
 	if (
@@ -284,7 +286,9 @@ async function stopContainerWorker(child: ChildProcess) {
 async function readContainerHome(projectDir: string) {
 	const path = join(directory(projectDir), CONTAINER_HOME_FILE);
 	if (!present(path)) return undefined;
-	const home: unknown = JSON.parse(await readFile(path, "utf8"));
+	const home: unknown = JSON.parse(
+		asDeployingAccount(() => readFileSync(path, "utf8")),
+	);
 	if (!isJsonString(home) || !isAbsolute(home))
 		throw new Error("Invalid local container home record");
 	return home;
@@ -372,7 +376,12 @@ export async function startLocalDeployment(
 				);
 				healthy = true;
 			} catch (error) {
-				if (processAlive(existing.pid)) throw error;
+				if (processAlive(existing.pid))
+					throw existing.componentHost === "oci" &&
+						error instanceof LocalControlFailure &&
+						error.status === 503
+						? new LocalDeploymentUnhealthy()
+						: error;
 				if (
 					existing.componentHost === "oci" &&
 					(!localContainerDigest || existing.hoboHome !== hoboHome)

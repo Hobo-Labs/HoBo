@@ -797,18 +797,18 @@ async function runLocalUp(input: {
 		const containers = placement.containerApprovalRefused
 			? await inspectLocalContainers(projectDir, hoboHome)
 			: undefined;
+		const mismatch = containers?.checks.imagesReady;
 		if (containers)
 			return {
 				ok: false,
 				status: "destination_blocked",
 				code: "HOBO_LOCAL_DESTINATION_BLOCKED",
-				message: `hobo up: ${containers.status === "ready" ? "The approval does not match the current Bindle, its mounted files or its image tags." : containers.summary} HoBo changed nothing.`,
-				remediation:
-					containers.status === "ready"
-						? [
-								"Restore the approved Bindle, mounted files and image tags, or review the changes and approve them again.",
-							]
-						: containers.remediation,
+				message: `hobo up: ${mismatch ? "The approval does not match the current Bindle, its mounted files or its image tags." : containers.summary} HoBo changed nothing.`,
+				remediation: mismatch
+					? [
+							"Restore the approved Bindle, mounted files and image tags, or review the changes and approve them again.",
+						]
+					: containers.remediation,
 				data: {
 					command: "up",
 					projectDir,
