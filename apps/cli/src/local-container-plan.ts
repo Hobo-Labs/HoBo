@@ -149,6 +149,8 @@ export async function readContainerApproval(
 	const wire = fromJson(LocalContainerApprovalSchema, value);
 	requireMatch(
 		wire.projectDir === project &&
+			(approval.accessSecret === undefined ||
+				Object.hasOwn(approval.secrets, approval.accessSecret)) &&
 			isDeepStrictEqual(
 				approval,
 				toJson(LocalContainerApprovalSchema, wire, {
@@ -303,5 +305,9 @@ export async function loadContainerPlan(
 		variables.size === Object.keys(approval.approval.secrets).length,
 	);
 	return { ...approval, plan, endpoint };
+}
+export async function declaresLocalVolumes(projectDir: string) {
+	const raw = await readFile(join(projectDir, "local.compose.json"), "utf8");
+	return Object.keys(composeSchema.parse(JSON.parse(raw)).volumes).length > 0;
 }
 export type LocalContainerPlan = Awaited<ReturnType<typeof loadContainerPlan>>;

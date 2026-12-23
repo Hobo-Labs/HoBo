@@ -13,6 +13,7 @@ path: string
 sha256: string
 }
 export interface LocalContainerApproval {
+accessSecret?: string
 assets: {
 [k: string]: LocalContainerAsset | undefined
 }

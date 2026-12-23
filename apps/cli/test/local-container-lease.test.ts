@@ -7,17 +7,41 @@ import { join } from "node:path";
 import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
 import { expect, it, vi } from "vitest";
 import { isJsonString } from "../src/json.js";
+import { credentialProofs } from "../src/local-container-credentials.js";
 import { LocalContainerQuarantineError } from "../src/local-container-engine.js";
 import type { InterruptedStartCleanup } from "../src/local-containers.js";
 import {
 	createLocalDeploymentDownCommand,
 	LOCAL_DEPLOYMENT_SCHEMA,
 	readLocalDeployment,
+	retainedExpiry,
 	startLocalDeployment,
 	stopLocalDeploymentLease,
 } from "../src/local-deployment.js";
 import { fingerprintLocalDeployment } from "../src/local-deployment-fingerprint.js";
 import { acquireLocalDeploymentLock } from "../src/local-deployment-lock.js";
+
+it.each([
+	["rotation", { rotating: true, unchanged: false }],
+	["restart of an unchanged project", { rotating: false, unchanged: true }],
+])(
+	"keeps the original expiry through a %s and refuses once it has passed",
+	(_name, reason) => {
+		const previous = "2026-12-23T12:00:00.000Z";
+		const lease = { previous, requestedSeconds: 0, ...reason };
+		const at = Date.parse(previous);
+		expect(retainedExpiry(lease, at - 480_000)).toBe(previous);
+		for (const now of [at - 479_999, at])
+			expect(() => retainedExpiry(lease, now)).toThrow("Add --anonymous");
+		expect(
+			retainedExpiry({ ...lease, requestedSeconds: 60 }, at),
+		).toBeUndefined();
+		expect(retainedExpiry({ ...lease, previous: "" }, at)).toBeUndefined();
+		expect(
+			retainedExpiry({ ...lease, rotating: false, unchanged: false }, at),
+		).toBeUndefined();
+	},
+);
 
 it("reuses only a healthy matching local container lease and permits shutdown while unhealthy", async () => {
 	const projectDir = await mkdtemp(join(tmpdir(), "hobo-container-lease-"));
@@ -30,10 +54,13 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 		primaryUrl: "http://127.0.0.1:8080",
 	};
 	const path = `/lease/${identity.leaseId}`;
+	const running = { ACCESS: "a".repeat(64), VAULT: "b".repeat(64) };
 	let reported: string | undefined;
+	let credentials: Record<string, string> | undefined;
 	let healthy = true;
 	let quarantine: { reason: string; commands: string[] } | undefined;
 	let stopped = false;
+	const rotate = vi.fn(async () => ({ ACCESS: "d".repeat(64) }));
 	const control = createServer((request, response) => {
 		if (request.headers.authorization !== "Bearer fixture-token") {
 			response.writeHead(401).end();
@@ -61,7 +88,11 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 			return;
 		}
 		response.end(
-			JSON.stringify({ ...identity, localContainerDigest: reported }),
+			JSON.stringify({
+				...identity,
+				localContainerDigest: reported,
+				credentials,
+			}),
 		);
 	});
 	try {
@@ -99,7 +130,12 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 			}),
 		);
 		const phases: string[] = [];
-		const start = () =>
+		const start = (
+			localContainerSecrets: Record<string, string> = running,
+			rotateLocalContainerAccess?: typeof rotate,
+			credentialsCurrent = async (leaseId: string | null) =>
+				leaseId === identity.leaseId,
+		) =>
 			startLocalDeployment({
 				onPhase: (phase) => phases.push(phase),
 				...bindings,
@@ -107,12 +143,20 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 				ttlSeconds: 0,
 				expectedContentFingerprint: contentFingerprint,
 				localContainerDigest: digest,
-				localContainerSecrets: {},
+				localContainerSecrets,
+				localContainerAccess: "ACCESS",
+				rotateLocalContainerAccess,
+				credentialsCurrent,
 			});
 		await expect(start()).rejects.toThrow("Local container deployment changed");
 		reported = `sha256:${"b".repeat(64)}`;
 		await expect(start()).rejects.toThrow("Local container deployment changed");
 		reported = digest;
+		await expect(start()).resolves.toMatchObject({ reused: true });
+		await expect(start(running, rotate)).rejects.toThrow(
+			/earlier HoBo version .*left running/u,
+		);
+		credentials = credentialProofs("fixture-token", running);
 		await expect(start()).resolves.toMatchObject({
 			reused: true,
 			receipt: identity,
@@ -122,7 +166,40 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 			"Preparing",
 			"Preparing",
 			"Ready",
+			"Preparing",
+			"Preparing",
+			"Ready",
 		]);
+		const changedVault = { ...running, VAULT: "c".repeat(64) };
+		for (const rotation of [undefined, rotate])
+			await expect(start(changedVault, rotation)).rejects.toThrow(
+				/different VAULT .*left running/u,
+			);
+		healthy = false;
+		await expect(start(running, rotate)).rejects.toThrow("HTTP 503");
+		healthy = true;
+		expect(rotate).not.toHaveBeenCalled();
+		rotate.mockRejectedValueOnce(new Error("not confirmed"));
+		await expect(start(running, rotate)).rejects.toThrow("not confirmed");
+		expect(stopped).toBe(false);
+		const changedAccess = { ...running, ACCESS: "c".repeat(64) };
+		for (const rotation of [undefined, rotate])
+			await expect(
+				start(changedAccess, rotation, async () => false),
+			).rejects.toThrow("Another hobo command changed this deployment");
+		expect(rotate).toHaveBeenCalledTimes(1);
+		expect(stopped).toBe(false);
+		await expect(
+			start(running, undefined, async () => false),
+		).resolves.toMatchObject({
+			reused: true,
+		});
+		await expect(start(changedAccess)).rejects.toThrow(
+			"Local container deployment failed",
+		);
+		expect(stopped).toBe(true);
+		stopped = false;
+		phases.length = 0;
 		healthy = false;
 		await expect(start()).rejects.toThrow("HTTP 503");
 		quarantine = {
@@ -133,6 +210,11 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 			/^Service db publishes different ports\. .*Run `hobo down`, then `hobo up`/u,
 		);
 		expect(phases).toEqual(["Preparing", "Preparing"]);
+		rotate.mockClear();
+		await expect(start(running, rotate)).rejects.toThrow(
+			/^Service db publishes different ports\. .*Run `hobo down`, then `hobo up`/u,
+		);
+		expect(rotate).not.toHaveBeenCalled();
 		await expect(
 			stopLocalDeploymentLease(projectDir, identity.leaseId),
 		).rejects.toThrow("Service db publishes different ports");
@@ -153,10 +235,12 @@ it("keeps the lease of a killed worker until its containers are removed", async 
 	const exited = spawnSync(process.execPath, ["--eval", ""]);
 	try {
 		await mkdir(join(projectDir, ".hobo"));
+		const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
 		await writeFile(
 			join(projectDir, ".hobo/local-deployment.json"),
 			JSON.stringify({
 				schemaVersion: LOCAL_DEPLOYMENT_SCHEMA,
+				expiresAt,
 				leaseId: "killed",
 				pid: exited.pid,
 				projectDir,
@@ -190,6 +274,40 @@ it("keeps the lease of a killed worker until its containers are removed", async 
 			),
 		).rejects.toThrow("engine unavailable");
 		expect(await readLocalDeployment(projectDir)).toBeDefined();
+		const rotate = vi.fn(async () => {
+			throw new Error("not confirmed");
+		});
+		const contentFingerprint = await fingerprintLocalDeployment(
+			projectDir,
+			hoboHome,
+		);
+		const containersRemain = vi.fn(async () => true);
+		const rotateStopped = () =>
+			startLocalDeployment(
+				{
+					projectDir,
+					hoboHome,
+					componentHost: "oci",
+					bindleName: "sample",
+					brokerId: "broker:local",
+					campId: "camp:local",
+					providerId: "@hobo/provider-local-host",
+					port: 8080,
+					ttlSeconds: 0,
+					expectedContentFingerprint: contentFingerprint,
+					localContainerDigest: `sha256:${"a".repeat(64)}`,
+					localContainerSecrets: { VAULT: "b".repeat(64) },
+					localContainerAccess: "ACCESS",
+					rotateLocalContainerAccess: rotate,
+				},
+				stopContainers,
+				containersRemain,
+			);
+		await expect(rotateStopped()).rejects.toThrow("HoBo changed nothing");
+		expect(rotate).not.toHaveBeenCalled();
+		containersRemain.mockResolvedValue(false);
+		await expect(rotateStopped()).rejects.toThrow("not confirmed");
+		expect(await readLocalDeployment(projectDir)).toMatchObject({ expiresAt });
 		await stop();
 		expect(stopContainers).toHaveBeenLastCalledWith(projectDir, hoboHome);
 		expect(await readLocalDeployment(projectDir)).toBeUndefined();

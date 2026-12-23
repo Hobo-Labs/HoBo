@@ -107,7 +107,7 @@ export async function verifyLocalImages(
 function projectFilter(projectName: string) {
 	return ["--filter", `label=com.docker.compose.project=${projectName}`];
 }
-export async function hasLocalVolumes(projectName: string) {
+async function hasLocalVolumes(projectName: string) {
 	return (
 		(await dockerCommand([
 			"volume",
@@ -358,6 +358,21 @@ export async function hasProjectContainers(
 		throw error;
 	}
 }
+
+async function hasLocalInstallation(projectName: string) {
+	return (
+		(await hasLocalVolumes(projectName)) ||
+		(await hasProjectContainers(projectName))
+	);
+}
+
+export const localContainerHost = {
+	installed: hasLocalInstallation,
+	verifyImages: async (plan: LocalContainerPlan) => {
+		await verifyLocalImages(plan);
+	},
+};
+export type LocalContainerHost = typeof localContainerHost;
 
 export async function removeLocalContainers(
 	project: ContainerProject,

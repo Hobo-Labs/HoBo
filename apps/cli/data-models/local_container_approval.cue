@@ -14,4 +14,5 @@ package localcontainers
 	files!:         {[string]: =~"^[a-f0-9]{64}$"}
 	socketService?: =~"^[a-z][a-z0-9-]{0,62}$"
 	secrets!:       {[=~"^[A-Z][A-Z0-9_]{0,63}$"]: "hex" | "base64"}
+	accessSecret?:  =~"^[A-Z][A-Z0-9_]{0,63}$"
 }
