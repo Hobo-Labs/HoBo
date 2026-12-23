@@ -1,6 +1,3 @@
-// Compile-time tests: `tsc -p tsconfig.types.json` (the `typecheck:types` script) must pass,
-// which means every @ts-expect-error below is a real error. A ParsedCredentialBinding
-// can only come from parseCredentialBindings; copying one, or writing one, does not make one.
 import type { ParsedCredentialBinding } from "../src/binding.js";
 
 declare const good: ParsedCredentialBinding;
