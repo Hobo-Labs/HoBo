@@ -236,7 +236,8 @@ them.
 Your key stays in the page's memory and is gone after a reload. The guest never
 holds it: a harness sends its request with a placeholder, and the tab adds the
 key as the request leaves. The tab only passes on inference requests for the
-model you chose, so a harness cannot switch to a costlier one.
+model you chose, and refuses provider tools and plugins that can run another
+model, so a harness cannot switch to a costlier one.
 
 The browser downloads the JavaScript entry and Wasm files in parallel. In-page
 app launches start the sandboxed frame once the entry passes its digest check. The frame receives Wasm blobs through a dedicated message port

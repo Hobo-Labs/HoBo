@@ -20,7 +20,7 @@ import { providerFetch, relayToProvider } from "./provider-fetch.js";
 const relayPath = "/to/";
 const deliberateLimit = 8192;
 const apiKey = "added-when-sent";
-const firstWordMs = 60_000;
+const patienceMs = 60_000;
 
 const compatible = {
 	kilo: "https://api.kilo.ai/api/gateway",
@@ -89,7 +89,7 @@ export function modelRouter(options: {
 		options.routes().filter((route) => route.tag !== "browser");
 
 	function direct(connection: ModelConnection, call: ChatCall, last: boolean) {
-		return (signal: AbortSignal, started?: () => void) => {
+		return (signal: AbortSignal, progress?: () => void) => {
 			const { maxTokens } = call;
 			const { stream } = streamText({
 				model: languageModel(connection, options.fetcher),
@@ -102,7 +102,7 @@ export function modelRouter(options: {
 				abortSignal: signal,
 				onError: () => undefined,
 			});
-			return writeChat(call, stream, started);
+			return writeChat(call, stream, progress);
 		};
 	}
 
@@ -137,14 +137,17 @@ export function modelRouter(options: {
 		const send = direct(route, body, last);
 		if (last) return send(signal);
 		const slow = new AbortController();
-		const timer = setTimeout(
-			() => slow.abort(new Error("This provider took too long.")),
-			firstWordMs,
-		);
-		try {
-			return await send(AbortSignal.any([signal, slow.signal]), () =>
-				clearTimeout(timer),
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const wait = () => {
+			clearTimeout(timer);
+			timer = setTimeout(
+				() => slow.abort(new Error("This provider took too long.")),
+				patienceMs,
 			);
+		};
+		wait();
+		try {
+			return await send(AbortSignal.any([signal, slow.signal]), wait);
 		} finally {
 			clearTimeout(timer);
 		}

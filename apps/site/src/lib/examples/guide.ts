@@ -76,6 +76,7 @@ export async function startGuide() {
 	const preview = get("[data-preview]");
 	const view = guideView(root, () => !preview.hidden);
 	let arriving = false;
+	let publishing = "";
 	const base = root.dataset.base ?? "";
 	if (!base) throw new Error("Missing examples URL.");
 	const { result: local, storage } = await availableExamples(base);
@@ -156,6 +157,7 @@ export async function startGuide() {
 			return [
 				"Starting in this browser…",
 				elsewhere +
+					publishing +
 					(get(`[data-app=${kind}]`).querySelector("[role=status]")
 						?.textContent ?? detail),
 			];
@@ -197,8 +199,10 @@ export async function startGuide() {
 	function refresh() {
 		if (!isApp(kind)) return reset();
 		const next = actions();
-		if (state("browser") === "Starting") status("done", ...headline());
-		else status("ready", "", next);
+		if (state("browser") === "Starting") {
+			publishing = next && `${next} `;
+			status("done", ...headline());
+		} else status("ready", "", next);
 	}
 
 	function highlight(id: string) {
@@ -221,6 +225,7 @@ export async function startGuide() {
 			el.value = "";
 	}
 	function busy(value: boolean) {
+		if (value) publishing = "";
 		get(".guide-menu").inert = value;
 		get("[data-open-connections]").inert = value;
 
@@ -273,6 +278,7 @@ export async function startGuide() {
 		const verb =
 			open || !pending.includes("browser") ? "Deploy app" : "Run app";
 		const free = app === "nod" ? inference.free() : [];
+		const elsewhere = !clouds.length && !inference.usesFree();
 		const accepted = [
 			...agreements.map((place) => PROVIDERS[place]),
 			...free.map(({ name, keys, privacy }) => ({
@@ -283,7 +289,7 @@ export async function startGuide() {
 		];
 		publishTerms.hidden = !accepted.length || !pending.length;
 		publishTerms.replaceChildren(
-			`${verb} accepts `,
+			`${free.length && elsewhere ? "Full screen leaves your key out and" : verb} accepts `,
 			...accepted.flatMap(({ label, terms, privacy }, i) => {
 				return [
 					i ? ", " : "",

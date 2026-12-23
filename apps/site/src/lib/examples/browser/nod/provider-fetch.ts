@@ -75,7 +75,6 @@ const content = new Set([
 	"system",
 	"instructions",
 	"metadata",
-	"parameters",
 	"schema",
 	"inputSchema",
 	"input_schema",
@@ -83,19 +82,34 @@ const content = new Set([
 
 function modelsIn(value: JsonValue | undefined, named = false): JsonValue[] {
 	if (isJsonArray(value)) return value.flatMap((item) => modelsIn(item, named));
-	if (isJsonObject(value))
+	if (isJsonObject(value)) {
+		const ownTool = !isJsonString(value.type) || value.type === "function";
 		return Object.entries(value).flatMap(([name, item]) =>
-			content.has(name) ? [] : modelsIn(item, /model|fallback/i.test(name)),
+			content.has(name) || (name === "parameters" && ownTool)
+				? []
+				: modelsIn(item, /model|fallback/i.test(name)),
 		);
+	}
 	return named && isJsonString(value) ? [value] : [];
 }
+
+const extras = (body: JsonObject) =>
+	[body.tools, body.plugins].flatMap((list) =>
+		(isJsonArray(list) ? list : []).flatMap((item) => {
+			if (!isJsonObject(item)) return [];
+			if (list === body.plugins) return [item.id ?? null];
+			return isJsonString(item.type) && item.type.includes(":")
+				? [item.type]
+				: [];
+		}),
+	);
 
 function requestedModels(request: Request, target: string, body: JsonObject) {
 	const main =
 		target === languageModelPath
 			? request.headers.get("ai-language-model-id")
 			: body.model;
-	return [main ?? null, ...modelsIn(body)];
+	return [main ?? null, ...modelsIn(body), ...extras(body)];
 }
 
 export async function relayToProvider(

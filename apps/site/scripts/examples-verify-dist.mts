@@ -263,6 +263,19 @@ async function verifyNodPreview(browser: Browser) {
 		(await page.locator("[data-step]").textContent()) ===
 			"Starting in this browser…",
 	);
+	await story.locator("[data-target=vercel]").click();
+	const destination = page.locator("[data-destination]");
+	await destination.locator("[name=sandbox-key]").fill("example");
+	await destination.locator("[data-save]").click();
+	check(
+		"nod: adding a cloud while Nod starts says that it publishes a copy",
+		(await page.locator("[data-message]").textContent())?.startsWith(
+			"Live on Netlify. Publishes a public copy on Vercel.",
+		) === true,
+	);
+	await story.locator("[data-target=vercel]").click();
+	await destination.locator("[name=include-provider]").uncheck();
+	await destination.locator("[data-save]").click();
 	await finishStart();
 	await panel.locator("iframe[title=Nod]").waitFor();
 	await page
@@ -490,6 +503,16 @@ async function verifyOwnModels(browser: Browser) {
 		terms.includes("Kilo’s terms") &&
 			terms.includes("OpenRouter’s terms") &&
 			terms.includes("Free models may train on your chats."),
+	);
+	await page.locator("[data-story=nod] [data-target=netlify]").click();
+	const destination = page.locator("[data-destination]");
+	await destination.locator("[name=include-provider]").uncheck();
+	await destination.locator("[data-save]").click();
+	check(
+		"nod: with a key and no cloud copy, only full screen uses free models",
+		(await page.locator("[data-publish-terms]").textContent())?.startsWith(
+			"Full screen leaves your key out and accepts Kilo’s terms",
+		) === true,
 	);
 	await target("openai").click();
 	await page.locator("[data-edit-endpoint]").click();

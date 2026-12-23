@@ -268,6 +268,8 @@ export function inferenceControls(
 	return {
 		routing,
 		open,
+		usesFree: () =>
+			plan().some((route) => route.tag !== "browser" && !route.key),
 		free: () =>
 			openTerms.filter(({ tag }) =>
 				planInference({ rule, off, connections: new Map() }).some(

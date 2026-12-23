@@ -192,12 +192,18 @@ async function* steps(parts: Parts): AsyncGenerator<Step> {
 	}
 }
 
-async function whole(model: string, first: Step, source: AsyncGenerator<Step>) {
+async function whole(
+	model: string,
+	first: Step,
+	source: AsyncGenerator<Step>,
+	progress: () => void,
+) {
 	let content = "";
 	const calls: JsonValue[] = [];
 	let finish = "stop";
 	let usage: JsonObject = {};
 	const add = (step: Step) => {
+		progress();
 		if (isJsonString(step.delta?.content)) content += step.delta.content;
 		if (isJsonArray(step.delta?.tool_calls))
 			calls.push(...step.delta.tool_calls);
@@ -230,14 +236,13 @@ async function whole(model: string, first: Step, source: AsyncGenerator<Step>) {
 export async function writeChat(
 	{ model, stream }: Pick<ChatCall, "model" | "stream">,
 	parts: Parts,
-	started: () => void = () => {},
+	progress: () => void = () => {},
 ): Promise<Response> {
 	const source = steps(parts);
 	try {
 		const first = await source.next();
 		if (first.done || !first.value.delta) throw new Error(emptyReply);
-		started();
-		if (!stream) return await whole(model, first.value, source);
+		if (!stream) return await whole(model, first.value, source, progress);
 		const id = `chatcmpl-${crypto.randomUUID()}`;
 		const created = Math.floor(Date.now() / 1000);
 		const encoder = new TextEncoder();

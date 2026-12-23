@@ -1,4 +1,4 @@
-import type { JsonValue } from "@hobo/core/json";
+import type { JsonObject, JsonValue } from "@hobo/core/json";
 import { describe, expect, it, vi } from "vitest";
 import { defaultRoutes, planInference, savedRoutes } from "./model-plan.js";
 import { modelId } from "./model-route.js";
@@ -325,6 +325,32 @@ describe("harness requests to a provider", () => {
 				models: ["small", "large"],
 			}),
 		).toEqual(stopped);
+		const extras: JsonObject[] = [
+			{ tools: [{ type: "openrouter:fusion" }] },
+			{ tools: [{ type: "image", parameters: { model: "large" } }] },
+			{ plugins: [{ id: "web" }] },
+		];
+		for (const extra of extras)
+			expect(
+				await ask(openrouter, "openrouter/api/v1/chat/completions", {
+					model: "small",
+					...extra,
+				}),
+			).toEqual(stopped);
+		expect(
+			await ask(openrouter, "openrouter/api/v1/chat/completions", {
+				model: "small",
+				tools: [
+					{
+						type: "function",
+						function: {
+							name: "pick",
+							parameters: { properties: { model: { default: "x" } } },
+						},
+					},
+				],
+			}),
+		).toEqual(passed);
 		const vercel: ModelConnection = { tag: "vercel", model: "small", key: "k" };
 		const language = "vercel/v4/ai/language-model";
 		expect(await ask(vercel, language, { prompt: [] }, "small")).toEqual(
@@ -364,33 +390,35 @@ describe("harness requests to a provider", () => {
 		]);
 	});
 
-	it("lets a reply that has started finish, however long it takes", async () => {
+	it("waits for a slow reply that keeps coming, and leaves one that stalls", async () => {
 		vi.useFakeTimers();
 		try {
 			const line = (content: string, finish: string | null) =>
 				new TextEncoder().encode(
 					`data: ${JSON.stringify({ id: "c", created: 1, model: "m", choices: [{ index: 0, delta: { content }, finish_reason: finish }] })}\n\n`,
 				);
-			const { route } = setup(
-				defaultRoutes,
-				() =>
-					new Response(
-						new ReadableStream({
-							start(controller) {
-								controller.enqueue(line("To", null));
-								setTimeout(() => {
-									controller.enqueue(line("kyo", "stop"));
-									controller.close();
-								}, 90_000);
-							},
-						}),
-						{ headers: { "content-type": "text/event-stream" } },
-					),
-			);
-			const reply = route(chat({ stream: false }));
-			await vi.advanceTimersByTimeAsync(91_000);
-			const { choices } = await (await reply).json();
-			expect(choices[0].message.content).toBe("Tokyo");
+			const slowly = (parts: string[], stalls: boolean) => () =>
+				new Response(
+					new ReadableStream({
+						async start(controller) {
+							for (const [i, part] of parts.entries()) {
+								await new Promise((done) => setTimeout(done, 40_000));
+								const last = !stalls && i === parts.length - 1;
+								controller.enqueue(line(part, last ? "stop" : null));
+							}
+							if (!stalls) controller.close();
+						},
+					}),
+					{ headers: { "content-type": "text/event-stream" } },
+				);
+			const ask = async (parts: string[], stalls: boolean) => {
+				const { route } = setup(defaultRoutes, slowly(parts, stalls));
+				const reply = route(chat({ stream: false }));
+				await vi.advanceTimersByTimeAsync(400_000);
+				return (await reply).text();
+			};
+			expect(await ask(["To", "ky", "o"], false)).toContain("Tokyo");
+			expect(await ask(["To"], true)).toContain("Here.");
 		} finally {
 			vi.useRealTimers();
 		}

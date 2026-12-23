@@ -7,6 +7,7 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { setTimeout } from "node:timers/promises";
 import type { HarnessV2 } from "@ai-sdk/harness";
 import { HarnessAgent } from "@ai-sdk/harness/agent";
 import { parseJsonObject } from "@hobo/core/json";
@@ -27,6 +28,7 @@ const toolPrefix = "nod_";
 const placeholder = "added-by-the-browser-tab";
 const relay = process.env.HOBO_MODEL_RELAY ?? `http://${modelHost}/to`;
 const waitingLimit = 8;
+const startingMs = 120_000;
 
 type Agent = HarnessAgent<HarnessV2>;
 type HarnessFor = (route: ModelRoute) => HarnessV2;
@@ -128,7 +130,15 @@ function resume(messages: ModelMessage[]) {
 
 async function release(turn: Turn) {
 	for (const [id, held] of waiting) if (held === turn) waiting.delete(id);
-	await turn.agent.cancel({ session: turn.session }).catch(() => undefined);
+	return turn.agent.cancel({ session: turn.session }).then(
+		() => true,
+		() => false,
+	);
+}
+
+async function halt(turn: Turn) {
+	const until = Date.now() + startingMs;
+	while (!(await release(turn)) && Date.now() < until) await setTimeout(250);
 }
 
 async function begin(
@@ -157,6 +167,7 @@ async function begin(
 async function* clientParts(
 	turn: Turn,
 	parts: AsyncIterable<TextStreamPart<ToolSet>>,
+	abortSignal: AbortSignal,
 ): AsyncGenerator<TextStreamPart<ToolSet>> {
 	let finished = false;
 	try {
@@ -169,7 +180,8 @@ async function* clientParts(
 		}
 		finished = true;
 	} finally {
-		if (!finished) await release(turn);
+		if (abortSignal.aborted && !finished) void halt(turn);
+		else if (!finished) await release(turn);
 	}
 	const held = [...new Set(waiting.values())];
 	for (const stale of held.slice(0, -waitingLimit)) await release(stale);
@@ -187,12 +199,13 @@ async function answer(
 	const turn =
 		continued?.turn ?? (await begin(harnessFor, id, call, workspace));
 	try {
+		abortSignal.throwIfAborted();
 		const { stream } = await turn.agent.stream({
 			session: turn.session,
 			messages: continued?.messages ?? [opening(call.messages)],
 			abortSignal,
 		});
-		return await writeChat(call, clientParts(turn, stream));
+		return await writeChat(call, clientParts(turn, stream, abortSignal));
 	} catch (error) {
 		await release(turn);
 		throw error;
