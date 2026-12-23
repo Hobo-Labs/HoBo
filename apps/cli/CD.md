@@ -288,7 +288,10 @@ An embedded CD host can supply named verification suites, runbooks and
 notification channels through the `deliveryHooks` option of `openCdRuntime`.
 The host controls the executors. A delivery module can reference them by name.
 The runner-host readiness suite still uses the agent's reports. An unknown
-suite without a configured runner fails verification.
+suite without a configured runner is refused before a promotion is recorded.
+Implement `supports` on the suite runner to answer for the suites it can run.
+The host that requests a promotion needs the same `deliveryHooks` as the host
+that runs it.
 
 ### Choosing and approving a release
 
