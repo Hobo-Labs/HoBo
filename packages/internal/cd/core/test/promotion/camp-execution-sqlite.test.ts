@@ -15,6 +15,7 @@ import {
 	createTrailsMigrations,
 	type DataMigrationRun,
 	MIGRATION_LABEL,
+	TRAILS_REASON,
 } from "../../src/adapters/trails.js";
 import { CD_DEFAULTS, CD_EVENTS } from "../../src/events.js";
 import type { Outcome, RolloutStatus, SetId } from "../../src/ports.js";
@@ -996,6 +997,57 @@ it("changes no Set when the Rail under a reviewed rollback cannot be restored", 
 	accepted(await f.rollback(second, "two", base?.setId as SetId));
 	expect((await h.campPolicy.binding(DEV))?.buildId).toBe("");
 	expect((await h.desired.current(DEV))?.buildId).toBe("f0");
+});
+
+it("ends a promotion whose migration is refused, and promotes again once corrected", async () => {
+	let denied = true;
+	const execute = vi.fn(async (): Promise<DataMigrationRun> => {
+		if (denied)
+			throw Object.assign(new Error("permission denied"), { code: "42501" });
+		return { status: "completed", dualWindowOpen: false, blockedReasons: [] };
+	});
+	const f = fixture({ trails: createTrailsMigrations({ execute }) });
+	f.h.build.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
+	const { promotionId } = accepted(await f.promote(first));
+	const service = f.h.withStore(second);
+	await service.tick(f.h.ctx());
+
+	const refused = await service.get(pid(promotionId));
+	expect(refused?.state).toBe(PromotionState.REJECTED);
+	expect(refused?.reasons.map(({ code }) => code)).toContain(
+		TRAILS_REASON.refused,
+	);
+	expect(execute).toHaveBeenCalledTimes(1);
+
+	denied = false;
+	accepted(
+		await service.promote(
+			{ buildId: fid("f1"), targets: [DEV], idempotencyKey: "corrected" },
+			f.h.ctx(),
+		),
+	);
+	await service.tick(f.h.ctx());
+	await service.tick(f.h.ctx());
+	expect((await f.h.desired.current(DEV))?.buildId).toBe("f1");
+});
+
+it("supersedes a promotion whose migration keeps failing when another build is promoted", async () => {
+	const execute = vi.fn(async (): Promise<DataMigrationRun> => {
+		throw new Error("connection terminated");
+	});
+	const f = fixture({ trails: createTrailsMigrations({ execute }) });
+	f.h.build.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
+	const { promotionId } = accepted(await f.promote(first));
+	const service = f.h.withStore(second);
+	await service.tick(f.h.ctx());
+	expect((await service.get(pid(promotionId)))?.state).toBe(
+		PromotionState.APPLYING,
+	);
+
+	expect((await promoteNext(f)).state).toBe(PromotionState.PROMOTED);
+	expect((await service.get(pid(promotionId)))?.state).toBe(
+		PromotionState.SUPERSEDED,
+	);
 });
 
 it("asks Trails again at once when a caller ticks one promotion", async () => {

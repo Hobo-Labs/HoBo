@@ -1937,10 +1937,14 @@ export function createPromotionService(
 		);
 		if (ran.ok) migrationWaits.delete(key);
 		else {
-			if (ran.reasons.some(({ code }) => code === TRAILS_REASON.error))
+			const stopped = ran.reasons.find(
+				({ code }) =>
+					code === TRAILS_REASON.error || code === TRAILS_REASON.refused,
+			);
+			if (stopped)
 				metric(PROMOTION_METRIC.stepError, ctx.now(), {
 					camp: campId,
-					reason: TRAILS_REASON.error,
+					reason: stopped.code,
 				});
 			const attempts = (last?.attempts ?? 0) + 1;
 			migrationWaits.set(key, {
