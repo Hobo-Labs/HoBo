@@ -275,7 +275,9 @@ export function createComposedHoboCli(
 			);
 			return createBrokerAwareUpCommand({
 				...(deployRuntime ? { runtime: deployRuntime } : undefined),
-				trialRuntime: runtime,
+				...(options.hostOwnsTrialStore === true
+					? undefined
+					: { trialRuntime: runtime }),
 				persistentLocal: !explicitFixture,
 				ownerEntries: containerOwner
 					? (cwd) => containerOwner.entries(cwd, "cd")
@@ -761,6 +763,10 @@ export function createComposedHoboCli(
 						? { controlMounts: options.controlMounts }
 						: undefined),
 					hostOwnsTrialStore: options.hostOwnsTrialStore === true,
+					trialLimit: async (projectDir) => {
+						const { localTrialLimit } = await import("./local-trial.js");
+						return localTrialLimit(runtime, projectDir, Date.now());
+					},
 					sweepTrials: async (signal, report) => {
 						const [{ sweepTrials }, { localTrialRemovers }] = await Promise.all(
 							[import("./trial-sweep.js"), import("./local-trial.js")],

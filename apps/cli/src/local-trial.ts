@@ -394,6 +394,31 @@ export async function localTrialState(
 	return trialAwaitsOwner(state) ? "running" : "kept";
 }
 
+export type LocalTrialLimit = {
+	readonly ended: boolean;
+	readonly endsAt: number | undefined;
+};
+
+export async function localTrialLimit(
+	runtime: ClaimRuntime,
+	projectDir: string,
+	nowMs: number,
+): Promise<LocalTrialLimit> {
+	const { state } = await loadClaimState(
+		runtime,
+		await localTrialRef(projectDir),
+		nowMs,
+	);
+	const { lease } = state;
+	return {
+		ended: trialIsClosed(state),
+		endsAt:
+			lease !== undefined && trialAwaitsOwner(state)
+				? leaseDeadline(lease)
+				: undefined,
+	};
+}
+
 export async function stopTrialContainers(
 	projectDir: string,
 	trialId: string,

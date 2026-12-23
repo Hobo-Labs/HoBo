@@ -12,6 +12,8 @@ import { defaultHoboHome } from "./bare-metal-yard.js";
 import type { startCdServer } from "./cd-serve.js";
 import { topologyFilesOf } from "./cd-topology.js";
 import { isDefaultHome } from "./hobo-home.js";
+import { openLocalApplication } from "./local-application.js";
+import type { LocalTrialLimit } from "./local-trial.js";
 import type { TrialSweepReport } from "./trial-sweep.js";
 
 export type ControlMounts = Pick<
@@ -34,6 +36,7 @@ export async function startControlServer(
 export interface ServeControlCommandDeps {
 	readonly controlMounts?: ControlMounts;
 	readonly env?: NodeJS.ProcessEnv;
+	readonly ownerPresent?: boolean;
 	readonly hoboHome?: string;
 	readonly port?: number;
 	readonly host?: string;
@@ -43,6 +46,7 @@ export interface ServeControlCommandDeps {
 		signal: AbortSignal,
 		report: (report: TrialSweepReport) => void,
 	) => Promise<void>;
+	readonly trialLimit?: (projectDir: string) => Promise<LocalTrialLimit>;
 	readonly sweepIntervalMs?: number;
 	readonly hostOwnsTrialStore?: boolean;
 	readonly serveCd?: (input: {
@@ -230,17 +234,47 @@ export function createServeControlCommand(
 					: Number(env.HOBO_CONTROL_PORT ?? 8790));
 			const host = deps.host ?? flags.host ?? "127.0.0.1";
 			const log = deps.log ?? ((line: string) => console.error(line));
-			const server = await startControlServer(
-				{
-					hoboHome,
-					host,
-					port: Number.isFinite(port) ? port : 8790,
-				},
-				deps.controlMounts,
-			);
+			const local =
+				deps.controlMounts || host !== "127.0.0.1"
+					? undefined
+					: await openLocalApplication({
+							projectDir: flags.cwd,
+							hoboHome,
+							report: log,
+							trialLimit: deps.trialLimit,
+							ownerPresent:
+								deps.ownerPresent ??
+								(process.stderr.isTTY === true && !env.HOBO_AGENT_ID),
+						}).catch((error: Error) => {
+							log(
+								`hobo serve control: the operations page of this project is unavailable. ${error.message}`,
+							);
+							return undefined;
+						});
+			let bound: Awaited<ReturnType<typeof startControlServer>>;
+			try {
+				bound = await startControlServer(
+					{
+						hoboHome,
+						host,
+						port: Number.isFinite(port) ? port : 8790,
+					},
+					deps.controlMounts ??
+						(local ? { operations: local.operations } : undefined),
+				);
+			} catch (error) {
+				local?.close();
+				throw error;
+			}
+			const server = {
+				url: bound.url,
+				port: bound.port,
+				close: () => bound.close().finally(() => local?.close()),
+			};
 			log(
 				`hobo serve control: ${server.url} (HOBO_HOME=${hoboHome}) yard=/v1/yard/snapshot stream=/v1/yard/stream`,
 			);
+			if (local) log(local.invitation(server.port));
 
 			if (deps.once ?? flags.once === true) {
 				await server.close();

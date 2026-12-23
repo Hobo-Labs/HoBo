@@ -1,6 +1,6 @@
 import type { ClaimBundle } from "@hobo/claims";
 import { readSecretSource, type SecretSource } from "@hobo/cli-shell";
-import type { CommandModule, YardRuntime } from "@hobo/commands";
+import type { CommandModule, YardRuntime, YardSession } from "@hobo/commands";
 import {
 	createFixtureSession,
 	DEFAULT_TENANT,
@@ -8,6 +8,8 @@ import {
 	loadSession,
 } from "@hobo/commands";
 import {
+	CLOUD_EVENTS,
+	collectStream,
 	currentFenceToken,
 	deploymentClaimed,
 	deploymentViewProjection,
@@ -51,6 +53,31 @@ const unownedPrincipals = new Set([
 	createFixtureSession().principal.id,
 	IMPORT_ACTOR.id,
 ]);
+
+async function claimStanding(
+	store: YardRuntime["store"],
+	stream: string,
+	session: YardSession | null,
+) {
+	const history = await collectStream(store, stream);
+	const claim = history
+		.filter(({ type }) => type === CLOUD_EVENTS.DeploymentClaimed)
+		.at(-1);
+	const tenant = history[0]?.tenant ?? DEFAULT_TENANT;
+	const principal = session?.tenant === tenant ? session.principal : undefined;
+	const canCorrect =
+		principal !== undefined && !unownedPrincipals.has(principal.id);
+	return {
+		tenant,
+		principal,
+		canCorrect,
+		claimedBy: claim?.actor?.id,
+		correctable:
+			canCorrect &&
+			claim?.actor?.kind === principal.kind &&
+			claim.actor.id === principal.id,
+	};
+}
 
 export interface ClaimCommandDeps {
 	// The shared Yard runtime whose durable log carries the deployment. The
@@ -347,16 +374,51 @@ export function createClaimCommand(
 			const previousOwner = row.owner;
 			const newOwner: PrincipalRef = { kind: "user", id: account };
 
-			// Already owned by this account — idempotent no-op.
+			const session = await loadSession(projectDir);
+			const isOwner = (id: string | undefined) =>
+				previousOwner !== undefined &&
+				id !== undefined &&
+				[previousOwner.id, `user:${previousOwner.id}`].includes(id);
+			const ownerSignedIn = isOwner(session?.principal.id);
+			const standing = await claimStanding(runtime.store, stream, session);
+
+			const fenceToken = currentFenceToken(runtime.store, stream);
+			const recordClaim = () =>
+				runtime.store.append(
+					stream,
+					[
+						deploymentClaimed({
+							deploymentId,
+							...(previousOwner !== undefined ? { previousOwner } : undefined),
+							newOwner,
+						}),
+					],
+					{
+						expectedSeq: snapshot.seq,
+						actor: standing.principal ?? newOwner,
+						tenant: standing.tenant,
+						...(fenceToken !== undefined ? { fenceToken } : undefined),
+					},
+				);
+
 			if (
 				previousOwner?.kind === newOwner.kind &&
 				previousOwner?.id === account
 			) {
+				const unaccepted =
+					standing.claimedBy !== undefined && !isOwner(standing.claimedBy);
+				const accepted = unaccepted && ownerSignedIn;
+				const acceptance = accepted
+					? " You accepted it, so the account that claimed it for you can no longer change it."
+					: unaccepted
+						? ` ${account} has not accepted it yet: sign in as ${account} with \`hobo login\`, then run \`hobo claim ${account}\`.`
+						: "";
+				if (accepted) await recordClaim();
 				return {
 					ok: true,
 					status: "already_claimed",
 					code: "HOBO_OK",
-					message: `hobo claim: deployment "${deploymentId}" is already bound to ${account}.`,
+					message: `hobo claim: deployment "${deploymentId}" is already bound to ${account}.${acceptance}`,
 					data: {
 						command: "claim",
 						mode: "local",
@@ -366,16 +428,11 @@ export function createClaimCommand(
 				};
 			}
 
-			const session = await loadSession(projectDir);
-			const ownerSignedIn =
-				previousOwner !== undefined &&
-				[previousOwner.id, `user:${previousOwner.id}`].includes(
-					session?.principal.id ?? "",
-				);
 			if (
 				previousOwner &&
 				!unownedPrincipals.has(previousOwner.id) &&
-				!ownerSignedIn
+				!ownerSignedIn &&
+				!standing.correctable
 			)
 				return {
 					ok: false,
@@ -384,28 +441,14 @@ export function createClaimCommand(
 					message: "hobo claim: another account already owns this deployment.",
 					remediation: [
 						"Sign in to this project as the current owner with `hobo login`, then run `hobo claim` for the new account.",
+						"To correct a claim you made while signed in, sign in as the same account. This works until the new owner signs in and accepts it by running `hobo claim` for their own account.",
 					],
 					data: { command: "claim" },
 				};
 
-			// Continue the fenced deployment stream with the current owner
-			// epoch rather than bypassing the fence (same rule as drift).
-			const fenceToken = currentFenceToken(runtime.store, stream);
-			await runtime.store.append(
-				stream,
-				[
-					deploymentClaimed({
-						deploymentId,
-						...(previousOwner !== undefined ? { previousOwner } : undefined),
-						newOwner,
-					}),
-				],
-				{
-					expectedSeq: snapshot.seq,
-					actor: newOwner,
-					tenant: DEFAULT_TENANT,
-					...(fenceToken !== undefined ? { fenceToken } : undefined),
-				},
+			await recordClaim();
+			const isSelf = [account, `user:${account}`].includes(
+				standing.principal?.id ?? "",
 			);
 
 			// Re-fold to confirm the rebind preserved all provisioned state.
@@ -418,7 +461,7 @@ export function createClaimCommand(
 				ok: true,
 				status: "claimed",
 				code: "HOBO_OK",
-				message: `hobo claim: bound "${deploymentId}" to ${account} (${Object.keys(row.resources).length} resource(s) preserved).${cleanup.length === 0 ? "" : ` ${cleanup.length} trial resource(s) that nobody claimed are not kept. Run hobo claim status to see their cleanup.`}`,
+				message: `hobo claim: bound "${deploymentId}" to ${account} (${Object.keys(row.resources).length} resource(s) preserved).${standing.canCorrect && !isSelf ? ` You can correct this until ${account} signs in and runs \`hobo claim ${account}\` to accept it.` : ""}${cleanup.length === 0 ? "" : ` ${cleanup.length} trial resource(s) that nobody claimed are not kept. Run hobo claim status to see their cleanup.`}`,
 				data: {
 					command: "claim",
 					mode: "local",

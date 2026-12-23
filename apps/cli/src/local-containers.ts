@@ -210,7 +210,7 @@ export async function withContainerLifecycle<T>(
 	}
 }
 
-function hasContainerApproval(hoboHome: string, id: string) {
+export function hasContainerApproval(hoboHome: string, id: string) {
 	return (
 		process.platform === "linux" &&
 		existsSync(join(hoboHome, "local-containers", `${id}.json`))

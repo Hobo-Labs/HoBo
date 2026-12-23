@@ -1,4 +1,5 @@
 import { createServer, type Server, type ServerResponse } from "node:http";
+import { CliError } from "@hobo/cli-shell";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { isJsonString } from "./json.js";
 
@@ -22,6 +23,16 @@ export function loopbackPort(server: Server): number {
 	if (address === null || isJsonString(address))
 		throw new Error("loopback server has no TCP port");
 	return address.port;
+}
+
+function portInUse(port: number): CliError {
+	const retry = "Run again with a different --port.";
+	return new CliError(
+		`Port ${port} is already in use (EADDRINUSE). ${retry}`,
+		1,
+		"HOBO_CLI_PORT_IN_USE",
+		[retry],
+	);
 }
 
 export async function listenOnLoopback(
@@ -85,7 +96,9 @@ export async function listenOnLoopback(
 		}),
 	);
 	await new Promise<void>((resolve, reject) => {
-		server.once("error", reject);
+		server.once("error", (error: NodeJS.ErrnoException) =>
+			reject(error.code === "EADDRINUSE" ? portInUse(port) : error),
+		);
 		server.listen(port, LOOPBACK, () => resolve());
 	});
 	return server;

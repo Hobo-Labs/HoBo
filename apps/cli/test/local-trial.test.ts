@@ -11,6 +11,7 @@ import type { LocalContainerPlan } from "../src/local-container-plan.js";
 import {
 	beginLocalTrial,
 	LOCAL_TRIAL_PROVIDER,
+	localTrialLimit,
 	localTrialRef,
 	localTrialRemover,
 	localTrialState,
@@ -363,11 +364,17 @@ it("deletes only the trial's own objects at the deadline and refuses a restart",
 	await lost.start();
 	lost.docker.objects.push({ kind: "volume", name: "other_state", trial: "x" });
 	expect(await lost.sweep(END - 1)).toEqual([]);
+	expect(
+		await localTrialLimit(lost.runtime(), lost.projectDir, END - 1),
+	).toEqual({ ended: false, endsAt: END });
 	expect(lost.docker.objects).toHaveLength(4);
 	lost.docker.objects.pop();
 	expect(await lost.sweep(END)).toMatchObject([{ outcome: "removed" }]);
 	expect(lost.docker.objects).toEqual([]);
 	expect(await lost.sweep(END + 3_600_000)).toEqual([]);
+	expect(
+		await localTrialLimit(lost.runtime(), lost.projectDir, END),
+	).toMatchObject({ ended: true });
 	expect(await lost.begin(END)).toMatchObject({
 		refusal: { code: "CLAIM_EXPIRED" },
 	});
@@ -455,6 +462,10 @@ it("keeps a trial its owner finalized, and never sweeps it", async () => {
 	expect(await localTrialState(kept.runtime(), kept.projectDir, id, END)).toBe(
 		"kept",
 	);
+	expect(await localTrialLimit(kept.runtime(), kept.projectDir, END)).toEqual({
+		ended: false,
+		endsAt: undefined,
+	});
 	expect(await kept.sweep(END)).toEqual([]);
 	expect(kept.docker.objects).toHaveLength(3);
 	expect(await kept.begin(END)).toEqual({
