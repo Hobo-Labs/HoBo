@@ -94,11 +94,13 @@ async function project(options: {
 			? { trialSeconds: options.trialSeconds }
 			: undefined),
 	};
-	await writeFile(
-		join(home, "local-containers", `${id}.json`),
-		JSON.stringify(approval),
-		{ mode: 0o600 },
-	);
+	const approve = (changes: Partial<LocalContainerPlan["approval"]>) =>
+		writeFile(
+			join(home, "local-containers", `${id}.json`),
+			JSON.stringify({ ...approval, ...changes }),
+			{ mode: 0o600 },
+		);
+	await approve({});
 	const plan = {
 		id,
 		projectName,
@@ -133,7 +135,7 @@ async function project(options: {
 	const begin = (
 		at = START,
 		hoboHome = home,
-		changes: { trialSeconds?: number; socketService?: string } = {},
+		changes: Partial<LocalContainerPlan["approval"]> = {},
 	) =>
 		beginLocalTrial({
 			runtime,
@@ -147,6 +149,20 @@ async function project(options: {
 		projectDir,
 		projectName,
 		docker,
+		approve,
+		damageApproval: (damage: "missing" | "malformed") => {
+			const file = join(home, "local-containers", `${id}.json`);
+			return damage === "missing" ? rm(file) : writeFile(file, "{");
+		},
+		beginWithoutStore: (changes: Partial<LocalContainerPlan["approval"]>) =>
+			beginLocalTrial({
+				runtime: undefined,
+				hoboHome: home,
+				plan: { ...plan, approval: { ...approval, ...changes } },
+				env,
+				now: () => START,
+				run: docker.run,
+			}),
 		begin,
 		runtime: () => runtime,
 		restart() {
@@ -188,13 +204,34 @@ async function project(options: {
 					},
 				},
 			}),
+		remove: (leaseId: string, at: number) =>
+			localTrialRemover({
+				runtime,
+				run: docker.run,
+				hoboHome: () => home,
+				now: () => at,
+			})(
+				{
+					leaseId,
+					subjectRef: `docker-engine://local/${id}`,
+					cleanupPolicy: "delete",
+					providerId: LOCAL_TRIAL_PROVIDER,
+					provisioningKey: leaseId,
+				},
+				new AbortController().signal,
+			),
 		async sweep(at: number) {
 			const reports: TrialSweepReport[] = [];
 			await sweepTrials({
 				runtime,
 				now: () => at,
 				removers: {
-					[LOCAL_TRIAL_PROVIDER]: localTrialRemover(docker.run, () => home),
+					[LOCAL_TRIAL_PROVIDER]: localTrialRemover({
+						runtime,
+						run: docker.run,
+						hoboHome: () => home,
+						now: () => at,
+					}),
 				},
 				report: (report) => reports.push(report),
 			});
@@ -267,6 +304,51 @@ it("cuts access to the trial's containers and leaves its data and others", async
 	expect(drifted.docker.objects.some(({ kind }) => kind === "volume")).toBe(
 		true,
 	);
+});
+
+it("never takes or deletes a volume the owner adopts", async () => {
+	const destination = { minFreeDiskMib: 0, adoptedVolumes: ["state"] };
+	const adopting = await project({ trialSeconds: 120 });
+	expect(await adopting.begin(START, undefined, { destination })).toMatchObject(
+		{ refusal: { code: "HOBO_UP_TRIAL_ADOPTED_DATA" } },
+	);
+	await adopting.start();
+	await adopting.approve({ destination });
+	expect(await adopting.sweep(END)).toMatchObject([{ outcome: "removed" }]);
+	expect(adopting.docker.objects.map(({ kind }) => kind)).toEqual(["volume"]);
+});
+
+it("removes containers but keeps volumes when the approval is gone or unreadable", async () => {
+	for (const damage of ["missing", "malformed"] as const) {
+		const lost = await project({ trialSeconds: 120 });
+		await lost.start();
+		await lost.damageApproval(damage);
+		expect(await lost.sweep(END)).toMatchObject([{ outcome: "failed" }]);
+		expect(lost.docker.objects.map(({ kind }) => kind)).toEqual(["volume"]);
+	}
+});
+
+it("finds a recorded trial for a caller that has no claim store", async () => {
+	const trial = await project({ trialSeconds: 120 });
+	await trial.start();
+	expect(
+		await trial.beginWithoutStore({ trialSeconds: undefined }),
+	).toMatchObject({ refusal: { code: "HOBO_UP_TRIAL_CHANGED" } });
+});
+
+it("starts no trial for a caller that cannot tell the owner when it ends", async () => {
+	const unseen = await project({ trialSeconds: 120 });
+	expect(await unseen.beginWithoutStore({})).toMatchObject({
+		refusal: { code: "HOBO_UP_TRIAL_UNAVAILABLE" },
+	});
+});
+
+it("deletes nothing for a trial that is no longer due", async () => {
+	const kept = await project({ trialSeconds: 120 });
+	const { id } = await kept.start();
+	await kept.finalize(() => START);
+	expect(await kept.remove(id, END)).toBe("claimed");
+	expect(kept.docker.objects).toHaveLength(3);
 });
 
 it("refuses a home that is not checked for ended trials", async () => {

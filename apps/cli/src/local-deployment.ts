@@ -568,6 +568,17 @@ function refuseQuarantine(
 	};
 }
 
+export async function hasRunningWorker(projectDir: string) {
+	const receipt = await readLocalDeployment(projectDir);
+	return receipt !== undefined && processAlive(receipt.pid);
+}
+
+function keptVolumes(receipt: LocalDeploymentReceipt) {
+	return receipt.resources
+		.filter(({ kind }) => kind === "volume")
+		.map(({ name, origin }) => ({ name, origin }));
+}
+
 export function createLocalDeploymentDownCommand(
 	store: YardRuntime["store"],
 	yardDown?: CommandModule<"down">,
@@ -645,6 +656,7 @@ export function createLocalDeploymentDownCommand(
 						whatIf: true,
 						deploymentId: receipt.leaseId,
 						wouldDestroy: [receipt.bindleName],
+						wouldKeep: keptVolumes(receipt),
 					},
 				};
 			await stopLocalDeploymentLease(projectDir, receipt.leaseId);
@@ -657,6 +669,7 @@ export function createLocalDeploymentDownCommand(
 					command: "down",
 					deploymentId: receipt.leaseId,
 					primaryUrl: receipt.primaryUrl,
+					kept: keptVolumes(receipt),
 				},
 			};
 		}),

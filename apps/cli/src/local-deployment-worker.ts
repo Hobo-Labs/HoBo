@@ -39,6 +39,7 @@ import { localTrialState, stopTrialContainers } from "./local-trial.js";
 import {
 	enforceLocalTrialEnd,
 	type LocalTrialEnds,
+	settledTrialState,
 } from "./local-trial-end.js";
 import { staticSiteBindle } from "./static-site-bindle.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
@@ -57,7 +58,7 @@ let expiry: ReturnType<typeof setTimeout> | undefined;
 let awaitingCommit: ReturnType<typeof setTimeout> | undefined;
 let trial: { id: string; ends: LocalTrialEnds } | undefined;
 let cancelTrialEnd: (() => void) | undefined;
-let trialEndedAtStart = false;
+let cutStartedTrial: (() => Promise<void>) | undefined;
 let startEnd: ReturnType<typeof setTimeout> | undefined;
 
 function tell(message: JsonObject) {
@@ -71,6 +72,7 @@ function stop(reason: string): Promise<void> {
 		if (awaitingCommit) clearTimeout(awaitingCommit);
 		startup.abort();
 		await containerStart?.catch(() => undefined);
+		await cutStartedTrial?.();
 		if (hosting) await closeServe?.();
 		hosting = false;
 		if (expiry) clearTimeout(expiry);
@@ -222,12 +224,22 @@ process.on("message", (message) => {
 		const trialEnd = isJsonNumber(localTrialEndsAt)
 			? localTrialEndsAt
 			: undefined;
-		const endStart = () => {
-			trialEndedAtStart = true;
+		const endStart = async () => {
+			if (trialId === undefined) return;
+			const { projectDir, hoboHome } = launch;
+			const state = await settledTrialState(
+				() => trialState(projectDir, hoboHome, trialId),
+				startup.signal,
+			);
+			if (state === "kept" || startup.signal.aborted) return;
+			cutStartedTrial = () => stopTrialContainers(projectDir, trialId);
 			startup.abort();
 		};
 		if (trialEnd !== undefined)
-			startEnd = setTimeout(endStart, Math.max(0, trialEnd - Date.now()));
+			startEnd = setTimeout(
+				() => void endStart(),
+				Math.max(0, trialEnd - Date.now()),
+			);
 		const site =
 			message.staticSite === true
 				? await staticSiteBindle(
@@ -362,7 +374,7 @@ process.on("message", (message) => {
 		};
 		if (trialId !== undefined) trial = { id: trialId, ends };
 		clearTimeout(startEnd);
-		if (trialEnd !== undefined && now.getTime() >= trialEnd) endStart();
+		if (trialEnd !== undefined && now.getTime() >= trialEnd) await endStart();
 		startup.signal.throwIfAborted();
 		receipt = create(LocalDeploymentReceiptSchema, {
 			schemaVersion: LOCAL_DEPLOYMENT_SCHEMA,
@@ -381,6 +393,7 @@ process.on("message", (message) => {
 			providerId: launch.providerId,
 			port: Number(new URL(served.primaryUrl).port),
 			probeStatus: served.probe.status,
+			resources: [...(served.resources ?? [])],
 			expiresAt: ends.ttl === undefined ? "" : new Date(ends.ttl).toISOString(),
 		});
 		awaitingCommit = setTimeout(() => {
@@ -394,7 +407,7 @@ process.on("message", (message) => {
 	})().catch(async (error) => {
 		tell({
 			type: "error",
-			message: trialEndedAtStart
+			message: cutStartedTrial
 				? "The trial ended before the deployment was ready. Use another project folder to deploy again."
 				: message.localContainerSecrets !== undefined &&
 						!(error instanceof LocalContainerStartError)
@@ -405,6 +418,7 @@ process.on("message", (message) => {
 		});
 		clearTimeout(startEnd);
 		await stop("startup-failed").catch(() => undefined);
+		await cutStartedTrial?.().catch(() => undefined);
 		process.exit(1);
 	});
 });

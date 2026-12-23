@@ -21,6 +21,12 @@ import {
 	loadBareMetalYardConfig,
 } from "./bare-metal-yard.js";
 import {
+	type DeployedResource,
+	type DestinationHost,
+	deployedResources,
+	inspectDestination,
+} from "./local-container-destination.js";
+import {
 	hasLocalVolumes,
 	hasProjectContainers,
 	LocalContainerQuarantineError,
@@ -32,6 +38,7 @@ import {
 import {
 	containerProjectIdentity,
 	loadContainerPlan,
+	readApprovedCompose,
 	readContainerApproval,
 } from "./local-container-plan.js";
 import {
@@ -77,6 +84,16 @@ export async function approvedLocalContainers(options: {
 	} catch {
 		return undefined;
 	}
+}
+
+export async function inspectLocalDestination(
+	projectDir: string,
+	hoboHome: string,
+	host: Partial<DestinationHost>,
+) {
+	const project = await readContainerApproval(projectDir, hoboHome);
+	const plan = await readApprovedCompose(projectDir, project.approval);
+	return inspectDestination({ ...project, plan }, host);
 }
 
 const terminalSignIn: OwnerSignIn = async ({ cwd, vault }) => {
@@ -251,7 +268,11 @@ export async function serveLocalContainers(input: {
 	readonly onPhase?: ((phase: LocalWorkerPhase) => void) | undefined;
 	readonly signal?: AbortSignal | undefined;
 }): Promise<
-	BareMetalServeResult & { componentHost: "oci"; check: () => Promise<boolean> }
+	BareMetalServeResult & {
+		componentHost: "oci";
+		check: () => Promise<boolean>;
+		resources: readonly DeployedResource[];
+	}
 > {
 	const { projectDir, hoboHome, executionProjectDir, workloadDigest } = input;
 	if (
@@ -320,6 +341,7 @@ export async function serveLocalContainers(input: {
 		probe,
 		componentHost: "oci",
 		check: engine.check,
+		resources: deployedResources(plan),
 		close: async () => {
 			await withContainerLifecycle(hoboHome, plan.id, engine.close);
 			complete();

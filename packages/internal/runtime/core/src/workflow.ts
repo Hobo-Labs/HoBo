@@ -22,6 +22,10 @@ import {
 	type JsonBag,
 	type JsonValue,
 } from "./json.js";
+import {
+	type ResolveActorPlacementInput,
+	resolveActorPlacement,
+} from "./placement.js";
 import type { ActorHost, RuntimeClock } from "./ports.js";
 import {
 	type ReplayCommand,
@@ -150,8 +154,8 @@ export interface WorkflowEngineOptions {
 	seed?: WorkflowSeed;
 	clock?: RuntimeClock;
 	wait?: (delayMs: number) => Promise<void>;
+	actors?: ResolveActorPlacementInput;
 	leaseMs?: number;
-	actorHost?: ActorHost;
 	tokenBroker?: TokenBroker;
 }
 
@@ -259,13 +263,22 @@ const MAX_COMMAND_INDEX = 1_000_000;
 const DEFAULT_LEASE_MS = 300_000;
 const DEFAULT_WORKFLOW_SEED = workflowSeed("hobo-runtime-authoring-seed");
 
+function placeWorkflowActors(actors: ResolveActorPlacementInput): ActorHost {
+	const { inbox } = actors.actorRequirements;
+	if (inbox !== "none")
+		throw new Error(
+			`workflow signals append directly to actor state and cannot provide inbox '${inbox}'`,
+		);
+	return resolveActorPlacement(actors).host;
+}
+
 export function createWorkflowEngine(
 	options: WorkflowEngineOptions = {},
 ): WorkflowEngine {
 	const store = options.store ?? createInMemoryEventStore();
 	const seed = options.seed ?? DEFAULT_WORKFLOW_SEED;
 	const tokenBroker = options.tokenBroker ?? DEFAULT_TOKEN_BROKER;
-	const actorHost = options.actorHost;
+	const actorHost = options.actors && placeWorkflowActors(options.actors);
 	const leaseMs = options.leaseMs ?? DEFAULT_LEASE_MS;
 	if (!Number.isSafeInteger(leaseMs) || leaseMs < 3 || leaseMs > 2_147_483_647)
 		throw new TypeError("workflow lease must be 3 to 2147483647 milliseconds");

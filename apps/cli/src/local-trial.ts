@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readFile, realpath } from "node:fs/promises";
 import { join, posix } from "node:path";
 import {
@@ -6,10 +7,12 @@ import {
 	type ClaimCommand,
 	type ClaimCoordinatorState,
 	ClaimError,
+	cleanupRequests,
 	type GuestLease,
 	leaseDeadline,
 } from "@hobo/claims";
 import type { CommandResult } from "@hobo/commands";
+import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
 import { z } from "zod";
 import type { ClaimOwnershipVerifier } from "./claim-ceremony.js";
 import {
@@ -56,7 +59,12 @@ export async function localTrialRef(projectDir: string): Promise<string> {
 }
 
 export class LocalTrialCleanupError extends Error {
-	constructor(readonly code: "TRIAL_OBJECTS_REMAIN" | "UNLABELLED_OBJECTS") {
+	constructor(
+		readonly code:
+			| "TRIAL_OBJECTS_REMAIN"
+			| "UNLABELLED_OBJECTS"
+			| "TRIAL_APPROVAL_MISSING",
+	) {
 		super("The trial's Docker objects could not all be removed");
 	}
 }
@@ -231,6 +239,7 @@ type LocalTrialRequest = {
 	readonly now?: () => number;
 	readonly env?: NodeJS.ProcessEnv;
 	readonly run?: Docker;
+	readonly recordedOnly?: boolean;
 };
 
 async function admit(
@@ -245,6 +254,12 @@ async function admit(
 	let current = await loadClaimState(runtime, deploymentRef, nowMs);
 	const { lease: held } = current.state;
 	if (held === undefined && trialSeconds === undefined) return { kind: "none" };
+	if (held === undefined && request.recordedOnly)
+		return refuse(
+			"HOBO_UP_TRIAL_UNAVAILABLE",
+			"this command cannot tell you when a trial ends, so it does not start one.",
+			["Run `hobo up` in the project folder to start the trial."],
+		);
 	if (!isDefaultHome(request.hoboHome, request.env ?? process.env))
 		return refuse(
 			"HOBO_UP_TRIAL_HOME_UNSUPPORTED",
@@ -282,6 +297,12 @@ async function admit(
 				"Remove `trialSeconds` from the approval to keep running this deployment.",
 				"Use another project folder for a trial.",
 			],
+		);
+	if (!kept && (plan.approval.destination?.adoptedVolumes.length ?? 0) > 0)
+		return refuse(
+			"HOBO_UP_TRIAL_ADOPTED_DATA",
+			"the approval adopts volumes that existed before, and a trial must never put them at risk.",
+			["Remove `trialSeconds` from the approval to run this deployment."],
 		);
 	if (!kept && plan.approval.socketService !== undefined)
 		return refuse(
@@ -334,15 +355,21 @@ export async function beginLocalTrial(
 	request: LocalTrialRequest,
 ): Promise<LocalTrialAdmission> {
 	const { runtime, plan } = request;
-	const wanted = plan.approval.trialSeconds !== undefined;
-	if (runtime === undefined)
-		return wanted
-			? refuse(
-					"HOBO_UP_TRIAL_UNAVAILABLE",
-					"this session cannot record a trial.",
-					["Run `hobo up` from the installed `hobo` command."],
-				)
-			: { kind: "none" };
+	if (runtime === undefined) {
+		const dataDir = join(defaultHoboHome(request.env), "runtime");
+		if (plan.approval.trialSeconds === undefined && !existsSync(dataDir))
+			return { kind: "none" };
+		const store = createRuntimeLocalEventStore({ dataDir });
+		try {
+			return await beginLocalTrial({
+				...request,
+				runtime: { store },
+				recordedOnly: true,
+			});
+		} finally {
+			store.close();
+		}
+	}
 	for (let attempt = 1; ; attempt += 1) {
 		try {
 			return await admit({ ...request, runtime });
@@ -380,40 +407,89 @@ export async function stopTrialContainers(
 		await run(["rm", "--force", ...names], undefined, REMOVE_TIMEOUT_MS);
 }
 
-export function localTrialRemover(
-	run: Docker = dockerCommand,
-	hoboHome: () => string = defaultHoboHome,
-): TrialResourceRemover {
+const adoption = z.object({
+	destination: z.object({ adoptedVolumes: z.array(z.string()) }).optional(),
+});
+
+async function adoptedVolumes(hoboHome: string, id: string) {
+	try {
+		const raw = await readFile(
+			join(hoboHome, "local-containers", `${id}.json`),
+			"utf8",
+		);
+		const { destination } = adoption.parse(JSON.parse(raw));
+		return new Set(
+			destination?.adoptedVolumes.map((key) => `${projectNameOf(id)}_${key}`),
+		);
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT")
+			throw new LocalTrialCleanupError("TRIAL_APPROVAL_MISSING");
+		throw error;
+	}
+}
+
+const REMOVALS: readonly (readonly [Kind, readonly string[]])[] = [
+	["container", ["rm", "--force", "--volumes"]],
+	["network", ["network", "rm"]],
+	["volume", ["volume", "rm"]],
+];
+
+export function localTrialRemover(deps: {
+	readonly runtime: ClaimRuntime;
+	readonly run?: Docker;
+	readonly hoboHome?: () => string;
+	readonly now?: () => number;
+}): TrialResourceRemover {
+	const { runtime, run = dockerCommand, now = Date.now } = deps;
 	return async ({ subjectRef, leaseId }, signal) => {
 		const id = subjectId(subjectRef);
-		const projectName = projectNameOf(id);
-		return withContainerLifecycle(hoboHome(), id, async () => {
-			const found = await objectsOf(projectName, run);
-			const labelled = found.filter(({ trial }) => trial === leaseId);
-			const remove = async (kind: Kind, command: readonly string[]) => {
-				const names = labelled
-					.filter((object) => object.kind === kind)
+		const hoboHome = (deps.hoboHome ?? defaultHoboHome)();
+		const isDue = async () => {
+			const { state } = await loadClaimState(runtime, trialRefOf(id), now());
+			return (
+				state.lease?.id === leaseId &&
+				cleanupRequests(state).some(
+					(request) => request.subjectRef === subjectRef,
+				)
+			);
+		};
+		const ownObjects = async () => {
+			const objects = await objectsOf(projectNameOf(id), run);
+			if (!objects.some(({ kind }) => kind === "volume")) return objects;
+			const adopted = await adoptedVolumes(hoboHome, id);
+			return objects.filter(
+				({ kind, name }) => kind !== "volume" || !adopted.has(name),
+			);
+		};
+		return withContainerLifecycle(hoboHome, id, async () => {
+			let found = false;
+			for (const [kind, command] of REMOVALS) {
+				const objects =
+					kind === "volume"
+						? await ownObjects()
+						: await objectsOf(projectNameOf(id), run);
+				const names = objects
+					.filter((object) => object.kind === kind && object.trial === leaseId)
 					.map(({ name }) => name);
+				if (!(await isDue())) return "claimed";
 				signal.throwIfAborted();
-				if (names.length > 0)
-					await run(
-						[...command, ...names],
-						undefined,
-						REMOVE_TIMEOUT_MS,
-						signal,
-					).catch(() => undefined);
-			};
-			await remove("container", ["rm", "--force", "--volumes"]);
-			await remove("network", ["network", "rm"]);
-			await remove("volume", ["volume", "rm"]);
-			const left = await objectsOf(projectName, run);
+				if (names.length === 0) continue;
+				found = true;
+				await run(
+					[...command, ...names],
+					undefined,
+					REMOVE_TIMEOUT_MS,
+					signal,
+				).catch(() => undefined);
+			}
+			const left = await ownObjects();
 			if (left.length > 0)
 				throw new LocalTrialCleanupError(
 					left.some(({ trial }) => trial === leaseId)
 						? "TRIAL_OBJECTS_REMAIN"
 						: "UNLABELLED_OBJECTS",
 				);
-			return labelled.length > 0 ? "removed" : "gone";
+			return found ? "removed" : "gone";
 		});
 	};
 }
@@ -491,6 +567,6 @@ export function localTrialVerifier(deps: {
 	};
 }
 
-export const localTrialRemovers = () => ({
-	[LOCAL_TRIAL_PROVIDER]: localTrialRemover(),
+export const localTrialRemovers = (runtime: ClaimRuntime) => ({
+	[LOCAL_TRIAL_PROVIDER]: localTrialRemover({ runtime }),
 });

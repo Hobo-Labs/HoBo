@@ -90,6 +90,18 @@ export type ClaimOwnershipVerifier = (input: {
 	readonly onlyBeforeEnd?: boolean;
 }>;
 
+function timeLeft(endsAt: number | null, nowMs: number): string {
+	if (endsAt === null) return "";
+	const minutes = Math.max(0, Math.ceil((endsAt - nowMs) / 60_000));
+	const [days, hours] = [Math.floor(minutes / 1440), Math.floor(minutes / 60)];
+	const left = days
+		? `${days} d ${hours % 24} h`
+		: hours
+			? `${hours} h ${minutes % 60} min`
+			: `${minutes} min`;
+	return ` The trial ends in ${left}.`;
+}
+
 export function trialClosedRefusal(
 	subcommand: "open" | "finalize" | "status" | "bind",
 	{ state }: ClaimPlaneSnapshot,
@@ -389,7 +401,7 @@ async function performClaimCeremony(
 							view.earliestDeadline !== null
 								? `, earliest deadline ${new Date(view.earliestDeadline).toISOString()}`
 								: ""
-						}.${unclaimedNotice(view)}${trialNotice}`,
+						}.${timeLeft(view.trialEndsAt, nowMs)}${unclaimedNotice(view)}${trialNotice}`,
 			data: { command: "claim", subcommand: "status", ...view },
 		};
 	}

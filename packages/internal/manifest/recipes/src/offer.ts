@@ -21,6 +21,7 @@ import type { RecipeCompilationAccepted } from "./compile.js";
 import type { RecipeId } from "./ids.js";
 import type {
 	CredentialCustody,
+	PersistenceGrade,
 	SolutionRecipe,
 	SourceDisclosure,
 } from "./recipe.js";
@@ -124,6 +125,7 @@ export type DeploymentOffer = {
 	readonly claimSummary: OfferClaimSummary;
 	readonly sourceDisclosure: SourceDisclosure;
 	readonly credentialCustody: CredentialCustody;
+	readonly persistence: PersistenceGrade;
 	readonly requiredConsents: readonly string[];
 	readonly sponsoredCostCapMinorUnits: number;
 	readonly guestLeases: readonly OfferGuestLease[];
@@ -291,6 +293,7 @@ export function offerPayloadBody(
 		},
 		sourceDisclosure: offer.sourceDisclosure,
 		credentialCustody: offer.credentialCustody,
+		persistence: offer.persistence,
 		requiredConsents: [...offer.requiredConsents],
 		sponsoredCostCapMinorUnits: offer.sponsoredCostCapMinorUnits,
 		guestLeases: offer.guestLeases.map((lease) => ({
@@ -461,6 +464,7 @@ export function buildDeploymentOffer(
 		},
 		sourceDisclosure: recipe.bootstrap.sourceDisclosure,
 		credentialCustody: recipe.delivers.credentialCustody,
+		persistence: recipe.delivers.persistence,
 		requiredConsents: recipe.bootstrap.requiredConsents,
 		sponsoredCostCapMinorUnits: compilation.sponsoredCostMinorUnits,
 		guestLeases: compilation.guestLeases.map((lease) => ({

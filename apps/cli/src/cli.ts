@@ -769,7 +769,7 @@ export function createComposedHoboCli(
 							signal,
 							report,
 							removers: {
-								...localTrialRemovers(),
+								...localTrialRemovers(runtime),
 								...options.trialResourceRemovers,
 							},
 						});

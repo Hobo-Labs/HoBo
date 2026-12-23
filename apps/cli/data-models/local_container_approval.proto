@@ -7,6 +7,11 @@ message LocalContainerAsset {
   string sha256 = 2;
 }
 
+message LocalContainerDestination {
+  uint32 min_free_disk_mib = 1;
+  repeated string adopted_volumes = 2;
+}
+
 message LocalContainerApproval {
   string schema_version = 1;
   string project_dir = 2;
@@ -16,5 +21,6 @@ message LocalContainerApproval {
   map<string, string> files = 6;
   optional string socket_service = 7;
   map<string, string> secrets = 8;
-  optional uint32 trial_seconds = 9;
+  optional LocalContainerDestination destination = 10;
+  optional uint32 trial_seconds = 11;
 }

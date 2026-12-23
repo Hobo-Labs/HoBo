@@ -1,3 +1,5 @@
+import { setTimeout as setTimeoutAsync } from "node:timers/promises";
+
 const CHECK_MS = 1_000;
 const READ_ATTEMPTS = 60;
 const MAX_RETRY_MS = 60_000;
@@ -6,6 +8,22 @@ export type LocalTrialEnds = {
 	readonly trial: number | undefined;
 	readonly ttl: number | undefined;
 };
+
+export async function settledTrialState(
+	read: () => Promise<"kept" | "running" | "ended">,
+	signal: AbortSignal,
+): Promise<"kept" | "ended"> {
+	for (let attempt = 1; !signal.aborted; attempt += 1) {
+		try {
+			const state = await read();
+			if (state !== "running") return state;
+		} catch {
+			if (attempt >= READ_ATTEMPTS) break;
+		}
+		await setTimeoutAsync(CHECK_MS);
+	}
+	return "ended";
+}
 
 export function enforceLocalTrialEnd(input: {
 	readonly ends: LocalTrialEnds;

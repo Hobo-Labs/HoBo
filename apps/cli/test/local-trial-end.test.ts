@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { enforceLocalTrialEnd } from "../src/local-trial-end.js";
+import {
+	enforceLocalTrialEnd,
+	settledTrialState,
+} from "../src/local-trial-end.js";
 
 const START = 1_900_000_000_000;
 beforeEach(() => void vi.useFakeTimers({ now: START }));
@@ -70,4 +73,13 @@ it("honours a shorter requested lifetime, kept or not", async () => {
 	const { stopped } = enforce(async () => "kept", { ttl: START + 10_000 });
 	await vi.advanceTimersByTimeAsync(11_000);
 	expect(stopped).toHaveBeenCalledTimes(1);
+});
+
+it("does not end a kept start because of one failed read", async () => {
+	const state = vi
+		.fn(async (): Promise<State> => "kept")
+		.mockRejectedValueOnce(new Error("busy"));
+	const settled = settledTrialState(state, new AbortController().signal);
+	await vi.advanceTimersByTimeAsync(1_000);
+	await expect(settled).resolves.toBe("kept");
 });

@@ -64,8 +64,11 @@ import { embeddedExecutionYard } from "./embedded-execution-yard.js";
 import { getRuntimeHost } from "./host-registry.js";
 import { isJsonString, type JsonObject } from "./json.js";
 import { loadContainerPlan } from "./local-container-plan.js";
-import { resolveLocalContainerSecrets } from "./local-containers.js";
-import { startLocalDeployment } from "./local-deployment.js";
+import {
+	inspectLocalDestination,
+	resolveLocalContainerSecrets,
+} from "./local-containers.js";
+import { hasRunningWorker, startLocalDeployment } from "./local-deployment.js";
 import {
 	fingerprintLocalDeployment,
 	isLocalDeploymentFingerprint,
@@ -831,6 +834,20 @@ async function runLocalUp(input: {
 			!isLocalDeploymentFingerprint(digest)
 		)
 			throw new Error("Invalid local container placement");
+		const destination = await inspectLocalDestination(projectDir, hoboHome, {
+			workerRunning: () => hasRunningWorker(projectDir),
+		});
+		const [blocker] = destination.plan.blockers;
+		if (blocker)
+			return {
+				ok: false,
+				status: "destination_blocked",
+				code: "HOBO_LOCAL_DESTINATION_BLOCKED",
+				message:
+					"hobo up: this host is not ready for the Bindle. HoBo changed nothing.",
+				remediation: [blocker.instruction],
+				data: { command: "up", projectDir, mode: "local", destination },
+			};
 		try {
 			const secrets = await resolveLocalContainerSecrets({
 				projectDir,
@@ -887,6 +904,11 @@ async function runLocalUp(input: {
 		trial?.endsAt === undefined
 			? undefined
 			: new Date(trial.endsAt).toISOString();
+	const trialTerms =
+		trialEndsAt === undefined
+			? ""
+			: `This trial ends at ${trialEndsAt}: access stops, and \`hobo serve control\` then deletes its containers, networks, volumes and all their data. To keep it at the same address, run \`hobo claim finalize ${LOCAL_TRIAL_ITEM}\` first. HoBo charges nothing for it during or after the trial; this machine's own costs are unknown to HoBo`;
+	if (trialTerms) emitProgress(`hobo up: ${trialTerms}.`);
 	if (input.persistent) {
 		const { receipt, reused } = await input.start({
 			projectDir,
@@ -913,11 +935,7 @@ async function runLocalUp(input: {
 			code: "HOBO_OK",
 			message: input.site
 				? `${reused ? "Reusing" : "Serving"} ${input.site.summary.files} files at ${receipt.primaryUrl} on local Yard ${placement.yardName} (HTTP ${receipt.probeStatus}). From the same folder run hobo up to refresh or hobo down to stop.`
-				: `hobo up: ${reused ? "reusing" : "running"} ${definition.name} at ${receipt.primaryUrl}${
-						trialEndsAt === undefined
-							? ""
-							: `. This trial ends at ${trialEndsAt}: access stops, and \`hobo serve control\` then deletes its containers and data. To keep it at the same address, run \`hobo claim finalize ${LOCAL_TRIAL_ITEM}\` first. HoBo charges nothing for it during or after the trial; this machine's own costs are unknown to HoBo`
-					}`,
+				: `hobo up: ${reused ? "reusing" : "running"} ${definition.name} at ${receipt.primaryUrl}${trialTerms && `. ${trialTerms}`}`,
 			data: {
 				command: "up",
 				projectDir,
@@ -1066,6 +1084,12 @@ export async function deployEmbeddedService(
 			return result;
 		},
 	});
-	if (!lease || !result.ok) throw new Error(result.message);
+	if (!lease || !result.ok)
+		throw new Error(
+			[
+				result.message,
+				...("remediation" in result ? (result.remediation ?? []) : []),
+			].join(" "),
+		);
 	return lease;
 }

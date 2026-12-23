@@ -5,6 +5,11 @@ package localcontainers
 	sha256!: =~"^[a-f0-9]{64}$"
 }
 
+#LocalContainerDestination: {
+	minFreeDiskMib!: int & >=0 & <=1073741824
+	adoptedVolumes!: [...=~"^[a-z][a-z0-9-]{0,62}$"]
+}
+
 #LocalContainerApproval: {
 	schemaVersion!: "hobo.local-containers/v1"
 	projectDir!:    string
@@ -15,4 +20,5 @@ package localcontainers
 	trialSeconds?:  int & >=60 & <=604800
 	socketService?: =~"^[a-z][a-z0-9-]{0,62}$"
 	secrets!:       {[=~"^[A-Z][A-Z0-9_]{0,63}$"]: "hex" | "base64"}
+	destination?:   #LocalContainerDestination
 }
