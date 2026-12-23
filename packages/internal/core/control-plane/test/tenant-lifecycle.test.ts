@@ -1,12 +1,15 @@
 import type { EventEnvelope, EventInput, PrincipalRef } from "@hobo/core";
+import { isJsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 import { subjectErasureRequested } from "../src/events.js";
 import { collectStream } from "../src/store/index.js";
+import { everyEvent } from "../src/tenant-lifecycle/facts.js";
 import {
 	createTenantKeyWrapper,
 	createTenantLifecycle,
 	createTenantRecoveryService,
 	subjectErasureComplete,
+	type TenantKeyStore,
 	type TenantLifecycleOptions,
 	tenantErasureComplete,
 	tenantLifecycleStream,
@@ -59,6 +62,58 @@ async function requestErasure(h: ReturnType<typeof harness>, tenant = "acme") {
 		`deployment:${tenant}`,
 		subjectErasureRequested({ subject: "user:alice" }),
 	);
+}
+
+function eraseTenant(h: ReturnType<typeof harness>, tenant: string) {
+	return h.lifecycle.erase({
+		tenant,
+		confirm: tenant,
+		statement: "waiver:asked",
+	});
+}
+
+function withoutKey(
+	h: ReturnType<typeof harness>,
+	backup: ReturnType<ReturnType<typeof harness>["keys"]["backup"]>,
+	tenant: string,
+): TenantKeyStore {
+	h.keys.restore(backup);
+	return {
+		...h.keys.keys,
+		find: async (scope) =>
+			scope.tenant === tenant ? undefined : h.keys.keys.find(scope),
+	};
+}
+
+function failingAfterCommit(call: "find" | "closure") {
+	const journal = memoryJournal();
+	const { keys } = memoryKeys();
+	let committed = false;
+	const guard = () => {
+		if (committed) throw new Error("the key store is down");
+	};
+	const h = harness({
+		journal: {
+			...journal.journal,
+			append: async (...input) => {
+				const result = await journal.journal.append(...input);
+				committed = true;
+				return result;
+			},
+		},
+		keys: {
+			...keys,
+			find: async (scope) => {
+				if (call === "find") guard();
+				return keys.find(scope);
+			},
+			closure: async (tenant) => {
+				if (call === "closure") guard();
+				return keys.closure(tenant);
+			},
+		},
+	});
+	return { ...h, stored: () => journal.backup().length };
 }
 
 describe("sealed tenant journal", () => {
@@ -451,9 +506,9 @@ describe("tenant closure and erasure", () => {
 
 		h.journal.restore(backup);
 		expect(await h.lifecycle.reconcile()).toMatchObject({ recorded: 2 });
-		expect(await collectStream(h.lifecycle.store, "deployment:acme")).toEqual(
-			[],
-		);
+		expect(
+			await collectStream(h.lifecycle.store, "deployment:acme"),
+		).toMatchObject([{ seq: 1, type: "tenant.EventErased", data: {} }]);
 		const [kept] = await collectStream(h.lifecycle.store, "deployment:globex");
 		expect(kept).toMatchObject(REQUESTED);
 	});
@@ -518,6 +573,163 @@ describe("tenant closure and erasure", () => {
 			{ expectedSeq: 0, tenant: "operator", actor: YARD },
 		);
 		expect(await h.lifecycle.reconcile()).toMatchObject({ shredded: 0 });
+	});
+});
+
+describe("what an erasure leaves for everybody else", () => {
+	it("keeps positions and sequences, so paged readers reach later tenants", async () => {
+		const h = harness();
+		for (const n of [1, 2, 3, 4]) await h.append("acme", "web", noted({ n }));
+		await h.append("globex", "api", noted({ n: 5 }));
+		await h.lifecycle.close("acme");
+		await eraseTenant(h, "acme");
+		const seen: string[] = [];
+		for await (const { event } of everyEvent(h.lifecycle.store, {}))
+			seen.push(event.tenant);
+		expect(seen).toContain("globex");
+		const erased = await collectStream(h.lifecycle.store, "web");
+		expect(erased.at(-1)?.seq).toBe(4);
+		expect(JSON.stringify(erased)).not.toContain('"n"');
+		const reused = await h.append("globex", "web", noted({ n: 6 }));
+		expect(reused.appended).toMatchObject([{ seq: 5, data: { n: 6 } }]);
+		await expect(
+			h.lifecycle.export("acme", async () => {}),
+		).rejects.toMatchObject({ code: "tenant-closed" });
+	});
+
+	it("still records receipts when a lifecycle stream holds an event nobody can open", async () => {
+		const h = harness();
+		await h.append("acme", "web", REQUESTED, ALICE);
+		await h.lifecycle.close("acme");
+		await h.journal.journal.append(
+			tenantLifecycleStream("acme"),
+			[
+				{
+					type: "deployment.Noted",
+					data: {
+						sealed: "hobo.sealed-event/v1",
+						key: "a".repeat(32),
+						body: "A".repeat(40),
+					},
+				},
+			],
+			{ expectedSeq: 1, tenant: "globex", actor: YARD },
+		);
+		expect(await eraseTenant(h, "acme")).toMatchObject({ unsealedEvents: 0 });
+		expect(await h.lifecycle.reconcile()).toMatchObject({ failures: [] });
+	});
+
+	it("reconciles the other tenants when one key store row is unusable", async () => {
+		const h = harness();
+		await h.lifecycle.close("acme");
+		await h.keys.keys.close({ tenant: "globex", closedAt: "yesterday" });
+		await h.keys.keys.close({
+			tenant: "zenith",
+			closedAt: "2026-12-01T00:00:00Z",
+		});
+		expect(await h.lifecycle.reconcile()).toMatchObject({
+			recorded: 1,
+			failures: [{ tenant: "globex" }],
+		});
+	});
+});
+
+describe("restored key stores", () => {
+	it("never gives a person a second key", async () => {
+		const h = harness();
+		await h.append("acme", "web", noted({}));
+		const early = h.keys.backup();
+		await h.append("acme", "web", REQUESTED, ALICE);
+		const complete = h.keys.backup();
+		h.keys.restore(early);
+		await expect(
+			h.append("acme", "api", REQUESTED, ALICE),
+		).rejects.toMatchObject({ code: "key-missing" });
+		await h.append("acme", "api", noted({}), { kind: "user", id: "user:bob" });
+		h.keys.restore(complete);
+		const [, event] = await collectStream(h.lifecycle.store, "web");
+		expect(event?.actor).toEqual(ALICE);
+	});
+
+	it("holds the operator's key in every backup that holds a tenant's key", async () => {
+		const h = harness();
+		await h.append("acme", "web", REQUESTED, ALICE);
+		const early = h.keys.backup();
+		await requestErasure(h);
+		await h.lifecycle.processErasures();
+		h.keys.restore(early);
+		expect(await h.lifecycle.reconcile()).toMatchObject({
+			shredded: 1,
+			failures: [],
+		});
+		const [event] = await collectStream(h.lifecycle.store, "web");
+		expect(JSON.stringify(event)).not.toContain("alice");
+	});
+
+	it("repeats every request under a new operator when the old operator's key is gone", async () => {
+		const h = harness();
+		await h.append("acme", "web", REQUESTED, ALICE);
+		await requestErasure(h);
+		const early = h.keys.backup();
+		await h.lifecycle.processErasures();
+		const successor = createTenantLifecycle({
+			journal: h.journal.journal,
+			keys: withoutKey(h, early, "operator"),
+			wrapper: createTenantKeyWrapper(new Uint8Array(32).fill(7)),
+			operator: { tenant: "operator-2", actor: YARD },
+			clock: { now: () => "2026-12-03T00:00:00.000Z" },
+		});
+		expect(await successor.reconcile()).toMatchObject({
+			subjects: [{ tenant: "acme", residualEvents: 0 }],
+			failures: [],
+		});
+		const [event] = await collectStream(successor.store, "web");
+		expect(JSON.stringify(event)).not.toContain("alice");
+	});
+});
+
+describe("appends that the key store fails after the commit", () => {
+	it("returns the stored event without another key lookup", async () => {
+		const h = failingAfterCommit("find");
+		const result = await h.append("acme", "web", REQUESTED, ALICE);
+		expect(result.appended).toMatchObject([REQUESTED]);
+	});
+
+	it("says that the outcome is unconfirmed when the closure cannot be read", async () => {
+		const h = failingAfterCommit("closure");
+		await expect(
+			h.append("acme", "web", REQUESTED, ALICE),
+		).rejects.toMatchObject({ code: "append-unconfirmed" });
+		expect(h.stored()).toBe(1);
+	});
+});
+
+describe("erasure requests about somebody else", () => {
+	it("erases and counts the requester's own data in them", async () => {
+		const request = subjectErasureRequested({
+			subject: "user:bob",
+			reason: "asked by user:alice, a@example.test",
+		});
+		const plain = harness();
+		await plain.append("acme", "web", request, ALICE);
+		await requestErasure(plain);
+		const counted = (await plain.lifecycle.processErasures()).subjects;
+		expect(counted.map(({ residualEvents }) => residualEvents)).toEqual([0, 1]);
+
+		const declared = harness({
+			personalData: ({ data }) =>
+				isJsonObject(data) && data.reason !== undefined
+					? [{ subject: "user:alice", path: ["reason"] }]
+					: [],
+		});
+		await declared.append("acme", "web", request, ALICE);
+		await requestErasure(declared);
+		const { subjects } = await declared.lifecycle.processErasures();
+		expect(subjects.map(({ residualEvents }) => residualEvents)).toEqual([
+			0, 0,
+		]);
+		const [event] = await collectStream(declared.lifecycle.store, "web");
+		expect(JSON.stringify(event)).not.toContain("a@example.test");
 	});
 });
 

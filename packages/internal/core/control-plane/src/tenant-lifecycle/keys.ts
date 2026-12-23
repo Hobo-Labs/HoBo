@@ -151,45 +151,39 @@ export class DataKey {
 export interface TenantKeyCustody {
 	readonly keys: TenantKeyStore;
 	readonly wrapper: TenantKeyWrapper;
-	readonly sealedBefore: (tenant: string) => Promise<boolean>;
+	readonly operatorTenant: string;
+	readonly sealedBefore: (scope: TenantKeyScope) => Promise<boolean>;
 }
 
 export class KeyRing {
-	readonly #keys: TenantKeyStore;
-	readonly #wrapper: TenantKeyWrapper;
-	readonly #sealedBefore: (tenant: string) => Promise<boolean>;
+	readonly #custody: TenantKeyCustody;
 	readonly #held = new Map<string, Promise<DataKey | "shredded">>();
 
 	constructor(custody: TenantKeyCustody) {
-		this.#keys = custody.keys;
-		this.#wrapper = custody.wrapper;
-		this.#sealedBefore = custody.sealedBefore;
+		this.#custody = custody;
 	}
 
 	writing(scope: TenantKeyScope): Promise<DataKey | "shredded"> {
-		return this.#hold("write", scope, async () => {
-			const found = await this.#keys.find(scope);
+		return this.#hold(scope, async () => {
+			const { keys, wrapper, operatorTenant, sealedBefore } = this.#custody;
+			const found = await keys.find(scope);
 			if (found !== undefined) return this.#open(scope, found);
-			if (
-				scope.subject === undefined &&
-				(await this.#sealedBefore(scope.tenant))
-			) {
-				const raced = await this.#keys.find(scope);
+			if (scope.subject === undefined && scope.tenant !== operatorTenant)
+				await this.writing({ tenant: operatorTenant });
+			if (await sealedBefore(scope)) {
+				const raced = await keys.find(scope);
 				if (raced !== undefined) return this.#open(scope, raced);
 				throw new TenantLifecycleError(
 					"key-missing",
-					`the key store lost the key that sealed the events of ${scope.tenant}`,
+					`the key store lost a key that sealed events of ${scope.tenant}; restore the key store`,
 				);
 			}
 			const keyId = randomBytes(16).toString("hex");
-			const wrapped = await this.#wrapper.wrap(
+			const wrapped = await wrapper.wrap(
 				randomBytes(KEY_BYTES),
 				this.#context(scope, keyId),
 			);
-			return this.#open(
-				scope,
-				await this.#keys.mint(scope, { keyId, wrapped }),
-			);
+			return this.#open(scope, await keys.mint(scope, { keyId, wrapped }));
 		});
 	}
 
@@ -197,8 +191,8 @@ export class KeyRing {
 		scope: TenantKeyScope,
 		keyId: string,
 	): Promise<DataKey | "shredded"> {
-		const key = await this.#hold("read", scope, async () => {
-			const found = await this.#keys.find(scope);
+		const key = await this.#hold(scope, async () => {
+			const found = await this.#custody.keys.find(scope);
 			if (found === undefined)
 				throw new TenantLifecycleError(
 					"key-missing",
@@ -215,11 +209,10 @@ export class KeyRing {
 	}
 
 	#hold(
-		use: "read" | "write",
 		scope: TenantKeyScope,
 		load: () => Promise<DataKey | "shredded">,
 	): Promise<DataKey | "shredded"> {
-		const slot = bindingContext(use, scope.tenant, scope.subject ?? "");
+		const slot = bindingContext(scope.tenant, scope.subject ?? "");
 		const held = this.#held.get(slot) ?? load();
 		this.#held.set(slot, held);
 		return held;
@@ -236,7 +229,7 @@ export class KeyRing {
 		if (record.state === "shredded") return "shredded";
 		return new DataKey(
 			record.keyId,
-			await this.#wrapper.unwrap(
+			await this.#custody.wrapper.unwrap(
 				record.wrapped,
 				this.#context(scope, record.keyId),
 			),

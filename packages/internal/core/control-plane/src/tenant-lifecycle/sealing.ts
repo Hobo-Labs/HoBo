@@ -19,6 +19,7 @@ import {
 import type { PersonalValue } from "../_generated/cue/lifecycle/types.js";
 import { CLOUD_EVENTS } from "../events.js";
 import { TenantLifecycleError } from "./errors.js";
+import { TENANT_LIFECYCLE_EVENTS } from "./facts.js";
 import { bindingContext, type DataKey, type KeyRing } from "./keys.js";
 
 export interface PersonalField {
@@ -56,9 +57,9 @@ export function subjectMarker(reference: string): string {
 	return `subject:${reference}`;
 }
 
-function people(actor: PrincipalRef): string[] {
+function humans(actor: PrincipalRef): string[] {
 	const delegates =
-		actor.delegatedBy === undefined ? [] : people(actor.delegatedBy);
+		actor.delegatedBy === undefined ? [] : humans(actor.delegatedBy);
 	return actor.kind === "user" ? [actor.id, ...delegates] : delegates;
 }
 
@@ -129,8 +130,16 @@ function personalContext(tenant: string, value: PersonalValue): string {
 function eventContext(
 	event: { readonly tenant: string; readonly streamId: string; type: string },
 	key: string,
+	people: readonly string[],
 ): string {
-	return bindingContext("event", event.tenant, event.streamId, event.type, key);
+	return bindingContext(
+		"event",
+		event.tenant,
+		event.streamId,
+		event.type,
+		key,
+		...people,
+	);
 }
 
 export async function sealEvent(
@@ -147,7 +156,7 @@ export async function sealEvent(
 		data,
 		meta: cloneAsJson(input.meta ?? {}),
 	};
-	const subjects = new Set(people(scope.actor));
+	const subjects = new Set(humans(scope.actor));
 	const declared = policy({
 		streamId: scope.streamId,
 		type: input.type,
@@ -155,12 +164,11 @@ export async function sealEvent(
 	}).map(
 		({ subject, path }): Mention => ({ subject, path: ["data", ...path] }),
 	);
-	const inData =
-		input.type === CLOUD_EVENTS.SubjectErasureRequested
-			? []
-			: [...declared, ...mentions(original.data, subjects, ["data"])];
+	const names = [...declared, ...mentions(original.data, subjects, ["data"])];
 	const fields = [
-		...inData,
+		...(input.type === CLOUD_EVENTS.SubjectErasureRequested
+			? names.filter(({ path }) => path.length !== 2 || path[1] !== "subject")
+			: names),
 		...mentions(original.actor, subjects, ["actor"]),
 		...mentions(original.meta, subjects, ["meta"]),
 	].sort((left, right) => right.path.length - left.path.length);
@@ -186,13 +194,15 @@ export async function sealEvent(
 			),
 		});
 	}
+	const people = [...new Set(personal.map(({ subject }) => subject))];
 	const sealed = {
 		sealed: SEALED_EVENT,
 		key: tenantKey.id,
 		body: tenantKey.seal(
 			JSON.stringify({ document, personal }),
-			eventContext({ ...scope, type: input.type }, tenantKey.id),
+			eventContext({ ...scope, type: input.type }, tenantKey.id, people),
 		),
+		...(people.length > 0 ? { people } : undefined),
 	};
 	return {
 		type: input.type,
@@ -233,13 +243,19 @@ export function sealOf(event: EventEnvelope): ParsedSealedEvent | undefined {
 export async function openEvent(
 	ring: KeyRing,
 	event: EventEnvelope,
-): Promise<EventEnvelope | undefined> {
+): Promise<EventEnvelope> {
 	const sealed = sealOf(event);
 	if (sealed === undefined) return event;
 	const key = await ring.reading({ tenant: event.tenant }, sealed.key);
-	if (key === "shredded") return undefined;
+	const { meta: _stored, ...envelope } = event;
+	if (key === "shredded")
+		return createEventEnvelope({
+			...envelope,
+			type: TENANT_LIFECYCLE_EVENTS.EventErased,
+			data: {},
+		});
 	const opened: JsonObject = parseJsonObject(
-		key.open(sealed.body, eventContext(event, sealed.key)),
+		key.open(sealed.body, eventContext(event, sealed.key, sealed.people ?? [])),
 	);
 	let document: JsonValue = opened.document ?? {};
 	for (const entry of isJsonArray(opened.personal)
@@ -272,7 +288,6 @@ export async function openEvent(
 			"sealed-event-invalid",
 			"a sealed event holds no document",
 		);
-	const { meta: _stored, ...envelope } = event;
 	return createEventEnvelope({
 		...envelope,
 		actor: document.actor,

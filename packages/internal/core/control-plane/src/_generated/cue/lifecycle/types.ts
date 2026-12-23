@@ -32,6 +32,7 @@ SubjectErased?: SubjectErased
 export interface SealedEvent {
 body: SealedBody
 key: KeyId
+people?: SubjectRef[]
 sealed: string
 }
 export interface PersonalValue {

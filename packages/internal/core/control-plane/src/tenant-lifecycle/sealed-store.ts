@@ -13,17 +13,20 @@ import type {
 import { CLOUD_EVENTS } from "../events.js";
 import { TenantLifecycleError } from "./errors.js";
 import {
-	everyEvent,
 	TENANT_LIFECYCLE_STREAMS,
 	type TenantLifecycleOperator,
 } from "./facts.js";
-import { KeyRing, type TenantKeyStore, type TenantKeyWrapper } from "./keys.js";
+import {
+	KeyRing,
+	type TenantKeyCustody,
+	type TenantKeyStore,
+	type TenantKeyWrapper,
+} from "./keys.js";
 import {
 	openEvent,
 	type PersonalDataPolicy,
 	pseudonymousActor,
 	sealEvent,
-	sealOf,
 } from "./sealing.js";
 
 export interface SealedEventStoreOptions {
@@ -37,26 +40,13 @@ export interface SealedEventStoreOptions {
 
 const RING_EVENTS = 256;
 
-export function tenantKeyRing(
-	options: Pick<SealedEventStoreOptions, "journal" | "keys" | "wrapper">,
-): KeyRing {
-	return new KeyRing({
-		keys: options.keys,
-		wrapper: options.wrapper,
-		async sealedBefore(tenant) {
-			for await (const { event } of everyEvent(options.journal, { tenant }))
-				if (sealOf(event) !== undefined) return true;
-			return false;
-		},
-	});
-}
-
 export function createSealedEventStore(
 	options: SealedEventStoreOptions,
+	custody: TenantKeyCustody,
 ): DurableEventStore {
 	const { journal, keys } = options;
 	const policy = options.personalData ?? (() => []);
-	const ring = () => tenantKeyRing(options);
+	const ring = () => new KeyRing(custody);
 
 	async function refuseClosed(tenant: string): Promise<void> {
 		if ((await keys.closure(tenant)) !== undefined)
@@ -100,11 +90,17 @@ export function createSealedEventStore(
 			...append,
 			actor: pseudonymousActor(key, actor),
 		});
-		if (!erasureOnly) await refuseClosed(tenant);
+		if (!erasureOnly)
+			await refuseClosed(tenant).catch((error: Error) => {
+				if (error instanceof TenantLifecycleError) throw error;
+				throw new TenantLifecycleError(
+					"append-unconfirmed",
+					`the events of ${streamId} are stored, but the key store could not confirm that ${tenant} is still open: ${error.message}`,
+				);
+			});
 		const open = async (stored: readonly EventEnvelope[]) => {
 			const out: EventEnvelope[] = [];
-			for (const event of stored)
-				out.push((await openEvent(held, event)) ?? event);
+			for (const event of stored) out.push(await openEvent(held, event));
 			return out;
 		};
 		return {
@@ -116,7 +112,7 @@ export function createSealedEventStore(
 
 	async function* openAll<T>(
 		items: AsyncIterable<T>,
-		open: (held: KeyRing, item: T) => Promise<T | undefined>,
+		open: (held: KeyRing, item: T) => Promise<T>,
 	): AsyncGenerator<T> {
 		let held = ring();
 		let used = 0;
@@ -126,8 +122,7 @@ export function createSealedEventStore(
 				used = 0;
 			}
 			used += 1;
-			const next = await open(held, item);
-			if (next !== undefined) yield next;
+			yield await open(held, item);
 		}
 	}
 
@@ -156,10 +151,10 @@ export function createSealedEventStore(
 		readAll: (all?: ReadAllOptions) =>
 			openAll<PositionedEvent>(
 				journal.readAll(all),
-				async (held, { position, event }) => {
-					const opened = await openEvent(held, event);
-					return opened && { position, event: opened };
-				},
+				async (held, { position, event }) => ({
+					position,
+					event: await openEvent(held, event),
+				}),
 			),
 		subscribe(filter, handler) {
 			let tail: Promise<void> = Promise.resolve();
@@ -168,7 +163,7 @@ export function createSealedEventStore(
 				const delivery = tail.then(async () => {
 					if (stopped) return;
 					const opened = await openEvent(ring(), event);
-					if (opened !== undefined && !stopped) await handler(opened);
+					if (!stopped) await handler(opened);
 				});
 				tail = delivery.catch(() => {});
 				return delivery;

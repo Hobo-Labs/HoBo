@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file tenant_lifecycle.proto.
  */
 export const file_tenant_lifecycle: GenFile = /*@__PURE__*/
-  fileDesc("ChZ0ZW5hbnRfbGlmZWN5Y2xlLnByb3RvEhRob2JvLmNsb3VkLmxpZmVjeWNsZSI4CgtTZWFsZWRFdmVudBIOCgZzZWFsZWQYASABKAkSCwoDa2V5GAIgASgJEgwKBGJvZHkYAyABKAkiMQoMVGVuYW50Q2xvc2VkEg4KBnRlbmFudBgBIAEoCRIRCgljbG9zZWRfYXQYAiABKAkibwoOVGVuYW50RXhwb3J0ZWQSDgoGdGVuYW50GAEgASgJEg4KBmV2ZW50cxgCIAEoBBIYChB0aHJvdWdoX3Bvc2l0aW9uGAMgASgJEg4KBmRpZ2VzdBgEIAEoCRITCgtleHBvcnRlZF9hdBgFIAEoCSJfCgxUZW5hbnRFcmFzZWQSDgoGdGVuYW50GAEgASgJEhEKCXN0YXRlbWVudBgCIAEoCRITCgtzaHJlZGRlZF9hdBgDIAEoCRIXCg91bnNlYWxlZF9ldmVudHMYBCABKAQiigEKDVN1YmplY3RFcmFzZWQSDgoGdGVuYW50GAEgASgJEg8KB3N1YmplY3QYAiABKAkSEQoJc3RhdGVtZW50GAMgASgJEhMKC3NocmVkZGVkX2F0GAQgASgJEhwKD3Jlc2lkdWFsX2V2ZW50cxgFIAEoBEgAiAEBQhIKEF9yZXNpZHVhbF9ldmVudHNiBnByb3RvMw");
+  fileDesc("ChZ0ZW5hbnRfbGlmZWN5Y2xlLnByb3RvEhRob2JvLmNsb3VkLmxpZmVjeWNsZSJICgtTZWFsZWRFdmVudBIOCgZzZWFsZWQYASABKAkSCwoDa2V5GAIgASgJEgwKBGJvZHkYAyABKAkSDgoGcGVvcGxlGAQgAygJIjEKDFRlbmFudENsb3NlZBIOCgZ0ZW5hbnQYASABKAkSEQoJY2xvc2VkX2F0GAIgASgJIm8KDlRlbmFudEV4cG9ydGVkEg4KBnRlbmFudBgBIAEoCRIOCgZldmVudHMYAiABKAQSGAoQdGhyb3VnaF9wb3NpdGlvbhgDIAEoCRIOCgZkaWdlc3QYBCABKAkSEwoLZXhwb3J0ZWRfYXQYBSABKAkiXwoMVGVuYW50RXJhc2VkEg4KBnRlbmFudBgBIAEoCRIRCglzdGF0ZW1lbnQYAiABKAkSEwoLc2hyZWRkZWRfYXQYAyABKAkSFwoPdW5zZWFsZWRfZXZlbnRzGAQgASgEIooBCg1TdWJqZWN0RXJhc2VkEg4KBnRlbmFudBgBIAEoCRIPCgdzdWJqZWN0GAIgASgJEhEKCXN0YXRlbWVudBgDIAEoCRITCgtzaHJlZGRlZF9hdBgEIAEoCRIcCg9yZXNpZHVhbF9ldmVudHMYBSABKARIAIgBAUISChBfcmVzaWR1YWxfZXZlbnRzYgZwcm90bzM");
 
 /**
  * @generated from message hobo.cloud.lifecycle.SealedEvent
@@ -30,6 +30,11 @@ export type SealedEvent = Message<"hobo.cloud.lifecycle.SealedEvent"> & {
    * @generated from field: string body = 3;
    */
   body: string;
+
+  /**
+   * @generated from field: repeated string people = 4;
+   */
+  people: string[];
 };
 
 /**

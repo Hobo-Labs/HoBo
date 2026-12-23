@@ -15,6 +15,7 @@ package lifecycle
 	sealed: =~"^hobo\\.sealed-event/v1$"
 	key:    #KeyId
 	body:   #SealedBody
+	people?: [...#SubjectRef]
 }
 
 #PersonalValue: {

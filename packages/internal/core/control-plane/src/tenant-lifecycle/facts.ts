@@ -19,6 +19,7 @@ export const TENANT_LIFECYCLE_EVENTS = Object.freeze({
 	TenantExported: "tenant.Exported",
 	TenantErased: "tenant.Erased",
 	SubjectErased: "subject.Erased",
+	EventErased: "tenant.EventErased",
 });
 
 export interface TenantLifecycleOperator {
@@ -68,9 +69,16 @@ export function subjectErased(data: SubjectErased): EventInput {
 
 export async function* everyEvent(
 	journal: Pick<DurableEventStore, "readAll">,
-	query: { readonly tenant?: string; readonly filter?: StreamFilter },
+	{
+		after: from,
+		...query
+	}: {
+		readonly tenant?: string;
+		readonly filter?: StreamFilter;
+		readonly after?: EventPosition | undefined;
+	},
 ): AsyncGenerator<PositionedEvent> {
-	let after: EventPosition | undefined;
+	let after = from;
 	for (;;) {
 		const start = after;
 		for await (const item of journal.readAll({
@@ -87,7 +95,8 @@ export async function* everyEvent(
 const RECORD_ATTEMPTS = 8;
 
 export async function recordFact(
-	store: DurableEventStore,
+	journal: Pick<DurableEventStore, "read">,
+	store: Pick<DurableEventStore, "append">,
 	operator: TenantLifecycleOperator,
 	tenant: string,
 	fact: EventInput,
@@ -95,7 +104,7 @@ export async function recordFact(
 	const stream = tenantLifecycleStream(tenant);
 	for (let attempt = 1; ; attempt += 1) {
 		let expectedSeq = 0;
-		for await (const event of store.read(stream)) expectedSeq = event.seq;
+		for await (const event of journal.read(stream)) expectedSeq = event.seq;
 		try {
 			const result = await store.append(stream, [fact], {
 				expectedSeq,

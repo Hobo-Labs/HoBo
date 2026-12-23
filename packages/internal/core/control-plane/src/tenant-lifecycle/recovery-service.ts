@@ -5,7 +5,7 @@ import type {
 } from "./lifecycle.js";
 
 export interface JournalTick {
-	readonly assignment?: { readonly active: string };
+	readonly assignment?: { readonly active?: string | undefined } | undefined;
 }
 
 export interface RecoverableJournal<Report extends JournalTick, Backup> {
