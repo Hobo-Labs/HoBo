@@ -1,5 +1,7 @@
 ---
+import { harnesses } from "../lib/examples/browser/nod/models";
 import Icon from "./ExampleIcon.astro";
+import "../styles/example-gateway.css";
 ---
 
 <dialog id="gateway-provider" data-settings-panel data-policy aria-labelledby="gateway-name">
@@ -9,11 +11,16 @@ import Icon from "./ExampleIcon.astro";
 	</header>
 	<div class="policy-body">
 		<div class="gateway-editor">
+			<div class="guide-fields" data-route-here hidden>
+				<label class="check-line"
+					><input type="checkbox" name="route-here" /><span>Route to this target</span></label
+				>
+			</div>
 			<div class="provider-heading">
 				<span data-address></span><button type="button" data-edit-endpoint>Edit</button>
 			</div>
 			<div class="provider-heading">
-				<label for="provider-secret">API key</label><a
+				<label for="provider-secret" data-key-label>API key</label><a
 					href="https://platform.openai.com/api-keys"
 					data-get-key
 					target="_blank"
@@ -27,7 +34,19 @@ import Icon from "./ExampleIcon.astro";
 				maxlength="1024"
 				placeholder="Paste your key for this run"
 			/>
+			<button type="button" data-sign-in hidden>Sign in with OpenRouter</button>
 			<p data-key-note>Optional for prices. Keys clear after each run.</p>
+			<fieldset class="guide-setting" data-run-with aria-label="Run with" hidden>
+				<strong>Run with</strong>
+				<button type="button" data-harness="" aria-pressed="true">Nod only</button>
+				{
+					Object.entries(harnesses).map(([id, { name }]) => (
+						<button type="button" data-harness={id} aria-pressed="false">
+							{name}
+						</button>
+					))
+				}
+			</fieldset>
 			<div data-catalog>
 				<div class="provider-heading"><strong>Choose a model</strong><small>USD per 1M tokens</small></div>
 				<input
