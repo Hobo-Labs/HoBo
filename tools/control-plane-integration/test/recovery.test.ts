@@ -2,7 +2,10 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ResourcePlan } from "@hobo/control-plane";
+import type {
+	ResourcePlan,
+	ResourceReconciliationDeps,
+} from "@hobo/control-plane";
 import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
@@ -47,6 +50,10 @@ afterEach(() => {
 	for (const dir of directories.splice(0))
 		rmSync(dir, { recursive: true, force: true });
 });
+
+type MutableReconciliationDeps = {
+	-readonly [Key in keyof ResourceReconciliationDeps]: ResourceReconciliationDeps[Key];
+};
 
 async function history(store: EventStore) {
 	const result: EventEnvelope[] = [];
@@ -135,10 +142,6 @@ async function fixture(
 		deploymentId: "dep",
 		resourceId: "web",
 		failureEventId: failed.id,
-		operation,
-		...(operation === "destroy"
-			? { operationGeneration: destroyGeneration }
-			: undefined),
 		evidenceRef: "proof:provider",
 		actor,
 		financial: {
@@ -147,7 +150,7 @@ async function fixture(
 			evidenceRef: "proof:budget",
 		},
 	};
-	const deps = {
+	const deps: MutableReconciliationDeps = {
 		store,
 		actorHost: createInMemoryActorHost(),
 		authorize: async () => true,
@@ -354,7 +357,9 @@ describe("operator resolution of uncertain infrastructure", () => {
 			const { store, deps, claim } = await fixture(operation, true);
 			await resolveResourceReconciliation(deps, {
 				...claim,
-				operation,
+				...(operation === "destroy"
+					? { operation, operationGeneration: destroyGeneration }
+					: { operation }),
 				outcome: { kind: "no-effect" },
 				financial: { ...claim.financial, disposition: "settled" },
 			});
@@ -496,21 +501,22 @@ describe("operator resolution of uncertain infrastructure", () => {
 				}
 			},
 		};
+		const input = {
+			...claim,
+			operation: "destroy" as const,
+			operationGeneration:
+				variant === "different-generation"
+					? "22222222-2222-4222-8222-222222222222"
+					: destroyGeneration,
+			outcome: {
+				kind: "destroyed" as const,
+				finalStateHash: "sha256:destroyed",
+			},
+		};
+		if (variant === "missing-generation")
+			Reflect.deleteProperty(input, "operationGeneration");
 		await expect(
-			resolveResourceReconciliation(
-				{ ...deps, store: wrapped },
-				{
-					...claim,
-					operation: "destroy",
-					operationGeneration:
-						variant === "missing-generation"
-							? undefined
-							: variant === "different-generation"
-								? "22222222-2222-4222-8222-222222222222"
-								: destroyGeneration,
-					outcome: { kind: "destroyed", finalStateHash: "sha256:destroyed" },
-				},
-			),
+			resolveResourceReconciliation({ ...deps, store: wrapped }, input),
 		).rejects.toThrow(
 			variant === "different-tenant" || variant === "different-deployment"
 				? "RECONCILIATION_SCOPE_MISMATCH"
@@ -534,8 +540,12 @@ describe("operator resolution of uncertain infrastructure", () => {
 		const { store, deps, claim } = await fixture();
 		const input = {
 			...claim,
-			operation:
-				kind === "operation" ? ("destroy" as const) : ("apply" as const),
+			...(kind === "operation"
+				? {
+						operation: "destroy" as const,
+						operationGeneration: destroyGeneration,
+					}
+				: { operation: "apply" as const }),
 			outcome: { kind: "applied" as const, outputs: {} },
 		};
 		if (kind === "scope") input.tenant = "other";
