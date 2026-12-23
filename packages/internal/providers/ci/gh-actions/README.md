@@ -2602,3 +2602,5 @@ required conversions included. Check old and new readers, defaults, unknown
 fields and malformed input with `test/relay-binary.test.ts`. Migrate all users
 of that workload, remove the previous implementation and update
 `scripts/checks/relay-codec.mts` in the same change.
+
+The service tests count worker ticks or advance fake timers, and the bootstrap test sends its second signal only after the target has reported the first.
