@@ -50,7 +50,10 @@ Set the required values together. A partial or invalid set refuses every CD
 command with `cd-on-call-invalid`. The host that runs CD reads both references
 from the owner's secret store and nothing else from it. `hobo serve cd` refuses
 to start with `cd-on-call-store-unavailable` when that store does not open. `hobo serve cd` must be running, because its
-tick is what escalates. `--simulate` checks the settings and pages nobody.
+tick is what escalates. A failed deployment does not stop an escalation. An
+escalation that fails or hangs does not stop deployments: the host reports it
+as failed, does not count that pass towards readiness, and tries again on the
+next one. `--simulate` checks the settings and pages nobody.
 The [escalation runbook](../../docs/runbooks/cd/escalation.md) covers a page
 that nobody answers.
 

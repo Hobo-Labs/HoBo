@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type CampId, CampManagement, type CdContext } from "@hobo/cd-core";
 import type { HttpTransport, JsonObject } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { expect, it, onTestFinished } from "vitest";
@@ -56,6 +57,11 @@ function pagerDuty() {
 	return { http, assigned, hosts };
 }
 
+type Runtime = Extract<
+	Awaited<ReturnType<typeof openCdRuntime>>,
+	{ ok: true }
+>["value"];
+
 async function open(env: Readonly<Record<string, string>>, simulate = false) {
 	const home = await mkdtemp(join(tmpdir(), "cd-on-call-"));
 	onTestFinished(() => rm(home, { recursive: true, force: true }));
@@ -103,6 +109,115 @@ it("escalates in a host pass that has no Camp to reconcile", async () => {
 	const host = await composeCdHost({ runtime, holderId: "test" });
 	await host.pass();
 	expect(provider.assigned).toEqual(["PADA0001", "PGRACE01"]);
+});
+
+async function pagedHost(
+	input: Readonly<{
+		reconcileOnce: () => Promise<{ reasons: { message: string }[] }>;
+		tick?: (ctx: CdContext) => Promise<void>;
+		passDeadlineMs?: number;
+	}>,
+) {
+	const { opened, clock, provider } = await open(ENV);
+	if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
+	const runtime = opened.value;
+	const { escalations } = runtime;
+	if (!escalations) throw new Error("paging is off");
+	await runtime.cd.scope.notify.notify(PAGE, runtime.ctx);
+	clock.ms += 300_000;
+	const camp = {
+		campId: "edge/prod" as CampId,
+		yardId: "edge",
+		stationId: "station",
+		provider: "vercel",
+		regions: ["us-east-1"],
+		envType: "production",
+		labels: {},
+		management: CampManagement.MANAGED,
+	};
+	const paged: Runtime = {
+		...runtime,
+		cd: {
+			...runtime.cd,
+			topology: { camps: async () => [camp], camp: async () => camp },
+		},
+		conductor: () =>
+			({
+				reconcilerId: "test-reconciler",
+				mode: 0,
+				run: async () => {},
+				reconcileOnce: input.reconcileOnce,
+			}) as never,
+		escalations: { ...escalations, tick: input.tick ?? escalations.tick },
+	};
+	const host = await composeCdHost({
+		runtime: paged,
+		holderId: "test",
+		...(input.passDeadlineMs === undefined
+			? undefined
+			: { passDeadlineMs: input.passDeadlineMs }),
+	});
+	async function counted() {
+		const types: string[] = [];
+		for await (const event of runtime.store.read(
+			`${runtime.config.tenant}:cd-host-pass`,
+		))
+			types.push(event.type);
+		return types;
+	}
+	return { host, provider, counted };
+}
+
+const refuse = async () => {
+	throw new Error("the provider refused");
+};
+
+it("escalates when the Camp fails to reconcile", async () => {
+	const { host, provider } = await pagedHost({ reconcileOnce: refuse });
+	const report = await host.pass();
+	expect(report.reconciled).toMatchObject([
+		{ ok: false, detail: "the provider refused" },
+	]);
+	expect(report.escalations).toBeUndefined();
+	expect(provider.assigned).toEqual(["PADA0001", "PGRACE01"]);
+});
+
+it("does not count a pass whose escalation failed", async () => {
+	let ticks = 0;
+	const { host, counted } = await pagedHost({
+		reconcileOnce: async () => ({ reasons: [] }),
+		tick: async () => {
+			ticks += 1;
+			if (ticks === 1) throw new Error("PagerDuty is down");
+		},
+	});
+	const failed = await host.pass();
+	expect(failed).toMatchObject({
+		escalations: "failed",
+		reconciled: [{ ok: true }],
+	});
+	expect(failed.tick.steps.every((step) => step.ok)).toBe(true);
+	expect(await counted()).toEqual([]);
+	expect((await host.pass()).escalations).toBeUndefined();
+	expect(await counted()).toHaveLength(1);
+});
+
+it("reconciles and tries again when an escalation never settles", async () => {
+	let ticks = 0;
+	const { host } = await pagedHost({
+		reconcileOnce: refuse,
+		passDeadlineMs: 4_000,
+		tick: () => {
+			ticks += 1;
+			return ticks === 1 ? new Promise(() => {}) : Promise.resolve();
+		},
+	});
+	expect(await host.pass()).toMatchObject({
+		escalations: "failed",
+		reconciled: [{ ok: false }],
+	});
+	expect((await host.pass()).escalations).toBeUndefined();
+	expect(ticks).toBe(2);
 });
 
 it("pages nobody when it simulates or when the channel is another one", async () => {
