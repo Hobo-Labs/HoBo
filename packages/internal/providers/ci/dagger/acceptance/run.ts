@@ -15,7 +15,7 @@ const { values } = parseArgs({
 	options: {
 		dagger: { type: "string", default: "dagger" },
 		engine: { type: "string", default: "local" },
-		version: { type: "string", default: "1.0.0-beta.21" },
+		version: { type: "string", default: "1.0.0" },
 		output: { type: "string" },
 	},
 });
@@ -72,23 +72,17 @@ try {
 				},
 			);
 			let output = "";
-			let signalled = false;
 			let escalation: ReturnType<typeof setTimeout> | undefined;
 			const watchdog = setTimeout(() => {
 				child.kill("SIGTERM");
 				escalation = setTimeout(() => child.kill("SIGKILL"), 10_000);
 			}, 180_000);
+			const interruption = interrupt
+				? setTimeout(() => child.kill(interrupt), 5_000)
+				: undefined;
 			const observe = (chunk: Buffer) => {
 				output += chunk.toString();
 				if (output.length > 8 * 1024 * 1024) child.kill("SIGTERM");
-				if (
-					interrupt &&
-					!signalled &&
-					/\|\s*HOBO_DAGGER_SLOW(?:\r?\n|$)/.test(output)
-				) {
-					signalled = true;
-					child.kill(interrupt);
-				}
 			};
 			child.stdout.on("data", observe);
 			child.stderr.on("data", observe);
@@ -96,15 +90,8 @@ try {
 			child.once("close", (code) => {
 				clearTimeout(watchdog);
 				clearTimeout(escalation);
-				if (interrupt && !signalled) {
-					reject(
-						new Error(
-							`slow check did not start before interruption: ${output.slice(-4000)}`,
-						),
-					);
-				} else {
-					done({ code: code ?? 1, output });
-				}
+				clearTimeout(interruption);
+				done({ code: code ?? 1, output });
 			});
 		});
 	}
@@ -164,12 +151,13 @@ try {
 		{},
 		0,
 	);
-	assert.match(passing, /HOBO_DAGGER_PASS/);
-	await check(
+	assert.match(passing, /^✔ Smoke\.passing /m);
+	const failing = await check(
 		"failing container check preserves Dagger failure",
 		{ filters: ["dag://smoke/failing"] },
 		1,
 	);
+	assert.match(failing, /^\s*┃ HOBO_DAGGER_FAIL$/m);
 	await check(
 		"excluded failures do not execute",
 		{
@@ -202,18 +190,20 @@ try {
 		{ timeoutSeconds: 2, filters: ["dag://smoke/slow"] },
 		124,
 	);
-	await check(
+	const interrupted = await check(
 		"SIGINT forwards cancellation",
 		{ timeoutSeconds: 30, filters: ["dag://smoke/slow"] },
 		130,
 		"SIGINT",
 	);
-	await check(
+	assert.match(interrupted, /^✘ Smoke\.slow .*ERROR$/m);
+	const terminated = await check(
 		"SIGTERM forwards cancellation",
 		{ timeoutSeconds: 30, filters: ["dag://smoke/slow"] },
 		143,
 		"SIGTERM",
 	);
+	assert.match(terminated, /^✘ Smoke\.slow .*ERROR$/m);
 	await writeFile(join(workspace, "dagger.toml"), "[modules]\n");
 	await check("workspace without checks fails closed", { filters: [] }, 1);
 	assert.equal(
