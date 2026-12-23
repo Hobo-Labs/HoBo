@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 export type QueueRun = Readonly<{
@@ -60,14 +61,25 @@ export function reapCandidates(
 	runs: readonly QueueRun[],
 	nowMs: number,
 ): QueueRun[] {
-	return runs.filter((run) => {
-		const created = Date.parse(run.createdAt);
-		return (
+	return queueRuns(runs).filter(
+		(run) => nowMs - Date.parse(run.createdAt) >= MIN_AGE_MS,
+	);
+}
+
+function queueRuns(runs: readonly QueueRun[]): QueueRun[] {
+	return runs.filter(
+		(run) =>
 			run.branch.startsWith(QUEUE_BRANCH_PREFIX) &&
-			Number.isFinite(created) &&
-			nowMs - created >= MIN_AGE_MS
-		);
-	});
+			Number.isFinite(Date.parse(run.createdAt)),
+	);
+}
+
+export function untilOldEnough(
+	runs: readonly QueueRun[],
+	nowMs: number,
+): number {
+	const youngest = Math.max(...runs.map((run) => Date.parse(run.createdAt)));
+	return Math.min(Math.max(youngest + MIN_AGE_MS - nowMs, 0), MIN_AGE_MS);
 }
 
 export type EntryFacts = Readonly<{
@@ -100,6 +112,15 @@ export function parseRemovals(page: JsonValue | undefined): string[] {
 	);
 }
 
+export function parsePullNumbers(page: JsonValue | undefined): Set<number> {
+	if (!Array.isArray(page)) return new Set();
+	return new Set(
+		page.flatMap((pull) =>
+			isObject(pull) && isNumber(pull.number) ? [pull.number] : [],
+		),
+	);
+}
+
 export function shouldDryRun(value: string | undefined): boolean {
 	return value !== "false";
 }
@@ -128,6 +149,7 @@ export async function main(
 	fetcher: Fetch = fetch,
 	nowMs: number = Date.now(),
 	log: (line: string) => void = (line) => console.log(line),
+	sleep: (ms: number) => Promise<void> = (ms) => delay(ms),
 ): Promise<number> {
 	const token = env.GITHUB_TOKEN ?? "";
 	const repository = env.GITHUB_REPOSITORY ?? "";
@@ -163,17 +185,43 @@ export async function main(
 		),
 	);
 	const orphans: QueueRun[] = [];
-	for (const run of reapCandidates(unique, nowMs)) {
+	const undecided: { run: QueueRun; pull: number; groupRunsAt: string[] }[] =
+		[];
+	for (const run of queueRuns(unique)) {
 		const pull = queuedPull(run.branch);
-		if (pull === undefined) {
+		const groupRunsAt = [...unique, ...recent]
+			.filter(
+				(other) => other.id !== run.id && queuedPull(other.branch) === pull,
+			)
+			.map((other) => other.createdAt);
+		if (
+			pull === undefined ||
+			entryLeft(run, { open: true, removedAt: [], groupRunsAt })
+		)
 			orphans.push(run);
-			continue;
-		}
+		else undecided.push({ run, pull, groupRunsAt });
+	}
+	const openPulls =
+		undecided.length > 0
+			? parsePullNumbers(
+					await getJson(
+						fetcher,
+						`${api}/repos/${repository}/pulls?state=open&per_page=100`,
+						token,
+					),
+				)
+			: new Set<number>();
+	const isOpen = async (pull: number) => {
+		if (openPulls.has(pull)) return true;
 		const state = await getJson(
 			fetcher,
 			`${api}/repos/${repository}/pulls/${pull}`,
 			token,
 		);
+		return isObject(state) && state.state === "open";
+	};
+	for (const { run, pull, groupRunsAt } of undecided) {
+		const open = await isOpen(pull);
 		const removedAt: string[] = [];
 		for (let page = 1; page <= 10; page += 1) {
 			const events = await getJson(
@@ -184,16 +232,7 @@ export async function main(
 			removedAt.push(...parseRemovals(events));
 			if (!Array.isArray(events) || events.length < 100) break;
 		}
-		const facts: EntryFacts = {
-			open: isObject(state) && state.state === "open",
-			removedAt,
-			groupRunsAt: [...unique, ...recent]
-				.filter(
-					(other) => other.id !== run.id && queuedPull(other.branch) === pull,
-				)
-				.map((other) => other.createdAt),
-		};
-		if (entryLeft(run, facts)) orphans.push(run);
+		if (entryLeft(run, { open, removedAt, groupRunsAt })) orphans.push(run);
 		else
 			log(
 				`keeping run ${run.id} on ${run.branch}: #${pull} is still in the merge queue`,
@@ -202,10 +241,11 @@ export async function main(
 	log(
 		`merge-queue-reaper: ${unique.length} pending merge-group run(s), ${orphans.length} orphaned${dryRun ? " (dry run)" : ""}`,
 	);
-	let failed = 0;
-	for (const run of orphans) {
+	for (const run of orphans)
 		log(`orphaned run ${run.id} (${run.workflow}) on ${run.branch}`);
-		if (dryRun) continue;
+	if (dryRun) return 0;
+	let failed = 0;
+	const forceCancel = async (run: QueueRun) => {
 		const response = await fetcher(
 			`${api}/repos/${repository}/actions/runs/${run.id}/force-cancel`,
 			{
@@ -221,6 +261,18 @@ export async function main(
 			failed += 1;
 			log(`cancel ${run.id} answered ${response.status}`);
 		}
+	};
+	const oldEnough = reapCandidates(orphans, nowMs);
+	for (const run of oldEnough) await forceCancel(run);
+	const young = orphans.filter((run) => !oldEnough.includes(run));
+	if (young.length > 0) {
+		const waitMs = untilOldEnough(young, nowMs);
+		log(
+			`waiting ${Math.ceil(waitMs / 1000)} s for ${young.length} orphaned run(s) to reach the minimum age`,
+		);
+		await sleep(waitMs);
+		for (const run of reapCandidates(young, nowMs + waitMs))
+			await forceCancel(run);
 	}
 	return failed > 0 ? 1 : 0;
 }

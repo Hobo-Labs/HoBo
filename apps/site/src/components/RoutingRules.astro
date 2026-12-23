@@ -1,4 +1,5 @@
 ---
+import { modelPaths } from "@hobo/example-nod/src/model-paths.ts";
 import { regions } from "../lib/examples/live/hosting-needs";
 import { PROVIDERS, providers } from "../lib/examples/live/types";
 import Icon from "./ExampleIcon.astro";
@@ -58,6 +59,46 @@ import "../styles/routing-rules.css";
 					<Icon name="route" size={22} />
 					<p><strong data-prediction></strong><span data-explanation></span></p>
 				</div>
+				<div data-model-step hidden>
+					<fieldset>
+						<legend>Which model can your own Nod server use?</legend>
+						<div data-model-choices>
+						{modelPaths.map(({ id, name, charges }) => (
+							<label>
+								<input type="radio" name="nod-model" value={id} aria-describedby="model-claim" />
+								<strong>{name}</strong>
+								<span>{charges.text}</span>
+							</label>
+						))}
+						<label>
+							<input type="radio" name="nod-model" value="none" />
+							<strong>None of these yet</strong>
+							<span>See your options without paying for a server.</span>
+						</label>
+						</div>
+					</fieldset>
+					<p id="model-claim">This is your own answer. HoBo can’t check your account. Never enter a model key here.</p>
+					<dl data-model-facts></dl>
+					<div data-model-unconfirmed hidden>
+						<strong>Check these before you pay</strong>
+						<dl></dl>
+					</div>
+					<label class="check" data-model-charge hidden
+						><input type="checkbox" name="model-charge" /><span>I accept this extra charge.</span></label
+					>
+					<p data-model-status role="status"></p>
+					<p data-model-help hidden>
+						<a href="https://nod.n8n.io/docs/connect/models/" target="_blank" rel="noreferrer">How to connect a model in Nod</a>
+					</p>
+					<details>
+						<summary>Taking part in a study?</summary>
+						<label class="check"
+							><input type="checkbox" name="model-study" />Record each choice I make from now on, and when</label
+						>
+						<p>The record stays in this tab and has no account details. Copy it for the person running the study, or untick to erase it.</p>
+						<textarea data-model-trace readonly rows="3" aria-label="Your study record" hidden></textarea>
+					</details>
+				</div>
 				<div data-hosting hidden>
 					<fieldset data-needs>
 						<legend>Keep it online</legend>
@@ -109,6 +150,7 @@ import "../styles/routing-rules.css";
 							><input type="checkbox" name="connected-only" />Only use accounts I’ve connected</label
 						>
 					</fieldset>
+					<p data-model-region role="status" hidden></p>
 					<strong data-recommended role="status"></strong>
 					<div data-plans></div>
 				</div>

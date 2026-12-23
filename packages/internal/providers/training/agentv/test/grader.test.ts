@@ -6,7 +6,7 @@ import pact from "../contracts/pacts/live_eval_grade.pact.json" with {
 };
 
 import { createAgentVLiveEvalGrader } from "../src/index.js";
-import { trajectory } from "./helpers.js";
+import { judged, trajectory } from "./helpers.js";
 
 const RUBRIC_REF = "rubric://support/classifier@1.0.0";
 const NOW = "2026-07-10T00:00:00.000Z";
@@ -77,6 +77,27 @@ test("the pass threshold is configurable", async () => {
 	);
 	assert.equal(lenient.grade.pass, true);
 	assert.ok(lenient.grade.score > 0.5 && lenient.grade.score < 0.8);
+});
+
+test("refuses to turn an unreadable judge answer into a reward", async () => {
+	const provider = {
+		id: "prose",
+		kind: "openai",
+		targetName: "prose",
+		invoke: async () => ({
+			output: [{ role: "assistant", content: "Looks good to me!" }],
+		}),
+	} as const;
+	await assert.rejects(
+		createAgentVLiveEvalGrader({
+			rubricRef: RUBRIC_REF,
+			metrics: {
+				wellFormed: { kind: "is-json" },
+				judged: judged(provider, "The category is outage"),
+			},
+		}).grade(trajectory("t1", "site is down", "outage", 0.97)),
+		/metric judged could not grade t1/,
+	);
 });
 
 test("re-parses the trajectory, rejecting out-of-contract input", async () => {
