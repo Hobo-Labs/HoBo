@@ -22,7 +22,9 @@ has not been run, so HoBo makes no claim about website monitoring.
 - Complete the first session script from `server` to `reopen` on this
   installation, with a connected model that the owner may use. The
   [browser acceptance harness](../README.md#prove-a-real-conversation-in-the-browser)
-  can time and grade those steps. Leave `teardown` until the end of this trial.
+  can time and grade those steps. This stack uses port 4310 by default, so
+  tunnel that port and add `--origin http://localhost:4310` to the command.
+  Leave `teardown` until the end of this trial.
 - Prepare two devices for the same owner: one to set up the schedule and one
   to return on.
 - Put a sample page on a different host that you control, at a public address
