@@ -619,6 +619,8 @@ means promoting an earlier deployment.
   keeps its old permissions until its owner adds Checks read in the App's settings
   and
   [approves it on the installation](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration).
+  Between those two steps HoBo's owner App check reports that the installation
+  still needs approval.
   Without all three the relay cancels nothing, logs `hobo_ci_stranded_sweep_not_permitted` and leaves the
   repository to the workflow. The workflow takes up only runs `github-actions[bot]`
   cancelled, so if the relay stops for a day between a cancel and its re-run, that
