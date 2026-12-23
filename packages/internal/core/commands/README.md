@@ -136,7 +136,9 @@ rate source and the model cost. `--json` returns the same amounts and reason
 codes in `data.costs`. A resource without declared usage gives a refused
 estimate with no totals, and the plan itself still succeeds. A file that is not
 valid stops the command with `HOBO_PLAN_COSTS_INVALID`. The estimate does not
-cap an invoice. The format is described in
+cap an invoice. `monthlyCostAfterCredit(statement)` gives the selected option's
+monthly amount once its credit ends, or nothing when the estimate is refused.
+The format is described in
 [`@hobo/economics-pricing`](../../economics/pricing/README.md).
 
 If a provider call may have changed infrastructure, `up` reports

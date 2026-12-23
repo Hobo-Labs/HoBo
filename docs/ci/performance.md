@@ -645,6 +645,24 @@ builder reduced the shard to 41.73 seconds. This replay already had the
 workspace build outputs. It measures the marginal cost of the pricing lane
 after that build, excluding checkout, bootstrap and the other lanes.
 
+## The ci/core test suite
+
+`packages/internal/ci/core/vitest.config.ts` sets `isolate: false`, so its test files share their worker's
+module graph instead of each re-importing it. On four CPUs that took the suite from about 29 s to 11 s with
+the same tests passing, in file order and in four shuffled orders. A test that edits an imported JSON
+fixture must copy it first (`structuredClone`), because every file in the worker gets the same object.
+
+## The apps/ci test suite
+
+`apps/ci/vitest.config.ts` also sets `isolate: false`. On four CPUs that took the suite from about 27 s to
+12 s with the same 542 tests passing, in file order and in shuffled orders.
+
+## The apps/site test suite
+
+`apps/site/vitest.config.ts` also sets `isolate: false`. On four CPUs that took the suite from about 13 s to
+9 s with the same tests passing, in file order and in shuffled orders. A test that stubs a global or
+the clock must restore it, because the next file in the worker sees the same process.
+
 ## The ci-gh-actions test suite
 
 `packages/internal/providers/ci/gh-actions/vitest.config.ts` runs its test files in two projects. `shared` (everything

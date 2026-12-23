@@ -48,7 +48,7 @@
     "@hobo/core": "workspace:*",
     "@hobo/registry": "workspace:*",
     "componentize-qjs": "0.6.2",
-    "es-module-lexer": "3.0.5"
+    "es-module-lexer": "3.0.6"
   },
   "devDependencies": {
     "@hobo/identity-core": "workspace:*",
