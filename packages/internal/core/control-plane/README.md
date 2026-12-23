@@ -49,7 +49,11 @@ and the exact program and desired-spec hashes in the deployment stream. It
 passes that generation through the generic IaC program to the executor and
 only reuses it on crash recovery when the trusted host verifies that the exact
 generation cannot overlap or duplicate a prior effect. A changed
-in-flight operation, or one without that guarantee, enters reconciliation. A
+in-flight operation, or one without that guarantee, enters reconciliation. So
+does a resumed apply that fails, whether or not the failure is retryable: the
+failure proves nothing about the interrupted attempt, which may have created the
+resource. A failure recorded for an apply that was not interrupted can still be
+retried or rolled back. A
 trusted route issuer must bind the generation to its tenant,
 deployment, resource and action, and fence prior uncertain effects before
 authorizing a successor.
