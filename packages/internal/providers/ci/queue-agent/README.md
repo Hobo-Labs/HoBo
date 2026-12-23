@@ -397,6 +397,16 @@ const evidence = createEvidenceScheduler({
 })
 ```
 
+Set the optional `generated` callback to return the generated paths for a
+connection and base commit, read from trusted repository configuration at
+that commit and never from the pull itself. A pull whose callback fails or
+returns `undefined` is skipped while other pulls continue. Failures are
+reported as `capture`. Collection keeps those paths but drops their
+patches, so a truncated generated file no longer marks the evidence
+incomplete. Review skips them, and a change with only generated files
+proposes nothing. A generated path that names a secret file still withholds
+the evidence.
+
 Use the same convention for `stewardship`, `analytics` and `issues`.
 Each grant is checked before dispatch. The scheduler grants no write
 authority. Keep publication behind separate approval, revision checks
@@ -546,7 +556,8 @@ For scheduler-managed reconciliation, set `review.verifyFixes` in place of
 with a private persistent `journalPath` owned by one scheduler. The verifier
 receives the current evidence, previous thread snapshot and cancellation
 signal. Return an empty array unless an independent check confirms a fix.
-Each confirmation must identify the installation, repository, pull number,
+Paths in `evidence.generated` have no patch in the evidence, so their empty
+lines never confirm a fix. Each confirmation must identify the installation, repository, pull number,
 prior head, current base and head, and outstanding finding ID. Never use the
 review runner's own response to confirm a fix. The runner gets no thread
 history. A recurring finding remains open even with a confirmation.
