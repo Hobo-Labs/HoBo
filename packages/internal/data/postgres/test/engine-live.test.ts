@@ -500,6 +500,16 @@ describe.skipIf(!LIVE_URL)("PostgreSQL engine binding — live", () => {
 			}),
 		);
 		assert.ok(wrong instanceof PostgresDataError);
+		await assert.rejects(
+			async () =>
+				capture.read({
+					scope,
+					subscription: "durable",
+					after: start,
+					limit: 0,
+				}),
+			/limit must be a positive integer/u,
+		);
 		await capture.acknowledge({
 			subscription: "durable",
 			position: batch.position,
@@ -886,6 +896,14 @@ describe.skipIf(!LIVE_URL)("PostgreSQL engine binding — live", () => {
 			scope: scopeOf(schema.name),
 			chunkSize: 5,
 		});
+		await assert.rejects(
+			async () =>
+				requirePort(binding, "snapshot").openSnapshot({
+					scope: scopeOf(schema.name),
+					chunkSize: 0,
+				}),
+			/chunkSize must be a positive integer/u,
+		);
 		const seen = new Set<string>();
 		for (;;) {
 			const chunk = await cursor.next();

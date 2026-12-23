@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { insertionOrder } from "../src/fleet/replication.js";
-import { isReplicatedTable, parseFleetLayout } from "../src/index.js";
+import { parseCount, parseFlag } from "../src/fleet/sql.js";
+import {
+	isReplicatedTable,
+	parseFleetLayout,
+	quoteIdentifier,
+} from "../src/index.js";
 
 describe("fleet layout", () => {
 	it("the empty prefix copies a whole schema except control and excluded tables", () => {
@@ -13,6 +18,46 @@ describe("fleet layout", () => {
 		expect(isReplicatedTable(layout, "streams")).toBe(true);
 		expect(isReplicatedTable(layout, "hobo_fleet_assignments")).toBe(false);
 		expect(isReplicatedTable(layout, "schema_migrations")).toBe(false);
+	});
+
+	it.each([
+		["Quoted", "x_", "controlPrefix", /lower-case/u],
+		["f".repeat(41), "x_", "controlPrefix", /no room/u],
+		["app_", "app_data_", "controlPrefix", /cover the data tables/u],
+	])(
+		"refuses control prefix %s over data prefix %s",
+		(controlPrefix, dataPrefix, field, message) => {
+			expect(() => parseFleetLayout({ controlPrefix, dataPrefix })).toThrow(
+				expect.objectContaining({
+					code: "FLEET_CONFIGURATION_INVALID",
+					detail: { field },
+					message: expect.stringMatching(message),
+				}),
+			);
+		},
+	);
+});
+
+describe("catalog text", () => {
+	it("quotes any identifier PostgreSQL can hold and refuses the rest", () => {
+		expect(quoteIdentifier('a"b')).toBe('"a""b"');
+		for (const unusable of ["", "a\u0000b"])
+			expect(() => quoteIdentifier(unusable)).toThrow(/unusable identifier/u);
+	});
+
+	it("reads counts and flags exactly or not at all", () => {
+		expect(parseCount("9007199254740991", "rows")).toBe(
+			Number.MAX_SAFE_INTEGER,
+		);
+		for (const inexact of ["9007199254740993", "-1", "1.5", "1e3", ""])
+			expect(() => parseCount(inexact, "rows")).toThrow(/safe integer/u);
+		expect(["true", "t", "false", "f"].map((v) => parseFlag(v, "on"))).toEqual([
+			true,
+			true,
+			false,
+			false,
+		]);
+		expect(() => parseFlag("yes", "on")).toThrow(/not a boolean/u);
 	});
 });
 

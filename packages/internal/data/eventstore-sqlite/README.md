@@ -37,6 +37,11 @@ Node built-in.
 `test/setup/install-sqlite-provider.ts`, which `vitest.config.ts` finds through
 `repoPath` from `@hobo/repo-root`.
 
+`pnpm run test:contract:consumer` drives `SqliteJournal` through the append,
+`OPTIMISTIC_SEQUENCE_CONFLICT` and `STALE_FENCE` cases of
+`contracts/journal-boundary.pact.json`. No test replays that pact file against the
+journal, so the package has no `test:contract:provider` script.
+
 ## Architecture rules
 
 Parse, don't validate: journal inputs cross one parser boundary (stream ids,

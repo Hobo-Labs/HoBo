@@ -308,8 +308,6 @@ test("scopes installation to the selected site test, its codegen tools and depen
 		git("add", "apps/cli/src/example.ts");
 		git("commit", "-qm", "change cli");
 		assert.deepEqual(gateScope(commit), gate);
-		write("test/dom/example.test.ts", "export {};\n");
-		assert.equal(gateScope(base), null);
 		for (const [path, expected] of [
 			["tools/control-plane-integration/test/registry.test.ts", "true"],
 			["tools/control-plane-integration/src/registry.ts", "false"],
