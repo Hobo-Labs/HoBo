@@ -388,6 +388,35 @@ it("promotes retained OCI builds between registered Yards, rechecks the provider
 		]);
 		await restart();
 		await reconcile(live);
+		const running = observed.get(live);
+		if (!running) throw new Error("Missing Yard observation");
+		const drifted = async () => {
+			await restart();
+			const report = await conductor.reconcileOnce(live, runtime.ctx);
+			expect(report.status).toBe(ReconcileStatus.BLOCKED);
+			return {
+				kinds: report.resources.map(({ driftKind }) => driftKind),
+				reasons: report.reasons.map(({ code }) => code),
+			};
+		};
+		observed.set(live, {
+			...running,
+			artifactDigest: `sha256:${"9".repeat(64)}`,
+		});
+		expect(await drifted()).toMatchObject({
+			kinds: ["modified:artifactDigest"],
+		});
+		observed.delete(live);
+		expect(await drifted()).toMatchObject({ kinds: ["deleted"] });
+		observed.set(live, running);
+		const unanswered = vi.spyOn(observed, "get").mockImplementation(() => {
+			throw new Error("connect ECONNREFUSED");
+		});
+		expect(await drifted()).toEqual({ kinds: [], reasons: ["realize-failed"] });
+		unanswered.mockRestore();
+		expect(writes).toHaveLength(4);
+		await restart();
+		await reconcile(live);
 		const logs = await runCdDeploySubcommand(runtime.host, ["logs"], {
 			camp: live,
 			format: "json",

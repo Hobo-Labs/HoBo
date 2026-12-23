@@ -351,6 +351,30 @@ The runner fleet's delivery module in the examples below defines all three.
 changed fields. `drift.proposedDiff` lists the same resources when the drift
 policy proposes a change, and is empty otherwise. The journal keeps field
 names and an outputs hash, so neither list has the old or new values.
+
+What names a changed field depends on where the Camp runs:
+
+| Camp | `drift.resources[].fields` |
+| --- | --- |
+| Machine | The path of each file that was changed, added or removed |
+| Container Yard | `artifactDigest`, when another image runs |
+| Resolver component | The fields its component reports |
+| OCM, Karmada or GitOps | Empty; only the drift class is known |
+
+A removed installation or container has the class `deleted`. An edit inside a
+running container leaves its image digest unchanged. It shows as drift only if
+the Yard's executor reports a different digest. A host that does not answer
+reports `realize-failed` and no drift.
+
+A drifted machine or container is `BLOCKED`, and CD does not overwrite the
+edit. To recover:
+
+- **Container:** remove it, then promote or roll back to another release. A
+  release is not delivered over a container that CD does not recognize.
+- **Machine that runs a service:** restore the listed files. CD will not
+  replace a release it could not return to.
+- **Machine with files only:** promote or roll back to another release.
+
 `GET /v1/cd/camps/{id}/status` returns the same `drift` object.
 
 ### Promotion graph over MCP

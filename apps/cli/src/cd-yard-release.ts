@@ -13,6 +13,7 @@ import { canonicalJson } from "@hobo-labs/core";
 import { yardArtifact } from "@hobo-labs/platform-sdk/providers/prebuilt";
 import { z } from "zod";
 import type { ApplicationBundle } from "./cd-application.js";
+import { ApplicationDrift, askHost, modified } from "./cd-application-drift.js";
 import { serviceName } from "./cd-application-services.js";
 import type { MachineRelease } from "./cd-machine.js";
 import type { YardObservation, YardRelease } from "./cd-yard-contract.js";
@@ -305,7 +306,7 @@ export async function publishToYard(
 	});
 	async function observe() {
 		signal.throwIfAborted();
-		const observed = await operation.observe();
+		const observed = await askHost(() => operation.observe());
 		signal.throwIfAborted();
 		return observed === undefined ? undefined : observation.parse(observed);
 	}
@@ -314,7 +315,17 @@ export async function publishToYard(
 	const validated = write ? await host.startTrail(pin) : undefined;
 	const current = await journal.inspect(mutation);
 	let observed = await observe();
+	const applied = current.status === "acknowledged";
+	const drift = (physicalId: string, driftKind: string) =>
+		new ApplicationDrift([
+			{
+				resource: release.app.resource ?? "application",
+				physicalId,
+				driftKind,
+			},
+		]);
 	if (observed && observed.artifactDigest !== artifactDigest) {
+		if (applied) throw drift(observed.physicalId, modified(["artifactDigest"]));
 		if (
 			pin.traffic ||
 			input.resolved.plan.resources[0]?.realizationParameters?.yardMigration
@@ -331,6 +342,7 @@ export async function publishToYard(
 		observed = undefined;
 	}
 	if (!observed) {
+		if (applied) throw drift("", "deleted");
 		if (current.status !== "missing")
 			throw new Error("A submitted deployment has no matching observation.");
 		if (!write) return undefined;
@@ -340,16 +352,16 @@ export async function publishToYard(
 			throw new Error("A concurrent deployment won the claim.");
 		signal.throwIfAborted();
 		await host.authorize?.();
-		const applied = physicalId.parse(await operation.apply());
+		const created = physicalId.parse(await operation.apply());
 		const expected = receipt(desired.setId, {
-			physicalId: applied,
+			physicalId: created,
 			artifactDigest,
 		});
 		await journal.claim(expected);
 		observed = await observe();
 		if (!observed) return undefined;
 		if (
-			observed.physicalId !== applied ||
+			observed.physicalId !== created ||
 			observed.artifactDigest !== artifactDigest
 		)
 			throw new Error("The provider did not confirm the deployed artifact.");
