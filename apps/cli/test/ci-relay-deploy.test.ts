@@ -238,11 +238,11 @@ function healthyRelay(status = 200, commit: string = SHA) {
 }
 
 // A clock that moves only when the command sleeps.
-function steppingClock() {
+function steppingClock(minimumStepMs = 0) {
 	let clock = Date.UTC(2026, 10, 12, 12);
 	return {
 		sleep: async (ms: number) => {
-			clock += ms;
+			clock += Math.max(ms, minimumStepMs);
 		},
 		now: () => clock,
 	};
@@ -979,7 +979,7 @@ describe("hobo ci deploy --provision and --wait (fakes, no network)", () => {
 		const ran = await deploy([...RELAY, "--wait"], {
 			vercel: prebuiltVercel({ states: ["BUILDING"] }),
 			env,
-			...steppingClock(),
+			...steppingClock(5 * 60_000),
 		});
 		expect(ran.exitCode).toBe(1);
 		expect(ran.envelope).toMatchObject({
