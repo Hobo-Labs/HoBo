@@ -21,7 +21,7 @@ import {
 	createCdPullWatchRegistry,
 	createCdReleaseRivetLayer,
 } from "../src/host/cd.js";
-import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
+import { useLocalRivetTestEngine } from "./support/local-engine-hooks.js";
 
 const tempDirs: string[] = [];
 
@@ -63,11 +63,13 @@ describe("@hobo/iac-alchemy-rivet/host/cd Rivet hosting (InMemory, HTTP, SQLite,
 			});
 		expect(await hostedObjectNames(buildLayer)).toEqual(["CdRelease"]);
 	});
+});
+
+describe("@hobo/iac-alchemy-rivet/host/cd on a local Rivet engine", () => {
+	const localEngine = useLocalRivetTestEngine("hobo-cd-rivet-test-engine-");
 
 	it("persists CD promotion gates in RivetKit SQLite, broadcasts events, and expires scheduled gates via setupTest", async (testCtx) => {
-		const engine = await startLocalRivetTestEngine(
-			"hobo-cd-rivet-test-engine-",
-		);
+		const engine = localEngine();
 		const registry = createCdPromotionGateRegistry({
 			endpoint: engine.endpoint,
 			token: engine.token,
@@ -154,14 +156,11 @@ describe("@hobo/iac-alchemy-rivet/host/cd Rivet hosting (InMemory, HTTP, SQLite,
 			}
 		} finally {
 			await registry.shutdown();
-			await engine.stop();
 		}
 	}, 20_000);
 
 	it("rejects unvalidated promotion gate open input at the Rivet boundary", async (testCtx) => {
-		const engine = await startLocalRivetTestEngine(
-			"hobo-cd-rivet-test-engine-",
-		);
+		const engine = localEngine();
 		const registry = createCdPromotionGateRegistry({
 			endpoint: engine.endpoint,
 			token: engine.token,
@@ -183,14 +182,12 @@ describe("@hobo/iac-alchemy-rivet/host/cd Rivet hosting (InMemory, HTTP, SQLite,
 			await expect(conn.openGate(gateRejectedByRivetSchema)).rejects.toThrow();
 			await conn.dispose();
 		} finally {
-			await engine.stop();
+			await registry.shutdown();
 		}
 	});
 
 	it("persists pull-based CD watches in RivetKit SQLite, broadcasts events, guards premature expiry, and times out via setupTest", async (testCtx) => {
-		const engine = await startLocalRivetTestEngine(
-			"hobo-cd-rivet-test-engine-",
-		);
+		const engine = localEngine();
 		const registry = createCdPullWatchRegistry({
 			endpoint: engine.endpoint,
 			token: engine.token,
@@ -334,7 +331,6 @@ describe("@hobo/iac-alchemy-rivet/host/cd Rivet hosting (InMemory, HTTP, SQLite,
 			}
 		} finally {
 			await registry.shutdown();
-			await engine.stop();
 		}
 	}, 20_000);
 });
