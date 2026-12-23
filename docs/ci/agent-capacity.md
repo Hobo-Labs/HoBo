@@ -53,7 +53,8 @@ up to 30 seconds each. One tenant has a token ceiling it is meant to reach.
 The short variant in
 `packages/internal/runtime/core/test/authoring/agent-load.test.ts` runs in CI.
 It fails if an owner starves, a tenant passes its token ceiling, or refused
-work reaches the provider.
+work reaches the provider. The clocks, stages and percentiles live in
+`test/setup/load` so that other packages can replay the same load shape.
 
 ## Read the report
 
@@ -185,4 +186,12 @@ For a lost worker or journal, follow [worker recovery](agent-recovery.md).
 - An isolated soak and saturation run on the sized release host.
 - Load through the MCP gateway and event ingestion. This runner starts at the
   dispatcher.
-- More than one host sharing a budget. The budget pool covers one process.
+- More than one host sharing a budget. See the limit below.
+
+## A budget covers one process
+
+`createAgentBudget` keeps its counters in memory. Two hosts with the same
+ceiling can spend it twice, and a restart starts the count again. Until a
+shared budget exists, run one dispatch host per budget, or divide the ceiling
+between the hosts so that their shares add up to the approved total. Keep the
+provider's own spend limit as the backstop.
