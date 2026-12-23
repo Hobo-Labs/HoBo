@@ -193,27 +193,7 @@ import "list"
 #RelayMcpSetupStatus:        {state: "configured" | "not-configured" | "config-service-denied" | "config-service-unavailable" | "start-failed", missing?: [...#RelayMcpSetupEntry], invalid?: [...#RelayMcpSetupEntry], providable?: [...#RelayMcpSetupEntry], writable?: bool}
 #RelayMcpSetupResult:        {outcome: "written" | "declined" | "cancelled" | "nothing-to-provide" | "nothing-valid" | "form-unavailable" | "store-not-writable" | "writer-refused" | "store-unavailable", written?: [...#RelayMcpSetupEntry], refused?: [...#RelayMcpSetupEntry], remaining?: [...#RelayMcpSetupEntry]}
 
-// The routing slip (ADR-0181): the box relay's current routing answer for one
-// repository, kept as the message of a parentless commit at
-// `refs/hobo/routing-slip`. Times are the relay's `toISOString()` (fixed
-// width, so a later time sorts later). A class's reason is a code, never a
-// figure, and agrees with its tier: the fleet is open or busy, or refused.
-#RoutingSlipTime: string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
-
-// A runner label routing may name. GitHub's generic self-hosted labels match
-// any self-hosted runner, so no policy or slip may name one.
 #RunnerRoutingLabel: string & =~"^[a-z0-9][a-z0-9_.-]{0,79}$" & !="self-hosted" & !="linux" & !="x64" & !="arm64" & !="windows" & !="macos"
-#RoutingSlipClass:   {runner: #RunnerRoutingLabel, tier: "fleet", reason: "fleet-open" | "fleet-busy" | "pinned"} | {runner: #RunnerRoutingLabel, tier: "local" | "github", reason: "pinned"} | {runner: "", tier: "refused", reason: "no-node" | "no-capacity" | "stalled" | "local-pin-on-fork"}
-#RoutingSlipRelay:   {nodeId: #MeshNodeId, commit: string & =~"^[0-9a-f]{7,40}$"}
-
-#RoutingSlip: {
-	version:    1
-	repository: string & =~"^[a-z0-9][a-z0-9_-]{0,38}/[a-z0-9_.-]{1,100}$"
-	issuedAt:   #RoutingSlipTime
-	expiresAt:  #RoutingSlipTime & >issuedAt
-	classes:    {pr: #RoutingSlipClass, fork: #RoutingSlipClass, trunk: #RoutingSlipClass}
-	relay:      #RoutingSlipRelay
-}
 
 // Committed routing policy: `runnerRouting` in `.hobo/ci.json` (ADR-0181,
 
@@ -277,4 +257,4 @@ import "list"
 #RelayCacheAppState:              {purpose: "register" | "install", accountId: #RelayCacheAccountId, subject: string & !="", expiresAtMs: number & >0}
 #RelayCacheVerifiedInstallations: {accountId: #RelayCacheAccountId, appId: number & >0, verifiedIds?: [...(number & >0)] & list.MaxItems(100)}
 #RelayCacheProxyMeter:            {leaseId: #RelayCacheLeaseId, proxySessionId: string & =~"^sbx_[A-Za-z0-9_-]+$", bytes?: number & >=0, calls?: number & >=0, readAt: string & !=""}
-#Onboarding:                      #JitBootstrapResponse | #OnboardingPrincipal | #OnboardingFile | #OnboardingPlan | #OnboardingApplyResult | #OnboardingOperation | #GithubAppHookAttributes | #GithubAppManifest | #RunnerIntegration | #RelayMcpLease | #RelayMcpJob | #RelayMcpEvent | #RelayMcpLeaseDetail | #RelayMcpEvents | #RelayMcpStatus | #RelayMcpQuarantinedDelivery | #RelayMcpRetry | #RelayMcpSetupStatus | #RelayMcpSetupResult | #MeshAdvert | #MeshTrustConfig | #MeshReliabilityRecord | #MeshNodeReports | #FleetVerdict | #FleetVerdictReport | #FleetReporterEnrollments | #FleetReporterState | #FleetVerdictAllowance | #FleetReporterStatusList | #RoutingSlip | #RunnerRouting | #RelayCacheLease | #RelayCacheJob | #RelayCacheInflight | #RelayCachePending | #RelayCacheDelivery | #RelayCacheSandboxEgress | #RelayCacheWebhookScan | #RelayCacheQueuedScan | #RelayCacheSealed | #RelayCacheAppState | #RelayCacheVerifiedInstallations | #RelayCacheProxyMeter
+#Onboarding:                      #JitBootstrapResponse | #OnboardingPrincipal | #OnboardingFile | #OnboardingPlan | #OnboardingApplyResult | #OnboardingOperation | #GithubAppHookAttributes | #GithubAppManifest | #RunnerIntegration | #RelayMcpLease | #RelayMcpJob | #RelayMcpEvent | #RelayMcpLeaseDetail | #RelayMcpEvents | #RelayMcpStatus | #RelayMcpQuarantinedDelivery | #RelayMcpRetry | #RelayMcpSetupStatus | #RelayMcpSetupResult | #MeshAdvert | #MeshTrustConfig | #MeshReliabilityRecord | #MeshNodeReports | #FleetVerdict | #FleetVerdictReport | #FleetReporterEnrollments | #FleetReporterState | #FleetVerdictAllowance | #FleetReporterStatusList | #RunnerRouting | #RelayCacheLease | #RelayCacheJob | #RelayCacheInflight | #RelayCachePending | #RelayCacheDelivery | #RelayCacheSandboxEgress | #RelayCacheWebhookScan | #RelayCacheQueuedScan | #RelayCacheSealed | #RelayCacheAppState | #RelayCacheVerifiedInstallations | #RelayCacheProxyMeter

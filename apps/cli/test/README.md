@@ -43,3 +43,9 @@ close, and terminating them raises an error no test handles.
 a real runtime and keeps each refused certificate, request, session and release
 action in a table. `local-container-serve.test.ts` serves an approved project
 from its snapshot and replaces only the Docker engine.
+
+`fleet-command.contract.test.ts` runs every documented `hobo fleet` command
+once per dependency it uses, with that dependency refusing, and requires the
+command to report the refusal. A new command joins the check through its row in
+the calls table. `fleet-runtime-device.test.ts` drives `hobo fleet connect
+--forward` with a client that half-closes its connection after the request.
