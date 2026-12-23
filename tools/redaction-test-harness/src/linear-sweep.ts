@@ -374,7 +374,10 @@ export const REFERENCE_SCANS = 32;
 /** The most scans one call to `referenceFloor` takes. */
 const MAX_REFERENCE_SCANS = 1024;
 
+export type SweepPart = Readonly<{ index: number; count: number }>;
+
 export type SweepOptions = {
+	readonly part?: SweepPart;
 	/** The length each input is screened at (default SWEEP_LENGTH). */
 	readonly length?: number;
 	/** Stop at the first input that is not linear (for a negative control). */
@@ -387,6 +390,20 @@ export type SweepOptions = {
 	readonly reference?: (text: string) => void;
 };
 
+export function sweepPart(
+	inputs: readonly SweepInput[],
+	{ index, count }: SweepPart,
+): readonly SweepInput[] {
+	if (
+		!Number.isInteger(index) ||
+		!Number.isInteger(count) ||
+		index < 0 ||
+		index >= count
+	)
+		throw new RangeError(`no part ${index} of ${count} in a sweep`);
+	return inputs.filter((_, at) => at % count === index);
+}
+
 /** The sweep's result for every input. */
 export function sweepGrowth(
 	run: (input: string) => void,
@@ -395,7 +412,11 @@ export function sweepGrowth(
 ): readonly SweepResult[] {
 	const base = options.length ?? SWEEP_LENGTH;
 	const results: SweepResult[] = [];
-	for (const input of sweepInputs(spec)) {
+	const inputs = sweepPart(
+		sweepInputs(spec),
+		options.part ?? { index: 0, count: 1 },
+	);
+	for (const input of inputs) {
 		const length = base * (input.scale ?? 1);
 		let result: SweepResult;
 		try {

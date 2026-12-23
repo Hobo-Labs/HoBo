@@ -15,7 +15,9 @@ import {
 	SEPARATOR_CLASSES,
 	SweepGrowthError,
 	steadierGrowth,
+	sweepGrowth,
 	sweepInputs,
+	sweepPart,
 } from "../src/linear-sweep.js";
 import {
 	assertGrowsLinearly,
@@ -404,6 +406,37 @@ describe("the sweep", () => {
 		expect(long?.text(128)).toBe(`a${"b".repeat(63)}`.repeat(2));
 		expect(long?.scale).toBe(8);
 	});
+
+	it("puts every input in exactly one part of a sweep", () => {
+		const whole = sweepInputs({ alphabet: "a", words: ["w"] });
+		const parts = [0, 1, 2].map((index) =>
+			sweepPart(whole, { index, count: 3 }),
+		);
+		expect(new Set(parts.flat())).toEqual(new Set(whole));
+		expect(parts.flat()).toHaveLength(whole.length);
+	});
+
+	it("measures only the part it is given", () => {
+		const spec = { alphabet: "a" };
+		const part = { index: 1, count: 40 };
+		expect(
+			sweepGrowth(linearScan, spec, { part }).map(({ input }) => input),
+		).toEqual(sweepPart(sweepInputs(spec), part).map(({ name }) => name));
+	});
+
+	it.each([
+		{ index: 3, count: 3 },
+		{ index: -1, count: 3 },
+		{ index: 0, count: 0 },
+		{ index: 0.5, count: 3 },
+	])(
+		"refuses part $index of $count, which would measure too little",
+		(part) => {
+			expect(() => sweepPart(sweepInputs({ alphabet: "a" }), part)).toThrow(
+				RangeError,
+			);
+		},
+	);
 
 	it("passes a linear call on one input, and names a hang", () => {
 		expect(assertInputLinear(linearScan, repeatedTo("a")).ratio).toBeLessThan(

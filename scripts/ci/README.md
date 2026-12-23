@@ -129,9 +129,7 @@ Before counting a worker's completed suites, the collector checks each
 planned lane and its exit status. A pass must carry exit code 0. A permitted
 skip must carry code 78. Both the assigned and completed lists use the same
 workspace names as the producer. The collector rejects a missing list or
-a malformed name. The runner cache prewarm imports the planner from a
-sparse checkout before installing dependencies, so the collector uses
-the existing shared JSON readers.
+a malformed name.
 
 State-machine verification resolves generated workspace imports to their
 checked-in source before builds. A cold runner can therefore select the same
@@ -146,23 +144,15 @@ use isolated directories and respect `FORMAL_MODEL_JOBS` (default 2).
 Run `FORMAL_MODEL_JOBS=1 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate`
 to reproduce a failure serially.
 
-When the lockfile changes on main, [Runner cache prewarm](../../.github/workflows/runner-cache-prewarm.yml)
-fetches dependencies into the shared pnpm store. Self-hosted runners check out
-only the listed files, including `scripts/lib/build-cache.mts` imported by the
-workspace build. After changing an import in the installer or CI policy,
-run `node --test scripts/test/prewarm-runner-store.test.ts` to verify
-that the entry point still loads from that checkout.
-
 The gate uses a mounted pnpm store and a verified dependency layer on
-self-hosted runners. A hosted validation job first restores the compact store
-that main saves for the exact lockfile, about 60 MB of packages up to 1 MiB,
-and downloads the larger packages from the registry. On a miss it falls back
-to the bulk pnpm archive, which took 12 to 22 seconds to restore in each
-validation group. On cold workers assigned plugin validation, the frozen install and pinned
+self-hosted runners. A GitHub-hosted job installs straight from the registry.
+In 151 validation jobs on 2026-12-22, restoring a store from the Actions cache
+first took a median of 46 s against 31 s without it for a full install, and
+32 s against 21 s for a partial one, so CI keeps no package archive there.
+On cold workers assigned plugin validation, the frozen install and pinned
 .NET toolchain setup run concurrently. Both must finish successfully. The
 plugin lane still verifies the toolchain, including on mounted layers where
-the install step may be skipped. Store prewarming loads no release tools
-in its sparse checkout. All lane processes share the Turbo
+the install step may be skipped. All lane processes share the Turbo
 task cache, and trusted jobs can restore archives keyed by OS, architecture,
 toolchain lock, and dependency lock. Main seeds those task archives.
 The lane report records outcomes after execution. Only complete passing lanes
@@ -267,8 +257,7 @@ is treated as `auto`. When no healthy fleet pool has capacity it uses
 ## Pricing integration gate
 
 The pull request pricing gate allows 60 minutes for dependency installation,
-builds and integration tests. It enables the pnpm store cache on cold
-self-hosted runners so later runs can reuse downloaded packages. The AWS
+builds and integration tests. The AWS
 simulator job retains its separate 40-minute limit.
 Alchemy's isolated adapter fixtures compile the same bounded adapter project
 as the package build; the separate domain project is not needed by those

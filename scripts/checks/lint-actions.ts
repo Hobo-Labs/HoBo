@@ -98,7 +98,6 @@ const allowedEnabled = new Set([
 	"release-ts-autocode.yml",
 	"fleet-integration.yml",
 	"fleet-enrollment.yml",
-	"runner-cache-prewarm.yml",
 ]);
 
 const PROVIDER_LEDGER_RUN =
@@ -948,7 +947,6 @@ const GITHUB_HOSTED_RELAYS = new Set([
 	"release-hobo.yml:relay-release-service-images",
 	"release-hobo.yml:relay-release-npm",
 	"release-hobo.yml:relay-release-tag",
-	"runner-cache-prewarm.yml:relay-hosted-store",
 	"ci-deps-publish.yml:relay-publish",
 	"ci-deps-publish.yml:relay-runner-image",
 	"cloudflare-container.yml:relay-cloudflare-container",
