@@ -76,7 +76,7 @@ export type ToolsetMutant =
 export function refToolsetHarness(
 	mutant?: ToolsetMutant,
 ): ToolsetMatrixHarness {
-	const freightId = (manifest: Manifest, path: CdIngressPath) => {
+	const buildId = (manifest: Manifest, path: CdIngressPath) => {
 		const artifacts =
 			mutant === "unordered-artifacts"
 				? manifest.artifacts
@@ -92,9 +92,9 @@ export function refToolsetHarness(
 	};
 	return {
 		subject: mutant ? `reference-toolset[${mutant}]` : "reference-toolset",
-		ingest: async (path) => ok({ freightId: freightId(arrive(path), path) }),
+		ingest: async (path) => ok({ buildId: buildId(arrive(path), path) }),
 		nudgeWithoutEvidence: async () => ({
-			freightIds: mutant === "trusts-payload" ? [sha256("payload")] : [],
+			buildIds: mutant === "trusts-payload" ? [sha256("payload")] : [],
 			scheduledPolls: ["shop"],
 		}),
 	};
@@ -140,7 +140,7 @@ export function refPlatformHarness(
 					: digest;
 			return ok({
 				status: CD_RECONCILE_STATUS.CONVERGED,
-				freightDigests: [digest],
+				buildDigests: [digest],
 				setDigests: [setDigest],
 				loweredRung: cell.rung,
 			});
@@ -194,29 +194,29 @@ export function refAirgapHarness(mutant?: AirgapMutant): AirgapHarness {
 export type ReplayMutant = "unjournaled-state" | "wall-clock";
 type Event = Readonly<{ type: string; data: Readonly<Record<string, string>> }>;
 type State = Readonly<{
-	freight: readonly string[];
+	build: readonly string[];
 	qualified: readonly string[];
 	sets: Readonly<Record<string, string>>;
 	at: string;
 }>;
 
 function fold(events: readonly Event[], mutant?: ReplayMutant): State {
-	const freight: string[] = [];
+	const build: string[] = [];
 	const qualified: string[] = [];
 	const sets: Record<string, string> = {};
 	let at = "";
 	for (const event of events) {
-		if (event.type === "freight.Recorded") freight.push(event.data.id ?? "");
+		if (event.type === "build.Recorded") build.push(event.data.id ?? "");
 		if (event.type === "set.Created")
 			sets[event.data.camp ?? ""] = event.data.set ?? "";
-		if (event.type === "freight.Qualified")
+		if (event.type === "build.Qualified")
 			qualified.push(`${event.data.id}@${event.data.camp}`);
 		at =
 			mutant === "wall-clock"
 				? String(performance.now())
 				: (event.data.at ?? at);
 	}
-	return { freight, qualified, sets, at };
+	return { build, qualified, sets, at };
 }
 
 export function refReplayHarness(
@@ -227,7 +227,7 @@ export function refReplayHarness(
 		live: async () => {
 			const id = sha256("shop@1.4.0");
 			const events: Event[] = [
-				{ type: "freight.Recorded", data: { id, at: "1" } },
+				{ type: "build.Recorded", data: { id, at: "1" } },
 			];
 			let step = 2;
 			for (const camp of ["dev", "staging", "prod"]) {
@@ -236,7 +236,7 @@ export function refReplayHarness(
 					data: { camp, set: `set-${camp}-1`, at: String(step++) },
 				});
 				events.push({
-					type: "freight.Qualified",
+					type: "build.Qualified",
 					data: { id, camp, at: String(step++) },
 				});
 			}
