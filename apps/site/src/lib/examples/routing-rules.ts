@@ -111,6 +111,7 @@ export function routingDialog(root: HTMLElement) {
 		rules.replaceChildren();
 		amounts.replaceChildren();
 		let current = config.current;
+		let kept: HostingNeeds | undefined;
 		for (const rule of config.rules) {
 			const label = document.createElement("label");
 			const radio = document.createElement("input");
@@ -170,6 +171,7 @@ export function routingDialog(root: HTMLElement) {
 			hosting.hidden = !offered;
 			needs.enable(offered);
 			const wanted = needs.read();
+			kept = wanted ?? kept;
 			model.region(wanted?.region);
 			const view =
 				wanted && config.hosting?.view(current, wanted, model.answer());
@@ -242,7 +244,7 @@ export function routingDialog(root: HTMLElement) {
 			config.save(
 				current,
 				limit.disabled ? 0 : limit.valueAsNumber,
-				needs.read(),
+				kept,
 				model.answer(),
 			);
 			dialog.close();

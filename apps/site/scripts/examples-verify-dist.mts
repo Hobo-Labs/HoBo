@@ -1009,6 +1009,7 @@ async function verifyHosting(browser: Browser) {
 async function verifyModelStep(browser: Browser, width: number) {
 	const page = await openPage(browser, { viewport: { width, height: 844 } });
 	page.setDefaultTimeout(10_000);
+	await page.clock.setFixedTime("2026-12-24T12:00:00Z");
 	const changes: string[] = [];
 	page.on("request", (request) => {
 		if (request.method() !== "GET" || request.url().startsWith(NETLIFY))
@@ -1095,6 +1096,8 @@ async function verifyModelStep(browser: Browser, width: number) {
 				await hosting.locator("[data-model-region]").textContent()
 			)?.startsWith("Your chats may leave the European Union"),
 	);
+	const limit = hosting.locator("[name=hosting-limit]");
+	await limit.fill("20");
 	await answer("plan").focus();
 	await page.keyboard.press("ArrowDown");
 	const renewed =
@@ -1144,6 +1147,7 @@ async function verifyModelStep(browser: Browser, width: number) {
 		back &&
 			stayed &&
 			(await answer("none").isChecked()) &&
+			(await limit.inputValue()) === "20" &&
 			(await page.locator("[data-copies]").isHidden()) &&
 			(await page.locator("[data-app=nod]").isHidden()) &&
 			changes.length === 0,

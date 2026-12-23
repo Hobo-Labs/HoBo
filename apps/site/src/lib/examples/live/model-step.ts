@@ -92,13 +92,16 @@ export function modelStep(
 					]),
 				}
 			: undefined;
-	const offer = !blocked && (!charge || charge.terms === accepted);
+	const offer =
+		!blocked && !path.staysOnServer && (!charge || charge.terms === accepted);
 	return {
 		status: blocked
 			? "This won’t work on a rented server. Choose another model above. Nothing is set up or held for you."
-			: offer
-				? ""
-				: "Accept the extra charge to see hosting plans.",
+			: path.staysOnServer
+				? "HoBo’s hosting plans can’t run this model. Follow the local edition guide to run Nod on your own machine. Nothing is set up or held for you."
+				: offer
+					? ""
+					: "Accept the extra charge to see hosting plans.",
 		lines: summary.map(line(path)),
 		unconfirmed: checks
 			.filter((name) => path[name].state !== "known")

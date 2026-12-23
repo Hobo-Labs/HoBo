@@ -38,7 +38,8 @@ describe("model check before a hosting plan", () => {
 		expect(
 			step("none", undefined, { ...page, runsHere: false }).status,
 		).toContain("This browser can’t run Nod.");
-		expect(step("local")).toMatchObject({ offer: true, charge: undefined });
+		expect(step("local")).toMatchObject({ offer: false, charge: undefined });
+		expect(step("local").status).toContain("local edition guide");
 		for (const choice of ["plan", "api"]) {
 			const terms = step(choice).charge?.terms;
 			expect(step(choice).offer).toBe(false);
@@ -102,11 +103,13 @@ describe("model check before a hosting plan", () => {
 		expect(hostingView(subscribed).recommendation.model?.value).toBe(
 			"Billed by your own subscription. Amount unknown.",
 		);
-		expect(
-			hostingView({ ...subscribed, local: true }).recommendation.model?.value,
-		).toContain("free model routes");
+		const here = hostingView({ ...subscribed, local: true });
+		expect(here.recommendation.model?.value).toContain("free model routes");
+		expect(here.notes[0]).toContain("doesn’t use the model you chose");
+		expect(hostingView(subscribed).notes.join()).not.toContain(
+			"doesn’t use the model you chose",
+		);
 		expect(hostingCosts(subscribed).plan?.id).toBe("Netlify Free");
-		expect(hostingCosts({ ...input, ownerModel: "local" }).plan).toBeNull();
 		expect(hostingTerms(subscribed)).not.toBe(hostingTerms(input));
 	});
 

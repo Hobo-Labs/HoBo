@@ -555,8 +555,9 @@ declaration; HoBo can't check it and never asks for a key. The facts come from
 unknown. Hosting plans show only after a usable answer, and after the owner
 accepts any extra model charge. Another answer, charge, recipient or page model
 asks again. A sign-in marked unsupported shows no plan, and a chosen region
-warns when chats can leave it. Without a model, the owner gets help and goes back to
-Nod with nothing set up. `live/model-step.ts` makes these decisions. The study
+warns when chats can leave it. The hosting plans can't run the bundled model, so
+that answer points to the local edition guide. Without a model, the owner gets
+help and goes back to Nod with nothing set up. `live/model-step.ts` makes these decisions. The study
 record is off by default, stays in the tab and holds only the choice and its
 time, as the `model-declared` event in `examples/nod/src/first-use.ts`.
 

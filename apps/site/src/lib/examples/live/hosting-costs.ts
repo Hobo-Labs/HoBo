@@ -15,7 +15,7 @@ import {
 } from "@hobo/economics-pricing/placement-statement";
 import type { ModelChoice } from "@hobo/example-nod/src/first-use.ts";
 import { ANYWHERE, type HostingNeeds } from "./hosting-needs.js";
-import { declaredModel, pathFor } from "./model-step.js";
+import { declaredModel } from "./model-step.js";
 import type { Place } from "./pool.js";
 import { type App, PROVIDERS, type Provider, providers } from "./types.js";
 
@@ -88,9 +88,6 @@ type Terms = PlacementCostBook["quotes"]["terms"][number];
 
 function recommend(input: HostingInput, model: HostingModel | undefined) {
 	const { app, resources, places, local, connected, needs, now } = input;
-	const cloudSupport = pathFor(input.ownerModel)?.staysOnServer
-		? []
-		: [SUPPORT];
 	const startDay = Math.floor(now / DAY);
 	const common = {
 		region: ANYWHERE,
@@ -128,7 +125,6 @@ function recommend(input: HostingInput, model: HostingModel | undefined) {
 					...plan,
 					account: accountAt(place),
 					choice: "move",
-					features: [...cloudSupport, ROUTED],
 					source: PROVIDERS[place].pricing,
 					transferGib: "0",
 					overlap: "0",
@@ -271,6 +267,11 @@ export function hostingView(input: HostingInput): HostingView {
 			},
 		},
 		notes: [
+			...(input.ownerModel && result.plan?.id === BROWSER
+				? [
+						"This browser doesn’t use the model you chose for your server. Here, Nod sends chats to the models set under HoBo AI.",
+					]
+				: []),
 			...(model && model.kind !== "local"
 				? ["Signing in to a model or choosing its plan can cost extra."]
 				: []),
