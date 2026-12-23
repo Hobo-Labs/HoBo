@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2), the manual-only check signal (V1), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the manual-only check signal (V1), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -189,6 +189,7 @@ and on dispatch, where the `dry-run` input writes no issue. It opens, updates an
 | --- | --- | --- | --- |
 | **D1** known vulnerabilities | Every package version the production dependencies in `pnpm-lock.yaml` reach, sent to npm's advisory endpoint, less the unexpired entries in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_advisories.cue) | any match, an expired exception that still matches, or an exception that matches nothing | Upgrade the package, or the parent that holds it back. Add an exception only when no fixed version can be used, after checking whether the vulnerable code is reachable |
 | **D2** updater stopped | The latest finished Dependabot update run of each ecosystem in `.github/dependabot.yml` | it did not succeed, or none finished in 9 days | Read the run's log. The npm job failed unseen from 16 November to 21 December 2026 |
+| **D3** release-age exceptions | Each entry in [`release_age.cue`](../../scripts/ci/data-models/release_age.cue), looked up in `pnpm-lock.yaml` and on npm | the version is a week old, or the lockfile no longer holds it | Delete the entry |
 
 A registry or GitHub read that fails makes its signal `unknown`: the job exits 2 and leaves the issue as it is.
 D2 reads whether a run passed. It cannot tell that a passing run left an update out.
@@ -208,7 +209,8 @@ exceptions: [
 ```
 
 Pull requests are checked by the [`vulnerable-dependencies` lane](lanes.md#vulnerable-dependencies), which
-fails only on what the change adds.
+fails only on what the change adds. The [`release-age` lane](lanes.md#seven-day-wait-on-new-versions) checks the
+age of added versions.
 
 ## Provider evidence
 

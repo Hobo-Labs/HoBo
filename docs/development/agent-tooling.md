@@ -751,6 +751,13 @@ pnpm update -r --depth Infinity <package...> --lockfile-only --no-save --ignore-
 With `minimumReleaseAgeStrict` off, pnpm adds every younger version it accepts to `minimumReleaseAgeExclude` in
 `pnpm-workspace.yaml`. Delete those entries before committing, or the packages skip the one-week wait.
 
+The [`release-age` lane](../ci/lanes.md#seven-day-wait-on-new-versions) checks the wait on every pull request that
+changes `pnpm-lock.yaml`, however the versions got there. It fails on an added version that has been on npm for
+less than seven days. Run `node scripts/ci/release-age.mts --base=origin/main` before pushing. If it refuses a
+version, pick an older one, wait until the date it prints, or, for a security fix that cannot wait, add an
+exception to [`release_age.cue`](../../scripts/ci/data-models/release_age.cue). A Dependabot security update can be
+younger than a week and then needs that exception too.
+
 `docs:freshness` does not count the generated `pnpm-lock.yaml` as authored code, so a lockfile-only
 update (with at most a workspace `package.json` pin, which the gate also does not count) needs no
 documentation line. A root `package.json` or `pnpm-workspace.yaml` change still does.

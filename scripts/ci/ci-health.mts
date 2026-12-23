@@ -77,7 +77,7 @@ export type JsonValue =
 	| string
 	| readonly JsonValue[]
 	| JsonObject;
-interface JsonObject {
+export interface JsonObject {
 	readonly [key: string]: JsonValue;
 }
 
