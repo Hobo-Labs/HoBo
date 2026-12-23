@@ -184,6 +184,9 @@ export async function verifyRetainedDeployment(
 		tenant,
 		holds: unused,
 		inspect: unused,
+		authorize: unused,
+		candidates: unused,
+		observations: unused,
 		provider: () => provider,
 	};
 	const forward = gate
@@ -195,14 +198,7 @@ export async function verifyRetainedDeployment(
 			observe: unused,
 		})
 		.provider(step);
-	const restore = gate
-		.recovery(plan, {
-			...ports,
-			authorize: unused,
-			candidates: unused,
-			observations: unused,
-		})
-		.provider(step, step.stateVersion);
+	const restore = gate.recovery(plan, ports).provider(step, step.stateVersion);
 	const expected = hash("<!doctype html><title>verified</title>");
 	for (const verb of ["execute", "recover"] as const) {
 		const cli = parseCdReleaseArguments([
