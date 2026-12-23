@@ -712,6 +712,14 @@ whose load rose through both runs: 896.5 s wall and 461.8 s CPU before (load 3.8
 and 241.9 s CPU after (load 24.6 → 37.3). CPU is the steadier figure. The wasm files, `fileParallelism`,
 and the CLI's eager imports are left for later changes.
 
+All its test files share one module graph (`isolate: false`). Until December 2026 the 42 default-run files
+that stub an environment variable, a global, a spy or the clock ran in a second, isolated project, and
+each loaded the whole CLI again: 77 s of imports, against about 15 s for the other 285 files together.
+`apps/cli/test/support/restore-process-state.ts` now puts the environment, the globals, spies and timers
+back before each file, so those files need no graph of their own. It cannot undo a replaced module, so
+`restore-process-state.test.ts` rejects `vi.mock` and its relatives in this package: pass the dependency
+in instead.
+
 ## Changed paths on stdin
 
 `job-scope.mts`, `state-machine-scope.mts`, `dependent-tests.mts` and `impact-classifier.mts` read the changed paths that a

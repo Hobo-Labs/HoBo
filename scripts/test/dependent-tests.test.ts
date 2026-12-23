@@ -1079,7 +1079,7 @@ describe("workspace inputs excluded from exported builds", () => {
 		});
 		for (const input of [
 			helper,
-			"apps/cli/test/support/isolated-test-files.ts",
+			"apps/cli/test/support/restore-process-state.ts",
 		]) {
 			assert.ok(scoped(planDependentTests([input], tree)).full.includes(cli));
 		}
