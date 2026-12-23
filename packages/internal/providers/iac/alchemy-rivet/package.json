@@ -171,10 +171,6 @@
 			"types": "./dist/rivet-http-queue.d.ts",
 			"default": "./dist/rivet-http-queue.js"
 		},
-		"./host/cd": {
-			"types": "./dist/host/cd.d.ts",
-			"default": "./dist/host/cd.js"
-		},
 		"./host/ci": {
 			"types": "./dist/host/ci.d.ts",
 			"default": "./dist/host/ci.js"

@@ -31,6 +31,14 @@ export const GITOPS_FAILURES = Object.freeze({
 		remediation:
 			"The resolved set exceeds the ConfigMap budget (900 KiB). Split the Bindle or deliver this Camp through an agent reconciler instead of a GitOps publisher.",
 	},
+	"gitops-pull-request-open": {
+		remediation:
+			"The Set waits in a pull request. Review and merge it; the next observation then checks the engine at the merge commit.",
+	},
+	"gitops-pull-request-closed": {
+		remediation:
+			"The pull request for this Set was closed without merging. Reopen and merge it, or promote again to open a new one.",
+	},
 	"gitops-engine-unobservable": {
 		remediation:
 			"The engine status API could not be read; convergence is not assumed. Check endpoint.api_base_url, the engine token and network reach from the publisher.",

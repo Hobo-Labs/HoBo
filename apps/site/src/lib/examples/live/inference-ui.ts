@@ -16,11 +16,10 @@ import {
 } from "../browser/nod/model-plan.js";
 import {
 	harnesses,
-	type InferenceRoute,
 	type InferenceTarget,
 	isProviderTag,
 	type ModelConnection,
-	type ModelReport,
+	noReport,
 	type ProviderTag,
 } from "../browser/nod/models.js";
 import type { DestinationDialog } from "../destination.js";
@@ -35,10 +34,12 @@ import {
 	providers,
 } from "./gateway/catalog.js";
 import { providerEditor } from "./gateway/editor.js";
+import { joining } from "./pool-ui.js";
 
 type Client = typeof import("./gateway/index.js");
 const sources = [...freeProviders, ...providers];
 const first = new Map<string, string>(Object.entries(firstModels));
+const chats = (count: number) => `${count} ${count === 1 ? "chat" : "chats"}`;
 const costless = ({ input, output }: Offer) =>
 	Number(input) === 0 && Number(output) === 0;
 
@@ -65,14 +66,13 @@ export function inferenceControls(
 	back.onclick = () => pan(0, forward);
 	const connections = new Map<ProviderTag, ModelConnection>();
 	const off = new Set<InferenceTarget>();
-	let rule: InferenceRule = "quality";
-	let primary: ProviderTag | undefined;
+	let rule: InferenceRule = "all";
 	let offers: Offer[] = [...nativeModels];
 	let fetched = 0;
-	let report: ModelReport = { failed: [] };
+	let report = noReport;
 
 	const plan = (choice = rule) =>
-		planInference({ rule: choice, off, primary, connections });
+		planInference({ rule: choice, off, connections });
 	const modelOf = (tag: ProviderTag) =>
 		connections.get(tag)?.model ??
 		first.get(tag) ??
@@ -83,8 +83,6 @@ export function inferenceControls(
 		if (known) return known;
 		return offers.find((offer) => offer.id === id)?.name ?? id;
 	};
-	const describe = (route: InferenceRoute) =>
-		`${inferenceName(route.tag)} · ${route.tag === "browser" ? "SmolLM2" : modelName(route.tag, route.model)}`;
 
 	const editor = providerEditor(root, {
 		changed(tag, model, harness, included) {
@@ -104,13 +102,8 @@ export function inferenceControls(
 					endpoint: custom?.url,
 				});
 			else connections.delete(tag);
-			if (included) {
-				off.delete(tag);
-				primary = tag;
-			} else {
-				off.add(tag);
-				if (primary === tag) primary = undefined;
-			}
+			if (included) off.delete(tag);
+			else off.add(tag);
 			apply();
 		},
 		estimate: (offer) =>
@@ -134,14 +127,17 @@ export function inferenceControls(
 				story,
 				`[data-inference=${target}]`,
 			);
-			const place = routes.findIndex(({ tag }) => tag === target);
-			const held = hold(target, { rule, off, primary, connections });
-			const answered = place >= 0 && report.answered === target;
-			const first = place === 0 && !report.answered;
-			const route = routes[place] ?? { tag: target };
+			const route = routes.find(({ tag }) => tag === target);
+			const held = hold(target, { rule, off, connections });
+			const busy = report.busy.includes(target);
+			const answered = !!route && report.answered === target;
+			const ready = !!route && !busy;
+			const answers = report.answers[target];
 			const { model, harness } =
-				"model" in route ? route : { model: undefined, harness: undefined };
-			node.toggleAttribute("data-quoted", first);
+				route && "model" in route
+					? route
+					: { model: undefined, harness: undefined };
+			node.toggleAttribute("data-quoted", ready);
 			node.toggleAttribute("data-routed", answered);
 			node.toggleAttribute(
 				"data-excluded",
@@ -153,22 +149,15 @@ export function inferenceControls(
 					: modelName(target, model) +
 						(harness ? ` · ${harnesses[harness].name}` : "");
 			guideElement(node, "[data-verdict]").textContent =
-				held ??
-				(answered
-					? "Answered"
-					: report.failed.includes(target)
-						? "Busy"
-						: place === 0
-							? "Primary"
-							: "Standby");
+				held ?? (busy ? "Busy" : answers ? chats(answers) : "Ready");
 			const path = guideElement(story, `[data-inference-path="${i}"]`);
-			path.toggleAttribute("data-quoted", first);
+			path.toggleAttribute("data-quoted", ready);
 			path.toggleAttribute("data-traced", answered);
-			if (first || answered) path.parentElement?.append(path);
+			if (ready) path.parentElement?.append(path);
 		}
 	}
 	function apply() {
-		report = { failed: [] };
+		report = { ...noReport, answers: report.answers };
 		modelRoutes.set(plan());
 		draw();
 		changed();
@@ -199,15 +188,20 @@ export function inferenceControls(
 	});
 
 	function explain(choice: InferenceRule): [string, string] {
-		const [first, ...rest] = plan(choice);
-		if (!first) return ["No model is ready", "Turn on an inference target."];
+		const routes = plan(choice);
+		if (!routes.length)
+			return ["No model is ready", "Turn on an inference target."];
+		const waiting = inferenceTargets.filter(
+			(target) =>
+				hold(target, { rule: choice, off, connections }) === "Add key",
+		);
 		return [
-			describe(first),
+			`Routes to ${routes.map(({ tag }) => inferenceName(tag)).join(" + ")}`,
 			choice === "private"
 				? "Your chats stay on this device."
-				: rest.length
-					? `${rest.map(({ tag }) => inferenceName(tag)).join(" + ")} on standby.`
-					: "No other target is on standby.",
+				: waiting.length
+					? `${joining(waiting.map(inferenceName))} once you add a key.`
+					: "Every target that this rule allows is ready.",
 		];
 	}
 	function routing(): RoutingRules {
@@ -244,7 +238,7 @@ export function inferenceControls(
 		dialog.open(
 			"box",
 			inferenceName("browser"),
-			"SmolLM2 answers in this tab when no other model can. Nothing leaves your device.",
+			"SmolLM2 answers its share of chats in this tab. To keep every chat here, edit HoBo AI’s rules.",
 			() => {
 				if (include.checked) off.delete("browser");
 				else off.add("browser");

@@ -10,7 +10,6 @@
 		"contracts/consumer/rivet-kv-boundary.test.ts",
 		"contracts/provider/topic-source.provider.test.ts",
 		"test/auth-onboarding-rivet-host.test.ts",
-		"test/cd-release-rivet-host.test.ts",
 		"test/ci-fleet-rivet-host.test.ts",
 		"test/rivet-async-queue-alchemy.test.ts",
 		"test/rivet-bindle-bucket-live.test.ts",
