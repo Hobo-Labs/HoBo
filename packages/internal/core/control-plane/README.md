@@ -545,9 +545,9 @@ by package name, not from the repository's `scripts/` through `../`.
 
 | Call | Effect |
 | ---- | ------ |
-| `close(tenant)` | Refuses all later events from the tenant. `closureBlockers` keeps a tenant open while it still holds resources, so tear those down first. |
+| `close(tenant)` | Refuses all later events from the tenant. `closureBlockers` keeps a tenant open while it still holds resources, so tear those down first. A tenant with no key and no events, for example a mistyped name, is refused with `tenant-unknown`. |
 | `export(tenant, write)` | Writes one JSON line per event and records the count, the last position and a SHA-256 digest of the lines. |
-| `erase({ tenant, confirm, statement })` | Destroys every key of a closed tenant. `confirm` repeats the tenant. `statement` is `backup:<export digest>` or `waiver:<reason>`. An export that misses a later event, or that the operator's key did not seal, is refused. So is a tenant with no key and no events, for example a mistyped name. |
+| `erase({ tenant, confirm, statement })` | Destroys every key of a closed tenant. `confirm` repeats the tenant. `statement` is `backup:<export digest>` or `waiver:<reason>`. An export that misses a later event, or that the operator's key did not seal, is refused. So is a tenant with no key and no events. |
 | `processErasures()` | Handles each `subject.ErasureRequested` event: destroys that person's key within the requesting tenant and records a `subject.Erased` receipt for that request. A request that fails, or that the tenant's key did not seal, is listed in `failures` and does not stop the others. |
 | `reconcile()` | Repeats erasures and closures that only the journal or only the key store remembers. Run it after either one is restored. |
 
