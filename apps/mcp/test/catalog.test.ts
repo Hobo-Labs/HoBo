@@ -146,3 +146,48 @@ it("rejects a changed policy list before continuing a previous page", async () =
 		).code,
 	).toBe("MCP_INVALID_PROJECTION");
 });
+
+it.each([
+	["evaluate", "allow", "allowed"],
+	["evaluate", "require-approval", "pending"],
+	["evaluate", "audit", "unknown"],
+	["health", "unhealthy", "unhealthy"],
+	["health", "degraded", "unknown"],
+	["violations", "compliant", "healthy"],
+	["violations", "unscanned", "unknown"],
+	["budget", true, "unhealthy"],
+	["budget", false, "healthy"],
+	["drift", [], "healthy"],
+])("reads %s %j as %s", async (name, value, state) => {
+	const auth = observer();
+	const projections = createGovernanceProjections(auth, {
+		observedAtMs: 1,
+		policy: async () => ({ id: "policy", version: "1", rules: [] }),
+		evaluate: () => ({ decision: { effect: String(value) } }),
+		health: async () => ({ health: String(value) }),
+		compliance: async () => ({ state: String(value), findings: [] }),
+		measures: async () => ({ overCost: value === true }),
+		drift: async () => ({ resources: [] }),
+	});
+	const server = createHoboMcpServer({ cli: createHoboCli(), projections });
+	const answer = await server.callTool(`governance-${name}`, {}, auth);
+	expect(parseObservationPage(answer.output).rows?.[0]?.state).toBe(state);
+});
+
+it("refuses a snapshot over its read budget and observations without a grant", async () => {
+	const auth = observer();
+	const rules = Array.from({ length: 251 }, (_, i) => ({ id: String(i) }));
+	const projections = createGovernanceProjections(auth, {
+		observedAtMs: 1,
+		policy: async () => ({ id: "policy", version: "1", rules }),
+	});
+	const server = createHoboMcpServer({ cli: createHoboCli(), projections });
+	expect((await server.callTool("governance-policies", {}, auth)).code).toBe(
+		"MCP_INVALID_PROJECTION",
+	);
+	expect(() =>
+		createGovernanceProjections(authGranting(["governance-policies"]), {
+			observedAtMs: 1,
+		}),
+	).toThrow("Missing monitoring grant");
+});
