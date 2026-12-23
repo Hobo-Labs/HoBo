@@ -12,9 +12,13 @@ it reads a reply, and nothing about what the provider does.
 ## Verified against an adapter
 
 Paths are relative to the package. A lane marked live needs a server; without
-one it skips and names the reason. The `Live data engines` job supplies a server
-for the MongoDB row. It does not run the `eventstore-postgres` or `kv` packages,
-so their live lanes run only where a server is available to the ordinary tests.
+one it skips and names the reason. In CI:
+
+- The `Live data engines` job supplies MongoDB.
+- The `Live Valkey over RESP` job supplies Valkey for the `data/kv` rows, and
+  fails if one of those tests is skipped.
+- `data/eventstore-postgres` starts its own PostgreSQL container in the ordinary
+  workspace tests. No check fails if that container is missing.
 
 | Pact | Provider side in the test | Test |
 | --- | --- | --- |

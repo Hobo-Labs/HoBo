@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import {
 	type CommandModule,
 	type CommandResult,
@@ -57,13 +58,16 @@ import {
 	DEFAULT_RELAY,
 	parseRelayOrigin,
 	RelayLoginError,
+	type RelayOwnerSession,
 	type RelayOwnerSessions,
 } from "./relay-owner-session.js";
+import type { CaptureRelayWriter } from "./relay-writer-capture.js";
 
 export type RelayLoginCommandDeps =
 	| Readonly<{
 			sessions: RelayOwnerSessions;
 			openBrowser?: (url: string) => void;
+			captureWriter?: CaptureRelayWriter;
 	  }>
 	| "owner-channel";
 
@@ -168,9 +172,11 @@ async function runAlchemyAuthLoginLane(
 	const issuerOrigin = options.issuer;
 	const basePath = options["base-path"];
 	const signingKeyLocator = options["signing-key-ref"];
-	const authDbPath = options["auth-db"];
-	const secondaryDbPath = options["secondary-db"];
-	const domainDbPath = options["domain-db"];
+	const fromCwd = (path: string | undefined) =>
+		path === undefined ? undefined : resolve(cwd, path);
+	const authDbPath = fromCwd(options["auth-db"]);
+	const secondaryDbPath = fromCwd(options["secondary-db"]);
+	const domainDbPath = fromCwd(options["domain-db"]);
 	const ownerPrincipalId = options.principal;
 
 	try {
@@ -340,6 +346,68 @@ async function runAlchemyAuthLoginLane(
 	}
 }
 
+type RelayLogin = Exclude<RelayLoginCommandDeps, "owner-channel">;
+
+const RELAY_SIGN_IN = { command: "login", authMethod: "relay-device-code" };
+const RELAY_SIGN_OUT = {
+	command: "login",
+	authMethod: "relay-sign-out-everywhere",
+};
+
+function relayRefusal(
+	error: RelayLoginError,
+	data: typeof RELAY_SIGN_IN,
+): CommandResult {
+	return {
+		ok: false,
+		status: "error",
+		code: error.code,
+		message: error.message,
+		remediation: [...error.remediation],
+		data,
+	};
+}
+
+function relayOriginOf(
+	text: string,
+	usage: string,
+	data: typeof RELAY_SIGN_IN,
+):
+	| { origin: ReturnType<typeof parseRelayOrigin> }
+	| { refused: CommandResult } {
+	try {
+		return { origin: parseRelayOrigin(text) };
+	} catch (error) {
+		if (!(error instanceof SettingParseError)) throw error;
+		return {
+			refused: {
+				ok: false,
+				status: "error",
+				code: "HOBO_RELAY_LOGIN_ORIGIN",
+				message: error.message,
+				remediation: [`Pass the relay's https origin: ${usage}`],
+				data,
+			},
+		};
+	}
+}
+
+function beginRelaySession(
+	relay: RelayLogin,
+	origin: ReturnType<typeof parseRelayOrigin>,
+	emitProgress: (message: string) => void,
+): Promise<RelayOwnerSession> {
+	return relay.sessions.begin({
+		origin,
+		present: async (confirmation) => {
+			emitProgress(
+				`Open ${confirmation.verificationUri}, sign in as the owner of HoBo's GitHub App installation, and enter the code ${confirmation.userCode} (it expires in ${Math.max(1, Math.floor(confirmation.expiresInSeconds / 60))} minutes).`,
+			);
+			relay.openBrowser?.(confirmation.verificationUri);
+		},
+	});
+}
+
 async function runRelayLogin(
 	relay: RelayLoginCommandDeps | undefined,
 	text: string,
@@ -353,34 +421,16 @@ async function runRelayLogin(
 			message:
 				"Through HoBo MCP, sign in to the relay with the relay_login tool: it asks the owner for the address and shows the GitHub code privately, never in a tool result.",
 			remediation: ["Call HoBo MCP's relay_login."],
-			data: { command: "login", authMethod: "relay-device-code" },
+			data: RELAY_SIGN_IN,
 		};
-	let origin: ReturnType<typeof parseRelayOrigin>;
+	const parsed = relayOriginOf(
+		text,
+		"hobo login --relay https://relay.example",
+		RELAY_SIGN_IN,
+	);
+	if ("refused" in parsed) return parsed.refused;
 	try {
-		origin = parseRelayOrigin(text);
-	} catch (error) {
-		if (!(error instanceof SettingParseError)) throw error;
-		return {
-			ok: false,
-			status: "error",
-			code: "HOBO_RELAY_LOGIN_ORIGIN",
-			message: error.message,
-			remediation: [
-				"Pass the relay's https origin: hobo login --relay https://relay.example",
-			],
-			data: { command: "login", authMethod: "relay-device-code" },
-		};
-	}
-	try {
-		await relay.sessions.begin({
-			origin,
-			present: async (confirmation) => {
-				emitProgress(
-					`Open ${confirmation.verificationUri}, sign in as the owner of HoBo's GitHub App installation, and enter the code ${confirmation.userCode} (it expires in ${Math.max(1, Math.floor(confirmation.expiresInSeconds / 60))} minutes).`,
-				);
-				relay.openBrowser?.(confirmation.verificationUri);
-			},
-		});
+		await beginRelaySession(relay, parsed.origin, emitProgress);
 		const state = relay.sessions.state();
 		return {
 			ok: true,
@@ -389,8 +439,7 @@ async function runRelayLogin(
 			message:
 				"Signed in to the HoBo CI relay for this process only: the session is kept in memory and ends when the process exits. Nothing was written to disk.",
 			data: {
-				command: "login",
-				authMethod: "relay-device-code",
+				...RELAY_SIGN_IN,
 				session: "process-memory",
 				...(state.status === "established"
 					? { expiresInSeconds: state.expiresInSeconds }
@@ -399,14 +448,74 @@ async function runRelayLogin(
 		};
 	} catch (error) {
 		if (!(error instanceof RelayLoginError)) throw error;
+		return relayRefusal(error, RELAY_SIGN_IN);
+	}
+}
+
+async function runRelaySignOutEverywhere(
+	relay: RelayLoginCommandDeps | undefined,
+	text: string,
+	emitProgress: (message: string) => void,
+): Promise<CommandResult> {
+	if (
+		relay === undefined ||
+		relay === "owner-channel" ||
+		relay.captureWriter === undefined
+	)
 		return {
 			ok: false,
 			status: "error",
-			code: error.code,
-			message: error.message,
-			remediation: [...error.remediation],
-			data: { command: "login", authMethod: "relay-device-code" },
+			code: "HOBO_RELAY_SIGN_OUT_USE_TERMINAL",
+			message:
+				"Signing out of a relay everywhere needs the owner at a terminal: HoBo opens its private form there for the hobo-secret-writer credential.",
+			remediation: [
+				"Ask the owner to run hobo login --relay https://relay.example --revoke in their own terminal, with their relay's address.",
+			],
+			data: RELAY_SIGN_OUT,
 		};
+	const parsed = relayOriginOf(
+		text,
+		"hobo login --relay https://relay.example --revoke",
+		RELAY_SIGN_OUT,
+	);
+	if ("refused" in parsed) return parsed.refused;
+	try {
+		const session = await beginRelaySession(relay, parsed.origin, emitProgress);
+		const captured = await relay.captureWriter({
+			show: (url, what) => {
+				emitProgress(
+					`Enter the ${what} in HoBo's private form, in a browser on this machine (over SSH, forward the port first): ${url}`,
+				);
+				relay.openBrowser?.(url);
+			},
+		});
+		try {
+			if (captured.writer === undefined)
+				return {
+					ok: false,
+					status: "error",
+					code: "HOBO_RELAY_SIGN_OUT_FORM_CLOSED",
+					message:
+						"The private form closed before the owner finished it. Nothing was signed out.",
+					remediation: ["Run the sign-out again and complete both forms."],
+					data: RELAY_SIGN_OUT,
+				};
+			const epoch = await session.signOutEverywhere(captured.writer);
+			return {
+				ok: true,
+				status: "ok",
+				code: "HOBO_OK",
+				message: `Signed out of the HoBo CI relay everywhere: owner sessions, account credentials and MCP sign-ins started before ${new Date(epoch).toISOString()} are ended. Every running relay instance normally applies this within a minute; GitHub installation tokens already handed out last up to an hour. Sign in again where you need the relay.`,
+				data: { ...RELAY_SIGN_OUT, sessionsIssuedBeforeMs: epoch },
+			};
+		} finally {
+			await captured.close();
+		}
+	} catch (error) {
+		if (!(error instanceof RelayLoginError)) throw error;
+		return relayRefusal(error, RELAY_SIGN_OUT);
+	} finally {
+		relay.sessions.close();
 	}
 }
 
@@ -524,8 +633,25 @@ export function createBrokerAwareLoginCommand(
 					message:
 						"Choose either a named identity provider or a separate relay or setup operation.",
 				};
-			if (isJsonString(input.flags.relay))
-				return runRelayLogin(deps.relay, input.flags.relay, input.emitProgress);
+			if (isJsonString(input.flags.relay)) {
+				const { revoke, ...others } = options;
+				if (Object.keys(others).length > 0)
+					return {
+						ok: false,
+						status: "error",
+						code: "HOBO_USAGE",
+						message:
+							"With --relay, hobo login takes only --revoke, which signs the owner out of that relay everywhere.",
+						remediation: [
+							"Run `hobo login --relay https://relay.example` to sign in, or add --revoke to sign out everywhere.",
+						],
+					};
+				return (revoke ? runRelaySignOutEverywhere : runRelayLogin)(
+					deps.relay,
+					input.flags.relay,
+					input.emitProgress,
+				);
+			}
 			if (mode !== undefined)
 				return runAlchemyAuthLoginLane(
 					deps,

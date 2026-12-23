@@ -44,6 +44,9 @@ export async function changesAtRef(
 			content,
 			exists: remote !== undefined,
 			...(remote?.blobId ? { blobId: remote.blobId } : undefined),
+			...(remote?.lastCommitId
+				? { lastCommitId: remote.lastCommitId }
+				: undefined),
 		});
 	}
 	return changes;

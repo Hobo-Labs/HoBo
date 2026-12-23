@@ -24,6 +24,14 @@ symptom index is [index.md](./index.md).
   that `$HOBO_HOME` is writable; for Postgres check reachability and version.
 - **`cd-kube-fleet-invalid`**: fix the `HOBO_CD_KUBE_FLEET` file (exactly one of
   `ocm`/`karmada`).
+- **`cd-gitops-publisher-invalid` / `cd-gitops-publisher-unknown`**: a
+  `gitopsPublishers` record is malformed, repeats a name or uses a locator it
+  may not, or a Camp's `hobo.cd/gitops.publisher` label names no declared
+  record. Nothing was opened. Fix the record or the label
+  (`apps/cli/CD.md`, GitOps publisher Camps).
+- **`gitops-*` on a Camp**: the publisher's or the engine's own reason. Look it
+  up in the
+  [GitOps publisher runbook](./cd-gitops.md).
 - **`delivery-module-invalid` / `delivery-module-unreadable`**: the
   `--file` module has an unknown export or a malformed record; nothing was
   applied. Fix the named record and re-run.

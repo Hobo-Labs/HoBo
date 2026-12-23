@@ -38,6 +38,7 @@ export function harness(
 	const inventory = new FakeInventory();
 	const windows = new FakeWindows();
 	const desired = new FakeDesired();
+	promotions.deployed = desired.deploy.bind(desired);
 	const authorizer = new FakeAuthorizer();
 	const telemetry = new RecordingTelemetry();
 	const make = (holderId: string) =>
@@ -49,6 +50,7 @@ export function harness(
 			promotions,
 			inventory,
 			desired,
+			campPolicy: { binding: async () => undefined },
 			windows,
 			authorizer,
 			telemetry,

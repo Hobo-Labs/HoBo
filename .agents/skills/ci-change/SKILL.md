@@ -109,6 +109,10 @@ keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
   `<id>.scope.sh`. The planner `scripts/ci/ci-lanes.mts` packs lanes first-fit
   into up to 16 buckets with a default packing target of 180 s of estimated
   lane work. Full eight-shard plans can distribute existing lanes across RelayRunner workers.
+- A lane that lists `pull_request` but not `merge_group` declares `"verdict"`:
+  `"tree"` when only the tested tree decides it, so a refreshed merge group runs
+  it too, or `"outside"` when a live service, an advisory feed or pull request
+  metadata can change it, so it runs on pull requests only.
 - `<id>.scope.sh` runs with Node and no `node_modules`. It exits 78 when the
   change does not need the lane, and may print `shards=[…]`.
 - A lane script never repeats checkout, preflight, the turbo cache, the pnpm

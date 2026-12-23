@@ -95,19 +95,28 @@ function hostingReceipt(q: PlacementComparison) {
 	const overBudgetIds: string[] = [];
 	let blocked = false;
 	let selectedId: string | null = null;
-	let minimum = cap + 1n;
+	let best: readonly [bigint, bigint, bigint, string] | undefined;
 	for (const term of q.terms) {
 		if (term.choice === "pause") continue;
 		const row = admission(q, term);
 		if (row.status === "unpriced") blocked = true;
 		if (row.status !== "estimated") continue;
-		const day30 = forecast(q, term).day30;
-		if (day30 > cap) overBudgetIds.push(term.id);
-		else if (
-			day30 < minimum ||
-			(day30 === minimum && selectedId !== null && term.id < selectedId)
-		) {
-			minimum = day30;
+		const { day30, day90 } = forecast(q, term);
+		if (day30 > cap) {
+			overBudgetIds.push(term.id);
+			continue;
+		}
+		const rank = [
+			day30,
+			day90,
+			term.choice === "stay" ? 0n : 1n,
+			term.id,
+		] as const;
+		const differs = rank.findIndex((part, i) => part !== best?.[i]);
+		const rival = best?.[differs];
+		const own = rank[differs];
+		if (rival === undefined || (own !== undefined && own < rival)) {
+			best = rank;
 			selectedId = term.id;
 		}
 	}

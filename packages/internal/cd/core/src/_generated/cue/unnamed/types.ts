@@ -40,7 +40,7 @@ export type FanoutId = string
 export type FanoutStrategy = ("FANOUT_STRATEGY_UNSPECIFIED" | "FANOUT_STRATEGY_ALL" | "FANOUT_STRATEGY_PROGRESSIVE" | "FANOUT_STRATEGY_PROGRESSIVE_PER_GROUP")
 export type DepartureAction = ("DEPARTURE_ACTION_UNSPECIFIED" | "DEPARTURE_ACTION_DELETE" | "DEPARTURE_ACTION_ORPHAN" | "DEPARTURE_ACTION_ORPHAN_DATA")
 export type FanoutState = ("FANOUT_STATE_UNSPECIFIED" | "FANOUT_STATE_RUNNING" | "FANOUT_STATE_HALTED" | "FANOUT_STATE_COMPLETED" | "FANOUT_STATE_ROLLED_BACK" | "FANOUT_STATE_SUPERSEDED")
-export type SlotOutcome = ("requested" | "bound" | "succeeded" | "failed" | "deferred" | "rolled-back" | "supersede-requested")
+export type SlotOutcome = ("requested" | "bound" | "succeeded" | "failed" | "deferred" | "rollback-requested" | "rolled-back" | "supersede-requested")
 export type Key = string
 export type ClaimName = string
 export type CampManagement = ("CAMP_MANAGEMENT_UNSPECIFIED" | "CAMP_MANAGEMENT_MANAGED" | "CAMP_MANAGEMENT_OBSERVE_ONLY")
@@ -82,6 +82,8 @@ export type PromotionId = string
 export type PromotionState = ("PROMOTION_STATE_QUEUED" | "PROMOTION_STATE_RESOLVING" | "PROMOTION_STATE_AWAITING_APPROVAL" | "PROMOTION_STATE_AWAITING_WINDOW" | "PROMOTION_STATE_APPLYING" | "PROMOTION_STATE_ROLLING_OUT" | "PROMOTION_STATE_VERIFYING" | "PROMOTION_STATE_PROMOTED" | "PROMOTION_STATE_ROLLED_BACK" | "PROMOTION_STATE_REJECTED" | "PROMOTION_STATE_FAILED" | "PROMOTION_STATE_SUPERSEDED")
 export type DeltaIntent = ("promote" | "rollback" | "drift-remediate" | "up" | "down" | "preview" | "config" | "topology" | "failover" | "depart" | "posture-remediate")
 export type StepName = ("resolved" | "gated" | "awaiting-window" | "approval-requested" | "approved" | "approval-denied" | "before-apply" | "expanded" | "applied" | "rollout" | "converged" | "after-converged" | "verification" | "qualified" | "after-qualified" | "contracted" | "failed" | "compensated")
+export type CampExecutionSagaId = string
+export type CampOperation = string
 export type SourceDigest = string
 export type SourceSlug = string
 export type SourceBindle = string
@@ -206,6 +208,11 @@ PromotionRecord?: PromotionRecord
 PreviewEnvironmentRecord?: PreviewEnvironmentRecord
 PromotionSagaStarted?: PromotionSagaStarted
 StepName?: StepName
+CampExecutionSagaId?: CampExecutionSagaId
+CampOperation?: CampOperation
+CampExecutionClaimed?: CampExecutionClaimed
+CampExecutionRenewed?: CampExecutionRenewed
+CampExecutionReleased?: CampExecutionReleased
 PromotionProgressStep?: PromotionProgressStep
 RollbackExecutionClaimStep?: RollbackExecutionClaimStep
 SourceDigest?: SourceDigest
@@ -565,6 +572,20 @@ export interface PromotionSagaStarted {
 name: string
 sagaId: string
 triggerType?: "env.PromoteRequested"
+}
+export interface CampExecutionClaimed {
+name: string
+sagaId: CampExecutionSagaId
+triggerType?: "camp.ExecutionRequested"
+}
+export interface CampExecutionRenewed {
+emittedType: CampOperation
+sagaId: CampExecutionSagaId
+step: string
+}
+export interface CampExecutionReleased {
+outcome: ("settled" | "unchanged" | "interrupted")
+sagaId: CampExecutionSagaId
 }
 export interface PromotionProgressStep {
 emittedType: string
