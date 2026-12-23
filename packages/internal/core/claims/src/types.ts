@@ -157,6 +157,7 @@ export type ClaimItem = {
 	readonly completedPostClaimActions: readonly PostClaimAction[];
 	readonly status: ClaimItemStatus;
 	readonly evidenceRef?: string;
+	readonly providerReportedClaim?: boolean;
 	readonly failureCode?: string;
 };
 

@@ -76,6 +76,7 @@
 	post_claim_actions:            [...#PostClaimActionRecord]
 	status:                        "pending" | "in-progress" | "observed" | "verified" | "needs-rotation" | "completed" | "expired" | "repairable-failure" | "compensating" | "failed"
 	evidence_ref?:                 string
+	provider_reported_claim?:      bool
 	// Completion requires evidence. A provider redirect is not ownership.
 	_completedHasEvidence: true & (status != "completed" | evidence_ref != _|_)
 }

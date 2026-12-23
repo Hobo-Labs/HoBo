@@ -60,6 +60,7 @@ message ClaimItemRecord {
   repeated PostClaimActionRecord post_claim_actions = 12;
   string status = 13;
   string evidence_ref = 14;
+  bool provider_reported_claim = 15;
 }
 
 message ClaimDependencyRecord {
