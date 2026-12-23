@@ -158,7 +158,7 @@ replica set through the driver adapter.
 ### The reference driver adapter
 
 `test/support/driver-executor.ts` is the reference adapter over the official
-`mongodb` driver (a devDependency here; a host brings its own client):
+`mongodb` driver, version 7 (a devDependency here; a host brings its own client):
 
 ```ts
 import { MongoClient } from "mongodb";
