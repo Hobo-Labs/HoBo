@@ -10,10 +10,32 @@ tags: [hobo, ci, github, merge-queue, runbook]
 `pnpm run stack:land` (`scripts/dev/land-stacks.mts`) previews each open stack;
 `pnpm run stack:land -- --apply` asks GitHub to land it. It lists the open pull
 requests, plans each stack from its `main`-based bottom up to the first draft,
-and asks GitHub to merge the top ready layer with the layers below it
-(`PUT pulls/<n>/merge-async`, `sha` set to that layer's head). The `main`-based
-pull request enters the merge queue, and GitHub builds its merge group from the
-head it holds for that pull request.
+folds the ready layers into that bottom pull request and asks GitHub to queue
+it (`PUT pulls/<n>/merge-async`, `sha` set to its head). GitHub builds the merge
+group from the head it holds for that pull request.
+
+## `main` is squash-only
+
+The `main` ruleset requires linear history, allows only squash merges and
+squashes in the merge queue. `.github/rulesets/main.json` records it, and
+`pnpm run ruleset:check` names any of those settings that differ on GitHub, and
+reports when the repository settings stop allowing the merge commits that fold
+the layers.
+
+The layers still fold with merge commits, which the repository settings allow,
+so `lint:pr-scope` can check each layer as one package. GitHub answers
+`PUT pulls/<n>/merge` on a stacked pull request with HTTP 403 "Merging stacked
+PRs via this endpoint is not supported", so `stack:land` never calls it. For
+each layer, top down, it builds the merge commit with git, signs it off, pushes
+it to the branch below and waits for GitHub to mark the layer merged. The queue
+then squashes the bottom pull request, which holds every layer, into one commit
+on `main`.
+
+If the repository settings stop allowing merge commits, `stack:land` asks
+GitHub to merge the top ready layer with its stack instead, through the same
+`merge-async` request. When GitHub then answers that a layer is not a
+descendant of the one below it, `stack:land` lands the layers under it first,
+and that layer becomes the bottom of the remaining stack.
 
 ## Every layer is landed at its branch tip
 
@@ -123,11 +145,13 @@ still apply.
 `scripts/test/land-stacks.test.ts` holds the PR #5792 case as a fixed input and
 a fast-check property over generated stacks, drafts, merge methods, layer
 limits and moved branches: every layer of every land request is at its branch
-tip, and a stack with no moved branch is still landed. Its negative control
-runs the same property with the head taken only from GitHub's pull request
-record, as the script did before, and requires a counterexample. Run it with
-`node --test scripts/test/land-stacks.test.ts`. No TLA+ model covers the merge
-queue; the property is the gate.
+tip, and a stack with no moved branch is still landed. It also lands a
+three-layer stack through a recorded GitHub that enforces the committed ruleset
+and answers the synchronous merge endpoint with the 403 above. The property's
+negative control runs the same property with the head taken only from GitHub's
+pull request record, as the script did before, and requires a counterexample.
+Run it with `node --test scripts/test/land-stacks.test.ts`. No TLA+ model
+covers the merge queue; the property is the gate.
 
 Run `node --test scripts/test/stale-base.test.ts scripts/test/merge-group-head.test.ts scripts/test/land-stacks.test.ts`
 to check the drift rules, squash and merge groups, and stack retries offline.

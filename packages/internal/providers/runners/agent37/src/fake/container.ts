@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { GenericContainer, Wait } from "testcontainers";
 import {
 	createAgent37FakeServer,
@@ -7,6 +8,7 @@ import {
 } from "./server.js";
 
 const containerPort = 4180;
+const containerRoot = "/opt/agent37-fake";
 export const PINNED_FAKE_AGENT37_IMAGE =
 	"node@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5";
 const containerEntry = `const modulePath = "./server.mts";
@@ -37,22 +39,50 @@ export function dockerAvailable(): boolean {
 	return spawnSync("docker", ["info"], { stdio: "ignore" }).status === 0;
 }
 
-async function startContainer(apiKey: string): Promise<StartedFakeAgent37> {
+export function fakeAgent37ContainerFiles(): readonly {
+	readonly content: string;
+	readonly path: string;
+}[] {
 	const extension = import.meta.url.endsWith(".ts") ? "ts" : "js";
 	const serverSource = readFileSync(
 		new URL(`./server.${extension}`, import.meta.url),
 		"utf8",
 	);
+	const { resolve } = createRequire(import.meta.url);
+	const coreModules = [
+		...serverSource.matchAll(/from "@hobo\/core\/([a-z-]+)"/gu),
+	].flatMap(([, name]) => (name === undefined ? [] : [name]));
+	return [
+		{ content: serverSource, path: "server.mts" },
+		{ content: containerEntry, path: "entry.mjs" },
+		{
+			content: JSON.stringify({
+				name: "@hobo/core",
+				type: "module",
+				exports: { "./*": "./*.js" },
+			}),
+			path: "node_modules/@hobo/core/package.json",
+		},
+		...coreModules.map((name) => ({
+			content: readFileSync(resolve(`@hobo/core/${name}`), "utf8"),
+			path: `node_modules/@hobo/core/${name}.js`,
+		})),
+	];
+}
+
+async function startContainer(apiKey: string): Promise<StartedFakeAgent37> {
 	const container = await new GenericContainer(PINNED_FAKE_AGENT37_IMAGE)
 		.withEnvironment({
 			AGENT37_FAKE_PORT: String(containerPort),
 			AGENT37_FAKE_API_KEY: apiKey,
 		})
-		.withCopyContentToContainer([
-			{ content: serverSource, target: "/opt/agent37-fake/server.mts" },
-			{ content: containerEntry, target: "/opt/agent37-fake/entry.mjs" },
-		])
-		.withCommand(["node", "/opt/agent37-fake/entry.mjs"])
+		.withCopyContentToContainer(
+			fakeAgent37ContainerFiles().map(({ content, path }) => ({
+				content,
+				target: `${containerRoot}/${path}`,
+			})),
+		)
+		.withCommand(["node", `${containerRoot}/entry.mjs`])
 		.withExposedPorts(containerPort)
 		.withWaitStrategy(Wait.forLogMessage("agent37 fake listening", 1))
 		.start();
