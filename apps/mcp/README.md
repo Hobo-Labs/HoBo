@@ -69,6 +69,32 @@ contract. `test/cd-release-capabilities.test.ts` replays
 `contracts/pacts/mcp-cd-review.pact.json` against the MCP server with
 an injected parser and action transport.
 
+## Read a promotion graph
+
+Call the `cd` tool with `args: ["pipeline", "graph", "<pipeline>"]` to read
+how builds move through one pipeline. An optional trailing `--json` is
+accepted. The result lists each node with its sources, upstream nodes,
+available builds, automatic promotion holds and Camps with their current
+build and Set. A node targeted by a Placement also lists the Camps the
+latest decision selected and the Camps that qualified.
+
+The caller needs the `cd` tool grant and
+`cdPipelineGraphCapability(pipeline)`. That grant covers every Camp in the
+named pipeline, and an app and Camp grant does not include it. Grant
+`CD_ALL_PIPELINE_GRAPHS` only to an operator who may read every pipeline.
+The read refuses `camp`, `cwd` and other arguments, and no other `pipeline`
+subcommand is available.
+
+Supply the data with
+`createHoboMcpServer({cli, cdPipelineGraph})`. The reader receives the
+verified tenant, principal and pipeline and must return a graph only from
+that tenant's journal. The server parses the result with the parser
+generated from `data-models/pipeline_graph.cue` and refuses undeclared
+fields, another pipeline's graph and results over 1 MiB. An unknown pipeline
+returns `NOT_FOUND`. A server without a reader denies the call.
+`test/cd-pipeline-graph.test.ts` replays the graph interactions of the same
+pact.
+
 ## Scoped monitoring
 
 Observation tools such as `monitoring-health` answer with an
