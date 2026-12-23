@@ -13,6 +13,7 @@ import {
 	planDependentTests,
 	readRepo,
 } from "./dependent-tests.mts";
+import { withDependencyScope } from "./locked-dependencies.mts";
 import {
 	independentSettingsBase,
 	parseLaneCheckpointName,
@@ -308,7 +309,7 @@ function workspaceCovered(base: string, git: Git): boolean {
 	const diff = git(["diff", "--name-only", base, "HEAD"]);
 	if (diff === undefined) return false;
 	const paths = diff.split("\n");
-	const readRootFile = cliRootFileReader(base);
+	const readRootFile = withDependencyScope(cliRootFileReader(base));
 	return (
 		affectedLanes(paths, undefined, undefined, readRootFile).mode !== "all" ||
 		planDependentTests(paths, readRepo(base), readRootFile).mode === "all"
