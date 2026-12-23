@@ -33,13 +33,14 @@ or [build a local example](#build-a-local-example).
 - **If it fails:** read the message beside the button and reload to try again.
   If **This browser** says **Unsupported**, this device can’t run the app.
   Try another app.
-- **Next:** [try Nod](/HoBo/examples/#nod) in the same tab or
+- **Next:** [try Nod](/HoBo/examples/?rule=private#nod) in the same tab or
   [compare places to run an app](/HoBo/guide/).
 
 ## Set up Nod on a computer you control
 
-[Try Nod](/HoBo/examples/#nod) in your browser first. The local edition keeps
-running on your own machine.
+[Try Nod](/HoBo/examples/?rule=private#nod) in your browser first. This link
+keeps the app on your device, so **Run app** publishes nothing. The local
+edition keeps running on your own machine.
 
 - **You need:** a single-owner Linux amd64 host with Docker Compose, and an
   owner store for its sign-in entries. The
@@ -82,9 +83,13 @@ edition uses only the model on its host.
 - **You need:** the tab or project directory where Nod runs, and your own
   provider key if you were using one.
 
-**In your browser,** open [Nod](/HoBo/examples/#nod). Under **HoBo AI**, select
-the provider and add your key again. Choose a model and select **Use model**.
-To go without a key, leave a free model or **This browser** turned on.
+**In your browser,**
+
+1. Open [Nod](/HoBo/examples/?rule=private#nod). Under **HoBo AI**, select the
+   provider and add your key again.
+2. Choose a model and select **Use model**. To go without a key, leave a free
+   model or **This browser** turned on.
+3. Select **Run app** and wait for Nod to open.
 
 **In the local edition,** run `hobo down` and then `hobo up` in the original
 project directory. Your conversations stay in its volumes.
@@ -110,28 +115,50 @@ owner store and recover them from its history.
 - **If it fails:** from the HoBo checkout, run `node examples/nod/src/status.mts`
   and follow the action it prints. Keep the volumes and owner entries until
   Nod opens again.
-- **Next:** save the volumes and original owner entries together as a backup.
+- **Next:** make a backup. Run `hobo down` first so the database isn’t being
+  written, then save the volumes and original owner entries together.
 
 ## Delete Nod
 
 Deleting removes conversations and files for good.
 
-- **You need:** a backup of anything you want to keep. For the local edition,
-  save the volumes and original owner entries together.
+- **You need:** a tested backup of anything you want to keep, made while Nod
+  was [paused](#recover-or-stop-nod).
 
-**In your browser,** select **Routing** and **Close app**. Then clear this
-site’s data in the browser settings. This also clears other HoBo examples, so save any private
-claim links first.
+**In your browser,**
 
-**In the local edition,** run `hobo down`. From the HoBo checkout, run
-`node examples/nod/src/teardown-preview.mts delete` to list the five volumes.
-Find them with `docker volume ls`, check that they belong to this
-installation and remove them with `docker volume rm`.
+1. If you published a copy, open its private claim link and delete the copy
+   at that provider. Clearing site data removes the link but leaves the copy
+   online.
+2. Select **Routing** and **Close app**.
+3. Clear this site’s data in the browser settings. This also clears other
+   HoBo examples and their claim links.
+
+**In the local edition,**
+
+1. While Nod is running, find its Docker project name.
+
+   ```sh
+   docker ps --filter publish=4312 --format '{{.Label "com.docker.compose.project"}}'
+   ```
+
+2. Run `hobo down` in the original project directory.
+3. List the volumes for that project. Replace `PROJECT` with the name from
+   step 1.
+
+   ```sh
+   docker volume ls --filter label=com.docker.compose.project=PROJECT
+   ```
+
+4. Compare the list with the five volumes from
+   `node examples/nod/src/teardown-preview.mts delete` in the HoBo checkout.
+   Remove each match with `docker volume rm`.
 
 - **Expect:** the browser copy starts with an empty history. For the local
-  edition, `docker volume ls` no longer lists the volumes.
-- **If it fails:** when Docker says a volume is in use, run `hobo down` again
-  in the original project directory. Don’t force the removal.
+  edition, step 3 lists no volumes.
+- **If it fails:** when step 1 prints nothing, start Nod with `hobo up` and
+  repeat it. When Docker says a volume is in use, run `hobo down` again.
+  Don’t force the removal.
 - **Next:** check for host charges, retained backups and separate model
   billing. Deleting Nod doesn’t cancel them.
 
