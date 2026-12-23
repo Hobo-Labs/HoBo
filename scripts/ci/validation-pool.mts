@@ -103,11 +103,20 @@ export function keepsSplit(
 	return distributed + 20 <= local;
 }
 
+const HOSTED_RUNNERS = 20;
+const MERGE_GROUP_RUNNERS = 5;
+
 export function yieldsToMergeGroups(
 	event: string,
 	activeMergeGroups: number | undefined,
+	demand?: Readonly<{ activeJobs: number | undefined; groups: number }>,
 ): boolean {
-	return event === "pull_request" && activeMergeGroups !== 0;
+	if (event !== "pull_request" || activeMergeGroups === 0) return false;
+	return (
+		activeMergeGroups === undefined ||
+		demand?.activeJobs === undefined ||
+		demand.activeJobs + demand.groups > HOSTED_RUNNERS - MERGE_GROUP_RUNNERS
+	);
 }
 
 export function validationGroups(planned: readonly string[]): string[][] {

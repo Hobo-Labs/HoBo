@@ -229,9 +229,9 @@ synthetic tests only, `allowInsecureLoopback` permits HTTP to the literal
 loopback address `127.0.0.1` or `::1` without a proxy, with redirects limited
 to that same origin. An HTTPS request cannot be downgraded to HTTP.
 Configured proxies with URL credentials must use HTTPS, even when a bypass
-list is present; unauthenticated HTTP CONNECT proxies remain supported. Each
-private request permits at most 32 proxy connection attempts; exhaustion after
-dispatch has an uncertain outcome.
+list is present; unauthenticated HTTP CONNECT proxies remain supported. A
+private request does not reconnect to a proxy that drops its CONNECT socket; the
+request fails, and after dispatch its outcome is uncertain.
 The `env` argument is read when the transport is constructed. A proxy value that
 is not a valid HTTP(S) URL throws `HOBO_SETTING_INVALID` synchronously during
 construction. Proxy selection uses the first nonempty `HTTPS_PROXY`,

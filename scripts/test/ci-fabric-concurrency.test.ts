@@ -21,7 +21,7 @@ import {
 	verifyAssignments,
 	yieldsToMergeGroups,
 } from "../ci/validation-pool.mts";
-import { activeMergeGroups } from "../ci/workflow.mts";
+import { activeJobs, activeMergeGroups } from "../ci/workflow.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 import { withFields } from "./support/json-overlay.ts";
 
@@ -290,6 +290,17 @@ describe("Broad verification", () => {
 		assert.equal(yieldsToMergeGroups("pull_request", 0), false);
 		assert.equal(yieldsToMergeGroups("merge_group", 3), false);
 		assert.equal(yieldsToMergeGroups("merge_group", undefined), false);
+		for (const [groups, activeJobs, yields] of [
+			[1, 7, false],
+			[1, 8, true],
+			[1, undefined, true],
+			[undefined, 0, true],
+			[0, 20, false],
+		] as const)
+			assert.equal(
+				yieldsToMergeGroups("pull_request", groups, { activeJobs, groups: 8 }),
+				yields,
+			);
 		const source = readFileSync(
 			new URL("../ci/workflow.mts", import.meta.url),
 			"utf8",
@@ -340,6 +351,49 @@ describe("Broad verification", () => {
 			assert.equal(await activeMergeGroups(), undefined);
 			process.env.GITHUB_REPOSITORY = "";
 			assert.equal(await activeMergeGroups(), undefined);
+		} finally {
+			globalThis.fetch = realFetch;
+			process.env = saved;
+		}
+	});
+	it("counts unfinished jobs across active runs and reports a partial listing as unknown", async () => {
+		const saved = { ...process.env };
+		const realFetch = globalThis.fetch;
+		const answer = (total: number, ok = true) => {
+			globalThis.fetch = (async (input: string | URL) => {
+				const url = new URL(String(input));
+				const id = /runs\/(\d+)\/jobs$/u.exec(url.pathname)?.[1];
+				const statuses =
+					id === "1" ? ["completed", "in_progress"] : ["queued", "waiting"];
+				const ids = url.searchParams.get("status") === "queued" ? [2] : [1, 2];
+				return new Response(
+					JSON.stringify(
+						id
+							? {
+									total_count: statuses.length,
+									jobs: statuses.map((status) => ({ status })),
+								}
+							: {
+									total_count: Math.max(total, ids.length),
+									workflow_runs: ids.map((run) => ({ id: run })),
+								},
+					),
+					{ status: ok ? 200 : 403 },
+				);
+			}) as typeof fetch;
+		};
+		try {
+			Object.assign(process.env, {
+				GITHUB_TOKEN: "token",
+				GITHUB_API_URL: "https://api.example",
+				GITHUB_REPOSITORY: "owner/repo",
+			});
+			answer(0);
+			assert.equal(await activeJobs(), 3);
+			answer(41);
+			assert.equal(await activeJobs(), undefined);
+			answer(0, false);
+			assert.equal(await activeJobs(), undefined);
 		} finally {
 			globalThis.fetch = realFetch;
 			process.env = saved;

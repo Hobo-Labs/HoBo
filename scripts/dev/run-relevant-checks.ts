@@ -19,6 +19,7 @@ import {
 	parseChangedFileRecords,
 	stagedChangedFileRecords,
 } from "../lib/staged-merge-files.mts";
+import { runScheduled } from "./check-schedule.mts";
 import { type Check, selectRelevantChecks } from "./relevant-check-policy.ts";
 
 const args = new Set(process.argv.slice(2));
@@ -171,29 +172,6 @@ function assertNoImplicitBroadSweeps(checks: Check[]) {
 		"Use changed-scope, workspace-prefix, or root-only checks while iterating.",
 	);
 	process.exit(1);
-}
-
-async function runBounded(
-	checks: Check[],
-	concurrency: number,
-): Promise<number[]> {
-	const statuses = Array.from({ length: checks.length }, () => 1);
-	let nextIndex = 0;
-
-	async function worker() {
-		while (nextIndex < checks.length) {
-			const index = nextIndex;
-			nextIndex += 1;
-			const check = checks[index];
-			if (check === undefined)
-				throw new Error(`missing check at index ${index}`);
-			statuses[index] = await runAsync(check);
-		}
-	}
-
-	const workerCount = Math.min(concurrency, checks.length);
-	await Promise.all(Array.from({ length: workerCount }, worker));
-	return statuses;
 }
 
 function tryCapture(
@@ -363,7 +341,7 @@ if (parallelChecks.length > 0) {
 		`Running ${parallelChecks.length} parallel-capable check(s) with concurrency ${parallelLimit}.`,
 	);
 }
-const statuses = await runBounded(parallelChecks, parallelLimit);
+const statuses = await runScheduled(parallelChecks, parallelLimit, runAsync);
 const failed = statuses.find((status) => status !== 0);
 if (failed) process.exit(failed);
 

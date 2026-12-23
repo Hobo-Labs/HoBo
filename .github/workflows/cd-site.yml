@@ -50,7 +50,7 @@ jobs:
   relay-freshness:
     if: github.repository == 'Hobo-Labs/HoBo' && github.ref == 'refs/heads/main'
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
     with:
       os: linux
 
@@ -104,7 +104,7 @@ jobs:
     needs: freshness
     if: ${{ !cancelled() && needs.freshness.result == 'success' && needs.freshness.outputs.deploy == 'true' }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
     with:
       # GitHub-hosted: OIDC for build attestations.
       github: ubuntu-latest
@@ -183,7 +183,7 @@ jobs:
     needs: candidate
     if: ${{ !cancelled() && needs.candidate.result == 'success' }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
     with:
       # GitHub-hosted: OIDC for GitHub Pages deployment.
       github: ubuntu-latest
