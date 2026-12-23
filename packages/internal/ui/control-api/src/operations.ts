@@ -50,9 +50,7 @@ async function confirmReply(run: Handler, body: Argument) {
 		!isJsonString(body.revision)
 	)
 		return { code: 400, body: { status: "refused", reason: "invalid" } };
-	const { status } = await run({ intent: "audit" });
-	if (status === "unavailable") throw new Error("Owner check unavailable");
-	if (status !== "audited") return { code: 403, body: denied };
+	if (!(await ownsDeployment(run))) return { code: 403, body: denied };
 	const seen = observation(await run({ intent: "status" }));
 	return seen?.fact.revision === body.revision &&
 		(await application.confirm(body.revision))
@@ -84,6 +82,12 @@ export function observation(result: Awaited<ReturnType<Handler>>) {
 	)
 		return;
 	return { scope: result.scope, fact: result.fact };
+}
+
+export async function ownsDeployment(run: Handler) {
+	const { status } = await run({ intent: "audit" });
+	if (status === "unavailable") throw new Error("Access is unavailable");
+	return status === "audited";
 }
 
 async function overview(
@@ -185,6 +189,11 @@ export async function operationRoute(
 			const response = await stackOperation(req, mount, run, parsed.body);
 			return json(res, response.code, response.body);
 		}
+		if (req.url === "/v1/operations/report") {
+			const { reportOperation } = await import("./report.js");
+			const response = await reportOperation(req, mount, run, parsed.body);
+			return json(res, response.code, response.body);
+		}
 		const result = await run(parsed.body);
 		const status =
 			result.status === "denied"
@@ -224,6 +233,11 @@ export async function operationRoute(
 				});
 			if (project === 409)
 				return json(res, 409, { status: "refused", reason: "stale" });
+			if (
+				run.application?.support &&
+				(await ownsDeployment(run).catch(() => false))
+			)
+				res.setHeader("x-hobo-support-report", "available");
 			if (run.stack) res.setHeader("x-hobo-application-stack", "available");
 			res.writeHead(200, {
 				"content-type": "text/html; charset=utf-8",
