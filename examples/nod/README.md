@@ -211,7 +211,7 @@ away.
 | Small local model | HoBo has not tested whether Qwen3.5-2B saves and follows a schedule reliably. Open **Scheduled** in Nod to confirm the saved time and instruction. |
 
 Within those limits you can try reminders and work on local files. To stop
-one, use its switch in **Scheduled**, or select **Delete schedule** to remove it.
+a schedule, use its switch in **Scheduled**, or select **Delete schedule** to remove it.
 
 These limits come from this Bindle’s [services](local.compose.json) and from
 Nod’s [schedule guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/use/schedules.md#keep-nod-running),
