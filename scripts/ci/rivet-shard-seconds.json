@@ -1,6 +1,5 @@
 {
   "test/auth-onboarding-rivet-host.test.ts": 3.96,
-  "test/cd-release-rivet-host.test.ts": 10.36,
   "test/ci-fleet-rivet-host.test.ts": 3.79,
   "test/rivet-async-queue-live.test.ts": 6.33,
   "test/rivet-bindle-bucket-live.test.ts": 8.34,
