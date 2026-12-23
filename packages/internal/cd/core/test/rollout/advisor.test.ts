@@ -75,7 +75,7 @@ async function fixture(rate: number, traffic = 100) {
 		campId,
 		setId: current,
 		predecessorSetId: predecessor,
-		freightId: fresh,
+		buildId: fresh,
 		gateDecisionId: "g1",
 		resolvedSetDigest: fresh,
 	});
@@ -84,7 +84,7 @@ async function fixture(rate: number, traffic = 100) {
 		environment: "production",
 		campId,
 		setId: predecessor,
-		freightId: old,
+		buildId: old,
 		gateDecisionId: "g0",
 		resolvedSetDigest: old,
 	});

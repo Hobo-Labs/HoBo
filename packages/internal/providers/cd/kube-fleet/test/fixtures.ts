@@ -165,7 +165,7 @@ export function realizeInput(
 		tenant: "acme",
 		environment: "prod",
 		campId,
-		freightId: "sha256:freight",
+		buildId: "sha256:build",
 		planHash: resolved.planHash,
 		contentHash: resolved.contentHash,
 		resolvedSetDigest: resolved.contentHash,

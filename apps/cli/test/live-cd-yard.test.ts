@@ -3,15 +3,15 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { camp as defineCamp } from "@hobo/camps";
 import {
+	type BuildId,
 	type CampId,
 	CD_DEFAULTS,
-	type FreightId,
 	PromotionState,
 	ReconcileStatus,
 	type SetRecord,
 } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
-import { freightIdentity } from "@hobo/cd-core/freight";
+import { buildIdentity } from "@hobo/cd-core/builds";
 import { promotionIdFor, rollbackIdFor } from "@hobo/cd-core/promotion";
 import { machineRunner, whichOnPath } from "@hobo/ci";
 import { yardBindingRowKey } from "@hobo/manifest-bindings";
@@ -138,7 +138,7 @@ const trialSchema = z.discriminatedUnion("consent", [
 ]);
 type Trial = z.infer<typeof trialSchema>;
 
-function isFreight(value: string): value is FreightId {
+function isBuild(value: string): value is BuildId {
 	return !!parseDigest(value);
 }
 
@@ -183,14 +183,14 @@ async function record(runtime: CdRuntime, trial: Trial, index: 0 | 1) {
 	if ("reviewed" in trial) {
 		const { releaseId, memberKey } = trial.reviewed.inputs[index];
 		const staged = await stageReleaseApplication(runtime, releaseId, memberKey);
-		if (!staged.ok || !isFreight(staged.value.binding.freightId))
-			throw new Error("Missing retained Freight.");
+		if (!staged.ok || !isBuild(staged.value.binding.buildId))
+			throw new Error("Missing retained builds.");
 		const proof = await signed(
 			trial,
 			trial.releases[index],
 			staged.value.application,
 		);
-		return { ...proof, freight: staged.value.binding.freightId };
+		return { ...proof, build: staged.value.binding.buildId };
 	}
 	const files = trial.releases[index];
 	const { cd, ctx } = runtime;
@@ -204,9 +204,9 @@ async function record(runtime: CdRuntime, trial: Trial, index: 0 | 1) {
 	const proof = await signed(trial, files, app);
 	const result = await cd.ingest.manifest({ manifest }, ctx);
 	if (!result.ok) throw new Error("CD rejected the qualification package.");
-	const { freightId } = freightIdentity(manifest);
-	expect(result.value.freightId).toBe(freightId);
-	return { ...proof, freight: freightId };
+	const { buildId } = buildIdentity(manifest);
+	expect(result.value.buildId).toBe(buildId);
+	return { ...proof, build: buildId };
 }
 type Recorded = Awaited<ReturnType<typeof record>>;
 
@@ -246,7 +246,7 @@ async function verifyRefusals(
 		trial.grants,
 		trial.tenant,
 		camp,
-		release.freight,
+		release.build,
 	);
 	if (delivery.type !== "yard") throw new Error("A Yard grant is required.");
 	const resolve = (candidate: YardRoute, app = release.app) =>
@@ -255,7 +255,7 @@ async function verifyRefusals(
 			candidate,
 			trial.station,
 			app,
-			release.freight,
+			release.build,
 			trial.tenant,
 			camp,
 			Date.now(),
@@ -269,7 +269,7 @@ async function verifyRefusals(
 			route,
 			trial.station,
 			release.app,
-			release.freight,
+			release.build,
 			trial.tenant,
 			camp,
 			Date.now(),
@@ -322,7 +322,7 @@ async function verifyRefusals(
 				},
 				release.image,
 				approved.owner,
-				release.freight,
+				release.build,
 				false,
 			);
 		expect(project(["app"]).name).toBeTruthy();
@@ -386,10 +386,10 @@ function guardedConductor(
 						http: stop,
 						credentials: { resolve: stop },
 						id(value) {
-							if (value !== release.freight)
-								throw new Error("Unexpected Freight.");
+							if (value !== release.build)
+								throw new Error("Unexpected builds.");
 							checked = true;
-							return release.freight;
+							return release.build;
 						},
 					}),
 			},
@@ -609,7 +609,7 @@ it("runs a read-only mixed-Yard qualification preflight", async ({ skip }) => {
 }, 60_000);
 
 it.skipIf(operator === undefined)(
-	"promotes signed OCI Freight across isolated Kubernetes and bare-metal Yards and rolls back",
+	"promotes signed OCI builds across isolated Kubernetes and bare-metal Yards and rolls back",
 	redactedTrial(async (step) => {
 		const {
 			trial,
@@ -683,12 +683,12 @@ it.skipIf(operator === undefined)(
 		expect(a.artifactDigest).not.toBe(b.artifactDigest);
 		expect(a.markerDigest).not.toBe(b.markerDigest);
 		for (const target of [trial.kubernetes, trial.native])
-			for (const { freight } of [a, b]) {
+			for (const { build } of [a, b]) {
 				const grant = await applicationGrant(
 					trial.grants,
 					trial.tenant,
 					campIdOf(target.yard, target.environment),
-					freight,
+					build,
 				);
 				expect(grant.bindle).toBe(trial.bindle);
 				expect(grant.delivery).toMatchObject({
@@ -769,7 +769,7 @@ it.skipIf(operator === undefined)(
 						tenant: trial.tenant,
 						camp,
 						bindle: trial.bindle,
-						allowed: [current.freightId],
+						allowed: [current.buildId],
 						delivery: {
 							type: "yard",
 							station: trial.station,
@@ -809,7 +809,7 @@ it.skipIf(operator === undefined)(
 		};
 		const trailPin = async (set: SetRecord) => {
 			const target = set.campId === stage ? trial.kubernetes : trial.native;
-			const artifact = [a, b].find((entry) => entry.freight === set.freightId);
+			const artifact = [a, b].find((entry) => entry.build === set.buildId);
 			const { plan } = await runtime.cd.desired.resolved(set);
 			const [resource] = plan.resources;
 			const { configurationDigest } = z
@@ -827,7 +827,7 @@ it.skipIf(operator === undefined)(
 				productId: target.productId,
 				provider: target.provider,
 				configurationDigest,
-				freight: set.freightId,
+				build: set.buildId,
 				artifactDigest: artifact.artifactDigest,
 			};
 			return Object.fromEntries(
@@ -859,14 +859,14 @@ it.skipIf(operator === undefined)(
 				productId,
 				binding,
 				service: trial.bindle,
-				freight: expected.freight,
+				build: expected.build,
 				artifactDigest: expected.artifactDigest,
 			};
 			const review = await host?.review(
 				camp,
 				yard,
 				expected === a ? 0 : 1,
-				expected.freight,
+				expected.build,
 				expected.app.spec.version,
 				previous,
 				source,
@@ -881,7 +881,7 @@ it.skipIf(operator === undefined)(
 					to: restore.setId,
 				});
 			else
-				await command(runtime, ["promote", expected.freight], {
+				await command(runtime, ["promote", expected.build], {
 					camp,
 					pipeline,
 					node: kube ? "kubernetes" : "native",
@@ -903,7 +903,7 @@ it.skipIf(operator === undefined)(
 					}
 					const current = await runtime.cd.desired.current(camp);
 					if (!current || current.setId === previous?.setId) return false;
-					expect(current.freightId).toBe(expected.freight);
+					expect(current.buildId).toBe(expected.build);
 					const { plan } = await runtime.cd.desired.resolved(current);
 					expect(plan.resources).toMatchObject([
 						{
@@ -974,7 +974,7 @@ it.skipIf(operator === undefined)(
 							? PromotionState.ROLLED_BACK
 							: PromotionState.PROMOTED;
 						if (delivery?.state !== verified) return false;
-						expect(delivery.freightId).toBe(expected.freight);
+						expect(delivery.buildId).toBe(expected.build);
 						expect(delivery.gateDecisionId).toBe(current.gateDecisionId);
 						if (!(await review.ready())) return false;
 					} else {
@@ -1105,7 +1105,7 @@ it.skipIf(operator === undefined)(
 					...serving,
 					manifest: expected.artifactDigest,
 					config: expected.configDigest,
-					freight: expected.freight,
+					build: expected.build,
 				})}\n`,
 			);
 			return set;

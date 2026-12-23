@@ -1,6 +1,10 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- SAFETY: fixtures brand ids they mint. */
 import { create } from "@bufbuild/protobuf";
 import {
+	BuildAvailabilityRecordSchema,
+	BuildBypassedRecordSchema,
+	BuildQualifiedRecordSchema,
+	BuildRecordSchema,
 	CampConditionRecordSchema,
 	CampConditionType,
 	CampManagement,
@@ -12,10 +16,6 @@ import {
 	FailoverState,
 	FanoutState,
 	FanoutStatusRecordSchema,
-	FreightApprovedRecordSchema,
-	FreightAvailabilityRecordSchema,
-	FreightQualifiedRecordSchema,
-	FreightRecordSchema,
 	PipelineNodeRecordSchema,
 	PipelineRecordSchema,
 	PlacementDecisionRecordSchema,
@@ -33,7 +33,7 @@ import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import type { CampId, CampView } from "../../src/ports.js";
 import { emptyState, type FacadeState, type FakeStore } from "./fakes.js";
 
-export const FREIGHT_ID =
+export const BUILD_ID =
 	"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 export const RAIL_DIGEST =
 	"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -107,26 +107,26 @@ export function world(): FacadeState {
 		}),
 	);
 	s.available["shop/prod"] = [
-		create(FreightAvailabilityRecordSchema, {
+		create(BuildAvailabilityRecordSchema, {
 			pipeline: "shop",
 			node: "prod",
-			freightId: FREIGHT_ID,
+			buildId: BUILD_ID,
 			via: ["staging"],
 			availableAt: "2026-11-02T00:00:00.000Z",
 		}),
 	];
-	s.freight.push(
-		create(FreightRecordSchema, {
-			schemaVersion: "hobo.cd.freight/v1",
-			freightId: FREIGHT_ID,
+	s.build.push(
+		create(BuildRecordSchema, {
+			schemaVersion: "hobo.cd.build/v1",
+			buildId: BUILD_ID,
 			alias: "brave-otter",
 			recordedBy: "service:ci",
 			recordedAt: "2026-11-01T00:00:00.000Z",
 		}),
 	);
 	s.qualifications.push(
-		create(FreightQualifiedRecordSchema, {
-			freightId: FREIGHT_ID,
+		create(BuildQualifiedRecordSchema, {
+			buildId: BUILD_ID,
 			campId: "stg-1",
 			pipeline: "shop",
 			node: "staging",
@@ -135,8 +135,8 @@ export function world(): FacadeState {
 		}),
 	);
 	s.approvals.push(
-		create(FreightApprovedRecordSchema, {
-			freightId: FREIGHT_ID,
+		create(BuildBypassedRecordSchema, {
+			buildId: BUILD_ID,
 			campId: "eu-2",
 			approvedBy: "user:ops",
 			reason: "hotfix",
@@ -149,7 +149,7 @@ export function world(): FacadeState {
 		create(PromotionRecordSchema, {
 			schemaVersion: "hobo.cd.promotion/v1",
 			promotionId: "prm-1",
-			freightId: FREIGHT_ID,
+			buildId: BUILD_ID,
 			targetCampIds: ["stg-1"],
 			pipeline: "shop",
 			node: "staging",
@@ -161,7 +161,7 @@ export function world(): FacadeState {
 		create(PromotionRecordSchema, {
 			schemaVersion: "hobo.cd.promotion/v1",
 			promotionId: "prm-2",
-			freightId: FREIGHT_ID,
+			buildId: BUILD_ID,
 			targetCampIds: ["eu-1"],
 			pipeline: "shop",
 			node: "prod",
@@ -176,14 +176,14 @@ export function world(): FacadeState {
 		schemaVersion: "hobo.cd.set/v1",
 		setId: "set-1",
 		campId: "stg-1",
-		freightId: FREIGHT_ID,
+		buildId: BUILD_ID,
 		createdAt: "2026-11-01T01:30:00.000Z",
 	});
 	s.current["eu-1"] = create(SetRecordSchema, {
 		schemaVersion: "hobo.cd.set/v1",
 		setId: "set-2",
 		campId: "eu-1",
-		freightId: FREIGHT_ID,
+		buildId: BUILD_ID,
 		createdAt: "2026-11-01T04:30:00.000Z",
 	});
 	s.status["stg-1"] = create(ReconcileObservationRecordSchema, {
@@ -222,13 +222,13 @@ export function world(): FacadeState {
 			decidedAt: "2026-11-01T03:30:00.000Z",
 		}),
 	);
-	s.fanoutQualified["shop/prod"] = { campIds: ["eu-1"], freightId: FREIGHT_ID };
+	s.fanoutQualified["shop/prod"] = { campIds: ["eu-1"], buildId: BUILD_ID };
 	s.fanouts.push(
 		create(FanoutStatusRecordSchema, {
 			fanoutId: "fan-1",
 			pipeline: "shop",
 			node: "prod",
-			freightId: FREIGHT_ID,
+			buildId: BUILD_ID,
 			decisionId: "pd-1",
 			state: FanoutState.RUNNING,
 			inFlight: ["eu-1"],
@@ -243,7 +243,7 @@ export function world(): FacadeState {
 			node: "prod",
 			fromCampId: "eu-2",
 			state: FailoverState.PROPOSED,
-			freightId: FREIGHT_ID,
+			buildId: BUILD_ID,
 			updatedAt: "2026-11-01T05:00:00.000Z",
 		}),
 		create(FailoverRecordSchema, {
@@ -276,8 +276,8 @@ export function world(): FacadeState {
 }
 
 export function seedJournal(store: FakeStore): void {
-	store.push(CD_STREAMS.freight(FREIGHT_ID), CD_EVENTS.FreightRecorded, {
-		freightId: FREIGHT_ID,
+	store.push(CD_STREAMS.build(BUILD_ID), CD_EVENTS.BuildRecorded, {
+		buildId: BUILD_ID,
 	});
 	store.push(CD_STREAMS.campInventory("eu-2"), CD_EVENTS.CampTainted, {
 		campId: "eu-2",

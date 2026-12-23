@@ -112,10 +112,10 @@ export function recordingModule<T extends object>(
 }
 
 export const MODULE_OF: Readonly<Record<keyof CdFactories, string>> = {
-	createFreightLedger: "freight",
+	createBuildLedger: "build",
 	createTrustedPublisherVerifier: "publishers",
-	createFreightIngest: "ingest",
-	createFreightSources: "sources",
+	createBuildIngest: "ingest",
+	createBuildSources: "sources",
 	createSubscriptionDrivers: "drivers",
 	createArtifactStore: "artifacts",
 	createArtifactVerifier: "artifactVerifier",

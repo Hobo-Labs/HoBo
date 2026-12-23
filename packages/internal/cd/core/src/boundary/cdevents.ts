@@ -101,8 +101,8 @@ export function artifactPurl(input: {
 	return `pkg:generic/${name}@${version}`;
 }
 
-export function freightPurl(bindle: string, freightId: string): string {
-	return `pkg:generic/${encodeURIComponent(bindle || "freight")}@${encodeURIComponent(freightId)}`;
+export function buildPurl(bindle: string, buildId: string): string {
+	return `pkg:generic/${encodeURIComponent(bindle || "build")}@${encodeURIComponent(buildId)}`;
 }
 
 const CONTEXT_KEYS = new Set([

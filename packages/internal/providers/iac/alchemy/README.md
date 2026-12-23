@@ -1007,7 +1007,7 @@ properties against the emitted JavaScript.
   A unique run and job pair makes the duplicate delivery check apply to
   every updated entry. A routed machine must come from the eligible loop.
 - CD configuration starts unverified or preserves verification. Completion
-  checks the active run, emits its freight first and preserves that freight
+  checks the active run, emits its build first and preserves that build
   through hold updates and a pending promotion.
 - Fleet registration preserves occupancy or adds an empty pool. Reservations
   use successive sequence numbers from zero. Release events use the matched
@@ -1161,7 +1161,7 @@ events, rules, path count, bounds, replay counts and solver assumptions.
   Configuration checks one arbitrary slot against an optional prior status.
   The source check verifies the lookup and map applying that same function.
   Completion checks the decision through its first event. The remaining events
-  preserve the completed freight, verification flag and time. The trace suite
+  preserve the completed build, verification flag and time. The trace suite
   exercises a three-slot reconfiguration after supersession and completion.
 - **GhRelayRouter.** Check provider trials and recorded decisions separately.
   The machine case uses the privacy, access, availability and capacity guards
@@ -1182,7 +1182,7 @@ these conditional results when reporting coverage. Neither the additional
 proofs nor the trace fixtures establish unbounded whole-command verification.
 
 The CD release suite covers all 32 combinations of three ordered camp
-outcomes and failure budgets from zero through three. It uses valid freight
+outcomes and failure budgets from zero through three. It uses valid build
 digests because beta.88's explorer generates strings outside the digest schema.
 
 Run the warm prediction benchmarks from the repository root with one worker.

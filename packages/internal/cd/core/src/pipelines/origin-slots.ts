@@ -1,7 +1,7 @@
 import {
 	AutoPromotion,
-	type FreightOriginSlotRecord,
-	type FreightRecord,
+	type BuildOriginSlotRecord,
+	type BuildRecord,
 	type PipelineNodeRecord,
 } from "../_generated/cd_pb.js";
 import type { PromotionCandidate } from "./auto-promotion.js";
@@ -16,28 +16,28 @@ type ReasonFn = (
 	target: string,
 ) => void;
 
-export function freightMatchesOrigin(
-	freight: FreightRecord,
+export function buildMatchesOrigin(
+	build: BuildRecord,
 	origin: string,
 ): boolean {
 	const mapped = ORIGIN_SOURCES.get(origin);
 	return mapped === undefined
-		? freight.sourceName === origin
-		: freight.origin === mapped;
+		? build.sourceName === origin
+		: build.origin === mapped;
 }
 
 export function candidatesForSlot(
 	list: readonly PromotionCandidate[],
-	slot: FreightOriginSlotRecord,
+	slot: BuildOriginSlotRecord,
 ): PromotionCandidate[] {
-	return list.filter(({ freight }) =>
-		slot.fromSources.some((source) => freightMatchesOrigin(freight, source)),
+	return list.filter(({ build }) =>
+		slot.fromSources.some((source) => buildMatchesOrigin(build, source)),
 	);
 }
 
 export function effectiveSlotNode(
 	node: PipelineNodeRecord,
-	slot: FreightOriginSlotRecord,
+	slot: BuildOriginSlotRecord,
 ): PipelineNodeRecord {
 	if (slot.autoPromotion === AutoPromotion.UNSPECIFIED) return node;
 	return { ...node, autoPromotion: slot.autoPromotion };
@@ -78,15 +78,15 @@ export function validateOriginSlots(
 			add(
 				PIPELINE_REASON.noSource,
 				`origin slot "${slot.name}" has no sources`,
-				"List at least one Freight source or origin pseudo-source per slot.",
+				"List at least one build source or origin pseudo-source per slot.",
 				sat,
 			);
 		for (const source of slot.fromSources)
 			if (!sources.has(source) && !ORIGIN_SOURCES.has(source))
 				add(
 					PIPELINE_REASON.unknownSource,
-					`Freight source "${source}" is not defined`,
-					`Define the source first, or use origin pseudo-sources for pushed Freight.`,
+					`Build source "${source}" is not defined`,
+					`Define the source first, or use origin pseudo-sources for pushed builds.`,
 					`${sat}.fromSources`,
 				);
 	}

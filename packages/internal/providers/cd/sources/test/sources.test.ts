@@ -302,7 +302,7 @@ describe("HOBO_POSTURE source (D24)", () => {
 		await engine.start(
 			{
 				spec: informVerificationSpec({ railDigest: RAIL }),
-				freightId: fid("sha256:rail"),
+				buildId: fid("sha256:rail"),
 				campId: camp("camp-a"),
 				cohortAware: false,
 			},

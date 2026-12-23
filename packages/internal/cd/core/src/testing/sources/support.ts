@@ -20,28 +20,28 @@ import type {
 } from "@hobo/core";
 import { parseEventPosition } from "@hobo/core";
 import {
-	type FreightManifestRecord,
-	FreightManifestRecordSchema,
-	FreightOrigin,
-	type FreightRecord,
-	FreightRecordSchema,
-	type FreightSourceRecord,
-	type FreightSourceRecordSchema,
+	type BuildManifestRecord,
+	BuildManifestRecordSchema,
+	BuildOrigin,
+	type BuildRecord,
+	BuildRecordSchema,
+	type BuildSourceRecord,
+	type BuildSourceRecordSchema,
 	type ProvenanceRef,
 	ProvenanceRefSchema,
 	ReasonRecordSchema,
 	type SubscriptionRecord,
 	type SubscriptionRecordSchema,
 } from "../../_generated/cd_pb.js";
-import { FREIGHT_SCHEMA } from "../../events.js";
+import { BUILD_SCHEMA } from "../../events.js";
 import type {
+	BuildId,
+	BuildLedger,
 	CdAction,
 	CdAuthorizer,
 	CdContext,
 	CredentialResolver,
 	Digest,
-	FreightId,
-	FreightLedger,
 	OtelMetricPoint,
 	OtelSpan,
 	Outcome,
@@ -58,8 +58,8 @@ export type SubscriptionInit = Exclude<
 	SubscriptionRecord | undefined
 >;
 export type SourceInit = Exclude<
-	Parameters<typeof create<typeof FreightSourceRecordSchema>>[1],
-	FreightSourceRecord | undefined
+	Parameters<typeof create<typeof BuildSourceRecordSchema>>[1],
+	BuildSourceRecord | undefined
 >;
 export const T0 = Date.UTC(2026, 10, 12, 12, 0, 0);
 export const OPERATOR: PrincipalRef = { kind: "user", id: "ops@acme" };
@@ -318,26 +318,26 @@ export class RecordingTelemetry implements TelemetrySink {
 	}
 }
 
-export class FakeLedger implements Pick<FreightLedger, "record"> {
-	readonly recorded = new Map<string, FreightRecord>();
-	readonly calls: FreightManifestRecord[] = [];
-	refuseWhen?: (manifest: FreightManifestRecord) => boolean;
+export class FakeLedger implements Pick<BuildLedger, "record"> {
+	readonly recorded = new Map<string, BuildRecord>();
+	readonly calls: BuildManifestRecord[] = [];
+	refuseWhen?: (manifest: BuildManifestRecord) => boolean;
 
 	async record(
 		input: Readonly<{
-			manifest: FreightManifestRecord;
-			origin: FreightOrigin;
+			manifest: BuildManifestRecord;
+			origin: BuildOrigin;
 			sourceName?: string;
 		}>,
 		ctx: CdContext,
-	): Promise<Outcome<FreightRecord>> {
+	): Promise<Outcome<BuildRecord>> {
 		this.calls.push(input.manifest);
 		if (this.refuseWhen?.(input.manifest)) {
 			return {
 				ok: false,
 				reasons: [
 					create(ReasonRecordSchema, {
-						code: "freight-artifact-unverified",
+						code: "build-artifact-unverified",
 						message: "digest mismatch",
 						remediation: "republish",
 					}),
@@ -345,16 +345,16 @@ export class FakeLedger implements Pick<FreightLedger, "record"> {
 			};
 		}
 		const id = digestOf(
-			canonical(toJson(FreightManifestRecordSchema, input.manifest)),
+			canonical(toJson(BuildManifestRecordSchema, input.manifest)),
 		);
 		const existing = this.recorded.get(id);
 		if (existing) return { ok: true, value: existing };
-		const record = create(FreightRecordSchema, {
-			schemaVersion: FREIGHT_SCHEMA,
-			freightId: id,
+		const record = create(BuildRecordSchema, {
+			schemaVersion: BUILD_SCHEMA,
+			buildId: id,
 			alias: `alias-${this.recorded.size + 1}`,
 			manifest: input.manifest,
-			origin: input.origin ?? FreightOrigin.SOURCE_DISCOVERY,
+			origin: input.origin ?? BuildOrigin.SOURCE_DISCOVERY,
 			sourceName: input.sourceName ?? "",
 			recordedBy: ctx.principal.id,
 			recordedAt: new Date(ctx.now()).toISOString(),
@@ -364,32 +364,32 @@ export class FakeLedger implements Pick<FreightLedger, "record"> {
 	}
 }
 
-export function asLedger(fake: FakeLedger): FreightLedger {
+export function asLedger(fake: FakeLedger): BuildLedger {
 	const unused = async () => {
-		throw new Error("not used by FreightSources");
+		throw new Error("not used by BuildSources");
 	};
 	return {
 		record: (input, ctx) => fake.record(input, ctx),
 		yank: unused,
-		approve: unused,
+		bypass: unused,
 		qualify: unused,
 		get: unused,
 		getByAlias: unused,
 		isUsable: unused,
 		qualifications: unused,
-		approvals: unused,
+		bypasses: unused,
 		list: unused,
 		retire: unused,
 	};
 }
 
-function isFreightId(value: string): value is FreightId {
+function isBuildId(value: string): value is BuildId {
 	return value.length > 0;
 }
 
-export function freightId(record: FreightRecord): FreightId {
-	const id = record.freightId;
-	if (!isFreightId(id)) throw new Error("freight record has no id");
+export function buildId(record: BuildRecord): BuildId {
+	const id = record.buildId;
+	if (!isBuildId(id)) throw new Error("build record has no id");
 	return id;
 }
 

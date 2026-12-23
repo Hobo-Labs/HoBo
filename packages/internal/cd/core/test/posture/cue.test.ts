@@ -19,8 +19,8 @@ import {
 	digest,
 	observe,
 	promotion,
+	railBuild,
 	railDelivery,
-	railFreight,
 	resolvedSet,
 } from "./fakes.js";
 import { postureHarness } from "./harness.js";
@@ -99,7 +99,7 @@ describe.skipIf(cue === undefined)("posture.cue", () => {
 		await h.campPolicy.bind(
 			{
 				campId: prod,
-				freight: railFreight(digest("b")),
+				build: railBuild(digest("b")),
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p1"),
 			},

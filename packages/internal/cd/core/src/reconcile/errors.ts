@@ -21,7 +21,7 @@ export const RECONCILE_FAILURES = Object.freeze({
 	"resolved-set-missing":
 		"Restore the resolved-set blob into the artifact store (or re-apply the Set); the Camp stays blocked until the digest verifies.",
 	"resolved-set-mismatch":
-		"The resolved set does not match the Set's content hash; promotion never rebuilds (I1). Restore the original blob or re-promote the Freight.",
+		"The resolved set does not match the Set's content hash; promotion never rebuilds (I1). Restore the original blob or re-promote the build.",
 	"realize-failed":
 		"Check provider access, credentials, and the realizer configuration; the next pass retries by observation.",
 	"realize-outcome-unknown":
@@ -134,12 +134,12 @@ const SAFE_REALIZER_REMEDIATIONS: ReadonlyMap<string, string> = new Map([
 		"compose-realizer-missing",
 		"Bind the Camp to a supported catalog realizer.",
 	],
-	["catalog-freight-missing", "Record the Freight before promoting it."],
+	["catalog-build-missing", "Record the build before promoting it."],
 	[
-		"catalog-freight-empty",
-		"Record the artifacts this Camp publishes in the Freight.",
+		"catalog-build-empty",
+		"Record the artifacts this Camp publishes in the build.",
 	],
-	["catalog-binding-invalid", "Check the Camp binding and Freight artifacts."],
+	["catalog-binding-invalid", "Check the Camp binding and build artifacts."],
 ]);
 
 const GENERIC_REALIZER_CONDITION = "The realizer reported a condition.";

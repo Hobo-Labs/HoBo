@@ -38,7 +38,7 @@ import (
 	ref:   #Text
 }
 
-#FreightOriginSlotRecord: {
+#BuildOriginSlotRecord: {
 	name:           #Slug
 	fromSources:    [string & !="", ...string & !=""]
 	autoPromotion?: #AutoPromotion
@@ -83,7 +83,7 @@ import (
 	verification?:     {...}
 	windows?:          [...#Slug]
 	hooks?:            [...#HookRecord]
-	originSlots?:      [...#FreightOriginSlotRecord]
+	originSlots?:      [...#BuildOriginSlotRecord]
 	approvalRequired?: bool
 	stagePercents?:    #StagePercents
 	quorum?:           #QuorumRecord
@@ -125,11 +125,11 @@ import (
 
 #PipelineRecord: {
 	#PipelineBase...
-	subject: "FREIGHT_SUBJECT_BINDLE"
+	subject: "BUILD_SUBJECT_BINDLE"
 	nodes:   [#BindleNode, ...#BindleNode]
 } | {
 	#PipelineBase...
-	subject: "FREIGHT_SUBJECT_RAIL"
+	subject: "BUILD_SUBJECT_RAIL"
 	nodes:   [#RailNode, ...#RailNode]
 }
 
@@ -137,10 +137,10 @@ import (
 // so `subject` is always explicit in a `pipeline.Applied` body.
 #Pipeline: #PipelineRecord
 
-#FreightAvailabilityRecord: {
+#BuildAvailabilityRecord: {
 	pipeline:  #Slug
 	node:      #Slug
-	freightId: string & !=""
+	buildId: string & !=""
 	// Upstream node names, source names, or "approval".
 	via:         [string & !="", ...string & !=""]
 	availableAt: #Timestamp

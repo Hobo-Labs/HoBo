@@ -1,8 +1,3 @@
-// The toolset and platform matrices and the rows this kit owns:
-//   - "Same Freight via seven ingress paths" → same Freight id
-//   - "Air-gapped Yard, egress disabled" → promotes via local source and agent
-//   - "Journal replay of a full pipeline run" → identical state
-// All run offline: no network, no clock, no credentials.
 import {
 	CD_INGRESS_PATHS,
 	type CdConformanceReport,
@@ -27,18 +22,18 @@ import {
 import { failed, summary } from "./report.js";
 
 describe("toolset matrix", () => {
-	it("§10 WP20: the same Freight via seven ingress paths yields one Freight id", async () => {
+	it("§10 WP20: the same build via seven ingress paths yields one build id", async () => {
 		const report = await runToolsetMatrix(refToolsetHarness());
 		expect(summary(report)).toBe("");
-		expect(Object.keys(report.freightIds).sort()).toEqual(
+		expect(Object.keys(report.buildIds).sort()).toEqual(
 			[...CD_INGRESS_PATHS].sort(),
 		);
-		expect(new Set(Object.values(report.freightIds)).size).toBe(1);
+		expect(new Set(Object.values(report.buildIds)).size).toBe(1);
 	});
 	it.each<[ToolsetMutant, string]>([
-		["path-in-id", "sameFreightIdAcrossPaths"],
-		["unordered-artifacts", "sameFreightIdAcrossPaths"],
-		["trusts-payload", "payloadAloneCreatesNoFreight"],
+		["path-in-id", "sameBuildIdAcrossPaths"],
+		["unordered-artifacts", "sameBuildIdAcrossPaths"],
+		["trusts-payload", "payloadAloneCreatesNoBuild"],
 	])("catches an ingress that %s (%s)", async (mutant, assertion) => {
 		expect(failed(await runToolsetMatrix(refToolsetHarness(mutant)))).toContain(
 			assertion,
@@ -47,13 +42,13 @@ describe("toolset matrix", () => {
 	it("fails when the harness cannot show a bare CDEvent creating nothing", async () => {
 		const { nudgeWithoutEvidence: _omit, ...harness } = refToolsetHarness();
 		expect(failed(await runToolsetMatrix(harness))).toEqual([
-			"payloadAloneCreatesNoFreight",
+			"payloadAloneCreatesNoBuild",
 		]);
 	});
 });
 
 describe("platform matrix", () => {
-	it("delivers one Freight across every traffic rung and none, every artifact kind, built-in and WASM-component resolvers", async () => {
+	it("delivers one build across every traffic rung and none, every artifact kind, built-in and WASM-component resolvers", async () => {
 		const report: CdConformanceReport<string> = await runPlatformMatrix(
 			refPlatformHarness(),
 		);

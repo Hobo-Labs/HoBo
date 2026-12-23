@@ -87,9 +87,9 @@ it("revalidates an evicted file once and verifies its bytes before staging", asy
 			const retention = runtime.releaseRetention;
 			if (!retention) throw new Error("Retention unavailable.");
 			const view = await runtime.cd.releases.get(id, runtime.ctx);
-			const freight = view?.bindings[0]?.freightId;
-			if (!freight) throw new Error("Missing binding.");
-			const manifest = (await runtime.cd.freight.get(freight))?.manifest;
+			const build = view?.bindings[0]?.buildId;
+			if (!build) throw new Error("Missing binding.");
+			const manifest = (await runtime.cd.build.get(build))?.manifest;
 			const file = manifest?.artifacts.find((ref) =>
 				ref.name.startsWith("files/"),
 			);

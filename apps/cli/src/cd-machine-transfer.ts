@@ -167,7 +167,7 @@ export function machineTransfer(rows: readonly MachineRow[]) {
 		if (
 			!staged.ok ||
 			staged.value.retention.mode === "reference" ||
-			staged.value.binding.freightId !== scope.freightId
+			staged.value.binding.buildId !== scope.buildId
 		)
 			return;
 		const { application, retention } = staged.value;

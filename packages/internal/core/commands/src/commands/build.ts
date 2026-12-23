@@ -11,16 +11,16 @@ import type { CdContext } from "@hobo/cd-core";
 import {
 	ArtifactKind,
 	type ArtifactRef,
-	FREIGHT_MANIFEST_SCHEMA,
-	FreightManifestRecordSchema,
+	BUILD_MANIFEST_SCHEMA,
+	BuildManifestRecordSchema,
 } from "@hobo/cd-core";
 import type { CommandResult } from "@hobo/cli-shell";
 import type { JsonObject } from "@hobo/core";
 import {
+	BUILD_FILE,
 	createFixtureSession,
 	DECLARATION_ARTIFACT,
 	DECLARATION_MEDIA_TYPE,
-	FREIGHT_FILE,
 	loadSession,
 	type YardDelivery,
 	type YardSession,
@@ -42,7 +42,7 @@ export {
 export { BuildCliError, BuildError } from "../build/errors.js";
 export { parseBuildRequestFromInvocation };
 
-export const FREIGHT_ARTIFACT_KIND: Readonly<
+export const BUILD_ARTIFACT_KIND: Readonly<
 	Record<BuildArtifactKind, ArtifactKind>
 > = Object.freeze({
 	"wasm-component": ArtifactKind.WASM_COMPONENT,
@@ -50,11 +50,11 @@ export const FREIGHT_ARTIFACT_KIND: Readonly<
 	"node-app": ArtifactKind.FUNCTION_BUNDLE,
 });
 
-export const BUILD_FREIGHT_REFUSAL = Object.freeze({
-	digestMismatch: "HOBO_BUILD_FREIGHT_DIGEST_MISMATCH",
-	unreadable: "HOBO_BUILD_FREIGHT_ARTIFACT_UNREADABLE",
-	declarationMismatch: "HOBO_BUILD_FREIGHT_DECLARATION_MISMATCH",
-	manifestRefused: "HOBO_BUILD_FREIGHT_MANIFEST_REFUSED",
+export const BUILD_BUILD_REFUSAL = Object.freeze({
+	digestMismatch: "HOBO_BUILD_BUILD_DIGEST_MISMATCH",
+	unreadable: "HOBO_BUILD_BUILD_ARTIFACT_UNREADABLE",
+	declarationMismatch: "HOBO_BUILD_BUILD_DECLARATION_MISMATCH",
+	manifestRefused: "HOBO_BUILD_BUILD_MANIFEST_REFUSED",
 } as const);
 
 export interface BuildCommandOptions
@@ -69,7 +69,7 @@ export interface BuildCommandOptions
 	readonly session?: YardSession | undefined;
 }
 
-type FreightEmitted =
+type BuildEmitted =
 	| Readonly<{ ok: true; data: JsonObject }>
 	| Readonly<{
 			ok: false;
@@ -79,19 +79,19 @@ type FreightEmitted =
 			detail: JsonObject;
 	  }>;
 
-async function emitFreight(
+async function emitBuild(
 	projectRoot: string,
 	build: BuildResult,
 	delivery: YardDelivery,
 	session: YardSession,
-): Promise<FreightEmitted> {
+): Promise<BuildEmitted> {
 	const bindle = await loadProjectManifest(projectRoot);
 	if (!bindle)
 		return {
 			ok: true,
 			data: {
 				skipped:
-					"no hobo.manifest/v1 declaration in this project; `hobo up` records Freight from the declaration it deploys",
+					"no hobo.manifest/v1 declaration in this project; `hobo up` records builds from the declaration it deploys",
 			},
 		};
 	const { cd } = delivery;
@@ -108,7 +108,7 @@ async function emitFreight(
 		} catch (error) {
 			return {
 				ok: false,
-				code: BUILD_FREIGHT_REFUSAL.unreadable,
+				code: BUILD_BUILD_REFUSAL.unreadable,
 				message: `artifact ${artifact.service} at ${artifact.path} could not be read for the artifact store`,
 				remediation: [
 					"Run `hobo build` again; do not edit .hobo/build by hand.",
@@ -124,7 +124,7 @@ async function emitFreight(
 			bytes,
 			{
 				name: artifact.service,
-				kind: FREIGHT_ARTIFACT_KIND[artifact.kind],
+				kind: BUILD_ARTIFACT_KIND[artifact.kind],
 				mediaType: artifact.mediaType,
 			},
 			ctx,
@@ -132,11 +132,11 @@ async function emitFreight(
 		if (stored.digest !== artifact.digest)
 			return {
 				ok: false,
-				code: BUILD_FREIGHT_REFUSAL.digestMismatch,
+				code: BUILD_BUILD_REFUSAL.digestMismatch,
 				message: `the ${cd.artifacts.backend} artifact store addressed ${artifact.service} as ${stored.digest}; the build recorded ${artifact.digest}`,
 				remediation: [
 					"Configure an artifact store that addresses bytes by their sha256 digest.",
-					"Then run `hobo build` again; no Freight was written.",
+					"Then run `hobo build` again; no build was written.",
 				],
 				detail: {
 					service: artifact.service,
@@ -159,40 +159,40 @@ async function emitFreight(
 	if (declaration.digest !== declarationHash)
 		return {
 			ok: false,
-			code: BUILD_FREIGHT_REFUSAL.declarationMismatch,
+			code: BUILD_BUILD_REFUSAL.declarationMismatch,
 			message: `the artifact store addressed the declaration as ${declaration.digest}; expected ${declarationHash}`,
 			remediation: [
 				"Configure an artifact store that addresses bytes by their sha256 digest.",
 			],
 			detail: { stored: declaration.digest, expected: declarationHash },
 		};
-	const manifest = create(FreightManifestRecordSchema, {
-		schemaVersion: FREIGHT_MANIFEST_SCHEMA,
+	const manifest = create(BuildManifestRecordSchema, {
+		schemaVersion: BUILD_MANIFEST_SCHEMA,
 		bindle: deploymentIdFor(projectRoot),
 		declarationHash,
 		artifacts,
 	});
 	let document: Uint8Array;
 	try {
-		document = delivery.freightManifest.write(manifest);
+		document = delivery.buildManifest.write(manifest);
 	} catch (error) {
 		return {
 			ok: false,
-			code: BUILD_FREIGHT_REFUSAL.manifestRefused,
-			message: `the Freight manifest was refused: ${error instanceof Error ? error.message : String(error)}`,
+			code: BUILD_BUILD_REFUSAL.manifestRefused,
+			message: `the build manifest was refused: ${error instanceof Error ? error.message : String(error)}`,
 			remediation: [
 				"Fix the build inputs named in the message, then run `hobo build` again.",
 			],
 			detail: {},
 		};
 	}
-	const target = join(projectRoot, FREIGHT_FILE);
+	const target = join(projectRoot, BUILD_FILE);
 	await mkdir(dirname(target), { recursive: true });
 	await writeFile(target, document);
 	return {
 		ok: true,
 		data: {
-			path: FREIGHT_FILE,
+			path: BUILD_FILE,
 			bindle: manifest.bindle,
 			declarationHash,
 			artifacts: artifacts.map((item) => ({
@@ -219,13 +219,13 @@ export function createBuildCommand(
 					process.env,
 				);
 				const result = await runBuild({ ...request, ...buildOptions });
-				let freight: JsonObject | undefined;
+				let build: JsonObject | undefined;
 				if (delivery) {
 					const session =
 						fixedSession ??
 						(await loadSession(request.projectRoot)) ??
 						createFixtureSession();
-					const emitted = await emitFreight(
+					const emitted = await emitBuild(
 						request.projectRoot,
 						result,
 						delivery,
@@ -240,7 +240,7 @@ export function createBuildCommand(
 							remediation: emitted.remediation,
 							data: { command: "build", detail: emitted.detail },
 						};
-					freight = emitted.data;
+					build = emitted.data;
 				}
 				return {
 					ok: true,
@@ -253,7 +253,7 @@ export function createBuildCommand(
 						manifestDigest: result.manifestDigest,
 						runtimeTarget: request.targetRuntime,
 						artifacts: result.artifacts,
-						freight,
+						build,
 					},
 				};
 			} catch (error) {

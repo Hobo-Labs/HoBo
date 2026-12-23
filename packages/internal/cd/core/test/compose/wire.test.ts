@@ -174,7 +174,7 @@ describe("wireContinuousDelivery", () => {
 				}),
 				publishIfCurrent: async () => false,
 				bindSynthetic: async () => {
-					throw new Error("No built Freight");
+					throw new Error("No built build");
 				},
 				release: async () => "released",
 			},
@@ -187,15 +187,15 @@ describe("wireContinuousDelivery", () => {
 			staging: asCamp("stage"),
 			production: asCamp("prod"),
 			digest: digest("b"),
-			freightId: fid("f1"),
+			buildId: fid("f1"),
 			compatibility: "unchanged" as const,
 			waitMs: 5000,
 			minHealthy: 2,
 			maxAgeMs: 4000,
 			deadlineMs: h.clock.now() + HOUR,
 		};
-		h.freight.add("f0", { artifactDigest: digest("a") });
-		h.freight.add("f1", { artifactDigest: policy.digest });
+		h.build.add("f0", { artifactDigest: digest("a") });
+		h.build.add("f1", { artifactDigest: policy.digest });
 		h.desired.seed("preview", "f1", resolvedFor("preview", "alpha", "f1"));
 		h.desired.seed("stage", "f0", resolvedFor("stage", "alpha", "f0"));
 		const cd = wireContinuousDelivery({
@@ -204,7 +204,7 @@ describe("wireContinuousDelivery", () => {
 			factories: {
 				...initial.factories,
 				createCdAuthorizer: () => h.authorizer,
-				createFreightLedger: () => h.freight,
+				createBuildLedger: () => h.build,
 				createDesiredState: () => h.desired,
 				createRolloutOrchestrator: () => h.rollouts,
 				createPipelineController: () => h.pipelines,
@@ -231,7 +231,7 @@ describe("wireContinuousDelivery", () => {
 						if (!set) return;
 						return {
 							setId: set.setId,
-							digest: set.freightId === "f1" ? policy.digest : digest("a"),
+							digest: set.buildId === "f1" ? policy.digest : digest("a"),
 							observedAtMs: h.clock.now(),
 							healthy: true,
 							consecutive: 2,
@@ -291,7 +291,7 @@ describe("wireContinuousDelivery", () => {
 		expect(cd.reviewArtifactRelease).toBeUndefined();
 		expect(cd.deliverArtifactRelease).toBeUndefined();
 		for (const key of [
-			"freight",
+			"build",
 			"ingest",
 			"publishers",
 			"sources",
@@ -342,19 +342,19 @@ describe("wireContinuousDelivery", () => {
 	it("hands each factory the composed modules it depends on", () => {
 		const cd = wireContinuousDelivery(input(log, calls));
 		const promotion = argsOf(calls, "createPromotionService");
-		expect(promotion.freight).toBe(cd.freight);
+		expect(promotion.build).toBe(cd.build);
 		expect(promotion.desired).toBe(cd.desired);
 		expect(promotion.campPolicy).toBe(cd.campPolicy);
 		expect(promotion.authorizer).toBe(cd.authorizer);
-		expect(argsOf(calls, "createFreightIngest").sources).toBe(cd.sources);
-		expect(argsOf(calls, "createFreightSources").webhookSecrets).toBeDefined();
+		expect(argsOf(calls, "createBuildIngest").sources).toBe(cd.sources);
+		expect(argsOf(calls, "createBuildSources").webhookSecrets).toBeDefined();
 		expect(argsOf(calls, "createHealthSources").posture).toBe(cd.posture);
 		expect(argsOf(calls, "createDeliveryFeedHandler").enrollment).toBe(
 			cd.enrollment,
 		);
 		expect(argsOf(calls, "createFailoverController").fanout).toBe(cd.fanout);
 		expect(argsOf(calls, "createCampInventory").rails).toBe(cd.rails);
-		const verifier = argsOf(calls, "createFreightLedger").artifacts;
+		const verifier = argsOf(calls, "createBuildLedger").artifacts;
 		expect(verifier).not.toBe(cd.artifacts);
 	});
 

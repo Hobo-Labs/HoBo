@@ -17,8 +17,8 @@ import {
 } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { canonicalJson } from "@hobo/cd-core/boundary";
+import { parseRelease, releaseId } from "@hobo/cd-core/builds";
 import type { ApplicationDelivery } from "@hobo/cd-core/compose";
-import { parseRelease, releaseId } from "@hobo/cd-core/freight";
 import { APPLICATION_DECLARATION_HASH } from "@hobo/cd-core/ingest";
 import {
 	CI_RESULT_EVENT,

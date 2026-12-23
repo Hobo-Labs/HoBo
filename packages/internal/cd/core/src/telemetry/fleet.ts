@@ -73,7 +73,7 @@ export function fanoutCampsPoints(
 				[HOBO_ATTR.fanoutId]: s.fanoutId,
 				[CICD.pipelineName]: s.pipeline,
 				[HOBO_ATTR.pipelineNode]: s.node,
-				[HOBO_ATTR.freightId]: s.freightId,
+				[HOBO_ATTR.buildId]: s.buildId,
 			}),
 		);
 	});

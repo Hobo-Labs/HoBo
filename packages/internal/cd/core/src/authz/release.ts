@@ -256,7 +256,7 @@ export function createReleaseAuthority(d: ReleaseAuthorityDeps) {
 			governed[action],
 			{
 				promotionId: binding,
-				freightId: plan.releaseId,
+				buildId: plan.releaseId,
 				campId: step.target.campId,
 				releaseAction: action,
 				planDigest: plan.planDigest,

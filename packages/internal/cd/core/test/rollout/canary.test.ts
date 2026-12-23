@@ -18,12 +18,12 @@ async function fixture() {
 	const status = await r.desired.status(campId);
 	const prior = r.desired.sets.get(target?.predecessorSetId ?? "");
 	if (!target || !prior || !status) throw new Error("Missing staging Set");
-	prior.freightId = old;
+	prior.buildId = old;
 	for (const set of [prior, target]) {
 		set.tenant = TENANT;
 		set.environment = "staging";
 		set.gateDecisionId = "gate";
-		set.resolvedSetDigest = set.freightId;
+		set.resolvedSetDigest = set.buildId;
 	}
 	status.observedAt = new Date(r.time.now()).toISOString();
 	status.fenceToken = "1";
@@ -32,7 +32,7 @@ async function fixture() {
 		{
 			promotion: promotion({
 				targets: [campId],
-				freight: fresh,
+				build: fresh,
 				strategy: RolloutStrategy.CANARY,
 			}),
 			obligations: [],

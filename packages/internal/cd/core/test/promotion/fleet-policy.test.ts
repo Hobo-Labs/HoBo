@@ -1,8 +1,8 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it, vi } from "vitest";
 import {
+	BuildSubject,
 	FanoutStatusRecordSchema,
-	FreightSubject,
 	PlacementDecisionRecordSchema,
 	PolicyMode,
 	PromotionState,
@@ -57,18 +57,18 @@ function trailsDouble() {
 describe("rollback (D12, I7)", () => {
 	it("is a Delta to the predecessor Set through the same gate", async () => {
 		const h = harness();
-		h.freight.add("f0");
-		h.freight.add("f1");
+		h.build.add("f0");
+		h.build.add("f1");
 		const seed = h.desired.seed(
 			"dev-1",
 			"f0",
 			resolvedFor("dev-1", "alpha", "f0"),
 		);
 		await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "p" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "p" },
 			h.ctx(),
 		);
-		expect((await h.desired.current(camp("dev-1")))?.freightId).toBe("f1");
+		expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f1");
 		const rolled = await h.service.rollback(
 			{ campId: camp("dev-1"), reason: "error spike", idempotencyKey: "rb" },
 			h.ctx(),
@@ -76,7 +76,7 @@ describe("rollback (D12, I7)", () => {
 		expect(rolled.ok).toBe(true);
 		if (!rolled.ok) return;
 		expect(rolled.value.state).toBe(PromotionState.ROLLED_BACK);
-		expect(rolled.value.freightId).toBe("f0");
+		expect(rolled.value.buildId).toBe("f0");
 		const current = await h.desired.current(camp("dev-1"));
 		expect(current?.origin).toBe(SetOrigin.ROLLBACK);
 		expect(current?.planHash).toBe(seed.planHash);
@@ -93,11 +93,11 @@ describe("rollback (D12, I7)", () => {
 
 	it("is refused when the gate denies it, and for a proposal-only principal", async () => {
 		const h = harness();
-		h.freight.add("f0");
-		h.freight.add("f1");
+		h.build.add("f0");
+		h.build.add("f1");
 		h.desired.seed("dev-1", "f0", resolvedFor("dev-1", "alpha", "f0"));
 		await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "p" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "p" },
 			h.ctx(),
 		);
 		const agent = await h.service.rollback(
@@ -117,9 +117,9 @@ describe("rollback (D12, I7)", () => {
 
 	it("refuses without a predecessor, naming what to do", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "p" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "p" },
 			h.ctx(),
 		);
 		const result = await h.service.rollback(
@@ -141,11 +141,11 @@ describe("Trails sequencing (D11)", () => {
 		h.pipelines.define("shop", [
 			pipelineNode("dev", { campIds: ["dev-1"], requiredSoakMs: BigInt(HOUR) }),
 		]);
-		h.freight.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
+		h.build.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
 		h.pipelines.makeAvailable("shop", "dev", "f1");
 		const result = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "m",
 				pipeline: "shop",
@@ -166,11 +166,11 @@ describe("Trails sequencing (D11)", () => {
 	it("refuses rollback past a completed contract, naming the compensating expand (§10)", async () => {
 		const { trails } = trailsDouble();
 		const h = harness({ trails });
-		h.freight.add("f0");
-		h.freight.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
+		h.build.add("f0");
+		h.build.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
 		h.desired.seed("dev-1", "f0", resolvedFor("dev-1", "alpha", "f0"));
 		await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "m" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "m" },
 			h.ctx(),
 		);
 		await h.service.tick(h.ctx());
@@ -184,14 +184,14 @@ describe("Trails sequencing (D11)", () => {
 		expect(result.reasons[0]?.remediation).toMatch(
 			/compensating Trails expand for migration orders-v2/,
 		);
-		expect((await h.desired.current(camp("dev-1")))?.freightId).toBe("f1");
+		expect((await h.desired.current(camp("dev-1")))?.buildId).toBe("f1");
 	});
 
-	it("refuses migration Freight when no Trails sequencer is composed (fail closed)", async () => {
+	it("refuses migration builds when no Trails sequencer is composed (fail closed)", async () => {
 		const h = harness();
-		h.freight.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
+		h.build.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
 		const result = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "m" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "m" },
 			h.ctx(),
 		);
 		expect(result.ok).toBe(true);
@@ -207,11 +207,11 @@ describe("Trails sequencing (D11)", () => {
 describe("previews (env.Cloned / env.Expired)", () => {
 	it("a preview tears down at TTL", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.desired.seed("dev-1", "f1", resolvedFor("dev-1", "alpha", "f1"));
 		const created = await h.service.createPreview(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				sourceCampId: camp("dev-1"),
 				ttlMs: HOUR,
 				idempotencyKey: "pr-42",
@@ -242,10 +242,10 @@ describe("previews (env.Cloned / env.Expired)", () => {
 
 	it("refuses a non-positive TTL", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		const result = await h.service.createPreview(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				sourceCampId: camp("dev-1"),
 				ttlMs: 0,
 				idempotencyKey: "x",
@@ -265,12 +265,12 @@ describe("fleet and policy (D20–D25)", () => {
 		["config", SetOrigin.CONFIG],
 	])("intent %s applies a Set with origin %s", async (intent, origin) => {
 		const h = harness();
-		h.freight.add("f0");
-		h.freight.add("f1");
+		h.build.add("f0");
+		h.build.add("f1");
 		h.desired.seed("dev-1", "f0", resolvedFor("dev-1", "alpha", "f0"));
 		const result = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: intent,
 				intent,
@@ -298,13 +298,13 @@ describe("fleet and policy (D20–D25)", () => {
 					policyMode: PolicyMode.ENFORCE,
 				}),
 			],
-			FreightSubject.RAIL,
+			BuildSubject.RAIL,
 		);
-		h.freight.add("r1", { subject: FreightSubject.RAIL });
+		h.build.add("r1", { subject: BuildSubject.RAIL });
 		h.pipelines.makeAvailable("rail", "inform", "r1");
 		const inform = await h.service.promote(
 			{
-				freightId: fid("r1"),
+				buildId: fid("r1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "i",
 				pipeline: "rail",
@@ -315,14 +315,14 @@ describe("fleet and policy (D20–D25)", () => {
 		expect(inform.ok && inform.value.state).toBe(PromotionState.PROMOTED);
 		expect(h.desired.applied).toHaveLength(0);
 		expect(h.rollouts.plans).toHaveLength(0);
-		const digest = h.freight.records.get("r1")?.manifest?.declarationHash;
+		const digest = h.build.records.get("r1")?.manifest?.declarationHash;
 		expect(
 			(await h.campPolicy.binding(camp("dev-1")))?.candidateRailDigest,
 		).toBe(digest);
 		expect(h.authorizer.calls[0]?.action).toBe("rail.promote");
 		const early = await h.service.promote(
 			{
-				freightId: fid("r1"),
+				buildId: fid("r1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "e0",
 				pipeline: "rail",
@@ -335,7 +335,7 @@ describe("fleet and policy (D20–D25)", () => {
 		h.pipelines.makeAvailable("rail", "enforce", "r1");
 		const enforce = await h.service.promote(
 			{
-				freightId: fid("r1"),
+				buildId: fid("r1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "e",
 				pipeline: "rail",
@@ -367,13 +367,13 @@ describe("fleet and policy (D20–D25)", () => {
 					policyMode: PolicyMode.INFORM,
 				}),
 			],
-			FreightSubject.RAIL,
+			BuildSubject.RAIL,
 		);
-		h.freight.add("r1", { subject: FreightSubject.RAIL });
+		h.build.add("r1", { subject: BuildSubject.RAIL });
 		h.pipelines.makeAvailable("rail-race", "inform", "r1");
 		const promoted = await h.service.promote(
 			{
-				freightId: fid("r1"),
+				buildId: fid("r1"),
 				targets: [camp("dev-1")],
 				idempotencyKey: "rail-race-promotion",
 				pipeline: "rail-race",
@@ -478,10 +478,10 @@ describe("fleet and policy (D20–D25)", () => {
 			telemetry: new RecordingTelemetry(),
 		});
 		const h = harness({ aggregate });
-		h.freight.add("f1");
+		h.build.add("f1");
 		const result = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("c-1")],
 				idempotencyKey: "fo",
 				fanoutId: "fo-1" as FanoutId,
@@ -499,10 +499,10 @@ describe("fleet and policy (D20–D25)", () => {
 
 	it("a fan-out request without the aggregate gate composed is refused (fail closed)", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		const result = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("c-1")],
 				idempotencyKey: "fo",
 				fanoutId: "fo-1" as FanoutId,
@@ -521,11 +521,11 @@ describe("fleet and policy (D20–D25)", () => {
 		h.pipelines.define("shop", [
 			pipelineNode("prod", { campIds: ["prod-1"], fromNodes: ["staging"] }),
 		]);
-		h.freight.add("f1");
-		h.freight.approveFor("f1", "prod-1", h.clock.now() - DAY);
+		h.build.add("f1");
+		h.build.bypassFor("f1", "prod-1", h.clock.now() - DAY);
 		const result = await h.service.promote(
 			{
-				freightId: fid("f1"),
+				buildId: fid("f1"),
 				targets: [camp("prod-1")],
 				idempotencyKey: "k",
 				pipeline: "shop",

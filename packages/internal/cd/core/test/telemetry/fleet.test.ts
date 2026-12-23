@@ -61,7 +61,7 @@ describe("hobo.cd.fanout.camps{state}", () => {
 			fanoutId: "fo-1",
 			pipeline: "web",
 			node: "prod",
-			freightId: "sha256:f",
+			buildId: "sha256:f",
 			state: FanoutState.RUNNING,
 			pending: ["c4", "c5", "c6"],
 			inFlight: ["c3"],

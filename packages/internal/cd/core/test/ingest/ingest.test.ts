@@ -1,17 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { ArtifactKind, FreightOrigin } from "../../src/_generated/cd_pb.js";
+import { ArtifactKind, BuildOrigin } from "../../src/_generated/cd_pb.js";
+import { buildIdentity, parseBuildManifest } from "../../src/builds/index.js";
 import { UNVERIFIED_TRIGGER } from "../../src/events.js";
-import {
-	freightIdentity,
-	parseFreightManifest,
-} from "../../src/freight/index.js";
 import {
 	INGEST_METRIC,
 	INGEST_REASON,
 	parsePurl,
 } from "../../src/ingest/index.js";
-import { manifest } from "../freight/builders.js";
-import { AGENT, context, digestOf, fid, hex64 } from "../freight/fakes.js";
+import { manifest } from "../builds/builders.js";
+import { AGENT, context, digestOf, fid, hex64 } from "../builds/fakes.js";
 import { githubClaims, rsaKey, signJwt } from "./oidc.js";
 import {
 	API_PURL,
@@ -85,7 +82,7 @@ function code(outcome: {
 	return outcome.ok ? undefined : outcome.reasons?.[0]?.code;
 }
 
-describe("FreightIngest.poll", () => {
+describe("BuildIngest.poll", () => {
 	it("polls the source as the workload a trusted publisher token proves", async () => {
 		const h = await ingestHarness();
 		const outcome = await h.ingest.poll(
@@ -134,21 +131,21 @@ describe("FreightIngest.poll", () => {
 	});
 });
 
-describe("FreightIngest.manifest", () => {
-	it("records Freight for a HoBo principal through freight.record", async () => {
+describe("BuildIngest.manifest", () => {
+	it("records builds for a HoBo principal through build.record", async () => {
 		const h = await ingestHarness();
 		const outcome = await h.ingest.manifest({ manifest: manifest() }, h.ctx);
 		expect(outcome.ok).toBe(true);
 		if (!outcome.ok) return;
-		expect(outcome.value.origin).toBe(FreightOrigin.MANIFEST);
+		expect(outcome.value.origin).toBe(BuildOrigin.MANIFEST);
 		expect(outcome.value.recordedBy).toBe("user:ops@acme");
 		expect(h.authorizer.calls.map((call) => call.action)).toEqual([
-			"freight.record",
+			"build.record",
 		]);
 		expect(h.telemetry.count(INGEST_METRIC.accepted)).toBe(1);
 	});
 
-	it("records Freight for a trusted publisher token scoped to the Bindle", async () => {
+	it("records builds for a trusted publisher token scoped to the Bindle", async () => {
 		const h = await ingestHarness();
 		const token = signJwt(githubKey, githubClaims(h.ctx.now()));
 		const outcome = await h.ingest.manifest(
@@ -198,7 +195,7 @@ describe("FreightIngest.manifest", () => {
 		h.artifacts.register("store://api", digestOf("tampered"));
 		const outcome = await h.ingest.manifest({ manifest: manifest() }, h.ctx);
 		expect(!outcome.ok && outcome.reasons.map((reason) => reason.code)).toEqual(
-			["freight-artifacts-unverified", "artifact-digest-mismatch"],
+			["build-artifacts-unverified", "artifact-digest-mismatch"],
 		);
 	});
 
@@ -212,15 +209,15 @@ describe("FreightIngest.manifest", () => {
 				),
 			),
 		).toBe(INGEST_REASON.proposalOnly);
-		h.authorizer.denied.add("freight.record");
+		h.authorizer.denied.add("build.record");
 		expect(code(await h.ingest.manifest({ manifest: manifest() }, h.ctx))).toBe(
 			INGEST_REASON.unauthorized,
 		);
 	});
 });
 
-describe("FreightIngest.attestation (in-toto v1 + SLSA v1)", () => {
-	it("turns verified subjects into artifacts and records ATTESTATION Freight", async () => {
+describe("BuildIngest.attestation (in-toto v1 + SLSA v1)", () => {
+	it("turns verified subjects into artifacts and records ATTESTATION builds", async () => {
 		const h = await ingestHarness();
 		const bytes = statement(SUBJECTS);
 		const outcome = await h.ingest.attestation(
@@ -230,7 +227,7 @@ describe("FreightIngest.attestation (in-toto v1 + SLSA v1)", () => {
 		expect(outcome.ok).toBe(true);
 		if (!outcome.ok) return;
 		const recorded = outcome.value.manifest;
-		expect(outcome.value.origin).toBe(FreightOrigin.ATTESTATION);
+		expect(outcome.value.origin).toBe(BuildOrigin.ATTESTATION);
 		expect(recorded?.declarationHash).toBe(digestOf("shop-declaration-v1"));
 		expect(
 			recorded?.artifacts.map((item) => [
@@ -251,7 +248,7 @@ describe("FreightIngest.attestation (in-toto v1 + SLSA v1)", () => {
 		expect(h.provenance.calls[0]?.trustedBuilderIds).toEqual([BUILDER]);
 	});
 
-	it("the same attestation gives the same Freight id as the equivalent manifest", async () => {
+	it("the same attestation gives the same build id as the equivalent manifest", async () => {
 		const h = await ingestHarness();
 		const bytes = statement(SUBJECTS);
 		const viaAttestation = await h.ingest.attestation(
@@ -260,17 +257,15 @@ describe("FreightIngest.attestation (in-toto v1 + SLSA v1)", () => {
 		);
 		if (!viaAttestation.ok || !viaAttestation.value.manifest)
 			throw new Error("attestation refused");
-		const reparsed = parseFreightManifest(viaAttestation.value.manifest);
-		expect(reparsed.ok && freightIdentity(reparsed.value).freightId).toBe(
-			viaAttestation.value.freightId,
+		const reparsed = parseBuildManifest(viaAttestation.value.manifest);
+		expect(reparsed.ok && buildIdentity(reparsed.value).buildId).toBe(
+			viaAttestation.value.buildId,
 		);
 		const again = await h.ingest.manifest(
 			{ manifest: viaAttestation.value.manifest },
 			h.ctx,
 		);
-		expect(again.ok && again.value.freightId).toBe(
-			viaAttestation.value.freightId,
-		);
+		expect(again.ok && again.value.buildId).toBe(viaAttestation.value.buildId);
 	});
 
 	it("a tampered subject digest is refused (slsa-provenance-certification)", async () => {
@@ -370,8 +365,8 @@ describe("FreightIngest.attestation (in-toto v1 + SLSA v1)", () => {
 	});
 });
 
-describe("FreightIngest.cdevent (webhooks only nudge, I15)", () => {
-	it("CDEvent artifact.published without attestation schedules polls and creates no Freight (§10)", async () => {
+describe("BuildIngest.cdevent (webhooks only nudge, I15)", () => {
+	it("CDEvent artifact.published without attestation schedules polls and creates no build (§10)", async () => {
 		const h = await ingestHarness();
 		const outcome = await h.ingest.cdevent(
 			{ body: cdevent("dev.cdevents.artifact.published.0.2.0", API_PURL) },
@@ -437,7 +432,7 @@ describe("FreightIngest.cdevent (webhooks only nudge, I15)", () => {
 		expect(outcome.ok && outcome.value.scheduledPolls).toEqual(["shop-images"]);
 	});
 
-	it("creates Freight only from a verifiable attestation carried in customData", async () => {
+	it("creates builds only from a verifiable attestation carried in customData", async () => {
 		const h = await ingestHarness();
 		const bytes = statement(SUBJECTS);
 		const outcome = await h.ingest.cdevent(
@@ -453,9 +448,9 @@ describe("FreightIngest.cdevent (webhooks only nudge, I15)", () => {
 		expect(outcome.ok).toBe(true);
 		if (!outcome.ok) return;
 		expect(outcome.value.scheduledPolls).toEqual(["shop-images"]);
-		expect(outcome.value.freight?.origin).toBe(FreightOrigin.CDEVENT);
+		expect(outcome.value.build?.origin).toBe(BuildOrigin.CDEVENT);
 		expect(
-			await h.ledger.isUsable(fid(outcome.value.freight?.freightId ?? "")),
+			await h.ledger.isUsable(fid(outcome.value.build?.buildId ?? "")),
 		).toBe(true);
 	});
 

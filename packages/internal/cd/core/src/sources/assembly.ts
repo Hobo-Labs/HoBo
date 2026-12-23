@@ -3,28 +3,28 @@ import {
 	ArtifactKind,
 	type ArtifactRef,
 	AssemblyRule,
+	type BuildManifestRecord,
+	BuildManifestRecordSchema,
+	type BuildSourceRecord,
+	BuildSubject,
 	type DiscoveredArtifactRecord,
-	type FreightManifestRecord,
-	FreightManifestRecordSchema,
-	type FreightSourceRecord,
-	FreightSubject,
 	type ProvenanceRef,
 	SourceRefSchema,
 	SubscriptionKind,
 	SubscriptionRecordSchema,
 } from "../_generated/cd_pb.js";
-import { FREIGHT_MANIFEST_SCHEMA } from "../events.js";
+import { BUILD_MANIFEST_SCHEMA } from "../events.js";
 import { canonical, sha256Digest } from "./json.js";
 
 export const SOURCE_LABEL = "hobo.cd/source" as const;
 
 export type Assembled = Readonly<{
-	manifest: FreightManifestRecord;
+	manifest: BuildManifestRecord;
 	members: readonly DiscoveredArtifactRecord[];
 }>;
 
 export type AssemblyInput = Readonly<{
-	source: FreightSourceRecord;
+	source: BuildSourceRecord;
 	history: readonly DiscoveredArtifactRecord[];
 	fresh: readonly DiscoveredArtifactRecord[];
 }>;
@@ -34,7 +34,7 @@ export type Deferred = Readonly<{
 	waitingFor: readonly string[];
 }>;
 
-export function definitionDigest(source: FreightSourceRecord): string {
+export function definitionDigest(source: BuildSourceRecord): string {
 	return sha256Digest(
 		canonical({
 			bindle: source.bindle,
@@ -59,21 +59,21 @@ function latestPerSubscription(
 }
 
 function manifestFor(
-	source: FreightSourceRecord,
+	source: BuildSourceRecord,
 	members: readonly DiscoveredArtifactRecord[],
-): FreightManifestRecord {
+): BuildManifestRecord {
 	const rail = source.subscriptions.some(
 		(item) => item.kind === SubscriptionKind.HOBO_RAIL,
 	);
 	const labels = { [SOURCE_LABEL]: source.name };
 	if (rail) {
 		const member = members[0];
-		return create(FreightManifestRecordSchema, {
-			schemaVersion: FREIGHT_MANIFEST_SCHEMA,
+		return create(BuildManifestRecordSchema, {
+			schemaVersion: BUILD_MANIFEST_SCHEMA,
 			bindle: source.bindle,
 			declarationHash: member?.artifact?.digest ?? "",
 			artifacts: [],
-			subject: FreightSubject.RAIL,
+			subject: BuildSubject.RAIL,
 			labels,
 		});
 	}
@@ -105,8 +105,8 @@ function manifestFor(
 		ciRunId: ciMember?.version ?? "",
 		ciSystem: ciMember ? "hobo-ci" : "",
 	});
-	return create(FreightManifestRecordSchema, {
-		schemaVersion: FREIGHT_MANIFEST_SCHEMA,
+	return create(BuildManifestRecordSchema, {
+		schemaVersion: BUILD_MANIFEST_SCHEMA,
 		bindle: source.bindle,
 		declarationHash: declaration?.artifact?.digest ?? definitionDigest(source),
 		artifacts: ordered.flatMap((item) =>
@@ -115,7 +115,7 @@ function manifestFor(
 		source: sourceRef,
 		provenance,
 		labels,
-		subject: FreightSubject.BINDLE,
+		subject: BuildSubject.BINDLE,
 	});
 }
 
@@ -130,21 +130,21 @@ function comboKey(members: readonly DiscoveredArtifactRecord[]): string {
 }
 
 export type AssemblyResult = Readonly<{
-	freight: readonly Assembled[];
+	build: readonly Assembled[];
 	deferred: readonly Deferred[];
 }>;
 
 export function assemble(input: AssemblyInput): AssemblyResult {
 	const { source } = input;
 	const subscriptions = source.subscriptions.map((item) => item.name);
-	const freight: Assembled[] = [];
+	const build: Assembled[] = [];
 	const deferred: Deferred[] = [];
 	const emitted = new Set<string>();
 	const push = (members: readonly DiscoveredArtifactRecord[]) => {
 		const key = comboKey(members);
 		if (emitted.has(key)) return;
 		emitted.add(key);
-		freight.push({ manifest: manifestFor(source, members), members });
+		build.push({ manifest: manifestFor(source, members), members });
 	};
 	if (
 		source.assembly === AssemblyRule.SAME_VERSION ||
@@ -171,7 +171,7 @@ export function assemble(input: AssemblyInput): AssemblyResult {
 			}
 			push(subscriptions.flatMap((name) => matching.get(name) ?? []));
 		}
-		return { freight, deferred };
+		return { build, deferred };
 	}
 	const latest = latestPerSubscription(input.history);
 	for (const item of input.fresh) {
@@ -187,5 +187,5 @@ export function assemble(input: AssemblyInput): AssemblyResult {
 			),
 		);
 	}
-	return { freight, deferred };
+	return { build, deferred };
 }

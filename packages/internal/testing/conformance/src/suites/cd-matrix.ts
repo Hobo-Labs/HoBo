@@ -1,14 +1,3 @@
-// The CD toolset and platform matrices.
-//
-// - Toolset: one build reaches CD through seven ingress paths and must yield
-//   one Freight id (D2, D3, I15).
-// - Platform: one Freight across every traffic rung and none, every artifact
-//   kind, a built-in and a WASM-component resolver (D6, D7, I1, I6, I14).
-// - Air gap: a Yard with egress disabled promotes via a local source and an
-//   agent (D5, I3).
-// - Journal replay: rebuilding from the journal equals the live state (I8).
-//
-// The harness binds each cell to a real composition; the suite only decides.
 import type {
 	HttpTransport,
 	TransportRequest,
@@ -48,19 +37,16 @@ export type CdIngressPath = (typeof CD_INGRESS_PATHS)[number];
 
 export type ToolsetMatrixAssertion =
 	| `ingress:${CdIngressPath}`
-	| "sameFreightIdAcrossPaths"
-	| "payloadAloneCreatesNoFreight";
+	| "sameBuildIdAcrossPaths"
+	| "payloadAloneCreatesNoBuild";
 
 export interface ToolsetMatrixHarness {
 	readonly subject: string;
-	/** Bring the reference build into a fresh CD through `path`; return the Freight recorded. */
-	ingest(
-		path: CdIngressPath,
-	): Promise<Outcome<Readonly<{ freightId: string }>>>;
+	ingest(path: CdIngressPath): Promise<Outcome<Readonly<{ buildId: string }>>>;
 	/** Post an unattested CDEvent `artifact.published` for a build the sources do not serve. */
 	nudgeWithoutEvidence?(): Promise<
 		Readonly<{
-			freightIds: readonly string[];
+			buildIds: readonly string[];
 			scheduledPolls: readonly string[];
 		}>
 	>;
@@ -71,7 +57,7 @@ export async function runToolsetMatrix(
 	options?: CdSuiteOptions,
 ): Promise<
 	CdConformanceReport<ToolsetMatrixAssertion> &
-		Readonly<{ freightIds: Readonly<Partial<Record<CdIngressPath, string>>> }>
+		Readonly<{ buildIds: Readonly<Partial<Record<CdIngressPath, string>>> }>
 > {
 	const ids: Partial<Record<CdIngressPath, string>> = {};
 	const checks: Partial<Record<ToolsetMatrixAssertion, () => Promise<void>>> =
@@ -86,35 +72,35 @@ export async function runToolsetMatrix(
 			);
 			if (!outcome.ok) return;
 			check(
-				SHA256_DIGEST.test(outcome.value.freightId),
-				`Freight id ${outcome.value.freightId} is not sha256:<hex>`,
-				"the Freight id is sha256 over the canonical manifest (D2)",
+				SHA256_DIGEST.test(outcome.value.buildId),
+				`Build id ${outcome.value.buildId} is not sha256:<hex>`,
+				"the build id is sha256 over the canonical manifest (D2)",
 			);
-			ids[path] = outcome.value.freightId;
+			ids[path] = outcome.value.buildId;
 		};
 	}
-	checks.sameFreightIdAcrossPaths = async () => {
+	checks.sameBuildIdAcrossPaths = async () => {
 		const distinct = new Set(Object.values(ids));
 		check(
 			Object.keys(ids).length === CD_INGRESS_PATHS.length,
-			`only ${Object.keys(ids).length} of ${CD_INGRESS_PATHS.length} paths produced Freight`,
-			"every ingress path must produce Freight",
+			`only ${Object.keys(ids).length} of ${CD_INGRESS_PATHS.length} paths produced builds`,
+			"every ingress path must produce builds",
 		);
 		check(
 			distinct.size === 1,
-			`seven paths produced ${distinct.size} Freight ids`,
-			"the same build is the same Freight whichever way it arrives (§10 WP20)",
+			`seven paths produced ${distinct.size} build ids`,
+			"the same build is the same build whichever way it arrives (§10 WP20)",
 		);
 	};
-	checks.payloadAloneCreatesNoFreight = async () => {
+	checks.payloadAloneCreatesNoBuild = async () => {
 		const nudge = requireCapability(
 			harness.nudgeWithoutEvidence,
 			"nudgeWithoutEvidence",
 		);
 		const result = await nudge();
 		check(
-			result.freightIds.length === 0,
-			"an unattested CDEvent created Freight",
+			result.buildIds.length === 0,
+			"an unattested CDEvent created builds",
 			"trigger, don't trust: payloads schedule polls only (I15)",
 		);
 		check(
@@ -130,7 +116,7 @@ export async function runToolsetMatrix(
 		checks as Record<ToolsetMatrixAssertion, () => Promise<void>>,
 		options,
 	);
-	return Object.freeze({ ...report, freightIds: Object.freeze({ ...ids }) });
+	return Object.freeze({ ...report, buildIds: Object.freeze({ ...ids }) });
 }
 
 // ── Platform matrix ──────────────────────────────────────────────────────────
@@ -174,7 +160,7 @@ export type PlatformCell = Readonly<{
 export type PlatformDelivery = Readonly<{
 	/** Final reconcile status of the target Camp. */
 	status: number;
-	freightDigests: readonly string[];
+	buildDigests: readonly string[];
 	/** Artifact digests of the Set the Camp converged to. */
 	setDigests: readonly string[];
 	/** Rung recorded by rollout.Lowered; "none" for a rolling delivery without traffic. */
@@ -233,8 +219,8 @@ export async function runPlatformMatrix(
 			);
 			check(
 				[...d.setDigests].sort().join(",") ===
-					[...d.freightDigests].sort().join(","),
-				"the converged Set's digests differ from the Freight's",
+					[...d.buildDigests].sort().join(","),
+				"the converged Set's digests differ from the build's",
 				"promote, never rebuild (I1)",
 			);
 			check(
@@ -412,7 +398,7 @@ export async function runJournalReplayConformance<TJournal, TState>(
 				check(
 					canonicalText(state) !== "{}" && state !== undefined,
 					"the live run produced empty state",
-					"a full pipeline run records Freight, promotions and Sets",
+					"a full pipeline run records builds, promotions and Sets",
 				);
 			},
 			replayEqualsLive: async () => {

@@ -733,7 +733,7 @@ hobo ci deploy --cwd apps/relay --ref main --sha <commit> \
 | `--set NAME=value` | A non-secret setting the Bindle's `config()` declares, or an input a chosen binding asks for. Never a setting the Yard already sets, never a secret, and never a storage integration's variable (`DATABASE_*`, `REDIS_*`, `KV_*`, `UPSTASH_*`, `TURSO_*`, `LIBSQL_*`, `BLOB_*`, `VALKEY_*`) or a store coordinate (any `INFISICAL_*` name, `*_PROJECT_ID`, `*_TEAM_ID`, `*_ORG_ID`, `*_IDENTITY_ID`, OIDC, subject or binding name) |
 | `--provision` | Before deploying, attach the Marketplace bindings the Camp chooses (the Upstash cache), idempotently. Uses `HOBO_VERCEL_CLI`, the pinned workspace Vercel CLI, or `vercel` on `PATH`. A failed attachment is reported in `provisioned` and the deploy goes ahead |
 | `--wait` | Drive the deployment to READY and verification with a 20-minute budget checked between passes; ERROR or CANCELED is `HOBO_CI_DEPLOY_NOT_READY` |
-| `--sha` | Required. The commit the Freight pins and the build is made from; the checkout must be at it (`HOBO_CI_DEPLOY_CHECKOUT_MISMATCH`) |
+| `--sha` | Required. The commit the build pins and the build is made from; the checkout must be at it (`HOBO_CI_DEPLOY_CHECKOUT_MISMATCH`) |
 
 `--target preview` builds once (`vercel pull`, `vercel build --prod`,
 `vercel deploy --prebuilt --prod --skip-domain`, with production's settings set
@@ -743,7 +743,7 @@ verification fails, HoBo rolls production back to the deployment it served
 before (`HOBO_CI_DEPLOY_ROLLED_BACK`). The Vercel project must already exist.
 
 Preview `--wait` verifies the staged build by its Vercel deployment record:
-READY, this project, target production, the Freight's commit. With
+READY, this project, target production, the build's commit. With
 `HOBO_CI_RELAY_PREVIEW_URL` set and protected probing enabled, it instead
 probes `/healthz` on the deployment just created, with a GitHub OIDC token
 scoped to that deployment's origin. The deployment URL must normalize to an

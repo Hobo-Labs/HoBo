@@ -45,7 +45,7 @@ import "strings"
 	campId:               #Id
 	enforcedRailDigest?:  #Digest
 	candidateRailDigest?: #Digest
-	freightId?:           #Id
+	buildId?:           #Id
 	promotionId:          #Id
 	boundAt:              #Timestamp
 	// A candidate never equals the enforced Rail.
@@ -108,7 +108,7 @@ import "strings"
 }
 
 #PolicyMode:     "POLICY_MODE_INFORM" | "POLICY_MODE_ENFORCE"
-#FreightSubject: "FREIGHT_SUBJECT_BINDLE" | "FREIGHT_SUBJECT_RAIL"
+#BuildSubject: "BUILD_SUBJECT_BINDLE" | "BUILD_SUBJECT_RAIL"
 
 #RailFailoverRecord: {
 	automatic?:           bool

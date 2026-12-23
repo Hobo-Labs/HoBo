@@ -54,7 +54,7 @@ export type GitopsPullFlowRenderContext = Readonly<{
 	deliveryRunId: string;
 	stageId: string;
 	campId: string;
-	freightDigest: string;
+	buildDigest: string;
 	previousRevision: string | null;
 }>;
 
@@ -139,20 +139,20 @@ function defaultFilesForContext(
 	const set = create(SetRecordSchema, {
 		setId: ctx.deliveryRunId,
 		campId: ctx.campId,
-		freightId: ctx.freightDigest,
-		contentHash: ctx.freightDigest,
+		buildId: ctx.buildDigest,
+		contentHash: ctx.buildDigest,
 	});
 	return renderPublication(config, set, null).files;
 }
 
 function defaultCommitMessage(ctx: GitopsPullFlowRenderContext): string {
 	return [
-		`hobo: promote ${ctx.freightDigest} to stage ${ctx.stageId} (${ctx.campId})`,
+		`hobo: promote ${ctx.buildDigest} to stage ${ctx.stageId} (${ctx.campId})`,
 		"",
 		`hobo-delivery-run: ${ctx.deliveryRunId}`,
 		`hobo-stage: ${ctx.stageId}`,
 		`hobo-camp: ${ctx.campId}`,
-		`hobo-freight: ${ctx.freightDigest}`,
+		`hobo-build: ${ctx.buildDigest}`,
 		"",
 	].join("\n");
 }
@@ -334,14 +334,14 @@ export function createGitopsPullFlowAdapter(
 		const commitMessage = custom?.commitMessage ?? defaultCommitMessage(ctx);
 		const pullRequestTitle =
 			custom?.pullRequestTitle ??
-			`Promote ${ctx.freightDigest} to ${ctx.stageId}`;
+			`Promote ${ctx.buildDigest} to ${ctx.stageId}`;
 		const pullRequestBody =
 			custom?.pullRequestBody ??
 			[
 				`HoBo CD promotion for stage \`${ctx.stageId}\` (camp \`${ctx.campId}\`).`,
 				"",
 				`- Delivery run: \`${ctx.deliveryRunId}\``,
-				`- Freight digest: \`${ctx.freightDigest}\``,
+				`- Build digest: \`${ctx.buildDigest}\``,
 				...(ctx.previousRevision !== null
 					? [`- Previous revision: \`${ctx.previousRevision}\``]
 					: []),
@@ -375,7 +375,7 @@ export function createGitopsPullFlowAdapter(
 						deliveryRunId: input.deliveryRunId,
 						stageId: input.stageId,
 						campId: input.campId,
-						freightDigest: input.freightDigest,
+						buildDigest: input.buildDigest,
 						previousRevision: input.previousRevision,
 					};
 					const plan = await resolvePlanFor(ctx);
@@ -654,7 +654,7 @@ export function createGitopsPullFlowAdapter(
 						deliveryRunId: input.deliveryRunId,
 						stageId: input.stageId,
 						campId: input.campId,
-						freightDigest: "rollback",
+						buildDigest: "rollback",
 						previousRevision,
 					};
 					const plan = await resolvePlanFor(ctx);

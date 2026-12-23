@@ -135,7 +135,7 @@ async function getJson(
 			reason: reason(
 				ARTIFACT_REASON.registryNotFound,
 				notFound,
-				"Check the coordinate's name and pinned version; a version that was never published (or was removed) cannot back Freight.",
+				"Check the coordinate's name and pinned version; a version that was never published (or was removed) cannot back builds.",
 				subject,
 			),
 		};
@@ -548,7 +548,7 @@ async function oci(
 		return fail(
 			ARTIFACT_REASON.coordinateMutable,
 			"OCI coordinate is a tag without a digest, which can move",
-			"Pin the manifest digest in the coordinate (…@sha256:<hex>); tags alone never back Freight.",
+			"Pin the manifest digest in the coordinate (…@sha256:<hex>); tags alone never back builds.",
 			artifact.name,
 		);
 	const host = registryHost(reference);

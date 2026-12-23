@@ -209,7 +209,7 @@ async function channel(
 		...scope,
 		version: spec.version,
 		sequence: target.sequence,
-		freight: input.freight,
+		build: input.build,
 		digest,
 		size: entry.length,
 		file: `${digest.slice(7)}.${suffix}`,

@@ -70,13 +70,13 @@ value?: (number | "NaN" | "Infinity" | "-Infinity")
  * verification.Started body: identity, start instant and the spec as parsed.
  */
 export interface VerificationStarted {
+buildId: string
 campId: string
 cohortAware: boolean
 deployment?: {
 rolloutId: string
 setId: string
 }
-freightId: string
 spec?: {
 [k: string]: unknown | undefined
 }

@@ -2,7 +2,7 @@ import { create, fromJson } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
 	ArtifactRefSchema,
-	FreightManifestRecordSchema,
+	BuildManifestRecordSchema,
 } from "@hobo/cd-core";
 import {
 	ARTIFACT_REASON,
@@ -52,7 +52,7 @@ async function verifyOne(
 ) {
 	const h = setup();
 	const outcome = await h.verifier.verify(
-		create(FreightManifestRecordSchema, {
+		create(BuildManifestRecordSchema, {
 			artifacts: [
 				create(ArtifactRefSchema, {
 					name: "x",

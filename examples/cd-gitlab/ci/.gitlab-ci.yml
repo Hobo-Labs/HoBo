@@ -1,9 +1,3 @@
-# Copy into the Bindle's repository as .gitlab-ci.yml.
-# GitLab issues an OIDC id_token for the `hobo.cd` audience. HoBo.CD trusts it
-# only when project_path, ref, ref_protected and ref_type exactly match the
-# TrustedPublisherRecord in src/hobo.delivery.ts. No HoBo secret is stored in
-# CI variables. The push is a nudge: CD polls the Git repository and the
-# registry itself, and the verified read becomes Freight.
 stages: [build, publish]
 
 build-api:
@@ -17,7 +11,7 @@ build-api:
     - docker build -t "$CI_REGISTRY_IMAGE/api:main-${CI_COMMIT_SHA:0:12}" .
     - docker push "$CI_REGISTRY_IMAGE/api:main-${CI_COMMIT_SHA:0:12}"
 
-publish-freight:
+publish-build:
   stage: publish
   image: node:22
   rules:
@@ -27,5 +21,4 @@ publish-freight:
       aud: hobo.cd
   script:
     - npm install --global @hobo/commands
-    # Nudge: schedules a poll of the `billing` source; never creates Freight from this payload.
     - hobo cd source poll billing --publisher-token-file - <<<"$HOBO_ID_TOKEN"

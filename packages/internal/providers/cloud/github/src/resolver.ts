@@ -1,50 +1,3 @@
-/**
- * GitHub Pages site realizer (HoBo.CD; ADR-0182 D6).
- *
- * The resource is the Pages site of one repository; its desired content is a
- * static-site tree Freight (a tree index plus one blob per file in the
- * artifact store, see `site-tree.ts`). It is realized through the existing
- * `ResourceResolver` port and talks HTTP only through the host's
- * `HttpTransport`, wrapped in `guardTransport` pinned to the bound GitHub API.
- * There is no git binary and no SDK: every git object is created through the
- * Git Data API, and the desired tree id is computed locally before anything
- * is uploaded.
- *
- * Two declared publish modes (`desired.publishMode`):
- *
- * - **`branch`** — the site builds from a branch (Pages `build_type` legacy).
- *   Observe `GET /pages`, the branch head (`git/ref` → `git/commits`, and the
- *   `docs` subtree when the site publishes from `/docs`) and the latest Pages
- *   build. If the published tree id differs from the Freight's, upload the
- *   missing blobs, create the tree (its id must equal the locally computed
- *   one), create a commit whose parent is the observed head, and move the ref
- *   with `force: false` — a compare-and-swap on the observed head, because the
- *   only fast-forward from that parent is the head not having moved. Then
- *   observe again.
- * - **`pages-deployment`** — the site builds from Actions (`build_type`
- *   workflow). The REST API has no artifact upload (that is the Actions
- *   runtime service, reachable only inside a workflow run), so the CI uploads
- *   the Pages artifact and the Freight's tree index binds its digest; the
- *   realizer verifies the artifact against that digest, finds the deployment
- *   of the locally computed tree id on GitHub by build version
- *   (`GET /pages/deployments/{tree}`), and only when there is none (or it
- *   failed, or another deployment has since gone live) creates
- *   `POST /pages/deployments` with the tree id as `pages_build_version`.
- *
- * Convergence is reported only from observation of GitHub (I5), never from a
- * caller's recorded outputs: `ready` is true only when the published tree id
- * equals the Freight's and the Pages build for that head commit is `built`
- * (branch mode), or the live `github-pages` environment deployment — the
- * newest whose latest status is `success` — carries the Freight's tree id as
- * its build version and its Pages deployment is `succeed` (deployment mode).
- * A lost reply, a timeout or a 5xx is ambiguous and is resolved by observing
- * again.
- *
- * Credentials: `credentialRef` resolves through the host to a token with
- * `contents: write` and `pages: write`; deployment mode also asks the host for
- * the workflow's OIDC token. Neither ever reaches an outcome, an error or a
- * record (I9).
- */
 import {
 	createResolverRegistry,
 	guardTransport,
@@ -166,7 +119,6 @@ const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/u;
 const DEPLOYMENT_ID = /^[A-Za-z0-9_-]{1,128}$/u;
 /** Environment deployments listed per observation; the live one is the newest `success`. */
 const ENVIRONMENT_PAGE = 30;
-/** Freight digests whose computed content a resolver keeps (no file bytes). */
 const CONTENT_CACHE_ENTRIES = 32;
 
 interface BranchTarget {
@@ -350,7 +302,7 @@ export function createGithubPagesResolvers(
 				refuse(
 					"github-pages-artifact-unavailable",
 					"pages-deployment mode needs a Pages artifact uploaded by the workflow run; the GitHub REST API has no artifact upload",
-					"upload the site with actions/upload-pages-artifact in the build workflow and record its artifact id and digest on the Freight, or use publishMode branch",
+					"upload the site with actions/upload-pages-artifact in the build workflow and record its artifact id and digest on the build, or use publishMode branch",
 				);
 			if (!isJsonNumber(id) || !Number.isSafeInteger(id) || id <= 0)
 				reject(
@@ -373,9 +325,6 @@ export function createGithubPagesResolvers(
 		);
 	}
 
-	// The Freight is content-addressed and checked on load, so its computed
-	// git ids are a pure function of its digest: cache them (no file bytes),
-	// and observation passes read nothing from the artifact store.
 	const contentCache = new Map<string, SiteContent>();
 
 	async function content(t: Target): Promise<SiteContent> {
@@ -385,7 +334,7 @@ export function createGithubPagesResolvers(
 		if (index === undefined)
 			reject(
 				`static-site tree index ${t.artifactDigest} is not in the artifact store`,
-				"re-put the build output into the artifact store and re-record the Freight",
+				"re-put the build output into the artifact store and re-record the build",
 			);
 		const site = await loadSiteContent(
 			parseStaticSiteTree(index, t.artifactDigest),
@@ -742,7 +691,7 @@ export function createGithubPagesResolvers(
 				refuse(
 					"github-file-too-large",
 					`${JSON.stringify(blob.path)} is ${blob.size} bytes and GitHub accepts at most ${GITHUB_BLOB_UPLOAD_MAX_BYTES} in one blob upload`,
-					"split the file or serve it from elsewhere, then record new Freight",
+					"split the file or serve it from elsewhere, then record a new build",
 				);
 		for (const blob of pending.values()) {
 			const bytes = await readSiteBlob(blob, read);
@@ -784,7 +733,7 @@ export function createGithubPagesResolvers(
 			);
 		if (expected !== undefined && sha !== expected)
 			unparseable(
-				`GitHub built tree ${sha}, not the locally computed Freight tree ${expected}`,
+				`GitHub built tree ${sha}, not the locally computed build tree ${expected}`,
 			);
 		return sha;
 	}
@@ -925,16 +874,11 @@ export function createGithubPagesResolvers(
 			refuse(
 				"github-pages-build-errored",
 				`the Pages build of ${t.physicalId} at ${branch.headSha ?? "?"} errored`,
-				"read the build error under the repository's Pages settings or Actions tab, fix the site and record new Freight",
+				"read the build error under the repository's Pages settings or Actions tab, fix the site and record a new build",
 			);
 		return outcome(action ?? steady(t), t, judged);
 	}
 
-	/**
-	 * The Actions artifact must exist, be unexpired, carry the declared digest,
-	 * and be the one the Freight's tree index binds — otherwise nothing ties
-	 * what GitHub would serve to the tree the Freight records.
-	 */
 	async function observeActionsArtifact(
 		s: Session,
 		t: Target & DeploymentTarget,
@@ -943,8 +887,8 @@ export function createGithubPagesResolvers(
 		if (site.tree.pagesArtifactDigest !== t.actionsArtifactDigest)
 			refuse(
 				"github-pages-artifact-unavailable",
-				`the Freight tree index ${t.artifactDigest} does not bind Actions artifact digest ${t.actionsArtifactDigest}`,
-				"record pagesArtifactDigest (the digest actions/upload-pages-artifact reported) in the tree index the build workflow writes, and re-record the Freight",
+				`the build tree index ${t.artifactDigest} does not bind Actions artifact digest ${t.actionsArtifactDigest}`,
+				"record pagesArtifactDigest (the digest actions/upload-pages-artifact reported) in the tree index the build workflow writes, and re-record the build",
 			);
 		const read = await s.get(`/actions/artifacts/${t.actionsArtifactId}`);
 		const body = read.body;
@@ -952,7 +896,7 @@ export function createGithubPagesResolvers(
 			refuse(
 				"github-pages-artifact-unavailable",
 				`Actions artifact ${t.actionsArtifactId} of ${t.physicalId} is ${body === undefined ? "absent" : "expired"}`,
-				"re-run the build workflow to upload the Pages artifact again and record the new artifact id on the Freight",
+				"re-run the build workflow to upload the Pages artifact again and record the new artifact id on the build",
 			);
 		if (body.digest !== t.actionsArtifactDigest)
 			refuse(
@@ -1032,7 +976,6 @@ export function createGithubPagesResolvers(
 		};
 	}
 
-	/** Observe the deployment of this Freight and what is live, from GitHub only. */
 	async function observeDeployment(
 		s: Session,
 		t: Target & DeploymentTarget,
@@ -1065,7 +1008,7 @@ export function createGithubPagesResolvers(
 			refuse(
 				"github-pages-deployment-failed",
 				`Pages deployment ${site.treeSha} of ${t.physicalId} failed on its content (${prior})`,
-				"fix the site content and record new Freight",
+				"fix the site content and record a new build",
 			);
 		// Deploy when GitHub shows no deployment of this tree, it failed
 		// retryably, or it succeeded but another deployment has since gone live.
@@ -1111,7 +1054,7 @@ export function createGithubPagesResolvers(
 			refuse(
 				"github-pages-deployment-failed",
 				`Pages deployment ${site.treeSha} of ${t.physicalId} failed on its content (${status ?? "?"})`,
-				"fix the site content and record new Freight",
+				"fix the site content and record a new build",
 			);
 		return outcome(action, t, judged);
 	}

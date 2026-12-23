@@ -68,7 +68,7 @@ async function verify(
 	const id = await engine.start(
 		{
 			spec,
-			freightId: fid("sha256:f1"),
+			buildId: fid("sha256:f1"),
 			campId: camp("camp-a"),
 			cohortAware: false,
 		},

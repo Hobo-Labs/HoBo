@@ -1,11 +1,11 @@
 export type {
 	AvailabilityInput,
-	FreightFacts,
+	BuildFacts,
 	NodeAvailability,
 	PlacedView,
 } from "./availability.js";
 export {
-	freightAvailability,
+	buildAvailability,
 	quorumThreshold,
 	VIA_APPROVAL,
 } from "./availability.js";

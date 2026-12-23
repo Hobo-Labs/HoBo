@@ -14,7 +14,7 @@ import {
 	sha256Digest,
 } from "../../src/artifacts/index.js";
 
-import { parseRelease } from "../../src/freight/release.js";
+import { parseRelease } from "../../src/builds/release.js";
 import { normalizeApplicationRelease } from "../../src/ingest/release-normalization.js";
 import {
 	context,

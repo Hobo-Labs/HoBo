@@ -47,11 +47,11 @@ function json<T>(value: T): JsonValue {
 
 async function journal() {
 	const h = harness();
-	h.freight.add("f1");
+	h.build.add("f1");
 	h.desired.seed("dev-1", "f1", resolvedFor("dev-1", "alpha", "f1"));
 	await h.service.promote(
 		{
-			freightId: fid("f1"),
+			buildId: fid("f1"),
 			targets: [camp("dev-1"), camp("dev-2")],
 			idempotencyKey: "cue",
 		},
@@ -59,7 +59,7 @@ async function journal() {
 	);
 	await h.service.promote(
 		{
-			freightId: fid("f1"),
+			buildId: fid("f1"),
 			targets: [camp("dev-3")],
 			idempotencyKey: "cue-up",
 			intent: "up",
@@ -69,7 +69,7 @@ async function journal() {
 	);
 	await h.service.createPreview(
 		{
-			freightId: fid("f1"),
+			buildId: fid("f1"),
 			sourceCampId: camp("dev-1"),
 			ttlMs: HOUR,
 			idempotencyKey: "pr",
@@ -115,13 +115,13 @@ describe.skipIf(!cue)("promotion.cue", () => {
 		const good = {
 			schemaVersion: "hobo.cd.promotion/v1",
 			promotionId: "promo_0123456789abcdef01234567",
-			freightId: "f1",
+			buildId: "f1",
 			targetCampIds: ["dev-1"],
 			state: "PROMOTION_STATE_QUEUED",
 			requestedBy: "user:ops@acme",
 			requestedAt: "2026-11-12T12:00:00.000Z",
 			idempotencyKey: "k",
-			subject: "FREIGHT_SUBJECT_BINDLE",
+			subject: "BUILD_SUBJECT_BINDLE",
 		};
 		expect(vets("#PromotionRecord", good)).toBe(true);
 		expect(
@@ -174,7 +174,7 @@ describe.skipIf(!cue)("promotion.cue", () => {
 			vets("#PreviewEnvironmentRecord", {
 				campId: "dev-1",
 				sourceCampId: "dev-1",
-				freightId: "f1",
+				buildId: "f1",
 				ttlMs: "0",
 				expiresAt: "2026-11-12T12:00:00Z",
 				createdBy: "user:x",

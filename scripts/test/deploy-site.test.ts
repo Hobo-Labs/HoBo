@@ -12,7 +12,7 @@ function site(): string {
 	return dir;
 }
 
-describe("deploy-site release Freight", () => {
+describe("deploy-site release builds", () => {
 	it("indexes the published tree without the staging clone's .git", () => {
 		const dir = site();
 		const before = siteTree(dir).digest;
@@ -35,21 +35,19 @@ describe("deploy-site release Freight", () => {
 
 	it("parses candidate-only and stable-only without dropping the both-promotions default", () => {
 		expect(parseDeploySiteArgs([])).toEqual({ mode: "build" });
-		expect(
-			parseDeploySiteArgs(["--release-freight", "apps/site/dist"]),
-		).toEqual({
-			mode: "freight",
+		expect(parseDeploySiteArgs(["--release-build", "apps/site/dist"])).toEqual({
+			mode: "release",
 			dist: "apps/site/dist",
 			candidateOnly: false,
 		});
 		expect(
 			parseDeploySiteArgs([
 				"--candidate-only",
-				"--release-freight",
+				"--release-build",
 				"apps/site/dist",
 			]),
 		).toEqual({
-			mode: "freight",
+			mode: "release",
 			dist: "apps/site/dist",
 			candidateOnly: true,
 		});
@@ -61,20 +59,20 @@ describe("deploy-site release Freight", () => {
 			parseDeploySiteArgs(["--candidate-only", "--stable-only"]),
 		).toThrow(/cannot be combined/u);
 		expect(() => parseDeploySiteArgs(["--candidate-only"])).toThrow(
-			/requires --release-freight/u,
+			/requires --release-build/u,
 		);
 		expect(() =>
 			parseDeploySiteArgs([
 				"--stable-only",
-				"--release-freight",
+				"--release-build",
 				"apps/site/dist",
 			]),
-		).toThrow(/does not take --release-freight/u);
-		expect(() => parseDeploySiteArgs(["--release-freight"])).toThrow(
+		).toThrow(/does not take --release-build/u);
+		expect(() => parseDeploySiteArgs(["--release-build"])).toThrow(
 			/needs the built site directory/u,
 		);
 		expect(() =>
-			parseDeploySiteArgs(["--release-freight", "--candidate-only"]),
+			parseDeploySiteArgs(["--release-build", "--candidate-only"]),
 		).toThrow(/needs the built site directory/u);
 	});
 });

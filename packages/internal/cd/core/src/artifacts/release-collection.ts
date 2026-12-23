@@ -1,5 +1,5 @@
-import { refuse } from "../freight/reasons.js";
-import { planRetention, type RetentionInput } from "../freight/retention.js";
+import { refuse } from "../builds/reasons.js";
+import { planRetention, type RetentionInput } from "../builds/retention.js";
 import type { ArtifactStore, CdContext, Digest, Outcome } from "../ports.js";
 import { parseDigest, sha256Digest } from "./digest.js";
 
@@ -33,13 +33,13 @@ function collectible(snapshot: ReleaseInventory, ctx: CdContext) {
 	const live = new Set([
 		...activeSets.flat(),
 		...rollbackHolds,
-		...retention.pinned.map((pin) => pin.freightId),
-		...retention.deployments.flatMap((camp) => camp.freightIds.slice(-1)),
+		...retention.pinned.map((pin) => pin.buildId),
+		...retention.deployments.flatMap((camp) => camp.buildIds.slice(-1)),
 	]);
 	for (const id of live)
 		if (!closures.get(id)?.length) throw new Error("missing active closure");
 	for (const candidate of retention.candidates)
-		if (!closures.get(candidate.freightId)?.length)
+		if (!closures.get(candidate.buildId)?.length)
 			throw new Error("missing retention candidate");
 	const retire = new Set(
 		planRetention({ ...retention, nowMs: ctx.now() }).retire,

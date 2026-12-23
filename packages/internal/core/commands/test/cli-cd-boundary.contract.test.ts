@@ -17,7 +17,7 @@ import { createYardClient, type YardClient } from "@hobo/deployment-client";
 import {
 	createFakeDelivery,
 	type FakeDelivery,
-	fakeFreightManifestCodec,
+	fakeBuildManifestCodec,
 } from "@hobo/deployment-client/testing/cd-delivery-fakes";
 import {
 	createManualClock,
@@ -121,7 +121,7 @@ function seam(): Seam {
 			deployment: {
 				kind: "cd",
 				cd: fake.cd,
-				freightManifest: fakeFreightManifestCodec,
+				buildManifest: fakeBuildManifestCodec,
 				now: () => 1_700_000_000_000,
 			},
 		}),
@@ -189,17 +189,17 @@ describe("CLI <-> CD boundary pact", () => {
 		expectRequest(put, putCall?.input);
 
 		const record = interaction(
-			"hobo up records LOCAL_BUILD Freight for the project's declaration",
+			"hobo up records LOCAL_BUILD builds for the project's declaration",
 		);
-		const recordCall = fake.calls.find((c) => c.port === "freight.record");
+		const recordCall = fake.calls.find((c) => c.port === "build.record");
 		expectRequest(record, recordCall?.input);
 		expectResponse(record, {
-			freightId: receipt?.freightId ?? null,
+			buildId: receipt?.buildId ?? null,
 			alias: receipt?.alias ?? null,
 		});
 
 		const promote = interaction(
-			"hobo up promotes the Freight into the deployment Camp with intent up",
+			"hobo up promotes the build into the deployment Camp with intent up",
 		);
 		const promoteCall = fake.calls.find((c) => c.port === "promotions.promote");
 		expectRequest(promote, promoteCall?.input);

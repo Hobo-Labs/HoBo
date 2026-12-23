@@ -13,7 +13,7 @@ without ever hitting every store at once (ADR-0182: D20, D21, D23).
   group starts. More than 5 % failures halts the fan-out and rolls back the
   failed stores. An unreachable store is *deferred*, never failed, and
   catches up through `AUTO_PROMOTION_MATCH_NODE` when it returns.
-- **Quorum.** Anything downstream of `stores` sees the Freight as available
+- **Quorum.** Anything downstream of `stores` sees the build as available
   once 95 % of the decision qualifies.
 - **Failover.** The Rail opts in, one failover at a time. A failover needs two
   independent signals, one of them Station-observed. It runs as a GRACEFUL

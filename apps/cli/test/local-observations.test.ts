@@ -60,7 +60,7 @@ function hostDeps(overrides: Sources = {}): LocalObservationHost {
 							state,
 							requestedAt,
 							promotionId,
-							freightId: `f-${promotionId}`,
+							buildId: `f-${promotionId}`,
 						}),
 					)),
 		}),

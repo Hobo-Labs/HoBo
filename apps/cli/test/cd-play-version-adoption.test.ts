@@ -52,7 +52,7 @@ const target: PlayVersionTarget = {
 const release: MachineRelease = {
 	write: true,
 	owner: "north",
-	freight: digest,
+	build: digest,
 	fence: 1n,
 	signal: new AbortController().signal,
 	app: {

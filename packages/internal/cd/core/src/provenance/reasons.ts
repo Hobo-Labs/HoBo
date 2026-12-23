@@ -41,7 +41,7 @@ const REMEDIATION = {
 	"provenance-builder-untrusted":
 		"Pin the builder id that produced this artifact in the subscription or trust policy, or rebuild on a trusted builder.",
 	"provenance-subject-mismatch":
-		"Attest exactly the artifacts the Freight carries: every statement subject digest must be an artifact digest and vice versa.",
+		"Attest exactly the artifacts the build carries: every statement subject digest must be an artifact digest and vice versa.",
 } as const satisfies Readonly<Record<ProvenanceReasonCode, string>>;
 
 export function provenanceReason(

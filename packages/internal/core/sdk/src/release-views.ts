@@ -1,5 +1,5 @@
 import { parseDigest } from "@hobo/cd-core/artifacts";
-import { parseRelease, releaseId } from "@hobo/cd-core/freight";
+import { parseRelease, releaseId } from "@hobo/cd-core/builds";
 import {
 	isReleaseHistory,
 	RELEASE_ACTION_REASONS,
@@ -255,9 +255,9 @@ function evidence(value: JsonObject) {
 				b,
 				(item) =>
 					isJsonObject(item) &&
-					fields(item, ["key", "freightId", "evidenceRefs"]) &&
+					fields(item, ["key", "buildId", "evidenceRefs"]) &&
 					validLabel(item.key) &&
-					(item.freightId === "" || digest(item.freightId)) &&
+					(item.buildId === "" || digest(item.buildId)) &&
 					entries(item.evidenceRefs, digest, 64),
 				64,
 			),

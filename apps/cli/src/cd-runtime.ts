@@ -19,6 +19,10 @@ import { create } from "@bufbuild/protobuf";
 import type { CdIssuerSigningKey } from "@hobo/cd";
 import {
 	ArtifactKind,
+	type BuildId,
+	BuildOrigin,
+	type BuildRecord,
+	type BuildSourceRecord,
 	type CampId,
 	type CampMembers,
 	type CampReconciler,
@@ -30,10 +34,6 @@ import {
 	type DeltaRecord,
 	DeltaRecordSchema,
 	type DesiredStateReader,
-	type FreightId,
-	FreightOrigin,
-	type FreightRecord,
-	type FreightSourceRecord,
 	type Outcome,
 	type PromotionService,
 	type RealizeInput,
@@ -87,9 +87,9 @@ import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts
 import { registrySources } from "@hobo/cd-package-registries/sources";
 import {
 	ociStructuredScopePayload,
+	releaseBuildRefusalOf,
+	releaseBuildStructuredFromFields,
 	releaseDiagnostics,
-	releaseFreightRefusalOf,
-	releaseFreightStructuredFromFields,
 } from "@hobo/cd-release";
 import { readS3ArtifactSelection } from "@hobo/cd-s3";
 import {
@@ -203,8 +203,8 @@ import {
 } from "./owner-store-session.js";
 import {
 	CATALOG_REALIZED_PRODUCTS,
+	type CatalogBuild,
 	type CatalogCampBinding,
-	type CatalogFreight,
 	CatalogRealizerError,
 	catalogCampBinding,
 	catalogRealizedProvider,
@@ -647,7 +647,7 @@ async function openComposedCdRuntime(
 					: undefined),
 				credentials: enrollment?.credentials(credentials) ?? credentials,
 				http,
-				id: (value) => value as FreightId,
+				id: (value) => value as BuildId,
 				playContext: options.playContext,
 				...(nativeHost && !config.simulate
 					? {
@@ -690,7 +690,7 @@ async function openComposedCdRuntime(
 							createCatalogResolverRealizer({
 								store: base.store,
 								topology,
-								freight: (id) => scope.freight.get(id),
+								build: (id) => scope.build.get(id),
 								artifacts: scope.artifacts,
 								http,
 								credentials,
@@ -717,9 +717,6 @@ async function openComposedCdRuntime(
 		(plannerProviders.length > 0
 			? createRegistryFromProviders(plannerProviders)
 			: undefined);
-	// A source-discovered Freight with no declaration member names its source
-	// definition (`declaration_hash`); the Bindle's declaration planned with
-	// it is bound to that digest here, never to a digest it does not have.
 	const sourceBound = new WeakMap<object, `sha256:${string}`>();
 	const host: CdHostInputs = {
 		store,
@@ -729,21 +726,19 @@ async function openComposedCdRuntime(
 		realizers,
 		...(options.routing ? { routing: options.routing } : undefined),
 		planning: {
-			// A Freight's declaration is the Bindle the build stored under its
-			// declaration hash (`hobo build`, D13); planning refuses when absent.
 			registry: registry ?? emptyRegistry(),
 			// The digest `hobo build` records as `declaration_hash` (D13), or the
 			// source definition's for a Bindle declared with its source.
 			declarationDigest: (declaration) =>
 				sourceBound.get(declaration) ?? canonicalManifestHash(declaration),
-			async declaration(freight: FreightRecord) {
+			async declaration(build: BuildRecord) {
 				const bytes = await cd.artifacts.get(
-					freight.manifest?.declarationHash as `sha256:${string}`,
+					build.manifest?.declarationHash as `sha256:${string}`,
 				);
 				const { parseManifest } = await import("@hobo-labs/sdk");
 				if (bytes)
 					return parseManifest(JSON.parse(new TextDecoder().decode(bytes)));
-				const declared = sourceDeclaredBindle(freight, await cd.sources.list());
+				const declared = sourceDeclaredBindle(build, await cd.sources.list());
 				if (!declared) return undefined;
 				const declaration = parseManifest(declared.declaration);
 				sourceBound.set(declaration, declared.digest);
@@ -863,7 +858,7 @@ async function openComposedCdRuntime(
 				return {
 					...service,
 					async promote(request, ctx) {
-						const { pipeline, node, freightId, targets } = request;
+						const { pipeline, node, buildId, targets } = request;
 						if (!pipeline || !node) return service.promote(request, ctx);
 						const prior = await service.get(
 							promotionIdFor(deps.tenant, request.idempotencyKey),
@@ -883,7 +878,7 @@ async function openComposedCdRuntime(
 							return service.promote(request, ctx);
 						const available = (
 							await deps.pipelines.available({ pipeline, node })
-						).find((a) => a.freightId === freightId);
+						).find((a) => a.buildId === buildId);
 						const upstream = graph.nodes.filter(
 							(n) =>
 								destination.fromNodes.includes(n.name) &&
@@ -917,7 +912,7 @@ async function openComposedCdRuntime(
 							!(await qualifiedYardCamp(deps, service, {
 								...source,
 								pipeline,
-								freightId,
+								buildId,
 								soakMs: Number(destination.requiredSoakMs),
 								now: ctx.now(),
 							}))
@@ -962,7 +957,6 @@ async function openComposedCdRuntime(
 					),
 			}),
 			diagnostics: releaseDiagnostics,
-			// A runner-host row carries the controller its Freight pins.
 			resolver: (scope) => {
 				const resolver = withYardResolution(
 					withRunnerHostRealization(adapters.resolver(scope), scope.desired),
@@ -1385,25 +1379,16 @@ export function runnerHostPlannerProviders(
 		}));
 }
 
-/**
- * The planning declaration of a Bindle declared with its source, for a
- * Freight that source discovered with no declaration member (its
- * `declaration_hash` is the source definition's digest, `@hobo/cd/sources`).
- * Only while the source, as applied now, still has exactly that digest: a
- * redefined source no longer names this Freight's declaration, and planning
- * then refuses `planning-declaration-missing` rather than plan it anew.
- * Today one Bindle is declared this way: the runner fleet's controller.
- */
 export function sourceDeclaredBindle(
-	freight: FreightRecord,
-	sources: readonly FreightSourceRecord[],
+	build: BuildRecord,
+	sources: readonly BuildSourceRecord[],
 ):
 	| Readonly<{ declaration: CdJsonObject; digest: `sha256:${string}` }>
 	| undefined {
-	const manifest = freight.manifest;
+	const manifest = build.manifest;
 	if (!manifest || manifest.bindle !== RUNNER_FLEET_BINDLE) return undefined;
-	if (freight.origin !== FreightOrigin.SOURCE_DISCOVERY) return undefined;
-	const source = sources.find((entry) => entry.name === freight.sourceName);
+	if (build.origin !== BuildOrigin.SOURCE_DISCOVERY) return undefined;
+	const source = sources.find((entry) => entry.name === build.sourceName);
 	if (!source || source.bindle !== manifest.bindle) return undefined;
 	const digest = definitionDigest(source);
 	if (digest !== manifest.declarationHash || !isSha256(digest))
@@ -1440,23 +1425,23 @@ async function qualifiedYardCamp(
 		campId: CampId;
 		pipeline: string;
 		parent: string;
-		freightId: FreightId;
+		buildId: BuildId;
 		soakMs: number;
 		now: number;
 	}>,
 ) {
-	const { campId, pipeline, parent, freightId, soakMs, now } = source;
+	const { campId, pipeline, parent, buildId, soakMs, now } = source;
 	const set = await deps.desired.current(campId);
 	if (
 		!set ||
-		set.freightId !== freightId ||
+		set.buildId !== buildId ||
 		!Number.isSafeInteger(soakMs) ||
 		soakMs < 0
 	)
 		return false;
-	const qualifications = (await deps.freight.qualifications(freightId)).filter(
+	const qualifications = (await deps.build.qualifications(buildId)).filter(
 		(q) =>
-			q.freightId === freightId &&
+			q.buildId === buildId &&
 			q.campId === campId &&
 			q.pipeline === pipeline &&
 			q.node === parent &&
@@ -1468,7 +1453,7 @@ async function qualifiedYardCamp(
 		if (
 			record.pipeline !== pipeline ||
 			record.node !== parent ||
-			record.freightId !== freightId
+			record.buildId !== buildId
 		)
 			continue;
 		const events = [];
@@ -1523,7 +1508,7 @@ async function replan(
 				...delta,
 				deltaId: deltaIdFor({
 					campId: input.campId,
-					freightId: input.freight.freightId,
+					buildId: input.build.buildId,
 					intent: input.intent,
 					baseSetId: base?.setId ?? "",
 					contentHash: resolved.contentHash,
@@ -1559,7 +1544,7 @@ function withYardResolution(
 			try {
 				const planned = outcome.value.resolved;
 				const [resource] = planned.plan.resources;
-				const manifest = input.freight.manifest;
+				const manifest = input.build.manifest;
 				if (
 					!file ||
 					!manifest ||
@@ -1575,7 +1560,7 @@ function withYardResolution(
 					file,
 					ctx.tenant,
 					input.campId,
-					input.freight.freightId,
+					input.build.buildId,
 				);
 				if (grant.delivery.type !== "yard" || grant.bindle !== manifest.bindle)
 					throw new Error("Invalid Yard target.");
@@ -1613,7 +1598,7 @@ function withYardResolution(
 							file,
 							ctx.tenant,
 							source.campId,
-							input.freight.freightId,
+							input.build.buildId,
 						)
 					: undefined;
 				if (
@@ -1632,7 +1617,7 @@ function withYardResolution(
 					sourceCampId: input.sourceCampId,
 					sourceSetId: source?.setId,
 					migrationId: app.spec.migrationId,
-					freight: input.freight,
+					build: input.build,
 				});
 				const resources = [];
 				const matches = [];
@@ -1643,7 +1628,7 @@ function withYardResolution(
 						route,
 						station,
 						service,
-						input.freight.freightId,
+						input.build.buildId,
 						ctx.tenant,
 						input.campId,
 						ctx.now(),
@@ -1660,7 +1645,7 @@ function withYardResolution(
 							sourceRoute,
 							station,
 							service,
-							input.freight.freightId,
+							input.build.buildId,
 							ctx.tenant,
 							from.camp,
 							ctx.now(),
@@ -1728,16 +1713,6 @@ function withYardResolution(
 	};
 }
 
-/**
- * The Set resolver with each runner-host row bound to the controller its
- * Freight pins: Matching decides the row (`hobo-ci.runner-host/v1` on the
- * Camp's provider); its realization parameters are the Freight's own
- * artifacts (`runnerHostRealizationParameters`: the image by manifest
- * digest, and each paired release by its bytes' digest). The Delta is
- * recomputed over the bound Set. A runner-host row for a Camp outside the
- * runner fleet, or a Freight with no digest-pinned image, is refused; every
- * other Set passes through unchanged.
- */
 export function withRunnerHostRealization(
 	inner: SetResolver,
 	desired: DesiredStateReader,
@@ -1759,17 +1734,17 @@ export function withRunnerHostRealization(
 					input.campId,
 					"runner-host-camp-unbound",
 					`Camp ${input.campId} is not a runner host, but its Set resolved a ${RUNNER_HOST_PRODUCT_ID} row`,
-					"Promote the runner fleet's Freight only to its Camps (hobo-ci-runners/<host id>).",
+					"Promote the runner fleet's builds only to its Camps (hobo-ci-runners/<host id>).",
 				);
 			const parameters = runnerHostRealizationParameters(
-				input.freight.manifest?.artifacts ?? [],
+				input.build.manifest?.artifacts ?? [],
 			);
 			if (!parameters)
 				return resolveRefusal(
 					input.campId,
 					"runner-host-image-unresolved",
-					`Freight ${input.freight.freightId} carries no hobo-ci-worker image pinned by @sha256 digest`,
-					"Promote Freight from the runner fleet's source (hobo-ci-runner-image), whose image artifact is pinned by its manifest digest.",
+					`Build ${input.build.buildId} carries no hobo-ci-worker image pinned by @sha256 digest`,
+					"Promote builds from the runner fleet's source (hobo-ci-runner-image), whose image artifact is pinned by its manifest digest.",
 				);
 			const resolved = createResolvedDeploymentSet({
 				tenant: planned.tenant,
@@ -1807,7 +1782,7 @@ function refusalOf(
 	error: Error,
 	ctx?: Readonly<{ campId: string; credentialRef: string }>,
 ) {
-	const refused = releaseFreightRefusalOf(error);
+	const refused = releaseBuildRefusalOf(error);
 	const code =
 		error instanceof ResolverError || error instanceof CatalogRealizerError
 			? error.code
@@ -1820,7 +1795,7 @@ function refusalOf(
 		};
 	}
 	if (error instanceof GithubPagesRefusal && ctx) {
-		const structured = releaseFreightStructuredFromFields({
+		const structured = releaseBuildStructuredFromFields({
 			credentialRef: ctx.credentialRef,
 			requestedScope: error.httpStatus ?? `cd-realize:${ctx.campId}`,
 			detailKind: error.reason,
@@ -1831,7 +1806,7 @@ function refusalOf(
 	}
 	if (error instanceof OciRegistryRefusal && ctx) {
 		const realizeScope = `cd-realize:${ctx.campId}`;
-		const structured = releaseFreightStructuredFromFields({
+		const structured = releaseBuildStructuredFromFields({
 			credentialRef: ctx.credentialRef,
 			requestedScope: ociStructuredScopePayload(
 				error.reason,
@@ -1868,18 +1843,11 @@ function realizerReason(
 	});
 }
 
-/**
- * The conductor realizer for publication Camps: the Set's Freight is realized
- * by the Camp's catalogued resolver (`catalogCampBinding`), one resolve
- * request per artifact. CONVERGED is reported only from the resolvers' own
- * observed outcomes (I5); a resolver refusal is a BLOCKED observation that
- * carries its typed code, never a success.
- */
 export function createCatalogResolverRealizer(
 	deps: Readonly<{
 		store?: DurableEventStore;
 		topology: TopologyReader;
-		freight: (id: FreightId) => Promise<FreightRecord | undefined>;
+		build: (id: BuildId) => Promise<BuildRecord | undefined>;
 		artifacts: { get(digest: string): Promise<Uint8Array | undefined> };
 		http: HttpTransport;
 		credentials: CredentialResolver;
@@ -1892,7 +1860,7 @@ export function createCatalogResolverRealizer(
 	): Promise<
 		| Readonly<{
 				binding: CatalogCampBinding;
-				freight: CatalogFreight;
+				build: CatalogBuild;
 		  }>
 		| readonly ReasonRecord[]
 	> {
@@ -1942,20 +1910,19 @@ export function createCatalogResolverRealizer(
 					"Declare the Camp on @hobo/cloud-npm, @hobo/cloud-oci-registry, @hobo/cloud-netlify or @hobo/cloud-github, or compose another conductor realizer.",
 				),
 			];
-		// SAFETY: a Set names the Freight id it was resolved from.
-		const record = await deps.freight(input.desired.freightId as FreightId);
+		const record = await deps.build(input.desired.buildId as BuildId);
 		if (!record?.manifest)
 			return [
 				realizerReason(
-					"catalog-freight-missing",
-					`Freight ${input.desired.freightId} of Set ${input.desired.setId} is not recorded`,
-					"Record the Freight before promoting it.",
+					"catalog-build-missing",
+					`Build ${input.desired.buildId} of Set ${input.desired.setId} is not recorded`,
+					"Record the build before promoting it.",
 				),
 			];
 		return {
 			binding,
-			freight: {
-				freightId: record.freightId,
+			build: {
+				buildId: record.buildId,
 				labels: { ...record.manifest.labels },
 				artifacts: record.manifest.artifacts.map((artifact) => ({
 					name: artifact.name,
@@ -2013,7 +1980,7 @@ export function createCatalogResolverRealizer(
 		}
 		if (!("binding" in bound))
 			return observation(input, ReconcileStatus.BLOCKED, bound);
-		const { binding, freight } = bound;
+		const { binding, build } = bound;
 		// An observe-mode Camp never writes, whatever the pass asks.
 		const mode = binding.mode === "observe" ? "observe" : asked;
 		let memory = memories.get(input.campId);
@@ -2028,13 +1995,13 @@ export function createCatalogResolverRealizer(
 			healthy: boolean;
 		}[] = [];
 		try {
-			const requests = binding.requests(freight);
+			const requests = binding.requests(build);
 			if (requests.length === 0)
 				return observation(input, ReconcileStatus.BLOCKED, [
 					realizerReason(
-						"catalog-freight-empty",
-						`Freight ${freight.freightId} has no artifact ${binding.providerId} realizes`,
-						"Record the artifacts this Camp publishes in the Freight.",
+						"catalog-build-empty",
+						`Build ${build.buildId} has no artifact ${binding.providerId} realizes`,
+						"Record the artifacts this Camp publishes in the build.",
 					),
 				]);
 			const resolver = binding.registry.get(binding.productId);
@@ -2187,21 +2154,21 @@ export function agentReconciler(
 export async function cdYardDeployment(
 	runtime: CdRuntime,
 ): Promise<Extract<YardDeployment, { kind: "cd" }>> {
-	const { parseFreightManifest, writeFreightManifest } = await import(
-		"@hobo/cd-core/freight"
+	const { parseBuildManifest, writeBuildManifest } = await import(
+		"@hobo/cd-core/builds"
 	);
 	return Object.freeze({
 		kind: "cd",
 		cd: {
-			freight: runtime.cd.freight,
+			build: runtime.cd.build,
 			artifacts: runtime.cd.artifacts,
 			desired: runtime.cd.desired,
 			promotions: runtime.cd.promotions,
 			createReconciler: runtime.cd.createReconciler,
 		},
-		freightManifest: {
-			write: writeFreightManifest,
-			parse: (bytes: Uint8Array) => parseFreightManifest(bytes),
+		buildManifest: {
+			write: writeBuildManifest,
+			parse: (bytes: Uint8Array) => parseBuildManifest(bytes),
 		},
 		telemetry: runtime.cd.sink,
 		now: runtime.ctx.now,

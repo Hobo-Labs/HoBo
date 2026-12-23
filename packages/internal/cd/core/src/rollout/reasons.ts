@@ -10,8 +10,8 @@ export const ROLLOUT_REASONS = Object.freeze({
 		"Stage percents must be ascending integers in (0, 100]; blue/green and all-at-once take [100]. Leave them empty to use CD_RAMP_DEFAULTS.",
 	"rollout-targets-missing":
 		"The promotion names no target Camps; a rollout needs at least one.",
-	"rollout-freight-missing":
-		"The promotion carries no Freight id; promote a recorded Freight.",
+	"rollout-build-missing":
+		"The promotion carries no build id; promote a recorded build.",
 	"rollout-promotion-missing":
 		"The promotion carries no promotion id; plan the rollout from a recorded promotion.",
 	"rollout-unplanned":

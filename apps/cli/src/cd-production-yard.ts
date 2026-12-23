@@ -4,11 +4,11 @@ import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import {
+	type BuildId,
 	CampManagement,
 	CD_STREAMS,
 	type CdContext,
 	type CredentialResolver,
-	type FreightId,
 	PromotionState,
 	type ReconcilerLease,
 	ReconcileStatus,
@@ -56,7 +56,7 @@ function unavailable(): never {
 function validSet(id: string): id is SetId {
 	return /^set_[a-f0-9]{32}$/u.test(id);
 }
-function validFreight(id: string): id is FreightId {
+function validBuild(id: string): id is BuildId {
 	return !!parseDigest(id);
 }
 const set = z.string().refine(validSet);
@@ -116,7 +116,7 @@ async function owned(path: string, expected: string) {
 	return bytes;
 }
 
-type Guard = (camp: string, freight: string, plan: string) => Promise<void>;
+type Guard = (camp: string, build: string, plan: string) => Promise<void>;
 export function yardFiles(
 	home: string,
 	yard: { topologyDigest: string; grantsDigest: string },
@@ -194,10 +194,10 @@ export function enrollYard(home: string, rows: readonly ManagedRelease[]) {
 				scope.valid = false;
 			}
 		},
-		async authorize(camp: string, freight: string, plan: string) {
+		async authorize(camp: string, build: string, plan: string) {
 			const scope = active.getStore();
 			if (!scope?.valid) return unavailable();
-			await scope.guard(camp, freight, plan);
+			await scope.guard(camp, build, plan);
 			await verify();
 		},
 		credentials(credentials: CredentialResolver): CredentialResolver {
@@ -241,7 +241,7 @@ async function confirmed(host: Host, set: SetRecord, installedBy?: string) {
 					installedBy &&
 					status.reconcilerId === installedBy &&
 					record?.kind === "installed" &&
-					record.physicalId === set.freightId
+					record.physicalId === set.buildId
 				)) ||
 			!record.physicalId ||
 			!(await hasYardValidation(
@@ -290,20 +290,20 @@ export async function reviewYard(
 	);
 	if (!staged.ok) return unavailable();
 	const { application, binding } = staged.value;
-	const { freightId } = binding;
+	const { buildId } = binding;
 	const enrolled = yard.machine
 		? await reviewMachine(host, input, yard.machine, staged.value, ctx)
 		: undefined;
 	if (enrolled && staged.value.retention.mode === "reference")
 		return unavailable();
 	if (
-		!validFreight(freightId) ||
+		!validBuild(buildId) ||
 		application.spec.version !== input.revision ||
 		application.spec.bindle !== target.app ||
 		application.spec.kind !== yard.kind
 	)
 		return unavailable();
-	const freight = (await cd.freight.get(freightId)) ?? unavailable();
+	const build = (await cd.build.get(buildId)) ?? unavailable();
 	const baseId =
 		predecessorId === "none"
 			? ""
@@ -325,7 +325,7 @@ export async function reviewYard(
 		if (
 			!source ||
 			source.setId !== yard.source.setId ||
-			source.freightId !== freightId ||
+			source.buildId !== buildId ||
 			source.tenant !== ctx.tenant
 		)
 			return unavailable();
@@ -336,7 +336,7 @@ export async function reviewYard(
 	const result = await resolver.resolve(
 		{
 			campId,
-			freight,
+			build,
 			intent: "promote",
 			...(base && { base }),
 			...(sourceCampId && { sourceCampId }),
@@ -362,7 +362,7 @@ export async function reviewYard(
 			pin.station !== target.account ||
 			pin.junction !== target.project ||
 			pin.yard !== target.resourceId ||
-			pin.freight !== freightId
+			pin.build !== buildId
 		)
 			return unavailable();
 	}
@@ -373,7 +373,7 @@ export async function reviewYard(
 				ctx,
 				base ?? unavailable(),
 				restore,
-				freightId,
+				buildId,
 				resolved,
 			)
 		: undefined;
@@ -391,7 +391,7 @@ export async function reviewYard(
 		target,
 		releaseId,
 		memberKey,
-		freightId,
+		buildId,
 		baseId,
 		base?.planHash ?? "",
 		expected.planHash,
@@ -418,7 +418,7 @@ export async function reviewYard(
 		sourceCampId,
 		baseId,
 		base,
-		freightId,
+		buildId,
 		planHash: expected.planHash,
 		restore,
 		current,
@@ -432,13 +432,13 @@ export async function yardHead(
 	key: string,
 	ctx: CdContext,
 ) {
-	const { campId, baseId, freightId, planHash, current, restore } = review;
+	const { campId, baseId, buildId, planHash, current, restore } = review;
 	if ((current?.setId ?? "") === baseId) return;
 	if (
 		!current ||
 		current.tenant !== ctx.tenant ||
 		current.campId !== campId ||
-		current.freightId !== freightId ||
+		current.buildId !== buildId ||
 		current.planHash !== planHash ||
 		current.predecessorSetId !== baseId
 	)
@@ -450,7 +450,7 @@ export async function yardHead(
 		if (
 			!receipt ||
 			receipt.state !== PromotionState.ROLLED_BACK ||
-			receipt.freightId !== freightId ||
+			receipt.buildId !== buildId ||
 			receipt.gateDecisionId !== current.gateDecisionId ||
 			current.origin !== SetOrigin.ROLLBACK
 		)
@@ -483,7 +483,7 @@ export function yardProvider(
 ): ReleaseStepProvider {
 	const { enrollment } = host.productionYard ?? unavailable();
 	const { cd } = host;
-	const { campId, sourceCampId, baseId, freightId, planHash, restore } = review;
+	const { campId, sourceCampId, baseId, buildId, planHash, restore } = review;
 	const id = restore
 		? rollbackIdFor(cd.scope.base.tenant, key)
 		: promotionIdFor(cd.scope.base.tenant, key);
@@ -492,10 +492,10 @@ export function yardProvider(
 		ctx: CdContext,
 		fn: () => Promise<T>,
 	) {
-		const authorize: Guard = async (camp, freight, hash) => {
+		const authorize: Guard = async (camp, build, hash) => {
 			if (
 				camp !== campId ||
-				freight !== freightId ||
+				build !== buildId ||
 				hash !== planHash ||
 				ref.operationId !== operation.operationId ||
 				ref.requestDigest !== operation.configDigest ||
@@ -505,7 +505,7 @@ export function yardProvider(
 			await recheck(ref, ctx);
 		};
 		return enrollment.run(campId, authorize, async () => {
-			await enrollment.authorize(campId, freightId, planHash);
+			await enrollment.authorize(campId, buildId, planHash);
 			return fn();
 		});
 	}
@@ -514,7 +514,7 @@ export function yardProvider(
 		if (!record) return;
 		if (
 			record.promotionId !== id ||
-			record.freightId !== freightId ||
+			record.buildId !== buildId ||
 			record.sourceCampId !== (sourceCampId ?? "") ||
 			record.targetCampIds.length !== 1 ||
 			record.targetCampIds[0] !== campId ||
@@ -523,7 +523,7 @@ export function yardProvider(
 			return unavailable();
 		return {
 			state: record.state,
-			evidenceDigest: planIdentity([id, campId, freightId, planHash]),
+			evidenceDigest: planIdentity([id, campId, buildId, planHash]),
 		};
 	}
 	async function reconcile(
@@ -558,7 +558,7 @@ export function yardProvider(
 				applied,
 				lease,
 				ctx,
-				() => enrollment.authorize(campId, freightId, planHash),
+				() => enrollment.authorize(campId, buildId, planHash),
 			);
 			if (state !== "verified") return state;
 		} else {
@@ -613,7 +613,7 @@ export function yardProvider(
 						)
 					: await cd.promotions.promote(
 							{
-								freightId,
+								buildId,
 								idempotencyKey: key,
 								targets: [campId],
 								driverOnly: true,

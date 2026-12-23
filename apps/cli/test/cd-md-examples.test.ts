@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseRelease, releaseId } from "@hobo/cd-core/freight";
+import { parseRelease, releaseId } from "@hobo/cd-core/builds";
 import { pinned } from "@hobo/cd-core/testing/artifacts";
 import { CD_SUBCOMMANDS } from "@hobo/commands";
 import { repoRoot } from "@hobo/repo-root";

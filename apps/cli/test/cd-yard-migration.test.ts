@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { camp } from "@hobo/camps";
 import {
+	BuildRecordSchema,
 	type CampId,
 	CD_DEFAULTS,
 	type CdAuthorizer,
 	type CdContext,
 	DeltaRecordSchema,
-	FreightRecordSchema,
 	PromotionState,
 	ReconcileObservationRecordSchema,
 	ReconcileStatus,
@@ -80,9 +80,9 @@ const ctx: CdContext = {
 	principal: { kind: "service", id: "operator" },
 	now: () => Date.parse(now),
 };
-const freightId = sha256Digest(Buffer.from("immutable"));
-const freight = create(FreightRecordSchema, {
-	freightId,
+const buildId = sha256Digest(Buffer.from("immutable"));
+const build = create(BuildRecordSchema, {
+	buildId,
 	manifest: { bindle, labels: { [MIGRATION_LABEL]: id } },
 });
 const schema = parseDatasetSchema({
@@ -263,7 +263,7 @@ async function setup(routed = false) {
 			}
 		: undefined;
 	const routes = routesFor(move, traffic);
-	const common = { tenant, station, freight, routes };
+	const common = { tenant, station, build, routes };
 	const input = { ...common, campId, sourceCampId, sourceSetId };
 	const file = join(dir, "grants.json");
 	const approvals = [
@@ -280,7 +280,7 @@ async function setup(routed = false) {
 			file,
 			JSON.stringify(approvals.map((grant) => ({ ...grant, allowed }))),
 		);
-	await authorize(freightId);
+	await authorize(buildId);
 	function resolve(camp: string) {
 		const origin = camp === sourceCampId;
 		const pin = yardMigrationPin(
@@ -323,7 +323,7 @@ async function setup(routed = false) {
 			? create(SetRecordSchema, {
 					tenant,
 					campId: camp,
-					freightId,
+					buildId,
 					planHash: resolve(camp).planHash,
 					setId:
 						camp === sourceCampId
@@ -373,15 +373,15 @@ async function setup(routed = false) {
 		resume().gate.evaluate(
 			{
 				intent: "promote",
-				delta: create(DeltaRecordSchema, { campId: camp, freightId }),
-				freight,
+				delta: create(DeltaRecordSchema, { campId: camp, buildId }),
+				build,
 				resolved: resolve(camp),
 				windows: [],
 			},
 			ctx,
 		);
 	const lookup = async (camp = campId) =>
-		resume().trails.migrationFor({ campId: camp, freight });
+		resume().trails.migrationFor({ campId: camp, build });
 	const run = async (phase: "expand" | "contract", migration = move) => {
 		const handle = await lookup();
 		if (!handle) throw new Error("Missing migration handle.");
@@ -412,7 +412,7 @@ async function setup(routed = false) {
 				intent: "rollback",
 				current: before,
 				delta: create(DeltaRecordSchema, { campId: destination }),
-				freight: create(FreightRecordSchema),
+				build: create(BuildRecordSchema),
 				windows: [],
 				resolved: {
 					...previous,
@@ -554,7 +554,7 @@ it.each(["finalize", "rollback"] as const)(
 		expect((await rollback()).effect).toBe("allow");
 		await authorize();
 		expect((await rollback()).effect).toBe("deny");
-		await authorize(freightId);
+		await authorize(buildId);
 		expect(await run("contract")).toMatchObject({
 			ok: false,
 			reasons: [{ code: TRAILS_REASON.held }],
@@ -751,10 +751,7 @@ it.each(["finalize", "rollback"] as const)(
 					? await record("1", "previous release")
 					: undefined;
 			const release = await record("2", "prebuilt web service", id);
-			await authorize(
-				release.freightId,
-				...(previous ? [previous.freightId] : []),
-			);
+			await authorize(release.buildId, ...(previous ? [previous.buildId] : []));
 			const promote = async (
 				submission: typeof release,
 				destination: CampId,
@@ -775,8 +772,8 @@ it.each(["finalize", "rollback"] as const)(
 				await cd.rollouts.tick(ctx);
 				const [promotion] = await cd.promotions.list({ campId: destination });
 				const set = await cd.desired.current(destination);
-				expect(set?.freightId, JSON.stringify(promotion?.reasons)).toBe(
-					submission.freightId,
+				expect(set?.buildId, JSON.stringify(promotion?.reasons)).toBe(
+					submission.buildId,
 				);
 				return set;
 			};
@@ -821,9 +818,7 @@ it.each(["finalize", "rollback"] as const)(
 			expect(await target.verify?.digest({ scope, buckets: 4 })).toMatchObject({
 				count: 1,
 			});
-			expect(
-				writes.filter((r) => r.freight === release.freightId),
-			).toHaveLength(1);
+			expect(writes.filter((r) => r.build === release.buildId)).toHaveLength(1);
 			await qualify(campId);
 			await runtime.cd.promotions.tick(runtime.ctx);
 			expect(await deliveryStatus(campId)).toBe("pending");
@@ -845,7 +840,7 @@ it.each(["finalize", "rollback"] as const)(
 			expect(observedAuthority).toEqual([
 				expect.objectContaining({
 					camp: campId,
-					freightId: release.freightId,
+					buildId: release.buildId,
 					state: "data.verified",
 					authority: "source",
 				}),
@@ -862,7 +857,7 @@ it.each(["finalize", "rollback"] as const)(
 			const expectedDigest = sha256Digest(Buffer.from("prebuilt web service"));
 			expect(
 				writes
-					.filter((r) => r.freight === release.freightId)
+					.filter((r) => r.build === release.buildId)
 					.map((r) => [r.camp, r.artifactDigest]),
 			).toEqual([
 				[sourceCampId, expectedDigest],

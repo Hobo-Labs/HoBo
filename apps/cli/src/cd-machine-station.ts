@@ -57,7 +57,7 @@ export async function reviewMachine(
 	} = input;
 	const {
 		application,
-		binding: { freightId },
+		binding: { buildId },
 	} = staged;
 	const { spec } = application;
 	const { enrollment, routes } = host.productionYard ?? refused();
@@ -80,7 +80,7 @@ export async function reviewMachine(
 		),
 		ctx.tenant,
 		campId,
-		freightId,
+		buildId,
 	);
 	if (
 		grant.bindle !== spec.bindle ||
@@ -94,7 +94,7 @@ export async function reviewMachine(
 		route,
 		account,
 		application,
-		freightId,
+		buildId,
 		ctx.tenant,
 		campId,
 		ctx.now(),
@@ -157,8 +157,7 @@ export async function machineIsServing(
 	async function healthy() {
 		const response = await read("healthz", 4096);
 		return (
-			response.status === 200 &&
-			response.headers["x-hobo-freight"] === pin.freight
+			response.status === 200 && response.headers["x-hobo-build"] === pin.build
 		);
 	}
 	if (!(await healthy())) return false;
@@ -192,7 +191,7 @@ export async function reconcileEnrolledMachine(
 	if (
 		set.tenant !== ctx.tenant ||
 		set.campId !== campId ||
-		set.freightId !== pin.freight ||
+		set.buildId !== pin.build ||
 		resolved.plan.resources.length !== 1 ||
 		!isDeepStrictEqual(resource?.realizationParameters?.yardBinding, pin) ||
 		!(await accepted(host, machine, campId))
@@ -228,7 +227,7 @@ export async function reconcileEnrolledMachine(
 		status.resources.length !== 1 ||
 		installed?.resource !== "application" ||
 		installed.kind !== "installed" ||
-		installed.physicalId !== set.freightId ||
+		installed.physicalId !== set.buildId ||
 		installed.healthy
 	)
 		return "breach";
