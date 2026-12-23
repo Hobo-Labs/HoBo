@@ -1,9 +1,11 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
 
 import { whenInterrupted } from "./cleanup.mts";
+import type { Release } from "./release.ts";
 
 export type Run = (
 	command: "git" | "docker" | "tar",
@@ -64,14 +66,110 @@ export async function requireSupportedHost(run: Run) {
 		);
 }
 
-export async function requireDigestPreservingStore(run: Run) {
+export async function requireImageBuilder(run: Run) {
+	try {
+		await run("docker", "buildx", "version");
+	} catch {
+		throw new Error(
+			"Building Nod needs the Docker Buildx plugin. Install docker-buildx-plugin, or docker-buildx for Ubuntu’s own Docker package.",
+		);
+	}
+}
+
+const imageBuildBytes = 50_000_000_000;
+const firstInstallMib = 10_240;
+const containerdRoot = "/var/lib/containerd";
+
+async function availableBytes(path: string) {
+	const { bavail, bsize } = await statfs(path);
+	return bavail * bsize;
+}
+
+export async function requireBuildSpace(
+	run: Run,
+	{ images, revision }: Release,
+	available = availableBytes,
+) {
+	const applications = [images.server, images.browser, images.workspace];
+	const built = await Promise.allSettled(
+		applications.map((image) => inspectImage(run, image, revision)),
+	);
+	const missing = built.filter(({ status }) => status === "rejected").length;
+	if (missing === 0) return;
+	const needed = (imageBuildBytes * missing) / applications.length;
+	const root = await run("docker", "info", "--format", "{{.DockerRootDir}}");
+	const checked = [
+		{
+			path: root,
+			free: await available(root).catch(() => {
+				throw new Error(
+					`Docker keeps its data in ${root}, which this account cannot find on this host. Use Docker Engine installed directly on Linux.`,
+				);
+			}),
+		},
+	];
+	if (await usesContainerdStore(run)) {
+		const free = await available(containerdRoot).catch(() => undefined);
+		if (free !== undefined) checked.push({ path: containerdRoot, free });
+	}
+	const short = checked.find(({ free }) => free < needed);
+	if (short)
+		throw new Error(
+			`Building the missing Nod images needs ${Math.ceil(needed / 1e9)} GB of free disk under ${short.path}, and ${Math.floor(short.free / 1e9)} GB is available. Free space or use a larger disk.`,
+		);
+}
+
+export async function requireOutboundAccess(
+	urls: readonly string[],
+	request: typeof fetch = fetch,
+) {
+	const reached = await Promise.all(
+		urls.map((url) =>
+			request(url, {
+				method: "HEAD",
+				signal: AbortSignal.timeout(15_000),
+			}).then(
+				() => true,
+				() => false,
+			),
+		),
+	);
+	const blocked = urls.filter((_, index) => !reached[index]);
+	if (blocked.length)
+		throw new Error(
+			`This host cannot reach ${blocked.join(", ")}. Allow outbound HTTPS to these addresses and the hosts they redirect to, then retry.`,
+		);
+}
+
+export function approvedDestination(
+	volumes: readonly string[],
+	requested: readonly string[] | undefined,
+	previous: readonly string[] | undefined,
+) {
+	const unknown = requested?.find((name) => name && !volumes.includes(name));
+	if (unknown !== undefined)
+		throw new Error(
+			`Nod has no volume ${unknown}. Use --adopt with one of ${volumes.join(", ")}.`,
+		);
+	const adopted = requested ?? previous ?? [];
+	return {
+		minFreeDiskMib: firstInstallMib,
+		adoptedVolumes: volumes.filter((name) => adopted.includes(name)),
+	};
+}
+
+async function usesContainerdStore(run: Run) {
 	const status = await run(
 		"docker",
 		"info",
 		"--format",
 		"{{json .DriverStatus}}",
 	);
-	if (!status.includes("io.containerd.snapshotter.v1"))
+	return status.includes("io.containerd.snapshotter.v1");
+}
+
+export async function requireDigestPreservingStore(run: Run) {
+	if (!(await usesContainerdStore(run)))
 		throw new Error(
 			"Retained bundles need Docker’s containerd image store, which keeps image digests unchanged. Turn it on in the Docker daemon settings and retry.",
 		);
