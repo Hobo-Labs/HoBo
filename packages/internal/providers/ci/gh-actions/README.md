@@ -907,7 +907,13 @@ A platform host can inject its own `ControlAuthenticator` instead of the file
 adapter. App keys and installation tokens remain in the relay.
 
 The GitHub App needs Actions, Administration, Contents, Workflows and Pull requests
-write access, plus Metadata read. Subscribe to `workflow_job` and `workflow_run`.
+write access, plus Metadata and Checks read. Checks read lets the relay's
+[stranded-run sweep](../../../../../apps/relay/README.md#the-stateless-relay) read
+[check-run annotations](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps#repository-permissions-for-checks).
+An App created before the manifest requested Checks read still passes
+`verifyStoredGithubApp`, unless the caller passes `newlyCreated: true`; its owner
+adds the permission in the App's settings, and each account that installed the App
+approves it. Until then the relay skips the sweep. Subscribe to `workflow_job` and `workflow_run`.
 The Vercel host supplies the OAuth callbacks described below, on its cache; the
 Node service (`hobo ci serve`, the container image) does not serve them and
 takes an existing App's ID, key and webhook secret from the owner's secret
