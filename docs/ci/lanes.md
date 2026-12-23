@@ -923,5 +923,6 @@ suites import. It copies
 `valkey-server` out of a digest-pinned image and runs both packages' Redis-protocol suites against it. The
 workspace shards skip those suites, because their runners have no server.
 
-The lane fails when the image or the binary is missing, and when any of those tests is skipped. To run the same
+The lane took 26 seconds in its first run, image pull included. It fails when the image or the binary is missing,
+and when any of those tests is skipped. To run the same
 tests locally, put `valkey-server` or `redis-server` on `PATH`, or name one in `HOBO_VALKEY_SERVER_BIN`.
