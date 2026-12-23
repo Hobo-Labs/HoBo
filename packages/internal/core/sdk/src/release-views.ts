@@ -4,6 +4,7 @@ import {
 	isReleaseBreach,
 	isReleaseHistory,
 	isVerifiedRevision,
+	isWindowHold,
 	RELEASE_ACTION_REASONS,
 	RELEASE_ROLLOUT_STATUSES,
 	type ReleaseActionReason,
@@ -232,6 +233,7 @@ function destination(d: Field) {
 			"percent",
 			"evidenceRefs",
 			"dependencyIds",
+			"hold",
 			"stable",
 			"breach",
 		]) &&
@@ -247,6 +249,13 @@ function destination(d: Field) {
 				RELEASE_ROLLOUT_STATUSES.some((status) => code === status) &&
 				((code !== "PENDING" && code !== "READY" && code !== "HEALTH_BREACH") ||
 					digest(d.operationId)),
+		) &&
+		optional(
+			d.hold,
+			(hold) =>
+				d.rolloutStatus !== "READY" &&
+				d.rolloutStatus !== "HEALTH_BREACH" &&
+				isWindowHold(hold),
 		) &&
 		optional(d.stable, isVerifiedRevision) &&
 		optional(
