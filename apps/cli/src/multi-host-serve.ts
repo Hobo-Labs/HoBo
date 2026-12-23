@@ -45,6 +45,7 @@ import {
 	normalizeComponentHostKind,
 	openBareMetalYard,
 } from "./bare-metal-yard.js";
+import { componentResponse } from "./component-response.js";
 import { servePrivateOnHost } from "./host-registry.js";
 import {
 	cloneAsJson,
@@ -89,10 +90,7 @@ function modulePathFromAnnotations(
 }
 
 function httpResponseToWeb(response: HttpResponse): Response {
-	return new Response(response.body, {
-		status: response.status,
-		headers: response.headers,
-	});
+	return componentResponse(response, response.body);
 }
 
 function componentDescriptor(
