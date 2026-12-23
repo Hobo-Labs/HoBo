@@ -76,8 +76,8 @@ function refuseUp(
 		code,
 		message: `hobo up: ${message} Nothing was deployed.`,
 		remediation: [
-			`Run \`hobo offer ${offer.recipeId} ${projectFlags(project)}\` to review and accept current terms.`,
-			`Run \`hobo offer withdraw ${projectFlags(project)}\` to deploy this project without an offer.`,
+			`Run \`hobo offer ${offer.recipeId}${projectFlags(project)}\` to review and accept current terms.`,
+			`Run \`hobo offer withdraw${projectFlags(project)}\` to deploy this project without an offer.`,
 		],
 		data: { command: "up", ...data },
 	};
@@ -163,7 +163,7 @@ function authorized(
 			...new Set(offer.placements.map((placement) => placement.providerId)),
 		].sort(),
 		camp: camps.size === 1 ? [...camps][0] : undefined,
-		withdrawCommand: `hobo offer withdraw ${projectFlags(project)}`,
+		withdrawCommand: `hobo offer withdraw${projectFlags(project)}`,
 		refuseRequest: ({ target, revision, camp }) => {
 			if (revision)
 				return refuseUp(
@@ -228,14 +228,15 @@ function authorized(
 	};
 }
 
-export async function authorizeAcceptedOffer(input: {
-	readonly runtime: YardRuntime | undefined;
-	readonly projectDir: string;
-	readonly home: string;
-	readonly nowMs: number;
-}): Promise<OfferGate> {
-	const { runtime, projectDir, home, nowMs } = input;
-	const journal = await readOfferJournal({ home, projectDir });
+export async function authorizeAcceptedOffer(
+	input: OfferProject & {
+		readonly runtime: YardRuntime | undefined;
+		readonly nowMs: number;
+	},
+): Promise<OfferGate> {
+	const { runtime, nowMs, ...project } = input;
+	const { projectDir, home } = project;
+	const journal = await readOfferJournal(project);
 	const { decision } = journal;
 	if (decision === undefined) return { kind: "none" };
 	const { offer } = decision;
@@ -246,13 +247,10 @@ export async function authorizeAcceptedOffer(input: {
 		reasons: readonly Readonly<{ code: string; detail: string }>[] = [],
 	): OfferGate => ({
 		kind: "refused",
-		refusal: refuseUp(
-			code,
-			message,
-			offer,
-			{ home, projectDir },
-			{ offer: summary, reasons },
-		),
+		refusal: refuseUp(code, message, offer, project, {
+			offer: summary,
+			reasons,
+		}),
 	});
 	let owner: OfferOwner;
 	try {
@@ -327,6 +325,6 @@ export async function authorizeAcceptedOffer(input: {
 	}
 	return {
 		kind: "authorized",
-		offer: authorized({ home, projectDir }, journal, decision, runtime),
+		offer: authorized(project, journal, decision, runtime),
 	};
 }

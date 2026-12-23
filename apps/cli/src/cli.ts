@@ -275,6 +275,7 @@ export function createComposedHoboCli(
 			return createBrokerAwareUpCommand({
 				...(deployRuntime ? { runtime: deployRuntime } : undefined),
 				offerRuntime: runtime,
+				ownerAbsent: options.ownerAbsent === true,
 				persistentLocal: !explicitFixture,
 				ownerEntries: containerOwner
 					? (cwd) => containerOwner.entries(cwd, "cd")
@@ -548,6 +549,7 @@ export function createComposedHoboCli(
 										createBrokerAwareUpCommand({
 											runtime: placed,
 											persistentLocal: !explicitFixture,
+											ownerAbsent: options.ownerAbsent === true,
 											authMdFetch: options.authMdFetch ?? fetch,
 										}),
 								}),

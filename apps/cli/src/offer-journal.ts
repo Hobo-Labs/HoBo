@@ -67,10 +67,17 @@ interface OfferAttempts {
 export interface OfferProject {
 	readonly home: string;
 	readonly projectDir: string;
+	readonly ownerAbsent?: boolean;
 }
 
-export function projectFlags({ projectDir, home }: OfferProject): string {
-	return `--cwd ${quoteShellString(resolve(projectDir))} --home ${quoteShellString(resolve(home))}`;
+export function projectFlags({
+	projectDir,
+	home,
+	ownerAbsent,
+}: OfferProject): string {
+	return ownerAbsent === true
+		? ""
+		: ` --cwd ${quoteShellString(resolve(projectDir))} --home ${quoteShellString(resolve(home))}`;
 }
 
 const systemClock = { now: () => new Date().toISOString() };

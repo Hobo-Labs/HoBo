@@ -114,6 +114,7 @@ async function scenario(options: BrokerOptions = {}) {
 	const up = (
 		args: readonly string[] = ["--broker", BROKER, "--anonymous"],
 		presenter?: CredentialPresenter,
+		env: NodeJS.ProcessEnv = {},
 	) => {
 		const parsed = parseArgv([
 			"up",
@@ -125,7 +126,7 @@ async function scenario(options: BrokerOptions = {}) {
 		]);
 		return createBrokerAwareUpCommand({
 			runtime,
-			env: {},
+			env,
 			now: () => clock.now,
 			createRemoteClient: client,
 			...(presenter && { presenter }),
@@ -507,6 +508,21 @@ describe("the project and owner a decision belongs to", () => {
 		expect(result.message).toContain(
 			`--cwd '${world.projectDir}' --home '${world.home}'`,
 		);
+	});
+
+	it("keeps local paths out of what an agent is told", async () => {
+		const world = await accepted();
+		const agent = { HOBO_AGENT_ID: "agent-1" };
+		world.clock.now += 20 * MINUTE;
+		const refusals = [
+			await world.up(undefined, undefined, agent),
+			await world.offer(["status"], agent),
+			await world.offer(["withdraw"], agent),
+		];
+		expect(refusals[0]?.code).toBe("HOBO_UP_OFFER_EXPIRED");
+		const told = JSON.stringify(refusals);
+		expect(told).not.toContain(world.home);
+		expect(told).not.toContain(world.projectDir);
 	});
 
 	it("keeps projects with the same folder name apart", async () => {

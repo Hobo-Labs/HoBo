@@ -148,8 +148,8 @@ function ownerCommands(offer: DeploymentOffer, location: OfferProject) {
 	const where = projectFlags(location);
 	return {
 		issuer: offer.signature.keyId,
-		acceptCommand: `hobo offer accept ${terms}${consent} ${where}`,
-		declineCommand: `hobo offer decline ${terms} ${where}`,
+		acceptCommand: `hobo offer accept ${terms}${consent}${where}`,
+		declineCommand: `hobo offer decline ${terms}${where}`,
 	};
 }
 
@@ -276,7 +276,7 @@ async function withdraw(context: DecisionContext): Promise<CommandResult> {
 			"HOBO_OFFER_NONE",
 			"This project has no offer decision to withdraw.",
 			[
-				`Run \`hobo offer <recipe-id> ${projectFlags(context)}\` to review an offer.`,
+				`Run \`hobo offer <recipe-id>${projectFlags(context)}\` to review an offer.`,
 			],
 		);
 	if (nowMs < journal.decision.offer.issuedAtMs)
@@ -322,7 +322,7 @@ async function decide(
 			"HOBO_OFFER_CHANGED",
 			`hobo offer ${action}: the terms are no longer the ones you reviewed.`,
 			[
-				`Run \`hobo offer ${offer.recipeId} ${projectFlags(context)}\` and review the current terms.`,
+				`Run \`hobo offer ${offer.recipeId}${projectFlags(context)}\` and review the current terms.`,
 			],
 			{ reviewedDigest: context.digest, offerDigest: digest },
 		);
@@ -350,7 +350,7 @@ async function decide(
 			`An earlier offer was sent to ${pending.target} and its result was never confirmed. Accepting new terms could create a second deployment.`,
 			[
 				"If the earlier offer is still valid, run `hobo up` again to recover its deployment.",
-				`Otherwise check ${pending.target} for a deployment, then run \`hobo offer withdraw ${projectFlags(context)}\`.`,
+				`Otherwise check ${pending.target} for a deployment, then run \`hobo offer withdraw${projectFlags(context)}\`.`,
 			],
 			{ offerDigest: digest, unconfirmed: pending },
 		);
@@ -374,7 +374,7 @@ async function decide(
 			"HOBO_OFFER_NOT_ACCEPTABLE",
 			`hobo offer accept: ${verdict.reasons.map((reason) => reason.detail).join("; ")}`,
 			[
-				`Run \`hobo offer ${offer.recipeId} ${projectFlags(context)}\` for current terms and consents.`,
+				`Run \`hobo offer ${offer.recipeId}${projectFlags(context)}\` for current terms and consents.`,
 			],
 			{ offerDigest: digest, reasons: verdict.reasons },
 		);
@@ -407,10 +407,10 @@ export function createOfferCommand(
 					? flags.home
 					: defaultHoboHome();
 			const { runtime } = deps;
-			const decision = { projectDir, home, nowMs: now() };
 			const ownerAbsent =
 				deps.ownerAbsent === true ||
 				resolveAgentPrincipal(deps.env ?? process.env) !== null;
+			const decision = { projectDir, home, nowMs: now(), ownerAbsent };
 
 			try {
 				if (action === "status") {

@@ -63,6 +63,7 @@ import { resolveBrokerTarget, wantsAnonymousMode } from "./broker-target.js";
 import {
 	type CredentialPresenter,
 	createCredentialPresenter,
+	resolveAgentPrincipal,
 } from "./credential-presenter.js";
 import { embeddedExecutionYard } from "./embedded-execution-yard.js";
 import { getRuntimeHost } from "./host-registry.js";
@@ -133,6 +134,7 @@ export interface BrokerAwareUpCommandDeps {
 	 */
 	readonly runtime?: YardRuntime;
 	readonly offerRuntime?: YardRuntime;
+	readonly ownerAbsent?: boolean;
 
 	readonly localYardReady?: boolean;
 	/** Product composition keeps the self-hosted process running beyond CLI exit. */
@@ -345,6 +347,9 @@ export function createBrokerAwareUpCommand(
 					projectDir,
 					home: hoboHome,
 					nowMs: (deps.now ?? Date.now)(),
+					ownerAbsent:
+						deps.ownerAbsent === true ||
+						resolveAgentPrincipal(deps.env ?? process.env) !== null,
 				});
 				if (gate.kind === "refused") return gate.refusal;
 				const offer = gate.kind === "authorized" ? gate.offer : undefined;
