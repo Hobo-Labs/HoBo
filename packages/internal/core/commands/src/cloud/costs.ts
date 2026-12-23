@@ -26,17 +26,24 @@ async function readCostBook(projectDir: string): Promise<string | undefined> {
 export async function projectCosts(
 	projectDir: string,
 	bindle: HoboManifest,
-	now: number,
+	{ now, region }: { readonly now: number; readonly region: string | null },
 ): Promise<PlacementStatement | undefined> {
 	const text = await readCostBook(projectDir);
 	if (text === undefined) return undefined;
-	return placementStatement(parsePlacementCostBook(JSON.parse(text)), {
-		workload: deploymentIdFor(projectDir),
-		startDay: Math.floor(now / DAY),
-		resources: Object.entries(bindle.value.resources).map(
-			([name, { type }]) => ({ name, service: type !== "data.v1" }),
-		),
-	});
+	const book = parsePlacementCostBook(JSON.parse(text));
+	return placementStatement(
+		{
+			...book,
+			quotes: { ...book.quotes, region: region ?? book.quotes.region },
+		},
+		{
+			workload: deploymentIdFor(projectDir),
+			startDay: Math.floor(now / DAY),
+			resources: Object.entries(bindle.value.resources).map(
+				([name, { type }]) => ({ name, service: type !== "data.v1" }),
+			),
+		},
+	);
 }
 
 export function costLines(statement: PlacementStatement): string {

@@ -77,8 +77,9 @@ evidence and reject target selectors that the hosting authority cannot verify.
 `up --what-if` uses the same session selection as `up`, including an anonymous
 session when `--anonymous` or `--temporary` is selected.
 
-`hobo plan` and `hobo up --what-if` estimate hosting costs when the project has a
-`hobo.costs.json` file beside its Bindle:
+`hobo plan` estimates hosting costs when the project has a `hobo.costs.json` file
+beside its Bindle. `hobo up --what-if` does too when a deployment runtime is
+configured; the preview for the local Yard shows no costs.
 
 ```json
 {
@@ -127,7 +128,8 @@ session when `--anonymous` or `--temporary` is selected.
 }
 ```
 
-List every Bindle resource in `usage`. Days count from 1970-01-01. The text
+List every Bindle resource in `usage`. `--region` replaces the region in
+`quotes`, so rates for another region are excluded. Days count from 1970-01-01. The text
 output shows each option's cost before and after credit, when the credit expires,
 the change from current hosting, the cost that remains after a stop, the dated
 rate source and the model cost. `--json` returns the same amounts and reason

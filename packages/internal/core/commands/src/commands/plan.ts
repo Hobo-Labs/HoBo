@@ -59,11 +59,10 @@ export function createPlanCommand(
 			const deploymentId = deploymentIdFor(projectDir);
 			let costs: Awaited<ReturnType<typeof projectCosts>>;
 			try {
-				costs = await projectCosts(
-					projectDir,
-					bindle,
-					(deps.now ?? Date.now)(),
-				);
+				costs = await projectCosts(projectDir, bindle, {
+					now: (deps.now ?? Date.now)(),
+					region: flags.region ?? null,
+				});
 			} catch (error) {
 				return {
 					ok: false,

@@ -153,6 +153,21 @@ describe("hobo plan hosting costs", () => {
 		expect(stdout).not.toContain("This is an estimate");
 	});
 
+	it("prices the region that the plan targets", async () => {
+		await costBook("5");
+		const { stdout } = await cli().run(["plan", "--region", "ENAM", "--json"], {
+			cwd: project,
+		});
+		expect(JSON.parse(stdout).data.costs).toMatchObject({
+			status: "refused",
+			reasons: ["no-compatible-hosting"],
+			options: [
+				{ id: "current-host", reasons: ["region"] },
+				{ id: "small-host", reasons: ["region"] },
+			],
+		});
+	});
+
 	it("leaves the plan unchanged without a cost book", async () => {
 		const { exitCode, envelope } = await plan();
 		expect(exitCode).toBe(0);
