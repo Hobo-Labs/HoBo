@@ -307,6 +307,37 @@ manager in its own mount namespace and stops it when the command ends.
 the Linux check every day on a GitHub-hosted machine. No lane covers macOS or
 Windows.
 
+## Traffic-routing geography and latency lane
+
+`apps/cli/test/live-cloudflare-steering.test.ts` checks that Cloudflare sends
+this machine to the origin a geography or latency rule names. It creates two
+monitors, three pools and four DNS-only load balancers on hostnames of its own,
+and deletes them whether or not a scenario passes.
+
+| Scenario | Rule | Passes when |
+|---|---|---|
+| `geography` | This area to origin A, every other region to B | A answers |
+| `geography-swapped` | The same with A and B exchanged | B answers |
+| `geography-failover` | This area to a pool that always fails its health check, then A | A answers |
+| `latency` | The farther origin listed first | The origin with the lower measured round trip answers |
+
+It needs an account with Cloudflare's paid Traffic Steering, and:
+
+| Gate | Value |
+|---|---|
+| `owner://CLOUDFLARE_API_TOKEN` | Token with load balancer, pool and monitor edit permission |
+| `HOBO_CLOUDFLARE_LIVE_ACCOUNT_ID`, `HOBO_CLOUDFLARE_LIVE_ZONE_ID`, `HOBO_CLOUDFLARE_LIVE_ZONE_NAME` | The account and a zone for the temporary hostnames |
+| `HOBO_CLOUDFLARE_LIVE_ORIGIN_A`, `HOBO_CLOUDFLARE_LIVE_ORIGIN_B` | Hostnames or addresses in two regions. Each answers `GET /` on port 80 for any host with status 200 and its own fixed body |
+| `HOBO_CLOUDFLARE_LIVE_AREA` | Where this machine's DNS resolver is: a routing region such as `western-europe`, or a country code |
+| `HOBO_CLOUDFLARE_LIVE_CHECK_REGIONS` | Optional. Comma-separated Cloudflare health-check regions; `ALL_REGIONS` by default, which needs an Enterprise plan |
+| `HOBO_CLOUDFLARE_LIVE_EVIDENCE` | Optional. Evidence file; `.hobo/cloudflare-steering/evidence.json` under `apps/cli` by default |
+
+Run it alone with `pnpm --filter @hobo/cli test:live live-cloudflare-steering`.
+A run takes up to 25 minutes. It prints the name prefix of its Cloudflare
+resources first, so an interrupted run can be cleaned up by hand. The evidence
+records origins as `a` and `b`, with no token, hostname or resource id. No
+archived run yet.
+
 ## Credential delivery (who holds the token)
 
 | Source | Providers | Status |
@@ -314,7 +345,7 @@ Windows.
 | Owner store session (`owner://VERCEL_TOKEN`, read through HoBo MCP's `choose_secret_store` session) | Vercel | Default; HoBo reads the token from the owner's store and never from the process environment. A plain `VERCEL_TOKEN` or `CLOUDFLARE_API_TOKEN` in the environment is dropped before composition (`deployEnvironment`); only an OpenSesame `osr_` surrogate is kept |
 | `@hobo/secrets-opensesame` — run under `opensesame dev --agent run`, hold an `osr_` surrogate | **Vercel** | **Real-lane verified, locally**: `test:real` against the real `opensesame`, the plugin's test build and a recording TLS upstream (needs `HOBO_OPENSESAME_KIT`, fails rather than skips; no public test-build asset). The composed `hobo` uses it with `HOBO_MCP_HANDSHAKE=opensesame` (relaunches itself under OpenSesame; refuses a placeholder with `OPENSESAME_PLACEHOLDERS_ONLY`), shown against the stand-in binary, and against the real `opensesame` without the plugin (placeholder refused, SIGTERM 143); surrogate delivery from the composed `hobo` not yet run |
 | Owner store session: `owner://<NAME>` through a `@hobo/cd-core` `CredentialResolver` | Azure DevOps live pipeline verification (`@hobo/ci-ado`, target `credentialRef`) | **Built, not run live**: offline against the Pact broker with an injected resolver; no environment fallback, and the `hobo-ci-ado live` binary refuses without an injected resolver. A live run needs the owner session |
-| `@hobo/secrets-opensesame` — `createOpenSesameAwsCredentialResolver`, passed as `awsResolverRegistry`'s `resolveCredential` | AWS | **Built, not run live**: each resolution runs OpenSesame's `opensesame-credential-process` helper for a short-lived STS session, and `@hobo/cloud-aws` signs with it and sends its session token, shown offline with a fake helper against the DynamoDB pact. The `hobo` CLI does not select it. A live run needs an OpenSesame daemon with an AWS connection bound to an STS role. A surrogate binding for AWS is still refused (`provider_not_brokered`), because SigV4 signs in process |
+| `@hobo/secrets-opensesame` — `createOpenSesameAwsCredentialResolver`, passed as `awsResolverRegistry`'s `resolveCredential` | AWS | **Built, not run live**: each resolution runs OpenSesame's `opensesame-credential-process` helper for a short-lived STS session, and `@hobo/cloud-aws` signs with it and sends its session token, shown with a fake helper against the DynamoDB pact and, in the `aws-emulator` CI lane, with an `AssumeRole` session from the [official AWS Emulator](../../tools/service-emulators/README.md). The `hobo` CLI does not select it. A live run needs an OpenSesame daemon with an AWS connection bound to an STS role. A surrogate binding for AWS is still refused (`provider_not_brokered`), because SigV4 signs in process |
 
 A proxied run whose plugin is missing or off exits 0 with a placeholder; the adapter reports that as `placeholders_only`, never as a pass.
 Verified means the adapter against the real OpenSesame binary on Linux — not against `api.vercel.com`.

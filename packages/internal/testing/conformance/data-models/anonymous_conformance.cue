@@ -98,6 +98,10 @@ package conformance
 	suite_ids:                 [...string & !=""] & [_, ...]
 }
 
+#DeclaredRealizationsRecord: {
+	kinds: [...("native" | "pack" | "bridge")]
+}
+
 #TrustEvidenceSummaryRecord: {
 	schema_version:                "hobo.trust-evidence/v1"
 	provider_id:                   =~"^[a-z0-9]+(-[a-z0-9]+)*$"
@@ -109,6 +113,8 @@ package conformance
 	checks:                        [...#AnonymousCheckOutcomeRecord] & [_, ...]
 	creator_authority_after_claim: "absent" | "reauthorization-required" | "rotatable" | "retained" | "unknown"
 	claim_action_count:            uint & <=32
+	realizations?:                 #DeclaredRealizationsRecord
+	sponsor_backed?:               bool
 	evidence_digest:               #Sha256Digest
 	signature:                     string & !=""
 	// Evidence that never expires is not evidence; freshness is what lets

@@ -4,6 +4,11 @@
 // injected environment and injected ports, so the lane that must never run in
 // CI can still be *tested* in CI. Nothing here touches a provider.
 
+import {
+	DEFAULT_TRUST_REQUIREMENT,
+	type EvidenceVerifier,
+	evaluateTrust,
+} from "@hobo/manifest-trust";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -26,7 +31,10 @@ import type {
 	LiveConformancePorts,
 	LiveResourceHandle,
 } from "../src/live/runner.js";
-import { runAnonymousConformance } from "../src/suites/anonymous/index.js";
+import {
+	runAnonymousConformance,
+	UnsupportedCheckError,
+} from "../src/suites/anonymous/index.js";
 import {
 	digestOf,
 	PRODUCT_DEFINITION_DIGEST,
@@ -89,6 +97,8 @@ const LIVE_OPTIONS = {
 	providerClass: "verified-emerging" as const,
 	creatorAuthorityAfterClaim: "absent" as const,
 	claimActionCount: 1,
+	realizations: ["native" as const],
+	sponsorBacked: false,
 	sourceRefs: [
 		{
 			url: "https://docs.reference-cloud.example/anonymous-projects",
@@ -344,6 +354,67 @@ describe("a permitted live run", () => {
 	});
 });
 
+describe("the default trust requirement judges what a live run emits", () => {
+	const verifier: EvidenceVerifier = {
+		id: "test-trust-root/v1",
+		verify: (request) =>
+			request.signature.startsWith("sig:") ? "valid" : "invalid",
+	};
+	const verdictFor = async (
+		facts: Partial<
+			Pick<
+				Parameters<typeof runLiveAnonymousConformance>[0],
+				"realizations" | "sponsorBacked" | "ports"
+			>
+		> = {},
+	) => {
+		const { artifact } = await runLiveAnonymousConformance({
+			...LIVE_OPTIONS,
+			env: PERMITTED_ENV,
+			ports: livePorts(),
+			...facts,
+		});
+		return evaluateTrust(
+			artifact.evidence,
+			DEFAULT_TRUST_REQUIREMENT,
+			TESTED_AT_MS + 1,
+			verifier,
+		);
+	};
+
+	it("accepts a run that passed every check", async () => {
+		const verdict = await verdictFor();
+		expect(verdict.reasons).toEqual([]);
+		expect(verdict.selectable).toBe(true);
+	});
+
+	it("refuses a run that used a sponsor or a bridge", async () => {
+		const verdict = await verdictFor({
+			realizations: ["bridge"],
+			sponsorBacked: true,
+		});
+		expect(verdict.reasons.map(({ code }) => code)).toEqual([
+			"BOOTSTRAP_POLICY_DENIED",
+			"REALIZATION_DENIED",
+		]);
+	});
+
+	it("refuses a run with a check it could not decide", async () => {
+		const verdict = await verdictFor({
+			ports: livePorts({
+				migration: () => {
+					throw new UnsupportedCheckError("the product has no export");
+				},
+			}),
+		});
+		expect(verdict.selectable).toBe(false);
+		expect(verdict.reasons).toContainEqual({
+			code: "CONFORMANCE_FAILED",
+			detail: "check migration.export-integrity-digest is unknown",
+		});
+	});
+});
+
 describe("evidence never improves on the run that produced it", () => {
 	it("cannot turn a skipped check into a passing artifact", async () => {
 		// One case is deliberately left out of the run.
@@ -450,6 +521,8 @@ describe("the operator command", () => {
 		providerClass: "verified-emerging" as const,
 		creatorAuthorityAfterClaim: "absent" as const,
 		claimActionCount: 1,
+		realizations: LIVE_OPTIONS.realizations,
+		sponsorBacked: LIVE_OPTIONS.sponsorBacked,
 		sourceRefs: LIVE_OPTIONS.sourceRefs,
 		resourceKinds: ["database"],
 		ports: {

@@ -195,6 +195,41 @@ async function fixture() {
 		});
 		return { reader, store };
 	}
+	function configure(
+		changes: Partial<
+			Parameters<typeof createHostingFinancialEvidenceReader>[0]
+		> = {},
+		source: Partial<
+			Parameters<
+				typeof createHostingFinancialEvidenceReader
+			>[0]["sources"][number]
+		> = {},
+	) {
+		const { store } = connect();
+		return createHostingFinancialEvidenceReader({
+			store,
+			tenantId: "tenant",
+			actor: { kind: "service", id: "worker" },
+			fenceToken: 1n,
+			transport,
+			sources: [
+				{
+					issuerId: "billing-integration",
+					keyId: "key-1",
+					publicKey: keys.publicKey,
+					tenantId: "tenant",
+					providerId: "provider",
+					providerAccountId: "account",
+					currency: "USD",
+					endpoint: "https://billing.example/signed-evidence",
+					resources: [binding],
+					...source,
+				},
+			],
+			nowMs: () => nowMs,
+			...changes,
+		});
+	}
 	function publish(
 		change: (next: HostingFinancialEvidenceClaims) => void,
 		options: { signWithOtherKey?: boolean } = {},
@@ -240,6 +275,7 @@ async function fixture() {
 	};
 	return {
 		connect,
+		configure,
 		publish,
 		input,
 		queries,
@@ -299,6 +335,92 @@ describe("independently signed durable financial evidence", () => {
 			[f.binding.resourceId, 0, true],
 			[second.resourceId, 7, true],
 		]);
+	});
+	it("accepts a pinned HTTPS source and refuses one it could not hold to account", async () => {
+		const f = await fixture();
+		expect(() => f.configure()).not.toThrow();
+		const foreign = generateKeyPairSync("rsa", { modulusLength: 2048 });
+		for (const [reason, options, source] of [
+			["positive durable writer fence", { fenceToken: 0n }, {}],
+			["maximum age must be bounded", { maximumAgeMs: 0 }, {}],
+			["maximum age must be bounded", { maximumAgeMs: 300_001 }, {}],
+			["safe nonnegative integer", { maximumAgeMs: 1.5 }, {}],
+			["invalid financial evidence identity", { tenantId: "" }, {}],
+			["explicit commitment currency", {}, { currency: "usd" }],
+			["invalid financial evidence identity", {}, { issuerId: "a b" }],
+			["pinned Ed25519 public key", {}, { tenantId: "other" }],
+			["pinned Ed25519 public key", {}, { publicKey: foreign.publicKey }],
+			["fixed HTTPS endpoint", {}, { endpoint: "http://127.0.0.1:1/" }],
+			["fixed HTTPS endpoint", {}, { endpoint: "https://a:b@c.example/" }],
+			["fixed HTTPS endpoint", {}, { endpoint: "https://c.example/?key=1" }],
+			["scope must be unique", {}, { resources: [f.binding, f.binding] }],
+			[
+				"exact sha256 digest",
+				{},
+				{ resources: [{ ...f.binding, artifactDigest: "latest" }] },
+			],
+		] as const)
+			expect(() => f.configure(options, source), reason).toThrow(reason);
+	});
+	it("refuses a request it was not configured to answer", async () => {
+		const f = await fixture();
+		const { reader } = f.connect();
+		await expect(
+			reader.billing.observe({
+				...f.request,
+				plan: { ...f.request.plan, tenantId: "other" },
+			}),
+		).rejects.toThrow("tenant mismatch");
+		const foreign = {
+			...f.input,
+			resourceId: "immutable-app-2",
+			context: { ...f.input.context, resourceId: "immutable-app-2" },
+		};
+		await expect(reader.observeLifecycle(foreign)).rejects.toThrow();
+		await expect(reader.observeOperatingLiability(foreign)).rejects.toThrow();
+		expect(f.queries).toEqual([]);
+	});
+	it("refuses a signed proof that repeats or omits what it covers", async () => {
+		for (const [reason, change] of [
+			[
+				"resource binding is missing",
+				(next: HostingFinancialEvidenceClaims) => {
+					for (const entry of next.lifecycles) delete entry.binding;
+				},
+			],
+			[
+				"outside the configured artifact and physical scope",
+				(next: HostingFinancialEvidenceClaims) => {
+					for (const { binding } of next.lifecycles)
+						if (binding) binding.physicalId = "native-app-999";
+				},
+			],
+			[
+				"duplicate financial evidence resource",
+				(next: HostingFinancialEvidenceClaims) => {
+					next.lifecycles.push(...next.lifecycles);
+				},
+			],
+			[
+				"duplicate financial evidence resource",
+				(next: HostingFinancialEvidenceClaims) => {
+					next.liabilities.push(...next.liabilities);
+				},
+			],
+			[
+				"explicit integer money and expiry",
+				(next: HostingFinancialEvidenceClaims) => {
+					for (const entry of next.liabilities) entry.liabilityJson = "{}";
+				},
+			],
+		] as const) {
+			const f = await fixture();
+			f.publish(change);
+			await expect(
+				f.connect().reader.billing.observe(f.request),
+				reason,
+			).rejects.toThrow(reason);
+		}
 	});
 	it("deduplicates a shared native resource across source and target graph bindings", async () => {
 		const f = await fixture(),
