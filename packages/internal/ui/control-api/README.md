@@ -25,6 +25,12 @@ Origin, for a proxy that preserves Host. The server also refuses a cross-site
 `Sec-Fetch-Site` and requires `application/json` on every POST, so a web page
 cannot change or read the owner's local state.
 
+The CD action routes answer every spelling of their own path, encoded or not,
+and never pass one to the read service. A request carries exactly one
+credential. An endpoint that throws or returns an unreadable answer is reported
+as `UNAVAILABLE` without its details, and the server refuses to start with
+limits or an origin it cannot hold to.
+
 PACT: `contracts/pacts/control-api.pact.json`
 
 Its tests import other workspace packages by name, never through `../` into their files.
@@ -197,6 +203,73 @@ the request. Status 409 covers stale approvals, budgets and unsupported
 actions. A completed request can still report a failed health check.
 Reconcile an uncertain outcome with `inspect` before creating another plan.
 See `contracts/pacts/control-operations.pact.json` for wire examples.
+
+### Show owners the application
+
+Attach an `ApplicationObserver` as `application` on the handler returned by
+`operations.resolve` to show owners what is running, what failed and what to
+do next. `observe()` returns an `ApplicationObservation` from
+`@hobo/management/operations` for the same scope and revision as the SDK
+observation. Another scope is refused with 403. A failed read, invalid data or
+another revision shows as unknown.
+
+```ts
+import type { ApplicationObserver } from "@hobo/ui-control-api";
+
+function withApplication(
+  resource: ResourceCommandHost,
+  application: ApplicationObserver,
+) {
+  return Object.assign(resourceCommands(resource), { application });
+}
+```
+
+Read both observations from the same probe. The SDK condition decides which
+change can be planned. When the application shows a failure that the SDK
+condition does not, the page says to diagnose again before planning a change.
+`observe` receives an abort signal and has ten seconds to answer, or the
+observer's `timeoutMs`. After that the application shows as unknown.
+
+Report only what a probe or the owner confirmed and leave everything else out.
+The page shows missing facts as unknown and never infers a model connection
+from private chats. Logs carry reason codes, never message text. Each failure
+shows its owner action and a correlation ID to quote to support.
+
+An observation is current for five minutes. After that the page asks for a
+refresh and hides the link to the application. A loopback address is a link only
+when the console is opened on that computer. A refresh only reads. **Plan
+pause**, **Plan resume** and **Plan retry** use the same review, approval and
+execution as every other change, and need the matching `pause`, `resume` and
+`retry` effects on the SDK host. While a change is approved or started, the
+page address keeps its operation ID, so reopening it checks progress and does
+not run the change again.
+
+List the changes the host can carry out as `actions` on the handler, for example
+`["retry", "pause", "resume"]`. The page then hides every other change. The list
+is read after each observation, so it can change with the deployment. Leave it
+out to show them all.
+
+Give the observer a `confirm(revision)` function to let the owner record that
+the application replied. The page offers **Confirm a reply** while the model is
+unknown and the application is reachable. Only the resource owner can
+confirm, and only the revision that runs. Return false to refuse, and
+report the confirmation as `owner-confirmed` in later observations.
+
+### Sign in a local owner
+
+A host without its own sign-in can add `redeem(code)` to the `operations` mount.
+Print a link to `/operations/sign-in#<code>` where only the owner can read it.
+`redeem` returns a new session value for a valid code and undefined otherwise.
+Accept each code once and expire it. A code has 43 to 128 letters, digits,
+hyphens or underscores, such as 32 random bytes in base64url. The page keeps
+the session in the browser’s storage for that address and port and sends it as
+the `x-hobo-operations-session` header. Read it in `operations.resolve` with
+`operationSession(request)` and compare it with the value you issued. No cookie
+is set, because browsers send cookies to every port on an address and the
+deployed application often shares it.
+
+`/operations` then serves its empty page to anyone who can reach the server.
+Every observation and change still needs the session.
 
 ### Bind the application stack
 

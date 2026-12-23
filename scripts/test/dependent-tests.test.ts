@@ -76,6 +76,13 @@ it("installs Chromium for selected browser tests and whole browser suites", () =
 	assert.equal(
 		workspaceTestsNeedChromium({
 			...plan,
+			full: ["packages/internal/ui/control-api"],
+		}),
+		true,
+	);
+	assert.equal(
+		workspaceTestsNeedChromium({
+			...plan,
 			full: ["packages/internal/providers/data/wasm-sqlite"],
 		}),
 		true,
@@ -84,6 +91,18 @@ it("installs Chromium for selected browser tests and whole browser suites", () =
 		workspaceTestsNeedChromium({
 			...plan,
 			full: ["packages/internal/providers/cd/vercel"],
+		}),
+		true,
+	);
+	assert.equal(
+		workspaceTestsNeedChromium({
+			...plan,
+			subsets: new Map([
+				[
+					"packages/internal/providers/cd/vercel",
+					["test/release-parity.test.ts"],
+				],
+			]),
 		}),
 		true,
 	);

@@ -8,16 +8,14 @@ import { type JsonValue, parseJsonValue } from "@hobo/core/json";
 import { isJsonObject } from "@hobo/core/json-value";
 import { cueBinary } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-	createInMemoryIdempotencyStore,
-	createNeonClient,
-} from "../src/client.js";
+import { createNeonClient } from "../src/client.js";
 import { createNeonClaimableDatabaseDriver } from "../src/driver.js";
 import { toProviderFacts, toProvisionReceipt } from "../src/receipt.js";
 import {
 	createStubCustody,
 	FIXTURE_NOW_MS,
 	neonApi,
+	recordedCreateStore,
 	verifyNeonApisHonouredPact,
 } from "./harness.js";
 
@@ -56,7 +54,7 @@ async function example() {
 	const driver = createNeonClaimableDatabaseDriver({
 		client: createNeonClient({
 			transport: neonApi().transport,
-			store: createInMemoryIdempotencyStore(),
+			store: recordedCreateStore("public-schema-fixture"),
 			clock,
 		}),
 		custody,

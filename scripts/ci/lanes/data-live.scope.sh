@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 case "${EVENT_NAME:-}" in
-  pull_request) ;;
+  pull_request | merge_group) ;;
   workflow_dispatch)
     echo "manual run; running the lane"
     exit 0
     ;;
   *)
-    echo "pull requests and manual runs only; not in the merge queue's required set"
+    echo "pull requests, refreshed merge groups and manual runs only"
     exit 78
     ;;
 esac
@@ -30,6 +30,7 @@ result="$(git diff --name-only "$CI_BASE" HEAD \
     packages/internal/economics/broker/test/budget-postgres.test.ts \
     packages/internal/economics/broker/test/fenced-budget-settlement.test.ts \
     packages/internal/economics/broker/test/iac-postgres.test.ts \
+    packages/internal/economics/broker/test/tenant-quota-postgres.test.ts \
     packages/internal/ci/core/test/shared-budget.test.ts \
     packages/internal/ci/core/test/shared-budget-liability.test.ts \
     packages/internal/data/mongodb/test/live.test.ts \

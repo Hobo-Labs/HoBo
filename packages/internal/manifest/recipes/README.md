@@ -136,7 +136,7 @@ a permitted-but-hidden downgrade is the failure mode worth testing for.
 `DeploymentOffer` (`hobo.deployment-offer/v1`) carries the recipe id, topology
 and resolution digests, placements, providers, the claim summary (action count,
 provider count, earliest deadline, atomicity), source disclosure, credential
-custody, required consents, the sponsored cost cap, guest lease summaries, trust
+custody, persistence, required consents, the sponsored cost cap, guest lease summaries, trust
 and conformance evidence refs, a portability summary, degradation notices,
 expiry, and a signature envelope.
 
@@ -148,6 +148,16 @@ guard keeps it that way.
 Acceptance binds to the offer, topology, **and** catalog digests. Substituting a
 provider, a product, or a recipe changes a digest and invalidates the prior
 consent — a new offer must be accepted.
+
+`acceptOffer` and `declineOffer` take the owner's `OfferSigner` and return
+signed records. Both refuse an empty subject and any secret-shaped value.
+`verifyAcceptance` takes two separate checks: `issuer`, for the key that signed
+the offer, and `owner`, for the one subject who may consent and that subject's
+key. It refuses an offer the issuer did not sign (`OFFER_SIGNATURE_INVALID`), an
+acceptance the owner did not sign (`ACCEPTANCE_SIGNATURE_INVALID`) and a consent
+from anyone else (`SUBJECT_UNAUTHORIZED`). `verifyDecline` applies the same
+issuer and owner checks to a stored refusal, which may also answer an expired
+offer. This package implements no cryptography; the caller supplies the keys.
 
 ## Recipes shipped
 
@@ -207,14 +217,13 @@ asserted about them.
 ## Event architecture
 
 This package is pure and emits no events of its own: `compileRecipe`,
-`buildDeploymentOffer`, and `acceptOffer` are functions of their arguments, and
+`buildDeploymentOffer`, `acceptOffer`, and `declineOffer` are functions of their arguments, and
 a recipe is data. What it produces is the input the surrounding event-driven
 control plane acts on.
 
 A `DeploymentOffer` and its `DeploymentOfferAcceptance` are what turn a human
-consent into a deploy **command**. The Conductor carries the accepted offer and
-consent digests into `BrokerRequest.guest`, and the signed `ResolutionReceipt`
-pins them back.
+consent into a deploy **command**. The caller must verify the acceptance before
+it asks the Broker to place anything.
 From there the claim coordinator **actor** in `@hobo/claims` takes over: it
 accepts commands like `BeginClaimItem` and `VerifyOwnership` and emits the
 `claim.*` **events** (`ClaimItemStarted`, `OwnershipVerified`,
@@ -237,7 +246,8 @@ the compiler reads no clock and no ambient state.
   `single-resource`, a resource-only Yard that cannot carry Camps).
 - `contracts/pacts/recipe-compiler.pact.json` — the conductor to compiler
   boundary, including the refusals: sponsor budget exceeded, undisclosed
-  downgrade, and an acceptance invalidated by a changed catalog digest.
+  downgrade, an acceptance invalidated by a changed catalog digest, and one
+  given by another subject.
   `test/contract.test.ts` verifies this package as the provider by running the
   real compiler against every recorded interaction.
 

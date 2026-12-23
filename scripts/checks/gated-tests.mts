@@ -92,6 +92,10 @@ export const GATE_DECLARATIONS = {
 		alternativeTo: "HOBO_FLEET_ENROLLMENT_CI",
 		reason: OTHER_CONNECTION,
 	},
+	"HOBO_CLOUDFLARE_LIVE_*": {
+		needs: "account",
+		reason: "creates load balancers in the owner's Cloudflare zone",
+	},
 	HOBO_FLEET_NATS_SERVER_BIN: {
 		providedBy: "mise.toml",
 		mentioning: "nats-server",
@@ -106,6 +110,10 @@ export const GATE_DECLARATIONS = {
 		needs: "account",
 		reason: "publishes to the owner's GitHub Pages site",
 	},
+	"HOBO_HELLO_LIVE_*": {
+		needs: "account",
+		reason: "deploys to the owner's Cloudflare and Vercel accounts",
+	},
 	"HOBO_KIND_KARMADA_*": { needs: "cluster", reason: PREPARED_CLUSTER },
 	"HOBO_KIND_OCM_*": { needs: "cluster", reason: PREPARED_CLUSTER },
 	"HOBO_NPM_LIVE_*": {
@@ -115,6 +123,11 @@ export const GATE_DECLARATIONS = {
 	"HOBO_OCI_LIVE_*": {
 		needs: "account",
 		reason: "signs in to the owner's registry",
+	},
+	"HOBO_POSTGRES_LIVE_*": {
+		needs: "account",
+		reason:
+			"signs in to two hosted servers with passwords from the owner's store",
 	},
 	HOBO_REQUIRE_BROWSER: {
 		alternativeTo: "PLAYWRIGHT_CHROMIUM_PATH",

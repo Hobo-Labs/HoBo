@@ -390,6 +390,19 @@ describe("capped hosting recommendation", () => {
 		});
 	});
 
+	it("breaks an equal first month by the later cost, then by staying put", () => {
+		const [source, destination] = input.terms;
+		if (!destination) throw new Error("missing fixture destination");
+		const free = { ...destination, id: "a-free-plan", serviceDay: "0" };
+		const selected = (stay: PlacementTerms) =>
+			comparePlacementCosts({ ...input, terms: [stay, free] }).recommendation
+				?.selectedId;
+		expect(selected(source)).toBe("a-free-plan");
+		expect(selected({ ...source, id: "z-current", serviceDay: "0" })).toBe(
+			"z-current",
+		);
+	});
+
 	it("reports incompatible regions and incomplete rates without inventing a fit", () => {
 		expect(
 			comparePlacementCosts({ ...input, region: "elsewhere" }).recommendation,

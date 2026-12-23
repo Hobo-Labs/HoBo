@@ -212,6 +212,7 @@ test("scopes installation to the selected site test, its codegen tools and depen
 						...env,
 						EVENT_NAME: "merge_group",
 						MERGE_GROUP_BASE_SHA: base,
+						HOBO_CI_QUEUE_REFRESH: "false",
 						RUNNER_TEMP: root,
 						GITHUB_OUTPUT: output,
 						PROVEN_PR_TREE: git("rev-parse", "HEAD^{tree}"),
@@ -425,6 +426,20 @@ test("installs the fleet packages and not the site for the fleet-integration lan
 	for (const name of ["authority", "nats", "p2p"])
 		assert.ok(dirs.includes(`./packages/internal/fleet/${name}`));
 	assert.ok(!dirs.includes("./apps/site"));
+});
+
+test("installs both Better Auth packages and not the CLI for the better-auth-postgres lane", () => {
+	const dirs = verificationInstallDirs(
+		{ planned: ["better-auth-postgres"] },
+		"HEAD",
+		"pull_request",
+	);
+	assert.ok(dirs);
+	assert.ok(
+		dirs.includes("./packages/internal/providers/identity/better-auth"),
+	);
+	assert.ok(dirs.includes("./packages/internal/providers/packs/better-auth"));
+	assert.ok(!dirs.includes("./apps/cli"));
 });
 
 test("installs only the Redis-protocol packages and their dependencies for the kv-live lane", () => {

@@ -403,7 +403,6 @@ export function describeStartRedisDatabase(
  * observation over something the driver only reports.
  */
 export type StartRedisMetrics = {
-	readonly databaseId: string;
 	readonly uptimeSeconds?: number;
 	readonly commandsTotal?: number;
 	readonly keys?: number;
@@ -423,10 +422,7 @@ function optionalCount(record: JsonObject, key: string): number | undefined {
 	return value;
 }
 
-export function parseStartRedisMetrics(
-	body: string,
-	databaseId: string,
-): StartRedisMetrics {
+export function parseStartRedisMetrics(body: string): StartRedisMetrics {
 	let decoded: JsonValue;
 	try {
 		// SAFETY: JSON.parse yields a JSON value at this document boundary.
@@ -447,7 +443,6 @@ export function parseStartRedisMetrics(
 	const bytesIn = optionalCount(record, "bytes_in");
 	const bytesOut = optionalCount(record, "bytes_out");
 	return {
-		databaseId,
 		...(uptimeSeconds !== undefined ? { uptimeSeconds } : undefined),
 		...(commandsTotal !== undefined ? { commandsTotal } : undefined),
 		...(keys !== undefined ? { keys } : undefined),

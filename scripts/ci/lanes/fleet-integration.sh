@@ -16,19 +16,26 @@ case "$(uname -m)" in
     exit 1
     ;;
 esac
-archive="${LANE_TMP:?LANE_TMP is required}/iroh-relay.tar.gz"
-curl --fail --silent --show-error --location --retry 5 --retry-delay 3 --retry-all-errors \
-  --output "$archive" \
-  "https://github.com/n0-computer/iroh/releases/download/v${relay_version}/iroh-relay-v${relay_version}-${target}.tar.gz"
-echo "${digest}  ${archive}" | sha256sum --check --status
-tar -xzf "$archive" -C "$LANE_TMP" ./iroh-relay
-
-export HOBO_FLEET_IROH_RELAY_BIN="$LANE_TMP/iroh-relay"
 export HOBO_FLEET_NATS_SERVER_BIN=nats-server
 "$HOBO_FLEET_NATS_SERVER_BIN" --version
 
 pnpm exec turbo run build --filter=@hobo/fleet-nats --filter=@hobo/fleet-authority --filter=@hobo/fleet-p2p \
   --output-logs=new-only --concurrency="${HOBO_TURBO_CONCURRENCY:-100%}"
+
+archive="${LANE_TMP:?LANE_TMP is required}/iroh-relay.tar.gz"
+for attempt in 1 2 3 4 5; do
+  node --input-type=module --eval '
+    import { writeFileSync } from "node:fs";
+    import { fetchPinned } from "@hobo/core/fetch-pinned";
+    const [url, digest, file] = process.argv.slice(1);
+    writeFileSync(file, await fetchPinned(url, digest));
+  ' "https://github.com/n0-computer/iroh/releases/download/v${relay_version}/iroh-relay-v${relay_version}-${target}.tar.gz" \
+    "$digest" "$archive" && break
+  [ "$attempt" -lt 5 ] || exit 1
+  sleep 3
+done
+tar -xzf "$archive" -C "$LANE_TMP" ./iroh-relay
+export HOBO_FLEET_IROH_RELAY_BIN="$LANE_TMP/iroh-relay"
 
 suites=()
 timeout 400 pnpm --filter @hobo/fleet-nats run test:integration &

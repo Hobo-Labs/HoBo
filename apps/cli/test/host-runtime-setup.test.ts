@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { must, mustGet } from "@hobo/core/total-access";
@@ -7,7 +7,7 @@ import {
 	createMockProviderFromPact,
 	loadPactDirectory,
 } from "@hobo/testing-contract-harness";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	COMPONENT_HOST_KINDS,
 	ensureAllRuntimeHosts,
@@ -95,15 +95,17 @@ describe("host runtime packages setup", () => {
 		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-parity-cn-"));
 		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
 		initBareMetalYard({ hoboHome, componentHost: "cloud-native" });
-		const port = 26000 + Math.floor(Math.random() * 500);
 		const serve = await serveProjectOnHost({
 			projectDir: helloBindleDir,
 			hoboHome,
-			port,
+			port: 0,
 			componentHost: "cloud-native",
 		});
 		cleanups.push(() => serve.close());
 		expect(serve.componentHost).toBe("cloud-native");
+		expect(serve.exposedEndpoints.map(({ port }) => port)).toEqual([
+			Number(new URL(serve.primaryUrl).port),
+		]);
 		expect(serve.bindleEnv).toEqual({
 			GREETING_PREFIX: "howdy",
 			APP_TITLE: "howdy",
@@ -123,6 +125,29 @@ describe("host runtime packages setup", () => {
 		expect(serve.isolation?.isolateBoundary).toMatch(/cloud_native/);
 	}, 180_000);
 
+	it("explains an oci host refusal without building the component", async () => {
+		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-oci-refusal-"));
+		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
+		initBareMetalYard({ hoboHome, componentHost: "oci" });
+		vi.stubEnv("HOBO_KUBECTL_BIN", join(hoboHome, "missing-kubectl"));
+		cleanups.push(async () => void vi.unstubAllEnvs());
+		const progress: string[] = [];
+		await expect(
+			serveProjectOnHost({
+				projectDir: helloBindleDir,
+				hoboHome,
+				port: 0,
+				componentHost: "oci",
+				emitProgress: (message) => progress.push(message),
+			}),
+		).rejects.toMatchObject({
+			name: "CliError",
+			code: expect.stringMatching(/^HOBO_(KUBECTL|OCI)_/),
+			remediation: ["Run again with HOBO_YARD_HOST=local."],
+		});
+		expect(progress.join("\n")).not.toMatch(/wasmtime|jco|\.wasm/i);
+	}, 60_000);
+
 	it("oci host mesh hop uses kubectl PACT mock (no shell shim)", async () => {
 		const { createKubectlKubernetesClient, createOciRuntimeHost } =
 			await import("@hobo/runtime-oci");
@@ -137,11 +162,10 @@ describe("host runtime packages setup", () => {
 		const host = createOciRuntimeHost({
 			kubernetes: k8s,
 			namespace: "hobo-dev",
+			containerDependencies: [{ resourceName: "api", image: "api:1" }],
 		});
 		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-oci-pact-parity-"));
 		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
-		const wasmPath = join(hoboHome, "guest.wasm");
-		await writeFile(wasmPath, Buffer.from("\0asm\x01\x00\x00\x00api"));
 
 		const ensure = await host.ensure({ hoboHome });
 		expect(ensure.ready).toBe(true);
@@ -151,9 +175,7 @@ describe("host runtime packages setup", () => {
 			hoboHome,
 			projectDir: hoboHome,
 			bindleEnv: { GREETING_PREFIX: "howdy" },
-			privateComponents: [
-				{ resourceName: "api", projectDir: hoboHome, wasmPath },
-			],
+			privateComponents: [],
 		});
 		cleanups.push(() => serve.close());
 		const body = await (

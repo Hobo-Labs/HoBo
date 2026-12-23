@@ -26,6 +26,7 @@ import {
 } from "./provider-account.js";
 import type { CiProviderRegistry } from "./provider-contract.js";
 import { ciRouteFromDecision } from "./route-decision.js";
+import { offerAtCommercialTerms } from "./runner-routing/pricing.js";
 import { sandboxReservationQuote } from "./sandbox-pricing.js";
 import {
 	ciUsageAtOrBefore,
@@ -138,8 +139,9 @@ export function route(
 		);
 		return undefined;
 	}
-	const strategy =
-		common?.objective ?? ciRoutingObjective(account.routingStrategy);
+	const strategy = ciRoutingObjective(
+		common?.objective ?? account.routingStrategy,
+	);
 	if (
 		account.usageObservedAt &&
 		!ciUsageAtOrBefore(account.usageObservedAt, now)
@@ -202,9 +204,20 @@ export function route(
 		]),
 	);
 	const candidates = providerAccounting.flatMap(
-		({ offer, reserved, used, providerSpent }) => {
-			const provider = options.providers.get(offer.provider);
-			if (!provider) return [];
+		({ offer: configured, reserved, used, providerSpent }) => {
+			const provider = options.providers.get(configured.provider);
+			if (!provider || !configured.enabled) return [];
+			let offer: Offer;
+			try {
+				offer = offerAtCommercialTerms(configured, now, minutes);
+			} catch (error) {
+				refuse(
+					"offer.commercial-terms-unusable",
+					error instanceof Error ? error.message : "invalid commercial terms",
+					configured.id,
+				);
+				return [];
+			}
 			try {
 				provider.validateOffer(offer);
 			} catch {
@@ -213,7 +226,6 @@ export function route(
 			if (
 				!options.providers.has(offer.provider) ||
 				!offer.backend ||
-				!offer.enabled ||
 				!offer.bridgeAcknowledged ||
 				!ciUsageAtOrBefore(offer.observedAt, now) ||
 				!ciUsageAtOrBefore(now, offer.validUntil, minutes * 60000)
@@ -426,5 +438,13 @@ export function providerOffer(
 			candidate.providerAccountId === lease.providerAccountId,
 	);
 	if (!offer) throw new Error("lease offer missing from configuration");
-	return offer;
+	try {
+		return offerAtCommercialTerms(
+			offer,
+			lease.createdAt,
+			lease.reservedMinutes,
+		);
+	} catch {
+		return offer;
+	}
 }

@@ -26,7 +26,11 @@ import {
 	secretStoreOwnershipVerifier,
 } from "../src/ci-secret-store.js";
 import { runClaimCeremony } from "../src/claim-ceremony.js";
-import { claimStreamFor } from "../src/claim-plane.js";
+import {
+	applyClaimCommand,
+	claimStreamFor,
+	rebuildClaimState,
+} from "../src/claim-plane.js";
 import { createDefaultYardRuntime } from "../src/compose.js";
 import { OwnerCredentialUnavailable } from "../src/owner-store-session.js";
 import {
@@ -267,6 +271,59 @@ describe("provision → claim open → claim finalize → deploy inputs", () => 
 		).toBe(false);
 	});
 
+	it("provisions nothing in a project whose trial has ended", async () => {
+		const runtime = createDefaultYardRuntime();
+		stores.push(runtime.store as RuntimeLocalEventStore);
+		const cwd = await tempDir("hobo-secret-store-");
+		const home = await tempDir("hobo-secret-store-home-");
+		const deploymentRef = deploymentIdFor(cwd);
+		const fence = `${deploymentRef}:0`;
+		await applyClaimCommand(
+			runtime,
+			await rebuildClaimState(runtime, deploymentRef, fence),
+			{
+				kind: "ReserveGuestLease",
+				lease: {
+					schemaVersion: "hobo.guest-lease/v1",
+					id: "lease-1",
+					subjectRef: deploymentRef,
+					bootstrapStrategyRef: "bootstrap.neon.claimable/v1",
+					bootstrapClass: "sponsor",
+					createdAt: NOW - 2,
+					expiresAt: NOW - 1,
+					renewable: false,
+					renewalCount: 0,
+					costCapRef: "cost-cap://sponsor/trials",
+					cleanupPolicy: "delete",
+					status: "active",
+					fencingToken: fence,
+				},
+			},
+		);
+		const requests = stub.bodies.length;
+		expect(
+			await runCiSecretStore({
+				subcommand: "provision",
+				cwd,
+				values: {
+					...LAYOUT,
+					"fleet-host": stub.url,
+					"owner-email": "owner@hobo.invalid",
+					home,
+				},
+				env: {},
+				runtime,
+				interactive: false,
+				prompt: never,
+				now: () => NOW,
+				allowLoopback: true,
+				fetch: withGithub,
+				bindingStore: ownerStoreStandIn(cwd),
+			}),
+		).toMatchObject({ ok: false, code: "CLAIM_EXPIRED" });
+		expect(stub.bodies).toHaveLength(requests);
+	});
+
 	it("reads the binding from the owner's store only, and fails closed without the owner's session", async () => {
 		const cwd = await tempDir("hobo-secret-store-");
 		const fixture = repoPath(
@@ -308,6 +365,49 @@ describe("provision → claim open → claim finalize → deploy inputs", () => 
 		});
 		await expect(store.write("{}")).rejects.toMatchObject({
 			code: SECRET_STORE_SESSION_REQUIRED,
+		});
+	});
+});
+
+describe("hobo ci secret-store provision", () => {
+	async function provision(
+		values: Parameters<typeof runCiSecretStore>[0]["values"],
+		options: Partial<Parameters<typeof runCiSecretStore>[0]> = {},
+	) {
+		return runCiSecretStore({
+			subcommand: "provision",
+			cwd: await tempDir("hobo-secret-store-"),
+			values: { home: await tempDir("hobo-secret-store-home-"), ...values },
+			env: {},
+			interactive: true,
+			prompt: never,
+			now: () => NOW,
+			...options,
+		});
+	}
+
+	it("names the missing coordinates before it contacts a store", async () => {
+		expect(await provision({ "fleet-host": stub.url })).toMatchObject({
+			ok: false,
+			message: expect.stringContaining("--vercel-project-id"),
+		});
+		expect(
+			await provision({ ...LAYOUT, "fleet-host": stub.url }),
+		).toMatchObject({
+			ok: false,
+			message: expect.stringContaining("--owner-email"),
+		});
+		expect(stub.bodies).toHaveLength(0);
+	});
+
+	it("sends the owner to the dashboard for Infisical Cloud, and names the verbs it knows", async () => {
+		expect(await provision(LAYOUT)).toMatchObject({
+			ok: true,
+			code: "HOBO_CI_SECRET_STORE_CONNECT_IN_DASHBOARD",
+		});
+		expect(await provision({}, { subcommand: "rotate" })).toMatchObject({
+			ok: false,
+			message: expect.stringContaining("plan, provision, connect or verify"),
 		});
 	});
 });

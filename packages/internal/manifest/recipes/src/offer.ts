@@ -21,6 +21,7 @@ import type { RecipeCompilationAccepted } from "./compile.js";
 import type { RecipeId } from "./ids.js";
 import type {
 	CredentialCustody,
+	PersistenceGrade,
 	SolutionRecipe,
 	SourceDisclosure,
 } from "./recipe.js";
@@ -33,6 +34,8 @@ export const DEPLOYMENT_OFFER_SCHEMA_VERSION = "hobo.deployment-offer/v1";
 // public-contract: versions consent records bound to deployment offers.
 export const DEPLOYMENT_OFFER_ACCEPTANCE_SCHEMA_VERSION =
 	"hobo.deployment-offer-acceptance/v1";
+export const DEPLOYMENT_OFFER_DECLINE_SCHEMA_VERSION =
+	"hobo.deployment-offer-decline/v1";
 
 // parallel-type-allowed: the in-memory view of hobo.recipes.v1.OfferPlacement, built only by buildDeploymentOffer from an already-resolved topology; campId is genuinely optional here where the wire message uses an empty string.
 export type OfferPlacement = {
@@ -122,6 +125,7 @@ export type DeploymentOffer = {
 	readonly claimSummary: OfferClaimSummary;
 	readonly sourceDisclosure: SourceDisclosure;
 	readonly credentialCustody: CredentialCustody;
+	readonly persistence: PersistenceGrade;
 	readonly requiredConsents: readonly string[];
 	readonly sponsoredCostCapMinorUnits: number;
 	readonly guestLeases: readonly OfferGuestLease[];
@@ -142,6 +146,14 @@ export type OfferSigner = {
 	readonly algorithm: string;
 	readonly keyId: string;
 	sign(payloadDigest: string): string;
+};
+
+export type OfferSignatureVerifier = {
+	verify(signature: OfferSignature): boolean;
+};
+
+export type OfferOwner = OfferSignatureVerifier & {
+	readonly subjectRef: string;
 };
 
 export class OfferSecretLeakError extends Error {
@@ -281,6 +293,7 @@ export function offerPayloadBody(
 		},
 		sourceDisclosure: offer.sourceDisclosure,
 		credentialCustody: offer.credentialCustody,
+		persistence: offer.persistence,
 		requiredConsents: [...offer.requiredConsents],
 		sponsoredCostCapMinorUnits: offer.sponsoredCostCapMinorUnits,
 		guestLeases: offer.guestLeases.map((lease) => ({
@@ -451,6 +464,7 @@ export function buildDeploymentOffer(
 		},
 		sourceDisclosure: recipe.bootstrap.sourceDisclosure,
 		credentialCustody: recipe.delivers.credentialCustody,
+		persistence: recipe.delivers.persistence,
 		requiredConsents: recipe.bootstrap.requiredConsents,
 		sponsoredCostCapMinorUnits: compilation.sponsoredCostMinorUnits,
 		guestLeases: compilation.guestLeases.map((lease) => ({
@@ -480,12 +494,7 @@ export function buildDeploymentOffer(
 	const payloadDigest = sha256Of(offerPayloadBody(unsigned));
 	const offer: DeploymentOffer = {
 		...unsigned,
-		signature: {
-			algorithm: input.signer.algorithm,
-			keyId: input.signer.keyId,
-			payloadDigest,
-			signature: input.signer.sign(payloadDigest),
-		},
+		signature: signDigest(input.signer, payloadDigest),
 	};
 	// Fail loudly at construction rather than at disclosure time.
 	assertOfferIsSecretFree(offer);
@@ -504,6 +513,18 @@ export type DeploymentOfferAcceptance = {
 	readonly subjectRef: string;
 	readonly consents: readonly string[];
 	readonly acceptanceDigest: string;
+	readonly signature: OfferSignature;
+};
+
+// parallel-type-allowed:
+export type DeploymentOfferDecline = {
+	readonly schemaVersion: typeof DEPLOYMENT_OFFER_DECLINE_SCHEMA_VERSION;
+	readonly offerId: string;
+	readonly offerDigest: string;
+	readonly declinedAtMs: Instant;
+	readonly subjectRef: string;
+	readonly declineDigest: string;
+	readonly signature: OfferSignature;
 };
 
 export type AcceptOfferInput = {
@@ -511,10 +532,66 @@ export type AcceptOfferInput = {
 	readonly subjectRef: string;
 	readonly acceptedAtMs: Instant;
 	readonly consents: readonly string[];
+	readonly signer: OfferSigner;
 };
 
+export type DeclineOfferInput = {
+	readonly offer: DeploymentOffer;
+	readonly subjectRef: string;
+	readonly declinedAtMs: Instant;
+	readonly signer: OfferSigner;
+};
+
+function signDigest(
+	signer: OfferSigner,
+	payloadDigest: string,
+): OfferSignature {
+	return {
+		algorithm: signer.algorithm,
+		keyId: signer.keyId,
+		payloadDigest,
+		signature: signer.sign(payloadDigest),
+	};
+}
+
+function requireDecision(
+	field: string,
+	decidedAtMs: Instant,
+	subjectRef: string,
+): void {
+	if (!Number.isInteger(decidedAtMs) || decidedAtMs <= 0) {
+		throw new DeploymentOfferError(
+			`${field} must be a positive integer instant`,
+		);
+	}
+	if (subjectRef.trim() === "") {
+		throw new DeploymentOfferError("subjectRef must name who decided");
+	}
+}
+
+function signDecision(
+	signer: OfferSigner,
+	body: CanonicalValue,
+	path: string,
+): OfferSignature {
+	scanForSecrets(body, path);
+	const signature = signDigest(signer, sha256Of(body));
+	scanForSecrets(signature, `${path}.signature`);
+	return signature;
+}
+
+function signatureHolds(
+	signature: OfferSignature,
+	payloadDigest: string,
+	verifier: OfferSignatureVerifier,
+): boolean {
+	return (
+		signature.payloadDigest === payloadDigest && verifier.verify(signature)
+	);
+}
+
 function acceptanceDigestBody(
-	acceptance: Omit<DeploymentOfferAcceptance, "acceptanceDigest">,
+	acceptance: Omit<DeploymentOfferAcceptance, "acceptanceDigest" | "signature">,
 ): CanonicalValue {
 	return {
 		schemaVersion: acceptance.schemaVersion,
@@ -533,11 +610,7 @@ function acceptanceDigestBody(
 export function acceptOffer(
 	input: AcceptOfferInput,
 ): DeploymentOfferAcceptance {
-	if (!Number.isInteger(input.acceptedAtMs) || input.acceptedAtMs <= 0) {
-		throw new DeploymentOfferError(
-			"acceptedAtMs must be a positive integer instant",
-		);
-	}
+	requireDecision("acceptedAtMs", input.acceptedAtMs, input.subjectRef);
 	const body = {
 		schemaVersion: DEPLOYMENT_OFFER_ACCEPTANCE_SCHEMA_VERSION,
 		offerId: input.offer.offerId,
@@ -549,18 +622,89 @@ export function acceptOffer(
 		subjectRef: input.subjectRef,
 		consents: [...new Set(input.consents)].sort(compareCodeUnits),
 	} as const;
-	return { ...body, acceptanceDigest: sha256Of(acceptanceDigestBody(body)) };
+	const signature = signDecision(
+		input.signer,
+		acceptanceDigestBody(body),
+		"acceptance",
+	);
+	return { ...body, acceptanceDigest: signature.payloadDigest, signature };
+}
+
+function declineDigestBody(
+	decline: Omit<DeploymentOfferDecline, "declineDigest" | "signature">,
+): CanonicalValue {
+	return {
+		schemaVersion: decline.schemaVersion,
+		offerId: decline.offerId,
+		offerDigest: decline.offerDigest,
+		declinedAtMs: decline.declinedAtMs,
+		subjectRef: decline.subjectRef,
+	};
+}
+
+export function declineOffer(input: DeclineOfferInput): DeploymentOfferDecline {
+	requireDecision("declinedAtMs", input.declinedAtMs, input.subjectRef);
+	const body = {
+		schemaVersion: DEPLOYMENT_OFFER_DECLINE_SCHEMA_VERSION,
+		offerId: input.offer.offerId,
+		offerDigest: offerDigest(input.offer),
+		declinedAtMs: input.declinedAtMs,
+		subjectRef: input.subjectRef,
+	} as const;
+	const signature = signDecision(
+		input.signer,
+		declineDigestBody(body),
+		"decline",
+	);
+	return { ...body, declineDigest: signature.payloadDigest, signature };
+}
+
+export type VerifyDeclineInput = {
+	readonly decline: DeploymentOfferDecline;
+	readonly offer: DeploymentOffer;
+	readonly nowMs: Instant;
+	readonly issuer: OfferSignatureVerifier;
+	readonly owner: OfferOwner;
+};
+
+function offerSignatureHolds(
+	offer: DeploymentOffer,
+	issuer: OfferSignatureVerifier,
+): boolean {
+	return signatureHolds(
+		offer.signature,
+		sha256Of(offerPayloadBody(offer)),
+		issuer,
+	);
+}
+
+export function verifyDecline(input: VerifyDeclineInput): boolean {
+	const { decline, offer } = input;
+	const digest = sha256Of(declineDigestBody(decline));
+	return (
+		decline.offerId === offer.offerId &&
+		decline.offerDigest === offerDigest(offer) &&
+		decline.subjectRef === input.owner.subjectRef &&
+		decline.declineDigest === digest &&
+		decline.declinedAtMs >= offer.issuedAtMs &&
+		decline.declinedAtMs <= input.nowMs &&
+		offerSignatureHolds(offer, input.issuer) &&
+		signatureHolds(decline.signature, digest, input.owner)
+	);
 }
 
 export const ACCEPTANCE_REJECTION_CODES = [
 	"ACCEPTANCE_DIGEST_MISMATCH",
+	"ACCEPTANCE_SIGNATURE_INVALID",
 	"ACCEPTANCE_TIME_INVALID",
 	"CATALOG_DIGEST_MISMATCH",
 	"CONSENT_MISSING",
 	"OFFER_DIGEST_MISMATCH",
 	"OFFER_EXPIRED",
 	"OFFER_ID_MISMATCH",
+	"OFFER_SIGNATURE_INVALID",
 	"RESOLUTION_DIGEST_MISMATCH",
+	"SUBJECT_UNAUTHORIZED",
 	"TOPOLOGY_DIGEST_MISMATCH",
 ] as const;
 
@@ -583,6 +727,8 @@ export type VerifyAcceptanceInput = {
 	/** The catalog digest at the moment of provisioning, not of offering. */
 	readonly catalogDigest: string;
 	readonly nowMs: Instant;
+	readonly issuer: OfferSignatureVerifier;
+	readonly owner: OfferOwner;
 };
 
 /**
@@ -634,6 +780,26 @@ export function verifyAcceptance(
 		reasons.push({
 			code: "ACCEPTANCE_DIGEST_MISMATCH",
 			detail: "the acceptance record does not digest to its recorded value",
+		});
+	}
+	if (
+		!signatureHolds(acceptance.signature, recomputedAcceptance, input.owner)
+	) {
+		reasons.push({
+			code: "ACCEPTANCE_SIGNATURE_INVALID",
+			detail: "the acceptance is not signed by the owner",
+		});
+	}
+	if (!offerSignatureHolds(offer, input.issuer)) {
+		reasons.push({
+			code: "OFFER_SIGNATURE_INVALID",
+			detail: "the offer is not signed by a trusted issuer",
+		});
+	}
+	if (acceptance.subjectRef !== input.owner.subjectRef) {
+		reasons.push({
+			code: "SUBJECT_UNAUTHORIZED",
+			detail: "the acceptance was given by a different subject",
 		});
 	}
 	if (

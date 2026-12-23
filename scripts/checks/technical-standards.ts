@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { wholeRepoCheckFindings } from "../dev/whole-repo-checks.mts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { duplicateManifestKeys } from "./duplicate-manifest-keys.mts";
 import { trackedEmptyTestCommandFindings } from "./empty-test-commands.mts";
@@ -437,6 +438,25 @@ if (gatedFindings.refused.length > 0) {
 		[
 			"A test that runs only when a variable is set passes without running when nothing sets it. Run the file in a CI lane that sets the variable (scripts/ci/lanes), or declare in GATE_DECLARATIONS (scripts/checks/gated-tests.mts) what it needs that CI must not have:",
 			...gatedFindings.refused.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
+const repoWideTasks = ".mise/tasks/fabric.toml";
+const wholeRepoFindings =
+	rootScripts && existsSync(repoWideTasks)
+		? wholeRepoCheckFindings(
+				rootScripts,
+				readFileSync(repoWideTasks, "utf8")
+					.split('["ci:check-wide"]')[1]
+					?.split("\n[")[0] ?? "",
+			)
+		: [];
+if (wholeRepoFindings.length > 0) {
+	fail(
+		[
+			"A check that only repo-wide runs start lets a pull request break it unseen and then stops every later merge group. Declare the files it reads in WHOLE_REPO_CHECKS (scripts/dev/whole-repo-checks.mts) and list it in the ci:check-wide task (.mise/tasks/fabric.toml):",
+			...wholeRepoFindings.map((finding) => `- ${finding}`),
 		].join("\n"),
 	);
 }

@@ -8,10 +8,20 @@
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../vitest.config.ts --exclude \".hobo/local-deployment-work/**\"",
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
-		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here"
+		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
+		"move:assess": "node --import ../../scripts/lib/ts-loader.mts src/move-assessment.mts",
+		"move:report": "node --import ../../scripts/lib/ts-loader.mts src/move-evidence.mts",
+		"move:rehearse": "node --import ../../scripts/lib/ts-loader.mts src/move-rehearsal.mts"
 	},
 	"dependencies": {
-		"@hobo/bindles": "workspace:*"
+		"@bufbuild/protobuf": "2.17.0",
+		"@hobo/bindles": "workspace:*",
+		"@hobo/cd-core": "workspace:*",
+		"@hobo/core": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
+		"@hobo/management": "workspace:*",
+		"@hobo/runtime-local": "workspace:*",
+		"@hobo/trails": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "24.19.5",

@@ -2,6 +2,14 @@ import type { DestinationDialog } from "../destination.js";
 import { guideElement } from "../guide-element.js";
 import type { RoutingRules } from "../routing-rules.js";
 import {
+	type HostingInput,
+	type HostingModel,
+	hostingTerms,
+	hostingView,
+} from "./hosting-costs.js";
+import { defaultNeeds, type HostingNeeds } from "./hosting-needs.js";
+import { type ModelAnswer, modelChoice, noAnswer } from "./model-step.js";
+import {
 	isPlace,
 	type Place,
 	type PoolRule,
@@ -11,7 +19,7 @@ import {
 	poolRule,
 	poolRules,
 } from "./pool.js";
-import { PROVIDERS, type Provider } from "./types.js";
+import { type App, PROVIDERS, type Provider } from "./types.js";
 
 export const placeList = (items: readonly Place[]) =>
 	items.map(placeLabel).join(" + ");
@@ -38,6 +46,8 @@ export function poolControls(
 	const keys = new Map<Provider, string>();
 	const failed = new Set<Place>();
 	let rule: PoolRule = "all";
+	let needs = defaultNeeds;
+	let owner = noAnswer;
 	const include = guideElement<HTMLInputElement>(
 		root,
 		"[name=include-provider]",
@@ -107,13 +117,63 @@ export function poolControls(
 		return provision;
 	}
 
-	function routing(): RoutingRules {
+	function resources() {
+		const { services = "", stores = "" } = context.story().dataset;
+		const list = (names: string, service: boolean) =>
+			names
+				.split(" ")
+				.filter(Boolean)
+				.map((name) => ({ name, service }));
+		return [...list(services, true), ...list(stores, false)];
+	}
+
+	function hosting(
+		app: App,
+		model: HostingModel | undefined,
+		choice: PoolRule = rule,
+		wanted: HostingNeeds = needs,
+		answer: ModelAnswer = owner,
+	): HostingInput {
+		return {
+			app,
+			resources: resources(),
+			places: pool().filter(
+				(place) =>
+					!excluded.has(place) && (place === "browser" || choice !== "private"),
+			),
+			local: context.local(),
+			model,
+			ownerModel: app === "nod" ? answer.choice : undefined,
+			connected: [
+				...keys.keys(),
+				...(context.companion() ? (["cloudflare"] as const) : []),
+			],
+			needs: wanted,
+			now: Date.now(),
+		};
+	}
+
+	function routing(app: App, model: HostingModel | undefined): RoutingRules {
 		return {
 			current: rule,
 			rules: poolRules.map(({ id, title, detail }) => ({ id, title, detail })),
 			preview: (id) => explain(poolRule(id).id),
-			save(id) {
+			hosting: {
+				needs,
+				...(app === "nod" && {
+					model: {
+						answer: owner,
+						pageModel: model,
+						runsHere: context.local(),
+					},
+				}),
+				view: (id, wanted, answer) =>
+					hostingView(hosting(app, model, poolRule(id).id, wanted, answer)),
+			},
+			save(id, _cents, wanted = needs, answer = owner) {
 				rule = poolRule(id).id;
+				needs = wanted;
+				owner = answer;
 			},
 		};
 	}
@@ -192,19 +252,23 @@ export function poolControls(
 		update,
 		explain,
 		routing,
+		terms: (app: App, model: HostingModel | undefined) =>
+			rule + hostingTerms(hosting(app, model)),
 		open,
 		key: (provider: Provider) => keys.get(provider),
 		fail: (place: Place) => failed.add(place),
 		retry: () => failed.clear(),
 		blocked: (place: Place) => rule === "private" && place !== "browser",
 		handoff(params: URLSearchParams, active: boolean) {
-			for (const name of ["rule", "off"]) params.delete(name);
+			for (const name of ["rule", "off", "nod-model"]) params.delete(name);
 			if (!active) return;
 			if (rule !== "all") params.set("rule", rule);
 			if (excluded.size) params.set("off", [...excluded].join(","));
+			if (owner.choice) params.set("nod-model", owner.choice);
 		},
 		restore(params: URLSearchParams) {
 			rule = poolRule(params.get("rule")).id;
+			owner = { ...noAnswer, choice: modelChoice(params.get("nod-model")) };
 			const off = params.get("off")?.split(",") ?? [];
 			for (const place of places) if (off.includes(place)) excluded.add(place);
 		},

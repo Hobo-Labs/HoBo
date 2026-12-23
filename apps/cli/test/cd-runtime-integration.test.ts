@@ -58,6 +58,9 @@ describe("composed @hobo/cd-core through the hobo host", () => {
 			now: () => now,
 			deliveryHooks: {
 				suites: () => ({
+					async supports() {
+						return true;
+					},
 					async run(input, ctx) {
 						ran.push(
 							[ctx.tenant, input.suite, input.campId, input.buildId].join("|"),

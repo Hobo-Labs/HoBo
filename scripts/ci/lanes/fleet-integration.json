@@ -3,6 +3,7 @@
   "name": "Fleet on nats-server and an iroh relay",
   "from": "scripts/ci/lanes/fleet-integration.sh",
   "events": ["pull_request"],
+  "verdict": "tree",
   "paths": [
     "packages/internal/fleet/authority/**",
     "packages/internal/fleet/core/**",

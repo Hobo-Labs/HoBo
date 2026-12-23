@@ -1,0 +1,30 @@
+{
+  "id": "better-auth-postgres",
+  "name": "Better Auth on PostgreSQL",
+  "from": "scripts/ci/lanes/better-auth-postgres.sh",
+  "events": ["pull_request"],
+  "verdict": "tree",
+  "paths": [
+    "packages/internal/data/core/deploy/live-engine-images.json",
+    "packages/internal/data/core/src/**",
+    "packages/internal/data/postgres/src/**",
+    "packages/internal/providers/identity/better-auth/src/**",
+    "packages/internal/providers/identity/better-auth/test/**",
+    "packages/internal/providers/packs/better-auth/src/**",
+    "packages/internal/providers/packs/better-auth/test/**",
+    "scripts/ci/lanes/better-auth-postgres.sh",
+    "scripts/ci/lanes/better-auth-postgres.json"
+  ],
+  "turbo": true,
+  "seconds": 60,
+  "needs": {
+    "install": true,
+    "browser": false,
+    "java": false,
+    "docker": true,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 15,
+  "notes": "Runs the Better Auth session store and store migration suites against the PostgreSQL 16 image data-live pins. Workspace shards skip them because their runner has no server. Fails when any of the tests is skipped. seconds is estimated from 15 s of tests on four cores plus the package build closure."
+}

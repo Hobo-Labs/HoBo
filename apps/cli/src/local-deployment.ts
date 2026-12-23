@@ -1,7 +1,13 @@
 import { type ChildProcess, fork } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import {
+	accessSync,
+	constants,
+	existsSync,
+	lstatSync,
+	readFileSync,
+} from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +21,7 @@ import {
 import { collectStream } from "@hobo/control-plane";
 import { HoboHomeUnavailable } from "@hobo/core/hobo-home";
 import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
+import { z } from "zod";
 import {
 	type LocalDeploymentLaunch,
 	LocalDeploymentLaunchSchema,
@@ -24,6 +31,10 @@ import {
 } from "./_generated/composition_pb.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import { isJsonObject, isJsonString } from "./json.js";
+import {
+	interruptedByDrift,
+	LocalContainerQuarantineError,
+} from "./local-container-engine.js";
 import {
 	type InterruptedStartCleanup,
 	stopAbandonedLocalContainers,
@@ -38,7 +49,10 @@ import {
 	isLocalDeploymentFingerprint,
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
-import { acquireLocalDeploymentLock } from "./local-deployment-lock.js";
+import {
+	acquireLocalDeploymentLock,
+	LOCK_FILE,
+} from "./local-deployment-lock.js";
 import {
 	advancingPhases,
 	isLocalWorkerPhase,
@@ -51,6 +65,53 @@ const RECEIPT_FILE = "local-deployment.json";
 const TOKEN_FILE = "local-deployment.token";
 const CONTAINER_HOME_FILE = "local-container-home.json";
 export const LOCAL_DEPLOYMENT_SCHEMA = "hobo.local-deployment/v1";
+
+class LocalControlFailure extends Error {
+	constructor(readonly status: number) {
+		super(`Local deployment control failed (HTTP ${status})`);
+	}
+}
+
+export class LocalDeploymentUnhealthy extends Error {
+	readonly remediation = [
+		"Run `hobo down`, then `hobo up`. Stored data is kept.",
+	];
+	constructor() {
+		super(
+			"The deployment is recorded as running but its services are not healthy. Docker may have restarted.",
+		);
+	}
+}
+
+export class LocalDeploymentAccessDenied extends Error {
+	constructor() {
+		super(
+			"This account cannot read the deployment. Use the account that ran `hobo up` for this project.",
+		);
+	}
+}
+
+function asDeployingAccount<Result>(read: () => Result): Result {
+	try {
+		return read();
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "EACCES")
+			throw new LocalDeploymentAccessDenied();
+		throw error;
+	}
+}
+
+function present(path: string) {
+	return asDeployingAccount(
+		() => lstatSync(path, { throwIfNoEntry: false }) !== undefined,
+	);
+}
+
+function requireWritable(paths: readonly string[]) {
+	for (const path of paths)
+		if (present(path))
+			asDeployingAccount(() => accessSync(path, constants.W_OK));
+}
 
 function directory(projectDir: string) {
 	return join(resolve(projectDir), ".hobo");
@@ -70,10 +131,10 @@ export async function readLocalDeployment(
 	projectDir: string,
 ): Promise<LocalDeploymentReceipt | undefined> {
 	const path = join(directory(projectDir), RECEIPT_FILE);
-	if (!existsSync(path)) return undefined;
+	if (!present(path)) return undefined;
 	const receipt = fromJson(
 		LocalDeploymentReceiptSchema,
-		JSON.parse(await readFile(path, "utf8")),
+		JSON.parse(asDeployingAccount(() => readFileSync(path, "utf8"))),
 	);
 	const control = new URL(receipt.controlUrl);
 	if (
@@ -92,6 +153,10 @@ export async function readLocalDeployment(
 		throw new Error("Invalid local deployment receipt");
 	return receipt;
 }
+
+const quarantineRefusal = z.object({
+	quarantine: z.object({ reason: z.string(), commands: z.array(z.string()) }),
+});
 
 async function controlRequest(
 	receipt: LocalDeploymentReceipt,
@@ -122,10 +187,14 @@ async function controlRequest(
 			),
 		},
 	);
-	if (!response.ok)
-		throw new Error(
-			`Local deployment control failed (HTTP ${response.status})`,
+	if (!response.ok) {
+		const refusal = quarantineRefusal.safeParse(
+			await response.json().catch(() => undefined),
 		);
+		if (refusal.success)
+			throw new LocalContainerQuarantineError(refusal.data.quarantine);
+		throw new LocalControlFailure(response.status);
+	}
 	const body: unknown = await response.json();
 	if (
 		!isJsonObject(body) ||
@@ -164,8 +233,16 @@ export async function recordLocalDeployment(
 		);
 		if (!isJsonObject(value))
 			throw new Error("Local deployment receipt serialization failed");
+		const latest = history.at(-1);
+		if (
+			latest?.type === event &&
+			isJsonObject(latest.data) &&
+			isJsonObject(latest.data.receipt) &&
+			latest.data.receipt.leaseId === receipt.leaseId
+		)
+			return;
 		await store.append(stream, [{ type: event, data: value }], {
-			expectedSeq: history.at(-1)?.seq ?? 0,
+			expectedSeq: latest?.seq ?? 0,
 			actor: { kind: "service", id: "hobo.local-deployment" },
 			tenant: "local",
 		});
@@ -208,8 +285,10 @@ async function stopContainerWorker(child: ChildProcess) {
 
 async function readContainerHome(projectDir: string) {
 	const path = join(directory(projectDir), CONTAINER_HOME_FILE);
-	if (!existsSync(path)) return undefined;
-	const home: unknown = JSON.parse(await readFile(path, "utf8"));
+	if (!present(path)) return undefined;
+	const home: unknown = JSON.parse(
+		asDeployingAccount(() => readFileSync(path, "utf8")),
+	);
 	if (!isJsonString(home) || !isAbsolute(home))
 		throw new Error("Invalid local container home record");
 	return home;
@@ -297,7 +376,12 @@ export async function startLocalDeployment(
 				);
 				healthy = true;
 			} catch (error) {
-				if (processAlive(existing.pid)) throw error;
+				if (processAlive(existing.pid))
+					throw existing.componentHost === "oci" &&
+						error instanceof LocalControlFailure &&
+						error.status === 503
+						? new LocalDeploymentUnhealthy()
+						: error;
 				if (
 					existing.componentHost === "oci" &&
 					(!localContainerDigest || existing.hoboHome !== hoboHome)
@@ -454,7 +538,9 @@ export async function startLocalDeployment(
 		} catch (error) {
 			if (localContainerDigest) await stopContainerWorker(child);
 			else child.kill("SIGTERM");
-			throw error;
+			throw error instanceof LocalContainerQuarantineError
+				? interruptedByDrift(error.drift)
+				: error;
 		}
 	} finally {
 		releaseLock();
@@ -497,7 +583,8 @@ async function stopUnrecordedStart(
 	stopInterruptedStart: typeof stopInterruptedLocalStart,
 ): Promise<InterruptedStartCleanup> {
 	const dir = directory(projectDir);
-	if (!existsSync(dir)) return "none";
+	if (!present(dir)) return "none";
+	requireWritable([dir, join(dir, LOCK_FILE)]);
 	const releaseLock = acquireLocalDeploymentLock(dir);
 	try {
 		if (await readLocalDeployment(projectDir))
@@ -516,6 +603,51 @@ async function stopUnrecordedStart(
 	}
 }
 
+function refuseUnsafeStop(
+	run: CommandModule<"down">["run"],
+): CommandModule<"down">["run"] {
+	return async (input) => {
+		try {
+			return await run(input);
+		} catch (error) {
+			if (error instanceof LocalDeploymentAccessDenied)
+				return {
+					ok: false,
+					status: "refused",
+					code: "HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED",
+					message:
+						"hobo down: this account cannot read the deployment. HoBo changed nothing.",
+					remediation: [
+						"Run `hobo down` with the account that ran `hobo up` for this project.",
+					],
+					data: { command: "down" },
+				};
+			if (!(error instanceof LocalContainerQuarantineError)) throw error;
+			return {
+				ok: false,
+				status: "needs-human",
+				code: "HOBO_LOCAL_CONTAINERS_QUARANTINED",
+				message: `hobo down: ${error.message}`,
+				remediation: error.drift.commands.map(
+					(command) => `Run \`${command}\``,
+				),
+				data: { command: "down" },
+			};
+		}
+	};
+}
+
+export async function hasRunningWorker(projectDir: string) {
+	const receipt = await readLocalDeployment(projectDir);
+	return receipt !== undefined && processAlive(receipt.pid);
+}
+
+function keptVolumes(receipt: LocalDeploymentReceipt) {
+	return receipt.resources
+		.filter(({ kind }) => kind === "volume")
+		.map(({ name, origin }) => ({ name, origin }));
+}
+
 export function createLocalDeploymentDownCommand(
 	store: YardRuntime["store"],
 	yardDown?: CommandModule<"down">,
@@ -523,7 +655,7 @@ export function createLocalDeploymentDownCommand(
 ): CommandModule<"down"> {
 	return {
 		implemented: true,
-		async run(input) {
+		run: refuseUnsafeStop(async (input) => {
 			const projectDir = input.context.projectDir ?? input.context.cwd;
 			const selection = outputSelectionRefusal(input.context.cwd, projectDir);
 			if (selection) return selection;
@@ -593,6 +725,7 @@ export function createLocalDeploymentDownCommand(
 						whatIf: true,
 						deploymentId: receipt.leaseId,
 						wouldDestroy: [receipt.bindleName],
+						wouldKeep: keptVolumes(receipt),
 					},
 				};
 			await stopLocalDeploymentLease(projectDir, receipt.leaseId);
@@ -605,8 +738,9 @@ export function createLocalDeploymentDownCommand(
 					command: "down",
 					deploymentId: receipt.leaseId,
 					primaryUrl: receipt.primaryUrl,
+					kept: keptVolumes(receipt),
 				},
 			};
-		},
+		}),
 	};
 }
