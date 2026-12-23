@@ -1,4 +1,6 @@
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
+import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	machineRunner,
@@ -20,10 +22,14 @@ import {
 } from "./bare-metal-yard.js";
 import {
 	hasLocalVolumes,
+	hasProjectContainers,
+	LocalContainerStartError,
 	localContainerEngine,
+	removeLocalContainers,
 	verifyLocalImages,
 } from "./local-container-engine.js";
 import {
+	containerProjectIdentity,
 	loadContainerPlan,
 	readContainerApproval,
 } from "./local-container-plan.js";
@@ -32,7 +38,12 @@ import {
 	isLocalDeploymentFingerprint,
 	localDeploymentSnapshotDirectory,
 } from "./local-deployment-fingerprint.js";
-import { acquireLocalStateLock } from "./local-state-lock.js";
+import type { LocalWorkerPhase } from "./local-start-phase.js";
+import {
+	acquireLocalStateLock,
+	LocalStateLockBusyError,
+	withLocalStateLockQueued,
+} from "./local-state-lock.js";
 import { ownerStoreEnvironment } from "./owner-store-env.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import {
@@ -114,7 +125,7 @@ export async function resolveLocalContainerSecrets(
 	);
 	if (digest !== input.digest) throw new Error("Local approval changed");
 	const unlock = acquireLocalStateLock(
-		join(input.hoboHome, "local-containers", id + ".sqlite"),
+		join(input.hoboHome, "local-containers", `${id}.sqlite`),
 	);
 	const session = input.ownerEntries
 		? undefined
@@ -161,6 +172,71 @@ export async function resolveLocalContainerSecrets(
 	}
 }
 
+async function withContainerLifecycle<T>(
+	hoboHome: string,
+	id: string,
+	operation: () => Promise<T>,
+) {
+	try {
+		return await withLocalStateLockQueued(
+			join(hoboHome, "local-containers", `${id}.lifecycle.sqlite`),
+			operation,
+			{ timeoutMs: 45_000 },
+		);
+	} catch (error) {
+		if (error instanceof LocalStateLockBusyError)
+			throw new LocalContainerStartError(
+				"An earlier start or stop of this Bindle is still finishing",
+			);
+		throw error;
+	}
+}
+
+function hasContainerApproval(hoboHome: string, id: string) {
+	return (
+		process.platform === "linux" &&
+		existsSync(join(hoboHome, "local-containers", `${id}.json`))
+	);
+}
+
+export async function stopAbandonedLocalContainers(
+	projectDir: string,
+	hoboHome: string,
+	engine = { remove: removeLocalContainers, exists: hasProjectContainers },
+) {
+	const { id, projectName } = containerProjectIdentity(
+		await realpath(projectDir),
+	);
+	if (!hasContainerApproval(hoboHome, id)) {
+		if (process.platform === "linux" && (await engine.exists(projectName)))
+			throw new Error(
+				"Containers from this Bindle are still running but their approval is missing. Restore the approval, then run `hobo down` again.",
+			);
+		return false;
+	}
+	const project = await readContainerApproval(projectDir, hoboHome);
+	return withContainerLifecycle(hoboHome, id, () => engine.remove(project));
+}
+
+export type InterruptedStartCleanup = "none" | "removed" | "unconfirmed";
+
+export async function stopInterruptedLocalStart(
+	projectDir: string,
+	hoboHome: string,
+	remove = removeLocalContainers,
+): Promise<InterruptedStartCleanup> {
+	const { id } = containerProjectIdentity(await realpath(projectDir));
+	if (!hasContainerApproval(hoboHome, id)) return "none";
+	return withContainerLifecycle(hoboHome, id, async () => {
+		try {
+			const project = await readContainerApproval(projectDir, hoboHome);
+			return (await remove(project)) ? "removed" : "none";
+		} catch {
+			return "unconfirmed";
+		}
+	});
+}
+
 export async function serveLocalContainers(input: {
 	readonly projectDir: string;
 	readonly hoboHome: string;
@@ -168,6 +244,8 @@ export async function serveLocalContainers(input: {
 	readonly executionProjectDir: string;
 	readonly workloadDigest: string;
 	readonly secrets: Record<string, string>;
+	readonly onPhase?: ((phase: LocalWorkerPhase) => void) | undefined;
+	readonly signal?: AbortSignal | undefined;
 }): Promise<
 	BareMetalServeResult & { componentHost: "oci"; check: () => Promise<boolean> }
 > {
@@ -215,7 +293,9 @@ export async function serveLocalContainers(input: {
 	const stopped = new Promise<void>((done) => {
 		complete = done;
 	});
-	const probe = await engine.start();
+	const probe = await withContainerLifecycle(hoboHome, plan.id, () =>
+		engine.start(input.onPhase, input.signal),
+	);
 	return {
 		projectDir,
 		bindleName: definition.name,
@@ -230,7 +310,7 @@ export async function serveLocalContainers(input: {
 		componentHost: "oci",
 		check: engine.check,
 		close: async () => {
-			await engine.close();
+			await withContainerLifecycle(hoboHome, plan.id, engine.close);
 			complete();
 		},
 		waitUntilStopped: () => stopped,
