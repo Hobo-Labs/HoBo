@@ -21,6 +21,22 @@ it("restores changes after a snapshot, rejecting stale writes without blocking l
 		for (let revision = 1; revision < 19; revision++)
 			await actor.update(revision, (n) => n + 1);
 		expect(await open().read()).toEqual({ revision: 19, value: 19 });
+		const lease = store.journal().acquireActorLease({
+			key: "count:1",
+			holderId: "another-writer",
+			leaseTtlMs: 5000,
+		});
+		await store.append(
+			"count:1",
+			[{ type: "actor.Renamed", data: { value: 20 } }],
+			{
+				expectedSeq: 19,
+				actor: { kind: "system", id: "another-writer" },
+				tenant: "browser",
+				fenceToken: lease.fenceToken,
+			},
+		);
+		await expect(open().read()).rejects.toThrow("Invalid actor state");
 	} finally {
 		store.close();
 	}
