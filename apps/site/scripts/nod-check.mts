@@ -19,7 +19,7 @@ import {
 } from "../src/lib/examples/browser/nod/guest.js";
 import { imageDisk } from "../src/lib/examples/browser/nod/image.js";
 import { modelBackend } from "../src/lib/examples/browser/nod/model-net.js";
-import { answerModelRequest } from "../src/lib/examples/browser/nod/model-route.js";
+import { modelRouter } from "../src/lib/examples/browser/nod/model-router.js";
 
 const site = resolve(import.meta.dirname, "..");
 const out = join(site, "public/examples/browser/nod");
@@ -54,16 +54,24 @@ async function download(
 	return new Uint8Array(bytes);
 }
 
-const net = modelBackend((request) =>
-	answerModelRequest(request, async (turns, maxTokens, onText) => {
-		modelCalls.push(maxTokens);
-		const asks = turns.map((turn) => turn.content).join("\n");
-		const answer = /only \{"ok":true\}/i.test(asks)
-			? ['{"ok":true}']
-			: turns.at(-1)?.content === question
-				? ["Friday ", "at ", "2 ", "pm ", "is ", "earlier."]
-				: ["The question is missing."];
-		for (const piece of answer.slice(0, maxTokens)) onText(piece);
+const net = modelBackend(
+	modelRouter({
+		routes: () => [{ tag: "browser" }],
+		async generate(turns, maxTokens, onText) {
+			modelCalls.push(maxTokens);
+			const asks = turns.map((turn) => turn.content).join("\n");
+			const answer = /only \{"ok":true\}/i.test(asks)
+				? ['{"ok":true}']
+				: turns.at(-1)?.content === question
+					? ["Friday ", "at ", "2 ", "pm ", "is ", "earlier."]
+					: ["The question is missing."];
+			for (const piece of answer.slice(0, maxTokens)) onText(piece);
+		},
+		async harness() {
+			throw new Error("No harness runs here.");
+		},
+		fetcher: fetch,
+		report() {},
 	}),
 );
 

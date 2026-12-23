@@ -17,6 +17,7 @@ export async function artifact(
 	snapshot?: string,
 	packing = false,
 	seed: number[] = [],
+	inference = "",
 ) {
 	if (kind === "workerd") {
 		if (provider !== "cloudflare")
@@ -29,7 +30,7 @@ export async function artifact(
 		);
 	if (kind === "nod")
 		return materialize(
-			appBindle(kind, () => nodSite(id, provider === "cloudflare")),
+			appBindle(kind, () => nodSite(id, provider === "cloudflare", inference)),
 		);
 	if (kind === "hello" || kind === "todo" || kind === "agent") {
 		const helper =

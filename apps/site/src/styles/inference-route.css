@@ -1,0 +1,144 @@
+.route-lines[data-join] {
+	transform: scaleX(-1);
+}
+.guide [data-application] .route-map[data-inference-map] {
+	--hub: 5rem;
+	grid-template-columns:
+		4.2rem 0.55fr var(--hub) 0.8fr 12.1rem 0.7fr var(--hub)
+		0.8fr 12.1rem;
+}
+[data-inference-map] .route-hub {
+	width: var(--hub);
+	height: var(--hub);
+}
+[data-inference-map] .route-hub span {
+	font-size: 1.35rem;
+	text-align: center;
+}
+[data-inference-map] .route-target {
+	padding-inline: 0.6rem;
+	font-size: 0.9rem;
+	min-width: 0;
+}
+[data-inference-map] .route-target > svg {
+	display: none;
+}
+[data-inference-map] .route-target > div {
+	min-width: 0;
+	white-space: nowrap;
+}
+[data-inference-map] .route-target small {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+[data-inference-map] .target-verdict {
+	flex-shrink: 0;
+	font-size: 0.8rem;
+}
+[data-node="ai"] ~ * {
+	--height: 3.1rem;
+	--space: 0.4rem;
+}
+.guide [data-node="ai"] ~ .route-lines {
+	height: calc(5 * (var(--height) + var(--space)));
+}
+[data-node="ai"] ~ .route-targets .route-target {
+	padding-block: 0.2rem;
+}
+.guide [data-node="inference"]:is([data-quoted], [data-routed]) {
+	background: var(--spark-soft);
+	border-color: var(--spark);
+}
+.pane-step {
+	display: none;
+}
+@media (max-width: 1000px) {
+	.guide [data-application] .route-map[data-inference-map] {
+		--hub: 3.5rem;
+		--edge: 1.6rem;
+		--step: 2.75rem;
+		--leave: calc(var(--step) + 0.6rem);
+		--enter: calc(var(--step) + 1.6rem);
+		--deploy: min(43%, 17rem);
+		--infer: min(56%, 24rem);
+		--rest: calc(
+			100% -
+			var(--edge) -
+			3.3rem -
+			var(--hub) -
+			var(--deploy) -
+			var(--leave)
+		);
+		grid-template-columns:
+			calc(var(--edge) + 3.3rem) calc(0.45 * var(--rest)) var(--hub)
+			calc(0.55 * var(--rest)) var(--deploy)
+			calc(var(--leave) + var(--enter)) var(--hub)
+			calc(100% - var(--enter) - var(--hub) - var(--infer))
+			var(--infer);
+		padding-inline: 0;
+		overflow: auto hidden;
+		overscroll-behavior-x: contain;
+		scroll-snap-type: x mandatory;
+		scrollbar-width: none;
+		background-attachment: local;
+	}
+	[data-inference-map] .route-start {
+		justify-self: end;
+		scroll-snap-align: start;
+		scroll-margin-left: 2rem;
+	}
+	[data-inference-map] .route-lines[data-join] {
+		grid-area: 1 / 6;
+	}
+	.guide .pane-step {
+		display: grid;
+		place-items: center;
+		grid-area: 1 / 6;
+		position: relative;
+		z-index: 1;
+		width: var(--step);
+		height: var(--step);
+		margin-left: calc(var(--leave) + 0.3rem);
+		padding: 0;
+		border: 2px solid var(--ink);
+		border-radius: 50%;
+		background: var(--bg-raised);
+	}
+	.guide .pane-step[data-pane="ai"] {
+		margin-left: calc(var(--leave) - var(--step) - 0.3rem);
+	}
+	.pane-step[data-pane="deploy"] svg {
+		transform: rotate(180deg);
+	}
+	[data-node="ai"] ~ * {
+		--height: 3rem;
+		--space: 0.35rem;
+	}
+	[data-inference-map] [data-node="ai"] ~ .route-targets {
+		margin-right: var(--edge);
+		scroll-snap-align: end;
+		scroll-margin-right: var(--edge);
+	}
+}
+@media (max-width: 480px) {
+	.guide [data-application] .route-map[data-inference-map] {
+		--edge: 0.7rem;
+		--hub: 3.1rem;
+		--leave: calc(var(--step) + 0.45rem);
+		--enter: calc(var(--step) + 1.2rem);
+		--deploy: 6.1rem;
+		--infer: 47%;
+	}
+	.guide [data-inference-map] .route-target {
+		padding-inline: 0.45rem;
+		font-size: 0.8rem;
+	}
+	[data-inference-map] .route-start strong,
+	[data-inference-map] .edit-rules {
+		font-size: 0.68rem;
+	}
+	[data-inference-map] .route-target div > svg {
+		display: none;
+	}
+}

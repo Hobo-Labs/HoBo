@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="referrer" content="no-referrer" />
+		<meta name="viewport" content="width=device-width,initial-scale=1" />
+		<title>Signing in with OpenRouter · HoBo</title>
+		<style>
+			body {
+				font: 1.1rem/1.5 system-ui;
+				max-width: 28rem;
+				padding: 2rem;
+				margin: 12vh auto;
+			}
+			h1 {
+				font-size: 1.6rem;
+			}
+		</style>
+	</head>
+	<body>
+		<h1>Sign in with OpenRouter</h1>
+		<p role="status">Returning to the tab where you started…</p>
+		<script>
+			import { guideElement } from "../../../lib/examples/guide-element";
+			import { returnChannel } from "../../../lib/examples/live/return-channel";
+
+			const status = guideElement(document, "p");
+			const query = new URLSearchParams(location.search);
+			history.replaceState(null, "", location.pathname);
+			const state = query.get("state");
+			const code = query.get("code");
+			function failed() {
+				status.textContent = "You are not signed in. Return to the original HoBo tab and try again.";
+			}
+			if (state && code) {
+				const channel = new BroadcastChannel(returnChannel(state));
+				const timer = setTimeout(() => {
+					channel.close();
+					failed();
+				}, 30000);
+				channel.onmessage = () => {
+					clearTimeout(timer);
+					channel.close();
+					status.textContent = "You can close this tab and return to HoBo.";
+					window.close();
+				};
+				channel.postMessage({ code });
+			} else failed();
+		</script>
+	</body>
+</html>

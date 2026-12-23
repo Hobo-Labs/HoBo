@@ -101,10 +101,8 @@ export function poolControls(
 							: "Standby"
 						: "Ready"
 					: (reason ?? "");
-			guideElement(story, `[data-path="${i}"]`).toggleAttribute(
-				"data-quoted",
-				!!role,
-			);
+			for (const path of story.querySelectorAll(`[data-path="${i}"]`))
+				path.toggleAttribute("data-quoted", !!role);
 		}
 		return provision;
 	}

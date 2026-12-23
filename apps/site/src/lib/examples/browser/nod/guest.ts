@@ -1,6 +1,7 @@
 import { isJsonString, parseJsonObject } from "@hobo/core/json";
 import type { FsSource, Mount } from "unkernel/web";
-import { modelHost, modelId } from "./model-route.js";
+import { modelId } from "./model-route.js";
+import { modelHost } from "./models.js";
 
 export const nodRoot = "/data/hobo-nod";
 export const nodDisk = "hobo-nod";
@@ -116,7 +117,7 @@ function parseOwner(text: string) {
 	return { token, vault };
 }
 
-async function sh(vm: NodMachine, script: string, user = "root") {
+export async function sh(vm: NodMachine, script: string, user = "root") {
 	const result = await vm.exec("sh", ["-c", script], { user, timeout: 900000 });
 	if (result.exitCode !== 0)
 		throw new Error(
