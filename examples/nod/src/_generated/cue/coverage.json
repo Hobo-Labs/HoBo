@@ -71,49 +71,49 @@
     {
       "name": "MoveRoute",
       "file": "nod_move.cue",
-      "line": 46,
+      "line": 52,
       "supported": true
     },
     {
       "name": "MoveLimits",
       "file": "nod_move.cue",
-      "line": 52,
+      "line": 58,
       "supported": true
     },
     {
       "name": "MoveFacts",
       "file": "nod_move.cue",
-      "line": 60,
+      "line": 66,
       "supported": true
     },
     {
       "name": "MoveActions",
       "file": "nod_move.cue",
-      "line": 68,
+      "line": 74,
       "supported": true
     },
     {
       "name": "MoveWrites",
       "file": "nod_move.cue",
-      "line": 73,
+      "line": 79,
       "supported": true
     },
     {
       "name": "MoveWorkspace",
       "file": "nod_move.cue",
-      "line": 78,
+      "line": 84,
       "supported": true
     },
     {
       "name": "MoveOverlap",
       "file": "nod_move.cue",
-      "line": 83,
+      "line": 89,
       "supported": true
     },
     {
       "name": "MoveRecord",
       "file": "nod_move.cue",
-      "line": 89,
+      "line": 95,
       "supported": true
     }
   ]

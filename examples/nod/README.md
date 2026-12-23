@@ -266,7 +266,10 @@ runs has been recorded yet.
 
 ## Move Nod to another server
 
-You can move a Nod server that runs on Linux with its own Postgres. HoBo
+You can move a Nod server that was installed on Linux from the
+[upstream self-hosted bundle](https://nod.n8n.io/docs/deploy/self-host/) with
+its own Postgres. An assistant started with `hobo up` cannot move this way,
+because the upstream backup needs keys that stay in your owner store. HoBo
 checks the facts you collect and reports what happened. It does not copy
 data, change DNS or connect to either host. You run the move yourself with
 the [upstream backup and restore steps](https://nod.n8n.io/docs/deploy/server-operations/).
@@ -284,7 +287,7 @@ Write what you know about the move to `facts.json`:
     "id": "old-host",
     "microsPerHour": 7000,
     "owner": "verified",
-    "installation": "linux-server",
+    "installation": "self-hosted",
     "database": "bundled",
     "revision": "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5",
     "volumeBytes": {
@@ -306,7 +309,13 @@ Write what you know about the move to `facts.json`:
   "backup": {
     "revision": "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5",
     "digest": "sha256:<hex>",
-    "bytes": 600000000,
+    "fileBytes": {
+      "postgres.dump": 200000000,
+      "server-data.tar.gz": 150000000,
+      "workspace-data.tar.gz": 120000000,
+      "workspace-tools.tar.gz": 80000000,
+      "browser-data.tar.gz": 50000000
+    },
     "restoreVerified": true
   },
   "route": {
@@ -329,15 +338,18 @@ Write what you know about the move to `facts.json`:
 - `overlapMs` is how long you pay for both hosts. The cost counts both.
 - `backup.digest` is the checksum of your encrypted backup archive.
   `route.digest` is the checksum of your saved DNS records.
+- `backup.fileBytes` holds the size of each file in that backup. These are the
+  bytes you send, so they set the transfer cost.
 - Measure `availableBytes` after you prepare the images on the new host. The
-  backup archive and the restored volumes both have to fit.
+  encrypted archive, the unpacked backup and the restored volumes all have to
+  fit.
 - Keep `dnsTtlMs` below the approved downtime. Until it expires, some visitors
   still reach the stopped server.
 - Set `owner` to `verified` only after the owner signs in to the source and
   agrees to the move.
-- Use `null` for a price, size, revision, backup, route or downtime limit you
-  do not have yet. Use `unknown` for an installation or database you have not
-  checked.
+- Use `null` for a price, volume size, free space, revision, backup, route or
+  approved downtime you do not have yet. Use `unknown` for an installation or
+  database you have not checked.
 - Use made-up host names. Leave addresses, tokens and database addresses out.
   Extra fields are refused.
 
@@ -348,18 +360,29 @@ an error code until nothing blocks the move. It refuses these sources:
 | Source | What to do |
 | --- | --- |
 | The owner has not confirmed the move | Ask the owner to sign in and confirm. Copy nothing before that. |
+| An assistant started with `hobo up` | Keep it running where it is. |
 | Data only in the desktop app | Install a server separately. Connecting the app to a server does not move its data. |
 | An external database | Plan the move by hand with your database provider's backup. |
 | Another Nod revision | Upgrade a separate copy first, as described [below](#review-an-upgrade-on-an-isolated-host). |
 
 Have the owner approve the printed plan `digest`. Any change to the facts
-gives a new digest that needs a new approval.
+gives a new digest that needs a new approval. The one exception is the final
+backup below. It replaces the test backup, so its checksum always differs. If
+its files are larger, run the check again before you copy it. Stop the move if
+the cost or disk space no longer fits.
 
 ### Measure the move
 
-Stop the old server for the final backup, and keep it stopped afterwards. Two
-running copies would run the same schedules twice. Do not delete anything on
-the old host. You need it to recover.
+On the old server, make the final backup in this order:
+
+1. Run `docker compose stop server browser workspace`. Postgres has to keep
+   running for the backup.
+2. Run the upstream `backup.sh`. It restarts only what was running before, so
+   Nod stays stopped.
+3. Run `docker compose stop` and keep the old server stopped. Two running
+   copies would run the same schedules twice.
+
+Do not delete anything on the old host. You need it to recover.
 
 From a third machine, check Nod's address before, during and after the move.
 Write one line per check to `probes.csv` with the elapsed milliseconds and
@@ -369,7 +392,7 @@ Write one line per check to `probes.csv` with the elapsed milliseconds and
 ```json
 {
   "approvedDowntimeMs": 1800000,
-  "transferredBytes": 1050000000,
+  "transferredBytes": 600000000,
   "writes": {
     "acknowledged": ["sha256:<hex>", "sha256:<hex>"],
     "readBack": ["sha256:<hex>", "sha256:<hex>"]
@@ -393,8 +416,8 @@ Write one line per check to `probes.csv` with the elapsed milliseconds and
 - `actions.due` lists the scheduled actions that should have run during the
   move, and `actions.ran` lists what did run. List an action once for each
   time, so an hourly action due twice appears twice.
-- Use `null` for anything you did not measure. Keep names and conversations
-  out of both files.
+- Use `null` for any top-level value, or either hourly price, that you did not
+  measure. Keep names and conversations out of both files.
 
 Run `pnpm run move:report probes.csv record.json`. The report gives the time
 Nod was unreachable, the bytes transferred, the last committed change, missed

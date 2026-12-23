@@ -33,7 +33,7 @@ MoveRecord?: MoveRecord
 export interface MoveSource {
 database: ("bundled" | "external" | "unknown")
 id: Label
-installation: ("linux-server" | "desktop" | "other" | "unknown")
+installation: ("self-hosted" | "hobo-local" | "desktop" | "other" | "unknown")
 microsPerHour: (MicrosRate | null)
 owner: ("verified" | "unverified")
 revision: (Revision | null)
@@ -46,7 +46,7 @@ volumeBytes: {
 }
 }
 export interface MoveDestination {
-availableBytes: Bytes
+availableBytes: (Bytes | null)
 bundleRevision: (Revision | null)
 freshInstallation: boolean
 id: Label
@@ -54,8 +54,14 @@ microsPerHour: (MicrosRate | null)
 requirementsChecked: boolean
 }
 export interface MoveBackup {
-bytes: Bytes
 digest: Digest
+fileBytes: {
+"browser-data.tar.gz": Bytes
+"postgres.dump": Bytes
+"server-data.tar.gz": Bytes
+"workspace-data.tar.gz": Bytes
+"workspace-tools.tar.gz": Bytes
+}
 restoreVerified: boolean
 revision: Revision
 }
@@ -94,9 +100,9 @@ destination: Digest
 source: Digest
 }
 export interface MoveOverlap {
-destinationMicrosPerHour: MicrosRate
+destinationMicrosPerHour: (MicrosRate | null)
 elapsedMs: Milliseconds
-sourceMicrosPerHour: MicrosRate
+sourceMicrosPerHour: (MicrosRate | null)
 }
 export interface MoveRecord {
 actions: (MoveActions | null)

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { resolveInside } from "@hobo/core/contained-path";
 import { expect, it } from "vitest";
 import { parseMoveFacts } from "../src/_generated/cue/nod_move/parse.ts";
 import type { MoveFacts } from "../src/_generated/cue/nod_move/types.ts";
@@ -12,13 +13,24 @@ import { revision } from "../src/images.ts";
 import { assessNodMove } from "../src/move-assessment.mts";
 
 const digest = `sha256:${"a".repeat(64)}`;
-const backup = { revision, digest, bytes: 500, restoreVerified: true };
+const backup = {
+	revision,
+	digest,
+	fileBytes: {
+		"postgres.dump": 200,
+		"server-data.tar.gz": 150,
+		"workspace-data.tar.gz": 100,
+		"workspace-tools.tar.gz": 50,
+		"browser-data.tar.gz": 0,
+	},
+	restoreVerified: true,
+};
 const route = { digest, domainVerified: true, dnsTtlMs: 60_000 };
 const facts: MoveFacts = {
 	source: {
 		id: "old-host",
 		owner: "verified",
-		installation: "linux-server",
+		installation: "self-hosted",
 		database: "bundled",
 		revision,
 		microsPerHour: 7_000,
@@ -45,7 +57,7 @@ const facts: MoveFacts = {
 		maintenanceWindowMs: 3_600_000,
 		overlapMs: 86_400_000,
 		budgetMicros: 1_000_000,
-		egressMicrosPerGB: 0,
+		egressMicrosPerGB: 1_000_000,
 	},
 };
 
@@ -59,7 +71,10 @@ it("prices the overlap on both hosts and binds an approval to the exact move", (
 		ready: true,
 		blockers: [],
 		source: "unchanged",
-		plan: { transferBytes: 1_000, cost: { overlap: 384_000, total: 384_000 } },
+		plan: {
+			transferBytes: 500,
+			cost: { egress: 1, overlap: 384_000, total: 384_001 },
+		},
 	});
 	for (const changed of [
 		{ ...facts, destination: { ...facts.destination, id: "another-host" } },
@@ -76,6 +91,7 @@ it("prices the overlap on both hosts and binds an approval to the exact move", (
 it.each<[string, Partial<MoveFacts["source"]>, RegExp]>([
 	["source-owner", { owner: "unverified" }, /owner to sign in/u],
 	["source-installation", { installation: "desktop" }, /desktop app keeps/u],
+	["source-installation", { installation: "hobo-local" }, /owner store/u],
 	["source-installation", { installation: "unknown" }, /Find out whether/u],
 	["source-database", { database: "external" }, /provider's own backup/u],
 	["source-database", { database: "unknown" }, /Do not copy the database/u],
@@ -134,43 +150,44 @@ it("lists everything the owner has to settle in one assessment", () => {
 		}),
 	).toEqual(["maintenance-window"]);
 	expect(
-		blockerIds({ ...facts, route: { ...route, dnsTtlMs: 1_800_001 } }),
+		blockerIds({ ...facts, route: { ...route, dnsTtlMs: 1_800_000 } }),
 	).toEqual(["route-ttl"]);
 });
 
-it("holds an eligible move until its size, price and backup are proven", () => {
+it("holds an eligible move until its price and backup are proven", () => {
 	const assessment = assess({
 		...facts,
-		source: {
-			...facts.source,
-			microsPerHour: null,
-			volumeBytes: { ...facts.source.volumeBytes, "postgres-data": null },
-		},
+		source: { ...facts.source, microsPerHour: null },
 		backup: { ...backup, restoreVerified: false },
 	});
 	expect(assessment).toMatchObject({
 		ready: false,
-		plan: { transferBytes: "unknown", cost: { total: null } },
+		plan: { cost: { total: null } },
 	});
 	expect(assessment.blockers).toEqual([
-		{ id: "postgres-data", instruction: "Measure the transfer size." },
-		{
-			id: "plan",
-			instruction: "Confirm enough destination compute and storage.",
-		},
 		{ id: "plan", instruction: "Prove a backup restore before copying." },
 		{ id: "plan", instruction: "Verify the rates and spending limit." },
 	]);
 });
 
-it("needs room for the backup archive beside the restored volumes", () => {
-	const withRoom = (availableBytes: number) =>
-		assess({
+it("needs room for the archive, the unpacked backup and the volumes", () => {
+	const withRoom = (availableBytes: number | null) =>
+		blockerIds({
 			...facts,
 			destination: { ...facts.destination, availableBytes },
-		}).ready;
-	expect(withRoom(1_500)).toBe(true);
-	expect(withRoom(1_499)).toBe(false);
+		});
+	expect(withRoom(2_000)).toEqual([]);
+	expect(withRoom(1_999)).toEqual(["destination-storage"]);
+	expect(withRoom(null)).toEqual(["destination-storage"]);
+	expect(
+		blockerIds({
+			...facts,
+			source: {
+				...facts.source,
+				volumeBytes: { ...facts.source.volumeBytes, "server-data": null },
+			},
+		}),
+	).toEqual(["destination-storage"]);
 });
 
 it("refuses facts that carry anything beyond the reviewed fields", () => {
@@ -183,18 +200,12 @@ it("refuses facts that carry anything beyond the reviewed fields", () => {
 });
 
 async function inventory(directory: string) {
-	const entries = await readdir(directory, {
-		recursive: true,
-		withFileTypes: true,
-	});
+	const names = (await readdir(directory)).sort();
 	return Promise.all(
-		entries
-			.filter((entry) => entry.isFile())
-			.map(async (entry) => {
-				const path = join(entry.parentPath, entry.name);
-				const checksum = createHash("sha256").update(await readFile(path));
-				return `${path} ${checksum.digest("hex")}`;
-			}),
+		names.map(async (name) => {
+			const content = await readFile(resolveInside(directory, name));
+			return `${name} ${createHash("sha256").update(content).digest("hex")}`;
+		}),
 	);
 }
 

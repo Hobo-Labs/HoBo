@@ -15,7 +15,7 @@ import "list"
 	id:            #Label
 	microsPerHour: #MicrosRate | null
 	owner:         "verified" | "unverified"
-	installation:  "linux-server" | "desktop" | "other" | "unknown"
+	installation:  "self-hosted" | "hobo-local" | "desktop" | "other" | "unknown"
 	database:      "bundled" | "external" | "unknown"
 	revision:      #Revision | null
 	volumeBytes: {
@@ -33,13 +33,19 @@ import "list"
 	freshInstallation:   bool
 	requirementsChecked: bool
 	bundleRevision:      #Revision | null
-	availableBytes:      #Bytes
+	availableBytes:      #Bytes | null
 }
 
 #MoveBackup: {
-	revision:        #Revision
-	digest:          #Digest
-	bytes:           #Bytes
+	revision: #Revision
+	digest:   #Digest
+	fileBytes: {
+		"postgres.dump":          #Bytes
+		"server-data.tar.gz":     #Bytes
+		"workspace-data.tar.gz":  #Bytes
+		"workspace-tools.tar.gz": #Bytes
+		"browser-data.tar.gz":    #Bytes
+	}
 	restoreVerified: bool
 }
 
@@ -82,8 +88,8 @@ import "list"
 
 #MoveOverlap: {
 	elapsedMs:                #Milliseconds
-	sourceMicrosPerHour:      #MicrosRate
-	destinationMicrosPerHour: #MicrosRate
+	sourceMicrosPerHour:      #MicrosRate | null
+	destinationMicrosPerHour: #MicrosRate | null
 }
 
 #MoveRecord: {

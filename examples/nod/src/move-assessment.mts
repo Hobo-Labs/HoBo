@@ -8,17 +8,19 @@ import {
 	type ParsedMoveFacts,
 	parseMoveFacts,
 } from "./_generated/cue/nod_move/parse.js";
-import type { MoveFacts } from "./_generated/cue/nod_move/types.js";
+import type { MoveBackup, MoveFacts } from "./_generated/cue/nod_move/types.js";
 import { revision as supportedRevision } from "./images.ts";
 import type { MoveFinding } from "./move-evidence.mts";
 
 const installationInstructions = {
+	"hobo-local":
+		"The upstream backup cannot read an installation started with hobo up, because its keys stay in the owner store. Keep it running where it is.",
 	desktop:
 		"The desktop app keeps its data on that computer, and connecting it to a server does not move that data. Install a Linux server separately and keep the desktop data where it is.",
 	other:
 		"Only the Linux self-hosted layout can be moved. Keep this installation running and plan its move by hand.",
 	unknown:
-		"Find out whether the assistant runs from the desktop app or from a Linux server, then assess again.",
+		"Find out whether the assistant runs from the desktop app or from a self-hosted Linux server, then assess again.",
 };
 
 const databaseInstructions = {
@@ -28,13 +30,8 @@ const databaseInstructions = {
 		"Check whether Nod uses the Postgres service of its own stack, then assess again. Do not copy the database address into the facts file.",
 };
 
-function eligibility({
-	source,
-	destination,
-	backup,
-	route,
-	limits,
-}: MoveFacts) {
+function eligibility(facts: MoveFacts) {
+	const { source, destination, backup, route, limits } = facts;
 	const blockers: MoveFinding[] = [];
 	const block = (id: string, instruction: string) =>
 		blockers.push({ id, instruction });
@@ -44,7 +41,7 @@ function eligibility({
 			"source-owner",
 			"Ask the owner to sign in to the source and confirm the move. Copy nothing until they do.",
 		);
-	if (source.installation !== "linux-server")
+	if (source.installation !== "self-hosted")
 		block("source-installation", installationInstructions[source.installation]);
 	if (source.database !== "bundled")
 		block("source-database", databaseInstructions[source.database]);
@@ -63,7 +60,7 @@ function eligibility({
 	if (!destination.requirementsChecked)
 		block(
 			"destination-requirements",
-			"Check the processor, memory and Docker version of the destination against the README.",
+			"Check the processor, memory and Docker version of the destination against the upstream self-hosting requirements.",
 		);
 	if (destination.bundleRevision !== source.revision)
 		block(
@@ -90,26 +87,58 @@ function eligibility({
 	if (
 		route &&
 		limits.approvedDowntimeMs &&
-		route.dnsTtlMs > limits.approvedDowntimeMs
+		route.dnsTtlMs >= limits.approvedDowntimeMs
 	)
 		block(
 			"route-ttl",
 			"Lower the DNS time to live below the approved downtime, and wait for the old value to expire before the move.",
 		);
+	const storage = storageBlocker(facts);
+	if (storage && source.installation === "self-hosted") blockers.push(storage);
 	return blockers;
 }
 
 const sha256 = (text: string) =>
 	createHash("sha256").update(text).digest("hex");
 
-function resources({ volumeBytes }: MoveFacts["source"]): MoveResource[] {
+const total = (sizes: readonly number[]) =>
+	sizes.reduce((sum, bytes) => sum + bytes, 0);
+
+function storageBlocker({
+	source,
+	destination,
+	backup,
+}: MoveFacts): MoveFinding | undefined {
+	const volumes = Object.values(source.volumeBytes).filter(
+		(bytes) => bytes !== null,
+	);
+	if (
+		destination.availableBytes === null ||
+		volumes.length < Object.keys(source.volumeBytes).length
+	)
+		return {
+			id: "destination-storage",
+			instruction:
+				"Measure every source volume and the free space on the destination.",
+		};
+	if (!backup) return undefined;
+	const required = total(volumes) + 2 * total(Object.values(backup.fileBytes));
+	return destination.availableBytes < required
+		? {
+				id: "destination-storage",
+				instruction: `Free at least ${required} bytes on the destination for the encrypted archive, the unpacked backup and the restored volumes.`,
+			}
+		: undefined;
+}
+
+function resources({ fileBytes }: MoveBackup): MoveResource[] {
 	return [
 		{ id: "server", kind: "web", bytes: null, supported: true },
 		{ id: "browser", kind: "worker", bytes: null, supported: true },
 		{ id: "workspace", kind: "worker", bytes: null, supported: true },
-		...Object.entries(volumeBytes).map(([id, bytes]) => ({
+		...Object.entries(fileBytes).map(([id, bytes]) => ({
 			id,
-			kind: id === "postgres-data" ? ("database" as const) : ("files" as const),
+			kind: id === "postgres.dump" ? ("database" as const) : ("files" as const),
 			bytes,
 			supported: true,
 		})),
@@ -118,10 +147,16 @@ function resources({ volumeBytes }: MoveFacts["source"]): MoveResource[] {
 
 function planMove(facts: MoveFacts) {
 	const { source, destination, backup, route, limits } = facts;
-	if (!backup || !route || !source.revision || !limits.approvedDowntimeMs)
+	if (
+		!backup ||
+		!route ||
+		!source.revision ||
+		!limits.approvedDowntimeMs ||
+		destination.availableBytes === null
+	)
 		return null;
-	const moved = resources(source);
-	const plan = assessMove({
+	const moved = resources(backup);
+	return assessMove({
 		source: source.id,
 		target: destination.id,
 		applicationDigest: sha256(source.revision),
@@ -130,7 +165,7 @@ function planMove(facts: MoveFacts) {
 		sourceSchema: source.revision,
 		supportedSchemas: [supportedRevision],
 		resources: moved,
-		capacityBytes: Math.max(0, destination.availableBytes - backup.bytes),
+		capacityBytes: destination.availableBytes,
 		availableSlots: moved.length,
 		egressMicrosPerGB: limits.egressMicrosPerGB,
 		overlapMicrosPerHour:
@@ -143,62 +178,51 @@ function planMove(facts: MoveFacts) {
 		budgetMicros: limits.budgetMicros,
 		validatedBackup: backup.restoreVerified,
 	});
-	const unmeasured = plan.actions
-		.filter(({ action }) => action === "blocked")
-		.map(({ id, next }) => ({ id, instruction: next }));
-	const listed = new Set(
-		unmeasured.map(({ id, instruction }) => `${id}: ${instruction}`),
-	);
-	return {
-		plan,
-		blockers: [
-			...unmeasured,
-			...plan.blockers
-				.filter((blocker) => !listed.has(blocker))
-				.map((instruction) => ({ id: "plan", instruction })),
-		],
-	};
 }
 
 export function assessNodMove(facts: ParsedMoveFacts) {
 	const refusals = eligibility(facts);
-	const planned = refusals.length ? null : planMove(facts);
-	const blockers = planned?.blockers ?? refusals;
+	const plan = refusals.length ? null : planMove(facts);
+	const blockers =
+		plan?.blockers.map((instruction) => ({ id: "plan", instruction })) ??
+		refusals;
 	return {
-		ready: planned !== null && blockers.length === 0,
+		ready: plan !== null && blockers.length === 0,
 		blockers,
-		plan: planned && {
+		plan: plan && {
 			digest: stableDigest({
 				facts: JSON.parse(JSON.stringify(facts)),
-				plan: planned.plan.digest,
+				plan: plan.digest,
 			}),
-			transferBytes: planned.plan.transferBytes ?? "unknown",
-			cost: planned.plan.cost,
-			actions: planned.plan.actions,
+			transferBytes: plan.transferBytes,
+			cost: plan.cost,
+			actions: plan.actions,
 		},
 		source: "unchanged",
 	};
 }
 
+async function loadFacts(path: string) {
+	try {
+		return parseMoveFacts(JSON.parse(await readFile(path, "utf8")));
+	} catch (error) {
+		console.error(
+			error instanceof CueConstraintError
+				? error.message
+				: "Could not read the facts file as JSON.",
+		);
+		return undefined;
+	}
+}
+
 if (import.meta.main) {
 	const [path, ...rest] = process.argv.slice(2);
-	if (!path || rest.length) {
+	if (!path || rest.length)
 		console.error("Provide one JSON file with the facts of the move.");
-		process.exitCode = 2;
-	} else {
-		try {
-			const assessment = assessNodMove(
-				parseMoveFacts(JSON.parse(await readFile(path, "utf8"))),
-			);
-			console.log(JSON.stringify(assessment, null, "\t"));
-			process.exitCode = assessment.ready ? 0 : 1;
-		} catch (error) {
-			console.error(
-				error instanceof CueConstraintError
-					? error.message
-					: "Could not read the facts file as JSON.",
-			);
-			process.exitCode = 2;
-		}
-	}
+	const facts = path && !rest.length ? await loadFacts(path) : undefined;
+	if (facts) {
+		const assessment = assessNodMove(facts);
+		console.log(JSON.stringify(assessment, null, "\t"));
+		process.exitCode = assessment.ready ? 0 : 1;
+	} else process.exitCode = 2;
 }

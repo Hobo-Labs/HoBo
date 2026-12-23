@@ -182,6 +182,19 @@ it("reports what was not measured as unknown and withholds a pass", () => {
 	});
 });
 
+it("leaves the overlap cost unknown until both hosts have a price", () => {
+	expect(
+		report(probes, {
+			...record,
+			overlap: {
+				elapsedMs: 5_400_000,
+				sourceMicrosPerHour: 7_001,
+				destinationMicrosPerHour: null,
+			},
+		}),
+	).toMatchObject({ verdict: "incomplete", unmeasured: ["overlapCost"] });
+});
+
 it("fails an outage that already passed the limit before it ended", () => {
 	const result = report("0,reachable\n1000,unreachable\n9000,unreachable", {
 		...record,

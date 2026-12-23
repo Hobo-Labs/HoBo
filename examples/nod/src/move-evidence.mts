@@ -1,5 +1,4 @@
 import { readFile } from "node:fs/promises";
-import { CueConstraintError } from "@hobo/core/cue";
 
 import {
 	type ParsedMoveRecord,
@@ -81,7 +80,12 @@ function hourlyCharge(elapsedMs: number, microsPerHour: number) {
 }
 
 function overlapCost(overlap: MoveRecord["overlap"]) {
-	if (!overlap) return unknown;
+	if (
+		!overlap ||
+		overlap.sourceMicrosPerHour === null ||
+		overlap.destinationMicrosPerHour === null
+	)
+		return unknown;
 	const sourceMicros = hourlyCharge(
 		overlap.elapsedMs,
 		overlap.sourceMicrosPerHour,
@@ -232,26 +236,33 @@ export function reportMove(probes: string, record: ParsedMoveRecord) {
 	return { verdict, failures, unmeasured, ...measured } as const;
 }
 
+async function loadEvidence(probesPath: string, recordPath: string) {
+	try {
+		const probes = await readFile(probesPath, "utf8");
+		summarizeMoveProbes(probes);
+		const record = parseMoveRecord(
+			JSON.parse(await readFile(recordPath, "utf8")),
+		);
+		return { probes, record };
+	} catch (error) {
+		console.error(
+			error instanceof TypeError
+				? error.message
+				: "Could not read the probe file and the move record.",
+		);
+		return undefined;
+	}
+}
+
 if (import.meta.main) {
 	const [probes, record, ...rest] = process.argv.slice(2);
-	if (!probes || !record || rest.length) {
+	const complete = probes && record && !rest.length;
+	if (!complete)
 		console.error("Provide one probe file and one JSON move record.");
-		process.exitCode = 2;
-	} else {
-		try {
-			const report = reportMove(
-				await readFile(probes, "utf8"),
-				parseMoveRecord(JSON.parse(await readFile(record, "utf8"))),
-			);
-			console.log(JSON.stringify(report, null, "\t"));
-			process.exitCode = report.verdict === "passed" ? 0 : 1;
-		} catch (error) {
-			console.error(
-				error instanceof CueConstraintError
-					? error.message
-					: "Could not read the probe file and the move record.",
-			);
-			process.exitCode = 2;
-		}
-	}
+	const evidence = complete ? await loadEvidence(probes, record) : undefined;
+	if (evidence) {
+		const report = reportMove(evidence.probes, evidence.record);
+		console.log(JSON.stringify(report, null, "\t"));
+		process.exitCode = report.verdict === "passed" ? 0 : 1;
+	} else process.exitCode = 2;
 }

@@ -18,14 +18,14 @@ message MoveDestination {
   bool fresh_installation = 3;
   bool requirements_checked = 4;
   optional string bundle_revision = 5;
-  int64 available_bytes = 6;
+  optional int64 available_bytes = 6;
 }
 
 message MoveBackup {
   string revision = 1;
   string digest = 2;
   bool restore_verified = 3;
-  int64 bytes = 4;
+  map<string, int64> file_bytes = 4;
 }
 
 message MoveRoute {
@@ -67,8 +67,8 @@ message MoveActions {
 
 message MoveOverlap {
   int64 elapsed_ms = 1;
-  int64 source_micros_per_hour = 2;
-  int64 destination_micros_per_hour = 3;
+  optional int64 source_micros_per_hour = 2;
+  optional int64 destination_micros_per_hour = 3;
 }
 
 message MoveRecord {
