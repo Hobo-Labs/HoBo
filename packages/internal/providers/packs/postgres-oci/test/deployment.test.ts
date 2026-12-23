@@ -96,7 +96,27 @@ describe("buildPostgresContainerSpec", () => {
 		assert.equal(spec.env.POSTGRES_DB, "app");
 		assert.equal(spec.env.POSTGRES_USER, "postgres");
 		assert.equal(spec.env.POSTGRES_HOST_AUTH_METHOD, "scram-sha-256");
+		assert.equal(
+			spec.env.POSTGRES_INITDB_ARGS,
+			"--auth-host=scram-sha-256 --set=password_encryption=scram-sha-256",
+		);
 		assert.deepEqual(spec.command, ["postgres", "-c", "max_connections=100"]);
+	});
+
+	it("applies md5 to loopback connections and still stores SCRAM verifiers", () => {
+		const { env } = buildPostgresContainerSpec(
+			manifest,
+			configWith({
+				dataVolume: "pgdata",
+				superuserPasswordRef: SUPERUSER_REF,
+				hostAuthMethod: "md5",
+			}),
+		);
+		assert.equal(env.POSTGRES_HOST_AUTH_METHOD, "md5");
+		assert.equal(
+			env.POSTGRES_INITDB_ARGS,
+			"--auth-host=md5 --set=password_encryption=scram-sha-256",
+		);
 	});
 
 	it("refuses to describe a deployment with no durable storage", () => {
