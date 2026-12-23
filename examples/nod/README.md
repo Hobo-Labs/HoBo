@@ -104,6 +104,24 @@ operating system would conflict. It opens no port and does not install the
    cd examples/nod
    ```
 
+   No public `hobo` package is available yet. To use the CLI from this
+   checkout, build it once from the repository root and put it on your `PATH`:
+
+   ```sh
+   pnpm --filter '@hobo/cli...' install --frozen-lockfile --ignore-scripts
+   pnpm exec turbo run build --filter=@hobo/cli
+   chmod +x apps/cli/dist/bin/hobo-launcher.js
+   mkdir -p "$HOME/.local/bin"
+   ln -s "$PWD/apps/cli/dist/bin/hobo-launcher.js" "$HOME/.local/bin/hobo"
+   export PATH="$HOME/.local/bin:$PATH"
+   hobo --help
+   ```
+
+   The installed `hobo up` and `hobo down` need a HoBo sign-in, even for local
+   containers. They use either a configured relay that this computer can reach,
+   or an OIDC issuer you configured and signed in to with `hobo login`. See
+   [Choose a sign-in provider](../../apps/cli/README.md#choose-a-sign-in-provider).
+
    Review the [local services](local.compose.json) and
    [preparation script](prepare.mts). The restricted runtime proxy needs
    the host Docker socket. Docker administrators can access this installation,
@@ -132,6 +150,14 @@ operating system would conflict. It opens no port and does not install the
    check fails. If your firewall blocks outbound traffic by default, also allow
    Docker Hub, `ghcr.io` and the npm, Debian and PyPI hosts that the image
    builds use.
+   If your network needs a proxy, set `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`
+   before you run preparation. The checks, downloads and image builds use them,
+   and a proxy on this computer’s own loopback address works. Docker downloads
+   base images itself, so also [set the proxy for the Docker daemon](https://docs.docker.com/engine/daemon/proxy/).
+   A proxy that replaces TLS certificates is not supported, because the image
+   builds do not trust its certificate.
+   If a Docker or Git step fails, preparation shows the end of that tool’s own
+   error with recognized credentials removed.
    `hobo doctor` then reports the host and which containers, networks and
    volumes HoBo would create, reuse or adopt. A first `hobo up` needs 10 GiB
    of free disk for the new volumes.

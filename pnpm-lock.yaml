@@ -1386,6 +1386,9 @@ importers:
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
+      '@hobo/redaction':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/redaction
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/local

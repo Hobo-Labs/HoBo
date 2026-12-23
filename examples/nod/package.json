@@ -15,6 +15,7 @@
 		"@hobo/bindles": "workspace:*",
 		"@hobo/cd-core": "workspace:*",
 		"@hobo/data-node-sqlite": "workspace:*",
+		"@hobo/redaction": "workspace:*",
 		"@hobo/runtime-local": "workspace:*"
 	},
 	"devDependencies": {

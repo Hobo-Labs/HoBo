@@ -34,6 +34,11 @@ import {
 	prepareImages,
 	serviceImages,
 } from "./src/prepare-images.mts";
+import {
+	proxySettings,
+	useProxy,
+	warnWithoutDaemonProxy,
+} from "./src/proxy.mts";
 import { nodRelease } from "./src/release.ts";
 
 const { model, proxy } = nodRelease;
@@ -90,6 +95,9 @@ async function main() {
 			"Retaining a bundle needs the pinned source. Omit --offline.",
 		);
 
+	const outbound = proxySettings(process.env);
+	if (outbound.proxied) useProxy(outbound.variables);
+
 	const retention = values.store
 		? await loadRetention(values.store)
 		: undefined;
@@ -144,11 +152,12 @@ async function main() {
 	const forgetScratch = removeWhenInterrupted(scratch);
 	const temporary = join(approvals, `.${randomUUID()}`);
 	try {
-		const run = hostCommands(scratch);
+		const run = hostCommands(scratch, outbound.variables);
 		await requireSupportedHost(run);
 		if (retention) await requireDigestPreservingStore(run);
 		if (!bundle && !values.offline) {
 			await requireImageBuilder(run);
+			if (outbound.proxied) await warnWithoutDaemonProxy(run);
 			await requireBuildSpace(run, nodRelease);
 			const modelReady =
 				values.model || (await present(join(approvals, model.name)));
@@ -192,7 +201,13 @@ async function main() {
 				values.offline,
 				values.proxy,
 			);
-			images = await prepareImages(run, scratch, nodRelease, values.offline);
+			images = await prepareImages(
+				run,
+				scratch,
+				nodRelease,
+				values.offline,
+				outbound.buildOptions,
+			);
 			if (retention) {
 				const acquiredMs = Date.now() - startedAt;
 				const retained = await retention.withStoreWriter(
@@ -251,4 +266,9 @@ async function main() {
 	);
 }
 
-await main();
+try {
+	await main();
+} catch (error) {
+	console.error(error instanceof Error ? error.message : error);
+	process.exitCode = 1;
+}
