@@ -258,7 +258,6 @@ export function releaseProjection(
 	const admitted = new Map<string, PlanEntry>();
 	const verified = new Map<string, VerifiedRevision[]>();
 	const regressed = new Set<string>();
-	const recoveries = new Map<string, number>();
 	const breaches = new Map<string, BreachLink[]>();
 	const currentSets = new Map<string, string>();
 	const campChanges = new Map<
@@ -877,57 +876,6 @@ export function releaseProjection(
 			plan.rolloutVersion = seq;
 			const entry = { ...common, releaseId: plan.releaseId, planId };
 			const item = linked ? { ...entry, operationId: linked } : entry;
-			release.timeline.push(item);
-			return item;
-		}
-		if (type === "release.RecoveryObserved") {
-			const operationId = digest(data.operationId);
-			const operation = operationId && operations.get(operationId);
-			const target = plan?.desired.find((item) => item.stepId === data.stepId);
-			const step = target && plan?.steps.get(target.stepId);
-			const release = plan && releases.get(plan.releaseId);
-			const sourceId = digest(data.sourcePlan);
-			const source = sourceId ? plans.get(sourceId) : undefined;
-			const failed = source?.desired.find(
-				(item) => item.stepId === data.sourceStep,
-			);
-			const breach = failed && source?.steps.get(failed.stepId)?.breach;
-			if (
-				!operation ||
-				!target?.operation ||
-				!RESTORING.has(target.operation) ||
-				!step ||
-				!release ||
-				release.withdrawn ||
-				!source ||
-				!breach ||
-				(data.status !== "READY" && data.status !== "HEALTH_BREACH") ||
-				seq !== (recoveries.get(operation.operationId) ?? 1) + 1 ||
-				streamId !== `cd-recovery-${operationId}` ||
-				operation.planId !== planId ||
-				operation.stepId !== target.stepId ||
-				operation.state !== "accepted" ||
-				releases.get(source.releaseId)?.app !== release.app
-			)
-				return;
-			const key = destinationKey(release.app, target);
-			if (key !== destinationKey(release.app, failed)) return;
-			step.configDigest = operation.requestDigest;
-			step.status = data.status;
-			recoveries.set(operation.operationId, seq);
-			if (step.status === "READY") {
-				const candidate = revisionOf(plan, release, target);
-				delete step.breach;
-				regressed.delete(revisionKey(key, candidate));
-				breach.restored = candidate;
-			}
-			settle(plan, release, target, step);
-			const item = {
-				...common,
-				releaseId: plan.releaseId,
-				planId,
-				operationId: operation.operationId,
-			};
 			release.timeline.push(item);
 			return item;
 		}

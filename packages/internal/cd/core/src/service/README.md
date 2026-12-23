@@ -291,9 +291,9 @@ destination:
   rollout does not replace it.
 - `breach` appears on a failed step with the decision `reason`. `previous` names
   the newest healthy release, plan, version and digest from before the failure.
-  `restoredBy` names the plan that later restored that release and passed,
-  through a rollout or `recoverRelease`. It disappears if that restore later
-  fails its health policy.
+  `restoredBy` names the reviewed `restore` plan that later returned to that
+  release and passed. It disappears if that restore later fails its health
+  policy.
 - `hold` is `OUTSIDE_WINDOW` on an unfinished step whose own plan has a closed
   change window. Other destinations of the release do not carry it.
 

@@ -11,7 +11,6 @@ import {
 } from "../promotion/release-plan.js";
 import type { OperationProvider } from "../reconcile/release-operations.js";
 import type { ReleaseControllerPorts } from "../rollout/release-controller.js";
-import type { RecoveryPorts } from "../rollout/release-recovery.js";
 import {
 	type ReleaseReaderMode,
 	selectReleaseReader,
@@ -21,6 +20,10 @@ import {
 const modes = ["off", "shadow", "enabled", "stopped"] as const;
 export type ReleaseMode = (typeof modes)[number];
 type Step = ReviewedPlan["assignments"][number];
+type RecoveryPorts = Readonly<{
+	tenant: string;
+	provider(step: Step, expectedVersion: string): OperationProvider;
+}>;
 export type ReleaseCohort = Readonly<{
 	tenant: string;
 	app: string;
