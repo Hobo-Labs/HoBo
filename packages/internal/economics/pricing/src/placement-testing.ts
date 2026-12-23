@@ -110,6 +110,7 @@ const smallHost = {
 	choice: "move",
 	source: "small-rates",
 	beforeCredit: "3",
+	moveCost: "0",
 	credit: null,
 	total: "3",
 	monthlyAfterCredit: "3",
@@ -121,6 +122,7 @@ const currentHost = {
 	choice: "stay",
 	source: "current-rates",
 	beforeCredit: "8",
+	moveCost: "0",
 	changeFromBaseline: "0",
 	monthlyAfterCredit: "8",
 	monthlyAfterStop: "2",
@@ -221,3 +223,75 @@ export const placementGolden: readonly {
 		},
 	},
 ];
+
+export const serverInventory = {
+	workload: "assistant",
+	startDay: 20_000,
+	resources: [
+		{ name: "server", service: true },
+		{ name: "files", service: false },
+	],
+} as const satisfies PlacementInventory;
+
+const serverTerms = {
+	...terms,
+	features: ["docker"],
+	privateNetwork: false,
+	maxServices: 1,
+	maxCpuMilli: 2000,
+	maxMemoryMib: 4096,
+	region: "eu-west",
+} satisfies Partial<PlacementCostBook["quotes"]["terms"][number]>;
+
+export const serverCostBook = {
+	usage: [
+		{
+			resource: "server",
+			retainedGib: "0",
+			backupGib: "0",
+			dailyEgressGib: "1",
+			dailyBuildMinutes: "0",
+		},
+		{
+			resource: "files",
+			retainedGib: "20",
+			backupGib: "20",
+			dailyEgressGib: "0",
+			dailyBuildMinutes: "0",
+		},
+	],
+	quotes: {
+		region: "eu-west",
+		currency: "USD",
+		minorDigits: 2,
+		accounts: ["home-lab", "vm-provider"],
+		requiredFeatures: ["docker"],
+		needsPrivateNetwork: false,
+		cpuMilliPerService: 1000,
+		memoryMibPerService: 2048,
+		maxFirstMonthCost: "10",
+		model: { kind: "user-managed-subscription" },
+		terms: [
+			{
+				...serverTerms,
+				id: "adopted-server",
+				choice: "stay",
+				source: "owner-declared-cost",
+				account: "home-lab",
+				serviceDay: "0.4",
+			},
+			{
+				...serverTerms,
+				id: "dedicated-vm",
+				choice: "move",
+				source: "vm-rates",
+				account: "vm-provider",
+				serviceDay: "0.2",
+				diskGibDay: "0.002",
+				backupGibDay: "0.001",
+				transferGib: "0.01",
+				overlap: "0.4",
+			},
+		],
+	},
+} satisfies PlacementCostBook;
