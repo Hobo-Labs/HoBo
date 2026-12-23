@@ -241,6 +241,8 @@ credentials, signed URLs or provider error text, in the observation.
    expand-volume and refresh-binding require the corresponding verified
    incident and its revision. Promote needs a different target. Restore
    requires the rollback reference. Cleanup targets the current revision.
+   Pause stops the current revision and keeps its stored data. Resume requires
+   an observed `stopped` condition. Both need the deploy permission.
 3. Review the outcome, executor, maximum charge, expiry, rollback pointer
    and digest with the owner. For a read-only requester the planned executor
    is the owner. Forward the returned approval object unchanged to the owner.
@@ -261,7 +263,8 @@ operation ID as the idempotency key. The service checks the bound at
 proposal, approval and execution. After an attempt the host must take a
 new probe. Recovery requires a distinct healthy fact measured between
 dispatch and verification, inclusive, and a postcondition that returns
-the boolean `true`. A thrown error, missing result or malformed verdict
+the boolean `true`. A pause requires a distinct `stopped` fact instead.
+A thrown error, missing result or malformed verdict
 records a failed operation. The service validates the completion before
 appending it. Inspecting or replaying that result preserves the failure
 without invoking the driver again.
