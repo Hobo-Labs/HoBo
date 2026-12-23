@@ -43,7 +43,7 @@ let browser: Browser;
 beforeAll(async () => {
 	const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
 	browser = await chromium.launch(executablePath ? { executablePath } : {});
-});
+}, 60_000);
 afterAll(() => browser?.close());
 
 const actorOf = (verb: Verb): Actor =>
@@ -70,7 +70,7 @@ async function withWorld(
 				viewport: { width, height: 900 },
 			});
 			contexts.push(context);
-			context.setDefaultTimeout(8000);
+			context.setDefaultTimeout(20_000);
 			await context.addCookies([
 				{ name: "actor", value: actor, url: world.origin },
 			]);

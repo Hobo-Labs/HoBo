@@ -87,6 +87,7 @@ if [ "$EVENT_NAME" = "merge_group" ]; then
 		exit 0
 	fi
 	node --no-warnings scripts/ci/repo-scan.mts
+	pnpm run lint:all
 	if [ "${HOBO_CI_VERIFIED_IMPACT:-}" = "true" ]; then
 		echo "Matching PR checkpoint covers affected checks. Plugin validation completed on the queue commit."
 		exit 0

@@ -162,3 +162,47 @@ it("stops after mid-stream revocation and leaves a denial in the audit stream", 
 	expect(proposeOnce).not.toHaveBeenCalled();
 	stop();
 });
+
+it("does not advise on an observation from the future", async () => {
+	const { tick, clock, drift, proposeOnce, stop } = observer();
+	drift.mockResolvedValueOnce({
+		more: false,
+		rows: [
+			{
+				seq: 1,
+				observedAtMs: 1000,
+				state: "unhealthy",
+				evidence: "b".repeat(64),
+			},
+		],
+	});
+	clock.mockReturnValue(999);
+	await tick();
+	expect(proposeOnce).not.toHaveBeenCalled();
+	stop();
+	await tick();
+	expect(drift).toHaveBeenCalledOnce();
+});
+
+it("requires a monitoring grant and an accountable owner", () => {
+	const granted = restrictMonitoring(authGranting(["governance-drift"]), {
+		profile: "governance-observer",
+		cwd: "/yard",
+		camp: "prod",
+		isCurrent: () => true,
+	});
+	for (const [auth, owner] of [
+		[authGranting(["governance-drift"]), "on-call"],
+		[granted, " "],
+	] as const)
+		expect(() =>
+			scheduleGovernanceObserver({
+				server: createHoboMcpServer({ cli: createHoboCli() }),
+				auth,
+				owner,
+				now: () => 0,
+				schedule: () => () => {},
+				proposeOnce: async () => {},
+			}),
+		).toThrow("accountable owner");
+});
