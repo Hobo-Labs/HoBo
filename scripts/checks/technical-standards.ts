@@ -10,6 +10,7 @@ import {
 	trackedPinnedDownloadFindings,
 } from "./pinned-downloads.mts";
 import { trackedUnpinnedNodeFindings } from "./pinned-node-entrypoints.mts";
+import { releaseAgeSettingFindings } from "./release-age-settings.mts";
 import { PACT_LEDGER, trackedPactReplayFindings } from "./replayed-pacts.mts";
 import { trackedTsxFindings } from "./tsx-runner.mts";
 import { ciCallers, unreachedCommandFindings } from "./unreached-commands.mts";
@@ -46,6 +47,7 @@ Enforces HoBo's compile-time-first technical standards on changed files:
   or declares why it is local-only.
 - Every declared test command, root or package, selects at least one test, and
   none passes an empty selection.
+- pnpm-workspace.yaml keeps the seven-day wait on new dependency versions.
 - A test replays every committed *.pact.json, or ${PACT_LEDGER} lists it.`);
 		process.exit(0);
 	}
@@ -465,6 +467,18 @@ if (tsxFindings.length > 0) {
 			...tsxFindings.map(
 				(finding) => `- ${finding.file}:${finding.line}: ${finding.text}`,
 			),
+		].join("\n"),
+	);
+}
+
+const releaseAgeFindings = releaseAgeSettingFindings(
+	manifestText("pnpm-workspace.yaml"),
+);
+if (releaseAgeFindings.length > 0) {
+	fail(
+		[
+			"pnpm-workspace.yaml must keep the seven-day wait on new dependency versions. A security fix that cannot wait goes in scripts/ci/data-models/release_age.cue:",
+			...releaseAgeFindings.map((finding) => `- ${finding}`),
 		].join("\n"),
 	);
 }

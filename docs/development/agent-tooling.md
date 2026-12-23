@@ -740,16 +740,27 @@ fixes it. Remove one as soon as its parent allows the fixed version:
 | `jaeger-client>uuid` | the Dagger SDK no longer brings in `jaeger-client` |
 | `svgo>css-select`, `svgo>css-what` | `svgo` depends on `css-select` 7 and `css-what` 8.1.0 or later |
 
-To take the newest version the existing ranges allow, name the packages and keep the seven-day wait. This
+`pnpm-workspace.yaml` applies the seven-day wait to every install, add and update that picks new versions:
+
+| Setting | Why |
+| --- | --- |
+| `minimumReleaseAge: 10080` | seven days, in minutes; pnpm's own default is one day |
+| `minimumReleaseAgeStrict: false` | strict mode refuses `pnpm add` and `--fix-lockfile` while the lockfile pins a version under a week old |
+| `trustLockfile: true` | without it, every install, frozen ones included, re-checks versions already pinned and fails on a young one |
+
+With strict mode off, pnpm still takes a young version when you name it exactly or when nothing older fits. The
+`release-age` lane below refuses it. `--fix-lockfile` can move a pinned young version back to an older one.
+
+To take the newest version the existing ranges allow, name the packages. This
 changes only `pnpm-lock.yaml`; `--no-save` keeps the manifests as they are:
 
 ```bash
-pnpm update -r --depth Infinity <package...> --lockfile-only --no-save --ignore-scripts \
-  --config.minimum-release-age=10080 --config.minimum-release-age-strict=false --config.trust-lockfile=true
+pnpm update -r --depth Infinity <package...> --lockfile-only --no-save --ignore-scripts
 ```
 
-With `minimumReleaseAgeStrict` off, pnpm adds every younger version it accepts to `minimumReleaseAgeExclude` in
-`pnpm-workspace.yaml`. Delete those entries before committing, or the packages skip the one-week wait.
+pnpm adds every younger version it accepts to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. Delete those
+entries before committing. `standards:check` refuses them, and any change to the three settings
+(`scripts/checks/release-age-settings.mts`), because exceptions belong in `release_age.cue` with a reason.
 
 The [`release-age` lane](../ci/lanes.md#seven-day-wait-on-new-versions) checks the wait on every pull request that
 changes `pnpm-lock.yaml`, however the versions got there. It fails on an added version that has been on npm for
@@ -763,7 +774,7 @@ update (with at most a workspace `package.json` pin, which the gate also does no
 documentation line. A root `package.json` or `pnpm-workspace.yaml` change still does.
 
 pnpm 10 applied the seven-day wait to versions the lockfile already pinned, so every npm run failed or timed
-out from 16 November to 21 December 2026. pnpm 12 with the flags Dependabot passes to it applies the wait only
+out from 16 November to 21 December 2026. pnpm 12 with `trustLockfile` applies the wait only
 to versions it newly picks.
 
 ## PR impact classification (shadow)
