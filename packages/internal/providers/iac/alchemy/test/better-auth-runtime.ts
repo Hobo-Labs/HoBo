@@ -60,7 +60,7 @@ export async function migrateBetterAuthPostgresStore(
 	namespace: string,
 	bundlePlan: BetterAuthBundlePlan,
 ) {
-	const { schema: port } = createPostgresEngine({
+	const { schema: port, dropSchemaSnapshot } = createPostgresEngine({
 		executor: createPgExecutor(pool),
 		namespace,
 		schemaTables: planBetterAuthRelationalMigrations(
@@ -72,7 +72,7 @@ export async function migrateBetterAuthPostgresStore(
 		(sql) => port.verify(sql),
 		bundlePlan.config,
 	);
-	return await runInPlaceEvolve({
+	const result = await runInPlaceEvolve({
 		port,
 		plan: planBetterAuthPostgresMigration(
 			planBetterAuthRelationalMigrations(bundlePlan, { currentSchema }),
@@ -84,6 +84,8 @@ export async function migrateBetterAuthPostgresStore(
 			verifiedAt: new Date().toISOString(),
 		}),
 	});
+	if (result.snapshot !== undefined) await dropSchemaSnapshot(result.snapshot);
+	return result;
 }
 
 export function betterAuthOptions(
