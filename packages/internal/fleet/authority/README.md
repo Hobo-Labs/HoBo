@@ -85,6 +85,7 @@ The shipped authority binary imports sign-in factories from `@hobo/fleet-signin`
   issuer (ES256 JWKS, as the pact's example); the deployed `JwtSvidIssuer`
   serves RS256 keys, whose JWKS would not type-match the example's `x`/`y`.
 - **Tests:** `test/`, with `*.integration.test.ts` against `nats-server`.
+  `test:integration` fails when it selects no file.
 
 ## Architecture placement
 
