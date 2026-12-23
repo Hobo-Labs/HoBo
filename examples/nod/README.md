@@ -171,6 +171,8 @@ The [Nod server](https://github.com/n8n-io/nod/tree/3ff582d06657b438ef8c2ad2f496
 uses Postgres and controls the browser and workspace through upstream’s
 [restricted Docker proxy](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/deployment/self-host/docker-proxy.mjs).
 Only that proxy mounts the socket. Its allowlist enforces the restriction.
+The [service tests](test/nod.test.ts) fail if another service gains the socket
+or a private service publishes a port.
 The read-only mount alone cannot limit Docker API operations. The workspace
 and browser use Docker’s `none` networking mode, which removes the need for
 upstream’s privileged firewall service. Internal networks isolate the server,
