@@ -68,8 +68,8 @@ ts: string
 type: string
 }
 export interface CdCampCurrent {
+build_id?: string
 camp_id: string
-freight_id?: string
 set_id?: string
 }
 export interface CdPipelineNodeView {
@@ -80,8 +80,8 @@ from_sources?: string[]
 json_available: string
 name: string
 placement?: string
+qualified_build_id?: string
 qualified_camp_ids?: string[]
-qualified_freight_id?: string
 }
 export interface CdTimelineEntry {
 at: string

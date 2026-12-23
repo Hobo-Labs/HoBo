@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
 	ApproveCdPromotion,
 	ApproverId,
+	BuildDigest,
 	CampNotInWave,
 	CampOutcomeAlreadyRecorded,
 	CampRealizationFailed,
@@ -38,7 +39,6 @@ import {
 	CdRelease,
 	CdReleaseHandlers,
 	CdVerificationGate,
-	FreightDigest,
 	NonEmptyReason,
 	NonNegativeCount,
 	PromotionNotPendingApproval,
@@ -73,7 +73,7 @@ function runRealizerConformance(
 		it("realizes and rolls back a camp through the typed ExternalSystem contract", async () => {
 			const promotionId = CdPromotionId.make("promo-conformance-1");
 			const campId = CampTargetId.make("camp-conformance-1");
-			const freightDigest = FreightDigest.make("sha256:conformance-v1");
+			const buildDigest = BuildDigest.make("sha256:conformance-v1");
 
 			const result = await Effect.runPromise(
 				Effect.gen(function* () {
@@ -81,7 +81,7 @@ function runRealizerConformance(
 					const realized = yield* realizer.realizeCamp({
 						promotionId,
 						campId,
-						freightDigest,
+						buildDigest,
 					});
 					const rolledBack = yield* realizer.rollbackCamp({
 						promotionId,
@@ -137,8 +137,8 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 		) => {
 			// @ts-expect-error raw string is not a branded CdPromotionId
 			const badPromoId: CdPromotionId = "promo-raw";
-			// @ts-expect-error raw string is not a branded FreightDigest
-			const badDigest: FreightDigest = "sha256:raw";
+			// @ts-expect-error
+			const badDigest: BuildDigest = "sha256:raw";
 			// @ts-expect-error raw number is not a branded NonNegativeCount
 			const badCount: NonNegativeCount = 0;
 			// @ts-expect-error realizationRef does not exist on unnarrowed CdPromotionStatusState union
@@ -149,7 +149,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 		};
 		expect(checkCompileTimeConstraints).toBeTypeOf("function");
 
-		const decodeDigest = Schema.decodeUnknownExit(FreightDigest);
+		const decodeDigest = Schema.decodeUnknownExit(BuildDigest);
 		const decodeCount = Schema.decodeUnknownExit(NonNegativeCount);
 		const decodeWave = Schema.decodeUnknownExit(UniqueCampWave);
 
@@ -163,7 +163,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 	it("executes approved promotion through camp realization, verification, and completion", async () => {
 		const promoId = CdPromotionId.make("promo-prod-1");
 		const campId = CampTargetId.make("camp-us-east");
-		const digest = FreightDigest.make("sha256:freight-v1");
+		const digest = BuildDigest.make("sha256:build-v1");
 		const approver = ApproverId.make("operator-1");
 		const realizationRef = RealizationRef.make("realize-ref-1");
 		const summary = NonEmptyReason.make("all slo probes green");
@@ -175,7 +175,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					new RequestCdPromotion({
 						aggregateId: promo.id,
 						campId,
-						freightDigest: digest,
+						buildDigest: digest,
 						requiresApproval: true,
 					}),
 				),
@@ -183,7 +183,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					promo,
 					new CdPromotionRequested({
 						campId,
-						freightDigest: digest,
+						buildDigest: digest,
 						requiresApproval: true,
 					}),
 				),
@@ -212,13 +212,13 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					new CdPromotionApproved({
 						approver,
 						campId,
-						freightDigest: digest,
+						buildDigest: digest,
 					}),
 				),
 				Story.call(CdCampRealizer.realizeCamp, {
 					promotionId: promoId,
 					campId,
-					freightDigest: digest,
+					buildDigest: digest,
 				}),
 				Story.succeed(CdCampRealizer.realizeCamp, { realizationRef }),
 				Story.then(promo, new CdPromotionRealized({ realizationRef })),
@@ -242,7 +242,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 				Story.view(CdPromotionStatusView, promo, {
 					_tag: "Completed",
 					campId,
-					freightDigest: digest,
+					buildDigest: digest,
 					approver,
 					realizationRef,
 				}),
@@ -253,7 +253,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 	it("automatically rolls back realized camp when verification fails and rollback succeeds", async () => {
 		const promoId = CdPromotionId.make("promo-prod-2");
 		const campId = CampTargetId.make("camp-eu-west");
-		const digest = FreightDigest.make("sha256:freight-v2");
+		const digest = BuildDigest.make("sha256:build-v2");
 		const realizationRef = RealizationRef.make("realize-ref-2");
 		const reason = NonEmptyReason.make("error rate exceeded 2%");
 		const promo = CdPromotion.ref(promoId);
@@ -264,7 +264,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					new RequestCdPromotion({
 						aggregateId: promo.id,
 						campId,
-						freightDigest: digest,
+						buildDigest: digest,
 						requiresApproval: false,
 					}),
 				),
@@ -272,7 +272,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					promo,
 					new CdPromotionRequested({
 						campId,
-						freightDigest: digest,
+						buildDigest: digest,
 						requiresApproval: false,
 					}),
 				),
@@ -286,7 +286,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 				Story.call(CdCampRealizer.realizeCamp, {
 					promotionId: promoId,
 					campId,
-					freightDigest: digest,
+					buildDigest: digest,
 				}),
 				Story.succeed(CdCampRealizer.realizeCamp, { realizationRef }),
 				Story.then(promo, new CdPromotionRealized({ realizationRef })),
@@ -316,7 +316,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 				Story.view(CdPromotionStatusView, promo, {
 					_tag: "RolledBack",
 					campId,
-					freightDigest: digest,
+					buildDigest: digest,
 					approver: null,
 					realizationRef,
 					reason,
@@ -329,7 +329,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 		const promoErrId = CdPromotionId.make("promo-rollback-error");
 		const promoUnconfirmedId = CdPromotionId.make("promo-rollback-unconfirmed");
 		const campId = CampTargetId.make("camp-ap-south");
-		const digest = FreightDigest.make("sha256:freight-v3");
+		const digest = BuildDigest.make("sha256:build-v3");
 		const refErr = RealizationRef.make("realize-ref-err");
 		const refUnconfirmed = RealizationRef.make("realize-ref-unconfirmed");
 		const verifyReason = NonEmptyReason.make("canary p99 breach");
@@ -343,7 +343,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					new RequestCdPromotion({
 						aggregateId: promoErr.id,
 						campId,
-						freightDigest: digest,
+						buildDigest: digest,
 						requiresApproval: false,
 					}),
 				),
@@ -351,14 +351,14 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					promoErr,
 					new CdPromotionRequested({
 						campId,
-						freightDigest: digest,
+						buildDigest: digest,
 						requiresApproval: false,
 					}),
 				),
 				Story.call(CdCampRealizer.realizeCamp, {
 					promotionId: promoErrId,
 					campId,
-					freightDigest: digest,
+					buildDigest: digest,
 				}),
 				Story.succeed(CdCampRealizer.realizeCamp, { realizationRef: refErr }),
 				Story.then(
@@ -404,7 +404,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 				Story.view(CdPromotionStatusView, promoErr, {
 					_tag: "Failed",
 					campId,
-					freightDigest: digest,
+					buildDigest: digest,
 					realizationRef: refErr,
 					reason: NonEmptyReason.make(`rollback-failed:${rollbackErrorReason}`),
 				}),
@@ -412,7 +412,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					new RequestCdPromotion({
 						aggregateId: promoUnconfirmed.id,
 						campId,
-						freightDigest: digest,
+						buildDigest: digest,
 						requiresApproval: false,
 					}),
 				),
@@ -420,14 +420,14 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					promoUnconfirmed,
 					new CdPromotionRequested({
 						campId,
-						freightDigest: digest,
+						buildDigest: digest,
 						requiresApproval: false,
 					}),
 				),
 				Story.call(CdCampRealizer.realizeCamp, {
 					promotionId: promoUnconfirmedId,
 					campId,
-					freightDigest: digest,
+					buildDigest: digest,
 				}),
 				Story.succeed(CdCampRealizer.realizeCamp, {
 					realizationRef: refUnconfirmed,
@@ -506,7 +506,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					new StartCdFanout({
 						aggregateId,
 						campIds,
-						freightDigest: FreightDigest.make("sha256:wave"),
+						buildDigest: BuildDigest.make("sha256:wave"),
 						maxFailures: NonNegativeCount.make(budget),
 					}),
 				);
@@ -542,7 +542,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 	it("rejects unknown or duplicate fanout camp outcomes, halts on budget breach, and completes healthy fanout", async () => {
 		const fanoutHalted = CdFanout.ref(CdFanoutId.make("fanout-1"));
 		const fanoutOk = CdFanout.ref(CdFanoutId.make("fanout-2"));
-		const digest = FreightDigest.make("sha256:freight-wave");
+		const digest = BuildDigest.make("sha256:build-wave");
 		const campA = CampTargetId.make("camp-a");
 		const campB = CampTargetId.make("camp-b");
 		const campC = CampTargetId.make("camp-c");
@@ -557,7 +557,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 				Story.when(
 					new StartCdFanout({
 						aggregateId: fanoutHalted.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						campIds: waveAB,
 						maxFailures: zeroFailures,
 					}),
@@ -565,7 +565,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 				Story.then(
 					fanoutHalted,
 					new CdFanoutStarted({
-						freightDigest: digest,
+						buildDigest: digest,
 						campIds: waveAB,
 						maxFailures: zeroFailures,
 					}),
@@ -635,7 +635,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 				Story.when(
 					new StartCdFanout({
 						aggregateId: fanoutOk.id,
-						freightDigest: digest,
+						buildDigest: digest,
 						campIds: waveC,
 						maxFailures: zeroFailures,
 					}),
@@ -643,7 +643,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 				Story.then(
 					fanoutOk,
 					new CdFanoutStarted({
-						freightDigest: digest,
+						buildDigest: digest,
 						campIds: waveC,
 						maxFailures: zeroFailures,
 					}),
@@ -735,7 +735,7 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 				return yield* realizer.realizeCamp({
 					promotionId: CdPromotionId.make("promo-drift"),
 					campId: CampTargetId.make("camp-drift"),
-					freightDigest: FreightDigest.make("sha256:drift"),
+					buildDigest: BuildDigest.make("sha256:drift"),
 				});
 			})
 				.pipe(Effect.provide(DriftedRealizer))

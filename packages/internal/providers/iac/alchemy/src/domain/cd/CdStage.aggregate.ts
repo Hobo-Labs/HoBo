@@ -4,13 +4,13 @@ import * as Schema from "effect/Schema";
 import {
 	AutoPromotionPolicy,
 	AvailabilityStrategy,
+	BuildDigest,
 	CampTargetId,
 	DEFAULT_ORIGIN_SLOT,
 	DeliveryFlowKind,
 	DeliveryFlowTarget,
 	DeliveryRunId,
 	EpochMs,
-	FreightDigest,
 	NonEmptyReason,
 	OriginSlotId,
 	PositiveCount,
@@ -43,9 +43,9 @@ export type OriginSlotConfig = typeof OriginSlotConfig.Type;
 
 export const OriginSlotStatus = Schema.Struct({
 	slotId: OriginSlotId,
-	currentFreightDigest: Schema.NullOr(FreightDigest),
+	currentBuildDigest: Schema.NullOr(BuildDigest),
 	autoPromotionHeld: Schema.Boolean,
-	heldFreightDigest: Schema.NullOr(FreightDigest),
+	heldBuildDigest: Schema.NullOr(BuildDigest),
 	lastVerifiedAtMs: Schema.NullOr(EpochMs),
 });
 export type OriginSlotStatus = typeof OriginSlotStatus.Type;
@@ -69,7 +69,7 @@ export type CdStageConfig = typeof CdStageConfig.Type;
 
 export const QueuedStagePromotion = Schema.Struct({
 	deliveryRunId: DeliveryRunId,
-	freightDigest: FreightDigest,
+	buildDigest: BuildDigest,
 	requestedAtMs: EpochMs,
 	originSlot: Schema.optional(OriginSlotId),
 	trigger: Schema.optional(PromotionTrigger),
@@ -95,20 +95,20 @@ export class UnknownOriginSlot extends Domain.Rejection("UnknownOriginSlot", {
 
 export class AutoPromotionHeld extends Domain.Rejection("AutoPromotionHeld", {
 	originSlot: OriginSlotId,
-	heldFreightDigest: Schema.NullOr(FreightDigest),
+	heldBuildDigest: Schema.NullOr(BuildDigest),
 	reason: NonEmptyReason,
 }) {}
 
-export class FreightNotEligibleForStage extends Domain.Rejection(
-	"FreightNotEligibleForStage",
+export class BuildNotEligibleForStage extends Domain.Rejection(
+	"BuildNotEligibleForStage",
 	{
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		reason: NonEmptyReason,
 	},
 ) {}
 
 export class SoakTimeNotElapsed extends Domain.Rejection("SoakTimeNotElapsed", {
-	freightDigest: FreightDigest,
+	buildDigest: BuildDigest,
 	earliestEligibleAtMs: EpochMs,
 	nowMs: EpochMs,
 }) {}
@@ -124,8 +124,8 @@ export class StageBusy extends Domain.Rejection("StageBusy", {
 	activeRunId: DeliveryRunId,
 }) {}
 
-export class NoCurrentFreightToReverify extends Domain.Rejection(
-	"NoCurrentFreightToReverify",
+export class NoCurrentBuildToReverify extends Domain.Rejection(
+	"NoCurrentBuildToReverify",
 	{},
 ) {}
 
@@ -141,8 +141,8 @@ export class StagePromotionStarted extends Domain.Event(
 	"StagePromotionStarted",
 	{
 		deliveryRunId: DeliveryRunId,
-		freightDigest: FreightDigest,
-		previousFreightDigest: Schema.NullOr(FreightDigest),
+		buildDigest: BuildDigest,
+		previousBuildDigest: Schema.NullOr(BuildDigest),
 		previousRevision: Schema.NullOr(RevisionRef),
 		campId: CampTargetId,
 		deliveryFlow: DeliveryFlowKind,
@@ -159,7 +159,7 @@ export class StagePromotionStarted extends Domain.Event(
 
 export class StagePromotionQueued extends Domain.Event("StagePromotionQueued", {
 	deliveryRunId: DeliveryRunId,
-	freightDigest: FreightDigest,
+	buildDigest: BuildDigest,
 	requestedAtMs: EpochMs,
 	originSlot: Schema.optional(OriginSlotId),
 	trigger: Schema.optional(PromotionTrigger),
@@ -170,9 +170,9 @@ export class StagePromotionSuperseded extends Domain.Event(
 	"StagePromotionSuperseded",
 	{
 		supersededRunId: DeliveryRunId,
-		supersededFreightDigest: FreightDigest,
+		supersededBuildDigest: BuildDigest,
 		replacementRunId: DeliveryRunId,
-		replacementFreightDigest: FreightDigest,
+		replacementBuildDigest: BuildDigest,
 	},
 ) {}
 
@@ -180,7 +180,7 @@ export class StageEnteredVerifying extends Domain.Event(
 	"StageEnteredVerifying",
 	{
 		deliveryRunId: DeliveryRunId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 	},
 ) {}
 
@@ -188,7 +188,7 @@ export class StagePromotionCompleted extends Domain.Event(
 	"StagePromotionCompleted",
 	{
 		deliveryRunId: DeliveryRunId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		appliedRevision: Schema.NullOr(RevisionRef),
 		qualifiedAtMs: EpochMs,
 		summary: NonEmptyReason,
@@ -200,7 +200,7 @@ export class StageAutoPromotionHoldSet extends Domain.Event(
 	"StageAutoPromotionHoldSet",
 	{
 		originSlot: OriginSlotId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		deliveryRunId: DeliveryRunId,
 	},
 ) {}
@@ -216,7 +216,7 @@ export class StageAutoPromotionHoldCleared extends Domain.Event(
 
 export class StagePromotionFailed extends Domain.Event("StagePromotionFailed", {
 	deliveryRunId: DeliveryRunId,
-	freightDigest: FreightDigest,
+	buildDigest: BuildDigest,
 	reason: NonEmptyReason,
 }) {}
 
@@ -224,7 +224,7 @@ export class StageReverificationStarted extends Domain.Event(
 	"StageReverificationStarted",
 	{
 		deliveryRunId: DeliveryRunId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		campId: CampTargetId,
 		flowTarget: DeliveryFlowTarget,
 		startedAtMs: EpochMs,
@@ -235,7 +235,7 @@ export class StageVerificationAborted extends Domain.Event(
 	"StageVerificationAborted",
 	{
 		deliveryRunId: DeliveryRunId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		reason: NonEmptyReason,
 	},
 ) {}
@@ -259,7 +259,7 @@ export class RequestStagePromotion extends Domain.Command(
 		input: {
 			aggregateId: StageId,
 			deliveryRunId: DeliveryRunId,
-			freightDigest: FreightDigest,
+			buildDigest: BuildDigest,
 			nowMs: EpochMs,
 			upstreamQualifications: Schema.Array(UpstreamQualificationEvidence),
 			manualApprovalExpiresAtMs: Schema.NullOr(EpochMs),
@@ -276,13 +276,13 @@ export class RequestStagePromotion extends Domain.Command(
 			StageNotConfigured,
 			UnknownOriginSlot,
 			AutoPromotionHeld,
-			FreightNotEligibleForStage,
+			BuildNotEligibleForStage,
 			SoakTimeNotElapsed,
 		],
 	},
 	{
 		description:
-			"Admit eligible Freight to a Stage origin slot under lineage, soak, auto-promotion hold, or manual approval, queueing or superseding when active.",
+			"Admit eligible builds to a Stage origin slot under lineage, soak, auto-promotion hold, or manual approval, queueing or superseding when active.",
 	},
 ) {}
 
@@ -319,7 +319,7 @@ export class CompleteStagePromotion extends Domain.Command(
 	},
 	{
 		description:
-			"Mark the active Stage promotion complete, update Kargo auto-promotion holds for the origin slot, and start queued Freight if pending.",
+			"Mark the active Stage promotion complete, update Kargo auto-promotion holds for the origin slot, and start queued builds if pending.",
 	},
 ) {}
 
@@ -336,12 +336,12 @@ export class FailStagePromotion extends Domain.Command(
 	},
 	{
 		description:
-			"Record failure of the active Stage promotion without altering auto-promotion holds and advance queued Freight if pending.",
+			"Record failure of the active Stage promotion without altering auto-promotion holds and advance queued builds if pending.",
 	},
 ) {}
 
-export class ReverifyStageFreight extends Domain.Command(
-	"ReverifyStageFreight",
+export class ReverifyStageBuild extends Domain.Command(
+	"ReverifyStageBuild",
 	{
 		input: {
 			aggregateId: StageId,
@@ -349,11 +349,11 @@ export class ReverifyStageFreight extends Domain.Command(
 			nowMs: EpochMs,
 		},
 		events: [StageReverificationStarted],
-		rejects: [StageNotConfigured, StageBusy, NoCurrentFreightToReverify],
+		rejects: [StageNotConfigured, StageBusy, NoCurrentBuildToReverify],
 	},
 	{
 		description:
-			"Re-run verification against the Stage current Freight without re-deploying.",
+			"Re-run verification against the Stage current build without re-deploying.",
 	},
 ) {}
 
@@ -366,13 +366,13 @@ export class AbortStageVerification extends Domain.Command(
 	},
 	{
 		description:
-			"Abort an ongoing Stage verification and advance queued Freight if pending.",
+			"Abort an ongoing Stage verification and advance queued builds if pending.",
 	},
 ) {}
 
 const idleStageFields = {
 	config: CdStageConfig,
-	currentFreightDigest: Schema.NullOr(FreightDigest),
+	currentBuildDigest: Schema.NullOr(BuildDigest),
 	currentRevision: Schema.NullOr(RevisionRef),
 	currentVerified: Schema.Boolean,
 	lastVerifiedAtMs: Schema.NullOr(EpochMs),
@@ -381,11 +381,11 @@ const idleStageFields = {
 const activeStageFields = {
 	config: CdStageConfig,
 	activeRunId: DeliveryRunId,
-	activeFreightDigest: FreightDigest,
+	activeBuildDigest: BuildDigest,
 	activeOriginSlot: OriginSlotId,
 	activeTrigger: PromotionTrigger,
 	activeIsLatestCandidate: Schema.Boolean,
-	currentFreightDigest: Schema.NullOr(FreightDigest),
+	currentBuildDigest: Schema.NullOr(BuildDigest),
 	currentRevision: Schema.NullOr(RevisionRef),
 	currentVerified: Schema.Boolean,
 	lastVerifiedAtMs: Schema.NullOr(EpochMs),
@@ -486,9 +486,9 @@ function syncSlotForConfig(
 	if (prev === undefined) {
 		return {
 			slotId: slotConfig.slotId,
-			currentFreightDigest: null,
+			currentBuildDigest: null,
 			autoPromotionHeld: false,
-			heldFreightDigest: null,
+			heldBuildDigest: null,
 			lastVerifiedAtMs: null,
 		};
 	}
@@ -496,7 +496,7 @@ function syncSlotForConfig(
 		return {
 			...prev,
 			autoPromotionHeld: false,
-			heldFreightDigest: null,
+			heldBuildDigest: null,
 		};
 	}
 	return prev;
@@ -505,11 +505,11 @@ function syncSlotForConfig(
 type SlotUpdate =
 	| {
 			readonly autoPromotionHeld: true;
-			readonly heldFreightDigest: FreightDigest;
+			readonly heldBuildDigest: BuildDigest;
 	  }
-	| { readonly autoPromotionHeld: false; readonly heldFreightDigest: null }
+	| { readonly autoPromotionHeld: false; readonly heldBuildDigest: null }
 	| {
-			readonly currentFreightDigest: FreightDigest;
+			readonly currentBuildDigest: BuildDigest;
 			readonly lastVerifiedAtMs: EpochMs;
 	  };
 function updateSlotStatus(
@@ -521,16 +521,16 @@ function updateSlotStatus(
 	const next = slots.map((slot) => {
 		if (slot.slotId !== originSlot) return slot;
 		matched = true;
-		return "currentFreightDigest" in update
+		return "currentBuildDigest" in update
 			? {
 					...slot,
-					currentFreightDigest: update.currentFreightDigest,
+					currentBuildDigest: update.currentBuildDigest,
 					lastVerifiedAtMs: update.lastVerifiedAtMs,
 				}
 			: {
 					...slot,
 					autoPromotionHeld: update.autoPromotionHeld,
-					heldFreightDigest: update.heldFreightDigest,
+					heldBuildDigest: update.heldBuildDigest,
 				};
 	});
 	if (matched) return next;
@@ -538,9 +538,9 @@ function updateSlotStatus(
 		...next,
 		{
 			slotId: originSlot,
-			currentFreightDigest: null,
+			currentBuildDigest: null,
 			autoPromotionHeld: false,
-			heldFreightDigest: null,
+			heldBuildDigest: null,
 			lastVerifiedAtMs: null,
 			...update,
 		},
@@ -669,8 +669,8 @@ function evaluateEligibility(
 
 interface StagePromotionStartedFields {
 	deliveryRunId: DeliveryRunId;
-	freightDigest: FreightDigest;
-	previousFreightDigest: FreightDigest | null;
+	buildDigest: BuildDigest;
+	previousBuildDigest: BuildDigest | null;
 	previousRevision: RevisionRef | null;
 	campId: CampTargetId;
 	deliveryFlow: DeliveryFlowKind;
@@ -686,7 +686,7 @@ interface StagePromotionStartedFields {
 
 interface StagePromotionQueuedFields {
 	deliveryRunId: DeliveryRunId;
-	freightDigest: FreightDigest;
+	buildDigest: BuildDigest;
 	requestedAtMs: EpochMs;
 	originSlot?: OriginSlotId;
 	trigger?: PromotionTrigger;
@@ -695,7 +695,7 @@ interface StagePromotionQueuedFields {
 
 interface StagePromotionCompletedFields {
 	deliveryRunId: DeliveryRunId;
-	freightDigest: FreightDigest;
+	buildDigest: BuildDigest;
 	appliedRevision: RevisionRef | null;
 	qualifiedAtMs: EpochMs;
 	summary: NonEmptyReason;
@@ -705,8 +705,8 @@ interface StagePromotionCompletedFields {
 function buildPromotionStartEvent(
 	config: CdStageConfig,
 	deliveryRunId: DeliveryRunId,
-	freightDigest: FreightDigest,
-	previousFreightDigest: FreightDigest | null,
+	buildDigest: BuildDigest,
+	previousBuildDigest: BuildDigest | null,
 	previousRevision: RevisionRef | null,
 	requestedAtMs: EpochMs,
 	originSlot: OriginSlotId,
@@ -715,8 +715,8 @@ function buildPromotionStartEvent(
 ): StagePromotionStarted {
 	const fields: StagePromotionStartedFields = {
 		deliveryRunId,
-		freightDigest,
-		previousFreightDigest,
+		buildDigest,
+		previousBuildDigest,
 		previousRevision,
 		campId: config.campId,
 		deliveryFlow: config.deliveryFlow,
@@ -743,15 +743,15 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 		MarkStageVerifying,
 		CompleteStagePromotion,
 		FailStagePromotion,
-		ReverifyStageFreight,
+		ReverifyStageBuild,
 		AbortStageVerification,
 	],
 
 	invariants: {
-		verifiedFreight: (state) =>
+		verifiedBuild: (state) =>
 			state._tag === "Unconfigured" ||
 			!state.currentVerified ||
-			(state.currentFreightDigest !== null && state.lastVerifiedAtMs !== null),
+			(state.currentBuildDigest !== null && state.lastVerifiedAtMs !== null),
 	},
 	transitions: {
 		verifyActiveRun: ({ before, after, command }) =>
@@ -760,13 +760,13 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 				after._tag === "Verifying" &&
 				before.activeRunId === command.deliveryRunId &&
 				after.activeRunId === command.deliveryRunId &&
-				after.activeFreightDigest === before.activeFreightDigest),
+				after.activeBuildDigest === before.activeBuildDigest),
 		completeActiveRun: ({ before, after, command }) =>
 			command._tag !== "CompleteStagePromotion" ||
 			(hasActiveRun(before) &&
 				before.activeRunId === command.deliveryRunId &&
 				after._tag !== "Unconfigured" &&
-				after.currentFreightDigest === before.activeFreightDigest &&
+				after.currentBuildDigest === before.activeBuildDigest &&
 				after.currentVerified &&
 				after.lastVerifiedAtMs === command.qualifiedAtMs),
 	},
@@ -818,7 +818,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 				if (slotConfig.autoPromotion === "manual") {
 					return new AutoPromotionHeld({
 						originSlot,
-						heldFreightDigest: null,
+						heldBuildDigest: null,
 						reason: NonEmptyReason.make("auto-promotion-disabled-for-slot"),
 					});
 				}
@@ -826,7 +826,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 				if (slotStatus?.autoPromotionHeld) {
 					return new AutoPromotionHeld({
 						originSlot,
-						heldFreightDigest: slotStatus.heldFreightDigest,
+						heldBuildDigest: slotStatus.heldBuildDigest,
 						reason: NonEmptyReason.make("auto-promotion-held-by-manual-pin"),
 					});
 				}
@@ -839,26 +839,26 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 			);
 			if (check._tag === "SoakPending") {
 				return new SoakTimeNotElapsed({
-					freightDigest: cmd.freightDigest,
+					buildDigest: cmd.buildDigest,
 					earliestEligibleAtMs: check.earliestEligibleAtMs,
 					nowMs: cmd.nowMs,
 				});
 			}
 			if (check._tag === "Ineligible") {
-				return new FreightNotEligibleForStage({
-					freightDigest: cmd.freightDigest,
+				return new BuildNotEligibleForStage({
+					buildDigest: cmd.buildDigest,
 					reason: check.reason,
 				});
 			}
 			if (state._tag === "Idle") {
 				const slotCurrent =
-					findSlotStatus(state.slots, originSlot)?.currentFreightDigest ??
-					state.currentFreightDigest;
+					findSlotStatus(state.slots, originSlot)?.currentBuildDigest ??
+					state.currentBuildDigest;
 				return [
 					buildPromotionStartEvent(
 						state.config,
 						cmd.deliveryRunId,
-						cmd.freightDigest,
+						cmd.buildDigest,
 						slotCurrent,
 						state.currentRevision,
 						cmd.nowMs,
@@ -870,7 +870,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 			}
 			const queuedFields: StagePromotionQueuedFields = {
 				deliveryRunId: cmd.deliveryRunId,
-				freightDigest: cmd.freightDigest,
+				buildDigest: cmd.buildDigest,
 				requestedAtMs: cmd.nowMs,
 			};
 			if (originSlot !== DEFAULT_ORIGIN_SLOT) {
@@ -885,9 +885,9 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 				return [
 					new StagePromotionSuperseded({
 						supersededRunId: state.pending.deliveryRunId,
-						supersededFreightDigest: state.pending.freightDigest,
+						supersededBuildDigest: state.pending.buildDigest,
 						replacementRunId: cmd.deliveryRunId,
-						replacementFreightDigest: cmd.freightDigest,
+						replacementBuildDigest: cmd.buildDigest,
 					}),
 					queued,
 				];
@@ -911,7 +911,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 			return [
 				new StageEnteredVerifying({
 					deliveryRunId: state.activeRunId,
-					freightDigest: state.activeFreightDigest,
+					buildDigest: state.activeBuildDigest,
 				}),
 			];
 		},
@@ -928,7 +928,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 			}
 			const completedFields: StagePromotionCompletedFields = {
 				deliveryRunId: state.activeRunId,
-				freightDigest: state.activeFreightDigest,
+				buildDigest: state.activeBuildDigest,
 				appliedRevision: cmd.appliedRevision,
 				qualifiedAtMs: cmd.qualifiedAtMs,
 				summary: cmd.summary,
@@ -950,7 +950,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 				events.push(
 					new StageAutoPromotionHoldSet({
 						originSlot: state.activeOriginSlot,
-						freightDigest: state.activeFreightDigest,
+						buildDigest: state.activeBuildDigest,
 						deliveryRunId: state.activeRunId,
 					}),
 				);
@@ -973,8 +973,8 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 					buildPromotionStartEvent(
 						state.config,
 						state.pending.deliveryRunId,
-						state.pending.freightDigest,
-						state.activeFreightDigest,
+						state.pending.buildDigest,
+						state.activeBuildDigest,
 						nextRevision,
 						state.pending.requestedAtMs,
 						state.pending.originSlot ?? DEFAULT_ORIGIN_SLOT,
@@ -998,7 +998,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 			}
 			const failed = new StagePromotionFailed({
 				deliveryRunId: state.activeRunId,
-				freightDigest: state.activeFreightDigest,
+				buildDigest: state.activeBuildDigest,
 				reason: cmd.reason,
 			});
 			if (state.pending !== null) {
@@ -1007,8 +1007,8 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 					buildPromotionStartEvent(
 						state.config,
 						state.pending.deliveryRunId,
-						state.pending.freightDigest,
-						state.currentFreightDigest,
+						state.pending.buildDigest,
+						state.currentBuildDigest,
 						state.currentRevision,
 						state.pending.requestedAtMs,
 						state.pending.originSlot ?? DEFAULT_ORIGIN_SLOT,
@@ -1019,7 +1019,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 			}
 			return [failed];
 		},
-		ReverifyStageFreight: (state, cmd) => {
+		ReverifyStageBuild: (state, cmd) => {
 			if (state._tag === "Unconfigured") {
 				return new StageNotConfigured({});
 			}
@@ -1029,13 +1029,13 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 					activeRunId: state.activeRunId,
 				});
 			}
-			if (state.currentFreightDigest === null) {
-				return new NoCurrentFreightToReverify({});
+			if (state.currentBuildDigest === null) {
+				return new NoCurrentBuildToReverify({});
 			}
 			return [
 				new StageReverificationStarted({
 					deliveryRunId: cmd.deliveryRunId,
-					freightDigest: state.currentFreightDigest,
+					buildDigest: state.currentBuildDigest,
 					campId: state.config.campId,
 					flowTarget: state.config.flowTarget,
 					startedAtMs: cmd.nowMs,
@@ -1051,7 +1051,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 			}
 			const aborted = new StageVerificationAborted({
 				deliveryRunId: state.activeRunId,
-				freightDigest: state.activeFreightDigest,
+				buildDigest: state.activeBuildDigest,
 				reason: cmd.reason,
 			});
 			if (state.pending !== null) {
@@ -1060,8 +1060,8 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 					buildPromotionStartEvent(
 						state.config,
 						state.pending.deliveryRunId,
-						state.pending.freightDigest,
-						state.currentFreightDigest,
+						state.pending.buildDigest,
+						state.currentBuildDigest,
 						state.currentRevision,
 						state.pending.requestedAtMs,
 						state.pending.originSlot ?? DEFAULT_ORIGIN_SLOT,
@@ -1079,7 +1079,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 				? {
 						_tag: "Idle" as const,
 						config: event.config,
-						currentFreightDigest: null,
+						currentBuildDigest: null,
 						currentRevision: null,
 						currentVerified: false,
 						lastVerifiedAtMs: null,
@@ -1097,11 +1097,11 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 						_tag: "Promoting" as const,
 						config: state.config,
 						activeRunId: event.deliveryRunId,
-						activeFreightDigest: event.freightDigest,
+						activeBuildDigest: event.buildDigest,
 						activeOriginSlot: event.originSlot ?? DEFAULT_ORIGIN_SLOT,
 						activeTrigger: event.trigger ?? "manual",
 						activeIsLatestCandidate: event.isLatestCandidate ?? true,
-						currentFreightDigest: state.currentFreightDigest,
+						currentBuildDigest: state.currentBuildDigest,
 						currentRevision: state.currentRevision,
 						currentVerified: state.currentVerified,
 						lastVerifiedAtMs: state.lastVerifiedAtMs,
@@ -1114,7 +1114,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 						...state,
 						pending: {
 							deliveryRunId: event.deliveryRunId,
-							freightDigest: event.freightDigest,
+							buildDigest: event.buildDigest,
 							requestedAtMs: event.requestedAtMs,
 							originSlot: event.originSlot ?? DEFAULT_ORIGIN_SLOT,
 							trigger: event.trigger ?? "manual",
@@ -1129,11 +1129,11 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 						_tag: "Verifying" as const,
 						config: state.config,
 						activeRunId: state.activeRunId,
-						activeFreightDigest: state.activeFreightDigest,
+						activeBuildDigest: state.activeBuildDigest,
 						activeOriginSlot: state.activeOriginSlot,
 						activeTrigger: state.activeTrigger,
 						activeIsLatestCandidate: state.activeIsLatestCandidate,
-						currentFreightDigest: state.currentFreightDigest,
+						currentBuildDigest: state.currentBuildDigest,
 						currentRevision: state.currentRevision,
 						currentVerified: state.currentVerified,
 						lastVerifiedAtMs: state.lastVerifiedAtMs,
@@ -1146,7 +1146,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 				? {
 						_tag: "Idle" as const,
 						config: state.config,
-						currentFreightDigest: event.freightDigest,
+						currentBuildDigest: event.buildDigest,
 						currentRevision: event.appliedRevision ?? state.currentRevision,
 						currentVerified: true,
 						lastVerifiedAtMs: event.qualifiedAtMs,
@@ -1154,7 +1154,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 							state.slots,
 							event.originSlot ?? state.activeOriginSlot,
 							{
-								currentFreightDigest: event.freightDigest,
+								currentBuildDigest: event.buildDigest,
 								lastVerifiedAtMs: event.qualifiedAtMs,
 							},
 						),
@@ -1167,7 +1167,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 						...state,
 						slots: updateSlotStatus(state.slots, event.originSlot, {
 							autoPromotionHeld: true,
-							heldFreightDigest: event.freightDigest,
+							heldBuildDigest: event.buildDigest,
 						}),
 					},
 		StageAutoPromotionHoldCleared: (state, event) =>
@@ -1177,7 +1177,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 						...state,
 						slots: updateSlotStatus(state.slots, event.originSlot, {
 							autoPromotionHeld: false,
-							heldFreightDigest: null,
+							heldBuildDigest: null,
 						}),
 					},
 		StagePromotionFailed: (state) =>
@@ -1185,7 +1185,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 				? {
 						_tag: "Idle" as const,
 						config: state.config,
-						currentFreightDigest: state.currentFreightDigest,
+						currentBuildDigest: state.currentBuildDigest,
 						currentRevision: state.currentRevision,
 						currentVerified: state.currentVerified,
 						lastVerifiedAtMs: state.lastVerifiedAtMs,
@@ -1198,11 +1198,11 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 						_tag: "Verifying" as const,
 						config: state.config,
 						activeRunId: event.deliveryRunId,
-						activeFreightDigest: event.freightDigest,
+						activeBuildDigest: event.buildDigest,
 						activeOriginSlot: DEFAULT_ORIGIN_SLOT,
 						activeTrigger: "manual" as const,
 						activeIsLatestCandidate: true,
-						currentFreightDigest: state.currentFreightDigest,
+						currentBuildDigest: state.currentBuildDigest,
 						currentRevision: state.currentRevision,
 						currentVerified: state.currentVerified,
 						lastVerifiedAtMs: state.lastVerifiedAtMs,
@@ -1215,7 +1215,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 				? {
 						_tag: "Idle" as const,
 						config: state.config,
-						currentFreightDigest: state.currentFreightDigest,
+						currentBuildDigest: state.currentBuildDigest,
 						currentRevision: state.currentRevision,
 						currentVerified: false,
 						lastVerifiedAtMs: state.lastVerifiedAtMs,

@@ -6,7 +6,7 @@ import {
 	type OperationRequest,
 	releaseOperationId,
 } from "../../src/reconcile/release-operations.js";
-import { context, digestOf } from "../freight/fakes.js";
+import { context, digestOf } from "../builds/fakes.js";
 import {
 	asCamp,
 	asReconciler,

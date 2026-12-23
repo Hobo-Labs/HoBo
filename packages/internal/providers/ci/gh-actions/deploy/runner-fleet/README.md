@@ -25,18 +25,18 @@ new one a host at a time.
 - **Camp set** `hobo-ci-runner-fleet`, by the `hobo.ci/runner-fleet` label, for
   the `hobo-ci-runner-fleet` Bindle (`HOBO_CI_COMPONENTS.runnerFleet` in
   `@hobo/cd-core/compose`). Adding a host is a topology change, not a pipeline change.
-- **Freight source** `hobo-ci-runner-image`: an `OCI_REPOSITORY` subscription on
+- **Build source** `hobo-ci-runner-image`: an `OCI_REPOSITORY` subscription on
   `ghcr.io/hobo-labs/hobo/hobo-ci-worker`, `LEXICAL` selection of tags matching
   `^release-[0-9]{14}-v[0-9a-f]{12}$`, read with `owner://HOBO_CI_GHCR_READ_TOKEN`
   from the owner store session on the Station. [`push-ci-runner-image-ghcr.mts`](../../../../../../../scripts/ci/push-ci-runner-image-ghcr.mts)
   pushes one such tag (`release-<UTC yyyymmddHHMMSS>-<content key>`) the first
   time it publishes a version, so publish order is lexical order and one
-  version is one Freight. The content key alone (`v<12 hex>`) has no order.
+  version is one build. The content key alone (`v<12 hex>`) has no order.
   With `releaseIndexBase` (from `HOBO_CI_RUNNER_RELEASE_INDEX`), the same
   source also reads the controller releases' indexes
   (`index.hobo-ci-worker-release.json`, `index.hobo-ci-local-runner-release.json`,
   HTTP_INDEX, `FUNCTION_BUNDLE`) and assembles them `SAME_VERSION` with the
-  image, so one Freight carries a version's image and its releases.
+  image, so one build carries a version's image and its releases.
 - **Station Rail** `hobo-ci-runner-fleet` (`runnerFleetRail`, exported as the
   module's `rails`): it binds the `hobo-ci-runner-fleet` Camp set and approves
   exactly the provider the fleet's Camps declare, `self-hosted`. Placement
@@ -46,7 +46,7 @@ new one a host at a time.
   a Rail placement fails closed (`rail-providers-unknown`).
 - **Placement** `hobo-ci-runner-fleet`: every eligible host, in a `pilot` group
   (at most one host) and then a `fleet` group.
-- **Pipeline** `hobo-ci-runner-fleet`, node `fleet`: new Freight from the source
+- **Pipeline** `hobo-ci-runner-fleet`, node `fleet`: A new build from the source
   promotes automatically (`AUTO_PROMOTION_NEWEST`) through a
   `PROGRESSIVE_PER_GROUP` fan-out. The pilot group is mandatory and runs first;
   one host moves at a time; a host succeeds after 10 minutes qualified; one
@@ -71,16 +71,16 @@ The fleet's Bindle declares one resource, the runner controller
 runner host Camp's provider (`self-hosted`) exactly that product
 (`runnerHostPlannerProviders` in [`hobo`'s `cd-runtime.ts`](../../../../../../../apps/cli/src/cd-runtime.ts),
 as publication Camps are offered their resolver product). The fleet's
-Freight is discovered by its source with no declaration member, so its
+A build is discovered by its source with no declaration member, so its
 `declaration_hash` is the source definition's digest; the runtime pairs the
-Bindle's declaration with such a Freight only while the applied source still
+Bindle's declaration with such a build only while the applied source still
 has that digest (`sourceDeclaredBindle`), and refuses
-`planning-declaration-missing` otherwise (a hand-ingested Freight, a
+`planning-declaration-missing` otherwise (a hand-ingested build, a
 redefined source). Matching then places the row on the Camp's own provider,
-and the runtime binds its realization parameters to the Freight's own
+and the runtime binds its realization parameters to the build's own
 artifacts (`runnerHostRealizationParameters`: the image by manifest digest,
 each paired release by its bytes' digest) and recomputes the Delta over the
-bound Set (`withRunnerHostRealization`). A Freight with no digest-pinned
+bound Set (`withRunnerHostRealization`). A build with no digest-pinned
 image is refused `runner-host-image-unresolved`, and a runner-host row for a
 Camp outside the fleet `runner-host-camp-unbound`. The declaration names no
 version: one declaration plans every version.
@@ -175,7 +175,7 @@ controller runs as a process (today's box worker and local runner) sets
 and runs under `scripts/controller-supervisor.mts`; the agent stages the
 release by digest and asks the supervisor to swap it through
 `controller-desired.json` (package README, "A controller that runs as a
-process"). A process host runs the release its Freight pairs with the image
+process"). A process host runs the release its build pairs with the image
 (`workerRelease` or `localRunnerRelease` on the runner-host row, the
 release's own bytes' digest), never the image's manifest digest. A Set for
 the host's Camp then
@@ -197,7 +197,7 @@ These are refused, not faked:
   this module is applied) point, so until it does a process host is adopted
   by hand once (`HOBO_CI_CONTROLLER_RELEASE`) and upgraded as
   [the runner queue guide](../../../../../ci/core/RUNNER-QUEUE.md) describes. Without
-  `releaseIndexBase` the Freight carries only the image, and a process host
+  `releaseIndexBase` the build carries only the image, and a process host
   refuses `runner-host-release-unresolved` rather than run an image digest
   it cannot verify a release against.
 - **A host is placed only after it reports.** A Camp is reachable once its
@@ -206,16 +206,16 @@ These are refused, not faked:
   runs today) is adopted outside the fan-out. The end-to-end proof writes
   that first Set through the desired-state ledger; there is no `hobo cd`
   command for it yet.
-- **A failed pilot's Set stays desired until newer Freight.** When the agent
+- **A failed pilot's Set stays desired until newer builds.** When the agent
   restores the previous digest after a failed verify, it reports
   `runner-host-verify-failed` and does not swap to that Set again; the
   rollout waits for convergence until the 3-hour deadline, then the fan-out
   halts. The rollout's rollback Delta and the promotion's compensation then
   overlap (`delta-overlap`, `restore-refused`, in `@hobo/cd-core`), so the Camp's
   desired Set stays the failed one while the host serves the restored
-  controller; promoting newer Freight replaces it.
+  controller; promoting newer builds replaces it.
 - **Existing versions have no release tag.** Only a version published after
-  this change gets one; the fleet's first Freight is the next image version.
+  this change gets one; the fleet's first build is the next image version.
 
 The offline end-to-end proof (enrollment, placement, the pilot-first fan-out
 deferring an unready host; a fan-out whose pilot promotion writes the box's

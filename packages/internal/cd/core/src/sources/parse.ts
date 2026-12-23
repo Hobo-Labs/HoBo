@@ -3,8 +3,8 @@ import { containsProviderCredential } from "@hobo/secrets-locators/credential-pa
 import {
 	ArtifactKind,
 	AssemblyRule,
-	type FreightSourceRecord,
-	FreightSourceRecordSchema,
+	type BuildSourceRecord,
+	BuildSourceRecordSchema,
 	type ReasonRecord,
 	SelectionStrategy,
 	SubscriptionKind,
@@ -182,7 +182,7 @@ function checkLocator(
 }
 
 function normalizeSubscription(
-	source: FreightSourceRecord,
+	source: BuildSourceRecord,
 	input: SubscriptionRecord,
 	index: number,
 	reasons: ReasonRecord[],
@@ -330,7 +330,7 @@ function normalizeSubscription(
 			reason(
 				SOURCE_REASON.provenanceUnsupported,
 				`requireProvenance is not available for ${SubscriptionKind[item.kind]}: its driver cannot fetch attestations`,
-				"use an OCI subscription with referrer attestations, or ingest signed attestations through FreightIngest.attestation",
+				"use an OCI subscription with referrer attestations, or ingest signed attestations through BuildIngest.attestation",
 				`${at}.requireProvenance`,
 			),
 		);
@@ -374,13 +374,13 @@ function normalizeSubscription(
 	return item;
 }
 
-export function parseFreightSource(
-	input: FreightSourceRecord,
+export function parseBuildSource(
+	input: BuildSourceRecord,
 	definedBy: string,
 	registrySources?: RegistrySources,
-): Outcome<FreightSourceRecord> {
+): Outcome<BuildSourceRecord> {
 	const reasons: ReasonRecord[] = [];
-	const source = clone(FreightSourceRecordSchema, input);
+	const source = clone(BuildSourceRecordSchema, input);
 	source.schemaVersion = SOURCE_SCHEMA;
 	source.definedBy = definedBy;
 	if (!SOURCE_NAME_PATTERN.test(source.name)) {

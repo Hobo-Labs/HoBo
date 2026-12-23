@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import {
+	BuildDigest,
 	CampTargetId,
 	CdFanoutId,
 	CdFanoutPhase,
-	FreightDigest,
 	NonEmptyReason,
 	NonNegativeCount,
 	UniqueCampWave,
@@ -31,7 +31,7 @@ export class CampOutcomeAlreadyRecorded extends Domain.Rejection(
 ) {}
 
 export class CdFanoutStarted extends Domain.Event("CdFanoutStarted", {
-	freightDigest: FreightDigest,
+	buildDigest: BuildDigest,
 	campIds: UniqueCampWave,
 	maxFailures: NonNegativeCount,
 }) {}
@@ -57,7 +57,7 @@ export class StartCdFanout extends Domain.Command(
 	{
 		input: {
 			aggregateId: CdFanoutId,
-			freightDigest: FreightDigest,
+			buildDigest: BuildDigest,
 			campIds: UniqueCampWave,
 			maxFailures: NonNegativeCount,
 		},
@@ -89,7 +89,7 @@ export class RecordFanoutCampOutcome extends Domain.Command(
 ) {}
 
 const wave = {
-	freightDigest: FreightDigest,
+	buildDigest: BuildDigest,
 	campIds: UniqueCampWave,
 	succeededCamps: Schema.Array(CampTargetId),
 	failedCamps: Schema.Array(CampTargetId),
@@ -143,7 +143,7 @@ export class CdFanout extends Domain.Aggregate("CdFanout", {
 			command._tag !== "StartCdFanout" ||
 			(before._tag === "Idle" &&
 				after._tag === "Running" &&
-				after.freightDigest === command.freightDigest &&
+				after.buildDigest === command.buildDigest &&
 				after.maxFailures === command.maxFailures &&
 				after.campIds.length === command.campIds.length &&
 				after.campIds.every((camp, index) => camp === command.campIds[index]) &&
@@ -153,7 +153,7 @@ export class CdFanout extends Domain.Aggregate("CdFanout", {
 			command._tag !== "RecordFanoutCampOutcome" ||
 			(before._tag === "Running" &&
 				after._tag !== "Idle" &&
-				after.freightDigest === before.freightDigest &&
+				after.buildDigest === before.buildDigest &&
 				after.maxFailures === before.maxFailures &&
 				before.campIds.includes(command.campId) &&
 				!before.succeededCamps.includes(command.campId) &&
@@ -173,7 +173,7 @@ export class CdFanout extends Domain.Aggregate("CdFanout", {
 			}
 			return [
 				new CdFanoutStarted({
-					freightDigest: cmd.freightDigest,
+					buildDigest: cmd.buildDigest,
 					campIds: cmd.campIds,
 					maxFailures: cmd.maxFailures,
 				}),
@@ -228,7 +228,7 @@ export class CdFanout extends Domain.Aggregate("CdFanout", {
 	evolve: {
 		CdFanoutStarted: (_state, event) => ({
 			_tag: "Running" as const,
-			freightDigest: event.freightDigest,
+			buildDigest: event.buildDigest,
 			campIds: event.campIds,
 			succeededCamps: [],
 			failedCamps: [],
@@ -250,7 +250,7 @@ export class CdFanout extends Domain.Aggregate("CdFanout", {
 			state._tag === "Running"
 				? {
 						_tag: "Halted" as const,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						campIds: state.campIds,
 						succeededCamps: state.succeededCamps,
 						failedCamps: state.failedCamps,
@@ -262,7 +262,7 @@ export class CdFanout extends Domain.Aggregate("CdFanout", {
 			state._tag === "Running"
 				? {
 						_tag: "Completed" as const,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						campIds: state.campIds,
 						succeededCamps: state.succeededCamps,
 						failedCamps: state.failedCamps,

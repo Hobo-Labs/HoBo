@@ -74,7 +74,7 @@ export function migrationHistory(
  ${field("Set", entry.setId)}
  ${field("Set plan", entry.planHash)}
  ${field("Gate decision", entry.gateDecisionId)}
- ${field("Freight", entry.freightId)}
+ ${field("Builds", entry.buildId)}
  ${field("Artifact", entry.artifactDigest)}
  ${field("Physical resource digest", entry.physicalIdHash)}
  ${field("Trail", entry.trailHash)}

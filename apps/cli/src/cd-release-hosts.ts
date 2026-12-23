@@ -9,7 +9,7 @@ import type {
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import type { ReleaseDecision, ReleaseDispatch } from "@hobo/cd-core/authz";
 import { canonicalJson } from "@hobo/cd-core/boundary";
-import { releaseId } from "@hobo/cd-core/freight";
+import { releaseId } from "@hobo/cd-core/builds";
 import { planIdentity, type ReviewedPlan } from "@hobo/cd-core/promotion";
 import {
 	type OperationProvider,

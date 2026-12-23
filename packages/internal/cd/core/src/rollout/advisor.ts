@@ -145,8 +145,8 @@ export function createDeliveryAdvisor(binding: Binding) {
 						identity[R.environment] !== environment ||
 						identity[HOBO_ATTR.campId] !== campId,
 				) ||
-				candidate[R.digest] !== target.freightId ||
-				baseline[R.digest] !== prior.freightId ||
+				candidate[R.digest] !== target.buildId ||
+				baseline[R.digest] !== prior.buildId ||
 				candidate[R.digest] === baseline[R.digest]
 			)
 				return { action: "hold", reason: "attribution" } as const;
@@ -188,8 +188,8 @@ export function createDeliveryAdvisor(binding: Binding) {
 				promotionId,
 				evidence,
 				expiresAtMs,
-				candidateDigest: target.freightId,
-				baselineDigest: prior.freightId,
+				candidateDigest: target.buildId,
+				baselineDigest: prior.buildId,
 				observations: pairs.map(
 					({ candidate, baseline, candidateTraffic, baselineTraffic }) => ({
 						candidate,

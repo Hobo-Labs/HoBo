@@ -1,4 +1,4 @@
-import type { FreightRecord } from "../_generated/cd_pb.js";
+import type { BuildRecord } from "../_generated/cd_pb.js";
 import type { CampId, CdContext, Outcome } from "../ports.js";
 import { reason } from "../promotion/reasons.js";
 
@@ -14,7 +14,7 @@ export type DataMigrationRun = Readonly<{
 
 export interface TrailsMigrations {
 	migrationFor(
-		input: Readonly<{ freight: FreightRecord; campId: CampId }>,
+		input: Readonly<{ build: BuildRecord; campId: CampId }>,
 	): Promise<TrailsMigration | undefined>;
 	run(
 		input: Readonly<{
@@ -55,8 +55,8 @@ function phaseSucceeded(phase: TrailsPhase, run: DataMigrationRun): boolean {
 export function createTrailsMigrations(d: TrailsDeps): TrailsMigrations {
 	const migrationFor =
 		d.migrationFor ??
-		(async ({ freight }) => {
-			const id = freight.manifest?.labels[MIGRATION_LABEL] ?? "";
+		(async ({ build }) => {
+			const id = build.manifest?.labels[MIGRATION_LABEL] ?? "";
 			return id === "" ? undefined : { migrationId: id };
 		});
 	return {
@@ -88,7 +88,7 @@ export function createTrailsMigrations(d: TrailsDeps): TrailsMigrations {
 						held ? "The data migration is held." : "The data migration failed.",
 						held
 							? "Resolve the blocking consumers or policy finding; the promotion resumes the migration from its journal."
-							: "The migration restored its snapshot; fix the migration plan and promote new Freight.",
+							: "The migration restored its snapshot; fix the migration plan and promote a new build.",
 						input.campId,
 					),
 				],

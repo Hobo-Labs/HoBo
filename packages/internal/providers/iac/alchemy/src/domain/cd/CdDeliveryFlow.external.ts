@@ -2,11 +2,11 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import {
 	BranchName,
+	BuildDigest,
 	CampTargetId,
 	DeliveryFlowKind,
 	DeliveryFlowTarget,
 	DeliveryRunId,
-	FreightDigest,
 	NonEmptyReason,
 	NonNegativeCount,
 	PullRequestId,
@@ -82,7 +82,7 @@ export class CdDeliveryFlow extends Domain.ExternalSystem("CdDeliveryFlow", {
 			deliveryRunId: DeliveryRunId,
 			stageId: StageId,
 			campId: CampTargetId,
-			freightDigest: FreightDigest,
+			buildDigest: BuildDigest,
 			flowKind: DeliveryFlowKind,
 			flowTarget: DeliveryFlowTarget,
 			previousRevision: Schema.NullOr(RevisionRef),

@@ -74,7 +74,7 @@ const pin = {
 	configurationDigest: hash("config"),
 	service: "shop",
 	kind: "static" as const,
-	freight: hash("freight"),
+	build: hash("build"),
 	artifactDigest: hash("package"),
 };
 const review = { machine, pin, files: [file] };
@@ -112,7 +112,7 @@ it("atomically enforces both transfer limits per Set across a Station restart", 
 		releaseId: hash("release"),
 		reconcilerId: machine.reconcilerId,
 		keyThumbprint: machine.keyThumbprint,
-		freightId: pin.freight,
+		buildId: pin.build,
 		...file,
 		offset: 0,
 		length: 1,
@@ -174,8 +174,8 @@ it("atomically enforces both transfer limits per Set across a Station restart", 
 
 function origin(
 	asset: () => Response = () => new Response(bytes),
-	after = pin.freight,
-	before = pin.freight,
+	after = pin.build,
+	before = pin.build,
 ) {
 	const paths: string[] = [];
 	const transport: RegistrySourceTransport = {
@@ -190,7 +190,7 @@ function origin(
 			paths.push(target.pathname);
 			if (target.pathname !== "/healthz") return asset();
 			return new Response("ok", {
-				headers: { "x-hobo-freight": paths.length === 1 ? before : after },
+				headers: { "x-hobo-build": paths.length === 1 ? before : after },
 			});
 		},
 		async uploadPack() {
@@ -199,13 +199,13 @@ function origin(
 	};
 	return { paths, transport };
 }
-it("brackets binary asset verification with Freight checks and refuses redirected or transformed bytes", async () => {
+it("brackets binary asset verification with builds checks and refuses redirected or transformed bytes", async () => {
 	const verify = ({ transport }: ReturnType<typeof origin>) =>
 		machineIsServing(review, new AbortController().signal, transport);
 	const good = origin();
 	expect(await verify(good)).toBe(true);
 	expect(good.paths).toEqual(["/healthz", "/assets/item%201.bin", "/healthz"]);
-	const stale = origin(undefined, pin.freight, hash("stale"));
+	const stale = origin(undefined, pin.build, hash("stale"));
 	expect(await verify(stale)).toBe(false);
 	expect(stale.paths).toEqual(["/healthz"]);
 	expect(await verify(origin(undefined, hash("moved")))).toBe(false);
@@ -330,7 +330,7 @@ it("serves only the granted, retained file from the current Set and reauthorizes
 		tenant,
 		campId,
 		setId,
-		freightId: binding.freightId,
+		buildId: binding.buildId,
 	});
 	let latest = set,
 		held = true;
@@ -385,7 +385,7 @@ it("serves only the granted, retained file from the current Set and reauthorizes
 	).toBeUndefined();
 	latest = { ...set, setId: "next" };
 	expect(await read()).toBeUndefined();
-	latest = { ...set, freightId: "other" };
+	latest = { ...set, buildId: "other" };
 	expect(await route(record, body, true, signal)).toBeUndefined();
 	latest = set;
 	held = false;
@@ -443,7 +443,7 @@ it("validates the Yard Trail only after an enrolled installation report and an u
 		tenant,
 		campId,
 		setId,
-		freightId: pin.freight,
+		buildId: pin.build,
 		planHash: resolved.planHash,
 		gateDecisionId: "gate",
 		origin: SetOrigin.PROMOTION,
@@ -458,7 +458,7 @@ it("validates the Yard Trail only after an enrolled installation report and an u
 			{
 				resource: "application",
 				kind: "installed",
-				physicalId: pin.freight,
+				physicalId: pin.build,
 				healthy: false,
 			},
 		],
@@ -501,7 +501,7 @@ it("validates the Yard Trail only after an enrolled installation report and an u
 			},
 			transport,
 		);
-	const validated = () => hasYardValidation(cd.scope.base, set, pin.freight);
+	const validated = () => hasYardValidation(cd.scope.base, set, pin.build);
 	report = { ...installed, setId: "previous" };
 	expect(await run()).toBe("pending");
 	for (const change of [

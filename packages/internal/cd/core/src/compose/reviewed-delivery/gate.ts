@@ -51,7 +51,7 @@ export function cutover(
 			if (!rows || !first) return;
 			const view = await runtime.cd.releases.get(first.releaseId, runtime.ctx);
 			if (
-				!view?.bindings.some((b) => b.freightId === record.freightId) &&
+				!view?.bindings.some((b) => b.buildId === record.buildId) &&
 				(rows.some((n) => n.target.provider === "yard") ||
 					(await current(runtime.ctx)).nodes.some((n) =>
 						hostedWeb(n.input, n.provider),
@@ -63,11 +63,11 @@ export function cutover(
 					(e) =>
 						e.release &&
 						!e.withdrawal &&
-						e.bindings.some((b) => b.freightId === record.freightId),
+						e.bindings.some((b) => b.buildId === record.buildId),
 				);
 				const [prior] = entries;
 				const links = prior?.bindings.filter(
-					(b) => b.freightId === record.freightId,
+					(b) => b.buildId === record.buildId,
 				);
 				const proof = links?.[0]?.evidenceRefs.find((v) => parseDigest(v));
 				if (
@@ -86,7 +86,7 @@ export function cutover(
 				};
 			}
 			const matches = view?.bindings.filter(
-				(b) => b.freightId === record.freightId,
+				(b) => b.buildId === record.buildId,
 			);
 			if (!view?.release || matches?.length !== 1) return;
 			const link = matches[0];
@@ -142,7 +142,7 @@ export function cutover(
 				if (
 					!head ||
 					head.setId !== applied.setId ||
-					head.freightId !== yard.freightId
+					head.buildId !== yard.buildId
 				)
 					return unavailable();
 				const { base } = yard;
@@ -152,7 +152,7 @@ export function cutover(
 								? {
 										campId: base.campId,
 										setId: base.setId,
-										freightId: base.freightId,
+										buildId: base.buildId,
 									}
 								: c,
 						)

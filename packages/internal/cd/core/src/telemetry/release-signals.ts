@@ -10,7 +10,7 @@ import {
 	isJsonObject,
 	objectAt,
 	stringAt,
-} from "../freight/json.js";
+} from "../builds/json.js";
 import type { CdBase, CdContext, OtelMetricPoint, OtelSpan } from "../ports.js";
 import { CD_METRICS } from "./semconv.js";
 

@@ -1,10 +1,10 @@
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
 import type {
 	ArtifactStore,
+	BuildId,
+	BuildLedger,
 	CdBase,
 	Digest,
-	FreightId,
-	FreightLedger,
 } from "../ports.js";
 import { parseDigest, sha256Digest } from "./digest.js";
 
@@ -17,7 +17,7 @@ export interface OfflinePackageSubject {
 }
 
 export interface OfflinePackageClosureRequest {
-	readonly freightId: string;
+	readonly buildId: string;
 	readonly roots: readonly string[];
 	readonly subjects: readonly OfflinePackageSubject[];
 }
@@ -42,7 +42,7 @@ export interface OfflinePackageClosureEntry {
 export interface OfflinePackageClosureManifest {
 	readonly schema: "hobo.offline-package-closure/v1";
 	readonly closureDigest: Digest;
-	readonly freightId: Digest;
+	readonly buildId: Digest;
 	readonly roots: readonly Digest[];
 	readonly entries: readonly OfflinePackageClosureEntry[];
 	readonly ready: boolean;
@@ -50,11 +50,11 @@ export interface OfflinePackageClosureManifest {
 
 export interface OfflinePackageClosureDeps {
 	readonly store: Pick<CdBase["store"], "read">;
-	readonly freight: Pick<FreightLedger, "get" | "list" | "isUsable">;
+	readonly build: Pick<BuildLedger, "get" | "list" | "isUsable">;
 	readonly artifacts: Pick<ArtifactStore, "get">;
 }
 
-const REPLACES_FREIGHT_LABEL = "hobo.cd/replaces-freight";
+const REPLACES_BUILD_LABEL = "hobo.cd/replaces-build";
 const PACKAGE_KINDS = new Set<OfflinePackageKind>([
 	"npm",
 	"wit",
@@ -70,7 +70,7 @@ function requireDigest(value: string): Digest {
 	return digest;
 }
 
-function isFreightDigest(value: string): value is FreightId & Digest {
+function isBuildDigest(value: string): value is BuildId & Digest {
 	return parseDigest(value) !== undefined;
 }
 
@@ -80,39 +80,39 @@ function sortedDigests(values: readonly string[]): Digest[] {
 
 export async function offlineInvalidation(
 	deps: OfflinePackageClosureDeps,
-	id: FreightId,
+	id: BuildId,
 	bindle: string,
 ): Promise<ClosureState | undefined> {
 	let expired = false;
-	for await (const event of deps.store.read(CD_STREAMS.freight(id))) {
-		if (event.type === CD_EVENTS.FreightYanked) return "withdrawn";
-		if (event.type === CD_EVENTS.FreightRetired) expired = true;
+	for await (const event of deps.store.read(CD_STREAMS.build(id))) {
+		if (event.type === CD_EVENTS.BuildYanked) return "withdrawn";
+		if (event.type === CD_EVENTS.BuildRetired) expired = true;
 	}
 	if (expired) return "expired";
-	const replacements = await deps.freight.list({
+	const replacements = await deps.build.list({
 		bindle,
-		labels: { [REPLACES_FREIGHT_LABEL]: id },
+		labels: { [REPLACES_BUILD_LABEL]: id },
 	});
 	if (
 		replacements.some(
 			(record) =>
-				record.freightId !== id &&
-				parseDigest(record.freightId) !== undefined &&
+				record.buildId !== id &&
+				parseDigest(record.buildId) !== undefined &&
 				record.manifest?.bindle === bindle &&
-				record.manifest.labels[REPLACES_FREIGHT_LABEL] === id,
+				record.manifest.labels[REPLACES_BUILD_LABEL] === id,
 		)
 	)
 		return "replaced";
-	return (await deps.freight.isUsable(id)) ? undefined : "unavailable";
+	return (await deps.build.isUsable(id)) ? undefined : "unavailable";
 }
 
 export async function readOfflinePackageClosure(
 	deps: OfflinePackageClosureDeps,
 	request: OfflinePackageClosureRequest,
 ): Promise<OfflinePackageClosureManifest> {
-	const freightId = request.freightId;
-	if (!isFreightDigest(freightId))
-		throw new TypeError("offline package closure requires a Freight digest");
+	const buildId = request.buildId;
+	if (!isBuildDigest(buildId))
+		throw new TypeError("offline package closure requires a build digest");
 	const roots = sortedDigests(request.roots);
 	if (roots.length === 0)
 		throw new TypeError(
@@ -134,10 +134,10 @@ export async function readOfflinePackageClosure(
 		});
 	}
 
-	const freight = await deps.freight.get(freightId);
-	const manifest = freight?.manifest;
+	const build = await deps.build.get(buildId);
+	const manifest = build?.manifest;
 	const state = manifest
-		? await offlineInvalidation(deps, freightId, manifest.bindle)
+		? await offlineInvalidation(deps, buildId, manifest.bindle)
 		: "unrecorded";
 	const recorded = new Set(manifest?.artifacts.map((entry) => entry.digest));
 	const pointers = manifest?.provenance ?? [];
@@ -179,7 +179,7 @@ export async function readOfflinePackageClosure(
 	}
 	const finalState =
 		manifest && state === undefined
-			? await offlineInvalidation(deps, freightId, manifest.bindle)
+			? await offlineInvalidation(deps, buildId, manifest.bindle)
 			: undefined;
 	const resolved =
 		finalState === undefined
@@ -191,7 +191,7 @@ export async function readOfflinePackageClosure(
 				);
 	resolved.sort((left, right) => left.digest.localeCompare(right.digest));
 	const identity = {
-		freightId,
+		buildId,
 		roots,
 		subjects: resolved.map(({ digest, kind, dependencies }) => ({
 			digest,
@@ -204,7 +204,7 @@ export async function readOfflinePackageClosure(
 		closureDigest: sha256Digest(
 			new TextEncoder().encode(JSON.stringify(identity)),
 		),
-		freightId,
+		buildId,
 		roots,
 		entries: resolved,
 		ready: resolved.every((entry) => entry.state === "available"),

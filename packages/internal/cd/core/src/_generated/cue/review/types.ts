@@ -20,13 +20,13 @@ PreviewObservation?: PreviewObservation
 ReleaseObservation?: ReleaseObservation
 }
 export interface PreviewReservation {
+buildId: Identity
 campId: Camp
 ceilingMicros: Positive
 commit: string
 credentialNamespace: string
 dataNamespace: string
 expiresAtMs: Positive
-freightId: Identity
 hostname: Host
 pull: number
 repository: Repository
@@ -44,10 +44,10 @@ ttlMs: Positive
 zone: Host
 }
 export interface ReleasePolicy {
+buildId: Identity
 compatibility: ("unchanged" | "expand-compatible" | "irreversible")
 deadlineMs: Positive
 digest: string
-freightId: Identity
 maxAgeMs: Positive
 minHealthy: number
 pipeline: Identity

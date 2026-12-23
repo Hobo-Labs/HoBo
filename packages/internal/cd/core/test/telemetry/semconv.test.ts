@@ -45,7 +45,7 @@ async function promotionJournal(): Promise<Journal> {
 	const j: Journal = { store: new MemoryEventStore(c.now), clock: c };
 	const p = {
 		promotionId: "promo_1",
-		freightId: "sha256:abc",
+		buildId: "sha256:abc",
 		targets: ["prod-eu", "prod-us"],
 		pipeline: "web",
 		node: "prod",
@@ -120,7 +120,7 @@ describe("CD spans", () => {
 					[CICD.pipelineRunId]: "promo_1",
 					[CICD.pipelineActionName]: "RUN",
 					[CICD.pipelineResult]: "failure",
-					[HOBO_ATTR.freightId]: "sha256:abc",
+					[HOBO_ATTR.buildId]: "sha256:abc",
 					[HOBO_ATTR.promotionId]: "promo_1",
 					[HOBO_ATTR.intent]: "bindle",
 					[HOBO_ATTR.pipelineNode]: "prod",
@@ -139,7 +139,7 @@ describe("CD spans", () => {
 				attributes: {
 					[CICD.pipelineName]: "web",
 					[CICD.pipelineRunId]: "promo_1",
-					[HOBO_ATTR.freightId]: "sha256:abc",
+					[HOBO_ATTR.buildId]: "sha256:abc",
 					[HOBO_ATTR.promotionId]: "promo_1",
 					[HOBO_ATTR.intent]: "bindle",
 					[HOBO_ATTR.pipelineNode]: "prod",
@@ -170,7 +170,7 @@ describe("CD spans", () => {
 		const j: Journal = { store: new MemoryEventStore(c.now), clock: c };
 		const p = {
 			promotionId: "promo_2",
-			freightId: "sha256:abc",
+			buildId: "sha256:abc",
 			targets: ["c-1"],
 		};
 		await requestPromotion(j, T0, p);

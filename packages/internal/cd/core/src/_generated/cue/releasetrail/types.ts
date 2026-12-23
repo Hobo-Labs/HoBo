@@ -17,6 +17,7 @@ artifactDigest?: Digest
 at: string
 authority?: ("source" | "target" | "unknown")
 binding?: Name
+buildId: Digest
 camp: Name
 /**
  * @maxItems 1024
@@ -26,7 +27,6 @@ dependencyIds?: Name[]
  * @maxItems 32
  */
 dependsOn?: Name[]
-freightId: Digest
 gateDecisionId?: Name
 generation?: number
 junction: Name
@@ -55,14 +55,14 @@ type: ("promotion.requested" | "gate.decided" | "promotion.failed" | "promotion.
 yard: Name
 }
 export interface TrafficRestored {
+buildId: Digest
 camp: Name
-freightId: Digest
 setId: Set
 }
 export interface AuthorityObserved {
 authority: ("source" | "target" | "unknown")
+buildId: Digest
 camp: Name
-freightId: Digest
 generation?: number
 migration: Digest
 promotionId: Name

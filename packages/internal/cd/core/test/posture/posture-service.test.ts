@@ -35,8 +35,8 @@ import {
 	observe,
 	promotion,
 	RemediationMode,
+	railBuild,
 	railDelivery,
-	railFreight,
 	resolvedSet,
 } from "./fakes.js";
 import { type PostureHarness, postureHarness, TLS_PACK } from "./harness.js";
@@ -536,7 +536,7 @@ describe("candidate Rails, series and observe_fields", () => {
 		await h.campPolicy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(RAIL_B),
+				build: railBuild(RAIL_B),
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p1"),
 			},

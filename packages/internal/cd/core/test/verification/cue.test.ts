@@ -155,7 +155,7 @@ describe.skipIf(cue === undefined)(
 			const id = await engine.start(
 				{
 					spec: comparisonSpec(),
-					freightId: fid("sha256:f1"),
+					buildId: fid("sha256:f1"),
 					campId: camp("camp-a"),
 					cohortAware: true,
 					deployment: {

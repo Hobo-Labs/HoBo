@@ -1,6 +1,6 @@
 {
   "consumer": {
-    "name": "HoboCdFreightIngest"
+    "name": "HoboCdBuildIngest"
   },
   "provider": {
     "name": "GitHubActionsAttestPublisher"

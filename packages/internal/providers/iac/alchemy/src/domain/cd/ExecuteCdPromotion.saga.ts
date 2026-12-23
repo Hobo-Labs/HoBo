@@ -16,9 +16,9 @@ import {
 	VerificationRequiredBeforeComplete,
 } from "./CdPromotion.aggregate.js";
 import {
+	BuildDigest,
 	CampTargetId,
 	CdPromotionId,
-	FreightDigest,
 	NonEmptyReason,
 	RealizationRef,
 } from "./ids.js";
@@ -44,7 +44,7 @@ export class CdCampRealizer extends Domain.ExternalSystem("CdCampRealizer", {
 		args: {
 			promotionId: CdPromotionId,
 			campId: CampTargetId,
-			freightDigest: FreightDigest,
+			buildDigest: BuildDigest,
 		},
 		success: {
 			realizationRef: RealizationRef,
@@ -101,7 +101,7 @@ export class ExecuteCdPromotion extends Domain.Saga(
 		key: CdPromotionId,
 		input: {
 			campId: CampTargetId,
-			freightDigest: FreightDigest,
+			buildDigest: BuildDigest,
 		},
 		rejects: [
 			ApprovalRequiredBeforeRealize,
@@ -123,7 +123,7 @@ export const ExecuteCdPromotionLive = ExecuteCdPromotion.toLayer(
 		const realizer = yield* CdCampRealizer;
 		const gate = yield* CdVerificationGate;
 
-		return Effect.fn(function* ({ key, campId, freightDigest }) {
+		return Effect.fn(function* ({ key, campId, buildDigest }) {
 			const realized = yield* Activity.make({
 				name: "realize-camp",
 				success: RealizationResultSchema,
@@ -131,7 +131,7 @@ export const ExecuteCdPromotionLive = ExecuteCdPromotion.toLayer(
 				execute: realizer.realizeCamp({
 					promotionId: key,
 					campId,
-					freightDigest,
+					buildDigest,
 				}),
 			}).pipe(
 				ExecuteCdPromotion.withCompensation(({ realizationRef }) =>

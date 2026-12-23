@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { fromJson } from "@bufbuild/protobuf";
 import type { EventEnvelope, EventStore, JsonValue } from "@hobo/core";
 import {
-	FreightSubject,
+	BuildSubject,
 	PromotionRecordSchema,
 	PromotionState,
 } from "../_generated/cd_pb.js";
@@ -135,11 +135,11 @@ export function promotionSpans(
 	const common = new Map<string, string>([
 		[CICD.pipelineName, pipeline],
 		[CICD.pipelineRunId, promotionId],
-		[HOBO_ATTR.freightId, request.freightId],
+		[HOBO_ATTR.buildId, request.buildId],
 		[HOBO_ATTR.promotionId, promotionId],
 		[
 			HOBO_ATTR.intent,
-			request.subject === FreightSubject.RAIL ? "rail" : "bindle",
+			request.subject === BuildSubject.RAIL ? "rail" : "bindle",
 		],
 	]);
 	if (request.node !== "") common.set(HOBO_ATTR.pipelineNode, request.node);

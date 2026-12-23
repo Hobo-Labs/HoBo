@@ -2,8 +2,8 @@ import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
 	type ArtifactRef,
-	type FreightManifestRecord,
-	FreightManifestRecordSchema,
+	type BuildManifestRecord,
+	BuildManifestRecordSchema,
 	type ReleaseMemberRecord,
 	type ReleaseRecord,
 } from "../_generated/cd_pb.js";
@@ -12,16 +12,16 @@ import {
 	type ParsedReleaseId,
 } from "../_generated/cue/release/parse.js";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
-import { FREIGHT_MANIFEST_SCHEMA } from "../events.js";
-import { canonicalJson } from "../freight/canonical.js";
-import { freightIdentity, parseFreightManifest } from "../freight/manifest.js";
-import { FREIGHT_REASON, refuse } from "../freight/reasons.js";
-import { parseRelease, releaseId } from "../freight/release.js";
+import { canonicalJson } from "../builds/canonical.js";
+import { buildIdentity, parseBuildManifest } from "../builds/manifest.js";
+import { BUILD_REASON, refuse } from "../builds/reasons.js";
+import { parseRelease, releaseId } from "../builds/release.js";
+import { BUILD_MANIFEST_SCHEMA } from "../events.js";
 import type {
 	ArtifactStore,
+	BuildId,
 	CdContext,
 	Digest,
-	FreightId,
 	Outcome,
 } from "../ports.js";
 
@@ -59,8 +59,8 @@ export type ApplicationReleaseDeps = Readonly<{
 	) => Promise<Outcome<Files>>;
 }>;
 export type NormalizedApplicationRelease = Readonly<{
-	manifest: FreightManifestRecord;
-	freightId: FreightId;
+	manifest: BuildManifestRecord;
+	buildId: BuildId;
 	releaseId: ParsedReleaseId;
 	treeDigest: Digest;
 	archiveDigest?: Digest;
@@ -68,7 +68,7 @@ export type NormalizedApplicationRelease = Readonly<{
 
 function invalid(message: string) {
 	return refuse(
-		FREIGHT_REASON.releaseInvalid,
+		BUILD_REASON.releaseInvalid,
 		message,
 		"select the matching verified application output and declaration",
 		"application",
@@ -212,7 +212,7 @@ type VerificationDeps = Readonly<{
 }>;
 
 async function storedApplication(
-	manifest: FreightManifestRecord,
+	manifest: BuildManifestRecord,
 	deps: VerificationDeps,
 	ctx: CdContext,
 ): Promise<Files | undefined> {
@@ -249,7 +249,7 @@ async function storedApplication(
 export async function verifyApplicationContent(
 	release: ReleaseRecord,
 	key: string,
-	manifest: FreightManifestRecord,
+	manifest: BuildManifestRecord,
 	ctx: CdContext,
 	deps: VerificationDeps,
 ): Promise<boolean> {
@@ -333,7 +333,7 @@ export async function normalizeApplicationRelease(
 ): Promise<Outcome<NormalizedApplicationRelease>> {
 	if (!ctx.tenant || ctx.tenant !== deps.tenant)
 		return refuse(
-			FREIGHT_REASON.unauthorized,
+			BUILD_REASON.unauthorized,
 			"application tenant mismatch",
 			"select the authenticated tenant's artifact store",
 		);
@@ -414,9 +414,9 @@ export async function normalizeApplicationRelease(
 			);
 		}
 		ctx.signal?.throwIfAborted();
-		const checked = parseFreightManifest(
-			create(FreightManifestRecordSchema, {
-				schemaVersion: FREIGHT_MANIFEST_SCHEMA,
+		const checked = parseBuildManifest(
+			create(BuildManifestRecordSchema, {
+				schemaVersion: BUILD_MANIFEST_SCHEMA,
 				bindle: release.app,
 				declarationHash: APPLICATION_DECLARATION_HASH,
 				artifacts: refs,
@@ -425,7 +425,7 @@ export async function normalizeApplicationRelease(
 		if (!checked.ok) return checked;
 		const value = {
 			manifest: checked.value,
-			freightId: freightIdentity(checked.value).freightId,
+			buildId: buildIdentity(checked.value).buildId,
 			releaseId: releaseId(release),
 			treeDigest,
 		};
@@ -435,7 +435,7 @@ export async function normalizeApplicationRelease(
 		};
 	} catch {
 		return refuse(
-			FREIGHT_REASON.artifactsUnverified,
+			BUILD_REASON.artifactsUnverified,
 			"application bytes could not be verified or retained",
 			"check the selected content and tenant store before retrying",
 		);

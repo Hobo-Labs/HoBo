@@ -3,14 +3,14 @@ import { layerObjectHost } from "@alchemy.run/rivet";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
 import type { JsonValue } from "@hobo/core";
 import {
+	BuildDigest,
+	type BuildDigest as BuildDigestType,
 	CampTargetId,
 	type CampTargetId as CampTargetIdType,
 	CdPromotionId,
 	type CdPromotionId as CdPromotionIdType,
 	CdRelease,
 	CdReleaseHandlers,
-	FreightDigest,
-	type FreightDigest as FreightDigestType,
 	type NonEmptyReason,
 } from "@hobo/iac-alchemy/domain/cd";
 import {
@@ -108,7 +108,7 @@ export type CdPromotionGateStatus = typeof GateStatusSchema.Type;
 const GateRowSchema = Schema.Struct({
 	promotion_id: Schema.NonEmptyString,
 	camp_id: Schema.NonEmptyString,
-	freight_digest: Schema.NonEmptyString,
+	build_digest: Schema.NonEmptyString,
 	status: GateStatusSchema,
 	summary: Schema.NullOr(Schema.String),
 	created_at_ms: Schema.Int,
@@ -120,7 +120,7 @@ const decodeGateRows = Schema.decodeUnknownSync(Schema.Array(GateRowSchema));
 export interface CdPromotionGateRecord {
 	readonly promotionId: string;
 	readonly campId: string;
-	readonly freightDigest: string;
+	readonly buildDigest: string;
 	readonly status: CdPromotionGateStatus;
 	readonly summary: string | null;
 	readonly createdAtMs: number;
@@ -135,14 +135,14 @@ export interface CdPromotionGateEvent {
 export interface OpenCdPromotionGateInput {
 	readonly promotionId: CdPromotionIdType;
 	readonly campId: CampTargetIdType;
-	readonly freightDigest: FreightDigestType;
+	readonly buildDigest: BuildDigestType;
 	readonly deadlineMs: number;
 }
 
 const OpenCdPromotionGateInputSchema = Schema.Struct({
 	promotionId: CdPromotionId,
 	campId: CampTargetId,
-	freightDigest: FreightDigest,
+	buildDigest: BuildDigest,
 	deadlineMs: Schema.Int,
 });
 
@@ -160,7 +160,7 @@ function toGateRecord(row: typeof GateRowSchema.Type): CdPromotionGateRecord {
 	return {
 		promotionId: row.promotion_id,
 		campId: row.camp_id,
-		freightDigest: row.freight_digest,
+		buildDigest: row.build_digest,
 		status: row.status,
 		summary: row.summary,
 		createdAtMs: row.created_at_ms,
@@ -191,7 +191,7 @@ export function createCdPromotionGateRegistry(
 					CREATE TABLE IF NOT EXISTS cd_promotion_gates (
 						promotion_id TEXT PRIMARY KEY,
 						camp_id TEXT NOT NULL,
-						freight_digest TEXT NOT NULL,
+						build_digest TEXT NOT NULL,
 						status TEXT NOT NULL,
 						summary TEXT,
 						created_at_ms INTEGER NOT NULL,
@@ -205,7 +205,7 @@ export function createCdPromotionGateRegistry(
 				const input = decodeOpenCdPromotionGateInput(raw);
 				const existingRows = decodeGateRows(
 					await c.db.execute(
-						"SELECT promotion_id, camp_id, freight_digest, status, summary, created_at_ms, deadline_at_ms FROM cd_promotion_gates WHERE promotion_id = ?",
+						"SELECT promotion_id, camp_id, build_digest, status, summary, created_at_ms, deadline_at_ms FROM cd_promotion_gates WHERE promotion_id = ?",
 						input.promotionId,
 					),
 				);
@@ -219,18 +219,18 @@ export function createCdPromotionGateRegistry(
 				const deadlineAtMs = nowMs + deadlineMs;
 				await c.db.execute(
 					`INSERT INTO cd_promotion_gates
-						(promotion_id, camp_id, freight_digest, status, summary, created_at_ms, deadline_at_ms)
+						(promotion_id, camp_id, build_digest, status, summary, created_at_ms, deadline_at_ms)
 					VALUES (?, ?, ?, 'pending', NULL, ?, ?)`,
 					input.promotionId,
 					input.campId,
-					input.freightDigest,
+					input.buildDigest,
 					nowMs,
 					deadlineAtMs,
 				);
 				const gate: CdPromotionGateRecord = {
 					promotionId: input.promotionId,
 					campId: input.campId,
-					freightDigest: input.freightDigest,
+					buildDigest: input.buildDigest,
 					status: "pending",
 					summary: null,
 					createdAtMs: nowMs,
@@ -246,7 +246,7 @@ export function createCdPromotionGateRegistry(
 			): Promise<CdPromotionGateRecord | null> => {
 				const rows = decodeGateRows(
 					await c.db.execute(
-						"SELECT promotion_id, camp_id, freight_digest, status, summary, created_at_ms, deadline_at_ms FROM cd_promotion_gates WHERE promotion_id = ?",
+						"SELECT promotion_id, camp_id, build_digest, status, summary, created_at_ms, deadline_at_ms FROM cd_promotion_gates WHERE promotion_id = ?",
 						input.promotionId,
 					),
 				);
@@ -280,7 +280,7 @@ export function createCdPromotionGateRegistry(
 			}> => {
 				const rows = decodeGateRows(
 					await c.db.execute(
-						"SELECT promotion_id, camp_id, freight_digest, status, summary, created_at_ms, deadline_at_ms FROM cd_promotion_gates WHERE promotion_id = ?",
+						"SELECT promotion_id, camp_id, build_digest, status, summary, created_at_ms, deadline_at_ms FROM cd_promotion_gates WHERE promotion_id = ?",
 						promotionId,
 					),
 				);
@@ -306,7 +306,7 @@ export function createCdPromotionGateRegistry(
 			listGates: async (c): Promise<readonly CdPromotionGateRecord[]> => {
 				const rows = decodeGateRows(
 					await c.db.execute(
-						"SELECT promotion_id, camp_id, freight_digest, status, summary, created_at_ms, deadline_at_ms FROM cd_promotion_gates ORDER BY created_at_ms ASC, promotion_id ASC",
+						"SELECT promotion_id, camp_id, build_digest, status, summary, created_at_ms, deadline_at_ms FROM cd_promotion_gates ORDER BY created_at_ms ASC, promotion_id ASC",
 					),
 				);
 				return rows.map(toGateRecord);

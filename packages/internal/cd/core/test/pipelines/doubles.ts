@@ -1,16 +1,16 @@
 import { create, toJson } from "@bufbuild/protobuf";
 import {
+	type BuildBypassedRecord,
+	BuildBypassedRecordSchema,
+	BuildOrigin,
+	type BuildQualifiedRecord,
+	BuildQualifiedRecordSchema,
+	type BuildRecord,
+	BuildRecordSchema,
+	BuildSubject,
 	CampManagement,
 	type FanoutStatusRecord,
 	FanoutStatusRecordSchema,
-	type FreightApprovedRecord,
-	FreightApprovedRecordSchema,
-	FreightOrigin,
-	type FreightQualifiedRecord,
-	FreightQualifiedRecordSchema,
-	type FreightRecord,
-	FreightRecordSchema,
-	FreightSubject,
 	type PlacementDecisionRecord,
 	PlacementDecisionRecordSchema,
 	PlacementGroupDecisionRecordSchema,
@@ -23,12 +23,12 @@ import {
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import { fanoutIdFor } from "../../src/fanout/controller.js";
 import type {
+	BuildId,
+	BuildLedger,
 	CampId,
 	CampTopology,
 	FanoutController,
 	FanoutId,
-	FreightId,
-	FreightLedger,
 	Outcome,
 	PlacementEngine,
 	PromoteRequest,
@@ -42,10 +42,10 @@ const notUsed = (): never => {
 	throw new Error("not used by the pipeline controller");
 };
 
-export class FakeFreightLedger {
-	readonly freight = new Map<string, FreightRecord>();
-	readonly quals = new Map<string, FreightQualifiedRecord[]>();
-	readonly approvalsBy = new Map<string, FreightApprovedRecord[]>();
+export class FakeBuildLedger {
+	readonly build = new Map<string, BuildRecord>();
+	readonly quals = new Map<string, BuildQualifiedRecord[]>();
+	readonly approvalsBy = new Map<string, BuildBypassedRecord[]>();
 	readonly unusable = new Set<string>();
 
 	add(
@@ -54,23 +54,23 @@ export class FakeFreightLedger {
 		fields: Readonly<{
 			bindle?: string;
 			sourceName?: string;
-			origin?: FreightOrigin;
-			subject?: FreightSubject;
+			origin?: BuildOrigin;
+			subject?: BuildSubject;
 		}> = {},
-	): FreightRecord {
-		const record = create(FreightRecordSchema, {
-			freightId: id,
+	): BuildRecord {
+		const record = create(BuildRecordSchema, {
+			buildId: id,
 			alias: `alias-${id}`,
-			origin: fields.origin ?? FreightOrigin.SOURCE_DISCOVERY,
+			origin: fields.origin ?? BuildOrigin.SOURCE_DISCOVERY,
 			sourceName: fields.sourceName ?? "images",
 			recordedAt: new Date(recordedAtMs).toISOString(),
 			manifest: {
 				bindle: fields.bindle ?? "acme/shop",
-				subject: fields.subject ?? FreightSubject.BINDLE,
+				subject: fields.subject ?? BuildSubject.BINDLE,
 				declarationHash: `sha256:${id}`,
 			},
 		});
-		this.freight.set(id, record);
+		this.build.set(id, record);
 		return record;
 	}
 
@@ -83,8 +83,8 @@ export class FakeFreightLedger {
 	): void {
 		const list = this.quals.get(id) ?? [];
 		list.push(
-			create(FreightQualifiedRecordSchema, {
-				freightId: id,
+			create(BuildQualifiedRecordSchema, {
+				buildId: id,
 				campId,
 				pipeline,
 				node,
@@ -98,8 +98,8 @@ export class FakeFreightLedger {
 	approveFor(id: string, campId: string, expiresAtMs: number): void {
 		const list = this.approvalsBy.get(id) ?? [];
 		list.push(
-			create(FreightApprovedRecordSchema, {
-				freightId: id,
+			create(BuildBypassedRecordSchema, {
+				buildId: id,
 				campId,
 				approvedBy: "user:ops",
 				reason: "hotfix",
@@ -111,26 +111,26 @@ export class FakeFreightLedger {
 		this.approvalsBy.set(id, list);
 	}
 
-	async get(id: FreightId) {
-		return this.freight.get(id);
+	async get(id: BuildId) {
+		return this.build.get(id);
 	}
-	async isUsable(id: FreightId) {
-		return this.freight.has(id) && !this.unusable.has(id);
+	async isUsable(id: BuildId) {
+		return this.build.has(id) && !this.unusable.has(id);
 	}
-	async qualifications(id: FreightId) {
+	async qualifications(id: BuildId) {
 		return this.quals.get(id) ?? [];
 	}
-	async approvals(id: FreightId) {
+	async bypasses(id: BuildId) {
 		return this.approvalsBy.get(id) ?? [];
 	}
 	async list(query?: Readonly<{ bindle?: string; limit?: number }>) {
-		return [...this.freight.values()].filter(
+		return [...this.build.values()].filter(
 			(f) => !query?.bindle || f.manifest?.bindle === query.bindle,
 		);
 	}
 }
 
-export function ledgerPort(ledger: FakeFreightLedger): FreightLedger {
+export function ledgerPort(ledger: FakeBuildLedger): BuildLedger {
 	return {
 		record: notUsed,
 		yank: notUsed,
@@ -141,7 +141,7 @@ export function ledgerPort(ledger: FakeFreightLedger): FreightLedger {
 		get: (id) => ledger.get(id),
 		isUsable: (id) => ledger.isUsable(id),
 		qualifications: (id) => ledger.qualifications(id),
-		approvals: (id) => ledger.approvals(id),
+		bypasses: (id) => ledger.bypasses(id),
 		list: (query) => ledger.list(query),
 	};
 }
@@ -163,7 +163,7 @@ export class FakePromotions implements PromotionService {
 			);
 			if (
 				!prior ||
-				prior.freightId !== request.freightId ||
+				prior.buildId !== request.buildId ||
 				prior.pipeline !== request.pipeline ||
 				prior.node !== request.node ||
 				(prior.requestMode ?? "manual") !== (request.requestMode ?? "manual") ||
@@ -179,7 +179,7 @@ export class FakePromotions implements PromotionService {
 		}
 		const record = create(PromotionRecordSchema, {
 			promotionId: `promo-${this.requests.length}`,
-			freightId: request.freightId,
+			buildId: request.buildId,
 			targetCampIds: [...request.targets],
 			pipeline: request.pipeline ?? "",
 			node: request.node ?? "",
@@ -197,11 +197,11 @@ export class FakePromotions implements PromotionService {
 		return { ok: true, value: record };
 	}
 
-	arrange(freightId: string, campId: string, state: PromotionState): void {
+	arrange(buildId: string, campId: string, state: PromotionState): void {
 		this.history.push(
 			create(PromotionRecordSchema, {
 				promotionId: `hist-${this.history.length}`,
-				freightId,
+				buildId,
 				targetCampIds: [campId],
 				state,
 				requestedAt: new Date(0).toISOString(),
@@ -310,7 +310,7 @@ export class FakeFanout implements FanoutController {
 			),
 			pipeline: input.pipeline,
 			node: input.node,
-			freightId: input.freightId,
+			buildId: input.buildId,
 			decisionId: input.decision.decisionId,
 			state: 1,
 		});
@@ -339,14 +339,12 @@ export class FakeFanout implements FanoutController {
 		node: string,
 		decision: PlacementDecisionRecord,
 		qualifiedCampIds: readonly string[],
-		stableFreightId?: string,
+		stableBuildId?: string,
 	): void {
 		const base = { decision, qualifiedCampIds: qualifiedCampIds.map(camp) };
 		this.qualifiedBy.set(
 			`${pipeline}/${node}`,
-			stableFreightId
-				? { ...base, stableFreightId: fid(stableFreightId) }
-				: base,
+			stableBuildId ? { ...base, stableBuildId: fid(stableBuildId) } : base,
 		);
 	}
 	halt = notUsed;

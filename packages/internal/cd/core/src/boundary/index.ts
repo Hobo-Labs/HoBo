@@ -1,6 +1,7 @@
 export {
 	artifactPurl,
 	assertCdEvent,
+	buildPurl,
 	CDEVENT_TYPES,
 	CDEVENTS_SPEC,
 	type CdEvent,
@@ -8,7 +9,6 @@ export {
 	type CdEventSubject,
 	canonicalJson,
 	cdEventId,
-	freightPurl,
 	HOBO_CUSTOM_EVENT_PREFIX,
 	HOBO_CUSTOM_EVENT_VERSION,
 	hoboEventType,

@@ -7,7 +7,7 @@ import {
 import { projectReleaseUpgrade } from "../../src/compose/release-upgrade.js";
 import { planIdentity } from "../../src/promotion/release-plan.js";
 import { createReleaseController } from "../../src/rollout/release-controller.js";
-import { digestOf } from "../freight/fakes.js";
+import { digestOf } from "../builds/fakes.js";
 import { releaseFixture } from "../rollout/release-fixture.js";
 
 async function fixture(tenant?: string) {

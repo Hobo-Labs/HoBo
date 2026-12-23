@@ -514,11 +514,11 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 		verifyNormalized: async () => staged.ok,
 	});
 	if (!projection.ok) throw new Error("Cannot project");
-	const { camps, freight, holds } = projection.value;
+	const { camps, build, holds } = projection.value;
 	const enable = releaseGates(
 		runtime,
 		cutover,
-		planIdentity({ camps, freight, holds }),
+		planIdentity({ camps, build, holds }),
 	);
 	async function enableFirst() {
 		await enable(active, targetId);

@@ -36,8 +36,8 @@ componentizer seam and contract artifact lane for digest-parity tests.
 
 A `YardRuntime` passed to `createYardClient`, `createUpCommand` or `createDownCommand`
 selects its deployment authority explicitly. Use `deployment: { kind: "cloud" }`
-for the gateway and orchestrator, or `deployment: { kind: "cd", cd, freightManifest }`
-to promote Freight and reconcile a Camp. CD teardown checks for outstanding resources
+for the gateway and orchestrator, or `deployment: { kind: "cd", cd, buildManifest }`
+to promote builds and reconcile a Camp. CD teardown checks for outstanding resources
 in the original deployment journal before reporting success.
 
 A budgeted hosting request stays with its hosting supervisor across retries and

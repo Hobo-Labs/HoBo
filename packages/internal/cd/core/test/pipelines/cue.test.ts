@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { PipelineRecord } from "../../src/_generated/cd_pb.js";
 import {
 	AutoPromotion,
-	FreightAvailabilityRecordSchema,
-	FreightSubject,
+	BuildAvailabilityRecordSchema,
+	BuildSubject,
 	PipelineRecordSchema,
 	PolicyMode,
 } from "../../src/_generated/cd_pb.js";
@@ -25,7 +25,7 @@ const json = (record: PipelineRecord) =>
 describe.skipIf(cue === undefined)(
 	"pipelines.cue agrees with the parse boundary (skips with no cue binary: run scripts/dev/bootstrap.sh)",
 	() => {
-		it("vets what the controller records: pipeline.Applied and pipeline.FreightAvailable bodies", async () => {
+		it("vets what the controller records: pipeline.Applied and pipeline.BuildAvailable bodies", async () => {
 			const h = harness();
 			await h.source("images");
 			h.placement.add("fleet");
@@ -53,15 +53,11 @@ describe.skipIf(cue === undefined)(
 				expect(vets(schema, "#Pipeline", jsonOf(event.data) ?? null)).toBe(
 					true,
 				);
-			const facts = h.store.events(CD_EVENTS.PipelineFreightAvailable);
+			const facts = h.store.events(CD_EVENTS.PipelineBuildAvailable);
 			expect(facts.length).toBeGreaterThan(0);
 			for (const event of facts)
 				expect(
-					vets(
-						schema,
-						"#FreightAvailabilityRecord",
-						jsonOf(event.data) ?? null,
-					),
+					vets(schema, "#BuildAvailabilityRecord", jsonOf(event.data) ?? null),
 				).toBe(true);
 			const rail = await h.controller.apply(
 				pipeline(
@@ -73,7 +69,7 @@ describe.skipIf(cue === undefined)(
 							policyMode: PolicyMode.INFORM,
 						}),
 					],
-					{ bindle: "rail-baseline", subject: FreightSubject.RAIL },
+					{ bindle: "rail-baseline", subject: BuildSubject.RAIL },
 				),
 				h.ctx,
 			);
@@ -88,8 +84,8 @@ describe.skipIf(cue === undefined)(
 				expect(
 					vets(
 						schema,
-						"#FreightAvailabilityRecord",
-						toJson(FreightAvailabilityRecordSchema, record),
+						"#BuildAvailabilityRecord",
+						toJson(BuildAvailabilityRecordSchema, record),
 					),
 				).toBe(true);
 		});
@@ -128,7 +124,7 @@ describe.skipIf(cue === undefined)(
 				pipeline(
 					"shop",
 					[node("dev", { campIds: ["dev-1"], fromSources: ["images"] })],
-					{ subject: FreightSubject.RAIL },
+					{ subject: BuildSubject.RAIL },
 				),
 				pipeline("shop", [
 					node("dev", {

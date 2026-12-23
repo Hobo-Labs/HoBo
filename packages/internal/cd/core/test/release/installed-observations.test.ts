@@ -2,12 +2,12 @@ import { create, toJson } from "@bufbuild/protobuf";
 import { stableDigest } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import { sha256Digest } from "../../src/artifacts/digest.js";
-import { CD_EVENTS } from "../../src/events.js";
 import {
 	ReleaseRecordedRecordSchema,
 	ReleaseRecordSchema,
 	releaseId,
-} from "../../src/freight/index.js";
+} from "../../src/builds/index.js";
+import { CD_EVENTS } from "../../src/events.js";
 import type { CdContext, Digest, Outcome } from "../../src/ports.js";
 import {
 	createInstalledObservations,

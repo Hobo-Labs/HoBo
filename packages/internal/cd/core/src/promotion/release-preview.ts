@@ -4,7 +4,7 @@ import { parseOwnerCredentialLocator } from "@hobo/secrets-locators/owner-creden
 import { PreviewEnvironmentRecordSchema } from "../_generated/cd_pb.js";
 import { digestHex, parseDigest } from "../artifacts/digest.js";
 import type { ReleaseDispatch } from "../authz/release.js";
-import { refuse } from "../freight/reasons.js";
+import { refuse } from "../builds/reasons.js";
 import type {
 	CdBase,
 	CdContext,
@@ -39,7 +39,7 @@ export type PreviewSettings = Readonly<{
 	secrets: readonly string[];
 	domain: string;
 	ttlMs: number;
-	freightId?: string;
+	buildId?: string;
 	existingId?: Digest;
 }>;
 
@@ -135,7 +135,7 @@ const settingsKeys = new Set([
 	"secrets",
 	"domain",
 	"ttlMs",
-	"freightId",
+	"buildId",
 	"existingId",
 ]);
 function validSettings(review: PreviewReview) {
@@ -156,8 +156,8 @@ function validSettings(review: PreviewReview) {
 			) &&
 			!!parseDigest(s.settingsDigest) &&
 			(s.existingId === undefined || !!parseDigest(s.existingId)) &&
-			(s.freightId
-				? /^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$/u.test(s.freightId)
+			(s.buildId
+				? /^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$/u.test(s.buildId)
 				: !!s.existingId) &&
 			positive(review.maxTtlMs) &&
 			positive(s.ttlMs) &&
@@ -224,7 +224,7 @@ export function previewEnvironment(lease: PreviewLease) {
 	return create(PreviewEnvironmentRecordSchema, {
 		campId: lease.campId,
 		sourceCampId: lease.sourceCampId,
-		freightId: lease.freightId,
+		buildId: lease.buildId,
 		ttlMs: BigInt(lease.ttlMs),
 		expiresAt: iso(lease.expiresAt),
 		createdBy: "system:release-preview",
@@ -513,7 +513,7 @@ export function createReleasePreviews(d: CdBase, host: ReleasePreviewHost) {
 					configDigest: step.configDigest,
 					settingsDigest: settings.settingsDigest,
 					existingId: settings.existingId ?? "",
-					freightId: settings.freightId ?? "",
+					buildId: settings.buildId ?? "",
 					expiresAt,
 					ttlMs: settings.ttlMs,
 					currency: plan.currency,

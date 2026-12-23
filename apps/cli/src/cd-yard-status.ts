@@ -135,7 +135,7 @@ export async function yardDeliveryStatus(
 	const ids = id
 		? [id]
 		: (await cd.promotions.list({ campId }))
-				.filter((p) => p.freightId === set.freightId)
+				.filter((p) => p.buildId === set.buildId)
 				.map((p) => p.promotionId);
 	for (const promotion of ids) {
 		const stream = CD_STREAMS.promotion(promotion);

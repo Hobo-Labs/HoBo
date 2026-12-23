@@ -117,7 +117,7 @@ function fixture(
 		junction: "junction",
 		camp: "development",
 		environment: "demo",
-		freight: sha256Digest(Buffer.from("freight-1")),
+		build: sha256Digest(Buffer.from("build-1")),
 		artifactDigest: kind === "oci" ? imageDigest : sha256Digest(entry),
 		image,
 		app: {
@@ -196,7 +196,7 @@ it("gives an opted-in mapping the verified application bytes with no source entr
 			files: new Map([["index.html", next]]),
 		},
 		artifactDigest: sha256Digest(next),
-		freight: sha256Digest(Buffer.from("freight-2")),
+		build: sha256Digest(Buffer.from("build-2")),
 		fence: 2n,
 	});
 	expect(await promotion.observe()).toEqual({

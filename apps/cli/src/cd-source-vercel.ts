@@ -8,7 +8,7 @@ import {
 	ReleaseBindingRecordSchema,
 	type ReleaseSelection,
 	releaseId,
-} from "@hobo/cd-core/freight";
+} from "@hobo/cd-core/builds";
 import { createVercelProductionAdapter } from "@hobo/cloud-vercel";
 import {
 	createBoundedFetchTransport,

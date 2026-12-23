@@ -26,7 +26,7 @@ const BINDING_FIELDS: readonly EventFieldSpec[] = [
 	stringField("campId", 1),
 	stringField("enforcedRailDigest", 2, OPTIONAL),
 	stringField("candidateRailDigest", 3, OPTIONAL),
-	stringField("freightId", 4, OPTIONAL),
+	stringField("buildId", 4, OPTIONAL),
 	stringField("promotionId", 5),
 	stringField("boundAt", 6),
 ];
@@ -120,14 +120,14 @@ export const POSTURE_EVENT_CONTRACTS: readonly EventEvolutionContract[] =
 			{
 				campId: "prod-1",
 				candidateRailDigest: B,
-				freightId: `sha256:${"1".repeat(64)}`,
+				buildId: `sha256:${"1".repeat(64)}`,
 				promotionId: "promo_1",
 				boundAt: AT,
 			},
 			{
 				campId: "prod-1",
 				enforcedRailDigest: B,
-				freightId: `sha256:${"1".repeat(64)}`,
+				buildId: `sha256:${"1".repeat(64)}`,
 				promotionId: "promo_2",
 				boundAt: AT,
 			},

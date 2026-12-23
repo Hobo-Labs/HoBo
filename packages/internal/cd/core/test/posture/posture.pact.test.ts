@@ -4,7 +4,7 @@ import type { PolicyPack } from "@hobo/contracts";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
-	FreightQualifiedRecordSchema,
+	BuildQualifiedRecordSchema,
 	PipelineRecordSchema,
 	PolicyBindingRecordSchema,
 	PolicyMode,
@@ -21,8 +21,8 @@ import {
 	digest,
 	observe,
 	promotion,
+	railBuild,
 	railDelivery,
-	railFreight,
 	resolvedSet,
 	T0,
 } from "./fakes.js";
@@ -81,7 +81,7 @@ const PACKS = new Map<string, PolicyPack>([
 	[digest("b"), { id: "rail-new", version: "2", rules: [] }],
 ]);
 
-async function qualify(h: PostureHarness, freightId: string) {
+async function qualify(h: PostureHarness, buildId: string) {
 	const pipeline = create(PipelineRecordSchema, {
 		name: "rail-eu",
 		nodes: [{ name: "shadow", campIds: [PROD], policyMode: PolicyMode.INFORM }],
@@ -91,8 +91,8 @@ async function qualify(h: PostureHarness, freightId: string) {
 		CD_EVENTS.PipelineApplied,
 		toJson(PipelineRecordSchema, pipeline) as JsonObject,
 	);
-	const qualified = create(FreightQualifiedRecordSchema, {
-		freightId,
+	const qualified = create(BuildQualifiedRecordSchema, {
+		buildId,
 		campId: PROD,
 		pipeline: "rail-eu",
 		node: "shadow",
@@ -100,9 +100,9 @@ async function qualify(h: PostureHarness, freightId: string) {
 		qualifiedAt: new Date(T0).toISOString(),
 	});
 	await h.store.put(
-		CD_STREAMS.freight(freightId),
-		CD_EVENTS.FreightQualified,
-		toJson(FreightQualifiedRecordSchema, qualified) as JsonObject,
+		CD_STREAMS.build(buildId),
+		CD_EVENTS.BuildQualified,
+		toJson(BuildQualifiedRecordSchema, qualified) as JsonObject,
 	);
 }
 
@@ -115,7 +115,7 @@ describe("posture provider verification (PACT)", () => {
 		const out = await h.campPolicy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(real(String(i.request.body.railDigest))),
+				build: railBuild(real(String(i.request.body.railDigest))),
 				mode: PolicyMode.INFORM,
 				promotionId: promotion(String(i.request.body.promotionId)),
 			},
@@ -138,7 +138,7 @@ describe("posture provider verification (PACT)", () => {
 		const out = await h.campPolicy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(real(String(i.request.body.railDigest))),
+				build: railBuild(real(String(i.request.body.railDigest))),
 				mode: PolicyMode.ENFORCE,
 				promotionId: promotion("p2"),
 			},
@@ -157,14 +157,14 @@ describe("posture provider verification (PACT)", () => {
 			"promotion rolls an ENFORCE binding back to the previous digest",
 		);
 		const h = postureHarness();
-		const a = railFreight(digest("a"), `sha256:${"1".repeat(64)}`);
-		const b = railFreight(digest("b"), `sha256:${"2".repeat(64)}`);
-		await qualify(h, a.freightId);
-		await qualify(h, b.freightId);
+		const a = railBuild(digest("a"), `sha256:${"1".repeat(64)}`);
+		const b = railBuild(digest("b"), `sha256:${"2".repeat(64)}`);
+		await qualify(h, a.buildId);
+		await qualify(h, b.buildId);
 		await h.campPolicy.bind(
 			{
 				campId: PROD,
-				freight: a,
+				build: a,
 				mode: PolicyMode.ENFORCE,
 				promotionId: promotion("p0"),
 			},
@@ -173,7 +173,7 @@ describe("posture provider verification (PACT)", () => {
 		await h.campPolicy.bind(
 			{
 				campId: PROD,
-				freight: b,
+				build: b,
 				mode: PolicyMode.ENFORCE,
 				promotionId: promotion("p3"),
 			},
@@ -195,7 +195,7 @@ describe("posture provider verification (PACT)", () => {
 		await h.campPolicy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(digest("b")),
+				build: railBuild(digest("b")),
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p1"),
 			},
@@ -289,7 +289,7 @@ describe("posture provider verification (PACT)", () => {
 		await h.campPolicy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(digest("b")),
+				build: railBuild(digest("b")),
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p1"),
 			},
@@ -352,7 +352,7 @@ describe("posture provider verification (PACT)", () => {
 		await h.campPolicy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(digest("b")),
+				build: railBuild(digest("b")),
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p1"),
 			},

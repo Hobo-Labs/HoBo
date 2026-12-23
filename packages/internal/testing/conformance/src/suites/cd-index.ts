@@ -37,7 +37,7 @@ export {
 	runCdChaos,
 } from "./cd-chaos.js";
 export {
-	CD_FREIGHT_SUBJECT,
+	CD_BUILD_SUBJECT,
 	CD_POLICY_MODE,
 	CD_ROLLOUT_STRATEGY,
 	DELIVERY_RECORDS_ASSERTIONS,

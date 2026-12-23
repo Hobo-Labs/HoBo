@@ -13,8 +13,8 @@ import {
 } from "../_generated/cd_pb.js";
 import { CD_EVENTS } from "../events.js";
 import type {
+	BuildId,
 	CampId,
-	FreightId,
 	RolloutId,
 	SetId,
 	VerificationDeployment,
@@ -29,7 +29,7 @@ import {
 
 export type VerificationState = Readonly<{
 	id: VerificationId;
-	freightId: FreightId;
+	buildId: BuildId;
 	campId: CampId;
 	cohortAware: boolean;
 	deployment?: VerificationDeployment;
@@ -47,7 +47,7 @@ function text(value: JsonValue | undefined): string {
 export function startedBody(
 	input: Readonly<{
 		id: VerificationId;
-		freightId: FreightId;
+		buildId: BuildId;
 		campId: CampId;
 		cohortAware: boolean;
 		deployment?: VerificationDeployment;
@@ -57,7 +57,7 @@ export function startedBody(
 ): JsonObject {
 	return {
 		verificationId: input.id,
-		freightId: input.freightId,
+		buildId: input.buildId,
 		campId: input.campId,
 		cohortAware: input.cohortAware,
 		...(input.deployment && { deployment: input.deployment }),
@@ -98,7 +98,7 @@ function decodeStarted<D>(
 		: "";
 	return {
 		id: text(data.verificationId) as VerificationId,
-		freightId: text(data.freightId) as FreightId,
+		buildId: text(data.buildId) as BuildId,
 		campId: text(data.campId) as CampId,
 		cohortAware: data.cohortAware === true,
 		...(rolloutId &&

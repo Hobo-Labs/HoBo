@@ -13,7 +13,7 @@ export default defineConfig({
 		isolate: false,
 		pool: "threads",
 		include: [
-			"packages/internal/cd/core/test/{placement,fanout,verification,reconcile,agent,freight}/**/*.test.ts",
+			"packages/internal/cd/core/test/{placement,fanout,verification,reconcile,agent,build}/**/*.test.ts",
 			"packages/internal/cd/resolver-components/test/**/*.test.ts",
 			"examples/cd-conformance-kit/test/**/*.test.ts",
 		],

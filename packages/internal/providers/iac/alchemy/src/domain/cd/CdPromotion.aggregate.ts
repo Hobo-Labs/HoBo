@@ -2,10 +2,10 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import {
 	ApproverId,
+	BuildDigest,
 	CampTargetId,
 	CdPromotionId,
 	CdPromotionPhase,
-	FreightDigest,
 	NonEmptyReason,
 	RealizationRef,
 } from "./ids.js";
@@ -61,14 +61,14 @@ export class RollbackRequiresRealization extends Domain.Rejection(
 
 export class CdPromotionRequested extends Domain.Event("CdPromotionRequested", {
 	campId: CampTargetId,
-	freightDigest: FreightDigest,
+	buildDigest: BuildDigest,
 	requiresApproval: Schema.Boolean,
 }) {}
 
 export class CdPromotionApproved extends Domain.Event("CdPromotionApproved", {
 	approver: ApproverId,
 	campId: CampTargetId,
-	freightDigest: FreightDigest,
+	buildDigest: BuildDigest,
 }) {}
 
 export class CdPromotionRealized extends Domain.Event("CdPromotionRealized", {
@@ -101,15 +101,14 @@ export class RequestCdPromotion extends Domain.Command(
 		input: {
 			aggregateId: CdPromotionId,
 			campId: CampTargetId,
-			freightDigest: FreightDigest,
+			buildDigest: BuildDigest,
 			requiresApproval: Schema.Boolean,
 		},
 		events: [CdPromotionRequested],
 		rejects: [PromotionAlreadyStarted],
 	},
 	{
-		description:
-			"Start a CD promotion lifecycle for a camp and freight digest.",
+		description: "Start a CD promotion lifecycle for a camp and build digest.",
 	},
 ) {}
 
@@ -184,42 +183,42 @@ export const CdPromotionState = Schema.Union([
 	Schema.TaggedStruct("Idle", {}),
 	Schema.TaggedStruct("PendingApproval", {
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 	}),
 	Schema.TaggedStruct("Approved", {
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		approver: Schema.NullOr(ApproverId),
 	}),
 	Schema.TaggedStruct("Realized", {
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		approver: Schema.NullOr(ApproverId),
 		realizationRef: RealizationRef,
 	}),
 	Schema.TaggedStruct("Verified", {
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		approver: Schema.NullOr(ApproverId),
 		realizationRef: RealizationRef,
 		summary: NonEmptyReason,
 	}),
 	Schema.TaggedStruct("Completed", {
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		approver: Schema.NullOr(ApproverId),
 		realizationRef: RealizationRef,
 	}),
 	Schema.TaggedStruct("RolledBack", {
 		campId: CampTargetId,
-		freightDigest: FreightDigest,
+		buildDigest: BuildDigest,
 		approver: Schema.NullOr(ApproverId),
 		realizationRef: RealizationRef,
 		reason: NonEmptyReason,
 	}),
 	Schema.TaggedStruct("Failed", {
 		campId: Schema.NullOr(CampTargetId),
-		freightDigest: Schema.NullOr(FreightDigest),
+		buildDigest: Schema.NullOr(BuildDigest),
 		approver: Schema.NullOr(ApproverId),
 		realizationRef: Schema.NullOr(RealizationRef),
 		reason: NonEmptyReason,
@@ -272,7 +271,7 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 	invariants: {
 		failureTarget: (state) =>
 			state._tag !== "Failed" ||
-			(state.campId === null) === (state.freightDigest === null),
+			(state.campId === null) === (state.buildDigest === null),
 	},
 	transitions: {
 		terminalPromotion: ({ before, after, events }) =>
@@ -287,7 +286,7 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 			before._tag === "Idle" ||
 			(after._tag !== "Idle" &&
 				after.campId === before.campId &&
-				after.freightDigest === before.freightDigest),
+				after.buildDigest === before.buildDigest),
 	},
 	decide: {
 		RequestCdPromotion: (state, cmd) => {
@@ -297,7 +296,7 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 			return [
 				new CdPromotionRequested({
 					campId: cmd.campId,
-					freightDigest: cmd.freightDigest,
+					buildDigest: cmd.buildDigest,
 					requiresApproval: cmd.requiresApproval,
 				}),
 			];
@@ -313,7 +312,7 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 				new CdPromotionApproved({
 					approver: cmd.approver,
 					campId: state.campId,
-					freightDigest: state.freightDigest,
+					buildDigest: state.buildDigest,
 				}),
 			];
 		},
@@ -373,18 +372,18 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 				? {
 						_tag: "PendingApproval" as const,
 						campId: event.campId,
-						freightDigest: event.freightDigest,
+						buildDigest: event.buildDigest,
 					}
 				: {
 						_tag: "Approved" as const,
 						campId: event.campId,
-						freightDigest: event.freightDigest,
+						buildDigest: event.buildDigest,
 						approver: null,
 					},
 		CdPromotionApproved: (_state, event) => ({
 			_tag: "Approved" as const,
 			campId: event.campId,
-			freightDigest: event.freightDigest,
+			buildDigest: event.buildDigest,
 			approver: event.approver,
 		}),
 		CdPromotionRealized: (state, event) =>
@@ -392,7 +391,7 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 				? {
 						_tag: "Realized" as const,
 						campId: state.campId,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						approver: state.approver,
 						realizationRef: event.realizationRef,
 					}
@@ -402,7 +401,7 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 				? {
 						_tag: "Verified" as const,
 						campId: state.campId,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						approver: state.approver,
 						realizationRef: state.realizationRef,
 						summary: event.summary,
@@ -413,7 +412,7 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 				? {
 						_tag: "Completed" as const,
 						campId: state.campId,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						approver: state.approver,
 						realizationRef: event.realizationRef,
 					}
@@ -423,7 +422,7 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 				? {
 						_tag: "RolledBack" as const,
 						campId: state.campId,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						approver: state.approver,
 						realizationRef: state.realizationRef,
 						reason: event.reason,
@@ -435,7 +434,7 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 					return {
 						_tag: "Failed" as const,
 						campId: null,
-						freightDigest: null,
+						buildDigest: null,
 						approver: null,
 						realizationRef: null,
 						reason: event.reason,
@@ -444,7 +443,7 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 					return {
 						_tag: "Failed" as const,
 						campId: state.campId,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						approver: null,
 						realizationRef: null,
 						reason: event.reason,
@@ -453,7 +452,7 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 					return {
 						_tag: "Failed" as const,
 						campId: state.campId,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						approver: state.approver,
 						realizationRef: null,
 						reason: event.reason,
@@ -466,7 +465,7 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 					return {
 						_tag: "Failed" as const,
 						campId: state.campId,
-						freightDigest: state.freightDigest,
+						buildDigest: state.buildDigest,
 						approver: state.approver,
 						realizationRef: state.realizationRef,
 						reason: event.reason,

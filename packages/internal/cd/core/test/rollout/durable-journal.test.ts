@@ -58,7 +58,7 @@ import {
 const CAMP = "prod-a";
 const PREVIOUS =
 	"sha256:1111111111111111111111111111111111111111111111111111111111111111";
-const FREIGHT =
+const BUILD =
 	"sha256:2222222222222222222222222222222222222222222222222222222222222222";
 const STORABLE = /^[a-z][a-z0-9]*\.[A-Z][A-Za-z0-9]*$/;
 
@@ -105,7 +105,7 @@ type World = ReturnType<typeof world>;
 async function promote(
 	w: World,
 	id: string,
-	freightId: string,
+	buildId: string,
 	resources: typeof SHOP_V1,
 	ctx: CdContext,
 ): Promise<SetRecord> {
@@ -118,7 +118,7 @@ async function promote(
 		deltaId: id,
 		campId: CAMP,
 		intent: "promote",
-		freightId,
+		buildId,
 		baseSetId: current?.setId ?? "",
 		changes: diffResolvedSets(before, resolved),
 	});
@@ -187,7 +187,7 @@ describe("rollout on a durable SQLite journal", () => {
 		const journal = openJournal(join(dir, "journal.sqlite"), time.now);
 		const w = world(journal, time.now);
 		const ctx = context(time.now);
-		const set = await promote(w, "d-promote", FREIGHT, SHOP_V1, ctx);
+		const set = await promote(w, "d-promote", BUILD, SHOP_V1, ctx);
 		expect(await w.desired.status(campId(CAMP))).toBeUndefined();
 		await reportConverged(w, set, time.now());
 		const status = await w.desired.status(campId(CAMP));
@@ -206,7 +206,7 @@ describe("rollout on a durable SQLite journal", () => {
 		const w = world(journal, time.now);
 		const ctx = context(time.now);
 		await promote(w, "d-previous", PREVIOUS, SHOP_V1, ctx);
-		const promoted = await promote(w, "d-promote", FREIGHT, SHOP_V2, ctx);
+		const promoted = await promote(w, "d-promote", BUILD, SHOP_V2, ctx);
 		await reportConverged(w, promoted, time.now());
 		w.verification.script = () => VerificationVerdict.FAIL;
 
@@ -214,7 +214,7 @@ describe("rollout on a durable SQLite journal", () => {
 			{
 				promotion: promotion({
 					targets: [CAMP],
-					freight: FREIGHT,
+					build: BUILD,
 					strategy: RolloutStrategy.CANARY,
 				}),
 				obligations: [],
@@ -246,7 +246,7 @@ describe("rollout on a durable SQLite journal", () => {
 		expect(opened).toBeDefined();
 		const rollback = await w.desired.get((opened?.subject ?? "") as DeltaId);
 		expect(rollback?.intent).toBe("rollback");
-		expect(rollback?.freightId).toBe(PREVIOUS);
+		expect(rollback?.buildId).toBe(PREVIOUS);
 		expect(rollback?.baseSetId).toBe(promoted.setId);
 
 		const ledger = await types(journal, ROLLOUT_LEDGER.stream(rolloutId));
@@ -270,11 +270,11 @@ describe("rollout on a durable SQLite journal", () => {
 		const w = world(journal, time.now);
 		const ctx = context(time.now);
 		const previous = await promote(w, "d-previous", PREVIOUS, SHOP_V1, ctx);
-		const promoted = await promote(w, "d-promote", FREIGHT, SHOP_V2, ctx);
+		const promoted = await promote(w, "d-promote", BUILD, SHOP_V2, ctx);
 		const planInput = {
 			promotion: promotion({
 				targets: [CAMP],
-				freight: FREIGHT,
+				build: BUILD,
 				strategy: RolloutStrategy.CANARY,
 			}),
 			obligations: [],
@@ -398,7 +398,7 @@ describe("rollout on a durable SQLite journal", () => {
 				deltaId: restoreId,
 				campId: CAMP,
 				intent: "rollback",
-				freightId: PREVIOUS,
+				buildId: PREVIOUS,
 				baseSetId: p.promoted.setId,
 				changes: diffResolvedSets(before, after),
 			}),
@@ -416,7 +416,7 @@ describe("rollout on a durable SQLite journal", () => {
 		);
 		expect(restored.ok).toBe(true);
 		const current = await p.w.desired.current(campId(CAMP));
-		expect(current?.freightId).toBe(PREVIOUS);
+		expect(current?.buildId).toBe(PREVIOUS);
 		const spec = await types(journal, CD_STREAMS.campSpec(CAMP));
 		expect(spec.filter((t) => t === CD_EVENTS.DeltaRejected)).toHaveLength(1);
 		journal.close();

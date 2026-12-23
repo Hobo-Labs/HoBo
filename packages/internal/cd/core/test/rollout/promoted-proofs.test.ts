@@ -27,7 +27,7 @@ async function start(
 	deadlineMs = 30 * MINUTE,
 	stagePercents: readonly number[] = [],
 ) {
-	r.desired.promoted("prod-a", "freight-1");
+	r.desired.promoted("prod-a", "build-1");
 	const planned = await r.orchestrator.plan(
 		{
 			promotion: promotion({ targets: ["prod-a"], strategy }),
@@ -146,7 +146,7 @@ describe("promoted: stuck-rollout-convergence-contract", () => {
 		const r = rig();
 		r.verification.script = () => VerificationVerdict.FAIL;
 		r.traffic.stuck.add("prod-a");
-		r.desired.promoted("prod-a", "freight-1");
+		r.desired.promoted("prod-a", "build-1");
 		const planned = await r.orchestrator.plan(
 			{
 				promotion: promotion({
@@ -231,7 +231,7 @@ describe("promoted: hobo-delivery-port", () => {
 	it("missing traffic capability is refused with progressive-unsupported (HoBo D7 replaces the proof's PlanWarning degrade)", async () => {
 		const r = rig();
 		r.traffic.offeringsByCamp.set("prod-a", []);
-		r.desired.promoted("prod-a", "freight-1");
+		r.desired.promoted("prod-a", "build-1");
 		const planned = await r.orchestrator.plan(
 			{
 				promotion: promotion({

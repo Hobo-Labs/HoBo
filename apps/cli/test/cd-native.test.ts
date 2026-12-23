@@ -37,7 +37,7 @@ function release(kind: "ios" | "android" | "desktop") {
 		app: { spec, entry: data, files: new Map([[file, data]]) },
 		write: true,
 		owner: "one",
-		freight: digest,
+		build: digest,
 		fence: 1n,
 		signal: new AbortController().signal,
 	};
@@ -117,7 +117,7 @@ it("submits the approved AAB once and verifies internal track, byte identity and
 		await expect(
 			publishNative(
 				target,
-				{ ...app, freight: `sha256:${"b".repeat(64)}` },
+				{ ...app, build: `sha256:${"b".repeat(64)}` },
 				host,
 			),
 		).rejects.toThrow();

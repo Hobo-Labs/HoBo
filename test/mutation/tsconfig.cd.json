@@ -13,7 +13,7 @@
     "../../packages/internal/cd/core/src/verification/stats.ts",
     "../../packages/internal/cd/core/src/verification/evaluate.ts",
     "../../packages/internal/cd/core/src/reconcile/transport.ts",
-    "../../packages/internal/cd/core/src/freight/manifest.ts",
+    "../../packages/internal/cd/core/src/builds/manifest.ts",
     "../../packages/internal/cd/resolver-components/src/egress.ts",
     "../../packages/internal/cd/resolver-components/src/secrets.ts",
     "../../packages/internal/cd/resolver-components/src/manifest.ts"

@@ -1,13 +1,13 @@
 import { create } from "@bufbuild/protobuf";
 import {
-	FreightSourceRecordSchema,
+	BuildSourceRecordSchema,
 	SubscriptionKind as Kind,
 	type SubscriptionKind,
 	SubscriptionRecordSchema,
 } from "@hobo/cd-core";
 import {
 	cloudEventsReceiver,
-	createFreightSources,
+	createBuildSources,
 	createSubscriptionDrivers,
 	encode,
 	isRecord,
@@ -36,7 +36,7 @@ function sub(init: SubscriptionInit) {
 }
 
 describe("webhook receiver contract (sources.webhooks.pact.json, provider verification)", () => {
-	it("answers every contracted sender request as contracted and records no Freight", async () => {
+	it("answers every contracted sender request as contracted and records no build", async () => {
 		const time = clock();
 		const ledger = new FakeLedger();
 		const secrets = new StaticCredentials(
@@ -47,7 +47,7 @@ describe("webhook receiver contract (sources.webhooks.pact.json, provider verifi
 				]),
 			),
 		);
-		const sources = createFreightSources({
+		const sources = createBuildSources({
 			registrySources,
 			store: new MemoryEventStore(),
 			tenant: TENANT,
@@ -86,7 +86,7 @@ describe("webhook receiver contract (sources.webhooks.pact.json, provider verifi
 			];
 		for (const [name, kind, locator] of defined) {
 			const outcome = await sources.define(
-				create(FreightSourceRecordSchema, {
+				create(BuildSourceRecordSchema, {
 					name,
 					bindle: "web",
 					subscriptions: [

@@ -9,14 +9,14 @@ import { stableStringify } from "@hobo/app-build";
 import { parseManifest } from "@hobo/bindles";
 import type {
 	ArtifactStore,
+	BuildId,
+	BuildLedger,
 	CampId,
 	CampReconciler,
 	CdContext,
 	ContinuousDelivery,
 	DeltaIntent,
 	Digest,
-	FreightId,
-	FreightLedger,
 	OtelMetricPoint,
 	Outcome,
 	PromoteRequest,
@@ -26,12 +26,12 @@ import type {
 import {
 	ArtifactKind,
 	ArtifactRefSchema,
+	type BuildManifestRecord,
+	BuildManifestRecordSchema,
+	type BuildRecord,
+	BuildRecordSchema,
 	CD_EVENTS,
 	CD_STREAMS,
-	type FreightManifestRecord,
-	FreightManifestRecordSchema,
-	type FreightRecord,
-	FreightRecordSchema,
 	type PromotionRecord,
 	PromotionRecordSchema,
 	PromotionState,
@@ -66,7 +66,7 @@ import { campIdOf } from "../index.js";
 
 export type DeliverySlice = Pick<
 	ContinuousDelivery,
-	"freight" | "artifacts" | "desired" | "promotions" | "createReconciler"
+	"build" | "artifacts" | "desired" | "promotions" | "createReconciler"
 >;
 
 export type FakeKnobs = {
@@ -165,7 +165,7 @@ export function createFakeDelivery(input: {
 	};
 	const blobs = new Map<string, Uint8Array>();
 	const metrics: OtelMetricPoint[] = [];
-	const freightById = new Map<string, FreightRecord>();
+	const buildById = new Map<string, BuildRecord>();
 	const promotions = new Map<string, PromotionRecord>();
 
 	const artifacts: ArtifactStore = {
@@ -198,10 +198,10 @@ export function createFakeDelivery(input: {
 		},
 	};
 
-	const freight: FreightLedger = {
+	const build: BuildLedger = {
 		async record({ manifest, origin }, ctx) {
-			called("freight.record", {
-				manifest: toJson(FreightManifestRecordSchema, manifest),
+			called("build.record", {
+				manifest: toJson(BuildManifestRecordSchema, manifest),
 				origin,
 			});
 			const identity = canonical({
@@ -211,24 +211,24 @@ export function createFakeDelivery(input: {
 					.map((a) => ({ name: a.name, kind: a.kind, digest: a.digest }))
 					.sort((a, b) => (a.name < b.name ? -1 : 1)),
 			});
-			const freightId = sha(identity);
-			const known = freightById.get(freightId);
+			const buildId = sha(identity);
+			const known = buildById.get(buildId);
 			if (known) return { ok: true, value: known };
-			const record = create(FreightRecordSchema, {
-				schemaVersion: "hobo.cd.freight/v1",
-				freightId,
-				alias: `alias-${freightId.slice(7, 15)}`,
+			const record = create(BuildRecordSchema, {
+				schemaVersion: "hobo.cd.build/v1",
+				buildId,
+				alias: `alias-${buildId.slice(7, 15)}`,
 				manifest,
 				origin,
 				recordedBy: ctx.principal.id,
 				recordedAt: iso(ctx.now()),
 			});
-			freightById.set(freightId, record);
+			buildById.set(buildId, record);
 			await append(
 				store,
-				CD_STREAMS.freight(freightId),
-				CD_EVENTS.FreightRecorded,
-				toJson(FreightRecordSchema, record),
+				CD_STREAMS.build(buildId),
+				CD_EVENTS.BuildRecorded,
+				toJson(BuildRecordSchema, record),
 				ctx.principal,
 				tenant,
 			);
@@ -237,17 +237,17 @@ export function createFakeDelivery(input: {
 		async yank() {
 			throw new Error("not used by the CLI");
 		},
-		async approve() {
+		async bypass() {
 			throw new Error("not used by the CLI");
 		},
 		async qualify() {
 			throw new Error("not used by the CLI");
 		},
 		async get(id) {
-			return freightById.get(id);
+			return buildById.get(id);
 		},
 		async getByAlias(alias) {
-			return [...freightById.values()].find((f) => f.alias === alias);
+			return [...buildById.values()].find((f) => f.alias === alias);
 		},
 		async isUsable() {
 			return true;
@@ -255,11 +255,11 @@ export function createFakeDelivery(input: {
 		async qualifications() {
 			return [];
 		},
-		async approvals() {
+		async bypasses() {
 			return [];
 		},
 		async list(query) {
-			return [...freightById.values()].filter(
+			return [...buildById.values()].filter(
 				(f) =>
 					query?.bindle === undefined || f.manifest?.bindle === query.bindle,
 			);
@@ -320,7 +320,7 @@ export function createFakeDelivery(input: {
 
 	async function writeSet(
 		campId: string,
-		freightRecord: FreightRecord,
+		buildRecord: BuildRecord,
 		resolved: ResolvedDeploymentSet,
 		origin: SetOrigin,
 		ctx: CdContext,
@@ -336,7 +336,7 @@ export function createFakeDelivery(input: {
 			tenant,
 			environment: campId,
 			campId,
-			freightId: freightRecord.freightId,
+			buildId: buildRecord.buildId,
 			planHash: resolved.planHash,
 			contentHash: resolved.contentHash,
 			predecessorSetId: previous?.setId ?? "",
@@ -358,7 +358,7 @@ export function createFakeDelivery(input: {
 	}
 
 	async function resolve(
-		freightRecord: FreightRecord,
+		buildRecord: BuildRecord,
 		campId: string,
 		intent: DeltaIntent,
 		deploymentMode?: "incremental" | "complete",
@@ -385,9 +385,7 @@ export function createFakeDelivery(input: {
 				gatekeeper,
 			});
 		}
-		const declaration = blobs.get(
-			freightRecord.manifest?.declarationHash ?? "",
-		);
+		const declaration = blobs.get(buildRecord.manifest?.declarationHash ?? "");
 		if (!declaration)
 			return reason(
 				"planning-declaration-missing",
@@ -444,14 +442,14 @@ export function createFakeDelivery(input: {
 			const existing = promotions.get(promotionId);
 			if (existing) return { ok: true, value: existing };
 			const campId = request.targets[0] ?? "";
-			const freightRecord = freightById.get(request.freightId);
-			if (!freightRecord)
+			const buildRecord = buildById.get(request.buildId);
+			if (!buildRecord)
 				return {
 					ok: false,
 					reasons: [
 						reason(
-							"promotion-freight-unknown",
-							"unknown Freight",
+							"promotion-build-unknown",
+							"unknown builds",
 							"record it first",
 						),
 					],
@@ -459,7 +457,7 @@ export function createFakeDelivery(input: {
 			const record = create(PromotionRecordSchema, {
 				schemaVersion: "hobo.cd.promotion/v1",
 				promotionId,
-				freightId: request.freightId,
+				buildId: request.buildId,
 				targetCampIds: [...request.targets],
 				state: PromotionState.QUEUED,
 				requestedBy: ctx.principal.id,
@@ -493,7 +491,7 @@ export function createFakeDelivery(input: {
 				return { ok: true, value: record };
 			}
 			const resolved = await resolve(
-				freightRecord,
+				buildRecord,
 				campId,
 				request.intent ?? "promote",
 				request.deploymentMode,
@@ -506,7 +504,7 @@ export function createFakeDelivery(input: {
 			}
 			await writeSet(
 				campId,
-				freightRecord,
+				buildRecord,
 				resolved,
 				request.intent === "down" ? SetOrigin.TEARDOWN : SetOrigin.UP,
 				ctx,
@@ -536,11 +534,11 @@ export function createFakeDelivery(input: {
 						),
 					],
 				};
-			const freightRecord = freightById.get(target.freightId);
-			if (!freightRecord) throw new Error("predecessor freight missing");
+			const buildRecord = buildById.get(target.buildId);
+			if (!buildRecord) throw new Error("predecessor build missing");
 			await writeSet(
 				request.campId,
-				freightRecord,
+				buildRecord,
 				await resolvedOf(target),
 				SetOrigin.ROLLBACK,
 				ctx,
@@ -548,7 +546,7 @@ export function createFakeDelivery(input: {
 			const record = create(PromotionRecordSchema, {
 				schemaVersion: "hobo.cd.promotion/v1",
 				promotionId,
-				freightId: target.freightId,
+				buildId: target.buildId,
 				targetCampIds: [request.campId],
 				state: PromotionState.ROLLED_BACK,
 				idempotencyKey: request.idempotencyKey,
@@ -724,7 +722,7 @@ export function createFakeDelivery(input: {
 
 	return {
 		cd: {
-			freight,
+			build,
 			artifacts,
 			desired,
 			promotions: promotionService,
@@ -738,22 +736,22 @@ export function createFakeDelivery(input: {
 	};
 }
 
-export const fakeFreightManifestCodec = Object.freeze({
-	write(manifest: FreightManifestRecord): Uint8Array {
+export const fakeBuildManifestCodec = Object.freeze({
+	write(manifest: BuildManifestRecord): Uint8Array {
 		return new TextEncoder().encode(
-			canonical(toJson(FreightManifestRecordSchema, manifest)),
+			canonical(toJson(BuildManifestRecordSchema, manifest)),
 		);
 	},
-	parse(bytes: Uint8Array): Outcome<FreightManifestRecord> {
+	parse(bytes: Uint8Array): Outcome<BuildManifestRecord> {
 		try {
 			const json: ProtoJson = JSON.parse(new TextDecoder().decode(bytes));
-			const manifest = fromJson(FreightManifestRecordSchema, json);
-			if (manifest.schemaVersion !== "hobo.freight-manifest/v1")
+			const manifest = fromJson(BuildManifestRecordSchema, json);
+			if (manifest.schemaVersion !== "hobo.cd.build-manifest/v1")
 				return {
 					ok: false,
 					reasons: [
 						reason(
-							"freight-manifest-invalid",
+							"build-manifest-invalid",
 							"schemaVersion",
 							"rewrite it",
 							"schemaVersion",
@@ -766,7 +764,7 @@ export const fakeFreightManifestCodec = Object.freeze({
 				ok: false,
 				reasons: [
 					reason(
-						"freight-manifest-invalid",
+						"build-manifest-invalid",
 						String(error),
 						"rewrite it",
 						"manifest",
@@ -777,4 +775,4 @@ export const fakeFreightManifestCodec = Object.freeze({
 	},
 });
 
-export { ArtifactKind, type FreightId, ReconcilerMode };
+export { ArtifactKind, type BuildId, ReconcilerMode };

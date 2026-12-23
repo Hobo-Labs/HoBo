@@ -45,7 +45,7 @@ export type StartedFact = Readonly<{
 	fanoutId: string;
 	pipeline: string;
 	node: string;
-	freightId: string;
+	buildId: string;
 	decision: PlacementDecisionRecord;
 	fanout: FanoutRecord;
 	departure: DepartureAction;
@@ -139,7 +139,7 @@ export function startedBody(fact: StartedFact): JsonObject {
 		fanoutId: fact.fanoutId,
 		pipeline: fact.pipeline,
 		node: fact.node,
-		freightId: fact.freightId,
+		buildId: fact.buildId,
 		decision: encode(PlacementDecisionRecordSchema, fact.decision),
 		fanout: encode(FanoutRecordSchema, fact.fanout),
 		departure: departureName(fact.departure),
@@ -161,7 +161,7 @@ export function parseStarted<T>(value: T): StartedFact | undefined {
 		fanoutId,
 		pipeline: jsonString(value.pipeline),
 		node: jsonString(value.node),
-		freightId: jsonString(value.freightId),
+		buildId: jsonString(value.buildId),
 		decision,
 		fanout,
 		departure: departureOf(value.departure),

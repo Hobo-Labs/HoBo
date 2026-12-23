@@ -210,11 +210,11 @@ function unexpected(
 	);
 }
 
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- SAFETY: catch values at the resolver seam; only the release Freight error name and fields are interpreted.
-function isReleaseFreightBlockedError(error: unknown): boolean {
+// oxlint-disable-next-line anti-slop/no-unknown-parameters
+function isReleaseBuildBlockedError(error: unknown): boolean {
 	return (
 		error instanceof Error &&
-		error.name === "ReleaseFreightBlockedError" &&
+		error.name === "ReleaseBuildBlockedError" &&
 		"detailKind" in error &&
 		"credentialRef" in error &&
 		"requestedScope" in error
@@ -243,7 +243,7 @@ async function settled<T>(run: () => Promise<T>): Promise<T> {
 		return await run();
 	} catch (error) {
 		if (error instanceof ResolverError) throw error;
-		if (isReleaseFreightBlockedError(error)) throw error;
+		if (isReleaseBuildBlockedError(error)) throw error;
 		const code = error instanceof TransportGuardError ? ` (${error.code})` : "";
 		return rejected(
 			`registry transport failed${code}; nothing past the last observation is assumed`,

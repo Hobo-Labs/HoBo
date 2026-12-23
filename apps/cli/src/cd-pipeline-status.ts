@@ -1,8 +1,8 @@
 import {
 	type AutoPromotionHold,
+	type BuildId,
 	type CampId,
 	type ContinuousDelivery,
-	type FreightId,
 	type PipelineNodeRecord,
 	type PromotionRecord,
 	PromotionState,
@@ -43,17 +43,17 @@ function isCampId(id: string): id is CampId {
 	return id !== "";
 }
 
-function isFreightId(id: string): id is FreightId {
+function isBuildId(id: string): id is BuildId {
 	return id !== "";
 }
 
-type Build = Readonly<{ freightId: string; alias?: string }>;
+type Build = Readonly<{ buildId: string; alias?: string }>;
 
 async function readEnvironment(
 	cd: ContinuousDelivery,
 	campId: CampId,
 	limit: number,
-	buildOf: (freightId: string) => Promise<Build>,
+	buildOf: (buildId: string) => Promise<Build>,
 ) {
 	const [desired, observed, promotions] = await Promise.all([
 		cd.desired.current(campId),
@@ -62,7 +62,7 @@ async function readEnvironment(
 	]);
 	return {
 		campId,
-		...(desired ? { build: await buildOf(desired.freightId) } : undefined),
+		...(desired ? { build: await buildOf(desired.buildId) } : undefined),
 		desired,
 		observed,
 		promotions,
@@ -103,16 +103,16 @@ export async function readPipelineStatus(
 	}>,
 ): Promise<PipelineStatus> {
 	const builds = new Map<string, Promise<Build>>();
-	const buildOf = (freightId: string): Promise<Build> => {
-		const known = builds.get(freightId);
+	const buildOf = (buildId: string): Promise<Build> => {
+		const known = builds.get(buildId);
 		if (known) return known;
-		const freight = isFreightId(freightId)
-			? cd.freight.get(freightId)
+		const build = isBuildId(buildId)
+			? cd.build.get(buildId)
 			: Promise.resolve(undefined);
-		const read = freight.then((record) =>
-			record?.alias ? { freightId, alias: record.alias } : { freightId },
+		const read = build.then((record) =>
+			record?.alias ? { buildId, alias: record.alias } : { buildId },
 		);
-		builds.set(freightId, read);
+		builds.set(buildId, read);
 		return read;
 	};
 	const [records, holds, inventory] = await Promise.all([
@@ -161,9 +161,7 @@ export async function readPipelineStatus(
 		const stageCampStates = await Promise.all(
 			campIds.filter(isCampId).map(async (campId) => {
 				const set = await cd.desired.current(campId);
-				return set
-					? { campId, build: await buildOf(set.freightId) }
-					: { campId };
+				return set ? { campId, build: await buildOf(set.buildId) } : { campId };
 			}),
 		);
 		const here = moving.filter(
@@ -171,8 +169,8 @@ export async function readPipelineStatus(
 				promotion.pipeline === pipeline && promotion.node === node.name,
 		);
 		const placed = new Set([
-			...stageCampStates.map(({ build }) => build?.freightId),
-			...here.map(({ freightId }) => freightId),
+			...stageCampStates.map(({ build }) => build?.buildId),
+			...here.map(({ buildId }) => buildId),
 		]);
 		const available = await cd.pipelines.available({
 			pipeline,
@@ -187,15 +185,15 @@ export async function readPipelineStatus(
 				here.map(async (promotion) => ({
 					promotionId: promotion.promotionId,
 					state: PromotionState[promotion.state],
-					build: await buildOf(promotion.freightId),
+					build: await buildOf(promotion.buildId),
 					targetCampIds: promotion.targetCampIds,
 					reasons: promotion.reasons,
 				})),
 			),
 			waiting: await Promise.all(
 				available
-					.filter(({ freightId }) => !placed.has(freightId))
-					.map(({ freightId }) => buildOf(freightId)),
+					.filter(({ buildId }) => !placed.has(buildId))
+					.map(({ buildId }) => buildOf(buildId)),
 			),
 			holds: holds.filter(
 				(hold) => hold.pipeline === pipeline && hold.node === node.name,
@@ -216,7 +214,7 @@ export async function readPipelineStatus(
 }
 
 function label(build: Build | undefined): string {
-	return build ? (build.alias ?? build.freightId) : "nothing";
+	return build ? (build.alias ?? build.buildId) : "nothing";
 }
 
 function phrase(state: string): string {
@@ -251,7 +249,7 @@ function stageLines(stage: Stage): readonly string[] {
 			? [`    ready to promote: ${stage.waiting.map(label).join(", ")}`]
 			: []),
 		...stage.holds.map(
-			(hold) => `    automatic promotion held at ${hold.freightId}`,
+			(hold) => `    automatic promotion held at ${hold.buildId}`,
 		),
 	];
 }
