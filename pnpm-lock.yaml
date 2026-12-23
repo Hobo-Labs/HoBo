@@ -1395,6 +1395,9 @@ importers:
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/local
+      '@hobo/trails':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/trails
     devDependencies:
       '@types/node':
         specifier: 24.19.5
