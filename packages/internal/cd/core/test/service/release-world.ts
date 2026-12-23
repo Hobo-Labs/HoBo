@@ -47,12 +47,17 @@ type Rollout = Readonly<{
 	version?: string;
 	content?: string;
 	generation?: number;
-	operation?: "deploy" | "restore";
+	operation?: "deploy" | "publish" | "shift" | "restore";
+	member?: "static" | "lambda";
 	percent?: number;
 	resourceId?: string;
 	requestDigest?: Digest;
 }>;
 
+const PLATFORMS = {
+	static: { os: "portable", arch: "universal", entry: "index.html" },
+	lambda: { os: "linux", arch: "x64", entry: "index.handler" },
+} as const;
 export function releaseWorld() {
 	const env = setupApi();
 	const clock = createClock();
@@ -153,6 +158,7 @@ export function releaseWorld() {
 		application = app,
 		providerOnly = false,
 		content = "asset",
+		member: Rollout["member"] = "static",
 	) {
 		const release = create(ReleaseRecordSchema, {
 			v: 1,
@@ -177,11 +183,9 @@ export function releaseWorld() {
 							},
 						}
 					: {
-							type: "static",
+							...PLATFORMS[member],
+							type: member,
 							key: "web",
-							os: "portable",
-							arch: "universal",
-							entry: "index.html",
 							subject: { case: "content", value: hash(content) },
 						},
 			],
@@ -223,10 +227,12 @@ export function releaseWorld() {
 			operation = "deploy",
 			percent = 100,
 			resourceId = "main",
+			member = "static",
 		}: Rollout = {},
 	) {
 		const known = releases.get(version);
-		const { release, id } = known ?? (await add(version, app, false, content));
+		const { release, id } =
+			known ?? (await add(version, app, false, content, member));
 		releases.set(version, { release, id });
 		const expiresAt = T0 + 60000;
 		const target = {
@@ -239,9 +245,9 @@ export function releaseWorld() {
 			resourceId,
 		};
 		const action = {
-			type: "static",
-			os: "portable",
-			arch: "universal",
+			type: member,
+			os: PLATFORMS[member].os,
+			arch: PLATFORMS[member].arch,
 			subject: "content",
 			mediaType: "application/zip",
 			runtime: "browser",
@@ -398,15 +404,21 @@ export function releaseWorld() {
 			sourceStep: "publish",
 			at: ctx.now(),
 		};
-		await store.append(
-			`cd-recovery-${operationId}`,
-			[
-				{ type: "release.RecoveryRequested", data },
-				{ type: "release.RecoveryVerified", data },
-			],
-			{ tenant, actor: ctx.principal, expectedSeq: 0 },
-		);
-		return restored;
+		let expectedSeq = 0;
+		const record = async (type: string, status?: "READY" | "HEALTH_BREACH") => {
+			await store.append(
+				`cd-recovery-${operationId}`,
+				[{ type, data: { ...data, ...(status && { status }) } }],
+				{ tenant, actor: ctx.principal, expectedSeq: expectedSeq++ },
+			);
+		};
+		await record("release.RecoveryRequested");
+		await record("release.RecoveryObserved", "READY");
+		return {
+			...restored,
+			observeRecovery: (status: "READY" | "HEALTH_BREACH") =>
+				record("release.RecoveryObserved", status),
+		};
 	}
 	async function withdraw(id: string, version: string) {
 		await store.append(

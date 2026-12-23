@@ -523,9 +523,16 @@ export async function releaseView(
 		!withdrawn && (facts.pendingApprovals ?? 0) > 0 && "APPROVAL_REQUIRED",
 	].filter((reason) => reason !== false);
 	facts.reasons = [...new Set([...facts.reasons, ...decisions])];
+	const stopped = desired.some(
+		({ rolloutStatus }) =>
+			rolloutStatus !== undefined &&
+			rolloutStatus !== "READY" &&
+			rolloutStatus !== "PENDING",
+	);
 	if (
 		!facts.reasons.length &&
 		!tracked &&
+		!stopped &&
 		(facts.health === "unknown" || facts.health === "stale")
 	)
 		facts.reasons.push("HEALTH_UNKNOWN");

@@ -4,7 +4,7 @@ import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import type { ReleaseRetention } from "../artifacts/release-retention.js";
 import type { ReleaseDispatch } from "../authz/release.js";
 import { canonicalJson } from "../builds/canonical.js";
-import { isJsonObject } from "../builds/json.js";
+import { isJsonObject, stringAt } from "../builds/json.js";
 import { refuse } from "../builds/reasons.js";
 import type { CdContext, Digest, Outcome, ReconcilerLease } from "../ports.js";
 import {
@@ -376,41 +376,53 @@ export async function recoverRelease(
 			await d.observations(step, ctx),
 			ctx,
 		);
-		if (health.action !== "advance")
-			return result(health.action === "halt" ? "failed" : "verifying");
-		const verified = async () => {
-			for await (const event of d.store.read(stream))
-				if (event.type === "release.RecoveryVerified") return true;
-			return false;
+		if (health.action !== "advance" && health.action !== "halt")
+			return result("verifying");
+		const status = health.action === "advance" ? "READY" : "HEALTH_BREACH";
+		const recorded = async () => {
+			let version = 0;
+			let last: string | undefined;
+			for await (const event of d.store.read(stream)) {
+				version = event.seq;
+				if (
+					event.type === "release.RecoveryObserved" &&
+					isJsonObject(event.data)
+				)
+					last = stringAt(event.data, "status");
+			}
+			return { version, last };
 		};
-		if (await verified()) return result("recovered");
-		try {
-			await d.store.append(
-				stream,
-				[
-					{
-						type: "release.RecoveryVerified",
-						data: {
-							operationId,
-							stepId: step.stepId,
-							planDigest: recovery.planDigest,
-							sourcePlan: original.planDigest,
-							sourceStep: failedStepId,
-							at: ctx.now(),
+		const { version, last } = await recorded();
+		if (last !== status)
+			try {
+				await d.store.append(
+					stream,
+					[
+						{
+							type: "release.RecoveryObserved",
+							data: {
+								operationId,
+								stepId: step.stepId,
+								planDigest: recovery.planDigest,
+								sourcePlan: original.planDigest,
+								sourceStep: failedStepId,
+								status,
+								at: ctx.now(),
+							},
 						},
+					],
+					{
+						expectedSeq: version,
+						tenant: ctx.tenant,
+						actor: ctx.principal,
+						fenceToken: lease.fence,
 					},
-				],
-				{
-					expectedSeq: 1,
-					tenant: ctx.tenant,
-					actor: ctx.principal,
-					fenceToken: lease.fence,
-				},
-			);
-		} catch {
-			if (!(await verified())) return result("verifying");
-		}
-		return result("recovered");
+				);
+			} catch {
+				if (status === "READY" && (await recorded()).last !== status)
+					return result("verifying");
+			}
+		return result(status === "READY" ? "recovered" : "failed");
 	} catch {
 		return unavailable();
 	}
