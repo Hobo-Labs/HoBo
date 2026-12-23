@@ -8,6 +8,7 @@ import {
 	type Manifest,
 	shellCommands,
 } from "./empty-test-commands.mts";
+import type { LedgerFindings } from "./ledger-findings.mts";
 
 export type Tree = Readonly<{
 	files: readonly string[];
@@ -469,8 +470,9 @@ export function gatedTestFindings(
 	runs: readonly TestRun[],
 	declarations: Declarations,
 	read: (file: string) => string,
-): string[] {
-	const findings: string[] = [];
+): LedgerFindings {
+	const refused: string[] = [];
+	const leftover: string[] = [];
 	const used = new Set<string>();
 	for (const [file, variables] of gates) {
 		const setByLane = (variable: string): boolean =>
@@ -498,24 +500,24 @@ export function gatedTestFindings(
 		};
 		for (const variable of variables) {
 			const found = problem(variable);
-			if (found !== undefined) findings.push(`${file}: ${variable} ${found}`);
+			if (found !== undefined) refused.push(`${file}: ${variable} ${found}`);
 		}
 	}
 	for (const [name, { reason }] of Object.entries(declarations)) {
 		if (!used.has(name))
-			findings.push(
+			leftover.push(
 				`${name}: declared, but every test it gates is covered by a CI lane; remove the declaration`,
 			);
 		if (reason.trim() === "")
-			findings.push(`${name}: declared without a reason`);
+			refused.push(`${name}: declared without a reason`);
 	}
-	return findings;
+	return { refused, leftover };
 }
 
 export function trackedGatedTestFindings(
 	rootScripts: Readonly<Record<string, string>>,
 	callers: readonly string[],
-): string[] {
+): LedgerFindings {
 	const tree = {
 		files: gitLsFiles([
 			"--",
