@@ -357,13 +357,15 @@ What names a changed field depends on where the Camp runs:
 | Camp | `drift.resources[].fields` |
 | --- | --- |
 | Machine | The path of each file that was changed, added or removed |
-| Container Yard | `artifactDigest`, when another image runs |
+| Container Yard | `artifactDigest`, when its executor reports another image |
 | Resolver component | The fields its component reports |
 | OCM, Karmada or GitOps | Empty; only the drift class is known |
 
 A removed installation or container has the class `deleted`. An edit inside a
 running container leaves its image digest unchanged. It shows as drift only if
-the Yard's executor reports a different digest. A host that does not answer
+the Yard's executor reports a different digest. HoBo's own native executor
+refuses another image instead of reporting it, so that Camp is `BLOCKED` with
+`catalog-binding-invalid` and no drift. A host that does not answer
 reports `realize-failed` and no drift.
 
 A drifted machine or container is `BLOCKED`, and CD does not overwrite the

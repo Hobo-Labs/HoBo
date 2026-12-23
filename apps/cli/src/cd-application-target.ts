@@ -144,6 +144,22 @@ type Host = Readonly<{
 	playContext?: PlayContext | undefined;
 }>;
 
+async function refuseDrift(
+	operations: readonly Readonly<{
+		prepared: Awaited<ReturnType<typeof prepareYardRelease>>;
+	}>[],
+) {
+	const drifted: ResourceDrift[] = [];
+	for (const { prepared } of operations)
+		await publishToYard({
+			...prepared,
+			release: { ...prepared.release, write: false },
+		}).catch((error) => {
+			if (error instanceof ApplicationDrift) drifted.push(...error.resources);
+		});
+	if (drifted.length > 0) throw new ApplicationDrift(drifted);
+}
+
 async function deliver(
 	target: Destination,
 	release: MachineRelease,
@@ -259,16 +275,22 @@ async function deliver(
 		checkYardCapacity(operations.map(({ prepared }) => prepared.pin));
 		const observed = [];
 		const identities = new Set<string>();
+		if (release.write) await refuseDrift(operations);
+		let outcome: "pending" | Error | undefined;
 		const drifted: ResourceDrift[] = [];
-		let pending = false;
 		for (const { name, prepared } of operations) {
-			const physicalId = await publishToYard(prepared).catch((error) => {
-				if (release.write || !(error instanceof ApplicationDrift)) throw error;
-				drifted.push(...error.resources);
-			});
+			let physicalId: string | undefined;
+			try {
+				physicalId = await publishToYard(prepared);
+			} catch (error) {
+				if (release.write || !(error instanceof Error)) throw error;
+				if (error instanceof ApplicationDrift) drifted.push(...error.resources);
+				else outcome ??= error;
+				continue;
+			}
 			if (!physicalId) {
 				if (release.write) return;
-				pending = true;
+				outcome ??= "pending";
 				continue;
 			}
 			const identity = JSON.stringify([prepared.pin.provider, physicalId]);
@@ -283,7 +305,8 @@ async function deliver(
 			});
 		}
 		if (drifted.length > 0) throw new ApplicationDrift(drifted);
-		if (pending) return;
+		if (outcome instanceof Error) throw outcome;
+		if (outcome) return;
 		if (route.traffic) await check?.();
 		if (camp.management === CampManagement.MANAGED)
 			await restoreYardTraffic(
@@ -366,7 +389,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 						: [],
 			});
 		const blocked = () => response(ReconcileStatus.BLOCKED);
-		let unanswered = false;
+		const contact = { answered: false, failed: false };
 		try {
 			const camp = await scope.topology.camp(campId);
 			if (
@@ -443,9 +466,11 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				target.delivery.type === "machine" && !target.delivery.service;
 			const http: HttpTransport = async (request) => {
 				try {
-					return await host.http(request);
+					const answer = await host.http(request);
+					contact.answered = true;
+					return answer;
 				} catch (error) {
-					unanswered = true;
+					contact.failed = true;
 					throw error;
 				}
 			};
@@ -478,7 +503,8 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				);
 			if (
 				action === "observe" &&
-				(unanswered || error instanceof HostUnanswered)
+				(contact.failed ||
+					(error instanceof HostUnanswered && !contact.answered))
 			)
 				throw error;
 			return blocked();
