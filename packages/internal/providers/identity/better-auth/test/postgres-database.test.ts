@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { connect, createServer, type Socket } from "node:net";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as HttpClient from "effect/http/HttpClient";
@@ -16,7 +17,10 @@ import {
 	it,
 } from "vitest";
 import {
+	createMemorySecondaryStorageLayer,
 	createPostgresBetterAuthDatabaseLayer,
+	createSqliteSecondaryStorageLayer,
+	Database,
 	RuntimeContext,
 	runHoboBetterAuthMigrations,
 	verifyHoboBetterAuthSchema,
@@ -120,6 +124,25 @@ describe("createPostgresBetterAuthDatabaseLayer", () => {
 		expect(report).toContain("127.0.0.1:1");
 		expect(report).not.toContain("synthetic-password");
 	});
+
+	it.each([
+		["memory", createMemorySecondaryStorageLayer().layer],
+		["SQLite", createSqliteSecondaryStorageLayer(":memory:")],
+	])("refuses a host-local %s session cache", async (_, secondaryStorage) => {
+		const outcome = await Effect.runPromiseExit(
+			Effect.void.pipe(
+				Effect.provide(
+					createAuthServerLayer({
+						database: databaseLayer("public", "postgresql://127.0.0.1:1/auth"),
+						baseUrl: BASE_URL,
+						secondaryStorage,
+					}),
+				),
+			),
+		);
+		expect(Exit.isFailure(outcome)).toBe(true);
+		expect(String(outcome)).toContain("host-local SecondaryStorage");
+	});
 });
 
 describe.skipIf(!LIVE_URL)(
@@ -196,6 +219,76 @@ describe.skipIf(!LIVE_URL)(
 			);
 		});
 
+		it("survives losing the connection a transaction is using", async () => {
+			await Effect.runPromise(
+				Effect.gen(function* () {
+					const { migrate } = yield* Database;
+					if (migrate === undefined) throw new Error("no connection");
+					const pool = yield* yield* migrate.connect;
+					if (!(pool instanceof pg.Pool)) throw new Error("not a pool");
+					yield* Effect.promise(async () => {
+						const client = await pool.connect();
+						await client.query("BEGIN");
+						const { rows } = await client.query(
+							"SELECT pg_backend_pid() AS pid",
+						);
+						await admin.query("SELECT pg_terminate_backend($1)", [rows[0].pid]);
+						await new Promise((resolve) => setTimeout(resolve, 200));
+						await expect(client.query("COMMIT")).rejects.toThrow();
+						client.release(true);
+						expect((await pool.query("SELECT 1")).rowCount).toBe(1);
+					});
+				}).pipe(
+					Effect.scoped,
+					Effect.provide(
+						Layer.mergeAll(databaseLayer(schema), RuntimeContext.phantom),
+					),
+				),
+			);
+		});
+
+		it("answers 503 and still shuts down when the server goes silent", async () => {
+			const target = new URL(LIVE_URL ?? "");
+			const sockets: Socket[] = [];
+			let silent = false;
+			const proxy = createServer((inbound) => {
+				const outbound = connect(Number(target.port), target.hostname);
+				sockets.push(inbound, outbound);
+				inbound.on("error", () => {});
+				outbound.on("error", () => {});
+				inbound.on("data", (data) => silent || outbound.write(data));
+				outbound.on("data", (data) => silent || inbound.write(data));
+			});
+			await new Promise<void>((resolve) =>
+				proxy.listen(0, "127.0.0.1", resolve),
+			);
+			const address = proxy.address();
+			if (address === null || !(address instanceof Object)) {
+				throw new Error("proxy has no port");
+			}
+			const url = new URL(target);
+			url.hostname = "127.0.0.1";
+			url.port = String(address.port);
+			try {
+				await onBox(
+					createPostgresBetterAuthDatabaseLayer({
+						connectionString: Redacted.make(url.toString()),
+						schema,
+						connectTimeoutMs: 500,
+						queryTimeoutMs: 500,
+					}),
+					Effect.gen(function* () {
+						const cookie = yield* signUp;
+						silent = true;
+						expect((yield* me(cookie)).status).toBe(503);
+					}),
+				);
+			} finally {
+				for (const socket of sockets) socket.destroy();
+				await new Promise((resolve) => proxy.close(resolve));
+			}
+		}, 15_000);
+
 		it("answers 503 while the store refuses its queries", async () => {
 			await onBox(
 				databaseLayer(schema),
@@ -215,6 +308,17 @@ describe.skipIf(!LIVE_URL)(
 			expect(Exit.isSuccess(await verify(databaseLayer(schema)))).toBe(true);
 			const missing = await verify(databaseLayer(`${schema} missing`));
 			expect(JSON.stringify(missing)).toContain("BetterAuthMigrationError");
+
+			const role = `hobo_auth_${randomUUID().slice(0, 8)}`;
+			await admin.query(`CREATE ROLE ${pg.escapeIdentifier(role)}`);
+			try {
+				const url = new URL(LIVE_URL ?? "");
+				url.searchParams.set("options", `-c role=${role}`);
+				const barred = await verify(databaseLayer(schema, url.toString()));
+				expect(JSON.stringify(barred)).toContain("BetterAuthMigrationError");
+			} finally {
+				await admin.query(`DROP ROLE ${pg.escapeIdentifier(role)}`);
+			}
 		});
 	},
 );

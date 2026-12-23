@@ -271,6 +271,8 @@ export function verifyHoboBetterAuthSchema(
 	});
 }
 
+const hostLocalStorage = new WeakSet<SecondaryStorageService>();
+
 export interface HoboBetterAuthService {
 	readonly config: HoboBetterAuthResolvedConfig;
 	readonly signingKeyFingerprint: string;
@@ -289,6 +291,18 @@ export function createHoboBetterAuthLayer(
 		HoboBetterAuth,
 		Effect.gen(function* () {
 			const config = yield* readHoboBetterAuthConfig;
+			const { provider } = yield* Database;
+			const secondary = yield* Effect.serviceOption(SecondaryStorage);
+			if (
+				provider !== "sqlite" &&
+				Option.exists(secondary, (storage) => hostLocalStorage.has(storage))
+			) {
+				return yield* Effect.die(
+					new Error(
+						`A host-local SecondaryStorage cannot be used with a ${provider} store: a session signed out on one box would stay valid on another. Remove it, or supply one that every box shares.`,
+					),
+				);
+			}
 			const props = buildBetterAuthProps(config, options);
 			const instance = yield* BetterAuth(props);
 			return {
@@ -522,6 +536,7 @@ export function createMemorySecondaryStorageLayer(options?: {
 		}),
 	};
 
+	hostLocalStorage.add(service);
 	return {
 		layer: Layer.succeed(SecondaryStorage, service),
 		controller: {
@@ -682,6 +697,7 @@ export function createSqliteSecondaryStorageLayer(
 			}),
 	};
 
+	hostLocalStorage.add(service);
 	return Layer.succeed(SecondaryStorage, service);
 }
 
