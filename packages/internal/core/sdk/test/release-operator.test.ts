@@ -475,6 +475,31 @@ describe("scoped release client", () => {
 				reason: "INVALID_RESPONSE",
 			});
 	});
+	it("accepts a closed window only on an unfinished step", async () => {
+		const read = <T>(step: T) =>
+			fixture(async () =>
+				Response.json({
+					ok: true,
+					value: { ...plan, desired: [step], reasons: ["OUTSIDE_WINDOW"] },
+				}),
+			).plan(planId);
+		const held = {
+			...plan.desired[0],
+			targetId,
+			operationId,
+			rolloutStatus: "POLICY",
+			hold: "OUTSIDE_WINDOW",
+		};
+		expect(await read(held)).toMatchObject({
+			ok: true,
+			value: { desired: [held] },
+		});
+		for (const patch of [{ rolloutStatus: "READY" }, { hold: "private-code" }])
+			expect(await read({ ...held, ...patch })).toMatchObject({
+				ok: false,
+				reason: "INVALID_RESPONSE",
+			});
+	});
 	it("retains required trust distinctions and unknown operation state", async () => {
 		const transport = async () =>
 			Response.json({

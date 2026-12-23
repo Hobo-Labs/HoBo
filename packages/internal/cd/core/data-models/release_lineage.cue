@@ -21,3 +21,4 @@ package releaselineage
 	reason!:   "HEALTH_BREACH"
 	previous?: #PreviousRevision
 }
+#WindowHold: "OUTSIDE_WINDOW"
