@@ -171,6 +171,8 @@ The [Nod server](https://github.com/n8n-io/nod/tree/3ff582d06657b438ef8c2ad2f496
 uses Postgres and controls the browser and workspace through upstream’s
 [restricted Docker proxy](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/deployment/self-host/docker-proxy.mjs).
 Only that proxy mounts the socket. Its allowlist enforces the restriction.
+The [service tests](test/nod.test.ts) fail if another service gains the socket
+or a private service publishes a port.
 The read-only mount alone cannot limit Docker API operations. The workspace
 and browser use Docker’s `none` networking mode, which removes the need for
 upstream’s privileged firewall service. Internal networks isolate the server,
@@ -198,6 +200,69 @@ shows the server is ready for sign-in. It does not establish a signed-in
 owner session or verify the model. An unexpected response is degraded.
 An unreachable listener is unknown because the probe cannot tell whether
 the installation is paused, starting or unavailable.
+
+## Prove a real conversation in the browser
+
+The acceptance harness opens the installed Nod in Chromium and grades one
+conversation. It invents three errands with a random label and deadlines,
+asks Nod to sort them, then changes one deadline without repeating the list.
+Each reply must be the final message of its own completed turn and list only
+the three errands, in order, with the exact label and times. The harness then
+reloads and reopens the conversation and checks that another owner is refused.
+
+Use a new installation with synthetic data on a disposable host, and get
+approval before using a paid host or model. You need a desktop, a checkout
+installed as in [Start the assistant](#start-the-assistant), and Playwright's
+browser from `pnpm exec playwright install chromium`. Run the harness on a
+second computer through the [SSH tunnel](#open-nod-from-another-computer).
+Open the tunnel first. Note the UTC time when you start `hobo up`, and start
+the harness right after it so that it sees the server become ready:
+
+```sh
+node examples/nod/src/acceptance.mts run --deployStarted 2026-12-23T09:00:00Z
+```
+
+Sign in through Nod's own form when the first window opens. The harness never
+asks for or stores the access value. It skips the optional setup screens. If
+no model is connected, connect one in the same window. When the second window
+opens, the owner of a different installation tries their own access value.
+
+The JSON report uses the step names of the
+[first session acceptance script](study/first-session.md), `landing` to
+`teardown`. It covers `server` to `reopen` and leaves the operator's steps as
+`not run`. It records the server-ready, sign-in, model connection and reply
+times in milliseconds, counts sign-in entries and setup clicks, and leaves out
+the conversation, address and credentials. An offline server, a timeout, a
+missing credential, a failed model or a wrong reply ends the run with a reason
+and a nonzero exit code. `serverStartObserved` is false when the harness did
+not see the server starting: it was already ready, or a loopback address
+refused the connection, as it does before the tunnel opens. The ready time is
+then only an upper bound and the run cannot qualify.
+
+One passing run is not acceptance. Collect three runs from three clean
+installations in one file, each with what the operator confirmed:
+
+```json
+[
+  {
+    "report": {},
+    "operator": {
+      "deploymentReceipt": "receipt identifier from hobo up",
+      "permittedRealModel": true,
+      "separateMachine": true,
+      "secondOwnerHasOwnInstallation": true,
+      "terminalCommandsByOwner": 0,
+      "cleanupVerified": true
+    }
+  }
+]
+```
+
+Run `node examples/nod/src/acceptance.mts qualify runs.json`. It accepts only
+three passing browser runs with every confirmation. Keep failed runs with your
+evidence. The simulated runs in `test/acceptance.test.ts` exercise the harness
+and grader without Nod or a model, and never qualify. No accepted set of three
+runs has been recorded yet.
 
 ## Record reachability during a server move
 

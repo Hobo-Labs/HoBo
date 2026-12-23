@@ -16,6 +16,8 @@ function nodeTypeScript(
 	return [NODE, IMPORT, TYPESCRIPT_LOADER, scriptPath, ...args];
 }
 
+const S0_CHECK_MS = 360_000;
+
 export function defineStageGateS0(): StageGateDefinition {
 	const scriptsRoot = "tools/stage-gate/scripts";
 	const checks: StageGateCheck[] = [
@@ -27,7 +29,7 @@ export function defineStageGateS0(): StageGateDefinition {
 		{
 			checkId: "architecture-guard",
 			kind: "guard",
-			command: ["pnpm", "run", "architecture:guard"],
+			command: ["pnpm", "run", "architecture:guard:all"],
 		},
 		{
 			checkId: "schema-drift",
@@ -75,7 +77,7 @@ export function defineStageGateS0(): StageGateDefinition {
 
 	return {
 		gateId: "s0",
-		checks,
+		checks: checks.map((check) => ({ ...check, timeoutMs: S0_CHECK_MS })),
 	};
 }
 

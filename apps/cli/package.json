@@ -164,6 +164,7 @@
 		"@hobo-labs/engine": "workspace:*"
 	},
 	"devDependencies": {
+		"@pact-foundation/pact": "17.1.5",
 		"@cucumber/cucumber": "^13.0.0",
 		"@hobo/repo-root": "workspace:*",
 		"drizzle-kit": "0.31.11",
