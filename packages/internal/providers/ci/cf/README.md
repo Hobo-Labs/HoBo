@@ -227,6 +227,12 @@ call still executes only its requested step; future steps are not eagerly batche
 
 ## Test fixtures
 
+Tests that start git import
+[`isolated-git-environment`](../../../../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed. The preparation test starts the launcher with `GIT_DIR` set to a second
+throwaway repository, never to this checkout.
+
 `@hobo/ci-cf/testing` exports `NativeContext`, a `CiContext` that runs each native runner request as a real process group in a workspace and records requests, roots and terminations, and `verifyNativeConfig`, which checks a request against the installed SDK's own configuration resolver. `test/fixtures/native-context.ts` re-exports `NativeContext` for tests in other packages that still import it by relative path.
 
 The cancellation tests wait until the native runner has been called before they abort.

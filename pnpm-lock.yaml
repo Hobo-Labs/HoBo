@@ -6121,6 +6121,9 @@ importers:
         specifier: workspace:*
         version: link:../../../core/kernel
     devDependencies:
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../../testing/conformance
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
