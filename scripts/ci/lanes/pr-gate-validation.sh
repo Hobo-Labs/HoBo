@@ -32,6 +32,7 @@ if [ "$EVENT_NAME" = "pull_request" ]; then
 	fi
 
 	pnpm run lint:all
+	node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
 fi
 
 same_group_tree() {

@@ -1,5 +1,3 @@
-export const OWNER_PROXY_CONNECTION_LIMIT = 32;
-
 export function isolatedOwnerOrigin(
 	input: string,
 	allowInsecureLoopback: boolean,

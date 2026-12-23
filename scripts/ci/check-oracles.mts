@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 interface OracleReport {
 	readonly provisional: boolean;
@@ -14,6 +15,13 @@ interface OracleReport {
 const npmExecPath = process.env.npm_execpath;
 if (!npmExecPath) throw new Error("Run this check with pnpm test:oracles.");
 const pnpm = resolve(npmExecPath);
+
+const nodeOptions = [
+	process.env.NODE_OPTIONS,
+	`--import=${pathToFileURL(join(import.meta.dirname, "oracle-typescript.mts")).href}`,
+]
+	.filter(Boolean)
+	.join(" ");
 
 const args = process.argv.slice(2);
 const partitionIndex = args.indexOf("--partition-sources");
@@ -43,7 +51,13 @@ function check(runArgs: string[], reportOutput: string): number {
 			["exec", "oracle-gaps", ...runArgs, "--out", output],
 			{
 				stdio: "inherit",
-				env: { ...process.env, TMPDIR: scratch, TEMP: scratch, TMP: scratch },
+				env: {
+					...process.env,
+					NODE_OPTIONS: nodeOptions,
+					TMPDIR: scratch,
+					TEMP: scratch,
+					TMP: scratch,
+				},
 			},
 		);
 	} finally {
