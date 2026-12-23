@@ -78,6 +78,13 @@ it("installs Chromium for selected browser tests and whole browser suites", () =
 		true,
 	);
 	assert.equal(
+		workspaceTestsNeedChromium({
+			...plan,
+			full: ["packages/internal/providers/cd/vercel"],
+		}),
+		true,
+	);
+	assert.equal(
 		workspaceTestsNeedChromium({ mode: "all", reason: "unresolved scope" }),
 		true,
 	);
