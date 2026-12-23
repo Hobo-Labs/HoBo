@@ -1,6 +1,6 @@
 {
-  "supported": 236,
-  "total": 298,
+  "supported": 241,
+  "total": 303,
   "definitions": [
     {
       "name": "Digest",
@@ -1222,15 +1222,45 @@
       ]
     },
     {
-      "name": "PromotionProgressStep",
+      "name": "CampExecutionSagaId",
       "file": "promotion.cue",
       "line": 122,
       "supported": true
     },
     {
+      "name": "CampOperation",
+      "file": "promotion.cue",
+      "line": 124,
+      "supported": true
+    },
+    {
+      "name": "CampExecutionClaimed",
+      "file": "promotion.cue",
+      "line": 126,
+      "supported": true
+    },
+    {
+      "name": "CampExecutionRenewed",
+      "file": "promotion.cue",
+      "line": 132,
+      "supported": true
+    },
+    {
+      "name": "CampExecutionReleased",
+      "file": "promotion.cue",
+      "line": 138,
+      "supported": true
+    },
+    {
+      "name": "PromotionProgressStep",
+      "file": "promotion.cue",
+      "line": 143,
+      "supported": true
+    },
+    {
       "name": "RollbackExecutionClaimStep",
       "file": "promotion.cue",
-      "line": 128,
+      "line": 149,
       "supported": true
     },
     {

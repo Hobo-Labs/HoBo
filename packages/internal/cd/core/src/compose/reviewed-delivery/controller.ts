@@ -107,6 +107,14 @@ export function createReviewedDelivery<
 	async function current(ctx: CdContext) {
 		return review(options, backend(), await read(ctx), ctx);
 	}
+	async function overtaken(r: Review) {
+		for (const { yard, applied, step } of r.nodes) {
+			if (!yard || applied || !validCamp(yard.campId, step)) continue;
+			const set = await backend().cd.desired.current(yard.campId);
+			if (set?.setId !== yard.base?.setId) return true;
+		}
+		return false;
+	}
 	const holderId = randomUUID();
 	let advancing = false;
 	const active = new WeakMap<
@@ -639,7 +647,8 @@ export function createReviewedDelivery<
 					expected.version !== version ||
 					expected.app !== r.plan.app ||
 					request.subjectId !== r.plan.releaseId ||
-					decision === "rejected"
+					decision === "rejected" ||
+					(await overtaken(r))
 				)
 					return { allowed: false, reason: "STALE_PLAN" };
 				if (
