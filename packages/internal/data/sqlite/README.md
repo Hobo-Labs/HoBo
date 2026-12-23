@@ -323,3 +323,5 @@ The adapter obtains an immediate transaction without waiting and holds the conne
 
 The model checks under `model/` import their runner from `@hobo/model-check`
 by package name, not from the repository's `scripts/` through `../`.
+
+The late-transaction test waits until the transaction is running and then advances a fake clock past the budget.

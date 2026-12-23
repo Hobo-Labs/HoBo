@@ -10,10 +10,16 @@ import {
 	createHoboCli,
 	writeBuildFixtureProject,
 } from "../src/index.js";
+import { syntheticComponentize } from "./support/synthetic-componentize.js";
 
 function createFixtureCli() {
 	return createHoboCli({
-		commands: { build: createBuildCommand({ requireRealComponentize: false }) },
+		commands: {
+			build: createBuildCommand({
+				componentize: syntheticComponentize,
+				requireRealComponentize: false,
+			}),
+		},
 	});
 }
 
