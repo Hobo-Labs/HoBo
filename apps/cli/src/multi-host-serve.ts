@@ -54,7 +54,7 @@ import {
 	type JsonValue,
 } from "./json.js";
 import { webRequestToHttp } from "./local-yard-serve.js";
-import { listenOnLoopback } from "./loopback-server.js";
+import { listenOnLoopback, loopbackPort } from "./loopback-server.js";
 
 interface ResolvedDependency {
 	httpUrl?: string;
@@ -303,8 +303,18 @@ export async function serveProjectOnHost(options: {
 	let publicIndex = 0;
 	for (const entry of externalEntries) {
 		host.loadComponent(componentDescriptor(entry.name, entry.handler));
-		const port = basePort + publicIndex;
+		const publicHandler: FetchHandler = async (request) => {
+			const httpReq = await webRequestToHttp(request);
+			const httpRes = await host.handleHttp(entry.name, httpReq);
+			return httpResponseToWeb(httpRes);
+		};
+		const server = await listenOnLoopback(
+			publicHandler,
+			basePort === 0 ? 0 : basePort + publicIndex,
+		);
+		servers.push(server);
 		publicIndex += 1;
+		const port = loopbackPort(server);
 		const url = `http://127.0.0.1:${port}`;
 		const key = serviceDiscoveryKey(entry.name);
 		endpoints.push({
@@ -317,12 +327,6 @@ export async function serveProjectOnHost(options: {
 		});
 		discoveryEntries.push([key, url]);
 		process.env[key] = url;
-		const publicHandler: FetchHandler = async (request) => {
-			const httpReq = await webRequestToHttp(request);
-			const httpRes = await host.handleHttp(entry.name, httpReq);
-			return httpResponseToWeb(httpRes);
-		};
-		servers.push(await listenOnLoopback(publicHandler, port));
 		emit(`hobo dev: exposed ${entry.kind}:${entry.name} at ${url}`);
 	}
 
