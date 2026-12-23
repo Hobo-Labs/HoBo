@@ -7603,15 +7603,24 @@ importers:
 
   tools/service-emulators:
     devDependencies:
+      '@hobo/aws-sigv4':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/aws-sigv4
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/internal/core/bindles
       '@hobo/ci-gh-actions':
         specifier: workspace:*
         version: link:../../packages/internal/providers/ci/gh-actions
+      '@hobo/cloud-aws':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/aws
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
+      '@hobo/secrets-opensesame':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/secrets/opensesame
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../../packages/internal/testing/conformance
