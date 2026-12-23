@@ -26,21 +26,21 @@ export type ArtifactReasonCode = ("artifact-digest-invalid" | "artifact-corrupt"
 export type ProvenanceReasonCode = ("provenance-unsigned" | "provenance-bundle-invalid" | "provenance-verifier-unconfigured" | "provenance-payload-mismatch" | "provenance-signature-invalid" | "provenance-signer-untrusted" | "provenance-issuer-untrusted" | "provenance-statement-invalid" | "provenance-builder-untrusted" | "provenance-subject-mismatch")
 export type Id = string
 export type Short = string
+export type Bindle = string
+export type Slug = string
+export type BuildSubject = (("BUILD_SUBJECT_BINDLE" | "BUILD_SUBJECT_RAIL") & ("BUILD_SUBJECT_UNSPECIFIED" | "BUILD_SUBJECT_BINDLE" | "BUILD_SUBJECT_RAIL"))
+export type BuildOrigin = ("BUILD_ORIGIN_MANIFEST" | "BUILD_ORIGIN_ATTESTATION" | "BUILD_ORIGIN_SOURCE_DISCOVERY" | "BUILD_ORIGIN_CDEVENT" | "BUILD_ORIGIN_HOBO_CI" | "BUILD_ORIGIN_LOCAL_BUILD")
 export type UInt64 = string
 export type FailoverId = string
 export type Principal = string
 export type PurgeMode = ("PURGE_MODE_UNSPECIFIED" | "PURGE_MODE_GRACEFUL" | "PURGE_MODE_NEVER" | "PURGE_MODE_IMMEDIATE")
 export type FailoverState = ("FAILOVER_STATE_UNSPECIFIED" | "FAILOVER_STATE_PROPOSED" | "FAILOVER_STATE_REPLACING" | "FAILOVER_STATE_VERIFYING" | "FAILOVER_STATE_SHIFTING" | "FAILOVER_STATE_PURGING" | "FAILOVER_STATE_COMPLETED" | "FAILOVER_STATE_REFUSED" | "FAILOVER_STATE_ABANDONED")
 export type Percent = number
-export type Slug = string
 export type FanoutId = string
 export type FanoutStrategy = ("FANOUT_STRATEGY_UNSPECIFIED" | "FANOUT_STRATEGY_ALL" | "FANOUT_STRATEGY_PROGRESSIVE" | "FANOUT_STRATEGY_PROGRESSIVE_PER_GROUP")
 export type DepartureAction = ("DEPARTURE_ACTION_UNSPECIFIED" | "DEPARTURE_ACTION_DELETE" | "DEPARTURE_ACTION_ORPHAN" | "DEPARTURE_ACTION_ORPHAN_DATA")
 export type FanoutState = ("FANOUT_STATE_UNSPECIFIED" | "FANOUT_STATE_RUNNING" | "FANOUT_STATE_HALTED" | "FANOUT_STATE_COMPLETED" | "FANOUT_STATE_ROLLED_BACK" | "FANOUT_STATE_SUPERSEDED")
 export type SlotOutcome = ("requested" | "bound" | "succeeded" | "failed" | "deferred" | "rolled-back" | "supersede-requested")
-export type Bindle = string
-export type FreightSubject = (("FREIGHT_SUBJECT_BINDLE" | "FREIGHT_SUBJECT_RAIL") & ("FREIGHT_SUBJECT_UNSPECIFIED" | "FREIGHT_SUBJECT_BINDLE" | "FREIGHT_SUBJECT_RAIL"))
-export type FreightOrigin = ("FREIGHT_ORIGIN_MANIFEST" | "FREIGHT_ORIGIN_ATTESTATION" | "FREIGHT_ORIGIN_SOURCE_DISCOVERY" | "FREIGHT_ORIGIN_CDEVENT" | "FREIGHT_ORIGIN_HOBO_CI" | "FREIGHT_ORIGIN_LOCAL_BUILD")
 export type Key = string
 export type ClaimName = string
 export type CampManagement = ("CAMP_MANAGEMENT_UNSPECIFIED" | "CAMP_MANAGEMENT_MANAGED" | "CAMP_MANAGEMENT_OBSERVE_ONLY")
@@ -106,7 +106,7 @@ export type SourceLocator = SourceText
 export type SubscriptionKind = ("SUBSCRIPTION_KIND_OCI_REPOSITORY" | "SUBSCRIPTION_KIND_GIT_REPOSITORY" | "SUBSCRIPTION_KIND_PACKAGE_REGISTRY" | "SUBSCRIPTION_KIND_HTTP_INDEX" | "SUBSCRIPTION_KIND_HOBO_CI" | "SUBSCRIPTION_KIND_HOBO_RAIL")
 export type SelectionStrategy = ("SELECTION_STRATEGY_SEMVER" | "SELECTION_STRATEGY_NEWEST_BUILD" | "SELECTION_STRATEGY_LEXICAL" | "SELECTION_STRATEGY_NEWEST_COMMIT")
 export type AssemblyRule = ("ASSEMBLY_RULE_INDEPENDENT" | "ASSEMBLY_RULE_SAME_VERSION" | "ASSEMBLY_RULE_SAME_COMMIT")
-export type SourceReasonCode = ("source-invalid" | "source-unknown" | "source-unauthorized" | "source-driver-unavailable" | "source-provenance-unsupported" | "source-provenance-missing" | "source-provenance-rejected" | "source-rate-limited" | "source-unreachable" | "source-upstream-invalid" | "source-auth-failed" | "source-not-found" | "source-older-than-high-water" | "source-filtered" | "source-rail-retired" | "source-freight-refused" | "source-transport-not-binary-safe" | "source-git-capability-missing" | "unverified-trigger")
+export type SourceReasonCode = ("source-invalid" | "source-unknown" | "source-unauthorized" | "source-driver-unavailable" | "source-provenance-unsupported" | "source-provenance-missing" | "source-provenance-rejected" | "source-rate-limited" | "source-unreachable" | "source-upstream-invalid" | "source-auth-failed" | "source-not-found" | "source-older-than-high-water" | "source-filtered" | "source-rail-retired" | "source-build-refused" | "source-transport-not-binary-safe" | "source-git-capability-missing" | "unverified-trigger")
 /**
  * One RRULE part of the accepted subset; COUNT/UNTIL exclusivity, value
  * ranges and BYDAY ordinals are checked by `parseRrule`.
@@ -131,6 +131,16 @@ ProvenanceTrustPolicy?: ProvenanceTrustPolicy
 ArtifactReasonCode?: ArtifactReasonCode
 ProvenanceReasonCode?: ProvenanceReasonCode
 ReasonRecord?: ReasonRecord
+Bindle?: Bindle
+Slug?: Slug
+SourceRef?: SourceRef
+BuildSubject?: BuildSubject
+BuildOrigin?: BuildOrigin
+BuildYankedRecord?: BuildYankedRecord
+BuildQualifiedRecord?: BuildQualifiedRecord
+BuildBypassedRecord?: BuildBypassedRecord
+BuildRetiredRecord?: BuildRetiredRecord
+RetentionPolicyRecord?: RetentionPolicyRecord
 UInt64?: UInt64
 Id?: Id
 FailoverId?: FailoverId
@@ -140,7 +150,6 @@ FailoverState?: FailoverState
 FailoverPolicyRecord?: FailoverPolicyRecord
 RailFailoverRecord?: RailFailoverRecord
 Percent?: Percent
-Slug?: Slug
 FanoutId?: FanoutId
 FanoutStrategy?: FanoutStrategy
 DepartureAction?: DepartureAction
@@ -150,15 +159,6 @@ SlotOutcome?: SlotOutcome
 FanoutHaltedBody?: FanoutHaltedBody
 FanoutResumedBody?: FanoutResumedBody
 FanoutStatusBody?: FanoutStatusBody
-Bindle?: Bindle
-SourceRef?: SourceRef
-FreightSubject?: FreightSubject
-FreightOrigin?: FreightOrigin
-FreightYankedRecord?: FreightYankedRecord
-FreightQualifiedRecord?: FreightQualifiedRecord
-FreightApprovedRecord?: FreightApprovedRecord
-FreightRetiredRecord?: FreightRetiredRecord
-RetentionPolicyRecord?: RetentionPolicyRecord
 Key?: Key
 ClaimName?: ClaimName
 Short?: Short
@@ -178,10 +178,10 @@ PolicyMode?: PolicyMode
 HookKind?: HookKind
 HookPoint?: HookPoint
 HookRecord?: HookRecord
-FreightOriginSlotRecord?: FreightOriginSlotRecord
+BuildOriginSlotRecord?: BuildOriginSlotRecord
 StagePercents?: StagePercents
 PipelineBase?: PipelineBase
-FreightAvailabilityRecord?: FreightAvailabilityRecord
+BuildAvailabilityRecord?: BuildAvailabilityRecord
 ScoreName?: ScoreName
 ScoreWeightRecord?: ScoreWeightRecord
 ExclusionCode?: ExclusionCode
@@ -301,14 +301,54 @@ trustedRoot: ("public-good-seed" | {
 })
 }
 }
-/**
- * Every refusal the Freight ledger and ingest return carries a remediation.
- */
 export interface ReasonRecord {
 code: (Text & (Id & ((ArtifactReasonCode | ProvenanceReasonCode) & string)))
 message: Text
 remediation: Text
 subject?: (Short & Text)
+}
+export interface SourceRef {
+builderId?: Text
+ciRunId?: Text
+ciSystem?: Text
+commit?: string
+ref?: Text
+repository?: Text
+}
+export interface BuildYankedRecord {
+buildId: Digest
+reason: Text
+yankedAt: Timestamp
+yankedBy: string
+}
+export interface BuildQualifiedRecord {
+buildId: Digest
+campId: string
+node: string
+pipeline: string
+qualifiedAt: Timestamp
+verificationId: string
+}
+export interface BuildBypassedRecord {
+approvedAt: Timestamp
+approvedBy: string
+buildId: Digest
+campId: string
+decisionId: string
+expiresAt: Timestamp
+reason: Text
+}
+export interface BuildRetiredRecord {
+buildId: Digest
+reason: string
+retiredAt: Timestamp
+}
+export interface RetentionPolicyRecord {
+bindle?: Bindle
+blobGraceMs?: string
+keepPerCamp?: number
+keepUnpromotedMs?: string
+legalHoldLabels?: string[]
 }
 /**
  * Handover outputs are declared names only, never values (I9).
@@ -325,11 +365,11 @@ maxConcurrent?: number
 requiredSignals?: number
 }
 export interface FanoutStatusRecord {
+buildId: Id
 decisionId: Id
 deferred?: Id[]
 failed?: Id[]
 fanoutId: FanoutId
-freightId: Id
 groupIndex?: number
 inFlight?: Id[]
 node: Id
@@ -365,49 +405,6 @@ status?: (FanoutStatusRecord & {
 state: ("FANOUT_STATE_COMPLETED" | "FANOUT_STATE_SUPERSEDED" | "FANOUT_STATE_ROLLED_BACK")
 })
 }
-export interface SourceRef {
-builderId?: Text
-ciRunId?: Text
-ciSystem?: Text
-commit?: string
-ref?: Text
-repository?: Text
-}
-export interface FreightYankedRecord {
-freightId: Digest
-reason: Text
-yankedAt: Timestamp
-yankedBy: string
-}
-export interface FreightQualifiedRecord {
-campId: string
-freightId: Digest
-node: string
-pipeline: string
-qualifiedAt: Timestamp
-verificationId: string
-}
-export interface FreightApprovedRecord {
-approvedAt: Timestamp
-approvedBy: string
-campId: string
-decisionId: string
-expiresAt: Timestamp
-freightId: Digest
-reason: Text
-}
-export interface FreightRetiredRecord {
-freightId: Digest
-reason: string
-retiredAt: Timestamp
-}
-export interface RetentionPolicyRecord {
-bindle?: Bindle
-blobGraceMs?: string
-keepPerCamp?: number
-keepUnpromotedMs?: string
-legalHoldLabels?: string[]
-}
 /**
  * Every condition names its source (D19); recorded type and status are never UNSPECIFIED.
  */
@@ -438,7 +435,7 @@ kind: HookKind
 point: HookPoint
 ref: Text
 }
-export interface FreightOriginSlotRecord {
+export interface BuildOriginSlotRecord {
 autoPromotion?: AutoPromotion
 /**
  * @minItems 1
@@ -452,9 +449,9 @@ definedBy?: string
 name: Slug
 schemaVersion?: "hobo.cd.pipeline/v1"
 }
-export interface FreightAvailabilityRecord {
+export interface BuildAvailabilityRecord {
 availableAt: Timestamp
-freightId: string
+buildId: string
 node: Slug
 pipeline: Slug
 /**
@@ -522,9 +519,9 @@ kind: Text
 satisfied?: boolean
 }
 export interface PromotionRecord {
+buildId: Id
 deploymentMode?: ("incremental" | "complete")
 fanoutId?: Id
-freightId: Id
 gateDecisionId?: Id
 idempotencyKey: Text
 node?: Id
@@ -539,7 +536,7 @@ schemaVersion?: "hobo.cd.promotion/v1"
 sourceCampId?: CampId
 state: PromotionState
 strategy?: RolloutStrategy
-subject: FreightSubject
+subject: BuildSubject
 /**
  * Distinct Camps; at least one.
  * 
@@ -548,13 +545,13 @@ subject: FreightSubject
 targetCampIds: [CampId, ...(CampId)[]]
 }
 export interface PreviewEnvironmentRecord {
+buildId: Id
 /**
  * Preview Camps are minted as `<source>--pv-<10 hex>`.
  */
 campId: string
 createdBy: Principal
 expiresAt: Timestamp
-freightId: Id
 node?: Id
 pipeline?: Id
 source?: SourceRef

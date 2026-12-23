@@ -2,7 +2,7 @@
 
 Work package WP24
 (C21, C22, D24, D25, I22, I23). Policy is delivered like software: a Rail
-version is Freight (subject `RAIL`), shadowed in `INFORM` and then enforced
+version is builds (subject `RAIL`), shadowed in `INFORM` and then enforced
 through the same pipelines, windows, fan-out and rollback as workloads.
 Posture is evaluated continuously from reconcile observations, reported as
 compliance and OSCAL assessment results, and enforced only through repair
@@ -82,8 +82,8 @@ durable `DurableEventStore` behind `CdBase.store`):
   evaluates the candidate beside the enforced Rail (`candidate: true`
   records). Candidates never remediate and never drive `POSTURE_COMPLIANT`.
 - **ENFORCE** swaps the enforced Rail and clears the candidate, only if the
-  Rail Freight qualified on an `INFORM` pipeline node or holds an unexpired
-  approval for the Camp (read from `cd-freight-<id>` and `cd-pipeline-<name>`);
+  Rail build qualified on an `INFORM` pipeline node or holds an unexpired
+  approval for the Camp (read from `cd-build-<id>` and `cd-pipeline-<name>`);
   otherwise `shadow-required`.
 - **restore** returns the digest enforced before the promotion's bind and
   clears the candidate; it refuses when a later bind superseded it.
@@ -117,8 +117,8 @@ Telemetry is advisory; a failing sink never fails a committed command.
 
 | Code | Where | Meaning | Remediation |
 |---|---|---|---|
-| `policy-bind-not-rail` | bind | Freight subject is not `RAIL` | Promote Bindle Freight as a Set |
-| `policy-bind-digest-invalid` | bind | Rail Freight lacks a sha256 content digest | Re-record the Rail Freight |
+| `policy-bind-not-rail` | bind | Builds subject is not `RAIL` | Promote Bindle builds as a Set |
+| `policy-bind-digest-invalid` | bind | Rail builds lacks a sha256 content digest | Re-record the Rail build |
 | `policy-bind-mode-invalid` | bind | Node `policy_mode` unspecified | Set `INFORM` or `ENFORCE` |
 | `policy-bind-proposal-only` | bind, restore | Principal may only propose | Approve with a granted principal |
 | `shadow-required` | bind ENFORCE | No INFORM qualification and no unexpired approval (I23) | Shadow upstream first, or approve |
@@ -135,9 +135,9 @@ Telemetry is advisory; a failing sink never fails a committed command.
 ## Runbook
 
 - **A Rail promotion to ENFORCE is refused with `shadow-required`.** Check the
-  Rail pipeline: the Freight must have `freight.Qualified` on a node whose
-  `policy_mode` is `INFORM` (`cd-freight-<id>`), or an unexpired
-  `freight.Approved` for the Camp. Let the INFORM node's verification pass
+  Rail pipeline: the build must have `build.Qualified` on a node whose
+  `policy_mode` is `INFORM` (`cd-build-<id>`), or an unexpired
+  `build.Bypassed` for the Camp. Let the INFORM node's verification pass
   (noncompliant ratio ≤ 2 %, 0 divergences over 24 h by default) or record an
   audited approval.
 - **INFORM verification fails with no data.** The candidate is not evaluated:
@@ -149,7 +149,7 @@ Telemetry is advisory; a failing sink never fails a committed command.
   `policy-restore-superseded`, roll back the named later promotion first.
 - **A Camp is stuck `POSTURE_COMPLIANT=false` with `ownership-conflict`.** The
   Set itself declares the violating value. Change the Bindle declaration (a
-  new Freight) or retire the rule from the Rail's posture packs; the gate
+  new build) or retire the rule from the Rail's posture packs; the gate
   refuses promotions that keep the violation until then.
 - **Remediation Deltas never apply.** Look for `posture.RemediationProposed`
   with `posture-delta-refused` or `posture-enforce-unauthorized`; check the

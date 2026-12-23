@@ -3,7 +3,7 @@
 		"fanoutId": "fanout-8f2d81145b7896190aa33a1730e13a7e",
 		"pipeline": "web",
 		"node": "prod",
-		"freightId": "sha256:aaaa",
+		"buildId": "sha256:aaaa",
 		"decision": {
 			"decisionId": "wide",
 			"placement": "web",
@@ -156,7 +156,7 @@
 			"fanoutId": "fanout-8f2d81145b7896190aa33a1730e13a7e",
 			"pipeline": "web",
 			"node": "prod",
-			"freightId": "sha256:aaaa",
+			"buildId": "sha256:aaaa",
 			"decisionId": "wide",
 			"state": "FANOUT_STATE_HALTED",
 			"groupIndex": 1,
@@ -204,7 +204,7 @@
 			"fanoutId": "fanout-8f2d81145b7896190aa33a1730e13a7e",
 			"pipeline": "web",
 			"node": "prod",
-			"freightId": "sha256:aaaa",
+			"buildId": "sha256:aaaa",
 			"decisionId": "wide",
 			"state": "FANOUT_STATE_RUNNING",
 			"groupIndex": 1,
@@ -252,7 +252,7 @@
 			"fanoutId": "fanout-8f2d81145b7896190aa33a1730e13a7e",
 			"pipeline": "web",
 			"node": "prod",
-			"freightId": "sha256:aaaa",
+			"buildId": "sha256:aaaa",
 			"decisionId": "wide",
 			"state": "FANOUT_STATE_COMPLETED",
 			"groupIndex": 2,
@@ -306,7 +306,7 @@
 			{
 				"code": "fanout-rolled-back",
 				"message": "bad release",
-				"remediation": "promote newer Freight when ready",
+				"remediation": "promote newer builds when ready",
 				"subject": "user:ops@acme"
 			}
 		],
@@ -314,7 +314,7 @@
 			"fanoutId": "fanout-d5c865893d2e6362848da570938a8b21",
 			"pipeline": "web",
 			"node": "canary",
-			"freightId": "sha256:aaaa",
+			"buildId": "sha256:aaaa",
 			"decisionId": "canary",
 			"state": "FANOUT_STATE_ROLLED_BACK",
 			"inFlight": [
@@ -327,7 +327,7 @@
 				{
 					"code": "fanout-rolled-back",
 					"message": "bad release",
-					"remediation": "promote newer Freight when ready",
+					"remediation": "promote newer builds when ready",
 					"subject": "user:ops@acme"
 				}
 			],

@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { type JsonValue, parseBudgetPolicyDocumentJson } from "@hobo/core";
 import { compareInstants, instant } from "@hobo/core/order";
 import { ArtifactKind, ArtifactRefSchema } from "../../_generated/cd_pb.js";
-import { canonicalJson } from "../../freight/canonical.js";
+import { canonicalJson } from "../../builds/canonical.js";
 import type { CdContext, Digest, Outcome } from "../../ports.js";
 import {
 	type SourceAssurance,

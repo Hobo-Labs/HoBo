@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import type { DurableEventStore } from "@hobo/core";
 import { parsePreviewReservation } from "../_generated/cue/review/parse.js";
 import { PreviewReservationSchema } from "../_generated/review_pb.js";
-import type { CampId, CdContext, FreightId } from "../ports.js";
+import type { BuildId, CampId, CdContext } from "../ports.js";
 import { body, digestOf, readStream, sha256Hex } from "./journal.js";
 import type { PreviewAllocation, PreviewHost } from "./pull-request.js";
 
@@ -39,7 +39,7 @@ export function createPreviewHost(
 				...parsed,
 				campId: parsed.campId as CampId,
 				sourceCampId: parsed.sourceCampId as CampId,
-				freightId: parsed.freightId as FreightId,
+				buildId: parsed.buildId as BuildId,
 			};
 			if (event.type === ended) {
 				if (digestOf(active.get(parsed.campId)) !== digestOf(parsed))

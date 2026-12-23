@@ -16,15 +16,15 @@ import type {
 	TrafficRestored,
 } from "../_generated/cue/releasetrail/types.js";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
-import { CD_EVENTS, CD_STREAMS } from "../events.js";
-import { decode } from "../freight/journal.js";
+import { decode } from "../builds/journal.js";
 import {
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
 	objectAt,
 	stringAt,
-} from "../freight/json.js";
+} from "../builds/json.js";
+import { CD_EVENTS, CD_STREAMS } from "../events.js";
 import type { CdContext } from "../ports.js";
 import {
 	DRIVER_ONLY_PREFIX,
@@ -87,7 +87,7 @@ type Route = Pick<
 	| "stepId"
 	| "targetId"
 	| "memberKey"
-	| "freightId"
+	| "buildId"
 	| "camp"
 	| "station"
 	| "junction"
@@ -106,8 +106,8 @@ type Journey = {
 type Recorded = { position: string; at: string };
 const hash = (items: readonly string[]) =>
 	sha256Digest(Buffer.from(JSON.stringify(items)));
-const byDestination = (camp: string, freight: string) =>
-	JSON.stringify([camp, freight]);
+const byDestination = (camp: string, build: string) =>
+	JSON.stringify([camp, build]);
 
 function reason(data: JsonObject) {
 	const first = Array.isArray(data.reasons) ? data.reasons[0] : undefined;
@@ -132,7 +132,7 @@ export function releaseTrailProjection(
 		planId: string,
 		key: string,
 		releaseId: string,
-		freightId: string,
+		buildId: string,
 		operationId: string | undefined,
 	) {
 		if (
@@ -162,7 +162,7 @@ export function releaseTrailProjection(
 			!station ||
 			!junction ||
 			!yard ||
-			!parseDigest(freightId)
+			!parseDigest(buildId)
 		)
 			return;
 		const recovery = target.operation === "restore";
@@ -181,7 +181,7 @@ export function releaseTrailProjection(
 				dependencyIds,
 				planId,
 				releaseId,
-				freightId,
+				buildId,
 			},
 			promotionId,
 			key,
@@ -189,7 +189,7 @@ export function releaseTrailProjection(
 			requested: false,
 		};
 		promotions.set(CD_STREAMS.promotion(promotionId), journey);
-		if (recovery) current.set(byDestination(camp, freightId), journey);
+		if (recovery) current.set(byDestination(camp, buildId), journey);
 	}
 	function add(
 		journey: Journey,
@@ -229,8 +229,8 @@ export function releaseTrailProjection(
 		record: Recorded,
 	) {
 		const { promotionId, route } = journey;
-		const { camp, freightId } = route;
-		const scope = byDestination(camp, freightId);
+		const { camp, buildId } = route;
+		const scope = byDestination(camp, buildId);
 		if (type === SAGA_FACT.stepEmitted && journey.requested) {
 			const step = parseStep(promotionId, data);
 			if (step?.campId !== camp) return;
@@ -258,7 +258,7 @@ export function releaseTrailProjection(
 		if (
 			!p ||
 			p.promotionId !== promotionId ||
-			p.freightId !== freightId ||
+			p.buildId !== buildId ||
 			p.targetCampIds.length !== 1 ||
 			p.targetCampIds[0] !== camp
 		)
@@ -327,14 +327,14 @@ export function releaseTrailProjection(
 		) {
 			const to = objectAt(details, "to");
 			const from = objectAt(details, "from");
-			const { camp, station, junction, yard, freightId } = journey.route;
+			const { camp, station, junction, yard, buildId } = journey.route;
 			if (
 				!to ||
 				to.camp !== camp ||
 				to.station !== station ||
 				to.junction !== junction ||
 				to.yard !== yard ||
-				to.freight !== freightId ||
+				to.build !== buildId ||
 				(to.resource ?? "application") !== resource
 			)
 				return;
@@ -384,17 +384,17 @@ export function releaseTrailProjection(
 		if (journey) return promote(journey, type, data, record);
 		if (type === CD_EVENTS.SetCreated) {
 			const camp = stringAt(data, "campId");
-			const freight = stringAt(data, "freightId");
+			const build = stringAt(data, "buildId");
 			if (
 				!camp ||
-				!freight ||
+				!build ||
 				streamId !== CD_STREAMS.campSpec(camp) ||
 				data.tenant !== tenant ||
-				!current.has(byDestination(camp, freight))
+				!current.has(byDestination(camp, build))
 			)
 				return;
 			try {
-				candidates.set(byDestination(camp, freight), parseSet(data));
+				candidates.set(byDestination(camp, build), parseSet(data));
 			} catch {
 				return;
 			}
@@ -423,7 +423,7 @@ export function releaseTrailProjection(
 			if (
 				!id ||
 				!p?.requested ||
-				p.route.freightId !== data.freightId ||
+				p.route.buildId !== data.buildId ||
 				streamId !== ROLLOUT_LEDGER.stream(id) ||
 				!Array.isArray(plan?.targetCampIds) ||
 				!plan.targetCampIds.includes(p.route.camp)
@@ -457,13 +457,9 @@ export function releaseTrailProjection(
 			if (type === "cd.YardTrafficRestored") {
 				const saved = checkTrafficRestored(data);
 				if (!saved.ok) return;
-				const { setId, camp, freightId } = saved.value;
+				const { setId, camp, buildId } = saved.value;
 				const j = applied.get(setId);
-				if (
-					j?.recovery &&
-					j.route.camp === camp &&
-					j.route.freightId === freightId
-				)
+				if (j?.recovery && j.route.camp === camp && j.route.buildId === buildId)
 					add(j, record, "traffic.restored", { percent: 100 });
 			} else {
 				const saved = checkAuthorityObserved(data);
@@ -471,7 +467,7 @@ export function releaseTrailProjection(
 				const {
 					promotionId,
 					camp,
-					freightId,
+					buildId,
 					state,
 					authority,
 					migration,
@@ -482,7 +478,7 @@ export function releaseTrailProjection(
 					j?.requested &&
 					!j.recovery &&
 					j.route.camp === camp &&
-					j.route.freightId === freightId
+					j.route.buildId === buildId
 				)
 					add(j, record, state, { authority, migration, generation });
 			}

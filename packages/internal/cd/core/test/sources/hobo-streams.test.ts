@@ -276,8 +276,8 @@ describe("HOBO_CI driver", () => {
 		if (!declared.ok) throw new Error(JSON.stringify(declared.reasons));
 		const fresh = [...first.value.artifacts, ...declared.value.artifacts];
 		const release = assemble({ source, history: [], fresh });
-		expect(release.freight).toHaveLength(1);
-		expect(release.freight[0]?.manifest.declarationHash).toBe(
+		expect(release.build).toHaveLength(1);
+		expect(release.build[0]?.manifest.declarationHash).toBe(
 			digestOf(declaration),
 		);
 		expect(await artifacts.get(digestOf(declaration))).toEqual(declaration);
@@ -292,7 +292,7 @@ describe("HOBO_CI driver", () => {
 						version: "previous",
 					})),
 				],
-			}).freight,
+			}).build,
 		).toHaveLength(0);
 		expect(await artifacts.has(digestOf("private"))).toBe(false);
 		const resumed = await discover(first.value.cursor);

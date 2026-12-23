@@ -30,6 +30,13 @@ import type { JwtSvidIssuer } from "@hobo/identity-core";
 import type {
 	ArtifactKind,
 	ArtifactRef,
+	BuildAvailabilityRecord,
+	BuildBypassedRecord,
+	BuildManifestRecord,
+	BuildOrigin,
+	BuildQualifiedRecord,
+	BuildRecord,
+	BuildSourceRecord,
 	CampClaimRecord,
 	CampConditionRecord,
 	CampManagement,
@@ -46,13 +53,6 @@ import type {
 	FailoverState,
 	FanoutRecord,
 	FanoutStatusRecord,
-	FreightApprovedRecord,
-	FreightAvailabilityRecord,
-	FreightManifestRecord,
-	FreightOrigin,
-	FreightQualifiedRecord,
-	FreightRecord,
-	FreightSourceRecord,
 	HealthQueryRecord,
 	HealthSourceKind,
 	ObligationRef,
@@ -93,7 +93,7 @@ import type {
 } from "./_generated/cd_pb.js";
 
 export type Digest = `sha256:${string}`;
-export type FreightId = string & { readonly __brand: "cd.FreightId" };
+export type BuildId = string & { readonly __brand: "cd.BuildId" };
 export type SetId = string & { readonly __brand: "cd.SetId" };
 export type DeltaId = string & { readonly __brand: "cd.DeltaId" };
 export type PromotionId = string & { readonly __brand: "cd.PromotionId" };
@@ -155,55 +155,55 @@ export interface RegistrySources {
 		repository: string,
 	): { host: string; repository: string };
 }
-export interface FreightLedger {
+export interface BuildLedger {
 	record(
 		input: Readonly<{
-			manifest: FreightManifestRecord;
-			origin: FreightOrigin;
+			manifest: BuildManifestRecord;
+			origin: BuildOrigin;
 			sourceName?: string;
 		}>,
 		ctx: CdContext,
-	): Promise<Outcome<FreightRecord>>;
+	): Promise<Outcome<BuildRecord>>;
 	yank(
-		id: FreightId,
+		id: BuildId,
 		reason: string,
 		ctx: CdContext,
-	): Promise<Outcome<FreightRecord>>;
-	approve(
+	): Promise<Outcome<BuildRecord>>;
+	bypass(
 		input: Readonly<{
-			freightId: FreightId;
+			buildId: BuildId;
 			campId: CampId;
 			reason: string;
 			expiresAtMs: number;
 		}>,
 		ctx: CdContext,
-	): Promise<Outcome<FreightApprovedRecord>>;
+	): Promise<Outcome<BuildBypassedRecord>>;
 	qualify(
 		input: Readonly<{
-			freightId: FreightId;
+			buildId: BuildId;
 			campId: CampId;
 			pipeline: string;
 			node: string;
 			result: VerificationResultRecord;
 		}>,
 		ctx: CdContext,
-	): Promise<Outcome<FreightQualifiedRecord>>;
-	get(id: FreightId): Promise<FreightRecord | undefined>;
-	getByAlias(alias: string): Promise<FreightRecord | undefined>;
-	isUsable(id: FreightId): Promise<boolean>;
-	qualifications(id: FreightId): Promise<readonly FreightQualifiedRecord[]>;
-	approvals(id: FreightId): Promise<readonly FreightApprovedRecord[]>;
+	): Promise<Outcome<BuildQualifiedRecord>>;
+	get(id: BuildId): Promise<BuildRecord | undefined>;
+	getByAlias(alias: string): Promise<BuildRecord | undefined>;
+	isUsable(id: BuildId): Promise<boolean>;
+	qualifications(id: BuildId): Promise<readonly BuildQualifiedRecord[]>;
+	bypasses(id: BuildId): Promise<readonly BuildBypassedRecord[]>;
 	list(
 		query?: Readonly<{
 			bindle?: string;
 			labels?: Readonly<Record<string, string>>;
 			limit?: number;
 		}>,
-	): Promise<readonly FreightRecord[]>;
+	): Promise<readonly BuildRecord[]>;
 	retire(
 		policy: RetentionPolicyRecord,
 		ctx: CdContext,
-	): Promise<readonly FreightRecord[]>;
+	): Promise<readonly BuildRecord[]>;
 }
 
 export type VerifiedPublisher = Readonly<{
@@ -233,14 +233,14 @@ export interface ProvenanceVerifier {
 	): Promise<Outcome<readonly ProvenanceRef[]>>;
 }
 
-export interface FreightIngest {
+export interface BuildIngest {
 	manifest(
 		input: Readonly<{
-			manifest: FreightManifestRecord;
+			manifest: BuildManifestRecord;
 			publisherToken?: string;
 		}>,
 		ctx: CdContext,
-	): Promise<Outcome<FreightRecord>>;
+	): Promise<Outcome<BuildRecord>>;
 	attestation(
 		input: Readonly<{
 			bindle: string;
@@ -249,18 +249,17 @@ export interface FreightIngest {
 			publisherToken?: string;
 		}>,
 		ctx: CdContext,
-	): Promise<Outcome<FreightRecord>>;
+	): Promise<Outcome<BuildRecord>>;
 	poll(
 		input: Readonly<{ source: string; publisherToken: string }>,
 		ctx: CdContext,
-	): Promise<Outcome<readonly FreightRecord[]>>;
-	/** Inbound CDEvent. Creates Freight only with a verifiable attestation; otherwise schedules polls. */
+	): Promise<Outcome<readonly BuildRecord[]>>;
 	cdevent(
 		input: Readonly<{ body: Uint8Array }>,
 		ctx: CdContext,
 	): Promise<
 		Outcome<
-			Readonly<{ freight?: FreightRecord; scheduledPolls: readonly string[] }>
+			Readonly<{ build?: BuildRecord; scheduledPolls: readonly string[] }>
 		>
 	>;
 }
@@ -296,22 +295,18 @@ export interface SubscriptionDriver {
 	): Promise<Outcome<DiscoveryResult>>;
 }
 
-export interface FreightSources {
+export interface BuildSources {
 	define(
-		source: FreightSourceRecord,
+		source: BuildSourceRecord,
 		ctx: CdContext,
-	): Promise<Outcome<FreightSourceRecord>>;
-	list(): Promise<readonly FreightSourceRecord[]>;
-	poll(
-		name: string,
-		ctx: CdContext,
-	): Promise<Outcome<readonly FreightRecord[]>>;
+	): Promise<Outcome<BuildSourceRecord>>;
+	list(): Promise<readonly BuildSourceRecord[]>;
+	poll(name: string, ctx: CdContext): Promise<Outcome<readonly BuildRecord[]>>;
 	retryResolution?(
 		name: string,
 		candidateId: string,
 		ctx: CdContext,
-	): Promise<Outcome<readonly FreightRecord[]>>;
-	/** Webhook receiver. Authenticates, maps to sources, schedules polls. Never creates Freight. */
+	): Promise<Outcome<readonly BuildRecord[]>>;
 	nudge(request: FeedRequest, ctx: CdContext): Promise<FeedResponse>;
 	schedule(names: readonly string[], ctx: CdContext): Promise<void>;
 	tick(ctx: CdContext): Promise<void>;
@@ -340,9 +335,9 @@ export interface ArtifactStore {
 
 export interface ArtifactVerifier {
 	verify(
-		manifest: FreightManifestRecord,
+		manifest: BuildManifestRecord,
 		ctx: CdContext,
-	): Promise<Outcome<FreightManifestRecord>>;
+	): Promise<Outcome<BuildManifestRecord>>;
 }
 
 export type DesiredStateChange = Readonly<{
@@ -396,7 +391,7 @@ export type AutoPromotionHold = Readonly<{
 	slot?: string;
 	pipeline: string;
 	node: string;
-	freightId: string;
+	buildId: string;
 	heldAtMs: number;
 }>;
 
@@ -416,15 +411,15 @@ export interface PipelineController {
 	list(): Promise<readonly PipelineRecord[]>;
 	available(
 		input: Readonly<{ pipeline: string; node: string }>,
-	): Promise<readonly FreightAvailabilityRecord[]>;
+	): Promise<readonly BuildAvailabilityRecord[]>;
 	manualSelection?(
-		input: Readonly<{ pipeline: string; node: string; freightId: string }>,
+		input: Readonly<{ pipeline: string; node: string; buildId: string }>,
 	): Promise<ManualSelection>;
 	autoPromotionHolds(): Promise<readonly AutoPromotionHold[]>;
 	promoteByOrigin(
 		input: PromoteByOriginRequest,
 		ctx: CdContext,
-	): Promise<Outcome<Readonly<{ freightId: string }>>>;
+	): Promise<Outcome<Readonly<{ buildId: string }>>>;
 	tick(ctx: CdContext): Promise<void>;
 }
 
@@ -474,7 +469,7 @@ export interface ChangeWindows {
 export interface SetResolver {
 	resolve(
 		input: Readonly<{
-			freight: FreightRecord;
+			build: BuildRecord;
 			campId: CampId;
 			intent: DeltaIntent;
 			deploymentMode?: "incremental" | "complete";
@@ -501,7 +496,7 @@ export interface DeployGate {
 		input: Readonly<{
 			intent: DeltaIntent;
 			delta: DeltaRecord;
-			freight: FreightRecord;
+			build: BuildRecord;
 			resolved: ResolvedDeploymentSet;
 			windows: readonly string[];
 			current?: SetRecord;
@@ -526,7 +521,7 @@ export interface ApprovalPort {
 }
 
 export type PromoteRequest = Readonly<{
-	freightId: FreightId;
+	buildId: BuildId;
 	targets: readonly CampId[];
 	idempotencyKey: string;
 	requestMode?: "automatic" | "manual";
@@ -580,7 +575,7 @@ export interface PromotionService {
 export interface PreviewEnvironments {
 	createPreview(
 		input: Readonly<{
-			freightId: FreightId;
+			buildId: BuildId;
 			sourceCampId: CampId;
 			ttlMs: number;
 			idempotencyKey: string;
@@ -608,7 +603,7 @@ export interface VerifyPort {
 		input: Readonly<{
 			suite: string;
 			campId: CampId;
-			freightId: FreightId;
+			buildId: BuildId;
 			idempotencyKey?: string;
 		}>,
 		ctx: CdContext,
@@ -779,7 +774,7 @@ export interface VerificationEngine {
 	start(
 		input: Readonly<{
 			spec: VerificationSpecRecord;
-			freightId: FreightId;
+			buildId: BuildId;
 			campId: CampId;
 			cohortAware: boolean;
 			deployment?: VerificationDeployment;
@@ -862,7 +857,7 @@ export interface RolloutOrchestrator {
 			Readonly<{
 				promotionId: PromotionId;
 				campId: CampId;
-				freightId: FreightId;
+				buildId: BuildId;
 				spec: VerificationSpecRecord;
 			}>,
 		ctx: CdContext,
@@ -940,9 +935,9 @@ export interface CdService {
 
 // ── Authorization and telemetry ────────────────────────────────────────────
 export type CdAction =
-	| "freight.record"
-	| "freight.yank"
-	| "freight.approve"
+	| "build.record"
+	| "build.yank"
+	| "build.bypass"
 	| "publisher.trust"
 	| "source.define"
 	| "pipeline.apply"
@@ -1149,7 +1144,7 @@ export interface FanoutController {
 		input: Readonly<{
 			pipeline: string;
 			node: string;
-			freightId: FreightId;
+			buildId: BuildId;
 			decision: PlacementDecisionRecord;
 			fanout: FanoutRecord;
 			departure: DepartureAction;
@@ -1167,7 +1162,7 @@ export interface FanoutController {
 		Readonly<{
 			decision?: PlacementDecisionRecord;
 			qualifiedCampIds: readonly CampId[];
-			stableFreightId?: FreightId;
+			stableBuildId?: BuildId;
 		}>
 	>;
 	halt(
@@ -1235,7 +1230,7 @@ export interface CampPolicy {
 	bind(
 		input: Readonly<{
 			campId: CampId;
-			freight: FreightRecord;
+			build: BuildRecord;
 			mode: PolicyMode;
 			promotionId: PromotionId;
 		}>,
@@ -1291,10 +1286,10 @@ export interface ShadowRecorder {
 }
 
 export interface ContinuousDelivery {
-	readonly freight: FreightLedger;
-	readonly ingest: FreightIngest;
+	readonly build: BuildLedger;
+	readonly ingest: BuildIngest;
 	readonly publishers: TrustedPublisherVerifier;
-	readonly sources: FreightSources;
+	readonly sources: BuildSources;
 	readonly artifacts: ArtifactStore;
 	readonly desired: DesiredStateReader;
 	readonly deltas: DeltaLedger;
@@ -1326,28 +1321,28 @@ export interface ContinuousDelivery {
 
 // ── Module factory signatures (implemented in the named subpath) ───────────
 export interface CdFactories {
-	createFreightLedger(
+	createBuildLedger(
 		d: CdBase & {
 			readonly artifacts: ArtifactVerifier;
 			readonly telemetry: TelemetrySink;
 		},
-	): FreightLedger;
+	): BuildLedger;
 	createTrustedPublisherVerifier(
 		d: CdBase & { readonly http: HttpTransport },
 	): TrustedPublisherVerifier;
-	createFreightIngest(
+	createBuildIngest(
 		d: CdBase & {
-			readonly ledger: FreightLedger;
+			readonly ledger: BuildLedger;
 			readonly publishers: TrustedPublisherVerifier;
 			readonly registrySources?: RegistrySources;
 			readonly provenance: ProvenanceVerifier;
-			readonly sources: FreightSources;
+			readonly sources: BuildSources;
 			readonly authorizer: CdAuthorizer;
 		},
-	): FreightIngest;
-	createFreightSources(
+	): BuildIngest;
+	createBuildSources(
 		d: CdBase & {
-			readonly ledger: FreightLedger;
+			readonly ledger: BuildLedger;
 			readonly drivers: readonly SubscriptionDriver[];
 			readonly provenance: ProvenanceVerifier;
 			readonly authorizer: CdAuthorizer;
@@ -1357,7 +1352,7 @@ export interface CdFactories {
 			readonly registrySources?: RegistrySources;
 			readonly webhookReceivers?: readonly import("./sources/webhooks/receivers.js").WebhookReceiver[];
 		},
-	): FreightSources;
+	): BuildSources;
 	createSubscriptionDrivers(
 		d: Readonly<{
 			http: HttpTransport;
@@ -1393,7 +1388,7 @@ export interface CdFactories {
 		d: CdBase & {
 			readonly windows?: ChangeWindows;
 			readonly telemetry?: TelemetrySink;
-			readonly freight: FreightLedger;
+			readonly build: BuildLedger;
 			readonly promotions: PromotionService;
 			readonly placement: PlacementEngine;
 			readonly fanout: FanoutController;
@@ -1406,7 +1401,7 @@ export interface CdFactories {
 	): ChangeWindows;
 	createPromotionService(
 		d: CdBase & {
-			readonly freight: FreightLedger;
+			readonly build: BuildLedger;
 			readonly pipelines: PipelineController;
 			readonly desired: DesiredStateReader & DeltaLedger;
 			readonly resolver: SetResolver;
@@ -1540,7 +1535,7 @@ export interface CdFactories {
 	): PlacementEngine;
 	createFanoutController(
 		d: CdBase & {
-			readonly freight: FreightLedger;
+			readonly build: BuildLedger;
 			readonly promotions: PromotionService;
 			readonly inventory: CampInventory;
 			readonly desired: DesiredStateReader & DeltaLedger;

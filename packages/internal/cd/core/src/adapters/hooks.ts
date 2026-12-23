@@ -8,9 +8,9 @@ import {
 } from "../_generated/cd_pb.js";
 import { CD_STREAMS } from "../events.js";
 import type {
+	BuildId,
 	CampId,
 	CdContext,
-	FreightId,
 	NotificationPort,
 	Outcome,
 	RunbookExecutor,
@@ -33,7 +33,7 @@ import { SAGA_FACT, sagaIdOf } from "../promotion/state.js";
 export type HookSubject = Readonly<{
 	promotionId: string;
 	campId: CampId;
-	freightId: FreightId;
+	buildId: BuildId;
 	pipeline: string;
 	node: string;
 }>;
@@ -112,7 +112,7 @@ export function createHookRunner(
 			idempotencyKey,
 			promotionId: subject.promotionId,
 			campId: subject.campId,
-			freightId: subject.freightId,
+			buildId: subject.buildId,
 			pipeline: subject.pipeline,
 			node: subject.node,
 			point: hookPointName(point),
@@ -137,7 +137,7 @@ export function createHookRunner(
 						suite: hook.ref,
 						idempotencyKey,
 						campId: subject.campId,
-						freightId: subject.freightId,
+						buildId: subject.buildId,
 					},
 					ctx,
 				);
@@ -146,7 +146,7 @@ export function createHookRunner(
 					reason(
 						HOOK_REASON.suiteFailed,
 						`A verification suite hook failed at ${hookPointName(point)}.`,
-						"Inspect the suite report; promote Freight that passes it.",
+						"Inspect the suite report; promote a build that passes it.",
 						subject.campId,
 					),
 					...forwardedCodes(result.reasons, point, subject),

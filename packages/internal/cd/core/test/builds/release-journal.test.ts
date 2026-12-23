@@ -1,16 +1,16 @@
 import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
 import {
-	FreightOrigin,
+	BuildOrigin,
 	ReleaseBindingRecordSchema,
 } from "../../src/_generated/cd_pb.js";
-import { CD_EVENTS } from "../../src/events.js";
-import { createFreightLedger } from "../../src/freight/ledger.js";
-import { parseRelease } from "../../src/freight/release.js";
+import { createBuildLedger } from "../../src/builds/ledger.js";
+import { parseRelease } from "../../src/builds/release.js";
 import {
 	createReleaseLedger,
 	type ReleaseSelection,
-} from "../../src/freight/release-journal.js";
+} from "../../src/builds/release-journal.js";
+import { CD_EVENTS } from "../../src/events.js";
 import { createReleaseSignals } from "../../src/telemetry/release-signals.js";
 import { CD_METRICS } from "../../src/telemetry/semconv.js";
 import { artifact, manifest } from "./builders.js";
@@ -34,7 +34,7 @@ async function fixture() {
 	const authorizer = new FakeAuthorizer();
 	const artifacts = new MapArtifactVerifier();
 	const base = { store, tenant: TENANT, now, authorizer };
-	const freight = createFreightLedger({
+	const build = createBuildLedger({
 		...base,
 		artifacts,
 		telemetry: new RecordingTelemetry(),
@@ -42,7 +42,7 @@ async function fixture() {
 	const createBinding = async (key: string, seed: string) => {
 		const item = artifact(key, seed, `store://${seed}`);
 		artifacts.register(item.coordinate, item.digest);
-		const recorded = await freight.record(
+		const recorded = await build.record(
 			{
 				manifest: manifest({
 					bindle: "checkout",
@@ -50,9 +50,7 @@ async function fixture() {
 					provenance: [],
 				}),
 				origin:
-					key === "web"
-						? FreightOrigin.MANIFEST
-						: FreightOrigin.SOURCE_DISCOVERY,
+					key === "web" ? BuildOrigin.MANIFEST : BuildOrigin.SOURCE_DISCOVERY,
 				sourceName: key,
 			},
 			ctx,
@@ -60,7 +58,7 @@ async function fixture() {
 		if (!recorded.ok) throw new Error(JSON.stringify(recorded.reasons));
 		return create(ReleaseBindingRecordSchema, {
 			key,
-			freightId: recorded.value.freightId,
+			buildId: recorded.value.buildId,
 			evidenceRefs: [digestOf(`${seed}-origin`)],
 		});
 	};
@@ -90,12 +88,12 @@ async function fixture() {
 		createReleaseLedger({
 			...base,
 			tenant,
-			freight,
+			build,
 			verifySelection: async (input) =>
 				input.selection.ref === digestOf("review"),
 		});
 	const input = await selection();
-	return { open, ctx, input, selection, store, freight, authorizer };
+	return { open, ctx, input, selection, store, build, authorizer };
 }
 
 it("serializes protected labels and appends independent evidence without changing identity", async () => {
@@ -157,8 +155,8 @@ it("serializes protected labels and appends independent evidence without changin
 	expect((await open().record(input, ctx)).ok).toBe(false);
 });
 
-it("refuses foreign, missing or yanked Freight, unverified groups and unauthorized writes", async () => {
-	const { open, input, ctx, freight, authorizer } = await fixture();
+it("refuses foreign, missing or yanked builds, unverified groups and unauthorized writes", async () => {
+	const { open, input, ctx, build, authorizer } = await fixture();
 	const ledger = open();
 	const foreign = { ...ctx, tenant: "south" };
 	expect((await ledger.record(input, foreign)).ok).toBe(false);
@@ -181,20 +179,20 @@ it("refuses foreign, missing or yanked Freight, unverified groups and unauthoriz
 	).toBe(false);
 	const [web] = input.bindings;
 	if (!web) throw new Error("missing web");
-	const saved = web.freightId;
-	web.freightId = digestOf("missing");
+	const saved = web.buildId;
+	web.buildId = digestOf("missing");
 	expect((await ledger.record(input, ctx)).ok).toBe(false);
-	web.freightId = saved;
+	web.buildId = saved;
 	expect(await ledger.list("checkout", ctx)).toEqual([]);
 	expect((await ledger.record(input, ctx)).ok).toBe(true);
 	const [active] = await ledger.list("checkout", ctx);
 	if (!active) throw new Error("missing release");
 	expect(await ledger.get(active.releaseId, foreign)).toBeUndefined();
 	expect(await ledger.isEligible(active.releaseId, ctx)).toBe(true);
-	authorizer.denied.add("freight.yank");
+	authorizer.denied.add("build.yank");
 	expect((await ledger.withdraw(active.releaseId, "hold", ctx)).ok).toBe(false);
 	authorizer.denied.clear();
-	expect((await freight.yank(fid(saved), "withdrawn", ctx)).ok).toBe(true);
+	expect((await build.yank(fid(saved), "withdrawn", ctx)).ok).toBe(true);
 	expect(await ledger.isEligible(active.releaseId, ctx)).toBe(false);
 	expect((await ledger.record(input, ctx)).ok).toBe(false);
 });
@@ -237,7 +235,7 @@ it("pins authenticated provider revisions without inventing byte subjects", asyn
 	const first = await ledger.record(selection, ctx);
 	if (!first.ok) throw new Error(JSON.stringify(first.reasons));
 	expect(await open().isEligible(first.value.releaseId, ctx)).toBe(true);
-	binding.freightId = digestOf("fabricated");
+	binding.buildId = digestOf("fabricated");
 	expect((await ledger.record(selection, ctx)).ok).toBe(false);
 	expect(
 		(await ledger.withdraw(first.value.releaseId, "line\nbreak", ctx)).ok,

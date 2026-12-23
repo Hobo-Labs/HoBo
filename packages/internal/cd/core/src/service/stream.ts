@@ -1,13 +1,3 @@
-// SSE `/v1/cd/stream` (WP12): every fact @hobo/cd appends — Freight,
-// pipelines, promotions, reconcile status, inventory, placement, fan-out,
-// failover, policy and compliance — tailed from the journal by position.
-//
-// Each frame is `id: <position>` / `event: <event type>` / `data: <JSON>`.
-// A client resumes with `Last-Event-ID` (or `?after=` where headers cannot be
-// set): frames start strictly after that position, so nothing is skipped or
-// repeated. Heartbeat comments keep proxies open; the response ends with
-// `event: end` at the long-poll bound (55 s by default) and EventSource
-// reconnects with the last id. A journal failure ends with `event: error`.
 import type {
 	DurableEventStore,
 	EventPosition,

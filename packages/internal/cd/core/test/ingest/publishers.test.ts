@@ -14,7 +14,7 @@ import {
 	MemoryEventStore,
 	RecordingTelemetry,
 	TENANT,
-} from "../freight/fakes.js";
+} from "../builds/fakes.js";
 import {
 	GITHUB_ISSUER,
 	GITLAB_ISSUER,

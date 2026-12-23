@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { createBuildLedger } from "../../src/builds/index.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
-import { createFreightLedger } from "../../src/freight/index.js";
 import {
 	clock,
 	fid,
@@ -12,11 +12,11 @@ import {
 } from "./fakes.js";
 import { CORPUS, ID } from "./golden-events.js";
 
-describe("golden Freight journal corpus (v1 bodies)", () => {
+describe("golden build journal corpus (v1 bodies)", () => {
 	it("folds every v1 body into the same ledger state", async () => {
 		const store = new MemoryEventStore();
 		await store.append(
-			CD_STREAMS.freight(ID),
+			CD_STREAMS.build(ID),
 			CORPUS.map((entry) => ({
 				type: entry.type,
 				v: entry.v,
@@ -25,7 +25,7 @@ describe("golden Freight journal corpus (v1 bodies)", () => {
 			{ expectedSeq: 0, actor: OPERATOR, tenant: TENANT },
 		);
 		const time = clock();
-		const ledger = createFreightLedger({
+		const ledger = createBuildLedger({
 			store,
 			tenant: TENANT,
 			now: time.now,
@@ -44,7 +44,7 @@ describe("golden Freight journal corpus (v1 bodies)", () => {
 			]),
 		).toEqual([["staging", "ver-1"]]);
 		expect(
-			(await ledger.approvals(id)).map((a) => [
+			(await ledger.bypasses(id)).map((a) => [
 				a.campId,
 				a.decisionId,
 				a.expiresAt,
@@ -58,7 +58,7 @@ describe("golden Freight journal corpus (v1 bodies)", () => {
 		const first = CORPUS[0];
 		if (!first) throw new Error("corpus empty");
 		await store.append(
-			CD_STREAMS.freight(ID),
+			CD_STREAMS.build(ID),
 			[{ type: first.type, data: { ...first.data, addedLater: true } }],
 			{
 				expectedSeq: 0,
@@ -67,7 +67,7 @@ describe("golden Freight journal corpus (v1 bodies)", () => {
 			},
 		);
 		const time = clock();
-		const ledger = createFreightLedger({
+		const ledger = createBuildLedger({
 			store,
 			tenant: TENANT,
 			now: time.now,
@@ -77,20 +77,20 @@ describe("golden Freight journal corpus (v1 bodies)", () => {
 		expect(await ledger.isUsable(fid(ID))).toBe(true);
 	});
 
-	it("an unreadable body makes the Freight unusable (fail closed)", async () => {
+	it("an unreadable body makes the build unusable (fail closed)", async () => {
 		const store = new MemoryEventStore();
 		const first = CORPUS[0];
 		if (!first) throw new Error("corpus empty");
 		await store.append(
-			CD_STREAMS.freight(ID),
+			CD_STREAMS.build(ID),
 			[
 				{ type: first.type, data: first.data },
-				{ type: CD_EVENTS.FreightYanked, data: "corrupt" },
+				{ type: CD_EVENTS.BuildYanked, data: "corrupt" },
 			],
 			{ expectedSeq: 0, actor: OPERATOR, tenant: TENANT },
 		);
 		const time = clock();
-		const ledger = createFreightLedger({
+		const ledger = createBuildLedger({
 			store,
 			tenant: TENANT,
 			now: time.now,

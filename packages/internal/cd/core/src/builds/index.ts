@@ -13,21 +13,21 @@ export {
 	ReleaseWithdrawnRecordSchema,
 } from "../_generated/cd_pb.js";
 export type { ParsedReleaseId as ReleaseId } from "../_generated/cue/release/parse.js";
-export { ALIAS_ADJECTIVES, ALIAS_NOUNS, freightAlias } from "./alias.js";
+export { ALIAS_ADJECTIVES, ALIAS_NOUNS, buildAlias } from "./alias.js";
 export {
-	createFreightLedger,
-	FREIGHT_METRIC,
-	type FreightLedgerDeps,
+	BUILD_METRIC,
+	type BuildLedgerDeps,
+	createBuildLedger,
 } from "./ledger.js";
 export {
+	BuildManifestError,
+	type BuildManifestInput,
+	buildIdentity,
 	DIGEST_PATTERN,
-	FreightManifestError,
-	type FreightManifestInput,
-	freightIdentity,
-	parseFreightManifest,
-	writeFreightManifest,
+	parseBuildManifest,
+	writeBuildManifest,
 } from "./manifest.js";
-export { FREIGHT_REASON, type FreightReasonCode } from "./reasons.js";
+export { BUILD_REASON, type BuildReasonCode } from "./reasons.js";
 export { parseRelease, releaseId } from "./release.js";
 export * from "./release-journal.js";
 export {

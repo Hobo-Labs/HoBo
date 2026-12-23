@@ -17,21 +17,21 @@ import type {
 	Subscription,
 } from "@hobo/core";
 import type {
-	FreightManifestRecord,
-	FreightSourceRecord,
+	BuildManifestRecord,
+	BuildSourceRecord,
 	ReasonRecord,
 } from "../../src/_generated/cd_pb.js";
-import { isJsonString } from "../../src/freight/json.js";
+import { isJsonString } from "../../src/builds/json.js";
 import type {
 	ArtifactVerifier,
+	BuildId,
+	BuildSources,
 	CampId,
 	CdAction,
 	CdAuthorizer,
 	CdContext,
 	FeedRequest,
 	FeedResponse,
-	FreightId,
-	FreightSources,
 	OtelMetricPoint,
 	OtelSpan,
 	Outcome,
@@ -55,8 +55,8 @@ export function camp(id: string): CampId {
 	return id as CampId;
 }
 
-export function fid(id: string): FreightId {
-	return id as FreightId;
+export function fid(id: string): BuildId {
+	return id as BuildId;
 }
 
 export const OPERATOR: PrincipalRef = { kind: "user", id: "ops@acme" };
@@ -220,8 +220,8 @@ export class MapArtifactVerifier implements ArtifactVerifier {
 		this.known.set(coordinate, digest);
 	}
 	async verify(
-		manifest: FreightManifestRecord,
-	): Promise<Outcome<FreightManifestRecord>> {
+		manifest: BuildManifestRecord,
+	): Promise<Outcome<BuildManifestRecord>> {
 		this.calls += 1;
 		const reasons: ReasonRecord[] = [];
 		for (const artifact of manifest.artifacts) {
@@ -289,16 +289,14 @@ export class FakeAuthorizer implements CdAuthorizer {
 	}
 }
 
-export class FakeSources implements FreightSources {
+export class FakeSources implements BuildSources {
 	readonly scheduled: string[][] = [];
 	readonly polled: Readonly<{ source: string; principal: string }>[] = [];
-	constructor(private readonly sources: readonly FreightSourceRecord[] = []) {}
-	async define(
-		source: FreightSourceRecord,
-	): Promise<Outcome<FreightSourceRecord>> {
+	constructor(private readonly sources: readonly BuildSourceRecord[] = []) {}
+	async define(source: BuildSourceRecord): Promise<Outcome<BuildSourceRecord>> {
 		return { ok: true, value: source };
 	}
-	async list(): Promise<readonly FreightSourceRecord[]> {
+	async list(): Promise<readonly BuildSourceRecord[]> {
 		return this.sources;
 	}
 	async poll(

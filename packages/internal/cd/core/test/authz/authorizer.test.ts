@@ -96,7 +96,7 @@ describe("createCdAuthorizer", () => {
 		const { c, store, authz } = setup({ pack: denyPromoteFor(intern.id) });
 		const result = await authz.authorize(
 			"promote",
-			{ freightId: "sha256:f1", targets: ["prod-1"] },
+			{ buildId: "sha256:f1", targets: ["prod-1"] },
 			context(c.now, intern),
 		);
 		expect(result.ok).toBe(false);
@@ -114,7 +114,7 @@ describe("createCdAuthorizer", () => {
 			action: "promote",
 			principal: "user:intern@acme",
 			effect: "deny",
-			resource: { kind: "cd.freight", id: "sha256:f1" },
+			resource: { kind: "cd.build", id: "sha256:f1" },
 			decidedAt: new Date(T0).toISOString(),
 			packId: "station.acme/delivery",
 			packVersion: "3.1.0",
@@ -122,7 +122,7 @@ describe("createCdAuthorizer", () => {
 		expect(recorded[0]?.policyIds).toContain("station.acme/no-prod-promote");
 		expect(recorded[0]?.inputHash).toMatch(/^sha256:/u);
 		const stream = store.stream(
-			AUTHZ_STREAMS.resource("cd.freight", "sha256:f1"),
+			AUTHZ_STREAMS.resource("cd.build", "sha256:f1"),
 		);
 		expect(stream).toHaveLength(1);
 		expect(stream[0]?.actor).toEqual(intern);
@@ -154,7 +154,7 @@ describe("createCdAuthorizer", () => {
 		const { c, store, authz } = setup();
 		const result = await authz.authorize(
 			"promote",
-			{ freightId: "sha256:f1" },
+			{ buildId: "sha256:f1" },
 			context(c.now, AGENT),
 		);
 		expect(result).toMatchObject({ ok: true, value: { proposalOnly: true } });
@@ -190,13 +190,13 @@ describe("createCdAuthorizer", () => {
 			await authz.authorize("drift.remediate", { campId: "c-1" }, ctx),
 		).toMatchObject({ ok: true, value: { proposalOnly: false } });
 		expect(
-			await authz.authorize("promote", { freightId: "sha256:f1" }, ctx),
+			await authz.authorize("promote", { buildId: "sha256:f1" }, ctx),
 		).toMatchObject({ ok: true, value: { proposalOnly: true } });
 		const all = setup({ agentGrants: { "agent-7": ["*"] } });
 		expect(
 			await all.authz.authorize(
 				"promote",
-				{ freightId: "sha256:f1" },
+				{ buildId: "sha256:f1" },
 				context(all.c.now, AGENT),
 			),
 		).toMatchObject({ ok: true, value: { proposalOnly: false } });
@@ -268,7 +268,7 @@ describe("createCdAuthorizer", () => {
 		expect(
 			await authz.authorize(
 				"promote",
-				{ freightId: "sha256:f1" },
+				{ buildId: "sha256:f1" },
 				context(c.now, AGENT),
 			),
 		).toMatchObject({ ok: true, value: { proposalOnly: true } });
@@ -386,14 +386,14 @@ describe("createCdAuthorizer", () => {
 		const { c, store, authz } = setup();
 		await authz.authorize(
 			"promote",
-			JSON.parse('{"__proto__":{"freightId":"sha256:inherited"}}'),
+			JSON.parse('{"__proto__":{"buildId":"sha256:inherited"}}'),
 			context(c.now),
 		);
 		const [decision] = decisionsIn(store);
 		const subject = decision?.subject ?? {};
 		expect(Object.hasOwn(subject, "__proto__")).toBe(true);
 		expect(Object.entries(subject)).toEqual([
-			["__proto__", { freightId: "sha256:inherited" }],
+			["__proto__", { buildId: "sha256:inherited" }],
 		]);
 		expect(decision?.resource.id).not.toBe("sha256:inherited");
 	});
@@ -416,7 +416,7 @@ describe("createCdAuthorizer", () => {
 		const { c, authz } = setup();
 		const result = await authz.authorize(
 			"promote",
-			{ freightId: "sha256:f1" },
+			{ buildId: "sha256:f1" },
 			{ ...context(c.now), tenant: "other" },
 		);
 		expect(result).toMatchObject({
@@ -437,7 +437,7 @@ describe("createCdAuthorizer", () => {
 		const { c, authz } = setup({ pack: denyPromoteFor(intern.id), telemetry });
 		await authz.authorize(
 			"promote",
-			{ freightId: "sha256:f1" },
+			{ buildId: "sha256:f1" },
 			context(c.now, intern),
 		);
 		expect(points).toEqual([

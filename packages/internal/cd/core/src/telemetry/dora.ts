@@ -6,8 +6,8 @@ import type {
 	JsonValue,
 } from "@hobo/core";
 import {
-	FreightRecordSchema,
-	FreightSubject,
+	BuildRecordSchema,
+	BuildSubject,
 	PromotionRecordSchema,
 	ReconcileObservationRecordSchema,
 	SetRecordSchema,
@@ -20,7 +20,7 @@ export const DAY_MS = 86_400_000 as const;
 export type DoraDeployment = Readonly<{
 	promotionId: string;
 	campId: string;
-	freightId: string;
+	buildId: string;
 	atMs: number;
 }>;
 
@@ -77,7 +77,7 @@ export function computeDora(facts: DoraFacts, query: DoraQuery): DoraMetrics {
 		for (const [i, d] of ordered.entries()) {
 			if (d.atMs <= from) continue;
 			deployments += 1;
-			const recorded = facts.recordedAtMs.get(d.freightId);
+			const recorded = facts.recordedAtMs.get(d.buildId);
 			if (recorded !== undefined)
 				leadTimes.push(Math.max(0, d.atMs - recorded));
 			const next = ordered[i + 1]?.atMs ?? Number.POSITIVE_INFINITY;
@@ -171,27 +171,27 @@ export function createDoraProjection(
 				const atMs = ms(event.ts);
 				if (atMs === undefined) continue;
 				switch (event.type) {
-					case CD_EVENTS.FreightRecorded: {
-						const r = parse(FreightRecordSchema, event);
-						if (r && r.freightId !== "" && !recordedAtMs.has(r.freightId))
-							recordedAtMs.set(r.freightId, ms(r.recordedAt) ?? atMs);
+					case CD_EVENTS.BuildRecorded: {
+						const r = parse(BuildRecordSchema, event);
+						if (r && r.buildId !== "" && !recordedAtMs.has(r.buildId))
+							recordedAtMs.set(r.buildId, ms(r.recordedAt) ?? atMs);
 						break;
 					}
 					case CD_EVENTS.EnvPromoted: {
 						const r = parse(PromotionRecordSchema, event);
-						if (!r || r.subject === FreightSubject.RAIL) break;
+						if (!r || r.subject === BuildSubject.RAIL) break;
 						for (const campId of r.targetCampIds)
 							deployments.push({
 								promotionId: r.promotionId,
 								campId,
-								freightId: r.freightId,
+								buildId: r.buildId,
 								atMs,
 							});
 						break;
 					}
 					case CD_EVENTS.EnvPromoteRolledBack: {
 						const r = parse(PromotionRecordSchema, event);
-						if (!r || r.subject === FreightSubject.RAIL) break;
+						if (!r || r.subject === BuildSubject.RAIL) break;
 						for (const campId of r.targetCampIds)
 							rollbacks.push({ campId, atMs });
 						break;

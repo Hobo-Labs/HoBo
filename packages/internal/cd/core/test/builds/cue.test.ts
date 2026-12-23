@@ -6,16 +6,16 @@ import { fileURLToPath } from "node:url";
 import { create, type JsonValue, toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
-	FreightOrigin,
-	FreightRecordSchema,
-	FreightSubject,
+	BuildOrigin,
+	BuildRecordSchema,
+	BuildSubject,
 	TrustedPublisherRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import {
-	createFreightLedger,
-	parseFreightManifest,
-	writeFreightManifest,
-} from "../../src/freight/index.js";
+	createBuildLedger,
+	parseBuildManifest,
+	writeBuildManifest,
+} from "../../src/builds/index.js";
 import { parseTrustedPublisher } from "../../src/ingest/index.js";
 import { manifest } from "./builders.js";
 import {
@@ -28,7 +28,7 @@ import {
 } from "./fakes.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const schema = resolve(here, "../../data-models/freight.cue");
+const schema = resolve(here, "../../data-models/build.cue");
 
 function findCue(): string | undefined {
 	try {
@@ -40,7 +40,7 @@ function findCue(): string | undefined {
 }
 
 const cue = findCue();
-const scratch = mkdtempSync(join(tmpdir(), "hobo-cd-freight-cue-"));
+const scratch = mkdtempSync(join(tmpdir(), "hobo-cd-build-cue-"));
 let written = 0;
 
 function vets(definition: string, value: JsonValue): boolean {
@@ -59,16 +59,16 @@ function vets(definition: string, value: JsonValue): boolean {
 }
 
 describe.skipIf(cue === undefined)(
-	"freight.cue agrees with the parse boundary (skips with no cue binary: run scripts/dev/bootstrap.sh)",
+	"build.cue agrees with the parse boundary (skips with no cue binary: run scripts/dev/bootstrap.sh)",
 	() => {
-		it("vets what writeFreightManifest emits and what the ledger records", async () => {
-			const parsed = parseFreightManifest(manifest());
+		it("vets what writeBuildManifest emits and what the ledger records", async () => {
+			const parsed = parseBuildManifest(manifest());
 			if (!parsed.ok) throw new Error("fixture refused");
 			expect(
 				vets(
-					"#Freight",
+					"#Builds",
 					JSON.parse(
-						new TextDecoder().decode(writeFreightManifest(parsed.value)),
+						new TextDecoder().decode(writeBuildManifest(parsed.value)),
 					),
 				),
 			).toBe(true);
@@ -76,7 +76,7 @@ describe.skipIf(cue === undefined)(
 			for (const item of parsed.value.artifacts)
 				artifacts.register(item.coordinate, item.digest);
 			const time = clock();
-			const ledger = createFreightLedger({
+			const ledger = createBuildLedger({
 				store: new MemoryEventStore(),
 				tenant: TENANT,
 				now: time.now,
@@ -84,30 +84,30 @@ describe.skipIf(cue === undefined)(
 				telemetry: new RecordingTelemetry(),
 			});
 			const recorded = await ledger.record(
-				{ manifest: parsed.value, origin: FreightOrigin.MANIFEST },
+				{ manifest: parsed.value, origin: BuildOrigin.MANIFEST },
 				context(time.now),
 			);
 			if (!recorded.ok) throw new Error("record refused");
 			expect(
-				vets("#FreightRecord", toJson(FreightRecordSchema, recorded.value)),
+				vets("#BuildRecord", toJson(BuildRecordSchema, recorded.value)),
 			).toBe(true);
 		});
 
 		it("refuses what the parser refuses", () => {
 			const document = JSON.parse(
-				new TextDecoder().decode(writeFreightManifest(manifest())),
+				new TextDecoder().decode(writeBuildManifest(manifest())),
 			);
 			const rail = Object.assign(Object.create(null), document, {
-				subject: "FREIGHT_SUBJECT_RAIL",
+				subject: "BUILD_SUBJECT_RAIL",
 			});
 			const badDigest = Object.assign(Object.create(null), document, {
 				declarationHash: "sha256:abc",
 			});
 			expect(
-				parseFreightManifest(manifest({ subject: FreightSubject.RAIL })).ok,
+				parseBuildManifest(manifest({ subject: BuildSubject.RAIL })).ok,
 			).toBe(false);
-			expect(vets("#Freight", rail)).toBe(false);
-			expect(vets("#Freight", badDigest)).toBe(false);
+			expect(vets("#Builds", rail)).toBe(false);
+			expect(vets("#Builds", badDigest)).toBe(false);
 		});
 
 		it("agrees on trusted publisher records", () => {

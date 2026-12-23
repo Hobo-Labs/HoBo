@@ -7,7 +7,7 @@ Protobuf first, CUE constraints beside it, parse-don't-validate in TypeScript
 |---|---|
 | `cd.proto` | Every `@hobo/cd-core` record and event body (`package hobo.cd`). **Frozen**: only the coordinator amends it. Records reference each other by string id. |
 | `buf.yaml` | `buf lint` configuration (DEFAULT rules). |
-| `<module>.cue` | Constraints for the records one module owns (`freight.cue`, `sources.cue`, `artifacts.cue`, `sets.cue`, `pipelines.cue`, `windows.cue`, `promotion.cue`, `reconcile.cue`, `verification.cue`, `rollout.cue`, `inventory.cue`, `placement.cue`, `fanout.cue`, `failover.cue`, `posture.cue`). Each file is owned by the work package that owns the module. |
+| `<module>.cue` | Constraints for the records one module owns (`build.cue`, `sources.cue`, `artifacts.cue`, `sets.cue`, `pipelines.cue`, `windows.cue`, `promotion.cue`, `reconcile.cue`, `verification.cue`, `rollout.cue`, `inventory.cue`, `placement.cue`, `fanout.cue`, `failover.cue`, `posture.cue`). Each file is owned by the work package that owns the module. |
 
 Generated TypeScript lives in `../src/_generated/` (`pnpm run codegen`); never
 edit it by hand. Event names, stream ids, refusal codes and every numeric

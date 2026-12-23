@@ -7,8 +7,8 @@ import {
 	EMBEDDED_ACCESS_CREDENTIAL,
 } from "@hobo/secrets-locators/credential-patterns";
 import {
-	type FreightManifestRecord,
-	FreightRecordSchema,
+	type BuildManifestRecord,
+	BuildRecordSchema,
 	type ReleaseBindingRecord,
 	ReleaseBindingRecordSchema,
 	type ReleaseRecord,
@@ -24,14 +24,14 @@ import {
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
 import type {
+	BuildLedger,
 	CdAuthorizer,
 	CdBase,
 	CdContext,
-	FreightLedger,
 	Outcome,
 } from "../ports.js";
 import { body, decode, iso, principalName } from "./journal.js";
-import { freightIdentity } from "./manifest.js";
+import { buildIdentity } from "./manifest.js";
 import { refuse } from "./reasons.js";
 import { parseRelease, releaseId } from "./release.js";
 
@@ -63,13 +63,13 @@ export interface ReleaseLedger {
 }
 type Dependencies = CdBase &
 	Readonly<{
-		freight: FreightLedger;
+		build: BuildLedger;
 		authorizer: CdAuthorizer;
 		verifySelection?: ReleaseSelectionVerifier | undefined;
 		verifyNormalized?: (
 			release: ReleaseRecord,
 			memberKey: string,
-			manifest: FreightManifestRecord,
+			manifest: BuildManifestRecord,
 			ctx: CdContext,
 		) => Promise<boolean>;
 	}>;
@@ -82,7 +82,7 @@ const invalid = () =>
 	refuse(
 		"INTEGRITY_MISMATCH",
 		"Release evidence does not match its members",
-		"Verify the original Freight, scoped revision and evidence digests",
+		"Verify the original build, scoped revision and evidence digests",
 	);
 const denied = () =>
 	refuse(
@@ -133,14 +133,14 @@ function normalized(
 			return;
 		if (
 			member.subject.case === "content"
-				? !parseDigest(b.freightId)
-				: b.freightId !== ""
+				? !parseDigest(b.buildId)
+				: b.buildId !== ""
 		)
 			return;
 		result.push(
 			create(ReleaseBindingRecordSchema, {
 				key: b.key,
-				freightId: b.freightId,
+				buildId: b.buildId,
 				evidenceRefs: [...new Set(b.evidenceRefs)].sort(),
 			}),
 		);
@@ -151,7 +151,7 @@ function joinEvidence(old: ReleaseRecordedRecord, next: ReleaseRecordedRecord) {
 	let changed = false;
 	for (const entry of next.bindings) {
 		const previous = old.bindings.find((b) => b.key === entry.key);
-		if (!previous || previous.freightId !== entry.freightId) return;
+		if (!previous || previous.buildId !== entry.buildId) return;
 		const combined = [
 			...new Set([...previous.evidenceRefs, ...entry.evidenceRefs]),
 		].sort();
@@ -241,43 +241,41 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 			if (member.subject.case !== "content") continue;
 			const binding = bindings.find((b) => b.key === member.key);
 			if (!binding) return false;
-			const streamId = CD_STREAMS.freight(binding.freightId);
+			const streamId = CD_STREAMS.build(binding.buildId);
 			let found = false;
 			for await (const { event } of store.readAll({
 				tenant,
-				filter: { streamId, type: CD_EVENTS.FreightRecorded },
+				filter: { streamId, type: CD_EVENTS.BuildRecorded },
 			})) {
-				const freight = decode(FreightRecordSchema, event.data);
+				const build = decode(BuildRecordSchema, event.data);
 				if (
-					!freight?.manifest ||
+					!build?.manifest ||
 					event.tenant !== tenant ||
-					freight.manifest.bindle !== release.app ||
-					freight.freightId !== binding.freightId
+					build.manifest.bindle !== release.app ||
+					build.buildId !== binding.buildId
 				)
 					return false;
-				const { freightId } = freightIdentity(freight.manifest);
+				const { buildId } = buildIdentity(build.manifest);
 				const subject = member.subject.value;
 				if (
-					freightId !== binding.freightId ||
-					!(await deps.freight.isUsable(freightId))
+					buildId !== binding.buildId ||
+					!(await deps.build.isUsable(buildId))
 				)
 					return false;
 				if (
-					freight.manifest.artifacts.some((a) => a.name === "application.index")
+					build.manifest.artifacts.some((a) => a.name === "application.index")
 				) {
 					if (
 						!deps.verifyNormalized ||
 						!(await deps.verifyNormalized(
 							release,
 							member.key,
-							freight.manifest,
+							build.manifest,
 							ctx,
 						))
 					)
 						return false;
-				} else if (
-					!freight.manifest.artifacts.some((a) => a.digest === subject)
-				)
+				} else if (!build.manifest.artifacts.some((a) => a.digest === subject))
 					return false;
 				found = true;
 			}
@@ -325,8 +323,8 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 			const key = stream(tenant, release);
 			const selection = { ...input.selection };
 			const auth = await deps.authorizer.authorize(
-				"freight.record",
-				{ freightId: id, bindle: release.app },
+				"build.record",
+				{ buildId: id, bindle: release.app },
 				ctx,
 			);
 			if (!auth.ok) return auth;
@@ -393,7 +391,7 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 					id,
 					type,
 					...record.bindings.map((b) =>
-						JSON.stringify([b.key, b.freightId, b.evidenceRefs]),
+						JSON.stringify([b.key, b.buildId, b.evidenceRefs]),
 					),
 				]);
 				ctx.signal?.throwIfAborted();
@@ -452,8 +450,8 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 			const prior = await get(id, ctx);
 			if (!prior?.release) return denied();
 			const auth = await deps.authorizer.authorize(
-				"freight.yank",
-				{ freightId: id, bindle: prior.release.app },
+				"build.yank",
+				{ buildId: id, bindle: prior.release.app },
 				ctx,
 			);
 			if (!auth.ok) return auth;

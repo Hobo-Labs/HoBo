@@ -3,41 +3,41 @@ import { describe, expect, it } from "vitest";
 import {
 	ArtifactKind,
 	ArtifactRefSchema,
-	FreightSubject,
+	BuildSubject,
 } from "../../src/_generated/cd_pb.js";
-import { FREIGHT_MANIFEST_SCHEMA } from "../../src/events.js";
 import {
 	ALIAS_ADJECTIVES,
 	ALIAS_NOUNS,
-	FREIGHT_REASON,
-	FreightManifestError,
-	freightAlias,
-	freightIdentity,
-	parseFreightManifest,
-	writeFreightManifest,
-} from "../../src/freight/index.js";
+	BUILD_REASON,
+	BuildManifestError,
+	buildAlias,
+	buildIdentity,
+	parseBuildManifest,
+	writeBuildManifest,
+} from "../../src/builds/index.js";
+import { BUILD_MANIFEST_SCHEMA } from "../../src/events.js";
 import { artifact, manifest } from "./builders.js";
 import { digestOf } from "./fakes.js";
 
-function parsed(input: Parameters<typeof parseFreightManifest>[0]) {
-	const outcome = parseFreightManifest(input);
+function parsed(input: Parameters<typeof parseBuildManifest>[0]) {
+	const outcome = parseBuildManifest(input);
 	if (!outcome.ok) throw new Error(JSON.stringify(outcome.reasons));
 	return outcome.value;
 }
 
-function codes(input: Parameters<typeof parseFreightManifest>[0]): string[] {
-	const outcome = parseFreightManifest(input);
+function codes(input: Parameters<typeof parseBuildManifest>[0]): string[] {
+	const outcome = parseBuildManifest(input);
 	return outcome.ok ? [] : outcome.reasons.map((reason) => reason.code);
 }
 
-describe("Freight identity (D2)", () => {
+describe("Build identity (D2)", () => {
 	it("identical manifests give identical ids and aliases", () => {
-		const a = freightIdentity(parsed(manifest()));
-		const b = freightIdentity(parsed(manifest()));
+		const a = buildIdentity(parsed(manifest()));
+		const b = buildIdentity(parsed(manifest()));
 		expect(a).toEqual(b);
-		expect(a.freightId).toMatch(/^sha256:[0-9a-f]{64}$/);
+		expect(a.buildId).toMatch(/^sha256:[0-9a-f]{64}$/);
 		expect(a.alias).toMatch(/^[a-z]+-[a-z]+$/);
-		expect(freightAlias(a.freightId)).toBe(a.alias);
+		expect(buildAlias(a.buildId)).toBe(a.alias);
 	});
 
 	it("alias word lists are unique lowercase words and malformed ids are rejected", () => {
@@ -46,15 +46,15 @@ describe("Freight identity (D2)", () => {
 			expect(list.length).toBeGreaterThanOrEqual(250);
 			for (const word of list) expect(word).toMatch(/^[a-z]+$/);
 		}
-		expect(() => freightAlias("sha256:xyz")).toThrow(TypeError);
+		expect(() => buildAlias("sha256:xyz")).toThrow(TypeError);
 	});
 
 	it("artifact order, coordinates, labels, source and provenance do not change the id", () => {
-		const base = freightIdentity(parsed(manifest()));
-		const reordered = freightIdentity(
+		const base = buildIdentity(parsed(manifest()));
+		const reordered = buildIdentity(
 			parsed(manifest({ artifacts: [artifact("web"), artifact("api")] })),
 		);
-		const mirrored = freightIdentity(
+		const mirrored = buildIdentity(
 			parsed(
 				manifest({
 					artifacts: [
@@ -66,42 +66,42 @@ describe("Freight identity (D2)", () => {
 				}),
 			),
 		);
-		expect(reordered.freightId).toBe(base.freightId);
-		expect(mirrored.freightId).toBe(base.freightId);
+		expect(reordered.buildId).toBe(base.buildId);
+		expect(mirrored.buildId).toBe(base.buildId);
 	});
 
-	it("a config-only change (new declaration hash, same artifacts) is new Freight", () => {
-		const base = freightIdentity(parsed(manifest()));
-		const config = freightIdentity(
+	it("a config-only change (new declaration hash, same artifacts) is a new build", () => {
+		const base = buildIdentity(parsed(manifest()));
+		const config = buildIdentity(
 			parsed(manifest({ declarationHash: digestOf("shop-declaration-v2") })),
 		);
-		expect(config.freightId).not.toBe(base.freightId);
+		expect(config.buildId).not.toBe(base.buildId);
 	});
 
 	it("different artifact bytes give a different id", () => {
-		const base = freightIdentity(parsed(manifest()));
-		const rebuilt = freightIdentity(
+		const base = buildIdentity(parsed(manifest()));
+		const rebuilt = buildIdentity(
 			parsed(
 				manifest({ artifacts: [artifact("api", "api-2"), artifact("web")] }),
 			),
 		);
-		expect(rebuilt.freightId).not.toBe(base.freightId);
+		expect(rebuilt.buildId).not.toBe(base.buildId);
 	});
 
 	it("UNSPECIFIED subject reads as BINDLE and gives the same id", () => {
-		const explicit = freightIdentity(
-			parsed(manifest({ subject: FreightSubject.BINDLE })),
+		const explicit = buildIdentity(
+			parsed(manifest({ subject: BuildSubject.BINDLE })),
 		);
-		const implicit = parsed(manifest({ subject: FreightSubject.UNSPECIFIED }));
-		expect(implicit.subject).toBe(FreightSubject.BINDLE);
-		expect(freightIdentity(implicit).freightId).toBe(explicit.freightId);
+		const implicit = parsed(manifest({ subject: BuildSubject.UNSPECIFIED }));
+		expect(implicit.subject).toBe(BuildSubject.BINDLE);
+		expect(buildIdentity(implicit).buildId).toBe(explicit.buildId);
 	});
 
 	it("a RAIL subject carries no artifacts and is distinct from a Bindle with the same hash", () => {
 		const rail = parsed(
 			manifest({
 				bindle: "rail-eu",
-				subject: FreightSubject.RAIL,
+				subject: BuildSubject.RAIL,
 				artifacts: [],
 				provenance: [],
 			}),
@@ -109,53 +109,51 @@ describe("Freight identity (D2)", () => {
 		const bindle = parsed(
 			manifest({ bindle: "rail-eu", artifacts: [], provenance: [] }),
 		);
-		expect(freightIdentity(rail).freightId).not.toBe(
-			freightIdentity(bindle).freightId,
-		);
+		expect(buildIdentity(rail).buildId).not.toBe(buildIdentity(bindle).buildId);
 	});
 });
 
-describe("hobo.freight-manifest/v1 parse boundary", () => {
-	it("round-trips through writeFreightManifest byte for byte", () => {
+describe("hobo.cd.build-manifest/v1 parse boundary", () => {
+	it("round-trips through writeBuildManifest byte for byte", () => {
 		const record = parsed(
 			manifest({ artifacts: [artifact("web"), artifact("api")] }),
 		);
-		const bytes = writeFreightManifest(record);
+		const bytes = writeBuildManifest(record);
 		const again = parsed(bytes);
 		expect(again).toEqual(record);
-		expect(writeFreightManifest(again)).toEqual(bytes);
+		expect(writeBuildManifest(again)).toEqual(bytes);
 		const text = new TextDecoder().decode(bytes);
-		expect(JSON.parse(text).schemaVersion).toBe(FREIGHT_MANIFEST_SCHEMA);
+		expect(JSON.parse(text).schemaVersion).toBe(BUILD_MANIFEST_SCHEMA);
 		expect(text.indexOf('"api"')).toBeLessThan(text.indexOf('"web"'));
 	});
 
 	it("parses a JSON string and refuses malformed JSON with a typed reason", () => {
 		expect(
-			parsed(new TextDecoder().decode(writeFreightManifest(parsed(manifest()))))
+			parsed(new TextDecoder().decode(writeBuildManifest(parsed(manifest()))))
 				.bindle,
 		).toBe("shop");
-		expect(codes("{not json")).toEqual([FREIGHT_REASON.manifestInvalid]);
+		expect(codes("{not json")).toEqual([BUILD_REASON.manifestInvalid]);
 	});
 
 	it("refuses unknown fields rather than dropping them", () => {
 		const text = new TextDecoder().decode(
-			writeFreightManifest(parsed(manifest())),
+			writeBuildManifest(parsed(manifest())),
 		);
 		const tampered = JSON.stringify(
 			Object.assign(Object.create(null), JSON.parse(text), { deployNow: true }),
 		);
-		expect(codes(tampered)).toEqual([FREIGHT_REASON.manifestInvalid]);
+		expect(codes(tampered)).toEqual([BUILD_REASON.manifestInvalid]);
 	});
 
 	it.each([
-		["schema version", { schemaVersion: "hobo.freight-manifest/v0" }],
+		["schema version", { schemaVersion: "hobo.build-manifest/v0" }],
 		["bindle", { bindle: "Shop With Spaces" }],
 		["declaration hash", { declarationHash: "sha256:abc" }],
 	])("refuses an invalid %s with remediation", (_name, overrides) => {
-		const outcome = parseFreightManifest(manifest(overrides));
+		const outcome = parseBuildManifest(manifest(overrides));
 		expect(outcome.ok).toBe(false);
 		if (outcome.ok) return;
-		expect(outcome.reasons[0]?.code).toBe(FREIGHT_REASON.manifestInvalid);
+		expect(outcome.reasons[0]?.code).toBe(BUILD_REASON.manifestInvalid);
 		expect(outcome.reasons[0]?.remediation).not.toBe("");
 	});
 
@@ -177,7 +175,7 @@ describe("hobo.freight-manifest/v1 parse boundary", () => {
 				artifact("web"),
 			],
 		});
-		const outcome = parseFreightManifest(bad);
+		const outcome = parseBuildManifest(bad);
 		expect(outcome.ok).toBe(false);
 		if (outcome.ok) return;
 		expect(outcome.reasons.map((reason) => reason.subject)).toEqual([
@@ -188,8 +186,8 @@ describe("hobo.freight-manifest/v1 parse boundary", () => {
 	});
 
 	it("refuses a RAIL manifest that carries artifacts", () => {
-		expect(codes(manifest({ subject: FreightSubject.RAIL }))).toEqual([
-			FREIGHT_REASON.manifestInvalid,
+		expect(codes(manifest({ subject: BuildSubject.RAIL }))).toEqual([
+			BUILD_REASON.manifestInvalid,
 		]);
 	});
 
@@ -206,26 +204,26 @@ describe("hobo.freight-manifest/v1 parse boundary", () => {
 					],
 				}),
 			),
-		).toEqual([FREIGHT_REASON.secretInRecord]);
+		).toEqual([BUILD_REASON.secretInRecord]);
 		expect(
 			codes(
 				manifest({
 					labels: { token: "ghp_abcdefghijklmnopqrstuvwxyz0123456789" },
 				}),
 			),
-		).toEqual([FREIGHT_REASON.secretInRecord]);
+		).toEqual([BUILD_REASON.secretInRecord]);
 	});
 
-	it("writeFreightManifest throws a typed error carrying the reasons", () => {
-		expect(() => writeFreightManifest(manifest({ bindle: "" }))).toThrow(
-			FreightManifestError,
+	it("writeBuildManifest throws a typed error carrying the reasons", () => {
+		expect(() => writeBuildManifest(manifest({ bindle: "" }))).toThrow(
+			BuildManifestError,
 		);
 		try {
-			writeFreightManifest(manifest({ bindle: "" }));
+			writeBuildManifest(manifest({ bindle: "" }));
 		} catch (error) {
 			expect(
-				error instanceof FreightManifestError && error.reasons[0]?.code,
-			).toBe(FREIGHT_REASON.manifestInvalid);
+				error instanceof BuildManifestError && error.reasons[0]?.code,
+			).toBe(BUILD_REASON.manifestInvalid);
 		}
 	});
 });

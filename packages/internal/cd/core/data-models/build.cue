@@ -1,9 +1,3 @@
-// CUE constraints for the Freight records in cd.proto (WP1, D2, D3, D18).
-// Values are protobuf JSON (camelCase fields, enum names, uint64 as decimal
-// strings). Proto3 JSON omits default values, so scalar fields are optional
-// unless the record is meaningless without them. The file is self-contained
-// (no package clause) so `cue vet -d '#Freight' freight.cue <manifest.json>`
-// checks a hobo.freight-manifest/v1 document on its own.
 
 import (
 	"list"
@@ -17,7 +11,6 @@ import (
 #Slug:      =~"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
 #Text:      string & strings.MaxRunes(1024)
 
-// Every refusal the Freight ledger and ingest return carries a remediation.
 #ReasonRecord: {
 	code:        string & !=""
 	message?:    #Text
@@ -57,48 +50,47 @@ import (
 	subjectDigests?: [...#Digest]
 }
 
-#FreightSubject: "FREIGHT_SUBJECT_UNSPECIFIED" | "FREIGHT_SUBJECT_BINDLE" | "FREIGHT_SUBJECT_RAIL"
+#BuildSubject: "BUILD_SUBJECT_UNSPECIFIED" | "BUILD_SUBJECT_BINDLE" | "BUILD_SUBJECT_RAIL"
 
-#FreightManifestRecord: {
-	schemaVersion:   "hobo.freight-manifest/v1"
+#BuildManifestRecord: {
+	schemaVersion:   "hobo.cd.build-manifest/v1"
 	bindle:          #Bindle
 	declarationHash: #Digest
 	artifacts?:      [...#ArtifactRef] & list.MaxItems(256)
 	source?:         #SourceRef
 	provenance?:     [...#ProvenanceRef]
 	labels?:         {[=~"^[a-z0-9]([a-z0-9._/-]{0,62}[a-z0-9])?$"]: #Text}
-	subject?:        #FreightSubject
+	subject?:        #BuildSubject
 	// A Rail version carries no artifacts (D24).
-	if subject != _|_ if subject == "FREIGHT_SUBJECT_RAIL" {
+	if subject != _|_ if subject == "BUILD_SUBJECT_RAIL" {
 		artifacts?: []
 	}
 }
 
-// The hobo.freight-manifest/v1 document is the vet target for this file.
-#Freight: #FreightManifestRecord
+#Builds: #BuildManifestRecord
 
-#FreightOrigin: "FREIGHT_ORIGIN_MANIFEST" | "FREIGHT_ORIGIN_ATTESTATION" | "FREIGHT_ORIGIN_SOURCE_DISCOVERY" | "FREIGHT_ORIGIN_CDEVENT" | "FREIGHT_ORIGIN_HOBO_CI" | "FREIGHT_ORIGIN_LOCAL_BUILD"
+#BuildOrigin: "BUILD_ORIGIN_MANIFEST" | "BUILD_ORIGIN_ATTESTATION" | "BUILD_ORIGIN_SOURCE_DISCOVERY" | "BUILD_ORIGIN_CDEVENT" | "BUILD_ORIGIN_HOBO_CI" | "BUILD_ORIGIN_LOCAL_BUILD"
 
-#FreightRecord: {
-	schemaVersion: "hobo.cd.freight/v1"
-	freightId:     #Digest
+#BuildRecord: {
+	schemaVersion: "hobo.cd.build/v1"
+	buildId:     #Digest
 	alias:         =~"^[a-z]+-[a-z]+$"
-	manifest:      #FreightManifestRecord
-	origin:        #FreightOrigin
+	manifest:      #BuildManifestRecord
+	origin:        #BuildOrigin
 	sourceName?:   #Text
 	recordedBy:    string & !=""
 	recordedAt:    #Timestamp
 }
 
-#FreightYankedRecord: {
-	freightId: #Digest
+#BuildYankedRecord: {
+	buildId: #Digest
 	reason:    string & !="" & #Text
 	yankedBy:  string & !=""
 	yankedAt:  #Timestamp
 }
 
-#FreightQualifiedRecord: {
-	freightId:      #Digest
+#BuildQualifiedRecord: {
+	buildId:      #Digest
 	campId:         string & !=""
 	pipeline:       string & !=""
 	node:           string & !=""
@@ -106,8 +98,8 @@ import (
 	qualifiedAt:    #Timestamp
 }
 
-#FreightApprovedRecord: {
-	freightId:  #Digest
+#BuildBypassedRecord: {
+	buildId:  #Digest
 	campId:     string & !=""
 	approvedBy: string & !=""
 	reason:     string & !="" & #Text
@@ -116,8 +108,8 @@ import (
 	expiresAt:  #Timestamp
 }
 
-#FreightRetiredRecord: {
-	freightId: #Digest
+#BuildRetiredRecord: {
+	buildId: #Digest
 	reason:    string & !=""
 	retiredAt: #Timestamp
 }

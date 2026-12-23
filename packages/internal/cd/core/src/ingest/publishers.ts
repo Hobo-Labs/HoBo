@@ -1,12 +1,3 @@
-// createTrustedPublisherVerifier (WP1, D3): OIDC trusted publishing from any
-// CI. A TrustedPublisherRecord pins an issuer, an audience, exact-match claims
-// and the Bindles the publisher may record Freight for. A token is accepted
-// only when its signature verifies against the issuer's JWKS (fetched through
-// OIDC discovery over the injected HttpTransport and checked with
-// @hobo/identity `verifyJwtWithJwks`), its time claims hold within the
-// injected clock skew, its audience is the publisher's, and every required
-// claim is equal. The result is a workload principal; nothing else is trusted.
-
 import type { JsonObject } from "@bufbuild/protobuf";
 import { create, equals } from "@bufbuild/protobuf";
 import type {
@@ -20,13 +11,7 @@ import {
 	type TrustedPublisherRecord,
 	TrustedPublisherRecordSchema,
 } from "../_generated/cd_pb.js";
-import { CD_DEFAULTS, CD_EVENTS, CD_STREAMS } from "../events.js";
-import {
-	body,
-	decode,
-	emitCounter,
-	principalName,
-} from "../freight/journal.js";
+import { body, decode, emitCounter, principalName } from "../builds/journal.js";
 import {
 	isJsonArray,
 	isJsonNumber,
@@ -34,8 +19,9 @@ import {
 	isJsonString,
 	parseJsonText,
 	stringAt,
-} from "../freight/json.js";
-import { reason } from "../freight/reasons.js";
+} from "../builds/json.js";
+import { reason } from "../builds/reasons.js";
+import { CD_DEFAULTS, CD_EVENTS, CD_STREAMS } from "../events.js";
 import type {
 	CdAuthorizer,
 	CdBase,

@@ -12,11 +12,11 @@ import type {
 	PreviewReservation,
 } from "../_generated/cue/review/types.js";
 import type {
+	BuildId,
+	BuildLedger,
 	CampId,
 	CdAuthorizer,
 	CdContext,
-	FreightId,
-	FreightLedger,
 	PreviewEnvironments,
 	PromotionService,
 } from "../ports.js";
@@ -31,7 +31,7 @@ type Owner = Pick<
 export type PreviewAllocation = Readonly<
 	PreviewReservation & {
 		campId: CampId;
-		freightId: FreightId;
+		buildId: BuildId;
 		sourceCampId: CampId;
 	}
 >;
@@ -50,21 +50,16 @@ export interface PreviewHost {
 }
 type Services = Readonly<{
 	promotions: PromotionService & PreviewEnvironments;
-	freight: FreightLedger;
+	build: BuildLedger;
 	authorizer: CdAuthorizer;
 	host: PreviewHost;
 }>;
 type Change = Readonly<{
 	pull: number;
-	build?: { commit: string; freightId: FreightId } | { failed: true };
+	build?: { commit: string; buildId: BuildId } | { failed: true };
 }>;
-function scope(
-	owner: Owner,
-	freightId: FreightId,
-	commit: string,
-	zone: string,
-) {
-	const key = digestOf({ ...owner, freightId, commit });
+function scope(owner: Owner, buildId: BuildId, commit: string, zone: string) {
+	const key = digestOf({ ...owner, buildId, commit });
 	const namespace = `pr-${key.slice(7, 39)}`;
 	return {
 		campId: previewCampIdFor(owner.tenant, owner.sourceCampId, `pr-v1:${key}`),
@@ -72,25 +67,25 @@ function scope(
 		dataNamespace: `${namespace}-data`,
 		credentialNamespace: `${namespace}-secrets`,
 		seed: "synthetic" as const,
-		freightId,
+		buildId,
 		commit,
 	};
 }
 function keyOf(a: PreviewAllocation) {
-	const { tenant, repository, pull, sourceCampId, commit, freightId } = a;
+	const { tenant, repository, pull, sourceCampId, commit, buildId } = a;
 	return `pr-v1:${digestOf({
 		tenant,
 		repository,
 		pull,
 		sourceCampId,
 		commit,
-		freightId,
+		buildId,
 	})}`;
 }
 function owns(a: PreviewAllocation, o: Owner, zone: string) {
 	const expected = {
 		...o,
-		...scope(o, a.freightId, a.commit, zone),
+		...scope(o, a.buildId, a.commit, zone),
 		expiresAtMs: a.expiresAtMs,
 		ceilingMicros: a.ceilingMicros,
 	};
@@ -159,7 +154,7 @@ export async function reconcilePullRequest(
 			rows.push({
 				campId: a.campId,
 				commit: a.commit,
-				freightId: a.freightId,
+				buildId: a.buildId,
 				expiresAtMs: a.expiresAtMs,
 				cleanup:
 					draining.has(a.campId) ||
@@ -194,12 +189,12 @@ export async function reconcilePullRequest(
 	if (build) {
 		if (build.commit !== head.commit || !/^[a-f0-9]{40}$/u.test(build.commit))
 			return status("superseded");
-		if (candidate && candidate.freightId !== build.freightId)
+		if (candidate && candidate.buildId !== build.buildId)
 			return status("conflicting-build");
 		if (!candidate) {
 			const allocated = {
 				...owner,
-				...scope(owner, build.freightId, build.commit, zone),
+				...scope(owner, build.buildId, build.commit, zone),
 				expiresAtMs: ctx.now() + policy.ttlMs,
 				ceilingMicros: policy.maximumPerLaunchMicros,
 			};
@@ -209,16 +204,16 @@ export async function reconcilePullRequest(
 		}
 	}
 	if (!candidate) return status("awaiting-build");
-	const { freightId, commit, expiresAtMs } = candidate;
-	const source = (await d.freight.get(freightId))?.manifest?.source;
+	const { buildId, commit, expiresAtMs } = candidate;
+	const source = (await d.build.get(buildId))?.manifest?.source;
 	if (
 		!source ||
 		source.repository !== repository ||
 		source.ref !== `refs/pull/${owner.pull}/head` ||
 		source.commit !== commit ||
-		(await d.freight.isUsable(freightId)) !== true
+		(await d.build.isUsable(buildId)) !== true
 	)
-		return status("unverified-freight");
+		return status("unverified-build");
 	const key = keyOf(candidate);
 	const promotionId = previewPromotionIdFor(tenant, key);
 	const current = await promotions.get(promotionId);
@@ -239,7 +234,7 @@ export async function reconcilePullRequest(
 			return status("expired");
 		}
 		const result = await promotions.createPreview(
-			{ sourceCampId, freightId, ttlMs, idempotencyKey: key },
+			{ sourceCampId, buildId, ttlMs, idempotencyKey: key },
 			ctx,
 		);
 		if (result.ok !== true) {
@@ -260,7 +255,7 @@ export async function reconcilePullRequest(
 		promotion.state >= PromotionState.ROLLED_BACK ||
 		observed.state === "failed" ||
 		observed.state === "draining" ||
-		(await d.freight.isUsable(freightId)) !== true
+		(await d.build.isUsable(buildId)) !== true
 	) {
 		if (
 			!observed.published ||

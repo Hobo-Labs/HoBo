@@ -8,12 +8,12 @@ import {
 import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import { describe, expect, it } from "vitest";
 import {
+	type BuildRecord,
 	ChangeKind,
 	type ChangeWindowRecord,
 	ComplianceState,
 	type DeltaRecord,
 	DeltaRecordSchema,
-	type FreightRecord,
 	PolicyMode,
 	type PostureFindingRecord,
 	PostureFindingRecordSchema,
@@ -40,8 +40,8 @@ import type {
 import { previewCampIdFor } from "../../src/promotion/index.js";
 import {
 	digest,
+	FakeBuild,
 	FakeCampPolicy,
-	FakeFreight,
 	RecordingTelemetry,
 	resolvedFor,
 } from "./doubles.js";
@@ -228,7 +228,7 @@ function setup(
 		residencyCatalog: { "us-east-1": ["us"], "eu-central-1": ["eu"] },
 		telemetry,
 	});
-	const freights = new FakeFreight();
+	const builds = new FakeBuild();
 	return {
 		gate,
 		campPolicy,
@@ -236,13 +236,13 @@ function setup(
 		posture,
 		windows,
 		telemetry,
-		freights,
+		builds,
 		ctx: context(c.now),
 	};
 }
 
 function input(
-	freight: FreightRecord,
+	build: BuildRecord,
 	campId = "prod-1",
 	changes: DeltaRecord["changes"] = [],
 	current = false,
@@ -250,18 +250,18 @@ function input(
 	const resolved: ResolvedDeploymentSet = resolvedFor(
 		campId,
 		"alpha",
-		freight.freightId,
+		build.buildId,
 	);
 	return {
 		intent: "promote" as const,
 		delta: create(DeltaRecordSchema, {
 			deltaId: "delta_1",
 			campId,
-			freightId: freight.freightId,
+			buildId: build.buildId,
 			changes,
 			intent: "promote",
 		}),
-		freight,
+		build,
 		resolved,
 		windows: ["business-hours"],
 		...currentSet(current, campId),
@@ -280,15 +280,15 @@ function currentSet(current: boolean, campId: string): CurrentField {
 describe("deploy gate (gatekeeper.ts)", () => {
 	it("a shadow divergence is recorded while the enforced decision stands (D24)", async () => {
 		const s = setup();
-		const freight = s.freights.add("f1");
-		const rail = s.freights.add("r1", { declarationHash: STRICT_DIGEST });
+		const build = s.builds.add("f1");
+		const rail = s.builds.add("r1", { declarationHash: STRICT_DIGEST });
 		await s.campPolicy.bind({
 			campId: camp("prod-1"),
-			freight: rail,
+			build: rail,
 			mode: PolicyMode.INFORM,
 			promotionId: "p",
 		});
-		const verdict = await s.gate.evaluate(input(freight), s.ctx);
+		const verdict = await s.gate.evaluate(input(build), s.ctx);
 		expect(verdict.effect).toBe("allow");
 		expect(verdict.shadow).toMatchObject({
 			candidateRailDigest: STRICT_DIGEST,
@@ -309,15 +309,15 @@ describe("deploy gate (gatekeeper.ts)", () => {
 
 	it("after ENFORCE the next Delta is decided by the new Rail (I23)", async () => {
 		const s = setup();
-		const freight = s.freights.add("f1");
-		const rail = s.freights.add("r1", { declarationHash: STRICT_DIGEST });
+		const build = s.builds.add("f1");
+		const rail = s.builds.add("r1", { declarationHash: STRICT_DIGEST });
 		await s.campPolicy.bind({
 			campId: camp("prod-1"),
-			freight: rail,
+			build: rail,
 			mode: PolicyMode.ENFORCE,
 			promotionId: "p",
 		});
-		const verdict = await s.gate.evaluate(input(freight), s.ctx);
+		const verdict = await s.gate.evaluate(input(build), s.ctx);
 		expect(verdict.effect).toBe("deny");
 		expect(verdict.reasons.map((r) => r.code)).toContain("policy-denied");
 		expect(verdict.shadow).toBeUndefined();
@@ -325,7 +325,7 @@ describe("deploy gate (gatekeeper.ts)", () => {
 
 	it("refuses a Delta that keeps a recorded ownership conflict, and admits one that changes it (I22)", async () => {
 		const s = setup();
-		const freight = s.freights.add("f1");
+		const build = s.builds.add("f1");
 		s.posture.findings = [
 			create(PostureFindingRecordSchema, {
 				rule: "tls-min",
@@ -335,13 +335,13 @@ describe("deploy gate (gatekeeper.ts)", () => {
 				observed: "tls1.0",
 			}),
 		];
-		const keeps = await s.gate.evaluate(input(freight), s.ctx);
+		const keeps = await s.gate.evaluate(input(build), s.ctx);
 		expect(keeps.effect).toBe("deny");
 		expect(
 			keeps.reasons.find((r) => r.code === OWNERSHIP_CONFLICT)?.remediation,
 		).toMatch(/Change the declaration of web/);
 		const changes = await s.gate.evaluate(
-			input(freight, "prod-1", [
+			input(build, "prod-1", [
 				{ resource: "web", kind: ChangeKind.UPDATE } as never,
 			]),
 			s.ctx,
@@ -355,16 +355,16 @@ describe("deploy gate (gatekeeper.ts)", () => {
 			residency: [{ classifications: ["pii"], allowedJurisdictions: ["eu"] }],
 		};
 		const us = setup({ subject, regions: ["us-east-1"] });
-		const denied = await us.gate.evaluate(input(us.freights.add("f1")), us.ctx);
+		const denied = await us.gate.evaluate(input(us.builds.add("f1")), us.ctx);
 		expect(denied.effect).toBe("deny");
 		expect(denied.reasons.map((r) => r.subject)).toContain("residency:prod-1");
 		const eu = setup({ subject, regions: ["eu-central-1"] });
 		expect(
-			(await eu.gate.evaluate(input(eu.freights.add("f1")), eu.ctx)).effect,
+			(await eu.gate.evaluate(input(eu.builds.add("f1")), eu.ctx)).effect,
 		).toBe("allow");
 		const none = setup({ subject, regions: [] });
 		const undeclared = await none.gate.evaluate(
-			input(none.freights.add("f1")),
+			input(none.builds.add("f1")),
 			none.ctx,
 		);
 		expect(undeclared.reasons.map((r) => r.code)).toContain(
@@ -377,7 +377,7 @@ describe("deploy gate (gatekeeper.ts)", () => {
 			contracts: { deployed: [RUNNING], candidate: [BREAKING] },
 		});
 		const verdict = await s.gate.evaluate(
-			input(s.freights.add("f1"), "prod-1", [], true),
+			input(s.builds.add("f1"), "prod-1", [], true),
 			s.ctx,
 		);
 		expect(verdict.effect).toBe("deny");
@@ -395,7 +395,7 @@ describe("deploy gate (gatekeeper.ts)", () => {
 		expect(
 			(
 				await s.gate.evaluate(
-					input(s.freights.add("f1"), "prod-1", [], true),
+					input(s.builds.add("f1"), "prod-1", [], true),
 					s.ctx,
 				)
 			).effect,
@@ -405,23 +405,23 @@ describe("deploy gate (gatekeeper.ts)", () => {
 	it("can-deploy (promoted proof): unknown running versions fail closed when the Camp runs a Set", async () => {
 		const s = setup({ contracts: { candidate: [ADDITIVE] } });
 		const verdict = await s.gate.evaluate(
-			input(s.freights.add("f1"), "prod-1", [], true),
+			input(s.builds.add("f1"), "prod-1", [], true),
 			s.ctx,
 		);
 		expect(verdict.effect).toBe("deny");
 		expect(verdict.reasons[0]?.code).toBe(GATE_REASON.unknownRunningVersions);
 		expect(verdict.reasons[0]?.message).toMatch(/unknown running versions/);
 		expect(
-			(await s.gate.evaluate(input(s.freights.add("f2")), s.ctx)).effect,
+			(await s.gate.evaluate(input(s.builds.add("f2")), s.ctx)).effect,
 		).toBe("allow");
 	});
 
-	it("refuses Freight whose provenance is not verified (trust)", async () => {
+	it("refuses a build whose provenance is not verified (trust)", async () => {
 		const s = setup();
-		const freight = s.freights.add("f1", {
+		const build = s.builds.add("f1", {
 			provenance: [{ statementDigest: digest("aa"), verified: false } as never],
 		});
-		const verdict = await s.gate.evaluate(input(freight), s.ctx);
+		const verdict = await s.gate.evaluate(input(build), s.ctx);
 		expect(verdict.effect).toBe("deny");
 		expect(verdict.reasons[0]?.code).toBe(GATE_REASON.provenanceUnverified);
 	});
@@ -434,7 +434,7 @@ describe("deploy gate (gatekeeper.ts)", () => {
 			activeFreezes: ["holiday"],
 			overrides: [],
 		};
-		const verdict = await s.gate.evaluate(input(s.freights.add("f1")), s.ctx);
+		const verdict = await s.gate.evaluate(input(s.builds.add("f1")), s.ctx);
 		expect(verdict.effect).toBe("allow");
 		expect(verdict.window?.open).toBe(false);
 		expect(s.windows.calls[0]).toEqual(["prod-1", "business-hours"]);
@@ -443,15 +443,14 @@ describe("deploy gate (gatekeeper.ts)", () => {
 	it("denies an undeclared Camp, and gives a preview Camp its source's topology", async () => {
 		const s = setup();
 		const unknown = await s.gate.evaluate(
-			input(s.freights.add("f1"), "ghost-1"),
+			input(s.builds.add("f1"), "ghost-1"),
 			s.ctx,
 		);
 		expect(unknown.effect).toBe("deny");
 		expect(unknown.reasons[0]?.code).toBe(GATE_REASON.campUnknown);
 		const preview = previewCampIdFor(TENANT, "prod-1", "pr-1");
 		expect(
-			(await s.gate.evaluate(input(s.freights.add("f2"), preview), s.ctx))
-				.effect,
+			(await s.gate.evaluate(input(s.builds.add("f2"), preview), s.ctx)).effect,
 		).toBe("allow");
 		expect(PREVIEW_LABEL).toBe("hobo.cd/preview");
 	});
@@ -459,8 +458,8 @@ describe("deploy gate (gatekeeper.ts)", () => {
 	it("decision ids are deterministic for the same inputs and instant (I8)", async () => {
 		const a = setup();
 		const b = setup();
-		const va = await a.gate.evaluate(input(a.freights.add("f1")), a.ctx);
-		const vb = await b.gate.evaluate(input(b.freights.add("f1")), b.ctx);
+		const va = await a.gate.evaluate(input(a.builds.add("f1")), a.ctx);
+		const vb = await b.gate.evaluate(input(b.builds.add("f1")), b.ctx);
 		expect(va.decisionId).toBe(vb.decisionId);
 	});
 });

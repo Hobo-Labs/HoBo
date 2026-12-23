@@ -34,10 +34,10 @@ import {
 	VerificationSpecRecordSchema,
 } from "../_generated/cd_pb.js";
 import type {
+	BuildId,
 	CampId,
 	CdContext,
 	CredentialResolver,
-	FreightId,
 	HealthSamples,
 	HealthSource,
 	OtelMetricPoint,
@@ -70,7 +70,7 @@ function isCampId(value: string): value is CampId {
 	return value.length > 0;
 }
 
-function isFreightId(value: string): value is FreightId {
+function isBuildId(value: string): value is BuildId {
 	return value.length > 0;
 }
 
@@ -79,8 +79,8 @@ export function camp(id: string): CampId {
 	return id;
 }
 
-export function fid(id: string): FreightId {
-	if (!isFreightId(id)) throw new Error("freight id is empty");
+export function fid(id: string): BuildId {
+	if (!isBuildId(id)) throw new Error("build id is empty");
 	return id;
 }
 
@@ -272,16 +272,16 @@ export const unavailable = (): Outcome<HealthSamples> =>
 	refuse("health-source-http-error", "503 from source");
 
 export class RecordingVerifyPort implements VerifyPort {
-	calls: Array<Readonly<{ suite: string; campId: string; freightId: string }>> =
+	calls: Array<Readonly<{ suite: string; campId: string; buildId: string }>> =
 		[];
 	constructor(private readonly ok: (suite: string) => boolean = () => true) {}
 	async run(
-		input: Readonly<{ suite: string; campId: CampId; freightId: FreightId }>,
+		input: Readonly<{ suite: string; campId: CampId; buildId: BuildId }>,
 	): Promise<Outcome<JsonObject>> {
 		this.calls.push({
 			suite: input.suite,
 			campId: input.campId,
-			freightId: input.freightId,
+			buildId: input.buildId,
 		});
 		return this.ok(input.suite)
 			? { ok: true, value: { passed: 12 } }

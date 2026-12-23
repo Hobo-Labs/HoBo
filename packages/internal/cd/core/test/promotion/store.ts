@@ -15,9 +15,9 @@ import type {
 	Subscription,
 } from "@hobo/core";
 import type {
+	BuildId,
 	CampId,
 	CdContext,
-	FreightId,
 	PromotionId,
 } from "../../src/ports.js";
 
@@ -39,8 +39,8 @@ export function pid(id: string): PromotionId {
 	return id as PromotionId;
 }
 
-export function fid(id: string): FreightId {
-	return id as FreightId;
+export function fid(id: string): BuildId {
+	return id as BuildId;
 }
 
 export type Clock = { now: () => number; advance: (ms: number) => void };

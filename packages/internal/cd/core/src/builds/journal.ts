@@ -30,19 +30,19 @@ export function decode<T extends Message, D>(
 	}
 }
 
-function freightIdIn(json: JsonValue | undefined): string | undefined {
+function buildIdIn(json: JsonValue | undefined): string | undefined {
 	if (!isJsonObject(json)) return undefined;
-	const direct = json.freightId ?? json.freight_id;
+	const direct = json.buildId ?? json.build_id;
 	return isJsonString(direct) ? direct : undefined;
 }
 
-export function referencedFreightId<D>(data: D): string | undefined {
+export function referencedBuildId<D>(data: D): string | undefined {
 	const json = jsonOf(data);
 	if (!isJsonObject(json)) return undefined;
-	const direct = freightIdIn(json);
+	const direct = buildIdIn(json);
 	if (direct !== undefined) return direct;
 	for (const value of Object.values(json)) {
-		const nested = freightIdIn(value);
+		const nested = buildIdIn(value);
 		if (nested !== undefined) return nested;
 	}
 	return "";

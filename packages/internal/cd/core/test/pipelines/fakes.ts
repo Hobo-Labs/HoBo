@@ -17,11 +17,11 @@ import type {
 	Subscription,
 } from "@hobo/core";
 import type {
+	BuildId,
 	CampId,
 	CdAction,
 	CdAuthorizer,
 	CdContext,
-	FreightId,
 	OtelMetricPoint,
 	OtelSpan,
 	Outcome,
@@ -42,8 +42,8 @@ export function camp(id: string): CampId {
 	return id as CampId;
 }
 
-export function fid(id: string): FreightId {
-	return id as FreightId;
+export function fid(id: string): BuildId {
+	return id as BuildId;
 }
 
 export type Clock = {

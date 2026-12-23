@@ -137,8 +137,8 @@ export function checkDelta(
 	if (!DELTA_INTENTS.some((intent) => intent === delta.intent)) {
 		fail(code, `intent must be one of ${DELTA_INTENTS.join(", ")}`, subject);
 	}
-	if (delta.freightId !== "" && !DIGEST.test(delta.freightId))
-		fail(code, "freight_id must be sha256:<64 hex> when set", subject);
+	if (delta.buildId !== "" && !DIGEST.test(delta.buildId))
+		fail(code, "build_id must be sha256:<64 hex> when set", subject);
 	const seen = new Set<string>();
 	for (const change of delta.changes) {
 		if (change.resource === "")

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
-import { freightIdentity } from "../freight/manifest.js";
-import { refuse } from "../freight/reasons.js";
+import { buildIdentity } from "../builds/manifest.js";
+import { refuse } from "../builds/reasons.js";
 import {
 	canonicalFileIndex,
 	type NormalizedApplicationRelease,
@@ -40,7 +40,7 @@ export interface ReleaseRetentionDeps extends OfflinePackageClosureDeps {
 			app: string;
 			destination: string;
 			releaseId: string;
-			freightId: string;
+			buildId: string;
 			origin: Digest;
 		}>,
 		ctx: CdContext,
@@ -119,7 +119,7 @@ async function localClosure(
 	ctx: CdContext,
 ): Promise<Outcome<ReleaseRetention>> {
 	const { source, normalized } = request;
-	const { manifest, freightId } = normalized;
+	const { manifest, buildId } = normalized;
 	const roots = [...new Set(manifest.artifacts.map((ref) => ref.digest))];
 	const sizes = new Map(
 		manifest.artifacts.map((ref) => [ref.digest, ref.sizeBytes]),
@@ -139,7 +139,7 @@ async function localClosure(
 		},
 	};
 	const application: OfflinePackageClosureRequest = {
-		freightId,
+		buildId,
 		roots,
 		subjects: roots.map((digest) => ({
 			digest,
@@ -198,7 +198,7 @@ export async function verifyReleaseRetention(
 		ctx.signal?.throwIfAborted();
 		const request = structuredClone(input);
 		const { destination, normalized, source } = request;
-		const { freightId, manifest, releaseId } = normalized;
+		const { buildId, manifest, releaseId } = normalized;
 		const app = manifest.bindle;
 		const origin = parseDigest(source.origin);
 		const digest = parseDigest(source.artifact.digest);
@@ -206,12 +206,12 @@ export async function verifyReleaseRetention(
 			!origin ||
 			!digest ||
 			!app ||
-			freightIdentity(manifest).freightId !== freightId ||
+			buildIdentity(manifest).buildId !== buildId ||
 			!originalMatches(normalized, digest) ||
 			source.evidence.some((value) => !parseDigest(value))
 		)
 			return unavailable();
-		const scope = { app, destination, releaseId, freightId, origin };
+		const scope = { app, destination, releaseId, buildId, origin };
 		const grant = await deps.authorize(scope, ctx);
 		if (!grant || grant.origin !== origin || grant.digest !== digest)
 			return revoked();
@@ -221,11 +221,11 @@ export async function verifyReleaseRetention(
 			const current = await deps.authorize(scope, ctx);
 			return current !== undefined && isDeepStrictEqual(current, policy);
 		}
-		const record = await deps.freight.get(freightId);
+		const record = await deps.build.get(buildId);
 		if (
 			!record?.manifest ||
-			freightIdentity(record.manifest).freightId !== freightId ||
-			(await offlineInvalidation(deps, freightId, app))
+			buildIdentity(record.manifest).buildId !== buildId ||
+			(await offlineInvalidation(deps, buildId, app))
 		)
 			return unavailable();
 		if (policy.mode === "reference") {
@@ -299,7 +299,7 @@ export async function verifyReleaseRetention(
 		}
 		if (!result.ok) return result;
 		if (!(await authorized())) return revoked();
-		if (await offlineInvalidation(deps, freightId, app)) return unavailable();
+		if (await offlineInvalidation(deps, buildId, app)) return unavailable();
 		return result;
 	} catch {
 		return unavailable();

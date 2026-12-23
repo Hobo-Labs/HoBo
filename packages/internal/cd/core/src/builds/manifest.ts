@@ -1,25 +1,20 @@
-// The `hobo.freight-manifest/v1` boundary (D2). Parse, don't validate: every
-// manifest that reaches the ledger came through `parseFreightManifest`, which
-// either returns a normalized FreightManifestRecord (subject defaulted,
-// artifacts and provenance in canonical order) or a typed refusal. Any build
-// system writes the same document with `writeFreightManifest`.
 import { createHash } from "node:crypto";
 import { clone, fromJson, isMessage, toJson } from "@bufbuild/protobuf";
 import { containsProviderCredential } from "@hobo/secrets-locators/credential-patterns";
 import {
 	ArtifactKind,
 	type ArtifactRef,
-	type FreightManifestRecord,
-	FreightManifestRecordSchema,
-	FreightSubject,
+	type BuildManifestRecord,
+	BuildManifestRecordSchema,
+	BuildSubject,
 	type ReasonRecord,
 } from "../_generated/cd_pb.js";
-import { FREIGHT_MANIFEST_SCHEMA } from "../events.js";
-import type { FreightId, Outcome } from "../ports.js";
-import { freightAlias } from "./alias.js";
+import { BUILD_MANIFEST_SCHEMA } from "../events.js";
+import type { BuildId, Outcome } from "../ports.js";
+import { buildAlias } from "./alias.js";
 import { canonicalJson } from "./canonical.js";
 import { isJsonObject, parseJsonText } from "./json.js";
-import { FREIGHT_REASON, reason } from "./reasons.js";
+import { BUILD_REASON, reason } from "./reasons.js";
 
 export const DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
 const BINDLE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$/;
@@ -41,25 +36,24 @@ const SECRET_PATTERNS: readonly RegExp[] = [
 	/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/,
 ];
 
-/** Thrown by `writeFreightManifest` for a manifest the parse boundary would refuse. */
-export class FreightManifestError extends Error {
+export class BuildManifestError extends Error {
 	readonly reasons: readonly ReasonRecord[];
 	constructor(reasons: readonly ReasonRecord[]) {
 		super(
-			`invalid ${FREIGHT_MANIFEST_SCHEMA}: ${reasons.map((item) => `${item.subject}: ${item.message}`).join("; ")}`,
+			`invalid ${BUILD_MANIFEST_SCHEMA}: ${reasons.map((item) => `${item.subject}: ${item.message}`).join("; ")}`,
 		);
-		this.name = "FreightManifestError";
+		this.name = "BuildManifestError";
 		this.reasons = reasons;
 	}
 }
 
-export type FreightManifestInput = FreightManifestRecord | Uint8Array | string;
+export type BuildManifestInput = BuildManifestRecord | Uint8Array | string;
 
-const MANIFEST_REMEDIATION = `write the manifest with writeFreightManifest (${FREIGHT_MANIFEST_SCHEMA}) and resubmit`;
+const MANIFEST_REMEDIATION = `write the manifest with writeBuildManifest (${BUILD_MANIFEST_SCHEMA}) and resubmit`;
 
 function invalid(subject: string, message: string): ReasonRecord {
 	return reason(
-		FREIGHT_REASON.manifestInvalid,
+		BUILD_REASON.manifestInvalid,
 		message,
 		MANIFEST_REMEDIATION,
 		subject,
@@ -68,14 +62,14 @@ function invalid(subject: string, message: string): ReasonRecord {
 
 function secret(subject: string): ReasonRecord {
 	return reason(
-		FREIGHT_REASON.secretInRecord,
-		`${subject} carries credential material; Freight records are secret-free`,
+		BUILD_REASON.secretInRecord,
+		`${subject} carries credential material; build records are secret-free`,
 		"move the credential to a credentialRef resolved where the reconciler runs, rotate it, and resubmit",
 		subject,
 	);
 }
 
-function decode(text: string): Outcome<FreightManifestRecord> {
+function decode(text: string): Outcome<BuildManifestRecord> {
 	if (text.length > MAX_MANIFEST_BYTES) {
 		return {
 			ok: false,
@@ -96,7 +90,7 @@ function decode(text: string): Outcome<FreightManifestRecord> {
 			reasons: [invalid("manifest", "manifest must be a JSON object")],
 		};
 	try {
-		return { ok: true, value: fromJson(FreightManifestRecordSchema, json) };
+		return { ok: true, value: fromJson(BuildManifestRecordSchema, json) };
 	} catch (error) {
 		return {
 			ok: false,
@@ -165,13 +159,13 @@ function checkArtifact(
 	seen.add(item.name);
 }
 
-function check(manifest: FreightManifestRecord): ReasonRecord[] {
+function check(manifest: BuildManifestRecord): ReasonRecord[] {
 	const reasons: ReasonRecord[] = [];
-	if (manifest.schemaVersion !== FREIGHT_MANIFEST_SCHEMA) {
+	if (manifest.schemaVersion !== BUILD_MANIFEST_SCHEMA) {
 		reasons.push(
 			invalid(
 				"schemaVersion",
-				`schemaVersion must be ${FREIGHT_MANIFEST_SCHEMA}`,
+				`schemaVersion must be ${BUILD_MANIFEST_SCHEMA}`,
 			),
 		);
 	}
@@ -188,15 +182,10 @@ function check(manifest: FreightManifestRecord): ReasonRecord[] {
 			),
 		);
 	}
-	if (FreightSubject[manifest.subject] === undefined)
-		reasons.push(invalid("subject", "unknown Freight subject"));
-	if (
-		manifest.subject === FreightSubject.RAIL &&
-		manifest.artifacts.length > 0
-	) {
-		reasons.push(
-			invalid("artifacts", "RAIL Freight carries no artifacts (D24)"),
-		);
+	if (BuildSubject[manifest.subject] === undefined)
+		reasons.push(invalid("subject", "unknown builds subject"));
+	if (manifest.subject === BuildSubject.RAIL && manifest.artifacts.length > 0) {
+		reasons.push(invalid("artifacts", "RAIL builds carry no artifacts (D24)"));
 	}
 	if (manifest.artifacts.length > MAX_ARTIFACTS)
 		reasons.push(invalid("artifacts", `at most ${MAX_ARTIFACTS} artifacts`));
@@ -261,10 +250,10 @@ function byKey<T>(key: (item: T) => string): (a: T, b: T) => number {
 }
 
 /** Normalized copy: subject defaulted to BINDLE, artifacts by name, provenance by statement digest. */
-function normalize(manifest: FreightManifestRecord): FreightManifestRecord {
-	const copy = clone(FreightManifestRecordSchema, manifest);
-	if (copy.subject === FreightSubject.UNSPECIFIED)
-		copy.subject = FreightSubject.BINDLE;
+function normalize(manifest: BuildManifestRecord): BuildManifestRecord {
+	const copy = clone(BuildManifestRecordSchema, manifest);
+	if (copy.subject === BuildSubject.UNSPECIFIED)
+		copy.subject = BuildSubject.BINDLE;
 	copy.artifacts.sort(byKey((item) => item.name));
 	copy.provenance.sort(
 		byKey((ref) => `${ref.statementDigest}|${ref.builderId}|${ref.verifier}`),
@@ -273,9 +262,7 @@ function normalize(manifest: FreightManifestRecord): FreightManifestRecord {
 	return copy;
 }
 
-function checked(
-	manifest: FreightManifestRecord,
-): Outcome<FreightManifestRecord> {
+function checked(manifest: BuildManifestRecord): Outcome<BuildManifestRecord> {
 	const reasons = check(manifest);
 	return reasons.length > 0
 		? { ok: false, reasons }
@@ -283,43 +270,33 @@ function checked(
 }
 
 /** Parse an untrusted manifest (bytes, JSON text, or a record) into the canonical form, or refuse. */
-export function parseFreightManifest(
-	input: FreightManifestInput,
-): Outcome<FreightManifestRecord> {
-	if (isMessage(input, FreightManifestRecordSchema)) return checked(input);
+export function parseBuildManifest(
+	input: BuildManifestInput,
+): Outcome<BuildManifestRecord> {
+	if (isMessage(input, BuildManifestRecordSchema)) return checked(input);
 	const decoded = decode(
 		input instanceof Uint8Array ? new TextDecoder().decode(input) : input,
 	);
 	return decoded.ok ? checked(decoded.value) : decoded;
 }
 
-/** The canonical `hobo.freight-manifest/v1` document (sorted keys, no whitespace). */
-export function writeFreightManifest(
-	manifest: FreightManifestRecord,
-): Uint8Array {
-	const parsed = parseFreightManifest(manifest);
-	if (!parsed.ok) throw new FreightManifestError(parsed.reasons);
+export function writeBuildManifest(manifest: BuildManifestRecord): Uint8Array {
+	const parsed = parseBuildManifest(manifest);
+	if (!parsed.ok) throw new BuildManifestError(parsed.reasons);
 	return new TextEncoder().encode(
-		canonicalJson(toJson(FreightManifestRecordSchema, parsed.value)),
+		canonicalJson(toJson(BuildManifestRecordSchema, parsed.value)),
 	);
 }
 
-/**
- * Freight id and alias. The id covers what makes Freight *the same bytes for
- * the same declaration*: schema, subject, Bindle, declaration hash, and each
- * artifact's name, kind and digest. Coordinates, labels, source and provenance
- * are recorded metadata, so the same build reached through any ingress path
- * (or a digest-preserving mirror) is one Freight.
- */
-export function freightIdentity(
-	manifest: FreightManifestRecord,
-): Readonly<{ freightId: FreightId; alias: string }> {
+export function buildIdentity(
+	manifest: BuildManifestRecord,
+): Readonly<{ buildId: BuildId; alias: string }> {
 	const identity = {
 		schemaVersion: manifest.schemaVersion,
 		subject:
-			FreightSubject[
-				manifest.subject === FreightSubject.UNSPECIFIED
-					? FreightSubject.BINDLE
+			BuildSubject[
+				manifest.subject === BuildSubject.UNSPECIFIED
+					? BuildSubject.BINDLE
 					: manifest.subject
 			],
 		bindle: manifest.bindle,
@@ -336,6 +313,6 @@ export function freightIdentity(
 		.update(canonicalJson(identity))
 		.digest("hex");
 	// SAFETY: the brand is minted here, from a sha256 over the canonical identity.
-	const freightId = `sha256:${hex}` as FreightId;
-	return Object.freeze({ freightId, alias: freightAlias(freightId) });
+	const buildId = `sha256:${hex}` as BuildId;
+	return Object.freeze({ buildId, alias: buildAlias(buildId) });
 }

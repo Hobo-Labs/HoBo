@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-	FreightOrigin,
+	BuildOrigin,
 	VerificationVerdict,
 } from "../../src/_generated/cd_pb.js";
-import { CD_DEFAULTS, CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import {
-	createFreightLedger,
-	FREIGHT_METRIC,
-	FREIGHT_REASON,
-} from "../../src/freight/index.js";
-import type { FreightLedger } from "../../src/ports.js";
+	BUILD_METRIC,
+	BUILD_REASON,
+	createBuildLedger,
+} from "../../src/builds/index.js";
+import { CD_DEFAULTS, CD_EVENTS, CD_STREAMS } from "../../src/events.js";
+import type { BuildLedger } from "../../src/ports.js";
 import { manifest, verification } from "./builders.js";
 import {
 	AGENT,
@@ -39,9 +39,7 @@ function harness(options: { authorizer?: FakeAuthorizer | null } = {}) {
 			? undefined
 			: (options.authorizer ?? new FakeAuthorizer());
 	const base = { store, tenant: TENANT, now: time.now, artifacts, telemetry };
-	const ledger = createFreightLedger(
-		authorizer ? { ...base, authorizer } : base,
-	);
+	const ledger = createBuildLedger(authorizer ? { ...base, authorizer } : base);
 	return {
 		store,
 		time,
@@ -53,28 +51,25 @@ function harness(options: { authorizer?: FakeAuthorizer | null } = {}) {
 	};
 }
 
-async function recorded(
-	ledger: FreightLedger,
-	ctx: ReturnType<typeof context>,
-) {
+async function recorded(ledger: BuildLedger, ctx: ReturnType<typeof context>) {
 	const outcome = await ledger.record(
-		{ manifest: manifest(), origin: FreightOrigin.MANIFEST },
+		{ manifest: manifest(), origin: BuildOrigin.MANIFEST },
 		ctx,
 	);
 	if (!outcome.ok) throw new Error(JSON.stringify(outcome.reasons));
 	return outcome.value;
 }
 
-describe("createFreightLedger record", () => {
-	it("records verified Freight once and finds it by id, alias and list", async () => {
+describe("createBuildLedger record", () => {
+	it("records verified builds once and finds it by id, alias and list", async () => {
 		const { ledger, ctx, store, telemetry } = harness();
 		const first = await recorded(ledger, ctx);
 		const again = await recorded(ledger, ctx);
 		expect(again).toEqual(first);
-		const id = fid(first.freightId);
+		const id = fid(first.buildId);
 		expect(
-			store.events(CD_STREAMS.freight(id)).map((event) => event.type),
-		).toEqual([CD_EVENTS.FreightRecorded]);
+			store.events(CD_STREAMS.build(id)).map((event) => event.type),
+		).toEqual([CD_EVENTS.BuildRecorded]);
 		expect(await ledger.get(id)).toEqual(first);
 		expect(await ledger.getByAlias(first.alias)).toEqual(first);
 		expect(await ledger.list({ bindle: "shop" })).toEqual([first]);
@@ -85,13 +80,13 @@ describe("createFreightLedger record", () => {
 		expect(await ledger.isUsable(id)).toBe(true);
 		expect(first.recordedBy).toBe("user:ops@acme");
 		expect(first.recordedAt).toBe(new Date(ctx.now()).toISOString());
-		expect(telemetry.count(FREIGHT_METRIC.recorded)).toBe(1);
+		expect(telemetry.count(BUILD_METRIC.recorded)).toBe(1);
 	});
 
 	it("a fresh ledger over the same journal rebuilds the same state (replay)", async () => {
 		const { ledger, ctx, store, artifacts, telemetry, time } = harness();
 		const record = await recorded(ledger, ctx);
-		const replayed = createFreightLedger({
+		const replayed = createBuildLedger({
 			store,
 			tenant: TENANT,
 			now: time.now,
@@ -110,19 +105,19 @@ describe("createFreightLedger record", () => {
 			"sha256:0000000000000000000000000000000000000000000000000000000000000000",
 		);
 		const outcome = await ledger.record(
-			{ manifest: manifest(), origin: FreightOrigin.MANIFEST },
+			{ manifest: manifest(), origin: BuildOrigin.MANIFEST },
 			ctx,
 		);
 		expect(outcome.ok).toBe(false);
 		if (outcome.ok) return;
 		expect(outcome.reasons.map((reason) => reason.code)).toEqual([
-			FREIGHT_REASON.artifactsUnverified,
+			BUILD_REASON.artifactsUnverified,
 			"artifact-digest-mismatch",
 			"artifact-unverified",
 		]);
 		expect(outcome.reasons[0]?.remediation).not.toBe("");
 		expect(store.appendCalls).toBe(0);
-		expect(telemetry.count(FREIGHT_METRIC.refused)).toBe(1);
+		expect(telemetry.count(BUILD_METRIC.refused)).toBe(1);
 	});
 
 	it("refuses an invalid manifest before calling the artifact verifier", async () => {
@@ -130,7 +125,7 @@ describe("createFreightLedger record", () => {
 		const outcome = await ledger.record(
 			{
 				manifest: manifest({ declarationHash: "nope" }),
-				origin: FreightOrigin.MANIFEST,
+				origin: BuildOrigin.MANIFEST,
 			},
 			ctx,
 		);
@@ -141,31 +136,31 @@ describe("createFreightLedger record", () => {
 	it("refuses an UNSPECIFIED origin", async () => {
 		const { ledger, ctx } = harness();
 		const outcome = await ledger.record(
-			{ manifest: manifest(), origin: FreightOrigin.UNSPECIFIED },
+			{ manifest: manifest(), origin: BuildOrigin.UNSPECIFIED },
 			ctx,
 		);
 		expect(!outcome.ok && outcome.reasons[0]?.code).toBe(
-			FREIGHT_REASON.originInvalid,
+			BUILD_REASON.originInvalid,
 		);
 	});
 });
 
 describe("yank (I13)", () => {
-	it("a yanked Freight is unusable and can be neither qualified nor approved", async () => {
+	it("a yanked build is unusable and can be neither qualified nor approved", async () => {
 		const { ledger, ctx, store } = harness();
 		const record = await recorded(ledger, ctx);
-		const id = fid(record.freightId);
+		const id = fid(record.buildId);
 		const yanked = await ledger.yank(id, "CVE-2026-0001", ctx);
 		expect(yanked.ok).toBe(true);
 		expect(await ledger.isUsable(id)).toBe(false);
 		const again = await ledger.yank(id, "CVE-2026-0001", ctx);
 		expect(again.ok).toBe(true);
 		expect(
-			store.events(CD_STREAMS.freight(id)).map((event) => event.type),
-		).toEqual([CD_EVENTS.FreightRecorded, CD_EVENTS.FreightYanked]);
+			store.events(CD_STREAMS.build(id)).map((event) => event.type),
+		).toEqual([CD_EVENTS.BuildRecorded, CD_EVENTS.BuildYanked]);
 		const qualified = await ledger.qualify(
 			{
-				freightId: id,
+				buildId: id,
 				campId: PROD,
 				pipeline: "shop",
 				node: "prod",
@@ -174,32 +169,28 @@ describe("yank (I13)", () => {
 			ctx,
 		);
 		expect(!qualified.ok && qualified.reasons[0]?.code).toBe(
-			FREIGHT_REASON.yanked,
+			BUILD_REASON.yanked,
 		);
-		const approved = await ledger.approve(
+		const approved = await ledger.bypass(
 			{
-				freightId: id,
+				buildId: id,
 				campId: PROD,
 				reason: "hotfix",
 				expiresAtMs: ctx.now() + HOUR,
 			},
 			ctx,
 		);
-		expect(!approved.ok && approved.reasons[0]?.code).toBe(
-			FREIGHT_REASON.yanked,
-		);
+		expect(!approved.ok && approved.reasons[0]?.code).toBe(BUILD_REASON.yanked);
 	});
 
-	it("refuses to yank unknown Freight or without a reason", async () => {
+	it("refuses to yank unknown builds or without a reason", async () => {
 		const { ledger, ctx } = harness();
 		const missing = await ledger.yank(fid("sha256:nope"), "x", ctx);
-		expect(!missing.ok && missing.reasons[0]?.code).toBe(
-			FREIGHT_REASON.notFound,
-		);
+		expect(!missing.ok && missing.reasons[0]?.code).toBe(BUILD_REASON.notFound);
 		const record = await recorded(ledger, ctx);
-		const blank = await ledger.yank(fid(record.freightId), "  ", ctx);
+		const blank = await ledger.yank(fid(record.buildId), "  ", ctx);
 		expect(!blank.ok && blank.reasons[0]?.code).toBe(
-			FREIGHT_REASON.reasonRequired,
+			BUILD_REASON.reasonRequired,
 		);
 	});
 
@@ -207,14 +198,14 @@ describe("yank (I13)", () => {
 		const { ledger, ctx, time } = harness();
 		const record = await recorded(ledger, ctx);
 		const outcome = await ledger.yank(
-			fid(record.freightId),
+			fid(record.buildId),
 			"suspicious",
 			context(time.now, AGENT),
 		);
 		expect(!outcome.ok && outcome.reasons[0]?.code).toBe(
-			FREIGHT_REASON.proposalOnly,
+			BUILD_REASON.proposalOnly,
 		);
-		expect(await ledger.isUsable(fid(record.freightId))).toBe(true);
+		expect(await ledger.isUsable(fid(record.buildId))).toBe(true);
 	});
 });
 
@@ -225,10 +216,10 @@ describe("qualify accepts only PASS", () => {
 		VerificationVerdict.UNSPECIFIED,
 	])("refuses verdict %s", async (verdict) => {
 		const { ledger, ctx } = harness();
-		const id = fid((await recorded(ledger, ctx)).freightId);
+		const id = fid((await recorded(ledger, ctx)).buildId);
 		const outcome = await ledger.qualify(
 			{
-				freightId: id,
+				buildId: id,
 				campId: PROD,
 				pipeline: "shop",
 				node: "prod",
@@ -237,17 +228,17 @@ describe("qualify accepts only PASS", () => {
 			ctx,
 		);
 		expect(!outcome.ok && outcome.reasons[0]?.code).toBe(
-			FREIGHT_REASON.verificationNotPass,
+			BUILD_REASON.verificationNotPass,
 		);
 		expect(await ledger.qualifications(id)).toEqual([]);
 	});
 
-	it("refuses a PASS for another Freight or Camp", async () => {
+	it("refuses a PASS for another build or Camp", async () => {
 		const { ledger, ctx } = harness();
-		const id = fid((await recorded(ledger, ctx)).freightId);
+		const id = fid((await recorded(ledger, ctx)).buildId);
 		const other = await ledger.qualify(
 			{
-				freightId: id,
+				buildId: id,
 				campId: PROD,
 				pipeline: "shop",
 				node: "prod",
@@ -256,11 +247,11 @@ describe("qualify accepts only PASS", () => {
 			ctx,
 		);
 		expect(!other.ok && other.reasons[0]?.code).toBe(
-			FREIGHT_REASON.verificationMismatch,
+			BUILD_REASON.verificationMismatch,
 		);
 		const camp = await ledger.qualify(
 			{
-				freightId: id,
+				buildId: id,
 				campId: PROD,
 				pipeline: "shop",
 				node: "prod",
@@ -269,15 +260,15 @@ describe("qualify accepts only PASS", () => {
 			ctx,
 		);
 		expect(!camp.ok && camp.reasons[0]?.code).toBe(
-			FREIGHT_REASON.verificationMismatch,
+			BUILD_REASON.verificationMismatch,
 		);
 	});
 
 	it("records a PASS qualification once", async () => {
 		const { ledger, ctx, telemetry } = harness();
-		const id = fid((await recorded(ledger, ctx)).freightId);
+		const id = fid((await recorded(ledger, ctx)).buildId);
 		const input = {
-			freightId: id,
+			buildId: id,
 			campId: PROD,
 			pipeline: "shop",
 			node: "prod",
@@ -294,17 +285,17 @@ describe("qualify accepts only PASS", () => {
 			node: "prod",
 			verificationId: `ver-${PROD}`,
 		});
-		expect(telemetry.count(FREIGHT_METRIC.qualified)).toBe(1);
+		expect(telemetry.count(BUILD_METRIC.qualified)).toBe(1);
 	});
 });
 
 describe("approve (expiring, governed hotfix bypass)", () => {
 	it("records an expiring approval with the policy decision id", async () => {
 		const { ledger, ctx, authorizer } = harness();
-		const id = fid((await recorded(ledger, ctx)).freightId);
-		const outcome = await ledger.approve(
+		const id = fid((await recorded(ledger, ctx)).buildId);
+		const outcome = await ledger.bypass(
 			{
-				freightId: id,
+				buildId: id,
 				campId: PROD,
 				reason: "hotfix INC-12",
 				expiresAtMs: ctx.now() + 2 * HOUR,
@@ -318,70 +309,64 @@ describe("approve (expiring, governed hotfix bypass)", () => {
 			new Date(ctx.now() + 2 * HOUR).toISOString(),
 		);
 		expect(authorizer?.calls.map((call) => call.action)).toEqual([
-			"freight.approve",
+			"build.bypass",
 		]);
-		expect(await ledger.approvals(id)).toEqual([outcome.value]);
+		expect(await ledger.bypasses(id)).toEqual([outcome.value]);
 	});
 
 	it("a retried approve records one approval (I12)", async () => {
 		const { ledger, ctx, telemetry } = harness();
-		const id = fid((await recorded(ledger, ctx)).freightId);
+		const id = fid((await recorded(ledger, ctx)).buildId);
 		const input = {
-			freightId: id,
+			buildId: id,
 			campId: PROD,
 			reason: "hotfix INC-12",
 			expiresAtMs: ctx.now() + 2 * HOUR,
 		};
-		const first = await ledger.approve(input, ctx);
-		const again = await ledger.approve(input, ctx);
+		const first = await ledger.bypass(input, ctx);
+		const again = await ledger.bypass(input, ctx);
 		expect(first.ok && again.ok).toBe(true);
 		expect(again).toEqual(first);
-		expect(await ledger.approvals(id)).toHaveLength(1);
-		expect(telemetry.count(FREIGHT_METRIC.approved)).toBe(1);
+		expect(await ledger.bypasses(id)).toHaveLength(1);
+		expect(telemetry.count(BUILD_METRIC.bypassed)).toBe(1);
 	});
 
 	it("yank fails closed without an authorizer (I10)", async () => {
 		const { ledger, ctx } = harness({ authorizer: null });
-		const id = fid((await recorded(ledger, ctx)).freightId);
+		const id = fid((await recorded(ledger, ctx)).buildId);
 		const outcome = await ledger.yank(id, "CVE-2026-0001", ctx);
 		expect(!outcome.ok && outcome.reasons[0]?.code).toBe(
-			FREIGHT_REASON.ungoverned,
+			BUILD_REASON.ungoverned,
 		);
 		expect(await ledger.isUsable(id)).toBe(true);
 	});
 
 	it("refuses expiry in the past or beyond the hotfix maximum", async () => {
 		const { ledger, ctx } = harness();
-		const id = fid((await recorded(ledger, ctx)).freightId);
-		const past = await ledger.approve(
-			{ freightId: id, campId: PROD, reason: "x", expiresAtMs: ctx.now() },
+		const id = fid((await recorded(ledger, ctx)).buildId);
+		const past = await ledger.bypass(
+			{ buildId: id, campId: PROD, reason: "x", expiresAtMs: ctx.now() },
 			ctx,
 		);
-		expect(!past.ok && past.reasons[0]?.code).toBe(
-			FREIGHT_REASON.approvalExpiry,
-		);
-		const long = await ledger.approve(
+		expect(!past.ok && past.reasons[0]?.code).toBe(BUILD_REASON.approvalExpiry);
+		const long = await ledger.bypass(
 			{
-				freightId: id,
+				buildId: id,
 				campId: PROD,
 				reason: "x",
 				expiresAtMs: ctx.now() + CD_DEFAULTS.hotfixApprovalMaxMs + 1,
 			},
 			ctx,
 		);
-		expect(!long.ok && long.reasons[0]?.code).toBe(
-			FREIGHT_REASON.approvalExpiry,
-		);
+		expect(!long.ok && long.reasons[0]?.code).toBe(BUILD_REASON.approvalExpiry);
 	});
 
 	it("fails closed without an authorizer and for proposal-only principals", async () => {
 		const ungoverned = harness({ authorizer: null });
-		const id = fid(
-			(await recorded(ungoverned.ledger, ungoverned.ctx)).freightId,
-		);
-		const outcome = await ungoverned.ledger.approve(
+		const id = fid((await recorded(ungoverned.ledger, ungoverned.ctx)).buildId);
+		const outcome = await ungoverned.ledger.bypass(
 			{
-				freightId: id,
+				buildId: id,
 				campId: PROD,
 				reason: "x",
 				expiresAtMs: ungoverned.ctx.now() + HOUR,
@@ -389,27 +374,25 @@ describe("approve (expiring, governed hotfix bypass)", () => {
 			ungoverned.ctx,
 		);
 		expect(!outcome.ok && outcome.reasons[0]?.code).toBe(
-			FREIGHT_REASON.ungoverned,
+			BUILD_REASON.ungoverned,
 		);
 
 		const governed = harness();
-		const gid = fid((await recorded(governed.ledger, governed.ctx)).freightId);
-		const agent = await governed.ledger.approve(
+		const gid = fid((await recorded(governed.ledger, governed.ctx)).buildId);
+		const agent = await governed.ledger.bypass(
 			{
-				freightId: gid,
+				buildId: gid,
 				campId: PROD,
 				reason: "x",
 				expiresAtMs: governed.ctx.now() + HOUR,
 			},
 			context(governed.time.now, AGENT),
 		);
-		expect(!agent.ok && agent.reasons[0]?.code).toBe(
-			FREIGHT_REASON.proposalOnly,
-		);
-		governed.authorizer?.denied.add("freight.approve");
-		const denied = await governed.ledger.approve(
+		expect(!agent.ok && agent.reasons[0]?.code).toBe(BUILD_REASON.proposalOnly);
+		governed.authorizer?.denied.add("build.bypass");
+		const denied = await governed.ledger.bypass(
 			{
-				freightId: gid,
+				buildId: gid,
 				campId: PROD,
 				reason: "x",
 				expiresAtMs: governed.ctx.now() + HOUR,
@@ -417,9 +400,9 @@ describe("approve (expiring, governed hotfix bypass)", () => {
 			governed.ctx,
 		);
 		expect(!denied.ok && denied.reasons.map((reason) => reason.code)).toEqual([
-			FREIGHT_REASON.unauthorized,
+			BUILD_REASON.unauthorized,
 			"policy-denied",
 		]);
-		expect(await governed.ledger.approvals(gid)).toEqual([]);
+		expect(await governed.ledger.bypasses(gid)).toEqual([]);
 	});
 });

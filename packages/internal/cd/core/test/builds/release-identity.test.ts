@@ -8,14 +8,14 @@ import {
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { checkReleaseRecordedRecord } from "../../src/_generated/cue/release/parse.js";
-import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import {
-	createFreightLedger,
+	createBuildLedger,
 	parseRelease,
 	ReleaseRecordedRecordSchema,
 	ReleaseRecordSchema,
 	releaseId,
-} from "../../src/freight/index.js";
+} from "../../src/builds/index.js";
+import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import {
 	clock,
 	MapArtifactVerifier,
@@ -176,7 +176,7 @@ describe("release v1 identity", () => {
 		expect(() => releaseId(malformed)).toThrow(TypeError);
 	});
 
-	it("replays a CUE-constrained event without creating Freight in the legacy reader", async () => {
+	it("replays a CUE-constrained event without creating builds in the legacy reader", async () => {
 		const release = parsed(JSON.stringify({ ...document, members: [staged] }));
 		const event = create(ReleaseRecordedRecordSchema, {
 			releaseId: releaseId(release),
@@ -200,7 +200,7 @@ describe("release v1 identity", () => {
 			[{ type: CD_EVENTS.ReleaseRecorded, v: 1, data }],
 			{ expectedSeq: 0, actor: OPERATOR, tenant: TENANT },
 		);
-		const ledger = createFreightLedger({
+		const ledger = createBuildLedger({
 			store,
 			tenant: TENANT,
 			now: clock().now,

@@ -1,6 +1,6 @@
 # `@hobo/cd-core/verification` — verification engine (WP9)
 
-Deterministic, fail-closed verification of a Freight on one Camp (D9, invariants I5, I8, I12). A `VerificationSpec` runs over a window; the
+Deterministic, fail-closed verification of a build on one Camp (D9, invariants I5, I8, I12). A `VerificationSpec` runs over a window; the
 engine records every sample it decides from, and the verdict is a pure
 function of that record, so replay reproduces it exactly.
 
@@ -48,7 +48,7 @@ function of that record, so replay reproduces it exactly.
 | `rollout.EvidenceObserved` | `EvidenceObservationRecord`, one per sample | probes and suites as they happen; health-source samples together with the verdict |
 | `verification.Completed` | `VerificationResultRecord` with per-check outcomes | completion |
 
-Ids are `ver-` + 32 hex of a SHA-256 over tenant, Freight, Camp, cohort
+Ids are `ver-` + 32 hex of a SHA-256 over tenant, builds, Camp, cohort
 awareness, the spec, the start instant, and the rollout and Set when supplied.
 `start` is idempotent while a
 verification for the same inputs is running. The engine's memory is a cache:
@@ -83,7 +83,7 @@ CAS; the loser re-reads and resumes.
 (`hobo.verification.verdict`), `hobo.cd.verification.duration` (ms),
 `hobo.cd.verification.source.failures` (`hobo.health_source.kind`,
 `hobo.reason.code`), `hobo.cd.verification.probe.attempts`
-(`hobo.probe.healthy`); all carry `hobo.camp.id` and `hobo.freight.id`. A
+(`hobo.probe.healthy`); all carry `hobo.camp.id` and `hobo.build.id`. A
 failing sink never fails a tick.
 
 ## Gates
