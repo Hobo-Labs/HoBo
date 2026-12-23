@@ -1156,6 +1156,12 @@ late on the wall clock but not on the monotonic one prints `the host was paused 
 places the pause in the log. The run ends with the ten slowest files. If the step dies with no summary,
 the last heartbeat names what was running. If the log just stops, the box itself stopped.
 
+Every suite that uses the root Vitest config also runs `scripts/lib/vitest-slow-test-reporter.ts`. It
+compares each test's time with that test's own limit and warns about any test over half of it. In CI
+the lane runner collects the results through `HOBO_SLOW_TESTS_FILE` and lists them under "Slow tests"
+in the job summary, with the number of tests checked. It never fails a run. Suites with a Vitest
+config of their own that doesn't extend the root one aren't checked.
+
 ## Gate steps that failed for their own reasons
 
 Four steps in `hobo-ci.yml` failed runs whose change was fine. Each has a test in

@@ -6,12 +6,17 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { isProviderTestInput } from "../lib/manual-verification-tests.mts";
+import {
+	type SlowTestRun,
+	slowTestSummary,
+} from "../lib/vitest-slow-test-reporter.ts";
 import {
 	diffRootFileReader,
 	onlyRootTypecheckDependencies,
@@ -1020,6 +1025,7 @@ function runOne(
 	const env: NodeJS.ProcessEnv = {
 		...laneEnv(process.env, lane),
 		LANE_ID: laneId,
+		HOBO_SLOW_TESTS_FILE: slowTestsFile(root),
 		LANE_TMP: tmp,
 		JAVA_TOOL_OPTIONS: [
 			process.env.JAVA_TOOL_OPTIONS,
@@ -1080,6 +1086,18 @@ function runOne(
 			});
 		});
 	});
+}
+
+const slowTestsFile = (root: string): string => join(root, "slow-tests.jsonl");
+
+function summarizeSlowTests(root: string): void {
+	const file = slowTestsFile(root);
+	if (!existsSync(file)) return;
+	const runs = readFileSync(file, "utf8")
+		.split("\n")
+		.filter(Boolean)
+		.map((line) => JSON.parse(line) as SlowTestRun);
+	summary(slowTestSummary(runs, process.cwd()));
 }
 
 export async function runLanes(
@@ -1182,6 +1200,7 @@ async function runCommand(args: readonly string[]): Promise<number> {
 		join(process.env.RUNNER_TEMP ?? "/tmp", "hobo-lanes"),
 	);
 	mkdirSync(root, { recursive: true });
+	rmSync(slowTestsFile(root), { force: true });
 	const lanes = new Map(loadLanes(dir).map((lane) => [lane.id, lane]));
 	const laneFor = (run: string) => lanes.get(run.split(":")[0] ?? "");
 	for (const run of list)
@@ -1239,6 +1258,7 @@ async function runCommand(args: readonly string[]): Promise<number> {
 			...results.map((r) => `| ${r.id} | ${r.status} | ${r.seconds} |`),
 		].join("\n"),
 	);
+	summarizeSlowTests(root);
 	return results.some((r) => r.status === "failed") ? 1 : 0;
 }
 
