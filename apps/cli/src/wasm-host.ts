@@ -15,7 +15,9 @@ import {
 	normalizeComponentHostKind,
 } from "./bare-metal-yard.js";
 import { isJsonString, type JsonObject } from "./json.js";
+import { LocalContainerStartError } from "./local-container-engine.js";
 import { serveLocalContainers } from "./local-containers.js";
+import type { LocalWorkerPhase } from "./local-start-phase.js";
 import { serveBindleOnLocalYard } from "./local-yard-serve.js";
 import { serveProjectOnHost } from "./multi-host-serve.js";
 
@@ -122,6 +124,8 @@ export async function serveProjectOnLocalYard(options: {
 		readonly workloadDigest: string;
 		readonly secrets: Record<string, string>;
 	};
+	readonly onPhase?: (phase: LocalWorkerPhase) => void;
+	readonly signal?: AbortSignal;
 }): Promise<
 	BareMetalServeResult & {
 		readonly componentHost: string;
@@ -152,8 +156,11 @@ export async function serveProjectOnLocalYard(options: {
 				...options.localContainers,
 				hoboHome: options.hoboHome,
 				executionProjectDir: options.projectDir,
+				onPhase: options.onPhase,
+				signal: options.signal,
 			});
-		} catch {
+		} catch (error) {
+			if (error instanceof LocalContainerStartError) throw error;
 			throw new Error(
 				"Could not start the local containers. Run `hobo doctor` to check local hosting.",
 			);
