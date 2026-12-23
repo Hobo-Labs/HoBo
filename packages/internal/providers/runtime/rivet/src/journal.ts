@@ -1,6 +1,10 @@
 import { UNCLAIMED_STREAM_EPOCH } from "@hobo/core";
 import { isJsonBigInt, isJsonNumber, isJsonString } from "@hobo/core/json";
-import { openSqlite, sqliteProvider } from "@hobo/core/sqlite";
+import {
+	openSqlite,
+	type SqliteConnection,
+	sqliteProvider,
+} from "@hobo/core/sqlite";
 
 import type {
 	AcceptCommandInput,
@@ -112,7 +116,7 @@ export interface ActorLocalJournal {
 	acquireLease(
 		streamId: string,
 		holderId: string,
-		nowMs: number,
+		clock: () => number,
 		ttlMs: number,
 	): { fenceToken: bigint; expiresAtMs: number } | undefined;
 	releaseLease(streamId: string, holderId: string, fenceToken: bigint): boolean;
@@ -120,7 +124,7 @@ export interface ActorLocalJournal {
 		streamId: string,
 		holderId: string,
 		fenceToken: bigint,
-		nowMs: number,
+		clock: () => number,
 		facts: readonly JournalFact[],
 	): { revision: number } | undefined;
 	append(
@@ -178,6 +182,35 @@ export interface JournalFactRecord extends JournalFact {
 	readonly seq: number;
 }
 
+const LOCK_WAIT_MS = 5_000;
+const LOCK_RETRY_MS = 20;
+const MAX_DATE_MS = 8.64e15;
+
+function readClock(clock: () => number): number {
+	const nowMs = clock();
+	if (!Number.isSafeInteger(nowMs))
+		throw new RivetJournalError("PARSE", "invalid actor lease clock");
+	return nowMs;
+}
+
+function enableWal(db: SqliteConnection): void {
+	const deadline = performance.now() + LOCK_WAIT_MS;
+	const pause = new Int32Array(new SharedArrayBuffer(4));
+	for (;;) {
+		try {
+			db.exec("PRAGMA journal_mode = WAL;");
+			return;
+		} catch (error) {
+			if (
+				!/database is locked|SQLITE_BUSY/u.test(String(error)) ||
+				performance.now() >= deadline
+			)
+				throw error;
+			Atomics.wait(pause, 0, 0, LOCK_RETRY_MS);
+		}
+	}
+}
+
 function journalLeaseScope(path: string): "process" | "machine" {
 	const privateToConnection =
 		path.trim() === "" || path === ":memory:" || path.startsWith("file:");
@@ -197,7 +230,7 @@ export function createActorLocalJournal(
 	const leaseScope = journalLeaseScope(path);
 	const db = openSqlite(path);
 	db.exec("PRAGMA busy_timeout = 5000;");
-	db.exec("PRAGMA journal_mode = WAL;");
+	enableWal(db);
 	db.exec("PRAGMA synchronous = FULL;");
 	db.exec("PRAGMA foreign_keys = ON;");
 	db.exec(SCHEMA);
@@ -492,17 +525,19 @@ export function createActorLocalJournal(
 			}
 		},
 		head: streamHead,
-		acquireLease(streamId, holderId, nowMs, ttlMs) {
+		acquireLease(streamId, holderId, clock, ttlMs) {
 			if (
 				!streamId.trim() ||
 				!holderId.trim() ||
-				!Number.isSafeInteger(nowMs) ||
 				!Number.isSafeInteger(ttlMs) ||
-				ttlMs <= 0 ||
-				!Number.isSafeInteger(nowMs + ttlMs)
+				ttlMs <= 0
 			)
 				throw new RivetJournalError("PARSE", "invalid actor lease request");
 			return this.transaction(() => {
+				const nowMs = readClock(clock);
+				const expiresAtMs = nowMs + ttlMs;
+				if (expiresAtMs > MAX_DATE_MS)
+					throw new RivetJournalError("PARSE", "invalid actor lease request");
 				const head = streamHead(streamId);
 				const held = getLease.get(streamId);
 				if (held && asNumber(held.expires_at_ms) > nowMs) return undefined;
@@ -512,7 +547,6 @@ export function createActorLocalJournal(
 						"PARSE",
 						"actor lease epoch is exhausted",
 					);
-				const expiresAtMs = nowMs + ttlMs;
 				updateOwnerEpoch.run(fenceToken, streamId);
 				putLease.run(streamId, holderId, fenceToken, expiresAtMs);
 				return { fenceToken, expiresAtMs };
@@ -523,10 +557,9 @@ export function createActorLocalJournal(
 				() => removeLease.run(streamId, holderId, fenceToken).changes === 1,
 			);
 		},
-		appendLeased(streamId, holderId, fenceToken, nowMs, facts) {
-			if (!Number.isSafeInteger(nowMs))
-				throw new RivetJournalError("PARSE", "invalid actor lease clock");
+		appendLeased(streamId, holderId, fenceToken, clock, facts) {
 			return this.transaction(() => {
+				const nowMs = readClock(clock);
 				const held = getLease.get(streamId);
 				if (!held || !getHead.get(streamId)) return undefined;
 				const head = streamHead(streamId);

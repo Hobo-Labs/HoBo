@@ -218,12 +218,10 @@ export function createRivetActorHost(options: {
 		acquire(key, request) {
 			const streamId = stateStreamId(key);
 			const holderId = request.holderId;
-			const now = nowMs();
-			const expiresAt = new Date(now + leaseTtlMs).toISOString();
 			const acquired = journal.acquireLease(
 				streamId,
 				holderId,
-				now,
+				nowMs,
 				leaseTtlMs,
 			);
 			if (!acquired)
@@ -234,7 +232,7 @@ export function createRivetActorHost(options: {
 				key,
 				holderId,
 				fenceToken: acquired.fenceToken,
-				expiresAt,
+				expiresAt: new Date(acquired.expiresAtMs).toISOString(),
 				placement: "rivet",
 				release() {
 					journal.releaseLease(streamId, holderId, acquired.fenceToken);
@@ -265,7 +263,7 @@ export function createRivetActorHost(options: {
 						streamId,
 						current.holderId,
 						current.fenceToken,
-						nowMs(),
+						nowMs,
 						[
 							{
 								type: record.type,
