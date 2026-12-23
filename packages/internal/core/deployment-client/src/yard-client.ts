@@ -1046,13 +1046,13 @@ function createDesiredStateDriver(
 			return refusal(
 				DELIVERY_REFUSAL.freightUnknown,
 				`no recorded Freight has id or alias ${to}`,
-				"List recorded Freight with `hobo cd freight list` and pass its id or alias to `--to`.",
+				"List recorded Freight with `hobo cd build list` and pass its id or alias to `--to`.",
 			);
 		if (found.manifest?.bindle !== bindleName)
 			return refusal(
 				DELIVERY_REFUSAL.freightForeign,
 				`Freight ${found.alias} belongs to Bindle ${found.manifest?.bindle ?? ""}, not ${bindleName}`,
-				"Pass a revision recorded for this project (`hobo cd freight list`).",
+				"Pass a revision recorded for this project (`hobo cd build list`).",
 			);
 		return found;
 	}
