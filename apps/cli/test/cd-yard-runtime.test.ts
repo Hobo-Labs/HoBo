@@ -868,3 +868,95 @@ it("pins each retained service before writing, resumes in dependency order and r
 		await runtime.close();
 	}
 });
+
+it("replaces the running build behind an unsent Set but not behind an unresolved send", async () => {
+	const home = await mkdtemp(join(tmpdir(), "cd-yard-"));
+	onTestFinished(() => rm(home, { recursive: true, force: true }));
+	const { observed, writes, acknowledge } = providers();
+	const file = join(home, "destinations.json");
+	let now = Date.UTC(2026, 10, 12);
+	const opened = await openCdRuntime({
+		env: {
+			HOBO_TENANT: tenant,
+			HOBO_STATION: station,
+			HOBO_CD_APPLICATION_TARGETS: file,
+		},
+		home,
+		cwd: home,
+		topologyFiles: ["station.ts"],
+		simulate: false,
+		now: () => now,
+	});
+	if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
+	const runtime = opened.value;
+	onTestFinished(() => runtime.close());
+	const builds = [];
+	for (const version of ["1", "2", "3"])
+		builds.push(await record(runtime, version));
+	await writeFile(
+		file,
+		JSON.stringify([
+			{
+				tenant,
+				bindle,
+				camp: stage,
+				allowed: builds.map((v) => v.buildId),
+				delivery: {
+					type: "yard",
+					station,
+					junction: junctionName,
+					yard: "north",
+				},
+			},
+		]),
+		{ mode: 0o600 },
+	);
+	const conductor = runtime.conductor([stage]);
+	const reconcile = async () =>
+		(await conductor.reconcileOnce(stage, runtime.ctx)).status;
+	const sets = [];
+	for (const { alias } of builds) {
+		await promote(runtime, alias, stage);
+		await reconcile();
+		const sent = observed.get(stage);
+		if (!sent) throw new Error("Missing submission");
+		observed.set(stage, { ...sent, ready: true });
+		expect(await reconcile()).toBe(ReconcileStatus.CONVERGED);
+		await runtime.cd.inventory.tick(runtime.ctx);
+		await runtime.cd.rollouts.tick(runtime.ctx);
+		now += CD_DEFAULTS.verificationWindowMs;
+		await runtime.cd.verification.tick(runtime.ctx);
+		await runtime.cd.rollouts.tick(runtime.ctx);
+		await runtime.cd.promotions.tick(runtime.ctx);
+		sets.push((await runtime.cd.desired.current(stage))?.setId ?? "");
+	}
+	const [first = "", second = "", third = ""] = sets;
+	const restore = async (to: string) => {
+		const result = await runCdDeploySubcommand(runtime.host, ["rollback"], {
+			camp: stage,
+			to,
+			reason: "restore",
+			format: "json",
+			"idempotency-key": String(now++),
+		});
+		expect(result.ok, JSON.stringify(result)).toBe(true);
+	};
+	await restore(first);
+	await restore(second);
+	expect(await reconcile()).toBe(ReconcileStatus.CONVERGED);
+	expect(writes.map((v) => v.build)).toEqual(
+		[0, 1, 2, 1].map((i) => builds[i]?.buildId),
+	);
+	const running = observed.get(stage);
+	if (!running) throw new Error("Missing restored build");
+	await restore(first);
+	acknowledge.mockImplementationOnce(() => {
+		throw new Error("Lost provider acknowledgement");
+	});
+	expect(await reconcile()).toBe(ReconcileStatus.BLOCKED);
+	expect(writes).toHaveLength(5);
+	observed.set(stage, running);
+	await restore(third);
+	expect(await reconcile()).toBe(ReconcileStatus.BLOCKED);
+	expect(writes).toHaveLength(5);
+});

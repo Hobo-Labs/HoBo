@@ -386,5 +386,24 @@ export function createReleaseOperations(
 			return unavailable();
 		}
 	}
-	return { perform, read };
+	async function resume(
+		request: OperationRequest,
+		lease: ReconcilerLease,
+		provider: OperationProvider,
+		ctx: CdContext,
+	): Promise<Outcome<OperationState>> {
+		const prior = await read(releaseOperationId(request), ctx);
+		const stopped =
+			prior.ok &&
+			(prior.value.status === "uncertain" ||
+				(prior.value.status === "running" && prior.value.fence < lease.fence));
+		return perform(
+			request,
+			lease,
+			provider,
+			ctx,
+			stopped ? "retry" : "execute",
+		);
+	}
+	return { perform, read, resume };
 }

@@ -396,7 +396,7 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 					});
 					const idempotencyKey = releaseOperationId(request);
 					const provider = d.provider(step);
-					const effect = await operations.perform(
+					const effect = await operations.resume(
 						{ ...request, idempotencyKey },
 						lease,
 						provider,

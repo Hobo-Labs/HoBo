@@ -230,6 +230,42 @@ describe("fenced release operations", () => {
 		).toMatchObject({ value: { status: "accepted", seq: 3 } });
 		expect(stats.calls).toBe(1);
 	});
+	it("resumes an operation whose holder died before sending only when absence is proven", async () => {
+		const f = await fixture();
+		let reached = () => {};
+		const sending = new Promise<void>((resolve) => {
+			reached = resolve;
+		});
+		const send = () => {
+			reached();
+			return new Promise<never>(() => {});
+		};
+		void f
+			.operations()
+			.resume(f.request, f.lease, { ...f.provider, send }, f.ctx);
+		await sending;
+		const proven = { ...f.provider, observe: async () => absent };
+		const resume = (lease = f.lease, provider = proven) =>
+			f.operations().resume(f.request, lease, provider, f.ctx);
+		expect(await resume()).toMatchObject({ value: { status: "running" } });
+		f.clock.advance(100);
+		const second = await f.claim("second");
+		f.stats.live = second.fence;
+		expect(
+			await resume(second, { ...proven, idempotent: false }),
+		).toMatchObject({ value: { status: "uncertain" } });
+		expect(await resume(second, f.provider)).toMatchObject({
+			value: { status: "uncertain" },
+		});
+		expect(f.stats.calls).toBe(0);
+		expect(await resume(second)).toMatchObject({
+			value: { status: "accepted" },
+		});
+		expect(await resume(second)).toMatchObject({
+			value: { status: "accepted" },
+		});
+		expect(f.stats.calls).toBe(1);
+	});
 	it("recovers a lost acknowledgement by provider readback after lease theft and fences the first writer", async () => {
 		const {
 			store,

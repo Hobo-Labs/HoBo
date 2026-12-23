@@ -336,13 +336,7 @@ export function createReleasePreviews(d: CdBase, host: ReleasePreviewHost) {
 		const { review, authorization, controller, request } = approval;
 		const creating = authorization.operation === "preview";
 		const operations = operationsFor(lease, approval);
-		const prior = await operations.read(releaseOperationId(request), ctx);
-		const retry =
-			prior.ok &&
-			(prior.value.status === "uncertain" ||
-				(prior.value.status === "running" &&
-					prior.value.fence < controller.fence));
-		return operations.perform(
+		return operations.resume(
 			request,
 			controller,
 			{
@@ -379,7 +373,6 @@ export function createReleasePreviews(d: CdBase, host: ReleasePreviewHost) {
 				},
 			},
 			ctx,
-			retry ? "retry" : "execute",
 		);
 	}
 
