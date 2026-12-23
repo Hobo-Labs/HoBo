@@ -1,11 +1,10 @@
 import type { UpgradeRolloutFactRecord } from "./_generated/cue/trails/types.js";
-import { isJsonString } from "./json.js";
 import {
 	type DataMigrationJournal,
 	type DataMigrationPlan,
+	type DataMigrationResult,
 	type ExecuteDataMigrationOptions,
 	executeDataMigration,
-	MIGRATION_EVENTS,
 } from "./migration-executor.js";
 import type {
 	PortResult,
@@ -13,16 +12,24 @@ import type {
 	SchemaSnapshotRef,
 } from "./schema-apply-port.js";
 import {
-	evaluateUpgradeDryRun,
+	stableDigest,
 	type UpgradeDryRunRequest,
 } from "./upgrade-preflight.js";
 import type { RolloutLedger } from "./upgrade-rollout-ledger.js";
 import type { UpgradeRolloutMigration } from "./upgrade-rollout-plan.js";
-import type {
-	MigrationSettlement,
-	RollbackSettlement,
-	YardProgress,
+import { evaluateYardPreflight } from "./upgrade-rollout-preflight.js";
+import {
+	type MigrationSettlement,
+	type PreflightResult,
+	type RollbackSettlement,
+	readyToSettle,
+	type YardProgress,
 } from "./upgrade-rollout-state.js";
+
+export interface UpgradeRolloutClock {
+	now(): string;
+	sleep(milliseconds: number): Promise<void>;
+}
 
 export interface UpgradeRolloutMigrationTarget {
 	readonly yardId: string;
@@ -32,7 +39,7 @@ export interface UpgradeRolloutMigrationTarget {
 
 export type UpgradeRolloutMigrationBinding = Pick<
 	ExecuteDataMigrationOptions,
-	"port" | "compatGate" | "policy" | "replayErasures"
+	"port" | "compatGate" | "policy"
 >;
 
 export interface UpgradeRolloutReleaseSwap {
@@ -47,10 +54,15 @@ export interface UpgradeRolloutHealth {
 }
 
 export interface UpgradeRolloutPorts {
+	lease<T>(rolloutId: string, run: () => Promise<T>): Promise<T>;
 	inspectYard(yardId: string): PortResult<UpgradeDryRunRequest>;
 	bindMigration(
 		target: UpgradeRolloutMigrationTarget,
 	): PortResult<UpgradeRolloutMigrationBinding>;
+	replayErasures(
+		target: UpgradeRolloutMigrationTarget,
+		snapshot: SchemaSnapshotRef,
+	): PortResult<number>;
 	swapRelease(swap: UpgradeRolloutReleaseSwap): PortResult<void>;
 	probeHealth(input: {
 		readonly yardId: string;
@@ -67,8 +79,20 @@ export interface YardOperatorContext {
 	readonly ports: UpgradeRolloutPorts;
 	readonly migrationJournal: DataMigrationJournal;
 	readonly ledger: RolloutLedger;
-	readonly now: () => string;
+	readonly clock: UpgradeRolloutClock;
 }
+
+interface BoundMigration {
+	readonly migrationId: string;
+	readonly binding: UpgradeRolloutMigrationBinding;
+	readonly target: UpgradeRolloutMigrationTarget;
+	readonly plan: DataMigrationPlan;
+}
+
+const PROBE_ATTEMPTS = 5;
+const PROBE_RETRY_MS = 5_000;
+const CONTRACT_WAIT_MS = 15 * 60_000;
+const CONTRACT_RETRY_MS = 30_000;
 
 type SwapDirection = "upgrade" | "rollback";
 
@@ -81,6 +105,8 @@ class UpgradeRolloutRollback extends Error {
 		this.name = "UpgradeRolloutRollback";
 	}
 }
+
+class SnapshotRefused extends Error {}
 
 function rollbackPort(
 	port: SchemaApplyPort,
@@ -116,13 +142,6 @@ function describeSettlement(
 	return `migration ${migrationId} ${settlement.status}${reasons === "" ? "" : `: ${reasons}`}`;
 }
 
-function leftAtUncertainState(settlement: MigrationSettlement): boolean {
-	return (
-		settlement.status === "held" ||
-		(settlement.status === "interrupted" && settlement.snapshot !== undefined)
-	);
-}
-
 export class YardOperator {
 	readonly #context: YardOperatorContext;
 
@@ -130,59 +149,46 @@ export class YardOperator {
 		this.#context = context;
 	}
 
-	async preflight(progress: YardProgress): Promise<void> {
-		if (progress.preflight !== undefined) return;
+	async inspect(progress: YardProgress): Promise<void> {
+		if (progress.started || progress.preflight?.status === "already-upgraded") {
+			return;
+		}
 		const { ports, targetRelease } = this.#context;
 		const { yardId } = progress.yard;
-		const settle = (
-			result: NonNullable<YardProgress["preflight"]>,
-		): Promise<void> =>
-			this.#record({
-				type: "upgrade-rollout.YardPreflighted",
-				data: { yardId, result, at: this.#context.now() },
-			});
-		let request: UpgradeDryRunRequest;
+		let result: PreflightResult;
 		try {
-			request = await ports.inspectYard(yardId);
+			result = evaluateYardPreflight(
+				await ports.inspectYard(yardId),
+				progress.yard,
+				targetRelease,
+			);
 		} catch (error) {
-			return settle({
-				status: "failed",
-				reasons: [
-					`the Yard could not be inspected: ${error instanceof Error ? error.name : "non-Error thrown"}`,
-				],
-			});
+			progress.inspectionFailure = `the Yard could not be inspected: ${error instanceof Error ? error.name : "non-Error thrown"}`;
+			return;
 		}
-		const report = evaluateUpgradeDryRun(request);
-		const reasons = [
-			...report.blockedReasons,
-			...(report.migrationPlan.failure === undefined
-				? []
-				: [report.migrationPlan.failure.reason]),
-			...(report.compatibility.targetVersion === targetRelease
-				? []
-				: [
-						`preflight covers release ${report.compatibility.targetVersion}, not ${targetRelease}`,
-					]),
-		];
-		const [first, ...others] = reasons;
-		if (first === undefined) {
-			return settle({
-				status: "passed",
-				fromRelease: report.compatibility.currentVersion,
-				reportDigest: report.digest,
-			});
+		progress.inspectionFailure = undefined;
+		if (
+			progress.preflight !== undefined &&
+			stableDigest(progress.preflight) === stableDigest(result)
+		) {
+			return;
 		}
-		return settle({
-			status: report.status === "failed" ? "failed" : "blocked",
-			reasons: [first, ...others],
-			reportDigest: report.digest,
+		await this.#record({
+			type: "upgrade-rollout.YardPreflighted",
+			data: { yardId, result, at: this.#now() },
 		});
 	}
 
 	async settle(progress: YardProgress): Promise<void> {
-		if (progress.rolledBack || progress.operatorReason !== undefined) return;
+		if (!progress.started) {
+			await this.inspect(progress);
+			if (!readyToSettle(progress)) return;
+			await this.#record({
+				type: "upgrade-rollout.YardStarted",
+				data: { yardId: progress.yard.yardId, at: this.#now() },
+			});
+		}
 		if (progress.failure !== undefined) return this.rollBack(progress);
-		if (progress.upgraded) return;
 		const failure = await this.#upgrade(progress);
 		if (failure !== undefined) await this.fail(progress, failure);
 	}
@@ -190,20 +196,21 @@ export class YardOperator {
 	async fail(progress: YardProgress, reason: string): Promise<void> {
 		await this.#record({
 			type: "upgrade-rollout.YardFailed",
-			data: { yardId: progress.yard.yardId, reason, at: this.#context.now() },
+			data: { yardId: progress.yard.yardId, reason, at: this.#now() },
 		});
 		await this.rollBack(progress);
 	}
 
 	async healthy(progress: YardProgress, release: string): Promise<boolean> {
-		try {
-			const health = await this.#context.ports.probeHealth({
-				yardId: progress.yard.yardId,
-				release,
-			});
-			return health.healthy;
-		} catch {
-			return false;
+		const { ports, clock } = this.#context;
+		const { yardId } = progress.yard;
+		for (let attempt = 1; ; attempt += 1) {
+			try {
+				return (await ports.probeHealth({ yardId, release })).healthy;
+			} catch (error) {
+				if (attempt === PROBE_ATTEMPTS) throw error;
+				await clock.sleep(PROBE_RETRY_MS);
+			}
 		}
 	}
 
@@ -211,7 +218,7 @@ export class YardOperator {
 		if (progress.rolledBack || progress.operatorReason !== undefined) return;
 		const blocker = await this.#restore(progress);
 		const { yardId } = progress.yard;
-		const at = this.#context.now();
+		const at = this.#now();
 		await this.#record(
 			blocker === undefined
 				? { type: "upgrade-rollout.YardRolledBack", data: { yardId, at } }
@@ -225,12 +232,6 @@ export class YardOperator {
 	async #upgrade(progress: YardProgress): Promise<string | undefined> {
 		const { targetRelease } = this.#context;
 		const { yardId, migrations } = progress.yard;
-		if (!progress.started) {
-			await this.#record({
-				type: "upgrade-rollout.YardStarted",
-				data: { yardId, at: this.#context.now() },
-			});
-		}
 		for (const migration of migrations) {
 			const { migrationId } = migration.plan;
 			const settled =
@@ -256,7 +257,7 @@ export class YardOperator {
 				"contract-blocked",
 		);
 		for (const migration of awaitingContract) {
-			const settled = await this.#migrate(yardId, migration);
+			const settled = await this.#migrate(yardId, migration, CONTRACT_WAIT_MS);
 			if (settled.status !== "completed") {
 				return describeSettlement(migration.plan.migrationId, settled);
 			}
@@ -269,7 +270,7 @@ export class YardOperator {
 		}
 		await this.#record({
 			type: "upgrade-rollout.YardUpgraded",
-			data: { yardId, at: this.#context.now() },
+			data: { yardId, at: this.#now() },
 		});
 		return undefined;
 	}
@@ -277,23 +278,42 @@ export class YardOperator {
 	async #restore(progress: YardProgress): Promise<string | undefined> {
 		const { yardId, migrations } = progress.yard;
 		for (const [migrationId, settled] of progress.migrations) {
-			if (leftAtUncertainState(settled)) {
+			if (settled.status === "held") {
 				return describeSettlement(migrationId, settled);
 			}
+		}
+		const newestFirst = migrations
+			.flatMap((migration) => {
+				const settled = progress.migrations.get(migration.plan.migrationId);
+				return settled?.snapshot === undefined
+					? []
+					: [
+							{
+								migration,
+								status: settled.status,
+								snapshot: settled.snapshot,
+							},
+						];
+			})
+			.reverse();
+		const firstChanged = newestFirst.findIndex(
+			({ status }) => status !== "rolled-back",
+		);
+		const restores: (BoundMigration & { snapshot: SchemaSnapshotRef })[] = [];
+		for (const { migration, snapshot } of firstChanged < 0
+			? []
+			: newestFirst.slice(firstChanged)) {
+			restores.push({ ...(await this.#bind(yardId, migration)), snapshot });
 		}
 		if (progress.upgradeIntended && !progress.rollbackSwapped) {
 			const failure = await this.#swap(progress, "rollback");
 			if (failure !== undefined) return failure;
 		}
-		for (const migration of [...migrations].reverse()) {
-			const { migrationId } = migration.plan;
-			const settled = progress.migrations.get(migrationId);
-			if (settled?.snapshot === undefined || settled.status === "rolled-back") {
-				continue;
-			}
+		for (const { snapshot, ...bound } of restores) {
+			const { migrationId } = bound;
 			const restored =
 				progress.rollbacks.get(migrationId) ??
-				(await this.#rollBackMigration(yardId, migration, settled.snapshot));
+				(await this.#rollBackMigration(yardId, bound, snapshot));
 			if (restored.status !== "rolled-back") {
 				return `rollback of ${describeSettlement(migrationId, restored)}`;
 			}
@@ -317,17 +337,18 @@ export class YardOperator {
 		progress: YardProgress,
 		direction: SwapDirection,
 	): Promise<string | undefined> {
-		const { ports, rolloutId, targetRelease } = this.#context;
+		const { ports, rolloutId, targetRelease, ledger } = this.#context;
 		const { yardId } = progress.yard;
 		const previous = this.#previousRelease(progress);
 		await this.#record({
 			type: "upgrade-rollout.ReleaseSwapIntended",
-			data: { yardId, direction, at: this.#context.now() },
+			data: { yardId, direction, at: this.#now() },
 		});
 		const [fromRelease, toRelease] =
 			direction === "upgrade"
 				? [previous, targetRelease]
 				: [targetRelease, previous];
+		await ledger.assertLeading();
 		try {
 			await ports.swapRelease({
 				yardId,
@@ -340,7 +361,7 @@ export class YardOperator {
 		}
 		await this.#record({
 			type: "upgrade-rollout.ReleaseSwapped",
-			data: { yardId, direction, at: this.#context.now() },
+			data: { yardId, direction, at: this.#now() },
 		});
 		return undefined;
 	}
@@ -348,83 +369,34 @@ export class YardOperator {
 	async #migrate(
 		yardId: string,
 		migration: UpgradeRolloutMigration,
+		contractWaitMs = 0,
 	): Promise<MigrationSettlement> {
-		const { migrationId } = migration.plan;
+		const { clock } = this.#context;
+		const bound = await this.#bind(yardId, migration);
+		const { migrationId } = bound;
 		await this.#record({
 			type: "upgrade-rollout.MigrationIntended",
-			data: { yardId, migrationId, at: this.#context.now() },
+			data: { yardId, migrationId, at: this.#now() },
 		});
-		const journalId = this.#journalId(yardId, migrationId);
-		const settlement = await this.#execute(
-			yardId,
-			migration,
-			journalId,
-			(binding) => ({
-				...binding,
-				plan: { ...migration.plan, migrationId: journalId },
-			}),
-		);
+		const deadline = Date.parse(this.#now()) + contractWaitMs;
+		let settlement = await this.#advance(bound);
+		while (
+			settlement.status === "contract-blocked" &&
+			Date.parse(this.#now()) < deadline
+		) {
+			await clock.sleep(CONTRACT_RETRY_MS);
+			settlement = await this.#advance(bound);
+		}
 		await this.#record({
 			type: "upgrade-rollout.MigrationSettled",
-			data: { yardId, migrationId, ...settlement, at: this.#context.now() },
+			data: { yardId, migrationId, ...settlement, at: this.#now() },
 		});
 		return settlement;
 	}
 
-	async #rollBackMigration(
-		yardId: string,
-		migration: UpgradeRolloutMigration,
-		snapshot: SchemaSnapshotRef,
-	): Promise<RollbackSettlement> {
-		const { migrationId } = migration.plan;
-		await this.#record({
-			type: "upgrade-rollout.MigrationRollbackIntended",
-			data: { yardId, migrationId, at: this.#context.now() },
-		});
-		const journalId = `${this.#journalId(yardId, migrationId)}:rollback`;
-		const { status, reasons } = await this.#execute(
-			yardId,
-			migration,
-			journalId,
-			({ port, compatGate, replayErasures }) => ({
-				port: rollbackPort(port, snapshot),
-				compatGate,
-				...(replayErasures === undefined ? undefined : { replayErasures }),
-				plan: rollbackPlan(journalId),
-			}),
-		);
-		if (status === "completed" || status === "contract-blocked") {
-			throw new Error(`rollback ${journalId} ended ${status}`);
-		}
-		await this.#record({
-			type: "upgrade-rollout.MigrationRollbackSettled",
-			data: { yardId, migrationId, status, reasons, at: this.#context.now() },
-		});
-		return { status, reasons };
-	}
-
-	async #execute(
-		yardId: string,
-		migration: UpgradeRolloutMigration,
-		journalId: string,
-		prepare: (
-			binding: UpgradeRolloutMigrationBinding,
-		) => Omit<ExecuteDataMigrationOptions, "journal" | "clock">,
-	): Promise<MigrationSettlement> {
-		const { ports, migrationJournal, ledger, now } = this.#context;
+	async #advance(bound: BoundMigration): Promise<MigrationSettlement> {
 		try {
-			const binding = await ports.bindMigration({
-				yardId,
-				migrationId: migration.plan.migrationId,
-				...(migration.tenant === undefined
-					? undefined
-					: { tenant: migration.tenant }),
-			});
-			const result = await executeDataMigration({
-				...prepare(binding),
-				journal: migrationJournal,
-				clock: now,
-			});
+			const result = await this.#execute(bound, bound.plan, bound.binding);
 			return {
 				status: result.status,
 				reasons: [...result.blockedReasons],
@@ -433,32 +405,116 @@ export class YardOperator {
 					: { snapshot: { ...result.snapshot } }),
 			};
 		} catch (error) {
-			await ledger.assertLeading();
-			const snapshot = await this.#recordedSnapshot(journalId);
-			return {
-				status: "interrupted",
-				reasons: [error instanceof Error ? error.name : "non-Error thrown"],
-				...(snapshot === undefined ? undefined : { snapshot }),
-			};
+			if (!(error instanceof SnapshotRefused)) throw error;
+			return { status: "snapshot-refused", reasons: [error.message] };
 		}
 	}
 
-	async #recordedSnapshot(
-		journalId: string,
-	): Promise<{ ref: string; takenAt: string } | undefined> {
-		const facts = await this.#context.migrationJournal.load(journalId);
-		const taken = facts.find(
-			(fact) => fact.type === MIGRATION_EVENTS.SnapshotTaken,
+	async #rollBackMigration(
+		yardId: string,
+		bound: BoundMigration,
+		snapshot: SchemaSnapshotRef,
+	): Promise<RollbackSettlement> {
+		const { migrationId, binding, plan } = bound;
+		await this.#record({
+			type: "upgrade-rollout.MigrationRollbackIntended",
+			data: { yardId, migrationId, at: this.#now() },
+		});
+		const { status, blockedReasons } = await this.#execute(
+			bound,
+			rollbackPlan(`${plan.migrationId}:rollback`),
+			{
+				port: rollbackPort(binding.port, snapshot),
+				compatGate: binding.compatGate,
+			},
 		);
-		const ref = taken?.data.snapshotRef;
-		const takenAt = taken?.data.takenAt;
-		return isJsonString(ref) && isJsonString(takenAt)
-			? { ref, takenAt }
-			: undefined;
+		if (status === "completed" || status === "contract-blocked") {
+			throw new Error(`rollback of ${plan.migrationId} ended ${status}`);
+		}
+		const settlement = { status, reasons: [...blockedReasons] };
+		await this.#record({
+			type: "upgrade-rollout.MigrationRollbackSettled",
+			data: { yardId, migrationId, ...settlement, at: this.#now() },
+		});
+		return settlement;
 	}
 
-	#journalId(yardId: string, migrationId: string): string {
-		return `upgrade-rollout:${this.#context.rolloutId}:${yardId}:${migrationId}`;
+	async #bind(
+		yardId: string,
+		{ tenant, plan }: UpgradeRolloutMigration,
+	): Promise<BoundMigration> {
+		const { ports, rolloutId } = this.#context;
+		const { migrationId } = plan;
+		const target = {
+			yardId,
+			migrationId,
+			...(tenant === undefined ? undefined : { tenant }),
+		};
+		return {
+			migrationId,
+			target,
+			binding: await ports.bindMigration(target),
+			plan: {
+				...plan,
+				migrationId: `upgrade-rollout:${rolloutId}:${yardId}:${migrationId}`,
+			},
+		};
+	}
+
+	async #execute(
+		{ target }: BoundMigration,
+		plan: DataMigrationPlan,
+		binding: UpgradeRolloutMigrationBinding,
+	): Promise<DataMigrationResult> {
+		const { ports, migrationJournal, ledger } = this.#context;
+		try {
+			return await executeDataMigration({
+				...binding,
+				plan,
+				port: this.#fencedPort(binding.port),
+				replayErasures: (snapshot) => ports.replayErasures(target, snapshot),
+				journal: {
+					load: (id) => migrationJournal.load(id),
+					append: async (id, fact, expectedCount) => {
+						await ledger.assertLeading();
+						await migrationJournal.append(id, fact, expectedCount);
+					},
+				},
+				clock: () => this.#now(),
+			});
+		} catch (error) {
+			await ledger.assertLeading();
+			throw error;
+		}
+	}
+
+	#fencedPort(port: SchemaApplyPort): SchemaApplyPort {
+		const { ledger } = this.#context;
+		return {
+			snapshot: async () => {
+				await ledger.assertLeading();
+				try {
+					return await port.snapshot();
+				} catch (error) {
+					throw new SnapshotRefused(
+						error instanceof Error ? error.name : "non-Error thrown",
+					);
+				}
+			},
+			applyPhase: async (phase, statements) => {
+				await ledger.assertLeading();
+				return port.applyPhase(phase, statements);
+			},
+			verify: (query) => port.verify(query),
+			restore: async (snapshot) => {
+				await ledger.assertLeading();
+				return port.restore(snapshot);
+			},
+		};
+	}
+
+	#now(): string {
+		return this.#context.clock.now();
 	}
 
 	#record(fact: UpgradeRolloutFactRecord): Promise<void> {

@@ -8,12 +8,15 @@ fromRelease: string
 reportDigest: UpgradeRolloutDigest
 status: "passed"
 } | {
+reportDigest: UpgradeRolloutDigest
+status: "already-upgraded"
+} | {
 /**
  * @minItems 1
  */
 reasons: [string, ...(string)[]]
-reportDigest?: UpgradeRolloutDigest
-status: ("blocked" | "failed")
+reportDigest: UpgradeRolloutDigest
+status: "blocked"
 })
 export type UpgradeRolloutFactRecord = (UpgradeRolloutPlanned | UpgradeRolloutControllerClaimed | UpgradeRolloutYardPreflighted | UpgradeRolloutYardStarted | UpgradeRolloutMigrationIntended | UpgradeRolloutMigrationSettled | UpgradeRolloutReleaseSwapIntended | UpgradeRolloutReleaseSwapped | UpgradeRolloutYardUpgraded | UpgradeRolloutYardFailed | UpgradeRolloutMigrationRollbackIntended | UpgradeRolloutMigrationRollbackSettled | UpgradeRolloutYardRolledBack | UpgradeRolloutYardNeedsOperator | UpgradeRolloutSoakStarted | UpgradeRolloutStageSettled | UpgradeRolloutHaltDecided | UpgradeRolloutClosed)
 
@@ -351,7 +354,7 @@ at: UpgradeRolloutInstant
 migrationId: UpgradeRolloutId
 reasons: string[]
 snapshot?: UpgradeRolloutSnapshot
-status: ("completed" | "contract-blocked" | "held" | "rolled-back" | "failed" | "interrupted")
+status: ("completed" | "contract-blocked" | "held" | "rolled-back" | "failed" | "snapshot-refused")
 yardId: UpgradeRolloutId
 }
 type: "upgrade-rollout.MigrationSettled"
@@ -400,7 +403,7 @@ data: {
 at: UpgradeRolloutInstant
 migrationId: UpgradeRolloutId
 reasons: string[]
-status: ("rolled-back" | "held" | "failed" | "interrupted")
+status: ("rolled-back" | "held" | "failed")
 yardId: UpgradeRolloutId
 }
 type: "upgrade-rollout.MigrationRollbackSettled"
@@ -446,7 +449,7 @@ type: "upgrade-rollout.HaltDecided"
 export interface UpgradeRolloutClosed {
 data: {
 at: UpgradeRolloutInstant
-status: ("completed" | "halted" | "rolled-back" | "needs-operator")
+status: ("completed" | "incomplete" | "halted" | "rolled-back" | "needs-operator")
 }
 type: "upgrade-rollout.Closed"
 }

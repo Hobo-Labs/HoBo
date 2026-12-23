@@ -13,6 +13,7 @@ import {
 	type UpgradeRolloutYard,
 } from "./upgrade-rollout-plan.js";
 
+export type PreflightResult = UpgradeRolloutYardPreflighted["data"]["result"];
 export type MigrationSettlement = Readonly<
 	Omit<UpgradeRolloutMigrationSettled["data"], "at" | "yardId" | "migrationId">
 >;
@@ -33,7 +34,8 @@ export type ClosedStatus = Extract<
 export interface YardProgress {
 	readonly yard: UpgradeRolloutYard;
 	readonly stage: number;
-	preflight: UpgradeRolloutYardPreflighted["data"]["result"] | undefined;
+	preflight: PreflightResult | undefined;
+	inspectionFailure: string | undefined;
 	started: boolean;
 	upgradeIntended: boolean;
 	upgradeSwapped: boolean;
@@ -44,6 +46,17 @@ export interface YardProgress {
 	operatorReason: string | undefined;
 	readonly migrations: Map<string, MigrationSettlement>;
 	readonly rollbacks: Map<string, RollbackSettlement>;
+}
+
+export function readyToSettle(progress: YardProgress): boolean {
+	if (progress.rolledBack || progress.operatorReason !== undefined)
+		return false;
+	if (progress.started)
+		return !progress.upgraded || progress.failure !== undefined;
+	return (
+		progress.inspectionFailure === undefined &&
+		progress.preflight?.status === "passed"
+	);
 }
 
 function invalidJournal(message: string): UpgradeRolloutError {
@@ -68,6 +81,7 @@ export class RolloutState {
 					yard,
 					stage: stage.index,
 					preflight: undefined,
+					inspectionFailure: undefined,
 					started: false,
 					upgradeIntended: false,
 					upgradeSwapped: false,
@@ -145,6 +159,8 @@ export class RolloutState {
 					);
 				}
 				progress.started = true;
+				this.#settledStages.delete(progress.stage);
+				this.#soaks.delete(progress.stage);
 				return;
 			}
 			case "upgrade-rollout.MigrationIntended":

@@ -61,7 +61,7 @@ message UpgradeRolloutControllerClaimed {
 message UpgradeRolloutPreflightResult {
   string status = 1;
   optional string from_release = 2;
-  optional string report_digest = 3;
+  string report_digest = 3;
   repeated string reasons = 4;
 }
 

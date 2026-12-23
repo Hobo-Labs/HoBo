@@ -73,9 +73,12 @@ package trails
 	fromRelease!:  string & !=""
 	reportDigest!: #UpgradeRolloutDigest
 } | {
-	status!:       "blocked" | "failed"
+	status!:       "already-upgraded"
+	reportDigest!: #UpgradeRolloutDigest
+} | {
+	status!:       "blocked"
 	reasons!:      [string & !="", ...string & !=""]
-	reportDigest?: #UpgradeRolloutDigest
+	reportDigest!: #UpgradeRolloutDigest
 }
 
 #UpgradeRolloutYardPreflighted: {
@@ -114,7 +117,7 @@ package trails
 	data!: {
 		yardId!:      #UpgradeRolloutId
 		migrationId!: #UpgradeRolloutId
-		status!:      "completed" | "contract-blocked" | "held" | "rolled-back" | "failed" | "interrupted"
+		status!:      "completed" | "contract-blocked" | "held" | "rolled-back" | "failed" | "snapshot-refused"
 		snapshot?:    #UpgradeRolloutSnapshot
 		reasons!:     [...string]
 		at!:          #UpgradeRolloutInstant
@@ -170,7 +173,7 @@ package trails
 	data!: {
 		yardId!:      #UpgradeRolloutId
 		migrationId!: #UpgradeRolloutId
-		status!:      "rolled-back" | "held" | "failed" | "interrupted"
+		status!:      "rolled-back" | "held" | "failed"
 		reasons!:     [...string]
 		at!:          #UpgradeRolloutInstant
 	}
@@ -222,7 +225,7 @@ package trails
 #UpgradeRolloutClosed: {
 	type!: "upgrade-rollout.Closed"
 	data!: {
-		status!: "completed" | "halted" | "rolled-back" | "needs-operator"
+		status!: "completed" | "incomplete" | "halted" | "rolled-back" | "needs-operator"
 		at!:     #UpgradeRolloutInstant
 	}
 }

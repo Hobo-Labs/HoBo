@@ -18,6 +18,7 @@ import {
 import {
 	ControllerProcess,
 	FROM_RELEASE,
+	LeaseHeld,
 	manualClock,
 	ProcessDied,
 	preflightRequest,
@@ -39,7 +40,7 @@ interface LiveDatabase {
 function poolFor(database: string): pg.Pool {
 	const url = new URL(LIVE_URL ?? "");
 	url.pathname = `/${database}`;
-	const pool = new pg.Pool({ connectionString: url.toString(), max: 4 });
+	const pool = new pg.Pool({ connectionString: url.toString(), max: 6 });
 	pool.on("error", () => {});
 	return pool;
 }
@@ -210,6 +211,19 @@ class LiveFleet {
 
 	ports(): UpgradeRolloutPorts {
 		return {
+			lease: async (rolloutId, run) => {
+				const session = await this.pool("control").connect();
+				try {
+					const { rows } = await session.query(
+						"SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS held",
+						[rolloutId],
+					);
+					if (rows[0].held !== true) throw new LeaseHeld();
+					return await run();
+				} finally {
+					session.release(true);
+				}
+			},
 			inspectYard: async (yardId) =>
 				preflightRequest({ currentVersion: await this.release(yardId) }),
 			bindMigration: ({ yardId }) => {
@@ -231,20 +245,20 @@ class LiveFleet {
 							verifiedAt: this.clock.now(),
 						};
 					},
-					replayErasures: async ({ takenAt }) => {
-						const erased = await this.sql(
-							"control",
-							"SELECT subject FROM erasures WHERE yard_id = $1 AND erased_at >= $2::timestamptz",
-							[yardId, takenAt],
-						);
-						for (const { subject } of erased) {
-							await this.sql(yardId, "DELETE FROM checkout WHERE id = $1", [
-								subject,
-							]);
-						}
-						return erased.length;
-					},
 				};
+			},
+			replayErasures: async ({ yardId }, { takenAt }) => {
+				const erased = await this.sql(
+					"control",
+					"SELECT subject FROM erasures WHERE yard_id = $1 AND erased_at >= $2::timestamptz",
+					[yardId, takenAt],
+				);
+				for (const { subject } of erased) {
+					await this.sql(yardId, "DELETE FROM checkout WHERE id = $1", [
+						subject,
+					]);
+				}
+				return erased.length;
 			},
 			swapRelease: async ({ yardId, toRelease }) => {
 				await this.sql(yardId, "UPDATE installed_release SET version = $1", [
@@ -303,14 +317,41 @@ describe.skipIf(!LIVE_URL)("upgrade rollout over PostgreSQL Yards", () => {
 		expect(await fleet.release("canary")).toBe(TARGET_RELEASE);
 		expect(await fleet.release("yard-c")).toBe(FROM_RELEASE);
 
+		const resumedPorts = fleet.ports();
+		const competing = () =>
+			runUpgradeRollout({
+				plan,
+				ports: fleet.ports(),
+				journal,
+				migrationJournal: journal,
+				clock: fleet.clock,
+			});
+		let refusals = 0;
 		const outcome = await runUpgradeRollout({
 			plan,
-			ports: fleet.ports(),
+			ports: {
+				...resumedPorts,
+				bindMigration: async (target) => {
+					const binding = await resumedPorts.bindMigration(target);
+					return {
+						...binding,
+						port: {
+							...binding.port,
+							applyPhase: async (phase, statements) => {
+								await expect(competing()).rejects.toBeInstanceOf(LeaseHeld);
+								refusals += 1;
+								return binding.port.applyPhase(phase, statements);
+							},
+						},
+					};
+				},
+			},
 			journal: postgresJournal(fleet.pool("control")),
 			migrationJournal: postgresJournal(fleet.pool("control")),
 			clock: fleet.clock,
 		});
 		expect(outcome.status).toBe("completed");
+		expect(refusals).toBeGreaterThan(0);
 		for (const yardId of YARDS) {
 			expect(await fleet.describe(yardId), yardId).toMatchObject({
 				release: TARGET_RELEASE,

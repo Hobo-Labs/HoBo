@@ -1,9 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { UpgradeRolloutFactRecord } from "./_generated/cue/trails/types.js";
-import type {
-	DataMigrationJournal,
-	DataMigrationStatus,
-} from "./migration-executor.js";
+import type { DataMigrationJournal } from "./migration-executor.js";
+import type { SchemaSnapshotRef } from "./schema-apply-port.js";
 import {
 	RolloutLedger,
 	RolloutSuperseded,
@@ -14,13 +12,16 @@ import {
 	rolloutStages,
 	type UpgradeRolloutPlan,
 } from "./upgrade-rollout-plan.js";
-import type {
-	ClosedStatus,
-	HaltDecision,
-	RolloutState,
-	YardProgress,
+import {
+	type ClosedStatus,
+	type HaltDecision,
+	type MigrationSettlement,
+	type RolloutState,
+	readyToSettle,
+	type YardProgress,
 } from "./upgrade-rollout-state.js";
 import {
+	type UpgradeRolloutClock,
 	type UpgradeRolloutPorts,
 	YardOperator,
 } from "./upgrade-rollout-yard.js";
@@ -40,17 +41,13 @@ export {
 	type UpgradeRolloutYard,
 } from "./upgrade-rollout-plan.js";
 export type {
+	UpgradeRolloutClock,
 	UpgradeRolloutHealth,
 	UpgradeRolloutMigrationBinding,
 	UpgradeRolloutMigrationTarget,
 	UpgradeRolloutPorts,
 	UpgradeRolloutReleaseSwap,
 } from "./upgrade-rollout-yard.js";
-
-export interface UpgradeRolloutClock {
-	now(): string;
-	sleep(milliseconds: number): Promise<void>;
-}
 
 export interface RunUpgradeRolloutOptions {
 	readonly plan: UpgradeRolloutPlan;
@@ -63,6 +60,7 @@ export interface RunUpgradeRolloutOptions {
 
 export type UpgradeRolloutStatus =
 	| "completed"
+	| "incomplete"
 	| "halted"
 	| "rolled-back"
 	| "needs-operator"
@@ -71,6 +69,7 @@ export type UpgradeRolloutStatus =
 export type UpgradeRolloutYardStatus =
 	| "pending"
 	| "preflight-blocked"
+	| "already-upgraded"
 	| "in-progress"
 	| "upgraded"
 	| "rolled-back"
@@ -83,7 +82,8 @@ export interface UpgradeRolloutYardOutcome {
 	readonly reasons: readonly string[];
 	readonly migrations: readonly {
 		readonly migrationId: string;
-		readonly status: DataMigrationStatus | "interrupted";
+		readonly status: MigrationSettlement["status"];
+		readonly snapshot?: SchemaSnapshotRef;
 	}[];
 }
 
@@ -98,6 +98,8 @@ export interface UpgradeRolloutOutcome {
 	};
 	readonly yards: readonly UpgradeRolloutYardOutcome[];
 }
+
+const SOAK_POLL_MS = 15_000;
 
 const SYSTEM_CLOCK: UpgradeRolloutClock = {
 	now: () => new Date().toISOString(),
@@ -115,18 +117,23 @@ function yardStatus(progress: YardProgress): UpgradeRolloutYardStatus {
 			: "upgraded";
 	}
 	if (progress.started) return "in-progress";
-	return progress.preflight === undefined ||
-		progress.preflight.status === "passed"
-		? "pending"
-		: "preflight-blocked";
+	if (progress.inspectionFailure !== undefined) return "preflight-blocked";
+	switch (progress.preflight?.status) {
+		case "already-upgraded":
+			return "already-upgraded";
+		case "blocked":
+			return "preflight-blocked";
+		default:
+			return "pending";
+	}
 }
 
 function yardOutcome(progress: YardProgress): UpgradeRolloutYardOutcome {
-	const preflight = progress.preflight;
+	const { preflight, inspectionFailure } = progress;
+	const blockedReasons =
+		preflight?.status === "blocked" ? preflight.reasons : [];
 	const reasons = [
-		...(preflight === undefined || preflight.status === "passed"
-			? []
-			: preflight.reasons),
+		...(inspectionFailure === undefined ? blockedReasons : [inspectionFailure]),
 		...(progress.failure === undefined ? [] : [progress.failure]),
 		...(progress.operatorReason === undefined ? [] : [progress.operatorReason]),
 	];
@@ -140,6 +147,9 @@ function yardOutcome(progress: YardProgress): UpgradeRolloutYardOutcome {
 				Object.freeze({
 					migrationId,
 					status: progress.rollbacks.get(migrationId)?.status ?? settled.status,
+					...(settled.snapshot === undefined
+						? undefined
+						: { snapshot: Object.freeze({ ...settled.snapshot }) }),
 				}),
 			),
 		),
@@ -171,7 +181,13 @@ function outcomeOf(
 function closingStatus(state: RolloutState): ClosedStatus {
 	const statuses = state.yards().map(yardStatus);
 	if (statuses.includes("needs-operator")) return "needs-operator";
-	if (state.halt === undefined) return "completed";
+	if (state.halt === undefined) {
+		return statuses.every(
+			(status) => status === "upgraded" || status === "already-upgraded",
+		)
+			? "completed"
+			: "incomplete";
+	}
 	return statuses.includes("rolled-back") && !statuses.includes("upgraded")
 		? "rolled-back"
 		: "halted";
@@ -199,7 +215,7 @@ class RolloutController {
 			ports: options.ports,
 			migrationJournal: options.migrationJournal,
 			ledger,
-			now: () => clock.now(),
+			clock,
 		});
 	}
 
@@ -219,19 +235,16 @@ class RolloutController {
 			type: "upgrade-rollout.ControllerClaimed",
 			data: { controllerId, at: this.#clock.now() },
 		});
-		for (const progress of state.yards()) {
-			await this.#operator.preflight(progress);
-		}
-		const canary = state.yard(this.#plan.definition.canary.yardId);
-		if (canary.preflight?.status !== "passed" && state.halt === undefined) {
-			await this.#halt(
-				"canary-preflight",
-				`canary Yard ${canary.yard.yardId} did not pass preflight`,
-			);
+		if (state.halt === undefined) {
+			for (const progress of state.yards()) {
+				await this.#operator.inspect(progress);
+			}
 		}
 		for (const stage of rolloutStages(this.#plan.definition)) {
+			if (await this.#awaitsCanaryInspection()) return "incomplete";
 			await this.#runStage(stage);
 		}
+		if (await this.#awaitsCanaryInspection()) return "incomplete";
 		if (
 			state.halt !== undefined &&
 			this.#plan.definition.upgradedYardsOnHalt === "roll-back"
@@ -241,6 +254,14 @@ class RolloutController {
 			}
 		}
 		const status = closingStatus(state);
+		if (
+			status === "incomplete" &&
+			state
+				.yards()
+				.some((progress) => yardStatus(progress) === "preflight-blocked")
+		) {
+			return status;
+		}
 		await this.#record({
 			type: "upgrade-rollout.Closed",
 			data: { status, at: this.#clock.now() },
@@ -248,13 +269,29 @@ class RolloutController {
 		return status;
 	}
 
+	async #awaitsCanaryInspection(): Promise<boolean> {
+		const state = this.#ledger.state;
+		const canary = state.yard(this.#plan.definition.canary.yardId);
+		if (
+			state.halt !== undefined ||
+			yardStatus(canary) !== "preflight-blocked"
+		) {
+			return false;
+		}
+		if (canary.inspectionFailure !== undefined) return true;
+		await this.#halt(
+			"canary-preflight",
+			`canary Yard ${canary.yard.yardId} did not pass preflight`,
+		);
+		return false;
+	}
+
 	async #runStage(stage: RolloutStage): Promise<void> {
 		const state = this.#ledger.state;
-		if (state.stageSettled(stage.index)) return;
-		const yards = stage.yards
-			.map((yard) => state.yard(yard.yardId))
-			.filter((progress) => progress.preflight?.status === "passed");
-		await this.#settleYards(stage, yards);
+		const yards = stage.yards.map((yard) => state.yard(yard.yardId));
+		const unsettled = yards.filter(readyToSettle);
+		if (state.stageSettled(stage.index) && unsettled.length === 0) return;
+		await this.#settleYards(stage, unsettled);
 		if (await this.#mustHalt(stage)) return;
 		await this.#soak(stage, yards);
 		if (await this.#breached(stage)) return;
@@ -318,8 +355,13 @@ class RolloutController {
 				data: { stage: stage.index, until, at },
 			});
 		}
-		const remaining = Date.parse(until) - Date.parse(this.#clock.now());
-		if (remaining > 0) await this.#clock.sleep(remaining);
+		const soaked = Date.parse(until);
+		for (;;) {
+			const remaining = soaked - Date.parse(this.#clock.now());
+			if (remaining <= 0) break;
+			await this.#clock.sleep(Math.min(remaining, SOAK_POLL_MS));
+			if (await this.#mustHalt(stage)) return;
+		}
 		const { targetRelease } = this.#plan.definition;
 		for (const progress of upgraded) {
 			if (!(await this.#operator.healthy(progress, targetRelease))) {
@@ -337,7 +379,7 @@ class RolloutController {
 			this.#plan.definition.rolloutId,
 		);
 		if (request === undefined) return false;
-		await this.#halt("operator-request", request.reason);
+		await this.#halt("operator-request", request.reason || "no reason given");
 		return true;
 	}
 
@@ -381,6 +423,14 @@ class RolloutController {
 }
 
 export async function runUpgradeRollout(
+	options: RunUpgradeRolloutOptions,
+): Promise<UpgradeRolloutOutcome> {
+	return options.ports.lease(options.plan.definition.rolloutId, () =>
+		lead(options),
+	);
+}
+
+async function lead(
 	options: RunUpgradeRolloutOptions,
 ): Promise<UpgradeRolloutOutcome> {
 	const ledger = await RolloutLedger.open(options.journal, options.plan);

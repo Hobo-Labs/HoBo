@@ -114,6 +114,8 @@ export interface YardRecord {
 	readonly snapshots: Map<string, readonly string[]>;
 }
 
+export class LeaseHeld extends Error {}
+
 export class RolloutFleet {
 	readonly clock = manualClock();
 	readonly journal = memoryRolloutJournal();
@@ -127,7 +129,7 @@ export class RolloutFleet {
 	readonly preflights = new Map<string, UpgradeDryRunRequest>();
 	readonly brokenRestores = new Set<string>();
 	readonly failingStatements = new Set<string>();
-	replayErasures = true;
+	readonly #leases = new Set<string>();
 	sourceSchemaReaders = (_yard: YardRecord): readonly string[] => [];
 	haltReason: string | undefined;
 
@@ -146,6 +148,15 @@ export class RolloutFleet {
 
 	ports(): UpgradeRolloutPorts {
 		return {
+			lease: async (rolloutId, run) => {
+				if (this.#leases.has(rolloutId)) throw new LeaseHeld();
+				this.#leases.add(rolloutId);
+				try {
+					return await run();
+				} finally {
+					this.#leases.delete(rolloutId);
+				}
+			},
 			inspectYard: (yardId) => {
 				this.inspected.push(yardId);
 				return this.preflights.get(yardId) ?? preflightRequest();
@@ -159,15 +170,11 @@ export class RolloutFleet {
 					),
 					verifiedAt: this.clock.now(),
 				}),
-				...(this.replayErasures
-					? {
-							replayErasures: (snapshot) => {
-								this.erasureReplays.push(`${target.yardId}:${snapshot.ref}`);
-								return 1;
-							},
-						}
-					: undefined),
 			}),
+			replayErasures: ({ yardId }, snapshot) => {
+				this.erasureReplays.push(`${yardId}:${snapshot.ref}`);
+				return 1;
+			},
 			swapRelease: (swap) => {
 				this.swaps.push(swap);
 				this.record(swap.yardId).release = swap.toRelease;

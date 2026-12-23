@@ -245,109 +245,109 @@
     {
       "name": "UpgradeRolloutYardPreflighted",
       "file": "upgrade_rollout.cue",
-      "line": 81,
+      "line": 84,
       "supported": true
     },
     {
       "name": "UpgradeRolloutYardStarted",
       "file": "upgrade_rollout.cue",
-      "line": 90,
+      "line": 93,
       "supported": true
     },
     {
       "name": "UpgradeRolloutMigrationIntended",
       "file": "upgrade_rollout.cue",
-      "line": 98,
+      "line": 101,
       "supported": true
     },
     {
       "name": "UpgradeRolloutSnapshot",
       "file": "upgrade_rollout.cue",
-      "line": 107,
+      "line": 110,
       "supported": true
     },
     {
       "name": "UpgradeRolloutMigrationSettled",
       "file": "upgrade_rollout.cue",
-      "line": 112,
+      "line": 115,
       "supported": true
     },
     {
       "name": "UpgradeRolloutReleaseSwapIntended",
       "file": "upgrade_rollout.cue",
-      "line": 124,
+      "line": 127,
       "supported": true
     },
     {
       "name": "UpgradeRolloutReleaseSwapped",
       "file": "upgrade_rollout.cue",
-      "line": 133,
+      "line": 136,
       "supported": true
     },
     {
       "name": "UpgradeRolloutYardUpgraded",
       "file": "upgrade_rollout.cue",
-      "line": 142,
+      "line": 145,
       "supported": true
     },
     {
       "name": "UpgradeRolloutYardFailed",
       "file": "upgrade_rollout.cue",
-      "line": 150,
+      "line": 153,
       "supported": true
     },
     {
       "name": "UpgradeRolloutMigrationRollbackIntended",
       "file": "upgrade_rollout.cue",
-      "line": 159,
+      "line": 162,
       "supported": true
     },
     {
       "name": "UpgradeRolloutMigrationRollbackSettled",
       "file": "upgrade_rollout.cue",
-      "line": 168,
+      "line": 171,
       "supported": true
     },
     {
       "name": "UpgradeRolloutYardRolledBack",
       "file": "upgrade_rollout.cue",
-      "line": 179,
+      "line": 182,
       "supported": true
     },
     {
       "name": "UpgradeRolloutYardNeedsOperator",
       "file": "upgrade_rollout.cue",
-      "line": 187,
+      "line": 190,
       "supported": true
     },
     {
       "name": "UpgradeRolloutSoakStarted",
       "file": "upgrade_rollout.cue",
-      "line": 196,
+      "line": 199,
       "supported": true
     },
     {
       "name": "UpgradeRolloutStageSettled",
       "file": "upgrade_rollout.cue",
-      "line": 205,
+      "line": 208,
       "supported": true
     },
     {
       "name": "UpgradeRolloutHaltDecided",
       "file": "upgrade_rollout.cue",
-      "line": 213,
+      "line": 216,
       "supported": true
     },
     {
       "name": "UpgradeRolloutClosed",
       "file": "upgrade_rollout.cue",
-      "line": 222,
+      "line": 225,
       "supported": true
     },
     {
       "name": "UpgradeRolloutFactRecord",
       "file": "upgrade_rollout.cue",
-      "line": 230,
+      "line": 233,
       "supported": true
     }
   ]
