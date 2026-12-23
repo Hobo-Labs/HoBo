@@ -1,42 +1,32 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { openSqlite } from "@hobo/core/sqlite";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpServer from "effect/http/HttpServer";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import { Kysely, sql } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	BetterAuthMemory,
 	BetterAuthStorageError,
-	createHoboBetterAuthHttpApp,
-	createHoboBetterAuthLayer,
 	createMemorySecondaryStorageLayer,
 	createNodeSqliteBetterAuthDatabaseLayer,
 	createSqliteSecondaryStorageLayer,
-	HoboBetterAuthCurrentUser,
 	RuntimeContext,
 	runHoboBetterAuthMigrations,
 	SecondaryStorage,
 	verifyHoboBetterAuthSchema,
 } from "../src/alchemy/index.js";
 import { NodeSqliteDialect } from "../src/alchemy/node-sqlite-dialect.js";
-
-const MeResponseSchema = Schema.Struct({
-	userId: Schema.NonEmptyString,
-	email: Schema.String,
-	name: Schema.String,
-	sessionId: Schema.NonEmptyString,
-});
-const decodeMeResponse = Schema.decodeUnknownSync(MeResponseSchema);
+import {
+	buildConfigLayer,
+	createAuthServerLayer as createServerLayer,
+	decodeMeResponse,
+	extractCookieHeader,
+} from "./auth-server.js";
 
 const tempDirs: string[] = [];
 
@@ -46,76 +36,16 @@ afterEach(() => {
 	}
 });
 
-const SHARED_OWNER_SIGNING_SECRET =
-	"hobo-owner-brokered-better-auth-signing-secret-v1-32bytes!";
-
-function extractCookieHeader(headers: Record<string, string>): string {
-	const raw = headers["set-cookie"] ?? "";
-	return raw
-		.split(/,(?=\s*[A-Za-z0-9_.-]+=)/u)
-		.map((part) => part.split(";")[0]?.trim() ?? "")
-		.filter((part) => part.length > 0)
-		.join("; ");
-}
-
-function buildConfigLayer(options: {
-	readonly baseUrl: string;
-	readonly signingSecret?: string;
-	readonly trustedOrigins?: string;
-}) {
-	return ConfigProvider.layer(
-		ConfigProvider.fromUnknown({
-			HOBO_AUTH_SECRET: options.signingSecret ?? SHARED_OWNER_SIGNING_SECRET,
-			HOBO_AUTH_BASE_URL: options.baseUrl,
-			HOBO_AUTH_BASE_PATH: "/api/auth",
-			HOBO_AUTH_TRUSTED_ORIGINS:
-				options.trustedOrigins ??
-				`${options.baseUrl},http://box-b.hobo.localhost`,
-		}),
-	);
-}
-
-function createAuthServerLayer(options: {
+function createAuthServerLayer({
+	dbPath,
+	...options
+}: Omit<Parameters<typeof createServerLayer>[0], "database"> & {
 	readonly dbPath: string;
-	readonly baseUrl: string;
-	readonly secondaryStorage?: Layer.Layer<SecondaryStorage>;
-	readonly signingSecret?: string;
-	readonly trustedOrigins?: string;
 }) {
-	const dbLayer = createNodeSqliteBetterAuthDatabaseLayer(options.dbPath);
-	const configLayer = buildConfigLayer({
-		baseUrl: options.baseUrl,
-		signingSecret: options.signingSecret,
-		trustedOrigins: options.trustedOrigins,
+	return createServerLayer({
+		...options,
+		database: createNodeSqliteBetterAuthDatabaseLayer(dbPath),
 	});
-	const authDeps =
-		options.secondaryStorage !== undefined
-			? Layer.mergeAll(dbLayer, options.secondaryStorage, configLayer)
-			: Layer.mergeAll(dbLayer, configLayer);
-	const authLayer = createHoboBetterAuthLayer({
-		id: "HoboAuthTest",
-		storeSessionInDatabase: true,
-	}).pipe(Layer.provide(authDeps));
-
-	const httpApp = createHoboBetterAuthHttpApp({
-		protectedHandler: Effect.gen(function* () {
-			const user = yield* HoboBetterAuthCurrentUser;
-			return HttpServerResponse.jsonUnsafe(
-				{
-					userId: user.userId,
-					email: user.email,
-					name: user.name,
-					sessionId: user.sessionId,
-				},
-				{ status: 200 },
-			);
-		}),
-	});
-
-	return HttpServer.serve()(httpApp).pipe(
-		Layer.provide(Layer.mergeAll(authLayer, RuntimeContext.phantom)),
-		Layer.provideMerge(NodeHttpServer.layerTest),
-	);
 }
 
 describe("Alchemy Better Auth runtime, SQLite restart durability, cross-box reuse, and SecondaryStorage contract", () => {

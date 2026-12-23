@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 case "${EVENT_NAME:-}" in
-  pull_request) ;;
+  pull_request | merge_group) ;;
   workflow_dispatch)
     echo "manual run; running the lane"
     exit 0
     ;;
   *)
-    echo "pull requests and manual runs only; not in the merge queue's required set"
+    echo "pull requests, refreshed merge groups and manual runs only"
     exit 78
     ;;
 esac

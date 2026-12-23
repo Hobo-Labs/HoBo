@@ -137,6 +137,24 @@
 			}
 		},
 		{
+			"description": "an acceptance given by another subject is rejected",
+			"request": {
+				"method": "POST",
+				"path": "/offers/accept/verify",
+				"body": {
+					"recipeId": "recipe.cloudflare-neon.portable-sql-api/v1",
+					"acceptedBy": "guest/someone-else"
+				}
+			},
+			"response": {
+				"status": 409,
+				"body": {
+					"valid": false,
+					"reasonCodes": ["SUBJECT_UNAUTHORIZED"]
+				}
+			}
+		},
+		{
 			"description": "an offer never carries a secret, token, claim URL, or connection string",
 			"request": {
 				"method": "POST",
