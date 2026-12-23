@@ -43,6 +43,7 @@ import type { CiProviderRegistry } from "./provider-contract.js";
 import { ACTIVE_STATES, type CiOfferPassed, route } from "./routing.js";
 import {
 	announceLease,
+	type LeaseObserver,
 	type ReservedLease,
 } from "./runner-order/lease-decision.js";
 import { accountForRepository } from "./runner-settings.js";
@@ -135,7 +136,7 @@ export class SqliteCiStore {
 			sharedBudget?: CiSharedBudgetHooks;
 			providers: CiProviderRegistry;
 			now?: () => number;
-			onLeaseReserved?: (reserved: ReservedLease) => void;
+			onLeaseReserved?: LeaseObserver;
 		} = { providers: new Map() },
 	) {
 		this.db = openSqlite(path);

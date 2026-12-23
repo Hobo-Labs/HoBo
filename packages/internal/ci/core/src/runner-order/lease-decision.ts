@@ -16,15 +16,14 @@ export type ReservedLease = Readonly<{
 	passedOver: readonly RunnerRouteSkip[];
 }>;
 
+export type LeaseObserver = (reserved: ReservedLease) => Promise<void> | void;
+
 export function announceLease(
-	observe: ((reserved: ReservedLease) => void) | undefined,
+	observe: LeaseObserver | undefined,
 	reserved: ReservedLease,
 ): void {
-	try {
-		observe?.(reserved);
-	} catch {
-		return;
-	}
+	if (!observe) return;
+	void (async () => observe(reserved))().catch(() => undefined);
 }
 
 export function leaseRouteEvent(

@@ -234,6 +234,9 @@ function leaseOf(
 			);
 }
 
+const NOT_SEEN_RUNNING =
+	"the reservation was made for this job, but no runner of that lease was seen running it";
+
 function namedLease(
 	entry: ActivityEntry,
 	leases: JobReceiptSources["leases"],
@@ -251,6 +254,7 @@ function leasedJob(
 ): RoutedJob | ReceiptUnknown {
 	if (isUnknown(jobs)) return jobs;
 	if ("status" in lease) return lease;
+	if (lease.actualJobId !== lease.jobId) return unknown(NOT_SEEN_RUNNING);
 	const job = jobs.find(({ id }) => id === lease.jobId);
 	return job
 		? { job, matchedBy: "lease" }
@@ -372,9 +376,7 @@ export function jobReceipt(
 	const observedUsage =
 		"status" in lease || ranOnLease
 			? usageOf(lease)
-			: unknown(
-					"the reservation was made for this job, but no runner of that lease was seen running it",
-				);
+			: unknown(NOT_SEEN_RUNNING);
 	return Object.freeze({
 		decision: entry,
 		run,

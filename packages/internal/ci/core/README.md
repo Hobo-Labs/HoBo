@@ -1031,12 +1031,12 @@ says so.
   and the figures behind it. It never changes the choice.
 - `SqliteCiStore` calls its `onLeaseReserved` option once per new lease, after
   the lease is committed. An existing lease calls nothing, and an observer that
-  throws leaves the lease as it is, so a lost entry never stops a job.
+  throws or rejects leaves the lease as it is, so a lost entry never stops a job.
 - `leaseRouteEvent(reserved, node)` turns that into a journal event whose
   `jobId` is the lease's id. The lease names its GitHub job.
 - `jobReceipt` joins a `lease` entry to its own lease by id, never by label,
-  and to the run by the GitHub job that lease names. Usage counts only when that lease's
-  runner ran this job.
+  and to the run only when that lease's runner was seen running the job it was
+  made for. Otherwise the run, estimate and usage are unknown.
 
 A job that has no lease yet has no `lease` entry; that is not a routing choice.
 

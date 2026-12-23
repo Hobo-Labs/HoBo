@@ -85,21 +85,17 @@ function outcomeOf(decision: RunnerRouteDecision): ActivityOutcome {
 	);
 }
 
-const CHOSEN_BY: ReadonlyMap<string, string> = new Map([
-	[
-		"lease",
-		"The relay chose it by price and budget among the account's offers; it did not walk the committed runner order.",
-	],
-	[
-		"provider",
-		"The relay chose it by the account's provider priority; it did not walk the committed runner order.",
-	],
+const DECIDED_BY: ReadonlyMap<string, string> = new Map([
+	["lease", "price and budget among the account's offers"],
+	["provider", "the account's provider priority"],
 ]);
 
 function whyOf(mode: string, decision: RunnerRouteDecision): string {
-	const chosenBy = CHOSEN_BY.get(mode);
+	const decidedBy = DECIDED_BY.get(mode);
 	const why = describeDecision(decision);
-	return chosenBy === undefined ? why : `${why} ${chosenBy}`;
+	if (decidedBy === undefined) return why;
+	const sentence = /[.!?]$/u.test(why) ? why : `${why}.`;
+	return `${sentence} The relay decided by ${decidedBy}; it did not walk the committed runner order.`;
 }
 
 type Gathered = {

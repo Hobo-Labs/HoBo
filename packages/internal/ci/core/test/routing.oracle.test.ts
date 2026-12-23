@@ -2265,7 +2265,7 @@ const passedOverCases = {
 		expected: {
 			reason: "budget_limit",
 			detail:
-				"$0.012000 more than the account budget of $0.010000 allows, with $0.000007 spent or held",
+				"it costs $0.012000, and $0.000007 of the account budget of $0.010000 is spent or held",
 		},
 	},
 	"provider budget": {
@@ -2273,7 +2273,7 @@ const passedOverCases = {
 		expected: {
 			reason: "budget_limit",
 			detail:
-				"$0.000010 more than its budget of $0.000019 allows, with $0.000010 spent or held",
+				"it costs $0.000010, and $0.000010 of its budget of $0.000019 is spent or held",
 		},
 	},
 	"policy ceiling": {

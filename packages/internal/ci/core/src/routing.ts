@@ -370,13 +370,13 @@ export function route(
 				return pass(
 					offer,
 					"budget_limit",
-					`${usd(paid)} more than the account budget of ${usd(account.budgetMicros)} allows, with ${usd(spent + held)} spent or held`,
+					`it costs ${usd(paid)}, and ${usd(spent + held)} of the account budget of ${usd(account.budgetMicros)} is spent or held`,
 				);
 			if (providerSpent + paid > offer.budgetMicros)
 				return pass(
 					offer,
 					"budget_limit",
-					`${usd(paid)} more than its budget of ${usd(offer.budgetMicros)} allows, with ${usd(providerSpent)} spent or held`,
+					`it costs ${usd(paid)}, and ${usd(providerSpent)} of its budget of ${usd(offer.budgetMicros)} is spent or held`,
 				);
 			if (common) {
 				const durationMs =
@@ -494,7 +494,9 @@ export function route(
 	);
 	if (!selected) return undefined;
 	const terms = (candidate: (typeof candidates)[number]) =>
-		`${usd(candidate.paid)} and ${candidate.reservedFree} included minutes`;
+		candidate.sandboxReservedAllowance
+			? `${usd(candidate.paid)} after its included sandbox allowance`
+			: `${usd(candidate.paid)} and ${candidate.reservedFree} included minutes`;
 	const chosen = prioritized.find(
 		(candidate) => candidate.offer.id === selected.offer.id,
 	);
