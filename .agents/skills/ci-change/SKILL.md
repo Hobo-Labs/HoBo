@@ -56,8 +56,9 @@ Pull requests, merge groups and pushes to `main` run one workflow,
 - `validate` ("Validate planned checks"; "Main integration" on `main`) plans
   the lanes with `scripts/ci/workflow.mts distribute`. When the plan fits one
   runner it runs the lanes itself; otherwise it outputs `groups` and
-  `indexes` and runs nothing else. A pull request never splits while a
-  merge-group run is queued or running, so merge groups get the runners.
+  `indexes` and runs nothing else. While a
+  merge-group run is queued or running, a pull request splits only when active
+  jobs plus its groups leave five of the 20 hosted runners free.
 - `validate-parts` ("Validate group N") is a matrix over `indexes`, one runner
   per group, on a 4-CPU relay. Each part uploads `validation-part-N`. Docker
   lanes are never in a group.

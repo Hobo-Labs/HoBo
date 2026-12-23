@@ -425,7 +425,7 @@ export function selectRelevantChecks(
 	}
 
 	const oracleSourcesChanged = touchedAny([
-		/^packages\/internal\/(?:ci\/core|core\/commands|core\/control-plane|economics\/dispatcher|providers\/ci\/runner-catalog)\/(?:src\/.+\.ts|test\/[^/]+\.oracle\.test\.ts)$/u,
+		/^packages\/internal\/(?:ci\/core|core\/commands|core\/control-plane|core\/deployment-client|economics\/(?:broker|dispatcher)|providers\/ci\/runner-catalog)\/(?:src\/.+\.ts|test\/[^/]+\.oracle\.test\.ts)$/u,
 		/^eslint\.oracle\.config\.mjs$/u,
 		/^scripts\/(?:checks\/oracles-lint|lib\/lane-verdicts)\.mts$/u,
 	]);

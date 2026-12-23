@@ -89,6 +89,10 @@ pattern that never matches; `assertInputLinear` screens one fixed input, for a
 fast tier; `ownPatterns(patterns, shared)` and `profilePatterns` pick what a
 caller adds.
 
+A sweep of a whole redactor can take several minutes. `part: { index, count }`
+measures every `count`-th input from `index`, so test files that each take one
+part run at the same time and together measure every input once.
+
 ## The differential
 
 `redaction-differential` holds a redactor to the one it replaced.

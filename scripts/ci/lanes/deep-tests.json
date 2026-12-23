@@ -17,5 +17,5 @@
   },
   "privileged": null,
   "timeout_minutes": 20,
-  "notes": "Runs test:deep in every package that has it; each shard takes every third package of the sorted list. seconds is the target for one shard. Its longest suites are one file each, @hobo/redaction and @hobo/identity-auth-md, which took 672 s and 558 s on a 4-CPU container that was running other suites."
+  "notes": "Runs test:deep in every package that has it; each shard takes every third package of the sorted list. seconds is the target for one shard. Its longest suites are @hobo/identity-auth-md, 391 s, and @hobo/redaction, both split over several files; measured on a 4-CPU container that was running other suites."
 }

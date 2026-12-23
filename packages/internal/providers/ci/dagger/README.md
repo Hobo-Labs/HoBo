@@ -8,7 +8,7 @@ pinned upstream SDK is `@dagger.io/dagger` 0.21.11.
 
 ## Native Dagger CI checks without Cloud execution
 
-The new Dagger 1.0 beta uses `dagger.toml`, `dagger.lock`, and `dagger check`.
+Dagger 1.x uses `dagger.toml`, `dagger.lock`, and `dagger check`.
 Checks can run on a laptop with a Linux container runtime or on an engine your
 team operates, without a Dagger Cloud account. HoBo uses the installed native
 CLI for this surface; the older SDK adapter below remains a separate API.
@@ -20,7 +20,7 @@ in the consuming repository from [`examples/local-checks.json`](examples/local-c
 ```json
 {
   "engine": "local",
-  "cliVersion": "1.0.0-beta.21",
+  "cliVersion": "1.0.0",
   "workspace": ".",
   "filters": [],
   "skip": [],
@@ -32,7 +32,11 @@ in the consuming repository from [`examples/local-checks.json`](examples/local-c
 ```
 
 Set `cliVersion` to the exact installed 1.x version from `dagger version`.
-Version 1.0.0-beta.21 is exercised by this package's live Linux acceptance lane.
+Version 1.0.0 is exercised by this package's live Linux acceptance lane.
+HoBo runs checks with `--progress=report`: when the run ends, Dagger lists each
+check with its result and the output of each failed container. It prints nothing
+before that. The `plain` mode of 1.0.0 can drop the last lines that a failed
+container printed.
 Install it using the [upstream installation guide](https://docs.dagger.io/getting-started/install/).
 HoBo checks the version before
 starting checks and never downloads or upgrades a CLI. Run from the repository

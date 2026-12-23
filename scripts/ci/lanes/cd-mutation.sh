@@ -10,6 +10,15 @@ if [ "$shard" = 3 ]; then
 	timeout 15m pnpm run test:mutation
 	exit
 fi
+if [ "$shard" = 4 ]; then
+	filters=(--filter=@hobo/economics-dispatcher --filter=@hobo/economics-broker
+		--filter=@hobo/control-plane --filter=@hobo/deployment-client)
+	pnpm exec turbo run build "${filters[@]}" \
+		--concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}" --output-logs=new-only
+	timeout 15m pnpm --workspace-concurrency=1 "${filters[@]}" \
+		run test:oracles --sample 5 --seed 4728
+	exit
+fi
 
 pnpm exec turbo run build --filter=@hobo/cd-core --filter=@hobo/cd-resolver-components \
 	--filter=@hobo/example-cd-conformance-kit \

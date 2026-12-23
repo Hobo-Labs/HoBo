@@ -190,7 +190,7 @@
 		"jsdom": "26.1.0",
 		"pg": "8.22.0",
 		"selfsigned": "^5.5.0",
-		"undici": "7.29.0",
+		"undici": "7.30.5",
 		"vitest": "^5.1.2",
 		"@hobo/testing-conformance": "workspace:*",
 		"@hobo/bindles": "workspace:*",

@@ -1480,7 +1480,7 @@ test("oracle laws and the sources they cover select lint:oracles in CI", () => {
 	])
 		assert.ok(selectsOracleLint(file), file);
 	assert.ok(
-		!selectsOracleLint("packages/internal/economics/broker/src/index.ts"),
+		!selectsOracleLint("packages/internal/economics/pricing/src/index.ts"),
 	);
 });
 
