@@ -157,7 +157,7 @@ Plan for these limits:
 - Each server keeps every audit and throttle event in memory until it exits,
   even when it also writes them to a sink. The hour above held 34,515 events,
   about 19 MB. Restart long-lived servers on a schedule that fits your memory.
-- `hobo mcp serve` applies the call limit only to delegated sessions.
+- The `hobo-mcp` server applies the call limit only to delegated sessions.
 
 ## Size a host
 
