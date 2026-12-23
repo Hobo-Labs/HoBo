@@ -793,8 +793,8 @@ declare every file, because two pull requests that pass alone can fail together.
 declaration or that `ci:check-wide` does not run, and the planner stops on one.
 `test/relevant-check-policy.test.ts` plans a change to one tracked file under each
 top-level path and expects every check that declares every file.
-`tools:doctor` takes the base in CI and checks the format of changed CUE files
-only; without a base it checks all of them.
+`tools:doctor` checks the format of every CUE file, because a new cue version can
+format files that a change did not touch.
 
 Run skill typechecking and the full scripts harness during local development
 or manual verification. Neither is a product promotion prerequisite. A clean
