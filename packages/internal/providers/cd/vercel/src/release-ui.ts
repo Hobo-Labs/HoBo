@@ -38,14 +38,14 @@ if(statusLine.dataset.after && 'EventSource' in window){
  const stop=()=>{stream.close();stale()};
  stream.onopen=()=>{statusLine.textContent='Connected · Watching for changes.'};
  for(const event of ['error','end','gap'])stream.addEventListener(event,stop);
- for(const event of ['release.Recorded','release.EvidenceAttached','release.Withdrawn','release.PlanAccepted','release.OperationIntent','release.OperationAccepted','release.OperationUncertain','release.OperationCancelled','release.PlanProposed','release.PlanApproved','release.PlanRejected','release.StepObserved','release.ControlChanged','trail.Planned','trail.Validated','saga.StepEmitted','deployment.Converged','deployment.ReconcileBlocked','rollout.ShiftRequested','rollout.TrafficObserved','cd.YardAuthorityObserved','cd.YardTrafficRestored','env.PromoteRequested','env.PromoteRejected','env.PromoteSuperseded','env.Promoted','env.PromoteRolledBack']){
+ for(const event of ['release.Recorded','release.EvidenceAttached','release.Withdrawn','release.PlanAccepted','release.OperationIntent','release.OperationAccepted','release.OperationUncertain','release.OperationCancelled','release.PlanProposed','release.PlanApproved','release.PlanRejected','release.ControlChanged','trail.Planned','trail.Validated','saga.StepEmitted','deployment.Converged','deployment.ReconcileBlocked','rollout.ShiftRequested','rollout.TrafficObserved','cd.YardAuthorityObserved','cd.YardTrafficRestored','env.PromoteRequested','env.PromoteRejected','env.PromoteSuperseded','env.Promoted','env.PromoteRolledBack']){
   stream.addEventListener(event,message=>{
    try{
     if(JSON.parse(message.data).data.releaseId===statusLine.dataset.release)stop();
    }catch{stop()}
   });
  }
- stream.addEventListener('release.RecoveryObserved',stop);
+ stream.addEventListener('release.StepObserved',stop);
  window.addEventListener('pagehide',()=>stream.close());
 }else if(statusLine.dataset.after)stale();
 `;

@@ -308,7 +308,7 @@ it("names the step hold, the unhealthy target, drift and a refused recovery wher
 	]);
 }, 30_000);
 
-it("marks an open release page stale when a recovery is observed", async () => {
+it("marks an open failed release stale when another release restores its target", async () => {
 	const name = app("watched");
 	const { candidate } = await failed(name);
 	await open("reader", candidate.releaseId, async (page) => {
@@ -316,7 +316,10 @@ it("marks an open release page stale when a recovery is observed", async () => {
 		await expect
 			.poll(() => monitor.textContent(), { timeout: 10_000 })
 			.toContain("Connected");
-		await world.recover({ app: name, planId: candidate.planId });
+		await world.settle(
+			{ app: name, version: "2.3.0", generation: 2, operation: "restore" },
+			"READY",
+		);
 		await expect
 			.poll(() => monitor.textContent(), { timeout: 10_000 })
 			.toContain("Stale");
