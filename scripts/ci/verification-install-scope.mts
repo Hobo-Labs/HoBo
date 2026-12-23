@@ -323,6 +323,11 @@ export function verificationInstallDirs(
 			case "cloudflare-workerd":
 				addProvider(seeds, id);
 				break;
+			case "fleet-integration":
+				seeds.add("@hobo/fleet-authority");
+				seeds.add("@hobo/fleet-nats");
+				seeds.add("@hobo/fleet-p2p");
+				break;
 			case "release-integration":
 				seeds.add("@hobo/cli");
 				break;
