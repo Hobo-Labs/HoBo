@@ -153,7 +153,7 @@ and recovery choices for each target. Refresh a stale page before acting.
 matches **Proposed revision** after a promotion. A failed step shows the
 **Failure reason** and links **Previous healthy** to that release. A closed
 change window, a rejected plan and a missing health sample each have their own
-message. The page is read-only, so it has no promote control.
+message, shown only on the target it applies to. The page is read-only, so it has no promote control.
 
 For reviewed Yard deliveries, open **Migration history**. Expand **Route and
 evidence** to check the Station, Junction, service dependencies and digests.

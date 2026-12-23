@@ -30,7 +30,7 @@ const proof = digest("evidence");
 const owner: PrincipalRef = { kind: "user", id: "author" };
 const reviewer: PrincipalRef = { kind: "user", id: "reviewer" };
 type Condition = Readonly<{
-	closedWindowSteps?: readonly string[];
+	closedWindow?: Readonly<{ planId: Digest; stepIds: readonly string[] }>;
 	healthy?: boolean;
 }>;
 type Rollout = Readonly<{
@@ -38,6 +38,7 @@ type Rollout = Readonly<{
 	version: string;
 	generation: number;
 	operation?: "deploy" | "restore";
+	alsoTo?: readonly string[];
 }>;
 
 export async function openLineageWorld() {
@@ -58,7 +59,13 @@ export async function openLineageWorld() {
 	const targets = new Map<string, Readonly<{ id: Digest; revision: Digest }>>();
 	const recorded = new Set<string>();
 
-	async function prepare({ app, version, generation, operation }: Rollout) {
+	async function prepare({
+		app,
+		version,
+		generation,
+		operation,
+		alsoTo = [],
+	}: Rollout) {
 		const revision = digest(`${app} ${version}`);
 		const release = create(ReleaseRecordSchema, {
 			v: 1,
@@ -135,10 +142,12 @@ export async function openLineageWorld() {
 				expiresAt,
 				currency: "USD",
 				ceilingMinor: 500,
-				stepOrder: ["publish"],
-				assignments: [
-					{
-						target,
+				stepOrder: ["publish", ...alsoTo],
+				assignments: ["publish", ...alsoTo].map((stepId) => {
+					const destination =
+						stepId === "publish" ? target : { ...target, resourceId: stepId };
+					return {
+						target: destination,
 						operation: action.operation,
 						runtime: action.runtime,
 						mediaType: action.mediaType,
@@ -146,7 +155,7 @@ export async function openLineageWorld() {
 						recovery: action.recovery,
 						assurance: action.assurance,
 						exposure: { unit: action.unit, percent: 100 },
-						stepId: "publish",
+						stepId,
 						memberKey: "web",
 						predecessorId: "2.3.0",
 						stateVersion: "7",
@@ -159,14 +168,14 @@ export async function openLineageWorld() {
 						compatibilityDigest: proof,
 						probe: {
 							tenant,
-							target,
+							target: destination,
 							revision: "cap-1",
 							observedAt: now(),
 							expiresAt,
 							actions: [action],
 						},
-					},
-				],
+					};
+				}),
 			},
 			ctx,
 		);
@@ -306,7 +315,9 @@ export async function openLineageWorld() {
 				return {
 					assurance: "identical-bytes",
 					pendingApprovals: 0,
-					closedWindowSteps: condition.closedWindowSteps ?? [],
+					...(condition.closedWindow && {
+						closedWindow: condition.closedWindow,
+					}),
 					nextActions: reader.principal.kind === "agent" ? [] : ["execute"],
 					...(condition.healthy && {
 						observed: {

@@ -4,9 +4,11 @@ import {
 	isReleaseHistory,
 	isReleaseTrail,
 	isVerifiedRevision,
+	isWindowHold,
 	type ReleaseBreach,
 	type ReleaseTrail,
 	type VerifiedRevision,
+	type WindowHold,
 } from "@hobo/cd-core/service";
 import type { CdHost } from "@hobo/cli/cd-platform";
 import { z } from "zod";
@@ -56,6 +58,7 @@ const target = z.object({
 	percent: z.number().int().min(0).max(100).optional(),
 	assurance: label.optional(),
 	evidenceRefs: z.array(digest).max(64),
+	hold: z.custom<WindowHold>(isWindowHold).optional(),
 	stable: z.custom<VerifiedRevision>(isVerifiedRevision).optional(),
 	breach: z.custom<ReleaseBreach>(isReleaseBreach).optional(),
 });
@@ -173,7 +176,22 @@ function listHtml(page: z.infer<typeof listing>, cursor: string | null) {
 			: '<p class="empty">No releases in this view.</p>')
 	);
 }
-function decision(target: Target, facts: Detail, observed: Detail["observed"]) {
+function reasonsFor(target: Target, facts: Detail) {
+	return facts.reasons.filter((reason) => {
+		if (reason === "OUTSIDE_WINDOW") return target.hold === reason;
+		if (!facts.desired.some((item) => item.breach)) return true;
+		if (reason === "HEALTH_BREACH") return !!target.breach;
+		if (reason === "RECOVERY_UNAVAILABLE")
+			return !!target.breach && !target.breach.previous;
+		return true;
+	});
+}
+function decision(
+	target: Target,
+	facts: Detail,
+	observed: Detail["observed"],
+	reasons: readonly string[],
+) {
 	if (facts.withdrawn)
 		return ["Held", "This release was withdrawn. Select an eligible release."];
 	if (facts.state === "uncertain")
@@ -195,7 +213,7 @@ function decision(target: Target, facts: Detail, observed: Detail["observed"]) {
 				? "This revision failed its health policy. Review recovery to the previous healthy revision."
 				: "This revision failed its health policy. No previous healthy revision is recorded.",
 		];
-	if (facts.reasons.includes("DENIED"))
+	if (reasons.includes("DENIED"))
 		return ["Held", "A reviewer rejected this plan. Propose a new one."];
 	if (observed && facts.health === "unhealthy")
 		return ["Failed", "Unhealthy. Halt exposure and review recovery."];
@@ -203,16 +221,16 @@ function decision(target: Target, facts: Detail, observed: Detail["observed"]) {
 		return ["Stale", "Refresh health evidence before continuing."];
 	if (
 		(facts.pendingApprovals ?? 0) > 0 ||
-		facts.reasons.includes("APPROVAL_REQUIRED")
+		reasons.includes("APPROVAL_REQUIRED")
 	)
 		return ["Held", "An independent approval is required."];
-	if (facts.reasons.includes("OUTSIDE_WINDOW"))
+	if (reasons.includes("OUTSIDE_WINDOW"))
 		return ["Held", "The change window is closed. Wait for it to open."];
-	if (facts.reasons.includes("HEALTH_UNKNOWN"))
+	if (reasons.includes("HEALTH_UNKNOWN"))
 		return ["Pending", "No health sample for this revision yet."];
-	if (facts.reasons.includes("SOURCE_PENDING"))
+	if (reasons.includes("SOURCE_PENDING"))
 		return ["Pending", "Wait for the provider to finish processing."];
-	if (facts.reasons.length)
+	if (reasons.length)
 		return ["Held", "Resolve the listed blockers before continuing."];
 	if (!observed)
 		return [
@@ -271,7 +289,8 @@ function trust(value: string | undefined) {
 function row(target: Target, facts: Detail) {
 	const observed =
 		facts.observed?.targetId === target.targetId ? facts.observed : undefined;
-	const [status, reason] = decision(target, facts, observed);
+	const reasons = reasonsFor(target, facts);
+	const [status, reason] = decision(target, facts, observed, reasons);
 	const current = observed?.exposure;
 	const recovery =
 		target.recovery &&
@@ -282,9 +301,7 @@ function row(target: Target, facts: Detail) {
 		!facts.withdrawn
 			? `Eligible · ${target.recovery}`
 			: "Unavailable";
-	const blockers = facts.reasons.length
-		? ` · ${escapeHtml(facts.reasons.join(", "))}`
-		: "";
+	const blockers = reasons.length ? ` · ${escapeHtml(reasons.join(", "))}` : "";
 	const source =
 		[target.provider, target.campId].filter(Boolean).join(" · ") || "Unknown";
 	const dependencies = target.dependencyIds?.join(", ");

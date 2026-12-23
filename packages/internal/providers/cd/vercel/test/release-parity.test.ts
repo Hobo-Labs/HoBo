@@ -102,11 +102,13 @@ const paths = {
 		return { candidate, badge: "Healthy", reasons: [], stable: candidate };
 	},
 	async "outside its window"(name) {
-		world.observe(name, { closedWindowSteps: ["publish"] });
 		const candidate = await world.accept({
 			app: name,
 			version: "2.4.0",
 			generation: 0,
+		});
+		world.observe(name, {
+			closedWindow: { planId: candidate.planId, stepIds: ["publish"] },
 		});
 		return { candidate, badge: "Held", reasons: ["OUTSIDE_WINDOW"] };
 	},
@@ -221,6 +223,42 @@ it.each<[string, (name: string) => Promise<Expected>]>(Object.entries(paths))(
 	},
 	30_000,
 );
+
+it("explains a closed window or a failure only on its own target", async () => {
+	const name = app("targets");
+	world.observe(name, {});
+	const failure = await world.settle(
+		{
+			app: name,
+			version: "2.4.0",
+			generation: 0,
+			alsoTo: ["region-closed", "region-open"],
+		},
+		"HEALTH_BREACH",
+	);
+	world.observe(name, {
+		closedWindow: { planId: failure.planId, stepIds: ["region-closed"] },
+	});
+	const { stderr } = await command("reader", ["plans", "show", failure.planId]);
+	expect(
+		stderr
+			.split(/^Target /mu)
+			.map((part) => part.includes("Held OUTSIDE_WINDOW")),
+	).toEqual([false, false, true, false]);
+	await open("reader", failure.releaseId, async (page) => {
+		const stages = page.locator(".stage");
+		expect(await stages.locator(".release-state").allTextContents()).toEqual([
+			"Failed",
+			"Held",
+			"Pending",
+		]);
+		expect(await stages.locator("p").allTextContents()).toEqual([
+			"This revision failed its health policy. No previous healthy revision is recorded. · RECOVERY_UNAVAILABLE, HEALTH_BREACH",
+			"The change window is closed. Wait for it to open. · OUTSIDE_WINDOW",
+			"Awaiting a provider observation. Check the step timeline.",
+		]);
+	});
+}, 30_000);
 
 it("offers a proposal-only agent no promotion and shows other scopes nothing", async () => {
 	const name = app("scope");
