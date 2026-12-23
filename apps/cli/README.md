@@ -137,6 +137,12 @@ The SDK reference documents the allowed actions, five-minute expiry,
 spending cap in millionths and audit lookup. Use `inspect` with the original
 operation ID after any interrupted delivery.
 
+A result of `failed`, `unknown`, `denied`, `refused` or `unavailable` exits
+with an error. For `unknown`, the executor named in the plan can send the same
+`execute` request again. It only checks the deployment and never repeats the
+change. If a later operation has started, the result stays `unknown`. Use
+`diagnose` instead of trying again.
+
 The TypeScript command handler shares the SDK’s generated Protobuf and CUE
 parser. `test/operations.test.ts` replays one decision through the SDK,
 CLI, MCP, console and API. It checks concurrent delivery and refusal paths
@@ -551,6 +557,9 @@ platform and version, free disk space, the loopback port, the firewall state
 and the networks with outbound access. The plan marks each container, network
 and volume as `create`, `reuse`, `adopt` or `refuse`. If the host is not ready,
 `hobo up` returns `HOBO_LOCAL_DESTINATION_BLOCKED` with one next step.
+It returns the same code when Docker Engine or Compose is unavailable, an
+approved image is missing or the approval does not match the Bindle,
+`local.compose.json`, mounted files or image tags.
 `plan.blockers` lists every problem found:
 
 | Blocker | Cause |
@@ -619,6 +628,8 @@ remove a changed network or volume when one is the cause. HoBo never removes a
 volume itself. If the difference is only an extra network connection,
 disconnecting it also clears the quarantine. Only
 the account that owns the approval can start or stop the deployment.
+`hobo down` from another account returns `HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`
+and changes nothing.
 
 The bounded authorization model projects to the following flow. It omits 64
 internal steps and does not cover execution after placement.
@@ -785,8 +796,9 @@ The CLI returns only after a real HTTP readiness probe. Authenticated loopback
 control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
-Both paths pass a Bindle’s 204, 205 and 304 responses through without a body and
-keep each `Set-Cookie` header separate.
+Both paths pass a Bindle’s 204, 205 and 304 responses through without a body,
+keep each `Set-Cookie` header separate and carry binary bodies unchanged. This
+holds on the `local`, `cloud-native` and `wasm` component hosts.
 
 Every plain-HTTP loopback listener the CLI opens (served Bindles, the worker
 control port, the CD listener, fleet pairing and the GitHub App callback)
@@ -1415,7 +1427,7 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 |---------|----------------|---------|
 | local component host | bindle entrypoint as `(Request) => Response` | `@hobo/runtime-local` + `packages/internal/providers/bindles/hono` |
 | wasm host | bundles `src/<name>.ts` to wasi:http in Wasmtime sandboxes | `@hobo/runtime-wasm` |
-| oci host | WASM packed as OCI, scheduled on Kubernetes through kubectl | `@hobo/runtime-oci` |
+| oci host | container images on Kubernetes through kubectl; it can't run private components yet | `@hobo/runtime-oci` |
 | cloud-native host | local mock and the explicitly registered Cloudflare remote handler | `@hobo/runtime-cloud-native` |
 | mesh env | `x-hobo-env-*` when a Camp injects configuration | Camp mesh |
 
