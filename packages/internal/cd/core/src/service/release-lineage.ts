@@ -25,3 +25,24 @@ export function isReleaseBreach<T>(value: T): value is T & ReleaseBreach {
 export function isWindowHold<T>(value: T): value is T & WindowHold {
 	return checkWindowHold(value).ok;
 }
+
+const SHELL_SAFE = /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/u;
+export function keepSetCommand({
+	campId,
+	currentSetId,
+	rolloutStatus,
+}: Readonly<{
+	campId?: string | undefined;
+	currentSetId?: string | undefined;
+	rolloutStatus?: string | undefined;
+}>) {
+	if (
+		rolloutStatus !== "UNKNOWN_OUTCOME" ||
+		!campId ||
+		!currentSetId ||
+		!SHELL_SAFE.test(campId) ||
+		!SHELL_SAFE.test(currentSetId)
+	)
+		return;
+	return `hobo cd rollback --camp ${campId} --to ${currentSetId} --reason unknown-outcome`;
+}

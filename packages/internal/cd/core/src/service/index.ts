@@ -8,6 +8,7 @@ export {
 	isReleaseBreach,
 	isVerifiedRevision,
 	isWindowHold,
+	keepSetCommand,
 	type ReleaseBreach,
 	type VerifiedRevision,
 	type WindowHold,

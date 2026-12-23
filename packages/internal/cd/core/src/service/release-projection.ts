@@ -27,6 +27,7 @@ import {
 	type OperationStatus,
 	releaseOperationId,
 } from "../reconcile/release-operations.js";
+import { parseSet } from "../sets/codec.js";
 import { acceptedReceipt, followStream } from "./release-continuation.js";
 import { safeText } from "./release-label.js";
 import type { ReleaseBreach, VerifiedRevision } from "./release-lineage.js";
@@ -252,6 +253,7 @@ export function releaseProjection(
 	const regressed = new Set<string>();
 	const recoveries = new Map<string, number>();
 	const breaches = new Map<string, BreachLink[]>();
+	const currentSets = new Map<string, string>();
 	const destinationKey = (app: string, target: PlanEntry["desired"][number]) =>
 		JSON.stringify([app, target.targetId, target.memberKey]);
 	const revisionKey = (
@@ -446,9 +448,20 @@ export function releaseProjection(
 				...target,
 				operationId,
 				rolloutStatus,
+				currentSetId:
+					rolloutStatus === "UNKNOWN_OUTCOME" && target.campId
+						? currentSets.get(target.campId)
+						: undefined,
 				...lineage(plan, target, step?.breach),
 			};
 		});
+	}
+	function trackSet(streamId: string, data: JsonObject) {
+		try {
+			const set = parseSet(data);
+			if (set.tenant === tenant && streamId === CD_STREAMS.campSpec(set.campId))
+				currentSets.set(set.campId, set.setId);
+		} catch {}
 	}
 	const apps = new Set(reader.apps);
 	const tenant = reader.ctx.tenant;
@@ -459,6 +472,7 @@ export function releaseProjection(
 		const { type, streamId, data, seq } = event;
 		if (event.tenant !== tenant || event.v !== 1 || !isJsonObject(data)) return;
 		if (!type.startsWith("release.")) {
+			if (type === CD_EVENTS.SetCreated) trackSet(streamId, data);
 			const item = trails?.observe(event, data, position);
 			if (item)
 				return {

@@ -1,5 +1,8 @@
+import { create } from "@bufbuild/protobuf";
 import { describe, expect, it, vi } from "vitest";
+import { SetOrigin, SetRecordSchema } from "../../src/_generated/cd_pb.js";
 import { parseDigest } from "../../src/artifacts/digest.js";
+import { CD_EVENTS, CD_STREAMS, SET_SCHEMA } from "../../src/events.js";
 import type { ReleaseContentRequest } from "../../src/feed/release-content.js";
 import { createPlanGeneration } from "../../src/promotion/release-plan.js";
 import { releaseOperationId } from "../../src/reconcile/release-operations.js";
@@ -8,6 +11,7 @@ import {
 	createReleaseActionHandler,
 	createReleaseActionService,
 	createReleaseContinuation,
+	keepSetCommand,
 	parseReleaseActionResponse,
 	RELEASE_ACTION_REASONS,
 	type ReleaseActionIntent,
@@ -17,6 +21,7 @@ import {
 	type ReleaseActionSubject,
 	type ReleaseActionVerb,
 } from "../../src/service/index.js";
+import { encodeSet } from "../../src/sets/codec.js";
 import {
 	clock,
 	context,
@@ -969,7 +974,75 @@ describe("reviewed release submission", () => {
 			expect(JSON.stringify(view)).not.toContain("private provider error");
 		},
 	);
+	it.each([
+		["the Camp's own journal", "eu", "t1", "set_0123456789abcdef"],
+		["a record for another tenant", "eu", "elsewhere", undefined],
+		["another Camp's journal", "us", "t1", undefined],
+	])(
+		"names the Set to keep after an unknown outcome from %s",
+		async (_source, camp, tenant, currentSetId) => {
+			const q = await queued();
+			const receipt = await q.submit().dispatch(q.input, q.issuer);
+			const digest = `sha256:${"a".repeat(64)}`;
+			await q.store.append(
+				CD_STREAMS.campSpec(camp),
+				[
+					{
+						type: CD_EVENTS.SetCreated,
+						data: encodeSet(
+							create(SetRecordSchema, {
+								schemaVersion: SET_SCHEMA,
+								setId: "set_0123456789abcdef",
+								tenant,
+								campId: "eu",
+								buildId: digest,
+								planHash: digest,
+								contentHash: digest,
+								resolvedSetDigest: digest,
+								resolvedSetBytes: 1n,
+								origin: SetOrigin.PROMOTION,
+								gateDecisionId: "gate_1",
+								createdAt: new Date(q.ctx.now()).toISOString(),
+							}),
+						),
+					},
+				],
+				{ expectedSeq: 0, tenant: q.ctx.tenant, actor: q.ctx.principal },
+			);
+			const pending = await q.read(receipt.operationId);
+			expect(pending.value.desired[0].currentSetId).toBeUndefined();
+			q.ports.controller.dispatch = async () => {
+				throw Error("lost result");
+			};
+			await q.controller().tick(q.ctx);
+
+			const view = await q.read(receipt.operationId);
+
+			expect(view.value.desired[0]).toMatchObject({
+				campId: "eu",
+				rolloutStatus: "UNKNOWN_OUTCOME",
+			});
+			expect(view.value.desired[0].currentSetId).toBe(currentSetId);
+			expect(keepSetCommand(view.value.desired[0])).toBe(
+				currentSetId &&
+					`hobo cd rollback --camp eu --to ${currentSetId} --reason unknown-outcome`,
+			);
+		},
+	);
 });
+
+it.each(["eu; rm -rf .", "--help", "$(id)", "eu production"])(
+	"offers no command for a Camp named %j",
+	(campId) => {
+		expect(
+			keepSetCommand({
+				campId,
+				currentSetId: "set_0123456789abcdef",
+				rolloutStatus: "UNKNOWN_OUTCOME",
+			}),
+		).toBeUndefined();
+	},
+);
 
 describe("reviewed release continuation", () => {
 	const driver = (h: ReturnType<typeof host>, valid = true) =>
