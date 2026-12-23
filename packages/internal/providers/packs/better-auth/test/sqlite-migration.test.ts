@@ -193,6 +193,11 @@ describe("planBetterAuthSqliteMigration", () => {
 			/partial or expression index verification_identifier_idx/u,
 		],
 		[
+			"an unrelated table under a declared name",
+			`create table "session" ("sid" text primary key, "sess" text)`,
+			/unrelated table named session/u,
+		],
+		[
 			"a nullable primary key",
 			`create table "user" ("id" text primary key)`,
 			/nullable primary key user\.id/u,

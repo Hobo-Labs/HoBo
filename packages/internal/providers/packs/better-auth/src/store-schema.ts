@@ -34,7 +34,12 @@ export async function readStoreSchema(
 				(row) =>
 					row.tableName === declared.name && names.has(String(row.columnName)),
 			);
-			if (stored.length === 0) return [];
+			if (stored.length === 0) {
+				if (columns.some((row) => row.tableName === declared.name)) {
+					refuse(`unrelated table named ${declared.name}`);
+				}
+				return [];
+			}
 			for (const row of missingReferences) {
 				if (row.tableName === declared.name) {
 					refuse(

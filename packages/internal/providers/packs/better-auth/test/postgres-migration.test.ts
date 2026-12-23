@@ -270,6 +270,11 @@ describe.skipIf(!LIVE_URL)("planBetterAuthPostgresMigration — live", () => {
 			/partial or expression index verification_identifier_idx/u,
 		],
 		[
+			"an unrelated table under a declared name",
+			[`create table "session" ("sid" text primary key, "sess" json)`],
+			/unrelated table named session/u,
+		],
+		[
 			"a column type the pack does not own",
 			[`create table "verification" ("id" uuid primary key)`],
 			/refuses destructive step/u,
