@@ -10,11 +10,12 @@ import "list"
 	label: #ApplicationText
 	url:   #ApplicationAddress
 }
+#ApplicationIdentifier: string & =~"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$"
 #ApplicationScope: {
-	tenant:      #OperationName
-	project:     #OperationName
-	environment: #OperationName
-	resource:    #OperationName
+	tenant:      #ApplicationIdentifier
+	project:     #ApplicationIdentifier
+	environment: #ApplicationIdentifier
+	resource:    #ApplicationIdentifier
 }
 #ApplicationService: {
 	name:      #OperationName
@@ -40,8 +41,8 @@ import "list"
 #ApplicationObservation: {
 	scope:           #ApplicationScope
 	name:            #ApplicationText
-	revision:        #OperationName
-	evidenceRef:     #OperationName
+	revision:        #ApplicationIdentifier
+	evidenceRef:     #ApplicationIdentifier
 	observedAtMs:    #ApplicationTime
 	install:         "starting" | "complete" | "failed" | "stopped" | "unknown"
 	reachability:    "reachable" | "unexpected-response" | "unreachable" | "unknown"
