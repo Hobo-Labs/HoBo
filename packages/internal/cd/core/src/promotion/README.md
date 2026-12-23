@@ -79,7 +79,23 @@ because a database dropped its connection (`trails-migration-error`). Both leave
 the promotion in progress. The service waits 10 s before it claims the Camp and
 asks Trails again, then doubles the wait up to 640 s. An attempt that could not
 run also counts as a step error in the metrics. A migration that failed and
-restored its snapshot (`trails-migration-failed`) ends the promotion. The wait is kept in memory,
+restored its snapshot (`trails-migration-failed`) ends the promotion.
+
+An `expand` that cannot succeed until someone changes the setup also ends the
+promotion, as `trails-migration-refused` with the code of the cause:
+
+| Code | Cause |
+| --- | --- |
+| `42501` | A missing permission |
+| `28000`, `28P01` | The server rejected the role |
+| `3D000` | The database does not exist |
+| `55000` | The source does not run with `wal_level = logical` |
+| A code of the data engine | It refuses the schema, plan, record or options |
+
+Correct the cause and promote again. Every other error is retried, because it may
+pass by itself. To stop a promotion that keeps retrying, promote another build to
+the Camp; it supersedes this one. A `contract` is always retried, because authority may already have moved.
+ The wait is kept in memory,
 so a restarted worker asks once more. A tick for one `promotionId` asks at once,
 because its caller, such as a release canary, has its own deadline.
 
