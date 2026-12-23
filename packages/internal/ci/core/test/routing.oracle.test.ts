@@ -2215,6 +2215,25 @@ oracleProperty({
 });
 
 type Passed = { reason: string; detail: string };
+const cheapSandbox = {
+	provider: "vercel",
+	backend: "sandbox",
+	priceMicrosPerMinute: 0,
+	sandboxPricing: create(SandboxPricingSchema, {
+		vcpus: 1,
+		memoryMb: 2048,
+		cpuMicrosPerVcpuHour: 1,
+		memoryMicrosPerGbHour: 1,
+		creationMicros: 5,
+		egressMicrosPerGb: 1,
+		maxEgressBytes: 1,
+		proxyMicrosPerGb: 1,
+		proxyFixedMicros: 1,
+		bootstrapFixedMicros: 1,
+		networkHeadroomBytes: 1,
+	}),
+	sandboxAllowance: create(SandboxAllowanceSchema, { creations: 2 }),
+};
 const passedOverCases = {
 	"unknown provider": {
 		fields: { provider: "nowhere" },
@@ -2229,6 +2248,43 @@ const passedOverCases = {
 		expected: {
 			reason: "budget_limit",
 			detail: "the shared budget refused it",
+		},
+	},
+	"commercial terms that start later": {
+		fields: {
+			commercialTerms: {
+				rates: [{ effectiveFrom: timestamp(1), priceMicrosPerMinute: 1 }],
+			},
+		},
+		expected: {
+			reason: "offer_unusable",
+			detail: "its commercial terms do not cover this job",
+		},
+	},
+	"no backend": {
+		fields: { backend: "" },
+		expected: { reason: "offer_unusable", detail: "its provider rejects it" },
+	},
+	"sandbox without a price": {
+		fields: { ...cheapSandbox, sandboxPricing: undefined },
+		expected: {
+			reason: "offer_unusable",
+			detail: "its sandbox price is invalid",
+		},
+	},
+	"sandbox with unknown use": {
+		fields: cheapSandbox,
+		expected: {
+			reason: "offer_unusable",
+			detail: "its remaining sandbox allowance is unknown",
+		},
+	},
+	"dearer sandbox": {
+		fields: cheapSandbox,
+		expected: {
+			reason: "ranked_lower",
+			detail:
+				"$0.000006 after its included sandbox allowance, against $0.000002 and 0 included minutes",
 		},
 	},
 	"no bridge": {
@@ -2306,7 +2362,7 @@ oracleProperty({
 		authority:
 			"packages/internal/ci/core/README.md, Route journal and activity",
 		limits:
-			"One host-minute offer is passed over beside one funded offer; the sandbox and funded-period reasons are not generated.",
+			"One host-minute offer is passed over beside one funded offer; the funded-period reason is not generated.",
 	},
 	histories: {
 		arbitrary: fc.record({
@@ -2314,6 +2370,11 @@ oracleProperty({
 				"unknown provider",
 				"turned off",
 				"switched off by the caller",
+				"commercial terms that start later",
+				"no backend",
+				"sandbox without a price",
+				"sandbox with unknown use",
+				"dearer sandbox",
 				"no bridge",
 				"price from the future",
 				"price that lapses",
@@ -2326,7 +2387,7 @@ oracleProperty({
 			),
 			reverse: fc.boolean(),
 		}),
-		runs: 80,
+		runs: 120,
 		fixedSeeds: [914],
 		states: ["dearer"],
 		constructed: [
@@ -2361,47 +2422,58 @@ oracleProperty({
 		const offers = [offer("spot", "depot"), other];
 		const held = create(LeaseSchema, {
 			accountId: "ci",
-			provider: "blacksmith",
+			provider: other.provider,
 			providerAccountId: "other",
 			state: "running",
 			reservedPaidMicros: 7,
+			sandboxReservedAllowance:
+				h.cause === "dearer sandbox"
+					? create(SandboxAllowanceSchema, { creations: 1 })
+					: undefined,
 		});
-		const result = route(
-			account(h.reverse ? offers.toReversed() : offers, {
-				budgetPolicy:
-					h.cause === "policy ceiling"
-						? {
-								...policy(),
-								constraints: [
-									{
-										key: "provider.cost",
-										workload: "ci",
-										unit: "USD.micros",
-										maximum: 100,
-										target: "blacksmith:other",
-									},
-								],
-							}
-						: undefined,
-			}),
-			[held],
-			now,
-			{
-				providers: oracleProviders,
-				switchedOff: (id) =>
-					id === "blocked"
-						? { reason: "budget_limit", detail: "the shared budget refused it" }
-						: undefined,
-			},
-		);
-		observe("route", {
-			winner: result?.offer.id,
-			passedOver: result?.passedOver.map(({ key, reason, detail }) => ({
-				key,
-				reason,
-				detail,
-			})),
-		});
+		try {
+			const result = route(
+				account(h.reverse ? offers.toReversed() : offers, {
+					budgetPolicy:
+						h.cause === "policy ceiling"
+							? {
+									...policy(),
+									constraints: [
+										{
+											key: "provider.cost",
+											workload: "ci",
+											unit: "USD.micros",
+											maximum: 100,
+											target: "blacksmith:other",
+										},
+									],
+								}
+							: undefined,
+				}),
+				[held],
+				now,
+				{
+					providers: oracleProviders,
+					switchedOff: (id) =>
+						id === "blocked"
+							? {
+									reason: "budget_limit",
+									detail: "the shared budget refused it",
+								}
+							: undefined,
+				},
+			);
+			observe("route", {
+				winner: result?.offer.id,
+				passedOver: result?.passedOver.map(({ key, reason, detail }) => ({
+					key,
+					reason,
+					detail,
+				})),
+			});
+		} catch (error) {
+			observe("route", { error: String(error) });
+		}
 	},
 	check: (_, trace, expected) =>
 		differs("route", passedOverLaw, trace[0]?.value, expected) ?? pass,
