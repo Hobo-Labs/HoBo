@@ -305,7 +305,7 @@ describe("keeping a trial", () => {
 		expect(await kept.claim("status", DEADLINE)).toMatchObject({
 			status: "complete",
 			message: expect.stringContaining(
-				"1 other resource(s) that nobody claimed are requested for cleanup",
+				"Cleanup of resources nobody claimed: 1 waiting.",
 			),
 			data: { access: "allowed" },
 		});

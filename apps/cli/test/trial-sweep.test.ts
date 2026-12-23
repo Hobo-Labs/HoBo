@@ -92,7 +92,9 @@ async function collectSweep(input: Omit<TrialSweepInput, "report">) {
 	return reports;
 }
 
-async function trial(over: Partial<GuestLease> = {}) {
+const DATABASE = "prisma://db-1";
+
+async function trial(over: Partial<GuestLease> = {}, withDatabase = false) {
 	const runtime = createDefaultYardRuntime();
 	runtimes.push(runtime);
 	const apply = async (command: ClaimCommand) =>
@@ -103,15 +105,35 @@ async function trial(over: Partial<GuestLease> = {}) {
 		);
 	await apply({ kind: "ReserveGuestLease", lease: lease(over) });
 	await apply(provision("first"));
+	if (withDatabase)
+		await apply({
+			kind: "RecordProvisionedSubject",
+			subjectRef: DATABASE,
+			subjectKind: "resource",
+			providerId: "prisma",
+			idempotencyKey: "database",
+		});
 	await apply({
 		kind: "AttachClaimBundle",
 		bundle: {
 			schemaVersion: "hobo.claim-bundle/v1",
 			id: "bundle-1",
 			deploymentRef: TRIAL,
-			items: [claimItem],
-			dependencyEdges: [],
-			atomicity: "single-resource",
+			items: withDatabase
+				? [
+						claimItem,
+						{
+							...claimItem,
+							id: "database",
+							subjectRef: DATABASE,
+							providerId: "prisma",
+						},
+					]
+				: [claimItem],
+			dependencyEdges: withDatabase
+				? [{ fromItemId: "app", toItemId: "database" }]
+				: [],
+			atomicity: withDatabase ? "best-effort-saga" : "single-resource",
 			compensation: {
 				onTimeout: "destroy",
 				onPartialClaim: "continue-and-repair",
@@ -282,6 +304,52 @@ describe("sweeping trials", () => {
 			(await rebuildClaimState(runtime, TRIAL, `${TRIAL}:0`)).state.lease
 				?.status,
 		).toBe("expired");
+	});
+
+	it.each([
+		["claimed", "held"],
+		["gone", "held"],
+		["removed", "removed"],
+	] as const)(
+		"when the app is %s, its database is %s",
+		async (app, database) => {
+			const { runtime, status } = await trial({}, true);
+			const prisma = vi.fn<TrialResourceRemover>(async () => "removed");
+			await collectSweep({
+				runtime,
+				now: () => DEADLINE,
+				removers: { vercel: async () => app, prisma },
+			});
+			expect(prisma).toHaveBeenCalledTimes(database === "removed" ? 1 : 0);
+			expect(await status()).toContainEqual(
+				expect.objectContaining({ subjectRef: DATABASE, outcome: database }),
+			);
+		},
+	);
+
+	it("keeps the database of an app its owner kept", async () => {
+		const { apply, runtime, vercel } = await trial({}, true);
+		await apply(observe("claimed"));
+		expect(
+			await collectSweep({
+				runtime,
+				now: () => DEADLINE,
+				removers: { prisma: vercel },
+			}),
+		).toMatchObject([{ subjectRef: DATABASE, outcome: "held" }]);
+		expect(vercel).not.toHaveBeenCalled();
+	});
+
+	it("reports the other copy when one copy of a resource is claimed", async () => {
+		const { apply, sweep, vercel, status } = await trial();
+		await apply(provision("retry"));
+		vercel.mockResolvedValueOnce("claimed");
+		expect(await sweep(DEADLINE)).toMatchObject([
+			{ provisioningKey: "first", outcome: "claimed" },
+			{ provisioningKey: "retry", outcome: "unsupported" },
+		]);
+		expect(vercel).toHaveBeenCalledTimes(1);
+		expect(await status()).toMatchObject([{ outcome: "unsupported" }]);
 	});
 
 	it("does not delete what the provider retains", async () => {

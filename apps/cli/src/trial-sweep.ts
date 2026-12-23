@@ -1,6 +1,8 @@
+import { setImmediate as nextTurn } from "node:timers/promises";
 import {
 	type ClaimCommand,
 	type ClaimCoordinatorState,
+	type ClaimItem,
 	cleanupRequests,
 	type GuestLeaseCleanupRequest,
 } from "@hobo/claims";
@@ -28,6 +30,8 @@ const REMOVAL_BUDGET_MS = 60_000;
 export type TrialResource = GuestLeaseCleanupRequest & {
 	readonly providerId: string;
 	readonly provisioningKey: string;
+	readonly neededByOwner: boolean;
+	readonly usedBy: readonly string[];
 };
 
 export type TrialResourceRemover = (
@@ -38,7 +42,13 @@ export type TrialResourceRemover = (
 export type TrialCleanupOutcome = {
 	readonly subjectRef: string;
 	readonly provisioningKey: string;
-	readonly outcome: "removed" | "claimed" | "held" | "failed" | "unsupported";
+	readonly outcome:
+		| "removed"
+		| "gone"
+		| "claimed"
+		| "held"
+		| "failed"
+		| "unsupported";
 	readonly reason: string;
 };
 
@@ -92,12 +102,40 @@ function errorCode<T>(error: T): string {
 	return /^[A-Za-z][A-Za-z0-9_-]{0,63}$/u.test(code) ? code : error.name;
 }
 
+const SIBLING_CLAIMED =
+	"another copy of this resource is claimed; check at the provider whether this one is still needed";
+
+function linkedToOwned(
+	{ bundle }: ClaimCoordinatorState,
+	unowned: ReadonlySet<string>,
+): ReadonlySet<string> {
+	if (bundle === undefined) return new Set();
+	const isOwned = ({ subjectRef }: ClaimItem) => !unowned.has(subjectRef);
+	const linked = new Set(bundle.items.filter(isOwned).map(({ id }) => id));
+	let size: number;
+	do {
+		size = linked.size;
+		for (const { fromItemId, toItemId } of bundle.dependencyEdges)
+			if (linked.has(fromItemId) || linked.has(toItemId))
+				linked.add(fromItemId).add(toItemId);
+	} while (linked.size > size);
+	return new Set(
+		bundle.items
+			.filter(({ id }) => linked.has(id))
+			.map(({ subjectRef }) => subjectRef),
+	);
+}
+
 async function requestedResources(
 	runtime: YardRuntime,
 	state: ClaimCoordinatorState,
 ): Promise<readonly TrialResource[]> {
 	const requests = cleanupRequests(state);
 	if (requests.length === 0) return [];
+	const linked = linkedToOwned(
+		state,
+		new Set(requests.map(({ subjectRef }) => subjectRef)),
+	);
 	const provisioned = new Map<
 		string,
 		Extract<ClaimCommand, { kind: "RecordProvisionedSubject" }>
@@ -114,6 +152,18 @@ async function requestedResources(
 		)
 			provisioned.set(command.idempotencyKey, command);
 	}
+	const usersOf = (subjectRef: string) => {
+		const { items = [], dependencyEdges = [] } = state.bundle ?? {};
+		const subjectOf = new Map(items.map((item) => [item.id, item.subjectRef]));
+		const users = new Set(
+			dependencyEdges
+				.filter(({ toItemId }) => subjectOf.get(toItemId) === subjectRef)
+				.map(({ fromItemId }) => subjectOf.get(fromItemId)),
+		);
+		return [...provisioned.values()]
+			.filter((user) => users.has(user.subjectRef))
+			.map((user) => user.idempotencyKey);
+	};
 	return requests.flatMap((request) =>
 		[...provisioned.values()]
 			.filter(({ subjectRef }) => subjectRef === request.subjectRef)
@@ -121,6 +171,8 @@ async function requestedResources(
 				...request,
 				providerId,
 				provisioningKey: idempotencyKey,
+				neededByOwner: linked.has(request.subjectRef),
+				usedBy: usersOf(request.subjectRef),
 			})),
 	);
 }
@@ -136,6 +188,9 @@ async function dueResources(
 	);
 }
 
+const isGone = (last: TrialCleanupOutcome | undefined) =>
+	last?.outcome === "removed" || last?.outcome === "gone";
+
 async function cleanupHistory(runtime: YardRuntime, deploymentRef: string) {
 	const envelopes = await collectStream(
 		runtime.store,
@@ -146,7 +201,7 @@ async function cleanupHistory(runtime: YardRuntime, deploymentRef: string) {
 	for (const { type, data } of envelopes) {
 		if (type === TRIAL_CLEANUP_RECORDED) {
 			const outcome = data as TrialCleanupOutcome;
-			if (outcomes.get(outcome.provisioningKey)?.outcome !== "removed")
+			if (!isGone(outcomes.get(outcome.provisioningKey)))
 				outcomes.set(outcome.provisioningKey, outcome);
 		}
 		if (type === TRIAL_CLEANUP_STARTED) {
@@ -168,7 +223,12 @@ export async function trialCleanupStatus(
 		requestedResources(runtime, state),
 		cleanupHistory(runtime, state.deploymentRef),
 	]);
-	return resources.map(({ subjectRef, provisioningKey }) => {
+	const requested = new Set(resources.map((entry) => entry.provisioningKey));
+	const copies = [...outcomes.values()].filter(
+		({ provisioningKey, reason }) =>
+			reason === SIBLING_CLAIMED && !requested.has(provisioningKey),
+	);
+	return [...resources, ...copies].map(({ subjectRef, provisioningKey }) => {
 		const recorded = outcomes.get(provisioningKey);
 		return {
 			subjectRef,
@@ -176,6 +236,27 @@ export async function trialCleanupStatus(
 			...(recorded !== undefined ? { reason: recorded.reason } : undefined),
 		};
 	});
+}
+
+const OUTCOME_LABELS = [
+	["removed", "removed"],
+	["gone", "not found at the provider"],
+	["pending", "waiting"],
+	["claimed", "claimed at the provider"],
+	["held", "held"],
+	["failed", "failed"],
+	["unsupported", "to check at the provider"],
+] as const;
+
+export function trialCleanupSummary(
+	status: Awaited<ReturnType<typeof trialCleanupStatus>>,
+): string {
+	return OUTCOME_LABELS.map(([outcome, label]) => {
+		const total = status.filter((entry) => entry.outcome === outcome).length;
+		return total === 0 ? "" : `${total} ${label}`;
+	})
+		.filter((part) => part !== "")
+		.join(", ");
 }
 
 async function record(
@@ -230,13 +311,13 @@ async function removeUnclaimed(
 		const result = await Promise.race([remover(resource, signal), aborted]);
 		return result === "claimed"
 			? { outcome: "claimed", reason: "the provider reports it claimed" }
-			: {
-					outcome: "removed",
-					reason:
-						result === "gone"
-							? "the provider no longer has it"
-							: "the provider removed it",
-				};
+			: result === "gone"
+				? {
+						outcome: "gone",
+						reason:
+							"the provider does not find it; it was deleted or its owner moved it",
+					}
+				: { outcome: "removed", reason: "the provider removed it" };
 	} catch (error) {
 		if (stop?.aborted) return undefined;
 		return {
@@ -279,6 +360,47 @@ async function recordProviderClaim(
 	throw new Error("the provider's claim could not be recorded");
 }
 
+function holdReason(
+	{ cleanupPolicy, neededByOwner, usedBy }: TrialResource,
+	outcomes: ReadonlyMap<string, TrialCleanupOutcome>,
+) {
+	if (cleanupPolicy !== "delete")
+		return `the ${cleanupPolicy} policy does not let HoBo delete it`;
+	if (neededByOwner)
+		return "a resource its owner kept is linked to it; finish its transfer or remove it at the provider";
+	return usedBy.some((key) => outcomes.get(key)?.outcome !== "removed")
+		? "a resource that uses it is not confirmed as removed"
+		: undefined;
+}
+
+async function reportCopies(
+	{ runtime, report }: TrialSweepInput,
+	deploymentRef: string,
+	resources: readonly TrialResource[],
+	claimed: TrialResource,
+): Promise<void> {
+	const { outcomes } = await cleanupHistory(runtime, deploymentRef);
+	for (const { subjectRef, provisioningKey } of resources) {
+		if (
+			subjectRef !== claimed.subjectRef ||
+			provisioningKey === claimed.provisioningKey ||
+			isGone(outcomes.get(provisioningKey))
+		)
+			continue;
+		const outcome: TrialCleanupOutcome = {
+			subjectRef,
+			provisioningKey,
+			outcome: "unsupported",
+			reason: SIBLING_CLAIMED,
+		};
+		await record(runtime, deploymentRef, {
+			type: TRIAL_CLEANUP_RECORDED,
+			data: outcome,
+		});
+		report({ deploymentRef, ...outcome });
+	}
+}
+
 async function settle(
 	input: TrialSweepInput,
 	deploymentRef: string,
@@ -288,23 +410,22 @@ async function settle(
 	const { subjectRef, provisioningKey } = resource;
 	const history = await cleanupHistory(runtime, deploymentRef);
 	const last = history.outcomes.get(provisioningKey);
-	if (
-		last?.outcome === "removed" ||
-		now() < (history.nextAttempts.get(provisioningKey) ?? 0)
-	)
+	if (isGone(last) || now() < (history.nextAttempts.get(provisioningKey) ?? 0))
 		return undefined;
 	const settledAs = (settled: Settled) =>
 		last?.outcome === settled.outcome && last.reason === settled.reason
 			? undefined
 			: { subjectRef, provisioningKey, ...settled };
+	if (last?.outcome === "claimed") {
+		const { state } = await loadClaimState(runtime, deploymentRef, now());
+		if (claimItemsFor(state, subjectRef).length === 0) return undefined;
+	}
 	const remover = removers[resource.providerId];
-	if (resource.cleanupPolicy !== "delete" || remover === undefined) {
+	const heldBecause = holdReason(resource, history.outcomes);
+	if (heldBecause !== undefined || remover === undefined) {
 		const outcome = settledAs(
-			resource.cleanupPolicy !== "delete"
-				? {
-						outcome: "held",
-						reason: `the ${resource.cleanupPolicy} policy does not let HoBo delete it`,
-					}
+			heldBecause !== undefined
+				? { outcome: "held", reason: heldBecause }
 				: {
 						outcome: "unsupported",
 						reason: `HoBo cannot remove ${resource.providerId} trial resources yet; confirm at the provider that nobody claimed it before removing it there`,
@@ -318,10 +439,6 @@ async function settle(
 			? outcome
 			: undefined;
 	}
-	if (last?.outcome === "claimed") {
-		const { state } = await loadClaimState(runtime, deploymentRef, now());
-		if (claimItemsFor(state, subjectRef).length === 0) return undefined;
-	}
 	if (signal?.aborted) return undefined;
 	const reserved = await appendAt(runtime.store, deploymentRef, history.seq, {
 		type: TRIAL_CLEANUP_STARTED,
@@ -331,7 +448,11 @@ async function settle(
 	const current = (await dueResources(input, deploymentRef)).find(
 		(candidate) => candidate.provisioningKey === provisioningKey,
 	);
-	if (current === undefined) return undefined;
+	if (
+		current === undefined ||
+		holdReason(current, history.outcomes) !== undefined
+	)
+		return undefined;
 	const settled = await removeUnclaimed(remover, current, signal);
 	if (settled === undefined) return undefined;
 	if (settled.outcome === "claimed")
@@ -350,11 +471,15 @@ async function sweepTrial(
 	deploymentRef: string,
 	canContinue: () => boolean,
 ): Promise<void> {
-	for (const resource of await dueResources(input, deploymentRef)) {
+	const resources = await dueResources(input, deploymentRef);
+	for (const resource of resources) {
 		if (!canContinue()) return;
 		try {
 			const outcome = await settle(input, deploymentRef, resource);
-			if (outcome !== undefined) input.report({ deploymentRef, ...outcome });
+			if (outcome === undefined) continue;
+			input.report({ deploymentRef, ...outcome });
+			if (outcome.outcome === "claimed")
+				await reportCopies(input, deploymentRef, resources, resource);
 		} catch (error) {
 			input.report({
 				deploymentRef,
@@ -371,6 +496,7 @@ export async function sweepTrials(input: TrialSweepInput): Promise<void> {
 	const { runtime, now, signal, report } = input;
 	const readable: string[] = [];
 	for (const deploymentRef of await trialDeployments(runtime)) {
+		await nextTurn();
 		if (signal?.aborted) return;
 		try {
 			await loadClaimState(runtime, deploymentRef, now());
@@ -381,10 +507,15 @@ export async function sweepTrials(input: TrialSweepInput): Promise<void> {
 	}
 	const removalsEndAt = now() + REMOVAL_BUDGET_MS;
 	const canContinue = () => !signal?.aborted && now() < removalsEndAt;
-	const remaining = readable.values();
+	const first = Math.floor(Math.random() * readable.length);
+	const remaining = [
+		...readable.slice(first),
+		...readable.slice(0, first),
+	].values();
 	await Promise.all(
 		Array.from({ length: CONCURRENT_TRIALS }, async () => {
 			for (const deploymentRef of remaining) {
+				await nextTurn();
 				if (!canContinue()) return;
 				try {
 					await sweepTrial(input, deploymentRef, canContinue);

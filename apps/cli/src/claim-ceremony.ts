@@ -33,7 +33,7 @@ import {
 	claimOwnerScope,
 	createFileOneTimeActionStore,
 } from "./one-time-action-store-file.js";
-import { trialCleanupStatus } from "./trial-sweep.js";
+import { trialCleanupStatus, trialCleanupSummary } from "./trial-sweep.js";
 
 // The ownership ceremony verbs.
 //
@@ -229,10 +229,10 @@ function ownershipIsProven({ evidenceRef, status }: ClaimItem): boolean {
 	);
 }
 
-const unclaimedNotice = ({ cleanup }: ReturnType<typeof claimStatusView>) =>
-	cleanup.length === 0
+const unclaimedNotice = (summary: string) =>
+	summary === ""
 		? ""
-		: ` The trial has ended, and ${cleanup.length} other resource(s) that nobody claimed are requested for cleanup.`;
+		: ` The trial has ended. Cleanup of resources nobody claimed: ${summary}.`;
 
 async function performClaimCeremony(
 	input: ClaimCeremonyInput,
@@ -325,20 +325,9 @@ async function performClaimCeremony(
 		const outstanding = view.items.filter(
 			(item) => item.status !== "completed",
 		);
+		const cleanupStatus = await trialCleanupStatus(runtime, snapshot.state);
+		const summary = trialCleanupSummary(cleanupStatus);
 		if (view.access === "denied") {
-			const cleanupStatus = await trialCleanupStatus(runtime, snapshot.state);
-			const count = (outcome: (typeof cleanupStatus)[number]["outcome"]) =>
-				cleanupStatus.filter((entry) => entry.outcome === outcome).length;
-			const summary = [
-				[count("removed"), "removed"],
-				[count("pending"), "waiting"],
-				[count("held"), "held"],
-				[count("failed"), "failed"],
-				[count("unsupported"), "to check at the provider"],
-			]
-				.filter(([total]) => total !== 0)
-				.map(([total, label]) => `${total} ${label}`)
-				.join(", ");
 			return {
 				ok: true,
 				status: "expired",
@@ -358,13 +347,18 @@ async function performClaimCeremony(
 			code: "HOBO_CLAIM_STATUS",
 			message:
 				outstanding.length === 0
-					? `hobo claim status: every item in ${view.bundleId ?? "the bundle"} is complete.${unclaimedNotice(view)}`
+					? `hobo claim status: every item in ${view.bundleId ?? "the bundle"} is complete.${unclaimedNotice(summary)}`
 					: `hobo claim status: ${outstanding.length} of ${view.items.length} item(s) outstanding${
 							view.earliestDeadline !== null
 								? `, earliest deadline ${new Date(view.earliestDeadline).toISOString()}`
 								: ""
-						}.${unclaimedNotice(view)}`,
-			data: { command: "claim", subcommand: "status", ...view },
+						}.${unclaimedNotice(summary)}`,
+			data: {
+				command: "claim",
+				subcommand: "status",
+				...view,
+				...(cleanupStatus.length > 0 ? { cleanupStatus } : undefined),
+			},
 		};
 	}
 
