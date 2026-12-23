@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -27,6 +27,7 @@ import {
 	RuntimeContext,
 	readHoboBetterAuthConfig,
 	runHoboBetterAuthMigrations,
+	SecondaryStorage,
 } from "@hobo/identity-better-auth/alchemy";
 import {
 	AlchemyProfileName,
@@ -68,6 +69,7 @@ import {
 	loadHoboProfile,
 	upsertAlchemyAuthProfile,
 } from "./hobo-profile.js";
+import { keepPrivate } from "./private-file.js";
 
 // public-contract: default owner secret locator for Better Auth session signing key.
 export const DEFAULT_HOBO_AUTH_SIGNING_KEY_LOCATOR =
@@ -176,6 +178,7 @@ export interface HoboAlchemyRevokeOptions {
 	readonly issuerOrigin?: string;
 	readonly basePath?: string;
 	readonly signingKeyLocator?: string;
+	readonly storageKind?: BetterAuthStorageKind;
 	readonly authDbPath?: string;
 	readonly secondaryDbPath?: string;
 	readonly domainDbPath?: string;
@@ -340,6 +343,7 @@ function createRealBetterAuthLayer(input: {
 	const dbLayer = createNodeSqliteBetterAuthDatabaseLayer(input.authDbPath);
 	if (input.secondaryDbPath !== undefined) {
 		ensureParentDir(input.secondaryDbPath);
+		keepPrivate(input.secondaryDbPath);
 		const secondaryLayer = createSqliteSecondaryStorageLayer(
 			input.secondaryDbPath,
 		);
@@ -368,11 +372,69 @@ function createRealBetterAuthLayer(input: {
 	};
 }
 
+const SECONDARY_STORE = "better-auth-secondary.sqlite";
+
+function resolveSecondaryDbPath(input: {
+	readonly chosenPath: string | undefined;
+	readonly storageKind: HoboAlchemyStorageKind | undefined;
+	readonly authDbPath: string;
+	readonly profile: HoboAlchemyAuthProfile | undefined;
+}): string | undefined {
+	if (input.chosenPath !== undefined) return input.chosenPath;
+	if (input.storageKind !== "secondary-sqlite") return undefined;
+	const recorded =
+		input.profile?.authDbPath === input.authDbPath
+			? input.profile.secondaryDbPath
+			: undefined;
+	return recorded ?? join(dirname(input.authDbPath), SECONDARY_STORE);
+}
+
+function possibleSecondaryDbPaths(input: {
+	readonly authDbPath: string;
+	readonly hoboHome: string;
+	readonly profile: HoboAlchemyAuthProfile | undefined;
+}): readonly string[] {
+	const paths = [
+		...formerSecondaryDbPaths(input.profile, undefined),
+		join(dirname(input.authDbPath), SECONDARY_STORE),
+		join(input.hoboHome, SECONDARY_STORE),
+	].filter((path) => path !== undefined);
+	return [...new Set(paths)].filter((path) => existsSync(path));
+}
+
+function formerSecondaryDbPaths(
+	profile: HoboAlchemyAuthProfile | undefined,
+	current: string | undefined,
+): readonly string[] {
+	const paths = [
+		...(profile?.formerSecondaryDbPaths ?? []),
+		profile?.secondaryDbPath,
+	].filter((path) => path !== undefined);
+	return [...new Set(paths)].filter((path) => path !== current);
+}
+
+function forgetCachedSession(
+	paths: readonly string[],
+	token: string,
+): Effect.Effect<readonly string[], never, RuntimeContext> {
+	return Effect.filter(paths, (path) =>
+		Effect.gen(function* () {
+			const storage = yield* SecondaryStorage;
+			yield* storage.delete(token);
+			return false;
+		}).pipe(
+			Effect.provide(createSqliteSecondaryStorageLayer(path)),
+			Effect.catch(() => Effect.succeed(true)),
+		),
+	);
+}
+
 function buildLiveDomainPorts(input: {
 	readonly signingKeyFingerprint: SigningKeyFingerprint;
 	readonly reusableAcrossBoxes: boolean;
 	readonly authDbPath: string;
 	readonly secondaryDbPath?: string;
+	readonly possibleSecondaryDbPaths: readonly string[];
 	readonly configLayer: ReturnType<typeof createBetterAuthConfigLayer>;
 	readonly issuerOrigin: IssuerOrigin;
 	readonly basePath: AuthBasePath;
@@ -382,6 +444,21 @@ function buildLiveDomainPorts(input: {
 		outcome: RevocationOutcome,
 	) => void;
 }) {
+	type EndedSession = {
+		readonly token: string;
+		readonly outcome: RevocationOutcome;
+	};
+	const signedOut = new Map<SessionHandleDigest, EndedSession>();
+	const clearCaches = ({ token, outcome }: EndedSession) =>
+		forgetCachedSession(input.possibleSecondaryDbPaths, token).pipe(
+			Effect.map((uncleared) =>
+				uncleared.length === 0
+					? outcome
+					: revocationUnknown(
+							`the auth store ended the session, but it may still be cached in ${uncleared.join(", ")}; delete these files`,
+						),
+			),
+		);
 	const vaultPort = OwnerVaultPort.toLayer(
 		Effect.succeed({
 			verifyKeyLocator: ({ vaultProvider, signingKeyLocator }) =>
@@ -539,10 +616,13 @@ function buildLiveDomainPorts(input: {
 											),
 										}),
 								});
+								const ended = signedOut.get(handleDigest);
 								if (!active)
-									return revocationUnknown(
-										"Better Auth names no active session for the held session cookie",
-									);
+									return ended === undefined
+										? revocationUnknown(
+												"Better Auth names no active session for the held session cookie",
+											)
+										: yield* clearCaches(ended);
 								const response = yield* Effect.tryPromise({
 									try: () =>
 										nativeAuth.handler(
@@ -565,11 +645,32 @@ function buildLiveDomainPorts(input: {
 											),
 										}),
 								});
-								return revocationFromStatus(
+								const remaining = yield* Effect.tryPromise({
+									try: () =>
+										nativeAuth.api.getSession({
+											headers: new Headers({ cookie: cookieHeader }),
+										}),
+									catch: (cause) =>
+										new IssuerSessionInvalid({
+											handleDigest,
+											reason: NonEmptyReason.make(
+												cause instanceof Error ? cause.message : String(cause),
+											),
+										}),
+								});
+								if (remaining)
+									return revocationUnknown(
+										"Better Auth still accepts the session after signing it out",
+									);
+								const outcome = revocationFromStatus(
 									providerIssuedId(active.session.id),
 									response.status,
 									[200],
 								);
+								if (!accessEnded(outcome)) return outcome;
+								const session = { token: active.session.token, outcome };
+								signedOut.set(handleDigest, session);
+								return yield* clearCaches(session);
 							}).pipe(
 								Effect.scoped,
 								Effect.provide(authLayer),
@@ -621,7 +722,10 @@ export async function runHoboAlchemySetup(
 		options.signingKeyLocator ?? DEFAULT_HOBO_AUTH_SIGNING_KEY_LOCATOR,
 	);
 	const storageKind: BetterAuthStorageKind =
-		options.storageKind ?? "sqlite-shared";
+		options.storageKind ??
+		(options.secondaryDbPath === undefined
+			? "sqlite-shared"
+			: "secondary-sqlite");
 	const boxId = BoxId.make(options.boxId ?? defaultBoxId());
 	const workspaceId = WorkspaceAuthId.make(
 		options.workspaceId ?? `ws-${profileName}-${stage}`,
@@ -636,11 +740,13 @@ export async function runHoboAlchemySetup(
 	const allowCrossBoxReuse = options.allowCrossBoxReuse ?? true;
 	const authDbPath =
 		options.authDbPath ?? join(options.hoboHome, "better-auth.sqlite");
-	const secondaryDbPath =
-		options.secondaryDbPath ??
-		(storageKind === "secondary-sqlite"
-			? join(options.hoboHome, "better-auth-secondary.sqlite")
-			: undefined);
+	const existingProfile = loadHoboProfile(options.hoboHome)?.alchemyAuth;
+	const secondaryDbPath = resolveSecondaryDbPath({
+		chosenPath: options.secondaryDbPath,
+		storageKind,
+		authDbPath,
+		profile: existingProfile,
+	});
 	const domainDbPath =
 		options.domainDbPath ?? join(options.hoboHome, "auth-onboarding.sqlite");
 
@@ -663,6 +769,11 @@ export async function runHoboAlchemySetup(
 		reusableAcrossBoxes: allowCrossBoxReuse,
 		authDbPath,
 		...(secondaryDbPath !== undefined ? { secondaryDbPath } : undefined),
+		possibleSecondaryDbPaths: possibleSecondaryDbPaths({
+			authDbPath,
+			hoboHome: options.hoboHome,
+			profile: existingProfile,
+		}),
 		configLayer,
 		issuerOrigin,
 		basePath,
@@ -943,6 +1054,11 @@ export async function runHoboAlchemySetup(
 		allowCrossBoxReuse,
 		authDbPath,
 		domainDbPath,
+		...(secondaryDbPath !== undefined ? { secondaryDbPath } : undefined),
+		formerSecondaryDbPaths: formerSecondaryDbPaths(
+			existingProfile,
+			secondaryDbPath,
+		),
 	};
 	upsertAlchemyAuthProfile(options.hoboHome, alchemyProfile);
 
@@ -1008,7 +1124,11 @@ export async function resumeHoboAlchemySession(
 			DEFAULT_HOBO_AUTH_SIGNING_KEY_LOCATOR,
 	);
 	const storageKind: BetterAuthStorageKind =
-		options.storageKind ?? existingProfile?.storageKind ?? "sqlite-shared";
+		options.storageKind ??
+		(options.secondaryDbPath === undefined
+			? existingProfile?.storageKind
+			: "secondary-sqlite") ??
+		"sqlite-shared";
 	const boxId = BoxId.make(
 		options.boxId ?? existingProfile?.boxId ?? defaultBoxId(),
 	);
@@ -1016,11 +1136,12 @@ export async function resumeHoboAlchemySession(
 		options.authDbPath ??
 		existingProfile?.authDbPath ??
 		join(options.hoboHome, "better-auth.sqlite");
-	const secondaryDbPath =
-		options.secondaryDbPath ??
-		(storageKind === "secondary-sqlite"
-			? join(dirname(authDbPath), "better-auth-secondary.sqlite")
-			: undefined);
+	const secondaryDbPath = resolveSecondaryDbPath({
+		chosenPath: options.secondaryDbPath,
+		storageKind,
+		authDbPath,
+		profile: existingProfile,
+	});
 	const domainDbPath =
 		options.domainDbPath ??
 		existingProfile?.domainDbPath ??
@@ -1085,6 +1206,11 @@ export async function resumeHoboAlchemySession(
 		reusableAcrossBoxes: existingProfile?.allowCrossBoxReuse ?? true,
 		authDbPath,
 		...(secondaryDbPath !== undefined ? { secondaryDbPath } : undefined),
+		possibleSecondaryDbPaths: possibleSecondaryDbPaths({
+			authDbPath,
+			hoboHome: options.hoboHome,
+			profile: existingProfile,
+		}),
 		configLayer,
 		issuerOrigin,
 		basePath,
@@ -1212,6 +1338,11 @@ export async function resumeHoboAlchemySession(
 			allowCrossBoxReuse: resumed.sessionView.allowCrossBoxReuse,
 			authDbPath,
 			domainDbPath,
+			...(secondaryDbPath !== undefined ? { secondaryDbPath } : undefined),
+			formerSecondaryDbPaths: formerSecondaryDbPaths(
+				existingProfile,
+				secondaryDbPath,
+			),
 		});
 
 		return {
@@ -1285,11 +1416,12 @@ export async function revokeHoboAlchemySession(
 		options.authDbPath ??
 		existingProfile?.authDbPath ??
 		join(options.hoboHome, "better-auth.sqlite");
-	const secondaryDbPath =
-		options.secondaryDbPath ??
-		(existingProfile?.storageKind === "secondary-sqlite"
-			? join(dirname(authDbPath), "better-auth-secondary.sqlite")
-			: undefined);
+	const secondaryDbPath = resolveSecondaryDbPath({
+		chosenPath: options.secondaryDbPath,
+		storageKind: options.storageKind ?? existingProfile?.storageKind,
+		authDbPath,
+		profile: existingProfile,
+	});
 	const domainDbPath =
 		options.domainDbPath ??
 		existingProfile?.domainDbPath ??
@@ -1326,6 +1458,11 @@ export async function revokeHoboAlchemySession(
 		reusableAcrossBoxes: existingProfile?.allowCrossBoxReuse ?? true,
 		authDbPath,
 		...(secondaryDbPath !== undefined ? { secondaryDbPath } : undefined),
+		possibleSecondaryDbPaths: possibleSecondaryDbPaths({
+			authDbPath,
+			hoboHome: options.hoboHome,
+			profile: existingProfile,
+		}),
 		configLayer,
 		issuerOrigin,
 		basePath,

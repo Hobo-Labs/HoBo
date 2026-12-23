@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import {
 	type CommandModule,
 	type CommandResult,
@@ -171,9 +172,11 @@ async function runAlchemyAuthLoginLane(
 	const issuerOrigin = options.issuer;
 	const basePath = options["base-path"];
 	const signingKeyLocator = options["signing-key-ref"];
-	const authDbPath = options["auth-db"];
-	const secondaryDbPath = options["secondary-db"];
-	const domainDbPath = options["domain-db"];
+	const fromCwd = (path: string | undefined) =>
+		path === undefined ? undefined : resolve(cwd, path);
+	const authDbPath = fromCwd(options["auth-db"]);
+	const secondaryDbPath = fromCwd(options["secondary-db"]);
+	const domainDbPath = fromCwd(options["domain-db"]);
 	const ownerPrincipalId = options.principal;
 
 	try {
@@ -289,6 +292,7 @@ async function runAlchemyAuthLoginLane(
 				: undefined),
 			...(reason !== undefined ? { reason } : undefined),
 			...(stage !== undefined ? { stage } : undefined),
+			...(storageKind !== undefined ? { storageKind } : undefined),
 			...(sessionId !== undefined ? { sessionId } : undefined),
 			...(workspaceId !== undefined ? { workspaceId } : undefined),
 			...(ownerPrincipalId !== undefined ? { ownerPrincipalId } : undefined),
