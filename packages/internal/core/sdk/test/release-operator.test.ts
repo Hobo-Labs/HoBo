@@ -643,7 +643,7 @@ describe("release client limits", () => {
 			"an oversized body",
 			"INVALID_RESPONSE",
 			1,
-			() => new Response(" ".repeat(262_145), { headers: json }),
+			() => new Response(" ".repeat(4 * 1024 * 1024 + 1), { headers: json }),
 		],
 		[
 			"a body that is not JSON",

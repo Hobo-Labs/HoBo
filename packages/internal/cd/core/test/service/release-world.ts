@@ -47,8 +47,8 @@ type Rollout = Readonly<{
 	version?: string;
 	content?: string;
 	generation?: number;
-	operation?: "deploy" | "publish" | "shift" | "restore";
-	member?: "static" | "lambda";
+	operation?: "assign" | "deploy" | "publish" | "shift" | "restore";
+	member?: "static" | "lambda" | "ios";
 	percent?: number;
 	resourceId?: string;
 	requestDigest?: Digest;
@@ -57,6 +57,7 @@ type Rollout = Readonly<{
 const PLATFORMS = {
 	static: { os: "portable", arch: "universal", entry: "index.html" },
 	lambda: { os: "linux", arch: "x64", entry: "index.handler" },
+	ios: { os: "ios", arch: "arm64", entry: "Shop.ipa" },
 } as const;
 export function releaseWorld() {
 	const env = setupApi();

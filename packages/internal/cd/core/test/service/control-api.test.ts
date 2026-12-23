@@ -1504,15 +1504,16 @@ describe("scoped application releases", () => {
 	});
 
 	it.each([
-		["publish", undefined],
-		["shift", "1.0.0"],
+		["lambda", "publish", undefined],
+		["lambda", "shift", "1.0.0"],
+		["ios", "assign", "1.0.0"],
 	] as const)(
-		"after a Lambda %s reports the stable version as %s",
-		async (operation, version) => {
+		"after a %s %s reports the stable version as %s",
+		async (member, operation, version) => {
 			const { api, settle } = releaseWorld();
 			const { planId } = await settle("READY", {
 				version: "1.0.0",
-				member: "lambda",
+				member,
 				operation,
 			});
 			const { value } = await json(
@@ -1521,6 +1522,24 @@ describe("scoped application releases", () => {
 			expect(value.desired[0].stable?.version).toBe(version);
 		},
 	);
+
+	it("never offers the bytes that just failed under an earlier release", async () => {
+		const { api, settle } = releaseWorld();
+		const older = await settle("READY", { version: "1.0.0", content: "one" });
+		await settle("READY", { version: "1.1.0", content: "two", generation: 1 });
+		const failed = await settle("HEALTH_BREACH", {
+			version: "1.2.0",
+			content: "two",
+			generation: 2,
+		});
+		const { value } = await json(
+			await api.handle(get(`/v1/cd/plans/${failed.planId}`), signal()),
+		);
+		expect(value.desired[0]).toMatchObject({
+			stable: { planId: older.planId },
+			breach: { previous: { planId: older.planId } },
+		});
+	});
 
 	it("does not blame a missing health sample for a step stopped by policy", async () => {
 		const { api, deploy, observe, accessState } = releaseWorld();
