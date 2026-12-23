@@ -8,10 +8,7 @@ import {
 	composeGuidance,
 	parseCheckoutReview,
 } from "./checkout-inventory.js";
-import {
-	composeInventory,
-	resolveComposeDefaults,
-} from "./compose-inventory.js";
+import { composeInventory } from "./compose-inventory.js";
 import {
 	type Inventory,
 	type InventoryEntry,
@@ -154,15 +151,11 @@ async function inspectImport(
 					resolve(input.context.cwd, file.slice("file=".length)),
 				).catch(() => undefined)
 			: undefined;
-	const exported = parseJsonValue(
-		source === "compose" ? resolveComposeDefaults(text ?? "") : (text ?? ""),
-	);
 	const review =
-		isJsonObject(exported) && source === "compose"
-			? composeInventory(exported)
-			: undefined;
+		source === "compose" ? composeInventory(text ?? "") : undefined;
 	if (review)
 		return migrationReview(review.platform ?? "compose", review.inventory);
+	const exported = parseJsonValue(text ?? "");
 	const inventory =
 		isJsonObject(exported) && source && source !== "compose"
 			? providerInventory(exported, source)

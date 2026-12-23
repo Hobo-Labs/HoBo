@@ -331,7 +331,7 @@ it("blocks a checkout whose declarations it cannot list", async () => {
 		"service/app": "web recreate",
 	});
 	expect(blockers["manifest/compose.yaml"]).toContain(
-		"docker compose --profile '*' config --no-interpolate --format json",
+		"docker compose --profile '*' config --no-interpolate --no-path-resolution --format json",
 	);
 	expect(output).not.toContain("privateFixtureValue");
 });
@@ -736,6 +736,7 @@ it("recognizes a Coolify project and blocks what only Coolify supplies", async (
 				labels: {
 					"coolify.managed": "true",
 					"coolify.applicationUuid": "fixture-private-value",
+					"coolify.service.subId": "fixture-private-value",
 					"coolify.future": "fixture-private-value",
 					caddy_0: "https://app.example.com:443/path, http://www.example.com",
 				},
@@ -746,6 +747,8 @@ it("recognizes a Coolify project and blocks what only Coolify supplies", async (
 					SERVICE_USER_DB: "fixture-private-value",
 					COOLIFY_BRANCH: "fixture-private-value",
 					REGION: "{{team.REGION}}",
+					ZONE: "{{ server.ZONE }}",
+					DATABASE_KEY: "${SERVICE_BASE64_KEY:-fixture-private-value}",
 				},
 				volumes: [
 					{
@@ -774,7 +777,9 @@ it("recognizes a Coolify project and blocks what only Coolify supplies", async (
 		"platform-label/coolify.future": "manifest unsupported",
 		"service/app": "web unsupported",
 		"service/db": "database move-separately",
+		"shared-variable/server.ZONE": "variable-reference unsupported",
 		"shared-variable/team.REGION": "variable-reference unsupported",
+		"variable/SERVICE_BASE64_KEY": "variable-reference unsupported",
 		"variable/SERVICE_FQDN_APP_3000": "variable-reference unsupported",
 		"variable/SERVICE_PASSWORD_64_DB": "variable-reference unsupported",
 		"variable/SERVICE_USER_DB": "variable-reference unsupported",
@@ -795,15 +800,22 @@ it("recognizes a Dokploy project and blocks what only Dokploy supplies", async (
 					"traefik.http.routers.app.middlewares=redirect-to-https@file",
 				],
 				networks: ["dokploy-network"],
-				environment: { API_URL: "${{project.API_URL}}" },
+				environment: {
+					API_URL: "${{project.API_URL}}",
+					DATABASE_KEY: "${SERVICE_FQDN_APP:?}",
+				},
 				volumes: [
 					{ type: "bind", source: "../files/config", target: "/config" },
 				],
 			},
 			admin: {
 				labels: [
-					"traefik.http.routers.admin.middlewares=redirect-to-https@file,team-only@file",
+					"traefik.http.routers.admin.middlewares=secured",
+					"traefik.http.middlewares.secured.chain.middlewares=redirect-to-https@file, team-only@file",
 				],
+			},
+			partner: {
+				labels: { "traefik.http.routers.partner.tls.options": "mtls@file" },
 			},
 		},
 		networks: { "dokploy-network": { external: true } },
@@ -815,11 +827,15 @@ it("recognizes a Dokploy project and blocks what only Dokploy supplies", async (
 		"hostname/app.example.com": "hostname adopt",
 		"network/dokploy-network": "network unsupported",
 		"proxy-rule/admin": "manifest unsupported",
+		"proxy-rule/partner": "manifest unsupported",
 		"service/admin": "worker recreate",
 		"service/app": "web unsupported",
+		"service/partner": "worker recreate",
 		"shared-variable/project.API_URL": "variable-reference unsupported",
+		"variable/SERVICE_FQDN_APP": "variable-reference unsupported",
 	});
 	expect(blockers["network/dokploy-network"]).toContain("Dokploy supplies");
+	expect(blockers["variable/SERVICE_FQDN_APP"]).not.toContain("Coolify");
 	expect(output).not.toContain("fixture-private-value");
 });
 
@@ -830,12 +846,37 @@ it("keeps an ordinary Compose project that resembles Coolify as Compose", async 
 				environment: {
 					SERVICE_URL_API: "http://api:8080",
 					SERVICE_PASSWORD_HINT: "none",
+					BILLING: "${SERVICE_PASSWORD_BILLING}",
 				},
 			},
 		},
 	});
 	expect(data.source).toBe("compose");
-	expect(inventory).toEqual({ "service/web": "worker recreate" });
+	expect(inventory).toEqual({
+		"service/web": "worker recreate",
+		"variable/SERVICE_PASSWORD_BILLING": "variable-reference unsupported",
+	});
+});
+
+it("recognizes a Coolify file by its generated addresses alone", async () => {
+	const { data, blockers } = await inspectCompose({
+		services: {
+			web: {
+				environment: ["SERVICE_FQDN_WEB_3000", "KEY=${SERVICE_PASSWORD_WEB}"],
+			},
+		},
+	});
+	expect(data.source).toBe("coolify");
+	expect(blockers["variable/SERVICE_PASSWORD_WEB"]).toContain("existing value");
+});
+
+it("asks which platform runs an app that carries marks of both", async () => {
+	const { blockers } = await inspectCompose({
+		services: {
+			web: { labels: { "coolify.managed": "true", "dokploy.project": "app" } },
+		},
+	});
+	expect(blockers["manifest/platform"]).toMatch(/Coolify and Dokploy/u);
 });
 
 it("prints the order, source steps and downtime assumptions", async () => {

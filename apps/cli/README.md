@@ -626,8 +626,8 @@ An app with a `hobo.bindle.json` needs no import and gets a source review.
 For a local Compose service export, use
 `hobo import inspect --cwd ./checkout file=compose-export.json --json`.
 Create it with
-`docker compose --profile '*' config --no-interpolate --format json`, which
-includes services behind a profile and leaves variables as names. The review
+`docker compose --profile '*' config --no-interpolate --no-path-resolution --format json`, which
+includes services behind a profile, leaves variables as names and keeps relative paths. The review
 shows each service, volume, hostname, network, config and secret reference
 once. A service labeled `hobo.schedule` is a scheduled job. Hostnames come from `hostname` and
 from Traefik `Host` rules or Caddy addresses in `labels` or `deploy.labels`.
@@ -646,9 +646,12 @@ The review recognizes Compose files written for Coolify or Dokploy and sets
 `source` to `coolify` or `dokploy`. It blocks what only those platforms supply:
 their proxy networks, host folders, shared variables, values and addresses that
 Coolify generates, and labels it does not recognize. It also blocks a Traefik
-rule kept in a file on the source proxy. Compose cannot export the Coolify keys
-`is_directory`, `content` and `exclude_from_hc`. Remove them from a copy of the
-file first and list the folders they create.
+rule kept in a file on the source proxy. A file with marks of both platforms
+is blocked until you confirm which one runs the app.
+
+Compose cannot export the Coolify keys `is_directory`, `content` and
+`exclude_from_hc`. Remove them from a copy of the file first and list the
+folders they create.
 
 ### What the assessment contains
 

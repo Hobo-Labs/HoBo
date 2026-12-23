@@ -11,7 +11,7 @@ const titles = { coolify: "Coolify", dokploy: "Dokploy" } as const;
 
 const managedLabels = {
 	coolify:
-		/^coolify\.(?:managed|version|type|name|resourceName|projectName|serviceName|environmentName|pullRequestId|applicationId|(?:application|service|database)Uuid|service\.sub(?:Uuid|Type|Name)|database\.subType)$/iu,
+		/^coolify\.(?:managed|version|type|name|resourceName|projectName|serviceName|environmentName|pullRequestId|(?:application|service|database)(?:Id|Uuid)|service\.sub(?:Id|Uuid|Type|Name)|database\.subType)$/iu,
 	dokploy:
 		/^dokploy\.(?:(?:organization|project|environment|application)\.id|project|environment|application|service)$/iu,
 } as const;
@@ -25,8 +25,8 @@ const platformNetworks = new Map<string, ComposePlatform>([
 const generatedCredential =
 	/^SERVICE_(?:USER|LOWERCASEUSER|PASSWORD|PASSWORDWITHSYMBOLS|BASE64|REALBASE64|HEX_(?:32|64|128)|SUPABASEANON|SUPABASESERVICE)_/u;
 const generatedAddress = /^SERVICE_(?:FQDN|URL)_/u;
-const coolifyOnlyVariable =
-	/^(?:COOLIFY_|SERVICE_(?:FQDN|LOWERCASEUSER|PASSWORD|PASSWORDWITHSYMBOLS|BASE64|REALBASE64|HEX_(?:32|64|128)|SUPABASEANON|SUPABASESERVICE)_)/u;
+const distinctiveVariable =
+	/^(?:COOLIFY_|SERVICE_(?:FQDN|LOWERCASEUSER|PASSWORDWITHSYMBOLS|REALBASE64|SUPABASEANON|SUPABASESERVICE|PASSWORD_64|BASE64_(?:32|64|128))_)/u;
 
 export function labelPlatform(label: string): ComposePlatform | undefined {
 	return /^coolify\./iu.test(label)
@@ -84,7 +84,7 @@ export function hostFolderReason(platform: ComposePlatform): string {
 }
 
 export function variablePlatform(name: string): ComposePlatform | undefined {
-	return coolifyOnlyVariable.test(name) ? "coolify" : undefined;
+	return distinctiveVariable.test(name) ? "coolify" : undefined;
 }
 
 export function generatedVariableReason(name: string): string | undefined {
@@ -104,7 +104,7 @@ export function sharedVariables(text: string): SharedVariable[] {
 	return [...text.matchAll(/(\$?)\{\{\s*([^{}]*?)\s*\}\}/gu)].flatMap(
 		([, dollar, name = ""]): SharedVariable[] => {
 			if (dollar) return [{ name, platform: "dokploy" }];
-			return /^(?:team|project|environment|vault)\./u.test(name)
+			return /^(?:team|project|environment|server|vault)\./u.test(name)
 				? [{ name, platform: "coolify" }]
 				: [];
 		},

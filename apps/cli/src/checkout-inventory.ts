@@ -22,7 +22,7 @@ const composeFiles = [
 	"docker-compose.yml",
 ];
 const composeExport =
-	"Run docker compose --profile '*' config --no-interpolate --format json, save the result and inspect it with file=<path>.";
+	"Run docker compose --profile '*' config --no-interpolate --no-path-resolution --format json, save the result and inspect it with file=<path>.";
 const literalPath = /^\/?[a-z0-9_.-]+(?:\/[a-z0-9_.-]+)*\/?$/iu;
 
 export interface CheckoutReview {

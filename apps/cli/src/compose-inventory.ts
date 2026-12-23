@@ -22,6 +22,7 @@ import {
 	isJsonString,
 	type JsonObject,
 	type JsonValue,
+	parseJsonValue,
 } from "./json.js";
 
 const declarations = {
@@ -148,18 +149,18 @@ function routedHosts(service: JsonObject): string[] {
 	);
 }
 
-function usesProxyFileMiddleware(service: JsonObject): boolean {
+function usesProxyFile(service: JsonObject): boolean {
 	return labels(service).some(
 		([name, value]) =>
-			/^traefik\.(?:http|tcp)\.routers\..+\.middlewares$/iu.test(name) &&
+			/^traefik\./iu.test(name) &&
 			isJsonString(value) &&
 			value
 				.split(",")
-				.map((middleware) => middleware.trim())
+				.map((reference) => reference.trim().toLowerCase())
 				.some(
-					(middleware) =>
-						middleware.endsWith("@file") &&
-						middleware !== "redirect-to-https@file",
+					(reference) =>
+						reference.endsWith("@file") &&
+						reference !== "redirect-to-https@file",
 				),
 	);
 }
@@ -196,25 +197,26 @@ function allStrings(input: JsonObject): string[] {
 	return found;
 }
 
-function unresolvedVariables(texts: readonly string[]): Set<string> {
-	const names = new Set<string>();
-	for (const value of texts)
-		for (const [, braced, operator, bare] of value.matchAll(
+interface VariableReference {
+	readonly name: string;
+	readonly optional: boolean;
+}
+
+function variableReferences(text: string): VariableReference[] {
+	return [
+		...text.matchAll(
 			/\$(?:\$|\{([a-z_][a-z0-9_]*)(:?[-+?])?|([a-z_][a-z0-9_]*))/giu,
-		)) {
-			const name = braced ?? bare;
-			if (name && !/[-+]$/u.test(operator ?? "")) names.add(name);
-		}
-	return names;
+		),
+	].flatMap(([, braced, operator = "", bare]) => {
+		const name = braced ?? bare;
+		return name ? [{ name, optional: /[-+]$/u.test(operator) }] : [];
+	});
 }
 
 function inheritedVariables(service: JsonObject): string[] {
 	const build = isJsonObject(service.build) ? service.build : {};
 	return [...pairs(service.environment), ...pairs(build.args)]
-		.filter(
-			([name, value]) =>
-				value === null || (value === "" && variablePlatform(name)),
-		)
+		.filter(([, value]) => value === null)
 		.map(([name]) => name);
 }
 
@@ -225,7 +227,7 @@ function readsSettingsFile(service: JsonObject): boolean {
 
 const MAX_NESTED_DEFAULTS = 16;
 
-export function resolveComposeDefaults(text: string): string {
+function resolveComposeDefaults(text: string): string {
 	let resolved = text;
 	for (let depth = 0; depth < MAX_NESTED_DEFAULTS; depth++) {
 		const next = resolved.replace(
@@ -243,7 +245,9 @@ export interface ComposeReview {
 	readonly platform: ComposePlatform | undefined;
 }
 
-export function composeInventory(input: JsonObject): ComposeReview | undefined {
+export function composeInventory(text: string): ComposeReview | undefined {
+	const input = parseJsonValue(resolveComposeDefaults(text));
+	if (!isJsonObject(input)) return undefined;
 	const { services } = input;
 	if (!isJsonObject(services) || Object.keys(services).length === 0)
 		return undefined;
@@ -291,7 +295,12 @@ export function composeInventory(input: JsonObject): ComposeReview | undefined {
 			"A name declared here contains a variable or another character that cannot be read. Use a literal name or give the variable a default, then export and inspect again.",
 		);
 	const texts = allStrings(input);
-	const variables = unresolvedVariables(texts);
+	const variables = new Set(
+		texts
+			.flatMap(variableReferences)
+			.filter(({ optional }) => !optional)
+			.map(({ name }) => name),
+	);
 	const recordVariable = (name: string, owner: string) => {
 		if (/^[a-z0-9_][a-z0-9_.-]*$/iu.test(name)) variables.add(name);
 		else recordUnreadableName(owner);
@@ -392,7 +401,7 @@ export function composeInventory(input: JsonObject): ComposeReview | undefined {
 				);
 			else recordUnreadableName(`service/${name}`);
 		}
-		if (usesProxyFileMiddleware(service))
+		if (usesProxyFile(service))
 			inventory.record(
 				`proxy-rule/${name}`,
 				"manifest",
@@ -430,12 +439,26 @@ export function composeInventory(input: JsonObject): ComposeReview | undefined {
 			);
 		else recordUnreadableName("shared-variables");
 	}
-	for (const name of variables) recognize(variablePlatform(name));
+	if (platforms.size > 1)
+		inventory.record(
+			"manifest/platform",
+			"manifest",
+			"unsupported",
+			"This file has marks of both Coolify and Dokploy. Confirm which one runs the app and remove the marks of the other, then export and inspect again.",
+		);
+	const settings = [
+		...variableReferences(text).map(({ name }) => name),
+		...Object.values(services).flatMap((service) =>
+			isJsonObject(service)
+				? pairs(service.environment).map(([name]) => name)
+				: [],
+		),
+	];
+	if (platforms.size === 0)
+		for (const name of settings) recognize(variablePlatform(name));
 	if (platforms.has("coolify"))
-		for (const service of Object.values(services))
-			if (isJsonObject(service))
-				for (const [name] of pairs(service.environment))
-					if (generatedVariableReason(name)) variables.add(name);
+		for (const name of settings)
+			if (generatedVariableReason(name)) variables.add(name);
 	for (const name of variables)
 		inventory.record(
 			`variable/${name}`,
