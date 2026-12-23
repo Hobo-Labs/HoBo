@@ -6690,9 +6690,6 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
-      '@hobo/runtime-dapr':
-        specifier: workspace:*
-        version: link:../../providers/runtime/dapr
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../contract-harness
