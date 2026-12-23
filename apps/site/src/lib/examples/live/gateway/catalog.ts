@@ -1,5 +1,6 @@
 import { isFresh } from "@hobo/core/freshness";
 import type { JsonObject } from "../../../json-inspect.js";
+import { freeModels } from "../../browser/nod/model-plan.js";
 
 export const providers = [
 	{
@@ -31,7 +32,28 @@ export const providers = [
 		initial: "meta/llama-3.3-70b",
 	},
 ] as const;
-export type Provider = (typeof providers)[number];
+export const freeProviders = [
+	{
+		tag: "kilo",
+		name: "Kilo",
+		endpoint: "https://api.kilo.ai/api/gateway/chat/completions",
+		keys: "https://kilo.ai/terms",
+		privacy: "https://kilo.ai/privacy",
+		initial: freeModels.kilo,
+	},
+] as const;
+export const openTerms = [
+	...freeProviders,
+	{
+		tag: "openrouter",
+		name: "OpenRouter",
+		keys: "https://openrouter.ai/terms",
+		privacy: "https://openrouter.ai/privacy",
+	},
+] as const;
+export type Provider =
+	| (typeof providers)[number]
+	| (typeof freeProviders)[number];
 export const outputTokens = 128;
 export const answerAfterThinkingTokens = 1024;
 export type Selection = { tag: string; id: string };
@@ -41,6 +63,7 @@ export type Offer = Selection & {
 	input: string;
 	output: string;
 	canonical?: string;
+	withoutTools?: boolean;
 	messagesFields?: JsonObject;
 	outputTokens?: number;
 };
