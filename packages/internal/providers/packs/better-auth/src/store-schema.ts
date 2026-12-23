@@ -25,6 +25,11 @@ export async function readStoreSchema(
 	const tables = buildBetterAuthRelationalSchemaIr(config).tables.flatMap(
 		(declared) => {
 			const names = new Set(declared.columns.map((column) => column.name));
+			const declaredUnique = new Set(
+				declared.columns
+					.filter((column) => column.unique)
+					.map((column) => column.name),
+			);
 			const stored = columns.filter(
 				(row) =>
 					row.tableName === declared.name && names.has(String(row.columnName)),
@@ -49,7 +54,9 @@ export async function readStoreSchema(
 							type: catalog.canonicalType(String(row.type)),
 							nullable: Number(row.required) === 0,
 							primaryKey: Number(row.primaryKey) > 0,
-							unique: Number(row.uniqueColumn) === 1,
+							unique:
+								declaredUnique.has(String(row.columnName)) &&
+								Number(row.uniqueColumn) === 1,
 						};
 					}),
 					indexes: declared.indexes.flatMap((index) => {

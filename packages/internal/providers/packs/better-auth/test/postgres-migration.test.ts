@@ -89,6 +89,16 @@ describe.skipIf(!LIVE_URL)("planBetterAuthPostgresMigration — live", () => {
 	let namespace: string;
 	let port: SchemaApplyPort;
 
+	const open = (schemaTables: readonly string[]) => {
+		const { schema } = createPostgresEngine({
+			executor: createPgExecutor(pool),
+			namespace,
+			schemaTables,
+		});
+		if (schema === undefined) throw new Error("no schema port");
+		return schema;
+	};
+
 	const query = async (sql: string) => port.verify(sql);
 
 	const planFor = async (organizations: boolean) =>
@@ -125,13 +135,7 @@ describe.skipIf(!LIVE_URL)("planBetterAuthPostgresMigration — live", () => {
 
 	beforeEach(() => {
 		namespace = `hobo_auth_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
-		const engine = createPostgresEngine({
-			executor: createPgExecutor(pool),
-			namespace,
-			schemaTables: TABLES,
-		});
-		if (engine.schema === undefined) throw new Error("no schema port");
-		port = engine.schema;
+		port = open(TABLES);
 	});
 
 	afterEach(async () => {
@@ -277,6 +281,7 @@ describe.skipIf(!LIVE_URL)("planBetterAuthPostgresMigration — live", () => {
 			`alter table "user" add column "note" varchar(20)`,
 			`create index "by_email" on "user" (lower("email"))`,
 			`create unique index "covering" on "user" ("email") include ("name")`,
+			`create unique index "one_session" on "session" ("userId")`,
 			`create table "host_audit" ("id" integer primary key)`,
 		]);
 		for (const organizations of [true, false]) {
@@ -288,6 +293,16 @@ describe.skipIf(!LIVE_URL)("planBetterAuthPostgresMigration — live", () => {
 				`select to_regclass('host_audit') is not null as kept, exists (select 1 from information_schema.columns where table_schema = current_schema() and column_name = 'note') as noted`,
 			),
 		).toEqual([{ kept: true, noted: true }]);
+	});
+
+	it("migrates a store whose host tables reference it once they are listed", async () => {
+		await evolve(false);
+		await port.applyPhase("expand", [
+			`create table "host_audit" ("id" integer primary key, "userId" text references "user" ("id"))`,
+		]);
+		await expect(evolve(true)).rejects.toThrow(/from host_audit to user/u);
+		port = open([...TABLES, "host_audit"]);
+		expect((await evolve(true)).status).toBe("completed");
 	});
 
 	it("reads only the store's own schema", async () => {

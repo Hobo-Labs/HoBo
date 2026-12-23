@@ -208,6 +208,7 @@ describe("planBetterAuthSqliteMigration", () => {
 			`alter table "user" add column "note" text`,
 			`create index "by_email" on "user" (lower("email"))`,
 			`create index "open_sessions" on "session" ("expiresAt") where "expiresAt" > 0`,
+			`create unique index "one_session" on "session" ("userId")`,
 			`create table "host_audit" ("id" integer primary key)`,
 		]);
 		for (const organizations of [true, false]) {

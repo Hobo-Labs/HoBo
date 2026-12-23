@@ -48,7 +48,10 @@ infrastructure inside the adapter.
   `readBetterAuthPostgresSchema` and `planBetterAuthPostgresMigration`. It works
   in the connection's current schema and adds references once every table
   exists. The migration port must list every Better Auth table in
-  `schemaTables`, so that a snapshot holds both ends of each reference.
+  `schemaTables`, and every host table that references one, so that a snapshot
+  holds both ends of each reference. A snapshot is a full copy of those tables,
+  including password hashes and session tokens. Drop it with
+  `dropSchemaSnapshot(result.snapshot)` once the migration has completed.
 - `secrets.ts` — `wireBetterAuthSigningSecret`: camp `SecretsPort` resolution at
   bundle init; the caller supplies the selected camp's authority, and only an
   unfragmented `hobo-secret` locator for that authority is accepted. Other
