@@ -1,6 +1,6 @@
 {
-  "supported": 174,
-  "total": 204,
+  "supported": 177,
+  "total": 207,
   "definitions": [
     {
       "name": "BudgetPolicyIdentifier",
@@ -819,39 +819,57 @@
       "supported": true
     },
     {
+      "name": "TermsUrl",
+      "file": "capability_manifest.cue",
+      "line": 34,
+      "supported": true
+    },
+    {
+      "name": "CalendarDate",
+      "file": "capability_manifest.cue",
+      "line": 36,
+      "supported": true
+    },
+    {
+      "name": "ProviderTerms",
+      "file": "capability_manifest.cue",
+      "line": 38,
+      "supported": true
+    },
+    {
       "name": "AuthFlow",
       "file": "capability_manifest.cue",
-      "line": 33,
+      "line": 43,
       "supported": true
     },
     {
       "name": "AuthAudit",
       "file": "capability_manifest.cue",
-      "line": 37,
+      "line": 47,
       "supported": true
     },
     {
       "name": "AuthFile",
       "file": "capability_manifest.cue",
-      "line": 41,
+      "line": 51,
       "supported": true
     },
     {
       "name": "CostFile",
       "file": "capability_manifest.cue",
-      "line": 50,
+      "line": 60,
       "supported": true
     },
     {
       "name": "CapabilityManifestBundle",
       "file": "capability_manifest.cue",
-      "line": 54,
+      "line": 64,
       "supported": true
     },
     {
       "name": "InterfaceStability",
       "file": "capability_manifest.cue",
-      "line": 61,
+      "line": 71,
       "supported": true
     },
     {

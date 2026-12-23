@@ -177,7 +177,11 @@ export function createVercelDeployProvider(
 				return cached;
 			}
 			const files = readVercelFileTree(templateDir);
-			const request = { name: projectName, files, target };
+			const request = {
+				name: projectName,
+				files,
+				...(target === "preview" ? undefined : { target }),
+			};
 			const { result, projectCreated } = await deployCreatingProject(
 				client,
 				request,

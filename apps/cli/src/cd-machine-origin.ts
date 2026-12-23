@@ -20,6 +20,7 @@ import {
 	readInstalledFile,
 	readState,
 } from "./cd-machine-files.js";
+import { BUILD_HEADER } from "./cd-machine-service.js";
 import { readProductionFile } from "./cd-production-authority.js";
 import { isJsonString } from "./json.js";
 import { assetType } from "./static-site.js";
@@ -176,7 +177,7 @@ export async function startMachineOrigin(
 				}
 				signal.throwIfAborted();
 				res.writeHead(200, {
-					"x-hobo-build": result.build,
+					[BUILD_HEADER]: result.build,
 					"content-type": publicType(path, member.file) ?? "text/plain",
 					"content-length": result.bytes.length,
 				});

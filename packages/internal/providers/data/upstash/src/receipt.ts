@@ -29,6 +29,7 @@ import { depositSecret, type SecretCustodyPort } from "./custody.js";
 import { UPSTASH_BINDING_PROFILE_REFS } from "./definition.js";
 import type { UpstashClaimState, UpstashTemporaryRedis } from "./driver.js";
 import { UpstashProviderError } from "./errors.js";
+import { carriesNativeCapability } from "./native-identity.js";
 import type { DomainView } from "./wire.js";
 
 // domain-view: this surface has exactly one transport, so it is a literal here
@@ -117,6 +118,11 @@ const FORBIDDEN: readonly {
 	},
 	{ name: "userinfo-pair", pattern: /\/\/[^/\s:@]+:[^/\s:@]+@/u },
 	{ name: "private-key", pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/u },
+	{
+		name: "native-database-id",
+		pattern:
+			/[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/iu,
+	},
 	{ name: "opaque-blob", pattern: /[A-Za-z0-9_-]{40,}/u },
 ];
 
@@ -233,27 +239,17 @@ async function publicIdentity(
 	};
 }
 
-function normalizeCapabilityText(value: string): string {
-	let decoded = value;
-	for (;;) {
-		const next = decoded.replace(/%[0-9a-f]{2}/giu, (byte) =>
-			String.fromCharCode(Number.parseInt(byte.slice(1), 16)),
-		);
-		if (next === decoded) return decoded.toLowerCase().replaceAll("-", "");
-		decoded = next;
-	}
-}
-
 function assertNoNativeCapability(
 	value: JsonValue,
 	record: UpstashTemporaryRedis,
 ): void {
-	const serialized = normalizeCapabilityText(JSON.stringify(value));
-	for (const native of [record.databaseId, record.claim.claimUrl]) {
-		const normalized = normalizeCapabilityText(native);
-		if (normalized && serialized.includes(normalized))
-			throw new Error("public output contains a native capability");
-	}
+	if (
+		carriesNativeCapability(JSON.stringify(value), [
+			record.databaseId,
+			record.claim.claimUrl,
+		])
+	)
+		throw new Error("public output contains a native capability");
 	assertNoCredentialMaterial(value, "the Upstash public artifact");
 }
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const GENERIC_RUNNER_LABELS: ReadonlySet<string> = new Set([
+const GENERIC_RUNNER_LABELS: ReadonlySet<string> = new Set([
 	"self-hosted",
 	"linux",
 	"x64",
@@ -110,11 +110,4 @@ export function parseRunnerRouting(
 ): RunnerRouting | undefined {
 	const parsed = RunnerRoutingSchema.safeParse(value);
 	return parsed.success ? parsed.data : undefined;
-}
-
-export function runnerRoutingLabels(
-	policy: Pick<RunnerRouting, "labels">,
-): ReadonlySet<string> {
-	const { fleet, trunk, local, github } = policy.labels;
-	return new Set([fleet, trunk, local, github]);
 }

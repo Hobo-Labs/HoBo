@@ -4,6 +4,8 @@ import {
 	createNodeSqliteDriver,
 	SqliteJournal,
 } from "@hobo/data-eventstore-sqlite";
+import type { LoadClock } from "../../../../../../test/setup/load/clock.js";
+import { stageBounds } from "../../../../../../test/setup/load/stages.js";
 import type {
 	AgentCapacity,
 	AgentRoute,
@@ -22,7 +24,6 @@ import {
 	type AgentWork,
 	createAgentDispatch,
 } from "../../src/agent-dispatch.js";
-import type { LoadClock } from "./clock.js";
 import { createSimulatedProvider } from "./provider.js";
 import { createLoadLedger, type JobRecord } from "./report.js";
 import {
@@ -31,7 +32,6 @@ import {
 	type LoadPlan,
 	MICROS_PER_TOKEN,
 	planArrivals,
-	stageBounds,
 	TENANT_NAMES,
 	TENANTS,
 	type TenantName,
@@ -115,6 +115,7 @@ export async function simulateAgentLoad(
 	clock: LoadClock,
 	databasePath: string,
 ) {
+	const arrivals = planArrivals(plan);
 	const epoch = clock.now();
 	const relative = faultWindows(plan);
 	const faults = relative && {
@@ -125,8 +126,7 @@ export async function simulateAgentLoad(
 	function absolute({ from, until }: { from: number; until: number }) {
 		return { from: epoch + from, until: epoch + until };
 	}
-	const arrivals = planArrivals(plan);
-	const bounds = stageBounds(plan);
+	const bounds = stageBounds(plan.stages);
 	const endsAt = epoch + (bounds.at(-1)?.until ?? 0);
 	const ledger = createLoadLedger(plan);
 	const journal = new SqliteJournal(
