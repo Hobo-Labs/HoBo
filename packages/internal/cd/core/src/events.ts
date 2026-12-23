@@ -31,6 +31,7 @@ export const CD_EVENTS = Object.freeze({
 	EnvCloned: "env.Cloned",
 	EnvExpired: "env.Expired",
 	VerificationStarted: "verification.Started",
+	VerificationStopped: "verification.Stopped",
 	VerificationCompleted: "verification.Completed",
 	InstallationObserved: "installation.Observed",
 	InstallationClosed: "installation.Closed",
