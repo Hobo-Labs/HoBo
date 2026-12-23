@@ -6,6 +6,7 @@ import {
 	gatedTestFindings,
 	gatedTests,
 } from "../checks/gated-tests.mts";
+import type { LedgerFindings } from "../checks/ledger-findings.mts";
 
 const PACKAGE = "packages/store";
 const SUITE = `${PACKAGE}/test/live.test.ts`;
@@ -35,7 +36,7 @@ function tree(files: Record<string, string>) {
 	};
 }
 
-function findings({
+function judge({
 	callers = [],
 	files = {},
 	declarations = {},
@@ -43,7 +44,7 @@ function findings({
 	callers?: string[];
 	files?: Record<string, string>;
 	declarations?: Record<string, Declaration>;
-}): string[] {
+}): LedgerFindings {
 	const sources = tree({ [SUITE]: GATED, ...files });
 	return gatedTestFindings(
 		gatedTests(sources),
@@ -52,6 +53,8 @@ function findings({
 		sources.read,
 	);
 }
+
+const findings = (input: Parameters<typeof judge>[0]) => judge(input).refused;
 
 const REFUSED = [
 	`${SUITE}: STORE_URL gates a test, but no CI lane both sets it and runs this file`,
@@ -164,17 +167,17 @@ test("ignores variables the runner sets and tests that never skip", () => {
 	);
 });
 
-test("accepts a declared gate and refuses it once a lane covers it", () => {
+test("accepts a declared gate and only reports it once a lane covers it", () => {
 	const declarations = {
 		"STORE_*": { needs: "account", reason: "writes to the owner's store" },
 	} satisfies Record<string, Declaration>;
 	assert.deepEqual(findings({ declarations }), []);
-	assert.deepEqual(
-		findings({ declarations, callers: [`STORE_URL=x ${LANE}`] }),
-		[
+	assert.deepEqual(judge({ declarations, callers: [`STORE_URL=x ${LANE}`] }), {
+		refused: [],
+		leftover: [
 			"STORE_*: declared, but every test it gates is covered by a CI lane; remove the declaration",
 		],
-	);
+	});
 	assert.deepEqual(
 		findings({
 			declarations: { STORE_URL: { needs: "account", reason: " " } },
