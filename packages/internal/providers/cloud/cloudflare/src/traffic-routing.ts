@@ -7,6 +7,7 @@ import {
 	parseRoutingStatus,
 	type RoutingPlan,
 	type RoutingPlanId,
+	type RoutingRegion,
 	type RoutingRule,
 	type TrafficRoutingCapability,
 	type TrafficRoutingPort,
@@ -21,6 +22,7 @@ import {
 	type ParsedUnitFraction,
 	parseUnitFraction,
 } from "./_generated/cue/data_models/parse.js";
+import type { CloudflareTrafficSteering } from "./traffic-routing-offerings.js";
 
 export interface CloudflareBackendHealthObservation {
 	readonly backendId: string;
@@ -62,6 +64,8 @@ export interface CloudflareTrafficRoutingOptions {
 	readonly deleteCreatedPoolsOnRevoke?: boolean;
 	/** True only when every mapped/created pool has an independently configured monitor. */
 	readonly healthChecksConfigured?: boolean;
+	readonly trafficSteering?: CloudflareTrafficSteering;
+	readonly proxied?: boolean;
 	readonly apiBase?: string;
 	readonly fetchImpl?: typeof fetch;
 	readonly metering?: MeteringBus;
@@ -157,18 +161,16 @@ export function createCloudflareTrafficRouting(
 				return result;
 			}
 
-			const { rule, unmet } = supportedRule(
-				plan,
-				options.healthChecksConfigured === true,
-			);
-			if (!rule) {
+			const { realizable, unmet } = supportedRule(plan, options);
+			if (!realizable) {
 				const result = resultFor(plan, "none", 0, unmet, [
-					"Cloudflare cannot safely realize the declared routing matches",
+					"Cloudflare cannot safely realize the declared routing rules",
 				]);
 				await meter(options.metering, plan, "deny");
 				return result;
 			}
 
+			const { rule, policy } = realizable;
 			const poolResolution = await resolveOrCreatePools(rule, options, request);
 			if (poolResolution.ok === false) {
 				const result = resultFor(
@@ -185,7 +187,9 @@ export function createCloudflareTrafficRouting(
 			const expected = cloudflareLoadBalancer(
 				plan,
 				rule,
+				policy,
 				poolResolution.poolIds,
+				options.proxied,
 			);
 			const mappedLb = options.loadBalancerIdsByPlan?.[plan.planId]?.trim();
 			let externalId = mappedLb;
@@ -232,7 +236,7 @@ export function createCloudflareTrafficRouting(
 						? ["Cloudflare load balancer created"]
 						: []
 					: ["Cloudflare applied the provider-safe subset of the routing plan"],
-				capabilitiesFor(rule, options.healthChecksConfigured === true),
+				capabilitiesFor(rule, policy, options.healthChecksConfigured === true),
 			);
 			const poolIdsByBackend: Record<string, string> = {};
 			for (const [index, backend] of rule.backends.entries()) {
@@ -386,7 +390,39 @@ export function createCloudflareTrafficRouting(
 	};
 }
 
-function supportedRule(plan: RoutingPlan, healthChecksConfigured: boolean) {
+type SteeringPolicy = "random" | "geo" | "dynamic_latency";
+
+interface Steering {
+	readonly policy: SteeringPolicy | null;
+	readonly unmet: readonly string[];
+}
+
+const CLOUDFLARE_REGION_CODES = {
+	"western-north-america": "WNAM",
+	"eastern-north-america": "ENAM",
+	"western-europe": "WEU",
+	"eastern-europe": "EEU",
+	"northern-south-america": "NSAM",
+	"southern-south-america": "SSAM",
+	oceania: "OC",
+	"middle-east": "ME",
+	"northern-africa": "NAF",
+	"southern-africa": "SAF",
+	"southern-asia": "SAS",
+	"southeast-asia": "SEAS",
+	"northeast-asia": "NEAS",
+} as const satisfies Record<RoutingRegion, string>;
+
+const CLIENT_LOCATION = { mode: "resolver_ip", prefer_ecs: "geo" } as const;
+
+const REGION_CODE_BY_AREA = new Map<string, string>(
+	Object.entries(CLOUDFLARE_REGION_CODES),
+);
+
+function supportedRule(
+	plan: RoutingPlan,
+	options: CloudflareTrafficRoutingOptions,
+) {
 	const supported = plan.intent.rules.filter(
 		(rule) => !hasEffectiveMatch(rule),
 	);
@@ -394,45 +430,144 @@ function supportedRule(plan: RoutingPlan, healthChecksConfigured: boolean) {
 	for (const [index, rule] of plan.intent.rules.entries()) {
 		if (rule.match?.pathPrefix) unmet.push(`rules[${index}].path-prefix`);
 		if (rule.match?.headers) unmet.push(`rules[${index}].header-match`);
-		if (rule.weightStrategy === "locality") {
-			unmet.push("weightStrategy:locality");
-		}
-		if (rule.weightStrategy === "prefer-healthy" && !healthChecksConfigured) {
-			unmet.push("health-monitoring");
-		}
 	}
 	if (supported.length > 1) unmet.push("multiple-rules");
 	if (plan.intent.availability) unmet.push("availability-constraints");
 	if (plan.intent.resiliency) unmet.push("resiliency");
-	return { rule: supported[0] ?? null, unmet: [...new Set(unmet)] };
+	const rule = supported[0];
+	if (!rule) return { realizable: null, unmet: [...new Set(unmet)] };
+	const { policy, unmet: steeringUnmet } = steeringFor(rule, options);
+	return {
+		realizable: policy ? { rule, policy } : null,
+		unmet: [...new Set([...unmet, ...steeringUnmet])],
+	};
+}
+
+function steeringFor(
+	rule: RoutingRule,
+	options: CloudflareTrafficRoutingOptions,
+): Steering {
+	const monitored = options.healthChecksConfigured === true;
+	const entitled = options.trafficSteering === "geo-and-latency";
+	const unavailable = `weightStrategy:${rule.weightStrategy}`;
+	switch (rule.weightStrategy) {
+		case "static":
+			return { policy: "random", unmet: [] };
+		case "prefer-healthy":
+			return {
+				policy: "random",
+				unmet: monitored ? [] : ["health-monitoring"],
+			};
+		case "geography":
+			return entitled
+				? {
+						policy: "geo",
+						unmet: [
+							...ignoredWeights(rule),
+							...(monitored || !namesFailover(rule)
+								? []
+								: ["health-monitoring"]),
+						],
+					}
+				: { policy: null, unmet: [unavailable, "plan:traffic-steering"] };
+		case "latency": {
+			const missing = [
+				...(entitled ? [] : ["plan:traffic-steering"]),
+				...(monitored ? [] : ["health-monitoring"]),
+			];
+			return missing.length === 0
+				? { policy: "dynamic_latency", unmet: ignoredWeights(rule) }
+				: { policy: "random", unmet: [unavailable, ...missing] };
+		}
+		default:
+			return { policy: "random", unmet: [unavailable] };
+	}
+}
+
+function namesFailover(rule: RoutingRule): boolean {
+	return (rule.geographies ?? []).some(
+		({ backendIds }) => backendIds.length > 1,
+	);
+}
+
+function ignoredWeights(rule: RoutingRule): readonly string[] {
+	return new Set(rule.backends.map(({ weight }) => weight ?? 1)).size > 1
+		? ["weighted-backends"]
+		: [];
 }
 
 function capabilitiesFor(
 	rule: RoutingRule,
+	policy: SteeringPolicy,
 	healthChecksConfigured: boolean,
 ): TrafficRoutingCapability[] {
-	return rule.weightStrategy === "prefer-healthy" && healthChecksConfigured
-		? ["weighted-backends", "health-aware"]
-		: ["weighted-backends"];
+	switch (policy) {
+		case "geo":
+			return healthChecksConfigured
+				? ["geography-aware", "health-aware"]
+				: ["geography-aware"];
+		case "dynamic_latency":
+			return ["latency-aware", "health-aware"];
+		case "random":
+			return rule.weightStrategy === "prefer-healthy" && healthChecksConfigured
+				? ["weighted-backends", "health-aware"]
+				: ["weighted-backends"];
+	}
 }
 
 function cloudflareLoadBalancer(
 	plan: RoutingPlan,
 	rule: RoutingRule,
+	policy: SteeringPolicy,
 	poolIds: readonly string[],
+	proxied: boolean | undefined,
 ) {
-	const shares = cloudflarePoolShares(rule);
-	const poolWeights = Object.fromEntries(
-		poolIds.map((poolId, index) => [poolId, shares[index]]),
-	);
-	return {
+	const base = {
 		name: plan.intent.service,
 		default_pools: poolIds,
 		fallback_pool: poolIds[0],
-		steering_policy: "random",
 		enabled: true,
-		random_steering: { pool_weights: poolWeights },
+		...(proxied === undefined ? undefined : { proxied }),
 	};
+	switch (policy) {
+		case "random": {
+			const shares = cloudflarePoolShares(rule);
+			return {
+				...base,
+				steering_policy: policy,
+				random_steering: {
+					pool_weights: Object.fromEntries(
+						poolIds.map((poolId, index) => [poolId, shares[index]]),
+					),
+				},
+			};
+		}
+		case "geo":
+			return {
+				...base,
+				steering_policy: policy,
+				location_strategy: CLIENT_LOCATION,
+				...geographyPools(rule, poolIds),
+			};
+		case "dynamic_latency":
+			return { ...base, steering_policy: policy };
+	}
+}
+
+function geographyPools(rule: RoutingRule, poolIds: readonly string[]) {
+	const poolFor = (backendId: string) =>
+		poolIds[rule.backends.findIndex(({ id }) => id === backendId)];
+	const regionPools: Record<string, readonly string[]> = {};
+	const countryPools: Record<string, readonly string[]> = {};
+	for (const { areas, backendIds } of rule.geographies ?? []) {
+		const pools = backendIds.flatMap((id) => poolFor(id) ?? []);
+		for (const area of areas) {
+			const region = REGION_CODE_BY_AREA.get(area);
+			if (region) regionPools[region] = pools;
+			else countryPools[area] = pools;
+		}
+	}
+	return { region_pools: regionPools, country_pools: countryPools };
 }
 
 async function resolveOrCreatePools(
@@ -649,16 +784,56 @@ function cloudflareObservedMatches(
 	if (!isJsonObject(body) || body.success !== true) return false;
 	const result = body.result;
 	if (!isJsonObject(result)) return false;
-	const randomSteering = result.random_steering;
-	if (!isJsonObject(randomSteering)) return false;
 	return (
 		result.name === expected.name &&
 		result.steering_policy === expected.steering_policy &&
 		sameStringArray(result.default_pools, expected.default_pools) &&
 		result.fallback_pool === expected.fallback_pool &&
-		sameNumberRecord(
-			randomSteering.pool_weights,
-			expected.random_steering.pool_weights,
+		(expected.proxied === undefined || result.proxied === expected.proxied) &&
+		sameSteering(result, expected)
+	);
+}
+
+function sameSteering(
+	result: JsonObject,
+	expected: ReturnType<typeof cloudflareLoadBalancer>,
+): boolean {
+	switch (expected.steering_policy) {
+		case "random":
+			return (
+				isJsonObject(result.random_steering) &&
+				sameNumberRecord(
+					result.random_steering.pool_weights,
+					expected.random_steering.pool_weights,
+				)
+			);
+		case "geo":
+			return (
+				isJsonObject(result.location_strategy) &&
+				result.location_strategy.mode === expected.location_strategy.mode &&
+				result.location_strategy.prefer_ecs ===
+					expected.location_strategy.prefer_ecs &&
+				samePoolRecord(result.region_pools, expected.region_pools) &&
+				samePoolRecord(result.country_pools, expected.country_pools)
+			);
+		case "dynamic_latency":
+			return true;
+	}
+}
+
+function samePoolRecord(
+	value: JsonValue | undefined,
+	expected: Readonly<Record<string, readonly string[]>>,
+): boolean {
+	const observed = isJsonObject(value) ? value : {};
+	const expectedEntries = Object.entries(expected);
+	return (
+		Object.keys(observed).length === expectedEntries.length &&
+		expectedEntries.every(([area, pools]) =>
+			sameStringArray(
+				Object.hasOwn(observed, area) ? observed[area] : undefined,
+				pools,
+			),
 		)
 	);
 }
@@ -720,4 +895,8 @@ function headersObject(
 	return Object.fromEntries(new Headers(headers).entries());
 }
 
-export { CLOUDFLARE_TRAFFIC_ROUTING_PROFILE } from "./traffic-routing-offerings.js";
+export {
+	CLOUDFLARE_TRAFFIC_ROUTING_PROFILE,
+	type CloudflareTrafficSteering,
+	cloudflareTrafficRoutingProfile,
+} from "./traffic-routing-offerings.js";

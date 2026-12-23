@@ -26,3 +26,5 @@ A secretless lease belongs to the tenant and workload it was opened for.
 when it knows the lease ID. Renewal never extends a lease past
 `maxLeaseLifetimeSeconds` from when it was opened (four lease TTLs unless
 set), so a lease cannot be kept alive forever.
+
+The overlay transport tests wait for the handler calls they expect and do not sleep.
