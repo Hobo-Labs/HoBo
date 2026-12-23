@@ -22,7 +22,7 @@ import {
 } from "../src/checks.js";
 
 const configJson = {
-	cliVersion: "1.0.0-beta.21",
+	cliVersion: "1.0.0",
 	filters: ["dag://go/packages/tests/test"],
 	skip: ["dag://go/lint"],
 	parallel: 4,
@@ -135,7 +135,7 @@ describe("native Dagger checks configuration", () => {
 		expect(minimal).toMatchObject({
 			engine: "local",
 			workspace: ".",
-			cliVersion: "1.0.0-beta.21",
+			cliVersion: "1.0.0",
 			parallel: 0,
 			timeoutSeconds: 900,
 			filters: [],
@@ -194,11 +194,11 @@ describe("native Dagger checks configuration", () => {
 	});
 	it.each([
 		"container://dagger-engine",
-		"image+podman://registry.dagger.io/engine:v1.0.0-beta.21",
+		"image+podman://registry.dagger.io/engine:v1.0.0",
 		"container+docker://dagger-engine",
-		"image+apple://registry.dagger.io/engine:v1.0.0-beta.21",
+		"image+apple://registry.dagger.io/engine:v1.0.0",
 		"container+finch://dagger-engine",
-		"image+nerdctl://registry.dagger.io/engine:v1.0.0-beta.21",
+		"image+nerdctl://registry.dagger.io/engine:v1.0.0",
 		"unix:///run/dagger/engine.sock",
 		"tcp://engine.internal:1234",
 		"tls://engine.internal:1234?ca_path=ca&cert_path=cert&key_path=key",
@@ -340,7 +340,7 @@ it("runs legacy version output and a named workspace overlay with successful exi
 				env: {
 					...process.env,
 					FIXTURE_EXIT_CODE: "0",
-					FIXTURE_VERSION_OUTPUT: "dagger v1.0.0-beta.21 (legacy)\n",
+					FIXTURE_VERSION_OUTPUT: "dagger v1.0.0 (legacy)\n",
 				},
 			}),
 		).toBe(0);
@@ -360,7 +360,7 @@ it("rejects unrecognized version output even if its second token matches the pin
 				executable,
 				env: {
 					...process.env,
-					FIXTURE_VERSION_OUTPUT: "unrelated v1.0.0-beta.21\n",
+					FIXTURE_VERSION_OUTPUT: "unrelated v1.0.0\n",
 				},
 			}),
 		).rejects.toThrow(/unrecognized version/);

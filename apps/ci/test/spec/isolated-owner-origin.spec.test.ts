@@ -22,7 +22,6 @@ import {
 	createIsolatedOwnerFetch,
 	isolatedOwnerFetch,
 } from "../../src/isolated-owner-fetch.js";
-import { OWNER_PROXY_CONNECTION_LIMIT } from "../../src/isolated-owner-origin.js";
 import { OWNER_RUN_FD, ownerRequest } from "../../src/isolated-owner-wire.js";
 import { writeLoopbackCertificate } from "../support/loopback-certificate.js";
 
@@ -146,12 +145,12 @@ it("revalidates proxy credentials in the child before connecting", async () => {
 	}
 }, 30_000);
 
-it("bounds a proxy that repeatedly drops its CONNECT socket", async () => {
+it("does not reconnect to a proxy that drops its CONNECT socket", async () => {
 	let connects = 0;
 	const proxy = createServer();
 	proxy.on("connect", (_request, socket) => {
 		connects += 1;
-		if (connects > OWNER_PROXY_CONNECTION_LIMIT) {
+		if (connects > 1) {
 			socket.end(
 				"HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n",
 			);
@@ -171,7 +170,7 @@ it("bounds a proxy that repeatedly drops its CONNECT socket", async () => {
 		}).catch((error) => error);
 		expect(failure).toBeInstanceOf(PrivateOwnerDispatchError);
 		expect(String(failure)).not.toContain(marker);
-		expect(connects).toBe(OWNER_PROXY_CONNECTION_LIMIT);
+		expect(connects).toBe(1);
 		expect(signal.aborted).toBe(false);
 	} finally {
 		proxy.closeAllConnections();
