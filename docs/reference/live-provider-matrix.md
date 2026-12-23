@@ -219,6 +219,37 @@ run can be cleaned up by hand. Mint the Google token just before the run, becaus
 one token has to outlast both creation and deletion. `managed-postgres-lane.test.ts` covers
 provisioning, interrupted creation and cleanup offline. **No archived run yet.**
 
+## Traffic-routing geography and latency lane
+
+`apps/cli/test/live-cloudflare-steering.test.ts` checks that Cloudflare sends
+this machine to the origin a geography or latency rule names. It creates two
+monitors, three pools and four DNS-only load balancers on hostnames of its own,
+and deletes them whether or not a scenario passes.
+
+| Scenario | Rule | Passes when |
+|---|---|---|
+| `geography` | This area to origin A, every other region to B | A answers |
+| `geography-swapped` | The same with A and B exchanged | B answers |
+| `geography-failover` | This area to a pool that always fails its health check, then A | A answers |
+| `latency` | The farther origin listed first | The origin with the lower measured round trip answers |
+
+It needs an account with Cloudflare's paid Traffic Steering, and:
+
+| Gate | Value |
+|---|---|
+| `owner://CLOUDFLARE_API_TOKEN` | Token with load balancer, pool and monitor edit permission |
+| `HOBO_CLOUDFLARE_LIVE_ACCOUNT_ID`, `HOBO_CLOUDFLARE_LIVE_ZONE_ID`, `HOBO_CLOUDFLARE_LIVE_ZONE_NAME` | The account and a zone for the temporary hostnames |
+| `HOBO_CLOUDFLARE_LIVE_ORIGIN_A`, `HOBO_CLOUDFLARE_LIVE_ORIGIN_B` | Hostnames or addresses in two regions. Each answers `GET /` on port 80 for any host with status 200 and its own fixed body |
+| `HOBO_CLOUDFLARE_LIVE_AREA` | Where this machine's DNS resolver is: a routing region such as `western-europe`, or a country code |
+| `HOBO_CLOUDFLARE_LIVE_CHECK_REGIONS` | Optional. Comma-separated Cloudflare health-check regions; `ALL_REGIONS` by default, which needs an Enterprise plan |
+| `HOBO_CLOUDFLARE_LIVE_EVIDENCE` | Optional. Evidence file; `.hobo/cloudflare-steering/evidence.json` under `apps/cli` by default |
+
+Run it alone with `pnpm --filter @hobo/cli test:live live-cloudflare-steering`.
+A run takes up to 25 minutes. It prints the name prefix of its Cloudflare
+resources first, so an interrupted run can be cleaned up by hand. The evidence
+records origins as `a` and `b`, with no token, hostname or resource id. No
+archived run yet.
+
 ## HoBo.CD live lanes
 
 HoBo.CD has four credential- or availability-gated lanes. Each must skip with a visible reason when
