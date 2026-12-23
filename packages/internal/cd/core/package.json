@@ -113,6 +113,10 @@
       "types": "./dist/failover/index.d.ts",
       "default": "./dist/failover/index.js"
     },
+    "./escalation": {
+      "types": "./dist/escalation/index.d.ts",
+      "default": "./dist/escalation/index.js"
+    },
     "./posture": {
       "types": "./dist/posture/index.d.ts",
       "default": "./dist/posture/index.js"
