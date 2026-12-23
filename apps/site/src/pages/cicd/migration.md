@@ -37,7 +37,9 @@ docker compose --profile '*' config --no-interpolate --no-path-resolution --form
 hobo import inspect file=compose-export.json
 ```
 
-Add `source=coolify` or `source=dokploy` if the app runs there.
+Add `source=coolify` or `source=dokploy` if the app runs there. If the
+assessment asks which source it is and the app runs on neither, add
+`source=compose`.
 
 **Railway or Vercel.** Write a short inventory of resource names. This is not
 the platform's own `railway.json` or `vercel.json`. Leave out all values:
