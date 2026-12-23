@@ -68,16 +68,29 @@ Nod.
 | Usage sharing | Off. HoBo sets `NOD_ANALYTICS_ENABLED=false`. | On for new owners. |
 | Conversation traces | Off. HoBo leaves `NOD_TRACES_URL` empty. | Off for new owners. |
 
-You can skip email, calendar and contacts during onboarding. To review
-Nod’s choices, open **Settings → Privacy & data**. The usage switch there can
-read on in this edition, but the server setting still stops the data.
-Nod documents that returning owners keep their saved choices.
+Onboarding asks only for email. Choose **Continue without email** to skip it.
+It does not ask for calendar or contacts. To review Nod’s choices, open
+**Settings → Privacy & data**. **Share usage data** reads on for a new owner in
+this edition, but the server setting still stops the data. There is no switch
+for conversation traces, and the server refuses a request to turn them on.
 
 The Nod defaults come from its [privacy guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/trust/privacy.md)
 and [server operations guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/deploy/server-operations.md)
-at the pinned revision, read on December 23, 2026. HoBo has not yet confirmed
-them, returning owners’ choices or declining access on an installed Nod.
-Treat the defaults of any other revision as unknown until you read its guide.
+at the pinned revision, read on December 23, 2026. HoBo checked them that day
+on one real installation of this edition, in a browser and in Nod’s database,
+while recording the Nod server’s network traffic:
+
+| Check | Result |
+| --- | --- |
+| New owner | Usage sharing was saved as on and traces as off. |
+| HoBo’s settings | Through onboarding, a chat and two restarts, the server looked up and contacted only this edition’s own services. |
+| The same Nod image with its own defaults, on a sealed network | It tried to reach PostHog, Nod’s usage service. With a trace token and traces switched on, it also tried to reach n8n. |
+| Returning owner | Usage sharing stayed off, and later on, after `hobo down` and `hobo up`. Onboarding did not repeat and the chat was still there. |
+| Skipping email | No account was connected and no message was sent or queued for sending. |
+
+The check used a local file in place of an owner store and skipped HoBo
+sign-in, so it does not cover those two steps. Treat the defaults of any other
+revision as unknown until you read its guide.
 
 ## Start the assistant
 
@@ -127,10 +140,16 @@ builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
    creates the owner entries on first deployment and waits for readiness.
    Recheck the files and repeat preparation if the approved assets change.
 
+   `hobo up` and `hobo down` ask you to [sign in to HoBo](../../apps/cli/README.md#choose-a-sign-in-provider)
+   and need internet access for it, even though Nod runs locally. Without a
+   saved profile, approve the GitHub code each time. `hobo doctor` needs no
+   sign-in.
+
 4. Open [Nod on this computer](http://127.0.0.1:4312/). Copy the value of
    the printed sign-in entry from your owner store into Nod’s access form.
-   Keep it out of chat and the terminal. Finish onboarding with the local
-   **Qwen3.5-2B** model. You can skip connecting accounts.
+   Keep it out of chat and the terminal. Finish onboarding without connecting
+   an account. The local **Qwen3.5-2B** model is already selected, so Nod does
+   not ask you to choose one.
 5. Ask “Which meeting is earlier, Friday at 4 pm or Friday at 2 pm?”
    Expect 2 pm. Reload the page and check that the conversation persists.
    The first answer can take several minutes on CPU. This small model can make
@@ -256,8 +275,9 @@ backup by the SHA-256 of its archive. From `examples/nod`:
 | `node src/retained.mts forget --store <dir> --bundle <id>` | Deletes a bundle. Refuses while a backup needs it. |
 | `node src/retained.mts clean --store <dir>` | Deletes files left by an interrupted run. |
 
-`list` and `verify` also work on a store mounted read-only. HoBo does not find backups for you. A bundle without a recorded backup can
-be deleted with `forget`. Include the store in your own backups.
+`list` and `verify` also work on a store mounted read-only. HoBo does not find
+backups for you. A bundle without a recorded backup can be deleted with
+`forget`. Include the store in your own backups.
 
 ## What runs locally
 
