@@ -122,7 +122,8 @@ string-spelled views remain marked `domain-view:` where declared.
 ## Event architecture
 
 This package is an adapter leaf. Its only hosted durable stream is immutable
-`railway.DeploymentLocated` metadata in the host-supplied store. It owns no
+`railway.DeploymentLocated` metadata in the host-supplied store. Reading the
+stream refuses another event type, a second event, or another tenant or request. It owns no
 financial policy, control loop, or background service.
 The durable machinery is the yard placement plane in `@hobo/economics-broker`
 (`src/yard-placement/`), and what this package contributes is one honest answer
