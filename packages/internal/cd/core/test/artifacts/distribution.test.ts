@@ -159,6 +159,30 @@ describe("verified web distributions", () => {
 		);
 	});
 
+	it("keeps the name beside a binary PAX value and refuses a malformed record", async () => {
+		const attribute = Buffer.concat([
+			Buffer.from("29 SCHILY.xattr.user.icon="),
+			Buffer.from([0xff, 0xfe]),
+			Buffer.from("\n"),
+		]);
+		const records = Buffer.concat([attribute, Buffer.from("13 path=long\n")]);
+		expect(
+			await read(
+				tar(member("pax", records, "ExtendedHeader"), member("short", icon)),
+			),
+		).toEqual({ ok: true, value: new Map([["long", icon]]) });
+		await refused(
+			tar(
+				member("pax", Buffer.from("99 path=long\n"), "ExtendedHeader"),
+				member("short", icon),
+			),
+		);
+	});
+
+	it("refuses a file named as a directory whose body holds another member", async () => {
+		await refused(tar(member("assets/", member("hidden", icon))));
+	});
+
 	it("refuses links, devices and non-regular members", async () => {
 		const types: readonly Header["type"][] = [
 			"SymbolicLink",

@@ -158,8 +158,8 @@ echoes a token, JWT, or value contains none of them.
 
 ## Gates
 
-- **TypeScript**: `pnpm --filter @hobo/secrets-infisical typecheck` and
-  `typecheck:types` (tests and contracts too).
+- **TypeScript**: `pnpm --filter @hobo/secrets-infisical typecheck` checks
+  the source, then the tests and contracts.
 - **Protobuf**: [`data-models/adapter_infisical.proto`](data-models/adapter_infisical.proto),
   generated into `src/_generated/` by `pnpm run codegen`; Infisical's JSON is
   read into the generated records with `fromJson`.
