@@ -7523,6 +7523,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
     devDependencies:
+      '@bytecodealliance/jco-transpile':
+        specifier: 0.25.0
+        version: 0.25.0
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../repo-root
