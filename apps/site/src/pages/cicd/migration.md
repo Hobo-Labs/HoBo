@@ -26,16 +26,37 @@ or too large.
 
 ## Assess an app on another platform
 
-The HoBo CLI can assess an app from a file you export. It covers Railway,
-Vercel and Docker Compose, including Compose files written for Coolify or
-Dokploy.
+The HoBo CLI can assess an app from a local JSON file. It covers Railway,
+Vercel and Docker Compose, including apps that run on Coolify or Dokploy.
+
+**Docker Compose.** Export the file with this command, which keeps variables
+as names instead of writing their values:
 
 ```bash
+docker compose --profile '*' config --no-interpolate --no-path-resolution --format json > compose-export.json
 hobo import inspect file=compose-export.json
-hobo import inspect file=compose-export.json source=coolify
-hobo import inspect file=compose-export.json source=dokploy
-hobo import inspect file=railway.json source=railway
-hobo import inspect file=vercel.json source=vercel
+```
+
+Add `source=coolify` or `source=dokploy` if the app runs there.
+
+**Railway or Vercel.** Write a short inventory of resource names. This is not
+the platform's own `railway.json` or `vercel.json`. Leave out all values:
+
+```json
+{
+  "source": "railway",
+  "services": ["web"],
+  "databases": ["postgres"],
+  "volumes": ["store"],
+  "environmentNames": ["SESSION_KEY"],
+  "mounts": { "database/postgres": ["store"] },
+  "dependencies": { "service/web": ["database/postgres"] }
+}
+```
+
+```bash
+hobo import inspect file=railway-inventory.json source=railway
+hobo import inspect file=vercel-inventory.json source=vercel
 ```
 
 **This is an assessment of an export, not a connected, automated migration.**
@@ -65,7 +86,7 @@ the destination.
 | Dokploy | `dokploy-network`, `../files` folders and shared variables |
 
 The [CLI guide](https://github.com/Hobo-Labs/HoBo/blob/main/apps/cli/README.md#review-an-existing-app-before-importing)
-shows how to prepare each file. Remove private values before you share one.
+describes every field. Check each file for private values before you share it.
 
 ## Same path as deploy
 
