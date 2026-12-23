@@ -234,6 +234,12 @@ export function providerInstallDirs(id: string): string[] {
 	return dirs;
 }
 
+const FULL_INSTALL_INPUTS: ReadonlySet<string> = new Set([
+	"package.json",
+	"pnpm-lock.yaml",
+	"pnpm-workspace.yaml",
+]);
+
 export function verificationInstallDirs(
 	plan: Pick<Plan, "planned">,
 	base: string,
@@ -249,7 +255,9 @@ export function verificationInstallDirs(
 		.split("\0")
 		.filter(Boolean);
 	if (
-		files.some((file) => file === "package.json" || file.startsWith("scripts/"))
+		files.some(
+			(file) => FULL_INSTALL_INPUTS.has(file) || file.startsWith("scripts/"),
+		)
 	)
 		return undefined;
 	const inventory = new Map(loadLanes().map((lane) => [lane.id, lane]));
