@@ -63,6 +63,10 @@ import {
 } from "@hobo/control-plane";
 import type { EventEnvelope, PrincipalRef } from "@hobo/core";
 import { hasHostingCustody } from "./hosting-custody.js";
+import {
+	type OutcomeRecovery,
+	recoverUncertainOutcomes,
+} from "./outcome-recovery.js";
 
 export interface YardSession {
 	readonly tenant: string;
@@ -78,6 +82,7 @@ export interface YardRuntime {
 	readonly broker: OrchestratorDeps["broker"];
 	readonly registry: PlannerRegistry;
 	readonly deployment: YardDeployment;
+	readonly outcomeRecovery?: OutcomeRecovery;
 	readonly hostingBudgetAuthority?: SharedHostingBudgetAuthority;
 	readonly defaultHostingBudgetId?: string;
 	readonly hostingBudgetRequired?: boolean;
@@ -722,6 +727,11 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 			}
 			const deploymentPlan = planResult.plan;
 			const first = deploymentPlan.resources[0];
+			const held = await recoverUncertainOutcomes(
+				runtime,
+				deploymentId,
+				session,
+			);
 			const compensation = await runCompensation(
 				orchestratorDeps,
 				deploymentPlan,
@@ -766,7 +776,7 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					...(missingRecoveryEvidence !== undefined && {
 						missingRecoveryEvidence,
 					}),
-					progress: progressFrom(events),
+					progress: [...progressFrom(events), ...held],
 				},
 			};
 		},
