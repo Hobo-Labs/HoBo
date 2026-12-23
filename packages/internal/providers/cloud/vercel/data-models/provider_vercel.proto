@@ -140,9 +140,6 @@ message RotatedAssociatedResourceBindingRecord {
   uint64 rotated_at_ms = 9;
 }
 
-// Vercel Drop kept explicitly apart from the sponsored strategy: a Drop project
-// must be claimed into a Vercel account to be retained, so it is claimable but
-// not a direct anonymous deployment.
 message VercelDropClassificationRecord {
   string definition_id = 1;
   string separate_from_definition_id = 2;

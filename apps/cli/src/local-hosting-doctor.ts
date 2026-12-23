@@ -50,11 +50,11 @@ async function inspectHostTools(
 	}
 }
 
-async function inspectLocalContainers(
+export async function inspectLocalContainers(
 	projectDir: string,
 	hoboHome: string,
-	run: typeof dockerCommand,
-	host: Partial<DestinationHost>,
+	run = dockerCommand,
+	host: Partial<DestinationHost> = {},
 ) {
 	const marker = join(projectDir, "local.compose.json");
 	const checks = {

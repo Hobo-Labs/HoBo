@@ -456,7 +456,7 @@ describe("the CD function's HTTP entry", () => {
 		const html = await selected.text();
 		for (const value of [
 			"Identical bytes",
-			"2.3.0",
+			"2.3.0</a> · Redacted",
 			"Unhealthy. Halt exposure",
 			"Apple",
 			"Android",
@@ -493,7 +493,7 @@ describe("the CD function's HTTP entry", () => {
 				),
 			].map((match) => match[1]),
 		).toEqual(["Failed", "Pending", "Partial", "Held", "Stale", "Recovered"]);
-		expect(html).not.toMatch(/session=north|<script src|south tenant/u);
+		expect(html).not.toMatch(/session=north|<script src|south tenant|ghp_/u);
 		expect(fixture.paths).toHaveLength(10);
 	});
 	it("denies direct release links outside the operator scope and never forwards a malformed selection", async () => {
