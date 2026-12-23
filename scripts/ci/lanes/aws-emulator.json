@@ -10,7 +10,9 @@
   ],
   "verdict": "tree",
   "downloads": [
-    "downloads.aws.com"
+    "downloads.aws.com",
+    "github.com",
+    "release-assets.githubusercontent.com"
   ],
   "paths": [
     "packages/internal/economics/pricing/**",

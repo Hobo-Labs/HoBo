@@ -155,7 +155,9 @@ Node programs and Vitest runs open to another machine, whichever import or
 package test opened it. On a pull request the lane then fails and names the host
 and the file. A merge group only warns, so the check cannot evict a change. A
 host that serves content checked against a pinned digest is listed in the lane's
-`downloads`. The check does not see tests replayed from the build cache, programs
+`downloads`. The root Vitest config downloads the pinned wasmtime on a runner
+whose cache is empty, so each `tree` lane that uses that config lists
+`github.com` and `release-assets.githubusercontent.com`. The check does not see tests replayed from the build cache, programs
 that are not Node, calls sent through a local proxy, or processes started with
 `NODE_OPTIONS` cleared.
 
