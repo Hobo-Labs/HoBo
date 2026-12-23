@@ -318,8 +318,11 @@ export function filesQuoting(
 const localGit = (...args: string[]) =>
 	execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
 
-function submodulesIn(git: (...args: string[]) => string): readonly string[] {
-	return git("ls-tree", "-rz", "HEAD")
+export function submodulesAt(
+	git: (...args: string[]) => string,
+	tree: string,
+): readonly string[] {
+	return git("ls-tree", "-rz", tree)
 		.split("\0")
 		.filter((entry) => entry.startsWith("160000 "))
 		.map((entry) => entry.slice(entry.indexOf("\t") + 1));
@@ -328,7 +331,7 @@ function submodulesIn(git: (...args: string[]) => string): readonly string[] {
 export function withDependencyScope(
 	read: ReadRootFile,
 	filesNaming: FilesNaming = (names) => filesQuoting(localGit, names, "HEAD"),
-	submodules: () => readonly string[] = () => submodulesIn(localGit),
+	submodules: () => readonly string[] = () => submodulesAt(localGit, "HEAD"),
 ): ReadRootFile {
 	const compare = (): LockedChange | undefined => {
 		const lockBefore = read("pnpm-lock.yaml", "base");
