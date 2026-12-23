@@ -106,6 +106,10 @@ it("refuses content in an observation without repeating it", () => {
 	expect(() => summarizePilot([named], cohort)).toThrow(
 		/^Unknown pilot observation field: name$/,
 	);
+	const keyed = { ...owner, "person@example.test": true };
+	expect(() => summarizePilot([keyed], cohort)).toThrow(
+		/^Unknown pilot observation field: \(name withheld\)$/,
+	);
 	const noted = JSON.parse(JSON.stringify({ ...owner, reopened: "fixture" }));
 	expect(() => summarizePilot([noted], cohort)).toThrow(
 		/^Invalid observation$/,

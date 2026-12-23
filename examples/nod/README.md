@@ -279,7 +279,8 @@ owner confirmation when Nod has no signal. Do not record the conversation.
 Each event contains only its name and elapsed milliseconds. The reducer checks
 every event in every attempt, including those after an attempt ends or a reply
 succeeds. It refuses the whole trace if it finds any other field, and names the
-field without repeating its value. Only a repeat of the same final event may
+field without repeating its value. It withholds a field name that is not one
+short plain word, because the name could hold content. Only a repeat of the same final event may
 follow the end of an attempt. Deployment time
 ends at server readiness. Report the wait between readiness and owner access
 separately. Treat an unfinished trace as abandoned when the observation
