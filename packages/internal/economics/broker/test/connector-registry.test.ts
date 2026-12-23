@@ -226,6 +226,22 @@ describe("createConnectorRegistry", () => {
 		expect(registry.list()[0]?.displayName).toBe("First");
 	});
 
+	it("registers a disabled connector again, and the fold agrees", () => {
+		const registry = createConnectorRegistry();
+		const connector = { id: "conn", kind: "custom", displayName: "First" };
+		const events = [
+			registry.register(connector).event,
+			registry.disable("conn"),
+			registry.register({ ...connector, displayName: "Second" }).event,
+		];
+		expect(registry.list()).toMatchObject([
+			{ id: "conn", displayName: "Second", enabled: true },
+		]);
+		expect(foldConnectorRegistry(events)).toMatchObject([
+			{ connectorId: "conn", enabled: true },
+		]);
+	});
+
 	it("folds registration facts back into the read model from zero", async () => {
 		const registry = createConnectorRegistry();
 		const first = registry.register({

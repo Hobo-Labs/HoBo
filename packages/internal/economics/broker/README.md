@@ -1759,7 +1759,7 @@ stateDiagram-v2
 
 ## Installing connector definitions
 
-Pass connector definitions to `createConnectorRegistry(configs, definitions)`. Each definition is a `ConnectorDescriptor` from `@hobo/core` whose `id` is the connector kind, plus its required settings and any HTTPS origin restrictions. A `null` origin means the settings name the service. The registry refuses a second connector with the same id (`connector-duplicate`), also within one configuration file, and lists connectors in registration order. The optional `@hobo/cloud-defaults/broker-connectors` catalog supplies the definitions used by the CLI. Yard generation and signal folding likewise accept explicit connector and resolver instances.
+Pass connector definitions to `createConnectorRegistry(configs, definitions)`. Each definition is a `ConnectorDescriptor` from `@hobo/core` whose `id` is the connector kind, plus its required settings and any HTTPS origin restrictions. A `null` origin means the settings name the service. The registry refuses a second connector with the id of an active one, and any repeated id within one configuration (`connector-duplicate`). A disabled connector can register again. Connectors list in registration order. The optional `@hobo/cloud-defaults/broker-connectors` catalog supplies the definitions used by the CLI. Yard generation and signal folding likewise accept explicit connector and resolver instances.
 
 ### Shared pool contract
 

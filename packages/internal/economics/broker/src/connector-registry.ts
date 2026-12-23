@@ -138,32 +138,26 @@ export function createConnectorRegistry(
 	const connectors = createExtensionRegistry<ConnectorConfig>(
 		"hobo.broker-connector/v1",
 		[],
-		{ duplicates: "throw", order: "registration" },
+		{ duplicates: "replace", order: "registration" },
 	);
-	const disabled = new Set<string>();
-	const add = (input: JsonValue | undefined): ConnectorConfig => {
-		const connector = parseConnectorConfig(input, definitions);
-		if (connectors.has(connector.id)) {
-			throw new BrokerParseError(
-				"connector-duplicate",
-				`connector-duplicate: ${connector.id} is already registered`,
-			);
-		}
-		connectors.register(connector.id, connector);
-		return connector;
+	const refuseDuplicate = (id: string): never => {
+		throw new BrokerParseError(
+			"connector-duplicate",
+			`connector-duplicate: ${id} is already registered`,
+		);
 	};
 	const list = (): ConnectorConfig[] =>
-		connectors
-			.list()
-			.map(({ id, extension }) =>
-				disabled.has(id) ? { ...extension, enabled: false } : extension,
-			);
+		connectors.list().map(({ extension }) => extension);
 	for (const entry of initial) {
-		add(cloneAsJson(entry));
+		const connector = parseConnectorConfig(cloneAsJson(entry), definitions);
+		if (connectors.has(connector.id)) refuseDuplicate(connector.id);
+		connectors.register(connector.id, connector);
 	}
 	return {
 		register(input) {
-			const connector = add(input);
+			const connector = parseConnectorConfig(input, definitions);
+			if (connectors.get(connector.id)?.enabled) refuseDuplicate(connector.id);
+			connectors.register(connector.id, connector);
 			return {
 				connector,
 				event: brokerEvent(BROKER_EVENTS.ConnectorRegistered, {
@@ -182,7 +176,7 @@ export function createConnectorRegistry(
 					`connector-unknown: ${id} is not registered`,
 				);
 			}
-			disabled.add(id);
+			connectors.register(id, { ...existing, enabled: false });
 			return brokerEvent(BROKER_EVENTS.ConnectorDisabled, {
 				connectorId: id,
 				kind: existing.kind,
