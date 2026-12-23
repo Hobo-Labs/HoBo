@@ -237,7 +237,6 @@ describe("parseStartRedisMetrics", () => {
 	it("reads the documented counters", () => {
 		const metrics = parseStartRedisMetrics(
 			JSON.stringify({ uptime_seconds: 120, commands_total: 7, keys: 3 }),
-			FAKE_DATABASE_ID,
 		);
 
 		assert.equal(metrics.uptimeSeconds, 120);
@@ -250,8 +249,7 @@ describe("parseStartRedisMetrics", () => {
 
 	it("refuses a non-JSON body", () => {
 		assert.throws(
-			() =>
-				parseStartRedisMetrics("<html>maintenance</html>", FAKE_DATABASE_ID),
+			() => parseStartRedisMetrics("<html>maintenance</html>"),
 			(error: Error) =>
 				isProviderError(error) && error.code === "PROVIDER_CONTRACT_CHANGED",
 		);
@@ -259,8 +257,7 @@ describe("parseStartRedisMetrics", () => {
 
 	it("refuses a negative counter", () => {
 		assert.throws(
-			() =>
-				parseStartRedisMetrics(JSON.stringify({ keys: -1 }), FAKE_DATABASE_ID),
+			() => parseStartRedisMetrics(JSON.stringify({ keys: -1 })),
 			(error: Error) =>
 				isProviderError(error) && error.code === "PROVIDER_CONTRACT_CHANGED",
 		);

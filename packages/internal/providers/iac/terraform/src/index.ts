@@ -26,6 +26,7 @@ export {
 	TERRAFORM_CLI_MISSING,
 	TERRAFORM_TYPE_TOKENS,
 	TERRAFORM_UNSUPPORTED_RESOURCE,
+	TERRAFORM_WORKER_SCRIPT_MISSING,
 	type TerraformCliEngineOptions,
 	TerraformEngineUnavailableError,
 } from "./terraform-cli-engine.js";

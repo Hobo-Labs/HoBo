@@ -28,6 +28,7 @@ const literalPath = /^\/?[a-z0-9_.-]+(?:\/[a-z0-9_.-]+)*\/?$/iu;
 export interface CheckoutReview {
 	readonly root: string;
 	readonly kind: string;
+	readonly image: string | undefined;
 	readonly port: number | null;
 	readonly portAssumed: boolean;
 	readonly missing: readonly string[];
@@ -35,6 +36,7 @@ export interface CheckoutReview {
 
 export function parseCheckoutReview(
 	data: JsonValue | undefined,
+	image: string | undefined,
 ): CheckoutReview | undefined {
 	if (!isJsonObject(data) || !isJsonObject(data.settings)) return undefined;
 	const { root, kind, port, framework } = data.settings;
@@ -42,6 +44,7 @@ export function parseCheckoutReview(
 	return {
 		root,
 		kind,
+		image,
 		port: port === null || port === undefined ? null : Number(port),
 		portAssumed:
 			["node", "python", "go"].includes(kind) &&
@@ -127,9 +130,11 @@ export async function checkoutInventory(
 		return undefined;
 	};
 	const image = kind === "docker" ? await read(dockerfile) : undefined;
-	const base = [
-		...(image ?? "").matchAll(/^[ \t]*FROM[ \t]+(?:--\S+[ \t]+)*(\S+)/gimu),
-	].at(-1)?.[1];
+	const base =
+		review.image ??
+		[
+			...(image ?? "").matchAll(/^[ \t]*FROM[ \t]+(?:--\S+[ \t]+)*(\S+)/gimu),
+		].at(-1)?.[1];
 	const service = `service/${root === "." ? "app" : root}`;
 	if (base && isDatabaseImage(base))
 		inventory.record(service, "database", "move-separately", reasons.database);

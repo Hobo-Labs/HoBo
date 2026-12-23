@@ -8,9 +8,11 @@
   },
   "include": [
     "src/**/*.ts",
+    "bench/webhook-load.mts",
     "test/relay.bench.ts",
     "test/gh-relay-domain.test.ts",
     "test/gh-relay-host.test.ts",
+    "test/webhook-load.test.ts",
     "test/support/rivet-test-engine.ts"
   ]
 }
