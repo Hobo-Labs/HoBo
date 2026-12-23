@@ -644,13 +644,14 @@ hand. The command exits with code 0 once the review is complete, even when
 
 For an app that runs on Coolify or Dokploy, add `source=coolify` or
 `source=dokploy`. Without it, the review recognizes either platform from its
-labels, network, server folders, shared variables or Coolify variable names. A
-file with marks of both is blocked until you state the source.
+labels, network, server folders or reserved variable names. Use
+`source=compose` if it guesses wrong. A file with marks of both platforms is
+blocked until you state the source.
 
 The review blocks what only the platform supplies: its proxy network, host
 folders, shared variables, values and addresses that Coolify generates, and
-labels it does not recognize. It also blocks a Traefik rule kept in a file on
-the source proxy.
+labels it does not recognize. It also blocks a Traefik rule or Caddy snippet
+kept in a file on the source proxy.
 
 Compose cannot export the Coolify keys `is_directory`, `content` and
 `exclude_from_hc`. Remove them from a copy of the file first and list the

@@ -69,6 +69,10 @@ export class Inventory {
 		this.#entries.set(id, { id, kind, disposition, reason });
 	}
 
+	find(id: string): InventoryEntry | undefined {
+		return this.#entries.get(id);
+	}
+
 	has(id: string): boolean {
 		return this.#entries.has(id);
 	}

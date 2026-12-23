@@ -4,6 +4,7 @@ import {
 	hasCoolifyVariables,
 	hostFolderReason,
 	isInjectedVariable,
+	isServiceAddress,
 	keepsPlatformFiles,
 	labelPlatform,
 	mountPlatform,
@@ -152,6 +153,34 @@ function routedHosts(service: JsonObject): string[] {
 	);
 }
 
+function caddySnippets(services: JsonObject): Set<string> {
+	return new Set(
+		Object.values(services).flatMap((service) =>
+			isJsonObject(service)
+				? labels(service).flatMap(([name, value]) =>
+						/^caddy(?:_\d+)?$/iu.test(name) && isJsonString(value)
+							? [...value.matchAll(/\(([^()]+)\)/gu)].map(
+									([, snippet = ""]) => snippet,
+								)
+							: [],
+					)
+				: [],
+		),
+	);
+}
+
+function importsProxySnippet(
+	service: JsonObject,
+	defined: ReadonlySet<string>,
+): boolean {
+	return labels(service).some(
+		([name, value]) =>
+			/^caddy(?:_\d+)?\.(?:.*\.)?(?:\d+_)?import(?:_\d+)?$/iu.test(name) &&
+			isJsonString(value) &&
+			!defined.has(value.trim().split(/\s+/u)[0] ?? ""),
+	);
+}
+
 function usesProxyFile(service: JsonObject): boolean {
 	return labels(service).some(
 		([name, value]) =>
@@ -257,7 +286,7 @@ export interface ComposeReview {
 
 export function composeInventory(
 	text: string,
-	stated?: ComposePlatform,
+	stated?: ComposePlatform | "compose",
 ): ComposeReview | undefined {
 	const input = parseJsonValue(resolveComposeDefaults(text));
 	if (!isJsonObject(input)) return undefined;
@@ -308,6 +337,7 @@ export function composeInventory(
 			"A name declared here contains a variable or another character that cannot be read. Use a literal name or give the variable a default, then export and inspect again.",
 		);
 	const texts = allStrings(input);
+	const snippets = caddySnippets(services);
 	const variables = new Set(
 		texts
 			.flatMap(variableReferences)
@@ -414,7 +444,7 @@ export function composeInventory(
 				);
 			else recordUnreadableName(`service/${name}`);
 		}
-		if (usesProxyFile(service))
+		if (usesProxyFile(service) || importsProxySnippet(service, snippets))
 			inventory.record(
 				`proxy-rule/${name}`,
 				"manifest",
@@ -432,17 +462,9 @@ export function composeInventory(
 				"This service reads settings from a file that the export does not include. Declare each setting name under environment or secrets, then export and inspect again.",
 			);
 	}
-	for (const { name, platform } of texts.flatMap(sharedVariables)) {
-		recognize(platform);
-		if (resourceName.test(name))
-			inventory.record(
-				`shared-variable/${name}`,
-				"variable-reference",
-				"unsupported",
-				sharedVariableReason(platform),
-			);
-		else recordUnreadableName("shared-variables");
-	}
+	const shared = texts.flatMap(sharedVariables);
+	for (const variable of shared)
+		if (variable.reserved) recognize(variable.platform);
 	const referenced = variableReferences(text).map(({ name }) => name);
 	const settings = Object.entries(services).flatMap(([owner, service]) =>
 		serviceSettings(service).map(([name, value]) => ({ owner, name, value })),
@@ -454,7 +476,8 @@ export function composeInventory(
 	]);
 	const [marked] = [...platforms].sort();
 	if (!stated && hasCoolifyVariables(unset)) recognize("coolify");
-	const platform = stated ?? marked ?? [...platforms][0];
+	const platform =
+		stated === "compose" ? undefined : (stated ?? marked ?? [...platforms][0]);
 	if (!stated && platforms.size > 1)
 		inventory.record(
 			"manifest/platform",
@@ -477,10 +500,35 @@ export function composeInventory(
 				);
 				inventory.require(`service/${name}`, `host-folder/${name}`);
 			}
-	const generated = platform === "coolify" || platforms.has("coolify");
+	const generated = stated ? stated === "coolify" : platforms.has("coolify");
+	for (const variable of shared) {
+		if (
+			stated ? stated !== variable.platform : !platforms.has(variable.platform)
+		)
+			continue;
+		if (resourceName.test(variable.name))
+			inventory.record(
+				`shared-variable/${variable.name}`,
+				"variable-reference",
+				"unsupported",
+				sharedVariableReason(variable.platform),
+			);
+		else recordUnreadableName("shared-variables");
+	}
 	if (generated) {
 		for (const name of referenced)
-			if (generatedVariableReason(name)) variables.add(name);
+			if (generatedVariableReason(name) || isInjectedVariable(name))
+				variables.add(name);
+		for (const [name, service] of Object.entries(services)) {
+			const entry = inventory.find(`service/${name}`);
+			if (
+				entry?.kind === "worker" &&
+				serviceSettings(service).some(([setting]) =>
+					isServiceAddress(setting, name),
+				)
+			)
+				inventory.record(entry.id, "web", entry.disposition, entry.reason);
+		}
 		for (const { owner, name, value } of settings)
 			if (
 				generatedVariableReason(name) ||

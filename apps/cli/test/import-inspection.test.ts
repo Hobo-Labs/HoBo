@@ -739,6 +739,7 @@ it("recognizes a Coolify project and blocks what only Coolify supplies", async (
 					"coolify.applicationUuid": "fixture-private-value",
 					"coolify.service.subId": "fixture-private-value",
 					"coolify.future": "fixture-private-value",
+					"caddy_1.import": "team_login",
 					caddy_0: "https://app.example.com:443/path, http://www.example.com",
 				},
 				networks: { coolify: null },
@@ -776,6 +777,7 @@ it("recognizes a Coolify project and blocks what only Coolify supplies", async (
 		"hostname/www.example.com": "hostname adopt",
 		"network/coolify": "network unsupported",
 		"platform-label/coolify.future": "manifest unsupported",
+		"proxy-rule/app": "manifest unsupported",
 		"service/app": "web unsupported",
 		"service/db": "database move-separately",
 		"shared-variable/server.ZONE": "variable-reference unsupported",
@@ -904,17 +906,64 @@ it("never prints a value from a mistyped Coolify setting", async () => {
 	expect(output).not.toContain("fixture-private-value");
 });
 
+it("reads Coolify addresses with a default and routes the service they name", async () => {
+	const { inventory } = await inspectCompose({
+		services: {
+			"web-app": {
+				environment: [
+					"SERVICE_FQDN_WEB_APP_3000",
+					"PUBLIC_URL=${COOLIFY_URL:-http://localhost:3000}",
+				],
+			},
+			jobs: { environment: { API: "${SERVICE_FQDN_WEB_APP}" } },
+		},
+	});
+	expect(inventory).toEqual({
+		"service/jobs": "worker recreate",
+		"service/web-app": "web recreate",
+		"variable/COOLIFY_URL": "variable-reference unsupported",
+		"variable/SERVICE_FQDN_WEB_APP": "variable-reference unsupported",
+		"variable/SERVICE_FQDN_WEB_APP_3000": "variable-reference unsupported",
+	});
+});
+
+it("leaves template text in an ordinary Compose project alone", async () => {
+	const document = {
+		services: {
+			web: {
+				command: ["render", "{{ server.name }}"],
+				labels: {
+					caddy_0: "(login)",
+					caddy_1: "app.example.com",
+					"caddy_1.import": "login",
+				},
+			},
+		},
+	};
+	const { data, blockers } = await inspectCompose(document);
+	expect(data.source).toBe("compose");
+	expect(blockers).toEqual({});
+	const stated = await inspectCompose(
+		{ services: { web: { labels: { "coolify.managed": "true" } } } },
+		"source=compose",
+	);
+	expect(stated.data.source).toBe("compose");
+});
+
 it("asks which platform runs an app that carries marks of both", async () => {
 	const document = {
 		services: {
-			web: { labels: { "coolify.managed": "true", "dokploy.project": "app" } },
+			web: {
+				labels: { "coolify.managed": "true", "dokploy.project": "app" },
+				environment: { SERVICE_URL_API: "http://api:8080" },
+			},
 		},
 	};
 	const { blockers } = await inspectCompose(document);
 	expect(blockers["manifest/platform"]).toMatch(/Coolify and Dokploy/u);
 	const stated = await inspectCompose(document, "source=dokploy");
 	expect(stated.data.source).toBe("dokploy");
-	expect(stated.blockers).not.toHaveProperty("manifest/platform");
+	expect(stated.blockers).toEqual({});
 });
 
 it("prints the order, source steps and downtime assumptions", async () => {

@@ -113,17 +113,34 @@ export function generatedVariableReason(name: string): string | undefined {
 			: undefined;
 }
 
+export function isServiceAddress(setting: string, service: string): boolean {
+	const name = service.toUpperCase().replace(/[-.]/gu, "_");
+	const address = generatedAddress.exec(setting);
+	return (
+		address !== null &&
+		setting.slice(address[0].length).replace(/_\d+$/u, "") === name
+	);
+}
+
 export interface SharedVariable {
 	readonly name: string;
 	readonly platform: ComposePlatform;
+	readonly reserved: boolean;
 }
 
 export function sharedVariables(text: string): SharedVariable[] {
 	return [...text.matchAll(/(\$?)\{\{\s*([^{}]*?)\s*\}\}/gu)].flatMap(
 		([, dollar, name = ""]): SharedVariable[] => {
-			if (dollar) return [{ name, platform: "dokploy" }];
+			if (dollar)
+				return [
+					{
+						name,
+						platform: "dokploy",
+						reserved: /^(?:project|environment|vault)\./u.test(name),
+					},
+				];
 			return /^(?:team|project|environment|server|vault)\./u.test(name)
-				? [{ name, platform: "coolify" }]
+				? [{ name, platform: "coolify", reserved: false }]
 				: [];
 		},
 	);
