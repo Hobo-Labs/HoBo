@@ -1,17 +1,39 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { asNumber, asObject, asText } from "./attestation.mts";
 import {
 	type FetchJson,
 	mergeQueueEntry,
 	prFabricReads,
+	readGithubJson,
 } from "./pr-fabric-reuse.mts";
 import { localHistory, staleBase } from "./stale-base.mts";
 
 const SHA = /^[0-9a-f]{40}$/u;
 export const STALE_HEAD_ANCESTRY = 20;
 const HEAD_READS = 3;
+const GATE_READS = 3;
+const GATE_READ_PAUSE_MS = 3_000;
+export const REQUIRED_GATE = "PR impact gate";
+
+export type GateState =
+	| "success"
+	| "missing"
+	| "pending"
+	| "failed"
+	| "unreadable";
+
+const GATE_ADVICE = {
+	missing:
+		"GitHub started no HoBo CI Fabric run for that commit. Take the pull request out of the queue, merge origin/main into its branch and push to start one, then queue it once the gate passes.",
+	pending: "Queue the pull request again once the gate passes.",
+	failed: "Fix the failure, push, and queue it once the gate passes.",
+	unreadable:
+		"GitHub did not give a complete answer. Queue the pull request again once its Actions API answers.",
+} satisfies Record<Exclude<GateState, "success">, string>;
 
 export type MergeResult = Readonly<{ tree: string; clean: boolean }>;
 export type MergeTree = (base: string, head: string) => MergeResult;
@@ -107,6 +129,7 @@ export async function checkCheckout(
 		ref: string;
 		base: string;
 		readHead: (pull: number) => Promise<string | undefined>;
+		readGate: (head: string) => Promise<GateState>;
 	}>,
 ): Promise<GroupHeadCheck> {
 	const entry = mergeQueueEntry(options.ref);
@@ -118,6 +141,11 @@ export async function checkCheckout(
 	if (!head || !SHA.test(head))
 		throw new Error(
 			`The current head of PR #${entry.number} could not be read`,
+		);
+	const gate = await options.readGate(head);
+	if (gate !== "success")
+		throw new Error(
+			`PR #${entry.number} is in the merge queue but "${REQUIRED_GATE}" is ${gate} on its current head ${head}. ${GATE_ADVICE[gate]}`,
 		);
 	ensureCommit(options.cwd, head);
 	const [group, ...groupParents] = git(options.cwd, [
@@ -175,17 +203,87 @@ export function currentHeadReader(
 	};
 }
 
+async function readGateOnce(
+	read: (path: string) => Promise<ReturnType<typeof asObject>>,
+	head: string,
+): Promise<GateState> {
+	const listing = await read(
+		`/actions/workflows/hobo-ci.yml/runs?head_sha=${head}&event=pull_request&per_page=100`,
+	);
+	const rows = listing?.workflow_runs;
+	if (!Array.isArray(rows) || rows.length !== listing?.total_count)
+		return "unreadable";
+	if (rows.length === 0) return "missing";
+	const runs = rows.map((row) => {
+		const run = asObject(row);
+		return {
+			id: asNumber(run?.id),
+			serial: asNumber(run?.run_number) ?? 0,
+			head: asText(run?.head_sha),
+		};
+	});
+	if (runs.some((run) => run.serial < 1 || run.head !== head))
+		return "unreadable";
+	const newest = runs.reduce((a, b) => (b.serial > a.serial ? b : a));
+	if (!Number.isSafeInteger(newest.id)) return "unreadable";
+	const answer = await read(
+		`/actions/runs/${newest.id}/jobs?filter=latest&per_page=100`,
+	);
+	const jobs = answer?.jobs;
+	if (!Array.isArray(jobs) || jobs.length !== answer?.total_count)
+		return "unreadable";
+	const gates = jobs
+		.map(asObject)
+		.filter((job) => asText(job?.name) === REQUIRED_GATE);
+	if (gates.length > 1) return "unreadable";
+	const [gate] = gates;
+	if (!gate || asText(gate.status) !== "completed") return "pending";
+	if (asText(gate.head_sha) !== head) return "unreadable";
+	return asText(gate.conclusion) === "success" ? "success" : "failed";
+}
+
+export function requiredGateReader(
+	options: Readonly<{
+		apiUrl: string;
+		repository: string;
+		token: string;
+		fetch: FetchJson;
+		pause?: (milliseconds: number) => Promise<void>;
+	}>,
+): (head: string) => Promise<GateState> {
+	const pause =
+		options.pause ?? ((milliseconds: number) => sleep(milliseconds));
+	const base = `${options.apiUrl.replace(/\/$/u, "")}/repos/${options.repository}`;
+	const read = (path: string) =>
+		readGithubJson(options.fetch, `${base}${path}`, options.token);
+	return async (head) => {
+		let state: GateState = "unreadable";
+		for (let attempt = 1; attempt <= GATE_READS; attempt += 1) {
+			if (attempt > 1) await pause(GATE_READ_PAUSE_MS);
+			try {
+				state = await readGateOnce(read, head);
+			} catch {
+				state = "unreadable";
+			}
+			if (state === "success" || state === "failed") return state;
+		}
+		return state;
+	};
+}
+
 async function main(): Promise<void> {
+	const api = {
+		apiUrl: process.env.GITHUB_API_URL ?? "https://api.github.com",
+		repository: process.env.GITHUB_REPOSITORY ?? "",
+		token: process.env.GITHUB_TOKEN ?? "",
+		fetch,
+	};
 	const check = await checkCheckout({
 		cwd: process.cwd(),
 		ref: process.env.GITHUB_REF ?? "",
 		base: process.env.MERGE_GROUP_BASE_SHA ?? "",
-		readHead: currentHeadReader({
-			apiUrl: process.env.GITHUB_API_URL ?? "https://api.github.com",
-			repository: process.env.GITHUB_REPOSITORY ?? "",
-			token: process.env.GITHUB_TOKEN ?? "",
-			fetch,
-		}),
+		readHead: currentHeadReader(api),
+		readGate: requiredGateReader(api),
 	});
 	if (check.ok) {
 		console.log(`Merge group tree ${check.tree} matches the PR's current head`);

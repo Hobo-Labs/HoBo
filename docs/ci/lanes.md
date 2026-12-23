@@ -231,6 +231,16 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   and a split plan runs them only on a second runner. The check cannot see a
   pull request record that still lags when the job reads it.
 
+  Before any of that, the step requires a successful `PR impact gate` on the
+  pull request's exact current head. It takes the newest HoBo CI Fabric
+  `pull_request` run for that commit and reads the gate job from it with
+  `actions: read`. A gate that is missing, pending, failed, skipped or cancelled
+  fails the group at once, and the error says what to do. A missing or pending
+  gate, a failed read or an incomplete listing is read three times, three
+  seconds apart, before it fails. Without this, #7069 was queued one second
+  after a push, GitHub never started its run, and the entry held a group slot
+  for 54 minutes.
+
   After verifying the tree, the same step checks the [base drift rules](stack-landing.md#when-a-stack-has-fallen-behind)
   before any reuse decision. The first parent must equal the event base. A
   second parent must match the current PR head. Squash groups have only one
