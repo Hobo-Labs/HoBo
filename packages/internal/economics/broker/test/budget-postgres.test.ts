@@ -425,12 +425,11 @@ describe.skipIf(!URL)(
 		});
 		it("bounds a stalled statement, rolls it back and retries the unchanged intent", async () => {
 			const { snapshot, pool } = setup();
-			const authority = createPostgresBudgetAdmissionAuthority({
-				pool,
-				snapshot,
-				now: () => NOW,
-				lockTimeoutMs: 500,
-				statementTimeoutMs: 40,
+			const options = { pool, snapshot, now: () => NOW };
+			const authority = createPostgresBudgetAdmissionAuthority(options);
+			const impatient = createPostgresBudgetAdmissionAuthority({
+				...options,
+				statementTimeoutMs: 500,
 			});
 			const command = input(await authority.read(NOW), "ci:stalled-statement");
 			const id = createHash("sha256")
@@ -444,13 +443,13 @@ describe.skipIf(!URL)(
 			const suffix = randomUUID().replaceAll("-", "");
 			const name = `stall_budget_${suffix}`;
 			await pool.query(
-				`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.partition_id = '${id}' THEN PERFORM pg_sleep(0.2); END IF; RETURN NEW; END $$`,
+				`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.partition_id = '${id}' THEN PERFORM pg_sleep(5); END IF; RETURN NEW; END $$`,
 			);
 			await pool.query(
 				`CREATE TRIGGER ${name} BEFORE INSERT ON hobo_budget_events FOR EACH ROW EXECUTE FUNCTION ${name}()`,
 			);
 			try {
-				await expect(authority.reserve(command)).rejects.toThrow(
+				await expect(impatient.reserve(command)).rejects.toThrow(
 					"statement timeout",
 				);
 			} finally {
