@@ -790,7 +790,7 @@
 			},
 			{
 				"command": "CompleteIssuerBootstrap",
-				"paths": 22,
+				"paths": 25,
 				"accepted": true,
 				"results": "Bounded",
 				"limits": [
@@ -799,7 +799,7 @@
 			},
 			{
 				"command": "FailIssuerBootstrap",
-				"paths": 22,
+				"paths": 25,
 				"accepted": true,
 				"results": "Bounded",
 				"limits": [
@@ -826,7 +826,7 @@
 			}
 		],
 		"compared": 2,
-		"uncompared": 246,
+		"uncompared": 252,
 		"unread": [
 			"state.profileName: a string matching the RegExp ^[a-z0-9][a-z0-9._-]{0,63}$",
 			"state.stage: a string matching the RegExp ^[a-z0-9][a-z0-9._-]{0,63}$",

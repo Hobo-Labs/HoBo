@@ -5,9 +5,12 @@
 	"license": "MIT",
 	"type": "module",
 	"devDependencies": {
+		"@hobo/aws-sigv4": "workspace:*",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/ci-gh-actions": "workspace:*",
+		"@hobo/cloud-aws": "workspace:*",
 		"@hobo/core": "workspace:*",
+		"@hobo/secrets-opensesame": "workspace:*",
 		"@hobo/testing-conformance": "workspace:*",
 		"@hobo/testing-core": "workspace:*",
 		"@types/node": "^24.13.2",
@@ -16,6 +19,8 @@
 	"scripts": {
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run",
+		"pretest:aws-emulator": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
+		"test:aws-emulator": "HOBO_AWS_EMULATOR=1 vitest run test/opensesame-aws-emulator.test.ts",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here"
 	}
 }

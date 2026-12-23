@@ -286,9 +286,10 @@ match the active TLS configuration.
 Driven end to end in tests through the real connect page server with a scripted
 browser and a pact-driven GitHub fake; the in-memory `SecretsPort` stands in
 for Infisical. Not yet run against live GitHub or a live store from this
-repository. `hobo ci up` plans the relay but the plan is rejected until a
-provider for its queues, cache and config service is registered (the CD
-project's Vercel junction).
+repository. `hobo ci plan` accepts every relay resource on the relay's own
+Yards (`apps/cli/test/ci-up-relay.test.ts`). `hobo ci up` refuses with
+`HOBO_CI_UP_VERCEL_NOT_CONNECTED` until your secret store holds the Vercel
+connection `hobo cd up` makes.
 
 The secret-custody test and the hobo-deploy skill eval read repository files
 (`scripts/lib/ts-loader.mts`, the lifecycle sources, both skill mirrors)
