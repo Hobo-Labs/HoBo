@@ -116,6 +116,7 @@ interface FailedWrite {
 	readonly grantId: string;
 }
 
+const READ_PARALLELISM = 10;
 const NEW_HEAD: JournalHead = {
 	epoch: 0,
 	revision: 0,
@@ -489,14 +490,19 @@ export function createDaprActorJournal(
 		);
 		const byKey = await readArchived(archived);
 		const recorded: DaprRecordedEvent[] = [];
-		for (const [index, name] of archived.entries()) {
-			const found = byKey.get(name) ?? undefined;
+		for (let start = 0; start < archived.length; start += READ_PARALLELISM)
 			recorded.push(
-				found === undefined
-					? await archivedAt(key, afterRevision + index + 1)
-					: parseRecordedEvent(found),
+				...(await Promise.all(
+					archived
+						.slice(start, start + READ_PARALLELISM)
+						.map(async (name, offset) => {
+							const found = byKey.get(name) ?? undefined;
+							return found === undefined
+								? archivedAt(key, afterRevision + start + offset + 1)
+								: parseRecordedEvent(found);
+						}),
+				)),
 			);
-		}
 		return {
 			revision,
 			events: [
@@ -514,7 +520,7 @@ export function createDaprActorJournal(
 		if (keys.length === 0) return new Map();
 		const response = await post(
 			`${stateUrl}/bulk`,
-			JSON.stringify({ keys, parallelism: 10 }),
+			JSON.stringify({ keys, parallelism: READ_PARALLELISM }),
 		);
 		const items = parseJsonValue(await response.text());
 		if (!isJsonArray(items))
