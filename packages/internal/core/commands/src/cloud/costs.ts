@@ -3,8 +3,10 @@ import path from "node:path";
 import type { HoboManifest } from "@hobo/bindles";
 import {
 	PLACEMENT_ASSUMPTIONS,
+	type PlacementSection,
 	type PlacementStatement,
 	parsePlacementCostBook,
+	placementQuote,
 	placementSections,
 	placementStatement,
 } from "@hobo/economics-pricing/placement-statement";
@@ -13,9 +15,12 @@ import { deploymentIdFor } from "./manifest.js";
 export const COST_BOOK_FILE = "hobo.costs.json";
 const DAY = 86_400_000;
 
-async function readCostBook(projectDir: string): Promise<string | undefined> {
+export async function readProjectFile(
+	projectDir: string,
+	file: string,
+): Promise<string | undefined> {
 	try {
-		return await readFile(path.join(projectDir, COST_BOOK_FILE), "utf8");
+		return await readFile(path.join(projectDir, file), "utf8");
 	} catch (error) {
 		if (error instanceof Error && "code" in error && error.code === "ENOENT")
 			return undefined;
@@ -27,32 +32,54 @@ export async function projectCosts(
 	projectDir: string,
 	bindle: HoboManifest,
 	{ now, region }: { readonly now: number; readonly region?: string },
-): Promise<PlacementStatement | undefined> {
-	const text = await readCostBook(projectDir);
+): Promise<
+	| {
+			readonly statement: PlacementStatement;
+			readonly quotes: Readonly<
+				Record<string, ReturnType<typeof placementQuote>>
+			>;
+	  }
+	| undefined
+> {
+	const text = await readProjectFile(projectDir, COST_BOOK_FILE);
 	if (text === undefined) return undefined;
-	const book = parsePlacementCostBook(JSON.parse(text));
-	return placementStatement(
-		{
-			...book,
-			quotes: { ...book.quotes, region: region ?? book.quotes.region },
-		},
-		{
-			workload: deploymentIdFor(projectDir),
-			startDay: Math.floor(now / DAY),
-			resources: Object.entries(bindle.value.resources).map(
-				([name, { type }]) => ({ name, service: type !== "data.v1" }),
-			),
-		},
-	);
+	const parsed = parsePlacementCostBook(JSON.parse(text));
+	const book = {
+		...parsed,
+		quotes: { ...parsed.quotes, region: region ?? parsed.quotes.region },
+	};
+	const inventory = {
+		workload: deploymentIdFor(projectDir),
+		startDay: Math.floor(now / DAY),
+		resources: Object.entries(bindle.value.resources).map(
+			([name, { type }]) => ({ name, service: type !== "data.v1" }),
+		),
+	};
+	const statement = placementStatement(book, inventory);
+	const options = "options" in statement ? statement.options : [];
+	return {
+		statement,
+		quotes: Object.fromEntries(
+			options
+				.filter(({ status }) => status === "estimated")
+				.map(({ id }) => [id, placementQuote(book, inventory, id)]),
+		),
+	};
+}
+
+export function sectionLines(sections: readonly PlacementSection[]): string {
+	return sections
+		.flatMap(({ title, lines }) => [
+			"",
+			title,
+			...lines.map(({ label, value }) => `  ${label}: ${value}`),
+		])
+		.join("\n");
 }
 
 export function costLines(statement: PlacementStatement): string {
 	return [
-		...placementSections(statement).flatMap(({ title, lines }) => [
-			"",
-			title,
-			...lines.map(({ label, value }) => `  ${label}: ${value}`),
-		]),
+		sectionLines(placementSections(statement)),
 		...("options" in statement ? ["", ...PLACEMENT_ASSUMPTIONS] : []),
 	].join("\n");
 }

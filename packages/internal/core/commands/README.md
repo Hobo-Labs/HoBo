@@ -139,6 +139,49 @@ valid stops the command with `HOBO_PLAN_COSTS_INVALID`. The estimate does not
 cap an invoice. The format is described in
 [`@hobo/economics-pricing`](../../economics/pricing/README.md).
 
+Each priced option also has an approvable quote in `data.quotes`, keyed by option
+id. To compare your bills with the quote you accepted, save it in
+`hobo.billing.json` beside the Bindle, with the current billing period and the
+charges your provider lists:
+
+```json
+{
+  "quote": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "window": {
+      "start": "2026-12-23T00:00:00Z",
+      "end": "2027-01-22T00:00:00Z"
+    },
+    "resources": [
+      { "resource": "hosting", "amount": "6", "stoppedAmount": "0" },
+      { "resource": "disk", "amount": "1", "stoppedAmount": "1" }
+    ]
+  },
+  "period": {
+    "start": "2026-12-23T00:00:00Z",
+    "end": "2027-01-22T00:00:00Z"
+  },
+  "charges": [],
+  "modelUsage": {
+    "name": "Nod Usage",
+    "url": "https://nod.n8n.io/docs/use/spending/"
+  }
+}
+```
+
+`hobo plan` then shows the monthly projection, the actual charges to date and the
+items that are not settled, each in its own section. It gives one renewal
+warning with the options to stop or change hosting, and links to the page that
+bills model usage. The stopped cost assumes that storage is kept. `hobo down`
+removes stored data too, so it is not that stop. `--json` returns the comparison and the cause of each
+difference in `data.billing`. A missing bill is shown as unknown. The command
+reads only this file: it never contacts the provider's billing, stops the app or
+changes its host. Remove account numbers and names from the charges before you
+save or share the file. A file that is not valid stops the command with
+`HOBO_PLAN_BILLING_INVALID`. The charge fields are defined in
+[`billing_record.cue`](../../economics/pricing/data-models/billing_record.cue).
+
 If a provider call may have changed infrastructure, `up` reports
 `needs-human` and stops retries or routing to another provider until the
 uncertain effect is reconciled. Any existing budget hold remains reserved.
