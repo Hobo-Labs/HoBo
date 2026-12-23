@@ -8,6 +8,7 @@ import {
 } from "./pinned-downloads.mts";
 import { trackedUnpinnedNodeFindings } from "./pinned-node-entrypoints.mts";
 import { trackedTsxFindings } from "./tsx-runner.mts";
+import { ciCallers, unreachedCommandFindings } from "./unreached-commands.mts";
 
 type Mode = "worktree" | "staged";
 
@@ -36,7 +37,9 @@ Enforces HoBo's compile-time-first technical standards on changed files:
 - No tracked file downloads a file and then executes, extracts or installs it
   without checking a pinned sha256 digest.
 - Git hooks, agent hooks, root lane scripts and the formal-check runner start
-  lanes under the Node that mise.toml pins.`);
+  lanes under the Node that mise.toml pins.
+- Every root test, check, lint and verify command runs in a workflow or CI lane,
+  or declares why it is local-only.`);
 		process.exit(0);
 	}
 }
@@ -387,6 +390,19 @@ for (const line of automationChanges.split("\n")) {
 		fail(
 			`${automationFile}: use tsrs for workspace type checking and emission`,
 		);
+}
+
+const rootScripts: Record<string, string> = JSON.parse(
+	readFileSync("package.json", "utf8"),
+).scripts;
+const unreachedFindings = unreachedCommandFindings(rootScripts, ciCallers());
+if (unreachedFindings.length > 0) {
+	fail(
+		[
+			"A root check that no workflow or CI lane runs can break with nothing reporting it. Run it in the lane that owns its files (scripts/ci/lanes), delete it when another command runs the same files, or say why it is local-only in LOCAL_ONLY_COMMANDS (scripts/checks/unreached-commands.mts):",
+			...unreachedFindings.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
 }
 
 const tsxFindings = trackedTsxFindings(mode === "staged");

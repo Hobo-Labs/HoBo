@@ -189,7 +189,6 @@
 		"stack:land": "node --experimental-strip-types scripts/dev/land-stacks.mts",
 		"test:scripts": "node scripts/ci/root-build.mts build --filter=@hobo/example-try-site && sh scripts/dev/with-pinned-node.sh node scripts/dev/run-tests.ts --category=scripts",
 		"test:smoke": "sh scripts/dev/with-pinned-node.sh vitest run --no-isolate --passWithNoTests",
-		"test:types": "sh scripts/dev/with-pinned-node.sh node scripts/dev/run-tests.ts --category=types",
 		"test:unit": "sh scripts/dev/with-pinned-node.sh node scripts/dev/run-unit-tests.ts",
 		"test:unit:quiet": "sh scripts/dev/with-pinned-node.sh node scripts/dev/run-unit-tests.ts --quiet",
 		"test:unit:dependencies": "node -e \"\"",

@@ -1012,7 +1012,8 @@ export function selectRelevantChecks(
 		});
 	}
 
-	if (automationChanged || sourceChanged || docsChanged) {
+	const miseChanged = touchedAny([/^mise\.toml$/u, /^\.mise\/tasks\//u]);
+	if (automationChanged || sourceChanged || docsChanged || miseChanged) {
 		checks.push({
 			command: "pnpm",
 			args: staged

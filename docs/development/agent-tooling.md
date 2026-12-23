@@ -804,6 +804,8 @@ Use `pnpm run check:changed:build -- --base=<ref>` only when you intentionally n
 
 `standards:check` also refuses a tracked `package.json` that lists one dependency twice in the same `dependencies`, `devDependencies`, `optionalDependencies` or `peerDependencies` section (`scripts/checks/duplicate-manifest-keys.mts`). JSON keeps only the last entry and Biome does not lint JSON, so the duplicate is otherwise silent. `scripts/test/duplicate-manifest-keys.test.ts` covers the rule.
 
+`standards:check` also refuses a root `package.json` command named as a test, check, lint, typecheck, eval, guard, validate or verify command when no workflow, action, mise task or CI lane runs it (`scripts/checks/unreached-commands.mts`). A command that only starts other root commands needs no entry, because each of those is judged itself. Run the command in the lane that owns its files, delete it when another command runs the same files, or give the reason it stays local in `LOCAL_ONLY_COMMANDS`. A reason for a command that CI runs, or that no longer exists, is refused too. The rule reads command text, so it cannot see a command that a script starts by building its name, and it does not check package-level scripts.
+
 - `node --experimental-strip-types scripts/dev/run-script.mts check:relevant:staged` (or `pnpm run check:relevant:staged`) before commit; this is the hook path and should stay fast.
 - `pnpm run agent:check` after committing a focused fix; it compares the latest commit with `HEAD~1`. A planned step that cannot start, such as a `pnpm exec turbo` step with turbo not installed, fails with its reason rather than a stack trace.
 - `pnpm run check:relevant -- --base=origin/main` when intentionally validating the whole branch against the PR base.

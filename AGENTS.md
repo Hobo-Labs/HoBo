@@ -833,7 +833,7 @@ Allowed browser-driven tests must use mocked service boundaries derived from Pac
 Use these lanes instead:
 
 - `pnpm test:unit` for the root `test/` Vitest set (a broad sweep: run it only when the user explicitly asks; package suites run through their own `test` scripts).
-- `pnpm test:types` for type-level checks.
+- `pnpm run typecheck` for type-level checks, each package's `*.test-d.ts` files included.
 - `pnpm test:schema` for protobuf/CUE/schema compatibility and generated contract checks.
 - `pnpm test:contract:consumer` for consumer Pact-style contracts.
 - `pnpm test:contract:provider` for provider verification against mocked dependencies.
@@ -845,7 +845,7 @@ Use these lanes instead:
 - `pnpm eval:agent:mock` for deterministic agent evals.
 - `pnpm test:property` for fast-check control-plane oracles in `@hobo/fuzz` (simulators only).
 - `pnpm test:fuzz` for Jazzer-shaped serialized-input smoke (does not start a long campaign).
-- `pnpm test:fuzz:nightly` for the docker-gated RESTler/Toxiproxy/Testcontainers plan. Skip without Docker. Never live Azure/AWS/GCP/paid SaaS.
+- `pnpm test:fuzz:nightly` prints the docker-gated RESTler/Toxiproxy/Testcontainers plan; it runs no check. Never live Azure/AWS/GCP/paid SaaS.
 - `pnpm test:mutation` for the mutation-score gate. Scoped on purpose — see "Mutation testing" below.
 
 ### Fixture paths: never a made-up directory at the filesystem root
