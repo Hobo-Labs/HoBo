@@ -1178,6 +1178,9 @@ importers:
       '@hobo/cloud-netlify':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/netlify
+      '@hobo/example-nod':
+        specifier: workspace:*
+        version: link:../../examples/nod
       '@hobo/example-try-site':
         specifier: workspace:*
         version: link:../../examples/try-site

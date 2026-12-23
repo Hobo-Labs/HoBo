@@ -13,7 +13,9 @@ import {
 	type PlacementStatement,
 	placementSections,
 } from "@hobo/economics-pricing/placement-statement";
+import type { ModelChoice } from "@hobo/example-nod/src/first-use.ts";
 import { ANYWHERE, type HostingNeeds } from "./hosting-needs.js";
+import { declaredModel } from "./model-step.js";
 import type { Place } from "./pool.js";
 import { type App, PROVIDERS, type Provider, providers } from "./types.js";
 
@@ -77,22 +79,18 @@ export type HostingInput = {
 	readonly places: readonly Place[];
 	readonly local: boolean;
 	readonly model: HostingModel | undefined;
+	readonly ownerModel?: ModelChoice | undefined;
 	readonly connected: readonly Provider[];
 	readonly needs: HostingNeeds;
 	readonly now: number;
 };
 type Terms = PlacementCostBook["quotes"]["terms"][number];
+const modelFor = ({ model, ownerModel }: HostingInput) =>
+	declaredModel(ownerModel) ?? model;
 
-export function hostingCosts({
-	app,
-	resources,
-	places,
-	local,
-	model,
-	connected,
-	needs,
-	now,
-}: HostingInput) {
+export function hostingCosts(input: HostingInput) {
+	const { app, resources, places, local, connected, needs, now } = input;
+	const model = modelFor(input);
 	const startDay = Math.floor(now / DAY);
 	const common = {
 		region: ANYWHERE,
@@ -229,6 +227,7 @@ function onThisDevice(line: PlacementLine) {
 
 export function hostingView(input: HostingInput): HostingView {
 	const result = hostingCosts(input);
+	const model = modelFor(input);
 	const recommendation = placementRecommendationView(result);
 	const { summary } = recommendation;
 	const ids =
@@ -245,7 +244,7 @@ export function hostingView(input: HostingInput): HostingView {
 				result.plan?.id === BROWSER
 					? { ...summary, lines: summary.lines.map(onThisDevice) }
 					: summary,
-			model: input.model ? recommendation.model : null,
+			model: model ? recommendation.model : null,
 		},
 		costs: {
 			...costs,
@@ -260,7 +259,7 @@ export function hostingView(input: HostingInput): HostingView {
 			},
 		},
 		notes: [
-			...(input.model && input.model.kind !== "local"
+			...(model && model.kind !== "local"
 				? ["Signing in to a model or choosing its plan can cost extra."]
 				: []),
 			...(input.needs.region === ANYWHERE

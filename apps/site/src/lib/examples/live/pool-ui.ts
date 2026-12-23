@@ -8,6 +8,7 @@ import {
 	hostingView,
 } from "./hosting-costs.js";
 import { defaultNeeds, type HostingNeeds } from "./hosting-needs.js";
+import { type ModelAnswer, modelChoice, noAnswer } from "./model-step.js";
 import {
 	isPlace,
 	type Place,
@@ -46,6 +47,7 @@ export function poolControls(
 	const failed = new Set<Place>();
 	let rule: PoolRule = "all";
 	let needs = defaultNeeds;
+	let owner = noAnswer;
 	const include = guideElement<HTMLInputElement>(
 		root,
 		"[name=include-provider]",
@@ -130,6 +132,7 @@ export function poolControls(
 		model: HostingModel | undefined,
 		choice: PoolRule = rule,
 		wanted: HostingNeeds = needs,
+		answer: ModelAnswer = owner,
 	): HostingInput {
 		return {
 			app,
@@ -140,6 +143,7 @@ export function poolControls(
 			),
 			local: context.local(),
 			model,
+			ownerModel: app === "nod" ? answer.choice : undefined,
 			connected: [
 				...keys.keys(),
 				...(context.companion() ? (["cloudflare"] as const) : []),
@@ -156,12 +160,14 @@ export function poolControls(
 			preview: (id) => explain(poolRule(id).id),
 			hosting: {
 				needs,
-				view: (id, wanted) =>
-					hostingView(hosting(app, model, poolRule(id).id, wanted)),
+				...(app === "nod" && { model: { answer: owner, pageModel: model } }),
+				view: (id, wanted, answer) =>
+					hostingView(hosting(app, model, poolRule(id).id, wanted, answer)),
 			},
-			save(id, _cents, wanted = needs) {
+			save(id, _cents, wanted = needs, answer = owner) {
 				rule = poolRule(id).id;
 				needs = wanted;
+				owner = answer;
 			},
 		};
 	}
@@ -248,13 +254,15 @@ export function poolControls(
 		retry: () => failed.clear(),
 		blocked: (place: Place) => rule === "private" && place !== "browser",
 		handoff(params: URLSearchParams, active: boolean) {
-			for (const name of ["rule", "off"]) params.delete(name);
+			for (const name of ["rule", "off", "nod-model"]) params.delete(name);
 			if (!active) return;
 			if (rule !== "all") params.set("rule", rule);
 			if (excluded.size) params.set("off", [...excluded].join(","));
+			if (owner.choice) params.set("nod-model", owner.choice);
 		},
 		restore(params: URLSearchParams) {
 			rule = poolRule(params.get("rule")).id;
+			owner = { ...noAnswer, choice: modelChoice(params.get("nod-model")) };
 			const off = params.get("off")?.split(",") ?? [];
 			for (const place of places) if (off.includes(place)) excluded.add(place);
 		},
