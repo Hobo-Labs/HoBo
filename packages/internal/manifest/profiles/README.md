@@ -76,7 +76,8 @@ to a specific catalog change rather than to nondeterminism.
 - `contracts/pacts/catalog-selection.pact.json` — the Planner/catalog boundary,
   including the two refusals that matter: a SQLite-class product never satisfies
   a PostgreSQL requirement, and stale evidence fails closed instead of ranking
-  lower.
+  lower. `test/selection.test.ts` replays every interaction against
+  `selectCapabilityImplementation`.
 
 ## Ordering
 
