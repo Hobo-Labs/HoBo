@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createWebSocketConnectBoundary,
 	type WebSocketConnectClose,
@@ -46,6 +46,10 @@ function boundary(driver: WebSocketConnectDriver, timeoutMs = 100) {
 }
 
 describe("bounded WebSocket connection attempts", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
 	it("denies unavailable, invalid and unverified endpoints before opening", async () => {
 		const open = vi.fn(async () => ({ kind: "unknown" }) as const);
 		const { host, connector } = boundary({ verify: () => false, open });
@@ -96,11 +100,19 @@ describe("bounded WebSocket connection attempts", () => {
 	});
 
 	it("holds capacity after timeout and closes a late connection without binding it", async () => {
+		vi.useFakeTimers({
+			toFake: ["setTimeout", "clearTimeout", "performance"],
+		});
+		const timeoutMs = 5;
 		type DriverOutcome = Awaited<ReturnType<WebSocketConnectDriver["open"]>>;
 		let finish!: (value: DriverOutcome) => void;
 		let closed: ((metadata: WebSocketConnectClose) => void) | undefined;
 		const pending = new Promise<DriverOutcome>((resolve) => {
 			finish = resolve;
+		});
+		let announceOpen!: () => void;
+		const openCalled = new Promise<void>((resolve) => {
+			announceOpen = resolve;
 		});
 		const bind = vi.fn(() => true);
 		const native = transport();
@@ -109,20 +121,23 @@ describe("bounded WebSocket connection attempts", () => {
 				verify: () => true,
 				open: async (_endpoint, context) => {
 					closed = context.closed;
+					announceOpen();
 					return pending;
 				},
 			},
-			5,
+			timeoutMs,
 		);
-		expect(await connector.connect("wss://example.test")).toEqual({
-			tag: "unknown",
-		});
+		const expired = connector.connect("wss://example.test");
+		await openCalled;
+		vi.advanceTimersByTime(timeoutMs);
+		expect(await expired).toEqual({ tag: "unknown" });
 		expect(await connector.connect("wss://example.test")).toEqual({
 			tag: "rejected",
 			val: "capacity-exceeded",
 		});
 		finish({ kind: "connected", transport: native, bind });
-		await vi.waitFor(() => expect(native.close).toHaveBeenCalledOnce());
+		await vi.advanceTimersByTimeAsync(0);
+		expect(native.close).toHaveBeenCalledOnce();
 		expect(bind).not.toHaveBeenCalled();
 		expect(host.occupied()).toBe(true);
 		closed?.({ code: 1000, reason: "", clean: false });
