@@ -90,7 +90,7 @@ function commitMessage(set: SetRecord): string {
 		"",
 		`hobo-set: ${set.setId}`,
 		`hobo-camp: ${set.campId}`,
-		`hobo-freight: ${set.freightId}`,
+		`hobo-build: ${set.buildId}`,
 		`hobo-content-hash: ${set.contentHash}`,
 		"",
 	].join("\n");
