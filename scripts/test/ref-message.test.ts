@@ -2,27 +2,21 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import {
-	PROBE_REF,
-	probe,
-	probeExitCode,
-	SLIP_TREE_PATH,
-	writeRoutingSlip,
-} from "../ci/routing-slip-probe.mts";
+import { REF_TREE_PATH, writeRefMessage } from "../ci/ref-message.mts";
 import {
 	asObject,
 	type JsonValue,
-	judgeRoutingSlip,
 	parseJson,
-	ROUTING_SLIP_REF,
-	readRoutingSlip,
+	REF_READ_ATTEMPTS,
+	REF_READ_TIMEOUT_MS,
+	readRefMessage,
 } from "../ci/runner-routing.mts";
 
 type Answer = { status: number; body: JsonValue };
 const recorded = asObject(
 	parseJson(
 		readFileSync(
-			new URL("./fixtures/routing-slip/git-data-api.json", import.meta.url),
+			new URL("./fixtures/ref-message/git-data-api.json", import.meta.url),
 			"utf8",
 		),
 	),
@@ -36,20 +30,8 @@ function answer(name: string): Answer {
 }
 const API = "https://api.github.test";
 const REPOSITORY = "Hobo-Labs/HoBo";
-const LABELS = new Set([
-	"hobo",
-	"hobo-trunk",
-	"hobo-local-host",
-	"ubuntu-24.04",
-]);
-const SLIP = readFileSync(
-	new URL(
-		"../../packages/internal/providers/ci/gh-actions/data-models/fixtures/valid/routing-slip.json",
-		import.meta.url,
-	),
-	"utf8",
-);
-const NOW = Date.parse("2026-11-13T16:01:00.000Z");
+const REF = "refs/hobo/record";
+const MESSAGE = JSON.stringify({ record: "first" });
 
 /** Fills a recorded answer's placeholders. */
 function fill(
@@ -134,7 +116,7 @@ function fakeGithub(options: { slow?: boolean } = {}) {
 		if (method === "POST" && path === "/trees") {
 			assert.deepEqual(
 				body.tree.map((entry: { path: string }) => entry.path),
-				[SLIP_TREE_PATH],
+				[REF_TREE_PATH],
 			);
 			const tree = sha(JSON.stringify(body.tree));
 			trees.add(tree);
@@ -189,22 +171,22 @@ const io = (github: ReturnType<typeof fakeGithub>) => ({
 	fetch: github.fetch,
 });
 
-describe("the routing slip's Git Data API calls (recorded fake)", () => {
-	it("reads no slip when the ref does not exist", async () => {
+describe("a ref message's Git Data API calls (recorded fake)", () => {
+	it("reads nothing when the ref does not exist", async () => {
 		const github = fakeGithub();
-		assert.deepEqual(await readRoutingSlip(io(github)), {
+		assert.deepEqual(await readRefMessage({ ...io(github), ref: REF }), {
 			kind: "none",
-			why: "no routing slip",
+			why: "no such ref",
 		});
-		assert.deepEqual(github.calls, ["GET /ref/hobo/routing-slip"]);
+		assert.deepEqual(github.calls, ["GET /ref/hobo/record"]);
 	});
 
 	it("writes a parentless commit and creates the ref the first time, then moves it", async () => {
 		const github = fakeGithub();
-		const first = await writeRoutingSlip({
+		const first = await writeRefMessage({
 			...io(github),
-			ref: ROUTING_SLIP_REF,
-			message: SLIP,
+			ref: REF,
+			message: MESSAGE,
 		});
 		assert.deepEqual(
 			first.calls.map(
@@ -214,105 +196,179 @@ describe("the routing slip's Git Data API calls (recorded fake)", () => {
 			[
 				"POST /trees 201",
 				"POST /commits 201",
-				"PATCH /refs/hobo/routing-slip 422",
+				"PATCH /refs/hobo/record 422",
 				"POST /refs 201",
 			],
 		);
-		const second = await writeRoutingSlip({
+		const second = await writeRefMessage({
 			...io(github),
-			ref: ROUTING_SLIP_REF,
-			message: SLIP.replace("fleet-busy", "fleet-open"),
+			ref: REF,
+			message: MESSAGE.replace("first", "second"),
 			treeSha: first.treeSha,
 		});
-		// The tree is created once and reused; a rewrite is two calls.
 		assert.deepEqual(
 			second.calls.map((entry) => `${entry.method} ${entry.status}`),
 			["POST 201", "PATCH 200"],
 		);
-		assert.equal(github.refs.get("hobo/routing-slip"), second.commitSha);
+		assert.equal(github.refs.get("hobo/record"), second.commitSha);
 	});
 
-	it("reads back what was written, in two GET calls, as a slip the route job may use", async () => {
+	it("reads back what was written, in two GET calls", async () => {
 		const github = fakeGithub();
-		const { commitSha } = await writeRoutingSlip({
+		const { commitSha } = await writeRefMessage({
 			...io(github),
-			ref: ROUTING_SLIP_REF,
-			message: SLIP,
+			ref: REF,
+			message: MESSAGE,
 		});
 		github.calls.length = 0;
-		const read = await readRoutingSlip(io(github));
-		assert.deepEqual(read, { kind: "found", sha: commitSha, text: SLIP });
+		assert.deepEqual(await readRefMessage({ ...io(github), ref: REF }), {
+			kind: "found",
+			sha: commitSha,
+			text: MESSAGE,
+		});
 		assert.deepEqual(github.calls, [
-			"GET /ref/hobo/routing-slip",
+			"GET /ref/hobo/record",
 			`GET /commits/${commitSha}`,
 		]);
-		assert.equal(
-			read.kind === "found" &&
-				judgeRoutingSlip(read.text, {
-					repository: REPOSITORY,
-					nowMs: NOW,
-					labels: LABELS,
-				}).ok,
-			true,
-		);
 	});
 
-	it("gives up within its time limit, as no slip", async () => {
+	it("gives up within its time limit, which is three seconds unless the caller sets one", async (context) => {
 		const github = fakeGithub({ slow: true });
 		const started = Date.now();
-		const read = await readRoutingSlip({ ...io(github), timeoutMs: 100 });
+		const late = { kind: "none", why: "the ref was not read in time" };
+		assert.deepEqual(
+			await readRefMessage({ ...io(github), ref: REF, timeoutMs: 100 }),
+			late,
+		);
+		assert.equal(Date.now() - started < 3_000, true);
+		const controller = new AbortController();
+		const timeout = context.mock.method(
+			AbortSignal,
+			"timeout",
+			() => controller.signal,
+		);
+		const hanging: typeof fetch = (_, init) => {
+			assert.equal(init?.signal, controller.signal);
+			controller.abort(new DOMException("request timed out", "TimeoutError"));
+			return Promise.reject(controller.signal.reason);
+		};
+		assert.deepEqual(
+			await readRefMessage({ ...io(github), ref: REF, fetch: hanging }),
+			late,
+		);
+		assert.equal(REF_READ_TIMEOUT_MS, 3_000);
+		assert.deepEqual(
+			timeout.mock.calls.map((call) => call.arguments),
+			[[3_000]],
+		);
+	});
+});
+
+describe("reading a ref message through GitHub failures", () => {
+	const COMMIT = "5".repeat(40);
+	const REF_SUFFIX = "/git/ref/hobo/record";
+	const COMMIT_SUFFIX = `/git/commits/${COMMIT}`;
+	const FOUND = { kind: "found", sha: COMMIT, text: MESSAGE };
+	const failed = (status: number, headers: Record<string, string> = {}) =>
+		Response.json({ message: "no" }, { status, headers });
+	const readThrough = async (
+		failures: ReadonlyMap<string, Response | Error>,
+	) => {
+		const asked: string[] = [];
+		const left = new Map(failures);
+		const get: typeof fetch = async (url) => {
+			const path = String(url);
+			asked.push(path);
+			for (const [suffix, answer] of left)
+				if (path.endsWith(suffix)) {
+					left.delete(suffix);
+					if (answer instanceof Error) throw answer;
+					return answer;
+				}
+			return path.endsWith(REF_SUFFIX)
+				? Response.json({ object: { type: "commit", sha: COMMIT } })
+				: Response.json({ sha: COMMIT, message: MESSAGE });
+		};
+		const read = await readRefMessage({
+			apiUrl: API,
+			repository: REPOSITORY,
+			token: "test-token",
+			ref: REF,
+			fetch: get,
+		});
+		return { read, asked };
+	};
+
+	it("reads the message when GitHub answers 503 once at either call (#1975)", async () => {
+		for (const suffix of [REF_SUFFIX, COMMIT_SUFFIX]) {
+			const { read, asked } = await readThrough(
+				new Map([[suffix, failed(503)]]),
+			);
+			assert.deepEqual(read, FOUND, suffix);
+			assert.equal(asked.filter((url) => url.endsWith(suffix)).length, 2);
+		}
+	});
+
+	it("waits the Retry-After GitHub gives when it fits the time limit, and no longer", async () => {
+		const startedMs = performance.now();
+		const soon = await readThrough(
+			new Map([[REF_SUFFIX, failed(503, { "retry-after": "1" })]]),
+		);
+		const tookMs = performance.now() - startedMs;
+		assert.deepEqual(soon.read, FOUND);
+		assert.ok(tookMs >= 900, `took ${tookMs} ms`);
+		const late = await readThrough(
+			new Map([[REF_SUFFIX, failed(503, { "retry-after": "120" })]]),
+		);
+		assert.deepEqual(late.read, {
+			kind: "none",
+			why: "the ref could not be read (HTTP 503)",
+		});
+		assert.equal(late.asked.length, 1);
+	});
+
+	it("retries a dropped connection and 5xx or 429 answers, never a 4xx answer", async () => {
+		const dropped = await readThrough(
+			new Map([[REF_SUFFIX, new TypeError("fetch failed")]]),
+		);
+		assert.deepEqual(dropped.read, FOUND);
+		for (const status of [429, 500, 502, 504]) {
+			const { read } = await readThrough(
+				new Map([[REF_SUFFIX, failed(status)]]),
+			);
+			assert.deepEqual(read, FOUND, `HTTP ${status} was not retried`);
+		}
+		for (const status of [401, 403, 422]) {
+			const { read, asked } = await readThrough(
+				new Map([[REF_SUFFIX, failed(status)]]),
+			);
+			assert.deepEqual(read, {
+				kind: "none",
+				why: `the ref could not be read (HTTP ${status})`,
+			});
+			assert.equal(asked.length, 1);
+		}
+	});
+
+	it("stops after three tries at a GitHub API that keeps answering 503", async () => {
+		let asked = 0;
+		const startedMs = performance.now();
+		const read = await readRefMessage({
+			apiUrl: API,
+			repository: REPOSITORY,
+			token: "test-token",
+			ref: REF,
+			fetch: async () => {
+				asked += 1;
+				return failed(503);
+			},
+		});
+		const tookMs = performance.now() - startedMs;
 		assert.deepEqual(read, {
 			kind: "none",
-			why: "the routing slip was not read in time",
+			why: "the ref could not be read (HTTP 503)",
 		});
-		assert.equal(Date.now() - started < 3_000, true);
-	});
-
-	it("probes read-only by default: GET calls only", async () => {
-		const github = fakeGithub();
-		const report = await probe({
-			...io(github),
-			branch: "main",
-			write: false,
-			nowMs: NOW,
-		});
-		assert.deepEqual(report, {
-			slip: "no routing slip",
-			readCalls:
-				"GET /git/ref and GET /git/commits read main at e7c50e35bb9d9c3e184957c0709e531a10201978",
-		});
-		assert.equal(
-			github.calls.every((entry) => entry.startsWith("GET ")),
-			true,
-		);
-	});
-
-	it("writes only the probe ref, reads it back and deletes it", async () => {
-		const github = fakeGithub();
-		const report = await probe({
-			...io(github),
-			branch: "main",
-			write: true,
-			nowMs: NOW,
-		});
-		assert.equal(
-			report.write,
-			"POST 201, POST 201, PATCH 422, POST 201, POST 201, PATCH 200, DELETE 204; read back: slip from routing-slip-probe@0000000",
-		);
-		assert.equal(github.refs.has("hobo/routing-slip"), false);
-		assert.equal(github.refs.has(PROBE_REF.replace(/^refs\//u, "")), false);
-		assert.equal(report.proved, true);
-		assert.equal(probeExitCode(report), 0);
-	});
-
-	it("fails the run when the transport is not proved (CI health's live probe)", () => {
-		const readCalls = "GET /git/ref and GET /git/commits read main at x";
-		assert.equal(probeExitCode({ slip: "", readCalls }), 0);
-		assert.equal(probeExitCode({ slip: "", readCalls, proved: true }), 0);
-		assert.equal(probeExitCode({ slip: "", readCalls, proved: false }), 1);
-		assert.equal(
-			probeExitCode({ slip: "", readCalls: "reading main failed: 403" }),
-			1,
-		);
+		assert.equal(asked, REF_READ_ATTEMPTS);
+		assert.ok(tookMs < REF_READ_TIMEOUT_MS, `took ${tookMs} ms`);
 	});
 });

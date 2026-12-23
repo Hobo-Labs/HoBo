@@ -23,6 +23,70 @@ it("inspects without writing and refuses unmet resource requirements", () => {
 		assessHost({ ...sample, memoryMiB: 0 }, { ...sample, memoryMiB: 1 }).status,
 	).toBe("blocked");
 	expect(assessHost(sample, sample).status).toBe("ready");
+	const small = {
+		...sample,
+		architecture: "other",
+		runtime: "other",
+		writable: false,
+		cpuSlots: 0,
+		memoryMiB: 0,
+		diskMiB: 0,
+	};
+	const need = {
+		...sample,
+		privateIngress: true,
+		writable: true,
+		cpuSlots: 1,
+		memoryMiB: 1,
+		diskMiB: 1,
+	};
+	expect(assessHost(small, need).actions).toHaveLength(7);
+});
+
+it("changes a host only from its reviewed state, for its owner and a valid clock", () => {
+	const db = openSqlite(":memory:");
+	try {
+		const sample = inspectLocalHost(tmpdir(), false);
+		const scope = { tenant: "alpha", principal: "operator", host: "work" };
+		let now = 100;
+		const host = new HostController(
+			db,
+			() => true,
+			() => now,
+		);
+		const attempt = (
+			action: "enroll" | "reconnect" | "revoke",
+			observed = sample,
+		) =>
+			host.change(
+				scope,
+				host.review(scope, action, sample, observed),
+				sample,
+				observed,
+			);
+		expect(host.status(scope).state).toBe("absent");
+		expect(() => attempt("reconnect")).toThrow(/current host state/);
+		expect(() => attempt("enroll", { ...sample, runtime: "other" })).toThrow(
+			/requirements unmet/,
+		);
+		const review = host.review(scope, "enroll", sample, sample);
+		const unknown = Object.assign({ ...review }, { action: "destroy" });
+		expect(() => host.change(scope, unknown, sample, sample)).toThrow(
+			/Unknown host change/,
+		);
+		for (now of [-1, Number.NaN])
+			expect(() => attempt("enroll")).toThrow(/Invalid host clock/);
+		now = 100;
+		expect(host.status(scope).state).toBe("absent");
+		attempt("enroll");
+		expect(() => attempt("enroll")).toThrow(/current host state/);
+		expect(() => host.status({ ...scope, principal: "guest" })).toThrow(
+			/another identity/,
+		);
+		expect(host.status(scope).state).toBe("enrolled");
+	} finally {
+		db.close();
+	}
 });
 
 it("reopens the controller without reviving revoked host leases or touching app data", () => {
@@ -149,6 +213,21 @@ it("backs off while offline, resets on contact and stops on revocation, cancella
 	expect(await runHeartbeat(expires, signal.signal, unexpected)).toBe(
 		"stopped",
 	);
+	const paused = new AbortController();
+	expect(
+		await runHeartbeat(expires, paused.signal, async () => {
+			setImmediate(() => paused.abort());
+			return "accepted";
+		}),
+	).toBe("stopped");
+	await expect(
+		runHeartbeat(
+			expires,
+			new AbortController().signal,
+			async () => "accepted",
+			unexpected,
+		),
+	).rejects.toThrow(/Unexpected/);
 });
 
 it("never revives an expired lease after clock rollback or a database reopen", () => {

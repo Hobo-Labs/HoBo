@@ -1,5 +1,5 @@
 {
-  "about": "GitHub Git Data API answers the routing-slip probe relies on. The GET answers were recorded from api.github.com on 2026-11-13 against Hobo-Labs/HoBo (read only; author fields and the message replaced, signature dropped). The write answers follow GitHub's documented shapes (docs.github.com/rest/git); nothing was written to the repository.",
+  "about": "GitHub Git Data API answers the ref message reader and writer rely on. The GET answers were recorded from api.github.com on 2026-11-13 against Hobo-Labs/HoBo (read only; author fields and the message replaced, signature dropped). The write answers follow GitHub's documented shapes (docs.github.com/rest/git); nothing was written to the repository.",
   "getRefMissing": {
     "status": 404,
     "body": {

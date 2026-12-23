@@ -1157,6 +1157,14 @@ delivers the close callback and detaches it. A close whose send deadline
 has already passed when its turn comes is not dispatched and reports
 `unknown` without marking the connection closing; the close-timeout test
 drives the deadline with a fake clock so a slow runner cannot reach it first.
+The late-connection test does the same for an outbound connect: it waits until
+the driver's `open` has been called and only then advances the clock past the
+deadline.
+When the deadline passes before the driver's `open` is called, the connector
+never calls it and reports `unknown`. The reservation and the attempt slot are
+free by the time the caller sees that result, so an immediate retry is not
+refused for capacity. Once `open` has been called, the slot stays taken until it
+settles and the reservation until the connection is reported closed.
 `instantiateBindleWebSocketAsync`
 starts a verified component against this host, and `instantiateBindleAsync`
 can compose it with selected storage, messaging, job, notification and scheduler
