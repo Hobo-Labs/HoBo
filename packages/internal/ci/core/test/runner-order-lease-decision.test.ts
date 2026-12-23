@@ -225,6 +225,45 @@ describe("the decision a new lease records", () => {
 		]);
 	});
 
+	it("says when an offer's commercial terms do not cover the job", async () => {
+		const seen: ReservedLease[] = [];
+		const { reserve } = await reserving(
+			[
+				offer("later", {
+					commercialTerms: {
+						rates: [
+							{
+								effectiveFrom: "2026-10-26T12:00:01Z",
+								priceMicrosPerMinute: 1000,
+							},
+						],
+					},
+				}),
+				offer("paid"),
+			],
+			(reserved) => {
+				seen.push(reserved);
+			},
+		);
+		await reserve(71);
+		expect(
+			seen.map(({ lease, passedOver }) => [
+				lease.offerId,
+				passedOver.map((skip) => [skip.reason, skip.detail]),
+			]),
+		).toEqual([
+			[
+				"paid",
+				[
+					[
+						"offer_unusable",
+						"offer later: its commercial terms do not cover this job",
+					],
+				],
+			],
+		]);
+	});
+
 	it("announces a lease once, and nothing when no offer fits", async () => {
 		const seen: ReservedLease[] = [];
 		const { reserve } = await reserving(
