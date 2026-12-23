@@ -556,10 +556,15 @@ unknown. Hosting plans show only after a usable answer, and after the owner
 accepts any extra model charge. Another answer, charge, recipient or page model
 asks again. A sign-in marked unsupported shows no plan, and a chosen region
 warns when chats can leave it. The hosting plans can't run the bundled model, so
-that answer points to the local edition guide. Without a model, the owner gets
+that answer shows how to install Nod on the owner’s computer. Without a model, the owner gets
 help and goes back to Nod with nothing set up. `live/model-step.ts` makes these decisions. The study
 record is off by default, stays in the tab and holds only the choice and its
 time, as the `model-declared` event in `examples/nod/src/first-use.ts`.
+
+HoBo doesn't host Nod, so the page sells no Nod server. The Nod example says so
+under its map and links to the owner page that `hobo serve control` serves from
+`examples/nod` on the same computer. `live/local-install.ts` takes the app name
+in that link from the example's Bindle.
 
 Any change to these inputs, the rule, a target or the date recalculates the plan.
 Once applied, it also clears the confirmations given for the earlier plan.

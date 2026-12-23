@@ -6,6 +6,7 @@ import { extname, join, resolve } from "node:path";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
+import nod from "@hobo/example-nod/src/bindle.ts";
 import type { ModelDeclared } from "@hobo/example-nod/src/first-use.ts";
 import {
 	type Browser,
@@ -32,6 +33,7 @@ for (let i = 2; i < process.argv.length; i += 2) {
 
 const DIST = resolve(args.get("--dist") ?? "dist");
 const PORT = Number(args.get("--port") ?? 0);
+const shots = args.get("--screenshots");
 const STRIPPED = process.env.HOBO_PAGES_STRIP_WIT === "1";
 
 interface MimeByExt {
@@ -558,6 +560,100 @@ async function verifyDataPath(browser: Browser, width: number) {
 	await page.context().close();
 }
 
+async function verifyNodInstall(browser: Browser, width: number) {
+	const page = await openPage(browser, { viewport: { width, height: 900 } });
+	page.setDefaultTimeout(20_000);
+	await page.goto(`${origin}/HoBo/examples/#nod`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const story = page.locator("[data-story=nod]");
+	const details = story.locator("[data-nod-install]");
+	const summary = details.locator("summary");
+	const fits = () =>
+		page.evaluate(
+			() => document.documentElement.scrollWidth <= window.innerWidth,
+		);
+	const focused = (locator: Locator) =>
+		locator.evaluate((el) => el === document.activeElement);
+	check(
+		`nod install: the page says managed hosting isn't available before anything opens at ${width}px`,
+		(await summary.isVisible()) &&
+			(await summary.textContent())?.includes(
+				"Managed Nod hosting isn’t available",
+			) === true,
+	);
+	await story.locator("[data-nod-data] summary").focus();
+	await page.keyboard.press("Tab");
+	const reached = await focused(summary);
+	await page.keyboard.press("Enter");
+	const [guide, install] = [
+		details.locator("a").nth(0),
+		details.locator("a").nth(1),
+	];
+	await install.waitFor();
+	await page.keyboard.press("Tab");
+	const guideReached = await focused(guide);
+	await page.keyboard.press("Tab");
+	check(
+		`nod install: the keyboard opens it and reaches both links at ${width}px`,
+		reached && guideReached && (await focused(install)) && (await fits()),
+	);
+	check(
+		`nod install: the link keeps the app and opens the owner page on this computer at ${width}px`,
+		(await install.getAttribute("href")) ===
+			`http://127.0.0.1:8790/operations?app=${nod.name}` &&
+			(await install.getAttribute("target")) === "_blank" &&
+			(await install.getAttribute("rel")) === "noreferrer" &&
+			(await details.textContent())?.includes("only while it runs") === true,
+	);
+	check(
+		`nod install: links look like links at ${width}px`,
+		await details
+			.locator("a")
+			.evaluateAll((links) =>
+				links.every((link) =>
+					getComputedStyle(link).textDecorationLine.includes("underline"),
+				),
+			),
+	);
+	const noPurchase = async () => {
+		const controls = await page
+			.locator("button:visible, a:visible, input[type=submit]:visible")
+			.allTextContents();
+		return !controls.some((text) =>
+			/\b(?:buy|purchase|checkout|pay|order|subscribe)\b/iu.test(text),
+		);
+	};
+	check(
+		`nod install: no control offers a purchase at ${width}px`,
+		await noPurchase(),
+	);
+	if (shots)
+		await page.screenshot({
+			path: join(shots, `nod-install-${width}.png`),
+			fullPage: true,
+		});
+	await story.locator("[data-node=route]:visible").click();
+	const dialog = page.locator("[data-routing]");
+	const local = dialog.locator("[data-nod-install]");
+	const hiddenFirst = await local.isHidden();
+	await dialog.locator("[name=nod-model][value=local]").check();
+	check(
+		`nod install: choosing the bundled model shows the same install steps at ${width}px`,
+		hiddenFirst &&
+			(await local.locator("a").nth(1).isVisible()) &&
+			(await dialog.locator("[data-hosting]").isHidden()) &&
+			(await noPurchase()) &&
+			(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)),
+	);
+	if (shots) {
+		await local.scrollIntoViewIfNeeded();
+		await page.screenshot({
+			path: join(shots, `nod-install-rules-${width}.png`),
+		});
+	}
+	await page.context().close();
+}
+
 async function verifyOwnModels(browser: Browser) {
 	const page = await openPage(browser);
 	page.setDefaultTimeout(20_000);
@@ -676,6 +772,11 @@ async function verifyChoices(browser: Browser, width: number) {
 	await story.locator("[data-inference=openai]").click();
 	await provider.locator("#provider-secret").fill(secrets[1]);
 	await provider.locator("[data-done]").click();
+	await page.waitForFunction(
+		() =>
+			document.querySelector<HTMLInputElement>("#provider-secret")?.value ===
+			"",
+	);
 	check(
 		`choices: tokens are in use but not in the page or its address at ${width}px`,
 		(await verdict("[data-target=vercel]")) === "Ready" &&
@@ -1112,7 +1213,7 @@ async function verifyModelStep(browser: Browser, width: number) {
 
 	const study = step.locator("[name=model-study]");
 	const trace = step.locator("[data-model-trace]");
-	await tabTo(step.locator("summary"));
+	await tabTo(step.locator("details:not([data-nod-install]) > summary"));
 	await page.keyboard.press("Enter");
 	const silent = await trace.isHidden();
 	await study.check();
@@ -2031,6 +2132,8 @@ if (STRIPPED) {
 			verifyModelStep(browser, 1440),
 			verifyDataPath(browser, 390),
 			verifyDataPath(browser, 1440),
+			verifyNodInstall(browser, 390),
+			verifyNodInstall(browser, 1440),
 			verifyOwnModels(browser),
 			verifyFullScreen(browser),
 			verifyChoices(browser, 390),

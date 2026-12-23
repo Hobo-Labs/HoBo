@@ -1,0 +1,21 @@
+---
+import { nodInstallGuide, nodInstallPage } from "../lib/examples/live/local-install";
+import "../styles/nod-data-path.css";
+
+const { open = false } = Astro.props;
+---
+
+<details data-nod-install class="data-path" open={open}>
+	<summary>Managed Nod hosting isn’t available. Install Nod on your computer</summary>
+	<p>HoBo has no Nod server to sell or rent, so you can’t buy one here. HoBo doesn’t charge for a local install.</p>
+	<ol>
+		<li>
+			<a href={nodInstallGuide} target="_blank" rel="noreferrer">Check what your computer needs</a> and get the files.
+		</li>
+		<li>In the <code>examples/nod</code> folder, run <code>hobo serve control</code>. Open the sign-in link it prints.</li>
+		<li>
+			Select <b>Install</b> on that page. To go back to it, <a href={nodInstallPage} target="_blank" rel="noreferrer">open the Nod install page</a>.
+		</li>
+	</ol>
+	<p>The install page only opens on the computer running that command, and only while it runs.</p>
+</details>
