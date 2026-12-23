@@ -148,6 +148,7 @@ export type {
 	ActorCommit,
 	ActorConcurrency,
 	ActorInbox,
+	ActorLeaseScope,
 	ActorPlacementRequirement,
 	ActorRequirements,
 	ActorResolverCapabilities,
@@ -156,6 +157,7 @@ export type {
 	ActorResolverRejection,
 	ActorTenantIsolation,
 	ActorWebsocketHibernation,
+	EvaluateActorResolverOptions,
 } from "./ports/actor-requirements.js";
 export {
 	ActorRequirementsParseError,
