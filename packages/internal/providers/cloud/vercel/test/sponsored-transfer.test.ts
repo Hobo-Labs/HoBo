@@ -60,6 +60,7 @@ function provisioned() {
 		createdAt: NOW,
 		transferCodeExpiresAt: TRANSFER_DEADLINE,
 		fencingToken: FENCE,
+		costCapRef: "cost-cap://sponsor/trials",
 	});
 	let state = initialState("deployment-1", FENCE);
 	const commands = sponsoredProjectTransferBootstrapCommands({
@@ -241,6 +242,7 @@ describe("application and database are two ownership facts", () => {
 			createdAt: NOW,
 			transferCodeExpiresAt: TRANSFER_DEADLINE,
 			fencingToken: FENCE,
+			costCapRef: "cost-cap://sponsor/trials",
 		});
 		expect(lease.expiresAt).toBeUndefined();
 		expect(lease.claimBy).toBe(TRANSFER_DEADLINE);
@@ -383,6 +385,39 @@ describe("the claim bundle completes only when both subjects move", () => {
 		expect(result.report.atomicSuccess).toBe(false);
 		expect(result.report.bundleStatus).toBe("expired");
 		expect(result.report.failureCode).toBe("CLAIM_PARTIALLY_COMPLETED");
+	});
+
+	it("reports a claim that arrives after the trial expired as lost", () => {
+		const { state } = provisioned();
+		const late: SponsoredClaimOutcome = {
+			at: TRANSFER_DEADLINE + 1,
+			bundleId: "bundle-1",
+			project: CLAIMED_AND_VERIFIED,
+			associatedResource: RESOURCE_CLAIMED_AND_VERIFIED,
+		};
+		let expired = state;
+		for (const itemId of Object.values(SPONSORED_CLAIM_ITEM_IDS)) {
+			expired = reduce(
+				expired,
+				{
+					kind: "ObserveClaimItem",
+					itemId,
+					observedStatus: "expired",
+					at: TRANSFER_DEADLINE,
+				},
+				{ fencingToken: FENCE },
+			).state;
+		}
+		const { report } = runSponsoredProjectTransferClaim(expired, late, {
+			fencingToken: FENCE,
+		});
+		expect(report).toEqual({
+			bundleStatus: "expired",
+			lifecycle: "Expired",
+			atomicSuccess: false,
+			outstandingItemIds: Object.values(SPONSORED_CLAIM_ITEM_IDS),
+			failureCode: "CLAIM_PARTIALLY_COMPLETED",
+		});
 	});
 
 	it("rejects a stale worker holding the wrong fence", () => {

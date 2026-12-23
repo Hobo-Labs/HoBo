@@ -10,7 +10,7 @@ artifact store and registry-digest verifier live in
 | `createProvenanceVerifier(d)` | The frozen `ProvenanceVerifier` port. `d.trustPolicy` is parsed once at construction; `d` may also carry `telemetry`. |
 | `parseTrustPolicy`, `ProvenanceTrustPolicyError` | The trust-policy parse boundary; a malformed policy throws at construction. |
 | `PROVENANCE_REASON` | Refusal codes (wire contract). |
-| `SIGSTORE_PUBLIC_GOOD_SEED` | `"public-good-seed"`: use the public-good trusted root shipped with `sigstore@5.0.1`. |
+| `SIGSTORE_PUBLIC_GOOD_SEED` | `"public-good-seed"`: use the public-good trusted root shipped with the pinned `sigstore`. |
 
 A release job can attach a signed statement to a tarball using the [npm provenance signer](../../../../providers/cd/npm-signer/README.md).
 
@@ -35,7 +35,7 @@ A release job can attach a signed statement to a tarball using the [npm provenan
   `cosign trusted-root create`) or `"public-good-seed"`. Verification never
   fetches a root: `sigstore`'s top-level `verify()` would pull TUF metadata
   through its own HTTP client at decision time, bypassing the injected
-  transport, so the verifier drives `sigstore@5.0.1`'s own verification
+  transport, so the verifier drives `sigstore`'s own verification
   closure (`@sigstore/verify`, `@sigstore/bundle`, `@sigstore/protobuf-specs`,
   resolved from the `sigstore` package) with the configured root.
 - Thresholds can be raised, never lowered below 1. An empty policy is valid
