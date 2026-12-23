@@ -959,3 +959,4 @@ workspace shards skip those suites, because their runners have no server.
 The lane took 26 seconds in its first run, image pull included. It fails when the image or the binary is missing,
 and when any of those tests is skipped. To run the same
 tests locally, put `valkey-server` or `redis-server` on `PATH`, or name one in `HOBO_VALKEY_SERVER_BIN`.
+The lane sets that variable for both suites, so `standards:check` needs no `GATE_DECLARATIONS` entry for it.

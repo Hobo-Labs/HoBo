@@ -141,10 +141,6 @@ export const GATE_DECLARATIONS = {
 		needs: "account",
 		reason: "reads the connection of a database in the owner's Neon project",
 	},
-	HOBO_VALKEY_SERVER_BIN: {
-		needs: "tool",
-		reason: "names a Valkey server, which no lane installs yet",
-	},
 	PLAYWRIGHT_BROWSERS_PATH: {
 		alternativeTo: "PLAYWRIGHT_CHROMIUM_PATH",
 		reason: "another way to find the browser CI passes by path",
