@@ -227,7 +227,8 @@ asks for or stores the access value. It skips the optional setup screens. If
 no model is connected, connect one in the same window. When the second window
 opens, the owner of a different installation tries their own access value.
 
-The JSON report uses the step names of the first session script, `landing` to
+The JSON report uses the step names of the
+[first session acceptance script](study/first-session.md), `landing` to
 `teardown`. It covers `server` to `reopen` and leaves the operator's steps as
 `not run`. It records the server-ready, sign-in, model connection and reply
 times in milliseconds, counts sign-in entries and setup clicks, and leaves out
