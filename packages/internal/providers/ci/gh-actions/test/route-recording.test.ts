@@ -517,15 +517,20 @@ describe("reading the decisions of a hosted relay", () => {
 		});
 		const all = await (await read("hobo-labs", "/routes"))?.json();
 		expect(all.routes).toHaveLength(1);
-		expect(await (await read("other-co", "/routes"))?.json()).toMatchObject({
-			routes: [],
-		});
+		const unread = {
+			code: "not-found",
+			error: expect.stringContaining("this token can read no repository"),
+		};
+		const stranger = await read("other-co", "/routes");
+		expect(stranger?.status).toBe(404);
+		expect(await stranger?.json()).toEqual(unread);
 		expect(
 			(await read("other-co", "/routes?repository=Org/Repo"))?.status,
 		).toBe(404);
 		expect((await read("hobo-labs", "/routes", false))?.status).toBe(401);
 		const elsewhere = await read("hobo-labs", "/routes", true, 11);
-		expect(await elsewhere?.json()).toEqual({ routes: [] });
+		expect(elsewhere?.status).toBe(404);
+		expect(await elsewhere?.json()).toEqual(unread);
 		expect(
 			(await read("hobo-labs", "/runner-order?repository=Org/Repo", true, 11))
 				?.status,
