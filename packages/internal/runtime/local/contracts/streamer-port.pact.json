@@ -8,6 +8,7 @@
   "interactions": [
     {
       "description": "mid-run attach receives replay-then-live frames",
+      "providerState": "run:logs-follow has written one boot line to logs",
       "request": {
         "method": "POST",
         "path": "/streamer/runs/run:logs-follow/attach",
@@ -31,6 +32,7 @@
     },
     {
       "description": "bounded backpressure error envelope",
+      "providerState": "run:backpressure has an attached reader with a full buffer",
       "request": {
         "method": "POST",
         "path": "/streamer/runs/run:backpressure/write",
@@ -50,6 +52,7 @@
     },
     {
       "description": "closed run rejects writes",
+      "providerState": "run:closed has been torn down",
       "request": {
         "method": "POST",
         "path": "/streamer/runs/run:closed/write",

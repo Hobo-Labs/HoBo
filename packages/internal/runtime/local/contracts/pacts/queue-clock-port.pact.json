@@ -27,6 +27,7 @@
     },
     {
       "description": "queue lease lost error envelope",
+      "providerState": "message msg-1 is leased from the jobs queue",
       "request": {
         "method": "POST",
         "path": "/queue/messages/msg-1/complete",
@@ -38,7 +39,7 @@
         "status": 409,
         "body": {
           "code": "QUEUE_LEASE_LOST",
-          "messageId": "msg-1"
+          "message": "lease lost for msg-1"
         }
       }
     },
@@ -49,13 +50,21 @@
         "path": "/clock/replay",
         "body": {
           "seed": "wrong-seed",
-          "trace": []
+          "trace": [
+            {
+              "type": "clock.started",
+              "seed": "expected-seed",
+              "atMs": 0,
+              "at": "1970-01-01T00:00:00.000Z"
+            }
+          ]
         }
       },
       "response": {
         "status": 422,
         "body": {
-          "code": "CLOCK_NONDETERMINISTIC"
+          "code": "CLOCK_NONDETERMINISTIC",
+          "message": "seed mismatch: expected expected-seed, got wrong-seed"
         }
       }
     }
