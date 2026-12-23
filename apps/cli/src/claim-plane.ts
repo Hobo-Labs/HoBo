@@ -7,6 +7,9 @@ import {
 	ClaimError,
 	type ClaimEvent,
 	type ClaimItem,
+	cleanupRequests,
+	type GuestLeaseCleanupRequest,
+	type GuestLeaseStatus,
 	initialState,
 	outstandingObligations,
 	reduce,
@@ -14,6 +17,8 @@ import {
 import type { YardRuntime } from "@hobo/commands";
 import { DEFAULT_TENANT } from "@hobo/commands";
 import { collectStream } from "@hobo/control-plane";
+import type { EventInput } from "@hobo-labs/core";
+import { isEventStoreOptimisticConflict } from "@hobo-labs/core";
 import type { JsonObject } from "./json.js";
 
 // The durable side of the claim plane.
@@ -115,32 +120,96 @@ export async function applyClaimCommand(
 	for (const event of result.events) {
 		assertNoSecrets(event);
 	}
-	const stream = claimStreamFor(snapshot.state.deploymentRef);
-	await runtime.store.append(
-		stream,
-		[
-			{
-				type: CLAIM_COMMAND_EVENT,
-				data: {
-					command,
-					fencingToken: snapshot.state.fencingToken,
-				} satisfies StoredCommand,
-			},
-			...result.events.map((event) => ({
-				type: `${CLAIM_FACT_PREFIX}${event.type}`,
-				// SAFETY: assertion required at this I/O or test boundary.
-				data: event as JsonObject,
-			})),
-		],
+	const streamId = claimStreamFor(snapshot.state.deploymentRef);
+	const events: EventInput[] = [
 		{
-			expectedSeq: snapshot.seq,
-			// The claim plane acts as the control plane itself: the human's
-			// ownership is recorded in the facts, not in who appended them.
-			actor: { kind: "service", id: "hobo.claim-coordinator" },
-			tenant: DEFAULT_TENANT,
+			type: CLAIM_COMMAND_EVENT,
+			data: {
+				command,
+				fencingToken: snapshot.state.fencingToken,
+			} satisfies StoredCommand,
 		},
-	);
+		...result.events.map((event) => ({
+			type: `${CLAIM_FACT_PREFIX}${event.type}`,
+			// SAFETY: assertion required at this I/O or test boundary.
+			data: event as JsonObject,
+		})),
+	];
+	await runtime.store.append(streamId, events, {
+		expectedSeq: snapshot.seq,
+		// The claim plane acts as the control plane itself: the human's
+		// ownership is recorded in the facts, not in who appended them.
+		actor: { kind: "service", id: "hobo.claim-coordinator" },
+		tenant: DEFAULT_TENANT,
+	});
 	return { ...result, seq: snapshot.seq + 1 + result.events.length };
+}
+
+const EXPIRY_ATTEMPTS = 3;
+
+export function isStaleClaimWrite<T>(error: T): boolean {
+	return error instanceof Error && isEventStoreOptimisticConflict(error);
+}
+
+export async function expireDueTrial(
+	runtime: YardRuntime,
+	snapshot: ClaimPlaneSnapshot,
+	nowMs: number,
+): Promise<ClaimPlaneSnapshot> {
+	let current = snapshot;
+	for (let attempt = 1; ; attempt += 1) {
+		const { deploymentRef, fencingToken, lease } = current.state;
+		if (lease === undefined) return current;
+		const command: ClaimCommand = {
+			kind: "ExpireGuestLease",
+			leaseId: lease.id,
+			at: nowMs,
+		};
+		if (reduce(current.state, command, { fencingToken }).events.length === 0)
+			return current;
+		try {
+			const expired = await applyClaimCommand(runtime, current, command);
+			return {
+				state: expired.state,
+				seq: expired.seq,
+				commandCount: current.commandCount + 1,
+			};
+		} catch (error) {
+			if (attempt === EXPIRY_ATTEMPTS || !isStaleClaimWrite(error)) throw error;
+			current = await rebuildClaimState(runtime, deploymentRef, fencingToken);
+		}
+	}
+}
+
+export async function loadClaimState(
+	runtime: YardRuntime,
+	deploymentRef: string,
+	nowMs: number,
+): Promise<ClaimPlaneSnapshot> {
+	return expireDueTrial(
+		runtime,
+		await rebuildClaimState(runtime, deploymentRef, `${deploymentRef}:0`),
+		nowMs,
+	);
+}
+
+function everyItemIsOwned({ bundle }: ClaimCoordinatorState): boolean {
+	return (
+		bundle !== undefined &&
+		bundle.items.length > 0 &&
+		bundle.items.every((item) => item.evidenceRef !== undefined)
+	);
+}
+
+export function trialIsClosed(state: ClaimCoordinatorState): boolean {
+	const status = state.lease?.status;
+	return (
+		status === "destroyed" || (status === "expired" && !everyItemIsOwned(state))
+	);
+}
+
+export function trialAwaitsOwner(state: ClaimCoordinatorState): boolean {
+	return state.lease !== undefined && !everyItemIsOwned(state);
 }
 
 export interface ClaimItemView {
@@ -161,6 +230,9 @@ export interface ClaimStatusView {
 	readonly lifecycle: ClaimCoordinatorState["lifecycle"];
 	readonly leaseId: string | null;
 	readonly leaseExpiresAt: number | null;
+	readonly leaseStatus: GuestLeaseStatus | null;
+	readonly access: "allowed" | "denied";
+	readonly cleanup: readonly GuestLeaseCleanupRequest[];
 	readonly bundleId: string | null;
 	readonly atomicity: ClaimBundle["atomicity"] | null;
 	readonly bundleStatus: ClaimBundle["status"] | null;
@@ -200,6 +272,9 @@ export function claimStatusView(state: ClaimCoordinatorState): ClaimStatusView {
 		lifecycle: state.lifecycle,
 		leaseId: state.lease?.id ?? null,
 		leaseExpiresAt: state.lease?.expiresAt ?? null,
+		leaseStatus: state.lease?.status ?? null,
+		access: trialIsClosed(state) ? "denied" : "allowed",
+		cleanup: cleanupRequests(state),
 		bundleId: bundle?.id ?? null,
 		atomicity: bundle?.atomicity ?? null,
 		bundleStatus: bundle?.status ?? null,

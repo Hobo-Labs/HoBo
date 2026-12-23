@@ -20,9 +20,13 @@ import {
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import {
 	applyClaimCommand,
+	type ClaimPlaneSnapshot,
 	claimStatusView,
-	rebuildClaimState,
+	expireDueTrial,
+	isStaleClaimWrite,
+	loadClaimState,
 	requireItem,
+	trialIsClosed,
 } from "./claim-plane.js";
 import { isJsonString } from "./json.js";
 import {
@@ -78,7 +82,129 @@ export type ClaimOwnershipVerifier = (input: {
 	readonly home?: string;
 }) => Promise<{ readonly verified: boolean; readonly evidenceRef: string }>;
 
+export function trialClosedRefusal(
+	subcommand: "open" | "finalize" | "status" | "bind",
+	{ state }: ClaimPlaneSnapshot,
+	itemId?: string,
+): CommandResult {
+	const view = claimStatusView(state);
+	return {
+		ok: false,
+		status: "expired",
+		code: "CLAIM_EXPIRED",
+		message: `hobo claim${subcommand === "bind" ? "" : ` ${subcommand}`}: ${itemId === undefined ? `the trial for "${state.deploymentRef}"` : `the claim on ${itemId}`} ended before ownership was verified.`,
+		remediation: [
+			"Run `hobo claim status` to see what is requested for cleanup. An ended trial cannot be reopened.",
+		],
+		data: {
+			command: "claim",
+			subcommand,
+			deploymentRef: state.deploymentRef,
+			...(itemId !== undefined ? { itemId } : undefined),
+			leaseStatus: view.leaseStatus,
+			cleanup: view.cleanup,
+		},
+	};
+}
+
+export function claimFailure<T>(
+	subcommand: ClaimCeremonyInput["subcommand"] | "bind",
+	error: T,
+	itemId?: string,
+): CommandResult {
+	const verb = `hobo claim${subcommand === "bind" ? "" : ` ${subcommand}`}`;
+	const data = {
+		command: "claim",
+		subcommand,
+		...(itemId !== undefined ? { itemId } : undefined),
+	};
+	if (error instanceof ClaimError) {
+		return {
+			ok: false,
+			status: "claim_failed",
+			code: error.code,
+			message: `${verb}: ${error.message}`,
+			remediation: ["Run `hobo claim status` to see the current bundle state."],
+			data,
+		};
+	}
+	if (isStaleClaimWrite(error)) {
+		return {
+			ok: false,
+			status: "conflict",
+			code: "HOBO_CLAIM_CONFLICT",
+			message: `${verb}: the claim changed while this command ran.`,
+			remediation: [
+				"Run `hobo claim status`, then retry if the item is still open.",
+			],
+			data,
+		};
+	}
+	throw error;
+}
+
 export async function runClaimCeremony(
+	input: ClaimCeremonyInput,
+): Promise<CommandResult> {
+	try {
+		return await performClaimCeremony(input);
+	} catch (error) {
+		return claimFailure(input.subcommand, error, input.args[0]);
+	}
+}
+
+const VERIFICATION_WRITE_ATTEMPTS = 3;
+
+async function recordVerification(
+	runtime: YardRuntime,
+	snapshot: ClaimPlaneSnapshot,
+	item: ClaimItem,
+	verification: Awaited<ReturnType<ClaimOwnershipVerifier>>,
+	now: () => number,
+): Promise<ClaimPlaneSnapshot> {
+	let current = await expireDueTrial(runtime, snapshot, now());
+	for (let attempt = 1; ; attempt += 1) {
+		if (finalizeIsClosed(current, item.id)) return current;
+		try {
+			const verified = await applyClaimCommand(runtime, current, {
+				kind: "VerifyOwnership",
+				itemId: item.id,
+				verified: verification.verified,
+				evidenceRef: verification.evidenceRef,
+				creatorAuthorityAfterClaim: item.creatorAuthorityAfterClaim,
+			});
+			return {
+				state: verified.state,
+				seq: verified.seq,
+				commandCount: current.commandCount + 1,
+			};
+		} catch (error) {
+			if (attempt === VERIFICATION_WRITE_ATTEMPTS || !isStaleClaimWrite(error))
+				throw error;
+			current = await loadClaimState(
+				runtime,
+				current.state.deploymentRef,
+				now(),
+			);
+		}
+	}
+}
+
+function finalizeIsClosed(
+	{ state }: ClaimPlaneSnapshot,
+	itemId: string,
+): boolean {
+	return (
+		state.lease?.status === "destroyed" ||
+		requireItem(state, itemId).status === "expired"
+	);
+}
+
+function ownershipIsProven(item: ClaimItem): boolean {
+	return item.evidenceRef !== undefined && item.status !== "repairable-failure";
+}
+
+async function performClaimCeremony(
 	input: ClaimCeremonyInput,
 ): Promise<CommandResult> {
 	const { runtime } = input.deps;
@@ -94,7 +220,8 @@ export async function runClaimCeremony(
 	}
 
 	const env = input.deps.env ?? process.env;
-	const nowMs = input.deps.now?.() ?? Date.now();
+	const now = input.deps.now ?? Date.now;
+	const nowMs = now();
 	const projectDir =
 		input.context.projectDir ??
 		(isJsonString(input.flags.cwd) ? input.flags.cwd : input.context.cwd);
@@ -104,15 +231,12 @@ export async function runClaimCeremony(
 			? input.flags.home
 			: defaultHoboHome(env);
 
-	// The fence is the lease's, once a lease exists. Before then a rebuild
-	// establishes it, and a mismatch is what stops a stale worker from acting.
-	const bootstrapFence = `${deploymentRef}:0`;
-	let snapshot = await rebuildClaimState(
-		runtime,
-		deploymentRef,
-		bootstrapFence,
-	);
-	if (snapshot.state.bundle === undefined && input.deps.bundle !== undefined) {
+	let snapshot = await loadClaimState(runtime, deploymentRef, nowMs);
+	if (
+		snapshot.state.bundle === undefined &&
+		input.deps.bundle !== undefined &&
+		!trialIsClosed(snapshot.state)
+	) {
 		const attached = await applyClaimCommand(runtime, snapshot, {
 			kind: "AttachClaimBundle",
 			bundle: input.deps.bundle,
@@ -148,7 +272,12 @@ export async function runClaimCeremony(
 			data: { command: "claim", subcommand: input.subcommand },
 		};
 	}
-	if (snapshot.state.bundle === undefined) {
+	if (
+		snapshot.state.bundle === undefined &&
+		!(trialIsClosed(snapshot.state) && input.subcommand === "status")
+	) {
+		if (trialIsClosed(snapshot.state))
+			return trialClosedRefusal(input.subcommand, snapshot, itemId);
 		return {
 			ok: false,
 			status: "repair_required",
@@ -166,6 +295,15 @@ export async function runClaimCeremony(
 		const outstanding = view.items.filter(
 			(item) => item.status !== "completed",
 		);
+		if (view.access === "denied") {
+			return {
+				ok: true,
+				status: "expired",
+				code: "HOBO_CLAIM_STATUS",
+				message: `hobo claim status: the trial has ended and access is closed. ${view.cleanup.length} resource(s) are requested for cleanup.`,
+				data: { command: "claim", subcommand: "status", ...view },
+			};
+		}
 		return {
 			ok: true,
 			status: outstanding.length === 0 ? "complete" : "outstanding",
@@ -185,120 +323,121 @@ export async function runClaimCeremony(
 	if (itemId === undefined)
 		throw new ClaimError("CLAIM_REPAIR_REQUIRED", "claim item id missing");
 
-	try {
-		const item = requireItem(snapshot.state, itemId);
+	const item = requireItem(snapshot.state, itemId);
 
-		if (input.subcommand === "open") {
-			if (item.oneTimeActionRef === undefined) {
-				return {
-					ok: false,
-					status: "no_action",
-					code: "HOBO_CLAIM_NO_ACTION",
-					message: `hobo claim open: item ${itemId} has no pending one-time action.`,
-					remediation:
-						item.status === "completed"
-							? ["This item is already complete."]
-							: [
-									"Run `hobo claim status` to see what this item is waiting on.",
-								],
-					data: {
-						command: "claim",
-						subcommand: "open",
-						itemId,
-						status: item.status,
-					},
-				};
-			}
-			if (item.deadline !== undefined && item.deadline <= nowMs) {
-				return {
-					ok: false,
-					status: "expired",
-					code: "CLAIM_EXPIRED",
-					message: `hobo claim open: the ownership action for ${itemId} expired at ${item.deadline}.`,
-					remediation: [
-						"Redeploy to obtain a fresh claim action, or accept expiry cleanup.",
-					],
-					data: { command: "claim", subcommand: "open", itemId },
-				};
-			}
-
-			const store = createFileOneTimeActionStore({ home });
-			const principal = store.owner(claimOwnerScope(deploymentRef, env, nowMs));
-			const opener = claimActionOpeners(input.deps)[item.providerId];
-			let presented: CommandResult["data"];
-			if (opener === undefined) {
-				const redeemed = await store.redeem({
-					id: item.oneTimeActionRef,
-					principal,
-					audience: item.providerId,
-					now: nowMs,
-				});
-				presented = { actionUrl: redeemed.value };
-			} else {
-				try {
-					const action = await openOwnedClaimAction({
-						store,
-						principal,
-						id: item.oneTimeActionRef,
-						audience: item.providerId,
-						nowMs: epochMs(nowMs),
-						opener,
-					});
-					presented = {
-						action: {
-							verificationUri: action.verificationUri,
-							userCode: action.userCode,
-							expiresAt: action.expiresAtMs,
-						},
-					};
-				} catch (error) {
-					if (!(error instanceof SecretStoreError)) throw error;
-					return {
-						ok: false,
-						status:
-							error.code === "SECRET_STORE_CLAIM_EXPIRED"
-								? "expired"
-								: "claim_failed",
-						code: error.code,
-						message: `hobo claim open: ${error.message}.`,
-						remediation: [
-							"Run `hobo claim open ${itemId}` again for a new code.",
-						],
-						data: { command: "claim", subcommand: "open", itemId },
-					};
-				}
-			}
-
-			// Observation only. A provider's redirect says a human went to the
-			// page; it does not say ownership moved, and treating it as proof is
-			// exactly the failure this state machine exists to prevent.
-			const observed = await applyClaimCommand(runtime, snapshot, {
-				kind: "ObserveClaimItem",
-				itemId,
-				observedStatus: "pending",
-				at: nowMs,
-			});
-
+	if (input.subcommand === "open") {
+		if (item.oneTimeActionRef === undefined) {
 			return {
-				ok: true,
-				status: "opened",
-				code: "HOBO_CLAIM_OPENED",
-				message: `hobo claim open: complete the ${item.providerId} ownership step, then run \`hobo claim finalize ${itemId}\`.`,
+				ok: false,
+				status: "no_action",
+				code: "HOBO_CLAIM_NO_ACTION",
+				message: `hobo claim open: item ${itemId} has no pending one-time action.`,
+				remediation:
+					item.status === "completed"
+						? ["This item is already complete."]
+						: ["Run `hobo claim status` to see what this item is waiting on."],
 				data: {
 					command: "claim",
 					subcommand: "open",
 					itemId,
-					providerId: item.providerId,
-					// The bearer URL is returned to the caller once and never
-					// persisted; the durable record holds only the action ref.
-					...presented,
-					deadline: item.deadline ?? null,
-					lifecycle: observed.state.lifecycle,
+					status: item.status,
 				},
 			};
 		}
+		if (trialIsClosed(snapshot.state))
+			return trialClosedRefusal("open", snapshot, itemId);
+		if (item.deadline !== undefined && item.deadline <= nowMs) {
+			return {
+				ok: false,
+				status: "expired",
+				code: "CLAIM_EXPIRED",
+				message: `hobo claim open: the ownership action for ${itemId} expired at ${item.deadline}.`,
+				remediation: [
+					"Redeploy to obtain a fresh claim action, or accept expiry cleanup.",
+				],
+				data: { command: "claim", subcommand: "open", itemId },
+			};
+		}
 
-		// finalize
+		const store = createFileOneTimeActionStore({ home });
+		const principal = store.owner(claimOwnerScope(deploymentRef, env, nowMs));
+		const opener = claimActionOpeners(input.deps)[item.providerId];
+		let presented: CommandResult["data"];
+		if (opener === undefined) {
+			const redeemed = await store.redeem({
+				id: item.oneTimeActionRef,
+				principal,
+				audience: item.providerId,
+				now: nowMs,
+			});
+			presented = { actionUrl: redeemed.value };
+		} else {
+			try {
+				const action = await openOwnedClaimAction({
+					store,
+					principal,
+					id: item.oneTimeActionRef,
+					audience: item.providerId,
+					nowMs: epochMs(nowMs),
+					opener,
+				});
+				presented = {
+					action: {
+						verificationUri: action.verificationUri,
+						userCode: action.userCode,
+						expiresAt: action.expiresAtMs,
+					},
+				};
+			} catch (error) {
+				if (!(error instanceof SecretStoreError)) throw error;
+				return {
+					ok: false,
+					status:
+						error.code === "SECRET_STORE_CLAIM_EXPIRED"
+							? "expired"
+							: "claim_failed",
+					code: error.code,
+					message: `hobo claim open: ${error.message}.`,
+					remediation: [
+						`Run \`hobo claim open ${itemId}\` again for a new code.`,
+					],
+					data: { command: "claim", subcommand: "open", itemId },
+				};
+			}
+		}
+
+		// Observation only. A provider's redirect says a human went to the
+		// page; it does not say ownership moved, and treating it as proof is
+		// exactly the failure this state machine exists to prevent.
+		const observed = await applyClaimCommand(runtime, snapshot, {
+			kind: "ObserveClaimItem",
+			itemId,
+			observedStatus: "pending",
+			at: nowMs,
+		});
+
+		return {
+			ok: true,
+			status: "opened",
+			code: "HOBO_CLAIM_OPENED",
+			message: `hobo claim open: complete the ${item.providerId} ownership step, then run \`hobo claim finalize ${itemId}\`.`,
+			data: {
+				command: "claim",
+				subcommand: "open",
+				itemId,
+				providerId: item.providerId,
+				// The bearer URL is returned to the caller once and never
+				// persisted; the durable record holds only the action ref.
+				...presented,
+				deadline: item.deadline ?? null,
+				lifecycle: observed.state.lifecycle,
+			},
+		};
+	}
+
+	if (finalizeIsClosed(snapshot, itemId))
+		return trialClosedRefusal("finalize", snapshot, itemId);
+	if (!ownershipIsProven(item)) {
 		if (input.deps.verifyOwnership === undefined) {
 			return {
 				ok: false,
@@ -317,64 +456,49 @@ export async function runClaimCeremony(
 			deploymentRef,
 			home,
 		});
-		const verified = await applyClaimCommand(runtime, snapshot, {
-			kind: "VerifyOwnership",
-			itemId,
-			verified: verification.verified,
-			evidenceRef: verification.evidenceRef,
-			creatorAuthorityAfterClaim: item.creatorAuthorityAfterClaim,
-		});
-		// The seq comes back from the append rather than being guessed: verifying
-		// ownership emits a fact, so the stream advanced by more than one and the
-		// CompleteClaimItem below would otherwise be rejected as stale.
-		snapshot = { ...snapshot, state: verified.state, seq: verified.seq };
-
-		const pending = outstandingObligations(requireItem(snapshot.state, itemId));
-		if (pending.length > 0) {
-			return {
-				ok: false,
-				status: "obligations_outstanding",
-				code: "HOBO_CLAIM_OBLIGATIONS",
-				message: `hobo claim finalize: ownership verified for ${itemId}, but ${pending.length} post-claim obligation(s) remain.`,
-				remediation: pending.map(
-					(action) => `Discharge ${action} before this item can complete.`,
-				),
-				data: {
-					command: "claim",
-					subcommand: "finalize",
-					itemId,
-					outstandingObligations: pending,
-					lifecycle: snapshot.state.lifecycle,
-				},
-			};
-		}
-
-		const completed = await applyClaimCommand(runtime, snapshot, {
-			kind: "CompleteClaimItem",
-			itemId,
-			at: nowMs,
-		});
-		const view = claimStatusView(completed.state);
-		return {
-			ok: true,
-			status: "finalized",
-			code: "HOBO_CLAIM_FINALIZED",
-			message: `hobo claim finalize: ${itemId} is owned and verified (${view.items.filter((entry) => entry.status !== "completed").length} item(s) still outstanding).`,
-			data: { command: "claim", subcommand: "finalize", itemId, ...view },
-		};
-	} catch (error) {
-		if (error instanceof ClaimError) {
-			return {
-				ok: false,
-				status: "claim_failed",
-				code: error.code,
-				message: `hobo claim ${input.subcommand}: ${error.message}`,
-				remediation: [
-					"Run `hobo claim status` to see the current bundle state.",
-				],
-				data: { command: "claim", subcommand: input.subcommand, itemId },
-			};
-		}
-		throw error;
+		snapshot = await recordVerification(
+			runtime,
+			snapshot,
+			item,
+			verification,
+			now,
+		);
+		if (finalizeIsClosed(snapshot, itemId))
+			return trialClosedRefusal("finalize", snapshot, itemId);
 	}
+
+	const settled = requireItem(snapshot.state, itemId);
+	const pending = outstandingObligations(settled);
+	if (ownershipIsProven(settled) && pending.length > 0) {
+		return {
+			ok: false,
+			status: "obligations_outstanding",
+			code: "HOBO_CLAIM_OBLIGATIONS",
+			message: `hobo claim finalize: ownership verified for ${itemId}, but ${pending.length} post-claim obligation(s) remain.`,
+			remediation: pending.map(
+				(action) => `Discharge ${action} before this item can complete.`,
+			),
+			data: {
+				command: "claim",
+				subcommand: "finalize",
+				itemId,
+				outstandingObligations: pending,
+				lifecycle: snapshot.state.lifecycle,
+			},
+		};
+	}
+
+	const completed = await applyClaimCommand(runtime, snapshot, {
+		kind: "CompleteClaimItem",
+		itemId,
+		at: now(),
+	});
+	const view = claimStatusView(completed.state);
+	return {
+		ok: true,
+		status: "finalized",
+		code: "HOBO_CLAIM_FINALIZED",
+		message: `hobo claim finalize: ${itemId} is owned and verified (${view.items.filter((entry) => entry.status !== "completed").length} item(s) still outstanding).`,
+		data: { command: "claim", subcommand: "finalize", itemId, ...view },
+	};
 }

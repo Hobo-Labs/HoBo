@@ -23,7 +23,17 @@ import {
 } from "./broker-remote-client.js";
 import { resolveBrokerUriFromFlags } from "./broker-target.js";
 import type { ClaimOwnershipVerifier } from "./claim-ceremony.js";
-import { runClaimCeremony } from "./claim-ceremony.js";
+import {
+	claimFailure,
+	runClaimCeremony,
+	trialClosedRefusal,
+} from "./claim-ceremony.js";
+import {
+	type ClaimPlaneSnapshot,
+	loadClaimState,
+	trialAwaitsOwner,
+	trialIsClosed,
+} from "./claim-plane.js";
 import {
 	type CredentialPresenter,
 	createCredentialPresenter,
@@ -40,6 +50,7 @@ export interface ClaimCommandDeps {
 	readonly createRemoteClient?: (brokerUri: string) => RemoteBrokerClient;
 	readonly mockRemote?: MockRemoteBrokerState;
 	readonly env?: NodeJS.ProcessEnv;
+	readonly now?: () => number;
 	readonly bundle?: ClaimBundle;
 	readonly verifyOwnership?: ClaimOwnershipVerifier;
 	readonly readTokenFile?: (
@@ -291,6 +302,31 @@ export function createClaimCommand(
 					code: "HOBO_CLAIM_NO_DEPLOYMENT",
 					message: `hobo claim: no deployment found for "${deploymentId}" — run \`hobo up\` first.`,
 					data: { command: "claim", deploymentId },
+				};
+			}
+
+			let claims: ClaimPlaneSnapshot;
+			try {
+				claims = await loadClaimState(
+					runtime,
+					deploymentId,
+					deps.now?.() ?? Date.now(),
+				);
+			} catch (error) {
+				return claimFailure("bind", error);
+			}
+			if (trialIsClosed(claims.state))
+				return trialClosedRefusal("bind", claims);
+			if (trialAwaitsOwner(claims.state)) {
+				return {
+					ok: false,
+					status: "claim_failed",
+					code: "CLAIM_NOT_VERIFIED",
+					message: `hobo claim: "${deploymentId}" is a trial whose resources are not verified as yours yet. Binding an account would not keep them.`,
+					remediation: [
+						"Run `hobo claim status`, then `hobo claim open` and `hobo claim finalize` for each item before the deadline.",
+					],
+					data: { command: "claim", mode: "local", deploymentId },
 				};
 			}
 
