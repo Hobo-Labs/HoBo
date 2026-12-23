@@ -23,6 +23,7 @@ export function whenInterrupted(cleanUp: () => void) {
 		process.on("disconnect", abandoned);
 	}
 	pending.add(cleanUp);
+	if (process.connected === false) abandoned();
 	return () => {
 		pending.delete(cleanUp);
 		if (pending.size) return;

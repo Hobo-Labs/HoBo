@@ -21,7 +21,7 @@ export const localInstallation = {
 		const child = fork(script, ["--approve-local", `--home=${hoboHome}`], {
 			execArgv: [],
 			signal,
-			stdio: ["ignore", "ignore", "pipe", "ipc"],
+			stdio: ["ignore", "inherit", "pipe", "ipc"],
 		});
 		const { stderr } = child;
 		if (!stderr) throw new Error("Preparation has no error output.");
