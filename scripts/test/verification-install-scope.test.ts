@@ -396,6 +396,7 @@ test("installs only the live data engines and their dependencies for the data-li
 		"@hobo/data-mongodb",
 		"@hobo/trails",
 		"@hobo/economics-broker",
+		"@hobo/ci-core",
 	])
 		assert.ok(selected.has(name), name);
 	for (const name of ["@hobo/site", "@hobo/cli"])
