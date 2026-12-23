@@ -720,6 +720,13 @@ back before each file, so those files need no graph of their own. It cannot undo
 `restore-process-state.test.ts` rejects `vi.mock` and its relatives in this package: pass the dependency
 in instead.
 
+The binary used to load every command before it ran one: 4,646 modules for `hobo status`. `src/cli.ts` now
+wraps each command in `lazyCommand`, which imports it on its first run, so the same start loads 2,258, and
+`hobo <verb> --help` or an unknown verb is answered from the argument parser alone (`src/text-request.ts`,
+about 140 modules). `cli-start-up.test.ts` fails if `cli.ts` imports a command statically again or if that
+text differs from the composed CLI's. What a start still loads is mostly `@hobo/ci` and, through it,
+`@hobo/ci-gh-actions`.
+
 ## Changed paths on stdin
 
 `job-scope.mts`, `state-machine-scope.mts`, `dependent-tests.mts` and `impact-classifier.mts` read the changed paths that a
