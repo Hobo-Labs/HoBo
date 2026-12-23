@@ -302,6 +302,20 @@ describe("options command handlers read", () => {
 			{ setup: true, workspace: "ws" },
 		],
 		[["offer", "recipe/v1", "--at", "1000"], { at: "1000" }],
+		[
+			[
+				"offer",
+				"accept",
+				"recipe/v1",
+				"--at",
+				"1000",
+				"--digest",
+				"sha256:0",
+				"--consent",
+				"a,b",
+			],
+			{ at: "1000", digest: "sha256:0", consent: "a,b" },
+		],
 	] as const)("passes %j to the handler", (argv, options) => {
 		expect(parse(argv).flags.subcommandOptions).toEqual(options);
 	});
@@ -319,6 +333,10 @@ describe("options command handlers read", () => {
 		["connection", "list", "--alias", "work"],
 		["replay", "doctor", "--error", "e"],
 		["station", "status", "--name", "edge"],
+		["offer", "decline", "recipe/v1", "--consent", "a"],
+		["offer", "status", "--digest", "sha256:0"],
+		["offer", "recipe/v1", "--digest", "sha256:0"],
+		["offer", "recipe/v1", "--consent", "a"],
 	])("refuses an option the subcommand does not read: %j", (...argv) => {
 		expect(() => parse(argv)).toThrow(/Unknown option/u);
 	});

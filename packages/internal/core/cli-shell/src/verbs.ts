@@ -191,14 +191,20 @@ const VERBS = [
 	},
 	{
 		name: "offer",
-		role: "read-only",
-		summary: "Compile a deployment offer and its consent requirements",
+		role: "identity",
+		summary:
+			"Compile a deployment offer, then accept or decline those exact terms",
 		usage: [
 			"hobo offer <recipe-id> [global flags] [--at <epoch-ms>] [--home <path>]",
+			"hobo offer accept <recipe-id> --at <epoch-ms> --digest <sha256> [--consent <name,...>]",
+			"hobo offer decline <recipe-id> --at <epoch-ms> --digest <sha256>",
+			"hobo offer withdraw",
+			"hobo offer status",
 		],
 		examples: [
 			"hobo offer recipe.cloudflare-neon.portable-sql-api/v1",
 			"hobo offer recipe.cloudflare.claimable-webhook-inbox/v1 --json",
+			"hobo offer status",
 		],
 	},
 	{ name: "plan", role: "read-only", summary: "Dry-run the up decision" },
