@@ -93,7 +93,10 @@ export class SupportReports {
 		const id = await this.admit(session);
 		if (id === undefined) return;
 		const now = this.now();
-		const history = applicationHistory(observations, now);
+		const observed = [...observations];
+		if (observed.some(({ observedAtMs }) => observedAtMs > now))
+			throw new Error("An observation is later than the report clock");
+		const history = applicationHistory(observed, now);
 		const latest = history.at(-1);
 		if (!latest || id !== key(latest.scope)) return;
 		if (!this.held.has(id) && this.held.size >= heldLimit)

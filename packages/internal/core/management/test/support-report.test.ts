@@ -94,6 +94,9 @@ it("refuses a second owner, another deployment and an owner who lost access", as
 	const elsewhere = session(() => true, { ...healthy.scope, tenant: "other" });
 	expect(await reports.preview(owner, [])).toBeUndefined();
 	await expect(
+		reports.preview(owner, [observed, { ...healthy, observedAtMs: now + 1 }]),
+	).rejects.toThrow(/later than the report clock/);
+	await expect(
 		reports.preview(owner, [observed, { ...healthy, scope: elsewhere.scope }]),
 	).rejects.toThrow(/mixes deployments/);
 	for (const intruder of [second, elsewhere]) {
