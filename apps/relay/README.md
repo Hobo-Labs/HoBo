@@ -536,7 +536,12 @@ means promoting an earlier deployment.
 3. **The store**: `RelayCacheStore` over that cache, keys under
    `hobo-ci:<VERCEL_ENV>:` (`local` off Vercel), the config document as its
    read-only config source, the Sandbox proxy token key from the config service,
-   and the step scheduler as its `onLeaseChange` hook. Every member is metered
+   and the step scheduler as its `onLeaseChange` hook. Each new lease and each
+   `POST /ci/providers/route` answer is also written, once decided, to a route
+   journal in the same cache: 24 hours, at most 1,000 entries per account.
+   Losing it loses explanations, never a job. A write that fails or takes over
+   a second is logged as `hobo_ci_route_record_failed`, and the decision
+   stands. Every member is metered
    in the units it bills (commands, rows read and written, or simple and
    advanced Blob operations, counted at its client); at most once a minute per
    instance, and on every repair tick, the delta is added to a monthly counter
@@ -553,7 +558,12 @@ means promoting an earlier deployment.
    quarantine and retry, and every `/ci/accounts/self/repositories/…` route)
    answer **410**: the body's `error` says configuration is read-only on this
    relay and is written with `hobo ci` through the config service, and its
-   `configService` names the binding's kind. Read routes are unchanged. MCP's change feed is the store's
+   `configService` names the binding's kind. Read routes are unchanged. The read
+   API is served with the same account tokens and read scope: `GET
+   /ci/accounts/self/routes` answers from the route journal, for the
+   repositories the account connects now, and `/runner-order` from the
+   repository. `/machines`, `/runs`, `/signals`, `/job-times` and `/usage`
+   answer 404 `not-stored-here`, because this relay keeps none of that. MCP's change feed is the store's
    change ring. GitHub onboarding (the OAuth session flow, App installation
    and the owner's invitation) runs on the cache since phase 5
    ([Helpers on the cache](#helpers-on-the-cache)).
@@ -677,7 +687,9 @@ command for the usage counter in each relay-clock minute the relay did work
 is stopped (3 commands), and the warm-up repair tick, which now runs the
 scanners, moves one usage-counter flush out of the measured phases. Measured
 spend pins **106**: budget checks read each payer's [reading](#provider-spend)
-at most once a minute, also when nothing has measured it (2 commands). The store's own
+at most once a minute, also when nothing has measured it (2 commands). Recording the routing decision behind
+the lease pins **108** (2 commands, and a third once the account's journal is
+full). The store's own
 per-step cost on a workflow-bridge path is in
 [`@hobo/ci-gh-actions`](../../packages/internal/providers/ci/gh-actions/README.md#command-cost) (62 before
 phase 4b, 43 after).
