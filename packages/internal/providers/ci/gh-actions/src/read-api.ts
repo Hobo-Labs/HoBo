@@ -480,12 +480,26 @@ function parseQuery(route: ReadApiRoute, params: URLSearchParams): Query {
 	};
 }
 
+async function readableRepositories(
+	deps: ReadApiDeps,
+	reader: ReadApiReader,
+): Promise<readonly AccountRepository[]> {
+	const connected = await deps.repositories(reader);
+	if (connected.length === 0)
+		throw new ReadApiRefusal(
+			404,
+			"not-found",
+			"this token can read no repository: none is connected to its account through a GitHub installation the token is bound to",
+		);
+	return connected;
+}
+
 async function coveredRepositories(
 	deps: ReadApiDeps,
 	reader: ReadApiReader,
 	repository: string | undefined,
 ): Promise<readonly AccountRepository[]> {
-	const connected = await deps.repositories(reader);
+	const connected = await readableRepositories(deps, reader);
 	if (repository === undefined)
 		return connected.slice(0, READ_API_MAX_REPOSITORIES);
 	const wanted = repository.toLowerCase();
@@ -494,7 +508,7 @@ async function coveredRepositories(
 		throw new ReadApiRefusal(
 			404,
 			"not-found",
-			"repository not connected to this account",
+			"repository not connected to this account through a GitHub installation the token is bound to",
 		);
 	return [match];
 }
@@ -589,7 +603,9 @@ async function answer(
 			if (query.repository !== undefined)
 				await coveredRepositories(deps, reader, query.repository);
 			const connected = new Set(
-				(await deps.repositories(reader)).map(({ name }) => name.toLowerCase()),
+				(await readableRepositories(deps, reader)).map(({ name }) =>
+					name.toLowerCase(),
+				),
 			);
 			const events: readonly RunnerRouteEvent[] = await journal.decisions({
 				accountId,

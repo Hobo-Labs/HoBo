@@ -2243,7 +2243,8 @@ records that `hobo ci` commands and agents read from one route table.
   being made has none.
 - `createConnectedReadApi` builds the read API from a host's connections and
   the stores it has. A token reads only the repositories connected through the
-  installations it is bound to.
+  installations it is bound to. When there are none, a read that covers
+  repositories answers 404 and says so, not an empty list.
 - A host that keeps no machine registry or run history (the
   stateless Vercel host, ADR-0179) passes `undefined` for it. Its paths then
   answer 404 `not-stored-here` with the command that reads GitHub instead,
