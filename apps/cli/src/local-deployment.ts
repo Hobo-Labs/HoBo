@@ -177,8 +177,16 @@ export async function recordLocalDeployment(
 		);
 		if (!isJsonObject(value))
 			throw new Error("Local deployment receipt serialization failed");
+		const latest = history.at(-1);
+		if (
+			latest?.type === event &&
+			isJsonObject(latest.data) &&
+			isJsonObject(latest.data.receipt) &&
+			latest.data.receipt.leaseId === receipt.leaseId
+		)
+			return;
 		await store.append(stream, [{ type: event, data: value }], {
-			expectedSeq: history.at(-1)?.seq ?? 0,
+			expectedSeq: latest?.seq ?? 0,
 			actor: { kind: "service", id: "hobo.local-deployment" },
 			tenant: "local",
 		});

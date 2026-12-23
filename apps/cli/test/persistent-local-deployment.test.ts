@@ -21,6 +21,7 @@ import { initBareMetalYard } from "../src/bare-metal-yard.js";
 import { isJsonObject } from "../src/json.js";
 import {
 	readLocalDeployment,
+	recordLocalDeployment,
 	startLocalDeployment,
 } from "../src/local-deployment.js";
 import { localUpDiagnostic } from "./support/local-up-diagnostic.js";
@@ -271,6 +272,13 @@ return new Response("application unavailable", {status: 503});
 			).toBe(404);
 			await rm(history);
 			await rename(`${history}.kept`, history);
+			const unfinished = await readLocalDeployment(project);
+			if (!unfinished) throw new Error("Expected the unfinished stop receipt");
+			await recordLocalDeployment(
+				unfinished,
+				"deployment.LocalStopped",
+				"down",
+			);
 			expect(await command(["down"])).toMatchObject({
 				ok: true,
 				status: "destroyed",

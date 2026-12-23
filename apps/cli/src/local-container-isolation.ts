@@ -144,6 +144,7 @@ function publishedPorts(bindings: z.infer<typeof ports>) {
 
 const maskedPaths = [
 	"/proc/acpi",
+	"/proc/asound",
 	"/proc/kcore",
 	"/proc/keys",
 	"/proc/latency_stats",

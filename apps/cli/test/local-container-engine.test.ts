@@ -110,6 +110,7 @@ function approvedIsolation(name: string) {
 			Sysctls: null as Record<string, string> | null,
 			MaskedPaths: [
 				"/proc/acpi",
+				"/proc/asound",
 				"/proc/kcore",
 				"/proc/keys",
 				"/proc/latency_stats",
