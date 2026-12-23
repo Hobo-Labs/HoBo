@@ -9,6 +9,7 @@ import {
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import { canonicalJson } from "../builds/canonical.js";
 import { decode, referencedBuildId, stringField } from "../builds/journal.js";
+import { journalPages } from "../builds/journal-pages.js";
 import { isJsonString, jsonOf } from "../builds/json.js";
 import { buildIdentity } from "../builds/manifest.js";
 import { refuse } from "../builds/reasons.js";
@@ -185,9 +186,7 @@ async function fold<M extends Withdrawable>(
 	rules: FoldRules<M>,
 ): Promise<Outcome<never> | undefined> {
 	const { build, camps, holds } = state;
-	const options =
-		state.seen === undefined ? { tenant } : { tenant, after: state.seen };
-	for await (const item of store.readAll(options)) {
+	for await (const item of journalPages(store, tenant, state.seen)) {
 		const { event } = item;
 		if (
 			event.tenant !== tenant ||
