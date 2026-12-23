@@ -32,6 +32,11 @@ import {
 import { NodeSqliteDialect } from "./node-sqlite-dialect.js";
 
 export {
+	createPostgresBetterAuthDatabaseLayer,
+	type PostgresBetterAuthDatabaseOptions,
+} from "./postgres-database.js";
+
+export {
 	BetterAuth,
 	type BetterAuthApiError,
 	type BetterAuthInstance,
