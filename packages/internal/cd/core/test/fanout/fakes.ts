@@ -56,6 +56,7 @@ import {
 	type ReasonRecord,
 	ReasonRecordSchema,
 	type ReconcileObservationRecord,
+	SetOrigin,
 	type SetRecord,
 	SetRecordSchema,
 	type TaintRecord,
@@ -84,6 +85,7 @@ import type {
 	TelemetrySink,
 	WindowEvaluation,
 } from "../../src/ports.js";
+import { rollbackIdFor } from "../../src/promotion/ids.js";
 
 export const TENANT = "acme";
 export const T0 = Date.UTC(2026, 10, 12, 12, 0, 0);
@@ -412,6 +414,9 @@ const LIVE: ReadonlySet<PromotionState> = new Set([
 	PromotionState.VERIFYING,
 ]);
 
+const PRIOR_BUILD = "sha256:prior";
+const PRIOR_SET = "set-prior";
+
 export class FakePromotions implements PromotionService {
 	readonly byId = new Map<string, PromotionRecord>();
 	readonly byKey = new Map<string, string>();
@@ -424,6 +429,8 @@ export class FakePromotions implements PromotionService {
 	readonly refuse = new Set<string>();
 	readonly refuseRollback = new Set<string>();
 	throwOn: ((request: PromoteRequest) => boolean) | undefined;
+	deployed: (campId: string, buildId: string, origin: SetOrigin) => void =
+		() => {};
 	peakLive = 0;
 	private next = 1;
 	constructor(
@@ -476,6 +483,8 @@ export class FakePromotions implements PromotionService {
 		this.byKey.set(request.idempotencyKey, promotionId);
 		this.intents.set(promotionId, request.intent ?? "promote");
 		this.peakLive = Math.max(this.peakLive, this.live().length);
+		if (request.intent !== "depart")
+			this.deployed(target, request.buildId, SetOrigin.PROMOTION);
 		return { ok: true, value: record };
 	}
 
@@ -527,14 +536,15 @@ export class FakePromotions implements PromotionService {
 				idempotencyKey: input.idempotencyKey,
 				reason: input.reason,
 			});
-		return {
-			ok: true,
-			value: create(PromotionRecordSchema, {
-				promotionId: `rb-${input.campId}`,
-				targetCampIds: [input.campId],
-				state: PromotionState.ROLLED_BACK,
-			}),
-		};
+		this.settle(input.campId, "fail");
+		this.deployed(input.campId, PRIOR_BUILD, SetOrigin.ROLLBACK);
+		const record = create(PromotionRecordSchema, {
+			promotionId: `rb-${input.campId}`,
+			targetCampIds: [input.campId],
+			state: PromotionState.ROLLED_BACK,
+		});
+		this.byId.set(rollbackIdFor(TENANT, input.idempotencyKey), record);
+		return { ok: true, value: record };
 	}
 	async approve(): Promise<Outcome<PromotionRecord>> {
 		throw new Error("not used by WP23");
@@ -675,11 +685,29 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 		this.sets.set(campId, set);
 		this.resolvedSets.set(set.setId, resolvedSet(campId, resources));
 	}
+	deploy(campId: string, buildId: string, origin: SetOrigin): void {
+		if (!this.sets.has(campId)) this.place(campId, []);
+		const set = this.sets.get(campId);
+		if (set)
+			this.sets.set(
+				campId,
+				create(SetRecordSchema, {
+					...set,
+					buildId,
+					origin,
+					predecessorSetId: PRIOR_SET,
+				}),
+			);
+	}
 	async current(campId: CampId) {
 		return this.sets.get(campId);
 	}
-	async get(_id: string): Promise<undefined> {
-		return undefined;
+	get(setId: SetId): Promise<SetRecord | undefined>;
+	get(deltaId: DeltaId): Promise<DeltaRecord | undefined>;
+	async get(id: string): Promise<SetRecord | undefined> {
+		return id === PRIOR_SET
+			? create(SetRecordSchema, { setId: PRIOR_SET, buildId: PRIOR_BUILD })
+			: undefined;
 	}
 	async history() {
 		return [];
@@ -703,6 +731,8 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 		throw new Error("not used by WP23");
 	}
 	async reject(): Promise<void> {}
+	async pending(): Promise<undefined> {}
+	async decision(): Promise<undefined> {}
 }
 
 export function decisionOf(

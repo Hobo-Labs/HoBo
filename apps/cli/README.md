@@ -502,17 +502,57 @@ mount requires explicit approval of one private service. Even a read-only
 socket mount gives that service control over the daemon. Treat that image
 and every file it executes as trusted host code.
 
+Before it reads credentials or starts anything, `hobo up` inspects the host
+without changing it. `hobo doctor` reports the same inspection as
+`data.localHosting.destination`. The inventory lists the Docker Engine
+platform and version, free disk space, the loopback port, the firewall state
+and the networks with outbound access. The plan marks each container, network
+and volume as `create`, `reuse`, `adopt` or `refuse`. If the host is not ready,
+`hobo up` returns `HOBO_LOCAL_DESTINATION_BLOCKED` with one next step.
+`plan.blockers` lists every problem found:
+
+| Blocker | Cause |
+| --- | --- |
+| `unsupported-architecture` | Docker Engine cannot run the platform of the approved images, natively or through registered QEMU emulation. |
+| `firewall-disabled` | Docker Engine runs with `iptables` set to false, so internal networks are not isolated. |
+| `unknown-container-owner`, `unknown-network-owner`, `unknown-volume-owner` | A resource with a name this Bindle needs was not created by HoBo. |
+| `earlier-approval` | Containers from an earlier approval remain and no worker runs them. |
+| `adopted-volume-missing` | The approval adopts a volume that does not exist. |
+| `adopted-volume-unsupported` | An adopted volume has driver options or stores its data outside Docker's own storage. |
+| `adopted-volume-in-use` | A container outside this Bindle still uses an adopted volume. |
+| `port-in-use` | Another container or program holds the loopback port. |
+| `insufficient-disk` | A first install has less free space than the approval requires. |
+
+The firewall state is `unknown`, and does not block, when the account cannot
+read the Docker Engine process or its settings. Check `iptables` yourself then.
+The free space check applies until HoBo has created the first volume. It is
+skipped when every volume is adopted, because their data is already on disk.
+
+The approval can hold an optional `destination` with two required fields.
+`minFreeDiskMib` is the free space a first install needs, or 0 for no
+minimum. `adoptedVolumes` lists volume keys from `local.compose.json` whose
+data HoBo did not create, such as a restored backup. HoBo uses an adopted
+volume, never generates new credentials over it and refuses any other volume
+that it did not create.
+
+The deployment receipt records each resource with the origin `created` or
+`adopted`. `hobo down` removes containers and networks. It lists the volumes
+it kept with their origin in `data.kept`, and `--what-if` lists them in
+`data.wouldKeep`.
+
 The worker launches without pulling or building images. HoBo generates
 credentials in the selected CD owner store and refuses to replace missing
 keys when data volumes exist. Container administrators can read the service
 environment. Reapplying the same Bindle checks the authenticated lease,
-container identities, health and HTTP response. Stop with `hobo down`
+container identities, isolation, health and HTTP response. Stop with `hobo down`
 before changing the approved deployment. Named volumes and owner entries
 survive shutdown. Keep backups of both.
 
 `hobo up` reports `Preparing`, `Starting`, `Checking` and `Ready` on standard
 error. It reports `Ready` only after every service is healthy, the endpoint
-answers and the lease is recorded. If a service is unhealthy, stops or times
+answers and the lease is recorded. The worker of a Bindle without approved
+containers lets the system assign its loopback port when it binds, so no other
+process can take the port first. If a service is unhealthy, stops or times
 out, the error names it, the started containers are removed and the volumes
 stay. Run `hobo up` again to retry. Interrupting a start removes its
 containers the same way. If the worker is killed before it can clean up, the
@@ -520,6 +560,23 @@ next `hobo up` finds the same project, replaces containers that cannot resume
 and continues with the same volumes. `hobo down` also removes containers left
 by a killed worker, including those from an earlier approval. It fails if it
 cannot confirm that they are gone.
+
+Before it resumes containers, reports `Ready` or reuses a lease, HoBo compares
+what Docker is running with the approved plan. It checks networks, mounts,
+published ports, capabilities, privileged access, host namespaces, the
+container user and container protections. It also checks for outside containers
+that join an approved network or namespace or use the same volumes. Each
+container runs in a private cgroup namespace. If anything differs, the
+deployment is quarantined. `hobo up` names the service, network or volume and
+refuses to continue, and HoBo starts, replaces and removes nothing. The
+containers keep their current state until you act. A difference that appears
+during a new start fails that start, which removes its containers as described
+above. Run the printed recovery commands in order. They end with `hobo up`, and
+they first remove a replaced container, disconnect or stop an outside container, or
+remove a changed network or volume when one is the cause. HoBo never removes a
+volume itself. If the difference is only an extra network connection,
+disconnecting it also clears the quarantine. Only
+the account that owns the approval can start or stop the deployment.
 
 The bounded authorization model projects to the following flow. It omits 64
 internal steps and does not cover execution after placement.
@@ -614,10 +671,34 @@ credentials when applicable.
 ## Review an existing app before importing
 
 Run `hobo import inspect --cwd ./checkout` to review an ordinary application
-checkout. For a local Compose service export, use
+checkout. It lists the app as one web or worker service, setting names from
+`.env.example`, `.env.sample` or `.env.template`, cron paths from
+`vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. An
+app built on a database image is listed as a database. A Dockerfile without
+`EXPOSE` needs `port=<port>`, or your confirmation that it is a worker. The
+review runs no package script, build or container. Setting values are never shown.
+If the checkout has a Compose file, the review asks for its JSON export.
+An app with a `hobo.bindle.json` needs no import and gets a source review.
+
+For a local Compose service export, use
 `hobo import inspect --cwd ./checkout file=compose-export.json --json`.
-Use the JSON format emitted by Compose. The preview reads the export as data
-and shows each service, named volume, hostname and secret reference once.
+Create it with
+`docker compose --profile '*' config --no-interpolate --format json`, which
+includes services behind a profile and leaves variables as names. The review
+shows each service, volume, hostname, network, config and secret reference
+once. A service labeled `hobo.schedule` is a scheduled job. Hostnames come from `hostname` and
+from Traefik `Host` rules in `labels` or `deploy.labels`.
+
+Every entry is marked `adopt`, `recreate`, `move-separately` or `unsupported`.
+`plan.blockers` lists what to resolve before apply. Each blocker has an `id`
+and an `instruction`. Blockers include missing `depends_on` services,
+undeclared or external volumes, secrets, configs and networks, and variables
+such as `${TAG}` that have no value or default. Variables are listed by name.
+A service with an `env_file` is also blocked because the export omits its
+settings. Compose drops build arguments without a value, so check those by
+hand. The command exits with code 0 once the review is complete, even when
+`plan.blockers` is not empty.
+
 Prepare a verified backup and restore before moving state. Keep ownership and
 traffic at the source until the destination passes health checks. Unknown
 data size and downtime remain explicit, and the preview does not apply changes.
@@ -643,6 +724,8 @@ The CLI returns only after a real HTTP readiness probe. Authenticated loopback
 control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
+Both paths pass a Bindle’s 204, 205 and 304 responses through without a body and
+keep each `Set-Cookie` header separate.
 
 Every plain-HTTP loopback listener the CLI opens (served Bindles, the worker
 control port, the CD listener, fleet pairing and the GitHub App callback)
@@ -1143,7 +1226,11 @@ named on one `hobo:` line. A relaunched process that still holds another provide
 refused with `OPENSESAME_CREDENTIALS_BESIDE_SURROGATE`, which names the variables and
 never their values. `HOBO_PULUMI_LIVE=1` is refused there too
 (`OPENSESAME_LANE_NOT_BROKERED`): the live Pulumi engine authenticates with credentials
-found outside OpenSesame, which only brokers Vercel's token.
+found outside OpenSesame. The surrogate a proxied run holds stands for Vercel's token
+only. OpenSesame can also mint AWS STS sessions through
+`createOpenSesameAwsCredentialResolver` (`@hobo/secrets-opensesame`), which `hobo` does
+not select yet; `test/opensesame-aws-sts.test.ts` signs an AWS request with one, using
+a fake helper and the DynamoDB pact.
 
 Related execution paths:
 
@@ -1462,6 +1549,10 @@ The committed hello-bindle upload helpers require explicit `fixtureArtifact:true
 and are never selected by environment. Their teardown performs native deletion
 and an independent absence read; missing receipts and uncertain deletion refuse.
 Existence alone reports content drift rather than claiming verified artifact identity.
+The Vercel helper sends no `target` for a preview, which is how Vercel's API asks
+for one. `test/live-hello-bindle.test.ts` runs both helpers against real accounts
+when an operator selects it; see the
+[live provider matrix](../../docs/reference/live-provider-matrix.md).
 
 ### Fail-closed refusals (`ResolverIacError`, each with a `remediation`)
 
@@ -1692,7 +1783,10 @@ Fleet help and logout work offline even after a HoBo session expires.
 Sign-out does not revoke issuer tokens, log out another process, scan other
 projects, or disconnect the owner's secret store. Revoke credentials at the
 issuer to invalidate copies elsewhere. Use `hobo login --revoke` separately
-for Alchemy sessions. Sign in again after changing issuers.
+for Alchemy sessions. Use `hobo login --relay <https-origin> --revoke` to sign
+the owner out of a CI relay on every machine
+([CI.md](CI.md#reconnect-after-a-restart-hobo-login---relay)). Sign in again
+after changing issuers.
 
 HoBo replaces profile and project session files atomically with private files
 (mode `0600` on POSIX). Keep their directories under your account and remove
@@ -1731,6 +1825,19 @@ works after a restart. A confirmed `--revoke` replaces the cookie with
 tool result.
 
 - **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
+- **Secondary session store (`--storage secondary-sqlite`):** the profile records
+  every path it has used, so `--resume` and `--revoke` find the store setup used.
+  Without `--secondary-db` that is `better-auth-secondary.sqlite` beside the auth
+  store, so give two auth stores in one directory different paths. `--revoke`
+  signs out in the auth store, checks that the session is gone, then removes it
+  from those stores, the one beside the auth store and the one in `$HOBO_HOME`.
+  If a store cannot be cleared, the session has still ended in the auth store, but
+  the revoke is unconfirmed and names the file. Repair or delete it and run
+  `--revoke` again. `$HOBO_HOME/ended-auth-sessions`
+  keeps the session's digest and id, never its token, until then. A profile from
+  before paths were recorded may need `--secondary-db`. HoBo clears only the
+  stores this box knows: a secondary store another box uses keeps its copy until
+  the session expires.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
 - **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer it waits while the issuer retries the sign-out up to five times, about 15 seconds, then returns the same code, keeps the cookie, and says the session may still be live. The undelivered sign-out stays on record: any later login command tries it again, and running `--revoke` again reports the new outcome. HoBo never signs out a session whose cookie does not match the revoked one; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
@@ -1787,6 +1894,9 @@ state version, revision, exposure and promotion digests. Health counts
 alone cannot establish exposure. Without that reader, preview and
 agent proposals fail closed. Human bearer grants remain user-only.
 Delegate an agent through a separately authenticated operator session.
+
+The MCP CD tool can also read a pipeline's promotion graph. See
+[Promotion graph over MCP](CD.md#promotion-graph-over-mcp).
 
 `test/cd-production-graph.test.ts` drives this controller review end to
 end: it prepares the review, dispatches and replays the first target, then
@@ -2076,9 +2186,18 @@ checker as the CLI typecheck script for both `.test-d.ts` files.
 
 ## Shared test fixtures
 
+The Vitest and ci-parity suites that start git import
+[`isolated-git-environment`](../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed.
+`test/support/restore-process-state.ts` puts the environment back before each file,
+so it imports that module before it takes its baseline.
+
 Tests take the synthetic 1Password service-account token from
 `@hobo/ci/testing/onepassword-service-account` and the stub Infisical server
 from `@hobo/secrets-claim-adapters/testing/stub-infisical`, both declared
 dependencies, never through a relative path into another package. The release
 build test takes its GitHub and npm fixtures from `@hobo/cloud-github/testing`
 and `@hobo/cloud-npm/testing`.
+
+The relay delivery test advances fake timers past the wait budget, and the CD telemetry tests check both that a configured endpoint receives metrics and that nothing is sent without one.

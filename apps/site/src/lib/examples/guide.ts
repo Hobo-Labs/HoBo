@@ -133,6 +133,7 @@ export async function startGuide() {
 			button.textContent = "Cloudflare via desktop";
 	}
 	let revoke: (() => void) | undefined;
+	let confirmed: string | undefined;
 	const hosted = () =>
 		!!story.querySelector("[data-host=cloudflare][aria-pressed=true]");
 	const relayMissing = () => hosted() && !copies.find(kind, "cloudflare");
@@ -196,8 +197,16 @@ export async function startGuide() {
 		},
 		refresh,
 	);
+	function rememberChoices() {
+		const address = new URL(location.href);
+		pool.handoff(address.searchParams, true);
+		inference.handoff(address.searchParams, true);
+		if (address.href !== location.href)
+			history.replaceState(history.state, "", address);
+	}
 	function refresh() {
 		if (!isApp(kind)) return reset();
+		rememberChoices();
 		const next = actions();
 		if (state("browser") === "Starting") {
 			publishing = next && `${next} `;
@@ -325,8 +334,28 @@ export async function startGuide() {
 				: firstRun[app],
 		];
 	}
+	const hostingModel = () =>
+		kind === "nod"
+			? inference.model()
+			: kind === "agent"
+				? ({ kind: "local" } as const)
+				: undefined;
+	function withdraw() {
+		const open = ["cloudflare", "include-state", "include-tasks"]
+			.map(consent)
+			.filter(({ checked }) => checked);
+		for (const box of open) box.checked = false;
+		return open.length > 0;
+	}
+	function planChanged() {
+		const terms = isApp(kind) ? pool.terms(kind, hostingModel()) : undefined;
+		const changed = terms !== confirmed;
+		confirmed = terms;
+		return changed && withdraw();
+	}
 	function actions() {
 		const app = isApp(kind) ? kind : undefined;
+		planChanged();
 		const seed = seeds.get(kind);
 		get("[data-import-state]").hidden = !seed;
 		get("[data-import-label]").textContent =
@@ -670,8 +699,8 @@ export async function startGuide() {
 			`${location.pathname + location.search}#${requested}`,
 		);
 	}
-	if (isApp(requested)) pool.restore(params);
-	if (requested === "nod") inference.restore(params);
+	pool.restore(params);
+	inference.restore(params);
 	if (requested === "sandbox") boxes.restore(params);
 	if (requested === "gateway") ai.gateway.restore(params);
 	if (edge && connected)
@@ -699,6 +728,7 @@ export async function startGuide() {
 	function openExample(id: string) {
 		if (!choices.has(id) || id === story.dataset.story) return;
 		history.pushState(null, "", `${location.pathname}#${id}`);
+		rememberChoices();
 		void select(id);
 		guideElement(story, "h2").focus({ preventScroll: true });
 		if (get("#example").getBoundingClientRect().top < 0)
@@ -707,15 +737,21 @@ export async function startGuide() {
 				behavior: "instant",
 			});
 	}
-	window.addEventListener("hashchange", () => {
-		if (run.getAttribute("aria-busy") === "true") return;
-		const id = location.hash.slice(1) || "todo";
-		if (
-			id !== story.dataset.story &&
-			(choices.has(id) || !document.getElementById(id))
-		)
-			void select(id);
-	});
+	function followAddress() {
+		rememberChoices();
+		const id = location.hash.slice(1).split("?")[0] || "todo";
+		const anchor = !choices.has(id) && document.getElementById(id);
+		if (id === story.dataset.story || anchor) return;
+		if (run.getAttribute("aria-busy") === "true")
+			history.replaceState(
+				history.state,
+				"",
+				`${location.pathname + location.search}#${kind}`,
+			);
+		else void select(id);
+	}
+	window.addEventListener("popstate", followAddress);
+	window.addEventListener("hashchange", followAddress);
 	function configure(target?: string) {
 		if (target && kind === "ci") return ci.configure(target);
 		if (target && kind === "sandbox") return boxes.open(target);
@@ -727,7 +763,7 @@ export async function startGuide() {
 					? ci.routing()
 					: kind === "sandbox"
 						? boxes.routing()
-						: pool.routing();
+						: pool.routing(kind, hostingModel());
 		const scope = get(`[data-pick=${kind}] strong`).textContent ?? "";
 		settingsDialog.open(scope, config, () => {
 			ci.invalidate();
@@ -811,6 +847,12 @@ export async function startGuide() {
 			return ai.gateway.open();
 		if (!isApp(kind) && (kind !== "ci" || ci.state() !== "routing")) reset();
 		if (run.disabled || run.hidden) return;
+		if (planChanged())
+			return status(
+				"routing",
+				"Your hosting plan changed",
+				"Choose again what to bring, then continue.",
+			);
 		busy(true);
 		label.textContent = "Working…";
 		status(
