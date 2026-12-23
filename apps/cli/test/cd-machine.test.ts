@@ -352,7 +352,7 @@ async function switchedMachine() {
 	};
 	const entry = Buffer.from("a");
 	let fence = 1n;
-	const install = (letter: string) =>
+	const install = (letter: string, approved = true) =>
 		installMachine(
 			{ type: "machine", root, service: { name: "shop", port: 8010 } },
 			{
@@ -374,6 +374,7 @@ async function switchedMachine() {
 				build: `sha256:${letter.repeat(64)}`,
 				fence: fence++,
 				write: true,
+				approved,
 				signal: new AbortController().signal,
 			},
 			{
@@ -434,6 +435,30 @@ it("stops an interrupted install that has no recovery approval when another buil
 	expect(await install("c")).toBe(false);
 	expect(changes).toEqual(["restart", "stop"]);
 	expect(await install("c")).toBe(true);
+});
+
+it("recovers for an unapproved build without installing it", async () => {
+	const { state, changes, install, saved } = await switchedMachine();
+	await expect(install("b", false)).rejects.toThrow("not approved");
+	expect(changes).toEqual([]);
+	state.stopAt = "during-health";
+	await expect(install("b")).rejects.toThrow("host stopped");
+	state.stopAt = "";
+	expect(await install("b", false)).toBe(false);
+	expect((await saved()).active?.build).toBe(`sha256:${"a".repeat(64)}`);
+	await expect(install("b", false)).rejects.toThrow("not approved");
+	expect(changes).toEqual(["restart", "restart"]);
+});
+
+it("stops a healthy unapproved build when the previous one was revoked too", async () => {
+	const { state, changes, install, saved } = await switchedMachine();
+	state.stopAt = "during-health";
+	await expect(install("b")).rejects.toThrow("host stopped");
+	state.stopAt = "";
+	state.decision = "revoked";
+	expect(await install("b", false)).toBe(false);
+	expect(changes).toEqual(["restart", "stop"]);
+	expect((await saved()).active).toBeUndefined();
 });
 
 it("stops an interrupted switch to an unhealthy build when the previous one was revoked", async () => {

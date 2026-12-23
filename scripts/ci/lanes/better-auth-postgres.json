@@ -2,8 +2,14 @@
   "id": "better-auth-postgres",
   "name": "Better Auth on PostgreSQL",
   "from": "scripts/ci/lanes/better-auth-postgres.sh",
-  "events": ["pull_request"],
+  "events": [
+    "pull_request"
+  ],
   "verdict": "tree",
+  "downloads": [
+    "github.com",
+    "release-assets.githubusercontent.com"
+  ],
   "paths": [
     "packages/internal/data/core/deploy/live-engine-images.json",
     "packages/internal/data/core/src/**",
