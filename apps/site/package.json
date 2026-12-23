@@ -38,6 +38,7 @@
 		"@hobo/core": "workspace:*",
 		"@hobo/data-wasm-sqlite": "workspace:*",
 		"@hobo/economics-calculator": "workspace:*",
+		"@hobo/economics-pricing": "workspace:*",
 		"@hobo/runtime-browser": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
 		"@hobo/secrets-infisical": "workspace:*",

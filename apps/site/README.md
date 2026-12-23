@@ -528,7 +528,13 @@ Apply rules updates the diagram. Cancel or Escape discards the changes.
 The panel never publishes a copy, sends a prompt, or starts a job.
 
 App rules run everywhere, keep a standby, use one target at a time, or stay in
-the browser. The demo has a fixed free budget. Sandbox rules can require
+the browser. The demo has a fixed free budget. The same dialog estimates what
+keeping the app would cost: the first month before and after credit, the change
+from running it in this browser, the monthly cost after credit ends, what remains
+after a stop, and the dated price source of each plan. Model cost is separate.
+Changing the rule or a target recalculates it. `live/hosting-costs.ts` holds the
+plan prices; after 90 days they expire and the cloud plans show no totals
+until someone checks them again. Sandbox rules can require
 a container or a virtual machine. The sandbox compares one-minute estimates
 and accepts up to four decimal places in cents. Without keys, the estimate
 uses the published price list. Execution considers connected services only.
