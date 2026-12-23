@@ -65,6 +65,11 @@ const cases = [
 		) as typeof grant,
 		"authorized",
 	],
+	[
+		"a grant whose protobuf JSON omits an empty verb list",
+		{ ...grant, scope: [{ port: "cd", resource: "old" }, ...grant.scope] },
+		"authorized",
+	],
 	["a revoked grant", { ...grant, revoked: true }, "denied"],
 	["a grant at its expiry", { ...grant, expiresAtMs: NOW }, "denied"],
 	["a grant with no expiry", withoutExpiry, "denied"],
@@ -118,6 +123,25 @@ describe("hobo.identity.v1 session authorization consumer contract", () => {
 					decision,
 				);
 			});
+	});
+
+	it("ignores members the contract does not name, whatever they hold", async () => {
+		const version = NOW;
+		const actor = { ...grant.actor, delegatedBy: undefined };
+		const verify = async () => ({
+			...grant,
+			version,
+			actor,
+			delegation: undefined,
+			issuedAt: new Date(NOW),
+		});
+		expect(
+			await authorizeSession(
+				{ ...request, version, actor },
+				{ verify },
+				() => NOW,
+			),
+		).toBe("authorized");
 	});
 
 	it("refuses a user who presents or holds a grant for another owner", async () => {

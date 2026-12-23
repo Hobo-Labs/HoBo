@@ -2,7 +2,7 @@ package session_authorization
 
 #Text:    string & !=""
 #Instant: int & >=0 & <=9007199254740991
-#Version: int & >=1 & <=4294967295
+#Version: int & >=1 & <=9007199254740991
 
 #SessionActor: {
 	kind!: "user" | "service" | "workload" | "agent"

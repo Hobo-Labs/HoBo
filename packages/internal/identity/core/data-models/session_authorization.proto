@@ -27,7 +27,7 @@ message SessionRequest {
   string project = 5;
   string owner = 6;
   SessionActor actor = 7;
-  uint32 version = 8;
+  double version = 8;
   string handle = 9;
   string port = 10;
   string resource = 11;
@@ -42,7 +42,7 @@ message SessionGrant {
   string project = 5;
   string owner = 6;
   SessionActor actor = 7;
-  uint32 version = 8;
+  double version = 8;
   double expires_at_ms = 9;
   optional bool revoked = 10;
   repeated SessionScope scope = 11;

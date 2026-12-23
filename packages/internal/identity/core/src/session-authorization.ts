@@ -54,9 +54,54 @@ function permits(
 	);
 }
 
-function parseGrant(answer: SessionGrant | null) {
-	const { delegation, ...grant } = answer ?? {};
-	return checkSessionGrant(delegation ? { ...grant, delegation } : grant);
+function bindingOf(binding: SessionBinding) {
+	const { issuer, audience, relay, tenant, project, owner, actor, version } =
+		binding;
+	return {
+		issuer,
+		audience,
+		relay,
+		tenant,
+		project,
+		owner,
+		actor: { kind: actor?.kind, id: actor?.id },
+		version,
+	};
+}
+
+function boundsOf(
+	bounds: Pick<SessionGrant, "expiresAtMs" | "revoked" | "scope">,
+) {
+	return {
+		expiresAtMs: bounds.expiresAtMs,
+		revoked: bounds.revoked,
+		scope: (bounds.scope ?? []).map(({ port, resource, verbs }) => ({
+			port,
+			resource,
+			verbs: verbs ?? [],
+		})),
+	};
+}
+
+function parseRequest(request: SessionRequest) {
+	const { handle, port, resource, verb } = request;
+	return checkSessionRequest({
+		...bindingOf(request),
+		handle,
+		port,
+		resource,
+		verb,
+	});
+}
+
+function parseGrant(grant: SessionGrant | null) {
+	if (!grant) return undefined;
+	const record = { ...bindingOf(grant), ...boundsOf(grant) };
+	return checkSessionGrant(
+		grant.actor?.kind === "agent" && grant.delegation
+			? { ...record, delegation: boundsOf(grant.delegation) }
+			: record,
+	);
 }
 
 const BOUND_FIELDS = [
@@ -106,12 +151,12 @@ export async function authorizeSession(
 	authority: SessionAuthority,
 	now: () => number = Date.now,
 ): Promise<"authorized" | "denied" | "unavailable"> {
-	const requested = checkSessionRequest(request);
+	const requested = parseRequest(request);
 	if (!requested.ok) return "denied";
 	try {
 		const granted = parseGrant(await authority.verify(request.handle));
 		const time = now();
-		return granted.ok &&
+		return granted?.ok &&
 			Number.isSafeInteger(time) &&
 			permitted(requested.value, granted.value, time)
 			? "authorized"
