@@ -411,9 +411,10 @@ export function selectRelevantChecks(
 	}
 
 	const domainModelChanged = touchedAny([
-		/^packages\/internal\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\/src\/domain\//u,
-		/^packages\/internal\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\/test\/.*-domain\.test\.ts$/u,
+		/^packages\/internal\/providers\/(?:iac\/alchemy|ci\/gh-actions)\/src\/domain\//u,
+		/^packages\/internal\/providers\/(?:iac\/alchemy|ci\/gh-actions)\/test\/.*-domain\.test\.ts$/u,
 		/^scripts\/(?:checks\/domain-boundaries|lib\/domain-boundaries-scan)\.mts$/u,
+		/^scripts\/test\/domain-boundaries\.test\.ts$/u,
 	]);
 	if (domainModelChanged) {
 		checks.push({
@@ -421,6 +422,16 @@ export function selectRelevantChecks(
 			args: ["run", "lint:domain-boundaries"],
 			reason:
 				"Alchemy Domain packages changed; verify no raw I/O in domain, secret-shaped fields, per-model layer builds, and Story BDD coverage",
+		});
+		checks.push({
+			command: "node",
+			args: [
+				"--experimental-strip-types",
+				"--test",
+				"scripts/test/domain-boundaries.test.ts",
+			],
+			reason:
+				"Alchemy Domain packages changed; verify the scan still covers the models that exist",
 		});
 	}
 
