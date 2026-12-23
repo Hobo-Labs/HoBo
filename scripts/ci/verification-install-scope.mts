@@ -329,6 +329,10 @@ export function verificationInstallDirs(
 				seeds.add("@hobo/fleet-nats");
 				seeds.add("@hobo/fleet-p2p");
 				break;
+			case "better-auth-postgres":
+				seeds.add("@hobo/identity-better-auth");
+				seeds.add("@hobo/packs-better-auth");
+				break;
 			case "cli-postgres":
 			case "release-integration":
 				seeds.add("@hobo/cli");

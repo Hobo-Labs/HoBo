@@ -994,6 +994,14 @@ runs it only when it is validated as a refreshed pull request.
 It is separate from `data-live` because the CLI's imports would select that lane on 49 of the last 60 changes
 to `main` instead of 24 (measured on 2026-12-23).
 
+## Better Auth on PostgreSQL
+
+The `better-auth-postgres` lane runs on pull requests that change `@hobo/identity-better-auth`,
+`@hobo/packs-better-auth` or the PostgreSQL code under them. It starts the PostgreSQL 16 image that `data-live`
+pins and runs the session store and store migration suites, which workspace shards skip for want of a server.
+The lane fails when a test is skipped. A merge group runs it only when it is validated as a refreshed pull
+request.
+
 ## Live Valkey
 
 The `kv-live` lane runs on pull requests that change `@hobo/data-kv`, `@hobo/data-upstash` or code their live
