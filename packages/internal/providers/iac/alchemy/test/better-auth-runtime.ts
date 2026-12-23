@@ -30,8 +30,9 @@ export async function migrateBetterAuthStore(
 ) {
 	const port = createSqliteSchemaApplyPort({ path });
 	try {
-		const currentSchema = await readBetterAuthSqliteSchema((sql) =>
-			port.verify(sql),
+		const currentSchema = await readBetterAuthSqliteSchema(
+			(sql) => port.verify(sql),
+			bundlePlan.config,
 		);
 		return await runInPlaceEvolve({
 			port,
