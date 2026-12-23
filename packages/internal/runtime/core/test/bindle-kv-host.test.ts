@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type AsyncKvPort,
 	BINDLE_KV_WIT_INTERFACE,
@@ -166,6 +166,17 @@ it("preserves WIT denials and treats malformed results as uncertain", async () =
 	expect(getter).not.toHaveBeenCalled();
 });
 
+function onFakeClock() {
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+	vi.resetModules();
+	return import("../src/bindle-kv-host.js");
+}
+
+afterEach(() => {
+	vi.useRealTimers();
+	vi.resetModules();
+});
+
 describe("provider-neutral asynchronous Bindle key-value scope", () => {
 	it("verifies exact async imports and component identity before startup", async () => {
 		const scope = createBindleKvScope(
@@ -250,9 +261,15 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 					settle = resolve;
 				}),
 		);
+		const { createBindleKvScope, instantiateBindleKvAsync } =
+			await onFakeClock();
 		const scope = createBindleKvScope(graph, "sessions", port, {
 			...options,
 			timeoutMs: 1_000,
+		});
+		let markInstantiating = () => {};
+		const instantiating = new Promise<void>((resolve) => {
+			markInstantiating = resolve;
 		});
 		let dispatched: Promise<unknown> | undefined;
 		const component = {
@@ -260,6 +277,7 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 			imports: [BINDLE_KV_WIT_INTERFACE],
 			instantiate: async () => {
 				dispatched = scope.wit.set("key", new Uint8Array([1]));
+				markInstantiating();
 				await new Promise(() => {});
 				return "ready";
 			},
@@ -268,15 +286,16 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 			const pending = instantiateBindleKvAsync(scope.wit, {
 				component,
 				verify: () => true,
-				timeoutMs: 20,
+				timeoutMs: 500,
 			});
-			await new Promise((resolve) => setTimeout(resolve, 1));
+			await instantiating;
 			expect(
 				await instantiateBindleKvAsync(scope.wit, {
 					component,
 					verify: () => true,
 				}),
 			).toEqual({ status: "busy" });
+			await vi.advanceTimersByTimeAsync(500);
 			expect(await pending).toEqual({ status: "unknown" });
 			settle({ status: "ok", value: undefined });
 			expect(await dispatched).toEqual({ tag: "unknown", val: undefined });
@@ -365,19 +384,26 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 	it("keeps capacity occupied after a timed-out dispatch until it settles", async () => {
 		const f = fixture();
 		let finish: (result: { status: "ok"; value: undefined }) => void = () => {};
+		let markSetting = () => {};
+		const setting = new Promise<void>((resolve) => {
+			markSetting = resolve;
+		});
 		f.port.set = vi.fn(
 			() =>
 				new Promise<{ status: "ok"; value: undefined }>((resolve) => {
 					finish = resolve;
+					markSetting();
 				}),
 		);
+		const { createBindleKvScope } = await onFakeClock();
 		const scope = createBindleKvScope(graph, "sessions", f.port, {
 			...options,
-			timeoutMs: 10,
+			timeoutMs: 1_000,
 		});
-		expect(await scope.store.set("one", new Uint8Array([1]))).toEqual({
-			status: "unknown",
-		});
+		const timedOut = scope.store.set("one", new Uint8Array([1]));
+		await setting;
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(await timedOut).toEqual({ status: "unknown" });
 		expect(await scope.wit.set("one", new Uint8Array([1]))).toEqual({
 			tag: "denied",
 			val: "capacity-exhausted",
@@ -387,7 +413,7 @@ describe("provider-neutral asynchronous Bindle key-value scope", () => {
 			code: "capacity-exhausted",
 		});
 		finish({ status: "ok", value: undefined });
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await new Promise((resolve) => setImmediate(resolve));
 		expect((await scope.store.get("one")).status).toBe("ok");
 	});
 	it("returns unknown for a write when authority is revoked after dispatch", async () => {
