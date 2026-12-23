@@ -140,7 +140,9 @@ The private issuer bootstrap contract can establish a stable agent-signing key
 without a shared secret being supplied in chat. `prepareCdIssuer` is for the
 owner's setup ceremony; `openCdIssuer` only opens an existing winner and never
 creates one. A new candidate must be readable and match its generated RSA
-fingerprint before the journal can select it. Every open reads the winner's
+fingerprint before the journal can select it. One
+fold reads the winner and checks a new append, so a second winner, another
+stream or tenant, or an unexpected event type is refused in both places. Every open reads the winner's
 private candidate again, checks its RSA key and fingerprint, and binds it to the
 configured HTTPS origin. Closing the returned signing handle releases its key
 reference. `createIssuerKms`

@@ -4,13 +4,9 @@
 		"packages/internal/providers/cloud/defaults"
 	],
 	"missing-event-architecture": [
-		"apps/cd",
-		"packages/internal/fleet/authority",
 		"packages/internal/fleet/nats",
 		"packages/internal/providers/cloud/railway",
-		"packages/internal/runtime/browser",
 		"packages/internal/core/commands",
-		"packages/internal/core/management",
 		"packages/internal/core/sdk",
 		"packages/internal/runtime/wit"
 	],
