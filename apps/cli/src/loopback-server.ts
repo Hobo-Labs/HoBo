@@ -17,6 +17,13 @@ function plain(res: ServerResponse, status: number, text: string) {
 	res.end(text);
 }
 
+export function loopbackPort(server: Server): number {
+	const address = server.address();
+	if (address === null || isJsonString(address))
+		throw new Error("loopback server has no TCP port");
+	return address.port;
+}
+
 export async function listenOnLoopback(
 	handler: LoopbackHandler,
 	port: number,
