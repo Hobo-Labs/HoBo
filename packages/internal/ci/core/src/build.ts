@@ -1,37 +1,23 @@
-// HoBo's own builds as Freight. When HoBo CI builds main, each deliverable
-// (the relay bundle, the runner image, the CLI and SDK tarballs, the site
-// bundle) leaves the run as three CI outputs: its bytes, its
-// `hobo.freight-manifest/v1` document, and the run's in-toto/SLSA provenance
-// statement. A `HOBO_CI` Freight source in @hobo/cd reads them through its
-// CiEventReader: the CI event only triggers, the source re-reads the bytes and
-// checks the digest (I15).
-//
-// The manifest is the wire form @hobo/cd's `writeFreightManifest` writes,
-// byte for byte (test/freight.test.ts checks a fixture @hobo/cd produced).
-// @hobo/ci cannot import @hobo/cd: @hobo/cd depends on @hobo/stations, which
-// depends on @hobo/ci, so the edge would close a cycle. The schema is the
-// contract between them, not a shared module. Parse, don't validate: nothing
-// leaves this module as a manifest without passing `writeCiFreightManifest`.
 import { createHash } from "node:crypto";
 import { compareCodeUnits } from "@hobo/core/order";
 import { containsProviderCredential } from "@hobo/secrets-locators/credential-patterns";
 import type { PipelineArtifact } from "./_generated/ci_pb.js";
 import { createArtifact } from "./execution.js";
 
-export const CI_FREIGHT_MANIFEST_SCHEMA = "hobo.freight-manifest/v1" as const;
+export const CI_BUILD_MANIFEST_SCHEMA = "hobo.cd.build-manifest/v1" as const;
 export const IN_TOTO_STATEMENT_TYPE = "https://in-toto.io/Statement/v1";
 export const SLSA_PROVENANCE_PREDICATE = "https://slsa.dev/provenance/v1";
 export const HOBO_CI_BUILD_TYPE = "https://hobo.dev/ci/build/v1";
-export const CI_PROVENANCE_OUTPUT = "freight/provenance.intoto.json";
-export const CI_FREIGHT_MANIFEST_SUFFIX = ".freight.json";
+export const CI_PROVENANCE_OUTPUT = "build/provenance.intoto.json";
+export const CI_BUILD_MANIFEST_SUFFIX = ".build.json";
 
-export const CI_FREIGHT_REASON = Object.freeze({
-	manifestInvalid: "freight-manifest-invalid",
-	secretInRecord: "freight-secret-in-record",
+export const CI_BUILD_REASON = Object.freeze({
+	manifestInvalid: "build-manifest-invalid",
+	secretInRecord: "build-secret-in-record",
 } as const);
 
 /** cd.proto ArtifactKind, as its protobuf JSON name. */
-export type CiFreightArtifactKind =
+export type CiBuildArtifactKind =
 	| "ARTIFACT_KIND_WASM_COMPONENT"
 	| "ARTIFACT_KIND_FUNCTION_BUNDLE"
 	| "ARTIFACT_KIND_STATIC_ASSETS"
@@ -39,7 +25,7 @@ export type CiFreightArtifactKind =
 	| "ARTIFACT_KIND_VM_IMAGE"
 	| "ARTIFACT_KIND_PACKAGE"
 	| "ARTIFACT_KIND_SOURCE_TREE";
-const KINDS: ReadonlySet<string> = new Set<CiFreightArtifactKind>([
+const KINDS: ReadonlySet<string> = new Set<CiBuildArtifactKind>([
 	"ARTIFACT_KIND_WASM_COMPONENT",
 	"ARTIFACT_KIND_FUNCTION_BUNDLE",
 	"ARTIFACT_KIND_STATIC_ASSETS",
@@ -63,11 +49,10 @@ const ECOSYSTEMS: ReadonlySet<string> = new Set([
 
 export type HoboDeliverable = Readonly<{
 	id: string;
-	/** The Bindle the Freight is for. */
 	bindle: string;
 	/** CI output path; a HOBO_CI subscription names it as `artifactName`. */
 	output: string;
-	kind: CiFreightArtifactKind;
+	kind: CiBuildArtifactKind;
 	ecosystem: string;
 	mediaType: string;
 }>;
@@ -130,21 +115,20 @@ export type CiBuild = Readonly<{
 	builderId: string;
 }>;
 
-export type CiFreightReason = Readonly<{
+export type CiBuildReason = Readonly<{
 	code: string;
 	message: string;
 	remediation: string;
 	subject: string;
 }>;
 
-/** Thrown for a manifest or build the Freight boundary would refuse. */
-export class CiFreightError extends Error {
-	readonly reasons: readonly CiFreightReason[];
-	constructor(reasons: readonly CiFreightReason[]) {
+export class CiBuildError extends Error {
+	readonly reasons: readonly CiBuildReason[];
+	constructor(reasons: readonly CiBuildReason[]) {
 		super(
-			`invalid ${CI_FREIGHT_MANIFEST_SCHEMA}: ${reasons.map((item) => `${item.subject}: ${item.message}`).join("; ")}`,
+			`invalid ${CI_BUILD_MANIFEST_SCHEMA}: ${reasons.map((item) => `${item.subject}: ${item.message}`).join("; ")}`,
 		);
-		this.name = "CiFreightError";
+		this.name = "CiBuildError";
 		this.reasons = reasons;
 	}
 }
@@ -162,7 +146,7 @@ export type CiProvenanceRef = Readonly<{
 }>;
 
 /** cd.proto ArtifactRef; `kind` is the protobuf JSON enum name. */
-export type CiFreightArtifact = Readonly<{
+export type CiBuildArtifact = Readonly<{
 	name: string;
 	kind: string;
 	digest: string;
@@ -173,7 +157,7 @@ export type CiFreightArtifact = Readonly<{
 }>;
 
 /** cd.proto SourceRef. */
-export type CiFreightSource = Readonly<{
+export type CiBuildSource = Readonly<{
 	repository: string;
 	commit: string;
 	ref: string;
@@ -182,17 +166,16 @@ export type CiFreightSource = Readonly<{
 	builderId: string;
 }>;
 
-// domain-view: the fields of @hobo/cd's FreightManifestRecord that a HoBo CI
-// build writes; @hobo/ci has no cd.proto codegen and cannot import @hobo/cd.
-export type CiFreightManifest = Readonly<{
+// domain-view:
+export type CiBuildManifest = Readonly<{
 	schemaVersion: string;
 	bindle: string;
 	declarationHash: string;
-	artifacts: readonly CiFreightArtifact[];
-	source: CiFreightSource;
+	artifacts: readonly CiBuildArtifact[];
+	source: CiBuildSource;
 	provenance: readonly CiProvenanceRef[];
 	labels: Readonly<Record<string, string>>;
-	subject: "FREIGHT_SUBJECT_BINDLE";
+	subject: "BUILD_SUBJECT_BINDLE";
 }>;
 
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
@@ -225,16 +208,16 @@ function sha256(bytes: Uint8Array | string): string {
 	return createHash("sha256").update(bytes).digest("hex");
 }
 
-function invalid(subject: string, message: string): CiFreightReason {
+function invalid(subject: string, message: string): CiBuildReason {
 	return {
-		code: CI_FREIGHT_REASON.manifestInvalid,
+		code: CI_BUILD_REASON.manifestInvalid,
 		message,
-		remediation: `emit the manifest with writeCiFreightManifest (${CI_FREIGHT_MANIFEST_SCHEMA}) from the build's own observations`,
+		remediation: `emit the manifest with writeCiBuildManifest (${CI_BUILD_MANIFEST_SCHEMA}) from the build's own observations`,
 		subject,
 	};
 }
 
-function checkText(subject: string, value: string, out: CiFreightReason[]) {
+function checkText(subject: string, value: string, out: CiBuildReason[]) {
 	if (value.length > MAX_TEXT)
 		out.push(invalid(subject, `${subject} exceeds ${MAX_TEXT} characters`));
 	else if (CONTROL.test(value))
@@ -244,21 +227,21 @@ function checkText(subject: string, value: string, out: CiFreightReason[]) {
 		SECRET_PATTERNS.some((pattern) => pattern.test(value))
 	)
 		out.push({
-			code: CI_FREIGHT_REASON.secretInRecord,
-			message: `${subject} carries credential material; Freight records are secret-free`,
+			code: CI_BUILD_REASON.secretInRecord,
+			message: `${subject} carries credential material; build records are secret-free`,
 			remediation:
 				"rotate the credential and pass the CI value without it; credentials stay in the CI's credential flow",
 			subject,
 		});
 }
 
-function check(manifest: CiFreightManifest): CiFreightReason[] {
-	const out: CiFreightReason[] = [];
-	if (manifest.schemaVersion !== CI_FREIGHT_MANIFEST_SCHEMA)
+function check(manifest: CiBuildManifest): CiBuildReason[] {
+	const out: CiBuildReason[] = [];
+	if (manifest.schemaVersion !== CI_BUILD_MANIFEST_SCHEMA)
 		out.push(
 			invalid(
 				"schemaVersion",
-				`schemaVersion must be ${CI_FREIGHT_MANIFEST_SCHEMA}`,
+				`schemaVersion must be ${CI_BUILD_MANIFEST_SCHEMA}`,
 			),
 		);
 	if (!BINDLE.test(manifest.bindle))
@@ -331,7 +314,7 @@ function check(manifest: CiFreightManifest): CiFreightReason[] {
 	return out;
 }
 
-function artifactJson(item: CiFreightArtifact): string {
+function artifactJson(item: CiBuildArtifact): string {
 	const fields: string[] = [];
 	textField(fields, "coordinate", item.coordinate);
 	textField(fields, "digest", item.digest);
@@ -364,7 +347,7 @@ function provenanceJson(ref: CiProvenanceRef): string {
 	return object(fields);
 }
 
-function sourceJson(source: CiFreightSource): string {
+function sourceJson(source: CiBuildSource): string {
 	const fields: string[] = [];
 	textField(fields, "builderId", source.builderId);
 	textField(fields, "ciRunId", source.ciRunId);
@@ -375,12 +358,9 @@ function sourceJson(source: CiFreightSource): string {
 	return object(fields);
 }
 
-/** The canonical `hobo.freight-manifest/v1` document @hobo/cd parses, or a CiFreightError. */
-export function writeCiFreightManifest(
-	manifest: CiFreightManifest,
-): Uint8Array {
+export function writeCiBuildManifest(manifest: CiBuildManifest): Uint8Array {
 	const reasons = check(manifest);
-	if (reasons.length > 0) throw new CiFreightError(reasons);
+	if (reasons.length > 0) throw new CiBuildError(reasons);
 	const artifacts = [...manifest.artifacts].sort((a, b) =>
 		compareCodeUnits(a.name, b.name),
 	);
@@ -414,14 +394,10 @@ export function writeCiFreightManifest(
 }
 
 /** Where a HOBO_CI subscription finds an output: @hobo/cd's `ciCoordinate`. */
-export function ciFreightCoordinate(build: CiBuild, path: string): string {
+export function ciBuildCoordinate(build: CiBuild, path: string): string {
 	return `hobo-ci://${encodeURIComponent(build.pipeline)}/${encodeURIComponent(build.runId)}/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
-/**
- * The deliverable's declaration hash: sha256 over its canonical declaration.
- * A change to the declaration with the same bytes is new Freight, as in @hobo/cd.
- */
 export function ciDeclarationHash(deliverable: HoboDeliverable): string {
 	const declaration = object([
 		field("bindle", text(deliverable.bindle)),
@@ -442,7 +418,7 @@ export type CiProvenance = Readonly<{
 
 function refuseBuild(build: CiBuild): void {
 	if (!COMMIT.test(build.commit))
-		throw new CiFreightError([
+		throw new CiBuildError([
 			invalid("source.commit", "a build's commit must be 7-64 lowercase hex"),
 		]);
 }
@@ -522,8 +498,7 @@ export function ciProvenanceStatement(
 	};
 }
 
-/** One deliverable's Freight manifest (not yet checked: write it with writeCiFreightManifest). */
-export function ciFreightManifest(
+export function ciBuildManifest(
 	input: Readonly<{
 		deliverable: HoboDeliverable;
 		digest: string;
@@ -531,19 +506,19 @@ export function ciFreightManifest(
 		build: CiBuild;
 		provenance?: CiProvenance;
 	}>,
-): CiFreightManifest {
+): CiBuildManifest {
 	const { deliverable, build } = input;
 	return {
-		schemaVersion: CI_FREIGHT_MANIFEST_SCHEMA,
+		schemaVersion: CI_BUILD_MANIFEST_SCHEMA,
 		bindle: deliverable.bindle,
 		declarationHash: ciDeclarationHash(deliverable),
-		subject: "FREIGHT_SUBJECT_BINDLE",
+		subject: "BUILD_SUBJECT_BINDLE",
 		artifacts: [
 			{
 				name: deliverable.output,
 				kind: deliverable.kind,
 				digest: input.digest,
-				coordinate: ciFreightCoordinate(build, deliverable.output),
+				coordinate: ciBuildCoordinate(build, deliverable.output),
 				sizeBytes: input.sizeBytes,
 				mediaType: deliverable.mediaType,
 				ecosystem: deliverable.ecosystem,
@@ -562,17 +537,17 @@ export function ciFreightManifest(
 	};
 }
 
-export type CiFreightOutput = Readonly<{
+export type CiBuildOutput = Readonly<{
 	path: string;
 	bytes: Uint8Array;
 	/** Lowercase hex, as PipelineArtifact.sha256 records it. */
 	sha256: string;
 }>;
 
-export type CiFreightOutputs = Readonly<{
+export type CiBuildOutputs = Readonly<{
 	/** Sorted by path. */
-	outputs: readonly CiFreightOutput[];
-	manifests: readonly CiFreightManifest[];
+	outputs: readonly CiBuildOutput[];
+	manifests: readonly CiBuildManifest[];
 }>;
 
 function deliverableOf(id: string): HoboDeliverable {
@@ -584,15 +559,10 @@ function deliverableOf(id: string): HoboDeliverable {
 	return found;
 }
 
-/**
- * Every CI output of a HoBo build: each deliverable's bytes at its output
- * path, its Freight manifest beside it, and one provenance statement over all
- * of them. Pure; the caller exposes the outputs as its CI system does.
- */
-export function ciFreightOutputs(
+export function ciBuildOutputs(
 	build: CiBuild,
 	built: readonly Readonly<{ id: string; bytes: Uint8Array }>[],
-): CiFreightOutputs {
+): CiBuildOutputs {
 	refuseBuild(build);
 	const items = built.map((item) => ({
 		deliverable: deliverableOf(item.id),
@@ -606,28 +576,28 @@ export function ciFreightOutputs(
 			digest: `sha256:${item.sha256}`,
 		})),
 	);
-	const outputs: CiFreightOutput[] = [
+	const outputs: CiBuildOutput[] = [
 		{
 			path: CI_PROVENANCE_OUTPUT,
 			bytes: provenance.bytes,
 			sha256: provenance.digest.slice("sha256:".length),
 		},
 	];
-	const manifests: CiFreightManifest[] = [];
+	const manifests: CiBuildManifest[] = [];
 	for (const item of items) {
-		const manifest = ciFreightManifest({
+		const manifest = ciBuildManifest({
 			deliverable: item.deliverable,
 			digest: `sha256:${item.sha256}`,
 			sizeBytes: item.bytes.byteLength,
 			build,
 			provenance,
 		});
-		const document = writeCiFreightManifest(manifest);
+		const document = writeCiBuildManifest(manifest);
 		manifests.push(manifest);
 		outputs.push(
 			{ path: item.deliverable.output, bytes: item.bytes, sha256: item.sha256 },
 			{
-				path: `${item.deliverable.output}${CI_FREIGHT_MANIFEST_SUFFIX}`,
+				path: `${item.deliverable.output}${CI_BUILD_MANIFEST_SUFFIX}`,
 				bytes: document,
 				sha256: sha256(document),
 			},
@@ -643,18 +613,18 @@ export function ciFreightOutputs(
  * HOBO_CI source's CiEventReader reads. An output over the pipeline artifact
  * limit (one MiB) is refused by createArtifact, never truncated.
  */
-export async function ciFreightPipelineArtifacts(
+export async function ciBuildPipelineArtifacts(
 	build: CiBuild,
 	built: readonly Readonly<{ id: string; bytes: Uint8Array }>[],
 ): Promise<PipelineArtifact[]> {
-	const { outputs } = ciFreightOutputs(build, built);
+	const { outputs } = ciBuildOutputs(build, built);
 	return Promise.all(
 		outputs.map((output) => createArtifact(output.path, output.bytes)),
 	);
 }
 
 /** A passing `ci.PipelineResultObserved` lease, as far as a HOBO_CI source reads it. */
-export type CiFreightResult = Readonly<{
+export type CiBuildResult = Readonly<{
 	pipelineId: string;
 	repository: string;
 	headSha: string;
@@ -665,10 +635,10 @@ export type CiFreightResult = Readonly<{
 	}>;
 }>;
 
-export function ciFreightResult(
+export function ciBuildResult(
 	build: CiBuild,
-	outputs: readonly CiFreightOutput[],
-): CiFreightResult {
+	outputs: readonly CiBuildOutput[],
+): CiBuildResult {
 	return {
 		pipelineId: build.pipeline,
 		repository: build.repository,

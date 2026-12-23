@@ -7,21 +7,21 @@ import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { LeaseSchema, PipelineResultSchema } from "../src/_generated/ci_pb.js";
 import {
-	CI_FREIGHT_MANIFEST_SCHEMA,
-	CI_FREIGHT_REASON,
+	CI_BUILD_MANIFEST_SCHEMA,
+	CI_BUILD_REASON,
 	type CiBuild,
-	CiFreightError,
-	ciFreightCoordinate,
-	ciFreightManifest,
-	ciFreightOutputs,
-	ciFreightPipelineArtifacts,
+	CiBuildError,
+	ciBuildCoordinate,
+	ciBuildManifest,
+	ciBuildOutputs,
+	ciBuildPipelineArtifacts,
 	ciProvenanceStatement,
 	HOBO_DELIVERABLES,
 	IN_TOTO_STATEMENT_TYPE,
 	SLSA_PROVENANCE_PREDICATE,
-	writeCiFreightManifest,
-} from "../src/freight.js";
-import { runCiFreightCli } from "../src/freight-cli.js";
+	writeCiBuildManifest,
+} from "../src/build.js";
+import { runCiBuildCli } from "../src/build-cli.js";
 
 const sha = (bytes: Uint8Array | string) =>
 	createHash("sha256").update(bytes).digest("hex");
@@ -37,12 +37,12 @@ const build: CiBuild = {
 };
 
 const golden = readFileSync(
-	join(import.meta.dirname, "fixtures", "relay-freight-manifest.json"),
+	join(import.meta.dirname, "fixtures", "relay-build-manifest.json"),
 	"utf8",
 );
 
-describe("HoBo's own deliverables as Freight", () => {
-	it("names the relay and runner outputs the HOBO_CI Freight sources read", () => {
+describe("HoBo's own deliverables as builds", () => {
+	it("names the relay and runner outputs the HOBO_CI build sources read", () => {
 		expect(HOBO_DELIVERABLES.relay).toMatchObject({
 			bindle: "hobo-ci-relay",
 			output: "relay/bundle",
@@ -63,38 +63,36 @@ describe("HoBo's own deliverables as Freight", () => {
 		]);
 	});
 
-	it("writes the same canonical hobo.freight-manifest/v1 bytes @hobo/cd-core writes", () => {
-		// The fixture is @hobo/cd's writeFreightManifest output for this input;
-		// @hobo/ci cannot import @hobo/cd (cd -> stations -> ci would cycle).
+	it("writes the same canonical hobo.cd.build-manifest/v1 bytes @hobo/cd-core writes", () => {
 		const bundle = new TextEncoder().encode("relay bundle bytes");
 		const statement = ciProvenanceStatement(build, [
 			{ name: "relay/bundle", digest: `sha256:${sha(bundle)}` },
 		]);
-		const manifest = ciFreightManifest({
+		const manifest = ciBuildManifest({
 			deliverable: HOBO_DELIVERABLES.relay,
 			digest: `sha256:${sha(bundle)}`,
 			sizeBytes: bundle.byteLength,
 			build,
 			provenance: statement,
 		});
-		expect(new TextDecoder().decode(writeCiFreightManifest(manifest))).toBe(
+		expect(new TextDecoder().decode(writeCiBuildManifest(manifest))).toBe(
 			golden.trim(),
 		);
 	});
 
 	it("refuses a manifest whose artifact digest is not sha256", () => {
-		const manifest = ciFreightManifest({
+		const manifest = ciBuildManifest({
 			deliverable: HOBO_DELIVERABLES.sdk,
 			digest: "md5:abc",
 			sizeBytes: 1,
 			build,
 		});
-		expect(() => writeCiFreightManifest(manifest)).toThrow(
+		expect(() => writeCiBuildManifest(manifest)).toThrow(
 			expect.objectContaining({
-				name: "CiFreightError",
+				name: "CiBuildError",
 				reasons: [
 					expect.objectContaining({
-						code: CI_FREIGHT_REASON.manifestInvalid,
+						code: CI_BUILD_REASON.manifestInvalid,
 						subject: "artifacts[0].digest",
 					}),
 				],
@@ -103,7 +101,7 @@ describe("HoBo's own deliverables as Freight", () => {
 	});
 
 	it("refuses credential material in a source field instead of redacting it", () => {
-		const manifest = ciFreightManifest({
+		const manifest = ciBuildManifest({
 			deliverable: HOBO_DELIVERABLES.sdk,
 			digest: `sha256:${sha("x")}`,
 			sizeBytes: 1,
@@ -112,12 +110,12 @@ describe("HoBo's own deliverables as Freight", () => {
 				repository: "https://user:hunter2@example.com/hobo.git",
 			},
 		});
-		expect(() => writeCiFreightManifest(manifest)).toThrow(
+		expect(() => writeCiBuildManifest(manifest)).toThrow(
 			expect.objectContaining({
-				name: "CiFreightError",
+				name: "CiBuildError",
 				reasons: [
 					expect.objectContaining({
-						code: CI_FREIGHT_REASON.secretInRecord,
+						code: CI_BUILD_REASON.secretInRecord,
 						subject: "source.repository",
 					}),
 				],
@@ -126,7 +124,7 @@ describe("HoBo's own deliverables as Freight", () => {
 	});
 
 	it("refuses credential material in a provenance issuer or predicate type", () => {
-		const manifest = ciFreightManifest({
+		const manifest = ciBuildManifest({
 			deliverable: HOBO_DELIVERABLES.relay,
 			digest: `sha256:${sha("x")}`,
 			sizeBytes: 1,
@@ -144,11 +142,11 @@ describe("HoBo's own deliverables as Freight", () => {
 					[field]: leaked,
 				})),
 			};
-			expect(() => writeCiFreightManifest(tampered), field).toThrow(
+			expect(() => writeCiBuildManifest(tampered), field).toThrow(
 				expect.objectContaining({
 					reasons: [
 						expect.objectContaining({
-							code: CI_FREIGHT_REASON.secretInRecord,
+							code: CI_BUILD_REASON.secretInRecord,
 							subject: `provenance[0].${field}`,
 						}),
 					],
@@ -182,32 +180,32 @@ describe("HoBo's own deliverables as Freight", () => {
 	it("gives each deliverable its bytes, its manifest and the run's statement as CI outputs", () => {
 		const runner = new TextEncoder().encode('{"schemaVersion":2}');
 		const site = new TextEncoder().encode("site tar");
-		const result = ciFreightOutputs(build, [
+		const result = ciBuildOutputs(build, [
 			{ id: "runnerImage", bytes: runner },
 			{ id: "site", bytes: site },
 		]);
 		const paths = result.outputs.map((output) => output.path);
 		expect(paths).toEqual([
-			"freight/provenance.intoto.json",
+			"build/provenance.intoto.json",
 			"runner-fleet/image",
-			"runner-fleet/image.freight.json",
+			"runner-fleet/image.build.json",
 			"site/bundle",
-			"site/bundle.freight.json",
+			"site/bundle.build.json",
 		]);
 		for (const output of result.outputs)
 			expect(output.sha256).toBe(sha(output.bytes));
 		const manifest = JSON.parse(
 			new TextDecoder().decode(
 				result.outputs.find(
-					(output) => output.path === "runner-fleet/image.freight.json",
+					(output) => output.path === "runner-fleet/image.build.json",
 				)?.bytes,
 			),
 		);
-		expect(manifest.schemaVersion).toBe(CI_FREIGHT_MANIFEST_SCHEMA);
+		expect(manifest.schemaVersion).toBe(CI_BUILD_MANIFEST_SCHEMA);
 		expect(manifest.bindle).toBe("hobo-ci-runner-fleet");
 		expect(manifest.artifacts[0]).toMatchObject({
 			digest: `sha256:${sha(runner)}`,
-			coordinate: ciFreightCoordinate(build, "runner-fleet/image"),
+			coordinate: ciBuildCoordinate(build, "runner-fleet/image"),
 		});
 		expect(manifest.provenance[0].statementDigest).toBe(
 			`sha256:${result.outputs[0]?.sha256}`,
@@ -220,13 +218,13 @@ describe("HoBo's own deliverables as Freight", () => {
 
 	it("refuses an unknown deliverable rather than inventing a Bindle for it", () => {
 		expect(() =>
-			ciFreightOutputs(build, [{ id: "docs", bytes: new Uint8Array(1) }]),
+			ciBuildOutputs(build, [{ id: "docs", bytes: new Uint8Array(1) }]),
 		).toThrow(/unknown HoBo deliverable docs/);
 	});
 
 	it("puts the outputs in a passing PipelineResult the HOBO_CI reader verifies by re-reading", async () => {
 		const bundle = new TextEncoder().encode("relay bundle bytes");
-		const artifacts = await ciFreightPipelineArtifacts(build, [
+		const artifacts = await ciBuildPipelineArtifacts(build, [
 			{ id: "relay", bytes: bundle },
 		]);
 		const lease = create(LeaseSchema, {
@@ -250,29 +248,29 @@ describe("HoBo's own deliverables as Freight", () => {
 		expect(sha(Buffer.from(relay?.data ?? "", "base64"))).toBe(relay?.sha256);
 		expect(
 			json.result.artifacts.map((item: { path: string }) => item.path),
-		).toContain("relay/bundle.freight.json");
+		).toContain("relay/bundle.build.json");
 	});
 
 	it("refuses an output over the pipeline artifact limit instead of truncating it", async () => {
 		await expect(
-			ciFreightPipelineArtifacts(build, [
+			ciBuildPipelineArtifacts(build, [
 				{ id: "cli", bytes: new Uint8Array(1024 * 1024 + 1) },
 			]),
 		).rejects.toThrow(/one MiB/);
 	});
 
-	it("refuses a build without a commit: Freight is bound to one commit", () => {
+	it("refuses a build without a commit: A build is bound to one commit", () => {
 		expect(() =>
-			ciFreightOutputs({ ...build, commit: "main" }, [
+			ciBuildOutputs({ ...build, commit: "main" }, [
 				{ id: "sdk", bytes: new Uint8Array(1) },
 			]),
-		).toThrow(CiFreightError);
+		).toThrow(CiBuildError);
 	});
 });
 
-describe("the freight CLI the HoBo CI Fabric workflow calls", () => {
+describe("the build CLI the HoBo CI Fabric workflow calls", () => {
 	function workspace() {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-ci-freight-"));
+		const dir = mkdtempSync(join(tmpdir(), "hobo-ci-build-"));
 		const sdk = join(dir, "sdk.tgz");
 		writeFileSync(sdk, "sdk tarball");
 		return { dir, sdk, out: join(dir, "out") };
@@ -301,7 +299,7 @@ describe("the freight CLI the HoBo CI Fabric workflow calls", () => {
 		const lines: string[] = [];
 		const outputFile = join(dir, "github-output");
 		writeFileSync(outputFile, "");
-		const code = await runCiFreightCli(
+		const code = await runCiBuildCli(
 			[...args(out), "--deliverable", `sdk=${sdk}`],
 			{ write: (text) => lines.push(text), outputFile },
 		);
@@ -327,13 +325,13 @@ describe("the freight CLI the HoBo CI Fabric workflow calls", () => {
 			expect(text).toContain(`skipped ${skipped}: not built by this run`);
 		const outputs = readFileSync(outputFile, "utf8");
 		expect(outputs).toContain(`ci-result=${join(out, "ci-result.json")}`);
-		expect(outputs).toContain('freight-bindles=["hobo-sdk"]');
+		expect(outputs).toContain('build-bindles=["hobo-sdk"]');
 	});
 
 	it("exits 2 on an unknown deliverable id", async () => {
 		const { sdk, out } = workspace();
 		const lines: string[] = [];
-		const code = await runCiFreightCli(
+		const code = await runCiBuildCli(
 			[...args(out), "--deliverable", `docs=${sdk}`],
 			{ write: (text) => lines.push(text) },
 		);
@@ -346,7 +344,7 @@ describe("the freight CLI the HoBo CI Fabric workflow calls", () => {
 		const lines: string[] = [];
 		const outputFile = join(out, "..", "github-output");
 		writeFileSync(outputFile, "");
-		const code = await runCiFreightCli(
+		const code = await runCiBuildCli(
 			[...args(`${out}\nci-result=/tmp/forged`), "--deliverable", `sdk=${sdk}`],
 			{ write: (text) => lines.push(text), outputFile },
 		);
@@ -358,7 +356,7 @@ describe("the freight CLI the HoBo CI Fabric workflow calls", () => {
 	it("exits 2 and writes nothing when no deliverable was built", async () => {
 		const { out } = workspace();
 		const lines: string[] = [];
-		const code = await runCiFreightCli(args(out), {
+		const code = await runCiBuildCli(args(out), {
 			write: (text) => lines.push(text),
 		});
 		expect(code).toBe(2);
@@ -366,7 +364,7 @@ describe("the freight CLI the HoBo CI Fabric workflow calls", () => {
 	});
 });
 
-describe("the HoBo CI Fabric workflow writes HoBo's own Freight", () => {
+describe("the HoBo CI Fabric workflow writes HoBo's own builds", () => {
 	const workflow = readFileSync(
 		repoPath(import.meta.url, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
 		"utf8",
@@ -377,23 +375,23 @@ describe("the HoBo CI Fabric workflow writes HoBo's own Freight", () => {
 		const end = rest.search(/\n {2}[A-Za-z0-9_-]+:\n/);
 		return end < 0 ? rest : rest.slice(0, end);
 	};
-	const freight = jobBlock("hobo_freight");
+	const build = jobBlock("hobo_build");
 	const step = (name: string) => {
-		const start = freight.indexOf(`- name: ${name}`);
-		const end = freight.indexOf("\n      - ", start + 1);
-		return freight.slice(start, end < 0 ? undefined : end);
+		const start = build.indexOf(`- name: ${name}`);
+		const end = build.indexOf("\n      - ", start + 1);
+		return build.slice(start, end < 0 ? undefined : end);
 	};
 
-	it("runs the freight writer only on a main push, after the gate and the secret scan", () => {
-		const write = step("Write HoBo's own Freight");
-		expect(write).toContain("packages/internal/ci/core/dist/freight-cli.js");
+	it("runs the build writer only on a main push, after the gate and the secret scan", () => {
+		const write = step("Write HoBo's own builds");
+		expect(write).toContain("packages/internal/ci/core/dist/build-cli.js");
 		expect(write).toContain("--pipeline hobo-ci");
 		expect(write).toContain('--deliverable "sdk=');
 		expect(write).toContain('--deliverable "cli=');
-		expect(freight).toMatch(
-			/^ {4}needs: \[relay-hobo_freight, route, main_gate_finish\]$/m,
+		expect(build).toMatch(
+			/^ {4}needs: \[relay-hobo_build, route, main_gate_finish\]$/m,
 		);
-		const relay = jobBlock("relay-hobo_freight");
+		const relay = jobBlock("relay-hobo_build");
 		expect(relay).toMatch(/^ {4}needs: \[route, main_gate_finish\]$/m);
 		expect(relay).toContain("github.event_name == 'push'");
 		expect(relay).toContain("github.ref == 'refs/heads/main'");
@@ -405,12 +403,12 @@ describe("the HoBo CI Fabric workflow writes HoBo's own Freight", () => {
 		expect(jobBlock("main-gate-plan")).toContain("betterleaks-main-scan.mts");
 	});
 
-	it("exposes the Freight as a run artifact without any credential", () => {
-		const write = step("Write HoBo's own Freight");
+	it("exposes the build as a run artifact without any credential", () => {
+		const write = step("Write HoBo's own builds");
 		expect(write).not.toMatch(/secrets\.|TOKEN|id-token/);
-		const expose = step("Expose HoBo's own Freight as CI outputs");
+		const expose = step("Expose HoBo's own builds as CI outputs");
 		expect(expose).toContain("uses: actions/upload-artifact@");
 		expect(expose).toContain("if-no-files-found: error");
-		expect(freight).toMatch(/permissions:\n {6}contents: read\n {4}steps:/);
+		expect(build).toMatch(/permissions:\n {6}contents: read\n {4}steps:/);
 	});
 });
