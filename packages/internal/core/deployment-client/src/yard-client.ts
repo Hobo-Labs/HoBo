@@ -39,6 +39,8 @@ import {
 	type DeploymentChangeSet,
 	type DeploymentMode,
 	type DeploymentPlan,
+	type DeploymentQuotaAuthority,
+	DeploymentQuotaDeniedError,
 	type DeployResult,
 	type DeployResultPlanned,
 	deploy,
@@ -56,6 +58,7 @@ import {
 	type PlanResult,
 	plan as planDeployment,
 	recordRecoveryEvidence,
+	releaseDeploymentQuota,
 	requiresRecoveryEvidence,
 	runCompensation,
 	runOrchestrator,
@@ -78,6 +81,7 @@ export interface YardRuntime {
 	readonly broker: OrchestratorDeps["broker"];
 	readonly registry: PlannerRegistry;
 	readonly deployment: YardDeployment;
+	readonly tenantQuota?: DeploymentQuotaAuthority;
 	readonly hostingBudgetAuthority?: SharedHostingBudgetAuthority;
 	readonly defaultHostingBudgetId?: string;
 	readonly hostingBudgetRequired?: boolean;
@@ -487,6 +491,8 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 		executor: runtime.executor,
 		broker: runtime.broker,
 	};
+	const { tenantQuota } = runtime;
+	if (tenantQuota) orchestratorDeps.tenantQuota = tenantQuota;
 
 	function pureplan(
 		bindle: HoboManifest,
@@ -608,11 +614,13 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 			if (unavailable.size > 0)
 				effectiveConfig.unavailableProviders = [...unavailable].sort();
 			if (budgetId) effectiveConfig.budgetId = budgetId;
-			const deployResult: DeployResult = await deploy(
-				gatewayDeps,
+			const deployResult: DeployResult | UpRejected = await deploy(
+				requiresHosting || !tenantQuota
+					? gatewayDeps
+					: { ...gatewayDeps, tenantQuota },
 				{ deploymentId, bindle, config: effectiveConfig },
 				context,
-			);
+			).catch((error: Error) => quotaRefusal(deploymentId, error));
 			if (deployResult.status === "rejected") {
 				return {
 					result: {
@@ -646,7 +654,8 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					correlationId: `deploy:${deploymentId}`,
 					...(config?.mode !== undefined ? { mode: config.mode } : undefined),
 				},
-			);
+			).catch((error: Error) => quotaRefusal(deploymentId, error));
+			if (orchestrated.status === "rejected") return { result: orchestrated };
 			const blocked = (orchestrated.blockedProviderMoves ?? []).map((move) => ({
 				type: "provider.move-blocked",
 				resourceId: move.resource,
@@ -739,6 +748,11 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					}),
 				},
 			);
+			if (tenantQuota && compensation.status === "rolled-back")
+				await releaseDeploymentQuota(
+					{ store: runtime.store, tenantQuota },
+					{ tenant: session.tenant, deploymentId },
+				);
 			const events = await collectStream(
 				runtime.store,
 				`deployment:${deploymentId}`,
@@ -841,6 +855,22 @@ function remediationOf(
 		requiredFeatures: [],
 		missing: [],
 		remediation,
+	};
+}
+
+function quotaRefusal(deploymentId: string, error: Error): UpRejected {
+	if (!(error instanceof DeploymentQuotaDeniedError)) throw error;
+	return {
+		status: "rejected",
+		deploymentId,
+		reason: error.message,
+		remediations: [
+			remediationOf(
+				deploymentId,
+				`quota.${error.reason}`,
+				"Take down a deployment you no longer need, or ask the operator to change this tenant's deployment limit, then retry.",
+			),
+		],
 	};
 }
 

@@ -9,6 +9,7 @@ and `hobo login`.
 ## Exports
 
 - `createYardClient(runtime)` returns a `YardClient` with `plan`, `planAuthoritatively`, `up`, `down`, `deliver` and `teardown`. A `YardRuntime` supplies the event store, actor host, executor, broker, planner registry and a `YardDeployment` of kind `cloud` or `cd`, plus optional hosting budget and plan-binding authorities.
+- A `YardRuntime` of kind `cloud` with a `tenantQuota` (for example `createPostgresTenantQuotaAuthority` from `@hobo/economics-broker`) limits how many deployments a tenant holds. An `up` past the limit returns `rejected` with a `quota.*` remediation and provisions nothing; a `down` that finishes returns the unit. If the unit cannot be returned, `down` fails and can be run again. The quota does not apply to the CD lane or to budgeted hosting.
 - `planHostingAuthoritatively(runtime, bindle, options)` plans with the same budget and binding authorities used for admission, without running provider effects.
 - `createFixtureSession`, `persistSession(dir, session)` and `loadSession(dir)` create and store a `YardSession` in the project session file named by `SESSION_FILE`; `DEFAULT_TENANT` and `ANONYMOUS_SUBJECT` are the defaults for a session opened without them.
 - `hasHostingCustody(history)` reports whether a deployment journal holds a hosting budget reservation or a budgeted request, and throws `HOBO_HOSTING_EVIDENCE_INVALID` when the original request config is missing.
