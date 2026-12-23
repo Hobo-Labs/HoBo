@@ -8,6 +8,7 @@ import { type Configuration, ConfigurationSchema } from "./_generated/ci_pb.js";
 import { ciBudgetPolicy, ciRoutingObjective } from "./policy.js";
 import { hasUniqueCiOfferPayers } from "./provider-account.js";
 import type { CiProviderRegistry } from "./provider-contract.js";
+import { commercialTermsOf } from "./runner-routing/pricing.js";
 import {
 	validateSandboxAllowance,
 	validateSandboxPricing,
@@ -93,6 +94,7 @@ export function parseConfiguration(
 			} else if (offer.sandboxPricing || offer.sandboxAllowance) {
 				throw new Error("sandbox pricing requires sandbox backend");
 			}
+			commercialTermsOf(offer);
 			micros(offer.priceMicrosPerMinute, offer.budgetMicros, offer.spentMicros);
 			nonnegative(
 				offer.freeMinutes,

@@ -423,7 +423,7 @@ if (admin)
 		async () =>
 			local(async (directory) => {
 				const base = new URL(admin);
-				if (!["127.0.0.1", "localhost", "[::1]"].includes(base.hostname))
+				if (!/^(?:127\.0\.0\.1|localhost|\[::1\]|%2F.*)$/iu.test(base.hostname))
 					throw new Error("isolated loopback PostgreSQL required");
 				const client = new pg.Client({ connectionString: admin });
 				await client.connect();
@@ -517,9 +517,11 @@ if (admin)
 				} finally {
 					try {
 						for (const name of names)
-							await client.query(
-								`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`,
-							);
+							await client
+								.query(`DROP DATABASE IF EXISTS ${name}`)
+								.catch(() =>
+									client.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`),
+								);
 					} finally {
 						await client.end();
 					}

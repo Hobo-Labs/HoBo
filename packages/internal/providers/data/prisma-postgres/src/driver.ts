@@ -1,14 +1,3 @@
-/**
- * The effectful driver for `prisma.claimable-postgres/v1`.
- *
- * Same three commitments as the Neon driver, with one honest difference:
- * Prisma's expiry is **not** provider-reported. The pinned `create-db` CLI
- * computes `deletionDate` as `Date.now() + ttl` on the machine that ran it, so
- * the record labels it `cli-local-clock` and the documented 24-hour window is
- * recorded separately as the *documented* basis. A caller that needs a
- * provider-attested deadline should not use this product for that decision.
- */
-
 import {
 	parseResourceLifecycleObservation,
 	type ResourceLifecycleContext,
@@ -47,7 +36,6 @@ import type { DomainView } from "./wire.js";
 export const PRISMA_DEFINITION_ID = "prisma.claimable-postgres/v1";
 export const PRISMA_PROVIDER_ID = "prisma";
 
-/** Documented default lifetime for an unclaimed database, in hours. */
 export const PRISMA_DOCUMENTED_TTL_HOURS = 24;
 
 export type PrismaClaimState =
@@ -229,15 +217,6 @@ function claimActions(
 	];
 }
 
-/**
- * What `observe` can honestly say.
- *
- * Prisma documents no read-by-id endpoint for a claimable database, so an
- * observation is a *journal* read plus a clock comparison — never a provider
- * re-read. `evidence` says so out loud, because a caller deciding whether to
- * retry needs to know the difference between "the provider says it is gone" and
- * "our own note says it should be gone by now".
- */
 export type PrismaObservation =
 	| {
 			readonly kind: "live";
@@ -748,17 +727,15 @@ export function createPrismaClaimableDatabaseDriver(
 			const signals: OwnershipSignal[] = [];
 			const reasons: string[] = [];
 
-			// There is no documented read-by-id endpoint, so there is no
-			// control-plane signal to gather. Saying so is the honest report.
 			signals.push({
 				id: "control-plane-reread",
 				independent: true,
 				passed: false,
 				detail:
-					"Prisma documents no read-by-id API for a claimable database, so the control plane cannot be re-queried",
+					"the pinned create-db has no status command, so this driver cannot ask Prisma about the database again",
 			});
 			reasons.push(
-				"no provider read API exists to independently re-confirm this resource",
+				"this driver has no provider read that could independently confirm this resource",
 			);
 
 			if (options.probe === undefined || record.credentialRef === undefined) {
@@ -809,9 +786,7 @@ export function createPrismaClaimableDatabaseDriver(
 			);
 			const reasons: string[] = [];
 			if (record.claim.state === "expired") {
-				reasons.push(
-					"the 24-hour window closed before the database was claimed",
-				);
+				reasons.push("the claim window closed before the database was claimed");
 			}
 			for (const action of blockingActions) {
 				reasons.push(
