@@ -929,7 +929,7 @@ Research pass, 2026-06-29: Bun has the fastest headline installer and is worth r
 Chosen stack:
 
 - Package manager: `pnpm@12.30.1` via `packageManager` and `pnpm-lock.yaml`.
-- Task runner/cache: `turbo@2.11.10` via `pnpm exec turbo`, pinned in both
+- Task runner/cache: `turbo@2.11.16` via `pnpm exec turbo`, pinned in both
   `package.json` and `mise.toml`.
 - Runtime for checks: Node >=24, matching `package.json` engines.
 - Bundler/dev server: none by default; add Vite only for runnable browser apps, not for docs/proof packages where it would add startup and dependency cost without serving a hot-reload UI.
