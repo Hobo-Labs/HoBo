@@ -613,21 +613,37 @@ the folder at the end.
 | Case | What happens |
 | --- | --- |
 | `failed-readiness` | The new copy fails its check before the switch. The old copy opens again with every record. |
-| `failed-after-write` | The new copy takes a write and then fails. A fresh copy is made from it. The old copy is started by mistake and refuses writes. |
+| `failed-after-write` | The new copy takes a write and then fails. A fresh copy is made from it. The old copy is started by mistake, and the rehearsal's own write lock refuses its writes. A real Nod has no such lock. |
 | `interrupted-recovery` | Recovery stops while the fresh copy is compared, then again at the last check before the switch, and finishes on the third try. |
 | `operator-access-lost` | Recovery holds and changes no file until access returns. |
 | `unknown-state` | The new copy has lost its last record. Every copy stays closed. |
 
 For each case, the JSON output lists the checksum and last record of every
-copy before and after, the decision, the record verified before a copy reopened, the outage, the
-cost of running both hosts, what they still cost per hour and a trace of the
-steps. It holds no record text, file paths or addresses, so you can share it.
+copy before and after, the decision, the record verified before a copy
+reopened, the outage, the cost of running both hosts, what they still cost
+per hour and a trace of the steps. It holds no record text, file paths or addresses, so you can share it.
 The command exits with an error code if a case ends differently.
 
 The clock and prices are simulated, so the outage and cost show how they are
 counted and do not predict your move. The rehearsal has no Vault, TLS or DNS,
-and an interruption is a failed step, not a half-written copy or a killed process. A return between
-two real hosts has not been recorded yet.
+and an interruption is a failed step, not a half-written copy or a killed
+process.
+
+**A real Nod behaves differently in three ways.** These were seen with the
+pinned Nod version, moving made-up data between separate installations on one
+machine:
+
+- Nod does not know it has been replaced. An old copy that is started again
+  accepts writes and can run its schedules. Only keeping it stopped prevents
+  that.
+- `backup.sh` starts again whatever was running before it. Stop the `server`
+  service first, or the old copy reopens when the backup ends.
+- An interrupted `backup.sh` leaves no `complete` file, and `restore.sh`
+  refuses that backup. After an interrupted `restore.sh`, use a fresh checkout
+  and a new project name. Keep the unfinished one until the recovery is
+  verified.
+
+A return between two real hosts has not been recorded yet.
 
 ## Review an upgrade on an isolated host
 
