@@ -209,4 +209,9 @@ the default unit/contract tests remain offline. Run it with `pnpm --filter
 
 ## Test fixtures
 
+The acceptance run creates its own Git repository. It imports
+[`isolated-git-environment`](../../../../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed.
+
 `@hobo/ci-dagger/testing` exports `createLocalDaggerConnection`, a consumer-contract fixture that evaluates fluent SDK commands as real POSIX processes in a temporary workspace mounted at `/workspace`. It is not a Dagger engine or a sandbox. `test/fixtures/local-engine.ts` re-exports it for tests in other packages that still import it by relative path.

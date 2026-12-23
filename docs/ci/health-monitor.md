@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the six signals it raises (H1, H2, H3, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2), the manual-only check signal (V1), their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2), the manual-only check signal (V1), their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -10,18 +10,17 @@ tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 Every fallback to a default must leave a record something reads. The monitor is that reader: it turns the
 RelayRunner job outcomes, legacy route notices, fleet queue waits and hosted runner minutes into issues,
 so a signal that stops carrying a value is raised within two monitor runs instead of failing silently. Design:
-ADR-0180. RelayRunner now selects a runner for each HoBo workflow job. H2 and H3 read legacy route notices
-when present. The transport probe checks GitHub ref operations and reports the live slip status separately.
-The monitor reads the HoBo relay's public `/healthz` (H11). H4
+ADR-0180. RelayRunner now selects a runner for each HoBo workflow job. The monitor reads the HoBo relay's public `/healthz` (H11). H2
+(routing slip unusable) and H3 (no routing slip) were retired with the routing slip, and H4
 (reporter silent) and H10 (allowance spent) read the hosted relay's reporter status route, which was retired
-with the verdict, so they are no longer
+with the verdict. None of them is
 computed and their numbers are not reused.
 
 | Piece | Where |
 | --- | --- |
 | Script (node builtins only, runs straight from a checkout) | [`scripts/ci/ci-health.mts`](../../scripts/ci/ci-health.mts) |
 | Tests and recorded fixtures | `scripts/test/ci-health.test.ts`, `scripts/test/fixtures/ci-health/` |
-| Workflow (every two hours and on dispatch; a push to `main` runs only the transport probe) | [`.github/workflows/ci-health.yml`](../../.github/workflows/ci-health.yml) |
+| Workflow (every two hours, on dispatch, and after each HoBo CI Fabric run) | [`.github/workflows/ci-health.yml`](../../.github/workflows/ci-health.yml) |
 | Lint allowance: the GitHub-hosted jobs `ci-health`, `merge-flow`, `main-red` and `dependencies`, which run independently of the fleet they watch | `scripts/checks/lint-actions.ts` (`recoveryJobs`) |
 | Merge-flow script, its tests and recorded window | [`scripts/ci/merge-flow-metrics.mts`](../../scripts/ci/merge-flow-metrics.mts), `scripts/test/merge-flow-metrics.test.ts`, `scripts/test/fixtures/merge-flow/` |
 | Dependency script and its tests | [`scripts/ci/dependency-monitor.mts`](../../scripts/ci/dependency-monitor.mts), `scripts/test/dependency-monitor.test.ts` |
@@ -57,15 +56,13 @@ workspace package in its pnpm-lock closure). The relay deploys only through HoBo
 never from a workflow, so nothing else notices a relay left behind its sources. A `/healthz` without a commit,
 an unreadable comparison, or a comparison past GitHub's 300-file list with no relay file in it reads `unknown`.
 
-**Route notices.** A `hobo-ci-route` notice records the workflow, slip status and reason. A valid slip is `used` whether it admits the class or declines it. A declined class records `refusedBy: slip`. An unusable or absent slip is `refused`. A declined class and an unusable or absent slip both keep the run on the committed GitHub-hosted label, with a second notice recording `slip: fallback`, `refusedBy: slip` and that label, and a `hobo-ci-route-fallback` warning. An explicit pin is `unasked` with reason `pinned`. Admitted jobs record their tier, label and `refusedBy: none`. A structured refusal from the slip or queue counts toward fallback paid minutes. H1 counts legacy fallback warnings without a structured refusal and failed or timed-out RelayRunner jobs.
+**Route notices.** A `hobo-ci-route` notice (version 3) records the workflow, tier, label, `why` (`pinned`, `batch`, `merge-group` or `automatic`) and `refusedBy` (`queue` or `none`). An automatic run stays on the committed GitHub-hosted label with `why: automatic`, which counts toward fallback paid minutes. So does a structured refusal from the queue. Notices of an earlier version are not read. H1 counts fallback warnings without a structured refusal and failed or timed-out RelayRunner jobs.
 
 ## Signals
 
 | Signal | Computed from | Breach | First thing to check |
 | --- | --- | --- | --- |
 | **H1** routing did not run | Failed or timed-out `relay-… / RelayRunner` jobs and legacy `hobo-ci-route-fallback` warnings without a structured refusal | any | The RelayRunner job log or, on older runs, the route script's log |
-| **H2** routing slip unusable | route notices with `slip: refused` for any reason but `no routing slip` or `slip expired`, over those plus `slip: used` | more than 5% of at least 20, or all of at least 5 | The `why` in the evidence: a malformed slip or an unknown label points at the box relay's writer; an HTTP status or `not read in time` at the Git API |
-| **H3** no routing slip | route notices with `slip: refused` and `why` `no routing slip` or `slip expired` | any | The box relay: down, not restarted onto code that writes slips, or not the mesh leader |
 | **H6** stall | jobs on `hobo` or `hobo-trunk` that waited, or have been queued, more than `CI_HEALTH_STALL_MINUTES` (default 30) for a runner; **Main full gate** is left out (it waits on its concurrency group). GitHub-confirmed disconnects on `hobo-local-*` also count, even when the requested label names a hosted image. Routing charges the same annotation against the pool ([performance](performance.md)). | any | The fleet and the route for a queued job, or the named local host for a disconnect |
 | **H8** paid minutes | per GitHub Actions runner job on `ubuntu-latest`, `ubuntu-24.04`, or `ubuntu-26.04` (`PAID_HOSTED_LABELS`), started to completed rounded up to the minute, leaving out the route job, the fleet probe's `local box enrolled` gate, the release PR gate and this monitor; split by the route (`pin`, `fleet`, `fallback`, `unrouted`) | more than `CI_HEALTH_PAID_MINUTES_PER_WINDOW` (default 150) | The jobs with the most paid minutes, linked in descending order |
 | **H11** relay stale | `/healthz` commit against the default branch, filtered to the relay's source directories | any relay source changed since the served commit | Deploy the relay from an owner store session |
@@ -76,15 +73,6 @@ job links and their relay results to distinguish GitHub-hosted overflow from job
 runner for Docker or npm publishing. When the monitor samples only part of the window, H8 still
 reports a breach if the sample exceeds the limit. A sample below the limit is `unknown` until
 the entire window can be counted.
-
-**Routing slip refusals by reason.** Besides the signals, every report counts route decisions of the window
-that were refused because no routing slip could be used, by the `why` the route job gave
-(`no routing slip`, `slip expired`, `slip names a label not in runnerRouting.labels`, `slip names another
-repository`, `slip malformed`, an HTTP status, `the routing slip was not read in time`): the report's
-`slipRefusals` (`total`, `byReason`, most frequent first), a `Routing slip refusals` line in the
-step summary, and the absent-slip counts in H3's summary, for example `3 runs refused with no current routing
-slip (no routing slip 2, slip expired 1)`. A box relay that stopped writing shows as `no routing slip` or
-`slip expired` climbing from one report to the next.
 
 ## Issues
 
@@ -187,7 +175,7 @@ The report is written to
 `ci-health-report.json` (`CI_HEALTH_REPORT_PATH` to change it) and to the step summary.
 
 The first local dry run against the live repository (2026-11-12, two-hour window, before the route notices
-reached `main`) read 100 runs (`truncated`) in 160 requests: H1, H2, H3 and H6 clear, H4 and H10 (since retired)
+reached `main`) read 100 runs (`truncated`) in 160 requests: H1, H2, H3 and H6 clear (H2 and H3 since retired), H4 and H10 (since retired)
 `unknown`, and H8 at 565 paid minutes, all `unrouted`. Revisit the H8 default once the notices are on `main`.
 
 ## Dependencies
