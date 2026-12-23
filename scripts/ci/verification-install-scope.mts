@@ -339,6 +339,13 @@ export function verificationInstallDirs(
 				}
 				break;
 			}
+			case "kv-live":
+				for (const name of ["@hobo/data-kv", "@hobo/data-upstash"]) {
+					const dir = workspaces.find((entry) => entry.name === name)?.dir;
+					if (!dir) return undefined;
+					testsByDir.add(dir);
+				}
+				break;
 			case "pr-affected": {
 				const affected = affectedInstallSeeds(
 					affectedLanes(files, undefined, undefined, readRoot),

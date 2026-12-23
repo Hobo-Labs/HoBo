@@ -122,10 +122,30 @@ a changed root dependency that has a command and a lockfile that cannot be
 compared all count as workspace-wide.
 
 The merge-group checkout omits file contents, so the check fetches the few it
-needs by commit and path. The stack waits when any of these conditions hold.
+needs by commit and path. The stack waits when a workspace-wide input on one
+side affects packages on the other.
 
-- The two sides change a common package, or a workspace-wide input affects
-  packages on the other side.
+### A package both sides changed
+
+The merge group validates a common package instead of refusing it. It plans
+the lanes a refreshed pull request would run, `pr-affected`, `pr-offpath`,
+pricing, emulators and live data stores included, against the queue base and
+on the exact merged tree. That covers the shared packages and every dependent
+a refresh would select. It looks up no pull request checkpoint, so earlier
+evidence cannot replace a lane.
+
+`merge-group-head.mts` writes the answer as the `refresh` output, and each
+planning step reads it as `HOBO_CI_QUEUE_REFRESH`. A merge group without that
+answer fails instead of planning the shorter lane set. The run shows a
+"Validating as a refreshed pull request" notice that names the packages.
+
+No package needs its own limit. In 300 pull request runs up to 2026-12-23 the
+longest validation job took 10.5 minutes for a change to `apps/cli` alone, 12.7
+for `ci/core` and 25.8 for `core/kernel`. The job limit is 40 minutes and the
+queue waits 45. Entries behind a validated one wait for it. A run that passes
+either limit fails and leaves the queue, as a refusal did.
+
+### Overlaps outside packages
 
 Two kinds of overlap reach every tracked file and do not stop the attempt. The
 merge group checks the merged tree instead, in the `pr-gate-validation` lane and
@@ -143,10 +163,10 @@ before any checkpoint reuse:
   and it takes about 22 seconds on four CPUs and 44 on two. A package's own `biome.jsonc` falls under the
   package comparison above.
 
-The overlaps above still stop the attempt, whatever else changed.
+A workspace-wide overlap still stops the attempt, whatever else changed.
 
 A shallow checkout, missing objects or several best common ancestors also
-stop the attempt. Restore full history before retrying. For an overlap, merge
+stop the attempt. Restore full history before retrying. For a refused overlap, merge
 the latest `main` into the affected branch, update each dependent layer and let
 the required checks pass again. Keep all required approvals current. A green
 rerun alone does not change the ancestry. If the overlap is with an earlier
@@ -154,7 +174,7 @@ queue entry, wait for it to land before updating from `main`.
 
 The [merge-group head check](lanes.md) repeats the comparison on the actual
 queue base, including earlier entries, even when GitHub enqueued the change
-directly. This guard only refuses stale changes. Git history cannot tell which
+directly. This guard refuses a stale change or names the packages to validate. Git history cannot tell which
 base a CI run tested. Ordinary validation, approvals and merge queue rules
 still apply.
 
@@ -171,6 +191,11 @@ pull request record, as the script did before, and requires a counterexample.
 Run it with `node --test scripts/test/land-stacks.test.ts`. No TLA+ model
 covers the merge queue; the property is the gate.
 
+`scripts/test/merge-group-head.test.ts` merges generated base and pull request
+changes with git. Each group is refused, or runs every pull request lane with
+each shared package selected on that merged tree. Its negative control drops
+one shared package and must fail.
+
 Run `node --test scripts/test/stale-base.test.ts scripts/test/merge-group-head.test.ts scripts/test/land-stacks.test.ts scripts/test/repo-scan.test.ts`
-to check the drift rules, squash and merge groups, stack retries and the
+to check the drift rules, shared-package validation, squash and merge groups, stack retries and the
 whole-tree tests on a merged tree offline.
