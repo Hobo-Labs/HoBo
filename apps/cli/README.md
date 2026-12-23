@@ -2246,7 +2246,8 @@ An application that maintains its own approved local containers, such as the
 the owner store, and gives access to maintenance keys of its own. It refuses
 the names of the deployment's credentials. Work inside `exclusive` keeps
 `hobo up` and `hobo down` for the same project waiting, for up to 45 seconds,
-until it ends. Call `close` to sign out.
+until it ends. `approved` reads the recorded approval again, so a long-running
+application follows later approvals. Call `close` to sign out.
 
 Run the prebuilt preview and promote the same receipt through this session.
 A staged deployment cannot read production configuration. Promotion

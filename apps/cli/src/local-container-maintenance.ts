@@ -12,11 +12,21 @@ import {
 
 const keyBytes = 32;
 
+export interface ApprovedLocalContainers {
+	readonly composeSha256: string;
+	readonly images: Readonly<Record<string, string | undefined>>;
+	readonly services: Readonly<
+		Record<
+			string,
+			{ readonly environment?: Readonly<Record<string, string>> | undefined }
+		>
+	>;
+}
+
 export interface LocalContainerMaintenance {
 	readonly id: string;
 	readonly projectName: string;
-	readonly composeSha256: string;
-	readonly images: Readonly<Record<string, string | undefined>>;
+	readonly approved: () => Promise<ApprovedLocalContainers>;
 	readonly keyReference: (name: string) => `owner://${string}`;
 	readonly key: (
 		name: string,
@@ -35,11 +45,15 @@ export async function openLocalContainerMaintenance(input: {
 	>;
 }): Promise<LocalContainerMaintenance> {
 	const { projectDir, hoboHome } = input;
-	const { approval, id, projectName } = await readContainerApproval(
-		projectDir,
-		hoboHome,
-	);
-	await readApprovedCompose(projectDir, approval);
+	async function readApproved() {
+		const recorded = await readContainerApproval(projectDir, hoboHome);
+		const { services } = await readApprovedCompose(
+			projectDir,
+			recorded.approval,
+		);
+		return { ...recorded, services };
+	}
+	const { approval, id, projectName } = await readApproved();
 	const session =
 		input.openSession?.() ??
 		createOwnerStoreSessions({ signIn: terminalSignIn });
@@ -48,7 +62,7 @@ export async function openLocalContainerMaintenance(input: {
 		if (status !== "established")
 			throw new Error("Sign in to the CD owner store before continuing");
 	} catch (error) {
-		await session.close();
+		await session.close().catch(() => undefined);
 		throw error;
 	}
 	const entries = session.entries(projectDir, "cd");
@@ -67,8 +81,14 @@ export async function openLocalContainerMaintenance(input: {
 	return {
 		id,
 		projectName,
-		composeSha256: approval.composeSha256,
-		images: approval.images,
+		async approved() {
+			const { approval: current, services } = await readApproved();
+			return {
+				composeSha256: current.composeSha256,
+				images: current.images,
+				services,
+			};
+		},
 		keyReference: (name) => `owner://${entryName(name)}`,
 		async key(name, { create }) {
 			const entry = entryName(name);

@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+	mkdir,
+	mkdtemp,
+	readFile,
+	realpath,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -112,6 +119,31 @@ it("keeps a start or stop of the same Bindle waiting until maintenance ends", as
 	});
 	await stopping;
 	expect(steps).toEqual(["maintained", "stopped"]);
+});
+
+it("reads the approval again after a new deployment is approved", async () => {
+	const maintenance = await open();
+	expect(await maintenance.approved()).toMatchObject({
+		composeSha256: sha256(compose),
+		services: { web: {} },
+	});
+	const next = `${compose}\n`;
+	await writeFile(join(projectDir, "local.compose.json"), next);
+	await expect(maintenance.approved()).rejects.toThrow(
+		"differs from the approved Bindle",
+	);
+	const path = join(hoboHome, "local-containers", `${id}.json`);
+	const approval = await readFile(path, "utf8");
+	await writeFile(path, approval.replace(sha256(compose), sha256(next)));
+	expect(await maintenance.approved()).toMatchObject({
+		composeSha256: sha256(next),
+	});
+});
+
+it("keeps the reason for a failed sign-in when signing out also fails", async () => {
+	session.establish.mockRejectedValueOnce(new Error("sign-in failed"));
+	session.close.mockRejectedValueOnce(new Error("sign-out failed"));
+	await expect(open()).rejects.toThrow("sign-in failed");
 });
 
 it("signs out and refuses when the owner session or approved services are not usable", async () => {
