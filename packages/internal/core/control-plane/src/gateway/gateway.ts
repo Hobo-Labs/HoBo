@@ -35,6 +35,17 @@ import { manifestHostingPolicy } from "../planner/hosting-budget.js";
 import type { PlanResult } from "../planner/plan.js";
 import { type PlanConfig, plan } from "../planner/plan.js";
 import type { PlannerRegistry } from "../registry/catalog.js";
+import {
+	claimOpenDeploymentQuota,
+	DeploymentHistoryMovedError,
+	type DeploymentOccupancy,
+	type DeploymentQuotaAuthority,
+	occupy,
+	releaseDeploymentQuota,
+	releaseStaleClaim,
+	VACANT,
+	vacatedAt,
+} from "./deployment-quota.js";
 
 // The Gateway (control-plane.md "Services"): command ingress. It authenticates
 // the principal, authorizes against tenant + scope, turns a command into events,
@@ -64,6 +75,7 @@ export interface GatewayDeps {
 	registry: PlannerRegistry;
 	/** Trusted snapshot/quote resolution and durable shared-budget admission. */
 	hostingBudgetAuthority?: SharedHostingBudgetAuthority;
+	tenantQuota?: DeploymentQuotaAuthority;
 }
 
 export interface AuthzResult {
@@ -97,39 +109,47 @@ export function authorize(actor: PrincipalRef): AuthzResult {
 
 interface DeploymentState {
 	requested: boolean;
+	occupancy: DeploymentOccupancy;
 }
 
-const deploymentAggregate: Aggregate<
-	DeploymentState,
-	DeployCommand & { bindleHash: string; tenant: string }
-> = defineAggregate<
-	DeploymentState,
-	DeployCommand & { bindleHash: string; tenant: string }
->({
-	name: "deployment",
-	initialState: { requested: false },
-	evolve: (state, event) =>
-		event.type === "deployment.Requested"
-			? { requested: true }
-			: event.type === "deployment.Planned" ||
-					event.type === "deployment.PlanRejected"
-				? { requested: false }
-				: state,
-	decide: (state, command, emitter) => {
-		if (state.requested) {
-			throw new AggregateInvariantError(
-				`deployment ${command.deploymentId} already has a pending request`,
-			);
-		}
-		const requested = deploymentRequested({
-			deploymentId: command.deploymentId,
-			bindleHash: command.bindleHash,
-			tenant: command.tenant,
-			config: command.config ?? {},
-		});
-		emitter.emit("deployment.Requested", requested.data as JsonObject);
-	},
-});
+type DeploymentIntent = DeployCommand & {
+	bindleHash: string;
+	tenant: string;
+	claimedAt: number | undefined;
+};
+
+const deploymentAggregate: Aggregate<DeploymentState, DeploymentIntent> =
+	defineAggregate<DeploymentState, DeploymentIntent>({
+		name: "deployment",
+		initialState: { requested: false, occupancy: VACANT },
+		evolve: (state, event) => ({
+			requested:
+				event.type === "deployment.Requested" ||
+				(state.requested &&
+					event.type !== "deployment.Planned" &&
+					event.type !== "deployment.PlanRejected"),
+			occupancy: occupy(state.occupancy, event),
+		}),
+		decide: (state, command, emitter) => {
+			if (
+				command.claimedAt !== undefined &&
+				command.claimedAt !== vacatedAt(state.occupancy)
+			)
+				throw new DeploymentHistoryMovedError(command.deploymentId);
+			if (state.requested) {
+				throw new AggregateInvariantError(
+					`deployment ${command.deploymentId} already has a pending request`,
+				);
+			}
+			const requested = deploymentRequested({
+				deploymentId: command.deploymentId,
+				bindleHash: command.bindleHash,
+				tenant: command.tenant,
+				config: command.config ?? {},
+			});
+			emitter.emit("deployment.Requested", requested.data as JsonObject);
+		},
+	});
 
 export interface DeployResultPlanned {
 	status: "planned";
@@ -157,7 +177,26 @@ export function deploymentStreamId(deploymentId: string): string {
 	return `deployment:${deploymentId}`;
 }
 
+const DEPLOY_ATTEMPTS = 5;
+
 export async function deploy(
+	deps: GatewayDeps,
+	command: DeployCommand,
+	context: GatewayContext,
+): Promise<DeployResult> {
+	for (let attempt = 1; ; attempt += 1)
+		try {
+			return await admitDeployment(deps, command, context);
+		} catch (error) {
+			if (
+				attempt === DEPLOY_ATTEMPTS ||
+				!(error instanceof DeploymentHistoryMovedError)
+			)
+				throw error;
+		}
+}
+
+async function admitDeployment(
 	deps: GatewayDeps,
 	command: DeployCommand,
 	context: GatewayContext,
@@ -225,6 +264,25 @@ export async function deploy(
 		throw new AggregateInvariantError(
 			"deployment ID was already bound to different input (a budgeted deployment changes through a hosting transition)",
 		);
+	const quotaScope = {
+		tenant: context.tenant,
+		deploymentId: command.deploymentId,
+	};
+	const claimQuota = async () => {
+		if (deps.tenantQuota)
+			return await claimOpenDeploymentQuota(
+				{ store: deps.store, tenantQuota: deps.tenantQuota },
+				quotaScope,
+				prior,
+			);
+	};
+	const releaseQuota = async () => {
+		if (deps.tenantQuota)
+			await releaseDeploymentQuota(
+				{ store: deps.store, tenantQuota: deps.tenantQuota },
+				quotaScope,
+			);
+	};
 	if (latest !== undefined && sameInput) {
 		const completed = prior
 			.slice(latestIndex + 1)
@@ -236,6 +294,7 @@ export async function deploy(
 			);
 		if (completed && isJsonObject(completed.data)) {
 			if (completed.type === "deployment.Planned") {
+				await claimQuota();
 				const data = (
 					completed as EventEnvelope<{ plan: DeploymentPlan; planHash: string }>
 				).data;
@@ -271,6 +330,7 @@ export async function deploy(
 					remediations: PlanRemediation[];
 				}>
 			).data;
+			await releaseQuota();
 			return {
 				status: "rejected",
 				streamId,
@@ -284,18 +344,34 @@ export async function deploy(
 		);
 	}
 
-	const requested = await deploymentAggregate.execute(
-		{ store: deps.store, actorHost: deps.actorHost },
-		streamId,
-		{ ...command, bindleHash, tenant: context.tenant },
-		{
-			tenant: context.tenant,
-			actor: context.actor,
-			...(context.correlationId !== undefined
-				? { correlationId: context.correlationId }
-				: undefined),
-		},
-	);
+	const claimedAt = await claimQuota();
+	const requested = await deploymentAggregate
+		.execute(
+			{ store: deps.store, actorHost: deps.actorHost },
+			streamId,
+			{
+				...command,
+				bindleHash,
+				tenant: context.tenant,
+				claimedAt,
+			},
+			{
+				tenant: context.tenant,
+				actor: context.actor,
+				...(context.correlationId !== undefined
+					? { correlationId: context.correlationId }
+					: undefined),
+			},
+		)
+		.catch(async (error: Error) => {
+			if (
+				error instanceof DeploymentHistoryMovedError &&
+				deps.tenantQuota &&
+				claimedAt !== undefined
+			)
+				await releaseStaleClaim(deps.tenantQuota, quotaScope, claimedAt);
+			throw error;
+		});
 
 	const planConfig: PlanConfig = { deploymentId: command.deploymentId };
 	if (command.config?.objective !== undefined)
@@ -414,6 +490,7 @@ export async function deploy(
 			result.hostingReservationId = hostingReservationId;
 		return result;
 	}
+	await releaseQuota();
 	return {
 		status: "rejected",
 		streamId,

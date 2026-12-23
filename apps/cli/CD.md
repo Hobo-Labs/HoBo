@@ -603,10 +603,10 @@ How each family publishes:
   tarball's sha512 and sha256, a Fulcio certificate for the job's OIDC
   identity, a Rekor entry). The bundle is recorded next to its tarball as
   `<package>@<version>.sigstore`; the realizer binds it to the tarball's
-  sha512 and attaches it to the publish, and npmjs verifies it. Auth is the
-  hobodev token: npm's OIDC exchange routes only for the `%2f`-escaped scope,
-  which the transport guard refuses, so a scoped name cannot use trusted
-  publishing through the realizer. The bundle is not a build
+  sha512 and attaches it to the publish, and npmjs verifies it. Auth is npm
+  trusted publishing: the realizer exchanges the job's GitHub Actions OIDC
+  token for a short-lived publish token, and the transport guard admits only
+  the exact `%2f`-escaped exchange path of the package. The bundle is not a build
   `ProvenanceRef`: a pushed manifest's provenance is unverified by design,
   and the trust gate refuses unverified provenance.
 - **OCI.** `scripts/release/push-release-ghcr-images.mts` builds the image,
@@ -628,8 +628,10 @@ Remaining gaps and limits:
 
 - **Not yet run live.** Both publishers are proven offline against the
   providers' recorded registry worlds (`scripts/test/release-build-realize.test.ts`);
-  the first live npm publish still waits on `HOBO_NPM_PUBLISH` and the
-  hobodev `NPM_TOKEN`. Until then the main train releases without npm: the
+  the first live npm publish still waits on npm trusted publishing and on
+  `publish` in `deploy/release/npm-publication.json`, which is `false`
+  ([first npm publication](../../docs/release/pipelines.md#first-npm-publication)).
+  Until then the main train releases without npm: the
   SDK publication gate passes only when `release-npm` was skipped with every
   job it depends on green, and says so in the run summary
   ([pipelines](../../docs/release/pipelines.md)). The export refuses a Docker daemon older than 25
