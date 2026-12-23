@@ -246,6 +246,71 @@ describe("keeping a trial", () => {
 		expect(kept.verifyOwnership).toHaveBeenCalledTimes(1);
 	});
 
+	it("keeps recorded ownership when a slower check of the same item fails", async () => {
+		const kept = await trial();
+		kept.verifyOwnership.mockImplementationOnce(async () => {
+			await kept.apply({
+				kind: "VerifyOwnership",
+				itemId: "app",
+				verified: true,
+				evidenceRef: "evidence://neon/owner-1",
+				creatorAuthorityAfterClaim: "absent",
+			});
+			return { verified: false, evidenceRef: "evidence://neon/refused" };
+		});
+		expect(await kept.claim("finalize", CREATED, "app")).toMatchObject({
+			code: "HOBO_CLAIM_FINALIZED",
+		});
+		expect(count(await kept.facts(), "ClaimRepairRequested")).toBe(0);
+	});
+
+	it("completes an item the provider reported again after it was verified", async () => {
+		const kept = await trial();
+		await kept.apply({
+			kind: "VerifyOwnership",
+			itemId: "app",
+			verified: true,
+			evidenceRef: "evidence://neon/owner-1",
+			creatorAuthorityAfterClaim: "absent",
+		});
+		await kept.apply({
+			kind: "ObserveClaimItem",
+			itemId: "app",
+			observedStatus: "claimed",
+			at: CREATED,
+		});
+		expect(await kept.claim("finalize", CREATED, "app")).toMatchObject({
+			code: "HOBO_CLAIM_FINALIZED",
+		});
+	});
+
+	it("says when the trial ends", async () => {
+		const kept = await trial();
+		expect(await kept.claim("status", CREATED)).toMatchObject({
+			message: expect.stringContaining(new Date(DEADLINE).toISOString()),
+			data: { trialEndsAt: DEADLINE },
+		});
+	});
+
+	it("reports the resources nobody claimed next to the kept ones", async () => {
+		const kept = await trial();
+		await kept.apply({
+			kind: "RecordProvisionedSubject",
+			subjectRef: "resource://neon/extra",
+			subjectKind: "resource",
+			providerId: "neon",
+			idempotencyKey: "extra",
+		});
+		await kept.claim("finalize", CREATED, "app");
+		expect(await kept.claim("status", DEADLINE)).toMatchObject({
+			status: "complete",
+			message: expect.stringContaining(
+				"1 other resource(s) that nobody claimed are requested for cleanup",
+			),
+			data: { access: "allowed" },
+		});
+	});
+
 	it("keeps the address, the conversation and the file checksum", async () => {
 		const cwd = mkdtempSync(join(tmpdir(), "hobo-keep-"));
 		cleanups.push(() => rm(cwd, { recursive: true, force: true }));
@@ -324,6 +389,14 @@ describe("a trial nobody kept", () => {
 			expect(count(await lost.facts(), "OwnershipVerified")).toBe(0);
 		},
 	);
+
+	it("refuses to open an item without an action once the trial ended", async () => {
+		const { oneTimeActionRef: _none, ...withoutAction } = item("app", APP);
+		const lost = await trial([withoutAction]);
+		expect(await lost.claim("open", DEADLINE, "app")).toMatchObject({
+			code: "CLAIM_EXPIRED",
+		});
+	});
 
 	it("refuses ownership the provider confirms only after the deadline", async () => {
 		const lost = await trial();

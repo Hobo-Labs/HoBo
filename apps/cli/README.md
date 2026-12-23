@@ -633,7 +633,10 @@ owner verified are never listed. `hobo claim finalize` reads the clock again
 after the provider answers, and a retry reuses ownership it already recorded.
 Before the deadline `hobo claim <account>` is refused with `CLAIM_NOT_VERIFIED`
 until every item is verified, because naming an account does not transfer the
-resources. An ended trial cannot be reopened in the same project.
+resources. `hobo claim status` shows when the trial ends as `trialEndsAt`, and
+names resources that nobody claimed even when every claim item is complete.
+`hobo ci secret-store provision` refuses an ended trial before it creates
+anything. An ended trial cannot be reopened in the same project.
 The expiry and one `claim.GuestLeaseCleanupRequested` event for each unowned
 resource are appended together, so a retry, a restart or a second process adds
 none. A request is not evidence that a provider removed anything.

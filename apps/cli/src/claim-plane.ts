@@ -11,6 +11,7 @@ import {
 	type GuestLeaseCleanupRequest,
 	type GuestLeaseStatus,
 	initialState,
+	leaseDeadline,
 	outstandingObligations,
 	reduce,
 } from "@hobo/claims";
@@ -230,6 +231,7 @@ export interface ClaimStatusView {
 	readonly lifecycle: ClaimCoordinatorState["lifecycle"];
 	readonly leaseId: string | null;
 	readonly leaseExpiresAt: number | null;
+	readonly trialEndsAt: number | null;
 	readonly leaseStatus: GuestLeaseStatus | null;
 	readonly access: "allowed" | "denied";
 	readonly cleanup: readonly GuestLeaseCleanupRequest[];
@@ -263,8 +265,12 @@ export function claimStatusView(state: ClaimCoordinatorState): ClaimStatusView {
 			hasOneTimeAction: item.oneTimeActionRef !== undefined,
 		}),
 	);
-	const deadlines = items
-		.map((item) => item.deadline)
+	const trialEndsAt =
+		state.lease === undefined ? null : (leaseDeadline(state.lease) ?? null);
+	const deadlines = [
+		...items.map((item) => item.deadline),
+		trialIsClosed(state) || everyItemIsOwned(state) ? null : trialEndsAt,
+	]
 		.filter((deadline): deadline is number => deadline !== null)
 		.sort((left, right) => left - right);
 	return {
@@ -272,6 +278,7 @@ export function claimStatusView(state: ClaimCoordinatorState): ClaimStatusView {
 		lifecycle: state.lifecycle,
 		leaseId: state.lease?.id ?? null,
 		leaseExpiresAt: state.lease?.expiresAt ?? null,
+		trialEndsAt,
 		leaseStatus: state.lease?.status ?? null,
 		access: trialIsClosed(state) ? "denied" : "allowed",
 		cleanup: cleanupRequests(state),
