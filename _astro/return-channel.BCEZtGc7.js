@@ -1,0 +1,1 @@
+var e=e=>`hobo-sign-in-${e}`;export{e as t};
