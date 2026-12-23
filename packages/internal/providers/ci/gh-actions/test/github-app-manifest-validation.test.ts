@@ -246,11 +246,12 @@ it("requires explicit, exact organization runner access only on stored Apps", as
 	).rejects.toThrow("webhook URL");
 });
 
-it("accepts read access to organization billing only on stored Apps", async () => {
+it("accepts read access to organization billing and plan only on stored Apps", async () => {
 	const verifyLive = (level: string, verify = verifyStoredGithubApp) => {
 		const permissions = {
 			...app().permissions,
 			organization_administration: level,
+			organization_plan: "read",
 		};
 		return verify({
 			appId: 42,

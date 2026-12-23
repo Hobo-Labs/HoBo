@@ -20,6 +20,18 @@ const Hook = z.object({
 	insecure_ssl: z.literal("0"),
 });
 
+const OPTIONAL_READS: ReadonlySet<string> = new Set([
+	"organization_administration",
+	"organization_plan",
+]);
+
+export function isOptionalGithubAppGrant([permission, level]: readonly [
+	string,
+	string,
+]): boolean {
+	return level === "read" && OPTIONAL_READS.has(permission);
+}
+
 type GithubAppVerificationOptions = {
 	appId: number;
 	pem: string;
@@ -46,8 +58,7 @@ export async function verifyStoredGithubApp(
 		options,
 		undefined,
 		options.organizationRunners === true,
-		([permission, level]) =>
-			permission === "organization_administration" && level === "read",
+		isOptionalGithubAppGrant,
 	);
 }
 
