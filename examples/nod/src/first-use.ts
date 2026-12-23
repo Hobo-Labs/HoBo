@@ -1,4 +1,5 @@
 import { requireKnownFields } from "./known-fields.ts";
+import { type ModelPathId, modelPaths } from "./model-paths.ts";
 
 const milestones = [
 	"review-confirmed",
@@ -8,10 +9,23 @@ const milestones = [
 	"first-reply",
 ] as const;
 
-type FirstUseEvent = {
-	kind: (typeof milestones)[number] | "cancelled" | "failed";
+export type ModelChoice = ModelPathId | "none";
+export type ModelDeclared = {
+	kind: "model-declared";
+	choice: ModelChoice;
 	elapsedMs: number;
 };
+export type FirstUseEvent =
+	| {
+			kind: (typeof milestones)[number] | "cancelled" | "failed";
+			elapsedMs: number;
+	  }
+	| ModelDeclared;
+
+const modelChoices: ReadonlySet<string> = new Set([
+	...modelPaths.map(({ id }) => id),
+	"none",
+]);
 
 const eventKinds: ReadonlySet<string> = new Set([
 	...milestones,
@@ -19,10 +33,36 @@ const eventKinds: ReadonlySet<string> = new Set([
 	"failed",
 ]);
 const eventFields: ReadonlySet<string> = new Set(["kind", "elapsedMs"]);
+const declarationFields: ReadonlySet<string> = new Set([
+	"kind",
+	"choice",
+	"elapsedMs",
+]);
 const actionFields: ReadonlySet<string> = new Set([
 	"terminalCommands",
 	"configurationEdits",
 ]);
+
+function lastDeclaration(attempt: readonly FirstUseEvent[]) {
+	let last: { choice: ModelChoice; elapsedMs: number } | undefined;
+	let started = false;
+	for (const event of attempt) {
+		if (event.kind !== "model-declared") {
+			started = true;
+			continue;
+		}
+		if (started) throw new TypeError("Model choice must precede the review");
+		requireKnownFields("model choice", Object.keys(event), declarationFields);
+		if (
+			!modelChoices.has(event.choice) ||
+			!Number.isSafeInteger(event.elapsedMs) ||
+			event.elapsedMs < (last?.elapsedMs ?? 0)
+		)
+			throw new TypeError("Invalid model choice");
+		last = { choice: event.choice, elapsedMs: event.elapsedMs };
+	}
+	return last;
+}
 
 export function summarizeFirstUse(
 	optedIn: boolean,
@@ -48,12 +88,15 @@ export function summarizeFirstUse(
 		firstReplyWaitMs: number;
 		totalMs: number;
 	}[] = [];
+	const modelChecks: { choice: ModelChoice; elapsedMs: number }[] = [];
 	for (const attempt of attempts) {
+		const declared = lastDeclaration(attempt);
 		const times: number[] = [];
 		let lastElapsed = 0;
 		let ended: FirstUseEvent["kind"] | undefined;
 
 		for (const event of attempt) {
+			if (event.kind === "model-declared") continue;
 			requireKnownFields("first-use event", Object.keys(event), eventFields);
 			if (
 				!eventKinds.has(event.kind) ||
@@ -83,7 +126,9 @@ export function summarizeFirstUse(
 			times.push(event.elapsedMs);
 			if (event.kind === "first-reply") ended = event.kind;
 		}
-		if (!times.length || counts.completed) continue;
+		if (counts.completed) continue;
+		if (declared) modelChecks.push(declared);
+		if (!times.length) continue;
 		counts.attempts++;
 		if (ended === "first-reply") {
 			const [review = 0, ready = 0, owner = 0, model = 0, reply = 0] = times;
@@ -100,6 +145,7 @@ export function summarizeFirstUse(
 	}
 	return {
 		...counts,
+		modelChecks,
 		timings,
 		zeroTerminalCommands: actions.terminalCommands === 0,
 		zeroConfigurationEdits: actions.configurationEdits === 0,

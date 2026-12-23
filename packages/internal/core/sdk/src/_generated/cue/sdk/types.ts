@@ -4,8 +4,8 @@ export type Identifier = string
 export type Digest = string
 export type EpochMs = number
 export type Permission = ("read" | "deploy" | "configure" | "restore" | "export" | "delete")
-export type OperationAction = ("retry" | "promote" | "restore" | "cleanup" | "renew-certificate" | "expand-volume" | "refresh-binding")
-export type ObservedCondition = ("healthy" | "health-failed" | "certificate-expired" | "volume-full" | "credential-stale" | "unknown")
+export type OperationAction = ("retry" | "promote" | "restore" | "cleanup" | "renew-certificate" | "expand-volume" | "refresh-binding" | "pause" | "resume")
+export type ObservedCondition = ("healthy" | "health-failed" | "certificate-expired" | "volume-full" | "credential-stale" | "stopped" | "unknown")
 
 export interface CueDefinitions {
 WaiverDeclaration?: WaiverDeclaration
