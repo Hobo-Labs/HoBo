@@ -28,6 +28,7 @@ export type SlotOutcome =
 	| "succeeded"
 	| "failed"
 	| "deferred"
+	| "rollback-requested"
 	| "rolled-back"
 	| "supersede-requested";
 
@@ -37,6 +38,7 @@ const OUTCOMES: ReadonlySet<string> = new Set<SlotOutcome>([
 	"succeeded",
 	"failed",
 	"deferred",
+	"rollback-requested",
 	"rolled-back",
 	"supersede-requested",
 ]);

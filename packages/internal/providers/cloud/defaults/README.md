@@ -132,6 +132,8 @@ Placement ranks on the USD monthly fixed fee and records the agreement,
 charge, rate card, and evidence. Storage and transfer usage charges are
 separate. If the binding or rate is missing or stale, the fee remains
 unknown. Explicit offer fees still take precedence.
+Each offer is parsed before ranking. Its id defaults to the provider name, and
+a malformed id, health, fee, latency or failure domain is refused.
 
 ## Self-hosted PostgreSQL: which registered providers could host it
 
