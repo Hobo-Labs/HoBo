@@ -80,6 +80,8 @@ empty script cache. Two rules are load-bearing:
 - `NOSCRIPT` is a returned error reply. An executor that throws it (or, over
   REST, treats a `400 {"error": ...}` envelope as a transport failure) makes the
   `EVAL` fallback unreachable and every first call fail.
+  Only the `NOSCRIPT` prefix is fixed: Redis and Valkey word the rest
+  differently.
 - A script body is part of the contract. Editing one changes its SHA-1, so the
   pact must change with it, deliberately.
 
