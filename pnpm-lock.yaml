@@ -2466,6 +2466,9 @@ importers:
 
   packages/internal/core/trails:
     dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/data-core':
         specifier: workspace:*
         version: link:../../data/core
@@ -2473,6 +2476,9 @@ importers:
         specifier: workspace:*
         version: link:../../identity/core
     devDependencies:
+      '@hobo/data-postgres':
+        specifier: workspace:*
+        version: link:../../data/postgres
       '@hobo/data-sqlite':
         specifier: workspace:*
         version: link:../../data/sqlite
@@ -2485,6 +2491,12 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      pg:
+        specifier: 8.22.0
+        version: 8.22.0
       typescript:
         specifier: 7.1.2
         version: 7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)

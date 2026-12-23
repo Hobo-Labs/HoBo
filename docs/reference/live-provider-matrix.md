@@ -68,6 +68,13 @@ the skipped cases. What follows states which cases each engine skips and why.
 | `@hobo/data-postgres` | Offline: decoder against recorded `pgoutput` bytes, statement and type tests, the executor Pact | **Cred-gated**: `HOBO_TEST_POSTGRES_URL` (needs `wal_level=logical`) | PostgreSQL ↔ PostgreSQL passes every case that applies, the native and crash-window cases included, and skips only the size case (it states no `maxRecordBytes`). The live lane also runs the kit against the reference engine and the cross-engine files with SQLite and MongoDB, both directions. Only PostgreSQL 16 is run; the SQL needs 14+. No driver dependency — an injected executor |
 | `@hobo/data-mongodb` | Offline: the whole kit over an in-memory executor | **Cred-gated**: `HOBO_TEST_MONGODB_URL` (needs a replica set) | Against a one-member replica set, MongoDB ↔ MongoDB passes every case that applies and skips the native cases and the cases that need the `schema` port (MongoDB declares neither). One case is reported `declared-limit`, not passed: `capture.acknowledged-positions-are-final`, under `MONGODB_CAPTURE_ACKNOWLEDGE_RELEASES_NOTHING`. The live lane also runs the cross-engine files with SQLite and PostgreSQL, both directions. Sharded clusters and failover are untested. No driver dependency — an injected executor |
 
+The [hosted upgrade rollout](../../packages/internal/core/trails/README.md#hosted-upgrade-rollout) in
+`@hobo/trails` has a live suite under the same `HOBO_TEST_POSTGRES_URL`. It treats four PostgreSQL
+databases as Yards and keeps both journals and the controller lease in a fifth. It checks by SQL a rollout
+that completes after a controller crash, one that restores every Yard after a later Yard fails, and one
+that rejects when erasures cannot be replayed and replays them on a rerun. Its release swap and health
+probe are test ports, so no hosting provider is exercised.
+
 CI provides both servers in one job. `Live data engines` in `.github/workflows/hobo-ci.yml` starts a
 digest-pinned PostgreSQL 16 (`wal_level=logical`) and a one-member MongoDB 8 replica set as sibling
 containers — the images are pinned in `packages/internal/data/core/deploy/live-engine-images.json`, the same
