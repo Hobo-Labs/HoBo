@@ -100,6 +100,7 @@ function approvedIsolation(name: string) {
 			IpcMode: "private",
 			UTSMode: "",
 			UsernsMode: "",
+			CgroupnsMode: "private",
 			CapAdd: null as string[] | null,
 			CapDrop: null as string[] | null,
 			SecurityOpt: null as string[] | null,
@@ -161,6 +162,7 @@ function inspected({ state, health, drift, ...member }: Member) {
 	drift?.(isolation);
 	return JSON.stringify({
 		...member,
+		approval: member.approval || null,
 		isolation,
 		state: {
 			Status: state,
@@ -173,6 +175,8 @@ function approvedNetworks(members: readonly Member[]) {
 		id: `id-${key}`,
 		name: `${projectName}_${key}`,
 		driver: "bridge",
+		project: projectName as string | null,
+		options: {} as Record<string, string>,
 		internal: key === "internal",
 		peers: Object.fromEntries(
 			members
@@ -180,8 +184,8 @@ function approvedNetworks(members: readonly Member[]) {
 					({ name, state }) =>
 						state === "running" && (key === "internal" || name === "web"),
 				)
-				.map(({ id }) => [id, {}]),
-		) as Record<string, Record<string, never>>,
+				.map(({ id, name }) => [id, { Name: name }]),
+		) as Record<string, { Name: string }>,
 	}));
 }
 type Networks = ReturnType<typeof approvedNetworks>;
@@ -196,6 +200,12 @@ function networkCommand(
 		.map((network) => (args[1] === "ls" ? network.id : JSON.stringify(network)))
 		.join("\n");
 }
+function imageCommand(args: readonly string[], ids: readonly string[]) {
+	return args.includes("{{.Id}}")
+		? ids.join("\n")
+		: ids.map((id) => JSON.stringify({ id, config: {} })).join("\n");
+}
+type Running = { id: string; name: string; modes: string[]; mounts: object[] };
 function volumeCommand(
 	args: readonly string[],
 	options: Record<string, string> | null,
@@ -217,6 +227,7 @@ function fixture() {
 		incompleteShutdown: false,
 		networkDrift: undefined as ((networks: Networks) => void) | undefined,
 		volumeOptions: null as Record<string, string> | null,
+		others: [] as Running[],
 		status: 200,
 	};
 	const commands: string[][] = [];
@@ -226,10 +237,14 @@ function fixture() {
 		const current = state.running ? state.active : state.before;
 		switch (args[0]) {
 			case "image":
-				return state.imageIds.join("\n");
+				return imageCommand(args, state.imageIds);
 			case "ps":
+				if (!args.includes("--all"))
+					return state.others.map(({ id }) => id).join("\n");
 				return current.map((member) => member.id).join("\n");
 			case "inspect":
+				if (state.others.some(({ id }) => args.includes(id)))
+					return state.others.map((other) => JSON.stringify(other)).join("\n");
 				return current.map(inspected).join("\n");
 			case "network":
 				return networkCommand(args, current, state.networkDrift);
@@ -320,7 +335,9 @@ describe("local container lifecycle", () => {
 		expect(compose[1]?.args).not.toContain("-v");
 		expect(state.running).toBe(false);
 		expect(commands.flat().join(" ")).not.toContain(password);
-		for (const args of commands.filter((args) => args[0] === "ps")) {
+		for (const args of commands.filter(
+			(args) => args[0] === "ps" && args.includes("--all"),
+		)) {
 			expect(args).toContain(`label=com.docker.compose.project=${projectName}`);
 		}
 	});
@@ -465,8 +482,9 @@ function dockerProject() {
 		const list = Array.from(containers.values());
 		switch (args[0]) {
 			case "image":
-				return [images.web, images.db].join("\n");
+				return imageCommand(args, [images.web, images.db]);
 			case "ps":
+				if (!args.includes("--all")) return "";
 				return list.map(({ id }) => id).join("\n");
 			case "inspect":
 				return list.map(inspected).join("\n");
@@ -788,6 +806,20 @@ describe("local container drift", () => {
 			},
 		],
 		[
+			"another user",
+			"different container protections",
+			(isolation) => {
+				isolation.user = "0:0";
+			},
+		],
+		[
+			"the host cgroup namespace",
+			"shares a namespace",
+			({ host }) => {
+				host.CgroupnsMode = "host";
+			},
+		],
+		[
 			"another container's mounts",
 			"shares another container's mounts",
 			({ host }) => {
@@ -850,10 +882,10 @@ describe("local container drift", () => {
 		],
 		[
 			"an outside peer on a leftover network",
-			`Run \`docker network disconnect --force ${projectName}_internal 777777777777\`, then \`hobo down\``,
+			`Run \`docker network disconnect --force ${projectName}_internal outsider\`, then \`hobo down\``,
 			(state) => {
 				state.networkDrift = ([, internal]) => {
-					if (internal) internal.peers["7".repeat(64)] = {};
+					if (internal) internal.peers["7".repeat(64)] = { Name: "outsider" };
 				};
 			},
 		],
@@ -863,6 +895,26 @@ describe("local container drift", () => {
 			(state) => {
 				state.networkDrift = ([, internal]) => {
 					if (internal) internal.internal = false;
+				};
+			},
+		],
+		[
+			"a same-named network from another tool",
+			`Run \`docker network rm ${projectName}_entry\`, then \`hobo up\``,
+			(state) => {
+				state.networkDrift = ([entry]) => {
+					if (entry) entry.project = null;
+				};
+			},
+		],
+		[
+			"a leftover network that exposes unpublished ports",
+			`Run \`docker network rm ${projectName}_entry\`, then \`hobo up\``,
+			(state) => {
+				state.networkDrift = ([entry]) => {
+					if (entry)
+						entry.options["com.docker.network.bridge.gateway_mode_ipv4"] =
+							"nat-unprotected";
 				};
 			},
 		],
@@ -880,16 +932,16 @@ describe("local container drift", () => {
 	const networkDrifts: [string, string, (networks: Networks) => void][] = [
 		[
 			"an outside peer",
-			"Container 777777777777 is attached to network internal without approval",
+			"Container outsider is attached to network internal without approval",
 			([, internal]) => {
-				if (internal) internal.peers["7".repeat(64)] = {};
+				if (internal) internal.peers["7".repeat(64)] = { Name: "outsider" };
 			},
 		],
 		[
 			"an unapproved member as a peer",
-			"Container 222222222222 is attached to network entry without approval",
+			"Container db-1 is attached to network entry without approval",
 			([entry]) => {
-				if (entry) entry.peers["2".repeat(64)] = {};
+				if (entry) entry.peers["2".repeat(64)] = { Name: "db-1" };
 			},
 		],
 		[
@@ -914,6 +966,24 @@ describe("local container drift", () => {
 		},
 	);
 
+	it.each([
+		["network namespace", [`container:${"2".repeat(64)}`], []],
+		["stored data", ["bridge"], [{ Name: `${projectName}_data` }]],
+	])(
+		"withholds readiness while an outside container uses the database's %s",
+		async (_label, modes, mounts) => {
+			const { state, engine } = fixture();
+			await engine.start();
+			const other = { id: "8".repeat(64), name: "/intruder" };
+			state.others = [{ ...other, modes: ["bridge"], mounts: [{}] }];
+			await expect(engine.check()).resolves.toBe(true);
+			state.others = [{ ...other, modes, mounts }];
+			await expect(engine.check()).rejects.toThrow(
+				/^Container intruder shares .*Run `docker stop intruder`, then `hobo down`/u,
+			);
+		},
+	);
+
 	it("keeps drifted containers when the retry is interrupted and lets hobo down remove them", async () => {
 		const { docker, run, engine } = dockerProject();
 		docker.put("db", "exited", "none");
@@ -932,10 +1002,10 @@ describe("local container drift", () => {
 		const { docker, engine } = dockerProject();
 		docker.networkDrift = ([, internal]) => {
 			if (internal && docker.containers.size)
-				internal.peers["7".repeat(64)] = {};
+				internal.peers["7".repeat(64)] = { Name: "outsider" };
 		};
 		await expect(engine().start()).rejects.toThrow(
-			/^Container 777777777777 .*HoBo stopped this start.*`docker network disconnect .*`hobo up` to retry\.$/u,
+			/^Container outsider .*HoBo stopped this start.*`docker network disconnect .*`hobo up` to retry\.$/u,
 		);
 		expect(docker.containers.size).toBe(0);
 		expect(docker.volumes.size).toBe(1);

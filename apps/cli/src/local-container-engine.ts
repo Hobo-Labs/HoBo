@@ -2,14 +2,18 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { z } from "zod";
 import {
+	approvedImage,
 	type ContainerDrift,
 	containerDrift,
 	containerIsolation,
+	imageFormat,
 	isolationFormat,
 	networkFormat,
 	projectNetwork,
 	projectVolume,
 	recreateCommands,
+	runningContainer,
+	runningFormat,
 	volumeFormat,
 } from "./local-container-isolation.js";
 import { type LocalContainerPlan, socketPath } from "./local-container-plan.js";
@@ -111,11 +115,15 @@ export async function hasLocalVolumes(projectName: string) {
 		])) !== ""
 	);
 }
+const label = z
+	.string()
+	.nullish()
+	.transform((value) => value ?? "");
 const container = z.strictObject({
 	id: z.string().regex(/^[a-f0-9]{64}$/u),
 	image: z.string(),
-	name: z.string(),
-	approval: z.string(),
+	name: label,
+	approval: label,
 	state: z.object({
 		Status: z.enum([
 			"created",
@@ -196,7 +204,8 @@ async function inspectNetworks(projectName: string, run = dockerCommand) {
 		"ls",
 		"--quiet",
 		"--no-trunc",
-		...projectFilter(projectName),
+		"--filter",
+		`name=${projectName}_`,
 	]);
 	if (!ids) return [];
 	const output = await run([
@@ -213,6 +222,36 @@ function isEarlierApproval(member: Member, digest: string) {
 	return (
 		member.approval !== digest && /^sha256:[a-f0-9]{64}$/u.test(member.approval)
 	);
+}
+
+async function inspectRunning(run = dockerCommand) {
+	const list = async () => {
+		const ids = await run(["ps", "--quiet", "--no-trunc"]);
+		if (!ids) return [];
+		const output = await run([
+			"inspect",
+			"--type",
+			"container",
+			"--format",
+			runningFormat,
+			...ids.split("\n"),
+		]);
+		return output
+			.split("\n")
+			.map((row) => runningContainer.parse(JSON.parse(row)));
+	};
+	return list().catch(list);
+}
+
+async function inspectImages(ids: readonly string[], run = dockerCommand) {
+	const output = await run([
+		"image",
+		"inspect",
+		"--format",
+		imageFormat,
+		...ids,
+	]);
+	return output.split("\n").map((row) => approvedImage.parse(JSON.parse(row)));
 }
 
 async function inspectVolumes(projectName: string, run = dockerCommand) {
@@ -366,6 +405,7 @@ export function localContainerEngine(
 					...spec,
 					image: approval.images[name],
 					environment,
+					cgroup: "private",
 					labels: { "io.hobo.approval": digest },
 				},
 			];
@@ -399,11 +439,22 @@ export function localContainerEngine(
 	}
 	async function refuseDrift(current: readonly Member[]) {
 		refuseReplaced(current);
-		const [networks, volumes] = await Promise.all([
+		const [networks, volumes, images, running] = await Promise.all([
 			inspectNetworks(projectName, transport.run),
 			inspectVolumes(projectName, transport.run),
+			inspectImages(
+				Object.values(approval.images).flatMap((id) => id ?? []),
+				transport.run,
+			),
+			inspectRunning(transport.run),
 		]);
-		const drift = containerDrift(input, current, networks, volumes);
+		const drift = containerDrift(input, {
+			containers: current,
+			networks,
+			volumes,
+			images,
+			running,
+		});
 		if (drift) throw new LocalContainerQuarantineError(drift);
 	}
 	async function probe() {

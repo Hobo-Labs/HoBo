@@ -522,15 +522,17 @@ by a killed worker, including those from an earlier approval. It fails if it
 cannot confirm that they are gone.
 
 Before it resumes containers, reports `Ready` or reuses a lease, HoBo compares
-what Docker is running with the approved plan. It checks networks and the
-containers attached to them, mounts, published ports, capabilities, privileged
-access, host namespaces and container protections. If anything differs, the
+what Docker is running with the approved plan. It checks networks, mounts,
+published ports, capabilities, privileged access, host namespaces, the
+container user and container protections. It also checks for outside containers
+that join an approved network or namespace or use the same volumes. Each
+container runs in a private cgroup namespace. If anything differs, the
 deployment is quarantined. `hobo up` names the service, network or volume and
 refuses to continue, and HoBo starts, replaces and removes nothing. The
 containers keep their current state until you act. A difference that appears
 during a new start fails that start, which removes its containers as described
 above. Run the printed recovery commands in order. They end with `hobo up`, and
-they first remove a replaced container, disconnect an outside container or
+they first remove a replaced container, disconnect or stop an outside container, or
 remove a changed network or volume when one is the cause. HoBo never removes a
 volume itself. If the difference is only an extra network connection,
 disconnecting it also clears the quarantine. Only
