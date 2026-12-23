@@ -229,10 +229,11 @@ async function inspectTwice(root: string, ...args: string[]) {
 	};
 }
 
-const inspectCompose = (document: JsonObject) =>
+const inspectCompose = (document: JsonObject, ...args: string[]) =>
 	inspectTwice(
 		checkoutWith({ "compose-export.json": JSON.stringify(document) }),
 		"file=compose-export.json",
+		...args,
 	);
 
 it("inventories a Git app once without running its package scripts", async () => {
@@ -825,6 +826,7 @@ it("recognizes a Dokploy project and blocks what only Dokploy supplies", async (
 	expect(inventory).toEqual({
 		"host-folder/app": "volume unsupported",
 		"hostname/app.example.com": "hostname adopt",
+		"manifest/platform": "manifest unsupported",
 		"network/dokploy-network": "network unsupported",
 		"proxy-rule/admin": "manifest unsupported",
 		"proxy-rule/partner": "manifest unsupported",
@@ -835,48 +837,84 @@ it("recognizes a Dokploy project and blocks what only Dokploy supplies", async (
 		"variable/SERVICE_FQDN_APP": "variable-reference unsupported",
 	});
 	expect(blockers["network/dokploy-network"]).toContain("Dokploy supplies");
-	expect(blockers["variable/SERVICE_FQDN_APP"]).not.toContain("Coolify");
+	expect(blockers["manifest/platform"]).toMatch(/source=dokploy/u);
 	expect(output).not.toContain("fixture-private-value");
 });
 
-it("keeps an ordinary Compose project that resembles Coolify as Compose", async () => {
-	const { data, inventory } = await inspectCompose({
+it("trusts the platform an owner states over ambiguous names", async () => {
+	const document = {
 		services: {
 			web: {
 				environment: {
+					COOLIFY_API_URL: "https://coolify.example.com",
 					SERVICE_URL_API: "http://api:8080",
-					SERVICE_PASSWORD_HINT: "none",
-					BILLING: "${SERVICE_PASSWORD_BILLING}",
+					BILLING: "${SERVICE_PASSWORD_BILLING:-fixture-private-value}",
 				},
+				volumes: [{ type: "bind", source: "../files", target: "/files" }],
 			},
 		},
-	});
-	expect(data.source).toBe("compose");
-	expect(inventory).toEqual({
-		"service/web": "worker recreate",
+	};
+	const guessed = await inspectCompose(document);
+	expect(guessed.data.source).toBe("compose");
+	expect(guessed.inventory).toEqual({ "service/web": "worker unsupported" });
+	const coolify = await inspectCompose(document, "source=coolify");
+	expect(coolify.data.source).toBe("coolify");
+	expect(coolify.inventory).toEqual({
+		"host-folder/web": "volume unsupported",
+		"service/web": "worker unsupported",
 		"variable/SERVICE_PASSWORD_BILLING": "variable-reference unsupported",
+		"variable/SERVICE_URL_API": "variable-reference unsupported",
 	});
+	expect(coolify.output).not.toContain("fixture-private-value");
+	const dokploy = await inspectCompose(document, "source=dokploy");
+	expect(dokploy.data.source).toBe("dokploy");
+	expect(dokploy.blockers["host-folder/web"]).toContain("Dokploy keeps");
 });
 
-it("recognizes a Coolify file by its generated addresses alone", async () => {
-	const { data, blockers } = await inspectCompose({
-		services: {
-			web: {
-				environment: ["SERVICE_FQDN_WEB_3000", "KEY=${SERVICE_PASSWORD_WEB}"],
+it.each([
+	{ environment: ["SERVICE_FQDN_WEB_3000", "KEY=${SERVICE_PASSWORD_WEB}"] },
+	{ build: { args: { SERVICE_FQDN_WEB: "" } } },
+	{ environment: { COOLIFY_URL: "" } },
+	{
+		environment: {
+			USER_NAME: "${SERVICE_USER_DB:-app}",
+			USER_KEY: "${SERVICE_PASSWORD_DB:-app}",
+		},
+	},
+])("recognizes Coolify by the variables it fills in: %j", async (web) => {
+	const { data, blockers } = await inspectCompose({ services: { web } });
+	expect(data.source).toBe("coolify");
+	expect(Object.keys(blockers)).toContainEqual(
+		expect.stringMatching(/^variable\/(?:SERVICE_|COOLIFY_)/u),
+	);
+});
+
+it("never prints a value from a mistyped Coolify setting", async () => {
+	const { inventory, output } = await inspectCompose(
+		{
+			services: {
+				web: { environment: ["SERVICE_PASSWORD_DB: fixture-private-value"] },
 			},
 		},
+		"source=coolify",
+	);
+	expect(inventory).toMatchObject({
+		"manifest/service/web": "manifest unsupported",
 	});
-	expect(data.source).toBe("coolify");
-	expect(blockers["variable/SERVICE_PASSWORD_WEB"]).toContain("existing value");
+	expect(output).not.toContain("fixture-private-value");
 });
 
 it("asks which platform runs an app that carries marks of both", async () => {
-	const { blockers } = await inspectCompose({
+	const document = {
 		services: {
 			web: { labels: { "coolify.managed": "true", "dokploy.project": "app" } },
 		},
-	});
+	};
+	const { blockers } = await inspectCompose(document);
 	expect(blockers["manifest/platform"]).toMatch(/Coolify and Dokploy/u);
+	const stated = await inspectCompose(document, "source=dokploy");
+	expect(stated.data.source).toBe("dokploy");
+	expect(stated.blockers).not.toHaveProperty("manifest/platform");
 });
 
 it("prints the order, source steps and downtime assumptions", async () => {

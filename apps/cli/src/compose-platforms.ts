@@ -25,8 +25,10 @@ const platformNetworks = new Map<string, ComposePlatform>([
 const generatedCredential =
 	/^SERVICE_(?:USER|LOWERCASEUSER|PASSWORD|PASSWORDWITHSYMBOLS|BASE64|REALBASE64|HEX_(?:32|64|128)|SUPABASEANON|SUPABASESERVICE)_/u;
 const generatedAddress = /^SERVICE_(?:FQDN|URL)_/u;
+const injectedVariable =
+	/^COOLIFY_(?:RESOURCE_UUID|CONTAINER_NAME|BRANCH|URL|FQDN|APP_NAME|PROJECT_NAME|ENVIRONMENT_NAME|SERVER_IP)$/u;
 const distinctiveVariable =
-	/^(?:COOLIFY_|SERVICE_(?:FQDN|LOWERCASEUSER|PASSWORDWITHSYMBOLS|REALBASE64|SUPABASEANON|SUPABASESERVICE|PASSWORD_64|BASE64_(?:32|64|128))_)/u;
+	/^SERVICE_(?:FQDN|LOWERCASEUSER|PASSWORDWITHSYMBOLS|REALBASE64|SUPABASEANON|SUPABASESERVICE|PASSWORD_64|BASE64_(?:32|64|128)|HEX_(?:32|64|128))_/u;
 
 export function labelPlatform(label: string): ComposePlatform | undefined {
 	return /^coolify\./iu.test(label)
@@ -60,31 +62,47 @@ export function mountPlatform(
 	mounts: readonly JsonValue[],
 ): ComposePlatform | undefined {
 	for (const mount of mounts) {
-		const source = isJsonObject(mount)
-			? mount.source
-			: isJsonString(mount)
-				? mount.split(":")[0]
-				: undefined;
+		if (!isJsonObject(mount)) continue;
 		if (
-			isJsonObject(mount) &&
-			(Object.hasOwn(mount, "is_directory") ||
-				Object.hasOwn(mount, "isDirectory"))
+			Object.hasOwn(mount, "is_directory") ||
+			Object.hasOwn(mount, "isDirectory")
 		)
 			return "coolify";
-		if (!isJsonString(source)) continue;
-		if (source.startsWith("/data/coolify/")) return "coolify";
-		if (/^(?:\/etc\/dokploy|\.\.\/files)(?:\/|$)/u.test(source))
-			return "dokploy";
+		if (!isJsonString(mount.source)) continue;
+		if (mount.source.startsWith("/data/coolify/")) return "coolify";
+		if (mount.source.startsWith("/etc/dokploy/")) return "dokploy";
 	}
 	return undefined;
+}
+
+export function keepsPlatformFiles(mounts: readonly JsonValue[]): boolean {
+	return (
+		mountPlatform(mounts) !== undefined ||
+		mounts.some(
+			(mount) =>
+				isJsonObject(mount) &&
+				isJsonString(mount.source) &&
+				/^\.\.?(?:\/|$)/u.test(mount.source),
+		)
+	);
 }
 
 export function hostFolderReason(platform: ComposePlatform): string {
 	return `${titles[platform]} keeps files for this service in a folder on the source server. An owner must copy that folder separately and replace the mount with a named volume, then export and inspect again.`;
 }
 
-export function variablePlatform(name: string): ComposePlatform | undefined {
-	return distinctiveVariable.test(name) ? "coolify" : undefined;
+export function isInjectedVariable(name: string): boolean {
+	return injectedVariable.test(name);
+}
+
+export function hasCoolifyVariables(unset: ReadonlySet<string>): boolean {
+	return [...unset].some(
+		(name) =>
+			injectedVariable.test(name) ||
+			distinctiveVariable.test(name) ||
+			(name.startsWith("SERVICE_USER_") &&
+				unset.has(name.replace("SERVICE_USER_", "SERVICE_PASSWORD_"))),
+	);
 }
 
 export function generatedVariableReason(name: string): string | undefined {

@@ -1,7 +1,10 @@
 import {
 	type ComposePlatform,
 	generatedVariableReason,
+	hasCoolifyVariables,
 	hostFolderReason,
+	isInjectedVariable,
+	keepsPlatformFiles,
 	labelPlatform,
 	mountPlatform,
 	networkPlatform,
@@ -9,7 +12,6 @@ import {
 	sharedVariableReason,
 	sharedVariables,
 	unsupportedLabelReason,
-	variablePlatform,
 } from "./compose-platforms.js";
 import {
 	Inventory,
@@ -18,6 +20,7 @@ import {
 	resourceName,
 } from "./import-inventory.js";
 import {
+	isJsonArray,
 	isJsonObject,
 	isJsonString,
 	type JsonObject,
@@ -213,9 +216,16 @@ function variableReferences(text: string): VariableReference[] {
 	});
 }
 
-function inheritedVariables(service: JsonObject): string[] {
+function serviceSettings(
+	service: JsonValue | undefined,
+): [string, JsonValue][] {
+	if (!isJsonObject(service)) return [];
 	const build = isJsonObject(service.build) ? service.build : {};
-	return [...pairs(service.environment), ...pairs(build.args)]
+	return [...pairs(service.environment), ...pairs(build.args)];
+}
+
+function inheritedVariables(service: JsonObject): string[] {
+	return serviceSettings(service)
 		.filter(([, value]) => value === null)
 		.map(([name]) => name);
 }
@@ -245,7 +255,10 @@ export interface ComposeReview {
 	readonly platform: ComposePlatform | undefined;
 }
 
-export function composeInventory(text: string): ComposeReview | undefined {
+export function composeInventory(
+	text: string,
+	stated?: ComposePlatform,
+): ComposeReview | undefined {
 	const input = parseJsonValue(resolveComposeDefaults(text));
 	if (!isJsonObject(input)) return undefined;
 	const { services } = input;
@@ -408,16 +421,7 @@ export function composeInventory(text: string): ComposeReview | undefined {
 				"unsupported",
 				"A route for this service uses a rule defined on the source proxy, which the export does not include. It may control access. Recreate it at the destination and remove the reference, then export and inspect again.",
 			);
-		const folder = recognize(mountPlatform(mounts));
-		if (folder) {
-			inventory.record(
-				`host-folder/${name}`,
-				"volume",
-				"unsupported",
-				hostFolderReason(folder),
-			);
-			inventory.require(`service/${name}`, `host-folder/${name}`);
-		}
+		recognize(mountPlatform(mounts));
 		for (const variable of inheritedVariables(service))
 			recordVariable(variable, `service/${name}`);
 		if (readsSettingsFile(service))
@@ -439,34 +443,58 @@ export function composeInventory(text: string): ComposeReview | undefined {
 			);
 		else recordUnreadableName("shared-variables");
 	}
-	if (platforms.size > 1)
+	const referenced = variableReferences(text).map(({ name }) => name);
+	const settings = Object.entries(services).flatMap(([owner, service]) =>
+		serviceSettings(service).map(([name, value]) => ({ owner, name, value })),
+	);
+	const unset = new Set([
+		...variables,
+		...referenced,
+		...settings.flatMap(({ name, value }) => (value === "" ? [name] : [])),
+	]);
+	const [marked] = [...platforms].sort();
+	if (!stated && hasCoolifyVariables(unset)) recognize("coolify");
+	const platform = stated ?? marked ?? [...platforms][0];
+	if (!stated && platforms.size > 1)
 		inventory.record(
 			"manifest/platform",
 			"manifest",
 			"unsupported",
-			"This file has marks of both Coolify and Dokploy. Confirm which one runs the app and remove the marks of the other, then export and inspect again.",
+			"This file has marks of both Coolify and Dokploy. Confirm which one runs the app, then inspect again with source=coolify or source=dokploy.",
 		);
-	const settings = [
-		...variableReferences(text).map(({ name }) => name),
-		...Object.values(services).flatMap((service) =>
-			isJsonObject(service)
-				? pairs(service.environment).map(([name]) => name)
-				: [],
-		),
-	];
-	if (platforms.size === 0)
-		for (const name of settings) recognize(variablePlatform(name));
-	if (platforms.has("coolify"))
-		for (const name of settings)
+	if (platform)
+		for (const [name, service] of Object.entries(services))
+			if (
+				isJsonObject(service) &&
+				isJsonArray(service.volumes) &&
+				keepsPlatformFiles(service.volumes)
+			) {
+				inventory.record(
+					`host-folder/${name}`,
+					"volume",
+					"unsupported",
+					hostFolderReason(platform),
+				);
+				inventory.require(`service/${name}`, `host-folder/${name}`);
+			}
+	const generated = platform === "coolify" || platforms.has("coolify");
+	if (generated) {
+		for (const name of referenced)
 			if (generatedVariableReason(name)) variables.add(name);
+		for (const { owner, name, value } of settings)
+			if (
+				generatedVariableReason(name) ||
+				(value === "" && isInjectedVariable(name))
+			)
+				recordVariable(name, `service/${owner}`);
+	}
 	for (const name of variables)
 		inventory.record(
 			`variable/${name}`,
 			"variable-reference",
 			"unsupported",
-			(platforms.has("coolify") ? generatedVariableReason(name) : undefined) ??
+			(generated ? generatedVariableReason(name) : undefined) ??
 				"The export has no value for this variable. Declare it as a secret or give it a default that is not private, then export and inspect again.",
 		);
-	const [platform] = [...platforms].sort();
 	return { inventory, platform };
 }

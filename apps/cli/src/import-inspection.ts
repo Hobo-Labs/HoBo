@@ -132,6 +132,8 @@ async function inspectCheckout(
 	);
 }
 
+const exportSources = ["railway", "vercel", "coolify", "dokploy"] as const;
+
 async function inspectImport(
 	input: VerbRunInput<"inspect">,
 ): Promise<CommandResult> {
@@ -140,11 +142,7 @@ async function inspectImport(
 	const source =
 		sourceArg === undefined
 			? "compose"
-			: sourceArg === "source=railway"
-				? "railway"
-				: sourceArg === "source=vercel"
-					? "vercel"
-					: undefined;
+			: exportSources.find((name) => sourceArg === `source=${name}`);
 	const text =
 		source && input.args.length <= 3
 			? await readBoundedText(
@@ -152,12 +150,16 @@ async function inspectImport(
 				).catch(() => undefined)
 			: undefined;
 	const review =
-		source === "compose" ? composeInventory(text ?? "") : undefined;
+		source === "compose"
+			? composeInventory(text ?? "")
+			: source === "coolify" || source === "dokploy"
+				? composeInventory(text ?? "", source)
+				: undefined;
 	if (review)
 		return migrationReview(review.platform ?? "compose", review.inventory);
 	const exported = parseJsonValue(text ?? "");
 	const inventory =
-		isJsonObject(exported) && source && source !== "compose"
+		isJsonObject(exported) && (source === "railway" || source === "vercel")
 			? providerInventory(exported, source)
 			: undefined;
 	if (!source || !inventory)
@@ -166,7 +168,7 @@ async function inspectImport(
 			status: "refused",
 			code: "HOBO_IMPORT_INVENTORY_INVALID",
 			message:
-				"Provide a local JSON export under one megabyte using hobo import inspect file=<path> with source=railway or source=vercel for normalized provider exports.",
+				"Provide a local JSON export under one megabyte using hobo import inspect file=<path> with source=railway or source=vercel for normalized provider exports, or source=coolify or source=dokploy for Compose exports from those platforms.",
 		};
 	return migrationReview(source, inventory);
 }
