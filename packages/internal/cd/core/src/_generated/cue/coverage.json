@@ -1,6 +1,6 @@
 {
-  "supported": 247,
-  "total": 309,
+  "supported": 254,
+  "total": 316,
   "definitions": [
     {
       "name": "Digest",
@@ -2183,6 +2183,48 @@
       "name": "ReleaseActionResponse",
       "file": "release_action_request.cue",
       "line": 68,
+      "supported": true
+    },
+    {
+      "name": "Digest",
+      "file": "release_lineage.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "Label",
+      "file": "release_lineage.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "Name",
+      "file": "release_lineage.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "VerifiedRevision",
+      "file": "release_lineage.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "PreviousRevision",
+      "file": "release_lineage.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "ReleaseBreach",
+      "file": "release_lineage.cue",
+      "line": 20,
+      "supported": true
+    },
+    {
+      "name": "WindowHold",
+      "file": "release_lineage.cue",
+      "line": 24,
       "supported": true
     },
     {

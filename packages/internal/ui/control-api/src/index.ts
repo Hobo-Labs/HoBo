@@ -1,3 +1,4 @@
+export type { ApplicationObserver } from "./application.js";
 export type {
 	CdActionContext,
 	CdActionEndpoint,

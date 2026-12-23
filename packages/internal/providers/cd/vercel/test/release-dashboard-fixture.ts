@@ -35,6 +35,12 @@ const desired = destinations.map(
 		evidenceRefs: [digest(index + 30)],
 		assurance: "identical-bytes",
 		recovery: "restore",
+		stable: {
+			releaseId,
+			planId,
+			version: "2.3.0",
+			revision: `ghp_${"a".repeat(36)}`,
+		},
 	}),
 );
 const timeline = desired.map((_, index) => ({
