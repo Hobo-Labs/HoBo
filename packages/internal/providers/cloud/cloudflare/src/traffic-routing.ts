@@ -65,6 +65,7 @@ export interface CloudflareTrafficRoutingOptions {
 	/** True only when every mapped/created pool has an independently configured monitor. */
 	readonly healthChecksConfigured?: boolean;
 	readonly trafficSteering?: CloudflareTrafficSteering;
+	readonly proxied?: boolean;
 	readonly apiBase?: string;
 	readonly fetchImpl?: typeof fetch;
 	readonly metering?: MeteringBus;
@@ -188,6 +189,7 @@ export function createCloudflareTrafficRouting(
 				rule,
 				policy,
 				poolResolution.poolIds,
+				options.proxied,
 			);
 			const mappedLb = options.loadBalancerIdsByPlan?.[plan.planId]?.trim();
 			let externalId = mappedLb;
@@ -518,12 +520,14 @@ function cloudflareLoadBalancer(
 	rule: RoutingRule,
 	policy: SteeringPolicy,
 	poolIds: readonly string[],
+	proxied: boolean | undefined,
 ) {
 	const base = {
 		name: plan.intent.service,
 		default_pools: poolIds,
 		fallback_pool: poolIds[0],
 		enabled: true,
+		...(proxied === undefined ? undefined : { proxied }),
 	};
 	switch (policy) {
 		case "random": {
@@ -785,6 +789,7 @@ function cloudflareObservedMatches(
 		result.steering_policy === expected.steering_policy &&
 		sameStringArray(result.default_pools, expected.default_pools) &&
 		result.fallback_pool === expected.fallback_pool &&
+		(expected.proxied === undefined || result.proxied === expected.proxied) &&
 		sameSteering(result, expected)
 	);
 }
