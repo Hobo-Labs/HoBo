@@ -361,6 +361,43 @@ keep deterministic CI running alone. To downgrade, stop the service, remove
 Keep the evidence journals under `HOBO_HOME/ci/serve/agent` for a later
 upgrade. Legacy queue startup ignores them.
 
+### Bounding the roles with a signed pilot
+
+Add an optional `pilot` to the `CiEngineeringSchedules` object to cap the
+roles with a signed scope. Without it nothing changes.
+
+```ts
+const engineering: CiEngineeringSchedules = {
+  ...approvedSchedules,
+  pilot: {
+    scope: signedScope,
+    verifyScope: (scope) => releaseKey.verifies(scope, signature),
+    window: () => quotaLedger.currentWindow(),
+    observations: () => quotaLedger.observations(),
+  },
+};
+```
+
+The scope must name the served repository and installation, or startup fails.
+The pilot never adds a grant. A role also needs `authorize` and its own
+`enabled`. In dry-run, `observe` permits a preview of every role. In execute
+mode `observe` permits `analytics`, `comments` permits `review` and
+`stewardship`, and `issues` permits `issues`. The queue keeps its own grant.
+
+A pause, an expired scope or window, an unreadable window or a rejected
+signature stops every role and aborts the running ones within a second. Used
+up tokens, comments or issues stop only new runs, so a run in progress can
+pass a limit unless the publisher reserves quota before each write. Each quota
+in the record reports the amount over its limit as `exceededBy`.
+
+`hobo ci serve` prints an `agent.pilot` progress record when it starts serving
+and after each relay tick that changed it. The record holds `permitted`, `paused`,
+the `quotas`, the health of each role, the `evidence` reads and the host
+`telemetry`. Each entry from `observations` carries the time it was recorded
+as `atMs`. Entries from before the current window are left out. An
+`agent.pilot_unavailable` record means the window could not be read or does
+not match the scope.
+
 ## HoBo's relay (`.hobo/hobo.json`)
 
 `.hobo/hobo.json` is HoBo's own project config, separate from the HoBo CI
