@@ -45,6 +45,32 @@ a request and cost limit, an expiry, and a way to revoke unused capacity.
 Resolve provider terms and quota enforcement before use. An owner can choose
 their own plan separately when the allowance ends.
 
+## Know what stays on the server and what leaves it
+
+Read this before you deploy. The [privacy notice](owner.md) repeats it inside
+Nod.
+
+| Topic | This local edition | A Nod server with the feature on |
+| --- | --- | --- |
+| Hosting operator | You, or whoever administers the host. They can read what Nod stores. | The same applies to a rented server. |
+| Backups | HoBo makes none. Copies you make contain conversations and credentials and remain until you delete them. | Nod’s `backup.sh` runs when the operator starts it. Its guide sets no retention period. |
+| Selected model | Qwen3.5-2B on this host. Chats go to no other model. | A hosted model receives the conversation and what Nod reads for you. |
+| Managed apps, such as Gmail | Unavailable. | Requests and results pass through n8n’s connection service and Composio by default. |
+| Your own n8n | Unavailable. | Optional. Nod connects to the n8n address you approve. |
+| Usage sharing | Off. HoBo sets `NOD_ANALYTICS_ENABLED=false`. | On for new owners. |
+| Conversation traces | Off. HoBo leaves `NOD_TRACES_URL` empty. | Off for new owners. |
+
+You can skip email, calendar and contacts during onboarding. To review
+Nod’s choices, open **Settings → Privacy & data**. The usage switch there can
+read on in this edition, but the server setting still stops the data.
+Nod documents that returning owners keep their saved choices.
+
+The Nod defaults come from its [privacy guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/trust/privacy.md)
+and [server operations guide](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/docs/src/content/docs/deploy/server-operations.md)
+at the pinned revision, read on December 23, 2026. HoBo has not yet confirmed
+them, returning owners’ choices or declining access on an installed Nod.
+Treat the defaults of any other revision as unknown until you read its guide.
+
 ## Start the assistant
 
 Use a single-owner Linux amd64 machine with Docker Engine 28 or newer,
