@@ -427,7 +427,7 @@ describe("release operator commands", () => {
 			campId: "south/production",
 			operationId: plan,
 		};
-		const keep = `On the CD host: hobo cd rollback --camp south/production --to set_0123456789abcdef --reason unknown-outcome --idempotency-key ${plan}\nThen propose a new plan.`;
+		const keep = `On the CD host: hobo cd rollback --camp south/production --to set_0123456789abcdef --reason unknown-outcome --idempotency-key keep-${plan}\nThen propose a new plan.`;
 		const stopped = await read(
 			{ ...unknown, currentSetId: "set_0123456789abcdef" },
 			["UNKNOWN_OUTCOME"],

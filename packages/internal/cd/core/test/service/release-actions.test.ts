@@ -1065,7 +1065,7 @@ describe("reviewed release submission", () => {
 			expect(step.currentSetId).toBe(currentSetId);
 			expect(keepSetCommand(step)).toBe(
 				currentSetId &&
-					`hobo cd rollback --camp eu --to ${setId} --reason unknown-outcome --idempotency-key ${step.operationId}`,
+					`hobo cd rollback --camp eu --to ${setId} --reason unknown-outcome --idempotency-key keep-${step.operationId}`,
 			);
 		},
 	);

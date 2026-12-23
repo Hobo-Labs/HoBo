@@ -268,7 +268,7 @@ Release, plan, and operation reads give the decision behind a hold in the
 | `RECOVERY_UNAVAILABLE` | A step failed, and the journal holds no healthy, unwithdrawn revision to return to. |
 | `HEALTH_UNKNOWN` | No current health sample applies and nothing else holds the release. A paused or blocked step reports its `rolloutStatus` instead. |
 | `INSUFFICIENT_EVIDENCE` | A submitted operation ended without a proven result. |
-| `UNKNOWN_OUTCOME` | The host could not confirm how a step ended, so its plan never runs again. |
+| `UNKNOWN_OUTCOME` | The host could not confirm how a step ended. It does not send that write again. |
 
 After `UNKNOWN_OUTCOME`, check what the destination serves, because the new
 revision may already be live. This happens when the host dies while it writes or
@@ -277,11 +277,13 @@ checks a release and nobody finishes the work within two minutes. The step's
 Set the journal records for that Camp. On the CD host, name that Set:
 
 ```sh
-hobo cd rollback --camp <campId> --to <currentSetId> --reason unknown-outcome --idempotency-key <operationId>
+hobo cd rollback --camp <campId> --to <currentSetId> --reason unknown-outcome --idempotency-key keep-<operationId>
 ```
 
-This ends the interrupted rollout and frees the Camp. The Camp keeps the Set you
-name, and nothing is sent to the provider again. Then propose a new plan, which
+The `keep-` prefix matters: an interrupted restore can already hold
+`<operationId>` as its own key. The command ends the interrupted rollout and
+frees the Camp. The Camp keeps the Set you name, and nothing is sent to the
+provider again. Then propose a new plan, which
 writes the release again and runs its own health checks. If the entry has no
 `currentSetId`, propose the new plan without a rollback: the step never started,
 the Camp has no Set, or a later promotion or rollback already changed the Camp.
