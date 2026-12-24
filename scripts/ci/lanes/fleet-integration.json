@@ -4,6 +4,7 @@
   "from": "scripts/ci/lanes/fleet-integration.sh",
   "events": ["pull_request"],
   "verdict": "tree",
+  "downloads": ["github.com", "release-assets.githubusercontent.com"],
   "paths": [
     "packages/internal/fleet/authority/**",
     "packages/internal/fleet/core/**",
