@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { STANDARD_CONNECTIVITY } from "@hobo/cloud-defaults/connectivity";
 import { STANDARD_RECIPE_TERMS } from "@hobo/cloud-defaults/deployment-recipes";
 import type { YardRuntime } from "@hobo/commands";
@@ -45,6 +44,7 @@ import {
 	type TrustEvidence,
 } from "@hobo/manifest-trust";
 import type { BindleDefinition } from "@hobo-labs/sdk";
+import { importCurrentModule } from "./current-module-import.js";
 import { FIRST_PARTY_DEFINITIONS } from "./first-party-catalog.js";
 import { isJsonObject } from "./json.js";
 import { stationEvidenceVerifier } from "./trust-root.js";
@@ -295,8 +295,8 @@ export async function loadProjectRecipes(
 	const file = join(projectDir, ".hobo", "recipes.mjs");
 	if (!existsSync(file)) return [];
 	try {
-		const authored = await import(pathToFileURL(file).href);
-		if (!Array.isArray(authored.default))
+		const authored = await importCurrentModule(file);
+		if (!("default" in authored) || !Array.isArray(authored.default))
 			throw new RecipePlaneError(
 				"invalid-recipe-module",
 				"`.hobo/recipes.mjs` must default-export an array of recipes authored with imported Yards",
@@ -433,7 +433,7 @@ const BASE_PROFILE_PATH = {
 	webhook: "http",
 };
 
-function isBindlePrimitive(value: string): value is BindlePrimitive {
+export function isBindlePrimitive(value: string): value is BindlePrimitive {
 	// SAFETY: assertion required at this I/O or test boundary.
 	return (BINDLE_PRIMITIVES as readonly string[]).includes(value);
 }

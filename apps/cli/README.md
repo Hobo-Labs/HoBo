@@ -97,6 +97,65 @@ arrives in `flags.home`. `hobo offer --at` takes epoch milliseconds and refuses
 anything else. `hobo serve --once` and `hobo serve cd --once` bind, report the
 address and return. Each verb's `--help` lists the options it reads.
 
+## Accepting an offer
+
+`hobo offer <recipe-id>` prints the terms, the offer digest and the exact
+`accept` and `decline` commands. It contacts no provider and records no
+decision. `--json` returns the same digest under `data.offerDigest` and the
+same terms under `data.review`. Offers are signed with an Ed25519 key derived
+from the owner's claim key. The owner's secret store supplies that key when one
+is configured. Otherwise the first offer creates it under `HOBO_HOME/claims`.
+
+`hobo offer accept` compiles the offer again. It refuses a changed digest or a
+missing consent, then signs and records the decision. An offer covers the whole
+Bindle, so HoBo refuses to compile one for a Bindle with resources it cannot
+describe, such as a schedule. The names in `requiredConsents` cannot contain
+a comma.
+
+Decisions are kept for each project path in `HOBO_HOME/offers`.
+`HOBO_HOME/claims/offer-owner.json` holds the owner's public key. A session with
+an agent identity, the HoBo MCP server and `hobo runbook` steps get an unsigned
+preview and cannot accept, decline or withdraw. They never load the owner's key.
+Neither the preview nor a refusal from `hobo offer` or `hobo up` shows them the
+project or home path. For the same terms and `--at`, the preview has the same
+`data.termsDigest` as the owner's review, so the two can be compared.
+`data.offerDigest` also covers the signature, so only the owner's review has it.
+HoBo cannot tell an agent from the owner when the
+agent runs in the owner's own shell without `HOBO_AGENT_ID`.
+
+`hobo up` checks the recorded decision before any provider or broker call:
+
+| Decision | What `hobo up` does |
+|---|---|
+| None, or withdrawn | Deploys without an offer |
+| Accepted and unchanged | Deploys with the accepted digests |
+| Accepted, but the terms or catalog changed | Stops with `HOBO_UP_OFFER_CHANGED` |
+| Accepted, but a resource's planned provider or product cannot be matched, or `--camp` names another Camp | Stops with `HOBO_UP_OFFER_PLACEMENT_CHANGED` |
+| Accepted and already used on another target | Stops with `HOBO_UP_OFFER_TARGET_CHANGED` |
+| Accepted, with `--to` or `--rollback` | Stops with `HOBO_UP_OFFER_REVISION_UNSUPPORTED` |
+| Expired | Stops with `HOBO_UP_OFFER_EXPIRED` |
+| Declined | Stops with `HOBO_UP_OFFER_DECLINED` |
+
+A remote broker must advertise `supportsOfferBinding` in its discovery
+document. HoBo sends it the accepted digests and provider ids as `offer`, and
+the accepted Camp as `camp` when the offer has only one. The
+broker must treat `offerDigest` as the idempotency key, return the existing
+deployment for a repeated digest, and echo `offerDigest` and `providerIds`.
+Repeating `hobo up` therefore returns the same deployment.
+`data.existingDeployment` is `yes` when the broker returned the recorded
+deployment, `possible` after a request with no confirmed result, and otherwise
+`no`. Accept a new offer to deploy later changes. The built-in local host does
+not report recipe product ids, so HoBo refuses to run an accepted offer there.
+
+If the broker does not confirm the terms, or creates a second deployment for
+the offer, HoBo stops with
+`HOBO_UP_OFFER_NOT_HONOURED` and will not send that offer again.
+
+If a response is lost, run `hobo up` again to recover the same deployment.
+While that result is unknown, HoBo refuses to accept different terms.
+`hobo offer withdraw` clears that hold, so check the broker for a deployment
+first. `hobo offer status` shows the decision and its deployment.
+
 When an offer has a trial lease, `hobo offer` also states the estimated monthly cost
 after the trial, from the project's `hobo.costs.json`. Without that file, or when the
 estimate is refused, it says the cost is unknown. An invalid file is refused with
@@ -179,8 +238,9 @@ The SDK reference documents the allowed actions, five-minute expiry,
 spending cap in millionths and audit lookup. Use `inspect` with the original
 operation ID after any interrupted delivery.
 
-A result of `failed`, `unknown`, `denied`, `refused` or `unavailable` exits
-with an error. For `unknown`, the executor named in the plan can send the same
+A result of `denied`, `refused` or `unavailable` exits with an error, and so does
+a change that ends `failed` or `unknown`. An `inspect` that reads such a change
+exits with 0 and shows its status, unless `--quiet` hides it. For `unknown`, the executor named in the plan can send the same
 `execute` request again. It only checks the deployment and never repeats the
 change. If a later operation has started, the result stays `unknown`. Use
 `diagnose` instead of trying again.
@@ -442,9 +502,17 @@ in the record reports the amount over its limit as `exceededBy`.
 and after each relay tick that changed it. The record holds `permitted`, `paused`,
 the `quotas`, the health of each role, the `evidence` reads and the host
 `telemetry`. Each entry from `observations` carries the time it was recorded
-as `atMs`. Entries from before the current window are left out. An
-`agent.pilot_unavailable` record means the window could not be read or does
-not match the scope.
+as `atMs`. Entries from before the current window are left out. A `waiting`
+or `failed` entry stays the role's state until a later relay tick runs the role
+again. The newest host entry for a role wins, so while any pull request waits,
+record `waiting` last. An `agent.pilot_unavailable` record means the window could not be
+read or does not match the scope.
+
+`window` and `observations` are called synchronously, at least once a second
+while a role runs. When the ledger is in a remote store such as Redis, keep a
+local snapshot, refresh it several times a second, and throw once it is stale.
+The allowed age adds to the second that a pause needs to abort running roles.
+A throw stops every role until the store answers again.
 
 ## HoBo's relay (`.hobo/hobo.json`)
 
@@ -757,6 +825,12 @@ It checks the CLI state records with the pinned cue from `cueBinary()` in `@hobo
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
 For an auth.md secret store, `hobo claim open secret-store` starts a fresh claim attempt through `@hobo/identity-secret-store-claim`'s `openOwnedClaimAction` and returns the verification URI, the user code and the code's own expiry as `data.action`; `test/claim-ceremony-verbs.test.ts` checks that the code comes from the provider at open time and that a code that has already expired is refused, never shown.
 
+Pending one-time actions are sealed under `<HoBo home>/claims/actions`, one file
+each. An id made only of letters, digits, `.`, `_` and `-` (at most 128
+characters, starting with a letter or digit) names its own file. Any other id,
+such as Netlify's `<deployment>#claim-url`, is stored under the SHA-256 of the id,
+so no id can share another's file or reach outside that directory.
+
 A trial ends at the earlier of its lease's `claimBy` and `expiresAt`. Every local
 `hobo claim` command applies a due expiry first, so a late `open`, `finalize` or
 `hobo claim <account>` is refused with `CLAIM_EXPIRED` and the provider is not
@@ -772,9 +846,41 @@ names resources that nobody claimed even when every claim item is complete.
 anything. An ended trial cannot be reopened in the same project.
 The expiry and one `claim.GuestLeaseCleanupRequested` event for each unowned
 resource are appended together, so a retry, a restart or a second process adds
-none. A request is not evidence that a provider removed anything, and nothing in
-this package carries it out yet. The records are `GuestLeaseCleanupRequestRecord`
-in `@hobo/claims`; `test/claim-expiry.test.ts` runs the cases on a frozen clock.
+none. A request is not evidence that a provider removed anything.
+
+`hobo serve control` checks every trial in `HOBO_HOME` when it starts and then
+one minute after each check ends, so a trial expires without anyone running a
+claim command. With `--home` set to another directory it checks no trials, and
+`--once` checks none either. For each resource requested for cleanup it does one
+of the following and logs the result:
+
+- With the `delete` policy it asks the provider's remover, which must confirm
+  that the resource is unclaimed before it deletes it. A failure is retried
+  after 15 minutes. Two processes never try the same resource at once.
+- A resource the provider reports as claimed is recorded as claimed and left
+  alone.
+- One the provider does not find is recorded as not found, because it may have
+  been deleted or moved by its owner.
+- A resource linked to one its owner kept is held, not deleted, and so is one
+  whose user is not confirmed as removed. An app that was kept never loses its
+  database this way. Finish the transfer or remove the resource at the provider.
+- With any other policy, or for a provider without a remover, it leaves the
+  resource and says so. The shipped CLI has no removers yet. An owner may have
+  claimed such a resource without running `hobo claim finalize`, so an operator
+  confirms at the provider that nobody claimed it before removing it there.
+
+Each check expires every due trial first. It then handles up to eight trials at
+once, starting at a different one each time, and starts no new cleanup after a
+minute, so a slow provider does not hold
+up expiry. The rest wait for the next check.
+
+`hobo claim status` shows the result for each resource. A host that composes the
+CLI passes removers as `trialResourceRemovers`. If its runtime keeps trials in
+its own store, it also sets `hostOwnsTrialStore`, so they are checked whatever
+`--home` is.
+The request records are `GuestLeaseCleanupRequestRecord` in `@hobo/claims`;
+`test/claim-expiry.test.ts` and `test/trial-sweep.test.ts` run the cases on a
+frozen clock.
 
 Local launch, receipt, and lifecycle event payloads have executable
 Protobuf/CUE contracts in `data-models/composition.*`. Credential material stays
@@ -801,7 +907,10 @@ Create it with
 `docker compose --profile '*' config --no-interpolate --format json`, which
 includes services behind a profile and leaves variables as names. The review
 shows each service, volume, hostname, network, config and secret reference
-once. A service labeled `hobo.schedule` is a scheduled job. Hostnames come from `hostname` and
+once. Common Postgres, MySQL, MariaDB, Percona, MongoDB, Redis and Valkey
+images are recognized by repository name, with any registry, tag or digest. Any
+other prebuilt image that writes to a volume is marked `move-separately`, so
+check with its owner whether it is a database before recreating it. A service labeled `hobo.schedule` is a scheduled job. Hostnames come from `hostname` and
 from Traefik `Host` rules in `labels` or `deploy.labels`.
 
 Every entry is marked `adopt`, `recreate`, `move-separately` or `unsupported`.

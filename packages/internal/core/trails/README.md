@@ -16,7 +16,10 @@ Trails rechecks authorization at each engine call and journal write. Cutover
 claims the native fence, conditionally commits the route, then checks that
 route before requesting a signed receipt. The journal and engine may use
 different providers. If interrupted, resume with the same Set, generation,
-receiver and endpoints. Leave the native fence intact for recovery. During
+receiver and endpoints. An attempt that threw records `migration.Failed` and can
+be resumed, so `inspectDataHandover` reports it as `running`. It reports
+`blocked` once a rollback is decided or done. Leave the native fence intact for
+recovery. During
 soak, choose `hold`, `rollback` or `finalize`. Only finalization retires the
 source.
 
@@ -219,12 +222,9 @@ const outcome = await runUpgradeRollout({
    one migration is restored, every older one is restored after it, because a
    newer snapshot contains the older migration's changes. With
    `upgradedYardsOnHalt: "roll-back"`, a halt also returns the upgraded Yards,
-   newest first. `"keep"` leaves them on the new release. An upgraded Yard is
+   newest first. `"keep"` leaves them on the new release. Every Yard is
    inspected before it is returned, so `inspectYard` must also work while a
-   release is down. If another release was installed on it, it becomes
-   `needs-operator` and nothing more is rolled back. A Yard that started and has
-   not finished is not checked this way. Do not change its release by hand until
-   a run has settled it.
+   release is down. See [Release changed by hand](#release-changed-by-hand).
 
 A restore replaces the migrated tables with their snapshot, so writes made
 after the snapshot are lost. That window opens at the snapshot and closes when a
@@ -249,7 +249,8 @@ close it. Yards upgraded before a run returned `incomplete` are settled. A later
 halt or failure keeps them on the target release, and their `reasons` say so. A
 Yard is `needs-operator` when its
 release or data rollback fails, when the previous release is unhealthy
-afterwards, or when the executor held a migration. That also halts the rollout.
+afterwards, when the executor held a migration, when its release was changed by
+hand, or when an operator abandoned it. That also halts the rollout.
 Such a Yard is never reported as rolled back.
 
 ### Run one controller at a time
@@ -278,7 +279,9 @@ key can arrive when the Yard is already on `toRelease`, because the upgrade swap
 before it never took effect. It must then succeed.
 
 The controller sets no timeouts. Every port must bound its own calls, or one
-that never answers holds the lease and the rollout.
+that never answers holds the lease and the rollout. A halt check that keeps
+failing when a run starts rejects the run, even if the rollout already halted,
+because it could be asking to abandon a Yard.
 
 ### Resume after an error
 
@@ -290,13 +293,13 @@ same rollout id with another plan is refused with `PLAN_MISMATCH`.
 
 `probeHealth` returns `healthy: false` for a release that is down, and throws
 only when it could not find out. The controller calls `probeHealth`,
-`requestedHalt`, `replayErasures` and the inspection before a rollback up to five
-times, 5 seconds apart. When one keeps failing, or `bindMigration` fails, that
-Yard is left as it is and the run rejects at the end. Before that, the other
-Yards that already started are settled, and rolled back if the rollout halted.
-No further Yard starts once such errors and failed Yards exceed the wave's
-budget. Several errors reject as one `AggregateError`. A journal error or a lost
-lease stops the run at once.
+`requestedHalt`, `replayErasures` and the inspection of a started Yard before it
+changes it up to five times, 5 seconds apart. When one keeps failing, or
+`bindMigration` fails, that Yard is left as it is and the run rejects at the
+end. Before that, the other Yards that already started are settled, those of
+later waves included, and rolled back if the rollout halted. No further Yard of
+the wave starts once such errors and failed Yards exceed its budget, and no
+later wave starts a Yard. A journal error or a lost lease stops the run at once.
 
 When erasures cannot be replayed after a restore, the run rejects with
 `ERASURES_NOT_REPLAYED`. Rows erased since the snapshot are then live again.
@@ -307,6 +310,46 @@ report success, the Yard's reason says that such rows may be live.
 Reasons carry an error's name and code, never its message, which can quote data.
 Log the full error in the port that threw it. For `snapshot-refused` that is the
 schema port that `bindMigration` returned.
+
+### Yard that stays unreachable
+
+A run that ends with an error while started Yards are unsettled rejects with
+`UpgradeRolloutUnsettledError`. Its `yards` and message name each of those Yards
+with its reasons, its `code` is `YARDS_UNSETTLED` or `ERASURES_NOT_REPLAYED`, and
+its `cause` is the port's error, or an `AggregateError` of several. The reason is
+also journaled as `upgrade-rollout.YardUnsettled`. A journal error is thrown as
+it is. The next run names the Yards.
+
+The rollout stays open. Repair the Yard and run the same plan again to complete
+it. If the Yard cannot be repaired, let `requestedHalt` name it and run again:
+
+```ts
+requestedHalt: () => ({ reason: "host lost", abandonYards: ["yard-b"] }),
+```
+
+`abandonYards` is read when a run starts, also after a halt was decided. Each
+started Yard it names becomes `needs-operator` and no port is called for it. The
+other Yards are settled as for any halt, and the rollout closes as
+`needs-operator`. Its `reasons` keep the last recorded error, which says if
+erased rows are live again. The Yard keeps whatever release, half-applied
+migration and snapshots it had, so repair or delete it by hand. A Yard that is
+not started, was kept, or was already returned is not affected.
+
+### Release changed by hand
+
+A started Yard is inspected when a run resumes, and again before the resumed run
+changes it or any run returns it. The journal says which release to expect: the
+previous one before the swap, the target after it, either while a swap is
+unconfirmed. Any other release makes the Yard `needs-operator`, halts the rollout
+and is named in `reasons`. The controller does not swap that Yard or restore its
+data. Decide by hand which release and schema it should have. The rollout id is
+closed, so upgrade it under a new one.
+
+An upgraded Yard that cannot be inspected when a run resumes does not stop the
+run. The outcome keeps it `upgraded` and adds the inspection failure to its
+`reasons`. A Yard that a run left `upgraded` when it returned `incomplete` is
+settled and not checked again. A release changed while a run works on the Yard is
+found only by a health probe, a rollback or the next run.
 
 ### Migration streams and snapshots
 

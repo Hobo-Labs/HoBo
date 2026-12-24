@@ -6,6 +6,7 @@
  * discovery endpoints. Real hosted brokers plug in without changing CLI control flow.
  */
 
+import type { OfferConsent } from "@hobo/economics-broker";
 import type { PrincipalRef } from "@hobo-labs/core";
 import { mustGet } from "@hobo-labs/core/total-access";
 import {
@@ -39,7 +40,12 @@ export interface AnonymousSessionResult {
 	readonly restrictions: readonly string[];
 }
 
+export interface RemoteOfferBinding extends OfferConsent {
+	readonly providerIds: readonly string[];
+}
+
 export interface RemotePlaceRequest {
+	readonly offer?: RemoteOfferBinding;
 	readonly bindleName: string;
 	readonly projectDir: string;
 	readonly camp?: string | null;
@@ -49,6 +55,8 @@ export interface RemotePlaceRequest {
 }
 
 export interface RemotePlaceResult {
+	readonly offerDigest?: string;
+	readonly providerIds?: readonly string[];
 	readonly deploymentId: string;
 	readonly primaryUrl: string;
 	readonly status: string;
@@ -83,6 +91,7 @@ export interface RemoteBrokerClient {
 	discover(): Promise<BrokerDiscoveryDocument>;
 	createAnonymousSession(input?: {
 		readonly bindleName?: string;
+		readonly offer?: RemoteOfferBinding;
 	}): Promise<AnonymousSessionResult>;
 	place(request: RemotePlaceRequest): Promise<RemotePlaceResult>;
 	claim(request: RemoteClaimRequest): Promise<RemoteClaimResult>;
@@ -100,12 +109,25 @@ interface StringBag {
 export class RemoteBrokerClientError extends Error {
 	readonly code: string;
 	readonly data?: JsonObject;
-	constructor(message: string, code: string, data?: JsonObject) {
+	readonly nothingCreated: boolean;
+	constructor(
+		message: string,
+		code: string,
+		data?: JsonObject,
+		nothingCreated = false,
+	) {
 		super(message);
 		this.name = "RemoteBrokerClientError";
 		this.code = code;
+		this.nothingCreated = nothingCreated;
 		if (data !== undefined) this.data = data;
 	}
+}
+
+const AMBIGUOUS_CLIENT_ERRORS: ReadonlySet<number> = new Set([408, 409, 425]);
+
+function refusesOutright(status: number): boolean {
+	return status >= 400 && status < 500 && !AMBIGUOUS_CLIENT_ERRORS.has(status);
 }
 
 export function createRemoteBrokerClient(options: {
@@ -150,6 +172,8 @@ export function createRemoteBrokerClient(options: {
 			throw new RemoteBrokerClientError(
 				"broker discovery endpoint must remain on the selected broker origin and contain no user information",
 				"HOBO_BROKER_ENDPOINT_UNSAFE",
+				undefined,
+				true,
 			);
 		}
 		return resolved.toString();
@@ -167,10 +191,15 @@ export function createRemoteBrokerClient(options: {
 					"broker does not advertise anonymous support",
 					"HOBO_ANON_NOT_SUPPORTED",
 					{ brokerId: doc.brokerId },
+					true,
 				);
 			}
+			resolveUrl(doc.placeEndpoint);
 			if (options.mock) {
-				return options.mock.createAnonymousSession(input.bindleName);
+				return options.mock.createAnonymousSession(
+					input.bindleName,
+					input.offer,
+				);
 			}
 			const res = await fetchImpl(
 				resolveUrl(doc.anonymousSessionEndpoint, true),
@@ -183,6 +212,7 @@ export function createRemoteBrokerClient(options: {
 					},
 					body: JSON.stringify({
 						bindleName: input.bindleName ?? "unknown",
+						...(input.offer ? { offer: input.offer } : undefined),
 					}),
 				},
 			);
@@ -190,6 +220,8 @@ export function createRemoteBrokerClient(options: {
 				throw new RemoteBrokerClientError(
 					`anonymous session failed (HTTP ${res.status})`,
 					"HOBO_ANON_SESSION_FAILED",
+					undefined,
+					refusesOutright(res.status),
 				);
 			}
 			return parseAnonymousSession(await res.json());
@@ -214,6 +246,7 @@ export function createRemoteBrokerClient(options: {
 					camp: request.camp ?? null,
 					anonymous: request.anonymous === true,
 					claimToken: request.claimToken,
+					...(request.offer ? { offer: request.offer } : undefined),
 				}),
 			});
 			if (!res.ok) {
@@ -225,6 +258,7 @@ export function createRemoteBrokerClient(options: {
 						: `remote place failed (HTTP ${res.status})`,
 					"HOBO_REMOTE_PLACE_FAILED",
 					body,
+					refusesOutright(res.status),
 				);
 			}
 			return parsePlaceResult(await res.json(), request.credential);
@@ -273,7 +307,11 @@ export function createRemoteBrokerClient(options: {
 
 export interface MockRemoteBrokerState {
 	readonly discovery: BrokerDiscoveryDocument;
-	createAnonymousSession(bindleName?: string): AnonymousSessionResult;
+	readonly deploymentCount: number;
+	createAnonymousSession(
+		bindleName?: string,
+		offer?: RemoteOfferBinding,
+	): AnonymousSessionResult;
 	place(
 		request: RemotePlaceRequest,
 		discovery: BrokerDiscoveryDocument,
@@ -287,6 +325,7 @@ export interface MockRemoteBrokerState {
 export function createMockRemoteBrokerState(options?: {
 	readonly brokerUri?: string;
 	readonly supportsAnonymous?: boolean;
+	readonly supportsOfferBinding?: boolean;
 	readonly now?: () => number;
 }): MockRemoteBrokerState {
 	const brokerUri = (
@@ -308,9 +347,17 @@ export function createMockRemoteBrokerState(options?: {
 		}
 	>();
 	const tokens = new Map<string, string>(); // claimToken → deploymentId
+	const sessionsByOffer = new Map<string, AnonymousSessionResult>();
+	const placementsByOffer = new Map<string, RemotePlaceResult>();
+	const offerEcho = (offer: RemoteOfferBinding | undefined) =>
+		offer && {
+			offerDigest: offer.offerDigest,
+			providerIds: offer.providerIds,
+		};
 
 	const discovery = defaultMockDiscovery(brokerUri, {
 		supportsAnonymous,
+		supportsOfferBinding: options?.supportsOfferBinding !== false,
 		authMethods: supportsAnonymous
 			? ["svid", "oidc", "dpop", "anonymous"]
 			: ["svid", "oidc", "dpop"],
@@ -318,7 +365,12 @@ export function createMockRemoteBrokerState(options?: {
 
 	return {
 		discovery,
-		createAnonymousSession(bindleName = "app") {
+		get deploymentCount() {
+			return deployments.size;
+		},
+		createAnonymousSession(bindleName = "app", offer) {
+			const existing = offer && sessionsByOffer.get(offer.offerDigest);
+			if (existing) return existing;
 			if (!supportsAnonymous) {
 				throw new RemoteBrokerClientError(
 					"broker does not advertise anonymous support",
@@ -349,7 +401,7 @@ export function createMockRemoteBrokerState(options?: {
 				bindleName,
 			});
 			tokens.set(claimToken, deploymentId);
-			return {
+			const session: AnonymousSessionResult = {
 				ephemeralPrincipal,
 				accessToken: `anon-access-${deploymentId}`,
 				claimToken,
@@ -360,6 +412,8 @@ export function createMockRemoteBrokerState(options?: {
 				deploymentId,
 				restrictions: discovery.restrictions ?? [],
 			};
+			if (offer) sessionsByOffer.set(offer.offerDigest, session);
+			return session;
 		},
 		place(request, doc) {
 			if (request.anonymous && request.claimToken) {
@@ -392,9 +446,13 @@ export function createMockRemoteBrokerState(options?: {
 						? { humanPrincipal: request.credential.humanPrincipal }
 						: undefined),
 					credentialScheme: request.credential.scheme,
+					...offerEcho(request.offer),
 				};
 			}
 
+			const existing =
+				request.offer && placementsByOffer.get(request.offer.offerDigest);
+			if (existing) return existing;
 			const deploymentId = `dep-auth-${Math.random().toString(36).slice(2, 10)}`;
 			const primaryUrl = `https://${deploymentId}.broker.hobo.example.com`;
 			const resources = { web: "provisioned", api: "provisioned" };
@@ -408,7 +466,7 @@ export function createMockRemoteBrokerState(options?: {
 				expiresAt: now() + 86400_000,
 				bindleName: request.bindleName,
 			});
-			return {
+			const placed: RemotePlaceResult = {
 				deploymentId,
 				primaryUrl,
 				status: "deployed",
@@ -419,7 +477,11 @@ export function createMockRemoteBrokerState(options?: {
 					? { humanPrincipal: request.credential.humanPrincipal }
 					: undefined),
 				credentialScheme: request.credential.scheme,
+				...offerEcho(request.offer),
 			};
+			if (request.offer)
+				placementsByOffer.set(request.offer.offerDigest, placed);
+			return placed;
 		},
 		claim(request) {
 			const deploymentId = tokens.get(request.claimToken);
@@ -512,6 +574,12 @@ function parsePlaceResult(
 		status: isJsonString(raw.status) ? raw.status : "deployed",
 		brokerId: requireField(raw, "brokerId"),
 		resources,
+		...(isJsonString(raw.offerDigest)
+			? { offerDigest: raw.offerDigest }
+			: undefined),
+		...(Array.isArray(raw.providerIds) && raw.providerIds.every(isJsonString)
+			? { providerIds: raw.providerIds.filter(isJsonString) }
+			: undefined),
 		...(isJsonString(raw.claimToken)
 			? { claimToken: raw.claimToken }
 			: undefined),
