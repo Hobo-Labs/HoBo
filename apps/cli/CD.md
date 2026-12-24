@@ -1870,8 +1870,18 @@ stays refused, also with a new command key. To continue:
    provider. Skip it if the Camp has no Set yet.
 3. Propose a new plan.
 
-A Yard with progressive traffic or a migration refuses the new plan and needs
-an incident operator.
+A Yard with progressive traffic refuses the new plan and needs an incident
+operator.
+
+A plan with a migration depends on whether its Set was recorded:
+
+- Without the Set, propose the same build again. The copy continues where it
+  stopped. A build without the migration is accepted too and leaves the data on
+  the source.
+- With the Set, step 3 is refused. An incident operator reviews a recovery that
+  names the Camp's previous Set as `restoreSetId`, then runs `recover`. The new
+  plan is accepted afterwards. The data stays on the source. Until the stopped
+  copy is settled, no build can migrate this dataset on the Camp.
 
 ```sh
 hobo cd rollback --camp south/production --to set-1 --reason settle --idempotency-key settle-1
