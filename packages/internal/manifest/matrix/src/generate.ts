@@ -193,11 +193,11 @@ export function generateCapabilityMatrix(
 		const semantics = definition.semantics;
 		if (semantics === undefined) continue;
 		const evidence = input.trustEvidence.get(semantics.trustEvidenceRef);
-		subjectInputs.push(
-			evidence === undefined
-				? { subjectId: definition.id }
-				: { subjectId: definition.id, evidence },
-		);
+		subjectInputs.push({
+			subjectId: definition.id,
+			product: { ...semantics, definitionId: definition.id },
+			...(evidence !== undefined ? { evidence } : undefined),
+		});
 	}
 	const bundleInput = {
 		subjects: subjectInputs,

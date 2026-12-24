@@ -11,16 +11,24 @@ export const ANONYMOUS_PRINCIPAL: PrincipalRef = Object.freeze({
 });
 export const ERASED_PRINCIPAL_PREFIX = "subject:";
 
+export interface AccountIdentity {
+	readonly issuer: string;
+	readonly tenant: string;
+}
+
 export interface DeploymentOwnership {
 	readonly owner?: PrincipalRef;
 	readonly holder?: PrincipalRef;
+	readonly holderIdentity?: AccountIdentity;
 	readonly claimed?: boolean;
 	readonly pendingClaimBy?: PrincipalRef;
+	readonly pendingClaimIdentity?: AccountIdentity;
 }
 
 export interface DeploymentAccessScope {
 	readonly tenant: string;
 	readonly actor: PrincipalRef;
+	readonly identity?: AccountIdentity;
 }
 
 type OwnershipEvent = Pick<EventEnvelope, "type" | "data"> & {
@@ -55,6 +63,39 @@ export function samePrincipal(
 	);
 }
 
+const UNUSABLE_IDENTITY: AccountIdentity = Object.freeze({
+	issuer: "",
+	tenant: "",
+});
+
+export function usableIdentity(identity: AccountIdentity | undefined): boolean {
+	return identity === undefined || Boolean(identity.issuer && identity.tenant);
+}
+
+export function matchesIdentity(
+	recorded: AccountIdentity | undefined,
+	identity: AccountIdentity | undefined,
+): boolean {
+	return (
+		usableIdentity(identity) &&
+		(recorded === undefined ||
+			(recorded.issuer === identity?.issuer &&
+				recorded.tenant === identity.tenant))
+	);
+}
+
+function recordedIdentity(
+	data: OwnershipEvent["data"],
+): AccountIdentity | undefined {
+	const identity = isJsonObject(data) ? data.identity : undefined;
+	if (identity === undefined) return undefined;
+	return isJsonObject(identity) &&
+		isJsonString(identity.issuer) &&
+		isJsonString(identity.tenant)
+		? { issuer: identity.issuer, tenant: identity.tenant }
+		: UNUSABLE_IDENTITY;
+}
+
 function isErased({ id, delegatedBy }: PrincipalRef): boolean {
 	return (
 		id.startsWith(ERASED_PRINCIPAL_PREFIX) ||
@@ -80,13 +121,20 @@ export function advanceDeploymentOwnership(
 				: { ...ownership, owner: { kind: actor.kind, id: actor.id } };
 		case CLOUD_EVENTS.DeploymentHeld:
 		case CLOUD_EVENTS.DeploymentRequested:
+			if (
+				samePrincipal(activeHolder(ownership), actor) &&
+				ownership.holderIdentity === undefined
+			)
+				return { ...ownership, holderIdentity: recordedIdentity(data) };
 			return activeHolder(ownership)
 				? ownership
 				: {
 						holder: actor,
+						holderIdentity: recordedIdentity(data),
 						owner: { kind: actor.kind, id: actor.id },
 						claimed: undefined,
 						pendingClaimBy: undefined,
+						pendingClaimIdentity: undefined,
 					};
 		case CLOUD_EVENTS.DeploymentClaimed: {
 			const newOwner = isJsonObject(data) ? data.newOwner : undefined;
@@ -101,9 +149,23 @@ export function advanceDeploymentOwnership(
 				kind: accepted ? actor.kind : "user",
 				id: newOwner.id,
 			};
+			const identity = recordedIdentity(data);
 			return accepted
-				? { owner, holder: actor, claimed: true, pendingClaimBy: undefined }
-				: { ...ownership, owner, claimed: true, pendingClaimBy: actor };
+				? {
+						owner,
+						holder: actor,
+						holderIdentity: identity,
+						claimed: true,
+						pendingClaimBy: undefined,
+						pendingClaimIdentity: undefined,
+					}
+				: {
+						...ownership,
+						owner,
+						claimed: true,
+						pendingClaimBy: actor,
+						pendingClaimIdentity: identity,
+					};
 		}
 		default:
 			return ownership;
@@ -119,31 +181,50 @@ export function foldDeploymentOwnership(
 export function holdsDeployment(
 	ownership: DeploymentOwnership,
 	actor: PrincipalRef,
+	identity?: AccountIdentity,
 ): boolean {
 	const holder = activeHolder(ownership);
-	return holder === undefined || samePrincipal(holder, actor);
+	return (
+		usableIdentity(identity) &&
+		(holder === undefined ||
+			(samePrincipal(holder, actor) &&
+				matchesIdentity(ownership.holderIdentity, identity)))
+	);
+}
+
+export function madePendingClaim(
+	{ pendingClaimBy, pendingClaimIdentity }: DeploymentOwnership,
+	actor: PrincipalRef,
+	identity?: AccountIdentity,
+): boolean {
+	return (
+		samePrincipal(pendingClaimBy, actor) &&
+		matchesIdentity(pendingClaimIdentity, identity)
+	);
 }
 
 export function mayAccessDeployment(
 	ownership: DeploymentOwnership,
 	actor: PrincipalRef,
+	identity?: AccountIdentity,
 ): boolean {
 	return (
-		holdsDeployment(ownership, actor) ||
+		holdsDeployment(ownership, actor, identity) ||
 		(samePrincipal(ownership.holder, ANONYMOUS_PRINCIPAL) &&
-			ownership.pendingClaimBy === undefined)
+			(ownership.pendingClaimBy === undefined ||
+				madePendingClaim(ownership, actor, identity)))
 	);
 }
 
 export async function readAccessibleDeployment(
 	store: Pick<EventStore, "read">,
 	deploymentId: string,
-	{ tenant, actor }: DeploymentAccessScope,
+	{ tenant, actor, identity }: DeploymentAccessScope,
 ): Promise<EventEnvelope[]> {
 	const events = await collectStream(store, `deployment:${deploymentId}`);
 	if (events.some((event) => event.tenant !== tenant)) return [];
 	assertDeploymentHistoryScope(events, deploymentId, tenant);
-	return mayAccessDeployment(foldDeploymentOwnership(events), actor)
+	return mayAccessDeployment(foldDeploymentOwnership(events), actor, identity)
 		? events
 		: [];
 }

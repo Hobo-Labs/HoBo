@@ -18,7 +18,7 @@
     {
       "description": "read .hobo/ci.json at the pull request's base branch",
       "providerState": "octo/app's main branch turns relay mode, the title types and the lint check on",
-      "request": { "method": "GET", "path": "/repos/octo/app/contents/.hobo%2Fci.json", "query": { "ref": ["main"] } },
+      "request": { "method": "GET", "path": "/repos/octo/app/contents/.hobo/ci.json", "query": { "ref": ["main"] } },
       "response": {
         "status": 200,
         "body": {

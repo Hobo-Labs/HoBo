@@ -439,6 +439,15 @@ The [queue recovery model](../../.agents/skills/verify-ci-queue-recovery/VERIFY.
 states what is proven and assumed, and `scripts/test/merge-queue-reaper.test.ts`
 fails when the workflow no longer matches it.
 
+When GitHub rate limits a read, the reaper waits and reads again. It waits as
+long as `Retry-After` or the rate-limit reset asks, or one minute when GitHub
+names neither, and never less than 15 seconds. It gives up when the next read
+would fall more than two minutes after it started, reads included, and the
+next wakeup takes over. The step has six minutes, so this wait and the wait
+for a young orphan both fit. The log names GitHub's message and the requests left. On
+2026-12-24 GitHub answered 403 to Actions listings for six minutes, and 15
+passes in a row failed on their first refused read.
+
 The reaper does not read the `gh-readonly-queue` ref listing, which is wrong
 in both directions. At 04:32Z on 2026-12-20 it returned 11 branches while 12
 entries were queued, and a reaper that cancelled unlisted runs cancelled three
@@ -480,8 +489,8 @@ also finds captured runs that automatic sweeps have already passed.
 Every workflow draws on one hourly `GITHUB_TOKEN` allowance. When GitHub refuses
 the reaper or the sweep because that allowance is spent, or for a secondary limit,
 the step fails with a `hobo-ci-recovery-throttled` error naming the limit and, for
-the allowance, when it resets. It does not wait for the reset. A failed run does
-not count as a sweep, so the next pass covers its window too. A 403 whose body does
+the allowance, when it resets. The reaper first waits as long as GitHub asks, for
+at most two minutes a run; the sweep does not wait. A failed run does not count as a sweep, so the next pass covers its window too. A 403 whose body does
 not name a rate limit is a permission error and fails as `answered 403`.
 
 The sweep, the CI health monitor, merge flow, the provider ledger and the Fabric

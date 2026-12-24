@@ -5,9 +5,9 @@ import type {
 	AppendResult,
 	DurableCommitRequest,
 	DurableCommitResult,
+	DurableEventStore,
 	EventEnvelope,
 	EventInput,
-	ReadAllOptions,
 	SnapshotRecord,
 } from "@hobo/core";
 import { StorageWorkerTerminatedError } from "@hobo/core";
@@ -137,12 +137,14 @@ export class StorageWorkerClient {
 		return revived as never;
 	}
 
-	async readAll(options?: ReadAllOptions): Promise<RevivedValue[]> {
-		const req: StorageWorkerRequest =
-			options === undefined
-				? { id: this.nextId(), op: "readAll" }
-				: { id: this.nextId(), op: "readAll", options };
-		const revived = await this.call(req);
+	async readAll(
+		options: Parameters<DurableEventStore["readAll"]>[0],
+	): Promise<RevivedValue[]> {
+		const revived = await this.call({
+			id: this.nextId(),
+			op: "readAll",
+			options,
+		});
 		if (!Array.isArray(revived)) {
 			throw new TypeError("readAll worker payload must be an array");
 		}
