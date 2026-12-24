@@ -64,6 +64,7 @@ typed failures and a **Runbook** section; `konsistent` enforces the README).
 | `@hobo/cd-core/placement` | `src/placement/` | Deterministic Placement and score snapshots (D20, I18, I19) |
 | `@hobo/cd-core/fanout` | `src/fanout/` | Fan-out controller (D21, I20) |
 | `@hobo/cd-core/failover` | `src/failover/` | Failover and rebalance sagas (D23, I21) |
+| `@hobo/cd-core/escalation` | `src/escalation/` | On-call paging: rotation and receiver ports, missed-deadline escalation, human answers |
 | `@hobo/cd-core/posture` | `src/posture/` | Policy bindings, shadow decisions, posture service (D24, D25, I22, I23) |
 | `@hobo/cd-core/compose` | `src/compose/` | Composition used by `@hobo/cli` |
 | `@hobo/cd-core/testing` | `src/testing/` | Reusable in-process doubles for CD boundaries |

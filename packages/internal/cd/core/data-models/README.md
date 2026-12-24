@@ -6,6 +6,7 @@ Protobuf first, CUE constraints beside it, parse-don't-validate in TypeScript
 | File | Role |
 |---|---|
 | `cd.proto` | Every `@hobo/cd-core` record and event body (`package hobo.cd`). **Frozen**: only the coordinator amends it. Records reference each other by string id. |
+| `escalation.proto`, `escalation.cue` | Event bodies of `src/escalation/` and their constraints. |
 | `yard_attestation.{proto,cue}` | The statement a Yard signs about its policy-engine build. The deploy gate reads it; `fixtures/yard_attestation` holds a valid and an invalid record. |
 | `buf.yaml` | `buf lint` configuration (DEFAULT rules). |
 | `release_lineage.cue` | The stable revision and health breach link in release reads (`src/service/release-lineage.ts`). |

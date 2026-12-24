@@ -195,7 +195,9 @@ Prices and the budget are synthetic, and billed costs stay unknown.
 Run `pnpm staging:cutover --probes-per-step=41` for a loopback rehearsal of
 more than 120 requests. Add `--fail-canary` to inject a failed readiness
 observation at 50% and verify that traffic returns to the first host within
-60 seconds. That flag requires the loopback provider.
+60 seconds. Use `--deny-recovery` instead to refuse that recovery and verify
+that it stays pending with no further route write, also after a restart. Both
+flags require the loopback provider.
 
 | Lane | Binding | Gate | Status |
 |---|---|---|---|

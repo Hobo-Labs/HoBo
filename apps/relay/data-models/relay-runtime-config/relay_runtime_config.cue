@@ -30,4 +30,5 @@ package vercel
 	TURSO_AUTH_TOKEN?:                 string & =~"^[!-~]{1,4096}$"
 	BLOB_STORE_ID?:                    string & =~"^(store_)?[A-Za-z0-9]{1,64}$"
 	HOBO_CI_CACHE_OFFERS_JSON?:        string & =~"(?s)^.{2,}$"
+	VERCEL_USAGE_TOKEN?:               string & =~"^[!-~]{1,1024}$"
 }

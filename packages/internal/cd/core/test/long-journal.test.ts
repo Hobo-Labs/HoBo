@@ -23,6 +23,10 @@ import {
 	RAIL_EVENT_TYPES,
 } from "../src/compose/rails.js";
 import {
+	createEscalations,
+	ESCALATION_EVENTS,
+} from "../src/escalation/index.js";
+import {
 	CD_DEFAULTS,
 	CD_EVENTS,
 	CD_STREAMS,
@@ -44,6 +48,14 @@ import {
 	RecordingTelemetry,
 	TENANT,
 } from "./builds/fakes.js";
+import {
+	contextOf,
+	fakeReceiver,
+	fakeRotation,
+	INCIDENT,
+	MINUTE,
+	POLICY,
+} from "./escalation/fakes.js";
 import { githubPublisher } from "./ingest/oidc.js";
 import { FakeDesired, FakeRails, FakeTopology } from "./inventory/fakes.js";
 import { createFakeArtifactStore, deltaId } from "./sets/fakes.js";
@@ -251,5 +263,31 @@ describe("readers of a journal longer than one page", () => {
 		expect(await eventsOf(store, CD_EVENTS.FanoutStarted, TENANT)).toHaveLength(
 			PAGE + 1,
 		);
+	});
+
+	it("escalates an incident opened after a page of others on the first tick of a new host", async () => {
+		for (let index = 0; index < PAGE; index++)
+			await store.append(
+				`other-escalation-${index}`,
+				[{ type: ESCALATION_EVENTS.opened, data: {} }],
+				{ expectedSeq: 0, actor: OPERATOR, tenant: "other" },
+			);
+		const receiver = fakeReceiver(time);
+		const host = () =>
+			createEscalations({
+				store,
+				rotation: fakeRotation("ada", "grace"),
+				receiver,
+			});
+		const ctx = contextOf(time);
+		await host().open(INCIDENT, POLICY, ctx);
+		time.advance(5 * MINUTE);
+
+		await host().tick(ctx);
+
+		expect(receiver.requests.map((page) => page.responderId)).toEqual([
+			"ada",
+			"grace",
+		]);
 	});
 });
