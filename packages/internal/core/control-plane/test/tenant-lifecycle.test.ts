@@ -261,6 +261,7 @@ describe("subject erasure", () => {
 	it("replays an erasure that only the journal or only the key store remembers", async () => {
 		const h = harness();
 		await h.append("acme", "deployment:acme", REQUESTED, ALICE);
+		await h.append("globex", "deployment:globex", REQUESTED);
 		await h.lifecycle.close("globex");
 		const early = { journal: h.journal.backup(), keys: h.keys.backup() };
 		await requestErasure(h);
@@ -559,10 +560,17 @@ describe("tenant closure and erasure", () => {
 		expect(tenantErasureComplete(receipt)).toBe(false);
 	});
 
-	it("refuses to erase a tenant it has never held", async () => {
+	it("refuses to close or erase a tenant it has never held", async () => {
 		const h = harness();
 		await h.append("acme", "deployment:acme", REQUESTED);
-		await h.lifecycle.close("amce");
+		await expect(h.lifecycle.close("amce")).rejects.toMatchObject({
+			code: "tenant-unknown",
+		});
+		expect(await h.keys.keys.closure("amce")).toBeUndefined();
+		await h.keys.keys.close({
+			tenant: "amce",
+			closedAt: "2026-12-01T00:00:00.000Z",
+		});
 		await expect(eraseTenant(h, "amce")).rejects.toMatchObject({
 			code: "tenant-unknown",
 		});
@@ -639,6 +647,7 @@ describe("what an erasure leaves for everybody else", () => {
 
 	it("reconciles the other tenants when one key store row is unusable", async () => {
 		const h = harness();
+		await h.append("acme", "deployment:acme", REQUESTED);
 		await h.lifecycle.close("acme");
 		await h.keys.keys.close({ tenant: "globex", closedAt: "yesterday" });
 		await h.keys.keys.close({

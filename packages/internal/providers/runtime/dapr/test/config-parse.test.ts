@@ -56,38 +56,81 @@ describe("parseDaprDeployMode", () => {
 
 describe("tenantScopedAppId", () => {
 	it("prefixes tenant and camp onto a bare app name", () => {
-		// This is the whole isolation mechanism: two tenants' `orders` apps have
-		// to be two Dapr identities.
 		expect(tenantScopedAppId("acme", "camp-1", "orders")).toBe(
-			"acme.camp-1.orders",
+			"acme--camp-1--orders",
 		);
 	});
 
-	it("leaves an already-scoped name alone", () => {
-		// Scoping twice would produce `acme.camp-1.acme.camp-1.orders`, which no
-		// sidecar answers to — and the caller would see invocation timeouts
-		// rather than a naming error.
-		expect(tenantScopedAppId("acme", "camp-1", "acme.camp-1.orders")).toBe(
-			"acme.camp-1.orders",
+	it("does not scope an already-scoped name twice, which no sidecar would answer to", () => {
+		expect(tenantScopedAppId("acme", "camp-1", "acme--camp-1--orders")).toBe(
+			"acme--camp-1--orders",
 		);
 	});
 
-	it("treats any name already starting with the tenant as scoped", () => {
-		// The check is on the tenant prefix, not the full triple, so a name
-		// scoped under a different camp is left as-is. Pinned deliberately: the
-		// tenant is the isolation boundary, and re-scoping across camps within
-		// one tenant would rename an app that is already addressable.
-		expect(tenantScopedAppId("acme", "camp-2", "acme.camp-1.orders")).toBe(
-			"acme.camp-1.orders",
+	it("keeps a name scoped to another camp of the same tenant, which is already addressable", () => {
+		expect(tenantScopedAppId("acme", "camp-2", "acme--camp-1--orders")).toBe(
+			"acme--camp-1--orders",
 		);
 	});
 
-	it("refuses an empty tenant, camp, or app", () => {
-		// An empty tenant collapses the isolation entirely — every tenant's
-		// apps would scope to `.camp.app`.
+	it("refuses an empty tenant, camp, or app, which would merge identities", () => {
 		expect(() => tenantScopedAppId("", "camp-1", "orders")).toThrow(/tenantId/);
 		expect(() => tenantScopedAppId("acme", "", "orders")).toThrow(/campId/);
 		expect(() => tenantScopedAppId("acme", "camp-1", "")).toThrow(/app/);
+	});
+
+	it("escapes what daprd rejects or what could make two ids equal", () => {
+		expect(tenantScopedAppId("acme.com", "camp_1", "my app")).toBe(
+			"acme_2e_com--camp_5f_1--my_20_app",
+		);
+		const parts = ["a", "b", "a.b", "a-b", "a--b", "-a", "a-", "a_2e_b", "é"];
+		const ids = parts.flatMap((tenant) =>
+			parts.flatMap((camp) =>
+				parts.map((app) => tenantScopedAppId(tenant, camp, app)),
+			),
+		);
+		expect(new Set(ids).size).toBe(parts.length ** 3);
+		for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9_-]+$/u);
+	});
+
+	it("does not take another tenant's scoped name as its own", () => {
+		expect(tenantScopedAppId("acme", "camp", "other--camp--app")).toBe(
+			"acme--camp--other-_2d_camp-_2d_app",
+		);
+	});
+
+	it.each([
+		["acme", "acme--prod--my.app", "acme--prod--my_2e_app"],
+		["acme", "acme--camp_1--orders", "acme--camp_5f_1--orders"],
+		["acme.com", "acme.com--prod--orders", "acme_2e_com--prod--orders"],
+		["acme.com", "acme_2e_com--prod--orders", "acme_2e_com--prod--orders"],
+	])("escapes a scoped name of %s once: %s", (tenant, name, id) => {
+		expect(tenantScopedAppId(tenant, "prod", name)).toBe(id);
+	});
+
+	it.each(["acme--prod--", "acme----orders"])(
+		"refuses the scoped name %s with an empty part",
+		(name) => {
+			expect(() => tenantScopedAppId("acme", "prod", name)).toThrow(/app/);
+		},
+	);
+
+	it("refuses an id that Kubernetes cannot use as a label", () => {
+		const parse = (overrides: Record<string, string>) =>
+			parseDaprRuntimeConfig(doc({ mode: "kubernetes", ...overrides })).appId;
+		expect(parse({ appId: "a".repeat(44) })).toHaveLength(58);
+		for (const overrides of [
+			{ appId: "a".repeat(45) },
+			{ tenantId: "acme.com" },
+			{ tenantId: "Acme" },
+			{ tenantId: "3m" },
+		])
+			expect(() => parse(overrides)).toThrow(/Kubernetes/u);
+	});
+
+	it("keeps an escaped id when a config is parsed again", () => {
+		const config = parseDaprRuntimeConfig(doc({ tenantId: "acme.com" }));
+		expect(parseDaprRuntimeConfig({ ...config }).appId).toBe(config.appId);
 	});
 
 	it("refuses a non-string in any position", () => {
@@ -137,7 +180,7 @@ describe("parseDaprRuntimeConfig — required fields", () => {
 		// default would make every tenant's unnamed app share one identity.
 		expect(
 			parseDaprRuntimeConfig({ tenantId: "acme", campId: "c" }).appId,
-		).toBe("acme.c.app");
+		).toBe("acme--c--app");
 	});
 
 	it("refuses an explicitly empty app name rather than defaulting it", () => {
@@ -267,7 +310,7 @@ describe("the parsed config is frozen", () => {
 describe("defaultDaprRuntimeConfig", () => {
 	it("produces a scoped, actor-and-pubsub-enabled self-hosted config", () => {
 		const config = defaultDaprRuntimeConfig("acme", "camp-1");
-		expect(config.appId).toBe("acme.camp-1.app");
+		expect(config.appId).toBe("acme--camp-1--app");
 		expect(config.mode).toBe("self-hosted");
 		expect(config.actorsEnabled).toBe(true);
 		expect(config.pubsubEnabled).toBe(true);

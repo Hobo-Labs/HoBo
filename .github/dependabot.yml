@@ -117,7 +117,6 @@ updates:
       - /packages/internal/providers/ci/gh-actions/deploy
       - /packages/internal/providers/ci/gh-actions/deploy/ci-runner
       - /packages/internal/providers/ci/gh-actions/deploy/ci-runner/*
-      - /packages/internal/runtime/oci/deploy
     schedule:
       interval: weekly
       day: monday

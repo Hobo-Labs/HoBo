@@ -488,7 +488,7 @@ export function createClaimCommand(
 				ok: true,
 				status: "claimed",
 				code: "HOBO_OK",
-				message: `hobo claim: bound "${deploymentId}" to ${account} (${Object.keys(row.resources).length} resource(s) preserved).${standing.canCorrect && !isSelf ? ` You can correct this until ${account} signs in and runs \`hobo claim ${account}\` to accept it.` : ""}${cleanup.length === 0 ? "" : ` ${cleanup.length} trial resource(s) that nobody claimed are still requested for cleanup.`}`,
+				message: `hobo claim: bound "${deploymentId}" to ${account} (${Object.keys(row.resources).length} resource(s) preserved).${standing.canCorrect && !isSelf ? ` You can correct this until ${account} signs in and runs \`hobo claim ${account}\` to accept it.` : ""}${cleanup.length === 0 ? "" : ` ${cleanup.length} trial resource(s) that nobody claimed are not kept. Run hobo claim status to see their cleanup.`}`,
 				data: {
 					command: "claim",
 					mode: "local",
