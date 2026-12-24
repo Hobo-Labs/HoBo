@@ -41,7 +41,7 @@ import "list"
 	workflowRef?:       string & !=""
 }
 
-#RunnerSkipReason: "not_configured" | "public_repository" | "fork_pull_request" | "needs_isolation" | "no_size" | "too_many_labels" | "not_provider_label" | "minutes_limit" | "minutes_runway" | "spend_limit" | "provider_unhealthy" | "fleet_off" | "fleet_full" | "no_machine" | "machine_paused" | "machine_not_shared" | "machine_full"
+#RunnerSkipReason: "not_configured" | "public_repository" | "fork_pull_request" | "needs_isolation" | "no_size" | "too_many_labels" | "not_provider_label" | "minutes_limit" | "minutes_runway" | "spend_limit" | "provider_unhealthy" | "fleet_off" | "fleet_full" | "no_machine" | "machine_paused" | "machine_not_shared" | "machine_full" | "offer_unusable" | "offer_full" | "budget_limit" | "ranked_lower"
 
 #RunnerRouteSkip: {key: #RunnerStepKey, reason: #RunnerSkipReason, detail?: string}
 

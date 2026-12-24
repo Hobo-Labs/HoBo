@@ -27,7 +27,7 @@ import { setupApi } from "./harness.js";
 const hash = (s: string) => sha256Digest(new TextEncoder().encode(s));
 export const app = "shop";
 const tenant = "t1";
-const proof = hash("evidence");
+export const proof = hash("evidence");
 const asset = hash("asset");
 
 type ReaderFixture = {
