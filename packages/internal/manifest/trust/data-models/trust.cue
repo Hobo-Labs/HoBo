@@ -45,6 +45,27 @@ import (
 	kinds: [...#RealizationKind]
 }
 
+#InapplicableChecks: {
+	"binding.rotation-preserves-identity"?:               "no-credential-survives-claim"
+	"bootstrap.proof-of-work-bounded"?:                   "no-proof-of-work"
+	"bootstrap.provider-reported-expiry"?:                "expiry-documented-by-provider"
+	"migration.cutover-after-verification"?:              "no-export-path"
+	"migration.export-integrity-digest"?:                 "no-export-path"
+	"migration.import-verified-at-distinct-destination"?: "no-export-path"
+	"migration.source-survives-failed-import"?:           "no-export-path"
+	"portability.export-profile"?:                        "no-export-path"
+}
+
+#DocumentedLifetime: {
+	source:          "provider-documentation"
+	url:             =~"^https://"
+	checked_at:      #CheckedAt
+	window_ms:       int & >0
+	created_at_ms:   int
+	last_seen_at_ms: int & >=created_at_ms
+	gone_at_ms:      int & >last_seen_at_ms
+}
+
 #TrustEvidence: {
 	schema_version:        "hobo.trust-evidence/v1"
 	provider_id:           #ProviderId
@@ -60,10 +81,24 @@ import (
 	claim_action_count:            int & >=0 & <=32
 	realizations?:                 #DeclaredRealizations
 	sponsor_backed?:               bool
+	inapplicable_checks?:          #InapplicableChecks & struct.MinFields(1)
+	documented_lifetime?:          #DocumentedLifetime
 	evidence_digest:               #Digest
 	signature:                     string & !=""
 	// A claim about the world cites where it came from.
 	source_refs: [...#EvidenceSourceRef] & [_, ...]
+	if documented_lifetime != _|_ {
+		inapplicable_checks!: "bootstrap.provider-reported-expiry"!: _
+	}
+	if inapplicable_checks != _|_ {
+		for check, _ in inapplicable_checks {
+			checks: (check)?: _|_
+		}
+		if inapplicable_checks."bootstrap.provider-reported-expiry" != _|_ {
+			documented_lifetime!: #DocumentedLifetime
+		}
+	}
+
 	// Evidence that expires before it was taken describes no window at all.
 	_expiryAfterTest: true & (expires_at > tested_at)
 }
