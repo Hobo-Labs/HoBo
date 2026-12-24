@@ -23,7 +23,9 @@ import { describe, expect, it } from "vitest";
 import {
 	BuildManifestRecordSchema,
 	type BuildRecord,
+	CampConditionType,
 	CampSetRecordSchema,
+	ConditionStatus,
 	DeltaRecordSchema,
 	FanoutState,
 	PipelineRecordSchema,
@@ -44,6 +46,7 @@ import type {
 	ComposedContinuousDelivery,
 	FanoutCostAuthority,
 } from "../../src/compose/wire.js";
+import { CD_STREAMS } from "../../src/events.js";
 import { createPlacementEngine } from "../../src/placement/index.js";
 import type {
 	BuildId,
@@ -228,6 +231,7 @@ function allowGate(asked: string[]): DeployGate {
 
 /** A host whose engine runs what its Set pins; convergence is observed, never assumed. */
 class FakeHosts {
+	readonly down = new Set<string>();
 	readonly running = new Map<string, string>();
 	readonly converges: string[] = [];
 	realizer(): Realizer {
@@ -258,7 +262,10 @@ class FakeHosts {
 				}
 				return observed(input, ctx);
 			},
-			observe: async (input, ctx) => observed(input, ctx),
+			observe: async (input, ctx) => {
+				if (this.down.has(input.campId)) throw new Error("no route to host");
+				return observed(input, ctx);
+			},
 		};
 	}
 }
@@ -373,7 +380,7 @@ async function station(
 	};
 }
 
-async function define(s: Station): Promise<void> {
+async function define(s: Station, soakMs = SOAK_MS): Promise<void> {
 	const { cd, ctx } = s;
 	// Inventory scans the journal from where it starts (cold start).
 	await cd.inventory.tick(ctx);
@@ -434,7 +441,7 @@ async function define(s: Station): Promise<void> {
 					fanout: {
 						strategy: "FANOUT_STRATEGY_PROGRESSIVE_PER_GROUP",
 						maxConcurrency: 1,
-						minSuccessMs: String(SOAK_MS),
+						minSuccessMs: String(soakMs),
 						progressDeadlineMs: String(3_600_000),
 						maxFailures: 1,
 						mandatoryGroups: ["pilot"],
@@ -700,6 +707,59 @@ describe("fan-out drives convergence through the composed promotion service (D20
 		expect([...qualified.qualifiedCampIds].sort()).toEqual([...CAMPS].sort());
 	});
 
+	it("keeps a silent converged Camp reachable while its host answers, so a later group starts after a long soak, and lets a dead host go unreachable", {
+		timeout: 60_000,
+	}, async () => {
+		const s = await station(COST);
+		await define(s, 300_000);
+		const conductor = s.cd.createReconciler({
+			mode: ReconcilerMode.CONDUCTOR,
+			reconcilerId: "conductor:test" as ReconcilerId,
+			campIds: CAMPS,
+			holderId: "test",
+		});
+		const reachable = async () =>
+			(await s.cd.inventory.status(HOST_B))?.conditions.find(
+				({ type }) => type === CampConditionType.REACHABLE,
+			)?.status;
+		await conductor.reconcileOnce(HOST_B, s.ctx);
+		await s.cd.inventory.tick(s.ctx);
+		expect(await s.cd.desired.current(HOST_B)).toBeUndefined();
+		expect(await reachable()).toBe(ConditionStatus.TRUE);
+
+		await adopt(s, conductor);
+		await pass(s, conductor, 10_000);
+		const recorded = async () => {
+			let events = 0;
+			for await (const _ of s.store.read(CD_STREAMS.campInventory(HOST_B)))
+				events++;
+			return events;
+		};
+		const settled = await recorded();
+		for (let i = 0; i < 12; i += 1) await pass(s, conductor, 10_000);
+		expect(await reachable()).toBe(ConditionStatus.TRUE);
+		expect(await recorded()).toBe(settled);
+
+		const { build, image } = await recordBuild(s, "v2");
+		const { fanoutId } = await startFanout(s, build.buildId);
+		for (let i = 0; i < 140; i += 1) await pass(s, conductor, 10_000);
+		const progress = await progressOf(s, fanoutId);
+		expect(progress.filter(({ outcome }) => outcome === "deferred")).toEqual(
+			[],
+		);
+		for (const campId of CAMPS)
+			expect(s.hosts.running.get(campId), campId).toBe(image);
+
+		s.hosts.down.add(HOST_B);
+		await pass(s, conductor, 60_000);
+		expect(await reachable()).toBe(ConditionStatus.TRUE);
+		for (let i = 0; i < 10; i += 1) await pass(s, conductor, 10_000);
+		expect(await reachable()).toBe(ConditionStatus.FALSE);
+		s.hosts.down.delete(HOST_B);
+		for (let i = 0; i < 12; i += 1) await pass(s, conductor, 10_000);
+		expect(await reachable()).toBe(ConditionStatus.TRUE);
+	});
+
 	it("refuses the fan-out's promotions before any Camp starts when no pricing authority is composed", async () => {
 		const s = await station(undefined);
 		await define(s);
@@ -718,6 +778,11 @@ describe("fan-out drives convergence through the composed promotion service (D20
 			outcome: "failed",
 			code: "fanout-aggregate-quote-missing",
 		});
+		const halted = await s.cd.fanout.get(fanoutId);
+		expect(halted?.reasons.map(({ code }) => code)).toEqual([
+			"fanout-mandatory-group-failed",
+			"fanout-aggregate-quote-missing",
+		]);
 		expect(s.hosts.running.get(PILOT)).toBe(baseline);
 		expect(s.gateAsked).toEqual([]);
 	});

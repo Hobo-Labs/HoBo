@@ -1028,7 +1028,8 @@ added.
 The `fleet-integration` lane runs on pull requests that change the fleet's authority, core, NATS or p2p
 package. It runs the NATS suites, the authority's restore and rotation suites and the p2p suite, which those
 packages' own `test` scripts exclude. `nats-server` comes from `mise.toml`; the iroh relay is a download
-fetched with `fetchPinned`, which refuses other bytes than the pinned digest names. A merge group runs the lane only when it is validated as a refreshed pull
+fetched with `fetchPinned`, which refuses other bytes than the pinned digest names, so the lane lists GitHub under
+`downloads`. A merge group runs the lane only when it is validated as a refreshed pull
 request.
 
 The sandbox suites (`fleet/agent/test/sandbox/isolation` and `fleet/authority/acceptance/enroll-and-run`) need
@@ -1044,6 +1045,15 @@ runs it only when it is validated as a refreshed pull request.
 
 It is separate from `data-live` because the CLI's imports would select that lane on 49 of the last 60 changes
 to `main` instead of 24 (measured on 2026-12-23).
+
+## Better Auth on PostgreSQL
+
+The `better-auth-postgres` lane runs on pull requests that change `@hobo/identity-better-auth`,
+`@hobo/packs-better-auth`, the Better Auth tests of `@hobo/iac-alchemy` or the PostgreSQL code under them. It
+starts the PostgreSQL 16 image that `data-live` pins and runs the session store and store migration suites, and
+the suite that shares sessions between server processes. Workspace shards skip all three for want of a server.
+The lane fails when a test is skipped. It lists GitHub under `downloads`, because the root Vitest config fetches the
+pinned wasmtime. A merge group runs it only when it is validated as a refreshed pull request.
 
 ## Live Valkey and Dapr
 

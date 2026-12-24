@@ -13,6 +13,7 @@ import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
 	createRegistryFromProviders,
+	holdDeployment,
 	type IacProgram,
 	type IacProvider,
 	resourceDestroyed,
@@ -244,6 +245,42 @@ describe("hobo up declares desired state (D13)", () => {
 			};
 			expect(down.data.wouldDestroy).toEqual(["assets", "service", "sessions"]);
 			expect(await journal(store)).toEqual(before);
+		});
+	});
+
+	it("hides a CD deployment that another account holds from previews", async () => {
+		await withProject(HELLO_BINDLE, async (cwd) => {
+			const { runtime, store } = harness();
+			const cli = createHoboCli({
+				commands: {
+					up: createUpCommand({ runtime }),
+					down: createDownCommand({ runtime }),
+				},
+			});
+			const ada = createFixtureSession({ subject: "ada" });
+			await holdDeployment(store, deploymentIdFor(cwd), {
+				tenant: ada.tenant,
+				actor: ada.principal,
+			});
+			await persistSession(cwd, ada);
+			expect((await cli.run(["up", "--json"], { cwd })).exitCode).toBe(0);
+			const preview = async (subject: string) => {
+				await persistSession(cwd, createFixtureSession({ subject }));
+				const up = await cli.run(["up", "--what-if", "--json"], { cwd });
+				const down = await cli.run(["down", "--what-if", "--json"], { cwd });
+				return {
+					converged: JSON.parse(up.stdout).data.changes.converged,
+					wouldDestroy: JSON.parse(down.stdout).data.wouldDestroy,
+				};
+			};
+			expect(await preview("ada")).toEqual({
+				converged: true,
+				wouldDestroy: ["assets", "service", "sessions"],
+			});
+			expect(await preview("bob")).toEqual({
+				converged: false,
+				wouldDestroy: [],
+			});
 		});
 	});
 
