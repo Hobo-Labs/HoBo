@@ -128,7 +128,10 @@ project or home path. For the same terms and `--at`, the preview has the same
 HoBo cannot tell an agent from the owner when the
 agent runs in the owner's own shell without `HOBO_AGENT_ID`.
 
-`hobo up` checks the recorded decision before any provider or broker call:
+`hobo up` checks the recorded decision before any provider or broker call.
+Without the owner, it checks the session's own HoBo home first, so `--home`
+cannot hide a decision recorded there. Start the MCP server with the
+`HOBO_HOME` the owner uses for offers.
 
 | Decision | What `hobo up` does |
 |---|---|
@@ -1765,7 +1768,19 @@ locally (event store) or remotely (`--broker` + `--token-file <path|->`) without
 re-provisioning. The claim token is read from a file or standard input, never
 from the command line, so it stays out of shell history and process listings.
 `hobo up --anonymous` prints the token once on its own line and a claim command
-that reads it from standard input. Human and agent principals stay distinct: the credential
+that reads it from standard input. A session with an agent identity, the HoBo
+MCP server and `hobo runbook` steps never receive the claim token or URL.
+`hobo up` saves the token in an owner-only file under `claims/tokens` in the
+session's own HoBo home, whatever `--home` says, before it places anything. It
+then returns the command the owner runs with the same HoBo home to claim the
+deployment. `--token-file saved:<id>` in that command reads the saved token, and
+a successful claim deletes it. A program that can read files as the same
+operating system user can read it too. If the token cannot be saved, it refuses with
+`HOBO_UP_CLAIM_TOKEN_UNSAVABLE` before asking the broker for anything. An agent
+identity is `HOBO_AGENT_ID`, `HOBO_AGENT_SVID` or `SPIFFE_ENDPOINT_SOCKET`. These
+sessions can read `hobo claim status`, but every other `hobo claim` is refused
+with `HOBO_CLAIM_UNAUTHORIZED`. Their `hobo up` results also leave out the
+HoBo home path and the broker's own error text. Human and agent principals stay distinct: the credential
 presenter mints ES256 DPoP proofs and audience-bound JWT-SVIDs, verifying each
 before sending it.
 

@@ -236,7 +236,10 @@ describe("an offer decision", () => {
 		fetched.mockReset().mockRejectedValue(new Error("offline"));
 		vi.stubGlobal("fetch", fetched);
 	});
-	afterEach(() => vi.unstubAllGlobals());
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.unstubAllEnvs();
+	});
 
 	async function decide(cwd: string, args: readonly string[]) {
 		const { stdout } = await cli.run(["offer", ...args, "--json"], { cwd });
@@ -355,6 +358,26 @@ describe("an offer decision", () => {
 		await decide(cwd, withdraw);
 		await cli.run([...launch()], { cwd });
 		expect(fetched).toHaveBeenCalled();
+	});
+
+	it("still stops an agent that names another home", async () => {
+		const { cwd, accept, decline } = await reviewed();
+		await decide(cwd, decline);
+		vi.stubEnv("HOBO_HOME", home);
+		const before = await effects(cwd);
+		const other = path.join(root, "other-home");
+		expect(await tell(cwd, [...launch().slice(0, -1), other])).toMatchObject({
+			isError: true,
+			fromMcp: { code: "HOBO_UP_OFFER_DECLINED" },
+		});
+		expect(await effects(cwd)).toEqual(before);
+
+		await cli.run(["offer", ...accept, "--home", other], { cwd });
+		vi.stubEnv("HOBO_HOME", other);
+		expect((await tell(cwd, launch())).fromMcp.code).toBe(
+			"HOBO_UP_OFFER_DECLINED",
+		);
+		expect(await effects(cwd)).toEqual(before);
 	});
 
 	it("stops both clients when the owner key is revoked or replaced", async () => {
