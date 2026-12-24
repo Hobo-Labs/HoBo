@@ -353,7 +353,7 @@ A failing sink never fails a command.
 | `promotion-trails-unavailable` | The build names a migration but no Trails sequencer is composed. | Compose `createTrailsMigrations` (WP18 does this in `hobo serve cd`). |
 | `promotion-delta-refused` / `delta-overlap` | Another Delta is open for the Camp. | Find it with `DesiredStateReader`; a promotion that died mid-flight is resumed by `tick`. The next operation on the Camp rejects a Delta that an interrupted one abandoned. |
 | `promotion-camp-held` | A promotion, rollback or preview teardown holds the Camp. | Retry the rollback with the same idempotency key once it finishes. A promotion waits for a later tick by itself. |
-| `promotion-journal-conflict` saying an operation was interrupted | A worker stopped or lost a result, so what it changed is unknown. | `tick` resumes an interrupted promotion once its claim lapses. It skips a driver-only promotion such as a release canary: rerun its driver, or promote a newer build if it applied nothing, or roll back with `--to <set-id>`. If the interrupted rollback named `--to <set-id>`, no later operation settled on the Camp and its current Set has not changed, run it again with the same idempotency key. After any other interrupted rollback, inspect the Camp's current Set, then run `hobo cd rollback` with a new idempotency key and `--to <set-id>` naming the Set you want. `hobo cd fanout rollback <id>` does this for a fan-out. An expired preview is torn down without it. |
+| `promotion-journal-conflict` saying an operation was interrupted | A worker stopped or lost a result, so what it changed is unknown. | `tick` resumes an interrupted promotion once its claim lapses. It skips a driver-only promotion such as a release canary: rerun its driver, or promote a newer build if it applied nothing, or roll back with `--to <set-id>`. For a reviewed release, the release view names the Set to use. If the interrupted rollback named `--to <set-id>`, no later operation settled on the Camp and its current Set has not changed, run it again with the same idempotency key. After any other interrupted rollback, inspect the Camp's current Set, then run `hobo cd rollback` with a new idempotency key and `--to <set-id>` naming the Set you want. `hobo cd fanout rollback <id>` does this for a fan-out. An expired preview is torn down without it. |
 | `hobo.cd.promotion.contended` rising | Drivers keep finding a Camp claimed (`held`), interrupted (`in-doubt`) or taken over (`lost`). | For `in-doubt`, find the interrupted rollback on the Camp and reconcile it as above. |
 | `hobo.cd.promotion.step_error` rising | A port is throwing (transient). | Check the named dependency (orchestrator, verification, approval endpoint); promotions resume on recovery. |
 | `approval-signature-invalid` (401 on the callback) | The callback token was not signed with the configured secret. | Check the approver uses the token it received; rotate the secret ref if leaked (old tokens then fail closed). |
@@ -475,8 +475,8 @@ The service checks lineage, traffic capability and suite availability
 before admission. For each target Camp it asks `VerifyPort.supports` about
 every external verification suite and SUITE hook. The query must have no side
 effects. A `false` answer refuses the promotion before any write. If the query
-fails, the request throws without writing and the caller retries it. A runner
-that does not implement `supports` is admitted and fails when the suite runs.
+fails, the request throws without writing and the caller retries it. Every
+runner must implement `supports`.
 The driver requires a verified healthy predecessor at the target.
 The route observer must independently attest the active Set and digest,
 measurement time and consecutive healthy samples. Return no evidence when

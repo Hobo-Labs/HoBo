@@ -721,6 +721,9 @@ after a release, and pnpm applies the same wait to the other packages it resolve
   are not proposed, because the manifest is not what decides their version. Update the override or patch by
   hand. Add a package to `ignore` when you patch or override it, and remove it with the patch.
 
+The `vercel>@vercel/cli-support` override drops an optional package that only operating systems without a native
+Vercel CLI use. Keep it while those systems are unsupported.
+
 Some `overrides` exist only because a parent package pins a version with a known advisory and no parent release
 fixes it. Remove one as soon as its parent allows the fixed version:
 
@@ -739,6 +742,7 @@ fixes it. Remove one as soon as its parent allows the fixed version:
 | `@vercel/queue>minimatch` | `@vercel/queue` depends on `minimatch` 11.0.10 or later |
 | `firecrawl>axios` | `firecrawl` 4.61.0 or later is installed |
 | `jsdom>parse5` | `jsdom` 31 or later is installed |
+| `supports-color@10` | `@poppinss/dumper` depends on `supports-color` 11; until then a second version splits Vitest into two instances and `rejects.toThrow` fails |
 | `tuf-js>@tufjs/models` | `tuf-js` 6.0.3 or later is installed |
 | `jaeger-client>uuid` | the Dagger SDK no longer brings in `jaeger-client` |
 | `svgo>css-select`, `svgo>css-what` | `svgo` depends on `css-select` 7 and `css-what` 8.1.0 or later |
@@ -772,6 +776,16 @@ to versions it newly picks.
 ## PR impact classification (shadow)
 
 `scripts/ci/impact-classifier.mts` classifies changed paths as meaningful or inert (identical bytes, canonical-JSON equality, whitespace-only markdown, or an unchanged TypeScript token stream once trivia is dropped; directive comments, JSDoc, shebangs and ASI-significant newlines stay meaningful). Added or deleted files, unparsable input, a missing base or tokenizer, and a change set of more than 300 paths are always meaningful. The PR impact gate runs it in shadow mode by default (`HOBO_IMPACT_GATE=shadow` repo variable): it only reports the lanes inert paths would drop, and execution is unchanged. `HOBO_IMPACT_GATE=enforce` is currently an alias for shadow — no wiring consumes the classification in any mode. Nothing consumes the meaningful-paths file yet — raw-text-scanning tests (design lint, redaction walks) and known scanner false-inert classes (regex literals, JSX text, newlines inside block comments) make inert enforcement inside `packages/**` unsafe until scan roots are modeled and the tokenizer is parser-driven, so shadow counts are optimistic and are not enforcement evidence; `off` disables classification, and a change to the classifier itself always classifies every path meaningful. The classifier is Node-builtins-only and fail-closed — without a loadable `typescript` package (the pre-install path) code files stay meaningful, and the tokenizer bails to meaningful whenever a scan stops advancing or either side fails to parse (per-extension script kind: TS/TSX/JS/JSX). `scripts/ci/dependent-tests.mts` accepts `--base=` so its root `package.json`/`turbo.json` scoping matches the workflow's `affected-lanes` decision; scripts-only manifest edits no longer widen merge-group workspace tests to the whole workspace. Tests: `scripts/test/impact-classifier.test.ts`, `scripts/test/dependent-tests.test.ts`; the latter lists by name every suite whose vitest config merges the root config, so adding such a package (for example `provider-agent37`) means adding it to that list.
+
+## Upgrading root development tools
+
+A root tool's own check shows whether an upgrade changed its results. Run the matching one before committing:
+
+| Tool | Check |
+| --- | --- |
+| ESLint and the Babel parser | `pnpm run lint:oracles` |
+| PostCSS | `pnpm run design:lint` |
+| Vue | `node --test scripts/test/impeccable-framework-capture.test.ts` |
 
 ## Code formatting with Biome
 
@@ -856,6 +870,8 @@ Use `pnpm run check:changed:build -- --base=<ref>` only when you intentionally n
 
 `standards:check` also refuses a root `package.json` command named as a test, check, lint, typecheck, eval, guard, validate or verify command when no workflow, action, mise task or CI lane runs it (`scripts/checks/unreached-commands.mts`). A command that only starts other root commands needs no entry, because each of those is judged itself. Run the command in the lane that owns its files, delete it when another command runs the same files, or give the reason it stays local in `LOCAL_ONLY_COMMANDS`. A reason for a command that CI runs, or that no longer exists, is only reported, so a pull request that adds a lane cannot fail the ones queued behind it. The rule reads command text, so it cannot see a command that a script starts by building its name, and it does not check package-level scripts. It judges nothing when the root manifest has no `scripts`. Two of those reasons rest on measurements: a full `test:coverage` run took 80 minutes on four shared CPUs, and `test:oracles` checks every mutant for hours, so the manual `cd-mutation` lane runs a fixed sample instead.
 
+`standards:check` also refuses a test that runs only when a variable is set, unless one CI command both sets that variable and runs that file (`scripts/checks/gated-tests.mts`). A lane that sets the variable for another file does not count. When CI must not have what the test needs, say so in `GATE_DECLARATIONS`: `needs` names an owner account, a prepared cluster or a tool HoBo does not install; `alternativeTo` names a variable that CI provides for the same file; `providedBy` names the script that provides it, which must mention the file. Each entry carries a reason, and an entry whose tests a lane now covers is reported as a warning, so a pull request that adds a lane cannot fail the ones queued behind it. A name ending in `_*` covers one account's variables. The rule reads `skipIf`, `runIf`, a `skip` option, a choice between a test function and its `.skip`, and an `if` around a `.skip()` call. It does not see a test that returns early without skipping, a file that a Vitest configuration leaves out, or a test skipped because a program is missing from `PATH`.
+
 `standards:check` also refuses a test command, in the root or in any workspace `package.json`, that selects no test, and any script or Vitest config that sets `passWithNoTests` (`scripts/checks/empty-test-commands.mts`). It reads `vitest run` filters, excludes and config includes, `node --test` patterns, Cucumber config paths, `run-tests.ts` categories, and the packages and scripts that `turbo run` and `pnpm --filter` name, and compares them with the tracked files. Point a refused command at the tests it names or remove it. Runs scoped to changed files or to a shard may be empty, so `run-changed-tests.mts` and `dependent-tests.mts` add the option themselves. The rule cannot see a `-t` name or a Cucumber tag that matches nothing, a test that skips itself at run time, or a selection that another program builds. `scripts/test/empty-test-commands.test.ts` refuses one planted command of each form.
 
 `standards:check` also refuses a committed `*.pact.json` that no test replays (`scripts/checks/replayed-pacts.mts`). A replay is a test file that loads the pact, itself or through a module it imports by relative path, and reads its `interactions` (or `messages`, when it records those) or passes it to a replay helper such as `pactBackedTransport` or `createMockProviderFromPact`. A pact loaded by directory counts when the test names its provider or consumer. The pact's name in a comment, a table, an assertion or a test title is not a replay, nor is checking only the participants or `interactions.length`. A pact with no interactions is always refused. `scripts/checks/replayed-pacts.json` holds the only two exceptions: `consumerOnly` gives a reason for each pact that is deliberately not replayed, and `unreplayed` lists the ones still to fix. An entry whose pact is replayed or gone is reported as a warning and does not fail the check, because a pull request that lands a replay must not fail the ones queued beside it. `unreplayed` takes no pact that was not there at the merge base, so it only shrinks; a pact that moves keeps its entry under the new path. Remove the entry in the pull request that adds the replay. Drop any entry the check warns about when you next change the ledger. The rule reads source, so it cannot tell whether a test compares every recorded field, or which of two pacts loaded by one test it uses. `scripts/test/replayed-pacts.test.ts` plants each refused form. A repository without `scripts/checks/replayed-pacts.json` has no exceptions, so every pact there needs a replay.
@@ -924,7 +940,7 @@ Research pass, 2026-06-29: Bun has the fastest headline installer and is worth r
 Chosen stack:
 
 - Package manager: `pnpm@12.30.1` via `packageManager` and `pnpm-lock.yaml`.
-- Task runner/cache: `turbo@2.11.10` via `pnpm exec turbo`, pinned in both
+- Task runner/cache: `turbo@2.11.16` via `pnpm exec turbo`, pinned in both
   `package.json` and `mise.toml`.
 - Runtime for checks: Node >=24, matching `package.json` engines.
 - Bundler/dev server: none by default; add Vite only for runnable browser apps, not for docs/proof packages where it would add startup and dependency cost without serving a hot-reload UI.
