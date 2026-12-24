@@ -352,7 +352,10 @@ The pipeline definition does not change.
 
 - `pipeline graph <name>` lists every node with its Camps. A placed node also
   has its `placement`, `decisionId` and `qualified` Camps. Each Camp shows its
-  current `buildId` and `setId`.
+  current `buildId` and `setId`. The Camps are those of the last completed
+  fan-out and of a newer one that has not completed, such as a halted one.
+  `decisionId` names the newest of those decisions, and `qualified` covers
+  completed fan-outs only.
 - `fanout show --pipeline <name> --node <node>` shows the rollout.
 
 The runner fleet's delivery module in the examples below defines all three.
@@ -1166,7 +1169,7 @@ passes. A target waiting for its change window prints `Held OUTSIDE_WINDOW`.
 A version or revision that looks like a credential is refused, not printed.
 The final lines give the reasons for a hold, such as `OUTSIDE_WINDOW`,
 `APPROVAL_REQUIRED`, `DENIED` or `HEALTH_UNKNOWN`. A read with any of these
-reasons exits nonzero.
+reasons exits nonzero. For a missing sample, see [Release health](#release-health).
 
 For reviewed deliveries, use the [operator examples](#operating-a-completed-release)
 to inspect a release with `releases show` and `--json`. The optional `trails`
@@ -1443,8 +1446,16 @@ Keep a separate cutover grant for each target. The command receipt includes
 the plan digest followed by operation IDs in step order and a decision digest.
 An operation ID identifies the reviewed intent even if the step is waiting.
 
+### Release health
+
+HoBo connects no health source to a reviewed release. The Prometheus, Datadog,
+New Relic and CloudWatch sources serve ordinary promotions only. Without samples
+from you, a reviewed step never passes its health check and reads print
+`HEALTH_UNKNOWN`.
+
 Supply time-ordered sample windows in `history` and the current provider
-readback in `observation`. Bind the exact operation ID and revision.
+readback in `observation` through the record that
+`HOBO_CD_RELEASE_CONTROLLER` loads. Bind the exact operation ID and revision.
 Ordinary probes require at least three successes per window and a minute of
 continuous health. For Worker or Lambda weighted rollout, use three required
 steps on the same target with `canaryPercent` set to 5, 25 and 100 in order.

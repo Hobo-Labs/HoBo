@@ -512,6 +512,41 @@ message VerificationResultRecord {
   repeated ReasonRecord reasons = 8;
 }
 
+message VerificationRerunRequest {
+  string verification_id = 1;
+  string reason = 2;
+  string idempotency_key = 3;
+}
+
+message VerificationStopRequest {
+  string verification_id = 1;
+  string reason = 2;
+}
+
+message VerificationRerunRecord {
+  string rerun_of = 1;
+  string set_id = 2;
+  string reason = 3;
+  string requested_by = 4;
+  string decision_id = 5;
+}
+
+enum VerificationStopCause {
+  VERIFICATION_STOP_CAUSE_UNSPECIFIED = 0;
+  VERIFICATION_STOP_CAUSE_REQUESTED = 1;
+  VERIFICATION_STOP_CAUSE_SUPERSEDED = 2;
+  VERIFICATION_STOP_CAUSE_UNOBSERVED = 3;
+}
+
+message VerificationStoppedRecord {
+  string verification_id = 1;
+  VerificationStopCause cause = 2;
+  string reason = 3;
+  string requested_by = 4;
+  string stopped_at = 5;
+  string decision_id = 6;
+}
+
 message EvidenceObservationRecord {
   string camp_id = 1;
   string signal = 2;
