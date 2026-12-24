@@ -242,7 +242,7 @@
 		"@stryker-mutator/vitest-runner": "^10.1.1",
 		"@types/node": "^24.19.5",
 		"@vitest/coverage-v8": "^5.1.2",
-		"konsistent": "1.0.0-beta.1",
+		"konsistent": "1.0.0-beta.15",
 		"nerdbank-gitversioning": "3.10.94",
 		"oxlint": "1.98.0",
 		"oxc-transform": "0.162.0",
