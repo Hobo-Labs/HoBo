@@ -239,9 +239,19 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   pull request's exact current head. It takes the newest HoBo CI Fabric
   `pull_request` run for that commit and reads the gate job from it with
   `actions: read`. A gate that is missing, pending, failed, skipped or cancelled
-  fails the group at once, and the error says what to do. A missing or pending
-  gate, a failed read or an incomplete listing is read three times, three
-  seconds apart, before it fails. Without this, #7069 was queued one second
+  fails the group, and the error says what to do. A missing or pending gate is
+  read three times, three seconds apart, before it fails. A refusal
+  that waiting cannot change, such as a token without access, gets the same
+  three reads. After a rate limit, a server error or an incomplete listing the
+  step keeps reading for up to seven minutes, shared with the pull request
+  read. It backs off between reads, and waits as long as `Retry-After` or the
+  rate-limit reset asks. If that is longer than the time left, it fails at
+  once. The log and the error name the HTTP status or the count that did not
+  match, and the rate limit left. The step never passes without reading a
+  successful gate.
+  On 2026-12-24 GitHub answered 403 to every Actions listing for six minutes,
+  and the three quick reads used then failed 14 merge groups in a row.
+  Without the gate check, #7069 was queued one second
   after a push, GitHub never started its run, and the entry held a group slot
   for 54 minutes.
 
