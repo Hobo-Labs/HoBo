@@ -7,6 +7,16 @@ import { isJsonObject, isJsonString, parseJsonValue } from "./json.js";
 
 const runHelper = promisify(execFile);
 
+const RENEW_BEFORE_EXPIRY_MS = 5 * 60_000;
+
+type AwsSession = Readonly<{
+	accessKeyId: string;
+	secretAccessKey: string;
+	sessionToken: string;
+}>;
+
+type MintedSession = Readonly<{ session: AwsSession; expiresAtMs: number }>;
+
 export type OpenSesameAwsCredentialOptions = Readonly<{
 	helperPath: string;
 	socketPath: string;
@@ -30,13 +40,7 @@ export function createOpenSesameAwsCredentialResolver(
 		);
 	}
 
-	return async (ref: string) => {
-		if (ref !== credentialRef) {
-			throw new OpenSesameAdapterError(
-				"binding_invalid",
-				"no AWS STS binding answers for this credential reference",
-			);
-		}
+	const mint = async (): Promise<MintedSession> => {
 		try {
 			const { stdout } = await runHelper(helperPath, [], {
 				encoding: "utf8",
@@ -61,9 +65,12 @@ export function createOpenSesameAwsCredentialResolver(
 				Date.parse(response.Expiration) > Date.now()
 			) {
 				return {
-					accessKeyId: response.AccessKeyId,
-					secretAccessKey: response.SecretAccessKey,
-					sessionToken: response.SessionToken,
+					session: {
+						accessKeyId: response.AccessKeyId,
+						secretAccessKey: response.SecretAccessKey,
+						sessionToken: response.SessionToken,
+					},
+					expiresAtMs: Date.parse(response.Expiration),
 				};
 			}
 		} catch {
@@ -76,5 +83,32 @@ export function createOpenSesameAwsCredentialResolver(
 			"aws_sts_unavailable",
 			"the OpenSesame AWS credential helper returned an incomplete or expired session",
 		);
+	};
+
+	let held: MintedSession | undefined;
+	let pending: Promise<MintedSession> | undefined;
+
+	return async (ref: string): Promise<AwsSession> => {
+		if (ref !== credentialRef) {
+			throw new OpenSesameAdapterError(
+				"binding_invalid",
+				"no AWS STS binding answers for this credential reference",
+			);
+		}
+		if (
+			held !== undefined &&
+			held.expiresAtMs - Date.now() > RENEW_BEFORE_EXPIRY_MS
+		) {
+			return held.session;
+		}
+		pending ??= mint().finally(() => {
+			pending = undefined;
+		});
+		try {
+			held = await pending;
+		} catch (error) {
+			if (held === undefined || held.expiresAtMs <= Date.now()) throw error;
+		}
+		return held.session;
 	};
 }

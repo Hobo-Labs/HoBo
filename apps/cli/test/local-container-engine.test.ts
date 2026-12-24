@@ -4,7 +4,9 @@ import { parseLocalContainerApproval } from "../src/_generated/cue/localcontaine
 import { parseJsonValue } from "../src/json.js";
 import {
 	hasProjectContainers,
+	localContainerControl,
 	localContainerEngine,
+	refuseProjectDrift,
 	removeLocalContainers,
 } from "../src/local-container-engine.js";
 import type { LocalContainerPlan } from "../src/local-container-plan.js";
@@ -312,7 +314,7 @@ function fixture(destination?: LocalContainerPlan["approval"]["destination"]) {
 		{ DB_PASSWORD: password },
 		{ run, fetch: http },
 	);
-	return { state, commands, compose, http, engine };
+	return { state, commands, compose, http, engine, run };
 }
 
 type Fixture = ReturnType<typeof fixture>;
@@ -1150,5 +1152,44 @@ describe("local container drift", () => {
 		);
 		expect(docker.containers.size).toBe(0);
 		expect(docker.volumes.size).toBe(1);
+	});
+});
+
+describe("local container control", () => {
+	it("refuses drift from the approval before a change starts anything", async () => {
+		const { run, state } = fixture();
+		state.running = true;
+		await expect(
+			refuseProjectDrift(plan, snapshot, run),
+		).resolves.toBeUndefined();
+		state.networkDrift = ([network]) => {
+			if (network) network.peers["9".repeat(64)] = { Name: "outsider" };
+		};
+		await expect(refuseProjectDrift(plan, snapshot, run)).rejects.toThrow();
+	});
+
+	it("waits for health after a start and names the service that failed", async () => {
+		const { run, state } = fixture();
+		state.running = true;
+		const set = (health: string) => {
+			state.active = state.active.map((member) => ({ ...member, health }));
+		};
+		set("starting");
+		const calls: string[] = [];
+		const control = localContainerControl(plan, async (args, ...rest) => {
+			if (args[0] !== "compose") return run(args, ...rest);
+			calls.push(args.slice(3).join(" "));
+			return "";
+		});
+		const resumed = control.resume();
+		setTimeout(() => set("healthy"), 200);
+		await resumed;
+		expect(calls).toEqual(["start"]);
+		set("unhealthy");
+		await expect(control.retry()).rejects.toThrow("Service web is unhealthy");
+		expect(calls.slice(1)).toEqual([
+			"restart --no-deps --timeout 10 web db",
+			"start",
+		]);
 	});
 });

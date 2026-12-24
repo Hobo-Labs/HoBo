@@ -228,7 +228,11 @@ export function createGithubAppManifest(options: {
 		public: true,
 		defaultEvents: ["workflow_job", "workflow_run"],
 		// Required for GitHub App user tokens to verify an organization administrator.
-		defaultPermissions: { ...REQUIRED_PERMISSIONS, members: "read" },
+		defaultPermissions: {
+			...REQUIRED_PERMISSIONS,
+			checks: "read",
+			members: "read",
+		},
 	});
 }
 /** GitHub's manifest uses snake_case; protobuf JSON names are explicitly pinned. */

@@ -89,7 +89,7 @@ import (
 // rollout.Lowered
 #RolloutLowered: {
 	plan:        #RolloutPlanRecord
-	buildId:   #Id
+	buildId:     #Id
 	windows:     [...string]
 	obligations: [...#ObligationRef]
 	refused:     bool

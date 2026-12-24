@@ -3577,7 +3577,11 @@ describe("the repository's own plans", { concurrency: true }, () => {
 
 	it("keeps the service emulator integration in its own test workspace", () => {
 		const dir = "tools/service-emulators";
-		assert.deepEqual(plan(`${dir}/test/service-emulators.test.ts`).full, [dir]);
+		const result = plan(`${dir}/test/service-emulators.test.ts`);
+		assert.deepEqual(result.full, []);
+		assert.deepEqual(result.subsets, {
+			[dir]: ["test/service-emulators.test.ts"],
+		});
 	});
 
 	it("keeps provider boundary checks for a Vercel unit test without selecting CLI consumers", () => {

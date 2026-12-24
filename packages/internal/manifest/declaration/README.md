@@ -69,6 +69,10 @@ Three things were done, in order of how much they help:
    holding `undefined` separately, so a producer cannot mint a value whose
    meaning depends on which encoder saw it.
 
+`toResourceIntent` returns every field the record holds, `cadence` included, and
+`decodeResourceIntent` refuses a placement whose `selectors` or `affinities` are
+not lists instead of reading it as an unconstrained placement.
+
 `test/round-trip.test.ts` measures the loss rather than asserting it: it encodes
 under the implicit-presence rule and shows the empty-region and absent-region
 records are the same object, then shows this package refusing the input and
