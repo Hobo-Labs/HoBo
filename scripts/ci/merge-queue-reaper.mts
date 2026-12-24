@@ -127,6 +127,7 @@ export function shouldDryRun(value: string | undefined): boolean {
 
 type Fetch = typeof fetch;
 
+export const RATE_LIMIT_MIN_WAIT_MS = 15_000;
 export const RATE_LIMIT_WAIT_MS = 60_000;
 export const RATE_LIMIT_BUDGET_MS = 120_000;
 
@@ -150,19 +151,20 @@ export function rateLimitWait(
 				remaining === 0 ||
 				/rate limit/iu.test(body)));
 	if (!limited) return undefined;
-	if (retryAfter !== undefined) return Math.max(retryAfter, 1) * 1000;
+	if (retryAfter !== undefined)
+		return Math.max(retryAfter * 1000, RATE_LIMIT_MIN_WAIT_MS);
 	const reset = wholeNumber(headers, "x-ratelimit-reset");
 	return remaining === 0 && reset !== undefined
-		? Math.max(reset * 1000 - nowMs, 1000)
+		? Math.max(reset * 1000 - nowMs, RATE_LIMIT_MIN_WAIT_MS)
 		: RATE_LIMIT_WAIT_MS;
 }
 
-type Clock = {
-	readonly startMs: number;
-	readonly sleep: (ms: number) => Promise<void>;
-	readonly log: (line: string) => void;
-	waitedMs: number;
-};
+type Clock = Readonly<{
+	now: () => number;
+	giveUpAtMs: number;
+	sleep: (ms: number) => Promise<void>;
+	log: (line: string) => void;
+}>;
 
 async function getJson(
 	fetcher: Fetch,
@@ -185,24 +187,24 @@ async function getJson(
 		}
 		const quota = `${response.headers.get("x-ratelimit-remaining") ?? "unknown"} of ${response.headers.get("x-ratelimit-limit") ?? "unknown"} requests left`;
 		const failure = `${url} answered ${response.status} (${quota}): ${body.replace(/\s+/gu, " ").slice(0, 200)}`;
+		const nowMs = clock.now();
 		const waitMs = rateLimitWait(
 			response.status,
 			response.headers,
 			body,
-			clock.startMs + clock.waitedMs,
+			nowMs,
 		);
-		if (waitMs === undefined || clock.waitedMs + waitMs > RATE_LIMIT_BUDGET_MS)
+		if (waitMs === undefined || nowMs + waitMs > clock.giveUpAtMs)
 			throw new Error(failure);
 		clock.log(`${failure}; reading again in ${Math.ceil(waitMs / 1000)} s`);
 		await clock.sleep(waitMs);
-		clock.waitedMs += waitMs;
 	}
 }
 
 export async function main(
 	env: NodeJS.ProcessEnv = process.env,
 	fetcher: Fetch = fetch,
-	nowMs: number = Date.now(),
+	now: () => number = Date.now,
 	log: (line: string) => void = (line) => console.log(line),
 	sleep: (ms: number) => Promise<void> = (ms) => delay(ms),
 ): Promise<number> {
@@ -217,7 +219,12 @@ export async function main(
 		return 2;
 	}
 	const dryRun = shouldDryRun(env.MERGE_QUEUE_REAPER_DRY_RUN);
-	const clock: Clock = { startMs: nowMs, sleep, log, waitedMs: 0 };
+	const clock: Clock = {
+		now,
+		giveUpAtMs: now() + RATE_LIMIT_BUDGET_MS,
+		sleep,
+		log,
+	};
 	const runs: QueueRun[] = [];
 	for (const status of PENDING_STATUSES) {
 		for (let page = 1; page <= 10; page += 1) {
@@ -323,7 +330,7 @@ export async function main(
 			log(`cancel ${run.id} answered ${response.status}`);
 		}
 	};
-	const readAtMs = nowMs + clock.waitedMs;
+	const readAtMs = now();
 	const oldEnough = reapCandidates(orphans, readAtMs);
 	for (const run of oldEnough) await forceCancel(run);
 	const young = orphans.filter((run) => !oldEnough.includes(run));

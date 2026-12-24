@@ -16,6 +16,7 @@ import {
 	type QueueRun,
 	queuedPull,
 	RATE_LIMIT_BUDGET_MS,
+	RATE_LIMIT_MIN_WAIT_MS,
 	RATE_LIMIT_WAIT_MS,
 	reapCandidates,
 	shouldDryRun,
@@ -134,8 +135,11 @@ describe("the reaper run", () => {
 	it("cancels the orphaned run and not the live one", async () => {
 		const cancelled: string[] = [];
 		const lines: string[] = [];
-		const code = await main(env("false"), fakeApi(cancelled), NOW, (line) =>
-			lines.push(line),
+		const code = await main(
+			env("false"),
+			fakeApi(cancelled),
+			() => NOW,
+			(line) => lines.push(line),
 		);
 		assert.equal(code, 0);
 		assert.deepEqual(cancelled, [
@@ -154,7 +158,12 @@ describe("the reaper run", () => {
 
 	it("cancels nothing in a dry run", async () => {
 		const cancelled: string[] = [];
-		const code = await main(env("true"), fakeApi(cancelled), NOW, () => {});
+		const code = await main(
+			env("true"),
+			fakeApi(cancelled),
+			() => NOW,
+			() => {},
+		);
 		assert.equal(code, 0);
 		assert.deepEqual(cancelled, []);
 	});
@@ -172,7 +181,7 @@ describe("the reaper run", () => {
 			env("false"),
 			async (input, init) =>
 				waited() < outageMs ? refuse(NOW + waited()) : api(input, init),
-			NOW,
+			() => NOW + waited(),
 			(line) => lines.push(line),
 			async (ms) => {
 				waits.push(ms);
@@ -206,6 +215,11 @@ describe("the reaper run", () => {
 					new Response("", { status: 403, headers: { "retry-after": "20" } }),
 				[20_000, 20_000],
 			],
+			[
+				() =>
+					new Response("", { status: 429, headers: { "retry-after": "0" } }),
+				[RATE_LIMIT_MIN_WAIT_MS, RATE_LIMIT_MIN_WAIT_MS],
+			],
 			[reset, [45_000]],
 		] as const) {
 			const result = await throughOutage(30_000, refuse);
@@ -217,6 +231,40 @@ describe("the reaper run", () => {
 				/answered 4\d\d \(.*reading again in/u,
 			);
 		}
+	});
+
+	it("counts the time its reads take against the wait", async () => {
+		let now = NOW;
+		const waits: number[] = [];
+		const resetMs = NOW + 110_000;
+		const cancelled: string[] = [];
+		const api = fakeApi(cancelled);
+		let reads = 0;
+		const code = await main(
+			env("false"),
+			async (input, init) => {
+				now += 5_000;
+				reads += 1;
+				return reads > 6 && now < resetMs
+					? new Response("", {
+							status: 403,
+							headers: {
+								"x-ratelimit-remaining": "0",
+								"x-ratelimit-reset": String(resetMs / 1000),
+							},
+						})
+					: api(input, init);
+			},
+			() => now,
+			() => undefined,
+			async (ms) => {
+				waits.push(ms);
+				now += ms;
+			},
+		);
+		assert.equal(code, 0);
+		assert.deepEqual(waits, [75_000]);
+		assert.equal(cancelled.length, 1);
 	});
 
 	it("gives up on a rate limit after two minutes, cancelling nothing", async () => {
@@ -261,14 +309,22 @@ describe("the reaper run", () => {
 					"utf8",
 				),
 			)?.[1];
-		assert.equal(minutes, "5");
+		assert.equal(minutes, "6");
 		assert.ok(
-			Number(minutes) * 60_000 >= RATE_LIMIT_BUDGET_MS + MIN_AGE_MS + 30_000,
+			Number(minutes) * 60_000 >= RATE_LIMIT_BUDGET_MS + MIN_AGE_MS + 120_000,
 		);
 	});
 
 	it("refuses to run without a token or repository", async () => {
-		assert.equal(await main({}, fakeApi([]), NOW, () => {}), 2);
+		assert.equal(
+			await main(
+				{},
+				fakeApi([]),
+				() => NOW,
+				() => {},
+			),
+			2,
+		);
 	});
 });
 
@@ -416,7 +472,7 @@ describe("a run whose queue branch the ref listing misses", () => {
 				MERGE_QUEUE_REAPER_DRY_RUN: "false",
 			},
 			fetcher,
-			Date.parse("2026-12-20T07:12:00Z"),
+			() => Date.parse("2026-12-20T07:12:00Z"),
 			() => undefined,
 		);
 		assert.equal(code, 0);
@@ -460,7 +516,7 @@ describe("a run whose queue branch the ref listing misses", () => {
 				MERGE_QUEUE_REAPER_DRY_RUN: "false",
 			},
 			fetcher,
-			Date.parse("2026-12-20T04:32:15Z"),
+			() => Date.parse("2026-12-20T04:32:15Z"),
 			(line) => lines.push(line),
 		);
 		assert.equal(code, 0);
@@ -640,7 +696,7 @@ describe("the reaper workflow against the QueueRecovery model", () => {
 				MERGE_QUEUE_REAPER_DRY_RUN: "false",
 			},
 			fetcher,
-			NOW,
+			() => NOW,
 			() => undefined,
 			async (ms) => {
 				events.push(`wait ${ms}`);

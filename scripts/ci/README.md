@@ -441,8 +441,10 @@ fails when the workflow no longer matches it.
 
 When GitHub rate limits a read, the reaper waits and reads again. It waits as
 long as `Retry-After` or the rate-limit reset asks, or one minute when GitHub
-names neither, for two minutes in total. After that it fails and the next
-wakeup takes over. The log names GitHub's message and the requests left. On
+names neither, and never less than 15 seconds. It gives up when the next read
+would fall more than two minutes after it started, reads included, and the
+next wakeup takes over. The step has six minutes, so this wait and the wait
+for a young orphan both fit. The log names GitHub's message and the requests left. On
 2026-12-24 GitHub answered 403 to Actions listings for six minutes, and 15
 passes in a row failed on their first refused read.
 
