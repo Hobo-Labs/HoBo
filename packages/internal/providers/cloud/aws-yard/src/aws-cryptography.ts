@@ -212,7 +212,7 @@ export function createAwsKmsCryptography(options: {
 								KMS.encrypt({
 									region: grant.region,
 									KeyId: keyArn,
-									Plaintext: request.data,
+									Plaintext: Redacted.make(request.data),
 									EncryptionAlgorithm: "SYMMETRIC_DEFAULT",
 								}).pipe(Retry.none),
 							)
