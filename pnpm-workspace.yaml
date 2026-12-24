@@ -68,10 +68,6 @@ packageExtensions:
       "@bytecodealliance/preview2-shim": "^0.31.1"
 
 overrides:
-  "@distilled.cloud/aws": "1.0.0-rc.24"
-  "@distilled.cloud/s3": "1.0.0-rc.24"
-  "@distilled.cloud/core": "1.0.0-rc.24"
-  "@distilled.cloud/aws4signer": "1.0.0-rc.24"
   tsrs: "7.1.0"
   typescript: "7.1.2"
   "@bytecodealliance/jco>typescript-compiler-api": "npm:typescript@7.1.2"
