@@ -13,7 +13,11 @@ Its tests import other workspace packages by name, never through `../` into thei
 This package owns the AWS Alchemy mappers and runtime adapters that HoBo Yards use. Import them from the subpaths below; `@hobo/yard-aws/mappers` composes the default infrastructure mappers.
 
 AWS mappings use `@alchemy.run/aws` beta.88, and the AWS runtime adapters use
-`@distilled.cloud/aws` 1.0.0-rc.23; both are dependencies of this package.
+`@distilled.cloud/aws` 1.0.0-rc.24; both are dependencies of this package.
+Workspace overrides in `pnpm-workspace.yaml` pin `@distilled.cloud/aws`, `s3`,
+`core` and `aws4signer` to 1.0.0-rc.24, so `@alchemy.run/aws` and this package
+share one copy. The local AWS test layers then provide the same `Credentials`
+and `Endpoint` services that the runtime adapters expect.
 `describeAwsPrimitiveSupport(catalog, mappers)` reports the operations and
 limitations declared by the exact composed AWS mapper set; omitting `mappers`
 reports the default infrastructure-only mappings. A partial report does not
