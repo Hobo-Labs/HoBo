@@ -1,6 +1,9 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type, anti-slop/no-chained-type-assertions, anti-slop/no-runtime-typeof -- SAFETY: tests read the deps a recording fake factory captured; casts select the member under test. */
 import { beforeEach, describe, expect, it } from "vitest";
-import { ReconcilerMode } from "../../src/_generated/cd_pb.js";
+import {
+	ReconcilerMode,
+	VerificationVerdict,
+} from "../../src/_generated/cd_pb.js";
 import { ComposeError } from "../../src/compose/errors.js";
 import {
 	type CdComposeInput,
@@ -19,6 +22,8 @@ import {
 	createPreviewHost,
 	createPromotionService,
 } from "../../src/promotion/index.js";
+import { thresholdSpec } from "../../src/testing/verification.js";
+import { createVerificationEngine } from "../../src/verification/index.js";
 import {
 	defineReleaseCanaries,
 	digest,
@@ -320,6 +325,39 @@ describe("wireContinuousDelivery", () => {
 		expect(cd.deltas).toBe(cd.desired);
 		expect(cd.postureSeries).toBe(cd.posture);
 		expect(cd.engines.names()).toEqual([]);
+	});
+
+	it("stops a running verification through the composed authorizer", async () => {
+		const h = harness();
+		const initial = input(log, calls);
+		const cd = wireContinuousDelivery({
+			...initial,
+			base: { store: h.store, tenant: TENANT, now: h.clock.now },
+			factories: {
+				...initial.factories,
+				createCdAuthorizer: () => h.authorizer,
+				createVerificationEngine,
+			},
+		});
+		const ctx = { tenant: TENANT, principal: APPROVER, now: h.clock.now };
+		const verificationId = await cd.verification.start(
+			{
+				spec: thresholdSpec(),
+				buildId: fid("f1"),
+				campId: asCamp("c1"),
+				cohortAware: false,
+			},
+			ctx,
+		);
+		const stop = () =>
+			cd.verificationCommands.stop({ verificationId, reason: "why" }, ctx);
+		h.authorizer.deny.add("verification.stop");
+		expect((await stop()).ok).toBe(false);
+		h.authorizer.deny.delete("verification.stop");
+		expect(await stop()).toMatchObject({
+			ok: true,
+			value: { verdict: VerificationVerdict.INCONCLUSIVE },
+		});
 	});
 
 	it("closes the pipelines ⇄ promotions and fan-out → promotions cycles with forwarding references", async () => {

@@ -476,7 +476,7 @@ describe("one rule per CdAction", () => {
 		expect(rules.map((r) => r.id)).toEqual(
 			CD_ACTIONS.map((a) => `${CD_BASELINE_PACK_ID}/${a}`),
 		);
-		expect(new Set(CD_ACTIONS).size).toBe(34);
+		expect(new Set(CD_ACTIONS).size).toBe(36);
 		for (const action of CD_ACTIONS) {
 			expect(CD_ACTION_SPECS[action].action).toBe(action);
 			const matching = rules.filter((r) =>

@@ -11,6 +11,9 @@ import {
 	evaluatePolicyPack,
 	type PolicyPack,
 } from "../../src/policy-pack.js";
+import policyEnginePact from "../pacts/gatekeeper-policy-engine.pact.json" with {
+	type: "json",
+};
 
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 
@@ -83,40 +86,33 @@ describe("Gatekeeper -> Contract Engine consumer contract", () => {
 });
 
 describe("Gatekeeper -> Policy Engine consumer contract", () => {
-	it("produces a require-approval policy decision with evidence + obligations", () => {
-		const pact = loadPact("gatekeeper-policy-engine.pact.json");
-		const interaction = pact.interactions[0];
-		expect(pact.provider.name).toBe("Built-in Policy Engine");
-
-		const pack: PolicyPack = {
-			id: "yard-prod-governance",
-			version: "1.0.0",
-			rules: [
-				definePolicyRule({
-					id: "prod-deploy-requires-approval",
-					when: (candidate) =>
-						candidate.action === interaction.request.body.action,
-					decide: () => ({
-						effect: "require-approval",
-						reason: "production deploy requires approval",
-						obligations: [
-							{
-								id: "obl:approval:checkout-prod",
-								kind: "require-approval",
-								satisfied: false,
-							},
-						],
+	it.each(policyEnginePact.interactions)(
+		"$description",
+		({ request: { body }, response }) => {
+			const { reason, obligations, evidence } = response.body;
+			const pack: PolicyPack = {
+				id: "yard-prod-governance",
+				version: "1.0.0",
+				rules: evidence.policyIds.map((id) =>
+					definePolicyRule({
+						id,
+						when: (candidate) =>
+							candidate.action === "hobo:delta:promote" &&
+							candidate.phase === "apply" &&
+							candidate.context?.target === "prod",
+						decide: () => ({
+							effect: "require-approval",
+							reason,
+							obligations,
+						}),
 					}),
-				}),
-			],
-		};
+				),
+			};
 
-		const evaluation = evaluatePolicyPack({ request, pack });
-		expect(evaluation.decision.effect).toBe(interaction.response.body.effect);
-		expect(evaluation.decision.evidence.engine).toBeTruthy();
-		expect(evaluation.decision.evidence.policyIds.length).toBeGreaterThan(0);
-		expect(evaluation.decision.obligations.length).toBeGreaterThan(0);
-	});
+			const { decision } = evaluatePolicyPack({ request: body, pack });
+			expect(decision).toEqual(response.body);
+		},
+	);
 });
 
 describe("Policy Engine -> Audit Log consumer contract", () => {

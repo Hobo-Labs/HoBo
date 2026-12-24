@@ -34,6 +34,9 @@ and no workspace depends on it.
   Emulator test. Set `HOBO_AWS_EMULATOR_BIN` when `aws-emulator` is not on
   `PATH`. The `aws-emulator` CI lane runs it with the package that
   `@hobo/yard-aws` pins.
+- `pnpm --filter @hobo/service-emulators typecheck`: checks `src` and `test` with
+  `tsrs --noEmit`; the root `pnpm run typecheck` and the CI build lanes run it
+  through Turborepo.
 - `pnpm --filter @hobo/service-emulators lint`: Biome lint of this package.
 
 ## Related

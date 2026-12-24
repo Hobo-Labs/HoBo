@@ -6,7 +6,7 @@ import {
 } from "@hobo/ci-core";
 import { DEFAULT_RUNNER_ORDER } from "@hobo/ci-runner-catalog/runner-order";
 import { z } from "zod";
-import type { GithubTransport } from "../github.js";
+import { type GithubTransport, githubContentsPath } from "../github.js";
 import { parseCiRunnerOrder } from "../runner-order-config.js";
 
 export const RELAY_CONFIG_PATH = ".hobo/ci.json";
@@ -65,7 +65,7 @@ export class GithubCiFile {
 			branch === undefined ? "" : `?ref=${encodeURIComponent(branch)}`;
 		const response = await this.github.request(
 			this.installationId,
-			`/repos/${repository}/contents/${encodeURIComponent(RELAY_CONFIG_PATH)}${query}`,
+			`${githubContentsPath(repository, RELAY_CONFIG_PATH)}${query}`,
 		);
 		if (response.status === 404) return undefined;
 		if (!response.ok)

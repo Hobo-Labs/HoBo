@@ -1,10 +1,12 @@
 // ADR-0146: the residency policy pack (eu-data-stays-in-eu made real) and
 // control→evidence packs with coverage evaluation (ADR-0060 §4 realized).
 import assert from "node:assert/strict";
+import type { JsonObject, JsonValue } from "@hobo/core/json";
 import { test } from "vitest";
 
 import {
 	CONTROL_EVIDENCE_PACK_SCHEMA,
+	ControlEvidenceParseError,
 	evaluateControlCoverage,
 	NIST_800_53_SEED_PACK,
 	parseControlEvidencePack,
@@ -95,6 +97,58 @@ test("control-evidence pack parses fail closed", () => {
 				],
 			}),
 		/at least one evidence ref/u,
+	);
+});
+
+const EVIDENCE = { kind: "gate", ref: "gate:can-deploy" };
+const CONTROL = {
+	controlId: "A",
+	title: "a",
+	status: "implemented",
+	evidence: [EVIDENCE],
+};
+const PACK = {
+	schema: CONTROL_EVIDENCE_PACK_SCHEMA,
+	framework: "X",
+	version: "1",
+	controls: [CONTROL],
+};
+const packWithControl = (control: JsonObject) => ({
+	...PACK,
+	controls: [{ ...CONTROL, ...control }],
+});
+
+test.each<[string, JsonValue, RegExp]>([
+	["a pack that is not an object", null, /pack must be an object/u],
+	["an unnamed framework", { ...PACK, framework: "" }, /framework must be/u],
+	["no controls", { ...PACK, controls: [] }, /controls must be non-empty/u],
+	[
+		"a control that is not an object",
+		{ ...PACK, controls: [null] },
+		/control must be an object/u,
+	],
+	[
+		"a repeated control",
+		{ ...PACK, controls: [CONTROL, CONTROL] },
+		/duplicate controlId A/u,
+	],
+	[
+		"an unnamed control",
+		packWithControl({ controlId: "" }),
+		/controlId must be/u,
+	],
+	["an untitled control", packWithControl({ title: "" }), /title must be/u],
+	["an unknown status", packWithControl({ status: "done" }), /status must be/u],
+	[
+		"evidence that is not an object",
+		packWithControl({ evidence: [null] }),
+		/evidence must be an object/u,
+	],
+])("control-evidence pack refuses %s", (_case, pack, reason) => {
+	assert.throws(
+		() => parseControlEvidencePack(pack),
+		(error) =>
+			error instanceof ControlEvidenceParseError && reason.test(error.message),
 	);
 });
 

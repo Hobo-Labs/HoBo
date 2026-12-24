@@ -70,7 +70,7 @@ async function cliFor(
 ): Promise<HoboCli> {
 	if (deps.cliFactory) return deps.cliFactory(runtime);
 	const { createComposedHoboCli } = await import("./cli.js");
-	return createComposedHoboCli({ yardRuntime: runtime });
+	return createComposedHoboCli({ yardRuntime: runtime, ownerAbsent: true });
 }
 
 // Run each step through the CLI in order; a nested `runbook` step is refused.
