@@ -229,7 +229,7 @@ describe("relay mode is off unless turned on", () => {
 		});
 		expect(
 			sim.requests().map((request) => `${request.method} ${request.path}`),
-		).toEqual([`GET /repos/${REPO}/contents/.hobo%2Fci.json`]);
+		).toEqual([`GET /repos/${REPO}/contents/.hobo/ci.json`]);
 		expect(sim.runners()).toEqual([]);
 	});
 
@@ -867,7 +867,7 @@ describe("X01: the answerer asks GitHub for no log, secret or repository content
 				/\/logs\b|\/secrets\b|\/variables\b|\/tarball\b|\/zipball\b|\/git\/blobs\b|\/git\/trees\b/u,
 			);
 			if (request.path.includes("/contents/"))
-				expect(request.path).toBe(`/repos/${REPO}/contents/.hobo%2Fci.json`);
+				expect(request.path).toBe(`/repos/${REPO}/contents/.hobo/ci.json`);
 		}
 		const answered = sim.jobs().filter((entry) => entry.name === "title");
 		expect(answered.every((entry) => entry.conclusion === "success")).toBe(

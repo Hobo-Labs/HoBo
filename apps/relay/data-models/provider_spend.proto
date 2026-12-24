@@ -1,0 +1,8 @@
+syntax = "proto3";
+package hobo.ci.vercel;
+
+message RelayProviderSpend {
+  string covered_through = 1;
+  double month_spent_micros = 2;
+  double read_at_ms = 3;
+}

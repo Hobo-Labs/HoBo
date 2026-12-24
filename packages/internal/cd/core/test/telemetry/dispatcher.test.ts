@@ -2,14 +2,15 @@ import { type JsonValue, parseEventEnvelope } from "@hobo/core";
 import { expect, it, vi } from "vitest";
 import { sha256Hex } from "../../src/promotion/journal.js";
 import { createIncidentDispatcher } from "../../src/telemetry/dispatcher.js";
-import { createClock, createJournal } from "../journal.js";
+import { createClock, createJournal, withRemoteHeads } from "../journal.js";
 
 type Options = Parameters<typeof createIncidentDispatcher>[0];
 type Message = ReturnType<Options["store"]["leaseMessages"]>[number];
 const signal = new AbortController().signal;
 
-function host(count = 1) {
-	const journal = createJournal(createClock(), "reconcile");
+function host(count = 1, view: typeof withRemoteHeads | undefined = undefined) {
+	const local = createJournal(createClock(), "reconcile");
+	const journal = view ? view(local) : local;
 	const pages: JsonValue[] = [];
 	const reviews: string[] = [];
 	const queues = new Map<string, Message[]>();
@@ -175,22 +176,28 @@ it("replays a lost acknowledgement, separates causes, pages through the durable 
 	);
 });
 
-it("shares the work budget across targets and retires a target across restarts", async () => {
-	const { worker, send, reviews, routes } = host(9);
-	for (let i = 1; i <= 60; i++) send(0, i);
-	send(8, 1);
-	const first = worker();
-	expect(await first.dispatch(signal)).toHaveLength(8);
-	expect(await first.dispatch(signal)).toHaveLength(1);
-	expect(new Set(reviews).size).toBe(2);
-	const route = routes[0];
-	if (!route) throw Error("No route");
-	await first.retire(route.binding);
-	expect((await worker().dispatch(signal))[0]?.status).toBe("stopped");
-	first.close();
-	expect(await first.dispatch(signal)).toEqual([]);
-	expect(() => worker([route, route])).toThrow("ambiguous");
-});
+it.each([
+	["local", undefined],
+	["remote", withRemoteHeads],
+] as const)(
+	"shares the work budget across targets and retires a target across restarts with %s stream heads",
+	async (_, view) => {
+		const { worker, send, reviews, routes } = host(9, view);
+		for (let i = 1; i <= 60; i++) send(0, i);
+		send(8, 1);
+		const first = worker();
+		expect(await first.dispatch(signal)).toHaveLength(8);
+		expect(await first.dispatch(signal)).toHaveLength(1);
+		expect(new Set(reviews).size).toBe(2);
+		const route = routes[0];
+		if (!route) throw Error("No route");
+		await first.retire(route.binding);
+		expect((await worker().dispatch(signal))[0]?.status).toBe("stopped");
+		first.close();
+		expect(await first.dispatch(signal)).toEqual([]);
+		expect(() => worker([route, route])).toThrow("ambiguous");
+	},
+);
 
 it("cancels an in-flight provider on shutdown and leaves its lease recoverable", async () => {
 	const { worker, send, routes, pages } = host();
