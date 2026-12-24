@@ -20102,18 +20102,6 @@ packages:
       utf-8-validate:
         optional: true
 
-  ws@8.23.3:
-    resolution: {integrity: sha512-ezVYJPCegmCKBHT601xMRCmEkPIfkpOPwDjbAtrqG2JTYl5BlJgC5EUDoHRCq81oSMoqA0Tr0S4pns1xtL+PSg==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
   wsl-utils@1.0.1:
     resolution: {integrity: sha512-c16PKLIRxBYpR3jSWsdS7SFp0COm5SOQdiFjY818dYFHJbMGuLBszpF07LBWmOS1uzrHa9VGdynsEgoeKy0oOQ==}
     engines: {node: '>=20'}
@@ -27131,12 +27119,6 @@ snapshots:
       '@aws-sdk/credential-provider-web-identity': 3.972.90
       ws: 8.23.3
 
-  '@vercel/functions@3.13.0(@aws-sdk/credential-provider-web-identity@3.972.90)(ws@8.23.3)':
-    dependencies:
-      '@vercel/oidc': 5.1.0
-    optionalDependencies:
-      '@aws-sdk/credential-provider-web-identity': 3.972.90
-      ws: 8.23.3
 
   '@vercel/oidc@3.2.0': {}
 
@@ -33125,8 +33107,6 @@ snapshots:
   write-file-atomic@7.0.1:
     dependencies:
       signal-exit: 4.1.0
-
-  ws@8.23.3: {}
 
   ws@8.23.3: {}
 
