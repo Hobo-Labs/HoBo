@@ -428,7 +428,7 @@ test("installs the fleet packages and not the site for the fleet-integration lan
 	assert.ok(!dirs.includes("./apps/site"));
 });
 
-test("installs only the Redis-protocol packages and their dependencies for the kv-live lane", () => {
+test("installs only the live packages and their dependencies for the kv-live lane", () => {
 	const dirs = verificationInstallDirs(
 		{ planned: ["kv-live"] },
 		"HEAD",
@@ -437,6 +437,7 @@ test("installs only the Redis-protocol packages and their dependencies for the k
 	assert.ok(dirs);
 	assert.ok(dirs.includes("./packages/internal/data/kv"));
 	assert.ok(dirs.includes("./packages/internal/providers/data/upstash"));
+	assert.ok(dirs.includes("./packages/internal/providers/runtime/dapr"));
 	assert.ok(!dirs.includes("./apps/cli"));
 });
 

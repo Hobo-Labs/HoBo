@@ -1,6 +1,7 @@
 import {
 	createCipheriv,
 	createDecipheriv,
+	createHash,
 	createHmac,
 	randomBytes,
 	timingSafeEqual,
@@ -57,6 +58,7 @@ const OWNER_SUBJECT_LABEL = "hobo.claim-owner/v1";
 const OWNER_PRINCIPAL_TTL_MS = 60 * 60 * 1000;
 
 type SealedRecord = {
+	readonly id?: string;
 	readonly iv: string;
 	readonly tag: string;
 	readonly ciphertext: string;
@@ -122,14 +124,19 @@ function loadKey(home: string): Buffer {
 	}
 }
 
-function safeId(id: string): string {
-	if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(id)) {
+const LITERAL_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
+const DIGEST_FILE_PREFIX = "sha256=";
+
+function fileNameFor(id: string): string {
+	if (LITERAL_FILE_NAME.test(id)) return id;
+	const encoded = Buffer.from(id, "utf8");
+	if (id.length === 0 || encoded.toString("utf8") !== id) {
 		throw new ClaimError(
 			"ONE_TIME_ACTION_REPLAYED",
-			"a one-time action id must be a short opaque token, not a path",
+			"a one-time action id must be non-empty, well-formed text",
 		);
 	}
-	return id;
+	return `${DIGEST_FILE_PREFIX}${createHash("sha256").update(encoded).digest("hex")}`;
 }
 
 function constantTimeEquals(left: string, right: string): boolean {
@@ -182,15 +189,13 @@ function parseKey(text: string): Buffer {
 	return key;
 }
 
-export function createFileOneTimeActionStore(
-	options: FileOneTimeActionStoreOptions,
-): FileOneTimeActionStore {
-	const directory = join(options.home, ACTIONS_DIRECTORY);
-	ensureDirectory(directory);
-	const kept = options.key ?? ownerKeys.reveal(CLAIM_ACTION_KEY);
-	const key = kept !== undefined ? parseKey(kept) : loadKey(options.home);
-	const localKeyFile = join(options.home, KEY_FILE);
-	if (kept !== undefined && existsSync(localKeyFile)) {
+export function ownerClaimKey(
+	home: string,
+	provided: string | undefined = ownerKeys.reveal(CLAIM_ACTION_KEY),
+): Buffer {
+	const key = provided !== undefined ? parseKey(provided) : loadKey(home);
+	const localKeyFile = join(home, KEY_FILE);
+	if (provided !== undefined && existsSync(localKeyFile)) {
 		const localKey = Buffer.from(
 			readFileSync(localKeyFile, "utf8").trim(),
 			"base64",
@@ -201,11 +206,24 @@ export function createFileOneTimeActionStore(
 				"the secret-store key does not match the existing local key; keep the original key to preserve pending claim actions",
 			);
 	}
+	return key;
+}
+
+export function ownerSubjectOf(key: Buffer): string {
+	return `owner:${createHmac("sha256", key).update(OWNER_SUBJECT_LABEL).digest("hex").slice(0, 32)}`;
+}
+
+export function createFileOneTimeActionStore(
+	options: FileOneTimeActionStoreOptions,
+): FileOneTimeActionStore {
+	const directory = join(options.home, ACTIONS_DIRECTORY);
+	ensureDirectory(directory);
+	const key = ownerClaimKey(options.home, options.key);
 	const auditLog: OneTimeActionAudit[] = [];
 	const identity = createOwnerAuthority();
-	const subject = `owner:${createHmac("sha256", key).update(OWNER_SUBJECT_LABEL).digest("hex").slice(0, 32)}`;
+	const subject = ownerSubjectOf(key);
 
-	const pathFor = (id: string) => join(directory, `${safeId(id)}.json`);
+	const pathFor = (id: string) => join(directory, `${fileNameFor(id)}.json`);
 
 	return {
 		owner(scope: ClaimOwnerScope): OwnerPrincipal {
@@ -238,6 +256,7 @@ export function createFileOneTimeActionStore(
 				cipher.final(),
 			]);
 			const record: SealedRecord = {
+				id: input.id,
 				iv: iv.toString("base64"),
 				tag: cipher.getAuthTag().toString("base64"),
 				ciphertext: ciphertext.toString("base64"),
@@ -368,7 +387,7 @@ export function createFileOneTimeActionStore(
 				if (compareInstants(instant(record.expiresAt), instant(now)) <= 0) {
 					rmSync(path, { force: true });
 					auditLog.push({
-						id: entry.replace(/\.json$/u, ""),
+						id: record.id ?? entry.replace(/\.json$/u, ""),
 						outcome: "expired",
 						at: now,
 					});

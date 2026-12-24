@@ -17,7 +17,7 @@ import {
 	MIGRATION_LABEL,
 } from "../../src/adapters/trails.js";
 import { CD_DEFAULTS, CD_EVENTS } from "../../src/events.js";
-import type { Outcome, SetId } from "../../src/ports.js";
+import type { Outcome, RolloutStatus, SetId } from "../../src/ports.js";
 import { createCampExecution } from "../../src/promotion/camp-execution.js";
 import { PROMOTION_REASON } from "../../src/promotion/index.js";
 import { pipelineNode, resolvedFor } from "./doubles.js";
@@ -156,14 +156,16 @@ async function interruptAfter<T>(
 async function drivenPromotion(
 	{ h }: ReturnType<typeof fixture>,
 	store: DurableEventStore,
+	build = "f1",
+	idempotencyKey = "driven",
 ) {
 	const service = h.withStore(store);
 	const { promotionId } = accepted(
 		await service.promote(
 			{
-				buildId: fid("f1"),
+				buildId: fid(build),
 				targets: [DEV],
-				idempotencyKey: "driven",
+				idempotencyKey,
 				driverOnly: true,
 			},
 			h.ctx(),
@@ -173,6 +175,7 @@ async function drivenPromotion(
 		promotionId: pid(promotionId),
 		allowDriverOnly: true,
 	});
+	return service.get(pid(promotionId));
 }
 
 async function promoteNext({ h }: ReturnType<typeof fixture>, target = DEV) {
@@ -466,6 +469,56 @@ it("lets a newer promotion replace an interrupted driver-only promotion that app
 	expect((await f.h.desired.current(DEV))?.buildId).toBe("f2");
 });
 
+async function stoppedDriver(f: ReturnType<typeof fixture>) {
+	f.h.rollouts.status = "running";
+	const stopped = await drivenPromotion(f, first);
+	expect(stopped?.state).toBe(PromotionState.ROLLING_OUT);
+	const [plan] = f.h.rollouts.plans;
+	const get = f.h.rollouts.get.bind(f.h.rollouts);
+	return (status: RolloutStatus) => {
+		f.h.rollouts.status = "promoted";
+		vi.spyOn(f.h.rollouts, "get").mockImplementation(async (id) => {
+			const snapshot = await get(id);
+			return snapshot && id === plan?.rolloutId
+				? { ...snapshot, status }
+				: snapshot;
+		});
+	};
+}
+
+it.each(["promoted", "failed", "rolled-back"] as const)(
+	"replaces a driver-only promotion whose driver stopped, once its rollout is %s",
+	async (status) => {
+		const f = fixture();
+		const end = await stoppedDriver(f);
+		f.h.build.add("f2");
+
+		const waiting = await drivenPromotion(f, second, "f2", "newer");
+		expect(waiting?.state).toBe(PromotionState.QUEUED);
+		expect((await f.h.desired.current(DEV))?.buildId).toBe("f1");
+
+		end(status);
+		const newer = await drivenPromotion(f, second, "f2", "newer");
+
+		expect(newer?.state).toBe(PromotionState.PROMOTED);
+		const states = (await f.h.withStore(second).list()).map((r) => r.state);
+		expect(states).toEqual([
+			PromotionState.PROMOTED,
+			PromotionState.SUPERSEDED,
+		]);
+		expect((await f.h.desired.current(DEV))?.buildId).toBe("f2");
+	},
+);
+
+it("keeps a stopped driver-only promotion in place against an ordinary promotion", async () => {
+	const f = fixture();
+	const end = await stoppedDriver(f);
+	end("promoted");
+
+	expect((await promoteNext(f)).state).toBe(PromotionState.QUEUED);
+	expect((await f.h.desired.current(DEV))?.buildId).toBe("f1");
+});
+
 it("resumes a promotion that applied its Delta and stopped before recording it", async () => {
 	const f = fixture();
 	await interruptAfter(f, "apply", () => drivenPromotion(f, first));
@@ -546,6 +599,122 @@ it("replaces the Delta an interrupted rollback left open", async () => {
 	accepted(await f.rollback(second, "reviewed", base?.setId as SetId));
 
 	expect((await f.h.desired.current(DEV))?.buildId).toBe("f0");
+});
+
+it("resumes a stopped rollback with its own key when it names its Set and the base is unchanged", async () => {
+	const f = fixture();
+	const base = await f.h.desired.current(DEV);
+	accepted(await f.promote(first));
+	const named = (store: DurableEventStore) =>
+		f.rollback(store, "stopped", base?.setId as SetId);
+	await interruptAfter(f, "open", () => named(first));
+	const apply = vi.spyOn(f.h.desired, "apply");
+
+	accepted(await named(second));
+
+	expect(apply).toHaveBeenCalledTimes(1);
+	const restored = await f.h.desired.current(DEV);
+	expect(restored?.buildId).toBe("f0");
+	accepted(await named(second));
+	expect(apply).toHaveBeenCalledTimes(1);
+	expect((await f.h.desired.current(DEV))?.setId).toBe(restored?.setId);
+});
+
+it.each([
+	{ stage: "open", named: false },
+	{ stage: "apply", named: true },
+] as const)(
+	"refuses the key of a rollback stopped after $stage (Set named: $named)",
+	async ({ stage, named }) => {
+		const f = fixture();
+		const base = await f.h.desired.current(DEV);
+		accepted(await f.promote(first));
+		const rollback = (store: DurableEventStore) =>
+			f.rollback(store, "stopped", named ? (base?.setId as SetId) : undefined);
+		await interruptAfter(f, stage, () => rollback(first));
+		const stopped = await f.h.desired.current(DEV);
+
+		expectConflict(await rollback(second));
+
+		expect((await f.h.desired.current(DEV))?.setId).toBe(stopped?.setId);
+	},
+);
+
+it.each(["resumed", "replaced"] as const)(
+	"stops the promotion a stopped rollback had replaced once that rollback is %s",
+	async (next) => {
+		const f = fixture();
+		const base = (await f.h.desired.current(DEV))?.setId as SetId;
+		accepted(await f.promote(first));
+		const bad = (await f.h.desired.current(DEV))?.setId as SetId;
+		f.h.build.add("f2");
+		await interruptAfter(f, "open", () =>
+			f.h
+				.withStore(first)
+				.promote(
+					{ buildId: fid("f2"), targets: [DEV], idempotencyKey: "bad" },
+					f.h.ctx(),
+				),
+		);
+		await interruptAfter(f, "open", () => f.rollback(first, "stopped", base));
+
+		accepted(
+			await f.rollback(
+				second,
+				next === "resumed" ? "stopped" : "replacement",
+				base,
+			),
+		);
+		await f.h.withStore(second).tick(f.h.ctx());
+
+		const current = await f.h.desired.current(DEV);
+		expect(current?.buildId).toBe("f0");
+		expect(current?.predecessorSetId).toBe(bad);
+		const states = (await f.h.withStore(second).list()).map((r) => r.state);
+		expect(states.at(0)).toBe(PromotionState.ROLLED_BACK);
+		expect(states).toContain(PromotionState.FAILED);
+		expect(states).not.toContain(PromotionState.REQUESTED);
+	},
+);
+
+it("resumes a stopped rollback whose Delta a refused rollback dropped", async () => {
+	const f = fixture();
+	const base = (await f.h.desired.current(DEV))?.setId as SetId;
+	accepted(await f.promote(first));
+	await interruptAfter(f, "open", () => f.rollback(first, "stopped", base));
+	vi.spyOn(f.h.gate, "evaluate").mockRejectedValueOnce(
+		new Error("gate offline"),
+	);
+	await f.rollback(second, "other", base).catch(() => undefined);
+	expect((await f.h.desired.pending(DEV))?.buildId).toBe("f0");
+
+	accepted(await f.rollback(second, "stopped", base));
+
+	expect((await f.h.desired.current(DEV))?.buildId).toBe("f0");
+});
+
+it("refuses the key of a stopped rollback after a newer decision kept the current Set", async () => {
+	const f = fixture();
+	const base = (await f.h.desired.current(DEV))?.setId as SetId;
+	accepted(await f.promote(first));
+	const kept = (await f.h.desired.current(DEV))?.setId as SetId;
+	await interruptAfter(f, "open", () => f.rollback(first, "stopped", base));
+	accepted(await f.rollback(second, "keep", kept));
+
+	expectConflict(await f.rollback(second, "stopped", base));
+	const unreleased: DurableEventStore = {
+		...first,
+		append: async (stream, events, opts) => {
+			if (events.some((event) => event.type === "saga.Completed"))
+				throw new Error("append offline");
+			return first.append(stream, events, opts);
+		},
+	};
+	expectConflict(await f.rollback(unreleased, "stopped", base));
+	f.h.clock.advance(CD_DEFAULTS.leaseTtlMs);
+	expectConflict(await f.rollback(second, "stopped", base));
+
+	expect((await f.h.desired.current(DEV))?.setId).toBe(kept);
 });
 
 it("keeps a rollback result when its claim cannot be released", async () => {
@@ -696,19 +865,30 @@ it.each([
 	},
 );
 
-it.each(["expand", "contract"] as const)(
-	"writes nothing while Trails holds the %s phase, then resumes it",
-	async (phase) => {
+it.each([
+	{ phase: "expand", stop: "holds" },
+	{ phase: "contract", stop: "holds" },
+	{ phase: "expand", stop: "cannot run" },
+	{ phase: "contract", stop: "cannot run" },
+] as const)(
+	"writes nothing while Trails $stop the $phase phase, then resumes it",
+	async ({ phase, stop }) => {
 		let held = true;
 		const execute = vi.fn(
-			async (input: { phase: string }): Promise<DataMigrationRun> =>
-				held && input.phase === phase
-					? {
-							status: "held",
-							dualWindowOpen: false,
-							blockedReasons: ["reader"],
-						}
-					: { status: "completed", dualWindowOpen: false, blockedReasons: [] },
+			async (input: { phase: string }): Promise<DataMigrationRun> => {
+				if (!held || input.phase !== phase)
+					return {
+						status: "completed",
+						dualWindowOpen: false,
+						blockedReasons: [],
+					};
+				if (stop === "cannot run") throw new Error("connection terminated");
+				return {
+					status: "held",
+					dualWindowOpen: false,
+					blockedReasons: ["reader"],
+				};
+			},
 		);
 		const f = fixture({ trails: createTrailsMigrations({ execute }) });
 		f.h.build.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });
