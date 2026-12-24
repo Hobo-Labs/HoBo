@@ -440,7 +440,6 @@ export async function provisionInfisicalAccess(
 					"/api/v1/projects",
 					{
 						projectName: HOBO_PROJECT,
-						slug: HOBO_PROJECT,
 						type: SECRET_MANAGER,
 						shouldCreateDefaultEnvs: true,
 					},

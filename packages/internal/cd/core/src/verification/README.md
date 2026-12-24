@@ -10,6 +10,8 @@ function of that record, so replay reproduces it exactly.
 | `stats.ts` | Two-sided Mann–Whitney U: exact distribution when the smaller cohort has < 8 samples and no ties, otherwise the normal approximation with tie and continuity correction. Golden vectors pinned against scipy. |
 | `evaluate.ts` | `evaluateVerification`: the pure verdict for a spec, recorded evidence and an instant. `qualifies(verdict)` is true only for PASS. |
 | `engine.ts` | `createVerificationEngine` (frozen `VerificationEngine` port). |
+| `commands.ts` | `createVerificationCommands`: the governed `rerun` and `stop` commands. |
+| `revision.ts` | Whether a Camp runs, and has converged on, an exact Set and build. |
 | `probes.ts` | HTTP probes through the injected `HttpTransport`. |
 | `journal.ts` | Event bodies and the fold of `cd-verification-<id>`. |
 | `replay.ts` | `replayVerification` / `replayVerificationFromStore`. |
@@ -39,21 +41,36 @@ function of that record, so replay reproduces it exactly.
   window end.
 - **Refused spec.** `start` records it and completes FAIL at once with the
   parse reasons.
+- **Re-run.** `rerun` starts a new verification from a finished one: same
+  build, Camp, cohort awareness and spec, bound to the exact Set. A
+  verification recorded without a Set binds to the current one. The Camp must
+  run that revision and have converged on it, both when the command is accepted
+  and when the re-run finishes; otherwise the re-run ends INCONCLUSIVE. The
+  earlier result stays as recorded. A re-run is evidence only: it does not
+  revive a promotion or qualify a build. Comparisons still need both cohorts,
+  so a re-run after the traffic split has ended finds no baseline and fails.
+- **Stop.** `stop` ends a running verification INCONCLUSIVE, never as a PASS.
+- **Governance.** Both commands are authorized (`verification.rerun`,
+  `verification.stop`) and need a reason. Agents may only propose them unless
+  granted. The principal, reason and decision id are on the journal.
 
 ## Journal (`cd-verification-<id>`)
 
 | Event | Body | When |
 |---|---|---|
-| `verification.Started` | identity, optional rollout and Set binding, `cohortAware`, `startedAt`, the parsed spec | `start` |
+| `verification.Started` | identity, optional rollout and Set binding, `cohortAware`, `startedAt`, the parsed spec, and for a re-run its `rerun` origin | `start`, `rerun` |
 | `rollout.EvidenceObserved` | `EvidenceObservationRecord`, one per sample | probes and suites as they happen; health-source samples together with the verdict |
+| `verification.Stopped` | `VerificationStoppedRecord` with the cause; written together with Completed | `stop`, or a re-run whose revision changed or is not observed |
 | `verification.Completed` | `VerificationResultRecord` with per-check outcomes | completion |
 
 Ids are `ver-` + 32 hex of a SHA-256 over tenant, builds, Camp, cohort
 awareness, the spec, the start instant, and the rollout and Set when supplied.
 `start` is idempotent while a
 verification for the same inputs is running. The engine's memory is a cache:
-the first tick after a restart rediscovers every Started stream without a
-Completed event. Concurrent ticks are serialized by the stream's expected-seq
+every tick reads the Started events recorded since the last one, so it finds
+verifications started before a restart or by another process, and reloads each
+running stream before it acts. A re-run id is a hash of the tenant, the earlier
+id and the idempotency key, so repeating the command returns the same id. Concurrent ticks are serialized by the stream's expected-seq
 CAS; the loser re-reads and resumes.
 
 ## Architecture (AGENTS.md rules)
@@ -63,9 +80,9 @@ CAS; the loser re-reads and resumes.
   `ParsedVerificationSpec` (a brand of the generated `VerificationSpecRecord`),
   so no engine path re-checks or sees an unparsed spec. Records are the
   generated protobuf types from `cd_pb.ts`; no proto shape is hand-declared.
-- **Commands and events.** Commands are `start` and `tick`; events are
-  `verification.Started`, `rollout.EvidenceObserved` and
-  `verification.Completed`, appended to the event store (`DurableEventStore`)
+- **Commands and events.** Commands are `start`, `tick`, `rerun` and `stop`; events are
+  `verification.Started`, `rollout.EvidenceObserved`, `verification.Stopped`
+  and `verification.Completed`, appended to the event store (`DurableEventStore`)
   on one stream per verification.
 - **Actor.** Each `cd-verification-<id>` stream is a single-writer actor: every
   append carries the expected sequence, so two engines ticking the same
@@ -73,7 +90,7 @@ CAS; the loser re-reads and resumes.
 - **Projection and read store.** `foldVerification` is the projection; `get`
   reads it from the stream, and the in-memory map of running verifications is
   only a cache over it. There is no separate read store and no snapshot: a
-  stream is bounded by its window (one event per sample plus two), so a fold
+  stream is bounded by its window (one event per sample plus three), so a fold
   from zero is the snapshot policy. Replay (`replay.ts`) is the same fold plus
   the same verdict function.
 
@@ -127,3 +144,20 @@ against `test/verification/golden/verification-journal.json`.
 
 **After a crash.** Nothing to do: the next `tick` resumes every running
 verification from its stream. A suite already recorded is not re-run.
+
+**After fixing a dependency, or to look at the current revision again.** Run
+the finished verification again with `VerificationCommands.rerun`, a reason and
+an idempotency key. A refusal writes nothing and names the cause:
+1. `verification-still-running`: wait, or stop it first.
+2. `verification-revision-superseded`: the Camp moved to another Set or build;
+   read the verification of the current revision.
+3. `verification-revision-unobserved`: the reconciler has not reported the
+   current Set as converged; fix reconciliation first.
+4. `verification-suite-unsupported`: compose a runner for the suite.
+
+A re-run that passes does not revive a failed promotion: promote again.
+
+**A running verification must end now.** Stop it with
+`VerificationCommands.stop` and a reason. It ends INCONCLUSIVE with
+`verification-stopped`, so a promotion waiting on it fails and compensates. A
+suite already in flight finishes on its host and its outcome is discarded.

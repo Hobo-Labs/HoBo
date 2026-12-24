@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { clone, toJsonString } from "@bufbuild/protobuf";
-import { isUnavailablePricingUnit } from "@hobo/core";
+import {
+	isUnavailablePricingUnit,
+	type PlanAdmission,
+	type PlanAdmissionReference,
+	type PlannedUsage,
+	parseTenantId,
+} from "@hobo/core";
 import {
 	cloneAsJson,
 	isJsonBoolean,
@@ -308,6 +314,18 @@ export interface YardFirstPlacementDeps {
 		readonly quoteSelection?: "catalog" | "complete";
 		readonly now: () => string;
 	};
+	readonly planAdmission?: {
+		readonly admission: PlanAdmission;
+		readonly usage: (
+			request: BindleDeploymentRequest,
+		) => readonly PlannedUsage[];
+		readonly now: () => string;
+	};
+}
+
+export interface AdmittedPlan extends PlanAdmissionReference {
+	readonly planId: string;
+	readonly planRevision: number;
 }
 
 export interface YardFirstPlacementResult {
@@ -320,10 +338,81 @@ export interface YardFirstPlacementResult {
 		readonly message: string;
 	}[];
 	readonly generationAttemptId?: string;
+	readonly plan?: AdmittedPlan;
 	/** Durable yard.* facts emitted for this request (append-only). */
 	readonly events: readonly YardEvent[];
 	/** Fold projection after applying prior + new events. */
 	readonly foldState: YardEventStoreState;
+}
+
+type PlanGate = (
+	request: BindleDeploymentRequest,
+	ownerTenantId: string,
+) => Promise<{ readonly code: string; readonly message: string } | undefined>;
+
+export async function resolveBindleDeployment(
+	request: BindleDeploymentRequest,
+	deps: YardFirstPlacementDeps,
+): Promise<YardFirstPlacementResult> {
+	const plan = deps.planAdmission;
+	if (!plan) return placeBindleDeployment(request, deps);
+	const { admission } = plan;
+	let created = false;
+	let admitted: AdmittedPlan | undefined;
+	const admitPlan: PlanGate = async (parsed, ownerTenantId) => {
+		const admissionKey = `hosting:${deps.brokerId}:${parsed.requestId}`;
+		try {
+			const attempt = {
+				tenantId: parseTenantId(ownerTenantId),
+				admissionKey,
+			};
+			const decision = await admission.admit({
+				...attempt,
+				at: plan.now(),
+				usage: plan.usage(parsed),
+				attribution: { bindle: parsed.bindleName },
+			});
+			if (decision.verdict === "deny")
+				return { code: decision.code, message: decision.reason };
+			created = decision.admission === "created";
+			admitted = {
+				...attempt,
+				planId: decision.planId,
+				planRevision: decision.planRevision,
+			};
+			return undefined;
+		} catch (error) {
+			return {
+				code: "plan-admission-unavailable",
+				message: `${error instanceof Error ? error.message : "plan admission failed"}; ${admissionKey} may still be held for this tenant`,
+			};
+		}
+	};
+	const result = await placeBindleDeployment(request, deps, admitPlan);
+	if (!admitted) return result;
+	const unused =
+		created &&
+		result.outcome === "rejected" &&
+		!result.events.some(({ type }) => type === YARD_EVENTS.GenerationStarted);
+	if (!unused) return { ...result, plan: admitted };
+	try {
+		const { tenantId, admissionKey } = admitted;
+		await admission.release({ tenantId, admissionKey });
+		return result;
+	} catch {
+		return {
+			...result,
+			plan: admitted,
+			reasons: Object.freeze([
+				...(result.reasons ?? []),
+				{
+					plane: "plan",
+					code: "plan-release-failed",
+					message: `release plan admission ${admitted.admissionKey} for this tenant`,
+				},
+			]),
+		};
+	}
 }
 
 /**
@@ -333,9 +422,10 @@ export interface YardFirstPlacementResult {
  * All decisions append yard.* facts; inventory/generation state is the pure
  * fold of those facts (via the provider event-store fold resolver).
  */
-export async function resolveBindleDeployment(
+async function placeBindleDeployment(
 	request: BindleDeploymentRequest,
 	deps: YardFirstPlacementDeps,
+	admitPlan?: PlanGate,
 ): Promise<YardFirstPlacementResult> {
 	const emitted: YardEvent[] = [];
 	let foldState = emptyYardEventStoreState(deps.brokerId);
@@ -516,6 +606,15 @@ export async function resolveBindleDeployment(
 			"policy",
 			"owner-tenant-mismatch",
 			"deployment owner differs from the authenticated tenant",
+		);
+	const planDenial = admitPlan && (await admitPlan(request, ownerTenantId));
+	if (planDenial)
+		return rejectResult(
+			foldState,
+			emitted,
+			"plan",
+			planDenial.code,
+			planDenial.message,
 		);
 	const runtimeCatalogInput = deps.runtimeCatalog;
 	const generationPolicyInput = deps.generationPolicy;
