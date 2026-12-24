@@ -5,7 +5,7 @@
 
 | Engine | Status read | Converged when |
 |---|---|---|
-| Argo CD | `GET /api/v1/applications/{name}?appNamespace={ns}` | `sync.status=Synced`, `sync.revision` = published commit, `health.status=Healthy` |
+| Argo CD | `GET /api/v1/applications/{name}?appNamespace={ns}&project={project}` | `sync.status=Synced`, `sync.revision` = published commit, `health.status=Healthy` |
 | Flux | `GET /apis/kustomize.toolkit.fluxcd.io/v1/namespaces/{ns}/kustomizations/{name}` | `lastAppliedRevision` ends with the published commit, `Ready=True`, `observedGeneration ≥ generation` |
 
 Blocked: Argo CD operation `Failed`/`Error` for the published revision, or

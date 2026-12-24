@@ -74,6 +74,15 @@ it("installs Chromium for selected browser tests and whole browser suites", () =
 	assert.equal(
 		workspaceTestsNeedChromium({
 			...plan,
+			subsets: new Map([
+				["apps/mcp", ["test/secret-capture-framed.browser.test.ts"]],
+			]),
+		}),
+		true,
+	);
+	assert.equal(
+		workspaceTestsNeedChromium({
+			...plan,
 			full: ["packages/internal/ui/control-api"],
 		}),
 		true,
@@ -586,7 +595,8 @@ describe("parallel workspace shards", () => {
 				0,
 				`${result.error ?? ""}\n${result.stdout}\n${result.stderr}`,
 			);
-		const realPnpm = spawnSync("which", ["pnpm"], {
+		const realPnpm = spawnSync("pnpm", ["exec", "which", "pnpm"], {
+			cwd: fileURLToPath(new URL("../../", import.meta.url)),
 			env,
 			encoding: "utf8",
 		}).stdout.trim();

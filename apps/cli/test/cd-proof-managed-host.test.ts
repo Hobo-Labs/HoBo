@@ -305,7 +305,14 @@ it("serves only owner-approved prebuilt builds through a managed Camp and restor
 	await writeFile(damaged, mismatch, { mode: 0o400 });
 	expect(await digest(after.buildId, asset)).toBe(sha256Digest(mismatch));
 	const drift = await reconcile(ReconcileStatus.BLOCKED);
-	expect(drift.resources).toEqual([]);
+	expect(drift.resources).toMatchObject([
+		{
+			resource: "application",
+			physicalId: after.buildId,
+			healthy: false,
+			driftKind: `modified:${asset}`,
+		},
+	]);
 	const restore = await runCdDeploySubcommand(runtime.host, ["rollback"], {
 		...flags,
 		reason: "restore previous release",
