@@ -4,10 +4,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import {
-	type LocalContainerMaintenance,
-	openLocalContainerMaintenance,
-} from "@hobo/cli/local-container-maintenance";
+import { openLocalContainerMaintenance } from "@hobo/cli/local-container-maintenance";
 
 import { ensureAsset } from "./assets.mts";
 import { openBackup } from "./backup-archive.mts";
@@ -25,7 +22,7 @@ import {
 } from "./backup-failure.mts";
 import { type BackupHost, backupHost } from "./backup-host.mts";
 import {
-	type Installation,
+	readInstallation,
 	readServices,
 	refuseOverrides,
 	restoreServices,
@@ -35,7 +32,11 @@ import {
 	openBackupJournal,
 	readBackupReport,
 } from "./backup-journal.mts";
-import { backupLayout, openBackupVault } from "./backup-vault.mts";
+import {
+	backupKeyName,
+	backupLayout,
+	openBackupVault,
+} from "./backup-vault.mts";
 import { nodPort } from "./ingress.mts";
 import {
 	type Asset,
@@ -43,12 +44,12 @@ import {
 	backupScript,
 	nodRelease,
 } from "./release.ts";
+import { restoreNod, stopPrecisionMs } from "./restore.mts";
 
 const hour = 3_600_000;
 const minute = 60_000;
 const retryMs = 15 * minute;
 const defaultRetain = 7;
-const keyName = "NOD_BACKUP_KEY";
 
 export interface BackupOptions {
 	readonly projectDir: string;
@@ -76,17 +77,6 @@ const nodAnswers = () =>
 		(response) => response.ok,
 		() => false,
 	);
-
-async function readInstallation({
-	approved,
-	projectName,
-}: LocalContainerMaintenance): Promise<Installation> {
-	const { composeSha256, images, services } = await approved();
-	const environment = services.server?.environment;
-	if (!environment)
-		throw new Error("Nod’s approved Compose file has no server settings.");
-	return { composeSha256, environment, images, projectName };
-}
 
 export type NodBackups = Awaited<ReturnType<typeof openNodBackups>>;
 
@@ -119,9 +109,9 @@ export async function openNodBackups(options: BackupOptions) {
 				await destination.prepare();
 				return destination.list();
 			},
-			keyRef: maintenance.keyReference(keyName),
+			keyRef: maintenance.keyReference(backupKeyName),
 			layout,
-			loadKey: ({ create }) => maintenance.key(keyName, { create }),
+			loadKey: ({ create }) => maintenance.key(backupKeyName, { create }),
 			now,
 			retain,
 			signal,
@@ -395,6 +385,33 @@ const when = (at: number) => new Date(at).toISOString();
 const known = <T,>(value: T | undefined, text: (value: T) => string) =>
 	value === undefined ? "unknown" : text(value);
 
+const duration = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+function describeRestore({
+	capturedAtMs,
+	lastChangeAtMs,
+	leftovers,
+	loadedAtMs,
+	messages,
+	sealedValues,
+	sourceStoppedAtMs,
+	startedAtMs,
+	verifiedAtMs,
+}: NonNullable<BackupReport["lastRestore"]>) {
+	const stopped = sourceStoppedAtMs ?? undefined;
+	return [
+		`  Backup taken:        ${when(capturedAtMs)}`,
+		`  Newest change in it: ${known(lastChangeAtMs ?? undefined, (at) => `${when(at)} (${duration(verifiedAtMs - at)} old when checked)`)}`,
+		`  Original stopped:    ${known(stopped, when)}`,
+		`  Work not covered:    ${known(stopped, (at) => `at most ${duration(Math.max(0, at + stopPrecisionMs - capturedAtMs))} before the original stopped`)}`,
+		`  Loading the data:    ${duration(loadedAtMs - startedAtMs)}`,
+		`  Whole recovery:      ${duration(verifiedAtMs - startedAtMs)}, from the start of the restore to the check`,
+		`  Nod was unavailable: ${known(stopped, (at) => `at most ${duration(verifiedAtMs - at)}`)}`,
+		`  Checked:             ${messages} messages loaded, ${sealedValues} protected values opened`,
+		`  Left behind:         ${leftovers} temporary containers`,
+	];
+}
+
 export function describeReport({
 	interrupted,
 	lastBackup,
@@ -412,6 +429,7 @@ export function describeReport({
 		`Next backup due:       ${known(lastBackup, ({ nextDueAtMs }) => (nextDueAtMs === null ? "not scheduled" : when(nextDueAtMs)))}`,
 		`Last other copy:       ${known(lastCopy, ({ archive, copiedAtMs }) => `${when(copiedAtMs)}${archive === lastBackup?.archive ? "" : " (an earlier backup)"}`)}`,
 		`Last verified restore: ${known(lastRestore, ({ verifiedAtMs }) => when(verifiedAtMs))}`,
+		...(lastRestore ? describeRestore(lastRestore) : []),
 		`Last failed backup:    ${lastFailure ? `${when(lastFailure.failedAtMs)} (${lastFailure.reason})` : "none recorded"}`,
 		`Last failed copy:      ${lastCopyFailure ? `${when(lastCopyFailure.failedAtMs)} (${lastCopyFailure.reason})` : "none recorded"}`,
 		...(interrupted
@@ -430,7 +448,19 @@ function count(name: string, value: string, most: number) {
 }
 
 const usage =
-	"Use: pnpm --silent backup <run|schedule|copy|verify|report> --home <absolute HoBo home>";
+	"Use: pnpm --silent backup <run|schedule|copy|verify|restore|report> --home <absolute HoBo home>";
+
+function stoppedAt(value: string | undefined) {
+	if (value === "unknown") return null;
+	const at = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u.test(value ?? "")
+		? Date.parse(value ?? "")
+		: Number.NaN;
+	if (!Number.isSafeInteger(at))
+		throw new Error(
+			"Stop the original Nod first. Then give --source-stopped with the time in UTC, such as 2026-01-31T09:30:00Z, or unknown if you cannot tell when it stopped.",
+		);
+	return at;
+}
 
 async function main(args: readonly string[]) {
 	const { values, positionals } = parseArgs({
@@ -444,6 +474,9 @@ async function main(args: readonly string[]) {
 			"copy-to": { type: "string" },
 			"external-store": { type: "boolean", default: false },
 			"backup-script": { type: "string" },
+			archive: { type: "string" },
+			"source-stopped": { type: "string" },
+			"restore-script": { type: "string" },
 		},
 	});
 	const [action, ...rest] = positionals;
@@ -459,7 +492,7 @@ async function main(args: readonly string[]) {
 		);
 		return true;
 	}
-	if (!["run", "schedule", "copy", "verify"].includes(action))
+	if (!["run", "schedule", "copy", "verify", "restore"].includes(action))
 		throw new Error(usage);
 	if (action === "copy" && !values["copy-to"])
 		throw new Error(
@@ -477,6 +510,33 @@ async function main(args: readonly string[]) {
 	const waitMs = count("wait-minutes", values["wait-minutes"], 1440) * minute;
 	const everyMs = count("every-hours", values["every-hours"], 8760) * hour;
 	const stop = new AbortController();
+	const listen = () => {
+		for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+			process.on(signal, () => stop.abort());
+	};
+	if (action === "restore") {
+		if (!values.archive)
+			throw new Error(
+				"Give --archive <absolute path or ssh://owner@host/folder/file.nod>.",
+			);
+		const outcome = await restoreNod({
+			projectDir,
+			home,
+			archive: values.archive,
+			sourceStoppedAtMs: stoppedAt(values["source-stopped"]),
+			script: values["restore-script"],
+			signal: stop.signal,
+			onSignedIn: listen,
+		});
+		console.log(
+			outcome === "loaded"
+				? "Start Nod with hobo up. Then run this command again to check the running copy."
+				: describeReport(
+						await readBackupReport(await nodBackupJournal(home, projectDir)),
+					),
+		);
+		return true;
+	}
 
 	const backups = await openNodBackups({
 		projectDir,
@@ -496,8 +556,7 @@ async function main(args: readonly string[]) {
 		script: values["backup-script"],
 		signal: stop.signal,
 	});
-	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
-		process.on(signal, () => stop.abort());
+	listen();
 	try {
 		if (action === "schedule") {
 			await keepBackingUp(backups, stop.signal, { intervalMs: everyMs });

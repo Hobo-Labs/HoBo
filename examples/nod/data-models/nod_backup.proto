@@ -70,7 +70,26 @@ message BackupCopyFailed {
   string reason = 3;
 }
 
+message BackupRestoreLoaded {
+  string archive = 1;
+  int64 captured_at_ms = 2;
+  int64 started_at_ms = 3;
+  int64 loaded_at_ms = 4;
+  optional int64 source_stopped_at_ms = 5;
+  optional int64 last_change_at_ms = 6;
+  int64 messages = 7;
+  int64 sealed_values = 8;
+}
+
 message BackupRestoreVerified {
   string archive = 1;
   int64 verified_at_ms = 2;
+  int64 captured_at_ms = 3;
+  int64 started_at_ms = 4;
+  int64 loaded_at_ms = 5;
+  optional int64 source_stopped_at_ms = 6;
+  optional int64 last_change_at_ms = 7;
+  int64 messages = 8;
+  int64 sealed_values = 9;
+  int64 leftovers = 10;
 }

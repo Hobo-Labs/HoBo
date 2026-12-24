@@ -46,5 +46,12 @@ export const backupScript: Asset = {
 	url: `https://raw.githubusercontent.com/n8n-io/nod/${revision}/deployment/self-host/backup.sh`,
 };
 
+export const restoreScript: Asset = {
+	name: `restore-${revision}.sh`,
+	bytes: 4730,
+	sha256: "71c73d1efd3cfcfe28ebf87b3ffc0bf90452299b486ddc4620e2ad9b37ec7c99",
+	url: `https://raw.githubusercontent.com/n8n-io/nod/${revision}/deployment/self-host/restore.sh`,
+};
+
 export const backupHelperImage =
 	"node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20";
