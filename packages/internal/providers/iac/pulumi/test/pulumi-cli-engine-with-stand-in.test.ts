@@ -11,6 +11,10 @@ import { dirname, join } from "node:path";
 import type { JsonObject } from "@hobo/core/json";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	createPulumiAutomationAdapter,
+	createTrivialIacProgram,
+} from "../src/iac-pulumi-automation-adapter.js";
+import {
 	createPulumiCliAutomationEngine,
 	PULUMI_CLI_MISSING,
 	PULUMI_UNSUPPORTED_RESOURCE,
@@ -284,6 +288,29 @@ describe("a program whose worker has no script", () => {
 		await expect(created.preview(unscripted)).rejects.toMatchObject(refused);
 		await expect(created.apply(unscripted, [])).rejects.toMatchObject(refused);
 		await expect(created.refresh(unscripted)).rejects.toMatchObject(refused);
+		expect(calls()).toBe("");
+	});
+
+	it("is refused by the adapter's check without calling Pulumi", () => {
+		const { calls, engine: created } = recordingEngine();
+		const adapter = createPulumiAutomationAdapter({ engine: created });
+		const program = (resources: typeof unscripted.resources) =>
+			createTrivialIacProgram({
+				deploymentId: "dep-1",
+				resources: resources.map((resource) => ({
+					...resource,
+					provider: "cloudflare",
+					inputs: {},
+					outputs: ["binding"],
+				})),
+				stackOutputs: {},
+			});
+		expect(() =>
+			adapter.assertDeployable(program(unscripted.resources)),
+		).toThrow(expect.objectContaining({ code: PULUMI_WORKER_SCRIPT_MISSING }));
+		expect(() =>
+			adapter.assertDeployable(program(unscripted.resources.slice(0, 1))),
+		).not.toThrow();
 		expect(calls()).toBe("");
 	});
 
