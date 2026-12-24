@@ -293,6 +293,39 @@ deployed application often shares it.
 `/operations` then serves its empty page to anyone who can reach the server.
 Every observation and change still needs the session.
 
+### Restart, alert and report
+
+**Plan restart** needs a `restart` effect on the SDK host. A restart runs once
+and is refused for five minutes after the previous one started. If the host
+does not answer afterwards, the result is unknown and the button becomes
+**Check again**, which only reads. Only the executor named in the plan can
+check it.
+
+Add `history(signal)` to the `ApplicationObserver` to show alerts. Return the
+earlier observations of the same deployment, back to the start of each active
+alert. The page folds them with the latest one into at most one alert each for
+disk, reachability and backup. A failed read says that alert history is
+unavailable and never clears an alert. Nothing is sent to anyone.
+
+Set `backup` only from a job that restored and checked its copy. Without it the
+page shows the backup as unknown and raises no backup alert.
+
+Add `support` with the deployment's `scope` and `reports`, one `SupportReports`
+from `@hobo/management/operations`, to let
+the owner preview, download and erase a redacted report. Keep the same instance
+for every request, because reports live in its memory, and give it the clock of
+the observer. A preview is refused while alert history is unavailable. The page and
+`POST /v1/operations/report` offer them only to a session whose SDK `audit`
+succeeds, which is the owner. Access is checked again before each
+reply. Reading and erasing a report never contact the deployment, so both work
+while its host is unreachable.
+
+| Body | Reply |
+| --- | --- |
+| `{"intent":"preview"}` | `{"status":"reported","report":{…}}` |
+| `{"intent":"read","reportId":"…"}` | The same report, or 404 once it is erased |
+| `{"intent":"cancel","reportId":"…"}` | `{"status":"erased"}` |
+
 ### Bind the application stack
 
 Attach the Platform SDK host inside the authenticated operations resolver.

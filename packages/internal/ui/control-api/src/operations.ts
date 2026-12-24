@@ -48,12 +48,6 @@ function json(
 
 const denied = { status: "denied", reason: "resource_access" };
 
-async function ownsDeployment(run: Handler) {
-	const { status } = await run({ intent: "audit" });
-	if (status === "unavailable") throw new Error("Owner check unavailable");
-	return status === "audited";
-}
-
 async function installApplication(run: Handler, body: Argument) {
 	if (!run.installer)
 		return { code: 409, body: { status: "refused", reason: "unsupported" } };
@@ -119,6 +113,12 @@ export function observation(result: Awaited<ReturnType<Handler>>) {
 	)
 		return;
 	return { scope: result.scope, fact: result.fact };
+}
+
+export async function ownsDeployment(run: Handler) {
+	const { status } = await run({ intent: "audit" });
+	if (status === "unavailable") throw new Error("Access is unavailable");
+	return status === "audited";
 }
 
 async function overview(
@@ -226,6 +226,11 @@ export async function operationRoute(
 			const response = await stackOperation(req, mount, run, parsed.body);
 			return json(res, response.code, response.body);
 		}
+		if (req.url === "/v1/operations/report") {
+			const { reportOperation } = await import("./report.js");
+			const response = await reportOperation(req, mount, run, parsed.body);
+			return json(res, response.code, response.body);
+		}
 		const result = await run(parsed.body);
 		const status =
 			result.status === "denied"
@@ -271,6 +276,11 @@ export async function operationRoute(
 				});
 			if (project === 409)
 				return json(res, 409, { status: "refused", reason: "stale" });
+			const owns = run.application?.support
+				? await ownsDeployment(run).catch(() => undefined)
+				: false;
+			if (owns !== undefined)
+				res.setHeader("x-hobo-support-report", owns ? "available" : "denied");
 			if (run.stack) res.setHeader("x-hobo-application-stack", "available");
 			res.writeHead(200, {
 				"content-type": "text/html; charset=utf-8",
@@ -283,7 +293,7 @@ export async function operationRoute(
 					? ""
 					: "<h2>Project activity unavailable</h2><p>Check project access and refresh the Yard inventory for this revision.</p>");
 			return res.end(
-				`<section data-observation="${html(JSON.stringify({ ...result, application, installation, actions: run.actions, confirmable: run.application?.confirm !== undefined }))}">${activity}</section>`,
+				`<section data-observation="${html(JSON.stringify({ ...result, application, installation, actions: run.actions, confirmable: run.application?.confirm !== undefined, alerting: run.application?.history !== undefined }))}">${activity}</section>`,
 			);
 		}
 		return json(res, status, result);

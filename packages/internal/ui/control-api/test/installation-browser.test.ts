@@ -227,3 +227,41 @@ it("says so when the page manages another application than the chosen one", asyn
 		await world.close();
 	}
 });
+
+it.each([390, 1440])(
+	"keeps restart and the support report out of an install at %i px",
+	async (width) => {
+		const world = await openInstallationWorld();
+		try {
+			world.install.state = "installed";
+			const page = await open(width);
+			const report = page.locator("#report");
+			await page.goto(world.url);
+			await button(page, "Plan restart").waitFor();
+			await button(page, "Preview report").click();
+			await report.waitFor();
+			world.install.state = "interrupted";
+			await button(page, "Diagnose").click();
+			await button(page, "Continue installing Assistant").waitFor();
+			await health(page, "Install stopped");
+			for (const id of ["restart", "support", "planning", "upkeep"])
+				expect(await page.locator(`#${id}`).isVisible()).toBe(false);
+			await accessible(page, width);
+			await button(page, "Continue installing Assistant").click();
+			await health(page, "Installing");
+			world.install.state = "installed";
+			await button(page, "Plan restart").waitFor();
+			await report.waitFor();
+			await accessible(page, width);
+			world.install.state = "running";
+			await button(page, "Diagnose").click();
+			await health(page, "Installing");
+			world.state.user = "viewer";
+			await page.getByText("You do not have access to this action.").waitFor();
+			expect(await report.textContent()).toBe("");
+			expect(await page.locator("#support").isVisible()).toBe(false);
+		} finally {
+			await world.close();
+		}
+	},
+);
