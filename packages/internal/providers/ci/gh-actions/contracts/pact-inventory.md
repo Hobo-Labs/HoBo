@@ -208,7 +208,10 @@ consumer expectations of the plan and billing usage reads behind the minutes
 limit, for an organization and a user, a locked organization, the not-found
 answers when the account kind is wrong, and a read refused for want of the
 optional billing permission. `github-billing-usage.consumer.test.ts` drives
-`GithubMinutesReader` through every interaction. A refused or failed read
+`GithubMinutesReader` through every interaction. `billedUsd` reads the same
+report for relay budgets and sums the compute rows' `netAmount`, which GitHub
+[defines](https://docs.github.com/en/billing/reference/billing-reports) as the
+billed amount after discounts, included usage among them. A refused or failed read
 leaves the limit unmeasured; it never blocks a step.
 
 Runner-less checks boundary: `relay-checks.pact.json` holds hand-authored

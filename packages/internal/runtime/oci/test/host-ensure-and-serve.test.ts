@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -173,6 +175,49 @@ describe("servePrivate — cluster requirement", () => {
 			} as never),
 		).rejects.toThrow();
 		expect(applied).toHaveLength(0);
+	});
+});
+
+describe("servePrivate — private components", () => {
+	it("refuses them by name before it touches the cluster", async () => {
+		const probe = vi.fn();
+		const fake = fakeK8s({ probe });
+		const serving = createOciRuntimeHost({
+			kubernetes: fake.client,
+			containerDependencies: [{ resourceName: "db", image: "postgres:16" }],
+		}).servePrivate({
+			hoboHome: "/tmp/h",
+			projectDir: "/tmp/h",
+			privateComponents: [
+				{
+					resourceName: "api",
+					projectDir: "/tmp/h",
+					wasmPath: "/tmp/h/a.wasm",
+				},
+				{ resourceName: "jobs", projectDir: "/tmp/h" },
+			],
+		});
+		await expect(serving).rejects.toMatchObject({
+			code: "HOBO_OCI_PRIVATE_COMPONENT_UNSUPPORTED",
+			message: expect.stringMatching(/'api', 'jobs'.*HOBO_YARD_HOST=local/),
+		});
+		expect(probe).not.toHaveBeenCalled();
+		expect(fake.applied).toEqual([]);
+	});
+});
+
+describe("servePrivate — missing kubectl", () => {
+	it("names HOBO_KUBECTL_BIN", async () => {
+		await expect(
+			createOciRuntimeHost({
+				containerDependencies: [{ resourceName: "db", image: "postgres:16" }],
+			}).servePrivate({
+				hoboHome: "/tmp/h",
+				projectDir: "/tmp/h",
+				privateComponents: [],
+				env: { HOBO_KUBECTL_BIN: join(tmpdir(), "hobo-no-kubectl") },
+			}),
+		).rejects.toThrow(/couldn't run kubectl.*HOBO_KUBECTL_BIN.*ENOENT/);
 	});
 });
 
@@ -406,17 +451,6 @@ describe("servePrivate — rollback", () => {
 			} as never),
 		).rejects.toThrow("rollout timed out");
 	});
-
-	it("refuses a private component with no built wasm, naming it", async () => {
-		const fake = fakeK8s();
-		await expect(
-			createOciRuntimeHost({ kubernetes: fake.client }).servePrivate({
-				hoboHome: "/tmp/h",
-				privateComponents: [{ resourceName: "api" }],
-				env: {},
-			} as never),
-		).rejects.toThrow(/private 'api' needs wasmPath/);
-	});
 });
 
 describe("close", () => {
@@ -497,7 +531,7 @@ describe("Kubernetes name sanitizing", () => {
 	});
 });
 
-describe("the runtime image a component runs in", () => {
+describe("the image a dependency runs in", () => {
 	const detailsFor = async (
 		options: OciRuntimeHostOptions,
 		env: NodeJS.ProcessEnv = {},
@@ -515,8 +549,8 @@ describe("the runtime image a component runs in", () => {
 		return fake;
 	};
 
-	it("schedules dependencies on their own image, not the runtime one", async () => {
-		const fake = await detailsFor({ runtimeImage: "ghcr.io/acme/rt:1" });
+	it("is the dependency's own", async () => {
+		const fake = await detailsFor({});
 		const manifests = fake.applied[0] as Array<{
 			spec?: {
 				template?: { spec?: { containers?: Array<{ image: string }> } };
@@ -525,12 +559,6 @@ describe("the runtime image a component runs in", () => {
 		expect(manifests[0]?.spec?.template?.spec?.containers?.[0]?.image).toBe(
 			"postgres:16",
 		);
-	});
-
-	it("accepts a runtime image from the environment", async () => {
-		await expect(
-			detailsFor({}, { HOBO_OCI_RUNTIME_IMAGE: "registry.internal/rt:1" }),
-		).resolves.toBeDefined();
 	});
 });
 

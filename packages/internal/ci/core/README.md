@@ -227,8 +227,9 @@ Unknown balances are zero. Offers require an observation time, expiry/freshness
 limit and evidence URL. Under prepaid-only spending, a prepaid balance counts
 only while its read is at most three hours old and not dated after the
 router's clock. Prices are account-supplied integer USD microdollars per
-minute, including applicable platform fees; this package ships no vendor price
-catalog or assumed marketing allowances. One microdollar is $0.000001. Each provider
+minute. Without [commercial terms](#commercial-terms) that price must already
+include applicable discounts and platform fees. This package ships no vendor
+price catalog or assumed marketing allowances. One microdollar is $0.000001. Each provider
 account entitlement has one account/offer owner; there is no cross-tenant pooling.
 The public router can also receive an account directly, without the configuration
 parser. If multiple offers report the same provider account and any reports free
@@ -277,6 +278,62 @@ including fractional seconds, to check the receipt window and credit expiry. If 
 watermark is omitted, its spend is an external-only baseline and every local
 settlement is added; do not combine that mode with an inclusive account total.
 
+### Commercial terms
+
+`Offer.commercialTerms` records what one provider account actually pays. It is
+optional, and no rate, discount or fee has a default. An offer without it is
+priced from `priceMicrosPerMinute` and `freeMinutes` alone. `#CommercialTerms`
+in [`ci.cue`](data-models/ci.cue) defines the record, and its parser is
+generated:
+
+```json
+{
+  "rates": [
+    {
+      "effectiveFrom": "2026-10-01T00:00:00Z",
+      "priceMicrosPerMinute": 6000,
+      "discountBps": 1250,
+      "platformFeeBps": 300,
+      "platformFeeMicrosPerMinute": 2
+    },
+    { "effectiveFrom": "2026-11-01T00:00:00Z", "priceMicrosPerMinute": 7000 }
+  ],
+  "externalUsage": {
+    "freeMinutes": 4.5,
+    "periodStart": "2026-10-01T00:00:00Z",
+    "periodEnd": "2026-11-01T00:00:00Z"
+  }
+}
+```
+
+The numbers above are examples, not vendor prices.
+
+- **Rates** replace `priceMicrosPerMinute`. Each applies from its UTC
+  `effectiveFrom` until the next one starts, so list them in ascending order.
+- **The effective rate** is the provider rate less `discountBps`, plus
+  `platformFeeBps` of that discounted rate, rounded up once to a whole
+  microdollar, plus `platformFeeMicrosPerMinute`. The discount does not reduce
+  either fee.
+- **A reservation that can reach a rate change** uses the highest effective
+  rate from its start through the end of its reserved time. The lease pins that
+  rate in `priceMicrosPerMinute`, and `reservedPaidMicros`, the financial plan
+  hash and settlement all use it. A later scheduled drop does not lower it. If
+  a delayed start would reach a higher rate, the host may not start on that
+  hold.
+- **External usage** is the free runner minutes consumed outside HoBo in the
+  period that `freeMinutes` does not already exclude. Do not repeat minutes a
+  measured remaining balance has already lost. HoBo subtracts them before it
+  promises free minutes, and credits expire at `periodEnd` if that is earlier
+  than `validUntil`. Report paid external usage in `spentMicros`.
+
+Routing refuses the offer with `offer.commercial-terms-unusable` and a reason
+when no rate is effective yet, when rates overlap or are out of order, or when
+the external usage period does not cover the whole reservation. Sandbox offers
+cannot carry commercial terms because their resource rate card is priced
+separately. Changing the terms needs a newer `observedAt`, like any other price
+fact. `runnerProvidersFromAccount` prices them for its `pricingWindow` and
+leaves out an offer it cannot price.
+
 There is no automatic invoice ingestion or monthly budget rollover. Start a new
 budget-period partition only after reconciling all active leases; retain the old
 journal for audit.
@@ -300,8 +357,8 @@ external launch.
 - **Execution class**: homogeneous Linux x64, with one account policy per
   repository.
 - **Reservations** include startup time and are upper bounds, not an invoice
-  guarantee. Provider rate changes, external usage, discounts and platform fees
-  need entitlement feeds and invoice reconciliation before a billing claim holds.
+  guarantee. The operator supplies the rates, discounts, platform fees and
+  external usage; a billing claim still needs invoice reconciliation.
 
 Protobuf records are authoritative for configuration, job commands, leases, events
 and snapshots, and generated TypeScript is used directly. The GitHub integration
@@ -1104,7 +1161,7 @@ yet, and no relay writes the provider-health file today. The wiring, in
 
 ## Fleet store decisions
 
-SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled. It starts PostgreSQL from `postgres@sha256:…`, the `postgres:17-alpine` index digest without its tag: Testcontainers splits a `name:tag@sha256:…` reference at `@` and pulls the digest as a tag, which fails with `No such image`.
+SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled. It starts PostgreSQL from `postgres@sha256:…`, the `postgres:17-alpine` index digest without its tag: Testcontainers splits a `name:tag@sha256:…` reference at `@` and pulls the digest as a tag, which fails with `No such image`. If PostgreSQL drops a connection during a transaction, the operation rejects, the pool discards that connection and the next operation opens another.
 
 ### Allocation consistency
 

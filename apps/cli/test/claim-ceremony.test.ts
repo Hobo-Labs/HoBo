@@ -1,9 +1,8 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import type { ClaimBundle, ClaimItem, GuestLease } from "@hobo/claims";
-import { ClaimError } from "@hobo/claims";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -406,24 +405,28 @@ describe("durable one-time action store", () => {
 		expect(JSON.stringify(store.audit())).not.toContain("console.neon.tech");
 	});
 
-	it("refuses an id that is a path", async () => {
+	it("keeps an id that is a path inside the store", async () => {
 		const home = await tempDir("hobo-ota-path-");
 		const store = createFileOneTimeActionStore({ home });
-		await expect(
-			store.put({
-				id: "../../escape",
-				value: "x",
-				owner: store.owner({
-					tenant: "default",
-					namespace: "p/s",
-					nowMs: 0,
-				}),
-				now: 0,
-				audience: "neon",
-				expiresAt: 2_000_000_000_000,
-				singleUse: true,
-			}),
-		).rejects.toBeInstanceOf(ClaimError);
+		const owner = store.owner({
+			tenant: "default",
+			namespace: "p/s",
+			nowMs: 0,
+		});
+		await store.put({
+			id: "../../escape",
+			value: "x",
+			owner,
+			now: 0,
+			audience: "neon",
+			expiresAt: 2_000_000_000_000,
+			singleUse: true,
+		});
+		expect(await readdir(home)).toEqual(["claims"]);
+		expect(await readdir(path.join(home, "claims"))).toEqual([
+			"action-key",
+			"actions",
+		]);
 	});
 });
 

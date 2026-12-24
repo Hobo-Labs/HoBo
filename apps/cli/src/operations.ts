@@ -15,7 +15,13 @@ function result(data: {
 	readonly reason?: string;
 }): CommandResult {
 	const status = data.status;
-	const ok = !["failed", "denied", "refused", "unavailable"].includes(status);
+	const ok = ![
+		"failed",
+		"unknown",
+		"denied",
+		"refused",
+		"unavailable",
+	].includes(status);
 	return {
 		ok,
 		status,

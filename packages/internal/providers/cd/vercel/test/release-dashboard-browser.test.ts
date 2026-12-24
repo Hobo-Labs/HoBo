@@ -352,6 +352,16 @@ describe.concurrent.each(widths)(
 					}
 					expect(writes).toHaveLength(10);
 					const assistant = await signIn("assistant");
+					await assistant.goto(`${DASHBOARD}?release=${ids.releaseId}`);
+					expect(await visibleText(assistant.getByRole("main"))).toContain(
+						ids.planDigest,
+					);
+					expect(
+						await assistant
+							.getByRole("main")
+							.locator("form, button, input, select")
+							.count(),
+					).toBe(0);
 					await openReview(assistant);
 					await (await select(assistant, "propose")).click();
 					expect(await announced(assistant, /^ACCEPTED/u)).toContain(

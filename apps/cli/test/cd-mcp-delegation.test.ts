@@ -234,7 +234,7 @@ async function fixture(
 		"--reviewed",
 		"--json",
 	];
-	const { pipelines, fanout, desired } = fleetGraphCd();
+	const { pipelines, fanout, placement, desired } = fleetGraphCd();
 	const graphSource = {
 		pipelines: {
 			...pipelines,
@@ -247,6 +247,7 @@ async function fixture(
 			autoPromotionHolds: pipelines.autoPromotionHolds,
 		},
 		fanout,
+		placement,
 		desired,
 	};
 	const delegatedCd: CdMcpDelegation = {

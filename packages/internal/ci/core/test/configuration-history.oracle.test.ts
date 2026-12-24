@@ -44,6 +44,7 @@ type Snapshot = {
 	utcOffset?: boolean;
 	freeMinutes?: number;
 	validUntilOffset?: boolean;
+	fixtureRate?: number;
 };
 
 function instant(tick: number) {
@@ -82,6 +83,16 @@ function account(values: Snapshot) {
 				validUntil: values.validUntilOffset
 					? instant(3600).replace("Z", "+00:00")
 					: instant(3600),
+				...(values.fixtureRate !== undefined && {
+					commercialTerms: {
+						rates: [
+							{
+								effectiveFrom: instant(0),
+								priceMicrosPerMinute: values.fixtureRate,
+							},
+						],
+					},
+				}),
 			}),
 		],
 	});
@@ -125,6 +136,13 @@ const cases = {
 	"offset spelling cannot manufacture a native credit": [
 		initial,
 		refuse({ freeMinutes: 10, utcOffset: true }),
+	],
+	"commercial terms change only with a newer observation": [
+		allow({ fixtureRate: 3 }),
+		allow({ fixtureRate: 3 }),
+		refuse({ fixtureRate: 4 }),
+		refuse({}),
+		allow({ fixtureRate: 4, nativeObserved: 2 }),
 	],
 	"new revision may change a cap": [
 		initial,

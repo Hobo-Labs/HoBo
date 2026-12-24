@@ -34,7 +34,8 @@ A **Camp** provides the durable substrate app runtimes need. **Ports** are produ
 | SQLite storage | Schema, migrations, journal semantics |
 | Local runtime | Node EventStore + storage worker |
 | Browser runtime | SQLite WASM + OPFS policy (fail-closed if durable required) |
-| `hobo:storage@0.1.0` | Component-host storage capability |
+
+The experimental [`hobo:storage@0.1.0`](/HoBo/reference/wit-storage/) contract describes the same durable operations for components. No host provides it yet.
 
 Scale by **adding partitions** (single active writer each), not multi-writer WAL over shared network filesystems.
 
