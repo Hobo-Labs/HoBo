@@ -9,13 +9,15 @@ import {
 } from "./ci-lanes.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
 import {
+	chooseFabricPlan,
 	distributionCost,
 	dockerRuns,
 	independentPricingGroups,
-	keepsSplit,
+	type PlannerTiming,
 	partQueueSeconds,
 	receiptBinding,
 	scopeLanes,
+	speedForecastSeconds,
 	validateReceipt,
 	validationGroups,
 	validationPart,
@@ -229,7 +231,7 @@ export function checkpointScope(
 		: "";
 }
 
-async function plannerQueueSeconds(): Promise<number | undefined> {
+export async function plannerTiming(): Promise<PlannerTiming | undefined> {
 	const {
 		GITHUB_TOKEN: token,
 		GITHUB_API_URL: api,
@@ -264,9 +266,18 @@ async function plannerQueueSeconds(): Promise<number | undefined> {
 			(entry) => entry.runner_name === runner && entry.status === "in_progress",
 		);
 		if (!job?.created_at || !job.started_at) return undefined;
-		const seconds =
+		const queueSeconds =
 			(Date.parse(job.started_at) - Date.parse(job.created_at)) / 1000;
-		return Number.isFinite(seconds) ? Math.max(0, seconds) : undefined;
+		const runCreated = Math.min(
+			...(jobs ?? []).map((entry) => Date.parse(entry.created_at ?? "")),
+		);
+		const elapsedSeconds = Math.round((Date.now() - runCreated) / 1000);
+		return Number.isFinite(queueSeconds) && Number.isFinite(elapsedSeconds)
+			? {
+					queueSeconds: Math.max(0, queueSeconds),
+					elapsedSeconds: Math.max(0, elapsedSeconds),
+				}
+			: undefined;
 	} catch {
 		return undefined;
 	}
@@ -387,9 +398,9 @@ async function distribute(): Promise<void> {
 			process.env.PR_HEAD_REPO_FULL_NAME === process.env.GITHUB_REPOSITORY &&
 			independentPricingGroups(planned),
 	);
-	const [queued, mergeGroups] = planned.length
+	const [timing, mergeGroups] = planned.length
 		? await Promise.all([
-				plannerQueueSeconds(),
+				plannerTiming(),
 				event === "pull_request" ? activeMergeGroups() : 0,
 			])
 		: [undefined, 0];
@@ -398,20 +409,38 @@ async function distribute(): Promise<void> {
 		activeJobs: jobs,
 		groups: planned.length,
 	});
-	const groups =
-		!yields && keepsSplit(shared, planned, workerEvidence, queued)
-			? planned
-			: [];
+	const queued = timing?.queueSeconds;
+	const { wholeWorkspace } = selected;
+	const { split, deadline } = chooseFabricPlan({
+		event,
+		yields,
+		planned: shared,
+		groups: planned,
+		docker,
+		wholeWorkspace,
+		workerEvidence,
+		timing,
+	});
+	const groups = split ? planned : [];
 	if (planned.length) {
 		const estimate = distributionCost(
 			shared,
 			planned,
 			workerEvidence,
 			partQueueSeconds(queued ?? 0),
+			speedForecastSeconds(wholeWorkspace),
 		);
 		console.log(
-			`Fabric distribution forecast: ${planned.length} runners, planner queue=${queued ?? "unknown"}s local=${estimate.local}s distributed=${estimate.distributed}s including queue, setup and reporting; merge groups queued or running=${mergeGroups ?? "unknown"}, jobs queued or running=${mergeGroups ? (jobs ?? "unknown") : "not read"}; ${groups.length ? "splitting" : yields ? "running on this runner to leave runners for merge groups" : "running on this runner"}`,
+			`Fabric distribution forecast: ${planned.length} runners, ${wholeWorkspace ? "whole workspace" : "scoped"} plan, planner queue=${queued ?? "unknown"}s local=${estimate.local}s distributed=${estimate.distributed}s including queue, setup and reporting; merge groups queued or running=${mergeGroups ?? "unknown"}, jobs queued or running=${mergeGroups ? (jobs ?? "unknown") : "not read"}; ${groups.length ? "splitting" : yields ? "running on this runner to leave runners for merge groups" : "running on this runner"}`,
 		);
+		if (deadline)
+			console.log(
+				`Merge queue deadline: ${timing?.elapsedSeconds}s already spent; with Docker lanes and slow runners this runner finishes at ${deadline.local}s and ${planned.length} runners at ${deadline.distributed}s, against a limit of ${deadline.limit}s`,
+			);
+		if (deadline && !deadline.fits)
+			console.log(
+				`::warning title=merge group may miss the queue deadline::Neither plan is forecast to finish within ${deadline.limit}s of the run's start (one runner ${deadline.local}s, ${planned.length} runners ${deadline.distributed}s). Chose the faster: ${deadline.split ? "splitting" : "one runner"}.`,
+			);
 	}
 	if (workerEvidence && groups.length)
 		appendFileSync(process.env.GITHUB_OUTPUT, "worker-evidence=true\n");
