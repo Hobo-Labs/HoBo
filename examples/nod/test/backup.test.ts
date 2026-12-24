@@ -110,6 +110,7 @@ function openWorld() {
 					.join("\n");
 			return "";
 		},
+		feed: async () => "",
 		measure: async () => "10\t/data",
 		async script([path = "", staged = ""], errorsTo) {
 			state.pauses += 1;
@@ -157,6 +158,9 @@ function openWorld() {
 		}),
 		keyReference: (name) => `owner://HOBO_CCCCCCCCCCCCCCCC_${name}`,
 		key: async () => key,
+		savedKey: async () => key,
+		unfinishedRestore: () => false,
+		restore: ({ load }) => load(),
 		exclusive: (operation) => operation(),
 		close: async () => undefined,
 	});

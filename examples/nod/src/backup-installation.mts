@@ -1,3 +1,4 @@
+import type { LocalContainerMaintenance } from "@hobo/cli/local-container-maintenance";
 import { isJsonArray, parseJsonValue } from "@hobo/core/json";
 
 import type { BackupManifest } from "./backup-archive.mts";
@@ -64,6 +65,17 @@ export function refuseOverrides(names: readonly string[]) {
 			"changed",
 			`Unset ${found.join(", ")} first. A backup covers only the installation that HoBo started on this computer, with its bundled database.`,
 		);
+}
+
+export async function readInstallation({
+	approved,
+	projectName,
+}: LocalContainerMaintenance): Promise<Installation> {
+	const { composeSha256, images, services } = await approved();
+	const environment = services.server?.environment;
+	if (!environment)
+		throw new Error("Nod’s approved Compose file has no server settings.");
+	return { composeSha256, environment, images, projectName };
 }
 
 const isService = (name: string | undefined): name is Service =>
