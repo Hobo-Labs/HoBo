@@ -22,6 +22,8 @@ promotion id. Its initial request and generic ticks leave it pending;
 `tick(ctx, { promotionId, allowDriverOnly: true })` advances only the owning
 promotion, so a generic `tick` cannot bypass `AFTER_QUALIFIED` finalization.
 Reusing the key with a different `driverOnly` value fails idempotency reuse.
+A driver-only request replaces an older promotion only after its driver starts
+it, so a request that a stopped host records late cannot displace a newer plan.
 If the driver stops for good after applying, a newer driver-only promotion on
 that Camp waits for the old rollout to end, then supersedes it. An ordinary
 promotion keeps waiting.

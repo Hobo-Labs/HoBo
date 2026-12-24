@@ -658,6 +658,38 @@ it("ticks the remaining promotions when one cannot be compensated", async () => 
 	expect(record?.state).toBe(PromotionState.PROMOTED);
 });
 
+it("keeps a driven promotion going when a newer driver-only request arrives that no driver runs", async () => {
+	const f = fixture();
+	f.h.build.add("f2");
+	const service = f.h.withStore(first);
+	const request = async (build: string, idempotencyKey: string) =>
+		accepted(
+			await service.promote(
+				{
+					buildId: fid(build),
+					targets: [DEV],
+					idempotencyKey,
+					driverOnly: true,
+				},
+				f.h.ctx(),
+			),
+		);
+	const driven = await request("f1", "new-plan");
+	const late = await request("f2", "stopped-plan");
+	const drive = (promotionId: string) =>
+		service.tick(f.h.ctx(), { promotionId, allowDriverOnly: true });
+
+	await drive(driven.promotionId);
+
+	expect((await f.h.desired.current(DEV))?.buildId).toBe("f1");
+	expect((await service.get(driven.promotionId))?.state).not.toBe(
+		PromotionState.SUPERSEDED,
+	);
+	expect((await service.get(late.promotionId))?.state).not.toBe(
+		PromotionState.SUPERSEDED,
+	);
+});
+
 it("admits a newer promotion after a driver-only promotion stopped right after it was promoted", async () => {
 	const f = fixture();
 	let promoted = false;
