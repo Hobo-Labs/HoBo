@@ -1094,4 +1094,5 @@ their runners have no server.
 The lane took 26 seconds in its first run, before the Dapr suites joined; those take about 15 seconds. It fails
 when an image or a binary is missing, and when any of those tests is skipped. To run the same tests locally, put
 `valkey-server` or `redis-server` on `PATH`, or name one in `HOBO_VALKEY_SERVER_BIN`. The Dapr suites need
-`HOBO_VALKEY_SERVER_BIN` and `HOBO_DAPRD_BIN`.
+`HOBO_VALKEY_SERVER_BIN` and `HOBO_DAPRD_BIN`. The lane sets
+both variables, so `standards:check` needs no `GATE_DECLARATIONS` entry for them.

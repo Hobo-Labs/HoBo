@@ -30,6 +30,7 @@ const VALUE_OPTIONS = new Set([
 	"--config",
 	"-c",
 	"--exclude",
+	"--filter",
 	"--import",
 	"--maxConcurrency",
 	"--maxWorkers",
@@ -40,7 +41,7 @@ const VALUE_OPTIONS = new Set([
 	"-t",
 ]);
 
-function shellCommands(script: string, dir: string): Command[] {
+export function shellCommands(script: string, dir: string): Command[] {
 	const commands: Command[] = [];
 	const outer: string[] = [];
 	let current = dir;
@@ -73,7 +74,7 @@ function unwrap({ dir, words }: Command): Command {
 	return { dir, words: rest };
 }
 
-function options(words: readonly string[]) {
+export function commandOptions(words: readonly string[]) {
 	const values = new Map<string, string[]>();
 	const positional: string[] = [];
 	for (let index = 0; index < words.length; index += 1) {
@@ -159,7 +160,7 @@ function vitestProblem(
 	args: readonly string[],
 	tree: Tree,
 ): string | undefined {
-	const { values, positional } = options(args);
+	const { values, positional } = commandOptions(args);
 	const own = within(dir, tree.files);
 	const named = values.get("--config") ?? values.get("-c");
 	const config =
@@ -194,7 +195,7 @@ function nodeTestProblem(
 	tree: Tree,
 ): string | undefined {
 	const own = within(dir, tree.files);
-	const missing = options(args).positional.filter(
+	const missing = commandOptions(args).positional.filter(
 		(pattern) =>
 			!own.some((file) => matchesGlob(file, posix.normalize(pattern))),
 	);
@@ -208,7 +209,7 @@ function cucumberProblem(
 	args: readonly string[],
 	tree: Tree,
 ): string | undefined {
-	const [name] = options(args).values.get("--config") ?? [];
+	const [name] = commandOptions(args).values.get("--config") ?? [];
 	if (name === undefined) return undefined;
 	const config = posix.join(dir, name);
 	if (!tree.files.includes(config))
@@ -229,7 +230,8 @@ function categoryProblem(
 	args: readonly string[],
 	tree: Tree,
 ): string | undefined {
-	const [category = "unit"] = options(args).values.get("--category") ?? [];
+	const [category = "unit"] =
+		commandOptions(args).values.get("--category") ?? [];
 	return tree.categoryFiles(category).length > 0
 		? undefined
 		: `test category "${category}" selects no file`;

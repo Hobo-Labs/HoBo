@@ -62,15 +62,17 @@ it("installs Chromium for selected browser tests and whole browser suites", () =
 		}),
 		false,
 	);
-	assert.equal(
-		workspaceTestsNeedChromium({
-			...plan,
-			subsets: new Map([
-				["apps/cli", ["test/mcp-store-choice-visual.test.ts"]],
-			]),
-		}),
-		true,
-	);
+	for (const file of [
+		"test/mcp-store-choice-visual.test.ts",
+		"test/operations.test.ts",
+	])
+		assert.equal(
+			workspaceTestsNeedChromium({
+				...plan,
+				subsets: new Map([["apps/cli", [file]]]),
+			}),
+			true,
+		);
 	assert.equal(
 		workspaceTestsNeedChromium({
 			...plan,
