@@ -1,3 +1,4 @@
+import type { JsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -143,6 +144,53 @@ describe("presence, the thing a proto3 default silently eats", () => {
 	it("region present-but-undefined is refused rather than silently dropped", () => {
 		expect(() => parseResourceIntent({ ...base, region: undefined })).toThrow(
 			"resource intent $.region: is present but undefined; omit the field instead",
+		);
+	});
+
+	it("a cadence survives parse, encode, decode and the plain form", () => {
+		const scheduled = { ...base, port: "schedule", cadence: "0 3 * * 1" };
+		const parsed = parseResourceIntent(scheduled);
+		const decoded = decodeResourceIntent(encodeResourceIntent(parsed));
+		expect(decoded).toStrictEqual(parsed);
+		expect(toResourceIntent(decoded)).toStrictEqual(scheduled);
+	});
+
+	it("a preference survives the round trip", () => {
+		const parsed = parseResourceIntent({ ...base, prefer: ["ttl"] });
+		expect(
+			toResourceIntent(decodeResourceIntent(encodeResourceIntent(parsed))),
+		).toStrictEqual({ ...base, prefer: ["ttl"] });
+	});
+
+	it("a cadence that is not five cron fields is refused", () => {
+		expect(() => parseResourceIntent({ ...base, cadence: "@daily" })).toThrow(
+			"resource intent $.cadence: must be a five-field cron expression",
+		);
+	});
+
+	it.each(["selectors", "affinities"])(
+		"a wire placement whose %s are not a list is refused, not read as unconstrained",
+		(field) => {
+			expect(() =>
+				decodeResourceIntent({
+					...base,
+					placement: { [field]: { key: "region" } },
+				}),
+			).toThrow(`resource intent $.placement.${field}: expected an array`);
+		},
+	);
+
+	it("a selector needs a known operator and a list of operands", () => {
+		const selecting = (selector: JsonObject) => () =>
+			parseResourceIntent({
+				...base,
+				placement: { selectors: [selector], affinities: [] },
+			});
+		expect(selecting({ key: "region", op: 1, values: ["a"] })).toThrow(
+			"$.placement.selectors[0].op: expected a string",
+		);
+		expect(selecting({ key: "region", op: "eq", values: "a" })).toThrow(
+			"$.placement.selectors[0].values: expected an array",
 		);
 	});
 

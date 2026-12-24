@@ -370,8 +370,11 @@ function refuseUndeclared(
 ): void {
 	const subcommand = resolveSubcommand(verbTable, args);
 
-	if (subcommand === undefined) return;
-	const accepted = acceptedOptions(verbTable, subcommand);
+	if (subcommand === undefined && verbTable.operand === undefined) return;
+	const accepted =
+		subcommand === undefined
+			? new Set(verbTable.operand)
+			: acceptedOptions(verbTable, subcommand);
 	for (const name of options.keys())
 		if (!accepted.has(name)) throw unknownOption(`--${name}`, verb, subcommand);
 }

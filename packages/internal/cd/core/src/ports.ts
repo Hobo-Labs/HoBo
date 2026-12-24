@@ -796,6 +796,21 @@ export interface VerificationEngine {
 	tick(ctx: CdContext): Promise<readonly VerificationResultRecord[]>;
 }
 
+export interface VerificationCommands {
+	rerun(
+		input: Readonly<{
+			verificationId: VerificationId;
+			reason: string;
+			idempotencyKey: string;
+		}>,
+		ctx: CdContext,
+	): Promise<Outcome<VerificationId>>;
+	stop(
+		input: Readonly<{ verificationId: VerificationId; reason: string }>,
+		ctx: CdContext,
+	): Promise<Outcome<VerificationResultRecord>>;
+}
+
 export interface TrafficShifter {
 	offerings(campId: CampId): Promise<readonly TrafficRoutingOfferingId[]>;
 	shift(
@@ -975,7 +990,9 @@ export type CdAction =
 	| "rail.promote"
 	| "installation.observe"
 	| "installation.read"
-	| "installation.delete";
+	| "installation.delete"
+	| "verification.rerun"
+	| "verification.stop";
 
 export interface CdAuthorizer {
 	authorize(

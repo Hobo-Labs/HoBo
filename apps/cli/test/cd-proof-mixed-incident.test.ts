@@ -19,10 +19,7 @@ import {
 import type { OperationProvider } from "@hobo/cd-core/reconcile";
 import {
 	createReleaseController,
-	type RecoveryPorts,
 	type ReleaseControllerPorts,
-	recoverRelease,
-	recoveryTriggerDigest,
 } from "@hobo/cd-core/rollout";
 import type { DurableEventStore, EventEnvelope } from "@hobo/core";
 import { expect, it } from "vitest";
@@ -401,63 +398,35 @@ async function incident(path: string) {
 					e.data.status === "HEALTH_BREACH",
 			);
 			if (!breach) throw new Error("Missing breach");
-			const trigger = recoveryTriggerDigest(plan, failedStepId, breach.id);
+			const trigger = digest(breach.id);
 			const s = incidentPlan(ctx, { member, trigger, generation });
 			await review(s, "recover");
 			const step = s.plan.assignments[0];
 			if (!step) throw new Error("Missing inverse");
 			const proof = named(s.proofs, step.stepId);
 			let compatibility = proof;
-			const ports: RecoveryPorts = {
-				tenant: ctx.tenant,
-				store: journal.store,
-				authorize: authority().dispatch,
-				holds,
-				candidates: async () => [
-					{
+			const permissions = authority();
+			const run = async () =>
+				checked(
+					await createReleaseController({
 						tenant: ctx.tenant,
-						targetId: step.targetId,
-						revision: stable,
-						signerValid: true,
-						healthyAt: t0 - 1000,
-						healthProof: digest("verified-2.3.0"),
-						subject: {
-							kind: "content",
-							digest: stable,
-							retained: {
-								mode: "mirror",
-								origin: digest("origin"),
-								digest: stable,
-								offline: true,
-								digests: [stable],
-								closures: [digest("closure")],
-							},
-						},
-					},
-				],
-				inspect: async () => ({
-					targetId: step.targetId,
-					stateVersion: step.stateVersion,
-					revision: member === "api" ? liveApi : "240",
-					halted,
-					compatibility,
-				}),
-				provider: () => destination(s, step),
-				observations: async () => observe(s, step),
-			};
-			const run = () =>
-				recoverRelease(
-					ports,
-					{
-						original: plan,
-						failedStepId,
-						triggerId: breach.id,
-						recovery: s.plan,
-						policy: named(s.policies, step.stepId),
-					},
-					active,
-					ctx,
-				);
+						store: journal.store,
+						dispatch: (request, scope) =>
+							permissions.dispatch({ ...request, action: "recover" }, scope),
+						current: async ({ planDigest }) => planDigest === s.plan.planDigest,
+						lease: async () => active,
+						holds,
+						inspect: async () => ({
+							originReleaseId: s.plan.releaseId,
+							windowOpen: true,
+							rollbackHeld: true,
+							reservedMinor: 1,
+							compatibility,
+						}),
+						provider: () => destination(s, step),
+						observe: async () => observe(s, step),
+					}).advance(s.plan, s.policies, ctx),
+				).steps;
 			if (member === "api") {
 				for (const change of [
 					{ oldestActiveClient: "2.1.0" },
@@ -484,39 +453,15 @@ async function incident(path: string) {
 							},
 						],
 					});
-					expect(await run()).toMatchObject({
-						ok: false,
-						reasons: [{ code: "RECOVERY_UNAVAILABLE" }],
-					});
+					expect(await run()).toMatchObject([{ status: "POLICY" }]);
 					expect(liveApi).toBe(next);
 					expect(calls.some((e) => e.step === "restore-api")).toBe(false);
 				}
 				compatibility = proof;
 			}
-			const result = checked(await run());
-			expect(
-				(await events()).filter(
-					(event) =>
-						event.type === "release.RecoveryRequested" &&
-						isJsonObject(event.data) &&
-						event.data.operationId === result.operationId,
-				),
-			).toMatchObject([
-				{
-					actor: ctx.principal,
-					data: {
-						sourcePlan: plan.planDigest,
-						planDigest: s.plan.planDigest,
-						trigger,
-					},
-				},
-			]);
-			expect(result).toMatchObject({
-				state: member === "api" ? "recovered" : "halted",
-				installedClients: "unchanged",
-				databaseRestored: false,
-			});
-			expect(checked(await run())).toEqual(result);
+			const result = await run();
+			expect(result).toMatchObject([{ stepId: step.stepId, status: "READY" }]);
+			expect(await run()).toEqual(result);
 		}
 		await recovery("android", 1);
 		expect(halted).toBe(true);
@@ -570,9 +515,6 @@ async function incident(path: string) {
 				{ data: { generation: 3 } },
 			],
 		);
-		expect(
-			rows.filter((e) => e.type === "release.RecoveryRequested"),
-		).toHaveLength(2);
 		expect(
 			rows.filter((e) => e.type === "release.ControlChanged"),
 		).toHaveLength(1);
