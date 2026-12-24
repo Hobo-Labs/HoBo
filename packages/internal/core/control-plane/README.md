@@ -409,6 +409,10 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   recorded with the holder, also when the holder was recorded without one, and from then on an account with the same name from
   another issuer or tenant, or one without an identity, is refused. Only an account from
   the same issuer and tenant can accept an offer that recorded an identity.
+  Use `MACHINE_ACCOUNT_PREFIX` for the id of an operating system account that runs
+  HoBo without a sign-in. Such an account never carries an identity and cannot be
+  named in a claim. A signed-in account takes over its deployment only by accepting
+  its claim. A sign-in must refuse a subject for which `isMachineAccount` is true.
 - **Gateway** (`src/gateway/`) — command ingress. Authenticates + authorizes the
   principal, turns a `Deploy` command into facts, and serves read models.
   Commands are never stored; only past-tense events are appended. With a

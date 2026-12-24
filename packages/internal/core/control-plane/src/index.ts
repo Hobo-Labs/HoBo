@@ -175,6 +175,8 @@ export {
 	holdsDeployment,
 	iacProgramFor,
 	isConverged,
+	isMachineAccount,
+	MACHINE_ACCOUNT_PREFIX,
 	mayAccessDeployment,
 	type OrchestratorContext,
 	type OrchestratorDeps,
