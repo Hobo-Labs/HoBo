@@ -811,7 +811,7 @@ export function createComposedHoboCli(
 			// and the proposal a human consents to before anything is created.
 			recipes: lazyCommand(async () => {
 				const { createRecipesCommand } = await import("./recipes-command.js");
-				return createRecipesCommand();
+				return createRecipesCommand({ runtime });
 			}),
 			offer: lazyCommand(async () => {
 				const { createOfferCommand } = await import("./offer-command.js");

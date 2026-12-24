@@ -106,6 +106,11 @@ same terms under `data.review`. Offers are signed with an Ed25519 key derived
 from the owner's claim key. The owner's secret store supplies that key when one
 is configured. Otherwise the first offer creates it under `HOBO_HOME/claims`.
 
+A recipe is unavailable when HoBo has no driver for one of its products.
+`hobo recipes list` and `hobo recipes show` name the products and the reason,
+and `hobo offer` refuses with `HOBO_OFFER_RECIPE_UNAVAILABLE` and the same
+reason. All three count drivers installed with `hobo add`.
+
 `hobo offer accept` compiles the offer again. It refuses a changed digest or a
 missing consent, then signs and records the decision. An offer covers the whole
 Bindle, so HoBo refuses to compile one for a Bindle with resources it cannot
@@ -681,8 +686,16 @@ approved image is missing or the approval does not match the Bindle,
 | `adopted-volume-missing` | The approval adopts a volume that does not exist. |
 | `adopted-volume-unsupported` | An adopted volume has driver options or stores its data outside Docker's own storage. |
 | `adopted-volume-in-use` | A container outside this Bindle still uses an adopted volume. |
+| `unsaved-data` | A service has a volume, but data that belongs in it would land outside: at the image's own volume inside or around it, or at a `PGDATA` that no volume holds. For example, `postgres:17` makes `/var/lib/postgresql/data` a separate volume, so a volume at `/var/lib/postgresql` does not hold its database. |
 | `port-in-use` | Another container or program holds the loopback port. |
 | `insufficient-disk` | A first install has less free space than the approval requires. |
+
+HoBo also checks the containers that exist. If one keeps unsaved data, `hobo up`
+stops before it changes anything and the service keeps running. Copy the data out,
+then run `hobo down`. Use a new volume for the corrected path, because the earlier
+one can hold leftover directories that a database refuses. A service without a
+volume, or whose volume is unrelated to the paths its image declares, is not
+checked.
 
 The firewall state is `unknown`, and does not block, when the account cannot
 read the Docker Engine process or its settings. Check `iptables` yourself then.
@@ -699,7 +712,11 @@ that it did not create.
 The deployment receipt records each resource with the origin `created` or
 `adopted`. `hobo down` removes containers and networks. It lists the volumes
 it kept with their origin in `data.kept`, and `--what-if` lists them in
-`data.wouldKeep`.
+`data.wouldKeep`. The list includes anonymous volumes, which Docker creates
+when an image declares a data path that `local.compose.json` does not mount. The
+next `hobo up` does not reuse those. For a local deployment,
+`hobo down --recovery` is refused before anything stops, because `down` removes
+no data volume.
 
 The worker launches without pulling or building images. HoBo generates
 credentials in the selected CD owner store and refuses to replace missing
@@ -708,6 +725,39 @@ environment. Reapplying the same Bindle checks the authenticated lease,
 container identities, isolation, health and HTTP response. Stop with `hobo down`
 before changing the approved deployment. Named volumes and owner entries
 survive shutdown. Keep backups of both.
+
+Run `hobo up --rotate-access` to replace the sign-in credential. The approval
+names it in `accessSecret`, which must be one of its `secrets`. HoBo saves a new
+value in the owner store, restarts the services with it and keeps every other
+credential and the volumes. The result names the owner entry to read and never
+prints its value. HoBo saves the new value only after the running services pass
+every check. If their worker is gone and containers remain, it changes nothing
+and asks you to run `hobo down` first. A temporary deployment keeps its expiry. Once it has expired, or has less
+than eight minutes left, add `--anonymous`. If the owner store does not confirm
+sign-out, HoBo starts nothing. After a rotation has saved the new value it
+continues and prints a warning instead. HoBo refuses to rotate when `hobo up` would deploy through a cloud
+Yard or a remote broker.
+
+`hobo up` also compares the credentials of the running services with the owner
+store, using keyed digests over the authenticated lease. A changed access
+credential restarts the services. Any other changed credential is refused, and
+the services keep running, because new values cannot read existing data.
+Services started by an earlier HoBo version report no digests. `hobo up` still
+reuses them. Before you can replace their credential, stop them with
+`hobo down`. The credential states are separate:
+
+| Status | What HoBo found | What to do |
+| --- | --- | --- |
+| Deploys, and says it is continuing setup | Saved entries but no data volumes | Nothing for an interrupted first start. When restoring a backup, run `hobo down` and restore the volumes before use. |
+| `setup_unfinished` | No data volumes, and an entry is damaged or was not confirmed | Check the owner store, then run `hobo up` again. |
+| `restore_required` | Data volumes or containers, but a data credential is missing or damaged | Connect the original owner store and restore its entries. HoBo creates no replacement. |
+| `access_missing` | Data volumes or containers, and only the access credential is missing or damaged | Restore it, or run `hobo up --rotate-access`. |
+| `access_unconfirmed` | The owner store did not confirm the new access credential | Check the owner store, then run `hobo up`. |
+| `access_unapplied` | The new access credential is saved, but the services did not start | Fix the cause it reports, then run `hobo up` to apply the saved value. Add `--anonymous` if the deployment was temporary. |
+
+`pnpm --filter @hobo/cli test:live live-local-containers` checks rotation, an
+interrupted setup and a killed worker against the local Docker engine. It
+builds a small image from the local Node binary and removes it afterwards.
 
 `hobo up` reports `Preparing`, `Starting`, `Checking` and `Ready` on standard
 error. It reports `Ready` only after every service is healthy, the endpoint

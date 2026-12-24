@@ -31,6 +31,7 @@ export {
 	runOrchestrator,
 } from "./orchestrator.js";
 export {
+	type AccountIdentity,
 	ANONYMOUS_PRINCIPAL,
 	type DeploymentAccessScope,
 	type DeploymentOwnership,
