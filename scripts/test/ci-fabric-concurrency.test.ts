@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import {
 	coldBuildProjects,
 	pricingPushRequired,
 } from "../ci/pricing-check.mts";
 import {
+	chooseFabricPlan,
 	distributionCost,
 	independentPricingGroups,
 	keepsSplit,
@@ -21,7 +22,11 @@ import {
 	verifyAssignments,
 	yieldsToMergeGroups,
 } from "../ci/validation-pool.mts";
-import { activeJobs, activeMergeGroups } from "../ci/workflow.mts";
+import {
+	activeJobs,
+	activeMergeGroups,
+	plannerTiming,
+} from "../ci/workflow.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 import { withFields } from "./support/json-overlay.ts";
 
@@ -301,14 +306,218 @@ describe("Broad verification", () => {
 				yieldsToMergeGroups("pull_request", groups, { activeJobs, groups: 8 }),
 				yields,
 			);
-		const source = readFileSync(
-			new URL("../ci/workflow.mts", import.meta.url),
-			"utf8",
-		);
-		assert.match(
-			source,
-			/!yields && keepsSplit\(shared, planned, workerEvidence, queued\)/,
-		);
+		for (const yields of [true, false])
+			assert.equal(
+				chooseFabricPlan({
+					event: "pull_request",
+					yields,
+					planned: shards,
+					groups: validationGroups(shards),
+					docker: [],
+					wholeWorkspace: true,
+					workerEvidence: false,
+					timing: { queueSeconds: 0, elapsedSeconds: 60 },
+				}).split,
+				!yields,
+			);
+	});
+	it("fits a merge group into the queue deadline whenever some plan would", () => {
+		const checks = [
+			"actions-lock",
+			"secret-scan",
+			"pr-gate-validation",
+			"pr-affected",
+			"pr-offpath",
+			"release-integration:0/1",
+		];
+		const incident = [
+			...shards,
+			"pricing-gate:0/2",
+			"pricing-gate:1/2",
+			"cloudflare-workerd",
+			"release-contract",
+			"artifact-trust",
+			...checks,
+		];
+		const dockerLanes = [
+			"aws-emulator",
+			"cloudflare-container",
+			"data-live",
+			"fleet-enrollment-strict-store",
+			"kv-live",
+			"pinned-images-docker",
+		];
+		const recorded = [
+			{
+				runs: "51496480652 on one runner, 51490070415 split",
+				planned: incident,
+				wholeWorkspace: true,
+				localJob: 2213,
+				slowestPart: 638,
+				docker: dockerLanes,
+				dockerJob: 516,
+			},
+			{
+				runs: "51490070415 without its Docker lanes",
+				planned: incident,
+				wholeWorkspace: true,
+				localJob: 2213,
+				slowestPart: 638,
+				docker: [],
+				dockerJob: 0,
+			},
+			{
+				runs: "51496589144 on one runner, 51496088850 split",
+				planned: [...shards, ...checks],
+				wholeWorkspace: false,
+				localJob: 631,
+				slowestPart: 344,
+				docker: [],
+				dockerJob: 0,
+			},
+			{
+				runs: "51499731022 and 51500908918 with Docker lanes",
+				planned: [...shards, ...checks],
+				wholeWorkspace: false,
+				localJob: 631,
+				slowestPart: 344,
+				docker: ["aws-emulator", "data-live", "fleet-enrollment-strict-store"],
+				dockerJob: 386,
+			},
+		];
+		const deadline = 45 * 60;
+		const reporting = 300;
+		type Case = (typeof recorded)[number] & {
+			queueSeconds: number;
+			elapsedSeconds: number;
+		};
+		const choose = (run: Case) =>
+			chooseFabricPlan({
+				event: "merge_group",
+				yields: false,
+				planned: run.planned,
+				groups: validationGroups(run.planned),
+				docker: run.docker,
+				wholeWorkspace: run.wholeWorkspace,
+				workerEvidence: false,
+				timing: run,
+			}).split;
+		const beforeTheDeadlineWasAnInput = (run: Case) =>
+			keepsSplit(
+				run.planned,
+				validationGroups(run.planned),
+				false,
+				run.queueSeconds,
+			);
+		const finish = (run: Case, split: boolean, wait: number) =>
+			run.elapsedSeconds +
+			(split
+				? wait + Math.max(run.slowestPart, run.dockerJob)
+				: run.localJob +
+					(run.dockerJob ? run.queueSeconds + run.dockerJob : 0)) +
+			reporting;
+		const misses = (choice: (run: Case) => boolean) => {
+			const missed: Case[] = [];
+			for (const plan of recorded)
+				for (let queueSeconds = 0; queueSeconds <= 1800; queueSeconds += 30)
+					for (let planning = 15; planning <= 135; planning += 60) {
+						const run = {
+							...plan,
+							queueSeconds,
+							elapsedSeconds: queueSeconds + planning,
+						};
+						const split = choice(run);
+						for (const wait of [7, 290, 893, 1025]) {
+							const reachable = [true, false].some(
+								(split) => finish(run, split, 1025) <= deadline,
+							);
+							if (reachable && finish(run, split, wait) > deadline)
+								missed.push(run);
+						}
+					}
+			return missed;
+		};
+		assert.deepEqual(misses(choose), []);
+		const old = misses(beforeTheDeadlineWasAnInput);
+		assert.ok(old.length > 0);
+		const [wholePlan, , scopedPlan] = recorded;
+		assert.ok(wholePlan && scopedPlan);
+		const evicted = {
+			...wholePlan,
+			queueSeconds: 249,
+			elapsedSeconds: 299,
+		};
+		assert.equal(beforeTheDeadlineWasAnInput(evicted), false);
+		assert.ok(finish(evicted, false, 0) > deadline);
+		assert.equal(choose(evicted), true);
+		assert.ok(finish(evicted, true, 1025) <= deadline);
+		const focused = { ...scopedPlan, queueSeconds: 249, elapsedSeconds: 299 };
+		assert.equal(choose(focused), false);
+	});
+	it("chooses the faster plan and reports the miss when neither fits the deadline", () => {
+		const choose = (planned: readonly string[], wholeWorkspace: boolean) =>
+			chooseFabricPlan({
+				event: "merge_group",
+				yields: false,
+				planned,
+				groups: validationGroups(planned),
+				docker: [],
+				wholeWorkspace,
+				workerEvidence: false,
+				timing: { queueSeconds: 2200, elapsedSeconds: 2260 },
+			});
+		const heavy = choose([...shards, "pr-affected"], true);
+		const light = choose([...shards, "pr-affected"], false);
+		for (const { split, deadline } of [heavy, light]) {
+			assert.ok(deadline);
+			assert.equal(deadline.fits, false);
+			assert.equal(split, deadline.distributed < deadline.local);
+		}
+		assert.deepEqual([heavy.split, light.split], [true, false]);
+	});
+	it("measures the time the merge queue has already spent from the run's first job", async () => {
+		const saved = { ...process.env };
+		const realFetch = globalThis.fetch;
+		const job = (
+			created_at: string,
+			started_at: string,
+			runner_name: string,
+		) => ({
+			created_at,
+			started_at,
+			runner_name,
+			status: runner_name === "planner" ? "in_progress" : "completed",
+		});
+		const jobs = [
+			job("2026-12-24T03:00:36Z", "2026-12-24T03:00:41Z", "relay"),
+			job("2026-12-24T03:00:43Z", "2026-12-24T03:04:52Z", "planner"),
+		];
+		mock.timers.enable({
+			apis: ["Date"],
+			now: Date.parse("2026-12-24T03:05:35Z"),
+		});
+		try {
+			Object.assign(process.env, {
+				GITHUB_TOKEN: "token",
+				GITHUB_API_URL: "https://api.example",
+				GITHUB_REPOSITORY: "owner/repo",
+				GITHUB_RUN_ID: "1",
+				GITHUB_RUN_ATTEMPT: "1",
+				RUNNER_NAME: "planner",
+			});
+			globalThis.fetch = (async () =>
+				new Response(JSON.stringify({ jobs }))) as typeof fetch;
+			assert.deepEqual(await plannerTiming(), {
+				queueSeconds: 249,
+				elapsedSeconds: 299,
+			});
+			process.env.RUNNER_NAME = "another";
+			assert.equal(await plannerTiming(), undefined);
+		} finally {
+			mock.timers.reset();
+			globalThis.fetch = realFetch;
+			process.env = saved;
+		}
 	});
 	it("counts queued and running merge groups and reports an unreadable queue as unknown", async () => {
 		const saved = { ...process.env };

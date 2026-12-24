@@ -288,6 +288,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   shards, compare the local and distributed estimates. The estimate runs two
   workspace shards at a time at 115 seconds each. On 2026-12-17 one runner
   took 102 seconds for two shards and 356–529 seconds for five to seven.
+  That price holds only for a scoped plan. A change that selects every
+  package also runs as eight shards, and each then takes about 390 seconds,
+  so `workspace-tests.scope.sh` prints `whole-workspace=true` and the forecast
+  prices such a plan from its own recorded times.
   Budget 75 seconds for local setup and reporting and 156 seconds for
   distributed execution. For independent workers the forecast deducts 34
   seconds for the avoided join based on runs 49323167688 and 49329518428.
@@ -304,7 +308,18 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   (`actions/runs?event=merge_group`). While any exist, or the count cannot be
   read, it runs the plan itself and leaves `validate-parts` empty, so a pull
   request holds one runner and merge groups do not queue behind its groups.
-  Merge-group plans split as before. Over the 24 hours to 2026-12-17 19:45Z
+  A merge group chooses its plan against the merge queue's 45-minute check
+  timeout first and by speed second. The planner adds the time since the
+  run's first job was created to each plan's slowest recorded lane times. One
+  runner also carries the Docker lanes that start after it and another wait as
+  long as the planner's own. A split carries the longest recorded group wait,
+  1,025 seconds. Five of the 45 minutes stay in reserve for the gate job. If
+  one plan fits, it runs; if both fit, the speed forecast above decides; if
+  neither fits, the faster one runs and the planner prints a
+  `merge group may miss the queue deadline` warning. The `Merge queue
+  deadline` log line shows both finish times. Run 51496480652 is the recorded
+  miss: a whole-workspace plan forecast at 855 seconds on one runner took
+  2,137, left four minutes for its Docker lanes and was removed at 45 minutes. Over the 24 hours to 2026-12-17 19:45Z
   every Fabric validation job ran on `ubuntu-latest`, capped at 20
   concurrent jobs; pull requests held 107 of 152 runner-hours, 90 of them in
   `validate-parts`. Merge-group jobs waited a median 2 seconds while fewer
