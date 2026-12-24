@@ -1,6 +1,10 @@
+import { create } from "@bufbuild/protobuf";
 import { describe, expect, it, vi } from "vitest";
-import { parseDigest } from "../../src/artifacts/digest.js";
+import { SetOrigin, SetRecordSchema } from "../../src/_generated/cd_pb.js";
+import { parseDigest, sha256Digest } from "../../src/artifacts/digest.js";
+import { CD_EVENTS, CD_STREAMS, SET_SCHEMA } from "../../src/events.js";
 import type { ReleaseContentRequest } from "../../src/feed/release-content.js";
+import { promotionIdFor } from "../../src/promotion/ids.js";
 import { createPlanGeneration } from "../../src/promotion/release-plan.js";
 import { releaseOperationId } from "../../src/reconcile/release-operations.js";
 import {
@@ -8,6 +12,7 @@ import {
 	createReleaseActionHandler,
 	createReleaseActionService,
 	createReleaseContinuation,
+	keepSetCommand,
 	parseReleaseActionResponse,
 	RELEASE_ACTION_REASONS,
 	type ReleaseActionIntent,
@@ -17,6 +22,7 @@ import {
 	type ReleaseActionSubject,
 	type ReleaseActionVerb,
 } from "../../src/service/index.js";
+import { encodeSet } from "../../src/sets/codec.js";
 import {
 	clock,
 	context,
@@ -27,7 +33,7 @@ import {
 	TENANT,
 } from "../../src/testing/sources/support.js";
 import { get, json } from "./harness.js";
-import { releaseWorld } from "./release-world.js";
+import { proof, releaseWorld } from "./release-world.js";
 
 const app = "checkout";
 const subjectId = digestOf("release");
@@ -1012,6 +1018,7 @@ describe("reviewed release submission", () => {
 				reasons: [started ? "UNKNOWN_OUTCOME" : "STALE_PLAN"],
 				desired: [{ rolloutStatus }],
 			});
+			expect(keepSetCommand(view.value.desired[0])).toBeUndefined();
 			const again = { ...q.input, idempotencyKey: "again" };
 			expect((await q.submit().dispatch(again, q.issuer)).decision).not.toBe(
 				"accepted",
@@ -1019,6 +1026,157 @@ describe("reviewed release submission", () => {
 			expect(h.calls).toEqual(["dispatch"]);
 		},
 	);
+	const setId = "set_0123456789abcdef";
+	async function interrupted(
+		q: Awaited<ReturnType<typeof queued>>,
+		{ camp = "eu", tenant = q.ctx.tenant, started = true } = {},
+	) {
+		const { store, ctx } = q;
+		const scope = { tenant: ctx.tenant, actor: ctx.principal };
+		const receipt = await q.submit().dispatch(q.input, q.issuer);
+		const digest = `sha256:${"a".repeat(64)}`;
+		const pending = await q.read(receipt.operationId);
+		const [step] = pending.value.desired;
+		expect(step.currentSetId).toBeUndefined();
+		if (started)
+			await store.append(
+				`cd-operation-${step.operationId}`,
+				[
+					{
+						type: "release.OperationIntent",
+						data: {
+							targetId: step.targetId,
+							operationId: step.operationId,
+							planDigest: pending.value.planId,
+							approvedGeneration: q.subject.generation,
+							stepId: step.stepId,
+							action: "deploy",
+							fence: "1",
+							requestDigest: proof,
+						},
+					},
+				],
+				{ ...scope, expectedSeq: 0 },
+			);
+		await store.append(
+			CD_STREAMS.campSpec(camp),
+			[
+				{
+					type: CD_EVENTS.SetCreated,
+					data: encodeSet(
+						create(SetRecordSchema, {
+							schemaVersion: SET_SCHEMA,
+							setId,
+							tenant,
+							campId: "eu",
+							buildId: digest,
+							planHash: digest,
+							contentHash: digest,
+							resolvedSetDigest: digest,
+							resolvedSetBytes: 1n,
+							origin: SetOrigin.PROMOTION,
+							gateDecisionId: "gate_1",
+							createdAt: new Date(ctx.now()).toISOString(),
+						}),
+					),
+				},
+			],
+			{ ...scope, expectedSeq: 0 },
+		);
+		q.ports.controller.dispatch = async () => {
+			throw Error("lost result");
+		};
+		await q.controller().tick(ctx);
+		const read = async () =>
+			(await q.read(receipt.operationId)).value.desired[0];
+		const change = (type: string, promotionId: string) =>
+			store.append(
+				CD_STREAMS.promotion(promotionId),
+				[{ type, data: { promotionId, targetCampIds: ["eu"] } }],
+				{ ...scope, expectedSeq: 0 },
+			);
+		return { read, change, planId: pending.value.planId, scope };
+	}
+	it.each([
+		["the Camp's own journal", {}, setId],
+		["a record for another tenant", { tenant: "elsewhere" }, undefined],
+		["another Camp's journal", { camp: "us" }, undefined],
+		["a step that never started", { started: false }, undefined],
+	])(
+		"names the Set to keep after an unknown outcome from %s",
+		async (_source, options, currentSetId) => {
+			const { read } = await interrupted(await queued(), options);
+
+			const step = await read();
+
+			expect(step).toMatchObject({
+				campId: "eu",
+				rolloutStatus: "UNKNOWN_OUTCOME",
+			});
+			expect(step.currentSetId).toBe(currentSetId);
+			expect(keepSetCommand(step)).toBe(
+				currentSetId &&
+					`hobo cd rollback --camp eu --to ${setId} --reason unknown-outcome --idempotency-key keep-${step.operationId}`,
+			);
+		},
+	);
+	it.each([
+		["a rollback", CD_EVENTS.EnvPromoteRolledBack],
+		["a newer promotion", CD_EVENTS.EnvPromoteRequested],
+	])("stops naming the Set once %s changed the Camp", async (_by, type) => {
+		const q = await queued();
+		const { read, change, planId } = await interrupted(q);
+		await change(
+			CD_EVENTS.EnvPromoteRequested,
+			promotionIdFor(q.ctx.tenant, planId),
+		);
+		expect((await read()).currentSetId).toBe(setId);
+
+		await change(type, "promotion_other");
+
+		expect(await read()).toMatchObject({ rolloutStatus: "UNKNOWN_OUTCOME" });
+		expect((await read()).currentSetId).toBeUndefined();
+	});
+	it("keeps the way out visible when the stopped plan is paused", async () => {
+		const q = await queued();
+		const { read, planId, scope } = await interrupted(q);
+
+		await q.store.append(
+			`cd-release-rollout-${sha256Digest(Buffer.from(JSON.stringify([q.ctx.tenant, planId])))}`,
+			[
+				{
+					type: "release.ControlChanged",
+					data: { planDigest: planId, paused: true },
+				},
+			],
+			{ ...scope, expectedSeq: 0 },
+		);
+
+		expect(await read()).toMatchObject({
+			rolloutStatus: "UNKNOWN_OUTCOME",
+			currentSetId: setId,
+		});
+	});
+});
+
+it.each([
+	{ campId: "eu; rm -rf ." },
+	{ campId: "--help" },
+	{ campId: "$(id)" },
+	{ campId: "eu production" },
+	{ currentSetId: "$(id)" },
+	{ operationId: "sha256:1" },
+	{ operationId: undefined },
+])("offers no command for %j", (unsafe) => {
+	expect(
+		keepSetCommand({
+			campId: "eu",
+			currentSetId: "set_0123456789abcdef",
+			operationId: `sha256:${"a".repeat(64)}`,
+			rolloutStatus: "UNKNOWN_OUTCOME",
+			...unsafe,
+		}),
+	).toBeUndefined();
 });
 
 describe("reviewed release continuation", () => {

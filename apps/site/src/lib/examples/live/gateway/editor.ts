@@ -275,6 +275,7 @@ export function providerEditor(
 				selected = id;
 			} else delete endpoints[tag];
 			keys[tag] = key;
+			secret.value = "";
 			panel.close();
 			changed(tag, selected, harness, included);
 		} catch (error) {

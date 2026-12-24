@@ -59,6 +59,29 @@ function serviceKind(service: JsonObject) {
 		: "worker";
 }
 
+function writesVolume(
+	name: string,
+	services: JsonObject,
+	seen = new Set<string>(),
+): boolean {
+	const service = Object.hasOwn(services, name) ? services[name] : undefined;
+	if (!isJsonObject(service) || seen.has(name)) return false;
+	seen.add(name);
+	const mounts = Array.isArray(service.volumes) ? service.volumes : [];
+	return (
+		mounts.some(
+			(mount) =>
+				isJsonObject(mount) &&
+				mount.type === "volume" &&
+				mount.read_only !== true,
+		) ||
+		strings(service.volumes_from).some((source) => {
+			const [from = "", mode] = source.split(":");
+			return mode !== "ro" && writesVolume(from, services, seen);
+		})
+	);
+}
+
 function references(service: JsonObject, field: DeclarationField): JsonValue[] {
 	const value = Object.hasOwn(service, field) ? service[field] : undefined;
 	if (field === "networks" && isJsonObject(value)) return Object.keys(value);
@@ -251,21 +274,29 @@ export function composeInventory(
 						(!isJsonString(mount.source) ||
 							!Object.hasOwn(declared.get("volumes") ?? {}, mount.source))),
 			);
+		const askOwner =
+			isJsonString(service.image) &&
+			!isDatabaseImage(service.image) &&
+			!isJsonObject(service.build) &&
+			writesVolume(name, services);
+		const instructions = [];
+		if (askOwner) instructions.push(reasons.storedData);
+		if (unsupported)
+			instructions.push(
+				"Remove privileged mode, host networking, bind mounts, undeclared volumes and links to outside containers, or review this service manually before apply.",
+			);
+		else if (kind === "database") instructions.push(reasons.database);
+		else if (kind === "scheduled-job") instructions.push(reasons.schedule);
+		else if (!askOwner) instructions.push(reasons.service);
 		inventory.record(
 			`service/${name}`,
 			kind,
 			unsupported
 				? "unsupported"
-				: kind === "database"
+				: kind === "database" || askOwner
 					? "move-separately"
 					: "recreate",
-			unsupported
-				? "Remove privileged mode, host networking, bind mounts, undeclared volumes and links to outside containers, or review this service manually before apply."
-				: kind === "database"
-					? reasons.database
-					: kind === "scheduled-job"
-						? reasons.schedule
-						: reasons.service,
+			instructions.join(" "),
 		);
 		for (const field of declarationFields)
 			for (const reference of references(service, field)) {

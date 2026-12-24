@@ -9,6 +9,7 @@ import {
 	type ResolverAction,
 	ResolverError,
 	type ResourceResolver,
+	TransportGuardError,
 	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
@@ -149,6 +150,7 @@ interface Read {
 interface Session {
 	/** A side-effect-free GET; refusals for auth, permission and rate limit are raised here. */
 	get(path: string, query?: string): Promise<Read>;
+	stores(blobSha: string): Promise<boolean>;
 	/** A side-effect-free GET of a JSON array; 404 reads as empty. */
 	list(path: string, query?: string): Promise<readonly JsonValue[]>;
 	/** A mutation; `undefined` means the outcome is ambiguous (no reply). */
@@ -406,15 +408,20 @@ export function createGithubPagesResolvers(
 				);
 		}
 
-		async function read(
+		async function readWithinCap(
 			path: string,
 			query: string | undefined,
-		): Promise<TransportResponse | undefined> {
+		): Promise<TransportResponse | "over-cap" | undefined> {
 			let response: TransportResponse;
 			try {
 				response = await call("GET", path, undefined, query);
 			} catch (error) {
 				if (error instanceof ResolverError) throw error;
+				if (
+					error instanceof TransportGuardError &&
+					error.code === "TRANSPORT_BODY_TOO_LARGE"
+				)
+					return "over-cap";
 				return refuse(
 					"github-reply-lost",
 					"GitHub read failed in transport",
@@ -433,7 +440,25 @@ export function createGithubPagesResolvers(
 			return response;
 		}
 
+		async function read(
+			path: string,
+			query: string | undefined,
+		): Promise<TransportResponse | undefined> {
+			const response = await readWithinCap(path, query);
+			if (response === "over-cap")
+				return refuse(
+					"github-reply-lost",
+					`GitHub GET ${path} returned more than ${GITHUB_MAX_RESPONSE_BYTES} bytes`,
+					"reduce what the read returns; repeating it gives the same reply",
+				);
+			return response;
+		}
+
 		return {
+			async stores(blobSha) {
+				const found = await readWithinCap(`/git/blobs/${blobSha}`, undefined);
+				return found !== undefined;
+			},
 			async get(path, query) {
 				const response = await read(path, query);
 				return response === undefined
@@ -707,8 +732,7 @@ export function createGithubPagesResolvers(
 				continue;
 			}
 			// Ambiguous or refused: blobs are content-addressed, so look.
-			const seen = await s.get(`/git/blobs/${blob.sha}`);
-			if (seen.body === undefined)
+			if (!(await s.stores(blob.sha)))
 				unobserved(
 					sent,
 					`upload of ${JSON.stringify(blob.path)} is not observable on GitHub`,
