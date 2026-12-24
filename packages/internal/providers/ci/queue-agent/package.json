@@ -117,7 +117,7 @@
     "@ai-sdk/google": "4.0.141",
     "@ai-sdk/harness": "1.0.211",
     "@ai-sdk/harness-claude-code": "1.0.215",
-    "@ai-sdk/openai": "4.0.136",
+    "@ai-sdk/openai": "4.0.137",
     "@ai-sdk/openai-compatible": "3.0.106",
     "@ai-sdk/sandbox-just-bash": "1.0.211",
     "@hobo/repo-root": "workspace:*",
