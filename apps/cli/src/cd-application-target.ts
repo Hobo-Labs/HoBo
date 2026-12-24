@@ -30,6 +30,7 @@ import {
 	ApplicationDrift,
 	driftObservations,
 	HostUnanswered,
+	hostContact,
 	type ResourceDrift,
 } from "./cd-application-drift.js";
 import { applicationServices } from "./cd-application-services.js";
@@ -176,6 +177,7 @@ type Host = Readonly<{
 	id: (value: string) => BuildId;
 	playContext?: PlayContext | undefined;
 }>;
+type ContactedHost = Host & ReturnType<typeof hostContact>;
 
 async function refuseDrift(
 	operations: readonly Readonly<{
@@ -196,7 +198,7 @@ async function refuseDrift(
 async function deliver(
 	target: Destination,
 	release: MachineRelease,
-	host: Host,
+	host: ContactedHost,
 	ctx: CdContext,
 	input: RealizeInput,
 	camp: CampTopology,
@@ -286,6 +288,7 @@ async function deliver(
 					station: host.station,
 					http: host.http,
 					credentials: host.credentials,
+					ask: host.ask,
 					now: ctx.now,
 					journal: binding.mutationJournal,
 					...(check && { authorize: check }),
@@ -414,7 +417,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 						: [],
 			});
 		const blocked = () => response(ReconcileStatus.BLOCKED);
-		const contact = { answered: false, failed: false };
+		const contact = hostContact(host);
 		try {
 			const camp = await scope.topology.camp(campId);
 			if (
@@ -487,24 +490,11 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 			};
 			const installedOnly =
 				target.delivery.type === "machine" && !target.delivery.service;
-			const http: HttpTransport = async (request) => {
-				try {
-					const answer = await host.http(request);
-					contact.answered = true;
-					return answer;
-				} catch (error) {
-					contact.failed = true;
-					throw error;
-				}
-			};
-			const ready = await deliver(
-				target,
-				release,
-				{ ...host, http },
-				ctx,
-				input,
-				camp,
-			);
+			const run = () =>
+				deliver(target, release, { ...host, ...contact }, ctx, input, camp);
+			const ready = await (target.delivery.type === "yard"
+				? run()
+				: contact.ask(run, false));
 			return response(
 				ready ? ReconcileStatus.CONVERGED : ReconcileStatus.CONVERGING,
 				Array.isArray(ready)
@@ -524,12 +514,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 					ReconcileStatus.BLOCKED,
 					driftObservations(error, "application"),
 				);
-			if (
-				action === "observe" &&
-				(contact.failed ||
-					(error instanceof HostUnanswered && !contact.answered))
-			)
-				throw error;
+			if (action === "observe" && error instanceof HostUnanswered) throw error;
 			return blocked();
 		}
 	}

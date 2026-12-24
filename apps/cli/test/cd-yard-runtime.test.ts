@@ -824,8 +824,13 @@ it("pins each retained service before writing, resumes in dependency order and r
 		await reconcile(ReconcileStatus.BLOCKED);
 		expect(writes).toHaveLength(0);
 		await grant("jade.container/v1");
+		read.mockImplementation(async (release) => {
+			if (release.app.resource === "application")
+				throw new Error("The api service does not exist yet.");
+		});
 		await reconcile(ReconcileStatus.CONVERGING);
 		expect(writes.map((w) => w.app.resource)).toEqual(["api"]);
+		read.mockImplementation(async () => {});
 		const key = `${stage}:api`;
 		const pending = observed.get(key);
 		if (!pending) throw new Error("Missing pending API");
@@ -948,6 +953,10 @@ it("pins each retained service before writing, resumes in dependency order and r
 		expect(await refusal()).toEqual(["catalog-binding-invalid"]);
 		answers = false;
 		expect(await refusal()).toEqual(["realize-failed"]);
+		read.mockImplementation(async ({ credentials, camp }) => {
+			await credentials.resolve("owner://missing", `cd-realize:${camp}`);
+		});
+		expect(await refusal()).toEqual(["catalog-binding-invalid"]);
 		expect(writes).toHaveLength(6);
 		expect(build).not.toHaveBeenCalled();
 	} finally {

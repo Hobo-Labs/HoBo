@@ -388,7 +388,9 @@ A drifted machine or container is `BLOCKED`, and CD does not overwrite the
 edit. To recover:
 
 - **Container:** remove it, then promote or roll back to another release. A
-  release is not delivered over a container that CD does not recognize.
+  release is not delivered over a container that CD does not recognize. On an
+  Alchemy Yard, put the released image back instead: Alchemy still lists a
+  removed resource, so CD can neither report it as `deleted` nor replace it.
 - **Machine that runs a service:** restore the listed files. CD will not
   replace a release it could not return to.
 - **Machine with files only:** promote or roll back to another release.

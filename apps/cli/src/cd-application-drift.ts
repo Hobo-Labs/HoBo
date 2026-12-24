@@ -1,3 +1,6 @@
+import type { CredentialResolver } from "@hobo/cd-core";
+import type { HttpTransport } from "@hobo-labs/core";
+
 const FIELD_LIMIT = 50;
 
 export type ResourceDrift = Readonly<{
@@ -22,12 +25,46 @@ export class HostUnanswered extends Error {
 	}
 }
 
-export async function askHost<T>(ask: () => Promise<T>): Promise<T> {
-	try {
-		return await ask();
-	} catch {
-		throw new HostUnanswered();
+export function hostContact(host: {
+	http: HttpTransport;
+	credentials: CredentialResolver;
+}) {
+	const contact: ("answered" | "silent" | "refused")[] = [];
+	const http: HttpTransport = async (request) => {
+		try {
+			const answer = await host.http(request);
+			contact.push("answered");
+			return answer;
+		} catch (error) {
+			contact.push("silent");
+			throw error;
+		}
+	};
+	const credentials: CredentialResolver = {
+		async resolve(ref, scope) {
+			try {
+				return await host.credentials.resolve(ref, scope);
+			} catch (error) {
+				contact.push("refused");
+				throw error;
+			}
+		},
+	};
+	async function ask<T>(
+		run: () => Promise<T>,
+		unaskedIsSilent: boolean,
+	): Promise<T> {
+		contact.length = 0;
+		try {
+			return await run();
+		} catch (error) {
+			const last = contact.at(-1);
+			if (last === "silent" || (!last && unaskedIsSilent))
+				throw new HostUnanswered();
+			throw error;
+		}
 	}
+	return { http, credentials, ask };
 }
 
 export function modified(fields: readonly string[]): string {

@@ -13,7 +13,11 @@ import { canonicalJson } from "@hobo-labs/core";
 import { yardArtifact } from "@hobo-labs/platform-sdk/providers/prebuilt";
 import { z } from "zod";
 import type { ApplicationBundle } from "./cd-application.js";
-import { ApplicationDrift, askHost, modified } from "./cd-application-drift.js";
+import {
+	ApplicationDrift,
+	type hostContact,
+	modified,
+} from "./cd-application-drift.js";
 import { serviceName } from "./cd-application-services.js";
 import type { MachineRelease } from "./cd-machine.js";
 import type { YardObservation, YardRelease } from "./cd-yard-contract.js";
@@ -70,6 +74,7 @@ type Host = Pick<YardRelease, "tenant" | "station" | "credentials" | "http"> &
 		camp: CampTopology;
 		input: RealizeInput;
 		journal: ResourceMutationJournal;
+		ask: ReturnType<typeof hostContact>["ask"];
 		authorize?: () => Promise<void>;
 		hasValidation: (id: string) => Promise<boolean>;
 		startTrail: (
@@ -306,7 +311,7 @@ export async function publishToYard(
 	});
 	async function observe() {
 		signal.throwIfAborted();
-		const observed = await askHost(() => operation.observe());
+		const observed = await host.ask(() => operation.observe(), true);
 		signal.throwIfAborted();
 		return observed === undefined ? undefined : observation.parse(observed);
 	}
