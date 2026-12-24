@@ -284,9 +284,12 @@ alert. Its `alertId` stays the same until a good observation clears it, and a
 later failure opens a new one.
 
 - A disk alert opens at 95% full. A reachability alert opens when the address
-  does not answer or answers unexpectedly. Report `backup` as `failed` when the
-  last backup attempt failed. `backupVerifiedAtMs` keeps the time of the last
-  good backup in either case.
+  does not answer or answers unexpectedly.
+- Report `backup` as `failed` when the last attempt failed, `completed` when it
+  finished, and `verified` only when a restore of that backup was checked.
+  `completed` and `verified` clear the alert. `backupCompletedAtMs` and
+  `backupVerifiedAtMs` keep the time of the last completed and the last verified
+  backup in every case.
 - A value that was not measured neither opens nor clears an alert. A stopped
   installation clears the reachability alert, because its owner stopped it.
 - Keep the history back to the start of each active alert. Dropping older
