@@ -16,6 +16,7 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
+import { credentialProofs } from "./local-container-credentials.js";
 import {
 	LocalContainerQuarantineError,
 	LocalContainerStartError,
@@ -169,6 +170,8 @@ process.on("message", (message) => {
 			throw new Error("Approved local deployment snapshot is unavailable");
 		const localContainers = approvedLocalContainers(message, launch);
 		const localContainerDigest = localContainers?.digest;
+		const credentials =
+			localContainers && credentialProofs(token, localContainers.secrets);
 		const site =
 			message.staticSite === true
 				? await staticSiteBindle(
@@ -248,9 +251,13 @@ process.on("message", (message) => {
 								.end(JSON.stringify({ quarantine }));
 							return;
 						}
-						response
-							.writeHead(200, { "content-type": "application/json" })
-							.end(JSON.stringify({ ...identity, localContainerDigest }));
+						response.writeHead(200, { "content-type": "application/json" }).end(
+							JSON.stringify({
+								...identity,
+								localContainerDigest,
+								credentials,
+							}),
+						);
 					});
 					return;
 				}
@@ -303,8 +310,9 @@ process.on("message", (message) => {
 			port: Number(new URL(served.primaryUrl).port),
 			probeStatus: served.probe.status,
 			resources: [...(served.resources ?? [])],
-			expiresAt:
-				launch.ttlSeconds > 0
+			expiresAt: isJsonString(message.expiresAt)
+				? message.expiresAt
+				: launch.ttlSeconds > 0
 					? new Date(now.getTime() + launch.ttlSeconds * 1000).toISOString()
 					: "",
 		});

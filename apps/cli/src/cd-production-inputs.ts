@@ -26,7 +26,11 @@ import {
 	createHttpIndexDriver,
 	type RegistrySourceTransport,
 } from "@hobo/cd-core/sources";
-import { parseBudgetPolicyDocumentJson } from "@hobo/core";
+import {
+	EVENTSTORE_LIMITS,
+	type EventPosition,
+	parseBudgetPolicyDocumentJson,
+} from "@hobo/core";
 import { githubAppInstallationRef } from "@hobo/secrets-locators/github-app";
 import { checkCdProductionInputs } from "./_generated/cue/hobo/parse.js";
 import type { CdInputCandidate } from "./_generated/cue/hobo/types.js";
@@ -712,23 +716,34 @@ export async function openProductionInputs(
 			!(await valid(entry.ctx))
 		)
 			return;
-		for await (const { event } of entry.runtime.store.readAll({
-			tenant,
-			filter: { type: CI_RESULT_EVENT },
-		})) {
-			if (
-				signal.aborted ||
-				event.tenant !== tenant ||
-				event.type !== CI_RESULT_EVENT ||
-				!isJsonObject(event.data)
-			)
-				return;
-			yield {
-				cursor: String(event.seq),
-				type: event.type,
-				data: event.data,
-			};
-		}
+		const limit = EVENTSTORE_LIMITS.maxReadPage;
+		let position: EventPosition | undefined;
+		let count: number;
+		do {
+			count = 0;
+			for await (const item of entry.runtime.store.readAll({
+				tenant,
+				filter: { type: CI_RESULT_EVENT },
+				limit,
+				...(position !== undefined && { after: position }),
+			})) {
+				const { event } = item;
+				if (
+					signal.aborted ||
+					event.tenant !== tenant ||
+					event.type !== CI_RESULT_EVENT ||
+					!isJsonObject(event.data)
+				)
+					return;
+				count++;
+				position = item.position;
+				yield {
+					cursor: String(event.seq),
+					type: event.type,
+					data: event.data,
+				};
+			}
+		} while (count === limit);
 	}
 	const readers = ciPipelineId ? { readCiEvents } : undefined;
 	return {

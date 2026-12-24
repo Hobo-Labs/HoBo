@@ -1,11 +1,14 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { Socket } from "node:net";
+import { BlockList, isIP, Socket } from "node:net";
+import { networkInterfaces } from "node:os";
 import { isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const LOG_PARAMETER = "log";
 const LOCAL_HOST =
 	/^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|::1|0\.0\.0\.0|::|::ffff:127(?:\.\d{1,3}){3})$/iu;
+
+const DOCKER_BRIDGE = /^(?:docker\d+|br-[\da-f]{12})$/u;
 
 export type Dial = Readonly<{
 	host?: string | null | undefined;
@@ -14,13 +17,38 @@ export type Dial = Readonly<{
 
 export type OutsideCall = Readonly<{ host: string; source: string }>;
 
-export function outsideHost(dial: Dial): string | undefined {
+function onDockerBridge(
+	host: string,
+	interfaces: ReturnType<typeof networkInterfaces>,
+): boolean {
+	const family = isIP(host);
+	if (family === 0) return false;
+	const bridges = new BlockList();
+	for (const [name, addresses] of Object.entries(interfaces)) {
+		if (!DOCKER_BRIDGE.test(name)) continue;
+		for (const { address, cidr, family: kind } of addresses ?? [])
+			if (cidr)
+				bridges.addSubnet(
+					address,
+					Number(cidr.split("/")[1]),
+					kind === "IPv6" ? "ipv6" : "ipv4",
+				);
+	}
+	return bridges.check(host, family === 6 ? "ipv6" : "ipv4");
+}
+
+export function outsideHost(
+	dial: Dial,
+	interfaces = networkInterfaces(),
+): string | undefined {
 	if (dial.path) return undefined;
 	const host = (dial.host || "localhost")
 		.replace(/^\[|\]$/gu, "")
 		.replace(/\.$/u, "")
 		.toLowerCase();
-	return LOCAL_HOST.test(host) ? undefined : host;
+	return LOCAL_HOST.test(host) || onDockerBridge(host, interfaces)
+		? undefined
+		: host;
 }
 
 export function watchedProcess(
