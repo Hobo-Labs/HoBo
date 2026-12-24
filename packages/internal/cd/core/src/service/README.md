@@ -67,8 +67,9 @@ never overlapping, in this order (`CD_SERVICE_STEPS`):
 | 7 | `fanout` | `FanoutController.tick` (under `cd:fanout:<id>`) |
 | 8 | `failover` | `FailoverController.tick` |
 | 9 | `posture` | `PostureService.tick` |
-| 10 | `previews` | `PreviewEnvironments.expirePreviews` |
-| 11 | `retention` | `BuildLedger.retire(policy)` per `RetentionPolicyRecord`, at most once per `retentionIntervalMs` (default 1 h) |
+| 10 | `escalations` | `Escalations.tick` when the host was given `escalations`, else skipped |
+| 11 | `previews` | `PreviewEnvironments.expirePreviews` |
+| 12 | `retention` | `BuildLedger.retire(policy)` per `RetentionPolicyRecord`, at most once per `retentionIntervalMs` (default 1 h) |
 
 The host makes no delivery decision: every step is the module's own "safe to
 repeat" tick, so a crash anywhere resumes by observation. Each tick first
@@ -253,6 +254,9 @@ selected Camps and their current Sets through `GET /v1/cd/pipelines/{name}`
 and inspect fan-out progress with `hobo cd fanout show --pipeline <name>
 --node <node>`. The pipeline API route test covers a placement-selected fleet.
 
+`trails` records a target's converged or blocked state once, until that state
+changes, so repeated host reports don't push out the decision behind a release.
+
 Release, plan, and operation reads give the decision behind a hold in the
 `reasons` list:
 
@@ -265,6 +269,25 @@ Release, plan, and operation reads give the decision behind a hold in the
 | `RECOVERY_UNAVAILABLE` | A step failed, and the journal holds no healthy, unwithdrawn revision to return to. |
 | `HEALTH_UNKNOWN` | No current health sample applies and nothing else holds the release. A paused or blocked step reports its `rolloutStatus` instead. |
 | `INSUFFICIENT_EVIDENCE` | A submitted operation ended without a proven result. |
+| `UNKNOWN_OUTCOME` | The host could not confirm how a step ended. It does not send that write again. |
+
+After `UNKNOWN_OUTCOME`, check what the destination serves, because the new
+revision may already be live. This happens when the host dies while it writes or
+checks a release and nobody finishes the work within two minutes. The step's
+`desired` entry then carries `campId`, `operationId` and `currentSetId`, the last
+Set the journal records for that Camp. On the CD host, name that Set:
+
+```sh
+hobo cd rollback --camp <campId> --to <currentSetId> --reason unknown-outcome --idempotency-key keep-<operationId>
+```
+
+The `keep-` prefix matters: an interrupted restore can already hold
+`<operationId>` as its own key. The command ends the interrupted rollout and
+frees the Camp. The Camp keeps the Set you name, and nothing is sent to the
+provider again. Then propose a new plan, which
+writes the release again and runs its own health checks. If the entry has no
+`currentSetId`, propose the new plan without a rollback: the step never started,
+the Camp has no Set, or a later promotion or rollback already changed the Camp.
 
 Each `desired` entry also carries what the journal proves about its
 destination:

@@ -424,6 +424,7 @@ export function createPulumiCliAutomationEngine(
 			}
 			return Object.freeze(stacks);
 		},
+		assertDeployable: assertRenderable,
 		async preview(program: IacProgramLike) {
 			ensureAvailable();
 			assertRenderable(program);

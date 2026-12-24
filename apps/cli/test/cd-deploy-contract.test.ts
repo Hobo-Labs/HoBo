@@ -416,6 +416,9 @@ describe("release operator commands", () => {
 			);
 			expect(held.exitCode).toBe(1);
 			expect(held.stderr).toContain(`Stable none verified\n${reason}`);
+			expect(held.stderr.includes("See Release health in CD.md.")).toBe(
+				reason === "HEALTH_UNKNOWN",
+			);
 		}
 		const waiting = {
 			...promoted,

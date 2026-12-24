@@ -1,10 +1,11 @@
-import type { CommandModule } from "@hobo/commands";
+import type { CommandModule, YardRuntime } from "@hobo/commands";
 
 import {
 	describeUnavailable,
 	recipeUnavailableReasons,
 } from "./recipe-availability.js";
 import {
+	driverCatalogOf,
 	listRecipeSummaries,
 	loadProjectRecipes,
 	RecipePlaneError,
@@ -12,7 +13,13 @@ import {
 	summarizeRecipe,
 } from "./recipe-plane.js";
 
-export function createRecipesCommand(): CommandModule<"recipes"> {
+export interface RecipesCommandDeps {
+	readonly runtime: YardRuntime;
+}
+
+export function createRecipesCommand({
+	runtime,
+}: RecipesCommandDeps): CommandModule<"recipes"> {
 	return {
 		run: async ({ args, context, flags }) => {
 			const subcommand = args[0] ?? "list";
@@ -30,10 +37,12 @@ export function createRecipesCommand(): CommandModule<"recipes"> {
 			}
 
 			if (subcommand === "list") {
+				const catalog = await driverCatalogOf(runtime);
 				const recipes = listRecipeSummaries(installed).map((summary) => ({
 					...summary,
 					unavailableReasons: recipeUnavailableReasons(
 						requireRecipeTerms(summary.recipeId, installed),
+						catalog,
 					),
 				}));
 				const unavailable = recipes.filter(
@@ -69,7 +78,10 @@ export function createRecipesCommand(): CommandModule<"recipes"> {
 				}
 				try {
 					const recipe = requireRecipeTerms(recipeId, installed);
-					const unavailableReasons = recipeUnavailableReasons(recipe);
+					const unavailableReasons = recipeUnavailableReasons(
+						recipe,
+						await driverCatalogOf(runtime),
+					);
 					return {
 						ok: true,
 						status: "shown",
