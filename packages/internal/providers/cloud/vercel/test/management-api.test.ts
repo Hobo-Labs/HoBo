@@ -364,6 +364,16 @@ describe("transfer request and project reads", () => {
 		).rejects.toThrow(/missing the documented id field/u);
 	});
 
+	it("observes nothing from an answer without the documented fields", async () => {
+		await expect(
+			observeOrAdoptProject(
+				answering({ status: 200, headers: {}, body: '{"accountId":"y"}' }),
+				sponsoringCredential(),
+				{ projectId: PROJECT_ID },
+			),
+		).rejects.toThrow(/missing the documented id field/u);
+	});
+
 	it("adopts an already-transferred project after an ambiguous mutation", async () => {
 		const { transport } = pactTransport();
 		await expect(
@@ -540,7 +550,7 @@ describe("both ownership facts are verified independently", () => {
 				evidenceRef: "evidence://vercel/project/FAKE",
 			},
 		);
-		expect(verification.verified).toBe(true);
+		expect(verification.status).toBe("verified");
 		expect(verification.observedAccountId).toBe(CLAIMING_ACCOUNT);
 	});
 
@@ -556,9 +566,127 @@ describe("both ownership facts are verified independently", () => {
 				evidenceRef: "evidence://vercel/project/FAKE",
 			},
 		);
-		expect(unsigned.verified).toBe(false);
+		expect(unsigned.status).toBe("not-verified");
 		expect(unsigned.failureCode).toBe("CLAIM_NOT_VERIFIED");
 		expect(unsigned.sponsorAccessRemoved).toBe(true);
+	});
+
+	const verifyAnswer = async (
+		fields: Readonly<Record<string, string | number>>,
+		acceptanceVerified = true,
+	) =>
+		await verifyProjectOwnership(
+			answering({
+				status: 200,
+				headers: {},
+				body: JSON.stringify({ id: PROJECT_ID, name: "example", ...fields }),
+			}),
+			sponsoringCredential(),
+			{
+				projectId: PROJECT_ID,
+				expectedAccountId: CLAIMING_ACCOUNT,
+				acceptanceVerified,
+				evidenceRef: "evidence://vercel/project/FAKE",
+			},
+		);
+
+	it.each([
+		[
+			"the sponsor still owns it and the transfer has started",
+			{
+				accountId: SPONSOR_ACCOUNT,
+				transferStartedAt: 2,
+				transferToAccountId: CLAIMING_ACCOUNT,
+			},
+		],
+		[
+			"the new account is shown but the transfer has not completed",
+			{ accountId: CLAIMING_ACCOUNT, transferStartedAt: 2 },
+		],
+		[
+			"only an earlier transfer completed",
+			{
+				accountId: CLAIMING_ACCOUNT,
+				transferStartedAt: 3,
+				transferCompletedAt: 2,
+			},
+		],
+		["the accepted transfer has not started", { accountId: SPONSOR_ACCOUNT }],
+	])("reports pending while %s", async (_when, fields) => {
+		const verification = await verifyAnswer(fields);
+		expect(verification.status).toBe("pending");
+		expect(verification.failureCode).toBeUndefined();
+	});
+
+	it("verifies once the transfer to the expected account has completed", async () => {
+		const verification = await verifyAnswer({
+			accountId: CLAIMING_ACCOUNT,
+			transferStartedAt: 2,
+			transferCompletedAt: 3,
+			transferToAccountId: CLAIMING_ACCOUNT,
+		});
+		expect(verification.status).toBe("verified");
+	});
+
+	it.each([
+		[
+			"a transfer to somebody else",
+			{
+				accountId: SPONSOR_ACCOUNT,
+				transferStartedAt: 2,
+				transferToAccountId: "team_FAKEsomebodyelse000000",
+			},
+		],
+		[
+			"a project somebody else owns",
+			{ accountId: "team_FAKEsomebodyelse000000" },
+		],
+	])("does not wait for %s", async (_what, fields) => {
+		const verification = await verifyAnswer(fields);
+		expect(verification.status).toBe("not-verified");
+		expect(verification.failureCode).toBe("CLAIM_NOT_VERIFIED");
+	});
+
+	it("does not call an unclaimed project pending", async () => {
+		const verification = await verifyAnswer(
+			{ accountId: SPONSOR_ACCOUNT },
+			false,
+		);
+		expect(verification.status).toBe("not-verified");
+	});
+
+	it("keeps an accepted transfer pending when the sponsor cannot read the project", async () => {
+		const { transport } = pactTransport();
+		const project = await verifyProjectOwnership(
+			transport,
+			sponsoringCredential(),
+			{
+				projectId: UNREACHABLE_PROJECT_ID,
+				expectedAccountId: CLAIMING_ACCOUNT,
+				acceptanceVerified: true,
+				evidenceRef: "evidence://vercel/project/FAKE",
+			},
+		);
+		expect(project).toMatchObject({
+			status: "pending",
+			sponsorAccessRemoved: true,
+		});
+		expect(
+			summarizePostClaimVerification({
+				project,
+				associatedResource: {
+					verified: true,
+					evidenceRef: "evidence://prisma-postgres/FAKE",
+				},
+				projectItemId: "vercel-project",
+				resourceItemId: "prisma-resource",
+			}),
+		).toMatchObject({
+			projectVerified: false,
+			bothSubjectsVerified: false,
+			pendingFor: ["vercel-project"],
+			repairRequiredFor: [],
+		});
 	});
 
 	it("catches the project-moved-database-did-not case", async () => {
@@ -573,7 +701,7 @@ describe("both ownership facts are verified independently", () => {
 
 		const summary = summarizePostClaimVerification({
 			project: {
-				verified: true,
+				status: "verified",
 				evidenceRef: "evidence://vercel/project/FAKE",
 				sponsorAccessRemoved: false,
 			},

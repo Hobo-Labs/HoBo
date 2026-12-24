@@ -100,7 +100,12 @@ GHCR OCI Camps allowlist `pkg-containers.githubusercontent.com` for cross-reposi
 
 CONVERGED is reported only when every resolver outcome reads `ready` from its
 own observation; a resolver refusal is a BLOCKED observation carrying its
-typed code. A missing or invalid label, or a build artifact the Camp cannot
+typed code. Before each write the realizer checks that its host still
+holds the Camp. Once another host reports on the Camp it stops with
+`stale-fence`. When its own pass is aborted, because the lease was lost or the
+host stops, or when the journal cannot be read, it stops and stays CONVERGING;
+the next pass continues. The end of a pass's time budget does not stop a
+publish that has begun. A missing or invalid label, or a build artifact the Camp cannot
 bind, is `catalog-binding-invalid`; the npm provider limits are named
 `npm-provenance-bundle-missing` and `npm-oidc-scoped-unsupported`. These Camps
 are the conductor realizer unless `--simulate` or the host supplies another; a
@@ -360,6 +365,39 @@ The pipeline definition does not change.
 
 The runner fleet's delivery module in the examples below defines all three.
 
+`serve cd` starts the fan-out itself when the node has `autoPromotion` and a
+build qualifies upstream. `promote origin` starts one by hand. Two conditions
+must hold before a Camp changes:
+
+- **Cost is declared.** A module loaded with `--yard` or `HOBO_CD_TOPOLOGY`
+  exports `fanoutCost`, shown below. `quote` returns the cost of one Camp, and
+  `budget` returns `{ limit, used }` in the same unit. The optional
+  `entitlement(stationId)` caps the number of Camps. Only one loaded module may
+  export it, and a JSON file cannot. Without it no fan-out starts: `serve cd`
+  names the waiting nodes when it starts, and `promote origin` refuses with
+  `fanout-cost-missing`. `promote origin` starts the fan-out in its own process,
+  so give it the same modules as `serve cd`.
+
+  Every Camp's promotion checks the whole fan-out against `limit - used`, so
+  leave this fan-out's own Camps out of `used`. A figure that is missing,
+  invalid or cannot be read fails that Camp, which counts against the node's
+  `maxFailures`. `fanout show` lists the failed Camps.
+- **The Camp is reachable.** A Camp the Station has had no contact with carries
+  the `hobo.cd/unreachable` taint, which `camp show` lists. A Placement leaves
+  the Camp out unless it tolerates that taint, and a fan-out defers it. To
+  deliver to it anyway, promote the build with `--camp`, `--pipeline` and
+  `--node`.
+
+```ts
+export const fanoutCost = {
+  quote: async () => 1,
+  budget: async (stationId: string) =>
+    stationId === "team" ? { limit: 5, used: 0 } : undefined,
+};
+```
+
+`quote` receives `{ build, campId }`.
+
 ### Reading drift
 
 `camp show <camp>` reports `drift` from the latest journaled observation.
@@ -367,6 +405,34 @@ The runner fleet's delivery module in the examples below defines all three.
 changed fields. `drift.proposedDiff` lists the same resources when the drift
 policy proposes a change, and is empty otherwise. The journal keeps field
 names and an outputs hash, so neither list has the old or new values.
+
+What names a changed field depends on where the Camp runs:
+
+| Camp | `drift.resources[].fields` |
+| --- | --- |
+| Machine | The path of each file that was changed, added or removed |
+| Container Yard | `artifactDigest`, when its executor reports another image |
+| Resolver component | The fields its component reports |
+| OCM, Karmada or GitOps | Empty; only the drift class is known |
+
+A removed installation or container has the class `deleted`. An edit inside a
+running container leaves its image digest unchanged. It shows as drift only if
+the Yard's executor reports a different digest. HoBo's own native executor
+refuses another image instead of reporting it, so that Camp is `BLOCKED` with
+`catalog-binding-invalid` and no drift. A host that does not answer
+reports `realize-failed` and no drift.
+
+A drifted machine or container is `BLOCKED`, and CD does not overwrite the
+edit. To recover:
+
+- **Container:** remove it, then promote or roll back to another release. A
+  release is not delivered over a container that CD does not recognize. On an
+  Alchemy Yard, put the released image back instead: Alchemy still lists a
+  removed resource, so CD can neither report it as `deleted` nor replace it.
+- **Machine that runs a service:** restore the listed files. CD will not
+  replace a release it could not return to.
+- **Machine with files only:** promote or roll back to another release.
+
 `GET /v1/cd/camps/{id}/status` returns the same `drift` object.
 
 ### Promotion graph over MCP

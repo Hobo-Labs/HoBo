@@ -1,6 +1,6 @@
 # `@hobo/vercel-cli`
 
-Private workspace that pins the Vercel CLI (`vercel` 65.2.0) so a full
+Private workspace that pins the Vercel CLI (`vercel`) so a full
 workspace install puts it at `tools/vercel-cli/node_modules/.bin/vercel`. It
 has no source, exports or scripts.
 
@@ -12,6 +12,11 @@ attachments, in this order:
 2. `tools/vercel-cli/node_modules/.bin/vercel`, when it exists in the
    repository root;
 3. `vercel` on `PATH`.
+
+The CLI is a native binary with no npm dependencies. The workspace leaves out
+its optional `@vercel/cli-support` package, which only operating systems other
+than Linux, macOS and Windows use. `pnpm audit` cannot see libraries compiled
+into the binary.
 
 To change the CLI version, edit the `vercel` entry in `package.json` and
 reinstall.

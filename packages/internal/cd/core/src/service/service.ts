@@ -1,5 +1,6 @@
 import type { PrincipalRef } from "@hobo/core";
 import type { RetentionPolicyRecord } from "../_generated/cd_pb.js";
+import type { Escalations } from "../escalation/index.js";
 import { CD_DEFAULTS } from "../events.js";
 import type {
 	CampReconciler,
@@ -30,6 +31,7 @@ export const CD_SERVICE_STEPS = Object.freeze([
 	"fanout",
 	"failover",
 	"posture",
+	"escalations",
 	"previews",
 	"retention",
 ] as const);
@@ -66,6 +68,7 @@ export type CdServiceDeps = CdBase & {
 	readonly retention: readonly RetentionPolicyRecord[];
 	readonly tickIntervalMs: number;
 	readonly advanceReviewedRelease?: (ctx: CdContext) => Promise<void>;
+	readonly escalations?: Pick<Escalations, "tick">;
 	readonly principal: PrincipalRef;
 	readonly telemetry?: TelemetrySink;
 	readonly reconcilerBackoff?: Readonly<{ baseMs: number; maxMs: number }>;
@@ -192,6 +195,10 @@ export function createCdService(d: CdServiceDeps): CdServiceHost {
 				return () => cd.failover.tick(c);
 			case "posture":
 				return () => cd.posture.tick(c);
+			case "escalations": {
+				const escalations = d.escalations;
+				return escalations && (() => escalations.tick(c));
+			}
 			case "previews":
 				return async () => {
 					await cd.promotions.expirePreviews(c);

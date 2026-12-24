@@ -129,9 +129,11 @@ export {
 	topologyDigestBody,
 } from "./topology.js";
 export {
+	DISCLOSED_KINDS,
 	detectProfileWidening,
 	detectRealizationWidening,
 	detectSemanticWidenings,
+	documentedLifetimeNotice,
 	isWideningKind,
 	sortWidenings,
 	WIDENING_KINDS,

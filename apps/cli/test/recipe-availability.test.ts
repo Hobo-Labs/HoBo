@@ -1,18 +1,24 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { STANDARD_RECIPE_TERMS } from "@hobo/cloud-defaults/deployment-recipes";
+import type { ResourceDefinition } from "@hobo/control-plane";
 import { must } from "@hobo/core/total-access";
 import type { SelectionCandidate } from "@hobo/manifest-profiles";
 import { readRecipeTerms } from "@hobo/manifest-recipes";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";
 import {
 	CATALOG_GAPS,
 	FIRST_PARTY_CANDIDATES,
+	FIRST_PARTY_DEFINITIONS,
 } from "../src/first-party-catalog.js";
 import { createDefaultYardRuntime } from "../src/index.js";
 import {
 	describeUnavailable,
 	recipeUnavailableReasons,
 } from "../src/recipe-availability.js";
+import { writeOfferProject } from "./support/offer-projects.js";
 
 const recipes = STANDARD_RECIPE_TERMS.map(readRecipeTerms);
 const recipe = (id: string) =>
@@ -29,14 +35,51 @@ function register(productDefinitionId: string): SelectionCandidate {
 	};
 }
 
-async function recipesCommand(...args: string[]) {
+async function runCli(
+	args: readonly string[],
+	{
+		cwd = import.meta.dirname,
+		installed = [],
+	}: { cwd?: string; installed?: readonly ResourceDefinition[] } = {},
+) {
+	const runtime = createDefaultYardRuntime({ env: {} });
 	const cli = createComposedHoboCli({
-		yardRuntime: createDefaultYardRuntime({ env: {} }),
+		yardRuntime: {
+			...runtime,
+			registry: {
+				catalogHash: runtime.registry.catalogHash,
+				providers: () => runtime.registry.providers(),
+				definitions: () => [...runtime.registry.definitions(), ...installed],
+			},
+		},
 	});
-	const { stdout } = await cli.run(["recipes", ...args, "--json"], {
-		cwd: import.meta.dirname,
-	});
+	const { stdout } = await cli.run([...args, "--json"], { cwd });
 	return JSON.parse(stdout);
+}
+const recipesCommand = (...args: string[]) => runCli(["recipes", ...args]);
+
+const NEON_RECIPE = "recipe.neon.claimable-sql-sandbox/v1";
+const neonDriver: ResourceDefinition = {
+	...must(FIRST_PARTY_DEFINITIONS[0], "definition"),
+	id: "neon.claimable-postgres/v1",
+};
+
+const dirs: string[] = [];
+afterEach(async () => {
+	for (const dir of dirs.splice(0))
+		await rm(dir, { recursive: true, force: true });
+});
+async function offer(
+	recipeId: string,
+	installed: readonly ResourceDefinition[] = [],
+) {
+	const cwd = await mkdtemp(path.join(tmpdir(), "hobo-offer-available-"));
+	dirs.push(cwd);
+	await writeOfferProject(cwd, { name: "report", resources: { site: "web" } });
+	return await runCli(["offer", recipeId, "--home", path.join(cwd, "home")], {
+		cwd,
+		installed,
+	});
 }
 
 describe("recipe availability", () => {
@@ -155,5 +198,33 @@ describe("hobo recipes", () => {
 		);
 		expect(netlify.message).not.toContain("Unavailable");
 		expect(netlify.data.unavailableReasons).toEqual([]);
+	});
+
+	it("counts an installed driver", async () => {
+		const shown = await runCli(["recipes", "show", NEON_RECIPE], {
+			installed: [neonDriver],
+		});
+		expect(shown.data.unavailableReasons).toEqual([]);
+	});
+});
+
+describe("hobo offer", () => {
+	it("says why a recipe is unavailable instead of asking for Yards", async () => {
+		const refused = await offer(NEON_RECIPE);
+		expect(refused).toMatchObject({
+			ok: false,
+			code: "HOBO_OFFER_RECIPE_UNAVAILABLE",
+			data: {
+				unavailableReasons: [
+					{ productDefinitionId: "neon.claimable-postgres/v1" },
+				],
+			},
+		});
+		expect(refused.message).toContain("Neon is retiring neon.new");
+	});
+
+	it("asks for Yards once every product has a driver", async () => {
+		const installed = await offer(NEON_RECIPE, [neonDriver]);
+		expect(installed.code).toBe("HOBO_OFFER_YARDS_REQUIRED");
 	});
 });
