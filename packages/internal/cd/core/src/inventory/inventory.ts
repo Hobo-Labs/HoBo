@@ -57,6 +57,7 @@ import type {
 	TelemetrySink,
 	TopologyReader,
 } from "../ports.js";
+import { hostUnanswered } from "../reconcile/reconciler.js";
 import {
 	type ContactState,
 	defaultStatus,
@@ -99,6 +100,7 @@ export type CampInventoryDeps = CdBase & {
 	readonly authorizer: CdAuthorizer;
 	readonly telemetry: TelemetrySink;
 	readonly members?: CampMembers | undefined;
+	readonly replicas?: number;
 };
 
 export type { CampMembers };
@@ -128,6 +130,7 @@ type CampState = {
 	status: CampStatusRecord | undefined;
 	seq: number;
 	contact: ContactState;
+	recordedMs?: number | undefined;
 };
 
 type Change = Readonly<{
@@ -344,6 +347,15 @@ function fenceTokenOf<D>(data: D): string {
 	return stringAt(json, "fenceToken") ?? stringAt(json, "fence_token") ?? "";
 }
 
+function unanswered<D>(data: D): boolean {
+	const json = jsonOf(data);
+	const observation = decode(
+		ReconcileObservationRecordSchema,
+		objectAt(json, "observation") ?? json,
+	);
+	return observation !== undefined && hostUnanswered(observation);
+}
+
 export function createCampInventory(d: CampInventoryDeps): CampInventory {
 	const camps = new Map<string, CampState>();
 	const sets = new Map<string, CampSetRecord>();
@@ -357,10 +369,26 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 		const status = decode(CampStatusRecordSchema, event.data);
 		if (status === undefined) return;
 		state.status = status;
-		state.contact = mergeContact(state.contact, contactFromMeta(event.meta));
+		const recorded = contactFromMeta(event.meta);
+		state.recordedMs = latest(state.recordedMs, recorded.lastContactMs);
+		state.contact = mergeContact(state.contact, recorded);
 	}
 
+	const loading = new Map<string, Promise<CampState>>();
 	async function load(campId: string): Promise<CampState> {
+		const next = (loading.get(campId) ?? Promise.resolve()).then(
+			() => read(campId),
+			() => read(campId),
+		);
+		loading.set(campId, next);
+		try {
+			return await next;
+		} finally {
+			if (loading.get(campId) === next) loading.delete(campId);
+		}
+	}
+
+	async function read(campId: string): Promise<CampState> {
 		const state = camps.get(campId) ?? {
 			status: undefined,
 			seq: 0,
@@ -391,7 +419,24 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 		}
 	}
 
-	async function commit(
+	const locks = new Map<string, Promise<unknown>>();
+	async function exclusive<T>(
+		campId: string,
+		run: () => Promise<T>,
+	): Promise<T> {
+		const next = (locks.get(campId) ?? Promise.resolve()).then(run, run);
+		locks.set(campId, next);
+		try {
+			return await next;
+		} finally {
+			if (locks.get(campId) === next) locks.delete(campId);
+		}
+	}
+
+	const commit = (...args: Parameters<typeof commitOne>) =>
+		exclusive(args[0], () => commitOne(...args));
+
+	async function commitOne(
 		campId: CampId,
 		actor: PrincipalRef,
 		atMs: number,
@@ -409,14 +454,20 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 			if (Array.isArray(change)) return refuse(...change);
 			const changed =
 				before === undefined || !sameStatus(before, change.status);
-			if (!changed) {
+			const share =
+				(d.replicas ?? 1) > 1 &&
+				(change.contact.lastContactMs ?? 0) - (state.recordedMs ?? 0) >=
+					CD_DEFAULTS.unreachableAfterMs / 2;
+			if (!changed && !share) {
 				state.contact = change.contact;
 				return { ok: true, value: before };
 			}
-			const status = create(CampStatusRecordSchema, {
-				...change.status,
-				updatedAt: iso(atMs),
-			});
+			const status = changed
+				? create(CampStatusRecordSchema, {
+						...change.status,
+						updatedAt: iso(atMs),
+					})
+				: before;
 			const events: EventInput[] = [
 				...change.audit,
 				...taintAudit(before, status),
@@ -440,7 +491,11 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 				if (last !== undefined) state.seq = last.seq;
 				state.status = status;
 				state.contact = change.contact;
-				emitChange(before, status, atMs);
+				state.recordedMs = latest(
+					state.recordedMs,
+					change.contact.lastContactMs,
+				);
+				if (changed) emitChange(before, status, atMs);
 				return { ok: true, value: status };
 			} catch (error) {
 				if (!isConflict(error) || attempt >= MAX_RETRIES) throw error;
@@ -633,12 +688,15 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 				continue;
 			const campId = event.streamId.slice(STATUS_PREFIX.length);
 			if (campId === "") continue;
-			const state = await load(campId);
-			state.contact =
-				fenceTokenOf(event.data) === ""
-					? { ...state.contact, lastContactMs: atMs }
-					: { ...state.contact, lastContactMs: atMs, lastLeaseMs: atMs };
 			active.add(campId);
+			if (unanswered(event.data)) continue;
+			await exclusive(campId, async () => {
+				const state = await load(campId);
+				state.contact =
+					fenceTokenOf(event.data) === ""
+						? { ...state.contact, lastContactMs: atMs }
+						: { ...state.contact, lastContactMs: atMs, lastLeaseMs: atMs };
+			});
 		}
 		return active;
 	}

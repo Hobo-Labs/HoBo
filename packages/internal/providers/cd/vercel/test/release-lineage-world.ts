@@ -260,33 +260,6 @@ export async function openLineageWorld() {
 		);
 		return operated;
 	}
-	async function recover(source: Pick<Rollout, "app"> & { planId: Digest }) {
-		const { operationId, planId } = await operate({
-			app: source.app,
-			version: "2.3.0",
-			generation: 2,
-			operation: "restore",
-		});
-		const data = {
-			operationId,
-			stepId: "publish",
-			planDigest: planId,
-			sourcePlan: source.planId,
-			sourceStep: "publish",
-			at: now(),
-		};
-		await store.append(
-			`cd-recovery-${operationId}`,
-			[
-				{ type: "release.RecoveryRequested", data },
-				{
-					type: "release.RecoveryObserved",
-					data: { ...data, status: "READY" },
-				},
-			],
-			{ tenant, actor: owner, expectedSeq: 0 },
-		);
-	}
 	async function reject(rollout: Rollout) {
 		const prepared = await prepare(rollout);
 		const { plan, planId, targetId } = prepared;
@@ -405,7 +378,6 @@ export async function openLineageWorld() {
 			conditions.set(app, condition),
 		accept,
 		settle,
-		recover,
 		reject,
 		async close() {
 			server.closeAllConnections();

@@ -47,6 +47,9 @@ async function owner(
 		minFreeDiskMib = 0,
 		adoptedVolumes = [] as string[],
 		extraVolume = false,
+		target = "/data",
+		tmpfs = [] as string[],
+		environment = {} as Record<string, string>,
 	} = {},
 ) {
 	const root = await temporaryRoot();
@@ -63,7 +66,9 @@ async function owner(
 				container_name: `web-\${COMPOSE_PROJECT_NAME}`,
 				networks: ["entry", "private"],
 				ports: [`127.0.0.1:${port}:${port}`],
-				volumes: [{ type: "volume", source: "data", target: "/data" }],
+				volumes: [{ type: "volume", source: "data", target }],
+				tmpfs,
+				environment,
 				healthcheck,
 			},
 		},
@@ -96,6 +101,8 @@ function sharedHost() {
 		architecture: "x86_64",
 		freeDiskMib: 100_000 as number | undefined,
 		image: "linux/amd64",
+		imageStorage: JSON.stringify({ id: image, config: {} }),
+		inspected: "",
 		firewall: "enabled" as "enabled" | "disabled" | "unknown",
 		emulated: [] as string[],
 		workerRunning: false,
@@ -129,7 +136,9 @@ function sharedHost() {
 					ServerVersion: "29.0.0",
 				});
 			case "image":
-				return state.image;
+				return args.includes("{{.Os}}/{{.Architecture}}")
+					? state.image
+					: state.imageStorage;
 			case "ps": {
 				const filter = args[args.indexOf("--filter") + 1];
 				return listed(
@@ -140,6 +149,8 @@ function sharedHost() {
 					),
 				);
 			}
+			case "inspect":
+				return state.inspected;
 			case "network":
 				return listed(state.networks);
 			case "volume":
@@ -359,6 +370,166 @@ describe.runIf(process.platform === "linux")("local destination", () => {
 				instruction: expect.stringContaining("Stop container old-database"),
 			},
 		]);
+	});
+
+	const storage = (volumes: string[], database = "") =>
+		JSON.stringify({
+			id: image,
+			config: {
+				Volumes: Object.fromEntries(volumes.map((path) => [path, {}])),
+				Env: ["LANG=en_US.utf8", ...(database ? [`PGDATA=${database}`] : [])],
+			},
+		});
+	const postgres = "/var/lib/postgresql";
+	const postgres17 = storage([`${postgres}/data`], `${postgres}/data`);
+	const postgres18 = storage([postgres], `${postgres}/18/docker`);
+	const unsaved = (...mounts: string[]) =>
+		mounts.map((mount) => ({
+			id: "unsaved-data",
+			instruction: expect.stringContaining(`Mount a new volume at ${mount} in`),
+		}));
+
+	it("keeps attached data safe when the owner corrects the mount", async () => {
+		const { state, blockers, install } = sharedHost();
+		state.imageStorage = postgres17;
+		const wrong = await owner("app", { target: postgres });
+		expect(await blockers(wrong)).toEqual(unsaved(`${postgres}/data`));
+		await install(wrong);
+		state.inspected = JSON.stringify({
+			image,
+			service: "web",
+			mounts: [
+				{ Type: "volume", Name: "project_data", Destination: postgres },
+				{
+					Type: "volume",
+					Name: "a".repeat(64),
+					Destination: `${postgres}/data`,
+				},
+			],
+			tmpfs: null,
+			pgdata: `PGDATA=${postgres}/data`,
+		});
+		const copyFirst = {
+			id: "unsaved-data",
+			instruction: expect.stringContaining(
+				`Copy any data out of ${postgres}/data in service web, then run \`hobo down\``,
+			),
+		};
+		expect((await blockers(wrong))[0]).toEqual(copyFirst);
+		const services = structuredClone(wrong.destination.plan.services);
+		for (const { volumes = [] } of Object.values(services))
+			for (const volume of volumes) volume.target = `${postgres}/data`;
+		const corrected = {
+			...wrong,
+			destination: {
+				...wrong.destination,
+				plan: { ...wrong.destination.plan, services },
+			},
+		};
+		for (const container of state.containers)
+			container.approval = `sha256:${"9".repeat(64)}`;
+		state.workerRunning = true;
+		expect(await blockers(corrected)).toEqual([copyFirst]);
+		state.workerRunning = false;
+		expect((await blockers(corrected))[0]).toEqual(copyFirst);
+		state.containers = [];
+		state.inspected = "";
+		state.occupied.clear();
+		expect(await blockers(corrected)).toEqual([]);
+	});
+
+	it("refuses a wrong mount that a new approval adds to a running service", async () => {
+		const { state, blockers, install } = sharedHost();
+		const target = await owner("app", { target: postgres });
+		await install(target);
+		for (const container of state.containers)
+			container.approval = `sha256:${"9".repeat(64)}`;
+		state.workerRunning = true;
+		state.imageStorage = postgres17;
+		expect(await blockers(target)).toEqual(unsaved(`${postgres}/data`));
+	});
+
+	it.each([
+		[
+			"the older path of a newer image",
+			postgres18,
+			`${postgres}/data`,
+			{},
+			[postgres],
+		],
+		[
+			"a chosen database outside every mount",
+			postgres17,
+			`${postgres}/data`,
+			{ PGDATA: "/srv/db" },
+			["/srv/db"],
+		],
+		[
+			"every image volume inside it",
+			storage(["/srv/db", "/srv/uploads"]),
+			"/srv",
+			{},
+			["/srv/db", "/srv/uploads"],
+		],
+		[
+			"an image volume beside a held database",
+			storage([`${postgres}/data`, `${postgres}/wal`], `${postgres}/data`),
+			postgres,
+			{ PGDATA: `${postgres}/pgdata` },
+			[`${postgres}/wal`],
+		],
+	])(
+		"names what to mount for %s",
+		async (_case, storage, target, environment, mounts) => {
+			const { state, blockers } = sharedHost();
+			state.imageStorage = storage;
+			expect(
+				await blockers(await owner("app", { target, environment })),
+			).toEqual(unsaved(...mounts));
+		},
+	);
+
+	it.each([
+		["the database path", postgres17, { target: `${postgres}/data` }],
+		["the parent that a newer image uses", postgres18, { target: postgres }],
+		[
+			"a database moved out of the image volume",
+			postgres17,
+			{ target: postgres, environment: { PGDATA: `${postgres}/pgdata` } },
+		],
+		[
+			"one path for both images",
+			postgres18,
+			{
+				target: `${postgres}/data`,
+				environment: { PGDATA: `${postgres}/data` },
+			},
+		],
+		[
+			"a client that keeps backups elsewhere",
+			postgres17,
+			{ target: "/backup" },
+		],
+		[
+			"an image volume kept in memory",
+			storage(["/srv/data"]),
+			{ target: "/srv", tmpfs: ["/srv/data:size=1m"] },
+		],
+		[
+			"a path with the same prefix",
+			storage(["/srv/data"]),
+			{ target: "/srv/dat" },
+		],
+	])("accepts a volume for %s", async (_case, storage, options) => {
+		const { state, blockers } = sharedHost();
+		state.imageStorage = storage;
+		expect(await blockers(await owner("app", options))).toEqual([]);
+	});
+
+	it("stops when the storage of an image cannot be read", async () => {
+		const { state, blockers } = sharedHost();
+		state.imageStorage = "unreadable";
+		await expect(blockers(await owner("app"))).rejects.toThrow();
 	});
 
 	it("asks for hobo down when containers of an earlier approval have no worker", async () => {
