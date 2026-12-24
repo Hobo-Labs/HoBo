@@ -19,6 +19,8 @@ import {
 } from "../../src/compose/index.js";
 import { CD_EVENTS, CD_STREAMS, CD_SUBSCRIPTIONS } from "../../src/events.js";
 import type { CdContext, Digest } from "../../src/ports.js";
+import { createCampExecution } from "../../src/promotion/camp-execution.js";
+import { promotionIdFor } from "../../src/promotion/ids.js";
 import {
 	createPlanGeneration,
 	planIdentity,
@@ -134,6 +136,7 @@ type FixtureState = {
 	eligible: boolean;
 	revoked: boolean;
 	restore?: DeliveryDestination["hostedRestore"];
+	restoreSet?: string;
 };
 function fixture(mode: "host" | "web" | "yard" = "host") {
 	const web = mode === "web";
@@ -172,7 +175,12 @@ function fixture(mode: "host" | "web" | "yard" = "host") {
 			...(remote ? { yard: {} } : { hosted: {} }),
 			type: "static",
 			subject: "content",
-			operation: state.restore ? "restore" : web ? "publish" : "deploy",
+			operation:
+				state.restore || state.restoreSet
+					? "restore"
+					: web
+						? "publish"
+						: "deploy",
 			...(state.restore && { hostedRestore: state.restore }),
 		}),
 		...(remote && {
@@ -181,6 +189,7 @@ function fixture(mode: "host" | "web" | "yard" = "host") {
 					campId: input.target.campId,
 					buildId,
 					configDigest: digestOf("machine"),
+					restore: state.restoreSet,
 				}),
 				head: async () => applied,
 				provider: ({ campId }) => ({
@@ -612,6 +621,96 @@ describe("reviewed delivery through SDK composition", () => {
 		);
 		expect(await authorizeContent(intent, scope, ctx)).toBeUndefined();
 		expect(writes).toEqual([operationId]);
+	});
+	it.each([
+		["no step was recorded", "yard", [], false, true],
+		["a Yard step never held its Camp", "yard", ["Intent"], false, true],
+		["a Yard step held its Camp", "yard", ["Intent"], true, false],
+		["a Yard step has a result", "yard", ["Intent", "Uncertain"], false, false],
+		["a hosted step was recorded", "host", ["Intent"], false, false],
+	] as const)(
+		"reports whether a plan was never sent when %s",
+		async (_case, mode, facts, claimed, expected) => {
+			const { actions, delivery, ctx, store } = fixture(mode);
+			const { plan, step, operationId } = await delivery.current(ctx);
+			const scope = { tenant, actor: ctx.principal, expectedSeq: 0 };
+			if (facts.length)
+				await store.append(
+					`cd-operation-${operationId}`,
+					facts.map((fact) => ({
+						type: `release.Operation${fact}`,
+						data: { operationId },
+					})),
+					scope,
+				);
+			if (claimed)
+				await createCampExecution({ store, tenant, now: ctx.now }).acquire(
+					{
+						campId: step.target.campId,
+						operation: `promotion:${promotionIdFor(tenant, plan.planDigest)}`,
+					},
+					ctx,
+				);
+
+			expect(await actions.controller.unsent?.(plan.planDigest, ctx)).toBe(
+				expected,
+			);
+			expect(await actions.controller.unsent?.(digestOf("other"), ctx)).toBe(
+				false,
+			);
+		},
+	);
+	it.each(["before", "after"])(
+		"refuses a paused run that wakes %s its step was recorded, once its plan was found never sent",
+		async (moment) => {
+			const { actions, approve, ctx, enable, delivery, store, ...f } =
+				fixture("yard");
+			const { plan, step, operationId } = await delivery.current(ctx);
+			await enable(step.targetId);
+			const intent = { ...(await approve()), operationId };
+			const paused = Promise.withResolvers<void>();
+			const woken = Promise.withResolvers<void>();
+			const append = store.append.bind(store);
+			vi.spyOn(store, "append").mockImplementation(
+				async (stream, events, options) => {
+					const own = events[0]?.type === "release.OperationIntent";
+					const pause = async () => {
+						paused.resolve();
+						await woken.promise;
+					};
+					if (own && moment === "before") await pause();
+					const result = await append(stream, events, options);
+					if (own && moment === "after") await pause();
+					return result;
+				},
+			);
+			const old = actions.controller.dispatch(intent, ctx);
+			await paused.promise;
+			const { controller } = f.restart();
+			expect(await controller.unsent?.(plan.planDigest, ctx)).toBe(false);
+
+			f.clock.advance(60001);
+			expect(await controller.unsent?.(plan.planDigest, ctx)).toBe(true);
+			woken.resolve();
+
+			expect(await old).toMatchObject({ ok: false });
+			expect(f.writes).toEqual([]);
+		},
+	);
+	it("does not call a recorded restore unsent, because sending it changes the Camp", async () => {
+		const { actions, delivery, ctx, store, state } = fixture("yard");
+		state.restoreSet = "set_west00000001";
+		const { plan, operationId } = await delivery.current(ctx);
+		const { unsent } = actions.controller;
+		expect(await unsent?.(plan.planDigest, ctx)).toBe(true);
+
+		await store.append(
+			`cd-operation-${operationId}`,
+			[{ type: "release.OperationIntent", data: { operationId } }],
+			{ tenant, actor: ctx.principal, expectedSeq: 0 },
+		);
+
+		expect(await unsent?.(plan.planDigest, ctx)).toBe(false);
 	});
 	it("refuses a Yard plan as stale once another operation changed the Set it was reviewed against", async () => {
 		const { actions, approve, ctx, host } = fixture("yard");

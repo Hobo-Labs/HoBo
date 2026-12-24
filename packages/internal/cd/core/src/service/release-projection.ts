@@ -27,7 +27,11 @@ import {
 	type OperationStatus,
 	releaseOperationId,
 } from "../reconcile/release-operations.js";
-import { acceptedReceipt, followStream } from "./release-continuation.js";
+import {
+	acceptedReceipt,
+	followStream,
+	NEVER_STARTED,
+} from "./release-continuation.js";
 import { safeText } from "./release-label.js";
 import type { ReleaseBreach, VerifiedRevision } from "./release-lineage.js";
 import { releaseTrailProjection } from "./release-trails.js";
@@ -142,6 +146,7 @@ export const RELEASE_ROLLOUT_STATUSES = [
 	"DEPENDENCY",
 	"POLICY",
 	"UNKNOWN_OUTCOME",
+	"NOT_STARTED",
 	"PAUSED",
 	"REVOKED",
 ] as const;
@@ -385,7 +390,9 @@ export function releaseProjection(
 				? undefined
 				: submission.stopped === "settled"
 					? "INSUFFICIENT_EVIDENCE"
-					: submission.stopped;
+					: submission.stopped === NEVER_STARTED
+						? "STALE_PLAN"
+						: submission.stopped;
 		const uncertain = failure === "UNKNOWN_OUTCOME";
 		const entry = actual ?? {
 			releaseId: plan.releaseId,
@@ -433,15 +440,17 @@ export function releaseProjection(
 			const terminal =
 				step?.status === "READY" || step?.status === "HEALTH_BREACH";
 			const rolloutStatus =
-				step && plan.paused && !terminal
-					? "PAUSED"
-					: current?.failure
-						? current.state === "uncertain"
-							? "UNKNOWN_OUTCOME"
-							: current.failure === "REVOKED"
-								? "REVOKED"
-								: "POLICY"
-						: (step?.status ?? (current?.submitted ? "PENDING" : undefined));
+				current?.failure && plan.submission?.stopped === NEVER_STARTED
+					? "NOT_STARTED"
+					: step && plan.paused && !terminal
+						? "PAUSED"
+						: current?.failure
+							? current.state === "uncertain"
+								? "UNKNOWN_OUTCOME"
+								: current.failure === "REVOKED"
+									? "REVOKED"
+									: "POLICY"
+							: (step?.status ?? (current?.submitted ? "PENDING" : undefined));
 			return {
 				...target,
 				operationId,

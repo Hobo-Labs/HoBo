@@ -969,6 +969,56 @@ describe("reviewed release submission", () => {
 			expect(JSON.stringify(view)).not.toContain("private provider error");
 		},
 	);
+	it.each([
+		["proves nothing was sent", async () => true, "NOT_STARTED"],
+		["cannot prove it", async () => false, "UNKNOWN_OUTCOME"],
+		[
+			"cannot be read",
+			async () => {
+				throw Error("journal unavailable");
+			},
+			"UNKNOWN_OUTCOME",
+		],
+	] as const)(
+		"records a killed run once its lease ends when the journal %s",
+		async (_case, unsent, rolloutStatus) => {
+			const q = await queued();
+			const { h, store, ctx, controller } = q;
+			const receipt = await q.submit().dispatch(q.input, q.issuer);
+			q.ports.controller.dispatch = async () => {
+				h.calls.push("dispatch");
+				throw Error("killed");
+			};
+			q.ports.controller.unsent = unsent;
+			store.beforeAppend = (_, events) => {
+				if (events[0]?.type === "release.ObservationStopped")
+					throw Error("killed");
+			};
+			await expect(controller().tick(ctx)).rejects.toThrow("killed");
+			store.beforeAppend = undefined;
+			await controller().tick(ctx);
+			expect(
+				(await q.read(receipt.operationId)).value.desired[0].rolloutStatus,
+			).toBe("PENDING");
+
+			q.clock.advance(120001);
+			await controller().tick(ctx);
+			await controller().tick(ctx);
+
+			const started = rolloutStatus === "UNKNOWN_OUTCOME";
+			const view = await q.read(receipt.operationId);
+			expect(view.value).toMatchObject({
+				state: started ? "uncertain" : "cancelled",
+				reasons: [started ? "UNKNOWN_OUTCOME" : "STALE_PLAN"],
+				desired: [{ rolloutStatus }],
+			});
+			const again = { ...q.input, idempotencyKey: "again" };
+			expect((await q.submit().dispatch(again, q.issuer)).decision).not.toBe(
+				"accepted",
+			);
+			expect(h.calls).toEqual(["dispatch"]);
+		},
+	);
 });
 
 describe("reviewed release continuation", () => {
