@@ -20,6 +20,23 @@ const refusals = {
 			"Restore the original entries from the store's history or your backup, then run `hobo up` again. New values cannot read the stored data.",
 		],
 	},
+	restore_unfinished: {
+		code: "HOBO_LOCAL_RESTORE_UNFINISHED",
+		explain: (_entries: string) =>
+			"A restore of this Bindle did not finish. No service was started",
+		remediation: [
+			"Run the same restore again. It removes what the interrupted restore left behind and starts from the backup.",
+		],
+	},
+	restored_elsewhere: {
+		code: "HOBO_LOCAL_RESTORED_ELSEWHERE",
+		explain: (entries: string) =>
+			`This Bindle was restored to another place, and only that copy may run. The CD owner store records it in ${entries}. No service was started`,
+		remediation: [
+			"Use the restored copy, or restore a backup of it here.",
+			"To return to the original, stop every restored copy first. Then remove that entry from the CD owner store and run `hobo up` in the original project.",
+		],
+	},
 	access_missing: {
 		code: "HOBO_LOCAL_ACCESS_MISSING",
 		explain: (entries: string) =>

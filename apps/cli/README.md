@@ -751,6 +751,8 @@ reuses them. Before you can replace their credential, stop them with
 | Deploys, and says it is continuing setup | Saved entries but no data volumes | Nothing for an interrupted first start. When restoring a backup, run `hobo down` and restore the volumes before use. |
 | `setup_unfinished` | No data volumes, and an entry is damaged or was not confirmed | Check the owner store, then run `hobo up` again. |
 | `restore_required` | Data volumes or containers, but a data credential is missing or damaged | Connect the original owner store and restore its entries. HoBo creates no replacement. |
+| `restore_unfinished` | An application's restore of this Bindle was interrupted | Run the same restore again. It removes what the interrupted one left behind. |
+| `restored_elsewhere` | A newer copy was restored from this Bindle or from a backup of it | Use the newest copy. To return to the original, stop every restored copy, remove the `HOBO_<ID>_ACTIVE_COPY` entry that the refusal names, then run `hobo up` in the original project. |
 | `access_missing` | Data volumes or containers, and only the access credential is missing or damaged | Restore it, or run `hobo up --rotate-access`. |
 | `access_unconfirmed` | The owner store did not confirm the new access credential | Check the owner store, then run `hobo up`. |
 | `access_unapplied` | The new access credential is saved, but the services did not start | Fix the cause it reports, then run `hobo up` to apply the saved value. Add `--anonymous` if the deployment was temporary. |
@@ -2450,6 +2452,23 @@ the names of the deployment's credentials. Work inside `exclusive` keeps
 until it ends. `approved` reads the recorded approval again, so a long-running
 application follows later approvals. Call `close` to sign out.
 
+`savedKey` reads the maintenance key that a backup of another installation names.
+`restore` puts such a backup into an empty project. It refuses a project that has
+containers or volumes, or whose owner entries hold other data keys. Then it runs
+the application's `load`, saves the backup's data keys under the new project and
+creates a new access credential, so the original one is not accepted. If `load`
+fails, `restore` removes the containers, networks and volumes of that project.
+After an interruption, or if the owner store does not confirm an entry, `hobo up`
+refuses to start until the restore is repeated. `restore` holds `exclusive`
+itself, so do not call one inside the other. A Bindle without saved credentials
+cannot be restored this way.
+
+`restore` also records the new copy in the owner store as
+`HOBO_<ID>_ACTIVE_COPY`. From then on `hobo up` starts only the newest copy, so
+two copies cannot both run scheduled work. The record does not stop services
+that are already running, and the control page can still resume a paused copy.
+Stop every earlier copy with `hobo down` before you restore.
+
 Run the prebuilt preview and promote the same receipt through this session.
 A staged deployment cannot read production configuration. Promotion
 authorizes its ID and verifies the production origin before retiring the
@@ -2474,7 +2493,8 @@ The Vitest and ci-parity suites that start git import
 [`isolated-git-environment`](../../test/setup/isolated-git-environment.ts) first, so a
 `GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
 `git commit` to the checkout being committed.
-`test/support/restore-process-state.ts` puts the environment back before each file,
+`test/support/restore-process-state.ts` puts the environment back and removes signal
+listeners left by earlier files before each file,
 so it imports that module before it takes its baseline.
 
 Tests take the synthetic 1Password service-account token from
