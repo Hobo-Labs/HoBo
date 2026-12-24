@@ -753,6 +753,40 @@ describe("the workflow lane and the script agree", () => {
 			assert.ok(lane.includes(`--filter=${name}...`), name);
 		}
 	});
+
+	it("runs the hosted tenant and Yard rollout suites, and scopes the lane to each", () => {
+		const script = String(
+			JSON.parse(readFileSync("package.json", "utf8")).scripts[
+				"test:data-live"
+			],
+		);
+		for (const [name, dir, files] of [
+			[
+				"@hobo/data-eventstore-postgres",
+				"packages/internal/data/eventstore-postgres",
+				["test/fleet.test.ts", "test/tenant-keys.test.ts"],
+			],
+			[
+				"@hobo/control-plane-integration",
+				"tools/control-plane-integration",
+				[
+					"test/tenant-lifecycle-live.test.ts",
+					"test/tenant-quota-live.test.ts",
+				],
+			],
+		] as const) {
+			assert.ok(script.includes(`--filter ${name} test ${files.join(" ")}`));
+			for (const file of files) {
+				assert.ok(existsSync(join(dir, file)), file);
+				assert.ok(scope.includes(` ${dir}/${file}`), file);
+			}
+			assert.ok(lane.includes(`--filter=${name}...`), name);
+		}
+		const rollout =
+			"packages/internal/core/trails/test/upgrade-rollout-live.test.ts";
+		assert.ok(existsSync(rollout));
+		assert.ok(scope.includes(` ${rollout}`));
+	});
 });
 
 describe("the node-local image cache", () => {

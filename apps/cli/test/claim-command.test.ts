@@ -200,7 +200,9 @@ describe("createClaimCommand", () => {
 			expect(await run("drift")).toBe("in-sync");
 			expect(await run("erase", "x")).toBe("erasure_requested");
 			expect(await run("up")).toBe("deployed");
-			expect(await run("down")).toBe("destroyed");
+			expect(await run("down", "--recovery", "sessions=waiver:test data")).toBe(
+				"destroyed",
+			);
 		});
 	});
 

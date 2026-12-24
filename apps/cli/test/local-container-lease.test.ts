@@ -180,20 +180,35 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 		const store = createRuntimeLocalEventStore({
 			dataDir: join(projectDir, "home/events"),
 		});
-		await expect(
-			createLocalDeploymentDownCommand(store).run({
+		const down = (flags: { whatIf?: boolean; recovery?: string[] }) =>
+			createLocalDeploymentDownCommand(
+				store,
+				undefined,
+				undefined,
+				async () => ["anonymous", "hobo-sample_data"],
+			).run({
 				args: [],
 				verb: "down",
-				flags: { whatIf: true },
+				flags,
 				context: { cwd: projectDir, projectDir },
 				emitProgress: () => undefined,
-			}),
-		).resolves.toMatchObject({
+			});
+		for (const flags of [{}, { whatIf: true }]) {
+			const refused = await down({
+				...flags,
+				recovery: ["db=backup:postgres://owner:secret@db/app"],
+			});
+			expect(refused).toMatchObject({ ok: false, code: "HOBO_USAGE" });
+			expect(JSON.stringify(refused)).not.toContain("secret");
+			expect(stopped).toBe(false);
+		}
+		await expect(down({ whatIf: true })).resolves.toMatchObject({
 			data: {
 				wouldDestroy: ["sample"],
 				wouldKeep: [
 					{ name: "hobo-sample_data", origin: "adopted" },
 					{ name: "hobo-sample_cache", origin: "created" },
+					{ name: "anonymous", origin: "created" },
 				],
 			},
 		});

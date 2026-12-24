@@ -1,9 +1,5 @@
-import type {
-	DurableEventStore,
-	EventEnvelope,
-	EventPosition,
-	ReadAllOptions,
-} from "@hobo/core";
+import type { EventEnvelope, EventPosition, ReadAllOptions } from "@hobo/core";
+import { type CdEventStore, readJournal } from "../journal.js";
 
 export type Fold = (event: EventEnvelope, position: EventPosition) => void;
 
@@ -12,7 +8,7 @@ export class CatchUpProjection {
 	private running: Promise<void> | undefined;
 
 	constructor(
-		private readonly store: DurableEventStore,
+		private readonly store: CdEventStore,
 		private readonly tenant: string,
 		private readonly folds: Readonly<Record<string, Fold>>,
 	) {}
@@ -37,7 +33,7 @@ export class CatchUpProjection {
 				after === undefined
 					? { filter: { type }, tenant: this.tenant }
 					: { filter: { type }, tenant: this.tenant, after };
-			for await (const positioned of this.store.readAll(options)) {
+			for await (const positioned of readJournal(this.store, options)) {
 				pending.push({
 					position: positioned.position,
 					event: positioned.event,

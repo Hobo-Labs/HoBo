@@ -9,10 +9,9 @@ import {
 	isCredentialAuditEvent,
 } from "@hobo/control-plane";
 import {
-	EVENTSTORE_LIMITS,
 	type EventEnvelope,
-	type EventPosition,
 	type PrincipalKind,
+	readJournal,
 } from "@hobo/core";
 import type { ConnectionEvent } from "@hobo/identity-core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
@@ -95,19 +94,8 @@ async function collectYardEvents(dataDir: string): Promise<EventEnvelope[]> {
 	const store = createRuntimeLocalEventStore({ dataDir });
 	try {
 		const events: EventEnvelope[] = [];
-		const limit = EVENTSTORE_LIMITS.maxReadPage;
-		let after: EventPosition | undefined;
-		while (true) {
-			const start = events.length;
-			for await (const { position, event } of store.readAll({
-				limit,
-				...(after !== undefined && { after }),
-			})) {
-				events.push(event);
-				after = position;
-			}
-			if (events.length - start < limit) return events;
-		}
+		for await (const { event } of readJournal(store)) events.push(event);
+		return events;
 	} finally {
 		store.close();
 	}
