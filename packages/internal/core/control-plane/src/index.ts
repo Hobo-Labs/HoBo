@@ -152,6 +152,7 @@ export {
 } from "./hosting-transition/model.js";
 export { type LowerOptions, lowerManifest } from "./intent.js";
 export {
+	type AccountIdentity,
 	ANONYMOUS_PRINCIPAL,
 	type CompensationContext,
 	type CompensationDeps,
