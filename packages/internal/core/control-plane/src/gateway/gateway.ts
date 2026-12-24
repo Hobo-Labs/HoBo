@@ -27,6 +27,7 @@ import {
 	readDeploymentHistory,
 } from "../orchestrator/history-scope.js";
 import {
+	type AccountIdentity,
 	advanceDeploymentOwnership,
 	type DeploymentOwnership,
 	foldDeploymentOwnership,
@@ -72,6 +73,7 @@ export interface DeployCommand {
 export interface GatewayContext {
 	tenant: string;
 	actor: PrincipalRef;
+	identity?: AccountIdentity;
 	correlationId?: string;
 }
 
@@ -115,9 +117,9 @@ export function authorize(actor: PrincipalRef): AuthzResult {
 
 function assertHeldBy(
 	ownership: DeploymentOwnership,
-	actor: PrincipalRef,
+	{ actor, identity }: Pick<GatewayContext, "actor" | "identity">,
 ): void {
-	if (!holdsDeployment(ownership, actor))
+	if (!holdsDeployment(ownership, actor, identity))
 		throw new UnauthorizedCommandError(
 			"deployment belongs to a different principal",
 		);
@@ -133,6 +135,7 @@ type DeploymentIntent = DeployCommand & {
 	bindleHash: string;
 	tenant: string;
 	actor: PrincipalRef;
+	identity?: AccountIdentity;
 	claimedAt: number | undefined;
 };
 
@@ -150,7 +153,7 @@ const deploymentAggregate: Aggregate<DeploymentState, DeploymentIntent> =
 			ownership: advanceDeploymentOwnership(state.ownership, event),
 		}),
 		decide: (state, command, emitter) => {
-			assertHeldBy(state.ownership, command.actor);
+			assertHeldBy(state.ownership, command);
 			if (
 				command.claimedAt !== undefined &&
 				command.claimedAt !== vacatedAt(state.occupancy)
@@ -166,6 +169,7 @@ const deploymentAggregate: Aggregate<DeploymentState, DeploymentIntent> =
 				bindleHash: command.bindleHash,
 				tenant: command.tenant,
 				config: command.config ?? {},
+				...(command.identity && { identity: command.identity }),
 			});
 			emitter.emit("deployment.Requested", requested.data as JsonObject);
 		},
@@ -249,7 +253,7 @@ async function admitDeployment(
 				"deployment belongs to a different tenant",
 			);
 	}
-	assertHeldBy(foldDeploymentOwnership(prior), context.actor);
+	assertHeldBy(foldDeploymentOwnership(prior), context);
 	let latestIndex = -1;
 	for (const [index, event] of prior.entries())
 		if (event.type === "deployment.Requested") latestIndex = index;
@@ -371,6 +375,7 @@ async function admitDeployment(
 				bindleHash,
 				tenant: context.tenant,
 				actor: context.actor,
+				...(context.identity && { identity: context.identity }),
 				claimedAt,
 			},
 			{

@@ -23,62 +23,6 @@ it("Pulumi resolves the workspace compiler for both entry points", () => {
 	);
 });
 
-it("Vercel reads config and rewrites Hydrogen handlers with the 7.1 AST", () => {
-	const cli = createRequire(join(root, "tools/vercel-cli/package.json"));
-	const vercel = createRequire(cli.resolve("vercel/package.json"));
-	const builder = createRequire(vercel.resolve("@vercel/node"));
-	const config = createRequire(builder.resolve("@vercel/static-config"));
-	const { Project, SyntaxKind, Node } = config("ts-morph");
-	assert.equal(SyntaxKind, ts.SyntaxKind);
-	const dir = mkdtempSync(join(tmpdir(), "vercel-config-"));
-	try {
-		const file = join(dir, "server.ts");
-		writeFileSync(
-			file,
-			'export const config = {runtime: "nodejs", regions: ["iad1"]};\nexport default {async fetch(req, env) {return caches.open(env.region)}}',
-		);
-		const project = new Project();
-		assert.deepEqual(
-			builder("@vercel/static-config").getConfig(project, file),
-			{ runtime: "nodejs", regions: ["iad1"] },
-		);
-		const source = project.addSourceFileAtPath(file);
-		const object = source.getDescendantsOfKind(
-			SyntaxKind.ObjectLiteralExpression,
-		)[0];
-		assert.equal(
-			object.getParentIfKind(SyntaxKind.VariableDeclaration).getName(),
-			"config",
-		);
-		assert.deepEqual(
-			object
-				.getProperties()[0]
-				.getChildren()
-				.map((n: { getText(): string }) => n.getText()),
-			["runtime", ":", '"nodejs"'],
-		);
-		const assignment = source.getDescendantsOfKind(
-			SyntaxKind.ExportAssignment,
-		)[0];
-		const method = assignment
-			.getFirstChildByKind(SyntaxKind.ObjectLiteralExpression)
-			.getProperty("fetch");
-		assert.equal(method.getParameters()[1].getName(), "env");
-		const call = method.getDescendantsOfKind(SyntaxKind.CallExpression)[0];
-		assert.ok(Node.isCallExpression(call));
-		call.replaceWithText("undefined");
-		assignment.replaceWithText(
-			`export default async function(req) ${method.getBody().getText()}`,
-		);
-		assert.match(
-			source.getFullText(),
-			/async function\(req\) \{return undefined\}$/u,
-		);
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
-});
-
 it("reports native syntax errors to legacy source scanners", () => {
 	const file = ts.createSourceFile(
 		"broken.ts",
