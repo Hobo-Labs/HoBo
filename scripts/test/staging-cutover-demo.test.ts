@@ -8,7 +8,9 @@ import {
 	checkoutApplication,
 	checkoutRevision,
 } from "#hobo/example-try-site/checkout/application";
+import { replayCheckoutEvidence } from "#hobo/example-try-site/checkout-evidence";
 import { createCheckoutLedger } from "#hobo/example-try-site/checkout-ledger";
+import { captureCheckout, publicEvidence } from "../ops/checkout-evidence.mts";
 import {
 	type CutoverCommandDeps,
 	runCutoverCommand,
@@ -467,6 +469,33 @@ describe("loopback canary recovery", () => {
 			pending: null,
 			sha256: newestCheckpoint,
 		});
+	});
+
+	it("publishes a replayable trace of the shift and of a canary whose process was killed", async () => {
+		vi.useRealTimers();
+		const deps = { ...hostedWorld().deps, env: {}, fetchImpl: fetch };
+		const sampling = ["--probe-interval-ms=5", "--probes-per-step=11"];
+		const [budget, recovery] = await Promise.all([
+			captureCheckout(deps, sampling),
+			captureCheckout(deps, [...sampling, "--stop-canary"]),
+		]);
+		const text = JSON.stringify(
+			publicEvidence(budget, recovery, {
+				revision: "0".repeat(40),
+				nodeVersion: process.versions.node,
+			}),
+		);
+		const replay = replayCheckoutEvidence(text);
+		expect(replay.budget.totals).toMatchObject({
+			failed: 0,
+			refused: budget.refusals.attempts,
+		});
+		expect(replay.recovery.totals.failed).toBeGreaterThan(0);
+		expect(replay.recovery.fault).toMatchObject({
+			kind: "canary-process-stopped",
+			recoveryMs: recovery.fault?.recoveryMs,
+		});
+		expect(text).not.toMatch(/127\.0\.0\.1|https?:|tenant|operator|\/tmp/u);
 	});
 
 	it("ends a denied-recovery run whose canary fails before the injected fault", async () => {
