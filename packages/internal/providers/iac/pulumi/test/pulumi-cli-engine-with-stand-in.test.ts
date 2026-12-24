@@ -14,6 +14,7 @@ import {
 	createPulumiCliAutomationEngine,
 	PULUMI_CLI_MISSING,
 	PULUMI_UNSUPPORTED_RESOURCE,
+	PULUMI_WORKER_SCRIPT_MISSING,
 	PULUMI_YAML_TYPE_TOKENS,
 	PulumiEngineUnavailableError,
 	renderPulumiYamlProgram,
@@ -82,6 +83,8 @@ const render = (
 	return renderPulumiYamlProgram(resource, { accountId: "acct-1" });
 };
 
+const WORKER = { options: { script: "export default {};" } };
+
 describe("rendering a Pulumi YAML program", () => {
 	it("names the program after the resource", () => {
 		expect(render("cloudflare:kv-namespace")).toContain("name: hobo-res");
@@ -132,11 +135,23 @@ describe("rendering a Pulumi YAML program", () => {
 	});
 
 	it("names a worker script", () => {
-		expect(render("cloudflare:workers-script")).toContain('"name":"res"');
+		expect(render("cloudflare:workers-script", undefined, WORKER)).toContain(
+			'"name":"res"',
+		);
 	});
 
-	it("gives a worker script a default body", () => {
-		expect(render("cloudflare:workers-script")).toContain("hello from hobo");
+	it("refuses a worker with no script, naming it", () => {
+		for (const script of [undefined, 7, ""]) {
+			const options = script === undefined ? {} : { script };
+			expect(() =>
+				render("cloudflare:workers-script", undefined, { options }),
+			).toThrow(
+				expect.objectContaining({
+					code: PULUMI_WORKER_SCRIPT_MISSING,
+					message: expect.stringContaining("Worker 'res'"),
+				}),
+			);
+		}
 	});
 
 	it("keeps a supplied worker script", () => {
@@ -145,14 +160,6 @@ describe("rendering a Pulumi YAML program", () => {
 				options: { script: "export default {};" },
 			}),
 		).toContain("export default {};");
-	});
-
-	it("ignores a non-string script and uses the default", () => {
-		expect(
-			render("cloudflare:workers-script", undefined, {
-				options: { script: 7 },
-			}),
-		).toContain("hello from hobo");
 	});
 
 	it("refuses a type it cannot translate", () => {
@@ -171,6 +178,7 @@ describe("rendering a Pulumi YAML program", () => {
 
 	it("renders every type it claims to support", () => {
 		const required = new Map<string, JsonObject>([
+			["cloudflare:workers-script", WORKER],
 			[
 				"cloudflare:cron-trigger",
 				{
@@ -205,13 +213,13 @@ describe("resolving declared outputs", () => {
 	});
 
 	it("resolves a worker script name from the resource", () => {
-		expect(render("cloudflare:workers-script", ["scriptName"])).toContain(
-			"scriptName: ${res.name}",
-		);
+		expect(
+			render("cloudflare:workers-script", ["scriptName"], WORKER),
+		).toContain("scriptName: ${res.name}");
 	});
 
 	it("resolves a worker URL as a literal, not a provider output", () => {
-		expect(render("cloudflare:workers-script", ["url"])).toContain(
+		expect(render("cloudflare:workers-script", ["url"], WORKER)).toContain(
 			"https://res.workers.dev",
 		);
 	});
@@ -235,7 +243,11 @@ describe("resolving declared outputs", () => {
 	});
 
 	it("renders several outputs at once", () => {
-		const yaml = render("cloudflare:workers-script", ["binding", "scriptName"]);
+		const yaml = render(
+			"cloudflare:workers-script",
+			["binding", "scriptName"],
+			WORKER,
+		);
 		expect(yaml).toContain("binding:");
 		expect(yaml).toContain("scriptName:");
 	});
@@ -244,6 +256,41 @@ describe("resolving declared outputs", () => {
 		expect(render("cloudflare:kv-namespace", ["scriptName"])).toContain(
 			"scriptName: ${res.id}",
 		);
+	});
+});
+
+describe("a program whose worker has no script", () => {
+	const unscripted = {
+		deploymentId: "dep-1",
+		resources: [
+			{ name: "cache", type: "cloudflare:kv-namespace" },
+			{ name: "api", type: "cloudflare:workers-script" },
+		],
+	};
+
+	function recordingEngine() {
+		const log = join(tempDir(), "calls");
+		return {
+			calls: () => (existsSync(log) ? readFileSync(log, "utf8") : ""),
+			engine: engine(
+				`require("node:fs").appendFileSync(${JSON.stringify(log)}, argv.join(" ") + "\\n");`,
+			),
+		};
+	}
+
+	it("is refused before any of its resources is touched", async () => {
+		const { calls, engine: created } = recordingEngine();
+		const refused = { code: PULUMI_WORKER_SCRIPT_MISSING };
+		await expect(created.preview(unscripted)).rejects.toMatchObject(refused);
+		await expect(created.apply(unscripted, [])).rejects.toMatchObject(refused);
+		await expect(created.refresh(unscripted)).rejects.toMatchObject(refused);
+		expect(calls()).toBe("");
+	});
+
+	it("can still be destroyed", async () => {
+		const { calls, engine: created } = recordingEngine();
+		await created.destroy(unscripted);
+		expect(calls().match(/^destroy --yes$/gmu)).toHaveLength(2);
 	});
 });
 
