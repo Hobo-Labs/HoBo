@@ -1,10 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { create, type JsonValue, toJson } from "@bufbuild/protobuf";
 import { EVENTSTORE_LIMITS } from "@hobo/core";
 import {
-	createNodeSqliteDriver,
+	createMemoryNodeSqliteDriver,
 	SqliteJournal,
 } from "@hobo/data-eventstore-sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -64,19 +61,15 @@ const PAGE = EVENTSTORE_LIMITS.maxReadPage;
 
 describe("readers of a journal longer than one page", () => {
 	let store: SqliteJournal;
-	let dir: string;
 	let time: ReturnType<typeof clock>;
 	beforeEach(() => {
 		time = clock();
-		dir = mkdtempSync(join(tmpdir(), "cd-long-journal-"));
-		const path = join(dir, "journal.sqlite");
-		store = new SqliteJournal(createNodeSqliteDriver({ path }), {
+		store = new SqliteJournal(createMemoryNodeSqliteDriver(), {
 			clock: { now: () => new Date(time.now()).toISOString() },
 		});
 	});
 	afterEach(() => {
 		store.close();
-		rmSync(dir, { recursive: true, force: true });
 	});
 
 	const append = (streamId: string, type: string, data: JsonValue, seq = 0) =>
