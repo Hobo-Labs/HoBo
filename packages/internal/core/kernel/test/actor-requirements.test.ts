@@ -63,6 +63,52 @@ describe("actor semantic requirements", () => {
 		},
 	);
 
+	it.each([
+		["native", NATIVE_ACTOR_CAPABILITIES, ["process"]],
+		["dapr", DAPR_ACTOR_CAPABILITIES, ["process"]],
+		["rivet", RIVET_ACTOR_CAPABILITIES, ["process", "machine"]],
+		["celld", CELLD_ACTOR_CAPABILITIES, ["process", "machine", "fleet"]],
+	] as const)(
+		"refuses a deployment wider than the %s lease",
+		(_family, evidence, accepted) => {
+			const requirements = parseActorRequirements({
+				...serialBeforeAck,
+				inbox: "none",
+			});
+			const scopes = ["process", "machine", "fleet"] as const;
+			const decide = (deploymentScope: (typeof scopes)[number]) =>
+				evaluateActorResolver(requirements, evidence, {
+					allowExperimental: true,
+					deploymentScope,
+				});
+			expect(scopes.filter((scope) => decide(scope).accepted)).toEqual(
+				accepted,
+			);
+			expect(scopes.flatMap((scope) => decide(scope).rejections)).toEqual(
+				scopes.slice(accepted.length).map(() => "LEASE_SCOPE"),
+			);
+		},
+	);
+
+	it("lets a host narrow its family's lease scope but not widen it", () => {
+		const requirements = parseActorRequirements({
+			...serialBeforeAck,
+			inbox: "none",
+		});
+		expect(
+			evaluateActorResolver(requirements, RIVET_ACTOR_CAPABILITIES, {
+				deploymentScope: "machine",
+				hostLeaseScope: "process",
+			}).rejections,
+		).toEqual(["LEASE_SCOPE"]);
+		expect(
+			evaluateActorResolver(requirements, NATIVE_ACTOR_CAPABILITIES, {
+				deploymentScope: "machine",
+				hostLeaseScope: "fleet",
+			}).rejections,
+		).toEqual(["LEASE_SCOPE"]);
+	});
+
 	it("does not claim Rivet features its adapter lacks", () => {
 		const requirements = parseActorRequirements({
 			...serialBeforeAck,

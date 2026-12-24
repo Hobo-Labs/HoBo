@@ -25,6 +25,7 @@ import {
 	type LoopbackCapturePage,
 	startLoopbackCapturePage,
 } from "./loopback.js";
+import { type OpenOwnerPage, OwnerPage } from "./owner-page.js";
 import {
 	type CaptureKeyPair,
 	type CapturePublicKey,
@@ -241,12 +242,6 @@ export type CreateSecretCaptureAppOptions = Readonly<{
 	 * not the old "stored" answer. Without it, a hand-over is always spent.
 	 */
 	handoffHeld?: (name: string) => boolean;
-	/**
-	 * The owner is not at this machine (a remote dev box): a page on its
-	 * 127.0.0.1 can never reach them. Without MCP Apps the host's own
-	 * elicitation form asks instead; a host with neither is refused, never
-	 * sent to a page the owner cannot see.
-	 */
 	remote?: boolean;
 	/**
 	 * The link the waiting run gave for a value (a sign-in to complete before
@@ -256,6 +251,7 @@ export type CreateSecretCaptureAppOptions = Readonly<{
 	linkFor?: (
 		name: string,
 	) => Readonly<{ url: string; message: string }> | undefined;
+	openOwnerPage?: OpenOwnerPage;
 	/** Ask the host for a form (`elicitation/create`), answered by the owner. */
 	elicit?: (params: JsonObject) => Promise<JsonValue | undefined>;
 }>;
@@ -274,7 +270,8 @@ type Ticket = {
 	keys: CaptureKeyPair | undefined;
 	readonly publicKey: CapturePublicKey;
 	readonly form: FormGrant;
-	url: string | undefined;
+	page: OwnerPage | undefined;
+	pageServed: boolean;
 	attempts: number;
 	delivering: boolean;
 };
@@ -336,8 +333,6 @@ type TicketView = {
 	purpose: string;
 	charset: string;
 	maxBytes: number;
-	key?: CapturePublicKey;
-	url?: string;
 	/** What this host can show the owner, so the agent never guesses. */
 	hostSupport?: SecretCaptureHostSupport;
 };
@@ -417,6 +412,8 @@ export function createSecretCaptureApp(
 	const writerSpecs = options.specs.filter((spec) => spec.target === "writer");
 	const tickets = new Map<string, Ticket>();
 	const log: SecretCaptureEvent[] = [];
+	const rounds = new Map<string, Promise<void>>();
+	let endings = 0;
 	let seq = 0;
 	let page: Promise<LoopbackCapturePage> | undefined;
 
@@ -481,14 +478,8 @@ export function createSecretCaptureApp(
 			}
 	}
 
-	/**
-	 * The ticket as the agent sees it (`#SecretCaptureTicket`). `offer` adds
-	 * the sealing key and the page while the capture is open; the status tool
-	 * never re-offers them.
-	 */
-	function view(ticket: Ticket, offer = true): TicketView {
-		const open = offer && ticket.state === "awaiting-owner";
-		const shown: TicketView = {
+	function view(ticket: Ticket): TicketView {
+		return {
 			ticketId: ticket.id,
 			name: ticket.spec.name,
 			target: ticket.spec.target,
@@ -501,10 +492,6 @@ export function createSecretCaptureApp(
 			charset: ticket.spec.charset,
 			maxBytes: ticket.spec.maxBytes,
 		};
-		if (open && ticket.channel !== "mcp-app")
-			shown.key = { ...ticket.publicKey };
-		if (open && ticket.url !== undefined) shown.url = ticket.url;
-		return shown;
 	}
 
 	function pageTicket(ticket: Ticket): SecretCapturePageTicket {
@@ -533,11 +520,21 @@ export function createSecretCaptureApp(
 				const ticket = openTicket(id);
 				if (ticket === undefined || ticket.channel === "mcp-app")
 					return undefined;
+				ticket.pageServed = true;
 				return renderSecretCaptureHtml({
 					mode: "loopback",
 					nonce,
 					ticket: pageTicket(ticket),
 				});
+			},
+			takeAddress(launchCode) {
+				sweep();
+				for (const ticket of tickets.values()) {
+					if (ticket.state !== "awaiting-owner") continue;
+					const address = ticket.page?.takeAddress(launchCode);
+					if (address !== undefined) return address;
+				}
+				return undefined;
 			},
 			async submit(id, token, sealed): Promise<LoopbackAnswer> {
 				const ticket = openTicket(id);
@@ -562,6 +559,43 @@ export function createSecretCaptureApp(
 			},
 		});
 		return page;
+	}
+
+	function channelsFor(
+		support: SecretCaptureHostSupport,
+		requested: "auto" | "loopback-page",
+	): readonly SecretCaptureChannel[] {
+		if (support.apps && requested === "auto") return ["mcp-app"];
+		const form: readonly SecretCaptureChannel[] =
+			support.formElicitation && options.elicit !== undefined
+				? ["form-elicitation"]
+				: [];
+		if (options.remote === true) return form;
+		const browser: readonly SecretCaptureChannel[] =
+			options.openOwnerPage === undefined ? [] : ["loopback-page"];
+		const link: readonly SecretCaptureChannel[] = support.urlElicitation
+			? ["url-elicitation"]
+			: [];
+		return requested === "loopback-page"
+			? [...browser, ...link, ...form]
+			: [...link, ...browser, ...form];
+	}
+
+	function refuseNoPage(
+		spec: ParsedSecretCaptureSpec,
+		support: SecretCaptureHostSupport,
+	): never {
+		throw new SecretCaptureError(
+			"SECRET_CAPTURE_NO_OWNER_FORM",
+			`${
+				options.openOwnerPage === undefined
+					? "This server has no way to open a browser on this machine"
+					: "No browser opened on this machine"
+			}, and this host shows no elicitation, so the local page cannot take ${spec.name}.`,
+			support.apps
+				? `Call ${CAPTURE_SECRET_TOOL} again with channel auto: this host shows HoBo's own form.`
+				: "Do not ask for it in the chat. Run the ceremony from a host that shows MCP Apps or elicitation forms (Claude Code, Claude Desktop, VS Code).",
+		);
 	}
 
 	function refuseNoForm(spec: ParsedSecretCaptureSpec): never {
@@ -718,6 +752,20 @@ export function createSecretCaptureApp(
 			emit("secret.CaptureRefused", { name: spec.name, code: refusal.code });
 			throw refusal;
 		}
+		const replace = objectAt(args, "replace") === true;
+		const endingsBefore = endings;
+		for (
+			let round = rounds.get(spec.name);
+			!replace && round !== undefined;
+			round = rounds.get(spec.name)
+		)
+			await round;
+		if (endings !== endingsBefore)
+			throw new SecretCaptureError(
+				"SECRET_CAPTURE_CLOSED",
+				`${spec.name}'s capture was ended before its form opened.`,
+				`Call ${CAPTURE_SECRET_TOOL} again when the owner is ready.`,
+			);
 		const handoff =
 			spec.target === "handoff" ? options.handoffFor?.(spec.name) : undefined;
 		if (spec.target === "handoff" && options.handoffFor && !handoff)
@@ -726,19 +774,21 @@ export function createSecretCaptureApp(
 				`Nothing in this process is waiting for ${spec.name}.`,
 				"Run the ceremony that asks for it through this MCP server first.",
 			);
-		const replace = objectAt(args, "replace") === true;
-		const previous = [...tickets.values()]
-			.filter(
-				(ticket) =>
-					ticket.spec.name === spec.name && ticket.handoff === handoff,
-			)
-			.at(-1);
+		const latest = () =>
+			[...tickets.values()]
+				.filter(
+					(ticket) =>
+						ticket.spec.name === spec.name && ticket.handoff === handoff,
+				)
+				.at(-1);
+		const previous = latest();
 		// A retry after URL elicitation, or a repeated call while the owner is
 		// still typing, gets the same capture back.
 		if (
 			previous !== undefined &&
 			!replace &&
-			(previous.state === "awaiting-owner" ||
+			((previous.state === "awaiting-owner" &&
+				(previous.channel !== "url-elicitation" || support.urlElicitation)) ||
 				((previous.state === "stored" || previous.state === "authorized") &&
 					now() < previous.expiresAtMs &&
 					// A hand-over the run already took is spent: ask afresh.
@@ -746,7 +796,7 @@ export function createSecretCaptureApp(
 						(previous.handoff?.held() ??
 							options.handoffHeld?.(previous.spec.name)) === true)))
 		)
-			return answerFor(previous, support);
+			return answerFor(previous);
 		if (previous?.state === "awaiting-owner") {
 			shut(previous, "closed", false);
 			emit("secret.CaptureClosed", ticketFields(previous));
@@ -760,19 +810,41 @@ export function createSecretCaptureApp(
 				`${open} captures are already open.`,
 				`Finish them, or call ${END_SECRET_CAPTURE_TOOL}.`,
 			);
-		const channel: SecretCaptureChannel =
-			support.apps && requested === "auto"
-				? "mcp-app"
-				: options.remote === true
-					? // A page on this box's 127.0.0.1 never reaches a remote owner.
-						support.formElicitation && options.elicit !== undefined
-						? "form-elicitation"
-						: refuseNoForm(spec)
-					: requested === "loopback-page"
-						? "loopback-page"
-						: support.urlElicitation
-							? "url-elicitation"
-							: "loopback-page";
+		let endRound: (() => void) | undefined;
+		const round = new Promise<void>((resolve) => {
+			endRound = resolve;
+		});
+		rounds.set(spec.name, round);
+		const settle = () => {
+			if (rounds.get(spec.name) === round) rounds.delete(spec.name);
+			endRound?.();
+		};
+		try {
+			for (const channel of channelsFor(support, requested)) {
+				const outcome = await openOn(
+					channel,
+					spec,
+					handoff,
+					writerClientId,
+					settle,
+				);
+				if (outcome !== undefined) return outcome;
+			}
+		} finally {
+			settle();
+		}
+		return options.remote === true
+			? refuseNoForm(spec)
+			: refuseNoPage(spec, support);
+	}
+
+	async function openOn(
+		channel: SecretCaptureChannel,
+		spec: ParsedSecretCaptureSpec,
+		handoff: Ticket["handoff"],
+		writerClientId: string | undefined,
+		settle: () => void,
+	): Promise<SecretCaptureOutcome | undefined> {
 		const keys = createCaptureKeyPair();
 		const opened = now();
 		const ticket: Ticket = {
@@ -787,13 +859,15 @@ export function createSecretCaptureApp(
 			keys,
 			publicKey: keys.publicKey,
 			form: new FormGrant(),
-			url: undefined,
+			page: undefined,
+			pageServed: false,
 			attempts: 0,
 			delivering: false,
 		};
 		if (channel === "form-elicitation") {
 			tickets.set(ticket.id, ticket);
 			emit("secret.CaptureOpened", ticketFields(ticket));
+			settle();
 			// A pending link goes in the form itself: a host may show forms and
 			// no link prompt, and the owner needs the link to have anything to
 			// paste. (`linkShown` is accepted and changes nothing.)
@@ -815,18 +889,34 @@ export function createSecretCaptureApp(
 			};
 		}
 		if (channel !== "mcp-app") {
-			const token = ticket.form.mint();
-			ticket.url = `${(await loopback()).origin}/capture/${ticket.id}#${token}`;
+			const served = await loopback().catch(() => undefined);
+			if (served === undefined) {
+				page = undefined;
+				keys.destroy();
+				return undefined;
+			}
+			ticket.page = new OwnerPage(served.origin, ticket.id, ticket.form.mint());
 		}
 		tickets.set(ticket.id, ticket);
 		emit("secret.CaptureOpened", ticketFields(ticket));
-		return answerFor(ticket, support);
+		if (channel === "loopback-page" && !(await openInOwnerBrowser(ticket)))
+			return undefined;
+		return answerFor(ticket);
 	}
 
-	function answerFor(
-		ticket: Ticket,
-		support: SecretCaptureHostSupport,
-	): SecretCaptureOutcome {
+	async function openInOwnerBrowser(ticket: Ticket): Promise<boolean> {
+		const open = options.openOwnerPage;
+		const opened =
+			open !== undefined && (await ticket.page?.openWith(open)) === true;
+		sweep();
+		if (opened || ticket.pageServed || ticket.state !== "awaiting-owner")
+			return true;
+		shut(ticket, "closed", false);
+		emit("secret.CaptureClosed", ticketFields(ticket));
+		return false;
+	}
+
+	function answerFor(ticket: Ticket): SecretCaptureOutcome {
 		const shown = view(ticket);
 		if (ticket.state !== "awaiting-owner")
 			return {
@@ -842,7 +932,7 @@ export function createSecretCaptureApp(
 					isError: false,
 				},
 			};
-		if (ticket.channel === "url-elicitation" && support.urlElicitation)
+		if (ticket.channel === "url-elicitation" && ticket.page !== undefined)
 			return {
 				kind: "error",
 				error: {
@@ -850,20 +940,15 @@ export function createSecretCaptureApp(
 					message: `The owner enters ${ticket.spec.name} in a page this HoBo MCP server serves on this machine.`,
 					data: {
 						elicitations: [
-							{
-								mode: "url",
-								elicitationId: ticket.id,
-								url: ticket.url ?? "",
-								message: `HoBo needs ${ticket.spec.label} (${ticket.spec.name}) for the secret store. Open this page on this machine and enter it there; it is encrypted in the page and the agent never sees it.`,
-							},
+							ticket.page.urlElicitation(
+								ticket.id,
+								`HoBo needs ${ticket.spec.label} (${ticket.spec.name}) for the secret store. Open this page on this machine and enter it there; it is encrypted in the page and the agent never sees it.`,
+							),
 						],
 					},
 				},
 			};
-		const text =
-			ticket.channel === "mcp-app"
-				? `The owner is entering ${ticket.spec.name} in the HoBo form shown with this result. It goes straight to ${ticket.spec.target === "handoff" ? "the run waiting for it, in memory" : "the secret store"}; you will not see it and must not ask for it. When the owner says it is done, call ${SECRET_CAPTURE_STATUS_TOOL} with ticketId ${ticket.id}.`
-				: `Ask the owner to open ${ticket.url ?? ""} in their own browser on this machine and enter ${ticket.spec.name} there. Do not open, fetch or submit that page yourself, and never ask for the value in the chat. When the owner says it is done, call ${SECRET_CAPTURE_STATUS_TOOL} with ticketId ${ticket.id}.`;
+		const text = `${whereOwnerEnters(ticket)} When the owner says it is done, call ${SECRET_CAPTURE_STATUS_TOOL} with ticketId ${ticket.id}.`;
 		return {
 			kind: "result",
 			result: {
@@ -875,6 +960,19 @@ export function createSecretCaptureApp(
 					: undefined),
 			},
 		};
+	}
+
+	function whereOwnerEnters(ticket: Ticket): string {
+		const { name, target } = ticket.spec;
+		switch (ticket.channel) {
+			case "mcp-app":
+				return `The owner is entering ${name} in the HoBo form shown with this result. It goes straight to ${target === "handoff" ? "the run waiting for it, in memory" : "the secret store"}; you will not see it and must not ask for it.`;
+			case "form-elicitation":
+				return `The host is already showing the owner a form for ${name}. Wait for their answer, and never ask for the value in the chat.`;
+			case "url-elicitation":
+			case "loopback-page":
+				return `HoBo opened a page in the owner's browser on this machine. Tell the owner to enter ${name} there, and never ask for the value in the chat. If they see no page or closed it, call ${CAPTURE_SECRET_TOOL} again with replace: true to open a new one.`;
+		}
 	}
 
 	function formMeta(ticket: Ticket, formToken: FormToken): JsonObject {
@@ -1122,8 +1220,7 @@ export function createSecretCaptureApp(
 					"SECRET_CAPTURE_UNKNOWN_TICKET",
 					"No capture has that ticket id.",
 				);
-			// The status answer never re-offers the page or the key.
-			const shown = view(ticket, false);
+			const shown = view(ticket);
 			return {
 				kind: "result",
 				result: {
@@ -1168,6 +1265,7 @@ export function createSecretCaptureApp(
 		writerSession: "ended" | "none" | "unavailable";
 	}> {
 		let captures = 0;
+		endings += 1;
 		for (const ticket of tickets.values())
 			if (ticket.state === "awaiting-owner") {
 				shut(ticket, "closed");
@@ -1217,7 +1315,7 @@ export function createSecretCaptureApp(
 							type: "string",
 							enum: ["auto", "loopback-page"],
 							description:
-								"auto (default): the host's form when it supports MCP Apps, otherwise a page on this machine. loopback-page: always the page.",
+								"auto (default): the host's form when it supports MCP Apps, otherwise a page HoBo opens in the owner's browser on this machine. loopback-page: the page even when the host has a form.",
 						},
 						replace: {
 							type: "boolean",

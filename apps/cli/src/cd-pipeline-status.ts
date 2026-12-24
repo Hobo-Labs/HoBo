@@ -3,6 +3,7 @@ import {
 	type BuildId,
 	type CampId,
 	type ContinuousDelivery,
+	FanoutState,
 	type PipelineNodeRecord,
 	type PromotionRecord,
 	PromotionState,
@@ -23,20 +24,41 @@ function isMoving(promotion: PromotionRecord): boolean {
 	return MOVING.has(promotion.state);
 }
 
+async function unfinishedDecision(
+	cd: Pick<ContinuousDelivery, "fanout" | "placement">,
+	stage: Readonly<{ pipeline: string; node: string }>,
+) {
+	const [latest] = await cd.fanout.list({ ...stage, limit: 1 });
+	return latest && latest.state !== FanoutState.COMPLETED
+		? cd.placement.decision(latest.decisionId)
+		: undefined;
+}
+
 export async function stageCamps(
-	cd: Pick<ContinuousDelivery, "fanout">,
+	cd: Pick<ContinuousDelivery, "fanout" | "placement">,
 	pipeline: string,
 	node: PipelineNodeRecord,
 ) {
-	const qualified = node.placement
-		? await cd.fanout.qualified({ pipeline, node: node.name })
-		: undefined;
-	const campIds: readonly string[] = qualified?.decision
-		? [
-				...new Set(qualified.decision.groups.flatMap((group) => group.campIds)),
-			].sort()
-		: (qualified?.qualifiedCampIds ?? node.campIds);
-	return { qualified, campIds };
+	if (!node.placement) {
+		const campIds: readonly string[] = node.campIds;
+		return { campIds };
+	}
+	const stage = { pipeline, node: node.name };
+	const [qualified, unfinished] = await Promise.all([
+		cd.fanout.qualified(stage),
+		unfinishedDecision(cd, stage),
+	]);
+	const decisions = [qualified.decision, unfinished].filter(
+		(decision) => decision !== undefined,
+	);
+	const placed = decisions.flatMap(({ groups }) =>
+		groups.flatMap((group) => group.campIds),
+	);
+	const campIds: readonly string[] =
+		decisions.length > 0
+			? [...new Set(placed)].sort()
+			: qualified.qualifiedCampIds;
+	return { qualified, decision: decisions.at(-1), campIds };
 }
 
 export function isCampId(id: string): id is CampId {
