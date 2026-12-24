@@ -2880,8 +2880,8 @@ importers:
         specifier: workspace:*
         version: link:../calculator
       pg:
-        specifier: 8.22.0
-        version: 8.22.0
+        specifier: 8.23.1
+        version: 8.23.1
     devDependencies:
       '@pact-foundation/pact':
         specifier: 17.1.5
