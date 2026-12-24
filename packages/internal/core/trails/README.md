@@ -16,7 +16,10 @@ Trails rechecks authorization at each engine call and journal write. Cutover
 claims the native fence, conditionally commits the route, then checks that
 route before requesting a signed receipt. The journal and engine may use
 different providers. If interrupted, resume with the same Set, generation,
-receiver and endpoints. Leave the native fence intact for recovery. During
+receiver and endpoints. An attempt that threw records `migration.Failed` and can
+be resumed, so `inspectDataHandover` reports it as `running`. It reports
+`blocked` once a rollback is decided or done. Leave the native fence intact for
+recovery. During
 soak, choose `hold`, `rollback` or `finalize`. Only finalization retires the
 source.
 

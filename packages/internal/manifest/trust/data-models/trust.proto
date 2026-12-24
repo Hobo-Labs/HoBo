@@ -55,6 +55,16 @@ message DeclaredRealizations {
   repeated string kinds = 1;
 }
 
+message DocumentedLifetime {
+  string source = 1;
+  string url = 2;
+  string checked_at = 3;
+  int64 window_ms = 4;
+  int64 created_at_ms = 5;
+  int64 last_seen_at_ms = 6;
+  int64 gone_at_ms = 7;
+}
+
 // What was actually tested against a provider adapter, when, and by whom.
 // Signed and dated, because evidence is a claim about the world.
 message TrustEvidence {
@@ -80,6 +90,8 @@ message TrustEvidence {
   string evidence_digest = 13;
   string signature = 14;
   repeated EvidenceSourceRef source_refs = 15;
+  map<string, string> inapplicable_checks = 16;
+  optional DocumentedLifetime documented_lifetime = 17;
 }
 
 // What an operator demands before a provider adapter may be selected.

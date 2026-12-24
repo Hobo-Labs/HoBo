@@ -32,7 +32,6 @@ const REVISION = "9f8e7d6c5b4a39281706f5e4d3c2b1a098f7e6d5";
 const GIT_REF = "github-app://acme/deploy";
 const ARGO_REF = "owner://ARGO_CD_TOKEN";
 const HEAD = "GET /repos/acme/deploy/git/ref/heads/main";
-const APPLICATION = `GET /api/v1/applications/${k8sName("hobo", CAMP)}?appNamespace=argocd`;
 const TOKENS = new Map([
 	[GIT_REF, "git-token"],
 	[ARGO_REF, "argo-token"],
@@ -56,6 +55,8 @@ function pact(name: string) {
 	}
 	return parsePactDocument(recorded);
 }
+
+const APPLICATION = `GET ${pact("cd_gitops_argocd").interactions[0]?.request.path}`;
 
 const replay = (name: string, lifecycle: PactLifecycle) =>
 	pactBackedTransport(pact(name), { lifecycle });

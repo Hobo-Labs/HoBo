@@ -241,6 +241,14 @@ export function createScriptsTestGraph(repo: Repo) {
 	return { inputs, imports, references };
 }
 
+const graphs = new WeakMap<Repo, ReturnType<typeof createScriptsTestGraph>>();
+
+function scriptsTestGraph(repo: Repo) {
+	const built = graphs.get(repo) ?? createScriptsTestGraph(repo);
+	graphs.set(repo, built);
+	return built;
+}
+
 type Sets = { files: Set<string>; dirs: Set<string>; globs: Set<string> };
 
 export function covers(inputs: Inputs, path: string): boolean {
@@ -284,7 +292,7 @@ export function selectScriptsTests(
 			mode: "all",
 			reason: `${infrastructure} is shared scripts-test infrastructure`,
 		};
-	const graph = createScriptsTestGraph(repo);
+	const graph = scriptsTestGraph(repo);
 	const modelInputs = new Map<string, string>();
 	for (const path of changed) {
 		const owner = repo.workspaces.find((candidate) =>
