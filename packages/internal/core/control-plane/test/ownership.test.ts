@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
 	type AccountIdentity,
 	claimDeployment,
+	createInProcessCredentialBroker,
+	createInProcessExecutor,
 	deploy,
 	deploymentImported,
 	deploymentViewProjection,
@@ -12,6 +14,8 @@ import {
 	holdDeployment,
 	holdsDeployment,
 	readAccessibleDeployment,
+	runCompensation,
+	runOrchestrator,
 } from "../src/index.js";
 import { bindle, registry } from "./support/memory-gateway.js";
 import { memoryStore } from "./support/memory-store.js";
@@ -22,6 +26,7 @@ const user = (name: string): PrincipalRef => ({
 });
 const TENANT = "acme-corp";
 const deploymentId = "shop";
+const here = { issuer: "https://id.example.com", tenant: TENANT };
 
 function harness() {
 	const { store, log } = memoryStore();
@@ -322,7 +327,6 @@ describe("deployment ownership", () => {
 });
 
 describe("accounts that share a name", () => {
-	const here = { issuer: "https://id.example.com", tenant: TENANT };
 	const others: [string, AccountIdentity | undefined][] = [
 		["another tenant", { ...here, tenant: "globex" }],
 		["another issuer", { ...here, issuer: "https://other.example.com" }],
@@ -447,5 +451,149 @@ describe("accounts that share a name", () => {
 		expect(await h.visible("bob")).toBe(false);
 		await h.claim("acme", "acme");
 		expect(await h.visible("alice")).toBe(false);
+	});
+});
+
+async function running(owner: string, identity?: AccountIdentity) {
+	const { store: memory, log } = memoryStore();
+	const refusing = new Set<string>();
+	const onFailure: Array<() => Promise<void>> = [];
+	const store: typeof memory = {
+		...memory,
+		append: async (stream, events, options) => {
+			const appended = await memory.append(stream, events, options);
+			if (events.some(({ type }) => type === "resource.Failed"))
+				for (const react of onFailure) await react();
+			return appended;
+		},
+	};
+	const actorHost = createInMemoryActorHost();
+	const live = new Set<string>();
+	const deps = {
+		store,
+		actorHost,
+		broker: createInProcessCredentialBroker(),
+		executor: createInProcessExecutor({
+			iac: {
+				id: "local",
+				preview: async ({ resourceId }) => {
+					if (refusing.has(resourceId)) throw new Error("quota");
+					return { summary: "one change", changes: 1 };
+				},
+				apply: async ({ resourceId }) => {
+					live.add(resourceId);
+					return {};
+				},
+				destroy: async ({ resourceId }) => {
+					live.delete(resourceId);
+				},
+				refresh: async () => ({ drift: false, observed: {} }),
+			},
+		}),
+	};
+	const context = (name: string, account?: AccountIdentity) => ({
+		tenant: TENANT,
+		actor: user(name),
+		...(account && { identity: account }),
+	});
+	const planned = await deploy(
+		{ store, actorHost, registry },
+		{ deploymentId, bindle: bindle("kv", ["first", "sessions"]) },
+		context(owner, identity),
+	);
+	if (planned.status !== "planned") throw new Error(planned.reason);
+	const { plan } = planned;
+	const up = (name: string, account?: AccountIdentity) =>
+		runOrchestrator(deps, plan, deploymentId, {
+			...context(name, account),
+			noGoThresholdResources: new Set(["sessions"]),
+		});
+	const down = (name: string, account?: AccountIdentity) =>
+		runCompensation(
+			deps,
+			plan,
+			deploymentId,
+			{ resourceId: "sessions", reason: "teardown" },
+			context(name, account),
+		);
+	return {
+		log,
+		live,
+		refusing,
+		onFailure,
+		up,
+		down,
+		claim: (name: string, account: string) =>
+			claimDeployment(store, { deploymentId, account }, context(name)),
+	};
+}
+
+describe("running and stopping a deployment", () => {
+	it("is refused to other accounts before anything is recorded or destroyed", async () => {
+		const h = await running("alice");
+		await expect(h.up("bob")).rejects.toThrow(refused);
+		expect(h.live.size).toBe(0);
+		await h.up("alice");
+		const recorded = h.log.length;
+		await expect(h.up("bob")).rejects.toThrow(refused);
+		await expect(h.down("bob")).rejects.toMatchObject({
+			code: "gateway.unauthorized",
+			message: refused,
+		});
+		expect(h.log).toHaveLength(recorded);
+		expect([...h.live]).toEqual(["first", "sessions"]);
+		await expect(h.down("alice")).resolves.toMatchObject({
+			status: "rolled-back",
+		});
+		expect(h.live.size).toBe(0);
+	});
+
+	it("moves to the new owner when the claim is accepted", async () => {
+		const h = await running("alice");
+		await h.up("alice");
+		await h.claim("alice", "acme");
+		await expect(h.down("acme")).rejects.toThrow(refused);
+		await h.claim("acme", "acme");
+		await expect(h.up("alice")).rejects.toThrow(refused);
+		await expect(h.down("alice")).rejects.toThrow(refused);
+		expect([...h.live]).toEqual(["first", "sessions"]);
+		await expect(h.down("acme")).resolves.toMatchObject({
+			status: "rolled-back",
+		});
+	});
+
+	it("rolls back a failed run whose deployment was accepted meanwhile", async () => {
+		const h = await running("alice");
+		await h.claim("alice", "acme");
+		h.refusing.add("sessions");
+		h.onFailure.push(async () => {
+			expect([...h.live]).toEqual(["first"]);
+			await h.claim("acme", "acme");
+		});
+		await expect(h.up("alice")).resolves.toMatchObject({
+			status: "rolled-back",
+		});
+		expect(h.live.size).toBe(0);
+		await expect(h.up("alice")).rejects.toThrow(refused);
+	});
+
+	it("tells accounts with the same name apart", async () => {
+		const other = { ...here, issuer: "https://other.example.com" };
+		const h = await running("alice", here);
+		await h.up("alice", here);
+		await expect(h.down("alice", other)).rejects.toThrow(refused);
+		await expect(h.down("alice")).rejects.toThrow(refused);
+		await expect(h.down("alice", here)).resolves.toMatchObject({
+			status: "rolled-back",
+		});
+	});
+
+	it("lets the tenant stop an anonymous deployment that nobody has claimed", async () => {
+		const h = await running("anonymous");
+		await h.up("anonymous");
+		await expect(h.up("bob")).rejects.toThrow(refused);
+		await expect(h.down("bob")).resolves.toMatchObject({
+			status: "rolled-back",
+		});
 	});
 });

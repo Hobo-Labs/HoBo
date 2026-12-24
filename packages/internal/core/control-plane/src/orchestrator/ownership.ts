@@ -216,6 +216,25 @@ export function mayAccessDeployment(
 	);
 }
 
+export class UnauthorizedCommandError extends Error {
+	readonly code = "gateway.unauthorized";
+	constructor(reason: string) {
+		super(reason);
+		this.name = "UnauthorizedCommandError";
+	}
+}
+
+export function assertDeploymentOwner(
+	ownership: DeploymentOwnership,
+	{ actor, identity }: Omit<DeploymentAccessScope, "tenant">,
+	allowed = holdsDeployment,
+): void {
+	if (!allowed(ownership, actor, identity))
+		throw new UnauthorizedCommandError(
+			"deployment belongs to a different principal",
+		);
+}
+
 export async function readAccessibleDeployment(
 	store: Pick<EventStore, "read">,
 	deploymentId: string,
