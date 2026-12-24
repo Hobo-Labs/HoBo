@@ -1046,11 +1046,12 @@ The sandbox suites (`fleet/agent/test/sandbox/isolation` and `fleet/authority/ac
 a runner that can start a gVisor sandbox. Only the `Fleet integration` workflow prepares one, and it runs on a
 `fleet/**` push or by hand.
 
-## CLI stores on PostgreSQL
+## CLI and tenant stores on PostgreSQL
 
-The `cli-postgres` lane runs on pull requests that change the CLI's CD store, its hosting budget authority or
-the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins and runs the CLI's two
-suites that need a server. Workspace shards skip them. The lane fails when a test is skipped. A merge group
+The `cli-postgres` lane runs on pull requests that change the CLI's CD store, its hosting budget authority,
+the tenant lifecycle or the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins
+and runs the CLI's two suites that need a server, and the tenant erasure and deployment quota suites of
+`tools/control-plane-integration`. Workspace shards skip them. The lane fails when a test is skipped. A merge group
 runs it only when it is validated as a refreshed pull request.
 
 It is separate from `data-live` because the CLI's imports would select that lane on 49 of the last 60 changes
