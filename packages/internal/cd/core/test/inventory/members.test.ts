@@ -175,7 +175,7 @@ describe("Camp mapper: fleet member lifecycle (L19)", () => {
 			CampConditionType.CREDENTIAL_VALID,
 			ConditionStatus.FALSE,
 		);
-		await new Promise((resolve) => setTimeout(resolve, 20));
+		await new Promise((resolve) => setImmediate(resolve));
 		open();
 		await Promise.all([contact, failure]);
 		await h.tick();
