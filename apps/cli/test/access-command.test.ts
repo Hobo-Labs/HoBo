@@ -344,6 +344,24 @@ describe("subject and tenant resolution", () => {
 	});
 });
 
+describe("the tenant of an elevated token", () => {
+	it.each(["request", "break-glass"])(
+		"matches the grant that %s records",
+		async (subcommand) => {
+			const { result } = await run(
+				[subcommand],
+				{ env: "production", reason: "fix", approver: "lead" },
+				{ HOBO_TENANT: " acme " },
+			);
+			expect(result.ok, JSON.stringify(result)).toBe(true);
+			const [, claims = ""] = String(result.data.elevatedToken).split(".");
+			expect(
+				JSON.parse(Buffer.from(claims, "base64url").toString("utf8")),
+			).toMatchObject({ tenant: "acme" });
+		},
+	);
+});
+
 describe("the duration parser", () => {
 	const expiry = async (duration: JsonFixture) => {
 		const { result } = await run(["request"], { env: "staging", duration });

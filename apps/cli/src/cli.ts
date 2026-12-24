@@ -282,6 +282,7 @@ export function createComposedHoboCli(
 			offerRuntime: runtime,
 			ownerAbsent: options.ownerAbsent === true,
 			persistentLocal: !explicitFixture,
+			ownershipStore: runtime.store,
 			ownerEntries: containerOwner
 				? (cwd) => containerOwner.entries(cwd, "cd")
 				: undefined,
@@ -297,6 +298,9 @@ export function createComposedHoboCli(
 	const down = createLocalDeploymentDownCommand(
 		runtime.store,
 		deployRuntime ? createDownCommand({ runtime: deployRuntime }) : undefined,
+		undefined,
+		undefined,
+		deployRuntime?.deployment.kind === "cloud" ? deployRuntime : undefined,
 	);
 	// Delivery and hosting supervisors own their own executors, so wrapping the
 	// local executor cannot prove that they retain the prepared journal and store.
@@ -558,6 +562,7 @@ export function createComposedHoboCli(
 										createBrokerAwareUpCommand({
 											runtime: placed,
 											persistentLocal: !explicitFixture,
+											ownershipStore: runtime.store,
 											ownerAbsent: options.ownerAbsent === true,
 											authMdFetch: options.authMdFetch ?? fetch,
 										}),
