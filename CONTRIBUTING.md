@@ -323,3 +323,5 @@ Every PR should include:
 - Tests and validators run.
 - Documentation updated, or a clear reason no docs were needed.
 - Known limitations and environment constraints.
+
+Shared-pin dependency bumps that affect peer-dependency closures (such as pg, ws, and React types) can pin the target version under overrides in pnpm-workspace.yaml first so per-package PRs land without splitting peer instances.
