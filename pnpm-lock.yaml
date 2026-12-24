@@ -1639,7 +1639,7 @@ importers:
         specifier: 24.19.5
         version: 24.19.5
       ws:
-        specifier: 8.23.2
+        specifier: 8.23.3
         version: 8.23.3
 
   external/ts-autocode/packages/grounding:
