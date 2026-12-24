@@ -14,6 +14,7 @@ case "$EVENT_NAME" in
 		;;
 esac
 shards='[0, 1, 2, 3, 4, 5, 6, 7]'
+whole_workspace=true
 if [ "$TESTS" = "affected" ] && [ -n "$BASE" ] && git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
 	described="$(mktemp)"
 	planned="$(git diff --name-only "$BASE" HEAD |
@@ -24,7 +25,11 @@ if [ "$TESTS" = "affected" ] && [ -n "$BASE" ] && git cat-file -e "${BASE}^{comm
 		echo "No workspace test depends on this change; skipping the workspace tests"
 		exit 78
 	fi
-	if [[ "$planned" =~ ^\[[0-7](,\ [0-7])*\]$ ]]; then shards="$planned"; fi
+	if [[ "$planned" =~ ^\[[0-7](,\ [0-7])*\]$ ]]; then
+		shards="$planned"
+		if ! grep -q '^dependent-tests: whole workspace' "$described"; then whole_workspace=false; fi
+	fi
 fi
 echo "workspace test shards: ${shards}" >&2
+echo "whole-workspace=${whole_workspace}"
 echo "shards=${shards}"

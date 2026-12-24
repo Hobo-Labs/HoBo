@@ -46,11 +46,21 @@ import "list"
 #RunnerRouteEvent: {
 	accountId: string & !=""
 	atMs:      int & >0
-	request:   #RunnerRouteRequest
-	mode:      "relay"
 	node:      string & !=""
 	jobId?:    string & !=""
-	{type: "runner.route.Requested"} | {type: "runner.route.Decided", decision: #RunnerRouteDecision}
+	{mode: "relay", request: #RunnerRouteRequest, type: "runner.route.Requested"} |
+		{mode: "relay", request: #RunnerRouteRequest, type: "runner.route.Decided", decision: #RunnerRouteDecision} |
+		{mode: "lease", request: #QueuedJobRequest & {job: string & !=""}, type: "runner.route.Decided", decision: #RunnerRouteDecision, jobId: string & !=""} |
+		{mode: "provider", request: #QueuedJobRequest, type: "runner.route.Decided", decision: #RunnerRouteDecision}
+}
+
+#QueuedJobRequest: {
+	repository: string & =~"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$"
+	private?:   bool
+	event?:     string & =~"^[a-z_]{1,60}$"
+	runId:      int & >0
+	runAttempt: int & >=1 & <=1000
+	job?:       string & !=""
 }
 
 #MachineAdvert: {

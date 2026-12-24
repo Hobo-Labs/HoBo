@@ -4,6 +4,7 @@ import {
 	type Scope,
 	type Variable,
 } from "@oxlint/plugins";
+import type { Identifier } from "../shared/nodes.ts";
 
 const GLOBAL_ROOTS = new Set([
 	"process",
@@ -28,7 +29,7 @@ function propertyName(member: ESTree.MemberExpression): string | undefined {
 		: undefined;
 }
 
-function rootOf(node: ESTree.Node): ESTree.Identifier | undefined {
+function rootOf(node: ESTree.Node): Identifier | undefined {
 	let current: ESTree.Node = node;
 	while (current.type === "MemberExpression") current = current.object;
 	return current.type === "Identifier" ? current : undefined;
@@ -36,7 +37,7 @@ function rootOf(node: ESTree.Node): ESTree.Identifier | undefined {
 
 function globalPrefix(
 	target: ESTree.Node,
-	isGlobal: (node: ESTree.Identifier) => boolean,
+	isGlobal: (node: Identifier) => boolean,
 ): string | undefined {
 	if (target.type !== "MemberExpression") return undefined;
 	const root = rootOf(target);
@@ -119,10 +120,7 @@ function readsPrefix(
 	}
 }
 
-function resolve(
-	identifier: ESTree.Identifier,
-	scope: Scope,
-): Variable | undefined {
+function resolve(identifier: Identifier, scope: Scope): Variable | undefined {
 	for (let current: Scope | null = scope; current; current = current.upper) {
 		const variable = current.set.get(identifier.name);
 		if (variable !== undefined) return variable;
@@ -130,7 +128,7 @@ function resolve(
 	return undefined;
 }
 
-function snapshotVariable(value: ESTree.Node): ESTree.Identifier | undefined {
+function snapshotVariable(value: ESTree.Node): Identifier | undefined {
 	if (value.type === "Identifier") return value;
 	if (value.type === "MemberExpression" && value.object.type === "Identifier")
 		return value.object;
@@ -223,7 +221,7 @@ export const noLifoGlobalRestoreRule = defineRule({
 		const text: SourceText = (node) => context.sourceCode.getText(node);
 		const scopeOf = (node: ESTree.Node): Scope =>
 			context.sourceCode.getScope(node);
-		const isGlobal = (node: ESTree.Identifier): boolean => {
+		const isGlobal = (node: Identifier): boolean => {
 			const variable = resolve(node, scopeOf(node));
 			return variable === undefined || variable.defs.length === 0;
 		};

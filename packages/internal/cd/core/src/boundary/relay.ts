@@ -1,11 +1,12 @@
-import type { DurableEventStore, EventPosition } from "@hobo/core";
+import type { EventPosition } from "@hobo/core";
+import { type CdEventStore, readJournal } from "../journal.js";
 import type { OtelMetricPoint, TelemetrySink } from "../ports.js";
 import type { CdEvent } from "./cdevents.js";
 import { createCdEventsProjector } from "./projection.js";
 import type { CdEventSink } from "./webhook.js";
 
 export type CdEventsRelayOptions = Readonly<{
-	store: Pick<DurableEventStore, "readAll">;
+	store: Pick<CdEventStore, "readAll">;
 	tenant: string;
 	source: string;
 	sinks: readonly CdEventSink[];
@@ -46,7 +47,7 @@ export function createCdEventsRelay(
 			let delivered = 0;
 			let deadLettered = 0;
 			const byType = new Map<string, number>();
-			const iterator = options.store.readAll({
+			const iterator = readJournal(options.store, {
 				tenant: options.tenant,
 				...(foldedThrough !== undefined ? { after: foldedThrough } : undefined),
 			});

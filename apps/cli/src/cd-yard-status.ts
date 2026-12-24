@@ -102,8 +102,7 @@ export async function reviewedYardRollout(
 	for (const { kind, ref } of node.hooks)
 		if (
 			kind === HookKind.SUITE &&
-			(await suites.supports?.({ suite: ref, campId: asCamp(campId) })) ===
-				false
+			!(await suites.supports({ suite: ref, campId: asCamp(campId) }))
 		)
 			throw new Error(
 				`Suite ${ref} cannot run on ${campId}. Compose a runner that supports it, or remove the hook from ${pipeline.name}/${node.name}.`,

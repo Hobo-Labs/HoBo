@@ -2,15 +2,19 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+	AllowanceKept,
+	BUDGET,
+	keptForOthers,
+} from "../ci/github-allowance.mts";
+import {
 	githubReader,
 	JOB_PAGE_SIZE,
 	jobMinutes,
 	ledgerLabels,
 	ledgerMessage,
 	ledgerState,
+	MAX_READS_PER_SCAN,
 	probeLabels,
-	RATE_RESERVE,
-	RateReserveReached,
 	READ_MAX_DELAY_MS,
 	retryDelayMs,
 	saveLedger,
@@ -793,23 +797,39 @@ describe("GitHub reads for the provider ledger", () => {
 		return { read, waits, asked };
 	};
 
-	it("stops before a read once fewer requests are left than the reserve kept for routing", async () => {
+	const KEPT = keptForOthers(BUDGET);
+	const allowanceLeft = (remaining: number) => ({
+		"x-ratelimit-limit": "15000",
+		"x-ratelimit-remaining": String(remaining),
+		"x-ratelimit-reset": String(NOW / 1000 + 3600),
+	});
+
+	it("stops before a read once fewer requests are left than required checks and recovery may need", async () => {
 		const { read, asked } = reader([
-			answer(200, '{"n":1}', { "x-ratelimit-remaining": "301" }),
-			answer(200, '{"n":2}', { "x-ratelimit-remaining": "299" }),
+			answer(200, '{"n":1}', allowanceLeft(KEPT)),
+			answer(200, '{"n":2}', allowanceLeft(KEPT - 1)),
 			answer(200, '{"n":3}'),
 		]);
 		assert.deepEqual(await read("/a"), { n: 1 });
 		assert.deepEqual(await read("/b"), { n: 2 });
-		await assert.rejects(read("/c"), RateReserveReached);
+		await assert.rejects(read("/c"), AllowanceKept);
 		assert.equal(asked.length, 2);
-		assert.equal(RATE_RESERVE, 300);
+	});
+
+	it("stops a scan at the requests the allowance budget gives it", async () => {
+		const { read, asked } = reader(
+			Array.from({ length: MAX_READS_PER_SCAN + 1 }, () => answer(200)),
+		);
+		for (let index = 0; index < MAX_READS_PER_SCAN; index += 1)
+			await read("/a");
+		await assert.rejects(read("/b"), AllowanceKept);
+		assert.equal(asked.length, MAX_READS_PER_SCAN);
 	});
 
 	it("pauses the scan without failing it when the reserve is reached", async () => {
 		const scan = await scanProviderLedger({
 			read: async () => {
-				throw new RateReserveReached("299 left");
+				throw new AllowanceKept("299 left");
 			},
 			repository: "o/r",
 			labels: [DEPOT],

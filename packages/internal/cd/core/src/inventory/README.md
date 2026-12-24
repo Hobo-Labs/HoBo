@@ -34,7 +34,26 @@ claims and taints; Camp sets group Camps for Placement.
 Station appended on `cd-camp-status-<id>` (`deployment.ReconcileStarted`,
 `StatusObserved`, `Converged`, `ReconcileBlocked`). Each is contact at the
 tick's injected `now`; one carrying a `fenceToken` is lease activity. Agent
-clocks are never read. Station-sourced `observe` reports of `REACHABLE`,
+clocks are never read. A Camp with nothing new to report journals nothing, so
+`contact.ts` records contact from what the Station sees itself, at most once
+per 10 s per Camp:
+
+- its own reconciler observed the host (at least every 60 s). An observation
+  that failed with `realize-failed` got no answer and is not contact, whether
+  observed or reported, so a dead host goes unreachable after 90 s even while
+  the Station holds its lease. A refusal before the host is asked says nothing
+  against the host;
+- its own reconciler holds the lease of a Camp that has no Set yet, where there
+  is nothing to observe;
+- an enrolled agent made an authenticated request, which counts for every Camp
+  it serves.
+
+With one replica, contact reaches the journal only when the Camp's status
+changes. With more, a replica also journals it once it is 45 s newer than the
+recorded one, so the others do not call a live Camp unreachable; that is up to
+two events a minute per Camp.
+`hobo.cd.inventory.contact_failures` counts contact the inventory could not
+record. Station-sourced `observe` reports of `REACHABLE`,
 `LEASED` and `CREDENTIAL_VALID` feed the same contact state.
 
 | Condition (source `STATION`) | TRUE | FALSE | Automatic `NO_PLACE` key |
@@ -106,7 +125,9 @@ failing sink never fails a command.
 ## Runbook
 
 - **Camp shows `hobo.cd/unreachable` but its reconciler runs.** The Station
-  has not appended a reconcile status event for it in 90 s. Check the agent's
+  has had no contact with the
+  Camp in 90 s: its own reconciler got no answer from the host, or the Camp's
+  agent made no request. Check the agent's
   feed connection and `deployment.*` events on `cd-camp-status-<id>`. After a
   Station restart, contact recorded before the restart counts only until 90 s
   past its recorded time; a live reconciler clears the taint within one

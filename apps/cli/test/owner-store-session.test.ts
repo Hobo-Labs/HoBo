@@ -539,6 +539,22 @@ describe("owner store session", () => {
 			code: "HOBO_OWNER_SIGN_IN",
 		});
 
+		const unanswered = createOwnerStoreSessions({
+			signIn: signedIn({
+				...ownerStoreFor({ chosen: true }),
+				unopened: {
+					message: `Infisical refused the sign-in for ${PRIVATE_PROJECT}.`,
+					remediation: [],
+				},
+			}),
+		});
+		expect(await unanswered.establish(CWD)).toEqual({
+			status: "sign-in-needed",
+			store: "Infisical",
+			code: "HOBO_OWNER_SIGN_IN",
+			reason: "Infisical refused the sign-in for <id>.",
+		});
+
 		const thrown = createOwnerStoreSessions({
 			signIn: async () => {
 				throw new Error(`cannot reach ${PRIVATE_PROJECT}`);

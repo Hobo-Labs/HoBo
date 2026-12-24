@@ -260,6 +260,23 @@ describe("tick: placed nodes (D21)", () => {
 		expect(h.promotions.requests).toEqual([]);
 	});
 
+	it("waits a minute after a fan-out refuses to start before deciding again", async () => {
+		const h = harness();
+		await placedPipeline(h, AutoPromotion.NEWEST);
+		h.ledger.add("f1", T0 - HOUR);
+		h.fanout.refusal = { ok: false, reasons: [] };
+		for (let n = 0; n < 5; n++) {
+			await h.controller.tick(h.ctx);
+			h.c.set(T0 + (n + 1) * 1_000);
+		}
+		expect(h.placement.decisions).toHaveLength(1);
+		h.fanout.refusal = undefined;
+		h.c.set(T0 + 60_000);
+		await h.controller.tick(h.ctx);
+		expect(h.placement.decisions).toHaveLength(2);
+		expect(h.fanout.started).toHaveLength(1);
+	});
+
 	it("applies fan-out defaults when the node declares none", async () => {
 		const h = harness();
 		await h.source("images");

@@ -39,28 +39,29 @@ import "list"
 	code:    string & =~"^[a-z][a-z0-9-]{0,63}$"
 }
 #ApplicationObservation: {
-	scope:               #ApplicationScope
-	name:                #ApplicationText
-	revision:            #ApplicationIdentifier
-	evidenceRef:         #ApplicationIdentifier
-	observedAtMs:        #ApplicationTime
-	install:             "starting" | "complete" | "failed" | "stopped" | "unknown"
-	reachability:        "reachable" | "unexpected-response" | "unreachable" | "unknown"
-	ownerAccess:         "confirmed" | "not-applicable" | "unknown"
-	model:               "needed" | "owner-confirmed" | "not-applicable" | "unknown"
-	tls:                 "valid" | "failed" | "loopback-only" | "unknown"
-	lastHealthyAtMs?:    #ApplicationTime
-	address?:            #ApplicationAddress
-	services!:           [...#ApplicationService] & list.MaxItems(64)
-	logs!:               [...#ApplicationLog] & list.MaxItems(200)
-	guides!:             [...#ApplicationGuide] & list.MaxItems(12)
-	stoppedCharges?:     [...#ApplicationCharge] & list.MaxItems(24)
-	cpuPercent?:         number & >=0 & <=100
-	memory?:             #ApplicationCapacity
-	disk?:               #ApplicationCapacity
-	update?:             "current" | "available"
-	backup?:             "verified" | "failed"
-	backupVerifiedAtMs?: #ApplicationTime
+	scope:                #ApplicationScope
+	name:                 #ApplicationText
+	revision:             #ApplicationIdentifier
+	evidenceRef:          #ApplicationIdentifier
+	observedAtMs:         #ApplicationTime
+	install:              "starting" | "complete" | "failed" | "stopped" | "unknown"
+	reachability:         "reachable" | "unexpected-response" | "unreachable" | "unknown"
+	ownerAccess:          "confirmed" | "not-applicable" | "unknown"
+	model:                "needed" | "owner-confirmed" | "not-applicable" | "unknown"
+	tls:                  "valid" | "failed" | "loopback-only" | "unknown"
+	lastHealthyAtMs?:     #ApplicationTime
+	address?:             #ApplicationAddress
+	services!:            [...#ApplicationService] & list.MaxItems(64)
+	logs!:                [...#ApplicationLog] & list.MaxItems(200)
+	guides!:              [...#ApplicationGuide] & list.MaxItems(12)
+	stoppedCharges?:      [...#ApplicationCharge] & list.MaxItems(24)
+	cpuPercent?:          number & >=0 & <=100
+	memory?:              #ApplicationCapacity
+	disk?:                #ApplicationCapacity
+	update?:              "current" | "available"
+	backup?:              "verified" | "completed" | "failed"
+	backupVerifiedAtMs?:  #ApplicationTime
+	backupCompletedAtMs?: #ApplicationTime
 }
 #ApplicationReference: string & =~"^[a-f0-9]{24}$"
 #ApplicationAlert: {
@@ -75,19 +76,20 @@ import "list"
 	correlationId: #ApplicationReference
 }
 #ApplicationSupportReport: {
-	reportId:            #ApplicationReference
-	createdAtMs:         #ApplicationTime
-	deleteAfterMs:       #ApplicationTime
-	observedAtMs:        #ApplicationTime
-	lastHealthyAtMs?:    #ApplicationTime
-	backupVerifiedAtMs?: #ApplicationTime
-	revision?:           string & =~"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
-	state:               "starting" | "ready-for-sign-in" | "model-needed" | "running" | "degraded" | "stopped" | "unknown"
-	install:             "starting" | "complete" | "failed" | "stopped" | "unknown"
-	reachability:        "reachable" | "unexpected-response" | "unreachable" | "unknown"
-	tls:                 "valid" | "failed" | "loopback-only" | "unknown"
-	update?:             "current" | "available"
-	backup?:             "verified" | "failed"
-	faults!:             [...#ApplicationFault] & list.MaxItems(128)
-	alerts!:             [...#ApplicationAlert] & list.MaxItems(3)
+	reportId:             #ApplicationReference
+	createdAtMs:          #ApplicationTime
+	deleteAfterMs:        #ApplicationTime
+	observedAtMs:         #ApplicationTime
+	lastHealthyAtMs?:     #ApplicationTime
+	backupVerifiedAtMs?:  #ApplicationTime
+	backupCompletedAtMs?: #ApplicationTime
+	revision?:            string & =~"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+	state:                "starting" | "ready-for-sign-in" | "model-needed" | "running" | "degraded" | "stopped" | "unknown"
+	install:              "starting" | "complete" | "failed" | "stopped" | "unknown"
+	reachability:         "reachable" | "unexpected-response" | "unreachable" | "unknown"
+	tls:                  "valid" | "failed" | "loopback-only" | "unknown"
+	update?:              "current" | "available"
+	backup?:              "verified" | "completed" | "failed"
+	faults!:              [...#ApplicationFault] & list.MaxItems(128)
+	alerts!:              [...#ApplicationAlert] & list.MaxItems(3)
 }

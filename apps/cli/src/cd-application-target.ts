@@ -26,6 +26,13 @@ import {
 	APPLICATION_PROVIDER,
 	readApplication,
 } from "./cd-application.js";
+import {
+	ApplicationDrift,
+	driftObservations,
+	HostUnanswered,
+	hostContact,
+	type ResourceDrift,
+} from "./cd-application-drift.js";
 import { applicationServices } from "./cd-application-services.js";
 import { hostedTarget, publishHosted } from "./cd-hosted-application.js";
 import {
@@ -42,6 +49,8 @@ import type { DesktopFeedTrust } from "./cd-release-feed.js";
 import {
 	prepareYardRelease,
 	publishToYard,
+	replaceableUnsent,
+	validSet,
 	yardTarget,
 } from "./cd-yard-release.js";
 import type { YardRoute } from "./cd-yard-routes.js";
@@ -144,6 +153,13 @@ export type PlayContext = (
 	input: RealizeInput,
 	ctx: CdContext,
 ) => Promise<Omit<PlayBindings, "ctx" | "mutationJournal">>;
+type ApplicationObservation = Readonly<{
+	kind: string;
+	resource: string;
+	physicalId: string;
+	healthy: boolean;
+	driftKind?: string;
+}>;
 type Host = Readonly<{
 	nativeTarget?: ReturnType<typeof bindNativeTarget>;
 	appleContext?: (
@@ -163,11 +179,28 @@ type Host = Readonly<{
 	id: (value: string) => BuildId;
 	playContext?: PlayContext | undefined;
 }>;
+type ContactedHost = Host & ReturnType<typeof hostContact>;
+
+async function refuseDrift(
+	operations: readonly Readonly<{
+		prepared: Awaited<ReturnType<typeof prepareYardRelease>>;
+	}>[],
+) {
+	const drifted: ResourceDrift[] = [];
+	for (const { prepared } of operations)
+		await publishToYard({
+			...prepared,
+			release: { ...prepared.release, write: false },
+		}).catch((error) => {
+			if (error instanceof ApplicationDrift) drifted.push(...error.resources);
+		});
+	if (drifted.length > 0) throw new ApplicationDrift(drifted);
+}
 
 async function deliver(
 	target: Destination,
 	release: MachineRelease,
-	host: Host,
+	host: ContactedHost,
 	ctx: CdContext,
 	input: RealizeInput,
 	camp: CampTopology,
@@ -257,9 +290,21 @@ async function deliver(
 					station: host.station,
 					http: host.http,
 					credentials: host.credentials,
+					ask: host.ask,
 					now: ctx.now,
 					journal: binding.mutationJournal,
 					...(check && { authorize: check }),
+					async predecessor(setId) {
+						const set = validSet(setId)
+							? await host.scope.desired.get(setId)
+							: undefined;
+						if (set?.campId !== input.campId || set.tenant !== ctx.tenant)
+							throw new Error("Unrecognized previous application.");
+						const { plan } = await host.scope.desired.resolved(set);
+						if (!replaceableUnsent(plan.resources))
+							throw new Error("Unrecognized previous application.");
+						return set.predecessorSetId;
+					},
 					hasValidation: (id) =>
 						hasYardValidation(host.scope.base, input.desired, id, name),
 					startTrail: (pin) =>
@@ -271,9 +316,24 @@ async function deliver(
 		checkYardCapacity(operations.map(({ prepared }) => prepared.pin));
 		const observed = [];
 		const identities = new Set<string>();
+		if (release.write) await refuseDrift(operations);
+		let outcome: "pending" | Error | undefined;
+		const drifted: ResourceDrift[] = [];
 		for (const { name, prepared } of operations) {
-			const physicalId = await publishToYard(prepared);
-			if (!physicalId) return;
+			let physicalId: string | undefined;
+			try {
+				physicalId = await publishToYard(prepared);
+			} catch (error) {
+				if (release.write || !(error instanceof Error)) throw error;
+				if (error instanceof ApplicationDrift) drifted.push(...error.resources);
+				else outcome ??= error;
+				continue;
+			}
+			if (!physicalId) {
+				if (release.write) return;
+				outcome ??= "pending";
+				continue;
+			}
 			const identity = JSON.stringify([prepared.pin.provider, physicalId]);
 			if (identities.has(identity))
 				throw new Error("Two services claim the same target.");
@@ -285,6 +345,9 @@ async function deliver(
 				kind: "application",
 			});
 		}
+		if (drifted.length > 0) throw new ApplicationDrift(drifted);
+		if (outcome instanceof Error) throw outcome;
+		if (outcome) return;
 		if (route.traffic) await check?.();
 		if (camp.management === CampManagement.MANAGED)
 			await restoreYardTraffic(
@@ -332,7 +395,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 		const { campId, desired, signal } = input;
 		const response = (
 			status: ReconcileStatus,
-			observations = [
+			observations: readonly ApplicationObservation[] = [
 				{
 					kind: "application",
 					resource: "application",
@@ -348,7 +411,11 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				fenceToken: String(input.fence),
 				observedAt: new Date(ctx.now()).toISOString(),
 				status,
-				resources: status === ReconcileStatus.CONVERGED ? observations : [],
+				resources:
+					status === ReconcileStatus.CONVERGED ||
+					observations.some(({ driftKind }) => driftKind !== undefined)
+						? [...observations]
+						: [],
 				reasons:
 					status === ReconcileStatus.BLOCKED
 						? [
@@ -363,6 +430,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 						: [],
 			});
 		const blocked = () => response(ReconcileStatus.BLOCKED);
+		const contact = hostContact(host);
 		try {
 			const camp = await scope.topology.camp(campId);
 			if (
@@ -435,7 +503,11 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 			};
 			const installedOnly =
 				target.delivery.type === "machine" && !target.delivery.service;
-			const ready = await deliver(target, release, host, ctx, input, camp);
+			const run = () =>
+				deliver(target, release, { ...host, ...contact }, ctx, input, camp);
+			const ready = await (target.delivery.type === "yard"
+				? run()
+				: contact.ask(run, false));
 			return response(
 				ready ? ReconcileStatus.CONVERGED : ReconcileStatus.CONVERGING,
 				Array.isArray(ready)
@@ -449,7 +521,13 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 							},
 						],
 			);
-		} catch {
+		} catch (error) {
+			if (error instanceof ApplicationDrift)
+				return response(
+					ReconcileStatus.BLOCKED,
+					driftObservations(error, "application"),
+				);
+			if (action === "observe" && error instanceof HostUnanswered) throw error;
 			return blocked();
 		}
 	}

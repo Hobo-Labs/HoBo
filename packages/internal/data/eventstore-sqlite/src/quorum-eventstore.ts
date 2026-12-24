@@ -16,6 +16,7 @@ import {
 	type JsonValue,
 	type PositionedEvent,
 	parseEventPosition,
+	readJournal,
 	type SnapshotRecord,
 	type StreamFilter,
 	type Subscription,
@@ -730,25 +731,17 @@ export function createQuorumEventStore(
 			const state = await snapshotState();
 			try {
 				for (const sub of subscriptions) {
-					let after = sub.position;
-					for (;;) {
-						const page: PositionedEvent[] = [];
-						for await (const item of state.journal.readAll({
-							after: parseEventPosition(after),
-						}))
-							page.push(item);
-						for (const item of page) {
-							after = item.position;
-							if (
-								!sub.stopped &&
-								(!sub.filter.streamId ||
-									sub.filter.streamId === item.event.streamId) &&
-								(!sub.filter.type || sub.filter.type === item.event.type)
-							)
-								await sub.handler(structuredClone(item.event));
-							sub.position = after;
-						}
-						if (page.length < 1000) break;
+					for await (const item of readJournal(state.journal, {
+						after: parseEventPosition(sub.position),
+					})) {
+						if (
+							!sub.stopped &&
+							(!sub.filter.streamId ||
+								sub.filter.streamId === item.event.streamId) &&
+							(!sub.filter.type || sub.filter.type === item.event.type)
+						)
+							await sub.handler(structuredClone(item.event));
+						sub.position = item.position;
 					}
 				}
 			} finally {

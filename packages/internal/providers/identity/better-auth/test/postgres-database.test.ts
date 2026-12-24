@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { connect, createServer, type Socket } from "node:net";
+import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -122,11 +123,14 @@ const signOut = (
 const READY_FOR_QUERY = Buffer.from([0x5a, 0, 0, 0, 5, 0x49]);
 
 async function stallingProxy(options?: { readonly silentAfterLogin: true }) {
-	const target = new URL(LIVE_URL ?? "");
+	const { host, port } = new pg.Client({ connectionString: LIVE_URL });
+	const upstream = host.startsWith("/")
+		? { path: join(host, `.s.PGSQL.${port}`) }
+		: { host, port };
 	const sockets: Socket[] = [];
 	const stalled = new Set<Socket>();
 	const server = createServer({ allowHalfOpen: true }, (inbound) => {
-		const outbound = connect(Number(target.port || 5432), target.hostname);
+		const outbound = connect(upstream);
 		for (const [from, to] of [
 			[inbound, outbound],
 			[outbound, inbound],
@@ -146,9 +150,10 @@ async function stallingProxy(options?: { readonly silentAfterLogin: true }) {
 	if (address === null || !(address instanceof Object)) {
 		throw new Error("proxy has no port");
 	}
-	const url = new URL(target);
+	const url = new URL(LIVE_URL ?? "");
 	url.hostname = "127.0.0.1";
 	url.port = String(address.port);
+	url.searchParams.delete("host");
 	return {
 		url: url.toString(),
 		openClients() {

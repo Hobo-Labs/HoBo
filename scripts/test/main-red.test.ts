@@ -45,6 +45,7 @@ function fakeHttp(
 	const http: Http = {
 		token: "",
 		requests: () => calls.length,
+		allowance: () => undefined,
 		raw: () => Promise.reject(new Error("no raw reads")),
 		github(path, request) {
 			const method = request?.method ?? "GET";

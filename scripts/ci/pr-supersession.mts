@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { GithubThrottled, githubThrottle } from "#hobo/ci-core/stranded-sweep";
 
 export type OpenPull = Readonly<{
 	number: number;
@@ -114,8 +115,6 @@ export function parsePullsPage(
 	return pulls;
 }
 
-export class RateLimited extends Error {}
-
 export function shouldDryRun(value: string | undefined): boolean {
 	return value !== "false";
 }
@@ -131,10 +130,11 @@ function requestHeaders(token: string, json: boolean): Headers {
 }
 
 async function checked(response: Response, what: string): Promise<string> {
-	if (response.status === 403 || response.status === 429)
-		throw new RateLimited(`${what} answered ${response.status}`);
+	const text = await response.text();
+	const throttle = githubThrottle(response.status, response.headers, text);
+	if (throttle) throw new GithubThrottled(what, response.status, throttle);
 	if (!response.ok) throw new Error(`${what} answered ${response.status}`);
-	return response.text();
+	return text;
 }
 
 async function getJson(
@@ -413,7 +413,7 @@ async function main(): Promise<void> {
 				{ body: supersessionComment(item) },
 			);
 		} catch (error) {
-			if (!(error instanceof RateLimited)) throw error;
+			if (!(error instanceof GithubThrottled)) throw error;
 			process.stdout.write(
 				`rate limited after ${closed}; the next run continues: ${error.message}\n`,
 			);

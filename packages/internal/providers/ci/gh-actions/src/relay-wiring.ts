@@ -6,6 +6,10 @@ import {
 	type RunnerOrderSource,
 } from "@hobo/ci-core";
 import { SqliteInsightStore } from "@hobo/ci-core/insights/history-sqlite";
+import {
+	leaseRouteEvent,
+	type ReservedLease,
+} from "@hobo/ci-core/runner-order";
 import { SqliteRouteJournal } from "@hobo/ci-core/runner-order/journal-sqlite";
 import { SqliteMachineRegistry } from "@hobo/ci-core/runner-order/machine-registry-sqlite";
 import { openSqlite } from "@hobo/core/sqlite";
@@ -27,7 +31,7 @@ import type { ControlAuthenticator } from "./control-auth.js";
 import type { GithubTransport } from "./github.js";
 import type { VerifiedWebhook } from "./http-handler.js";
 import { InsightIngest } from "./insight-ingest.js";
-import { createReadApi } from "./read-api.js";
+import { createReadApi, type ReadApiDeps } from "./read-api.js";
 import {
 	createRelayAnswerer,
 	GithubCiFile,
@@ -37,6 +41,7 @@ import {
 	type RelayRescueSummary,
 	type RelaySweepSummary,
 } from "./relay-answer/index.js";
+import { recordRoute } from "./route-recorder.js";
 import { DEFAULT_RUNNER_ORDER } from "./runner-order-catalog.js";
 import { GithubRunnerServiceClient } from "./runner-protocol/client.js";
 import { parseJitConfig } from "./runner-protocol/jit-config.js";
@@ -111,6 +116,7 @@ export type RelayWiring = Readonly<{
 	onWebhook(webhook: VerifiedWebhook): Promise<AutoRetryOutcome | undefined>;
 	control(request: Request): Promise<Response | undefined>;
 	journal: RouteJournal | undefined;
+	recordLease(reserved: ReservedLease): Promise<void>;
 	close(): void;
 }>;
 
@@ -157,6 +163,47 @@ class ConnectedOrderSource implements RunnerOrderSource {
 	}
 }
 
+export type ConnectedReadApiOptions = Readonly<{
+	authenticate: ControlAuthenticator;
+	connections: () => Promise<readonly WiredConnection[]>;
+	github: GithubTransport;
+	journal: RouteJournal | undefined;
+	machines?: ReadApiDeps["machines"];
+	insights?: ReadApiDeps["insights"];
+	nowMs: () => number;
+}>;
+
+export function createConnectedReadApi(
+	options: ConnectedReadApiOptions,
+): ReturnType<typeof createReadApi> {
+	const { connections } = options;
+	return createReadApi({
+		authenticate: options.authenticate,
+		repositories: async ({ accountId, installationIds }) =>
+			(await connections())
+				.filter(
+					(connection) =>
+						connection.accountId === accountId &&
+						installationIds.includes(connection.installationId),
+				)
+				.map((connection) => ({
+					name: connection.repository,
+					public: connection.public,
+				})),
+		order: new ConnectedOrderSource(options.github, async (repository) =>
+			(await connections()).find((connection) =>
+				sameRepository(connection.repository, repository),
+			),
+		),
+		journal: options.journal,
+		machines: options.machines,
+		insights: options.insights,
+		minutes: undefined,
+		githubRate: GITHUB_STANDARD_RATE,
+		nowMs: options.nowMs,
+	});
+}
+
 export function createRelayWiring(options: RelayWiringOptions): RelayWiring {
 	const { flags, github } = options;
 	const nowMs = options.nowMs ?? Date.now;
@@ -187,25 +234,13 @@ export function createRelayWiring(options: RelayWiringOptions): RelayWiring {
 
 	const readApi =
 		flags.readApi && options.authenticate
-			? createReadApi({
+			? createConnectedReadApi({
 					authenticate: options.authenticate,
-					repositories: async (accountId) =>
-						(await options.connections())
-							.filter((connection) => connection.accountId === accountId)
-							.map((connection) => ({
-								name: connection.repository,
-								public: connection.public,
-							})),
-					order: new ConnectedOrderSource(github, async (repository) =>
-						(await options.connections()).find((connection) =>
-							sameRepository(connection.repository, repository),
-						),
-					),
+					connections: options.connections,
+					github,
 					journal,
 					machines,
 					insights,
-					minutes: undefined,
-					githubRate: GITHUB_STANDARD_RATE,
 					nowMs,
 				})
 			: undefined;
@@ -332,6 +367,17 @@ export function createRelayWiring(options: RelayWiringOptions): RelayWiring {
 			return readApi ? readApi(request) : undefined;
 		},
 		journal,
+		async recordLease(reserved) {
+			await recordRoute(
+				journal && {
+					journal,
+					node: options.node,
+					onFailure: (mode) => log("hobo_ci_route_record_failed", { mode }),
+				},
+				"lease",
+				({ node }) => leaseRouteEvent(reserved, node),
+			);
+		},
 		close() {
 			db?.close();
 		},

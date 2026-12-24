@@ -6,6 +6,11 @@ import {
 	applicationPanel,
 	applicationSummary,
 } from "./application-panel.js";
+import {
+	installationClient,
+	installationPanel,
+	installationStyle,
+} from "./installation-panel.js";
 import { sessionClient, signInPrompt } from "./owner-session.js";
 import { serviceClient, servicePanel } from "./stack-panel.js";
 
@@ -75,7 +80,7 @@ label{display:block;font-weight:600;margin:1rem 0}
 .row+.row{margin-top:.8rem}.row label{flex:1 1 10rem;margin:0}
 pre{padding:1rem;background:var(--cream);white-space:pre-wrap;overflow-wrap:anywhere}
 code{overflow-wrap:anywhere}
-[hidden]{display:none!important}
+${installationStyle}[hidden]{display:none!important}
 `;
 
 const content = `
@@ -84,10 +89,11 @@ const content = `
 <div class="line"><p id="scope"></p><p id="message" role="status" aria-live="polite">Checking access…</p></div>
 <div class="line"><h1 id="application">Deployment controls</h1><strong id="health"></strong></div>
 <dl id="facts" class="facts"></dl>
+<p id="chosen" hidden></p>
 <div class="row"><p id="next"></p><a class="primary" id="open" hidden></a><button id="confirm" hidden>Confirm a reply</button><button id="resume" hidden>Plan resume</button><button id="retry" hidden>Plan retry</button><button id="restart" hidden>Plan restart</button><button id="pause" hidden>Plan pause</button><button id="restore" hidden>Plan restore</button><a href="#plan" id="change">Plan a change</a></div>
-${applicationSummary}<div id="context" hidden></div>
+${installationPanel}${applicationSummary}<div id="context" hidden></div>
 ${servicePanel}
-${applicationPanel}<div class="grid">
+${applicationPanel}<div class="grid" id="controls">
 <section id="planning">
 <h2>Plan a change</h2>
 <form id="plan">
@@ -113,7 +119,7 @@ ${applicationPanel}<div class="grid">
 <pre id="audit" hidden></pre>
 </section>
 </div>
-<details>
+<details id="share">
 <summary>Share access</summary>
 <form id="sharing">
 <div class="row"><label>Identity type<select id="kind"><option>user</option><option>agent</option><option>service</option></select></label>
@@ -234,6 +240,7 @@ async function send(body,done,path="/v1/operations") {
   const section=page.querySelector("section[data-observation]")
   const result=JSON.parse(section.dataset.observation)
   done(result)
+  if(!get("installation").hidden)return
   if(fact&&reply.headers.get("x-hobo-application-stack")==="available"){
    serviceSource={resource:result.scope.resource,revision:fact.revision}
    get("services").hidden=false
@@ -315,7 +322,9 @@ function suggest(){
  get("target").value=value("action")==="promote"?"":value("action")==="restore"?fact.rollbackRef:fact.revision
 }
 ${serviceClient}
-${applicationClient}function clearObservation(){
+${applicationClient}let installedProject
+${installationClient}function clearObservation(){
+ clearInstallation()
  clearServices()
  clearApplication()
  fact=deployment=undefined
@@ -327,6 +336,9 @@ ${applicationClient}function clearObservation(){
  for(const id of ["id","approval","target","grant"])get(id).value=""
 }
 function onObservation(r){
+ showChosen(r.scope.project)
+ installedProject=r.scope.project
+ if(renderInstallation(r.installation,installedProject))return
  fact=r.fact
  offered=r.actions
  get("planning").hidden=get("change").hidden=offered?.length===0
@@ -433,7 +445,7 @@ async function start(){
  const operationId=operation()
  if(!operationId)return
  get("id").value=operationId
- if(refused===403)return
+ if(refused===403||!get("installation").hidden)return
  await send({intent:"inspect",operationId},review)
  if(!approval&&!operation())await observe("diagnose")
 }

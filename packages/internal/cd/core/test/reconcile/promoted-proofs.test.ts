@@ -198,8 +198,8 @@ describe("drift-orphan-sweep-contract", () => {
 			g.ctx,
 		);
 		let crash = true;
-		g.store.beforeAppend = (stream) => {
-			if (crash && stream === ORCHESTRATOR_LEDGER.stream(CAMP)) {
+		g.store.beforeAppend = (_, events) => {
+			if (crash && events[0]?.type === ORCHESTRATOR_LEDGER.realized) {
 				crash = false;
 				throw new Error("crash before the ledger write");
 			}

@@ -21,6 +21,7 @@ const observed = {
 	revision: "owner@example.org",
 	reachability: "unexpected-response" as const,
 	backup: "failed" as const,
+	backupCompletedAtMs: now - day,
 	services: [
 		{
 			name: "private-chat",
@@ -69,6 +70,8 @@ it("previews exactly what the owner can read, without seeded private values or a
 		state: "degraded",
 		reachability: "unexpected-response",
 		deleteAfterMs: now + day,
+		backup: "failed",
+		backupCompletedAtMs: now - day,
 		faults: status.faults.map(({ reason, correlationId }) => ({
 			reason,
 			correlationId,

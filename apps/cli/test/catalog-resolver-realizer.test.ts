@@ -10,6 +10,8 @@ import {
 	BuildRecordSchema,
 	type CampId,
 	CampManagement,
+	CD_EVENTS,
+	CD_STREAMS,
 	ReasonRecordSchema,
 	ReconcileObservationRecordSchema,
 	ReconcileStatus,
@@ -22,14 +24,17 @@ import {
 	gitTreeSha,
 	STATIC_SITE_TREE_CONTRACT,
 } from "@hobo/cloud-github";
-import { isLatin1Transport } from "@hobo/cloud-oci-registry";
+import {
+	declareLatin1Transport,
+	isLatin1Transport,
+} from "@hobo/cloud-oci-registry";
 import { RESOLVER_ERROR_CODES, type TransportRequest } from "@hobo/core";
 import { repoPath } from "@hobo/repo-root";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
 } from "@hobo/runtime-local";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
 	catalogPlannerProviders,
 	createCatalogResolverRealizer,
@@ -642,7 +647,7 @@ describe("createCatalogResolverRealizer", () => {
 				ReconcileStatus.CONVERGING,
 			);
 			const preview = netlifyPreview(bytes);
-			const open = () =>
+			const open = (http = preview.http) =>
 				createCatalogResolverRealizer({
 					store,
 					topology: { camps: async () => [site], camp: async () => site },
@@ -650,8 +655,17 @@ describe("createCatalogResolverRealizer", () => {
 					artifacts: { get: async (id) => artifacts.get(id) },
 					now: ctx.now,
 					credentials: { resolve: async () => ({ token: "test" }) },
-					http: preview.http,
+					http,
 				});
+			const pass = new AbortController();
+			const interrupted = await open(async (request) => {
+				pass.abort();
+				return preview.http(request);
+			}).converge({ ...input, signal: pass.signal }, ctx);
+			expect(interrupted.reasons.map((r) => r.code)).toEqual([
+				"reconcile-cancelled",
+			]);
+			expect(preview.posts).toBe(0);
 			const ready = await open().converge(input, ctx);
 			expect(ready.status, JSON.stringify(ready.reasons)).toBe(
 				ReconcileStatus.CONVERGED,
@@ -675,6 +689,278 @@ describe("createCatalogResolverRealizer", () => {
 			await rm(dir, { recursive: true, force: true });
 		}
 	});
+	describe("a host that loses the Camp in the middle of a publish", () => {
+		const images = ["hobo-cli", "hobo-sdk"].map((name) => {
+			const body = JSON.stringify({
+				schemaVersion: 2,
+				mediaType: "application/vnd.oci.image.index.v1+json",
+				manifests: [],
+				annotations: { name },
+			});
+			const digest = `sha256:${createHash("sha256").update(body).digest("hex")}`;
+			return { name, body, digest };
+		});
+		const record = create(BuildRecordSchema, {
+			buildId: DIGEST,
+			manifest: create(BuildManifestRecordSchema, {
+				labels: { [L.ociTags]: "v1" },
+				artifacts: images.map(({ name, digest }) => ({
+					name,
+					kind: ArtifactKind.OCI_IMAGE,
+					digest,
+					coordinate: `ghcr.io/hobo/${name}@${digest}`,
+				})),
+			}),
+		});
+
+		async function openStore() {
+			const dir = await mkdtemp(join(tmpdir(), "catalog-lease-"));
+			const store = {
+				...createRuntimeLocalEventStore({
+					dataDir: dir,
+					clock: createManualClock("2026-10-29T12:00:00Z"),
+				}),
+			};
+			onTestFinished(async () => {
+				store.close();
+				await rm(dir, { recursive: true, force: true });
+			});
+			return store;
+		}
+
+		async function publish(
+			duringFirstWrite: (
+				store: ReturnType<typeof createRuntimeLocalEventStore>,
+			) => Promise<void> | void,
+			signal = new AbortController().signal,
+		) {
+			const store = await openStore();
+			const declared = camp("@hobo/cloud-oci-registry", OCI_LABELS);
+			const writes: string[] = [];
+			const tagged = new Set<string>();
+			const realizer = createCatalogResolverRealizer({
+				store,
+				topology: {
+					camps: async () => [declared],
+					camp: async () => declared,
+				},
+				build: async () => record,
+				artifacts: noArtifacts,
+				http: async (request) => {
+					const path = new URL(request.url).pathname;
+					const image = images.find(({ name }) => path.includes(`/${name}/`));
+					if (request.method === "PUT") {
+						writes.push(path);
+						tagged.add(path);
+						if (writes.length === 1) await duringFirstWrite(store);
+						return {
+							status: 201,
+							headers: { "docker-content-digest": image?.digest ?? "" },
+							body: "",
+						};
+					}
+					const found = path.includes("sha256:") || tagged.has(path);
+					return found
+						? {
+								status: 200,
+								headers: {
+									"docker-content-digest": image?.digest ?? "",
+									"content-type": "application/vnd.oci.image.index.v1+json",
+								},
+								body: image?.body ?? "",
+							}
+						: { status: 404, headers: {}, body: "" };
+				},
+				credentials: { resolve: async () => ({ token: "t" }) },
+				now: () => 0,
+			});
+			const result = await realizer.converge({ ...input, signal }, {
+				tenant: "acme",
+			} as never);
+			return { result, writes };
+		}
+
+		const reportStatus = (
+			store: ReturnType<typeof createRuntimeLocalEventStore>,
+			fenceToken: bigint,
+		) =>
+			store.append(
+				CD_STREAMS.campStatus(CAMP_ID),
+				[{ type: CD_EVENTS.ReconcileStarted, data: {} }],
+				{
+					expectedSeq: 0,
+					actor: { kind: "service", id: "conductor:other" },
+					tenant: "acme",
+					fenceToken,
+				},
+			);
+
+		it("publishes every image while it holds the Camp", async () => {
+			const { result, writes } = await publish(async (store) => {
+				await reportStatus(store, 1n);
+			});
+			expect(result.reasons).toEqual([]);
+			expect(writes).toEqual([
+				"/v2/hobo/hobo-cli/manifests/v1",
+				"/v2/hobo/hobo-sdk/manifests/v1",
+			]);
+		});
+
+		it("publishes nothing more after another host has taken over", async () => {
+			const { result, writes } = await publish(async (store) => {
+				await reportStatus(store, 2n);
+			});
+			expect(writes).toEqual(["/v2/hobo/hobo-cli/manifests/v1"]);
+			expect(result.status).toBe(ReconcileStatus.BLOCKED);
+			expect(result.reasons.map((r) => r.code)).toEqual(["stale-fence"]);
+		});
+
+		it("publishes nothing more when the lease can no longer be checked", async () => {
+			const { result, writes } = await publish((store) => {
+				Object.assign(store, {
+					loadStreamHead: async () => {
+						throw new Error("synthetic-private-store.invalid");
+					},
+				});
+			});
+			expect(writes).toEqual(["/v2/hobo/hobo-cli/manifests/v1"]);
+			expect(result.status).toBe(ReconcileStatus.CONVERGING);
+			expect(result.reasons.map((r) => r.code)).toEqual(["store-unavailable"]);
+		});
+
+		it("uploads no more binary image content after another host has taken over", async () => {
+			const layer = Uint8Array.from([0, 159, 146, 150, 255]);
+			const sha = (bytes: Uint8Array) =>
+				`sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+			const config = new TextEncoder().encode("{}");
+			const blob = (mediaType: string, bytes: Uint8Array) => ({
+				mediaType,
+				digest: sha(bytes),
+				size: bytes.byteLength,
+			});
+			const manifest = new TextEncoder().encode(
+				JSON.stringify({
+					schemaVersion: 2,
+					mediaType: "application/vnd.oci.image.manifest.v1+json",
+					config: blob("application/vnd.oci.image.config.v1+json", config),
+					layers: [blob("application/vnd.oci.image.layer.v1.tar", layer)],
+				}),
+			);
+			const stored = new Map(
+				[config, layer, manifest].map((bytes) => [sha(bytes), bytes]),
+			);
+			const upload = async (takeOver: boolean) => {
+				const store = await openStore();
+				const sent: string[] = [];
+				const outside = vi
+					.spyOn(globalThis, "fetch")
+					.mockRejectedValue(new Error("left the supplied transport"));
+				onTestFinished(() => outside.mockRestore());
+				const declared = camp("@hobo/cloud-oci-registry", OCI_LABELS);
+				const present = new Set<string>();
+				const realizer = createCatalogResolverRealizer({
+					store,
+					topology: {
+						camps: async () => [declared],
+						camp: async () => declared,
+					},
+					build: async () =>
+						create(BuildRecordSchema, {
+							buildId: DIGEST,
+							manifest: create(BuildManifestRecordSchema, {
+								labels: { [L.ociTags]: "v1" },
+								artifacts: [
+									{
+										name: "hobo-cli",
+										kind: ArtifactKind.OCI_IMAGE,
+										digest: sha(manifest),
+										coordinate: `ghcr.io/hobo/hobo-cli@${sha(manifest)}`,
+									},
+								],
+							}),
+						}),
+					artifacts: { get: async (digest) => stored.get(digest) },
+					http: declareLatin1Transport(async (request) => {
+						const url = new URL(request.url);
+						const reply = (status: number, digest = "", body = "") => ({
+							status,
+							headers: {
+								"docker-content-digest": digest,
+								"content-type": "application/vnd.oci.image.manifest.v1+json",
+								location: "/v2/hobo/hobo-cli/blobs/uploads/1",
+							},
+							body,
+						});
+						if (request.method === "GET" || request.method === "HEAD") {
+							const name = url.pathname.split("/").at(-1) ?? "";
+							return present.has(name)
+								? reply(
+										200,
+										sha(manifest),
+										Buffer.from(stored.get(name) ?? manifest).toString(
+											"latin1",
+										),
+									)
+								: reply(404);
+						}
+						sent.push(request.method);
+						if (takeOver && sent.length === 1) await reportStatus(store, 2n);
+						if (request.method === "POST") return reply(202);
+						const name =
+							url.searchParams.get("digest") ??
+							url.pathname.split("/").at(-1) ??
+							"";
+						present.add(name);
+						return reply(
+							201,
+							name.startsWith("sha256:") ? name : sha(manifest),
+						);
+					}),
+					credentials: { resolve: async () => ({ token: "t" }) },
+					now: () => 0,
+				});
+				const result = await realizer.converge(input, {
+					tenant: "acme",
+				} as never);
+				return { codes: result.reasons.map((r) => r.code), sent, outside };
+			};
+			const whole = await upload(false);
+			expect(whole.codes).toEqual([]);
+			expect(whole.sent.length).toBeGreaterThan(3);
+			const stopped = await upload(true);
+			expect(stopped.codes).toEqual(["stale-fence"]);
+			expect(stopped.sent).toEqual(["POST"]);
+			expect(stopped.outside).not.toHaveBeenCalled();
+		});
+
+		it("publishes nothing more once its pass is aborted", async () => {
+			const pass = new AbortController();
+			const { result, writes } = await publish(
+				() => pass.abort(),
+				AbortSignal.any([AbortSignal.timeout(60_000), pass.signal]),
+			);
+			expect(writes).toEqual(["/v2/hobo/hobo-cli/manifests/v1"]);
+			expect(result.status).toBe(ReconcileStatus.CONVERGING);
+			expect(result.reasons.map((r) => r.code)).toEqual([
+				"reconcile-cancelled",
+			]);
+		});
+
+		it("finishes a publish that outlasts the time budget of its pass", async () => {
+			const budget = AbortSignal.timeout(1);
+			const { result, writes } = await publish(
+				() =>
+					new Promise<void>((resolve) => {
+						if (budget.aborted) resolve();
+						else budget.addEventListener("abort", () => resolve());
+					}),
+				budget,
+			);
+			expect(result.reasons).toEqual([]);
+			expect(writes).toHaveLength(2);
+		});
+	});
+
 	it("reports a resolver refusal as BLOCKED with its typed code, never converged", async () => {
 		// SAFETY: the catalog realizer never reads the CD context.
 		const observed = await realizer().converge(input, {} as never);

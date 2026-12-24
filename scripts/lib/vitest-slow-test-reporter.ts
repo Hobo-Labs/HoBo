@@ -1,6 +1,5 @@
 import { appendFileSync } from "node:fs";
 import { relative } from "node:path";
-import type { Reporter } from "vitest/node";
 
 const REPORTED_SHARE = 0.5;
 
@@ -75,7 +74,7 @@ export function slowTestSummary(
 	].join("\n");
 }
 
-export default class SlowTestReporter implements Reporter {
+export default class SlowTestReporter {
 	onTestRunEnd(modules: readonly FinishedModule[]): void {
 		const run = findSlowTests(modules);
 		const file = process.env.HOBO_SLOW_TESTS_FILE;

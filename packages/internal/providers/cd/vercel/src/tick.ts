@@ -63,7 +63,7 @@ export async function runTick(deps: TickDeps = {}): Promise<void> {
 		);
 		return;
 	}
-	const { tick, reconciled, journal } = report;
+	const { tick, reconciled, journal, escalations } = report;
 	const failed = reconciled.filter((camp) => !camp.ok);
 	write(
 		`${JSON.stringify({
@@ -75,6 +75,7 @@ export async function runTick(deps: TickDeps = {}): Promise<void> {
 			...(journal.state === "failed"
 				? { journalDetail: journal.detail }
 				: undefined),
+			...(escalations ? { escalations } : undefined),
 		})}\n`,
 	);
 }

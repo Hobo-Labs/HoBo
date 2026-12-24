@@ -442,13 +442,13 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		const shared = makeTempDir(`hobo-alchemy-${name}-shared-`);
 		const authDb = join(shared, "auth.sqlite");
 		let heldCookieHeader: string | null = null;
+		const firstKey = "cached-session-signing-secret-at-least-32-chars";
+		let signingKey = firstKey;
 		const cli = createBrokerAwareLoginCommand({
 			env: { HOBO_HOME: home },
 			alchemyAuth: () => ({
 				resolveOwnerSecret: (secret: string) =>
-					secret === "HOBO_AUTH_SECRET"
-						? "cached-session-signing-secret-at-least-32-chars"
-						: undefined,
+					secret === "HOBO_AUTH_SECRET" ? signingKey : undefined,
 				sessionCustody: {
 					getSessionCookie: () => heldCookieHeader,
 					putSessionCookie: (cookie: string) => {
@@ -476,8 +476,15 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		return {
 			home,
 			shared,
-			revoke: (more: { readonly "secondary-db"?: string } = {}) =>
-				cli.run(makeLoginInput({ revoke: true, home, ...more }, home)),
+			signWith: (key = firstKey) => {
+				signingKey = key;
+			},
+			revoke: (
+				more: {
+					readonly "secondary-db"?: string;
+					readonly issuer?: string;
+				} = {},
+			) => cli.run(makeLoginInput({ revoke: true, home, ...more }, home)),
 			setup: (more: { readonly "secondary-db": string }) =>
 				cli.run(
 					makeLoginInput(
@@ -719,6 +726,48 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		expect(revoked.data).toMatchObject({ revoked: true });
 		expect(cached()[1]).toBe(0);
 	});
+
+	it.each([
+		["another issuer", { issuer: "https://auth.example.test" }, undefined],
+		[
+			"another signing key",
+			{},
+			"another-signing-secret-at-least-32-characters",
+		],
+	])(
+		"does not confirm a revoke with %s while the auth store still has the session",
+		async (what, flags, key) => {
+			const box = await signIn(
+				`still-stored-${what.replaceAll(" ", "-")}`,
+				() => ({}),
+			);
+			const inStore = (sql: string) => {
+				const db = openSqlite(box.authDb);
+				try {
+					db.exec(sql);
+				} finally {
+					db.close();
+				}
+			};
+			const unconfirmed = {
+				ok: false,
+				code: "HOBO_AUTH_REVOCATION_UNCONFIRMED",
+			};
+			inStore(
+				`CREATE TRIGGER keep_session BEFORE DELETE ON "session" BEGIN SELECT RAISE(ABORT, 'refused'); END`,
+			);
+			expect(await box.revoke()).toMatchObject(unconfirmed);
+			inStore("DROP TRIGGER keep_session");
+			box.signWith(key);
+			expect(await box.revoke(flags)).toMatchObject(unconfirmed);
+			expect(box.sessions()).toBe(1);
+			box.signWith();
+			expect((await box.revoke()).data).toMatchObject({ revoked: true });
+			expect(box.sessions()).toBe(0);
+			expect((await box.resume()).ok).toBe(false);
+		},
+		120_000,
+	);
 
 	it("fails closed when owner://HOBO_AUTH_SECRET rotates underneath an existing session", async () => {
 		const home = makeTempDir("hobo-alchemy-rotate-");
@@ -970,5 +1019,65 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 			makeLoginInput({ resume: true, home }, home),
 		);
 		expect(resumedFresh.ok).toBe(true);
+	});
+
+	it("recovers after a refused store and migrates the store of a Ready workspace", async () => {
+		const home = makeTempDir("hobo-alchemy-ready-store-");
+		let heldCookieHeader: string | null = null;
+		const cli = createBrokerAwareLoginCommand({
+			env: { HOBO_HOME: home },
+			alchemyAuth: () => ({
+				resolveOwnerSecret: (name: string) =>
+					name === "HOBO_AUTH_SECRET"
+						? "ready-store-signing-secret-at-least-32-chars"
+						: undefined,
+				sessionCustody: {
+					getSessionCookie: () => heldCookieHeader,
+					putSessionCookie: (cookie: string) => {
+						heldCookieHeader = cookie;
+					},
+				},
+			}),
+		});
+		const setup = () =>
+			cli.run(
+				makeLoginInput(
+					{
+						setup: true,
+						home,
+						workspace: "ws-ready-store",
+						session: "sess-ready-store",
+						email: "ready-store@hobo.localhost",
+						box: "box-ready-store",
+					},
+					home,
+				),
+			);
+		const store = (sql: string) => {
+			const db = openSqlite(join(home, "better-auth.sqlite"));
+			try {
+				return db.prepare(sql).all();
+			} finally {
+				db.close();
+			}
+		};
+		const sessionIndex =
+			"SELECT name FROM sqlite_master WHERE name = 'session_userId_idx'";
+
+		store('CREATE TABLE "user" ("id" text primary key)');
+		expect((await setup()).code).toBe("HOBO_AUTH_STORE_NOT_READY");
+		store('DROP TABLE "user"');
+		expect((await setup()).data).toMatchObject({ workspacePhase: "Ready" });
+		store('DROP INDEX "session_userId_idx"');
+		expect((await setup()).data).toMatchObject({ workspacePhase: "Ready" });
+		expect(store(sessionIndex)).toHaveLength(1);
+
+		store('DROP INDEX "session_userId_idx"');
+		store('DROP INDEX "account_userId_idx"');
+		store('CREATE INDEX "account_userId_idx" ON "account" (lower("userId"))');
+		const refused = await setup();
+		expect(refused.ok).toBe(false);
+		expect(refused.code).toBe("HOBO_AUTH_STORE_NOT_READY");
+		expect(store(sessionIndex)).toHaveLength(0);
 	});
 });

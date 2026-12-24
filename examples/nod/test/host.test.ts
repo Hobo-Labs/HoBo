@@ -1,15 +1,19 @@
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 
 import {
 	approvedDestination,
+	hostCommands,
 	type Run,
+	readableError,
 	requireBuildSpace,
 	requireImageBuilder,
 	requireOutboundAccess,
 } from "../src/host.mts";
+import { proxySettings } from "../src/proxy.mts";
 import { nodRelease } from "../src/release.ts";
 
 const id = `sha256:${"1".repeat(64)}`;
@@ -104,4 +108,53 @@ it("runs the host setup only as root on a supported system", async () => {
 	});
 	expect(result.status).toBe(1);
 	expect(result.stderr).toContain("Run this script as root.");
+});
+
+it("shows why a tool failed without its credentials or terminal codes", async () => {
+	const run = hostCommands(tmpdir());
+	await expect(
+		run("tar", "--list", "--file=missing-password=hunter2hunter2"),
+	).rejects.toThrow(
+		/^tar --list failed\.[^\n]+\ntar: (?!.*hunter2).*\[redacted\]/su,
+	);
+	const build = [
+		...Array.from({ length: 40 }, (_, step) => `step ${step}`),
+		"\u001b[31mERROR\u001b[0m: proxy http://owner:hunter2@proxy.test:8080 refused",
+		"password=abc\u200bhunter2",
+		"exit code: 1",
+	].join("\n");
+	const shown = readableError(build);
+	expect(shown).toMatch(/^step 2\d\n/u);
+	expect(shown).toContain("ERROR: proxy [redacted] refused");
+	expect(shown).toMatch(/exit code: 1$/u);
+	expect(shown).not.toContain("hunter2");
+	expect(shown).not.toContain("\u001b");
+});
+
+it("passes the shell’s proxy to image builds by name only", () => {
+	const address = "http://owner:hunter2@proxy.test:8080";
+	const remote = proxySettings({
+		HTTPS_PROXY: "http://ignored.test",
+		https_proxy: address,
+		NO_PROXY: "internal.test",
+	});
+	expect(remote.variables).toEqual({
+		HTTPS_PROXY: address,
+		https_proxy: address,
+		NO_PROXY: "internal.test",
+		no_proxy: "internal.test",
+	});
+	expect(remote.buildOptions).toContain("HTTPS_PROXY");
+	expect(remote.buildOptions.join()).not.toMatch(/hunter2|--network/u);
+	for (const host of ["127.0.0.1", "localhost", "[::1]"])
+		expect(
+			proxySettings({ HTTP_PROXY: `http://${host}:3128` }).buildOptions,
+		).toContain("--network=host");
+	expect(proxySettings({ NO_PROXY: "internal.test" })).toMatchObject({
+		proxied: false,
+		buildOptions: [],
+	});
+	expect(() => proxySettings({ HTTPS_PROXY: "proxy.test:8080" })).toThrow(
+		/Set HTTPS_PROXY to an http/u,
+	);
 });

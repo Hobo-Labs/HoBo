@@ -226,6 +226,30 @@ describe("hobo login — device-code grant (issuer configured)", () => {
 		]);
 	});
 
+	it("accepts a verified token without nbf, which OIDC issuers may omit", async () => {
+		const { nbf: _nbf, ...claims } = svidClaims();
+		const signingInput = [
+			{ alg: "RS256", kid: "kid-1" },
+			{ ...claims, iss: ISSUER },
+		]
+			.map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+			.join(".");
+		const jwt = `${signingInput}.${kms.sign("kid-1", signingInput).toString("base64url")}`;
+		const { fetchImpl } = createFakeIssuerFetch({
+			tokenResponses: [jsonResponse(200, { access_token: jwt })],
+		});
+		const command = createBrokerAwareLoginCommand({
+			env,
+			fetchImpl,
+			persist: false,
+			...seams(),
+		});
+		expect(await command.run(runInput())).toMatchObject({
+			ok: true,
+			data: { authMethod: "device-code", tenant: "acme" },
+		});
+	});
+
 	it("access_denied is a typed failure with remediation (no fixture fallback)", async () => {
 		const { fetchImpl } = createFakeIssuerFetch({
 			tokenResponses: [jsonResponse(400, { error: "access_denied" })],

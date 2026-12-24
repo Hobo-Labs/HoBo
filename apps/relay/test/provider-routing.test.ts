@@ -230,6 +230,23 @@ it("uses account settings on cold hosted instances with no bridge offers, enforc
 	expect((await route(h.relay, "provider=tuist")).status).toBe(409);
 	expect((await save({ disconnect: "depot" })).status).toBe(200);
 	expect((await route(pub.relay, "provider=depot")).status).toBe(409);
+	const recorded = await h.relay.handle(
+		new Request(`${ORIGIN}/ci/accounts/self/routes?since=0&limit=1`, {
+			headers,
+		}),
+	);
+	expect(await recorded.json()).toMatchObject({
+		routes: [
+			{
+				mode: "provider",
+				request: {
+					repository: REPOSITORY,
+					job: "runner route (linux-x64, tuist)",
+				},
+				decision: { outcome: "none" },
+			},
+		],
+	});
 	const fork = await open({
 		repository: repository(),
 		head_repository: { id: 202 },

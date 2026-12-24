@@ -80,6 +80,7 @@
     "apps/cli/test/evals/ceremony-explorer*.eval.test.ts",
     "apps/cli/test/evals/support/**",
     "apps/cli/test/cd-runner-fleet-delivery.test.ts",
+    "apps/cli/test/cd-yard-process-kill-sequence.test.ts",
     "apps/cli/test/cd-md-examples.test.ts"
   ],
   "turbo": true,

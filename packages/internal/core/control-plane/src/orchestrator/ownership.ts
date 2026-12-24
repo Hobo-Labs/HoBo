@@ -10,6 +10,7 @@ export const ANONYMOUS_PRINCIPAL: PrincipalRef = Object.freeze({
 	id: "user:anonymous",
 });
 export const ERASED_PRINCIPAL_PREFIX = "subject:";
+export const MACHINE_ACCOUNT_PREFIX = "machine-account:";
 
 export interface AccountIdentity {
 	readonly issuer: string;
@@ -68,16 +69,30 @@ const UNUSABLE_IDENTITY: AccountIdentity = Object.freeze({
 	tenant: "",
 });
 
-export function usableIdentity(identity: AccountIdentity | undefined): boolean {
-	return identity === undefined || Boolean(identity.issuer && identity.tenant);
+export function isMachineAccount({ id, delegatedBy }: PrincipalRef): boolean {
+	return (
+		id.startsWith(MACHINE_ACCOUNT_PREFIX) ||
+		(delegatedBy !== undefined && isMachineAccount(delegatedBy))
+	);
+}
+
+export function usableIdentity(
+	actor: PrincipalRef,
+	identity: AccountIdentity | undefined,
+): boolean {
+	return (
+		identity === undefined ||
+		(Boolean(identity.issuer && identity.tenant) && !isMachineAccount(actor))
+	);
 }
 
 export function matchesIdentity(
 	recorded: AccountIdentity | undefined,
+	actor: PrincipalRef,
 	identity: AccountIdentity | undefined,
 ): boolean {
 	return (
-		usableIdentity(identity) &&
+		usableIdentity(actor, identity) &&
 		(recorded === undefined ||
 			(recorded.issuer === identity?.issuer &&
 				recorded.tenant === identity.tenant))
@@ -185,10 +200,10 @@ export function holdsDeployment(
 ): boolean {
 	const holder = activeHolder(ownership);
 	return (
-		usableIdentity(identity) &&
+		usableIdentity(actor, identity) &&
 		(holder === undefined ||
 			(samePrincipal(holder, actor) &&
-				matchesIdentity(ownership.holderIdentity, identity)))
+				matchesIdentity(ownership.holderIdentity, actor, identity)))
 	);
 }
 
@@ -199,7 +214,7 @@ export function madePendingClaim(
 ): boolean {
 	return (
 		samePrincipal(pendingClaimBy, actor) &&
-		matchesIdentity(pendingClaimIdentity, identity)
+		matchesIdentity(pendingClaimIdentity, actor, identity)
 	);
 }
 

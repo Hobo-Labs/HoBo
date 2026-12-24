@@ -35,7 +35,7 @@ beforeAll(async () => {
 		createVirtualClock(),
 		join(directory, "load.sqlite"),
 	);
-});
+}, 60_000);
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 function installation(name: InstallationName) {

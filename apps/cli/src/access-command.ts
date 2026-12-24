@@ -21,6 +21,7 @@ import {
 } from "./credential-presenter.js";
 import { isJsonString, type JsonValue } from "./json.js";
 import { type OperationsSession, operate } from "./operations.js";
+import { readTenant } from "./tenant.js";
 
 export interface AccessCommandDeps {
 	readonly operations?: OperationsSession;
@@ -56,7 +57,7 @@ export function createAccessCommand(
 			if (args[0] === "operate") return operate(args, deps.operations, flags);
 			const env = deps.env ?? process.env;
 			const f = flags.subcommandOptions ?? {};
-			const tenant = f.tenant || env.HOBO_TENANT || "local";
+			const tenant = f.tenant || (readTenant(env) ?? "local");
 			const now = deps.now ?? (() => new Date().toISOString());
 			const membership =
 				deps.membership ?? new EnvMembershipService({ tenant, now });
@@ -140,16 +141,19 @@ export function createAccessCommand(
 						approver,
 						ttlSeconds: duration,
 					});
-					const minted = await mintElevatedAccessCapability({
-						subject,
-						isolationClass: targetClass,
-						issuedBy: approver,
-						ttlSeconds: duration,
-						evidence: { kind: "break-glass", ref: granted.id },
-						priorAuthnClass: "development",
-						issuer: elevatedIssuer(),
-						now: now(),
-					});
+					const minted = await mintElevatedAccessCapability(
+						{
+							subject,
+							isolationClass: targetClass,
+							issuedBy: approver,
+							ttlSeconds: duration,
+							evidence: { kind: "break-glass", ref: granted.id },
+							priorAuthnClass: "development",
+							issuer: elevatedIssuer(),
+							now: now(),
+						},
+						{ tenant },
+					);
 					emitProgress(
 						`break-glass granted ${granted.id} exp ${granted.expiresAt}`,
 					);
@@ -217,19 +221,22 @@ export function createAccessCommand(
 					: undefined),
 			});
 
-			const minted = await mintElevatedAccessCapability({
-				subject,
-				isolationClass: targetClass,
-				issuedBy: actor,
-				ttlSeconds: duration,
-				priorAuthnClass: fromClass,
-				evidence: {
-					kind: "lower-env-authn",
-					ref: grant.id,
+			const minted = await mintElevatedAccessCapability(
+				{
+					subject,
+					isolationClass: targetClass,
+					issuedBy: actor,
+					ttlSeconds: duration,
+					priorAuthnClass: fromClass,
+					evidence: {
+						kind: "lower-env-authn",
+						ref: grant.id,
+					},
+					issuer: elevatedIssuer(),
+					now: now(),
 				},
-				issuer: elevatedIssuer(),
-				now: now(),
-			});
+				{ tenant },
+			);
 
 			emitProgress(
 				`access granted ${targetClass} via capability ${minted.capability.id} (exp ${minted.capability.expiresAt})`,

@@ -1,6 +1,6 @@
 {
-  "supported": 66,
-  "total": 101,
+  "supported": 67,
+  "total": 102,
   "definitions": [
     {
       "name": "SandboxAllowance",
@@ -1033,56 +1033,62 @@
       "unsupported": [
         {
           "construct": "embedding:binaryexpr",
-          "at": "relay_job.cue:53:2"
+          "at": "relay_job.cue:51:2"
         }
       ]
     },
     {
+      "name": "QueuedJobRequest",
+      "file": "relay_job.cue",
+      "line": 57,
+      "supported": true
+    },
+    {
       "name": "MachineAdvert",
       "file": "relay_job.cue",
-      "line": 56,
+      "line": 66,
       "supported": true
     },
     {
       "name": "ProviderOutcomeRecord",
       "file": "relay_job.cue",
-      "line": 77,
+      "line": 87,
       "supported": true
     },
     {
       "name": "ProviderHealthRecord",
       "file": "relay_job.cue",
-      "line": 79,
+      "line": 89,
       "supported": true
     },
     {
       "name": "InsightConclusion",
       "file": "relay_job.cue",
-      "line": 88,
+      "line": 98,
       "supported": true
     },
     {
       "name": "StepFact",
       "file": "relay_job.cue",
-      "line": 90,
+      "line": 100,
       "supported": true
     },
     {
       "name": "JobFact",
       "file": "relay_job.cue",
-      "line": 98,
+      "line": 108,
       "supported": true
     },
     {
       "name": "RunFact",
       "file": "relay_job.cue",
-      "line": 114,
+      "line": 124,
       "supported": true
     },
     {
       "name": "RelayJobRecord",
       "file": "relay_job.cue",
-      "line": 133,
+      "line": 143,
       "supported": false,
       "unsupported": [
         {
@@ -1092,7 +1098,7 @@
         },
         {
           "construct": "embedding:binaryexpr",
-          "at": "relay_job.cue:53:2",
+          "at": "relay_job.cue:51:2",
           "via": "#RunnerRouteEvent"
         }
       ]
@@ -1100,7 +1106,7 @@
     {
       "name": "RelayJob",
       "file": "relay_job.cue",
-      "line": 134,
+      "line": 144,
       "supported": false,
       "unsupported": [
         {
@@ -1180,7 +1186,7 @@
         },
         {
           "construct": "embedding:binaryexpr",
-          "at": "relay_job.cue:53:2",
+          "at": "relay_job.cue:51:2",
           "via": "#RunnerRouteEvent"
         },
         {

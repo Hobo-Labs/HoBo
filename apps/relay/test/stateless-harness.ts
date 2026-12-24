@@ -199,6 +199,7 @@ export type StatelessHarness = Awaited<ReturnType<typeof openStatelessRelay>>;
 export async function openStatelessRelay(
 	options: {
 		failCache?: () => boolean;
+		failCommand?: (command: readonly (string | number)[]) => boolean;
 		routeIdentity?: import("@hobo/ci-gh-actions").RouteIdentity;
 		providerRun?: {
 			repository: object;
@@ -224,7 +225,8 @@ export async function openStatelessRelay(
 	let engine = createMemoryRedisExecutor({ now: () => nowMs });
 	const meter = meterExecutor({
 		execute: (command) => {
-			if (options.failCache?.()) throw new Error("cache unreachable");
+			if (options.failCache?.() || options.failCommand?.(command))
+				throw new Error("cache unreachable");
 			return engine.execute(command);
 		},
 	});

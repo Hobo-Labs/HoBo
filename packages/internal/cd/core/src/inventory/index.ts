@@ -1,4 +1,10 @@
 export {
+	type CampContact,
+	CONTACT_METRIC,
+	createCampContact,
+	withFirstContact,
+} from "./contact.js";
+export {
 	AUTO_TAINTS,
 	type ContactState,
 	claimConflicts,

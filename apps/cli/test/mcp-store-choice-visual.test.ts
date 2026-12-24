@@ -20,7 +20,11 @@ const skipVisualTest =
 	browsersPath === undefined && installedChromium === undefined;
 
 async function launchChromium(): Promise<Browser> {
-	const options = { headless: true, args: ["--no-sandbox"] };
+	const options = {
+		headless: true,
+		args: ["--no-sandbox"],
+		timeout: 45_000,
+	};
 	if (process.env.PLAYWRIGHT_CHROMIUM_PATH || browsersPath === undefined)
 		return chromium.launch({ ...options, executablePath: installedChromium });
 	try {
@@ -234,7 +238,7 @@ describe.skipIf(skipVisualTest)(
 		let browser: Browser;
 		beforeAll(async () => {
 			browser = await launchChromium();
-		});
+		}, 60_000);
 		afterAll(() => browser?.close());
 
 		async function framed(

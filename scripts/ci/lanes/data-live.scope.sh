@@ -26,6 +26,7 @@ result="$(git diff --name-only "$CI_BASE" HEAD \
     packages/internal/data/postgres/test/engine-hardening-live.test.ts \
     packages/internal/data/postgres/test/native-live.test.ts \
     packages/internal/data/postgres/test/cross-engine-live.test.ts \
+    packages/internal/economics/billing/test/billing-postgres.test.ts \
     packages/internal/economics/broker/test/budget-fleet-postgres.test.ts \
     packages/internal/economics/broker/test/budget-postgres.test.ts \
     packages/internal/economics/broker/test/fenced-budget-settlement.test.ts \

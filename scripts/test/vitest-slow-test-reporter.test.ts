@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
+import type { Reporter } from "vitest/node";
+import SlowTestReporter, {
 	findSlowTests,
 	slowTestSummary,
 } from "../lib/vitest-slow-test-reporter.ts";
@@ -26,6 +27,11 @@ const timed = (fullName: string, duration?: number, timeout?: number) => ({
 });
 
 describe("slow test report", () => {
+	it("is a reporter Vitest can call", () => {
+		const reporter: Reporter = new SlowTestReporter();
+		expect(reporter.onTestRunEnd).toBeTypeOf("function");
+	});
+
 	it("compares each test with its own limit and reports only those over half", () => {
 		const run = findSlowTests([
 			{

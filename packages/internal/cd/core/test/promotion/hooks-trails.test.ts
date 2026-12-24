@@ -161,7 +161,7 @@ describe("hook runner", () => {
 		};
 		const hooks = createHookRunner({
 			runbooks: { run },
-			suites: { run },
+			suites: { supports: async () => true, run },
 			notify: new FakeNotify(),
 			telemetry: new RecordingTelemetry(),
 		});
@@ -189,6 +189,7 @@ describe("hook runner", () => {
 		const hooks = createHookRunner({
 			runbooks: new FakeRunbooks(),
 			suites: {
+				supports: async () => true,
 				run: async () => ({
 					ok: false as const,
 					reasons: [

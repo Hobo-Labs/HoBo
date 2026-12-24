@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { GithubAppTransport } from "../src/github.js";
 import { startRelayFromEnvironment } from "../src/main.js";
-import { config, NOW, run, SECRET } from "./fixtures.js";
+import { config, job, NOW, run, SECRET } from "./fixtures.js";
 
 async function freePort(): Promise<number> {
 	const server = createServer();
@@ -181,6 +181,23 @@ describe("the relay entry's wiring", () => {
 			const anonymous = await fetch(`${origin}/ci/accounts/self/runs`);
 			expect(anonymous.status).toBe(401);
 			await anonymous.body?.cancel();
+			const configured = await running.store.configuration();
+			const [account] = configured?.configuration?.accounts ?? [];
+			if (!account) throw new Error("fixture account");
+			const lease = await running.store.reserve(
+				account,
+				Object.assign(job(7), { name: "test" }),
+				NOW,
+			);
+			await vi.waitFor(async () => {
+				const routes = await fetch(
+					`${origin}/ci/accounts/self/routes?since=${Date.parse(NOW)}`,
+					{ headers: { authorization: `Bearer ${TOKEN}` } },
+				);
+				expect(await routes.json()).toMatchObject({
+					routes: [{ mode: "lease", jobId: lease?.id }],
+				});
+			});
 			const policy = await fetch(`${origin}/ci/accounts/self/policy`, {
 				headers: { authorization: `Bearer ${TOKEN}` },
 			});

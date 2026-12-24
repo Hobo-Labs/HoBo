@@ -51,6 +51,7 @@ const leaseMs = 120000;
 const running = "release.ObservationRunning";
 const scheduled = "release.ObservationScheduled";
 const stopped = "release.ObservationStopped";
+export const NEVER_STARTED = "never-started";
 
 function conflict() {
 	return refuse(
@@ -460,6 +461,11 @@ export function createReleaseContinuation({
 			return;
 		}
 	}
+	async function neverStarted(d: JsonObject, service: CdContext) {
+		const planDigest = isText(d.planDigest) && parseDigest(d.planDigest);
+		if (!planDigest || !ports.controller.unsent) return false;
+		return ports.controller.unsent(planDigest, service).catch(() => false);
+	}
 	async function tick(service: CdContext) {
 		if (service.tenant !== tenant || service.signal?.aborted) return;
 		const last = await head();
@@ -468,7 +474,12 @@ export function createReleaseContinuation({
 		if (!isJsonObject(d)) throw new Error("Invalid release observation");
 		if (last.type === running) {
 			if (Number(d.until) <= service.now())
-				await stop(last.seq, d, service.principal, "UNKNOWN_OUTCOME");
+				await stop(
+					last.seq,
+					d,
+					service.principal,
+					(await neverStarted(d, service)) ? NEVER_STARTED : "UNKNOWN_OUTCOME",
+				);
 			return;
 		}
 		if (!(await decided(d))) {

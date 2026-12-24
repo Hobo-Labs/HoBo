@@ -8,6 +8,7 @@ import {
 	EventStoreError,
 	type JsonObject,
 	type PrincipalRef,
+	readJournal,
 	type UsageEventType,
 } from "@hobo/core";
 import { fromBinary } from "@hobo/core/protobuf";
@@ -255,8 +256,9 @@ export function recorder(deps: RecorderDeps) {
 
 	function catchUp(): Promise<void> {
 		const run = reading.then(async () => {
-			const options = position === undefined ? {} : { after: position };
-			for await (const positioned of deps.store.readAll(options)) {
+			for await (const positioned of readJournal(deps.store, {
+				after: position,
+			})) {
 				apply(positioned.event);
 				position = positioned.position;
 			}

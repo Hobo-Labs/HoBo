@@ -22,6 +22,7 @@ import {
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import { isJsonString } from "./json.js";
+import { readTenant } from "./tenant.js";
 
 export interface IdentityCommandDeps {
 	readonly env?: NodeJS.ProcessEnv;
@@ -51,10 +52,9 @@ export function resolveTenant(
 	env: NodeJS.ProcessEnv,
 ): string {
 	if (flag) return flag;
-	if (isJsonString(env.HOBO_TENANT) && env.HOBO_TENANT.length > 0) {
-		return env.HOBO_TENANT;
-	}
-	return loadHoboProfile(hoboHome)?.session?.tenant ?? "local";
+	return (
+		readTenant(env) ?? loadHoboProfile(hoboHome)?.session?.tenant ?? "local"
+	);
 }
 
 /**

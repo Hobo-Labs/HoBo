@@ -112,6 +112,7 @@ describe("activityFeed", () => {
 				event: "push",
 				mode: "relay",
 				node: "relay-iad-1",
+				leaseId: "",
 				requestedAtMs: 1_000,
 				decidedAtMs: 1_200,
 				atMs: 1_200,

@@ -109,8 +109,8 @@ jobs:
           fetch-depth: 0
           marker: |
             scripts/ci/runner-preflight.mts
-            .mise/locks/turbo/2.11.10/aube-lock.yaml
-            .mise/locks/turbo/2.11.10/package.json
+            .mise/locks/turbo/2.11.16/aube-lock.yaml
+            .mise/locks/turbo/2.11.16/package.json
       - uses: $/.github/actions/ci-runner-preflight
       - name: Check pricing dependencies
         id: scope

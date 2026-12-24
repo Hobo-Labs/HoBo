@@ -1,3 +1,4 @@
+import { EVENTSTORE_LIMITS } from "@hobo/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createWorkflowEngine, defineWorkflow } from "../../src/workflow.js";
 import {
@@ -88,6 +89,27 @@ it("wakes runs another host left stopped, once their claims lapse", async () => 
 	await sweeper.sweep();
 	expect(events).toHaveLength(runIds.length);
 	expect(effects.sort()).toEqual([...runIds].sort());
+});
+
+it("lists every unfinished run past one journal page", async () => {
+	const store = shared.connect();
+	const runIds = Array.from(
+		{ length: EVENTSTORE_LIMITS.maxReadPage + 1 },
+		(_, index) => `run-${index}`,
+	);
+	for (const runId of runIds)
+		await store.append(
+			{
+				id: runId,
+				streamId: `run/${runId}`,
+				seq: 1,
+				type: "run.Started",
+				data: {},
+			},
+			0,
+		);
+	const index = createEventStoreRunIndex(store, { tenant: shared.tenant });
+	expect(await index.unfinished()).toEqual(runIds);
 });
 
 it("wakes a sleeping run only after its deadline", async () => {

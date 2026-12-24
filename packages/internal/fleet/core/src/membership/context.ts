@@ -6,6 +6,7 @@ import {
 	type JsonObject,
 	type PolicyDecision,
 	type PrincipalRef,
+	readJournal,
 } from "@hobo/core";
 import { toBinary } from "@hobo/core/protobuf";
 import {
@@ -73,8 +74,9 @@ export function createCtx(deps: AuthorityDeps, parts: AuthorityParts): Ctx {
 	let catching: Promise<MembershipIndex> | undefined;
 
 	const catchUpOnce = async (): Promise<MembershipIndex> => {
-		const options = position === undefined ? {} : { after: position };
-		for await (const positioned of deps.store.readAll(options)) {
+		for await (const positioned of readJournal(deps.store, {
+			after: position,
+		})) {
 			applyEvent(index, positioned.event);
 			position = positioned.position;
 		}

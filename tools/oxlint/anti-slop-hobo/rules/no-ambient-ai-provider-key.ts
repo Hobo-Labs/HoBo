@@ -1,5 +1,6 @@
 import type { ESTree } from "@oxlint/plugins";
 import { defineRule } from "@oxlint/plugins";
+import type { Property } from "../shared/nodes.ts";
 
 const AI_SDK_SCOPE = "@ai-sdk/";
 const AI_SDK_CORE = "ai";
@@ -46,7 +47,7 @@ function dynamicImportSource(node: Node): string | undefined {
 	return source.type === "Literal" ? String(source.value) : undefined;
 }
 
-function propertyName(property: ESTree.Property): string | undefined {
+function propertyName(property: Property): string | undefined {
 	if (property.computed) return undefined;
 	if (property.key.type === "Identifier") return property.key.name;
 	return property.key.type === "Literal"

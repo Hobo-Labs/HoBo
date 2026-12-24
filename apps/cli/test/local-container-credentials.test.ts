@@ -2,10 +2,12 @@ import { createHash } from "node:crypto";
 import { appendFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
+import { createFixtureSession, persistSession } from "@hobo/commands";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { LocalDeploymentReceiptSchema } from "../src/_generated/composition_pb.js";
 import * as containers from "../src/local-containers.js";
 import type { startLocalDeployment } from "../src/local-deployment.js";
+import { holdLocalDeployment } from "../src/project-ownership.js";
 import { localContainerProject } from "./support/local-container-project.js";
 
 const readyHost = {
@@ -99,6 +101,34 @@ describe.runIf(process.platform === "linux")(
 			);
 			expect(app.issued.size).toBe(4);
 			await expect(app.exposures()).resolves.toEqual([]);
+		});
+
+		it("keeps another account from replacing the access credential", async () => {
+			const app = await fixture();
+			const signIn = (subject: string) =>
+				persistSession(app.projectDir, createFixtureSession({ subject }));
+			await signIn("alice");
+			await holdLocalDeployment(app.projectDir);
+			await expect(app.up()).resolves.toMatchObject({ ok: true });
+			app.installed.mockResolvedValue(true);
+			app.start.mockClear();
+			const saved = new Map(app.values);
+
+			await signIn("bob");
+			for (const args of [
+				["--rotate-access"],
+				["--rotate-access", "--what-if"],
+			])
+				await expect(app.up(...args)).resolves.toMatchObject({
+					code: "HOBO_UP_DENIED",
+				});
+			expect(app.start).not.toHaveBeenCalled();
+			expect(app.values).toEqual(saved);
+
+			await signIn("alice");
+			await expect(app.up("--rotate-access")).resolves.toMatchObject({
+				data: { rotatedEntry: app.accessEntry },
+			});
 		});
 
 		it("separates an unfinished setup from an installation that needs a restore", async () => {

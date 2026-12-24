@@ -270,7 +270,10 @@ svc.start({
 - `IdentityService`, `createFixtureHostAttestor`, `verifyWorkloadAttestation`,
   `JwtSvidIssuer`, `createInMemoryKms`, `verifyJwtWithJwks` (RS256 only,
   through `verifyJwt` from `@hobo/fleet-core/keys`, so each JWK binds to its
-  `kid`, `alg` and `use`).
+  `kid`, `alg` and `use`). It refuses a token without `nbf`, which every
+  JWT-SVID carries. OpenID Connect does not define `nbf`, and Keycloak omits
+  it, so pass `requireNotBefore: false` for a token from an external OIDC
+  issuer. An `nbf` that is present is still checked.
 - `TokenBroker`, `createInMemoryVault`, `TokenScope`, `ScopedTokenGrant`.
 - Event factories/validators and `CREDENTIAL_AUDIT_RETENTION`.
 - `IDENTITY_PORT` — the `IdentityProvider` port descriptor built through

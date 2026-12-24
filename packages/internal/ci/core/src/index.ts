@@ -70,6 +70,7 @@ export type {
 } from "./provider-contract.js";
 export {
 	ACTIVE_STATES,
+	type CiOfferPassed,
 	type CiRoutingCandidateCost,
 	type CiRoutingOptions,
 	type CiRoutingRefusal,

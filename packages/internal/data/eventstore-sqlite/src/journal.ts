@@ -7,13 +7,13 @@ import type {
 	DurableCommitResult,
 	DurableEffectInput,
 	DurableEffectReceipt,
+	DurableEventStore,
 	EventEnvelope,
 	EventInput,
 	EventPosition,
 	FenceToken,
 	PartitionId,
 	PositionedEvent,
-	ReadAllOptions,
 	SnapshotRecord,
 	StreamFilter,
 	SubscriptionCheckpoint,
@@ -28,6 +28,7 @@ import {
 	OptimisticSequenceConflictError,
 	parseEventPosition,
 	parseFenceToken,
+	parsePageLimit,
 	parsePartitionId,
 	parseSubscriptionId,
 	SnapshotAheadError,
@@ -416,7 +417,10 @@ export class SqliteJournal implements SqliteSnapshotStore {
 		}
 	}
 
-	async *readAll(options: ReadAllOptions = {}): AsyncIterable<PositionedEvent> {
+	async *readAll(
+		page: Parameters<DurableEventStore["readAll"]>[0],
+	): AsyncIterable<PositionedEvent> {
+		const options = page ?? {};
 		let after: EventPosition;
 		if (options.after !== undefined) {
 			after = parseEventPosition(options.after, "after");
@@ -425,9 +429,8 @@ export class SqliteJournal implements SqliteSnapshotStore {
 			// SAFETY: EventPosition is a branded bigint; 0n is the exclusive lower bound.
 			after = origin as EventPosition;
 		}
-		const limit = Math.min(
+		const limit = parsePageLimit(
 			options.limit ?? EVENTSTORE_LIMITS.maxReadPage,
-			EVENTSTORE_LIMITS.maxReadPage,
 		);
 		const params: SqliteValue[] = [after];
 		const clauses = ["global_position > ?"];

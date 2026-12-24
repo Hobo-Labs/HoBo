@@ -2,9 +2,13 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { statfs } from "node:fs/promises";
 import { join } from "node:path";
+import type { Readable } from "node:stream";
 import { text } from "node:stream/consumers";
+import { stripVTControlCharacters } from "node:util";
+import { CREDENTIAL_PATTERNS, redactMatches } from "@hobo/redaction";
 
 import { whenInterrupted } from "./cleanup.mts";
+import type { ProxyVariables } from "./proxy.mts";
 import type { Release } from "./release.ts";
 
 export type Run = (
@@ -12,7 +16,30 @@ export type Run = (
 	...args: string[]
 ) => Promise<string>;
 
-export function hostCommands(scratch: string): Run {
+const errorBytes = 65_536;
+const errorLines = 20;
+const errorCharacters = 3_000;
+
+async function lastText(stream: Readable) {
+	let last = "";
+	stream.setEncoding("utf8");
+	for await (const chunk of stream) last = `${last}${chunk}`.slice(-errorBytes);
+	return last;
+}
+
+export function readableError(output: string) {
+	const plain = stripVTControlCharacters(output)
+		.replaceAll("\r", "\n")
+		.replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, "");
+	return redactMatches(plain, CREDENTIAL_PATTERNS)
+		.split("\n")
+		.filter((line) => line.trim())
+		.slice(-errorLines)
+		.join("\n")
+		.slice(-errorCharacters);
+}
+
+export function hostCommands(scratch: string, proxy: ProxyVariables = {}): Run {
 	return async (command, ...args) => {
 		const child = spawn(command, args, {
 			cwd: scratch,
@@ -24,23 +51,27 @@ export function hostCommands(scratch: string): Run {
 				GIT_CONFIG_NOSYSTEM: "1",
 				GIT_CONFIG_GLOBAL: "/dev/null",
 				GIT_TERMINAL_PROMPT: "0",
+				...proxy,
 			},
-			stdio: ["ignore", "pipe", "ignore"],
+			stdio: ["ignore", "pipe", "pipe"],
 			timeout: args[0] === "build" ? 3_600_000 : 900_000,
 		});
 		const forgetChild = whenInterrupted(() => child.kill());
+		let detail = "";
 		try {
-			const [output, [status]] = await Promise.all([
+			const [output, errors, [status]] = await Promise.all([
 				text(child.stdout),
+				lastText(child.stderr),
 				once(child, "close"),
 			]);
 			if (status === 0) return output.trim();
+			detail = readableError(errors);
 		} catch {
 		} finally {
 			forgetChild();
 		}
 		throw new Error(
-			`${command} ${args[0]} failed. Check disk space, connectivity and tool permissions.`,
+			`${command} ${args[0]} failed. Check disk space, connectivity and tool permissions.${detail && `\n${detail}`}`,
 		);
 	};
 }
@@ -80,7 +111,7 @@ const imageBuildBytes = 50_000_000_000;
 const firstInstallMib = 10_240;
 const containerdRoot = "/var/lib/containerd";
 
-async function availableBytes(path: string) {
+export async function availableBytes(path: string) {
 	const { bavail, bsize } = await statfs(path);
 	return bavail * bsize;
 }
@@ -137,7 +168,7 @@ export async function requireOutboundAccess(
 	const blocked = urls.filter((_, index) => !reached[index]);
 	if (blocked.length)
 		throw new Error(
-			`This host cannot reach ${blocked.join(", ")}. Allow outbound HTTPS to these addresses and the hosts they redirect to, then retry.`,
+			`This host cannot reach ${blocked.join(", ")}. Allow outbound HTTPS to these addresses and the hosts they redirect to, or set HTTPS_PROXY to your proxy, then retry.`,
 		);
 }
 

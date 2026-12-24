@@ -145,7 +145,7 @@ function renderApplication(a,current,confirmable,alerting){
  get("recovery").hidden=!a?.guides.length
  if(a?.open&&!elsewhere&&current&&fact.condition!=="certificate-expired"){
   get("open").href=a.open
-  text("open","Open "+a.name)
+  text("open","Open my "+a.name)
   get("open").hidden=false
  }
  if(current&&a&&!a.stale)expiry=setTimeout(outdated,a.remainingMs)

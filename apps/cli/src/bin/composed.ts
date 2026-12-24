@@ -236,6 +236,7 @@ async function runNamingHome(
 		...(relayOwnerSession !== undefined
 			? { ownerSession: relayOwnerSession }
 			: undefined),
+		...(admission === "local" || admission === "relay" ? undefined : admission),
 	});
 	return writeResult(await cli.run(args));
 }

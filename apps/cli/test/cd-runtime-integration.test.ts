@@ -127,6 +127,14 @@ describe("composed @hobo/cd-core through the hobo host", () => {
 			expect(out.ok, `${args.join(" ")}: ${out.message}`).toBe(true);
 			expect(out.data?.simulated).toBe(true);
 		}
+		for (const command of ["rerun", "stop"])
+			expect(
+				await runCdDeploySubcommand(
+					opened.value.host,
+					["verify", command, `ver-${"0".repeat(32)}`],
+					{ reason: "source restored ".repeat(20), format: "json" },
+				),
+			).toMatchObject({ ok: false, code: "verification-unknown" });
 		await opened.value.close();
 	});
 

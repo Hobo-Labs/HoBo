@@ -25,3 +25,52 @@ message BackupManifest {
   repeated string running_services = 8;
   map<string, BackupItem> items = 9;
 }
+
+message BackupRecord {
+  string archive = 1;
+  int64 bytes = 2;
+  int64 captured_at_ms = 3;
+  optional int64 downtime_ms = 4;
+}
+
+message BackupStarted {
+  int64 started_at_ms = 1;
+  repeated string running_services = 2;
+}
+
+message BackupServicesRestored {
+  int64 restored_at_ms = 1;
+}
+
+message BackupCompleted {
+  string archive = 1;
+  int64 bytes = 2;
+  int64 captured_at_ms = 3;
+  int64 completed_at_ms = 4;
+  optional int64 downtime_ms = 5;
+  int32 retain = 6;
+  int32 kept = 7;
+  optional int64 next_due_at_ms = 8;
+}
+
+message BackupFailed {
+  int64 failed_at_ms = 1;
+  string reason = 2;
+}
+
+message BackupCopied {
+  string archive = 1;
+  int64 copied_at_ms = 2;
+  string place = 3;
+}
+
+message BackupCopyFailed {
+  string archive = 1;
+  int64 failed_at_ms = 2;
+  string reason = 3;
+}
+
+message BackupRestoreVerified {
+  string archive = 1;
+  int64 verified_at_ms = 2;
+}

@@ -2,6 +2,15 @@ import { createHmac } from "node:crypto";
 import type { JsonObject } from "./json.js";
 
 const refusals = {
+	store_unavailable: {
+		code: "HOBO_LOCAL_STORE_UNAVAILABLE",
+		explain: () =>
+			"The CD owner store could not be opened. No service was started and no entry was changed",
+		remediation: [
+			"Fix the cause, then run `hobo up` in a terminal and sign in to the CD owner store.",
+			"If no store is chosen for this project, choose one with HoBo MCP's choose_secret_store.",
+		],
+	},
 	setup_unfinished: {
 		code: "HOBO_LOCAL_SETUP_UNFINISHED",
 		explain: (entries: string) =>

@@ -1,5 +1,10 @@
-import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
+import type { ESTree, SourceCode } from "@oxlint/plugins";
 import { defineRule } from "@oxlint/plugins";
+import {
+	type Identifier,
+	type Property,
+	resolveVariable,
+} from "../shared/nodes.ts";
 
 const TESTCONTAINERS_MODULE = /^(?:testcontainers|@testcontainers\/[^/]+)$/u;
 const UNKNOWN = "\uFFFD";
@@ -21,22 +26,9 @@ function unwrap(node: Expression): Expression {
 	return current;
 }
 
-function resolveVariable(
-	sourceCode: SourceCode,
-	identifier: ESTree.IdentifierReference,
-): Variable | null {
-	let scope: Scope | null = sourceCode.getScope(identifier);
-	while (scope !== null) {
-		const variable = scope.set.get(identifier.name);
-		if (variable !== undefined) return variable;
-		scope = scope.upper;
-	}
-	return null;
-}
-
 function constInit(
 	sourceCode: SourceCode,
-	identifier: ESTree.IdentifierReference,
+	identifier: Identifier,
 ): Expression | null {
 	const variable = resolveVariable(sourceCode, identifier);
 	if (variable === null || variable.defs.length !== 1) return null;
@@ -45,7 +37,8 @@ function constInit(
 		definition === undefined ||
 		definition.type !== "Variable" ||
 		definition.node.type !== "VariableDeclarator" ||
-		definition.parent?.kind !== "const" ||
+		definition.parent?.type !== "VariableDeclaration" ||
+		definition.parent.kind !== "const" ||
 		definition.node.id.type !== "Identifier"
 	)
 		return null;
@@ -85,7 +78,7 @@ function stringLiteral(node: Expression): string | null {
 	return String(value.value);
 }
 
-function propertyName(property: ESTree.Property): string | null {
+function propertyName(property: Property): string | null {
 	if (!property.computed && property.key.type === "Identifier")
 		return property.key.name;
 	return stringLiteral(property.key);

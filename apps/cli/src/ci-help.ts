@@ -36,7 +36,7 @@ Usage:
   hobo ci status                  Inspect the relay connection
   hobo ci providers [--relay <origin>] [--pair <code>]   List saved connections or pair the provider page
   hobo ci provider-health          Hosted runner types the relay stopped routing to; clear <provider> <label> lets one through
-  hobo ci activity                 Each relay job from the relay's journal: where it ran and why (--since, --runner, --outcome); --run <id> adds receipts
+  hobo ci activity                 Each routing decision in the relay's journal: which runner and why (--since, --runner, --outcome); --run <id> adds receipts
   hobo ci usage                    Billed minutes, short jobs, minutes kept off GitHub and the included minutes left (--source github)
   hobo ci performance              Workflow, job and runner times against ubuntu-latest, and the signals by slice and day
   hobo ci serve                   Host the CI relay locally (see serve options)

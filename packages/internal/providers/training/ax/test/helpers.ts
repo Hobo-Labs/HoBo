@@ -87,7 +87,7 @@ export function mockModel(category: string) {
 	});
 }
 
-export function tunableModel(tuned: string) {
+export function tunableModel(tuned: string, { proposes = true } = {}) {
 	return new AxMockAIService({
 		name: "mock-tunable",
 		features: { functions: false, streaming: false },
@@ -99,7 +99,7 @@ export function tunableModel(tuned: string) {
 			const content = system.includes("`Feedback Summary`.")
 				? "Feedback Summary: outages are mislabelled"
 				: system.includes("`New Value`.")
-					? `New Value: ${tuned}`
+					? `New Value: ${proposes ? tuned : "Guess."}`
 					: `Category: ${known ? expected : "unknown"}`;
 			return {
 				results: [{ index: 0, content, finishReason: "stop" as const }],

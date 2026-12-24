@@ -28,6 +28,11 @@ The built-in world has no host random source. A service that calls `crypto`,
 `crypto` values come from a generator inside the component that repeats in
 every new instance and every service, so do not use them as keys, tokens or unique identifiers.
 
+The package tests build components with both installed engines and run them.
+`test/snapshot-inputs.test.ts` covers the runtime rewriting on small modules:
+every pinned clock and random import, each kind of instruction operand it has to
+skip, and the refusals for an import or instruction it does not know.
+
 `componentize-qjs` embeds a different runtime for Linux, macOS and Windows, so
 its digests are comparable only between hosts with the same operating system
 (and, on macOS, the same processor). Custom worlds and injected compilers are

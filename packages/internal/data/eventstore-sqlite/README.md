@@ -21,6 +21,10 @@ provider opened. Browser code imports it, `createMemoryNodeSqliteDriver` and
 `SqliteJournal` from `@hobo/data-eventstore-sqlite/connection`, which reaches no
 Node built-in.
 
+`readAll` returns one page of at most 1,000 events and refuses a larger `limit`
+instead of shortening the page. Read a whole journal with `readJournal` from
+`@hobo/core`.
+
 ## Schema version
 
 `PRAGMA user_version` tracks schema revisions. Current: **1**.

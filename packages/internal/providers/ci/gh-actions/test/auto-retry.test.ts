@@ -103,12 +103,14 @@ function decided(
 		step?: string;
 		machineId?: string;
 		attempt?: number;
+		mode?: string;
+		atMs?: number;
 	}> = {},
 ) {
 	return create(RunnerRouteEventSchema, {
 		type: "runner.route.Decided",
 		accountId: ACCOUNT,
-		atMs: T0 + 30_000,
+		atMs: init.atMs ?? T0 + 30_000,
 		request: create(RunnerRouteRequestSchema, {
 			repository: REPO,
 			private: true,
@@ -124,7 +126,7 @@ function decided(
 			step: init.step ?? "github",
 			machineId: init.machineId ?? "",
 		},
-		mode: "relay",
+		mode: init.mode ?? "relay",
 		node: "node-1",
 		jobId: init.jobId ?? "relay-1",
 	});
@@ -185,6 +187,25 @@ describe("autoRetryRun", () => {
 		expect(reruns).toEqual([{ repository: REPO, jobId: 1, rows: 1 }]);
 		expect(ledger.rows).toHaveLength(1);
 	});
+
+	it.each(["lease", "provider"])(
+		"follows the relay job's decision, not a newer %s decision",
+		async (mode) => {
+			const { deps, journal, reruns } = setup();
+			await journal.record(decided());
+			await journal.record(
+				decided({
+					mode,
+					jobId: "other-1",
+					runner: "blacksmith-2vcpu-ubuntu-2404",
+					step: "blacksmith",
+					atMs: T0 + 60_000,
+				}),
+			);
+			expect(await autoRetryRun(run(), deps)).toMatchObject({ retried: true });
+			expect(reruns).toHaveLength(1);
+		},
+	);
 
 	it("retries once for a webhook delivered twice", async () => {
 		const { deps, journal, reruns } = setup();

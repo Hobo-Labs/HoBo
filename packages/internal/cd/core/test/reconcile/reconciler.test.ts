@@ -56,6 +56,7 @@ function harness(
 		mode?: ReconcilerMode;
 		campIds?: readonly CampId[];
 		classification?: Readonly<Record<string, string>>;
+		sleep?: () => Promise<void>;
 	} = {},
 ) {
 	const clock = createClock();
@@ -66,7 +67,7 @@ function harness(
 		tenant: TENANT,
 		now: clock.now,
 		desired,
-		feedTimeoutMs: 500,
+		feedTimeoutMs: opts.sleep ? 0 : 500,
 	});
 	const realizer =
 		opts.realizer ??
@@ -95,6 +96,7 @@ function harness(
 			realizer: r,
 			drift: opts.drift ?? createDriftPolicy(),
 			telemetry: sink,
+			...(opts.sleep ? { sleep: opts.sleep } : {}),
 			...(opts.departure !== undefined
 				? {
 						departureAction: () =>
@@ -1244,6 +1246,63 @@ describe("drift", () => {
 				(e) => e.type === RECONCILE_EVENTS.DriftDetected,
 			).length,
 		).toBe(2);
+	});
+
+	it("keeps reporting drift whose repair failed, and drops it once the host stops answering", async () => {
+		const controller = new AbortController();
+		const reports: string[] = [];
+		const h = harness({
+			sleep: async () => {
+				h.clock.advance(1_000);
+				passes += 1;
+				if (passes % PASSES_PER_STEP > 0) return;
+				const events = statusEvents(h.store, CAMP);
+				reports.push(JSON.stringify(events.at(-1)?.data));
+				counts.push(events.length);
+				const next = steps.shift();
+				if (next) next();
+				else controller.abort();
+			},
+		});
+		const PASSES_PER_STEP = 200;
+		const counts: number[] = [];
+		let passes = 0;
+		const { observe } = h.realizer;
+		const refuseDrift: typeof observe = async (...pass) => ({
+			...(await observe(...pass)),
+			status: ReconcileStatus.BLOCKED,
+		});
+		const steps = [
+			() => {
+				(h.realizer.target.get("api") ?? { driftKind: "" }).driftKind =
+					"modified:image";
+				h.realizer.failConverge = "the host went away";
+				h.realizer.observe = refuseDrift;
+			},
+			() => {
+				h.realizer.observe = async () => {
+					throw new Error("the host went away");
+				};
+			},
+			() => {},
+			() => {
+				h.realizer.observe = refuseDrift;
+			},
+		];
+		await h.desired.publish(
+			setFor(CAMP, resolvedFor(CAMP, V1), 1),
+			resolvedFor(CAMP, V1),
+		);
+		await h.reconciler("r1").run(controller.signal);
+		const [healthy, drifted, silent, stillSilent, back] = reports;
+		expect(healthy).not.toContain("modified:image");
+		expect(drifted).toContain("modified:image");
+		expect(drifted).toContain("drift-escalated");
+		expect(silent).toContain("realize-failed");
+		expect(silent).not.toContain("modified:image");
+		expect(stillSilent).toBe(silent);
+		expect(counts[3]).toBe(counts[2]);
+		expect(back).toContain("modified:image");
 	});
 
 	it("version pin: a newer version running on the target is drift back to the Set's pinned version, never a rewrite of desired state", async () => {

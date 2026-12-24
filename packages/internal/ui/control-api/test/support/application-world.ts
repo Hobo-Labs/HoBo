@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
 	type ApplicationObservation,
 	SupportReports,
@@ -12,6 +13,7 @@ import {
 	resourceCommands,
 } from "@hobo-labs/platform-sdk/operators";
 import {
+	type ApplicationInstaller,
 	createControlApiServer,
 	type OperationsMount,
 	operationSession,
@@ -38,10 +40,12 @@ const services = (browser: "healthy" | "unhealthy" | "starting" | "stopped") =>
 export async function openApplicationWorld({
 	actions,
 	code,
+	installer,
 	viewer = false,
 }: {
 	readonly actions?: readonly string[];
 	readonly code?: string;
+	readonly installer?: ApplicationInstaller;
 	readonly viewer?: boolean;
 } = {}) {
 	const hoboHome = await mkdtemp(join(tmpdir(), "application-world-"));
@@ -60,6 +64,7 @@ export async function openApplicationWorld({
 		onObserve: () => {},
 		onResolve: () => {},
 		stalled: false,
+		unaudited: false,
 	};
 	const effect = (after: DeploymentFact["condition"]) => ({
 		maximumCostMicros: async () => 0,
@@ -163,11 +168,18 @@ export async function openApplicationWorld({
 			};
 		},
 	};
-	const session = (id = state.user) =>
-		Object.assign(resourceCommands({ ...host, actor: { kind: "user", id } }), {
+	const session = (id = state.user) => {
+		const run = resourceCommands({ ...host, actor: { kind: "user", id } });
+		const answer: typeof run = async (input) =>
+			state.unaudited && isDeepStrictEqual(input, { intent: "audit" })
+				? { status: "unavailable" }
+				: run(input);
+		return Object.assign(answer, {
 			...(actions && { actions }),
+			...(installer && { installer }),
 			application,
 		});
+	};
 	let unused = code;
 	const secret = "s".repeat(43);
 	const operations: OperationsMount = code

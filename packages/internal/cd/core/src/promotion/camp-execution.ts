@@ -246,6 +246,12 @@ export function createCampExecution(
 			return interruptedOperation(await tail(campId), ctx.now());
 		},
 
+		async claimed(campId: CampId, operation: CampOperation): Promise<boolean> {
+			for await (const event of d.store.read(CD_STREAMS.campExecution(campId)))
+				if (tailOf(event).operation === operation) return true;
+			return false;
+		},
+
 		async acquire(
 			input: Readonly<{
 				campId: CampId;

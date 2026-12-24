@@ -133,6 +133,28 @@ test("an untuned program keeps the rubric objective verbatim", async () => {
 	assert.equal(program.instructions, objective);
 });
 
+test("the teacher model proposes the tuned text when one is configured", async () => {
+	const tuned = "Name the queue that owns the ticket.";
+	const { body } = await createAxTrainingEngine({
+		ai: tunableModel(tuned, { proposes: false }),
+		teacherAI: tunableModel(tuned),
+		maxMetricCalls: 200,
+	}).optimize(
+		parseOptimizeRequest(
+			optimizeRequest([
+				trajectory("t1", "cannot reset password", "access", 0.95),
+				trajectory("t2", "site is down", "outage", 0.97),
+				trajectory("t3", "password expired", "access", 0.95),
+				trajectory("t4", "api is down", "outage", 0.97),
+			]),
+		),
+	);
+	assert.equal(body.case, "artifact");
+	if (body.case !== "artifact") return;
+	const { instructions } = parseTrainingArtifactProgram(body.value.programJson);
+	expect(instructions).toContain(tuned);
+});
+
 test("optimize parses its boundary and rejects malformed requests", async () => {
 	const engine = createAxTrainingEngine({ ai: mockModel("access") });
 	await assert.rejects(

@@ -148,6 +148,7 @@ async function run(
 	env: NodeJS.ProcessEnv = RELAY_ENV,
 	cwd: string = tmpdir(),
 	store: Readonly<Record<string, string>> = FAKE_OWNER_STORE,
+	fetch: ReturnType<typeof fakeReadApiFetch> = fakeReadApiFetch(readApi),
 ) {
 	const cli = createHoboCli({
 		commands: {
@@ -155,7 +156,7 @@ async function run(
 				env: { HOBO_HOME: EMPTY_HOBO_HOME, ...env },
 				ownerCredentials: fakeOwnerCredentials(store),
 				now: () => NOW,
-				fetch: fakeReadApiFetch(readApi),
+				fetch,
 				commands: [CI_ACTIVITY_COMMAND],
 			}),
 		},
@@ -694,6 +695,138 @@ async function receiptOf(readApi: FakeReadApi, runArg = "1") {
 			expect(text.stdout).toContain(`unknown: ${part.reason}`);
 	return { receipt, text: text.stdout, asked: readApi.asked };
 }
+
+function relayDecision(
+	mode: "lease" | "provider",
+	jobId: string,
+	job: string,
+	runId = 1,
+): RunnerRouteEvent {
+	return create(RunnerRouteEventSchema, {
+		type: "runner.route.Decided",
+		accountId: ACCOUNT,
+		atMs: NOW - DAY,
+		request: {
+			repository: "octo/app",
+			runId: BigInt(runId),
+			runAttempt: 1,
+			job,
+		},
+		decision: {
+			outcome: "routed",
+			runner: DEPOT,
+			step: "depot",
+			skipped: [
+				{
+					key: "blacksmith",
+					reason: "budget_limit",
+					detail: "offer paid: over its budget",
+				},
+			],
+		},
+		mode,
+		node: "relay-1",
+		jobId,
+	});
+}
+
+describe("the relay's own decisions", () => {
+	it("fails with the reason when the credential can read no repository", async () => {
+		const error =
+			"this token can read no repository: none is connected to its account through a GitHub installation the token is bound to";
+		const result = await run(
+			api(),
+			[],
+			RELAY_ENV,
+			tmpdir(),
+			FAKE_OWNER_STORE,
+			async () => Response.json({ code: "not-found", error }, { status: 404 }),
+		);
+		expect(result.exitCode).not.toBe(0);
+		expect(result.output).toContain(error);
+		expect(result.output).not.toContain("No routing decision matches");
+	});
+
+	it("joins a lease decision to its lease and says it did not walk the order", async () => {
+		const { receipt, text } = await receiptOf(
+			api({
+				journal: await journalOf([
+					relayDecision("lease", "lease-1", "Build and test"),
+				]),
+				insights: await runHistory([{ id: 71, label: DEPOT }]),
+				leases: [lease({})],
+			}),
+		);
+		expect(receipt.decision).toMatchObject({
+			mode: "lease",
+			leaseId: "lease-1",
+		});
+		expect(receipt.run).toMatchObject({
+			status: "finished",
+			matchedBy: "lease",
+		});
+		expect(receipt.reservation).toMatchObject({
+			status: "recorded",
+			leaseId: "lease-1",
+		});
+		for (const line of [
+			`routed to ${DEPOT} (depot)`,
+			"it did not walk the committed runner order",
+			"    lease lease-1",
+			"(job 71, matched by its lease)",
+			"passed over blacksmith:",
+			"offer paid: over its budget",
+			"held, not a charge",
+		])
+			expect(text).toContain(line);
+		expect(text).not.toContain("ran on depot");
+	});
+
+	it("shows a provider pick without a lease or a reservation", async () => {
+		const { receipt, text } = await receiptOf(
+			api({
+				journal: await journalOf([
+					relayDecision("provider", "provider-1", "runner route (linux-x64)"),
+				]),
+				insights: await runHistory([]),
+				leases: [lease({})],
+			}),
+		);
+		expect(receipt.decision).toMatchObject({ mode: "provider", leaseId: "" });
+		expect(receipt.reservation.status).toBe("unknown");
+		expect(receipt.observedUsage.status).toBe("unknown");
+		expect(text).toContain("the account's provider priority");
+		expect(text).not.toContain("lease lease-1");
+	});
+
+	it("says no decision is recorded instead of showing a choice", async () => {
+		const readApi = api({
+			journal: await journalOf([
+				relayDecision("lease", "lease-2", "Build and test", 2),
+			]),
+		});
+		const text = await run(readApi, ["--run", "1"]);
+		expect(text.exitCode, text.output).toBe(0);
+		expect(text.stdout).toContain(
+			"no decision recorded: the job has no lease yet",
+		);
+		expect(text.stdout).not.toContain("routed to");
+		const since = await run(readApi, ["--run", "1", "--since", "2d"]);
+		expect(since.stdout).toContain("no decision recorded");
+		const listed = await run(readApi, ["--run", "2"]);
+		expect(listed.stdout).toContain(
+			"A job of this run that is not listed: no decision recorded: the job has no lease yet",
+		);
+		const none = await run(api({ journal: await journalOf([]) }), []);
+		expect(none.stdout).toContain("the hosted relay for 24 hours");
+		const filtered = await run(readApi, ["--run", "2", "--outcome", "none"]);
+		expect(filtered.stdout).toContain("No routing decision matches");
+		expect(filtered.stdout).not.toContain("no decision recorded");
+		const json = await runJson(readApi, ["--run", "1"]);
+		expect(json.envelope.data).toMatchObject({ entries: [], receipts: [] });
+		expect(text.stdout).toContain(json.envelope.message);
+	});
+});
 
 describe("hobo ci activity --run", () => {
 	it("links one job to its reservation, estimate and a late provider-final overrun", async () => {

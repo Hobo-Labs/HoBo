@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import {
 	createResolverRegistry,
 	guardTransport,
@@ -9,6 +10,7 @@ import {
 	type ResolverAction,
 	ResolverError,
 	type ResourceResolver,
+	TransportGuardError,
 	type TransportMethod,
 	type TransportResponse,
 } from "@hobo/core";
@@ -93,6 +95,7 @@ export interface GithubPagesResolverOptions {
 	 * requires (`oidc_token`). Absent means deployment mode is unavailable.
 	 */
 	readonly resolveDeploymentOidcToken?: (ref: string) => Promise<string>;
+	readonly retryDelaysMs?: readonly number[];
 }
 
 const DESIRED_KEYS = new Set([
@@ -120,6 +123,7 @@ const DEPLOYMENT_ID = /^[A-Za-z0-9_-]{1,128}$/u;
 /** Environment deployments listed per observation; the live one is the newest `success`. */
 const ENVIRONMENT_PAGE = 30;
 const CONTENT_CACHE_ENTRIES = 32;
+const RETRY_DELAYS_MS: readonly number[] = [2_000, 5_000, 10_000, 20_000];
 
 interface BranchTarget {
 	readonly publishMode: "branch";
@@ -149,6 +153,7 @@ interface Read {
 interface Session {
 	/** A side-effect-free GET; refusals for auth, permission and rate limit are raised here. */
 	get(path: string, query?: string): Promise<Read>;
+	stores(blobSha: string): Promise<boolean>;
 	/** A side-effect-free GET of a JSON array; 404 reads as empty. */
 	list(path: string, query?: string): Promise<readonly JsonValue[]>;
 	/** A mutation; `undefined` means the outcome is ambiguous (no reply). */
@@ -195,6 +200,16 @@ interface Sent {
 	readonly response: TransportResponse | undefined;
 }
 
+function mayPassLater({ response }: Sent): boolean {
+	return (
+		response === undefined || response.status === 422 || response.status >= 500
+	);
+}
+
+function created({ response }: Sent): boolean {
+	return response?.status === 201;
+}
+
 function unobserved(sent: Sent, message: string, remediation: string): never {
 	if (sent.response === undefined)
 		refuse("github-reply-lost", `${message} (the reply was lost)`, remediation);
@@ -211,6 +226,22 @@ export function createGithubPagesResolvers(
 	options: GithubPagesResolverOptions,
 ): readonly ResourceResolver[] {
 	const api = parseGithubApiBinding(options.api);
+	const retryDelaysMs = options.retryDelaysMs ?? RETRY_DELAYS_MS;
+
+	async function untilSettled(
+		issue: () => Promise<Sent>,
+		landed: (sent: Sent) => boolean | Promise<boolean>,
+	): Promise<{ readonly sent: Sent; readonly landed: boolean }> {
+		let sent = await issue();
+		let done = await landed(sent);
+		for (const delay of retryDelaysMs) {
+			if (done || !mayPassLater(sent)) break;
+			await setTimeout(delay);
+			sent = await issue();
+			done = await landed(sent);
+		}
+		return { sent, landed: done };
+	}
 
 	function target(raw: ResolveRequest): Target {
 		const request = parseResolveRequest(JSON.parse(JSON.stringify(raw)));
@@ -406,15 +437,20 @@ export function createGithubPagesResolvers(
 				);
 		}
 
-		async function read(
+		async function readWithinCap(
 			path: string,
 			query: string | undefined,
-		): Promise<TransportResponse | undefined> {
+		): Promise<TransportResponse | "over-cap" | undefined> {
 			let response: TransportResponse;
 			try {
 				response = await call("GET", path, undefined, query);
 			} catch (error) {
 				if (error instanceof ResolverError) throw error;
+				if (
+					error instanceof TransportGuardError &&
+					error.code === "TRANSPORT_BODY_TOO_LARGE"
+				)
+					return "over-cap";
 				return refuse(
 					"github-reply-lost",
 					"GitHub read failed in transport",
@@ -433,7 +469,25 @@ export function createGithubPagesResolvers(
 			return response;
 		}
 
+		async function read(
+			path: string,
+			query: string | undefined,
+		): Promise<TransportResponse | undefined> {
+			const response = await readWithinCap(path, query);
+			if (response === "over-cap")
+				return refuse(
+					"github-reply-lost",
+					`GitHub GET ${path} returned more than ${GITHUB_MAX_RESPONSE_BYTES} bytes`,
+					"reduce what the read returns; repeating it gives the same reply",
+				);
+			return response;
+		}
+
 		return {
+			async stores(blobSha) {
+				const found = await readWithinCap(`/git/blobs/${blobSha}`, undefined);
+				return found !== undefined;
+			},
 			async get(path, query) {
 				const response = await read(path, query);
 				return response === undefined
@@ -695,20 +749,22 @@ export function createGithubPagesResolvers(
 				);
 		for (const blob of pending.values()) {
 			const bytes = await readSiteBlob(blob, read);
-			const sent = await mutate(s, "POST", "/git/blobs", {
-				content: Buffer.from(bytes).toString("base64"),
-				encoding: "base64",
-			});
-			if (sent.response && sent.response.status === 201) {
-				if (json(sent.response.body).sha !== blob.sha)
-					unparseable(
-						`GitHub stored ${JSON.stringify(blob.path)} under a blob id other than its git blob id ${blob.sha}`,
-					);
-				continue;
-			}
-			// Ambiguous or refused: blobs are content-addressed, so look.
-			const seen = await s.get(`/git/blobs/${blob.sha}`);
-			if (seen.body === undefined)
+			const { sent, landed } = await untilSettled(
+				() =>
+					mutate(s, "POST", "/git/blobs", {
+						content: Buffer.from(bytes).toString("base64"),
+						encoding: "base64",
+					}),
+				(reply) => created(reply) || s.stores(blob.sha),
+			);
+			if (
+				sent.response?.status === 201 &&
+				json(sent.response.body).sha !== blob.sha
+			)
+				unparseable(
+					`GitHub stored ${JSON.stringify(blob.path)} under a blob id other than its git blob id ${blob.sha}`,
+				);
+			if (!landed)
 				unobserved(
 					sent,
 					`upload of ${JSON.stringify(blob.path)} is not observable on GitHub`,
@@ -722,7 +778,10 @@ export function createGithubPagesResolvers(
 		body: JsonObject,
 		expected: string | undefined,
 	): Promise<string> {
-		const sent = await mutate(s, "POST", "/git/trees", body);
+		const { sent } = await untilSettled(
+			() => mutate(s, "POST", "/git/trees", body),
+			created,
+		);
 		const sha =
 			sent.response?.status === 201 ? json(sent.response.body).sha : undefined;
 		if (!isJsonString(sha) || !SHA1.test(sha))
@@ -772,11 +831,15 @@ export function createGithubPagesResolvers(
 						},
 						undefined,
 					);
-		const committed = await mutate(s, "POST", "/git/commits", {
-			message: t.commitMessage,
-			tree: root,
-			parents: before.headSha === null ? [] : [before.headSha],
-		});
+		const { sent: committed } = await untilSettled(
+			() =>
+				mutate(s, "POST", "/git/commits", {
+					message: t.commitMessage,
+					tree: root,
+					parents: before.headSha === null ? [] : [before.headSha],
+				}),
+			created,
+		);
 		const commit =
 			committed.response?.status === 201
 				? json(committed.response.body)
@@ -797,27 +860,37 @@ export function createGithubPagesResolvers(
 		// silently restore what it dropped. So re-read the head immediately
 		// before moving the ref and refuse if it changed. The residual window is
 		// that re-read to the PATCH; GitHub offers nothing narrower.
-		if (before.headSha !== null) {
-			const current = await observeBranch(s, t);
-			if (current.headSha !== before.headSha)
-				notFastForward(t, before.headSha, current.headSha);
-		}
-		const moved =
-			before.headSha === null
-				? await mutate(s, "POST", "/git/refs", {
-						ref: `refs/heads/${t.branch}`,
-						sha: commitSha,
-					})
-				: await mutate(s, "PATCH", `/git/refs/heads/${t.branch}`, {
-						sha: commitSha,
-						force: false,
-					});
-		if (moved.response?.status === 422 && nonFastForward(moved.response.body))
-			notFastForward(t, before.headSha, null);
-		const after = await observeBranch(s, t);
-		if (after.publishedTree === site.treeSha) return after;
-		if (after.headSha !== before.headSha)
-			notFastForward(t, before.headSha, after.headSha);
+		let after = before;
+		const { sent: moved, landed } = await untilSettled(
+			async () => {
+				if (before.headSha !== null) {
+					const current = await observeBranch(s, t);
+					if (current.headSha === commitSha)
+						return { method: "PATCH", response: undefined };
+					if (current.headSha !== before.headSha)
+						notFastForward(t, before.headSha, current.headSha);
+				}
+				return before.headSha === null
+					? mutate(s, "POST", "/git/refs", {
+							ref: `refs/heads/${t.branch}`,
+							sha: commitSha,
+						})
+					: mutate(s, "PATCH", `/git/refs/heads/${t.branch}`, {
+							sha: commitSha,
+							force: false,
+						});
+			},
+			async ({ response }) => {
+				if (response?.status === 422 && nonFastForward(response.body))
+					notFastForward(t, before.headSha, null);
+				after = await observeBranch(s, t);
+				if (after.publishedTree === site.treeSha) return true;
+				if (after.headSha !== before.headSha)
+					notFastForward(t, before.headSha, after.headSha);
+				return false;
+			},
+		);
+		if (landed) return after;
 		return unobserved(
 			moved,
 			`update of heads/${t.branch} to ${commitSha} is not observable on GitHub`,

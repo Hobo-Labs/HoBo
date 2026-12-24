@@ -18,13 +18,17 @@ dependency points provider->contracts only (no cycle).
   `policy-request-invalid` without calling the engine.
 - **Fail-closed**: only an explicit `"Allow"` decision allows; transport
   errors and non-200s DENY with `policy-engine-unavailable` — an unreachable
-  policy engine never allows.
+  policy engine never allows. Cedar skips a policy that fails to evaluate, so
+  an `Allow` whose `diagnostics.errors` is not empty may have skipped a
+  `forbid`; it DENIES with `policy-evaluation-failed`. Guard optional context
+  attributes with `context has <name>`.
 - **Governed by default**: every evaluation (allow included) records a
   `policy.Decided` fact with engine id `cedar@v1`; deny reasons cite the
   Cedar policy ids from `diagnostics.reason` when present.
 - **Credentials**: an optional `tokenProvider` resolves the engine credential
   out of the token broker; the adapter holds no raw secret and uses only the
-  injected fetch.
+  injected fetch. The credential is the whole `Authorization` value, because
+  cedar-agent compares that header with its key and refuses a `Bearer` prefix.
 
 Wire form of the verdict is pinned in
 [`data-models/provider_cedar.proto`](./data-models/provider_cedar.proto)
@@ -33,8 +37,12 @@ Wire form of the verdict is pinned in
 [`test/cedar-boundary-pact.test.ts`](./test/cedar-boundary-pact.test.ts) replays
 it: the adapter must send the recorded request, and the Cedar engine
 (`@cedar-policy/cedar-wasm`) must answer it with the recorded verdict under a
-production freeze policy. The test maps the engine's answer onto the
-cedar-agent response shape, so no cedar-agent server has verified the HTTP layer.
+production freeze policy.
+[`test/cedar-agent-live.test.ts`](./test/cedar-agent-live.test.ts) replays the
+same Pact over HTTP against the pinned cedar-agent image. The
+`pinned-images-docker` CI lane runs it when this package changes; other runs
+skip it. That agent has no key set, so only the unit test covers the
+`Authorization` value.
 
 ## Architecture evidence
 

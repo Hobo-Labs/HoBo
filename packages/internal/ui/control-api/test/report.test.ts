@@ -106,6 +106,16 @@ it("keeps a report whose access could not be checked and says so", async (ctx) =
 	expect(await report({ intent: "read", reportId })).toEqual(preview);
 });
 
+it("shows the status without offering a report while ownership cannot be checked", async (ctx) => {
+	const { offered, report, status, world } = await fixture(ctx);
+	world.state.unaudited = true;
+	expect(await status()).toContain('"state":"running"');
+	expect(await offered()).toBeNull();
+	expect(await report({ intent: "preview" })).toEqual(unavailable);
+	world.state.unaudited = false;
+	expect(await offered()).toBe("available");
+});
+
 it("refuses a report without its alert history and still shows the status", async (ctx) => {
 	const { report, status, world } = await fixture(ctx);
 	world.state.stalled = true;

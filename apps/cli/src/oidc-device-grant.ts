@@ -438,6 +438,7 @@ async function verifyToken(
 				issuer: config.issuer,
 				audience: config.audience,
 				now: Math.floor(now() / 1000),
+				requireNotBefore: false,
 			},
 		);
 		const claims = cloneAsJson(verified.claims);

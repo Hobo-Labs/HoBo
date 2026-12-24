@@ -6,7 +6,6 @@ import {
 	type BuildRecord,
 	BuildRecordSchema,
 	type CdContext,
-	type ContinuousDelivery,
 	PipelineRecordSchema,
 	type PromotionRecord,
 	PromotionRecordSchema,
@@ -43,7 +42,7 @@ type Stubs = Record<string, Record<string, (...args: unknown[]) => unknown>>;
 export function fakeCd(
 	stubs: Stubs = {},
 	calls: Call[] = [],
-): ContinuousDelivery {
+): CdDeployHost["cd"] {
 	const modules = new Map<string, unknown>();
 	const moduleOf = (name: string) => {
 		const existing = modules.get(name);
@@ -77,7 +76,7 @@ export function fakeCd(
 				return moduleOf(property);
 			},
 		},
-	) as ContinuousDelivery;
+	) as CdDeployHost["cd"];
 }
 
 export const ctx: CdContext = {
@@ -87,7 +86,7 @@ export const ctx: CdContext = {
 };
 
 export function host(
-	cd: ContinuousDelivery,
+	cd: CdDeployHost["cd"],
 	over: Partial<CdDeployHost> = {},
 ): CdDeployHost {
 	return { cd, ctx, cwd: "/tmp", simulated: false, ...over };

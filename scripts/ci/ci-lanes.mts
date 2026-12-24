@@ -94,6 +94,7 @@ export type Plan = Readonly<{
 	skipped: readonly { id: string; reason: string }[];
 	buckets: readonly Bucket[];
 	privileged: readonly Bucket[];
+	wholeWorkspace: boolean;
 }>;
 
 export const NOT_NEEDED = 78;
@@ -279,6 +280,7 @@ export function loadLanes(dir = LANE_DIR): Lane[] {
 export type ScopeAnswer = Readonly<{
 	needed: boolean;
 	shards?: number[] | undefined;
+	wholeWorkspace?: boolean;
 	reason: string;
 }>;
 export type ScopeRunner = (lane: Lane) => ScopeAnswer;
@@ -330,7 +332,13 @@ export function shellScope(dir: string, env: NodeJS.ProcessEnv): ScopeRunner {
 				.at(-1) ?? "";
 		if (result.status === NOT_NEEDED)
 			return { needed: false, reason: said || "scope: not needed" };
-		if (result.status === 0) return { needed: true, shards, reason: said };
+		if (result.status === 0)
+			return {
+				needed: true,
+				shards,
+				wholeWorkspace: /^whole-workspace=true$/mu.test(result.stdout ?? ""),
+				reason: said,
+			};
 		return {
 			needed: true,
 			reason: `scope failed (${result.status ?? result.signal}); planned anyway`,
@@ -605,6 +613,7 @@ export function plan(input: PlanInput): Plan {
 		input.event === "pull_request" || input.event === REFRESHED_MERGE_GROUP;
 	const skipped: { id: string; reason: string }[] = [];
 	const selected: LaneRun[] = [];
+	let wholeWorkspace = false;
 	const providerChanges =
 		coversPullRequest && input.changed
 			? providerInputs(input.changed, input.readRootFile)
@@ -646,6 +655,8 @@ export function plan(input: PlanInput): Plan {
 			skipped.push({ id: lane.id, reason: answer.reason });
 			continue;
 		}
+		if (lane.id === "workspace-tests")
+			wholeWorkspace = !answer.shards || answer.wholeWorkspace === true;
 		if (lane.shards === undefined) {
 			selected.push({ lane });
 			continue;
@@ -718,6 +729,7 @@ export function plan(input: PlanInput): Plan {
 	);
 	return {
 		planned: runs.map(runId),
+		wholeWorkspace,
 		skipped,
 		buckets,
 		privileged:

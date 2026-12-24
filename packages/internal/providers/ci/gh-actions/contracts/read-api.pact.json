@@ -987,7 +987,7 @@
           "content-type": "application/json"
         },
         "body": {
-          "error": "repository not connected to this account",
+          "error": "repository not connected to this account through a GitHub installation the token is bound to",
           "code": "not-found"
         }
       }

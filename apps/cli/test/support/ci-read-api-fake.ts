@@ -148,7 +148,8 @@ export function fakeReadApiFetch(api: FakeReadApi): typeof fetch {
 			return json(
 				404,
 				JSON.stringify({
-					error: "repository not connected to this account",
+					error:
+						"repository not connected to this account through a GitHub installation the token is bound to",
 					code: "not-found",
 				}),
 			);

@@ -1,10 +1,7 @@
 import type { ESTree } from "@oxlint/plugins";
 import { defineRule } from "@oxlint/plugins";
 
-export type FunctionNode =
-	| ESTree.ArrowFunctionExpression
-	| ESTree.FunctionDeclaration
-	| ESTree.FunctionExpression;
+export type FunctionNode = ESTree.ArrowFunctionExpression | ESTree.Function;
 
 const NOT_FOUND_STATUSES = new Set([404, 410]);
 const NOT_FOUND_TEXT = /not[\s_-]?found/i;
@@ -119,6 +116,7 @@ function isSwallowingHandler(handler: ESTree.Node | undefined): boolean {
 	)
 		return false;
 	const body = handler.body;
+	if (body === null) return false;
 	if (body.type === "BlockStatement")
 		return !body.body.some((statement) => statement.type === "ThrowStatement");
 	if (body.type === "Identifier") return body.name === "undefined";

@@ -1,5 +1,6 @@
 import { type ActorRequirements, parseActorRequirements } from "@hobo/core";
 import { describe, expect, it } from "vitest";
+import { activateActor, defineActor } from "../src/actor.js";
 import {
 	type ResolveActorPlacementInput,
 	resolveActorPlacement,
@@ -55,7 +56,12 @@ const hosts = {
 	rivetHost: { ...rivet.host, placementMode: "rivet" as const },
 };
 const place = (input: Partial<ResolveActorPlacementInput> = {}) =>
-	resolveActorPlacement({ actorRequirements: SERIAL, ...hosts, ...input });
+	resolveActorPlacement({
+		actorRequirements: SERIAL,
+		deploymentScope: "process",
+		...hosts,
+		...input,
+	});
 
 describe("resolveActorPlacement", () => {
 	it.each<
@@ -129,7 +135,12 @@ describe("resolveActorPlacement", () => {
 	});
 
 	it("refuses a host in another family's slot", () => {
-		const input = { explicit: "rivet", actorRequirements: SERIAL, ...hosts };
+		const input = {
+			explicit: "rivet",
+			actorRequirements: SERIAL,
+			deploymentScope: "process" as const,
+			...hosts,
+		};
 		Reflect.set(input, "rivetHost", hosts.daprHost);
 		expect(() => resolveActorPlacement(input)).toThrow(
 			/requires a rivet-backed ActorHost/u,
@@ -158,6 +169,106 @@ describe("resolveActorPlacement", () => {
 	});
 });
 
+describe("a deployment wider than the host's lease", () => {
+	const sharedFile = { ...hosts.rivetHost, leaseScope: "machine" as const };
+
+	it.each<[string, Partial<ResolveActorPlacementInput>]>([
+		["native on one machine", { deploymentScope: "machine" }],
+		["dapr across a fleet", { explicit: "dapr", deploymentScope: "fleet" }],
+		[
+			"dapr that claims more than its family",
+			{
+				explicit: "dapr",
+				deploymentScope: "fleet",
+				daprHost: { ...hosts.daprHost, leaseScope: "fleet" },
+			},
+		],
+		[
+			"rivet that states no scope",
+			{ explicit: "rivet", deploymentScope: "machine" },
+		],
+		[
+			"rivet with a journal file across a fleet",
+			{ explicit: "rivet", deploymentScope: "fleet", rivetHost: sharedFile },
+		],
+	])("refuses %s", (_name, input) => {
+		expect(() => place(input)).toThrow(/rejected requirements: LEASE_SCOPE/u);
+	});
+
+	it("accepts rivet with a journal file on one machine", () => {
+		expect(
+			place({
+				explicit: "rivet",
+				deploymentScope: "machine",
+				rivetHost: sharedFile,
+			}).host,
+		).toBe(sharedFile);
+	});
+
+	it.each([undefined, "global"])("refuses the scope %j", (scope) => {
+		const input = {
+			actorRequirements: SERIAL,
+			deploymentScope: "process" as const,
+			...hosts,
+		};
+		Reflect.set(input, "deploymentScope", scope);
+		expect(() => resolveActorPlacement(input)).toThrow(/deploymentScope/u);
+	});
+});
+
+describe("activateActor placement", () => {
+	const Cart = defineActor({
+		name: "Cart",
+		initialState: () => 0,
+		fold: (state) => state,
+		handlers: {},
+	});
+	const activate = (
+		host: ActorHost,
+		input: Partial<ResolveActorPlacementInput>,
+	) =>
+		activateActor(
+			{
+				nativeHost: host,
+				actorRequirements: SERIAL,
+				deploymentScope: "process",
+				...input,
+			},
+			Cart,
+			"1",
+			{ holderId: "worker" },
+		);
+
+	it.each<[string, Partial<ResolveActorPlacementInput>, RegExp]>([
+		[
+			"a requirement the host misses",
+			{ actorRequirements: { ...SERIAL, tenantIsolation: "hostile" } },
+			/ISOLATION/u,
+		],
+		["a wider deployment", { deploymentScope: "machine" }, /LEASE_SCOPE/u],
+		["an inbox", { actorRequirements: DURABLE_INBOX }, /cannot provide inbox/u],
+	])("takes no lease for %s", (_name, input, message) => {
+		const { host, signals } = recordingHost();
+		let acquired = 0;
+		const counted: ActorHost = {
+			...host,
+			acquire(key, request) {
+				acquired += 1;
+				return host.acquire(key, request);
+			},
+		};
+		expect(() => activate(counted, input)).toThrow(message);
+		expect(acquired).toBe(0);
+		expect(signals).toEqual([]);
+	});
+
+	it("activates on the placed host", () => {
+		const { host, signals } = recordingHost();
+		activate(host, {});
+		expect(signals).toEqual(["Cart/1:actor.Activated"]);
+	});
+});
+
 describe("workflow engine actor placement", () => {
 	it.each<[string, Partial<ActorRequirements>, RegExp]>([
 		[
@@ -176,6 +287,7 @@ describe("workflow engine actor placement", () => {
 				actors: {
 					...hosts,
 					explicit: "rivet",
+					deploymentScope: "process",
 					actorRequirements: { ...SERIAL, ...requirement },
 				},
 			}),
@@ -188,6 +300,7 @@ describe("workflow engine actor placement", () => {
 				...hosts,
 				campRuntimeRequirements: ["rivet"],
 				actorRequirements: SERIAL,
+				deploymentScope: "process",
 			},
 		});
 		const run = await engine.start(
