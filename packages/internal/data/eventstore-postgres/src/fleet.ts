@@ -48,7 +48,6 @@ import type {
 	EventInput,
 	JsonValue,
 	PositionedEvent,
-	ReadAllOptions,
 	SnapshotRecord,
 	SnapshotWriteOptions,
 	StreamFilter,
@@ -501,8 +500,10 @@ export function createPostgresFleetEventStore(
 		},
 		read: (streamId: string, fromSeq?: number) =>
 			readThrough((store) => store.read(streamId, fromSeq)),
-		readAll: (options?: ReadAllOptions): AsyncIterable<PositionedEvent> =>
-			readThrough((store) => store.readAll(options)),
+		readAll: (
+			page: Parameters<DurableEventStore["readAll"]>[0],
+		): AsyncIterable<PositionedEvent> =>
+			readThrough((store) => store.readAll(page)),
 		subscribe(filter, handler) {
 			const entry: FollowedSubscription = {
 				filter,
