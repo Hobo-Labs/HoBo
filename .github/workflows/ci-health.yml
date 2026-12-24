@@ -49,6 +49,7 @@ jobs:
             .github/rulesets/main.json
             scripts/ci/lanes/*.json
             scripts/ci/merge-deadline-health.mts
+            scripts/ci/lane-forecast.mts
             scripts/ci/ci-health.mts
             scripts/ci/runner-routing.mts
             scripts/ci/manual-lanes.mts
@@ -90,7 +91,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           MANUAL_LANES_DRY_RUN: ${{ inputs.dry-run }}
         run: node scripts/ci/manual-lanes.mts
-      - name: Compare the merge queue's check timeout with the recorded one
+      - name: Check the merge queue's timeout and the recorded lane times
         if: ${{ !cancelled() }}
         env:
           GITHUB_TOKEN: ${{ github.token }}

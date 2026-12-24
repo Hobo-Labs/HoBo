@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the merge queue deadline signal (Q1), the manual-only check signal (V1), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the merge queue deadline signals (Q1, Q2), the manual-only check signal (V1), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -257,8 +257,12 @@ A merge-group planner chooses a plan that finishes inside the merge queue's chec
 | --- | --- | --- | --- |
 | **Q1** queue timeout | the live `merge_queue` rule's `check_response_timeout_minutes` | it differs from the recorded ruleset | Find out which value is intended. Correct the file, or ask the owner to correct the setting. `scripts/test/workflow-job-timeouts.test.ts` then holds the merge-group job limit to five minutes less |
 
-The issue closes itself when they agree. A read that returns no merge queue rule is `unknown` (exit 2) and leaves
-the issue as it is. The script is `scripts/ci/merge-deadline-health.mts`; its tests are in
+| **Q2** lane times | the `lane time forecast` notice each merge-group validation job leaves, in the newest two of the last five finished groups that carry one | a job ran over 25% and over 60 seconds longer than its forecast | Read the job the issue links. If the slower time is real and stays, raise that lane in `scripts/ci/validation-pool.mts`; if one test got slow, fix the test |
+
+The forecast in the notice is the one the planner uses, so a table that has gone stale shows up here before a group
+misses its deadline. Reading it takes at most about 55 requests, usually 20 or fewer.
+Each issue closes itself once its signal is clear. A read that returns no merge queue rule, or no notice in any of
+the five groups, is `unknown` (exit 2) and leaves the issue as it is. The script is `scripts/ci/merge-deadline-health.mts`; its tests are in
 `scripts/test/ruleset-drift.test.ts`.
 
 ## Manual-only checks
