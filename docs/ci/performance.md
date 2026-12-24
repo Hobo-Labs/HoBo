@@ -742,7 +742,7 @@ and the CLI's eager imports are left for later changes.
 All its test files share one module graph (`isolate: false`). Until December 2026 the 42 default-run files
 that stub an environment variable, a global, a spy or the clock ran in a second, isolated project, and
 each loaded the whole CLI again: 77 s of imports, against about 15 s for the other 285 files together.
-`apps/cli/test/support/restore-process-state.ts` now puts the environment, the globals, spies and timers
+`apps/cli/test/support/restore-process-state.ts` now puts the environment, the globals, spies, timers and signal listeners
 back before each file, so those files need no graph of their own. It cannot undo a replaced module, so
 `restore-process-state.test.ts` rejects `vi.mock` and its relatives in this package: pass the dependency
 in instead.
