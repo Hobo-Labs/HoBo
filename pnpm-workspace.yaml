@@ -70,7 +70,6 @@ packageExtensions:
 overrides:
   tsrs: "7.1.0"
   typescript: "7.1.2"
-  "konsistent>typescript": "file:./patches/dist/konsistent-typescript"
   "@bytecodealliance/jco>typescript-compiler-api": "npm:typescript@7.1.2"
   "tla>@typescript/typescript6": "npm:typescript@7.1.2"
   "@tanstack/oracles>typescript-for-tanstack-oracles": "npm:typescript@7.1.2"
@@ -117,6 +116,7 @@ supportedArchitectures:
     - current
 
 patchedDependencies:
+  "konsistent@1.0.0-beta.15": "patches/konsistent@1.0.0-beta.15.patch"
   "@pulumi/pulumi@3.280.0": "patches/@pulumi__pulumi@3.280.0.patch"
   "typescript@7.1.2": "patches/typescript@7.1.2.patch"
   "vitest@5.1.2": "patches/vitest@5.1.2.patch"
