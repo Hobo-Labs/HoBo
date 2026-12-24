@@ -943,7 +943,9 @@ credentials when applicable.
 Run `hobo import inspect --cwd ./checkout` to review an ordinary application
 checkout. It lists the app as one web or worker service, setting names from
 `.env.example`, `.env.sample` or `.env.template`, cron paths from
-`vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. An
+`vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. A
+`railway.json` or `railway.toml`, and any other setting in `vercel.json`, is
+blocked as `platform-settings/` until you recreate it at the destination. An
 app built on a database image, or a database image given as `image=`, is
 listed as a database. A Dockerfile without
 `EXPOSE` needs `port=<port>`, or your confirmation that it is a worker. The
@@ -954,14 +956,15 @@ An app with a `hobo.bindle.json` needs no import and gets a source review.
 For a local Compose service export, use
 `hobo import inspect --cwd ./checkout file=compose-export.json --json`.
 Create it with
-`docker compose --profile '*' config --no-interpolate --format json`, which
-includes services behind a profile and leaves variables as names. The review
+`docker compose --profile '*' config --no-interpolate --no-path-resolution --format json`, which
+includes services behind a profile, leaves variables as names and keeps relative paths. The review
 shows each service, volume, hostname, network, config and secret reference
 once. Common Postgres, MySQL, MariaDB, Percona, MongoDB, Redis and Valkey
-images are recognized by repository name, with any registry, tag or digest. Any
+images, and others such as ClickHouse, Cassandra and Elasticsearch, are
+recognized by repository name, with any registry, tag or digest. Any
 other prebuilt image that writes to a volume is marked `move-separately`, so
 check with its owner whether it is a database before recreating it. A service labeled `hobo.schedule` is a scheduled job. Hostnames come from `hostname` and
-from Traefik `Host` rules in `labels` or `deploy.labels`.
+from Traefik `Host` rules or Caddy addresses in `labels` or `deploy.labels`.
 
 Every entry is marked `adopt`, `recreate`, `move-separately` or `unsupported`.
 `plan.blockers` lists what to resolve before apply. Each blocker has an `id`
@@ -969,13 +972,53 @@ and an `instruction`. Blockers include missing `depends_on` services,
 undeclared or external volumes, secrets, configs and networks, and variables
 such as `${TAG}` that have no value or default. Variables are listed by name.
 A service with an `env_file` is also blocked because the export omits its
-settings. Compose drops build arguments without a value, so check those by
+settings. A bind mount that a service can write to is listed as `host-folder/`,
+and its data must be copied separately. So is storage named by a variable, such
+as `${UPLOAD_LOCATION}/photos`. A path that a service only reads, such as a
+certificate or shared media, is listed as `host-file/`. Compose drops build arguments without a value, so check those by
 hand. The command exits with code 0 once the review is complete, even when
 `plan.blockers` is not empty.
 
+For an app that runs on Coolify or Dokploy, add `source=coolify` or
+`source=dokploy`. Without it, the review recognizes either platform from its
+labels, network, server folders or reserved variable names. Use
+`source=compose` if it guesses wrong. Names that only suggest a platform, such
+as `SERVICE_PASSWORD_DB` without a value or `{{team.REGION}}`, are blocked until
+you state the source. A file with marks of both platforms is
+blocked until you state the source.
+
+The review blocks what only the platform supplies: its proxy network, host
+folders, shared variables, values and addresses that Coolify generates, and
+labels it does not recognize. It also blocks a Traefik rule or Caddy snippet
+kept in a file on the source proxy.
+
+Compose cannot export the Coolify keys `is_directory`, `content` and
+`exclude_from_hc`. Remove them from a copy of the file first and list the
+folders they create.
+
+### What the assessment contains
+
+This is an assessment of an export. It is not a connected, automated migration.
+HoBo does not sign in to the source, copy data or change a route.
+
+| Field | Meaning |
+| --- | --- |
+| `plan.blockers` | What to resolve before apply. |
+| `plan.dependencyOrder` | Each resource once, with the resources it comes `after`. |
+| `plan.steps` | The steps for this source: Railway, Vercel, Compose, Coolify, Dokploy or a checkout. |
+| `plan.downtimeAssumptions` | What pauses and why, including the services declared to depend on the data being moved. |
+| `plan.dataTransfer`, `plan.dnsOwner`, `plan.abort` | Who moves the data, whether the DNS owner is confirmed and when to stop. |
+
+`dataSize` and `downtime` stay `unknown` until you measure them in a rehearsal.
+A dependency loop is refused with `HOBO_IMPORT_DEPENDENCY_CYCLE`, and the
+message names the loop. Remove a dependency that is not needed at startup from
+a copy of the export.
+
 Prepare a verified backup and restore before moving state. Keep ownership and
-traffic at the source until the destination passes health checks. Unknown
-data size and downtime remain explicit, and the preview does not apply changes.
+traffic at the source until the destination passes health checks. The preview
+does not apply changes.
+
+### Railway and Vercel inventories
 
 For a sanitized Railway project inventory or Vercel deployment inventory,
 supply `file=<path> source=railway` or `file=<path> source=vercel`. Normalize
@@ -983,8 +1026,31 @@ the inventory to a JSON object with a matching `source`, a nonempty
 `services` name list, and optional name lists for `volumes`, `databases`,
 `environmentNames`, `domains` and `functions`. Include only reviewed
 resource names. Keep secrets and sealed configuration out of the file.
-For Railway, include attached volumes and check ownership in the project.
 For Vercel, list external data stores and functions separately from the app.
+
+Two optional fields say how resources relate. Each key is a `service/`,
+`database/` or `function/` ID. `mounts` lists volume names, and `dependencies`
+lists the IDs that must be ready first:
+
+```json
+{
+  "source": "railway",
+  "services": ["web"],
+  "databases": ["postgres"],
+  "volumes": ["store"],
+  "environmentNames": ["SESSION_KEY"],
+  "domains": ["app.example.com"],
+  "mounts": { "database/postgres": ["store"] },
+  "dependencies": { "service/web": ["database/postgres"] }
+}
+```
+
+On Railway, take mounts from `railway volume list --json` and dependencies from
+reference variables such as `${{Postgres.DATABASE_URL}}`. On Vercel, take
+dependencies from service bindings in `vercel.json` and confirm by hand which
+service uses each database. Those commands can print private values, so copy
+only names. A mount without a matching volume and a dependency that the
+inventory does not list are blocked.
 
 Review the named plan and resolve its blockers before any cutover. The
 assessment reads a local inventory. The source account, data transfer and
