@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -418,5 +419,100 @@ describe("hosted checkout cutover", () => {
 		const run = await runHosted(world, await deployedCheckout(ledger), extra);
 		expect(run.exitCode).toBe(exitCode);
 		expect(world.served.requests).toBe(0);
+	});
+});
+
+async function rehearse(
+	flag: string,
+	fetchImpl: typeof fetch = globalThis.fetch,
+) {
+	vi.useRealTimers();
+	const directory = await mkdtemp(path.join(tmpdir(), "hobo-cutover-"));
+	directories.push(directory);
+	const exitCode = await runCutoverCommand(
+		[flag, "--probe-interval-ms=5", `--evidence-dir=${directory}`],
+		{ ...hostedWorld().deps, env: {}, fetchImpl },
+	);
+	const files = await readdir(directory);
+	const read = (suffix: string) =>
+		readFile(
+			path.join(directory, files.find((name) => name.endsWith(suffix)) ?? ""),
+			"utf8",
+		);
+	const report: CutoverReport = JSON.parse(await read("-simple.json"));
+	const checkpoint = await readFile(
+		path.join(directory, report.journal.checkpointFile),
+		"utf8",
+	);
+	return {
+		exitCode,
+		report,
+		newestCheckpoint: createHash("sha256").update(checkpoint).digest("hex"),
+	};
+}
+
+describe("loopback canary recovery", () => {
+	const planId = (percent: number) =>
+		`plan:checkout:station:staging:r1:p${percent}`;
+
+	it("traces a failed canary back to the first host", async () => {
+		const { exitCode, report, newestCheckpoint } =
+			await rehearse("--fail-canary");
+		expect(report).toMatchObject({ passed: true, recoveryDenial: null });
+		expect(exitCode).toBe(0);
+		expect(report.journal.routeWrites.map((write) => write.planId)).toEqual(
+			[10, 50, 0].map(planId),
+		);
+		expect(report.journal.checkpoints.at(-1)).toMatchObject({
+			pending: null,
+			sha256: newestCheckpoint,
+		});
+	});
+
+	it("ends a denied-recovery run whose canary fails before the injected fault", async () => {
+		let readinessChecks = 0;
+		const { exitCode, report } = await rehearse(
+			"--deny-recovery",
+			async (input, init) =>
+				init?.method === "HEAD" && ++readinessChecks === 3
+					? new Response(null, { status: 503 })
+					: fetch(input, init),
+		);
+		expect(exitCode).toBe(3);
+		expect(report).toMatchObject({
+			passed: false,
+			failure: expect.stringContaining("stage 10"),
+			recoveryDenial: { routeWritesBefore: 1, routeWritesAfter: 0 },
+			cleanup: { realized: true, served: true },
+		});
+	});
+
+	it("leaves a denied recovery pending, also after a restart, without another write", async () => {
+		const { exitCode, report, newestCheckpoint } =
+			await rehearse("--deny-recovery");
+		expect(report).toMatchObject({
+			passed: true,
+			outcome: "reconciliation-required",
+			fault: { percent: 50, recoveryMs: null },
+			recoveryDenial: {
+				planId: planId(0),
+				routeWritesBefore: 2,
+				routeWritesAfter: 0,
+				outcomeAfterRestart: "reconciliation-required",
+			},
+			cleanup: { realized: true, served: true },
+		});
+		expect(exitCode).toBe(0);
+		expect(report.journal.routeWrites.map((write) => write.planId)).toEqual(
+			[10, 50].map(planId),
+		);
+		const versions = report.journal.checkpoints.map(
+			({ stateVersion }) => stateVersion,
+		);
+		expect(versions).toEqual(versions.map((_, index) => index + 1));
+		expect(report.journal.checkpoints.at(-1)).toMatchObject({
+			pending: { planId: planId(0), phase: "restore", percent: 0 },
+			sha256: newestCheckpoint,
+		});
 	});
 });

@@ -113,6 +113,8 @@ export interface ComposedHoboCliOptions {
 	readonly relaySessions?: RelayOwnerSessions;
 	readonly doctorHost?: import("./doctor-assistance.js").DoctorHost;
 	readonly ciAgentHost?: import("./ci-serve.js").CiAgentHost;
+	readonly trialResourceRemovers?: import("./trial-sweep.js").TrialSweepInput["removers"];
+	readonly hostOwnsTrialStore?: boolean;
 	/**
 	 * The clock steps that wait on a provider use (the Vercel device grant's
 	 * polling, RFC 8628): the system's by default; a spec drives it virtually.
@@ -757,11 +759,22 @@ export function createComposedHoboCli(
 				const { createServeControlCommand } = await import(
 					"./serve-control-command.js"
 				);
-				return createServeControlCommand(
-					options.controlMounts
+				return createServeControlCommand({
+					...(options.controlMounts
 						? { controlMounts: options.controlMounts }
-						: undefined,
-				);
+						: undefined),
+					hostOwnsTrialStore: options.hostOwnsTrialStore === true,
+					sweepTrials: async (signal, report) => {
+						const { sweepTrials } = await import("./trial-sweep.js");
+						return sweepTrials({
+							runtime,
+							now: Date.now,
+							signal,
+							report,
+							removers: options.trialResourceRemovers ?? {},
+						});
+					},
+				});
 			}),
 			status: lazyCommand(async () => {
 				const { createStatusCommand } = await import("./status-command.js");
@@ -798,7 +811,7 @@ export function createComposedHoboCli(
 			// and the proposal a human consents to before anything is created.
 			recipes: lazyCommand(async () => {
 				const { createRecipesCommand } = await import("./recipes-command.js");
-				return createRecipesCommand();
+				return createRecipesCommand({ runtime });
 			}),
 			offer: lazyCommand(async () => {
 				const { createOfferCommand } = await import("./offer-command.js");

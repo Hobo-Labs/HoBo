@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { FANOUT_COST_REMEDIATION, unpricedFanouts } from "./cd-fanout.js";
 import { composeCdHost } from "./cd-host.js";
 import {
 	type CdListenerAccess,
@@ -118,6 +119,13 @@ export async function startCdServer(input: CdServerInput): Promise<CdServer> {
 			input.log(
 				`hobo serve cd: listening (store=${config.store.backend}${config.simulate ? " SIMULATED" : ""}) reconcilers=${host.reconcilers}${refusals.length > 0 ? ` refused=${refusals.length}` : ""}`,
 			);
+			if (runtime.host.pricesFanouts === false) {
+				const waiting = await unpricedFanouts(runtime.host.cd.pipelines);
+				if (waiting.length > 0)
+					input.log(
+						`hobo serve cd: no fan-out starts for ${waiting.join(", ")}: this process has no cost figures. ${FANOUT_COST_REMEDIATION}`,
+					);
+			}
 		} catch (error) {
 			await listener.close().catch(() => {});
 			throw error;
