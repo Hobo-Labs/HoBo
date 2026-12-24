@@ -1,6 +1,7 @@
 import { compareCodeUnits } from "@hobo/core/order";
 import type { TrustPolicy } from "@hobo/manifest-profiles";
 
+import type { TrustProduct } from "./applicability.js";
 import { sha256Of } from "./canonical.js";
 import {
 	evaluateTrust,
@@ -89,6 +90,7 @@ export function evaluateEvidenceFreshness(
 export type TrustBundleSubject = {
 	readonly subjectId: string;
 	readonly evidence?: TrustEvidence;
+	readonly product?: TrustProduct;
 };
 
 // parallel-type-allowed: one subject's answer inside a bundle, produced only by evaluateTrustBundle from already-parsed evidence; hobo.trust.v1.TrustBundleSubjectVerdict is its wire projection.
@@ -137,6 +139,7 @@ export function evaluateTrustBundle(
 			input.requirement,
 			input.nowMs,
 			verifier,
+			subject.product,
 		);
 		const freshness = evaluateEvidenceFreshness(
 			subject.evidence,

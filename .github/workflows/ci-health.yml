@@ -58,6 +58,7 @@ jobs:
             scripts/ci/job-scope.mts
             scripts/lib/manual-verification-tests.mts
             scripts/lib/read-stdin.mts
+            scripts/lib/vitest-slow-test-reporter.ts
             scripts/lib/root-imports.mts
             scripts/lib/workspace-packages.mts
             .hobo/ci.json
