@@ -513,6 +513,9 @@ while a role runs. When the ledger is in a remote store such as Redis, keep a
 local snapshot, refresh it several times a second, and throw once it is stale.
 The allowed age adds to the second that a pause needs to abort running roles.
 A throw stops every role until the store answers again.
+Refresh the snapshot after you record a role's state, before the role returns.
+Otherwise the record shows `completed` until a later tick, and a role that runs on
+every tick can hide its state each time.
 
 ## HoBo's relay (`.hobo/hobo.json`)
 
