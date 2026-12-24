@@ -39,11 +39,33 @@ absolute paths, connection ID, and HoBo credential reference to
 `createOpenSesameAwsCredentialResolver`. Use the returned function as
 `awsResolverRegistry`'s `resolveCredential` callback. The AWS resolver signs
 requests with the short-lived session, including its session token. A missing
-or expired session fails before signing. The adapter invokes the helper for
-each credential resolution.
+or expired session fails before signing.
 
-The tests use a fake helper. No request to a real AWS account has been made through a
-running daemon.
+One resolver holds one session in memory. Resolutions that run at once share a
+single helper call, and later ones reuse its session until five minutes before it
+expires. The daemon limits each user to a burst of four mints and then one a
+second, so a mint for every resource would be refused. A session revoked in AWS
+stays held until then and AWS refuses it. If a renewal fails, the held session is
+used until it expires, and each resolution tries the renewal again.
+
+Two settings outside HoBo are needed before the helper delivers a session:
+
+- The operator allows the helper to mint the connection:
+  `opensesame daemon helpers allow <connection id>`. Until then the daemon answers
+  `403 helper_mint_not_allowed`.
+- The role's trust policy allows `sts:SetSourceIdentity` as well as
+  `sts:AssumeRole`, because OpenSesame names the caller in `SourceIdentity`.
+  Without it STS answers `AccessDenied`.
+
+HoBo reports every helper failure as `aws_sts_unavailable` and never repeats the
+helper's output. To see the reason, run `opensesame-credential-process >/dev/null`
+yourself with the same `OPENSESAME_AGENT_SOCK` and `OPENSESAME_AWS_CONNECTION_ID`. The
+reason is on stderr. Keep the redirect: on success stdout is a working AWS session.
+
+The tests use a fake helper. The resolver was also run by hand through a real
+OpenSesame host, daemon and helper (built from `7835a5d2c` with its test-only
+`sts-stand-in` feature) against the official AWS Emulator. No request to a real AWS
+account has been made through a running daemon.
 
 ## The bindings file
 

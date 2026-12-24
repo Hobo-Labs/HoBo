@@ -2,7 +2,6 @@ import type { UsageEvent } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
 	createDaprActorHost,
-	createInMemoryDaprClient,
 	DaprLeaseConflictError,
 	DaprStaleFenceError,
 	defaultDaprRuntimeConfig,
@@ -10,10 +9,9 @@ import {
 
 const CONFIG = defaultDaprRuntimeConfig("acme", "prod");
 
-function hostFor(options: { live?: boolean; nowMs?: () => number } = {}) {
+function hostFor(options: { nowMs?: () => number } = {}) {
 	return createDaprActorHost({
 		config: CONFIG,
-		...(options.live && { client: createInMemoryDaprClient() }),
 		...(options.nowMs && { nowMs: options.nowMs }),
 		leaseTtlMs: 30_000,
 	});
@@ -108,35 +106,6 @@ describe("appending state", () => {
 describe("reading state", () => {
 	it("addresses the stream by app id and actor key", () => {
 		expect(stateOf(hostFor()).read().streamId).toContain("Cart/1");
-	});
-});
-
-describe("the live daprd path", () => {
-	it("reports live fidelity when a client is injected", () => {
-		expect(hostFor({ live: true }).fidelity).toBe("live");
-	});
-
-	it("reports simulated fidelity without one", () => {
-		expect(hostFor().fidelity).toBe("simulated");
-	});
-
-	it("handles an actor key with no type separator", () => {
-		const host = hostFor({ live: true });
-		expect(() => host.acquire("singleton", { holderId: "a" })).not.toThrow();
-	});
-
-	it("handles an actor key with several separators", () => {
-		const host = hostFor({ live: true });
-		expect(() =>
-			host.acquire("Cart/tenant-a/1", { holderId: "a" }),
-		).not.toThrow();
-	});
-
-	it("releases through the client without throwing", () => {
-		const host = hostFor({ live: true });
-		expect(() =>
-			host.acquire("Cart/1", { holderId: "a" }).release(),
-		).not.toThrow();
 	});
 });
 

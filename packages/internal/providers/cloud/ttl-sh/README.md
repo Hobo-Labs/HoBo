@@ -270,10 +270,18 @@ claim plane retry an undocumented delete.
 `TRANSPORT_NOT_ALLOWED`, `CREDENTIAL_REFUSED`, `INVALID_IMAGE_REFERENCE`,
 `GUESSABLE_ARTIFACT_NAME`, `TTL_OUT_OF_RANGE`, `ARTIFACT_PUSH_FAILED`,
 `UNSAFE_TOOL_INVOCATION`, `REFERENCE_REUSED`, `LEASE_EXPIRED`,
+`MISSING_BEFORE_EXPIRY`, `ARTIFACT_NOT_FOUND`,
 `ARTIFACT_DURABLE_USE_REFUSED`, `PROMOTION_TARGET_INVALID`. Messages and
 detail values are redacted at construction; digests survive redaction, because
 `sha256:<64 hex>` is the artifact's identity and is exactly the shape a generic
 "long opaque blob" rule would otherwise eat.
+
+A 404 means different things at different times, so `ttlShErrorForStatus` takes
+the artifact's recorded expiry and the current time as `lease`. At or after the
+expiry it is `LEASE_EXPIRED`. Before it, the registry lost an artifact it should
+still hold: `MISSING_BEFORE_EXPIRY`. Without a recorded expiry nothing says
+whether the TTL ran out, so it is `ARTIFACT_NOT_FOUND`. The fix for all three is
+a new push.
 
 `PROVIDER_OPERATION_AMBIGUOUS` is the one worth reading twice. A push that died
 on a 5xx or a reset socket may or may not have landed, and calling that
