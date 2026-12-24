@@ -105,7 +105,11 @@ export async function approvedContainerRun(
 				? deployedHome || (await readContainerHome(projectDir))
 				: flags.home) || defaultHoboHome(env);
 		if (selectsRemoteTarget(request, env, hoboHome)) return undefined;
-		const { digest } = await readContainerApproval(projectDir, hoboHome);
+		const { approval, digest } = await readContainerApproval(
+			projectDir,
+			hoboHome,
+		);
+		if (verb === "up" && approval.trialSeconds !== undefined) return undefined;
 		return { approvedContainers: digest };
 	} catch {
 		return undefined;

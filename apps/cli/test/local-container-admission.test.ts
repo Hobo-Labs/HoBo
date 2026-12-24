@@ -134,6 +134,18 @@ it("runs approved local containers without a hosted sign-in, for up and down alo
 	}
 });
 
+it("starts a trial only with the sign-in needed to keep it, and stops it without", async () => {
+	const app = await fixture();
+	const policy = app.policy.replace(/\}$/u, ',"trialSeconds":3600}');
+	await writeFile(app.approval, policy, { mode: 0o600 });
+	expect(await app.admit("down")).toEqual({
+		approvedContainers: `sha256:${hash(policy)}`,
+	});
+	expect(app.contacted).not.toHaveBeenCalled();
+	expect(await app.admit("up")).toBe("denied");
+	expect(app.contacted).toHaveBeenCalled();
+});
+
 it.each<[string, (app: Fixture) => Promise<void> | void]>([
 	["missing", ({ approval }) => rm(approval)],
 	["malformed", ({ approval }) => writeFile(approval, "{}")],

@@ -373,6 +373,8 @@ The exemption applies only when all of these are true:
 - `--cwd`, `--home`, `--what-if` and the output options are the only options
   given. Any other option, such as `--broker`, `--camp`, `--to` or
   `--rotate-access`, keeps the sign-in.
+- For `hobo up`, the approval has no `trialSeconds`. Keeping a trial needs the
+  sign-in, so starting one does too. `hobo down` still works without it.
 - No broker, Camp or cloud target is selected by the HoBo profile or an
   environment variable. The variables are
   `HOBO_BROKER`, `HOBO_BROKER_URI`, `HOBO_CAMP`, `HOBO_PULUMI_LIVE`,
