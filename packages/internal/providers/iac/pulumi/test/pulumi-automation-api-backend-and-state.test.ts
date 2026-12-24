@@ -31,6 +31,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createPulumiAutomationApiEngine } from "../src/pulumi-automation-api-engine.js";
+import { PULUMI_WORKER_SCRIPT_MISSING } from "../src/pulumi-cli-engine.js";
 
 const dirs: string[] = [];
 
@@ -108,6 +109,26 @@ function engine(
 		env,
 	});
 }
+
+it("refuses a program whose worker has no script before touching a stack", async () => {
+	const fake = fakeAutomation();
+	const created = engine(fake);
+	const unscripted = {
+		deploymentId: "dep-1",
+		resources: [
+			{ name: "cache", type: "cloudflare:kv-namespace" },
+			{ name: "api", type: "cloudflare:workers-script" },
+		],
+	};
+	const refused = { code: PULUMI_WORKER_SCRIPT_MISSING };
+	await expect(created.preview(unscripted)).rejects.toMatchObject(refused);
+	await expect(created.apply(unscripted, [])).rejects.toMatchObject(refused);
+	await expect(created.refresh(unscripted)).rejects.toMatchObject(refused);
+	expect(fake.calls).toEqual([]);
+
+	await created.destroy(unscripted);
+	expect(fake.calls.filter((call) => call === "destroy")).toHaveLength(2);
+});
 
 /** A program with one Cloudflare KV resource. */
 // SAFETY: the engine reads exactly the fields named below.

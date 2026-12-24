@@ -19,6 +19,7 @@ import {
 	PINNED_PULUMI_AUTOMATION_VERSION,
 } from "./iac-pulumi-automation-adapter.js";
 import {
+	assertRenderable,
 	PULUMI_CLI_MISSING,
 	PulumiEngineUnavailableError,
 	renderPulumiYamlProgram,
@@ -153,6 +154,7 @@ export function createPulumiAutomationApiEngine(
 	async function stackFor(
 		program: IacProgramLike,
 		resource: IacResourceLike,
+		destroying = false,
 	): Promise<{ stack: AutomationStackLike; stackKey: string }> {
 		requireStatePassphrase(runPassphrase);
 		ensureEngineAvailable();
@@ -164,6 +166,7 @@ export function createPulumiAutomationApiEngine(
 			join(dir, "Pulumi.yaml"),
 			renderPulumiYamlProgram(resource, {
 				accountId: env.CLOUDFLARE_ACCOUNT_ID ?? "unset-account",
+				destroying,
 			}),
 		);
 		try {
@@ -224,7 +227,9 @@ export function createPulumiAutomationApiEngine(
 			}
 			return Object.freeze(stacks);
 		},
+		assertDeployable: assertRenderable,
 		async preview(program: IacProgramLike) {
+			assertRenderable(program);
 			const changes = [];
 			for (const resource of program.resources) {
 				const { stack, stackKey } = await stackFor(program, resource);
@@ -256,6 +261,7 @@ export function createPulumiAutomationApiEngine(
 			});
 		},
 		async apply(program: IacProgramLike, expectedChanges: readonly unknown[]) {
+			assertRenderable(program);
 			const resources: JsonBag = Object.create(null);
 			for (const resource of program.resources) {
 				const { stack, stackKey } = await stackFor(program, resource);
@@ -283,6 +289,7 @@ export function createPulumiAutomationApiEngine(
 			};
 		},
 		async refresh(program: IacProgramLike) {
+			assertRenderable(program);
 			const drifted = [];
 			for (const resource of program.resources) {
 				const { stack, stackKey } = await stackFor(program, resource);
@@ -313,7 +320,7 @@ export function createPulumiAutomationApiEngine(
 		async destroy(program: IacProgramLike) {
 			const destroyed: JsonBag = Object.create(null);
 			for (const resource of [...program.resources].reverse()) {
-				const { stack, stackKey } = await stackFor(program, resource);
+				const { stack, stackKey } = await stackFor(program, resource, true);
 				await stack.destroy();
 				destroyed[resource.name] = {
 					id: `pulumi:stack:${resource.name}`,

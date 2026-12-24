@@ -16,13 +16,14 @@
  */
 
 import { assertNoQueueTopicImplication } from "@hobo/data-kv";
-import type {
-	BindleRuntime,
-	ClaimAtomicity,
-	CreatorAuthorityAfterClaim,
-	ProfileImplementation,
-	ProviderClass,
-	SelectionCandidate,
+import {
+	type BindleRuntime,
+	type ClaimAtomicity,
+	type CreatorAuthorityAfterClaim,
+	type ProfileImplementation,
+	type ProviderClass,
+	providerEvidenceExpiresAtMs,
+	type SelectionCandidate,
 } from "@hobo/manifest-profiles";
 
 // public-contract: provider id every catalog and receipt keys on.
@@ -35,8 +36,6 @@ export const UPSTASH_DEFINITION_ID = "upstash.temporary-redis/v1" as const;
 /** Date a human read the official sources listed in the README. */
 // public-contract: evidence date a trust policy ages against.
 export const UPSTASH_EVIDENCE_CHECKED_AT = "2026-08-08";
-
-const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 
 /**
  * What the conformance claim actually covers.
@@ -213,7 +212,7 @@ export function createUpstashTemporaryRedisCandidate(
 		providerClass: UPSTASH_PROVIDER_CLASS,
 		evidenceExpiresAtMs:
 			overrides.evidenceExpiresAtMs ??
-			Date.parse(UPSTASH_EVIDENCE_CHECKED_AT) + NINETY_DAYS_MS,
+			providerEvidenceExpiresAtMs(UPSTASH_EVIDENCE_CHECKED_AT),
 		evidenceSignatureValid: overrides.evidenceSignatureValid ?? true,
 		creatorAuthorityAfterClaim: UPSTASH_CREATOR_AUTHORITY,
 		claimAtomicity: UPSTASH_CLAIM_ATOMICITY,
