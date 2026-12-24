@@ -55,6 +55,7 @@ jobs:
       proven-tree: ${{ steps.pr-tree.outputs.proven-tree }}
       gates-nothing: ${{ steps.preflight.outputs.gates-nothing }}
       queue-refresh: ${{ steps.group-head.outputs.refresh }}
+      checks-failed: &checks-failed ${{ job.status == 'failure' && (steps.checkout.outcome == 'success' || steps.checkout.outcome == 'failure') && 'true' || '' }}
     steps: &validation-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         id: checkout
@@ -331,8 +332,10 @@ jobs:
       contents: read
       packages: read
       pull-requests: read
+    outputs:
+      checks-failed: *checks-failed
     strategy:
-      fail-fast: false
+      fail-fast: ${{ github.event_name == 'merge_group' }}
       matrix:
         part: ${{ fromJSON(needs.validate.outputs.indexes) }}
     env: *validation-env
@@ -353,6 +356,8 @@ jobs:
     runs-on: ${{ needs.relay-validate-docker.outputs.runner }}
     timeout-minutes: *validation-timeout
     permissions: *validation-permissions
+    outputs:
+      checks-failed: *checks-failed
     env: *validation-env
     steps: *validation-steps
 
@@ -404,7 +409,7 @@ jobs:
 
   validation-probe:
     needs: [validate, validate-parts, validate-docker, relay-validate, relay-validate-parts, relay-validate-docker]
-    if: ${{ !cancelled() && (needs.validate.result == 'failure' || needs.validate-parts.result == 'failure' || needs.validate-docker.result == 'failure' || needs.relay-validate.result == 'failure' || needs.relay-validate-parts.result == 'failure' || needs.relay-validate-docker.result == 'failure') }}
+    if: ${{ !cancelled() && needs.validate.outputs.checks-failed != 'true' && needs.validate-parts.outputs.checks-failed != 'true' && needs.validate-docker.outputs.checks-failed != 'true' && (needs.validate.result == 'failure' || needs.validate-parts.result == 'failure' || needs.validate-docker.result == 'failure' || needs.relay-validate.result == 'failure' || needs.relay-validate-parts.result == 'failure' || needs.relay-validate-docker.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -440,8 +445,11 @@ jobs:
               ([.[] | select(.status == "in_progress")] | length == 1) and
               all(.[]; (.status == "completed" and (.conclusion == "success" or .conclusion == "skipped")) or
                 ((.status == "pending" or .status == "in_progress") and has("conclusion") and .conclusion == null));
+            def stopped_with_its_group:
+              $ENV.GITHUB_EVENT_NAME == "merge_group" and .conclusion == "cancelled" and
+              (.name | test("^Validate group [0-9]+$"));
             (.total_count // (.jobs | length)) == (.jobs | length) and
-            ([.jobs[] | select(relevant and .conclusion != "success" and .conclusion != "skipped")] |
+            ([.jobs[] | select(relevant and .conclusion != "success" and .conclusion != "skipped" and (stopped_with_its_group | not))] |
               length > 0 and length == (unique_by(.name) | length) and
               all(.[]; .status == "completed" and .conclusion == "failure" and
                 (.steps | type == "array" and (length == 0 or setup_failure or disconnected))))

@@ -129,6 +129,9 @@ which maps capability ports onto a provider's headline products.
 
 ### Repeat the live Service check
 
+The `pinned-images-docker` CI lane runs this check against a k3s API server when
+this package changes. To repeat it on another cluster:
+
 Use a disposable namespace and a kubeconfig with inline CA data and a scoped
 bearer token that can get, create, and delete Services there. The test checks
 for a fresh name, deletes the Service in cleanup, and polls for its absence.
