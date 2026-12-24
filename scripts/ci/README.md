@@ -417,13 +417,27 @@ deletes its `gh-readonly-queue/...` branch but leaves that entry's
 `merge_group` runs queued. Their jobs keep their place in the fleet's queue,
 take each `hobo-trunk` runner that frees up oldest first, and the live
 entries' route jobs time out behind them. `merge-queue-reaper.mts`, from
-`.github/workflows/merge-queue-reaper.yml` every five minutes and after
-each merge-group `HoBo CI Fabric` run completes (GitHub starts scheduled
-runs late or skips them under load; a pull request run's completion skips
-the job without taking a runner), on a GitHub-hosted runner with `actions: write`, force-cancels every pending
-`merge_group` run at least two minutes old whose entry has left the queue. A plain cancel is accepted but leaves a run whose jobs wait for a
+`.github/workflows/merge-queue-reaper.yml` every five minutes, when a
+merge-group `HoBo CI Fabric` run is requested and after any Fabric run
+completes (GitHub starts scheduled runs late or skips them under load), on a
+GitHub-hosted runner with `actions: write`, force-cancels every pending
+`merge_group` run at least two minutes old whose entry has left the queue or been replaced. A plain cancel is accepted but leaves a run whose jobs wait for a
 self-hosted label queued, so the reaper uses `force-cancel`. A manual dispatch is a dry
 run unless `dry-run` is false.
+
+Every recovery pass cancels orphans, and all Fabric wakeups share one chain:
+one pass runs or waits for a runner, and only the newest wakeup waits behind
+it. Until HOBO-1261 a second chain skipped the orphan step but held the same
+lock while it waited for a runner, so on 2026-12-23 an orphan pass that was
+ready at 06:08:20Z started at 06:23:36Z. When a pass finds an orphan younger
+than two minutes it cancels the older ones, waits for that one to reach two
+minutes and then cancels it, because no later wakeup is certain. The pass
+still needs a hosted runner. A replaced run costs no lookup of its own, and
+one page of open pull requests stands in for a read of each, which keeps the
+extra passes inside [the REST budget](../../docs/ci/performance.md).
+The [queue recovery model](../../.agents/skills/verify-ci-queue-recovery/VERIFY.md)
+states what is proven and assumed, and `scripts/test/merge-queue-reaper.test.ts`
+fails when the workflow no longer matches it.
 
 The reaper does not read the `gh-readonly-queue` ref listing, which is wrong
 in both directions. At 04:32Z on 2026-12-20 it returned 11 branches while 12

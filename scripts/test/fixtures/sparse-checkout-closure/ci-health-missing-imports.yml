@@ -43,6 +43,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             scripts/ci/merge-flow-metrics.mts
+            scripts/ci/queue-conflicts.mts
             scripts/ci/ci-health.mts
             scripts/ci/runner-routing.mts
             scripts/ci/signal-issues.mts

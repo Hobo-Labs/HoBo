@@ -15,6 +15,7 @@ export {
 	createRivetDistributedJournal,
 	createRivetDistributedJournalActor,
 	RivetDistributedJournalError,
+	type RivetJournalActorOptions,
 	type RivetJournalNamespace,
 } from "./distributed-actor.js";
 export {

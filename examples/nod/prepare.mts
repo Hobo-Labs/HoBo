@@ -41,6 +41,7 @@ import {
 	warnWithoutDaemonProxy,
 } from "./src/proxy.mts";
 import { nodRelease } from "./src/release.ts";
+import { storeLocation } from "./src/store-location.mts";
 
 const { model, proxy } = nodRelease;
 
@@ -73,7 +74,9 @@ async function main() {
 			model: { type: "string" },
 			proxy: { type: "string" },
 			offline: { type: "boolean", default: false },
+			retain: { type: "boolean", default: false },
 			store: { type: "string" },
+			"external-store": { type: "boolean", default: false },
 			bundle: { type: "string" },
 			adopt: { type: "string", multiple: true },
 		},
@@ -83,21 +86,33 @@ async function main() {
 			"Review the local deployment and use --approve-local --home <absolute HoBo home>.",
 		);
 
-	if (values.store !== undefined && !isAbsolute(values.store))
-		throw new Error("Give --store as an absolute path.");
-	if (values.bundle !== undefined && !values.store)
-		throw new Error("Give the store that holds this bundle with --store.");
+	const usesStore =
+		values.retain || values.store !== undefined || values.bundle !== undefined;
+	if (values["external-store"] && !usesStore)
+		throw new Error(
+			"--external-store applies to a retained bundle. Add --retain, --store or --bundle.",
+		);
+	if (values.retain && values.bundle !== undefined)
+		throw new Error(
+			"Use --retain to keep a new bundle or --bundle to restore one.",
+		);
 	if (values.bundle && (values.offline || values.model || values.proxy))
 		throw new Error(
 			"--bundle supplies the images, model and proxy. Omit --offline, --model and --proxy.",
 		);
-	if (values.store && values.offline)
+	if (usesStore && values.offline)
 		throw new Error(
 			"Retaining a bundle needs the pinned source. Omit --offline.",
 		);
 
-	const retention = values.store
-		? await loadRetention(values.store)
+	const retention = usesStore
+		? await loadRetention(
+				await storeLocation({
+					home: values.home,
+					store: values.store,
+					external: values["external-store"],
+				}),
+			)
 		: undefined;
 	const bundle =
 		values.bundle === undefined
@@ -146,9 +161,7 @@ async function main() {
 		"./.assets/docker-proxy.mjs",
 	];
 	const scratch = await mkdtemp(
-		values.store
-			? join(approvals, ".nod-bundle-")
-			: join(tmpdir(), "nod-build-"),
+		retention ? join(approvals, ".nod-bundle-") : join(tmpdir(), "nod-build-"),
 	);
 	const forgetScratch = removeWhenInterrupted(scratch);
 	const temporary = join(approvals, `.${randomUUID()}`);
@@ -261,7 +274,8 @@ async function main() {
 		await rm(scratch, { recursive: true, force: true });
 		forgetScratch();
 	}
-	console.log("Local assets verified. Use hobo up to deploy.");
+	console.log("Local assets verified.");
+	if (!process.connected) console.log("Use hobo up to deploy.");
 	console.log(
 		`Owner sign-in entry: HOBO_${projectId.slice(0, 16).toUpperCase()}_NOD_AUTH_TOKEN`,
 	);

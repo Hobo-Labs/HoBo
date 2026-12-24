@@ -9,6 +9,18 @@ export {
 	DaprStaleFenceError,
 } from "./actor-host.js";
 export {
+	createDaprActorJournal,
+	type DaprActorAppend,
+	type DaprActorAppendReceipt,
+	type DaprActorJournal,
+	type DaprActorJournalOptions,
+	type DaprActorPage,
+	type DaprFetch,
+	type DaprRecordedEvent,
+	DaprRevisionConflictError,
+	DaprStateError,
+} from "./actor-journal.js";
+export {
 	generateDaprComponentYaml,
 	kafkaPubsubComponent,
 	parseDaprComponentSpec,

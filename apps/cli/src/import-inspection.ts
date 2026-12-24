@@ -169,7 +169,10 @@ async function inspectCheckout(
 			: result;
 	}
 	const checkout = cloneAsJson(result.data);
-	const review = parseCheckoutReview(checkout);
+	const review = parseCheckoutReview(
+		checkout,
+		input.args.find((arg) => arg.startsWith("image="))?.slice("image=".length),
+	);
 	if (!review || review.kind === "bindle") return result;
 	return migrationReview(
 		"checkout",
