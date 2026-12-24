@@ -1,13 +1,12 @@
 import type {
+	DurableEventStore,
 	EphemeralKey,
 	EventInput,
-	EventPosition,
 	EventStore,
 	MeteringBus,
 	PolicyDecision,
 	PolicyEngine,
 	PolicyRequest,
-	PositionedEvent,
 	PrincipalRef,
 	TenantId,
 } from "@hobo/core";
@@ -110,12 +109,7 @@ export type Clock = () => number;
 export interface Subscription {
 	stop(): Promise<void>;
 }
-export type FleetEventStore = EventStore &
-	Readonly<{
-		readAll(
-			options?: Readonly<{ after?: EventPosition; limit?: number }>,
-		): AsyncIterable<PositionedEvent>;
-	}>;
+export type FleetEventStore = EventStore & Pick<DurableEventStore, "readAll">;
 export type BusStart = "start" | "new" | Readonly<{ after: number }>;
 
 export interface Signer {
