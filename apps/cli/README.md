@@ -133,6 +133,7 @@ agent runs in the owner's own shell without `HOBO_AGENT_ID`.
 | Accepted, but a resource's planned provider or product cannot be matched, or `--camp` names another Camp | Stops with `HOBO_UP_OFFER_PLACEMENT_CHANGED` |
 | Accepted and already used on another target | Stops with `HOBO_UP_OFFER_TARGET_CHANGED` |
 | Accepted, with `--to` or `--rollback` | Stops with `HOBO_UP_OFFER_REVISION_UNSUPPORTED` |
+| Accepted for a trial that nothing can delete at its end | Stops with `HOBO_UP_OFFER_TRIAL_NOT_REMOVABLE` |
 | Expired | Stops with `HOBO_UP_OFFER_EXPIRED` |
 | Declined | Stops with `HOBO_UP_OFFER_DECLINED` |
 
@@ -146,6 +147,15 @@ Repeating `hobo up` therefore returns the same deployment.
 deployment, `possible` after a request with no confirmed result, and otherwise
 `no`. Accept a new offer to deploy later changes. The built-in local host does
 not report recipe product ids, so HoBo refuses to run an accepted offer there.
+
+An offer is a trial unless every part of it runs on the owner's own host. For a
+trial, the broker must also list each provider under `trialCleanupProviders` in
+its discovery document. By listing one, the broker says that it can check who
+owns the trial's resources there and delete the unclaimed ones. HoBo relies on
+that statement and does not test it. A provider that expires trials by itself
+must be listed too. HoBo never starts such an offer without a broker, because it
+records no trial that it could end. An offer already sent to a broker can still be
+recovered there.
 
 If the broker does not confirm the terms, or creates a second deployment for
 the offer, HoBo stops with

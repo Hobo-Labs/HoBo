@@ -379,9 +379,10 @@ export function createBrokerAwareUpCommand(
 							});
 							if (planned.code !== "HOBO_CLI_STUB") {
 								if (planned.ok === false) return planned;
-								const refusal = offer.refusePlacement(
-									plannedResources(cloneAsJson(planned.data?.resources)),
-								);
+								const refusal =
+									offer.refusePlacement(
+										plannedResources(cloneAsJson(planned.data?.resources)),
+									) ?? offer.refuseTrial(LOCAL_YARD, undefined);
 								if (refusal) return refusal;
 								attempt = await offer.requested(
 									LOCAL_YARD,
@@ -536,6 +537,11 @@ export function createBrokerAwareUpCommand(
 							offer: offer.consent,
 						},
 					};
+				const trialRefusal = offer?.refuseTrial(
+					target.uri,
+					discovery.trialCleanupProviders ?? [],
+				);
+				if (trialRefusal) return trialRefusal;
 				const binding: RemoteOfferBinding | undefined = offer && {
 					...offer.consent,
 					providerIds: offer.providerIds,
@@ -1088,13 +1094,14 @@ async function runLocalUp(input: {
 		};
 	}
 
-	const refusal = input.offer?.refusePlacement(
-		(placement.resolution.receipt?.placements ?? []).map((placed) => ({
-			capability: placed.resourceId,
-			providerId: placed.providerId,
-			productId: placed.definitionId,
-		})),
-	);
+	const refusal =
+		input.offer?.refusePlacement(
+			(placement.resolution.receipt?.placements ?? []).map((placed) => ({
+				capability: placed.resourceId,
+				providerId: placed.providerId,
+				productId: placed.definitionId,
+			})),
+		) ?? input.offer?.refuseTrial(LOCAL_YARD, undefined);
 	if (refusal) return refusal;
 	if (input.site && placement.componentHost !== "local")
 		return refuseChangedInputs("static-site-host");
