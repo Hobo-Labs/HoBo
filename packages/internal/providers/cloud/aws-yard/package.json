@@ -152,7 +152,7 @@
 	"dependencies": {
 		"@alchemy.run/aws": "2.0.0-beta.88",
 		"@bufbuild/protobuf": "2.17.0",
-		"@distilled.cloud/aws": "1.0.0-rc.23",
+		"@distilled.cloud/aws": "1.0.0-rc.24",
 		"@hobo/cloud-aws": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-core": "workspace:*",
