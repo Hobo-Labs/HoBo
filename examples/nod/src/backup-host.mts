@@ -10,6 +10,7 @@ export interface HostScript {
 
 export interface BackupHost {
 	readonly docker: (...args: string[]) => Promise<string>;
+	readonly feed: (input: string, ...args: string[]) => Promise<string>;
 	readonly measure: (
 		args: readonly string[],
 		signal: AbortSignal,
@@ -72,13 +73,19 @@ export function backupHost(home: string, graceMs = 180_000): BackupHost {
 			DOCKER_HOST: "unix:///var/run/docker.sock",
 		},
 	};
-	async function docker(args: readonly string[], signal: AbortSignal) {
+	async function docker(
+		args: readonly string[],
+		signal: AbortSignal,
+		input?: string,
+	) {
 		const child = spawn("docker", args, {
 			...options,
-			stdio: ["ignore", "pipe", "ignore"],
+			stdio: ["pipe", "pipe", "ignore"],
 			signal,
 			killSignal: "SIGKILL",
 		});
+		child.stdin.on("error", () => undefined);
+		child.stdin.end(input);
 		const [output, code] = await Promise.all([
 			text(child.stdout),
 			status(child),
@@ -99,6 +106,8 @@ export function backupHost(home: string, graceMs = 180_000): BackupHost {
 		docker: (...args) => docker(args, AbortSignal.timeout(commandMs)),
 		measure: (args, signal) =>
 			docker(args, AbortSignal.any([signal, AbortSignal.timeout(measureMs)])),
+		feed: (input, ...args) =>
+			docker(args, AbortSignal.timeout(commandMs), input),
 		async script(args, errorsTo, signal) {
 			const errors = await open(errorsTo, "wx", 0o600);
 			try {
