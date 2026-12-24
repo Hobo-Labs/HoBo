@@ -55,7 +55,8 @@ Readiness is fleet-wide: whichever instance completes a pass appends a
 the `cd` function and the `tick` function — separate, short-lived
 instances — agree on readiness without sharing process state. A pass
 counts only when the composition has no refusals, every managed Camp
-reconciled ok, and the journal store is healthy; the record decays after two
+reconciled ok, open on-call escalations could advance, and the journal store
+is healthy; the record decays after two
 pass deadlines.
 
 Unexpected request failures return a generic `cd-serve-error` response without
@@ -64,6 +65,13 @@ exposing internal error details to HTTP clients.
 A deployment chooses which Camps CD manages with `HOBO_CD_TOPOLOGY`, a
 comma-separated list of topology files relative to the function. They are
 non-secret declarations.
+
+On-call paging uses the settings in
+[`apps/cli/CD.md`](../../../../../apps/cli/CD.md#on-call-paging). The runtime
+reads the two PagerDuty references from the owner's store and no other entry.
+An unanswered page escalates on the first tick after its deadline, so with the
+five-minute schedule it can be up to five minutes late. A pass whose
+escalation failed logs `"escalations": "failed"` in its `cd.pass` line.
 
 ## Status
 
