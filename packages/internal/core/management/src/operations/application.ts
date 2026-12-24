@@ -16,10 +16,13 @@ type Fault = Readonly<{
 	action: string;
 }>;
 
+export function diskFull(disk: ApplicationObservation["disk"]) {
+	return disk && disk.usedMiB >= disk.totalMiB * fullDiskRatio;
+}
+
 function faults(seen: ApplicationObservation): readonly Fault[] {
 	const found: Fault[] = [];
-	const { disk } = seen;
-	if (disk && disk.usedMiB >= disk.totalMiB * fullDiskRatio)
+	if (diskFull(seen.disk))
 		found.push({
 			reason: "disk-full",
 			action:
@@ -139,7 +142,7 @@ function condition(seen: ApplicationObservation, first: Fault | undefined) {
 }
 
 function unobserved(seen: ApplicationObservation): ApplicationObservation {
-	const { cpuPercent, memory, disk, update, ...recorded } = seen;
+	const { cpuPercent, memory, disk, update, backup, ...recorded } = seen;
 	return {
 		...recorded,
 		install: "unknown",

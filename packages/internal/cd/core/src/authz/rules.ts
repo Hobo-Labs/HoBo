@@ -176,6 +176,18 @@ export const CD_ACTION_SPECS: Readonly<Record<CdAction, CdActionSpec>> =
 			"bindle",
 			"buildId",
 		]),
+		"verification.rerun": spec(
+			"verification.rerun",
+			"runtime",
+			"cd.verification",
+			["verificationId"],
+		),
+		"verification.stop": spec(
+			"verification.stop",
+			"runtime",
+			"cd.verification",
+			["verificationId"],
+		),
 	});
 
 // public-contract: every CdAction, in declaration order.
@@ -189,7 +201,7 @@ export const CD_POLICY_ACTION_PREFIX = "cd." as const;
 // public-contract: baseline pack identity recorded in every decision's evidence.
 export const CD_BASELINE_PACK_ID = "hobo.cd/baseline" as const;
 // public-contract: baseline pack version (bump on any rule change).
-export const CD_BASELINE_PACK_VERSION = "1.0.0" as const;
+export const CD_BASELINE_PACK_VERSION = "1.1.0" as const;
 
 // public-contract: grant scope that lets an agent act outright (ADR-0094).
 export function agentGrantScope(action: CdAction | "*"): string {

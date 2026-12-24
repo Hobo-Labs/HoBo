@@ -32,4 +32,6 @@ The generated functions pass Litestream a private temporary configuration and
 remove it when the process closes. Keep the replica URL for recovery at a
 different database path; restore refuses to overwrite an existing database. A
 replica can lag the latest SQLite transaction, and writer ownership must be
-managed by the application or its host.
+managed by the application or its host. The `pinned-images-docker` CI lane
+replicates and restores a database through both target kinds; other test runs
+skip those cases.

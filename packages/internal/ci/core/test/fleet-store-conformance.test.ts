@@ -10,7 +10,15 @@ import {
 	type StartedTestContainer,
 	Wait,
 } from "testcontainers";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import {
 	AssignmentEventType,
 	AssignmentRejection,
@@ -754,6 +762,24 @@ describe.runIf(postgresEnabled)(
 				store: new PostgresStrictFleetStore(pool, `contract-${randomUUID()}`),
 				close: async () => undefined,
 			};
+		});
+
+		it("rejects a transaction whose connection the server dropped, then runs the next", async () => {
+			if (!pool) throw new Error("postgres pool unavailable");
+			const live = pool;
+			const client = await live.connect();
+			const query = client.query.bind(client);
+			vi.spyOn(live, "connect").mockImplementationOnce(async () => client);
+			vi.spyOn(client, "query").mockImplementationOnce(async () => {
+				const ended = new Promise((resolve) => client.once("end", resolve));
+				const { rows } = await query("SELECT pg_backend_pid() AS pid");
+				await live.query("SELECT pg_terminate_backend($1)", [rows[0].pid]);
+				await ended;
+			});
+			const store = new PostgresStrictFleetStore(live, `drop-${randomUUID()}`);
+
+			await expect(store.initialize()).rejects.toThrow();
+			await expect(store.initialize()).resolves.toBeUndefined();
 		});
 	},
 );

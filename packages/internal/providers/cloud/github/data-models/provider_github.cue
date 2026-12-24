@@ -1,4 +1,3 @@
-
 package provider_github
 
 #GithubPagesPublishMode: "branch" | "pages-deployment"
