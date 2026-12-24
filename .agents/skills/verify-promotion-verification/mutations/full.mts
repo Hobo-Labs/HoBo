@@ -77,6 +77,12 @@ const cases: readonly (readonly [string, string, string, string, string?])[] =
 		"reconciles: () => reviewed,",
 		"reconciles: () => true,",
 		"camp-execution-sqlite.test.ts"
+	],
+	[
+		"named-resume",
+		"request.toSetId &&",
+		"true &&",
+		"camp-execution-sqlite.test.ts"
 	]
 ];
 

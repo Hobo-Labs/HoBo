@@ -480,7 +480,9 @@ describe("upgrade rollout", () => {
 					}),
 				},
 			),
-		).rejects.toBe(outage);
+		).rejects.toSatisfy(
+			(error) => error instanceof Error && error.cause === outage,
+		);
 		expect(fleet.swaps.map(({ yardId }) => yardId)).toEqual([
 			"canary",
 			"yard-a",
@@ -725,10 +727,9 @@ describe("upgrade rollout", () => {
 							"yard-a",
 							preflightRequest({ backupPrerequisite: "required-but-missing" }),
 						);
-						fleet.preflights.set(
-							"yard-b",
-							preflightRequest({ currentVersion: "1.0.7" }),
-						);
+						if (!fleet.yards.has("yard-b")) {
+							fleet.record("yard-b").release = "1.0.7";
+						}
 						fleet.unhealthy.add(`yard-b@${TARGET_RELEASE}`);
 					},
 				},
@@ -1166,6 +1167,306 @@ describe("upgrade rollout ports that fail", () => {
 		});
 		expect(outcome.status).toBe("completed");
 		expect(loads).toBe(1);
+	});
+});
+
+function unreachable(
+	fleet: RolloutFleet,
+	cut: (yardId: string) => boolean,
+): UpgradeRolloutPorts {
+	const ports = fleet.ports();
+	const reach = (yardId: string) => {
+		if (cut(yardId)) throw new Error(`${yardId} unreachable`);
+	};
+	return intercepted(ports, {
+		bindMigration: (target) => {
+			reach(target.yardId);
+			return ports.bindMigration(target);
+		},
+		probeHealth: (input) => {
+			reach(input.yardId);
+			return ports.probeHealth(input);
+		},
+	});
+}
+
+describe("upgrade rollout with a started Yard it cannot settle", () => {
+	const rollBack = rolloutPlan({ upgradedYardsOnHalt: "roll-back" });
+
+	async function stuckOnYardB(): Promise<RolloutFleet> {
+		const fleet = new RolloutFleet();
+		await expect(
+			run(fleet, rollBack, {
+				ports: unreachable(fleet, (yardId) => yardId === "yard-b"),
+			}),
+		).rejects.toMatchObject({
+			code: "YARDS_UNSETTLED",
+			message: expect.stringMatching(/yard-b unreachable.*Yard yard-b/),
+			yards: [
+				{
+					yardId: "yard-b",
+					status: "in-progress",
+					reasons: ["the Yard could not be settled: Error"],
+				},
+			],
+		});
+		return fleet;
+	}
+
+	it("names the Yard, records why once, and completes when the Yard returns", async () => {
+		const fleet = await stuckOnYardB();
+		await expect(
+			run(fleet, rollBack, {
+				ports: unreachable(fleet, (yardId) => yardId === "yard-b"),
+			}),
+		).rejects.toMatchObject({ code: "YARDS_UNSETTLED" });
+		const facts = await fleet.journal.load("release-1.1.0");
+		expect(
+			facts.filter((fact) => fact.type === "upgrade-rollout.YardUnsettled"),
+		).toEqual([
+			expect.objectContaining({
+				data: expect.objectContaining({
+					yardId: "yard-b",
+					reason: "the Yard could not be settled: Error",
+				}),
+			}),
+		]);
+		expect(fleet.yards.has("yard-c")).toBe(false);
+		expect((await run(fleet, rollBack)).status).toBe("completed");
+	});
+
+	it.each(["no halt was", "a halt was already"])(
+		"closes without touching a Yard the operator abandons when %s decided",
+		async (before) => {
+			const fleet = await stuckOnYardB();
+			if (before !== "no halt was") {
+				fleet.haltReason = "stop";
+				await expect(
+					run(fleet, rollBack, {
+						ports: unreachable(fleet, (yardId) => yardId === "yard-b"),
+					}),
+				).rejects.toMatchObject({ code: "YARDS_UNSETTLED" });
+			}
+			const inspected = fleet.inspected.length;
+			const touched: string[] = [];
+			const abandoning = intercepted(
+				unreachable(fleet, (yardId) => {
+					touched.push(yardId);
+					return yardId === "yard-b";
+				}),
+				{
+					requestedHalt: () => ({
+						reason: "host lost",
+						abandonYards: ["yard-b", "yard-c"],
+					}),
+				},
+			);
+			const outcome = await run(fleet, rollBack, { ports: abandoning });
+			expect(outcome.status).toBe("needs-operator");
+			expect(statuses(outcome)).toEqual({
+				canary: "rolled-back",
+				"yard-a": "rolled-back",
+				"yard-b": "needs-operator",
+				"yard-c": "pending",
+			});
+			expect(outcome.yards[2]?.reasons).toEqual([
+				"an operator abandoned the Yard: host lost; nothing more was changed on it; before that: the Yard could not be settled: Error",
+			]);
+			expect(touched).not.toContain("yard-b");
+			expect(fleet.inspected.slice(inspected)).not.toContain("yard-b");
+			expect(
+				(await factTypes(fleet)).filter(
+					(type) => type === "upgrade-rollout.HaltDecided",
+				),
+			).toHaveLength(1);
+			expect(await run(fleet, rollBack)).toEqual(outcome);
+		},
+	);
+
+	it("keeps saying that erased rows are live on a Yard the operator abandons", async () => {
+		const fleet = new RolloutFleet();
+		fleet.unhealthy.add(`canary@${TARGET_RELEASE}`);
+		await expect(
+			run(fleet, rollBack, {
+				ports: intercepted(fleet.ports(), {
+					replayErasures: () => {
+						throw new Error("erasure ledger down");
+					},
+				}),
+			}),
+		).rejects.toMatchObject({
+			code: "ERASURES_NOT_REPLAYED",
+			yards: [{ yardId: "canary" }],
+		});
+		const outcome = await run(fleet, rollBack, {
+			ports: intercepted(fleet.ports(), {
+				requestedHalt: () => ({ reason: "gone", abandonYards: ["canary"] }),
+			}),
+		});
+		expect(outcome.status).toBe("needs-operator");
+		expect(outcome.yards[0]?.reasons.at(-1)).toContain("are live again");
+	});
+
+	it("settles a started Yard of a later wave although an earlier wave errors", async () => {
+		const fleet = new RolloutFleet();
+		fleet.preflights.set(
+			"yard-b",
+			preflightRequest({ contractCompatibility: "needs-review" }),
+		);
+		await expect(
+			run(fleet, rollBack, {
+				ports: unreachable(fleet, (yardId) => yardId === "yard-c"),
+			}),
+		).rejects.toMatchObject({ yards: [{ yardId: "yard-c" }] });
+		fleet.preflights.delete("yard-b");
+		await expect(
+			run(fleet, rollBack, {
+				ports: unreachable(fleet, (yardId) => /yard-[bc]/.test(yardId)),
+			}),
+		).rejects.toMatchObject({
+			yards: [{ yardId: "yard-b" }, { yardId: "yard-c" }],
+		});
+		await expect(
+			run(fleet, rollBack, {
+				ports: unreachable(fleet, (yardId) => yardId === "yard-b"),
+			}),
+		).rejects.toMatchObject({ yards: [{ yardId: "yard-b" }] });
+		expect(fleet.record("yard-c").release).toBe(TARGET_RELEASE);
+		expect((await run(fleet, rollBack)).status).toBe("completed");
+	});
+
+	it("names a started Yard when the run ends before reaching it", async () => {
+		const fleet = await stuckOnYardB();
+		await expect(
+			run(fleet, rollBack, {
+				ports: intercepted(fleet.ports(), {
+					requestedHalt: () => {
+						throw new Error("halt store down");
+					},
+				}),
+			}),
+		).rejects.toMatchObject({
+			message: expect.stringContaining("halt store down"),
+			yards: [{ yardId: "yard-b" }],
+		});
+	});
+});
+
+describe("upgrade rollout with a release changed by hand", () => {
+	const canaryOnly = rolloutPlan({
+		waves: [],
+		upgradedYardsOnHalt: "roll-back",
+	});
+
+	it.each([
+		["upgrade-rollout.YardStarted", "1.2.0", FROM_RELEASE],
+		["upgrade-rollout.YardStarted", TARGET_RELEASE, FROM_RELEASE],
+		["upgrade-rollout.ReleaseSwapIntended", "1.2.0", "1.1.0 or 1.0.0"],
+		["upgrade-rollout.ReleaseSwapped", FROM_RELEASE, TARGET_RELEASE],
+		["upgrade-rollout.YardUpgraded", FROM_RELEASE, TARGET_RELEASE],
+		["upgrade-rollout.StageSettled", "1.2.0", TARGET_RELEASE],
+	])(
+		"changes nothing more on resume after %s when %s is installed",
+		async (lastFact, installed, expected) => {
+			const fleet = new RolloutFleet();
+			let dead = false;
+			await expect(
+				run(fleet, canaryOnly, {
+					journal: {
+						...fleet.journal,
+						async append(id, fact, expectedCount) {
+							if (dead) throw new ProcessDied();
+							await fleet.journal.append(id, fact, expectedCount);
+							dead = fact.type === lastFact;
+						},
+					},
+				}),
+			).rejects.toBeInstanceOf(ProcessDied);
+			const record = fleet.record("canary");
+			record.release = installed;
+			const swaps = fleet.swaps.length;
+			const history = [...record.history];
+			const outcome = await run(fleet, canaryOnly);
+			expect(outcome).toMatchObject({
+				status: "needs-operator",
+				halt: { cause: "yard-needs-operator" },
+			});
+			expect(outcome.yards[0]?.reasons).toEqual([
+				`release ${installed} is installed where ${expected} was expected, so nothing more was ${/YardUpgraded|StageSettled/.test(lastFact) ? "rolled back" : "changed"}`,
+			]);
+			expect(record.release).toBe(installed);
+			expect(fleet.swaps).toHaveLength(swaps);
+			expect(record.history).toEqual(history);
+		},
+	);
+
+	it("checks a started Yard again when its wave comes, after an earlier soak", async () => {
+		const fleet = new RolloutFleet();
+		fleet.preflights.set(
+			"yard-b",
+			preflightRequest({ contractCompatibility: "needs-review" }),
+		);
+		await expect(
+			run(fleet, rolloutPlan(), {
+				ports: unreachable(fleet, (yardId) => yardId === "yard-c"),
+			}),
+		).rejects.toMatchObject({ yards: [{ yardId: "yard-c" }] });
+		fleet.preflights.delete("yard-b");
+		const outcome = await run(fleet, rolloutPlan(), {
+			clock: {
+				now: fleet.clock.now,
+				async sleep(milliseconds) {
+					await fleet.clock.sleep(milliseconds);
+					fleet.record("yard-c").release = "1.2.0";
+				},
+			},
+		});
+		expect(outcome.status).toBe("needs-operator");
+		expect(fleet.record("yard-b").release).toBe(TARGET_RELEASE);
+		expect(fleet.record("yard-c")).toMatchObject({
+			release: "1.2.0",
+			history: [],
+		});
+	});
+
+	it("does not roll a failed Yard back over a release installed by hand", async () => {
+		const fleet = new RolloutFleet();
+		const outcome = await run(fleet, canaryOnly, {
+			ports: intercepted(fleet.ports(), {
+				probeHealth: () => {
+					fleet.record("canary").release = "1.2.0";
+					return { healthy: false };
+				},
+			}),
+		});
+		expect(outcome.status).toBe("needs-operator");
+		expect(fleet.record("canary")).toMatchObject({
+			release: "1.2.0",
+			applied: ORDERS,
+		});
+	});
+
+	it("reports an upgraded Yard it cannot inspect on resume and carries on", async () => {
+		const fleet = new RolloutFleet();
+		await expect(
+			run(fleet, rolloutPlan(), {
+				ports: unreachable(fleet, (yardId) => yardId === "yard-a"),
+			}),
+		).rejects.toMatchObject({ code: "YARDS_UNSETTLED" });
+		const ports = fleet.ports();
+		const outcome = await run(fleet, rolloutPlan(), {
+			ports: intercepted(ports, {
+				inspectYard: (yardId) => {
+					if (yardId === "canary") throw new Error("dns");
+					return ports.inspectYard(yardId);
+				},
+			}),
+		});
+		expect(outcome.status).toBe("completed");
+		expect(outcome.yards[0]).toMatchObject({
+			status: "upgraded",
+			reasons: ["the Yard could not be inspected: Error"],
+		});
 	});
 });
 

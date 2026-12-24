@@ -42,10 +42,11 @@ import {
 } from "@hobo/cloud-hetzner";
 import { guardedHostingerTransport } from "@hobo/cloud-hostinger";
 import { guardedKubernetesTransport } from "@hobo/cloud-kubernetes";
-import type {
-	HttpTransport,
-	TransportGuardErrorCode,
-	TransportRequest,
+import {
+	type HttpTransport,
+	TRANSPORT_GUARD_ERROR_CODES,
+	type TransportGuardErrorCode,
+	type TransportRequest,
 } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 
@@ -253,6 +254,17 @@ async function expectRefusal(
 	expect(thrown.message).toMatch(messageFragment);
 }
 
+function contractRefusalCode(): TransportGuardErrorCode {
+	const code = TRANSPORT_GUARD_ERROR_CODES.find(
+		(known) => known === contract.response.body.code,
+	);
+	if (code === undefined)
+		throw new Error(
+			`contract names unknown refusal ${contract.response.body.code}`,
+		);
+	return code;
+}
+
 function request(
 	url: string,
 	overrides: Partial<TransportRequest> = {},
@@ -284,7 +296,7 @@ describe.each(CASES)("$label transport guard", (guard) => {
 			guarded(
 				request(guard.allowed.replace("https://", contract.request.scheme)),
 			),
-			contract.response.body.code,
+			contractRefusalCode(),
 			/must use https, got http/u,
 		);
 		expect(inner.reached()).toBe(contract.response.body.forwarded);

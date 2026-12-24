@@ -13,6 +13,7 @@ import {
 	type IacProgram,
 	type IacProvider,
 	type OrchestratorDeps,
+	type ResourceActorDeps,
 	type ResourcePlan,
 	reconcileResource,
 	resourceActorKey,
@@ -91,7 +92,9 @@ function mockIac(opts: { failApply?: string[] } = {}): IacProvider {
 	};
 }
 
-function makeDeps(executor: Executor): OrchestratorDeps {
+function makeDeps(
+	executor: Executor,
+): ResourceActorDeps & { store: RuntimeLocalEventStore } {
 	return {
 		store: freshStore(),
 		actorHost: createInMemoryActorHost(),

@@ -332,10 +332,13 @@ TLS, on-call delivery or real traffic thresholds.
 
 For replacement workers pass `{ store, actor, queueName }` in place of
 `enqueueOnce`. Use one tenant-scoped queue with atomic event and queue
-commits and stream head support. The service identity needs append access
-to the bound observer stream and enqueue access to that queue. A worker
-must authorize the binding before consuming a queue item and deduplicate
-its key before requesting inference. No endpoint credentials are queued.
+commits. The store must be able to read a stream head, through
+`loadStreamHead` or `getStreamHead`. Dispatch is refused otherwise, so an
+unknown revision is never taken for zero. The service identity needs
+append access to the bound observer stream and enqueue access to that
+queue. A worker must authorize the binding before consuming a queue item
+and deduplicate its key before requesting inference. No endpoint
+credentials are queued.
 
 Start each dispatch with `after: 0`. The journal controls progress.
 Each commit advances the cursor, retains any open incident and consecutive

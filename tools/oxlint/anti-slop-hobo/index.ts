@@ -10,6 +10,7 @@ import { noLifoGlobalRestoreRule } from "./rules/no-lifo-global-restore.ts";
 import { noNotFoundAsRevokedRule } from "./rules/no-not-found-as-revoked.ts";
 import { noProviderDoubleWithoutPactRule } from "./rules/no-provider-double-without-pact.ts";
 import { noRawMcpHandshakeNameRule } from "./rules/no-raw-mcp-handshake-name.ts";
+import { noRealTimeRaceInTestRule } from "./rules/no-real-time-race-in-test.ts";
 import { noRecencyCorrelatedResultRule } from "./rules/no-recency-correlated-result.ts";
 import { noTaggedDigestImageRule } from "./rules/no-tagged-digest-image.ts";
 import { noUnboundedModuleCacheRule } from "./rules/no-unbounded-module-cache.ts";
@@ -33,6 +34,7 @@ const antiSlopHoboPlugin = eslintCompatPlugin({
 		"no-lifo-global-restore": noLifoGlobalRestoreRule,
 		"no-not-found-as-revoked": noNotFoundAsRevokedRule,
 		"no-raw-mcp-handshake-name": noRawMcpHandshakeNameRule,
+		"no-real-time-race-in-test": noRealTimeRaceInTestRule,
 		"no-recency-correlated-result": noRecencyCorrelatedResultRule,
 		"no-provider-double-without-pact": noProviderDoubleWithoutPactRule,
 		"no-tagged-digest-image": noTaggedDigestImageRule,

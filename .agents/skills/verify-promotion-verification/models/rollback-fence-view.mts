@@ -6,7 +6,7 @@ type State = {
   readonly protocol: string;
   readonly reply: Readonly<Record<Worker, Worker | 'none'>>;
 };
-type Action = 'Claim' | 'Compete' | 'CommitLost' | 'FailBefore' | 'ForgedAck' | 'WrongAck' | 'Effect' | 'Done';
+type Action = 'Claim' | 'Compete' | 'CommitLost' | 'FailBefore' | 'ForgedAck' | 'WrongAck' | 'Resume' | 'Effect' | 'Land' | 'Done';
 export const title = 'Fence a rollback execution claim';
 export const state = (v: State) => {
   if (v.protocol === 'legacy') return 'Legacy claim requires reconciliation';
@@ -16,4 +16,4 @@ export const state = (v: State) => {
   if (v.owner !== 'none') return 'Execution token recorded';
   return 'Waiting for execution claim';
 };
-export const step = (action: Action) => ({ Claim: 'claim token', Compete: 'observe another token', CommitLost: 'claim response lost', FailBefore: 'append failed', ForgedAck: 'unverifiable response', WrongAck: 'mismatched response', Effect: 'start rollback effect', Done: 'wait' })[action] ?? action;
+export const step = (action: Action) => ({ Claim: 'claim token', Compete: 'observe another token', CommitLost: 'claim response lost', FailBefore: 'append failed', ForgedAck: 'unverifiable response', WrongAck: 'mismatched response', Resume: 'take over a named rollback', Effect: 'start rollback effect', Land: 'change the Set once', Done: 'wait' })[action] ?? action;

@@ -16,7 +16,11 @@
  * Bound: these pacts are hand-authored consumer expectations. This proves the
  * drivers honour the contract the repo agreed on, not that the live API matches.
  */
-import { parseRoutingPlan, parseTenantId } from "@hobo/core";
+import {
+	parseRoutingPlan,
+	parseTenantId,
+	type TransportRequest,
+} from "@hobo/core";
 import {
 	createCloudflareDnsProvider,
 	createCloudflareTrafficRouting,
@@ -86,7 +90,7 @@ function dnsLifecycle(): PactLifecycle {
 /** The transport envelope every direct call in this file repeats. */
 function call(
 	world: PactWorld,
-	method: "GET" | "POST" | "PUT" | "DELETE",
+	method: TransportRequest["method"],
 	url: string,
 	extra: { headers?: Readonly<Record<string, string>>; body?: string } = {},
 ) {
@@ -299,16 +303,15 @@ describe("the contract covers the branch a second deploy takes", () => {
 		).toBe("rec1");
 	});
 
-	it("still verifies against the stateless mock every other consumer uses", () => {
+	it("still verifies against the stateless mock every other consumer uses", async () => {
 		// Adding an interaction must not change how the shared mock answers the
 		// interactions that were already there.
 		const stub = createMockProviderFromPact(dnsPact);
-		expect(
-			stub.handle({
-				method: "GET",
-				path: `${DNS_API}/zones/zone-1/dns_records?type=CNAME&name=${RECORD}`,
-			}).status,
-		).toBe(200);
+		const answer = await stub.handle({
+			method: "GET",
+			path: `${DNS_API}/zones/zone-1/dns_records?type=CNAME&name=${RECORD}`,
+		});
+		expect(answer.status).toBe(200);
 	});
 });
 
@@ -512,7 +515,7 @@ function routingSubject(): PactChaosSubject {
 				},
 				observe: async () => {
 					const status = await routing.status(ROUTING_PLAN.planId);
-					return status.active ? [status] : [];
+					return status?.active ? [status] : [];
 				},
 				remove: async () => {
 					const result = await routing.revoke(ROUTING_PLAN.planId);

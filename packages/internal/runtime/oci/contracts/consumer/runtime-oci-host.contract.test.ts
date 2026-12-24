@@ -36,7 +36,7 @@ describe("runtime-oci-host consumer contract", () => {
 		const serve = await mock.handle({
 			method: "POST",
 			path: "/runtime-host/serve-private",
-			body: { kind: "oci", resourceName: "api", hasWasmPath: true },
+			body: { kind: "oci", resourceName: "api", image: "api:1" },
 		});
 		expect(serve.status).toBe(200);
 		expect(serve.body).toMatchObject({
@@ -44,6 +44,16 @@ describe("runtime-oci-host consumer contract", () => {
 			isolateBoundary: "kubernetes_oci",
 			privateSandboxes: 1,
 			client: "kubectl",
+		});
+
+		const refused = await mock.handle({
+			method: "POST",
+			path: "/runtime-host/serve-private",
+			body: { kind: "oci", resourceName: "api", hasWasmPath: true },
+		});
+		expect(refused).toMatchObject({
+			status: 422,
+			body: { code: "HOBO_OCI_PRIVATE_COMPONENT_UNSUPPORTED" },
 		});
 	});
 });

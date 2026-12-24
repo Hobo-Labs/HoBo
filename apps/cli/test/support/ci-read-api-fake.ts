@@ -1,10 +1,12 @@
-import { toJson } from "@bufbuild/protobuf";
+import { create, toJson, toJsonString } from "@bufbuild/protobuf";
 import type { CredentialResolver } from "@hobo/cd-core";
 import {
 	type InsightStore,
+	type Lease,
 	type MinutesReader,
 	type RouteJournal,
 	RunnerRouteEventSchema,
+	SnapshotSchema,
 } from "@hobo/ci-core";
 import {
 	type InsightRun,
@@ -13,6 +15,8 @@ import {
 } from "@hobo/ci-core/insights";
 import { signalBreakdown } from "@hobo/ci-core/insights/breakdown";
 import type { MinuteRate } from "@hobo/ci-core/insights/usage";
+import { createReadApi, READ_API_SCOPE } from "@hobo/ci-gh-actions/read-api";
+import { InMemoryRunnerOrderSource } from "@hobo/ci-gh-actions/runner-order-testing";
 import { jobTimes, usageReport } from "@hobo/ci-gh-actions/runner-usage";
 
 export const FAKE_RELAY_ORIGIN = "https://relay.example.test";
@@ -51,6 +55,7 @@ export type FakeReadApi = Readonly<{
 	journal: RouteJournal | undefined;
 	insights: InsightStore | undefined;
 	minutes: MinutesReader | undefined;
+	leases?: readonly Lease[];
 	nowMs: () => number;
 	asked: string[];
 }>;
@@ -105,6 +110,32 @@ export function fakeReadApiFetch(api: FakeReadApi): typeof fetch {
 					error: "account authentication required",
 					code: "unauthenticated",
 				}),
+			);
+		if (url.pathname.startsWith(`${PREFIX}/runs/`)) {
+			const answer = await createReadApi({
+				authenticate: () => ({
+					accountId: api.accountId,
+					installationIds: [],
+					scopes: [READ_API_SCOPE],
+				}),
+				repositories: async () => api.repositories,
+				order: new InMemoryRunnerOrderSource(),
+				journal: api.journal,
+				machines: undefined,
+				insights: api.insights,
+				minutes: api.minutes,
+				githubRate: FAKE_GITHUB_RATE,
+				nowMs: api.nowMs,
+			})(request);
+			if (answer) return answer;
+		}
+		if (url.pathname === `${PREFIX}/leases` && api.leases)
+			return json(
+				200,
+				toJsonString(
+					SnapshotSchema,
+					create(SnapshotSchema, { leases: [...api.leases] }),
+				),
 			);
 		const params = url.searchParams;
 		const repository = params.get("repository");

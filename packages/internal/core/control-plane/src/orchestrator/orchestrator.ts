@@ -21,7 +21,7 @@ import {
 } from "../gateway/deployment-quota.js";
 import { resourcesByName } from "../plan-resources.js";
 import type { DeploymentPlan, ResourcePlan } from "../plan-types.js";
-import { currentFenceToken } from "../store/index.js";
+import { loadFenceToken } from "../store/index.js";
 import { type CompensationResult, runCompensation } from "./compensation.js";
 import {
 	deploymentPlanHash,
@@ -253,7 +253,7 @@ export async function runOrchestrator(
 				{ tenant: ctx.tenant, deploymentId },
 				initialEvents,
 			);
-		const fenceToken = currentFenceToken(deps.store, stream);
+		const fenceToken = await loadFenceToken(deps.store, stream);
 		await emit(
 			deps.store,
 			stream,
@@ -354,7 +354,7 @@ export async function runOrchestrator(
 			planHash,
 			resourceIds: [...targets].sort(),
 		};
-		const fenceToken = currentFenceToken(deps.store, stream);
+		const fenceToken = await loadFenceToken(deps.store, stream);
 		await emit(deps.store, stream, [deploymentTransitionStarted(transition)], {
 			expectedSeq: history.at(-1)?.seq ?? 0,
 			actor: ctx.actor,
@@ -724,7 +724,7 @@ export async function runOrchestrator(
 			orphansToPrune(plan, events).ordered.length === 0 &&
 			orphansToPrune(plan, events).unknown.length === 0
 		) {
-			const fenceToken = currentFenceToken(deps.store, stream);
+			const fenceToken = await loadFenceToken(deps.store, stream);
 			await emit(
 				deps.store,
 				stream,
@@ -753,7 +753,7 @@ export async function runOrchestrator(
 	if (allProvisioned && changedSinceLastDeployed(events)) {
 		const lastSeq =
 			events.length > 0 ? (events[events.length - 1] as EventEnvelope).seq : 0;
-		const fenceToken = currentFenceToken(deps.store, stream);
+		const fenceToken = await loadFenceToken(deps.store, stream);
 		await emit(
 			deps.store,
 			stream,

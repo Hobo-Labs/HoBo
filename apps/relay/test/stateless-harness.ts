@@ -209,6 +209,7 @@ export async function openStatelessRelay(
 		providerSettings?: import("@hobo/ci-gh-actions").ProviderSettingsStore;
 		environment?: "production" | "development";
 		githubFor?: (request: Request) => Promise<Response | undefined>;
+		settings?: Readonly<Record<string, string>>;
 	} = {},
 ) {
 	let nowMs = Math.floor(Date.now() / 1000) * 1000;
@@ -525,7 +526,7 @@ export async function openStatelessRelay(
 	const entries = relayEntries(nowMs, token);
 	const lines: StatelessRelayLogLine[] = [];
 	const loader = createRelayRuntimeConfigLoader({
-		source: envRelayConfigSource(entries),
+		source: envRelayConfigSource({ ...entries, ...options.settings }),
 		now: () => nowMs,
 	});
 	const relay: StatelessRelay = await composeStatelessRelay({

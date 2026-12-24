@@ -1,4 +1,4 @@
-import type { EventEnvelope, EventStore } from "@hobo/core";
+import type { EventEnvelope, EventStore, StreamHead } from "@hobo/core";
 
 export type { EventEnvelope, EventStore } from "@hobo/core";
 
@@ -12,12 +12,28 @@ export async function collectStream(
 	return events;
 }
 
+function fenceOf(head: StreamHead | undefined): bigint | undefined {
+	return head !== undefined && head.ownerEpoch > 0n
+		? head.ownerEpoch
+		: undefined;
+}
+
 export function currentFenceToken(
 	store: Pick<EventStore, "getStreamHead">,
 	streamId: string,
 ): bigint | undefined {
-	const head = store.getStreamHead?.(streamId);
-	return head !== undefined && head.ownerEpoch > 0n
-		? head.ownerEpoch
-		: undefined;
+	return fenceOf(store.getStreamHead?.(streamId));
+}
+
+export interface StreamHeadStore extends Pick<EventStore, "getStreamHead"> {
+	loadStreamHead?(streamId: string): Promise<StreamHead | undefined>;
+}
+
+export async function loadFenceToken(
+	store: StreamHeadStore,
+	streamId: string,
+): Promise<bigint | undefined> {
+	return store.loadStreamHead === undefined
+		? currentFenceToken(store, streamId)
+		: fenceOf(await store.loadStreamHead(streamId));
 }

@@ -12,7 +12,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bindle } from "@hobo/bindles";
+import { deploymentIdFor } from "@hobo/commands";
 import { parseCliRequest } from "@hobo/commands/argv";
+import { holdDeployment } from "@hobo/control-plane";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, expect, it, vi } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
@@ -24,6 +26,7 @@ import { saveHoboProfile } from "../src/hobo-profile.js";
 import { installRuntime } from "../src/installed-runtimes.js";
 import * as containers from "../src/local-containers.js";
 import { operationalSession } from "../src/operational-session.js";
+import { projectScope } from "../src/project-ownership.js";
 import { createRelayOwnerSessions } from "../src/relay-owner-session.js";
 
 const roots: string[] = [];
@@ -423,6 +426,11 @@ it("gives an approved local run no Yard to deploy to or tear down from", async (
 			componentHost: { kind: "wasmtime", version: "1.0.0" },
 			resources: { ledger: { type: "data.v1", port: "hobo:database" } },
 		}),
+	);
+	await holdDeployment(
+		runtime.store,
+		deploymentIdFor(app.projectDir),
+		await projectScope(app.projectDir),
 	);
 	const reaches = async (approved: boolean, ...argv: string[]) => {
 		refresh.mockClear();

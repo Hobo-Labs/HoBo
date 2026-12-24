@@ -27,6 +27,7 @@ import {
 } from "./upgrade-rollout-preflight.js";
 import {
 	type MigrationSettlement,
+	mayStillChange,
 	type PreflightResult,
 	type RollbackSettlement,
 	readyToSettle,
@@ -60,6 +61,11 @@ export interface UpgradeRolloutHealth {
 	readonly healthy: boolean;
 }
 
+export interface UpgradeRolloutHaltRequest {
+	readonly reason: string;
+	readonly abandonYards?: readonly string[];
+}
+
 export interface UpgradeRolloutPorts {
 	lease<T>(rolloutId: string, run: () => Promise<T>): Promise<T>;
 	inspectYard(yardId: string): PortResult<UpgradeDryRunRequest>;
@@ -77,7 +83,7 @@ export interface UpgradeRolloutPorts {
 	}): PortResult<UpgradeRolloutHealth>;
 	requestedHalt(
 		rolloutId: string,
-	): PortResult<{ readonly reason: string } | undefined>;
+	): PortResult<UpgradeRolloutHaltRequest | undefined>;
 }
 
 export interface YardOperatorContext {
@@ -188,6 +194,7 @@ export class YardOperator {
 	}
 
 	async inspect(progress: YardProgress): Promise<void> {
+		if (mayStillChange(progress)) return this.#inspectStarted(progress);
 		if (progress.started || progress.preflight?.status === "already-upgraded") {
 			return;
 		}
@@ -228,6 +235,7 @@ export class YardOperator {
 	}
 
 	async settle(progress: YardProgress): Promise<void> {
+		const resumed = progress.started;
 		if (!progress.started) {
 			await this.inspect(progress);
 			if (!readyToSettle(progress)) return;
@@ -237,6 +245,7 @@ export class YardOperator {
 			});
 		}
 		if (progress.failure !== undefined) return this.rollBack(progress);
+		if (resumed && (await this.#stopIfChangedByHand(progress))) return;
 		const failure = await this.#upgrade(progress);
 		if (failure !== undefined) await this.fail(progress, failure);
 	}
@@ -247,6 +256,29 @@ export class YardOperator {
 			data: { yardId: progress.yard.yardId, reason, at: this.#now() },
 		});
 		await this.rollBack(progress);
+	}
+
+	async leaveUnsettled(progress: YardProgress, error: Error): Promise<void> {
+		const reason =
+			error instanceof UpgradeRolloutError
+				? error.message
+				: `the Yard could not be settled: ${errorLabel(error)}`;
+		if (reason === progress.unsettledReason) return;
+		await this.#record({
+			type: "upgrade-rollout.YardUnsettled",
+			data: { yardId: progress.yard.yardId, reason, at: this.#now() },
+		});
+	}
+
+	async abandon(progress: YardProgress, request: string): Promise<void> {
+		const before =
+			progress.unsettledReason === undefined
+				? ""
+				: `; before that: ${progress.unsettledReason}`;
+		await this.#needsOperator(
+			progress,
+			`an operator abandoned the Yard: ${request}; nothing more was changed on it${before}`,
+		);
 	}
 
 	async healthy(progress: YardProgress, release: string): Promise<boolean> {
@@ -260,18 +292,20 @@ export class YardOperator {
 
 	async rollBack(progress: YardProgress): Promise<void> {
 		if (progress.rolledBack || progress.operatorReason !== undefined) return;
-		const blocker =
-			(await this.#changedOutside(progress)) ?? (await this.#restore(progress));
-		const { yardId } = progress.yard;
-		const at = this.#now();
-		await this.#record(
-			blocker === undefined
-				? { type: "upgrade-rollout.YardRolledBack", data: { yardId, at } }
-				: {
-						type: "upgrade-rollout.YardNeedsOperator",
-						data: { yardId, reason: blocker, at },
-					},
-		);
+		if (await this.#stopIfChangedByHand(progress)) return;
+		const blocker = await this.#restore(progress);
+		if (blocker !== undefined) return this.#needsOperator(progress, blocker);
+		await this.#record({
+			type: "upgrade-rollout.YardRolledBack",
+			data: { yardId: progress.yard.yardId, at: this.#now() },
+		});
+	}
+
+	#needsOperator(progress: YardProgress, reason: string): Promise<void> {
+		return this.#record({
+			type: "upgrade-rollout.YardNeedsOperator",
+			data: { yardId: progress.yard.yardId, reason, at: this.#now() },
+		});
 	}
 
 	async #unfinished(yard: UpgradeRolloutYard): Promise<readonly string[]> {
@@ -299,19 +333,53 @@ export class YardOperator {
 		return reasons;
 	}
 
-	async #changedOutside(progress: YardProgress): Promise<string | undefined> {
-		if (!progress.upgraded) return undefined;
-		const { ports, clock, targetRelease } = this.#context;
-		const installed = await askPort(clock, async () =>
-			installedRelease(await ports.inspectYard(progress.yard.yardId)),
+	async #inspectStarted(progress: YardProgress): Promise<void> {
+		let installed: string;
+		try {
+			installed = await this.#installed(progress);
+		} catch (error) {
+			progress.inspectionFailure = `the Yard could not be inspected: ${errorLabel(error)}`;
+			return;
+		}
+		await this.#stopIfUnexpected(progress, installed);
+	}
+
+	async #stopIfChangedByHand(progress: YardProgress): Promise<boolean> {
+		const installed = await askPort(this.#context.clock, () =>
+			this.#installed(progress),
 		);
-		const expected = [
-			...(progress.rollbackSwapped ? [] : [targetRelease]),
-			...(progress.rollbackIntended ? [this.#previousRelease(progress)] : []),
-		];
-		return expected.includes(installed)
-			? undefined
-			: `release ${installed} is installed where ${expected.join(" or ")} was expected, so nothing more was rolled back`;
+		return this.#stopIfUnexpected(progress, installed);
+	}
+
+	async #installed(progress: YardProgress): Promise<string> {
+		return installedRelease(
+			await this.#context.ports.inspectYard(progress.yard.yardId),
+		);
+	}
+
+	async #stopIfUnexpected(
+		progress: YardProgress,
+		installed: string,
+	): Promise<boolean> {
+		progress.inspectionFailure = undefined;
+		const expected = this.#expectedReleases(progress);
+		if (expected.includes(installed)) return false;
+		await this.#needsOperator(
+			progress,
+			`release ${installed} is installed where ${expected.join(" or ")} was expected, so nothing more was ${progress.upgraded ? "rolled back" : "changed"}`,
+		);
+		return true;
+	}
+
+	#expectedReleases(progress: YardProgress): readonly string[] {
+		const { targetRelease } = this.#context;
+		const previous = this.#previousRelease(progress);
+		if (progress.rollbackSwapped || !progress.upgradeIntended) {
+			return [previous];
+		}
+		return progress.upgradeSwapped && !progress.rollbackIntended
+			? [targetRelease]
+			: [targetRelease, previous];
 	}
 
 	async #upgrade(progress: YardProgress): Promise<string | undefined> {

@@ -175,8 +175,51 @@ describe("anonymous admission", () => {
 		["claims in flight", { concurrentClaims: Number.NaN }],
 		["sponsor resources", { sponsorResourceCount: Number.NaN }],
 		["sponsor spend", { sponsorSpentMinorUnits: Number.NaN }],
+		["the risk window start", { riskBucketWindowStartMs: Number.NaN }],
 	] as const)("refuses unknown usage of %s", (_name, usage) => {
 		expect(admit(usage).ok).toBe(false);
+	});
+
+	const limits = Object.entries(DEFAULT_ANONYMOUS_POLICY)
+		.filter(([, value]) => Number.isFinite(value))
+		.map(([name]) => name);
+
+	it.each(
+		limits.flatMap((limit) =>
+			[Number.NaN, Number.POSITIVE_INFINITY, -1].map(
+				(value) => [limit, value] as const,
+			),
+		),
+	)("refuses when the policy sets %s to %s", (limit, value) => {
+		const result = admitAnonymousDeployment({
+			policy: { ...DEFAULT_ANONYMOUS_POLICY, [limit]: value },
+			usage: { ...cleanUsage, lastPollAtMs: NOW - 60_000 },
+			request: {
+				...cleanRequest,
+				requestedRollbackWindowMs: 0,
+				pollAtMs: NOW,
+			},
+			nowMs: NOW,
+		});
+		expect(result.ok).toBe(false);
+	});
+
+	it("refuses an unknown time and offers no time to retry", () => {
+		const result = admitAnonymousDeployment({
+			policy: DEFAULT_ANONYMOUS_POLICY,
+			usage: cleanUsage,
+			request: cleanRequest,
+			nowMs: Number.NaN,
+		});
+		expect(result).toEqual({
+			ok: false,
+			refusals: [
+				{
+					code: "ANONYMOUS_QUOTA_EXCEEDED",
+					detail: "the risk window or the current time is unknown",
+				},
+			],
+		});
 	});
 
 	it("reports every violated ceiling, not only the first", () => {

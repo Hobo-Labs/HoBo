@@ -22,7 +22,8 @@ export type UpgradeRolloutErrorCode =
 	| "INVALID_PLAN"
 	| "PLAN_MISMATCH"
 	| "INVALID_JOURNAL"
-	| "ERASURES_NOT_REPLAYED";
+	| "ERASURES_NOT_REPLAYED"
+	| "YARDS_UNSETTLED";
 
 export class UpgradeRolloutError extends Error {
 	readonly code: UpgradeRolloutErrorCode;

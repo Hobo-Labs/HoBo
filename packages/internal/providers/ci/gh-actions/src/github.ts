@@ -289,6 +289,9 @@ export function githubApiUrl(path: string): string {
 				"status",
 				"filter",
 				"created",
+				"sort",
+				"direction",
+				"head_sha",
 			].includes(key) ||
 			!value ||
 			value.length > 200 ||
@@ -329,6 +332,12 @@ export function githubApiUrl(path: string): string {
 			throw new Error("invalid GitHub API filter");
 		if (key === "state" && !["all", "open", "closed"].includes(value))
 			throw new Error("invalid GitHub API state");
+		if (key === "sort" && value !== "created")
+			throw new Error("invalid GitHub API sort");
+		if (key === "direction" && !["asc", "desc"].includes(value))
+			throw new Error("invalid GitHub API direction");
+		if (key === "head_sha" && !/^[0-9a-f]{40}$/.test(value))
+			throw new Error("invalid GitHub API head_sha");
 	}
 	return url.href;
 }

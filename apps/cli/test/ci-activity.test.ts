@@ -9,12 +9,18 @@ import { create, toJsonString } from "@bufbuild/protobuf";
 import {
 	DesiredCiPolicySchema,
 	defineCiPolicy,
+	type JobReceipt,
+	type Lease,
+	LeaseSchema,
 	type RunnerRouteEvent,
 	RunnerRouteEventSchema,
 	RunnerRouteRequestSchema,
 } from "@hobo/ci-core";
 import { SqliteRouteJournal } from "@hobo/ci-core/runner-order/journal-sqlite";
-import { InMemoryRouteJournal } from "@hobo/ci-core/runner-order/testing";
+import {
+	InMemoryInsightStore,
+	InMemoryRouteJournal,
+} from "@hobo/ci-core/runner-order/testing";
 import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import { createHoboCli } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
@@ -22,6 +28,7 @@ import {
 	CI_ACTIVITY_COMMAND,
 	decodeActivityCursor,
 	encodeActivityCursor,
+	parseRun,
 	parseSince,
 } from "../src/ci-activity.js";
 import { createCiCommand } from "../src/ci-command.js";
@@ -568,6 +575,395 @@ describe("hobo ci activity", () => {
 			expect(result.exitCode, args.join(" ")).not.toBe(0);
 		}
 		expect(readApi.asked).toEqual([]);
+	});
+});
+
+const DEPOT = "depot-ubuntu-24.04";
+
+type RoutedJob = Readonly<{
+	id: number;
+	label: string;
+	name?: string;
+	queuedAtMs?: number;
+}>;
+
+async function runHistory(
+	jobs: readonly RoutedJob[],
+	attempt = 1,
+): Promise<InMemoryInsightStore> {
+	const store = new InMemoryInsightStore();
+	const fact = (job: RoutedJob, relay: boolean, runMs: number) => ({
+		id: job.id,
+		name: job.name ?? "Build and test",
+		labels: [job.label],
+		conclusion: "success" as const,
+		queuedAtMs: job.queuedAtMs ?? NOW - DAY,
+		startedAtMs: NOW - DAY + 30_000,
+		completedAtMs: NOW - DAY + 30_000 + runMs,
+		steps: [],
+		billed: true,
+		relay,
+	});
+	await store.ingest({
+		id: 1,
+		attempt,
+		repository: "octo/app",
+		workflow: "CI",
+		workflowPath: "workflows/ci.yml",
+		event: "push",
+		branch: "main",
+		defaultBranch: "main",
+		headSha: "0123456789abcdef0123456789abcdef01234567",
+		actor: "octocat",
+		conclusion: "success",
+		createdAtMs: NOW - DAY,
+		completedAtMs: NOW - DAY + 700_000,
+		jobs: [
+			fact({ id: 70, label: "ubuntu-24.04", name: "route" }, true, 1000),
+			...jobs.map((job) => fact(job, false, 600_000)),
+		],
+	});
+	return store;
+}
+
+function lease(init: Partial<Omit<Lease, "$typeName" | "$unknown">>): Lease {
+	return create(LeaseSchema, {
+		id: "lease-1",
+		accountId: ACCOUNT,
+		provider: "depot",
+		repository: "octo/app",
+		originalRunId: 1,
+		runAttempt: 1,
+		jobId: 71,
+		actualJobId: 71,
+		runsOn: DEPOT,
+		state: "completed",
+		reservedMinutes: 15,
+		reservedPaidMicros: 90_000,
+		settledAt: new Date(NOW - DAY + 700_000).toISOString(),
+		usageCompletedAt: new Date(NOW - DAY + 650_000).toISOString(),
+		billedMinutes: 10,
+		paidMicros: 60_000,
+		usageProvenance: "estimated",
+		...init,
+	});
+}
+
+const FLEET = { runner: "hobo", step: "fleet" } as const;
+
+async function receiptApi(
+	decision: Partial<Decided>,
+	init: Partial<FakeReadApi> = {},
+): Promise<FakeReadApi> {
+	return api({
+		journal: await journalOf([
+			decided({
+				atMs: NOW - DAY,
+				jobId: "j1",
+				skipped: [{ key: "machine", reason: "machine_paused" }],
+				...decision,
+			}),
+			decided({ atMs: NOW - DAY, jobId: "j2", runId: 2 }),
+		]),
+		insights: await runHistory([{ id: 71, label: decision.runner ?? "hobo" }]),
+		leases: [],
+		...init,
+	});
+}
+
+async function receiptOf(readApi: FakeReadApi, runArg = "1") {
+	const text = await run(readApi, ["--run", runArg]);
+	expect(text.exitCode, text.output).toBe(0);
+	const json = await runJson(readApi, ["--run", runArg]);
+	const receipts: readonly JobReceipt[] = json.envelope.data.receipts;
+	expect(text.stdout).toContain(json.envelope.message);
+	expect(receipts.map((receipt) => receipt.decision)).toEqual(
+		json.envelope.data.entries,
+	);
+	const [receipt] = receipts;
+	if (!receipt || receipts.length !== 1)
+		throw new Error(`expected one receipt, got ${receipts.length}`);
+	for (const part of [
+		receipt.run,
+		receipt.reservation,
+		receipt.estimate,
+		receipt.observedUsage,
+		receipt.reconciliation,
+	])
+		if (part.status === "unknown")
+			expect(text.stdout).toContain(`unknown: ${part.reason}`);
+	return { receipt, text: text.stdout, asked: readApi.asked };
+}
+
+describe("hobo ci activity --run", () => {
+	it("links one job to its reservation, estimate and a late provider-final overrun", async () => {
+		const settled = await receiptOf(
+			await receiptApi(FLEET, { leases: [lease({})] }),
+		);
+		expect(settled.receipt.observedUsage).toMatchObject({
+			status: "estimated",
+			paidMicros: 60_000,
+		});
+		expect(settled.receipt.reconciliation.status).toBe("unknown");
+		expect(settled.text).toContain("HoBo's own estimate, not a bill");
+
+		const late = await receiptOf(
+			await receiptApi(FLEET, {
+				leases: [
+					lease({
+						usageProvenance: "provider-final",
+						usageEvidenceRef: "usage:line-7",
+						settledAt: new Date(NOW).toISOString(),
+						billedMinutes: 25,
+						paidMicros: 150_000,
+					}),
+				],
+			}),
+		);
+		expect(late.receipt).toMatchObject({
+			decision: { runner: "hobo", step: "fleet" },
+			run: { status: "finished", jobId: 71, matchedBy: "label" },
+			reservation: { status: "recorded", paidMicros: 90_000 },
+			estimate: { status: "vendor-list", listMicros: 60_000 },
+			observedUsage: { status: "provider-final", paidMicros: 150_000 },
+			reconciliation: {
+				status: "over-reservation",
+				overReservationMinutes: 10,
+				overReservationMicros: 60_000,
+				overEstimateMicros: 90_000,
+			},
+		});
+		for (const line of [
+			"passed over machine:",
+			"run: Build and test (job 71, matched by its runner label) success; waited 0.5 min, ran 10 min",
+			"reservation: 15 min (0 min included) and $0.09 on depot, lease lease-1 completed; held, not a charge",
+			"list-price estimate: $0.06 for 10 min at $0.006 a minute on depot; the vendor's list price",
+			"observed usage: $0.15, 25 min recorded (0 min included); final from the provider, evidence usage:line-7",
+			"reconciliation: over the reservation: $0.06 over the reservation, 10 min over the reservation, $0.09 over the list-price estimate",
+		])
+			expect(late.text).toContain(line);
+		expect(late.text).not.toContain("run 2/1");
+		expect(late.asked).toContain(
+			"/ci/accounts/self/runs/1/1/jobs?repository=octo%2Fapp&limit=200",
+		);
+	});
+
+	it("marks a modeled price and leaves an unmetered label unknown", async () => {
+		const modeled = await receiptOf(
+			await receiptApi({
+				runner: "blacksmith-4vcpu-ubuntu-2404",
+				step: "blacksmith",
+			}),
+		);
+		expect(modeled.receipt.estimate).toMatchObject({
+			status: "modeled",
+			provider: "blacksmith",
+			listMicros: 80_000,
+		});
+		expect(modeled.text).toContain(
+			"modeled by HoBo, not a price the vendor prints",
+		);
+		expect(modeled.receipt.reservation.status).toBe("unknown");
+
+		const unmetered = await receiptOf(
+			await receiptApi({ runner: "tuist-macos", step: "tuist" }),
+		);
+		expect(unmetered.receipt.estimate).toEqual({
+			status: "unknown",
+			reason:
+				"tuist-macos (tuist) is unmetered here: the hosted per-minute price list has no entry for it, so its cost is unknown, not zero",
+		});
+	});
+
+	it("says what the relay does not store instead of failing or guessing", async () => {
+		const noHistory = await receiptOf(
+			await receiptApi(FLEET, { insights: undefined, leases: [lease({})] }),
+		);
+		expect(noHistory.receipt.run).toEqual({
+			status: "unknown",
+			reason: "the relay stores no run history for this run attempt",
+		});
+		const otherAttempt = await receiptOf(
+			await receiptApi(FLEET, {
+				insights: await runHistory([{ id: 71, label: "hobo" }], 2),
+			}),
+		);
+		expect(otherAttempt.receipt.run).toEqual(noHistory.receipt.run);
+		const { leases: _leases, ...withoutLeases } = await receiptApi(FLEET);
+		expect((await receiptOf(withoutLeases)).receipt.reservation).toEqual({
+			status: "unknown",
+			reason: "the relay serves no leases to read a reservation from",
+		});
+	});
+
+	it("attributes nothing when jobs share the label, across every page of jobs", async () => {
+		const jobs = Array.from({ length: 250 }, (_, index) => ({
+			id: 71 + index,
+			label: index === 0 || index === 249 ? "hobo" : "other",
+		}));
+		const shared = await receiptOf(
+			await receiptApi(FLEET, {
+				insights: await runHistory(jobs),
+				leases: [lease({})],
+			}),
+		);
+		expect(shared.receipt.run).toMatchObject({
+			reason: expect.stringContaining("share the label hobo"),
+		});
+		expect(
+			shared.asked.filter((path) => path.includes("cursor=200")).length,
+		).toBeGreaterThan(0);
+	});
+
+	it("keeps the decisions when an attempt has more jobs than the relay lets it read", async () => {
+		const long = await receiptOf(
+			await receiptApi(FLEET, {
+				insights: await runHistory(
+					Array.from({ length: 1100 }, (_, index) => ({
+						id: 71 + index,
+						label: "other",
+					})),
+				),
+			}),
+		);
+		expect(long.receipt.decision.runner).toBe("hobo");
+		expect(long.receipt.run).toMatchObject({
+			status: "unknown",
+			reason: expect.stringContaining("more than the 1000 jobs"),
+		});
+	});
+
+	it("trusts a label in a journal cut short only when the whole attempt was read", async () => {
+		const start = NOW - DAY;
+		const receiptWith = async (oldestReadMs: number) => {
+			const events = [
+				decided({ atMs: start + 5_000, jobId: "j1", ...FLEET }),
+				...Array.from({ length: 999 }, (_, index) =>
+					decided({
+						atMs: oldestReadMs + index * 20,
+						jobId: `read-${index}`,
+						runId: 2,
+					}),
+				),
+				...Array.from({ length: 100 }, (_, index) =>
+					decided({
+						atMs: start - DAY - index,
+						jobId: `unread-${index}`,
+						runId: 3,
+					}),
+				),
+			];
+			const result = await runJson(
+				await receiptApi(FLEET, {
+					journal: await journalOf(events),
+					insights: await runHistory([
+						{ id: 71, label: "hobo", queuedAtMs: start + 6_000 },
+					]),
+				}),
+				["--run", "1"],
+			);
+			expect(result.envelope.data.truncated).toBe(true);
+			expect(result.envelope.message).toContain(
+				"an older run is not shown, so narrow with --repo.",
+			);
+			return result.envelope.data.receipts[0].run;
+		};
+		expect(await receiptWith(start - 1_000)).toMatchObject({
+			status: "finished",
+			jobId: 71,
+		});
+		expect(await receiptWith(start + 1_000)).toMatchObject({
+			status: "unknown",
+			reason: expect.stringContaining("read only in part"),
+		});
+	});
+
+	it("does not attribute a job two decisions could have routed, even when a filter hides one", async () => {
+		const journal = await journalOf([
+			decided({ atMs: NOW - DAY, jobId: "j1", ...FLEET }),
+			decided({ atMs: NOW - DAY - 1, jobId: "j3", ...FLEET }),
+		]);
+		const result = await runJson(
+			await receiptApi(FLEET, { journal, leases: [lease({})] }),
+			["--run", "1/1", "--limit", "1"],
+		);
+		expect(result.envelope.data.receipts).toHaveLength(1);
+		expect(result.envelope.data.receipts[0].run.reason).toContain(
+			"share the label",
+		);
+		const early = await journalOf([
+			decided({ atMs: NOW - DAY, jobId: "j1", ...FLEET }),
+			decided({ atMs: NOW - DAY - 5 * 3_600_000, jobId: "j3", ...FLEET }),
+		]);
+		const since = await runJson(
+			await receiptApi(FLEET, { journal: early, leases: [lease({})] }),
+			["--run", "1", "--since", "25h"],
+		);
+		expect(since.envelope.data.receipts).toHaveLength(1);
+		expect(since.envelope.data.receipts[0].run.reason).toContain(
+			"share the label",
+		);
+	});
+
+	it("reads a relay that has added fields to its records", async () => {
+		const readApi = await receiptApi(FLEET, { leases: [lease({})] });
+		const relay = fakeReadApiFetch(readApi);
+		const newer: typeof fetch = async (input, init) => {
+			const response = await relay(input, init);
+			const body = await response.text();
+			return new Response(
+				body
+					.replace('"leases":[{', '"leases":[{"addedLater":1,')
+					.replace('"jobs":[{', '"jobs":[{"addedLater":1,'),
+				response,
+			);
+		};
+		const cli = createHoboCli({
+			commands: {
+				ci: createCiCommand({
+					env: { HOBO_HOME: EMPTY_HOBO_HOME, ...RELAY_ENV },
+					ownerCredentials: fakeOwnerCredentials(FAKE_OWNER_STORE),
+					now: () => NOW,
+					fetch: newer,
+					commands: [CI_ACTIVITY_COMMAND],
+				}),
+			},
+		});
+		const result = await cli.run(["ci", "activity", "--run", "1", "--json"], {
+			cwd: tmpdir(),
+		});
+		expect(result.exitCode, result.stdout).toBe(0);
+		expect(JSON.parse(result.stdout).data.receipts[0]).toMatchObject({
+			run: { status: "finished" },
+			reservation: { status: "recorded" },
+		});
+	});
+
+	it("reads nothing more when no job matches, and adds no receipts without --run", async () => {
+		const readApi = await receiptApi(FLEET);
+		const none = await runJson(readApi, ["--run", "404"]);
+		expect(none.exitCode).toBe(0);
+		expect(none.envelope.data.receipts).toEqual([]);
+		expect(none.envelope.message).toContain("run 404 of");
+		const plain = await runJson(readApi, []);
+		expect(plain.envelope.data).not.toHaveProperty("receipts");
+		expect(
+			readApi.asked.every((path) =>
+				path.startsWith("/ci/accounts/self/routes"),
+			),
+		).toBe(true);
+	});
+
+	it("refuses a run it cannot read before asking the relay", async () => {
+		const readApi = await receiptApi(FLEET);
+		for (const value of ["0", "abc", "1/0", "1/2/3", "-5", "1.5", ""]) {
+			const result = await run(readApi, [`--run=${value}`]);
+			expect(result.exitCode, value).not.toBe(0);
+			expect(result.output).toContain("--run takes a run id");
+		}
+		expect(readApi.asked).toEqual([]);
+		expect(parseRun("9999999999999999")).toBeUndefined();
+		expect(parseRun("12/3")).toEqual({ runId: 12, runAttempt: 3 });
 	});
 });
 

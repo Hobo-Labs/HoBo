@@ -29,7 +29,7 @@ import {
 	iacExecutionId,
 } from "../executor/executor.js";
 import type { ResourcePlan } from "../plan-types.js";
-import { currentFenceToken } from "../store/index.js";
+import { loadFenceToken } from "../store/index.js";
 import {
 	requireApplyOpen,
 	requireDestroyAllowed,
@@ -501,7 +501,7 @@ export async function reconcileResource(
 			return { kind: "reconciliation-required", snapshot };
 		}
 
-		const fenceToken = currentFenceToken(deps.store, stream);
+		const fenceToken = await loadFenceToken(deps.store, stream);
 		const appendOpts = {
 			actor: ctx.actor,
 			tenant: ctx.tenant,
@@ -683,30 +683,33 @@ export async function reconcileResource(
 			const result = await deps.executor.run(program, credential);
 
 			if (result.status === "failed") {
-				const crossed =
-					result.requiresReconciliation === true
-						? false
-						: (ctx.noGoThresholdResources?.has(resource.name) ??
-							result.classification === "fatal");
+				const outcomeUncertain =
+					resuming || result.requiresReconciliation === true;
+				const reason = resuming
+					? `an earlier attempt of this apply is unaccounted for: ${result.reason}`
+					: result.reason;
+				const crossed = outcomeUncertain
+					? false
+					: (ctx.noGoThresholdResources?.has(resource.name) ??
+						result.classification === "fatal");
 				const failureBase = {
 					deploymentId: ctx.deploymentId,
 					resourceId: resource.name,
-					reason: result.reason,
+					reason,
 				};
-				const failure: ResourceFailedData =
-					result.requiresReconciliation === true
-						? {
-								...failureBase,
-								classification: "fatal",
-								crossedNoGoThreshold: false,
-								requiresReconciliation: true,
-								reconciliationOperation: "apply",
-							}
-						: {
-								...failureBase,
-								classification: result.classification,
-								crossedNoGoThreshold: crossed,
-							};
+				const failure: ResourceFailedData = outcomeUncertain
+					? {
+							...failureBase,
+							classification: "fatal",
+							crossedNoGoThreshold: false,
+							requiresReconciliation: true,
+							reconciliationOperation: "apply",
+						}
+					: {
+							...failureBase,
+							classification: result.classification,
+							crossedNoGoThreshold: crossed,
+						};
 				if (
 					failure.requiresReconciliation === true &&
 					result.reservationId !== undefined
@@ -732,12 +735,12 @@ export async function reconcileResource(
 					...resource,
 					deploymentId: ctx.deploymentId,
 				});
-				if (result.requiresReconciliation === true)
+				if (outcomeUncertain)
 					return { kind: "reconciliation-required", snapshot };
 				return {
 					kind: "failed",
 					snapshot,
-					reason: result.reason,
+					reason,
 					crossedNoGoThreshold: crossed,
 				};
 			}
@@ -827,7 +830,7 @@ export async function destroyResource(
 				reason: "reconciliation required before destroy",
 			};
 
-		const fenceToken = currentFenceToken(deps.store, stream);
+		const fenceToken = await loadFenceToken(deps.store, stream);
 		const appendOpts = {
 			actor: ctx.actor,
 			tenant: ctx.tenant,

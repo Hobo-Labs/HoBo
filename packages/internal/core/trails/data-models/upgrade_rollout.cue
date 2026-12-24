@@ -179,6 +179,15 @@ package trails
 	}
 }
 
+#UpgradeRolloutYardUnsettled: {
+	type!: "upgrade-rollout.YardUnsettled"
+	data!: {
+		yardId!: #UpgradeRolloutId
+		reason!: string & !=""
+		at!:     #UpgradeRolloutInstant
+	}
+}
+
 #UpgradeRolloutYardRolledBack: {
 	type!: "upgrade-rollout.YardRolledBack"
 	data!: {
@@ -249,6 +258,7 @@ package trails
 	#UpgradeRolloutYardFailed |
 	#UpgradeRolloutMigrationRollbackIntended |
 	#UpgradeRolloutMigrationRollbackSettled |
+	#UpgradeRolloutYardUnsettled |
 	#UpgradeRolloutYardRolledBack |
 	#UpgradeRolloutYardNeedsOperator |
 	#UpgradeRolloutSoakStarted |

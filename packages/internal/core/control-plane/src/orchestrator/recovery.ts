@@ -14,7 +14,7 @@ import {
 	type ResourceReconciledData,
 	resourceReconciled,
 } from "../events.js";
-import { currentFenceToken } from "../store/index.js";
+import { loadFenceToken } from "../store/index.js";
 import {
 	DeploymentHistoryScopeError,
 	readDeploymentHistory,
@@ -733,7 +733,7 @@ export async function resolveResourceReconciliation(
 		else if (claim.outcome.kind === "no-effect")
 			recordedData.restoredState = restoredState(claim, baseline);
 		const recorded = resourceReconciled(recordedData);
-		const fenceToken = currentFenceToken(deps.store, stream);
+		const fenceToken = await loadFenceToken(deps.store, stream);
 		try {
 			const expectedSeq = events.at(-1)?.seq ?? 0;
 			const options: AppendOptions = {

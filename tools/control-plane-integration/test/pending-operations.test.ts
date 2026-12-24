@@ -83,16 +83,13 @@ function fixture(driver = "local") {
 		broker: createInProcessCredentialBroker(),
 	};
 	const context = { tenant, actor };
-	let seq = 0;
-	const append = async (events: EventInput[], owner = tenant) => {
-		const result = await store.append(`deployment:${deploymentId}`, events, {
-			expectedSeq: seq,
+	const seed = (events: EventInput[], owner = tenant) =>
+		store.append(`deployment:${deploymentId}`, events, {
+			expectedSeq: 0,
 			tenant: owner,
 			actor,
 		});
-		seq = result.seq;
-	};
-	return { store, calls, drivers, deps, context, append };
+	return { store, calls, drivers, deps, context, seed };
 }
 
 function pending(action: "apply" | "destroy", driver?: string): EventInput {
@@ -125,7 +122,7 @@ async function seedPending(
 	action: "apply" | "update" | "destroy",
 	driver?: string,
 ) {
-	await f.append([
+	await f.seed([
 		deploymentPlanned({ deploymentId, planHash: "sha256:test", plan }),
 		resourceProvisioned({
 			deploymentId,
@@ -240,7 +237,7 @@ describe("orchestration with pending provider effects", () => {
 	it("does not compensate a dependency of an omitted live resource", async () => {
 		const f = fixture();
 		try {
-			await f.append([
+			await f.seed([
 				deploymentPlanned({ deploymentId, planHash: "sha256:test", plan }),
 				resourceProvisioned({
 					deploymentId,
@@ -421,7 +418,7 @@ describe("deployment stream ownership", () => {
 		async (mismatch) => {
 			const f = fixture();
 			try {
-				await f.append(
+				await f.seed(
 					[
 						resourceProvisioned({
 							deploymentId: mismatch === "deployment" ? "other" : deploymentId,

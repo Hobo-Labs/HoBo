@@ -11,6 +11,7 @@ import {
 	validateIacProgram,
 } from "@hobo/iac-pulumi";
 import { describe, it } from "vitest";
+import { createPulumiConformanceAdapter } from "./support/pulumi-conformance-adapter.js";
 
 const PORTS: Array<{ port: string; name: string }> = [
 	{ port: "compute", name: "web" },
@@ -42,7 +43,7 @@ describe("realized programs are previewable / applyable end-to-end", () => {
 			port: "objectStore",
 			provider: "cloudflare",
 		});
-		const adapter = createPulumiAutomationAdapter();
+		const adapter = createPulumiConformanceAdapter();
 		const report = await runIacBackendConformance({ adapter, program: iac });
 		assert.equal(report.passed, true);
 	});
@@ -51,6 +52,7 @@ describe("realized programs are previewable / applyable end-to-end", () => {
 		const { iac } = realizeHelloBindle(createHelloBindlePlan());
 		const adapter = createPulumiAutomationAdapter();
 		const preview = await adapter.preview(iac);
+		assert.ok("kind" in preview);
 		assert.equal(preview.kind, "diff");
 		assert.equal(preview.dirty, true);
 		assert.equal(preview.changes.length, 3);

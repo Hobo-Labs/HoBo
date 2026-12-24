@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { createUpstashBlobCredentials } from "@hobo/data-upstash";
 import {
+	BudgetIdentitySchema,
 	BudgetLedgerSnapshotSchema,
 	BudgetProviderAccountSchema,
 	createSqliteBudgetAdmissionAuthority,
@@ -23,12 +24,12 @@ function fixture(
 	changeAfterHold = false,
 ) {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-upstash-budget-"));
-	const identity = {
+	const identity = create(BudgetIdentitySchema, {
 		tenantId: "tenant",
 		budgetId: "hosting",
 		periodId: "p1",
 		policyRevision: "v1",
-	};
+	});
 	const snapshot = create(BudgetLedgerSnapshotSchema, {
 		identity,
 		limitMicros,

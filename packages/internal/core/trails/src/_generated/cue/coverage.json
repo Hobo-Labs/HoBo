@@ -1,6 +1,6 @@
 {
-  "supported": 57,
-  "total": 58,
+  "supported": 58,
+  "total": 59,
   "definitions": [
     {
       "name": "CompatibilityInputsRecord",
@@ -309,51 +309,57 @@
       "supported": true
     },
     {
-      "name": "UpgradeRolloutYardRolledBack",
+      "name": "UpgradeRolloutYardUnsettled",
       "file": "upgrade_rollout.cue",
       "line": 182,
       "supported": true
     },
     {
-      "name": "UpgradeRolloutYardNeedsOperator",
+      "name": "UpgradeRolloutYardRolledBack",
       "file": "upgrade_rollout.cue",
-      "line": 190,
+      "line": 191,
       "supported": true
     },
     {
-      "name": "UpgradeRolloutSoakStarted",
+      "name": "UpgradeRolloutYardNeedsOperator",
       "file": "upgrade_rollout.cue",
       "line": 199,
       "supported": true
     },
     {
-      "name": "UpgradeRolloutStageSettled",
+      "name": "UpgradeRolloutSoakStarted",
       "file": "upgrade_rollout.cue",
       "line": 208,
       "supported": true
     },
     {
-      "name": "UpgradeRolloutHaltDecided",
+      "name": "UpgradeRolloutStageSettled",
       "file": "upgrade_rollout.cue",
-      "line": 216,
+      "line": 217,
       "supported": true
     },
     {
-      "name": "UpgradeRolloutPaused",
+      "name": "UpgradeRolloutHaltDecided",
       "file": "upgrade_rollout.cue",
       "line": 225,
       "supported": true
     },
     {
+      "name": "UpgradeRolloutPaused",
+      "file": "upgrade_rollout.cue",
+      "line": 234,
+      "supported": true
+    },
+    {
       "name": "UpgradeRolloutClosed",
       "file": "upgrade_rollout.cue",
-      "line": 232,
+      "line": 241,
       "supported": true
     },
     {
       "name": "UpgradeRolloutFactRecord",
       "file": "upgrade_rollout.cue",
-      "line": 240,
+      "line": 249,
       "supported": true
     }
   ]

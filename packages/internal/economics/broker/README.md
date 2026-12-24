@@ -1604,6 +1604,10 @@ Beyond M0, this package also ships:
   test-enforced against the pipeline.
 - **Cedar** as the second external policy language (`createCedarGatePlane`,
   fail-closed, pinned by `broker_policy_cedar.pact.json`) beside Rego.
+  `contracts/consumer/gatekeeper-policy-engine.test.ts` replays the Gatekeeper
+  policy Pact owned by `@hobo/contracts` through both engines. Rego can answer
+  `require-approval`. Cedar answers only Allow or Deny, so a Cedar policy that
+  needs an approval denies, and the obligation list stays with the built-in pack.
 - **Broker Environments** (admin controls): `publishEnvironmentFact` /
   `approveEnvironmentFact` / `foldBrokerEnvironments`; resolutions against an
   unapproved environment or a stale pinned catalog snapshot reject

@@ -56,6 +56,7 @@ export {
 	type TrailsMigrations,
 	type TrailsPhase,
 } from "../adapters/trails.js";
+export { createCampExecution } from "./camp-execution.js";
 export {
 	PROMOTION_EVENT_CONTRACTS,
 	promotionCorpusBaseline,

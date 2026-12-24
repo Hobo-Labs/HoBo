@@ -53,12 +53,11 @@ describe("@hobo/runtime-oci (PACT-backed kubectl boundary)", () => {
 		const host = createOciRuntimeHost({
 			kubernetes: k8s,
 			namespace: "hobo-dev",
+			containerDependencies: [{ resourceName: "api", image: "api:1" }],
 		});
 
 		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-oci-serve-"));
 		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
-		const wasmPath = join(hoboHome, "guest.wasm");
-		await writeFile(wasmPath, Buffer.from("\0asm\x01\x00\x00\x00api"));
 
 		const ensure = await host.ensure({ hoboHome });
 		expect(ensure.ready).toBe(true);
@@ -69,9 +68,7 @@ describe("@hobo/runtime-oci (PACT-backed kubectl boundary)", () => {
 			hoboHome,
 			projectDir: hoboHome,
 			bindleEnv: { GREETING_PREFIX: "howdy" },
-			privateComponents: [
-				{ resourceName: "api", projectDir: hoboHome, wasmPath },
-			],
+			privateComponents: [],
 		});
 		cleanups.push(() => serve.close());
 		expect(serve.isolation.details?.client).toBe("kubectl");

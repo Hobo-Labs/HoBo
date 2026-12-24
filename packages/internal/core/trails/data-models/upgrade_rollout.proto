@@ -133,6 +133,12 @@ message UpgradeRolloutMigrationRollbackSettled {
   string at = 5;
 }
 
+message UpgradeRolloutYardUnsettled {
+  string yard_id = 1;
+  string reason = 2;
+  string at = 3;
+}
+
 message UpgradeRolloutYardRolledBack {
   string yard_id = 1;
   string at = 2;
@@ -192,5 +198,6 @@ message UpgradeRolloutFactRecord {
     UpgradeRolloutHaltDecided halt_decided = 18;
     UpgradeRolloutClosed closed = 19;
     UpgradeRolloutPaused paused = 20;
+    UpgradeRolloutYardUnsettled yard_unsettled = 21;
   }
 }

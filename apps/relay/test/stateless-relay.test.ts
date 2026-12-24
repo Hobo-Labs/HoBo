@@ -554,12 +554,12 @@ describe("the stateless relay's cache commands per Sandbox job", () => {
 			"intake: in_progress": 6,
 			"steps: three first rungs": 5,
 			"webhook completed": 3,
-			"intake: completed": 2,
-			"step: stop and settle": 24,
+			"intake: completed": 3,
+			"step: stop and settle": 25,
 			"step: chain end": 2,
 		});
 		expect(Object.values(cost).reduce((sum, value) => sum + value, 0)).toBe(
-			104,
+			106,
 		);
 	});
 });

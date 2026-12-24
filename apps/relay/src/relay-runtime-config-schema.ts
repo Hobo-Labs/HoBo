@@ -127,6 +127,13 @@ const cacheSettings = {
 	HOBO_CI_CACHE_OFFERS_JSON: z.string().min(2).max(16_384).optional(),
 };
 
+const usageSettings = {
+	VERCEL_USAGE_TOKEN: z
+		.string()
+		.regex(/^[!-~]{1,1024}$/u)
+		.optional(),
+};
+
 /** The onboarding token must be one of the owner's control tokens. */
 function onboardingBinding(
 	value: z.infer<typeof hoboFields>,
@@ -176,6 +183,7 @@ export const RELAY_RUNTIME_CONFIG_SETTINGS = Object.freeze({
 	...appSettings,
 	...relaySecrets,
 	...cacheSettings,
+	...usageSettings,
 });
 
 /** The relay's whole runtime configuration as the config service holds it. */

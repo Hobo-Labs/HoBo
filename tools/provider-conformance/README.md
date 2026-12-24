@@ -35,6 +35,9 @@ test inputs.
 
 - `pnpm --filter @hobo/provider-conformance test`: builds dependencies
   (`pretest`), then runs `vitest run`.
+- `pnpm --filter @hobo/provider-conformance typecheck`: checks `src` and `test` with
+  `tsrs --noEmit`; the root `pnpm run typecheck` and the CI build lanes run it
+  through Turborepo.
 - `pnpm --filter @hobo/provider-conformance lint`: Biome lint of this package.
 
 ## Related

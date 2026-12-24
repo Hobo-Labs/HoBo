@@ -475,6 +475,37 @@ describe("scoped release client", () => {
 				reason: "INVALID_RESPONSE",
 			});
 	});
+	it("accepts the Set to keep only on a step that ended with an unknown outcome", async () => {
+		const read = <T>(step: T) =>
+			fixture(async () =>
+				Response.json({
+					ok: true,
+					value: { ...plan, desired: [step], reasons: ["UNKNOWN_OUTCOME"] },
+				}),
+			).plan(planId);
+		const stopped = {
+			...plan.desired[0],
+			targetId,
+			operationId,
+			campId: "production",
+			rolloutStatus: "UNKNOWN_OUTCOME",
+			currentSetId: "set_0123456789abcdef",
+		};
+		expect(await read(stopped)).toMatchObject({
+			ok: true,
+			value: { desired: [stopped] },
+		});
+		for (const patch of [
+			{ rolloutStatus: "READY" },
+			{ campId: undefined },
+			{ operationId: undefined },
+			{ currentSetId: 7 },
+		])
+			expect(await read({ ...stopped, ...patch })).toMatchObject({
+				ok: false,
+				reason: "INVALID_RESPONSE",
+			});
+	});
 	it("accepts a closed window only on an unfinished step", async () => {
 		const read = <T>(step: T) =>
 			fixture(async () =>

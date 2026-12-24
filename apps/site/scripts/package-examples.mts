@@ -13,6 +13,10 @@ import {
 	greetingHandlers,
 } from "../src/lib/examples/live/build-worker.js";
 import { filename } from "../src/lib/examples/live/github/workflow.js";
+import {
+	isNodPackage,
+	listNodPackages,
+} from "../src/lib/examples/live/nod-packages.js";
 import { filesOverLimit } from "../src/lib/examples/live/publish-limit.js";
 import { buildPortable } from "./portable-examples.mts";
 
@@ -63,6 +67,7 @@ for (const [file, entry] of [
 	});
 	files["HoBo/scripts/" + file + ".mjs"] = result.outputFiles[0].contents;
 }
+const nodPackages: string[] = [];
 for (const file of readdirSync("dist", {
 	recursive: true,
 	withFileTypes: true,
@@ -70,9 +75,17 @@ for (const file of readdirSync("dist", {
 	if (!file.isFile() || file.name === name || imagePartName.test(file.name))
 		continue;
 	const path = join(file.parentPath, file.name);
+	if (isNodPackage(path)) {
+		nodPackages.push(path);
+		continue;
+	}
 	files["HoBo/dist/" + relative("dist", path).split(sep).join("/")] =
 		readFileSync(path);
 }
+const nodList = listNodPackages(nodPackages.sort());
+files["HoBo/dist/examples/browser/nod/" + nodList.name] = strToU8(
+	nodList.contents,
+);
 files["HoBo/Start.cmd"] = strToU8(
 	'@echo off\r\ncd /d "%~dp0"\r\nnode scripts/examples.mjs\r\npause\r\n',
 );

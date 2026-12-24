@@ -18,23 +18,29 @@ import {
 	matchDecided,
 	plan,
 } from "@hobo/control-plane";
-import { type JsonValue, parseJsonValue } from "@hobo/core/json";
+import {
+	type JsonValue,
+	parseJsonObject,
+	parseJsonValue,
+} from "@hobo/core/json";
 import { cueBinary, repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 const HELLO_BINDLE_PLAN_HASH =
 	"sha256:d2af77a231c89e6300f6895e0b1ea2a18f1119d63cc493e9b133870d72d35557";
 
-function fixture(name: string): JsonValue {
-	return parseJsonValue(
-		readFileSync(
-			repoPath(
-				import.meta.url,
-				`packages/internal/core/control-plane/test/fixtures/${name}`,
-			),
-			"utf8",
+function fixtureText(name: string): string {
+	return readFileSync(
+		repoPath(
+			import.meta.url,
+			`packages/internal/core/control-plane/test/fixtures/${name}`,
 		),
+		"utf8",
 	);
+}
+
+function fixture(name: string): JsonValue {
+	return parseJsonValue(fixtureText(name));
 }
 
 function helloBindle(): HoboManifest {
@@ -81,7 +87,9 @@ describe("Planner: hello-bindle golden DeploymentPlan DAG", () => {
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
 
-		const golden = fixture("golden-plan.json") as DeploymentPlan;
+		const golden = JSON.parse(
+			fixtureText("golden-plan.json"),
+		) as DeploymentPlan;
 		expect(JSON.parse(canonicalPlanJson(result.plan))).toEqual(
 			JSON.parse(canonicalPlanJson(golden)),
 		);
@@ -225,9 +233,17 @@ describe("Planner: hello-bindle golden DeploymentPlan DAG", () => {
 	it("realizes the golden plan into a previewable Cloudflare Pulumi program", () => {
 		const result = plan(helloBindle(), { deploymentId: "hb-1" }, registry());
 		if (!result.ok) throw new Error("expected plan to succeed");
-		const { iac } = realizeResourcePlans(result.plan.resources, {
-			deploymentId: "hb-1",
-		});
+		const { iac } = realizeResourcePlans(
+			result.plan.resources.map(({ realizationParameters, ...resource }) => ({
+				...resource,
+				...(realizationParameters && {
+					realizationParameters: parseJsonObject(
+						JSON.stringify(realizationParameters),
+					),
+				}),
+			})),
+			{ deploymentId: "hb-1" },
+		);
 		expect(iac.resources.map((r) => r.name).sort()).toEqual([
 			"assets",
 			"service",
@@ -251,7 +267,8 @@ describe("Planner: unsatisfiable resource -> deployment.PlanRejected", () => {
 
 		expect(result.deploymentId).toBe("reject-1");
 		expect(result.remediations).toHaveLength(1);
-		const remediation = result.remediations[0];
+		const [remediation] = result.remediations;
+		if (!remediation) throw new Error("remediation missing");
 		expect(remediation.resource).toBe("ledger");
 		expect(remediation.code).toBe("capability.port-unavailable");
 		expect(remediation.requiredPort).toBe("database");

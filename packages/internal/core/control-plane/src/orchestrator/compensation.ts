@@ -16,7 +16,7 @@ import {
 import type { CredentialBroker, Executor } from "../executor/executor.js";
 import { resourcesByName } from "../plan-resources.js";
 import type { DeploymentPlan } from "../plan-types.js";
-import { currentFenceToken } from "../store/index.js";
+import { loadFenceToken } from "../store/index.js";
 import {
 	DeploymentTransitionError,
 	deploymentPlanHash,
@@ -235,7 +235,7 @@ export async function runCompensation(
 		};
 		const lastSeq =
 			events.length > 0 ? (events[events.length - 1] as EventEnvelope).seq : 0;
-		const fenceToken = currentFenceToken(deps.store, stream);
+		const fenceToken = await loadFenceToken(deps.store, stream);
 		await emit(
 			deps.store,
 			stream,
@@ -399,7 +399,7 @@ export async function runCompensation(
 	)
 		return { status: "needs-human", destroyedOrder, events };
 	const lastSeq = events.at(-1)?.seq ?? 0;
-	const fenceToken = currentFenceToken(deps.store, stream);
+	const fenceToken = await loadFenceToken(deps.store, stream);
 	await emit(
 		deps.store,
 		stream,

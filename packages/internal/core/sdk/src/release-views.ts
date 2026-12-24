@@ -233,6 +233,7 @@ function destination(d: Field) {
 			"percent",
 			"evidenceRefs",
 			"dependencyIds",
+			"currentSetId",
 			"hold",
 			"stable",
 			"breach",
@@ -249,6 +250,14 @@ function destination(d: Field) {
 				RELEASE_ROLLOUT_STATUSES.some((status) => code === status) &&
 				((code !== "PENDING" && code !== "READY" && code !== "HEALTH_BREACH") ||
 					digest(d.operationId)),
+		) &&
+		optional(
+			d.currentSetId,
+			(setId) =>
+				d.rolloutStatus === "UNKNOWN_OUTCOME" &&
+				text(d.campId) &&
+				digest(d.operationId) &&
+				text(setId),
 		) &&
 		optional(
 			d.hold,

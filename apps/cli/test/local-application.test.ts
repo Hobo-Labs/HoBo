@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { createFixtureSession, persistSession } from "@hobo/commands";
 import { assert, expect, it, type TestContext, vi } from "vitest";
 import {
 	isJsonObject,
@@ -19,6 +20,7 @@ import {
 	fingerprint,
 } from "../src/local-container-plan.js";
 import { withContainerLifecycle } from "../src/local-containers.js";
+import { holdLocalDeployment } from "../src/project-ownership.js";
 import {
 	createServeControlCommand,
 	startControlServer,
@@ -337,6 +339,28 @@ it("does not let one owner's session open another owner's deployment", async (ct
 	expect(
 		(await second.post("/operations/sign-in", { code: first.code })).status,
 	).toBe(403);
+});
+
+it("closes the page to an account that does not own the deployment", async (ctx) => {
+	const sample = await deployment(ctx);
+	const { projectDir } = sample.input;
+	const signInAs = (subject: string) =>
+		persistSession(projectDir, createFixtureSession({ subject }));
+	await signInAs("alice");
+	await holdLocalDeployment(projectDir);
+	const served = await serve(ctx, sample);
+	const session = await signIn(served);
+	const status = { intent: "status" };
+	expect((await request(served, session, status)).status).toBe(200);
+
+	await signInAs("bob");
+	expect((await request(served, session, status)).status).toBe(403);
+	expect(
+		await openLocalApplication(sample.input, sample.run, sample.drift),
+	).toBeUndefined();
+
+	await signInAs("alice");
+	expect((await request(served, session, status)).status).toBe(200);
 });
 
 it("prints no sign-in link without an owner's terminal, and expires the link", async (ctx) => {

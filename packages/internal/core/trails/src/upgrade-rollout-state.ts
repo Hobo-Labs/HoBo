@@ -44,10 +44,20 @@ export interface YardProgress {
 	upgraded: boolean;
 	kept: boolean;
 	failure: string | undefined;
+	unsettledReason: string | undefined;
 	rolledBack: boolean;
 	operatorReason: string | undefined;
 	readonly migrations: Map<string, MigrationSettlement>;
 	readonly rollbacks: Map<string, RollbackSettlement>;
+}
+
+export function mayStillChange(progress: YardProgress): boolean {
+	return (
+		progress.started &&
+		!progress.kept &&
+		!progress.rolledBack &&
+		progress.operatorReason === undefined
+	);
 }
 
 export function readyToSettle(progress: YardProgress): boolean {
@@ -92,6 +102,7 @@ export class RolloutState {
 					upgraded: false,
 					kept: false,
 					failure: undefined,
+					unsettledReason: undefined,
 					rolledBack: false,
 					operatorReason: undefined,
 					migrations: new Map(),
@@ -199,23 +210,31 @@ export class RolloutState {
 				return;
 			}
 			case "upgrade-rollout.YardUpgraded":
-				this.#startedYard(fact.data.yardId).upgraded = true;
+				this.#reachedYard(fact.data.yardId).upgraded = true;
 				this.#upgradeOrder.push(fact.data.yardId);
 				return;
 			case "upgrade-rollout.YardFailed":
-				this.#startedYard(fact.data.yardId).failure = fact.data.reason;
+				this.#reachedYard(fact.data.yardId).failure = fact.data.reason;
+				return;
+			case "upgrade-rollout.YardUnsettled":
+				this.#startedYard(fact.data.yardId).unsettledReason = fact.data.reason;
 				return;
 			case "upgrade-rollout.YardRolledBack":
-				this.#startedYard(fact.data.yardId).rolledBack = true;
+				this.#reachedYard(fact.data.yardId).rolledBack = true;
 				return;
 			case "upgrade-rollout.YardNeedsOperator":
-				this.#startedYard(fact.data.yardId).operatorReason = fact.data.reason;
+				this.#reachedYard(fact.data.yardId).operatorReason = fact.data.reason;
 				return;
 			case "upgrade-rollout.SoakStarted":
 				this.#soaks.set(fact.data.stage, fact.data.until);
 				return;
 			case "upgrade-rollout.StageSettled":
 				this.#settledStages.add(fact.data.stage);
+				for (const progress of this.#yards.values()) {
+					if (progress.stage === fact.data.stage) {
+						progress.unsettledReason = undefined;
+					}
+				}
 				return;
 			case "upgrade-rollout.HaltDecided":
 				this.halt = fact.data;
@@ -236,6 +255,12 @@ export class RolloutState {
 		if (!progress.started) {
 			throw invalidJournal(`Yard ${yardId} changed before it was started`);
 		}
+		return progress;
+	}
+
+	#reachedYard(yardId: string): YardProgress {
+		const progress = this.#startedYard(yardId);
+		progress.unsettledReason = undefined;
 		return progress;
 	}
 

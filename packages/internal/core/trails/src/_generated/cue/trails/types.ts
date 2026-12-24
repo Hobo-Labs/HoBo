@@ -18,7 +18,7 @@ reasons: [string, ...(string)[]]
 reportDigest: UpgradeRolloutDigest
 status: "blocked"
 })
-export type UpgradeRolloutFactRecord = (UpgradeRolloutPlanned | UpgradeRolloutControllerClaimed | UpgradeRolloutYardPreflighted | UpgradeRolloutYardStarted | UpgradeRolloutMigrationIntended | UpgradeRolloutMigrationSettled | UpgradeRolloutReleaseSwapIntended | UpgradeRolloutReleaseSwapped | UpgradeRolloutYardUpgraded | UpgradeRolloutYardFailed | UpgradeRolloutMigrationRollbackIntended | UpgradeRolloutMigrationRollbackSettled | UpgradeRolloutYardRolledBack | UpgradeRolloutYardNeedsOperator | UpgradeRolloutSoakStarted | UpgradeRolloutStageSettled | UpgradeRolloutHaltDecided | UpgradeRolloutPaused | UpgradeRolloutClosed)
+export type UpgradeRolloutFactRecord = (UpgradeRolloutPlanned | UpgradeRolloutControllerClaimed | UpgradeRolloutYardPreflighted | UpgradeRolloutYardStarted | UpgradeRolloutMigrationIntended | UpgradeRolloutMigrationSettled | UpgradeRolloutReleaseSwapIntended | UpgradeRolloutReleaseSwapped | UpgradeRolloutYardUpgraded | UpgradeRolloutYardFailed | UpgradeRolloutMigrationRollbackIntended | UpgradeRolloutMigrationRollbackSettled | UpgradeRolloutYardUnsettled | UpgradeRolloutYardRolledBack | UpgradeRolloutYardNeedsOperator | UpgradeRolloutSoakStarted | UpgradeRolloutStageSettled | UpgradeRolloutHaltDecided | UpgradeRolloutPaused | UpgradeRolloutClosed)
 
 export interface CueDefinitions {
 CompatibilityInputsRecord?: CompatibilityInputsRecord
@@ -70,6 +70,7 @@ UpgradeRolloutYardUpgraded?: UpgradeRolloutYardUpgraded
 UpgradeRolloutYardFailed?: UpgradeRolloutYardFailed
 UpgradeRolloutMigrationRollbackIntended?: UpgradeRolloutMigrationRollbackIntended
 UpgradeRolloutMigrationRollbackSettled?: UpgradeRolloutMigrationRollbackSettled
+UpgradeRolloutYardUnsettled?: UpgradeRolloutYardUnsettled
 UpgradeRolloutYardRolledBack?: UpgradeRolloutYardRolledBack
 UpgradeRolloutYardNeedsOperator?: UpgradeRolloutYardNeedsOperator
 UpgradeRolloutSoakStarted?: UpgradeRolloutSoakStarted
@@ -408,6 +409,14 @@ status: ("rolled-back" | "held" | "failed")
 yardId: UpgradeRolloutId
 }
 type: "upgrade-rollout.MigrationRollbackSettled"
+}
+export interface UpgradeRolloutYardUnsettled {
+data: {
+at: UpgradeRolloutInstant
+reason: string
+yardId: UpgradeRolloutId
+}
+type: "upgrade-rollout.YardUnsettled"
 }
 export interface UpgradeRolloutYardRolledBack {
 data: {

@@ -45,6 +45,10 @@ export interface AuthorizedOffer {
 	readonly camp: string | undefined;
 	readonly withdrawCommand: string;
 	refusePlacement(placed: readonly PlacedResource[]): CommandResult | undefined;
+	refuseTrial(
+		target: string,
+		cleanupProviders: readonly string[] | undefined,
+	): CommandResult | undefined;
 	refuseRequest(input: {
 		readonly target: string;
 		readonly revision: boolean;
@@ -82,6 +86,8 @@ function refuseUp(
 		data: { command: "up", ...data },
 	};
 }
+
+const OWNER_HOSTED = "self-hosted-hobo";
 
 type ProductNames = (providerId: string, name: string) => string | undefined;
 
@@ -151,6 +157,18 @@ function authorized(
 	const { offerDigest } = acceptance;
 	const earlier = deploymentOf(journal, offerDigest);
 	const camps = new Set(offer.placements.map((placement) => placement.campId));
+	const trialYards = new Set(
+		offer.guestLeases
+			.filter((lease) => lease.bootstrapClass !== OWNER_HOSTED)
+			.map((lease) => lease.yardId),
+	);
+	const trialProviders = [
+		...new Set(
+			offer.placements
+				.filter((placement) => trialYards.has(placement.yardId))
+				.map((placement) => placement.providerId),
+		),
+	].sort();
 	return {
 		consent: {
 			offerDigest,
@@ -164,6 +182,23 @@ function authorized(
 		].sort(),
 		camp: camps.size === 1 ? [...camps][0] : undefined,
 		withdrawCommand: `hobo offer withdraw${projectFlags(project)}`,
+		refuseTrial: (target, cleanupProviders) => {
+			if (earlier?.target === target) return undefined;
+			const unremovable = trialProviders.filter(
+				(id) => !cleanupProviders?.includes(id),
+			);
+			if (unremovable.length === 0) return undefined;
+			const why = cleanupProviders
+				? `${target} does not say that it can check and delete`
+				: "HoBo records no trial for this kind of deployment, so it could not find and delete";
+			return refuseUp(
+				"HOBO_UP_OFFER_TRIAL_NOT_REMOVABLE",
+				`offer ${offerDigest} is a trial. ${why} what an unclaimed trial leaves on ${unremovable.join(", ")}, and that could keep costing money.`,
+				offer,
+				project,
+				{ offer: summary, providers: unremovable },
+			);
+		},
 		refuseRequest: ({ target, revision, camp }) => {
 			if (revision)
 				return refuseUp(

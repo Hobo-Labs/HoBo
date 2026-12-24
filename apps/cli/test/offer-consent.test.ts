@@ -13,7 +13,10 @@ import {
 	RemoteBrokerClientError,
 	type RemotePlaceResult,
 } from "../src/broker-remote-client.js";
-import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
+import {
+	type BrokerAwareUpCommandDeps,
+	createBrokerAwareUpCommand,
+} from "../src/broker-up-command.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { createDefaultYardRuntime } from "../src/compose.js";
 import {
@@ -51,11 +54,16 @@ async function scenario(options: BrokerOptions = {}) {
 	await publishNetlifyTrust(home);
 	const runtime = createDefaultYardRuntime();
 	stores.push(runtime.store as RuntimeLocalEventStore);
-	const mock = createMockRemoteBrokerState({ brokerUri: BROKER, ...options });
+	const mock = createMockRemoteBrokerState({
+		brokerUri: BROKER,
+		trialCleanupProviders: ["netlify"],
+		...options,
+	});
 	const calls: string[] = [];
 	const camps: (string | null | undefined)[] = [];
 	const clock = { now: NOW };
 	let loseResponse = false;
+	let deletesTrials = true;
 	let refuseSession = false;
 	let answer = (
 		placed: RemotePlaceResult,
@@ -65,7 +73,14 @@ async function scenario(options: BrokerOptions = {}) {
 			brokerUri,
 			mock,
 			discovery: createBrokerDiscoveryClient({
-				fixed: new Map([[BROKER, mock.discovery]]),
+				fixed: new Map([
+					[
+						BROKER,
+						deletesTrials
+							? mock.discovery
+							: { ...mock.discovery, trialCleanupProviders: [] },
+					],
+				]),
 			}),
 		});
 		return {
@@ -115,6 +130,7 @@ async function scenario(options: BrokerOptions = {}) {
 		args: readonly string[] = ["--broker", BROKER, "--anonymous"],
 		presenter?: CredentialPresenter,
 		env: NodeJS.ProcessEnv = {},
+		route: BrokerAwareUpCommandDeps = {},
 	) => {
 		const parsed = parseArgv([
 			"up",
@@ -134,6 +150,7 @@ async function scenario(options: BrokerOptions = {}) {
 				calls.push("local");
 				throw new Error("unexpected local start");
 			},
+			...route,
 		}).run({
 			args: parsed.args,
 			flags: parsed.flags,
@@ -176,6 +193,9 @@ async function scenario(options: BrokerOptions = {}) {
 		},
 		answerWith: (change: typeof answer) => {
 			answer = change;
+		},
+		stopDeletingTrials: () => {
+			deletesTrials = false;
 		},
 		loseResponses: (lost: boolean) => {
 			loseResponse = lost;
@@ -312,9 +332,56 @@ describe("deploying an accepted offer", () => {
 		expect(world.calls).toEqual([]);
 	});
 
-	it("refuses a local deployment of an offer for another provider", async () => {
+	it.each([[[]], [["cloudflare"]]])(
+		"refuses a trial on a broker that lists only %j, before calling it",
+		async (trialCleanupProviders) => {
+			const world = await accepted({ trialCleanupProviders });
+			const refused = await world.up();
+			expect(refused).toMatchObject({
+				ok: false,
+				code: "HOBO_UP_OFFER_TRIAL_NOT_REMOVABLE",
+				data: { providers: ["netlify"] },
+			});
+			expect(refused.message).toContain("Nothing was deployed.");
+			expect(world.calls).toEqual([]);
+			const gate = await authorizeAcceptedOffer({ ...world, nowMs: NOW });
+			if (gate.kind !== "authorized") throw new Error(gate.kind);
+			expect(gate.offer.refuseTrial("local Yard", undefined)).toMatchObject({
+				code: "HOBO_UP_OFFER_TRIAL_NOT_REMOVABLE",
+				message: expect.stringContaining("records no trial"),
+			});
+			expect(
+				gate.offer.refuseTrial(BROKER, ["cloudflare", "netlify"]),
+			).toBeUndefined();
+		},
+	);
+
+	it("still recovers a trial that a broker started before it stopped deleting trials", async () => {
 		const world = await accepted();
-		expect((await world.up([])).code).toBe("HOBO_UP_OFFER_PLACEMENT_CHANGED");
+		world.loseResponses(true);
+		await world.up();
+		world.loseResponses(false);
+		world.stopDeletingTrials();
+		expect((await world.up()).code).toBe("HOBO_OK");
+		expect(world.mock.deploymentCount).toBe(1);
+	});
+
+	it("refuses to start a trial offer on every local path", async () => {
+		const world = await accepted();
+		const routes: BrokerAwareUpCommandDeps[] = [
+			{},
+			{ ownershipStore: world.runtime.store },
+			{
+				runtime: undefined,
+				offerRuntime: world.runtime,
+				approvedContainers: `sha256:${"a".repeat(64)}`,
+			},
+		];
+		for (const route of routes)
+			expect(await world.up([], undefined, {}, route)).toMatchObject({
+				code: "HOBO_UP_OFFER_TRIAL_NOT_REMOVABLE",
+				data: { providers: ["netlify"] },
+			});
 		expect(world.calls).toEqual([]);
 	});
 });

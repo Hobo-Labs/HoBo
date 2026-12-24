@@ -133,6 +133,7 @@ agent runs in the owner's own shell without `HOBO_AGENT_ID`.
 | Accepted, but a resource's planned provider or product cannot be matched, or `--camp` names another Camp | Stops with `HOBO_UP_OFFER_PLACEMENT_CHANGED` |
 | Accepted and already used on another target | Stops with `HOBO_UP_OFFER_TARGET_CHANGED` |
 | Accepted, with `--to` or `--rollback` | Stops with `HOBO_UP_OFFER_REVISION_UNSUPPORTED` |
+| Accepted for a trial that nothing can delete at its end | Stops with `HOBO_UP_OFFER_TRIAL_NOT_REMOVABLE` |
 | Expired | Stops with `HOBO_UP_OFFER_EXPIRED` |
 | Declined | Stops with `HOBO_UP_OFFER_DECLINED` |
 
@@ -146,6 +147,15 @@ Repeating `hobo up` therefore returns the same deployment.
 deployment, `possible` after a request with no confirmed result, and otherwise
 `no`. Accept a new offer to deploy later changes. The built-in local host does
 not report recipe product ids, so HoBo refuses to run an accepted offer there.
+
+An offer is a trial unless every part of it runs on the owner's own host. For a
+trial, the broker must also list each provider under `trialCleanupProviders` in
+its discovery document. By listing one, the broker says that it can check who
+owns the trial's resources there and delete the unclaimed ones. HoBo relies on
+that statement and does not test it. A provider that expires trials by itself
+must be listed too. HoBo never starts such an offer without a broker, because it
+records no trial that it could end. An offer already sent to a broker can still be
+recovered there.
 
 If the broker does not confirm the terms, or creates a second deployment for
 the offer, HoBo stops with
@@ -192,7 +202,8 @@ The page works on `127.0.0.1` only. The project supplies the checks. Its
 `default` path. Its `localObserver({ scope, project, confirmedByOwner, dataPath })` returns an
 `ApplicationObserver` from `@hobo/ui-control-api`. HoBo runs that module with
 your permissions, as it does the Bindle. Without a container approval or that
-export, `hobo serve control` serves no operations page of its own. If the module
+export, or when the project is signed in as an account that does not own the
+deployment, `hobo serve control` serves no operations page of its own. If the module
 fails to load, the command says so and serves everything else.
 
 The page offers these changes after you review and approve each one:
@@ -1653,6 +1664,24 @@ from the command line, so it stays out of shell history and process listings.
 that reads it from standard input. Human and agent principals stay distinct: the credential
 presenter mints ES256 DPoP proofs and audience-bound JWT-SVIDs, verifying each
 before sending it.
+
+### Who can use a deployment
+
+The first account that is signed in when it runs `hobo up` holds the project's
+deployment. For every other account `hobo up`, `hobo import` and `hobo claim`
+are refused, and `hobo inspect`, `status`, `attest`, `drift`, `erase`, `down`
+and `claim status` answer as if there is no deployment. This also applies to
+you while you are signed out. A deployment started while signed out can be
+inspected and stopped by every account in the project. Run `hobo claim` for your
+own account to take it over.
+
+To hand a deployment over, run `hobo claim <account>`. Nothing changes until
+that account signs in to the project and runs `hobo claim` for itself.
+
+A local deployment's holder is recorded in the project's `.hobo` folder and
+stays after `hobo down` or a failed start, because its volumes are kept too. These checks separate
+accounts that use HoBo. They do not protect the project from a person who can
+edit its files.
 
 Validate integration changes with `pnpm --filter @hobo/cli run test`. Vitest loads workspace packages' built `dist` exports through Node rather than re-transforming that dependency graph through Vite; hobo's own source and tests still use the Vite loader. `@hobo/commands` stays on the Vite loader so dynamic bindle imports resolve `.js` specifiers in TypeScript sources.
 

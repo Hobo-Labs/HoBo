@@ -41,6 +41,7 @@ import type { CdContext, RealizeInput, Realizer } from "../ports.js";
 import { keepOf } from "../reconcile/departure.js";
 import { reason } from "../reconcile/errors.js";
 import { stableJson } from "../reconcile/json.js";
+import { readStreamHead, type StreamHeadSource } from "../stream-head.js";
 
 export const ORCHESTRATOR_LEDGER = Object.freeze({
 	stream: (campId: string) => `cd-realizer-graph-${campId}`,
@@ -64,7 +65,7 @@ export type OrchestratorRealizerDeps = Pick<
 	OrchestratorDeps,
 	"actorHost" | "executor" | "broker"
 > & {
-	readonly store: EventStore;
+	readonly store: EventStore & StreamHeadSource;
 	readonly tenant: string;
 	readonly attestor: HostAttestor;
 	readonly hostId: string;
@@ -370,7 +371,8 @@ export function createOrchestratorRealizer(
 						input.desired.setId,
 					),
 				]);
-			const head = d.store.getStreamHead?.(
+			const head = await readStreamHead(
+				d.store,
 				ORCHESTRATOR_LEDGER.stream(input.campId),
 			);
 			if (head && head.ownerEpoch > input.fence)

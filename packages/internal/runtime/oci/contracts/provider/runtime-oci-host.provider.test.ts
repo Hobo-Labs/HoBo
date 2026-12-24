@@ -1,6 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path, { join } from "node:path";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { must } from "@hobo/core/total-access";
 import {
@@ -13,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import {
 	createKubectlKubernetesClient,
 	createOciRuntimeHost,
+	OciPrivateComponentUnsupportedError,
 } from "../../src/index.js";
 
 const contractsDir = path.resolve(
@@ -59,32 +58,45 @@ describe("runtime-oci-host provider verification", () => {
 					};
 				}
 				if (request.path === "/runtime-host/serve-private") {
-					const hoboHome = await mkdtemp(join(tmpdir(), "hobo-oci-prov-"));
+					const body = request.body as {
+						resourceName: string;
+						image?: string;
+						hasWasmPath?: boolean;
+					};
+					const { resourceName, image } = body;
 					try {
-						const wasmPath = join(hoboHome, "guest.wasm");
-						await writeFile(wasmPath, Buffer.from("\0asm\x01\x00\x00\x00api"));
-						const serve = await host.servePrivate({
-							hoboHome,
-							projectDir: hoboHome,
-							bindleEnv: { GREETING_PREFIX: "howdy" },
-							privateComponents: [
-								{
-									resourceName: "api",
-									projectDir: hoboHome,
-									wasmPath,
-								},
-							],
+						const serve = await createOciRuntimeHost({
+							kubernetes: k8s,
+							namespace: "hobo-dev",
+							containerDependencies:
+								image === undefined ? [] : [{ resourceName, image }],
+						}).servePrivate({
+							hoboHome: "/tmp/hobo-home",
+							projectDir: "/tmp/hobo-home",
+							privateComponents: body.hasWasmPath
+								? [
+										{
+											resourceName,
+											projectDir: "/tmp/hobo-home",
+											wasmPath: "/tmp/hobo-home/guest.wasm",
+										},
+									]
+								: [],
 						});
-						const isolation = {
-							kind: serve.kind,
-							isolateBoundary: serve.isolation.isolateBoundary,
-							privateSandboxes: serve.isolation.privateSandboxes,
-							client: serve.isolation.details?.client,
-						};
 						await serve.close();
-						return { status: 200, body: isolation };
-					} finally {
-						await rm(hoboHome, { recursive: true, force: true });
+						return {
+							status: 200,
+							body: {
+								kind: serve.kind,
+								isolateBoundary: serve.isolation.isolateBoundary,
+								privateSandboxes: serve.isolation.privateSandboxes,
+								client: serve.isolation.details?.client,
+							},
+						};
+					} catch (error) {
+						if (!(error instanceof OciPrivateComponentUnsupportedError))
+							throw error;
+						return { status: 422, body: { code: error.code } };
 					}
 				}
 				return { status: 404, body: { error: "unknown path" } };
