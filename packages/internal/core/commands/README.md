@@ -293,6 +293,16 @@ A codegen failure, including one raised while selecting the engine such as an
 unreadable `tsconfig.json`, is a failed reply with the error's code and a fix
 that matches it: drift asks for `hobo codegen` or `hobo stub`, a busy lock asks
 to wait for the other run, and a source error names the file to fix.
+
+`hobo dev` serves the checked-in tree and does not regenerate it. When the
+project has `.hobo/generated/codegen-manifest.json`, it runs the same comparison
+as `hobo codegen --check` before it starts and stops with `HOBO_CODEGEN_DRIFT`
+on a stale tree, because an old generated runtime keeps the defects that a newer
+HoBo fixed. It waits up to ten seconds for a codegen run that is still writing.
+A read-only project starts with a notice that it was not checked. Projects
+without that manifest, such as an unchanged starter, start without the check. An
+app that was built earlier and is started directly is not checked, so rebuild it
+after an upgrade.
 The compiler itself loads on first use: modules import TypeScript's types only and reach the API through `typescript` from `../codegen/src/lazy-typescript.ts`, the shared declaration cache is created on first compile, and esbuild is imported only when a build or bundle runs, so commands that never compile anything (including `--help`) do not pay for loading either. The SDK bundle points `ts-autocode-grounding`'s own TypeScript import at the same lazy module.
 
 ### TypeScript app imprints and native builds
