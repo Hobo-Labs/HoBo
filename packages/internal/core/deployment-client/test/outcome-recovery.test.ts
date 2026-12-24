@@ -67,7 +67,7 @@ const untouched: ObservedOutcome = {
 	evidenceRef: "inspect-2",
 };
 
-async function heldTeardown() {
+async function heldTeardown(overrides: Pick<YardRuntime, "tenantQuota"> = {}) {
 	const volumes = new Set<string>();
 	const provider = { inUse: true };
 	const destroy = vi.fn(async () => {
@@ -98,6 +98,7 @@ async function heldTeardown() {
 			},
 		}),
 		deployment: { kind: "cloud" },
+		...overrides,
 	};
 	const down = (outcomeRecovery?: OutcomeRecovery) =>
 		createYardClient(
@@ -168,6 +169,35 @@ it("finishes without a second destroy when the host verifies the resource is gon
 	expect(result).toMatchObject({ status: "destroyed", destroyed: [] });
 	expect(held.destroy).toHaveBeenCalledOnce();
 });
+
+it.each([
+	["gone", gone],
+	["unchanged", untouched],
+])(
+	"returns the tenant's quota unit only once the outcome is verified as %s",
+	async (_, observed) => {
+		const claimed = new Set<string>();
+		const held = await heldTeardown({
+			tenantQuota: {
+				claim: async ({ claimKey }) => {
+					claimed.add(claimKey);
+					return {};
+				},
+				release: async ({ claimKey }) => ({
+					kind: claimed.delete(claimKey) ? "released" : "existing",
+				}),
+			},
+		});
+		expect(claimed.size).toBe(1);
+		held.provider.inUse = false;
+		expect((await held.down()).status).toBe("needs-human");
+		expect(claimed.size).toBe(1);
+		if (observed === gone) held.volumes.clear();
+		const result = await held.down(recovery(held, observed));
+		expect(result.status).toBe("destroyed");
+		expect(claimed.size).toBe(0);
+	},
+);
 
 it.each<[string, ObservedOutcome | undefined, Partial<OutcomeRecovery>]>([
 	["a false claim that the resource is gone", gone, {}],

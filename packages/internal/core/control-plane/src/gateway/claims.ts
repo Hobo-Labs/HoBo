@@ -8,6 +8,7 @@ import { emit } from "@hobo/core";
 import { deploymentClaimed, deploymentHeld } from "../events.js";
 import { assertDeploymentHistoryScope } from "../orchestrator/history-scope.js";
 import {
+	type AccountIdentity,
 	ANONYMOUS_PRINCIPAL,
 	accountPrincipal,
 	type DeploymentAccessScope,
@@ -15,8 +16,11 @@ import {
 	ERASED_PRINCIPAL_PREFIX,
 	foldDeploymentOwnership,
 	holdsDeployment,
+	madePendingClaim,
+	matchesIdentity,
 	mayAccessDeployment,
 	samePrincipal,
+	usableIdentity,
 } from "../orchestrator/ownership.js";
 import { collectStream, currentFenceToken } from "../store/index.js";
 import { authorize } from "./gateway.js";
@@ -41,16 +45,26 @@ export type DeploymentClaimStatus = DeploymentClaimResult["status"];
 export function mayClaimDeployment(
 	ownership: DeploymentOwnership,
 	actor: PrincipalRef,
+	identity?: AccountIdentity,
 ): boolean {
-	const { owner, holder, pendingClaimBy } = ownership;
+	const {
+		owner,
+		holder,
+		holderIdentity,
+		pendingClaimBy,
+		pendingClaimIdentity,
+	} = ownership;
 	if (pendingClaimBy === undefined)
-		return mayAccessDeployment(ownership, actor);
+		return mayAccessDeployment(ownership, actor, identity);
 	if (samePrincipal(ANONYMOUS_PRINCIPAL, actor)) return false;
+	const offered =
+		samePrincipal(owner, actor) ||
+		(actor.kind !== "user" && owner?.id === actor.id);
 	return (
-		(actor.kind !== "user" && owner?.id === actor.id) ||
-		[owner, holder, pendingClaimBy].some((principal) =>
-			samePrincipal(principal, actor),
-		)
+		(offered && matchesIdentity(pendingClaimIdentity, identity)) ||
+		(samePrincipal(holder, actor) &&
+			matchesIdentity(holderIdentity, identity)) ||
+		madePendingClaim(ownership, actor, identity)
 	);
 }
 
@@ -73,7 +87,7 @@ async function record(
 export async function holdDeployment(
 	store: EventStore,
 	deploymentId: string,
-	{ tenant, actor }: DeploymentAccessScope,
+	{ tenant, actor, identity }: DeploymentAccessScope,
 ): Promise<"held" | "denied"> {
 	const stream = `deployment:${deploymentId}`;
 	const events = await collectStream(store, stream);
@@ -84,19 +98,26 @@ export async function holdDeployment(
 		return "denied";
 	assertDeploymentHistoryScope(events, deploymentId, tenant);
 	const ownership = foldDeploymentOwnership(events);
-	if (samePrincipal(ownership.holder, actor)) return "held";
-	if (!holdsDeployment(ownership, actor)) return "denied";
-	await record(store, events, deploymentHeld({ deploymentId }), stream, {
-		tenant,
-		actor,
-	});
+	if (!holdsDeployment(ownership, actor, identity)) return "denied";
+	if (
+		samePrincipal(ownership.holder, actor) &&
+		(identity === undefined || ownership.holderIdentity !== undefined)
+	)
+		return "held";
+	await record(
+		store,
+		events,
+		deploymentHeld({ deploymentId, ...(identity && { identity }) }),
+		stream,
+		{ tenant, actor },
+	);
 	return "held";
 }
 
 export async function claimDeployment(
 	store: EventStore,
 	{ deploymentId, account }: { deploymentId: string; account: string },
-	{ tenant, actor }: DeploymentAccessScope,
+	{ tenant, actor, identity }: DeploymentAccessScope,
 ): Promise<DeploymentClaimResult> {
 	const newOwner: PrincipalRef =
 		actor.kind !== "user" && actor.id === account
@@ -126,9 +147,10 @@ export async function claimDeployment(
 	const repeated = named && !(pending && accepted);
 	if (
 		!authorize(actor).allowed ||
+		!usableIdentity(identity) ||
 		!(
-			mayClaimDeployment(ownership, actor) ||
-			(repeated && mayAccessDeployment(ownership, actor))
+			mayClaimDeployment(ownership, actor, identity) ||
+			(repeated && mayAccessDeployment(ownership, actor, identity))
 		)
 	)
 		return { status: "denied" };
@@ -147,6 +169,7 @@ export async function claimDeployment(
 			deploymentId,
 			newOwner,
 			...(accepted && { accepted }),
+			...(identity && { identity }),
 		}),
 		stream,
 		{ tenant, actor },
