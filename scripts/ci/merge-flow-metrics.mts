@@ -18,11 +18,13 @@ import {
 	asText,
 	createHttp,
 	githubApiAccess,
+	givingWay,
 	type Http,
 	type JsonValue,
 	logAllowance,
 	parseJson,
 } from "./ci-health.mts";
+import { READERS } from "./github-allowance.mts";
 import {
 	type ConflictingFiles,
 	commentOnConflict,
@@ -55,10 +57,13 @@ export const MAIN_BRANCH = "main";
 export const MERGED_REMOVAL_TOLERANCE_MS = 120_000;
 
 const PAGE_SIZE = 100;
-const MAX_EVENT_PAGES = 40;
+export const MAX_REQUESTS = READERS["merge-flow"].requestsPerRun;
+const RESERVED_FOR_ISSUES = 20;
+const MAX_EVENT_PAGES = 80;
 const MAX_RUN_PAGES_PER_SLICE = 10;
 const EVENT_READ_CONCURRENCY = 4;
 const HOUR_MS = 3_600_000;
+const RUN_SLICE_MS = HOUR_MS / 2;
 const MINUTE_MS = 60_000;
 
 export type Thresholds = Readonly<{
@@ -71,7 +76,6 @@ export type Thresholds = Readonly<{
 	maxQueueDwellP90Minutes: number;
 	maxRunlessEntryMinutes: number;
 	maxQueueStallMinutes: number;
-	maxRequests: number;
 }>;
 
 export type LandedPull = Readonly<{
@@ -900,7 +904,6 @@ export function parseThresholds(value: JsonValue | undefined): Thresholds {
 		maxQueueDwellP90Minutes: field("maxQueueDwellP90Minutes"),
 		maxRunlessEntryMinutes: field("maxRunlessEntryMinutes"),
 		maxQueueStallMinutes: field("maxQueueStallMinutes"),
-		maxRequests: field("maxRequests"),
 	};
 }
 
@@ -1105,12 +1108,35 @@ export function parseRunRecords(page: JsonValue | undefined): RunRecord[] {
 
 type Budget = Readonly<{ left: () => boolean }>;
 
+type PullEvents = Readonly<{
+	coveredSince: string;
+	of: (number: number) => readonly JsonValue[];
+}>;
+
+export function pullEvents(newestFirst: readonly JsonValue[]): PullEvents {
+	const byPull = new Map<number, JsonValue[]>();
+	for (const entry of [...newestFirst].reverse()) {
+		const number = asNumber(asObject(asObject(entry)?.issue)?.number);
+		if (number === undefined) continue;
+		const events = byPull.get(number);
+		if (events) events.push(entry);
+		else byPull.set(number, [entry]);
+	}
+	return {
+		coveredSince:
+			asText(asObject(newestFirst.at(-1))?.created_at) ??
+			new Date(8.64e15).toISOString(),
+		of: (number) => byPull.get(number) ?? [],
+	};
+}
+
 async function readLanded(
 	http: Http,
 	repository: string,
 	start: string,
 	end: string,
 	budget: Budget,
+	known: PullEvents,
 ): Promise<Readonly<{ landed: LandedPull[]; truncated: boolean }>> {
 	const merged: MergedPull[] = [];
 	let truncated = true;
@@ -1133,6 +1159,13 @@ async function readLanded(
 			for (;;) {
 				const pull = merged[cursor++];
 				if (!pull) return;
+				if (ms(pull.createdAt) > ms(known.coveredSince)) {
+					landed.push({
+						...pull,
+						...landingTimes(known.of(pull.number), pull.mergedAt),
+					});
+					continue;
+				}
 				if (!budget.left()) {
 					truncated = true;
 					landed.push({ ...pull, readyAt: null, queuedAt: null });
@@ -1180,25 +1213,40 @@ async function readQueueEvents(
 		removals: QueueRemoval[];
 		enqueues: PullEvent[];
 		landable: PullEvent[];
+		events: PullEvents;
 		truncated: boolean;
 	}>
 > {
 	const removals: QueueRemoval[] = [];
 	const enqueues: PullEvent[] = [];
 	const landable: PullEvent[] = [];
+	const read: JsonValue[] = [];
 	for (let page = 1; page <= MAX_EVENT_PAGES && budget.left(); page++) {
 		const document = await http.github(
 			`/repos/${repository}/issues/events?per_page=${PAGE_SIZE}&page=${page}`,
 		);
 		const rows = asList(document);
+		read.push(...rows);
 		removals.push(...parseRemovals(document, start, end));
 		enqueues.push(...parseEnqueues(document, start, end));
 		landable.push(...parseLandable(document, start, end));
 		const oldest = asText(asObject(rows.at(-1))?.created_at);
 		if (rows.length < PAGE_SIZE || (oldest && ms(oldest) < ms(start)))
-			return { removals, enqueues, landable, truncated: false };
+			return {
+				removals,
+				enqueues,
+				landable,
+				events: pullEvents(read),
+				truncated: false,
+			};
 	}
-	return { removals, enqueues, landable, truncated: true };
+	return {
+		removals,
+		enqueues,
+		landable,
+		events: pullEvents(read),
+		truncated: true,
+	};
 }
 
 async function readRuns(
@@ -1210,14 +1258,12 @@ async function readRuns(
 ): Promise<Readonly<{ runs: RunRecord[]; truncated: boolean }>> {
 	const runs: RunRecord[] = [];
 	let truncated = false;
-	for (
-		let sliceStart = ms(start);
-		sliceStart < ms(end);
-		sliceStart += HOUR_MS
-	) {
+	const slices = Math.ceil((ms(end) - ms(start)) / RUN_SLICE_MS);
+	for (let slice = slices - 1; slice >= 0; slice--) {
+		const sliceStart = ms(start) + slice * RUN_SLICE_MS;
 		const from = new Date(sliceStart).toISOString();
 		const to = new Date(
-			Math.min(sliceStart + HOUR_MS - 1000, ms(end)),
+			Math.min(sliceStart + RUN_SLICE_MS - 1000, ms(end)),
 		).toISOString();
 		let complete = false;
 		for (
@@ -1249,8 +1295,15 @@ export async function readRecorded(
 ): Promise<Recorded> {
 	const budget: Budget = { left: () => http.requests() < maxRequests };
 	const open = await readOpen(http, repository, budget);
-	const landed = await readLanded(http, repository, start, end, budget);
 	const queue = await readQueueEvents(http, repository, start, end, budget);
+	const landed = await readLanded(
+		http,
+		repository,
+		start,
+		end,
+		budget,
+		queue.events,
+	);
 	const runs = await readRuns(http, repository, start, end, budget);
 	return {
 		repository,
@@ -1438,8 +1491,10 @@ export async function main(
 					token: access.token ?? "",
 					apiUrl: access.apiUrl,
 					fetch: io.fetch,
+					reader: "merge-flow",
 				})
 			: ghCliHttp();
+	const reading = givingWay(http, io.now);
 	const windowStart = new Date(
 		nowMs - thresholds.windowHours * HOUR_MS,
 	).toISOString();
@@ -1466,13 +1521,13 @@ export async function main(
 		const recorded = replay
 			? decodeRecorded(readFileSync(replay))
 			: await withEntryMerges(
-					http,
+					reading,
 					await readRecorded(
-						http,
+						reading,
 						repository,
 						windowStart,
 						generatedAt,
-						thresholds.maxRequests,
+						MAX_REQUESTS - RESERVED_FOR_ISSUES,
 					),
 					thresholds,
 					io.conflicts(repository, access.token ?? ""),

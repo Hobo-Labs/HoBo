@@ -22,6 +22,7 @@ import {
 	parseRunRecords,
 	queueStall,
 	type Recorded,
+	readRecorded,
 	removalReason,
 	renderReport,
 	runlessEntries,
@@ -48,7 +49,6 @@ const thresholds: Thresholds = {
 	maxQueueDwellP90Minutes: 60,
 	maxRunlessEntryMinutes: 10,
 	maxQueueStallMinutes: 30,
-	maxRequests: 600,
 };
 
 const recorded = decodeRecorded(
@@ -304,6 +304,89 @@ describe("merge flow core", () => {
 	});
 });
 
+describe("merge flow reads", () => {
+	const start = minutesBefore(24 * 60);
+	const event = (number: number, kind: string, minutes: number) => ({
+		event: kind,
+		created_at: minutesBefore(minutes),
+		issue: { number },
+	});
+	const read = async (maxRequests: number) => {
+		const paths: string[] = [];
+		const http: Http = {
+			token: "",
+			requests: () => paths.length,
+			allowance: () => undefined,
+			raw: () => Promise.reject(new Error("no raw reads")),
+			async github(path): Promise<JsonValue> {
+				paths.push(path);
+				if (path.includes("/pulls?state=open")) return [];
+				if (path.includes("/pulls?state=closed"))
+					return [
+						{
+							number: 1,
+							created_at: minutesBefore(100),
+							merged_at: minutesBefore(10),
+							updated_at: minutesBefore(10),
+						},
+						{
+							number: 2,
+							created_at: minutesBefore(3000),
+							merged_at: minutesBefore(20),
+							updated_at: minutesBefore(20),
+						},
+					];
+				if (path.includes("/issues/events?"))
+					return [
+						event(1, "added_to_merge_queue", 30),
+						event(2, "added_to_merge_queue", 40),
+						event(1, "ready_for_review", 60),
+						event(1, "ready_for_review", 90),
+						event(9, "labeled", 1500),
+					];
+				if (path.includes("/issues/2/events?"))
+					return [
+						event(2, "ready_for_review", 2000),
+						event(2, "added_to_merge_queue", 40),
+					];
+				const from = /created=([^.]+\.\d+Z)/u.exec(path)?.[1] ?? "";
+				return {
+					workflow_runs: [{ event: "merge_group", created_at: from }],
+				};
+			},
+		};
+		return {
+			paths,
+			recorded: await readRecorded(http, "o/r", start, end, maxRequests),
+		};
+	};
+
+	it("reads a landed pull request's own events only when the shared list does not reach back to its opening", async () => {
+		const { paths, recorded } = await read(100);
+		assert.deepEqual(
+			recorded.landed.map(({ readyAt, queuedAt }) => [readyAt, queuedAt]),
+			[
+				[minutesBefore(90), minutesBefore(30)],
+				[minutesBefore(2000), minutesBefore(40)],
+			],
+		);
+		assert.deepEqual(
+			paths.filter((path) => /\/issues\/\d+\/events/u.test(path)),
+			["/repos/o/r/issues/2/events?per_page=100"],
+		);
+		assert.equal(recorded.truncated, false);
+	});
+
+	it("keeps the newest runs when the request cap cuts the reading short", async () => {
+		const { recorded } = await read(6);
+		assert.equal(recorded.truncated, true);
+		assert.deepEqual(
+			recorded.runs.map((run) => run.createdAt),
+			[minutesBefore(30), minutesBefore(60)],
+		);
+	});
+});
+
 describe("merge flow adapter parsing", () => {
 	it("reads ready and last queue entry before the merge", () => {
 		const mergedAt = "2026-12-17T10:00:00Z";
@@ -528,7 +611,7 @@ describe("merge flow workflow", () => {
 		for (const specifier of imports)
 			assert.match(
 				specifier,
-				/^(node:|#hobo\/ci-core\/stranded-sweep$|\.\/(?:ci-health|queue-conflicts|signal-issues)\.mts$|\.\.\/lib\/input-schemas\.mts$)/,
+				/^(node:|#hobo\/ci-core\/stranded-sweep$|\.\/(?:ci-health|github-allowance|queue-conflicts|signal-issues)\.mts$|\.\.\/lib\/input-schemas\.mts$)/,
 				specifier,
 			);
 	});
