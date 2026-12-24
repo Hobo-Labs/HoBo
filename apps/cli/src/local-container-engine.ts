@@ -516,6 +516,18 @@ export function localContainerControl(
 			await compose("stop", "--timeout", "10");
 		},
 		resume: start,
+		async restart() {
+			const present = new Set((await list()).map(({ name }) => name));
+			const missing = Object.keys(project.approval.images).filter(
+				(name) => !present.has(name),
+			);
+			if (missing.length)
+				throw new Error(
+					`No container is left for ${missing.join(", ")}. Run \`hobo down\`, then \`hobo up\`. Stored data is kept`,
+				);
+			await compose("stop", "--timeout", "10");
+			await start();
+		},
 		async retry() {
 			const failed = (await list()).filter(
 				({ state }) =>

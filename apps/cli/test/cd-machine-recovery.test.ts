@@ -446,6 +446,31 @@ describe("enrolled machine activation", () => {
 		expect((await f.active()).active?.build).toBe(build(1));
 		expect(f.changes).toEqual([build(1)]);
 	});
+	it("names each file that differs from the build, and never its content", async () => {
+		const f = await fixture();
+		f.state.withAsset = true;
+		expect((await f.run(1)).status).toBe(ready);
+		const entry = (await f.active()).active?.entry;
+		if (!entry) throw new Error("No installed entry.");
+		const drift = async () => {
+			const observed = await f.run(1, true);
+			expect(observed.status).toBe(blocked);
+			expect(JSON.stringify(observed)).not.toContain("private-edit");
+			return observed.resources.map(({ driftKind }) => driftKind);
+		};
+		await chmod(entry, 0o600);
+		await writeFile(entry, "private-edit");
+		await chmod(entry, 0o400);
+		expect(await drift()).toEqual(["modified:bin/checkout"]);
+		const directory = join(f.root, build(1).slice(7));
+		await writeFile(join(directory, "added,file"), "private-edit");
+		await rm(join(directory, "pack.wasm"));
+		expect(await drift()).toEqual([
+			"modified:added_file,bin/checkout,pack.wasm",
+		]);
+		await rm(directory, { recursive: true });
+		expect(await drift()).toEqual(["deleted"]);
+	});
 	it("requires current recovery approval and retains the attempt for the next authorized reopen", async () => {
 		const f = await fixture();
 		await f.run(1);

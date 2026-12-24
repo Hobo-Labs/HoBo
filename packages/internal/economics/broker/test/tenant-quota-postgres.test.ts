@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { type AddressInfo, connect, createServer, type Socket } from "node:net";
-import { Pool } from "pg";
+import { join } from "node:path";
+import { Client, Pool } from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createPostgresTenantQuotaAuthority,
@@ -35,11 +36,13 @@ async function openInterceptedPool(
 	intercept: (connection: { drop(): void; resume(): void }) => void,
 ): Promise<Pool> {
 	const target = new globalThis.URL(URL ?? "");
-	const upstreamPort = Number(target.port || 5432);
-	const upstreamHost = target.hostname;
+	const { host, port: serverPort } = new Client({ connectionString: URL });
+	const server = host.startsWith("/")
+		? { path: join(host, `.s.PGSQL.${serverPort}`) }
+		: { host, port: serverPort };
 	const sockets: Socket[] = [];
-	const server = createServer((client) => {
-		const upstream = connect(upstreamPort, upstreamHost);
+	const proxy = createServer((client) => {
+		const upstream = connect(server);
 		sockets.push(client, upstream);
 		let intercepted = false;
 		const drop = () => {
@@ -71,15 +74,16 @@ async function openInterceptedPool(
 		});
 	});
 	await new Promise<void>((resolve) =>
-		server.listen(0, "127.0.0.1", () => resolve()),
+		proxy.listen(0, "127.0.0.1", () => resolve()),
 	);
 	proxies.push(() => {
 		for (const socket of sockets) socket.destroy();
-		server.close();
+		proxy.close();
 	});
-	const { port } = server.address() as AddressInfo;
+	const { port } = proxy.address() as AddressInfo;
 	target.hostname = "127.0.0.1";
 	target.port = String(port);
+	target.searchParams.delete("host");
 	const pool = openPool(target.href);
 	pool.on("error", () => undefined);
 	return pool;
