@@ -310,13 +310,8 @@ export function liveBus(current: () => FleetBus | undefined): FleetBus {
 
 function untilStopped(): Promise<void> {
 	return new Promise((resolve) => {
-		const stop = () => {
-			process.off("SIGINT", stop);
-			process.off("SIGTERM", stop);
-			resolve();
-		};
-		process.on("SIGINT", stop);
-		process.on("SIGTERM", stop);
+		process.once("SIGINT", () => resolve());
+		process.once("SIGTERM", () => resolve());
 	});
 }
 
