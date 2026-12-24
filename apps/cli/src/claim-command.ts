@@ -4,18 +4,11 @@ import {
 	readSecretSource,
 	type SecretSource,
 } from "@hobo/cli-shell";
-import type { CommandModule, YardRuntime, YardSession } from "@hobo/commands";
+import type { CommandModule, YardRuntime } from "@hobo/commands";
+import { deploymentIdFor } from "@hobo/commands";
 import {
-	createFixtureSession,
-	DEFAULT_TENANT,
-	deploymentIdFor,
-	loadSession,
-} from "@hobo/commands";
-import {
-	CLOUD_EVENTS,
-	collectStream,
-	currentFenceToken,
-	deploymentClaimed,
+	claimDeployment,
+	type DeploymentClaimResult,
 	deploymentViewProjection,
 } from "@hobo/control-plane";
 import type { PrincipalRef } from "@hobo-labs/core";
@@ -51,38 +44,42 @@ import {
 	createCredentialPresenter,
 	resolveAgentPrincipal,
 } from "./credential-presenter.js";
-import { IMPORT_ACTOR } from "./import-command.js";
 import { isJsonString } from "./json.js";
+import { hasRunningWorker } from "./local-deployment.js";
 import { forgetClaimToken, savedClaimTokenFile } from "./owner-claim-token.js";
+import {
+	claimLocalDeployment,
+	mayClaimProject,
+	mayClaimRecorded,
+	otherTenantRemediation,
+	projectScope,
+	visibleDeployment,
+	yardDeployStanding,
+} from "./project-ownership.js";
 
-const unownedPrincipals = new Set([
-	createFixtureSession().principal.id,
-	IMPORT_ACTOR.id,
-]);
-
-async function claimStanding(
+async function claimProject(
 	store: YardRuntime["store"],
-	stream: string,
-	session: YardSession | null,
-) {
-	const history = await collectStream(store, stream);
-	const claim = history
-		.filter(({ type }) => type === CLOUD_EVENTS.DeploymentClaimed)
-		.at(-1);
-	const tenant = history[0]?.tenant ?? DEFAULT_TENANT;
-	const principal = session?.tenant === tenant ? session.principal : undefined;
-	const canCorrect =
-		principal !== undefined && !unownedPrincipals.has(principal.id);
-	return {
-		tenant,
-		principal,
-		canCorrect,
-		claimedBy: claim?.actor?.id,
-		correctable:
-			canCorrect &&
-			claim?.actor?.kind === principal.kind &&
-			claim.actor.id === principal.id,
-	};
+	projectDir: string,
+	account: string,
+): Promise<{ claim: DeploymentClaimResult; yardUnchanged: boolean }> {
+	const local = await claimLocalDeployment(
+		projectDir,
+		account,
+		await mayClaimRecorded(store, projectDir),
+	);
+	if (local.status === "denied" || local.status === "invalid-account")
+		return { claim: local, yardUnchanged: false };
+	const yard = await claimDeployment(
+		store,
+		{ deploymentId: deploymentIdFor(projectDir), account },
+		await projectScope(projectDir),
+	);
+	const yardChanged = yard.status === "claimed" || yard.status === "accepted";
+	const localChanged =
+		local.status === "claimed" || local.status === "accepted";
+	return local.status === "no-deployment" || (yardChanged && !localChanged)
+		? { claim: yard, yardUnchanged: false }
+		: { claim: local, yardUnchanged: yard.status === "denied" };
 }
 
 export interface ClaimCommandDeps {
@@ -354,150 +351,130 @@ export function createClaimCommand(
 
 			const projectDir = context.projectDir ?? flags.cwd ?? context.cwd;
 			const deploymentId = deploymentIdFor(projectDir);
-			const stream = `deployment:${deploymentId}`;
-			const snapshot = await deploymentViewProjection.rebuildFromZero(
-				runtime.store,
-				stream,
+			let cleanup: ReturnType<typeof claimStatusView>["cleanup"] = [];
+			if (await mayClaimProject(runtime.store, projectDir)) {
+				let claims: ClaimPlaneSnapshot;
+				try {
+					claims = await loadClaimState(
+						runtime,
+						deploymentId,
+						deps.now?.() ?? Date.now(),
+					);
+				} catch (error) {
+					return claimFailure("bind", error);
+				}
+				if (trialIsClosed(claims.state))
+					return trialClosedRefusal("bind", claims);
+				const view = claimStatusView(claims.state);
+				const { trialEndsAt } = view;
+				cleanup = view.cleanup;
+				if (trialAwaitsOwner(claims.state)) {
+					return {
+						ok: false,
+						status: "claim_failed",
+						code: "CLAIM_NOT_VERIFIED",
+						message: `hobo claim: "${deploymentId}" is a trial whose resources are not verified as yours yet. Binding an account would not keep them.${trialEndsAt === null ? "" : ` The trial ends at ${new Date(trialEndsAt).toISOString()}.`}`,
+						remediation: [
+							"Run `hobo claim status`, then `hobo claim open` and `hobo claim finalize` for each item before the trial ends.",
+							"Finalize says when HoBo cannot verify a provider yet. Such a trial cannot be kept through HoBo; keep its data before it ends.",
+						],
+						data: { command: "claim", mode: "local", deploymentId },
+					};
+				}
+			}
+
+			const { events } = await visibleDeployment(runtime.store, projectDir);
+			const row = deploymentViewProjection.get(
+				deploymentViewProjection.fold(events),
+				deploymentId,
 			);
-			const row = deploymentViewProjection.get(snapshot, deploymentId);
-
-			if (!row) {
-				return {
-					ok: false,
-					status: "no_deployment",
-					code: "HOBO_CLAIM_NO_DEPLOYMENT",
-					message: `hobo claim: no deployment found for "${deploymentId}" — run \`hobo up\` first.`,
-					data: { command: "claim", deploymentId },
-				};
-			}
-
-			let claims: ClaimPlaneSnapshot;
-			try {
-				claims = await loadClaimState(
-					runtime,
-					deploymentId,
-					deps.now?.() ?? Date.now(),
-				);
-			} catch (error) {
-				return claimFailure("bind", error);
-			}
-			if (trialIsClosed(claims.state))
-				return trialClosedRefusal("bind", claims);
-			const { cleanup, trialEndsAt } = claimStatusView(claims.state);
-			if (trialAwaitsOwner(claims.state)) {
-				return {
-					ok: false,
-					status: "claim_failed",
-					code: "CLAIM_NOT_VERIFIED",
-					message: `hobo claim: "${deploymentId}" is a trial whose resources are not verified as yours yet. Binding an account would not keep them.${trialEndsAt === null ? "" : ` The trial ends at ${new Date(trialEndsAt).toISOString()}.`}`,
-					remediation: [
-						"Run `hobo claim status`, then `hobo claim open` and `hobo claim finalize` for each item before the trial ends.",
-						"Finalize says when HoBo cannot verify a provider yet. Such a trial cannot be kept through HoBo; keep its data before it ends.",
-					],
-					data: { command: "claim", mode: "local", deploymentId },
-				};
-			}
-
-			const previousOwner = row.owner;
-			const newOwner: PrincipalRef = { kind: "user", id: account };
-
-			const session = await loadSession(projectDir);
-			const isOwner = (id: string | undefined) =>
-				previousOwner !== undefined &&
-				id !== undefined &&
-				[previousOwner.id, `user:${previousOwner.id}`].includes(id);
-			const ownerSignedIn = isOwner(session?.principal.id);
-			const standing = await claimStanding(runtime.store, stream, session);
-
-			const fenceToken = currentFenceToken(runtime.store, stream);
-			const recordClaim = () =>
-				runtime.store.append(
-					stream,
-					[
-						deploymentClaimed({
-							deploymentId,
-							...(previousOwner !== undefined ? { previousOwner } : undefined),
-							newOwner,
+			const { claim, yardUnchanged } = await claimProject(
+				runtime.store,
+				projectDir,
+				account,
+			);
+			switch (claim.status) {
+				case "invalid-account":
+					return {
+						ok: false,
+						status: "usage",
+						code: "HOBO_CLAIM_INVALID_ACCOUNT",
+						message: "hobo claim: that is not an account name.",
+						remediation: [
+							"Run `hobo claim <account>` with the name the account signs in with.",
+						],
+						data: { command: "claim" },
+					};
+				case "no-deployment":
+					return {
+						ok: false,
+						status: "no_deployment",
+						code: "HOBO_CLAIM_NO_DEPLOYMENT",
+						message: `hobo claim: no deployment found for "${deploymentId}" — run \`hobo up\` first.`,
+						...((await yardDeployStanding(runtime.store, projectDir)) ===
+							"started-signed-out" && {
+							remediation: [otherTenantRemediation],
 						}),
-					],
-					{
-						expectedSeq: snapshot.seq,
-						actor: standing.principal ?? newOwner,
-						tenant: standing.tenant,
-						...(fenceToken !== undefined ? { fenceToken } : undefined),
-					},
-				);
+						data: { command: "claim", deploymentId },
+					};
+				case "denied":
+					return {
+						ok: false,
+						status: "denied",
+						code: "HOBO_CLAIM_DENIED",
+						message:
+							"hobo claim: another account already owns this deployment.",
+						remediation: [
+							"Sign in to this project as the current owner with `hobo login`, then run `hobo claim` for the new account.",
+							"To correct a claim you made while signed in, sign in as the same account. This works until the new owner signs in and accepts it by running `hobo claim` for their own account.",
+						],
+						data: { command: "claim" },
+					};
+				default:
+					break;
+			}
 
+			const owner: PrincipalRef = { kind: claim.newOwner.kind, id: account };
+			const accept = `sign in as ${account} with \`hobo login\`, then run \`hobo claim ${account}\``;
 			if (
-				previousOwner?.kind === newOwner.kind &&
-				previousOwner?.id === account
-			) {
-				const unaccepted =
-					standing.claimedBy !== undefined && !isOwner(standing.claimedBy);
-				const accepted = unaccepted && ownerSignedIn;
-				const acceptance = accepted
-					? " You accepted it, so the account that claimed it for you can no longer change it."
-					: unaccepted
-						? ` ${account} has not accepted it yet: sign in as ${account} with \`hobo login\`, then run \`hobo claim ${account}\`.`
-						: "";
-				if (accepted) await recordClaim();
+				claim.status === "already-owned" ||
+				claim.status === "awaiting-acceptance"
+			)
 				return {
 					ok: true,
 					status: "already_claimed",
 					code: "HOBO_OK",
-					message: `hobo claim: deployment "${deploymentId}" is already bound to ${account}.${acceptance}`,
-					data: {
-						command: "claim",
-						mode: "local",
-						deploymentId,
-						owner: newOwner,
-					},
-				};
-			}
-
-			if (
-				previousOwner &&
-				!unownedPrincipals.has(previousOwner.id) &&
-				!ownerSignedIn &&
-				!standing.correctable
-			)
-				return {
-					ok: false,
-					status: "denied",
-					code: "HOBO_CLAIM_DENIED",
-					message: "hobo claim: another account already owns this deployment.",
-					remediation: [
-						"Sign in to this project as the current owner with `hobo login`, then run `hobo claim` for the new account.",
-						"To correct a claim you made while signed in, sign in as the same account. This works until the new owner signs in and accepts it by running `hobo claim` for their own account.",
-					],
-					data: { command: "claim" },
+					message: `hobo claim: deployment "${deploymentId}" is already ${claim.status === "awaiting-acceptance" ? `offered to ${account}, who has not accepted it yet: ${accept}` : `bound to ${account}`}.`,
+					data: { command: "claim", mode: "local", deploymentId, owner },
 				};
 
-			await recordClaim();
-			const isSelf = [account, `user:${account}`].includes(
-				standing.principal?.id ?? "",
-			);
-
-			// Re-fold to confirm the rebind preserved all provisioned state.
-			const after = deploymentViewProjection.get(
-				await deploymentViewProjection.rebuildFromZero(runtime.store, stream),
-				deploymentId,
-			);
-
+			const resources = row?.resources ?? {};
 			return {
 				ok: true,
 				status: "claimed",
 				code: "HOBO_OK",
-				message: `hobo claim: bound "${deploymentId}" to ${account} (${Object.keys(row.resources).length} resource(s) preserved).${standing.canCorrect && !isSelf ? ` You can correct this until ${account} signs in and runs \`hobo claim ${account}\` to accept it.` : ""}${cleanup.length === 0 ? "" : ` ${cleanup.length} trial resource(s) that nobody claimed are not kept. Run hobo claim status to see their cleanup.`}`,
+				message:
+					(claim.status === "accepted"
+						? `hobo claim: "${deploymentId}" is yours. Only ${account} can deploy, inspect or stop it now.`
+						: `hobo claim: "${deploymentId}" is offered to ${account}. Nothing changes until ${account} accepts it: ${accept}.${claim.correctable ? " You can correct this claim until then." : ""}`) +
+					(yardUnchanged
+						? " This covers the local deployment only. Another account owns the deployment with this name in your HoBo home, and that did not change."
+						: "") +
+					(cleanup.length === 0
+						? ""
+						: ` ${cleanup.length} trial resource(s) that nobody claimed are not kept. Run hobo claim status to see their cleanup.`),
 				data: {
 					command: "claim",
 					mode: "local",
 					deploymentId,
-					previousOwner: previousOwner ?? null,
-					owner: newOwner,
-					// State is carried forward untouched by the rebind.
-					deploymentStatus: after?.status ?? row.status,
-					resources: after?.resources ?? row.resources,
+					previousOwner: claim.previousOwner,
+					owner,
+					deploymentStatus:
+						row?.status ??
+						((await hasRunningWorker(projectDir))
+							? "deployed"
+							: "not_deployed"),
+					resources,
 					cleanup,
 				},
 			};

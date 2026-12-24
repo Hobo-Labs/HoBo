@@ -200,7 +200,8 @@ The page works on `127.0.0.1` only. The project supplies the checks. Its
 `default` path. Its `localObserver({ scope, project, confirmedByOwner, dataPath })` returns an
 `ApplicationObserver` from `@hobo/ui-control-api`. HoBo runs that module with
 your permissions, as it does the Bindle. Without a container approval or that
-export, `hobo serve control` serves no operations page of its own. If the module
+export, or when the project is signed in as an account that does not own the
+deployment, `hobo serve control` serves no operations page of its own. If the module
 fails to load, the command says so and serves everything else.
 
 The page offers these changes after you review and approve each one:
@@ -1824,6 +1825,24 @@ HoBo home path and the broker's own error text. Human and agent principals stay 
 presenter mints ES256 DPoP proofs and audience-bound JWT-SVIDs, verifying each
 before sending it.
 
+### Who can use a deployment
+
+The first account that is signed in when it runs `hobo up` holds the project's
+deployment. For every other account `hobo up`, `hobo import` and `hobo claim`
+are refused, and `hobo inspect`, `status`, `attest`, `drift`, `erase`, `down`
+and `claim status` answer as if there is no deployment. This also applies to
+you while you are signed out. A deployment started while signed out can be
+inspected and stopped by every account in the project. Run `hobo claim` for your
+own account to take it over.
+
+To hand a deployment over, run `hobo claim <account>`. Nothing changes until
+that account signs in to the project and runs `hobo claim` for itself.
+
+A local deployment's holder is recorded in the project's `.hobo` folder and
+stays after `hobo down` or a failed start, because its volumes are kept too. These checks separate
+accounts that use HoBo. They do not protect the project from a person who can
+edit its files.
+
 Validate integration changes with `pnpm --filter @hobo/cli run test`. Vitest loads workspace packages' built `dist` exports through Node rather than re-transforming that dependency graph through Vite; hobo's own source and tests still use the Vite loader. `@hobo/commands` stays on the Vite loader so dynamic bindle imports resolve `.js` specifiers in TypeScript sources.
 
 ## Local substrate auto-discovery (`src/local-substrates.ts`)
@@ -2614,7 +2633,9 @@ the owner store, and gives access to maintenance keys of its own. It refuses
 the names of the deployment's credentials. Work inside `exclusive` keeps
 `hobo up` and `hobo down` for the same project waiting, for up to 45 seconds,
 until it ends. `approved` reads the recorded approval again, so a long-running
-application follows later approvals. Call `close` to sign out.
+application follows later approvals. Opening it, `approved`, `key` and `exclusive`
+are refused while the project is signed in as an account that does not own the
+local deployment. Call `close` to sign out.
 
 Run the prebuilt preview and promote the same receipt through this session.
 A staged deployment cannot read production configuration. Promotion

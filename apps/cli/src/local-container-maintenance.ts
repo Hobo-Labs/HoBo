@@ -10,6 +10,10 @@ import {
 	OwnerCredentialUnavailable,
 	type OwnerStoreSessions,
 } from "./owner-store-session.js";
+import {
+	LocalDeploymentOwnerError,
+	localDeploymentHidden,
+} from "./project-ownership.js";
 
 const keyBytes = 32;
 
@@ -46,7 +50,12 @@ export async function openLocalContainerMaintenance(input: {
 	>;
 }): Promise<LocalContainerMaintenance> {
 	const { projectDir, hoboHome } = input;
+	async function requireOwner() {
+		if (await localDeploymentHidden(projectDir))
+			throw new LocalDeploymentOwnerError();
+	}
 	async function readApproved() {
+		await requireOwner();
 		const recorded = await readContainerApproval(projectDir, hoboHome);
 		const { services } = await readApprovedCompose(
 			projectDir,
@@ -110,6 +119,7 @@ export async function openLocalContainerMaintenance(input: {
 		},
 		keyReference: (name) => `owner://${entryName(name)}`,
 		async key(name, { create }) {
+			await requireOwner();
 			const entry = entryName(name);
 			let value = await stored(entry);
 			if (value === undefined) {
@@ -124,7 +134,11 @@ export async function openLocalContainerMaintenance(input: {
 				);
 			return createSecretKey(bytes);
 		},
-		exclusive: (operation) => withContainerLifecycle(hoboHome, id, operation),
+		exclusive: (operation) =>
+			withContainerLifecycle(hoboHome, id, async () => {
+				await requireOwner();
+				return operation();
+			}),
 		close: () => session.close(),
 	};
 }

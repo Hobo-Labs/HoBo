@@ -114,6 +114,12 @@ import {
 } from "./owner-claim-token.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import {
+	LocalDeploymentOwnerError,
+	localDeploymentHidden,
+	otherTenantRemediation,
+	yardDeployStanding,
+} from "./project-ownership.js";
+import {
 	inspectStaticSite,
 	outputSelectionRefusal,
 	type StaticSite,
@@ -166,6 +172,7 @@ export interface BrokerAwareUpCommandDeps {
 	readonly approvedContainers?: `sha256:${string}`;
 	/** Product composition keeps the self-hosted process running beyond CLI exit. */
 	readonly persistentLocal?: boolean;
+	readonly ownershipStore?: YardRuntime["store"] | undefined;
 	readonly localContainerHost?: LocalContainerHost | undefined;
 	/** Starts the persistent local deployment (default: the real worker process). */
 	readonly startLocalDeployment?: typeof startLocalDeployment;
@@ -330,6 +337,29 @@ export function createBrokerAwareUpCommand(
 					data: { command: "up" },
 				});
 				if (flags.mode && target.kind !== "local") return unsupportedMode();
+				const { ownershipStore } = deps;
+				if (target.kind === "local") {
+					if (await localDeploymentHidden(projectDir))
+						return refuseOtherOwner();
+					const standing =
+						yardUp && financialManifest && ownershipStore
+							? await yardDeployStanding(
+									ownershipStore,
+									projectDir,
+									wantsAnonymousMode(flags),
+								)
+							: "open";
+					if (standing === "other-owner") return refuseOtherOwner();
+					if (standing === "started-signed-out")
+						return {
+							...refuseOtherOwner(),
+							message: "hobo up: this deployment was started while signed out",
+							remediation: [
+								"Run `hobo claim <account>` with the account you signed in as to take it over.",
+								otherTenantRemediation,
+							],
+						};
+				}
 
 				// Local zero-config: prefer event-sourced Yard lane when runtime is wired
 				// (preserves claim/inspect). Fall back to broker-runtime placement+serve
@@ -533,6 +563,10 @@ export function createBrokerAwareUpCommand(
 						ttlSeconds: wantsAnonymousMode(flags)
 							? localTtlSeconds(env.HOBO_LOCAL_DEPLOYMENT_TTL_SECONDS)
 							: 0,
+					}).catch((error) => {
+						if (error instanceof LocalDeploymentOwnerError)
+							return refuseOtherOwner();
+						throw error;
 					});
 					return signOutWarning
 						? { ...result, data: { ...result.data, warning: signOutWarning } }
@@ -1154,6 +1188,17 @@ function localTtlSeconds(raw: string | undefined): number {
 			"HOBO_LOCAL_DEPLOYMENT_TTL_SECONDS must be an integer from 1 to 604800",
 		);
 	return value;
+}
+
+function refuseOtherOwner() {
+	return {
+		ok: false,
+		status: "denied",
+		code: "HOBO_UP_DENIED",
+		message: "hobo up: deployment belongs to a different principal",
+		remediation: ["Sign in as its owner with `hobo login`."],
+		data: { command: "up" },
+	};
 }
 
 async function refuseUnapprovedTarget(projectDir: string, hoboHome: string) {
