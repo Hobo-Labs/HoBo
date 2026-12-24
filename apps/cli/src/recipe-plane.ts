@@ -224,6 +224,15 @@ export function definitionsOf(
 	);
 }
 
+export async function driverCatalogOf(
+	runtime: YardRuntime,
+): Promise<readonly SelectionCandidate[]> {
+	await runtime.registry.refresh?.();
+	return definitionsOf(runtime).flatMap(
+		(definition) => toSelectionCandidate(definition) ?? [],
+	);
+}
+
 export interface RecipeSummary {
 	readonly recipeId: string;
 	readonly title: string;

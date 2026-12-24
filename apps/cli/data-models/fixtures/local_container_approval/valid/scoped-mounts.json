@@ -19,5 +19,6 @@
     "VAULT": "base64",
     "PASSWORD": "hex"
   },
-  "socketService": "worker"
+  "socketService": "worker",
+  "accessSecret": "PASSWORD"
 }
