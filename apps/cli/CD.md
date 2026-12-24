@@ -1836,26 +1836,13 @@ stop additional writes. An incident operator needs fresh provider evidence
 before resolving the outcome. Retry only after confirmed absence and a safe
 retry decision. A rejected request exits 1.
 
-A Yard host that stops during `execute` or `recover` leaves the original
-command at `UNKNOWN_OUTCOME`. Repeating that command only returns the record.
-Wait until the stopped host's claims expire, 60 seconds after it stopped, then
-submit the same reviewed plan once with a new command idempotency key. An earlier
-submission returns `CONFLICT`. The operation keeps its own key, so it continues
-without a second change. If the host stopped before it claimed the Camp, the
-new command starts the change, because the journal proves that nothing was sent.
-
-If that command also ends in `UNKNOWN_OUTCOME`, the journal cannot prove the
-result, for example because another operation settled the Camp first. Do not
-submit the plan again. Read the Camp's current Set and what the provider serves,
-then propose a new plan.
-
-A recovery whose Set was recorded before the host stopped returns `STALE_PLAN`.
-The provider can still run the earlier build, and the Camp refuses other plans
-until the interrupted rollback is settled. Read the current Set and name it in a
-rollback with a new key. That sends nothing to the provider. Then review and
-execute a new plan, which replaces the build that is still running. A Yard with
-progressive traffic or a migration refuses that plan and needs an incident
-operator.
+A Yard host that stops during `execute` or `recover` leaves the release at
+`UNKNOWN_OUTCOME` two minutes later, once a host runs again. That plan stays
+refused, also with a new command key. Wait for `UNKNOWN_OUTCOME`, then name the
+Camp's current Set in a rollback, which sends nothing to the provider. Then
+propose a new plan. It also replaces an earlier build that is still running. A
+Yard with progressive traffic or a migration refuses that plan and needs an
+incident operator.
 
 ```sh
 hobo cd rollback --camp south/production --to set-1 --reason settle --idempotency-key settle-1

@@ -20,7 +20,7 @@ import type { YardObservation, YardRelease } from "./cd-yard-contract.js";
 import type { YardRoute } from "./cd-yard-routes.js";
 import { selectYardDelivery } from "./cd-yard-selection.js";
 import { yardTrafficPin } from "./cd-yard-traffic.js";
-import { cloneAsJson } from "./json.js";
+import { cloneAsJson, isJsonObject } from "./json.js";
 
 const name = z.string().min(1).max(512);
 export const yardTarget = z.strictObject({
@@ -266,6 +266,16 @@ export async function prepareYardRelease(
 	};
 }
 
+export function replaceableUnsent(
+	resources: RealizeInput["resolved"]["plan"]["resources"],
+) {
+	return resources.every(({ realizationParameters }) => {
+		const pin = realizationParameters?.yardBinding;
+		return (
+			!realizationParameters?.yardMigration && isJsonObject(pin) && !pin.traffic
+		);
+	});
+}
 export function validSet(id: string): id is SetId {
 	return /^set_[a-f0-9]{32}$/u.test(id);
 }

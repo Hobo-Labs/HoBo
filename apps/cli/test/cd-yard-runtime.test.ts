@@ -30,7 +30,7 @@ import type {
 	YardObservation,
 	YardRelease,
 } from "../src/cd-yard-contract.js";
-import { yardArtifact } from "../src/cd-yard-release.js";
+import { replaceableUnsent, yardArtifact } from "../src/cd-yard-release.js";
 import { trailLabel } from "../src/cd-yard-trail.js";
 
 const stage = campIdOf("north", "staging");
@@ -942,6 +942,23 @@ it("replaces the running build behind an unsent Set but not behind an unresolved
 		expect(result.ok, JSON.stringify(result)).toBe(true);
 	};
 	await restore(first);
+	const unsent = await runtime.cd.desired.current(stage);
+	if (!unsent) throw new Error("Missing unsent Set");
+	const { resources } = (await runtime.cd.desired.resolved(unsent)).plan;
+	expect(replaceableUnsent(resources)).toBe(true);
+	for (const started of [
+		{ yardMigration: {} },
+		{ yardBinding: { traffic: {} } },
+		{ yardBinding: undefined },
+	])
+		expect(
+			replaceableUnsent(
+				resources.map((row) => ({
+					...row,
+					realizationParameters: { ...row.realizationParameters, ...started },
+				})),
+			),
+		).toBe(false);
 	await restore(second);
 	expect(await reconcile()).toBe(ReconcileStatus.CONVERGED);
 	expect(writes.map((v) => v.build)).toEqual(

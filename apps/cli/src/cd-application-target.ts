@@ -41,6 +41,7 @@ import type { DesktopFeedTrust } from "./cd-release-feed.js";
 import {
 	prepareYardRelease,
 	publishToYard,
+	replaceableUnsent,
 	validSet,
 	yardTarget,
 } from "./cd-yard-release.js";
@@ -241,6 +242,9 @@ async function deliver(
 							? await host.scope.desired.get(setId)
 							: undefined;
 						if (set?.campId !== input.campId || set.tenant !== ctx.tenant)
+							throw new Error("Unrecognized previous application.");
+						const { plan } = await host.scope.desired.resolved(set);
+						if (!replaceableUnsent(plan.resources))
 							throw new Error("Unrecognized previous application.");
 						return set.predecessorSetId;
 					},

@@ -114,7 +114,7 @@ export function retained(
 }
 const releases = [retained("1.0.0"), retained("2.0.0"), retained("3.0.0")];
 const origin = hash("local test repository");
-const sources: ApplicationSources = {
+export const sources: ApplicationSources = {
 	policy: {
 		version: hash("v1"),
 		required: "producer-verified",

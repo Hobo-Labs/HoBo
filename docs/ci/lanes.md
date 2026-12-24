@@ -900,6 +900,8 @@ Other local verification commands include the following.
 - `pnpm --filter @hobo/cli run test:release-integration --project development-ceremony` for the operator ceremony and CLI documentation exercises. The ceremony exercises take over `fetch` through `undici`, so keep its version in `apps/cli` equal to the one in `apps/ci`.
 - `HOBO_MANUAL_VERIFICATION=1 pnpm --filter @hobo/cd exec vitest run test/evals/owner-ceremony-smoke.eval.test.ts` for the CD owner exercise.
 
+The candidate suites are listed in `apps/cli/test/support/release-integration-test-files.ts`. They include `cd-yard-process-kill-sequence.test.ts`, which kills a production Yard host at each step of a promotion and a recovery. The path lists of the release lanes and the `suites` list in `scripts/test/release-integration-job.test.ts` name the same files, so change them together.
+
 `scripts/test/release-integration-job.test.ts` runs the release-integration lane's scope script in a temporary repository. It copies `scripts/ci/job-scope.mts`, `scripts/ci/affected-lanes.mts` and every file they reach through relative and `#hobo/...` imports, with the root `package.json`, so a helper they start importing is copied too.
 
 

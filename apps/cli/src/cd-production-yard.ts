@@ -22,7 +22,6 @@ import {
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { reconcileWithLease } from "@hobo/cd-core/compose";
 import {
-	createCampExecution,
 	foldPromotion,
 	PROMOTION_REASON,
 	planIdentity,
@@ -501,11 +500,7 @@ export function yardProvider(
 	const id = restore
 		? rollbackIdFor(cd.scope.base.tenant, key)
 		: promotionIdFor(cd.scope.base.tenant, key);
-	const operationKey = restore
-		? (`rollback:${id}` as const)
-		: (`promotion:${id}` as const);
 	const evidenceDigest = planIdentity([id, campId, buildId, planHash]);
-	const execution = createCampExecution(cd.scope.base);
 	async function run<T>(
 		ref: OperationRef,
 		ctx: CdContext,
@@ -626,24 +621,13 @@ export function yardProvider(
 		idempotent: true,
 		async observe(ref, ctx) {
 			return run(ref, ctx, async () => {
-				if (
-					(await receipt()) ||
-					(restore &&
-						(await execution.interrupted(campId, ctx)) === operationKey)
-				)
-					return { status: "accepted" as const, evidenceDigest };
-				if (await execution.claimed(campId, operationKey))
-					return { status: "unknown" as const };
-				return {
-					status: "absent" as const,
-					evidenceDigest: planIdentity([
-						"never-claimed",
-						operationKey,
-						campId,
-						buildId,
-						planHash,
-					]),
-				};
+				const observed = await receipt();
+				return observed
+					? {
+							status: "accepted" as const,
+							evidenceDigest: observed.evidenceDigest,
+						}
+					: { status: "unknown" as const };
 			});
 		},
 		async send(ref, ctx) {
