@@ -3,7 +3,10 @@ import { isJsonObject, isJsonString } from "@hobo/core/json";
 import { compareCodeUnits } from "@hobo/core/order";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
 import { CLOUD_EVENTS } from "../events.js";
-import { advanceDeploymentOwnership } from "../orchestrator/ownership.js";
+import {
+	type AccountIdentity,
+	advanceDeploymentOwnership,
+} from "../orchestrator/ownership.js";
 import type { DeploymentPlan, PlanRemediation } from "../plan-types.js";
 
 export interface DeploymentDecisionRow {
@@ -59,7 +62,9 @@ export interface DeploymentViewRow {
 	rollback?: { reason: string; targetSetId: string };
 	owner?: PrincipalRef;
 	holder?: PrincipalRef;
+	holderIdentity?: AccountIdentity;
 	pendingClaimBy?: PrincipalRef;
+	pendingClaimIdentity?: AccountIdentity;
 	claimed?: boolean;
 	imported?: boolean;
 }
@@ -90,8 +95,10 @@ function owned(
 			{
 				owner: row.owner,
 				holder: row.holder,
+				holderIdentity: row.holderIdentity,
 				claimed: row.claimed,
 				pendingClaimBy: row.pendingClaimBy,
+				pendingClaimIdentity: row.pendingClaimIdentity,
 			},
 			event,
 		),

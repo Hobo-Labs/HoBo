@@ -54,7 +54,7 @@ Broker names a publisher target. A `PublisherRegistry` resolves that name to the
 | Step | Behaviour |
 |---|---|
 | publish | Render → read branch head → read each document at the head → if all bytes equal, return the head (idempotent, no commit) → else one commit with every changed file on top of the head. If the branch moved (`gitops-host-conflict`), re-read and retry once. |
-| observe | Argo CD: `GET /api/v1/applications/<name>?appNamespace=<ns>`. Flux: `GET /apis/kustomize.toolkit.fluxcd.io/v1/namespaces/<ns>/kustomizations/<name>`. |
+| observe | Argo CD: `GET /api/v1/applications/<name>?appNamespace=<ns>&project=<project>`. Without the project, Argo CD answers 403 for an application that does not exist. An application named by `engineTarget` is read without it, because it can belong to another project. Flux: `GET /apis/kustomize.toolkit.fluxcd.io/v1/namespaces/<ns>/kustomizations/<name>`. |
 | CONVERGED | Argo CD `sync.status=Synced`, `sync.revision` = the published commit, `health=Healthy`. Flux `lastAppliedRevision` ends with the published commit, `Ready=True`, `observedGeneration ≥ generation`. |
 | BLOCKED | The engine applied or attempted the published revision and reports it `Degraded`/`Failed` (`gitops-engine-degraded`), or a credential is missing. |
 | CONVERGING | Anything else, including a 404 (`gitops-engine-not-found`) or an unreadable status (`gitops-engine-unobservable`). A commit alone never counts (I5). |

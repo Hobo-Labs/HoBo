@@ -13,6 +13,7 @@ import {
 	imagePartName,
 	splitImage,
 } from "../src/lib/examples/browser/nod/image.js";
+import { nodPackageRestorer } from "../src/lib/examples/live/nod-packages.js";
 import { liveSession } from "../src/lib/examples/live/session.js";
 
 const root = fileURLToPath(new URL("../dist", import.meta.url));
@@ -27,6 +28,7 @@ function servedFile(relative: string): string | undefined {
 	}
 }
 const nodDirectory = resolve(root, "examples/browser/nod");
+const restoreNodPackage = nodPackageRestorer(nodDirectory);
 let restoring: Promise<void> | undefined;
 
 async function restoreImage() {
@@ -196,7 +198,10 @@ createServer(
 				}
 				if (!url.pathname.startsWith("/HoBo/")) return stop(res, 404);
 				let file = servedFile(decodeURIComponent(url.pathname.slice(6)));
-				if (file !== undefined) await restoreImagePart(file);
+				if (file !== undefined) {
+					await restoreImagePart(file);
+					await restoreNodPackage(file);
+				}
 				if (file === undefined || !existsSync(file)) return stop(res, 404);
 				if (statSync(file).isDirectory()) file = resolve(file, "index.html");
 				if (!existsSync(file)) return stop(res, 404);

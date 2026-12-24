@@ -254,6 +254,9 @@ selected Camps and their current Sets through `GET /v1/cd/pipelines/{name}`
 and inspect fan-out progress with `hobo cd fanout show --pipeline <name>
 --node <node>`. The pipeline API route test covers a placement-selected fleet.
 
+`trails` records a target's converged or blocked state once, until that state
+changes, so repeated host reports don't push out the decision behind a release.
+
 Release, plan, and operation reads give the decision behind a hold in the
 `reasons` list:
 

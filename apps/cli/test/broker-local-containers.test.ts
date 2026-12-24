@@ -276,7 +276,14 @@ it("says how to recover when the running deployment is not healthy", async () =>
 	);
 	vi.spyOn(containers, "approvedLocalContainers").mockResolvedValue(approval);
 	vi.spyOn(containers, "inspectLocalDestination").mockResolvedValue(ready);
-	vi.spyOn(containers, "resolveLocalContainerSecrets").mockResolvedValue({});
+	vi.spyOn(containers, "resolveLocalContainerSecrets").mockResolvedValue({
+		secrets: {},
+		accessSecret: undefined,
+		rotation: undefined,
+		resumedSetup: false,
+		current: async () => true,
+		[Symbol.asyncDispose]: async () => undefined,
+	});
 	expect(await up()).toMatchObject({
 		ok: false,
 		remediation: ["Run `hobo down`, then `hobo up`. Stored data is kept."],
