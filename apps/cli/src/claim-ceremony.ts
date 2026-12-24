@@ -25,10 +25,12 @@ import {
 	expireDueTrial,
 	isStaleClaimWrite,
 	loadClaimState,
+	rebuildClaimState,
 	requireItem,
 	trialIsClosed,
 } from "./claim-plane.js";
 import { isJsonString } from "./json.js";
+import { LOCAL_TRIAL_ITEM, localTrialRef } from "./local-trial.js";
 import {
 	claimOwnerScope,
 	createFileOneTimeActionStore,
@@ -82,7 +84,24 @@ export type ClaimOwnershipVerifier = (input: {
 	// HoBo's own revocation material (a secret store's bootstrap token).
 	readonly deploymentRef?: string;
 	readonly home?: string;
-}) => Promise<{ readonly verified: boolean; readonly evidenceRef: string }>;
+	readonly projectDir?: string;
+}) => Promise<{
+	readonly verified: boolean;
+	readonly evidenceRef: string;
+	readonly onlyBeforeEnd?: boolean;
+}>;
+
+function timeLeft(endsAt: number | null, nowMs: number): string {
+	if (endsAt === null) return "";
+	const minutes = Math.max(0, Math.ceil((endsAt - nowMs) / 60_000));
+	const [days, hours] = [Math.floor(minutes / 1440), Math.floor(minutes / 60)];
+	const left = days
+		? `${days} d ${hours % 24} h`
+		: hours
+			? `${hours} h ${minutes % 60} min`
+			: `${minutes} min`;
+	return ` The trial ends in ${left}.`;
+}
 
 export function trialClosedRefusal(
 	subcommand: "open" | "finalize" | "status" | "bind",
@@ -170,6 +189,7 @@ async function recordVerification(
 		if (
 			closed &&
 			(!verification.verified ||
+				verification.onlyBeforeEnd === true ||
 				requireItem(current.state, item.id).providerReportedClaim === true)
 		)
 			return current;
@@ -256,7 +276,13 @@ async function performClaimCeremony(
 	const projectDir =
 		input.context.projectDir ??
 		(isJsonString(input.flags.cwd) ? input.flags.cwd : input.context.cwd);
-	const deploymentRef = deploymentIdFor(projectDir);
+	const trialRef = await localTrialRef(projectDir).catch(() => undefined);
+	const hasLocalTrial =
+		trialRef !== undefined &&
+		(await rebuildClaimState(runtime, trialRef, `${trialRef}:0`)).commandCount >
+			0;
+	const usesTrial = hasLocalTrial && input.args[0] === LOCAL_TRIAL_ITEM;
+	let deploymentRef = usesTrial ? trialRef : deploymentIdFor(projectDir);
 	const home =
 		isJsonString(input.flags.home) && input.flags.home.length > 0
 			? input.flags.home
@@ -275,6 +301,18 @@ async function performClaimCeremony(
 	if (!(await mayClaimProject(runtime.store, projectDir))) return noClaimBundle;
 
 	let snapshot = await loadClaimState(runtime, deploymentRef, nowMs);
+	const onlyTrial =
+		hasLocalTrial && !usesTrial && input.subcommand === "status"
+			? snapshot.commandCount === 0
+			: false;
+	if (onlyTrial && trialRef !== undefined) {
+		deploymentRef = trialRef;
+		snapshot = await loadClaimState(runtime, deploymentRef, nowMs);
+	}
+	const trialNotice =
+		hasLocalTrial && deploymentRef !== trialRef
+			? " This folder also has a local trial: run `hobo claim status trial`."
+			: "";
 	if (
 		snapshot.state.bundle === undefined &&
 		input.deps.bundle !== undefined &&
@@ -334,7 +372,7 @@ async function performClaimCeremony(
 				ok: true,
 				status: "expired",
 				code: "HOBO_CLAIM_STATUS",
-				message: `hobo claim status: the trial has ended and access is closed. Cleanup: ${summary || "nothing to remove"}.`,
+				message: `hobo claim status: the trial has ended and access is closed. Cleanup: ${summary || "nothing to remove"}.${trialNotice}`,
 				data: {
 					command: "claim",
 					subcommand: "status",
@@ -349,12 +387,12 @@ async function performClaimCeremony(
 			code: "HOBO_CLAIM_STATUS",
 			message:
 				outstanding.length === 0
-					? `hobo claim status: every item in ${view.bundleId ?? "the bundle"} is complete.${unclaimedNotice(summary)}`
+					? `hobo claim status: every item in ${view.bundleId ?? "the bundle"} is complete.${unclaimedNotice(summary)}${trialNotice}`
 					: `hobo claim status: ${outstanding.length} of ${view.items.length} item(s) outstanding${
 							view.earliestDeadline !== null
 								? `, earliest deadline ${new Date(view.earliestDeadline).toISOString()}`
 								: ""
-						}.${unclaimedNotice(summary)}`,
+						}.${timeLeft(view.trialEndsAt, nowMs)}${unclaimedNotice(summary)}${trialNotice}`,
 			data: {
 				command: "claim",
 				subcommand: "status",
@@ -499,6 +537,7 @@ async function performClaimCeremony(
 			nowMs,
 			deploymentRef,
 			home,
+			projectDir,
 		});
 		snapshot = await recordVerification(
 			runtime,

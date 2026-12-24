@@ -398,7 +398,10 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
 - **Ownership** (`src/orchestrator/ownership.ts`) — one fold decides who holds a
   deployment. The Gateway, `claimDeployment`, `readAccessibleDeployment` and
   `deploymentViewProjection` all use it. The account that first deploys holds it, and
-  `deploy` refuses everyone else. A host that starts a deployment without `deploy`
+  `deploy` and `runOrchestrator` refuse everyone else with `UnauthorizedCommandError`.
+  `runCompensation` refuses every account that cannot read the deployment, before it
+  records or destroys anything. A run that was admitted finishes, its own
+  rollback included, even if a claim is accepted meanwhile. A host that starts a deployment without `deploy`
   records its holder with `holdDeployment` first. Record claims with `claimDeployment`, which checks
   the caller. A claim for another account only names it as `owner`: nothing changes
   for the holder until that account, signed in, claims the deployment itself. That
@@ -409,7 +412,7 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   that nobody has claimed, an imported one that nobody has deployed, and one whose
   holder's identity has been erased. An account that has offered an anonymous
   deployment to another keeps its access until the offer is accepted. Pass `identity`
-  (the account's token issuer and tenant) in the scope or `GatewayContext` when you know it. It is
+  (the account's token issuer and tenant) in the scope or context when you know it. It is
   recorded with the holder, also when the holder was recorded without one, and from then on an account with the same name from
   another issuer or tenant, or one without an identity, is refused. Only an account from
   the same issuer and tenant can accept an offer that recorded an identity.

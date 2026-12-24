@@ -151,6 +151,11 @@ async function runNamingHome(
 		verb,
 		subcommand,
 		help,
+		localTrialClaim:
+			verb === "claim" &&
+			(await (
+				await import("../local-container-admission.js")
+			).claimsLocalTrial(parsed, process.env)),
 	});
 	if (keys.kind === "refused") {
 		process.stderr.write(`hobo: ${keys.message} (${keys.code})\n`);

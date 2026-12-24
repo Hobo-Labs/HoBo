@@ -89,9 +89,11 @@ it("returns every item of a sealed installation and keeps its contents unreadabl
 	expect(await openBackup(stream(bytes), { key, into })).toEqual({
 		...sealed,
 		manifest,
+		settings: items[".env"].toString(),
 	});
-	expect(readdirSync(into).sort()).toEqual([...backupItems].sort());
-	for (const name of backupItems) {
+	const stored = backupItems.filter((name) => name !== ".env");
+	expect(readdirSync(into).sort()).toEqual([...stored].sort());
+	for (const name of stored) {
 		expect(readFileSync(join(into, name)).equals(items[name])).toBe(true);
 		expect((await stat(join(into, name))).mode & 0o777).toBe(0o600);
 	}

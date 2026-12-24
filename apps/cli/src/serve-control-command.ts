@@ -1,11 +1,9 @@
-import { resolve } from "node:path";
 import type { VerbFlags } from "@hobo/cli-shell";
 import {
 	type CommandModule,
 	type CommandResult,
 	UsageError,
 } from "@hobo/commands";
-import { HoboHomeUnavailable } from "@hobo/core/hobo-home";
 import {
 	type ControlApiServerOptions,
 	createControlApiServer,
@@ -13,7 +11,9 @@ import {
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import type { startCdServer } from "./cd-serve.js";
 import { topologyFilesOf } from "./cd-topology.js";
+import { isDefaultHome } from "./hobo-home.js";
 import { openLocalApplication } from "./local-application.js";
+import type { LocalTrialReader } from "./local-trial.js";
 import type { TrialSweepReport } from "./trial-sweep.js";
 
 export type ControlMounts = Pick<
@@ -46,6 +46,7 @@ export interface ServeControlCommandDeps {
 		signal: AbortSignal,
 		report: (report: TrialSweepReport) => void,
 	) => Promise<void>;
+	readonly trialOf?: LocalTrialReader;
 	readonly sweepIntervalMs?: number;
 	readonly hostOwnsTrialStore?: boolean;
 	readonly serveCd?: (input: {
@@ -161,15 +162,6 @@ async function defaultServeCd(
 
 const TRIAL_SWEEP_INTERVAL_MS = 60_000;
 
-function isDefaultHome(hoboHome: string, env: NodeJS.ProcessEnv): boolean {
-	try {
-		return resolve(hoboHome) === resolve(defaultHoboHome(env));
-	} catch (error) {
-		if (error instanceof HoboHomeUnavailable) return false;
-		throw error;
-	}
-}
-
 async function reportTrialSweep(
 	sweep: NonNullable<ServeControlCommandDeps["sweepTrials"]>,
 	signal: AbortSignal,
@@ -255,6 +247,7 @@ export function createServeControlCommand(
 							projectDir: flags.cwd,
 							hoboHome,
 							report: log,
+							trialOf: deps.trialOf,
 							ownerPresent:
 								deps.ownerPresent ??
 								(process.stderr.isTTY === true && !env.HOBO_AGENT_ID),
