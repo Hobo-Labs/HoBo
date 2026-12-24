@@ -79,6 +79,10 @@ Nerdbank.GitVersioning's `dotnet` pin stays in [`deploy/release/mise.toml`](../.
 | **Shims** (`~/.local/share/mise/shims`) | Editors, hooks, and scripts that do not load shell rc files. |
 | **`mise exec -- …`** | One-shot commands (CI steps, `mise run` tasks). |
 
+A shim called outside a directory with a mise config looks for the tool further along `PATH`. A test that
+puts its own `pnpm` wrapper on `PATH` forwards to the path `pnpm exec which pnpm` prints, not to the shim,
+which would find the wrapper again.
+
 HoBo uses **activate** in bootstrap scripts and **mise exec** in CI workflows for explicit, log-friendly steps.
 
 ## Entrypoints that start lanes

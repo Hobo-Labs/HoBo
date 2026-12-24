@@ -250,6 +250,10 @@ export interface GithubAppTransport extends GithubTransport {
 	appRequest(path: string): Promise<Response>;
 }
 
+export function githubContentsPath(repository: string, path: string): string {
+	return `/repos/${repository}/contents/${path.split("/").map(encodeURIComponent).join("/")}`;
+}
+
 /** Only relative GitHub API paths; encoded separators cannot change the resource scope. */
 export function githubApiUrl(path: string): string {
 	const [pathname] = path.split("?");

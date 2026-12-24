@@ -192,9 +192,12 @@ export async function observeEngine(
 ): Promise<EngineVerdict> {
 	try {
 		const base = config.endpoint.apiBaseUrl;
+		const project = ref.project
+			? `&project=${encodeURIComponent(ref.project)}`
+			: "";
 		const url =
 			config.engine === GitopsEngine.ARGO_CD
-				? `${base}/api/v1/applications/${encodeURIComponent(ref.name)}?appNamespace=${encodeURIComponent(ref.namespace)}`
+				? `${base}/api/v1/applications/${encodeURIComponent(ref.name)}?appNamespace=${encodeURIComponent(ref.namespace)}${project}`
 				: `${base}/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/${encodeURIComponent(ref.namespace)}/kustomizations/${encodeURIComponent(ref.name)}`;
 		const response = await send(http, {
 			method: "GET",
