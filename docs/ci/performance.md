@@ -160,7 +160,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   Postgres quota or webhook relay does. SQLite is the only store: the shared-Postgres option was removed
   with the hosted relay's database (ADR-0179 phase 7). `ci-store-contract.test.ts` runs the store
   contract against it; see `packages/internal/ci/core/RUNNER-QUEUE.md` for the env vars.
-- **Pinned SBOM scanner.** `syft@1.56.0` is pinned through mise for the hermetic runner image, so runner and release SBOM generation use the same reproducible scanner version.
+- **Pinned SBOM scanner.** `syft@1.57.2` is pinned through mise for the hermetic runner image, so runner and release SBOM generation use the same reproducible scanner version.
 - **Job mounts.** A worker with missing run metadata, a fork head, or a
   mismatched run attempt starts without the host Docker socket or shared
   writable mounts. A warm spare starts with the same restricted mounts.
@@ -742,7 +742,7 @@ and the CLI's eager imports are left for later changes.
 All its test files share one module graph (`isolate: false`). Until December 2026 the 42 default-run files
 that stub an environment variable, a global, a spy or the clock ran in a second, isolated project, and
 each loaded the whole CLI again: 77 s of imports, against about 15 s for the other 285 files together.
-`apps/cli/test/support/restore-process-state.ts` now puts the environment, the globals, spies and timers
+`apps/cli/test/support/restore-process-state.ts` now puts the environment, the globals, spies, timers and signal listeners
 back before each file, so those files need no graph of their own. It cannot undo a replaced module, so
 `restore-process-state.test.ts` rejects `vi.mock` and its relatives in this package: pass the dependency
 in instead.

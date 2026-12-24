@@ -110,20 +110,42 @@ export function verifyTransferAcceptanceCallback(
 }
 
 export type ProjectOwnershipVerification = {
-	readonly verified: boolean;
+	readonly status: "verified" | "pending" | "not-verified";
 	readonly evidenceRef: string;
 	readonly observedAccountId?: string;
 	readonly sponsorAccessRemoved: boolean;
 	readonly failureCode?: "CLAIM_NOT_VERIFIED";
 };
 
+function projectOwnershipStatus(
+	observation: ProjectObservation,
+	input: {
+		readonly expectedAccountId: string;
+		readonly acceptanceVerified: boolean;
+	},
+	sponsorAccountId: string,
+): ProjectOwnershipVerification["status"] {
+	const { expectedAccountId, acceptanceVerified } = input;
+	switch (observation.state) {
+		case "already-transferred":
+			return observation.accountId === expectedAccountId
+				? "verified"
+				: "not-verified";
+		case "transferring": {
+			const { accountId, targetAccountId } = observation;
+			const destination =
+				targetAccountId ??
+				(accountId === sponsorAccountId ? expectedAccountId : accountId);
+			return destination === expectedAccountId ? "pending" : "not-verified";
+		}
+		case "owned-by-sponsor":
+		case "unreachable-by-sponsor":
+			return acceptanceVerified ? "pending" : "not-verified";
+	}
+}
+
 /**
  * Verify the project moved, using the sponsoring credential's own read.
- *
- * Losing access is itself evidence: a sponsoring token that can no longer see
- * the project cannot deploy to it either. That is reported as verified only
- * when a signed acceptance callback named the same target account, so a plain
- * revoked token is never mistaken for a completed claim.
  */
 export async function verifyProjectOwnership(
 	transport: VercelTransport,
@@ -135,45 +157,25 @@ export async function verifyProjectOwnership(
 		readonly evidenceRef: string;
 	},
 ): Promise<ProjectOwnershipVerification> {
-	const observation: ProjectObservation = await observeOrAdoptProject(
-		transport,
-		credential,
-		{ projectId: input.projectId },
+	const observation = await observeOrAdoptProject(transport, credential, {
+		projectId: input.projectId,
+	});
+	const status = projectOwnershipStatus(
+		observation,
+		input,
+		credential.sponsorAccountId,
 	);
-
-	if (observation.state === "unreachable-by-sponsor") {
-		return input.acceptanceVerified
-			? {
-					verified: true,
-					evidenceRef: input.evidenceRef,
-					sponsorAccessRemoved: true,
-				}
-			: {
-					verified: false,
-					evidenceRef: input.evidenceRef,
-					sponsorAccessRemoved: true,
-					failureCode: "CLAIM_NOT_VERIFIED",
-				};
-	}
-
-	const movedToExpectedAccount =
-		observation.state === "already-transferred" &&
-		observation.accountId === input.expectedAccountId;
-
-	return movedToExpectedAccount
-		? {
-				verified: true,
-				evidenceRef: input.evidenceRef,
-				observedAccountId: observation.accountId,
-				sponsorAccessRemoved: false,
-			}
-		: {
-				verified: false,
-				evidenceRef: input.evidenceRef,
-				observedAccountId: observation.accountId,
-				sponsorAccessRemoved: false,
-				failureCode: "CLAIM_NOT_VERIFIED",
-			};
+	return {
+		status,
+		evidenceRef: input.evidenceRef,
+		sponsorAccessRemoved: observation.state === "unreachable-by-sponsor",
+		...(observation.state === "unreachable-by-sponsor"
+			? undefined
+			: { observedAccountId: observation.accountId }),
+		...(status === "not-verified"
+			? { failureCode: "CLAIM_NOT_VERIFIED" as const }
+			: undefined),
+	};
 }
 
 export type AssociatedResourceOwnershipProbeResult = {
@@ -350,6 +352,7 @@ export type PostClaimVerificationSummary = {
 	readonly resourceVerified: boolean;
 	/** True only when both moved. Vercel's one ceremony is not proof of this. */
 	readonly bothSubjectsVerified: boolean;
+	readonly pendingFor: readonly string[];
 	readonly repairRequiredFor: readonly string[];
 };
 
@@ -361,13 +364,18 @@ export function summarizePostClaimVerification(input: {
 	readonly resourceItemId: string;
 }): PostClaimVerificationSummary {
 	const repairRequiredFor: string[] = [];
-	if (!input.project.verified) repairRequiredFor.push(input.projectItemId);
+	const pendingFor: string[] = [];
+	if (input.project.status === "not-verified")
+		repairRequiredFor.push(input.projectItemId);
+	if (input.project.status === "pending") pendingFor.push(input.projectItemId);
 	if (!input.associatedResource.verified)
 		repairRequiredFor.push(input.resourceItemId);
 	return {
-		projectVerified: input.project.verified,
+		projectVerified: input.project.status === "verified",
 		resourceVerified: input.associatedResource.verified,
-		bothSubjectsVerified: repairRequiredFor.length === 0,
+		bothSubjectsVerified:
+			repairRequiredFor.length === 0 && pendingFor.length === 0,
+		pendingFor,
 		repairRequiredFor,
 	};
 }
