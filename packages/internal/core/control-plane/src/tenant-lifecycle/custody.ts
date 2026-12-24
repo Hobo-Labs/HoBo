@@ -2,8 +2,8 @@ import {
 	type DurableEventStore,
 	type EventPosition,
 	parseEventPosition,
+	readJournal,
 } from "@hobo/core";
-import { everyEvent } from "./facts.js";
 import type {
 	TenantKeyCustody,
 	TenantKeyScope,
@@ -50,7 +50,7 @@ export function createKeyCustody(options: {
 			history.sealed = false;
 			history.people.clear();
 		}
-		for await (const { position, event } of everyEvent(journal, {
+		for await (const { position, event } of readJournal(journal, {
 			tenant,
 			after: history.through?.position,
 		})) {

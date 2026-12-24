@@ -11,8 +11,8 @@ describe.concurrent("a Yard release host stopped by kill -9", () => {
 			const plan = await yard.operator.prepare(yard.one, live, "none");
 			await yard.killDuring(plan, "execute", stopAt.beforeSending);
 			expect(await yard.resubmitted(plan, "execute")).toEqual({
-				stopped: "UNKNOWN_OUTCOME",
-				reason: "UNKNOWN_OUTCOME",
+				stopped: "never-started",
+				reason: "CONFLICT",
 			});
 			expect(await yard.sets()).toHaveLength(0);
 			expect(yard.sent()).toBe(0);

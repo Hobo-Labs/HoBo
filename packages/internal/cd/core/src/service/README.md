@@ -289,6 +289,16 @@ writes the release again and runs its own health checks. If the entry has no
 `currentSetId`, propose the new plan without a rollback: the step never started,
 the Camp has no Set, or a later promotion or rollback already changed the Camp.
 
+A `rolloutStatus` of `NOT_STARTED` means the host stopped before it sent
+anything, and the journal proves it: no step has a result, and no Camp was
+claimed. The operation is `cancelled` with the reason `STALE_PLAN`. The host does
+not send the plan by itself, and the plan cannot run again. Propose a new plan;
+no rollback is needed. Before the host records this, it takes over the
+lease of every Camp in the plan, so a run that was only paused is refused when
+it wakes. These always end as `UNKNOWN_OUTCOME`: a hosted step or a restore that
+was recorded, any plan with a native step, and a plan whose Camp lease someone
+else holds.
+
 Each `desired` entry also carries what the journal proves about its
 destination:
 

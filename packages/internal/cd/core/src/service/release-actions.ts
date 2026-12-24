@@ -200,6 +200,7 @@ export interface ReleaseActionPorts {
 			command: ReleaseActionIntent,
 			ctx: CdContext,
 		): Promise<Awaited<Result> & { readonly pending?: boolean }>;
+		unsent?(planDigest: Digest, ctx: CdContext): Promise<boolean>;
 	};
 }
 

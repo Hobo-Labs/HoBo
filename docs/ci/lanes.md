@@ -385,8 +385,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   preparation hook can finish without a second install. A group of
   workspace test shards installs the packages for its own shards. If any of
   those shards needs the complete lockfile, the group installs everything. The
-  data-live group installs its data, broker, CI core, journal and tenant packages and their
-  dependencies: 96 of 232 projects on 2026-12-23. A full install there took
+  data-live group installs its data, billing, broker, CI core, journal and tenant packages and their
+  dependencies: 97 of 233 projects on 2026-12-24. A full install there took
   40–48 seconds; the 64-project pricing install took 20–26 seconds. The
   pr-affected group installs `@hobo/ci-dagger`, the affected packages and the
   packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs.
@@ -924,6 +924,15 @@ managed application on a real systemd user service every day at 04:41 UTC and on
 machine, because the fleet's job containers have no systemd, and starts the runner's user manager itself. It fails when
 there is no manager. macOS and Windows have no lane.
 See [native service supervisors](../reference/live-provider-matrix.md#native-service-supervisors).
+
+[`coverage-nightly.yml`](../../.github/workflows/coverage-nightly.yml) runs `pnpm run test:coverage` every day at
+01:37 UTC and on dispatch. Eight shards each measure one eighth of the test files, two at a time, because the hosted
+runners are shared with the merge queue. A last job merges their reports and checks every coverage floor. It fails when
+a report is missing. In a local run on four CPUs (24 December 2026) a shard took 281 to 340 seconds and the merge 104. It asks for GitHub-hosted machines, because the floors count tests that start PostgreSQL in Docker.
+Signal V2 is raised when a run fails or three days pass without a pass
+([nightly checks](health-monitor.md#nightly-checks)). No pull request checks coverage: some floors count
+tests in other packages, so measuring only the changed package would fail wrongly. `apps/cli` alone reached 86.64% of
+statements against its floor of 87% on 23 December 2026, and 87.25% with the other packages' tests.
 
 `agent:check` selects `lint:oracles` for a change to an oracle law or to a source the laws cover.
 

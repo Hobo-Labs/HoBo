@@ -5,6 +5,9 @@ export type Revision = string
 export type Bytes = number
 export type Milliseconds = number
 export type Service = ("browser" | "inference" | "ingress" | "model-api" | "postgres" | "runtime" | "server" | "workspace")
+export type BackupFailureReason = ("busy" | "capture" | "changed" | "clock" | "disk-full" | "interrupted" | "key" | "not-running" | "services" | "unexpected")
+export type CopyFailureReason = ("destination" | "disk-full" | "interrupted" | "unverified")
+export type BackupEvent = (BackupStarted | BackupServicesRestored | BackupCompleted | BackupFailed | BackupCopied | BackupCopyFailed | BackupRestoreVerified)
 
 export interface CueDefinitions {
 Digest?: Digest
@@ -15,6 +18,17 @@ Service?: Service
 BackupArchiveHeader?: BackupArchiveHeader
 BackupItem?: BackupItem
 BackupManifest?: BackupManifest
+BackupRecord?: BackupRecord
+BackupFailureReason?: BackupFailureReason
+CopyFailureReason?: CopyFailureReason
+BackupStarted?: BackupStarted
+BackupServicesRestored?: BackupServicesRestored
+BackupCompleted?: BackupCompleted
+BackupFailed?: BackupFailed
+BackupCopied?: BackupCopied
+BackupCopyFailed?: BackupCopyFailed
+BackupRestoreVerified?: BackupRestoreVerified
+BackupEvent?: BackupEvent
 }
 export interface BackupArchiveHeader {
 format: "hobo-nod-backup"
@@ -54,4 +68,66 @@ project: string
 revision: Revision
 runningServices: Service[]
 vaultKeyFingerprint: Digest
+}
+export interface BackupRecord {
+archive: Digest
+bytes: Bytes
+capturedAtMs: Milliseconds
+downtimeMs: (number | null)
+}
+export interface BackupStarted {
+data: {
+runningServices: Service[]
+startedAtMs: Milliseconds
+}
+type: "nod.BackupStarted"
+}
+export interface BackupServicesRestored {
+data: {
+restoredAtMs: Milliseconds
+}
+type: "nod.BackupServicesRestored"
+}
+export interface BackupCompleted {
+data: {
+archive: Digest
+bytes: Bytes
+capturedAtMs: Milliseconds
+completedAtMs: Milliseconds
+downtimeMs: (number | null)
+kept: number
+nextDueAtMs: (Milliseconds | null)
+retain: number
+}
+type: "nod.BackupCompleted"
+}
+export interface BackupFailed {
+data: {
+failedAtMs: Milliseconds
+reason: BackupFailureReason
+}
+type: "nod.BackupFailed"
+}
+export interface BackupCopied {
+data: {
+archive: Digest
+copiedAtMs: Milliseconds
+place: ("directory" | "ssh")
+}
+type: "nod.BackupCopied"
+}
+export interface BackupCopyFailed {
+data: {
+archive: Digest
+failedAtMs: Milliseconds
+reason: CopyFailureReason
+}
+type: "nod.BackupCopyFailed"
+}
+export interface BackupRestoreVerified {
+data: {
+archive: Digest
+verifiedAtMs: Milliseconds
+}
+type: "nod.BackupRestoreVerified"
 }

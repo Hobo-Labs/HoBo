@@ -25,12 +25,8 @@ function isElapsedSinceStamp(node: ESTree.Node): boolean {
 	);
 }
 
-function enclosingFunctionName(
-	ancestors: readonly ESTree.Node[],
-): string | undefined {
-	for (let index = ancestors.length - 1; index >= 0; index -= 1) {
-		const ancestor = ancestors[index];
-		if (ancestor === undefined) continue;
+function enclosingFunctionName(node: ESTree.Node): string | undefined {
+	for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
 		if (ancestor.type === "FunctionDeclaration") return ancestor.id?.name;
 		if (
 			ancestor.type === "VariableDeclarator" &&
@@ -65,11 +61,7 @@ export const noUnguardedFreshnessRule = defineRule({
 				if (!ORDERING.has(node.operator)) return;
 				if (!isElapsedSinceStamp(node.left) && !isElapsedSinceStamp(node.right))
 					return;
-				if (
-					enclosingFunctionName(context.sourceCode.getAncestors(node)) ===
-					FRESHNESS_FUNCTION
-				)
-					return;
+				if (enclosingFunctionName(node) === FRESHNESS_FUNCTION) return;
 				context.report({ node, messageId: "unguardedFreshness" });
 			},
 		};

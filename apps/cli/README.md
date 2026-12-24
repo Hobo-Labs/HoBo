@@ -141,6 +141,7 @@ cannot hide a decision recorded there. Start the MCP server with the
 | Accepted, but a resource's planned provider or product cannot be matched, or `--camp` names another Camp | Stops with `HOBO_UP_OFFER_PLACEMENT_CHANGED` |
 | Accepted and already used on another target | Stops with `HOBO_UP_OFFER_TARGET_CHANGED` |
 | Accepted, with `--to` or `--rollback` | Stops with `HOBO_UP_OFFER_REVISION_UNSUPPORTED` |
+| Accepted for a trial that nothing can delete at its end | Stops with `HOBO_UP_OFFER_TRIAL_NOT_REMOVABLE` |
 | Expired | Stops with `HOBO_UP_OFFER_EXPIRED` |
 | Declined | Stops with `HOBO_UP_OFFER_DECLINED` |
 
@@ -154,6 +155,15 @@ Repeating `hobo up` therefore returns the same deployment.
 deployment, `possible` after a request with no confirmed result, and otherwise
 `no`. Accept a new offer to deploy later changes. The built-in local host does
 not report recipe product ids, so HoBo refuses to run an accepted offer there.
+
+An offer is a trial unless every part of it runs on the owner's own host. For a
+trial, the broker must also list each provider under `trialCleanupProviders` in
+its discovery document. By listing one, the broker says that it can check who
+owns the trial's resources there and delete the unclaimed ones. HoBo relies on
+that statement and does not test it. A provider that expires trials by itself
+must be listed too. HoBo never starts such an offer without a broker, because it
+records no trial that it could end. An offer already sent to a broker can still be
+recovered there.
 
 If the broker does not confirm the terms, or creates a second deployment for
 the offer, HoBo stops with
@@ -200,7 +210,8 @@ The page works on `127.0.0.1` only. The project supplies the checks. Its
 `default` path. Its `localObserver({ scope, project, confirmedByOwner, dataPath })` returns an
 `ApplicationObserver` from `@hobo/ui-control-api`. HoBo runs that module with
 your permissions, as it does the Bindle. Without a container approval or that
-export, `hobo serve control` serves no operations page of its own. If the module
+export, or when the project is signed in as an account that does not own the
+deployment, `hobo serve control` serves no operations page of its own. If the module
 fails to load, the command says so and serves everything else.
 
 The page offers these changes after you review and approve each one:
@@ -214,7 +225,9 @@ The page offers these changes after you review and approve each one:
 
 A container that the approval does not name makes the change fail before
 anything stops or starts. Restart, resume and retry also refuse a network, mount, port or
-privilege that differs from the approval, as `hobo up` does. Changes wait for a
+privilege that differs from the approval, as `hobo up` does. They also refuse
+once a trial in the folder has ended, and stop the containers if it ends before
+they are healthy. Pausing does not extend a trial. Changes wait for a
 running `hobo up` or `hobo down` of the same project, and stop without acting if
 it replaced the containers. The page says that a change failed, and the terminal
 says why. A refresh only reads. If this command stops during a
@@ -380,6 +393,38 @@ Unrecognized modes fail closed. Internal runtime entry points for offline
 tests and embedded callers must opt in explicitly. Deployment authorization
 and broker checks always apply. Servers must enforce their own access rules.
 
+### Local containers without a hosted sign-in
+
+`hobo up` and `hobo down` skip the hosted sign-in for a project whose local
+containers you approved on this machine. They need no relay or OIDC issuer.
+The exemption applies only when all of these are true:
+
+- The approval file under `local-containers` in the HoBo home is valid for this
+  project. Your account owns the file and its folder, no other account can read
+  them, and neither is a symbolic link.
+- `--cwd`, `--home`, `--what-if` and the output options are the only options
+  given. Any other option, such as `--broker`, `--camp`, `--to` or
+  `--rotate-access`, keeps the sign-in.
+- No broker, Camp or cloud target is selected by the HoBo profile or an
+  environment variable. The variables are
+  `HOBO_BROKER`, `HOBO_BROKER_URI`, `HOBO_CAMP`, `HOBO_PULUMI_LIVE`,
+  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `VERCEL_TOKEN`.
+- The HoBo home has no Yard deployment recorded under the project's name.
+- No OIDC issuer is configured. A configured issuer still needs `hobo login`.
+
+If any of these is unclear, such as an unreadable profile, the sign-in stays.
+Every other command keeps it, including `hobo ci`, `hobo cd` and `hobo claim`.
+The one exception is `hobo claim status trial` and `hobo claim finalize trial`
+for a local trial recorded in this folder, under the same conditions and only in
+the default HoBo home. They cannot reach a hosted claim.
+An exempt run can only use the approved containers. It still obeys an offer
+you accepted or declined. If the target or the
+approval changes after the check, `hobo up` deploys nothing and reports
+`HOBO_LOCAL_APPROVAL_CHANGED`. The same happens when an old approval remains but
+the Bindle no longer uses local containers; delete the approval file it names.
+`hobo down` skips the sign-in only for a container deployment. A Bindle that
+declares secrets still opens your CD owner store.
+
 ### Choose a sign-in provider
 
 With a federated issuer, run `hobo login providers` to list the configured choices or
@@ -397,7 +442,8 @@ each client and issue HoBo-compatible identity claims for the same audience.
 Only advertise `chatgpt`, `claude` or another name when the issuer actually supports
 that route. Never put secrets or inference credentials in this map. Selecting an
 identity does not choose an inference harness or confer GitHub App permissions.
-Omit the map to retain the single-issuer or relay flow.
+Omit the map to retain the single-issuer or relay flow. A token may omit `nbf`, as
+Keycloak's do; `hobo login` still checks one that is present.
 
 The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
@@ -780,11 +826,13 @@ reuses them. Before you can replace their credential, stop them with
 | `store_unavailable` | Anything. No store is chosen, or its sign-in did not complete | Fix the cause that the error names, then run `hobo up` in a terminal. |
 | `setup_unfinished` | No data volumes, and an entry is damaged or was not confirmed | Check the owner store, then run `hobo up` again. |
 | `restore_required` | Data volumes or containers, but a data credential is missing or damaged | Connect the original owner store and restore its entries. HoBo creates no replacement. |
+| `restore_unfinished` | An application's restore of this Bindle was interrupted | Run the same restore again. It removes what the interrupted one left behind. |
+| `restored_elsewhere` | A newer copy was restored from this Bindle or from a backup of it | Use the newest copy. To return to the original, stop every restored copy, remove the `HOBO_<ID>_ACTIVE_COPY` entry that the refusal names, then run `hobo up` in the original project. |
 | `access_missing` | Data volumes or containers, and only the access credential is missing or damaged | Restore it, or run `hobo up --rotate-access`. |
 | `access_unconfirmed` | The owner store did not confirm the new access credential | Check the owner store, then run `hobo up`. |
 | `access_unapplied` | The new access credential is saved, but the services did not start | Fix the cause it reports, then run `hobo up` to apply the saved value. Add `--anonymous` if the deployment was temporary. |
 
-`pnpm --filter @hobo/cli test:live live-local-containers` checks rotation, an
+`pnpm --filter @hobo/cli test:live live-local-containers` checks rotation (also during a trial), an
 interrupted setup and a killed worker against the local Docker engine. It
 builds a small image from the local Node binary and removes it afterwards.
 
@@ -813,12 +861,44 @@ containers keep their current state until you act. A difference that appears
 during a new start fails that start, which removes its containers as described
 above. Run the printed recovery commands in order. They end with `hobo up`, and
 they first remove a replaced container, disconnect or stop an outside container, or
-remove a changed network or volume when one is the cause. HoBo never removes a
-volume itself. If the difference is only an extra network connection,
+remove a changed network or volume when one is the cause. HoBo removes a
+volume itself only when it ends a trial that created it. If the difference is only an extra network connection,
 disconnecting it also clears the quarantine. Only
 the account that owns the approval can start or stop the deployment.
 `hobo down` from another account returns `HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`
 and changes nothing.
+
+#### Trying a container Bindle for a limited time
+
+Add `trialSeconds` (60 to 604800) to the approval to run the Bindle as a trial.
+Setting it is your consent to delete the containers, networks and volumes of
+this deployment when the time is up. `hobo up` records the trial before it
+starts anything, and first prints when it ends and what is deleted. `hobo claim
+status` shows the time left. Repeating `hobo up` or restarting the
+machine does not extend it.
+
+- **Keep it:** run `hobo claim finalize trial` in the project folder before the
+  end. The address, containers and data stay as they are. HoBo first checks that
+  the approval is yours and that Docker still has every approved volume of this
+  trial. A session with `HOBO_AGENT_ID` set cannot keep a trial.
+- **Let it end:** access stops at the deadline, and the deployment's worker then
+  deletes everything with this trial's `io.hobo.trial` label. If the worker was
+  stopped or killed first, the next `hobo up` in the folder does it before it
+  checks the approval or credentials. A running `hobo serve control` also does
+  it, usually within a minute, and logs the result. `hobo claim status trial`
+  shows the cleanup. An interrupted or failed cleanup can be retried after 15 minutes.
+  Without a readable approval file, HoBo removes the containers but keeps the
+  volumes and reports the cleanup as failed, because one may be adopted.
+
+HoBo refuses a trial when the project already has containers, networks or
+volumes, when an image stores data in a volume that the Compose file does not
+name, when a service can use the Docker socket, when the approval adopts an
+existing volume, or when `--home` names another home. Adopted volumes are never
+deleted. It also refuses to start when
+`trialSeconds` was removed or changed during a trial: keep the trial first, or
+restore the value. An ended trial cannot be started again in the same folder. Owner
+store entries that HoBo generated for the deployment are kept. HoBo charges
+nothing during or after the trial. It does not know what the machine costs.
 
 The bounded authorization model projects to the following flow. It omits 64
 internal steps and does not cover execution after placement.
@@ -944,19 +1024,21 @@ of the following and logs the result:
   whose user is not confirmed as removed. An app that was kept never loses its
   database this way. Finish the transfer or remove the resource at the provider.
 - With any other policy, or for a provider without a remover, it leaves the
-  resource and says so. The shipped CLI has no removers yet. An owner may have
+  resource and says so. The shipped CLI has one remover, for local
+  container trials. An owner may have
   claimed such a resource without running `hobo claim finalize`, so an operator
   confirms at the provider that nobody claimed it before removing it there.
 
-Each check expires every due trial first. It then handles up to eight trials at
+Each check reads the whole event journal, one page at a time, and expires every
+due trial first. It then handles up to eight trials at
 once, starting at a different one each time, and starts no new cleanup after a
-minute, so a slow provider does not hold
-up expiry. The rest wait for the next check.
+minute, so a slow provider does not hold up expiry. The rest wait for the next check.
 
 `hobo claim status` shows the result for each resource. A host that composes the
 CLI passes removers as `trialResourceRemovers`. If its runtime keeps trials in
 its own store, it also sets `hostOwnsTrialStore`, so they are checked whatever
-`--home` is.
+`--home` is. Such a host cannot start a local container trial, because the local
+worker that ends it reads only the default home.
 The request records are `GuestLeaseCleanupRequestRecord` in `@hobo/claims`;
 `test/claim-expiry.test.ts` and `test/trial-sweep.test.ts` run the cases on a
 frozen clock.
@@ -1793,6 +1875,24 @@ HoBo home path and the broker's own error text. Human and agent principals stay 
 presenter mints ES256 DPoP proofs and audience-bound JWT-SVIDs, verifying each
 before sending it.
 
+### Who can use a deployment
+
+The first account that is signed in when it runs `hobo up` holds the project's
+deployment. For every other account `hobo up`, `hobo import` and `hobo claim`
+are refused, and `hobo inspect`, `status`, `attest`, `drift`, `erase`, `down`
+and `claim status` answer as if there is no deployment. This also applies to
+you while you are signed out. A deployment started while signed out can be
+inspected and stopped by every account in the project. Run `hobo claim` for your
+own account to take it over.
+
+To hand a deployment over, run `hobo claim <account>`. Nothing changes until
+that account signs in to the project and runs `hobo claim` for itself.
+
+A local deployment's holder is recorded in the project's `.hobo` folder and
+stays after `hobo down` or a failed start, because its volumes are kept too. These checks separate
+accounts that use HoBo. They do not protect the project from a person who can
+edit its files.
+
 Validate integration changes with `pnpm --filter @hobo/cli run test`. Vitest loads workspace packages' built `dist` exports through Node rather than re-transforming that dependency graph through Vite; hobo's own source and tests still use the Vite loader. `@hobo/commands` stays on the Vite loader so dynamic bindle imports resolve `.js` specifiers in TypeScript sources.
 
 ## Local substrate auto-discovery (`src/local-substrates.ts`)
@@ -2249,7 +2349,7 @@ tool result.
   stores this box knows: a secondary store another box uses keeps its copy until
   the session expires.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
-- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer it waits while the issuer retries the sign-out up to five times, about 15 seconds, then returns the same code, keeps the cookie, and says the session may still be live. The undelivered sign-out stays on record: any later login command tries it again, and running `--revoke` again reports the new outcome. HoBo never signs out a session whose cookie does not match the revoked one; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
+- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer it waits while the issuer retries the sign-out up to five times, about 15 seconds, then returns the same code, keeps the cookie, and says the session may still be live. The undelivered sign-out stays on record: any later login command tries it again, and running `--revoke` again reports the new outcome. A retry never counts a session as gone while the auth store still has it, so it also needs the issuer and signing key the session was created with. HoBo never signs out a session whose cookie does not match the revoked one; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
 - **Toolchain (`hobo doctor`):** in a project with `mise.toml`, `data.toolchain` compares the installed `node`, `pnpm` and `turbo` against their pins in `mise.toml` and the `package.json` `packageManager`/`turbo` entries, and runs `mise doctor` and `pnpm doctor`; each drift or reported problem becomes a remediation line.
 
@@ -2583,7 +2683,26 @@ the owner store, and gives access to maintenance keys of its own. It refuses
 the names of the deployment's credentials. Work inside `exclusive` keeps
 `hobo up` and `hobo down` for the same project waiting, for up to 45 seconds,
 until it ends. `approved` reads the recorded approval again, so a long-running
-application follows later approvals. Call `close` to sign out.
+application follows later approvals. Opening it, `approved`, `key` and `exclusive`
+are refused while the project is signed in as an account that does not own the
+local deployment. Call `close` to sign out.
+
+`savedKey` reads the maintenance key that a backup of another installation names.
+`restore` puts such a backup into an empty project. It refuses a project that has
+containers or volumes, or whose owner entries hold other data keys. Then it runs
+the application's `load`, saves the backup's data keys under the new project and
+creates a new access credential, so the original one is not accepted. If `load`
+fails, `restore` removes the containers, networks and volumes of that project.
+After an interruption, or if the owner store does not confirm an entry, `hobo up`
+refuses to start until the restore is repeated. `restore` holds `exclusive`
+itself, so do not call one inside the other. A Bindle without saved credentials
+cannot be restored this way.
+
+`restore` also records the new copy in the owner store as
+`HOBO_<ID>_ACTIVE_COPY`. From then on `hobo up` starts only the newest copy, so
+two copies cannot both run scheduled work. The record does not stop services
+that are already running, and the control page can still resume a paused copy.
+Stop every earlier copy with `hobo down` before you restore.
 
 Run the prebuilt preview and promote the same receipt through this session.
 A staged deployment cannot read production configuration. Promotion
