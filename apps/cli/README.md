@@ -1920,8 +1920,9 @@ tool result.
 - **No session cache:** every session check reads the auth store, so a sign-out
   on one box ends the session on every box that shares the store. Setup no longer
   offers `--storage secondary-sqlite`. A profile that names it is read as
-  `sqlite-shared`, and `better-auth-secondary.sqlite` files are unused and can be
-  deleted.
+  `sqlite-shared`, and `better-auth-secondary.sqlite` files are unused. Delete
+  them once every box runs this version: a box on an earlier version still trusts
+  them, so it can accept a session after `--revoke` until its cached copy expires.
 - **Interrupted sign-out:** `$HOBO_HOME/ended-auth-sessions` keeps the session's
   digest and id, never its token, until a revoke is confirmed. If the process stops
   after the store ended the session, running `--revoke` again can confirm it.
