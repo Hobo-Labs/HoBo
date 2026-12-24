@@ -7,6 +7,10 @@ import type {
 	ProviderClass,
 	SelectionCandidate,
 } from "@hobo/manifest-profiles";
+import {
+	type InapplicableChecks,
+	inapplicableCheckRefusal,
+} from "@hobo/manifest-request";
 import type { ResourceDefinition } from "./catalog.js";
 
 export const RESOURCE_DEFINITION_SCHEMA = "hobo.resource-definition" as const;
@@ -66,6 +70,7 @@ export type ResourceDefinitionSemantics = {
 	readonly supportsRevocation: boolean;
 	readonly sponsorExposureMinorUnits: number;
 	readonly secretCustodyAvailable: boolean;
+	readonly inapplicableChecks?: InapplicableChecks;
 };
 
 export class ResourceDefinitionError extends Error {
@@ -131,6 +136,21 @@ export function parseProfileDefinition(
 			"declares semantics but names no executor",
 		);
 	}
+	if (semantics.inapplicableChecks !== undefined) {
+		const excused = Object.entries(semantics.inapplicableChecks);
+		if (excused.length === 0) {
+			throw new ResourceDefinitionError(
+				definition.id,
+				"inapplicableChecks must be absent rather than empty",
+			);
+		}
+		for (const [check, reason] of excused) {
+			const refusal = inapplicableCheckRefusal(semantics, check, reason);
+			if (refusal !== undefined) {
+				throw new ResourceDefinitionError(definition.id, refusal);
+			}
+		}
+	}
 	return definition;
 }
 
@@ -166,6 +186,9 @@ export function profileProduct(definition: ResourceDefinition) {
 		sponsorExposureMinorUnits: semantics.sponsorExposureMinorUnits,
 		hasRegisteredDriver: semantics.executorRef.length > 0,
 		secretCustodyAvailable: semantics.secretCustodyAvailable,
+		...(semantics.inapplicableChecks !== undefined
+			? { inapplicableChecks: semantics.inapplicableChecks }
+			: undefined),
 	};
 	return { semantics, candidate };
 }
