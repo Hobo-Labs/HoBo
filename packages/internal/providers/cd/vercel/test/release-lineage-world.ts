@@ -10,6 +10,9 @@ import {
 	type Digest,
 	ReleaseRecordedRecordSchema,
 	ReleaseRecordSchema,
+	SET_SCHEMA,
+	SetOrigin,
+	SetRecordSchema,
 	VerificationVerdict,
 } from "@hobo/cd-core";
 import { releaseId } from "@hobo/cd-core/builds";
@@ -260,32 +263,77 @@ export async function openLineageWorld() {
 		);
 		return operated;
 	}
-	async function recover(source: Pick<Rollout, "app"> & { planId: Digest }) {
-		const { operationId, planId } = await operate({
-			app: source.app,
-			version: "2.3.0",
-			generation: 2,
-			operation: "restore",
+	async function interrupt(rollout: Rollout, currentSetId?: string) {
+		const accepted = await accept(rollout);
+		const { plan, planId, targetId } = accepted;
+		const operationId = releaseOperationId({
+			plan,
+			targetId,
+			stepId: "publish",
+			action: "deploy",
 		});
 		const data = {
 			operationId,
-			stepId: "publish",
 			planDigest: planId,
-			sourcePlan: source.planId,
-			sourceStep: "publish",
-			at: now(),
+			targetId,
+			stepId: "publish",
+			action: "deploy",
+			requestDigest: proof,
+			approvedGeneration: plan.generation,
+			fence: "1",
 		};
+		const recorded = { tenant, actor: owner, expectedSeq: 0 };
 		await store.append(
-			`cd-recovery-${operationId}`,
+			`cd-operation-${operationId}`,
 			[
-				{ type: "release.RecoveryRequested", data },
+				{ type: "release.OperationIntent", data },
+				{ type: "release.OperationUncertain", data },
+			],
+			recorded,
+		);
+		await store.append(
+			releaseRolloutStream(plan),
+			[
 				{
-					type: "release.RecoveryObserved",
-					data: { ...data, status: "READY" },
+					type: "release.StepObserved",
+					data: {
+						planDigest: planId,
+						stepId: "publish",
+						startedAt: now(),
+						status: "UNKNOWN_OUTCOME",
+					},
 				},
 			],
-			{ tenant, actor: owner, expectedSeq: 0 },
+			recorded,
 		);
+		if (currentSetId)
+			await store.append(
+				CD_STREAMS.campSpec("production"),
+				[
+					{
+						type: CD_EVENTS.SetCreated,
+						data: toJson(
+							SetRecordSchema,
+							create(SetRecordSchema, {
+								schemaVersion: SET_SCHEMA,
+								setId: currentSetId,
+								tenant,
+								campId: "production",
+								buildId: digest("build"),
+								planHash: proof,
+								contentHash: proof,
+								resolvedSetDigest: proof,
+								resolvedSetBytes: 1n,
+								origin: SetOrigin.PROMOTION,
+								gateDecisionId: "gate_1",
+								createdAt: new Date(now()).toISOString(),
+							}),
+						),
+					},
+				],
+				recorded,
+			);
+		return { ...accepted, operationId };
 	}
 	async function reject(rollout: Rollout) {
 		const prepared = await prepare(rollout);
@@ -405,7 +453,7 @@ export async function openLineageWorld() {
 			conditions.set(app, condition),
 		accept,
 		settle,
-		recover,
+		interrupt,
 		reject,
 		async close() {
 			server.closeAllConnections();
