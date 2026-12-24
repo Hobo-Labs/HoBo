@@ -893,6 +893,7 @@ export function options(
 		api: { kind: "github.com" },
 		resolveCredential: async () => TOKEN,
 		artifacts: store,
+		retryDelaysMs: [],
 		...overrides,
 	};
 }
