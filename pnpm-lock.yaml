@@ -516,6 +516,9 @@ importers:
       '@hobo-labs/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/bindles
       '@hobo/cd':
         specifier: workspace:*
         version: link:../cd
@@ -534,6 +537,9 @@ importers:
       '@hobo/cd-package-registries':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cd/package-registries
+      '@hobo/cd-pagerduty':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cd/pagerduty
       '@hobo/cd-release':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cd/release
@@ -630,6 +636,9 @@ importers:
       '@hobo/data-convex':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/convex
+      '@hobo/data-core':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/core
       '@hobo/data-cqrs':
         specifier: workspace:*
         version: link:../../packages/internal/data/cqrs
@@ -645,6 +654,9 @@ importers:
       '@hobo/data-prisma-postgres':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/prisma-postgres
+      '@hobo/data-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/sqlite
       '@hobo/data-upstash':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/upstash
@@ -708,6 +720,9 @@ importers:
       '@hobo/observability-replay':
         specifier: workspace:*
         version: link:../../packages/internal/observability/replay
+      '@hobo/packs-better-auth':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/packs/better-auth
       '@hobo/relay':
         specifier: workspace:*
         version: link:../relay
@@ -747,6 +762,9 @@ importers:
       '@hobo/secrets-opensesame':
         specifier: workspace:*
         version: link:../../packages/internal/providers/secrets/opensesame
+      '@hobo/trails':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/trails
       '@hobo/ui-connect':
         specifier: workspace:*
         version: link:../../packages/internal/ui/connect
@@ -796,9 +814,6 @@ importers:
       '@hobo/agent-skills':
         specifier: workspace:*
         version: link:../../tools/agent-skills
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../packages/internal/core/bindles
       '@hobo/camps':
         specifier: workspace:*
         version: link:../../packages/internal/core/camps
@@ -808,9 +823,6 @@ importers:
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../../packages/internal/core/contracts
-      '@hobo/data-core':
-        specifier: workspace:*
-        version: link:../../packages/internal/data/core
       '@hobo/data-events':
         specifier: workspace:*
         version: link:../../packages/internal/data/events
@@ -820,9 +832,6 @@ importers:
       '@hobo/data-postgres':
         specifier: workspace:*
         version: link:../../packages/internal/data/postgres
-      '@hobo/data-sqlite':
-        specifier: workspace:*
-        version: link:../../packages/internal/data/sqlite
       '@hobo/economics-backend-routing':
         specifier: workspace:*
         version: link:../../packages/internal/economics/backend-routing
@@ -865,9 +874,6 @@ importers:
       '@hobo/testing-core':
         specifier: workspace:*
         version: link:../../packages/internal/testing/core
-      '@hobo/trails':
-        specifier: workspace:*
-        version: link:../../packages/internal/core/trails
       '@hobo/yard-vercel':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/vercel-yard
@@ -956,6 +962,9 @@ importers:
       fast-check:
         specifier: ^4.3.0
         version: 4.9.0
+      playwright:
+        specifier: 1.62.1
+        version: 1.62.1
 
   apps/relay:
     dependencies:
@@ -1139,8 +1148,8 @@ importers:
         version: 7.5.2(@astrojs/markdown-remark@7.4.0(supports-color@11.0.0))(@types/node@24.19.5)(@vercel/blob@2.9.0)(@vercel/functions@3.13.0(@aws-sdk/credential-provider-web-identity@3.972.90)(ws@8.23.2))(aws4fetch@1.0.20)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
     devDependencies:
       '@ai-sdk/anthropic':
-        specifier: 4.0.122
-        version: 4.0.122(zod@4.6.7)
+        specifier: 4.0.126
+        version: 4.0.126(zod@4.6.7)
       '@ai-sdk/gateway':
         specifier: 4.0.177
         version: 4.0.177(zod@4.6.7)
@@ -1388,15 +1397,24 @@ importers:
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../packages/internal/cd/core
+      '@hobo/cli':
+        specifier: workspace:*
+        version: link:../../apps/cli
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
+      '@hobo/data-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/sqlite
       '@hobo/management':
         specifier: workspace:*
         version: link:../../packages/internal/core/management
+      '@hobo/redaction':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/redaction
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/local
@@ -1488,6 +1506,9 @@ importers:
       '@alchemy.run/cloudflare':
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(@cloudflare/workers-types@5.20261117.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.5)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.2)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.22.0)(typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d))(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/internal/core/bindles
@@ -1509,6 +1530,9 @@ importers:
       '@hobo/cloud-webernetes':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/webernetes
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/kernel
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
@@ -2844,6 +2868,37 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0(supports-color@11.0.0))(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/internal/economics/billing:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
+      '@hobo/economics-calculator':
+        specifier: workspace:*
+        version: link:../calculator
+      pg:
+        specifier: 8.22.0
+        version: 8.22.0
+    devDependencies:
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0(supports-color@11.0.0))(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/internal/economics/broker:
     dependencies:
       '@bufbuild/protobuf':
@@ -3871,6 +3926,31 @@ importers:
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0(supports-color@11.0.0))(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/internal/providers/cd/pagerduty:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../../../cd/core
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
+    devDependencies:
+      '@hobo/data-eventstore-sqlite':
+        specifier: workspace:*
+        version: link:../../../data/eventstore-sqlite
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -7717,6 +7797,12 @@ packages:
 
   '@ai-sdk/anthropic@4.0.122':
     resolution: {integrity: sha512-6/pzYaqcZFavJUqKYhi9BoR5in1O/KGIseLN6vwWYOprHtwmm1T4TBUd70hsUaEWfMGcRj8h75yUCzO6xu3vyQ==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/anthropic@4.0.126':
+    resolution: {integrity: sha512-XxEpScftg7EmzA2SHBbE5HTn6jzUXvhAhM7WPQ7zST2eXofpLfffAu3TW98I82ytZDaD2fsteMZN0aBXQRwfnQ==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
@@ -19999,6 +20085,12 @@ snapshots:
     dependencies:
       '@ai-sdk/provider': 4.0.42
       '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
+      zod: 4.6.7
+
+  '@ai-sdk/anthropic@4.0.126(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.43
+      '@ai-sdk/provider-utils': 5.0.97(zod@4.6.7)
       zod: 4.6.7
 
   '@ai-sdk/gateway@4.0.169(zod@4.6.7)':

@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { inspectImage, type Run } from "./host.mts";
@@ -20,6 +20,7 @@ export async function prepareImages(
 	scratch: string,
 	release: Release,
 	offline: boolean,
+	buildOptions: readonly string[] = [],
 ): Promise<ImageIds> {
 	const { images, revision } = release;
 
@@ -86,10 +87,14 @@ export async function prepareImages(
 	async function application(service: keyof typeof dockerfiles) {
 		const image = images[service];
 		if (!offline) {
-			const id = await run(
+			const receipt = join(scratch, `${service}.id`);
+			await run(
 				"docker",
 				"build",
-				"--quiet",
+				"--progress=plain",
+				"--iidfile",
+				receipt,
+				...buildOptions,
 				"--platform",
 				"linux/amd64",
 				"--file",
@@ -100,6 +105,7 @@ export async function prepareImages(
 				image,
 				source,
 			);
+			const id = (await readFile(receipt, "utf8")).trim();
 			if ((await inspectImage(run, image, revision)) !== id)
 				throw new Error(`Unexpected build receipt for ${image}.`);
 			return id;

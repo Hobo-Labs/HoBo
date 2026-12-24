@@ -27,7 +27,6 @@ const thresholds: Thresholds = {
 	maxQueueDwellP90Minutes: 60,
 	maxRunlessEntryMinutes: 10,
 	maxQueueStallMinutes: 30,
-	maxRequests: 600,
 };
 
 const at = (clock: string) => `2026-12-23T${clock}:00Z`;
@@ -66,6 +65,7 @@ function fakeGithub(refuse = false) {
 	const http: Http = {
 		token: "",
 		requests: () => 0,
+		allowance: () => undefined,
 		raw: () => Promise.reject(new Error("unused")),
 		async github(path, request): Promise<JsonValue> {
 			paths.push(path);

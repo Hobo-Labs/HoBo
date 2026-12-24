@@ -224,9 +224,11 @@ export async function createControlApiServer(
 				}
 				if (
 					req.url === "/operations" ||
+					req.url?.startsWith("/operations?") ||
 					req.url === "/operations/sign-in" ||
 					req.url === "/v1/operations" ||
 					req.url === "/v1/operations/confirm" ||
+					req.url === "/v1/operations/install" ||
 					req.url === "/v1/operations/report" ||
 					req.url === "/v1/operations/stack"
 				) {
@@ -759,6 +761,36 @@ function controlApiDocument(
 								},
 							},
 						}),
+						"/v1/operations/install": {
+							post: {
+								summary: "Install the application or read its progress",
+								requestBody: {
+									required: true,
+									content: {
+										"application/json": {
+											schema: {
+												type: "object",
+												additionalProperties: false,
+												required: ["intent"],
+												properties: {
+													intent: {
+														type: "string",
+														enum: ["install", "progress"],
+													},
+												},
+											},
+										},
+									},
+								},
+								responses: {
+									"200": { description: "Current installation" },
+									"400": { description: "Invalid command" },
+									"403": { description: "Resource access denied" },
+									"409": { description: "Installation not supported" },
+									"503": { description: "Unavailable" },
+								},
+							},
+						},
 						"/v1/operations/confirm": {
 							post: {
 								summary: "Record that the owner saw the application reply",
