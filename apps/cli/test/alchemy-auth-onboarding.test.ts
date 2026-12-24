@@ -402,7 +402,8 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 					"HOBO_AUTH_SECRET",
 					"second-session-signing-secret-at-least-32-chars",
 				),
-			revoke: () => cli.run(makeLoginInput({ revoke: true, home }, home)),
+			revoke: (flags: NamedFlags = {}) =>
+				cli.run(makeLoginInput({ revoke: true, home, ...flags }, home)),
 			resume: () => cli.run(makeLoginInput({ resume: true, home }, home)),
 			authDb,
 			sessions: (path = authDb) => {
@@ -529,6 +530,23 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 			revocation: "already-gone",
 		});
 	});
+
+	it("does not confirm a revoke while the auth store still has the session", async () => {
+		const box = await signIn("still-stored");
+		recordEndedAuthSession(box.home, {
+			handleDigest: loadHoboProfile(box.home)?.alchemyAuth?.handleDigest ?? "",
+			issuerSessionId: "synthetic-session",
+			authDbPath: box.authDb,
+		});
+		const refused = await box.revoke({ issuer: "https://auth.example.test" });
+		expect(refused).toMatchObject({
+			ok: false,
+			code: "HOBO_AUTH_REVOCATION_UNCONFIRMED",
+		});
+		expect(box.sessions()).toBe(1);
+		expect((await box.revoke()).data).toMatchObject({ revoked: true });
+		expect(box.sessions()).toBe(0);
+	}, 60_000);
 
 	it("loads a profile that names the removed session cache", async () => {
 		const box = await signIn("older");
