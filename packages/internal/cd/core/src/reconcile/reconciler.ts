@@ -516,7 +516,8 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 			if (
 				previous &&
 				previous.status === observed.status &&
-				previous.setId === observed.setId
+				previous.setId === observed.setId &&
+				driftFindings(previous).length === 0
 			)
 				return observed;
 			return report(lease, observed);
@@ -598,7 +599,11 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 								),
 							])
 						: after;
-				if (remediated.status === ReconcileStatus.CONVERGED)
+				if (
+					remediated.status === ReconcileStatus.CONVERGED ||
+					(remediated.status === ReconcileStatus.BLOCKED &&
+						driftFindings(remediated).length === 0)
+				)
 					m.lastDriftFingerprint = undefined;
 				return report(lease, remediated);
 			}
