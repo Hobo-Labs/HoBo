@@ -49,7 +49,11 @@ and the exact program and desired-spec hashes in the deployment stream. It
 passes that generation through the generic IaC program to the executor and
 only reuses it on crash recovery when the trusted host verifies that the exact
 generation cannot overlap or duplicate a prior effect. A changed
-in-flight operation, or one without that guarantee, enters reconciliation. A
+in-flight operation, or one without that guarantee, enters reconciliation. So
+does a resumed apply that fails, whether or not the failure is retryable: the
+failure proves nothing about the interrupted attempt, which may have created the
+resource. A failure recorded for an apply that was not interrupted can still be
+retried or rolled back. A
 trusted route issuer must bind the generation to its tenant,
 deployment, resource and action, and fence prior uncertain effects before
 authorizing a successor.
@@ -403,7 +407,12 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   for reads. It returns no events to an account that does not hold the deployment, or
   to another tenant. Every account in the tenant can read an anonymous deployment
   that nobody has claimed, an imported one that nobody has deployed, and one whose
-  holder's identity has been erased.
+  holder's identity has been erased. An account that has offered an anonymous
+  deployment to another keeps its access until the offer is accepted. Pass `identity`
+  (the account's token issuer and tenant) in the scope or `GatewayContext` when you know it. It is
+  recorded with the holder, also when the holder was recorded without one, and from then on an account with the same name from
+  another issuer or tenant, or one without an identity, is refused. Only an account from
+  the same issuer and tenant can accept an offer that recorded an identity.
 - **Gateway** (`src/gateway/`) — command ingress. Authenticates + authorizes the
   principal, turns a `Deploy` command into facts, and serves read models.
   Commands are never stored; only past-tense events are appended. With a
@@ -462,7 +471,10 @@ Records, messages, data shapes, and objects are defined in protobuf
 (`data-models/cloud.proto`) with CUE constraints (`data-models/cloud.cue`). The
 TypeScript domain types are **parsed derived types** (parse, don't validate): the
 constructors in `src/plan-types.ts` are the only way to build a plan value, so
-downstream code never re-validates a raw record. The orchestrator, compensation
+downstream code never re-validates a raw record. Before each append
+to a fenced stream they read its fence with `loadFenceToken`, which asks a store's
+asynchronous `loadStreamHead` when it has one, as the PostgreSQL stores do, and
+otherwise its `getStreamHead`. The orchestrator, compensation
 and compose review index plan resources with `resourcesByName`, which throws
 `DeploymentPlanError` for two resources with one name instead of keeping the last.
 Merged Yard binding realization parameters are a null-prototype record, so a

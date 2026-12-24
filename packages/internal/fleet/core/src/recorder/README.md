@@ -57,8 +57,9 @@ fleet usage types (D40).
   refused once; refusals log `hobo_fleet_observation_rejected`) and the
   recorder's reliability, signs it and publishes it.
 - `fleet.member.active`: the time each member was `ACTIVE` as seen at each
-  tick, emitted once per member per completed UTC hour (unit `hour`,
-  metadata `hour` and a deterministic `usageKey` a sink can deduplicate on).
+  tick, emitted once per member per completed UTC hour (unit `hour`). The
+  timestamp is the start of that hour, so the hour is billed in its own month,
+  and the deterministic `usageKey` lets a sink count it once.
   When an emit fails, the next tick sends the unsent members of that hour
   again with the same key and quantity.
 - Drive `tick()` about once a second.

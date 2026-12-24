@@ -225,8 +225,13 @@ export async function getProject(
 	input: { readonly projectId: string; readonly teamId?: string },
 	options: ApiCallOptions = {},
 ): Promise<VercelProjectView> {
-	const operation = "getProject";
-	const parsed = await readProject(transport, credential, input, options);
+	return projectView(
+		await readProject(transport, credential, input, options),
+		"getProject",
+	);
+}
+
+function projectView(parsed: JsonObject, operation: string): VercelProjectView {
 	return {
 		id: requireString(parsed, "id", operation),
 		name: requireString(parsed, "name", operation),
@@ -269,17 +274,16 @@ async function readProject(
 
 export type ProjectObservation =
 	| { readonly state: "owned-by-sponsor"; readonly accountId: string }
+	| {
+			readonly state: "transferring";
+			readonly accountId: string;
+			readonly targetAccountId?: string;
+	  }
 	| { readonly state: "already-transferred"; readonly accountId: string }
 	| { readonly state: "unreachable-by-sponsor" };
 
 /**
  * The observe/adopt step after an ambiguous mutation.
- *
- * Three outcomes matter and they are genuinely different: the project is still
- * ours (issue a fresh transfer request), the project has moved (the claim
- * already happened — adopt it, do not re-create), or our credential can no
- * longer see it at all (which is also consistent with a completed transfer and
- * must not be reported as a provisioning failure).
  */
 export async function observeOrAdoptProject(
 	transport: VercelTransport,
@@ -288,10 +292,15 @@ export async function observeOrAdoptProject(
 	options: ApiCallOptions = {},
 ): Promise<ProjectObservation> {
 	try {
-		const project = await getProject(transport, credential, input, options);
-		return project.accountId === credential.sponsorAccountId
-			? { state: "owned-by-sponsor", accountId: project.accountId }
-			: { state: "already-transferred", accountId: project.accountId };
+		const operation = "observeOrAdoptProject";
+		const project = await readProject(transport, credential, input, options);
+		const { accountId } = projectView(project, operation);
+		const transfer = runningTransfer(project, accountId, operation);
+		if (transfer !== undefined)
+			return { state: "transferring", accountId, ...transfer };
+		return accountId === credential.sponsorAccountId
+			? { state: "owned-by-sponsor", accountId }
+			: { state: "already-transferred", accountId };
 	} catch (error) {
 		if (
 			error instanceof VercelProviderError &&
@@ -332,6 +341,7 @@ function laterError(
 function transferField<T extends JsonValue>(
 	project: JsonObject,
 	field: string,
+	operation: string,
 	accepts: (value: JsonValue | undefined) => value is T,
 ): T | undefined {
 	const value = Object.hasOwn(project, field) ? project[field] : undefined;
@@ -340,18 +350,38 @@ function transferField<T extends JsonValue>(
 	throw new VercelProviderError(
 		"PROVIDER_CONTRACT_CHANGED",
 		`vercel returned an unreadable ${field}`,
-		{ detail: { operation: "removeSponsoredProject", field } },
+		{ detail: { operation, field } },
 	);
 }
 
-function isTransferring(project: JsonObject, sponsorAccountId: string) {
-	const started = transferField(project, "transferStartedAt", isJsonNumber);
-	const completed = transferField(project, "transferCompletedAt", isJsonNumber);
-	const target = transferField(project, "transferToAccountId", isJsonString);
-	return (
-		(started ?? 0) > (completed ?? 0) ||
-		(target !== undefined && target !== sponsorAccountId)
+function runningTransfer(
+	project: JsonObject,
+	accountId: string,
+	operation: string,
+): { readonly targetAccountId?: string } | undefined {
+	const started = transferField(
+		project,
+		"transferStartedAt",
+		operation,
+		isJsonNumber,
 	);
+	const completed = transferField(
+		project,
+		"transferCompletedAt",
+		operation,
+		isJsonNumber,
+	);
+	const targetAccountId = transferField(
+		project,
+		"transferToAccountId",
+		operation,
+		isJsonString,
+	);
+	const running =
+		(started ?? 0) > (completed ?? 0) ||
+		(targetAccountId !== undefined && targetAccountId !== accountId);
+	if (!running) return undefined;
+	return targetAccountId === undefined ? {} : { targetAccountId };
 }
 
 async function visibleProject(
@@ -405,7 +435,7 @@ export async function removeSponsoredProject(
 		);
 	if (requireString(project, "accountId", operation) !== sponsorAccountId)
 		return "claimed";
-	if (isTransferring(project, sponsorAccountId)) {
+	if (runningTransfer(project, sponsorAccountId, operation) !== undefined) {
 		const { transferStartedAt: started } = project;
 		const stalled =
 			isJsonNumber(started) && nowMs - started > STALLED_TRANSFER_MS;

@@ -22,7 +22,7 @@ afterEach(async () => {
 describe("@hobo/runtime-dapr", () => {
 	it("package id + tenant-scoped app id", () => {
 		expect(HOBO_RUNTIME_DAPR_PACKAGE).toBe("@hobo/runtime-dapr");
-		expect(tenantScopedAppId("acme", "prod", "api")).toBe("acme.prod.api");
+		expect(tenantScopedAppId("acme", "prod", "api")).toBe("acme--prod--api");
 	});
 
 	it("ensure reports dapr kind and simulated fidelity offline", async () => {

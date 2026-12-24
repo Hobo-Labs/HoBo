@@ -324,15 +324,13 @@ describe("createRegistryProjection", () => {
 			box.keys.memberId,
 			box.keys.memberId,
 		]);
-		expect(active.map((event) => event.metadata?.hour)).toEqual([
+		expect(active.map((event) => event.timestamp)).toEqual([
 			iso(START - HOUR),
 			iso(START),
 			iso(START + HOUR),
 		]);
 		expect(active.map((event) => event.quantity)).toEqual([0.5, 1, 1]);
-		expect(new Set(active.map((event) => event.metadata?.usageKey)).size).toBe(
-			3,
-		);
+		expect(new Set(active.map((event) => event.usageKey)).size).toBe(3);
 	});
 
 	it("bills every completed hour once after a metering sink fails once", async () => {
@@ -347,7 +345,7 @@ describe("createRegistryProjection", () => {
 					failNext = false;
 					throw new Error("metering sink briefly unavailable");
 				}
-				const hour = String(event.metadata?.hour);
+				const hour = event.timestamp;
 				flaky.set(hour, (flaky.get(hour) ?? 0) + event.quantity);
 			},
 		});
@@ -362,8 +360,7 @@ describe("createRegistryProjection", () => {
 			(event) => event.eventType === "fleet.member.active",
 		);
 		const quantities = new Map<unknown, number>();
-		for (const event of active)
-			quantities.set(event.metadata?.usageKey, event.quantity);
+		for (const event of active) quantities.set(event.usageKey, event.quantity);
 		expect([...quantities.values()]).toEqual([1, 1]);
 		expect(active.every((event) => event.quantity === 1)).toBe(true);
 		expect(Object.fromEntries(flaky)).toEqual({

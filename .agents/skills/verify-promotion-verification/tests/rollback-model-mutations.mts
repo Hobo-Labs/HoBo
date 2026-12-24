@@ -10,9 +10,10 @@ const cases=[
     ['CheckClaim','OneRunningOperation'], ['CheckFence','CurrentClaimBeforeEffect'],
     ['CheckDoubt','NoRelativeRollbackInDoubt'], ['CheckApplied','NoReplacementOfApplied'],
   ]],
-  ['RollbackExecutionFence', ['CheckUnique','CheckStored','CheckAck','CheckLegacy'], [
+  ['RollbackExecutionFence', ['CheckUnique','CheckStored','CheckAck','CheckLegacy','CheckNamed','CheckBase'], [
     ['CheckUnique','AtMostOneEffect'], ['CheckStored','StoredClaimBeforeEffect'],
     ['CheckAck','MatchingAckBeforeEffect'], ['CheckLegacy','NoUnfinishedLegacyEffect'],
+    ['CheckNamed','AtMostOneEffect'], ['CheckBase','AtMostOneSetChange'],
   ]],
   ['RollbackRequestSnapshot', ['CheckSnapshot'], [
     ['CheckSnapshot','EffectMatchesAuthorization'],
