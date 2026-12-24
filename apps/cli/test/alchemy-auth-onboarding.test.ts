@@ -971,4 +971,64 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		);
 		expect(resumedFresh.ok).toBe(true);
 	});
+
+	it("recovers after a refused store and migrates the store of a Ready workspace", async () => {
+		const home = makeTempDir("hobo-alchemy-ready-store-");
+		let heldCookieHeader: string | null = null;
+		const cli = createBrokerAwareLoginCommand({
+			env: { HOBO_HOME: home },
+			alchemyAuth: () => ({
+				resolveOwnerSecret: (name: string) =>
+					name === "HOBO_AUTH_SECRET"
+						? "ready-store-signing-secret-at-least-32-chars"
+						: undefined,
+				sessionCustody: {
+					getSessionCookie: () => heldCookieHeader,
+					putSessionCookie: (cookie: string) => {
+						heldCookieHeader = cookie;
+					},
+				},
+			}),
+		});
+		const setup = () =>
+			cli.run(
+				makeLoginInput(
+					{
+						setup: true,
+						home,
+						workspace: "ws-ready-store",
+						session: "sess-ready-store",
+						email: "ready-store@hobo.localhost",
+						box: "box-ready-store",
+					},
+					home,
+				),
+			);
+		const store = (sql: string) => {
+			const db = openSqlite(join(home, "better-auth.sqlite"));
+			try {
+				return db.prepare(sql).all();
+			} finally {
+				db.close();
+			}
+		};
+		const sessionIndex =
+			"SELECT name FROM sqlite_master WHERE name = 'session_userId_idx'";
+
+		store('CREATE TABLE "user" ("id" text primary key)');
+		expect((await setup()).code).toBe("HOBO_AUTH_STORE_NOT_READY");
+		store('DROP TABLE "user"');
+		expect((await setup()).data).toMatchObject({ workspacePhase: "Ready" });
+		store('DROP INDEX "session_userId_idx"');
+		expect((await setup()).data).toMatchObject({ workspacePhase: "Ready" });
+		expect(store(sessionIndex)).toHaveLength(1);
+
+		store('DROP INDEX "session_userId_idx"');
+		store('DROP INDEX "account_userId_idx"');
+		store('CREATE INDEX "account_userId_idx" ON "account" (lower("userId"))');
+		const refused = await setup();
+		expect(refused.ok).toBe(false);
+		expect(refused.code).toBe("HOBO_AUTH_STORE_NOT_READY");
+		expect(store(sessionIndex)).toHaveLength(0);
+	});
 });

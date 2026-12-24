@@ -516,6 +516,9 @@ importers:
       '@hobo-labs/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/bindles
       '@hobo/cd':
         specifier: workspace:*
         version: link:../cd
@@ -630,6 +633,9 @@ importers:
       '@hobo/data-convex':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/convex
+      '@hobo/data-core':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/core
       '@hobo/data-cqrs':
         specifier: workspace:*
         version: link:../../packages/internal/data/cqrs
@@ -645,6 +651,9 @@ importers:
       '@hobo/data-prisma-postgres':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/prisma-postgres
+      '@hobo/data-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/sqlite
       '@hobo/data-upstash':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/upstash
@@ -708,6 +717,9 @@ importers:
       '@hobo/observability-replay':
         specifier: workspace:*
         version: link:../../packages/internal/observability/replay
+      '@hobo/packs-better-auth':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/packs/better-auth
       '@hobo/relay':
         specifier: workspace:*
         version: link:../relay
@@ -747,6 +759,9 @@ importers:
       '@hobo/secrets-opensesame':
         specifier: workspace:*
         version: link:../../packages/internal/providers/secrets/opensesame
+      '@hobo/trails':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/trails
       '@hobo/ui-connect':
         specifier: workspace:*
         version: link:../../packages/internal/ui/connect
@@ -796,9 +811,6 @@ importers:
       '@hobo/agent-skills':
         specifier: workspace:*
         version: link:../../tools/agent-skills
-      '@hobo/bindles':
-        specifier: workspace:*
-        version: link:../../packages/internal/core/bindles
       '@hobo/camps':
         specifier: workspace:*
         version: link:../../packages/internal/core/camps
@@ -808,9 +820,6 @@ importers:
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../../packages/internal/core/contracts
-      '@hobo/data-core':
-        specifier: workspace:*
-        version: link:../../packages/internal/data/core
       '@hobo/data-events':
         specifier: workspace:*
         version: link:../../packages/internal/data/events
@@ -820,9 +829,6 @@ importers:
       '@hobo/data-postgres':
         specifier: workspace:*
         version: link:../../packages/internal/data/postgres
-      '@hobo/data-sqlite':
-        specifier: workspace:*
-        version: link:../../packages/internal/data/sqlite
       '@hobo/economics-backend-routing':
         specifier: workspace:*
         version: link:../../packages/internal/economics/backend-routing
@@ -865,9 +871,6 @@ importers:
       '@hobo/testing-core':
         specifier: workspace:*
         version: link:../../packages/internal/testing/core
-      '@hobo/trails':
-        specifier: workspace:*
-        version: link:../../packages/internal/core/trails
       '@hobo/yard-vercel':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/vercel-yard

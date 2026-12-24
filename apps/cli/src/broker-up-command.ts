@@ -111,6 +111,7 @@ import {
 } from "./static-site.js";
 import { staticSiteBindle, staticSiteName } from "./static-site-bindle.js";
 import { importTypeScriptModule } from "./typescript-module-import.js";
+import { undeployableResourceRefusal } from "./undeployable-resource.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
 const systemAssignedPort = async () => 0;
@@ -405,6 +406,14 @@ export function createBrokerAwareUpCommand(
 				if (target.kind === "local") {
 					// Event-sourced Yard lane when runtime is wired (claim/inspect).
 					if (yardUp && offerPlan && !site && !flags.rotateAccess) {
+						if (deps.runtime && !budgetRequiredNow()) {
+							const refused = await undeployableResourceRefusal(
+								deps.runtime,
+								projectDir,
+								{ env, region: flags.region },
+							);
+							if (refused) return refused;
+						}
 						let attempt: OfferAttempt | undefined;
 						if (offer) {
 							const planned = await offerPlan.run({
