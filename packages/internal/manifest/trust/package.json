@@ -19,7 +19,8 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/manifest-profiles": "workspace:*"
+		"@hobo/manifest-profiles": "workspace:*",
+		"@hobo/manifest-request": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/testing-contract-harness": "workspace:*",

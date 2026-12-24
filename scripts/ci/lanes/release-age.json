@@ -1,0 +1,29 @@
+{
+  "id": "release-age",
+  "name": "Seven-day wait on new versions",
+  "from": ".github/workflows/hobo-ci.yml#validate",
+  "events": [
+    "pull_request"
+  ],
+  "verdict": "outside",
+  "paths": [
+    "pnpm-lock.yaml",
+    "scripts/ci/release-age.mts",
+    "scripts/ci/dependency-advisories.mts",
+    "scripts/ci/data-models/release_age.cue",
+    "scripts/lib/pnpm-lockfile.mts",
+    "scripts/ci/lanes/release-age.*"
+  ],
+  "turbo": false,
+  "seconds": 5,
+  "needs": {
+    "install": false,
+    "browser": false,
+    "java": false,
+    "docker": false,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 5,
+  "notes": "Fails when a pull request adds a package version that has been on npm for less than seven days, has no publish time or does not come from the npm registry, and when the registry cannot be read. Its verdict is declared outside, so it never runs in a merge group: every version a group adds was checked on its own pull request, and a registry outage cannot fail the queue. A version only gets older, so a pull request that passed does not fail later because of age. The scheduled Dependency health job reports exceptions that are no longer needed. seconds is a local measurement; the check had no earlier job."
+}

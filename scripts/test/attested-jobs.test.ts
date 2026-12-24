@@ -786,6 +786,10 @@ describe("expressions in the description", () => {
 			true,
 		);
 		assert.equal(value("startsWith('refs/heads/main', 'refs/tags/')"), false);
+		assert.equal(
+			value("format('{1}-{0}-{1}', github.event_name, 7)"),
+			"7-pull_request-7",
+		);
 		assert.deepEqual(
 			value("fromJSON(steps.scope.outputs.shards || '[9]')"),
 			[0, 1, 2],

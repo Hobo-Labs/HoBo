@@ -217,6 +217,10 @@ function operationOf(view: PromotionView): CampOperation {
 
 const LINEAGE_FREE: ReadonlySet<DeltaIntent> = new Set(["down", "depart"]);
 
+function resumable(code: string): boolean {
+	return code === TRAILS_REASON.held || code === TRAILS_REASON.error;
+}
+
 class CampFailure extends Error {
 	constructor(
 		readonly campId: string,
@@ -751,6 +755,24 @@ export function createPromotionService(
 		}
 	}
 
+	async function replaceable(
+		older: PromotionView,
+		progress: CampProgress,
+		newer: PromotionView,
+	): Promise<boolean> {
+		const rolloutId = progress.steps.get(STEP.rollout)?.handle;
+		if (
+			!rolloutId ||
+			!isDriverOnly(older.request) ||
+			!isDriverOnly(newer.request)
+		)
+			return false;
+		const status = (await d.rollouts.get(asRollout(rolloutId)))?.status;
+		return (
+			status === "promoted" || status === "failed" || status === "rolled-back"
+		);
+	}
+
 	async function supersede(
 		older: PromotionView,
 		campId: CampId,
@@ -761,7 +783,11 @@ export function createPromotionService(
 		const progress = older.camps.get(campId);
 		if (!progress || progress.terminal !== undefined) return;
 		const deltaId = progress.steps.get(STEP.resolved)?.handle;
-		if (deltaId && older.request.subject !== BuildSubject.RAIL) {
+		if (
+			deltaId &&
+			!progress.steps.has(STEP.applied) &&
+			older.request.subject !== BuildSubject.RAIL
+		) {
 			const delta = await d.desired.get(asDelta(deltaId));
 			if (delta)
 				await claim.run(() =>
@@ -1218,7 +1244,11 @@ export function createPromotionService(
 					await supersede(view, campId, other, ctx, claim);
 					return;
 				}
-				if (await recordApplied(other, campId, ctx, claim)) held = true;
+				if (
+					(await recordApplied(other, campId, ctx, claim)) &&
+					!(await replaceable(other, theirs, view))
+				)
+					held = true;
 				else await supersede(other, campId, view, ctx, claim);
 			}
 			if (held) return;
@@ -1432,7 +1462,7 @@ export function createPromotionService(
 			);
 			if (expanded === "waiting") return;
 			if (!expanded.ok) {
-				if (expanded.reasons.some((r) => r.code === TRAILS_REASON.held)) return;
+				if (expanded.reasons.some(({ code }) => resumable(code))) return;
 				return fail(expanded.reasons);
 			}
 			await appendStep(view, campId, STEP.expanded, migrationId, ctx, claim);
@@ -1907,6 +1937,11 @@ export function createPromotionService(
 		);
 		if (ran.ok) migrationWaits.delete(key);
 		else {
+			if (ran.reasons.some(({ code }) => code === TRAILS_REASON.error))
+				metric(PROMOTION_METRIC.stepError, ctx.now(), {
+					camp: campId,
+					reason: TRAILS_REASON.error,
+				});
 			const attempts = (last?.attempts ?? 0) + 1;
 			migrationWaits.set(key, {
 				attempts,

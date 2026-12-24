@@ -649,6 +649,19 @@ export function decodeResourceIntent<T>(record: T): ParsedResourceIntent {
 	return parseResourceIntent(input);
 }
 
+function optionalList(
+	value: UnparsedValue,
+	path: string,
+): readonly UnparsedValue[] {
+	if (value === undefined) return [];
+	if (!Array.isArray(value))
+		throw new ResourceIntentError(
+			path,
+			`expected an array, got ${describe(value)}`,
+		);
+	return value;
+}
+
 function decodeCriteria<T>(value: T): DecodedCriteria {
 	const wire = asObject(value, "$.placement");
 	rejectUnknownKeys(wire, "$.placement", [
@@ -657,22 +670,23 @@ function decodeCriteria<T>(value: T): DecodedCriteria {
 		"spread",
 		"pick_n",
 	]);
-	const selectors = Array.isArray(wire.selectors) ? wire.selectors : [];
 	const result: DecodedCriteria = {
-		selectors: selectors.map((entry, index) => {
-			const selector = asObject(entry, `$.placement.selectors[${index}]`);
-			rejectUnknownKeys(selector, `$.placement.selectors[${index}]`, [
-				"key",
-				"op",
-				"values",
-			]);
-			return {
-				key: selector.key,
-				op: selector.op,
-				values: selector.values ?? [],
-			};
-		}),
-		affinities: (Array.isArray(wire.affinities) ? wire.affinities : []).map(
+		selectors: optionalList(wire.selectors, "$.placement.selectors").map(
+			(entry, index) => {
+				const selector = asObject(entry, `$.placement.selectors[${index}]`);
+				rejectUnknownKeys(selector, `$.placement.selectors[${index}]`, [
+					"key",
+					"op",
+					"values",
+				]);
+				return {
+					key: selector.key,
+					op: selector.op,
+					values: selector.values ?? [],
+				};
+			},
+		),
+		affinities: optionalList(wire.affinities, "$.placement.affinities").map(
 			(entry, index) => {
 				const rule = asObject(entry, `$.placement.affinities[${index}]`);
 				rejectUnknownKeys(rule, `$.placement.affinities[${index}]`, [
@@ -712,6 +726,7 @@ export function toResourceIntent(intent: ParsedResourceIntent): ResourceIntent {
 	if (intent.region !== undefined) result.region = intent.region;
 	if (intent.placement !== undefined)
 		result.placement = toPlacementCriteria(intent.placement);
+	if (intent.cadence !== undefined) result.cadence = intent.cadence;
 	return result;
 }
 

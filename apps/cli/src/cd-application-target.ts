@@ -32,6 +32,7 @@ import {
 	installMachine,
 	type MachineRelease,
 	machineTarget,
+	type RecoveryDecision,
 	systemServices,
 } from "./cd-machine.js";
 import { distributionTarget, publishNative } from "./cd-native.js";
@@ -52,23 +53,23 @@ import { hasYardValidation, yardTrail } from "./cd-yard-trail.js";
 import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 import { isJsonString, parseJsonValue } from "./json.js";
 
-const destinations = z
-	.array(
-		z.strictObject({
-			tenant: z.string().min(1),
-			camp: z.string().min(1),
-			bindle: z.string().min(1),
-			enrollment: z.json().transform(parseMachineEnrollment).optional(),
-			allowed: z.array(z.string().regex(/^sha256:[0-9a-f]{64}$/u)).min(1),
-			delivery: z.union([
-				machineTarget,
-				hostedTarget,
-				distributionTarget,
-				yardTarget,
-			]),
-		}),
-	)
-	.min(1);
+const grants = z.array(
+	z.strictObject({
+		tenant: z.string().min(1),
+		camp: z.string().min(1),
+		bindle: z.string().min(1),
+		enrollment: z.json().transform(parseMachineEnrollment).optional(),
+		allowed: z.array(z.string().regex(/^sha256:[0-9a-f]{64}$/u)),
+		delivery: z.union([
+			machineTarget,
+			hostedTarget,
+			distributionTarget,
+			yardTarget,
+		]),
+	}),
+);
+const destinations = grants.min(1);
+
 export async function applicationGrant(
 	file: string,
 	tenant: string,
@@ -108,6 +109,38 @@ export function parseApplicationGrant(
 		throw new Error("Missing unique application grant.");
 	return target;
 }
+
+async function applicationTarget(file: string, tenant: string, campId: string) {
+	if (!isAbsolute(file))
+		throw new Error("Application grants require an absolute path.");
+	const [target, duplicate] = applicationGrants(
+		await readFile(file, "utf8"),
+		tenant,
+	).filter((row) => row.camp === campId);
+	if (!target || duplicate)
+		throw new Error("Missing unique application grant.");
+	if (target.enrollment)
+		throw new Error("An enrolled machine requires its agent.");
+	return target;
+}
+
+export async function applicationRecovery(
+	file: string,
+	tenant: string,
+	campId: string,
+	buildId: string,
+): Promise<RecoveryDecision> {
+	try {
+		const [grant, duplicate] = grants
+			.parse(parseJsonValue(await readFile(file, "utf8")))
+			.filter((row) => row.tenant === tenant && row.camp === campId);
+		if (duplicate) return "pending";
+		return grant?.allowed.includes(buildId) ? "approved" : "revoked";
+	} catch {
+		return "pending";
+	}
+}
+
 type Destination = z.infer<typeof destinations>[number];
 export type PlayContext = (
 	input: RealizeInput,
@@ -147,16 +180,8 @@ async function deliver(
 	if (target.delivery.type === "machine")
 		return installMachine(target.delivery, release, systemServices, {
 			current: async () => true,
-			restore: async (build) => {
-				const content = await readFile(host.file, "utf8");
-				if (!Array.isArray(parseJsonValue(content))) return "pending";
-				try {
-					parseApplicationGrant(content, ctx.tenant, input.campId, build);
-					return "approved";
-				} catch {
-					return "revoked";
-				}
-			},
+			restore: (build) =>
+				applicationRecovery(host.file, ctx.tenant, input.campId, build),
 		});
 	const destination = target.delivery;
 	if (release.write && distributionTarget.safeParse(destination).success) {
@@ -392,12 +417,9 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				)
 					return blocked();
 			}
-			const target = await applicationGrant(
-				host.file,
-				ctx.tenant,
-				campId,
-				desired.buildId,
-			);
+			const target = await applicationTarget(host.file, ctx.tenant, campId);
+			const approved = target.allowed.includes(desired.buildId);
+			if (!approved && target.delivery.type !== "machine") return blocked();
 			const id = host.id(desired.buildId);
 			const record = await scope.build.get(id);
 			if (
@@ -422,6 +444,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				signal,
 				write:
 					action === "converge" && camp.management === CampManagement.MANAGED,
+				approved,
 			};
 			const installedOnly =
 				target.delivery.type === "machine" && !target.delivery.service;
