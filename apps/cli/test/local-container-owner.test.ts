@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import {
+	localAccessCredential,
 	resolveLocalContainerSecrets,
 	stopAbandonedLocalContainers,
 	stopInterruptedLocalStart,
@@ -24,10 +25,14 @@ function hash(input: string) {
 }
 
 const keys = { PASSWORD: "hex", VAULT: "base64" };
+const withAccess = { ACCESS: "hex", ...keys };
 const password = Buffer.alloc(32, 0xab).toString("hex");
 const vault = Buffer.alloc(32, 0xcd).toString("base64");
 
-async function fixture(secrets: Record<string, string> = keys) {
+async function fixture(
+	secrets: Record<string, string> = keys,
+	accessSecret?: string,
+) {
 	const root = await realpath(await mkdtemp(join(tmpdir(), "hobo-owner-")));
 	roots.push(root);
 	const projectDir = join(root, "fixture");
@@ -45,6 +50,7 @@ async function fixture(secrets: Record<string, string> = keys) {
 		assets: {},
 		files: {},
 		secrets,
+		accessSecret,
 	});
 	await writeFile(join(approvals, `${id}.json`), policy, { mode: 0o600 });
 	const values = new Map<string, string>();
@@ -66,10 +72,17 @@ async function fixture(secrets: Record<string, string> = keys) {
 		ownerEntries,
 		values,
 		volumes,
+		accessKey: `${prefix}ACCESS`,
 		passwordKey: `${prefix}PASSWORD`,
 		vaultKey: `${prefix}VAULT`,
 		projectName: `hobo-${id.slice(0, 20)}`,
-		resolve: () => resolveLocalContainerSecrets(input, volumes),
+		resolve: async () =>
+			(await resolveLocalContainerSecrets(input, volumes)).secrets,
+		prepare: async (rotateAccess = false) => {
+			const { secrets, accessSecret, resumedSetup, rotation } =
+				await resolveLocalContainerSecrets({ ...input, rotateAccess }, volumes);
+			return { secrets, accessSecret, resumedSetup, rotation };
+		},
 	};
 }
 
@@ -106,7 +119,10 @@ it("refuses to replace missing credentials when the project already has data", a
 	const app = await fixture();
 	app.volumes.mockResolvedValue(true);
 	app.values.set(app.passwordKey, password);
-	await expect(app.resolve()).rejects.toThrow("Restore the original");
+	await expect(app.resolve()).rejects.toMatchObject({
+		status: "restore_required",
+		entries: [app.vaultKey],
+	});
 	expect(app.ownerEntries.write).not.toHaveBeenCalled();
 	expect(app.values.get(app.passwordKey)).toBe(password);
 	app.values.set(app.vaultKey, vault);
@@ -126,7 +142,13 @@ it.each([
 		const app = await fixture();
 		app.values.set(app.passwordKey, storedPassword);
 		app.values.set(app.vaultKey, storedVault);
-		await expect(app.resolve()).rejects.toThrow("Restore the original");
+		await expect(app.resolve()).rejects.toMatchObject({
+			status: "setup_unfinished",
+		});
+		app.volumes.mockResolvedValue(true);
+		await expect(app.resolve()).rejects.toMatchObject({
+			status: "restore_required",
+		});
 		expect(app.ownerEntries.write).not.toHaveBeenCalled();
 	},
 );
@@ -134,7 +156,10 @@ it.each([
 it("does not return an unconfirmed owner-store write", async () => {
 	const app = await fixture();
 	app.ownerEntries.write.mockResolvedValueOnce(undefined);
-	await expect(app.resolve()).rejects.toThrow("Restore the original");
+	await expect(app.resolve()).rejects.toMatchObject({
+		status: "setup_unfinished",
+		entries: [app.passwordKey],
+	});
 	expect(app.values.size).toBe(0);
 });
 
@@ -145,6 +170,176 @@ it("fails closed on missing volume evidence and releases the credential lock", a
 	expect(app.ownerEntries.read).not.toHaveBeenCalled();
 	expect(app.ownerEntries.write).not.toHaveBeenCalled();
 	await expect(app.resolve()).resolves.toHaveProperty("PASSWORD");
+});
+
+it("gives two projects different entries and no shared value", async () => {
+	const [first, second] = [await fixture(), await fixture()];
+	const values = [await first.resolve(), await second.resolve()].flatMap(
+		(secrets) => Object.values(secrets),
+	);
+	expect(new Set(values).size).toBe(4);
+	expect([...first.values.keys()]).not.toEqual([...second.values.keys()]);
+});
+
+it("resumes a setup that failed between credential writes with the saved values", async () => {
+	const app = await fixture();
+	app.ownerEntries.write.mockImplementationOnce(async (name, value) => {
+		app.values.set(name, value);
+		app.ownerEntries.write.mockRejectedValueOnce(new Error("store offline"));
+	});
+	await expect(app.prepare()).rejects.toMatchObject({
+		status: "setup_unfinished",
+		entries: [app.vaultKey],
+	});
+	const saved = app.values.get(app.passwordKey);
+	expect(app.values.size).toBe(1);
+	const resumed = await app.prepare();
+	expect(resumed.resumedSetup).toBe(true);
+	expect(resumed.secrets.PASSWORD).toBe(saved);
+	app.volumes.mockResolvedValue(true);
+	await expect(app.prepare()).resolves.toEqual({
+		...resumed,
+		resumedSetup: false,
+	});
+});
+
+it("replaces only the approved access credential and keeps the rest on existing data", async () => {
+	const app = await fixture(withAccess, "ACCESS");
+	const initial = await app.prepare();
+	expect(initial).toMatchObject({
+		accessSecret: "ACCESS",
+		resumedSetup: false,
+	});
+	expect(initial.rotation).toBeUndefined();
+	app.volumes.mockResolvedValue(true);
+	app.ownerEntries.write.mockClear();
+	const { rotation, secrets } = await app.prepare(true);
+	expect(rotation?.entry).toBe(app.accessKey);
+	expect(secrets).toEqual(initial.secrets);
+	expect(app.ownerEntries.write).not.toHaveBeenCalled();
+	const replaced = await rotation?.save();
+	expect(replaced).toEqual({ ACCESS: app.values.get(app.accessKey) });
+	expect(replaced?.ACCESS).not.toBe(initial.secrets.ACCESS);
+	expect(app.ownerEntries.write.mock.calls.map(([name]) => name)).toEqual([
+		app.accessKey,
+	]);
+	await expect(app.resolve()).resolves.toEqual({ ...secrets, ...replaced });
+});
+
+it("recovers a missing access credential only by rotation and never while other entries are missing", async () => {
+	const app = await fixture(withAccess, "ACCESS");
+	app.volumes.mockResolvedValue(true);
+	await expect(app.prepare(true)).rejects.toMatchObject({
+		status: "restore_required",
+		entries: [app.passwordKey, app.vaultKey],
+	});
+	app.values.set(app.passwordKey, password);
+	app.values.set(app.vaultKey, vault);
+	await expect(app.prepare()).rejects.toMatchObject({
+		status: "access_missing",
+		entries: [app.accessKey],
+	});
+	expect(app.ownerEntries.write).not.toHaveBeenCalled();
+	const { rotation, secrets } = await app.prepare(true);
+	expect(secrets).toEqual({ PASSWORD: password, VAULT: vault });
+	const replaced = await rotation?.save();
+	expect(replaced?.ACCESS).toMatch(/^[0-9a-f]{64}$/u);
+	expect(replaced).toEqual({ ACCESS: app.values.get(app.accessKey) });
+});
+
+it("reports a rotation that the owner store did not confirm", async () => {
+	const app = await fixture(withAccess, "ACCESS");
+	const { secrets } = await app.prepare();
+	app.volumes.mockResolvedValue(true);
+	const { rotation } = await app.prepare(true);
+	const unconfirmed = {
+		status: "access_unconfirmed",
+		entries: [app.accessKey],
+	};
+	app.ownerEntries.write.mockResolvedValueOnce(undefined);
+	await expect(rotation?.save()).rejects.toMatchObject(unconfirmed);
+	await expect(app.resolve()).resolves.toEqual(secrets);
+	app.ownerEntries.write.mockImplementationOnce(async (name, value) => {
+		app.values.set(name, value);
+		throw new Error("response timed out");
+	});
+	await expect(rotation?.save()).rejects.toMatchObject(unconfirmed);
+	app.ownerEntries.read.mockRejectedValueOnce(new Error("store offline"));
+	await expect(rotation?.save()).rejects.toMatchObject(unconfirmed);
+	await expect(rotation?.save()).resolves.toHaveProperty("ACCESS");
+});
+
+it("marks credentials read before a rotation as stale even when its value was not confirmed", async () => {
+	const app = await fixture(withAccess, "ACCESS");
+	const earlier = await resolveLocalContainerSecrets(app.input, app.volumes);
+	await expect(earlier.current()).resolves.toBe(true);
+	const { rotation } = await app.prepare(true);
+	await expect(earlier.current()).resolves.toBe(true);
+	app.ownerEntries.write.mockRejectedValueOnce(new Error("store offline"));
+	await expect(rotation?.save()).rejects.toThrow("did not confirm");
+	await expect(earlier.current()).resolves.toBe(false);
+	const later = await resolveLocalContainerSecrets(app.input, app.volumes);
+	await expect(later.current()).resolves.toBe(true);
+});
+
+it("reports an unconfirmed sign-out without losing the credentials, the rotation or the refusal", async () => {
+	const app = await fixture(withAccess, "ACCESS");
+	const close = vi.fn(async () => {
+		throw new Error("access token was not revoked");
+	});
+	const onSignOutFailure = vi.fn();
+	const { ownerEntries, ...input } = app.input;
+	const resolve = (rotateAccess: boolean) =>
+		resolveLocalContainerSecrets(
+			{
+				...input,
+				rotateAccess,
+				onSignOutFailure,
+				openSession: () => ({
+					establish: async () => ({
+						status: "established",
+						store: "Infisical",
+					}),
+					entries: () => ownerEntries,
+					close,
+				}),
+			},
+			app.volumes,
+		);
+	const { secrets } = await resolve(false);
+	expect(Object.keys(secrets).sort()).toEqual(["ACCESS", "PASSWORD", "VAULT"]);
+	expect(onSignOutFailure.mock.calls).toEqual([
+		["access token was not revoked"],
+	]);
+	app.volumes.mockResolvedValue(true);
+	{
+		await using rotating = await resolve(true);
+		expect(close).toHaveBeenCalledTimes(1);
+		await expect(rotating.rotation?.save()).resolves.toHaveProperty("ACCESS");
+		expect(close).toHaveBeenCalledTimes(2);
+	}
+	expect(close).toHaveBeenCalledTimes(2);
+	app.values.delete(app.vaultKey);
+	await expect(resolve(false)).rejects.toMatchObject({
+		status: "restore_required",
+	});
+	expect(onSignOutFailure).toHaveBeenCalledTimes(3);
+});
+
+it("rotates nothing without an approved access credential", async () => {
+	const app = await fixture();
+	const { projectDir, hoboHome } = app.input;
+	await expect(app.prepare(true)).rejects.toThrow("no access credential");
+	expect(app.ownerEntries.write).not.toHaveBeenCalled();
+	await expect(localAccessCredential(projectDir, hoboHome)).resolves.toBe(
+		undefined,
+	);
+	const undeclared = await fixture(keys, "ACCESS");
+	await expect(undeclared.prepare()).rejects.toThrow("approved Bindle");
+	const approved = await fixture(withAccess, "ACCESS");
+	await expect(
+		localAccessCredential(approved.input.projectDir, approved.input.hoboHome),
+	).resolves.toBe("ACCESS");
 });
 
 it("blocks a concurrent writer for the same owner approval", async () => {

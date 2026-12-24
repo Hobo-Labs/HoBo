@@ -9,6 +9,7 @@ import {
 	type EventEnvelope,
 	type EventInput,
 	type EventPosition,
+	type EventStore,
 	type FenceToken,
 	type JsonObject,
 	OptimisticSequenceConflictError,
@@ -302,4 +303,14 @@ function matches(filter: StreamFilter, event: EventEnvelope): boolean {
 		return false;
 	if (filter.type !== undefined && filter.type !== event.type) return false;
 	return true;
+}
+
+export function withRemoteHeads<S extends Pick<EventStore, "getStreamHead">>(
+	store: S,
+) {
+	return {
+		...store,
+		getStreamHead: () => undefined,
+		loadStreamHead: async (streamId: string) => store.getStreamHead?.(streamId),
+	};
 }

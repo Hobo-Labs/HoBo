@@ -155,7 +155,8 @@ The lane runner checks a `tree` declaration while the lane runs.
 `scripts/ci/outside-network.mts` records each connection that the lane's own
 Node programs and Vitest runs open to another machine, whichever import or
 package test opened it. On a pull request the lane then fails and names the host
-and the file. A merge group only warns, so the check cannot evict a change. A
+and the file. Containers on the runner's own Docker bridge networks count as
+local. A merge group only warns, so the check cannot evict a change. A
 host that serves content checked against a pinned digest is listed in the lane's
 `downloads`. The root Vitest config downloads the pinned wasmtime on a runner
 whose cache is empty, so each `tree` lane that uses that config lists

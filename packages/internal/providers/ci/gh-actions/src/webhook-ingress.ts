@@ -1,7 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import type { GithubTransport } from "./github.js";
-import { getRun } from "./github.js";
+import { type GithubTransport, getRun, githubContentsPath } from "./github.js";
 import { signIngressForward } from "./ingress-forward.js";
 import {
 	assertRelayOriginAllowed,
@@ -44,10 +43,9 @@ export function createGithubCiProjectFetcher(
 ): CiProjectContentFetcher {
 	return {
 		async readProjectJson(repository, ref, path) {
-			const encoded = encodeURIComponent(path);
 			const response = await github.request(
 				installationId,
-				`/repos/${repository}/contents/${encoded}?ref=${encodeURIComponent(ref)}`,
+				`${githubContentsPath(repository, path)}?ref=${encodeURIComponent(ref)}`,
 			);
 			if (response.status === 404) return undefined;
 			if (!response.ok) throw new Error("project configuration unavailable");

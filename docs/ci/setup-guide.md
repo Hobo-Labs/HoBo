@@ -49,6 +49,19 @@ For an isolated read-only agent trial, follow [Operate a read-only CI agent pilo
    }
    ```
 
+   **The limits in this file do not cap what the relay spends.** `hobo ci route`
+   and the `explain_route` MCP tool use `runnerOrder`, with its
+   `spendLimitUsd` and `minutesLimitPercent`, to show which runner your order
+   would pick. The relay does not follow it when it places a job:
+
+   | How the job is placed | What picks the runner | Where spending is limited |
+   | --- | --- | --- |
+   | The relay leases a runner for a `hobo` job | Price and budget among the account's offers | `budgetMicros` on the account and on each offer, in the [relay's configuration](../../apps/relay/CONFIG-SERVICE.md#what-the-folder-holds) (`HOBO_CI_CONFIG_JSON`, or the `HOBO_CI_CONFIG` file on a relay you host) |
+   | A workflow calls `POST /ci/providers/route` | The provider priority saved at `/ci/providers` | Not in HoBo. The provider bills you directly, so set a limit in its own account |
+
+   [Preference order and economic allocation](../../packages/internal/ci/core/RUNNER-ORDER.md#preference-order-and-economic-allocation)
+   explains the difference.
+
 3. **Preview routing without modifying workflows:**
 
    ```sh
@@ -62,6 +75,9 @@ For an isolated read-only agent trial, follow [Operate a read-only CI agent pilo
    hobo ci init --apply all
    git diff .github/workflows/
    ```
+
+   Before you merge, set the budgets in the table in step 2. A limit in
+   `runnerOrder` does not hold a job that a HoBo label sends to the relay.
 
    Review the diff, then commit and open a pull request to enable HoBo routing.
 
