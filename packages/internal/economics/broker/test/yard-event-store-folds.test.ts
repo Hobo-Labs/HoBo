@@ -1343,7 +1343,40 @@ describe("yard event-store folds + provider resolvers", () => {
 			}
 			changeContext = () => Object.assign(deps, { hostingBudget: undefined });
 			changeQuota = () => Object.assign(deps, { generationQuota: undefined });
+			const planReleases: string[] = [];
+			let admitted = false;
+			Object.assign(deps, {
+				planAdmission: {
+					now: () => now,
+					usage: () => [
+						{ eventType: "deployment.apply", unit: "count", quantity: 1 },
+					],
+					admission: {
+						admit: async () => {
+							admitted = true;
+							return {
+								verdict: "allow",
+								planId: "fixture",
+								planRevision: 1,
+								admission: "created",
+							};
+						},
+						release: async ({ admissionKey }) => {
+							planReleases.push(admissionKey);
+							return true;
+						},
+					},
+				},
+			} satisfies Pick<YardFirstPlacementDeps, "planAdmission">);
 			const result = await resolveBindleDeployment(request, deps);
+			const mayHaveBuilt = result.events.some(
+				({ type }) => type === "yard.GenerationStarted",
+			);
+			if (result.outcome === "resolved" || mayHaveBuilt)
+				expect(planReleases).toEqual([]);
+			expect(result.plan === undefined).toBe(
+				planReleases.length > 0 || !admitted,
+			);
 			if (
 				mode === "wrong-generation-plan" ||
 				mode === "missing-generation-work"

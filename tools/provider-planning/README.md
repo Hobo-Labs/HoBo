@@ -26,6 +26,9 @@ exports nothing and no workspace depends on it.
 
 - `pnpm --filter @hobo/provider-planning test`: builds dependencies
   (`pretest`), then runs `vitest run`.
+- `pnpm --filter @hobo/provider-planning typecheck`: checks `src` and `test` with
+  `tsrs --noEmit`; the root `pnpm run typecheck` and the CI build lanes run it
+  through Turborepo.
 - `pnpm --filter @hobo/provider-planning lint`: Biome lint of this package.
 
 ## Related
