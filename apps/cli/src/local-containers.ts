@@ -44,6 +44,7 @@ import {
 	readApprovedCompose,
 	readContainerApproval,
 } from "./local-container-plan.js";
+import { trackFirstSetup } from "./local-container-setup.js";
 import {
 	fingerprintLocalDeployment,
 	isLocalDeploymentFingerprint,
@@ -458,7 +459,9 @@ export async function serveLocalContainers(input: {
 		complete = done;
 	});
 	const probe = await withContainerLifecycle(hoboHome, plan.id, () =>
-		engine.start(input.onPhase, input.signal),
+		trackFirstSetup(hoboHome, plan, () =>
+			engine.start(input.onPhase, input.signal),
+		),
 	);
 	return {
 		projectDir,
