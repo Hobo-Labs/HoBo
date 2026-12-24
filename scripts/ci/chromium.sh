@@ -31,7 +31,7 @@ if select_chromium "${headless[@]}"; then
 	exit 0
 fi
 for binary in "${headless[@]}"; do
-	if [[ -x "$binary" ]] && ldd "$binary" | grep -q '=> not found'; then
+	if [[ -x "$binary" ]] && [[ "$(ldd "$binary")" == *'=> not found'* ]]; then
 		pnpm exec playwright install-deps chromium >&2
 		select_chromium "${headless[@]}"
 		exit $?
