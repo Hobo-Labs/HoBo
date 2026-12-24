@@ -79,6 +79,10 @@ import {
 	type PrincipalRef,
 } from "@hobo/core";
 import { hasHostingCustody } from "./hosting-custody.js";
+import {
+	type OutcomeRecovery,
+	recoverUncertainOutcomes,
+} from "./outcome-recovery.js";
 import { sessionScope } from "./session.js";
 
 export interface YardSession {
@@ -96,6 +100,7 @@ export interface YardRuntime {
 	readonly broker: OrchestratorDeps["broker"];
 	readonly registry: PlannerRegistry;
 	readonly deployment: YardDeployment;
+	readonly outcomeRecovery?: OutcomeRecovery;
 	readonly tenantQuota?: DeploymentQuotaAuthority;
 	readonly hostingBudgetAuthority?: SharedHostingBudgetAuthority;
 	readonly defaultHostingBudgetId?: string;
@@ -774,6 +779,11 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 			}
 			const deploymentPlan = planResult.plan;
 			const first = deploymentPlan.resources[0];
+			const held = await recoverUncertainOutcomes(
+				runtime,
+				deploymentId,
+				session,
+			);
 			const compensation = await runCompensation(
 				orchestratorDeps,
 				deploymentPlan,
@@ -785,9 +795,7 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 				{
 					...scope,
 					correlationId: `down:${deploymentId}`,
-					...(options.recoveryEvidence !== undefined && {
-						recoveryEvidence: options.recoveryEvidence,
-					}),
+					recoveryEvidence: options.recoveryEvidence ?? [],
 				},
 			);
 			if (tenantQuota && compensation.status === "rolled-back")
@@ -822,7 +830,7 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					...(missingRecoveryEvidence !== undefined && {
 						missingRecoveryEvidence,
 					}),
-					progress: progressFrom(events),
+					progress: [...progressFrom(events), ...held],
 				},
 			};
 		},
@@ -1565,7 +1573,7 @@ function createDesiredStateDriver(
 		},
 
 		async down(
-			{ deploymentId, session, recoveryEvidence, onProgress },
+			{ deploymentId, session, recoveryEvidence = [], onProgress },
 			activeResources,
 		) {
 			const startedMs = now();
@@ -1649,7 +1657,7 @@ function createDesiredStateDriver(
 			const plan = tornDown ? undefined : await planOf(before);
 			const order = plan ? [...plan.dependencyOrder].reverse() : baseline;
 			let promotionId: PromotionId | undefined;
-			if (plan && recoveryEvidence) {
+			if (plan) {
 				const missingRecoveryEvidence = await recordRecoveryEvidence(
 					store,
 					deploymentId,
@@ -1685,8 +1693,6 @@ function createDesiredStateDriver(
 						},
 					);
 				}
-			}
-			if (plan) {
 				const latest = await cd.desired.current(campId);
 				if (latest?.setId !== before.setId) {
 					emit({

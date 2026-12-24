@@ -9,6 +9,7 @@ import {
 	createInProcessExecutor,
 	foldDeploymentOwnership,
 	type PlannerRegistry,
+	parseRecoveryEvidence,
 } from "@hobo/control-plane";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
@@ -118,8 +119,19 @@ function yard(kind: YardDeployment["kind"]) {
 				session: as,
 				...(to !== undefined && { to }),
 			}),
-		teardown: (as: YardSession) =>
-			client.teardown(bindle, { deploymentId, session: as }),
+		teardown: (as: YardSession, recoveryEvidence = false) =>
+			client.teardown(bindle, {
+				deploymentId,
+				session: as,
+				...(recoveryEvidence && {
+					recoveryEvidence: [
+						parseRecoveryEvidence({
+							resourceId: "sessions",
+							statement: "waiver:test data",
+						}),
+					],
+				}),
+			}),
 		ownership: async () =>
 			foldDeploymentOwnership(
 				await collectStream(store, `deployment:${deploymentId}`),
@@ -150,7 +162,7 @@ describe.each(["cloud", "cd"] as const)(
 			expect([...live]).toEqual(["sessions"]);
 
 			expect((await up(alice)).status).toBe("deployed");
-			expect((await teardown(alice)).result.status).toBe("destroyed");
+			expect((await teardown(alice, true)).result.status).toBe("destroyed");
 			expect([...live]).toEqual([]);
 		});
 	},
