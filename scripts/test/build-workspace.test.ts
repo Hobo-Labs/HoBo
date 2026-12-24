@@ -3,7 +3,9 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +14,7 @@ import { describe, it } from "node:test";
 import fc from "fast-check";
 import {
 	type BuildSteps,
+	buildWorkspace,
 	dependencyClosure,
 	inlineScripts,
 	parseArgs,
@@ -585,6 +588,79 @@ it("cleans only the completed benchmark's solution and package wrappers", () => 
 			for (const name of [CACHE_DIR, concurrent])
 				assert.ok(existsSync(join(dir, name, "tsconfig.json")));
 		}
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+it("compiles a standalone package's dependencies before its first step when a generator is among them", async () => {
+	const root = mkdtempSync(join(tmpdir(), "hobo-standalone-order-"));
+	try {
+		mkdirSync(join(root, "node_modules/.bin"), { recursive: true });
+		symlinkSync(
+			join(REPO_ROOT, "node_modules/.bin/tsrs"),
+			join(root, "node_modules/.bin/tsrs"),
+		);
+		const none: BuildSteps = { pre: [], configs: [], post: [] };
+		const workspace: WorkspacePackage[] = [
+			{
+				name: "lib",
+				dir: "packages/lib",
+				dependencies: [],
+				steps: { ...none, configs: ["tsconfig.json"] },
+			},
+			{
+				name: "generated",
+				dir: "packages/generated",
+				dependencies: [],
+				steps: {
+					...none,
+					pre: ["echo 'export const made = 1;' > src/index.ts"],
+					configs: ["tsconfig.json"],
+				},
+			},
+			{
+				name: "site",
+				dir: "apps/site",
+				dependencies: ["lib", "generated"],
+				steps: {
+					...none,
+					pre: [
+						"cat ../../packages/lib/dist/index.js ../../packages/generated/dist/index.js > bundle.js",
+					],
+				},
+			},
+		];
+		for (const { dir, steps } of workspace) {
+			mkdirSync(join(root, dir, "src"), { recursive: true });
+			if (steps.configs.length > 0)
+				writeFileSync(
+					join(root, dir, "tsconfig.json"),
+					JSON.stringify({
+						compilerOptions: {
+							module: "esnext",
+							target: "es2022",
+							types: [],
+							rootDir: "src",
+							outDir: "dist",
+						},
+						include: ["src"],
+					}),
+				);
+		}
+		writeFileSync(
+			join(root, "packages/lib/src/index.ts"),
+			"export const lib = 1;\n",
+		);
+		await buildWorkspace({
+			root,
+			workspace,
+			packages: ["site"],
+			builders: 1,
+		});
+		const bundle = readFileSync(join(root, "apps/site/bundle.js"), "utf8");
+		assert.match(bundle, /lib = 1/u);
+		assert.match(bundle, /made = 1/u);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

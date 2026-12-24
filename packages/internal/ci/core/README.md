@@ -977,6 +977,15 @@ took a GitHub-hosted job, and GitHub's annotation on a cancelled job names one o
 the `cancelledBy` logins, the accounts sweeps cancel as. A run a person or another
 app cancelled stays cancelled. Reading the annotation needs `checks: read`; cancelling and re-running need `actions: write`.
 
+A read GitHub refuses with a rate limit fails as `GithubThrottled`, and its message
+says which limit it was. `allowance-spent` is the hourly allowance every caller of
+the token shares: the message gives the limit and when it resets, and the client
+sends no further reads. `secondary-limit` is retried like a server error. The check
+reads GitHub's own message, so a 403 for a missing permission stays a plain
+`answered 403`, whatever the allowance headers say. A sweep stopped this way fails,
+so the next one covers its window too. `onAllowance` receives the limit, the
+remaining requests and the reset time of each answered read.
+
 ## Route journal and activity
 
 The route journal keeps every relay job a node was asked and every answer it
@@ -1018,6 +1027,27 @@ it keeps a job's first answer when the answer is redelivered.
   through the `RouteJournal` port, narrowed by repository only (a job asked
   before `sinceMs` and answered after it keeps its request time), and
   builds the page from at most `ACTIVITY_JOURNAL_READ_LIMIT` (20,000) of them.
+
+The journal also takes the decisions the relay makes itself, told apart by
+`mode`. A `relay` entry answers a relay job and walks the committed runner
+order. A `lease` entry records which offer a queued job's lease took, by price
+and budget. A `provider` entry records a pick by the account's provider
+priority. The last two do not walk the committed runner order, and their `why`
+says so.
+
+- `route` returns `passedOver`: every offer it did not choose, once each, with
+  a reason (`offer_unusable`, `offer_full`, `budget_limit` or `ranked_lower`)
+  and the figures behind it. It never changes the choice.
+- `SqliteCiStore` calls its `onLeaseReserved` option once per new lease, after
+  the lease is committed. An existing lease calls nothing, and an observer that
+  throws or rejects leaves the lease as it is, so a lost entry never stops a job.
+- `leaseRouteEvent(reserved, node)` turns that into a journal event whose
+  `jobId` is the lease's id. The lease names its GitHub job.
+- `jobReceipt` joins a `lease` entry to its own lease by id, never by label,
+  and to the run only when that lease's runner was seen running the job it was
+  made for. Otherwise the run, estimate and usage are unknown.
+
+A job that has no lease yet has no `lease` entry; that is not a routing choice.
 
 ## Machine registry
 

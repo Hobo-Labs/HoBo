@@ -36,6 +36,8 @@ const REPLACED_BY_A_NEWER_RUN: ReadonlySet<string> = new Set([
 ]);
 const GITHUB_HOSTED_IMAGE = /^(?:ubuntu|windows|macos)-[\w.-]+$/iu;
 const CANCELLED_BY = /^The run was canceled (?:forcefully )?by @(\S+)\.$/u;
+const RATE_LIMIT_MESSAGE = /rate limit/iu;
+const SECONDARY_LIMIT_MESSAGE = /secondary rate limit/iu;
 const FINAL_READ_FAILURE = / answered (?:404|410|422)$/u;
 
 type JsonValue =
@@ -121,6 +123,63 @@ export type RerouteReport = Readonly<{
 	action: string;
 }>;
 
+export type GithubAllowance = Readonly<{
+	limit: number;
+	remaining: number;
+	resetAtMs: number;
+}>;
+
+export function githubAllowance(headers: Headers): GithubAllowance | undefined {
+	const [limit, remaining, reset] = ["limit", "remaining", "reset"].map(
+		(name) => {
+			const value = headers.get(`x-ratelimit-${name}`) ?? "";
+			return /^\d+$/u.test(value) ? Number(value) : undefined;
+		},
+	);
+	return limit === undefined || remaining === undefined || reset === undefined
+		? undefined
+		: { limit, remaining, resetAtMs: reset * 1000 };
+}
+
+export type GithubThrottle = Readonly<{
+	kind: "allowance-spent" | "secondary-limit";
+	detail: string;
+}>;
+
+export function githubThrottle(
+	status: number,
+	headers: Headers,
+	body: string,
+): GithubThrottle | undefined {
+	const named = RATE_LIMIT_MESSAGE.test(body);
+	if (status !== 429 && !(status === 403 && named)) return undefined;
+	const allowance = githubAllowance(headers);
+	const spent = named
+		? !SECONDARY_LIMIT_MESSAGE.test(body)
+		: allowance?.remaining === 0;
+	if (spent)
+		return {
+			kind: "allowance-spent",
+			detail: allowance
+				? `the shared GitHub API allowance of ${allowance.limit} requests an hour is spent until ${new Date(allowance.resetAtMs).toISOString()}`
+				: "the shared hourly GitHub API allowance is spent",
+		};
+	const retryAfter = headers.get("retry-after");
+	return {
+		kind: "secondary-limit",
+		detail: `GitHub's secondary rate limit refused the request${retryAfter ? `, retry after ${retryAfter}` : ""}`,
+	};
+}
+
+export class GithubThrottled extends Error {
+	readonly throttle: GithubThrottle;
+	constructor(request: string, status: number, throttle: GithubThrottle) {
+		super(`${request} answered ${status}: ${throttle.detail}`);
+		this.name = "GithubThrottled";
+		this.throttle = throttle;
+	}
+}
+
 export type ActionsClient = Readonly<{
 	get: (path: string) => Promise<JsonValue>;
 	post: (
@@ -135,6 +194,7 @@ export function actionsClient(input: {
 	apiUrl: string;
 	repository: string;
 	token: string;
+	onAllowance?: (allowance: GithubAllowance) => void;
 }): ActionsClient {
 	const base = `${input.apiUrl.replace(/\/$/u, "")}/repos/${input.repository}`;
 	const headers = {
@@ -143,16 +203,33 @@ export function actionsClient(input: {
 		"user-agent": "hobo-ci-reroute",
 		"x-github-api-version": "2022-11-28",
 	};
+	let spent: GithubThrottled | undefined;
+	const refusal = async (path: string, response: Response) => {
+		const throttle = githubThrottle(
+			response.status,
+			response.headers,
+			await response.text(),
+		);
+		if (!throttle) return new Error(`${path} answered ${response.status}`);
+		const throttled = new GithubThrottled(path, response.status, throttle);
+		if (throttle.kind === "allowance-spent") spent = throttled;
+		return throttled;
+	};
 	return {
 		get: async (path) => {
 			for (let attempt = 1; ; attempt += 1) {
+				if (spent) throw spent;
 				let failure: Error;
 				let transient = true;
 				try {
 					const response = await input.fetch(`${base}${path}`, { headers });
+					const allowance = githubAllowance(response.headers);
+					if (allowance) input.onAllowance?.(allowance);
 					if (response.ok) return parseJson(await response.text()) ?? null;
-					failure = new Error(`${path} answered ${response.status}`);
-					transient = response.status >= 500 || response.status === 429;
+					failure = await refusal(path, response);
+					transient =
+						response.status >= 500 ||
+						(failure instanceof GithubThrottled && failure !== spent);
 				} catch (error) {
 					failure = error instanceof Error ? error : new Error(String(error));
 				}
@@ -171,8 +248,7 @@ export function actionsClient(input: {
 export async function refusedForGood(response: Response): Promise<boolean> {
 	return (
 		response.status < 500 &&
-		response.status !== 429 &&
-		!/rate limit/iu.test(await response.text())
+		!githubThrottle(response.status, response.headers, await response.text())
 	);
 }
 

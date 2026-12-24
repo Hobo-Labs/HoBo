@@ -24,6 +24,7 @@ import {
 	type ApplicationSpec,
 	validateApplication,
 } from "./cd-application.js";
+import { ApplicationDrift, driftObservations } from "./cd-application-drift.js";
 import {
 	checkMachine,
 	installMachine,
@@ -315,10 +316,14 @@ export function machineAgentRealizer(
 						]
 					: [],
 			});
-		} catch {
+		} catch (error) {
 			return create(ReconcileObservationRecordSchema, {
 				...identity,
 				status: ReconcileStatus.BLOCKED,
+				resources:
+					error instanceof ApplicationDrift
+						? driftObservations(error, "installed")
+						: [],
 				reasons: [
 					{
 						code: "catalog-binding-invalid",
