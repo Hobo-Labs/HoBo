@@ -11,6 +11,7 @@ import {
 	foldDeploymentOwnership,
 	holdDeployment,
 	holdsDeployment,
+	MACHINE_ACCOUNT_PREFIX,
 	readAccessibleDeployment,
 } from "../src/index.js";
 import { bindle, registry } from "./support/memory-gateway.js";
@@ -406,6 +407,40 @@ describe("accounts that share a name", () => {
 		expect(
 			await holdDeployment(h.store, deploymentId, as("alice", other)),
 		).toBe("denied");
+	});
+
+	it("moves a machine account's deployment to a signed-in account only by a claim", async () => {
+		const h = harness();
+		const machine = `${MACHINE_ACCOUNT_PREFIX}1000`;
+		const local = { tenant: TENANT, actor: { ...user(""), id: machine } };
+		const claim = async (
+			account: string,
+			scope: Parameters<typeof claimDeployment>[2],
+		) =>
+			(await claimDeployment(h.store, { deploymentId, account }, scope)).status;
+		expect(await holdDeployment(h.store, deploymentId, local)).toBe("held");
+
+		const agent: PrincipalRef = {
+			kind: "agent",
+			id: "agent:helper",
+			delegatedBy: local.actor,
+		};
+		for (const actor of [local.actor, agent]) {
+			const scope = { tenant: TENANT, actor, identity: here };
+			expect(await holdDeployment(h.store, deploymentId, scope)).toBe("denied");
+			expect(await claim("acme", scope)).toBe("denied");
+			expect(
+				await readAccessibleDeployment(h.store, deploymentId, scope),
+			).toEqual([]);
+		}
+		expect(await claim("acme", as("acme", here))).toBe("denied");
+		expect(await claim(machine, local)).toBe("invalid-account");
+		expect(h.log).toHaveLength(1);
+
+		expect(await claim("acme", local)).toBe("claimed");
+		expect(await claim("acme", as("acme", here))).toBe("accepted");
+		expect(h.view()?.holderIdentity).toEqual(here);
+		expect(await holdDeployment(h.store, deploymentId, local)).toBe("denied");
 	});
 
 	it("keeps an offer for its account after the holder is erased", async () => {
