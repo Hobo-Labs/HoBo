@@ -251,7 +251,7 @@ export type OwnerRelayFolder = (input: {
 	readonly vault: TrustedVault;
 }) => Promise<OpenedSecretStore | undefined>;
 
-async function readMaterial(
+export async function readMaterial(
 	port: OpenedSecretStore["port"],
 	name: string,
 ): Promise<string | undefined> {
@@ -545,6 +545,9 @@ export function createOwnerStoreSessions(options: {
 					status: "sign-in-needed",
 					store: label,
 					code: "HOBO_OWNER_SIGN_IN",
+					...(owner.unopened && {
+						reason: publicReason(owner.unopened.message),
+					}),
 				};
 			}
 			try {

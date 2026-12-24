@@ -75,6 +75,7 @@ export type CdPassReport = Readonly<{
 	journal: CdJournalPass;
 	skipped: boolean;
 	skipReason?: string;
+	escalations?: "failed";
 }>;
 
 export type CdHost = CdOperatorHost &
@@ -89,6 +90,8 @@ export type CdHost = CdOperatorHost &
 		handle(request: FeedRequest, signal: AbortSignal): Promise<FeedResponse>;
 		pass(signal?: AbortSignal): Promise<CdPassReport>;
 	}>;
+
+const ESCALATION_PASS_MS = 30_000;
 
 const LEASE_CONFLICT_CODES: ReadonlySet<string> = new Set([
 	"STALE_FENCE",
@@ -225,6 +228,7 @@ export async function composeCdHost(
 		...(input.operators?.advanceReviewedRelease
 			? { advanceReviewedRelease: input.operators.advanceReviewedRelease }
 			: undefined),
+		...(runtime.escalations ? { escalations: runtime.escalations } : undefined),
 		store: runtime.store,
 		tenant: config.tenant,
 		now: runtime.ctx.now,
@@ -402,6 +406,28 @@ export async function composeCdHost(
 		}
 	}
 
+	async function advanceEscalations(signal: AbortSignal): Promise<boolean> {
+		if (runtime.escalations === undefined) return true;
+		const bounded = AbortSignal.any([
+			signal,
+			AbortSignal.timeout(
+				Math.min(ESCALATION_PASS_MS, Math.ceil(passDeadlineMs / 2)),
+			),
+		]);
+		const ticked = runtime.escalations
+			.tick({ ...runtime.ctx, principal: servicePrincipal, signal: bounded })
+			.then(
+				() => true,
+				() => false,
+			);
+		const expired = new Promise<boolean>((resolve) => {
+			if (bounded.aborted) resolve(false);
+			else
+				bounded.addEventListener("abort", () => resolve(false), { once: true });
+		});
+		return Promise.race([ticked, expired]);
+	}
+
 	async function runPass(
 		signal: AbortSignal,
 		allowRecord: () => boolean,
@@ -424,6 +450,7 @@ export async function composeCdHost(
 			});
 		try {
 			if (signal.aborted) throw abortErrorOf(signal);
+			const escalated = await advanceEscalations(signal);
 			const reconciled: CdPassCampReport[] = [];
 			const answered = new Set<CampId>();
 			const reviewed =
@@ -478,6 +505,7 @@ export async function composeCdHost(
 			if (signal.aborted) throw abortErrorOf(signal);
 			const passCounts =
 				reconcilesRan &&
+				escalated &&
 				reconciled.every((entry) => entry.ok) &&
 				tick?.store &&
 				tick.steps.every((step) => step.ok);
@@ -496,6 +524,7 @@ export async function composeCdHost(
 				reconciled: Object.freeze(reconciled),
 				journal,
 				skipped: false,
+				...(escalated ? undefined : { escalations: "failed" as const }),
 			});
 		} finally {
 			await releaseFleetPass(fleet.lease);

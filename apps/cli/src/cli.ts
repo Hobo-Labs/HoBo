@@ -133,6 +133,7 @@ export interface ComposedHoboCliOptions {
 	readonly yardRuntime?: YardRuntime;
 	/** Binaries set this even when injecting the assembled production runtime. */
 	readonly requireRealExecution?: boolean;
+	readonly approvedContainers?: `sha256:${string}`;
 	/** Host transport injection for agent-principal discovery and TLS trust. */
 	readonly authMdFetch?: typeof fetch;
 	// Override the default offline DevRuntime `hobo dev` boots.
@@ -254,8 +255,10 @@ export function createComposedHoboCli(
 			(deployEnv.CLOUDFLARE_API_TOKEN && deployEnv.CLOUDFLARE_ACCOUNT_ID) ||
 				deployEnv.VERCEL_TOKEN,
 		);
+	const { approvedContainers } = options;
 	const deployRuntime =
-		explicitFixture || cloudConfigured || runtime.deployment.kind === "cd"
+		approvedContainers === undefined &&
+		(explicitFixture || cloudConfigured || runtime.deployment.kind === "cd")
 			? runtime
 			: undefined;
 	// `sandbox` and its `test` alias share one command; each run() boots its OWN
@@ -269,27 +272,35 @@ export function createComposedHoboCli(
 	// Every infra `up` holds a ceremony for what it is missing: a resource no
 	// connected provider serves opens the setup page, offers the installable
 	// providers for its port, connects the chosen ones and runs up again.
-	const up = createProviderCeremonyUp(
-		lazyCommand<"up">(async () => {
-			const { createBrokerAwareUpCommand } = await import(
-				"./broker-up-command.js"
-			);
-			return createBrokerAwareUpCommand({
-				...(deployRuntime ? { runtime: deployRuntime } : undefined),
-				offerRuntime: runtime,
-				ownerAbsent: options.ownerAbsent === true,
-				persistentLocal: !explicitFixture,
-				ownerEntries: containerOwner
-					? (cwd) => containerOwner.entries(cwd, "cd")
-					: undefined,
-				authMdFetch: options.authMdFetch ?? fetch,
+	const deploy = lazyCommand<"up">(async () => {
+		const { createBrokerAwareUpCommand } = await import(
+			"./broker-up-command.js"
+		);
+		return createBrokerAwareUpCommand({
+			...(approvedContainers ? { approvedContainers } : undefined),
+			...(deployRuntime ? { runtime: deployRuntime } : undefined),
+			offerRuntime: runtime,
+			ownerAbsent: options.ownerAbsent === true,
+			persistentLocal: !explicitFixture,
+			ownershipStore: runtime.store,
+			ownerEntries: containerOwner
+				? (cwd) => containerOwner.entries(cwd, "cd")
+				: undefined,
+			authMdFetch: options.authMdFetch ?? fetch,
+		});
+	});
+	const up = approvedContainers
+		? deploy
+		: createProviderCeremonyUp(deploy, {
+				add,
+				candidates: installableProvidersFor,
 			});
-		}),
-		{ add, candidates: installableProvidersFor },
-	);
 	const down = createLocalDeploymentDownCommand(
 		runtime.store,
 		deployRuntime ? createDownCommand({ runtime: deployRuntime }) : undefined,
+		undefined,
+		undefined,
+		deployRuntime?.deployment.kind === "cloud" ? deployRuntime : undefined,
 	);
 	// Delivery and hosting supervisors own their own executors, so wrapping the
 	// local executor cannot prove that they retain the prepared journal and store.
@@ -551,6 +562,7 @@ export function createComposedHoboCli(
 										createBrokerAwareUpCommand({
 											runtime: placed,
 											persistentLocal: !explicitFixture,
+											ownershipStore: runtime.store,
 											ownerAbsent: options.ownerAbsent === true,
 											authMdFetch: options.authMdFetch ?? fetch,
 										}),
@@ -802,6 +814,7 @@ export function createComposedHoboCli(
 					]);
 				return createClaimCommand({
 					runtime,
+					ownerAbsent: options.ownerAbsent === true,
 					fetchImpl: options.authMdFetch ?? fetch,
 					// `hobo claim finalize secret-store` (ADR-0179 amendment).
 					verifyOwnership: secretStoreOwnershipVerifier({ env: process.env }),

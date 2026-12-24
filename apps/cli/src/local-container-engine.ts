@@ -33,6 +33,16 @@ export class LocalContainerStartError extends Error {
 	}
 }
 
+export class LocalContainerUnhealthyError extends LocalContainerStartError {
+	constructor(
+		reason: string,
+		readonly pending: ReadonlySet<string>,
+		readonly failed: boolean,
+	) {
+		super(reason);
+	}
+}
+
 function commandList(commands: readonly string[]) {
 	return commands.map((command) => `\`${command}\``).join(", then ");
 }
@@ -146,10 +156,11 @@ const container = z.strictObject({
 			.nullish(),
 		StartedAt: z.string().optional(),
 	}),
+	restarts: z.number().optional(),
 	isolation: containerIsolation,
 });
 type Member = z.infer<typeof container>;
-const inspectFormat = `{"id":{{json .Id}},"image":{{json .Image}},"name":{{json (index .Config.Labels "com.docker.compose.service")}},"approval":{{json (index .Config.Labels "io.hobo.approval")}},"state":{{json .State}},${isolationFormat}}`;
+const inspectFormat = `{"id":{{json .Id}},"image":{{json .Image}},"name":{{json (index .Config.Labels "com.docker.compose.service")}},"approval":{{json (index .Config.Labels "io.hobo.approval")}},"state":{{json .State}},"restarts":{{json .RestartCount}},${isolationFormat}}`;
 
 function isHealthy(member: Member | undefined) {
 	return (
@@ -163,6 +174,15 @@ function canResume({ state: { Status: state, Health: health } }: Member) {
 		state === "created" ||
 		state === "exited" ||
 		(state === "running" && health?.Status !== "unhealthy")
+	);
+}
+
+function hasFailed(member: Member | undefined) {
+	if (!member || member.state.Status === "created") return false;
+	return (
+		member.state.Status !== "running" ||
+		member.state.Health?.Status === "unhealthy" ||
+		(member.restarts ?? 0) > 0
 	);
 }
 
@@ -538,6 +558,18 @@ export function localContainerControl(
 			await compose("stop", "--timeout", "10");
 		},
 		resume: start,
+		async restart() {
+			const present = new Set((await list()).map(({ name }) => name));
+			const missing = Object.keys(project.approval.images).filter(
+				(name) => !present.has(name),
+			);
+			if (missing.length)
+				throw new Error(
+					`No container is left for ${missing.join(", ")}. Run \`hobo down\`, then \`hobo up\`. Stored data is kept`,
+				);
+			await compose("stop", "--timeout", "10");
+			await start();
+		},
 		async retry() {
 			const failed = (await list()).filter(
 				({ state }) =>
@@ -713,12 +745,14 @@ export function localContainerEngine(
 					pendingNames.has(name),
 				),
 		);
-		return new LocalContainerStartError(
+		return new LocalContainerUnhealthyError(
 			causes.length
 				? causes
 						.map(([name]) => describeFailure(name, current.get(name)))
 						.join(". ")
 				: `Service ${endpoint.name} did not pass its local HTTP check`,
+			pendingNames,
+			causes.some(([name]) => hasFailed(current.get(name))),
 		);
 	}
 	async function close() {

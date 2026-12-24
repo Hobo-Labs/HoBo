@@ -242,3 +242,9 @@ one second of rounding per command the same work needs at least 401.25 seconds.
 Even accelerating the entire 486-second workspace phase sevenfold leaves
 876 seconds of other lane time plus 69.43 seconds, rounded up to 946 seconds
 for the whole-second model. These are conditional bounds on that trace.
+
+The choice between one runner and a split has no model: it is arithmetic, and
+`scripts/test/ci-fabric-concurrency.test.ts` checks it in process. Over recorded
+plans, planner waits and group waits, a merge group's chosen plan must finish
+inside the queue's 45 minutes whenever some plan would. The rule used before
+run 51496480652 must fail that property on that run.
