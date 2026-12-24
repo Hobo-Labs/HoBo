@@ -1,7 +1,9 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { NoBindleError } from "@hobo/cli-shell";
+import { runCodegen, writeFixtureProject } from "@hobo/codegen";
 import type {
 	ComponentHostEvent,
 	InterfaceId,
@@ -9,6 +11,7 @@ import type {
 	ProviderDescriptor,
 } from "@hobo/core";
 import type { JsonValue } from "@hobo/core/json";
+import { openSqlite } from "@hobo/core/sqlite";
 import {
 	createLocalStreamer,
 	createRuntimeLocalComponentHost,
@@ -206,6 +209,101 @@ describe("hobo dev boots a runtime-local Camp offline", () => {
 		expect(result.stdout + result.stderr).toContain(
 			"unsupported componentHost",
 		);
+	});
+
+	it("refuses to serve a generated runtime that codegen would change", async () => {
+		await withProject(async (cwd) => {
+			await writeFixtureProject(cwd);
+			let served = 0;
+			const cli = createHoboCli({
+				commands: {
+					dev: createDevCommand({
+						serveProject: async () => {
+							served++;
+							throw new NoBindleError(cwd);
+						},
+					}),
+				},
+			});
+			const dev = async () =>
+				JSON.parse((await cli.run(["dev", "--json"], { cwd })).stdout);
+			await dev();
+			expect(served).toBe(1);
+			await runCodegen({ projectRoot: cwd, check: false });
+			await dev();
+			expect(served).toBe(2);
+
+			const runtime = path.join(cwd, "src/_generated/resource-runtime.ts");
+			const current = await readFile(runtime, "utf8");
+			await writeFile(runtime, `${current}export {};\n`);
+			expect(await dev()).toMatchObject({
+				ok: false,
+				code: "HOBO_CODEGEN_DRIFT",
+				remediation: [expect.stringContaining("Run `hobo codegen`")],
+				data: {
+					command: "dev",
+					detail: {
+						drift: [{ path: "src/_generated/resource-runtime.ts" }],
+					},
+				},
+			});
+			expect(served).toBe(2);
+		});
+	});
+
+	it("waits for a running codegen before it serves", async () => {
+		await withProject(async (cwd) => {
+			await writeFixtureProject(cwd);
+			await runCodegen({ projectRoot: cwd, check: false });
+			let served = 0;
+			const cli = createHoboCli({
+				commands: {
+					dev: createDevCommand({
+						serveProject: async () => {
+							served++;
+							throw new NoBindleError(cwd);
+						},
+					}),
+				},
+			});
+			const writer = openSqlite(path.join(cwd, ".hobo-codegen.lock"));
+			writer.exec("BEGIN EXCLUSIVE");
+			const started = cli.run(["dev", "--json"], { cwd });
+			await setTimeout(300);
+			expect(served).toBe(0);
+			writer.close();
+			await started;
+			expect(served).toBe(1);
+		});
+	});
+
+	it("serves a read-only project and says that it was not checked", async () => {
+		await withProject(async (cwd) => {
+			await writeFixtureProject(cwd);
+			await runCodegen({ projectRoot: cwd, check: false });
+			await writeFile(
+				path.join(cwd, "src/_generated/resource-runtime.ts"),
+				"export {};\n",
+			);
+			let served = 0;
+			const progress: string[] = [];
+			await createHoboCli({
+				commands: {
+					dev: createDevCommand({
+						isWritable: () => false,
+						serveProject: async () => {
+							served++;
+							throw new NoBindleError(cwd);
+						},
+					}),
+				},
+			}).run(["dev", "--once"], {
+				cwd,
+				onProgress: (message) => progress.push(message),
+			});
+			expect(served).toBe(1);
+			expect(progress.join("\n")).toContain("not checked");
+		});
 	});
 
 	it("falls back to the shell stub when no runtime is injected", async () => {

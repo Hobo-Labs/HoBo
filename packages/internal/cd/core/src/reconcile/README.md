@@ -115,6 +115,10 @@ parsed once into derived types and never re-checked downstream:
    fingerprint as the last pass is suppressed (flapping). A fingerprint that
    recurs after a confirmed remediation is new drift, and escalates instead
    of oscillating (`maxRemediations`, default 1).
+   A repair that ends `BLOCKED` without naming the drift does not suppress it:
+   the next pass that finds it reports it again. A Camp whose drift is no
+   longer observed, for example because its host stopped answering, gets a new
+   report without the drift.
 
 ## Fleet and policy
 

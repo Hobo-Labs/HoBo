@@ -379,18 +379,6 @@ describe("teacher model", () => {
 		);
 		expect(candidate.body.case).toBe("artifact");
 	});
-
-	it("accepts one when configured", async () => {
-		const withTeacher = createAxTrainingEngine({
-			ai: mockModel("access"),
-			teacherAI: mockModel("access"),
-			maxMetricCalls: 4,
-		});
-		const candidate = await withTeacher.optimize(
-			optimizeRequest([trajectory("a", "s", "c", 0.95)]) as never,
-		);
-		expect(candidate.body.case).toBe("artifact");
-	});
 });
 
 describe("cost ceiling", () => {

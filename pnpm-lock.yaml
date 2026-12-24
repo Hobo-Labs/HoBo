@@ -956,6 +956,9 @@ importers:
       fast-check:
         specifier: ^4.3.0
         version: 4.9.0
+      playwright:
+        specifier: 1.62.1
+        version: 1.62.1
 
   apps/relay:
     dependencies:
@@ -1397,6 +1400,9 @@ importers:
       '@hobo/management':
         specifier: workspace:*
         version: link:../../packages/internal/core/management
+      '@hobo/redaction':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/redaction
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/local
