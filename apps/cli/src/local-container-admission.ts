@@ -9,10 +9,11 @@ import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { resolveBrokerTarget } from "./broker-target.js";
 import { createDeploymentRecords } from "./deployment-records.js";
 import { deploymentRecordSources } from "./deployment-records-adapter.js";
-import { defaultHoboHome } from "./hobo-home.js";
+import { defaultHoboHome, isDefaultHome } from "./hobo-home.js";
 import { loadHoboProfile, profilePath } from "./hobo-profile.js";
 import { readContainerApproval } from "./local-container-plan.js";
 import { readContainerHome } from "./local-deployment.js";
+import { LOCAL_TRIAL_ITEM, readLocalTrial } from "./local-trial.js";
 
 export interface ApprovedContainerRun {
 	readonly approvedContainers: `sha256:${string}`;
@@ -59,6 +60,41 @@ function selectsRemoteTarget(
 	);
 }
 
+function isTrialClaim(args: readonly string[], flags: Request["flags"]) {
+	const [action, item, ...rest] = args;
+	return (
+		(action === "finalize" || action === "status") &&
+		item === LOCAL_TRIAL_ITEM &&
+		rest.length === 0 &&
+		Object.keys(flags.subcommandOptions ?? {}).length === 0
+	);
+}
+
+export async function claimsLocalTrial(
+	{ verb, args, flags, cwd }: Request,
+	env: NodeJS.ProcessEnv,
+): Promise<boolean> {
+	if (verb !== "claim" || !isTrialClaim(args, flags)) return false;
+	try {
+		const { projectDir } = await defaultContextFactory({
+			cwd,
+			env,
+			flags,
+			verb,
+			args,
+			requiresProject: true,
+		});
+		return (
+			projectDir !== null &&
+			projectDir !== undefined &&
+			(await readLocalTrial(undefined, projectDir, Date.now(), env)) !==
+				undefined
+		);
+	} catch {
+		return false;
+	}
+}
+
 async function savedDeployments(projectDir: string, env: NodeJS.ProcessEnv) {
 	const store = createRuntimeLocalEventStore({
 		dataDir: join(prepareHoboHome(env), "runtime"),
@@ -81,7 +117,8 @@ export async function approvedContainerRun(
 	env: NodeJS.ProcessEnv,
 ): Promise<ApprovedContainerRun | undefined> {
 	const { verb, flags, args, cwd } = request;
-	if (verb !== "up" && verb !== "down") return undefined;
+	const keeping = verb === "claim" && isTrialClaim(args, flags);
+	if (verb !== "up" && verb !== "down" && !keeping) return undefined;
 	try {
 		const { projectDir } = await defaultContextFactory({
 			cwd,
@@ -106,6 +143,11 @@ export async function approvedContainerRun(
 				: flags.home) || defaultHoboHome(env);
 		if (selectsRemoteTarget(request, env, hoboHome)) return undefined;
 		const { digest } = await readContainerApproval(projectDir, hoboHome);
+		if (
+			keeping &&
+			!(isDefaultHome(hoboHome, env) && (await claimsLocalTrial(request, env)))
+		)
+			return undefined;
 		return { approvedContainers: digest };
 	} catch {
 		return undefined;

@@ -20,11 +20,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
 import { resolveEmbeddedBindlePlacement } from "../src/broker-runtime.js";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
+import { applyClaimCommand, loadClaimState } from "../src/claim-plane.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { createDefaultYardRuntime } from "../src/compose.js";
 import { saveHoboProfile } from "../src/hobo-profile.js";
 import { installRuntime } from "../src/installed-runtimes.js";
 import * as containers from "../src/local-containers.js";
+import { localTrialRef } from "../src/local-trial.js";
 import { operationalSession } from "../src/operational-session.js";
 import { projectScope } from "../src/project-ownership.js";
 import { createRelayOwnerSessions } from "../src/relay-owner-session.js";
@@ -132,6 +134,92 @@ it("runs approved local containers without a hosted sign-in, for up and down alo
 		expect(await app.admit(...argv), argv.join(" ")).toBe("denied");
 		expect(app.contacted, argv.join(" ")).toHaveBeenCalled();
 	}
+});
+
+async function recordTrial({ hoboHome, projectDir }: Fixture) {
+	const store = createRuntimeLocalEventStore({
+		dataDir: join(hoboHome, "runtime"),
+	});
+	try {
+		const now = Date.now();
+		const snapshot = await loadClaimState(
+			{ store },
+			await localTrialRef(projectDir),
+			now,
+		);
+		await applyClaimCommand({ store }, snapshot, {
+			kind: "ReserveGuestLease",
+			lease: {
+				schemaVersion: "hobo.guest-lease/v1",
+				id: "trial-sample",
+				subjectRef: `docker-engine://local/${hash(projectDir)}`,
+				bootstrapStrategyRef: "bootstrap.docker-engine.owner-approval/v1",
+				bootstrapClass: "local",
+				createdAt: now,
+				expiresAt: now + 3_600_000,
+				renewable: false,
+				renewalCount: 0,
+				cleanupPolicy: "delete",
+				status: "active",
+				fencingToken: snapshot.state.fencingToken,
+			},
+		});
+	} finally {
+		store.close();
+	}
+}
+
+const KEEP = ["claim", "finalize", "trial"];
+
+it("lets the owner of a local trial check and keep it without a hosted sign-in", async () => {
+	const app = await fixture();
+	expect(await app.admit(...KEEP)).toBe("denied");
+	await recordTrial(app);
+	app.contacted.mockClear();
+	const approved = { approvedContainers: app.digest };
+	expect(await app.admit(...KEEP)).toEqual(approved);
+	expect(await app.admit("claim", "status", "trial")).toEqual(approved);
+	expect(app.contacted).not.toHaveBeenCalled();
+	for (const argv of [
+		["claim", "finalize", "site"],
+		["claim", "finalize"],
+		["claim", "open", "trial"],
+		["claim", "trial"],
+		["claim", "status"],
+		["claim", "finalize", "trial", "site"],
+		[...KEEP, "--broker", "https://broker.example.com"],
+	])
+		expect(await app.admit(...argv), argv.join(" ")).toBe("denied");
+});
+
+it.each<[string, (app: Fixture) => Promise<void> | void]>([
+	["the approval is missing", ({ approval }) => rm(approval)],
+	["others can read the approval", ({ approval }) => chmod(approval, 0o644)],
+	[
+		"another account owns the approval",
+		() => {
+			const uid = process.getuid?.() ?? 0;
+			vi.spyOn(process, "getuid").mockReturnValue(uid + 1);
+		},
+	],
+	[
+		"the default home is a different one",
+		async (app) => {
+			app.env.HOBO_HOME = join(app.root, "other");
+			await mkdir(app.env.HOBO_HOME, { mode: 0o700 });
+		},
+	],
+	[
+		"a cloud target is selected",
+		({ env }) => {
+			env.HOBO_CAMP = "hosted";
+		},
+	],
+])("keeps the sign-in for keeping a trial when %s", async (_, change) => {
+	const app = await fixture();
+	await recordTrial(app);
+	await change(app);
+	expect(await app.admit(...KEEP, "--home", app.hoboHome)).toBe("denied");
 });
 
 it.each<[string, (app: Fixture) => Promise<void> | void]>([

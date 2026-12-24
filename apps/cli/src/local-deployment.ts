@@ -72,6 +72,7 @@ import {
 	isLocalWorkerPhase,
 	type LocalStartPhase,
 } from "./local-start-phase.js";
+import type { LocalTrial } from "./local-trial.js";
 import {
 	holdLocalDeployment,
 	LocalDeploymentOwnerError,
@@ -365,6 +366,7 @@ export async function startLocalDeployment(
 		readonly expectedLeaseId?: string | null;
 		readonly localContainerDigest?: string;
 		readonly localContainerSecrets?: Record<string, string>;
+		readonly localTrial?: LocalTrial | undefined;
 		readonly localContainerAccess?: string | undefined;
 		readonly credentialsCurrent?:
 			| ((leaseId: string | null) => Promise<boolean>)
@@ -383,6 +385,7 @@ export async function startLocalDeployment(
 		staticSite,
 		localContainerDigest,
 		localContainerSecrets,
+		localTrial,
 		localContainerAccess,
 		rotateLocalContainerAccess,
 		credentialsCurrent,
@@ -643,6 +646,10 @@ export async function startLocalDeployment(
 						staticSite,
 						expiresAt,
 						localContainerSecrets: secrets,
+						...(localTrial && {
+							localTrialId: localTrial.id,
+							localTrialEndsAt: localTrial.endsAt,
+						}),
 					});
 				},
 			);
