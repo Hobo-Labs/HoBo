@@ -38,6 +38,7 @@ export {
 	type SecretCapturePageOptions,
 	type SecretCapturePageTicket,
 } from "./html.js";
+export type { OpenOwnerPage } from "./owner-page.js";
 export {
 	type CaptureKeyPair,
 	type CapturePublicKey,

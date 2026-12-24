@@ -647,10 +647,12 @@ describe("lanes in a refreshed merge group", () => {
 			);
 	});
 
-	it("keeps the advisory check on the pull request and out of every merge group", () => {
-		assert.ok(planned("pull_request").has("vulnerable-dependencies"));
-		for (const event of ["merge_group", REFRESHED_MERGE_GROUP])
-			assert.equal(planned(event).has("vulnerable-dependencies"), false);
+	it("keeps the checks that ask npm on the pull request and out of every merge group", () => {
+		for (const id of ["vulnerable-dependencies", "release-age"]) {
+			assert.ok(planned("pull_request").has(id), id);
+			for (const event of ["merge_group", REFRESHED_MERGE_GROUP])
+				assert.equal(planned(event).has(id), false, id);
+		}
 	});
 
 	it("refuses a new pull request lane that does not say what decides its verdict", () => {

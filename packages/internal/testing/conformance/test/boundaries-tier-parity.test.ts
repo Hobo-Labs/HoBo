@@ -19,6 +19,7 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 	["packages/internal/economics/backend-routing", "contract:1"],
 	["packages/internal/manifest/bindings", "contract:1"],
 	["packages/internal/core/bindles", "package:3"],
+	["packages/internal/economics/billing", "package:3"],
 	["packages/internal/economics/broker", "package:3"],
 	["packages/internal/core/camps", "package:3"],
 	["packages/internal/manifest/matrix", "package:3"],

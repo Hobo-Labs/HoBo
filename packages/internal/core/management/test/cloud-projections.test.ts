@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { EVENTSTORE_LIMITS } from "@hobo/core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -68,6 +69,33 @@ async function seedYardStore(home: string, yard: string): Promise<void> {
 }
 
 describe("projectDeploymentView", () => {
+	it("includes a deployment recorded after the first page of a long journal", async () => {
+		const home = tempHome();
+		const dataDir = join(home, "yards", "local");
+		mkdirSync(dataDir, { recursive: true });
+		const store = createRuntimeLocalEventStore({ dataDir });
+		const pages = Math.ceil(
+			EVENTSTORE_LIMITS.maxReadPage / EVENTSTORE_LIMITS.maxBatchEvents,
+		);
+		for (let page = 0; page < pages; page++)
+			await store.append(
+				`host-${page}`,
+				Array.from({ length: EVENTSTORE_LIMITS.maxBatchEvents }, () => ({
+					type: "host.Observed",
+					data: {},
+				})),
+				{ expectedSeq: 0, actor, tenant: "local" },
+			);
+		store.close();
+		await seedYardStore(home, "local");
+		const result = await projectDeploymentView(
+			createManagementContext({ hoboHome: home }),
+		);
+		expect(result.data?.deployments).toEqual([
+			expect.objectContaining({ deploymentId: "dep-1" }),
+		]);
+	});
+
 	it("returns an honest empty view when no local cloud event source exists", async () => {
 		const ctx = createManagementContext({ hoboHome: tempHome() });
 		const result = await projectDeploymentView(ctx);
