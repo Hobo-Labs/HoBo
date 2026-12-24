@@ -1,4 +1,5 @@
 import { registerHooks } from "node:module";
+import { Server as NetServer } from "node:net";
 import { createInterface } from "node:readline";
 import { type StopPoint, stopAfterCommit } from "./stop-after-commit.js";
 
@@ -17,6 +18,19 @@ registerHooks({
 			: next(specifier, context);
 	},
 });
+// The test holds the port's listening socket and passes it as fd 3, so serve on
+// that socket instead of binding the port (which another process could take).
+const heldFd = 3;
+const listen = NetServer.prototype.listen;
+NetServer.prototype.listen = function (
+	this: NetServer,
+	...args: unknown[]
+): NetServer {
+	const callback = args.find((arg) => typeof arg === "function") as
+		| (() => void)
+		| undefined;
+	return listen.call(this, { fd: heldFd }, callback);
+} as typeof NetServer.prototype.listen;
 const { serveProductionCd } = await import("../../src/cd-production-host.js");
 const realNow = Date.now;
 let aheadMs = 0;
