@@ -348,14 +348,6 @@ const STATUS_FUNCTIONS: StatusFunctions = new Map([
 	["failure", false],
 ]);
 
-/**
- * The value of one GitHub Actions expression (without its `${{ }}`), for the
- * part of the language the covered jobs use: literals, context paths, `!`,
- * `==`, `!=`, `&&`, `||`, parentheses, the status functions, `contains` and
- * `fromJSON`. A local run reaches a step only after everything before it
- * passed, so `success()` and `always()` are true and `failure()` and
- * `cancelled()` are false.
- */
 export function evaluateExpression(
 	source: string,
 	lookup: ContextLookup,
@@ -405,6 +397,12 @@ function evaluateTokens(
 		}
 		if (name.toLowerCase() === "fromjson")
 			return parseJson(expressionText(args[0] ?? null));
+		if (name.toLowerCase() === "format")
+			return expressionText(args[0] ?? null).replace(
+				/\{(\d+)\}/gu,
+				(_match, index: string) =>
+					expressionText(args[Number(index) + 1] ?? null),
+			);
 		throw new ExpressionError(`${name}() is not known here, in "${source}"`);
 	};
 

@@ -33,6 +33,9 @@ has one ref: a gatekeeper decision is `event-stream:gatekeeper.Decided`, not a
 gate. To cite new evidence, register its ref after the stream, gate, artifact or
 retention rule ships, then run `pnpm run codegen`.
 
+Every malformed pack is refused with a `ControlEvidenceParseError`, including a
+control or evidence entry that is not an object.
+
 A control is `implemented` when its cited evidence covers it, `partial` when the
 evidence ships but covers only part of it, and `planned` when none ships.
 `evaluateControlCoverage` counts only `implemented` controls as satisfied. With

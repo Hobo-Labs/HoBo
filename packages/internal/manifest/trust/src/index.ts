@@ -1,4 +1,8 @@
 export {
+	DOCUMENTED_LIFETIME_TOLERANCE_MS,
+	type TrustProduct,
+} from "./applicability.js";
+export {
 	CanonicalizationError,
 	type CanonicalValue,
 	canonicalize,
@@ -16,6 +20,8 @@ export {
 } from "./evaluate.js";
 export {
 	computeEvidenceDigest,
+	DOCUMENTED_LIFETIME_CHECK,
+	type DocumentedLifetime,
 	type EvidenceCheckOutcome,
 	type EvidenceSourceRef,
 	evidenceDigestBody,

@@ -22,6 +22,9 @@ promotion id. Its initial request and generic ticks leave it pending;
 `tick(ctx, { promotionId, allowDriverOnly: true })` advances only the owning
 promotion, so a generic `tick` cannot bypass `AFTER_QUALIFIED` finalization.
 Reusing the key with a different `driverOnly` value fails idempotency reuse.
+If the driver stops for good after applying, a newer driver-only promotion on
+that Camp waits for the old rollout to end, then supersedes it. An ordinary
+promotion keeps waiting.
 
 | # | Step (per Camp) | Port | Recorded as |
 |---|---|---|---|
@@ -73,9 +76,13 @@ retry with the same idempotency key; a release canary retries it until its wait
 budget ends. A drive that only waits writes nothing. If the claim store fails,
 the operation fails with the store's error, not as a held Camp.
 
-A held Trails migration is the one wait that needs a claim, because `run` may
-change data. After a hold the service waits 10 s before it claims the Camp and
-asks Trails again, then doubles the wait up to 640 s. The wait is kept in memory,
+A stopped Trails migration is the one wait that needs a claim, because `run` may
+change data. Trails either held the migration or could not run it, for example
+because a database dropped its connection (`trails-migration-error`). Both leave
+the promotion in progress. The service waits 10 s before it claims the Camp and
+asks Trails again, then doubles the wait up to 640 s. An attempt that could not
+run also counts as a step error in the metrics. A migration that failed and
+restored its snapshot (`trails-migration-failed`) ends the promotion. The wait is kept in memory,
 so a restarted worker asks once more. A tick for one `promotionId` asks at once,
 because its caller, such as a release canary, has its own deadline.
 
@@ -316,7 +323,7 @@ A failing sink never fails a command.
 | `promotion-placement-unresolved` | The node uses a `placement` and no recorded decision resolves its Camps (or no placement reader is composed). | Decide the placement for the node first; compose `placed: placedCampsFrom({ fanout, placement })`. |
 | `lineage-unsatisfied` | The build is not available to the node (not qualified upstream or not soaked). | Promote it through the upstream node, wait for `required_soak_ms`, or record an expiring `build.Bypassed` hotfix for the Camp (`BuildLedger.approve`, governed `build.bypass`). |
 | `shadow-required` | A Rail is promoted to ENFORCE without a qualified INFORM node upstream. | Bind it in INFORM first and let posture verification qualify it. |
-| `promotion-superseded` | Newer builds were queued for the Camp before this one applied. | Nothing; the newest proceeds. |
+| `promotion-superseded` | Newer builds were queued for the Camp before this one applied, or its driver stopped and a newer driver-only promotion replaced it. | Nothing; the newest proceeds. |
 | State `AWAITING_WINDOW` (`window-closed`) | A freeze is active; nothing applies (I17). | Wait for the window, or record a governed `window.Overridden`. |
 | State `AWAITING_APPROVAL` | A proposal, a `require-approval` gate effect, or `approval_required`. | Decide it with `hobo cd approve <promotion-id>` or `hobo cd reject <promotion-id> --reason <text>` (`hobo cd status` lists it; a human or granted principal), answer the A2H handoff, or the webhook approver's callback. Unanswered requests expire after 24 h. |
 | `promotion-gate-denied` | The gate denied; the following reasons name the gate (`policy`, `contracts`, `residency`, `trust`, `posture`). | Fix each named cause; for `unknown-running-versions` rebuild the Camp's running-contract snapshot. |

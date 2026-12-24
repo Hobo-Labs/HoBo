@@ -52,6 +52,7 @@ import type {
 	SnapshotRecord,
 	SnapshotWriteOptions,
 	StreamFilter,
+	StreamHead,
 	Subscription,
 } from "@hobo/core";
 import { collectUnique } from "@hobo/core/collect-unique";
@@ -138,6 +139,7 @@ export interface PostgresFleetEventStore extends DurableEventStore {
 		readonly name?: string;
 	}): Promise<PostgresFleetBackup>;
 	writer(): string | undefined;
+	loadStreamHead(streamId: string): Promise<StreamHead | undefined>;
 	end(): Promise<void>;
 }
 
@@ -530,6 +532,9 @@ export function createPostgresFleetEventStore(
 			return resolved === undefined
 				? undefined
 				: storeFor(resolved.writer).getStreamHead?.(streamId);
+		},
+		async loadStreamHead(streamId: string) {
+			return (await writerStore()).loadStreamHead(streamId);
 		},
 		async commit(request: DurableCommitRequest): Promise<DurableCommitResult> {
 			return (await writerStore()).commit(request);

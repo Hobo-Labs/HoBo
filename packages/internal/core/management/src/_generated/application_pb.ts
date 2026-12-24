@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file application.proto.
  */
 export const file_application: GenFile = /*@__PURE__*/
-  fileDesc("ChFhcHBsaWNhdGlvbi5wcm90bxIPaG9iby5tYW5hZ2VtZW50Ii4KEEFwcGxpY2F0aW9uR3VpZGUSDQoFbGFiZWwYASABKAkSCwoDdXJsGAIgASgJIloKEEFwcGxpY2F0aW9uU2NvcGUSDgoGdGVuYW50GAEgASgJEg8KB3Byb2plY3QYAiABKAkSEwoLZW52aXJvbm1lbnQYAyABKAkSEAoIcmVzb3VyY2UYBCABKAkiaQoSQXBwbGljYXRpb25TZXJ2aWNlEgwKBG5hbWUYASABKAkSDQoFc3RhdGUYAiABKAkSEgoKZGVwZW5kc19vbhgDIAMoCRIVCghyZWNvdmVyeRgEIAEoCUgAiAEBQgsKCV9yZWNvdmVyeSI8ChNBcHBsaWNhdGlvbkNhcGFjaXR5EhEKCXVzZWRfbWlfYhgBIAEoARISCgp0b3RhbF9taV9iGAIgASgBImMKEUFwcGxpY2F0aW9uQ2hhcmdlEgwKBGl0ZW0YASABKAkSGwoObW9udGhseV9taWNyb3MYAiABKAFIAIgBARIQCghjdXJyZW5jeRgDIAEoCUIRCg9fbW9udGhseV9taWNyb3MiTQoOQXBwbGljYXRpb25Mb2cSDQoFYXRfbXMYASABKAESDwoHc2VydmljZRgCIAEoCRINCgVsZXZlbBgDIAEoCRIMCgRjb2RlGAQgASgJIpMGChZBcHBsaWNhdGlvbk9ic2VydmF0aW9uEjAKBXNjb3BlGAEgASgLMiEuaG9iby5tYW5hZ2VtZW50LkFwcGxpY2F0aW9uU2NvcGUSDAoEbmFtZRgCIAEoCRIQCghyZXZpc2lvbhgDIAEoCRIUCgxldmlkZW5jZV9yZWYYBCABKAkSFgoOb2JzZXJ2ZWRfYXRfbXMYBSABKAESDwoHaW5zdGFsbBgGIAEoCRIUCgxyZWFjaGFiaWxpdHkYByABKAkSFAoMb3duZXJfYWNjZXNzGAggASgJEg0KBW1vZGVsGAkgASgJEgsKA3RscxgKIAEoCRIfChJsYXN0X2hlYWx0aHlfYXRfbXMYCyABKAFIAIgBARIUCgdhZGRyZXNzGAwgASgJSAGIAQESNQoIc2VydmljZXMYDSADKAsyIy5ob2JvLm1hbmFnZW1lbnQuQXBwbGljYXRpb25TZXJ2aWNlEi0KBGxvZ3MYDiADKAsyHy5ob2JvLm1hbmFnZW1lbnQuQXBwbGljYXRpb25Mb2cSMQoGZ3VpZGVzGA8gAygLMiEuaG9iby5tYW5hZ2VtZW50LkFwcGxpY2F0aW9uR3VpZGUSOwoPc3RvcHBlZF9jaGFyZ2VzGBAgAygLMiIuaG9iby5tYW5hZ2VtZW50LkFwcGxpY2F0aW9uQ2hhcmdlEhgKC2NwdV9wZXJjZW50GBEgASgBSAKIAQESNAoGbWVtb3J5GBIgASgLMiQuaG9iby5tYW5hZ2VtZW50LkFwcGxpY2F0aW9uQ2FwYWNpdHkSMgoEZGlzaxgTIAEoCzIkLmhvYm8ubWFuYWdlbWVudC5BcHBsaWNhdGlvbkNhcGFjaXR5EhMKBnVwZGF0ZRgUIAEoCUgDiAEBEiIKFWJhY2t1cF92ZXJpZmllZF9hdF9tcxgVIAEoAUgEiAEBQhUKE19sYXN0X2hlYWx0aHlfYXRfbXNCCgoIX2FkZHJlc3NCDgoMX2NwdV9wZXJjZW50QgkKB191cGRhdGVCGAoWX2JhY2t1cF92ZXJpZmllZF9hdF9tc2IGcHJvdG8z");
+  fileDesc("ChFhcHBsaWNhdGlvbi5wcm90bxIPaG9iby5tYW5hZ2VtZW50Ii4KEEFwcGxpY2F0aW9uR3VpZGUSDQoFbGFiZWwYASABKAkSCwoDdXJsGAIgASgJIloKEEFwcGxpY2F0aW9uU2NvcGUSDgoGdGVuYW50GAEgASgJEg8KB3Byb2plY3QYAiABKAkSEwoLZW52aXJvbm1lbnQYAyABKAkSEAoIcmVzb3VyY2UYBCABKAkiaQoSQXBwbGljYXRpb25TZXJ2aWNlEgwKBG5hbWUYASABKAkSDQoFc3RhdGUYAiABKAkSEgoKZGVwZW5kc19vbhgDIAMoCRIVCghyZWNvdmVyeRgEIAEoCUgAiAEBQgsKCV9yZWNvdmVyeSI8ChNBcHBsaWNhdGlvbkNhcGFjaXR5EhEKCXVzZWRfbWlfYhgBIAEoARISCgp0b3RhbF9taV9iGAIgASgBImMKEUFwcGxpY2F0aW9uQ2hhcmdlEgwKBGl0ZW0YASABKAkSGwoObW9udGhseV9taWNyb3MYAiABKAFIAIgBARIQCghjdXJyZW5jeRgDIAEoCUIRCg9fbW9udGhseV9taWNyb3MiTQoOQXBwbGljYXRpb25Mb2cSDQoFYXRfbXMYASABKAESDwoHc2VydmljZRgCIAEoCRINCgVsZXZlbBgDIAEoCRIMCgRjb2RlGAQgASgJIrMGChZBcHBsaWNhdGlvbk9ic2VydmF0aW9uEjAKBXNjb3BlGAEgASgLMiEuaG9iby5tYW5hZ2VtZW50LkFwcGxpY2F0aW9uU2NvcGUSDAoEbmFtZRgCIAEoCRIQCghyZXZpc2lvbhgDIAEoCRIUCgxldmlkZW5jZV9yZWYYBCABKAkSFgoOb2JzZXJ2ZWRfYXRfbXMYBSABKAESDwoHaW5zdGFsbBgGIAEoCRIUCgxyZWFjaGFiaWxpdHkYByABKAkSFAoMb3duZXJfYWNjZXNzGAggASgJEg0KBW1vZGVsGAkgASgJEgsKA3RscxgKIAEoCRIfChJsYXN0X2hlYWx0aHlfYXRfbXMYCyABKAFIAIgBARIUCgdhZGRyZXNzGAwgASgJSAGIAQESNQoIc2VydmljZXMYDSADKAsyIy5ob2JvLm1hbmFnZW1lbnQuQXBwbGljYXRpb25TZXJ2aWNlEi0KBGxvZ3MYDiADKAsyHy5ob2JvLm1hbmFnZW1lbnQuQXBwbGljYXRpb25Mb2cSMQoGZ3VpZGVzGA8gAygLMiEuaG9iby5tYW5hZ2VtZW50LkFwcGxpY2F0aW9uR3VpZGUSOwoPc3RvcHBlZF9jaGFyZ2VzGBAgAygLMiIuaG9iby5tYW5hZ2VtZW50LkFwcGxpY2F0aW9uQ2hhcmdlEhgKC2NwdV9wZXJjZW50GBEgASgBSAKIAQESNAoGbWVtb3J5GBIgASgLMiQuaG9iby5tYW5hZ2VtZW50LkFwcGxpY2F0aW9uQ2FwYWNpdHkSMgoEZGlzaxgTIAEoCzIkLmhvYm8ubWFuYWdlbWVudC5BcHBsaWNhdGlvbkNhcGFjaXR5EhMKBnVwZGF0ZRgUIAEoCUgDiAEBEiIKFWJhY2t1cF92ZXJpZmllZF9hdF9tcxgVIAEoAUgEiAEBEhMKBmJhY2t1cBgWIAEoCUgFiAEBQhUKE19sYXN0X2hlYWx0aHlfYXRfbXNCCgoIX2FkZHJlc3NCDgoMX2NwdV9wZXJjZW50QgkKB191cGRhdGVCGAoWX2JhY2t1cF92ZXJpZmllZF9hdF9tc0IJCgdfYmFja3VwIngKEEFwcGxpY2F0aW9uQWxlcnQSEAoIYWxlcnRfaWQYASABKAkSEQoJY29uZGl0aW9uGAIgASgJEhQKDG9wZW5lZF9hdF9tcxgDIAEoARIXCg9sYXN0X3NlZW5fYXRfbXMYBCABKAESEAoIZmFpbHVyZXMYBSABKAEiOgoQQXBwbGljYXRpb25GYXVsdBIOCgZyZWFzb24YASABKAkSFgoOY29ycmVsYXRpb25faWQYAiABKAki+AMKGEFwcGxpY2F0aW9uU3VwcG9ydFJlcG9ydBIRCglyZXBvcnRfaWQYASABKAkSFQoNY3JlYXRlZF9hdF9tcxgCIAEoARIXCg9kZWxldGVfYWZ0ZXJfbXMYAyABKAESFgoOb2JzZXJ2ZWRfYXRfbXMYBCABKAESHwoSbGFzdF9oZWFsdGh5X2F0X21zGAUgASgBSACIAQESIgoVYmFja3VwX3ZlcmlmaWVkX2F0X21zGAYgASgBSAGIAQESFQoIcmV2aXNpb24YByABKAlIAogBARINCgVzdGF0ZRgIIAEoCRIPCgdpbnN0YWxsGAkgASgJEhQKDHJlYWNoYWJpbGl0eRgKIAEoCRILCgN0bHMYCyABKAkSEwoGdXBkYXRlGAwgASgJSAOIAQESEwoGYmFja3VwGA0gASgJSASIAQESMQoGZmF1bHRzGA4gAygLMiEuaG9iby5tYW5hZ2VtZW50LkFwcGxpY2F0aW9uRmF1bHQSMQoGYWxlcnRzGA8gAygLMiEuaG9iby5tYW5hZ2VtZW50LkFwcGxpY2F0aW9uQWxlcnRCFQoTX2xhc3RfaGVhbHRoeV9hdF9tc0IYChZfYmFja3VwX3ZlcmlmaWVkX2F0X21zQgsKCV9yZXZpc2lvbkIJCgdfdXBkYXRlQgkKB19iYWNrdXBiBnByb3RvMw");
 
 /**
  * @generated from message hobo.management.ApplicationGuide
@@ -287,6 +287,11 @@ export type ApplicationObservation = Message<"hobo.management.ApplicationObserva
    * @generated from field: optional double backup_verified_at_ms = 21;
    */
   backupVerifiedAtMs?: number | undefined;
+
+  /**
+   * @generated from field: optional string backup = 22;
+   */
+  backup?: string | undefined;
 };
 
 /**
@@ -295,4 +300,150 @@ export type ApplicationObservation = Message<"hobo.management.ApplicationObserva
  */
 export const ApplicationObservationSchema: GenMessage<ApplicationObservation> = /*@__PURE__*/
   messageDesc(file_application, 6);
+
+/**
+ * @generated from message hobo.management.ApplicationAlert
+ */
+export type ApplicationAlert = Message<"hobo.management.ApplicationAlert"> & {
+  /**
+   * @generated from field: string alert_id = 1;
+   */
+  alertId: string;
+
+  /**
+   * @generated from field: string condition = 2;
+   */
+  condition: string;
+
+  /**
+   * @generated from field: double opened_at_ms = 3;
+   */
+  openedAtMs: number;
+
+  /**
+   * @generated from field: double last_seen_at_ms = 4;
+   */
+  lastSeenAtMs: number;
+
+  /**
+   * @generated from field: double failures = 5;
+   */
+  failures: number;
+};
+
+/**
+ * Describes the message hobo.management.ApplicationAlert.
+ * Use `create(ApplicationAlertSchema)` to create a new message.
+ */
+export const ApplicationAlertSchema: GenMessage<ApplicationAlert> = /*@__PURE__*/
+  messageDesc(file_application, 7);
+
+/**
+ * @generated from message hobo.management.ApplicationFault
+ */
+export type ApplicationFault = Message<"hobo.management.ApplicationFault"> & {
+  /**
+   * @generated from field: string reason = 1;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: string correlation_id = 2;
+   */
+  correlationId: string;
+};
+
+/**
+ * Describes the message hobo.management.ApplicationFault.
+ * Use `create(ApplicationFaultSchema)` to create a new message.
+ */
+export const ApplicationFaultSchema: GenMessage<ApplicationFault> = /*@__PURE__*/
+  messageDesc(file_application, 8);
+
+/**
+ * @generated from message hobo.management.ApplicationSupportReport
+ */
+export type ApplicationSupportReport = Message<"hobo.management.ApplicationSupportReport"> & {
+  /**
+   * @generated from field: string report_id = 1;
+   */
+  reportId: string;
+
+  /**
+   * @generated from field: double created_at_ms = 2;
+   */
+  createdAtMs: number;
+
+  /**
+   * @generated from field: double delete_after_ms = 3;
+   */
+  deleteAfterMs: number;
+
+  /**
+   * @generated from field: double observed_at_ms = 4;
+   */
+  observedAtMs: number;
+
+  /**
+   * @generated from field: optional double last_healthy_at_ms = 5;
+   */
+  lastHealthyAtMs?: number | undefined;
+
+  /**
+   * @generated from field: optional double backup_verified_at_ms = 6;
+   */
+  backupVerifiedAtMs?: number | undefined;
+
+  /**
+   * @generated from field: optional string revision = 7;
+   */
+  revision?: string | undefined;
+
+  /**
+   * @generated from field: string state = 8;
+   */
+  state: string;
+
+  /**
+   * @generated from field: string install = 9;
+   */
+  install: string;
+
+  /**
+   * @generated from field: string reachability = 10;
+   */
+  reachability: string;
+
+  /**
+   * @generated from field: string tls = 11;
+   */
+  tls: string;
+
+  /**
+   * @generated from field: optional string update = 12;
+   */
+  update?: string | undefined;
+
+  /**
+   * @generated from field: optional string backup = 13;
+   */
+  backup?: string | undefined;
+
+  /**
+   * @generated from field: repeated hobo.management.ApplicationFault faults = 14;
+   */
+  faults: ApplicationFault[];
+
+  /**
+   * @generated from field: repeated hobo.management.ApplicationAlert alerts = 15;
+   */
+  alerts: ApplicationAlert[];
+};
+
+/**
+ * Describes the message hobo.management.ApplicationSupportReport.
+ * Use `create(ApplicationSupportReportSchema)` to create a new message.
+ */
+export const ApplicationSupportReportSchema: GenMessage<ApplicationSupportReport> = /*@__PURE__*/
+  messageDesc(file_application, 9);
 
