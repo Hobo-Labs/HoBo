@@ -23,5 +23,5 @@ thresholds: #MergeFlowThresholds & {
 	maxQueueDwellP90Minutes: 60
 	maxRunlessEntryMinutes:  10
 	maxQueueStallMinutes:    30
-	maxRequests:             600
+	maxRequests:             320
 }

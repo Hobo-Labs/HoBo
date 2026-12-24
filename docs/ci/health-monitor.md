@@ -131,13 +131,15 @@ that is empty because nothing is landing. A run started by `workflow_run` skips 
 hour. Runs share one job-level concurrency group, so at most one runs and one waits.
 
 **What it reads.** GitHub REST only, over the trailing `windowHours` (24): open pull requests, pull
-requests merged into `main` with each one's issue events, the repository's issue events for merge-queue
-entries and removals and for pull requests marked ready or moved to another base, and workflow runs in hourly
-slices (the runs list returns at most 1,000 per query). The runs list has no completion time, so a completed
+requests merged into `main`, the repository's issue events (up to 80 pages of 100) for merge-queue entries and
+removals and for pull requests marked ready or moved to another base, and workflow runs in half-hour slices,
+newest first (the runs list returns at most 1,000 per query, and one hour of 2026-12-23 held that many). A merged
+pull request's own events are read only when it was opened before the oldest event in the shared list. The runs list has no completion time, so a completed
 run's `updated_at` stands in for it: it is never earlier than the completion, so it can only shorten a
-measured wait. A green run recorded without one never counts towards a stall. About 180
-requests on 2026-12-17, capped at `maxRequests`; the report records `truncated` when a cap cut a read
-short. It uses `GITHUB_TOKEN` when set and otherwise `gh api`, so a local run needs no token in the
+measured wait. A green run recorded without one never counts towards a stall. About 230
+requests on 2026-12-24 for 491 landings and 12,700 runs, capped at `maxRequests`; the report records
+`truncated` when a cap cut a read short, which drops the oldest runs. Until then each landing cost a read of its
+own, so every run stopped at a cap of 600 and lost its newest runs, the ones M4 judges. It uses `GITHUB_TOKEN` when set and otherwise `gh api`, so a local run needs no token in the
 environment.
 
 | Metric | Definition |
