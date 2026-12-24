@@ -5408,10 +5408,10 @@ importers:
     dependencies:
       '@alchemy.run/neon':
         specifier: 2.0.0-beta.88
-        version: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.2)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(hono@4.13.27)(pg@8.22.0)
+        version: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.2)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(hono@4.13.27)(pg@8.23.1)
       '@alchemy.run/sql':
         specifier: 2.0.0-beta.88
-        version: 2.0.0-beta.88(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.2)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.22.0)
+        version: 2.0.0-beta.88(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.2)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.23.1)
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
@@ -5440,8 +5440,8 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
       pg:
-        specifier: 8.22.0
-        version: 8.22.0
+        specifier: 8.23.1
+        version: 8.23.1
     devDependencies:
       '@hobo/redaction-test-harness':
         specifier: workspace:*
@@ -20892,9 +20892,9 @@ snapshots:
       effect: 4.2.1
       yaml: 2.9.1
 
-  '@alchemy.run/neon@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.2)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(hono@4.13.27)(pg@8.22.0)':
+  '@alchemy.run/neon@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.2)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(hono@4.13.27)(pg@8.23.1)':
     dependencies:
-      '@alchemy.run/sql': 2.0.0-beta.88(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.2)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.22.0)
+      '@alchemy.run/sql': 2.0.0-beta.88(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.2)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.23.1)
       '@distilled.cloud/aws': 1.0.0-rc.23(effect@4.2.1)
       '@distilled.cloud/core': 1.0.0-rc.23(effect@4.2.1)
       '@distilled.cloud/neon': 1.0.0-rc.23(effect@4.2.1)
@@ -20904,7 +20904,7 @@ snapshots:
       effect: 4.2.1
     optionalDependencies:
       '@effect/platform-node': 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
-      pg: 8.22.0
+      pg: 8.23.1
     transitivePeerDependencies:
       - '@effect/sql-libsql'
       - '@effect/sql-mysql2'
@@ -21011,6 +21011,15 @@ snapshots:
       '@effect/sql-pg': 4.2.1(effect@4.2.1)
       '@types/pg': 8.23.1
       pg: 8.22.0
+
+  '@alchemy.run/sql@2.0.0-beta.88(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.2)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.23.1)':
+    dependencies:
+      alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.2)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+      effect: 4.2.1
+    optionalDependencies:
+      '@effect/sql-pg': 4.2.1(effect@4.2.1)
+      '@types/pg': 8.23.1
+      pg: 8.23.1
 
   '@alchemy.run/turso@2.0.0-beta.88(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.2)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.22.0)':
     dependencies:
