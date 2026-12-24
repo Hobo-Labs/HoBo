@@ -74,3 +74,14 @@ curl --silent --show-error --output /dev/null --retry 30 --retry-delay 1 --retry
 mise exec -- pnpm exec turbo run build --filter=@hobo/policy-cedar --output-logs=new-only --concurrency=100%
 mise exec -- pnpm --filter @hobo/policy-cedar exec vitest run --config ../../../../../vitest.config.ts \
   test/cedar-agent-live.test.ts
+
+opa_image=openpolicyagent/opa@sha256:c0814ce7811ecef8f1297a8e55774a1d5422e5c18b996b665acbc126124fab19
+opa=$(timeout 120 docker run --detach --publish 127.0.0.1::8181 "$opa_image" \
+  run --server --addr=0.0.0.0:8181)
+containers+=("$opa")
+opa_address=$(docker port "$opa" 8181/tcp)
+export HOBO_OPA_URL="http://$opa_address"
+curl --fail --silent --show-error --output /dev/null --retry 30 --retry-delay 1 --retry-all-errors "$HOBO_OPA_URL/health"
+mise exec -- pnpm exec turbo run build --filter=@hobo/policy-opa --output-logs=new-only --concurrency=100%
+mise exec -- pnpm --filter @hobo/policy-opa exec vitest run --config ../../../../../vitest.config.ts \
+  test/opa-server-live.test.ts
