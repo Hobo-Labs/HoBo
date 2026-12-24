@@ -150,8 +150,8 @@ Read this before assuming what the package does.
   a session on SQLite only when they can open the same file. Boxes on separate
   hosts need PostgreSQL. Its live tests cover a restart, sign-out from a second
   server, dropped connections and an outage. They need
-  `HOBO_TEST_POSTGRES_URL` and are skipped without it. No hosted database has
-  been used.
+  `HOBO_TEST_POSTGRES_URL`, which may name a TCP server or a Unix socket
+  directory, and are skipped without it. No hosted database has been used.
 - **Nothing here has run on a deployed box.** The stable HTTPS issuer origin,
   the signing key in the owner's store and the registered OAuth callback are
   the operator's to supply.

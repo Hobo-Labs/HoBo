@@ -258,6 +258,27 @@ describe("branch mode: ambiguous outcomes are resolved by observation (I5)", () 
 		world.assertPactHonoured();
 	});
 
+	it("finds a stored blob whose reply is over the response cap", async () => {
+		const world = githubWorld();
+		world.faults.dropReply = "/git/blobs";
+		world.faults.oversizeReads = "/git/blobs/";
+		const outcome = parsed(
+			await resolverFor().reconcile(request(), world.transport),
+		);
+		expect(outcome.outputs.contentMatches).toBe(true);
+		world.assertPactHonoured();
+	});
+
+	it("refuses any other read whose reply is over the response cap", async () => {
+		const world = githubWorld();
+		world.faults.oversizeReads = "/pages";
+		const error = await refusal(
+			resolverFor().reconcile(request(), world.transport),
+		);
+		expect(reasonOf(error)).toBe("github-reply-lost");
+		expect(error.message).toContain("GET /pages returned more than");
+	});
+
 	it("names the method and status of an upload GitHub refuses, and the next pass publishes", async () => {
 		const world = githubWorld();
 		const resolver = resolverFor({}, memoryStore(...RELEASE_SITE.blobs));
