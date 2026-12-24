@@ -44,6 +44,12 @@ import {
 	readApprovedCompose,
 	readContainerApproval,
 } from "./local-container-plan.js";
+import {
+	isLocalCredential,
+	ownerEntryPrefix,
+	refuseInactiveCopy,
+	refuseUnfinishedRestore,
+} from "./local-container-restore.js";
 import { trackFirstSetup } from "./local-container-setup.js";
 import {
 	fingerprintLocalDeployment,
@@ -153,15 +159,6 @@ export async function localAccessCredential(
 	}
 }
 
-function isCredential(
-	value: string | undefined,
-	encoding: "hex" | "base64",
-): value is string {
-	if (!value) return false;
-	const bytes = Buffer.from(value, encoding);
-	return bytes.length === 32 && bytes.toString(encoding) === value;
-}
-
 export interface LocalAccessRotation {
 	readonly entry: string;
 	readonly save: () => Promise<Record<string, string>>;
@@ -223,6 +220,7 @@ export async function resolveLocalContainerSecrets(
 		return signedOut;
 	};
 	try {
+		refuseUnfinishedRestore(input.hoboHome, id);
 		const declared = Object.entries(approval.secrets).flatMap(
 			([key, encoding]) => (encoding ? [{ key, encoding }] : []),
 		);
@@ -250,10 +248,22 @@ export async function resolveLocalContainerSecrets(
 				"Local containers require an established CD owner session",
 			);
 		const existing = await installed(projectName);
+		await refuseInactiveCopy(input.hoboHome, id, entries).catch((error) => {
+			if (
+				error instanceof OwnerCredentialUnavailable &&
+				error.reason === "no-session"
+			)
+				throw new LocalCredentialRefusal(
+					"store_unavailable",
+					[],
+					"This session is not signed in to a store",
+				);
+			throw error;
+		});
 		const rotationRead = await lastRotation();
 		const credentials = [];
 		for (const { key, encoding } of declared) {
-			const name = `HOBO_${id.slice(0, 16).toUpperCase()}_${key}`;
+			const name = `${ownerEntryPrefix(id)}${key}`;
 			const stored = await entries.read(name).catch((error) => {
 				if (
 					error instanceof OwnerCredentialUnavailable &&
@@ -272,7 +282,7 @@ export async function resolveLocalContainerSecrets(
 			({ key, encoding, stored }) =>
 				key !== rotating &&
 				(existing || stored !== undefined) &&
-				!isCredential(stored, encoding),
+				!isLocalCredential(stored, encoding),
 		);
 		if (unusable.length)
 			throw new LocalCredentialRefusal(
@@ -287,7 +297,7 @@ export async function resolveLocalContainerSecrets(
 		let replacement: LocalAccessRotation | undefined;
 		for (const { key, encoding, name, stored } of credentials) {
 			if (key === rotating) {
-				if (isCredential(stored, encoding)) secrets[key] = stored;
+				if (isLocalCredential(stored, encoding)) secrets[key] = stored;
 				replacement = {
 					entry: name,
 					save: async () => {
@@ -318,7 +328,7 @@ export async function resolveLocalContainerSecrets(
 				await entries.write(name, randomBytes(32).toString(encoding));
 				saved = await entries.read(name);
 			} catch {}
-			if (!isCredential(saved, encoding))
+			if (!isLocalCredential(saved, encoding))
 				throw new LocalCredentialRefusal("setup_unfinished", [name]);
 			secrets[key] = saved;
 		}
