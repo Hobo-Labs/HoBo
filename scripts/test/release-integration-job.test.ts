@@ -123,6 +123,7 @@ const suites = [
 	"apps/cli/test/evals/ceremony-explorer-unavailable.eval.test.ts",
 	"apps/cli/test/evals/support/ceremony-explorer.ts",
 	"apps/cli/test/cd-runner-fleet-delivery.test.ts",
+	"apps/cli/test/cd-yard-process-kill-sequence.test.ts",
 	"apps/cli/test/cd-md-examples.test.ts",
 ];
 

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nod_backup.proto.
  */
 export const file_nod_backup: GenFile = /*@__PURE__*/
-  fileDesc("ChBub2RfYmFja3VwLnByb3RvEhFob2JvLmV4YW1wbGVzLm5vZCJUChNCYWNrdXBBcmNoaXZlSGVhZGVyEg4KBmZvcm1hdBgBIAEoCRIPCgdrZXlfcmVmGAIgASgJEg4KBmtleV9pZBgDIAEoCRIMCgRzYWx0GAQgASgJIisKCkJhY2t1cEl0ZW0SDQoFYnl0ZXMYASABKAMSDgoGc2hhMjU2GAIgASgJIqoDCg5CYWNrdXBNYW5pZmVzdBIWCg5jYXB0dXJlZF9hdF9tcxgBIAEoAxIQCghyZXZpc2lvbhgCIAEoCRIUCgxhcmNoaXRlY3R1cmUYAyABKAkSPQoGaW1hZ2VzGAQgAygLMi0uaG9iby5leGFtcGxlcy5ub2QuQmFja3VwTWFuaWZlc3QuSW1hZ2VzRW50cnkSDwoHcHJvamVjdBgFIAEoCRIWCg5jb21wb3NlX3NoYTI1NhgGIAEoCRIdChV2YXVsdF9rZXlfZmluZ2VycHJpbnQYByABKAkSGAoQcnVubmluZ19zZXJ2aWNlcxgIIAMoCRI7CgVpdGVtcxgJIAMoCzIsLmhvYm8uZXhhbXBsZXMubm9kLkJhY2t1cE1hbmlmZXN0Lkl0ZW1zRW50cnkaLQoLSW1hZ2VzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARpLCgpJdGVtc0VudHJ5EgsKA2tleRgBIAEoCRIsCgV2YWx1ZRgCIAEoCzIdLmhvYm8uZXhhbXBsZXMubm9kLkJhY2t1cEl0ZW06AjgBYgZwcm90bzM");
+  fileDesc("ChBub2RfYmFja3VwLnByb3RvEhFob2JvLmV4YW1wbGVzLm5vZCJUChNCYWNrdXBBcmNoaXZlSGVhZGVyEg4KBmZvcm1hdBgBIAEoCRIPCgdrZXlfcmVmGAIgASgJEg4KBmtleV9pZBgDIAEoCRIMCgRzYWx0GAQgASgJIisKCkJhY2t1cEl0ZW0SDQoFYnl0ZXMYASABKAMSDgoGc2hhMjU2GAIgASgJIqoDCg5CYWNrdXBNYW5pZmVzdBIWCg5jYXB0dXJlZF9hdF9tcxgBIAEoAxIQCghyZXZpc2lvbhgCIAEoCRIUCgxhcmNoaXRlY3R1cmUYAyABKAkSPQoGaW1hZ2VzGAQgAygLMi0uaG9iby5leGFtcGxlcy5ub2QuQmFja3VwTWFuaWZlc3QuSW1hZ2VzRW50cnkSDwoHcHJvamVjdBgFIAEoCRIWCg5jb21wb3NlX3NoYTI1NhgGIAEoCRIdChV2YXVsdF9rZXlfZmluZ2VycHJpbnQYByABKAkSGAoQcnVubmluZ19zZXJ2aWNlcxgIIAMoCRI7CgVpdGVtcxgJIAMoCzIsLmhvYm8uZXhhbXBsZXMubm9kLkJhY2t1cE1hbmlmZXN0Lkl0ZW1zRW50cnkaLQoLSW1hZ2VzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARpLCgpJdGVtc0VudHJ5EgsKA2tleRgBIAEoCRIsCgV2YWx1ZRgCIAEoCzIdLmhvYm8uZXhhbXBsZXMubm9kLkJhY2t1cEl0ZW06AjgBInAKDEJhY2t1cFJlY29yZBIPCgdhcmNoaXZlGAEgASgJEg0KBWJ5dGVzGAIgASgDEhYKDmNhcHR1cmVkX2F0X21zGAMgASgDEhgKC2Rvd250aW1lX21zGAQgASgDSACIAQFCDgoMX2Rvd250aW1lX21zIkAKDUJhY2t1cFN0YXJ0ZWQSFQoNc3RhcnRlZF9hdF9tcxgBIAEoAxIYChBydW5uaW5nX3NlcnZpY2VzGAIgAygJIjAKFkJhY2t1cFNlcnZpY2VzUmVzdG9yZWQSFgoOcmVzdG9yZWRfYXRfbXMYASABKAMi2gEKD0JhY2t1cENvbXBsZXRlZBIPCgdhcmNoaXZlGAEgASgJEg0KBWJ5dGVzGAIgASgDEhYKDmNhcHR1cmVkX2F0X21zGAMgASgDEhcKD2NvbXBsZXRlZF9hdF9tcxgEIAEoAxIYCgtkb3dudGltZV9tcxgFIAEoA0gAiAEBEg4KBnJldGFpbhgGIAEoBRIMCgRrZXB0GAcgASgFEhsKDm5leHRfZHVlX2F0X21zGAggASgDSAGIAQFCDgoMX2Rvd250aW1lX21zQhEKD19uZXh0X2R1ZV9hdF9tcyI0CgxCYWNrdXBGYWlsZWQSFAoMZmFpbGVkX2F0X21zGAEgASgDEg4KBnJlYXNvbhgCIAEoCSJECgxCYWNrdXBDb3BpZWQSDwoHYXJjaGl2ZRgBIAEoCRIUCgxjb3BpZWRfYXRfbXMYAiABKAMSDQoFcGxhY2UYAyABKAkiSQoQQmFja3VwQ29weUZhaWxlZBIPCgdhcmNoaXZlGAEgASgJEhQKDGZhaWxlZF9hdF9tcxgCIAEoAxIOCgZyZWFzb24YAyABKAkiQAoVQmFja3VwUmVzdG9yZVZlcmlmaWVkEg8KB2FyY2hpdmUYASABKAkSFgoOdmVyaWZpZWRfYXRfbXMYAiABKANiBnByb3RvMw");
 
 /**
  * @generated from message hobo.examples.nod.BackupArchiveHeader
@@ -122,4 +122,225 @@ export type BackupManifest = Message<"hobo.examples.nod.BackupManifest"> & {
  */
 export const BackupManifestSchema: GenMessage<BackupManifest> = /*@__PURE__*/
   messageDesc(file_nod_backup, 2);
+
+/**
+ * @generated from message hobo.examples.nod.BackupRecord
+ */
+export type BackupRecord = Message<"hobo.examples.nod.BackupRecord"> & {
+  /**
+   * @generated from field: string archive = 1;
+   */
+  archive: string;
+
+  /**
+   * @generated from field: int64 bytes = 2;
+   */
+  bytes: bigint;
+
+  /**
+   * @generated from field: int64 captured_at_ms = 3;
+   */
+  capturedAtMs: bigint;
+
+  /**
+   * @generated from field: optional int64 downtime_ms = 4;
+   */
+  downtimeMs?: bigint | undefined;
+};
+
+/**
+ * Describes the message hobo.examples.nod.BackupRecord.
+ * Use `create(BackupRecordSchema)` to create a new message.
+ */
+export const BackupRecordSchema: GenMessage<BackupRecord> = /*@__PURE__*/
+  messageDesc(file_nod_backup, 3);
+
+/**
+ * @generated from message hobo.examples.nod.BackupStarted
+ */
+export type BackupStarted = Message<"hobo.examples.nod.BackupStarted"> & {
+  /**
+   * @generated from field: int64 started_at_ms = 1;
+   */
+  startedAtMs: bigint;
+
+  /**
+   * @generated from field: repeated string running_services = 2;
+   */
+  runningServices: string[];
+};
+
+/**
+ * Describes the message hobo.examples.nod.BackupStarted.
+ * Use `create(BackupStartedSchema)` to create a new message.
+ */
+export const BackupStartedSchema: GenMessage<BackupStarted> = /*@__PURE__*/
+  messageDesc(file_nod_backup, 4);
+
+/**
+ * @generated from message hobo.examples.nod.BackupServicesRestored
+ */
+export type BackupServicesRestored = Message<"hobo.examples.nod.BackupServicesRestored"> & {
+  /**
+   * @generated from field: int64 restored_at_ms = 1;
+   */
+  restoredAtMs: bigint;
+};
+
+/**
+ * Describes the message hobo.examples.nod.BackupServicesRestored.
+ * Use `create(BackupServicesRestoredSchema)` to create a new message.
+ */
+export const BackupServicesRestoredSchema: GenMessage<BackupServicesRestored> = /*@__PURE__*/
+  messageDesc(file_nod_backup, 5);
+
+/**
+ * @generated from message hobo.examples.nod.BackupCompleted
+ */
+export type BackupCompleted = Message<"hobo.examples.nod.BackupCompleted"> & {
+  /**
+   * @generated from field: string archive = 1;
+   */
+  archive: string;
+
+  /**
+   * @generated from field: int64 bytes = 2;
+   */
+  bytes: bigint;
+
+  /**
+   * @generated from field: int64 captured_at_ms = 3;
+   */
+  capturedAtMs: bigint;
+
+  /**
+   * @generated from field: int64 completed_at_ms = 4;
+   */
+  completedAtMs: bigint;
+
+  /**
+   * @generated from field: optional int64 downtime_ms = 5;
+   */
+  downtimeMs?: bigint | undefined;
+
+  /**
+   * @generated from field: int32 retain = 6;
+   */
+  retain: number;
+
+  /**
+   * @generated from field: int32 kept = 7;
+   */
+  kept: number;
+
+  /**
+   * @generated from field: optional int64 next_due_at_ms = 8;
+   */
+  nextDueAtMs?: bigint | undefined;
+};
+
+/**
+ * Describes the message hobo.examples.nod.BackupCompleted.
+ * Use `create(BackupCompletedSchema)` to create a new message.
+ */
+export const BackupCompletedSchema: GenMessage<BackupCompleted> = /*@__PURE__*/
+  messageDesc(file_nod_backup, 6);
+
+/**
+ * @generated from message hobo.examples.nod.BackupFailed
+ */
+export type BackupFailed = Message<"hobo.examples.nod.BackupFailed"> & {
+  /**
+   * @generated from field: int64 failed_at_ms = 1;
+   */
+  failedAtMs: bigint;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message hobo.examples.nod.BackupFailed.
+ * Use `create(BackupFailedSchema)` to create a new message.
+ */
+export const BackupFailedSchema: GenMessage<BackupFailed> = /*@__PURE__*/
+  messageDesc(file_nod_backup, 7);
+
+/**
+ * @generated from message hobo.examples.nod.BackupCopied
+ */
+export type BackupCopied = Message<"hobo.examples.nod.BackupCopied"> & {
+  /**
+   * @generated from field: string archive = 1;
+   */
+  archive: string;
+
+  /**
+   * @generated from field: int64 copied_at_ms = 2;
+   */
+  copiedAtMs: bigint;
+
+  /**
+   * @generated from field: string place = 3;
+   */
+  place: string;
+};
+
+/**
+ * Describes the message hobo.examples.nod.BackupCopied.
+ * Use `create(BackupCopiedSchema)` to create a new message.
+ */
+export const BackupCopiedSchema: GenMessage<BackupCopied> = /*@__PURE__*/
+  messageDesc(file_nod_backup, 8);
+
+/**
+ * @generated from message hobo.examples.nod.BackupCopyFailed
+ */
+export type BackupCopyFailed = Message<"hobo.examples.nod.BackupCopyFailed"> & {
+  /**
+   * @generated from field: string archive = 1;
+   */
+  archive: string;
+
+  /**
+   * @generated from field: int64 failed_at_ms = 2;
+   */
+  failedAtMs: bigint;
+
+  /**
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message hobo.examples.nod.BackupCopyFailed.
+ * Use `create(BackupCopyFailedSchema)` to create a new message.
+ */
+export const BackupCopyFailedSchema: GenMessage<BackupCopyFailed> = /*@__PURE__*/
+  messageDesc(file_nod_backup, 9);
+
+/**
+ * @generated from message hobo.examples.nod.BackupRestoreVerified
+ */
+export type BackupRestoreVerified = Message<"hobo.examples.nod.BackupRestoreVerified"> & {
+  /**
+   * @generated from field: string archive = 1;
+   */
+  archive: string;
+
+  /**
+   * @generated from field: int64 verified_at_ms = 2;
+   */
+  verifiedAtMs: bigint;
+};
+
+/**
+ * Describes the message hobo.examples.nod.BackupRestoreVerified.
+ * Use `create(BackupRestoreVerifiedSchema)` to create a new message.
+ */
+export const BackupRestoreVerifiedSchema: GenMessage<BackupRestoreVerified> = /*@__PURE__*/
+  messageDesc(file_nod_backup, 10);
 

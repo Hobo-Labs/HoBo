@@ -14,6 +14,11 @@ import {
 } from "../ci/attestation.mts";
 import { evaluateExpression, loadPlan } from "../ci/attested-jobs.mts";
 import {
+	type AllowanceBudget,
+	BUDGET,
+	budgetFindings,
+} from "../ci/github-allowance.mts";
+import {
 	type NeedsGraph,
 	needsGraph,
 	optsOutOfPropagation,
@@ -1199,6 +1204,97 @@ function triggers(on: JsonValue | undefined): readonly string[] {
 	return Object.keys(asObject(on) ?? {});
 }
 
+const PER_JOB_TOKEN = /\bgithub\.token\b|\bsecrets\.GITHUB_TOKEN\b/u;
+const LOCAL_ACTION = /\.github\/actions\/([\w-]+)/gu;
+const STARTED_BY_HAND: ReadonlySet<string> = new Set([
+	"workflow_dispatch",
+	"workflow_call",
+]);
+
+function namesToken(
+	text: string,
+	actions: ReadonlyMap<string, string>,
+	seen: ReadonlySet<string> = new Set(),
+): boolean {
+	if (PER_JOB_TOKEN.test(text)) return true;
+	return [...text.matchAll(LOCAL_ACTION)].some(([, name = ""]) => {
+		const action = actions.get(name);
+		return (
+			action !== undefined &&
+			!seen.has(name) &&
+			namesToken(action, actions, new Set([...seen, name]))
+		);
+	});
+}
+
+function runsPerHour(cron: string): number {
+	const [minutes = ""] = cron.trim().split(/\s+/u);
+	return minutes.split(",").reduce((sum, part) => {
+		const [range = "", step = "1"] = part.split("/");
+		const [from = 0, to = from] =
+			range === "*" ? [0, 59] : range.split("-").map(Number);
+		const last = part.includes("/") && !range.includes("-") ? 59 : to;
+		return sum + Math.floor((last - from) / Number(step)) + 1;
+	}, 0);
+}
+
+export function allowanceFindings(
+	workflows: ReadonlyMap<string, string>,
+	actions: ReadonlyMap<string, string>,
+	budget: AllowanceBudget = BUDGET,
+): readonly string[] {
+	return [...workflows].flatMap(([file, text]) => {
+		const on = asObject(workflowDocument(text))?.on;
+		if (
+			triggers(on).every((trigger) => STARTED_BY_HAND.has(trigger)) ||
+			!namesToken(text, actions)
+		)
+			return [];
+		const readers = Object.values(budget.readers).filter(
+			({ workflow }) => workflow === file,
+		);
+		if (readers.length === 0)
+			return [
+				`${file}: starts by itself and uses the shared GITHUB_TOKEN allowance; add its requests to READERS in scripts/ci/github-allowance.mts`,
+			];
+		const scheduled = (asList(asObject(on)?.schedule) ?? [])
+			.map((entry) => runsPerHour(asText(asObject(entry)?.cron) ?? ""))
+			.reduce((sum, runs) => sum + runs, 0);
+		const declared = Math.max(...readers.map((reader) => reader.runsPerHour));
+		return scheduled > declared
+			? [
+					`${file}: its schedule starts ${scheduled} runs an hour, but READERS in scripts/ci/github-allowance.mts declares ${declared}`,
+				]
+			: [];
+	});
+}
+
+function lintAllowance(errors: string[], repoRoot: string): void {
+	const directory = join(repoRoot, ".github", "workflows");
+	const workflows = new Map(
+		(existsSync(directory) ? readdirSync(directory) : [])
+			.filter((name) => allowedEnabled.has(name))
+			.map((name) => [name, readFileSync(join(directory, name), "utf8")]),
+	);
+	const actionsRoot = join(repoRoot, ".github", "actions");
+	const actions = new Map(
+		(existsSync(actionsRoot) ? readdirSync(actionsRoot) : [])
+			.map((name) => [name, join(actionsRoot, name, "action.yml")] as const)
+			.filter(([, path]) => existsSync(path))
+			.map(([name, path]) => [name, readFileSync(path, "utf8")]),
+	);
+	errors.push(
+		...budgetFindings(BUDGET),
+		...allowanceFindings(workflows, actions),
+	);
+	if (repoRoot !== lintActionsRepoRoot) return;
+	for (const [name, { workflow }] of Object.entries(BUDGET.readers))
+		if (!workflows.has(workflow))
+			errors.push(
+				`scripts/ci/github-allowance.mts: reader ${name} names ${workflow}, which is not an enabled workflow`,
+			);
+}
+
 function concurrencyFinding(
 	file: string,
 	where: string,
@@ -1536,6 +1632,7 @@ export async function lintActionsRepository(
 	}
 
 	lintCompositeActions(errors, githubRoot);
+	lintAllowance(errors, repoRoot);
 	lintTemplates(errors, repoRoot);
 	lintRepositoryShellScripts(errors, repoRoot);
 

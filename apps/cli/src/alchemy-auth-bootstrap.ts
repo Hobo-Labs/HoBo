@@ -733,6 +733,18 @@ function buildLiveDomainPorts(input: {
 											"Better Auth names no active session for the held session cookie",
 										);
 									}
+									const stored = yield* Effect.tryPromise(async () => {
+										const { internalAdapter } = await nativeAuth.$context;
+										return internalAdapter.findSession(token);
+									});
+									if (
+										stored !== null &&
+										stored.session.expiresAt.getTime() > Date.now()
+									) {
+										return revocationUnknown(
+											"Better Auth does not accept the held cookie here, but the auth store still has its session; use the issuer and signing key it was created with",
+										);
+									}
 									return yield* finish(
 										ended,
 										alreadyGone(

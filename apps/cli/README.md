@@ -397,7 +397,8 @@ each client and issue HoBo-compatible identity claims for the same audience.
 Only advertise `chatgpt`, `claude` or another name when the issuer actually supports
 that route. Never put secrets or inference credentials in this map. Selecting an
 identity does not choose an inference harness or confer GitHub App permissions.
-Omit the map to retain the single-issuer or relay flow.
+Omit the map to retain the single-issuer or relay flow. A token may omit `nbf`, as
+Keycloak's do; `hobo login` still checks one that is present.
 
 The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
@@ -777,6 +778,7 @@ reuses them. Before you can replace their credential, stop them with
 | Status | What HoBo found | What to do |
 | --- | --- | --- |
 | Deploys, and says it is continuing setup | Saved entries but no data volumes | Nothing for an interrupted first start. When restoring a backup, run `hobo down` and restore the volumes before use. |
+| `store_unavailable` | Anything. No store is chosen, or its sign-in did not complete | Fix the cause that the error names, then run `hobo up` in a terminal. |
 | `setup_unfinished` | No data volumes, and an entry is damaged or was not confirmed | Check the owner store, then run `hobo up` again. |
 | `restore_required` | Data volumes or containers, but a data credential is missing or damaged | Connect the original owner store and restore its entries. HoBo creates no replacement. |
 | `access_missing` | Data volumes or containers, and only the access credential is missing or damaged | Restore it, or run `hobo up --rotate-access`. |
@@ -947,7 +949,8 @@ of the following and logs the result:
   claimed such a resource without running `hobo claim finalize`, so an operator
   confirms at the provider that nobody claimed it before removing it there.
 
-Each check expires every due trial first. It then handles up to eight trials at
+Each check reads the whole event journal, one page at a time, and expires every
+due trial first. It then handles up to eight trials at
 once, starting at a different one each time, and starts no new cleanup after a
 minute, so a slow provider does not hold
 up expiry. The rest wait for the next check.
@@ -2248,7 +2251,7 @@ tool result.
   stores this box knows: a secondary store another box uses keeps its copy until
   the session expires.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
-- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer it waits while the issuer retries the sign-out up to five times, about 15 seconds, then returns the same code, keeps the cookie, and says the session may still be live. The undelivered sign-out stays on record: any later login command tries it again, and running `--revoke` again reports the new outcome. HoBo never signs out a session whose cookie does not match the revoked one; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
+- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer it waits while the issuer retries the sign-out up to five times, about 15 seconds, then returns the same code, keeps the cookie, and says the session may still be live. The undelivered sign-out stays on record: any later login command tries it again, and running `--revoke` again reports the new outcome. A retry never counts a session as gone while the auth store still has it, so it also needs the issuer and signing key the session was created with. HoBo never signs out a session whose cookie does not match the revoked one; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
 - **Toolchain (`hobo doctor`):** in a project with `mise.toml`, `data.toolchain` compares the installed `node`, `pnpm` and `turbo` against their pins in `mise.toml` and the `package.json` `packageManager`/`turbo` entries, and runs `mise doctor` and `pnpm doctor`; each drift or reported problem becomes a remediation line.
 

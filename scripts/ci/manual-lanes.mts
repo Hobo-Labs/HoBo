@@ -8,6 +8,7 @@ import {
 	asText,
 	createHttp,
 	githubApiAccess,
+	givingWay,
 	type Http,
 	parseJobs,
 } from "./ci-health.mts";
@@ -372,12 +373,18 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 		token: access.token ?? "",
 		apiUrl: access.apiUrl,
 		fetch,
+		reader: "manual-lanes",
 	});
 	const now = new Date();
 	const verdicts = {
 		V1: await attempt(async () =>
 			manualLanesVerdict(
-				await readManualLanes(http, repository, manualChecks(), now.getTime()),
+				await readManualLanes(
+					givingWay(http),
+					repository,
+					manualChecks(),
+					now.getTime(),
+				),
 				now.getTime(),
 			),
 		),
