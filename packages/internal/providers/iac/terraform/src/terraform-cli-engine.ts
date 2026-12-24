@@ -34,6 +34,8 @@ import {
 export const TERRAFORM_CLI_MISSING = "terraform-cli-missing";
 export const TERRAFORM_UNSUPPORTED_RESOURCE =
 	"terraform-unsupported-resource-type";
+export const TERRAFORM_WORKER_SCRIPT_MISSING =
+	"terraform-worker-script-missing";
 
 export class TerraformEngineUnavailableError extends Error {
 	code: string;
@@ -103,7 +105,7 @@ interface IacProgramLike {
 // env the binary reads (e.g. CLOUDFLARE_API_TOKEN); only ids are config.
 export function renderTerraformJsonProgram(
 	resource: IacResourceLike,
-	options: { readonly accountId: string },
+	options: { readonly accountId: string; readonly destroying?: boolean },
 ): JsonObject {
 	const token = terraformTypeToken(resource.type);
 	if (token === undefined) {
@@ -150,9 +152,7 @@ export function renderTerraformJsonProgram(
 		if (token === "cloudflare_workers_script") {
 			properties.name = resource.name;
 			const cfOptions = asJsonObject(resource.inputs?.options ?? {});
-			properties.content = isJsonString(cfOptions.script)
-				? cfOptions.script
-				: DEFAULT_WORKER_SCRIPT;
+			properties.content = workerScript(resource.name, cfOptions, options);
 		} else if (token === "cloudflare_workers_kv_namespace") {
 			properties.title = resource.name;
 		} else {
@@ -170,8 +170,25 @@ export function renderTerraformJsonProgram(
 	return document;
 }
 
-const DEFAULT_WORKER_SCRIPT =
-	'export default { async fetch() { return new Response("hello from hobo"); } };';
+function workerScript(
+	name: string,
+	cfOptions: JsonObject,
+	{ destroying = false }: { readonly destroying?: boolean },
+): string {
+	const { script } = cfOptions;
+	if (isJsonString(script) && script !== "") return script;
+	if (destroying) return "";
+	throw new TerraformEngineUnavailableError(
+		TERRAFORM_WORKER_SCRIPT_MISSING,
+		`Worker '${name}' has no Cloudflare option \`script\`, so there is no code to deploy. Set it to the Worker's source. The HCL engine never deploys a placeholder Worker.`,
+	);
+}
+
+function assertRenderable(program: IacProgramLike): void {
+	for (const resource of program.resources) {
+		renderTerraformJsonProgram(resource, { accountId: "unset-account" });
+	}
+}
 
 function outputExpression(
 	token: string,
@@ -315,6 +332,7 @@ export function createTerraformCliEngine(options: TerraformCliEngineOptions) {
 	function ensureWorkspace(
 		program: IacProgramLike,
 		resource: IacResourceLike,
+		destroying = false,
 	): WorkspaceLocation {
 		const workspaceKey = createWorkspaceKey(program, resource.name);
 		const dir = workspaceDir(workspaceKey);
@@ -323,6 +341,7 @@ export function createTerraformCliEngine(options: TerraformCliEngineOptions) {
 			`${JSON.stringify(
 				renderTerraformJsonProgram(resource, {
 					accountId: env.CLOUDFLARE_ACCOUNT_ID ?? "unset-account",
+					destroying,
 				}),
 				null,
 				2,
@@ -420,6 +439,7 @@ export function createTerraformCliEngine(options: TerraformCliEngineOptions) {
 		},
 		async preview(program: IacProgramLike) {
 			ensureAvailable();
+			assertRenderable(program);
 			const changes = [];
 			for (const resource of program.resources) {
 				const change = planWorkspace(program, resource);
@@ -437,6 +457,7 @@ export function createTerraformCliEngine(options: TerraformCliEngineOptions) {
 		},
 		async apply(program: IacProgramLike, expectedChanges: readonly unknown[]) {
 			ensureAvailable();
+			assertRenderable(program);
 			const resources: JsonBag = Object.create(null);
 			for (const resource of program.resources) {
 				const { dir, workspaceKey } = ensureWorkspace(program, resource);
@@ -467,6 +488,7 @@ export function createTerraformCliEngine(options: TerraformCliEngineOptions) {
 		},
 		async refresh(program: IacProgramLike) {
 			ensureAvailable();
+			assertRenderable(program);
 			const drifted = [];
 			for (const resource of program.resources) {
 				const { dir } = ensureWorkspace(program, resource);
@@ -492,7 +514,7 @@ export function createTerraformCliEngine(options: TerraformCliEngineOptions) {
 			ensureAvailable();
 			const destroyed: JsonBag = Object.create(null);
 			for (const resource of [...program.resources].reverse()) {
-				const { dir, workspaceKey } = ensureWorkspace(program, resource);
+				const { dir, workspaceKey } = ensureWorkspace(program, resource, true);
 				run(["destroy", "-input=false", "-no-color", "-auto-approve"], dir);
 				destroyed[resource.name] = {
 					id: `terraform:workspace:${resource.name}`,

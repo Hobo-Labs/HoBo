@@ -17,12 +17,17 @@
     "packages/internal/providers/ci/gh-actions/package.json",
     "packages/internal/providers/packs/postgres-oci/**",
     "packages/internal/providers/packs/framework/src/**",
+    "packages/internal/core/patterns/atoms/storage.litestream/**",
+    "packages/internal/core/patterns/test/litestream-pattern.test.ts",
+    "packages/internal/core/patterns/test/fixtures/litestream-runner.mjs",
+    "packages/internal/providers/cloud/kubernetes/src/**",
+    "packages/internal/providers/cloud/kubernetes/test/resolvers-live.test.ts",
     "pnpm-lock.yaml",
     "scripts/ci/lanes/pinned-images-docker.sh",
     "scripts/ci/lanes/pinned-images-docker.json"
   ],
   "turbo": true,
-  "seconds": 60,
+  "seconds": 100,
   "needs": {
     "install": true,
     "browser": false,
@@ -32,5 +37,5 @@
   },
   "privileged": null,
   "timeout_minutes": 20,
-  "notes": "Pulls each digest-pinned catalog image from Docker Hub through Testcontainers and connects to the pinned Postgres, so the pin is checked for the runner's architecture. HOBO_DOCKER_LANE=1 enables the suite, which fails without a Docker engine. HOBO_TEST_POSTGRES_OCI=1 runs every PostgreSQL pack conformance case in the pack's pinned container, once per password method (15 s on four cores). New lane, no replaced job: seconds is estimated from the suite's 13.5 s Testcontainers start in merge-group run 50572609213 (job 156048141294) plus the package build closure."
+  "notes": "Pulls each digest-pinned catalog image from Docker Hub through Testcontainers and connects to the pinned Postgres, so the pin is checked for the runner's architecture. HOBO_DOCKER_LANE=1 enables the suite, which fails without a Docker engine. HOBO_TEST_POSTGRES_OCI=1 runs every PostgreSQL pack conformance case in the pack's pinned container, once per password method (15 s on four cores). HOBO_LITESTREAM_BIN and HOBO_NATS_REPLICA_URL run the storage.litestream pattern with the pinned Litestream binary against a file replica and a NATS object store (10 s). HOBO_KUBERNETES_LIVE_KUBECONFIG names a k3s API server without nodes, reached by a service account that may only manage Services in one namespace (10 s plus the image pull). New lane, no replaced job: seconds is estimated from the suite's 13.5 s Testcontainers start in merge-group run 50572609213 (job 156048141294) plus the package build closure."
 }

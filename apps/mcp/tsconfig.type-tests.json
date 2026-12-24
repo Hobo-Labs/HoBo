@@ -4,7 +4,7 @@
 	"include": [
 		"src",
 		"bench/gateway-load.mts",
-		"test/app-only-tool.type-tests.ts",
+		"test/*.type-tests.ts",
 		"test/gateway-load.test.ts"
 	]
 }
