@@ -40,6 +40,10 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
   certifies, because those implementations depend on it.
   `createStore` is a `CreateRuntimeLocalEventStore`, which returns a
   `RuntimeLocalEventStoreLike`; both types are exported for other harnesses.
+  `pagedReadAll` checks `readAll` past one page of 1,000 events: a full read by
+  tenant and by stream, a resumed read, an exact page, and refusal of a larger
+  one. `provesPagedReadAll(createStore)` runs that check alone, for a store
+  that does not implement `fold`.
 - `@hobo/testing-conformance/runtime-authoring` registers Vitest cases that run
   `@hobo/runtime-core` authoring APIs against a runtime's own ports, for the
   runtime to call from its own tests inside a `describe`.
