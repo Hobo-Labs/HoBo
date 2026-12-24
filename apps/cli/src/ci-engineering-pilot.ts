@@ -11,6 +11,10 @@ type TimedObservation = PilotObservation & { readonly atMs: number };
 type EvidenceStatus =
 	| { readonly state: "unobserved" | "available" }
 	| { readonly state: "failed"; readonly reason?: "transport" | "storage" };
+interface Outcome {
+	readonly entry: TimedObservation;
+	readonly passStartedAtMs: number;
+}
 interface RecordedEvidence {
 	readonly status: EvidenceStatus;
 	readonly atMs: number;
@@ -59,11 +63,13 @@ export function enrollPilot(input: {
 		scope.installation !== input.installationId
 	)
 		throw new Error("CI pilot scope does not match this installation.");
-	const outcomes = new Map<Role, TimedObservation>();
+	const outcomes = new Map<Role, Outcome>();
 	let evidence: RecordedEvidence = {
 		status: { state: "unobserved" },
 		atMs: 0,
 	};
+	let readEvidence = evidence;
+	let passStartedAtMs = 0;
 	let reported: string | undefined;
 	const permissions = (window: PilotWindow) =>
 		pilotPermissions(scope, window, Date.now(), (candidate) =>
@@ -71,17 +77,65 @@ export function enrollPilot(input: {
 		);
 	function withdrawn() {
 		try {
-			return !permissions({ ...pilot.window(), tokens: 0 }).observe;
+			const {
+				installation,
+				repository,
+				policy,
+				host,
+				releaseDigest,
+				startedAtMs,
+				tokens,
+				comments,
+				issues,
+				paused,
+			} = pilot.window();
+			return !permissions({
+				installation,
+				repository,
+				policy,
+				host,
+				releaseDigest,
+				startedAtMs,
+				tokens: Number.isSafeInteger(tokens)
+					? Math.min(tokens, scope.maxTokens - 1)
+					: tokens,
+				comments,
+				issues,
+				paused,
+			}).observe;
 		} catch {
 			return true;
 		}
 	}
 	function measure(window: PilotWindow, paused: readonly Role[]) {
 		const view = (observations: readonly TimedObservation[]) => {
+			const recorded = observations
+				.filter(({ atMs }) => {
+					if (!Number.isSafeInteger(atMs) || atMs < 0)
+						throw new Error("invalid observation time");
+					return atMs >= window.startedAtMs;
+				})
+				.sort((left, right) => left.atMs - right.atMs);
+			const scheduled = Array.from(outcomes.values())
+				.filter(({ entry, passStartedAtMs: since }) => {
+					const last = recorded
+						.filter(({ role }) => role === entry.role)
+						.at(-1);
+					return (
+						entry.atMs >= window.startedAtMs &&
+						!(
+							entry.state === "completed" &&
+							last &&
+							last.atMs >= since &&
+							["waiting", "failed"].includes(last.state)
+						)
+					);
+				})
+				.map(({ entry }) => entry);
 			const { quotas, ...health } = pilotDashboard(scope, window, [
-				...[...outcomes.values(), ...observations]
-					.filter(({ atMs }) => atMs >= window.startedAtMs)
-					.sort((left, right) => left.atMs - right.atMs),
+				...[...scheduled, ...recorded].sort(
+					(left, right) => left.atMs - right.atMs,
+				),
 				...paused.map((role) => observation(role, "paused")),
 			]);
 			return {
@@ -120,7 +174,14 @@ export function enrollPilot(input: {
 			return { event: "agent.pilot_unavailable" };
 		}
 	}
+	function record(role: Role, state: PilotObservation["state"]) {
+		outcomes.set(role, { entry: observation(role, state), passStartedAtMs });
+	}
 	return {
+		record,
+		beginPass() {
+			passStartedAtMs = Date.now();
+		},
 		grants(role: Role) {
 			const { observe, allowed, allowIssues } = permissions(pilot.window());
 			if (mode === "dry-run" || role === "analytics") return observe;
@@ -146,19 +207,25 @@ export function enrollPilot(input: {
 				signal.removeEventListener("abort", stop);
 			}
 		},
-		record(role: Role, state: PilotObservation["state"]) {
-			outcomes.set(role, observation(role, state));
-		},
 		failRunning() {
 			const running = Array.from(outcomes.values()).filter(
-				({ state }) => state === "running",
+				({ entry }) => entry.state === "running",
 			);
-			for (const { role } of running)
-				outcomes.set(role, observation(role, "failed"));
+			for (const { entry } of running) record(entry.role, "failed");
 			return running.length > 0;
 		},
 		recordEvidence(status: EvidenceStatus) {
 			evidence = { status, atMs: Date.now() };
+			readEvidence = evidence;
+		},
+		failStorage() {
+			evidence = {
+				status: { state: "failed", reason: "storage" },
+				atMs: Date.now(),
+			};
+		},
+		recoverStorage() {
+			evidence = readEvidence;
 		},
 		report(paused: readonly Role[]) {
 			const message = JSON.stringify(snapshot(paused));
