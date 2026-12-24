@@ -1,6 +1,7 @@
 export {
 	createOciRuntimeHost,
 	ensureOciRuntime,
+	OciPrivateComponentUnsupportedError,
 	type OciRuntimeHostOptions,
 } from "./host.js";
 export {

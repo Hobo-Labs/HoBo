@@ -31,6 +31,18 @@ export {
 	runOrchestrator,
 } from "./orchestrator.js";
 export {
+	type AccountIdentity,
+	ANONYMOUS_PRINCIPAL,
+	type DeploymentAccessScope,
+	type DeploymentOwnership,
+	ERASED_PRINCIPAL_PREFIX,
+	foldDeploymentOwnership,
+	holdsDeployment,
+	mayAccessDeployment,
+	readAccessibleDeployment,
+	samePrincipal,
+} from "./ownership.js";
+export {
 	type ReconciliationFinancialEvidence,
 	type ReconciliationOutcome,
 	type ResourceReconciliationClaim,

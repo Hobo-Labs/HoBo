@@ -17,6 +17,7 @@ Ticket?: Ticket
 Time?: Time
 B64u?: B64U
 SecretCaptureKey?: SecretCaptureKey
+SecretCaptureTicket?: SecretCaptureTicket
 SecretCaptureSealed?: SecretCaptureSealed
 SecretCaptureRefusal?: SecretCaptureRefusal
 SecretCaptureEvent?: SecretCaptureEvent
@@ -26,6 +27,19 @@ crv?: "P-256"
 kty?: "EC"
 x: B64U
 y: B64U
+}
+export interface SecretCaptureTicket {
+channel: Channel
+charset?: ("printable-line" | "printable-multiline")
+expiresAt: Time
+label?: string
+maxBytes?: number
+name: Name
+openedAt: Time
+purpose?: string
+state: State
+target: Target
+ticketId: Ticket
 }
 export interface SecretCaptureSealed {
 ciphertext: B64U

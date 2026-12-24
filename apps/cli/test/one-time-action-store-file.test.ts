@@ -284,15 +284,89 @@ describe("refusing to be an oracle", () => {
 		expect(readdirSync(join(dir, "claims/actions"))).toContain("late.json");
 	});
 
-	it("refuses an id shaped like a path rather than resolving it", async () => {
-		// The id becomes a filename. Without the guard, "../../../etc/passwd"
-		// would read and unlink outside the store.
+	it("refuses an id that is empty or not well-formed text", async () => {
 		const store = createFileOneTimeActionStore({ home: home() });
-		for (const id of ["../escape", "a/b", "", ".hidden", "x".repeat(200)]) {
-			expect(
-				await refusal(() => store.redeem(redemption(store, { id }))),
-			).toMatch(/opaque token, not a path/u);
+		for (const id of ["", "claim\ud800"]) {
+			expect(await refusal(() => store.put(action(store, { id })))).toMatch(
+				/non-empty, well-formed text/u,
+			);
 		}
+	});
+});
+
+describe("ids that cannot be a file name", () => {
+	const IDS = [
+		"my-site#claim-url",
+		"my-site#claim",
+		"my-site%23claim-url",
+		"../escape",
+		"a/b",
+		".hidden",
+		"x".repeat(5_000),
+		"site-é",
+		"site-e\u0301",
+	];
+
+	it("keeps each one apart, inside the store's own directory", async () => {
+		const dir = home();
+		const store = createFileOneTimeActionStore({ home: dir });
+		for (const id of IDS)
+			await store.put(action(store, { id, value: `value of ${id}` }));
+		expect(readdirSync(join(dir, "claims/actions"))).toHaveLength(IDS.length);
+		expect(readdirSync(join(dir, "claims"))).toEqual(["action-key", "actions"]);
+
+		const later = createFileOneTimeActionStore({ home: dir });
+		for (const id of IDS)
+			expect(await later.redeem(redemption(later, { id }))).toEqual({
+				id,
+				value: `value of ${id}`,
+			});
+	});
+
+	it("never shares a file with an id that spells out the encoded name", async () => {
+		const dir = home();
+		const store = createFileOneTimeActionStore({ home: dir });
+		await store.put(action(store, { id: "my-site#claim-url" }));
+		const [encoded = ""] = readdirSync(join(dir, "claims/actions"));
+		const spelled = encoded.replace(/\.json$/u, "");
+		expect(
+			await refusal(() => store.redeem(redemption(store, { id: spelled }))),
+		).toMatch(/not redeemable/u);
+	});
+
+	it("keeps the file name of an id that already was one", async () => {
+		const dir = home();
+		const store = createFileOneTimeActionStore({ home: dir });
+		await store.put(action(store));
+		expect(readdirSync(join(dir, "claims/actions"))).toEqual(["act-1.json"]);
+	});
+
+	it("revokes one, used or not", async () => {
+		const dir = home();
+		const store = createFileOneTimeActionStore({ home: dir });
+		for (const id of ["a#used", "a#unused"])
+			await store.put(action(store, { id }));
+		await store.redeem(redemption(store, { id: "a#used" }));
+		for (const id of ["a#used", "a#unused"]) await store.revoke(id);
+		expect(readdirSync(join(dir, "claims/actions"))).toEqual([]);
+	});
+
+	it("audits an expired one by its own id, and an older record by its file name", async () => {
+		const dir = home();
+		const store = createFileOneTimeActionStore({ home: dir });
+		await store.put(action(store, { id: "a#late", expiresAt: 5_000 }));
+		await store.put(action(store, { id: "older", expiresAt: 5_000 }));
+		const path = join(dir, "claims/actions/older.json");
+		const { id: _id, ...older } = JSON.parse(readFileSync(path, "utf8"));
+		writeFileSync(path, JSON.stringify(older));
+		expect(await store.expire(6_000)).toBe(2);
+		expect(
+			store
+				.audit()
+				.filter((entry) => entry.outcome === "expired")
+				.map((entry) => entry.id)
+				.sort(),
+		).toEqual(["a#late", "older"]);
 	});
 });
 

@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2), the manual-only check signal (V1), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the manual-only check signal (V1), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -66,8 +66,18 @@ an unreadable comparison, or a comparison past GitHub's 300-file list with no re
 | --- | --- | --- | --- |
 | **H1** routing did not run | Failed or timed-out `relay-… / RelayRunner` jobs and legacy `hobo-ci-route-fallback` warnings without a structured refusal | any | The RelayRunner job log or, on older runs, the route script's log |
 | **H6** stall | jobs on `hobo` or `hobo-trunk` that waited, or have been queued, more than `CI_HEALTH_STALL_MINUTES` (default 30) for a runner; **Main full gate** is left out (it waits on its concurrency group). GitHub-confirmed disconnects on `hobo-local-*` also count, even when the requested label names a hosted image. Routing charges the same annotation against the pool ([performance](performance.md)). | any | The fleet and the route for a queued job, or the named local host for a disconnect |
-| **H8** paid minutes | per GitHub Actions runner job on `ubuntu-latest`, `ubuntu-24.04`, or `ubuntu-26.04` (`PAID_HOSTED_LABELS`), started to completed rounded up to the minute, leaving out the route job, the fleet probe's `local box enrolled` gate, the release PR gate and this monitor; split by the route (`pin`, `fleet`, `fallback`, `unrouted`) | more than `CI_HEALTH_PAID_MINUTES_PER_WINDOW` (default 150) | The jobs with the most paid minutes, linked in descending order |
+| **H8** paid minutes | GitHub-hosted job minutes that GitHub charges for, started to completed rounded up to the minute, leaving out the route job, the fleet probe's `local box enrolled` gate, the release PR gate and this monitor; split by the route (`pin`, `fleet`, `fallback`, `unrouted`) | more than `CI_HEALTH_PAID_MINUTES_PER_WINDOW` (default 150) | The jobs with the most paid minutes, linked in descending order |
 | **H11** relay stale | `/healthz` commit against the default branch, filtered to the relay's source directories | any relay source changed since the served commit | Deploy the relay from an owner store session |
+
+H8 decides what is paid from the repository's visibility and the runner. GitHub does not charge for
+[standard runners in a public repository](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+and does charge for larger runners there (checked 2026-12-23). A standard runner is a `GitHub Actions <n>`
+runner with a label in `STANDARD_HOSTED_LABELS`, GitHub's published list. Such a runner with any other label
+counts as larger, and so does a job whose label starts like a GitHub image without being on the list, such as
+`ubuntu-24.04-16core`. If the visibility cannot be read, standard runners count as paid. Free minutes appear
+in the H8 summary and in the report's `freeHostedMinutes` as capacity used, because they still take hosted
+runner slots; they never breach. GitHub does not document how a job names a larger runner, so one with an
+unrelated custom name and label is not counted. Teach `hostedRunner` its label before using one.
 
 The split uses the legacy route job's notices. `unrouted` includes jobs whose runs have no usable legacy
 route notice, including jobs placed by RelayRunner. RelayRunner selects runners per job, so inspect the
@@ -195,6 +205,7 @@ and on dispatch, where the `dry-run` input writes no issue. It opens, updates an
 | --- | --- | --- | --- |
 | **D1** known vulnerabilities | Every package version the production dependencies in `pnpm-lock.yaml` reach, sent to npm's advisory endpoint, less the unexpired entries in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_advisories.cue) | any match, an expired exception that still matches, or an exception that matches nothing | Upgrade the package, or the parent that holds it back. Add an exception only when no fixed version can be used, after checking whether the vulnerable code is reachable |
 | **D2** updater stopped | The latest finished Dependabot update run of each ecosystem in `.github/dependabot.yml` | it did not succeed, or none finished in 9 days | Read the run's log. The npm job failed unseen from 16 November to 21 December 2026 |
+| **D3** release-age exceptions | Each entry in [`release_age.cue`](../../scripts/ci/data-models/release_age.cue), looked up in `pnpm-lock.yaml` and on npm | the version is a week old, or the lockfile no longer holds it | Delete the entry |
 
 A registry or GitHub read that fails makes its signal `unknown`: the job exits 2 and leaves the issue as it is.
 D2 reads whether a run passed. It cannot tell that a passing run left an update out.
@@ -214,7 +225,8 @@ exceptions: [
 ```
 
 Pull requests are checked by the [`vulnerable-dependencies` lane](lanes.md#vulnerable-dependencies), which
-fails only on what the change adds.
+fails only on what the change adds. The [`release-age` lane](lanes.md#seven-day-wait-on-new-versions) checks the
+age of added versions.
 
 ## Provider evidence
 
