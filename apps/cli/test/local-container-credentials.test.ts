@@ -1,4 +1,5 @@
-import { appendFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { appendFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -183,6 +184,15 @@ describe.runIf(process.platform === "linux")(
 			await expect(app.up("--rotate-access")).resolves.toMatchObject({
 				code: "HOBO_LOCAL_DESTINATION_BLOCKED",
 				remediation: ["Free port 8080."],
+			});
+			const marker = join(
+				app.hoboHome,
+				"local-containers",
+				`${createHash("sha256").update(app.projectDir).digest("hex")}.restoring`,
+			);
+			await writeFile(marker, "");
+			await expect(app.up()).resolves.toMatchObject({
+				status: "restore_unfinished",
 			});
 			expect(app.values).toEqual(saved);
 			expect(app.start).not.toHaveBeenCalled();

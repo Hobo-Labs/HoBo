@@ -19,6 +19,7 @@ import {
  * DPoP enforcement and SPIRE Workload API fetch (replace local SVID mint).
  */
 
+import { realpath } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import {
 	CliError,
@@ -76,7 +77,11 @@ import {
 } from "./json.js";
 import { LocalCredentialRefusal } from "./local-container-credentials.js";
 import type { LocalContainerHost } from "./local-container-engine.js";
-import { declaresLocalVolumes } from "./local-container-plan.js";
+import {
+	containerProjectIdentity,
+	declaresLocalVolumes,
+} from "./local-container-plan.js";
+import { refuseUnfinishedRestore } from "./local-container-restore.js";
 import {
 	approvedLocalContainers,
 	inspectLocalDestination,
@@ -1190,6 +1195,8 @@ async function runLocalUp(input: {
 	)
 		throw new Error("Invalid local container placement");
 	if (digest !== undefined) {
+		const { id } = containerProjectIdentity(await realpath(projectDir));
+		refuseUnfinishedRestore(hoboHome, id);
 		const destination = await inspectLocalDestination(projectDir, hoboHome, {
 			workerRunning: () => hasRunningWorker(projectDir),
 		});
