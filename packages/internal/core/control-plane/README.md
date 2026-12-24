@@ -391,6 +391,19 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
 
 ## Architecture
 
+- **Ownership** (`src/orchestrator/ownership.ts`) — one fold decides who holds a
+  deployment. The Gateway, `claimDeployment`, `readAccessibleDeployment` and
+  `deploymentViewProjection` all use it. The account that first deploys holds it, and
+  `deploy` refuses everyone else. A host that starts a deployment without `deploy`
+  records its holder with `holdDeployment` first. Record claims with `claimDeployment`, which checks
+  the caller. A claim for another account only names it as `owner`: nothing changes
+  for the holder until that account, signed in, claims the deployment itself. That
+  claim is recorded with `accepted: true` and makes the account the holder. Until
+  then the account that made the claim can correct it. Use `readAccessibleDeployment`
+  for reads. It returns no events to an account that does not hold the deployment, or
+  to another tenant. Every account in the tenant can read an anonymous deployment
+  that nobody has claimed, an imported one that nobody has deployed, and one whose
+  holder's identity has been erased.
 - **Gateway** (`src/gateway/`) — command ingress. Authenticates + authorizes the
   principal, turns a `Deploy` command into facts, and serves read models.
   Commands are never stored; only past-tense events are appended. With a

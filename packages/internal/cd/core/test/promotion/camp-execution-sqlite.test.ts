@@ -17,7 +17,7 @@ import {
 	MIGRATION_LABEL,
 } from "../../src/adapters/trails.js";
 import { CD_DEFAULTS, CD_EVENTS } from "../../src/events.js";
-import type { Outcome, SetId } from "../../src/ports.js";
+import type { Outcome, RolloutStatus, SetId } from "../../src/ports.js";
 import { createCampExecution } from "../../src/promotion/camp-execution.js";
 import { PROMOTION_REASON } from "../../src/promotion/index.js";
 import { pipelineNode, resolvedFor } from "./doubles.js";
@@ -156,14 +156,16 @@ async function interruptAfter<T>(
 async function drivenPromotion(
 	{ h }: ReturnType<typeof fixture>,
 	store: DurableEventStore,
+	build = "f1",
+	idempotencyKey = "driven",
 ) {
 	const service = h.withStore(store);
 	const { promotionId } = accepted(
 		await service.promote(
 			{
-				buildId: fid("f1"),
+				buildId: fid(build),
 				targets: [DEV],
-				idempotencyKey: "driven",
+				idempotencyKey,
 				driverOnly: true,
 			},
 			h.ctx(),
@@ -173,6 +175,7 @@ async function drivenPromotion(
 		promotionId: pid(promotionId),
 		allowDriverOnly: true,
 	});
+	return service.get(pid(promotionId));
 }
 
 async function promoteNext({ h }: ReturnType<typeof fixture>, target = DEV) {
@@ -464,6 +467,56 @@ it("lets a newer promotion replace an interrupted driver-only promotion that app
 	const states = (await f.h.withStore(second).list()).map((r) => r.state);
 	expect(states).toEqual([PromotionState.PROMOTED, PromotionState.SUPERSEDED]);
 	expect((await f.h.desired.current(DEV))?.buildId).toBe("f2");
+});
+
+async function stoppedDriver(f: ReturnType<typeof fixture>) {
+	f.h.rollouts.status = "running";
+	const stopped = await drivenPromotion(f, first);
+	expect(stopped?.state).toBe(PromotionState.ROLLING_OUT);
+	const [plan] = f.h.rollouts.plans;
+	const get = f.h.rollouts.get.bind(f.h.rollouts);
+	return (status: RolloutStatus) => {
+		f.h.rollouts.status = "promoted";
+		vi.spyOn(f.h.rollouts, "get").mockImplementation(async (id) => {
+			const snapshot = await get(id);
+			return snapshot && id === plan?.rolloutId
+				? { ...snapshot, status }
+				: snapshot;
+		});
+	};
+}
+
+it.each(["promoted", "failed", "rolled-back"] as const)(
+	"replaces a driver-only promotion whose driver stopped, once its rollout is %s",
+	async (status) => {
+		const f = fixture();
+		const end = await stoppedDriver(f);
+		f.h.build.add("f2");
+
+		const waiting = await drivenPromotion(f, second, "f2", "newer");
+		expect(waiting?.state).toBe(PromotionState.QUEUED);
+		expect((await f.h.desired.current(DEV))?.buildId).toBe("f1");
+
+		end(status);
+		const newer = await drivenPromotion(f, second, "f2", "newer");
+
+		expect(newer?.state).toBe(PromotionState.PROMOTED);
+		const states = (await f.h.withStore(second).list()).map((r) => r.state);
+		expect(states).toEqual([
+			PromotionState.PROMOTED,
+			PromotionState.SUPERSEDED,
+		]);
+		expect((await f.h.desired.current(DEV))?.buildId).toBe("f2");
+	},
+);
+
+it("keeps a stopped driver-only promotion in place against an ordinary promotion", async () => {
+	const f = fixture();
+	const end = await stoppedDriver(f);
+	end("promoted");
+
+	expect((await promoteNext(f)).state).toBe(PromotionState.QUEUED);
+	expect((await f.h.desired.current(DEV))?.buildId).toBe("f1");
 });
 
 it("resumes a promotion that applied its Delta and stopped before recording it", async () => {
