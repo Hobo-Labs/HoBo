@@ -721,6 +721,39 @@ container identities, isolation, health and HTTP response. Stop with `hobo down`
 before changing the approved deployment. Named volumes and owner entries
 survive shutdown. Keep backups of both.
 
+Run `hobo up --rotate-access` to replace the sign-in credential. The approval
+names it in `accessSecret`, which must be one of its `secrets`. HoBo saves a new
+value in the owner store, restarts the services with it and keeps every other
+credential and the volumes. The result names the owner entry to read and never
+prints its value. HoBo saves the new value only after the running services pass
+every check. If their worker is gone and containers remain, it changes nothing
+and asks you to run `hobo down` first. A temporary deployment keeps its expiry. Once it has expired, or has less
+than eight minutes left, add `--anonymous`. If the owner store does not confirm
+sign-out, HoBo starts nothing. After a rotation has saved the new value it
+continues and prints a warning instead. HoBo refuses to rotate when `hobo up` would deploy through a cloud
+Yard or a remote broker.
+
+`hobo up` also compares the credentials of the running services with the owner
+store, using keyed digests over the authenticated lease. A changed access
+credential restarts the services. Any other changed credential is refused, and
+the services keep running, because new values cannot read existing data.
+Services started by an earlier HoBo version report no digests. `hobo up` still
+reuses them. Before you can replace their credential, stop them with
+`hobo down`. The credential states are separate:
+
+| Status | What HoBo found | What to do |
+| --- | --- | --- |
+| Deploys, and says it is continuing setup | Saved entries but no data volumes | Nothing for an interrupted first start. When restoring a backup, run `hobo down` and restore the volumes before use. |
+| `setup_unfinished` | No data volumes, and an entry is damaged or was not confirmed | Check the owner store, then run `hobo up` again. |
+| `restore_required` | Data volumes or containers, but a data credential is missing or damaged | Connect the original owner store and restore its entries. HoBo creates no replacement. |
+| `access_missing` | Data volumes or containers, and only the access credential is missing or damaged | Restore it, or run `hobo up --rotate-access`. |
+| `access_unconfirmed` | The owner store did not confirm the new access credential | Check the owner store, then run `hobo up`. |
+| `access_unapplied` | The new access credential is saved, but the services did not start | Fix the cause it reports, then run `hobo up` to apply the saved value. Add `--anonymous` if the deployment was temporary. |
+
+`pnpm --filter @hobo/cli test:live live-local-containers` checks rotation, an
+interrupted setup and a killed worker against the local Docker engine. It
+builds a small image from the local Node binary and removes it afterwards.
+
 `hobo up` reports `Preparing`, `Starting`, `Checking` and `Ready` on standard
 error. It reports `Ready` only after every service is healthy, the endpoint
 answers and the lease is recorded. The worker of a Bindle without approved
