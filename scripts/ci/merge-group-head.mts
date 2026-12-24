@@ -3,20 +3,26 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { asNumber, asObject, asText } from "./attestation.mts";
 import {
-	type FetchJson,
-	mergeQueueEntry,
-	prFabricReads,
-	readGithubJson,
-} from "./pr-fabric-reuse.mts";
+	asNumber,
+	asObject,
+	asText,
+	type JsonObject,
+	parseJson,
+} from "./attestation.mts";
+import { mergeQueueEntry } from "./pr-fabric-reuse.mts";
 import { localHistory, staleBase } from "./stale-base.mts";
 
 const SHA = /^[0-9a-f]{40}$/u;
 export const STALE_HEAD_ANCESTRY = 20;
-const HEAD_READS = 3;
-const GATE_READS = 3;
-const GATE_READ_PAUSE_MS = 3_000;
+const SETTLING_READS = 3;
+const SETTLING_PAUSE_MS = 3_000;
+export const UNREADABLE_BUDGET_MS = 7 * 60_000;
+const UNREADABLE_BASE_DELAY_MS = 3_000;
+const UNREADABLE_MAX_DELAY_MS = 60_000;
+const RATE_LIMIT_BASE_DELAY_MS = 60_000;
+const RATE_LIMIT_MAX_DELAY_MS = 120_000;
+const JITTER = 0.25;
 export const REQUIRED_GATE = "PR impact gate";
 
 export type GateState =
@@ -25,6 +31,14 @@ export type GateState =
 	| "pending"
 	| "failed"
 	| "unreadable";
+
+export type GateAnswer =
+	| Readonly<{ state: Exclude<GateState, "unreadable"> }>
+	| Readonly<{ state: "unreadable"; why: string }>;
+
+export type HeadAnswer =
+	| Readonly<{ sha: string }>
+	| Readonly<{ sha?: undefined; why: string }>;
 
 const GATE_ADVICE = {
 	missing:
@@ -128,8 +142,8 @@ export async function checkCheckout(
 		cwd: string;
 		ref: string;
 		base: string;
-		readHead: (pull: number) => Promise<string | undefined>;
-		readGate: (head: string) => Promise<GateState>;
+		readHead: (pull: number) => Promise<HeadAnswer>;
+		readGate: (head: string) => Promise<GateAnswer>;
 	}>,
 ): Promise<GroupHeadCheck> {
 	const entry = mergeQueueEntry(options.ref);
@@ -137,15 +151,16 @@ export async function checkCheckout(
 		throw new Error(`${options.ref} is not a merge-queue branch of main`);
 	const base = options.base.trim().toLowerCase();
 	if (!SHA.test(base)) throw new Error(`Unreadable merge-group base ${base}`);
-	const head = (await options.readHead(entry.number))?.trim().toLowerCase();
+	const current = await options.readHead(entry.number);
+	const head = current.sha?.trim().toLowerCase();
 	if (!head || !SHA.test(head))
 		throw new Error(
-			`The current head of PR #${entry.number} could not be read`,
+			`The current head of PR #${entry.number} could not be read${current.sha === undefined ? `: ${current.why}` : ""}`,
 		);
 	const gate = await options.readGate(head);
-	if (gate !== "success")
+	if (gate.state !== "success")
 		throw new Error(
-			`PR #${entry.number} is in the merge queue but "${REQUIRED_GATE}" is ${gate} on its current head ${head}. ${GATE_ADVICE[gate]}`,
+			`PR #${entry.number} is in the merge queue but "${REQUIRED_GATE}" is ${gate.state} on its current head ${head}${gate.state === "unreadable" ? ` (${gate.why})` : ""}. ${GATE_ADVICE[gate.state]}`,
 		);
 	ensureCommit(options.cwd, head);
 	const [group, ...groupParents] = git(options.cwd, [
@@ -185,34 +200,184 @@ export async function checkCheckout(
 	return { ...checked, overlap: staleBase(run, base, head, group) };
 }
 
-export function currentHeadReader(
-	options: Readonly<{
-		apiUrl: string;
-		repository: string;
-		token: string;
-		fetch: FetchJson;
-	}>,
-): (pull: number) => Promise<string | undefined> {
-	const reads = prFabricReads({ ...options, entryBase: "" });
-	return async (pull) => {
-		for (let attempt = 1; attempt <= HEAD_READS; attempt += 1) {
-			const answer = await reads.pull(pull);
-			if (answer?.number === pull && answer.head?.sha) return answer.head.sha;
+export type GithubFetch = (
+	url: string,
+	init: RequestInit,
+) => Promise<Pick<Response, "ok" | "status" | "headers" | "text">>;
+
+type Unreadable = Readonly<{
+	why: string;
+	limited: boolean;
+	notBeforeMs?: number | undefined;
+}>;
+
+class UnreadableAnswer extends Error {
+	readonly answer: Unreadable;
+
+	constructor(answer: Unreadable) {
+		super(answer.why);
+		this.answer = answer;
+	}
+}
+
+type Read = (path: string) => Promise<
+	Readonly<{
+		body: JsonObject | undefined;
+		incomplete: (why: string) => UnreadableAnswer;
+	}>
+>;
+
+function headerNumber(headers: Headers, name: string): number | undefined {
+	const text = headers.get(name)?.trim() ?? "";
+	return /^\d+$/u.test(text) ? Number(text) : undefined;
+}
+
+function quota(headers: Headers): string {
+	const remaining = headerNumber(headers, "x-ratelimit-remaining");
+	const limit = headerNumber(headers, "x-ratelimit-limit");
+	const reset = headerNumber(headers, "x-ratelimit-reset");
+	const retryAfter = headers.get("retry-after")?.trim();
+	return [
+		remaining === undefined
+			? "rate limit remaining not given"
+			: `rate limit remaining ${remaining} of ${limit ?? "unknown"}`,
+		reset === undefined ? "" : `resets ${new Date(reset * 1000).toISOString()}`,
+		retryAfter ? `retry-after ${retryAfter}` : "",
+	]
+		.filter(Boolean)
+		.join(", ");
+}
+
+function notBefore(headers: Headers, nowMs: number): number | undefined {
+	const retryAfter = headers.get("retry-after")?.trim() ?? "";
+	const atMs = /^\d+$/u.test(retryAfter)
+		? nowMs + Number(retryAfter) * 1000
+		: Date.parse(retryAfter);
+	if (Number.isFinite(atMs)) return atMs;
+	const reset = headerNumber(headers, "x-ratelimit-reset");
+	return headerNumber(headers, "x-ratelimit-remaining") === 0 &&
+		reset !== undefined
+		? reset * 1000
+		: undefined;
+}
+
+function githubRead(options: GithubReadOptions, now: () => number): Read {
+	const base = `${options.apiUrl.replace(/\/$/u, "")}/repos/${options.repository}`;
+	return async (path) => {
+		const response = await options.fetch(`${base}${path}`, {
+			signal: AbortSignal.timeout(15_000),
+			headers: {
+				Accept: "application/vnd.github+json",
+				Authorization: `Bearer ${options.token}`,
+				"X-GitHub-Api-Version": "2022-11-28",
+			},
+		});
+		const text = await response.text();
+		if (!response.ok) {
+			const limited = response.status === 403 || response.status === 429;
+			const notBeforeMs = notBefore(response.headers, now());
+			let said: string | undefined;
+			try {
+				said = asText(asObject(parseJson(text))?.message);
+			} catch {
+				said = undefined;
+			}
+			throw new UnreadableAnswer({
+				why: `GitHub answered ${response.status}${said ? ` "${said.replace(/\s+/gu, " ").slice(0, 160)}"` : ""} at ${path.split("?")[0]}, ${quota(response.headers)}`,
+				limited,
+				notBeforeMs,
+			});
 		}
-		return undefined;
+		return {
+			body: asObject(parseJson(text)),
+			incomplete: (why) =>
+				new UnreadableAnswer({
+					why: `${why}, ${quota(response.headers)}`,
+					limited: false,
+				}),
+		};
+	};
+}
+
+type GithubReadOptions = Readonly<{
+	apiUrl: string;
+	repository: string;
+	token: string;
+	fetch: GithubFetch;
+}>;
+
+export type Clock = Readonly<{
+	now: () => number;
+	pause: (milliseconds: number) => Promise<void>;
+	random: () => number;
+}>;
+
+const SYSTEM_CLOCK: Clock = {
+	now: Date.now,
+	pause: (milliseconds) => sleep(milliseconds),
+	random: Math.random,
+};
+
+type Patience = <T>(
+	attempt: () => Promise<T>,
+) => Promise<Readonly<{ value: T }> | Readonly<{ why: string }>>;
+
+function patience(clock: Clock, log: (line: string) => void): Patience {
+	let deadlineMs: number | undefined;
+	return async (attempt) => {
+		for (let failures = 1; ; failures += 1) {
+			let unreadable: Unreadable;
+			try {
+				return { value: await attempt() };
+			} catch (error) {
+				unreadable =
+					error instanceof UnreadableAnswer
+						? error.answer
+						: {
+								why: error instanceof Error ? error.message : String(error),
+								limited: false,
+							};
+			}
+			const nowMs = clock.now();
+			deadlineMs ??= nowMs + UNREADABLE_BUDGET_MS;
+			const leftMs = deadlineMs - nowMs;
+			const [firstMs, mostMs] = unreadable.limited
+				? [RATE_LIMIT_BASE_DELAY_MS, RATE_LIMIT_MAX_DELAY_MS]
+				: [UNREADABLE_BASE_DELAY_MS, UNREADABLE_MAX_DELAY_MS];
+			const askedMs =
+				unreadable.notBeforeMs === undefined
+					? unreadable.limited
+						? RATE_LIMIT_BASE_DELAY_MS
+						: 0
+					: Math.max(0, unreadable.notBeforeMs - nowMs);
+			if (leftMs <= 0 || askedMs > leftMs)
+				return { why: `${unreadable.why}, after ${failures} reads` };
+			const backoffMs = Math.min(mostMs, firstMs * 2 ** (failures - 1));
+			const waitMs = Math.ceil(
+				Math.min(
+					leftMs,
+					Math.max(askedMs, backoffMs) * (1 + JITTER * clock.random()),
+				),
+			);
+			log(`${unreadable.why}; reading again in ${Math.ceil(waitMs / 1000)} s`);
+			await clock.pause(waitMs);
+		}
 	};
 }
 
 async function readGateOnce(
-	read: (path: string) => Promise<ReturnType<typeof asObject>>,
+	read: Read,
 	head: string,
-): Promise<GateState> {
+): Promise<Exclude<GateState, "unreadable">> {
 	const listing = await read(
 		`/actions/workflows/hobo-ci.yml/runs?head_sha=${head}&event=pull_request&per_page=100`,
 	);
-	const rows = listing?.workflow_runs;
-	if (!Array.isArray(rows) || rows.length !== listing?.total_count)
-		return "unreadable";
+	const rows = listing.body?.workflow_runs;
+	if (!Array.isArray(rows)) throw listing.incomplete("GitHub listed no runs");
+	if (rows.length !== listing.body?.total_count)
+		throw listing.incomplete(
+			`GitHub listed ${rows.length} of ${asNumber(listing.body?.total_count) ?? "an unknown number of"} runs`,
+		);
 	if (rows.length === 0) return "missing";
 	const runs = rows.map((row) => {
 		const run = asObject(row);
@@ -223,67 +388,84 @@ async function readGateOnce(
 		};
 	});
 	if (runs.some((run) => run.serial < 1 || run.head !== head))
-		return "unreadable";
+		throw listing.incomplete("GitHub listed a run of another commit");
 	const newest = runs.reduce((a, b) => (b.serial > a.serial ? b : a));
-	if (!Number.isSafeInteger(newest.id)) return "unreadable";
+	if (!Number.isSafeInteger(newest.id))
+		throw listing.incomplete("GitHub listed a run without an ID");
 	const answer = await read(
 		`/actions/runs/${newest.id}/jobs?filter=latest&per_page=100`,
 	);
-	const jobs = answer?.jobs;
-	if (!Array.isArray(jobs) || jobs.length !== answer?.total_count)
-		return "unreadable";
+	const jobs = answer.body?.jobs;
+	if (!Array.isArray(jobs)) throw answer.incomplete("GitHub listed no jobs");
+	if (jobs.length !== answer.body?.total_count)
+		throw answer.incomplete(
+			`GitHub listed ${jobs.length} of ${asNumber(answer.body?.total_count) ?? "an unknown number of"} jobs`,
+		);
 	const gates = jobs
 		.map(asObject)
 		.filter((job) => asText(job?.name) === REQUIRED_GATE);
-	if (gates.length > 1) return "unreadable";
+	if (gates.length > 1)
+		throw answer.incomplete(`GitHub listed ${gates.length} gate jobs`);
 	const [gate] = gates;
 	if (!gate || asText(gate.status) !== "completed") return "pending";
-	if (asText(gate.head_sha) !== head) return "unreadable";
+	if (asText(gate.head_sha) !== head)
+		throw answer.incomplete("GitHub listed a gate job of another commit");
 	return asText(gate.conclusion) === "success" ? "success" : "failed";
 }
 
-export function requiredGateReader(
-	options: Readonly<{
-		apiUrl: string;
-		repository: string;
-		token: string;
-		fetch: FetchJson;
-		pause?: (milliseconds: number) => Promise<void>;
-	}>,
-): (head: string) => Promise<GateState> {
-	const pause =
-		options.pause ?? ((milliseconds: number) => sleep(milliseconds));
-	const base = `${options.apiUrl.replace(/\/$/u, "")}/repos/${options.repository}`;
-	const read = (path: string) =>
-		readGithubJson(options.fetch, `${base}${path}`, options.token);
-	return async (head) => {
-		let state: GateState = "unreadable";
-		for (let attempt = 1; attempt <= GATE_READS; attempt += 1) {
-			if (attempt > 1) await pause(GATE_READ_PAUSE_MS);
-			try {
-				state = await readGateOnce(read, head);
-			} catch {
-				state = "unreadable";
+export type MergeGroupReads = Readonly<{
+	readHead: (pull: number) => Promise<HeadAnswer>;
+	readGate: (head: string) => Promise<GateAnswer>;
+}>;
+
+export function mergeGroupReads(
+	options: GithubReadOptions &
+		Readonly<{ clock?: Clock; log?: (line: string) => void }>,
+): MergeGroupReads {
+	const clock = options.clock ?? SYSTEM_CLOCK;
+	const read = githubRead(options, clock.now);
+	const patiently = patience(clock, options.log ?? console.log);
+	return {
+		readHead: async (pull) => {
+			const answer = await patiently(async () => {
+				const { body, incomplete } = await read(`/pulls/${pull}`);
+				const sha = asText(asObject(body?.head)?.sha);
+				if (asNumber(body?.number) !== pull || !sha)
+					throw incomplete("GitHub gave no head commit");
+				return sha;
+			});
+			return "why" in answer ? answer : { sha: answer.value };
+		},
+		readGate: async (head) => {
+			for (let settling = 1; ; settling += 1) {
+				const answer = await patiently(() => readGateOnce(read, head));
+				if ("why" in answer) return { state: "unreadable", why: answer.why };
+				const state = answer.value;
+				if (
+					state === "success" ||
+					state === "failed" ||
+					settling === SETTLING_READS
+				)
+					return { state };
+				await clock.pause(SETTLING_PAUSE_MS);
 			}
-			if (state === "success" || state === "failed") return state;
-		}
-		return state;
+		},
 	};
 }
 
 async function main(): Promise<void> {
-	const api = {
+	const { readHead, readGate } = mergeGroupReads({
 		apiUrl: process.env.GITHUB_API_URL ?? "https://api.github.com",
 		repository: process.env.GITHUB_REPOSITORY ?? "",
 		token: process.env.GITHUB_TOKEN ?? "",
 		fetch,
-	};
+	});
 	const check = await checkCheckout({
 		cwd: process.cwd(),
 		ref: process.env.GITHUB_REF ?? "",
 		base: process.env.MERGE_GROUP_BASE_SHA ?? "",
-		readHead: currentHeadReader(api),
-		readGate: requiredGateReader(api),
+		readHead,
+		readGate,
 	});
 	if (check.ok) {
 		console.log(`Merge group tree ${check.tree} matches the PR's current head`);

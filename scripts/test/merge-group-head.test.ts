@@ -12,13 +12,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import fc from "fast-check";
-import { asList, asObject } from "../ci/attestation.mts";
+import { asList, asObject, type JsonObject } from "../ci/attestation.mts";
 import { loadLanes, plan } from "../ci/ci-lanes.mts";
 import {
 	checkCheckout,
-	currentHeadReader,
 	type GateState,
-	requiredGateReader,
+	type GithubFetch,
+	mergeGroupReads,
+	UNREADABLE_BUDGET_MS,
 } from "../ci/merge-group-head.mts";
 import { planEvent } from "../ci/workflow.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
@@ -62,8 +63,14 @@ describe("merge-group head check", () => {
 			cwd: dir,
 			ref: `refs/heads/gh-readonly-queue/main/pr-5792-${base}`,
 			base: eventBase,
-			readHead: async (pull) => (pull === 5792 ? head : undefined),
-			readGate: async (sha) => (sha === head ? gate : "unreadable"),
+			readHead: async (pull) =>
+				pull === 5792 && head
+					? { sha: head }
+					: { why: "GitHub answered 502 at /pulls/5792" },
+			readGate: async (sha) =>
+				sha !== head || gate === "unreadable"
+					? { state: "unreadable", why: "GitHub answered 403" }
+					: { state: gate },
 		});
 	};
 
@@ -369,7 +376,10 @@ describe("merge-group head check", () => {
 			["missing", /merge origin\/main into its branch and push/u],
 			["pending", /again once the gate passes/u],
 			["failed", /Fix the failure/u],
-			["unreadable", /complete answer/u],
+			[
+				"unreadable",
+				/\(GitHub answered 403\)\. GitHub did not give a complete/u,
+			],
 		] as const)
 			await assert.rejects(check(group, current, base, gate), (error) => {
 				assert.ok(error instanceof Error);
@@ -385,42 +395,74 @@ describe("merge-group head check", () => {
 	it("fails when the current head cannot be read", async () => {
 		await assert.rejects(
 			check(squashGroup(current), ""),
-			/current head of PR #5792 could not be read/u,
+			/current head of PR #5792 could not be read: GitHub answered 502/u,
 		);
 	});
 });
 
-it("reads the head SHA from the pull request with the job token, retrying failed reads", async () => {
-	const head = "f5dd19bfe2af88b5f782554d4e8ea45dfe44cfad";
+type Answer = Readonly<{
+	status?: number;
+	headers?: Readonly<Record<string, string>>;
+	body?: object;
+}>;
+
+const START = Date.parse("2026-12-24T01:34:42Z");
+const HEAD = "f5dd19bfe2af88b5f782554d4e8ea45dfe44cfad";
+
+function github(
+	answer: (path: string, elapsedMs: number, call: number) => Answer,
+	random = 0,
+) {
+	let now = START;
 	const calls: string[] = [];
-	const read = currentHeadReader({
+	const pauses: number[] = [];
+	const lines: string[] = [];
+	const fetch: GithubFetch = async (url, init) => {
+		assert.equal(
+			new Headers(init.headers).get("authorization"),
+			"Bearer job-token",
+		);
+		const path = url.replace("https://api.github.test/repos/o/r", "");
+		calls.push(path);
+		const {
+			status = 200,
+			headers = {},
+			body = {},
+		} = answer(path, now - START, calls.length);
+		return new Response(JSON.stringify(body), { status, headers });
+	};
+	const reads = mergeGroupReads({
 		apiUrl: "https://api.github.test",
 		repository: "o/r",
 		token: "job-token",
-		fetch: async (url, init) => {
-			calls.push(
-				`${url} ${new Headers(init.headers).get("authorization") ?? ""}`,
-			);
-			return calls.length === 1
-				? { ok: false, status: 502, json: async () => ({}) }
-				: {
-						ok: true,
-						status: 200,
-						json: async () => ({ number: 5792, head: { sha: head }, base: {} }),
-					};
+		fetch,
+		log: (line) => lines.push(line),
+		clock: {
+			now: () => now,
+			pause: async (milliseconds) => {
+				pauses.push(milliseconds);
+				now += milliseconds;
+			},
+			random: () => random,
 		},
 	});
-	assert.equal(await read(5792), head);
-	assert.deepEqual(calls, [
-		"https://api.github.test/repos/o/r/pulls/5792 Bearer job-token",
-		"https://api.github.test/repos/o/r/pulls/5792 Bearer job-token",
-	]);
+	return { ...reads, calls, pauses, lines, elapsed: () => now - START };
+}
+
+const pullBody = { number: 5792, head: { sha: HEAD }, base: {} };
+
+it("reads the head SHA from the pull request with the job token, retrying failed reads", async () => {
+	const api = github((_path, _elapsed, call) =>
+		call === 1 ? { status: 502 } : { body: pullBody },
+	);
+	assert.deepEqual(await api.readHead(5792), { sha: HEAD });
+	assert.deepEqual(api.calls, ["/pulls/5792", "/pulls/5792"]);
+	assert.deepEqual(api.pauses, [3_000]);
 });
 
 describe("required gate on the current head", () => {
-	const head = "f5dd19bfe2af88b5f782554d4e8ea45dfe44cfad";
 	const other = "5740a32158af88b5f782554d4e8ea45dfe44cfad";
-	const run = (id: number, serial: number, sha = head) => ({
+	const run = (id: number, serial: number, sha = HEAD) => ({
 		id,
 		run_number: serial,
 		head_sha: sha,
@@ -428,104 +470,182 @@ describe("required gate on the current head", () => {
 	const gate = (
 		conclusion: string | null,
 		status = "completed",
-		sha = head,
+		sha = HEAD,
 	) => [{ name: "PR impact gate", status, conclusion, head_sha: sha }];
-	const runs = (...rows: object[]) => ({
+	const runs = (...rows: JsonObject[]) => ({
 		total_count: rows.length,
 		workflow_runs: rows,
 	});
+	const actions =
+		(
+			listing: JsonObject,
+			jobs: Readonly<Record<number, readonly JsonObject[]>> = {},
+		) =>
+		(path: string): Answer => {
+			const id = /runs\/(\d+)\/jobs/u.exec(path)?.[1];
+			const rows = jobs[Number(id)] ?? [];
+			return {
+				body: id ? { total_count: rows.length, jobs: rows } : listing,
+			};
+		};
 	const read = async (
-		listings: readonly (object | undefined)[],
-		jobs: Readonly<Record<number, readonly object[]>> = {},
+		listing: JsonObject,
+		jobs: Readonly<Record<number, readonly JsonObject[]>> = {},
 	) => {
-		const calls: string[] = [];
-		const pauses: number[] = [];
-		let listed = 0;
-		const state = await requiredGateReader({
-			apiUrl: "https://api.github.test",
-			repository: "o/r",
-			token: "job-token",
-			pause: async (milliseconds) => {
-				pauses.push(milliseconds);
-			},
-			fetch: async (url) => {
-				calls.push(url);
-				const id = /runs\/(\d+)\/jobs/u.exec(url)?.[1];
-				const rows = jobs[Number(id)] ?? [];
-				const answer = id
-					? { total_count: rows.length, jobs: rows }
-					: listings[Math.min(listed++, listings.length - 1)];
-				return answer === undefined
-					? { ok: false, status: 502, json: async () => ({}) }
-					: { ok: true, status: 200, json: async () => answer };
-			},
-		})(head);
-		return { state, calls, pauses };
+		const api = github(actions(listing, jobs));
+		return { ...(await api.readGate(HEAD)), api };
 	};
+	const passing = actions(runs(run(7, 1)), { 7: gate("success") });
 
 	it("passes on a successful gate for the exact head at once", async () => {
-		const { state, calls, pauses } = await read([runs(run(7, 1))], {
-			7: gate("success"),
-		});
+		const { state, api } = await read(runs(run(7, 1)), { 7: gate("success") });
 		assert.equal(state, "success");
-		assert.deepEqual(pauses, []);
-		assert.deepEqual(calls, [
-			`https://api.github.test/repos/o/r/actions/workflows/hobo-ci.yml/runs?head_sha=${head}&event=pull_request&per_page=100`,
-			"https://api.github.test/repos/o/r/actions/runs/7/jobs?filter=latest&per_page=100",
+		assert.deepEqual(api.pauses, []);
+		assert.deepEqual(api.calls, [
+			`/actions/workflows/hobo-ci.yml/runs?head_sha=${HEAD}&event=pull_request&per_page=100`,
+			"/actions/runs/7/jobs?filter=latest&per_page=100",
 		]);
 	});
-	it("reports a missing run, a pending gate and a gate that did not succeed", async () => {
-		assert.equal((await read([runs()])).state, "missing");
-		assert.equal((await read([runs(run(7, 1))])).state, "pending");
-		assert.equal(
-			(await read([runs(run(7, 1))], { 7: gate(null, "queued") })).state,
-			"pending",
-		);
-		for (const conclusion of ["failure", "cancelled", "skipped", "neutral"])
-			assert.equal(
-				(await read([runs(run(7, 1))], { 7: gate(conclusion) })).state,
-				"failed",
-			);
+	it("fails fast on a missing run, a pending gate and a gate that did not succeed", async () => {
+		for (const [state, listing, jobs] of [
+			["missing", runs(), {}],
+			["pending", runs(run(7, 1)), {}],
+			["pending", runs(run(7, 1)), { 7: gate(null, "queued") }],
+		] as const) {
+			const answer = await read(listing, jobs);
+			assert.equal(answer.state, state);
+			assert.deepEqual(answer.api.pauses, [3_000, 3_000]);
+		}
+		for (const conclusion of ["failure", "cancelled", "skipped", "neutral"]) {
+			const answer = await read(runs(run(7, 1)), { 7: gate(conclusion) });
+			assert.equal(answer.state, "failed");
+			assert.deepEqual(answer.api.pauses, []);
+		}
 	});
 	it("takes the newest run, whatever an older one said", async () => {
 		const jobs = { 7: gate("success"), 9: gate("failure") };
 		assert.equal(
-			(await read([runs(run(7, 1), run(9, 2))], jobs)).state,
+			(await read(runs(run(7, 1), run(9, 2)), jobs)).state,
 			"failed",
 		);
 		assert.equal(
-			(await read([runs(run(9, 1), run(7, 2))], jobs)).state,
+			(await read(runs(run(9, 1), run(7, 2)), jobs)).state,
 			"success",
 		);
 	});
-	it("never accepts another commit's gate or a partial listing", async () => {
-		for (const [listing, jobs] of [
-			[runs(run(7, 1, other)), { 7: gate("success") }],
-			[runs(run(7, 1)), { 7: gate("success", "completed", other) }],
-			[runs(run(7, 1)), { 7: [...gate("success"), ...gate("success")] }],
-			[{ ...runs(run(7, 1)), total_count: 2 }, { 7: gate("success") }],
-			[{}, {}],
-		] as const)
-			assert.equal((await read([listing], jobs)).state, "unreadable");
+	it("never accepts another commit's gate or a partial listing, and says which it was", async () => {
+		for (const [listing, jobs, why] of [
+			[runs(run(7, 1, other)), { 7: gate("success") }, /another commit/u],
+			[
+				runs(run(7, 1)),
+				{ 7: gate("success", "completed", other) },
+				/gate job of another commit/u,
+			],
+			[
+				runs(run(7, 1)),
+				{ 7: [...gate("success"), ...gate("success")] },
+				/2 gate jobs/u,
+			],
+			[
+				{ ...runs(run(7, 1)), total_count: 2 },
+				{ 7: gate("success") },
+				/listed 1 of 2 runs, rate limit remaining not given/u,
+			],
+			[{}, {}, /listed no runs/u],
+		] as const) {
+			const answer = await read(listing, jobs);
+			assert.ok(answer.state === "unreadable");
+			assert.match(answer.why, why);
+			assert.equal(answer.api.elapsed(), UNREADABLE_BUDGET_MS);
+		}
 	});
-	it("retries a failed read a bounded number of times and then fails closed", async () => {
-		const jobs = { 7: gate("success") };
-		const recovered = await read([undefined, runs(run(7, 1))], jobs);
-		assert.equal(recovered.state, "success");
-		assert.equal(recovered.pauses.length, 1);
-		const down = await read([undefined], jobs);
-		assert.equal(down.state, "unreadable");
-		assert.equal(down.calls.length, 3);
-		const thrown = await requiredGateReader({
+	it("outlasts a rate limit of six minutes and still needs a confirmed success", async () => {
+		const limited: Answer = {
+			status: 403,
+			body: { message: "You have exceeded a secondary rate limit." },
+		};
+		for (const [conclusion, state] of [
+			["success", "success"],
+			["failure", "failed"],
+		] as const) {
+			const later = actions(runs(run(7, 1)), { 7: gate(conclusion) });
+			const api = github((path, elapsed) =>
+				elapsed < 6 * 60_000 ? limited : later(path),
+			);
+			assert.equal((await api.readGate(HEAD)).state, state);
+			assert.deepEqual(api.pauses, [60_000, 120_000, 120_000, 120_000]);
+			assert.match(
+				api.lines[0] ?? "",
+				/answered 403 "You have exceeded a secondary rate limit\." at \/actions\/workflows\/hobo-ci\.yml\/runs/u,
+			);
+		}
+	});
+	it("waits as long as Retry-After or the rate-limit reset asks", async () => {
+		for (const headers of [
+			{ "retry-after": "200" },
+			{ "retry-after": new Date(START + 200_000).toUTCString() },
+			{
+				"x-ratelimit-limit": "15000",
+				"x-ratelimit-remaining": "0",
+				"x-ratelimit-reset": String((START + 200_000) / 1000),
+			},
+		]) {
+			const api = github((path, elapsed) =>
+				elapsed < 200_000 ? { status: 403, headers } : passing(path),
+			);
+			assert.equal((await api.readGate(HEAD)).state, "success");
+			assert.deepEqual(api.pauses, [200_000]);
+		}
+	});
+	it("stops at once, naming the reset, when the rate limit outlasts the budget", async () => {
+		const api = github(() => ({
+			status: 403,
+			headers: {
+				"x-ratelimit-limit": "15000",
+				"x-ratelimit-remaining": "0",
+				"x-ratelimit-reset": String(START / 1000 + 1800),
+			},
+		}));
+		assert.deepEqual(await api.readGate(HEAD), {
+			state: "unreadable",
+			why: "GitHub answered 403 at /actions/workflows/hobo-ci.yml/runs, rate limit remaining 0 of 15000, resets 2026-12-24T02:04:42.000Z, after 1 reads",
+		});
+		assert.deepEqual(api.pauses, []);
+	});
+	it("fails closed when reads never recover, sharing one budget with the head read", async () => {
+		for (const random of [0, 0.5, 1]) {
+			const api = github(
+				(path, elapsed) =>
+					path === "/pulls/5792" && elapsed > 100_000
+						? { body: pullBody }
+						: { status: 502 },
+				random,
+			);
+			assert.deepEqual(await api.readHead(5792), { sha: HEAD });
+			assert.equal((await api.readGate(HEAD)).state, "unreadable");
+			assert.equal(api.elapsed(), UNREADABLE_BUDGET_MS);
+		}
+		const thrown = await mergeGroupReads({
 			apiUrl: "https://api.github.test",
 			repository: "o/r",
 			token: "job-token",
-			pause: async () => undefined,
 			fetch: async () => {
 				throw new TypeError("fetch failed");
 			},
-		})(head);
-		assert.equal(thrown, "unreadable");
+			log: () => undefined,
+			clock: {
+				now: (() => {
+					let now = START;
+					return () => (now += UNREADABLE_BUDGET_MS);
+				})(),
+				pause: async () => undefined,
+				random: () => 0,
+			},
+		}).readGate(HEAD);
+		assert.deepEqual(thrown, {
+			state: "unreadable",
+			why: "fetch failed, after 2 reads",
+		});
 	});
 });
 
@@ -546,7 +666,7 @@ it("runs before any tool setup or install in every validation job that can gate 
 		);
 		assert.equal(
 			steps[check]?.run,
-			"timeout 90s node --no-warnings scripts/ci/merge-group-head.mts",
+			"timeout 9m node --no-warnings scripts/ci/merge-group-head.mts",
 		);
 		assert.equal(
 			asObject(steps[check]?.env)?.GITHUB_TOKEN,
