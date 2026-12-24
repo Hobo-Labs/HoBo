@@ -80,10 +80,7 @@ describe("hobo status", () => {
 					],
 				},
 			});
-			await cli.run(
-				["down", "--json", "--recovery", "sessions=waiver:fixture"],
-				{ cwd },
-			);
+			await cli.run(["down", "--json"], { cwd });
 			const after = await status();
 			expect(after.status).not.toBe("deployed");
 			expect(after.data.live).toEqual([]);

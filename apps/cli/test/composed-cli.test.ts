@@ -124,19 +124,7 @@ describe("composed hobo CLI runs the default local/mocked runtime end to end", (
 			]);
 
 			const down = envelope(
-				(
-					await cli.run(
-						[
-							"down",
-							"--json",
-							"--recovery",
-							"sessions=waiver:fixture",
-							"--recovery",
-							"assets=waiver:fixture",
-						],
-						{ cwd },
-					)
-				).stdout,
+				(await cli.run(["down", "--json"], { cwd })).stdout,
 			);
 			assertNotStub(down);
 			expect(down.ok).toBe(true);
