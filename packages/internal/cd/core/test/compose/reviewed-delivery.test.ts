@@ -1,5 +1,5 @@
 import { create, toJson } from "@bufbuild/protobuf";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	BuildRecordSchema,
 	ReleaseRecordedRecordSchema,
@@ -613,6 +613,25 @@ describe("reviewed delivery through SDK composition", () => {
 		expect(await authorizeContent(intent, scope, ctx)).toBeUndefined();
 		expect(writes).toEqual([operationId]);
 	});
+	it("refuses a Yard plan as stale once another operation changed the Set it was reviewed against", async () => {
+		const { actions, approve, ctx, host } = fixture("yard");
+		const current = vi.spyOn(host.cd.desired, "current");
+		current.mockResolvedValue(undefined);
+		const { request, subject } = await approve();
+		expect(await actions.authorize(request, subject, ctx)).toMatchObject({
+			allowed: true,
+		});
+
+		current.mockResolvedValue(
+			setFor("west", resolvedFor("west", [{ name: "application" }]), 1),
+		);
+
+		expect(await actions.authorize(request, subject, ctx)).toEqual({
+			allowed: false,
+			reason: "STALE_PLAN",
+		});
+	});
+
 	it("restores the last healthy hosted assignment only with current receipts and incident authority", async () => {
 		const {
 			actions,
@@ -750,6 +769,34 @@ describe("reviewed delivery through SDK composition", () => {
 			currentOperationId: recovery.operationId,
 		};
 		await expect(delivery.current(ctx)).rejects.toThrow();
+	});
+	it("offers execution to the executor alone and withholds it while the change window is closed", async () => {
+		const { approve, ctx, delivery, state } = fixture();
+		await approve();
+		const read = async (principal = ctx.principal) => {
+			const { plan } = await delivery.current(ctx);
+			return delivery.details(
+				{
+					app,
+					releaseId: id,
+					planId: plan.planDigest,
+					operationId: undefined,
+				},
+				{ ...ctx, principal },
+			);
+		};
+		expect(await read({ kind: "agent", id: "producer" })).toMatchObject({
+			nextActions: [],
+		});
+		expect(await read()).toMatchObject({
+			closedWindow: { stepIds: [] },
+			nextActions: ["execute"],
+		});
+		state.row = { ...state.row, windowOpen: false };
+		expect(await read()).toMatchObject({
+			closedWindow: { stepIds: ["deploy"] },
+			nextActions: [],
+		});
 	});
 	it("admits a single reviewed generation without writing and revalidates each worker tick", async () => {
 		const { actions, approve, delivery, state, ctx, enable, writes, store } =

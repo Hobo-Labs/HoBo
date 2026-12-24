@@ -103,9 +103,21 @@ export const RELEASE_ACTION_REASONS = {
 	CONFLICT: [409, "Compare the current operation and its original request."],
 	UNKNOWN_OUTCOME: [
 		409,
-		"Hold further writes and reconcile provider evidence with an incident operator.",
+		"Hold further writes and open the release view. It shows the outcome and the next step.",
 	],
 	INSUFFICIENT_EVIDENCE: [422, "Obtain fresh evidence for the exact subject."],
+	OUTSIDE_WINDOW: [
+		409,
+		"Wait for the change window to open or record a governed override.",
+	],
+	HEALTH_BREACH: [
+		409,
+		"Hold this revision and review recovery to the previous healthy revision.",
+	],
+	HEALTH_UNKNOWN: [
+		409,
+		"Wait for a health observation of this exact revision on its destination.",
+	],
 	RECOVERY_UNAVAILABLE: [
 		422,
 		"Select a retrievable and compatible recovery target.",

@@ -23,7 +23,24 @@ afterEach(async () => {
 });
 const linux = it.runIf(process.platform === "linux");
 const image = `sha256:${fingerprint("image")}`;
-const raw = JSON.stringify({ services: { web: { image } } });
+const raw = JSON.stringify({
+	services: {
+		web: {
+			image,
+			pull_policy: "never",
+			networks: ["entry"],
+			ports: ["127.0.0.1:8080:8080"],
+			healthcheck: {
+				test: ["CMD", "true"],
+				interval: "1s",
+				timeout: "1s",
+				retries: 1,
+			},
+		},
+	},
+	networks: { entry: {} },
+	volumes: {},
+});
 async function fixture() {
 	const root = await realpath(
 		await mkdtemp(join(tmpdir(), "hobo-container-doctor-")),
@@ -35,31 +52,50 @@ async function fixture() {
 	const directory = join(home, "local-containers");
 	const file = join(directory, `${fingerprint(project)}.json`);
 	await mkdir(project);
-	async function approve() {
+	async function approve(compose = raw) {
 		await mkdir(directory, { recursive: true, mode: 0o700 });
-		await writeFile(marker, raw);
-		await writeFile(
-			file,
-			JSON.stringify({
-				schemaVersion: "hobo.local-containers/v1",
-				projectDir: project,
-				composeSha256: fingerprint(raw),
-				images: { web: image },
-				assets: {},
-				files: {},
-				secrets: {},
-			}),
-			{ mode: 0o600 },
-		);
+		await writeFile(marker, compose);
+		const approval = JSON.stringify({
+			schemaVersion: "hobo.local-containers/v1",
+			projectDir: project,
+			composeSha256: fingerprint(compose),
+			images: { web: image },
+			assets: {},
+			files: {},
+			secrets: {},
+		});
+		await writeFile(file, approval, { mode: 0o600 });
 	}
+	const engine = {
+		architecture: "x86_64",
+		imageStorage: JSON.stringify({ id: image, config: {} }),
+	};
 	const run = vi.fn(async (args: readonly string[]) => {
 		if (args[0] === "version") return "27.4.0";
 		if (args[0] === "compose") return "2.34.0";
-		if (args[0] === "image") return image;
+		if (args[0] === "image") {
+			if (args.includes("{{.Id}}")) return image;
+			return args.includes("{{.Os}}/{{.Architecture}}")
+				? "linux/amd64"
+				: engine.imageStorage;
+		}
+		if (args[0] === "info")
+			return JSON.stringify({
+				OSType: "linux",
+				Architecture: engine.architecture,
+				DockerRootDir: root,
+				ServerVersion: "27.4.0",
+			});
+		if (["ps", "network", "volume"].includes(args[0] ?? "")) return "";
 		throw new Error("Unexpected command");
 	});
-	const inspect = () => buildLocalHostingDoctorSection(home, {}, project, run);
-	return { root, project, home, marker, approve, inspect, run };
+	const inspect = () =>
+		buildLocalHostingDoctorSection(home, {}, project, run, {
+			portAvailable: async () => true,
+			firewall: async () => "enabled",
+			emulates: async () => false,
+		});
+	return { root, project, home, marker, approve, inspect, run, engine };
 }
 
 it("preserves automatic first-run diagnostics without a local Compose plan", async () => {
@@ -122,24 +158,63 @@ linux(
 	},
 );
 
-linux("checks only local versions and approved image IDs", async () => {
-	const { approve, inspect, run } = await fixture();
-	await approve();
-	expect((await inspect()).report).toMatchObject({
-		status: "ready",
-		componentHost: "oci",
-		localContainers: {
-			approved: true,
-			dockerReady: true,
-			composeReady: true,
-			imagesReady: true,
-		},
+linux(
+	"checks the approved images and reads this host without changing it",
+	async () => {
+		const { approve, inspect, run } = await fixture();
+		await approve();
+		expect((await inspect()).report).toMatchObject({
+			status: "ready",
+			componentHost: "oci",
+			localContainers: {
+				approved: true,
+				dockerReady: true,
+				composeReady: true,
+				imagesReady: true,
+			},
+			destination: {
+				inventory: { platform: "linux/amd64", port: { number: 8080 } },
+				plan: { blockers: [] },
+			},
+		});
+		expect(
+			new Set(
+				run.mock.calls.map(([args]) =>
+					args
+						.slice(0, args[0] === "version" || args[0] === "info" ? 1 : 2)
+						.join(" "),
+				),
+			),
+		).toEqual(
+			new Set([
+				"version",
+				"compose version",
+				"image inspect",
+				"info",
+				"ps --all",
+				"network ls",
+				"volume ls",
+			]),
+		);
+	},
+);
+
+linux("names the mount that a service needs for its data", async () => {
+	const { approve, inspect, engine } = await fixture();
+	const compose = JSON.parse(raw);
+	compose.services.web.volumes = [
+		{ type: "volume", source: "data", target: "/srv" },
+	];
+	compose.volumes = { data: {} };
+	await approve(JSON.stringify(compose));
+	engine.imageStorage = JSON.stringify({
+		id: image,
+		config: { Volumes: { "/srv/data": {} } },
 	});
-	expect(run.mock.calls).toEqual([
-		[["version", "--format", "{{.Server.Version}}"]],
-		[["compose", "version", "--short"]],
-		[["image", "inspect", "--format", "{{.Id}}", image]],
-	]);
+	expect(await inspect()).toMatchObject({
+		report: { status: "destination_blocked" },
+		remediation: [expect.stringContaining("Mount a new volume at /srv/data")],
+	});
 });
 
 linux.each([
@@ -170,5 +245,22 @@ linux(
 		await approve();
 		run.mockResolvedValue("2.32.0");
 		expect((await inspect()).report.status).toBe("images_missing");
+	},
+);
+
+linux(
+	"suggests one next step when this host cannot run the Bindle",
+	async () => {
+		const { approve, inspect, engine } = await fixture();
+		await approve();
+		engine.architecture = "aarch64";
+		const result = await inspect();
+		expect(result.report).toMatchObject({
+			status: "destination_blocked",
+			destination: { plan: { blockers: [{ id: "unsupported-architecture" }] } },
+		});
+		expect(result.remediation).toEqual([
+			expect.stringContaining("Use a linux/amd64 host"),
+		]);
 	},
 );

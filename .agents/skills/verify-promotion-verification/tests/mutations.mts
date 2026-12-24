@@ -92,8 +92,8 @@ killCodeMutants({
 			label: "rollback current-Set guard",
 			source,
 			test: binding,
-			before: "rollbackId,\n\t\t\t\t\tctx,\n\t\t\t\t\ttrue,",
-			after: "rollbackId,\n\t\t\t\t\tctx,\n\t\t\t\t\tfalse,",
+			before: "`${rollbackId}:${attempts}`,\n\t\t\t\t\t\tctx,\n\t\t\t\t\t\tclaim,\n\t\t\t\t\t\ttrue,",
+			after: "`${rollbackId}:${attempts}`,\n\t\t\t\t\t\tctx,\n\t\t\t\t\t\tclaim,\n\t\t\t\t\t\tfalse,",
 			pattern: "does not undo a Set installed",
 		},
 		{

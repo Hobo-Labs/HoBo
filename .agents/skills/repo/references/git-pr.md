@@ -43,7 +43,8 @@ parent lands, retarget to `main` and repeat with the actual trunk.
 6. Open one small PR per package layer. Link adjacent PRs and target the branch below
    each layer. Validate drafts locally. Keep ready PRs ready and push fixes to the same branch.
 7. Request squash merge (`gh pr merge <n> --squash --auto`, or the merge queue configured for
-   squash) only when mergeability and required checks are clean. Never rebase-merge. Verify each layer on `main` before advancing the stack. Where only REST
+   squash) only when mergeability and required checks are clean, and never before the CI run for the
+   pushed commit exists (`docs/ci/stack-landing.md`, "When to turn auto-merge on"). Never rebase-merge. Verify each layer on `main` before advancing the stack. Where only REST
    works, enable it with `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/ccr/auto_merge -f
    merge_method=squash`. While the merge queue or the runners are broken, land through the
    Repository-admin bypass instead, as `AGENTS.md` allows (`ci-change` skill, section 7).

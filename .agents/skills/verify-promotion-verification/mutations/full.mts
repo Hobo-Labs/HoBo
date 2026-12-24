@@ -6,7 +6,9 @@ import {
 	tail,
 } from "../../../../scripts/checks/mutation-harness.mts";
 
-const cases: readonly (readonly [string, string, string, string])[] =
+const service = "src/promotion/service.ts";
+const campExecution = "src/promotion/camp-execution.ts";
+const cases: readonly (readonly [string, string, string, string, string?])[] =
 	[
 	[
 		"verification",
@@ -40,13 +42,13 @@ const cases: readonly (readonly [string, string, string, string])[] =
 	],
 	[
 		"stored-claim",
-		"executionVerified =\n\t\t\t\t\tstored.length === 1 &&\n\t\t\t\t\tmatchesExecution(claimed) &&\n\t\t\t\t\tmatchesExecution(stored[0]);",
+		"executionVerified =\n\t\t\t\t\t\tstored.length === 1 &&\n\t\t\t\t\t\tmatchesExecution(claimed) &&\n\t\t\t\t\t\tmatchesExecution(stored[0]);",
 		"executionVerified = matchesExecution(claimed);",
 		"rollback-execution.test.ts"
 	],
 	[
 		"returned-claim",
-		"\t\t\t\t\tmatchesExecution(claimed) &&\n",
+		"\t\t\t\t\t\tmatchesExecution(claimed) &&\n",
 		"",
 		"rollback-execution.test.ts"
 	],
@@ -54,7 +56,33 @@ const cases: readonly (readonly [string, string, string, string])[] =
 		"execution-token",
 		"constantTimeEqual(event.meta?.rollbackExecutionToken, executionToken)",
 		"true",
-		"fleet-policy.test.ts"
+		"rollback-execution.test.ts"
+	],
+	[
+		"camp-claim",
+		"if (head.expiresAtMs !== undefined && ctx.now() < head.expiresAtMs)",
+		"if (false)",
+		"camp-execution-sqlite.test.ts",
+		campExecution
+	],
+	[
+		"camp-fence",
+		"if (released || head.sagaId !== sagaId || head.expiresAtMs === undefined)",
+		"if (false)",
+		"camp-execution-sqlite.test.ts",
+		campExecution
+	],
+	[
+		"camp-in-doubt",
+		"reconciles: () => reviewed,",
+		"reconciles: () => true,",
+		"camp-execution-sqlite.test.ts"
+	],
+	[
+		"named-resume",
+		"request.toSetId &&",
+		"true &&",
+		"camp-execution-sqlite.test.ts"
 	]
 ];
 
@@ -63,12 +91,12 @@ await fullSkillMutants({
 	prefix: "hobo-promotion-mutant-",
 	cases,
 	name: ([name]) => name,
-	prepare: (temp, [name, before, after]) => ({
+	prepare: (temp, [name, before, after, , source = service]) => ({
 		PROMOTION_VERIFY_PACKAGE_ROOT: mutatePackage(
 			temp,
 			"packages/internal/cd/core",
 			"cd",
-			"src/promotion/service.ts",
+			source,
 			(original) => replaceUnique(original, name, before, after),
 		),
 	}),

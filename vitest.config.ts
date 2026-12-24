@@ -92,6 +92,11 @@ export default defineConfig({
     testTimeout: Number(process.env.HOBO_TEST_TIMEOUT ?? 10_000),
     hookTimeout: Number(process.env.HOBO_TEST_TIMEOUT ?? 10_000),
     coverage: { enabled: false },
-    reporters: ["dot"],
+    reporters: [
+      "dot",
+      fileURLToPath(
+        new URL("./scripts/lib/vitest-slow-test-reporter.ts", import.meta.url),
+      ),
+    ],
   },
 });

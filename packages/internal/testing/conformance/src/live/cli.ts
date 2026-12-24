@@ -41,7 +41,10 @@ export type LiveAdapterModule = {
 	readonly providerClass: LiveConformanceOptions["providerClass"];
 	readonly creatorAuthorityAfterClaim: LiveConformanceOptions["creatorAuthorityAfterClaim"];
 	readonly claimActionCount: number;
+	readonly realizations: LiveConformanceOptions["realizations"];
+	readonly sponsorBacked: boolean;
 	readonly sourceRefs: readonly EvidenceSourceRef[];
+	readonly inapplicableChecks?: LiveConformanceOptions["inapplicableChecks"];
 	readonly resourceKinds?: readonly string[];
 	readonly ports: Omit<LiveConformancePorts, "now" | "newRunId">;
 };
@@ -113,9 +116,14 @@ export async function runLiveConformanceCli(
 			providerClass: adapter.providerClass,
 			creatorAuthorityAfterClaim: adapter.creatorAuthorityAfterClaim,
 			claimActionCount: adapter.claimActionCount,
+			realizations: adapter.realizations,
+			sponsorBacked: adapter.sponsorBacked,
 			sourceRefs: adapter.sourceRefs,
 			env: options.env,
 			ports: { ...adapter.ports, now, newRunId },
+			...(adapter.inapplicableChecks !== undefined
+				? { inapplicableChecks: adapter.inapplicableChecks }
+				: undefined),
 			...(adapter.resourceKinds !== undefined
 				? { resourceKinds: adapter.resourceKinds }
 				: undefined),

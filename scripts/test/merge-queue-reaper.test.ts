@@ -3,6 +3,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
+	conditionHolds,
+	type ExprValue,
+	substituteExpressions,
+} from "../ci/attested-jobs.mts";
+import {
 	entryLeft,
 	MIN_AGE_MS,
 	main,
@@ -10,11 +15,15 @@ import {
 	parseRunsPage,
 	type QueueRun,
 	queuedPull,
+	RATE_LIMIT_BUDGET_MS,
+	RATE_LIMIT_MIN_WAIT_MS,
+	RATE_LIMIT_WAIT_MS,
 	reapCandidates,
 	shouldDryRun,
 } from "../ci/merge-queue-reaper.mts";
 
 import { SKIPPED_REQUEST_RUN_TITLE } from "../ci/reroute-stranded.mts";
+import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 const NOW = Date.parse("2026-11-28T15:40:00Z");
 const live =
@@ -126,8 +135,11 @@ describe("the reaper run", () => {
 	it("cancels the orphaned run and not the live one", async () => {
 		const cancelled: string[] = [];
 		const lines: string[] = [];
-		const code = await main(env("false"), fakeApi(cancelled), NOW, (line) =>
-			lines.push(line),
+		const code = await main(
+			env("false"),
+			fakeApi(cancelled),
+			() => NOW,
+			(line) => lines.push(line),
 		);
 		assert.equal(code, 0);
 		assert.deepEqual(cancelled, [
@@ -146,13 +158,173 @@ describe("the reaper run", () => {
 
 	it("cancels nothing in a dry run", async () => {
 		const cancelled: string[] = [];
-		const code = await main(env("true"), fakeApi(cancelled), NOW, () => {});
+		const code = await main(
+			env("true"),
+			fakeApi(cancelled),
+			() => NOW,
+			() => {},
+		);
 		assert.equal(code, 0);
 		assert.deepEqual(cancelled, []);
 	});
 
+	const throughOutage = async (
+		outageMs: number,
+		refuse: (nowMs: number) => Response,
+	) => {
+		const cancelled: string[] = [];
+		const waits: number[] = [];
+		const lines: string[] = [];
+		const waited = () => waits.reduce((sum, ms) => sum + ms, 0);
+		const api = fakeApi(cancelled);
+		const outcome = await main(
+			env("false"),
+			async (input, init) =>
+				waited() < outageMs ? refuse(NOW + waited()) : api(input, init),
+			() => NOW + waited(),
+			(line) => lines.push(line),
+			async (ms) => {
+				waits.push(ms);
+			},
+		).catch((error: Error) => error.message);
+		return { outcome, cancelled: cancelled.length, waits, lines };
+	};
+	const secondaryLimit = () =>
+		Response.json(
+			{ message: "You have exceeded a secondary rate limit." },
+			{ status: 403, headers: { "x-ratelimit-remaining": "900" } },
+		);
+
+	it("waits out a rate limit and then cancels the orphan", async () => {
+		const reset = (nowMs: number) =>
+			Response.json(
+				{},
+				{
+					status: 403,
+					headers: {
+						"x-ratelimit-remaining": "0",
+						"x-ratelimit-reset": String(nowMs / 1000 + 45),
+					},
+				},
+			);
+		for (const [refuse, waits] of [
+			[secondaryLimit, [RATE_LIMIT_WAIT_MS]],
+			[() => new Response("", { status: 429 }), [RATE_LIMIT_WAIT_MS]],
+			[
+				() =>
+					new Response("", { status: 403, headers: { "retry-after": "20" } }),
+				[20_000, 20_000],
+			],
+			[
+				() =>
+					new Response("", { status: 429, headers: { "retry-after": "0" } }),
+				[RATE_LIMIT_MIN_WAIT_MS, RATE_LIMIT_MIN_WAIT_MS],
+			],
+			[reset, [45_000]],
+		] as const) {
+			const result = await throughOutage(30_000, refuse);
+			assert.equal(result.outcome, 0);
+			assert.equal(result.cancelled, 1);
+			assert.deepEqual(result.waits, waits);
+			assert.match(
+				result.lines[0] ?? "",
+				/answered 4\d\d \(.*reading again in/u,
+			);
+		}
+	});
+
+	it("counts the time its reads take against the wait", async () => {
+		let now = NOW;
+		const waits: number[] = [];
+		const resetMs = NOW + 110_000;
+		const cancelled: string[] = [];
+		const api = fakeApi(cancelled);
+		let reads = 0;
+		const code = await main(
+			env("false"),
+			async (input, init) => {
+				now += 5_000;
+				reads += 1;
+				return reads > 6 && now < resetMs
+					? new Response("", {
+							status: 403,
+							headers: {
+								"x-ratelimit-remaining": "0",
+								"x-ratelimit-reset": String(resetMs / 1000),
+							},
+						})
+					: api(input, init);
+			},
+			() => now,
+			() => undefined,
+			async (ms) => {
+				waits.push(ms);
+				now += ms;
+			},
+		);
+		assert.equal(code, 0);
+		assert.deepEqual(waits, [75_000]);
+		assert.equal(cancelled.length, 1);
+	});
+
+	it("gives up on a rate limit after two minutes, cancelling nothing", async () => {
+		const result = await throughOutage(
+			Number.POSITIVE_INFINITY,
+			secondaryLimit,
+		);
+		assert.match(
+			String(result.outcome),
+			/answered 403 \(900 of unknown requests left\): .*secondary rate limit/u,
+		);
+		assert.deepEqual(result.waits, [RATE_LIMIT_WAIT_MS, RATE_LIMIT_WAIT_MS]);
+		assert.equal(result.cancelled, 0);
+	});
+
+	it("fails at once when waiting cannot help", async () => {
+		for (const refuse of [
+			() => new Response("", { status: 502 }),
+			() => new Response("", { status: 401 }),
+			() =>
+				Response.json(
+					{ message: "Resource not accessible by integration" },
+					{ status: 403, headers: { "x-ratelimit-remaining": "900" } },
+				),
+			() =>
+				new Response("", { status: 429, headers: { "retry-after": "600" } }),
+		]) {
+			const result = await throughOutage(Number.POSITIVE_INFINITY, refuse);
+			assert.match(String(result.outcome), /answered [45]\d\d/u);
+			assert.deepEqual(result.waits, []);
+		}
+	});
+
+	it("fits both of its waits inside the step's time limit", () => {
+		const minutes =
+			/timeout-minutes: (\d+)\n(?: {8}.*\n)*? {8}run: node scripts\/ci\/merge-queue-reaper\.mts/u.exec(
+				readFileSync(
+					join(
+						import.meta.dirname,
+						"../../.github/workflows/merge-queue-reaper.yml",
+					),
+					"utf8",
+				),
+			)?.[1];
+		assert.equal(minutes, "6");
+		assert.ok(
+			Number(minutes) * 60_000 >= RATE_LIMIT_BUDGET_MS + MIN_AGE_MS + 120_000,
+		);
+	});
+
 	it("refuses to run without a token or repository", async () => {
-		assert.equal(await main({}, fakeApi([]), NOW, () => {}), 2);
+		assert.equal(
+			await main(
+				{},
+				fakeApi([]),
+				() => NOW,
+				() => {},
+			),
+			2,
+		);
 	});
 });
 
@@ -185,10 +357,6 @@ describe("the reaper workflow", () => {
 			workflow,
 			/^concurrency:\n {2}group: >-\n(?: {4,}.+\n)+ {2}cancel-in-progress: false$/mu,
 		);
-		assert.match(
-			workflow,
-			/'ci-queue-recovery-orphans' \|\| 'ci-queue-recovery-reroute'\) \|\|\n +format\('ci-queue-recovery-run-\{0\}', github\.run_id\)/u,
-		);
 		assert.equal([...workflow.matchAll(/^ {4}runs-on:/gmu)].length, 1);
 		assert.doesNotMatch(workflow, /^ {4}with:/mu);
 		assert.match(
@@ -204,10 +372,6 @@ describe("the reaper workflow", () => {
 		);
 		assert.doesNotMatch(workflow, /relayrunner|^ {4}needs:/mu);
 		assert.match(workflow, /^ {4}runs-on: ubuntu-latest$/mu);
-		assert.match(
-			workflow,
-			/ {6}- name: Cancel merge-group runs whose entry left the queue\n {8}if: github\.event_name != 'workflow_run' \|\| \(github\.event\.action == 'completed' && github\.event\.workflow_run\.event == 'merge_group'\)/u,
-		);
 		assert.match(
 			workflow,
 			/ {6}- name: Cancel and re-run .+\n {8}if: \$\{\{ !cancelled\(\) && steps\.checkout\.outcome == 'success' && steps\.setup-node\.outcome == 'success' \}\}/u,
@@ -308,7 +472,7 @@ describe("a run whose queue branch the ref listing misses", () => {
 				MERGE_QUEUE_REAPER_DRY_RUN: "false",
 			},
 			fetcher,
-			Date.parse("2026-12-20T07:12:00Z"),
+			() => Date.parse("2026-12-20T07:12:00Z"),
 			() => undefined,
 		);
 		assert.equal(code, 0);
@@ -352,7 +516,7 @@ describe("a run whose queue branch the ref listing misses", () => {
 				MERGE_QUEUE_REAPER_DRY_RUN: "false",
 			},
 			fetcher,
-			Date.parse("2026-12-20T04:32:15Z"),
+			() => Date.parse("2026-12-20T04:32:15Z"),
 			(line) => lines.push(line),
 		);
 		assert.equal(code, 0);
@@ -361,5 +525,188 @@ describe("a run whose queue branch the ref listing misses", () => {
 			lines.some((line) => line.includes("#6094 is still in the merge queue")),
 			lines.join("\n"),
 		);
+	});
+});
+
+describe("the reaper workflow against the QueueRecovery model", () => {
+	const root = join(import.meta.dirname, "../..");
+	const workflow = readFileSync(
+		join(root, ".github/workflows/merge-queue-reaper.yml"),
+		"utf8",
+	);
+	const model = readFileSync(
+		join(
+			root,
+			".agents/skills/verify-ci-queue-recovery/models/QueueRecovery.cfg",
+		),
+		"utf8",
+	);
+	type Wakeup = Readonly<{ event: string; action: string; source: string }>;
+	const wakeups = {
+		requested: [
+			{ event: "workflow_run", action: "requested", source: "merge_group" },
+		],
+		completed: [
+			{ event: "workflow_run", action: "completed", source: "merge_group" },
+		],
+		other: ["pull_request", "push"].map((source) => ({
+			event: "workflow_run",
+			action: "completed",
+			source,
+		})),
+	} satisfies Record<string, readonly Wakeup[]>;
+	type StepSource = Readonly<{ run?: string; if?: string | boolean }>;
+	const condition = (value: StepSource["if"]) =>
+		value === undefined ? undefined : String(value);
+	const contextOf =
+		(wakeup: Wakeup, runId: number) =>
+		(path: string): ExprValue => {
+			const value = new Map<string, ExprValue>([
+				["github.event_name", wakeup.event],
+				["github.event.action", wakeup.action],
+				["github.event.workflow_run.event", wakeup.source],
+				["github.run_id", runId],
+			]).get(path);
+			if (value === undefined) throw new Error(`no value for ${path}`);
+			return value;
+		};
+	const single = <T>(values: readonly T[], what: string): T => {
+		const [value, ...others] = [...new Set(values)];
+		assert.ok(value !== undefined && others.length === 0, what);
+		return value;
+	};
+
+	function recovery(source: string) {
+		const document = JSON.parse(JSON.stringify(workflowDocument(source)));
+		const job = document.jobs.recovery;
+		const steps: readonly StepSource[] = job.steps;
+		const reap = single(
+			steps.filter((step) =>
+				step.run?.includes("scripts/ci/merge-queue-reaper.mts"),
+			),
+			"one step cancels orphans",
+		);
+		return {
+			cancelsInProgress: document.concurrency["cancel-in-progress"],
+			chain: (wakeup: Wakeup, runId = 1) =>
+				substituteExpressions(
+					document.concurrency.group,
+					contextOf(wakeup, runId),
+				),
+			allocates: (wakeup: Wakeup) =>
+				conditionHolds(condition(job.if), contextOf(wakeup, 1)),
+			reaps: (wakeup: Wakeup) =>
+				conditionHolds(condition(reap.if), contextOf(wakeup, 1)),
+		};
+	}
+
+	function modelConstants(source: string) {
+		const { chain, reaps } = recovery(source);
+		const chainOf = (name: keyof typeof wakeups) =>
+			single(
+				wakeups[name].map((wakeup) => chain(wakeup)),
+				name,
+			);
+		return {
+			RequestedChain: `"${chainOf("requested")}"`,
+			CompletedChain: `"${chainOf("completed")}"`,
+			OtherChain: `"${chainOf("other")}"`,
+			ReapingWakeups: `{${Object.entries(wakeups)
+				.filter(([, sources]) => sources.every(reaps))
+				.map(([name]) => `"${name}"`)
+				.join(", ")}}`,
+		};
+	}
+
+	it("gives the checked model the workflow's own chains and orphan passes", () => {
+		for (const [name, value] of Object.entries(modelConstants(workflow)))
+			assert.ok(
+				model.includes(`    ${name} = ${value}\n`),
+				`${name} is ${value} in the workflow, not in QueueRecovery.cfg`,
+			);
+	});
+
+	it("starts a pass for every modelled wakeup and never lets a skipped request displace one", () => {
+		const { allocates, cancelsInProgress, chain } = recovery(workflow);
+		const modelled = Object.values(wakeups).flat();
+		assert.ok(modelled.every(allocates));
+		assert.equal(cancelsInProgress, false);
+		const chains = new Set(modelled.map((wakeup) => chain(wakeup)));
+		for (const source of ["pull_request", "push"]) {
+			const skipped = { event: "workflow_run", action: "requested", source };
+			assert.equal(allocates(skipped), false);
+			assert.ok(!chains.has(chain(skipped)));
+			assert.notEqual(chain(skipped, 1), chain(skipped, 2));
+		}
+	});
+
+	it("reads the workflow before HOBO-1261 as the design the model refutes", () => {
+		const before = workflow
+			.replace(
+				"'ci-queue-recovery' ||",
+				"(github.event.action == 'completed' && github.event.workflow_run.event == 'merge_group' && 'ci-queue-recovery-orphans' || 'ci-queue-recovery-reroute') ||",
+			)
+			.replace(
+				"- name: Cancel merge-group runs whose entry left the queue\n",
+				"- name: Cancel merge-group runs whose entry left the queue\n        if: github.event_name != 'workflow_run' || (github.event.action == 'completed' && github.event.workflow_run.event == 'merge_group')\n",
+			);
+		assert.deepEqual(modelConstants(before), {
+			RequestedChain: '"ci-queue-recovery-reroute"',
+			CompletedChain: '"ci-queue-recovery-orphans"',
+			OtherChain: '"ci-queue-recovery-reroute"',
+			ReapingWakeups: '{"completed"}',
+		});
+	});
+
+	it("waits for a young orphan to reach the minimum age, as WaitsForAge says", async () => {
+		assert.ok(model.includes("    WaitsForAge = TRUE\n"));
+		const events: string[] = [];
+		const started = NOW - 30_000;
+		const fabric = (id: number, base: string, createdAtMs: number) => ({
+			id,
+			event: "merge_group",
+			head_branch: `gh-readonly-queue/main/pr-6842-${base.repeat(40)}`,
+			created_at: new Date(createdAtMs).toISOString(),
+			name: "HoBo CI Fabric",
+		});
+		const fetcher: typeof fetch = async (input, init) => {
+			const url = String(input);
+			if (init?.method === "POST") {
+				events.push(`cancel ${/runs\/(\d+)\//u.exec(url)?.[1]}`);
+				return new Response("", { status: 202 });
+			}
+			if (url.includes("/pulls?state=open"))
+				return Response.json([{ number: 6842 }]);
+			if (url.includes("/issues/6842/events")) return Response.json([]);
+			if (url.includes("status=queued&"))
+				return Response.json({
+					workflow_runs: [
+						fabric(1, "a", started - MIN_AGE_MS),
+						fabric(2, "b", started),
+						fabric(3, "c", started + 20_000),
+					],
+				});
+			assert.doesNotMatch(url, /\/pulls\/6842$/u);
+			return Response.json({ workflow_runs: [] });
+		};
+		const code = await main(
+			{
+				GITHUB_TOKEN: "token",
+				GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+				MERGE_QUEUE_REAPER_DRY_RUN: "false",
+			},
+			fetcher,
+			() => NOW,
+			() => undefined,
+			async (ms) => {
+				events.push(`wait ${ms}`);
+			},
+		);
+		assert.equal(code, 0);
+		assert.deepEqual(events, [
+			"cancel 1",
+			`wait ${MIN_AGE_MS - 30_000}`,
+			"cancel 2",
+		]);
 	});
 });

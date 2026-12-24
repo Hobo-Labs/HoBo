@@ -42,6 +42,8 @@ export const DELIVERY_MODULE_TOPOLOGY_EXPORTS = Object.freeze([
 	"deliveries",
 	"camps",
 	"rails",
+	"fanoutCost",
+	"gitopsPublishers",
 ] as const);
 
 // domain-view: parsed delivery module (arrays of generated records).

@@ -25,8 +25,7 @@ concurrency:
   group: >-
     ${{ github.event_name == 'workflow_run' &&
         (github.event.action != 'requested' || github.event.workflow_run.event == 'merge_group') &&
-        (github.event.action == 'completed' && github.event.workflow_run.event == 'merge_group' &&
-          'ci-queue-recovery-orphans' || 'ci-queue-recovery-reroute') ||
+        'ci-queue-recovery' ||
         format('ci-queue-recovery-run-{0}', github.run_id) }}
   cancel-in-progress: false
 
@@ -38,7 +37,7 @@ jobs:
       group: ci-queue-recovery-mutations
       queue: max
     runs-on: ubuntu-latest
-    timeout-minutes: 16
+    timeout-minutes: 17
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         id: checkout
@@ -66,8 +65,7 @@ jobs:
         with:
           node-version: "24"
       - name: Cancel merge-group runs whose entry left the queue
-        if: github.event_name != 'workflow_run' || (github.event.action == 'completed' && github.event.workflow_run.event == 'merge_group')
-        timeout-minutes: 5
+        timeout-minutes: 6
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MERGE_QUEUE_REAPER_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run || 'false' }}

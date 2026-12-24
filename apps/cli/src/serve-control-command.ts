@@ -1,15 +1,20 @@
+import { resolve } from "node:path";
 import type { VerbFlags } from "@hobo/cli-shell";
 import {
 	type CommandModule,
 	type CommandResult,
 	UsageError,
 } from "@hobo/commands";
+import { HoboHomeUnavailable } from "@hobo/core/hobo-home";
 import {
 	type ControlApiServerOptions,
 	createControlApiServer,
 } from "@hobo/ui-control-api";
 import { defaultHoboHome } from "./bare-metal-yard.js";
+import type { startCdServer } from "./cd-serve.js";
 import { topologyFilesOf } from "./cd-topology.js";
+import { openLocalApplication } from "./local-application.js";
+import type { TrialSweepReport } from "./trial-sweep.js";
 
 export type ControlMounts = Pick<
 	ControlApiServerOptions,
@@ -31,11 +36,18 @@ export async function startControlServer(
 export interface ServeControlCommandDeps {
 	readonly controlMounts?: ControlMounts;
 	readonly env?: NodeJS.ProcessEnv;
+	readonly ownerPresent?: boolean;
 	readonly hoboHome?: string;
 	readonly port?: number;
 	readonly host?: string;
 	readonly once?: boolean;
 	readonly log?: (line: string) => void;
+	readonly sweepTrials?: (
+		signal: AbortSignal,
+		report: (report: TrialSweepReport) => void,
+	) => Promise<void>;
+	readonly sweepIntervalMs?: number;
+	readonly hostOwnsTrialStore?: boolean;
 	readonly serveCd?: (input: {
 		readonly env: NodeJS.ProcessEnv;
 		readonly hoboHome: string;
@@ -89,40 +101,110 @@ async function defaultServeCd(
 	}
 	const { openCdRuntime } = await import("./cd-runtime.js");
 	const { withOwnerJournalFleet } = await import("./cd-owner-journal.js");
+	const { lazyOwnerCredentials } = await import("./cd-owner-credentials.js");
 	const journal = await withOwnerJournalFleet(input.env, input.cwd);
-	const runtime = await openCdRuntime({
-		env: journal.env,
-		...(journal.readSecret !== undefined
-			? { readSecret: journal.readSecret }
-			: undefined),
-		home: input.hoboHome,
-		cwd: input.cwd,
-		simulate: input.simulate,
-		...(input.topologyFiles
-			? { topologyFiles: input.topologyFiles }
-			: undefined),
-	});
-	if (!runtime.ok) {
-		const first = runtime.reasons[0];
-		return {
-			ok: false,
-			code: first?.code ?? "cd-serve-refused",
-			message: first?.message ?? "the CD runtime could not be composed",
-			remediation: runtime.reasons.map((r) => r.remediation),
-		};
+	const owner = lazyOwnerCredentials(input);
+	let server: Awaited<ReturnType<typeof startCdServer>> | undefined;
+	try {
+		const runtime = await openCdRuntime({
+			env: journal.env,
+			credentials: owner.credentials,
+			...(journal.readSecret !== undefined
+				? { readSecret: journal.readSecret }
+				: undefined),
+			home: input.hoboHome,
+			cwd: input.cwd,
+			simulate: input.simulate,
+			...(input.topologyFiles
+				? { topologyFiles: input.topologyFiles }
+				: undefined),
+		});
+		if (!runtime.ok) {
+			const first = runtime.reasons[0];
+			return {
+				ok: false,
+				code: first?.code ?? "cd-serve-refused",
+				message: first?.message ?? "the CD runtime could not be composed",
+				remediation: runtime.reasons.map((r) => r.remediation),
+			};
+		}
+		const { startCdServer } = await import("./cd-serve.js");
+		server = await startCdServer({
+			runtime: runtime.value,
+			host: input.host,
+			port: input.port,
+			log: input.log,
+		});
+	} finally {
+		if (!server) await owner.close(input.log);
 	}
-	const { startCdServer } = await import("./cd-serve.js");
-	const server = await startCdServer({
-		runtime: runtime.value,
-		host: input.host,
-		port: input.port,
-		log: input.log,
-	});
+	const { url, port, close } = server;
 	return {
 		ok: true,
-		url: server.url,
-		port: server.port,
-		close: () => server.close(),
+		url,
+		port,
+		async close() {
+			try {
+				await close();
+			} finally {
+				await owner.close(input.log);
+			}
+		},
+	};
+}
+
+const TRIAL_SWEEP_INTERVAL_MS = 60_000;
+
+function isDefaultHome(hoboHome: string, env: NodeJS.ProcessEnv): boolean {
+	try {
+		return resolve(hoboHome) === resolve(defaultHoboHome(env));
+	} catch (error) {
+		if (error instanceof HoboHomeUnavailable) return false;
+		throw error;
+	}
+}
+
+async function reportTrialSweep(
+	sweep: NonNullable<ServeControlCommandDeps["sweepTrials"]>,
+	signal: AbortSignal,
+	log: (line: string) => void,
+) {
+	try {
+		await sweep(signal, (report) =>
+			log(
+				"error" in report
+					? `hobo trials: ${report.deploymentRef} could not be checked (${report.error})`
+					: `hobo trials: ${report.deploymentRef} cleanup ${report.outcome} for ${report.subjectRef}: ${report.reason}`,
+			),
+		);
+	} catch (error) {
+		log(
+			`hobo trials: the sweep failed: ${error instanceof Error ? error.message : String(error)}`,
+		);
+	}
+}
+
+function startTrialSweeps(
+	{
+		sweepTrials,
+		sweepIntervalMs = TRIAL_SWEEP_INTERVAL_MS,
+	}: ServeControlCommandDeps,
+	log: (line: string) => void,
+) {
+	if (sweepTrials === undefined) return async () => {};
+	const stop = new AbortController();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let running: Promise<void> = Promise.resolve();
+	const run = () => {
+		running = reportTrialSweep(sweepTrials, stop.signal, log).then(() => {
+			if (!stop.signal.aborted) timer = setTimeout(run, sweepIntervalMs);
+		});
+	};
+	run();
+	return async () => {
+		stop.abort();
+		clearTimeout(timer);
+		await running;
 	};
 }
 
@@ -151,6 +233,8 @@ export function createServeControlCommand(
 			}
 			const hoboHome =
 				deps.hoboHome ?? (flags.home ? flags.home : defaultHoboHome(env));
+			const ownsTrials =
+				deps.hostOwnsTrialStore === true || isDefaultHome(hoboHome, env);
 			const port =
 				deps.port ??
 				(flags.port != null
@@ -158,17 +242,46 @@ export function createServeControlCommand(
 					: Number(env.HOBO_CONTROL_PORT ?? 8790));
 			const host = deps.host ?? flags.host ?? "127.0.0.1";
 			const log = deps.log ?? ((line: string) => console.error(line));
-			const server = await startControlServer(
-				{
-					hoboHome,
-					host,
-					port: Number.isFinite(port) ? port : 8790,
-				},
-				deps.controlMounts,
-			);
+			const local =
+				deps.controlMounts || host !== "127.0.0.1"
+					? undefined
+					: await openLocalApplication({
+							projectDir: flags.cwd,
+							hoboHome,
+							report: log,
+							ownerPresent:
+								deps.ownerPresent ??
+								(process.stderr.isTTY === true && !env.HOBO_AGENT_ID),
+						}).catch((error: Error) => {
+							log(
+								`hobo serve control: the operations page of this project is unavailable. ${error.message}`,
+							);
+							return undefined;
+						});
+			let bound: Awaited<ReturnType<typeof startControlServer>>;
+			try {
+				bound = await startControlServer(
+					{
+						hoboHome,
+						host,
+						port: Number.isFinite(port) ? port : 8790,
+					},
+					deps.controlMounts ??
+						(local ? { operations: local.operations } : undefined),
+				);
+			} catch (error) {
+				local?.close();
+				throw error;
+			}
+			const server = {
+				url: bound.url,
+				port: bound.port,
+				close: () => bound.close().finally(() => local?.close()),
+			};
 			log(
 				`hobo serve control: ${server.url} (HOBO_HOME=${hoboHome}) yard=/v1/yard/snapshot stream=/v1/yard/stream`,
 			);
+			if (local) log(local.invitation(server.port));
 
 			if (deps.once ?? flags.once === true) {
 				await server.close();
@@ -179,11 +292,22 @@ export function createServeControlCommand(
 				};
 			}
 
-			await new Promise<void>((resolve, reject) => {
+			if (!ownsTrials && deps.sweepTrials !== undefined)
+				log(
+					"hobo trials: not checked, because --home names a different home than HOBO_HOME",
+				);
+			const stopSweeps = ownsTrials
+				? startTrialSweeps(deps, log)
+				: async () => {};
+
+			await new Promise<void>((settled, reject) => {
 				const stop = () => {
 					process.removeListener("SIGINT", stop);
 					process.removeListener("SIGTERM", stop);
-					void server.close().then(resolve, reject);
+					void Promise.all([stopSweeps(), server.close()]).then(
+						() => settled(),
+						reject,
+					);
 				};
 				process.once("SIGINT", stop);
 				process.once("SIGTERM", stop);

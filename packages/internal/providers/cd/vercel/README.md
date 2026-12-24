@@ -149,6 +149,21 @@ Open `/v1/cd/dashboard?view=releases` with an authorized session. Select a
 version to compare requested exposure, observed revisions, health evidence
 and recovery choices for each target. Refresh a stale page before acting.
 
+`Promoted` means the revision passed its health policy, is still the stable
+revision, and the host reports no current sample. `Healthy` also needs a current
+sample and audience evidence. HoBo connects no health source to a reviewed
+release, so without one of your own the page stays at `Promoted` or `Pending`.
+
+**Stable revision** is the last one that served the whole target and passed. It
+matches **Proposed revision** after a promotion. A failed step shows the
+**Failure reason** and links **Previous healthy** to that release. A closed
+change window, a rejected plan and a missing health sample each have their own
+message, shown only on the target it applies to. A paused or blocked step says
+what holds it. An open page turns stale when its own release changes. When a
+step of another release settles, the page reads itself again and turns stale
+only if a status, reason or revision on it changed. The page is read-only, so it
+has no promote control.
+
 For reviewed Yard deliveries, open **Migration history**. Expand **Route and
 evidence** to check the Station, Junction, service dependencies and digests.
 **Go to source Set** links to the earlier Set when it appears in the latest

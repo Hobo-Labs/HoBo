@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import type { Finding } from "../ci/dependency-advisories.mts";
 import {
 	advisoryVerdict,
+	ageExceptionVerdict,
 	configuredEcosystems,
 	type UpdaterRun,
 	updaterVerdict,
@@ -56,6 +57,17 @@ describe("known vulnerabilities in the production tree", () => {
 		const unused = advisoryVerdict([], [exception], "2026-12-22");
 		assert.equal(unused.state, "breach");
 		assert.match(unused.evidence.join("\n"), /matches nothing/);
+	});
+});
+
+describe("exceptions to the seven-day wait", () => {
+	it("breaches on an exception that is no longer needed and names it", () => {
+		assert.equal(ageExceptionVerdict([], []).state, "clear");
+		const verdict = ageExceptionVerdict([], ["the exception for tar@8.0.2"]);
+		assert.equal(verdict.state, "breach");
+		assert.deepEqual(verdict.evidence, [
+			"the exception for tar@8.0.2; delete it",
+		]);
 	});
 });
 

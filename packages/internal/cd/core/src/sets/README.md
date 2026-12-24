@@ -34,7 +34,9 @@ desired-state lane every delivery path writes through.
 canonical content hash is unchanged (a new gate decision or builds with an
 identical plan still mints a Set, so lineage is never dropped). Delta ids are
 unique across Camps and may not start with `set_`, which lets one `get`
-serve both ports.
+serve both ports. `pending(campId)` returns the Camp's open Delta, and
+`decision(deltaId)` returns how a Delta was closed: `set_id` names the Set it
+applied and is empty for a rejected Delta.
 
 Every append uses the stream head as its expected version (event-store CAS),
 so of two concurrent applies exactly one wins; the loser re-reads and either
@@ -122,7 +124,7 @@ stream. It does not contact providers.
 
 | Symptom (reason code) | Meaning | Action |
 |---|---|---|
-| `delta-overlap` | The Camp already has an open Delta. | Find it with `spec(campId).openDeltaId`; apply or reject it. A promotion that died mid-flight leaves its Delta open: reject it with reason `abandoned`. The one exception: a concrete rollback Delta (declares changes) supersedes an open rollback Delta with no changes on the same base, rejecting it as `delta-superseded` in the same append. |
+| `delta-overlap` | The Camp already has an open Delta. | Find it with `spec(campId).openDeltaId`; apply or reject it. A promotion that died mid-flight leaves its Delta open: reject it with reason `abandoned`. The one exception: a concrete rollback Delta supersedes the rollback Delta a rollout left open (`delta-rollback-…`) on the same base, even when both builds declare the same resources, rejecting it as `delta-superseded` in the same append. |
 | `delta-superseded` | A rollout's rollback Delta (intent and target, no changes) was replaced by the promotion's concrete rollback Delta on the same base. | Nothing to do; follow the replacement Delta. `hobo.cd.sets.deltas_superseded` counts these. |
 | `delta-stale-base` / `concurrent-apply` | Another writer moved the Camp's current Set. | Re-resolve against `current(campId)` and open a new Delta. Repeated `apply_conflicts` on one Camp means two controllers drive it; check fan-out/promotion leases. |
 | `delta-diff-mismatch` | The resolved set does not match the Delta's declared changes. | Recompute `changes` with `diffResolvedSets(base, resolved)`; a mismatch means the resolver and the Delta disagree about what changes. |

@@ -29,6 +29,7 @@ export type Slot = {
 	requestedAtMs: number;
 	catchUp: boolean;
 	rolledBack: boolean;
+	rollback: Readonly<{ id: string; attempts: number; atMs: number }>;
 	reasons: readonly ReasonRecord[];
 };
 
@@ -49,11 +50,14 @@ export type FanoutView = {
 	slots: Map<string, Slot>;
 	baseline: number;
 	supersedeRequested: boolean;
+	completed: boolean;
 	departed: Set<string>;
 	reasons: ReasonRecord[];
 	updatedAtMs: number;
 	seq: number;
 };
+
+const NO_ROLLBACK = Object.freeze({ id: "", attempts: 0, atMs: 0 });
 
 const TERMINAL: ReadonlySet<FanoutState> = new Set([
 	FanoutState.ROLLED_BACK,
@@ -66,7 +70,8 @@ export function isTerminal(view: FanoutView): boolean {
 
 export function isActive(view: FanoutView): boolean {
 	return (
-		view.state === FanoutState.RUNNING || view.state === FanoutState.HALTED
+		!view.completed &&
+		(view.state === FanoutState.RUNNING || view.state === FanoutState.HALTED)
 	);
 }
 
@@ -89,6 +94,7 @@ function begin(event: EventEnvelope): FanoutView | undefined {
 			requestedAtMs: 0,
 			catchUp: false,
 			rolledBack: false,
+			rollback: NO_ROLLBACK,
 			reasons: [],
 		});
 	return {
@@ -108,6 +114,7 @@ function begin(event: EventEnvelope): FanoutView | undefined {
 		slots,
 		baseline: 0,
 		supersedeRequested: false,
+		completed: false,
 		departed: new Set(),
 		reasons: [],
 		updatedAtMs: started.atMs,
@@ -140,10 +147,18 @@ export function apply<T>(
 					slot.promotionId = fact.promotionId;
 					slot.catchUp = fact.catchUp;
 					slot.rolledBack = false;
+					slot.rollback = { ...slot.rollback, id: "" };
 					break;
 				case "bound":
 					slot.promotionId = fact.promotionId;
 					if (fact.reasons.length > 0) slot.reasons = fact.reasons;
+					return;
+				case "rollback-requested":
+					slot.rollback = {
+						id: fact.promotionId,
+						attempts: slot.rollback.attempts + 1,
+						atMs: fact.atMs,
+					};
 					return;
 				case "rolled-back":
 					slot.rolledBack = true;
@@ -175,6 +190,7 @@ export function apply<T>(
 		case CD_EVENTS.FanoutCompleted: {
 			const fact = parseStatusFact(data);
 			view.state = fact.status?.state ?? FanoutState.COMPLETED;
+			view.completed = true;
 			view.reasons = [...fact.reasons];
 			view.updatedAtMs = Math.max(view.updatedAtMs, fact.atMs);
 			return;
@@ -235,7 +251,13 @@ export function statusOf(view: FanoutView): FanoutStatusRecord {
 		succeeded: campsIn(view, "succeeded"),
 		failed: campsIn(view, "failed"),
 		deferred: campsIn(view, "deferred"),
-		reasons: view.reasons,
+		reasons: [
+			...view.reasons,
+			...view.plan.campIds.flatMap((campId) => {
+				const slot = view.slots.get(campId);
+				return slot?.state === "failed" ? slot.reasons : [];
+			}),
+		],
 		updatedAt: iso(view.updatedAtMs),
 	});
 }

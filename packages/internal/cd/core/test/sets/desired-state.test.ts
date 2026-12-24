@@ -166,7 +166,7 @@ describe("Delta lifecycle", () => {
 		// The rollout's rollback Delta: intent and target only, no resolved changes.
 		unwrap(
 			await desired.open(
-				delta("rollout-rollback", {
+				delta("delta-rollback-1", {
 					intent: "rollback",
 					baseSetId: v2.setId,
 				}),
@@ -210,7 +210,7 @@ describe("Delta lifecycle", () => {
 			codes(
 				await desired.apply(
 					{
-						deltaId: deltaId("rollout-rollback"),
+						deltaId: deltaId("delta-rollback-1"),
 						gateDecisionId: "gate-late",
 						resolved: resolvedFor("prod-aws", SHOP_V1),
 						origin: SetOrigin.ROLLBACK,
@@ -219,6 +219,71 @@ describe("Delta lifecycle", () => {
 				),
 			),
 		).toEqual(["delta-rejected"]);
+	});
+
+	it("restores the previous Set when both builds declare the same resources", async () => {
+		const { desired } = setup();
+		const v1 = await applyResources(desired, "d1", SHOP_V1);
+		unwrap(
+			await desired.open(
+				delta("d2", {
+					baseSetId: v1.setId,
+					buildId: `sha256:${"2".repeat(64)}`,
+				}),
+				ctxAt(T0 + 5),
+			),
+		);
+		const v2 = unwrap(
+			await desired.apply(
+				{
+					deltaId: deltaId("d2"),
+					gateDecisionId: "gate-d2",
+					resolved: resolvedFor("prod-aws", SHOP_V1, { decisionId: "gate-d2" }),
+					origin: SetOrigin.PROMOTION,
+				},
+				ctxAt(T0 + 6),
+			),
+		);
+		unwrap(
+			await desired.open(
+				delta("delta-rollback-1", {
+					intent: "rollback",
+					baseSetId: v2.setId,
+				}),
+				ctxAt(T0 + 10),
+			),
+		);
+		const compensate = delta("compensate", {
+			intent: "rollback",
+			baseSetId: v2.setId,
+		});
+		unwrap(await desired.open(compensate, ctxAt(T0 + 11)));
+		expect(
+			codes(
+				await desired.open(
+					delta("delta-rollback-2", {
+						intent: "rollback",
+						baseSetId: v2.setId,
+					}),
+					ctxAt(T0 + 12),
+				),
+			),
+		).toEqual(["delta-overlap"]);
+		const restored = unwrap(
+			await desired.apply(
+				{
+					deltaId: deltaId("compensate"),
+					gateDecisionId: "gate-compensate",
+					resolved: resolvedFor("prod-aws", SHOP_V1, {
+						decisionId: "gate-compensate",
+					}),
+					origin: SetOrigin.ROLLBACK,
+				},
+				ctxAt(T0 + 13),
+			),
+		);
+		expect(restored.predecessorSetId).toBe(v2.setId);
+		expect((await desired.current(PROD))?.buildId).toBe(v1.buildId);
 	});
 
 	it("one in-flight Delta still holds: a rollback never supersedes an open promote or concrete rollback Delta", async () => {
@@ -338,12 +403,18 @@ describe("Delta lifecycle", () => {
 	it("reject closes the Delta with delta.Rejected and frees the Camp for a new Delta", async () => {
 		const { desired, store, telemetry } = setup();
 		unwrap(await desired.open(delta("d1"), ctxAt(T0)));
+		expect((await desired.pending(PROD))?.deltaId).toBe("d1");
+		expect(await desired.decision(deltaId("d1"))).toBeUndefined();
 		await desired.reject(
 			deltaId("d1"),
 			[reasonOf("window-closed", "freeze", "wait", "prod-aws")],
 			ctxAt(T0 + 1),
 		);
 		await desired.reject(deltaId("d1"), [], ctxAt(T0 + 2));
+		expect(await desired.pending(PROD)).toBeUndefined();
+		expect(await desired.decision(deltaId("d1"))).toMatchObject({
+			setId: "",
+		});
 		expect(
 			store.log.filter((e) => e.event.type === CD_EVENTS.DeltaRejected),
 		).toHaveLength(1);
@@ -449,6 +520,7 @@ describe("apply", () => {
 			),
 		);
 		expect(again).toEqual(set);
+		expect((await desired.decision(deltaId("d1")))?.setId).toBe(set.setId);
 		expect(
 			store.log.filter((e) => e.event.type === CD_EVENTS.SetCreated),
 		).toHaveLength(1);

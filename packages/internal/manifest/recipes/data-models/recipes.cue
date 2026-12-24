@@ -224,7 +224,7 @@ import "list"
 	"claim.single-to-multiple" | "credential.secret-ref-to-plaintext" |
 	"persistence.persistent-to-ephemeral" | "profile.postgres-to-generic-relational" |
 	"profile.weakened" | "realization.native-to-pack" | "realization.pack-to-bridge" |
-	"realtime.websocket-to-polling"
+	"realtime.websocket-to-polling" | "expiry.documented-by-provider"
 
 #OfferDegradationNotice: {
 	kind:          #WideningKind
@@ -253,6 +253,7 @@ import "list"
 	claim_summary:                  #OfferClaimSummary
 	source_disclosure:              "public-source" | "private-source" | "not-applicable"
 	credential_custody:             "secret-ref" | "plaintext"
+	persistence:                    "persistent" | "ephemeral"
 	required_consents:              [...string]
 	sponsored_cost_cap_minor_units: int & >=0
 	guest_leases:                   [...#OfferGuestLease]

@@ -113,9 +113,12 @@ The provider packages are optional peer dependencies and are imported only
 when an engine names them. A `harness` engine runs a coding-agent runtime
 through the AI SDK harness agent with all of the runtime's built-in tools
 switched off and an empty in-memory sandbox, so it sees the conflict text
-and nothing else, like a model engine. The runtime must be installed on the
-host and signs in on its own (Claude Code with `ANTHROPIC_API_KEY`, for
-example); a harness entry takes no `credential`. `credential` is a reference, `owner://NAME`: an
+and nothing else, like a model engine. Of the installed adapters, only `pi`
+starts in that sandbox: `claude-code` and `opencode` need `pnpm` inside it,
+and `codex` refuses the read-only permission mode. For those, pass a
+`harnessRunner` as described under
+[Host-managed inference](#host-managed-inference). A runtime signs in on its
+own; a harness entry takes no `credential`. `credential` is a reference, `owner://NAME`: an
 entry in the owner's secret store, read through the host's owner store
 session. A key written into the file is rejected, by this package and by the
 relay's project-config parser. An entry the store does not hold stops startup.
@@ -851,12 +854,46 @@ Verify an empty dashboard shows all roles unobserved. Check observe-only mode, a
 
 1. Record repository, installation, app and bot IDs, owner, backup, escalation channel, host, policy version, boundary for code and log retention, expiry, observation window and token, comment and issue limits. Pin the tested relay image and a different known-good rollback image by SHA-256. Keep this record and approval signatures outside the repository.
 2. Restrict the GitHub App to this repository. Start with metadata, contents, pull requests, issues, checks and Actions read permissions as needed. Verify webhook signatures and ignore self-generated events. Keep signing material in the host credential store and mint short-lived installation tokens on demand. Never pass GitHub credentials into inference.
-3. Supply a verifier of the complete signed `PilotScope` against a trusted release key. Refresh `PilotWindow` from the host’s durable quota ledger. Call `pilotPermissions` before scheduling and when rechecking publication. Its flags cap the existing policy. Intersect them with grants and approved roles. Reserve capacity atomically before spending. A new window requires a fresh observation.
-4. Set only `observe` after enrollment. Keep comments and issues off while confirming queue isolation, redaction, both selected harnesses, independent review quality and matched measurement windows. Record exceptions and operator approvals. Enable `comments` and `issues` separately only after explicit authorization and the corresponding restricted app grants. Route each approved operation through the runtime store. Never give the pilot merge, branch or workflow editing rights.
+3. Supply a verifier of the complete signed `PilotScope` against a trusted release key. Refresh `PilotWindow` from the host’s durable quota ledger. Pass the scope, verifier, window and recorded observations to `hobo ci serve` as described under [Serve the pilot](#serve-the-pilot). It checks `pilotPermissions` before scheduling. Call it again when rechecking publication. Its flags cap the existing policy. Intersect them with grants and approved roles. Reserve capacity atomically before spending. A new window requires a fresh observation.
+4. Set only `observe` after enrollment. Keep comments and issues off while confirming queue isolation, redaction, both selected harnesses and matched measurement windows. No review callback runs at this stage, so confirm independent review quality offline first. Record exceptions and operator approvals. Enable `comments` and `issues` separately only after explicit authorization and the corresponding restricted app grants. Route each approved operation through the runtime store. Never give the pilot merge, branch or workflow editing rights.
+
+### Serve the pilot
+
+The host that embeds `hobo ci serve` sets `pilot` on its `engineering` schedules. The [CLI README](../../../../../apps/cli/README.md#bounding-the-roles-with-a-signed-pilot) shows the object. No repository setting or flag can enable it. Before starting, check that
+
+- `.hobo/ci.json` has an `agent` block. Without one, or with `--no-agent`, the relay serves without the pilot and reports no error.
+- the relay configuration has a connection for the repository and installation. A new `HOBO_HOME` starts with none unless `HOBO_CI_CONFIG` or `HOBO_CI_CONFIG_JSON` supplies one, and no role runs without it. Start from the [example configuration](../gh-actions/examples/config.json) and set the repository, its IDs, the bridge reference and commit, the dispatcher, the runner group and the allowed events and refs. The connection's `accountId` must match an account in the same file. `hobo ci serve` rejects an invalid connection without naming the field.
+
+Start the relay with the installation in the signed scope
+
+```sh
+hobo ci serve --environment local --installation-id 1234
+```
+
+| Stage | Host mode | Scope flags | Roles that run |
+| --- | --- | --- | --- |
+| Preview | `dry-run` | `observe` | All four, as `agent.preview` records without callbacks. The queue agent does not run |
+| Observe | `execute` | `observe` | `analytics` |
+| Comment | `execute` | `observe`, `comments` | Adds `review` and `stewardship` |
+| Open issues | `execute` | `observe`, `issues` | Adds `issues` to the observe stage |
+
+The relay reads the host mode and the scope once at startup. To change stage or withdraw a flag, supply the new mode or a newly signed scope and restart the relay. To stop a role while the relay runs, pause or revoke its host grant.
+
+Each role still needs its host grant. The first `agent.pilot` record on the progress output is the empty state. Stop if neither it nor `agent.pilot_unavailable` appears at startup, because the pilot is not being served. With every role granted in `dry-run`, it shows all four roles `unobserved`. A role that is configured but not permitted shows `paused`. Another record follows each relay tick that changes the view.
+
+To pause, return `paused: true` from the host's `window`. Every role stops and running callbacks are aborted within a second. The next record shows `paused` as true and `permitted.observe` as false. In `execute` mode the queue has its own grant and keeps running.
+
+An expired or unreadable window and a rejected or failing scope verifier stop the roles the same way. They run again without a restart, on a later relay tick, once the window is current, readable and not paused and the verifier accepts the scope. A role that was aborted first waits out its interval. An expired or altered scope needs a newly signed scope and a relay restart.
+
+To recover from a host or store that stops during a publication, keep the approval, the inputs it was prepared from, the runtime store with any watermark, and the issue ledger. Start the host again and prepare the identical intent from those inputs. Wait for the operation's lease to expire, then call `executeAgentOperation` with the same approval in `reconcile` mode. It never posts.
+
+- If GitHub holds the exact comment or issue, the operation is confirmed.
+- `reconciliation denied` means that the lease has not expired, the approval differs, or nothing was reserved. If the store holds no entry for the operation, nothing was sent.
+- After any other error the outcome is unknown. The item may be missing, edited, outdated by a new commit or owned by someone else, or the watermark may be one entry behind the store. New publications for that target stay refused. Check GitHub by hand and hold the target for the owner.
 
 ### Monitoring and response
 
-Feed ordered, deduplicated role observations for the active window into `pilotDashboard`. Use per-event deltas for writes and prevented duplicates. The resulting view shows latest role state, peak wait for an owner and queue lag, failure categories, write counts and quota use. Missing observations mean unknown health. Investigate transport errors through read-only reconciliation. Escalate missing scope, authorization errors, stalled queues or missing telemetry to the owner and backup before resuming.
+Return deduplicated role observations for the active window from the host's `observations`, each with the time it was recorded as `atMs`. `hobo ci serve` merges them by time with its own scheduler outcomes and passes them to `pilotDashboard`. It cannot measure owner waits, queue lag, writes, prevented duplicates or failure categories itself, so those come only from the host. A failure that only the scheduler saw has no reason. Use per-event deltas for writes and prevented duplicates. A confirmed operation is not always a write, because dispatch also confirms a matching comment or issue that already exists. Count one write for each operation when it is first confirmed after its port requested a write token, or by a reconciliation. Count other confirmations as prevented duplicates. The scheduler skips a review of an unchanged pull request before the host is called, so those skips are not counted. The resulting view shows latest role state, peak wait for an owner and queue lag, failure categories, write counts and quota use, with any amount over a limit as `exceededBy`. Missing observations mean unknown health. `telemetry` is `unavailable` when the host's observations cannot be read, and the measurements in that record are incomplete. `evidence` reports failed GitHub reads as `transport` and a failed evidence journal as `storage`. An `agent.pilot_unavailable` record means the quota window is unreadable or does not match the scope, a quota count or limit is invalid, or the scope verifier failed with an error. Investigate transport errors through read-only reconciliation. Escalate missing scope, authorization errors, stalled queues or missing telemetry to the owner and backup before resuming.
 
 On any unauthorized or stale publication, lost protection, unexplained duplicate or boundary breach, set the host pause flag and disable the schedules. Revoke write grants and stop issuing tokens. Drain or cancel outstanding work, preserve the sealed journal and reconcile in-flight effects. Rotate compromised app keys and webhook secrets, verify read-only connectivity, then revoke superseded credentials. Deploy the pinned rollback image with publication disabled and verify the ordinary queue still operates. Retire pilot-only app grants, schedules, temporary checkouts and expired evidence under the approved retention policy. Re-enrollment requires a fresh signed scope.
 

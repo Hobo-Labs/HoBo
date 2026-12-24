@@ -4,13 +4,18 @@
 	"private": true,
 	"license": "MIT",
 	"type": "module",
+	"exports": {
+		"./application": "./src/application.mts",
+		"./src/*": "./src/*"
+	},
 	"scripts": {
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../vitest.config.ts --exclude \".hobo/local-deployment-work/**\"",
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"move:assess": "node --import ../../scripts/lib/ts-loader.mts src/move-assessment.mts",
-		"move:report": "node --import ../../scripts/lib/ts-loader.mts src/move-evidence.mts"
+		"move:report": "node --import ../../scripts/lib/ts-loader.mts src/move-evidence.mts",
+		"move:rehearse": "node --import ../../scripts/lib/ts-loader.mts src/move-rehearsal.mts"
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0",
@@ -18,6 +23,8 @@
 		"@hobo/cd-core": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-node-sqlite": "workspace:*",
+		"@hobo/management": "workspace:*",
+		"@hobo/redaction": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@hobo/trails": "workspace:*"
 	},

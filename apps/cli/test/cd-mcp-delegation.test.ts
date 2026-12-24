@@ -8,6 +8,7 @@ import {
 	type AuthContext,
 	capabilityForTool,
 	cdAgentCapability,
+	cdPipelineGraphCapability,
 } from "@hobo/mcp";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -17,6 +18,7 @@ import { composeReleaseOperators } from "../src/cd-operators.js";
 import { openCdRuntime } from "../src/cd-runtime.js";
 import { composeHoboMcp } from "../src/mcp-serve.js";
 import { serveMcpStdio } from "../src/mcp-stdio.js";
+import { FLEET_GRAPH, fleetGraphCd } from "./support/cd-fakes.js";
 import { previewKey, proposalPlan } from "./support/cd-parity.js";
 
 const failedRevision = `sha256:${"d".repeat(64)}` as const;
@@ -41,6 +43,14 @@ function call(
 		id,
 		method: "tools/call",
 		params: { name: tool, arguments: { args, camp: "prod", ...extra } },
+	});
+}
+function graphCall(id: number, args: string[]) {
+	return JSON.stringify({
+		jsonrpc: "2.0",
+		id,
+		method: "tools/call",
+		params: { name: "cd", arguments: { args } },
 	});
 }
 function cancel(requestId: number) {
@@ -93,6 +103,7 @@ async function fixture(
 			...["up", "down", "cd", "ci"].map(capabilityForTool),
 			cdAgentCapability("checkout", "prod", "inspect-source"),
 			cdAgentCapability("checkout", "prod", "propose"),
+			cdPipelineGraphCapability("web"),
 		].map(({ port, resource, verb }) => ({ port, resource, verbs: [verb] })),
 	};
 	const time = Date.now();
@@ -109,15 +120,21 @@ async function fixture(
 		writes: 0,
 		proposals: 0,
 		inspections: 0,
+		graphs: 0,
 	};
 	const controls = {
 		valid: true,
 		app: "checkout",
+		pipeline: "web",
+		revokeDuringRead: false,
 		expiresAt: time + 600000,
 		sessionId: `lease-${tenant}`,
 		wrongPrincipal: false,
 	};
 	const audit: Array<Parameters<CdMcpDelegation["audit"]>[0]> = [];
+	const graphAudit: Array<
+		Parameters<NonNullable<CdMcpDelegation["pipelineGraph"]>["audit"]>[0]
+	> = [];
 	const origin = composeReleaseOperators(result.value, {
 		cursorKey: createSecretKey(randomBytes(32)),
 		async authenticate(credentials) {
@@ -217,6 +234,22 @@ async function fixture(
 		"--reviewed",
 		"--json",
 	];
+	const { pipelines, fanout, placement, desired } = fleetGraphCd();
+	const graphSource = {
+		pipelines: {
+			...pipelines,
+			get: async (name: string) => {
+				counts.graphs++;
+				if (controls.revokeDuringRead) controls.valid = false;
+				return pipelines.get(name);
+			},
+			available: pipelines.available,
+			autoPromotionHolds: pipelines.autoPromotionHolds,
+		},
+		fanout,
+		placement,
+		desired,
+	};
 	const delegatedCd: CdMcpDelegation = {
 		actions: origin.actions,
 		async resolve(ctx) {
@@ -261,6 +294,24 @@ async function fixture(
 		},
 		audit(decision) {
 			audit.push(decision);
+		},
+		pipelineGraph: {
+			cd: graphSource,
+			audit(event) {
+				graphAudit.push(event);
+			},
+			async resolve() {
+				return controls.valid
+					? {
+							tenant,
+							principal,
+							subject,
+							pipeline: controls.pipeline,
+							sessionId: controls.sessionId,
+							expiresAt: controls.expiresAt + counts.graphs,
+						}
+					: undefined;
+			},
 		},
 	};
 	async function batch(lines: string[], caller = auth) {
@@ -351,6 +402,7 @@ async function fixture(
 		batch,
 		propose,
 		audit,
+		graphAudit,
 		counts,
 		auth,
 		controls,
@@ -451,6 +503,7 @@ describe("CD delegation over stdio", () => {
 			writes: 0,
 			proposals: 1,
 			inspections: 1,
+			graphs: 0,
 		});
 	});
 	it("refuses missing, expired and crossed grants before consulting the delegated credential", async () => {
@@ -482,7 +535,57 @@ describe("CD delegation over stdio", () => {
 			writes: 0,
 			proposals: 0,
 			inspections: 0,
+			graphs: 0,
 		});
+	});
+	it("reads a granted pipeline's graph and refuses missing, crossed, expired and revoked graph grants", async () => {
+		const f = await fixture("alpha", `sha256:${"e".repeat(64)}`);
+		const read = async (pipeline = "web", caller = f.auth) => {
+			const [row] = await f.batch(
+				[graphCall(1, ["pipeline", "graph", pipeline, "--json"])],
+				caller,
+			);
+			return row?.result;
+		};
+		const granted = await read();
+		expect(granted?.isError).toBe(false);
+		expect(JSON.parse(granted?.content[0]?.text ?? "")).toEqual(FLEET_GRAPH);
+		expect(f.counts.graphs).toBe(1);
+
+		const refused = async (...input: Parameters<typeof read>) =>
+			expect((await read(...input))?.isError).toBe(true);
+		await refused("payments");
+		await refused("web", {
+			...f.auth,
+			scope: f.auth.scope.filter((entry) => !entry.verbs.includes("graph")),
+		});
+		await refused("web", { ...f.auth, tenant: "other" });
+		await refused("web", { ...f.auth, subject: "other" });
+		await refused("web", {
+			...f.auth,
+			principal: { kind: "agent", id: f.principal.id },
+		});
+		f.controls.pipeline = "payments";
+		await refused();
+		f.controls.pipeline = "web";
+		f.controls.expiresAt = 1;
+		await refused();
+		f.controls.expiresAt = Date.now() + 300000;
+		expect(f.counts.graphs).toBe(1);
+		f.controls.revokeDuringRead = true;
+		await refused();
+		expect(f.counts).toMatchObject({ graphs: 2, lookup: 0, owner: 0 });
+		const reader = {
+			tenant: "alpha",
+			subject: f.subject,
+			principal: f.principal,
+			pipeline: "web",
+			sessionId: f.controls.sessionId,
+		};
+		expect(f.graphAudit).toEqual([
+			{ ...reader, reason: "INSPECTED" },
+			{ ...reader, reason: "DENIED" },
+		]);
 	});
 	it("isolates 100 interleaved calls with 50 cancellations and two reconnections", async () => {
 		const a = await fixture("north", `sha256:${"e".repeat(64)}`);

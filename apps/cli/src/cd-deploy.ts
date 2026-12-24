@@ -62,9 +62,14 @@ import {
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
 import {
+	FANOUT_COST_REMEDIATION,
+	UNRESTRICTED_SUBJECT,
+	unpricedFanouts,
+} from "./cd-fanout.js";
+import { readPipelineGraph } from "./cd-pipeline-graph.js";
+import {
 	pipelineStatusLines,
 	readPipelineStatus,
-	stageCamps,
 } from "./cd-pipeline-status.js";
 import {
 	type CdFormat,
@@ -104,6 +109,7 @@ export interface CdDeployHost {
 	readonly cwd: string;
 	/** True when composed with --simulate; echoed in every result. */
 	readonly simulated: boolean;
+	readonly pricesFanouts?: boolean;
 	readonly conductor?: (campIds: readonly CampId[]) => CampReconciler;
 	readonly runAgent?: (
 		input: Readonly<{ flags: AgentRunFlags }>,
@@ -450,6 +456,21 @@ const promoteOrigin: Run<"promote"> = async (host, args, flags, format) => {
 	const pipeline = need(text(flags, "pipeline"), "--pipeline", usage);
 	const node = need(text(flags, "node"), "--node", usage);
 	const source = need(args[1], "<source>", usage);
+	if (
+		host.pricesFanouts === false &&
+		(await unpricedFanouts(host.cd.pipelines)).includes(`${pipeline}/${node}`)
+	)
+		return cdRefused({
+			reasons: [
+				create(ReasonRecordSchema, {
+					code: "fanout-cost-missing",
+					message: `${pipeline}/${node} is a fan-out, and this process has no cost figures for it`,
+					remediation: FANOUT_COST_REMEDIATION,
+				}),
+			],
+			subcommand: "promote",
+			format,
+		});
 	const selected = await host.cd.pipelines.promoteByOrigin(
 		{
 			pipeline,
@@ -822,15 +843,15 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		"pipeline graph": {
 			usage: "hobo cd pipeline graph <name>",
 			summary:
-				"Promotion graph: pipeline nodes with availability (same data as the /v1/cd API)",
+				"Promotion graph: each stage's edges, Camps, available builds and holds",
 			run: async (host, args, _flags, format) => {
 				const name = need(
 					args[0],
 					"<name>",
 					CD_DEPLOY_SUBCOMMANDS["pipeline graph"].usage,
 				);
-				const pipeline = await host.cd.pipelines.get(name);
-				if (!pipeline)
+				const graph = await readPipelineGraph(host.cd, name);
+				if (!graph)
 					return notFound(
 						"pipeline graph",
 						format,
@@ -838,50 +859,13 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						name,
 						"hobo cd pipeline list",
 					);
-				const holds = (await host.cd.pipelines.autoPromotionHolds()).filter(
-					(hold) => hold.pipeline === name,
-				);
-				const nodes = [];
-				for (const node of pipeline.nodes) {
-					const available = await host.cd.pipelines.available({
-						pipeline: name,
-						node: node.name,
-					});
-					const { qualified, campIds } = await stageCamps(host.cd, name, node);
-					const camps = await Promise.all(
-						campIds.map(async (campId) => {
-							const set = await host.cd.desired.current(asCamp(campId));
-							return { campId, buildId: set?.buildId, setId: set?.setId };
-						}),
-					);
-					nodes.push({
-						name: node.name,
-						fromSources: node.fromSources,
-						fromNodes: node.fromNodes,
-						originSlots: node.originSlots ?? [],
-						holds: holds.filter((hold) => hold.node === node.name),
-						availability: node.availability,
-						autoPromotion: node.autoPromotion,
-						available,
-						camps,
-						placement: node.placement || undefined,
-						decisionId: qualified?.decision?.decisionId,
-						qualified: qualified && {
-							campIds: qualified.qualifiedCampIds,
-							buildId: qualified.stableBuildId,
-						},
-					});
-				}
 				return done(
 					host,
 					"pipeline graph",
 					format,
 					"HOBO_CD_PIPELINE_GRAPH",
 					`pipeline ${name} graph`,
-					{
-						pipeline: name,
-						nodes,
-					},
+					{ ...graph },
 				);
 			},
 		},
@@ -1162,7 +1146,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		reconcile: {
 			usage: "hobo cd reconcile --camp <camp>",
-			summary: "One bounded conductor pass for a Camp (fenced lease)",
+			summary: "One bounded reconcile pass for a Camp (fenced lease)",
 			run: async (host, _args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS.reconcile.usage;
 				const campId = asCamp(need(text(flags, "camp"), "--camp", usage));
@@ -1789,7 +1773,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						pipeline: need(text(flags, "pipeline"), "--pipeline", usage),
 						node: need(text(flags, "node"), "--node", usage),
 						stationId: need(text(flags, "station"), "--station", usage),
-						subject: { classifications: [], residency: [] },
+						subject: UNRESTRICTED_SUBJECT,
 						...(count !== undefined ? { count } : undefined),
 					},
 					host.ctx,

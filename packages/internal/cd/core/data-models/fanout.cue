@@ -62,7 +62,7 @@ import "strings"
 	fanoutId:    #FanoutId
 	pipeline:    #Id
 	node:        #Id
-	buildId:   #Id
+	buildId:     #Id
 	decisionId:  #Id
 	state:       #FanoutState & !="FANOUT_STATE_UNSPECIFIED"
 	groupIndex?: int & >=0
@@ -78,10 +78,10 @@ import "strings"
 // ── Event bodies on cd-fanout-<id> ─────────────────────────────────────────
 
 #FanoutStartedBody: {
-	fanoutId:  #FanoutId
-	pipeline:  #Id
-	node:      #Id
-	buildId: #Id
+	fanoutId: #FanoutId
+	pipeline: #Id
+	node:     #Id
+	buildId:  #Id
 	decision: {
 		decisionId: #Id
 		pipeline:   #Id
@@ -99,7 +99,7 @@ import "strings"
 	decision: node:     node
 }
 
-#SlotOutcome: "requested" | "bound" | "succeeded" | "failed" | "deferred" | "rolled-back" | "supersede-requested"
+#SlotOutcome: "requested" | "bound" | "succeeded" | "failed" | "deferred" | "rollback-requested" | "rolled-back" | "supersede-requested"
 
 #FanoutProgressedBody: {
 	// Empty only for the node-level supersede request.
@@ -113,7 +113,7 @@ import "strings"
 	if outcome != "supersede-requested" {
 		campId: #Id
 	}
-	if outcome == "bound" || outcome == "rolled-back" {
+	if outcome == "bound" || outcome == "rollback-requested" || outcome == "rolled-back" {
 		promotionId: #Id
 	}
 }

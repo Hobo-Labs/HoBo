@@ -71,7 +71,8 @@ and rollback cannot be combined with `--what-if`; rollback restores the prior
 Set exactly and cannot be combined with `--mode`.
 Both previews compare against one set of recorded resources, read from the
 deployment's stream or, for unbudgeted CD delivery, from the converged
-observation.
+observation. `hobo plan` and both previews show an account that may not use the
+deployment what they show when nothing is deployed.
 An uncertain provider apply returns `needs-human` immediately and does not
 route the resource to another provider while reconciliation is required.
 
@@ -143,6 +144,49 @@ cap an invoice. `monthlyCostAfterCredit(statement)` gives the selected option's
 monthly amount once its credit ends, or nothing when the estimate is refused.
 The format is described in
 [`@hobo/economics-pricing`](../../economics/pricing/README.md).
+
+Each priced option also has an approvable quote in `data.quotes`, keyed by option
+id. To compare your bills with the quote you accepted, save it in
+`hobo.billing.json` beside the Bindle, with the current billing period and the
+charges your provider lists:
+
+```json
+{
+  "quote": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "window": {
+      "start": "2026-12-23T00:00:00Z",
+      "end": "2027-01-22T00:00:00Z"
+    },
+    "resources": [
+      { "resource": "hosting", "amount": "6", "stoppedAmount": "0" },
+      { "resource": "disk", "amount": "1", "stoppedAmount": "1" }
+    ]
+  },
+  "period": {
+    "start": "2026-12-23T00:00:00Z",
+    "end": "2027-01-22T00:00:00Z"
+  },
+  "charges": [],
+  "modelUsage": {
+    "name": "Nod Usage",
+    "url": "https://nod.n8n.io/docs/use/spending/"
+  }
+}
+```
+
+`hobo plan` then shows the monthly projection, the actual charges to date and the
+items that are not settled, each in its own section. It gives one renewal
+warning with the options to stop or change hosting, and links to the page that
+bills model usage. The stopped cost assumes that storage is kept. `hobo down`
+removes stored data too, so it is not that stop. `--json` returns the comparison and the cause of each
+difference in `data.billing`. A missing bill is shown as unknown. The command
+reads only this file: it never contacts the provider's billing, stops the app or
+changes its host. Remove account numbers and names from the charges before you
+save or share the file. A file that is not valid stops the command with
+`HOBO_PLAN_BILLING_INVALID`. The charge fields are defined in
+[`billing_record.cue`](../../economics/pricing/data-models/billing_record.cue).
 
 If a provider call may have changed infrastructure, `up` reports
 `needs-human` and stops retries or routing to another provider until the
@@ -250,6 +294,16 @@ A codegen failure, including one raised while selecting the engine such as an
 unreadable `tsconfig.json`, is a failed reply with the error's code and a fix
 that matches it: drift asks for `hobo codegen` or `hobo stub`, a busy lock asks
 to wait for the other run, and a source error names the file to fix.
+
+`hobo dev` serves the checked-in tree and does not regenerate it. When the
+project has `.hobo/generated/codegen-manifest.json`, it runs the same comparison
+as `hobo codegen --check` before it starts and stops with `HOBO_CODEGEN_DRIFT`
+on a stale tree, because an old generated runtime keeps the defects that a newer
+HoBo fixed. It waits up to ten seconds for a codegen run that is still writing.
+A read-only project starts with a notice that it was not checked. Projects
+without that manifest, such as an unchanged starter, start without the check. An
+app that was built earlier and is started directly is not checked, so rebuild it
+after an upgrade.
 The compiler itself loads on first use: modules import TypeScript's types only and reach the API through `typescript` from `../codegen/src/lazy-typescript.ts`, the shared declaration cache is created on first compile, and esbuild is imported only when a build or bundle runs, so commands that never compile anything (including `--help`) do not pay for loading either. The SDK bundle points `ts-autocode-grounding`'s own TypeScript import at the same lazy module.
 
 ### TypeScript app imprints and native builds

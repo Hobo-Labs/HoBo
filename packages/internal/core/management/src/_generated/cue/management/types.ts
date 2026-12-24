@@ -4,7 +4,9 @@ export type ApplicationText = string
 export type ApplicationTime = number
 export type ApplicationMebibyte = number
 export type ApplicationAddress = string
+export type ApplicationIdentifier = string
 export type OperationName = string
+export type ApplicationReference = string
 
 export interface CueDefinitions {
 ApplicationText?: ApplicationText
@@ -12,12 +14,17 @@ ApplicationTime?: ApplicationTime
 ApplicationMebibyte?: ApplicationMebibyte
 ApplicationAddress?: ApplicationAddress
 ApplicationGuide?: ApplicationGuide
+ApplicationIdentifier?: ApplicationIdentifier
 ApplicationScope?: ApplicationScope
 ApplicationService?: ApplicationService
 ApplicationCapacity?: ApplicationCapacity
 ApplicationCharge?: ApplicationCharge
 ApplicationLog?: ApplicationLog
 ApplicationObservation?: ApplicationObservation
+ApplicationReference?: ApplicationReference
+ApplicationAlert?: ApplicationAlert
+ApplicationFault?: ApplicationFault
+ApplicationSupportReport?: ApplicationSupportReport
 ManagementEnvelope?: ManagementEnvelope
 StationOccupancyView?: StationOccupancyView
 RailView?: RailView
@@ -37,10 +44,10 @@ label: ApplicationText
 url: ApplicationAddress
 }
 export interface ApplicationScope {
-environment: OperationName
-project: OperationName
-resource: OperationName
-tenant: OperationName
+environment: ApplicationIdentifier
+project: ApplicationIdentifier
+resource: ApplicationIdentifier
+tenant: ApplicationIdentifier
 }
 export interface ApplicationService {
 /**
@@ -68,10 +75,11 @@ service: OperationName
 }
 export interface ApplicationObservation {
 address?: ApplicationAddress
+backup?: ("verified" | "failed")
 backupVerifiedAtMs?: ApplicationTime
 cpuPercent?: number
 disk?: ApplicationCapacity
-evidenceRef: OperationName
+evidenceRef: ApplicationIdentifier
 /**
  * @maxItems 12
  */
@@ -88,7 +96,7 @@ name: ApplicationText
 observedAtMs: ApplicationTime
 ownerAccess: ("confirmed" | "not-applicable" | "unknown")
 reachability: ("reachable" | "unexpected-response" | "unreachable" | "unknown")
-revision: OperationName
+revision: ApplicationIdentifier
 scope: ApplicationScope
 /**
  * @maxItems 64
@@ -98,6 +106,40 @@ services: ApplicationService[]
  * @maxItems 24
  */
 stoppedCharges?: ApplicationCharge[]
+tls: ("valid" | "failed" | "loopback-only" | "unknown")
+update?: ("current" | "available")
+}
+export interface ApplicationAlert {
+alertId: ApplicationReference
+condition: ("disk" | "reachability" | "backup")
+failures: number
+lastSeenAtMs: ApplicationTime
+openedAtMs: ApplicationTime
+}
+export interface ApplicationFault {
+correlationId: ApplicationReference
+reason: ("disk-full" | "tls-failed" | "service-unhealthy" | "install-failed" | "unexpected-response")
+}
+export interface ApplicationSupportReport {
+/**
+ * @maxItems 3
+ */
+alerts: []|[ApplicationAlert]|[ApplicationAlert, ApplicationAlert]|[ApplicationAlert, ApplicationAlert, ApplicationAlert]
+backup?: ("verified" | "failed")
+backupVerifiedAtMs?: ApplicationTime
+createdAtMs: ApplicationTime
+deleteAfterMs: ApplicationTime
+/**
+ * @maxItems 128
+ */
+faults: ApplicationFault[]
+install: ("starting" | "complete" | "failed" | "stopped" | "unknown")
+lastHealthyAtMs?: ApplicationTime
+observedAtMs: ApplicationTime
+reachability: ("reachable" | "unexpected-response" | "unreachable" | "unknown")
+reportId: ApplicationReference
+revision?: string
+state: ("starting" | "ready-for-sign-in" | "model-needed" | "running" | "degraded" | "stopped" | "unknown")
 tls: ("valid" | "failed" | "loopback-only" | "unknown")
 update?: ("current" | "available")
 }

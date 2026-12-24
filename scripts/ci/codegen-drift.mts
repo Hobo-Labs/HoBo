@@ -11,6 +11,7 @@ import type {
 	CodegenStatus,
 	DataModelPackage,
 } from "#hobo/schema-tools/types";
+import { CODEGEN_SHARED_PATHS } from "../lib/codegen-inputs.mts";
 
 type HashSink = { update(data: string | Buffer): void };
 
@@ -72,13 +73,7 @@ function requiredMatch(
 
 async function sharedInputDigest(root: string): Promise<Buffer | undefined> {
 	const hash = createHash("sha256");
-	for (const path of [
-		"tools/cue-ts",
-		"tools/schema-tools/package.json",
-		"tools/schema-tools/src",
-		"buf.gen.yaml",
-		"packages/internal/core/kernel/src/cue.ts",
-	]) {
+	for (const path of CODEGEN_SHARED_PATHS) {
 		if (!(await hashTree(hash, root, join(root, path)))) return undefined;
 	}
 	const lockfile = (await readFile(join(root, "pnpm-lock.yaml"), "utf8"))

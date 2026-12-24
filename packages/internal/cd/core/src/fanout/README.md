@@ -75,7 +75,25 @@ CUE constraints in `data-models/fanout.cue` agree with this boundary
   fails, or when the build is yanked (I13). With `rollback_on_halt`, only
   the failed Camps roll back (D12), through the gate. A rolled-back Camp
   keeps the reasons it failed for; binding or rolling back a slot never
-  clears them.
+  clears them. The status lists the reasons of every failed Camp after the
+  fan-out's own.
+- **Rollback.** `rollback` first halts the fan-out, also after it completed, so
+  no Camp catches up to the build. It ends the fan-out as ROLLED_BACK only when
+  every Camp it asked to run the build is free of it: the Camp's current Set (for
+  a Rail, its policy binding) is of another build or torn down, and no promotion
+  of the build on that Camp is still open. Otherwise the fan-out stays HALTED,
+  and `rollback` can be run again. Every run checks every Camp again.
+  A Camp that does not run the build is left alone. For the others, the rollback
+  names the newest earlier Set of another build, or the promotion that bound the
+  Rail, so it never undoes an unrelated promotion. If no such Set exists, as on
+  a first deploy, the rollback zeroes exposure and is refused with
+  `rollback-no-predecessor`. A completed fan-out halted this way does not hold
+  back a newer one, and a Camp the newer one moved to its build is left alone. Each attempt is journaled
+  first and has its own key, `fanout:<id>:<camp>:rollback:<n>`. It names the Set
+  it saw as `expectedCurrentSetId`, so it also clears a Camp left in doubt. If an
+  earlier attempt landed without recording its result, the retry names the
+  restored Set and changes nothing. With `rollback_on_halt`, ticks repeat a failed attempt after
+  30 s, then double the wait up to 64 min.
 - **Supersede.** A fan-out of newer builds on the same node marks older
   active fan-outs. They stop at their next group boundary (no Camp in flight),
   and the newer one waits until then.
@@ -119,6 +137,8 @@ CUE constraints in `data-models/fanout.cue` agree with this boundary
 | `fanout-progress-deadline` | a Camp did not qualify in time | inspect its promotion and verification |
 | `fanout-superseded` | newer builds took over | none |
 | `camp-tainted`, `camp-unreachable`, `camp-status-unknown`, `camp-not-managed`, `window-closed` | deferral reasons | the Camp catches up when the cause clears |
+| `promotion-camp-held` or `promotion-journal-conflict` from `fanout rollback` | another operation holds a Camp, left it in doubt or changed its Set; the fan-out is halted, not rolled back | run `fanout rollback <id>` again; Camps free of the build are left alone |
+| `fanout-rollback-incomplete` | a rollback has not finished: it failed without a result, a Camp still runs the build, or a promotion can still deploy it | restore the port, let the promotion end or undo what runs the build, then run `fanout rollback <id>` again |
 | `fanout-rollback-refused`, `fanout-departure-refused` | the gate refused a compensating Delta | follow the named remediation |
 | `proposal-only` | principal may only propose | have an operator run it |
 
@@ -126,8 +146,8 @@ CUE constraints in `data-models/fanout.cue` agree with this boundary
 
 - **A fan-out is HALTED.** Run `hobo cd fanout show <id>`. `reasons[0]`
   names the cause and `failed` lists the Camps. With `rollback_on_halt`, those
-  Camps already have rollback promotions (`fanout:<id>:<camp>:rollback`). Fix
-  the cause, then either `fanout resume <id>` (the budget restarts from the
+  Camps are rolled back by `fanout:<id>:<camp>:rollback:<n>` promotions, and
+  `fanout-rollback-refused` names a Camp that is not. Fix the cause, then either `fanout resume <id>` (the budget restarts from the
   failures already counted) or `fanout rollback <id>`. A mandatory-group
   failure cannot be resumed past: roll back, or promote newer builds.
 - **Camps stay deferred.** Check `hobo cd camp show <camp>`. A taint,

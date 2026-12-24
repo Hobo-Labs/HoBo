@@ -70,6 +70,13 @@ const digest = {
 	type: "string",
 	pattern: "^sha256:[0-9a-f]{64}$",
 } satisfies CdApiSchema;
+const revisionKeys = ["releaseId", "planId", "version", "revision"];
+const revisionFields = {
+	releaseId: digest,
+	planId: digest,
+	version: str,
+	revision: str,
+};
 const identityFields = {
 	releaseId: digest,
 	app: str,
@@ -100,6 +107,13 @@ const fields = {
 			unit: str,
 			percent: integer,
 			predecessorId: str,
+			currentSetId: str,
+			hold: { const: "OUTSIDE_WINDOW" },
+			stable: obj(revisionKeys, revisionFields),
+			breach: obj(["reason"], {
+				reason: { const: "HEALTH_BREACH" },
+				previous: obj(revisionKeys, { ...revisionFields, restoredBy: digest }),
+			}),
 		}),
 	),
 	observed: obj(["targetId", "observedAt"], {

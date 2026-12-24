@@ -60,11 +60,11 @@ install_t3_image_build() {
 	printf '%s  %s\n' "$expected" "$archive" | sha256sum -c -
 	seed_t3_runtime_from_vendor_cache "$archive"
 	export PATH="${HOME}/.local/bin:${PATH}"
-	if ! command -v t3 >/dev/null 2>&1 || ! t3 --version 2>/dev/null | grep -q "${T3_VERSION}"; then
+	if ! command -v t3 >/dev/null 2>&1 || [[ "$(t3 --version 2>/dev/null)" != *"${T3_VERSION}"* ]]; then
 		mkdir -p "${HOME}/.local"
 		npm install -g "t3@${T3_VERSION}" --prefix "${HOME}/.local" --no-audit --no-fund
 	fi
-	if ! command -v t3 >/dev/null 2>&1 || ! t3 --version 2>/dev/null | grep -q "${T3_VERSION}"; then
+	if ! command -v t3 >/dev/null 2>&1 || [[ "$(t3 --version 2>/dev/null)" != *"${T3_VERSION}"* ]]; then
 		printf '%s\n' "image-build: t3 CLI ${T3_VERSION} is not on PATH after npm install to ${HOME}/.local" >&2
 		return 1
 	fi

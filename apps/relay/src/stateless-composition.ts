@@ -19,6 +19,7 @@
  *   evidence on the cache (`worker-health-cache.ts`).
  */
 import { createHash, createPrivateKey } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { create } from "@bufbuild/protobuf";
 import {
 	type Configuration,
@@ -94,10 +95,16 @@ import { createRelayOwnerSignOut } from "./owner-sign-out.js";
 import { relayOwnerAccount } from "./preflight.js";
 import { providerLogin } from "./provider-login.js";
 import { providerSettingsBlob } from "./provider-settings.js";
+import {
+	CacheProviderSpend,
+	PROVIDER_SPEND_WAIT_MS,
+	settledWithin,
+} from "./provider-spend.js";
 import { createQueueHandoffHandler } from "./queue-forwarding.js";
 import {
 	createLeaseStepScheduler,
 	encodeRelayQueueMessage,
+	isRepairTick,
 	leaseStepKind,
 	MAX_DELIVERY_BODY_BYTES,
 	parseRelayQueueMessage,
@@ -120,6 +127,10 @@ import {
 } from "./sandbox-composition.js";
 import { createSandboxProxyQuotaHandler } from "./sandbox-proxy-quota.js";
 import { createScheduledRepairHandler } from "./scheduled-repair.js";
+import {
+	createStrandedSweep,
+	scheduleStrandedSweeps,
+} from "./stranded-sweep.js";
 import { runRepairs } from "./worker.js";
 import {
 	CacheWorkerHealth,
@@ -174,6 +185,7 @@ export type StatelessRelayOptions = Readonly<{
 	routeIdentity?: RouteIdentity | undefined;
 	sandboxDrivers?: SandboxDrivers;
 	fetch?: typeof fetch;
+	sleep?: (seconds: number) => Promise<void>;
 	now?: () => string;
 	log?: StatelessRelayLog;
 }>;
@@ -378,10 +390,29 @@ export async function composeStatelessRelay(
 				Buffer.from(initial.HOBO_CI_SANDBOX_PROXY_TOKEN_KEY, "base64url"),
 			)
 		: undefined;
+	const app = createGithubAppTransport({
+		appId: initial.HOBO_CI_GITHUB_APP_ID,
+		privateKey: initial.HOBO_CI_GITHUB_APP_PRIVATE_KEY,
+		...(options.fetch !== undefined ? { fetch: options.fetch } : undefined),
+	});
+	const providerSpend = new CacheProviderSpend({
+		state: fleet.state,
+		environment,
+		current: async () => ({
+			configuration: (await current()).snapshot.state.configuration,
+			vercelToken: parsedFrom?.VERCEL_USAGE_TOKEN,
+		}),
+		installationToken: (installationId) =>
+			app.installationToken(installationId),
+		fetch: options.fetch ?? fetch,
+		now: () => Date.parse(now()),
+		log,
+	});
 	const store = new RelayCacheStore({
 		state: fleet.state,
 		config: { read: async () => (await current()).snapshot },
 		environment,
+		usage: providerSpend,
 		intake: {
 			enqueue: (delivery) =>
 				sendDelivery(options.send, {
@@ -400,11 +431,6 @@ export async function composeStatelessRelay(
 		onDiagnostic: (event, detail) => log({ event, ...detail }),
 	});
 
-	const app = createGithubAppTransport({
-		appId: initial.HOBO_CI_GITHUB_APP_ID,
-		privateKey: initial.HOBO_CI_GITHUB_APP_PRIVATE_KEY,
-		...(options.fetch !== undefined ? { fetch: options.fetch } : undefined),
-	});
 	const github = options.github ?? app;
 	const routeIdentity = options.routeIdentity ?? createRouteIdentity(origin);
 	const identity = options.identity ?? createGithubOidcVerifier(origin);
@@ -732,6 +758,36 @@ export async function composeStatelessRelay(
 		await health.mark("repair", !failed).catch(() => undefined);
 	}
 
+	const sweepStranded = createStrandedSweep({
+		repositories: async () =>
+			(await current()).snapshot.state.configuration?.connections ?? [],
+		installationToken: (installationId) =>
+			app.installationToken(installationId),
+		appRequest: (path) => github.appRequest(path),
+		fetch: options.fetch ?? fetch,
+		now: nowMs,
+		sleep: options.sleep ?? ((seconds) => delay(seconds * 1000)),
+		log: (line) => log({ ...line }),
+		failed: (repositoryId, error) =>
+			reportRelayFailure(
+				"hobo_ci_stranded_sweep_failed",
+				{ repositoryId },
+				error,
+			),
+	});
+
+	async function queueStrandedSweeps() {
+		try {
+			await scheduleStrandedSweeps(options.send, nowMs());
+		} catch (error) {
+			reportRelayFailure(
+				"hobo_ci_stranded_sweep_schedule_failed",
+				{},
+				error instanceof Error ? error : undefined,
+			);
+		}
+	}
+
 	async function repair() {
 		try {
 			const rebuilt = await rebuildInflight(store, discovery, github, now());
@@ -752,7 +808,9 @@ export async function composeStatelessRelay(
 		// The scanners first: a job the queued scan finds is admitted by the
 		// runtime's pass in the same tick.
 		await scanners();
-		await runtime.tick({ maxDeliveries: 0 });
+		const refreshed = providerSpend.refresh();
+		await settledWithin(refreshed, PROVIDER_SPEND_WAIT_MS);
+		await Promise.all([runtime.tick({ maxDeliveries: 0 }), refreshed]);
 	}
 
 	async function run(message: RelayQueueMessage): Promise<void> {
@@ -767,10 +825,14 @@ export async function composeStatelessRelay(
 					// on a timer, and a preview acknowledges the run unworked.
 					if (message.platformSchedule && env.VERCEL_ENV !== "production")
 						return;
+					if (env.VERCEL_ENV === "production") await queueStrandedSweeps();
 					// The fleet first: a sealed move activates before the rebuild
 					// pass runs on the new backend.
 					await fleetTick();
 					await repair();
+					return;
+				case "stranded-sweep":
+					if (env.VERCEL_ENV === "production") await sweepStranded();
 					return;
 				case "manual":
 					await repair();
@@ -787,7 +849,7 @@ export async function composeStatelessRelay(
 		run,
 		codec: {
 			parse: parseRelayQueueMessage,
-			isRepairTick: (message) => message.kind === "repair",
+			isRepairTick,
 			// A delivery's body, base64, plus its envelope.
 			maxBodyBytes: Math.ceil((MAX_DELIVERY_BODY_BYTES * 4) / 3) + 4096,
 		},

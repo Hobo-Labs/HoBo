@@ -18,10 +18,6 @@
  * emits **two** {@link ClaimItem}s — application and database — with atomicity
  * `provider-bundled`, and the shared `@hobo/claims` reducer is what refuses to
  * call a half-finished bundle a success.
- *
- * Vercel Drop (`./temporary-station.js`) is a different product and stays
- * separate. Drop requires a Vercel account to claim the resulting project, so it
- * is not direct anonymous deployment either.
  */
 
 import {
@@ -90,7 +86,7 @@ export const SPONSORED_PROJECT_TRANSFER_SOURCES: readonly VerifiedSourceRef[] =
 		Object.freeze({
 			url: "https://vercel.com/docs/functions/limitations",
 			checkedOn: CHECKED,
-			note: "request/response body cap 4.5 MB; Hobby max duration 300s default and maximum; streaming supported",
+			note: "request body cap 4.5 MB by default; response body cap 4.5 MB unless streamed; Hobby max duration 300s default and maximum; streaming supported",
 		}),
 	]);
 
@@ -251,10 +247,9 @@ export function createVercelSponsoredProjectTransferCandidate(
 			customDomain: true,
 			streaming: true,
 			streamingResponse: true,
-			// Vercel Functions are request/response; no documented upgrade path.
 			websocketUpgrade: false,
 			egress: true,
-			maxBodyBytes: 4_718_592,
+			maxBodyBytes: 4_500_000,
 			timeoutMs: 300_000,
 			// Transfer-shaped facts Matching can gate on directly.
 			sponsorBacked: true,
@@ -294,29 +289,6 @@ export function createVercelSponsoredProjectTransferCandidate(
 /** The frozen default candidate, for registries that want data not a call. */
 export const VERCEL_SPONSORED_PROJECT_TRANSFER_CANDIDATE: SelectionCandidate =
 	Object.freeze(createVercelSponsoredProjectTransferCandidate());
-
-/**
- * Sponsor spend is a gate, not a ranking input. Selection already rejects an
- * over-budget candidate; this is the same refusal at provision time, where the
- * budget is a live number rather than a policy constant.
- */
-export function assertSponsorBudget(input: {
-	readonly exposureMinorUnits: number;
-	readonly remainingBudgetMinorUnits: number;
-}): void {
-	if (input.exposureMinorUnits > input.remainingBudgetMinorUnits) {
-		throw new VercelProviderError(
-			"SPONSOR_BUDGET_EXCEEDED",
-			`sponsor exposure ${input.exposureMinorUnits} exceeds the remaining budget ${input.remainingBudgetMinorUnits}`,
-			{
-				detail: {
-					exposureMinorUnits: input.exposureMinorUnits,
-					remainingBudgetMinorUnits: input.remainingBudgetMinorUnits,
-				},
-			},
-		);
-	}
-}
 
 /** Only providers whose claim and ownership verifier HoBo models end to end. */
 export type ModelledAssociatedResourceProvider =

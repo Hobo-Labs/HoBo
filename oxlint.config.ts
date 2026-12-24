@@ -247,6 +247,7 @@ export default defineConfig({
 				},
 			],
 			rules: {
+				"anti-slop-hobo/no-real-time-race-in-test": "error",
 				"anti-slop-hobo/no-tagged-digest-image": "error",
 				"anti-slop-hobo/require-process-group-guard": "error",
 			},
@@ -262,6 +263,34 @@ export default defineConfig({
 			rules: {
 				"anti-slop-hobo/no-ambient-ai-provider-key": "error",
 				"anti-slop-hobo/no-environment-credential": "error",
+			},
+		},
+		{
+			files: [
+				"**/test/**",
+				"**/tests/**",
+				"**/e2e/**",
+				"**/features/**",
+				"**/acceptance/**",
+				"**/contracts/**",
+				"**/fixtures/**",
+				"**/*.test.*",
+				"**/*.spec.*",
+			],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/require-isolated-git-fixture": "error",
+			},
+		},
+		{
+			files: ["scripts/test/fixtures/no-argv-option-injection/**"],
+			rules: {
+				"anti-slop-hobo/require-isolated-git-fixture": "off",
 			},
 		},
 		{

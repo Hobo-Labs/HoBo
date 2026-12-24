@@ -64,7 +64,9 @@ comma-separated list, the environment's first):
   runner fleet's module declares one that binds its Camp set and approves
   `self-hosted`. A Rail the Station's journal activated wins over a declared
   one; two declared Rails for one Station refuse `cd-rail-conflict`.
-
+- a module or JSON file that exports `gitopsPublishers`: the Git repositories
+  and engines that [GitOps publisher Camps](#gitops-publisher-camps) deliver
+  through.
 
 ### Publication Camps (catalog resolver realizers)
 
@@ -105,6 +107,147 @@ are the conductor realizer unless `--simulate` or the host supplies another; a
 topology that also opens a Kubernetes fleet (`HOBO_CD_KUBE_FLEET`) is refused
 with `cd-conductor-conflict` instead of silently using one conductor. Planning reads a build's
 declaration by `canonicalManifestHash`, the digest the build records (`hobo` build verb, D13).
+
+### GitOps publisher Camps
+
+A Camp whose `provider` is `@hobo/cd-gitops` is delivered by committing its Set
+to Git for Argo CD or Flux to apply. It gets a publisher reconciler instead of
+the conductor, in `serve cd` and in `cd reconcile`. Its label
+`hobo.cd/gitops.publisher` names one record of the `gitopsPublishers` export
+([`hobo.cd-gitops.publisher/v1`](../../packages/internal/providers/cd/gitops/README.md#configuration-hobocd-gitopspublisherv1)):
+
+```json
+{
+  "gitopsPublishers": [
+    {
+      "schemaVersion": "hobo.cd-gitops.publisher/v1",
+      "name": "production",
+      "engine": "GITOPS_ENGINE_ARGO_CD",
+      "repository": {
+        "host": "GIT_HOST_GITHUB",
+        "apiBaseUrl": "https://api.github.com",
+        "repository": "acme/deploy",
+        "branch": "main",
+        "pathPrefix": "hobo/camps",
+        "cloneUrl": "https://github.com/acme/deploy.git",
+        "credentialRef": "github-app://acme/deploy"
+      },
+      "endpoint": {
+        "apiBaseUrl": "https://argocd.example.com",
+        "credentialRef": "owner://ARGO_CD_TOKEN"
+      }
+    }
+  ],
+  "camps": [
+    {
+      "campId": "deploy/prod",
+      "yardId": "deploy",
+      "provider": "@hobo/cd-gitops",
+      "envType": "production",
+      "labels": { "hobo.cd/gitops.publisher": "production" }
+    }
+  ]
+}
+```
+
+- **Credentials** are locators, never recorded. An
+  installation token is reused in memory for one minute. A GitHub repository takes `github-app://` of that same repository. Another Git
+  host, and the engine, take `owner://NAME`.
+- **Builds** are applications (`hobo cd build record --file app.json`).
+- **CONVERGED** needs the engine's own answer: Argo CD `Synced` and `Healthy`,
+  or Flux `Ready`, at the published commit. The Camp's status carries that
+  commit as the resource's `outputsHash`.
+- **Not converging**: a rollout that sees no convergence within its progress
+  deadline (30 minutes by default) fails, and HoBo publishes the previous Set
+  again if there was one. A Camp that is BLOCKED before it first converges, for
+  example because the Git host refuses its token, fails at once. When Argo CD or
+  Flux refuses the token or does not answer, the Camp keeps waiting with
+  `gitops-engine-unobservable`.
+- **After CONVERGED** the promotion stays `ROLLING_OUT` while HoBo watches the
+  Camp, for 10 minutes by default. If the Camp is not CONVERGED at the end, the
+  promotion fails and HoBo publishes the previous Set again.
+- HoBo commits an engine document and a ConfigMap with the Set. The workloads
+  that read the ConfigMap are yours.
+- **Departing removes nothing.** The Camp's files stay in Git, its Argo CD
+  Application or Flux Kustomization stays, and the engine keeps applying them
+  until you [remove them by hand](#remove-a-gitops-camp).
+
+#### Remove a GitOps Camp
+
+These steps are for Argo CD. Keep this order: HoBo or the root application can
+otherwise create the files or the Application again.
+
+1. Take the Camp out of your topology file and restart `hobo serve cd`.
+2. Find the Camp's Application and its directory. `CAMP_LABEL` is the last part
+   of the directory, for example `camp-deploy-prod-1a7b4df2`:
+
+   ```sh
+   argocd app list -o json | jq '.[] | select(.metadata.annotations["hobo.dev/camp-id"] == "deploy/prod") | {name: .metadata.name, path: .spec.source.path, label: .metadata.labels["hobo.dev/camp"]}'
+   ```
+
+3. In the Git repository, delete the directory that holds
+   `argo-cd.application.json`. It is the printed `path` without `/manifests`.
+   Commit and push.
+4. Delete the Application if step 2 still lists it, then the ConfigMap if it is
+   still there. A root application that prunes deletes the first and leaves the
+   second. Use an Argo CD account that can delete applications, not HoBo's.
+   `argocd app delete` answers `permission denied` for an Application that is
+   already gone. `hobo-system` is the default `destinationNamespace`:
+
+   ```sh
+   argocd app delete argocd/APPLICATION_NAME
+   kubectl delete configmap --namespace hobo-system --selector hobo.dev/camp=CAMP_LABEL
+   ```
+
+For Flux, do steps 1 and 3 with the directory that holds
+`flux.kustomization.json`, then delete the Kustomization. Flux deletes the
+ConfigMap with it when `prune` is on.
+
+#### Observe one production delivery
+
+You need a Git repository with HoBo's GitHub App installed, an Argo CD
+instance that can read that repository, and an Argo CD account token that can
+`get` applications. The host opens your secret store without a page, so it needs
+1Password with its desktop app on that machine, or Infisical with a workload
+OIDC identity. For Infisical, HoBo reads the workload token the way GitHub
+Actions offers it, from `ACTIONS_ID_TOKEN_REQUEST_URL` and
+`ACTIONS_ID_TOKEN_REQUEST_TOKEN`, so another host needs an issuer that answers
+the same way. An Infisical or Bitwarden sign-in made in HoBo MCP stays in that
+process, and `hobo serve cd` cannot use it.
+
+1. In Argo CD, create one root application over `pathPrefix` with automated
+   sync, `directory.recurse: true` and
+   `directory.include: "*/argo-cd.application.json"`. Each Camp's own
+   application applies its `manifests/` directory. Until HoBo's first commit
+   creates `pathPrefix`, the root application reports
+   `app path does not exist`. It recovers without help.
+2. Connect your secret store to this project (HoBo MCP `choose_secret_store`)
+   and store the Argo CD token in it as `ARGO_CD_TOKEN`.
+3. Save the JSON above as `topology.json`, with your repository, Argo CD URL
+   and Camp.
+4. Start the service and leave it running:
+   `hobo serve cd --yard topology.json`.
+5. In another terminal, record a build and promote it. The first command prints
+   the alias that replaces `BUILD_ALIAS`:
+
+   ```sh
+   hobo cd build record --file app.json --yard topology.json
+   hobo cd promote BUILD_ALIAS --camp deploy/prod --yard topology.json
+   ```
+
+6. Compare three values. They must be the same commit:
+
+   ```sh
+   git ls-remote https://github.com/acme/deploy.git refs/heads/main
+   argocd app list -o json | jq '.[] | {name: .metadata.name, revision: .status.sync.revision, sync: .status.sync.status, health: .status.health.status}'
+   hobo cd camp show deploy/prod --yard topology.json --format json
+   ```
+
+   Argo CD must say `Synced` and `Healthy`, and the Camp
+   `RECONCILE_STATUS_CONVERGED` with that commit as `outputsHash`. If another
+   commit reached the branch after HoBo's, compare with HoBo's commit instead of
+   the branch head. Argo CD can take a few minutes to notice a commit without a
+   Git webhook.
 
 `pipeline apply --file <module>` also reads the module it applies as topology.
 Serialized Camp and Yard records use the generated `cd_topology.proto` schemas.
@@ -158,7 +301,10 @@ An embedded CD host can supply named verification suites, runbooks and
 notification channels through the `deliveryHooks` option of `openCdRuntime`.
 The host controls the executors. A delivery module can reference them by name.
 The runner-host readiness suite still uses the agent's reports. An unknown
-suite without a configured runner fails verification.
+suite without a configured runner is refused before a promotion is recorded.
+Implement `supports` on the suite runner to answer for the suites it can run.
+The host that requests a promotion needs the same `deliveryHooks` as the host
+that runs it.
 
 ### Choosing and approving a release
 
@@ -191,6 +337,118 @@ steps that read them still need the owner's store session
 Promotions and rollbacks derive a deterministic idempotency key from their
 inputs (override with `--idempotency-key`), so the same request twice is one
 request (I12).
+
+### One definition, many Camps
+
+HoBo's equivalent of an Argo CD ApplicationSet has three records:
+
+1. A Camp set (`campset define`) names the inventory.
+2. A Placement on a pipeline node (`placement define`, then `pipeline apply`)
+   selects that node's Camps from the set.
+3. A fan-out promotes a build to the selected Camps in stages.
+
+A Camp that joins or leaves the inventory changes the next placement decision.
+The pipeline definition does not change.
+
+- `pipeline graph <name>` lists every node with its Camps. A placed node also
+  has its `placement`, `decisionId` and `qualified` Camps. Each Camp shows its
+  current `buildId` and `setId`. The Camps are those of the last completed
+  fan-out and of a newer one that has not completed, such as a halted one.
+  `decisionId` names the newest of those decisions, and `qualified` covers
+  completed fan-outs only.
+- `fanout show --pipeline <name> --node <node>` shows the rollout.
+
+The runner fleet's delivery module in the examples below defines all three.
+
+`serve cd` starts the fan-out itself when the node has `autoPromotion` and a
+build qualifies upstream. `promote origin` starts one by hand. Two conditions
+must hold before a Camp changes:
+
+- **Cost is declared.** A module loaded with `--yard` or `HOBO_CD_TOPOLOGY`
+  exports `fanoutCost`, shown below. `quote` returns the cost of one Camp, and
+  `budget` returns `{ limit, used }` in the same unit. The optional
+  `entitlement(stationId)` caps the number of Camps. Only one loaded module may
+  export it, and a JSON file cannot. Without it no fan-out starts: `serve cd`
+  names the waiting nodes when it starts, and `promote origin` refuses with
+  `fanout-cost-missing`. `promote origin` starts the fan-out in its own process,
+  so give it the same modules as `serve cd`.
+
+  Every Camp's promotion checks the whole fan-out against `limit - used`, so
+  leave this fan-out's own Camps out of `used`. A figure that is missing,
+  invalid or cannot be read fails that Camp, which counts against the node's
+  `maxFailures`. `fanout show` lists the failed Camps.
+- **The Camp is reachable.** A Camp the Station has had no contact with carries
+  the `hobo.cd/unreachable` taint, which `camp show` lists. A Placement leaves
+  the Camp out unless it tolerates that taint, and a fan-out defers it. To
+  deliver to it anyway, promote the build with `--camp`, `--pipeline` and
+  `--node`.
+
+```ts
+export const fanoutCost = {
+  quote: async () => 1,
+  budget: async (stationId: string) =>
+    stationId === "team" ? { limit: 5, used: 0 } : undefined,
+};
+```
+
+`quote` receives `{ build, campId }`.
+
+### Reading drift
+
+`camp show <camp>` reports `drift` from the latest journaled observation.
+`drift.resources` lists each out-of-sync resource with its drift class and
+changed fields. `drift.proposedDiff` lists the same resources when the drift
+policy proposes a change, and is empty otherwise. The journal keeps field
+names and an outputs hash, so neither list has the old or new values.
+
+What names a changed field depends on where the Camp runs:
+
+| Camp | `drift.resources[].fields` |
+| --- | --- |
+| Machine | The path of each file that was changed, added or removed |
+| Container Yard | `artifactDigest`, when its executor reports another image |
+| Resolver component | The fields its component reports |
+| OCM, Karmada or GitOps | Empty; only the drift class is known |
+
+A removed installation or container has the class `deleted`. An edit inside a
+running container leaves its image digest unchanged. It shows as drift only if
+the Yard's executor reports a different digest. HoBo's own native executor
+refuses another image instead of reporting it, so that Camp is `BLOCKED` with
+`catalog-binding-invalid` and no drift. A host that does not answer
+reports `realize-failed` and no drift.
+
+A drifted machine or container is `BLOCKED`, and CD does not overwrite the
+edit. To recover:
+
+- **Container:** remove it, then promote or roll back to another release. A
+  release is not delivered over a container that CD does not recognize. On an
+  Alchemy Yard, put the released image back instead: Alchemy still lists a
+  removed resource, so CD can neither report it as `deleted` nor replace it.
+- **Machine that runs a service:** restore the listed files. CD will not
+  replace a release it could not return to.
+- **Machine with files only:** promote or roll back to another release.
+
+`GET /v1/cd/camps/{id}/status` returns the same `drift` object.
+
+### Promotion graph over MCP
+
+The MCP `cd` tool accepts `["pipeline", "graph", "<name>"]` and returns the
+`pipeline` and `nodes` that the CLI's `pipeline graph <name>` prints. The local
+owner's `hobo-mcp` can read every pipeline in the local CD journal unless
+`HOBO_MCP_TOOLS` leaves out `cd`. The read uses the directory the server
+started in and refuses `cwd`, `camp` and other arguments. The caller's tenant
+is `HOBO_MCP_TENANT`, or `HOBO_TENANT` when that is unset. If the two name
+different tenants, the tool answers `NOT_FOUND`. Like the shell command, the
+read finds a shared journal through the environment or the saved secret-store
+locator. It does not use a store sign-in held only by the MCP session.
+
+An embedding host that sets `delegatedCd` must also set its `pipelineGraph`
+before an agent can read a graph. The agent needs the pipeline's graph
+capability from `@hobo/mcp`. `pipelineGraph.resolve` must return an unexpired
+grant for the same tenant, subject, principal, pipeline and session, both
+before and after the read. The expiry may be renewed between the two. Without that grant the tool answers `NOT_FOUND`.
+`pipelineGraph.audit` receives one event for each read that started with a
+valid grant.
 
 ### Examples
 
@@ -386,6 +644,14 @@ process-local latch; any function instance sees the same record. With
 `fleetPassLease`, one holder at a time claims the shared fleet pass
 lease for the pass, with a lease TTL strictly greater than the pass
 deadline so the lease never expires mid-pass.
+
+When a Camp first needs an `owner://` or `github-app://` credential, `serve cd`
+opens the secret store this project is connected to, without a page: 1Password
+through its desktop app, or Infisical with a workload OIDC identity. `hobo cd`
+commands do the same when no `--relay` is given. A GitOps Camp whose entry is not
+in the store is BLOCKED. While the store does not open, answer or allow the read,
+or GitHub does not issue a token, the Camp stays
+CONVERGING with `gitops-credential-unavailable`.
 
 By default the CLI listener binds to loopback only. Legacy local deployment
 reads and streams are visible to other local processes. To enable release
@@ -673,6 +939,14 @@ Remaining gaps and limits:
   (`rollout-camp-blocked`, carrying the agent's reasons) instead of waiting
   out the progress deadline; the host's Set is restored to its predecessor
   and the fan-out halts. Fix the host or the image and promote newer builds.
+- **`cd-gitops-publisher-invalid` / `cd-gitops-publisher-unknown`**: a
+  `gitopsPublishers` record is malformed, repeats a name or uses a locator it
+  may not, or a Camp's `hobo.cd/gitops.publisher` label names no declared
+  record. Nothing was opened. Fix the record or the label
+  ([GitOps publisher Camps](#gitops-publisher-camps)).
+- **`gitops-*` on a Camp**: the publisher's or the engine's own reason. Look it
+  up in the
+  [GitOps publisher runbook](../../docs/runbooks/cd/cd-gitops.md).
 - **`cd-topology-station-mismatch`**: a Camp record names another Station.
   Leave `stationId` empty or match `HOBO_STATION`.
 - **`cd-topology-duplicate-camp`**: two topology files declare the same Camp.
@@ -795,8 +1069,17 @@ Only the Linux path has been run against a real supervisor. Treat macOS and
 Windows services as untested until a native run is recorded.
 A readiness failure restores the previous pointer and requests its restart.
 If the previous build is no longer in `allowed`, the host clears the pointer
-and stops the service instead. If the grants file cannot be read or parsed,
-the next managed pass retries the recovery.
+and stops the service instead.
+
+If the grants file is missing, unreadable or invalid, or has two grants for the
+Camp, the host cannot confirm the previous build's approval. It keeps that build
+on record but does not start it, so the service can stay down until the file is
+fixed. The next managed pass then finishes the recovery, even if the failed
+build is no longer in `allowed`. To stop the service during a paused recovery,
+keep the Camp's grant and set `allowed` to `[]`. This does not affect other
+Camps in the file. Deleting the grant stops nothing, because the grant tells
+the host where the machine is.
+
 Do not set `KeepAlive` in a launchd job, since launchd would start it again.
 Leave a launchd job's `ThrottleInterval` at 10 seconds or less. A stop waits
 about 12 seconds without a process, so that a delayed start is stopped too.
@@ -938,6 +1221,16 @@ a ready provider observation with matching identity and digest. Rollback
 records a new transition from the replaced Set. The same build can travel
 through several Yards. Each Trail identifies the approved binding on its
 own route. Data handover and traffic shifts require separate registrations.
+
+Release, plan and operation reads print the last verified revision of each
+target as `Stable`. After a promotion it has the candidate's digest. A failed
+step prints `HEALTH_BREACH`, the previous healthy version and digest, and the
+command that opens that release. `Restored by plan` appears once a restore
+passes. A target waiting for its change window prints `Held OUTSIDE_WINDOW`.
+A version or revision that looks like a credential is refused, not printed.
+The final lines give the reasons for a hold, such as `OUTSIDE_WINDOW`,
+`APPROVAL_REQUIRED`, `DENIED` or `HEALTH_UNKNOWN`. A read with any of these
+reasons exits nonzero. For a missing sample, see [Release health](#release-health).
 
 For reviewed deliveries, use the [operator examples](#operating-a-completed-release)
 to inspect a release with `releases show` and `--json`. The optional `trails`
@@ -1214,8 +1507,16 @@ Keep a separate cutover grant for each target. The command receipt includes
 the plan digest followed by operation IDs in step order and a decision digest.
 An operation ID identifies the reviewed intent even if the step is waiting.
 
+### Release health
+
+HoBo connects no health source to a reviewed release. The Prometheus, Datadog,
+New Relic and CloudWatch sources serve ordinary promotions only. Without samples
+from you, a reviewed step never passes its health check and reads print
+`HEALTH_UNKNOWN`.
+
 Supply time-ordered sample windows in `history` and the current provider
-readback in `observation`. Bind the exact operation ID and revision.
+readback in `observation` through the record that
+`HOBO_CD_RELEASE_CONTROLLER` loads. Bind the exact operation ID and revision.
 Ordinary probes require at least three successes per window and a minute of
 continuous health. For Worker or Lambda weighted rollout, use three required
 steps on the same target with `canaryPercent` set to 5, 25 and 100 in order.
@@ -1455,7 +1756,12 @@ Trails, current grants, bindings and the intervening Sets. Keep the same
 traffic route and retain migration permissions. If write authority moved,
 restore the source losslessly and verify its authority before recovering
 the application. Recovery appends a new Set after C and preserves A, B
-and C with their original approvals.
+and C with their original approvals. If another operation holds the Camp,
+the recovery stays pending and C keeps running. Run `recover` again until
+it finishes; each run checks the approval again. If the Camp’s current Set is
+no longer C and this recovery is not recorded, `recover` answers `STALE_PLAN`
+and changes nothing. That plan can no longer run: inspect the current Set and
+review a new recovery from it.
 
 For a multi-service directory or archive, include `hobo.application.json`
 and exactly its declared files. The descriptor must match the reviewed

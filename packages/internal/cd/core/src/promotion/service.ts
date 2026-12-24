@@ -9,6 +9,7 @@ import type {
 	ActorLeaseHost,
 	EventEnvelope,
 	EventPosition,
+	JsonObject,
 	ReadAllOptions,
 } from "@hobo/core";
 import { constantTimeEqual } from "@hobo/core/constant-time";
@@ -44,7 +45,12 @@ import {
 	diffResolvedSets,
 	sealResolved,
 } from "../adapters/planning.js";
-import { TRAILS_REASON, type TrailsMigrations } from "../adapters/trails.js";
+import {
+	type DataMigrationRun,
+	TRAILS_REASON,
+	type TrailsMigrations,
+	type TrailsPhase,
+} from "../adapters/trails.js";
 import {
 	CD_DEFAULTS,
 	CD_EVENTS,
@@ -90,6 +96,14 @@ import {
 	READINESS_SUITE,
 } from "../verification/spec.js";
 import {
+	type CampClaim,
+	CampClaimLost,
+	type CampContention,
+	type CampOperation,
+	type CampResolution,
+	createCampExecution,
+} from "./camp-execution.js";
+import {
 	DRIVER_ONLY_PREFIX,
 	previewCampIdFor,
 	previewPromotionIdFor,
@@ -122,10 +136,12 @@ import {
 	type CampProgress,
 	compensatedFact,
 	completedFact,
+	failureMeta,
 	foldPromotion,
 	handleEffect,
 	PROMOTION_SAGA,
 	type PromotionView,
+	parseStep,
 	recordOf,
 	SAGA_FACT,
 	STEP,
@@ -139,7 +155,6 @@ export type PromotionServiceDeps = Parameters<
 	CdFactories["createPromotionService"]
 >[0] & {
 	readonly traffic?: Pick<TrafficShifter, "offerings">;
-	readonly suitesConfigured?: boolean;
 	readonly previewReservations?: {
 		sweep: (activeCamps: ReadonlySet<string>) => Promise<void>;
 	};
@@ -164,7 +179,46 @@ const ORIGIN = {
 	"posture-remediate": SetOrigin.POSTURE_REMEDIATION,
 } as const satisfies Record<DeltaIntent, SetOrigin>;
 
+type AcquireInput = Parameters<
+	ReturnType<typeof createCampExecution>["acquire"]
+>[0];
+
+function needsCompensation(progress: CampProgress): boolean {
+	return (
+		progress.terminal === undefined ||
+		progress.terminal === "promoted" ||
+		progress.terminal === "compensated"
+	);
+}
+
+function isClosed(view: PromotionView): boolean {
+	return (
+		view.rolledBack !== undefined ||
+		view.sagaCompleted ||
+		(view.preview !== undefined && view.previewExpired)
+	);
+}
+
+function isFinishedOn(view: PromotionView, campId: CampId): boolean {
+	const progress = view.camps.get(campId);
+	if (!progress?.terminal) return false;
+	if (progress.terminal !== "promoted") return true;
+	return (
+		(!progress.steps.has(STEP.expanded) ||
+			progress.steps.has(STEP.contracted)) &&
+		!journaledFailure(view)
+	);
+}
+
+function operationOf(view: PromotionView): CampOperation {
+	return `promotion:${view.promotionId}`;
+}
+
 const LINEAGE_FREE: ReadonlySet<DeltaIntent> = new Set(["down", "depart"]);
+
+function resumable(code: string): boolean {
+	return code === TRAILS_REASON.held || code === TRAILS_REASON.error;
+}
 
 class CampFailure extends Error {
 	constructor(
@@ -175,6 +229,43 @@ class CampFailure extends Error {
 		super(reasons[0]?.message ?? `Camp ${campId} failed`);
 		this.name = "CampFailure";
 	}
+}
+
+function journaledFailure(view: PromotionView): CampFailure | undefined {
+	for (const { campId, failure } of view.camps.values())
+		if (failure)
+			return new CampFailure(campId, failure.reasons, failure.terminal);
+	return undefined;
+}
+
+class CampClaimNeeded extends Error {}
+
+const UNCLAIMED: CampClaim = {
+	operation: "",
+	interrupted: "",
+	displaced: [],
+	origin: "",
+	fence: () => Promise.reject(new CampClaimNeeded()),
+	run: () => Promise.reject(new CampClaimNeeded()),
+	release: () => Promise.resolve(),
+};
+
+function contended(campId: CampId, contention: CampContention): ReasonRecord {
+	return contention.state === "held"
+		? reason(
+				PROMOTION_REASON.campHeld,
+				`Camp ${campId} is being changed by ${contention.operation}`,
+				"Retry with the same idempotency key after that operation finishes.",
+				campId,
+			)
+		: reason(
+				PROMOTION_REASON.journalConflict,
+				`${contention.operation} was interrupted on Camp ${campId} and its outcome is unknown`,
+				contention.operation.startsWith("rollback:")
+					? "Inspect the Camp's current Set, then roll back with toSetId or expectedCurrentSetId naming the Set you reviewed."
+					: "Let the service resume that operation, or inspect the Camp's current Set and roll back with toSetId or expectedCurrentSetId naming the Set you reviewed.",
+				campId,
+			);
 }
 
 const NO_DISPATCH: ActorLeaseHost = {
@@ -243,8 +334,10 @@ function asSet(id: string): SetId {
 	return id as SetId;
 }
 
+const DELTA_PREFIX = "delta_";
+
 function scopedDeltaId(scope: string, deltaId: string): string {
-	return `delta_${sha256Hex(canonicalJson({ scope, deltaId })).slice(0, 24)}`;
+	return `${DELTA_PREFIX}${sha256Hex(canonicalJson({ scope, deltaId })).slice(0, 24)}`;
 }
 
 function asDelta(id: string): DeltaId {
@@ -300,9 +393,14 @@ export function createPromotionService(
 			notify: d.notify,
 			telemetry: d.telemetry,
 		});
+	const execution = createCampExecution(d);
 	const resolvedByDelta = new Map<string, ResolvedDeploymentSet>();
 	const order: string[] = [];
 	const known = new Set<string>();
+	const migrationWaits = new Map<
+		string,
+		Readonly<{ attempts: number; untilMs: number }>
+	>();
 	let indexedThrough: EventPosition | undefined;
 
 	const metric = (
@@ -367,12 +465,256 @@ export function createPromotionService(
 		return out;
 	}
 
+	async function rivals(
+		campId: CampId,
+		known: readonly PromotionView[],
+	): Promise<PromotionView[]> {
+		await refreshIndex();
+		const settled = known.filter(
+			(view) =>
+				view.rolledBack ||
+				!view.camps.has(campId) ||
+				view.camps.get(campId)?.terminal !== undefined,
+		);
+		const out: PromotionView[] = [];
+		for (const id of order) {
+			const view =
+				settled.find((item) => item.promotionId === id) ??
+				(await load(id))?.view;
+			if (view) out.push(view);
+		}
+		return out;
+	}
+
+	async function appliedSet(
+		view: PromotionView,
+		campId: CampId,
+	): Promise<string> {
+		const steps = view.camps.get(campId)?.steps;
+		const applied = steps?.get(STEP.applied)?.handle;
+		if (applied !== undefined) return applied;
+		if (view.request.subject === BuildSubject.RAIL) {
+			const binding = await d.campPolicy.binding(campId);
+			return binding?.promotionId === view.promotionId &&
+				binding.buildId === view.request.buildId
+				? `binding ${binding.enforcedRailDigest || binding.candidateRailDigest}`
+				: "";
+		}
+		const deltaId = steps?.get(STEP.resolved)?.handle;
+		if (!deltaId) return "";
+		return (await d.desired.decision(asDelta(deltaId)))?.setId ?? "";
+	}
+
+	async function recordApplied(
+		view: PromotionView,
+		campId: CampId,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<boolean> {
+		const progress = view.camps.get(campId);
+		if (!progress || progress.terminal !== undefined) return false;
+		if (progress.steps.has(STEP.applied)) return true;
+		const setId = await appliedSet(view, campId);
+		if (setId === "") return false;
+		await appendStep(view, campId, STEP.applied, setId, ctx, claim);
+		return true;
+	}
+
+	async function reconciles(
+		input: AcquireInput,
+		interrupted: string,
+		view: PromotionView,
+	): Promise<boolean> {
+		if (isClosed(view)) return true;
+		if (interrupted !== operationOf(view)) return false;
+		if (isFinishedOn(view, input.campId)) return true;
+		const newer = order.findIndex(
+			(id) => input.operation === `promotion:${id}`,
+		);
+		return (
+			view.request.subject !== BuildSubject.RAIL &&
+			view.camps.get(input.campId)?.terminal === undefined &&
+			order.indexOf(view.promotionId) < newer &&
+			(await appliedSet(view, input.campId)) === ""
+		);
+	}
+
+	async function openDelta(
+		delta: DeltaRecord,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<Outcome<DeltaRecord>> {
+		await dropAbandoned(asCamp(delta.campId), delta.deltaId, ctx, claim);
+		return claim.run(() => d.desired.open(delta, ctx));
+	}
+
+	async function dropAbandoned(
+		campId: CampId,
+		keep: string,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<void> {
+		const left = await d.desired.pending(campId);
+		if (left && left.deltaId !== keep && (await isAbandoned(left, claim)))
+			await claim.run(() =>
+				d.desired
+					.reject(
+						asDelta(left.deltaId),
+						[
+							reason(
+								PROMOTION_REASON.superseded,
+								"an interrupted operation left this Delta open",
+								"Nothing to do; the current operation proceeds.",
+								campId,
+							),
+						],
+						ctx,
+					)
+					.catch(() => undefined),
+			);
+	}
+
+	async function dropRolloutDelta(
+		current: SetRecord,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<void> {
+		const campId = asCamp(current.campId);
+		const left = await d.desired.pending(campId);
+		if (
+			left?.intent !== "rollback" ||
+			left.proposal ||
+			left.changes.length > 0 ||
+			left.baseSetId !== current.setId ||
+			left.deltaId.startsWith(DELTA_PREFIX)
+		)
+			return;
+		await claim.run(() =>
+			d.desired.reject(
+				asDelta(left.deltaId),
+				[
+					reason(
+						PROMOTION_REASON.superseded,
+						"a rollback of the Camp replaced this Delta",
+						"Nothing to do; the current operation proceeds.",
+						campId,
+					),
+				],
+				ctx,
+			),
+		);
+	}
+
+	async function isAbandoned(
+		delta: DeltaRecord,
+		claim: CampClaim,
+	): Promise<boolean> {
+		if (
+			delta.intent === "posture-remediate" ||
+			(delta.intent === "rollback" && delta.proposal)
+		)
+			return false;
+		if (delta.intent === "rollback" && !delta.deltaId.startsWith(DELTA_PREFIX))
+			return (
+				delta.changes.length === 0 &&
+				(await views()).some((view) => {
+					const progress = view.camps.get(delta.campId);
+					return (
+						progress?.terminal !== undefined &&
+						progress.steps.get(STEP.applied)?.handle === delta.baseSetId &&
+						progress.steps
+							.get(STEP.compensated)
+							?.handle.startsWith("rollback rollback_") === true
+					);
+				})
+			);
+		return (await views()).every((view) => {
+			const progress = view.camps.get(delta.campId);
+			const operation = operationOf(view);
+			if (
+				!progress ||
+				progress.terminal !== undefined ||
+				view.rolledBack ||
+				view.request.subject === BuildSubject.RAIL ||
+				operation === claim.operation ||
+				claim.displaced.includes(operation)
+			)
+				return true;
+			const opened = progress.steps.get(STEP.resolved)?.handle;
+			return opened !== undefined
+				? opened !== delta.deltaId
+				: view.request.buildId !== delta.buildId ||
+						view.intent !== delta.intent;
+		});
+	}
+
+	async function isPreviewTeardown(input: AcquireInput): Promise<boolean> {
+		const [kind, id = ""] = input.operation.split(":", 2);
+		if (kind !== "teardown") return false;
+		return (await load(id))?.view.preview?.campId === input.campId;
+	}
+
+	async function acquire(input: AcquireInput, ctx: CdContext) {
+		const acquired = await execution.acquire(input, ctx);
+		if (acquired.ok || acquired.contention.state !== "in-doubt")
+			return acquired;
+		const { operation } = acquired.contention;
+		const loaded = await load(operation.slice(operation.indexOf(":") + 1));
+		const allowed =
+			(await isPreviewTeardown(input)) ||
+			(loaded && (await reconciles(input, operation, loaded.view)));
+		if (!allowed) return acquired;
+		return execution.acquire(
+			{ ...input, reconciles: (doubt) => doubt === operation },
+			ctx,
+		);
+	}
+
+	async function claimed(
+		promotionId: string,
+		campId: CampId,
+		operation: CampOperation,
+		ctx: CdContext,
+		work: (
+			fresh: PromotionView,
+			claim: CampClaim,
+		) => Promise<CampResolution | undefined>,
+	): Promise<PromotionView | undefined> {
+		const contend = (state: string) =>
+			metric(PROMOTION_METRIC.contended, ctx.now(), { camp: campId, state });
+		const acquired = await acquire({ campId, operation }, ctx);
+		if (!acquired.ok) {
+			contend(acquired.contention.state);
+			return undefined;
+		}
+		const { claim } = acquired;
+		let resolution: CampResolution = "unchanged";
+		try {
+			const fresh = (await load(promotionId))?.view;
+			if (!fresh) return undefined;
+			await recordApplied(fresh, campId, ctx, claim);
+			resolution = (await work(fresh, claim)) ?? "settled";
+			return fresh;
+		} catch (error) {
+			if (error instanceof CampClaimLost) {
+				contend("lost");
+				return undefined;
+			}
+			if (error instanceof CampFailure) resolution = "settled";
+			throw error;
+		} finally {
+			await claim.release(resolution);
+		}
+	}
+
 	async function appendStep(
 		view: PromotionView,
 		campId: string,
 		step: StepName,
 		handle: string,
 		ctx: CdContext,
+		claim: CampClaim,
+		meta?: JsonObject,
 	): Promise<void> {
 		const progress = view.camps.get(campId);
 		if (progress?.steps.has(step)) return;
@@ -383,6 +725,8 @@ export function createPromotionService(
 			type: SAGA_FACT.stepEmitted,
 			data: toJsonValue(fact.data),
 			idempotencyKey: `step:${campId}:${step}`,
+			fence: claim.fence,
+			...(meta && { meta }),
 			tenant: d.tenant,
 			actor: ctx.principal,
 		});
@@ -391,7 +735,9 @@ export function createPromotionService(
 				`${PROMOTION_REASON.journalConflict}: step ${step} of Camp ${campId} lost the stream-head race twice`,
 			);
 		progress?.steps.set(step, {
-			handle: String(fact.data.emittedType),
+			handle:
+				parseStep(view.promotionId, event.data)?.handle ??
+				String(fact.data.emittedType),
 			atMs: ctx.now(),
 		});
 		metric(PROMOTION_METRIC.step, ctx.now(), { step, camp: campId });
@@ -419,8 +765,9 @@ export function createPromotionService(
 		state: PromotionState,
 		reasons: readonly ReasonRecord[],
 		ctx: CdContext,
+		claim: CampClaim,
 	): Promise<void> {
-		await appendOnce({
+		const event = await appendOnce({
 			store: d.store,
 			streamId: CD_STREAMS.promotion(view.promotionId),
 			type,
@@ -429,9 +776,14 @@ export function createPromotionService(
 				campRecord(view, campId, state, reasons),
 			),
 			idempotencyKey: `outcome:${campId}:${type}`,
+			fence: claim.fence,
 			tenant: d.tenant,
 			actor: ctx.principal,
 		});
+		if (!event)
+			throw new Error(
+				`${PROMOTION_REASON.journalConflict}: outcome ${type} of Camp ${campId} lost the stream-head race twice`,
+			);
 		const progress = view.camps.get(campId);
 		if (progress) {
 			progress.terminal =
@@ -447,29 +799,54 @@ export function createPromotionService(
 		}
 	}
 
+	async function replaceable(
+		older: PromotionView,
+		progress: CampProgress,
+		newer: PromotionView,
+	): Promise<boolean> {
+		const rolloutId = progress.steps.get(STEP.rollout)?.handle;
+		if (
+			!rolloutId ||
+			!isDriverOnly(older.request) ||
+			!isDriverOnly(newer.request)
+		)
+			return false;
+		const status = (await d.rollouts.get(asRollout(rolloutId)))?.status;
+		return (
+			status === "promoted" || status === "failed" || status === "rolled-back"
+		);
+	}
+
 	async function supersede(
 		older: PromotionView,
 		campId: CampId,
 		newer: PromotionView,
 		ctx: CdContext,
+		claim: CampClaim,
 	): Promise<void> {
 		const progress = older.camps.get(campId);
 		if (!progress || progress.terminal !== undefined) return;
 		const deltaId = progress.steps.get(STEP.resolved)?.handle;
-		if (deltaId && older.request.subject !== BuildSubject.RAIL) {
+		if (
+			deltaId &&
+			!progress.steps.has(STEP.applied) &&
+			older.request.subject !== BuildSubject.RAIL
+		) {
 			const delta = await d.desired.get(asDelta(deltaId));
 			if (delta)
-				await d.desired.reject(
-					asDelta(deltaId),
-					[
-						reason(
-							PROMOTION_REASON.superseded,
-							`superseded by ${newer.promotionId}`,
-							"Nothing to do; the newer build proceeds.",
-							campId,
-						),
-					],
-					ctx,
+				await claim.run(() =>
+					d.desired.reject(
+						asDelta(deltaId),
+						[
+							reason(
+								PROMOTION_REASON.superseded,
+								`superseded by ${newer.promotionId}`,
+								"Nothing to do; the newer build proceeds.",
+								campId,
+							),
+						],
+						ctx,
+					),
 				);
 		}
 		await appendOutcome(
@@ -486,6 +863,7 @@ export function createPromotionService(
 				),
 			],
 			ctx,
+			claim,
 		);
 		metric(PROMOTION_METRIC.superseded, ctx.now(), { camp: campId });
 	}
@@ -856,10 +1234,11 @@ export function createPromotionService(
 		progress: CampProgress,
 		ctx: CdContext,
 		all: readonly PromotionView[],
+		claim: CampClaim,
 	): Promise<void> {
 		if (progress.terminal !== undefined) {
 			if (progress.terminal === "promoted")
-				await contractAfterSoak(view, progress, ctx);
+				await contractAfterSoak(view, progress, ctx, claim);
 			return;
 		}
 		const campId = asCamp(progress.campId);
@@ -906,11 +1285,15 @@ export function createPromotionService(
 				const theirs = other.camps.get(campId);
 				if (!theirs || theirs.terminal !== undefined) continue;
 				if (order.indexOf(other.promotionId) > mine) {
-					await supersede(view, campId, other, ctx);
+					await supersede(view, campId, other, ctx, claim);
 					return;
 				}
-				if (theirs.steps.has(STEP.applied)) held = true;
-				else await supersede(other, campId, view, ctx);
+				if (
+					(await recordApplied(other, campId, ctx, claim)) &&
+					!(await replaceable(other, theirs, view))
+				)
+					held = true;
+				else await supersede(other, campId, view, ctx, claim);
 			}
 			if (held) return;
 		}
@@ -932,7 +1315,7 @@ export function createPromotionService(
 				!rail &&
 				!(await d.desired.get(asDelta(candidate.value.delta.deltaId)))
 			) {
-				const opened = await d.desired.open(candidate.value.delta, ctx);
+				const opened = await openDelta(candidate.value.delta, ctx, claim);
 				if (!opened.ok)
 					return fail([
 						reason(
@@ -950,6 +1333,7 @@ export function createPromotionService(
 				STEP.resolved,
 				candidate.value.delta.deltaId,
 				ctx,
+				claim,
 			);
 		}
 		const deltaId = progress.steps.get(STEP.resolved)?.handle ?? "";
@@ -958,8 +1342,11 @@ export function createPromotionService(
 			if (!candidate.ok) return fail(candidate.reasons);
 			verdict = await gate(view, candidate.value, build, node, ctx);
 			if (verdict.effect === "deny") {
+				const denied = verdict.reasons;
 				if (!rail)
-					await d.desired.reject(asDelta(deltaId), verdict.reasons, ctx);
+					await claim.run(() =>
+						d.desired.reject(asDelta(deltaId), denied, ctx),
+					);
 				return fail([
 					reason(
 						PROMOTION_REASON.gateDenied,
@@ -977,6 +1364,7 @@ export function createPromotionService(
 					STEP.awaitingWindow,
 					`${verdict.window?.activeFreezes.join(",") ?? ""} ${verdict.window?.nextOpenAtMs ?? ""}`.trim(),
 					ctx,
+					claim,
 				);
 				return;
 			}
@@ -986,6 +1374,7 @@ export function createPromotionService(
 				STEP.gated,
 				`${verdict.effect} ${verdict.decisionId}`,
 				ctx,
+				claim,
 			);
 		}
 		const gatedHandle = progress.steps.get(STEP.gated)?.handle ?? "";
@@ -1014,6 +1403,7 @@ export function createPromotionService(
 					STEP.approvalRequested,
 					`${subject} ${expiresAtMs}`,
 					ctx,
+					claim,
 				);
 				if (ctx.now() >= expiresAtMs)
 					return fail([
@@ -1026,6 +1416,7 @@ export function createPromotionService(
 					]);
 				return;
 			}
+			if (!has(STEP.approvalRequested)) await claim.fence();
 			const { requestId } = await d.approvals.request(
 				{
 					subject,
@@ -1037,7 +1428,7 @@ export function createPromotionService(
 			);
 			const status: ApprovalStatus = await d.approvals.status(requestId);
 			if (status === "approved")
-				await appendStep(view, campId, STEP.approved, requestId, ctx);
+				await appendStep(view, campId, STEP.approved, requestId, ctx, claim);
 			else if (status === "denied")
 				return fail([
 					reason(
@@ -1063,6 +1454,7 @@ export function createPromotionService(
 					STEP.approvalRequested,
 					`${requestId} ${expiresAtMs}`,
 					ctx,
+					claim,
 				);
 				return;
 			}
@@ -1075,9 +1467,11 @@ export function createPromotionService(
 			node: view.request.node,
 		};
 		if (!has(STEP.beforeApply)) {
-			const ran = await hooks.run(
-				{ hooks: node?.hooks ?? [], point: HookPoint.BEFORE_APPLY, subject },
-				ctx,
+			const ran = await claim.run(() =>
+				hooks.run(
+					{ hooks: node?.hooks ?? [], point: HookPoint.BEFORE_APPLY, subject },
+					ctx,
+				),
 			);
 			if (!ran.ok)
 				return fail([
@@ -1089,26 +1483,33 @@ export function createPromotionService(
 					),
 					...ran.reasons,
 				]);
-			await appendStep(view, campId, STEP.beforeApply, String(ran.value), ctx);
+			await appendStep(
+				view,
+				campId,
+				STEP.beforeApply,
+				String(ran.value),
+				ctx,
+				claim,
+			);
 		}
 		const migration = await migrationFor(build, campId);
 		if (!migration.ok) return fail(migration.reasons);
-		if (migration.value && !has(STEP.expanded)) {
-			const expanded = await d.trails?.run(
-				{
-					migrationId: migration.value,
-					promotionId: view.promotionId,
-					campId,
-					phase: "expand",
-				},
+		const migrationId = migration.value;
+		if (migrationId && !has(STEP.expanded)) {
+			const expanded = await migrate(
+				view,
+				campId,
+				migrationId,
+				"expand",
 				ctx,
+				claim,
 			);
-			if (!expanded?.ok) {
-				if (expanded?.reasons.some((r) => r.code === TRAILS_REASON.held))
-					return;
-				return fail(expanded?.reasons ?? []);
+			if (expanded === "waiting") return;
+			if (!expanded.ok) {
+				if (expanded.reasons.some(({ code }) => resumable(code))) return;
+				return fail(expanded.reasons);
 			}
-			await appendStep(view, campId, STEP.expanded, migration.value, ctx);
+			await appendStep(view, campId, STEP.expanded, migrationId, ctx, claim);
 		}
 		if (!has(STEP.applied)) {
 			const candidate = await candidateFor(view, campId, build, deltaId, ctx);
@@ -1124,8 +1525,11 @@ export function createPromotionService(
 				]);
 			verdict ??= await gate(view, candidate.value, build, node, ctx);
 			if (verdict.effect === "deny") {
+				const denied = verdict.reasons;
 				if (!rail)
-					await d.desired.reject(asDelta(deltaId), verdict.reasons, ctx);
+					await claim.run(() =>
+						d.desired.reject(asDelta(deltaId), denied, ctx),
+					);
 				return fail([
 					reason(
 						PROMOTION_REASON.gateDenied,
@@ -1137,15 +1541,24 @@ export function createPromotionService(
 				]);
 			}
 			if (windowClosed(verdict, view.intent)) {
-				await appendStep(view, campId, STEP.awaitingWindow, "apply", ctx);
+				await appendStep(
+					view,
+					campId,
+					STEP.awaitingWindow,
+					"apply",
+					ctx,
+					claim,
+				);
 				return;
 			}
 			if (view.request.proposal && !rail) {
 				const proposed = await d.desired.get(asDelta(deltaId));
 				if (proposed?.proposal) {
-					const accepted = await d.desired.update(
-						create(DeltaRecordSchema, { ...proposed, proposal: false }),
-						ctx,
+					const accepted = await claim.run(() =>
+						d.desired.update(
+							create(DeltaRecordSchema, { ...proposed, proposal: false }),
+							ctx,
+						),
 					);
 					if (!accepted.ok) return fail(accepted.reasons);
 				}
@@ -1155,9 +1568,11 @@ export function createPromotionService(
 					node?.policyMode === PolicyMode.ENFORCE
 						? PolicyMode.ENFORCE
 						: PolicyMode.INFORM;
-				const bound = await d.campPolicy.bind(
-					{ campId, build, mode, promotionId: asPromotion(view.promotionId) },
-					ctx,
+				const bound = await claim.run(() =>
+					d.campPolicy.bind(
+						{ campId, build, mode, promotionId: asPromotion(view.promotionId) },
+						ctx,
+					),
 				);
 				if (!bound.ok)
 					return fail(
@@ -1178,26 +1593,30 @@ export function createPromotionService(
 					STEP.applied,
 					`binding ${PolicyMode[mode]} ${verdict.decisionId}`,
 					ctx,
+					claim,
 				);
 			} else {
 				const effect =
 					verdict.effect === "allow-degraded" ? "allow-degraded" : "allow";
+				const gateDecisionId = verdict.decisionId;
 				const sealed = sealResolved(candidate.value.resolved, {
 					decision: effect,
-					decisionId: verdict.decisionId,
+					decisionId: gateDecisionId,
 					obligations: verdict.obligations.map((o) => o.id),
 					decidedAtMs: ctx.now(),
 				});
 				if (release && (!(await nodeOf(view)) || !(ctx.now() < release.until)))
 					return nodeChanged();
-				const applied = await d.desired.apply(
-					{
-						deltaId: asDelta(deltaId),
-						gateDecisionId: verdict.decisionId,
-						resolved: sealed,
-						origin: ORIGIN[view.intent],
-					},
-					ctx,
+				const applied = await claim.run(() =>
+					d.desired.apply(
+						{
+							deltaId: asDelta(deltaId),
+							gateDecisionId,
+							resolved: sealed,
+							origin: ORIGIN[view.intent],
+						},
+						ctx,
+					),
 				);
 				if (!applied.ok)
 					return fail(
@@ -1212,7 +1631,14 @@ export function createPromotionService(
 						],
 						"rejected",
 					);
-				await appendStep(view, campId, STEP.applied, applied.value.setId, ctx);
+				await appendStep(
+					view,
+					campId,
+					STEP.applied,
+					applied.value.setId,
+					ctx,
+					claim,
+				);
 			}
 		}
 		const strategy =
@@ -1221,19 +1647,21 @@ export function createPromotionService(
 				: (node?.strategy ?? RolloutStrategy.ALL_AT_ONCE);
 		const spec = node?.verification ?? defaultSpec();
 		if (!rail && !has(STEP.rollout)) {
-			const planned = await d.rollouts.plan(
-				{
-					promotion: create(PromotionRecordSchema, {
-						...recordOf(view),
-						targetCampIds: [campId],
-						strategy,
-					}),
-					obligations: [],
-					verification: spec,
-					stagePercents: stagesFor(strategy, node),
-					windows: node ? [...node.windows] : [],
-				},
-				ctx,
+			const planned = await claim.run(() =>
+				d.rollouts.plan(
+					{
+						promotion: create(PromotionRecordSchema, {
+							...recordOf(view),
+							targetCampIds: [campId],
+							strategy,
+						}),
+						obligations: [],
+						verification: spec,
+						stagePercents: stagesFor(strategy, node),
+						windows: node ? [...node.windows] : [],
+					},
+					ctx,
+				),
 			);
 			if (!planned.ok)
 				return fail([
@@ -1245,13 +1673,14 @@ export function createPromotionService(
 					),
 					...planned.reasons,
 				]);
-			await d.rollouts.run(planned.value, ctx);
+			await claim.run(() => d.rollouts.run(planned.value, ctx));
 			await appendStep(
 				view,
 				campId,
 				STEP.rollout,
 				planned.value.rolloutId,
 				ctx,
+				claim,
 			);
 		}
 		if (!has(STEP.converged)) {
@@ -1282,12 +1711,19 @@ export function createPromotionService(
 				STEP.converged,
 				rail ? "binding" : "promoted",
 				ctx,
+				claim,
 			);
 		}
 		if (!has(STEP.afterConverged)) {
-			const ran = await hooks.run(
-				{ hooks: node?.hooks ?? [], point: HookPoint.AFTER_CONVERGED, subject },
-				ctx,
+			const ran = await claim.run(() =>
+				hooks.run(
+					{
+						hooks: node?.hooks ?? [],
+						point: HookPoint.AFTER_CONVERGED,
+						subject,
+					},
+					ctx,
+				),
 			);
 			if (!ran.ok)
 				return fail([
@@ -1305,6 +1741,7 @@ export function createPromotionService(
 				STEP.afterConverged,
 				String(ran.value),
 				ctx,
+				claim,
 			);
 		}
 		if (!has(STEP.qualified)) {
@@ -1334,24 +1771,28 @@ export function createPromotionService(
 				: undefined;
 			if (!result) {
 				if (!verificationId) {
-					verificationId = await d.verification.start(
-						{
-							...(rolloutId &&
-								setId &&
-								spec.suites.some((item) => item.suite === READINESS_SUITE) && {
-									deployment: {
-										rolloutId: asRollout(rolloutId),
-										setId: asSet(setId),
-									},
-								}),
-							spec,
-							buildId: asBuild(build.buildId),
-							campId,
-							cohortAware:
-								strategy === RolloutStrategy.CANARY ||
-								strategy === RolloutStrategy.EXPERIMENT,
-						},
-						ctx,
+					verificationId = await claim.run(() =>
+						d.verification.start(
+							{
+								...(rolloutId &&
+									setId &&
+									spec.suites.some(
+										(item) => item.suite === READINESS_SUITE,
+									) && {
+										deployment: {
+											rolloutId: asRollout(rolloutId),
+											setId: asSet(setId),
+										},
+									}),
+								spec,
+								buildId: asBuild(build.buildId),
+								campId,
+								cohortAware:
+									strategy === RolloutStrategy.CANARY ||
+									strategy === RolloutStrategy.EXPERIMENT,
+							},
+							ctx,
+						),
 					);
 					await appendStep(
 						view,
@@ -1359,6 +1800,7 @@ export function createPromotionService(
 						STEP.verification,
 						verificationId,
 						ctx,
+						claim,
 					);
 				}
 				result = await d.verification.get(asVerification(verificationId));
@@ -1375,15 +1817,17 @@ export function createPromotionService(
 					...result.reasons,
 				]);
 			if (view.request.pipeline !== "" && view.request.node !== "") {
-				const qualified = await d.build.qualify(
-					{
-						buildId: asBuild(build.buildId),
-						campId,
-						pipeline: view.request.pipeline,
-						node: view.request.node,
-						result,
-					},
-					ctx,
+				const qualified = await claim.run(() =>
+					d.build.qualify(
+						{
+							buildId: asBuild(build.buildId),
+							campId,
+							pipeline: view.request.pipeline,
+							node: view.request.node,
+							result,
+						},
+						ctx,
+					),
 				);
 				if (!qualified.ok)
 					return fail([
@@ -1402,12 +1846,19 @@ export function createPromotionService(
 				STEP.qualified,
 				result.verificationId,
 				ctx,
+				claim,
 			);
 		}
 		if (!has(STEP.afterQualified)) {
-			const ran = await hooks.run(
-				{ hooks: node?.hooks ?? [], point: HookPoint.AFTER_QUALIFIED, subject },
-				ctx,
+			const ran = await claim.run(() =>
+				hooks.run(
+					{
+						hooks: node?.hooks ?? [],
+						point: HookPoint.AFTER_QUALIFIED,
+						subject,
+					},
+					ctx,
+				),
 			);
 			if (!ran.ok)
 				return fail([
@@ -1425,6 +1876,7 @@ export function createPromotionService(
 				STEP.afterQualified,
 				String(ran.value),
 				ctx,
+				claim,
 			);
 		}
 		await appendOutcome(
@@ -1434,6 +1886,7 @@ export function createPromotionService(
 			PromotionState.PROMOTED,
 			[],
 			ctx,
+			claim,
 		);
 		metric(PROMOTION_METRIC.promoted, ctx.now(), {
 			camp: campId,
@@ -1448,7 +1901,7 @@ export function createPromotionService(
 				Math.max(0, ctx.now() - recordedAt),
 				"histogram",
 			);
-		await contractAfterSoak(view, progress, ctx);
+		await contractAfterSoak(view, progress, ctx, claim);
 	}
 
 	async function migrationFor(
@@ -1478,6 +1931,7 @@ export function createPromotionService(
 		view: PromotionView,
 		progress: CampProgress,
 		ctx: CdContext,
+		claim: CampClaim,
 	): Promise<void> {
 		if (progress.steps.has(STEP.contracted) || !d.trails) return;
 		const migrationId = progress.steps.get(STEP.expanded)?.handle;
@@ -1487,92 +1941,90 @@ export function createPromotionService(
 		const soakMs = Number(node?.requiredSoakMs ?? 0n);
 		const promotedAt = progress.promotedAtMs ?? ctx.now();
 		if (ctx.now() < promotedAt + soakMs) return;
-		const contracted = await d.trails.run(
-			{
-				migrationId,
-				promotionId: view.promotionId,
-				campId: asCamp(progress.campId),
-				phase: "contract",
-			},
+		const contracted = await migrate(
+			view,
+			asCamp(progress.campId),
+			migrationId,
+			"contract",
 			ctx,
+			claim,
 		);
-		if (contracted.ok)
+		if (contracted !== "waiting" && contracted.ok)
 			await appendStep(
 				view,
 				progress.campId,
 				STEP.contracted,
 				migrationId,
 				ctx,
+				claim,
 			);
 	}
 
-	async function compensate(
+	async function migrate(
 		view: PromotionView,
+		campId: CampId,
+		migrationId: string,
+		phase: TrailsPhase,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<Outcome<DataMigrationRun> | "waiting"> {
+		const { trails } = d;
+		if (!trails) return { ok: false, reasons: [] };
+		const key = `${view.promotionId}|${campId}|${phase}`;
+		const last = migrationWaits.get(key);
+		if (last && ctx.now() < last.untilMs) return "waiting";
+		const ran = await claim.run(() =>
+			trails.run(
+				{ migrationId, promotionId: view.promotionId, campId, phase },
+				ctx,
+			),
+		);
+		if (ran.ok) migrationWaits.delete(key);
+		else {
+			const stopped = ran.reasons.find(
+				({ code }) =>
+					code === TRAILS_REASON.error || code === TRAILS_REASON.refused,
+			);
+			if (stopped)
+				metric(PROMOTION_METRIC.stepError, ctx.now(), {
+					camp: campId,
+					reason: stopped.code,
+				});
+			const attempts = (last?.attempts ?? 0) + 1;
+			migrationWaits.set(key, {
+				attempts,
+				untilMs:
+					ctx.now() + CD_DEFAULTS.leaseRenewMs * 2 ** Math.min(attempts - 1, 6),
+			});
+		}
+		return ran;
+	}
+
+	async function compensate(
+		promotionId: string,
 		failure: CampFailure,
 		ctx: CdContext,
-	): Promise<void> {
-		const node = await nodeOf(view);
-		for (const progress of view.camps.values()) {
-			const campId = asCamp(progress.campId);
-			const failed = campId === failure.campId;
-			if (progress.terminal !== undefined && progress.terminal !== "promoted")
-				continue;
-			const subject = {
-				promotionId: view.promotionId,
+	): Promise<PromotionView | undefined> {
+		let view = (await load(promotionId))?.view;
+		if (!view) return undefined;
+		let complete = true;
+		for (const campId of [...view.camps.keys()].map(asCamp)) {
+			const known = view.camps.get(campId);
+			if (!known || !needsCompensation(known)) continue;
+			const visited = await claimed(
+				promotionId,
 				campId,
-				buildId: asBuild(view.request.buildId),
-				pipeline: view.request.pipeline,
-				node: view.request.node,
-			};
-			if (failed || progress.steps.has(STEP.applied))
-				await hooks.run(
-					{ hooks: node?.hooks ?? [], point: HookPoint.ON_FAILURE, subject },
-					ctx,
-				);
-			const reasons: ReasonRecord[] = failed
-				? [...failure.reasons]
-				: [
-						reason(
-							PROMOTION_REASON.compensated,
-							`compensated: Camp ${failure.campId} of the same promotion failed`,
-							"Fix the failing Camp and promote the group again.",
-							campId,
-						),
-					];
-			const openDelta = progress.steps.get(STEP.resolved)?.handle;
-			if (
-				openDelta &&
-				!progress.steps.has(STEP.applied) &&
-				view.request.subject !== BuildSubject.RAIL
-			)
-				await d.desired.reject(asDelta(openDelta), reasons, ctx);
-			if (progress.steps.has(STEP.applied)) {
-				const restored = await restoreCamp(
-					view,
-					progress,
-					failure.reasons[0]?.message ?? "compensation",
-					ctx,
-				);
-				if (!restored.ok) reasons.push(...restored.reasons);
-				await appendStep(
-					view,
-					campId,
-					STEP.compensated,
-					restored.ok ? restored.value : "restore-refused",
-					ctx,
-				);
-			}
-			await appendOutcome(
-				view,
-				campId,
-				CD_EVENTS.EnvPromoteRejected,
-				failed && failure.terminal === "rejected"
-					? PromotionState.REJECTED
-					: PromotionState.FAILED,
-				reasons,
+				operationOf(view),
 				ctx,
+				async (fresh, claim) => {
+					await compensateCamp(fresh, campId, failure, ctx, claim);
+					return undefined;
+				},
 			);
+			if (visited) view = visited;
+			else complete = false;
 		}
+		if (!complete) return undefined;
 		await appendOnce({
 			store: d.store,
 			streamId: CD_STREAMS.promotion(view.promotionId),
@@ -1600,6 +2052,81 @@ export function createPromotionService(
 			metric(PROMOTION_METRIC.compensated, ctx.now(), {
 				camps: String(view.camps.size),
 			});
+		return view;
+	}
+
+	async function compensateCamp(
+		view: PromotionView,
+		campId: CampId,
+		failure: CampFailure,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<void> {
+		const progress = view.camps.get(campId);
+		if (!progress || !needsCompensation(progress)) return;
+		const node = await nodeOf(view);
+		const restored = progress.steps.has(STEP.compensated);
+		const failed = campId === failure.campId;
+		const subject = {
+			promotionId: view.promotionId,
+			campId,
+			buildId: asBuild(view.request.buildId),
+			pipeline: view.request.pipeline,
+			node: view.request.node,
+		};
+		if (!restored && (failed || progress.steps.has(STEP.applied)))
+			await claim.run(() =>
+				hooks.run(
+					{ hooks: node?.hooks ?? [], point: HookPoint.ON_FAILURE, subject },
+					ctx,
+				),
+			);
+		const reasons: ReasonRecord[] = failed
+			? [...failure.reasons]
+			: [
+					reason(
+						PROMOTION_REASON.compensated,
+						`compensated: Camp ${failure.campId} of the same promotion failed`,
+						"Fix the failing Camp and promote the group again.",
+						campId,
+					),
+				];
+		const openDelta = progress.steps.get(STEP.resolved)?.handle;
+		if (
+			openDelta &&
+			!progress.steps.has(STEP.applied) &&
+			view.request.subject !== BuildSubject.RAIL
+		)
+			await claim.run(() => d.desired.reject(asDelta(openDelta), reasons, ctx));
+		if (!restored && progress.steps.has(STEP.applied)) {
+			const outcome = await restoreCamp(
+				view,
+				progress,
+				failure.reasons[0]?.message ?? "compensation",
+				ctx,
+				claim,
+			);
+			if (!outcome.ok) reasons.push(...outcome.reasons);
+			await appendStep(
+				view,
+				campId,
+				STEP.compensated,
+				outcome.ok ? outcome.value : "restore-refused",
+				ctx,
+				claim,
+			);
+		}
+		await appendOutcome(
+			view,
+			campId,
+			CD_EVENTS.EnvPromoteRejected,
+			failed && failure.terminal === "rejected"
+				? PromotionState.REJECTED
+				: PromotionState.FAILED,
+			reasons,
+			ctx,
+			claim,
+		);
 	}
 
 	async function restoreCamp(
@@ -1607,19 +2134,24 @@ export function createPromotionService(
 		progress: CampProgress,
 		why: string,
 		ctx: CdContext,
+		claim: CampClaim,
 	): Promise<Outcome<string>> {
 		const campId = asCamp(progress.campId);
 		const rolloutId = progress.steps.get(STEP.rollout)?.handle;
 		if (rolloutId)
-			await d.rollouts.rollback(
-				{ rolloutId: asRollout(rolloutId), reason: why },
-				ctx,
+			await claim.run(() =>
+				d.rollouts.rollback(
+					{ rolloutId: asRollout(rolloutId), reason: why },
+					ctx,
+				),
 			);
 		const build = await d.build.get(asBuild(view.request.buildId));
 		if (build && isRail(build)) {
-			const restored = await d.campPolicy.restore(
-				{ campId, promotionId: asPromotion(view.promotionId) },
-				ctx,
+			const restored = await claim.run(() =>
+				d.campPolicy.restore(
+					{ campId, promotionId: asPromotion(view.promotionId) },
+					ctx,
+				),
 			);
 			return restored.ok
 				? { ok: true, value: `binding ${restored.value.enforcedRailDigest}` }
@@ -1632,6 +2164,7 @@ export function createPromotionService(
 			undefined,
 			`${view.promotionId}|${campId}|compensate`,
 			ctx,
+			claim,
 		);
 		return restored.ok ? { ok: true, value: restored.value.setId } : restored;
 	}
@@ -1642,7 +2175,9 @@ export function createPromotionService(
 		toSetId: SetId | undefined,
 		scope: string,
 		ctx: CdContext,
+		claim: CampClaim,
 		strictCurrent = false,
+		applying: () => void = () => {},
 	): Promise<Outcome<SetRecord>> {
 		const current = await d.desired.current(campId);
 		if (!current)
@@ -1690,6 +2225,11 @@ export function createPromotionService(
 				],
 			};
 		}
+		if (target.setId === current.setId) {
+			await dropRolloutDelta(current, ctx, claim);
+			await dropAbandoned(campId, "", ctx, claim);
+			return { ok: true, value: current };
+		}
 		const build = await d.build.get(asBuild(target.buildId));
 		if (!build || (await d.build.isUsable(asBuild(target.buildId))) !== true)
 			return {
@@ -1727,7 +2267,9 @@ export function createPromotionService(
 			intent: "rollback",
 		});
 		if (!(await d.desired.get(asDelta(delta.deltaId)))) {
-			const opened = await d.desired.open(delta, ctx);
+			if (delta.changes.length === 0)
+				await dropRolloutDelta(current, ctx, claim);
+			const opened = await openDelta(delta, ctx, claim);
 			if (!opened.ok) return opened;
 		}
 		const verdict = await d.gate.evaluate(
@@ -1742,7 +2284,9 @@ export function createPromotionService(
 			ctx,
 		);
 		if (verdict.effect === "deny") {
-			await d.desired.reject(asDelta(delta.deltaId), verdict.reasons, ctx);
+			await claim.run(() =>
+				d.desired.reject(asDelta(delta.deltaId), verdict.reasons, ctx),
+			);
 			return {
 				ok: false,
 				reasons: [
@@ -1763,7 +2307,7 @@ export function createPromotionService(
 					reason(
 						PROMOTION_REASON.windowClosed,
 						`a freeze forbids rollback at Camp ${campId}`,
-						"Record a governed window override (`window.Overridden`), then roll back.",
+						"Record a governed window override (`window.Overridden`), then roll back with a new idempotency key.",
 						campId,
 					),
 				],
@@ -1775,15 +2319,69 @@ export function createPromotionService(
 			obligations: verdict.obligations.map((o) => o.id),
 			decidedAtMs: ctx.now(),
 		});
-		return d.desired.apply(
-			{
-				deltaId: asDelta(delta.deltaId),
-				gateDecisionId: verdict.decisionId,
-				resolved: sealed,
-				origin: SetOrigin.ROLLBACK,
-			},
+		return claim.run(() => {
+			applying();
+			return d.desired.apply(
+				{
+					deltaId: asDelta(delta.deltaId),
+					gateDecisionId: verdict.decisionId,
+					resolved: sealed,
+					origin: SetOrigin.ROLLBACK,
+				},
+				ctx,
+			);
+		});
+	}
+
+	async function driveCamp(
+		view: PromotionView,
+		campId: CampId,
+		ctx: CdContext,
+		all: readonly PromotionView[],
+	): Promise<PromotionView> {
+		const operation = operationOf(view);
+		const progress = view.camps.get(campId);
+		if (!progress) return view;
+		if ((await execution.interrupted(campId, ctx)) !== operation)
+			try {
+				await advanceCamp(view, progress, ctx, all, UNCLAIMED);
+				return view;
+			} catch (error) {
+				if (!(error instanceof CampClaimNeeded || error instanceof CampFailure))
+					throw error;
+			}
+		const driven = await claimed(
+			view.promotionId,
+			campId,
+			operation,
 			ctx,
+			async (fresh, claim) => {
+				const current = fresh.camps.get(campId);
+				if (!current || isClosed(fresh) || journaledFailure(fresh)) return;
+				try {
+					await advanceCamp(
+						fresh,
+						current,
+						ctx,
+						await rivals(campId, all),
+						claim,
+					);
+				} catch (error) {
+					if (error instanceof CampFailure)
+						await appendStep(
+							fresh,
+							campId,
+							STEP.failed,
+							error.terminal,
+							ctx,
+							claim,
+							failureMeta(error.reasons),
+						);
+					throw error;
+				}
+			},
 		);
+		return driven ?? view;
 	}
 
 	async function advance(
@@ -1793,30 +2391,38 @@ export function createPromotionService(
 		allowDriverOnly = false,
 	): Promise<void> {
 		const loaded = await load(promotionId);
-		if (!loaded || loaded.view.rolledBack || loaded.view.sagaCompleted) return;
-		const { view, trigger } = loaded;
-		if (view.preview && view.previewExpired) return;
+		if (!loaded) return;
+		const { trigger } = loaded;
+		let view = loaded.view;
+		if (isClosed(view)) return;
 		if (isDriverOnly(view.request) && !allowDriverOnly) return;
 		const everyone = all ?? (await views());
 		let failure: CampFailure | undefined;
+		let settled = true;
+		const stopOnFailure = () => {
+			failure = journaledFailure(view);
+			if (failure) throw failure;
+		};
 		const saga = defineSaga({
 			name: PROMOTION_SAGA,
 			trigger: CD_EVENTS.EnvPromoteRequested,
 			step: async () => {
-				for (const progress of view.camps.values()) {
+				for (const campId of [...view.camps.keys()].map(asCamp)) {
+					stopOnFailure();
 					try {
-						await advanceCamp(view, progress, ctx, everyone);
+						view = await driveCamp(view, campId, ctx, everyone);
 					} catch (error) {
 						if (error instanceof CampFailure) {
 							failure = error;
 							throw error;
 						}
 						metric(PROMOTION_METRIC.stepError, ctx.now(), {
-							camp: progress.campId,
+							camp: campId,
 							error: error instanceof Error ? error.name : "unknown",
 						});
 					}
 				}
+				stopOnFailure();
 			},
 			compensate: async (_event, _ctx, cause) => {
 				const thrown =
@@ -1833,17 +2439,21 @@ export function createPromotionService(
 						],
 						"failed",
 					);
-				await compensate(view, thrown, ctx);
+				const compensated = await compensate(promotionId, thrown, ctx);
+				if (compensated) view = compensated;
+				else settled = false;
 			},
 		});
 		await saga.run(trigger, { store: d.store, actorHost: NO_DISPATCH });
-		const done = [...view.camps.values()].every(
-			(c) =>
-				c.terminal !== undefined &&
-				(c.terminal !== "promoted" ||
-					!c.steps.has(STEP.expanded) ||
-					c.steps.has(STEP.contracted)),
-		);
+		const done =
+			settled &&
+			[...view.camps.values()].every(
+				(c) =>
+					c.terminal !== undefined &&
+					(c.terminal !== "promoted" ||
+						!c.steps.has(STEP.expanded) ||
+						c.steps.has(STEP.contracted)),
+			);
 		if (done)
 			await appendOnce({
 				store: d.store,
@@ -1927,12 +2537,6 @@ export function createPromotionService(
 		);
 	}
 
-	async function supportsSuite(target: SuiteTarget): Promise<boolean> {
-		return d.suites.supports
-			? (await d.suites.supports(target)) === true
-			: d.suitesConfigured !== false;
-	}
-
 	async function unsupportedSuite(
 		policy: ParsedVerificationSpec,
 		node: PipelineNodeRecord | undefined,
@@ -1948,7 +2552,8 @@ export function createPromotionService(
 		]);
 		for (const suite of suites)
 			for (const campId of targets)
-				if (!(await supportsSuite({ suite, campId }))) return { suite, campId };
+				if ((await d.suites.supports({ suite, campId })) !== true)
+					return { suite, campId };
 		return undefined;
 	}
 
@@ -2337,6 +2942,7 @@ export function createPromotionService(
 					],
 				};
 			const rollbackId = rollbackIdFor(d.tenant, request.idempotencyKey);
+			const observed = await d.desired.current(request.campId);
 			const rollbackScope = {
 				campId: request.campId,
 				reason: request.reason,
@@ -2346,6 +2952,8 @@ export function createPromotionService(
 				Object.assign(rollbackScope, {
 					expectedCurrentSetId: request.expectedCurrentSetId,
 				});
+			if (request.promotionId !== undefined)
+				Object.assign(rollbackScope, { promotionId: request.promotionId });
 			const fingerprint = `sha256:${sha256Hex(
 				canonicalJson({
 					version: 1,
@@ -2388,290 +2996,426 @@ export function createPromotionService(
 						),
 					],
 				};
-			const claimStream = `cd-rollback-claim-${rollbackId}`;
-			const initial = await d.desired.current(request.campId);
-			if (
-				request.expectedCurrentSetId !== undefined &&
-				(request.expectedCurrentSetId !== initial?.setId ||
-					initial.tenant !== d.tenant ||
-					initial.campId !== request.campId)
-			)
-				return {
-					ok: false,
-					reasons: [
-						reason(
-							PROMOTION_REASON.journalConflict,
-							"The reviewed rollback base changed",
-							"Review the active Set before requesting another rollback.",
-							request.campId,
-						),
-					],
-				};
-			try {
-				await d.store.append(
-					claimStream,
-					[
-						{
-							type: SAGA_FACT.started,
-							data: toJsonValue(startedFact(rollbackId, "rollback").data),
-							meta: {
-								idempotencyKey: "rollback:started",
-								rollbackRequestFingerprint: fingerprint,
-								rollbackBaseSetId: initial?.setId ?? "",
-								rollbackExecutionProtocol: 2,
-							},
-						},
-					],
-					{ expectedSeq: 0, actor: ctx.principal, tenant: d.tenant },
-				);
-			} catch {}
-			const reservation = (await readStream(d.store, claimStream)).find(
-				(event) =>
-					event.type === SAGA_FACT.started &&
-					event.meta?.idempotencyKey === "rollback:started",
-			);
-			if (!reservation)
-				return {
-					ok: false,
-					reasons: [
-						reason(
-							PROMOTION_REASON.journalConflict,
-							`rollback ${rollbackId} could not claim its journal`,
-							"Retry with the same idempotency key.",
-							rollbackId,
-						),
-					],
-				};
-			if (reservation.meta?.rollbackRequestFingerprint !== fingerprint)
-				return differentRequest();
-			if (reservation.meta?.rollbackExecutionProtocol !== 2)
-				return {
-					ok: false,
-					reasons: [
-						reason(
-							PROMOTION_REASON.journalConflict,
-							`rollback ${rollbackId} predates execution fencing`,
-							"Inspect and reconcile the previous rollback before starting new work.",
-							rollbackId,
-						),
-					],
-				};
-			const current = await d.desired.current(request.campId);
-			if (reservation.meta?.rollbackBaseSetId !== (current?.setId ?? "")) {
+			const finished = async (): Promise<
+				Outcome<PromotionRecord> | undefined
+			> => {
 				const completed = await load(rollbackId);
-				if (completed?.trigger.meta?.rollbackRequestFingerprint === fingerprint)
-					return { ok: true, value: recordOf(completed.view) };
-				return {
-					ok: false,
-					reasons: [
-						reason(
-							PROMOTION_REASON.journalConflict,
-							`the current Set changed after rollback ${rollbackId} was claimed`,
-							"Inspect and reconcile the previous rollback before starting new work.",
-							request.campId,
-						),
-					],
-				};
-			}
-			const all = await views();
-			const latest = [...all]
-				.reverse()
-				.find(
-					(v) =>
-						!v.rolledBack &&
-						v.camps.get(request.campId)?.steps.has(STEP.applied),
+				return completed?.trigger.meta?.rollbackRequestFingerprint ===
+					fingerprint
+					? { ok: true, value: recordOf(completed.view) }
+					: undefined;
+			};
+			const reviewed =
+				request.toSetId !== undefined ||
+				request.expectedCurrentSetId !== undefined;
+			const acquired = await acquire(
+				{
+					campId: request.campId,
+					operation: `rollback:${rollbackId}`,
+					reconciles: () => reviewed,
+				},
+				ctx,
+			);
+			if (!acquired.ok)
+				return (
+					(await finished()) ?? {
+						ok: false,
+						reasons: [contended(request.campId, acquired.contention)],
+					}
 				);
-			const progress = latest?.camps.get(request.campId);
-			for (const v of all) {
-				const p = v.camps.get(request.campId);
-				const contracted = p?.steps.get(STEP.contracted)?.handle;
-				if (contracted && p?.steps.get(STEP.applied)?.handle === current?.setId)
+			const { claim } = acquired;
+			let resolution: CampResolution = "unchanged";
+			const perform = async (): Promise<Outcome<PromotionRecord>> => {
+				const completed = await finished();
+				if (completed) return completed;
+				const claimStream = `cd-rollback-claim-${rollbackId}`;
+				const initial = await d.desired.current(request.campId);
+				if (
+					request.expectedCurrentSetId !== undefined &&
+					(request.expectedCurrentSetId !== (initial?.setId ?? "") ||
+						(initial !== undefined &&
+							(initial.tenant !== d.tenant ||
+								initial.campId !== request.campId)))
+				)
 					return {
 						ok: false,
 						reasons: [
 							reason(
-								PROMOTION_REASON.rollbackPastContract,
-								`Camp ${request.campId} completed Trails contract of migration ${contracted}; the predecessor Set expects the old data shape`,
-								`Run the compensating Trails expand for migration ${contracted} (re-add the contracted shape), then roll back.`,
+								PROMOTION_REASON.journalConflict,
+								"The reviewed rollback base changed",
+								"Review the active Set before requesting another rollback.",
 								request.campId,
 							),
 						],
 					};
-			}
-			let restoredBuild = current?.buildId ?? "";
-			let gateDecisionId = "";
-			const build = latest
-				? await d.build.get(asBuild(latest.request.buildId))
-				: undefined;
-			const executionToken = randomUUID();
-			const executionFact = createSagaStepEmittedEvent({
-				sagaId: sagaIdOf(rollbackId),
-				step: `${request.campId}|rollback-execution-claimed`,
-				emittedType: "rollback execution claimed",
-			});
-			const matchesExecution = (event: EventEnvelope | undefined) =>
-				event?.type === SAGA_FACT.stepEmitted &&
-				event.meta?.idempotencyKey === "rollback:execution" &&
-				event.meta?.rollbackExecutionProtocol === 2 &&
-				event.meta?.rollbackRequestFingerprint === fingerprint &&
-				event.meta?.rollbackBaseSetId === reservation.meta?.rollbackBaseSetId &&
-				isJsonString(event.meta?.rollbackExecutionToken) &&
-				constantTimeEqual(event.meta?.rollbackExecutionToken, executionToken);
-			let executionVerified = false;
-			try {
-				const claimed = await appendOnce({
-					store: d.store,
-					streamId: claimStream,
-					type: SAGA_FACT.stepEmitted,
-					data: toJsonValue(executionFact.data),
-					idempotencyKey: "rollback:execution",
-					meta: {
-						rollbackExecutionProtocol: 2,
-						rollbackRequestFingerprint: fingerprint,
-						rollbackBaseSetId: current?.setId ?? "",
-						rollbackExecutionToken: executionToken,
-					},
-					tenant: d.tenant,
-					actor: ctx.principal,
-				});
-				const stored = (await readStream(d.store, claimStream)).filter(
-					(event) => event.meta?.idempotencyKey === "rollback:execution",
+				if (observed?.setId !== initial?.setId)
+					return {
+						ok: false,
+						reasons: [
+							reason(
+								PROMOTION_REASON.journalConflict,
+								`the current Set of Camp ${request.campId} changed while this rollback was waiting`,
+								"Review the current Set before requesting another rollback.",
+								request.campId,
+							),
+						],
+					};
+				try {
+					await claim.fence();
+					await d.store.append(
+						claimStream,
+						[
+							{
+								type: SAGA_FACT.started,
+								data: toJsonValue(startedFact(rollbackId, "rollback").data),
+								meta: {
+									idempotencyKey: "rollback:started",
+									rollbackRequestFingerprint: fingerprint,
+									rollbackBaseSetId: initial?.setId ?? "",
+									rollbackExecutionProtocol: 2,
+								},
+							},
+						],
+						{ expectedSeq: 0, actor: ctx.principal, tenant: d.tenant },
+					);
+				} catch {}
+				const reservation = (await readStream(d.store, claimStream)).find(
+					(event) =>
+						event.type === SAGA_FACT.started &&
+						event.meta?.idempotencyKey === "rollback:started",
 				);
-				executionVerified =
-					stored.length === 1 &&
-					matchesExecution(claimed) &&
-					matchesExecution(stored[0]);
-			} catch {}
-			if (!executionVerified) {
-				const completed = await load(rollbackId);
-				if (completed?.trigger.meta?.rollbackRequestFingerprint === fingerprint)
-					return { ok: true, value: recordOf(completed.view) };
-				return {
-					ok: false,
+				if (!reservation)
+					return {
+						ok: false,
+						reasons: [
+							reason(
+								PROMOTION_REASON.journalConflict,
+								`rollback ${rollbackId} could not claim its journal`,
+								"Retry with the same idempotency key.",
+								rollbackId,
+							),
+						],
+					};
+				if (reservation.meta?.rollbackRequestFingerprint !== fingerprint)
+					return differentRequest();
+				if (reservation.meta?.rollbackExecutionProtocol !== 2)
+					return {
+						ok: false,
+						reasons: [
+							reason(
+								PROMOTION_REASON.journalConflict,
+								`rollback ${rollbackId} predates execution fencing`,
+								"Inspect and reconcile the previous rollback before starting new work.",
+								rollbackId,
+							),
+						],
+					};
+				const current = await d.desired.current(request.campId);
+				if (reservation.meta?.rollbackBaseSetId !== (current?.setId ?? "")) {
+					return {
+						ok: false,
+						reasons: [
+							reason(
+								PROMOTION_REASON.journalConflict,
+								`the current Set changed after rollback ${rollbackId} was claimed`,
+								"Inspect and reconcile the previous rollback before starting new work.",
+								request.campId,
+							),
+						],
+					};
+				}
+				const all = await views();
+				for (const v of all)
+					if (!isClosed(v)) await recordApplied(v, request.campId, ctx, claim);
+				const latest = [...all]
+					.reverse()
+					.find(
+						(v) =>
+							!v.rolledBack &&
+							(request.promotionId ?? v.promotionId) === v.promotionId &&
+							v.camps.get(request.campId)?.steps.has(STEP.applied),
+					);
+				if (
+					request.promotionId !== undefined &&
+					latest?.request.subject !== BuildSubject.RAIL
+				)
+					return {
+						ok: false,
+						reasons: [
+							reason(
+								PROMOTION_REASON.rollbackNoPredecessor,
+								`promotion ${request.promotionId} bound no Rail on Camp ${request.campId}`,
+								"Review the Camp's current Set and policy binding, then name what to undo.",
+								request.campId,
+							),
+						],
+					};
+				const progress = latest?.camps.get(request.campId);
+				for (const v of all) {
+					const p = v.camps.get(request.campId);
+					const contracted = p?.steps.get(STEP.contracted)?.handle;
+					if (
+						contracted &&
+						p?.steps.get(STEP.applied)?.handle === current?.setId
+					)
+						return {
+							ok: false,
+							reasons: [
+								reason(
+									PROMOTION_REASON.rollbackPastContract,
+									`Camp ${request.campId} completed Trails contract of migration ${contracted}; the predecessor Set expects the old data shape`,
+									`Run the compensating Trails expand for migration ${contracted} (re-add the contracted shape), then roll back.`,
+									request.campId,
+								),
+							],
+						};
+				}
+				let restoredBuild = current?.buildId ?? "";
+				let gateDecisionId = "";
+				const build = latest
+					? await d.build.get(asBuild(latest.request.buildId))
+					: undefined;
+				const executionToken = randomUUID();
+				const executions = (await readStream(d.store, claimStream)).filter(
+					(event) =>
+						String(event.meta?.idempotencyKey).startsWith("rollback:execution"),
+				);
+				const resumes =
+					request.toSetId &&
+					claim.interrupted === claim.operation &&
+					executions.at(-1)?.meta?.rollbackCampOrigin === claim.origin;
+				const attempts = resumes ? executions.length : 0;
+				const executionKey =
+					attempts === 0
+						? "rollback:execution"
+						: `rollback:execution:${attempts}`;
+				const executionFact = createSagaStepEmittedEvent({
+					sagaId: sagaIdOf(rollbackId),
+					step: `${request.campId}|rollback-execution-claimed`,
+					emittedType: "rollback execution claimed",
+				});
+				const matchesExecution = (event: EventEnvelope | undefined) =>
+					event?.type === SAGA_FACT.stepEmitted &&
+					event.meta?.idempotencyKey === executionKey &&
+					event.meta?.rollbackExecutionProtocol === 2 &&
+					event.meta?.rollbackRequestFingerprint === fingerprint &&
+					event.meta?.rollbackBaseSetId ===
+						reservation.meta?.rollbackBaseSetId &&
+					isJsonString(event.meta?.rollbackExecutionToken) &&
+					constantTimeEqual(event.meta?.rollbackExecutionToken, executionToken);
+				let executionVerified = false;
+				try {
+					const claimed = await appendOnce({
+						store: d.store,
+						streamId: claimStream,
+						type: SAGA_FACT.stepEmitted,
+						data: toJsonValue(executionFact.data),
+						idempotencyKey: executionKey,
+						meta: {
+							rollbackExecutionProtocol: 2,
+							rollbackRequestFingerprint: fingerprint,
+							rollbackBaseSetId: current?.setId ?? "",
+							rollbackExecutionToken: executionToken,
+							rollbackCampOrigin: claim.origin,
+						},
+						tenant: d.tenant,
+						actor: ctx.principal,
+						fence: claim.fence,
+					});
+					const stored = (await readStream(d.store, claimStream)).filter(
+						(event) => event.meta?.idempotencyKey === executionKey,
+					);
+					executionVerified =
+						stored.length === 1 &&
+						matchesExecution(claimed) &&
+						matchesExecution(stored[0]);
+				} catch {}
+				if (!executionVerified) {
+					return {
+						ok: false,
+						reasons: [
+							reason(
+								PROMOTION_REASON.journalConflict,
+								`rollback ${rollbackId} execution is claimed or cannot be verified`,
+								"Inspect and reconcile the prior attempt before starting new work.",
+								rollbackId,
+							),
+						],
+					};
+				}
+				const displaced = all.filter(
+					(v) =>
+						v !== latest &&
+						claim.displaced.includes(operationOf(v)) &&
+						v.camps.get(request.campId)?.terminal === undefined,
+				);
+				const started = () => {
+					resolution = "interrupted";
+				};
+				const effects: CampClaim = {
+					...claim,
+					run: (effect) =>
+						claim.run(() => {
+							started();
+							return effect();
+						}),
+				};
+				const stop = async (stopped: PromotionView | undefined) => {
+					if (!stopped || stopped.camps.get(request.campId)?.terminal) return;
+					await appendStep(
+						stopped,
+						request.campId,
+						STEP.compensated,
+						`rollback ${rollbackId}`,
+						ctx,
+						claim,
+					);
+					await appendOutcome(
+						stopped,
+						request.campId,
+						CD_EVENTS.EnvPromoteRejected,
+						PromotionState.FAILED,
+						[
+							reason(
+								PROMOTION_REASON.compensated,
+								`rolled back by ${principalName(ctx.principal)}: ${request.reason}`,
+								"Promote again when the cause is fixed.",
+								request.campId,
+							),
+						],
+						ctx,
+						claim,
+					);
+				};
+				const rail = build !== undefined && isRail(build);
+				if (latest && progress) {
+					if (rail && (request.toSetId === undefined || !progress.terminal)) {
+						const restored = await restoreCamp(
+							latest,
+							progress,
+							request.reason,
+							ctx,
+							effects,
+						);
+						if (!restored.ok) {
+							resolution = "unchanged";
+							return restored;
+						}
+						restoredBuild = latest.request.buildId;
+						await stop(latest);
+					} else if (!progress.terminal) {
+						const rolloutId = progress.steps.get(STEP.rollout)?.handle;
+						if (rolloutId)
+							await effects.run(() =>
+								d.rollouts.rollback(
+									{ rolloutId: asRollout(rolloutId), reason: request.reason },
+									ctx,
+								),
+							);
+					}
+				}
+				if (!rail || request.toSetId !== undefined) {
+					resolution = "unchanged";
+					const restored = await rollbackSet(
+						request.campId,
+						current?.setId ?? "",
+						request.toSetId,
+						attempts === 0 ? rollbackId : `${rollbackId}:${attempts}`,
+						ctx,
+						claim,
+						true,
+						started,
+					);
+					if (!restored.ok) {
+						resolution = "unchanged";
+						return restored;
+					}
+					restoredBuild = restored.value.buildId;
+					gateDecisionId = restored.value.gateDecisionId;
+				}
+				await stop(latest);
+				for (const view of displaced) await stop(view);
+				const rolled = create(PromotionRecordSchema, {
+					schemaVersion: PROMOTION_SCHEMA,
+					promotionId: rollbackId,
+					buildId: restoredBuild,
+					targetCampIds: [request.campId],
+					state: PromotionState.ROLLED_BACK,
+					requestedBy: principalName(ctx.principal),
+					requestedAt: iso(ctx.now()),
+					idempotencyKey: request.idempotencyKey,
+					gateDecisionId,
 					reasons: [
 						reason(
-							PROMOTION_REASON.journalConflict,
-							`rollback ${rollbackId} execution is claimed or cannot be verified`,
-							"Inspect and reconcile the prior attempt before starting new work.",
-							rollbackId,
-						),
-					],
-				};
-			}
-			if (latest && progress && build && isRail(build) && !request.toSetId) {
-				const restored = await restoreCamp(
-					latest,
-					progress,
-					request.reason,
-					ctx,
-				);
-				if (!restored.ok) return restored;
-				restoredBuild = latest.request.buildId;
-			} else {
-				if (latest && progress && progress.terminal === undefined) {
-					const rolloutId = progress.steps.get(STEP.rollout)?.handle;
-					if (rolloutId)
-						await d.rollouts.rollback(
-							{ rolloutId: asRollout(rolloutId), reason: request.reason },
-							ctx,
-						);
-				}
-				const restored = await rollbackSet(
-					request.campId,
-					current?.setId ?? "",
-					request.toSetId,
-					rollbackId,
-					ctx,
-					true,
-				);
-				if (!restored.ok) return restored;
-				restoredBuild = restored.value.buildId;
-				gateDecisionId = restored.value.gateDecisionId;
-			}
-			if (latest && progress && progress.terminal === undefined) {
-				await appendStep(
-					latest,
-					request.campId,
-					STEP.compensated,
-					`rollback ${rollbackId}`,
-					ctx,
-				);
-				await appendOutcome(
-					latest,
-					request.campId,
-					CD_EVENTS.EnvPromoteRejected,
-					PromotionState.FAILED,
-					[
-						reason(
-							PROMOTION_REASON.compensated,
-							`rolled back by ${principalName(ctx.principal)}: ${request.reason}`,
+							"rollback",
+							request.reason,
 							"Promote again when the cause is fixed.",
 							request.campId,
 						),
 					],
-					ctx,
-				);
+					subject:
+						build && isRail(build) ? BuildSubject.RAIL : BuildSubject.BINDLE,
+				});
+				const saved = await appendOnce({
+					store: d.store,
+					streamId: CD_STREAMS.promotion(rollbackId),
+					type: CD_EVENTS.EnvPromoteRolledBack,
+					data: body(PromotionRecordSchema, rolled),
+					idempotencyKey: "rolled-back",
+					meta: { rollbackRequestFingerprint: fingerprint },
+					fence: claim.fence,
+					tenant: d.tenant,
+					actor: ctx.principal,
+				});
+				if (!saved)
+					return {
+						ok: false,
+						reasons: [
+							reason(
+								PROMOTION_REASON.journalConflict,
+								`rollback ${rollbackId} could not record its result`,
+								"Retry with the same idempotency key.",
+								rollbackId,
+							),
+						],
+					};
+				if (saved.meta?.rollbackRequestFingerprint !== fingerprint)
+					return differentRequest();
+				resolution = "settled";
+				const persisted = await load(rollbackId);
+				if (!persisted)
+					return {
+						ok: false,
+						reasons: [
+							reason(
+								PROMOTION_REASON.journalConflict,
+								`rollback ${rollbackId} could not be read after journaling`,
+								"Retry with the same idempotency key.",
+								rollbackId,
+							),
+						],
+					};
+				metric(PROMOTION_METRIC.rolledBack, ctx.now(), {
+					camp: request.campId,
+				});
+				return { ok: true, value: recordOf(persisted.view) };
+			};
+			try {
+				return await perform();
+			} catch (error) {
+				if (!(error instanceof CampClaimLost)) throw error;
+				return {
+					ok: false,
+					reasons: [
+						contended(request.campId, {
+							state: "in-doubt",
+							operation: `rollback:${rollbackId}`,
+						}),
+					],
+				};
+			} finally {
+				await claim.release(resolution);
 			}
-			const rolled = create(PromotionRecordSchema, {
-				schemaVersion: PROMOTION_SCHEMA,
-				promotionId: rollbackId,
-				buildId: restoredBuild,
-				targetCampIds: [request.campId],
-				state: PromotionState.ROLLED_BACK,
-				requestedBy: principalName(ctx.principal),
-				requestedAt: iso(ctx.now()),
-				idempotencyKey: request.idempotencyKey,
-				gateDecisionId,
-				reasons: [
-					reason(
-						"rollback",
-						request.reason,
-						"Promote again when the cause is fixed.",
-						request.campId,
-					),
-				],
-				subject:
-					build && isRail(build) ? BuildSubject.RAIL : BuildSubject.BINDLE,
-			});
-			const saved = await appendOnce({
-				store: d.store,
-				streamId: CD_STREAMS.promotion(rollbackId),
-				type: CD_EVENTS.EnvPromoteRolledBack,
-				data: body(PromotionRecordSchema, rolled),
-				idempotencyKey: "rolled-back",
-				meta: { rollbackRequestFingerprint: fingerprint },
-				tenant: d.tenant,
-				actor: ctx.principal,
-			});
-			if (!saved)
-				return {
-					ok: false,
-					reasons: [
-						reason(
-							PROMOTION_REASON.journalConflict,
-							`rollback ${rollbackId} could not record its result`,
-							"Retry with the same idempotency key.",
-							rollbackId,
-						),
-					],
-				};
-			if (saved.meta?.rollbackRequestFingerprint !== fingerprint)
-				return differentRequest();
-			const persisted = await load(rollbackId);
-			if (!persisted)
-				return {
-					ok: false,
-					reasons: [
-						reason(
-							PROMOTION_REASON.journalConflict,
-							`rollback ${rollbackId} could not be read after journaling`,
-							"Retry with the same idempotency key.",
-							rollbackId,
-						),
-					],
-				};
-			metric(PROMOTION_METRIC.rolledBack, ctx.now(), { camp: request.campId });
-			return { ok: true, value: recordOf(persisted.view) };
 		},
 
 		approve(promotionId, ctx) {
@@ -2702,6 +3446,9 @@ export function createPromotionService(
 
 		async tick(ctx, options?: PromotionTickOptions) {
 			const all = await views();
+			for (const key of migrationWaits.keys())
+				if (key.split("|", 1)[0] === options?.promotionId)
+					migrationWaits.delete(key);
 			for (const view of all) {
 				if (view.rolledBack || view.sagaCompleted) continue;
 				if (
@@ -2709,12 +3456,18 @@ export function createPromotionService(
 					view.promotionId !== options.promotionId
 				)
 					continue;
-				await advance(
-					view.promotionId,
-					ctx,
-					all,
-					options?.allowDriverOnly === true,
-				);
+				try {
+					await advance(
+						view.promotionId,
+						ctx,
+						all,
+						options?.allowDriverOnly === true,
+					);
+				} catch (error) {
+					metric(PROMOTION_METRIC.stepError, ctx.now(), {
+						error: error instanceof Error ? error.name : "unknown",
+					});
+				}
 			}
 		},
 
@@ -2854,40 +3607,54 @@ export function createPromotionService(
 					(msOf(preview.expiresAt) ?? Number.POSITIVE_INFINITY) > ctx.now()
 				)
 					continue;
-				const progress = view.camps.get(campId);
-				if (progress && progress.terminal === undefined)
-					await appendOutcome(
-						view,
-						campId,
-						CD_EVENTS.EnvPromoteRejected,
-						PromotionState.FAILED,
-						[
-							reason(
-								PROMOTION_REASON.previewInvalid,
-								`preview ${campId} expired before it was promoted`,
-								"Create a new preview with a longer TTL.",
+				let torn = false;
+				await claimed(
+					view.promotionId,
+					campId,
+					`teardown:${view.promotionId}`,
+					ctx,
+					async (fresh, claim) => {
+						if (fresh.previewExpired) return;
+						const progress = fresh.camps.get(campId);
+						if (progress && progress.terminal === undefined)
+							await appendOutcome(
+								fresh,
 								campId,
-							),
-						],
-						ctx,
-					);
-				const torn = await teardown(campId, ctx);
-				if (!torn.ok) {
-					metric(PROMOTION_METRIC.refused, ctx.now(), {
-						reason: PROMOTION_REASON.previewTeardownRefused,
-						camp: campId,
-					});
-					continue;
-				}
-				await appendOnce({
-					store: d.store,
-					streamId: CD_STREAMS.promotion(view.promotionId),
-					type: CD_EVENTS.EnvExpired,
-					data: body(PreviewEnvironmentRecordSchema, preview),
-					idempotencyKey: "preview:expired",
-					tenant: d.tenant,
-					actor: ctx.principal,
-				});
+								CD_EVENTS.EnvPromoteRejected,
+								PromotionState.FAILED,
+								[
+									reason(
+										PROMOTION_REASON.previewInvalid,
+										`preview ${campId} expired before it was promoted`,
+										"Create a new preview with a longer TTL.",
+										campId,
+									),
+								],
+								ctx,
+								claim,
+							);
+						const down = await teardown(campId, ctx, claim);
+						if (!down.ok) {
+							metric(PROMOTION_METRIC.refused, ctx.now(), {
+								reason: PROMOTION_REASON.previewTeardownRefused,
+								camp: campId,
+							});
+							return "unchanged";
+						}
+						const recorded = await appendOnce({
+							store: d.store,
+							streamId: CD_STREAMS.promotion(view.promotionId),
+							type: CD_EVENTS.EnvExpired,
+							data: body(PreviewEnvironmentRecordSchema, preview),
+							idempotencyKey: "preview:expired",
+							tenant: d.tenant,
+							actor: ctx.principal,
+							fence: claim.fence,
+						});
+						torn = recorded !== undefined;
+					},
+				);
+				if (!torn) continue;
 				metric(PROMOTION_METRIC.previewExpired, ctx.now(), {
 					source: preview.sourceCampId,
 				});
@@ -2916,6 +3683,7 @@ export function createPromotionService(
 	async function teardown(
 		campId: CampId,
 		ctx: CdContext,
+		claim: CampClaim,
 	): Promise<Outcome<true>> {
 		const current = await d.desired.current(campId);
 		if (!current || current.origin === SetOrigin.TEARDOWN)
@@ -2946,7 +3714,7 @@ export function createPromotionService(
 			),
 		});
 		if (!(await d.desired.get(asDelta(delta.deltaId)))) {
-			const opened = await d.desired.open(delta, ctx);
+			const opened = await openDelta(delta, ctx, claim);
 			if (!opened.ok) return opened;
 		}
 		const verdict = await d.gate.evaluate(
@@ -2980,14 +3748,16 @@ export function createPromotionService(
 			obligations: verdict.obligations.map((o) => o.id),
 			decidedAtMs: ctx.now(),
 		});
-		const applied = await d.desired.apply(
-			{
-				deltaId: asDelta(delta.deltaId),
-				gateDecisionId: verdict.decisionId,
-				resolved: sealed,
-				origin: SetOrigin.TEARDOWN,
-			},
-			ctx,
+		const applied = await claim.run(() =>
+			d.desired.apply(
+				{
+					deltaId: asDelta(delta.deltaId),
+					gateDecisionId: verdict.decisionId,
+					resolved: sealed,
+					origin: SetOrigin.TEARDOWN,
+				},
+				ctx,
+			),
 		);
 		return applied.ok ? { ok: true, value: true } : applied;
 	}

@@ -30,6 +30,7 @@ import {
 } from "../builds/release-journal.js";
 import { CD_DEFAULTS } from "../events.js";
 import { verifyApplicationContent } from "../ingest/release-normalization.js";
+import { createCampContact, withFirstContact } from "../inventory/contact.js";
 import type {
 	ApprovalPort,
 	ArtifactStore,
@@ -78,6 +79,7 @@ import type {
 	TelemetrySink,
 	TopologyReader,
 	TrafficShifter,
+	VerificationCommands,
 	VerificationEngine,
 	VerifyPort,
 } from "../ports.js";
@@ -93,6 +95,7 @@ import type { PromotionServiceDeps } from "../promotion/service.js";
 import { createInProcessTransport } from "../reconcile/transport.js";
 import { emitMetrics } from "../telemetry/advisory.js";
 import type { ReleaseSignalOptions } from "../telemetry/release-signals.js";
+import { createVerificationCommands } from "../verification/commands.js";
 import { createJournalCiEventReader } from "./ci-bridge.js";
 import {
 	type CdEngineRegistration,
@@ -224,6 +227,7 @@ export type CdComposeInput = Readonly<{
 	telemetryEndpoint?: string;
 	telemetryHeaders?: Readonly<Record<string, string>>;
 	members?: CampMembers;
+	replicas?: number;
 	fleet?: DeliveryFleet;
 	releaseContent?: import("../feed/release-content.js").ReleaseContentAuthority;
 	engines?: readonly CdEngineRegistration[];
@@ -246,6 +250,7 @@ export type ComposedContinuousDelivery = ContinuousDelivery &
 	Readonly<DeliveryCommands> &
 	Readonly<{
 		sink: TelemetrySink;
+		verificationCommands: VerificationCommands;
 		topology: TopologyReader;
 		rails: RailDeliveryReader;
 		shadow: ShadowRecorder;
@@ -457,6 +462,7 @@ export function wireContinuousDelivery(
 			authorizer,
 			telemetry: sink,
 			members: input.members,
+			replicas: input.replicas ?? 1,
 		}),
 	);
 	const placement = put(
@@ -497,6 +503,14 @@ export function wireContinuousDelivery(
 			http: input.probeHttp ?? input.verificationHttp ?? input.http,
 		}),
 	);
+
+	const verificationCommands = createVerificationCommands({
+		...base,
+		desired,
+		suites,
+		authorizer,
+		telemetry: sink,
+	});
 
 	const lateFanout = lateBound<FanoutController>("fanout");
 	const latePromotions = lateBound<PromotionService & PreviewEnvironments>(
@@ -541,6 +555,7 @@ export function wireContinuousDelivery(
 			promotions: latePromotions.ref,
 			inventory,
 			desired,
+			campPolicy,
 			windows,
 			authorizer,
 			telemetry: sink,
@@ -553,7 +568,6 @@ export function wireContinuousDelivery(
 	const previewHost = a.previewHost?.(scope);
 	const promotionDeps: PromotionServiceDeps = {
 		traffic,
-		suitesConfigured: a.suites !== undefined,
 		...(previewHost ? { previewReservations: previewHost } : undefined),
 		...base,
 		build,
@@ -656,6 +670,7 @@ export function wireContinuousDelivery(
 		posture,
 		inventory,
 		topology: input.topology,
+		telemetry: sink,
 	});
 	const releaseGate = createReleaseEnablement({
 		tenant: base.tenant,
@@ -678,6 +693,12 @@ export function wireContinuousDelivery(
 	const telemetry = f.createCdTelemetry(telemetryDeps);
 	const drift = a.drift(scope);
 
+	const contact = createCampContact({
+		tenant: base.tenant,
+		now: base.now,
+		inventory,
+		telemetry: sink,
+	});
 	function createReconciler(
 		r: Parameters<ContinuousDelivery["createReconciler"]>[0],
 	): CampReconciler {
@@ -704,12 +725,16 @@ export function wireContinuousDelivery(
 		}
 		const transport: ReconcilerTransport =
 			r.transport ??
-			f.createInProcessTransport({
-				...base,
+			withFirstContact(
+				f.createInProcessTransport({
+					...base,
+					desired,
+					posture,
+					topology: input.topology,
+				}),
 				desired,
-				posture,
-				topology: input.topology,
-			});
+				contact,
+			);
 		const reconcilerDeps = {
 			...base,
 			reconcilerId: r.reconcilerId,
@@ -718,6 +743,7 @@ export function wireContinuousDelivery(
 			holderId: r.holderId,
 			transport,
 			realizer,
+			...(r.transport ? undefined : { answered: contact }),
 			drift,
 			telemetry: sink,
 		};
@@ -754,6 +780,7 @@ export function wireContinuousDelivery(
 		promotions,
 		rollouts,
 		verification,
+		verificationCommands,
 		enrollment,
 		feed,
 		telemetry,

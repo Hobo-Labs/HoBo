@@ -15,7 +15,8 @@ The client does not implement the native asynchronous `hobo:durable-messaging` c
 ## Fidelity
 
 - No `DaprSidecarClient` → `fidelity: "simulated"`.
-- Client injected (`createInMemoryDaprClient` harness or real daprd HTTP client) → `fidelity: "live"`.
+- Client injected → messaging reports `fidelity: "live"`. The actor host always
+  reports `"simulated"`, because its leases and state never leave the process.
 - `live: true` without client → throws.
 
 ```ts
@@ -30,21 +31,89 @@ const bundle = createDaprRuntimeHost({
   client: createInMemoryDaprClient(),
 });
 // bundle.messaging.fidelity === "live"
-// bundle.actors.fidelity === "live"
+// bundle.actors.fidelity === "simulated"
 ```
 
 ## Actor leases and state
 
 `createDaprActorHost` keeps leases, fences and events in process memory, with or
-without a client. A client also receives the activation and release calls, but
-the host does not wait for them or read state back from Dapr. Another process
-therefore does not see these leases, and a restart loses the state. Use a host
-with durable state when an actor must survive a restart.
+without a client; a client only registers reminders. Another process does not see
+these leases, and a restart loses the state. `ActorHost` calls return at once,
+so this host cannot wait for a sidecar.
+
+`createDaprActorJournal({ config, stateStoreName })` is for actors that several
+processes use or that must survive a restart. It keeps the lease, fence and
+events in a Dapr state store through the sidecar's HTTP API, and implements
+`AsyncActorLeaseHost` with `append` and `read`:
+
+```ts
+const journal = createDaprActorJournal({ config, stateStoreName: "actorstate" });
+const lease = await journal.acquire("Cart/1", { holderId: "worker-a" });
+await journal.append("Cart/1", lease, {
+  eventId: "order-1",
+  expectedRevision: 0,
+  event: { type: "item.Added", sku: "hat" },
+});
+```
+
+- The state store must support ETags. Every change to an actor is one write to its
+  head record, conditional on that record's ETag, so the store refuses a
+  superseded holder even when its clock is wrong. The head carries the newest
+  event; the next append first copies it to its own key. The journal uses no
+  state transactions: on Redis, `daprd` 1.19.0 and earlier keep part of a
+  transaction they refuse. Clocks decide only when a lease has expired: keep them
+  synchronised, or a lease can pass on early.
+- An event is limited to 1 MiB of JSON with its `eventId`, and a lease to 24 hours.
+- For a sidecar with `DAPR_API_TOKEN`, pass a `fetch` that adds the
+  `dapr-api-token` header.
+- State encryption is untested. Do not turn on `primaryEncryptionKey` for this
+  store.
+- Every process must use the same Dapr app id or a component `keyPrefix` they
+  share. Dapr prefixes keys with the app id by default, so two app ids have
+  separate leases. Tenant and camp are part of each key.
+- When a write fails, the journal reads the store to learn whether it took
+  effect. When `DaprStateError.requiresReconciliation` is true it could not
+  tell; when false, nothing was written. After an unknown outcome, repeat the
+  append with the same `eventId` and `expectedRevision`: an event already
+  recorded returns its revision with `duplicate: true`.
+- An acknowledged event is as durable as the store. For Redis or Valkey, set
+  `appendonly yes` and `appendfsync always`; asynchronous replication can still
+  lose acknowledged writes in a failover.
+
+`test/actor-journal-live.test.ts` runs the shared cross-process suite against
+two `daprd` sidecars and a Redis-protocol store: processes competing for one
+lease, a host killed during a write, and the store and sidecars killed during a
+write. `test/actor-journal-faults-live.test.ts` loses single requests and replies
+between the journal and a real sidecar. Both need `HOBO_DAPRD_BIN` and
+`HOBO_VALKEY_SERVER_BIN`, the paths of the two server binaries, and are skipped
+without them. No other state store has been tested.
 
 Within one host, each key has one live lease and a fence that rises on every
 grant. An append is refused when its lease was released, expired, superseded or
 granted for another key. Appended events are copied. The package runs the shared
 `ActorHost` and messaging suites from `@hobo/testing-conformance`.
+
+## App ids and private components
+
+`tenantScopedAppId` joins tenant, camp and app as `acme--prod--orders`. Start
+`daprd` with this value (`config.appId`) as its `--app-id`: generated components
+list it in `scopes`, and a sidecar with another id does not load them. Any
+character other than a letter, a digit or a single inner `-` is escaped, so
+`acme.com` becomes `acme_2e_com`. On Kubernetes, Dapr names a Service
+`<app-id>-dapr`, so `mode: "kubernetes"` refuses an id that does not start with a
+letter or is not at most 58 lowercase letters, digits and hyphens. Earlier
+versions joined the parts with dots, which `daprd` refuses.
+
+A name that already has the form `tenant--camp--app` for this tenant is kept.
+Its parts are escaped only where they are not escaped yet, so `acme--prod--a.b`
+and `acme--prod--a_2e_b` are the same id. Pass the bare app name to have an
+underscore in it escaped.
+
+A generated Kafka component carries `fromBinding:` references. `daprd` does not
+resolve them; replace them before you load the component.
+
+`servePrivate` serves in-process handlers. It throws and names the component when
+one has no handler.
 
 ## Component YAML
 

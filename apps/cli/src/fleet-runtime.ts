@@ -115,6 +115,7 @@ import {
 	isJsonString,
 	parseJsonObject,
 } from "./json.js";
+import { untilStopped } from "./stop-signal.js";
 
 // public-contract: the agent version the CLI reports to the authority.
 const FLEET_AGENT_VERSION = "0.0.1";
@@ -306,13 +307,6 @@ export function liveBus(current: () => FleetBus | undefined): FleetBus {
 		status: () => current()?.status() ?? "disconnected",
 		close: async () => {},
 	};
-}
-
-function untilStopped(): Promise<void> {
-	return new Promise((resolve) => {
-		process.once("SIGINT", () => resolve());
-		process.once("SIGTERM", () => resolve());
-	});
 }
 
 export function serviceDefinitionPath(
@@ -860,9 +854,10 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 			if (!made.ok) return made;
 			await made.value.start();
 			progress("The fleet agent is running; Ctrl-C drains and stops it.");
-			await untilStopped();
-			await made.value.drain();
-			await made.value.stop();
+			await untilStopped(async () => {
+				await made.value.drain();
+				await made.value.stop();
+			});
 			return { ok: true, value: "The fleet agent stopped." };
 		},
 		async installService(action) {
@@ -1321,8 +1316,9 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 				server.once("error", reject);
 				server.listen(port, "127.0.0.1", () => done());
 			});
-			await untilStopped();
-			server.close();
+			await untilStopped(
+				() => new Promise<void>((closed) => server.close(() => closed())),
+			);
 		},
 		progress,
 		platform: process.platform,

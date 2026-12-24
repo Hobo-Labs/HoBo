@@ -49,10 +49,12 @@
 		"@hobo/data-cqrs": "workspace:*",
 		"@hobo/cloud-cloudflare": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
-		"fast-check": "^4.3.0"
+		"fast-check": "^4.3.0",
+		"playwright": "1.62.1"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
+		"bench:gateway-load": "node --import ../../scripts/lib/ts-loader.mts bench/gateway-load.mts",
 		"typecheck": "tsrs -p tsconfig.type-tests.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
