@@ -232,6 +232,7 @@ test("parses provider apply results and routing metering events", () => {
 		timestamp: "2026-08-03T15:01:00.000Z",
 	});
 	assert.deepEqual(event, {
+		usageKey: event.usageKey,
 		tenantId: "tenant-a",
 		eventType: "routing.plan.degraded",
 		resource: "plan:checkout:v3",

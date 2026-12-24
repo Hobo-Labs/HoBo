@@ -1,6 +1,6 @@
 {
-  "supported": 25,
-  "total": 25,
+  "supported": 29,
+  "total": 29,
   "definitions": [
     {
       "name": "ApplicationText",
@@ -72,6 +72,30 @@
       "name": "ApplicationObservation",
       "file": "application.cue",
       "line": 41,
+      "supported": true
+    },
+    {
+      "name": "ApplicationReference",
+      "file": "application.cue",
+      "line": 65,
+      "supported": true
+    },
+    {
+      "name": "ApplicationAlert",
+      "file": "application.cue",
+      "line": 66,
+      "supported": true
+    },
+    {
+      "name": "ApplicationFault",
+      "file": "application.cue",
+      "line": 73,
+      "supported": true
+    },
+    {
+      "name": "ApplicationSupportReport",
+      "file": "application.cue",
+      "line": 77,
       "supported": true
     },
     {

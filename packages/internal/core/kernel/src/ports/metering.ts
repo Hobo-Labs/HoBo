@@ -1,14 +1,29 @@
+import { randomUUID } from "node:crypto";
 import type { TenantId } from "./tenant.js";
 
 export type UsageEventType = `${string}.${string}`;
 
+export interface UsageAttribution {
+	readonly workspace?: string;
+	readonly project?: string;
+	readonly environment?: string;
+	readonly camp?: string;
+	readonly bindle?: string;
+	readonly run?: string;
+	readonly agent?: string;
+	readonly team?: string;
+}
+
 export interface UsageEvent {
+	readonly usageKey: string;
 	readonly tenantId: TenantId;
 	readonly eventType: UsageEventType;
 	readonly resource: string;
 	readonly quantity: number;
 	readonly unit: string;
 	readonly timestamp: string;
+	readonly attribution?: UsageAttribution;
+	readonly admissionKey?: string;
 	readonly metadata?: Readonly<Record<string, string | number | boolean>>;
 }
 
@@ -25,21 +40,31 @@ export interface MeteringBus {
 }
 
 export function createUsageEvent(input: {
+	readonly usageKey?: string;
 	readonly tenantId: TenantId;
 	readonly eventType: UsageEventType;
 	readonly resource: string;
 	readonly quantity?: number;
 	readonly unit?: string;
+	readonly attribution?: UsageAttribution;
+	readonly admissionKey?: string;
 	readonly metadata?: Readonly<Record<string, string | number | boolean>>;
 	readonly timestamp?: string;
 }): UsageEvent {
 	return {
+		usageKey: input.usageKey ?? randomUUID(),
 		tenantId: input.tenantId,
 		eventType: input.eventType,
 		resource: input.resource,
 		quantity: input.quantity ?? 1,
 		unit: input.unit ?? "count",
 		timestamp: input.timestamp ?? new Date().toISOString(),
+		...(input.attribution !== undefined
+			? { attribution: input.attribution }
+			: undefined),
+		...(input.admissionKey !== undefined
+			? { admissionKey: input.admissionKey }
+			: undefined),
 		...(input.metadata !== undefined
 			? { metadata: input.metadata }
 			: undefined),

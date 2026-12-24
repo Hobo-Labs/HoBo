@@ -24,6 +24,7 @@ export interface BrokerDiscoveryDocument {
 	readonly issuer: string;
 	readonly authMethods: readonly BrokerAuthMethod[];
 	readonly supportsAnonymous: boolean;
+	readonly supportsOfferBinding?: boolean;
 	readonly claimEndpoint: string;
 	readonly placeEndpoint: string;
 	readonly anonymousSessionEndpoint: string;
@@ -95,6 +96,9 @@ export function parseBrokerDiscoveryDocument(
 		issuer,
 		authMethods,
 		supportsAnonymous: explicitAnon,
+		...(obj.supportsOfferBinding === true
+			? { supportsOfferBinding: true }
+			: undefined),
 		claimEndpoint,
 		placeEndpoint,
 		anonymousSessionEndpoint,
