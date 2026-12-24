@@ -9,9 +9,15 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { startActorProcess } from "@hobo/testing-conformance/actor-process";
 import type { DistributedActorDeployment } from "@hobo/testing-conformance/runtime-authoring";
+import {
+	generateDaprComponentYaml,
+	parseDaprComponentSpec,
+	scopesFromAllow,
+} from "../../src/components.js";
+import { tenantScopedAppId } from "../../src/config.js";
 
 const STATE_STORE = "actorstate";
-const APP_ID = "conformance-camp-app";
+const APP_ID = tenantScopedAppId("conformance", "camp", "app");
 const READY_TIMEOUT_MS = 30_000;
 const LOG_LIMIT = 8_000;
 const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
@@ -69,19 +75,18 @@ async function killServers(servers: readonly RunningServer[]): Promise<void> {
 	await Promise.all(servers.map(({ exited }) => exited));
 }
 
-const component = (statePort: number) => `apiVersion: dapr.io/v1alpha1
-kind: Component
-metadata:
-  name: ${STATE_STORE}
-spec:
-  type: state.redis
-  version: v1
-  metadata:
-    - name: redisHost
-      value: "127.0.0.1:${statePort}"
-    - name: redisPassword
-      value: ""
-`;
+const component = (statePort: number) =>
+	generateDaprComponentYaml(
+		parseDaprComponentSpec({
+			name: STATE_STORE,
+			type: "state.redis",
+			metadata: {
+				redisHost: `127.0.0.1:${statePort}`,
+				redisPassword: "",
+			},
+			scopes: scopesFromAllow(APP_ID, []),
+		}),
+	).body;
 
 async function waitUntilReady(
 	httpEndpoint: string,
