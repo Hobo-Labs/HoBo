@@ -95,8 +95,7 @@ export function summarizeRequests(
 		requests: requests.length,
 		aws: servedBy("AWS"),
 		cloudflare: servedBy("Cloudflare"),
-		failed: requests.filter(({ status, host }) => status !== 200 || !host)
-			.length,
+		failed: requests.filter((request) => !isServed(request)).length,
 		latencyMs: {
 			p50: quantile(0.5),
 			p95: quantile(0.95),
@@ -110,10 +109,56 @@ function requireMatch(matches: boolean, fact: string): asserts matches {
 		throw new TypeError(`The checkout evidence disagrees with its ${fact}`);
 }
 
-const inOrder = (events: readonly { readonly atMs: number }[]) =>
+const inOrder = (events: readonly Moment[]) =>
 	events.every(
 		({ atMs }, index) => index === 0 || atMs >= (events[index - 1]?.atMs ?? 0),
 	);
+
+interface Moment {
+	readonly atMs: number;
+}
+
+const isBetween = (event?: Moment, from?: Moment, to?: Moment) =>
+	event !== undefined &&
+	event.atMs >= (from?.atMs ?? 0) &&
+	event.atMs <= (to?.atMs ?? Number.POSITIVE_INFINITY);
+
+const isServed = ({ status, host }: EvidenceRequest) =>
+	status === 200 && host !== null;
+
+function matchesTimeline(run: EvidenceRun, request: EvidenceRequest) {
+	const { routes, health } = run;
+	const [firstRoute] = routes;
+	const { stage, host } = request;
+	const finished = { atMs: request.atMs + request.ms };
+	if (host === "Cloudflare" && !isBetween(finished, firstRoute)) return false;
+	if (stage === "baseline")
+		return host !== "Cloudflare" && isBetween(request, undefined, firstRoute);
+	if (stage === "restored")
+		return host !== "Cloudflare" && isBetween(request, health.at(-1));
+	if (stage === "transition")
+		return health.some((check, index) =>
+			isBetween(request, health[index - 1] ?? run.decisions[1], check),
+		);
+	const index = routes.findIndex(
+		({ cloudflarePercent }) => stage === `ramp-${cloudflarePercent}`,
+	);
+	return (
+		index !== -1 &&
+		(stage !== "ramp-100" || host !== "AWS") &&
+		isBetween(request, routes[index], routes[index + 1])
+	);
+}
+
+function matchesStableUrl(run: EvidenceRun, check: EvidenceHealth) {
+	if (check.host === "AWS") return check.stableUrlServed === null;
+	const finishes = run.requests
+		.filter((request) => !isServed(request))
+		.map(({ atMs, ms }) => atMs + ms);
+	return check.stableUrlServed
+		? finishes.every((atMs) => atMs >= check.atMs)
+		: finishes.some((atMs) => atMs <= check.atMs);
+}
 
 function replayRoutes(run: EvidenceRun) {
 	const expected: Percent[] = [];
@@ -135,7 +180,7 @@ function replayRoutes(run: EvidenceRun) {
 		requireMatch(
 			check.host === "Cloudflare" &&
 				check.stage === `ramp-${next}` &&
-				check.healthy === (check.ready && check.stableUrlServed !== false),
+				check.healthy === (check.ready && check.stableUrlServed === true),
 			"health checks",
 		);
 		next = check.healthy ? ramp[ramp.indexOf(next) + 1] : 0;
@@ -152,10 +197,23 @@ function replayRoutes(run: EvidenceRun) {
 }
 
 function replayDecisions(
-	decisions: readonly EvidenceDecision[],
+	{ decisions, routes, health, refusals }: EvidenceRun,
 	minSavingsToSwitchMicros: number,
 	shiftOutcome: "rolled-back" | "reapplied",
 ) {
+	const [, shift, denied] = decisions;
+	const expected =
+		shiftOutcome === "reapplied"
+			? ["noop", shiftOutcome, "denied"]
+			: ["noop", shiftOutcome];
+	requireMatch(
+		decisions.length === expected.length &&
+			decisions.every(({ outcome }, index) => outcome === expected[index]) &&
+			isBetween(shift, undefined, routes[0]) &&
+			(!denied ||
+				(isBetween(denied, health.at(-1)) && isBetween(denied, refusals[0]))),
+		"routing decisions",
+	);
 	let incumbent: Host = "AWS";
 	for (const decision of decisions) {
 		requireMatch(netsMatch(decision.offers), "net prices");
@@ -188,11 +246,14 @@ function replayRequests(run: EvidenceRun) {
 	const denied = run.decisions.find(({ outcome }) => outcome === "denied");
 	requireMatch(
 		requests.every(
-			({ atMs, stage, host }) =>
-				atMs < firstRefusal &&
-				(host !== "Cloudflare" ||
-					(stage !== "baseline" && stage !== "restored")),
+			(request) => request.atMs < firstRefusal && matchesTimeline(run, request),
 		) &&
+			run.health.every(
+				(check) =>
+					matchesStableUrl(run, check) &&
+					(check.host === "AWS" ||
+						requests.some(({ stage }) => stage === check.stage)),
+			) &&
 			refusals.length > 0 === (denied !== undefined) &&
 			refusals.every(({ capMicros }) => capMicros === denied?.capMicros),
 		"requests",
@@ -221,14 +282,14 @@ function replayRun(run: EvidenceRun, minSavingsToSwitchMicros: number) {
 	])
 		requireMatch(inOrder(events), "clock");
 	const outcome = replayRoutes(run);
-	replayDecisions(run.decisions, minSavingsToSwitchMicros, outcome);
+	replayDecisions(run, minSavingsToSwitchMicros, outcome);
 	replayRequests(run);
 	return outcome;
 }
 
 function replayFault(run: EvidenceRun, fault: EvidenceFault) {
 	const recoveredAt = run.health.at(-1)?.atMs ?? 0;
-	const failed = run.requests.filter(({ status }) => status !== 200);
+	const failed = run.requests.filter((request) => !isServed(request));
 	const lastRamp = run.routes.at(-2)?.atMs ?? Number.POSITIVE_INFINITY;
 	requireMatch(
 		fault.recoveryMs === recoveredAt - fault.atMs &&
@@ -303,7 +364,10 @@ export function replayCheckoutEvidence(text: string) {
 		JSON.parse(text),
 	);
 	const savings = source.minSavingsToSwitchMicros;
-	requireMatch(replayRun(budget, savings) === "reapplied", "budget run");
+	requireMatch(
+		replayRun(budget, savings) === "reapplied" && budget.totals.failed === 0,
+		"budget run",
+	);
 	requireMatch(
 		replayRun(recovery.run, savings) === "rolled-back",
 		"recovery run",

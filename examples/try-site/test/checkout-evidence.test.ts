@@ -75,7 +75,7 @@ it.each<{
 	{
 		fact: "totals",
 		alter: ({ budget }) => {
-			budget.requests.splice(1, 1);
+			budget.requests.splice(0, 1);
 		},
 	},
 	{
@@ -107,6 +107,39 @@ it.each<{
 		fact: "requests",
 		alter: ({ budget }) => {
 			for (const refusal of budget.refusals) refusal.atMs = 250;
+		},
+	},
+	{
+		fact: "routing decisions",
+		alter: ({ recovery }) => {
+			recovery.run.decisions = [];
+		},
+	},
+	{
+		fact: "routing decisions",
+		alter: ({ recovery: { run } }) => {
+			run.decisions.push(...run.decisions.slice(-1));
+		},
+	},
+	{
+		fact: "routing decisions",
+		alter: ({ budget }) => {
+			for (const decision of budget.decisions.slice(1, 2)) decision.atMs = 350;
+		},
+	},
+	{
+		fact: "requests",
+		alter: ({ budget }) => {
+			for (const request of budget.requests.slice(2, 3))
+				request.stage = "ramp-100";
+		},
+	},
+	{
+		fact: "requests",
+		alter: ({ budget }) => {
+			for (const request of budget.requests.slice(2, 3))
+				Object.assign(request, { status: 502, host: null });
+			Object.assign(budget.totals, { cloudflare: 1, failed: 1 });
 		},
 	},
 	{

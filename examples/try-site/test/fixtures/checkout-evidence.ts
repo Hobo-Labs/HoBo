@@ -139,14 +139,15 @@ const evidence: CheckoutEvidence = {
 			],
 			requests: [
 				served(10, "baseline", "AWS", 3),
+				served(100, "ramp-10", "AWS", 2),
 				served(200, "ramp-50", "Cloudflare", 2),
 				{ atMs: 250, stage: "ramp-50", status: 502, ms: 4, host: null },
 				served(300, "restored", "AWS", 1),
 			],
 			refusals: [],
 			totals: {
-				requests: 4,
-				aws: 2,
+				requests: 5,
+				aws: 3,
 				cloudflare: 1,
 				failed: 1,
 				refused: 0,

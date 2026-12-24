@@ -144,9 +144,10 @@ node --import ./scripts/lib/ts-loader.mts examples/try-site/checkout-replay.ts c
 
 The replay recomputes every routing decision from the recorded prices, credit
 and cap. It derives the expected route changes from the health checks, and the
-totals, latency and recovery time from the individual requests. It refuses a
-file in which any of these differ. It loads no network module, so it cannot
-call a provider.
+totals, latency and recovery time from the individual requests. It also checks
+that each request happened while its recorded stage was active, and that every
+route change follows a decision. It refuses a file in which any of these
+differ. It loads no network module, so it cannot call a provider.
 
 The [evidence contract](data-models/checkout_evidence.cue) allows only local
 runs, synthetic prices and an unknown bill, and has no field for an endpoint or

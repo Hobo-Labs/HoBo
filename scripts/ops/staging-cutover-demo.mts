@@ -217,7 +217,11 @@ async function startTarget(version: string, onGet: () => void) {
 	const target = fork(
 		fileURLToPath(new URL("./checkout-target.mts", import.meta.url)),
 		[argvOperand(version)],
-		{ execArgv: [], stdio: ["ignore", "ignore", "inherit", "ipc"] },
+		{
+			detached: true,
+			execArgv: [],
+			stdio: ["ignore", "ignore", "inherit", "ipc"],
+		},
 	);
 	const url = await new Promise<string>((resolve, reject) => {
 		target.once("error", reject);
@@ -661,7 +665,7 @@ export function processDeps(): CutoverCommandDeps {
 		signal: interrupted.signal,
 		holdInterrupts() {
 			for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
-				process.once(name, () =>
+				process.on(name, () =>
 					interrupted.abort(new Error(`The run was interrupted by ${name}`)),
 				);
 		},
