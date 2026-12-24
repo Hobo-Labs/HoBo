@@ -1165,7 +1165,8 @@ command that opens that release. `Restored by plan` appears once a restore
 passes. A target waiting for its change window prints `Held OUTSIDE_WINDOW`.
 A target that ended as `UNKNOWN_OUTCOME` prints the `hobo cd rollback` command
 that names its Camp's current Set. Run it on the CD host, then propose a new
-plan.
+plan. `NOT_STARTED` means the host stopped before it sent anything. Propose a
+new plan; no rollback is needed.
 A version or revision that looks like a credential is refused, not printed.
 The final lines give the reasons for a hold, such as `OUTSIDE_WINDOW`,
 `APPROVAL_REQUIRED`, `DENIED` or `HEALTH_UNKNOWN`. A read with any of these
