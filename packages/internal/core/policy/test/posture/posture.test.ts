@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { JsonObject } from "@hobo/core/json";
 import { isJsonObject, type JsonValue } from "@hobo/core/json";
 import { compareSemver } from "@hobo/core/order";
 import { describe, expect, it } from "vitest";
@@ -109,6 +110,62 @@ describe("posture rule profile: parse, don't validate", () => {
 		);
 		const wrongProfile = { ...structuredClone(TLS_PACK), profile: "x" };
 		expect(() => parsePosturePack(wrongProfile)).toThrowError(PosturePackError);
+	});
+
+	const forbid = (clause: JsonObject) => ({
+		forbid: [{ field: "public", op: "eq", value: true, ...clause }],
+	});
+	it.each<[string, JsonObject, string]>([
+		["an unknown effect", { effect: "deny" }, "posture-effect-invalid"],
+		["an unknown severity", { severity: "fatal" }, "posture-severity-invalid"],
+		["an unnamed rule", { id: "" }, "posture-expected-string"],
+		[
+			"a kind that is not a token",
+			{ match: { kinds: ["a b"] } },
+			"posture-string-invalid",
+		],
+		[
+			"a match that is not an object",
+			{ match: "bucket" },
+			"posture-expected-object",
+		],
+		["no clauses", { forbid: [] }, "posture-clauses-missing"],
+		[
+			"an operand that is not a scalar",
+			forbid({ value: { a: 1 } }),
+			"posture-value-invalid",
+		],
+		[
+			"an oversized operand",
+			forbid({ value: "x".repeat(100_000) }),
+			"posture-value-too-long",
+		],
+		[
+			"a fix on a warn rule",
+			{ fix: [{ field: "public", value: false }] },
+			"posture-fix-unexpected",
+		],
+		[
+			"a fix of an undeclared field",
+			{ effect: "mutate", fix: [{ field: "owner", value: 1 }] },
+			"posture-field-undeclared",
+		],
+	])("refuses a rule with %s", (_name, change, code) => {
+		const [, warnRule] = TLS_PACK.rules;
+		expect(() =>
+			parsePosturePack({ ...TLS_PACK, rules: [{ ...warnRule, ...change }] }),
+		).toThrowError(expect.objectContaining({ code }));
+	});
+
+	it("refuses a pack of another schema or with one rule declared twice", () => {
+		const [rule] = TLS_PACK.rules;
+		for (const [change, code] of [
+			[{ schemaVersion: "other/v1" }, "posture-schema-version"],
+			[{ rules: [rule, rule] }, "posture-rule-duplicate"],
+		] as const)
+			expect(() => parsePosturePack({ ...TLS_PACK, ...change })).toThrowError(
+				expect.objectContaining({ code }),
+			);
 	});
 
 	it("every refusal names a path and a remediation", () => {

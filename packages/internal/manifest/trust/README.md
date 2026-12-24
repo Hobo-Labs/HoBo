@@ -19,6 +19,8 @@ or `unknown`-checked evidence all produce the same verdict: not selectable.
 - `requirement.ts` — `TrustRequirement`: what an operator demands. Defaults deny
   sponsor spend and bridge realization, because the cost of a permissive default
   is paid by whoever inherits the deployment.
+- `applicability.ts` — which checks a product definition may excuse, and when a
+  documented lifetime counts.
 - `evaluate.ts` — `evaluateTrust`, the gate, returning a `TrustVerdict` with
   sorted reasons and a deterministic digest.
 - `gates.ts` — `evaluateTrustBundle` for a whole solution's products at one
@@ -46,6 +48,37 @@ Because the parsed types are what `evaluateTrust` accepts, the gate contains no
 defensive re-checking: a requirement with a negative claim ceiling, or evidence
 citing an http source, is not a case the gate handles — it is a value that
 cannot reach it.
+
+## A check that cannot apply
+
+A static site has nothing to export, so it can never pass an export check. The
+product definition may list such checks in `inapplicableChecks`
+(`@hobo/manifest-request` owns the closed list and its reasons). The evidence
+records the same list under its signature. `evaluateTrust` and
+`evaluateTrustBundle` take the definition as `product` and refuse unless:
+
+- both lists match exactly, reason included;
+- the definition's own facts support each reason;
+- the evidence describes that definition.
+
+Without a `product`, every excused check is a refusal. An excused check is not a
+pass: a requirement that asks for it, through `requiredChecks` or
+`requireExportProfile`, still refuses. Failed, unknown and missing required
+checks refuse as before. Claim, ownership, cleanup and creator-access checks can
+never be excused.
+
+### A lifetime only the documentation states
+
+An expiry in the provider's response always wins. When there is none, evidence
+may carry a `documentedLifetime` with the source `provider-documentation`. It
+counts only when:
+
+- it cites one of the evidence sources, and a person read that page within
+  `PROVIDER_EVIDENCE_WINDOW_MS`;
+- the run saw the resource, and then saw it gone no later than
+  `DOCUMENTED_LIFETIME_TOLERANCE_MS` (10 minutes) after the documented time;
+- the length matches the definition's `claimDeadlineHours`;
+- the observation is no older than the requirement's maximum evidence age.
 
 ## The override is not a bypass
 

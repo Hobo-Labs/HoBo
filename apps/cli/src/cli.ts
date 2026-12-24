@@ -105,6 +105,7 @@ export interface ComposedHoboCliOptions {
 	 * server's channel); without it, a remote run says where to run instead.
 	 */
 	readonly ownerChannel?: OwnerChannel;
+	readonly ownerAbsent?: boolean;
 	readonly ownerSession?: Pick<
 		OwnerStoreSessions,
 		"credentials" | "status" | "entries" | "agentVault" | "reuseCdStore"
@@ -112,6 +113,8 @@ export interface ComposedHoboCliOptions {
 	readonly relaySessions?: RelayOwnerSessions;
 	readonly doctorHost?: import("./doctor-assistance.js").DoctorHost;
 	readonly ciAgentHost?: import("./ci-serve.js").CiAgentHost;
+	readonly trialResourceRemovers?: import("./trial-sweep.js").TrialSweepInput["removers"];
+	readonly hostOwnsTrialStore?: boolean;
 	/**
 	 * The clock steps that wait on a provider use (the Vercel device grant's
 	 * polling, RFC 8628): the system's by default; a spec drives it virtually.
@@ -273,6 +276,8 @@ export function createComposedHoboCli(
 			);
 			return createBrokerAwareUpCommand({
 				...(deployRuntime ? { runtime: deployRuntime } : undefined),
+				offerRuntime: runtime,
+				ownerAbsent: options.ownerAbsent === true,
 				persistentLocal: !explicitFixture,
 				ownerEntries: containerOwner
 					? (cwd) => containerOwner.entries(cwd, "cd")
@@ -546,6 +551,7 @@ export function createComposedHoboCli(
 										createBrokerAwareUpCommand({
 											runtime: placed,
 											persistentLocal: !explicitFixture,
+											ownerAbsent: options.ownerAbsent === true,
 											authMdFetch: options.authMdFetch ?? fetch,
 										}),
 								}),
@@ -753,11 +759,22 @@ export function createComposedHoboCli(
 				const { createServeControlCommand } = await import(
 					"./serve-control-command.js"
 				);
-				return createServeControlCommand(
-					options.controlMounts
+				return createServeControlCommand({
+					...(options.controlMounts
 						? { controlMounts: options.controlMounts }
-						: undefined,
-				);
+						: undefined),
+					hostOwnsTrialStore: options.hostOwnsTrialStore === true,
+					sweepTrials: async (signal, report) => {
+						const { sweepTrials } = await import("./trial-sweep.js");
+						return sweepTrials({
+							runtime,
+							now: Date.now,
+							signal,
+							report,
+							removers: options.trialResourceRemovers ?? {},
+						});
+					},
+				});
 			}),
 			status: lazyCommand(async () => {
 				const { createStatusCommand } = await import("./status-command.js");
@@ -798,7 +815,10 @@ export function createComposedHoboCli(
 			}),
 			offer: lazyCommand(async () => {
 				const { createOfferCommand } = await import("./offer-command.js");
-				return createOfferCommand({ runtime });
+				return createOfferCommand({
+					runtime,
+					ownerAbsent: options.ownerAbsent === true,
+				});
 			}),
 			registry: lazyCommand(async () => {
 				const { createRegistryCommand } = await import("./registry-command.js");
@@ -825,7 +845,14 @@ export function createComposedHoboCli(
 			}),
 			runbook: lazyCommand(async () => {
 				const { createRunbookCommand } = await import("./runbook-command.js");
-				return createRunbookCommand({ runtime });
+				return createRunbookCommand({
+					runtime,
+					cliFactory: (yardRuntime) =>
+						createComposedHoboCli({
+							yardRuntime,
+							ownerAbsent: true,
+						}),
+				});
 			}),
 			erase: lazyCommand(async () => {
 				const { createEraseCommand } = await import("./erase-command.js");
