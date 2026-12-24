@@ -1,3 +1,12 @@
+import {
+	createProvider,
+	type EvaluationContext,
+	LlmGrader,
+	type Provider,
+	resolveTargetDefinition,
+} from "@agentv/core";
+import type { AgentVMetric } from "../src/index.js";
+
 export const REGION = {
 	regionId: "region-classifyTicket-body",
 	artifactRef: "git://repo/src/support.ts#classifyTicket",
@@ -47,5 +56,44 @@ export function trajectory(
 			rubricRef: "rubric://support/classifier@1.0.0",
 			score: reward,
 		},
+	};
+}
+
+export function openAiJudge(baseUrl: string, model: string): Provider {
+	return createProvider(
+		resolveTargetDefinition(
+			{
+				name: "judge",
+				provider: "openai",
+				base_url: "${{ JUDGE_URL }}",
+				api_key: "${{ JUDGE_KEY }}",
+				model: "${{ JUDGE_MODEL }}",
+			},
+			{ JUDGE_URL: baseUrl, JUDGE_KEY: "local", JUDGE_MODEL: model },
+		),
+	);
+}
+
+export function judged(
+	provider: Provider,
+	criteria: string,
+	maxOutputTokens = 512,
+): AgentVMetric {
+	const grader = new LlmGrader({
+		resolveGraderProvider: async () => provider,
+		temperature: 0,
+		maxOutputTokens,
+	});
+	return {
+		kind: "custom",
+		run: (candidate) =>
+			grader.evaluate({
+				evalCase: { id: "judged", criteria },
+				candidate,
+				provider,
+				attempt: 0,
+				promptInputs: { question: criteria },
+				now: new Date(0),
+			} as EvaluationContext),
 	};
 }

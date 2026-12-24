@@ -129,8 +129,8 @@ Product: hobo
 - Capability: { port: hobo:mcp, resource: tool:recipes, verb: call }
 
 ### offer
-- Role: read-only
-- Summary: Compile a deployment offer and its consent requirements
+- Role: identity
+- Summary: Compile a deployment offer, then accept or decline those exact terms
 - CLI: `hobo offer`
 - MCP tool: `offer`
 - Capability: { port: hobo:mcp, resource: tool:offer, verb: call }

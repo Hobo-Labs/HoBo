@@ -10,11 +10,8 @@ import {
 	createIdentityAssertionVerifier,
 	fleetSignInFactories,
 } from "@hobo/fleet-signin";
-import {
-	createRuntimeLocalEventStore,
-	defaultDbPath,
-} from "@hobo/runtime-local";
 import { composeAuthority } from "../compose/profile.js";
+import { createSqliteFleetStore } from "../compose/sqlite-store.js";
 import { createAuthorityHandler } from "../service/http.js";
 import { serveAuthority } from "../service/node.js";
 import { boot, fail, onShutdown, stderrLog } from "./common.js";
@@ -34,12 +31,7 @@ const composed = await composeAuthority(config, {
 	log: stderrLog,
 	connectBus: connectAuthorityBus,
 	journalStore: createJournalEventStore,
-	sqliteStore: (dataDir) =>
-		createRuntimeLocalEventStore({
-			dataDir,
-			dbPath: defaultDbPath(dataDir),
-			clock: { now: () => new Date(now()).toISOString() },
-		}),
+	sqliteStore: (dataDir) => createSqliteFleetStore(dataDir, now),
 	startCallout: startCalloutResponder,
 });
 if (!composed.ok) fail(composed.error.message);

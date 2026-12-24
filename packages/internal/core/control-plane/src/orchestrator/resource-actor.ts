@@ -29,7 +29,7 @@ import {
 	iacExecutionId,
 } from "../executor/executor.js";
 import type { ResourcePlan } from "../plan-types.js";
-import { currentFenceToken } from "../store/index.js";
+import { loadFenceToken } from "../store/index.js";
 import {
 	requireApplyOpen,
 	requireDestroyAllowed,
@@ -501,7 +501,7 @@ export async function reconcileResource(
 			return { kind: "reconciliation-required", snapshot };
 		}
 
-		const fenceToken = currentFenceToken(deps.store, stream);
+		const fenceToken = await loadFenceToken(deps.store, stream);
 		const appendOpts = {
 			actor: ctx.actor,
 			tenant: ctx.tenant,
@@ -827,7 +827,7 @@ export async function destroyResource(
 				reason: "reconciliation required before destroy",
 			};
 
-		const fenceToken = currentFenceToken(deps.store, stream);
+		const fenceToken = await loadFenceToken(deps.store, stream);
 		const appendOpts = {
 			actor: ctx.actor,
 			tenant: ctx.tenant,
