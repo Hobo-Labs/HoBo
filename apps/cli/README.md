@@ -374,7 +374,8 @@ each client and issue HoBo-compatible identity claims for the same audience.
 Only advertise `chatgpt`, `claude` or another name when the issuer actually supports
 that route. Never put secrets or inference credentials in this map. Selecting an
 identity does not choose an inference harness or confer GitHub App permissions.
-Omit the map to retain the single-issuer or relay flow.
+Omit the map to retain the single-issuer or relay flow. A token may omit `nbf`, as
+Keycloak's do; `hobo login` still checks one that is present.
 
 The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
