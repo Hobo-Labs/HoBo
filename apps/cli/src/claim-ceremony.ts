@@ -33,6 +33,7 @@ import {
 	claimOwnerScope,
 	createFileOneTimeActionStore,
 } from "./one-time-action-store-file.js";
+import { mayClaimProject } from "./project-ownership.js";
 
 // The ownership ceremony verbs.
 //
@@ -243,6 +244,18 @@ async function performClaimCeremony(
 			? input.flags.home
 			: defaultHoboHome(env);
 
+	const noClaimBundle: CommandResult = {
+		ok: false,
+		status: "no_claim_bundle",
+		code: "HOBO_CLAIM_NO_BUNDLE",
+		message: `hobo claim ${input.subcommand}: no claim bundle for "${deploymentRef}".`,
+		remediation: [
+			"Run `hobo offer <recipe-id>` and accept it, then deploy, to create a claim bundle.",
+		],
+		data: { command: "claim", subcommand: input.subcommand, deploymentRef },
+	};
+	if (!(await mayClaimProject(runtime.store, projectDir))) return noClaimBundle;
+
 	let snapshot = await loadClaimState(runtime, deploymentRef, nowMs);
 	if (
 		snapshot.state.bundle === undefined &&
@@ -261,18 +274,7 @@ async function performClaimCeremony(
 		};
 	}
 
-	if (snapshot.commandCount === 0) {
-		return {
-			ok: false,
-			status: "no_claim_bundle",
-			code: "HOBO_CLAIM_NO_BUNDLE",
-			message: `hobo claim ${input.subcommand}: no claim bundle for "${deploymentRef}".`,
-			remediation: [
-				"Run `hobo offer <recipe-id>` and accept it, then deploy, to create a claim bundle.",
-			],
-			data: { command: "claim", subcommand: input.subcommand, deploymentRef },
-		};
-	}
+	if (snapshot.commandCount === 0) return noClaimBundle;
 	const itemId = input.args[0];
 	if (itemId === undefined && input.subcommand !== "status") {
 		return {
