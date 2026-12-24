@@ -1,4 +1,5 @@
 import { defineRule, type ESTree } from "@oxlint/plugins";
+import type { FunctionExpression, Property } from "../shared/nodes.ts";
 
 const PACT_REPLAYS = new Set([
 	"pactBackedTransport",
@@ -7,7 +8,9 @@ const PACT_REPLAYS = new Set([
 const DOUBLE_KEYS = new Set(["fetch", "fetchImpl", "transport"]);
 const DOUBLE_TYPES = new Set(["HttpTransport"]);
 
-function isFunction(node: ESTree.Node | null | undefined): boolean {
+function isFunction(
+	node: ESTree.Node | null | undefined,
+): node is ESTree.ArrowFunctionExpression | FunctionExpression {
 	return (
 		node?.type === "ArrowFunctionExpression" ||
 		node?.type === "FunctionExpression"
@@ -18,7 +21,7 @@ function onlyRefuses(node: ESTree.Node | null | undefined): boolean {
 	if (
 		(node?.type !== "ArrowFunctionExpression" &&
 			node?.type !== "FunctionExpression") ||
-		node.body.type !== "BlockStatement"
+		node.body?.type !== "BlockStatement"
 	)
 		return false;
 	const statements = node.body.body;
@@ -49,7 +52,7 @@ function isDoubleType(node: ESTree.Node | null | undefined): boolean {
 	);
 }
 
-function isDefaultExport(node: ESTree.Property): boolean {
+function isDefaultExport(node: Property): boolean {
 	const owner = node.parent;
 	return (
 		owner?.type === "ObjectExpression" &&
@@ -57,7 +60,7 @@ function isDefaultExport(node: ESTree.Property): boolean {
 	);
 }
 
-function propertyName(node: ESTree.Property): string | undefined {
+function propertyName(node: Property): string | undefined {
 	if (node.computed) return undefined;
 	if (node.key.type === "Identifier") return node.key.name;
 	return node.key.type === "Literal" ? String(node.key.value) : undefined;
@@ -118,7 +121,7 @@ function children(node: ESTree.Node): ESTree.Node[] {
 		const items: unknown[] = Array.isArray(value) ? value : [value];
 		return items.filter(
 			(item): item is ESTree.Node =>
-				item !== null &&
+				item instanceof Object &&
 				Object.prototype.toString.call(item) === "[object Object]" &&
 				"type" in item,
 		);
@@ -381,7 +384,7 @@ function isBindingKey(node: ESTree.Node | null | undefined): boolean {
 	return name !== undefined && BINDING_NAME.test(name);
 }
 
-function ownerName(node: ESTree.Property): string | undefined {
+function ownerName(node: Property): string | undefined {
 	const owner = node.parent;
 	if (owner?.type !== "ObjectExpression") return undefined;
 	const declarator = owner.parent;
@@ -391,11 +394,11 @@ function ownerName(node: ESTree.Property): string | undefined {
 		: undefined;
 }
 
-function isAccessor(node: ESTree.Property): boolean {
+function isAccessor(node: Property): boolean {
 	return node.kind === "get" || node.kind === "set";
 }
 
-function isServiceBinding(node: ESTree.Property): boolean {
+function isServiceBinding(node: Property): boolean {
 	const owner = node.parent;
 	return owner?.type === "ObjectExpression" && isBindingKey(owner.parent);
 }

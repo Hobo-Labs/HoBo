@@ -35,6 +35,7 @@ import {
 	type WindowData,
 	type WorkflowJob,
 } from "../ci/ci-health.mts";
+import { BUDGET, keptForOthers } from "../ci/github-allowance.mts";
 
 type Recorded = Readonly<{
 	now: string;
@@ -134,7 +135,12 @@ describe("ci-health signals from recorded pages", () => {
 		signalH8(
 			[
 				{
-					run: { id: 1, htmlUrl: "https://run", createdAt: "" },
+					run: {
+						id: 1,
+						htmlUrl: "https://run",
+						createdAt: "",
+						ranNothingWatched: false,
+					},
 					jobs: [
 						{
 							id: 1,
@@ -203,6 +209,7 @@ describe("ci-health signals from recorded pages", () => {
 				{
 					token: "",
 					requests: () => 0,
+					allowance: () => undefined,
 					raw: () => Promise.reject(new Error("unused")),
 					github: answer,
 				},
@@ -274,6 +281,7 @@ describe("ci-health signals from recorded pages", () => {
 				id: 1,
 				htmlUrl: "https://github.com/Hobo-Labs/HoBo/actions/runs/1",
 				createdAt: "2026-11-14T10:05:15Z",
+				ranNothingWatched: false,
 			},
 			jobs,
 			annotations: new Map(),
@@ -314,6 +322,7 @@ describe("ci-health signals from recorded pages", () => {
 				id: 1,
 				htmlUrl: "https://github.com/Hobo-Labs/HoBo/actions/runs/1",
 				createdAt: "2026-11-14T10:05:15Z",
+				ranNothingWatched: false,
 			},
 			jobs,
 			annotations: new Map(),
@@ -658,6 +667,7 @@ type Call = Readonly<{ method: string; url: string; body: string }>;
 
 type ApiOptions = Readonly<{
 	previous?: Buffer;
+	headers?: Readonly<Record<string, string>>;
 	rateLimitAt?: RegExp;
 	oneBadGatewayAt?: RegExp;
 	openIssues?: readonly JsonValue[];
@@ -683,10 +693,10 @@ function fakeApi(
 ): typeof fetch {
 	const answer = (url: string, method: string, body: string): Response => {
 		if (options.rateLimitAt?.test(url))
-			return new Response("{}", {
-				status: 403,
-				headers: { "x-ratelimit-remaining": "0" },
-			});
+			return new Response(
+				'{"message":"API rate limit exceeded for installation."}',
+				{ status: 403, headers: { "x-ratelimit-remaining": "0" } },
+			);
 		const path = url.replace("https://api.github.com", "");
 		if (path.includes("/actions/artifacts?"))
 			return json({
@@ -744,6 +754,12 @@ function fakeApi(
 				: json({ number: 77 }, 201);
 		return json({ message: "Not Found" }, 404);
 	};
+	const send = (url: string, method: string, body: string): Response => {
+		const response = answer(url, method, body);
+		for (const [name, value] of Object.entries(options.headers ?? {}))
+			response.headers.set(name, value);
+		return response;
+	};
 	return async (input, init) => {
 		const url = String(input);
 		const method = init?.method ?? "GET";
@@ -753,7 +769,7 @@ function fakeApi(
 			!calls.some((call) => call.url === url);
 		calls.push({ method, url, body });
 		if (failOnce) return json({}, 502);
-		return answer(url, method, body);
+		return send(url, method, body);
 	};
 }
 
@@ -964,7 +980,7 @@ describe("ci-health run", () => {
 		});
 		assert.equal(result.code, 2);
 		assert.equal(result.report.outcome, "failed");
-		assert.match(result.report.failure, /rate limit/);
+		assert.match(result.report.failure, /rate limited: .*allowance is spent/);
 		assert.equal(result.report.windowEnd, "2026-11-12T10:30:00.000Z");
 		const jobRequests = result.calls.filter((call) =>
 			call.url.includes("/jobs?"),
@@ -1000,6 +1016,7 @@ describe("ci-health run", () => {
 			token: "",
 			apiUrl: "https://api.github.com",
 			fetch: async () => json({}, 502),
+			reader: "ci-health",
 		});
 		await assert.rejects(http.github("/runs"), /GitHub answered 502/);
 		assert.equal(http.requests(), 2);
@@ -1016,6 +1033,7 @@ describe("ci-health run", () => {
 			apiUrl: "https://api.github.com",
 			fetch: async (url: string | URL | Request) =>
 				json({}, String(url).endsWith("/transient") ? 503 : 200),
+			reader: "ci-health" as const,
 		};
 		const http = createHttp(options);
 		for (let retry = 0; retry < 5; retry++)
@@ -1043,14 +1061,14 @@ describe("ci-health run", () => {
 		assert.equal(result.report.signals.H8.state, "unknown");
 	});
 
-	it("reads a 477-run window including legacy routes beyond the first API page", async () => {
-		const fixture = largestWindow(477, 0);
+	it("reads a 400-run window including legacy routes beyond the first API page", async () => {
+		const fixture = largestWindow(400, 0);
 		const result = await runMain({
 			...fixture,
-			jobs: { "5476": clear.jobs["101"] ?? [] },
+			jobs: { "5399": clear.jobs["101"] ?? [] },
 			annotations: clear.annotations,
 		});
-		assert.equal(result.report.runs, 477);
+		assert.equal(result.report.runs, 400);
 		assert.equal(result.report.truncated, false);
 		assert.equal(result.report.signals.H8.state, "clear");
 		assert.ok(
@@ -1065,8 +1083,67 @@ describe("ci-health run", () => {
 		);
 	});
 
+	it("lists runs that ran no watched job without reading their jobs", async () => {
+		const [run] = clear.runs;
+		const wakeup = (id: number, conclusion: string, path: string) => ({
+			...Object(run),
+			id,
+			conclusion,
+			path,
+		});
+		const reaper = ".github/workflows/merge-queue-reaper.yml";
+		const fabric = ".github/workflows/hobo-ci.yml";
+		const result = await runMain({
+			...clear,
+			runs: [
+				wakeup(9001, "skipped", fabric),
+				wakeup(9002, "cancelled", reaper),
+				wakeup(9003, "cancelled", fabric),
+				wakeup(9004, "success", reaper),
+			],
+			jobs: {},
+			annotations: {},
+		});
+		assert.equal(result.report.runs, 4);
+		assert.deepEqual(
+			result.calls
+				.flatMap((call) => /\/runs\/(\d+)\/jobs/u.exec(call.url)?.[1] ?? [])
+				.sort(),
+			["9003", "9004"],
+		);
+	});
+
+	it("gives way to required checks and recovery, and leaves its window to the next run", async () => {
+		const hourAhead = String(Date.parse(clear.now) / 1000 + 3600);
+		const remaining = (left: number) =>
+			runMain(clear, {
+				headers: {
+					"x-ratelimit-limit": String(BUDGET.hourlyLimit),
+					"x-ratelimit-remaining": String(left),
+					"x-ratelimit-reset": hourAhead,
+				},
+			});
+		const kept = keptForOthers(BUDGET);
+		const enough = await remaining(kept);
+		assert.equal(enough.report.outcome, "clear");
+		const short = await remaining(kept - 1);
+		assert.equal(short.report.outcome, "failed");
+		assert.equal(short.report.windowEnd, short.report.windowStart);
+		assert.equal(
+			short.calls.filter((call) => call.url.includes("/actions/runs?")).length,
+			0,
+		);
+	});
+
 	it("reports truncated when the run page limit is exceeded", async () => {
-		const result = await runMain(largestWindow(MAX_RUNS + 1, 0));
+		const window = largestWindow(MAX_RUNS + 1, 0);
+		const result = await runMain({
+			...window,
+			runs: window.runs.map((run) => ({
+				...Object(run),
+				conclusion: "skipped",
+			})),
+		});
 		assert.equal(result.report.truncated, true);
 		assert.equal(result.report.runs, MAX_RUNS);
 		assert.equal(result.report.signals.H8.state, "unknown");
@@ -1109,7 +1186,11 @@ describe("ci-health workflow", () => {
 		].map((match) => match[1] ?? "");
 		assert.ok(imports.length > 0);
 		for (const specifier of imports)
-			assert.match(specifier, /^(?:node:|\.\.?\/)/, specifier);
+			assert.match(
+				specifier,
+				/^(?:node:|\.\.?\/|#hobo\/ci-core\/stranded-sweep$)/,
+				specifier,
+			);
 	});
 
 	it("runs every two hours and on dispatch, checks out only the monitor and uploads every report", () => {

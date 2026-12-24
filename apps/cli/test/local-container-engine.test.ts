@@ -707,6 +707,10 @@ describe("interrupted local container starts", () => {
 			const failed = engine().start((phase) => phases.push(phase));
 			await expect(failed).rejects.toThrow(reason);
 			await expect(failed).rejects.toThrow("Run `hobo up` again to retry");
+			await expect(failed).rejects.toMatchObject({
+				pending: new Set(["db", "web"]),
+				failed: reason !== "Service db timed out",
+			});
 			await expect(failed).rejects.not.toThrow("Service web");
 			expect(phases).toEqual(["Starting"]);
 			expect(docker.containers.size).toBe(0);

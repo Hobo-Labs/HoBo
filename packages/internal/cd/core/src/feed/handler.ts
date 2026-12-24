@@ -46,6 +46,7 @@ import {
 	OBSERVE_ATTRIBUTES_LIMIT_BYTES,
 	RESOLVED_SET_MEDIA_TYPE,
 } from "../events.js";
+import { createCampContact } from "../inventory/contact.js";
 import type {
 	AgentEnrollment,
 	ArtifactStore,
@@ -187,6 +188,7 @@ export function createDeliveryFeedHandler(
 	d: DeliveryFeedDeps,
 ): DeliveryFeedHandler {
 	const journal = createFeedJournal({ store: d.store, tenant: d.tenant });
+	const contact = createCampContact(d);
 	const contentLeases = new Map<
 		string,
 		{ lease: ReconcilerLease; key: string }
@@ -796,6 +798,8 @@ export function createDeliveryFeedHandler(
 		const auth = await authenticated(request);
 		if (!auth.ok) return refuse(auth.reasons);
 		const record = auth.value;
+		for (const campId of record.campIds)
+			contact(campId as CampId).catch(() => undefined);
 		if (path === FEED_ROUTES.leases) return claim(record, body);
 		if (path === FEED_ROUTES.leaseRenew) return leaseOp(record, body, "renew");
 		if (path === FEED_ROUTES.leaseRelease)

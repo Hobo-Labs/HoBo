@@ -19,7 +19,7 @@ const actions = {
 	reachability:
 		"Check that the host is on and connected and that its address belongs to this installation, then refresh.",
 	backup:
-		"Check the backup destination and run the backup again. The last verified backup is kept.",
+		"Check the backup destination and run the backup again. Earlier backups are kept.",
 } satisfies Record<Condition, string>;
 const conditions = ["disk", "reachability", "backup"] as const;
 
