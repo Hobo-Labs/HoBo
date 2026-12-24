@@ -18,7 +18,7 @@ type Container = Readonly<{
 	Service: string;
 	State: string;
 	Health: string;
-	Image: string;
+	Labels: string;
 }>;
 
 const mebibyte = 1024 * 1024;
@@ -39,14 +39,14 @@ const recoveries = new Map([
 
 function container(row: JsonValue): Container {
 	if (isJsonObject(row)) {
-		const { Health, Image, Service, State } = row;
+		const { Health, Labels, Service, State } = row;
 		if (
 			isJsonString(Service) &&
 			isJsonString(State) &&
 			isJsonString(Health) &&
-			isJsonString(Image)
+			isJsonString(Labels)
 		)
-			return { Service, State, Health, Image };
+			return { Service, State, Health, Labels };
 	}
 	throw new Error("Docker Compose returned an unreadable container list.");
 }
@@ -145,9 +145,10 @@ export function localNodObserver({
 			]);
 			const removed = found?.length === 0 && challenge === undefined;
 			const server = found?.find(({ Service }) => Service === "server");
-			const running = /^nod-server:([a-f0-9]{40})$/u.exec(
-				server?.Image ?? "",
-			)?.[1];
+			const running =
+				/(?:^|,)org\.opencontainers\.image\.revision=([a-f0-9]{40})(?:,|$)/u.exec(
+					server?.Labels ?? "",
+				)?.[1];
 			const services = Object.keys(nod.resources).map((name): Service => {
 				const service: Service = {
 					name,
@@ -190,4 +191,16 @@ export function localNodObserver({
 			return disk ? { ...observation, disk } : observation;
 		},
 	};
+}
+
+export function localObserver({
+	project,
+	...input
+}: Omit<Parameters<typeof localNodObserver>[0], "containers"> & {
+	readonly project: string;
+}) {
+	return localNodObserver({
+		...input,
+		containers: (signal) => readContainers(project, signal),
+	});
 }

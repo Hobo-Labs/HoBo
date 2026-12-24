@@ -732,6 +732,7 @@ fixes it. Remove one as soon as its parent allows the fixed version:
 | `@vercel/cli-config>zod` | every `@vercel` package uses a `cli-config` that depends on zod 4.6.6 or later |
 | `@bytecodealliance/jco-std>minimatch` | `jco-std` 0.12.3 or later is installed |
 | `@earendil-works/pi-coding-agent>minimatch`, `@earendil-works/pi-coding-agent>semver` | the coding agent depends on `minimatch` 11.0.10 and `semver` 7.8.6 or later |
+| `@opencode/util>cross-spawn` | `@ai-sdk/harness-opencode` 2.0.11 or later is installed |
 | `@opentelemetry/core@2.5.1`, `@opentelemetry/core@2.7.1` | `@agentv/core` and the Dagger SDK use OpenTelemetry 2.8.0 or later |
 | `@vercel/queue>minimatch` | `@vercel/queue` depends on `minimatch` 11.0.10 or later |
 | `firecrawl>axios` | `firecrawl` 4.61.0 or later is installed |
@@ -761,6 +762,13 @@ pnpm update -r --depth Infinity <package...> --lockfile-only --no-save --ignore-
 pnpm adds every younger version it accepts to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. Delete those
 entries before committing. `standards:check` refuses them, and any change to the three settings
 (`scripts/checks/release-age-settings.mts`), because exceptions belong in `release_age.cue` with a reason.
+
+The [`release-age` lane](../ci/lanes.md#seven-day-wait-on-new-versions) checks the wait on every pull request that
+changes `pnpm-lock.yaml`, however the versions got there. It fails on an added version that has been on npm for
+less than seven days. Run `node scripts/ci/release-age.mts --base=origin/main` before pushing. If it refuses a
+version, pick an older one, wait until the date it prints, or, for a security fix that cannot wait, add an
+exception to [`release_age.cue`](../../scripts/ci/data-models/release_age.cue). A Dependabot security update can be
+younger than a week and then needs that exception too.
 
 The [`release-age` lane](../ci/lanes.md#seven-day-wait-on-new-versions) checks the wait on every pull request that
 changes `pnpm-lock.yaml`, however the versions got there. It fails on an added version that has been on npm for

@@ -148,8 +148,8 @@ import (
 // verification.Completed body. A completed result always has a verdict and a
 // finish time; a PASS has at least one check and no failing one.
 #VerificationResultRecord: {
-	verificationId: =~"^ver-[0-9a-f]{32}$"
-	buildId:      string & !=""
+	verificationId: #VerificationId
+	buildId:        string & !=""
 	campId:         string & !=""
 	verdict:        #VerificationVerdict & !="VERIFICATION_VERDICT_UNSPECIFIED"
 	checks?:        [...#CheckOutcomeRecord]
@@ -174,8 +174,8 @@ import (
 
 // verification.Started body: identity, start instant and the spec as parsed.
 #VerificationStarted: {
-	verificationId: =~"^ver-[0-9a-f]{32}$"
-	buildId:      string & !=""
+	verificationId: #VerificationId
+	buildId:        string & !=""
 	campId:         string & !=""
 	cohortAware:    bool
 	deployment?: {
@@ -184,4 +184,39 @@ import (
 	}
 	startedAt: #Timestamp
 	spec:      {...}
+	rerun?:    #VerificationRerunRecord
+}
+
+#VerificationId: =~"^ver-[0-9a-f]{32}$"
+#Explanation:    string & =~"\\S" & strings.MaxRunes(1024)
+#RequestKey:     string & =~#"^[^\x00-\x1f\x7f]{1,128}$"# & =~#"\S"#
+
+#VerificationRerunRequest: {
+	verificationId!: #VerificationId
+	reason!:         #Explanation
+	idempotencyKey!: #RequestKey
+}
+
+#VerificationStopRequest: {
+	verificationId!: #VerificationId
+	reason!:         #Explanation
+}
+
+#VerificationRerunRecord: {
+	rerunOf:     #VerificationId
+	setId:       string & !=""
+	reason:      #Explanation
+	requestedBy: string & !=""
+	decisionId:  string & !=""
+}
+
+#VerificationStopCause: "VERIFICATION_STOP_CAUSE_REQUESTED" | "VERIFICATION_STOP_CAUSE_SUPERSEDED" | "VERIFICATION_STOP_CAUSE_UNOBSERVED"
+
+#VerificationStoppedRecord: {
+	verificationId: #VerificationId
+	cause:          #VerificationStopCause
+	reason:         #Explanation
+	stoppedAt:      #Timestamp
+	{cause: "VERIFICATION_STOP_CAUSE_REQUESTED", requestedBy: string & !="", decisionId: string & !=""} |
+		{cause: "VERIFICATION_STOP_CAUSE_SUPERSEDED" | "VERIFICATION_STOP_CAUSE_UNOBSERVED", requestedBy?: _|_, decisionId?: _|_}
 }

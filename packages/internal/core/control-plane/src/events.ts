@@ -50,6 +50,7 @@ export const CLOUD_EVENTS = Object.freeze({
 	DeploymentReopened: "deployment.Reopened",
 	RecoveryEvidenceRecorded: "deployment.RecoveryEvidenceRecorded",
 	DeploymentClaimed: "deployment.Claimed",
+	DeploymentHeld: "deployment.Held",
 	// Crypto-shred erasure REQUEST for a data subject (HOBO-295). Append-only —
 	// historical events are never rewritten; projections redact the subject on
 	// rebuild.
@@ -82,8 +83,13 @@ export function deploymentClaimed(data: {
 	deploymentId: string;
 	previousOwner?: DeploymentOwner;
 	newOwner: DeploymentOwner;
+	accepted?: boolean;
 }): EventInput {
 	return { type: CLOUD_EVENTS.DeploymentClaimed, data };
+}
+
+export function deploymentHeld(data: { deploymentId: string }): EventInput {
+	return { type: CLOUD_EVENTS.DeploymentHeld, data };
 }
 
 export function subjectErasureRequested(data: {

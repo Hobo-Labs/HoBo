@@ -61,11 +61,30 @@ export const RUNNER_LABELS: ReadonlySet<string> = new Set([
 	"hobo",
 	"hobo-trunk",
 ]);
-export const PAID_HOSTED_LABELS: ReadonlySet<string> = new Set([
+export const STANDARD_HOSTED_LABELS: ReadonlySet<string> = new Set([
+	"macos-15",
+	"macos-15-intel",
+	"macos-26",
+	"macos-26-intel",
+	"macos-latest",
+	"ubuntu-22.04",
+	"ubuntu-22.04-arm",
 	"ubuntu-24.04",
+	"ubuntu-24.04-arm",
 	"ubuntu-26.04",
+	"ubuntu-26.04-arm",
 	"ubuntu-latest",
+	"ubuntu-slim",
+	"windows-11-arm",
+	"windows-11-vs2026-arm",
+	"windows-2022",
+	"windows-2025",
+	"windows-2025-vs2026",
+	"windows-latest",
+	"xcode-27",
 ]);
+const HOSTED_IMAGE_LABEL = /^(?:macos|ubuntu|windows|xcode)-/u;
+const HOSTED_RUNNER_NAME = /^GitHub Actions \d+$/u;
 
 export const NOTICE_TITLE = "hobo-ci-route";
 export const FALLBACK_TITLE = "hobo-ci-route-fallback";
@@ -154,6 +173,7 @@ export type RunPages = Readonly<{
 export type WindowData = Readonly<{
 	runs: readonly RunPages[];
 	relay: RelayFreshness;
+	visibility: Visibility;
 }>;
 
 export function parseRuns(page: JsonValue | undefined): WorkflowRun[] {
@@ -231,6 +251,13 @@ export type RefusalMinutes = {
 	unrouted: number;
 };
 
+export type HostedMinutes = Readonly<{
+	total: number;
+	byRefusal: RefusalMinutes;
+}>;
+
+export type Visibility = "public" | "private" | "unread";
+
 export type Signals = Readonly<{
 	H1: SignalResult;
 	H6: SignalResult;
@@ -251,7 +278,8 @@ export type HealthReport = Readonly<{
 	runs: number;
 	requests: number;
 	signals: Signals;
-	paidMinutes: Readonly<{ total: number; byRefusal: RefusalMinutes }>;
+	paidMinutes: HostedMinutes;
+	freeHostedMinutes: HostedMinutes;
 }>;
 
 export type Thresholds = Readonly<{
@@ -433,13 +461,21 @@ export function runRefusal(entry: RouteEvidence): Refusal {
 	return last.tier === "github" ? "fallback" : "fleet";
 }
 
-export function paidMinutes(job: WorkflowJob): number {
-	if (!job.labels.some((label) => PAID_HOSTED_LABELS.has(label))) return 0;
-	if (
-		PAID_EXCLUDED_JOBS.has(job.name) ||
-		!/^GitHub Actions \d+$/.test(job.runnerName)
-	)
-		return 0;
+export function hostedRunner(
+	job: WorkflowJob,
+): "standard" | "larger" | undefined {
+	const standard = job.labels.some((label) =>
+		STANDARD_HOSTED_LABELS.has(label),
+	);
+	if (HOSTED_RUNNER_NAME.test(job.runnerName))
+		return standard ? "standard" : "larger";
+	return !standard && job.labels.some((label) => HOSTED_IMAGE_LABEL.test(label))
+		? "larger"
+		: undefined;
+}
+
+export function hostedMinutes(job: WorkflowJob): number {
+	if (PAID_EXCLUDED_JOBS.has(job.name) || !hostedRunner(job)) return 0;
 	const started = ms(job.startedAt);
 	const completed = ms(job.completedAt);
 	if (started === undefined || completed === undefined) return 0;
@@ -448,50 +484,83 @@ export function paidMinutes(job: WorkflowJob): number {
 
 export type PaidMinutesResult = Readonly<{
 	result: SignalResult;
-	byRefusal: RefusalMinutes;
-	total: number;
+	paid: HostedMinutes;
+	free: HostedMinutes;
 }>;
+
+const noMinutes = (): RefusalMinutes => ({
+	pin: 0,
+	fleet: 0,
+	fallback: 0,
+	unrouted: 0,
+});
+
+function totalled(byRefusal: RefusalMinutes): HostedMinutes {
+	return {
+		total: Object.values(byRefusal).reduce((sum, value) => sum + value, 0),
+		byRefusal,
+	};
+}
+
+function minutesText(minutes: HostedMinutes): string {
+	return Object.entries(minutes.byRefusal)
+		.filter(([, value]) => value > 0)
+		.map(([refusal, value]) => `${refusal} ${value}`)
+		.join(", ");
+}
 
 export function signalH8(
 	runs: readonly RunPages[],
 	limit: number,
+	visibility: Visibility,
 ): PaidMinutesResult {
-	const byRefusal: RefusalMinutes = {
-		pin: 0,
-		fleet: 0,
-		fallback: 0,
-		unrouted: 0,
-	};
+	const paidBy = noMinutes();
+	const freeBy = noMinutes();
 	const paidJobs: { minutes: number; evidence: string }[] = [];
 	for (const pages of runs) {
 		const refusal = runRefusal(routeEvidence(pages));
 		for (const job of pages.jobs) {
-			const minutes = paidMinutes(job);
+			const minutes = hostedMinutes(job);
 			if (minutes === 0) continue;
-			byRefusal[refusal] += minutes;
+			if (visibility === "public" && hostedRunner(job) === "standard") {
+				freeBy[refusal] += minutes;
+				continue;
+			}
+			paidBy[refusal] += minutes;
 			paidJobs.push({
 				minutes,
 				evidence: `${job.htmlUrl || pages.run.htmlUrl}: ${job.name} used ${plural(minutes, "paid minute")}`,
 			});
 		}
 	}
-	const parts = Object.entries(byRefusal).filter(([, minutes]) => minutes > 0);
-	const total = parts.reduce((sum, [, minutes]) => sum + minutes, 0);
-	const split = parts
-		.map(([refusal, minutes]) => `${refusal} ${minutes}`)
-		.join(", ");
+	const paid = totalled(paidBy);
+	const free = totalled(freeBy);
+	const split = minutesText(paid);
+	const summary = [
+		`${plural(paid.total, "paid minute")} (limit ${limit})${split ? `: ${split}` : ""}`,
+		...(free.total > 0
+			? [
+					`hosted capacity used without charge: ${plural(free.total, "minute")} (${minutesText(free)})`,
+				]
+			: []),
+		...(visibility === "unread"
+			? [
+					"the repository's visibility could not be read, so standard runners count as paid",
+				]
+			: []),
+	].join("; ");
 	return {
 		result: {
-			state: total > limit ? "breach" : "clear",
-			summary: `${plural(total, "paid minute")} (limit ${limit})${split ? `: ${split}` : ""}`,
+			state: paid.total > limit ? "breach" : "clear",
+			summary,
 			evidence: cap(
 				paidJobs
 					.sort((a, b) => b.minutes - a.minutes)
 					.map((job) => job.evidence),
 			),
 		},
-		byRefusal,
-		total,
+		paid,
+		free,
 	};
 }
 
@@ -527,7 +596,11 @@ export type EvaluateInput = Readonly<{
 
 export function evaluate(input: EvaluateInput): HealthReport {
 	const evidence = input.data.runs.map(routeEvidence);
-	const h8 = signalH8(input.data.runs, input.thresholds.paidMinutesPerWindow);
+	const h8 = signalH8(
+		input.data.runs,
+		input.thresholds.paidMinutesPerWindow,
+		input.data.visibility,
+	);
 	const signals: Signals = {
 		H1: signalH1(evidence),
 		H6: signalH6(input.data.runs, input.nowMs, input.thresholds.stallMinutes),
@@ -555,7 +628,8 @@ export function evaluate(input: EvaluateInput): HealthReport {
 		runs: input.data.runs.length,
 		requests: input.requests,
 		signals,
-		paidMinutes: { total: h8.total, byRefusal: h8.byRefusal },
+		paidMinutes: h8.paid,
+		freeHostedMinutes: h8.free,
 	};
 }
 
@@ -1113,6 +1187,21 @@ const defaultIo = (): MainIo => ({
 	relayInputs: readText(RELAY_INPUTS_FILE),
 });
 
+export async function readVisibility(
+	http: Http,
+	repository: string,
+): Promise<Visibility> {
+	try {
+		const answer = asObject(await http.github(`/repos/${repository}`));
+		if (answer?.visibility === "public" && answer.private === false)
+			return "public";
+		return answer?.private === true ? "private" : "unread";
+	} catch (error) {
+		if (error instanceof RateLimited) throw error;
+		return "unread";
+	}
+}
+
 export async function main(
 	argv: readonly string[] = process.argv.slice(2),
 	env: NodeJS.ProcessEnv = process.env,
@@ -1147,6 +1236,7 @@ export async function main(
 		previous = await readPreviousReport(http, repository, nowMs, io.log);
 		if (previous) windowStart = previous.windowEnd;
 		const window = await readWindow(http, repository, windowStart, windowEnd);
+		const visibility = await readVisibility(http, repository);
 		const relay = await readRelayFreshness(
 			http,
 			repository,
@@ -1155,7 +1245,7 @@ export async function main(
 		);
 		report = evaluate({
 			repository,
-			data: { runs: window.runs, relay },
+			data: { runs: window.runs, relay, visibility },
 			windowStart,
 			windowEnd,
 			nowMs,
@@ -1189,10 +1279,8 @@ export async function main(
 				H8: NOT_COMPUTED,
 				H11: NOT_COMPUTED,
 			},
-			paidMinutes: {
-				total: 0,
-				byRefusal: { pin: 0, fleet: 0, fallback: 0, unrouted: 0 },
-			},
+			paidMinutes: totalled(noMinutes()),
+			freeHostedMinutes: totalled(noMinutes()),
 		};
 	}
 	const markdown = renderReport(report);
