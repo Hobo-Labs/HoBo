@@ -252,8 +252,10 @@ export async function killableYard(
 	const standBy = () => start([...loaders, hostFile]);
 	const waiting = Array.from({ length: hosts }, standBy);
 	const expire = async (ms: number, advance = pass) => {
-		if (realWait) await setTimeout(ms);
-		else advance(ms);
+		if (!realWait) return advance(ms);
+		const waited = clock();
+		await setTimeout(ms);
+		waited.stop();
 	};
 	async function host(plan: Plan, stop?: Point) {
 		writeVault(plan.active);

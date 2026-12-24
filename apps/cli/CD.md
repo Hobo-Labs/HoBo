@@ -1862,12 +1862,16 @@ before resolving the outcome. Retry only after confirmed absence and a safe
 retry decision. A rejected request exits 1.
 
 A Yard host that stops during `execute` or `recover` leaves the release at
-`UNKNOWN_OUTCOME` two minutes later, once a host runs again. That plan stays
-refused, also with a new command key. Wait for `UNKNOWN_OUTCOME`, then name the
-Camp's current Set in a rollback, which sends nothing to the provider. Then
-propose a new plan. It also replaces an earlier build that is still running. A
-Yard with progressive traffic or a migration refuses that plan and needs an
-incident operator.
+`UNKNOWN_OUTCOME` two minutes later, once a host runs again. The stopped plan
+stays refused, also with a new command key. To continue:
+
+1. Wait for `UNKNOWN_OUTCOME`.
+2. Run the rollback below with the Camp's current Set. It sends nothing to the
+   provider. Skip it if the Camp has no Set yet.
+3. Propose a new plan.
+
+A Yard with progressive traffic or a migration refuses the new plan and needs
+an incident operator.
 
 ```sh
 hobo cd rollback --camp south/production --to set-1 --reason settle --idempotency-key settle-1
