@@ -29,9 +29,10 @@ import {
 import {
 	type AccountIdentity,
 	advanceDeploymentOwnership,
+	assertDeploymentOwner,
 	type DeploymentOwnership,
 	foldDeploymentOwnership,
-	holdsDeployment,
+	UnauthorizedCommandError,
 } from "../orchestrator/ownership.js";
 import type {
 	DeploymentPlan,
@@ -91,14 +92,6 @@ export interface AuthzResult {
 	reason?: string;
 }
 
-export class UnauthorizedCommandError extends Error {
-	readonly code = "gateway.unauthorized";
-	constructor(reason: string) {
-		super(reason);
-		this.name = "UnauthorizedCommandError";
-	}
-}
-
 // Stubbed authorization (S2-01 scope): only attributable principals may issue
 // deploy commands. Full tenant/scope enforcement is S3 (MCP auth).
 export function authorize(actor: PrincipalRef): AuthzResult {
@@ -113,16 +106,6 @@ export function authorize(actor: PrincipalRef): AuthzResult {
 		return { allowed: false, reason: "system principals may not issue Deploy" };
 	}
 	return { allowed: true };
-}
-
-function assertHeldBy(
-	ownership: DeploymentOwnership,
-	{ actor, identity }: Pick<GatewayContext, "actor" | "identity">,
-): void {
-	if (!holdsDeployment(ownership, actor, identity))
-		throw new UnauthorizedCommandError(
-			"deployment belongs to a different principal",
-		);
 }
 
 interface DeploymentState {
@@ -153,7 +136,7 @@ const deploymentAggregate: Aggregate<DeploymentState, DeploymentIntent> =
 			ownership: advanceDeploymentOwnership(state.ownership, event),
 		}),
 		decide: (state, command, emitter) => {
-			assertHeldBy(state.ownership, command);
+			assertDeploymentOwner(state.ownership, command);
 			if (
 				command.claimedAt !== undefined &&
 				command.claimedAt !== vacatedAt(state.occupancy)
@@ -253,7 +236,7 @@ async function admitDeployment(
 				"deployment belongs to a different tenant",
 			);
 	}
-	assertHeldBy(foldDeploymentOwnership(prior), context);
+	assertDeploymentOwner(foldDeploymentOwnership(prior), context);
 	let latestIndex = -1;
 	for (const [index, event] of prior.entries())
 		if (event.type === "deployment.Requested") latestIndex = index;

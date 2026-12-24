@@ -23,7 +23,7 @@ import {
 	samePrincipal,
 	usableIdentity,
 } from "../orchestrator/ownership.js";
-import { collectStream, currentFenceToken } from "../store/index.js";
+import { collectStream, loadFenceToken } from "../store/index.js";
 import { authorize } from "./gateway.js";
 
 export type DeploymentClaimResult =
@@ -76,7 +76,7 @@ async function record(
 	stream: string,
 	{ tenant, actor }: DeploymentAccessScope,
 ): Promise<void> {
-	const fenceToken = currentFenceToken(store, stream);
+	const fenceToken = await loadFenceToken(store, stream);
 	await emit(store, stream, [event], {
 		expectedSeq: history.at(-1)?.seq ?? 0,
 		actor,
