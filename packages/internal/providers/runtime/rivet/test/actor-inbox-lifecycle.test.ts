@@ -84,7 +84,7 @@ describe("Rivet actor inbox lifecycle", () => {
 		const journal = createActorLocalJournal();
 		try {
 			const actor = createRivetActorHost({ journal });
-			journal.acquireLease(streamId, "worker", 0, 1);
+			journal.acquireLease(streamId, "worker", () => 0, 1);
 			for (const commandId of ["a", "b"]) {
 				actor.accept(command(commandId, 2, 0));
 				expect(() => actor.processNext(identity, add, 0)).toThrow(/fenced/);

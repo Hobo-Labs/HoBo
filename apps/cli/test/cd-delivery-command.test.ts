@@ -7,6 +7,8 @@ import { isDeepStrictEqual } from "node:util";
 import { create } from "@bufbuild/protobuf";
 import {
 	CD_DEFAULTS,
+	type ContinuousDelivery,
+	FanoutState,
 	PipelineRecordSchema,
 	PromotionState,
 	ReconcileObservationRecordSchema,
@@ -23,6 +25,7 @@ import {
 	matchCdSubcommand,
 	runCdDeploySubcommand,
 } from "../src/cd-deploy.js";
+import { stageCamps } from "../src/cd-pipeline-status.js";
 import { isCdReleaseCommand } from "../src/cd-release-command.js";
 import { createIncidentCommand } from "../src/incident-command.js";
 import {
@@ -94,6 +97,13 @@ const REQUIRED = [
 	"agent accept",
 ] as const;
 
+async function nodeOf(cd: ContinuousDelivery, name: string) {
+	const pipeline = await cd.pipelines.get("web");
+	const node = pipeline?.nodes.find((candidate) => candidate.name === name);
+	if (!node) throw new Error(`No node ${name}`);
+	return node;
+}
+
 describe("hobo cd CD subcommands (WP18)", () => {
 	it("pipeline graph lists the fleet Camps one Placement selects, each with its build", async () => {
 		const calls: Call[] = [];
@@ -115,6 +125,53 @@ describe("hobo cd CD subcommands (WP18)", () => {
 			args: [{ pipeline: "web", node: "preview" }],
 		});
 	});
+
+	it.each([
+		{ state: FanoutState.RUNNING, completed: false },
+		{ state: FanoutState.HALTED, completed: false },
+		{ state: FanoutState.SUPERSEDED, completed: true },
+	])(
+		"pipeline graph and status keep the fleet's Camps when the newest fan-out has not completed: %o",
+		async ({ state, completed }) => {
+			const cd = fleetGraphCd(
+				[],
+				{
+					list: () => [{ state, decisionId: "decision-2" }],
+					...(!completed && {
+						qualified: () => ({ qualifiedCampIds: [] }),
+					}),
+				},
+				{
+					decision: (id) =>
+						id === "decision-2"
+							? { decisionId: id, groups: [{ campIds: ["ap/web-1"] }] }
+							: undefined,
+				},
+			);
+			const camps = completed
+				? ["ap/web-1", "eu/web-1", "us/web-1"]
+				: ["ap/web-1"];
+			const graph = await runCdDeploySubcommand(
+				host(cd),
+				["pipeline", "graph", "web"],
+				{ format: "json" },
+			);
+			expect(graph.data).toMatchObject({
+				nodes: [
+					{ name: "preview" },
+					{
+						decisionId: "decision-2",
+						camps: camps.map((campId) => ({ campId })),
+						qualified: { campIds: completed ? ["eu/web-1"] : [] },
+					},
+				],
+			});
+			for (const node of ["preview", "fleet"])
+				expect(
+					(await stageCamps(cd, "web", await nodeOf(cd, node))).campIds,
+				).toEqual(node === "fleet" ? camps : ["preview-a"]);
+		},
+	);
 
 	it.each([
 		{ reason: "drift-proposed", proposed: true },
@@ -1025,6 +1082,47 @@ describe("createCdDeliveryCommand", () => {
 			runInput(["hosting-status", "dep-1"]),
 		);
 		expect(out.code).toBe("HOBO_HOSTING_NOT_CONFIGURED");
+	});
+
+	it("routes each hosting-* subcommand to its own operation, and refuses the rest", async () => {
+		const asked: string[] = [];
+		const operation = (name: string) => async (deploymentId: string) => {
+			asked.push(`${name} ${deploymentId}`);
+			return deploymentId === "dep-1" ? { phase: 1, version: 3 } : undefined;
+		};
+		const command = createCdDeliveryCommand({
+			env: {},
+			hosting: {
+				status: operation("status"),
+				resumeDeployment: operation("resumeDeployment"),
+				cancel: operation("cancel"),
+				resumeMutation: operation("resumeMutation"),
+			} as never,
+		});
+		for (const [subcommand, name] of [
+			["hosting-status", "status"],
+			["hosting-resume", "resumeDeployment"],
+			["hosting-cancel", "cancel"],
+			["hosting-resume-mutation", "resumeMutation"],
+		] as const) {
+			asked.length = 0;
+			const out = await command.run(runInput([subcommand, "dep-1"]));
+			expect(out).toMatchObject({
+				ok: true,
+				code: "HOBO_HOSTING_STATUS",
+				data: { deploymentId: "dep-1", version: 3 },
+			});
+			expect(asked).toEqual([`${name} dep-1`]);
+		}
+		asked.length = 0;
+		for (const args of [
+			["hosting-destroy", "dep-1"],
+			["hosting-status", "dep-2"],
+		])
+			expect((await command.run(runInput(args))).code).toBe(
+				"HOBO_HOSTING_UNKNOWN",
+			);
+		expect(asked).toEqual(["status dep-2"]);
 	});
 });
 

@@ -15,6 +15,10 @@ export type Direction = ("DIRECTION_HIGHER_IS_WORSE" | "DIRECTION_LOWER_IS_WORSE
  */
 export type Sensitivity = ("SENSITIVITY_UNSPECIFIED" | "SENSITIVITY_LOW" | "SENSITIVITY_MEDIUM" | "SENSITIVITY_HIGH")
 export type VerificationVerdict = ("VERIFICATION_VERDICT_UNSPECIFIED" | "VERIFICATION_VERDICT_PASS" | "VERIFICATION_VERDICT_FAIL" | "VERIFICATION_VERDICT_INCONCLUSIVE")
+export type Explanation = string
+export type VerificationId = string
+export type RequestKey = string
+export type VerificationStopCause = ("VERIFICATION_STOP_CAUSE_REQUESTED" | "VERIFICATION_STOP_CAUSE_SUPERSEDED" | "VERIFICATION_STOP_CAUSE_UNOBSERVED")
 
 export interface CueDefinitions {
 Uint64?: Uint64
@@ -34,6 +38,13 @@ ProbeCheckRecord?: ProbeCheckRecord
 SuiteCheckRecord?: SuiteCheckRecord
 EvidenceObservationRecord?: EvidenceObservationRecord
 VerificationStarted?: VerificationStarted
+VerificationId?: VerificationId
+Explanation?: Explanation
+RequestKey?: RequestKey
+VerificationRerunRequest?: VerificationRerunRequest
+VerificationStopRequest?: VerificationStopRequest
+VerificationRerunRecord?: VerificationRerunRecord
+VerificationStopCause?: VerificationStopCause
 }
 export interface ReasonRecord {
 code: string
@@ -77,9 +88,26 @@ deployment?: {
 rolloutId: string
 setId: string
 }
+rerun?: VerificationRerunRecord
 spec?: {
 [k: string]: unknown | undefined
 }
 startedAt: Timestamp
-verificationId: string
+verificationId: VerificationId
+}
+export interface VerificationRerunRecord {
+decisionId: string
+reason: Explanation
+requestedBy: string
+rerunOf: VerificationId
+setId: string
+}
+export interface VerificationRerunRequest {
+idempotencyKey: RequestKey
+reason: Explanation
+verificationId: VerificationId
+}
+export interface VerificationStopRequest {
+reason: Explanation
+verificationId: VerificationId
 }

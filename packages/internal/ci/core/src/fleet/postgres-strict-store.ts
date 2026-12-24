@@ -117,10 +117,31 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 		return this.initialization;
 	}
 
-	private async initializeOnce(): Promise<void> {
+	private async transact<T>(
+		fn: (client: PoolClient) => Promise<T>,
+	): Promise<T> {
 		const client = await this.pool.connect();
+		let dropped = false;
+		const drop = () => {
+			dropped = true;
+		};
+		client.on("error", drop);
 		try {
 			await client.query("BEGIN");
+			const output = await fn(client);
+			await client.query("COMMIT");
+			return output;
+		} catch (error) {
+			await client.query("ROLLBACK").catch(drop);
+			throw error;
+		} finally {
+			client.off("error", drop);
+			client.release(dropped);
+		}
+	}
+
+	private async initializeOnce(): Promise<void> {
+		await this.transact(async (client) => {
 			await client.query(
 				"SELECT pg_advisory_xact_lock(hashtext('hobo-ci-fleet-schema'))",
 			);
@@ -238,35 +259,22 @@ export class PostgresStrictFleetStore implements StrictFleetStore {
 				"INSERT INTO hobo_ci_fleet_partitions(id) VALUES($1) ON CONFLICT DO NOTHING",
 				[this.partition],
 			);
-			await client.query("COMMIT");
-		} catch (error) {
-			await client.query("ROLLBACK");
+		}).catch((error) => {
 			this.initialization = undefined;
 			throw error;
-		} finally {
-			client.release();
-		}
+		});
 	}
 
 	private async tx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
 		await this.initialize();
-		const client = await this.pool.connect();
-		try {
-			await client.query("BEGIN");
+		return this.transact(async (client) => {
 			const locked = await client.query(
 				"SELECT id FROM hobo_ci_fleet_partitions WHERE id=$1 FOR UPDATE",
 				[this.partition],
 			);
 			if (locked.rowCount !== 1) throw new Error("fleet partition missing");
-			const output = await fn(client);
-			await client.query("COMMIT");
-			return output;
-		} catch (error) {
-			await client.query("ROLLBACK");
-			throw error;
-		} finally {
-			client.release();
-		}
+			return fn(client);
+		});
 	}
 
 	private async now(client: PoolClient): Promise<string> {

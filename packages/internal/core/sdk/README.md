@@ -388,6 +388,11 @@ alone is insufficient.
 
 Use `list` to select a release, then `release` and `plan` to inspect the
 evidence and proposed changes. After an accepted `action`, pass
-`response.operationId` to `operation` to follow its progress. An
-`UNKNOWN_OUTCOME` means the service may have received the request. Reconcile
-the original request with the operation history before retrying.
+`response.operationId` to `operation` to follow its progress. Each `desired`
+entry names the `stable` revision of its destination. A failed step also has a
+`breach` with the decision reason and the `previous` healthy revision. `hold`
+marks an unfinished step whose change window is closed. `currentSetId` appears
+on a step that ended as `UNKNOWN_OUTCOME` and names the Set its Camp still
+holds. Responses over 4 MiB are refused. An `UNKNOWN_OUTCOME` reply to an
+`action` means the service may have received the request. Reconcile the
+original request with the operation history before retrying.

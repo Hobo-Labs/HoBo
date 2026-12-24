@@ -13,9 +13,9 @@ const DAY = 86_400_000;
 export type OfferKeys = ReturnType<typeof generateKeyPairSync>;
 export const createOfferKeys = (): OfferKeys => generateKeyPairSync("ed25519");
 
-interface OfferProject {
+export interface OfferProject {
 	readonly name: string;
-	readonly resources: Readonly<Record<string, "web" | "kv">>;
+	readonly resources: Readonly<Record<string, "web" | "kv" | "schedule">>;
 	readonly require?: readonly string[];
 	readonly recipes?: "netlify-report" | "stateful-assistant";
 }

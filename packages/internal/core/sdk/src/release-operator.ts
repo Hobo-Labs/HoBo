@@ -112,6 +112,7 @@ function metadata(response: Response): Metadata {
 	};
 }
 
+const maxResponseBytes = 4 * 1024 * 1024;
 async function readBody(response: Response, signal: AbortSignal) {
 	const stream = response.body?.getReader();
 	if (!stream) return;
@@ -125,7 +126,7 @@ async function readBody(response: Response, signal: AbortSignal) {
 			if (part.done)
 				return parseBudgetPolicyDocumentJson(text + decoder.decode());
 			length += part.value.length;
-			if (length > 262144) return;
+			if (length > maxResponseBytes) return;
 			text += decoder.decode(part.value, { stream: true });
 		}
 	} finally {

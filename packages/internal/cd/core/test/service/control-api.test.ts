@@ -9,6 +9,7 @@ import {
 	BuildManifestRecordSchema,
 	BuildRecordSchema,
 } from "../../src/_generated/cd_pb.js";
+import { sha256Digest } from "../../src/artifacts/digest.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import type { FeedRequest } from "../../src/ports.js";
 import {
@@ -1020,7 +1021,7 @@ describe("scoped application releases", () => {
 			expect(decided.value).toMatchObject({
 				pendingApprovals: 0,
 				nextActions: verb === "approve" ? ["execute"] : [],
-				reasons: [verb === "approve" ? "INSUFFICIENT_EVIDENCE" : "DENIED"],
+				reasons: [verb === "approve" ? "HEALTH_UNKNOWN" : "DENIED"],
 			});
 			expect(decided.value.timeline.at(-1)).toMatchObject({
 				type,
@@ -1202,6 +1203,355 @@ describe("scoped application releases", () => {
 		expect(release.desired).toHaveLength(1);
 		expect(release.desired[0]).not.toHaveProperty("rolloutStatus");
 		expect((await read(`plans/${priorId}`)).health).toBe("unhealthy");
+	});
+
+	const content = (name: string) =>
+		sha256Digest(new TextEncoder().encode(name));
+
+	it("shows a promoted candidate as the stable revision and keeps a partial rollout separate", async () => {
+		const { api, settle, accessState } = releaseWorld();
+		accessState.pendingApprovals = 0;
+		accessState.reasons = [];
+		const read = async (path: string) =>
+			(await json(await api.handle(get(`/v1/cd/${path}`), signal()))).value;
+		const first = await settle("READY", { version: "3.0.0", content: "old" });
+		accessState.closedWindow = { planId: first.planId, stepIds: ["publish"] };
+		expect((await read(`plans/${first.planId}`)).reasons).not.toContain(
+			"OUTSIDE_WINDOW",
+		);
+		const partial = await settle("READY", {
+			version: "3.1.0",
+			content: "new",
+			generation: 1,
+			percent: 10,
+		});
+		const stable = {
+			releaseId: first.releaseId,
+			planId: first.planId,
+			version: "3.0.0",
+			revision: content("old"),
+		};
+		expect((await read(`plans/${partial.planId}`)).desired).toMatchObject([
+			{ revision: content("new"), stable },
+		]);
+		const promoted = await settle("READY", {
+			version: "3.1.0",
+			content: "new",
+			generation: 2,
+		});
+		for (const path of [
+			`releases/${promoted.releaseId}`,
+			`plans/${promoted.planId}`,
+			`operations/${promoted.operationId}`,
+		]) {
+			const view = await read(path);
+			expect(view.desired).toMatchObject([
+				{
+					rolloutStatus: "READY",
+					revision: content("new"),
+					stable: { version: "3.1.0", revision: content("new") },
+				},
+			]);
+			expect(view.desired[0]).not.toHaveProperty("breach");
+			expect(view).toMatchObject({
+				health: "unknown",
+				reasons: ["HEALTH_UNKNOWN"],
+			});
+		}
+	});
+
+	it("links a failed rollout to the previous healthy revision and then to its restore", async () => {
+		const { api, settle, withdraw, accessState } = releaseWorld();
+		accessState.pendingApprovals = 0;
+		accessState.reasons = [];
+		const read = async (path: string) =>
+			(await json(await api.handle(get(`/v1/cd/${path}`), signal()))).value;
+		const unproven = await settle("HEALTH_BREACH", {
+			version: "2.0.0",
+			content: "unproven",
+		});
+		const orphan = await read(`plans/${unproven.planId}`);
+		expect(orphan.desired[0].breach).toEqual({ reason: "HEALTH_BREACH" });
+		expect(orphan.reasons).toEqual(["RECOVERY_UNAVAILABLE", "HEALTH_BREACH"]);
+		const healthy = await settle("READY", {
+			version: "3.0.0",
+			content: "old",
+			generation: 1,
+		});
+		const failed = await settle("HEALTH_BREACH", {
+			version: "3.1.0",
+			content: "new",
+			generation: 2,
+		});
+		const previous = {
+			releaseId: healthy.releaseId,
+			planId: healthy.planId,
+			version: "3.0.0",
+			revision: content("old"),
+		};
+		for (const path of [
+			`releases/${failed.releaseId}`,
+			`plans/${failed.planId}`,
+			`operations/${failed.operationId}`,
+		]) {
+			const view = await read(path);
+			expect(view).toMatchObject({
+				health: "unhealthy",
+				reasons: ["HEALTH_BREACH"],
+			});
+			expect(view.desired[0]).toMatchObject({
+				stable: previous,
+				breach: { reason: "HEALTH_BREACH", previous },
+			});
+			expect(view.desired[0].breach.previous).toEqual(previous);
+		}
+		const restore = await settle("READY", {
+			version: "3.0.0",
+			generation: 3,
+			operation: "restore",
+		});
+		const reverted = await read(`plans/${failed.planId}`);
+		expect(reverted.health).toBe("unhealthy");
+		expect(reverted.desired[0].breach.previous).toEqual({
+			...previous,
+			restoredBy: restore.planId,
+		});
+		expect((await read(`plans/${unproven.planId}`)).desired[0].breach).toEqual({
+			reason: "HEALTH_BREACH",
+		});
+		await withdraw(healthy.releaseId, "3.0.0");
+		const withdrawn = await read(`plans/${failed.planId}`);
+		expect(withdrawn.desired[0].breach).toEqual({ reason: "HEALTH_BREACH" });
+		expect(withdrawn.desired[0]).not.toHaveProperty("stable");
+		expect(withdrawn.reasons).toContain("RECOVERY_UNAVAILABLE");
+	});
+
+	it("falls back past a withdrawn or regressed revision and retracts a stable revision that later breaches", async () => {
+		const { api, settle, observe, withdraw, accessState } = releaseWorld();
+		accessState.pendingApprovals = 0;
+		accessState.reasons = [];
+		const read = async (planId: string) =>
+			(await json(await api.handle(get(`/v1/cd/plans/${planId}`), signal())))
+				.value;
+		const oldest = await settle("READY", { version: "1.0.0", content: "one" });
+		const middle = await settle("READY", {
+			version: "2.0.0",
+			content: "two",
+			generation: 1,
+		});
+		const failed = await settle("HEALTH_BREACH", {
+			version: "3.0.0",
+			content: "three",
+			generation: 2,
+		});
+		const previous = async () =>
+			(await read(failed.planId)).desired[0].breach.previous?.version;
+		expect(await previous()).toBe("2.0.0");
+		await withdraw(middle.releaseId, "2.0.0");
+		expect(await previous()).toBe("1.0.0");
+		const restore = await settle("HEALTH_BREACH", {
+			version: "1.0.0",
+			generation: 3,
+			operation: "restore",
+		});
+		for (const { planId } of [failed, restore]) {
+			const view = await read(planId);
+			expect(view.desired[0]).not.toHaveProperty("stable");
+			expect(view.desired[0].breach).toEqual({ reason: "HEALTH_BREACH" });
+			expect(view.reasons).toEqual(["RECOVERY_UNAVAILABLE", "HEALTH_BREACH"]);
+		}
+		const again = await settle("READY", {
+			version: "1.0.0",
+			generation: 4,
+			operation: "restore",
+		});
+		expect((await read(failed.planId)).desired[0].breach.previous).toEqual({
+			releaseId: oldest.releaseId,
+			planId: oldest.planId,
+			version: "1.0.0",
+			revision: content("one"),
+			restoredBy: again.planId,
+		});
+		await observe(again, "POLICY", 1);
+		expect((await read(again.planId)).desired[0]).toMatchObject({
+			rolloutStatus: "READY",
+			stable: { version: "1.0.0" },
+		});
+		await observe(again, "HEALTH_BREACH", 2);
+		const regressed = await read(again.planId);
+		expect(regressed.desired[0]).toMatchObject({
+			rolloutStatus: "HEALTH_BREACH",
+			breach: { reason: "HEALTH_BREACH" },
+		});
+		expect(regressed.desired[0]).not.toHaveProperty("stable");
+	});
+
+	it("separates a closed change window from conflicts, approvals and missing telemetry", async () => {
+		const { api, deploy, accessState } = releaseWorld();
+		const { planId } = await deploy();
+		const reasons = async () =>
+			(await json(await api.handle(get(`/v1/cd/plans/${planId}`), signal())))
+				.value.reasons;
+		accessState.pendingApprovals = 0;
+		accessState.reasons = [];
+		accessState.closedWindow = { planId, stepIds: ["publish"] };
+		expect(await reasons()).toEqual(["OUTSIDE_WINDOW"]);
+		accessState.pendingApprovals = 1;
+		expect(await reasons()).toEqual(["OUTSIDE_WINDOW", "APPROVAL_REQUIRED"]);
+		accessState.pendingApprovals = 0;
+		accessState.closedWindow = { planId, stepIds: [] };
+		expect(await reasons()).toEqual(["HEALTH_UNKNOWN"]);
+		accessState.healthy = true;
+		expect(await reasons()).toEqual([]);
+		accessState.unhealthy = true;
+		accessState.pendingApprovals = 1;
+		expect(await reasons()).toEqual(["HEALTH_BREACH", "APPROVAL_REQUIRED"]);
+	});
+
+	it("holds only the plan whose window is closed when two plans share a step ID", async () => {
+		const { api, deploy, accessState } = releaseWorld();
+		accessState.pendingApprovals = 0;
+		accessState.reasons = [];
+		const open = await deploy();
+		const closed = await deploy(false, "host", {
+			generation: 1,
+			resourceId: "secondary",
+		});
+		accessState.closedWindow = {
+			planId: closed.planId,
+			stepIds: ["publish"],
+		};
+		const read = async (path: string) =>
+			(await json(await api.handle(get(`/v1/cd/${path}`), signal()))).value;
+		const release = await read(`releases/${open.releaseId}`);
+		expect(release.reasons).toEqual(["OUTSIDE_WINDOW"]);
+		expect(
+			release.desired.map((item: { targetId: string; hold?: string }) => [
+				item.targetId,
+				item.hold,
+			]),
+		).toEqual([
+			[open.targetId, undefined],
+			[closed.targetId, "OUTSIDE_WINDOW"],
+		]);
+		expect((await read(`plans/${open.planId}`)).reasons).toEqual([
+			"HEALTH_UNKNOWN",
+		]);
+	});
+
+	it("names the recovery plan once its restore is verified", async () => {
+		const { api, settle, recover, accessState } = releaseWorld();
+		accessState.pendingApprovals = 0;
+		accessState.reasons = [];
+		const healthy = await settle("READY", { version: "1.0.0" });
+		const failed = await settle("HEALTH_BREACH", {
+			version: "2.0.0",
+			content: "two",
+			generation: 1,
+		});
+		const restored = await recover(failed, {
+			version: "1.0.0",
+			generation: 2,
+			percent: 25,
+		});
+		const read = async (planId: string) =>
+			(await json(await api.handle(get(`/v1/cd/plans/${planId}`), signal())))
+				.value;
+		expect((await read(failed.planId)).desired[0].breach.previous).toEqual({
+			releaseId: healthy.releaseId,
+			planId: healthy.planId,
+			version: "1.0.0",
+			revision: content("asset"),
+			restoredBy: restored.planId,
+		});
+		expect((await read(restored.planId)).desired[0]).toMatchObject({
+			rolloutStatus: "READY",
+			operationId: restored.operationId,
+			stable: { planId: healthy.planId },
+		});
+		await restored.observeRecovery("HEALTH_BREACH");
+		expect((await read(failed.planId)).desired[0].breach).toEqual({
+			reason: "HEALTH_BREACH",
+		});
+		expect((await read(restored.planId)).desired[0]).toMatchObject({
+			rolloutStatus: "HEALTH_BREACH",
+			breach: { reason: "HEALTH_BREACH" },
+		});
+	});
+
+	it("names a verified restore to a revision that never held full traffic", async () => {
+		const { api, settle, recover, accessState } = releaseWorld();
+		accessState.pendingApprovals = 0;
+		accessState.reasons = [];
+		await settle("READY", { version: "1.0.0", percent: 25 });
+		const failed = await settle("HEALTH_BREACH", {
+			version: "2.0.0",
+			content: "two",
+			generation: 1,
+		});
+		const restored = await recover(failed, {
+			version: "1.0.0",
+			generation: 2,
+		});
+		const { value } = await json(
+			await api.handle(get(`/v1/cd/plans/${failed.planId}`), signal()),
+		);
+		expect(value.desired[0].breach.previous).toMatchObject({
+			version: "1.0.0",
+			restoredBy: restored.planId,
+		});
+		expect(value.reasons).toEqual(["HEALTH_BREACH"]);
+	});
+
+	it.each([
+		["lambda", "publish", undefined],
+		["lambda", "shift", "1.0.0"],
+		["ios", "assign", "1.0.0"],
+	] as const)(
+		"after a %s %s reports the stable version as %s",
+		async (member, operation, version) => {
+			const { api, settle } = releaseWorld();
+			const { planId } = await settle("READY", {
+				version: "1.0.0",
+				member,
+				operation,
+			});
+			const { value } = await json(
+				await api.handle(get(`/v1/cd/plans/${planId}`), signal()),
+			);
+			expect(value.desired[0].stable?.version).toBe(version);
+		},
+	);
+
+	it("never offers the bytes that just failed under an earlier release", async () => {
+		const { api, settle } = releaseWorld();
+		const older = await settle("READY", { version: "1.0.0", content: "one" });
+		await settle("READY", { version: "1.1.0", content: "two", generation: 1 });
+		const failed = await settle("HEALTH_BREACH", {
+			version: "1.2.0",
+			content: "two",
+			generation: 2,
+		});
+		const { value } = await json(
+			await api.handle(get(`/v1/cd/plans/${failed.planId}`), signal()),
+		);
+		expect(value.desired[0]).toMatchObject({
+			stable: { planId: older.planId },
+			breach: { previous: { planId: older.planId } },
+		});
+	});
+
+	it("does not blame a missing health sample for a step stopped by policy", async () => {
+		const { api, deploy, observe, accessState } = releaseWorld();
+		accessState.pendingApprovals = 0;
+		accessState.reasons = [];
+		const held = await deploy();
+		await observe(held, "POLICY");
+		const { value } = await json(
+			await api.handle(get(`/v1/cd/plans/${held.planId}`), signal()),
+		);
+		expect(value.desired[0].rolloutStatus).toBe("POLICY");
+		expect(value.reasons).toEqual([]);
 	});
 
 	it("keeps distinct preflight holds on two steps sharing a target without inventing an operation", async () => {
