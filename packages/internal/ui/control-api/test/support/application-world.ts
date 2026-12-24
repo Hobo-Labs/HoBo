@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
 	type ApplicationObservation,
 	SupportReports,
@@ -60,6 +61,7 @@ export async function openApplicationWorld({
 		onObserve: () => {},
 		onResolve: () => {},
 		stalled: false,
+		unaudited: false,
 	};
 	const effect = (after: DeploymentFact["condition"]) => ({
 		maximumCostMicros: async () => 0,
@@ -163,11 +165,17 @@ export async function openApplicationWorld({
 			};
 		},
 	};
-	const session = (id = state.user) =>
-		Object.assign(resourceCommands({ ...host, actor: { kind: "user", id } }), {
+	const session = (id = state.user) => {
+		const run = resourceCommands({ ...host, actor: { kind: "user", id } });
+		const answer: typeof run = async (input) =>
+			state.unaudited && isDeepStrictEqual(input, { intent: "audit" })
+				? { status: "unavailable" }
+				: run(input);
+		return Object.assign(answer, {
 			...(actions && { actions }),
 			application,
 		});
+	};
 	let unused = code;
 	const secret = "s".repeat(43);
 	const operations: OperationsMount = code
