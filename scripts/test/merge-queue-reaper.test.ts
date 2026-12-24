@@ -267,20 +267,43 @@ describe("the reaper run", () => {
 		assert.equal(cancelled.length, 1);
 	});
 
-	it("gives up on a rate limit after two minutes, cancelling nothing", async () => {
-		const result = await throughOutage(
-			Number.POSITIVE_INFINITY,
-			secondaryLimit,
-		);
-		assert.match(
-			String(result.outcome),
-			/answered 403 \(900 of unknown requests left\): .*secondary rate limit/u,
-		);
-		assert.deepEqual(result.waits, [RATE_LIMIT_WAIT_MS, RATE_LIMIT_WAIT_MS]);
-		assert.equal(result.cancelled, 0);
+	it("names the limit it gave up on, cancelling nothing", async () => {
+		for (const [refuse, waits, reason] of [
+			[
+				secondaryLimit,
+				[RATE_LIMIT_WAIT_MS, RATE_LIMIT_WAIT_MS],
+				/secondary rate limit refused the request \(900 of unknown requests left\); no run was cancelled/u,
+			],
+			[
+				() =>
+					Response.json(
+						{ message: "API rate limit exceeded for installation." },
+						{ status: 403 },
+					),
+				[RATE_LIMIT_WAIT_MS, RATE_LIMIT_WAIT_MS],
+				/allowance is spent \(unknown of unknown requests left\); no run was cancelled/u,
+			],
+			[
+				() =>
+					new Response("", { status: 429, headers: { "retry-after": "600" } }),
+				[],
+				/retry after 600/u,
+			],
+		] as const) {
+			const result = await throughOutage(Number.POSITIVE_INFINITY, refuse);
+			assert.equal(result.outcome, 1);
+			assert.deepEqual(result.waits, waits);
+			assert.equal(result.cancelled, 0);
+			const last = result.lines.at(-1) ?? "";
+			assert.match(
+				last,
+				/^::error title=hobo-ci-recovery-throttled::merge-queue-reaper: /u,
+			);
+			assert.match(last, reason);
+		}
 	});
 
-	it("fails at once when waiting cannot help", async () => {
+	it("fails at once, without blaming a rate limit, when waiting cannot help", async () => {
 		for (const refuse of [
 			() => new Response("", { status: 502 }),
 			() => new Response("", { status: 401 }),
@@ -289,12 +312,11 @@ describe("the reaper run", () => {
 					{ message: "Resource not accessible by integration" },
 					{ status: 403, headers: { "x-ratelimit-remaining": "900" } },
 				),
-			() =>
-				new Response("", { status: 429, headers: { "retry-after": "600" } }),
 		]) {
 			const result = await throughOutage(Number.POSITIVE_INFINITY, refuse);
-			assert.match(String(result.outcome), /answered [45]\d\d/u);
+			assert.match(String(result.outcome), /answered [45]\d\d \(/u);
 			assert.deepEqual(result.waits, []);
+			assert.deepEqual(result.lines, []);
 		}
 	});
 
