@@ -718,12 +718,12 @@ describe("fan-out drives convergence through the composed promotion service (D20
 			outcome: "failed",
 			code: "fanout-aggregate-quote-missing",
 		});
+		expect(s.hosts.running.get(PILOT)).toBe(baseline);
+		expect(s.gateAsked).toEqual([]);
 		const refusals: string[] = [];
 		for await (const { type, data } of s.store.read(`cd-fanout-${fanoutId}`))
 			if (type === "fanout.Progressed") refusals.push(JSON.stringify(data));
 		expect(refusals.join("\n")).toContain("Export fanoutCost");
-		expect(s.hosts.running.get(PILOT)).toBe(baseline);
-		expect(s.gateAsked).toEqual([]);
 	});
 
 	it("refuses a fan-out wider than the Rail's max_fanout_camps before any Camp starts", async () => {
