@@ -183,8 +183,9 @@ it.each<[string, string[]]>([
 	["--to", ["--to", "production"]],
 	["--rollback", ["--rollback"]],
 	["--region", ["--region", "eu-west-1"]],
+	["--rotate-access", ["--rotate-access"]],
 	["--temporary", ["--temporary"]],
-])("keeps the sign-in when %s selects a target", async (_flag, argv) => {
+])("keeps the sign-in for up %s", async (_flag, argv) => {
 	const app = await fixture();
 	expect(await app.admit("up", ...argv)).toBe("denied");
 	expect(app.contacted).toHaveBeenCalled();

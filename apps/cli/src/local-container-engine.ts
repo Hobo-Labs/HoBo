@@ -109,7 +109,7 @@ export async function verifyLocalImages(
 function projectFilter(projectName: string) {
 	return ["--filter", `label=com.docker.compose.project=${projectName}`];
 }
-export async function hasLocalVolumes(projectName: string) {
+async function hasLocalVolumes(projectName: string) {
 	return (
 		(await dockerCommand([
 			"volume",
@@ -347,6 +347,26 @@ function membersByName(list: readonly Member[]) {
 	return result;
 }
 
+export async function mountedVolumes(projectName: string, run = dockerCommand) {
+	const ids = await run([
+		"ps",
+		"--all",
+		"--quiet",
+		"--no-trunc",
+		...projectFilter(projectName),
+	]);
+	if (!ids) return [];
+	const names = await run([
+		"inspect",
+		"--type",
+		"container",
+		"--format",
+		'{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}',
+		...ids.split("\n"),
+	]);
+	return [...new Set(names.split("\n").filter(Boolean))].sort();
+}
+
 export async function hasProjectContainers(
 	projectName: string,
 	run = dockerCommand,
@@ -362,6 +382,18 @@ export async function hasProjectContainers(
 		throw error;
 	}
 }
+
+export async function hasLocalInstallation(projectName: string) {
+	return (
+		(await hasLocalVolumes(projectName)) ||
+		(await hasProjectContainers(projectName))
+	);
+}
+
+export type LocalContainerHost = {
+	readonly installed: typeof hasLocalInstallation;
+	readonly verifyImages: (plan: LocalContainerPlan) => Promise<void>;
+};
 
 export async function removeLocalContainers(
 	project: ContainerProject,
