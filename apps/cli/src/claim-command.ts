@@ -435,7 +435,7 @@ export function createClaimCommand(
 						: "") +
 					(cleanup.length === 0
 						? ""
-						: ` ${cleanup.length} trial resource(s) that nobody claimed are still requested for cleanup.`),
+						: ` ${cleanup.length} trial resource(s) that nobody claimed are not kept. Run hobo claim status to see their cleanup.`),
 				data: {
 					command: "claim",
 					mode: "local",

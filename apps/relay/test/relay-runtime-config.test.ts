@@ -149,6 +149,18 @@ describe("parseRelayRuntimeConfig", () => {
 		expect(error.message).not.toContain("valkey-password");
 	});
 
+	it("accepts a Vercel usage token, and names a malformed one without its value", () => {
+		expect(
+			parseRelayRuntimeConfig({ ...entries, VERCEL_USAGE_TOKEN: "usage-token" })
+				.VERCEL_USAGE_TOKEN,
+		).toBe("usage-token");
+		const error = errorOf(() =>
+			parseRelayRuntimeConfig({ ...entries, VERCEL_USAGE_TOKEN: "two words" }),
+		);
+		expect(error.keys).toEqual(["VERCEL_USAGE_TOKEN"]);
+		expect(error.message).not.toContain("two words");
+	});
+
 	it("ignores the three retired fleet verdict settings at startup", () => {
 		expect(
 			parseRelayRuntimeConfig({

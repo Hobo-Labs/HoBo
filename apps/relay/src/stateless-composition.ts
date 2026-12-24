@@ -95,6 +95,11 @@ import { createRelayOwnerSignOut } from "./owner-sign-out.js";
 import { relayOwnerAccount } from "./preflight.js";
 import { providerLogin } from "./provider-login.js";
 import { providerSettingsBlob } from "./provider-settings.js";
+import {
+	CacheProviderSpend,
+	PROVIDER_SPEND_WAIT_MS,
+	settledWithin,
+} from "./provider-spend.js";
 import { createQueueHandoffHandler } from "./queue-forwarding.js";
 import {
 	createLeaseStepScheduler,
@@ -385,10 +390,29 @@ export async function composeStatelessRelay(
 				Buffer.from(initial.HOBO_CI_SANDBOX_PROXY_TOKEN_KEY, "base64url"),
 			)
 		: undefined;
+	const app = createGithubAppTransport({
+		appId: initial.HOBO_CI_GITHUB_APP_ID,
+		privateKey: initial.HOBO_CI_GITHUB_APP_PRIVATE_KEY,
+		...(options.fetch !== undefined ? { fetch: options.fetch } : undefined),
+	});
+	const providerSpend = new CacheProviderSpend({
+		state: fleet.state,
+		environment,
+		current: async () => ({
+			configuration: (await current()).snapshot.state.configuration,
+			vercelToken: parsedFrom?.VERCEL_USAGE_TOKEN,
+		}),
+		installationToken: (installationId) =>
+			app.installationToken(installationId),
+		fetch: options.fetch ?? fetch,
+		now: () => Date.parse(now()),
+		log,
+	});
 	const store = new RelayCacheStore({
 		state: fleet.state,
 		config: { read: async () => (await current()).snapshot },
 		environment,
+		usage: providerSpend,
 		intake: {
 			enqueue: (delivery) =>
 				sendDelivery(options.send, {
@@ -407,11 +431,6 @@ export async function composeStatelessRelay(
 		onDiagnostic: (event, detail) => log({ event, ...detail }),
 	});
 
-	const app = createGithubAppTransport({
-		appId: initial.HOBO_CI_GITHUB_APP_ID,
-		privateKey: initial.HOBO_CI_GITHUB_APP_PRIVATE_KEY,
-		...(options.fetch !== undefined ? { fetch: options.fetch } : undefined),
-	});
 	const github = options.github ?? app;
 	const routeIdentity = options.routeIdentity ?? createRouteIdentity(origin);
 	const identity = options.identity ?? createGithubOidcVerifier(origin);
@@ -789,7 +808,9 @@ export async function composeStatelessRelay(
 		// The scanners first: a job the queued scan finds is admitted by the
 		// runtime's pass in the same tick.
 		await scanners();
-		await runtime.tick({ maxDeliveries: 0 });
+		const refreshed = providerSpend.refresh();
+		await settledWithin(refreshed, PROVIDER_SPEND_WAIT_MS);
+		await Promise.all([runtime.tick({ maxDeliveries: 0 }), refreshed]);
 	}
 
 	async function run(message: RelayQueueMessage): Promise<void> {

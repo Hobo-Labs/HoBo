@@ -10,18 +10,19 @@ export type OperationsSession =
 	| OperationsHost
 	| { resolve: () => Promise<OperationsHost | undefined> };
 
-function result(data: {
-	readonly status: string;
-	readonly reason?: string;
-}): CommandResult {
+const unanswered = ["denied", "refused", "unavailable"];
+const unproven = ["failed", "unknown"];
+
+function result(
+	data: {
+		readonly status: string;
+		readonly reason?: string;
+	},
+	reading = false,
+): CommandResult {
 	const status = data.status;
-	const ok = ![
-		"failed",
-		"unknown",
-		"denied",
-		"refused",
-		"unavailable",
-	].includes(status);
+	const ok =
+		!unanswered.includes(status) && (reading || !unproven.includes(status));
 	return {
 		ok,
 		status,
@@ -58,7 +59,10 @@ export async function operate(
 		const resolved = "resolve" in host ? await host.resolve() : host;
 		if (!resolved)
 			return result({ status: "denied", reason: "resource_access" });
-		return result(await resourceCommands(resolved)(input));
+		return result(
+			await resourceCommands(resolved)(input),
+			input.intent === "inspect",
+		);
 	} catch {
 		return result({ status: "denied", reason: "resource_access" });
 	}

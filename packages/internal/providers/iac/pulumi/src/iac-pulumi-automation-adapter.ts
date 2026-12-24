@@ -68,6 +68,7 @@ interface AdapterOptions {
 interface EngineLike {
 	readonly pulumiVersion?: string;
 	snapshot?(): JsonValue;
+	assertDeployable?(program: IacProgramLike): void;
 	preview(
 		program: IacProgramLike,
 	): Promise<{ changes: readonly unknown[] }> | { changes: readonly unknown[] };
@@ -157,6 +158,9 @@ export function createPulumiAutomationAdapter(options: AdapterOptions = {}) {
 			return engine.snapshot instanceof Function
 				? engine.snapshot()
 				: stateBackend.snapshot();
+		},
+		assertDeployable(program) {
+			engine.assertDeployable?.(validateIacProgram(program));
 		},
 		async preview(program) {
 			const parsed = validateIacProgram(program);
@@ -260,6 +264,7 @@ export function createInMemoryAutomationEngine(options: EngineOptions = {}) {
 		snapshot() {
 			return stateBackend.snapshot();
 		},
+		assertDeployable(_program: IacProgramLike): void {},
 		async preview(program) {
 			const changes = [];
 

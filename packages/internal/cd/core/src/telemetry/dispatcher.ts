@@ -7,6 +7,7 @@ import {
 	sha256Hex,
 	toJsonValue,
 } from "../promotion/journal.js";
+import { readStreamHead, type StreamHeadSource } from "../stream-head.js";
 
 type Message = Readonly<{
 	queueName: string;
@@ -15,27 +16,28 @@ type Message = Readonly<{
 	body: JsonValue;
 	deliveryAttempt: number;
 }>;
-type Journal = Pick<DurableEventStore, "getStreamHead" | "read" | "commit"> & {
-	acquireActorLease?(input: {
-		key: string;
-		holderId: string;
-		leaseTtlMs: number;
-	}): { fenceToken: bigint };
-	releaseActorLease?(key: string, holderId: string, fenceToken: bigint): void;
-	leaseMessages(input: {
-		queueName: string;
-		leaseId: string;
-		leaseFence: bigint;
-		visibilityTimeoutMs: number;
-		maxMessages: number;
-	}): readonly Message[];
-	completeMessage(
-		messageId: string,
-		leaseId: string,
-		leaseFence: bigint,
-		attempt: number,
-	): boolean;
-};
+type Journal = Pick<DurableEventStore, "read" | "commit"> &
+	StreamHeadSource & {
+		acquireActorLease?(input: {
+			key: string;
+			holderId: string;
+			leaseTtlMs: number;
+		}): { fenceToken: bigint };
+		releaseActorLease?(key: string, holderId: string, fenceToken: bigint): void;
+		leaseMessages(input: {
+			queueName: string;
+			leaseId: string;
+			leaseFence: bigint;
+			visibilityTimeoutMs: number;
+			maxMessages: number;
+		}): readonly Message[];
+		completeMessage(
+			messageId: string,
+			leaseId: string,
+			leaseFence: bigint,
+			attempt: number,
+		): boolean;
+	};
 type Route = Readonly<{
 	tenant: string;
 	binding: string;
@@ -156,14 +158,15 @@ export function createIncidentDispatcher(
 ) {
 	const { store, actor, leaseId, leaseFence, routes } = options;
 	if (
-		!store.getStreamHead ||
+		!(store.loadStreamHead || store.getStreamHead) ||
 		!leaseId ||
 		leaseFence < 1n ||
 		!routes.length ||
 		routes.length > 128
 	)
 		throw new RangeError("Missing incident worker authority");
-	const head = (stream: string) => store.getStreamHead?.(stream)?.revision ?? 0;
+	const head = async (stream: string) =>
+		(await readStreamHead(store, stream))?.revision ?? 0;
 	const queues = new Set<string>();
 	const targets = new Set<string>();
 	const lanes = routes.map((route) => {
@@ -203,7 +206,7 @@ export function createIncidentDispatcher(
 		const { binding, tenant, queueName, onCall } = route;
 		const stop = AbortSignal.any([signal, controller.signal, worker.signal]);
 		try {
-			if (stop.aborted || head(retirement)) return "stopped";
+			if ((await head(retirement)) || stop.aborted) return "stopped";
 			const [message] = store.leaseMessages({
 				queueName,
 				leaseId,
@@ -224,7 +227,7 @@ export function createIncidentDispatcher(
 			if (!event) {
 				const key = hash(tenant, binding, message.messageId);
 				const streamId = `cd.incident.invalid/${key}`;
-				if (!head(streamId)) {
+				if (!(await head(streamId))) {
 					const data = { binding, key };
 					const result = await store.commit({
 						streamId,
@@ -245,7 +248,7 @@ export function createIncidentDispatcher(
 				return complete() ? "refused" : "retry";
 			}
 			const streamId = `cd.incident/${event.cause}`;
-			const expectedSeq = head(streamId);
+			const expectedSeq = await head(streamId);
 			if (expectedSeq) {
 				let matched = false;
 				for await (const prior of store.read(streamId, expectedSeq)) {
@@ -259,7 +262,7 @@ export function createIncidentDispatcher(
 					const { seq, transition } = prior.data;
 					if (!isNumber(seq) || !Number.isSafeInteger(seq) || seq < 1)
 						return "refused";
-					if (stop.aborted || head(retirement)) return "stopped";
+					if ((await head(retirement)) || stop.aborted) return "stopped";
 					if (
 						compareSequences(sequence(seq), sequence(event.seq)) >= 0 ||
 						transition === "verify-recovery" ||
@@ -271,14 +274,14 @@ export function createIncidentDispatcher(
 				}
 				if (!matched) return "retry";
 			}
-			if (stop.aborted || head(retirement)) return "stopped";
+			if ((await head(retirement)) || stop.aborted) return "stopped";
 			const result =
 				event.transition === "escalate" ||
 				event.signal === "mixed" ||
 				event.signal === "telemetry-gap"
 					? "escalated"
 					: await review(route, event, stop);
-			if (stop.aborted || head(retirement)) return "stopped";
+			if ((await head(retirement)) || stop.aborted) return "stopped";
 			const data = toJsonValue({ ...event, result });
 			const effects =
 				result === "accepted"
@@ -329,7 +332,7 @@ export function createIncidentDispatcher(
 		if (!lane) throw new RangeError("Unknown incident target");
 		lane.controller.abort();
 		const streamId = lane.retirement;
-		if (head(streamId)) return;
+		if (await head(streamId)) return;
 		const result = await store.commit({
 			streamId,
 			append: {

@@ -2,7 +2,7 @@ import { parseEventEnvelope } from "@hobo/core";
 import { expect, it } from "vitest";
 import { createReleaseObserver } from "../../src/telemetry/observer.js";
 import { createReleaseWatch } from "../../src/telemetry/watch.js";
-import { createClock, createJournal } from "../journal.js";
+import { createClock, createJournal, withRemoteHeads } from "../journal.js";
 
 const prior = {
 	version: "1",
@@ -132,83 +132,107 @@ it("replays a release, separates ambiguous pressure, and requests recovery verif
 	).toThrow("Incompatible");
 });
 
-it("resumes an incident across worker replacement, lost acknowledgements and history eviction", async () => {
-	const sources = watches();
-	const events: string[] = [];
-	const store = createJournal(createClock(), "reconcile");
-	const commit = store.commit;
-	let lost = true;
-	store.commit = async (input) => {
-		const result = await commit(input);
-		for (const event of result.appended) parseEventEnvelope(event);
-		const effects = (input.effects ?? []).map((effect) => {
-			if (effect.kind !== "queue") throw Error("unexpected destination");
-			events.push(JSON.stringify(effect.body));
-			return {
-				kind: effect.kind,
-				id: String(events.length),
-				idempotencyKey: effect.idempotencyKey,
-				deduped: false,
-			};
-		});
-		if (lost) {
-			lost = false;
-			throw Error("ack lost");
-		}
-		return { ...result, effects };
-	};
-	const worker = () =>
-		createReleaseObserver(...sources, {
-			store,
-			actor: { kind: "service", id: "operator" },
-			queueName: "sre",
-		});
-	for (let minute = 1; minute <= 82; minute++) {
-		const atMs = minute * 60000;
-		const clock = { tenant: "one", now: () => atMs };
-		for (const source of sources) {
-			if (minute >= 67 && minute <= 81) {
-				const sample = {
-					atMs,
-					attributes: {},
-					traffic: 100,
-					unit: source.layer === "control" ? "s" : "1",
-					value: source.layer === "infrastructure" ? 1 : 0,
+it.each([
+	["local", <S>(store: S) => store],
+	["remote", withRemoteHeads],
+] as const)(
+	"resumes an incident with %s stream heads across worker replacement, lost acknowledgements and history eviction",
+	async (_, view) => {
+		const sources = watches();
+		const events: string[] = [];
+		const store = view(createJournal(createClock(), "reconcile"));
+		const commit = store.commit;
+		let lost = true;
+		store.commit = async (input) => {
+			const result = await commit(input);
+			for (const event of result.appended) parseEventEnvelope(event);
+			const effects = (input.effects ?? []).map((effect) => {
+				if (effect.kind !== "queue") throw Error("unexpected destination");
+				events.push(JSON.stringify(effect.body));
+				return {
+					kind: effect.kind,
+					id: String(events.length),
+					idempotencyKey: effect.idempotencyKey,
+					deduped: false,
 				};
-				await source.baseline(sample, clock);
-				await source.candidate(sample, clock);
-			}
-			await source.evaluate(clock);
-		}
-		if (minute === 1) {
-			await expect(worker().dispatch(request)).rejects.toThrow("ack lost");
-			expect(await worker().dispatch(request)).toEqual({
-				after: 2,
-				delivered: 0,
 			});
-			await expect(worker().dispatch({ ...request, after: 4 })).rejects.toThrow(
-				"skip",
-			);
+			if (lost) {
+				lost = false;
+				throw Error("ack lost");
+			}
+			return { ...result, effects };
+		};
+		const worker = () =>
+			createReleaseObserver(...sources, {
+				store,
+				actor: { kind: "service", id: "operator" },
+				queueName: "sre",
+			});
+		for (let minute = 1; minute <= 82; minute++) {
+			const atMs = minute * 60000;
+			const clock = { tenant: "one", now: () => atMs };
+			for (const source of sources) {
+				if (minute >= 67 && minute <= 81) {
+					const sample = {
+						atMs,
+						attributes: {},
+						traffic: 100,
+						unit: source.layer === "control" ? "s" : "1",
+						value: source.layer === "infrastructure" ? 1 : 0,
+					};
+					await source.baseline(sample, clock);
+					await source.candidate(sample, clock);
+				}
+				await source.evaluate(clock);
+			}
+			if (minute === 1) {
+				await expect(worker().dispatch(request)).rejects.toThrow("ack lost");
+				expect(await worker().dispatch(request)).toEqual({
+					after: 2,
+					delivered: 0,
+				});
+				await expect(
+					worker().dispatch({ ...request, after: 4 }),
+				).rejects.toThrow("skip");
+			}
+			if (minute === 55 || minute === 66)
+				expect((await worker().dispatch(request)).delivered).toBe(0);
 		}
-		if (minute === 55 || minute === 66)
-			expect((await worker().dispatch(request)).delivered).toBe(0);
-	}
-	expect(await worker().dispatch({ ...request, limit: 1 })).toEqual({
-		after: 76,
-		delivered: 1,
+		expect(await worker().dispatch({ ...request, limit: 1 })).toEqual({
+			after: 76,
+			delivered: 1,
+		});
+		expect(await worker().dispatch(request)).toEqual({
+			after: 83,
+			delivered: 1,
+		});
+		expect((await worker().dispatch(request)).delivered).toBe(0);
+		const transitions = events.map((body) => JSON.parse(body));
+		expect(transitions.map((event) => event.transition)).toEqual([
+			"escalate",
+			"verify-recovery",
+			"escalate",
+		]);
+		expect(transitions[0].incident).toBe(transitions[1].incident);
+		expect(transitions[0].incident).not.toBe(transitions[2].incident);
+		expect(await worker().incidents(request)).toBeDefined();
+		await expect(
+			worker().dispatch({ ...request, tenant: "other" }),
+		).rejects.toThrow();
+	},
+);
+
+it("refuses to dispatch when the store cannot read a stream head", async () => {
+	const { getStreamHead: _, ...store } = createJournal(
+		createClock(),
+		"reconcile",
+	);
+	const observer = createReleaseObserver(...watches(), {
+		store,
+		actor: { kind: "service", id: "operator" },
+		queueName: "sre",
 	});
-	expect(await worker().dispatch(request)).toEqual({ after: 83, delivered: 1 });
-	expect((await worker().dispatch(request)).delivered).toBe(0);
-	const transitions = events.map((body) => JSON.parse(body));
-	expect(transitions.map((event) => event.transition)).toEqual([
-		"escalate",
-		"verify-recovery",
-		"escalate",
-	]);
-	expect(transitions[0].incident).toBe(transitions[1].incident);
-	expect(transitions[0].incident).not.toBe(transitions[2].incident);
-	expect(await worker().incidents(request)).toBeDefined();
-	await expect(
-		worker().dispatch({ ...request, tenant: "other" }),
-	).rejects.toThrow();
+	await expect(observer.dispatch(request)).rejects.toThrow(
+		"cannot read the head",
+	);
 });

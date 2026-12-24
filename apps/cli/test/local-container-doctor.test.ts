@@ -52,29 +52,33 @@ async function fixture() {
 	const directory = join(home, "local-containers");
 	const file = join(directory, `${fingerprint(project)}.json`);
 	await mkdir(project);
-	async function approve() {
+	async function approve(compose = raw) {
 		await mkdir(directory, { recursive: true, mode: 0o700 });
-		await writeFile(marker, raw);
-		await writeFile(
-			file,
-			JSON.stringify({
-				schemaVersion: "hobo.local-containers/v1",
-				projectDir: project,
-				composeSha256: fingerprint(raw),
-				images: { web: image },
-				assets: {},
-				files: {},
-				secrets: {},
-			}),
-			{ mode: 0o600 },
-		);
+		await writeFile(marker, compose);
+		const approval = JSON.stringify({
+			schemaVersion: "hobo.local-containers/v1",
+			projectDir: project,
+			composeSha256: fingerprint(compose),
+			images: { web: image },
+			assets: {},
+			files: {},
+			secrets: {},
+		});
+		await writeFile(file, approval, { mode: 0o600 });
 	}
-	const engine = { architecture: "x86_64" };
+	const engine = {
+		architecture: "x86_64",
+		imageStorage: JSON.stringify({ id: image, config: {} }),
+	};
 	const run = vi.fn(async (args: readonly string[]) => {
 		if (args[0] === "version") return "27.4.0";
 		if (args[0] === "compose") return "2.34.0";
-		if (args[0] === "image")
-			return args.includes("{{.Id}}") ? image : "linux/amd64";
+		if (args[0] === "image") {
+			if (args.includes("{{.Id}}")) return image;
+			return args.includes("{{.Os}}/{{.Architecture}}")
+				? "linux/amd64"
+				: engine.imageStorage;
+		}
 		if (args[0] === "info")
 			return JSON.stringify({
 				OSType: "linux",
@@ -194,6 +198,24 @@ linux(
 		);
 	},
 );
+
+linux("names the mount that a service needs for its data", async () => {
+	const { approve, inspect, engine } = await fixture();
+	const compose = JSON.parse(raw);
+	compose.services.web.volumes = [
+		{ type: "volume", source: "data", target: "/srv" },
+	];
+	compose.volumes = { data: {} };
+	await approve(JSON.stringify(compose));
+	engine.imageStorage = JSON.stringify({
+		id: image,
+		config: { Volumes: { "/srv/data": {} } },
+	});
+	expect(await inspect()).toMatchObject({
+		report: { status: "destination_blocked" },
+		remediation: [expect.stringContaining("Mount a new volume at /srv/data")],
+	});
+});
 
 linux.each([
 	["version", "tools_missing", "Docker Engine", 1],
