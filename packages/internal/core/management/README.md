@@ -327,7 +327,8 @@ the server's verified inventory. Never use URL parameters to establish a grant.
 For each release retain the expected bindle hash and the deployment stream
 version at observation. Use the topology's `resource:<name>` IDs for services
 and probe targets. The reader folds the event prefix through that version with
-the same deployment and topology projections as the gateway. A missing stream,
+the same deployment and topology projections as the gateway. The projections
+read every page of a journal through `readJournal` from `@hobo/core`. A missing stream,
 foreign record, sequence gap, mismatched bindle or incomplete resource set makes
 the view partial. A newer head invalidates current health until the inventory
 is refreshed. The reader rechecks access before returning any results.
