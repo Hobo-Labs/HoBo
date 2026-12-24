@@ -1194,8 +1194,8 @@ const cart = activateActor(
 ```
 
 Both refuse any `inbox` requirement other than `none`: they append to the actor's
-state directly, without an inbox or deduplication. `activateActor` still accepts
-a bare `ActorHost`, which it does not check; that form is going away.
+state directly, without an inbox or deduplication. Neither accepts a bare
+`ActorHost`, so the check cannot be skipped.
 
 ### WebSocket session lifecycle
 

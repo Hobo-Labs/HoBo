@@ -3,7 +3,7 @@ import {
 	placeDirectActorHost,
 	type ResolveActorPlacementInput,
 } from "./placement.js";
-import type { ActorHost, ActorLease, FoldEvent } from "./ports.js";
+import type { ActorLease, FoldEvent } from "./ports.js";
 
 export interface ActorHandlerContext<S> {
 	readonly key: string;
@@ -52,12 +52,12 @@ export interface ActorInstance<S, M extends FoldEvent = FoldEvent> {
 }
 
 export function activateActor<S, M extends FoldEvent = FoldEvent>(
-	target: ResolveActorPlacementInput | ActorHost,
+	placement: ResolveActorPlacementInput,
 	def: ActorDefinition<S, M>,
 	key: string,
 	options: { holderId: string },
 ): ActorInstance<S, M> {
-	const host = "acquire" in target ? target : placeDirectActorHost(target);
+	const host = placeDirectActorHost(placement);
 	const actorKey = `${def.name}/${key}`;
 	const lease: ActorLease = host.acquire(actorKey, {
 		holderId: options.holderId,
