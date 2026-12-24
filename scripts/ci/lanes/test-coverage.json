@@ -8,7 +8,7 @@
   "events": [],
   "turbo": false,
   "shards": 9,
-  "seconds": 321,
+  "seconds": 340,
   "needs": {
     "install": true,
     "browser": true,
@@ -18,5 +18,5 @@
   },
   "privileged": null,
   "timeout_minutes": 20,
-  "notes": "Not a PR or merge-group lane (events []): coverage-nightly.yml runs it nightly and on workflow_dispatch. Shards 0 to 7 each measure one eighth of the test files; shard 8 merges their reports and checks every floor. Docker supplies the PostgreSQL server the floors count on. seconds is the slowest shard of one local run on four CPUs (263 to 321 s, the merge 107 s), 2026-12-23, without the build; no hosted run has been measured."
+  "notes": "Not a PR or merge-group lane (events []): coverage-nightly.yml runs it nightly and on workflow_dispatch. Shards 0 to 7 each measure one eighth of the test files; shard 8 merges their reports and checks every floor. Docker supplies the PostgreSQL server the floors count on. seconds is the slowest shard of one local run on four CPUs (281 to 340 s with an incremental build, the merge 104 s), 2026-12-24; no hosted run has been measured."
 }

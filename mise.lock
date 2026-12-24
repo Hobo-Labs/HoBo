@@ -249,36 +249,43 @@ specifiers = ["0.12.0"]
 
 [tools.shellcheck."platforms.linux-arm64"]
 checksum = "sha256:ce1d8583a588c1065afc6808ee2d80746d463228323281e625300b3c5df35491"
+checksum_source = "mise-versions"
 url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.aarch64.tar.xz"
 url_api = "https://api.github.com/repos/koalaman/shellcheck/releases/assets/825569078"
 
 [tools.shellcheck."platforms.linux-arm64-musl"]
 checksum = "sha256:ce1d8583a588c1065afc6808ee2d80746d463228323281e625300b3c5df35491"
+checksum_source = "mise-versions"
 url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.aarch64.tar.xz"
 url_api = "https://api.github.com/repos/koalaman/shellcheck/releases/assets/825569078"
 
 [tools.shellcheck."platforms.linux-x64"]
 checksum = "sha256:28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"
+checksum_source = "mise-versions"
 url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz"
 url_api = "https://api.github.com/repos/koalaman/shellcheck/releases/assets/825569156"
 
 [tools.shellcheck."platforms.linux-x64-musl"]
 checksum = "sha256:28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"
+checksum_source = "mise-versions"
 url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz"
 url_api = "https://api.github.com/repos/koalaman/shellcheck/releases/assets/825569156"
 
 [tools.shellcheck."platforms.macos-arm64"]
 checksum = "sha256:4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a"
+checksum_source = "mise-versions"
 url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.aarch64.tar.xz"
 url_api = "https://api.github.com/repos/koalaman/shellcheck/releases/assets/825569010"
 
 [tools.shellcheck."platforms.macos-x64"]
 checksum = "sha256:31b90f7479ff233e612e5a30b8120bd16194bc7453e9dfdbec40328ad791850a"
+checksum_source = "mise-versions"
 url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.x86_64.tar.xz"
 url_api = "https://api.github.com/repos/koalaman/shellcheck/releases/assets/825569011"
 
 [tools.shellcheck."platforms.windows-x64"]
 checksum = "sha256:42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507"
+checksum_source = "mise-versions"
 url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.zip"
 url_api = "https://api.github.com/repos/koalaman/shellcheck/releases/assets/825569174"
 
@@ -341,27 +348,18 @@ backend = "github:Z3Prover/z3"
 specifiers = ["4.15.4"]
 
 [tools.z3.options]
-asset_pattern = "z3_solver-4.15.4.0-py3-none-macosx_13_0_arm64.whl"
+asset_pattern = "z3_solver-4.15.4.0-py3-none-manylinux_2_34_aarch64.whl"
 version_prefix = "z3-"
 
-[tools.z3."platforms.macos-arm64"]
-checksum = "sha256:407e825cc9211f95ef46bdc8d151bf630e7ab2d62a21d24cd74c09cc5b73f3aa"
-url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-macosx_13_0_arm64.whl"
-url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207415"
+[tools.z3."platforms.linux-arm64"]
+checksum = "sha256:62c7e9cbdd711932301f29919ad9158de9b2f58b4d281dd259bbcd0a2f408ba1"
+url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-manylinux_2_34_aarch64.whl"
+url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207427"
 
-[[tools.z3]]
-version = "4.15.4"
-backend = "github:Z3Prover/z3"
-specifiers = ["4.15.4"]
-
-[tools.z3.options]
-asset_pattern = "z3_solver-4.15.4.0-py3-none-macosx_13_0_x86_64.whl"
-version_prefix = "z3-"
-
-[tools.z3."platforms.macos-x64"]
-checksum = "sha256:00bd10c5a6a5f6112d3a9a810d0799227e52f76caa860dafa5e00966bb47eb13"
-url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-macosx_13_0_x86_64.whl"
-url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207421"
+[tools.z3."platforms.linux-arm64-musl"]
+checksum = "sha256:62c7e9cbdd711932301f29919ad9158de9b2f58b4d281dd259bbcd0a2f408ba1"
+url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-manylinux_2_34_aarch64.whl"
+url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207427"
 
 [[tools.z3]]
 version = "4.15.4"
@@ -388,18 +386,27 @@ backend = "github:Z3Prover/z3"
 specifiers = ["4.15.4"]
 
 [tools.z3.options]
-asset_pattern = "z3_solver-4.15.4.0-py3-none-manylinux_2_34_aarch64.whl"
+asset_pattern = "z3_solver-4.15.4.0-py3-none-macosx_13_0_arm64.whl"
 version_prefix = "z3-"
 
-[tools.z3."platforms.linux-arm64"]
-checksum = "sha256:62c7e9cbdd711932301f29919ad9158de9b2f58b4d281dd259bbcd0a2f408ba1"
-url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-manylinux_2_34_aarch64.whl"
-url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207427"
+[tools.z3."platforms.macos-arm64"]
+checksum = "sha256:407e825cc9211f95ef46bdc8d151bf630e7ab2d62a21d24cd74c09cc5b73f3aa"
+url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-macosx_13_0_arm64.whl"
+url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207415"
 
-[tools.z3."platforms.linux-arm64-musl"]
-checksum = "sha256:62c7e9cbdd711932301f29919ad9158de9b2f58b4d281dd259bbcd0a2f408ba1"
-url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-manylinux_2_34_aarch64.whl"
-url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207427"
+[[tools.z3]]
+version = "4.15.4"
+backend = "github:Z3Prover/z3"
+specifiers = ["4.15.4"]
+
+[tools.z3.options]
+asset_pattern = "z3_solver-4.15.4.0-py3-none-macosx_13_0_x86_64.whl"
+version_prefix = "z3-"
+
+[tools.z3."platforms.macos-x64"]
+checksum = "sha256:00bd10c5a6a5f6112d3a9a810d0799227e52f76caa860dafa5e00966bb47eb13"
+url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-macosx_13_0_x86_64.whl"
+url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207421"
 
 [[tools.z3]]
 version = "4.15.4"
