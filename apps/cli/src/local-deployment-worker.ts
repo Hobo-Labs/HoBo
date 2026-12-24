@@ -19,6 +19,7 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
+import { credentialProofs } from "./local-container-credentials.js";
 import {
 	LocalContainerQuarantineError,
 	LocalContainerStartError,
@@ -240,6 +241,8 @@ process.on("message", (message) => {
 				() => void endStart(),
 				Math.max(0, trialEnd - Date.now()),
 			);
+		const credentials =
+			localContainers && credentialProofs(token, localContainers.secrets);
 		const site =
 			message.staticSite === true
 				? await staticSiteBindle(
@@ -328,9 +331,13 @@ process.on("message", (message) => {
 								.end(JSON.stringify({ quarantine }));
 							return;
 						}
-						response
-							.writeHead(200, { "content-type": "application/json" })
-							.end(JSON.stringify({ ...identity, localContainerDigest }));
+						response.writeHead(200, { "content-type": "application/json" }).end(
+							JSON.stringify({
+								...identity,
+								localContainerDigest,
+								credentials,
+							}),
+						);
 					});
 					return;
 				}
@@ -367,8 +374,9 @@ process.on("message", (message) => {
 		const now = new Date();
 		const ends: LocalTrialEnds = {
 			trial: trialEnd,
-			ttl:
-				launch.ttlSeconds > 0
+			ttl: isJsonString(message.expiresAt)
+				? Date.parse(message.expiresAt)
+				: launch.ttlSeconds > 0
 					? now.getTime() + launch.ttlSeconds * 1000
 					: undefined,
 		};

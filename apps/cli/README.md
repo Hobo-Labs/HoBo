@@ -192,7 +192,8 @@ The page works on `127.0.0.1` only. The project supplies the checks. Its
 `default` path. Its `localObserver({ scope, project, confirmedByOwner, dataPath })` returns an
 `ApplicationObserver` from `@hobo/ui-control-api`. HoBo runs that module with
 your permissions, as it does the Bindle. Without a container approval or that
-export, `hobo serve control` serves no operations page of its own. If the module
+export, or when the project is signed in as an account that does not own the
+deployment, `hobo serve control` serves no operations page of its own. If the module
 fails to load, the command says so and serves everything else.
 
 The page offers these changes after you review and approve each one:
@@ -359,6 +360,35 @@ The installed `hobo` launcher defaults to `HOBO_SESSION_MODE=required`.
 Unrecognized modes fail closed. Internal runtime entry points for offline
 tests and embedded callers must opt in explicitly. Deployment authorization
 and broker checks always apply. Servers must enforce their own access rules.
+
+### Local containers without a hosted sign-in
+
+`hobo up` and `hobo down` skip the hosted sign-in for a project whose local
+containers you approved on this machine. They need no relay or OIDC issuer.
+The exemption applies only when all of these are true:
+
+- The approval file under `local-containers` in the HoBo home is valid for this
+  project. Your account owns the file and its folder, no other account can read
+  them, and neither is a symbolic link.
+- `--cwd`, `--home`, `--what-if` and the output options are the only options
+  given. Any other option, such as `--broker`, `--camp`, `--to` or
+  `--rotate-access`, keeps the sign-in.
+- No broker, Camp or cloud target is selected by the HoBo profile or an
+  environment variable. The variables are
+  `HOBO_BROKER`, `HOBO_BROKER_URI`, `HOBO_CAMP`, `HOBO_PULUMI_LIVE`,
+  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `VERCEL_TOKEN`.
+- The HoBo home has no Yard deployment recorded under the project's name.
+- No OIDC issuer is configured. A configured issuer still needs `hobo login`.
+
+If any of these is unclear, such as an unreadable profile, the sign-in stays.
+Every other command keeps it, including `hobo ci`, `hobo cd` and `hobo claim`.
+An exempt run can only use the approved containers. It still obeys an offer
+you accepted or declined. If the target or the
+approval changes after the check, `hobo up` deploys nothing and reports
+`HOBO_LOCAL_APPROVAL_CHANGED`. The same happens when an old approval remains but
+the Bindle no longer uses local containers; delete the approval file it names.
+`hobo down` skips the sign-in only for a container deployment. A Bindle that
+declares secrets still opens your CD owner store.
 
 ### Choose a sign-in provider
 
@@ -722,6 +752,39 @@ environment. Reapplying the same Bindle checks the authenticated lease,
 container identities, isolation, health and HTTP response. Stop with `hobo down`
 before changing the approved deployment. Named volumes and owner entries
 survive shutdown. Keep backups of both.
+
+Run `hobo up --rotate-access` to replace the sign-in credential. The approval
+names it in `accessSecret`, which must be one of its `secrets`. HoBo saves a new
+value in the owner store, restarts the services with it and keeps every other
+credential and the volumes. The result names the owner entry to read and never
+prints its value. HoBo saves the new value only after the running services pass
+every check. If their worker is gone and containers remain, it changes nothing
+and asks you to run `hobo down` first. A temporary deployment keeps its expiry. Once it has expired, or has less
+than eight minutes left, add `--anonymous`. If the owner store does not confirm
+sign-out, HoBo starts nothing. After a rotation has saved the new value it
+continues and prints a warning instead. HoBo refuses to rotate when `hobo up` would deploy through a cloud
+Yard or a remote broker.
+
+`hobo up` also compares the credentials of the running services with the owner
+store, using keyed digests over the authenticated lease. A changed access
+credential restarts the services. Any other changed credential is refused, and
+the services keep running, because new values cannot read existing data.
+Services started by an earlier HoBo version report no digests. `hobo up` still
+reuses them. Before you can replace their credential, stop them with
+`hobo down`. The credential states are separate:
+
+| Status | What HoBo found | What to do |
+| --- | --- | --- |
+| Deploys, and says it is continuing setup | Saved entries but no data volumes | Nothing for an interrupted first start. When restoring a backup, run `hobo down` and restore the volumes before use. |
+| `setup_unfinished` | No data volumes, and an entry is damaged or was not confirmed | Check the owner store, then run `hobo up` again. |
+| `restore_required` | Data volumes or containers, but a data credential is missing or damaged | Connect the original owner store and restore its entries. HoBo creates no replacement. |
+| `access_missing` | Data volumes or containers, and only the access credential is missing or damaged | Restore it, or run `hobo up --rotate-access`. |
+| `access_unconfirmed` | The owner store did not confirm the new access credential | Check the owner store, then run `hobo up`. |
+| `access_unapplied` | The new access credential is saved, but the services did not start | Fix the cause it reports, then run `hobo up` to apply the saved value. Add `--anonymous` if the deployment was temporary. |
+
+`pnpm --filter @hobo/cli test:live live-local-containers` checks rotation, an
+interrupted setup and a killed worker against the local Docker engine. It
+builds a small image from the local Node binary and removes it afterwards.
 
 `hobo up` reports `Preparing`, `Starting`, `Checking` and `Ready` on standard
 error. It reports `Ready` only after every service is healthy, the endpoint
@@ -1681,6 +1744,24 @@ from the command line, so it stays out of shell history and process listings.
 that reads it from standard input. Human and agent principals stay distinct: the credential
 presenter mints ES256 DPoP proofs and audience-bound JWT-SVIDs, verifying each
 before sending it.
+
+### Who can use a deployment
+
+The first account that is signed in when it runs `hobo up` holds the project's
+deployment. For every other account `hobo up`, `hobo import` and `hobo claim`
+are refused, and `hobo inspect`, `status`, `attest`, `drift`, `erase`, `down`
+and `claim status` answer as if there is no deployment. This also applies to
+you while you are signed out. A deployment started while signed out can be
+inspected and stopped by every account in the project. Run `hobo claim` for your
+own account to take it over.
+
+To hand a deployment over, run `hobo claim <account>`. Nothing changes until
+that account signs in to the project and runs `hobo claim` for itself.
+
+A local deployment's holder is recorded in the project's `.hobo` folder and
+stays after `hobo down` or a failed start, because its volumes are kept too. These checks separate
+accounts that use HoBo. They do not protect the project from a person who can
+edit its files.
 
 Validate integration changes with `pnpm --filter @hobo/cli run test`. Vitest loads workspace packages' built `dist` exports through Node rather than re-transforming that dependency graph through Vite; hobo's own source and tests still use the Vite loader. `@hobo/commands` stays on the Vite loader so dynamic bindle imports resolve `.js` specifiers in TypeScript sources.
 

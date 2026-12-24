@@ -295,7 +295,14 @@ it("says how to recover when the running deployment is not healthy", async () =>
 	);
 	vi.spyOn(containers, "approvedLocalContainers").mockResolvedValue(approval);
 	vi.spyOn(containers, "inspectLocalDestination").mockResolvedValue(ready);
-	vi.spyOn(containers, "resolveLocalContainerSecrets").mockResolvedValue({});
+	vi.spyOn(containers, "resolveLocalContainerSecrets").mockResolvedValue({
+		secrets: {},
+		accessSecret: undefined,
+		rotation: undefined,
+		resumedSetup: false,
+		current: async () => true,
+		[Symbol.asyncDispose]: async () => undefined,
+	});
 	vi.spyOn(plans, "loadContainerPlan").mockResolvedValue(approvedPlan);
 	vi.spyOn(trials, "beginLocalTrial").mockResolvedValue({ kind: "none" });
 	expect(await up()).toMatchObject({
