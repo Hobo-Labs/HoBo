@@ -4,6 +4,15 @@ import {
 	readApprovedCompose,
 	readContainerApproval,
 } from "./local-container-plan.js";
+import {
+	hasUnfinishedRestore,
+	type LocalContainerRestore,
+	ownerEntryPrefix,
+	type RestoreEngine,
+	restoreEngine,
+	restoreLocalContainers,
+	sourceEntry,
+} from "./local-container-restore.js";
 import { terminalSignIn, withContainerLifecycle } from "./local-containers.js";
 import {
 	createOwnerStoreSessions,
@@ -37,6 +46,12 @@ export interface LocalContainerMaintenance {
 		name: string,
 		options: { readonly create: boolean },
 	) => Promise<KeyObject | undefined>;
+	readonly savedKey: (
+		reference: string,
+		name: string,
+	) => Promise<KeyObject | undefined>;
+	readonly unfinishedRestore: () => boolean;
+	readonly restore: <T>(input: LocalContainerRestore<T>) => Promise<T>;
 	readonly exclusive: <T>(operation: () => Promise<T>) => Promise<T>;
 	readonly close: () => Promise<void>;
 }
@@ -48,6 +63,7 @@ export async function openLocalContainerMaintenance(input: {
 		OwnerStoreSessions,
 		"establish" | "entries" | "credentials" | "close"
 	>;
+	readonly engine?: RestoreEngine;
 }): Promise<LocalContainerMaintenance> {
 	const { projectDir, hoboHome } = input;
 	async function requireOwner() {
@@ -103,7 +119,16 @@ export async function openLocalContainerMaintenance(input: {
 			throw new Error(
 				"Choose a key name that the deployment does not already use",
 			);
-		return `HOBO_${id.slice(0, 16).toUpperCase()}_${name}`;
+		return `${ownerEntryPrefix(id)}${name}`;
+	}
+
+	function usableKey(entry: string, value: string | undefined) {
+		const bytes = Buffer.from(value ?? "", "base64");
+		if (bytes.length !== keyBytes || bytes.toString("base64") !== value)
+			throw new Error(
+				`The owner store did not return a usable key for ${entry}. Recover the original entry from its history.`,
+			);
+		return createSecretKey(bytes);
 	}
 
 	return {
@@ -127,13 +152,34 @@ export async function openLocalContainerMaintenance(input: {
 				await entries.write(entry, randomBytes(keyBytes).toString("base64"));
 				value = await stored(entry);
 			}
-			const bytes = Buffer.from(value ?? "", "base64");
-			if (bytes.length !== keyBytes || bytes.toString("base64") !== value)
-				throw new Error(
-					`The owner store did not return a usable key for ${entry}. Recover the original entry from its history.`,
-				);
-			return createSecretKey(bytes);
+			return usableKey(entry, value);
 		},
+		async savedKey(reference, name) {
+			entryName(name);
+			const source = sourceEntry(reference);
+			if (source.name !== name)
+				throw new Error(`The backup does not name a ${name} entry`);
+			const entry = `${source.prefix}${name}`;
+			const value = await stored(entry);
+			return value === undefined ? undefined : usableKey(entry, value);
+		},
+		unfinishedRestore: () => hasUnfinishedRestore(hoboHome, id),
+		restore: (restore) =>
+			withContainerLifecycle(hoboHome, id, async () => {
+				const { approval: current } = await readApproved();
+				return restoreLocalContainers(
+					{
+						hoboHome,
+						id,
+						projectName,
+						renew: current.accessSecret,
+						secrets: current.secrets,
+					},
+					restore,
+					{ read: stored, write: entries.write },
+					input.engine ?? restoreEngine,
+				);
+			}),
 		exclusive: (operation) =>
 			withContainerLifecycle(hoboHome, id, async () => {
 				await requireOwner();

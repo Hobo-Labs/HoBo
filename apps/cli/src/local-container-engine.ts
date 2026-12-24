@@ -439,6 +439,28 @@ export async function removeLocalContainers(
 	return true;
 }
 
+export async function removeProjectResources(
+	projectName: string,
+	run = dockerCommand,
+) {
+	const listed = async (args: readonly string[]) =>
+		(await run(args)).split("\n").filter(Boolean);
+	const name = ["--quiet", "--filter", `name=^${projectName}_`];
+	const containers = await listed([
+		"ps",
+		"--all",
+		"--quiet",
+		...projectFilter(projectName),
+	]);
+	if (containers.length)
+		await run(["rm", "--force", ...containers], undefined, 60_000);
+	const networks = await listed(["network", "ls", ...name]);
+	if (networks.length) await run(["network", "rm", ...networks]);
+	const volumes = await listed(["volume", "ls", ...name]);
+	if (volumes.length)
+		await run(["volume", "rm", ...volumes], undefined, 60_000);
+}
+
 async function refuseContainerDrift(
 	plan: LocalContainerPlan,
 	containers: readonly Member[],
