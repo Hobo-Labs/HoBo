@@ -311,7 +311,7 @@ export async function activeMergeGroups(): Promise<number | undefined> {
 	}
 }
 
-const ACTIVE_RUN_LIMIT = 40;
+const ACTIVE_RUN_LIMIT = 6;
 
 export async function activeJobs(): Promise<number | undefined> {
 	const {
