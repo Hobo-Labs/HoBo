@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 import { CD_DEFAULTS, CD_EVENTS, CD_STREAMS } from "@hobo/cd-core";
 import { repoPath } from "@hobo/repo-root";
 import type { TestContext } from "vitest";
-import { z } from "zod";
 import type { ManagedRelease } from "../../src/_generated/cue/controller/types.js";
 import { runCdReleaseCommand } from "../../src/cd-release-cli.js";
 import type { CdReleaseClient } from "../../src/cd-release-session.js";
@@ -98,37 +97,6 @@ function selfSigned(home: string) {
 	return { key: readFileSync(key, "utf8"), cert: readFileSync(cert, "utf8") };
 }
 
-// A raw listening TCP handle that no JS server reads from, so this process never
-// accepts on it. It keeps the port reserved for the whole test, and each host
-// child inherits it (as fd 3) and serves HTTPS on it. The port is therefore
-// never released between picking it and a host using it, even across host
-// kills and restarts.
-type RawTcpHandle = Readonly<{
-	fd: number;
-	bind(address: string, port: number): number;
-	listen(backlog: number): number;
-	getsockname(out: { port?: number }): number;
-	close(): void;
-}>;
-type TcpWrap = Readonly<{
-	TCP: new (kind: number) => RawTcpHandle;
-	constants: Readonly<{ SERVER: number }>;
-}>;
-
-function holdPort() {
-	// SAFETY: Node's internal TCP wrapper; SERVER is its listening-socket kind.
-	const tcp = process.binding("tcp_wrap") as TcpWrap;
-	const handle = new tcp.TCP(tcp.constants.SERVER);
-	const bound = handle.bind("127.0.0.1", 0);
-	if (bound !== 0) throw new Error(`Could not bind a Yard test port: ${bound}`);
-	const listening = handle.listen(511);
-	if (listening !== 0)
-		throw new Error(`Could not listen on the Yard test port: ${listening}`);
-	const address: { port?: number } = {};
-	handle.getsockname(address);
-	return { port: z.number().parse(address.port), fd: handle.fd, handle };
-}
-
 const secureFetch =
 	(ca: string): NonNullable<CdReleaseClient["fetch"]> =>
 	async (input, init) => {
@@ -181,10 +149,8 @@ export async function killableYard(
 	const fixture = await retainedYard(home, () => time.now);
 	const operator = yardOperator(fixture, time);
 	onTestFinished(() => operator.runtime.close());
-	const held = holdPort();
-	onTestFinished(() => held.handle.close());
-	const port = held.port;
-	const origin = `https://127.0.0.1:${port}`;
+	let port = 0;
+	let origin = "";
 	const tls = selfSigned(home);
 	const session = (actor: string) => `${actor}-session-`.padEnd(48, "x");
 
@@ -201,7 +167,7 @@ export async function killableYard(
 				NODE_COMPILE_CACHE: join(home, "compiled"),
 				NODE_NO_WARNINGS: "1",
 			},
-			stdio: ["pipe", "pipe", "pipe", held.fd],
+			stdio: "pipe",
 		});
 		onTestFinished(() => void child.kill("SIGKILL"));
 		let stdout = "";
@@ -280,7 +246,6 @@ export async function killableYard(
 		waited.stop();
 	};
 	async function host(plan: Plan, stop?: Point) {
-		writeVault(plan.active);
 		const running = waiting.shift() ?? standBy();
 		const stopped = stop && stopping(stop);
 		let current = clock();
@@ -290,6 +255,16 @@ export async function killableYard(
 			...(stopped && { stop: stopped.point }),
 		};
 		running.child.stdin.write(`${JSON.stringify(command)}\n`);
+		if (port === 0) {
+			await running.until(() => /yard-port \d+/u.test(running.output()));
+			port = Number(/yard-port (\d+)/u.exec(running.output())?.[1]);
+			origin = `https://127.0.0.1:${port}`;
+		}
+		writeVault(plan.active);
+		if (command.port === 0)
+			running.child.stdin.write(
+				`${JSON.stringify({ aheadMs: current.aheadMs })}\n`,
+			);
 		await running.until(() => running.output().includes(origin));
 		return {
 			...running,
