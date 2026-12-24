@@ -39,6 +39,8 @@ jobs:
           filter: blob:none
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            package.json
+            packages/internal/ci/core/src/stranded-sweep.ts
             scripts/ci/pr-supersession.mts
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:

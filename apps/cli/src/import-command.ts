@@ -1,10 +1,6 @@
 import { createHash } from "node:crypto";
 import type { CommandModule, YardRuntime } from "@hobo/commands";
-import {
-	DEFAULT_TENANT,
-	deploymentIdFor,
-	loadProjectManifest,
-} from "@hobo/commands";
+import { deploymentIdFor, loadProjectManifest } from "@hobo/commands";
 import {
 	deploymentImported,
 	deploymentViewProjection,
@@ -24,6 +20,7 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
+import { projectScope, visibleDeployment } from "./project-ownership.js";
 import type { PulumiAutomationAdapter } from "./pulumi-iac-provider.js";
 
 export interface ImportCommandDeps {
@@ -86,10 +83,21 @@ export function createImportCommand(
 			const projectDir = context.projectDir ?? flags.cwd ?? context.cwd;
 			const deploymentId = deploymentIdFor(projectDir);
 			const stream = `deployment:${deploymentId}`;
-			const snapshot = await deploymentViewProjection.rebuildFromZero(
+			const { hidden, events: recorded } = await visibleDeployment(
 				runtime.store,
-				stream,
+				projectDir,
 			);
+			if (hidden)
+				return {
+					ok: false,
+					status: "denied",
+					code: "HOBO_IMPORT_DENIED",
+					message:
+						"hobo import: this project's deployment belongs to a different account.",
+					remediation: ["Sign in as its owner with `hobo login`."],
+					data: { command: "import" },
+				};
+			const snapshot = deploymentViewProjection.fold(recorded);
 			const existing = deploymentViewProjection.get(snapshot, deploymentId);
 			if (existing && Object.keys(existing.resources).length > 0) {
 				return {
@@ -186,7 +194,7 @@ export function createImportCommand(
 						type: RESOURCE_ADOPTED_EVENT,
 						data: {
 							deploymentId,
-							resource: state.resource,
+							resourceId: state.resource,
 							externalId: state.externalId,
 							stackKey: state.stackKey,
 							outputs: state.outputs,
@@ -198,7 +206,7 @@ export function createImportCommand(
 			await runtime.store.append(stream, events, {
 				expectedSeq: snapshot.seq,
 				actor: IMPORT_ACTOR,
-				tenant: DEFAULT_TENANT,
+				tenant: (await projectScope(projectDir)).tenant,
 			});
 			for (const resource of resources) {
 				emitProgress(

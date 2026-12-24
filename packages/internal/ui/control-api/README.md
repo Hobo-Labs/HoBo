@@ -255,6 +255,28 @@ unknown and the application is reachable. Only the resource owner can
 confirm, and only the revision that runs. Return false to refuse, and
 report the confirmation as `owner-confirmed` in later observations.
 
+### Let an owner install the application
+
+Attach an `ApplicationInstaller` as `installer` on the handler returned by
+`operations.resolve`. `progress()` reads the current install and `install()`
+starts it, or joins one that is running. Both return an
+`ApplicationInstallation` with the steps, the terms, the possible charges and
+the next action. The state is `ready`, `running`, `interrupted`, `failed` or
+`installed`. The page shows the install until it is `installed`, then the
+observed application. Before the first install, `observe` must still return a
+fact, for example with the revision to install and an `unknown` condition. If
+`progress()` fails or takes over ten seconds, the page shows the observed
+application without the install.
+
+The page sends `{"intent":"install"}` or `{"intent":"progress"}` to
+`POST /v1/operations/install`. Only the resource owner can use it. The command
+carries no project, price or option, so the host decides what is installed. A
+repeated `install()` must not start a second deployment.
+
+A link from another site can open `/operations?app=<name>`. That page is empty
+until the owner signs in, and every other request from another site is refused.
+The page remembers the name and says so when it manages another application.
+
 ### Sign in a local owner
 
 A host without its own sign-in can add `redeem(code)` to the `operations` mount.
@@ -294,9 +316,10 @@ the owner preview, download and erase a redacted report. Keep the same instance
 for every request, because reports live in its memory, and give it the clock of
 the observer. A preview is refused while alert history is unavailable. The page and
 `POST /v1/operations/report` offer them only to a session whose SDK `audit`
-succeeds, which is the owner. Access is checked again before each
-reply. Reading and erasing a report never contact the deployment, so both work
-while its host is unreachable.
+succeeds, which is the owner. If `audit` is unavailable, the page still shows the
+status without offering a report. Access is checked again before each reply.
+Reading and erasing a report never contact the deployment, so both work while its
+host is unreachable.
 
 | Body | Reply |
 | --- | --- |

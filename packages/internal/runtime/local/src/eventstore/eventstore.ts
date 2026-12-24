@@ -14,7 +14,6 @@ import type {
 	FoldHandlers,
 	FoldResult,
 	PositionedEvent,
-	ReadAllOptions,
 	SnapshotRecord,
 	StreamFilter,
 	SubscriptionCheckpoint,
@@ -136,8 +135,10 @@ export function createRuntimeLocalEventStore(
 			return storage.read(parsedStreamId, startSeq);
 		},
 
-		readAll(options?: ReadAllOptions): AsyncIterable<PositionedEvent> {
-			return storage.readAll(options);
+		readAll(
+			page: Parameters<DurableEventStore["readAll"]>[0],
+		): AsyncIterable<PositionedEvent> {
+			return storage.readAll(page);
 		},
 
 		subscribe(

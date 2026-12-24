@@ -109,9 +109,7 @@ export function createVerificationCommands(
 	): Promise<Refusal | undefined> {
 		for (const { suite } of state.spec?.suites ?? []) {
 			if (suite === READINESS_SUITE) continue;
-			const supported =
-				(await d.suites.supports?.({ suite, campId: state.campId })) ?? true;
-			if (!supported)
+			if ((await d.suites.supports({ suite, campId: state.campId })) !== true)
 				return refuse(
 					"verification-suite-unsupported",
 					`suite ${suite} cannot run on Camp ${state.campId}`,

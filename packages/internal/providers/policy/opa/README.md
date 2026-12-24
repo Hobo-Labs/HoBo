@@ -26,7 +26,10 @@ bounds); the HTTP boundary is fixtured in
 [`contracts/pacts/provider-opa-boundary.pact.json`](./contracts/pacts/provider-opa-boundary.pact.json).
 [`test/opa-boundary-pact.test.ts`](./test/opa-boundary-pact.test.ts) replays it:
 the adapter must send the recorded request and lower the recorded answer to the
-whole gate decision. The answer comes from the Pact. The test runs no OPA server.
+whole gate decision. The answer comes from the Pact.
+[`test/opa-server-live.test.ts`](./test/opa-server-live.test.ts) replays the same
+Pact against the pinned OPA server image. The `pinned-images-docker` CI lane runs
+it when this package changes; other runs skip it.
 
 ## Architecture evidence
 

@@ -63,6 +63,15 @@ export const RECONCILE_METRICS = Object.freeze({
 	mutations: "hobo.cd.reconcile.mutations",
 } as const);
 
+export function hostUnanswered(
+	observation: ReconcileObservationRecord,
+): boolean {
+	return (
+		observation.status === ReconcileStatus.BLOCKED &&
+		observation.reasons.some(({ code }) => code === "realize-failed")
+	);
+}
+
 export type CampReconcilerDeps = CdBase & {
 	readonly diagnostics?: ReconcileDiagnostics;
 	readonly reconcilerId: ReconcilerId;
@@ -73,6 +82,7 @@ export type CampReconcilerDeps = CdBase & {
 	readonly realizer: Realizer;
 	readonly drift: DriftPolicy;
 	readonly telemetry: TelemetrySink;
+	readonly answered?: (campId: CampId) => Promise<void>;
 	readonly departureAction?: (
 		campId: CampId,
 		set: SetRecord,
@@ -375,6 +385,12 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 		return observation;
 	}
 
+	function noteObservation(observed: ReconcileObservationRecord): void {
+		const campId = observed.campId as CampId;
+		mem(campId).lastObservedAtMs = d.now();
+		if (!hostUnanswered(observed)) d.answered?.(campId).catch(() => undefined);
+	}
+
 	async function apply(
 		lease: ReconcilerLease,
 		change: DesiredStateChange,
@@ -415,7 +431,7 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 			),
 			input,
 		);
-		m.lastObservedAtMs = d.now();
+		noteObservation(observed);
 		if (observed.status === ReconcileStatus.BLOCKED)
 			return report(lease, observed);
 		if (change.management !== CampManagement.MANAGED) {
@@ -471,7 +487,6 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 		change: DesiredStateChange,
 		ctx: CdContext,
 	): Promise<ReconcileObservationRecord> {
-		const m = mem(lease.campId);
 		const resolved = await d.transport.resolved(lease, change.set);
 		if (!resolved.ok)
 			return report(
@@ -504,7 +519,7 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 			),
 			input,
 		);
-		m.lastObservedAtMs = d.now();
+		noteObservation(observed);
 		return routeDrift(lease, change, input, observed, ctx);
 	}
 
@@ -523,7 +538,8 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 			if (
 				previous &&
 				previous.status === observed.status &&
-				previous.setId === observed.setId
+				previous.setId === observed.setId &&
+				driftFindings(previous).length === 0
 			)
 				return observed;
 			return report(lease, observed);
@@ -609,7 +625,11 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 								),
 							])
 						: after;
-				if (remediated.status === ReconcileStatus.CONVERGED)
+				if (
+					remediated.status === ReconcileStatus.CONVERGED ||
+					(remediated.status === ReconcileStatus.BLOCKED &&
+						driftFindings(remediated).length === 0)
+				)
 					m.lastDriftFingerprint = undefined;
 				return report(lease, remediated);
 			}
