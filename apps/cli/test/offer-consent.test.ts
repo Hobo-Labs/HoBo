@@ -817,12 +817,16 @@ describe("offers the Bindle cannot fully describe", () => {
 });
 
 describe("the composed CLI", () => {
-	async function shipped(ownerAbsent: boolean) {
+	async function shipped(
+		ownerAbsent: boolean,
+		approvedContainers?: `sha256:${string}`,
+	) {
 		const world = await scenario();
 		const cli = createComposedHoboCli({
 			yardRuntime: world.runtime,
 			requireRealExecution: true,
 			ownerAbsent,
+			...(approvedContainers && { approvedContainers }),
 		});
 		const run = async (args: readonly string[]) =>
 			JSON.parse(
@@ -864,6 +868,15 @@ describe("the composed CLI", () => {
 				world.home,
 			]),
 		).toMatchObject({ ok: false, code: "HOBO_UP_OFFER_DECLINED" });
+	});
+
+	it("holds approved local containers to the owner's offer decision", async () => {
+		const world = await shipped(false, `sha256:${"0".repeat(64)}`);
+		const { decline } = await world.review();
+		const up = () => world.run(["up", "--home", world.home]);
+		expect((await up()).code).toBe("HOBO_LOCAL_APPROVAL_CHANGED");
+		await world.offer(decline);
+		expect((await up()).code).toBe("HOBO_UP_OFFER_DECLINED");
 	});
 
 	it("shows a decision to an agent but never lets it decide", async () => {

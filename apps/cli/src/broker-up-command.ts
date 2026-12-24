@@ -76,14 +76,23 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
-import { containerProjectIdentity } from "./local-container-plan.js";
+import { LocalCredentialRefusal } from "./local-container-credentials.js";
+import type { LocalContainerHost } from "./local-container-engine.js";
 import {
+	containerProjectIdentity,
+	declaresLocalVolumes,
+} from "./local-container-plan.js";
+import {
+	approvedLocalContainers,
 	inspectLocalDestination,
+	localAccessCredential,
+	type OpenOwnerSession,
 	resolveLocalContainerSecrets,
 } from "./local-containers.js";
 import {
 	hasRunningWorker,
 	LocalDeploymentUnhealthy,
+	localDeploymentLease,
 	startLocalDeployment,
 } from "./local-deployment.js";
 import {
@@ -158,9 +167,11 @@ export interface BrokerAwareUpCommandDeps {
 	/** Product composition keeps the self-hosted process running beyond CLI exit. */
 	readonly persistentLocal?: boolean;
 	readonly ownershipStore?: YardRuntime["store"] | undefined;
+	readonly localContainerHost?: LocalContainerHost | undefined;
 	/** Starts the persistent local deployment (default: the real worker process). */
 	readonly startLocalDeployment?: typeof startLocalDeployment;
 	readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
+	readonly openOwnerSession?: OpenOwnerSession | undefined;
 	readonly allocateLocalPort?: () => Promise<number>;
 }
 
@@ -193,6 +204,7 @@ export function createBrokerAwareUpCommand(
 				isJsonString(flags.home) && flags.home.length > 0
 					? flags.home
 					: defaultHoboHome(env);
+			let signOutWarning: string | undefined;
 
 			try {
 				const selection = outputSelectionRefusal(context.cwd, projectDir);
@@ -243,6 +255,14 @@ export function createBrokerAwareUpCommand(
 				const financialManifest = site
 					? null
 					: await loadProjectManifest(projectDir);
+				if (
+					flags.rotateAccess &&
+					(target.kind !== "local" ||
+						site ||
+						(yardUp && financialManifest) ||
+						!(await localAccessCredential(projectDir, hoboHome)))
+				)
+					return refuseAccessRotation();
 				const recorded =
 					deps.runtime &&
 					hasHostingCustody(
@@ -344,7 +364,7 @@ export function createBrokerAwareUpCommand(
 							remediation: ["Run `hobo plan` against the local Yard instead."],
 							data: { command: "up", whatIf: true },
 						};
-					if (yardUp && !site) {
+					if (yardUp && !site && !flags.rotateAccess) {
 						const planned = await yardUp.run(input);
 						if (planned.code !== "HOBO_CLI_STUB") return planned;
 					}
@@ -355,6 +375,22 @@ export function createBrokerAwareUpCommand(
 					const definition = site
 						? { name: staticSiteName(projectDir) }
 						: await loadBindleDefinition(projectDir);
+					if (
+						flags.rotateAccess &&
+						!(
+							definition &&
+							"resources" in definition &&
+							(await approvedLocalContainers({
+								projectDir,
+								hoboHome,
+								definition,
+								...(localInputsHash && { workloadDigest: localInputsHash }),
+								host: deps.localContainerHost,
+								preview: true,
+							}))
+						)
+					)
+						return refuseAccessRotation();
 					if (!(await localInputsCurrent())) return refuseChangedInputs();
 					if (budgetRequiredNow()) return refuseBudgetFallback();
 					return definition === null
@@ -371,7 +407,7 @@ export function createBrokerAwareUpCommand(
 								code: "HOBO_OK",
 								message: site
 									? `Would serve ${site.summary.files} files (${site.summary.bytes} bytes) on the local Yard at a loopback URL. Run hobo up with the same --cwd to start.`
-									: `hobo up --what-if would place bindle ${definition.name} on the local Yard`,
+									: `hobo up --what-if would place bindle ${definition.name} on the local Yard${flags.rotateAccess ? " and replace its access credential" : ""}`,
 								data: {
 									command: "up",
 									whatIf: true,
@@ -406,7 +442,7 @@ export function createBrokerAwareUpCommand(
 
 				if (target.kind === "local") {
 					// Event-sourced Yard lane when runtime is wired (claim/inspect).
-					if (yardUp && offerPlan && !site) {
+					if (yardUp && offerPlan && !site && !flags.rotateAccess) {
 						let attempt: OfferAttempt | undefined;
 						if (offer) {
 							const planned = await offerPlan.run({
@@ -473,7 +509,7 @@ export function createBrokerAwareUpCommand(
 						};
 					}
 					if (!localInputsHash) return refuseChangedInputs();
-					return await runLocalUp({
+					const result = await runLocalUp({
 						projectDir,
 						workloadDigest: localInputsHash,
 						...(site && { site }),
@@ -481,10 +517,16 @@ export function createBrokerAwareUpCommand(
 						approvedContainers: deps.approvedContainers,
 						hoboHome,
 						emitProgress,
+						onSignOutFailure: (message) => {
+							signOutWarning = message;
+						},
 						offer,
 						budgetRequired: budgetRequiredNow,
 						persistent: deps.persistentLocal === true,
+						rotateAccess: flags.rotateAccess === true,
 						ownerEntries: deps.ownerEntries,
+						openOwnerSession: deps.openOwnerSession,
+						containerHost: deps.localContainerHost,
 						start: deps.startLocalDeployment ?? startLocalDeployment,
 						allocatePort: deps.allocateLocalPort ?? systemAssignedPort,
 						ttlSeconds: wantsAnonymousMode(flags)
@@ -495,6 +537,9 @@ export function createBrokerAwareUpCommand(
 							return refuseOtherOwner();
 						throw error;
 					});
+					return signOutWarning
+						? { ...result, data: { ...result.data, warning: signOutWarning } }
+						: result;
 				}
 
 				const definition = await loadBindleDefinition(projectDir);
@@ -803,6 +848,11 @@ export function createBrokerAwareUpCommand(
 				};
 			} catch (error) {
 				if (error instanceof UnsafeStaticSite) return error.refusal();
+				const warning = signOutWarning && { warning: signOutWarning };
+				if (error instanceof LocalCredentialRefusal) {
+					const refusal = error.refusal();
+					return { ...refusal, data: { ...refusal.data, ...warning } };
+				}
 				if (error instanceof CliError) throw error;
 				if (error instanceof RemoteBrokerClientError) {
 					return {
@@ -837,7 +887,13 @@ export function createBrokerAwareUpCommand(
 									"Use `hobo dev` for a long-lived serve on a free port.",
 									"Re-run with --verbose for progress lines.",
 								],
-					data: { command: "up", projectDir, hoboHome, error: message },
+					data: {
+						command: "up",
+						projectDir,
+						hoboHome,
+						error: message,
+						...warning,
+					},
 				};
 			}
 		},
@@ -987,6 +1043,22 @@ function refuseBudgetFallback() {
 	};
 }
 
+function refuseAccessRotation() {
+	return {
+		ok: false,
+		status: "rejected",
+		code: "HOBO_ACCESS_ROTATION_UNAVAILABLE",
+		message:
+			"hobo up: --rotate-access needs a local container Bindle whose approval names its access credential. Nothing was changed.",
+		remediation: [
+			"Check that `hobo up` runs this Bindle in local containers and not through a cloud Yard or a remote broker.",
+			"Repeat the Bindle's preparation to approve its access credential, then run `hobo doctor`.",
+			"Omit --rotate-access to deploy with the current credentials.",
+		],
+		data: { command: "up" },
+	};
+}
+
 function localTtlSeconds(raw: string | undefined): number {
 	const value = raw === undefined ? 3600 : Number(raw);
 	if (!Number.isSafeInteger(value) || value < 1 || value > 604800)
@@ -1028,12 +1100,16 @@ async function runLocalUp(input: {
 	readonly projectDir: string;
 	readonly hoboHome: string;
 	readonly persistent?: boolean;
+	readonly rotateAccess?: boolean;
+	readonly containerHost?: LocalContainerHost | undefined;
 	readonly site?: StaticSite;
 	readonly start: typeof startLocalDeployment;
 	readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
+	readonly openOwnerSession?: OpenOwnerSession | undefined;
 	readonly allocatePort: () => Promise<number>;
 	readonly ttlSeconds?: number;
 	readonly emitProgress: (message: string) => void;
+	readonly onSignOutFailure?: (message: string) => void;
 	readonly offer?: AuthorizedOffer | undefined;
 	readonly budgetRequired: () => boolean;
 	readonly workloadDigest: `sha256:${string}`;
@@ -1100,6 +1176,7 @@ async function runLocalUp(input: {
 		hoboHome,
 		workloadDigest: input.workloadDigest,
 		emitProgress,
+		localContainerHost: input.containerHost,
 		...(input.offer && { consent: input.offer.consent }),
 	};
 	const placement = input.site
@@ -1186,15 +1263,13 @@ async function runLocalUp(input: {
 	if (input.budgetRequired()) return refuseBudgetFallback();
 
 	const digest = placement.localContainerDigest;
-	let localContainers: Parameters<
-		typeof serveProjectOnLocalYard
-	>[0]["localContainers"];
+	if (input.rotateAccess && digest === undefined) return refuseAccessRotation();
+	if (
+		digest !== undefined &&
+		(placement.componentHost !== "oci" || !isLocalDeploymentFingerprint(digest))
+	)
+		throw new Error("Invalid local container placement");
 	if (digest !== undefined) {
-		if (
-			placement.componentHost !== "oci" ||
-			!isLocalDeploymentFingerprint(digest)
-		)
-			throw new Error("Invalid local container placement");
 		const destination = await inspectLocalDestination(projectDir, hoboHome, {
 			workerRunning: () => hasRunningWorker(projectDir),
 		});
@@ -1209,25 +1284,72 @@ async function runLocalUp(input: {
 				remediation: [blocker.instruction],
 				data: { command: "up", projectDir, mode: "local", destination },
 			};
+	}
+	const observedLeaseId =
+		digest === undefined ? undefined : await localDeploymentLease(projectDir);
+	let signOutWarning: string | undefined;
+	const resolveCredentials = async (approved: string) => {
 		try {
-			const secrets = await resolveLocalContainerSecrets({
-				projectDir,
-				hoboHome,
-				digest,
-				ownerEntries: input.ownerEntries?.(projectDir),
-			});
-			localContainers = {
-				digest,
-				projectDir,
-				workloadDigest: input.workloadDigest,
-				secrets,
-			};
-		} catch {
+			return await resolveLocalContainerSecrets(
+				{
+					projectDir,
+					hoboHome,
+					digest: approved,
+					rotateAccess: input.rotateAccess,
+					ownerEntries: input.ownerEntries?.(projectDir),
+					openSession: input.openOwnerSession,
+					onSignOutFailure: (message) => {
+						signOutWarning = message;
+						process.stderr.write(`hobo up: warning: ${message}\n`);
+						input.onSignOutFailure?.(message);
+					},
+				},
+				input.containerHost?.installed,
+			);
+		} catch (error) {
+			if (error instanceof LocalCredentialRefusal) throw error;
 			throw new Error(
 				"Could not resolve local container credentials. Check the owner store and required entries.",
 			);
 		}
-	}
+	};
+	await using credentials =
+		digest === undefined ? undefined : await resolveCredentials(digest);
+	if (signOutWarning !== undefined)
+		throw new Error(
+			`The CD owner store did not confirm sign-out, so nothing was started. ${signOutWarning}`,
+		);
+	const continuingSetup =
+		credentials?.resumedSetup === true &&
+		(await declaresLocalVolumes(projectDir));
+	if (continuingSetup)
+		emitProgress(
+			"hobo up: found saved credentials but no stored data. Continuing setup with the same credentials. If you are restoring a backup, run hobo down and restore its volumes before you use this Bindle.",
+		);
+	const rotation = credentials?.rotation;
+	let saved = false;
+	const applying = async <T>(started: Promise<T>) => {
+		try {
+			return await started;
+		} catch (error) {
+			if (!rotation || !saved) throw error;
+			throw new LocalCredentialRefusal(
+				"access_unapplied",
+				[rotation.entry],
+				error instanceof Error ? error.message : String(error),
+			);
+		}
+	};
+	const rotateAccess =
+		rotation &&
+		(async () => {
+			const replaced = await rotation.save();
+			saved = true;
+			emitProgress(
+				`hobo up: saved a new value for ${rotation.entry} in the CD owner store. The services start with it.`,
+			);
+			return replaced;
+		});
 	if (placement.componentHost === "local") {
 		const local = await getRuntimeHost("local").ensure({
 			hoboHome,
@@ -1242,24 +1364,33 @@ async function runLocalUp(input: {
 	if (input.budgetRequired()) return refuseBudgetFallback();
 	if (input.persistent) {
 		await input.offer?.requested(LOCAL_YARD, deploymentIdFor(projectDir));
-		const { receipt, reused } = await input.start({
-			projectDir,
-			hoboHome,
-			expectedContentFingerprint: input.workloadDigest,
-			...(input.site && { staticSite: true }),
-			...(localContainers && {
-				localContainerDigest: localContainers.digest,
-				localContainerSecrets: localContainers.secrets,
+		const { receipt, reused } = await applying(
+			input.start({
+				projectDir,
+				hoboHome,
+				expectedContentFingerprint: input.workloadDigest,
+				...(input.site && { staticSite: true }),
+				...(digest !== undefined &&
+					credentials && {
+						localContainerDigest: digest,
+						localContainerSecrets: credentials.secrets,
+						localContainerAccess: credentials.accessSecret,
+						rotateLocalContainerAccess: rotateAccess,
+						credentialsCurrent: async (leaseId) =>
+							rotation
+								? leaseId === observedLeaseId
+								: await credentials.current(),
+					}),
+				componentHost: placement.componentHost,
+				port,
+				ttlSeconds: input.ttlSeconds ?? 0,
+				bindleName: definition.name,
+				brokerId: placement.brokerId,
+				campId: placement.campId,
+				providerId: placement.providerId,
+				onPhase: (phase) => emitProgress(`hobo up: ${phase}`),
 			}),
-			componentHost: placement.componentHost,
-			port,
-			ttlSeconds: input.ttlSeconds ?? 0,
-			bindleName: definition.name,
-			brokerId: placement.brokerId,
-			campId: placement.campId,
-			providerId: placement.providerId,
-			onPhase: (phase) => emitProgress(`hobo up: ${phase}`),
-		});
+		);
 		if (input.offer)
 			await recordSettled(
 				input.offer,
@@ -1289,6 +1420,8 @@ async function runLocalUp(input: {
 				pid: receipt.pid,
 				persistent: true,
 				reused,
+				...(rotation && { rotatedEntry: rotation.entry }),
+				...(continuingSetup ? { continuingSetup } : undefined),
 				...(receipt.expiresAt ? { expiresAt: receipt.expiresAt } : undefined),
 				probe: { status: receipt.probeStatus },
 				...(input.offer && { offer: input.offer.consent }),
@@ -1302,15 +1435,25 @@ async function runLocalUp(input: {
 	}
 	if (!(await executionInputsCurrent()))
 		return refuseChangedInputs("approved-copy-before-serve");
-	const serve = await serveProjectOnLocalYard({
-		projectDir: executionProjectDir,
-		...(localContainers && { localContainers }),
-		definition,
-		hoboHome,
-		componentHost: placement.componentHost,
-		port,
-		emitProgress,
-	});
+	const serve = await applying(
+		serveProjectOnLocalYard({
+			projectDir: executionProjectDir,
+			...(digest !== undefined &&
+				credentials && {
+					localContainers: {
+						digest,
+						projectDir,
+						workloadDigest: input.workloadDigest,
+						secrets: { ...credentials.secrets, ...(await rotateAccess?.()) },
+					},
+				}),
+			definition,
+			hoboHome,
+			componentHost: placement.componentHost,
+			port,
+			emitProgress,
+		}),
+	);
 	const primaryUrl = serve.primaryUrl;
 	const exposedEndpoints = serve.exposedEndpoints;
 	const serviceDiscovery = serve.serviceDiscovery;

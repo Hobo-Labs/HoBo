@@ -63,6 +63,7 @@ import {
 	isRuntimeInstalled,
 } from "./installed-runtimes.js";
 import { isJsonObject, isJsonString, parseJsonValue } from "./json.js";
+import type { LocalContainerHost } from "./local-container-engine.js";
 import { approvedLocalContainers } from "./local-containers.js";
 import { RUNTIME_PROVIDER_IDS } from "./runtime-catalog.js";
 
@@ -464,6 +465,7 @@ async function localContainerApproval(
 		hoboHome,
 		definition,
 		workloadDigest,
+		host: options.localContainerHost,
 	});
 	const graph = contentHashOf(definition);
 	const approval = await approvedLocalContainers(request);
@@ -530,6 +532,7 @@ export async function resolveBindlePlacement(options: {
 	readonly selectionMode?: "exact" | "compatible" | "compatible-or-generate";
 	readonly emitProgress?: (message: string) => void;
 	readonly runtimeHost?: (kind: ComponentHostKind) => HoboRuntimeHost;
+	readonly localContainerHost?: LocalContainerHost | undefined;
 }): Promise<PlacementResult> {
 	return resolvePlacement(options);
 }
