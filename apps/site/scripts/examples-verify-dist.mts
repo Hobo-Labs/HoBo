@@ -2125,6 +2125,7 @@ if (STRIPPED) {
 			pageErrors.slice(0, 3).join(" · "),
 		);
 		for (const width of [390, 1440]) await verifyIntro(browser, width);
+		for (const width of [390, 1440]) await verifyNodInstall(browser, width);
 		await Promise.all([
 			verifyHosting(browser),
 			verifyNodPreview(browser),
@@ -2132,8 +2133,6 @@ if (STRIPPED) {
 			verifyModelStep(browser, 1440),
 			verifyDataPath(browser, 390),
 			verifyDataPath(browser, 1440),
-			verifyNodInstall(browser, 390),
-			verifyNodInstall(browser, 1440),
 			verifyOwnModels(browser),
 			verifyFullScreen(browser),
 			verifyChoices(browser, 390),
