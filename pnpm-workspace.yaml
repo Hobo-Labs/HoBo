@@ -70,6 +70,7 @@ packageExtensions:
 overrides:
   tsrs: "7.1.0"
   typescript: "7.1.2"
+  "konsistent>typescript": "file:./patches/dist/konsistent-typescript"
   "@bytecodealliance/jco>typescript-compiler-api": "npm:typescript@7.1.2"
   "tla>@typescript/typescript6": "npm:typescript@7.1.2"
   "@tanstack/oracles>typescript-for-tanstack-oracles": "npm:typescript@7.1.2"
