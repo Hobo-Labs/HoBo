@@ -1,7 +1,55 @@
 {
-  "supported": 19,
-  "total": 19,
+  "supported": 27,
+  "total": 27,
   "definitions": [
+    {
+      "name": "Digest",
+      "file": "nod_backup.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Revision",
+      "file": "nod_backup.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Bytes",
+      "file": "nod_backup.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "Milliseconds",
+      "file": "nod_backup.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "Service",
+      "file": "nod_backup.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "BackupArchiveHeader",
+      "file": "nod_backup.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "BackupItem",
+      "file": "nod_backup.cue",
+      "line": 18,
+      "supported": true
+    },
+    {
+      "name": "BackupManifest",
+      "file": "nod_backup.cue",
+      "line": 23,
+      "supported": true
+    },
     {
       "name": "Digest",
       "file": "nod_move.cue",

@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package hobo.examples.nod;
+
+message BackupArchiveHeader {
+  string format = 1;
+  string key_ref = 2;
+  string key_id = 3;
+  string salt = 4;
+}
+
+message BackupItem {
+  int64 bytes = 1;
+  string sha256 = 2;
+}
+
+message BackupManifest {
+  int64 captured_at_ms = 1;
+  string revision = 2;
+  string architecture = 3;
+  map<string, string> images = 4;
+  string project = 5;
+  string compose_sha256 = 6;
+  string vault_key_fingerprint = 7;
+  repeated string running_services = 8;
+  map<string, BackupItem> items = 9;
+}
