@@ -977,6 +977,15 @@ took a GitHub-hosted job, and GitHub's annotation on a cancelled job names one o
 the `cancelledBy` logins, the accounts sweeps cancel as. A run a person or another
 app cancelled stays cancelled. Reading the annotation needs `checks: read`; cancelling and re-running need `actions: write`.
 
+A read GitHub refuses with a rate limit fails as `GithubThrottled`, and its message
+says which limit it was. `allowance-spent` is the hourly allowance every caller of
+the token shares: the message gives the limit and when it resets, and the client
+sends no further reads. `secondary-limit` is retried like a server error. The check
+reads GitHub's own message, so a 403 for a missing permission stays a plain
+`answered 403`, whatever the allowance headers say. A sweep stopped this way fails,
+so the next one covers its window too. `onAllowance` receives the limit, the
+remaining requests and the reset time of each answered read.
+
 ## Route journal and activity
 
 The route journal keeps every relay job a node was asked and every answer it
@@ -1182,7 +1191,7 @@ yet, and no relay writes the provider-health file today. The wiring, in
 
 ## Fleet store decisions
 
-SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled. It starts PostgreSQL from `postgres@sha256:…`, the `postgres:17-alpine` index digest without its tag: Testcontainers splits a `name:tag@sha256:…` reference at `@` and pulls the digest as a tag, which fails with `No such image`.
+SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled. It starts PostgreSQL from `postgres@sha256:…`, the `postgres:17-alpine` index digest without its tag: Testcontainers splits a `name:tag@sha256:…` reference at `@` and pulls the digest as a tag, which fails with `No such image`. If PostgreSQL drops a connection during a transaction, the operation rejects, the pool discards that connection and the next operation opens another.
 
 ### Allocation consistency
 

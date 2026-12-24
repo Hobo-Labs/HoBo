@@ -55,6 +55,14 @@ describe("process state between test files", () => {
 		expect(vi.isFakeTimers()).toBe(false);
 	});
 
+	it("removes signal listeners a file left behind and keeps the earlier ones", () => {
+		const earlier = process.rawListeners("SIGTERM");
+		process.once("SIGTERM", () => {});
+		process.on("SIGTERM", () => {});
+		restoreProcessState();
+		expect(process.rawListeners("SIGTERM")).toEqual(earlier);
+	});
+
 	it("has no test file that replaces modules in the shared graph", () => {
 		const root = import.meta.dirname;
 		const replacing = readdirSync(root, { recursive: true, encoding: "utf8" })

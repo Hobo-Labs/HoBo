@@ -20,6 +20,7 @@ export function readsOnlyWhatTheVerbDeclares(
 	return [
 		up.to,
 		up.json,
+		up.rotateAccess === true,
 		down.whatIf,
 		down.recovery?.length,
 		access.subcommandOptions?.env?.trim(),
@@ -31,6 +32,8 @@ export function readsOnlyWhatTheVerbDeclares(
 		up.hold,
 		// @ts-expect-error
 		up.recovery,
+		// @ts-expect-error
+		down.rotateAccess,
 		// @ts-expect-error
 		down.force,
 		// @ts-expect-error

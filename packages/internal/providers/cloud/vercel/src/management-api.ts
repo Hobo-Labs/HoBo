@@ -13,7 +13,13 @@
  * injected port instead ({@link SponsoredDeploymentPort}).
  */
 
-import { isJsonString, type JsonObject, parseJsonValue } from "@hobo/core/json";
+import {
+	isJsonNumber,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+	parseJsonValue,
+} from "@hobo/core/json";
 import { isJsonObject } from "@hobo/core/json-value";
 import {
 	providerIssuedId,
@@ -219,6 +225,26 @@ export async function getProject(
 	input: { readonly projectId: string; readonly teamId?: string },
 	options: ApiCallOptions = {},
 ): Promise<VercelProjectView> {
+	return projectView(
+		await readProject(transport, credential, input, options),
+		"getProject",
+	);
+}
+
+function projectView(parsed: JsonObject, operation: string): VercelProjectView {
+	return {
+		id: requireString(parsed, "id", operation),
+		name: requireString(parsed, "name", operation),
+		accountId: requireString(parsed, "accountId", operation),
+	};
+}
+
+async function readProject(
+	transport: VercelTransport,
+	credential: SponsoringCredential,
+	input: { readonly projectId: string; readonly teamId?: string },
+	options: ApiCallOptions,
+): Promise<JsonObject> {
 	const operation = "getProject";
 	const query =
 		input.teamId === undefined
@@ -243,27 +269,21 @@ export async function getProject(
 			...(retryAfter !== undefined ? { retryAfterMs: retryAfter } : undefined),
 		});
 	}
-	const parsed = parseJsonBody(response.body, operation);
-	return {
-		id: requireString(parsed, "id", operation),
-		name: requireString(parsed, "name", operation),
-		accountId: requireString(parsed, "accountId", operation),
-	};
+	return parseJsonBody(response.body, operation);
 }
 
 export type ProjectObservation =
 	| { readonly state: "owned-by-sponsor"; readonly accountId: string }
+	| {
+			readonly state: "transferring";
+			readonly accountId: string;
+			readonly targetAccountId?: string;
+	  }
 	| { readonly state: "already-transferred"; readonly accountId: string }
 	| { readonly state: "unreachable-by-sponsor" };
 
 /**
  * The observe/adopt step after an ambiguous mutation.
- *
- * Three outcomes matter and they are genuinely different: the project is still
- * ours (issue a fresh transfer request), the project has moved (the claim
- * already happened — adopt it, do not re-create), or our credential can no
- * longer see it at all (which is also consistent with a completed transfer and
- * must not be reported as a provisioning failure).
  */
 export async function observeOrAdoptProject(
 	transport: VercelTransport,
@@ -272,10 +292,15 @@ export async function observeOrAdoptProject(
 	options: ApiCallOptions = {},
 ): Promise<ProjectObservation> {
 	try {
-		const project = await getProject(transport, credential, input, options);
-		return project.accountId === credential.sponsorAccountId
-			? { state: "owned-by-sponsor", accountId: project.accountId }
-			: { state: "already-transferred", accountId: project.accountId };
+		const operation = "observeOrAdoptProject";
+		const project = await readProject(transport, credential, input, options);
+		const { accountId } = projectView(project, operation);
+		const transfer = runningTransfer(project, accountId, operation);
+		if (transfer !== undefined)
+			return { state: "transferring", accountId, ...transfer };
+		return accountId === credential.sponsorAccountId
+			? { state: "owned-by-sponsor", accountId }
+			: { state: "already-transferred", accountId };
 	} catch (error) {
 		if (
 			error instanceof VercelProviderError &&
@@ -285,6 +310,180 @@ export async function observeOrAdoptProject(
 		}
 		throw error;
 	}
+}
+
+export const SPONSORED_PROJECT_REMOVAL_DELAY_MS = 60 * 60_000;
+
+const STALLED_TRANSFER_MS = 24 * 60 * 60_000;
+
+export type RemoveSponsoredProjectInput = {
+	readonly projectId: string;
+	readonly lastTransferCodeExpiresAt: number;
+	readonly nowMs: number;
+};
+
+export type SponsoredProjectRemoval = "removed" | "claimed" | "not-visible";
+
+function laterError(
+	message: string,
+	options: { readonly status?: number; readonly retryable?: boolean } = {},
+) {
+	const { status, retryable = true } = options;
+	return new VercelProviderError("PROVIDER_OPERATION_AMBIGUOUS", message, {
+		retryable,
+		detail: {
+			operation: "removeSponsoredProject",
+			...(status === undefined ? undefined : { status }),
+		},
+	});
+}
+
+function transferField<T extends JsonValue>(
+	project: JsonObject,
+	field: string,
+	operation: string,
+	accepts: (value: JsonValue | undefined) => value is T,
+): T | undefined {
+	const value = Object.hasOwn(project, field) ? project[field] : undefined;
+	if (value === undefined || value === null) return undefined;
+	if (accepts(value)) return value;
+	throw new VercelProviderError(
+		"PROVIDER_CONTRACT_CHANGED",
+		`vercel returned an unreadable ${field}`,
+		{ detail: { operation, field } },
+	);
+}
+
+function runningTransfer(
+	project: JsonObject,
+	accountId: string,
+	operation: string,
+): { readonly targetAccountId?: string } | undefined {
+	const started = transferField(
+		project,
+		"transferStartedAt",
+		operation,
+		isJsonNumber,
+	);
+	const completed = transferField(
+		project,
+		"transferCompletedAt",
+		operation,
+		isJsonNumber,
+	);
+	const targetAccountId = transferField(
+		project,
+		"transferToAccountId",
+		operation,
+		isJsonString,
+	);
+	const running =
+		(started ?? 0) > (completed ?? 0) ||
+		(targetAccountId !== undefined && targetAccountId !== accountId);
+	if (!running) return undefined;
+	return targetAccountId === undefined ? {} : { targetAccountId };
+}
+
+async function visibleProject(
+	transport: VercelTransport,
+	credential: SponsoringCredential,
+	projectId: string,
+	options: ApiCallOptions,
+): Promise<JsonObject | undefined> {
+	try {
+		return await readProject(
+			transport,
+			credential,
+			{ projectId, teamId: credential.sponsorAccountId },
+			options,
+		);
+	} catch (error) {
+		if (
+			error instanceof VercelProviderError &&
+			(error.detail.status === 404 || error.detail.status === 410)
+		)
+			return undefined;
+		throw error;
+	}
+}
+
+export async function removeSponsoredProject(
+	transport: VercelTransport,
+	credential: SponsoringCredential,
+	input: RemoveSponsoredProjectInput,
+	options: ApiCallOptions = {},
+): Promise<SponsoredProjectRemoval> {
+	const operation = "removeSponsoredProject";
+	const { projectId, lastTransferCodeExpiresAt, nowMs } = input;
+	const { sponsorAccountId } = credential;
+	if (
+		!(nowMs >= lastTransferCodeExpiresAt + SPONSORED_PROJECT_REMOVAL_DELAY_MS)
+	)
+		throw laterError(`project ${projectId} can still be claimed`);
+	const project = await visibleProject(
+		transport,
+		credential,
+		projectId,
+		options,
+	);
+	if (project === undefined) return "not-visible";
+	if (requireString(project, "id", operation) !== projectId)
+		throw new VercelProviderError(
+			"PROVIDER_CONTRACT_CHANGED",
+			`vercel answered with another project when ${projectId} was requested`,
+			{ detail: { operation } },
+		);
+	if (requireString(project, "accountId", operation) !== sponsorAccountId)
+		return "claimed";
+	if (runningTransfer(project, sponsorAccountId, operation) !== undefined) {
+		const { transferStartedAt: started } = project;
+		const stalled =
+			isJsonNumber(started) && nowMs - started > STALLED_TRANSFER_MS;
+		throw laterError(
+			stalled
+				? `the transfer of project ${projectId} has not finished after a day; check it in Vercel`
+				: `project ${projectId} is moving to its new owner`,
+			{ retryable: !stalled },
+		);
+	}
+	const { status, body } = await transport
+		.request(
+			authorizedRequest(
+				credential,
+				{
+					method: "DELETE",
+					url: `${VERCEL_API_BASE}/v9/projects/${encodeURIComponent(projectId)}?teamId=${encodeURIComponent(sponsorAccountId)}`,
+				},
+				options,
+			),
+		)
+		.catch((error) => {
+			if (
+				error instanceof VercelProviderError &&
+				error.code === "PROVIDER_OPERATION_AMBIGUOUS"
+			)
+				throw laterError(`the deletion of project ${projectId} is unknown`);
+			throw error;
+		});
+	if (status === 404 || status === 410) return "not-visible";
+	if (status === 409 || status >= 500)
+		throw laterError(`vercel did not confirm deleting project ${projectId}`, {
+			status,
+		});
+	if (status !== 204)
+		throw providerErrorForStatus(status, { method: "DELETE", operation, body });
+	const remaining = await visibleProject(
+		transport,
+		credential,
+		projectId,
+		options,
+	).catch(() => {
+		throw laterError(
+			`vercel accepted deleting project ${projectId}, but reading it again failed`,
+		);
+	});
+	if (remaining) throw laterError(`vercel still returns project ${projectId}`);
+	return "removed";
 }
 
 export async function revokeSponsoringToken(
@@ -323,22 +522,4 @@ export async function revokeSponsoringToken(
 		: revocationUnknown(
 				`Vercel confirmed token ${tokenId} when ${input.tokenId} was revoked`,
 			);
-}
-
-/**
- * Deployment creation as an injected port.
- *
- * A host that has read the current `POST /files` / `POST /deployments` contract
- * supplies this; the strategy above only needs the resulting project identity.
- */
-export interface SponsoredDeploymentPort {
-	createSponsoredDeployment(input: {
-		readonly projectName: string;
-		readonly sponsorAccountId: string;
-		readonly idempotencyKey: string;
-	}): Promise<{
-		readonly projectId: string;
-		readonly deploymentId: string;
-		readonly primaryUrl: string;
-	}>;
 }

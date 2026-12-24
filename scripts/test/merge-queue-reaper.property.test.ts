@@ -23,6 +23,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const branchOf = (pull: number, salt: number) =>
 	`gh-readonly-queue/main/pr-${pull}-${(pull * 7919 + salt).toString(16).padStart(12, "0")}`;
 const startOf = (entry: Entry) => NOW - entry.ageMs;
+const departed = (entry: Entry) => entry.fate === "closed" || entry.ageMs > 0;
 
 const entries = fc
 	.uniqueArray(fc.integer({ min: 1000, max: 9999 }), {
@@ -134,9 +135,12 @@ function world(all: readonly Entry[]): typeof fetch {
 	};
 }
 
-async function cancelledBy(all: readonly Entry[]): Promise<Set<number>> {
+async function cancelledBy(
+	all: readonly Entry[],
+): Promise<ReadonlyMap<number, number>> {
 	const fetcher = world(all);
-	const cancelled = new Set<number>();
+	const cancelled = new Map<number, number>();
+	let now = NOW;
 	await main(
 		{
 			GITHUB_TOKEN: "token",
@@ -147,11 +151,14 @@ async function cancelledBy(all: readonly Entry[]): Promise<Set<number>> {
 			const id = /\/actions\/runs\/(\d+)\/force-cancel$/u.exec(
 				String(input),
 			)?.[1];
-			if (init?.method === "POST" && id) cancelled.add(Number(id));
+			if (init?.method === "POST" && id) cancelled.set(Number(id), now);
 			return fetcher(input, init);
 		},
-		NOW,
+		() => NOW,
 		() => undefined,
+		async (ms) => {
+			now += ms;
+		},
 	);
 	return cancelled;
 }
@@ -177,11 +184,24 @@ describe("the reaper over any sequence of queue states", () => {
 			fc.asyncProperty(entries, async (all) => {
 				const cancelled = await cancelledBy(all);
 				for (const entry of all)
-					if (entry.fate !== "queued" && entry.ageMs >= MIN_AGE_MS)
+					if (entry.fate !== "queued" && departed(entry))
 						assert.ok(
 							cancelled.has(entry.runId),
 							`kept the run of #${entry.pull}, whose entry ${entry.fate}`,
 						);
+			}),
+			{ numRuns: 300 },
+		);
+	});
+
+	it("never cancels a run before it reaches the minimum age", async () => {
+		await fc.assert(
+			fc.asyncProperty(entries, async (all) => {
+				const cancelled = await cancelledBy(all);
+				for (const entry of all) {
+					const at = cancelled.get(entry.runId);
+					if (at !== undefined) assert.ok(at - startOf(entry) >= MIN_AGE_MS);
+				}
 			}),
 			{ numRuns: 300 },
 		);

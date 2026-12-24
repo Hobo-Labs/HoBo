@@ -26,6 +26,13 @@ import {
 	DeploymentHistoryScopeError,
 	readDeploymentHistory,
 } from "../orchestrator/history-scope.js";
+import {
+	type AccountIdentity,
+	advanceDeploymentOwnership,
+	type DeploymentOwnership,
+	foldDeploymentOwnership,
+	holdsDeployment,
+} from "../orchestrator/ownership.js";
 import type {
 	DeploymentPlan,
 	MatchDecided,
@@ -66,6 +73,7 @@ export interface DeployCommand {
 export interface GatewayContext {
 	tenant: string;
 	actor: PrincipalRef;
+	identity?: AccountIdentity;
 	correlationId?: string;
 }
 
@@ -107,21 +115,34 @@ export function authorize(actor: PrincipalRef): AuthzResult {
 	return { allowed: true };
 }
 
+function assertHeldBy(
+	ownership: DeploymentOwnership,
+	{ actor, identity }: Pick<GatewayContext, "actor" | "identity">,
+): void {
+	if (!holdsDeployment(ownership, actor, identity))
+		throw new UnauthorizedCommandError(
+			"deployment belongs to a different principal",
+		);
+}
+
 interface DeploymentState {
 	requested: boolean;
 	occupancy: DeploymentOccupancy;
+	ownership: DeploymentOwnership;
 }
 
 type DeploymentIntent = DeployCommand & {
 	bindleHash: string;
 	tenant: string;
+	actor: PrincipalRef;
+	identity?: AccountIdentity;
 	claimedAt: number | undefined;
 };
 
 const deploymentAggregate: Aggregate<DeploymentState, DeploymentIntent> =
 	defineAggregate<DeploymentState, DeploymentIntent>({
 		name: "deployment",
-		initialState: { requested: false, occupancy: VACANT },
+		initialState: { requested: false, occupancy: VACANT, ownership: {} },
 		evolve: (state, event) => ({
 			requested:
 				event.type === "deployment.Requested" ||
@@ -129,8 +150,10 @@ const deploymentAggregate: Aggregate<DeploymentState, DeploymentIntent> =
 					event.type !== "deployment.Planned" &&
 					event.type !== "deployment.PlanRejected"),
 			occupancy: occupy(state.occupancy, event),
+			ownership: advanceDeploymentOwnership(state.ownership, event),
 		}),
 		decide: (state, command, emitter) => {
+			assertHeldBy(state.ownership, command);
 			if (
 				command.claimedAt !== undefined &&
 				command.claimedAt !== vacatedAt(state.occupancy)
@@ -146,6 +169,7 @@ const deploymentAggregate: Aggregate<DeploymentState, DeploymentIntent> =
 				bindleHash: command.bindleHash,
 				tenant: command.tenant,
 				config: command.config ?? {},
+				...(command.identity && { identity: command.identity }),
 			});
 			emitter.emit("deployment.Requested", requested.data as JsonObject);
 		},
@@ -228,11 +252,8 @@ async function admitDeployment(
 			throw new UnauthorizedCommandError(
 				"deployment belongs to a different tenant",
 			);
-		if (canonicalJson(original.actor) !== canonicalJson(context.actor))
-			throw new UnauthorizedCommandError(
-				"deployment belongs to a different principal",
-			);
 	}
+	assertHeldBy(foldDeploymentOwnership(prior), context);
 	let latestIndex = -1;
 	for (const [index, event] of prior.entries())
 		if (event.type === "deployment.Requested") latestIndex = index;
@@ -353,6 +374,8 @@ async function admitDeployment(
 				...command,
 				bindleHash,
 				tenant: context.tenant,
+				actor: context.actor,
+				...(context.identity && { identity: context.identity }),
 				claimedAt,
 			},
 			{

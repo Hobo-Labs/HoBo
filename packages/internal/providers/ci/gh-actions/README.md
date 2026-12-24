@@ -741,7 +741,7 @@ its own expiry.
 | `GET /.well-known/oauth-authorization-server` | Issuer `<origin>`; `/oauth/authorize`, `/oauth/token`, `/oauth/register`; `code`, `authorization_code` and `refresh_token`, `S256`, auth method `none` |
 | `POST /oauth/register` | Public clients only. One to four redirect URIs of at most 400 characters: `https`, `http` on `127.0.0.1`, `localhost` or `[::1]`, or a private-use scheme such as Cursor's `cursor://` (never `javascript:`, `data:`, `file:` and the like). The `client_id` is the sealed registration; nothing is stored |
 | `GET /oauth/authorize` | Needs a sealed `client_id` and one of its redirect URIs (a loopback redirect may use any port, RFC 8252). Until both are known an error is a plain page, never a redirect. Then `response_type=code`, an `S256` `code_challenge` and, if sent, `resource` `<origin>/mcp` are required, or the client is sent `invalid_request`, `unsupported_response_type` or `invalid_target`. A valid request shows a consent page naming the client and its redirect |
-| `POST /oauth/authorize` | The consent form, accepted only with the relay's own `Origin`. Allowing it sets a ten-minute browser-binding cookie and sends the owner to GitHub's web authorization with the App's client id, `redirect_uri` `<origin>/oauth/callback` and a sealed ten-minute `state` |
+| `POST /oauth/authorize` | The consent form, accepted only with the relay's own `Origin`. The page's `Referrer-Policy` is `same-origin`, because a browser posts a form from a `no-referrer` page with `Origin: null`. Its `form-action` also names the client's redirect origin (or scheme), because Chromium applies it to every redirect that follows the form. Allowing it sets a ten-minute browser-binding cookie and sends the owner to GitHub's web authorization with the App's client id, `redirect_uri` `<origin>/oauth/callback` and a sealed ten-minute `state` |
 | `GET /oauth/callback` | Opens the state, checks the browser-binding cookie, exchanges GitHub's code with the App's client secret, and resolves the GitHub user exactly as owner sign-in does (`createRelayOwnerLogin`'s `signIn`, which also revokes the user token and refuses the sign-in with `server_error` unless GitHub answers the revoke with its documented 204). An owner is sent back with a sealed authorization code (60 seconds, bound to the client, redirect, code challenge and account) plus `state` and `iss`; anyone else gets `access_denied` |
 | `POST /oauth/token` | `authorization_code` checks the client, redirect, expiry and the PKCE verifier; `refresh_token` checks the client and expiry, then rechecks with the App's installation token that the GitHub user still owns one of the account's installations (`GET /orgs/{org}/memberships/{login}` for an organization). Both return a one-hour access token in the owner sign-in's account-credential format, so the account authenticator accepts it unchanged, and a new 30-day refresh token |
 
@@ -911,7 +911,13 @@ A platform host can inject its own `ControlAuthenticator` instead of the file
 adapter. App keys and installation tokens remain in the relay.
 
 The GitHub App needs Actions, Administration, Contents, Workflows and Pull requests
-write access, plus Metadata read. Subscribe to `workflow_job` and `workflow_run`.
+write access, plus Metadata and Checks read. Checks read lets the relay's
+[stranded-run sweep](../../../../../apps/relay/README.md#the-stateless-relay) read
+[check-run annotations](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps#repository-permissions-for-checks).
+An App created before the manifest requested Checks read still passes
+`verifyStoredGithubApp`, unless the caller passes `newlyCreated: true`; its owner
+adds the permission in the App's settings, and each account that installed the App
+approves it. Until then the relay skips the sweep. Subscribe to `workflow_job` and `workflow_run`.
 The Vercel host supplies the OAuth callbacks described below, on its cache; the
 Node service (`hobo ci serve`, the container image) does not serve them and
 takes an existing App's ID, key and webhook secret from the owner's secret

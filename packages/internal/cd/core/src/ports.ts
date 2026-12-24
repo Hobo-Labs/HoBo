@@ -605,7 +605,7 @@ export interface RunbookExecutor {
 export type SuiteTarget = Readonly<{ suite: string; campId: CampId }>;
 
 export interface VerifyPort {
-	supports?(target: SuiteTarget): Promise<boolean>;
+	supports(target: SuiteTarget): Promise<boolean>;
 	run(
 		input: Readonly<{
 			suite: string;
@@ -796,6 +796,21 @@ export interface VerificationEngine {
 	tick(ctx: CdContext): Promise<readonly VerificationResultRecord[]>;
 }
 
+export interface VerificationCommands {
+	rerun(
+		input: Readonly<{
+			verificationId: VerificationId;
+			reason: string;
+			idempotencyKey: string;
+		}>,
+		ctx: CdContext,
+	): Promise<Outcome<VerificationId>>;
+	stop(
+		input: Readonly<{ verificationId: VerificationId; reason: string }>,
+		ctx: CdContext,
+	): Promise<Outcome<VerificationResultRecord>>;
+}
+
 export interface TrafficShifter {
 	offerings(campId: CampId): Promise<readonly TrafficRoutingOfferingId[]>;
 	shift(
@@ -975,7 +990,9 @@ export type CdAction =
 	| "rail.promote"
 	| "installation.observe"
 	| "installation.read"
-	| "installation.delete";
+	| "installation.delete"
+	| "verification.rerun"
+	| "verification.stop";
 
 export interface CdAuthorizer {
 	authorize(
@@ -1435,6 +1452,7 @@ export interface CdFactories {
 			readonly realizer: Realizer;
 			readonly drift: DriftPolicy;
 			readonly telemetry: TelemetrySink;
+			readonly answered?: (campId: CampId) => Promise<void>;
 		},
 	): CampReconciler;
 	createInProcessTransport(
@@ -1500,6 +1518,7 @@ export interface CdFactories {
 			readonly posture: PostureService;
 			readonly inventory: CampInventory;
 			readonly topology: TopologyReader;
+			readonly telemetry?: TelemetrySink;
 		},
 	): DeliveryFeedHandler;
 	createCdService(
@@ -1531,6 +1550,7 @@ export interface CdFactories {
 			readonly authorizer: CdAuthorizer;
 			readonly telemetry: TelemetrySink;
 			readonly members?: CampMembers | undefined;
+			readonly replicas?: number;
 		},
 	): CampInventory;
 	createPlacementEngine(

@@ -4,6 +4,10 @@
 	"private": true,
 	"license": "MIT",
 	"type": "module",
+	"exports": {
+		"./application": "./src/application.mts",
+		"./src/*": "./src/*"
+	},
 	"scripts": {
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../vitest.config.ts --exclude \".hobo/local-deployment-work/**\"",
@@ -20,6 +24,7 @@
 		"@hobo/core": "workspace:*",
 		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/management": "workspace:*",
+		"@hobo/redaction": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@hobo/trails": "workspace:*"
 	},

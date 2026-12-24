@@ -1,23 +1,25 @@
 ---
 layout: ../../layouts/Docs.astro
 title: WIT & storage
-description: "hobo:storage@0.1.0 host capability, component isolation, no SQL across the boundary, and relation to SQLite default engines."
+description: "The experimental hobo:storage@0.1.0 contract for component storage, which no host provides yet, and its relation to the default SQLite engine."
 ---
 
 # WIT & storage
 
-HoBo’s programmable surface is **WIT/WASM** (Component Model). TypeScript is the first reference language, not the only runtime. Storage for components is a **host-supplied capability**, not “open a file path from guest code.”
+HoBo’s programmable surface is **WIT/WASM** (Component Model). TypeScript is the first reference language, not the only runtime. Storage for components is designed as a **host-supplied capability**, not “open a file path from guest code.”
 
 ## `hobo:storage@0.1.0`
 
+**No HoBo host provides this interface yet.** The contract is defined and versioned as experimental, but a component that imports it cannot run on HoBo today. The rules below are what a host must meet.
+
 | Rule | Detail |
 |---|---|
-| Surface | WIT capability bound by the host |
+| Surface | WIT capability that a host binds |
 | Guest sees | Engine-neutral storage operations aligned with EventStore semantics |
 | Guest must not see | SQL dialects, filesystem paths, driver pragmas |
-| Host implements | SQLite partition, future remote adapters, in-memory test fakes |
+| Host must provide | The interface, backed by an engine such as a SQLite partition |
 
-Conformance tests prove guests behave identically across hosts that implement the WIT.
+There are no conformance tests for this interface yet, because there is no host to test.
 
 ## Why capability-shaped storage
 
@@ -29,7 +31,7 @@ Conformance tests prove guests behave identically across hosts that implement th
 
 | Interface | Role |
 |---|---|
-| `hobo:storage` | Event/journal durability |
+| `hobo:storage` | Event/journal durability (contract only) |
 | `hobo:secrets` | Residual secrets store bridge |
 | Runtime WIT ports | Broader Camp capabilities as they stabilize |
 
@@ -37,7 +39,7 @@ Stability tags on port descriptors (`stable` | `preview` | `experimental`) apply
 
 ## Coupling to engines
 
-SQLite is the **default host engine**, not the public portability boundary. Apps and components depend on ports/WIT; operators choose engines that pass the conformance suite.
+SQLite is HoBo’s **default event store engine**, not the public portability boundary. Apps and components depend on ports/WIT; operators choose engines that pass the conformance suite.
 
 ## Build path
 
