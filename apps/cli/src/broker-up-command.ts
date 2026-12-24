@@ -465,6 +465,8 @@ export function createBrokerAwareUpCommand(
 				if (requestRefusal) return requestRefusal;
 
 				if (target.kind === "local") {
+					const trialRefusal = offer?.refuseTrial(LOCAL_YARD, undefined);
+					if (trialRefusal) return trialRefusal;
 					// Event-sourced Yard lane when runtime is wired (claim/inspect).
 					if (yardUp && offerPlan && !site && !flags.rotateAccess) {
 						if (deps.runtime && !budgetRequiredNow()) {
@@ -654,6 +656,11 @@ export function createBrokerAwareUpCommand(
 							offer: offer.consent,
 						},
 					};
+				const trialRefusal = offer?.refuseTrial(
+					target.uri,
+					discovery.trialCleanupProviders ?? [],
+				);
+				if (trialRefusal) return trialRefusal;
 				const binding: RemoteOfferBinding | undefined = offer && {
 					...offer.consent,
 					providerIds: offer.providerIds,
