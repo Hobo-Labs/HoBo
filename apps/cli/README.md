@@ -2167,7 +2167,7 @@ of a suggestion the parser refuses.
 
 `@hobo/cli` declares `@alchemy.run/better-auth`, `@alchemy.run/doppler`, `@alchemy.run/infisical` and `alchemy` as its own dependencies. `@hobo/iac-alchemy` lists them only as optional peers, and the `hobo-cli` release image installs just what `@hobo/cli` declares, so without them the CLI fails to start with `ERR_MODULE_NOT_FOUND`.
 
-`src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `Stage`), `@hobo/identity-better-auth/alchemy` (`readHoboBetterAuthConfig`, Node `node:sqlite` Kysely dialect, migrations, 5-op `SecondaryStorage`), and `@hobo/iac-alchemy/domain/identity` + `@hobo/iac-alchemy/host/identity` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
+`src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `Stage`), `@hobo/identity-better-auth/alchemy` (`readHoboBetterAuthConfig`, Node `node:sqlite` Kysely dialect, schema check, 5-op `SecondaryStorage`), and `@hobo/iac-alchemy/domain/identity` + `@hobo/iac-alchemy/host/identity` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
 
 Pass exactly one of `--setup`, `--resume` and `--revoke`. The workspace, box,
 storage, session, issuer and signing-key options that `hobo login --help` lists
@@ -2182,7 +2182,29 @@ works after a restart. A confirmed `--revoke` replaces the cookie with
 `signed-out`. Nothing secret reaches the profile, a file, the environment or a
 tool result.
 
-- **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
+- **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), migrates the Better Auth store, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
+- **Store migration:** `src/better-auth-store.ts` binds the store as the
+  relational `hobo:data` resource `auth_db`, plans its schema with
+  `@hobo/packs-better-auth` and applies it through the gated executor in
+  `@hobo/trails`. `<auth-db>.migrations` journals each run, so an interrupted
+  setup resumes, and a store that was deleted or replaced is migrated again.
+  Pre-migration snapshots (`<auth-db>.snapshot-<uuid>`) hold sessions and
+  password hashes. A completed migration deletes its own snapshot. One from a
+  stopped migration is kept, even after a later setup succeeds. Setup lists every
+  copy that remains (`data.keptStoreSnapshots`), so delete each one once you no
+  longer need it. A store that already fits is only checked, without a snapshot.
+  Setup also removes other users' access to an existing store
+  you own; group access stays, and the lock and journal beside the store follow
+  it once their owner runs setup again. If `<auth-db>.migrations` itself cannot be
+  opened, setup says so and leaves the store alone: move that file away to start a
+  new record. The secondary store is treated the same way. Only
+  one setup uses a store at a time: a second one waits up to a second, then
+  stops with `HOBO_AUTH_STORE_NOT_READY`. Columns and indexes you added are left
+  alone, but a store whose Better Auth columns
+  have other types or allow null where Better Auth does not is refused
+  unchanged. Setup then checks the store against the installed Better Auth
+  version. If either step fails, setup stops with `HOBO_AUTH_STORE_NOT_READY`
+  before it changes the workspace, so you can fix the cause and rerun it.
 - **Secondary session store (`--storage secondary-sqlite`):** the profile records
   every path it has used, so `--resume` and `--revoke` find the store setup used.
   Without `--secondary-db` that is `better-auth-secondary.sqlite` beside the auth
