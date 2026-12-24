@@ -227,6 +227,7 @@ export function createPulumiAutomationApiEngine(
 			}
 			return Object.freeze(stacks);
 		},
+		assertDeployable: assertRenderable,
 		async preview(program: IacProgramLike) {
 			assertRenderable(program);
 			const changes = [];

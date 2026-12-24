@@ -26,7 +26,7 @@ import { verifyEnvelope } from "@hobo/fleet-core/keys";
 import { createMemoryBus } from "@hobo/fleet-core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInitiator } from "../src/fleet-command.js";
-import { createFleetRuntime } from "../src/fleet-runtime.js";
+import { createFleetRuntime, untilStopped } from "../src/fleet-runtime.js";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -514,6 +514,59 @@ describe("the device runtime", () => {
 		expect(initiator.value.transports.length).toBeGreaterThan(0);
 		await initiator.value.stop();
 	});
+
+	it("answers a client that is still waiting when forwarding stops", async () => {
+		const runtime = createFleetRuntime({
+			env: { HOBO_FLEET_HOME: await temporary() },
+			progress: quiet,
+			log: quiet,
+		});
+		const before = new Set(process.rawListeners("SIGTERM"));
+		const added = () =>
+			process.rawListeners("SIGTERM").filter((stop) => !before.has(stop));
+		const port = await freePort();
+		const answer = Promise.withResolvers<Uint8Array>();
+		const serve = vi.fn(() => answer.promise);
+		const ended = vi.fn();
+		const forwarding = runtime.io.forward(port, serve).then(ended);
+		await vi.waitFor(() => expect(added()).toHaveLength(1));
+		const reply = exchange(port, "question");
+		await vi.waitFor(() => expect(serve).toHaveBeenCalledOnce());
+		for (const stop of added()) stop("SIGTERM");
+		await vi.waitFor(() =>
+			expect(exchange(port, "late")).rejects.toThrow("ECONNREFUSED"),
+		);
+		expect(ended).not.toHaveBeenCalled();
+		answer.resolve(Buffer.from("answer"));
+		expect(await reply).toBe("answer");
+		await forwarding;
+	});
+
+	it.each([
+		{ first: "SIGINT", second: "SIGTERM" },
+		{ first: "SIGTERM", second: "SIGINT" },
+	] as const)(
+		"ignores $second while it finishes after $first, then removes both listeners",
+		async ({ first, second }) => {
+			const before = new Set([
+				...process.rawListeners(first),
+				...process.rawListeners(second),
+			]);
+			const added = (signal: NodeJS.Signals) =>
+				process.rawListeners(signal).filter((stop) => !before.has(stop));
+			const finishing = Promise.withResolvers<void>();
+			const finish = vi.fn(() => finishing.promise);
+			const stopped = untilStopped(finish);
+			expect([added(first).length, added(second).length]).toEqual([1, 1]);
+			for (const stop of added(first)) stop(first);
+			await vi.waitFor(() => expect(finish).toHaveBeenCalledOnce());
+			expect([added(first).length, added(second).length]).toEqual([0, 1]);
+			finishing.resolve();
+			await stopped;
+			expect([added(first).length, added(second).length]).toEqual([0, 0]);
+			expect(finish).toHaveBeenCalledOnce();
+		},
+	);
 });
 
 function initiatorOver(
