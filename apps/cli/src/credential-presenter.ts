@@ -346,7 +346,7 @@ export function createCredentialPresenter(options?: {
 	};
 }
 
-function resolveAgentPrincipal(
+export function resolveAgentPrincipal(
 	env: NodeJS.ProcessEnv,
 	forced?: PrincipalRef,
 ): PrincipalRef | null {

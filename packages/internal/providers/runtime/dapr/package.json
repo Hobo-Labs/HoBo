@@ -23,6 +23,7 @@
 	},
 	"devDependencies": {
 		"@hobo/testing-conformance": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": ">=24.0.0"
 	},
 	"scripts": {
