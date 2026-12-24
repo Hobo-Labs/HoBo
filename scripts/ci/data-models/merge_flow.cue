@@ -10,7 +10,6 @@ package merge_flow
 	maxQueueDwellP90Minutes: int & >=1
 	maxRunlessEntryMinutes:  int & >=1 & <maxQueueDwellP90Minutes
 	maxQueueStallMinutes:    int & >=1 & <=maxLandingGapMinutes
-	maxRequests:             int & >=50 & <=700
 }
 
 thresholds: #MergeFlowThresholds & {
@@ -23,5 +22,4 @@ thresholds: #MergeFlowThresholds & {
 	maxQueueDwellP90Minutes: 60
 	maxRunlessEntryMinutes:  10
 	maxQueueStallMinutes:    30
-	maxRequests:             320
 }
