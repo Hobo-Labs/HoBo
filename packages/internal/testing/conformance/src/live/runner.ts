@@ -3,10 +3,16 @@ import type {
 	ProviderClass,
 	RealizationKind,
 } from "@hobo/manifest-profiles";
-import type { EvidenceSourceRef } from "@hobo/manifest-trust";
+import {
+	DOCUMENTED_LIFETIME_CHECK,
+	type DocumentedLifetime,
+	type EvidenceSourceRef,
+} from "@hobo/manifest-trust";
 
 import {
 	type AnonymousExecutorPorts,
+	BOOTSTRAP_CHECKS,
+	parseBootstrapAttemptOutcome,
 	runAnonymousConformance,
 } from "../suites/anonymous/index.js";
 import type { AnonymousConformanceReport } from "../suites/anonymous/types.js";
@@ -15,6 +21,8 @@ import {
 	CLEANUP_CHECK,
 	type EvidenceSigner,
 	emitAnonymousTrustEvidence,
+	type InapplicableCheckRecord,
+	LiveEvidenceError,
 } from "./evidence.js";
 import { type LiveRunGrant, parseLiveRunGrant } from "./guard.js";
 
@@ -50,6 +58,7 @@ export type LiveConformancePorts = AnonymousExecutorPorts & {
 		handles: readonly LiveResourceHandle[],
 	) => Promise<LiveCleanupOutcome> | LiveCleanupOutcome;
 	readonly signer: EvidenceSigner;
+	readonly observeDocumentedLifetime?: () => Promise<DocumentedLifetime>;
 };
 
 export type LiveConformanceOptions = {
@@ -63,6 +72,7 @@ export type LiveConformanceOptions = {
 	readonly realizations: readonly RealizationKind[];
 	readonly sponsorBacked: boolean;
 	readonly sourceRefs: readonly EvidenceSourceRef[];
+	readonly inapplicableChecks?: InapplicableCheckRecord;
 	readonly resourceKinds?: readonly string[];
 	readonly freshnessWindowMs?: number;
 	readonly env: Readonly<Record<string, string | undefined>>;
@@ -97,15 +107,31 @@ export async function runLiveAnonymousConformance(
 
 	const handles: LiveResourceHandle[] = [];
 	let reports: readonly AnonymousConformanceReport[] = [];
+	let documentedLifetime: DocumentedLifetime | undefined;
 	let runError: unknown;
 
 	try {
 		for (const [sequence, kind] of kinds.entries()) {
 			handles.push(await ports.provision({ kind, runTag, sequence }));
 		}
-		reports = await runAnonymousConformance(ports, {
-			subjectId: options.productDefinitionId,
-		});
+		const watched = watchForContradictedExcuses(
+			requestOwnKind(ports.bootstrap, kinds),
+			options.inapplicableChecks ?? {},
+		);
+		reports = await runAnonymousConformance(
+			{ ...ports, bootstrap: watched.bootstrap },
+			{ subjectId: options.productDefinitionId },
+		);
+		const contradiction = watched.contradictions[0];
+		if (contradiction !== undefined) {
+			throw new LiveEvidenceError(
+				"EVIDENCE_EXCUSES_APPLICABLE_CHECK",
+				contradiction,
+			);
+		}
+		if (options.inapplicableChecks?.[DOCUMENTED_LIFETIME_CHECK] !== undefined) {
+			documentedLifetime = await ports.observeDocumentedLifetime?.();
+		}
 	} catch (error) {
 		runError = error;
 	}
@@ -131,6 +157,10 @@ export async function runLiveAnonymousConformance(
 		realizations: options.realizations,
 		sponsorBacked: options.sponsorBacked,
 		sourceRefs: options.sourceRefs,
+		...(options.inapplicableChecks !== undefined
+			? { inapplicableChecks: options.inapplicableChecks }
+			: undefined),
+		...(documentedLifetime !== undefined ? { documentedLifetime } : undefined),
 		signer: ports.signer,
 		additionalChecks: {
 			[CLEANUP_CHECK]: cleanup.leaked.length === 0 ? "pass" : "fail",
@@ -148,6 +178,55 @@ export async function runLiveAnonymousConformance(
 		cleanup,
 		artifact,
 	});
+}
+
+function requestOwnKind(
+	bootstrap: AnonymousExecutorPorts["bootstrap"],
+	kinds: readonly string[],
+): AnonymousExecutorPorts["bootstrap"] {
+	return (request) => {
+		const { requestedResourceKind, allowedResourceKinds } = request;
+		const own = kinds.find((kind) => allowedResourceKinds.includes(kind));
+		return bootstrap(
+			own === undefined ||
+				kinds.includes(requestedResourceKind) ||
+				!allowedResourceKinds.includes(requestedResourceKind)
+				? request
+				: { ...request, requestedResourceKind: own },
+		);
+	};
+}
+
+function watchForContradictedExcuses(
+	bootstrap: AnonymousExecutorPorts["bootstrap"],
+	inapplicableChecks: InapplicableCheckRecord,
+) {
+	const contradictions: string[] = [];
+	return {
+		contradictions,
+		bootstrap: (async (request) => {
+			const raw = await bootstrap(request);
+			const { proofOfWork, leaseExpiry } = parseBootstrapAttemptOutcome(
+				raw,
+				request.caseId,
+			);
+			const shown = [
+				...(proofOfWork !== undefined
+					? [BOOTSTRAP_CHECKS.proofOfWorkBounded]
+					: []),
+				...(leaseExpiry?.source === "provider-response"
+					? [BOOTSTRAP_CHECKS.providerReportedExpiry]
+					: []),
+			];
+			for (const check of shown) {
+				if (!Object.hasOwn(inapplicableChecks, check)) continue;
+				contradictions.push(
+					`check ${check} is excused, but case ${request.caseId} shows that it applies`,
+				);
+			}
+			return raw;
+		}) satisfies AnonymousExecutorPorts["bootstrap"],
+	};
 }
 
 async function safeCleanup(

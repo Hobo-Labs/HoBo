@@ -9,7 +9,7 @@ description: Check the promotion saga's fail-closed verification and qualificati
 
 **Why:** An inconclusive or failed verification must not make a release eligible for later environments, and a different request must not be mistaken for an earlier operation.
 
-**Result at sync commit `18a1123ee755f57d5a31999f5541d72e6fe74a85`:** PASS for the bounded models, symbolic abstractions and generated real-code cases described below.
+**Result at sync commit `b86a41414eaa9c5888558777b541c8d916e2fa77`:** PASS for the bounded models, symbolic abstractions and generated real-code cases described below.
 
 ## Covered code
 
@@ -33,7 +33,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-promotion-verificatio
 node .agents/skills/verify-promotion-verification/mutations/full.mts
 ```
 
-The first command runs focused real-code Vitest scenarios, fast-check generated cases, the pinned TLA+ checker, two Z3 4.15.4 abstractions, and weakened-model checks. The second checks eleven broken scratch implementations through the full skill and then reruns the restored code. It needs Node with the repo's TypeScript loader (`scripts/lib/ts-loader.mts`), Vitest and fast-check, `curl`, and `sha256sum`. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`.
+The first command runs focused real-code Vitest scenarios, fast-check generated cases, the pinned TLA+ checker, two Z3 4.15.4 abstractions, and weakened-model checks. The second checks twelve broken scratch implementations through the full skill and then reruns the restored code. It needs Node with the repo's TypeScript loader (`scripts/lib/ts-loader.mts`), Vitest and fast-check, `curl`, and `sha256sum`. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`.
 
 With `PSTACK_DIR` set to the pstack checkout, regenerate the rollback execution projection with `/statechart`:
 
@@ -51,7 +51,7 @@ PromotionBinding checks 28 states and 70 steps for two different requests racing
 
 Actual-code properties use seeds 614453 and 614454 for 100 generated sequential and concurrent request cases each, plus focused target-order, preview and rollback races and injected journal failures. A SQLite integration closes and reopens the event store before exercising promotion and rollback retries. The executable mutation harness weakens the verification guard, post-append promotion binding, rollback binding, current-Set guard, and target-order binding; every focused real-code check produces a counterexample and the restored implementation passes. Four TLA+ mutations violate `QualificationRequiresPass`, `NoFalseAcknowledgement`, `NoFalseRejection`, or `NoSecondSetChange`. The proof mutation omits the identity guard and produces a Z3 counterexample. Historical promotion records are compared using available fields and can refuse ambiguous retries; historical rollbacks without a binding are refused. RollbackRetry checks five states for an atomic Set-changing rollback effect and a changed-current-Set guard. An injected result-append failure reproduces the actual retry hazard and the fixed code refuses to repeat it after the Set changes. Another fixture changes the Set between the initial check and rollback preparation; the service refuses rather than undoing that newer Set. The desired-state port must still enforce the Delta base atomically through apply. Effects completed before a failed result append, Rail effects included, still require reconciliation.
 
-`RollbackExecutionFence` checks 74 states and 184 steps for two attempts on one rollback key, an unfinished legacy claim, lost or forged responses and a durable current-protocol token. It checks that at most one modeled attempt starts an effect, that an effect has the matching stored and returned token, and that unfinished legacy claims do not authorize effects. The six-state projection has four arrows and hides 158 same-label steps, including competing and forged responses. Mutations of the atomic unique-claim assumption and the stored-token, returned-token and legacy guards each yield a counterexample. `RollbackRequestSnapshot` checks five states for a caller changing input after authorization; disabling the snapshot yields a counterexample. These are finite models, not proofs that the TypeScript implementation refines them.
+`RollbackExecutionFence` checks 176 states and 452 steps for two attempts on one rollback key, an unfinished legacy claim, lost or forged responses, a durable current-protocol token and a retry that takes over an attempt. Only a rollback that names its Set can be taken over, and only while the Set it started from is current. It checks that at most one modeled attempt of a relative rollback starts an effect, that a named rollback changes the Set at most once, that an effect has the matching stored and returned token, and that unfinished legacy claims do not authorize effects. The six-state projection has six arrows and hides 396 same-label steps, including competing and forged responses. Mutations of the atomic unique-claim assumption and the stored-token, returned-token, legacy, named-rollback and base-revision guards each yield a counterexample. `RollbackRequestSnapshot` checks five states for a caller changing input after authorization; disabling the snapshot yields a counterexample. These are finite models, not proofs that the TypeScript implementation refines them.
 
 The execution-owner Z3 proof checks abstract token equality for arbitrary strings: distinct attempt tokens, one immutable stored token, and matching response and protocol guards imply that two attempts cannot both start. Dropping each required assumption or guard yields a counterexample. It assumes the journal's atomic uniqueness and truthful stored observations; it does not prove the journal, providers, cross-key coordination, result recovery or liveness. Real tests cover overlapping Rail attempts, two SQLite connections, reopening after result loss, forged or changed returned claims, legacy claims, and generated pre-commit or lost-acknowledgement failures using seed 614603 and 30 cases. A successful observation can become stale if the trusted store violates its append-only claim contract. All workers must honor the new protocol. A claim may remain unresolved even when no effect occurred, so operators must reconcile before new work. `CampExecutionClaim` covers concurrent promotion attempts and different rollback keys on one Camp.
 
@@ -68,7 +68,7 @@ applied nothing, by the newer promotion, and that the teardown can claim its
 preview's Camp after any interrupted operation. Dropping the claim,
 the fence, the in-doubt rule or the applied check each yields a counterexample.
 The model makes the fence and the start of an effect one step, does not model
-Deltas left open, assumes truthful atomic stream
+Deltas left open or the list of interrupted operations a claim took over, assumes truthful atomic stream
 appends, and does not prove liveness or refinement by the TypeScript.
 
 The crash rule follows from the ports. Every promotion effect is idempotent for
@@ -76,8 +76,11 @@ its promotion, guarded by a revision, or repeated with a stable key, so the
 next tick resumes an interrupted promotion. A rollback to the predecessor is
 relative: repeating a completed one returns to the bad Set. After an
 interrupted rollback, the Camp therefore admits only a rollback that names
-`toSetId` or `expectedCurrentSetId`. A promotion interrupted between applying its
-Delta and recording the step is recognised from the Delta's recorded decision. A
+`toSetId` or `expectedCurrentSetId`. A rollback that named `toSetId` may also
+continue with its own key while the Camp is still in doubt about it and the Set
+it started from is current. Each attempt opens its own Delta on the same base
+and rejects the one left open, so desired state accepts one. A promotion interrupted
+between applying its Delta and recording the step is recognised from the Delta's recorded decision. A
 newer promotion may take over only when no decision names a Set. A Rail
 promotion has no Delta; the Camp's current binding shows whether it was applied.
 Only its own driver or a reviewed rollback takes over. The rollback restores the
@@ -91,8 +94,9 @@ a compare-and-set.
 ticks, two rollback keys on a Set Camp and a Rail Camp, a rollback during a
 promotion, takeover of a stalled drive, and a lost rollback result. It also stops
 a worker after it opens or applies a Delta and checks the teardown, the newer
-promotion, the resumed promotion and the reviewed rollback, stops a Rail
-promotion after its binding, refuses the restore of that binding, and fails each
+promotion, the resumed promotion, the reviewed rollback and the same rollback
+sent again. It checks that a promotion stopped behind a stopped rollback never
+runs again, and that a newer decision or a dropped Delta is respected. It stops a Rail promotion after its binding, refuses the restore of that binding, and fails each
 rollback effect. It injects claim
 renewal, append and release failures and counts the claims of a held migration. These gaps remain:
 
@@ -135,4 +139,4 @@ checks that each channel qualifies with its own successful verification.
 
 ## Keep in sync
 
-Before trusting a result, inspect changes to the covered files since the sync commit, including uncommitted changes. Update models and code checks for intentional behavior changes and replay counterexamples against real code. Run all eleven broken scratch variants and the restored skill before advancing the sync commit. Use `/maintain-formal-verification-skill` for the update.
+Before trusting a result, inspect changes to the covered files since the sync commit, including uncommitted changes. Update models and code checks for intentional behavior changes and replay counterexamples against real code. Run all twelve broken scratch variants and the restored skill before advancing the sync commit. Use `/maintain-formal-verification-skill` for the update.

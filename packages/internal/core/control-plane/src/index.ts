@@ -152,6 +152,7 @@ export {
 } from "./hosting-transition/model.js";
 export { type LowerOptions, lowerManifest } from "./intent.js";
 export {
+	type AccountIdentity,
 	ANONYMOUS_PRINCIPAL,
 	type CompensationContext,
 	type CompensationDeps,
@@ -394,6 +395,11 @@ export {
 	type ResourceDefinitionSemantics,
 	toSelectionCandidate,
 } from "./registry/resource-definition.js";
-export { collectStream, currentFenceToken } from "./store/index.js";
+export {
+	collectStream,
+	currentFenceToken,
+	loadFenceToken,
+	type StreamHeadStore,
+} from "./store/index.js";
 
 export const HOBO_CLOUD_PACKAGE = "@hobo/control-plane";

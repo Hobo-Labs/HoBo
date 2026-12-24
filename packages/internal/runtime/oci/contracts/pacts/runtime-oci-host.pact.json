@@ -20,14 +20,14 @@
 			}
 		},
 		{
-			"description": "serve private component returns mesh handler isolation metadata",
+			"description": "serve container returns mesh handler isolation metadata",
 			"request": {
 				"method": "POST",
 				"path": "/runtime-host/serve-private",
 				"body": {
 					"kind": "oci",
 					"resourceName": "api",
-					"hasWasmPath": true
+					"image": "api:1"
 				}
 			},
 			"response": {
@@ -38,6 +38,22 @@
 					"privateSandboxes": 1,
 					"client": "kubectl"
 				}
+			}
+		},
+		{
+			"description": "refuse a private component",
+			"request": {
+				"method": "POST",
+				"path": "/runtime-host/serve-private",
+				"body": {
+					"kind": "oci",
+					"resourceName": "api",
+					"hasWasmPath": true
+				}
+			},
+			"response": {
+				"status": 422,
+				"body": { "code": "HOBO_OCI_PRIVATE_COMPONENT_UNSUPPORTED" }
 			}
 		}
 	],

@@ -87,6 +87,16 @@ message DeclaredRealizationsRecord {
   repeated string kinds = 1;
 }
 
+message DocumentedLifetimeRecord {
+  string source = 1;
+  string url = 2;
+  string checked_at = 3;
+  int64 window_ms = 4;
+  int64 created_at_ms = 5;
+  int64 last_seen_at_ms = 6;
+  int64 gone_at_ms = 7;
+}
+
 message TrustEvidenceSummaryRecord {
   string schema_version = 1;
   string provider_id = 2;
@@ -102,6 +112,8 @@ message TrustEvidenceSummaryRecord {
   string signature = 12;
   DeclaredRealizationsRecord realizations = 13;
   optional bool sponsor_backed = 14;
+  map<string, string> inapplicable_checks = 15;
+  DocumentedLifetimeRecord documented_lifetime = 16;
 }
 
 message AnonymousTrustEvidenceArtifactRecord {
