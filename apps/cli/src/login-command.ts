@@ -215,7 +215,7 @@ async function runAlchemyAuthLoginLane(
 				ok: true,
 				status: "ok",
 				code: "HOBO_OK",
-				message: `Alchemy auth onboarding complete (${setup.profile.workspaceId}, box=${setup.profile.boxId}); session ready for restarts and cross-box reuse.`,
+				message: `Alchemy auth onboarding complete (${setup.profile.workspaceId}, box=${setup.profile.boxId}); session ready for restarts and cross-box reuse.${setup.keptStoreSnapshots.length > 0 ? ` Copies of the auth store from stopped migrations remain. They hold sessions and password hashes, so delete them once you no longer need them: ${setup.keptStoreSnapshots.join(", ")}` : ""}`,
 				data: {
 					command: "login",
 					authMethod: "alchemy-setup",
@@ -228,6 +228,7 @@ async function runAlchemyAuthLoginLane(
 					signingKeyLocator: setup.profile.signingKeyLocator,
 					signingKeyFingerprint: setup.profile.signingKeyFingerprint,
 					sessionHandleDigest: setup.sessionHandleDigest,
+					keptStoreSnapshots: setup.keptStoreSnapshots,
 					reusableAcrossBoxes: setup.reusableAcrossBoxes,
 				},
 			};

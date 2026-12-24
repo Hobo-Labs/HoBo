@@ -544,6 +544,9 @@ export function createOwnerStoreSessions(options: {
 					status: "sign-in-needed",
 					store: label,
 					code: "HOBO_OWNER_SIGN_IN",
+					...(owner.unopened && {
+						reason: publicReason(owner.unopened.message),
+					}),
 				};
 			}
 			try {

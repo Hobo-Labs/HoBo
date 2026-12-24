@@ -1,5 +1,9 @@
 import type { ClaimBundle } from "@hobo/claims";
-import { readSecretSource, type SecretSource } from "@hobo/cli-shell";
+import {
+	parseSecretSource,
+	readSecretSource,
+	type SecretSource,
+} from "@hobo/cli-shell";
 import type { CommandModule, YardRuntime, YardSession } from "@hobo/commands";
 import {
 	createFixtureSession,
@@ -45,9 +49,11 @@ import {
 import {
 	type CredentialPresenter,
 	createCredentialPresenter,
+	resolveAgentPrincipal,
 } from "./credential-presenter.js";
 import { IMPORT_ACTOR } from "./import-command.js";
 import { isJsonString } from "./json.js";
+import { forgetClaimToken, savedClaimTokenFile } from "./owner-claim-token.js";
 
 const unownedPrincipals = new Set([
 	createFixtureSession().principal.id,
@@ -89,6 +95,7 @@ export interface ClaimCommandDeps {
 	readonly createRemoteClient?: (brokerUri: string) => RemoteBrokerClient;
 	readonly mockRemote?: MockRemoteBrokerState;
 	readonly env?: NodeJS.ProcessEnv;
+	readonly ownerAbsent?: boolean;
 	readonly now?: () => number;
 	readonly bundle?: ClaimBundle;
 	readonly verifyOwnership?: ClaimOwnershipVerifier;
@@ -130,6 +137,21 @@ export function createClaimCommand(
 			// providers with two clocks, so it gets verbs of its own rather than
 			// being collapsed into the single-shot account rebind below.
 			const subcommand = args[0];
+			if (
+				subcommand !== "status" &&
+				(deps.ownerAbsent === true || resolveAgentPrincipal(env) !== null)
+			)
+				return {
+					ok: false,
+					status: "refused",
+					code: "HOBO_CLAIM_UNAUTHORIZED",
+					message:
+						"hobo claim: only the owner can claim a deployment, and this session is not run by the owner directly.",
+					remediation: [
+						"Ask the owner to run the command in a terminal that has no agent identity.",
+					],
+					data: { command: "claim" },
+				};
 			if (
 				subcommand === "status" ||
 				subcommand === "open" ||
@@ -197,10 +219,17 @@ export function createClaimCommand(
 				}
 
 				const cwd = flags.cwd ?? context.cwd;
+				const hoboHome =
+					isJsonString(flags.home) && flags.home.length > 0
+						? flags.home
+						: defaultHoboHome(env);
+				const savedToken = savedClaimTokenFile(hoboHome, tokenFile);
 				let token: string;
 				try {
 					token = await (deps.readTokenFile ?? readClaimTokenFile)(
-						tokenFile,
+						savedToken === undefined
+							? tokenFile
+							: parseSecretSource("--token-file", savedToken),
 						cwd,
 					);
 				} catch (error) {
@@ -210,7 +239,9 @@ export function createClaimCommand(
 						code: "HOBO_CLAIM_TOKEN_UNREADABLE",
 						message: `hobo claim: could not read the claim token from ${tokenFile === "-" ? "standard input" : tokenFile}: ${error instanceof Error ? error.message : String(error)}`,
 						remediation: [
-							"Pass --token-file naming a file that holds the claimToken, or --token-file - and paste it.",
+							savedToken === undefined
+								? "Pass --token-file naming a file that holds the claimToken, or --token-file - and paste it."
+								: "Set HOBO_HOME to the HoBo home of the session that deployed, then run the command again.",
 						],
 						data: { command: "claim", brokerUri },
 					};
@@ -227,11 +258,6 @@ export function createClaimCommand(
 						data: { command: "claim", brokerUri },
 					};
 				}
-
-				const hoboHome =
-					isJsonString(flags.home) && flags.home.length > 0
-						? flags.home
-						: defaultHoboHome(env);
 
 				try {
 					const client =
@@ -266,6 +292,7 @@ export function createClaimCommand(
 						brokerUri,
 						result.deploymentId,
 					);
+					await forgetClaimToken(savedToken);
 
 					return {
 						ok: true,

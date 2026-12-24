@@ -298,6 +298,57 @@ describe("branch mode: ambiguous outcomes are resolved by observation (I5)", () 
 		world.assertPactHonoured();
 	});
 
+	it.each(["/git/trees", "/git/commits", "/git/refs/heads/"])(
+		"sends a write to %s again within the pass when GitHub does not take it",
+		async (path) => {
+			const world = githubWorld();
+			await resolverFor().reconcile(request(), world.transport);
+			world.finishBuild();
+			world.faults.lostBefore = path;
+			const outcome = parsed(
+				await resolverFor({ retryDelaysMs: [0] }).reconcile(
+					request({ artifactDigest: SITE_V2.digest }),
+					world.transport,
+				),
+			);
+			expect(outcome.action).toBe("update");
+			expect(world.faults.lostBefore).toBeUndefined();
+			expect(world.publishedTree()).toBe(await treeOf(SITE_V2));
+			world.assertPactHonoured();
+		},
+	);
+
+	it("uploads a file again within the pass after a 422", async () => {
+		const world = githubWorld();
+		world.faults.status = { prefix: "/git/blobs", status: 422 };
+		const outcome = parsed(
+			await resolverFor(
+				{ retryDelaysMs: [0] },
+				memoryStore(...RELEASE_SITE.blobs),
+			).reconcile(
+				request({
+					artifactDigest: RELEASE_SITE.digest,
+					commitMessage: RELEASE_COMMIT_MESSAGE,
+				}),
+				world.transport,
+			),
+		);
+		expect(outcome.outputs.contentMatches).toBe(true);
+		world.assertPactHonoured();
+	});
+
+	it("does not send a refused permission again", async () => {
+		const world = githubWorld({ writable: false });
+		const error = await refusal(
+			resolverFor({ retryDelaysMs: [0, 0] }).reconcile(
+				request(),
+				world.transport,
+			),
+		);
+		expect(reasonOf(error)).toBe("github-permission-missing");
+		expect(world.mutations()).toHaveLength(1);
+	});
+
 	it("refuses a file over GitHub's blob limit before it writes anything", async () => {
 		const world = githubWorld();
 		const large = siteBuild({

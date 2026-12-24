@@ -316,7 +316,9 @@ describe("relay mode keeps a relay job from waiting forever", () => {
 	it("creates the runner on the organization when the repository refuses", async () => {
 		const sim = new GithubSimulator();
 		turnOn(sim);
-		const transport = simulatorTransport(sim);
+		const transport = simulatorTransport(sim, {
+			allowOrganizationRunnersRefusedInProduction: true,
+		});
 		const node = relayNode(sim, {
 			transport: {
 				request: (installationId, path, method, body, ifNoneMatch) =>
@@ -343,6 +345,26 @@ describe("relay mode keeps a relay job from waiting forever", () => {
 						request.status === 201,
 				),
 		).toBe(true);
+	});
+
+	it("fails the job in production when the repository refuses, because the App transport refuses the organization path", async () => {
+		const sim = new GithubSimulator();
+		turnOn(sim);
+		const node = relayNode(sim, {
+			transport: flakyTransport(sim, (path) =>
+				path === `/repos/${REPO}/actions/runners/generate-jitconfig`
+					? new Response("{}", { status: 403 })
+					: undefined,
+			),
+		});
+		const { relay, runId } = queueRelay(sim);
+		await expect(node.answerer.answer(queuedOf(relay))).resolves.toMatchObject({
+			kind: "failed",
+		});
+		expect(job(sim, "title", runId).status).toBe("queued");
+		expect(
+			sim.requests().some((request) => request.path.startsWith("/orgs/")),
+		).toBe(false);
 	});
 
 	it("sweeps leftover relay runners once their run has ended, and keeps the rest", async () => {
@@ -611,7 +633,9 @@ describe("relay mode answers each repository only as it asks", () => {
 		accounts: ReadonlyMap<string, string>,
 		looked: string[],
 	): RelayNode {
-		const transport = simulatorTransport(sim);
+		const transport = simulatorTransport(sim, {
+			allowOrganizationRunnersRefusedInProduction: true,
+		});
 		const checked: RelayJobMessage[] = [];
 		const answerer = createRelayAnswerer({
 			relayJobs: { answer: true, label: "hobo-relay" },

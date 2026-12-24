@@ -94,9 +94,8 @@ export function ownerKeysFor(
 	if (input.help || input.verb === null) return [];
 	const keys: string[] = [];
 	if (
-		input.verb === "claim" ||
-		(input.verb === "offer" &&
-			input.subcommand !== "status" &&
+		((input.verb === "claim" ||
+			(input.verb === "offer" && input.subcommand !== "status")) &&
 			resolveAgentPrincipal(input.env) === null) ||
 		(input.verb === "ci" && input.subcommand === "secret-store")
 	)

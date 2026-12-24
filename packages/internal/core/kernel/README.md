@@ -221,6 +221,23 @@ because its sandbox copy calls a compiler API that TypeScript 7 removed. The
 literal regex test reads a copy of the original source made before that, because
 instrumentation rewrites its spelling.
 
+## Reading a journal
+
+`DurableEventStore.readAll` returns one page: at most
+`EVENTSTORE_LIMITS.maxReadPage` (1,000) events after a position. A page shorter
+than its `limit` is the last one.
+
+- To fold a whole journal, or everything after a cursor, use
+  `readJournal(store, query)`. It reads every page and refuses a store whose
+  positions do not increase.
+- To read one bounded page, call `readAll` with a `limit`.
+- To implement `readAll` over events you already hold in order, use
+  `journalPage(events, options)`. It applies the position, stream, type, tenant
+  and lane filters, then the limit.
+- To implement it over a query, pass the limit through `parsePageLimit`. It
+  refuses a limit the store cannot honor, because a silently shortened page looks
+  like the end of the journal.
+
 ## Honest scope
 
 Implemented: parsers, derived record constructors, error taxonomies, the port
