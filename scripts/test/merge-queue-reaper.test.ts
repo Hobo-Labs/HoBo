@@ -15,6 +15,8 @@ import {
 	parseRunsPage,
 	type QueueRun,
 	queuedPull,
+	RATE_LIMIT_BUDGET_MS,
+	RATE_LIMIT_WAIT_MS,
 	reapCandidates,
 	shouldDryRun,
 } from "../ci/merge-queue-reaper.mts";
@@ -155,6 +157,114 @@ describe("the reaper run", () => {
 		const code = await main(env("true"), fakeApi(cancelled), NOW, () => {});
 		assert.equal(code, 0);
 		assert.deepEqual(cancelled, []);
+	});
+
+	const throughOutage = async (
+		outageMs: number,
+		refuse: (nowMs: number) => Response,
+	) => {
+		const cancelled: string[] = [];
+		const waits: number[] = [];
+		const lines: string[] = [];
+		const waited = () => waits.reduce((sum, ms) => sum + ms, 0);
+		const api = fakeApi(cancelled);
+		const outcome = await main(
+			env("false"),
+			async (input, init) =>
+				waited() < outageMs ? refuse(NOW + waited()) : api(input, init),
+			NOW,
+			(line) => lines.push(line),
+			async (ms) => {
+				waits.push(ms);
+			},
+		).catch((error: Error) => error.message);
+		return { outcome, cancelled: cancelled.length, waits, lines };
+	};
+	const secondaryLimit = () =>
+		Response.json(
+			{ message: "You have exceeded a secondary rate limit." },
+			{ status: 403, headers: { "x-ratelimit-remaining": "900" } },
+		);
+
+	it("waits out a rate limit and then cancels the orphan", async () => {
+		const reset = (nowMs: number) =>
+			Response.json(
+				{},
+				{
+					status: 403,
+					headers: {
+						"x-ratelimit-remaining": "0",
+						"x-ratelimit-reset": String(nowMs / 1000 + 45),
+					},
+				},
+			);
+		for (const [refuse, waits] of [
+			[secondaryLimit, [RATE_LIMIT_WAIT_MS]],
+			[() => new Response("", { status: 429 }), [RATE_LIMIT_WAIT_MS]],
+			[
+				() =>
+					new Response("", { status: 403, headers: { "retry-after": "20" } }),
+				[20_000, 20_000],
+			],
+			[reset, [45_000]],
+		] as const) {
+			const result = await throughOutage(30_000, refuse);
+			assert.equal(result.outcome, 0);
+			assert.equal(result.cancelled, 1);
+			assert.deepEqual(result.waits, waits);
+			assert.match(
+				result.lines[0] ?? "",
+				/answered 4\d\d \(.*reading again in/u,
+			);
+		}
+	});
+
+	it("gives up on a rate limit after two minutes, cancelling nothing", async () => {
+		const result = await throughOutage(
+			Number.POSITIVE_INFINITY,
+			secondaryLimit,
+		);
+		assert.match(
+			String(result.outcome),
+			/answered 403 \(900 of unknown requests left\): .*secondary rate limit/u,
+		);
+		assert.deepEqual(result.waits, [RATE_LIMIT_WAIT_MS, RATE_LIMIT_WAIT_MS]);
+		assert.equal(result.cancelled, 0);
+	});
+
+	it("fails at once when waiting cannot help", async () => {
+		for (const refuse of [
+			() => new Response("", { status: 502 }),
+			() => new Response("", { status: 401 }),
+			() =>
+				Response.json(
+					{ message: "Resource not accessible by integration" },
+					{ status: 403, headers: { "x-ratelimit-remaining": "900" } },
+				),
+			() =>
+				new Response("", { status: 429, headers: { "retry-after": "600" } }),
+		]) {
+			const result = await throughOutage(Number.POSITIVE_INFINITY, refuse);
+			assert.match(String(result.outcome), /answered [45]\d\d/u);
+			assert.deepEqual(result.waits, []);
+		}
+	});
+
+	it("fits both of its waits inside the step's time limit", () => {
+		const minutes =
+			/timeout-minutes: (\d+)\n(?: {8}.*\n)*? {8}run: node scripts\/ci\/merge-queue-reaper\.mts/u.exec(
+				readFileSync(
+					join(
+						import.meta.dirname,
+						"../../.github/workflows/merge-queue-reaper.yml",
+					),
+					"utf8",
+				),
+			)?.[1];
+		assert.equal(minutes, "5");
+		assert.ok(
+			Number(minutes) * 60_000 >= RATE_LIMIT_BUDGET_MS + MIN_AGE_MS + 30_000,
+		);
 	});
 
 	it("refuses to run without a token or repository", async () => {

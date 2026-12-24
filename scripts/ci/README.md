@@ -439,6 +439,13 @@ The [queue recovery model](../../.agents/skills/verify-ci-queue-recovery/VERIFY.
 states what is proven and assumed, and `scripts/test/merge-queue-reaper.test.ts`
 fails when the workflow no longer matches it.
 
+When GitHub rate limits a read, the reaper waits and reads again. It waits as
+long as `Retry-After` or the rate-limit reset asks, or one minute when GitHub
+names neither, for two minutes in total. After that it fails and the next
+wakeup takes over. The log names GitHub's message and the requests left. On
+2026-12-24 GitHub answered 403 to Actions listings for six minutes, and 15
+passes in a row failed on their first refused read.
+
 The reaper does not read the `gh-readonly-queue` ref listing, which is wrong
 in both directions. At 04:32Z on 2026-12-20 it returned 11 branches while 12
 entries were queued, and a reaper that cancelled unlisted runs cancelled three
