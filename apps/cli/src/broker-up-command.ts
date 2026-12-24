@@ -19,7 +19,8 @@ import {
  * DPoP enforcement and SPIRE Workload API fetch (replace local SVID mint).
  */
 
-import { isAbsolute } from "node:path";
+import { realpath } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
 	CliError,
@@ -77,7 +78,10 @@ import {
 } from "./json.js";
 import { LocalCredentialRefusal } from "./local-container-credentials.js";
 import type { LocalContainerHost } from "./local-container-engine.js";
-import { declaresLocalVolumes } from "./local-container-plan.js";
+import {
+	containerProjectIdentity,
+	declaresLocalVolumes,
+} from "./local-container-plan.js";
 import {
 	approvedLocalContainers,
 	inspectLocalDestination,
@@ -110,12 +114,19 @@ import {
 } from "./owner-claim-token.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import {
+	LocalDeploymentOwnerError,
+	localDeploymentHidden,
+	otherTenantRemediation,
+	yardDeployStanding,
+} from "./project-ownership.js";
+import {
 	inspectStaticSite,
 	outputSelectionRefusal,
 	type StaticSite,
 	UnsafeStaticSite,
 } from "./static-site.js";
 import { staticSiteBindle, staticSiteName } from "./static-site-bindle.js";
+import { readTenant } from "./tenant.js";
 import { importTypeScriptModule } from "./typescript-module-import.js";
 import { undeployableResourceRefusal } from "./undeployable-resource.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
@@ -159,8 +170,10 @@ export interface BrokerAwareUpCommandDeps {
 	readonly ownerAbsent?: boolean;
 
 	readonly localYardReady?: boolean;
+	readonly approvedContainers?: `sha256:${string}`;
 	/** Product composition keeps the self-hosted process running beyond CLI exit. */
 	readonly persistentLocal?: boolean;
+	readonly ownershipStore?: YardRuntime["store"] | undefined;
 	readonly localContainerHost?: LocalContainerHost | undefined;
 	/** Starts the persistent local deployment (default: the real worker process). */
 	readonly startLocalDeployment?: typeof startLocalDeployment;
@@ -221,6 +234,8 @@ export function createBrokerAwareUpCommand(
 					env,
 					hoboHome,
 				});
+				if (deps.approvedContainers && target.kind !== "local")
+					return refuseUnapprovedTarget(projectDir, hoboHome);
 				const site = await inspectStaticSite(projectDir);
 				if (
 					site &&
@@ -323,6 +338,29 @@ export function createBrokerAwareUpCommand(
 					data: { command: "up" },
 				});
 				if (flags.mode && target.kind !== "local") return unsupportedMode();
+				const { ownershipStore } = deps;
+				if (target.kind === "local") {
+					if (await localDeploymentHidden(projectDir))
+						return refuseOtherOwner();
+					const standing =
+						yardUp && financialManifest && ownershipStore
+							? await yardDeployStanding(
+									ownershipStore,
+									projectDir,
+									wantsAnonymousMode(flags),
+								)
+							: "open";
+					if (standing === "other-owner") return refuseOtherOwner();
+					if (standing === "started-signed-out")
+						return {
+							...refuseOtherOwner(),
+							message: "hobo up: this deployment was started while signed out",
+							remediation: [
+								"Run `hobo claim <account>` with the account you signed in as to take it over.",
+								otherTenantRemediation,
+							],
+						};
+				}
 
 				// Local zero-config: prefer event-sourced Yard lane when runtime is wired
 				// (preserves claim/inspect). Fall back to broker-runtime placement+serve
@@ -508,6 +546,7 @@ export function createBrokerAwareUpCommand(
 						workloadDigest: localInputsHash,
 						...(site && { site }),
 						inputsCurrent: localInputsCurrent,
+						approvedContainers: deps.approvedContainers,
 						hoboHome,
 						emitProgress,
 						onSignOutFailure: (message) => {
@@ -525,6 +564,10 @@ export function createBrokerAwareUpCommand(
 						ttlSeconds: wantsAnonymousMode(flags)
 							? localTtlSeconds(env.HOBO_LOCAL_DEPLOYMENT_TTL_SECONDS)
 							: 0,
+					}).catch((error) => {
+						if (error instanceof LocalDeploymentOwnerError)
+							return refuseOtherOwner();
+						throw error;
 					});
 					return signOutWarning
 						? { ...result, data: { ...result.data, warning: signOutWarning } }
@@ -616,6 +659,7 @@ export function createBrokerAwareUpCommand(
 					providerIds: offer.providerIds,
 				};
 
+				const tenant = readTenant(env);
 				const agentCredential =
 					discovery.resourceMetadataUrl === undefined
 						? null
@@ -624,9 +668,7 @@ export function createBrokerAwareUpCommand(
 								resource: target.uri,
 								metadataUrl: discovery.resourceMetadataUrl,
 								project: env.HOBO_PROJECT ?? definition.name,
-								...(env.HOBO_TENANT === undefined
-									? undefined
-									: { tenant: env.HOBO_TENANT }),
+								...(tenant === undefined ? undefined : { tenant }),
 								...(deps.authMdFetch === undefined
 									? undefined
 									: { fetchImpl: deps.authMdFetch }),
@@ -1148,6 +1190,34 @@ function localTtlSeconds(raw: string | undefined): number {
 	return value;
 }
 
+function refuseOtherOwner() {
+	return {
+		ok: false,
+		status: "denied",
+		code: "HOBO_UP_DENIED",
+		message: "hobo up: deployment belongs to a different principal",
+		remediation: ["Sign in as its owner with `hobo login`."],
+		data: { command: "up" },
+	};
+}
+
+async function refuseUnapprovedTarget(projectDir: string, hoboHome: string) {
+	const { id } = containerProjectIdentity(await realpath(projectDir));
+	const approval = join(hoboHome, "local-containers", `${id}.json`);
+	return {
+		ok: false,
+		status: "refused",
+		code: "HOBO_LOCAL_APPROVAL_CHANGED",
+		message:
+			"hobo up skipped the hosted sign-in for the approved local containers, and the deployment target no longer matches that approval. HoBo deployed nothing.",
+		remediation: [
+			"Restore the approved Bindle and target, or review the changes and approve them again.",
+			`To deploy without local containers, delete ${approval}. hobo up then asks you to sign in.`,
+		],
+		data: { command: "up" },
+	};
+}
+
 async function runLocalUp(input: {
 	readonly projectDir: string;
 	readonly hoboHome: string;
@@ -1166,6 +1236,7 @@ async function runLocalUp(input: {
 	readonly budgetRequired: () => boolean;
 	readonly workloadDigest: `sha256:${string}`;
 	readonly inputsCurrent: () => Promise<boolean>;
+	readonly approvedContainers?: string | undefined;
 }) {
 	const { projectDir, hoboHome, emitProgress } = input;
 	if (input.budgetRequired()) return refuseBudgetFallback();
@@ -1242,7 +1313,10 @@ async function runLocalUp(input: {
 				),
 				selectionMode: "exact",
 			})
-		: await resolveEmbeddedBindlePlacement(placementRequest);
+		: await resolveEmbeddedBindlePlacement({
+				...placementRequest,
+				localContainersOnly: input.approvedContainers !== undefined,
+			});
 	if (placement.outcome === "rejected") {
 		const containers = placement.containerApprovalRefused
 			? await inspectLocalContainers(projectDir, hoboHome)
@@ -1286,6 +1360,11 @@ async function runLocalUp(input: {
 		};
 	}
 
+	if (
+		input.approvedContainers &&
+		placement.localContainerDigest !== input.approvedContainers
+	)
+		return refuseUnapprovedTarget(projectDir, hoboHome);
 	const refusal = input.offer?.refusePlacement(
 		(placement.resolution.receipt?.placements ?? []).map((placed) => ({
 			capability: placed.resourceId,

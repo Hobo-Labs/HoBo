@@ -397,6 +397,7 @@ test("installs only the live data engines and their dependencies for the data-li
 		"@hobo/data-postgres",
 		"@hobo/data-mongodb",
 		"@hobo/trails",
+		"@hobo/economics-billing",
 		"@hobo/economics-broker",
 		"@hobo/ci-core",
 		"@hobo/data-eventstore-postgres",

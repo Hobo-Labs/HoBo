@@ -200,7 +200,8 @@ The page works on `127.0.0.1` only. The project supplies the checks. Its
 `default` path. Its `localObserver({ scope, project, confirmedByOwner, dataPath })` returns an
 `ApplicationObserver` from `@hobo/ui-control-api`. HoBo runs that module with
 your permissions, as it does the Bindle. Without a container approval or that
-export, `hobo serve control` serves no operations page of its own. If the module
+export, or when the project is signed in as an account that does not own the
+deployment, `hobo serve control` serves no operations page of its own. If the module
 fails to load, the command says so and serves everything else.
 
 The page offers these changes after you review and approve each one:
@@ -380,6 +381,35 @@ Unrecognized modes fail closed. Internal runtime entry points for offline
 tests and embedded callers must opt in explicitly. Deployment authorization
 and broker checks always apply. Servers must enforce their own access rules.
 
+### Local containers without a hosted sign-in
+
+`hobo up` and `hobo down` skip the hosted sign-in for a project whose local
+containers you approved on this machine. They need no relay or OIDC issuer.
+The exemption applies only when all of these are true:
+
+- The approval file under `local-containers` in the HoBo home is valid for this
+  project. Your account owns the file and its folder, no other account can read
+  them, and neither is a symbolic link.
+- `--cwd`, `--home`, `--what-if` and the output options are the only options
+  given. Any other option, such as `--broker`, `--camp`, `--to` or
+  `--rotate-access`, keeps the sign-in.
+- No broker, Camp or cloud target is selected by the HoBo profile or an
+  environment variable. The variables are
+  `HOBO_BROKER`, `HOBO_BROKER_URI`, `HOBO_CAMP`, `HOBO_PULUMI_LIVE`,
+  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `VERCEL_TOKEN`.
+- The HoBo home has no Yard deployment recorded under the project's name.
+- No OIDC issuer is configured. A configured issuer still needs `hobo login`.
+
+If any of these is unclear, such as an unreadable profile, the sign-in stays.
+Every other command keeps it, including `hobo ci`, `hobo cd` and `hobo claim`.
+An exempt run can only use the approved containers. It still obeys an offer
+you accepted or declined. If the target or the
+approval changes after the check, `hobo up` deploys nothing and reports
+`HOBO_LOCAL_APPROVAL_CHANGED`. The same happens when an old approval remains but
+the Bindle no longer uses local containers; delete the approval file it names.
+`hobo down` skips the sign-in only for a container deployment. A Bindle that
+declares secrets still opens your CD owner store.
+
 ### Choose a sign-in provider
 
 With a federated issuer, run `hobo login providers` to list the configured choices or
@@ -397,7 +427,8 @@ each client and issue HoBo-compatible identity claims for the same audience.
 Only advertise `chatgpt`, `claude` or another name when the issuer actually supports
 that route. Never put secrets or inference credentials in this map. Selecting an
 identity does not choose an inference harness or confer GitHub App permissions.
-Omit the map to retain the single-issuer or relay flow.
+Omit the map to retain the single-issuer or relay flow. A token may omit `nbf`, as
+Keycloak's do; `hobo login` still checks one that is present.
 
 The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
@@ -777,6 +808,7 @@ reuses them. Before you can replace their credential, stop them with
 | Status | What HoBo found | What to do |
 | --- | --- | --- |
 | Deploys, and says it is continuing setup | Saved entries but no data volumes | Nothing for an interrupted first start. When restoring a backup, run `hobo down` and restore the volumes before use. |
+| `store_unavailable` | Anything. No store is chosen, or its sign-in did not complete | Fix the cause that the error names, then run `hobo up` in a terminal. |
 | `setup_unfinished` | No data volumes, and an entry is damaged or was not confirmed | Check the owner store, then run `hobo up` again. |
 | `restore_required` | Data volumes or containers, but a data credential is missing or damaged | Connect the original owner store and restore its entries. HoBo creates no replacement. |
 | `access_missing` | Data volumes or containers, and only the access credential is missing or damaged | Restore it, or run `hobo up --rotate-access`. |
@@ -947,7 +979,8 @@ of the following and logs the result:
   claimed such a resource without running `hobo claim finalize`, so an operator
   confirms at the provider that nobody claimed it before removing it there.
 
-Each check expires every due trial first. It then handles up to eight trials at
+Each check reads the whole event journal, one page at a time, and expires every
+due trial first. It then handles up to eight trials at
 once, starting at a different one each time, and starts no new cleanup after a
 minute, so a slow provider does not hold
 up expiry. The rest wait for the next check.
@@ -1792,6 +1825,24 @@ HoBo home path and the broker's own error text. Human and agent principals stay 
 presenter mints ES256 DPoP proofs and audience-bound JWT-SVIDs, verifying each
 before sending it.
 
+### Who can use a deployment
+
+The first account that is signed in when it runs `hobo up` holds the project's
+deployment. For every other account `hobo up`, `hobo import` and `hobo claim`
+are refused, and `hobo inspect`, `status`, `attest`, `drift`, `erase`, `down`
+and `claim status` answer as if there is no deployment. This also applies to
+you while you are signed out. A deployment started while signed out can be
+inspected and stopped by every account in the project. Run `hobo claim` for your
+own account to take it over.
+
+To hand a deployment over, run `hobo claim <account>`. Nothing changes until
+that account signs in to the project and runs `hobo claim` for itself.
+
+A local deployment's holder is recorded in the project's `.hobo` folder and
+stays after `hobo down` or a failed start, because its volumes are kept too. These checks separate
+accounts that use HoBo. They do not protect the project from a person who can
+edit its files.
+
 Validate integration changes with `pnpm --filter @hobo/cli run test`. Vitest loads workspace packages' built `dist` exports through Node rather than re-transforming that dependency graph through Vite; hobo's own source and tests still use the Vite loader. `@hobo/commands` stays on the Vite loader so dynamic bindle imports resolve `.js` specifiers in TypeScript sources.
 
 ## Local substrate auto-discovery (`src/local-substrates.ts`)
@@ -2248,7 +2299,7 @@ tool result.
   stores this box knows: a secondary store another box uses keeps its copy until
   the session expires.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
-- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer it waits while the issuer retries the sign-out up to five times, about 15 seconds, then returns the same code, keeps the cookie, and says the session may still be live. The undelivered sign-out stays on record: any later login command tries it again, and running `--revoke` again reports the new outcome. HoBo never signs out a session whose cookie does not match the revoked one; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
+- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer it waits while the issuer retries the sign-out up to five times, about 15 seconds, then returns the same code, keeps the cookie, and says the session may still be live. The undelivered sign-out stays on record: any later login command tries it again, and running `--revoke` again reports the new outcome. A retry never counts a session as gone while the auth store still has it, so it also needs the issuer and signing key the session was created with. HoBo never signs out a session whose cookie does not match the revoked one; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
 - **Toolchain (`hobo doctor`):** in a project with `mise.toml`, `data.toolchain` compares the installed `node`, `pnpm` and `turbo` against their pins in `mise.toml` and the `package.json` `packageManager`/`turbo` entries, and runs `mise doctor` and `pnpm doctor`; each drift or reported problem becomes a remediation line.
 
@@ -2582,7 +2633,9 @@ the owner store, and gives access to maintenance keys of its own. It refuses
 the names of the deployment's credentials. Work inside `exclusive` keeps
 `hobo up` and `hobo down` for the same project waiting, for up to 45 seconds,
 until it ends. `approved` reads the recorded approval again, so a long-running
-application follows later approvals. Call `close` to sign out.
+application follows later approvals. Opening it, `approved`, `key` and `exclusive`
+are refused while the project is signed in as an account that does not own the
+local deployment. Call `close` to sign out.
 
 Run the prebuilt preview and promote the same receipt through this session.
 A staged deployment cannot read production configuration. Promotion

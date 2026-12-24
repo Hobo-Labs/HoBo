@@ -64,6 +64,10 @@ it("neither opens nor clears an alert on a value that was not measured", () => {
 	]);
 });
 
+it("clears a backup alert on a completed backup that was not restored", () => {
+	expect(alerts(failures.backup, { backup: "completed" })).toEqual([]);
+});
+
 it("clears an unreachable alert once the owner stops the installation", () => {
 	const lost = failures.reachability;
 	expect(alerts(lost, { ...lost, install: "starting" })).toHaveLength(1);

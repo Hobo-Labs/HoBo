@@ -46,6 +46,7 @@ import {
 	isLocalDeploymentFingerprint,
 	localDeploymentSnapshotDirectory,
 } from "./local-deployment-fingerprint.js";
+import { localDeploymentHidden } from "./project-ownership.js";
 
 type Scope = ApplicationObservation["scope"];
 type LocalObserver = (input: {
@@ -172,7 +173,11 @@ export async function openLocalApplication(
 	if (!existsSync(input.projectDir)) return undefined;
 	const projectDir = await realpath(input.projectDir);
 	const { id, projectName } = containerProjectIdentity(projectDir);
-	if (!hasContainerApproval(hoboHome, id)) return undefined;
+	if (
+		!hasContainerApproval(hoboHome, id) ||
+		(await localDeploymentHidden(projectDir))
+	)
+		return undefined;
 	const found = await observerOf(projectDir);
 	if (!found) return undefined;
 	const createObserver = found;
@@ -402,7 +407,10 @@ export async function openLocalApplication(
 	const operations: OperationsMount = {
 		redeem: signIn.redeem,
 		resolve: async (req) =>
-			signIn.accepts(operationSession(req)) ? handler : undefined,
+			signIn.accepts(operationSession(req)) &&
+			!(await localDeploymentHidden(projectDir))
+				? handler
+				: undefined,
 	};
 	return {
 		operations,

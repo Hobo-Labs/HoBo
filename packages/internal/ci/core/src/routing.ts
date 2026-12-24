@@ -262,11 +262,7 @@ export function route(
 			} catch {
 				return pass(offer, "offer_unusable", "its provider rejects it");
 			}
-			if (
-				!options.providers.has(offer.provider) ||
-				!offer.backend ||
-				!offer.bridgeAcknowledged
-			)
+			if (!offer.backend || !offer.bridgeAcknowledged)
 				return pass(offer, "offer_unusable", "it is not set up");
 			if (
 				!ciUsageAtOrBefore(offer.observedAt, now) ||
@@ -492,22 +488,24 @@ export function route(
 		minutes,
 		common?.enforcement === "strict",
 	);
-	if (!selected) return undefined;
 	const terms = (candidate: (typeof candidates)[number]) =>
 		candidate.sandboxReservedAllowance
 			? `${usd(candidate.paid)} after its included sandbox allowance`
 			: `${usd(candidate.paid)} and ${candidate.reservedFree} included minutes`;
-	const chosen = prioritized.find(
-		(candidate) => candidate.offer.id === selected.offer.id,
-	);
-	for (const candidate of prioritized)
-		if (chosen && candidate !== chosen)
-			pass(
-				candidate.offer,
-				"ranked_lower",
-				`${terms(candidate)}, against ${terms(chosen)}`,
-			);
-	return { ...selected, passedOver };
+	const rankedAgainst = (winner: Offer) => {
+		const chosen = prioritized.find(
+			(candidate) => candidate.offer.id === winner.id,
+		);
+		for (const candidate of prioritized)
+			if (chosen && candidate !== chosen)
+				pass(
+					candidate.offer,
+					"ranked_lower",
+					`${terms(candidate)}, against ${terms(chosen)}`,
+				);
+		return passedOver;
+	};
+	return selected && { ...selected, passedOver: rankedAgainst(selected.offer) };
 }
 
 export function providerOffer(
