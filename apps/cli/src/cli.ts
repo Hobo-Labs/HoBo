@@ -113,6 +113,8 @@ export interface ComposedHoboCliOptions {
 	readonly relaySessions?: RelayOwnerSessions;
 	readonly doctorHost?: import("./doctor-assistance.js").DoctorHost;
 	readonly ciAgentHost?: import("./ci-serve.js").CiAgentHost;
+	readonly trialResourceRemovers?: import("./trial-sweep.js").TrialSweepInput["removers"];
+	readonly hostOwnsTrialStore?: boolean;
 	/**
 	 * The clock steps that wait on a provider use (the Vercel device grant's
 	 * polling, RFC 8628): the system's by default; a spec drives it virtually.
@@ -771,6 +773,17 @@ export function createComposedHoboCli(
 					ownerEntries: containerOwner
 						? (cwd) => containerOwner.entries(cwd, "cd")
 						: undefined,
+					hostOwnsTrialStore: options.hostOwnsTrialStore === true,
+					sweepTrials: async (signal, report) => {
+						const { sweepTrials } = await import("./trial-sweep.js");
+						return sweepTrials({
+							runtime,
+							now: Date.now,
+							signal,
+							report,
+							removers: options.trialResourceRemovers ?? {},
+						});
+					},
 				});
 			}),
 			status: lazyCommand(async () => {

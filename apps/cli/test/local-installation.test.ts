@@ -297,7 +297,7 @@ it("keeps running and reports a progress record that cannot be written", async (
 	const page = host();
 	await page.install();
 	await vi.waitFor(() => expect(state.refuseRecord).toBe(""));
-	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect((await page.progress()).state).toBe("running");
 	held.resolve();
 	await reaches(page, "installed");
 	await vi.waitFor(() =>
