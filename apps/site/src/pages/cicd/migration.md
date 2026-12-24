@@ -75,8 +75,11 @@ The assessment gives you:
 
 HoBo does not estimate how long the move will take. Measure downtime in a
 rehearsal. Services that use the data being moved can be down for the whole
-copy and restore, not only for the route change. It also never fills in a secret. An owner sets each secret again at
-the destination.
+copy and restore, not only for the route change. HoBo also never fills in a
+secret. An owner sets each secret again at the destination.
+
+For an image it does not recognize that writes to a volume, the assessment
+asks you to check with its owner whether it is a database.
 
 ### What stays blocked
 
