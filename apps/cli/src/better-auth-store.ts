@@ -74,16 +74,19 @@ function createPrivately(path: string): void {
 	closeSync(openSync(path, "a", 0o600));
 }
 
-function createLikeStore(file: string, store: string): void {
-	if (existsSync(file)) return;
+function shareLikeStore(file: string, store: string): void {
 	createPrivately(file);
-	const { gid, mode } = statSync(store, { throwIfNoEntry: false }) ?? {};
-	if (gid === undefined || mode === undefined || (mode & 0o060) === 0) return;
-	try {
-		if (statSync(file).gid !== gid) chownSync(file, -1, gid);
-		chmodSync(file, 0o600 | (mode & 0o060));
-	} catch {
-		return;
+	const { gid, mode } = statSync(store);
+	const shared = 0o600 | (mode & 0o060);
+	for (const part of [file, `${file}-wal`, `${file}-shm`]) {
+		const found = statSync(part, { throwIfNoEntry: false });
+		if (found === undefined || found.uid !== process.getuid?.()) continue;
+		try {
+			if (found.gid !== gid) chownSync(part, -1, gid);
+			if ((found.mode & 0o777) !== shared) chmodSync(part, shared);
+		} catch {
+			return;
+		}
 	}
 }
 
@@ -113,7 +116,30 @@ export class AuthStoreMigrationError extends Error {
 		readonly copies: readonly string[],
 		cause: unknown,
 	) {
-		super(cause instanceof Error ? cause.message : String(cause), { cause });
+		super(reasonOf(cause), { cause });
+	}
+}
+
+function reasonOf(cause: unknown): string {
+	return cause instanceof Error ? cause.message : String(cause);
+}
+
+function lockAuthStore(storePath: string): ReturnType<typeof openSqlite> {
+	let target = storePath;
+	let lock: ReturnType<typeof openSqlite> | undefined;
+	try {
+		const path = createdStore(storePath);
+		target = `${path}.migrations-lock`;
+		shareLikeStore(target, path);
+		lock = openSqlite(target, { timeout: LOCK_WAIT_MS });
+		lock.exec("BEGIN EXCLUSIVE");
+		return lock;
+	} catch (cause) {
+		lock?.close();
+		const reason = reasonOf(cause);
+		throw /\b(?:locked|busy)\b/iu.test(reason)
+			? new AuthStoreBusyError(storePath, { cause })
+			: new AuthStoreLockError(`cannot lock ${target}: ${reason}`, { cause });
 	}
 }
 
@@ -121,25 +147,17 @@ export async function holdingAuthStore<T>(
 	storePath: string,
 	setUp: () => Promise<T>,
 ): Promise<T> {
-	const path = actualPath(storePath);
-	const lockPath = `${path}.migrations-lock`;
-	createLikeStore(lockPath, path);
-	const lock = openSqlite(lockPath, { timeout: LOCK_WAIT_MS });
+	const lock = lockAuthStore(storePath);
 	try {
-		try {
-			lock.exec("BEGIN EXCLUSIVE");
-		} catch (cause) {
-			const reason = cause instanceof Error ? cause.message : String(cause);
-			throw /\b(?:locked|busy)\b/iu.test(reason)
-				? new AuthStoreBusyError(path, { cause })
-				: new AuthStoreLockError(`cannot lock ${lockPath}: ${reason}`, {
-						cause,
-					});
-		}
 		return await setUp();
 	} finally {
 		lock.close();
 	}
+}
+
+function createdStore(storePath: string): string {
+	createPrivately(storePath);
+	return realpathSync(storePath);
 }
 
 function actualPath(storePath: string): string {
@@ -167,7 +185,7 @@ export function authStoreCopies(storePath: string): readonly string[] {
 export async function migrateBetterAuthStore(
 	storePath: string,
 ): Promise<readonly string[]> {
-	const path = actualPath(storePath);
+	const path = createdStore(storePath);
 	try {
 		await applyStoreMigration(path);
 	} catch (error) {
@@ -182,27 +200,39 @@ function named(violations: DataMigrationResult["violations"]): string[] {
 	);
 }
 
+function openMigrationRecord(file: string) {
+	let driver: ReturnType<typeof createNodeSqliteDriver> | undefined;
+	try {
+		driver = createNodeSqliteDriver({ path: file });
+		const events = new SqliteJournal(driver, {
+			clock: { now: () => new Date().toISOString() },
+		});
+		return { driver, events };
+	} catch (cause) {
+		driver?.close();
+		throw new Error(
+			`cannot open ${file}: ${reasonOf(cause)} The auth store was not changed. That file only records its migrations: move it and any -journal, -wal and -shm file beside it away, and setup starts a new record`,
+			{ cause },
+		);
+	}
+}
+
 async function applyStoreMigration(path: string): Promise<void> {
 	keepPrivate(path);
-	createLikeStore(`${path}.migrations`, path);
-	const driver = createNodeSqliteDriver({ path: `${path}.migrations` });
+	shareLikeStore(`${path}.migrations`, path);
+	const { driver, events } = openMigrationRecord(`${path}.migrations`);
 	try {
-		const journal = createEventStoreMigrationJournal(
-			new SqliteJournal(driver, {
-				clock: { now: () => new Date().toISOString() },
-			}),
-			{
-				tenant: "hobo-auth",
-				actor: { kind: "service", id: "hobo.auth-store" },
-			},
-		);
+		const journal = createEventStoreMigrationJournal(events, {
+			tenant: "hobo-auth",
+			actor: { kind: "service", id: "hobo.auth-store" },
+		});
 		const port = createSqliteSchemaApplyPort({ path });
 		const causes: string[] = [];
 		const reporting = <T>(run: () => T): T => {
 			try {
 				return run();
 			} catch (error) {
-				causes.push(error instanceof Error ? error.message : String(error));
+				causes.push(reasonOf(error));
 				throw error;
 			}
 		};
@@ -220,11 +250,12 @@ async function applyStoreMigration(path: string): Promise<void> {
 		};
 		try {
 			port.verify("PRAGMA busy_timeout = 1000");
+			const currentSchema = await readBetterAuthSqliteSchema(
+				(sql) => port.verify(sql),
+				BUNDLE_PLAN.config,
+			);
 			const relational = planBetterAuthRelationalMigrations(BUNDLE_PLAN, {
-				currentSchema: await readBetterAuthSqliteSchema(
-					(sql) => port.verify(sql),
-					BUNDLE_PLAN.config,
-				),
+				currentSchema,
 			});
 			const planGeneration = (generation: number) =>
 				planBetterAuthSqliteMigration(relational, {
@@ -246,15 +277,27 @@ async function applyStoreMigration(path: string): Promise<void> {
 				plan = next;
 				facts = nextFacts;
 			}
-			if (
+			const settled =
 				plan.expand.length === 0 &&
-				(facts.length === 0 || recorded(facts, MIGRATION_EVENTS.CutOver))
-			) {
-				const violations = named(port.verify(plan.verify.afterBackfill));
-				if (violations.length > 0)
-					throw new Error(
-						`this store does not fit Better Auth, and setup did not change it: ${violations.join("; ")}`,
-					);
+				(facts.length === 0 || recorded(facts, MIGRATION_EVENTS.CutOver));
+			const present = new Set(
+				currentSchema.tables.flatMap((table) =>
+					table.columns.map((column) => `${table.name}.${column.name}`),
+				),
+			);
+			const unfit = port
+				.verify(plan.verify.afterBackfill)
+				.filter(
+					(row) =>
+						settled ||
+						(row.kind === "column" &&
+							present.has(`${row.tableName}.${row.name}`)),
+				);
+			if (unfit.length > 0)
+				throw new Error(
+					`this store does not fit Better Auth, and setup did not change it: ${named(unfit).join("; ")}`,
+				);
+			if (settled) {
 				removeFinishedSnapshots(path, facts);
 				return;
 			}

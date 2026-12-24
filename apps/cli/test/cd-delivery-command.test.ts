@@ -7,6 +7,8 @@ import { isDeepStrictEqual } from "node:util";
 import { create } from "@bufbuild/protobuf";
 import {
 	CD_DEFAULTS,
+	type ContinuousDelivery,
+	FanoutState,
 	PipelineRecordSchema,
 	PromotionState,
 	ReconcileObservationRecordSchema,
@@ -23,6 +25,7 @@ import {
 	matchCdSubcommand,
 	runCdDeploySubcommand,
 } from "../src/cd-deploy.js";
+import { stageCamps } from "../src/cd-pipeline-status.js";
 import { isCdReleaseCommand } from "../src/cd-release-command.js";
 import { createIncidentCommand } from "../src/incident-command.js";
 import {
@@ -94,6 +97,13 @@ const REQUIRED = [
 	"agent accept",
 ] as const;
 
+async function nodeOf(cd: ContinuousDelivery, name: string) {
+	const pipeline = await cd.pipelines.get("web");
+	const node = pipeline?.nodes.find((candidate) => candidate.name === name);
+	if (!node) throw new Error(`No node ${name}`);
+	return node;
+}
+
 describe("hobo cd CD subcommands (WP18)", () => {
 	it("pipeline graph lists the fleet Camps one Placement selects, each with its build", async () => {
 		const calls: Call[] = [];
@@ -115,6 +125,53 @@ describe("hobo cd CD subcommands (WP18)", () => {
 			args: [{ pipeline: "web", node: "preview" }],
 		});
 	});
+
+	it.each([
+		{ state: FanoutState.RUNNING, completed: false },
+		{ state: FanoutState.HALTED, completed: false },
+		{ state: FanoutState.SUPERSEDED, completed: true },
+	])(
+		"pipeline graph and status keep the fleet's Camps when the newest fan-out has not completed: %o",
+		async ({ state, completed }) => {
+			const cd = fleetGraphCd(
+				[],
+				{
+					list: () => [{ state, decisionId: "decision-2" }],
+					...(!completed && {
+						qualified: () => ({ qualifiedCampIds: [] }),
+					}),
+				},
+				{
+					decision: (id) =>
+						id === "decision-2"
+							? { decisionId: id, groups: [{ campIds: ["ap/web-1"] }] }
+							: undefined,
+				},
+			);
+			const camps = completed
+				? ["ap/web-1", "eu/web-1", "us/web-1"]
+				: ["ap/web-1"];
+			const graph = await runCdDeploySubcommand(
+				host(cd),
+				["pipeline", "graph", "web"],
+				{ format: "json" },
+			);
+			expect(graph.data).toMatchObject({
+				nodes: [
+					{ name: "preview" },
+					{
+						decisionId: "decision-2",
+						camps: camps.map((campId) => ({ campId })),
+						qualified: { campIds: completed ? ["eu/web-1"] : [] },
+					},
+				],
+			});
+			for (const node of ["preview", "fleet"])
+				expect(
+					(await stageCamps(cd, "web", await nodeOf(cd, node))).campIds,
+				).toEqual(node === "fleet" ? camps : ["preview-a"]);
+		},
+	);
 
 	it.each([
 		{ reason: "drift-proposed", proposed: true },

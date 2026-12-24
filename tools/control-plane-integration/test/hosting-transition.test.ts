@@ -1,7 +1,12 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { create, fromJson, toJson } from "@bufbuild/protobuf";
+import {
+	create,
+	fromJson,
+	type "MessageInitShape" as MessageInitializer,
+	toJson,
+} from "@bufbuild/protobuf";
 import {
 	createEffectSpec,
 	createResilienceProfile,
@@ -14,16 +19,17 @@ import {
 	createHostingTransitionCoordinator,
 	createHostingTransitionPlan,
 	foldHostingTransition,
-	type HostingDestinationLiability,
+	HostingDestinationLiabilitySchema,
 	type HostingOperationRequest,
 	type HostingPlanningInput,
 	HostingTransitionEventSchema,
+	HostingTransitionPlanSchema,
 	type HostingTransitionProvider,
 	hostingAdapterContractDigest,
 	hostingTransitionContracts,
 	HostingTransitionPhase as Phase,
 } from "@hobo/control-plane";
-import type { ResourceMutationJournal } from "@hobo/core";
+import type { EventEnvelope, ResourceMutationJournal } from "@hobo/core";
 import { ResourceMutationJournalEntrySchema } from "@hobo/core";
 import { repoPath } from "@hobo/repo-root";
 import {
@@ -169,8 +175,12 @@ function setup(
 		requiresDestinationLiabilityProof?: boolean;
 		requiresSourceLiabilityProof?: boolean;
 		requiresSourceLiabilityProofFor?: HostingTransitionProvider["requiresSourceLiabilityProofFor"];
-		destinationLiabilities?: Omit<HostingDestinationLiability, "$typeName">[];
-		sourceLiabilities?: Omit<HostingDestinationLiability, "$typeName">[];
+		destinationLiabilities?: MessageInitializer<
+			typeof HostingDestinationLiabilitySchema
+		>[];
+		sourceLiabilities?: MessageInitializer<
+			typeof HostingDestinationLiabilitySchema
+		>[];
 		sourceIncarnationId?: string;
 		sourceChargeMicros?: number;
 		boundedQuantity?: number;
@@ -279,7 +289,7 @@ function setup(
 		targetRetired: true,
 		usageFinal: request.operation.action === Action.SETTLE,
 		settledMicros: 3,
-		destinationLiabilities: changes.destinationLiabilities,
+		destinationLiabilities: changes.destinationLiabilities ?? [],
 		destinationLiabilityFinalized: true,
 		sourcePlanId: request.plan.sourcePlanId,
 		targetPlanId: request.plan.targetPlanId,
@@ -289,11 +299,15 @@ function setup(
 		executionGuarantee: changes.executionGuarantee ?? "idempotent-operation",
 		effects: hostingTransitionContracts.mutate.effects,
 		resilience: hostingTransitionContracts.mutate.resilience,
-		mutationJournal: changes.mutationJournal,
+		...(changes.mutationJournal && {
+			mutationJournal: changes.mutationJournal,
+		}),
 		requiresDestinationLiabilityProof:
-			changes.requiresDestinationLiabilityProof,
-		requiresSourceLiabilityProof: changes.requiresSourceLiabilityProof,
-		requiresSourceLiabilityProofFor: changes.requiresSourceLiabilityProofFor,
+			changes.requiresDestinationLiabilityProof ?? false,
+		requiresSourceLiabilityProof: changes.requiresSourceLiabilityProof ?? false,
+		...(changes.requiresSourceLiabilityProofFor && {
+			requiresSourceLiabilityProofFor: changes.requiresSourceLiabilityProofFor,
+		}),
 		async execute(request) {
 			mutations.push(request.operation.operationId);
 			await changes.execute?.(request);
@@ -393,7 +407,11 @@ function setup(
 		cost: { sku: "b", unit: "request", marginalPrice: "1" },
 		satisfies: () => ({ kind: "full" }),
 	});
-	const commitment = pass.commitment();
+	const fundedCommitment = pass.commitment();
+	const { commitment } = fromJson(HostingTransitionPlanSchema, {
+		commitment: JSON.parse(JSON.stringify(fundedCommitment)),
+	});
+	if (!commitment) throw new Error("fixture financial commitment missing");
 	const plan = createHostingTransitionPlan({
 		schemaVersion: "hobo.hosting-transition/v1",
 		transitionId: "move",
@@ -404,8 +422,8 @@ function setup(
 		commitment,
 		intent: changes.intent ?? "",
 		maximumMutationResumes: changes.maximumMutationResumes ?? 0,
-		destinationLiabilities: changes.destinationLiabilities,
-		sourceLiabilities: changes.sourceLiabilities,
+		destinationLiabilities: changes.destinationLiabilities ?? [],
+		sourceLiabilities: changes.sourceLiabilities ?? [],
 		sourceIncarnationId:
 			changes.sourceIncarnationId ??
 			(changes.sourceLiabilities?.length ? "source-lifetime" : ""),
@@ -467,6 +485,7 @@ function setup(
 	let coordinator = build();
 	return {
 		plan,
+		fundedCommitment,
 		budget,
 		held,
 		mutations,
@@ -578,7 +597,10 @@ describe("durable budgeted hosting transitions", () => {
 			createHostingTransitionPlan({
 				...f.plan,
 				sourceLiabilities: [
-					{ ...sourceLiability, providerAccountId: "account:foreign" },
+					create(HostingDestinationLiabilitySchema, {
+						...sourceLiability,
+						providerAccountId: "account:foreign",
+					}),
 				],
 			}),
 		).toThrow("provider-account financial reservation");
@@ -827,11 +849,13 @@ describe("durable budgeted hosting transitions", () => {
 	});
 	it("only permits the zero availability floor for explicitly interruptible decommissioning", () => {
 		const f = setup();
+		const { constraints } = f.plan;
+		if (!constraints) throw new Error("fixture constraints missing");
 		expect(() =>
 			createHostingTransitionPlan({
 				...f.plan,
 				planDigest: "",
-				constraints: { ...f.plan.constraints, minimumHealthyBackends: 0 },
+				constraints: { ...constraints, minimumHealthyBackends: 0 },
 			}),
 		).toThrow();
 		expect(() =>
@@ -840,7 +864,7 @@ describe("durable budgeted hosting transitions", () => {
 				planDigest: "",
 				intent: "decommission",
 				constraints: {
-					...f.plan.constraints,
+					...constraints,
 					minimumHealthyBackends: 0,
 					interruptionAllowed: false,
 				},
@@ -1142,7 +1166,7 @@ describe("durable budgeted hosting transitions", () => {
 		f.advance();
 		await f.coordinator.observe("move");
 		await f.coordinator.resumeMutation("move");
-		const events = [];
+		const events: EventEnvelope[] = [];
 		for await (const event of f.store.read("hosting-transition:tenant:move"))
 			events.push(event);
 		const resume = events.find(
@@ -1761,18 +1785,10 @@ describe("durable budgeted hosting transitions", () => {
 	it("adopts the existing gateway financial hold once and rejects a different execution claim", async () => {
 		const f = setup();
 		const financialPlanHash = `sha256:${"a".repeat(64)}`;
-		if (!f.plan.commitment?.evidence?.budget)
-			throw new Error("fixture financial evidence missing");
 		await f.budget.reserve({
 			reservationId: "gateway-hold",
 			planHash: financialPlanHash,
-			commitment: {
-				...f.plan.commitment,
-				evidence: {
-					...f.plan.commitment.evidence,
-					budget: f.plan.commitment.evidence.budget,
-				},
-			},
+			commitment: f.fundedCommitment,
 		});
 		const adopted = createHostingTransitionPlan({
 			...f.plan,

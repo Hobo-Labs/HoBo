@@ -18,6 +18,7 @@ import {
 	ORCHESTRATOR_LEDGER,
 } from "../../src/adapters/orchestrator.js";
 import type { RealizeInput } from "../../src/ports.js";
+import { withRemoteHeads } from "../journal.js";
 import {
 	asCamp,
 	asReconciler,
@@ -74,14 +75,18 @@ function actorHost(): ActorLeaseHost {
 }
 
 function harness(
-	opts: { badAttestor?: boolean; throwAttestor?: boolean } = {},
+	opts: {
+		badAttestor?: boolean;
+		throwAttestor?: boolean;
+		remoteHeads?: boolean;
+	} = {},
 ) {
 	const clock = createClock();
 	const store = createFakeStore(clock);
 	const { iac, calls, programs, drift } = countingIac();
 	const attestor = createFixtureHostAttestor({ hostId: "host-a" });
 	const realizer = createOrchestratorRealizer({
-		store,
+		store: opts.remoteHeads ? withRemoteHeads(store) : store,
 		tenant: "acme",
 		actorHost: actorHost(),
 		executor: createInProcessExecutor({ iac }),
@@ -255,21 +260,24 @@ describe("createOrchestratorRealizer", () => {
 		expect(h.calls).toEqual(["apply:db"]);
 	});
 
-	it("I4: a stale fence stops before mutating and cannot record realized state", async () => {
-		const h = harness();
-		await h.realizer.converge(
-			h.input([DB_V1], 1, { fence: 2n as FenceToken }),
-			h.ctx,
-		);
-		h.calls.length = 0;
-		const stale = await h.realizer.converge(
-			h.input([{ ...DB_V1, version: "2" }], 2, { fence: 1n as FenceToken }),
-			h.ctx,
-		);
-		expect(stale.status).toBe(ReconcileStatus.BLOCKED);
-		expect(stale.reasons[0]?.code).toBe("stale-fence");
-		expect(h.calls).toEqual([]);
-	});
+	it.each([false, true])(
+		"I4: a stale fence stops before mutating and cannot record realized state (remote stream heads: %s)",
+		async (remoteHeads) => {
+			const h = harness({ remoteHeads });
+			await h.realizer.converge(
+				h.input([DB_V1], 1, { fence: 2n as FenceToken }),
+				h.ctx,
+			);
+			h.calls.length = 0;
+			const stale = await h.realizer.converge(
+				h.input([{ ...DB_V1, version: "2" }], 2, { fence: 1n as FenceToken }),
+				h.ctx,
+			);
+			expect(stale.status).toBe(ReconcileStatus.BLOCKED);
+			expect(stale.reasons[0]?.code).toBe("stale-fence");
+			expect(h.calls).toEqual([]);
+		},
+	);
 
 	it("observe reports drift from a provider refresh without mutating", async () => {
 		const h = harness();

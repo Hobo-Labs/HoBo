@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { EVENTSTORE_LIMITS } from "@hobo/core";
 import { expect, it } from "vitest";
 import {
 	BuildOrigin,
@@ -153,6 +154,24 @@ it("serializes protected labels and appends independent evidence without changin
 	});
 	expect(await open().isEligible(id, ctx)).toBe(false);
 	expect((await open().record(input, ctx)).ok).toBe(false);
+});
+
+it("sees a withdrawal recorded after the first page once reopened", async () => {
+	const { open, ctx, input, store } = await fixture();
+	const recorded = await open().record(input, ctx);
+	if (!recorded.ok) throw new Error(JSON.stringify(recorded.reasons));
+	const { releaseId } = recorded.value;
+	await store.append(
+		"host-status",
+		Array.from({ length: EVENTSTORE_LIMITS.maxReadPage }, () => ({
+			type: "deployment.StatusObserved",
+			data: {},
+		})),
+		{ tenant: TENANT, actor: ctx.principal, expectedSeq: 0 },
+	);
+	expect(await open().isEligible(releaseId, ctx)).toBe(true);
+	expect((await open().withdraw(releaseId, "recalled", ctx)).ok).toBe(true);
+	expect(await open().isEligible(releaseId, ctx)).toBe(false);
 });
 
 it("refuses foreign, missing or yanked builds, unverified groups and unauthorized writes", async () => {

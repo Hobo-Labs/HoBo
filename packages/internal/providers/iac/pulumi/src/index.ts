@@ -26,6 +26,7 @@ export {
 	createPulumiCliAutomationEngine,
 	PULUMI_CLI_MISSING,
 	PULUMI_UNSUPPORTED_RESOURCE,
+	PULUMI_WORKER_SCRIPT_MISSING,
 	PULUMI_YAML_TYPE_TOKENS,
 	type PulumiCliEngineOptions,
 	PulumiEngineUnavailableError,

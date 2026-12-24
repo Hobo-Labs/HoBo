@@ -138,9 +138,9 @@ import (
 #Pipeline: #PipelineRecord
 
 #BuildAvailabilityRecord: {
-	pipeline:  #Slug
-	node:      #Slug
-	buildId: string & !=""
+	pipeline: #Slug
+	node:     #Slug
+	buildId:  string & !=""
 	// Upstream node names, source names, or "approval".
 	via:         [string & !="", ...string & !=""]
 	availableAt: #Timestamp

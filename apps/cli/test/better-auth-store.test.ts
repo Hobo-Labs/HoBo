@@ -3,6 +3,7 @@ import { once } from "node:events";
 import {
 	chmodSync,
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	renameSync,
@@ -16,6 +17,7 @@ import { join } from "node:path";
 import { openSqlite } from "@hobo/core/sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	AuthStoreLockError,
 	authStoreCopies,
 	holdingAuthStore,
 	migrateBetterAuthStore,
@@ -236,6 +238,36 @@ describe("migrateBetterAuthStore", () => {
 		await expect(migrate()).rejects.toThrow(/cannot lock .*not a database/u);
 	});
 
+	it("reports a lock file it cannot open as a lock problem", async () => {
+		mkdirSync(`${path}.migrations-lock`);
+		const refused = migrate();
+		await expect(refused).rejects.toThrow(AuthStoreLockError);
+		await expect(refused).rejects.toThrow(/cannot lock .*migrations-lock/u);
+	});
+
+	it("blames the migration record, not the store, when it cannot open the record", async () => {
+		await migrate();
+		writeFileSync(`${path}.migrations-journal`, "left over");
+		await expect(migrate()).rejects.toThrow(
+			/cannot open .*\.migrations: .*The auth store was not changed/u,
+		);
+		for (const suffix of ["", "-journal", "-wal", "-shm"])
+			rmSync(`${path}.migrations${suffix}`, { force: true });
+		expect(await migrate()).toEqual([]);
+	});
+
+	it("locks the target of a link before the target exists", async () => {
+		const link = join(directory, "linked.sqlite");
+		symlinkSync(path, link);
+		await holdingAuthStore(link, async () => {
+			await expect(migrate()).rejects.toThrow(/another hobo login/u);
+			await migrateBetterAuthStore(link);
+		});
+		expect(
+			readdirSync(directory).filter((name) => name.startsWith("linked.")),
+		).toEqual(["linked.sqlite"]);
+	});
+
 	it("reports every copy that failed attempts left behind", async () => {
 		await migrate();
 		run(`DROP INDEX "session_userId_idx"`);
@@ -291,12 +323,14 @@ describe("migrateBetterAuthStore", () => {
 
 	it("gives the group of a shared store access to its lock and journal", async () => {
 		await migrate();
-		for (const file of [`${path}.migrations`, `${path}.migrations-lock`])
-			rmSync(file);
 		chmodSync(path, 0o664);
 		await migrate();
 		for (const file of [`${path}.migrations`, `${path}.migrations-lock`])
 			expect(statSync(file).mode & 0o777).toBe(0o660);
+		chmodSync(path, 0o600);
+		await migrate();
+		for (const file of [`${path}.migrations`, `${path}.migrations-lock`])
+			expect(statSync(file).mode & 0o777).toBe(0o600);
 	});
 
 	it("accepts a store that already fits while another connection reads it", async () => {
@@ -320,21 +354,27 @@ describe("migrateBetterAuthStore", () => {
 
 	it.each([
 		["when nothing is missing", ""],
-		["after adding what is missing", 'DROP INDEX "session_userId_idx"'],
-	])("names a column whose type does not fit, %s", async (_, missing) => {
-		await migrate();
-		const [user] = run("SELECT sql FROM sqlite_master WHERE name = 'user'");
-		const changed = String(user?.sql).replace(
-			/"emailVerified" integer/iu,
-			'"emailVerified" BOOLEAN',
-		);
-		expect(changed).toContain("BOOLEAN");
-		run('DROP TABLE "user"');
-		run(changed);
-		if (missing) run(missing);
-		await expect(migrate()).rejects.toThrow(/user emailVerified/u);
-		expect(authStoreCopies(path)).toHaveLength(missing ? 1 : 0);
-	});
+		["when an index is missing too", 'DROP INDEX "session_userId_idx"'],
+	])(
+		"names a column whose type does not fit and changes nothing, %s",
+		async (_, missing) => {
+			await migrate();
+			const [user] = run("SELECT sql FROM sqlite_master WHERE name = 'user'");
+			const changed = String(user?.sql).replace(
+				/"emailVerified" integer/iu,
+				'"emailVerified" BOOLEAN',
+			);
+			expect(changed).toContain("BOOLEAN");
+			run('DROP TABLE "user"');
+			run(changed);
+			if (missing) run(missing);
+			const schema = () => run("SELECT name, sql FROM sqlite_master");
+			const before = schema();
+			await expect(migrate()).rejects.toThrow(/user emailVerified/u);
+			expect(schema()).toEqual(before);
+			expect(authStoreCopies(path)).toEqual([]);
+		},
+	);
 
 	it("refuses a store it cannot expand in place and leaves it unchanged", async () => {
 		run(`CREATE TABLE "user" ("id" text primary key)`);

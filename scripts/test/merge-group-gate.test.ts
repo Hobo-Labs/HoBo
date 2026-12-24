@@ -1976,7 +1976,11 @@ describe("validation runner loss", () => {
 				conclusion: "failure",
 				steps: [setup, running, pending],
 			};
-			const probe = (jobs: unknown[], expected: boolean) => {
+			const probe = (
+				jobs: unknown[],
+				expected: boolean,
+				event = "merge_group",
+			) => {
 				writeFileSync(output, "");
 				writeFileSync(jobsFile, JSON.stringify({ jobs }));
 				const result = spawnSync("bash", ["-c", script], {
@@ -1987,6 +1991,7 @@ describe("validation runner loss", () => {
 						JOBS: jobsFile,
 						RUNNER_TEMP: directory,
 						GITHUB_JOB: "validation-probe",
+						GITHUB_EVENT_NAME: event,
 						GITHUB_OUTPUT: output,
 						GH_TOKEN: "",
 						GITHUB_API_URL: "",
@@ -2044,6 +2049,23 @@ describe("validation runner loss", () => {
 				],
 				false,
 			);
+			const lost = { ...refused, name: "Validate group 1" };
+			const stopped = {
+				...jobData,
+				name: "Validate group 2",
+				conclusion: "cancelled",
+				steps: [],
+			};
+			const failedCheck = {
+				...jobData,
+				name: "Validate group 3",
+				steps: [setup, { ...setup, name: "Checks", conclusion: "failure" }],
+			};
+			probe([lost, stopped], true);
+			probe([lost, stopped], false, "pull_request");
+			probe([lost, stopped, failedCheck], false);
+			probe([stopped], false);
+			probe([lost, { ...stopped, name: "Validate Docker lanes" }], false);
 			probe([{ ...jobData, steps: [] }], true);
 			probe([], false);
 			probe([jobData, jobData], false);

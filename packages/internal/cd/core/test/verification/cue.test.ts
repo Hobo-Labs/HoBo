@@ -8,6 +8,9 @@ import { describe, expect, it } from "vitest";
 import {
 	Cohort,
 	HealthSourceKind,
+	ReconcileObservationRecordSchema,
+	ReconcileStatus,
+	SetRecordSchema,
 	VerificationSpecRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import { CD_STREAMS } from "../../src/events.js";
@@ -29,6 +32,7 @@ import {
 	thresholdSpec,
 } from "../../src/testing/verification.js";
 import {
+	createVerificationCommands,
 	createVerificationEngine,
 	informVerificationSpec,
 	parseVerificationSpec,
@@ -190,6 +194,80 @@ describe.skipIf(cue === undefined)(
 					checks: [],
 				}),
 			).toBe(false);
+		});
+
+		it("vets the bodies of a re-run that is stopped by request and one that is superseded", async () => {
+			const store = new MemoryEventStore();
+			const time = clock();
+			const campId = camp("camp-a");
+			const buildId = fid("sha256:f1");
+			let setId = "set-a";
+			const deps = {
+				store,
+				tenant: TENANT,
+				now: time.now,
+				suites: new RecordingVerifyPort(),
+				desired: {
+					current: async () =>
+						create(SetRecordSchema, { campId, buildId, setId }),
+					status: async () =>
+						create(ReconcileObservationRecordSchema, {
+							campId,
+							setId,
+							status: ReconcileStatus.CONVERGED,
+						}),
+				},
+			};
+			const engine = createVerificationEngine({
+				...deps,
+				sources: [],
+				http: new ScriptedTransport(() => json(200, {})).transport,
+			});
+			const commands = createVerificationCommands({
+				...deps,
+				authorizer: {
+					authorize: async () => ({
+						ok: true,
+						value: { decisionId: "decision-1", proposalOnly: false },
+					}),
+				},
+			});
+			const ctx = context(time.now);
+			const prior = await engine.start(
+				{ spec: thresholdSpec(), buildId, campId, cohortAware: false },
+				ctx,
+			);
+			time.advance(10 * MINUTE);
+			await engine.tick(ctx);
+			const rerun = async (idempotencyKey: string) => {
+				const outcome = await commands.rerun(
+					{ verificationId: prior, reason: "again", idempotencyKey },
+					ctx,
+				);
+				if (!outcome.ok) throw new Error("re-run refused");
+				return outcome.value;
+			};
+			const requested = await rerun("a");
+			await commands.stop({ verificationId: requested, reason: "why" }, ctx);
+			const superseded = await rerun("b");
+			setId = "set-b";
+			await engine.tick(ctx);
+			for (const id of [requested, superseded]) {
+				const [started, stopped, completed, ...rest] = store
+					.events(CD_STREAMS.verification(id))
+					.map((event) => jsonOf(event.data));
+				expect(rest).toEqual([]);
+				expect(vets("#VerificationStarted", started)).toBe(true);
+				expect(vets("#VerificationStoppedRecord", stopped)).toBe(true);
+				expect(vets("#VerificationResultRecord", completed)).toBe(true);
+				const { decisionId, ...body } = bodyObject(stopped);
+				expect(
+					vets(
+						"#VerificationStoppedRecord",
+						decisionId ? body : { ...body, decisionId: "decision-1" },
+					),
+				).toBe(false);
+			}
 		});
 	},
 );

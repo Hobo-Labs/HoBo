@@ -36,6 +36,10 @@
 			"types": "./dist/owner-store-session.d.ts",
 			"default": "./dist/owner-store-session.js"
 		},
+		"./local-container-maintenance": {
+			"types": "./dist/local-container-maintenance.d.ts",
+			"default": "./dist/local-container-maintenance.js"
+		},
 		"./cd-release-session": {
 			"types": "./dist/cd-release-session.d.ts",
 			"default": "./dist/cd-release-session.js"
