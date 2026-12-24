@@ -19,6 +19,11 @@ import type {
 	ProviderClass,
 	RealizationKind,
 } from "@hobo/manifest-profiles";
+import {
+	INAPPLICABLE_CHECKS,
+	type InapplicableChecks,
+	isInapplicableCheck,
+} from "@hobo/manifest-request";
 
 import { type CanonicalValue, DIGEST_PATTERN, sha256Of } from "./canonical.js";
 import { isNumberValue, isTextValue } from "./json.js";
@@ -54,6 +59,19 @@ export const STANDARD_TRUST_CHECKS = {
 export type StandardTrustCheck =
 	(typeof STANDARD_TRUST_CHECKS)[keyof typeof STANDARD_TRUST_CHECKS];
 
+export const DOCUMENTED_LIFETIME_CHECK = "bootstrap.provider-reported-expiry";
+
+// parallel-type-allowed:
+export type DocumentedLifetime = {
+	readonly source: "provider-documentation";
+	readonly url: string;
+	readonly checkedAt: string;
+	readonly windowMs: number;
+	readonly createdAtMs: number;
+	readonly lastSeenAtMs: number;
+	readonly goneAtMs: number;
+};
+
 export type TrustEvidenceInput = {
 	readonly schemaVersion: typeof TRUST_EVIDENCE_SCHEMA_VERSION;
 	readonly providerId: string;
@@ -68,6 +86,8 @@ export type TrustEvidenceInput = {
 	readonly creatorAuthorityAfterClaim: CreatorAuthorityAfterClaim;
 	/** Human actions the observed claim flow required. */
 	readonly claimActionCount: number;
+	readonly inapplicableChecks?: InapplicableChecks;
+	readonly documentedLifetime?: DocumentedLifetime;
 	/** Realization kinds the adapter was observed to use. */
 	readonly realizations?: readonly RealizationKind[];
 	/** Whether the observed bootstrap path spent HoBo sponsor budget. */
@@ -155,6 +175,8 @@ export function evidenceDigestBody(
 				? undefined
 				: [...input.realizations].sort(),
 		sponsorBacked: input.sponsorBacked,
+		inapplicableChecks: input.inapplicableChecks,
+		documentedLifetime: input.documentedLifetime,
 		sourceRefs: sortedSources(input.sourceRefs).map((source) => ({
 			url: source.url,
 			checkedAt: source.checkedAt,
@@ -195,6 +217,108 @@ export function compareEvidenceSources(
 	b: EvidenceSourceRef,
 ): Ordering {
 	return compareKeyTuples(evidenceSourceKey(a), evidenceSourceKey(b));
+}
+
+function parseInapplicableChecks(
+	input: TrustEvidenceInput,
+): InapplicableChecks | undefined {
+	if (input.inapplicableChecks === undefined) return undefined;
+	const entries = Object.entries(input.inapplicableChecks).sort(([a], [b]) =>
+		compareCodeUnits(a, b),
+	);
+	if (entries.length === 0) {
+		throw new TrustEvidenceError(
+			"inapplicableChecks must be absent rather than empty",
+		);
+	}
+	const parsed = entries.map(([check, reason]) => {
+		if (!isInapplicableCheck(check)) {
+			throw new TrustEvidenceError(
+				`check ${JSON.stringify(check)} applies to every product`,
+			);
+		}
+		if (reason !== INAPPLICABLE_CHECKS[check]) {
+			throw new TrustEvidenceError(
+				`check ${check} can only be inapplicable because of ${INAPPLICABLE_CHECKS[check]}`,
+			);
+		}
+		if (Object.hasOwn(input.checks, check)) {
+			throw new TrustEvidenceError(
+				`check ${check} is recorded both as run and as inapplicable`,
+			);
+		}
+		return [check, reason] as const;
+	});
+	return Object.fromEntries(parsed);
+}
+
+function parseDocumentedLifetime(
+	input: TrustEvidenceInput,
+): DocumentedLifetime | undefined {
+	const excused =
+		input.inapplicableChecks?.[DOCUMENTED_LIFETIME_CHECK] !== undefined;
+	const lifetime = input.documentedLifetime;
+	if (lifetime === undefined) {
+		if (!excused) return undefined;
+		throw new TrustEvidenceError(
+			`${DOCUMENTED_LIFETIME_CHECK} is inapplicable only with a documentedLifetime`,
+		);
+	}
+	if (!excused) {
+		throw new TrustEvidenceError(
+			`documentedLifetime needs ${DOCUMENTED_LIFETIME_CHECK} recorded as inapplicable; an expiry the provider reports always wins`,
+		);
+	}
+	if (lifetime.source !== "provider-documentation") {
+		throw new TrustEvidenceError(
+			"documentedLifetime.source must be provider-documentation",
+		);
+	}
+	if (
+		!input.sourceRefs.some(
+			({ url, checkedAt }) =>
+				url === lifetime.url && checkedAt === lifetime.checkedAt,
+		)
+	) {
+		throw new TrustEvidenceError(
+			"documentedLifetime must cite one of the evidence sources, with the same check date",
+		);
+	}
+	const windowMs = requireInstant(
+		lifetime.windowMs,
+		"documentedLifetime.windowMs",
+	);
+	const createdAtMs = requireInstant(
+		lifetime.createdAtMs,
+		"documentedLifetime.createdAtMs",
+	);
+	const lastSeenAtMs = requireInstant(
+		lifetime.lastSeenAtMs,
+		"documentedLifetime.lastSeenAtMs",
+	);
+	const goneAtMs = requireInstant(
+		lifetime.goneAtMs,
+		"documentedLifetime.goneAtMs",
+	);
+	if (windowMs <= 0) {
+		throw new TrustEvidenceError(
+			"documentedLifetime.windowMs must be positive",
+		);
+	}
+	if (!(createdAtMs <= lastSeenAtMs && lastSeenAtMs < goneAtMs)) {
+		throw new TrustEvidenceError(
+			"documentedLifetime must record the resource created, then seen, then gone",
+		);
+	}
+	return {
+		source: lifetime.source,
+		url: lifetime.url,
+		checkedAt: lifetime.checkedAt,
+		windowMs,
+		createdAtMs,
+		lastSeenAtMs,
+		goneAtMs,
+	};
 }
 
 /**
@@ -285,6 +409,9 @@ export function parseTrustEvidence(input: TrustEvidenceInput): TrustEvidence {
 		}
 	}
 
+	const inapplicableChecks = parseInapplicableChecks(input);
+	const documentedLifetime = parseDocumentedLifetime(input);
+
 	const parsed: Omit<TrustEvidence, typeof trustEvidenceBrand> = {
 		schemaVersion: TRUST_EVIDENCE_SCHEMA_VERSION,
 		providerId,
@@ -302,6 +429,8 @@ export function parseTrustEvidence(input: TrustEvidenceInput): TrustEvidence {
 		...(input.sponsorBacked !== undefined && {
 			sponsorBacked: input.sponsorBacked,
 		}),
+		...(inapplicableChecks !== undefined && { inapplicableChecks }),
+		...(documentedLifetime !== undefined && { documentedLifetime }),
 		evidenceDigest,
 		signature,
 		sourceRefs: sortedSources(input.sourceRefs),

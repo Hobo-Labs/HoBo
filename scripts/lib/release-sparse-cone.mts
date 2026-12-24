@@ -64,11 +64,7 @@ export function rootVitestSparseCones(repoRoot: string): readonly string[] {
 			cones.add("test/setup");
 			continue;
 		}
-		// packages/… is already covered by the packages cone in release workflows.
-		const parts = file.split("/");
-		if (parts[0] === "packages" && parts.length > 1) {
-			continue;
-		}
+		if (coneCoversPath(HOBO_RELEASE_DIR_CONES, file)) continue;
 		cones.add(dirname(file) === "." ? file : dirname(file));
 	}
 	return Object.freeze([...cones].sort());

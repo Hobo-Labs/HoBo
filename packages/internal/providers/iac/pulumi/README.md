@@ -58,10 +58,16 @@ is a plain word or a `${resource.property}` reference:
 The engines cannot deploy a Workers script yet. The rendered program gives it a
 `name`, and provider v6 requires `scriptName` and `mainModule`, so `pulumi preview`
 fails before anything changes in the account. The renderer also has no
-translation for a Worker's bindings, and it renders a placeholder when the
-Cloudflare option `script` is absent. Deploy Workers through the Alchemy Yard
+translation for a Worker's bindings. Deploy Workers through the Alchemy Yard
 or the resolver plane instead. The other classes in the table preview cleanly
 against provider 6.25.0.
+
+A Worker without the Cloudflare option `script` is refused by name with
+`pulumi-worker-script-missing`. `preview`, `apply` and `refresh` check every
+resource in the program first, so a refusal creates no stack or resource from
+that program. The `hobo` CLI passes one resource per program, so resources it
+handed over earlier in the same app may already exist.
+`destroy` needs no script, so an existing stack can still be removed.
 
 A cron trigger is refused rather than created with a guessed cadence or
 target when it has no `cron` option, or when its one dependency is not a typed
