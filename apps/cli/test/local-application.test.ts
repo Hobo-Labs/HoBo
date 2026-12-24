@@ -397,6 +397,23 @@ it("pauses and resumes the approved containers, and repeats neither change", asy
 	expect(fixture.world.changes.slice(1)).toEqual(["start"]);
 });
 
+it("starts nothing again once the trial has ended", async (ctx) => {
+	const fixture = await deployment(ctx);
+	const trialOf = async () =>
+		({ id: "trial-1", state: "ended", endsAt: 0 }) as const;
+	const served = await serve(ctx, {
+		...fixture,
+		input: { ...fixture.input, trialOf },
+	});
+	const session = await signIn(served);
+	const pause = await change(served, session, "pause");
+	expect((await pause.execute()).status).toBe("recovered");
+	const resume = await change(served, session, "resume");
+	expect((await resume.execute()).status).toBe("failed");
+	expect(fixture.world.changes).toEqual(["stop --timeout 10"]);
+	expect(fixture.reports.join()).toContain("trial in this folder has ended");
+});
+
 it("restarts only the unhealthy service, and a lost retry stays unknown and never runs twice", async (ctx) => {
 	const fixture = await deployment(ctx);
 	await fixture.set(["web"], "running", "unhealthy");

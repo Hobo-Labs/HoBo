@@ -225,7 +225,9 @@ The page offers these changes after you review and approve each one:
 
 A container that the approval does not name makes the change fail before
 anything stops or starts. Restart, resume and retry also refuse a network, mount, port or
-privilege that differs from the approval, as `hobo up` does. Changes wait for a
+privilege that differs from the approval, as `hobo up` does. They also refuse
+once a trial in the folder has ended, and stop the containers if it ends before
+they are healthy. Pausing does not extend a trial. Changes wait for a
 running `hobo up` or `hobo down` of the same project, and stop without acting if
 it replaced the containers. The page says that a change failed, and the terminal
 says why. A refresh only reads. If this command stops during a
@@ -412,6 +414,9 @@ The exemption applies only when all of these are true:
 
 If any of these is unclear, such as an unreadable profile, the sign-in stays.
 Every other command keeps it, including `hobo ci`, `hobo cd` and `hobo claim`.
+The one exception is `hobo claim status trial` and `hobo claim finalize trial`
+for a local trial recorded in this folder, under the same conditions and only in
+the default HoBo home. They cannot reach a hosted claim.
 An exempt run can only use the approved containers. It still obeys an offer
 you accepted or declined. If the target or the
 approval changes after the check, `hobo up` deploys nothing and reports
@@ -825,7 +830,7 @@ reuses them. Before you can replace their credential, stop them with
 | `access_unconfirmed` | The owner store did not confirm the new access credential | Check the owner store, then run `hobo up`. |
 | `access_unapplied` | The new access credential is saved, but the services did not start | Fix the cause it reports, then run `hobo up` to apply the saved value. Add `--anonymous` if the deployment was temporary. |
 
-`pnpm --filter @hobo/cli test:live live-local-containers` checks rotation, an
+`pnpm --filter @hobo/cli test:live live-local-containers` checks rotation (also during a trial), an
 interrupted setup and a killed worker against the local Docker engine. It
 builds a small image from the local Node binary and removes it afterwards.
 
@@ -854,12 +859,44 @@ containers keep their current state until you act. A difference that appears
 during a new start fails that start, which removes its containers as described
 above. Run the printed recovery commands in order. They end with `hobo up`, and
 they first remove a replaced container, disconnect or stop an outside container, or
-remove a changed network or volume when one is the cause. HoBo never removes a
-volume itself. If the difference is only an extra network connection,
+remove a changed network or volume when one is the cause. HoBo removes a
+volume itself only when it ends a trial that created it. If the difference is only an extra network connection,
 disconnecting it also clears the quarantine. Only
 the account that owns the approval can start or stop the deployment.
 `hobo down` from another account returns `HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`
 and changes nothing.
+
+#### Trying a container Bindle for a limited time
+
+Add `trialSeconds` (60 to 604800) to the approval to run the Bindle as a trial.
+Setting it is your consent to delete the containers, networks and volumes of
+this deployment when the time is up. `hobo up` records the trial before it
+starts anything, and first prints when it ends and what is deleted. `hobo claim
+status` shows the time left. Repeating `hobo up` or restarting the
+machine does not extend it.
+
+- **Keep it:** run `hobo claim finalize trial` in the project folder before the
+  end. The address, containers and data stay as they are. HoBo first checks that
+  the approval is yours and that Docker still has every approved volume of this
+  trial. A session with `HOBO_AGENT_ID` set cannot keep a trial.
+- **Let it end:** access stops at the deadline, and the deployment's worker then
+  deletes everything with this trial's `io.hobo.trial` label. If the worker was
+  stopped or killed first, the next `hobo up` in the folder does it before it
+  checks the approval or credentials. A running `hobo serve control` also does
+  it, usually within a minute, and logs the result. `hobo claim status trial`
+  shows the cleanup. An interrupted or failed cleanup can be retried after 15 minutes.
+  Without a readable approval file, HoBo removes the containers but keeps the
+  volumes and reports the cleanup as failed, because one may be adopted.
+
+HoBo refuses a trial when the project already has containers, networks or
+volumes, when an image stores data in a volume that the Compose file does not
+name, when a service can use the Docker socket, when the approval adopts an
+existing volume, or when `--home` names another home. Adopted volumes are never
+deleted. It also refuses to start when
+`trialSeconds` was removed or changed during a trial: keep the trial first, or
+restore the value. An ended trial cannot be started again in the same folder. Owner
+store entries that HoBo generated for the deployment are kept. HoBo charges
+nothing during or after the trial. It does not know what the machine costs.
 
 The bounded authorization model projects to the following flow. It omits 64
 internal steps and does not cover execution after placement.
@@ -985,20 +1022,21 @@ of the following and logs the result:
   whose user is not confirmed as removed. An app that was kept never loses its
   database this way. Finish the transfer or remove the resource at the provider.
 - With any other policy, or for a provider without a remover, it leaves the
-  resource and says so. The shipped CLI has no removers yet. An owner may have
+  resource and says so. The shipped CLI has one remover, for local
+  container trials. An owner may have
   claimed such a resource without running `hobo claim finalize`, so an operator
   confirms at the provider that nobody claimed it before removing it there.
 
 Each check reads the whole event journal, one page at a time, and expires every
 due trial first. It then handles up to eight trials at
 once, starting at a different one each time, and starts no new cleanup after a
-minute, so a slow provider does not hold
-up expiry. The rest wait for the next check.
+minute, so a slow provider does not hold up expiry. The rest wait for the next check.
 
 `hobo claim status` shows the result for each resource. A host that composes the
 CLI passes removers as `trialResourceRemovers`. If its runtime keeps trials in
 its own store, it also sets `hostOwnsTrialStore`, so they are checked whatever
-`--home` is.
+`--home` is. Such a host cannot start a local container trial, because the local
+worker that ends it reads only the default home.
 The request records are `GuestLeaseCleanupRequestRecord` in `@hobo/claims`;
 `test/claim-expiry.test.ts` and `test/trial-sweep.test.ts` run the cases on a
 frozen clock.

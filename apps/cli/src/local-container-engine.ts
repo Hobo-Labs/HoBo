@@ -23,6 +23,8 @@ import {
 import { type LocalContainerPlan, socketPath } from "./local-container-plan.js";
 import type { LocalWorkerPhase } from "./local-start-phase.js";
 
+export const TRIAL_LABEL = "io.hobo.trial";
+
 export class LocalContainerStartError extends Error {
 	constructor(
 		readonly reason: string,
@@ -493,17 +495,21 @@ export function localContainerControl(
 	run = dockerCommand,
 ) {
 	const list = () => projectContainers(project, run);
-	const compose = (...args: string[]) =>
-		run(
+	const compose = (args: readonly string[], signal?: AbortSignal) => {
+		signal?.throwIfAborted();
+		return run(
 			["compose", "--project-name", project.projectName, ...args],
 			undefined,
 			270_000,
+			signal,
 		);
-	async function start() {
+	};
+	async function start(signal?: AbortSignal) {
 		await list();
-		await compose("start");
+		await compose(["start"], signal);
 		const deadline = Date.now() + 240_000;
 		for (;;) {
+			signal?.throwIfAborted();
 			const members = await list();
 			const pending = members.filter((member) => !isHealthy(member));
 			if (members.length && !pending.length) return;
@@ -511,7 +517,7 @@ export function localContainerControl(
 				({ state }) =>
 					state.Status !== "running" || state.Health?.Status !== "starting",
 			);
-			if (failed || Date.now() > deadline)
+			if (!members.length || failed || Date.now() > deadline)
 				throw new LocalContainerStartError(
 					describeFailure(
 						(failed ?? pending[0])?.name ?? "containers",
@@ -533,7 +539,7 @@ export function localContainerControl(
 		},
 		async pause() {
 			await list();
-			await compose("stop", "--timeout", "10");
+			await compose(["stop", "--timeout", "10"]);
 		},
 		resume: start,
 		async restart() {
@@ -545,23 +551,26 @@ export function localContainerControl(
 				throw new Error(
 					`No container is left for ${missing.join(", ")}. Run \`hobo down\`, then \`hobo up\`. Stored data is kept`,
 				);
-			await compose("stop", "--timeout", "10");
+			await compose(["stop", "--timeout", "10"]);
 			await start();
 		},
-		async retry() {
+		async retry(signal?: AbortSignal) {
 			const failed = (await list()).filter(
 				({ state }) =>
 					state.Status === "running" && state.Health?.Status === "unhealthy",
 			);
 			if (failed.length)
 				await compose(
-					"restart",
-					"--no-deps",
-					"--timeout",
-					"10",
-					...failed.map(({ name }) => name),
+					[
+						"restart",
+						"--no-deps",
+						"--timeout",
+						"10",
+						...failed.map(({ name }) => name),
+					],
+					signal,
 				);
-			await start();
+			await start(signal);
 		},
 	};
 }
@@ -574,7 +583,10 @@ export function localContainerEngine(
 		run: dockerCommand,
 		fetch,
 	},
+	trialId?: string,
 ) {
+	const trialLabels =
+		trialId === undefined ? undefined : { [TRIAL_LABEL]: trialId };
 	const { projectName, plan, endpoint, approval, digest } = input;
 	const primaryUrl = `http://127.0.0.1:${endpoint.port}`;
 	const services = Object.fromEntries(
@@ -605,21 +617,30 @@ export function localContainerEngine(
 					image: approval.images[name],
 					environment,
 					cgroup: "private",
-					labels: { "io.hobo.approval": digest },
+					labels: { "io.hobo.approval": digest, ...trialLabels },
 				},
 			];
 		}),
 	);
+	const labelled = <T extends object>(spec: T) =>
+		trialLabels === undefined ? spec : { ...spec, labels: trialLabels };
 	const adopted = new Set(approval.destination?.adoptedVolumes);
 	const volumes = Object.fromEntries(
 		Object.entries(plan.volumes).map(([key, spec]) => [
 			key,
 			adopted.has(key)
 				? { external: true, name: `${projectName}_${key}` }
-				: spec,
+				: labelled(spec),
 		]),
 	);
-	const config = JSON.stringify({ ...plan, services, volumes });
+	const config = JSON.stringify({
+		...plan,
+		networks: Object.fromEntries(
+			Object.entries(plan.networks).map(([key, spec]) => [key, labelled(spec)]),
+		),
+		services,
+		volumes,
+	});
 	const compose = (args: string[], timeout: number, signal?: AbortSignal) =>
 		transport.run(
 			[

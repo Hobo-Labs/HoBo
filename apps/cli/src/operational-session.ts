@@ -145,7 +145,7 @@ export async function operationalSession(input: {
 					? "local"
 					: "denied";
 			}
-			if (request && (verb === "up" || verb === "down")) {
+			if (request && (verb === "up" || verb === "down" || verb === "claim")) {
 				const { approvedContainerRun } = await import(
 					"./local-container-admission.js"
 				);

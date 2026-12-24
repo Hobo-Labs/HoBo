@@ -279,6 +279,9 @@ export function createComposedHoboCli(
 		return createBrokerAwareUpCommand({
 			...(approvedContainers ? { approvedContainers } : undefined),
 			...(deployRuntime ? { runtime: deployRuntime } : undefined),
+			...(options.hostOwnsTrialStore === true
+				? undefined
+				: { trialRuntime: runtime }),
 			offerRuntime: runtime,
 			ownerAbsent: options.ownerAbsent === true,
 			persistentLocal: !explicitFixture,
@@ -776,14 +779,27 @@ export function createComposedHoboCli(
 						? { controlMounts: options.controlMounts }
 						: undefined),
 					hostOwnsTrialStore: options.hostOwnsTrialStore === true,
+					trialOf: async (projectDir) => {
+						const { readLocalTrial } = await import("./local-trial.js");
+						return readLocalTrial(
+							options.hostOwnsTrialStore === true ? undefined : runtime,
+							projectDir,
+							Date.now(),
+						);
+					},
 					sweepTrials: async (signal, report) => {
-						const { sweepTrials } = await import("./trial-sweep.js");
+						const [{ sweepTrials }, { localTrialRemovers }] = await Promise.all(
+							[import("./trial-sweep.js"), import("./local-trial.js")],
+						);
 						return sweepTrials({
 							runtime,
 							now: Date.now,
 							signal,
 							report,
-							removers: options.trialResourceRemovers ?? {},
+							removers: {
+								...localTrialRemovers(runtime),
+								...options.trialResourceRemovers,
+							},
 						});
 					},
 				});
@@ -807,17 +823,26 @@ export function createComposedHoboCli(
 				return createAttestCommand({ runtime });
 			}),
 			claim: lazyCommand(async () => {
-				const [{ createClaimCommand }, { secretStoreOwnershipVerifier }] =
-					await Promise.all([
-						import("./claim-command.js"),
-						import("./ci-secret-store.js"),
-					]);
+				const [
+					{ createClaimCommand },
+					{ secretStoreOwnershipVerifier },
+					{ localTrialVerifier, LOCAL_TRIAL_PROVIDER },
+				] = await Promise.all([
+					import("./claim-command.js"),
+					import("./ci-secret-store.js"),
+					import("./local-trial.js"),
+				]);
+				const verifyStore = secretStoreOwnershipVerifier({ env: process.env });
+				const verifyTrial = localTrialVerifier({ env: process.env, runtime });
 				return createClaimCommand({
 					runtime,
 					ownerAbsent: options.ownerAbsent === true,
 					fetchImpl: options.authMdFetch ?? fetch,
 					// `hobo claim finalize secret-store` (ADR-0179 amendment).
-					verifyOwnership: secretStoreOwnershipVerifier({ env: process.env }),
+					verifyOwnership: (input) =>
+						input.item.providerId === LOCAL_TRIAL_PROVIDER
+							? verifyTrial(input)
+							: verifyStore(input),
 				});
 			}),
 			// Anonymous-to-owned: what HoBo can deploy before a provider login,
