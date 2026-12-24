@@ -242,13 +242,17 @@ export async function openLocalApplication(
 				.then((containers) => containers.members())
 				.catch(() => undefined),
 		]);
+		const now = Date.now();
+		const condition = conditionOf(applicationStatus(seen, now));
+		const restartable =
+			condition === "healthy" || condition === "health-failed";
 		offered.splice(
 			0,
 			offered.length,
-			...(members?.length ? Object.keys(effects) : []),
+			...(members?.length ? Object.keys(effects) : []).filter(
+				(change) => change !== "restart" || restartable,
+			),
 		);
-		const now = Date.now();
-		const condition = conditionOf(applicationStatus(seen, now));
 		const evidence = JSON.stringify([condition, seen.revision, members]);
 		const expired =
 			held !== undefined &&

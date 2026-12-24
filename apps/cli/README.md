@@ -200,7 +200,7 @@ The page offers these changes after you review and approve each one:
 | Change | What happens to the approved containers |
 | --- | --- |
 | Pause | All of them stop. Containers and volumes stay. |
-| Restart | All of them stop, then start in dependency order and must become healthy. Another restart is refused for five minutes. |
+| Restart | All of them stop, then start in dependency order and must become healthy. Another restart is refused for five minutes. Not offered while the disk is full or a certificate has failed, because a restart fixes neither. |
 | Resume | They start in dependency order and must become healthy. |
 | Retry | Unhealthy services restart, then stopped ones start. Healthy ones keep running. |
 

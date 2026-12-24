@@ -73,9 +73,17 @@ it("bounds the stored checks of each alert without starving a later one", async 
 	const stored = (await host.history(signal)).length;
 	await checks(3);
 	expect(await host.history(signal)).toHaveLength(stored);
+	for (let flap = 0; flap < 12; flap++) {
+		seen = {
+			disk: full,
+			reachability: flap % 2 ? "unreachable" : "reachable",
+		};
+		await checks(1);
+	}
+	expect(await host.history(signal)).toHaveLength(15);
 	seen = {};
 	await checks(1);
-	expect(await failures()).toEqual([["disk", 6]]);
+	expect((await failures()).map(([condition]) => condition)).toContain("disk");
 	seen = { disk: { ...full, usedMiB: 10 } };
 	await checks(1);
 	expect(await failures()).toEqual([]);

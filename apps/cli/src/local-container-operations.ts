@@ -83,7 +83,9 @@ export function localContainerOperations(input: {
 				({ failures, lastSeenAtMs }) =>
 					lastSeenAtMs === latest.observedAtMs && failures <= countedChecks,
 			);
-		if (closed.signal.aborted || !(changed || counted)) return;
+		const full =
+			seen.length >= 5 * countedChecks && conditions([...seen, latest]) !== "";
+		if (closed.signal.aborted || full || !(changed || counted)) return;
 		await store.append(
 			stream,
 			[{ type: observed, data: evidence.parse(latest) }],

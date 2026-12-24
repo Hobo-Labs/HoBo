@@ -488,6 +488,11 @@ it("counts failed checks into one alert across a restart of the host and clears 
 		await served.stop();
 		return isJsonObject(application) ? application.alerts : undefined;
 	};
+	const served = await serve(ctx, fixture);
+	expect(await seen(served, await signIn(served))).toMatchObject({
+		actions: ["pause", "resume", "retry"],
+	});
+	await served.stop();
 	const [first] = (await alerts()) as JsonObject[];
 	await alerts();
 	const [third] = (await alerts()) as JsonObject[];
