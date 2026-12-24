@@ -8,7 +8,12 @@ import {
 	type IacProgram,
 	type IacProvider,
 } from "@hobo/control-plane";
-import type { ActorLease, ActorLeaseHost, FenceToken } from "@hobo/core";
+import type {
+	ActorLease,
+	ActorLeaseHost,
+	EventEnvelope,
+	FenceToken,
+} from "@hobo/core";
 import { createFixtureHostAttestor } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 import { ReconcileStatus, SetOrigin } from "../../src/_generated/cd_pb.js";
@@ -138,6 +143,391 @@ function harness(
 const API_V1 = { name: "api", port: "compute", version: "1", deps: ["db"] };
 const DB_V1 = { name: "db", port: "database", version: "1" };
 
+describe("a host that loses its lease in the middle of a change", () => {
+	const V = (version: string) => [
+		{ ...DB_V1, version },
+		{ ...API_V1, version },
+	];
+
+	function twoHosts() {
+		const h = harness();
+		const writes: string[] = [];
+		const destroyed: string[] = [];
+		let during: (() => Promise<void>) | undefined;
+		const host = (
+			name: string,
+			store: Parameters<
+				typeof createOrchestratorRealizer
+			>[0]["store"] = h.store,
+		) => {
+			const iac: IacProvider = {
+				...h.iac,
+				async apply(program) {
+					const version = program.resource?.realizationParameters?.version;
+					writes.push(`${name} apply ${program.resourceId} ${version}`);
+					await during?.();
+					return {};
+				},
+				async destroy(program) {
+					writes.push(`${name} destroy ${program.resourceId}`);
+					destroyed.push(
+						`${program.resourceId} ${program.deploymentId.split(".").at(-1)}`,
+					);
+					await during?.();
+				},
+			};
+			return createOrchestratorRealizer({
+				store,
+				tenant: "acme",
+				actorHost: actorHost(),
+				executor: createInProcessExecutor({ iac }),
+				broker: createInProcessCredentialBroker(),
+				attestor: createFixtureHostAttestor({ hostId: name }),
+				hostId: name,
+				now: h.clock.now,
+			});
+		};
+		return {
+			...h,
+			writes,
+			destroyed,
+			host,
+			old: host("old"),
+			next: host("next"),
+			onWrite(hook: typeof during) {
+				during = hook;
+			},
+		};
+	}
+
+	it("writes no further resource once its signal aborts", async () => {
+		const h = twoHosts();
+		const lost = new AbortController();
+		h.onWrite(async () => lost.abort());
+		const stopped = await h.old.converge(
+			h.input(V("1"), 1, { signal: lost.signal }),
+			h.ctx,
+		);
+		expect(h.writes).toEqual(["old apply db 1"]);
+		expect(stopped.reasons.map((r) => r.code)).toEqual(["reconcile-cancelled"]);
+		const resumed = await h.next.converge(
+			h.input(V("1"), 1, { fence: 2n as FenceToken }),
+			h.ctx,
+		);
+		expect(resumed.status).toBe(ReconcileStatus.CONVERGED);
+		expect(h.writes).toEqual(["old apply db 1", "next apply api 1"]);
+	});
+
+	it("writes no further resource after another host has taken over, without a signal", async () => {
+		const h = twoHosts();
+		h.onWrite(async () => {
+			h.onWrite(undefined);
+			await h.next.converge(
+				h.input(V("2"), 2, { fence: 2n as FenceToken }),
+				h.ctx,
+			);
+		});
+		const stopped = await h.old.converge(h.input(V("1"), 1), h.ctx);
+		expect(h.writes).toEqual([
+			"old apply db 1",
+			"next apply db 2",
+			"next apply api 2",
+		]);
+		expect(stopped.reasons.map((r) => r.code)).toEqual(["stale-fence"]);
+	});
+
+	it("writes no further resource while another host is still taking over", async () => {
+		const h = twoHosts();
+		let oldStopped!: () => void;
+		const stopped = new Promise<void>((resolve) => {
+			oldStopped = resolve;
+		});
+		let taking: ReturnType<typeof h.next.converge> | undefined;
+		h.onWrite(async () => {
+			await new Promise<void>((claimed) => {
+				h.onWrite(() => {
+					claimed();
+					return stopped;
+				});
+				taking = h.next.converge(
+					h.input(V("2"), 2, { fence: 2n as FenceToken }),
+					h.ctx,
+				);
+			});
+		});
+		const result = await h.old.converge(h.input(V("1"), 1), h.ctx);
+		expect(h.writes).toEqual(["old apply db 1", "next apply db 2"]);
+		expect(result.reasons.map((r) => r.code)).toEqual(["stale-fence"]);
+		oldStopped();
+		expect((await taking)?.status).toBe(ReconcileStatus.CONVERGED);
+		expect(h.writes.at(-1)).toBe("next apply api 2");
+	});
+
+	it("a rollback restores what an interrupted change already wrote", async () => {
+		const h = twoHosts();
+		await h.old.converge(h.input(V("1"), 1), h.ctx);
+		const lost = new AbortController();
+		h.onWrite(async () => lost.abort());
+		await h.old.converge(h.input(V("2"), 2, { signal: lost.signal }), h.ctx);
+		h.onWrite(undefined);
+		h.writes.length = 0;
+		const back = h.input(V("1"), 3, {}, SetOrigin.ROLLBACK);
+		expect((await h.next.observe(back, h.ctx)).status).toBe(
+			ReconcileStatus.CONVERGING,
+		);
+		expect((await h.next.converge(back, h.ctx)).status).toBe(
+			ReconcileStatus.CONVERGED,
+		);
+		expect(h.writes).toEqual(["next apply db 1"]);
+	});
+
+	const next = { fence: 2n as FenceToken };
+	const CACHE = {
+		name: "cache",
+		port: "database",
+		version: "1",
+		deps: ["db"],
+	};
+
+	const QUEUE = { ...CACHE, name: "queue", deps: ["cache"] };
+
+	async function interruptedChange(
+		h: ReturnType<typeof twoHosts>,
+		resources: Parameters<typeof h.input>[0],
+	) {
+		await h.old.converge(h.input(V("1"), 1), h.ctx);
+		const lost = new AbortController();
+		h.onWrite(async () => lost.abort());
+		await h.old.converge(h.input(resources, 2, { signal: lost.signal }), h.ctx);
+		h.onWrite(undefined);
+		expect(h.writes.at(-1)).toMatch(/^old apply (cache|db)/);
+		h.writes.length = 0;
+	}
+
+	it("a rollback removes a resource that an interrupted change created", async () => {
+		const h = twoHosts();
+		await interruptedChange(h, [...V("1"), CACHE, QUEUE]);
+		const back = h.input(V("1"), 3, next, SetOrigin.ROLLBACK);
+		expect((await h.next.observe(back, h.ctx)).status).toBe(
+			ReconcileStatus.CONVERGING,
+		);
+		expect((await h.next.converge(back, h.ctx)).status).toBe(
+			ReconcileStatus.CONVERGED,
+		);
+		expect(h.writes).toEqual(["next destroy cache"]);
+	});
+
+	it("a rollback removes a resource that an operator confirmed as applied", async () => {
+		const h = twoHosts();
+		await h.old.converge(h.input(V("1"), 1), h.ctx);
+		h.onWrite(async () => {
+			throw new Error("synthetic-private-provider.invalid");
+		});
+		const changed = h.input([...V("1"), CACHE], 2);
+		await h.old.converge(changed, h.ctx);
+		h.onWrite(undefined);
+		h.writes.length = 0;
+		const stream = `deployment:cd.${CAMP}.${changed.desired.setId}`;
+		const recorded: EventEnvelope[] = [];
+		for await (const event of h.store.read(stream)) recorded.push(event);
+		await h.store.append(
+			stream,
+			[
+				{
+					type: "resource.Reconciled",
+					data: {
+						deploymentId: `cd.${CAMP}.${changed.desired.setId}`,
+						resourceId: "cache",
+						outcome: "applied",
+					},
+				},
+			],
+			{
+				expectedSeq: recorded.at(-1)?.seq ?? 0,
+				actor: { kind: "user", id: "operator" },
+				tenant: "acme",
+			},
+		);
+		const back = h.input(V("1"), 3, next, SetOrigin.ROLLBACK);
+		expect((await h.next.observe(back, h.ctx)).resources).toContainEqual(
+			expect.objectContaining({ resource: "cache" }),
+		);
+	});
+
+	it("resumes a change on a store that answers stream heads remotely", async () => {
+		const h = twoHosts();
+		const input = h.input(V("1"), 1);
+		const deploymentId = `cd.${CAMP}.${input.desired.setId}`;
+		await h.store.append(
+			`deployment:${deploymentId}`,
+			[{ type: "deployment.Held", data: { deploymentId } }],
+			{
+				expectedSeq: 0,
+				actor: { kind: "service", id: "cd-reconciler:r1" },
+				tenant: "acme",
+				fenceToken: 1n,
+			},
+		);
+		const remote = h.host("remote", withRemoteHeads(h.store));
+		const result = await remote.converge(input, h.ctx);
+		expect(result.reasons).toEqual([]);
+		expect(h.writes).toEqual(["remote apply db 1", "remote apply api 1"]);
+	});
+
+	it("a departure keeps a resource that an interrupted change created until it has been observed", async () => {
+		const h = twoHosts();
+		await interruptedChange(h, [...V("1"), CACHE, QUEUE]);
+		const leaving = h.input([], 3, next, SetOrigin.DEPARTURE);
+		const first = await h.next.converge(leaving, h.ctx);
+		expect(h.writes).toEqual(["next destroy api", "next destroy db"]);
+		expect(first.status).toBe(ReconcileStatus.CONVERGING);
+		expect(first.resources.map((r) => r.resource)).toEqual(["cache"]);
+		const kept = { ...leaving, keep: ["cache"] };
+		expect((await h.next.converge(kept, h.ctx)).status).toBe(
+			ReconcileStatus.CONVERGED,
+		);
+		expect(h.writes).toHaveLength(2);
+	});
+
+	it("removes the deployment that an interrupted change wrote, not the one before it", async () => {
+		const h = twoHosts();
+		await interruptedChange(h, V("2"));
+		const interrupted = h.destroyed.length;
+		await h.next.converge(h.input([], 3, next), h.ctx);
+		expect(h.destroyed.slice(interrupted)).toEqual([
+			`api ${h.input(V("1"), 1).desired.setId}`,
+			`db ${h.input(V("2"), 2).desired.setId}`,
+		]);
+	});
+
+	it("a rollback converges after a change whose new resource was never created", async () => {
+		const h = twoHosts();
+		await h.old.converge(h.input(V("1"), 1), h.ctx);
+		h.onWrite(async () => {
+			throw new Error("synthetic-private-provider.invalid");
+		});
+		await h.old.converge(h.input([...V("1"), CACHE], 2), h.ctx);
+		h.onWrite(undefined);
+		h.writes.length = 0;
+		const back = h.input(V("1"), 3, next, SetOrigin.ROLLBACK);
+		expect((await h.next.converge(back, h.ctx)).status).toBe(
+			ReconcileStatus.CONVERGED,
+		);
+		expect(h.writes).toEqual([]);
+	});
+
+	it("removes a resource before the new dependency that an interrupted change gave it", async () => {
+		const h = twoHosts();
+		await h.old.converge(h.input(V("1"), 1), h.ctx);
+		h.store.beforeAppend = (_, events) => {
+			if (events[0]?.type === ORCHESTRATOR_LEDGER.realized)
+				throw new Error("synthetic-private-store.invalid");
+		};
+		const api = { ...API_V1, version: "2", deps: ["db", "cache"] };
+		await expect(
+			h.old.converge(
+				h.input([{ ...DB_V1, version: "2" }, CACHE, api], 2),
+				h.ctx,
+			),
+		).rejects.toThrow();
+		h.store.beforeAppend = undefined;
+		h.writes.length = 0;
+		await h.next.converge(h.input([], 3, next), h.ctx);
+		expect(h.writes[0]).toBe("next destroy api");
+		expect(h.writes).toHaveLength(3);
+	});
+
+	it("resumes after the ledger could not be read during a change", async () => {
+		const h = twoHosts();
+		const read = h.store.read.bind(h.store);
+		let failing = false;
+		h.store.beforeAppend = (_, events) => {
+			if (events[0]?.type === "resource.Provisioning") failing = true;
+		};
+		h.store.read = (stream, from) => {
+			if (failing && stream === ORCHESTRATOR_LEDGER.stream(CAMP))
+				throw new Error("synthetic-private-store.invalid");
+			return read(stream, from);
+		};
+		const result = await h.old.converge(h.input(V("1"), 1), h.ctx);
+		expect(result.reasons.map((r) => r.code)).toEqual(["store-unavailable"]);
+		expect(h.writes).toEqual([]);
+		h.store.beforeAppend = undefined;
+		failing = false;
+		const resumed = await h.next.converge(h.input(V("1"), 1, next), h.ctx);
+		expect(resumed.status).toBe(ReconcileStatus.CONVERGED);
+	});
+
+	it("claims again when the previous host's claim lands first", async () => {
+		const h = twoHosts();
+		let raced = false;
+		h.store.beforeAppend = async (stream, events) => {
+			if (raced || events[0]?.type !== ORCHESTRATOR_LEDGER.claimed) return;
+			raced = true;
+			await h.store.append(stream, [...events], {
+				expectedSeq: 0,
+				actor: { kind: "service", id: "old" },
+				tenant: "acme",
+				fenceToken: 1n,
+			});
+		};
+		const result = await h.next.converge(h.input(V("1"), 1, next), h.ctx);
+		expect(raced).toBe(true);
+		expect(result.status).toBe(ReconcileStatus.CONVERGED);
+		expect(h.writes).toEqual(["next apply db 1", "next apply api 1"]);
+	});
+
+	it("stops a host whose claimed change has not started when the new Set needs no change", async () => {
+		const h = twoHosts();
+		await h.old.converge(h.input(V("1"), 1), h.ctx);
+		h.writes.length = 0;
+		const back = h.input(V("1"), 3, next, SetOrigin.ROLLBACK);
+		let taken = false;
+		h.store.beforeAppend = async (_, events) => {
+			if (taken || events[0]?.type === ORCHESTRATOR_LEDGER.claimed) return;
+			taken = true;
+			expect((await h.next.observe(back, h.ctx)).status).toBe(
+				ReconcileStatus.CONVERGING,
+			);
+			expect((await h.next.converge(back, h.ctx)).status).toBe(
+				ReconcileStatus.CONVERGED,
+			);
+		};
+		const stopped = await h.old.converge(h.input(V("2"), 2), h.ctx);
+		expect(stopped.reasons.map((r) => r.code)).toEqual(["stale-fence"]);
+		expect(h.writes).toEqual([]);
+		await h.next.converge(h.input(V("2"), 2, next), h.ctx);
+		expect(h.writes).toEqual(["next apply db 2", "next apply api 2"]);
+	});
+
+	it("reports a ledger that cannot be claimed without naming the new Set", async () => {
+		const h = twoHosts();
+		h.store.beforeAppend = () => {
+			throw new Error("synthetic-private-store.invalid");
+		};
+		const result = await h.old.converge(h.input(V("1"), 1), h.ctx);
+		expect(result.reasons.map((r) => r.code)).toEqual(["store-unavailable"]);
+		expect(result.setId).toBe("");
+		expect(h.writes).toEqual([]);
+	});
+
+	it("removes no further resource after another host has taken over", async () => {
+		const h = twoHosts();
+		await h.old.converge(h.input(V("1"), 1), h.ctx);
+		h.writes.length = 0;
+		h.onWrite(async () => {
+			h.onWrite(undefined);
+			await h.next.converge(
+				h.input(V("1"), 3, { fence: 2n as FenceToken }),
+				h.ctx,
+			);
+		});
+		const stopped = await h.old.converge(h.input([], 2), h.ctx);
+		expect(h.writes).toEqual(["old destroy api", "next apply api 1"]);
+		expect(stopped.reasons.map((r) => r.code)).toEqual(["stale-fence"]);
+	});
+});
+
 describe("createOrchestratorRealizer", () => {
 	it("only changed nodes reconcile", async () => {
 		const h = harness();
@@ -154,6 +544,19 @@ describe("createOrchestratorRealizer", () => {
 		expect(second.setId).toBe(
 			h.input([DB_V1, { ...API_V1, version: "2" }], 2).desired.setId,
 		);
+	});
+
+	it("removes a resource that was updated while its dependency was unchanged", async () => {
+		const h = harness();
+		await h.realizer.converge(h.input([DB_V1, API_V1], 1), h.ctx);
+		await h.realizer.converge(
+			h.input([DB_V1, { ...API_V1, version: "2" }], 2),
+			h.ctx,
+		);
+		h.calls.length = 0;
+		const removed = await h.realizer.converge(h.input([DB_V1], 3), h.ctx);
+		expect(removed.status).toBe(ReconcileStatus.CONVERGED);
+		expect(h.calls).toEqual(["destroy:api"]);
 	});
 
 	it("sends the full resource specification when an unchanged dependency is skipped", async () => {
@@ -245,8 +648,8 @@ describe("createOrchestratorRealizer", () => {
 	it("a crash between execute and the ledger write resumes without repeating the apply", async () => {
 		const h = harness();
 		let crash = true;
-		h.store.beforeAppend = (stream) => {
-			if (crash && stream === ORCHESTRATOR_LEDGER.stream(CAMP)) {
+		h.store.beforeAppend = (_, events) => {
+			if (crash && events[0]?.type === ORCHESTRATOR_LEDGER.realized) {
 				crash = false;
 				throw new Error("process crashed");
 			}

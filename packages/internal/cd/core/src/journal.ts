@@ -1,21 +1,27 @@
 import {
 	type DurableEventStore,
 	EVENTSTORE_LIMITS,
-	type EventPosition,
+	type PositionedEvent,
+	type ReadAllOptions,
 } from "@hobo/core";
 
-export async function* journalPages(
-	store: Pick<DurableEventStore, "readAll">,
-	tenant: string,
-	from?: EventPosition,
-) {
+export type CdEventStore = Omit<DurableEventStore, "readAll"> & {
+	readAll(
+		options: ReadAllOptions & { readonly limit: number },
+	): AsyncIterable<PositionedEvent>;
+};
+
+export async function* readJournal(
+	store: Pick<CdEventStore, "readAll">,
+	query: Omit<ReadAllOptions, "limit">,
+): AsyncIterable<PositionedEvent> {
 	const limit = EVENTSTORE_LIMITS.maxReadPage;
-	let after = from;
+	let { after } = query;
 	while (true) {
 		const start = after;
 		let count = 0;
 		for await (const item of store.readAll({
-			tenant,
+			...query,
 			limit,
 			...(after !== undefined && { after }),
 		})) {

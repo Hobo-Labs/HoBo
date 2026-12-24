@@ -26,7 +26,8 @@ import { verifyEnvelope } from "@hobo/fleet-core/keys";
 import { createMemoryBus } from "@hobo/fleet-core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInitiator } from "../src/fleet-command.js";
-import { createFleetRuntime, untilStopped } from "../src/fleet-runtime.js";
+import { createFleetRuntime } from "../src/fleet-runtime.js";
+import { untilStopped } from "../src/stop-signal.js";
 
 const directories: string[] = [];
 afterEach(async () => {
