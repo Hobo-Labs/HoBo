@@ -1,6 +1,6 @@
 {
-  "supported": 248,
-  "total": 311,
+  "supported": 261,
+  "total": 324,
   "definitions": [
     {
       "name": "Digest",
@@ -1835,6 +1835,84 @@
       "name": "DeltaDecisionRecord",
       "file": "sets.cue",
       "line": 64,
+      "supported": true
+    },
+    {
+      "name": "Instant",
+      "file": "escalation.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Identity",
+      "file": "escalation.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "IncidentId",
+      "file": "escalation.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "Step",
+      "file": "escalation.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "EscalationPolicy",
+      "file": "escalation.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "EscalationOpened",
+      "file": "escalation.cue",
+      "line": 16,
+      "supported": true
+    },
+    {
+      "name": "EscalationPageAttempted",
+      "file": "escalation.cue",
+      "line": 24,
+      "supported": true
+    },
+    {
+      "name": "EscalationPageAccepted",
+      "file": "escalation.cue",
+      "line": 32,
+      "supported": true
+    },
+    {
+      "name": "EscalationPageRejected",
+      "file": "escalation.cue",
+      "line": 40,
+      "supported": true
+    },
+    {
+      "name": "EscalationPageDelivered",
+      "file": "escalation.cue",
+      "line": 47,
+      "supported": true
+    },
+    {
+      "name": "EscalationDeadlineMissed",
+      "file": "escalation.cue",
+      "line": 55,
+      "supported": true
+    },
+    {
+      "name": "EscalationAnswered",
+      "file": "escalation.cue",
+      "line": 61,
+      "supported": true
+    },
+    {
+      "name": "EscalationExhausted",
+      "file": "escalation.cue",
+      "line": 69,
       "supported": true
     },
     {

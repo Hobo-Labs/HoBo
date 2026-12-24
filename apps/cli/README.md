@@ -106,6 +106,11 @@ same terms under `data.review`. Offers are signed with an Ed25519 key derived
 from the owner's claim key. The owner's secret store supplies that key when one
 is configured. Otherwise the first offer creates it under `HOBO_HOME/claims`.
 
+A recipe is unavailable when HoBo has no driver for one of its products.
+`hobo recipes list` and `hobo recipes show` name the products and the reason,
+and `hobo offer` refuses with `HOBO_OFFER_RECIPE_UNAVAILABLE` and the same
+reason. All three count drivers installed with `hobo add`.
+
 `hobo offer accept` compiles the offer again. It refuses a changed digest or a
 missing consent, then signs and records the decision. An offer covers the whole
 Bindle, so HoBo refuses to compile one for a Bindle with resources it cannot
@@ -720,6 +725,39 @@ environment. Reapplying the same Bindle checks the authenticated lease,
 container identities, isolation, health and HTTP response. Stop with `hobo down`
 before changing the approved deployment. Named volumes and owner entries
 survive shutdown. Keep backups of both.
+
+Run `hobo up --rotate-access` to replace the sign-in credential. The approval
+names it in `accessSecret`, which must be one of its `secrets`. HoBo saves a new
+value in the owner store, restarts the services with it and keeps every other
+credential and the volumes. The result names the owner entry to read and never
+prints its value. HoBo saves the new value only after the running services pass
+every check. If their worker is gone and containers remain, it changes nothing
+and asks you to run `hobo down` first. A temporary deployment keeps its expiry. Once it has expired, or has less
+than eight minutes left, add `--anonymous`. If the owner store does not confirm
+sign-out, HoBo starts nothing. After a rotation has saved the new value it
+continues and prints a warning instead. HoBo refuses to rotate when `hobo up` would deploy through a cloud
+Yard or a remote broker.
+
+`hobo up` also compares the credentials of the running services with the owner
+store, using keyed digests over the authenticated lease. A changed access
+credential restarts the services. Any other changed credential is refused, and
+the services keep running, because new values cannot read existing data.
+Services started by an earlier HoBo version report no digests. `hobo up` still
+reuses them. Before you can replace their credential, stop them with
+`hobo down`. The credential states are separate:
+
+| Status | What HoBo found | What to do |
+| --- | --- | --- |
+| Deploys, and says it is continuing setup | Saved entries but no data volumes | Nothing for an interrupted first start. When restoring a backup, run `hobo down` and restore the volumes before use. |
+| `setup_unfinished` | No data volumes, and an entry is damaged or was not confirmed | Check the owner store, then run `hobo up` again. |
+| `restore_required` | Data volumes or containers, but a data credential is missing or damaged | Connect the original owner store and restore its entries. HoBo creates no replacement. |
+| `access_missing` | Data volumes or containers, and only the access credential is missing or damaged | Restore it, or run `hobo up --rotate-access`. |
+| `access_unconfirmed` | The owner store did not confirm the new access credential | Check the owner store, then run `hobo up`. |
+| `access_unapplied` | The new access credential is saved, but the services did not start | Fix the cause it reports, then run `hobo up` to apply the saved value. Add `--anonymous` if the deployment was temporary. |
+
+`pnpm --filter @hobo/cli test:live live-local-containers` checks rotation, an
+interrupted setup and a killed worker against the local Docker engine. It
+builds a small image from the local Node binary and removes it afterwards.
 
 `hobo up` reports `Preparing`, `Starting`, `Checking` and `Ready` on standard
 error. It reports `Ready` only after every service is healthy, the endpoint
@@ -2436,7 +2474,8 @@ The Vitest and ci-parity suites that start git import
 [`isolated-git-environment`](../../test/setup/isolated-git-environment.ts) first, so a
 `GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
 `git commit` to the checkout being committed.
-`test/support/restore-process-state.ts` puts the environment back before each file,
+`test/support/restore-process-state.ts` puts the environment back and removes signal
+listeners left by earlier files before each file,
 so it imports that module before it takes its baseline.
 
 Tests take the synthetic 1Password service-account token from
