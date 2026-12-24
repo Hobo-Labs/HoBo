@@ -1,9 +1,11 @@
+import { resolve } from "node:path";
 import type { VerbFlags } from "@hobo/cli-shell";
 import {
 	type CommandModule,
 	type CommandResult,
 	UsageError,
 } from "@hobo/commands";
+import { HoboHomeUnavailable } from "@hobo/core/hobo-home";
 import {
 	type ControlApiServerOptions,
 	createControlApiServer,
@@ -12,6 +14,7 @@ import { defaultHoboHome } from "./bare-metal-yard.js";
 import type { startCdServer } from "./cd-serve.js";
 import { topologyFilesOf } from "./cd-topology.js";
 import { openLocalApplication } from "./local-application.js";
+import type { TrialSweepReport } from "./trial-sweep.js";
 
 export type ControlMounts = Pick<
 	ControlApiServerOptions,
@@ -39,6 +42,12 @@ export interface ServeControlCommandDeps {
 	readonly host?: string;
 	readonly once?: boolean;
 	readonly log?: (line: string) => void;
+	readonly sweepTrials?: (
+		signal: AbortSignal,
+		report: (report: TrialSweepReport) => void,
+	) => Promise<void>;
+	readonly sweepIntervalMs?: number;
+	readonly hostOwnsTrialStore?: boolean;
 	readonly serveCd?: (input: {
 		readonly env: NodeJS.ProcessEnv;
 		readonly hoboHome: string;
@@ -144,6 +153,61 @@ async function defaultServeCd(
 	};
 }
 
+const TRIAL_SWEEP_INTERVAL_MS = 60_000;
+
+function isDefaultHome(hoboHome: string, env: NodeJS.ProcessEnv): boolean {
+	try {
+		return resolve(hoboHome) === resolve(defaultHoboHome(env));
+	} catch (error) {
+		if (error instanceof HoboHomeUnavailable) return false;
+		throw error;
+	}
+}
+
+async function reportTrialSweep(
+	sweep: NonNullable<ServeControlCommandDeps["sweepTrials"]>,
+	signal: AbortSignal,
+	log: (line: string) => void,
+) {
+	try {
+		await sweep(signal, (report) =>
+			log(
+				"error" in report
+					? `hobo trials: ${report.deploymentRef} could not be checked (${report.error})`
+					: `hobo trials: ${report.deploymentRef} cleanup ${report.outcome} for ${report.subjectRef}: ${report.reason}`,
+			),
+		);
+	} catch (error) {
+		log(
+			`hobo trials: the sweep failed: ${error instanceof Error ? error.message : String(error)}`,
+		);
+	}
+}
+
+function startTrialSweeps(
+	{
+		sweepTrials,
+		sweepIntervalMs = TRIAL_SWEEP_INTERVAL_MS,
+	}: ServeControlCommandDeps,
+	log: (line: string) => void,
+) {
+	if (sweepTrials === undefined) return async () => {};
+	const stop = new AbortController();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let running: Promise<void> = Promise.resolve();
+	const run = () => {
+		running = reportTrialSweep(sweepTrials, stop.signal, log).then(() => {
+			if (!stop.signal.aborted) timer = setTimeout(run, sweepIntervalMs);
+		});
+	};
+	run();
+	return async () => {
+		stop.abort();
+		clearTimeout(timer);
+		await running;
+	};
+}
+
 export function createServeControlCommand(
 	deps: ServeControlCommandDeps = {},
 ): CommandModule<"serve"> {
@@ -169,6 +233,8 @@ export function createServeControlCommand(
 			}
 			const hoboHome =
 				deps.hoboHome ?? (flags.home ? flags.home : defaultHoboHome(env));
+			const ownsTrials =
+				deps.hostOwnsTrialStore === true || isDefaultHome(hoboHome, env);
 			const port =
 				deps.port ??
 				(flags.port != null
@@ -226,11 +292,22 @@ export function createServeControlCommand(
 				};
 			}
 
-			await new Promise<void>((resolve, reject) => {
+			if (!ownsTrials && deps.sweepTrials !== undefined)
+				log(
+					"hobo trials: not checked, because --home names a different home than HOBO_HOME",
+				);
+			const stopSweeps = ownsTrials
+				? startTrialSweeps(deps, log)
+				: async () => {};
+
+			await new Promise<void>((settled, reject) => {
 				const stop = () => {
 					process.removeListener("SIGINT", stop);
 					process.removeListener("SIGTERM", stop);
-					void server.close().then(resolve, reject);
+					void Promise.all([stopSweeps(), server.close()]).then(
+						() => settled(),
+						reject,
+					);
 				};
 				process.once("SIGINT", stop);
 				process.once("SIGTERM", stop);

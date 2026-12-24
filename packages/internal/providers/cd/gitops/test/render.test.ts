@@ -39,7 +39,20 @@ describe("renderPublication", () => {
 			kind: "Application",
 			name: "hobo-prod",
 			namespace: "argocd",
+			project: "default",
 		});
+	});
+
+	it("leaves out prune when it is off, as Argo CD stores the application", () => {
+		const [application] = renderPublication(
+			{ ...config(), prune: false },
+			set,
+			resolved,
+		).files;
+		expect(JSON.parse(application?.content ?? "")).toMatchObject({
+			spec: { syncPolicy: { automated: { selfHeal: true } } },
+		});
+		expect(application?.content).not.toContain("prune");
 	});
 
 	it("publisher output is byte-stable (Flux Kustomization golden)", () => {

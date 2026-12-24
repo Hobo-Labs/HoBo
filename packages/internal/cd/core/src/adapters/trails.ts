@@ -33,7 +33,42 @@ export const TRAILS_REASON = Object.freeze({
 	held: "trails-migration-held",
 	failed: "trails-migration-failed",
 	error: "trails-migration-error",
+	refused: "trails-migration-refused",
 } as const);
+
+const PERMANENT_CODES: ReadonlySet<string> = new Set([
+	"28000",
+	"28P01",
+	"3D000",
+	"42501",
+	"INVALID_DATASET_SCHEMA",
+	"INVALID_RECORD",
+	"INVALID_ENGINE_DECLARATION",
+	"INVALID_CUSTODY_PATH",
+	"INVALID_MIGRATION_PLAN",
+	"PORT_MISSING",
+	"ENGINE_OPTIONS_INVALID",
+	"ENGINE_EXECUTOR_CONTRACT",
+]);
+
+const LOGICAL_WAL_ROUTINE = "CheckLogicalDecodingRequirements";
+const MAX_CAUSES = 8;
+
+function permanentCode(thrown: Error): string | undefined {
+	let error: Error | undefined = thrown;
+	for (let depth = 0; error && depth < MAX_CAUSES; depth += 1) {
+		const code = "code" in error ? String(error.code) : "";
+		if (PERMANENT_CODES.has(code)) return code;
+		if (
+			code === "55000" &&
+			"routine" in error &&
+			error.routine === LOGICAL_WAL_ROUTINE
+		)
+			return code;
+		error = error.cause instanceof Error ? error.cause : undefined;
+	}
+	return undefined;
+}
 
 export type TrailsDeps = Readonly<{
 	execute: (
@@ -65,7 +100,20 @@ export function createTrailsMigrations(d: TrailsDeps): TrailsMigrations {
 			let run: DataMigrationRun;
 			try {
 				run = await d.execute(input);
-			} catch {
+			} catch (error) {
+				const code = error instanceof Error ? permanentCode(error) : undefined;
+				if (code)
+					return {
+						ok: false,
+						reasons: [
+							reason(
+								TRAILS_REASON.refused,
+								`The data migration cannot run until its setup is corrected (${code}).`,
+								"Correct the named cause, then promote again; the migration resumes from its journal.",
+								input.campId,
+							),
+						],
+					};
 				return {
 					ok: false,
 					reasons: [

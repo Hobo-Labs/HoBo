@@ -65,8 +65,9 @@ against provider 6.25.0.
 A Worker without the Cloudflare option `script` is refused by name with
 `pulumi-worker-script-missing`. `preview`, `apply` and `refresh` check every
 resource in the program first, so a refusal creates no stack or resource from
-that program. The `hobo` CLI passes one resource per program, so resources it
-handed over earlier in the same app may already exist.
+that program. A caller that splits an app into one program per resource can call
+the adapter's `assertDeployable` on each program before applying the first; it
+starts no Pulumi process and does nothing on the in-memory engine.
 `destroy` needs no script, so an existing stack can still be removed.
 
 A cron trigger is refused rather than created with a guessed cadence or
