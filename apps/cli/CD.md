@@ -303,6 +303,9 @@ The host controls the executors. A delivery module can reference them by name.
 The runner-host readiness suite still uses the agent's reports. An unknown
 suite without a configured runner is refused before a promotion is recorded.
 Implement `supports` on the suite runner to answer for the suites it can run.
+If the host stops while a suite is running, the next host calls the suite again
+with the same `idempotencyKey`. The runner must use that key to return the first
+result, or the suite's work can repeat.
 The host that requests a promotion needs the same `deliveryHooks` as the host
 that runs it.
 
@@ -317,7 +320,9 @@ promotion: promote again.
 
 `verify stop` ends a running verification as inconclusive, so a promotion that
 waits on it fails. Both commands need a `--reason`, which the journal records
-with the caller. A re-run is refused with
+with the caller. The caller is the local name from `HOBO_USER` or the OS user,
+which the CLI does not verify. Anyone who can write the journal can act under
+any name, so the record is not proof of identity. A re-run is refused with
 `verification-suite-unsupported` if this host cannot run one of the
 verification's suites. The built-in `hobo:yard-serving` suite needs the Camp's
 routes, so pass the same `--yard` file as the promotion. An embedded host with
