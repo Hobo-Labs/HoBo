@@ -121,6 +121,7 @@ import {
 	type HttpTransport,
 	type PrincipalRef,
 	ResolverError,
+	type StreamHead,
 } from "@hobo-labs/core";
 import type { PolicyPack } from "@hobo-labs/engine/contracts";
 import type { Yard } from "@hobo-labs/platform-sdk/orchestration";
@@ -1828,6 +1829,19 @@ function realizerReason(
 	});
 }
 
+async function campTakenOver(
+	store: Pick<DurableEventStore, "getStreamHead"> & {
+		loadStreamHead?(streamId: string): Promise<StreamHead | undefined>;
+	},
+	input: Pick<RealizeInput, "campId" | "fence">,
+): Promise<boolean> {
+	const stream = CD_STREAMS.campStatus(input.campId);
+	const head = store.loadStreamHead
+		? await store.loadStreamHead(stream)
+		: store.getStreamHead?.(stream);
+	return head !== undefined && head.ownerEpoch > input.fence;
+}
+
 export function createCatalogResolverRealizer(
 	deps: Readonly<{
 		store?: DurableEventStore;
@@ -1973,7 +1987,30 @@ export function createCatalogResolverRealizer(
 			memory = new Set<string>();
 			memories.set(input.campId, memory);
 		}
-		const http = binding.transport?.(deps.http, memory) ?? deps.http;
+		let lost: Readonly<{ code: string; message: string }> | undefined;
+		const holdCamp = async () => {
+			if (!deps.store || mode !== "converge") return;
+			try {
+				if (!lost && (await campTakenOver(deps.store, input)))
+					lost = {
+						code: "stale-fence",
+						message: "Another host took over the Camp during this change.",
+					};
+			} catch {
+				lost = {
+					code: "store-unavailable",
+					message: "The Camp's lease could not be checked before a write.",
+				};
+			}
+			if (lost) throw new Error(lost.message);
+		};
+		const heldHttp: HttpTransport = async (request) => {
+			if (request.method !== "GET" && request.method !== "HEAD")
+				await holdCamp();
+			return deps.http(request);
+		};
+		const transport = binding.providerId === "netlify" ? deps.http : heldHttp;
+		const http = binding.transport?.(transport, memory) ?? transport;
 		const resources: {
 			resource: string;
 			physicalId: string;
@@ -1997,6 +2034,7 @@ export function createCatalogResolverRealizer(
 				);
 			let pending = false;
 			for (const original of requests) {
+				await holdCamp();
 				const prepared = await binding.materialize?.(original);
 				const request = prepared?.request ?? original;
 				const outcome =
@@ -2023,16 +2061,18 @@ export function createCatalogResolverRealizer(
 					healthy: ready,
 				});
 			}
+			if (lost) return blocked(input, lost, resources);
 			return pending
 				? observation(input, ReconcileStatus.CONVERGING, [], resources)
 				: observation(input, ReconcileStatus.CONVERGED, [], resources);
 		} catch (error) {
 			return blocked(
 				input,
-				refusalOf(error instanceof Error ? error : new Error(String(error)), {
-					campId: input.campId,
-					credentialRef: binding.credentialRef,
-				}),
+				lost ??
+					refusalOf(error instanceof Error ? error : new Error(String(error)), {
+						campId: input.campId,
+						credentialRef: binding.credentialRef,
+					}),
 				resources,
 			);
 		}
