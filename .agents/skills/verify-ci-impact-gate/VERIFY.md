@@ -116,12 +116,37 @@ and expression tokens are prepared once per workflow. Every scenario gets
 new job results, context and status values. It enumerates events, stack
 position, attempts, groups, Docker lanes, run cancellation, each lane's result and both
 recovery probes, and compares the gate's own `GATE` expression with GateSound in
-every case. The copy of `hobo-ci.yml` from before the fix in
+every case. It also requires that a failed check skips the probe and both
+retries. The same workflow without that condition must break the rule. The copy of `hobo-ci.yml` from before the fix in
 `scripts/test/fixtures/skip-propagation-hobo-ci.yml` must fail a clean split
 merge group, must pass a plan whose Docker lanes failed, and must skip the
 gate on a ready stacked layer that has another layer above it: GitHub's stacked merge requires the gate's checks on every
 layer, so `GateSound` requires them on every ready pull request. `pnpm run actions:lint` holds every workflow to the same rule
 statically.
+
+`VerdictPath` checks how fast a failed run reaches the gate. Three validation
+groups, the recovery probe, the retry and the gate share two runner slots with
+other work, and every slot starts taken. A group can pass, fail a check, or lose
+its runner. `KnownFailureNeedsOnlyTheGate` requires that once a check has failed,
+nothing but the gate still waits for a runner. `KnownFailureIsReported` requires
+the gate to fail eventually. `FailedGroupNeverPasses` keeps the gate strict, and
+`LostRunnerIsRetried` keeps recovery working when siblings were stopped.
+The model assumes that work holding a slot ends, and that the gate gets a slot
+if slots keep coming free. It does not assume that a waiting group, the probe or
+the retry ever gets one, so a design that waits for them fails.
+Three mutations must fail: letting siblings run on, probing a known failure, and
+counting stopped siblings as failed checks.
+
+On 2026-12-23 merge-group run 51405379106 failed a check at 18:32:45Z and
+reported it at 19:00:13Z. It waited for another group until 18:45:46Z, for the
+probe's runner until 18:47:20Z, and for the gate's runner until 19:00:10Z. The
+design removes the first two waits. The third stays: the required check is a
+job, so it needs a runner. Docker lanes are a separate job, so a failed group
+does not stop them. The model covers merge groups; a pull request still runs
+every group, and skips only the probe. It also assumes that GitHub reports a
+matrix with one failed and several stopped jobs as `failure`, and passes on the
+outputs of a failed job. If it does not pass them on, the probe runs as before.
+`scripts/test/verdict-path.test.ts` holds the workflow to this design in CI.
 
 `SuiteReuse` checks that the pricing and affected lanes can credit only
 completed whole suites in this PR batch. It models different commands,

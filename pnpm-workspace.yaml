@@ -100,6 +100,7 @@ overrides:
   "@bytecodealliance/jco-std>minimatch": "11.0.13"
   "@earendil-works/pi-coding-agent>minimatch": "11.0.13"
   "@earendil-works/pi-coding-agent>semver": "7.8.6"
+  "@opencode/util>cross-spawn": "7.1.2"
   "@opentelemetry/core@2.5.1": "2.12.1"
   "@opentelemetry/core@2.7.1": "2.12.1"
   "@vercel/queue>minimatch": "11.0.13"

@@ -311,8 +311,8 @@ Then(
 			);
 			if (request.path.includes("/contents/"))
 				assert.equal(
-					request.path,
-					`/repos/${world.repository}/contents/.hobo%2Fci.json`,
+					decodeURIComponent(request.path),
+					`/repos/${world.repository}/contents/.hobo/ci.json`,
 				);
 		}
 		assert.ok(

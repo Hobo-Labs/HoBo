@@ -244,6 +244,33 @@ execution as every other change, and need the matching `pause`, `resume` and
 page address keeps its operation ID, so reopening it checks progress and does
 not run the change again.
 
+List the changes the host can carry out as `actions` on the handler, for example
+`["retry", "pause", "resume"]`. The page then hides every other change. The list
+is read after each observation, so it can change with the deployment. Leave it
+out to show them all.
+
+Give the observer a `confirm(revision)` function to let the owner record that
+the application replied. The page offers **Confirm a reply** while the model is
+unknown and the application is reachable. Only the resource owner can
+confirm, and only the revision that runs. Return false to refuse, and
+report the confirmation as `owner-confirmed` in later observations.
+
+### Sign in a local owner
+
+A host without its own sign-in can add `redeem(code)` to the `operations` mount.
+Print a link to `/operations/sign-in#<code>` where only the owner can read it.
+`redeem` returns a new session value for a valid code and undefined otherwise.
+Accept each code once and expire it. A code has 43 to 128 letters, digits,
+hyphens or underscores, such as 32 random bytes in base64url. The page keeps
+the session in the browser’s storage for that address and port and sends it as
+the `x-hobo-operations-session` header. Read it in `operations.resolve` with
+`operationSession(request)` and compare it with the value you issued. No cookie
+is set, because browsers send cookies to every port on an address and the
+deployed application often shares it.
+
+`/operations` then serves its empty page to anyone who can reach the server.
+Every observation and change still needs the session.
+
 ### Bind the application stack
 
 Attach the Platform SDK host inside the authenticated operations resolver.

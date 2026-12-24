@@ -332,6 +332,10 @@ drain on SIGTERM. The Vercel host adds OAuth onboarding, the queue topics and
 the webhook and queued-job repair, all on its cache; the Node service does not
 have them.
 
+`pnpm --filter @hobo/ci-gh-actions bench:webhook-load` replays seeded webhook
+load against the Node service's intake and inbox. See
+[size agent capacity](../../../../../docs/ci/agent-capacity.md#event-ingestion-runs).
+
 ### The optional CI agent
 
 The Node service can run a second worker beside its tick: the
@@ -907,7 +911,13 @@ A platform host can inject its own `ControlAuthenticator` instead of the file
 adapter. App keys and installation tokens remain in the relay.
 
 The GitHub App needs Actions, Administration, Contents, Workflows and Pull requests
-write access, plus Metadata read. Subscribe to `workflow_job` and `workflow_run`.
+write access, plus Metadata and Checks read. Checks read lets the relay's
+[stranded-run sweep](../../../../../apps/relay/README.md#the-stateless-relay) read
+[check-run annotations](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps#repository-permissions-for-checks).
+An App created before the manifest requested Checks read still passes
+`verifyStoredGithubApp`, unless the caller passes `newlyCreated: true`; its owner
+adds the permission in the App's settings, and each account that installed the App
+approves it. Until then the relay skips the sweep. Subscribe to `workflow_job` and `workflow_run`.
 The Vercel host supplies the OAuth callbacks described below, on its cache; the
 Node service (`hobo ci serve`, the container image) does not serve them and
 takes an existing App's ID, key and webhook secret from the owner's secret
@@ -1277,7 +1287,7 @@ and a late apply result cannot regress a ready connection to pending.
 | GET | `/ci/accounts/self/repositories/{operation}` | `policy:read` |
 | POST | `/ci/accounts/self/repositories/{operation}/apply` | `repositories:write` |
 | POST | `/ci/accounts/self/repositories/{operation}/connect` | `repositories:write` plus current revision |
-| GET | `/ci/accounts/self/leases` or `/leases/{id}` | `policy:read` |
+| GET | `/ci/accounts/self/leases` (the 100 newest by creation time, oldest first) or `/leases/{id}` | `policy:read` |
 | POST | `/ci/accounts/self/leases/{id}/reconcile` | `operations:write` |
 
 The last endpoint accepts generated `ReconcileRequest` JSON containing a verified
