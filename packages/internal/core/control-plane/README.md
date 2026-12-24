@@ -588,6 +588,8 @@ Sealing makes a payload about a third larger, so the journal's 1 MiB event limit
 
 `createTenantRecoveryService({ journal, lifecycle })` runs with a journal that backs itself up, such as the PostgreSQL fleet store. Each `tick()` advances the backup schedule and processes erasure requests. It reconciles when it starts, after a restore, and whenever the writer in the journal's report changes. When erasure cannot run, for example while the fleet has no writer, the tick still returns the journal's report and sets `erasures.unavailable`. A receipt or key store record that could not be read stays in `failures` on every tick until a later reconcile clears it, so alert on both.
 
+Export, closure, erasure and the custody scan read the whole tenant history, however long, through `readJournal` from `@hobo/core`.
+
 `data-models/tenant_lifecycle.cue` constrains the stored records and `test/tenant-lifecycle.test.ts` exercises the behavior.
 
 ## Ordering
