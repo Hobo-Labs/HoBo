@@ -3,7 +3,6 @@ import { generateKeyPairSync } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { request } from "node:https";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -99,24 +98,35 @@ function selfSigned(home: string) {
 	return { key: readFileSync(key, "utf8"), cert: readFileSync(cert, "utf8") };
 }
 
-// Holds a listening socket on a free port for the whole test and never accepts
-// on it. Each host child inherits the socket (as fd 3) and serves HTTPS on it, so
-// the port is never released between picking it and a host binding it, even
-// across host kills and restarts.
-async function holdPort() {
-	const server = createServer();
-	await new Promise<void>((resolve) =>
-		server.listen(0, "127.0.0.1", () => resolve()),
-	);
-	const address = server.address();
-	const fd = z
-		.object({ fd: z.number() })
-		.parse((server as unknown as { _handle: unknown })._handle).fd;
-	return {
-		port: z.object({ port: z.number() }).parse(address).port,
-		fd,
-		server,
-	};
+// A raw listening TCP handle that no JS server reads from, so this process never
+// accepts on it. It keeps the port reserved for the whole test, and each host
+// child inherits it (as fd 3) and serves HTTPS on it. The port is therefore
+// never released between picking it and a host using it, even across host
+// kills and restarts.
+type RawTcpHandle = Readonly<{
+	fd: number;
+	bind(address: string, port: number): number;
+	listen(backlog: number): number;
+	getsockname(out: { port?: number }): number;
+	close(): void;
+}>;
+type TcpWrap = Readonly<{
+	TCP: new (kind: number) => RawTcpHandle;
+	constants: Readonly<{ SERVER: number }>;
+}>;
+
+function holdPort() {
+	// SAFETY: Node's internal TCP wrapper; SERVER is its listening-socket kind.
+	const tcp = process.binding("tcp_wrap") as TcpWrap;
+	const handle = new tcp.TCP(tcp.constants.SERVER);
+	const bound = handle.bind("127.0.0.1", 0);
+	if (bound !== 0) throw new Error(`Could not bind a Yard test port: ${bound}`);
+	const listening = handle.listen(511);
+	if (listening !== 0)
+		throw new Error(`Could not listen on the Yard test port: ${listening}`);
+	const address: { port?: number } = {};
+	handle.getsockname(address);
+	return { port: z.number().parse(address.port), fd: handle.fd, handle };
 }
 
 const secureFetch =
@@ -171,8 +181,8 @@ export async function killableYard(
 	const fixture = await retainedYard(home, () => time.now);
 	const operator = yardOperator(fixture, time);
 	onTestFinished(() => operator.runtime.close());
-	const held = await holdPort();
-	onTestFinished(() => new Promise((resolve) => held.server.close(resolve)));
+	const held = holdPort();
+	onTestFinished(() => held.handle.close());
 	const port = held.port;
 	const origin = `https://127.0.0.1:${port}`;
 	const tls = selfSigned(home);
