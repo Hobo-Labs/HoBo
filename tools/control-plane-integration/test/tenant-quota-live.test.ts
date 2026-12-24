@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { parseManifest } from "@hobo/bindles";
 import {
 	createInProcessCredentialBroker,
@@ -13,8 +10,8 @@ import {
 	runOrchestrator,
 } from "@hobo/control-plane";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import { createPostgresEventStore } from "@hobo/data-eventstore-postgres";
 import { createPostgresTenantQuotaAuthority } from "@hobo/economics-broker";
-import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterAll, describe, expect, it } from "vitest";
 import { database, dropDatabases, poolOf, SERVER } from "./support/postgres.js";
 
@@ -57,8 +54,7 @@ describe.skipIf(SERVER === "")("tenant deployment quota on PostgreSQL", () => {
 		timeout: 60_000,
 	}, async () => {
 		const ledger = await database("quota");
-		const dataDir = mkdtempSync(join(tmpdir(), "hobo-tenant-quota-"));
-		const store = createRuntimeLocalEventStore({ dataDir });
+		const journal = await database("journal");
 		const actorHost = createInMemoryActorHost();
 		const pools = [ledger, ledger].map((member) => poolOf(member, "public"));
 		const live = new Set<string>();
@@ -76,7 +72,14 @@ describe.skipIf(SERVER === "")("tenant deployment quota on PostgreSQL", () => {
 				refresh: async () => ({ drift: false, observed: {} }),
 			},
 		});
-		const [first, second] = pools.map((pool) => {
+		const stores = pools.map(() =>
+			createPostgresEventStore({
+				config: { connectionString: journal.connectionString, poolSize: 4 },
+			}),
+		);
+		const [first, second] = pools.map((pool, host) => {
+			const store = stores[host];
+			if (!store) throw new Error("each host needs its own journal store");
 			const tenantQuota = createPostgresTenantQuotaAuthority({ pool });
 			const deps = {
 				store,
@@ -153,8 +156,7 @@ describe.skipIf(SERVER === "")("tenant deployment quota on PostgreSQL", () => {
 			expect([...live]).toEqual([]);
 			expect(await used("globex")).toBe(1);
 		} finally {
-			store.close();
-			rmSync(dataDir, { recursive: true, force: true });
+			await Promise.all(stores.map((store) => store.end()));
 			await Promise.all(pools.map((pool) => pool.end()));
 		}
 	});
