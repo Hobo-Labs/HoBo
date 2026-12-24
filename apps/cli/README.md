@@ -777,6 +777,7 @@ reuses them. Before you can replace their credential, stop them with
 | Status | What HoBo found | What to do |
 | --- | --- | --- |
 | Deploys, and says it is continuing setup | Saved entries but no data volumes | Nothing for an interrupted first start. When restoring a backup, run `hobo down` and restore the volumes before use. |
+| `store_unavailable` | Anything. No store is chosen, or its sign-in did not complete | Fix the cause that the error names, then run `hobo up` in a terminal. |
 | `setup_unfinished` | No data volumes, and an entry is damaged or was not confirmed | Check the owner store, then run `hobo up` again. |
 | `restore_required` | Data volumes or containers, but a data credential is missing or damaged | Connect the original owner store and restore its entries. HoBo creates no replacement. |
 | `access_missing` | Data volumes or containers, and only the access credential is missing or damaged | Restore it, or run `hobo up --rotate-access`. |
