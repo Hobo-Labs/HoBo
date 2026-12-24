@@ -190,6 +190,7 @@ import pg from "pg"; // your dependency, not this package's
 import { createPgExecutor, createPostgresEngine } from "@hobo/data-postgres";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+pool.on("error", () => {}); // an idle connection the server dropped
 const engine = createPostgresEngine({
   executor: createPgExecutor(pool),
   namespace: "app",
@@ -217,7 +218,10 @@ interface PostgresExecutor {
   server's message text can quote a value, so it is never copied into an error
   this package raises.
 - **`transaction` is one session.** Commit when the body resolves, roll back
-  when it rejects.
+  when it rejects. A connection the server drops between two statements rejects
+  the transaction and is destroyed. node-postgres reports such a drop as an
+  `error` event, which ends the process when nothing listens: `createPgExecutor`
+  listens while it holds a client, and the pool's owner must listen on the pool.
 
 `createPgExecutor(pool)` adapts anything with the two members of a node-postgres
 `Pool` it needs (`query`, `connect`). The type is structural, so the driver stays

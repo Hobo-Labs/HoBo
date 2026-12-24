@@ -204,7 +204,11 @@ private file system, so chats and the sign-in survive a close or reload.
 `scripts/nod-assets.mts` splits the Debian image into content-hashed 4 MiB
 parts, because GitHub refuses large files. The guest loads and verifies each
 part when it first reads from it. The downloadable examples leave the parts out;
-their local server fetches the pinned image the first time Nod starts. The site
+their local server fetches the pinned image the first time Nod starts. They
+also leave out the packed Nod app and harnesses, which made up most of the
+download. The local server fetches each one from the published site's Git blob
+and checks its SHA-256 before it keeps the file. A blob id never changes, so an
+older download still works after the site moves to a newer Nod. The site
 build fails when a file is over the size GitHub accepts in one upload.
 The script tries the Nod source and Debian image downloads up to four times,
 waiting 2, 10 and 30 seconds between attempts, before it fails the build.

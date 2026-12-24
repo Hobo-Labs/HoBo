@@ -6,6 +6,7 @@
 // are dropped — with everything granted to them — when the suite ends.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
 	type Awaitable,
 	CUSTODY_ROLES,
@@ -158,6 +159,25 @@ describe.skipIf(!LIVE_URL)(
 			const leftovers = await leftoverCaptureObjects(pool);
 			await pool.end();
 			assert.deepEqual(leftovers, []);
+		});
+
+		test("a session the server ends between two statements rejects its transaction, and the next one runs", async () => {
+			const executor = createPgExecutor(pool);
+			await assert.rejects(
+				executor.transaction(async (tx) => {
+					const { rows } = await tx.query(
+						"SELECT pg_backend_pid()::text AS pid",
+					);
+					await pool.query("SELECT pg_terminate_backend($1::int, 10000)", [
+						rows[0]?.pid,
+					]);
+					await sleep(200);
+				}),
+			);
+			const { rows } = await executor.transaction((tx) =>
+				tx.query("SELECT 'open' AS session"),
+			);
+			assert.deepEqual(rows, [{ session: "open" }]);
 		});
 
 		// ── 1. years 0001–0099 ──────────────────────────────────────────────────

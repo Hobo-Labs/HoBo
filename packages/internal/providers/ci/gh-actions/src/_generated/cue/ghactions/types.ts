@@ -231,6 +231,7 @@ default_events?: ["workflow_job","workflow_run"]
 default_permissions?: {
 actions?: "write"
 administration?: "write"
+checks?: "read"
 contents?: "write"
 members?: "read"
 metadata?: "read"

@@ -36,14 +36,14 @@ const openRivetJournal: OpenFencedStreamStore = (dataDir) => {
 				streamId,
 				HOLDER,
 				fence,
-				nowMs,
+				() => nowMs,
 				types.map((type) => fact(type)),
 			);
 			if (!appended) throw new Error(`fence ${fence} is stale`);
 		},
 		claim(streamId) {
 			nowMs += TTL_MS;
-			const lease = journal.acquireLease(streamId, HOLDER, nowMs, TTL_MS);
+			const lease = journal.acquireLease(streamId, HOLDER, () => nowMs, TTL_MS);
 			if (!lease) throw new Error(`lease on ${streamId} is held`);
 			return lease.fenceToken;
 		},
@@ -76,10 +76,10 @@ describe("where the Rivet journal differs from DurableEventStore", () => {
 
 	it("accepts only the live lease's fence, not a higher one", () =>
 		withJournal((journal) => {
-			const lease = journal.acquireLease("orders", HOLDER, 0, TTL_MS);
+			const lease = journal.acquireLease("orders", HOLDER, () => 0, TTL_MS);
 			if (!lease) throw new Error("the first lease was refused");
 			const append = (fence: bigint, atMs: number) =>
-				journal.appendLeased("orders", HOLDER, fence, atMs, [
+				journal.appendLeased("orders", HOLDER, fence, () => atMs, [
 					fact("order.Placed"),
 				]);
 			expect(append(lease.fenceToken + 1n, 0)).toBeUndefined();
@@ -97,7 +97,7 @@ describe("where the Rivet journal differs from DurableEventStore", () => {
 				payloadJson: "{}",
 				expectedRevision: 0,
 			});
-			journal.acquireLease("orders", HOLDER, 0, TTL_MS);
+			journal.acquireLease("orders", HOLDER, () => 0, TTL_MS);
 			expect(() =>
 				journal.commitCommand({
 					streamId: "orders",
