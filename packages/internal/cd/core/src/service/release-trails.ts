@@ -102,6 +102,7 @@ type Journey = {
 	requested: boolean;
 	set?: ParsedSet;
 	gate?: string | undefined;
+	settled?: string;
 };
 type Recorded = { position: string; at: string };
 const hash = (items: readonly string[]) =>
@@ -413,7 +414,10 @@ export function releaseTrailProjection(
 				streamId !== CD_STREAMS.campStatus(j.route.camp)
 			)
 				return;
-			add(j, record, type, { reason: reason(observation) });
+			const blocked = reason(observation);
+			const settled = JSON.stringify([type, blocked]);
+			if (j.settled === settled) return;
+			if (add(j, record, type, { reason: blocked })) j.settled = settled;
 		} else if (type === CD_EVENTS.RolloutLowered) {
 			const plan = objectAt(data, "plan");
 			const id = stringAt(plan, "rolloutId");

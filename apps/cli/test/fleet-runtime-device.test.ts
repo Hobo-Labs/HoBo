@@ -467,7 +467,11 @@ describe("the device runtime", () => {
 			progress: quiet,
 			log: quiet,
 		});
-		const before = new Set(process.listeners("SIGTERM"));
+		const signals = ["SIGINT", "SIGTERM"] as const;
+		const before = new Set(
+			signals.flatMap((signal) => process.listeners(signal)),
+		);
+		const listening = process.listenerCount("SIGTERM");
 		const port = await freePort();
 		const forwarding = runtime.io.forward(port, async (input) => {
 			const text = Buffer.from(input).toString("utf8");
@@ -475,15 +479,19 @@ describe("the device runtime", () => {
 			return Buffer.from(`answer to ${text}`);
 		});
 		await vi.waitFor(() =>
-			expect(process.listeners("SIGTERM").length).toBeGreaterThan(before.size),
+			expect(process.listenerCount("SIGTERM")).toBeGreaterThan(listening),
 		);
 		expect(await exchange(port, "question")).toBe("answer to question");
 		expect(await exchange(port, "refuse")).toBe("");
 		await expect(
 			runtime.io.forward(port, async () => new Uint8Array()),
 		).rejects.toThrow("EADDRINUSE");
-		for (const stop of process.listeners("SIGTERM"))
-			if (!before.has(stop)) stop("SIGTERM");
+		for (const signal of signals)
+			for (const stop of process.listeners(signal))
+				if (!before.has(stop)) {
+					stop(signal);
+					process.off(signal, stop);
+				}
 		await forwarding;
 		await expect(exchange(port, "question")).rejects.toThrow("ECONNREFUSED");
 	});

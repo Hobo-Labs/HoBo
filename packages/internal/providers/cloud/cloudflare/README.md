@@ -212,6 +212,11 @@ capability honesty: no temporary-account product claims
 | Terms of Service and Privacy Policy must be accepted in the product | |
 | REST provisioning exists ([changelog, 2026-07-14](https://developers.cloudflare.com/changelog/post/2026-07-14-temporary-accounts-api/)) | |
 
+The documentation review counts for 90 days, as for every provider. It expired on
+2026-11-06, so selection rejects the temporary-account products with
+`EVIDENCE_STALE` until a person reads the source again and updates
+`CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT`.
+
 The table records the original documentation review. Anonymous native acceptance
 on **2026-10-30** subsequently exercised the preview challenge and provisioning
 wire contract, then the generic Worker resolver's upload, source readback,
