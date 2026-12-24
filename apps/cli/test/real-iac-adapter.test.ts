@@ -172,7 +172,19 @@ describe("an app with a resource the engine will not deploy", () => {
 			).toBe(true);
 			refuse = true;
 			const down = envelope(
-				(await cli.run(["down", "--json"], { cwd })).stdout,
+				(
+					await cli.run(
+						[
+							"down",
+							"--json",
+							"--recovery",
+							"sessions=waiver:fixture",
+							"--recovery",
+							"assets=waiver:fixture",
+						],
+						{ cwd },
+					)
+				).stdout,
 			);
 			expect(down.status).toBe("destroyed");
 			expect(spy.destroyed).toHaveLength(3);
