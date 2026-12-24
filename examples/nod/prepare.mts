@@ -20,6 +20,7 @@ import {
 	verify,
 } from "./src/assets.mts";
 import { removeWhenInterrupted } from "./src/cleanup.mts";
+import { localCredentials } from "./src/credentials.ts";
 import {
 	approvedDestination,
 	hostCommands,
@@ -241,11 +242,7 @@ async function main() {
 			),
 			assets: { MODEL_PATH: { path: modelPath, sha256: model.sha256 } },
 			socketService: "runtime",
-			secrets: {
-				NOD_AUTH_TOKEN: "hex",
-				NOD_VAULT_KEY: "base64",
-				NOD_POSTGRES_PASSWORD: "hex",
-			},
+			...localCredentials,
 			destination,
 		};
 		await writeFile(temporary, JSON.stringify(approval), {
@@ -261,7 +258,7 @@ async function main() {
 	console.log("Local assets verified.");
 	if (!process.connected) console.log("Use hobo up to deploy.");
 	console.log(
-		`Owner sign-in entry: HOBO_${projectId.slice(0, 16).toUpperCase()}_NOD_AUTH_TOKEN`,
+		`Owner sign-in entry: HOBO_${projectId.slice(0, 16).toUpperCase()}_${localCredentials.accessSecret}`,
 	);
 }
 

@@ -179,8 +179,8 @@ Run `hobo down` in the same directory to stop the services. The five named
 volumes keep conversations, files, installed tools and browser data.
 Run `hobo up` again to resume. Keep backups of the volumes and your original
 owner entries together. A different project path identifies a new installation.
-If credentials are missing, reconnect the same store and recover the original
-entries from its history.
+If credentials are missing, do not create new ones. See
+[Recover an interrupted or incomplete setup](#recover-an-interrupted-or-incomplete-setup).
 
 HoBo refuses a volume that it did not create. If you restored a volume
 yourself, approve it by name during preparation. Repeat `--adopt` for each one:
@@ -203,6 +203,38 @@ The command lists named volumes from the shipped layout so you can review
 what to keep or back up. Verify the actual installation before removing
 anything. Hosting charges, retained backups and separate model billing
 require their own checks.
+
+### Replace the sign-in token
+
+You never edit an environment file for this installation. To replace the
+sign-in token, run this command in `examples/nod`:
+
+```sh
+hobo up --rotate-access
+```
+
+HoBo saves a new token in your owner store and restarts the services with it.
+The database password, encryption key and volumes stay the same. The old token
+stops working once the restart finishes, and every browser that is signed in
+with it is signed out. Conversations and saved Vault credentials stay. Copy the
+new value from the same owner entry and sign in again. If the restart fails,
+run `hobo up` to apply the saved token.
+
+If you prepared this installation before the option existed, stop it with
+`hobo down`, repeat preparation and run `hobo up` first.
+
+### Recover an interrupted or incomplete setup
+
+| What `hobo up` reports | What to do |
+| --- | --- |
+| It is continuing setup with saved credentials | Let it finish. If you are restoring a backup, run `hobo down` and restore the volumes before you use Nod. |
+| `setup_unfinished` | Nothing was stored yet. Check the owner store, then run `hobo up` again. |
+| `restore_required` | Your data is still there but its key is missing. Reconnect the original owner store and recover the entries from its history. A new key cannot read the old data. |
+| `access_missing` | Only the sign-in token is missing. Restore it, or run `hobo up --rotate-access`. |
+| `access_unconfirmed` | The owner store did not confirm the new token. Check the store, then run `hobo up`. |
+| `access_unapplied` | The new token is saved but the services did not start. Fix the cause it reports, then run `hobo up`. |
+
+Each result names the owner entries to check and never prints their values.
 
 ## Open Nod from another computer
 
