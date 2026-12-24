@@ -9,6 +9,7 @@ import {
 } from "@hobo/ci";
 import { isLifecycleAction } from "@hobo/commands/shell";
 import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
+import { resolveAgentPrincipal } from "./credential-presenter.js";
 import {
 	CLAIM_ACTION_KEY,
 	ownerKeys,
@@ -93,7 +94,9 @@ export function ownerKeysFor(
 	if (input.help || input.verb === null) return [];
 	const keys: string[] = [];
 	if (
-		input.verb === "claim" ||
+		((input.verb === "claim" ||
+			(input.verb === "offer" && input.subcommand !== "status")) &&
+			resolveAgentPrincipal(input.env) === null) ||
 		(input.verb === "ci" && input.subcommand === "secret-store")
 	)
 		keys.push(CLAIM_ACTION_KEY);

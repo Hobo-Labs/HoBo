@@ -8,9 +8,9 @@ import type {
 	EventEnvelope,
 	EventInput,
 	PositionedEvent,
-	ReadAllOptions,
 } from "@hobo/core";
 import { CLOUD_EVENTS } from "../events.js";
+import type { StreamHeadStore } from "../store/index.js";
 import { TenantLifecycleError } from "./errors.js";
 import {
 	TENANT_LIFECYCLE_STREAMS,
@@ -30,7 +30,7 @@ import {
 } from "./sealing.js";
 
 export interface SealedEventStoreOptions {
-	readonly journal: DurableEventStore;
+	readonly journal: DurableEventStore & StreamHeadStore;
 	readonly operator: TenantLifecycleOperator;
 	readonly keys: TenantKeyStore;
 	readonly wrapper: TenantKeyWrapper;
@@ -131,7 +131,7 @@ export function createSealedEventStore(
 		}
 	}
 
-	const store: DurableEventStore = {
+	const store: DurableEventStore & StreamHeadStore = {
 		async append(streamId, events, append) {
 			return write(streamId, events, append, (sealed, scope) =>
 				journal.append(streamId, sealed, scope),
@@ -153,9 +153,9 @@ export function createSealedEventStore(
 		},
 		read: (streamId, fromSeq) =>
 			openAll(journal.read(streamId, fromSeq), openEvent),
-		readAll: (all?: ReadAllOptions) =>
+		readAll: (page: Parameters<DurableEventStore["readAll"]>[0]) =>
 			openAll<PositionedEvent>(
-				journal.readAll(all),
+				journal.readAll(page),
 				async (held, { position, event }) => ({
 					position,
 					event: await openEvent(held, event),
@@ -189,6 +189,8 @@ export function createSealedEventStore(
 	};
 	if (journal.getStreamHead)
 		store.getStreamHead = (streamId) => journal.getStreamHead?.(streamId);
+	if (journal.loadStreamHead)
+		store.loadStreamHead = journal.loadStreamHead.bind(journal);
 	if (journal.claimSubscription && journal.renewSubscription)
 		Object.assign(store, {
 			claimSubscription: journal.claimSubscription.bind(journal),

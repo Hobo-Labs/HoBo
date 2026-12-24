@@ -148,6 +148,7 @@ export type {
 	ActorCommit,
 	ActorConcurrency,
 	ActorInbox,
+	ActorLeaseScope,
 	ActorPlacementRequirement,
 	ActorRequirements,
 	ActorResolverCapabilities,
@@ -156,6 +157,7 @@ export type {
 	ActorResolverRejection,
 	ActorTenantIsolation,
 	ActorWebsocketHibernation,
+	EvaluateActorResolverOptions,
 } from "./ports/actor-requirements.js";
 export {
 	ActorRequirementsParseError,
@@ -492,6 +494,7 @@ export type {
 	FenceToken,
 	FoldHandlers,
 	FoldResult,
+	JournalQuery,
 	OutboxEffectInput,
 	PartitionId,
 	PositionedEvent,
@@ -518,13 +521,16 @@ export {
 	fenceTokenToText,
 	isOptimisticConflict as isEventStoreOptimisticConflict,
 	isStaleFence,
+	journalPage,
 	MissingFenceError,
 	OptimisticSequenceConflictError,
 	PersistenceUnavailableError,
 	parseEventPosition,
 	parseFenceToken,
+	parsePageLimit,
 	parsePartitionId,
 	parseSubscriptionId,
+	readJournal,
 	SnapshotAheadError,
 	SqliteBusyError,
 	StaleFenceError,
@@ -644,6 +650,7 @@ export {
 export type {
 	MeteringBus,
 	MeteringSink,
+	UsageAttribution,
 	UsageEvent,
 	UsageEventType,
 } from "./ports/metering.js";
@@ -703,6 +710,14 @@ export {
 	phaseForCapability,
 	REQUEST_SCOPED_CAPABILITIES,
 } from "./ports/phase.js";
+export type {
+	PlanAdmission,
+	PlanAdmissionDecision,
+	PlanAdmissionReference,
+	PlanAdmissionRequest,
+	PlanDenialCode,
+	PlannedUsage,
+} from "./ports/plan-admission.js";
 export type {
 	PolicyDecision,
 	PolicyDecisionEffect,

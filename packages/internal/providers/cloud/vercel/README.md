@@ -62,9 +62,32 @@ The distinction is the whole point of the definition, so it is stated in data
 | `sponsorExposureMinorUnits` | `500` — HoBo's own exposure cap, ranking input only |
 | Isolation | dedicated sponsor team + project; credential scoped to `single-project-deploy-and-transfer`; never shared across tenants |
 
-`SPONSOR_BUDGET_EXCEEDED` is a refusal, not a warning: `assertSponsorBudget`
-rejects a candidate whose exposure exceeds the caller's cap before anything is
-created.
+Creating a sponsored deployment spends HoBo's money, so
+`createSponsoredDeployment` checks the budget before the first provider call:
+
+- It asks the host's `SponsorLedger` to run the `@hobo/claims` admission check
+  and store the hold in one atomic step, so two requests cannot both take the
+  last of a budget. The usage it passes leaves out this idempotency key's own
+  hold, so a retry is neither refused nor counted twice.
+- Over the money or resource cap it throws `SPONSOR_BUDGET_EXCEEDED`. Any other
+  limit throws `SPONSOR_ADMISSION_REFUSED`, as do a blank id, a zero cost
+  estimate and an unusable policy value, which the message names.
+  `DEFAULT_ANONYMOUS_POLICY` does not allow the `sponsor` bootstrap class, so an
+  operator has to turn sponsoring on.
+- The hold names the session and risk bucket, so the ledger can count those
+  limits too.
+- A ledger that fails, never runs the check, or returns a missing or unusable
+  number throws `SPONSOR_BUDGET_UNAVAILABLE`.
+- The hold stays after a failed create, because a create that timed out may
+  still have made a project HoBo pays for. The host settles it.
+
+A host implements `SponsoredDeploymentPort` with the real Vercel calls. Its
+create takes a `SponsorAdmission`, which only `createSponsoredDeployment` can
+make. It must return the existing project when an idempotency key repeats, so a
+retry after a timeout never makes a second one that HoBo pays for.
+
+No host ships that port or a ledger yet, so HoBo creates no sponsored
+deployments today.
 
 Vercel **Drop** is kept separate (`VERCEL_DROP_CLASSIFICATION`,
 `drop-classification.ts`). Vercel documents
@@ -110,15 +133,48 @@ the docs name (`neon`, `prisma`, `supabase`); only `prisma` is wired end to end
 (`MODELLED_ASSOCIATED_RESOURCE`), because a transfer path is not real until its
 verification and rotation steps exist.
 
+### When nobody claims it
+
+Vercel does not document that it removes an unclaimed project, so the sponsor
+keeps paying for it. `removeSponsoredProject` deletes it by project id.
+
+Pass the latest expiry of all transfer codes issued for the project. It refuses
+until an hour after that (`SPONSORED_PROJECT_REMOVAL_DELAY_MS`), because a
+transfer accepted at the last moment continues after Vercel's 202 answer. It
+then deletes only a project that the sponsor team owns and that is not being
+transferred. Vercel does not document how soon the sponsor's view shows an
+accepted transfer, so check that before you run this for customers.
+
+| Answer | Meaning |
+| --- | --- |
+| `removed` | Vercel accepted the deletion and no longer returns the project. |
+| `claimed` | Another account owns it. Nothing was deleted. |
+| `not-visible` | This token cannot see it. It was deleted, a claim moved it, or the token has no access. Check in Vercel before you treat it as gone. |
+
+An error with `retryable: true` means try again later. If it says that Vercel
+accepted the deletion, a later `not-visible` completes it. Any other error needs a
+person. The sponsoring token must
+also be allowed to read and delete the project. An associated database has its
+own provider and is not removed here. Contract tests cover these calls. They have
+not run against Vercel.
+
+Nothing calls it yet. Its intended caller is the trial cleanup in
+`hobo serve control`. That needs the project id, the latest transfer code expiry
+and the sponsoring credential, which only a host that creates sponsored
+deployments can record.
+
 ### After the claim
 
 Both ownership facts are verified **independently** — a provider "yes" is not
 verification:
 
-- **Project** — `verifyProjectOwnership` requires the `accountId` on
-  `GET /v9/projects/{idOrName}` to have moved *and* the sponsoring credential to
-  have lost access. `verifyTransferAcceptanceCallback` checks the HMAC-SHA256
-  webhook signature when a callback is configured.
+- **Project** — `verifyProjectOwnership` answers `verified` only when
+  `GET /v9/projects/{idOrName}` names the expected `accountId` and shows no
+  running transfer. A running transfer to that account is `pending`, and so is
+  an accepted one that the sponsor cannot see finish, even when it can no longer
+  read the project at all. Everything else is `not-verified`.
+  `verifyTransferAcceptanceCallback` checks the HMAC-SHA256 webhook signature
+  when a callback is configured; it proves acceptance, not completion.
 - **Associated resource** — `verifyAssociatedResourceOwnership` goes through an
   injected `AssociatedResourceOwnershipProbe`. Vercel exposes no
   claims-generator-side endpoint for this, so the port is the honest shape;
@@ -180,7 +236,8 @@ Typed `VercelProviderError` with stable codes: `PROVIDER_RATE_LIMITED`,
 `PROVIDER_AUTH_FAILED`, `PROVIDER_CONTRACT_CHANGED`,
 `PROVIDER_OPERATION_AMBIGUOUS`, `CLAIM_EXPIRED`, `CLAIM_NOT_VERIFIED`,
 `CLAIM_PARTIALLY_COMPLETED`, `BINDING_ROTATION_REQUIRED`,
-`SPONSOR_BUDGET_EXCEEDED`, `SECRET_CUSTODY_UNAVAILABLE`. `redactProviderText`
+`SPONSOR_ADMISSION_REFUSED`, `SPONSOR_BUDGET_EXCEEDED`,
+`SPONSOR_BUDGET_UNAVAILABLE`, `SECRET_CUSTODY_UNAVAILABLE`. `redactProviderText`
 strips credential shapes from anything that reaches a log or an error detail.
 It is the shared redactor (`@hobo/redaction`) plus Vercel's claim
 and transfer codes, and the shared one's tests hold the hostile-text cases.
@@ -200,7 +257,7 @@ and bounded response size and timeout.
 
 An ambiguous timeout is resolved by observation, not retry:
 `observeOrAdoptProject` adopts the existing project when it is already there and
-reports the already-transferred and unreachable cases distinctly, so a repeated
+reports the transferring, already-transferred and unreachable cases distinctly, so a repeated
 bootstrap cannot double-create.
 
 Tests are offline. Fixtures under `test/fixtures/` carry obviously fake

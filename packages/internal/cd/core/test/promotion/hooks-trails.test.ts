@@ -161,7 +161,7 @@ describe("hook runner", () => {
 		};
 		const hooks = createHookRunner({
 			runbooks: { run },
-			suites: { run },
+			suites: { supports: async () => true, run },
 			notify: new FakeNotify(),
 			telemetry: new RecordingTelemetry(),
 		});
@@ -189,6 +189,7 @@ describe("hook runner", () => {
 		const hooks = createHookRunner({
 			runbooks: new FakeRunbooks(),
 			suites: {
+				supports: async () => true,
 				run: async () => ({
 					ok: false as const,
 					reasons: [
@@ -342,5 +343,38 @@ describe("Trails adapter", () => {
 			ctx,
 		);
 		expect(!error.ok && error.reasons[0]?.code).toBe(TRAILS_REASON.error);
+	});
+
+	it.each([
+		{ code: "42501", expected: TRAILS_REASON.refused },
+		{ code: "28P01", expected: TRAILS_REASON.refused },
+		{ code: "3D000", expected: TRAILS_REASON.refused },
+		{
+			code: "55000",
+			routine: "CheckLogicalDecodingRequirements",
+			expected: TRAILS_REASON.refused,
+		},
+		{ code: "PORT_MISSING", expected: TRAILS_REASON.refused },
+		{ code: "55000", expected: TRAILS_REASON.error },
+		{ code: "57P01", expected: TRAILS_REASON.error },
+		{ code: "57P03", expected: TRAILS_REASON.error },
+		{ code: "ECONNREFUSED", expected: TRAILS_REASON.error },
+	])("tells $code from the other kind as $expected", async (thrown) => {
+		const { expected, ...fields } = thrown;
+		const marker = "synthetic-private-provider.invalid";
+		const cause = Object.assign(new Error(marker), fields);
+		for (const error of [cause, new Error(marker, { cause })]) {
+			const trails = createTrailsMigrations({
+				execute: async () => {
+					throw error;
+				},
+			});
+			const out = await trails.run(
+				{ migrationId: "m", campId: camp("dev-1"), phase: "expand" },
+				context(() => T0),
+			);
+			expect(!out.ok && out.reasons[0]?.code).toBe(expected);
+			expect(JSON.stringify(out)).not.toContain(marker);
+		}
 	});
 });

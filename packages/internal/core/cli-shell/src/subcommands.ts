@@ -20,6 +20,7 @@ export interface VerbSubcommandTable<
 	readonly subcommands: ReadonlyMap<string, readonly string[]>;
 	readonly strict: boolean;
 	readonly defaultSubcommand?: string;
+	readonly operand?: readonly string[];
 	readonly declared: Readonly<{ options: Options; subcommands: Subcommands }>;
 }
 
@@ -36,6 +37,7 @@ function table<
 		subcommands: Subcommands;
 		strict: boolean;
 		defaultSubcommand?: keyof Subcommands & string;
+		operand?: readonly Common[];
 	}>,
 ): VerbSubcommandTable<Options, Common, Subcommands> {
 	return Object.freeze({
@@ -46,6 +48,9 @@ function table<
 		...(input.defaultSubcommand === undefined
 			? undefined
 			: { defaultSubcommand: input.defaultSubcommand }),
+		...(input.operand === undefined
+			? undefined
+			: { operand: Object.freeze([...input.operand]) }),
 		declared: Object.freeze({
 			options: input.options,
 			subcommands: input.subcommands,
@@ -135,6 +140,8 @@ export const CD_SUBCOMMANDS = table({
 		],
 		"preview list": [],
 		"verify show": [],
+		"verify rerun": ["reason", "idempotency-key"],
+		"verify stop": ["reason"],
 		"agent token": ["camp-set", "camp", "mode", "ttl-ms"],
 		"agent enroll": [
 			"token-file",
@@ -345,9 +352,15 @@ const brokerSubcommands = table({
 
 const offerSubcommands = table({
 	strict: false,
-	options: { at: "value" },
+	options: { at: "value", digest: "value", consent: "value" },
 	common: ["at"],
-	subcommands: {},
+	operand: ["at"],
+	subcommands: {
+		accept: ["digest", "consent"],
+		decline: ["digest"],
+		withdraw: [],
+		status: [],
+	},
 });
 
 const loginSubcommands = table({

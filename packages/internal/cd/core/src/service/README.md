@@ -67,8 +67,9 @@ never overlapping, in this order (`CD_SERVICE_STEPS`):
 | 7 | `fanout` | `FanoutController.tick` (under `cd:fanout:<id>`) |
 | 8 | `failover` | `FailoverController.tick` |
 | 9 | `posture` | `PostureService.tick` |
-| 10 | `previews` | `PreviewEnvironments.expirePreviews` |
-| 11 | `retention` | `BuildLedger.retire(policy)` per `RetentionPolicyRecord`, at most once per `retentionIntervalMs` (default 1 h) |
+| 10 | `escalations` | `Escalations.tick` when the host was given `escalations`, else skipped |
+| 11 | `previews` | `PreviewEnvironments.expirePreviews` |
+| 12 | `retention` | `BuildLedger.retire(policy)` per `RetentionPolicyRecord`, at most once per `retentionIntervalMs` (default 1 h) |
 
 The host makes no delivery decision: every step is the module's own "safe to
 repeat" tick, so a crash anywhere resumes by observation. Each tick first
@@ -253,6 +254,9 @@ selected Camps and their current Sets through `GET /v1/cd/pipelines/{name}`
 and inspect fan-out progress with `hobo cd fanout show --pipeline <name>
 --node <node>`. The pipeline API route test covers a placement-selected fleet.
 
+`trails` records a target's converged or blocked state once, until that state
+changes, so repeated host reports don't push out the decision behind a release.
+
 Release, plan, and operation reads give the decision behind a hold in the
 `reasons` list:
 
@@ -284,6 +288,16 @@ provider again. Then propose a new plan, which
 writes the release again and runs its own health checks. If the entry has no
 `currentSetId`, propose the new plan without a rollback: the step never started,
 the Camp has no Set, or a later promotion or rollback already changed the Camp.
+
+A `rolloutStatus` of `NOT_STARTED` means the host stopped before it sent
+anything, and the journal proves it: no step has a result, and no Camp was
+claimed. The operation is `cancelled` with the reason `STALE_PLAN`. The host does
+not send the plan by itself, and the plan cannot run again. Propose a new plan;
+no rollback is needed. Before the host records this, it takes over the
+lease of every Camp in the plan, so a run that was only paused is refused when
+it wakes. These always end as `UNKNOWN_OUTCOME`: a hosted step or a restore that
+was recorded, any plan with a native step, and a plan whose Camp lease someone
+else holds.
 
 Each `desired` entry also carries what the journal proves about its
 destination:

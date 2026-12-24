@@ -1,5 +1,11 @@
+import { type ActorHost, parseActorRequirements } from "@hobo/core";
 import { isJsonString } from "@hobo/core/json";
-import { activateActor, defineActor, type FoldEvent } from "@hobo/runtime-core";
+import {
+	activateActor,
+	defineActor,
+	type FoldEvent,
+	type ResolveActorPlacementInput,
+} from "@hobo/runtime-core";
 import { expect, it } from "vitest";
 import type { CreateActorHostUnderTest } from "./actor-host.js";
 
@@ -23,24 +29,41 @@ const Cart = defineActor<CartState>({
 	},
 });
 
+const placed = (nativeHost: ActorHost): ResolveActorPlacementInput => ({
+	nativeHost,
+	deploymentScope: "process",
+	actorRequirements: parseActorRequirements({
+		concurrency: "serial",
+		commit: "before-ack",
+		inbox: "none",
+		placement: { movableWithinFleet: false, regionPinned: false },
+		websocketHibernation: "none",
+		tenantIsolation: "trusted",
+	}),
+});
+
 export function actorSingleWriterSuite(
 	createHost: CreateActorHostUnderTest,
 ): void {
 	it("denies contended activation and rejects a superseded writer's append", async () => {
 		const { host, advanceClock } = createHost({ leaseTtlMs: 1000 });
 
-		const a = activateActor(host, Cart, "cart-1", { holderId: "worker-A" });
+		const a = activateActor(placed(host), Cart, "cart-1", {
+			holderId: "worker-A",
+		});
 		expect(a.fenceToken).toBe(1n);
 
 		expect(() =>
-			activateActor(host, Cart, "cart-1", { holderId: "worker-B" }),
+			activateActor(placed(host), Cart, "cart-1", { holderId: "worker-B" }),
 		).toThrow(/conflict/i);
 
 		await a.send({ type: "addItem", item: "apple" });
 		expect(a.state().items).toEqual(["apple"]);
 
 		advanceClock(2000);
-		const b = activateActor(host, Cart, "cart-1", { holderId: "worker-B" });
+		const b = activateActor(placed(host), Cart, "cart-1", {
+			holderId: "worker-B",
+		});
 		expect(b.fenceToken).toBe(2n);
 		expect(b.state().items).toEqual(["apple"]);
 
@@ -66,7 +89,9 @@ export function actorSingleWriterSuite(
 			},
 		});
 		const { host } = createHost({ leaseTtlMs: 30_000 });
-		const actor = activateActor(host, definition, "one", { holderId: "tab" });
+		const actor = activateActor(placed(host), definition, "one", {
+			holderId: "tab",
+		});
 		const results = await Promise.allSettled(
 			[12, null, 18, 9].map((amount) =>
 				actor.send({ type: amount === null ? "unknown" : "add", amount }),

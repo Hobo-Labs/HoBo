@@ -15,7 +15,7 @@ if [ "${#FILTERS[@]}" -eq 0 ]; then
 	echo "Only inert paths changed; nothing to build"
 	exit 0
 fi
-if printf '%s\n' "${FILTERS[@]}" | grep -qxF -- '--filter=*'; then
+if grep -qxF -- '--filter=*' <<<"$(printf '%s\n' "${FILTERS[@]}")"; then
 	echo "The group widens to every package, which the classifier should have sent to the full run" >&2
 	exit 1
 fi

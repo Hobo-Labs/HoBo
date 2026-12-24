@@ -39,6 +39,28 @@ export const VERIFICATION_REASONS = Object.freeze({
 		"The source returned a non-finite value or a ratio outside [0, 1]; fix the query so it yields a valid series.",
 	"verification-source-unavailable":
 		"The health source refused or failed; it is retried every tick until the progress deadline.",
+	"verification-request-invalid":
+		"Name the verification, give a reason of at most 1024 characters and, for a re-run, an idempotency key of at most 128.",
+	"verification-unknown":
+		"Use the id of a verification recorded for this tenant.",
+	"verification-proposal-only":
+		"Have an operator or a granted service principal run the command.",
+	"verification-still-running":
+		"Wait for the verification to finish, or stop it, before running it again.",
+	"verification-already-finished":
+		"Read the recorded result; only a running verification can be stopped.",
+	"verification-revision-superseded":
+		"The Camp moved to another Set or build. Read the verification of the current revision.",
+	"verification-revision-unobserved":
+		"Wait until the reconciler reports the current Set as converged, then run the verification again.",
+	"verification-suite-unsupported":
+		"Compose a runner that supports the suite on this Camp, then run the verification again.",
+	"verification-idempotency-mismatch":
+		"Repeat the original reason with this key, or use a new idempotency key.",
+	"verification-stopped":
+		"Run the verification again when the reason for stopping it is resolved.",
+	"verification-journal-conflict":
+		"Retry the stop; the verification was recording evidence at the same time.",
 	"health-source-unconfigured":
 		"Register a health source of this kind (createHealthSources) or change the query's source.",
 	"health-source-endpoint-invalid":

@@ -33,6 +33,8 @@ import {
 	claimOwnerScope,
 	createFileOneTimeActionStore,
 } from "./one-time-action-store-file.js";
+import { mayClaimProject } from "./project-ownership.js";
+import { trialCleanupStatus, trialCleanupSummary } from "./trial-sweep.js";
 
 // The ownership ceremony verbs.
 //
@@ -164,18 +166,35 @@ async function recordVerification(
 ): Promise<ClaimPlaneSnapshot> {
 	let current = await expireDueTrial(runtime, snapshot, now());
 	for (let attempt = 1; ; attempt += 1) {
-		if (finalizeIsClosed(current, item.id)) return current;
+		const closed = finalizeIsClosed(current, item.id);
+		if (
+			closed &&
+			(!verification.verified ||
+				requireItem(current.state, item.id).providerReportedClaim === true)
+		)
+			return current;
 		try {
-			const verified = await applyClaimCommand(runtime, current, {
-				kind: "VerifyOwnership",
-				itemId: item.id,
-				verified: verification.verified,
-				evidenceRef: verification.evidenceRef,
-				creatorAuthorityAfterClaim: item.creatorAuthorityAfterClaim,
-			});
+			const recorded = await applyClaimCommand(
+				runtime,
+				current,
+				closed
+					? {
+							kind: "ObserveClaimItem",
+							itemId: item.id,
+							observedStatus: "claimed",
+							at: now(),
+						}
+					: {
+							kind: "VerifyOwnership",
+							itemId: item.id,
+							verified: verification.verified,
+							evidenceRef: verification.evidenceRef,
+							creatorAuthorityAfterClaim: item.creatorAuthorityAfterClaim,
+						},
+			);
 			return {
-				state: verified.state,
-				seq: verified.seq,
+				state: recorded.state,
+				seq: recorded.seq,
 				commandCount: current.commandCount + 1,
 			};
 		} catch (error) {
@@ -211,10 +230,10 @@ function ownershipIsProven({ evidenceRef, status }: ClaimItem): boolean {
 	);
 }
 
-const unclaimedNotice = ({ cleanup }: ReturnType<typeof claimStatusView>) =>
-	cleanup.length === 0
+const unclaimedNotice = (summary: string) =>
+	summary === ""
 		? ""
-		: ` The trial has ended, and ${cleanup.length} other resource(s) that nobody claimed are requested for cleanup.`;
+		: ` The trial has ended. Cleanup of resources nobody claimed: ${summary}.`;
 
 async function performClaimCeremony(
 	input: ClaimCeremonyInput,
@@ -243,6 +262,18 @@ async function performClaimCeremony(
 			? input.flags.home
 			: defaultHoboHome(env);
 
+	const noClaimBundle: CommandResult = {
+		ok: false,
+		status: "no_claim_bundle",
+		code: "HOBO_CLAIM_NO_BUNDLE",
+		message: `hobo claim ${input.subcommand}: no claim bundle for "${deploymentRef}".`,
+		remediation: [
+			"Run `hobo offer <recipe-id>` and accept it, then deploy, to create a claim bundle.",
+		],
+		data: { command: "claim", subcommand: input.subcommand, deploymentRef },
+	};
+	if (!(await mayClaimProject(runtime.store, projectDir))) return noClaimBundle;
+
 	let snapshot = await loadClaimState(runtime, deploymentRef, nowMs);
 	if (
 		snapshot.state.bundle === undefined &&
@@ -261,18 +292,7 @@ async function performClaimCeremony(
 		};
 	}
 
-	if (snapshot.commandCount === 0) {
-		return {
-			ok: false,
-			status: "no_claim_bundle",
-			code: "HOBO_CLAIM_NO_BUNDLE",
-			message: `hobo claim ${input.subcommand}: no claim bundle for "${deploymentRef}".`,
-			remediation: [
-				"Run `hobo offer <recipe-id>` and accept it, then deploy, to create a claim bundle.",
-			],
-			data: { command: "claim", subcommand: input.subcommand, deploymentRef },
-		};
-	}
+	if (snapshot.commandCount === 0) return noClaimBundle;
 	const itemId = input.args[0];
 	if (itemId === undefined && input.subcommand !== "status") {
 		return {
@@ -307,13 +327,20 @@ async function performClaimCeremony(
 		const outstanding = view.items.filter(
 			(item) => item.status !== "completed",
 		);
+		const cleanupStatus = await trialCleanupStatus(runtime, snapshot.state);
+		const summary = trialCleanupSummary(cleanupStatus);
 		if (view.access === "denied") {
 			return {
 				ok: true,
 				status: "expired",
 				code: "HOBO_CLAIM_STATUS",
-				message: `hobo claim status: the trial has ended and access is closed. ${view.cleanup.length} resource(s) are requested for cleanup.`,
-				data: { command: "claim", subcommand: "status", ...view },
+				message: `hobo claim status: the trial has ended and access is closed. Cleanup: ${summary || "nothing to remove"}.`,
+				data: {
+					command: "claim",
+					subcommand: "status",
+					...view,
+					cleanupStatus,
+				},
 			};
 		}
 		return {
@@ -322,13 +349,18 @@ async function performClaimCeremony(
 			code: "HOBO_CLAIM_STATUS",
 			message:
 				outstanding.length === 0
-					? `hobo claim status: every item in ${view.bundleId ?? "the bundle"} is complete.${unclaimedNotice(view)}`
+					? `hobo claim status: every item in ${view.bundleId ?? "the bundle"} is complete.${unclaimedNotice(summary)}`
 					: `hobo claim status: ${outstanding.length} of ${view.items.length} item(s) outstanding${
 							view.earliestDeadline !== null
 								? `, earliest deadline ${new Date(view.earliestDeadline).toISOString()}`
 								: ""
-						}.${unclaimedNotice(view)}`,
-			data: { command: "claim", subcommand: "status", ...view },
+						}.${unclaimedNotice(summary)}`,
+			data: {
+				command: "claim",
+				subcommand: "status",
+				...view,
+				...(cleanupStatus.length > 0 ? { cleanupStatus } : undefined),
+			},
 		};
 	}
 

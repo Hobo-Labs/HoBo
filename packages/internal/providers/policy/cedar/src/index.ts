@@ -176,8 +176,10 @@ function parseCedarVerdict(body: JsonValue) {
 	const diagnostics = isJsonObject(document.diagnostics)
 		? document.diagnostics
 		: undefined;
+	const errors = diagnostics?.errors;
 	return {
 		allow: document.decision === "Allow",
+		evaluated: errors === undefined || (isJsonArray(errors) && !errors.length),
 		policyIds: stringIds(diagnostics?.reason),
 	};
 }
@@ -236,9 +238,7 @@ export function createCedarGatePlane(
 					method: "POST",
 					headers: {
 						"content-type": "application/json",
-						...(token !== undefined
-							? { authorization: `Bearer ${token}` }
-							: undefined),
+						...(token !== undefined ? { authorization: token } : undefined),
 					},
 					body: JSON.stringify(cedarRequest),
 				});
@@ -251,7 +251,23 @@ export function createCedarGatePlane(
 			}
 			// Parse-don't-validate over the untrusted verdict: only an explicit
 			// "Allow" allows; anything else fails closed to deny.
-			const { allow, policyIds } = parseCedarVerdict(await response.json());
+			const { allow, evaluated, policyIds } = parseCedarVerdict(
+				await response.json(),
+			);
+			if (allow && !evaluated) {
+				return {
+					effect: "deny",
+					reasons: [
+						{
+							plane: "policy",
+							code: "policy-evaluation-failed",
+							message:
+								"Cedar allowed the request but could not evaluate every policy",
+						},
+					],
+					events: [policyDecidedEvent("deny", policyIds, input.request)],
+				};
+			}
 			const effect: PolicyEngineDecision["effect"] = allow ? "allow" : "deny";
 			return {
 				effect,

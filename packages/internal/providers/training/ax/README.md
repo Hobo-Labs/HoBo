@@ -13,7 +13,11 @@ the SDK surface.
 Implemented: the port adapter over ax (pinned exactly at `22.0.9`, asserted
 against the installed package by `test/engine.test.ts` so the pin cannot drift),
 demo selection from trajectories at or above the `0.9` reward floor, and the
-engine-internal payload proto. The AI service ax optimizes against is
+engine-internal payload proto. The artifact's instructions are the instruction
+and description ax tuned, or the rubric objective where it tuned neither. When
+the optimizer fails or no model answer matches a recorded one, the artifact
+keeps the rubric objective and the recorded demos, with an empty engine
+payload. The AI service ax optimizes against is
 caller-injected per tenant/Camp — this package ships no model, no keys, and no
 ambient credentials. It holds no run state and starts no training loop of its
 own.
@@ -25,6 +29,18 @@ pnpm --filter @hobo/training-ax run build
 pnpm --filter @hobo/training-ax run typecheck
 pnpm --filter @hobo/training-ax run lint
 pnpm --filter @hobo/training-ax run test
+```
+
+`test` uses a mock model and no network. It checks that a configured teacher
+model, not the student, proposes the tuned text. `test:live` replays the Pact and runs
+the optimizer against a real model behind an OpenAI-compatible server, such as
+a local llama.cpp server with an open-weights model. It needs no credential and
+fails without `HOBO_TRAINING_LIVE_BASE_URL`; CI does not run it.
+
+```bash
+HOBO_TRAINING_LIVE_BASE_URL=http://127.0.0.1:8080/v1 \
+HOBO_TRAINING_LIVE_MODEL=Qwen3.5-2B \
+  pnpm --filter @hobo/training-ax run test:live
 ```
 
 ## Parse, don't validate

@@ -24,7 +24,9 @@ export const PROVIDER_ERROR_CODES = [
 	"BINDING_ROTATION_REQUIRED",
 	"BOOTSTRAP_AUTHORITY_REMAINS",
 	"CLEANUP_FAILED",
+	"SPONSOR_ADMISSION_REFUSED",
 	"SPONSOR_BUDGET_EXCEEDED",
+	"SPONSOR_BUDGET_UNAVAILABLE",
 	"SECRET_CUSTODY_UNAVAILABLE",
 ] as const;
 
@@ -41,8 +43,6 @@ export type ProviderErrorDetail = {
 	readonly preview?: string;
 	readonly field?: string;
 	readonly itemId?: string;
-	readonly exposureMinorUnits?: number;
-	readonly remainingBudgetMinorUnits?: number;
 };
 
 export type ProviderErrorOptions = {
@@ -100,12 +100,6 @@ function redactDetail(detail: ProviderErrorDetail): ProviderErrorDetail {
 		...(preview !== undefined ? { preview } : undefined),
 		...(field !== undefined ? { field } : undefined),
 		...(itemId !== undefined ? { itemId } : undefined),
-		...(detail.exposureMinorUnits !== undefined
-			? { exposureMinorUnits: detail.exposureMinorUnits }
-			: undefined),
-		...(detail.remainingBudgetMinorUnits !== undefined
-			? { remainingBudgetMinorUnits: detail.remainingBudgetMinorUnits }
-			: undefined),
 	};
 }
 

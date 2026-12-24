@@ -474,6 +474,10 @@ function readResult(
 			`${x.metric} ${x.numerator}/${x.denominator} ${x.unit} ${x.observedAt}`,
 		);
 	if (value.reasons?.length) lines.push(...value.reasons);
+	if (value.reasons?.includes("HEALTH_UNKNOWN") && !value.observed)
+		lines.push(
+			"No health samples arrive until a health source is connected. See Release health in CD.md.",
+		);
 	if (value.nextActions?.length)
 		lines.push(`Next actions ${value.nextActions.join(", ")}`);
 	const blocked =
