@@ -30,6 +30,7 @@ import {
 	localContainerControl,
 	refuseProjectDrift,
 } from "./local-container-engine.js";
+import { localContainerOperations } from "./local-container-operations.js";
 import {
 	containerProjectIdentity,
 	loadContainerPlan,
@@ -255,6 +256,7 @@ export async function openLocalApplication(
 				confirmedByOwner,
 				...(dataPath && { dataPath }),
 			});
+		signal.throwIfAborted();
 		const within = (observer: ApplicationObserver) =>
 			Promise.race([
 				observer.observe(signal),
@@ -279,13 +281,17 @@ export async function openLocalApplication(
 				.then((containers) => containers.members())
 				.catch(() => undefined),
 		]);
+		const now = Date.now();
+		const condition = conditionOf(applicationStatus(seen, now));
+		const restartable =
+			condition === "healthy" || condition === "health-failed";
 		offered.splice(
 			0,
 			offered.length,
-			...(members?.length ? Object.keys(effects) : []),
+			...(members?.length ? Object.keys(effects) : []).filter(
+				(change) => change !== "restart" || restartable,
+			),
 		);
-		const now = Date.now();
-		const condition = conditionOf(applicationStatus(seen, now));
 		const evidence = JSON.stringify([condition, seen.revision, members]);
 		const expired =
 			held !== undefined &&
@@ -311,11 +317,15 @@ export async function openLocalApplication(
 	}
 
 	const effect = (
-		change: "pause" | "resume" | "retry",
-		reached: (member: {
-			status: string;
-			health?: string | undefined;
-		}) => boolean,
+		change: "pause" | "restart" | "resume" | "retry",
+		reached: (
+			member: {
+				status: string;
+				health?: string | undefined;
+				startedAt?: string | undefined;
+			},
+			before: DeploymentFact,
+		) => boolean,
 	) => ({
 		maximumCostMicros: async () => 0,
 		execute: ({ before, request }: DeploymentOperation) =>
@@ -335,12 +345,12 @@ export async function openLocalApplication(
 				);
 				throw error;
 			}),
-		async verify() {
+		async verify({ before }: DeploymentOperation) {
 			const { approval } = await readContainerApproval(projectDir, hoboHome);
 			const members = await (await control()).members();
 			return (
 				members.length === Object.keys(approval.images).length &&
-				members.every(reached)
+				members.every((member) => reached(member, before))
 			);
 		},
 	});
@@ -353,9 +363,28 @@ export async function openLocalApplication(
 	}) => status === "running" && health === "healthy";
 	const effects = {
 		pause: effect("pause", ({ status }) => status === "exited"),
+		restart: effect(
+			"restart",
+			(member, { observedAtMs }) =>
+				healthy(member) && Date.parse(member.startedAt ?? "") > observedAtMs,
+		),
 		resume: effect("resume", healthy),
 		retry: effect("retry", healthy),
 	};
+	const {
+		close,
+		history,
+		observe: watched,
+		support,
+	} = localContainerOperations({
+		store,
+		scope,
+		observe,
+		report: input.report,
+		...(installer && {
+			deployed: async () => (await installer.progress()).state === "installed",
+		}),
+	});
 	const signIn = ownerSignIn(input.ownerPresent);
 	const commands = (intent: Parameters<typeof currentFact>[0]) =>
 		resourceCommands({
@@ -391,7 +420,9 @@ export async function openLocalApplication(
 			...(installer && { installer }),
 			application: {
 				clock: { now: () => new Date().toISOString() },
-				observe,
+				observe: watched,
+				history,
+				support,
 				async confirm(revision: string) {
 					const seen = await observe(AbortSignal.timeout(10_000));
 					const status = applicationStatus(seen, Date.now());
@@ -417,9 +448,7 @@ export async function openLocalApplication(
 	return {
 		operations,
 		invitation: signIn.invitation,
-		async close() {
-			await installer?.close();
-			store.close();
-		},
+		close: () =>
+			Promise.all([installer?.close(), close()]).finally(() => store.close()),
 	};
 }

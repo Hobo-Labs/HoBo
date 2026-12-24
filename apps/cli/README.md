@@ -239,17 +239,32 @@ The page offers these changes after you review and approve each one:
 | Change | What happens to the approved containers |
 | --- | --- |
 | Pause | All of them stop. Containers and volumes stay. |
+| Restart | All of them stop, then start in dependency order and must become healthy. Another restart is refused for five minutes. Not offered while the disk is full or a certificate has failed, because a restart fixes neither. |
 | Resume | They start in dependency order and must become healthy. |
 | Retry | Unhealthy services restart, then stopped ones start. Healthy ones keep running. |
 
 A container that the approval does not name makes the change fail before
-anything stops or starts. Resume and retry also refuse a network, mount, port or
+anything stops or starts. Restart, resume and retry also refuse a network, mount, port or
 privilege that differs from the approval, as `hobo up` does. Changes wait for a
 running `hobo up` or `hobo down` of the same project, and stop without acting if
 it replaced the containers. The page says that a change failed, and the terminal
 says why. A refresh only reads. If this command stops during a
 change, the page calls the result uncertain. Run the command again, check the
 state and plan a new change.
+
+While the command runs, it checks the deployment once a minute. It checks
+nothing until an install from this page has finished. Failed checks
+add up to one alert each for a full disk and an unreachable address. The alert
+shows on the page, survives a restart of the command and clears on the first
+good check. HoBo sends alerts to nobody and checks nothing while the command is
+stopped. Each alert counts up to about 1,000 failed checks.
+
+The backup shows as unknown, because HoBo does not back up local container
+volumes yet and has no result to check. No alert is raised for a missing backup.
+
+**Preview report** builds a redacted support report. Review it, then download or
+erase it. It stays in the memory of this command for up to 24 hours, so it is
+also gone when the command stops. HoBo sends it to nobody.
 
 Resume from the page before you run `hobo up` on a paused deployment, or run
 `hobo down` first. After `hobo down` no container is left, so the page offers no
