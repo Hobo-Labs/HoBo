@@ -1497,6 +1497,9 @@ importers:
       '@alchemy.run/cloudflare':
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(@cloudflare/workers-types@5.20261117.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.5)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.2)(effect@4.2.1)(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.22.0)(typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d))(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/internal/core/bindles
@@ -1518,6 +1521,9 @@ importers:
       '@hobo/cloud-webernetes':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/webernetes
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/kernel
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
