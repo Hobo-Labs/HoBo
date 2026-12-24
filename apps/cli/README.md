@@ -710,6 +710,14 @@ approved image is missing or the approval does not match the Bindle,
 | `port-in-use` | Another container or program holds the loopback port. |
 | `insufficient-disk` | A first install has less free space than the approval requires. |
 
+If a first start is interrupted while a database creates its files, the volume
+can hold an incomplete database, even if its health check passes later. HoBo
+records in `$HOBO_HOME/local-containers` which volumes a start creates. It clears
+the record when that start leaves their services healthy, or when the whole app
+is ready later. If a service fails while the record exists, the error names those
+volumes and the command that removes them. HoBo does not remove them. Do so only
+if the database never started, because the command deletes everything in them.
+
 HoBo also checks the containers that exist. If one keeps unsaved data, `hobo up`
 stops before it changes anything and the service keeps running. Copy the data out,
 then run `hobo down`. Use a new volume for the corrected path, because the earlier

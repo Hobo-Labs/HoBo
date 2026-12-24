@@ -36,6 +36,7 @@ import {
 	loadContainerPlan,
 	readContainerApproval,
 } from "./local-container-plan.js";
+import { clearSetupRecord } from "./local-container-setup.js";
 import {
 	hasContainerApproval,
 	withContainerLifecycle,
@@ -300,6 +301,7 @@ export async function openLocalApplication(
 				if (change !== "pause")
 					await refuseDrift(projectDir, hoboHome, store, run);
 				await (await control())[change]();
+				if (change !== "pause") await clearSetupRecord(hoboHome, id);
 			}).catch((error: Error) => {
 				input.report?.(
 					`hobo serve control: the ${change} did not finish. ${error.message}`,
