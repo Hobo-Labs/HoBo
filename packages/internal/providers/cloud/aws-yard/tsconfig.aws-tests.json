@@ -2,7 +2,198 @@
 	"extends": "../../../../../tsconfig.base.json",
 	"compilerOptions": {
 		"noEmit": true,
-		"types": ["node"]
+		"types": [
+			"node"
+		],
+		"paths": {
+			"@distilled.cloud/aws": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/index.d.ts"
+			],
+			"@distilled.cloud/aws/unstable/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/unstable-services/*.d.ts"
+			],
+			"@distilled.cloud/aws/Auth": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/auth.d.ts"
+			],
+			"@distilled.cloud/aws/Category": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/category.d.ts"
+			],
+			"@distilled.cloud/aws/Credentials": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/credentials.d.ts"
+			],
+			"@distilled.cloud/aws/Endpoint": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/endpoint.d.ts"
+			],
+			"@distilled.cloud/aws/Errors": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/errors.d.ts"
+			],
+			"@distilled.cloud/aws/Presign": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/presign.d.ts"
+			],
+			"@distilled.cloud/aws/Region": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/region.d.ts"
+			],
+			"@distilled.cloud/aws/Retry": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/retry.d.ts"
+			],
+			"@distilled.cloud/aws/Sensitive": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/sensitive.d.ts"
+			],
+			"@distilled.cloud/aws/Traits": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/traits.d.ts"
+			],
+			"@distilled.cloud/aws/ErrorMessage": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/error-message.d.ts"
+			],
+			"@distilled.cloud/aws/Protocol": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/protocol.d.ts"
+			],
+			"@distilled.cloud/aws/SigV4": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/sigv4.d.ts"
+			],
+			"@distilled.cloud/aws/Signer": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/signer.d.ts"
+			],
+			"@distilled.cloud/aws/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws/lib/services/*.d.ts"
+			],
+			"@distilled.cloud/s3": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/index.d.ts"
+			],
+			"@distilled.cloud/s3/Category": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/category.d.ts"
+			],
+			"@distilled.cloud/s3/Credentials": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/credentials.d.ts"
+			],
+			"@distilled.cloud/s3/Endpoint": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/endpoint.d.ts"
+			],
+			"@distilled.cloud/s3/ErrorMessage": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/error-message.d.ts"
+			],
+			"@distilled.cloud/s3/Errors": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/errors.d.ts"
+			],
+			"@distilled.cloud/s3/Presign": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/presign.d.ts"
+			],
+			"@distilled.cloud/s3/Protocol": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/protocol.d.ts"
+			],
+			"@distilled.cloud/s3/Region": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/region.d.ts"
+			],
+			"@distilled.cloud/s3/Retry": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/retry.d.ts"
+			],
+			"@distilled.cloud/s3/Sensitive": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/sensitive.d.ts"
+			],
+			"@distilled.cloud/s3/SigV4": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/sigv4.d.ts"
+			],
+			"@distilled.cloud/s3/Signer": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/signer.d.ts"
+			],
+			"@distilled.cloud/s3/Traits": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/traits.d.ts"
+			],
+			"@distilled.cloud/s3/Upload": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/upload.d.ts"
+			],
+			"@distilled.cloud/s3/client/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/client/*.d.ts"
+			],
+			"@distilled.cloud/s3/eventstream/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/eventstream/*.d.ts"
+			],
+			"@distilled.cloud/s3/hash/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/hash/*.d.ts"
+			],
+			"@distilled.cloud/s3/middleware/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/middleware/*.d.ts"
+			],
+			"@distilled.cloud/s3/protocols/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/protocols/*.d.ts"
+			],
+			"@distilled.cloud/s3/rules-engine/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/rules-engine/*.d.ts"
+			],
+			"@distilled.cloud/s3/util/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/util/*.d.ts"
+			],
+			"@distilled.cloud/s3/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+s3@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/s3/lib/services/*.d.ts"
+			],
+			"@distilled.cloud/core": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+core@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/core/lib/index.d.ts"
+			],
+			"@distilled.cloud/core/*": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+core@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/core/lib/*.d.ts"
+			],
+			"@distilled.cloud/aws4signer": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws4signer@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws4signer/lib/index.d.ts"
+			],
+			"@distilled.cloud/aws4signer/AwsClient": [
+				"../../../../../node_modules/.pnpm/@distilled.cloud+aws4signer@1.0.0-rc.24_effect@4.2.1/node_modules/@distilled.cloud/aws4signer/lib/client.d.ts"
+			]
+		}
 	},
-	"include": ["test/aws-batch-reconcile-emulator.test.ts", "test/aws-batch-job-plan.test.ts", "test/aws-batch-job-source.test.ts", "test/aws-batch-job-source-mapper.test.ts", "test/aws-batch-job-emulator.test.ts", "test/aws-scoped-job.test.ts", "test/aws-batch-job-binding.test.ts", "test/aws-batch-job-http-mapper.test.ts", "test/aws-batch-job-mapper.test.ts", "test/aws-rollout-strategy.test.ts", "test/aws-rollout-strategy-plan.test.ts", "test/aws-batch-job.test.ts", "test/aws-topic-bus-mapper.test.ts", "test/aws-topic-graph.test.ts", "test/aws-topic-binding.test.ts", "test/aws-scoped-topic.test.ts", "test/aws-topic-plan.test.ts", "test/aws-topic-mapper.test.ts", "test/aws-queue-atomic-store.test.ts", "test/aws-container-mapper.test.ts", "test/aws-container-plan.test.ts", "test/aws-container-emulator.test.ts", "test/aws-mapping.test.ts", "test/aws-kv.test.ts", "test/aws-kv-wit.test.ts", "test/aws-cryptography.test.ts", "test/aws-cryptography-binding.test.ts", "test/aws-notification.test.ts", "test/aws-notification-binding.test.ts", "test/aws-s3.test.ts", "test/aws-s3-wit.test.ts", "test/aws-secret.test.ts", "test/aws-http-secret.test.ts", "test/aws-http-runtime.test.ts", "test/aws-scoped-queue.test.ts", "test/aws-queue-binding.test.ts", "test/aws-http-ingress.test.ts", "test/aws-http-mapper.test.ts", "test/aws-http-plan.test.ts", "test/aws-emulator.test.ts", "test/aws-external-emulator.test.ts", "test/aws-bucket-component-live.mts", "test/aws-topic-wit.test.ts", "test/aws-topic-component-live.mts", "test/aws-schedule.test.ts", "test/aws-schedule-plan.test.ts", "test/aws-schedule-emulator.test.ts", "test/aws-budget-emulator.test.ts", "test/aws-vite.test.ts", "test/aws-vite-plan.test.ts", "test/aws-runtime-boundary-timer.test.ts", "test/aws-queue-component-live.mts", "test/aws-notification-component-live.mts", "test/aws-job-component-live.mts"]
+	"include": [
+		"test/aws-batch-reconcile-emulator.test.ts",
+		"test/aws-batch-job-plan.test.ts",
+		"test/aws-batch-job-source.test.ts",
+		"test/aws-batch-job-source-mapper.test.ts",
+		"test/aws-batch-job-emulator.test.ts",
+		"test/aws-scoped-job.test.ts",
+		"test/aws-batch-job-binding.test.ts",
+		"test/aws-batch-job-http-mapper.test.ts",
+		"test/aws-batch-job-mapper.test.ts",
+		"test/aws-rollout-strategy.test.ts",
+		"test/aws-rollout-strategy-plan.test.ts",
+		"test/aws-batch-job.test.ts",
+		"test/aws-topic-bus-mapper.test.ts",
+		"test/aws-topic-graph.test.ts",
+		"test/aws-topic-binding.test.ts",
+		"test/aws-scoped-topic.test.ts",
+		"test/aws-topic-plan.test.ts",
+		"test/aws-topic-mapper.test.ts",
+		"test/aws-queue-atomic-store.test.ts",
+		"test/aws-container-mapper.test.ts",
+		"test/aws-container-plan.test.ts",
+		"test/aws-container-emulator.test.ts",
+		"test/aws-mapping.test.ts",
+		"test/aws-kv.test.ts",
+		"test/aws-kv-wit.test.ts",
+		"test/aws-cryptography.test.ts",
+		"test/aws-cryptography-binding.test.ts",
+		"test/aws-notification.test.ts",
+		"test/aws-notification-binding.test.ts",
+		"test/aws-s3.test.ts",
+		"test/aws-s3-wit.test.ts",
+		"test/aws-secret.test.ts",
+		"test/aws-http-secret.test.ts",
+		"test/aws-http-runtime.test.ts",
+		"test/aws-scoped-queue.test.ts",
+		"test/aws-queue-binding.test.ts",
+		"test/aws-http-ingress.test.ts",
+		"test/aws-http-mapper.test.ts",
+		"test/aws-http-plan.test.ts",
+		"test/aws-emulator.test.ts",
+		"test/aws-external-emulator.test.ts",
+		"test/aws-bucket-component-live.mts",
+		"test/aws-topic-wit.test.ts",
+		"test/aws-topic-component-live.mts",
+		"test/aws-schedule.test.ts",
+		"test/aws-schedule-plan.test.ts",
+		"test/aws-schedule-emulator.test.ts",
+		"test/aws-budget-emulator.test.ts",
+		"test/aws-vite.test.ts",
+		"test/aws-vite-plan.test.ts",
+		"test/aws-runtime-boundary-timer.test.ts",
+		"test/aws-queue-component-live.mts",
+		"test/aws-notification-component-live.mts",
+		"test/aws-job-component-live.mts"
+	]
 }
