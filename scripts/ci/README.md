@@ -489,8 +489,8 @@ also finds captured runs that automatic sweeps have already passed.
 Every workflow draws on one hourly `GITHUB_TOKEN` allowance. When GitHub refuses
 the reaper or the sweep because that allowance is spent, or for a secondary limit,
 the step fails with a `hobo-ci-recovery-throttled` error naming the limit and, for
-the allowance, when it resets. It does not wait for the reset. A failed run does
-not count as a sweep, so the next pass covers its window too. A 403 whose body does
+the allowance, when it resets. The reaper first waits as long as GitHub asks, for
+at most two minutes a run; the sweep does not wait. A failed run does not count as a sweep, so the next pass covers its window too. A 403 whose body does
 not name a rate limit is a permission error and fails as `answered 403`.
 
 The sweep, the CI health monitor, merge flow, the provider ledger and the Fabric
