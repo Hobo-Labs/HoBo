@@ -399,13 +399,38 @@ test("installs only the live data engines and their dependencies for the data-li
 		"@hobo/trails",
 		"@hobo/economics-broker",
 		"@hobo/ci-core",
+		"@hobo/data-eventstore-postgres",
+		"@hobo/control-plane-integration",
 	])
 		assert.ok(selected.has(name), name);
 	for (const name of ["@hobo/site", "@hobo/cli"])
 		assert.ok(!selected.has(name), name);
 });
 
-test("installs only the Redis-protocol packages and their dependencies for the kv-live lane", () => {
+test("installs the CLI and not the site for the cli-postgres lane", () => {
+	const dirs = verificationInstallDirs(
+		{ planned: ["cli-postgres"] },
+		"HEAD",
+		"pull_request",
+	);
+	assert.ok(dirs);
+	assert.ok(dirs.includes("./apps/cli"));
+	assert.ok(!dirs.includes("./apps/site"));
+});
+
+test("installs the fleet packages and not the site for the fleet-integration lane", () => {
+	const dirs = verificationInstallDirs(
+		{ planned: ["fleet-integration"] },
+		"HEAD",
+		"pull_request",
+	);
+	assert.ok(dirs);
+	for (const name of ["authority", "nats", "p2p"])
+		assert.ok(dirs.includes(`./packages/internal/fleet/${name}`));
+	assert.ok(!dirs.includes("./apps/site"));
+});
+
+test("installs only the live packages and their dependencies for the kv-live lane", () => {
 	const dirs = verificationInstallDirs(
 		{ planned: ["kv-live"] },
 		"HEAD",
@@ -414,6 +439,7 @@ test("installs only the Redis-protocol packages and their dependencies for the k
 	assert.ok(dirs);
 	assert.ok(dirs.includes("./packages/internal/data/kv"));
 	assert.ok(dirs.includes("./packages/internal/providers/data/upstash"));
+	assert.ok(dirs.includes("./packages/internal/providers/runtime/dapr"));
 	assert.ok(!dirs.includes("./apps/cli"));
 });
 

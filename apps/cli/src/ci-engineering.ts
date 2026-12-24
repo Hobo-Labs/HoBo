@@ -9,6 +9,10 @@ import {
 import { verifyIngressForward } from "@hobo/ci-gh-actions";
 import type { GithubTransport } from "@hobo/ci-gh-actions/cli-serve";
 import { z } from "zod";
+import {
+	type CiEngineeringPilot,
+	enrollPilot,
+} from "./ci-engineering-pilot.js";
 
 type Schedules = Parameters<typeof createEvidenceScheduler>[0]["schedules"];
 const roles = ["review", "stewardship", "analytics", "issues"] as const;
@@ -22,6 +26,7 @@ export interface CiEngineeringSchedules {
 		connection: RelayConnection,
 	) => boolean;
 	readonly schedules: Schedules;
+	readonly pilot?: CiEngineeringPilot;
 	readonly events?: {
 		readonly ownActorId: number;
 		readonly subscribe: (
@@ -49,6 +54,15 @@ export async function prepareCiEngineering(input: {
 		throw new Error("CI engineering requires --installation-id.");
 	const target = Object.freeze({ repository, installationId });
 	const { events, mode = "dry-run" } = host;
+	const pilot =
+		host.pilot === undefined
+			? undefined
+			: enrollPilot({
+					...target,
+					pilot: host.pilot,
+					mode,
+					report: input.report,
+				});
 	const configured = { ...host.schedules };
 	const lifetime = new AbortController();
 	let active = false;
@@ -64,12 +78,20 @@ export async function prepareCiEngineering(input: {
 				(role === "queue"
 					? mode === "execute" && host.queueEnabled(target) === true
 					: configured[role] === host.schedules[role] &&
-						configured[role]?.enabled(target) === true)
+						configured[role]?.enabled(target) === true &&
+						(!pilot || pilot.grants(role)))
 			);
 		} catch {
 			return false;
 		}
 	};
+	const reportPilot = () => {
+		if (matches(target))
+			pilot?.report(
+				roles.filter((role) => configured[role] && !allowed(role, target)),
+			);
+	};
+	const handledFailures = new Set<Role>();
 	const schedules: Schedules = {};
 	for (const role of roles) {
 		const schedule = configured[role];
@@ -80,17 +102,33 @@ export async function prepareCiEngineering(input: {
 			enabled: (connection) => allowed(role, connection),
 			async run(evidence, signal, ...checkpoint) {
 				signal.throwIfAborted();
-				if (!allowed(role, target)) throw new Error("CI role paused");
-				if (mode === "execute")
-					return schedule.run(evidence, signal, ...checkpoint);
-				const { number, headSha } = evidence.review;
-				input.report(
-					JSON.stringify({ event: "agent.preview", role, number, headSha }),
-				);
+				try {
+					if (!allowed(role, target)) throw new Error("CI role paused");
+					pilot?.record(role, "running");
+					if (mode === "execute") {
+						const run = (active: AbortSignal) =>
+							schedule.run(evidence, active, ...checkpoint);
+						await (pilot ? pilot.supervise(signal, run) : run(signal));
+					} else {
+						const { number, headSha } = evidence.review;
+						input.report(
+							JSON.stringify({ event: "agent.preview", role, number, headSha }),
+						);
+					}
+					if (signal.aborted) handledFailures.add(role);
+					else pilot?.record(role, "completed");
+				} catch (error) {
+					handledFailures.add(role);
+					if (!signal.aborted)
+						pilot?.record(role, allowed(role, target) ? "failed" : "paused");
+					throw error;
+				}
 			},
 		};
 	}
 	const read = githubEvidenceRead(input.github);
+	let readFailed = false;
+	let passing = false;
 	const delivery = z.object({
 		installation: z.object({ id: z.literal(installationId) }),
 		repository: z.object({ full_name: z.literal(repository) }),
@@ -108,10 +146,15 @@ export async function prepareCiEngineering(input: {
 		),
 		schedules,
 		queueEnabled: (connection) => allowed("queue", connection),
-		read: (connection, path, signal) => {
+		read: async (connection, path, signal) => {
+			readFailed = false;
 			if (!roles.some((role) => allowed(role, connection)))
 				throw new Error("CI evidence read denied");
-			return read(target, path, signal);
+			readFailed = true;
+			const response = await read(target, path, signal);
+			readFailed = false;
+			pilot?.recordEvidence({ state: "available" });
+			return response;
 		},
 		...(events && {
 			events: {
@@ -123,11 +166,36 @@ export async function prepareCiEngineering(input: {
 						.success,
 			},
 		}),
-		onFailure: (role) =>
-			input.report(JSON.stringify({ event: "agent.schedule_failed", role })),
+		onFailure: (role) => {
+			if (role === "capture") {
+				if (readFailed)
+					pilot?.recordEvidence({ state: "failed", reason: "transport" });
+				else if (
+					!pilot?.failRunning() &&
+					roles.some((candidate) => allowed(candidate, target))
+				)
+					pilot?.recordEvidence({ state: "failed" });
+			} else if (!handledFailures.delete(role)) pilot?.record(role, "failed");
+			input.report(JSON.stringify({ event: "agent.schedule_failed", role }));
+		},
 	});
 	const evidence: EvidenceScheduler = {
 		...scheduler,
+		async pass(connection) {
+			if (passing || !matches(connection)) return scheduler.pass(connection);
+			passing = true;
+			pilot?.beginPass();
+			try {
+				await scheduler.pass(connection);
+				if (matches(connection)) pilot?.recoverStorage();
+			} catch (error) {
+				if (matches(connection)) pilot?.failStorage();
+				throw error;
+			} finally {
+				passing = false;
+				if (matches(connection)) reportPilot();
+			}
+		},
 		close() {
 			if (lifetime.signal.aborted) return;
 			active = false;
@@ -146,6 +214,7 @@ export async function prepareCiEngineering(input: {
 				evidence.close();
 				throw new Error("CI engineering event subscription failed.");
 			}
+			reportPilot();
 		},
 	};
 }

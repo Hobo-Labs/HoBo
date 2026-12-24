@@ -12,11 +12,7 @@ import {
 	KubectlUnavailableError,
 	type KubernetesClient,
 } from "./kubernetes-client.js";
-import {
-	deploymentManifests,
-	packWasmAsOci,
-	sanitizeK8sName,
-} from "./oci-pack.js";
+import { deploymentManifests, sanitizeK8sName } from "./oci-pack.js";
 
 export interface OciContainerDependency {
 	readonly resourceName: string;
@@ -28,9 +24,20 @@ export interface OciContainerDependency {
 export interface OciRuntimeHostOptions {
 	readonly kubernetes?: KubernetesClient;
 	readonly namespace?: string;
-	readonly runtimeImage?: string;
 	readonly containerDependencies?: readonly OciContainerDependency[];
 }
+
+export class OciPrivateComponentUnsupportedError extends Error {
+	readonly code = "HOBO_OCI_PRIVATE_COMPONENT_UNSUPPORTED";
+	constructor(resourceNames: readonly string[]) {
+		super(
+			`The oci host can't run private components yet: ${resourceNames.map((name) => `'${name}'`).join(", ")}. It runs container images only. Use the local host instead: HOBO_YARD_HOST=local.`,
+		);
+		this.name = "OciPrivateComponentUnsupportedError";
+	}
+}
+
+const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
 
 function proxyHandler(k8s: KubernetesClient, service: string): FetchHandler {
 	return async (request) => {
@@ -42,8 +49,26 @@ function proxyHandler(k8s: KubernetesClient, service: string): FetchHandler {
 			path: `${url.pathname}${url.search}`,
 			// oxlint-disable-next-line anti-slop-hobo/no-unstripped-header-forward
 			headers: Object.fromEntries(request.headers.entries()),
-			...(carriesBody ? { body: await request.text() } : undefined),
+			...(carriesBody
+				? {
+						bodyBase64: Buffer.from(await request.arrayBuffer()).toString(
+							"base64",
+						),
+					}
+				: undefined),
 		});
+		const headers = (proxied.headerList ?? Object.entries(proxied.headers)).map(
+			([name, value]): [string, string] => [name, value],
+		);
+		if (NULL_BODY_STATUSES.has(proxied.status)) {
+			return new Response(null, { status: proxied.status, headers });
+		}
+		if (proxied.bodyBase64 !== undefined) {
+			return new Response(Buffer.from(proxied.bodyBase64, "base64"), {
+				status: proxied.status,
+				headers,
+			});
+		}
 		if (proxied.json !== undefined) {
 			return Response.json(proxied.json, {
 				status: proxied.status,
@@ -70,17 +95,6 @@ function claimK8sName(
 	}
 	claimed.set(name, resourceName);
 	return name;
-}
-
-function resolveRuntimeImage(
-	options: OciRuntimeHostOptions,
-	env: NodeJS.ProcessEnv,
-): string {
-	return (
-		options.runtimeImage ??
-		env.HOBO_OCI_RUNTIME_IMAGE ??
-		"docker.io/library/busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"
-	);
 }
 
 export function createOciRuntimeHost(
@@ -140,7 +154,7 @@ export function createOciRuntimeHost(
 				...probe.notes,
 				kubectlNote,
 				`namespace=${namespace}`,
-				"WASM components packed under $HOBO_HOME/oci; scheduled via kubectl transport",
+				"runs container images only; private components need another host",
 				ready && !probe.clusterReachable
 					? "client ready; cluster not required for ensure (servePrivate needs cluster)"
 					: ready
@@ -167,16 +181,24 @@ export function createOciRuntimeHost(
 		},
 		async servePrivate(ctx: ServePrivateContext): Promise<PrivateServeResult> {
 			const emit = ctx.emitProgress ?? (() => {});
-			const env = ctx.env ?? process.env;
+			if (ctx.privateComponents.length > 0) {
+				throw new OciPrivateComponentUnsupportedError(
+					ctx.privateComponents.map((component) => component.resourceName),
+				);
+			}
 			const k8s = clientFor(ctx);
 			const probe = await k8s.probe();
+			if (!probe.ready) {
+				throw new KubectlUnavailableError(
+					`The oci host couldn't run kubectl. Install it, or set HOBO_KUBECTL_BIN to its path. Notes: ${probe.notes.join("; ")}`,
+				);
+			}
 			if (!probe.clusterReachable) {
 				throw new KubectlUnavailableError(
 					`oci host requires a reachable Kubernetes cluster. Notes: ${probe.notes.join("; ")}`,
 				);
 			}
 
-			const runtimeImage = resolveRuntimeImage(options, env);
 			const handlers = new Map<string, FetchHandler>();
 			const imageRefs: string[] = [];
 			const closes: Array<() => Promise<void>> = [];
@@ -217,75 +239,6 @@ export function createOciRuntimeHost(
 						`hobo: oci dependency container ${dep.resourceName} image=${dep.image} → ${pf.loopbackUrl}`,
 					);
 				}
-
-				for (const component of ctx.privateComponents) {
-					if (component.wasmPath === undefined) {
-						throw new Error(
-							`runtime-oci: private '${component.resourceName}' needs wasmPath (built by @hobo/runtime-wasm)`,
-						);
-					}
-					const packed = packWasmAsOci({
-						hoboHome: ctx.hoboHome,
-						resourceName: component.resourceName,
-						wasmPath: component.wasmPath,
-					});
-					imageRefs.push(packed.imageRef);
-					emit(
-						`hobo: oci packed ${component.resourceName} → ${packed.imageRef}`,
-					);
-
-					const name = claimK8sName(claimedNames, component.resourceName);
-					const manifests = deploymentManifests({
-						resourceName: component.resourceName,
-						imageRef: runtimeImage,
-						namespace,
-						...(ctx.bindleEnv !== undefined
-							? { bindleEnv: ctx.bindleEnv }
-							: undefined),
-						labels: {
-							"hobo.dev/bindle": "true",
-							"hobo.dev/wasm-digest": packed.digest
-								.replace("sha256:", "")
-								.slice(0, 63),
-						},
-						containerPort: 8080,
-						containerCommand: [
-							"sh",
-							"-c",
-							[
-								'PREFIX="${GREETING_PREFIX:-hello}"',
-								"while true; do",
-								'  BODY=$(printf \'{"message":"%s, world","greetingPrefix":"%s"}\' "$PREFIX" "$PREFIX")',
-								'  printf "HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\nContent-Length: %s\\r\\nConnection: close\\r\\n\\r\\n%s" "${#BODY}" "$BODY" | nc -l -p 8080',
-								"done",
-							].join("\n"),
-						],
-					});
-					const deployment = manifests[0] as {
-						metadata?: { annotations?: Record<string, string> };
-					};
-					deployment.metadata = {
-						...deployment.metadata,
-						annotations: {
-							...deployment.metadata?.annotations,
-							"hobo.dev/wasm-image-ref": packed.imageRef,
-							"hobo.dev/wasm-digest": packed.digest,
-							"hobo.dev/wasm-layout": packed.layoutDir,
-						},
-					};
-
-					await k8s.apply(manifests);
-					scheduled.push(name);
-					await k8s.waitReady(name);
-					const pf = await k8s.portForward(name, 8080);
-					closes.push(pf.close);
-
-					const invoke = proxyHandler(k8s, name);
-					handlers.set(component.resourceName, invoke);
-					emit(
-						`hobo: oci scheduled ${component.resourceName} deployment/${name} → ${pf.loopbackUrl}`,
-					);
-				}
 			} catch (error) {
 				await Promise.all(closes.map((c) => c()));
 				for (const name of scheduled) {
@@ -303,7 +256,6 @@ export function createOciRuntimeHost(
 					details: {
 						namespace,
 						imageRefs,
-						runtimeImage,
 						client: "kubectl",
 						transport: k8s.transport.name,
 						clusterReachable: true,

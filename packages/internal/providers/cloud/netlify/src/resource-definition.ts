@@ -62,7 +62,9 @@ export type ResourceDefinitionSemanticsData = {
 		readonly data: ContinuityGrade;
 		readonly credentials: CredentialContinuityGrade;
 	};
-	readonly inapplicableChecks?: SelectionCandidate["inapplicableChecks"];
+	readonly inapplicableChecks?: NonNullable<
+		SelectionCandidate["inapplicableChecks"]
+	>;
 	readonly supportsExport: boolean;
 	readonly supportsRotation: boolean;
 	readonly supportsRevocation: boolean;

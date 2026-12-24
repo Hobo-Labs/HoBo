@@ -102,6 +102,9 @@ export type NeonClientOptions = {
 
 export type NeonClient = {
 	createDatabase(input: CreateDatabaseInput): Promise<CreateDatabaseOutcome>;
+	adoptDatabase(
+		input: CreateDatabaseInput,
+	): Promise<CreateDatabaseOutcome | undefined>;
 	getDatabase(databaseId: string): Promise<NeonDatabaseResponse>;
 };
 
@@ -228,9 +231,9 @@ export function createNeonClient(options: NeonClientOptions): NeonClient {
 		);
 	}
 
-	async function createDatabase(
+	async function adoptDatabase(
 		input: CreateDatabaseInput,
-	): Promise<CreateDatabaseOutcome> {
+	): Promise<CreateDatabaseOutcome | undefined> {
 		validateCreateDatabaseInput(input);
 
 		const existing = await options.store.get(input.idempotencyKey);
@@ -254,6 +257,14 @@ export function createNeonClient(options: NeonClientOptions): NeonClient {
 				},
 			);
 		}
+		return undefined;
+	}
+
+	async function createDatabase(
+		input: CreateDatabaseInput,
+	): Promise<CreateDatabaseOutcome> {
+		const adopted = await adoptDatabase(input);
+		if (adopted !== undefined) return adopted;
 
 		const claimed = await options.store.claim({
 			key: input.idempotencyKey,
@@ -340,5 +351,5 @@ export function createNeonClient(options: NeonClientOptions): NeonClient {
 		throw error;
 	}
 
-	return { createDatabase, getDatabase };
+	return { adoptDatabase, createDatabase, getDatabase };
 }

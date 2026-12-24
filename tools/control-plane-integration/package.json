@@ -12,15 +12,21 @@
 		"@hobo/control-plane": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-cqrs": "workspace:*",
+		"@hobo/data-eventstore-postgres": "workspace:*",
+		"@hobo/economics-backend-routing": "workspace:*",
+		"@hobo/economics-broker": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@types/node": "^24.13.2",
+		"@types/pg": "8.23.1",
+		"pg": "8.22.0",
 		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here"
 	}
 }

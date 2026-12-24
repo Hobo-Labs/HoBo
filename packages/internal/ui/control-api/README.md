@@ -204,6 +204,106 @@ actions. A completed request can still report a failed health check.
 Reconcile an uncertain outcome with `inspect` before creating another plan.
 See `contracts/pacts/control-operations.pact.json` for wire examples.
 
+### Show owners the application
+
+Attach an `ApplicationObserver` as `application` on the handler returned by
+`operations.resolve` to show owners what is running, what failed and what to
+do next. `observe()` returns an `ApplicationObservation` from
+`@hobo/management/operations` for the same scope and revision as the SDK
+observation. Another scope is refused with 403. A failed read, invalid data or
+another revision shows as unknown.
+
+```ts
+import type { ApplicationObserver } from "@hobo/ui-control-api";
+
+function withApplication(
+  resource: ResourceCommandHost,
+  application: ApplicationObserver,
+) {
+  return Object.assign(resourceCommands(resource), { application });
+}
+```
+
+Read both observations from the same probe. The SDK condition decides which
+change can be planned. When the application shows a failure that the SDK
+condition does not, the page says to diagnose again before planning a change.
+`observe` receives an abort signal and has ten seconds to answer, or the
+observer's `timeoutMs`. After that the application shows as unknown.
+
+Report only what a probe or the owner confirmed and leave everything else out.
+The page shows missing facts as unknown and never infers a model connection
+from private chats. Logs carry reason codes, never message text. Each failure
+shows its owner action and a correlation ID to quote to support.
+
+An observation is current for five minutes. After that the page asks for a
+refresh and hides the link to the application. A loopback address is a link only
+when the console is opened on that computer. A refresh only reads. **Plan
+pause**, **Plan resume** and **Plan retry** use the same review, approval and
+execution as every other change, and need the matching `pause`, `resume` and
+`retry` effects on the SDK host. While a change is approved or started, the
+page address keeps its operation ID, so reopening it checks progress and does
+not run the change again.
+
+List the changes the host can carry out as `actions` on the handler, for example
+`["retry", "pause", "resume"]`. The page then hides every other change. The list
+is read after each observation, so it can change with the deployment. Leave it
+out to show them all.
+
+Give the observer a `confirm(revision)` function to let the owner record that
+the application replied. The page offers **Confirm a reply** while the model is
+unknown and the application is reachable. Only the resource owner can
+confirm, and only the revision that runs. Return false to refuse, and
+report the confirmation as `owner-confirmed` in later observations.
+
+### Sign in a local owner
+
+A host without its own sign-in can add `redeem(code)` to the `operations` mount.
+Print a link to `/operations/sign-in#<code>` where only the owner can read it.
+`redeem` returns a new session value for a valid code and undefined otherwise.
+Accept each code once and expire it. A code has 43 to 128 letters, digits,
+hyphens or underscores, such as 32 random bytes in base64url. The page keeps
+the session in the browser’s storage for that address and port and sends it as
+the `x-hobo-operations-session` header. Read it in `operations.resolve` with
+`operationSession(request)` and compare it with the value you issued. No cookie
+is set, because browsers send cookies to every port on an address and the
+deployed application often shares it.
+
+`/operations` then serves its empty page to anyone who can reach the server.
+Every observation and change still needs the session.
+
+### Restart, alert and report
+
+**Plan restart** needs a `restart` effect on the SDK host. A restart runs once
+and is refused for five minutes after the previous one started. If the host
+does not answer afterwards, the result is unknown and the button becomes
+**Check again**, which only reads. Only the executor named in the plan can
+check it.
+
+Add `history(signal)` to the `ApplicationObserver` to show alerts. Return the
+earlier observations of the same deployment, back to the start of each active
+alert. The page folds them with the latest one into at most one alert each for
+disk, reachability and backup. A failed read says that alert history is
+unavailable and never clears an alert. Nothing is sent to anyone.
+
+Set `backup` only from a job that restored and checked its copy. Without it the
+page shows the backup as unknown and raises no backup alert.
+
+Add `support` with the deployment's `scope` and `reports`, one `SupportReports`
+from `@hobo/management/operations`, to let
+the owner preview, download and erase a redacted report. Keep the same instance
+for every request, because reports live in its memory, and give it the clock of
+the observer. A preview is refused while alert history is unavailable. The page and
+`POST /v1/operations/report` offer them only to a session whose SDK `audit`
+succeeds, which is the owner. Access is checked again before each
+reply. Reading and erasing a report never contact the deployment, so both work
+while its host is unreachable.
+
+| Body | Reply |
+| --- | --- |
+| `{"intent":"preview"}` | `{"status":"reported","report":{…}}` |
+| `{"intent":"read","reportId":"…"}` | The same report, or 404 once it is erased |
+| `{"intent":"cancel","reportId":"…"}` | `{"status":"erased"}` |
+
 ### Bind the application stack
 
 Attach the Platform SDK host inside the authenticated operations resolver.

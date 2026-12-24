@@ -4,7 +4,10 @@ import { parseLocalContainerApproval } from "../src/_generated/cue/localcontaine
 import { parseJsonValue } from "../src/json.js";
 import {
 	hasProjectContainers,
+	localContainerControl,
 	localContainerEngine,
+	mountedVolumes,
+	refuseProjectDrift,
 	removeLocalContainers,
 } from "../src/local-container-engine.js";
 import type { LocalContainerPlan } from "../src/local-container-plan.js";
@@ -230,15 +233,16 @@ type Running = { id: string; name: string; modes: string[]; mounts: object[] };
 function volumeCommand(
 	args: readonly string[],
 	options: Record<string, string> | null,
+	project = projectName,
 ) {
 	const name = `${projectName}_data`;
 	return args[1] === "ls"
 		? name
-		: JSON.stringify({ name, driver: "local", options });
+		: JSON.stringify({ name, driver: "local", project, options });
 }
 const gone = "6".repeat(64);
 const password = "17".repeat(32);
-function fixture() {
+function fixture(destination?: LocalContainerPlan["approval"]["destination"]) {
 	const before: Member[] = [];
 	const state = {
 		imageIds: [images.web, images.db],
@@ -249,6 +253,7 @@ function fixture() {
 		incompleteShutdown: false,
 		networkDrift: undefined as ((networks: Networks) => void) | undefined,
 		volumeOptions: null as Record<string, string> | null,
+		volumeProject: projectName,
 		others: [] as Running[],
 		vanished: [] as string[],
 		replacement: undefined as Running | undefined,
@@ -283,7 +288,7 @@ function fixture() {
 			case "network":
 				return networkCommand(args, current, state.networkDrift);
 			case "volume":
-				return volumeCommand(args, state.volumeOptions);
+				return volumeCommand(args, state.volumeOptions, state.volumeProject);
 			case "compose":
 				if (!stdin) throw new Error("Missing Compose input");
 				compose.push({ args, stdin });
@@ -303,12 +308,14 @@ function fixture() {
 			new Response(null, { status: state.status }),
 	);
 	const engine = localContainerEngine(
-		plan,
+		destination
+			? { ...plan, approval: { ...plan.approval, destination } }
+			: plan,
 		snapshot,
 		{ DB_PASSWORD: password },
 		{ run, fetch: http },
 	);
-	return { state, commands, compose, http, engine };
+	return { state, commands, compose, http, engine, run };
 }
 
 type Fixture = ReturnType<typeof fixture>;
@@ -374,6 +381,27 @@ describe("local container lifecycle", () => {
 		)) {
 			expect(args).toContain(`label=com.docker.compose.project=${projectName}`);
 		}
+	});
+
+	it("refuses a volume with an unknown owner before any mutation", async () => {
+		const { state, engine, compose } = fixture();
+		state.volumeProject = "";
+		await expect(engine.start()).rejects.toThrow(
+			/^Volume data has an unknown owner\. .*Approve it as an adopted volume/u,
+		);
+		expect(compose).toEqual([]);
+	});
+
+	it("hands an adopted volume to Compose as external so that Compose never owns it", async () => {
+		const { state, engine, compose } = fixture({
+			minFreeDiskMib: 0,
+			adoptedVolumes: ["data"],
+		});
+		state.volumeProject = "";
+		await expect(engine.start()).resolves.toMatchObject({ status: 200 });
+		expect(parseJsonValue(compose[0]?.stdin ?? "")).toMatchObject({
+			volumes: { data: { external: true, name: `${projectName}_data` } },
+		});
 	});
 
 	it.each([
@@ -1125,5 +1153,61 @@ describe("local container drift", () => {
 		);
 		expect(docker.containers.size).toBe(0);
 		expect(docker.volumes.size).toBe(1);
+	});
+});
+
+describe("mounted volumes", () => {
+	it("lists each volume once and asks Docker nothing more without containers", async () => {
+		const run = vi
+			.fn(async (_args: string[]) => "")
+			.mockResolvedValueOnce("1\n2")
+			.mockResolvedValueOnce("shared\nanonymous\n\nshared");
+		expect(await mountedVolumes(projectName, run)).toEqual([
+			"anonymous",
+			"shared",
+		]);
+		expect(run.mock.calls[1]?.[0].slice(-2)).toEqual(["1", "2"]);
+		run.mockClear();
+		expect(await mountedVolumes(projectName, run)).toEqual([]);
+		expect(run).toHaveBeenCalledOnce();
+	});
+});
+
+describe("local container control", () => {
+	it("refuses drift from the approval before a change starts anything", async () => {
+		const { run, state } = fixture();
+		state.running = true;
+		await expect(
+			refuseProjectDrift(plan, snapshot, run),
+		).resolves.toBeUndefined();
+		state.networkDrift = ([network]) => {
+			if (network) network.peers["9".repeat(64)] = { Name: "outsider" };
+		};
+		await expect(refuseProjectDrift(plan, snapshot, run)).rejects.toThrow();
+	});
+
+	it("waits for health after a start and names the service that failed", async () => {
+		const { run, state } = fixture();
+		state.running = true;
+		const set = (health: string) => {
+			state.active = state.active.map((member) => ({ ...member, health }));
+		};
+		set("starting");
+		const calls: string[] = [];
+		const control = localContainerControl(plan, async (args, ...rest) => {
+			if (args[0] !== "compose") return run(args, ...rest);
+			calls.push(args.slice(3).join(" "));
+			return "";
+		});
+		const resumed = control.resume();
+		setTimeout(() => set("healthy"), 200);
+		await resumed;
+		expect(calls).toEqual(["start"]);
+		set("unhealthy");
+		await expect(control.retry()).rejects.toThrow("Service web is unhealthy");
+		expect(calls.slice(1)).toEqual([
+			"restart --no-deps --timeout 10 web db",
+			"start",
+		]);
 	});
 });

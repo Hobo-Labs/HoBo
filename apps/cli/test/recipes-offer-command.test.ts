@@ -9,6 +9,7 @@ import {
 } from "@hobo/manifest-profiles";
 import { repoPath } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
+import { createDefaultYardRuntime } from "../src/index.js";
 import {
 	createOfferCommand,
 	formatGuestOfferReview,
@@ -53,10 +54,12 @@ function context(cwd: string) {
 // SAFETY: assertion required at this I/O or test boundary.
 const NO_FLAGS = {} as never;
 
+const runtime = createDefaultYardRuntime({ env: {} });
+
 describe("hobo recipes", () => {
 	it("lists every registered recipe with its claim terms", async () => {
 		// SAFETY: assertion required at this I/O or test boundary.
-		const result = await createRecipesCommand().run({
+		const result = await createRecipesCommand({ runtime }).run({
 			args: ["list"],
 			flags: NO_FLAGS,
 			context: context(process.cwd()),
@@ -71,7 +74,7 @@ describe("hobo recipes", () => {
 	it("shows a recipe's Yards, placements, and required consents", async () => {
 		const [first] = listRecipeSummaries();
 		// SAFETY: assertion required at this I/O or test boundary.
-		const result = await createRecipesCommand().run({
+		const result = await createRecipesCommand({ runtime }).run({
 			args: ["show", must(first, "first").recipeId],
 			flags: NO_FLAGS,
 			context: context(process.cwd()),
@@ -90,7 +93,7 @@ describe("hobo recipes", () => {
 
 	it("refuses an unknown recipe id rather than guessing", async () => {
 		// SAFETY: assertion required at this I/O or test boundary.
-		const result = await createRecipesCommand().run({
+		const result = await createRecipesCommand({ runtime }).run({
 			args: ["show", "recipe.nope/v1"],
 			flags: NO_FLAGS,
 			context: context(process.cwd()),
@@ -272,23 +275,18 @@ it("explains claim deadlines and release terms without assuming billed expiry", 
 		expect.stringMatching(
 			/edge claim deadline .*Z .* local time.*provider may retain/u,
 		),
+		expect.stringMatching(/^Cost after the trial: unknown\./u),
 		expect.stringContaining("Confirm renewed terms"),
 	]);
+	expect(formatGuestOfferReview([lease], "USD 8.00")[1]).toContain(
+		"about USD 8.00 each month",
+	);
 	expect(
 		formatGuestOfferReview([{ ...lease, cleanupPolicy: "delete" }])[0],
 	).toContain("deletes unclaimed resources");
 });
 
 describe("hobo offer", () => {
-	// SAFETY: assertion required at this I/O or test boundary.
-	const runtime = {
-		registry: {
-			definitions: () => [],
-			providers: () => [],
-			catalogHash: "sha256:0",
-		},
-	} as never;
-
 	it("asks for a recipe id rather than picking one", async () => {
 		// SAFETY: assertion required at this I/O or test boundary.
 		const result = await createOfferCommand({ runtime }).run({
@@ -315,7 +313,7 @@ describe("hobo offer", () => {
 		const dir = await tempDir("hobo-offer-empty-");
 		// SAFETY: assertion required at this I/O or test boundary.
 		const result = await createOfferCommand({ runtime }).run({
-			args: ["recipe.cloudflare.claimable-webhook-inbox/v1"],
+			args: ["recipe.netlify.claimable-generated-report/v1"],
 			// SAFETY: assertion required at this I/O or test boundary.
 			flags: { home: dir } as never,
 			context: context(dir),
@@ -339,7 +337,7 @@ describe("hobo offer", () => {
 			now: () => 1_754_700_000_000,
 		});
 		const input = {
-			args: ["recipe.cloudflare.claimable-webhook-inbox/v1"],
+			args: ["recipe.netlify.claimable-generated-report/v1"],
 			flags: { home: dir },
 			context: context(dir),
 		};
@@ -370,7 +368,7 @@ it("lists a project recipe installed with a native Yard and refuses a serialized
 		flags: NO_FLAGS,
 		context: context(dir),
 	};
-	const shown = await createRecipesCommand().run(input);
+	const shown = await createRecipesCommand({ runtime }).run(input);
 	expect(shown.code).toBe("HOBO_RECIPES_SHOWN");
 	expect(shown.data).toMatchObject({
 		yards: [{ yardId: "reports", providerId: "cloudflare" }],
@@ -381,7 +379,7 @@ it("lists a project recipe installed with a native Yard and refuses a serialized
 		path.join(bad, ".hobo", "recipes.mjs"),
 		`import recipes from ${JSON.stringify(example.href)}; export default JSON.parse(JSON.stringify(recipes));`,
 	);
-	const rejected = await createRecipesCommand().run({
+	const rejected = await createRecipesCommand({ runtime }).run({
 		...input,
 		context: context(bad),
 	});

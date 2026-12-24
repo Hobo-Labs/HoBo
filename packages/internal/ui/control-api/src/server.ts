@@ -34,6 +34,7 @@ import {
 	createActionListener as bindActions,
 	type CdActionMount,
 } from "./cd-actions.js";
+import { signInFormat } from "./owner-session.js";
 
 /**
  * A `/v1/cd/` request as the CD handler sees it (structurally identical to
@@ -223,7 +224,10 @@ export async function createControlApiServer(
 				}
 				if (
 					req.url === "/operations" ||
+					req.url === "/operations/sign-in" ||
 					req.url === "/v1/operations" ||
+					req.url === "/v1/operations/confirm" ||
+					req.url === "/v1/operations/report" ||
 					req.url === "/v1/operations/stack"
 				) {
 					const { operationRoute } = await import("./operations.js");
@@ -725,6 +729,65 @@ function controlApiDocument(
 								responses: { "200": { description: "Deployment console" } },
 							},
 						},
+						...(operations.redeem && {
+							"/operations/sign-in": {
+								get: {
+									summary: "Show the owner sign-in page",
+									responses: { "200": { description: "Sign-in page" } },
+								},
+								post: {
+									summary: "Exchange a one-use sign-in code for a session",
+									requestBody: {
+										required: true,
+										content: {
+											"application/json": {
+												schema: {
+													type: "object",
+													additionalProperties: false,
+													required: ["code"],
+													properties: {
+														code: { type: "string", pattern: signInFormat },
+													},
+												},
+											},
+										},
+									},
+									responses: {
+										"200": { description: "The session value" },
+										"403": { description: "Code unknown, used or expired" },
+									},
+								},
+							},
+						}),
+						"/v1/operations/confirm": {
+							post: {
+								summary: "Record that the owner saw the application reply",
+								requestBody: {
+									required: true,
+									content: {
+										"application/json": {
+											schema: {
+												type: "object",
+												additionalProperties: false,
+												required: ["intent", "revision"],
+												properties: {
+													intent: { type: "string", enum: ["confirm"] },
+													revision: { type: "string" },
+												},
+											},
+										},
+									},
+								},
+								responses: {
+									"200": { description: "Confirmation recorded" },
+									"400": { description: "Invalid command" },
+									"403": { description: "Resource access denied" },
+									"409": {
+										description: "Another revision, or not supported",
+									},
+								},
+							},
+						},
 						"/v1/operations/stack": {
 							post: {
 								summary:
@@ -778,6 +841,49 @@ function controlApiDocument(
 											"Application stack unavailable for this session",
 									},
 									"409": { description: "Stale review or observation" },
+									"503": { description: "Refresh before retrying" },
+								},
+							},
+						},
+						"/v1/operations/report": {
+							post: {
+								summary:
+									"Preview, read or erase the owner's redacted support report",
+								requestBody: {
+									required: true,
+									content: {
+										"application/json": {
+											schema: {
+												oneOf: [
+													{
+														type: "object",
+														additionalProperties: false,
+														required: ["intent"],
+														properties: { intent: { const: "preview" } },
+													},
+													{
+														type: "object",
+														additionalProperties: false,
+														required: ["intent", "reportId"],
+														properties: {
+															intent: { enum: ["read", "cancel"] },
+															reportId: {
+																type: "string",
+																pattern: "^[a-f0-9]{24}$",
+															},
+														},
+													},
+												],
+											},
+										},
+									},
+								},
+								responses: {
+									"200": { description: "Report or erasure" },
+									"400": { description: "Unreadable command" },
+									"403": { description: "The caller is not the owner" },
+									"404": { description: "No such report is held" },
+									"409": { description: "Reports are not configured" },
 									"503": { description: "Refresh before retrying" },
 								},
 							},

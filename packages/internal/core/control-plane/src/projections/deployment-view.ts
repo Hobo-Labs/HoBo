@@ -1,8 +1,12 @@
-import type { JsonValue } from "@hobo/core";
+import type { EventEnvelope, JsonValue, PrincipalRef } from "@hobo/core";
 import { isJsonObject, isJsonString } from "@hobo/core/json";
 import { compareCodeUnits } from "@hobo/core/order";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
 import { CLOUD_EVENTS } from "../events.js";
+import {
+	type AccountIdentity,
+	advanceDeploymentOwnership,
+} from "../orchestrator/ownership.js";
 import type { DeploymentPlan, PlanRemediation } from "../plan-types.js";
 
 export interface DeploymentDecisionRow {
@@ -56,7 +60,11 @@ export interface DeploymentViewRow {
 		}
 	>;
 	rollback?: { reason: string; targetSetId: string };
-	owner?: { kind: string; id: string };
+	owner?: PrincipalRef;
+	holder?: PrincipalRef;
+	holderIdentity?: AccountIdentity;
+	pendingClaimBy?: PrincipalRef;
+	pendingClaimIdentity?: AccountIdentity;
 	claimed?: boolean;
 	imported?: boolean;
 }
@@ -75,6 +83,26 @@ function base(
 	if (row.reconciliations !== undefined)
 		copy.reconciliations = { ...row.reconciliations };
 	return copy;
+}
+
+function owned(
+	row: DeploymentViewRow,
+	event: EventEnvelope,
+): DeploymentViewRow {
+	return {
+		...row,
+		...advanceDeploymentOwnership(
+			{
+				owner: row.owner,
+				holder: row.holder,
+				holderIdentity: row.holderIdentity,
+				claimed: row.claimed,
+				pendingClaimBy: row.pendingClaimBy,
+				pendingClaimIdentity: row.pendingClaimIdentity,
+			},
+			event,
+		),
+	};
 }
 
 function clearReconciliation(row: DeploymentViewRow, resourceId: string): void {
@@ -98,10 +126,7 @@ export const deploymentViewProjection: Projection<DeploymentViewRow> =
 				const next = base(row, data.deploymentId);
 				if (next.reconciliations === undefined) next.status = "requested";
 				next.bindleHash = data.bindleHash;
-				if (next.owner === undefined && event.actor) {
-					next.owner = { kind: event.actor.kind, id: event.actor.id };
-				}
-				return next;
+				return owned(next, event);
 			},
 			[CLOUD_EVENTS.DeploymentImported]: (row, event) => {
 				const data = event.data as {
@@ -117,20 +142,11 @@ export const deploymentViewProjection: Projection<DeploymentViewRow> =
 					if (next.reconciliations?.[resourceId] === undefined)
 						next.resources[resourceId] = "provisioned";
 				}
-				if (next.owner === undefined && event.actor) {
-					next.owner = { kind: event.actor.kind, id: event.actor.id };
-				}
-				return next;
+				return owned(next, event);
 			},
 			[CLOUD_EVENTS.DeploymentClaimed]: (row, event) => {
-				const data = event.data as {
-					deploymentId: string;
-					newOwner: { kind: string; id: string };
-				};
-				const next = base(row, data.deploymentId);
-				next.owner = { kind: data.newOwner.kind, id: data.newOwner.id };
-				next.claimed = true;
-				return next;
+				const data = event.data as { deploymentId: string };
+				return owned(base(row, data.deploymentId), event);
 			},
 			[CLOUD_EVENTS.MatchDecided]: (row, event) => {
 				const data = event.data as DeploymentDecisionRow & {

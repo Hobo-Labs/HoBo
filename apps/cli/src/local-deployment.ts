@@ -1,8 +1,21 @@
 import { type ChildProcess, fork } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+	accessSync,
+	constants,
+	existsSync,
+	lstatSync,
+	readFileSync,
+} from "node:fs";
+import {
+	mkdir,
+	readFile,
+	realpath,
+	rename,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
@@ -26,11 +39,18 @@ import {
 import { defaultHoboHome } from "./hobo-home.js";
 import { isJsonObject, isJsonString } from "./json.js";
 import {
+	changedCredentials,
+	credentialProofs,
+} from "./local-container-credentials.js";
+import {
 	interruptedByDrift,
 	LocalContainerQuarantineError,
+	mountedVolumes,
 } from "./local-container-engine.js";
+import { containerProjectIdentity } from "./local-container-plan.js";
 import {
 	type InterruptedStartCleanup,
+	localContainersRemain,
 	stopAbandonedLocalContainers,
 	stopInterruptedLocalStart,
 } from "./local-containers.js";
@@ -43,7 +63,10 @@ import {
 	isLocalDeploymentFingerprint,
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
-import { acquireLocalDeploymentLock } from "./local-deployment-lock.js";
+import {
+	acquireLocalDeploymentLock,
+	LOCK_FILE,
+} from "./local-deployment-lock.js";
 import {
 	advancingPhases,
 	isLocalWorkerPhase,
@@ -56,6 +79,53 @@ const RECEIPT_FILE = "local-deployment.json";
 const TOKEN_FILE = "local-deployment.token";
 const CONTAINER_HOME_FILE = "local-container-home.json";
 export const LOCAL_DEPLOYMENT_SCHEMA = "hobo.local-deployment/v1";
+
+class LocalControlFailure extends Error {
+	constructor(readonly status: number) {
+		super(`Local deployment control failed (HTTP ${status})`);
+	}
+}
+
+export class LocalDeploymentUnhealthy extends Error {
+	readonly remediation = [
+		"Run `hobo down`, then `hobo up`. Stored data is kept.",
+	];
+	constructor() {
+		super(
+			"The deployment is recorded as running but its services are not healthy. Docker may have restarted.",
+		);
+	}
+}
+
+export class LocalDeploymentAccessDenied extends Error {
+	constructor() {
+		super(
+			"This account cannot read the deployment. Use the account that ran `hobo up` for this project.",
+		);
+	}
+}
+
+function asDeployingAccount<Result>(read: () => Result): Result {
+	try {
+		return read();
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "EACCES")
+			throw new LocalDeploymentAccessDenied();
+		throw error;
+	}
+}
+
+function present(path: string) {
+	return asDeployingAccount(
+		() => lstatSync(path, { throwIfNoEntry: false }) !== undefined,
+	);
+}
+
+function requireWritable(paths: readonly string[]) {
+	for (const path of paths)
+		if (present(path))
+			asDeployingAccount(() => accessSync(path, constants.W_OK));
+}
 
 function directory(projectDir: string) {
 	return join(resolve(projectDir), ".hobo");
@@ -75,10 +145,10 @@ export async function readLocalDeployment(
 	projectDir: string,
 ): Promise<LocalDeploymentReceipt | undefined> {
 	const path = join(directory(projectDir), RECEIPT_FILE);
-	if (!existsSync(path)) return undefined;
+	if (!present(path)) return undefined;
 	const receipt = fromJson(
 		LocalDeploymentReceiptSchema,
-		JSON.parse(await readFile(path, "utf8")),
+		JSON.parse(asDeployingAccount(() => readFileSync(path, "utf8"))),
 	);
 	const control = new URL(receipt.controlUrl);
 	if (
@@ -107,9 +177,11 @@ async function controlRequest(
 	options: {
 		readonly shutdown?: boolean;
 		readonly replacing?: boolean;
+		readonly proven?: boolean;
 		readonly localContainerDigest?: string;
+		readonly localContainerSecrets?: Record<string, string>;
 	} = {},
-): Promise<void> {
+): Promise<string[]> {
 	const { shutdown, localContainerDigest } = options;
 	const token = await readFile(
 		join(directory(receipt.projectDir), TOKEN_FILE),
@@ -135,9 +207,9 @@ async function controlRequest(
 		const refusal = quarantineRefusal.safeParse(
 			await response.json().catch(() => undefined),
 		);
-		throw refusal.success
-			? new LocalContainerQuarantineError(refusal.data.quarantine)
-			: new Error(`Local deployment control failed (HTTP ${response.status})`);
+		if (refusal.success)
+			throw new LocalContainerQuarantineError(refusal.data.quarantine);
+		throw new LocalControlFailure(response.status);
 	}
 	const body: unknown = await response.json();
 	if (
@@ -158,6 +230,21 @@ async function controlRequest(
 		throw new Error(
 			"Local container deployment changed. Run hobo down before changing targets.",
 		);
+	const { credentials } = body;
+	if (!isJsonObject(credentials)) {
+		if (options.proven)
+			throw new Error(
+				"The running services were started by an earlier HoBo version that cannot confirm their credentials. They were left running and no entry was changed. Run hobo down, then repeat this command.",
+			);
+		return [];
+	}
+	const changed = changedCredentials(
+		credentialProofs(token, options.localContainerSecrets ?? {}),
+		credentials,
+	);
+	return options.replacing
+		? changed.filter((key) => credentials[key] !== undefined)
+		: changed;
 }
 
 export async function recordLocalDeployment(
@@ -229,11 +316,38 @@ async function stopContainerWorker(child: ChildProcess) {
 
 async function readContainerHome(projectDir: string) {
 	const path = join(directory(projectDir), CONTAINER_HOME_FILE);
-	if (!existsSync(path)) return undefined;
-	const home: unknown = JSON.parse(await readFile(path, "utf8"));
+	if (!present(path)) return undefined;
+	const home: unknown = JSON.parse(
+		asDeployingAccount(() => readFileSync(path, "utf8")),
+	);
 	if (!isJsonString(home) || !isAbsolute(home))
 		throw new Error("Invalid local container home record");
 	return home;
+}
+
+const CONTAINER_START_DEADLINE_MS = 480_000;
+
+export function retainedExpiry(
+	input: {
+		readonly previous: string | undefined;
+		readonly requestedSeconds: number;
+		readonly rotating: boolean;
+		readonly unchanged: boolean;
+	},
+	now = Date.now(),
+): string | undefined {
+	const { previous, requestedSeconds, rotating, unchanged } = input;
+	if (!previous || requestedSeconds > 0 || (!rotating && !unchanged))
+		return undefined;
+	if (Date.parse(previous) - now >= CONTAINER_START_DEADLINE_MS)
+		return previous;
+	throw new Error(
+		"This temporary deployment has expired or expires too soon to restart. No credential was changed. Add --anonymous to start it for another period.",
+	);
+}
+
+export async function localDeploymentLease(projectDir: string) {
+	return (await readLocalDeployment(projectDir))?.leaseId ?? null;
 }
 
 export async function startLocalDeployment(
@@ -246,9 +360,17 @@ export async function startLocalDeployment(
 		readonly expectedLeaseId?: string | null;
 		readonly localContainerDigest?: string;
 		readonly localContainerSecrets?: Record<string, string>;
+		readonly localContainerAccess?: string | undefined;
+		readonly credentialsCurrent?:
+			| ((leaseId: string | null) => Promise<boolean>)
+			| undefined;
+		readonly rotateLocalContainerAccess?:
+			| (() => Promise<Record<string, string>>)
+			| undefined;
 		readonly onPhase?: (phase: LocalStartPhase) => void;
 	},
 	stopContainers = stopAbandonedLocalContainers,
+	containersRemain = localContainersRemain,
 ): Promise<{ receipt: LocalDeploymentReceipt; reused: boolean }> {
 	const {
 		expectedContentFingerprint,
@@ -256,6 +378,9 @@ export async function startLocalDeployment(
 		staticSite,
 		localContainerDigest,
 		localContainerSecrets,
+		localContainerAccess,
+		rotateLocalContainerAccess,
+		credentialsCurrent,
 		onPhase,
 		...launch
 	} = input;
@@ -278,6 +403,11 @@ export async function startLocalDeployment(
 	}
 	const approval =
 		localContainerDigest === undefined ? {} : { localContainerDigest };
+	const rotating = rotateLocalContainerAccess !== undefined;
+	const credentials = {
+		proven: rotating,
+		...(localContainerSecrets && { localContainerSecrets }),
+	};
 	const projectDir = resolve(launch.projectDir);
 	const hoboHome = resolve(launch.hoboHome);
 	const dir = directory(projectDir);
@@ -307,24 +437,25 @@ export async function startLocalDeployment(
 			throw new Error(
 				"This project already has a deployment owned by a different lease",
 			);
+		let replacing = false;
 		if (existing) {
 			let healthy = false;
+			let changedKeys: string[] = [];
 			try {
-				await controlRequest(
+				changedKeys = await controlRequest(
 					existing,
 					existing.contentFingerprint === contentFingerprint
-						? approval
-						: { replacing: true },
+						? { ...approval, ...credentials }
+						: { replacing: true, ...credentials },
 				);
 				healthy = true;
 			} catch (error) {
-				if (processAlive(existing.pid)) throw error;
-				if (
-					existing.componentHost === "oci" &&
-					(!localContainerDigest || existing.hoboHome !== hoboHome)
-				)
-					await stopContainers(projectDir, existing.hoboHome);
-				await clearLocalDeployment(existing, "process-exited");
+				if (processAlive(existing.pid))
+					throw existing.componentHost === "oci" &&
+						error instanceof LocalControlFailure &&
+						error.status === 503
+						? new LocalDeploymentUnhealthy()
+						: error;
 			}
 			if (healthy) {
 				const bindings = [
@@ -343,7 +474,18 @@ export async function startLocalDeployment(
 					throw new Error(
 						"An existing permanent deployment must be stopped before requesting a temporary lease",
 					);
-				if (existing.contentFingerprint === contentFingerprint) {
+				const replacedData = changedKeys.filter(
+					(key) => key !== localContainerAccess,
+				);
+				if (replacedData.length > 0)
+					throw new Error(
+						`The running services use a different ${replacedData.join(", ")} from the one in the CD owner store. They were left running. Restore the original entry, then run hobo up again.`,
+					);
+				if (
+					existing.contentFingerprint === contentFingerprint &&
+					changedKeys.length === 0 &&
+					!rotating
+				) {
 					if (
 						expectedContentFingerprint !== undefined &&
 						(await fingerprintLocalDeployment(projectDir, hoboHome)) !==
@@ -361,12 +503,49 @@ export async function startLocalDeployment(
 					throw new Error(
 						"Local project inputs changed before worker replacement",
 					);
-				await controlRequest(existing, { shutdown: true });
+				replacing = true;
 			}
+		}
+		if (
+			credentialsCurrent &&
+			!(await credentialsCurrent(existing?.leaseId ?? null))
+		)
+			throw new Error(
+				"Another hobo command changed this deployment while its credentials were being read. Run hobo up again.",
+			);
+		const expiresAt = retainedExpiry({
+			previous: existing?.expiresAt,
+			requestedSeconds: launch.ttlSeconds,
+			rotating,
+			unchanged:
+				replacing && existing?.contentFingerprint === contentFingerprint,
+		});
+		if (rotating && !replacing && (await containersRemain(projectDir)))
+			throw new Error(
+				"Containers from this Bindle remain but the process that managed them has stopped. HoBo changed nothing. Run hobo down, then repeat hobo up --rotate-access. Add --anonymous if the deployment was temporary.",
+			);
+		const secrets = rotateLocalContainerAccess
+			? { ...localContainerSecrets, ...(await rotateLocalContainerAccess()) }
+			: localContainerSecrets;
+		if (existing && replacing)
+			await controlRequest(existing, { shutdown: true });
+		else if (existing) {
+			if (
+				existing.componentHost === "oci" &&
+				(!localContainerDigest || existing.hoboHome !== hoboHome)
+			)
+				await stopContainers(projectDir, existing.hoboHome);
+			await clearLocalDeployment(existing, "process-exited");
 		}
 		const token = randomBytes(32).toString("base64url");
 		const config = create(LocalDeploymentLaunchSchema, {
 			...launch,
+			...(expiresAt && {
+				ttlSeconds: Math.max(
+					1,
+					Math.ceil((Date.parse(expiresAt) - Date.now()) / 1000),
+				),
+			}),
 			projectDir,
 			hoboHome,
 			leaseId: randomUUID(),
@@ -398,7 +577,7 @@ export async function startLocalDeployment(
 									"Local deployment did not become ready before the startup deadline",
 								),
 							),
-						localContainerDigest ? 480_000 : 120_000,
+						localContainerDigest ? CONTAINER_START_DEADLINE_MS : 120_000,
 					);
 					const finish = () => clearTimeout(timer);
 					child.once("error", (error) => {
@@ -456,7 +635,8 @@ export async function startLocalDeployment(
 						launch: toJson(LocalDeploymentLaunchSchema, config),
 						...approval,
 						staticSite,
-						localContainerSecrets,
+						expiresAt,
+						localContainerSecrets: secrets,
 					});
 				},
 			);
@@ -466,7 +646,12 @@ export async function startLocalDeployment(
 				JSON.stringify(toJson(LocalDeploymentReceiptSchema, receipt)),
 			);
 			await recordLocalDeployment(receipt, "deployment.LocalStarted", "up");
-			await controlRequest(receipt, approval);
+			const mismatched = await controlRequest(receipt, {
+				...approval,
+				...(secrets && { proven: true, localContainerSecrets: secrets }),
+			});
+			if (mismatched.length > 0)
+				throw new Error("The worker did not start with the stored credentials");
 			child.send({ type: "committed" });
 			child.disconnect();
 			child.unref();
@@ -520,7 +705,8 @@ async function stopUnrecordedStart(
 	stopInterruptedStart: typeof stopInterruptedLocalStart,
 ): Promise<InterruptedStartCleanup> {
 	const dir = directory(projectDir);
-	if (!existsSync(dir)) return "none";
+	if (!present(dir)) return "none";
+	requireWritable([dir, join(dir, LOCK_FILE)]);
 	const releaseLock = acquireLocalDeploymentLock(dir);
 	try {
 		if (await readLocalDeployment(projectDir))
@@ -539,13 +725,25 @@ async function stopUnrecordedStart(
 	}
 }
 
-function refuseQuarantine(
+function refuseUnsafeStop(
 	run: CommandModule<"down">["run"],
 ): CommandModule<"down">["run"] {
 	return async (input) => {
 		try {
 			return await run(input);
 		} catch (error) {
+			if (error instanceof LocalDeploymentAccessDenied)
+				return {
+					ok: false,
+					status: "refused",
+					code: "HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED",
+					message:
+						"hobo down: this account cannot read the deployment. HoBo changed nothing.",
+					remediation: [
+						"Run `hobo down` with the account that ran `hobo up` for this project.",
+					],
+					data: { command: "down" },
+				};
 			if (!(error instanceof LocalContainerQuarantineError)) throw error;
 			return {
 				ok: false,
@@ -561,14 +759,40 @@ function refuseQuarantine(
 	};
 }
 
+export async function hasRunningWorker(projectDir: string) {
+	const receipt = await readLocalDeployment(projectDir);
+	return receipt !== undefined && processAlive(receipt.pid);
+}
+
+async function keptVolumes(
+	receipt: LocalDeploymentReceipt,
+	mounted: typeof mountedVolumes,
+) {
+	const recorded = receipt.resources
+		.filter(({ kind }) => kind === "volume")
+		.map(({ name, origin }) => ({ name, origin }));
+	if (receipt.componentHost !== "oci") return recorded;
+	const { projectName } = containerProjectIdentity(
+		await realpath(receipt.projectDir),
+	);
+	const anonymous = (await mounted(projectName)).filter(
+		(name) => !recorded.some((volume) => volume.name === name),
+	);
+	return [
+		...recorded,
+		...anonymous.map((name) => ({ name, origin: "created" })),
+	];
+}
+
 export function createLocalDeploymentDownCommand(
 	store: YardRuntime["store"],
 	yardDown?: CommandModule<"down">,
 	stopInterruptedStart = stopInterruptedLocalStart,
+	mounted = mountedVolumes,
 ): CommandModule<"down"> {
 	return {
 		implemented: true,
-		run: refuseQuarantine(async (input) => {
+		run: refuseUnsafeStop(async (input) => {
 			const projectDir = input.context.projectDir ?? input.context.cwd;
 			const selection = outputSelectionRefusal(input.context.cwd, projectDir);
 			if (selection) return selection;
@@ -627,6 +851,19 @@ export function createLocalDeploymentDownCommand(
 						.join(" "),
 				};
 			}
+			if (input.flags.recovery?.length)
+				return {
+					ok: false,
+					status: "usage_error",
+					code: "HOBO_USAGE",
+					message:
+						"hobo down: a local deployment does not take --recovery. Nothing was stopped and the statement was not recorded.",
+					remediation: [
+						"Run `hobo down` without --recovery. It keeps the data volumes and lists them. Keep your own backups of them.",
+					],
+					data: { command: "down" },
+				};
+			const kept = await keptVolumes(receipt, mounted);
 			if (input.flags.whatIf)
 				return {
 					ok: true,
@@ -638,6 +875,7 @@ export function createLocalDeploymentDownCommand(
 						whatIf: true,
 						deploymentId: receipt.leaseId,
 						wouldDestroy: [receipt.bindleName],
+						wouldKeep: kept,
 					},
 				};
 			await stopLocalDeploymentLease(projectDir, receipt.leaseId);
@@ -650,6 +888,7 @@ export function createLocalDeploymentDownCommand(
 					command: "down",
 					deploymentId: receipt.leaseId,
 					primaryUrl: receipt.primaryUrl,
+					kept,
 				},
 			};
 		}),

@@ -97,6 +97,75 @@ arrives in `flags.home`. `hobo offer --at` takes epoch milliseconds and refuses
 anything else. `hobo serve --once` and `hobo serve cd --once` bind, report the
 address and return. Each verb's `--help` lists the options it reads.
 
+## Accepting an offer
+
+`hobo offer <recipe-id>` prints the terms, the offer digest and the exact
+`accept` and `decline` commands. It contacts no provider and records no
+decision. `--json` returns the same digest under `data.offerDigest` and the
+same terms under `data.review`. Offers are signed with an Ed25519 key derived
+from the owner's claim key. The owner's secret store supplies that key when one
+is configured. Otherwise the first offer creates it under `HOBO_HOME/claims`.
+
+A recipe is unavailable when HoBo has no driver for one of its products.
+`hobo recipes list` and `hobo recipes show` name the products and the reason,
+and `hobo offer` refuses with `HOBO_OFFER_RECIPE_UNAVAILABLE` and the same
+reason. All three count drivers installed with `hobo add`.
+
+`hobo offer accept` compiles the offer again. It refuses a changed digest or a
+missing consent, then signs and records the decision. An offer covers the whole
+Bindle, so HoBo refuses to compile one for a Bindle with resources it cannot
+describe, such as a schedule. The names in `requiredConsents` cannot contain
+a comma.
+
+Decisions are kept for each project path in `HOBO_HOME/offers`.
+`HOBO_HOME/claims/offer-owner.json` holds the owner's public key. A session with
+an agent identity, the HoBo MCP server and `hobo runbook` steps get an unsigned
+preview and cannot accept, decline or withdraw. They never load the owner's key.
+Neither the preview nor a refusal from `hobo offer` or `hobo up` shows them the
+project or home path. For the same terms and `--at`, the preview has the same
+`data.termsDigest` as the owner's review, so the two can be compared.
+`data.offerDigest` also covers the signature, so only the owner's review has it.
+HoBo cannot tell an agent from the owner when the
+agent runs in the owner's own shell without `HOBO_AGENT_ID`.
+
+`hobo up` checks the recorded decision before any provider or broker call:
+
+| Decision | What `hobo up` does |
+|---|---|
+| None, or withdrawn | Deploys without an offer |
+| Accepted and unchanged | Deploys with the accepted digests |
+| Accepted, but the terms or catalog changed | Stops with `HOBO_UP_OFFER_CHANGED` |
+| Accepted, but a resource's planned provider or product cannot be matched, or `--camp` names another Camp | Stops with `HOBO_UP_OFFER_PLACEMENT_CHANGED` |
+| Accepted and already used on another target | Stops with `HOBO_UP_OFFER_TARGET_CHANGED` |
+| Accepted, with `--to` or `--rollback` | Stops with `HOBO_UP_OFFER_REVISION_UNSUPPORTED` |
+| Expired | Stops with `HOBO_UP_OFFER_EXPIRED` |
+| Declined | Stops with `HOBO_UP_OFFER_DECLINED` |
+
+A remote broker must advertise `supportsOfferBinding` in its discovery
+document. HoBo sends it the accepted digests and provider ids as `offer`, and
+the accepted Camp as `camp` when the offer has only one. The
+broker must treat `offerDigest` as the idempotency key, return the existing
+deployment for a repeated digest, and echo `offerDigest` and `providerIds`.
+Repeating `hobo up` therefore returns the same deployment.
+`data.existingDeployment` is `yes` when the broker returned the recorded
+deployment, `possible` after a request with no confirmed result, and otherwise
+`no`. Accept a new offer to deploy later changes. The built-in local host does
+not report recipe product ids, so HoBo refuses to run an accepted offer there.
+
+If the broker does not confirm the terms, or creates a second deployment for
+the offer, HoBo stops with
+`HOBO_UP_OFFER_NOT_HONOURED` and will not send that offer again.
+
+If a response is lost, run `hobo up` again to recover the same deployment.
+While that result is unknown, HoBo refuses to accept different terms.
+`hobo offer withdraw` clears that hold, so check the broker for a deployment
+first. `hobo offer status` shows the decision and its deployment.
+
+When an offer has a trial lease, `hobo offer` also states the estimated monthly cost
+after the trial, from the project's `hobo.costs.json`. Without that file, or when the
+estimate is refused, it says the cost is unknown. An invalid file is refused with
+`HOBO_OFFER_COSTS_INVALID`.
+
 ## Deployment operations
 
 Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
@@ -112,6 +181,48 @@ to `createComposedHoboCli({ operations })`. To mount the console and API in
 `hobo serve control`, use `createComposedHoboCli({controlMounts:{operations: mount}})`
 with a per-request resolver as described by `@hobo/ui-control-api`. The server
 owns its listener and home settings. Mounts cannot override them.
+
+### Show a local deployment to its owner
+
+Run `hobo serve control` from the project of an
+[approved local container Bindle](#approved-local-container-bindles) to see what
+is running, what failed and what to do next. Use the same HoBo home as
+`hobo up`. The command prints a sign-in link. Open it on the same computer
+within 10 minutes. It works once, and the session ends when the command stops.
+The link appears only in an interactive terminal, so an agent or a log does not
+receive it. Anyone who can read that terminal can use it first.
+
+The page works on `127.0.0.1` only. The project supplies the checks. Its
+`package.json` exports `./application` as a path, or with an `import` or
+`default` path. Its `localObserver({ scope, project, confirmedByOwner, dataPath })` returns an
+`ApplicationObserver` from `@hobo/ui-control-api`. HoBo runs that module with
+your permissions, as it does the Bindle. Without a container approval or that
+export, `hobo serve control` serves no operations page of its own. If the module
+fails to load, the command says so and serves everything else.
+
+The page offers these changes after you review and approve each one:
+
+| Change | What happens to the approved containers |
+| --- | --- |
+| Pause | All of them stop. Containers and volumes stay. |
+| Resume | They start in dependency order and must become healthy. |
+| Retry | Unhealthy services restart, then stopped ones start. Healthy ones keep running. |
+
+A container that the approval does not name makes the change fail before
+anything stops or starts. Resume and retry also refuse a network, mount, port or
+privilege that differs from the approval, as `hobo up` does. Changes wait for a
+running `hobo up` or `hobo down` of the same project, and stop without acting if
+it replaced the containers. The page says that a change failed, and the terminal
+says why. A refresh only reads. If this command stops during a
+change, the page calls the result uncertain. Run the command again, check the
+state and plan a new change.
+
+Resume from the page before you run `hobo up` on a paused deployment, or run
+`hobo down` first. After `hobo down` no container is left, so the page offers no
+change. Run `hobo up` to start again with the same volumes. While a deployment
+is paused, `hobo status` still reports it as running, because its local worker
+keeps running. Check the page instead. Restore and renewal
+are not available here.
 
 Configure `composeHoboMcp({ operations, ... })` with
 a function resolving a fresh host for the authenticated principal on every
@@ -131,6 +242,13 @@ approval object to the owner. Approval and execution are separate requests.
 The SDK reference documents the allowed actions, five-minute expiry,
 spending cap in millionths and audit lookup. Use `inspect` with the original
 operation ID after any interrupted delivery.
+
+A result of `denied`, `refused` or `unavailable` exits with an error, and so does
+a change that ends `failed` or `unknown`. An `inspect` that reads such a change
+exits with 0 and shows its status, unless `--quiet` hides it. For `unknown`, the executor named in the plan can send the same
+`execute` request again. It only checks the deployment and never repeats the
+change. If a later operation has started, the result stays `unknown`. Use
+`diagnose` instead of trying again.
 
 The TypeScript command handler shares the SDK’s generated Protobuf and CUE
 parser. `test/operations.test.ts` replays one decision through the SDK,
@@ -356,6 +474,51 @@ keep deterministic CI running alone. To downgrade, stop the service, remove
 Keep the evidence journals under `HOBO_HOME/ci/serve/agent` for a later
 upgrade. Legacy queue startup ignores them.
 
+### Bounding the roles with a signed pilot
+
+Add an optional `pilot` to the `CiEngineeringSchedules` object to cap the
+roles with a signed scope. Without it nothing changes.
+
+```ts
+const engineering: CiEngineeringSchedules = {
+  ...approvedSchedules,
+  pilot: {
+    scope: signedScope,
+    verifyScope: (scope) => releaseKey.verifies(scope, signature),
+    window: () => quotaLedger.currentWindow(),
+    observations: () => quotaLedger.observations(),
+  },
+};
+```
+
+The scope must name the served repository and installation, or startup fails.
+The pilot never adds a grant. A role also needs `authorize` and its own
+`enabled`. In dry-run, `observe` permits a preview of every role. In execute
+mode `observe` permits `analytics`, `comments` permits `review` and
+`stewardship`, and `issues` permits `issues`. The queue keeps its own grant.
+
+A pause, an expired scope or window, an unreadable window or a rejected
+signature stops every role and aborts the running ones within a second. Used
+up tokens, comments or issues stop only new runs, so a run in progress can
+pass a limit unless the publisher reserves quota before each write. Each quota
+in the record reports the amount over its limit as `exceededBy`.
+
+`hobo ci serve` prints an `agent.pilot` progress record when it starts serving
+and after each relay tick that changed it. The record holds `permitted`, `paused`,
+the `quotas`, the health of each role, the `evidence` reads and the host
+`telemetry`. Each entry from `observations` carries the time it was recorded
+as `atMs`. Entries from before the current window are left out. A `waiting`
+or `failed` entry stays the role's state until a later relay tick runs the role
+again. The newest host entry for a role wins, so while any pull request waits,
+record `waiting` last. An `agent.pilot_unavailable` record means the window could not be
+read or does not match the scope.
+
+`window` and `observations` are called synchronously, at least once a second
+while a role runs. When the ledger is in a remote store such as Redis, keep a
+local snapshot, refresh it several times a second, and throw once it is stale.
+The allowed age adds to the second that a pause needs to abort running roles.
+A throw stops every role until the store answers again.
+
 ## HoBo's relay (`.hobo/hobo.json`)
 
 `.hobo/hobo.json` is HoBo's own project config, separate from the HoBo CI
@@ -502,6 +665,59 @@ mount requires explicit approval of one private service. Even a read-only
 socket mount gives that service control over the daemon. Treat that image
 and every file it executes as trusted host code.
 
+Before it reads credentials or starts anything, `hobo up` inspects the host
+without changing it. `hobo doctor` reports the same inspection as
+`data.localHosting.destination`. The inventory lists the Docker Engine
+platform and version, free disk space, the loopback port, the firewall state
+and the networks with outbound access. The plan marks each container, network
+and volume as `create`, `reuse`, `adopt` or `refuse`. If the host is not ready,
+`hobo up` returns `HOBO_LOCAL_DESTINATION_BLOCKED` with one next step.
+It returns the same code when Docker Engine or Compose is unavailable, an
+approved image is missing or the approval does not match the Bindle,
+`local.compose.json`, mounted files or image tags.
+`plan.blockers` lists every problem found:
+
+| Blocker | Cause |
+| --- | --- |
+| `unsupported-architecture` | Docker Engine cannot run the platform of the approved images, natively or through registered QEMU emulation. |
+| `firewall-disabled` | Docker Engine runs with `iptables` set to false, so internal networks are not isolated. |
+| `unknown-container-owner`, `unknown-network-owner`, `unknown-volume-owner` | A resource with a name this Bindle needs was not created by HoBo. |
+| `earlier-approval` | Containers from an earlier approval remain and no worker runs them. |
+| `adopted-volume-missing` | The approval adopts a volume that does not exist. |
+| `adopted-volume-unsupported` | An adopted volume has driver options or stores its data outside Docker's own storage. |
+| `adopted-volume-in-use` | A container outside this Bindle still uses an adopted volume. |
+| `unsaved-data` | A service has a volume, but data that belongs in it would land outside: at the image's own volume inside or around it, or at a `PGDATA` that no volume holds. For example, `postgres:17` makes `/var/lib/postgresql/data` a separate volume, so a volume at `/var/lib/postgresql` does not hold its database. |
+| `port-in-use` | Another container or program holds the loopback port. |
+| `insufficient-disk` | A first install has less free space than the approval requires. |
+
+HoBo also checks the containers that exist. If one keeps unsaved data, `hobo up`
+stops before it changes anything and the service keeps running. Copy the data out,
+then run `hobo down`. Use a new volume for the corrected path, because the earlier
+one can hold leftover directories that a database refuses. A service without a
+volume, or whose volume is unrelated to the paths its image declares, is not
+checked.
+
+The firewall state is `unknown`, and does not block, when the account cannot
+read the Docker Engine process or its settings. Check `iptables` yourself then.
+The free space check applies until HoBo has created the first volume. It is
+skipped when every volume is adopted, because their data is already on disk.
+
+The approval can hold an optional `destination` with two required fields.
+`minFreeDiskMib` is the free space a first install needs, or 0 for no
+minimum. `adoptedVolumes` lists volume keys from `local.compose.json` whose
+data HoBo did not create, such as a restored backup. HoBo uses an adopted
+volume, never generates new credentials over it and refuses any other volume
+that it did not create.
+
+The deployment receipt records each resource with the origin `created` or
+`adopted`. `hobo down` removes containers and networks. It lists the volumes
+it kept with their origin in `data.kept`, and `--what-if` lists them in
+`data.wouldKeep`. The list includes anonymous volumes, which Docker creates
+when an image declares a data path that `local.compose.json` does not mount. The
+next `hobo up` does not reuse those. For a local deployment,
+`hobo down --recovery` is refused before anything stops, because `down` removes
+no data volume.
+
 The worker launches without pulling or building images. HoBo generates
 credentials in the selected CD owner store and refuses to replace missing
 keys when data volumes exist. Container administrators can read the service
@@ -509,6 +725,39 @@ environment. Reapplying the same Bindle checks the authenticated lease,
 container identities, isolation, health and HTTP response. Stop with `hobo down`
 before changing the approved deployment. Named volumes and owner entries
 survive shutdown. Keep backups of both.
+
+Run `hobo up --rotate-access` to replace the sign-in credential. The approval
+names it in `accessSecret`, which must be one of its `secrets`. HoBo saves a new
+value in the owner store, restarts the services with it and keeps every other
+credential and the volumes. The result names the owner entry to read and never
+prints its value. HoBo saves the new value only after the running services pass
+every check. If their worker is gone and containers remain, it changes nothing
+and asks you to run `hobo down` first. A temporary deployment keeps its expiry. Once it has expired, or has less
+than eight minutes left, add `--anonymous`. If the owner store does not confirm
+sign-out, HoBo starts nothing. After a rotation has saved the new value it
+continues and prints a warning instead. HoBo refuses to rotate when `hobo up` would deploy through a cloud
+Yard or a remote broker.
+
+`hobo up` also compares the credentials of the running services with the owner
+store, using keyed digests over the authenticated lease. A changed access
+credential restarts the services. Any other changed credential is refused, and
+the services keep running, because new values cannot read existing data.
+Services started by an earlier HoBo version report no digests. `hobo up` still
+reuses them. Before you can replace their credential, stop them with
+`hobo down`. The credential states are separate:
+
+| Status | What HoBo found | What to do |
+| --- | --- | --- |
+| Deploys, and says it is continuing setup | Saved entries but no data volumes | Nothing for an interrupted first start. When restoring a backup, run `hobo down` and restore the volumes before use. |
+| `setup_unfinished` | No data volumes, and an entry is damaged or was not confirmed | Check the owner store, then run `hobo up` again. |
+| `restore_required` | Data volumes or containers, but a data credential is missing or damaged | Connect the original owner store and restore its entries. HoBo creates no replacement. |
+| `access_missing` | Data volumes or containers, and only the access credential is missing or damaged | Restore it, or run `hobo up --rotate-access`. |
+| `access_unconfirmed` | The owner store did not confirm the new access credential | Check the owner store, then run `hobo up`. |
+| `access_unapplied` | The new access credential is saved, but the services did not start | Fix the cause it reports, then run `hobo up` to apply the saved value. Add `--anonymous` if the deployment was temporary. |
+
+`pnpm --filter @hobo/cli test:live live-local-containers` checks rotation, an
+interrupted setup and a killed worker against the local Docker engine. It
+builds a small image from the local Node binary and removes it afterwards.
 
 `hobo up` reports `Preparing`, `Starting`, `Checking` and `Ready` on standard
 error. It reports `Ready` only after every service is healthy, the endpoint
@@ -539,6 +788,8 @@ remove a changed network or volume when one is the cause. HoBo never removes a
 volume itself. If the difference is only an extra network connection,
 disconnecting it also clears the quarantine. Only
 the account that owns the approval can start or stop the deployment.
+`hobo down` from another account returns `HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`
+and changes nothing.
 
 The bounded authorization model projects to the following flow. It omits 64
 internal steps and does not cover execution after placement.
@@ -624,6 +875,63 @@ It checks the CLI state records with the pinned cue from `cueBinary()` in `@hobo
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
 For an auth.md secret store, `hobo claim open secret-store` starts a fresh claim attempt through `@hobo/identity-secret-store-claim`'s `openOwnedClaimAction` and returns the verification URI, the user code and the code's own expiry as `data.action`; `test/claim-ceremony-verbs.test.ts` checks that the code comes from the provider at open time and that a code that has already expired is refused, never shown.
 
+Pending one-time actions are sealed under `<HoBo home>/claims/actions`, one file
+each. An id made only of letters, digits, `.`, `_` and `-` (at most 128
+characters, starting with a letter or digit) names its own file. Any other id,
+such as Netlify's `<deployment>#claim-url`, is stored under the SHA-256 of the id,
+so no id can share another's file or reach outside that directory.
+
+A trial ends at the earlier of its lease's `claimBy` and `expiresAt`. Every local
+`hobo claim` command applies a due expiry first, so a late `open`, `finalize` or
+`hobo claim <account>` is refused with `CLAIM_EXPIRED` and the provider is not
+asked. `hobo claim status` then reports `access: "denied"` and lists the
+resources requested for cleanup under the lease's cleanup policy. Resources the
+owner verified are never listed. `hobo claim finalize` reads the clock again
+after the provider answers, and a retry reuses ownership it already recorded.
+Before the deadline `hobo claim <account>` is refused with `CLAIM_NOT_VERIFIED`
+until every item is verified, because naming an account does not transfer the
+resources. `hobo claim status` shows when the trial ends as `trialEndsAt`, and
+names resources that nobody claimed even when every claim item is complete.
+`hobo ci secret-store provision` refuses an ended trial before it creates
+anything. An ended trial cannot be reopened in the same project.
+The expiry and one `claim.GuestLeaseCleanupRequested` event for each unowned
+resource are appended together, so a retry, a restart or a second process adds
+none. A request is not evidence that a provider removed anything.
+
+`hobo serve control` checks every trial in `HOBO_HOME` when it starts and then
+one minute after each check ends, so a trial expires without anyone running a
+claim command. With `--home` set to another directory it checks no trials, and
+`--once` checks none either. For each resource requested for cleanup it does one
+of the following and logs the result:
+
+- With the `delete` policy it asks the provider's remover, which must confirm
+  that the resource is unclaimed before it deletes it. A failure is retried
+  after 15 minutes. Two processes never try the same resource at once.
+- A resource the provider reports as claimed is recorded as claimed and left
+  alone.
+- One the provider does not find is recorded as not found, because it may have
+  been deleted or moved by its owner.
+- A resource linked to one its owner kept is held, not deleted, and so is one
+  whose user is not confirmed as removed. An app that was kept never loses its
+  database this way. Finish the transfer or remove the resource at the provider.
+- With any other policy, or for a provider without a remover, it leaves the
+  resource and says so. The shipped CLI has no removers yet. An owner may have
+  claimed such a resource without running `hobo claim finalize`, so an operator
+  confirms at the provider that nobody claimed it before removing it there.
+
+Each check expires every due trial first. It then handles up to eight trials at
+once, starting at a different one each time, and starts no new cleanup after a
+minute, so a slow provider does not hold
+up expiry. The rest wait for the next check.
+
+`hobo claim status` shows the result for each resource. A host that composes the
+CLI passes removers as `trialResourceRemovers`. If its runtime keeps trials in
+its own store, it also sets `hostOwnsTrialStore`, so they are checked whatever
+`--home` is.
+The request records are `GuestLeaseCleanupRequestRecord` in `@hobo/claims`;
+`test/claim-expiry.test.ts` and `test/trial-sweep.test.ts` run the cases on a
+frozen clock.
+
 Local launch, receipt, and lifecycle event payloads have executable
 Protobuf/CUE contracts in `data-models/composition.*`. Credential material stays
 in separate owner-only files; receipts and lifecycle facts contain references.
@@ -636,7 +944,8 @@ Run `hobo import inspect --cwd ./checkout` to review an ordinary application
 checkout. It lists the app as one web or worker service, setting names from
 `.env.example`, `.env.sample` or `.env.template`, cron paths from
 `vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. An
-app built on a database image is listed as a database. A Dockerfile without
+app built on a database image, or a database image given as `image=`, is
+listed as a database. A Dockerfile without
 `EXPOSE` needs `port=<port>`, or your confirmation that it is a worker. The
 review runs no package script, build or container. Setting values are never shown.
 If the checkout has a Compose file, the review asks for its JSON export.
@@ -648,7 +957,10 @@ Create it with
 `docker compose --profile '*' config --no-interpolate --format json`, which
 includes services behind a profile and leaves variables as names. The review
 shows each service, volume, hostname, network, config and secret reference
-once. A service labeled `hobo.schedule` is a scheduled job. Hostnames come from `hostname` and
+once. Common Postgres, MySQL, MariaDB, Percona, MongoDB, Redis and Valkey
+images are recognized by repository name, with any registry, tag or digest. Any
+other prebuilt image that writes to a volume is marked `move-separately`, so
+check with its owner whether it is a database before recreating it. A service labeled `hobo.schedule` is a scheduled job. Hostnames come from `hostname` and
 from Traefik `Host` rules in `labels` or `deploy.labels`.
 
 Every entry is marked `adopt`, `recreate`, `move-separately` or `unsupported`.
@@ -686,8 +998,9 @@ The CLI returns only after a real HTTP readiness probe. Authenticated loopback
 control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
-Both paths pass a Bindle’s 204, 205 and 304 responses through without a body and
-keep each `Set-Cookie` header separate.
+Both paths pass a Bindle’s 204, 205 and 304 responses through without a body,
+keep each `Set-Cookie` header separate and carry binary bodies unchanged. This
+holds on the `local`, `cloud-native` and `wasm` component hosts.
 
 Every plain-HTTP loopback listener the CLI opens (served Bindles, the worker
 control port, the CD listener, fleet pairing and the GitHub App callback)
@@ -1316,7 +1629,7 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 |---------|----------------|---------|
 | local component host | bindle entrypoint as `(Request) => Response` | `@hobo/runtime-local` + `packages/internal/providers/bindles/hono` |
 | wasm host | bundles `src/<name>.ts` to wasi:http in Wasmtime sandboxes | `@hobo/runtime-wasm` |
-| oci host | WASM packed as OCI, scheduled on Kubernetes through kubectl | `@hobo/runtime-oci` |
+| oci host | container images on Kubernetes through kubectl; it can't run private components yet | `@hobo/runtime-oci` |
 | cloud-native host | local mock and the explicitly registered Cloudflare remote handler | `@hobo/runtime-cloud-native` |
 | mesh env | `x-hobo-env-*` when a Camp injects configuration | Camp mesh |
 
@@ -1787,6 +2100,19 @@ works after a restart. A confirmed `--revoke` replaces the cookie with
 tool result.
 
 - **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
+- **Secondary session store (`--storage secondary-sqlite`):** the profile records
+  every path it has used, so `--resume` and `--revoke` find the store setup used.
+  Without `--secondary-db` that is `better-auth-secondary.sqlite` beside the auth
+  store, so give two auth stores in one directory different paths. `--revoke`
+  signs out in the auth store, checks that the session is gone, then removes it
+  from those stores, the one beside the auth store and the one in `$HOBO_HOME`.
+  If a store cannot be cleared, the session has still ended in the auth store, but
+  the revoke is unconfirmed and names the file. Repair or delete it and run
+  `--revoke` again. `$HOBO_HOME/ended-auth-sessions`
+  keeps the session's digest and id, never its token, until then. A profile from
+  before paths were recorded may need `--secondary-db`. HoBo clears only the
+  stores this box knows: a secondary store another box uses keeps its copy until
+  the session expires.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
 - **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer it waits while the issuer retries the sign-out up to five times, about 15 seconds, then returns the same code, keeps the cookie, and says the session may still be live. The undelivered sign-out stays on record: any later login command tries it again, and running `--revoke` again reports the new outcome. HoBo never signs out a session whose cookie does not match the revoked one; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
@@ -2115,6 +2441,15 @@ Repository operator scripts reuse the owner session through the
 `owner-store-session`, `cd-release-session` and `ci-github-app` entries, named
 in the root `package.json` import map. Build the CLI before running them.
 
+An application that maintains its own approved local containers, such as the
+[Nod example](../../examples/nod/README.md), can use the
+`local-container-maintenance` entry. It checks the recorded approval, signs in to
+the owner store, and gives access to maintenance keys of its own. It refuses
+the names of the deployment's credentials. Work inside `exclusive` keeps
+`hobo up` and `hobo down` for the same project waiting, for up to 45 seconds,
+until it ends. `approved` reads the recorded approval again, so a long-running
+application follows later approvals. Call `close` to sign out.
+
 Run the prebuilt preview and promote the same receipt through this session.
 A staged deployment cannot read production configuration. Promotion
 authorizes its ID and verifies the production origin before retiring the
@@ -2139,7 +2474,8 @@ The Vitest and ci-parity suites that start git import
 [`isolated-git-environment`](../../test/setup/isolated-git-environment.ts) first, so a
 `GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
 `git commit` to the checkout being committed.
-`test/support/restore-process-state.ts` puts the environment back before each file,
+`test/support/restore-process-state.ts` puts the environment back and removes signal
+listeners left by earlier files before each file,
 so it imports that module before it takes its baseline.
 
 Tests take the synthetic 1Password service-account token from
@@ -2148,3 +2484,5 @@ from `@hobo/secrets-claim-adapters/testing/stub-infisical`, both declared
 dependencies, never through a relative path into another package. The release
 build test takes its GitHub and npm fixtures from `@hobo/cloud-github/testing`
 and `@hobo/cloud-npm/testing`.
+
+The relay delivery test advances fake timers past the wait budget, and the CD telemetry tests check both that a configured endpoint receives metrics and that nothing is sent without one.

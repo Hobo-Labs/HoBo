@@ -13,7 +13,8 @@ import {
 	snapshotDistributedData,
 } from "./distributed-journal.js";
 
-const LEASE_MS = 30_000;
+const DEFAULT_LEASE_MS = 30_000;
+const MAX_LEASE_MS = 3_600_000;
 const MAX_PAGE = 16;
 
 type LeaseInput = {
@@ -163,6 +164,7 @@ function live(state: Head, input: LeaseInput, now: number): boolean {
 async function acquire(
 	database: RawAccess,
 	input: AcquireInput,
+	leaseMs: number,
 	authorizedUntil: number,
 ): Promise<Result> {
 	if (!name(input.holderId) || !name(input.requestId))
@@ -195,11 +197,11 @@ async function acquire(
 			return denied("LEASE_HELD");
 		if (
 			state.epoch >= Number.MAX_SAFE_INTEGER ||
-			now > Number.MAX_SAFE_INTEGER - LEASE_MS
+			now > Number.MAX_SAFE_INTEGER - leaseMs
 		)
 			return denied("CAPACITY_EXCEEDED");
 		const token = state.epoch + 1;
-		const expires = now + LEASE_MS;
+		const expires = now + leaseMs;
 		await tx.execute(
 			"INSERT INTO hobo_journal_grants(request,holder,token,expires) VALUES(?,?,?,?)",
 			input.requestId,
@@ -343,9 +345,20 @@ async function read(
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */
 
-export function createRivetSqlJournalActor(verify: RivetJournalVerifier) {
+export interface RivetJournalActorOptions {
+	readonly leaseMs?: number;
+}
+
+export function createRivetSqlJournalActor(
+	verify: RivetJournalVerifier,
+	{ leaseMs = DEFAULT_LEASE_MS }: RivetJournalActorOptions = {},
+) {
 	if (!(verify instanceof Function))
 		throw new TypeError("a Rivet capability verifier is required");
+	if (!Number.isSafeInteger(leaseMs) || leaseMs < 1 || leaseMs > MAX_LEASE_MS)
+		throw new RangeError(
+			`leaseMs must be an integer from 1 to ${MAX_LEASE_MS}`,
+		);
 	const protect = async <T, R>(
 		context: { readonly key: readonly string[] },
 		action: RivetJournalAction,
@@ -399,6 +412,7 @@ export function createRivetSqlJournalActor(verify: RivetJournalVerifier) {
 							holderId: args.holderId,
 							requestId: args.requestId,
 						},
+						leaseMs,
 						until,
 					),
 				),

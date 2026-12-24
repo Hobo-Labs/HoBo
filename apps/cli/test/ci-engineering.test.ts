@@ -1,12 +1,15 @@
-import { createHmac } from "node:crypto";
+import { createHmac, generateKeyPairSync, sign, verify } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type { PilotWindow } from "@hobo/ci-agent";
 import { expect, it, vi } from "vitest";
 import {
 	type CiEngineeringSchedules,
 	prepareCiEngineering,
 } from "../src/ci-engineering.js";
+import type { CiEngineeringPilot } from "../src/ci-engineering-pilot.js";
 
 const target = { repository: "example/project", installationId: 7 };
 const repo = { full_name: target.repository };
@@ -215,4 +218,622 @@ it("aborts an active callback on shutdown and closes only once", async ({
 	await tick;
 	expect(stop).toHaveBeenCalledTimes(1);
 	expect(scheduler.queueEnabled(target)).toBe(false);
+});
+
+type ReviewRun = NonNullable<
+	CiEngineeringSchedules["schedules"]["review"]
+>["run"];
+const pilotScope: CiEngineeringPilot["scope"] = {
+	repository: target.repository,
+	installation: target.installationId,
+	host: "offline",
+	owner: "synthetic-owner",
+	backup: "synthetic-backup",
+	policy: "test",
+	releaseDigest: "a".repeat(64),
+	rollbackDigest: "b".repeat(64),
+	dataBoundary: "synthetic-boundary",
+	expiresAtMs: 5000,
+	windowMs: 4000,
+	maxTokens: 100,
+	maxComments: 5,
+	maxIssues: 1,
+	observe: true,
+	comments: true,
+	issues: true,
+};
+const pilotWindow = {
+	...pilotScope,
+	startedAtMs: 1000,
+	tokens: 0,
+	comments: 0,
+	issues: 0,
+	paused: false,
+};
+const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+const encode = (scope: CiEngineeringPilot["scope"]) =>
+	Buffer.from(JSON.stringify(scope));
+const enroll = (
+	change: Partial<CiEngineeringPilot["scope"]> = {},
+	input: Partial<CiEngineeringPilot> = {},
+): CiEngineeringPilot => {
+	const scope = { ...pilotScope, ...change };
+	const signature = sign(null, encode(scope), privateKey);
+	return {
+		scope,
+		verifyScope: (candidate) =>
+			verify(null, encode(candidate), publicKey, signature),
+		window: () => pilotWindow,
+		observations: () => [],
+		...input,
+	};
+};
+const pilotFixture = async (onTestFinished: (close: () => void) => void) => {
+	vi.useFakeTimers({
+		toFake: ["Date", "setInterval", "clearInterval"],
+		now: 2000,
+	});
+	onTestFinished(() => void vi.useRealTimers());
+	const f = await fixture();
+	onTestFinished(f.close);
+	const runs = {
+		review: vi.fn(async () => {}),
+		stewardship: vi.fn(async () => {}),
+		analytics: vi.fn(async () => {}),
+		issues: vi.fn(async () => {}),
+	};
+	const schedules = {
+		review: { ...role, run: runs.review },
+		stewardship: { ...role, run: runs.stewardship },
+		analytics: { ...role, run: runs.analytics },
+		issues: { ...role, run: runs.issues },
+	};
+	return {
+		...f,
+		runs,
+		schedules,
+		ran: () =>
+			Object.entries(runs)
+				.filter(([, run]) => run.mock.calls.length > 0)
+				.map(([name]) => name),
+		dashboards: () =>
+			f.report.mock.calls
+				.map(([message]) => JSON.parse(message))
+				.filter(({ event }) => event.startsWith("agent.pilot")),
+	};
+};
+
+it.for([
+	{ flags: { comments: false, issues: false }, ran: ["analytics"] },
+	{
+		flags: { comments: true, issues: false },
+		ran: ["review", "stewardship", "analytics"],
+	},
+	{ flags: { comments: false, issues: true }, ran: ["analytics", "issues"] },
+	{ flags: { observe: false }, ran: [] },
+])(
+	"runs only the roles pilot flags $flags permit",
+	async (row, { onTestFinished }) => {
+		const f = await pilotFixture(onTestFinished);
+		const live = await f.open({
+			...policy,
+			mode: "execute",
+			schedules: f.schedules,
+			pilot: enroll(row.flags),
+		});
+		await live.pass(target);
+		expect(f.ran()).toEqual(row.ran);
+		expect(live.queueEnabled(target)).toBe(true);
+		expect(
+			f
+				.dashboards()
+				.at(-1)
+				.roles.map((entry: { role: string; state: string }) => [
+					entry.role,
+					entry.state,
+				]),
+		).toEqual(
+			Object.keys(f.runs).map((name) => [
+				name,
+				row.ran.includes(name) ? "completed" : "paused",
+			]),
+		);
+	},
+);
+
+it("reports an empty pilot dashboard on activation and repeats it only when it changes", async ({
+	onTestFinished,
+}) => {
+	const f = await pilotFixture(onTestFinished);
+	const scheduler = await f.open({
+		...policy,
+		schedules: f.schedules,
+		pilot: enroll({ comments: false, issues: false }),
+	});
+	const role = (name: string, state: string) => ({
+		role: name,
+		state,
+		writes: 0,
+		duplicatesPrevented: 0,
+		queueLagMs: 0,
+		waitingForOwnerMs: 0,
+		reasons: [],
+	});
+	const view = (state: string, evidence: string) => ({
+		event: "agent.pilot",
+		evidence: { state: evidence },
+		telemetry: "available",
+		permitted: { observe: true, comments: false, issues: false },
+		paused: false,
+		quotas: {
+			tokens: { used: 0, limit: 100, exhausted: false, exceededBy: 0 },
+			comments: { used: 0, limit: 5, exhausted: false, exceededBy: 0 },
+			issues: { used: 0, limit: 1, exhausted: false, exceededBy: 0 },
+		},
+		roles: Object.keys(f.runs).map((name) => role(name, state)),
+	});
+	expect(f.dashboards()).toEqual([view("unobserved", "unobserved")]);
+	await scheduler.pass(target);
+	await scheduler.pass(target);
+	expect(f.ran()).toEqual([]);
+	expect(f.dashboards()).toEqual([
+		view("unobserved", "unobserved"),
+		view("completed", "available"),
+	]);
+	expect(JSON.stringify(f.report.mock.calls)).not.toMatch(/synthetic-/);
+});
+
+it("stops every role on pause, expiry, exhausted tokens, an unreadable window or a bad signature", async ({
+	onTestFinished,
+}) => {
+	const f = await pilotFixture(onTestFinished);
+	const denied = { observe: false, comments: false, issues: false };
+	const paused = Object.keys(f.runs).map(() => "paused");
+	let window: () => PilotWindow = () => pilotWindow;
+	const live = await f.open({
+		...policy,
+		mode: "execute",
+		schedules: f.schedules,
+		pilot: enroll({}, { window: () => window() }),
+	});
+	const expectDenied = async (scheduler: typeof live) => {
+		await scheduler.pass(target);
+		expect(f.ran()).toEqual([]);
+		const { permitted, roles } = f.dashboards().at(-1);
+		expect(permitted).toEqual(denied);
+		expect(roles.map(({ state }: { state: string }) => state)).toEqual(paused);
+	};
+	window = () => ({ ...pilotWindow, paused: true });
+	await expectDenied(live);
+	window = () => ({ ...pilotWindow, tokens: 100 });
+	await expectDenied(live);
+	window = () => {
+		throw new Error("synthetic ledger failure");
+	};
+	await live.pass(target);
+	expect(f.ran()).toEqual([]);
+	expect(f.dashboards().at(-1)).toEqual({ event: "agent.pilot_unavailable" });
+	window = () => pilotWindow;
+	vi.setSystemTime(pilotScope.expiresAtMs);
+	await expectDenied(live);
+	live.close();
+	vi.setSystemTime(2000);
+	const { verifyScope } = enroll();
+	await expectDenied(
+		await f.open({
+			...policy,
+			mode: "execute",
+			schedules: f.schedules,
+			pilot: enroll({ maxTokens: 101 }, { verifyScope }),
+		}),
+	);
+	expect(f.request).not.toHaveBeenCalled();
+});
+
+it("never widens a denied role grant and rejects a pilot for another installation", async ({
+	onTestFinished,
+}) => {
+	const f = await pilotFixture(onTestFinished);
+	const live = await f.open({
+		mode: "execute",
+		queueEnabled: () => false,
+		authorize: (name) => name !== "review",
+		schedules: {
+			...f.schedules,
+			issues: { ...f.schedules.issues, enabled: () => false },
+		},
+		pilot: enroll(),
+	});
+	await live.pass(target);
+	expect(f.ran()).toEqual(["stewardship", "analytics"]);
+	expect(live.queueEnabled(target)).toBe(false);
+	for (const change of [{ installation: 8 }, { repository: "other/project" }])
+		await expect(
+			f.open({ ...policy, schedules: {}, pilot: enroll(change) }),
+		).rejects.toThrow("CI pilot scope does not match this installation.");
+});
+
+it("merges scheduler outcomes and host observations by time within the active window", async ({
+	onTestFinished,
+}) => {
+	const f = await pilotFixture(onTestFinished);
+	f.runs.stewardship.mockRejectedValueOnce(new Error("sensitive"));
+	const measured = {
+		state: "waiting",
+		waitingForOwnerMs: 50,
+		queueLagMs: 20,
+		writes: 1,
+		duplicatesPrevented: 2,
+	} as const;
+	const failed = {
+		...measured,
+		state: "failed",
+		failure: "provider",
+	} as const;
+	let window = pilotWindow;
+	const live = await f.open({
+		...policy,
+		mode: "execute",
+		schedules: f.schedules,
+		pilot: enroll(
+			{},
+			{
+				window: () => window,
+				observations: () => [
+					{ role: "review", atMs: 2001, ...measured },
+					{ role: "analytics", atMs: 1500, ...failed },
+					{ role: "issues", atMs: 999, ...failed },
+				],
+			},
+		),
+	});
+	await live.pass(target);
+	expect(f.dashboards().at(-1).roles).toMatchObject([
+		{ role: "review", ...measured },
+		{ role: "stewardship", state: "failed", writes: 0, reasons: [] },
+		{ role: "analytics", state: "completed", reasons: ["provider"] },
+		{ role: "issues", state: "completed", writes: 0, reasons: [] },
+	]);
+	expect(JSON.stringify(f.report.mock.calls)).not.toContain("sensitive");
+	vi.setSystemTime(2500);
+	window = { ...pilotWindow, startedAtMs: 2500 };
+	await live.pass(target);
+	expect(f.dashboards().at(-1)).toMatchObject({
+		evidence: { state: "unobserved" },
+		roles: Object.keys(f.runs).map(() => ({ state: "unobserved" })),
+	});
+});
+
+it("reports evidence transport and storage failures without changing role health", async ({
+	onTestFinished,
+}) => {
+	const f = await pilotFixture(onTestFinished);
+	const scheduler = await f.open({
+		...policy,
+		schedules: { review: { ...role, run: f.runs.review } },
+		pilot: enroll({ expiresAtMs: 90000, windowMs: 80000 }),
+	});
+	const expectEvidence = (evidence: { state: string; reason?: string }) =>
+		expect(f.dashboards().at(-1)).toMatchObject({
+			evidence,
+			roles: [
+				{ role: "review", state: "completed", reasons: [] },
+				{ role: "stewardship", state: "unobserved" },
+				{ role: "analytics", state: "unobserved" },
+				{ role: "issues", state: "unobserved" },
+			],
+		});
+	await scheduler.pass(target);
+	expectEvidence({ state: "available" });
+	vi.setSystemTime(12001);
+	f.request.mockRejectedValueOnce(new Error("sensitive"));
+	await scheduler.pass(target);
+	expectEvidence({ state: "failed", reason: "transport" });
+	await scheduler.pass(target);
+	expectEvidence({ state: "available" });
+	await expect(
+		scheduler.pass({ ...target, repository: "example/.github" }),
+	).rejects.toThrow();
+	await scheduler.pass(target);
+	expectEvidence({ state: "available" });
+	const failure = vi
+		.spyOn(DatabaseSync.prototype, "prepare")
+		.mockImplementation(() => {
+			throw new Error("sensitive");
+		});
+	onTestFinished(() => failure.mockRestore());
+	await expect(scheduler.pass(target)).rejects.toThrow("sensitive");
+	expectEvidence({ state: "failed", reason: "storage" });
+	failure.mockRestore();
+	f.request.mockClear();
+	await scheduler.pass(target);
+	expect(f.request).not.toHaveBeenCalled();
+	expectEvidence({ state: "available" });
+	expect(JSON.stringify(f.report.mock.calls)).not.toContain("sensitive");
+});
+
+it("aborts a running role when the pilot is paused and retries it after resuming", async ({
+	onTestFinished,
+}) => {
+	const f = await pilotFixture(onTestFinished);
+	let window = pilotWindow;
+	const started = Promise.withResolvers<void>();
+	const run = vi.fn<ReviewRun>(async () => {});
+	run.mockImplementationOnce(async (_, signal) => {
+		started.resolve();
+		await new Promise((resolve) =>
+			signal.addEventListener("abort", resolve, { once: true }),
+		);
+	});
+	const live = await f.open({
+		...policy,
+		mode: "execute",
+		schedules: { review: { ...role, run } },
+		pilot: enroll(
+			{ expiresAtMs: 90000, windowMs: 80000 },
+			{ window: () => window },
+		),
+	});
+	const tick = live.pass(target);
+	await started.promise;
+	window = { ...pilotWindow, tokens: pilotScope.maxTokens };
+	vi.advanceTimersByTime(1000);
+	expect(run.mock.calls[0]?.[1].aborted).toBe(false);
+	window = { ...pilotWindow, paused: true };
+	vi.advanceTimersByTime(1000);
+	await tick;
+	expect(f.dashboards().at(-1)).toMatchObject({
+		paused: true,
+		permitted: { observe: false },
+		roles: [{ role: "review", state: "paused" }, {}, {}, {}],
+	});
+	window = pilotWindow;
+	await live.pass(target);
+	expect(run).toHaveBeenCalledTimes(1);
+	expect(f.dashboards().at(-1).roles[0].state).toBe("paused");
+	vi.setSystemTime(15000);
+	await live.pass(target);
+	expect(run).toHaveBeenCalledTimes(2);
+	expect(f.dashboards().at(-1).roles[0].state).toBe("completed");
+});
+
+class LedgerWindow implements PilotWindow {
+	readonly #row: PilotWindow;
+	constructor(row: PilotWindow) {
+		this.#row = row;
+	}
+	get installation() {
+		return this.#row.installation;
+	}
+	get repository() {
+		return this.#row.repository;
+	}
+	get policy() {
+		return this.#row.policy;
+	}
+	get host() {
+		return this.#row.host;
+	}
+	get releaseDigest() {
+		return this.#row.releaseDigest;
+	}
+	get startedAtMs() {
+		return this.#row.startedAtMs;
+	}
+	get tokens() {
+		return this.#row.tokens;
+	}
+	get comments() {
+		return this.#row.comments;
+	}
+	get issues() {
+		return this.#row.issues;
+	}
+	get paused() {
+		return this.#row.paused;
+	}
+}
+
+it.for([
+	{ tokens: Number.NaN, aborted: true },
+	{ tokens: -1, aborted: true },
+	{ tokens: Number.POSITIVE_INFINITY, aborted: true },
+	{ tokens: pilotScope.maxTokens, aborted: false },
+])(
+	"aborts a role running on a ledger object with $tokens tokens: $aborted",
+	async ({ tokens, aborted }, { onTestFinished }) => {
+		const f = await pilotFixture(onTestFinished);
+		let window = new LedgerWindow(pilotWindow);
+		const started = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const run = vi.fn<ReviewRun>(async () => {
+			started.resolve();
+			await finish.promise;
+		});
+		const live = await f.open({
+			...policy,
+			mode: "execute",
+			schedules: { review: { ...role, run } },
+			pilot: enroll({}, { window: () => window }),
+		});
+		const tick = live.pass(target);
+		await started.promise;
+		vi.advanceTimersByTime(1000);
+		expect(run.mock.calls[0]?.[1].aborted).toBe(false);
+		window = new LedgerWindow({ ...pilotWindow, tokens });
+		vi.advanceTimersByTime(1000);
+		expect(run.mock.calls[0]?.[1].aborted).toBe(aborted);
+		finish.resolve();
+		await tick;
+	},
+);
+
+it.for(["waiting", "failed"] as const)(
+	"keeps a role %s until its next pass when the host recorded it for one of two pull requests",
+	async (state, { onTestFinished }) => {
+		const f = await pilotFixture(onTestFinished);
+		let recorded: ReturnType<CiEngineeringPilot["observations"]> = [];
+		const run = vi.fn(async () => {});
+		run.mockImplementationOnce(async () => {
+			recorded = [
+				{
+					role: "analytics",
+					state,
+					atMs: Date.now(),
+					waitingForOwnerMs: 0,
+					queueLagMs: 0,
+					writes: 0,
+					duplicatesPrevented: 0,
+				},
+			];
+			vi.setSystemTime(Date.now() + 5);
+		});
+		const live = await f.open({
+			...policy,
+			mode: "execute",
+			schedules: { analytics: { ...role, run } },
+			pilot: enroll(
+				{ expiresAtMs: 90000, windowMs: 80000 },
+				{ observations: () => recorded },
+			),
+		});
+		const health = () =>
+			f
+				.dashboards()
+				.at(-1)
+				.roles.find((entry: { role: string }) => entry.role === "analytics");
+		f.request.mockImplementation(async (_, path) =>
+			Response.json(
+				path.includes("/files?")
+					? [change]
+					: path.includes("pulls?")
+						? [{ number: 3 }, { number: 4 }]
+						: { ...pull, number: Number(path.split("/").at(-1)) },
+			),
+		);
+		await live.pass(target);
+		expect(run).toHaveBeenCalledTimes(2);
+		expect(health()).toMatchObject({ state });
+		vi.setSystemTime(3000);
+		await live.pass(target);
+		expect(run).toHaveBeenCalledTimes(2);
+		expect(health()).toMatchObject({ state });
+		vi.setSystemTime(15000);
+		await live.pass(target);
+		expect(run).toHaveBeenCalledTimes(4);
+		expect(health()).toMatchObject({ state: "completed" });
+	},
+);
+
+it.for([
+	{ queueLagMs: -1, atMs: 2000 },
+	{ queueLagMs: 0, atMs: Number.NaN },
+	{ queueLagMs: 0, atMs: -1 },
+])(
+	"keeps quotas and role health when the host's observations are invalid: %o",
+	async (invalid, { onTestFinished }) => {
+		const f = await pilotFixture(onTestFinished);
+		const scheduler = await f.open({
+			...policy,
+			schedules: f.schedules,
+			pilot: enroll(
+				{},
+				{
+					window: () => ({ ...pilotWindow, comments: 7 }),
+					observations: () => [
+						{
+							role: "review",
+							state: "completed",
+							waitingForOwnerMs: 0,
+							...invalid,
+							writes: 0,
+							duplicatesPrevented: 0,
+						},
+					],
+				},
+			),
+		});
+		await scheduler.pass(target);
+		expect(f.dashboards().at(-1)).toMatchObject({
+			telemetry: "unavailable",
+			quotas: {
+				comments: { used: 7, limit: 5, exhausted: true, exceededBy: 2 },
+			},
+			roles: Object.keys(f.runs).map((name) => ({
+				role: name,
+				state: "completed",
+			})),
+		});
+	},
+);
+
+it("reports a role as failed when its finished run cannot be recorded", async ({
+	onTestFinished,
+}) => {
+	const f = await pilotFixture(onTestFinished);
+	const live = await f.open({
+		...policy,
+		mode: "execute",
+		schedules: {
+			review: {
+				...role,
+				run: async () => {
+					const prepare = vi.spyOn(DatabaseSync.prototype, "prepare");
+					onTestFinished(() => prepare.mockRestore());
+					prepare.mockImplementationOnce(() => {
+						throw new Error("sensitive");
+					});
+				},
+			},
+		},
+		pilot: enroll(),
+	});
+	await live.pass(target);
+	expect(f.dashboards().at(-1).roles[0]).toMatchObject({
+		role: "review",
+		state: "failed",
+	});
+});
+
+it("blames a pass timeout on the role still running and ignores its late result", async ({
+	onTestFinished,
+}) => {
+	const f = await pilotFixture(onTestFinished);
+	const timeout = new AbortController();
+	const limit = vi.spyOn(AbortSignal, "timeout");
+	limit.mockReturnValueOnce(timeout.signal);
+	onTestFinished(() => limit.mockRestore());
+	const started = Promise.withResolvers<void>();
+	const abandoned = Promise.withResolvers<void>();
+	const run = vi.fn<ReviewRun>(async () => {});
+	run.mockImplementationOnce(async () => {
+		started.resolve();
+		await abandoned.promise;
+	});
+	const live = await f.open({
+		...policy,
+		mode: "execute",
+		schedules: { review: { ...role, run } },
+		pilot: enroll(),
+	});
+	const tick = live.pass(target);
+	await started.promise;
+	expect(vi.getTimerCount()).toBe(1);
+	timeout.abort();
+	await tick;
+	expect(vi.getTimerCount()).toBe(0);
+	expect(f.dashboards().at(-1)).toMatchObject({
+		evidence: { state: "available" },
+		roles: [{ role: "review", state: "failed" }, {}, {}, {}],
+	});
+	await live.pass(target);
+	expect(run).toHaveBeenCalledTimes(2);
+	abandoned.reject(new Error("late"));
+	await vi.waitFor(() =>
+		expect(f.report).toHaveBeenLastCalledWith(
+			JSON.stringify({ event: "agent.schedule_failed", role: "review" }),
+		),
+	);
+	await live.pass(target);
+	expect(f.dashboards().at(-1).roles[0].state).toBe("completed");
 });

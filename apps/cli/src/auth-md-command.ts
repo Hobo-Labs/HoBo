@@ -382,12 +382,7 @@ export async function presentAuthMdCredential(input: {
 async function presentAuthMdCredentialUnlocked(
 	input: Parameters<typeof presentAuthMdCredential>[0],
 ): Promise<PresentedCredential | null> {
-	let files: string[];
-	try {
-		files = await readdir(directory(input.hoboHome));
-	} catch {
-		return null;
-	}
+	const files = await readdir(directory(input.hoboHome));
 	const port: HttpPort = { fetchImpl: input.fetchImpl ?? fetch };
 	const discovery = await discoverAuthMdForLifecycle({
 		port,
@@ -859,12 +854,7 @@ async function markAuthMdInfrastructureClaimUnlocked(
 	brokerUri: string,
 	deploymentId: string,
 ): Promise<void> {
-	let files: string[];
-	try {
-		files = await readdir(directory(home));
-	} catch {
-		return;
-	}
+	const files = await readdir(directory(home));
 	for (const file of files) {
 		if (!file.endsWith(".json")) continue;
 		const raw = object(

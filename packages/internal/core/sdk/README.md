@@ -244,7 +244,10 @@ credentials, signed URLs or provider error text, in the observation.
    incident and its revision. Promote needs a different target. Restore
    requires the rollback reference. Cleanup targets the current revision.
    Pause stops the current revision and keeps its stored data. Resume requires
-   an observed `stopped` condition. Both need the deploy permission.
+   an observed `stopped` condition. Restart targets the current revision and
+   needs a condition other than `stopped` or `unknown`. A second restart
+   within five minutes of the last start returns `cooldown`. All three need
+   the deploy permission.
 3. Review the outcome, executor, maximum charge, expiry, rollback pointer
    and digest with the owner. For a read-only requester the planned executor
    is the owner. Forward the returned approval object unchanged to the owner.
@@ -266,10 +269,20 @@ proposal, approval and execution. After an attempt the host must take a
 new probe. Recovery requires a distinct healthy fact measured between
 dispatch and verification, inclusive, and a postcondition that returns
 the boolean `true`. A pause requires a distinct `stopped` fact instead.
-A thrown error, missing result or malformed verdict
+A thrown execution on a reachable host or a verdict other than `true`
 records a failed operation. The service validates the completion before
 appending it. Inspecting or replaying that result preserves the failure
 without invoking the driver again.
+
+An attempt without a verdict leaves the operation `unknown` and records
+`operation.Unreachable`. This happens when the probe throws or reports
+`unknown`, when it predates the dispatch, or when the postcondition throws. The named executor sends the
+same `execute` request to check again. That check runs a new probe and the
+postcondition, and never invokes the driver. It ends in `recovered` or
+`failed`, or stays `unknown` while there is no verdict. Once a later operation
+has started, the earlier one stays `unknown`, because a new probe describes
+the later change.
+
 For cleanup the probe must establish the health of the retained deployment
 or environment and the driver must verify removal of the target. Keep
 irreversible operations disabled when their safety conditions cannot be
@@ -297,13 +310,14 @@ java -cp "$TLA2TOOLS" tlc2.TLC -workers 1 -config ResourceOperation.cfg Resource
 
 The model covers two delivering clients and one viewer on a single
 operation. It explores acceptance, cancellation, revocation, re-invitation,
-stale facts, claim races and both health outcomes. An operation can remain
+stale facts, claim races, both health outcomes and a host that cannot be
+reached and is checked again. An operation can remain
 started after a crash. There is no liveness assumption about a provider.
 The claim checks the exact executor grant and the service checks it again before dispatch. Setting `VerifyExecutor = FALSE` must violate `LiveExecutor`. Setting
 `CompareSequence = FALSE` must violate current approval. Adding
 `INVARIANT NoRecovery` must produce a witness for the recovery path.
-The outcome model groups verifier responses into success, rejection
-and malformed results. Setting `StrictVerdict = FALSE` must violate
+The outcome model groups verifier responses into success, rejection,
+malformed results and an unreachable host. Setting `StrictVerdict = FALSE` must violate
 `ExactOutcome`. Adding `INVARIANT NoMalformed` separately must reach
 a malformed result. The SQLite consumer test checks the actual SDK
 against 15 JavaScript values, including nonserializable verdicts.
@@ -374,6 +388,11 @@ alone is insufficient.
 
 Use `list` to select a release, then `release` and `plan` to inspect the
 evidence and proposed changes. After an accepted `action`, pass
-`response.operationId` to `operation` to follow its progress. An
-`UNKNOWN_OUTCOME` means the service may have received the request. Reconcile
-the original request with the operation history before retrying.
+`response.operationId` to `operation` to follow its progress. Each `desired`
+entry names the `stable` revision of its destination. A failed step also has a
+`breach` with the decision reason and the `previous` healthy revision. `hold`
+marks an unfinished step whose change window is closed. `currentSetId` appears
+on a step that ended as `UNKNOWN_OUTCOME` and names the Set its Camp still
+holds. Responses over 4 MiB are refused. An `UNKNOWN_OUTCOME` reply to an
+`action` means the service may have received the request. Reconcile the
+original request with the operation history before retrying.

@@ -10,10 +10,8 @@ Vercel CloudProvider for HoBo Examples OOB yards.
 - Matching `satisfies` full|partial|none + typed impedance (`vercelImpedanceFindings`)
 - **Temporary / agent stations via [Vercel Drop](https://vercel.com/docs/drop)** —
   `provisionTemporaryEnvironmentStation()` creates a **new** project from uploaded
-  files (Drop semantics). Injectable transport for tests; default CLI
-  Drop-equivalent uses a local `vercel login` session and **strips**
-  `VERCEL_TOKEN` (never permanent API tokens on this path). Browser Drop:
-  https://vercel.com/drop
+  files (Drop semantics) through an injected transport. HoBo ships no transport
+  of its own, so the default call refuses. Browser Drop: https://vercel.com/drop
 - **Sponsor-backed claim strategy `vercel.sponsored-project-transfer/v1`** — HoBo
   owns and pays for the project until a human accepts a project transfer request.
   See below.
@@ -69,9 +67,14 @@ rejects a candidate whose exposure exceeds the caller's cap before anything is
 created.
 
 Vercel **Drop** is kept separate (`VERCEL_DROP_CLASSIFICATION`,
-`drop-classification.ts`). Drop is `anonymous-claimable`, but retaining a Drop
-project requires an account, so it is explicitly **not** classified as a direct
-anonymous deployment.
+`drop-classification.ts`). Vercel documents
+[deploying without logging in](https://vercel.com/docs/deployments/deploy-without-logging-in):
+logged-out Drop for static sites, and `vercel deploy --temporary` for projects
+the CLI builds locally (not in CI). Both give a temporary production deployment
+that expires unless a person claims it into a Vercel account. That is why Drop is
+`anonymous-claimable` with `accountRequiredToRetain: true`.
+`directAnonymousDeployment` is `false` because HoBo has no transport for either
+path, not because Vercel lacks one.
 
 ### Provider / product / capability / bootstrap / claim / binding
 
@@ -79,7 +82,7 @@ anonymous deployment.
 | --- | --- | --- | --- | --- | --- |
 | `vercel` | `vercel.sponsored-project-transfer/v1` (application) | `web.static/v1`, `web.hosted/v1`, `api.http/v1` | sponsor-backed; HoBo-owned project in an isolated sponsor team | project transfer request; **1** human action; code valid **24 h**; atomicity `provider-bundled` | `binding.http/v1` |
 | `prisma` | `prisma.postgres/v1` (associated marketplace resource) | `data.postgres/v1` | Prisma-owned resource in its own Yard, connected to the Vercel Yard by a Junction | Vercel coordinates one ceremony; the Prisma resource is its **own** `ClaimItem` | `binding.postgresql/v1`, rotated after claim |
-| `vercel` | `vercel.drop-temporary-station/v1` | temporary Environment Station | `anonymous-claimable` | account required to retain — **not** direct anonymous deployment | n/a |
+| `vercel` | `vercel.drop-temporary-station/v1` | temporary Environment Station | `anonymous-claimable` | account required to retain; HoBo ships no anonymous transport | n/a |
 | `vercel` | `netlify`-style authenticated path | n/a | see `@hobo/cloud-netlify` | n/a | n/a |
 
 ### Two ownership facts, one provider ceremony
@@ -107,15 +110,43 @@ the docs name (`neon`, `prisma`, `supabase`); only `prisma` is wired end to end
 (`MODELLED_ASSOCIATED_RESOURCE`), because a transfer path is not real until its
 verification and rotation steps exist.
 
+### When nobody claims it
+
+Vercel does not document that it removes an unclaimed project, so the sponsor
+keeps paying for it. `removeSponsoredProject` deletes it by project id.
+
+Pass the latest expiry of all transfer codes issued for the project. It refuses
+until an hour after that (`SPONSORED_PROJECT_REMOVAL_DELAY_MS`), because a
+transfer accepted at the last moment continues after Vercel's 202 answer. It
+then deletes only a project that the sponsor team owns and that is not being
+transferred. Vercel does not document how soon the sponsor's view shows an
+accepted transfer, so check that before you run this for customers.
+
+| Answer | Meaning |
+| --- | --- |
+| `removed` | Vercel accepted the deletion and no longer returns the project. |
+| `claimed` | Another account owns it. Nothing was deleted. |
+| `not-visible` | This token cannot see it. It was deleted, a claim moved it, or the token has no access. Check in Vercel before you treat it as gone. |
+
+An error with `retryable: true` means try again later. If it says that Vercel
+accepted the deletion, a later `not-visible` completes it. Any other error needs a
+person. The sponsoring token must
+also be allowed to read and delete the project. An associated database has its
+own provider and is not removed here. Contract tests cover these calls. They have
+not run against Vercel.
+
 ### After the claim
 
 Both ownership facts are verified **independently** — a provider "yes" is not
 verification:
 
-- **Project** — `verifyProjectOwnership` requires the `accountId` on
-  `GET /v9/projects/{idOrName}` to have moved *and* the sponsoring credential to
-  have lost access. `verifyTransferAcceptanceCallback` checks the HMAC-SHA256
-  webhook signature when a callback is configured.
+- **Project** — `verifyProjectOwnership` answers `verified` only when
+  `GET /v9/projects/{idOrName}` names the expected `accountId` and shows no
+  running transfer. A running transfer to that account is `pending`, and so is
+  an accepted one that the sponsor cannot see finish, even when it can no longer
+  read the project at all. Everything else is `not-verified`.
+  `verifyTransferAcceptanceCallback` checks the HMAC-SHA256 webhook signature
+  when a callback is configured; it proves acceptance, not completion.
 - **Associated resource** — `verifyAssociatedResourceOwnership` goes through an
   injected `AssociatedResourceOwnershipProbe`. Vercel exposes no
   claims-generator-side endpoint for this, so the port is the honest shape;
@@ -151,14 +182,25 @@ ranking input, never billing input, and no vendor signed anything.
 | Resource transfer accept calls the integration server twice (verify, then accept); documented failure modes include invalid provider claim id, missing installation, billing plan conflict, resource ownership | https://vercel.com/docs/integrations/create-integration/marketplace-flows | 2026-08-08 |
 | `GET /v9/projects/{idOrName}` returns a required `accountId` — the post-transfer ownership fact | https://vercel.com/docs/rest-api/reference/endpoints/projects/find-a-project-by-id-or-name | 2026-08-08 |
 | `DELETE /v3/user/tokens/{tokenId}` invalidates a token; `current` invalidates the authenticating token | https://vercel.com/docs/rest-api/reference/endpoints/authentication/delete-an-authentication-token | 2026-08-08 |
-| Function request/response body cap 4.5 MB; Hobby max duration 300 s; streaming supported | https://vercel.com/docs/functions/limitations | 2026-08-08 |
+| Function request body cap 4.5 MB by default; response body cap 4.5 MB unless streamed; Hobby max duration 300 s; streaming supported | https://vercel.com/docs/functions/limitations | 2026-08-08 |
 
 **Unverified / deliberately absent.** Numeric capability keys appear on the
 candidate only where a doc states them, so a `required` ask for an unread limit
 fails closed instead of selecting on a guess. Not verified here: any per-file or
-file-count deploy limit; websocket upgrade (declared unsupported); Neon and
-Supabase transfer paths (recorded, not wired); whether the claims generator can
-read associated-resource ownership after transfer (hence the injected probe).
+file-count deploy limit; Neon and Supabase transfer paths (recorded, not wired);
+whether the claims generator can read associated-resource ownership after
+transfer (hence the injected probe).
+
+**Offered by Vercel, not by this definition.** Two capabilities stay at the lower
+value because the sponsored deployment does not set them up:
+
+- `websocketUpgrade: false`. Vercel Functions
+  [serve WebSockets](https://vercel.com/docs/functions/websockets) with Fluid
+  compute. HoBo neither configures nor tests that here.
+- `maxBodyBytes: 4500000`. The 4.5 MB default is read as decimal megabytes, the
+  smaller reading. A 20 MiB request limit is in public beta and needs Fluid
+  compute, 4 GB function memory and a project environment variable, none of which
+  HoBo sets.
 
 ### Errors, transport, idempotency
 
@@ -186,7 +228,7 @@ and bounded response size and timeout.
 
 An ambiguous timeout is resolved by observation, not retry:
 `observeOrAdoptProject` adopts the existing project when it is already there and
-reports the already-transferred and unreachable cases distinctly, so a repeated
+reports the transferring, already-transferred and unreachable cases distinctly, so a repeated
 bootstrap cannot double-create.
 
 Tests are offline. Fixtures under `test/fixtures/` carry obviously fake
@@ -626,10 +668,11 @@ journal for creation, reject foreign native identities and unknown settings,
 and independently check ownership before deletion. Project and Edge Config
 outputs do not assert a running application.
 
-The SDK now reports `supportsAnonymousTemporaryDeploy: false`. Browser Drop is
-not a documented anonymous SDK API. The former CLI fallback used an ambient
-login, deployed with `--prod`, invented a dashboard claim link and local expiry,
-and mislabeled the result anonymous. It has been removed. Calling
+The SDK now reports `supportsAnonymousTemporaryDeploy: false`. Vercel documents
+logged-out Drop and `vercel deploy --temporary`, but HoBo implements neither.
+The former CLI fallback used an ambient login, deployed with `--prod`, invented a
+dashboard claim link and local expiry, and mislabeled the result anonymous. It
+has been removed. Calling
 `createVercelDropCliTransport()` has no subprocess or account side effect and
 refuses deployment. An explicitly injected temporary transport must provide a
 native deployment ID, an observed claim-deployment action, explicit anonymous

@@ -149,6 +149,8 @@ export async function readContainerApproval(
 	const wire = fromJson(LocalContainerApprovalSchema, value);
 	requireMatch(
 		wire.projectDir === project &&
+			(approval.accessSecret === undefined ||
+				Object.hasOwn(approval.secrets, approval.accessSecret)) &&
 			isDeepStrictEqual(
 				approval,
 				toJson(LocalContainerApprovalSchema, wire, {
@@ -160,6 +162,29 @@ export async function readContainerApproval(
 	return { approval, id, digest, projectName };
 }
 type Compose = z.infer<typeof composeSchema>;
+
+export function publishedPort(plan: Compose) {
+	const [binding] = Object.values(plan.services).flatMap(
+		({ ports }) => ports ?? [],
+	);
+	requireMatch(binding !== undefined);
+	return Number(binding.split(":")[1]);
+}
+
+export async function readApprovedCompose(
+	directory: string,
+	approval: ParsedLocalContainerApproval,
+) {
+	const raw = await readFile(join(directory, "local.compose.json"), "utf8");
+	requireMatch(fingerprint(raw) === approval.composeSha256);
+	const plan = composeSchema.parse(JSON.parse(raw));
+	requireMatch(
+		(approval.destination?.adoptedVolumes ?? []).every((key) =>
+			Object.hasOwn(plan.volumes, key),
+		),
+	);
+	return plan;
+}
 
 async function authorizeBindings(
 	plan: Compose,
@@ -274,9 +299,7 @@ export async function loadContainerPlan(
 	definition: BindleDefinition,
 ) {
 	const approval = await readContainerApproval(projectDir, hoboHome);
-	const raw = await readFile(join(snapshot, "local.compose.json"), "utf8");
-	requireMatch(fingerprint(raw) === approval.approval.composeSha256);
-	const plan = composeSchema.parse(JSON.parse(raw));
+	const plan = await readApprovedCompose(snapshot, approval.approval);
 	const endpoint = matchContainerGraph(
 		definition,
 		plan,
@@ -303,5 +326,9 @@ export async function loadContainerPlan(
 		variables.size === Object.keys(approval.approval.secrets).length,
 	);
 	return { ...approval, plan, endpoint };
+}
+export async function declaresLocalVolumes(projectDir: string) {
+	const raw = await readFile(join(projectDir, "local.compose.json"), "utf8");
+	return Object.keys(composeSchema.parse(JSON.parse(raw)).volumes).length > 0;
 }
 export type LocalContainerPlan = Awaited<ReturnType<typeof loadContainerPlan>>;
