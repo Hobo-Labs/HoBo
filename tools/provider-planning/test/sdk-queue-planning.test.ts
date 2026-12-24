@@ -1,10 +1,10 @@
 import { bindle, collectBindleManifest } from "@hobo/bindles";
 import { createAwsProvider } from "@hobo/cloud-aws";
 import { createGcpProvider } from "@hobo/cloud-gcp";
-import { createVercelProvider } from "@hobo/cloud-vercel";
 import { targetFromBindleDefinition } from "@hobo/commands";
 import { createRegistryFromProviders, plan } from "@hobo/control-plane";
 import { describe, expect, it } from "vitest";
+import { createRegistrableVercelProvider } from "./support/registrable-vercel-provider.js";
 
 describe("SDK queue planning", () => {
 	const app = bindle("queue-test", (b) => ({
@@ -16,7 +16,7 @@ describe("SDK queue planning", () => {
 	it.each([
 		["AWS", createAwsProvider(), "@hobo/cloud-aws"],
 		["GCP", createGcpProvider(), "@hobo/cloud-gcp"],
-		["Vercel", createVercelProvider(), "@hobo/cloud-vercel"],
+		["Vercel", createRegistrableVercelProvider(), "@hobo/cloud-vercel"],
 	] as const)(
 		"plans a queue using %s's queue definition",
 		(_name, provider, providerId) => {
@@ -35,7 +35,7 @@ describe("SDK queue planning", () => {
 		},
 	);
 	it("does not treat a key-value or object-storage provider as a queue", () => {
-		const provider = createVercelProvider();
+		const provider = createRegistrableVercelProvider();
 		const storageOnly = {
 			...provider,
 			capabilities: provider.capabilities.filter(

@@ -11,7 +11,7 @@ package review
 	pull!:                int & >=1 & <=4294967295
 	sourceCampId!:        #Camp
 	campId!:              #Camp
-	buildId!:           #Identity
+	buildId!:             #Identity
 	commit!:              string & =~"^[a-f0-9]{40}$"
 	hostname!:            #Host
 	dataNamespace!:       string & =~"^pr-[a-f0-9]{32}-data$"
@@ -36,7 +36,7 @@ package review
 	preview!:        #Camp
 	staging!:        #Camp
 	production!:     #Camp
-	buildId!:      #Identity
+	buildId!:        #Identity
 	digest!:         string & =~"^sha256:[a-f0-9]{64}$"
 	compatibility!:  "unchanged" | "expand-compatible" | "irreversible"
 	maxAgeMs!:       #Positive

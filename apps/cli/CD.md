@@ -159,8 +159,13 @@ the conductor, in `serve cd` and in `cd reconcile`. Its label
   commit as the resource's `outputsHash`.
 - **Not converging**: a rollout that sees no convergence within its progress
   deadline (30 minutes by default) fails, and HoBo publishes the previous Set
-  again if there was one. A BLOCKED Camp, for example one whose token the Git host or
-  engine refuses, fails at once.
+  again if there was one. A Camp that is BLOCKED before it first converges, for
+  example because the Git host refuses its token, fails at once. When Argo CD or
+  Flux refuses the token or does not answer, the Camp keeps waiting with
+  `gitops-engine-unobservable`.
+- **After CONVERGED** the promotion stays `ROLLING_OUT` while HoBo watches the
+  Camp, for 10 minutes by default. If the Camp is not CONVERGED at the end, the
+  promotion fails and HoBo publishes the previous Set again.
 - HoBo commits an engine document and a ConfigMap with the Set. The workloads
   that read the ConfigMap are yours.
 - **Departing removes nothing.** The Camp's files stay in Git, its Argo CD
@@ -183,9 +188,11 @@ otherwise create the files or the Application again.
 3. In the Git repository, delete the directory that holds
    `argo-cd.application.json`. It is the printed `path` without `/manifests`.
    Commit and push.
-4. Delete the Application if it is still there, then the ConfigMap if it is
+4. Delete the Application if step 2 still lists it, then the ConfigMap if it is
    still there. A root application that prunes deletes the first and leaves the
-   second. `hobo-system` is the default `destinationNamespace`:
+   second. Use an Argo CD account that can delete applications, not HoBo's.
+   `argocd app delete` answers `permission denied` for an Application that is
+   already gone. `hobo-system` is the default `destinationNamespace`:
 
    ```sh
    argocd app delete argocd/APPLICATION_NAME
@@ -202,13 +209,18 @@ You need a Git repository with HoBo's GitHub App installed, an Argo CD
 instance that can read that repository, and an Argo CD account token that can
 `get` applications. The host opens your secret store without a page, so it needs
 1Password with its desktop app on that machine, or Infisical with a workload
-OIDC identity. An Infisical or Bitwarden sign-in made in HoBo MCP stays in that
+OIDC identity. For Infisical, HoBo reads the workload token the way GitHub
+Actions offers it, from `ACTIONS_ID_TOKEN_REQUEST_URL` and
+`ACTIONS_ID_TOKEN_REQUEST_TOKEN`, so another host needs an issuer that answers
+the same way. An Infisical or Bitwarden sign-in made in HoBo MCP stays in that
 process, and `hobo serve cd` cannot use it.
 
 1. In Argo CD, create one root application over `pathPrefix` with automated
    sync, `directory.recurse: true` and
    `directory.include: "*/argo-cd.application.json"`. Each Camp's own
-   application applies its `manifests/` directory.
+   application applies its `manifests/` directory. Until HoBo's first commit
+   creates `pathPrefix`, the root application reports
+   `app path does not exist`. It recovers without help.
 2. Connect your secret store to this project (HoBo MCP `choose_secret_store`)
    and store the Argo CD token in it as `ARGO_CD_TOKEN`.
 3. Save the JSON above as `topology.json`, with your repository, Argo CD URL
@@ -234,7 +246,8 @@ process, and `hobo serve cd` cannot use it.
    Argo CD must say `Synced` and `Healthy`, and the Camp
    `RECONCILE_STATUS_CONVERGED` with that commit as `outputsHash`. If another
    commit reached the branch after HoBo's, compare with HoBo's commit instead of
-   the branch head.
+   the branch head. Argo CD can take a few minutes to notice a commit without a
+   Git webhook.
 
 `pipeline apply --file <module>` also reads the module it applies as topology.
 Serialized Camp and Yard records use the generated `cd_topology.proto` schemas.
@@ -339,10 +352,46 @@ The pipeline definition does not change.
 
 - `pipeline graph <name>` lists every node with its Camps. A placed node also
   has its `placement`, `decisionId` and `qualified` Camps. Each Camp shows its
-  current `buildId` and `setId`.
+  current `buildId` and `setId`. The Camps are those of the last completed
+  fan-out and of a newer one that has not completed, such as a halted one.
+  `decisionId` names the newest of those decisions, and `qualified` covers
+  completed fan-outs only.
 - `fanout show --pipeline <name> --node <node>` shows the rollout.
 
 The runner fleet's delivery module in the examples below defines all three.
+
+`serve cd` starts the fan-out itself when the node has `autoPromotion` and a
+build qualifies upstream. `promote origin` starts one by hand. Two conditions
+must hold before a Camp changes:
+
+- **Cost is declared.** A module loaded with `--yard` or `HOBO_CD_TOPOLOGY`
+  exports `fanoutCost`, shown below. `quote` returns the cost of one Camp, and
+  `budget` returns `{ limit, used }` in the same unit. The optional
+  `entitlement(stationId)` caps the number of Camps. Only one loaded module may
+  export it, and a JSON file cannot. Without it no fan-out starts: `serve cd`
+  names the waiting nodes when it starts, and `promote origin` refuses with
+  `fanout-cost-missing`. `promote origin` starts the fan-out in its own process,
+  so give it the same modules as `serve cd`.
+
+  Every Camp's promotion checks the whole fan-out against `limit - used`, so
+  leave this fan-out's own Camps out of `used`. A figure that is missing,
+  invalid or cannot be read fails that Camp, which counts against the node's
+  `maxFailures`. `fanout show` lists the failed Camps.
+- **The Camp is reachable.** A Camp the Station has had no contact with carries
+  the `hobo.cd/unreachable` taint, which `camp show` lists. A Placement leaves
+  the Camp out unless it tolerates that taint, and a fan-out defers it. To
+  deliver to it anyway, promote the build with `--camp`, `--pipeline` and
+  `--node`.
+
+```ts
+export const fanoutCost = {
+  quote: async () => 1,
+  budget: async (stationId: string) =>
+    stationId === "team" ? { limit: 5, used: 0 } : undefined,
+};
+```
+
+`quote` receives `{ build, campId }`.
 
 ### Reading drift
 
@@ -992,8 +1041,17 @@ Only the Linux path has been run against a real supervisor. Treat macOS and
 Windows services as untested until a native run is recorded.
 A readiness failure restores the previous pointer and requests its restart.
 If the previous build is no longer in `allowed`, the host clears the pointer
-and stops the service instead. If the grants file cannot be read or parsed,
-the next managed pass retries the recovery.
+and stops the service instead.
+
+If the grants file is missing, unreadable or invalid, or has two grants for the
+Camp, the host cannot confirm the previous build's approval. It keeps that build
+on record but does not start it, so the service can stay down until the file is
+fixed. The next managed pass then finishes the recovery, even if the failed
+build is no longer in `allowed`. To stop the service during a paused recovery,
+keep the Camp's grant and set `allowed` to `[]`. This does not affect other
+Camps in the file. Deleting the grant stops nothing, because the grant tells
+the host where the machine is.
+
 Do not set `KeepAlive` in a launchd job, since launchd would start it again.
 Leave a launchd job's `ThrottleInterval` at 10 seconds or less. A stop waits
 about 12 seconds without a process, so that a delayed start is stopped too.
@@ -1144,7 +1202,7 @@ passes. A target waiting for its change window prints `Held OUTSIDE_WINDOW`.
 A version or revision that looks like a credential is refused, not printed.
 The final lines give the reasons for a hold, such as `OUTSIDE_WINDOW`,
 `APPROVAL_REQUIRED`, `DENIED` or `HEALTH_UNKNOWN`. A read with any of these
-reasons exits nonzero.
+reasons exits nonzero. For a missing sample, see [Release health](#release-health).
 
 For reviewed deliveries, use the [operator examples](#operating-a-completed-release)
 to inspect a release with `releases show` and `--json`. The optional `trails`
@@ -1421,8 +1479,16 @@ Keep a separate cutover grant for each target. The command receipt includes
 the plan digest followed by operation IDs in step order and a decision digest.
 An operation ID identifies the reviewed intent even if the step is waiting.
 
+### Release health
+
+HoBo connects no health source to a reviewed release. The Prometheus, Datadog,
+New Relic and CloudWatch sources serve ordinary promotions only. Without samples
+from you, a reviewed step never passes its health check and reads print
+`HEALTH_UNKNOWN`.
+
 Supply time-ordered sample windows in `history` and the current provider
-readback in `observation`. Bind the exact operation ID and revision.
+readback in `observation` through the record that
+`HOBO_CD_RELEASE_CONTROLLER` loads. Bind the exact operation ID and revision.
 Ordinary probes require at least three successes per window and a minute of
 continuous health. For Worker or Lambda weighted rollout, use three required
 steps on the same target with `canaryPercent` set to 5, 25 and 100 in order.

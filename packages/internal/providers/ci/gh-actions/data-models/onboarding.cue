@@ -38,7 +38,7 @@ import "list"
 	callback_urls:       [string & =~"^https://", ...string & =~"^https://"]
 	public?:             bool
 	default_events:      ["workflow_job", "workflow_run"]
-	default_permissions: {actions: "write", administration: "write", contents: "write", workflows: "write", metadata: "read", pull_requests: "write", members: "read"}
+	default_permissions: {actions: "write", checks: "read", administration: "write", contents: "write", workflows: "write", metadata: "read", pull_requests: "write", members: "read"}
 }
 
 // Third-party runner integration declared in .hobo/ci.json. References only:
