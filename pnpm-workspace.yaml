@@ -122,6 +122,7 @@ supportedArchitectures:
     - current
 
 patchedDependencies:
+  "konsistent@1.0.0-beta.15": "patches/konsistent@1.0.0-beta.15.patch"
   "@pulumi/pulumi@3.280.0": "patches/@pulumi__pulumi@3.280.0.patch"
   "typescript@7.1.2": "patches/typescript@7.1.2.patch"
   "vitest@5.1.2": "patches/vitest@5.1.2.patch"
