@@ -8,7 +8,7 @@ import {
 	REFRESHED_MERGE_GROUP,
 	runsPullRequestLanes,
 } from "./ci-lanes.mts";
-import { allowanceNotice } from "./github-allowance.mts";
+import { allowanceNotice, MAX_COUNTED_RUNS } from "./github-allowance.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
 import {
 	distributionCost,
@@ -311,8 +311,6 @@ export async function activeMergeGroups(): Promise<number | undefined> {
 	}
 }
 
-const ACTIVE_RUN_LIMIT = 40;
-
 export async function activeJobs(): Promise<number | undefined> {
 	const {
 		GITHUB_TOKEN: token,
@@ -338,7 +336,7 @@ export async function activeJobs(): Promise<number | undefined> {
 		const pages = await Promise.all(
 			["queued", "in_progress"].map((status) =>
 				read<{ total_count: number; workflow_runs: { id: number }[] }>(
-					`?status=${status}&per_page=${ACTIVE_RUN_LIMIT}`,
+					`?status=${status}&per_page=${MAX_COUNTED_RUNS}`,
 				),
 			),
 		);
@@ -347,12 +345,12 @@ export async function activeJobs(): Promise<number | undefined> {
 				sum + Math.max(0, page.total_count - page.workflow_runs.length),
 			0,
 		);
-		if (pages.some((page) => page.workflow_runs.length >= ACTIVE_RUN_LIMIT))
+		if (pages.some((page) => page.workflow_runs.length >= MAX_COUNTED_RUNS))
 			return undefined;
 		const runs = new Set(
 			pages.flatMap((page) => page.workflow_runs.map((run) => run.id)),
 		);
-		if (runs.size > ACTIVE_RUN_LIMIT) return undefined;
+		if (runs.size > MAX_COUNTED_RUNS) return undefined;
 		const jobs = await Promise.all(
 			[...runs].map((id) =>
 				read<{ total_count: number; jobs: { status: string }[] }>(

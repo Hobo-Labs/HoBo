@@ -20,7 +20,11 @@ import {
 	recoverCapturedRuns,
 	sweepScope,
 } from "./capture-recovery.mts";
-import { allowanceNotice, THROTTLED_TITLE } from "./github-allowance.mts";
+import {
+	allowanceNotice,
+	READERS,
+	THROTTLED_TITLE,
+} from "./github-allowance.mts";
 import {
 	LEDGER_WORKFLOW,
 	parseLedgerRuns,
@@ -35,7 +39,8 @@ import {
 } from "./runner-routing.mts";
 
 export const PROBE_REFRESH_SECONDS = 5 * 60;
-export const SWEEP_WINDOW_SECONDS = 5 * 60;
+export const SWEEP_WINDOW_SECONDS =
+	3600 / READERS["stranded-sweep"].runsPerHour;
 export const SWEEP_GATE_RUNS = 30;
 export const SKIPPED_REQUEST_RUN_TITLE = "Fabric request without reroute sweep";
 

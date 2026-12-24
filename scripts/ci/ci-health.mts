@@ -16,7 +16,13 @@ import {
 	inputOrDefault,
 	readEnvironment,
 } from "../lib/input-schemas.mts";
-import { allowanceNotice } from "./github-allowance.mts";
+import {
+	AllowanceKept,
+	allowanceNotice,
+	assertMayRead,
+	READERS,
+	type ReaderName,
+} from "./github-allowance.mts";
 import { reportsRunnerDisconnect } from "./runner-routing.mts";
 
 export const SIGNALS = ["H1", "H6", "H8", "H11"] as const;
@@ -30,11 +36,11 @@ export const SIGNAL_NAMES = {
 } as const satisfies Readonly<Record<Signal, string>>;
 
 const PAGE_SIZE = 100;
-const MAX_RUN_PAGES = 6;
+const MAX_RUN_PAGES = 10;
 const MAX_JOB_PAGES = 3;
 const JOB_READ_CONCURRENCY = 4;
 export const MAX_RUNS = PAGE_SIZE * MAX_RUN_PAGES;
-export const REQUEST_BUDGET = 700;
+export const REQUEST_BUDGET = READERS["ci-health"].requestsPerRun;
 const WINDOW_REQUEST_BUDGET = REQUEST_BUDGET - 24;
 export const DEFAULT_WINDOW_MS = 2 * 60 * 60 * 1000;
 export const DEFAULT_STALL_MINUTES = 30;
@@ -140,6 +146,7 @@ export type WorkflowRun = Readonly<{
 	id: number;
 	htmlUrl: string;
 	createdAt: string;
+	ranNothingWatched: boolean;
 }>;
 
 export type WorkflowJob = Readonly<{
@@ -183,6 +190,20 @@ export type WindowData = Readonly<{
 	visibility: Visibility;
 }>;
 
+const HOSTED_WAKEUP_WORKFLOWS: ReadonlySet<string> = new Set([
+	".github/workflows/ci-health.yml",
+	".github/workflows/merge-queue-reaper.yml",
+]);
+
+function ranNothingWatched(run: JsonObject | undefined): boolean {
+	const conclusion = asText(run?.conclusion);
+	return (
+		conclusion === "skipped" ||
+		(conclusion === "cancelled" &&
+			HOSTED_WAKEUP_WORKFLOWS.has(asText(run?.path) ?? ""))
+	);
+}
+
 export function parseRuns(page: JsonValue | undefined): WorkflowRun[] {
 	return asList(asObject(page)?.workflow_runs).flatMap((entry) => {
 		const run = asObject(entry);
@@ -193,6 +214,7 @@ export function parseRuns(page: JsonValue | undefined): WorkflowRun[] {
 				id,
 				htmlUrl: asText(run?.html_url) ?? `run ${id}`,
 				createdAt: asText(run?.created_at) ?? "",
+				ranNothingWatched: ranNothingWatched(run),
 			},
 		];
 	});
@@ -774,15 +796,17 @@ export type HttpOptions = Readonly<{
 	token: string;
 	apiUrl: string;
 	fetch: typeof fetch;
+	reader: ReaderName;
 }>;
 
 export function createHttp(options: HttpOptions): Http {
+	const budget: number = READERS[options.reader].requestsPerRun;
 	let count = 0;
 	let retries = 0;
 	let allowance: GithubAllowance | undefined;
 	const send = (url: string, init: RequestInit): Promise<Response> => {
-		if (count >= REQUEST_BUDGET)
-			throw new BudgetSpent(`request budget of ${REQUEST_BUDGET} spent`);
+		if (count >= budget)
+			throw new BudgetSpent(`request budget of ${budget} spent`);
 		count += 1;
 		return options.fetch(url, {
 			...init,
@@ -814,7 +838,7 @@ export function createHttp(options: HttpOptions): Http {
 				init.method === "GET" &&
 				GITHUB_TRANSIENT_STATUSES.has(response.status) &&
 				retries < GITHUB_READ_RETRY_LIMIT &&
-				count < REQUEST_BUDGET
+				count < budget
 			) {
 				retries += 1;
 				await response.body?.cancel().catch(() => {});
@@ -831,6 +855,20 @@ export function createHttp(options: HttpOptions): Http {
 		},
 	};
 }
+
+export function givingWay(http: Http, now: () => number = Date.now): Http {
+	return {
+		...http,
+		async github(path, request) {
+			const allowance = http.allowance();
+			if (allowance) assertMayRead(allowance, now());
+			return http.github(path, request);
+		},
+	};
+}
+
+const stopsTheRun = (error: Error) =>
+	error instanceof BudgetSpent || error instanceof AllowanceKept;
 
 export function logAllowance(
 	http: Http,
@@ -870,7 +908,7 @@ export async function readPreviousReport(
 		if (!previous) log("previous report unreadable; using the last two hours");
 		return previous;
 	} catch (error) {
-		if (error instanceof BudgetSpent) throw error;
+		if (error instanceof Error && stopsTheRun(error)) throw error;
 		log(
 			`previous report unreadable (${error instanceof Error ? error.message : String(error)}); using the last two hours`,
 		);
@@ -915,6 +953,11 @@ async function readPages<Item extends Readonly<{ id: number }>>(
 }
 
 async function readRunJobs(http: Http, repository: string, run: WorkflowRun) {
+	if (run.ranNothingWatched)
+		return {
+			pages: { run, jobs: [], annotations: new Map() },
+			truncated: false,
+		};
 	const jobs = await readPages(
 		http,
 		`/repos/${repository}/actions/runs/${run.id}/jobs?per_page=${PAGE_SIZE}&filter=latest`,
@@ -1048,7 +1091,7 @@ export async function readRelayFreshness(
 			};
 		return { kind: "known", served, branch, behindBy, relayFiles };
 	} catch (error) {
-		if (error instanceof BudgetSpent) throw error;
+		if (error instanceof Error && stopsTheRun(error)) throw error;
 		return {
 			kind: "unknown",
 			why: `relay freshness unread (${error instanceof Error ? error.message : String(error)})`,
@@ -1229,7 +1272,9 @@ export async function main(
 		token: access.token ?? "",
 		apiUrl: access.apiUrl,
 		fetch: io.fetch,
+		reader: "ci-health",
 	});
+	const reading = givingWay(http, io.now);
 	const thresholds: Thresholds = {
 		stallMinutes: positive(
 			env,
@@ -1247,12 +1292,17 @@ export async function main(
 	let previous: PreviousReport | undefined;
 	let report: HealthReport;
 	try {
-		previous = await readPreviousReport(http, repository, nowMs, io.log);
+		previous = await readPreviousReport(reading, repository, nowMs, io.log);
 		if (previous) windowStart = previous.windowEnd;
-		const window = await readWindow(http, repository, windowStart, windowEnd);
-		const visibility = await readVisibility(http, repository);
+		const window = await readWindow(
+			reading,
+			repository,
+			windowStart,
+			windowEnd,
+		);
+		const visibility = await readVisibility(reading, repository);
 		const relay = await readRelayFreshness(
-			http,
+			reading,
 			repository,
 			parseRelayOrigin(io.relayConfig, io.hoboConfig),
 			parseRelayInputs(io.relayInputs),

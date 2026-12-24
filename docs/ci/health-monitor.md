@@ -42,11 +42,15 @@ when there is none. Every run uploads its report, breach or not, so a breaching 
 on. A run that could not read its window (rate limit, request budget, API failure) uploads a report whose
 `windowEnd` is the previous one, so the next run reads that window again.
 
-**Requests.** Up to six pages of 100 runs, newest first, and three pages of 100 jobs per run. The monitor
-reads jobs for up to four runs concurrently. It still reads the annotations from **Route runners** and, on
+**Requests.** Up to ten pages of 100 runs, newest first, and three pages of 100 jobs per run. The monitor
+reads jobs for up to four runs concurrently. It counts skipped runs, and cancelled runs of its own workflow and
+of **Merge queue reaper**, without reading their jobs: those run only on GitHub-hosted runners. The hosted
+minutes a cancelled one used before it stopped are missing from the total. It still reads the annotations from **Route runners** and, on
 older main-gate runs, **Main workspace plan**, whose `reroute` step printed the same titles. RelayRunner
 results come from the jobs responses. The window scan reserves 24 requests for relay freshness, issue calls
-and retries within a hard cap of 700. The report records `truncated` if page or request limits leave the
+and retries within the hard cap `READERS` in `scripts/ci/github-allowance.mts` gives it (450). It stops early,
+as a failed run whose window the next one reads again, when the requests left this hour are fewer than required
+checks and recovery may still need ([performance](performance.md)). The report records `truncated` if page or request limits leave the
 window incomplete. A GitHub API GET can retry once after 250 ms for HTTP 500, 502, 503 or 504, with at
 most five retries per run counted against the same budget. A rate-limit answer ends the run as failed
 (exit 2) without opening an issue. The run's log ends with a `hobo-ci-github-allowance` notice: the hourly
@@ -137,7 +141,7 @@ newest first (the runs list returns at most 1,000 per query, and one hour of 202
 pull request's own events are read only when it was opened before the oldest event in the shared list. The runs list has no completion time, so a completed
 run's `updated_at` stands in for it: it is never earlier than the completion, so it can only shorten a
 measured wait. A green run recorded without one never counts towards a stall. About 230
-requests on 2026-12-24 for 491 landings and 12,700 runs, capped at `maxRequests`; the report records
+requests on 2026-12-24 for 491 landings and 12,700 runs, capped by the `merge-flow` entry of `READERS` in `scripts/ci/github-allowance.mts` (320) and stopped, like the health monitor, when required checks and recovery may need what is left; the report records
 `truncated` when a cap cut a read short, which drops the oldest runs. Until then each landing cost a read of its
 own, so every run stopped at a cap of 600 and lost its newest runs, the ones M4 judges. It uses `GITHUB_TOKEN` when set and otherwise `gh api`, so a local run needs no token in the
 environment.
