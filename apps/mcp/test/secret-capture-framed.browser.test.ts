@@ -63,8 +63,9 @@ describe.skipIf(installedChromium === undefined)(
 			browser = await chromium.launch({
 				executablePath: installedChromium,
 				args: ["--no-sandbox"],
+				timeout: 45_000,
 			});
-		});
+		}, 60_000);
 		afterAll(() => browser?.close());
 
 		async function framed(sandbox: string) {
