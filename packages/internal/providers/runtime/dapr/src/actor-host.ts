@@ -25,7 +25,7 @@ export type DaprActorStateHandle<S> = ActorStateHandle<S>;
 
 export interface DaprActorHost extends ActorHost {
 	readonly placementMode: "dapr";
-	readonly fidelity: "simulated" | "live";
+	readonly fidelity: "simulated";
 	acquire(key: string, request: { holderId: string }): DaprActorLease;
 	registerReminder(
 		key: string,
@@ -82,7 +82,7 @@ export interface CreateDaprActorHostOptions {
 	readonly client?: DaprSidecarClient;
 }
 
-function copyEvent(event: FoldEvent): FoldEvent {
+export function copyFoldEvent<T>(event: T): FoldEvent {
 	const copy = cloneAsJson(event);
 	if (!isJsonObject(copy) || !isJsonString(copy.type) || !copy.type.trim())
 		throw new TypeError("actor event type is required");
@@ -96,7 +96,7 @@ export function createDaprActorHost(
 	const leaseTtlMs = options.leaseTtlMs ?? 30_000;
 	const nowMs = options.nowMs ?? (() => Date.now());
 	const client = options.client;
-	const fidelity: "simulated" | "live" = client ? "live" : "simulated";
+	const fidelity = "simulated";
 	const leases = new Map<string, LeaseRec>();
 	const streams = new Map<string, StreamRec>();
 	const lifecycle: DaprActorLifecycleEvent[] = [];
@@ -125,15 +125,6 @@ export function createDaprActorHost(
 				throw new DaprLeaseConflictError(
 					`dapr actor placement conflict for ${actorKey}: held by ${current.holderId}`,
 				);
-			}
-			if (client) {
-				const [actorType, ...rest] = actorKey.split("/");
-				void client.invokeActor({
-					actorType: actorType || "Actor",
-					actorId: rest.join("/") || actorKey,
-					method: "acquire",
-					data: { holderId },
-				});
 			}
 			const next: LeaseRec = {
 				key: actorKey,
@@ -173,14 +164,6 @@ export function createDaprActorHost(
 					const rec = leases.get(actorKey);
 					if (rec && rec.fenceToken === next.fenceToken) {
 						rec.released = true;
-						if (client) {
-							const [actorType, ...rest] = actorKey.split("/");
-							void client.invokeActor({
-								actorType: actorType || "Actor",
-								actorId: rest.join("/") || actorKey,
-								method: "release",
-							});
-						}
 						emit({
 							type: "actor.Passivated",
 							key: actorKey,
@@ -215,7 +198,7 @@ export function createDaprActorHost(
 						throw new DaprStaleFenceError(`lease expired for ${key}`);
 					}
 					const stream = mustGet(streams, key);
-					stream.events.push(copyEvent(event));
+					stream.events.push(copyFoldEvent(event));
 					emit({
 						type: "actor.StateAppended",
 						key,

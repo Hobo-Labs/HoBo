@@ -724,6 +724,122 @@ it("replaces the Delta an interrupted rollback left open", async () => {
 	expect((await f.h.desired.current(DEV))?.buildId).toBe("f0");
 });
 
+it("resumes a stopped rollback with its own key when it names its Set and the base is unchanged", async () => {
+	const f = fixture();
+	const base = await f.h.desired.current(DEV);
+	accepted(await f.promote(first));
+	const named = (store: DurableEventStore) =>
+		f.rollback(store, "stopped", base?.setId as SetId);
+	await interruptAfter(f, "open", () => named(first));
+	const apply = vi.spyOn(f.h.desired, "apply");
+
+	accepted(await named(second));
+
+	expect(apply).toHaveBeenCalledTimes(1);
+	const restored = await f.h.desired.current(DEV);
+	expect(restored?.buildId).toBe("f0");
+	accepted(await named(second));
+	expect(apply).toHaveBeenCalledTimes(1);
+	expect((await f.h.desired.current(DEV))?.setId).toBe(restored?.setId);
+});
+
+it.each([
+	{ stage: "open", named: false },
+	{ stage: "apply", named: true },
+] as const)(
+	"refuses the key of a rollback stopped after $stage (Set named: $named)",
+	async ({ stage, named }) => {
+		const f = fixture();
+		const base = await f.h.desired.current(DEV);
+		accepted(await f.promote(first));
+		const rollback = (store: DurableEventStore) =>
+			f.rollback(store, "stopped", named ? (base?.setId as SetId) : undefined);
+		await interruptAfter(f, stage, () => rollback(first));
+		const stopped = await f.h.desired.current(DEV);
+
+		expectConflict(await rollback(second));
+
+		expect((await f.h.desired.current(DEV))?.setId).toBe(stopped?.setId);
+	},
+);
+
+it.each(["resumed", "replaced"] as const)(
+	"stops the promotion a stopped rollback had replaced once that rollback is %s",
+	async (next) => {
+		const f = fixture();
+		const base = (await f.h.desired.current(DEV))?.setId as SetId;
+		accepted(await f.promote(first));
+		const bad = (await f.h.desired.current(DEV))?.setId as SetId;
+		f.h.build.add("f2");
+		await interruptAfter(f, "open", () =>
+			f.h
+				.withStore(first)
+				.promote(
+					{ buildId: fid("f2"), targets: [DEV], idempotencyKey: "bad" },
+					f.h.ctx(),
+				),
+		);
+		await interruptAfter(f, "open", () => f.rollback(first, "stopped", base));
+
+		accepted(
+			await f.rollback(
+				second,
+				next === "resumed" ? "stopped" : "replacement",
+				base,
+			),
+		);
+		await f.h.withStore(second).tick(f.h.ctx());
+
+		const current = await f.h.desired.current(DEV);
+		expect(current?.buildId).toBe("f0");
+		expect(current?.predecessorSetId).toBe(bad);
+		const states = (await f.h.withStore(second).list()).map((r) => r.state);
+		expect(states.at(0)).toBe(PromotionState.ROLLED_BACK);
+		expect(states).toContain(PromotionState.FAILED);
+		expect(states).not.toContain(PromotionState.REQUESTED);
+	},
+);
+
+it("resumes a stopped rollback whose Delta a refused rollback dropped", async () => {
+	const f = fixture();
+	const base = (await f.h.desired.current(DEV))?.setId as SetId;
+	accepted(await f.promote(first));
+	await interruptAfter(f, "open", () => f.rollback(first, "stopped", base));
+	vi.spyOn(f.h.gate, "evaluate").mockRejectedValueOnce(
+		new Error("gate offline"),
+	);
+	await f.rollback(second, "other", base).catch(() => undefined);
+	expect((await f.h.desired.pending(DEV))?.buildId).toBe("f0");
+
+	accepted(await f.rollback(second, "stopped", base));
+
+	expect((await f.h.desired.current(DEV))?.buildId).toBe("f0");
+});
+
+it("refuses the key of a stopped rollback after a newer decision kept the current Set", async () => {
+	const f = fixture();
+	const base = (await f.h.desired.current(DEV))?.setId as SetId;
+	accepted(await f.promote(first));
+	const kept = (await f.h.desired.current(DEV))?.setId as SetId;
+	await interruptAfter(f, "open", () => f.rollback(first, "stopped", base));
+	accepted(await f.rollback(second, "keep", kept));
+
+	expectConflict(await f.rollback(second, "stopped", base));
+	const unreleased: DurableEventStore = {
+		...first,
+		append: async (stream, events, opts) => {
+			if (events.some((event) => event.type === "saga.Completed"))
+				throw new Error("append offline");
+			return first.append(stream, events, opts);
+		},
+	};
+	expectConflict(await f.rollback(unreleased, "stopped", base));
+	f.h.clock.advance(CD_DEFAULTS.leaseTtlMs);
+	expectConflict(await f.rollback(second, "stopped", base));
+
+	expect((await f.h.desired.current(DEV))?.setId).toBe(kept);
+});
+
 it("keeps a rollback result when its claim cannot be released", async () => {
 	const f = fixture();
 	accepted(await f.promote(first));

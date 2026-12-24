@@ -42,7 +42,8 @@ await store.ready(); // optional: connect and migrate now instead of on first us
 
 `getStreamHead` (synchronous in the port) is not provided, because a server
 cannot answer synchronously. Callers fall back to reading the stream;
-`loadStreamHead` is the asynchronous equivalent.
+`loadStreamHead`, on the store and on the fleet store, is the asynchronous
+equivalent; the fleet store asks its current writer.
 
 ## Protecting actor streams from direct SQL
 
@@ -311,6 +312,24 @@ ORDER BY entry;
 **Backups / restore.** Use ordinary `pg_dump`/PITR of the schema. After a
 restore to an earlier point, running consumers see `CHECKPOINT_REGRESSION` or
 `STALE_FENCE` and must re-claim. That is the intended fail-closed behaviour.
+
+**Restoring an old backup onto a fleet.** The fleet never moves writes to a
+standby whose copy is older than the plan's allowed loss (`recoveryPointMs`).
+A backup from `restore({ into, name })` keeps the age it was taken at, so with
+the writer gone and only an older backup restored, `tick()` keeps holding with
+the reason `no-standby-within-rpo`, and calls fail as `unavailable`. That is
+intended: accepting the loss is the operator's decision.
+
+1. Read `decision.reasons` in the `tick()` report. `awaiting-failover-threshold`
+   only means that `failoverAfterMs` has not passed yet.
+2. Prefer what loses least: bring the old writer back, or restore a backup that
+   is within the allowed loss.
+3. If neither exists and the loss is accepted, stop every process that ticks
+   the fleet. Start one with a plan whose `recoveryPointMs` is longer than the
+   age of the backup, and let it tick until the restored standby is the writer.
+4. Put the normal plan back and restart the rest. Writes made after the backup
+   was taken are lost. Tenant erasures stay in force once
+   `createTenantRecoveryService` has ticked on the new writer.
 
 ## Write batches and selective reads
 

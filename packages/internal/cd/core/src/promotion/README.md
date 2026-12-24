@@ -87,13 +87,19 @@ so a restarted worker asks once more. A tick for one `promotionId` asks at once,
 because its caller, such as a release canary, has its own deadline.
 
 A claim whose lease lapsed, or whose rollback could not record its result,
-leaves the Camp in doubt. So does a rollback effect that fails without a result:
-zeroing the rollout, restoring the Rail binding or applying the Delta. A rollback
-that fails before those leaves the Camp as it was. The interrupted promotion resumes itself, because its
-effects can be repeated safely. An interrupted rollback does not, because
-repeating a rollback to the predecessor can restore the bad Set. Only a
-rollback naming `toSetId` or `expectedCurrentSetId` clears that doubt. It also
-clears the doubt of an interrupted promotion, as do:
+leaves the Camp in doubt. So does a rollback effect that fails without a
+result: zeroing the rollout, restoring the Rail binding or applying the Delta.
+A rollback that fails before those leaves the Camp as it was. The interrupted
+promotion resumes itself, because its effects can be repeated safely. An
+interrupted rollback does not resume by itself, because repeating a rollback to
+the predecessor can restore the bad Set. One that names `toSetId` can be sent
+again with its own key: it continues while the Camp is still in doubt about it
+and the Set has not changed since it started. Once another operation settles the
+Camp, that key stays refused. Any other rollback must name `toSetId` or
+`expectedCurrentSetId` to clear that doubt. A claim also lists every interrupted
+operation it took over, so the rollback that finally settles the Camp stops all
+of their promotions. A reviewed rollback also clears the doubt of an interrupted
+promotion, as do:
 
 - a newer promotion, if the interrupted one targets a Bindle and applied
   nothing on the Camp. The newer one supersedes it.
@@ -219,14 +225,19 @@ durable event store that preserves claim metadata and unique tokens.
 A claim whose result is unknown must be inspected and reconciled before new
 work. A crash, lost acknowledgement, denied operation after the execution
 claim, or result-append failure can leave such a claim even when no effect
-occurred. An unfinished legacy claim predating execution fencing is also
-refused; completed historical results are returned only when their binding
-can be matched. A changed current Set is refused for reconciliation. The
-rollback rechecks its base before preparing a Delta, and the desired-state
-port must atomically enforce that base through apply. The Camp's execution
-claim covers different rollback keys and concurrent promotions. External
-provider behavior and changes made outside this service require separate
-coordination.
+occurred. The exception is a rollback that names `toSetId`: while the Camp is
+in doubt about it and the Set it started from is still current, a retry with the
+same key records its own execution token and continues. The retry opens a new
+Delta on the same base and rejects the one left open, so the Set changes at most
+once.
+
+An unfinished legacy claim predating execution fencing is also refused;
+completed historical results are returned only when their binding can be
+matched. A changed current Set is refused for reconciliation. The rollback
+rechecks its base before preparing a Delta, and the desired-state port must
+atomically enforce that base through apply. The Camp's execution claim covers
+different rollback keys and concurrent promotions. External provider behavior
+and changes made outside this service require separate coordination.
 
 ## Parse, don't validate
 
@@ -325,7 +336,7 @@ A failing sink never fails a command.
 | `promotion-trails-unavailable` | The build names a migration but no Trails sequencer is composed. | Compose `createTrailsMigrations` (WP18 does this in `hobo serve cd`). |
 | `promotion-delta-refused` / `delta-overlap` | Another Delta is open for the Camp. | Find it with `DesiredStateReader`; a promotion that died mid-flight is resumed by `tick`. The next operation on the Camp rejects a Delta that an interrupted one abandoned. |
 | `promotion-camp-held` | A promotion, rollback or preview teardown holds the Camp. | Retry the rollback with the same idempotency key once it finishes. A promotion waits for a later tick by itself. |
-| `promotion-journal-conflict` saying an operation was interrupted | A worker stopped or lost a result, so what it changed is unknown. | `tick` resumes an interrupted promotion once its claim lapses. It skips a driver-only promotion such as a release canary: rerun its driver, or promote a newer build if it applied nothing, or roll back with `--to <set-id>`. For a reviewed release, the release view names the Set to use. After an interrupted rollback, inspect the Camp's current Set, then run `hobo cd rollback` with a new idempotency key and `--to <set-id>` naming the Set you want. `hobo cd fanout rollback <id>` does this for a fan-out. An expired preview is torn down without it. |
+| `promotion-journal-conflict` saying an operation was interrupted | A worker stopped or lost a result, so what it changed is unknown. | `tick` resumes an interrupted promotion once its claim lapses. It skips a driver-only promotion such as a release canary: rerun its driver, or promote a newer build if it applied nothing, or roll back with `--to <set-id>`. For a reviewed release, the release view names the Set to use. If the interrupted rollback named `--to <set-id>`, no later operation settled on the Camp and its current Set has not changed, run it again with the same idempotency key. After any other interrupted rollback, inspect the Camp's current Set, then run `hobo cd rollback` with a new idempotency key and `--to <set-id>` naming the Set you want. `hobo cd fanout rollback <id>` does this for a fan-out. An expired preview is torn down without it. |
 | `hobo.cd.promotion.contended` rising | Drivers keep finding a Camp claimed (`held`), interrupted (`in-doubt`) or taken over (`lost`). | For `in-doubt`, find the interrupted rollback on the Camp and reconcile it as above. |
 | `hobo.cd.promotion.step_error` rising | A port is throwing (transient). | Check the named dependency (orchestrator, verification, approval endpoint); promotions resume on recovery. |
 | `approval-signature-invalid` (401 on the callback) | The callback token was not signed with the configured secret. | Check the approver uses the token it received; rotate the secret ref if leaked (old tokens then fail closed). |
