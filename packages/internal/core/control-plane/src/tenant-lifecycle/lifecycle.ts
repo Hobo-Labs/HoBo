@@ -275,6 +275,16 @@ export function createTenantLifecycle(
 		return false;
 	}
 
+	async function requireHeld(tenant: string) {
+		const held = await keys.find({ tenant });
+		if (held === undefined && !(await holdsEvents(tenant)))
+			throw new TenantLifecycleError(
+				"tenant-unknown",
+				`${tenant} has no key and no events here`,
+			);
+		return held;
+	}
+
 	async function admitErasure(
 		tenant: string,
 		statement: ParsedTenantErasureStatement,
@@ -314,6 +324,7 @@ export function createTenantLifecycle(
 						"closure-blocked",
 						`tenant ${tenant} still holds ${blockers.join(", ")}`,
 					);
+				await requireHeld(tenant);
 			}
 			const closed = parseTenantClosed(
 				prior ?? (await keys.close({ tenant, closedAt: clock.now() })),
@@ -363,12 +374,7 @@ export function createTenantLifecycle(
 					"tenant-open",
 					`close ${tenant} before erasing it`,
 				);
-			const held = await keys.find({ tenant });
-			if (held === undefined && !(await holdsEvents(tenant)))
-				throw new TenantLifecycleError(
-					"tenant-unknown",
-					`${tenant} has no key and no events, so there is nothing to erase`,
-				);
+			const held = await requireHeld(tenant);
 			if (held?.state !== "shredded") await admitErasure(tenant, statement);
 			const tombstone = await keys.shred({
 				tenant,

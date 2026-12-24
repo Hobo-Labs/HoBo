@@ -21,16 +21,45 @@ export function parseDaprDeployMode<T>(value: T): DaprDeployMode {
 	throw new MessagingParseError("mode", "self-hosted|kubernetes", json);
 }
 
+const APP_ID_SEPARATOR = "--";
+
+function appIdPart(value: string, field: string): string {
+	return nonEmpty(value, field).replace(
+		/[^A-Za-z0-9-]|^-|-$|(?<=-)-/gu,
+		(character) => `_${character.codePointAt(0)?.toString(16)}_`,
+	);
+}
+
+const ESCAPED_PART = /^(?!-)(?:[A-Za-z0-9]|-(?!-|$)|_[0-9a-f]+_)+$/u;
+
 export function tenantScopedAppId(
 	tenantId: string,
 	campId: string,
 	app: string,
 ): string {
-	const tenant = nonEmpty(tenantId, "tenantId");
-	const camp = nonEmpty(campId, "campId");
+	const tenant = appIdPart(tenantId, "tenantId");
+	const camp = appIdPart(campId, "campId");
 	const name = nonEmpty(app, "app");
-	if (name.startsWith(`${tenant}.`)) return name;
-	return `${tenant}.${camp}.${name}`;
+	const [owner, ...rest] = name.split(APP_ID_SEPARATOR);
+	const scoped =
+		rest.length === 2 && (owner === tenant || owner === tenantId)
+			? rest.map((part) =>
+					ESCAPED_PART.test(part) ? part : appIdPart(part, "app"),
+				)
+			: [camp, appIdPart(name, "app")];
+	return [tenant, ...scoped].join(APP_ID_SEPARATOR);
+}
+
+const KUBERNETES_APP_ID = /^[a-z](?:[a-z0-9-]{0,56}[a-z0-9])?$/u;
+
+function appIdFor(mode: DaprDeployMode, appId: string): string {
+	if (mode === "kubernetes" && !KUBERNETES_APP_ID.test(appId))
+		throw new MessagingParseError(
+			"appId",
+			"at most 58 lowercase letters, digits and hyphens, starting with a letter, on Kubernetes",
+			appId,
+		);
+	return appId;
 }
 
 export function parseDaprRuntimeConfig<T>(input: T): DaprRuntimeConfig {
@@ -46,7 +75,7 @@ export function parseDaprRuntimeConfig<T>(input: T): DaprRuntimeConfig {
 	const config: DaprRuntimeConfig = {
 		campId,
 		tenantId,
-		appId: tenantScopedAppId(tenantId, campId, app),
+		appId: appIdFor(mode, tenantScopedAppId(tenantId, campId, app)),
 		mode,
 		httpEndpoint: String(
 			src.httpEndpoint ?? src.http_endpoint ?? "http://127.0.0.1:3500",

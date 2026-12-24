@@ -67,8 +67,9 @@ never overlapping, in this order (`CD_SERVICE_STEPS`):
 | 7 | `fanout` | `FanoutController.tick` (under `cd:fanout:<id>`) |
 | 8 | `failover` | `FailoverController.tick` |
 | 9 | `posture` | `PostureService.tick` |
-| 10 | `previews` | `PreviewEnvironments.expirePreviews` |
-| 11 | `retention` | `BuildLedger.retire(policy)` per `RetentionPolicyRecord`, at most once per `retentionIntervalMs` (default 1 h) |
+| 10 | `escalations` | `Escalations.tick` when the host was given `escalations`, else skipped |
+| 11 | `previews` | `PreviewEnvironments.expirePreviews` |
+| 12 | `retention` | `BuildLedger.retire(policy)` per `RetentionPolicyRecord`, at most once per `retentionIntervalMs` (default 1 h) |
 
 The host makes no delivery decision: every step is the module's own "safe to
 repeat" tick, so a crash anywhere resumes by observation. Each tick first
@@ -252,6 +253,9 @@ node, and a journaled fan-out to track the resulting promotions. List the
 selected Camps and their current Sets through `GET /v1/cd/pipelines/{name}`
 and inspect fan-out progress with `hobo cd fanout show --pipeline <name>
 --node <node>`. The pipeline API route test covers a placement-selected fleet.
+
+`trails` records a target's converged or blocked state once, until that state
+changes, so repeated host reports don't push out the decision behind a release.
 
 Release, plan, and operation reads give the decision behind a hold in the
 `reasons` list:
