@@ -174,6 +174,7 @@ describe("the nightly coverage signal", () => {
 		const http: Http = {
 			token: "",
 			requests: () => 0,
+			allowance: () => undefined,
 			raw: () => Promise.reject(new Error("unused")),
 			github: (path) => {
 				const query = new URL(path, "https://example.test").searchParams;

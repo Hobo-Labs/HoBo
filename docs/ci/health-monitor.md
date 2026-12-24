@@ -297,7 +297,8 @@ December).
 `main`, scheduled or dispatched, and uses the states above with a limit of 3 days instead of 30. A missed coverage
 floor fails the run, so it shows as red. GitHub can skip a scheduled run, so one or two missing nights are allowed and
 a third raises the signal as stale. Cancelled runs are not verdicts. The signal is `unknown` when a listed workflow no
-longer has a schedule.
+longer has a schedule. `scripts/test/coverage-nightly.test.ts` exercises these states with a fake HTTP transport whose
+allowance is unset, keeping the nightly verdict fixtures independent of the shared API-budget state.
 
 For a red run, open its `Coverage floors` job for the floors that were missed, or the failed shard for its tests. Add
 tests for the uncovered behaviour or remove dead code; do not lower the floor. The signal closes after the next pass,
