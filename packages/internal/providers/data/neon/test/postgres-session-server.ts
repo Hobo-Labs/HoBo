@@ -46,7 +46,15 @@ export async function trustedCertificate(): Promise<
 	const pems = await generate([{ name: "commonName", value: "127.0.0.1" }], {
 		algorithm: "sha256",
 		extensions: [
-			{ name: "subjectAltName", altNames: [{ type: 2, value: "localhost" }] },
+			{
+				name: "subjectAltName",
+				altNames: [
+					{ type: 2, value: "localhost" },
+					// pg 8.23 passes host to tls.connect, so a connection to an IP
+					// address is now checked against that IP rather than "localhost".
+					{ type: 7, ip: "127.0.0.1" },
+				],
+			},
 		],
 	});
 	const trusted = getCACertificates("default");
