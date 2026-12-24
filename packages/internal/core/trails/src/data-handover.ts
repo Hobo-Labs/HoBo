@@ -354,11 +354,7 @@ export async function inspectDataHandover(
 		state.completedPhases.includes("fence-and-flip")
 	)
 		return { migrationId, status: "cutover-held" };
-	if (
-		state.status === "rolled-back" ||
-		state.status === "failed" ||
-		state.rollbackDecided
-	)
+	if (state.status === "rolled-back" || state.rollbackDecided)
 		return { migrationId, status: "blocked" };
 	return { migrationId, status: "running" };
 }

@@ -106,6 +106,11 @@ try {
 			GateReadsParts: "GateSound",
 			GateReadsDocker: "GateSound",
 		},
+		VerdictPath: {
+			StopSiblings: "KnownFailureNeedsOnlyTheGate",
+			SkipKnownVerdict: "KnownFailureNeedsOnlyTheGate",
+			IgnoreStoppedSiblings: "LostRunnerIsRetried",
+		},
 		ReleaseStage: {
 			KeepAffectedCandidate: "AffectedCandidate",
 			KeepHarnessManual: "ManualIsolation",
