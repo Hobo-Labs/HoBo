@@ -54,6 +54,7 @@ const DATA_LIVE_BUILDS = [
 	"@hobo/data-postgres",
 	"@hobo/data-mongodb",
 	"@hobo/trails",
+	"@hobo/economics-billing",
 	"@hobo/economics-broker",
 	"@hobo/ci-core",
 	"@hobo/data-eventstore-postgres",
@@ -337,6 +338,9 @@ export function verificationInstallDirs(
 				seeds.add("@hobo/iac-alchemy");
 				break;
 			case "cli-postgres":
+				seeds.add("@hobo/cli");
+				seeds.add("@hobo/control-plane-integration");
+				break;
 			case "release-integration":
 				seeds.add("@hobo/cli");
 				break;

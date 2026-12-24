@@ -1,0 +1,132 @@
+syntax = "proto3";
+package hobo.billing;
+
+message BillingAttribution {
+  optional string workspace = 1;
+  optional string project = 2;
+  optional string environment = 3;
+  optional string camp = 4;
+  optional string bindle = 5;
+  optional string run = 6;
+  optional string agent = 7;
+  optional string team = 8;
+}
+
+message BillableUsage {
+  string event_type = 1;
+  string unit = 2;
+}
+
+message UsageRecord {
+  string event_type = 1;
+  string unit = 2;
+  string usage_key = 3;
+  string tenant_id = 4;
+  string resource = 5;
+  double quantity = 6;
+  string timestamp = 7;
+  optional BillingAttribution attribution = 8;
+  optional string admission_key = 9;
+}
+
+message PlanMeter {
+  string event_type = 1;
+  string unit = 2;
+  string category = 3;
+  string included_quantity = 4;
+  string unit_price_minor = 5;
+  optional string limit_quantity = 6;
+}
+
+message Plan {
+  string plan_id = 1;
+  uint64 revision = 2;
+  string currency = 3;
+  uint64 base_fee_minor = 4;
+  uint32 discount_basis_points = 5;
+  uint32 platform_fee_basis_points = 6;
+  repeated PlanMeter meters = 7;
+}
+
+message Subscription {
+  string tenant_id = 1;
+  string plan_id = 2;
+  uint64 plan_revision = 3;
+  string effective_period = 4;
+}
+
+message SubscriptionEnd {
+  string tenant_id = 1;
+  string effective_period = 2;
+}
+
+message TenantPeriod {
+  string tenant_id = 1;
+  string period_id = 2;
+}
+
+message PlannedUsage {
+  string event_type = 1;
+  string unit = 2;
+  double quantity = 3;
+}
+
+message AdmissionRequest {
+  string tenant_id = 1;
+  string admission_key = 2;
+  string at = 3;
+  repeated PlannedUsage usage = 4;
+  optional BillingAttribution attribution = 5;
+}
+
+message HeldAdmission {
+  string admission_key = 1;
+  string plan_id = 2;
+  uint64 plan_revision = 3;
+  string admitted_at = 4;
+}
+
+message AdmissionReference {
+  string tenant_id = 1;
+  string admission_key = 2;
+}
+
+message InvoiceLine {
+  string kind = 1;
+  string category = 2;
+  string quantity = 3;
+  string unit = 4;
+  string occurrence_period = 5;
+  int64 amount_minor = 6;
+}
+
+message Invoice {
+  string invoice_id = 1;
+  string tenant_id = 2;
+  string period_id = 3;
+  string currency = 4;
+  repeated InvoiceLine lines = 5;
+  uint64 total_minor = 6;
+  string closed_at = 7;
+}
+
+message InvoiceCharge {
+  string invoice_id = 1;
+  string provider_id = 2;
+  string status = 3;
+  optional string external_id = 4;
+  string updated_at = 5;
+  optional string failure_code = 6;
+}
+
+message ProviderCostRate {
+  string event_type = 1;
+  string unit = 2;
+  string resource = 3;
+  string unit_cost_minor = 4;
+}
+
+message ProviderCostBook {
+  string currency = 1;
+  repeated ProviderCostRate rates = 2;
+}

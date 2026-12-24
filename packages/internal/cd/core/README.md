@@ -86,6 +86,12 @@ Frozen contract files (changed only with an ADR-0182 amendment):
 `CD_DEFAULTS`), `src/ports.ts` and `src/index.ts`. Generated code is in
 `src/_generated/`.
 
+### Reading the journal
+
+An event store returns at most 1,000 events per `readAll` call. Fold the journal
+with `readJournal` from `src/journal.ts`, which reads every page. `CdBase.store`
+requires a `limit` on a direct `readAll`, so an unbounded read doesn't compile.
+
 ### Shared test journal
 
 Feed and reconciliation suites use `test/journal.ts` for clock control, append fencing and checkpoints. Feed tests also collapse duplicates in a batch and reject late renewal. Reconciliation can interrupt an append to exercise races.
