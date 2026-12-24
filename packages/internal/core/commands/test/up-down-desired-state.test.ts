@@ -60,14 +60,6 @@ const HELLO_BINDLE = {
 	},
 };
 
-const DOWN_WITH_EVIDENCE = [
-	"down",
-	"--json",
-	"--recovery",
-	"sessions=backup:snapshots/sessions-1",
-	"--recovery=assets=waiver:fixture data",
-];
-
 const HELLO_BINDLE_V2 = {
 	...HELLO_BINDLE,
 	resources: {
@@ -676,7 +668,7 @@ describe("hobo down is a teardown Delta", () => {
 			const { runtime, store, fake } = harness();
 			const cli = cliFor(runtime);
 			const up = envelopeOf((await cli.run(["up", "--json"], { cwd })).stdout);
-			const result = await cli.run(DOWN_WITH_EVIDENCE, { cwd });
+			const result = await cli.run(["down", "--json"], { cwd });
 			expect(result.exitCode).toBe(0);
 			const envelope = envelopeOf(result.stdout);
 			expect(envelope.status).toBe("destroyed");
@@ -722,7 +714,7 @@ describe("hobo down is a teardown Delta", () => {
 					);
 					if (campState === "an empty teardown Set") {
 						expect(
-							(await composed.run(DOWN_WITH_EVIDENCE, { cwd })).exitCode,
+							(await composed.run(["down", "--json"], { cwd })).exitCode,
 						).toBe(0);
 					}
 				}
@@ -764,219 +756,16 @@ describe("hobo down is a teardown Delta", () => {
 					fake.calls.filter((call) => call.port === "promotions.promote"),
 				).toHaveLength(previousPromotions);
 
-				const tornDown = await direct.run(DOWN_WITH_EVIDENCE, { cwd });
+				const tornDown = await direct.run(["down", "--json"], { cwd });
 				expect(tornDown.exitCode).toBe(0);
 				expect(envelopeOf(tornDown.stdout).data.destroyed.sort()).toEqual([
 					"assets",
 					"service",
 					"sessions",
 				]);
-				expect((await composed.run(DOWN_WITH_EVIDENCE, { cwd })).exitCode).toBe(
+				expect((await composed.run(["down", "--json"], { cwd })).exitCode).toBe(
 					0,
 				);
-			});
-		},
-	);
-
-	it.each(["cloud", "cd"] as const)(
-		"destroys nothing and names the evidence gap on the %s lane",
-		async (lane) => {
-			await withProject(HELLO_BINDLE, async (cwd) => {
-				const { runtime, store, fake } = harness();
-				const cli = cliFor(
-					lane === "cd"
-						? runtime
-						: { ...runtime, deployment: { kind: "cloud" } },
-				);
-				expect((await cli.run(["up", "--json"], { cwd })).exitCode).toBe(0);
-				const before = await journal(store);
-				const promotions = fake.calls.length;
-				const refused = await cli.run(
-					["down", "--json", "--recovery", "sessions=backup:snapshots/1"],
-					{ cwd },
-				);
-				expect(refused.exitCode).toBe(1);
-				expect(envelopeOf(refused.stdout)).toMatchObject({
-					status: "needs-human",
-					code: DELIVERY_REFUSAL.teardownEvidenceMissing,
-					data: {
-						destroyed: [],
-						missingRecoveryEvidence: ["assets"],
-						handoff: {
-							owner: "deployment-operator",
-							limitation:
-								"Nothing was destroyed. Teardown needs recovery evidence first.",
-							evidenceGap:
-								"No backup, rollback or waiver was given for assets.",
-							nextAction: expect.stringContaining(
-								"with `--recovery assets=backup:<reference>`",
-							),
-						},
-					},
-				});
-				expect(await journal(store)).toEqual(before);
-				expect(
-					fake.calls
-						.slice(promotions)
-						.filter((call) => call.port.startsWith("promotions.")),
-				).toEqual([]);
-				expect((await cli.run(DOWN_WITH_EVIDENCE, { cwd })).exitCode).toBe(0);
-			});
-		},
-	);
-
-	it.each(["an ambiguous destroy", "a resource removed from the Bindle"])(
-		"hands off %s with the affected resources named",
-		async (path) => {
-			await withProject(HELLO_BINDLE, async (cwd) => {
-				const { runtime } = harness();
-				const ambiguous = path === "an ambiguous destroy";
-				const cli = cliFor({
-					...runtime,
-					deployment: { kind: "cloud" },
-					executor: createInProcessExecutor({
-						iac: {
-							...inMemoryIac(),
-							async destroy(program) {
-								if (program.resourceId === "sessions")
-									throw new Error("connection reset");
-							},
-						},
-					}),
-				});
-				await cli.run(["up", "--json"], { cwd });
-				if (!ambiguous) {
-					const { assets: _, ...resources } = HELLO_BINDLE.resources;
-					await writeBindle(cwd, {
-						...HELLO_BINDLE,
-						resources: {
-							...resources,
-							service: { ...resources.service, bind: ["sessions"] },
-						},
-					});
-				}
-				const result = await cli.run(DOWN_WITH_EVIDENCE, { cwd });
-				expect(result.exitCode).toBe(1);
-				const envelope = envelopeOf(result.stdout);
-				expect(envelope).toMatchObject({
-					code: DELIVERY_REFUSAL.teardownUnverified,
-					data: {
-						handoff: {
-							owner: "deployment-operator",
-							nextAction: expect.stringContaining("with their provider"),
-						},
-					},
-				});
-				expect(envelope.data.unverifiedResources).toContain(
-					ambiguous ? "sessions" : "assets",
-				);
-			});
-		},
-	);
-
-	it("promotes nothing when the Set changes after its evidence was checked", async () => {
-		await withProject(HELLO_BINDLE, async (cwd) => {
-			const { runtime, store, fake } = harness();
-			const cli = cliFor(runtime);
-			await cli.run(["up", "--json"], { cwd });
-			let raced = false;
-			const racing = cliFor({
-				...runtime,
-				store: {
-					...store,
-					async *read(stream, ...rest) {
-						if (stream.startsWith("recovery-evidence:") && !raced) {
-							raced = true;
-							await writeBindle(cwd, HELLO_BINDLE_V2);
-							await cli.run(["up", "--json"], { cwd });
-						}
-						yield* store.read(stream, ...rest);
-					},
-				},
-			});
-			expect((await racing.run(DOWN_WITH_EVIDENCE, { cwd })).exitCode).toBe(1);
-			expect(raced).toBe(true);
-			expect(
-				fake.calls.filter(
-					(call) =>
-						call.port === "promotions.promote" &&
-						JSON.stringify(call.input).includes('"intent":"down"'),
-				),
-			).toEqual([]);
-		});
-	});
-
-	it("asks again after a refused promotion", async () => {
-		await withProject(HELLO_BINDLE, async (cwd) => {
-			const { runtime, fake } = harness();
-			const cli = cliFor(runtime);
-			await cli.run(["up", "--json"], { cwd });
-			fake.knobs.gate = "require-approval";
-			expect((await cli.run(DOWN_WITH_EVIDENCE, { cwd })).exitCode).toBe(1);
-			const again = envelopeOf(
-				(await cli.run(["down", "--json"], { cwd })).stdout,
-			);
-			expect(again.data.missingRecoveryEvidence).toEqual([
-				"assets",
-				"sessions",
-			]);
-		});
-	});
-
-	it("asks about a removed resource while the pruning Set has not converged", async () => {
-		await withProject(HELLO_BINDLE, async (cwd) => {
-			const { runtime, fake } = harness();
-			const cli = cliFor(runtime);
-			await cli.run(["up", "--json"], { cwd });
-			await writeBindle(cwd, {
-				...HELLO_BINDLE,
-				resources: {
-					service: { ...HELLO_BINDLE.resources.service, bind: ["sessions"] },
-					sessions: HELLO_BINDLE.resources.sessions,
-				},
-			});
-			fake.knobs.stall = true;
-			await cli.run(["up", "--mode", "complete", "--json"], { cwd });
-			const refused = await cli.run(
-				["down", "--json", "--recovery", "sessions=waiver:fixture data"],
-				{ cwd },
-			);
-			expect(envelopeOf(refused.stdout).data.missingRecoveryEvidence).toEqual([
-				"assets",
-			]);
-		});
-	});
-
-	it("resumes an interrupted CD teardown without asking for the evidence again", async () => {
-		await withProject(HELLO_BINDLE, async (cwd) => {
-			const { runtime, fake } = harness();
-			const cli = cliFor(runtime);
-			await cli.run(["up", "--json"], { cwd });
-			fake.knobs.stall = true;
-			expect((await cli.run(DOWN_WITH_EVIDENCE, { cwd })).exitCode).toBe(1);
-			fake.knobs.stall = false;
-			expect((await cli.run(["down", "--json"], { cwd })).exitCode).toBe(0);
-		});
-	});
-
-	it.each([
-		["sessions"],
-		["sessions=trust-me"],
-		["sessions=backup:https://bucket.example/s?X-Amz-Signature=abc"],
-		["sessions=waiver:one", "sessions=waiver:two"],
-		["backup:postgres://admin:s3cret@db/orders?sslmode=require"],
-	])(
-		"refuses unusable evidence before touching the Yard: %j",
-		async (...values) => {
-			await withProject(HELLO_BINDLE, async (cwd) => {
-				const { runtime, store } = harness();
-				const result = await cliFor(runtime).run(
-					["down", "--json", ...values.flatMap((v) => ["--recovery", v])],
-					{ cwd },
-				);
-				expect(envelopeOf(result.stdout).code).toBe("HOBO_USAGE");
-				expect(result.stdout).not.toMatch(/X-Amz-Signature=abc|s3cret/u);
-				expect(await journal(store)).toEqual([]);
 			});
 		},
 	);
@@ -1041,7 +830,7 @@ describe("hobo down is a teardown Delta", () => {
 			).toBe(0);
 
 			const before = count(await journal(store), "resource.Destroyed");
-			const result = await composed.run(DOWN_WITH_EVIDENCE, { cwd });
+			const result = await composed.run(["down", "--json"], { cwd });
 			expect(result.exitCode).toBe(1);
 			const envelope = envelopeOf(result.stdout);
 			expect(envelope.data.unverifiedResources).toEqual([
@@ -1080,7 +869,7 @@ describe("hobo down is a teardown Delta", () => {
 			const { runtime, store } = harness();
 			const cli = cliFor(runtime);
 			await cli.run(["up", "--json"], { cwd });
-			await cli.run(DOWN_WITH_EVIDENCE, { cwd });
+			await cli.run(["down", "--json"], { cwd });
 			const before = count(await journal(store), CD_EVENTS.SetCreated);
 			const again = envelopeOf(
 				(await cli.run(["down", "--json"], { cwd })).stdout,
@@ -1110,7 +899,7 @@ describe("hobo down is a teardown Delta", () => {
 			const first = envelopeOf(
 				(await cli.run(["up", "--json"], { cwd })).stdout,
 			);
-			await cli.run(DOWN_WITH_EVIDENCE, { cwd });
+			await cli.run(["down", "--json"], { cwd });
 			const again = envelopeOf(
 				(await cli.run(["up", "--json"], { cwd })).stdout,
 			);

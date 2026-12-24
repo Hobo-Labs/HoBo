@@ -10,7 +10,6 @@ import {
 	createInProcessExecutor,
 	createRegistryFromProviders,
 	type IacProvider,
-	parseRecoveryEvidence,
 } from "@hobo/control-plane";
 import { isJsonObject, type JsonObject, type JsonValue } from "@hobo/core/json";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
@@ -225,9 +224,6 @@ describe("CLI <-> CD boundary pact", () => {
 		const { result } = await client.teardown(BINDLE, {
 			deploymentId: DEPLOYMENT,
 			session,
-			recoveryEvidence: ["sessions"].map((resourceId) =>
-				parseRecoveryEvidence({ resourceId, statement: "waiver:fixture" }),
-			),
 		});
 		expect(result.status).toBe("destroyed");
 		const teardown = interaction(
