@@ -415,8 +415,11 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   the same issuer and tenant can accept an offer that recorded an identity.
   Use `MACHINE_ACCOUNT_PREFIX` for the id of an operating system account that runs
   HoBo without a sign-in. Such an account never carries an identity and cannot be
-  named in a claim. A signed-in account takes over its deployment only by accepting
-  its claim. A sign-in must refuse a subject for which `isMachineAccount` is true.
+  named in a claim or offer its deployment. A signed-in account takes over with
+  `claimMachineDeployment`, which records the new holder and its identity in one
+  event, in the tenant that already stores the deployment. Before you call it, check
+  that the operating system account running the command is the one you pass as
+  `machine`. A sign-in must refuse a subject for which `isMachineAccount` is true.
 - **Gateway** (`src/gateway/`) — command ingress. Authenticates + authorizes the
   principal, turns a `Deploy` command into facts, and serves read models.
   Commands are never stored; only past-tense events are appended. With a
