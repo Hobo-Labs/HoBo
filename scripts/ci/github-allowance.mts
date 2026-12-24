@@ -176,7 +176,7 @@ export const READERS = {
 	"provider-ledger": {
 		workflow: "provider-ledger.yml",
 		share: "delivery",
-		requestsPerRun: 300,
+		requestsPerRun: 600,
 		runsPerHour: 2,
 		givesWay: true,
 	},
