@@ -762,7 +762,26 @@ export function laneEnv(env: NodeJS.ProcessEnv, lane: Lane): NodeJS.ProcessEnv {
 			);
 }
 
-export const MERGE_QUEUE_TIMEOUT_MINUTES = 45;
+const RULESET_FILE = new URL(
+	"../../.github/rulesets/main.json",
+	import.meta.url,
+);
+
+export function mergeQueueTimeoutMinutes(): number {
+	const ruleset: {
+		rules: {
+			type: string;
+			parameters?: { check_response_timeout_minutes?: number };
+		}[];
+	} = JSON.parse(readFileSync(RULESET_FILE, "utf8"));
+	const minutes = ruleset.rules.find((rule) => rule.type === "merge_queue")
+		?.parameters?.check_response_timeout_minutes;
+	if (!minutes || !Number.isInteger(minutes) || minutes < 1)
+		throw new Error(
+			".github/rulesets/main.json records no merge queue check timeout",
+		);
+	return minutes;
+}
 
 export const RUN_LIMIT_SECONDS = 300;
 export const BUCKET_SETUP_SECONDS = 120;
@@ -780,7 +799,7 @@ function withinQueue(bucket: Bucket, event: string): Bucket {
 	return event.startsWith("merge_group")
 		? {
 				...bucket,
-				timeout: Math.min(bucket.timeout, MERGE_QUEUE_TIMEOUT_MINUTES),
+				timeout: Math.min(bucket.timeout, mergeQueueTimeoutMinutes()),
 			}
 		: bucket;
 }

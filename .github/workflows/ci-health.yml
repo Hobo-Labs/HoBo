@@ -46,7 +46,9 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             .github/workflows/
+            .github/rulesets/main.json
             scripts/ci/lanes/*.json
+            scripts/ci/merge-deadline-health.mts
             scripts/ci/ci-health.mts
             scripts/ci/runner-routing.mts
             scripts/ci/manual-lanes.mts
@@ -88,6 +90,12 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           MANUAL_LANES_DRY_RUN: ${{ inputs.dry-run }}
         run: node scripts/ci/manual-lanes.mts
+      - name: Compare the merge queue's check timeout with the recorded one
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MERGE_DEADLINE_DRY_RUN: ${{ inputs.dry-run }}
+        run: node scripts/ci/merge-deadline-health.mts
       # Breach or not, so the next run starts where this window ended. A dry
       # run uploads under its own name and leaves the scheduled window alone.
       - name: Upload the report
