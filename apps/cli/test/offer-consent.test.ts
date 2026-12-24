@@ -13,7 +13,10 @@ import {
 	RemoteBrokerClientError,
 	type RemotePlaceResult,
 } from "../src/broker-remote-client.js";
-import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
+import {
+	type BrokerAwareUpCommandDeps,
+	createBrokerAwareUpCommand,
+} from "../src/broker-up-command.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { createDefaultYardRuntime } from "../src/compose.js";
 import {
@@ -127,6 +130,7 @@ async function scenario(options: BrokerOptions = {}) {
 		args: readonly string[] = ["--broker", BROKER, "--anonymous"],
 		presenter?: CredentialPresenter,
 		env: NodeJS.ProcessEnv = {},
+		route: BrokerAwareUpCommandDeps = {},
 	) => {
 		const parsed = parseArgv([
 			"up",
@@ -146,6 +150,7 @@ async function scenario(options: BrokerOptions = {}) {
 				calls.push("local");
 				throw new Error("unexpected local start");
 			},
+			...route,
 		}).run({
 			args: parsed.args,
 			flags: parsed.flags,
@@ -361,9 +366,22 @@ describe("deploying an accepted offer", () => {
 		expect(world.mock.deploymentCount).toBe(1);
 	});
 
-	it("refuses a local deployment of an offer for another provider", async () => {
+	it("refuses to start a trial offer on every local path", async () => {
 		const world = await accepted();
-		expect((await world.up([])).code).toBe("HOBO_UP_OFFER_PLACEMENT_CHANGED");
+		const routes: BrokerAwareUpCommandDeps[] = [
+			{},
+			{ ownershipStore: world.runtime.store },
+			{
+				runtime: undefined,
+				offerRuntime: world.runtime,
+				approvedContainers: `sha256:${"a".repeat(64)}`,
+			},
+		];
+		for (const route of routes)
+			expect(await world.up([], undefined, {}, route)).toMatchObject({
+				code: "HOBO_UP_OFFER_TRIAL_NOT_REMOVABLE",
+				data: { providers: ["netlify"] },
+			});
 		expect(world.calls).toEqual([]);
 	});
 });

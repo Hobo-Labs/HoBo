@@ -442,6 +442,8 @@ export function createBrokerAwareUpCommand(
 				if (requestRefusal) return requestRefusal;
 
 				if (target.kind === "local") {
+					const trialRefusal = offer?.refuseTrial(LOCAL_YARD, undefined);
+					if (trialRefusal) return trialRefusal;
 					// Event-sourced Yard lane when runtime is wired (claim/inspect).
 					if (yardUp && offerPlan && !site && !flags.rotateAccess) {
 						let attempt: OfferAttempt | undefined;
@@ -452,10 +454,9 @@ export function createBrokerAwareUpCommand(
 							});
 							if (planned.code !== "HOBO_CLI_STUB") {
 								if (planned.ok === false) return planned;
-								const refusal =
-									offer.refusePlacement(
-										plannedResources(cloneAsJson(planned.data?.resources)),
-									) ?? offer.refuseTrial(LOCAL_YARD, undefined);
+								const refusal = offer.refusePlacement(
+									plannedResources(cloneAsJson(planned.data?.resources)),
+								);
 								if (refusal) return refusal;
 								attempt = await offer.requested(
 									LOCAL_YARD,
@@ -1249,14 +1250,13 @@ async function runLocalUp(input: {
 		placement.localContainerDigest !== input.approvedContainers
 	)
 		return refuseUnapprovedTarget(projectDir, hoboHome);
-	const refusal =
-		input.offer?.refusePlacement(
-			(placement.resolution.receipt?.placements ?? []).map((placed) => ({
-				capability: placed.resourceId,
-				providerId: placed.providerId,
-				productId: placed.definitionId,
-			})),
-		) ?? input.offer?.refuseTrial(LOCAL_YARD, undefined);
+	const refusal = input.offer?.refusePlacement(
+		(placement.resolution.receipt?.placements ?? []).map((placed) => ({
+			capability: placed.resourceId,
+			providerId: placed.providerId,
+			productId: placed.definitionId,
+		})),
+	);
 	if (refusal) return refusal;
 	if (input.site && placement.componentHost !== "local")
 		return refuseChangedInputs("static-site-host");
