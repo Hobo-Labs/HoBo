@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nod_backup.proto.
  */
 export const file_nod_backup: GenFile = /*@__PURE__*/
-  fileDesc("ChBub2RfYmFja3VwLnByb3RvEhFob2JvLmV4YW1wbGVzLm5vZCJUChNCYWNrdXBBcmNoaXZlSGVhZGVyEg4KBmZvcm1hdBgBIAEoCRIPCgdrZXlfcmVmGAIgASgJEg4KBmtleV9pZBgDIAEoCRIMCgRzYWx0GAQgASgJIisKCkJhY2t1cEl0ZW0SDQoFYnl0ZXMYASABKAMSDgoGc2hhMjU2GAIgASgJIqoDCg5CYWNrdXBNYW5pZmVzdBIWCg5jYXB0dXJlZF9hdF9tcxgBIAEoAxIQCghyZXZpc2lvbhgCIAEoCRIUCgxhcmNoaXRlY3R1cmUYAyABKAkSPQoGaW1hZ2VzGAQgAygLMi0uaG9iby5leGFtcGxlcy5ub2QuQmFja3VwTWFuaWZlc3QuSW1hZ2VzRW50cnkSDwoHcHJvamVjdBgFIAEoCRIWCg5jb21wb3NlX3NoYTI1NhgGIAEoCRIdChV2YXVsdF9rZXlfZmluZ2VycHJpbnQYByABKAkSGAoQcnVubmluZ19zZXJ2aWNlcxgIIAMoCRI7CgVpdGVtcxgJIAMoCzIsLmhvYm8uZXhhbXBsZXMubm9kLkJhY2t1cE1hbmlmZXN0Lkl0ZW1zRW50cnkaLQoLSW1hZ2VzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARpLCgpJdGVtc0VudHJ5EgsKA2tleRgBIAEoCRIsCgV2YWx1ZRgCIAEoCzIdLmhvYm8uZXhhbXBsZXMubm9kLkJhY2t1cEl0ZW06AjgBInAKDEJhY2t1cFJlY29yZBIPCgdhcmNoaXZlGAEgASgJEg0KBWJ5dGVzGAIgASgDEhYKDmNhcHR1cmVkX2F0X21zGAMgASgDEhgKC2Rvd250aW1lX21zGAQgASgDSACIAQFCDgoMX2Rvd250aW1lX21zIkAKDUJhY2t1cFN0YXJ0ZWQSFQoNc3RhcnRlZF9hdF9tcxgBIAEoAxIYChBydW5uaW5nX3NlcnZpY2VzGAIgAygJIjAKFkJhY2t1cFNlcnZpY2VzUmVzdG9yZWQSFgoOcmVzdG9yZWRfYXRfbXMYASABKAMi2gEKD0JhY2t1cENvbXBsZXRlZBIPCgdhcmNoaXZlGAEgASgJEg0KBWJ5dGVzGAIgASgDEhYKDmNhcHR1cmVkX2F0X21zGAMgASgDEhcKD2NvbXBsZXRlZF9hdF9tcxgEIAEoAxIYCgtkb3dudGltZV9tcxgFIAEoA0gAiAEBEg4KBnJldGFpbhgGIAEoBRIMCgRrZXB0GAcgASgFEhsKDm5leHRfZHVlX2F0X21zGAggASgDSAGIAQFCDgoMX2Rvd250aW1lX21zQhEKD19uZXh0X2R1ZV9hdF9tcyI0CgxCYWNrdXBGYWlsZWQSFAoMZmFpbGVkX2F0X21zGAEgASgDEg4KBnJlYXNvbhgCIAEoCSJECgxCYWNrdXBDb3BpZWQSDwoHYXJjaGl2ZRgBIAEoCRIUCgxjb3BpZWRfYXRfbXMYAiABKAMSDQoFcGxhY2UYAyABKAkiSQoQQmFja3VwQ29weUZhaWxlZBIPCgdhcmNoaXZlGAEgASgJEhQKDGZhaWxlZF9hdF9tcxgCIAEoAxIOCgZyZWFzb24YAyABKAkiQAoVQmFja3VwUmVzdG9yZVZlcmlmaWVkEg8KB2FyY2hpdmUYASABKAkSFgoOdmVyaWZpZWRfYXRfbXMYAiABKANiBnByb3RvMw");
+  fileDesc("ChBub2RfYmFja3VwLnByb3RvEhFob2JvLmV4YW1wbGVzLm5vZCJUChNCYWNrdXBBcmNoaXZlSGVhZGVyEg4KBmZvcm1hdBgBIAEoCRIPCgdrZXlfcmVmGAIgASgJEg4KBmtleV9pZBgDIAEoCRIMCgRzYWx0GAQgASgJIisKCkJhY2t1cEl0ZW0SDQoFYnl0ZXMYASABKAMSDgoGc2hhMjU2GAIgASgJIqoDCg5CYWNrdXBNYW5pZmVzdBIWCg5jYXB0dXJlZF9hdF9tcxgBIAEoAxIQCghyZXZpc2lvbhgCIAEoCRIUCgxhcmNoaXRlY3R1cmUYAyABKAkSPQoGaW1hZ2VzGAQgAygLMi0uaG9iby5leGFtcGxlcy5ub2QuQmFja3VwTWFuaWZlc3QuSW1hZ2VzRW50cnkSDwoHcHJvamVjdBgFIAEoCRIWCg5jb21wb3NlX3NoYTI1NhgGIAEoCRIdChV2YXVsdF9rZXlfZmluZ2VycHJpbnQYByABKAkSGAoQcnVubmluZ19zZXJ2aWNlcxgIIAMoCRI7CgVpdGVtcxgJIAMoCzIsLmhvYm8uZXhhbXBsZXMubm9kLkJhY2t1cE1hbmlmZXN0Lkl0ZW1zRW50cnkaLQoLSW1hZ2VzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARpLCgpJdGVtc0VudHJ5EgsKA2tleRgBIAEoCRIsCgV2YWx1ZRgCIAEoCzIdLmhvYm8uZXhhbXBsZXMubm9kLkJhY2t1cEl0ZW06AjgBInAKDEJhY2t1cFJlY29yZBIPCgdhcmNoaXZlGAEgASgJEg0KBWJ5dGVzGAIgASgDEhYKDmNhcHR1cmVkX2F0X21zGAMgASgDEhgKC2Rvd250aW1lX21zGAQgASgDSACIAQFCDgoMX2Rvd250aW1lX21zIkAKDUJhY2t1cFN0YXJ0ZWQSFQoNc3RhcnRlZF9hdF9tcxgBIAEoAxIYChBydW5uaW5nX3NlcnZpY2VzGAIgAygJIjAKFkJhY2t1cFNlcnZpY2VzUmVzdG9yZWQSFgoOcmVzdG9yZWRfYXRfbXMYASABKAMi2gEKD0JhY2t1cENvbXBsZXRlZBIPCgdhcmNoaXZlGAEgASgJEg0KBWJ5dGVzGAIgASgDEhYKDmNhcHR1cmVkX2F0X21zGAMgASgDEhcKD2NvbXBsZXRlZF9hdF9tcxgEIAEoAxIYCgtkb3dudGltZV9tcxgFIAEoA0gAiAEBEg4KBnJldGFpbhgGIAEoBRIMCgRrZXB0GAcgASgFEhsKDm5leHRfZHVlX2F0X21zGAggASgDSAGIAQFCDgoMX2Rvd250aW1lX21zQhEKD19uZXh0X2R1ZV9hdF9tcyI0CgxCYWNrdXBGYWlsZWQSFAoMZmFpbGVkX2F0X21zGAEgASgDEg4KBnJlYXNvbhgCIAEoCSJECgxCYWNrdXBDb3BpZWQSDwoHYXJjaGl2ZRgBIAEoCRIUCgxjb3BpZWRfYXRfbXMYAiABKAMSDQoFcGxhY2UYAyABKAkiSQoQQmFja3VwQ29weUZhaWxlZBIPCgdhcmNoaXZlGAEgASgJEhQKDGZhaWxlZF9hdF9tcxgCIAEoAxIOCgZyZWFzb24YAyABKAkihgIKE0JhY2t1cFJlc3RvcmVMb2FkZWQSDwoHYXJjaGl2ZRgBIAEoCRIWCg5jYXB0dXJlZF9hdF9tcxgCIAEoAxIVCg1zdGFydGVkX2F0X21zGAMgASgDEhQKDGxvYWRlZF9hdF9tcxgEIAEoAxIhChRzb3VyY2Vfc3RvcHBlZF9hdF9tcxgFIAEoA0gAiAEBEh4KEWxhc3RfY2hhbmdlX2F0X21zGAYgASgDSAGIAQESEAoIbWVzc2FnZXMYByABKAMSFQoNc2VhbGVkX3ZhbHVlcxgIIAEoA0IXChVfc291cmNlX3N0b3BwZWRfYXRfbXNCFAoSX2xhc3RfY2hhbmdlX2F0X21zIrMCChVCYWNrdXBSZXN0b3JlVmVyaWZpZWQSDwoHYXJjaGl2ZRgBIAEoCRIWCg52ZXJpZmllZF9hdF9tcxgCIAEoAxIWCg5jYXB0dXJlZF9hdF9tcxgDIAEoAxIVCg1zdGFydGVkX2F0X21zGAQgASgDEhQKDGxvYWRlZF9hdF9tcxgFIAEoAxIhChRzb3VyY2Vfc3RvcHBlZF9hdF9tcxgGIAEoA0gAiAEBEh4KEWxhc3RfY2hhbmdlX2F0X21zGAcgASgDSAGIAQESEAoIbWVzc2FnZXMYCCABKAMSFQoNc2VhbGVkX3ZhbHVlcxgJIAEoAxIRCglsZWZ0b3ZlcnMYCiABKANCFwoVX3NvdXJjZV9zdG9wcGVkX2F0X21zQhQKEl9sYXN0X2NoYW5nZV9hdF9tc2IGcHJvdG8z");
 
 /**
  * @generated from message hobo.examples.nod.BackupArchiveHeader
@@ -323,6 +323,58 @@ export const BackupCopyFailedSchema: GenMessage<BackupCopyFailed> = /*@__PURE__*
   messageDesc(file_nod_backup, 9);
 
 /**
+ * @generated from message hobo.examples.nod.BackupRestoreLoaded
+ */
+export type BackupRestoreLoaded = Message<"hobo.examples.nod.BackupRestoreLoaded"> & {
+  /**
+   * @generated from field: string archive = 1;
+   */
+  archive: string;
+
+  /**
+   * @generated from field: int64 captured_at_ms = 2;
+   */
+  capturedAtMs: bigint;
+
+  /**
+   * @generated from field: int64 started_at_ms = 3;
+   */
+  startedAtMs: bigint;
+
+  /**
+   * @generated from field: int64 loaded_at_ms = 4;
+   */
+  loadedAtMs: bigint;
+
+  /**
+   * @generated from field: optional int64 source_stopped_at_ms = 5;
+   */
+  sourceStoppedAtMs?: bigint | undefined;
+
+  /**
+   * @generated from field: optional int64 last_change_at_ms = 6;
+   */
+  lastChangeAtMs?: bigint | undefined;
+
+  /**
+   * @generated from field: int64 messages = 7;
+   */
+  messages: bigint;
+
+  /**
+   * @generated from field: int64 sealed_values = 8;
+   */
+  sealedValues: bigint;
+};
+
+/**
+ * Describes the message hobo.examples.nod.BackupRestoreLoaded.
+ * Use `create(BackupRestoreLoadedSchema)` to create a new message.
+ */
+export const BackupRestoreLoadedSchema: GenMessage<BackupRestoreLoaded> = /*@__PURE__*/
+  messageDesc(file_nod_backup, 10);
+
+/**
  * @generated from message hobo.examples.nod.BackupRestoreVerified
  */
 export type BackupRestoreVerified = Message<"hobo.examples.nod.BackupRestoreVerified"> & {
@@ -335,6 +387,46 @@ export type BackupRestoreVerified = Message<"hobo.examples.nod.BackupRestoreVeri
    * @generated from field: int64 verified_at_ms = 2;
    */
   verifiedAtMs: bigint;
+
+  /**
+   * @generated from field: int64 captured_at_ms = 3;
+   */
+  capturedAtMs: bigint;
+
+  /**
+   * @generated from field: int64 started_at_ms = 4;
+   */
+  startedAtMs: bigint;
+
+  /**
+   * @generated from field: int64 loaded_at_ms = 5;
+   */
+  loadedAtMs: bigint;
+
+  /**
+   * @generated from field: optional int64 source_stopped_at_ms = 6;
+   */
+  sourceStoppedAtMs?: bigint | undefined;
+
+  /**
+   * @generated from field: optional int64 last_change_at_ms = 7;
+   */
+  lastChangeAtMs?: bigint | undefined;
+
+  /**
+   * @generated from field: int64 messages = 8;
+   */
+  messages: bigint;
+
+  /**
+   * @generated from field: int64 sealed_values = 9;
+   */
+  sealedValues: bigint;
+
+  /**
+   * @generated from field: int64 leftovers = 10;
+   */
+  leftovers: bigint;
 };
 
 /**
@@ -342,5 +434,5 @@ export type BackupRestoreVerified = Message<"hobo.examples.nod.BackupRestoreVeri
  * Use `create(BackupRestoreVerifiedSchema)` to create a new message.
  */
 export const BackupRestoreVerifiedSchema: GenMessage<BackupRestoreVerified> = /*@__PURE__*/
-  messageDesc(file_nod_backup, 10);
+  messageDesc(file_nod_backup, 11);
 

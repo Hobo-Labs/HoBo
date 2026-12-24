@@ -25,6 +25,7 @@ export interface BackupReport {
 	readonly lastFailure: Of<"nod.BackupFailed"> | undefined;
 	readonly lastCopy: Of<"nod.BackupCopied"> | undefined;
 	readonly lastCopyFailure: Of<"nod.BackupCopyFailed"> | undefined;
+	readonly loaded: Of<"nod.BackupRestoreLoaded"> | undefined;
 	readonly lastRestore: Of<"nod.BackupRestoreVerified"> | undefined;
 }
 
@@ -34,6 +35,7 @@ const nothingRecorded: BackupReport = {
 	lastFailure: undefined,
 	lastCopy: undefined,
 	lastCopyFailure: undefined,
+	loaded: undefined,
 	lastRestore: undefined,
 };
 
@@ -51,8 +53,10 @@ function applied(report: BackupReport, event: BackupEvent): BackupReport {
 			return { ...report, lastCopy: event.data };
 		case "nod.BackupCopyFailed":
 			return { ...report, lastCopyFailure: event.data };
+		case "nod.BackupRestoreLoaded":
+			return { ...report, loaded: event.data };
 		case "nod.BackupRestoreVerified":
-			return { ...report, lastRestore: event.data };
+			return { ...report, loaded: undefined, lastRestore: event.data };
 	}
 }
 

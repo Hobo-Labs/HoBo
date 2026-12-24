@@ -116,12 +116,36 @@ import "list"
 	}
 }
 
-#BackupRestoreVerified: {
-	type!: "nod.BackupRestoreVerified"
+#Count: int & >=0 & <=9007199254740991
+
+#BackupRestoreLoaded: {
+	type!: "nod.BackupRestoreLoaded"
 	data: {
-		archive:      #Digest
-		verifiedAtMs: #Milliseconds
+		archive:           #Digest
+		capturedAtMs:      #Milliseconds
+		startedAtMs:       #Milliseconds
+		loadedAtMs:        #Milliseconds
+		sourceStoppedAtMs: #Milliseconds | null
+		lastChangeAtMs:    #Milliseconds | null
+		messages:          #Count
+		sealedValues:      #Count
 	}
 }
 
-#BackupEvent: #BackupStarted | #BackupServicesRestored | #BackupCompleted | #BackupFailed | #BackupCopied | #BackupCopyFailed | #BackupRestoreVerified
+#BackupRestoreVerified: {
+	type!: "nod.BackupRestoreVerified"
+	data: {
+		archive:           #Digest
+		capturedAtMs:      #Milliseconds
+		startedAtMs:       #Milliseconds
+		loadedAtMs:        #Milliseconds
+		sourceStoppedAtMs: #Milliseconds | null
+		lastChangeAtMs:    #Milliseconds | null
+		messages:          #Count
+		sealedValues:      #Count
+		verifiedAtMs:      #Milliseconds
+		leftovers:         #Count
+	}
+}
+
+#BackupEvent: #BackupStarted | #BackupServicesRestored | #BackupCompleted | #BackupFailed | #BackupCopied | #BackupCopyFailed | #BackupRestoreLoaded | #BackupRestoreVerified

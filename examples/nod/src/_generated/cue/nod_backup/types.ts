@@ -7,7 +7,8 @@ export type Milliseconds = number
 export type Service = ("browser" | "inference" | "ingress" | "model-api" | "postgres" | "runtime" | "server" | "workspace")
 export type BackupFailureReason = ("busy" | "capture" | "changed" | "clock" | "disk-full" | "interrupted" | "key" | "not-running" | "services" | "unexpected")
 export type CopyFailureReason = ("destination" | "disk-full" | "interrupted" | "unverified")
-export type BackupEvent = (BackupStarted | BackupServicesRestored | BackupCompleted | BackupFailed | BackupCopied | BackupCopyFailed | BackupRestoreVerified)
+export type Count = number
+export type BackupEvent = (BackupStarted | BackupServicesRestored | BackupCompleted | BackupFailed | BackupCopied | BackupCopyFailed | BackupRestoreLoaded | BackupRestoreVerified)
 
 export interface CueDefinitions {
 Digest?: Digest
@@ -27,6 +28,8 @@ BackupCompleted?: BackupCompleted
 BackupFailed?: BackupFailed
 BackupCopied?: BackupCopied
 BackupCopyFailed?: BackupCopyFailed
+Count?: Count
+BackupRestoreLoaded?: BackupRestoreLoaded
 BackupRestoreVerified?: BackupRestoreVerified
 BackupEvent?: BackupEvent
 }
@@ -124,9 +127,30 @@ reason: CopyFailureReason
 }
 type: "nod.BackupCopyFailed"
 }
+export interface BackupRestoreLoaded {
+data: {
+archive: Digest
+capturedAtMs: Milliseconds
+lastChangeAtMs: (Milliseconds | null)
+loadedAtMs: Milliseconds
+messages: Count
+sealedValues: Count
+sourceStoppedAtMs: (Milliseconds | null)
+startedAtMs: Milliseconds
+}
+type: "nod.BackupRestoreLoaded"
+}
 export interface BackupRestoreVerified {
 data: {
 archive: Digest
+capturedAtMs: Milliseconds
+lastChangeAtMs: (Milliseconds | null)
+leftovers: Count
+loadedAtMs: Milliseconds
+messages: Count
+sealedValues: Count
+sourceStoppedAtMs: (Milliseconds | null)
+startedAtMs: Milliseconds
 verifiedAtMs: Milliseconds
 }
 type: "nod.BackupRestoreVerified"

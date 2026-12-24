@@ -411,6 +411,7 @@ takes longer.
 | `backup schedule` | Makes a backup every 24 hours for as long as the command runs. |
 | `backup copy --copy-to <place>` | Copies the newest backup to another place. |
 | `backup verify` | Decrypts and checks every backup. With `--copy-to`, it also reads back every copy there. |
+| `backup restore --archive <file>` | [Restores one backup](#restore-nod-from-a-backup) into an empty installation, then checks the running copy. |
 | `backup report` | Shows the recorded results. It needs no sign-in. |
 
 Add these options when you need them:
@@ -474,7 +475,7 @@ see is `unknown`.
 
 `Last verified restore` stays `unknown` until a restore is tested. A checked
 backup is complete and unaltered, but that does not prove that Nod starts from
-it. HoBo has no restore command for this edition yet.
+it. [Restore a backup](#restore-nod-from-a-backup) to find out.
 
 ### When HoBo refuses
 
@@ -483,6 +484,117 @@ It stops before it pauses Nod if the server uses an external `DATABASE_URL` or
 other settings than you approved, or if your shell sets one of Nod's secrets,
 `DATABASE_URL`, or a Docker or Compose override. It names the setting and never
 shows its value. For an external database, use your provider's backup.
+
+## Restore Nod from a backup
+
+A restore brings back one backup with its conversations, workspace files,
+browser data and Vault. It never writes into an installation that already has
+data. You need the encrypted backup file, the `examples/nod` folder of the same
+HoBo revision, and the owner store that holds the `_NOD_BACKUP_KEY` entry.
+
+1. Stop the original Nod with `hobo down` and write down the time. If its
+   computer is lost, make sure that it cannot start again.
+2. On the new computer, [prepare Nod](#start-the-assistant), but do not run
+   `hobo up`. On the same computer, prepare it in another checkout of this
+   repository, not in a copied folder.
+3. From `examples/nod` there, load the backup:
+
+   ```sh
+   pnpm --silent backup restore --home "$HOBO_HOME" \
+     --archive /absolute/path/backup.nod \
+     --source-stopped 2026-01-31T09:30:00Z
+   ```
+
+4. Start Nod with `hobo up`.
+5. Run the command from step 3 again. HoBo now checks the running copy and
+   records a verified restore.
+6. Sign in with the new token, from the owner entry that ends in
+   `_NOD_AUTH_TOKEN`. Open a conversation, a workspace file and a Vault item
+   that you know.
+
+`--archive` also takes `ssh://owner@host/absolute/folder/backup.nod`.
+`--source-stopped` is the time in UTC, as `date -u +%FT%TZ` prints it. Give
+`unknown` if you cannot tell.
+`--restore-script <path>` uses a `restore.sh` that you already have, for a
+computer without internet access. It must match the pinned checksum.
+
+### What happens in which order
+
+HoBo decrypts and checks the whole backup first. It then checks the revision,
+the free disk space and that the project is empty. Only then does it run Nod's
+own `restore.sh`. It opens every protected value with the saved Vault key before
+it saves the Vault key and the database password in your owner store. Nod and
+its schedules do not run during any of this.
+
+The original sign-in token is never saved. The restored Nod gets a new one, and
+step 5 fails if the old one still works. To replace the token again later, run
+`hobo up --rotate-access`. This edition has no TLS certificate to restore. If
+you put a proxy with TLS in front of Nod, issue a new certificate on the new
+computer instead of copying the old key.
+
+A schedule that came due since the backup runs once, late, when Nod starts. If
+you do not want that, open **Scheduled** right after step 4.
+
+Files are decrypted into a private folder in the HoBo home while the restore
+runs, and are then deleted. The generated keys are never written to that
+folder.
+
+### Only one copy runs
+
+Schedules in two copies would both act. After step 3, `hobo up` refuses to start
+the original, or any earlier restored copy, that uses the same owner store. It
+reports `restored_elsewhere`. HoBo cannot stop a copy that is already running
+on another computer, so step 1 is yours.
+
+To go back to the original, back up the copy that ran last and restore that
+backup into a new project folder. If a restore went wrong and you want the
+original as it was, stop every restored copy, remove the owner entry that
+`restored_elsewhere` names, and run `hobo up` in the original folder. Work done
+in one copy is never added to another.
+
+### When a restore stops
+
+| What HoBo finds | What to do |
+| --- | --- |
+| The key entry is missing, or the key does not open the backup | Connect the original owner store, or recover the entry from its history. |
+| The backup is cut off or altered | Use another copy. `backup verify` shows which ones are intact. |
+| Another Nod revision | Use the `examples/nod` folder of the revision that the message names. |
+| Containers or data in this project | Restore into a new project folder. HoBo changes nothing. |
+| The original still has services on this computer | Run `hobo down` in its folder. |
+| `restore_unfinished` from `hobo up` | A restore was cut off. Run the restore command again. It first removes what the earlier one loaded. |
+
+Each of these stops before Nod can be opened. After any failure, run the same
+command again.
+
+### Recovery time and targets
+
+`backup report` shows what the last verified restore observed: the age of the
+newest recovered change, the time to load the data, the whole recovery time, how
+long Nod was unavailable, how much was checked, and how many temporary
+containers were left. A value that HoBo did not see is `unknown`.
+
+On December 24, 2026, two backups of one installation were restored to empty
+projects. Docker, the images and the model were already prepared. The second
+Docker service had its own empty data folder, but it ran on the same computer. A
+restore on a separate computer is not tested yet.
+
+| Observed | First backup | Second backup, after a cut-off restore |
+| --- | --- | --- |
+| Loading the data | 14.9 s | 14.4 s |
+| Whole recovery, including `hobo up` and the check | 88.0 s | 93.7 s |
+| Age of the newest recovered change at the check | 530.4 s | 625.2 s |
+| Nod unavailable, at most | 156.0 s | 286.2 s |
+| Temporary containers left | 0 | 0 |
+
+Those backups held six messages or fewer, one Vault login and one note. More
+data takes longer.
+
+These are proposed targets, not promises:
+
+| Target | Proposed value |
+| --- | --- |
+| Whole recovery on a prepared computer | 1 hour |
+| Age of the newest recovered change, with `backup schedule` | 24 hours |
 
 ## What runs locally
 
