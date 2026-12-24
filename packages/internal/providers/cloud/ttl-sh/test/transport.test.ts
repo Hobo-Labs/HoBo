@@ -249,11 +249,26 @@ describe("ttlShErrorForStatus", () => {
 		assert.equal(error.retryAfterMs, 30_000);
 	});
 
-	it("maps 404 to an expired lease, the only teardown this registry has", () => {
-		assert.equal(
-			ttlShErrorForStatus(404, { method: "GET" }).code,
-			"LEASE_EXPIRED",
-		);
+	it.each([
+		["at its expiry", { expiresAtMs: 1_000, nowMs: 1_000 }, "LEASE_EXPIRED"],
+		[
+			"just before its expiry",
+			{ expiresAtMs: 1_000, nowMs: 999 },
+			"MISSING_BEFORE_EXPIRY",
+		],
+		[
+			"with an unreadable expiry",
+			{ expiresAtMs: Number.NaN, nowMs: 1_000 },
+			"ARTIFACT_NOT_FOUND",
+		],
+		["with no known expiry", undefined, "ARTIFACT_NOT_FOUND"],
+	] as const)("tells apart a missing artifact %s", (_when, lease, code) => {
+		const error = ttlShErrorForStatus(404, {
+			method: "GET",
+			...(lease === undefined ? undefined : { lease }),
+		});
+		assert.equal(error.code, code);
+		assert.equal(error.retryable, false);
 	});
 
 	it("maps an authorization challenge to a contract change, never to a credential prompt", () => {

@@ -15,7 +15,10 @@
  * (https://developers.cloudflare.com/workers/platform/claim-deployments/,
  * re-read 2026-08-08).
  */
-import type { SelectionCandidate } from "@hobo/manifest-profiles";
+import {
+	providerEvidenceExpiresAtMs,
+	type SelectionCandidate,
+} from "@hobo/manifest-profiles";
 
 import {
 	CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT,
@@ -29,9 +32,8 @@ import {
  * selection tests deterministic; a Yard that re-verifies conformance replaces it
  * through {@link withEvidenceExpiry}.
  */
-export const CLOUDFLARE_TEMPORARY_EVIDENCE_EXPIRES_AT_MS = Date.parse(
-	"2027-02-08T00:00:00.000Z",
-);
+export const CLOUDFLARE_TEMPORARY_EVIDENCE_EXPIRES_AT_MS =
+	providerEvidenceExpiresAtMs(CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT);
 
 export const CLOUDFLARE_TEMPORARY_DEFINITION_SOURCE = {
 	url: CLOUDFLARE_TEMPORARY_ACCOUNT_SOURCE_URL,
