@@ -288,6 +288,8 @@ applies while its glob matches files, so move the glob when a package moves.
 Each test file starts in the folder of the package that owns it, as it does under
 that package's own config, and every `@hobo/*` module, subpaths included,
 resolves to its source, so a class is loaded once and its coverage is counted.
+The nightly [coverage workflow](../ci/lanes.md) runs it with `--shard`, where a run writes a blob
+report and checks no floor, and then checks the floors with `--merge-reports`.
 
 `pnpm run lint:test-deps` (`scripts/checks/test-workspace-deps.mts`) reports a test that imports a workspace package its own package does not declare. It reads the tracked files with `git ls-files`, including those in checked-out submodules. Its git calls drop the repository-locating `GIT_*` variables that git exports to hooks, so a pre-commit run lists each submodule's own index, not the superproject's. `agent:check` selects it whenever a source or manifest under `packages/`, `apps/`, `tools/` or `examples/`, the workspace list, the ts-autocode submodule, Turbo or TypeScript configuration, the runtime reach registry or the checker itself changes, so a test that adds an undeclared reach fails in the pull request that adds it rather than in the next repo-wide run; its stored verdict is keyed by every tracked file, so a changed test file is always checked again.
 
