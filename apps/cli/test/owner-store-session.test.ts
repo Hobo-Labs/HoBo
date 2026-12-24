@@ -671,6 +671,34 @@ describe("owner store session", () => {
 		);
 	});
 
+	it("looks up an entry without taking an unreadable store for a missing one", async () => {
+		const port = await storeHolding({ SAVED_ENTRY: "synthetic" });
+		let readable = true;
+		const sessions = createOwnerStoreSessions({
+			signIn: signedIn(
+				ownerStoreFor({
+					chosen: true,
+					port: {
+						...port,
+						access: (name) =>
+							readable
+								? port.access(name)
+								: Promise.reject(new Error("synthetic outage")),
+					},
+				}),
+			),
+		});
+		await sessions.establish(CWD);
+		const { lookup } = sessions.entries(CWD);
+		expect(await lookup?.("SAVED_ENTRY")).toBe("synthetic");
+		expect(await lookup?.("OTHER_ENTRY")).toBeUndefined();
+		readable = false;
+		await expect(lookup?.("SAVED_ENTRY")).rejects.toThrow(
+			OwnerCredentialUnavailable,
+		);
+		await sessions.close();
+	});
+
 	it("gives Hostinger's resolvers the owner's token through the session, only in the request header", async () => {
 		const sessions = createOwnerStoreSessions({
 			signIn: signedIn(
