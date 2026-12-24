@@ -316,9 +316,10 @@ the owner preview, download and erase a redacted report. Keep the same instance
 for every request, because reports live in its memory, and give it the clock of
 the observer. A preview is refused while alert history is unavailable. The page and
 `POST /v1/operations/report` offer them only to a session whose SDK `audit`
-succeeds, which is the owner. Access is checked again before each
-reply. Reading and erasing a report never contact the deployment, so both work
-while its host is unreachable.
+succeeds, which is the owner. If `audit` is unavailable, the page still shows the
+status without offering a report. Access is checked again before each reply.
+Reading and erasing a report never contact the deployment, so both work while its
+host is unreachable.
 
 | Body | Reply |
 | --- | --- |
