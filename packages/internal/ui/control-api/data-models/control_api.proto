@@ -73,3 +73,17 @@ message CdTimelineEntry {
   string camp_id = 3;
   string json_detail = 4;
 }
+
+message ApplicationInstallStep {
+  string label = 1;
+  string state = 2;
+}
+
+message ApplicationInstallation {
+  string name = 1;
+  string state = 2;
+  repeated ApplicationInstallStep steps = 3;
+  repeated string terms = 4;
+  string charges = 5;
+  string next = 6;
+}

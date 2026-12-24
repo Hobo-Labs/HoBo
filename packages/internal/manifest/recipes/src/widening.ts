@@ -13,6 +13,7 @@ import type {
 	ProfileImplementation,
 	RejectionCode,
 } from "@hobo/manifest-profiles";
+import type { DocumentedLifetime } from "@hobo/manifest-trust";
 
 import type { RecipeSemantics } from "./recipe.js";
 
@@ -29,18 +30,37 @@ export const WIDENING_KINDS = [
 	"realtime.websocket-to-polling",
 ] as const;
 
-export type WideningKind = (typeof WIDENING_KINDS)[number];
+export const DISCLOSED_KINDS = ["expiry.documented-by-provider"] as const;
+
+export type WideningKind =
+	| (typeof WIDENING_KINDS)[number]
+	| (typeof DISCLOSED_KINDS)[number];
 
 export type WideningNotice = {
 	readonly kind: WideningKind;
 	readonly detail: string;
 	readonly placementId?: string;
 	/** The rejection this widening becomes when policy does not permit it. */
-	readonly rejectionCode: RejectionCode;
+	readonly rejectionCode?: RejectionCode;
 };
 
-export function isWideningKind(value: string): value is WideningKind {
+export function isWideningKind(
+	value: string,
+): value is (typeof WIDENING_KINDS)[number] {
 	return (WIDENING_KINDS as readonly string[]).includes(value);
+}
+
+export function documentedLifetimeNotice(
+	lifetime: DocumentedLifetime,
+	placementId: string,
+): WideningNotice {
+	const page = lifetime.url.replace(/^https:\/\//u, "").split(/[?#]/u)[0];
+	const minutes = (ms: number) => Math.round(ms / 60_000);
+	return {
+		kind: "expiry.documented-by-provider",
+		detail: `the time limit comes from the provider's documentation, not from its response: ${page}, read on ${lifetime.checkedAt}, says an unclaimed resource is removed after ${minutes(lifetime.windowMs)} minutes. HoBo's test run found it gone ${minutes(lifetime.goneAtMs - lifetime.createdAtMs)} minutes after creation`,
+		placementId,
+	};
 }
 
 export function sortWidenings(

@@ -44,6 +44,7 @@ export type LiveAdapterModule = {
 	readonly realizations: LiveConformanceOptions["realizations"];
 	readonly sponsorBacked: boolean;
 	readonly sourceRefs: readonly EvidenceSourceRef[];
+	readonly inapplicableChecks?: LiveConformanceOptions["inapplicableChecks"];
 	readonly resourceKinds?: readonly string[];
 	readonly ports: Omit<LiveConformancePorts, "now" | "newRunId">;
 };
@@ -120,6 +121,9 @@ export async function runLiveConformanceCli(
 			sourceRefs: adapter.sourceRefs,
 			env: options.env,
 			ports: { ...adapter.ports, now, newRunId },
+			...(adapter.inapplicableChecks !== undefined
+				? { inapplicableChecks: adapter.inapplicableChecks }
+				: undefined),
 			...(adapter.resourceKinds !== undefined
 				? { resourceKinds: adapter.resourceKinds }
 				: undefined),
