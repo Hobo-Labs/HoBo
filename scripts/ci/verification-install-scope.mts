@@ -56,6 +56,8 @@ const DATA_LIVE_BUILDS = [
 	"@hobo/trails",
 	"@hobo/economics-broker",
 	"@hobo/ci-core",
+	"@hobo/data-eventstore-postgres",
+	"@hobo/control-plane-integration",
 ];
 
 const DATA_LIVE_TESTS = DATA_LIVE_BUILDS.filter(
@@ -329,7 +331,15 @@ export function verificationInstallDirs(
 				seeds.add("@hobo/fleet-nats");
 				seeds.add("@hobo/fleet-p2p");
 				break;
+			case "better-auth-postgres":
+				seeds.add("@hobo/identity-better-auth");
+				seeds.add("@hobo/packs-better-auth");
+				seeds.add("@hobo/iac-alchemy");
+				break;
 			case "cli-postgres":
+				seeds.add("@hobo/cli");
+				seeds.add("@hobo/control-plane-integration");
+				break;
 			case "release-integration":
 				seeds.add("@hobo/cli");
 				break;

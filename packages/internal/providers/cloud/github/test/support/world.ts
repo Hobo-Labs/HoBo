@@ -26,6 +26,7 @@ import {
 } from "@hobo/testing-core";
 import { expect } from "vitest";
 import {
+	GITHUB_MAX_RESPONSE_BYTES,
 	GITHUB_PAGES_SITE_PRODUCT_ID,
 	type GithubPagesResolverOptions,
 } from "../../src/index.js";
@@ -487,6 +488,7 @@ export interface PagesBuild {
 export interface WorldFaults {
 	lostBefore: string | undefined;
 	dropReply: string | undefined;
+	oversizeReads: string | undefined;
 	status: { prefix: string; status: number; message?: string } | undefined;
 	racingWriter: boolean;
 	rewindOnCommit: boolean;
@@ -514,6 +516,7 @@ export function githubWorld(options: WorldOptions = {}) {
 	const faults: WorldFaults = {
 		lostBefore: undefined,
 		dropReply: undefined,
+		oversizeReads: undefined,
 		status: undefined,
 		racingWriter: false,
 		rewindOnCommit: false,
@@ -816,6 +819,15 @@ export function githubWorld(options: WorldOptions = {}) {
 			faults.dropReply = undefined;
 			throw new Error("ETIMEDOUT");
 		}
+		if (
+			!mutation &&
+			response.status === 200 &&
+			matches(faults.oversizeReads, path)
+		)
+			return {
+				...response,
+				body: response.body.padEnd(GITHUB_MAX_RESPONSE_BYTES + 1),
+			};
 		return response;
 	};
 

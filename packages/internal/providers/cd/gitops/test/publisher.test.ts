@@ -240,7 +240,7 @@ describe("GitOps publisher — convergence only on observation", () => {
 	) => {
 		const path =
 			engine === "GITOPS_ENGINE_ARGO_CD"
-				? "GET /api/v1/applications/hobo-prod?appNamespace=argocd"
+				? "GET /api/v1/applications/hobo-prod?appNamespace=argocd&project=default"
 				: "GET /apis/kustomize.toolkit.fluxcd.io/v1/namespaces/flux-system/kustomizations/hobo-prod";
 		const http = routes({ [path]: reply });
 		const port = createGitopsPublisher({

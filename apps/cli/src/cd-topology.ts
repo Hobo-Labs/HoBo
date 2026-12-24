@@ -9,6 +9,7 @@ import {
 	type CampTopology,
 	type TopologyReader,
 } from "@hobo/cd-core";
+import type { FanoutCostAuthority } from "@hobo/cd-core/compose";
 import {
 	isYard,
 	TOPOLOGY_CONTRACT_VERSION,
@@ -26,6 +27,7 @@ import {
 	defaultModuleImporter,
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
+import { parseFanoutCost } from "./cd-fanout.js";
 import { parseYardRoutes, type YardRoute } from "./cd-yard-routes.js";
 import { isJsonObject, isJsonString } from "./json.js";
 
@@ -153,6 +155,7 @@ export type TopologyOutcome =
 			ok: true;
 			value: readonly CampTopology[];
 			routes?: ReadonlyMap<string, YardRoute>;
+			fanoutCost?: FanoutCostAuthority;
 	  }>
 	| TopologyRefusal;
 
@@ -360,6 +363,20 @@ export function parseTopologyExports(
 			for (const yard of station.yards)
 				if (!yards.includes(yard)) yards.push(yard);
 		}
+		const costs = roots.filter((root) => Object.hasOwn(root, "fanoutCost"));
+		let fanoutCost: FanoutCostAuthority | undefined;
+		if (costs.length > 0) {
+			try {
+				if (serialized || costs.length !== 1)
+					throw new TypeError("Ambiguous fan-out cost");
+				fanoutCost = parseFanoutCost(costs[0]?.fanoutCost);
+			} catch {
+				throw new TopologyParseError(
+					"cd-topology-invalid",
+					"Export one fanoutCost from a trusted module, with quote and budget functions and an optional entitlement function.",
+				);
+			}
+		}
 		const declared = yards.map((yard, i) => {
 			const at = `${options.source}: yards[${i}]`;
 			if (serialized) return parseSerializedYard(yard, at);
@@ -390,6 +407,7 @@ export function parseTopologyExports(
 		return {
 			ok: true,
 			...(registered ? { routes } : undefined),
+			...(fanoutCost ? { fanoutCost } : undefined),
 			value: [
 				...projected,
 				...camps.map((camp, i) =>
@@ -422,6 +440,7 @@ export async function loadTopologyFiles(
 ): Promise<TopologyOutcome> {
 	const out: CampTopology[] = [];
 	const routes = new Map<string, YardRoute>();
+	let fanoutCost: FanoutCostAuthority | undefined;
 	for (const file of files) {
 		const path = resolve(options.cwd, file);
 		let exports: Readonly<Record<string, unknown>>;
@@ -466,11 +485,23 @@ export async function loadTopologyFiles(
 				};
 			routes.set(camp, route);
 		}
+		if (parsed.fanoutCost) {
+			if (fanoutCost)
+				return {
+					ok: false,
+					code: "cd-topology-invalid",
+					message: "More than one topology file exports fanoutCost.",
+					remediation:
+						"Keep the fan-out quotes and Station budget in one delivery module.",
+				};
+			fanoutCost = parsed.fanoutCost;
+		}
 		out.push(...parsed.value);
 	}
 	return {
 		ok: true,
 		value: out,
 		...(routes.size > 0 ? { routes } : undefined),
+		...(fanoutCost ? { fanoutCost } : undefined),
 	};
 }

@@ -102,6 +102,9 @@ unavailable **with the reason attached** — never silently dropped, because a c
 that just lost coverage must stay distinguishable from a cell nobody ever
 registered.
 
+The gate also gets each registered definition, so evidence that records a check as
+inapplicable counts only when the definition says the same.
+
 ## Event architecture
 
 The matrix is a **projection**, and this package is the pure fold at its centre —

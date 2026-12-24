@@ -53,6 +53,10 @@ export const RUNNER_SKIP_REASONS = [
 	"machine_paused",
 	"machine_not_shared",
 	"machine_full",
+	"offer_unusable",
+	"offer_full",
+	"budget_limit",
+	"ranked_lower",
 ] as const;
 export type RunnerSkipReason = (typeof RUNNER_SKIP_REASONS)[number];
 
@@ -316,6 +320,10 @@ const SKIP_TEXT: ReadonlyMap<RunnerSkipReason, string> = new Map<
 	["machine_paused", "the machine is paused"],
 	["machine_not_shared", "no machine is shared with whoever started this run"],
 	["machine_full", "every machine is busy"],
+	["offer_unusable", "it cannot take this job now"],
+	["offer_full", "it is running as many jobs as it may"],
+	["budget_limit", "it would exceed a budget"],
+	["ranked_lower", "another runner ranked ahead of it"],
 ]);
 
 export function describeSkip(skipped: RunnerRouteSkip): string {

@@ -407,7 +407,12 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   for reads. It returns no events to an account that does not hold the deployment, or
   to another tenant. Every account in the tenant can read an anonymous deployment
   that nobody has claimed, an imported one that nobody has deployed, and one whose
-  holder's identity has been erased.
+  holder's identity has been erased. An account that has offered an anonymous
+  deployment to another keeps its access until the offer is accepted. Pass `identity`
+  (the account's token issuer and tenant) in the scope or `GatewayContext` when you know it. It is
+  recorded with the holder, also when the holder was recorded without one, and from then on an account with the same name from
+  another issuer or tenant, or one without an identity, is refused. Only an account from
+  the same issuer and tenant can accept an offer that recorded an identity.
 - **Gateway** (`src/gateway/`) — command ingress. Authenticates + authorizes the
   principal, turns a `Deploy` command into facts, and serves read models.
   Commands are never stored; only past-tense events are appended. With a
