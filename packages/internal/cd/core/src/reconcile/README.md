@@ -60,7 +60,8 @@ Wire records are the generated `cd_pb.ts` types; constrained values are
 parsed once into derived types and never re-checked downstream:
 
 - `parseDriftKind(drift_kind)` → `DriftKind` (`driftClass` + sorted `fields`);
-  an unknown class parses to `unknown` and escalates.
+  an unknown class parses to `unknown` and escalates. A field is a property
+  name or the path of a changed file.
 - `parseRetainProperty(value)` → the sorted retained-field list.
 - `parseObservation(json)` → `ReconcileObservationRecord` from a status body.
 - `sanitizeObservation` produces the only observation shape that is reported

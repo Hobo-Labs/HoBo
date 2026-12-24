@@ -89,13 +89,20 @@ describe("dapr live client path", () => {
 		).resolves.toBeUndefined();
 	});
 
-	it("actor host fidelity live with client; single-writer preserved", async () => {
-		const client = createInMemoryDaprClient();
+	it("keeps actor leases in the host's own process even with a client", async () => {
+		const invoked: string[] = [];
+		const client = {
+			...createInMemoryDaprClient(),
+			async invokeActor({ method }: { method: string }): Promise<never> {
+				invoked.push(method);
+				throw new Error("no actor type is registered");
+			},
+		};
 		const host = createDaprActorHost({
 			config: defaultDaprRuntimeConfig("t", "c"),
 			client,
 		});
-		expect(host.fidelity).toBe("live");
+		expect(host.fidelity).toBe("simulated");
 		const lease = host.acquire("Cart/1", { holderId: "a" });
 		expect(() => host.acquire("Cart/1", { holderId: "b" })).toThrow(
 			/placement conflict/,
@@ -103,6 +110,7 @@ describe("dapr live client path", () => {
 		const rem = await host.registerReminder("Cart/1", "tick", 1000);
 		expect(rem.reminderId).toContain("dapr-reminder");
 		lease.release();
+		expect(invoked).toEqual([]);
 	});
 
 	it("runtime host injects client into actors + messaging", async () => {
@@ -114,7 +122,7 @@ describe("dapr live client path", () => {
 		});
 		expect(bundle.client).toBe(client);
 		expect(bundle.messaging.fidelity).toBe("live");
-		expect(bundle.actors.fidelity).toBe("live");
+		expect(bundle.actors.fidelity).toBe("simulated");
 		const ensure = await bundle.host.ensure({ hoboHome: "/tmp" });
 		expect(ensure.details?.fidelity).toBe("live");
 		expect(ensure.details?.clientPresent).toBe(true);
