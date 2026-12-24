@@ -18,6 +18,7 @@ function page(
 	body: string,
 	script: string,
 	status = 200,
+	postsForm?: { readonly formTarget: string },
 ): Response {
 	const digest = createHash("sha256").update(script).digest("base64");
 	const styleDigest = createHash("sha256").update(style).digest("base64");
@@ -28,9 +29,10 @@ function page(
 			headers: {
 				"content-type": "text/html; charset=utf-8",
 				"cache-control": "no-store",
-				"referrer-policy": "no-referrer",
+				"referrer-policy":
+					postsForm === undefined ? "no-referrer" : "same-origin",
 				"x-content-type-options": "nosniff",
-				"content-security-policy": `default-src 'none'; script-src 'sha256-${digest}'; style-src 'sha256-${styleDigest}'; connect-src 'self'; form-action 'self' https://github.com; base-uri 'none'; frame-ancestors 'none'`,
+				"content-security-policy": `default-src 'none'; script-src 'sha256-${digest}'; style-src 'sha256-${styleDigest}'; connect-src 'self'; form-action 'self' https://github.com${postsForm === undefined ? "" : ` ${postsForm.formTarget}`}; base-uri 'none'; frame-ancestors 'none'`,
 			},
 		},
 	);
@@ -97,6 +99,12 @@ function escapeHtml(value: string): string {
 	);
 }
 
+const CSP_HOST_ORIGIN = /^https?:\/\/[a-z0-9.-]+(?::\d+)?$/u;
+
+function formActionSource(target: URL): string {
+	return CSP_HOST_ORIGIN.test(target.origin) ? target.origin : target.protocol;
+}
+
 export function mcpAuthorizationConsentPage(options: {
 	readonly clientName: string;
 	readonly redirectTarget: string;
@@ -106,6 +114,8 @@ export function mcpAuthorizationConsentPage(options: {
 		"Connect an MCP client to HoBo CI",
 		`<main><h1>Connect an MCP client</h1><p><strong>${escapeHtml(options.clientName)}</strong> asks to act as this HoBo CI relay's owner. After you sign in with GitHub, it receives access at <code>${escapeHtml(options.redirectTarget)}</code>.</p><p>Continue only if you started this connection yourself.</p><form method="post" action="/oauth/authorize"><input type="hidden" name="consent" value="${escapeHtml(options.consent)}"><button type="submit" name="decision" value="allow">Sign in with GitHub</button> <button type="submit" name="decision" value="deny">Cancel</button></form></main>`,
 		"",
+		200,
+		{ formTarget: formActionSource(new URL(options.redirectTarget)) },
 	);
 }
 

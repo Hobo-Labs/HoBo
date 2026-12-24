@@ -163,7 +163,12 @@ function refusalFor(reason: string | undefined): string {
 export async function verifyJwtWithJwks(
 	token: string,
 	jwks: Readonly<{ keys: JsonObject[] }>,
-	options: { issuer: string; audience: string; now: number },
+	options: {
+		issuer: string;
+		audience: string;
+		now: number;
+		requireNotBefore?: boolean;
+	},
 ): Promise<{
 	header: JsonObject;
 	claims: JsonObject;
@@ -173,7 +178,7 @@ export async function verifyJwtWithJwks(
 		issuer: options.issuer,
 		audience: options.audience,
 		now: () => options.now * 1000,
-		requireNotBefore: true,
+		requireNotBefore: options.requireNotBefore ?? true,
 	});
 	if ("error" in verified)
 		throw new Error(refusalFor(verified.error.detail?.reason));

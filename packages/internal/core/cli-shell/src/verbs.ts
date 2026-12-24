@@ -580,6 +580,8 @@ Promotion:
   hobo cd reconcile --camp <camp>
   hobo cd preview create <build> --source-camp <camp> | preview list
   hobo cd verify show <verification-id>
+  hobo cd verify rerun <verification-id> --reason <text> [--idempotency-key <k>]
+  hobo cd verify stop <verification-id> --reason <text>
   hobo cd metrics [--window-ms <ms>]
 Agents (double opt-in; a reconciler is a fleet device with role RECONCILER):
   hobo cd agent token|enroll|approve-key|accept|run|revoke

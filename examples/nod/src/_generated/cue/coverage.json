@@ -1,7 +1,121 @@
 {
-  "supported": 19,
-  "total": 19,
+  "supported": 38,
+  "total": 38,
   "definitions": [
+    {
+      "name": "Digest",
+      "file": "nod_backup.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Revision",
+      "file": "nod_backup.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Bytes",
+      "file": "nod_backup.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "Milliseconds",
+      "file": "nod_backup.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "Service",
+      "file": "nod_backup.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "BackupArchiveHeader",
+      "file": "nod_backup.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "BackupItem",
+      "file": "nod_backup.cue",
+      "line": 18,
+      "supported": true
+    },
+    {
+      "name": "BackupManifest",
+      "file": "nod_backup.cue",
+      "line": 23,
+      "supported": true
+    },
+    {
+      "name": "BackupRecord",
+      "file": "nod_backup.cue",
+      "line": 56,
+      "supported": true
+    },
+    {
+      "name": "BackupFailureReason",
+      "file": "nod_backup.cue",
+      "line": 63,
+      "supported": true
+    },
+    {
+      "name": "CopyFailureReason",
+      "file": "nod_backup.cue",
+      "line": 64,
+      "supported": true
+    },
+    {
+      "name": "BackupStarted",
+      "file": "nod_backup.cue",
+      "line": 66,
+      "supported": true
+    },
+    {
+      "name": "BackupServicesRestored",
+      "file": "nod_backup.cue",
+      "line": 74,
+      "supported": true
+    },
+    {
+      "name": "BackupCompleted",
+      "file": "nod_backup.cue",
+      "line": 79,
+      "supported": true
+    },
+    {
+      "name": "BackupFailed",
+      "file": "nod_backup.cue",
+      "line": 93,
+      "supported": true
+    },
+    {
+      "name": "BackupCopied",
+      "file": "nod_backup.cue",
+      "line": 101,
+      "supported": true
+    },
+    {
+      "name": "BackupCopyFailed",
+      "file": "nod_backup.cue",
+      "line": 110,
+      "supported": true
+    },
+    {
+      "name": "BackupRestoreVerified",
+      "file": "nod_backup.cue",
+      "line": 119,
+      "supported": true
+    },
+    {
+      "name": "BackupEvent",
+      "file": "nod_backup.cue",
+      "line": 127,
+      "supported": true
+    },
     {
       "name": "Digest",
       "file": "nod_move.cue",

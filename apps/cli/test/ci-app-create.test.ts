@@ -317,6 +317,77 @@ describe("hobo ci app create", () => {
 		expect(service.memory.names()).toEqual([]);
 	});
 
+	it("accepts an App registered through the store only with every permission the form asked for", async () => {
+		const register = async (permissions: Record<string, string>) => {
+			const service = store();
+			const people = github();
+			const { result } = await run({
+				configService: service,
+				handOff: true,
+				handOffMode: "store",
+				sleep: async () => {
+					await service.memory.put("HOBO_CI_GITHUB_APP_ID", "4242");
+					await service.memory.put("HOBO_CI_GITHUB_APP_PRIVATE_KEY", pem);
+					await service.memory.put("HOBO_CI_WEBHOOK_SECRET", SECRETS.webhook);
+					await service.memory.put(
+						"HOBO_CI_GITHUB_APP_CLIENT_ID",
+						"Iv23liTestClient",
+					);
+					await service.memory.put(
+						"HOBO_CI_GITHUB_APP_CLIENT_SECRET",
+						SECRETS.client,
+					);
+				},
+				fetch: async (input, init) =>
+					String(input) === "https://api.github.com/app"
+						? Response.json({ ...app(), permissions })
+						: people.fetch(input, init),
+			});
+			return result;
+		};
+		const { checks, ...withoutChecks } = reviewed.defaultPermissions;
+		expect(checks).toBe("read");
+		expect(await register({ ...withoutChecks })).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_APP_UNVERIFIED",
+		});
+		expect(await register({ ...reviewed.defaultPermissions })).toMatchObject({
+			data: { appId: 4242, handoff: "store" },
+		});
+	});
+
+	it("waits for the new App's credentials when the store still holds the replaced App's", async () => {
+		const service = store();
+		const entries = [
+			["HOBO_CI_GITHUB_APP_ID", "4242"],
+			["HOBO_CI_GITHUB_APP_PRIVATE_KEY", pem],
+			["HOBO_CI_GITHUB_APP_CLIENT_ID", "Iv23liTestClient"],
+			["HOBO_CI_GITHUB_APP_CLIENT_SECRET", SECRETS.client],
+		] as const;
+		for (const [name] of entries) await service.memory.put(name, "1");
+		await service.memory.put("HOBO_CI_WEBHOOK_SECRET", SECRETS.webhook);
+		const pending = [...entries];
+		const people = github();
+		const checked: number[] = [];
+		const { result, progress } = await run({
+			configService: service,
+			replace: true,
+			handOff: true,
+			handOffMode: "store",
+			sleep: async () => {
+				const next = pending.shift();
+				if (next) await service.memory.put(...next);
+			},
+			fetch: async (input, init) => {
+				checked.push(pending.length);
+				return people.fetch(input, init);
+			},
+		});
+		expect(result).toMatchObject({ data: { appId: 4242, handoff: "store" } });
+		expect(checked.every((left) => left === 0)).toBe(true);
+		expect(progress.join("\n")).toContain("the App being replaced");
+	});
+
 	it("stores nothing when GitHub refuses the conversion or answers unreadably", async () => {
 		for (const answer of [
 			() => new Response(null, { status: 404 }),

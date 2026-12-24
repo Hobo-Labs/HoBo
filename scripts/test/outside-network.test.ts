@@ -100,6 +100,26 @@ describe("outside hosts a lane reaches", () => {
 		assert.equal(outsideHost({ host: "Example.TEST." }), "example.test");
 	});
 
+	it("counts a container on this machine's Docker bridge as local", () => {
+		const address = (cidr: string) => ({
+			address: cidr.slice(0, cidr.indexOf("/")),
+			cidr,
+			family: "IPv4" as const,
+			internal: false,
+			mac: "02:42:00:00:00:01",
+			netmask: "255.255.0.0",
+		});
+		const interfaces = {
+			docker0: [address("172.17.0.1/16")],
+			"br-0123456789ab": [address("172.20.0.1/16")],
+			eth0: [address("10.1.0.4/16")],
+		};
+		for (const host of ["172.17.0.2", "172.20.0.9"])
+			assert.equal(outsideHost({ host }, interfaces), undefined, host);
+		for (const host of ["172.18.0.2", "10.1.0.5", "example.test"])
+			assert.equal(outsideHost({ host }, interfaces), host);
+	});
+
 	it("watches the repository's own programs and its Vitest runs, not other tools", () => {
 		const root = "/work/hobo";
 		const vitest = `${root}/node_modules/vitest/vitest.mjs`;

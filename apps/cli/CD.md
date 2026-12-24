@@ -19,6 +19,7 @@ working directory: they act on the Station's journal and its declared topology.
 | Rails | the journal's Station `rail.*` events | a Rail's `delivery` object (Camp sets, posture, failover, enrollment); a topology file's `rails` export is the Station's Rail while its journal has none active, and the only source of `approvedProviders` placement reads (without it placement refuses `rail-providers-unknown`) |
 | Runner hosts | none | `HOBO_CD_RUNNER_HOST=<agent config.json>` on a runner host: `agent run` registers the runner-host realizer (packages/internal/providers/ci/gh-actions/deploy/runner-fleet/README.md) |
 | Kubernetes fleets | none | `HOBO_CD_KUBE_FLEET=<file.json>`: `{ "ocm": … }` or `{ "karmada": … }` realizer record, optional `clusterProfiles` import (OBSERVE_ONLY Camps) |
+| On-call paging | none | `HOBO_CD_PAGERDUTY_SERVICE_ID`, `HOBO_CD_PAGERDUTY_CREDENTIAL_REF`, `HOBO_CD_PAGERDUTY_FROM_REF` and `HOBO_CD_ON_CALL_ROTATION_ID` (see [On-call paging](#on-call-paging)) |
 | Service tick | 1 s | `HOBO_CD_TICK_MS` |
 | Credential locators | `owner://NAME` from the owner store session (HoBo MCP `choose_secret_store`), and `github-app://<owner>/<repo>`: an installation token the session mints for that repository from HoBo's GitHub App (`HOBO_CI_GITHUB_APP_ID` and `HOBO_CI_GITHUB_APP_PRIVATE_KEY` in the store's relay folder, written when the owner creates the App with its `ci app create` command); each resolved for one use, never stored; anything else, `env://` locators included, is refused. The hosted relay jobs (relay adopt and relay delivery) resolve only the per-job GitHub token their topology names; every other locator there gets the same typed refusal (`OwnerCredentialUnavailable`) | any `CredentialResolver` |
 
@@ -27,6 +28,37 @@ a Camp without Station cutover routing offers no traffic capability (a required
 canary is refused as `progressive-unsupported`), and an unrouted NOTIFY is
 dropped and counted. A reconciler mode with no realizer is refused with
 `compose-realizer-missing`.
+
+## On-call paging
+
+A pipeline `NOTIFY` hook whose `ref` is the on-call channel pages the person on
+call in PagerDuty. If nobody acknowledges in time, HoBo pages the next person.
+Every other channel keeps its own route.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `HOBO_CD_PAGERDUTY_SERVICE_ID` | required | The PagerDuty service that owns the incidents |
+| `HOBO_CD_PAGERDUTY_CREDENTIAL_REF` | required | `owner://NAME` of the PagerDuty API key |
+| `HOBO_CD_PAGERDUTY_FROM_REF` | required | `owner://NAME` of a PagerDuty user's email address |
+| `HOBO_CD_PAGERDUTY_REGION` | `us` | `us` or `eu` |
+| `HOBO_CD_ON_CALL_ROTATION_ID` | required | The PagerDuty escalation policy that lists who is on call |
+| `HOBO_CD_ON_CALL_CHANNEL` | `on-call` | The channel name used in the hook |
+| `HOBO_CD_ON_CALL_ACK_TIMEOUT_MS` | `300000` | Time to acknowledge before the next person is paged |
+| `HOBO_CD_ON_CALL_MAX_ROUNDS` | `3` | How often HoBo goes through the rotation |
+
+Set the required values together. A partial or invalid set refuses every CD
+command with `cd-on-call-invalid`. Paging reads both references
+through the same owner's store session that Camps use. While that store does not
+open, `hobo serve cd` still starts and prints a warning. After the first check,
+`/readyz` lists `step:escalations` as failed, even when nobody is being paged. The
+server itself stays ready, because deployments still run. Pages wait
+in the journal and are sent once the store opens. `hobo serve cd` must be
+running, because its tick is what escalates. A failed deployment does not stop an escalation. An
+escalation that fails or hangs does not stop deployments: the host reports it
+as failed, does not count that pass towards readiness, and tries again on the
+next one. `--simulate` checks the settings and pages nobody.
+The [escalation runbook](../../docs/runbooks/cd/escalation.md) covers a page
+that nobody answers.
 
 ## Topology from the repository
 
@@ -100,7 +132,12 @@ GHCR OCI Camps allowlist `pkg-containers.githubusercontent.com` for cross-reposi
 
 CONVERGED is reported only when every resolver outcome reads `ready` from its
 own observation; a resolver refusal is a BLOCKED observation carrying its
-typed code. A missing or invalid label, or a build artifact the Camp cannot
+typed code. Before each write the realizer checks that its host still
+holds the Camp. Once another host reports on the Camp it stops with
+`stale-fence`. When its own pass is aborted, because the lease was lost or the
+host stops, or when the journal cannot be read, it stops and stays CONVERGING;
+the next pass continues. The end of a pass's time budget does not stop a
+publish that has begun. A missing or invalid label, or a build artifact the Camp cannot
 bind, is `catalog-binding-invalid`; the npm provider limits are named
 `npm-provenance-bundle-missing` and `npm-oidc-scoped-unsupported`. These Camps
 are the conductor realizer unless `--simulate` or the host supplies another; a
@@ -279,7 +316,7 @@ asks for every Camp its bootstrap token covers; narrow that with
 | Sources | `source define`, `source list`, `source poll` |
 | Pipelines | `pipeline apply`, `pipeline show`, `pipeline graph`, `pipeline list` |
 | Windows | `window define`, `window list`, `window override` |
-| Promotion | `promote`, `approve`, `reject`, `status`, `logs`, `rollback`, `reconcile`, `preview create`, `preview list`, `verify show`, `metrics` |
+| Promotion | `promote`, `approve`, `reject`, `status`, `logs`, `rollback`, `reconcile`, `preview create`, `preview list`, `verify show`, `verify rerun`, `verify stop`, `metrics` |
 | Agents | `agent token`, `agent enroll`, `agent approve-key`, `agent accept`, `agent run`, `agent revoke` |
 | Publishers | `publisher define` |
 | Fleet | `campset define`, `campset list`, `camp list`, `camp show`, `camp enroll`, `camp taint`, `camp untaint`, `camp manage`, `placement define`, `placement decide`, `placement show`, `scores report`, `fanout show`, `fanout halt`, `fanout resume`, `fanout rollback`, `failover list`, `failover approve`, `rebalance` |
@@ -303,8 +340,31 @@ The host controls the executors. A delivery module can reference them by name.
 The runner-host readiness suite still uses the agent's reports. An unknown
 suite without a configured runner is refused before a promotion is recorded.
 Implement `supports` on the suite runner to answer for the suites it can run.
+If the host stops while a suite is running, the next host calls the suite again
+with the same `idempotencyKey`. The runner must use that key to return the first
+result, or the suite's work can repeat.
 The host that requests a promotion needs the same `deliveryHooks` as the host
 that runs it.
+
+### Running a verification again
+
+`verify rerun` runs a finished verification again on the revision its Camp still
+runs, and prints the new verification ID. It refuses if the Camp has moved to
+another revision. The same ID, reason and key return the same run and say if it
+has finished. Pass a new `--idempotency-key` to run it once more for the same
+reason. `hobo serve cd` runs the checks on its next tick. A passing re-run does not revive a failed
+promotion: promote again.
+
+`verify stop` ends a running verification as inconclusive, so a promotion that
+waits on it fails. Both commands need a `--reason`, which the journal records
+with the caller. The caller is the local name from `HOBO_USER` or the OS user,
+which the CLI does not verify. Anyone who can write the journal can act under
+any name, so the record is not proof of identity. A re-run is refused with
+`verification-suite-unsupported` if this host cannot run one of the
+verification's suites. The built-in `hobo:yard-serving` suite needs the Camp's
+routes, so pass the same `--yard` file as the promotion. An embedded host with
+its own `deliveryHooks` must issue re-runs that use them. See the
+[verification runbook](../../docs/runbooks/cd/verification.md).
 
 ### Choosing and approving a release
 
@@ -360,6 +420,39 @@ The pipeline definition does not change.
 
 The runner fleet's delivery module in the examples below defines all three.
 
+`serve cd` starts the fan-out itself when the node has `autoPromotion` and a
+build qualifies upstream. `promote origin` starts one by hand. Two conditions
+must hold before a Camp changes:
+
+- **Cost is declared.** A module loaded with `--yard` or `HOBO_CD_TOPOLOGY`
+  exports `fanoutCost`, shown below. `quote` returns the cost of one Camp, and
+  `budget` returns `{ limit, used }` in the same unit. The optional
+  `entitlement(stationId)` caps the number of Camps. Only one loaded module may
+  export it, and a JSON file cannot. Without it no fan-out starts: `serve cd`
+  names the waiting nodes when it starts, and `promote origin` refuses with
+  `fanout-cost-missing`. `promote origin` starts the fan-out in its own process,
+  so give it the same modules as `serve cd`.
+
+  Every Camp's promotion checks the whole fan-out against `limit - used`, so
+  leave this fan-out's own Camps out of `used`. A figure that is missing,
+  invalid or cannot be read fails that Camp, which counts against the node's
+  `maxFailures`. `fanout show` lists the failed Camps.
+- **The Camp is reachable.** A Camp the Station has had no contact with carries
+  the `hobo.cd/unreachable` taint, which `camp show` lists. A Placement leaves
+  the Camp out unless it tolerates that taint, and a fan-out defers it. To
+  deliver to it anyway, promote the build with `--camp`, `--pipeline` and
+  `--node`.
+
+```ts
+export const fanoutCost = {
+  quote: async () => 1,
+  budget: async (stationId: string) =>
+    stationId === "team" ? { limit: 5, used: 0 } : undefined,
+};
+```
+
+`quote` receives `{ build, campId }`.
+
 ### Reading drift
 
 `camp show <camp>` reports `drift` from the latest journaled observation.
@@ -367,6 +460,34 @@ The runner fleet's delivery module in the examples below defines all three.
 changed fields. `drift.proposedDiff` lists the same resources when the drift
 policy proposes a change, and is empty otherwise. The journal keeps field
 names and an outputs hash, so neither list has the old or new values.
+
+What names a changed field depends on where the Camp runs:
+
+| Camp | `drift.resources[].fields` |
+| --- | --- |
+| Machine | The path of each file that was changed, added or removed |
+| Container Yard | `artifactDigest`, when its executor reports another image |
+| Resolver component | The fields its component reports |
+| OCM, Karmada or GitOps | Empty; only the drift class is known |
+
+A removed installation or container has the class `deleted`. An edit inside a
+running container leaves its image digest unchanged. It shows as drift only if
+the Yard's executor reports a different digest. HoBo's own native executor
+refuses another image instead of reporting it, so that Camp is `BLOCKED` with
+`catalog-binding-invalid` and no drift. A host that does not answer
+reports `realize-failed` and no drift.
+
+A drifted machine or container is `BLOCKED`, and CD does not overwrite the
+edit. To recover:
+
+- **Container:** remove it, then promote or roll back to another release. A
+  release is not delivered over a container that CD does not recognize. On an
+  Alchemy Yard, put the released image back instead: Alchemy still lists a
+  removed resource, so CD can neither report it as `deleted` nor replace it.
+- **Machine that runs a service:** restore the listed files. CD will not
+  replace a release it could not return to.
+- **Machine with files only:** promote or roll back to another release.
+
 `GET /v1/cd/camps/{id}/status` returns the same `drift` object.
 
 ### Promotion graph over MCP
@@ -426,7 +547,9 @@ hobo cd preview list
 hobo cd promote origin hobo-ci-relay --pipeline hobo-ci-relay --node preview
 hobo cd approve promo_example
 hobo cd reject promo_example --reason failed-smoke-check
-hobo cd verify show verification-1
+hobo cd verify show ver-3f9c1a7e5b2d40863f9c1a7e5b2d4086
+hobo cd verify rerun ver-3f9c1a7e5b2d40863f9c1a7e5b2d4086 --reason metrics-source-restored --idempotency-key verify-rerun-1 --yard apps/relay/deploy/yard.ts
+hobo cd verify stop ver-3f9c1a7e5b2d40863f9c1a7e5b2d4086 --reason wrong-thresholds
 hobo cd metrics --window-ms 604800000 --camp hobo-ci-relay/hobo-ci-relay/production
 hobo cd agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/box --mode agent --ttl-ms 3600000 --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 hobo cd agent enroll --token-file agent.token --authority https://authority.example --tenant acme --fleet hobo-ci-runner-fleet --key-dir agent-keys
@@ -1169,7 +1292,7 @@ passes. A target waiting for its change window prints `Held OUTSIDE_WINDOW`.
 A version or revision that looks like a credential is refused, not printed.
 The final lines give the reasons for a hold, such as `OUTSIDE_WINDOW`,
 `APPROVAL_REQUIRED`, `DENIED` or `HEALTH_UNKNOWN`. A read with any of these
-reasons exits nonzero.
+reasons exits nonzero. For a missing sample, see [Release health](#release-health).
 
 For reviewed deliveries, use the [operator examples](#operating-a-completed-release)
 to inspect a release with `releases show` and `--json`. The optional `trails`
@@ -1446,8 +1569,16 @@ Keep a separate cutover grant for each target. The command receipt includes
 the plan digest followed by operation IDs in step order and a decision digest.
 An operation ID identifies the reviewed intent even if the step is waiting.
 
+### Release health
+
+HoBo connects no health source to a reviewed release. The Prometheus, Datadog,
+New Relic and CloudWatch sources serve ordinary promotions only. Without samples
+from you, a reviewed step never passes its health check and reads print
+`HEALTH_UNKNOWN`.
+
 Supply time-ordered sample windows in `history` and the current provider
-readback in `observation`. Bind the exact operation ID and revision.
+readback in `observation` through the record that
+`HOBO_CD_RELEASE_CONTROLLER` loads. Bind the exact operation ID and revision.
 Ordinary probes require at least three successes per window and a minute of
 continuous health. For Worker or Lambda weighted rollout, use three required
 steps on the same target with `canaryPercent` set to 5, 25 and 100 in order.
@@ -1860,6 +1991,32 @@ and idempotency key to retrieve the recorded decision. A changed body can return
 stop additional writes. An incident operator needs fresh provider evidence
 before resolving the outcome. Retry only after confirmed absence and a safe
 retry decision. A rejected request exits 1.
+
+A Yard host that stops during `execute` or `recover` leaves the release at
+`UNKNOWN_OUTCOME` two minutes later, once a host runs again. The stopped plan
+stays refused, also with a new command key. To continue:
+
+1. Wait for `UNKNOWN_OUTCOME`.
+2. Run the rollback below with the Camp's current Set. It sends nothing to the
+   provider. Skip it if the Camp has no Set yet.
+3. Propose a new plan.
+
+A Yard with progressive traffic refuses the new plan and needs an incident
+operator.
+
+A plan with a migration depends on whether its Set was recorded:
+
+- Without the Set, propose the same build again. The copy continues where it
+  stopped. A build without the migration is accepted too and leaves the data on
+  the source.
+- With the Set, step 3 is refused. An incident operator reviews a recovery that
+  names the Camp's previous Set as `restoreSetId`, then runs `recover`. The new
+  plan is accepted afterwards. The data stays on the source. Until the stopped
+  copy is settled, no build can migrate this dataset on the Camp.
+
+```sh
+hobo cd rollback --camp south/production --to set-1 --reason settle --idempotency-key settle-1
+```
 
 For a policy mismatch or expired approval, read the current plan again. After
 `STALE_PLAN`, prepare a new proposal and obtain a fresh independent decision.

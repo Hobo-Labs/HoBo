@@ -57,6 +57,9 @@ describe("SqliteJournal", () => {
 			all.push(pe.position);
 		}
 		expect(all).toEqual([1n, 2n]);
+		await expect(
+			j.readAll({ limit: 1_001 })[Symbol.asyncIterator]().next(),
+		).rejects.toThrow("limit");
 		j.close();
 	});
 

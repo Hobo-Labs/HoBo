@@ -48,7 +48,6 @@ import type {
 	EventInput,
 	JsonValue,
 	PositionedEvent,
-	ReadAllOptions,
 	SnapshotRecord,
 	SnapshotWriteOptions,
 	StreamFilter,
@@ -130,7 +129,9 @@ export type PostgresFleetEventStoreOptions = Readonly<{
 export type PostgresFleetTickReport = PostgresFleetReconcileReport &
 	Readonly<{ backup: PostgresFleetBackupOutcome | undefined }>;
 
-export interface PostgresFleetEventStore extends DurableEventStore {
+export interface PostgresFleetEventStore
+	extends Omit<DurableEventStore, "getStreamHead"> {
+	readonly getStreamHead?: never;
 	tick(): Promise<PostgresFleetTickReport>;
 	backupsPlaced(): boolean;
 	backups(): Promise<readonly PostgresFleetBackup[]>;
@@ -501,8 +502,10 @@ export function createPostgresFleetEventStore(
 		},
 		read: (streamId: string, fromSeq?: number) =>
 			readThrough((store) => store.read(streamId, fromSeq)),
-		readAll: (options?: ReadAllOptions): AsyncIterable<PositionedEvent> =>
-			readThrough((store) => store.readAll(options)),
+		readAll: (
+			page: Parameters<DurableEventStore["readAll"]>[0],
+		): AsyncIterable<PositionedEvent> =>
+			readThrough((store) => store.readAll(page)),
 		subscribe(filter, handler) {
 			const entry: FollowedSubscription = {
 				filter,
@@ -527,11 +530,6 @@ export function createPostgresFleetEventStore(
 			opts?: SnapshotWriteOptions,
 		): Promise<SnapshotRecord> {
 			return (await writerStore()).snapshot(streamId, state, seq, opts);
-		},
-		getStreamHead(streamId: string) {
-			return resolved === undefined
-				? undefined
-				: storeFor(resolved.writer).getStreamHead?.(streamId);
 		},
 		async loadStreamHead(streamId: string) {
 			return (await writerStore()).loadStreamHead(streamId);

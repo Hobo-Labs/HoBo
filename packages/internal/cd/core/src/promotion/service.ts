@@ -59,6 +59,7 @@ import {
 	DELTA_SCHEMA,
 	PROMOTION_SCHEMA,
 } from "../events.js";
+import { readJournal } from "../journal.js";
 import { VIA_APPROVAL } from "../pipelines/availability.js";
 import type {
 	ApprovalStatus,
@@ -155,7 +156,6 @@ export type PromotionServiceDeps = Parameters<
 	CdFactories["createPromotionService"]
 >[0] & {
 	readonly traffic?: Pick<TrafficShifter, "offerings">;
-	readonly suitesConfigured?: boolean;
 	readonly previewReservations?: {
 		sweep: (activeCamps: ReadonlySet<string>) => Promise<void>;
 	};
@@ -244,6 +244,8 @@ class CampClaimNeeded extends Error {}
 const UNCLAIMED: CampClaim = {
 	operation: "",
 	interrupted: "",
+	displaced: [],
+	origin: "",
 	fence: () => Promise.reject(new CampClaimNeeded()),
 	run: () => Promise.reject(new CampClaimNeeded()),
 	release: () => Promise.resolve(),
@@ -425,7 +427,7 @@ export function createPromotionService(
 	async function refreshIndex(): Promise<void> {
 		const options: Mutable<ReadAllOptions> = { tenant: d.tenant };
 		if (indexedThrough !== undefined) options.after = indexedThrough;
-		for await (const positioned of d.store.readAll(options)) {
+		for await (const positioned of readJournal(d.store, options)) {
 			indexedThrough = positioned.position;
 			const event = positioned.event;
 			if (
@@ -573,15 +575,60 @@ export function createPromotionService(
 			);
 	}
 
+	async function dropRolloutDelta(
+		current: SetRecord,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<void> {
+		const campId = asCamp(current.campId);
+		const left = await d.desired.pending(campId);
+		if (
+			left?.intent !== "rollback" ||
+			left.proposal ||
+			left.changes.length > 0 ||
+			left.baseSetId !== current.setId ||
+			left.deltaId.startsWith(DELTA_PREFIX)
+		)
+			return;
+		await claim.run(() =>
+			d.desired.reject(
+				asDelta(left.deltaId),
+				[
+					reason(
+						PROMOTION_REASON.superseded,
+						"a rollback of the Camp replaced this Delta",
+						"Nothing to do; the current operation proceeds.",
+						campId,
+					),
+				],
+				ctx,
+			),
+		);
+	}
+
 	async function isAbandoned(
 		delta: DeltaRecord,
 		claim: CampClaim,
 	): Promise<boolean> {
 		if (
 			delta.intent === "posture-remediate" ||
-			(delta.intent === "rollback" && !delta.deltaId.startsWith(DELTA_PREFIX))
+			(delta.intent === "rollback" && delta.proposal)
 		)
 			return false;
+		if (delta.intent === "rollback" && !delta.deltaId.startsWith(DELTA_PREFIX))
+			return (
+				delta.changes.length === 0 &&
+				(await views()).some((view) => {
+					const progress = view.camps.get(delta.campId);
+					return (
+						progress?.terminal !== undefined &&
+						progress.steps.get(STEP.applied)?.handle === delta.baseSetId &&
+						progress.steps
+							.get(STEP.compensated)
+							?.handle.startsWith("rollback rollback_") === true
+					);
+				})
+			);
 		return (await views()).every((view) => {
 			const progress = view.camps.get(delta.campId);
 			const operation = operationOf(view);
@@ -591,7 +638,7 @@ export function createPromotionService(
 				view.rolledBack ||
 				view.request.subject === BuildSubject.RAIL ||
 				operation === claim.operation ||
-				operation === claim.interrupted
+				claim.displaced.includes(operation)
 			)
 				return true;
 			const opened = progress.steps.get(STEP.resolved)?.handle;
@@ -1935,10 +1982,14 @@ export function createPromotionService(
 		);
 		if (ran.ok) migrationWaits.delete(key);
 		else {
-			if (ran.reasons.some(({ code }) => code === TRAILS_REASON.error))
+			const stopped = ran.reasons.find(
+				({ code }) =>
+					code === TRAILS_REASON.error || code === TRAILS_REASON.refused,
+			);
+			if (stopped)
 				metric(PROMOTION_METRIC.stepError, ctx.now(), {
 					camp: campId,
-					reason: TRAILS_REASON.error,
+					reason: stopped.code,
 				});
 			const attempts = (last?.attempts ?? 0) + 1;
 			migrationWaits.set(key, {
@@ -2176,6 +2227,7 @@ export function createPromotionService(
 			};
 		}
 		if (target.setId === current.setId) {
+			await dropRolloutDelta(current, ctx, claim);
 			await dropAbandoned(campId, "", ctx, claim);
 			return { ok: true, value: current };
 		}
@@ -2216,6 +2268,8 @@ export function createPromotionService(
 			intent: "rollback",
 		});
 		if (!(await d.desired.get(asDelta(delta.deltaId)))) {
+			if (delta.changes.length === 0)
+				await dropRolloutDelta(current, ctx, claim);
 			const opened = await openDelta(delta, ctx, claim);
 			if (!opened.ok) return opened;
 		}
@@ -2484,12 +2538,6 @@ export function createPromotionService(
 		);
 	}
 
-	async function supportsSuite(target: SuiteTarget): Promise<boolean> {
-		return d.suites.supports
-			? (await d.suites.supports(target)) === true
-			: d.suitesConfigured !== false;
-	}
-
 	async function unsupportedSuite(
 		policy: ParsedVerificationSpec,
 		node: PipelineNodeRecord | undefined,
@@ -2505,7 +2553,8 @@ export function createPromotionService(
 		]);
 		for (const suite of suites)
 			for (const campId of targets)
-				if (!(await supportsSuite({ suite, campId }))) return { suite, campId };
+				if ((await d.suites.supports({ suite, campId })) !== true)
+					return { suite, campId };
 		return undefined;
 	}
 
@@ -3128,6 +3177,19 @@ export function createPromotionService(
 					? await d.build.get(asBuild(latest.request.buildId))
 					: undefined;
 				const executionToken = randomUUID();
+				const executions = (await readStream(d.store, claimStream)).filter(
+					(event) =>
+						String(event.meta?.idempotencyKey).startsWith("rollback:execution"),
+				);
+				const resumes =
+					request.toSetId &&
+					claim.interrupted === claim.operation &&
+					executions.at(-1)?.meta?.rollbackCampOrigin === claim.origin;
+				const attempts = resumes ? executions.length : 0;
+				const executionKey =
+					attempts === 0
+						? "rollback:execution"
+						: `rollback:execution:${attempts}`;
 				const executionFact = createSagaStepEmittedEvent({
 					sagaId: sagaIdOf(rollbackId),
 					step: `${request.campId}|rollback-execution-claimed`,
@@ -3135,7 +3197,7 @@ export function createPromotionService(
 				});
 				const matchesExecution = (event: EventEnvelope | undefined) =>
 					event?.type === SAGA_FACT.stepEmitted &&
-					event.meta?.idempotencyKey === "rollback:execution" &&
+					event.meta?.idempotencyKey === executionKey &&
 					event.meta?.rollbackExecutionProtocol === 2 &&
 					event.meta?.rollbackRequestFingerprint === fingerprint &&
 					event.meta?.rollbackBaseSetId ===
@@ -3149,19 +3211,20 @@ export function createPromotionService(
 						streamId: claimStream,
 						type: SAGA_FACT.stepEmitted,
 						data: toJsonValue(executionFact.data),
-						idempotencyKey: "rollback:execution",
+						idempotencyKey: executionKey,
 						meta: {
 							rollbackExecutionProtocol: 2,
 							rollbackRequestFingerprint: fingerprint,
 							rollbackBaseSetId: current?.setId ?? "",
 							rollbackExecutionToken: executionToken,
+							rollbackCampOrigin: claim.origin,
 						},
 						tenant: d.tenant,
 						actor: ctx.principal,
 						fence: claim.fence,
 					});
 					const stored = (await readStream(d.store, claimStream)).filter(
-						(event) => event.meta?.idempotencyKey === "rollback:execution",
+						(event) => event.meta?.idempotencyKey === executionKey,
 					);
 					executionVerified =
 						stored.length === 1 &&
@@ -3181,10 +3244,10 @@ export function createPromotionService(
 						],
 					};
 				}
-				const interrupted = all.find(
+				const displaced = all.filter(
 					(v) =>
 						v !== latest &&
-						operationOf(v) === claim.interrupted &&
+						claim.displaced.includes(operationOf(v)) &&
 						v.camps.get(request.campId)?.terminal === undefined,
 				);
 				const started = () => {
@@ -3258,7 +3321,7 @@ export function createPromotionService(
 						request.campId,
 						current?.setId ?? "",
 						request.toSetId,
-						rollbackId,
+						attempts === 0 ? rollbackId : `${rollbackId}:${attempts}`,
 						ctx,
 						claim,
 						true,
@@ -3272,7 +3335,7 @@ export function createPromotionService(
 					gateDecisionId = restored.value.gateDecisionId;
 				}
 				await stop(latest);
-				await stop(interrupted);
+				for (const view of displaced) await stop(view);
 				const rolled = create(PromotionRecordSchema, {
 					schemaVersion: PROMOTION_SCHEMA,
 					promotionId: rollbackId,

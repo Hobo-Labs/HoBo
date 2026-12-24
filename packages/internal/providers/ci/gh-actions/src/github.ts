@@ -250,6 +250,10 @@ export interface GithubAppTransport extends GithubTransport {
 	appRequest(path: string): Promise<Response>;
 }
 
+export function githubContentsPath(repository: string, path: string): string {
+	return `/repos/${repository}/contents/${path.split("/").map(encodeURIComponent).join("/")}`;
+}
+
 /** Only relative GitHub API paths; encoded separators cannot change the resource scope. */
 export function githubApiUrl(path: string): string {
 	const [pathname] = path.split("?");
@@ -289,6 +293,9 @@ export function githubApiUrl(path: string): string {
 				"status",
 				"filter",
 				"created",
+				"sort",
+				"direction",
+				"head_sha",
 			].includes(key) ||
 			!value ||
 			value.length > 200 ||
@@ -329,6 +336,12 @@ export function githubApiUrl(path: string): string {
 			throw new Error("invalid GitHub API filter");
 		if (key === "state" && !["all", "open", "closed"].includes(value))
 			throw new Error("invalid GitHub API state");
+		if (key === "sort" && value !== "created")
+			throw new Error("invalid GitHub API sort");
+		if (key === "direction" && !["asc", "desc"].includes(value))
+			throw new Error("invalid GitHub API direction");
+		if (key === "head_sha" && !/^[0-9a-f]{40}$/.test(value))
+			throw new Error("invalid GitHub API head_sha");
 	}
 	return url.href;
 }

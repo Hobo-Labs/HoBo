@@ -636,6 +636,8 @@ export {
 	type RelayTurnPeer,
 } from "./relay-turn.js";
 export {
+	type ConnectedReadApiOptions,
+	createConnectedReadApi,
 	createRelayWiring,
 	RELAY_WIRING_OFF,
 	type RelayModePass,
@@ -652,6 +654,11 @@ export {
 	type ReviewedWorkflow,
 	type ReviewedWorkflowQueue,
 } from "./reviewed-workflow.js";
+export {
+	ROUTE_RECORD_LIMIT_MS,
+	type RouteRecorder,
+	recordRoute,
+} from "./route-recorder.js";
 export {
 	exportRunTrace,
 	finishedRunSpans,
