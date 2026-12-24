@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer, request } from "node:http";
@@ -10,6 +10,7 @@ import pact from "../contracts/pacts/ingress-to-nod.pact.json" with {
 	type: "json",
 };
 import nod from "../src/bindle.js";
+import { localCredentials } from "../src/credentials.ts";
 import { revision } from "../src/images.js";
 import { createIngress, ready } from "../src/ingress.mts";
 import { completionBody, modelCatalog } from "../src/model-api.mts";
@@ -295,6 +296,46 @@ it("previews only allowlisted fields from the local Nod status", () => {
 	expect(report).toMatch(/Correlation ID: [a-f0-9-]{36}/u);
 	expect(report).toMatch(/Expected Nod revision: [a-f0-9]{40}/u);
 	expect(report).not.toMatch(/fixture-private|not part of the report/u);
+});
+
+it("lets only the sign-in credential be replaced without touching stored data", async () => {
+	const { services, volumes } = JSON.parse(
+		await readFile(new URL("../local.compose.json", import.meta.url), "utf8"),
+	);
+	expect(Object.keys(volumes).length).toBeGreaterThan(0);
+	const users = (key: string) =>
+		Object.entries<{ environment?: Record<string, string> }>(services)
+			.filter(([, { environment = {} }]) =>
+				Object.values(environment).some((value) =>
+					value.includes(`\${${key}}`),
+				),
+			)
+			.map(([name]) => name);
+	const { accessSecret, secrets } = localCredentials;
+	expect(users(accessSecret)).toEqual(["server"]);
+	expect(services.server.environment[accessSecret]).toBe(`\${${accessSecret}}`);
+	expect(
+		Object.keys(secrets).filter((key) => users(key).includes("postgres")),
+	).toEqual(["NOD_POSTGRES_PASSWORD"]);
+});
+
+it("keeps generated keys out of status and support reports", async () => {
+	const canaries = Object.values(localCredentials.secrets).map((encoding) =>
+		randomBytes(32).toString(encoding),
+	);
+	await using server = createServer((_incoming, outgoing) => {
+		outgoing
+			.writeHead(500, {
+				"content-type": "application/json",
+				connection: "close",
+				"x-debug": canaries.join(" "),
+			})
+			.end(JSON.stringify({ error: canaries }));
+	});
+	const status = await localNodStatus(await listen(server));
+	expect(status.status).toBe("degraded");
+	const output = `${JSON.stringify(status)}\n${formatLocalNodSupportReport(status)}`;
+	expect(canaries.filter((canary) => output.includes(canary))).toEqual([]);
 });
 
 it("reports the active llama.cpp context and rejects a missing or mismatched model", () => {

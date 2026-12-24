@@ -129,7 +129,7 @@ const paths = {
 		);
 		return {
 			candidate,
-			badge: "Pending",
+			badge: "Promoted",
 			reasons: ["HEALTH_UNKNOWN"],
 			stable: candidate,
 		};
@@ -308,7 +308,37 @@ it("names the step hold, the unhealthy target, drift and a refused recovery wher
 	]);
 }, 30_000);
 
-it("marks an open release page stale when a recovery is observed", async () => {
+it("gives the same way out of an unknown outcome in the CLI and the dashboard", async () => {
+	const interrupt = async (name: string, setId?: string) => {
+		world.observe(app(name), {});
+		return world.interrupt(
+			{ app: app(name), version: "2.4.0", generation: 0 },
+			setId,
+		);
+	};
+	const text = async (planId: string) => {
+		const printed = await command("reader", ["plans", "show", planId]);
+		expect(printed.exitCode).toBe(3);
+		return printed.stdout + printed.stderr;
+	};
+	const unset = await interrupt("unset");
+	expect(await rows(unset.releaseId)).toEqual([
+		"Held: The result of this step is unknown, and this plan cannot run again. Check what the destination serves, then propose a new plan. · UNKNOWN_OUTCOME",
+	]);
+	expect(await text(unset.planId)).not.toContain("hobo cd rollback");
+
+	const setId = "set_0123456789abcdef";
+	const kept = await interrupt("kept", setId);
+	const keep = `hobo cd rollback --camp production --to ${setId} --reason unknown-outcome --idempotency-key keep-${kept.operationId}`;
+	expect(await rows(kept.releaseId)).toEqual([
+		`Held: The result of this step is unknown, and this plan cannot run again. Check what the destination serves. Run this on the CD host, then propose a new plan: ${keep} · UNKNOWN_OUTCOME`,
+	]);
+	expect(await text(kept.planId)).toContain(
+		`On the CD host: ${keep}\nThen propose a new plan.`,
+	);
+}, 30_000);
+
+it("marks an open failed release stale when another release restores its target", async () => {
 	const name = app("watched");
 	const { candidate } = await failed(name);
 	await open("reader", candidate.releaseId, async (page) => {
@@ -316,7 +346,10 @@ it("marks an open release page stale when a recovery is observed", async () => {
 		await expect
 			.poll(() => monitor.textContent(), { timeout: 10_000 })
 			.toContain("Connected");
-		await world.recover({ app: name, planId: candidate.planId });
+		await world.settle(
+			{ app: name, version: "2.3.0", generation: 2, operation: "restore" },
+			"READY",
+		);
 		await expect
 			.poll(() => monitor.textContent(), { timeout: 10_000 })
 			.toContain("Stale");
@@ -325,6 +358,33 @@ it("marks an open release page stale when a recovery is observed", async () => {
 			"Recovered",
 		);
 	});
+}, 30_000);
+
+it("keeps an open release page current while other releases settle without changing it", async () => {
+	const name = app("replayed");
+	const unrelated = app("unrelated");
+	world.observe(unrelated, {});
+	const { previous } = await failed(name);
+	await open("reader", previous.releaseId, async (page) => {
+		const monitor = page.locator("#monitor");
+		await expect
+			.poll(() => monitor.textContent(), { timeout: 10_000 })
+			.toContain("Connected");
+		const reread = page.waitForResponse(
+			(response) => response.request().resourceType() === "fetch",
+		);
+		await world.settle(
+			{ app: unrelated, version: "1.0.0", generation: 0 },
+			"READY",
+		);
+		await (await reread).finished();
+		expect(await monitor.textContent()).toContain("Connected");
+		await world.settle({ app: name, version: "2.5.0", generation: 2 }, "READY");
+		await expect
+			.poll(() => monitor.textContent(), { timeout: 10_000 })
+			.toContain("Stale");
+	});
+	expect((await rows(previous.releaseId))[0]).toMatch(/^Pending: /u);
 }, 30_000);
 
 it("offers a proposal-only agent no promotion and shows other scopes nothing", async () => {

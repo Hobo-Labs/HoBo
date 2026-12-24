@@ -286,6 +286,42 @@ describe("loadSecretStoreKms active key (amendment 2)", () => {
 	});
 });
 
+describe("verifyJwtWithJwks not-before policy", () => {
+	it("accepts an OIDC token without nbf only when the caller does not require it", async () => {
+		const issuer = issuerOver(
+			await loadSecretStoreKms(createMemorySecretsPort(), { prefix: PREFIX }),
+		);
+		const issuedAt = Math.floor(T0 / 1000);
+		const { nbf: _nbf, ...claims } = claimsAt(T0);
+		const segments = [
+			{ alg: "RS256", kid: FIRST_KID },
+			{ ...claims, iss: ISSUER },
+		];
+		const signingInput = segments
+			.map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+			.join(".");
+		const token = `${signingInput}.${issuer.kms.sign(FIRST_KID, signingInput).toString("base64url")}`;
+		const policy = { issuer: ISSUER, audience: AUDIENCE, now: issuedAt };
+
+		await expect(
+			verifyJwtWithJwks(token, issuer.jwks(), policy),
+		).rejects.toThrow("JWT is not yet valid");
+		await expect(
+			verifyJwtWithJwks(token, issuer.jwks(), {
+				...policy,
+				requireNotBefore: false,
+			}),
+		).resolves.toMatchObject({ claims: { sub: claims.sub } });
+		await expect(
+			verifyJwtWithJwks(await issuer.signJwtSvid(claimsAt(T0)), issuer.jwks(), {
+				...policy,
+				now: issuedAt - 1,
+				requireNotBefore: false,
+			}),
+		).rejects.toThrow("JWT is not yet valid");
+	});
+});
+
 describe("verifyJwtWithJwks key binding (HOBO-1210)", () => {
 	it("refuses a JWKS key published for encryption or for another algorithm", async () => {
 		const secrets = createMemorySecretsPort();

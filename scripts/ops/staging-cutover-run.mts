@@ -48,8 +48,11 @@ const poolHealthWaitMs = 120_000;
 const poolRecheckMs = 15_000;
 const poolHealthPauseMs = 5_000;
 const canaryProbeFactor = 3;
+const faultStep = 50;
 const longestPoolReadMs = 30_000;
 const longestOverheadMs = 300_000;
+
+export const minSavingsToSwitchMicros = microsPerDollar;
 
 const service = "checkout";
 const stationId = "station:staging";
@@ -104,6 +107,7 @@ export interface CutoverBinding {
 	}> | null;
 	readonly probeHeaders?: (sample: number) => Readonly<Record<string, string>>;
 	readonly workloadGets?: () => number;
+	readonly stopCanary?: () => Promise<void>;
 	readonly poolHealthy?: (
 		planId: RoutingPlanId,
 		backendId: string,
@@ -117,7 +121,7 @@ export interface CutoverBinding {
 export interface CutoverOptions {
 	readonly probeIntervalMs: number;
 	readonly probesPerStep: number;
-	readonly failCanary: boolean;
+	readonly canaryFault: "readiness" | "stop" | null;
 	readonly denyRecovery: boolean;
 	readonly checkpointFile: string;
 	readonly saveCheckpoint: (contents: string) => void;
@@ -168,13 +172,30 @@ interface Refusal {
 interface HealthRecord {
 	readonly observedAt: string;
 	readonly stage: Stage;
-	readonly backendId: string;
+	readonly backendId: BackendId;
 	readonly ready: boolean;
 	readonly stableUrlServed: boolean | null;
 	readonly canaryAnswered: boolean;
 	readonly poolHealthy: boolean | null;
 	readonly poolNotes: readonly string[];
 	readonly healthy: boolean;
+}
+
+interface DecisionRecord {
+	readonly at: string;
+	readonly capMicros: number;
+	readonly offers: readonly Readonly<{
+		host: string;
+		estimateMicros: number;
+		creditMicros: number;
+		netMicros: number;
+	}>[];
+	readonly selected: string | null;
+	readonly reason: ReturnType<
+		ReturnType<typeof createBudget>["select"]
+	>["reason"];
+	readonly outcome: RoutingControlOutcome["action"];
+	readonly outcomeReasons?: readonly string[];
 }
 
 export function meetsLiveSampling(
@@ -223,7 +244,7 @@ function createBudget(endpoints: CutoverBinding["endpoints"]) {
 			const { selected, reason } = selectBudgetTarget({
 				offers: offers(),
 				budgetCeilingMicros: capUsd * microsPerDollar,
-				minSavingsToSwitchMicros: microsPerDollar,
+				minSavingsToSwitchMicros,
 				...(incumbent && { incumbent }),
 			});
 			return { selected: selected.target.id, reason };
@@ -410,7 +431,7 @@ export async function runCutover(
 	const budget = createBudget(binding.endpoints);
 	const facts: { readonly type: string; readonly data: unknown }[] = [];
 	const health: HealthRecord[] = [];
-	const decisions: unknown[] = [];
+	const decisions: DecisionRecord[] = [];
 	let sentGets = 0;
 	let stage: Stage = "baseline";
 	let failedAt: number | undefined;
@@ -698,7 +719,8 @@ export async function runCutover(
 				const observation = await observeHealth(incumbentId, plan.planId);
 				if (observation.healthy) {
 					stage = "restored";
-					if (failedAt !== undefined) recoveryMs = now() - failedAt;
+					if (failedAt !== undefined)
+						recoveryMs = Date.parse(observation.observedAt) - failedAt;
 				}
 				return observation;
 			},
@@ -728,12 +750,16 @@ export async function runCutover(
 							(length >= options.probesPerStep && canaryAnswered())
 						);
 					});
-				const injectedFailure = options.failCanary && step === 50;
-				if (injectedFailure) failedAt ??= now();
+				const faulted = options.canaryFault !== null && step === faultStep;
+				if (faulted) failedAt ??= now();
+				if (faulted && options.canaryFault === "stop") {
+					await binding.stopCanary?.();
+					await probe.until(() => !allServed());
+				}
 				return observeHealth(
 					destinationId,
 					plan.planId,
-					injectedFailure,
+					faulted && options.canaryFault === "readiness",
 					allServed,
 					canaryAnswered(),
 				);
@@ -839,7 +865,7 @@ export async function runCutover(
 		if (options.denyRecovery) {
 			if (shift.action !== "reconciliation-required" || !denial)
 				throw new Error(`The denied recovery was ${shift.action}`);
-			if (denial.stage !== 50)
+			if (denial.stage !== faultStep)
 				throw new Error(
 					`The canary failed at stage ${denial.stage}, before the injected fault`,
 				);
@@ -850,9 +876,9 @@ export async function runCutover(
 					options.loadCheckpoint(),
 				),
 			}).reconcilePending();
-			const held = samplesIn(50).length + pendingProbes;
-			await probe.until(() => samplesIn(50).length >= held);
-		} else if (options.failCanary) {
+			const held = samplesIn(faultStep).length + pendingProbes;
+			await probe.until(() => samplesIn(faultStep).length >= held);
+		} else if (options.canaryFault) {
 			if (shift.action === "rolled-back")
 				await probe.until(() => samplesIn("restored").length >= restoredProbes);
 		} else {
@@ -899,6 +925,14 @@ export async function runCutover(
 		ramp.length >= minimumRampProbes &&
 		rampGapMs < 2 * requiredIntervalMs;
 	const lastCheckpoint = checkpoints.at(-1);
+	const failedOutsideFault = probe.samples.filter(
+		(sample) =>
+			!isServed(sample) &&
+			(failedAt === undefined ||
+				recoveryMs === null ||
+				Date.parse(sample.at) + sample.ms < failedAt ||
+				Date.parse(sample.at) > failedAt + recoveryMs),
+	).length;
 	const checks = options.denyRecovery
 		? {
 				recoveryDenied:
@@ -915,7 +949,7 @@ export async function runCutover(
 				noFailedProbes: total.failed === 0,
 				seedRestored: cleanup.realized && cleanup.served,
 			}
-		: options.failCanary
+		: options.canaryFault
 			? {
 					rolledBack: shift?.action === "rolled-back",
 					incumbentKept: loop.incumbent() === incumbentId,
@@ -925,7 +959,15 @@ export async function runCutover(
 					trafficReturned:
 						samplesIn("restored").length >= restoredProbes &&
 						samplesIn("restored").every(({ version }) => version === "A"),
-					noFailedProbes: total.failed === 0,
+					...(options.canaryFault === "stop"
+						? {
+								canaryServedBeforeFault: samplesIn(10, faultStep).some(
+									({ version }) => version === "B",
+								),
+								onlyTheStoppedCanaryFailed:
+									total.failed > 0 && failedOutsideFault === 0,
+							}
+						: { noFailedProbes: total.failed === 0 }),
 					seedRestored: cleanup.realized && cleanup.served,
 				}
 			: {
@@ -968,9 +1010,18 @@ export async function runCutover(
 			minimumProbes: minimumRampProbes,
 			longestGapMs: rampGapMs,
 		},
-		fault: options.failCanary
-			? { kind: "synthetic-readiness-failure", percent: 50, recoveryMs }
-			: null,
+		fault:
+			failedAt === undefined
+				? null
+				: {
+						kind:
+							options.canaryFault === "stop"
+								? "canary-process-stopped"
+								: "synthetic-readiness-failure",
+						at: new Date(failedAt).toISOString(),
+						percent: faultStep,
+						recoveryMs,
+					},
 		recoveryDenial: denial
 			? {
 					kind: "synthetic-recovery-denial",

@@ -1,4 +1,8 @@
+import { accessSync, constants, existsSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { NoBindleError } from "@hobo/cli-shell";
+import { CodegenError, defaultCodegenLayout, runCodegen } from "@hobo/codegen";
 import { readInput } from "@hobo/core/input";
 import { checkPortNumber } from "@hobo/core/input-schemas";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
@@ -9,6 +13,7 @@ import {
 	type DevRuntime,
 } from "../dev/local-camp.js";
 import type { CommandModule } from "../shell/registry.js";
+import { codegenFailure } from "./codegen-failure.js";
 
 export interface DevServeResult {
 	readonly primaryUrl: string;
@@ -51,6 +56,7 @@ export interface DevServeResult {
 }
 
 export interface DevCommandDeps {
+	readonly isWritable?: (projectDir: string) => boolean;
 	readonly runtime?: DevRuntime;
 	readonly resolveRuntime?: (projectDir: string) => Promise<DevRuntime | null>;
 	readonly serveProject?: (input: {
@@ -59,6 +65,44 @@ export interface DevCommandDeps {
 		readonly once: boolean;
 		readonly emitProgress: (message: string) => void;
 	}) => Promise<DevServeResult>;
+}
+
+const CODEGEN_LOCK_WAIT_MS = 10_000;
+
+function hasWriteAccess(projectDir: string): boolean {
+	try {
+		accessSync(projectDir, constants.W_OK);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+async function generatedRuntimeError(
+	projectDir: string,
+	emitProgress: (message: string) => void,
+	isWritable: (projectDir: string) => boolean,
+): Promise<CodegenError | undefined> {
+	if (!existsSync(join(projectDir, defaultCodegenLayout().files.manifest)))
+		return undefined;
+	if (!isWritable(projectDir)) {
+		emitProgress(
+			"hobo dev: the project is read-only, so the generated runtime is not checked. Run `hobo codegen --check` where it is writable.",
+		);
+		return undefined;
+	}
+	const deadline = Date.now() + CODEGEN_LOCK_WAIT_MS;
+	for (;;) {
+		try {
+			await runCodegen({ projectRoot: projectDir, check: true });
+			return undefined;
+		} catch (error) {
+			if (!(error instanceof CodegenError)) throw error;
+			if (error.code !== "HOBO_CODEGEN_BUSY" || Date.now() >= deadline)
+				return error;
+		}
+		await setTimeout(100);
+	}
 }
 
 export function createDevCommand(
@@ -100,6 +144,17 @@ export function createDevCommand(
 				};
 			const port =
 				portReading.kind === "present" ? portReading.value : undefined;
+
+			const stale = await generatedRuntimeError(
+				projectDir,
+				emitProgress,
+				deps.isWritable ?? hasWriteAccess,
+			);
+			if (stale)
+				return {
+					...codegenFailure("codegen", stale),
+					data: { command: "dev", detail: stale.detail },
+				};
 
 			if (deps.serveProject) {
 				const startedAt = Date.now();

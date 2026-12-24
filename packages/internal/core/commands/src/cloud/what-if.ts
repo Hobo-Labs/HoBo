@@ -1,18 +1,36 @@
 import { ReconcileStatus } from "@hobo/cd-core";
 import {
+	collectStream,
+	type DeploymentAccessScope,
 	type DeploymentChangeSet,
 	type DeploymentPlan,
 	desiredSpecHash,
 	parseDeploymentMode,
 	planDeploymentChangesFromRecorded,
 	type RecordedResource,
+	readAccessibleDeployment,
 } from "@hobo/control-plane";
-import { campIdOf, type YardDelivery } from "@hobo/deployment-client";
+import {
+	campIdOf,
+	type YardDelivery,
+	type YardRuntime,
+} from "@hobo/deployment-client";
 
 export async function deliveryResources(
 	delivery: YardDelivery,
+	store: YardRuntime["store"],
 	deploymentId: string,
+	scope: DeploymentAccessScope,
 ): Promise<ReadonlyMap<string, RecordedResource>> {
+	const recordedHistory = await collectStream(
+		store,
+		`deployment:${deploymentId}`,
+	);
+	if (
+		recordedHistory.length > 0 &&
+		(await readAccessibleDeployment(store, deploymentId, scope)).length === 0
+	)
+		return new Map();
 	const campId = campIdOf(delivery.campFor?.(deploymentId) ?? deploymentId);
 	const current = await delivery.cd.desired.current(campId);
 	if (!current) return new Map();

@@ -11,7 +11,7 @@ export const RECONCILE_FAILURES = Object.freeze({
 	"lease-held":
 		"Another reconciler holds the Camp lease (I4). Wait for it to expire or revoke that reconciler; never run two writers for one Camp.",
 	"stale-fence":
-		"This reconciler lost the Camp lease to a newer holder; it stopped before mutating. Nothing to do unless the newer holder is unexpected.",
+		"This reconciler lost the Camp lease to a newer holder; it stopped. The newer holder finishes any change it had started. Nothing to do unless that holder is unexpected.",
 	"lease-unsupported":
 		"The event store has no durable subscription leases; run the reconciler on @hobo/data-eventstore-sqlite, @hobo/data-eventstore-postgres or a runtime that provides claimSubscription.",
 	"store-unavailable":
@@ -27,7 +27,7 @@ export const RECONCILE_FAILURES = Object.freeze({
 	"realize-outcome-unknown":
 		"Observe the target before retrying; the dispatched operation may have completed.",
 	"reconcile-cancelled":
-		"Retry reconciliation when cancellation is cleared; no new target mutation was dispatched by this pass.",
+		"Retry reconciliation when cancellation is cleared; the next pass finishes any change this one had started.",
 	"realize-blocked":
 		"The realizer refused the change; check the declaration and provider capability before retrying.",
 	"realizer-detail-redacted":

@@ -80,6 +80,13 @@ export type RelayEventType = (typeof RELAY_EVENT_TYPES)[number];
 export const RELAY_MODES = ["relay"] as const;
 export type RelayMode = (typeof RELAY_MODES)[number];
 
+export const RUNNER_ROUTE_MODES = [
+	...RELAY_MODES,
+	"lease",
+	"provider",
+] as const;
+export type RunnerRouteMode = (typeof RUNNER_ROUTE_MODES)[number];
+
 export const RELAY_JOB_CONCLUSIONS = ["succeeded", "failed"] as const;
 export type RelayJobConclusion = (typeof RELAY_JOB_CONCLUSIONS)[number];
 
@@ -283,7 +290,22 @@ export function defineRunnerRouteEvent(
 		(event.type === "runner.route.Decided") === (event.decision !== undefined),
 		"a decision is on runner.route.Decided and nowhere else",
 	);
-	need(oneOf(RELAY_MODES, event.mode), 'mode is "relay"');
+	need(
+		oneOf(RUNNER_ROUTE_MODES, event.mode),
+		'mode is "relay", "lease" or "provider"',
+	);
+	need(
+		event.mode === "relay" || event.type === "runner.route.Decided",
+		"only a relay job asks before it is decided",
+	);
+	need(
+		event.mode !== "relay" || JOB_ID.test(event.request?.job ?? ""),
+		"a relay decision's job is a workflow job id",
+	);
+	need(
+		event.mode !== "lease" || (event.jobId !== "" && event.request?.job !== ""),
+		"a lease decision's jobId is its lease, and it names the queued job",
+	);
 	need(event.node.length > 0, "a route event names the node that answered");
 	return branded(Object.freeze(event));
 }

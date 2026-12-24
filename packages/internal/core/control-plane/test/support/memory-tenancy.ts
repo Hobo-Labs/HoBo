@@ -1,9 +1,10 @@
 import {
 	createEventEnvelope,
 	type DurableEventStore,
+	EVENTSTORE_LIMITS,
 	type EventEnvelope,
+	journalPage,
 	OptimisticSequenceConflictError,
-	parseEventPosition,
 } from "@hobo/core";
 import type {
 	TenantClosure,
@@ -12,6 +13,8 @@ import type {
 	TenantKeyStore,
 	TenantKeyTombstone,
 } from "../../src/tenant-lifecycle/index.js";
+
+import { positioned } from "./positioned.js";
 
 export function memoryJournal() {
 	let log: EventEnvelope[] = [];
@@ -64,20 +67,11 @@ export function memoryJournal() {
 				(event) => event.streamId === streamId && event.seq >= fromSeq,
 			);
 		},
-		async *readAll({ after = 0n, filter, tenant, limit = 3 } = {}) {
-			const page = log
-				.map((event, index) => ({
-					event,
-					position: parseEventPosition(index + 1),
-				}))
-				.filter(
-					({ event, position }) =>
-						position > after &&
-						(tenant === undefined || event.tenant === tenant) &&
-						(filter?.type === undefined || event.type === filter.type),
-				);
-			yield* page.slice(0, limit);
-		},
+		readAll: (page) =>
+			journalPage(positioned(log), {
+				...page,
+				limit: page?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+			}),
 		subscribe: () => ({ unsubscribe() {} }),
 		snapshot: async () => {
 			throw new Error("the sealed store must not snapshot");

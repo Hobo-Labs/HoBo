@@ -601,6 +601,52 @@ describe("refreshing provider-ledger evidence without GitHub's schedule", () => 
 		assert.equal(probeIsStale(null, NOW), true);
 	});
 
+	it("stops at a spent allowance and says so, and still fails outright on a missing permission", async () => {
+		const answering = async (message: string) => {
+			const lines: string[] = [];
+			let calls = 0;
+			const code = await main(
+				{ GITHUB_TOKEN: "token", GITHUB_REPOSITORY: "Hobo-Labs/HoBo" },
+				{
+					fetch: async () => {
+						calls += 1;
+						return Response.json(
+							{ message },
+							{
+								status: 403,
+								headers: {
+									"x-ratelimit-limit": "15000",
+									"x-ratelimit-remaining": "0",
+									"x-ratelimit-reset": String(NOW / 1000),
+								},
+							},
+						);
+					},
+					now: () => NOW,
+					sleep: async () => {},
+					log: (line) => lines.push(line),
+					config: COMMITTED,
+				},
+			);
+			return { code, calls, lines };
+		};
+		const spent = await answering("API rate limit exceeded for installation.");
+		assert.equal(spent.code, 1);
+		assert.equal(spent.calls, 1);
+		assert.match(
+			spent.lines[0] ?? "",
+			/^::error title=hobo-ci-recovery-throttled::reroute-stranded: .*allowance of 15000 requests an hour is spent until .*next pass covers its window/u,
+		);
+		assert.match(
+			spent.lines[1] ?? "",
+			/^::notice title=hobo-ci-github-allowance::\{.*"limit":15000,"remaining":0/u,
+		);
+		await assert.rejects(
+			answering("Resource not accessible by integration"),
+			/answered 403$/u,
+		);
+	});
+
 	it("retries a read that answers 502 or drops, with growing waits, and gives up after the bound", async () => {
 		const waits: number[] = [];
 		let calls = 0;

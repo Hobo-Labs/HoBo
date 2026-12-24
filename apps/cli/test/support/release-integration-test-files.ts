@@ -2,6 +2,7 @@ export const RELEASE_CANDIDATE_TEST_FILES = [
 	"test/cd-proof-sources-release.test.ts",
 	"test/vercel-project.test.ts",
 	"test/cd-runner-fleet-delivery.test.ts",
+	"test/cd-yard-process-kill-sequence.test.ts",
 ] as const;
 
 export const DEVELOPMENT_CEREMONY_TEST_FILES = [

@@ -132,19 +132,19 @@ export const noRecencyCorrelatedResultRule = defineRule({
 	createOnce(context) {
 		const dispatchedIn = new WeakSet<ESTree.Node>();
 
-		function topLevelStatement(node: ESTree.Node): ESTree.Node | undefined {
-			const [, statement] = context.sourceCode.getAncestors(node);
-			return statement ?? node;
+		function topLevelStatement(node: ESTree.Node): ESTree.Node {
+			let statement = node;
+			while (statement.parent && statement.parent.type !== "Program")
+				statement = statement.parent;
+			return statement;
 		}
 
 		function markDispatch(node: ESTree.Node): void {
-			const statement = topLevelStatement(node);
-			if (statement !== undefined) dispatchedIn.add(statement);
+			dispatchedIn.add(topLevelStatement(node));
 		}
 
 		function reportAfterDispatch(node: ESTree.Node): void {
-			const statement = topLevelStatement(node);
-			if (statement !== undefined && dispatchedIn.has(statement))
+			if (dispatchedIn.has(topLevelStatement(node)))
 				context.report({ node, messageId: "recencyCorrelatedResult" });
 		}
 

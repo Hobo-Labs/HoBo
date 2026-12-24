@@ -982,6 +982,27 @@ export declare class FleetNotImplemented extends Error {
     readonly entryPoint: string;
     constructor(entryPoint: string);
 }
+export type MemberId = string & {
+    readonly __brand: "MemberId";
+};
+export type FleetId = string & {
+    readonly __brand: "FleetId";
+};
+export type MemberName = string & {
+    readonly __brand: "MemberName";
+};
+export type WorkDigest = string & {
+    readonly __brand: "WorkDigest";
+};
+export type KeyId = string & {
+    readonly __brand: "KeyId";
+};
+export declare function parseMemberId(value: string, field?: string): MemberId;
+export declare function parseFleetId(value: string, field?: string): FleetId;
+export declare function parseMemberName(value: string, field?: string): MemberName;
+export declare function parseWorkDigest(value: string, field?: string): WorkDigest;
+export declare function parseKeyId(value: string, field?: string): KeyId;
+export type OverlayProvider = string;
 export declare const FLEET_TOKEN_EVENTS: readonly [
     "fleet.TokenIssued",
     "fleet.TokenConsumed",
@@ -1151,27 +1172,6 @@ export type FleetEventType = (typeof FLEET_EVENT_TYPES)[number];
 export declare const POLICY_DECIDED_EVENT = "policy.Decided";
 export declare const FLEET_TRUST_STREAM = "fleet-trust";
 export declare const FLEET_AUDIT_STREAM = "fleet-audit";
-export declare function parseMemberId(value: string, field?: string): MemberId;
-export declare function parseFleetId(value: string, field?: string): FleetId;
-export declare function parseMemberName(value: string, field?: string): MemberName;
-export declare function parseWorkDigest(value: string, field?: string): WorkDigest;
-export declare function parseKeyId(value: string, field?: string): KeyId;
-export type MemberId = string & {
-    readonly __brand: "MemberId";
-};
-export type FleetId = string & {
-    readonly __brand: "FleetId";
-};
-export type MemberName = string & {
-    readonly __brand: "MemberName";
-};
-export type WorkDigest = string & {
-    readonly __brand: "WorkDigest";
-};
-export type KeyId = string & {
-    readonly __brand: "KeyId";
-};
-export type OverlayProvider = string;
 export type Outcome<T> = Readonly<{
     ok: true;
     value: T;
@@ -1201,12 +1201,7 @@ export type Clock = () => number;
 export interface Subscription {
     stop(): Promise<void>;
 }
-export type FleetEventStore = EventStore & Readonly<{
-    readAll(options?: Readonly<{
-        after?: EventPosition;
-        limit?: number;
-    }>): AsyncIterable<PositionedEvent>;
-}>;
+export type FleetEventStore = EventStore & Pick<DurableEventStore, "readAll">;
 export type BusStart = "start" | "new" | Readonly<{
     after: number;
 }>;
@@ -2021,49 +2016,6 @@ export type LocalFleetInit = Readonly<{
     log: FleetLog;
 }>;
 
-export declare function parsePublicJwk(json: string): Outcome<PublicJwk>;
-export declare function jwkThumbprint(jwk: PublicJwk): string;
-export declare function memberIdFromJwk(jwk: PublicJwk): MemberId;
-export declare function sponsoredMemberId(tenant: TenantId, kind: MemberKind, fleet: FleetId, name: MemberName): MemberId;
-export declare function signEnvelope(signer: Signer, context: FleetContext, payload: Uint8Array): Promise<SignedEnvelope>;
-export declare function verifyEnvelope(envelope: SignedEnvelope, expected: FleetContext, key: PublicKeyRef | PublicJwk): boolean;
-export declare function verifyWitnessed(envelope: WitnessedEnvelope, expected: FleetContext, trust: TrustRecord): boolean;
-export declare function acceptTrust(pinned: TrustRecord | undefined, next: WitnessedEnvelope): Outcome<TrustRecord>;
-export declare function mintDpopProof(signer: Signer, publicJwk: PublicJwk, input: Readonly<{
-    htm: string;
-    htu: string;
-    accessToken?: string;
-    nowMs: number;
-}>): Promise<string>;
-export declare function verifyDpopProof(input: Readonly<{
-    proof: string;
-    htm: string;
-    htu: string;
-    accessToken?: string;
-    nowMs: number;
-    replay: ReplayStore;
-}>): Promise<Outcome<Readonly<{
-    jkt: string;
-    jwk: PublicJwk;
-}>>>;
-export declare function seal(recipient: PublicKeyRef, plaintext: Uint8Array, context: FleetContext, associatedData: Uint8Array): SealedBox;
-export declare function openSealedWith(privateKey: KeyObject, box: SealedBox, context: FleetContext, associatedData: Uint8Array): Outcome<Uint8Array>;
-export declare function sessionKeys(sharedSecret: Uint8Array, sessionId: string): Readonly<{
-    initiatorToAcceptor: Uint8Array;
-    acceptorToInitiator: Uint8Array;
-}>;
-export declare function fingerprintWords(thumbprint: string): readonly [
-    string,
-    string,
-    string,
-    string
-];
-export declare function generateDpopKey(): Readonly<{
-    signer: Signer;
-    publicJwk: PublicJwk;
-}>;
-export declare function createMemoryKeyStore(): KeyStore;
-export declare function createMemoryCredentialIssuer(now: Clock): CredentialIssuer;
 export type JsonWebKeySet = Readonly<{
     keys: readonly JsonObject[];
 }>;
@@ -2113,17 +2065,50 @@ export type VerifiedJwt = VerifiedJws & Readonly<{
 }>;
 export declare function verifyJws(token: string, keys: JsonWebKeySet, policy: JwsPolicy): Outcome<VerifiedJws>;
 export declare function verifyJwt(token: string, keys: JsonWebKeySet, policy: JwtPolicy): Outcome<VerifiedJwt>;
+export declare function parsePublicJwk(json: string): Outcome<PublicJwk>;
+export declare function jwkThumbprint(jwk: PublicJwk): string;
+export declare function memberIdFromJwk(jwk: PublicJwk): MemberId;
+export declare function sponsoredMemberId(tenant: TenantId, kind: MemberKind, fleet: FleetId, name: MemberName): MemberId;
+export declare function signEnvelope(signer: Signer, context: FleetContext, payload: Uint8Array): Promise<SignedEnvelope>;
+export declare function verifyEnvelope(envelope: SignedEnvelope, expected: FleetContext, key: PublicKeyRef | PublicJwk): boolean;
+export declare function verifyWitnessed(envelope: WitnessedEnvelope, expected: FleetContext, trust: TrustRecord): boolean;
+export declare function acceptTrust(pinned: TrustRecord | undefined, next: WitnessedEnvelope): Outcome<TrustRecord>;
+export declare function mintDpopProof(signer: Signer, publicJwk: PublicJwk, input: Readonly<{
+    htm: string;
+    htu: string;
+    accessToken?: string;
+    nowMs: number;
+}>): Promise<string>;
+export declare function verifyDpopProof(input: Readonly<{
+    proof: string;
+    htm: string;
+    htu: string;
+    accessToken?: string;
+    nowMs: number;
+    replay: ReplayStore;
+}>): Promise<Outcome<Readonly<{
+    jkt: string;
+    jwk: PublicJwk;
+}>>>;
+export declare function seal(recipient: PublicKeyRef, plaintext: Uint8Array, context: FleetContext, associatedData: Uint8Array): SealedBox;
+export declare function openSealedWith(privateKey: KeyObject, box: SealedBox, context: FleetContext, associatedData: Uint8Array): Outcome<Uint8Array>;
+export declare function sessionKeys(sharedSecret: Uint8Array, sessionId: string): Readonly<{
+    initiatorToAcceptor: Uint8Array;
+    acceptorToInitiator: Uint8Array;
+}>;
+export declare function fingerprintWords(thumbprint: string): readonly [
+    string,
+    string,
+    string,
+    string
+];
+export declare function generateDpopKey(): Readonly<{
+    signer: Signer;
+    publicJwk: PublicJwk;
+}>;
+export declare function createMemoryKeyStore(): KeyStore;
+export declare function createMemoryCredentialIssuer(now: Clock): CredentialIssuer;
 
-export declare function decideGoverned(deps: Pick<AuthorityDeps, "tenant" | "store" | "policy" | "decisions" | "now">, request: PolicyRequest): Promise<Outcome<PolicyDecision>>;
-export declare function createFleetCommands(deps: Pick<AuthorityDeps, "tenant" | "store" | "bus" | "policy" | "decisions" | "recordSigner" | "now" | "log"> & Readonly<{
-    mode: "authority" | "local";
-}>): FleetCommands;
-export declare function createLocalFleet(init: LocalFleetInit): Promise<Readonly<{
-    registry: RegistryView;
-    fleet: FleetRecord;
-    members: readonly MemberRecord[];
-}>>;
-export declare function createEnrollmentAuthority(deps: AuthorityDeps, parts: AuthorityParts): EnrollmentAuthority;
 export declare function createRecorder(deps: Pick<AuthorityDeps, "tenant" | "store" | "bus" | "metering" | "now" | "log">): Readonly<{
     start(): void;
     stop(): Promise<void>;
@@ -2147,6 +2132,16 @@ export declare function createSignIn(deps: Pick<AuthorityDeps, "tenant" | "store
     poll(request: SignInPoll, dpop: string): Promise<Outcome<PersonCredential>>;
     refresh(caller: VerifiedToken, dpop: string): Promise<Outcome<PersonCredential>>;
 }>;
+export declare function createFleetCommands(deps: Pick<AuthorityDeps, "tenant" | "store" | "bus" | "policy" | "decisions" | "recordSigner" | "now" | "log"> & Readonly<{
+    mode: "authority" | "local";
+}>): FleetCommands;
+export declare function createEnrollmentAuthority(deps: AuthorityDeps, parts: AuthorityParts): EnrollmentAuthority;
+export declare function createLocalFleet(init: LocalFleetInit): Promise<Readonly<{
+    registry: RegistryView;
+    fleet: FleetRecord;
+    members: readonly MemberRecord[];
+}>>;
+export declare function decideGoverned(deps: Pick<AuthorityDeps, "tenant" | "store" | "policy" | "decisions" | "now">, request: PolicyRequest): Promise<Outcome<PolicyDecision>>;
 
 export declare function buildObservation(input: Observation, signer: Signer | undefined): Promise<SignedEnvelope | Observation>;
 export declare function acceptObservation(keyed: KeyedEnvelope, registry: RegistryView, lastIssuedAtMs: number | undefined, nowMs: number): Promise<Outcome<Observation>>;

@@ -10,7 +10,10 @@ import {
 	stopInterruptedLocalStart,
 } from "../src/local-containers.js";
 import { LocalStateLockBusyError } from "../src/local-state-lock.js";
-import type { OwnerStoreEntries } from "../src/owner-store-session.js";
+import {
+	createOwnerStoreSessions,
+	type OwnerStoreEntries,
+} from "../src/owner-store-session.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -324,6 +327,63 @@ it("reports an unconfirmed sign-out without losing the credentials, the rotation
 		status: "restore_required",
 	});
 	expect(onSignOutFailure).toHaveBeenCalledTimes(3);
+});
+
+it.each([
+	[{ status: "unchosen" }, "No store is chosen for this project"],
+	[
+		{
+			status: "sign-in-needed",
+			store: "Infisical",
+			code: "HOBO_OWNER_STORE_UNAVAILABLE",
+			reason: "Infisical refused creating the hobo project (HTTP 422)",
+		},
+		"Sign-in did not complete (HOBO_OWNER_STORE_UNAVAILABLE): Infisical refused creating the hobo project (HTTP 422)",
+	],
+	[
+		{
+			status: "sign-in-needed",
+			store: "Bitwarden",
+			code: "HOBO_OWNER_SIGN_IN",
+		},
+		"Sign-in did not complete (HOBO_OWNER_SIGN_IN)",
+	],
+] as const)(
+	"says why the owner store could not be opened",
+	async (state, cause) => {
+		const { input, volumes } = await fixture();
+		const entries = vi.fn();
+		const close = vi.fn(async () => undefined);
+		const failed = resolveLocalContainerSecrets(
+			{
+				...input,
+				ownerEntries: undefined,
+				openSession: () => ({ establish: async () => state, entries, close }),
+			},
+			volumes,
+		).catch((error) => error);
+		expect((await failed).refusal()).toMatchObject({
+			code: "HOBO_LOCAL_STORE_UNAVAILABLE",
+			message: `hobo up: The CD owner store could not be opened. No service was started and no entry was changed. ${cause}.`,
+		});
+		expect(entries).not.toHaveBeenCalled();
+		expect(close).toHaveBeenCalledOnce();
+	},
+);
+
+it("says when the calling session holds no owner store", async () => {
+	const { input, volumes } = await fixture();
+	const ownerEntries = createOwnerStoreSessions({
+		signIn: vi.fn(),
+	}).entries(input.projectDir);
+	await expect(
+		resolveLocalContainerSecrets({ ...input, ownerEntries }, volumes),
+	).rejects.toMatchObject({
+		status: "store_unavailable",
+		message: expect.stringContaining(
+			"This session is not signed in to a store",
+		),
+	});
 });
 
 it("rotates nothing without an approved access credential", async () => {

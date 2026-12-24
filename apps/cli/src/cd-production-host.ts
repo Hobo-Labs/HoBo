@@ -14,6 +14,7 @@ import { checkInputText } from "@hobo/core/input-schemas";
 import { compareInstants, instant } from "@hobo/core/order";
 import type { CdOperatorGrant } from "./_generated/cue/hobo/types.js";
 import type { CdOperatorRequest } from "./cd-listener.js";
+import { onCallCredentialRefs } from "./cd-on-call.js";
 import type { CdReleaseOperators } from "./cd-operators.js";
 import { withOwnerJournalFleet } from "./cd-owner-journal.js";
 import {
@@ -428,6 +429,7 @@ export async function serveProductionCd(
 			const allowed = new Set([
 				...(inputs?.credentialRefs ?? []),
 				...(controller?.credentialRefs ?? []),
+				...onCallCredentialRefs(env),
 			]);
 			const restricted: CredentialResolver = {
 				async resolve(ref, scope) {

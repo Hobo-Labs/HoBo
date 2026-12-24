@@ -20,10 +20,12 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createDownCommand,
+	createFixtureSession,
 	createHoboCli,
 	createLoginCommand,
 	createPlanCommand,
 	createUpCommand,
+	persistSession,
 	type YardRuntime,
 } from "../src/index.js";
 
@@ -333,4 +335,33 @@ describe("cloud verbs emit valid JSON envelopes end to end", () => {
 			}
 		});
 	});
+});
+
+describe("previews of a deployment another account owns", () => {
+	it.each([["plan"], ["up", "--what-if"], ["down", "--what-if"]])(
+		"answers `hobo %s %s` as if nothing is deployed",
+		async (...args) => {
+			await withProject(HELLO_BINDLE, async (cwd) => {
+				const shared = (runtime: ReturnType<typeof makeRuntime>) =>
+					createHoboCli({
+						commands: {
+							plan: createPlanCommand({ runtime }),
+							up: createUpCommand({ runtime }),
+							down: createDownCommand({ runtime }),
+						},
+					});
+				const command = [...args.filter((arg) => arg !== undefined), "--json"];
+				const owned = shared(makeRuntime());
+				await persistSession(cwd, createFixtureSession({ subject: "alice" }));
+				await owned.run(["up"], { cwd });
+				const before = await owned.run(command, { cwd });
+
+				await persistSession(cwd, createFixtureSession({ subject: "bob" }));
+				const other = await owned.run(command, { cwd });
+				const absent = await shared(makeRuntime()).run(command, { cwd });
+				expect(other.stdout).toBe(absent.stdout);
+				expect(other.stdout).not.toBe(before.stdout);
+			});
+		},
+	);
 });

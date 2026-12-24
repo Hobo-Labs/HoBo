@@ -140,6 +140,8 @@ export const CD_SUBCOMMANDS = table({
 		],
 		"preview list": [],
 		"verify show": [],
+		"verify rerun": ["reason", "idempotency-key"],
+		"verify stop": ["reason"],
 		"agent token": ["camp-set", "camp", "mode", "ttl-ms"],
 		"agent enroll": [
 			"token-file",

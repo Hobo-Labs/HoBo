@@ -40,7 +40,7 @@ describe("the CLI's TypeScript loader", () => {
 
 	it("loads a module again under a query that names a fresh instance", async () => {
 		const dir = await project({
-			"count.ts": "export const loaded: number = Date.now() + Math.random();\n",
+			"count.ts": "export const loaded: object = {};\n",
 			"main.ts": [
 				"const url = new URL('./count.ts', import.meta.url).href;",
 				"const first = await import(`${url}?hobo-import=1`);",

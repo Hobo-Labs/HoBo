@@ -1,8 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { OwnerStoreOperationUncertainError } from "@hobo/ci";
 import { parseArgv, parseLifecycleArgs } from "@hobo/commands";
-import { inputOrDefault, readInput } from "@hobo/core/input";
-import { checkInputText } from "@hobo/core/input-schemas";
 import {
 	type AuthContext,
 	CD_ALL_PIPELINE_GRAPHS,
@@ -36,6 +34,7 @@ import {
 } from "./mcp-store-choice.js";
 import { toolAnnotations, toolTitle } from "./mcp-tool-annotations.js";
 import { OwnerWriteGuardUnavailableError } from "./owner-write-guard.js";
+import { readTenant } from "./tenant.js";
 
 // The MCP stdio protocol layer for the composed `hobo-mcp` binary.
 // Newline-delimited JSON-RPC 2.0 per the MCP
@@ -73,11 +72,7 @@ export interface JsonRpcResponse {
 }
 
 export function localTenant(env: Record<string, string | undefined>): string {
-	return inputOrDefault(
-		"HOBO_TENANT",
-		readInput(env.HOBO_TENANT?.trim() || undefined, checkInputText),
-		"local",
-	);
+	return readTenant(env) ?? "local";
 }
 
 // The local operator context the stdio binary runs with: the invoking user's
@@ -101,7 +96,7 @@ export function localOperatorAuth(
 	].filter((name) => restrict === null || restrict.has(name));
 	return {
 		subject: env.HOBO_MCP_SUBJECT ?? "local-operator",
-		tenant: env.HOBO_MCP_TENANT ?? localTenant(env),
+		tenant: readTenant(env, "HOBO_MCP_TENANT") ?? localTenant(env),
 		principal: {
 			kind: "user",
 			id: env.HOBO_MCP_SUBJECT ?? "local-operator",

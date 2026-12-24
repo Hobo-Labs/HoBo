@@ -29,4 +29,7 @@ export {
 	SIMULATED_ACTOR_ID,
 	SIMULATOR_EPOCH_MS,
 } from "./state.js";
-export { simulatorTransport } from "./transport.js";
+export {
+	type SimulatorTransportOptions,
+	simulatorTransport,
+} from "./transport.js";

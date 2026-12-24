@@ -346,6 +346,7 @@ export function createA2HApprover(d: A2HApproverDeps): HumanApprover {
 			await ledger.request(subject, input.expiresAtMs, ctx);
 			const handoff: JsonObject = {
 				requestId: input.subject,
+				idempotencyKey: input.subject,
 				summary: input.summary,
 				obligations: [...input.obligations],
 				expiresAt: iso(input.expiresAtMs),

@@ -67,9 +67,9 @@ package billing_record
 }
 
 #BillingRecord: {
-	quote:  #ApprovedQuote
-	period: #Window
-	charges: [...#FocusBillingRow]
-	pauses?: [...#Pause]
+	quote:       #ApprovedQuote
+	period:      #Window
+	charges:     [...#FocusBillingRow]
+	pauses?:     [...#Pause]
 	modelUsage?: #ModelUsage
 }

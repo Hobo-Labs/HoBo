@@ -307,14 +307,16 @@ export function createInspectCommand(
 				};
 			}
 
-			const named = namedEndpoints();
+			const record = primaryRecord(set.records);
+			const named = record
+				? namedEndpoints()
+				: { sessions: [], namedEndpoints: [], primaryNamedUrl: null };
 			const base = {
 				command: "inspect",
 				deploymentId,
 				...recordsPayload(set),
 				...named,
 			};
-			const record = primaryRecord(set.records);
 			if (!record)
 				return {
 					ok: true,

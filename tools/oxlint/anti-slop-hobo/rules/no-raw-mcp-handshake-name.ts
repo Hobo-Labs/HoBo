@@ -1,5 +1,6 @@
 import type { ESTree } from "@oxlint/plugins";
 import { defineRule } from "@oxlint/plugins";
+import type { Literal, Property } from "../shared/nodes.ts";
 
 const HANDSHAKE_NAME = "HOBO_MCP_HANDSHAKE";
 const STRING_QUOTES = new Set(["'", '"']);
@@ -31,7 +32,7 @@ export const noRawMcpHandshakeNameRule = defineRule({
 				data: { name: HANDSHAKE_NAME, remedy: REMEDY },
 			});
 		return {
-			Literal(node: ESTree.Literal) {
+			Literal(node: Literal) {
 				if (
 					STRING_QUOTES.has(node.raw?.[0] ?? "") &&
 					String(node.value).includes(HANDSHAKE_NAME)
@@ -46,7 +47,7 @@ export const noRawMcpHandshakeNameRule = defineRule({
 				if (!node.computed && propertyKeyName(node.property) === HANDSHAKE_NAME)
 					report(node.property);
 			},
-			Property(node: ESTree.Property) {
+			Property(node: Property) {
 				if (!node.computed && propertyKeyName(node.key) === HANDSHAKE_NAME)
 					report(node.key);
 			},

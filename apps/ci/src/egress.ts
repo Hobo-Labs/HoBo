@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { BlockList, isIP } from "node:net";
 import * as tls from "node:tls";
 import {
 	Agent,
@@ -72,7 +73,7 @@ export function egressFrom(
 }
 
 /** The dispatcher the egress requires, or none when the defaults serve. */
-function egressDispatcher(
+function proxyDispatcher(
 	egress: Egress,
 	trustedCertificates?: readonly string[],
 ): Agent | EnvHttpProxyAgent | undefined {
@@ -100,6 +101,63 @@ function egressDispatcher(
 					? { connect: tls, requestTls: tls, proxyTls: tls }
 					: undefined),
 			});
+}
+
+function egressDispatcher(
+	egress: Egress,
+	trustedCertificates?: readonly string[],
+): Dispatcher | undefined {
+	const proxied = proxyDispatcher(egress, trustedCertificates);
+	if (!proxied || !egress.proxy || !egress.noProxy?.includes("/"))
+		return proxied;
+	return new RangeBypassDispatcher(
+		proxyDispatcher({ ...egress, proxy: undefined }, trustedCertificates) ??
+			new Agent(),
+		proxied,
+		egress.noProxy,
+	);
+}
+
+class RangeBypassDispatcher extends Dispatcher {
+	readonly #direct: Dispatcher;
+	readonly #proxied: Dispatcher;
+	readonly #ranges = new Map([
+		[4, new BlockList()],
+		[6, new BlockList()],
+	]);
+	constructor(direct: Dispatcher, proxied: Dispatcher, noProxy: string) {
+		super();
+		this.#direct = direct;
+		this.#proxied = proxied;
+		for (const entry of noProxy.split(/[,\s]+/)) {
+			const [, address = "", bits] = /^(.+)\/(\d{1,3})$/.exec(entry) ?? [];
+			const version = isIP(address);
+			if (Number(bits) <= (version === 4 ? 32 : 128))
+				this.#ranges
+					.get(version)
+					?.addSubnet(address, Number(bits), version === 4 ? "ipv4" : "ipv6");
+		}
+	}
+	override dispatch(
+		options: Dispatcher.DispatchOptions,
+		handler: Dispatcher.DispatchHandler,
+	): boolean {
+		const host = options.origin
+			? new URL(options.origin).hostname.replace(/^\[|\]$/g, "")
+			: "";
+		const version = isIP(host);
+		return (
+			this.#ranges.get(version)?.check(host, version === 4 ? "ipv4" : "ipv6")
+				? this.#direct
+				: this.#proxied
+		).dispatch(options, handler);
+	}
+	override async close(): Promise<void> {
+		await Promise.all([this.#direct.close(), this.#proxied.close()]);
+	}
+	override async destroy(): Promise<void> {
+		await Promise.all([this.#direct.destroy(), this.#proxied.destroy()]);
+	}
 }
 
 const TRUST_CONTEXT_LIMIT = 16;

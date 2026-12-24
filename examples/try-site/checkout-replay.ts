@@ -1,9 +1,11 @@
 import { readFile, stat } from "node:fs/promises";
-import {
-	BudgetRouterError,
-	selectBudgetTarget,
-} from "@hobo/economics-backend-routing";
 import * as Schema from "effect/Schema";
+import {
+	evidenceByteLimit,
+	netsMatch,
+	replayCheckoutEvidence,
+	replaySelection,
+} from "./checkout-evidence.js";
 
 const count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const status = Schema.Int.check(
@@ -61,11 +63,7 @@ function verifyDecision(row: ReturnType<typeof receipt>, incumbent?: string) {
 		(row.reason === "incumbent-held-hysteresis" ? row.selected : null) !==
 			row.heldIncumbent ||
 		new Set(row.offers.map((offer) => offer.host)).size !== row.offers.length ||
-		row.offers.some(
-			(offer) =>
-				offer.netMicros !==
-				Math.max(0, offer.estimateMicros - offer.creditMicros),
-		)
+		!netsMatch(row.offers)
 	)
 		return false;
 
@@ -81,44 +79,23 @@ function verifyDecision(row: ReturnType<typeof receipt>, incumbent?: string) {
 	}
 
 	if (row.capMicros === null) return false;
-	const offers = row.offers.map((offer) => ({
-		target: { host: offer.host },
-		endpointUrl: "",
-		healthy: offer.healthy,
-		remainingCreditsMicros: offer.creditMicros,
-		estimatedMonthlyCostMicros: offer.estimateMicros,
-	}));
-	const incumbentTarget = offers.find(
-		(offer) => offer.target.host === incumbent,
-	)?.target;
-	try {
-		const decision = selectBudgetTarget({
-			offers,
-			...(incumbentTarget && { incumbent: incumbentTarget }),
-			budgetCeilingMicros: row.capMicros,
-			minSavingsToSwitchMicros: row.minSavingsToSwitchMicros,
-		});
-		return (
-			decision.selected.target.host === first?.host &&
-			decision.reason === row.reason &&
-			last?.status === row.result.status &&
-			(!retry ||
-				(first.status >= 500 && retry.host === decision.fallback?.target.host))
-		);
-	} catch (error) {
-		return (
-			error instanceof BudgetRouterError &&
-			error.reason === row.reason &&
-			row.result.status === 503 &&
-			!first
-		);
-	}
+	const decision = replaySelection({
+		offers: row.offers,
+		incumbent,
+		capMicros: row.capMicros,
+		minSavingsToSwitchMicros: row.minSavingsToSwitchMicros,
+	});
+	if (decision.reason !== row.reason) return false;
+	if (decision.selected === null) return row.result.status === 503 && !first;
+	return (
+		decision.selected === first?.host &&
+		last?.status === row.result.status &&
+		(!retry || (first.status >= 500 && retry.host === decision.fallback))
+	);
 }
 
-const limit = 1024 * 1024;
-
 export function replayCheckoutTrace(text: string) {
-	if (Buffer.byteLength(text) > limit)
+	if (Buffer.byteLength(text) > evidenceByteLimit)
 		throw new RangeError("Checkout trace is too large");
 	const lines = text.trim().split(/\r?\n/u);
 	let incumbent: string | undefined;
@@ -139,20 +116,18 @@ if (import.meta.main) {
 	try {
 		const path = process.argv[2];
 		if (!path || process.argv.length !== 3)
-			throw new TypeError("Provide one checkout receipt file");
+			throw new TypeError("Provide one checkout trace file");
 		const file = await stat(path);
-		if (!file.isFile() || file.size > limit)
-			throw new RangeError("Provide a checkout receipt file under one MiB");
-		console.log(
-			JSON.stringify(
-				replayCheckoutTrace(await readFile(path, "utf8")),
-				null,
-				2,
-			),
-		);
+		if (!file.isFile() || file.size > evidenceByteLimit)
+			throw new RangeError("Provide a checkout trace file under one MiB");
+		const text = await readFile(path, "utf8");
+		const replay = path.endsWith(".json")
+			? replayCheckoutEvidence(text)
+			: replayCheckoutTrace(text);
+		console.log(JSON.stringify(replay, null, 2));
 	} catch {
 		console.error(
-			"Could not replay the local checkout receipts. Provide one valid NDJSON trace under one MiB.",
+			"Could not replay the checkout trace. Provide one valid evidence .json file or NDJSON receipt file under one MiB.",
 		);
 		process.exitCode = 1;
 	}

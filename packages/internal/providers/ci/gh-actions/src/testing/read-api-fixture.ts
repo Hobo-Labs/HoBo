@@ -167,7 +167,7 @@ export async function readApiFixture(
 	const deps: ReadApiDeps = {
 		authenticate: (authorization) =>
 			PRINCIPALS.get(authorization?.replace(/^Bearer /u, "") ?? ""),
-		repositories: async (accountId) => REPOSITORIES.get(accountId) ?? [],
+		repositories: async ({ accountId }) => REPOSITORIES.get(accountId) ?? [],
 		order: new InMemoryRunnerOrderSource(
 			new Map([
 				["octo/app", '{"steps":[{"key":"machine"},{"key":"github"}]}'],

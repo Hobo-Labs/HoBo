@@ -2,6 +2,7 @@
 
 export type CdReasonCode = ("route-unknown" | "method-not-allowed" | "not-found" | "query-invalid" | "last-event-id-invalid" | "store-unavailable" | "view-failed" | "not-ready" | "step-failed" | "reconciler-crashed" | "drain-deadline-exceeded" | "already-started")
 export type CdPosition = string
+export type ApplicationInstallText = string
 export type ProjectName = string
 export type ProjectTime = number
 export type ProjectSeq = number
@@ -19,6 +20,9 @@ CdStreamFrame?: CdStreamFrame
 CdCampCurrent?: CdCampCurrent
 CdPipelineNodeView?: CdPipelineNodeView
 CdTimelineEntry?: CdTimelineEntry
+ApplicationInstallText?: ApplicationInstallText
+ApplicationInstallStep?: ApplicationInstallStep
+ApplicationInstallation?: ApplicationInstallation
 ProjectName?: ProjectName
 ProjectTime?: ProjectTime
 ProjectSeq?: ProjectSeq
@@ -88,6 +92,18 @@ at: string
 camp_id?: string
 json_detail: string
 kind: ("recorded" | "promotion" | "qualified" | "approved" | "yanked" | "retired")
+}
+export interface ApplicationInstallStep {
+label: ApplicationInstallText
+state: ("waiting" | "current" | "done" | "failed")
+}
+export interface ApplicationInstallation {
+charges: ApplicationInstallText
+name: ApplicationInstallText
+next: ApplicationInstallText
+state: ("ready" | "running" | "interrupted" | "failed" | "installed")
+steps?: ApplicationInstallStep[]
+terms?: ApplicationInstallText[]
 }
 export interface ProjectRevision {
 at: ProjectTime

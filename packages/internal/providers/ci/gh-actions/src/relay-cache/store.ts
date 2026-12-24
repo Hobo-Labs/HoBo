@@ -25,6 +25,7 @@ import {
 	type CiEventPage,
 	CiEventSchema,
 	type CiObserver,
+	type CiOfferPassed,
 	type ConfigurationState,
 	type ControlRecord,
 	ControlRecordSchema,
@@ -58,6 +59,7 @@ import {
 	validateIsolatedRetirementTransition,
 	type WebhookInput,
 } from "@hobo/ci-core";
+import type { ReservedLease } from "@hobo/ci-core/runner-order";
 import {
 	ciQueueDeadlineOpen,
 	ciUsageAtOrBefore,
@@ -194,6 +196,7 @@ export type RelayCacheStoreOptions = Readonly<{
 	 * propagated: the write it follows has already happened.
 	 */
 	onLeaseChange?: (change: RelayLeaseChange) => Promise<void> | void;
+	onLeaseReserved?: (reserved: ReservedLease) => Promise<void> | void;
 }>;
 
 /** One lease write, as `onLeaseChange` sees it. */
@@ -1345,24 +1348,26 @@ export class RelayCacheStore {
 				encodeRecord(
 					RelayCacheLeaseSchema,
 					create(RelayCacheLeaseSchema, {
-						leaseJson: encodeRecord(LeaseSchema, admitted),
+						leaseJson: encodeRecord(LeaseSchema, admitted.lease),
 						jobKey: key,
 						generation,
 					}),
 				),
-				relayLeaseTtl(admitted),
+				relayLeaseTtl(admitted.lease),
 			);
 			if (created)
 				this.remember({
 					version: created,
 					record: create(RelayCacheLeaseSchema, {
-						leaseJson: encodeRecord(LeaseSchema, admitted),
+						leaseJson: encodeRecord(LeaseSchema, admitted.lease),
 						jobKey: key,
 						generation,
 					}),
-					lease: clone(LeaseSchema, admitted),
+					lease: clone(LeaseSchema, admitted.lease),
 				});
-			const lease = created ? admitted : (await this.readLease(id))?.lease;
+			const lease = created
+				? admitted.lease
+				: (await this.readLease(id))?.lease;
 			if (!lease || !ACTIVE_STATES.has(lease.state)) {
 				// This generation's id is spent (its record outlived a lost job
 				// record): drop the hold just added and move the job past it.
@@ -1403,11 +1408,23 @@ export class RelayCacheStore {
 				);
 				return undefined;
 			}
-			if (created)
+			if (created) {
 				await this.emitLease(lease, "ci.LeaseReserved", at, undefined);
+				await this.announce(admitted);
+			}
 			return lease;
 		}
 		throw new Error("reserve: compare-and-set kept losing; retry later");
+	}
+
+	private async announce(reserved: ReservedLease): Promise<void> {
+		try {
+			await this.options.onLeaseReserved?.(reserved);
+		} catch {
+			this.options.onDiagnostic?.("hobo_ci_route_record_failed", {
+				mode: "lease",
+			});
+		}
 	}
 
 	/** Point the job record at the lease; `pendingJobs` prunes its pending key. */
@@ -1460,13 +1477,32 @@ export class RelayCacheStore {
 			queueDurationMs: number;
 			queueDeadlineAt: string;
 		},
-	): Promise<Lease | undefined> {
+	): Promise<ReservedLease | undefined> {
 		return this.retry("admission", async () => {
 			const { leases, own } = await this.routingView(snapshot, effective.id);
 			const existing = own.record.entries.find(
 				(entry) => entry.leaseId === input.id,
 			);
 			const others = leases.filter((lease) => lease.id !== input.id);
+			const suits = (offer: Offer) =>
+				input.requiresIsolation
+					? isIsolatedCiOffer(offer)
+					: offer.backend === "gh-actions";
+			const switchedOff = (offerId: string): CiOfferPassed | undefined => {
+				const offer = effective.offers.find(({ id }) => id === offerId);
+				if (!offer?.enabled) return undefined;
+				if (suits(offer))
+					return {
+						reason: "budget_limit",
+						detail: "the spend already held is not known yet",
+					};
+				return {
+					reason: "offer_unusable",
+					detail: input.requiresIsolation
+						? "it cannot isolate this job"
+						: "it has no workflow to run this job",
+				};
+			};
 			const selected = route(
 				{
 					...effective,
@@ -1475,9 +1511,7 @@ export class RelayCacheStore {
 						enabled:
 							offer.enabled &&
 							(own.record.holdsKnown || !isPricedOffer(offer)) &&
-							(input.requiresIsolation
-								? isIsolatedCiOffer(offer)
-								: offer.backend === "gh-actions"),
+							suits(offer),
 					})),
 				},
 				others,
@@ -1487,6 +1521,7 @@ export class RelayCacheStore {
 					phase: "admit",
 					attempt: job.runAttempt + input.generation,
 					queueDurationMs: input.queueDurationMs,
+					switchedOff,
 				},
 			);
 			if (!selected) return undefined;
@@ -1524,7 +1559,8 @@ export class RelayCacheStore {
 				runnerName: `hobo-${input.id}`,
 				createdAt: input.at,
 			});
-			if (existing) return lease;
+			const reserved = { lease, passedOver: selected.passedOver };
+			if (existing) return reserved;
 			const next = clone(RelayCacheInflightSchema, own.record);
 			next.entries.push(this.indexEntry(lease));
 			const written = await this.write(
@@ -1533,7 +1569,7 @@ export class RelayCacheStore {
 				encodeRecord(RelayCacheInflightSchema, next),
 				this.indexTtl(next),
 			);
-			return written ? lease : RETRY;
+			return written ? reserved : RETRY;
 		});
 	}
 

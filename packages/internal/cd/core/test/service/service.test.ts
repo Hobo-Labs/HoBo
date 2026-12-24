@@ -6,6 +6,7 @@ import { CD_DEFAULTS } from "../../src/events.js";
 import type { CdFactories } from "../../src/ports.js";
 import {
 	CD_SERVICE_STEPS,
+	type CdServiceDeps,
 	CdServiceError,
 	createCdService,
 } from "../../src/service/index.js";
@@ -19,6 +20,7 @@ import {
 
 function setup(
 	over: Partial<{
+		escalations: CdServiceDeps["escalations"];
 		tickIntervalMs: number;
 		retentionIntervalMs: number;
 		stepTimeoutMs: number;
@@ -48,6 +50,7 @@ function setup(
 		...(over.retentionIntervalMs === undefined
 			? {}
 			: { retentionIntervalMs: over.retentionIntervalMs }),
+		...(over.escalations ? { escalations: over.escalations } : {}),
 		...(over.stepTimeoutMs === undefined
 			? {}
 			: { stepTimeoutMs: over.stepTimeoutMs }),
@@ -100,13 +103,32 @@ describe("createCdService — tick loop", () => {
 			"fanout",
 			"failover",
 			"posture",
+			"escalations",
 			"previews",
 			"retention",
 		]);
 		expect(cd.calls.filter((c) => c !== "inventory.list")).toEqual([
-			...CD_SERVICE_STEPS,
+			...CD_SERVICE_STEPS.filter((step) => step !== "escalations"),
 		]);
 		expect(report.steps.every((s) => s.ok)).toBe(true);
+	});
+
+	it("ticks the escalations it is given and skips the step without them", async () => {
+		const tenants: string[] = [];
+		const { service } = setup({
+			escalations: {
+				async tick(ctx) {
+					tenants.push(ctx.tenant);
+				},
+			},
+		});
+		await service.tick();
+		expect(tenants).toEqual(["t1"]);
+		const bare = await setup().service.tick();
+		expect(bare.steps.find((s) => s.step === "escalations")).toMatchObject({
+			ok: true,
+			skipped: true,
+		});
 	});
 
 	it("isolates a failing step: the rest of the tick still runs and the failure is visible", async () => {

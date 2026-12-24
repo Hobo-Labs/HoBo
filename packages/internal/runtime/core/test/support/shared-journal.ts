@@ -1,17 +1,17 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type {
-	DurableEventStore,
-	EventPosition,
-	PositionedEvent,
+import {
+	type DurableEventStore,
+	EVENTSTORE_LIMITS,
+	type EventPosition,
+	journalPage,
 } from "@hobo/core";
 import { openSqlite } from "@hobo/core/sqlite";
 import type { EventStoreWriter } from "../../src/replay/store.js";
 import type { EventEnvelope } from "../../src/replay/types.js";
 
 const TENANT = "claims";
-const PAGE = 2;
 
 export interface JournalConnection
 	extends EventStoreWriter,
@@ -52,7 +52,7 @@ export function createSharedJournal(): SharedJournal {
 						event.streamId,
 						event.seq,
 						event.type,
-						JSON.stringify(event),
+						JSON.stringify({ ...event, tenant: TENANT }),
 						event.streamId,
 						expectedSeq ?? event.seq - 1,
 					);
@@ -62,18 +62,18 @@ export function createSharedJournal(): SharedJournal {
 			readStream: async (stream) => read(stream),
 			readBySeq: async (stream, seq) =>
 				read(stream).find((event) => event.seq === seq) ?? null,
-			async *readAll(options = {}): AsyncIterable<PositionedEvent> {
-				if (options.tenant !== TENANT) return;
+			readAll(options) {
 				const rows = db
-					.prepare(
-						"SELECT position, envelope FROM events WHERE position > ? AND type = ? ORDER BY position LIMIT ?",
-					)
-					.all(options.after ?? 0n, options.filter?.type ?? "", PAGE);
-				for (const row of rows)
-					yield {
+					.prepare("SELECT position, envelope FROM events ORDER BY position")
+					.all()
+					.map((row) => ({
 						position: BigInt(Number(row.position)) as EventPosition,
 						event: JSON.parse(String(row.envelope)),
-					};
+					}));
+				return journalPage(rows, {
+					...options,
+					limit: options?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+				});
 			},
 		};
 	}

@@ -149,7 +149,9 @@ and an optional `auto_promotion`.
     are evaluated at `ctx.now()` just before the request.
   - **Placed node:** `PlacementEngine.decide`, then `FanoutController.start`
     with the node's fan-out, `CD_DEFAULTS` filled in, and the same key. No
-    new decision is made while a fan-out of that build exists.
+    new decision is made while a fan-out of that build exists. If the
+    fan-out refuses to start, the next attempt, with a new decision, comes a
+    minute later.
 - `MATCH_NODE` handles late entrants. These are Camps of the latest decision
   (or the list) that are not qualified, not owned by a running fan-out, have
   no in-flight promotion, and have never been sent the stable build.

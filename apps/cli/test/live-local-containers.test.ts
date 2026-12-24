@@ -196,3 +196,74 @@ it("applies a replaced access credential to real containers and keeps their seal
 		await app.remove();
 	}
 }, 300_000);
+
+it("replaces an access credential during a trial without moving its end", async () => {
+	const port = await freePort();
+	const app = await localContainerProject({ image, port, trialSeconds: 60 });
+	vi.stubEnv("HOBO_HOME", app.hoboHome);
+	const read = async (access: string | undefined) => {
+		const answer = await fetch(`http://127.0.0.1:${port}/note`, {
+			headers: { authorization: `Bearer ${access}` },
+		});
+		return answer.ok ? answer.text() : answer.status;
+	};
+	const access = () => app.values.get(app.accessEntry);
+	const left = async () =>
+		(
+			await Promise.all(
+				[
+					["ps", "--all"],
+					["network", "ls"],
+					["volume", "ls"],
+				].map((list) =>
+					docker(
+						...list,
+						"--quiet",
+						"--filter",
+						`label=com.docker.compose.project=${app.projectName}`,
+					),
+				),
+			)
+		)
+			.join("\n")
+			.split("\n")
+			.filter(Boolean).length;
+	try {
+		const first = await app.up();
+		expect(first).toMatchObject({
+			ok: true,
+			data: { trial: { endsAt: expect.any(String) } },
+		});
+		const { trial } = first.data as { trial: { endsAt: string } };
+		const before = access();
+		await expect(read(before)).resolves.toBe("first note");
+		await expect(app.up("--rotate-access")).resolves.toMatchObject({
+			ok: true,
+			data: { rotatedEntry: app.accessEntry, trial },
+		});
+		const replaced = access();
+		expect(replaced).not.toBe(before);
+		await expect(read(before)).resolves.toBe(401);
+		await expect(read(replaced)).resolves.toBe("first note");
+		expect(Date.now()).toBeLessThan(Date.parse(trial.endsAt));
+		await vi.waitFor(async () => expect(await left()).toBe(0), {
+			timeout: Date.parse(trial.endsAt) - Date.now() + 40_000,
+			interval: 1_000,
+		});
+		expect(Date.now()).toBeGreaterThanOrEqual(Date.parse(trial.endsAt));
+		await expect(read(replaced)).rejects.toThrow();
+		await expect(app.up("--rotate-access")).resolves.toMatchObject({
+			code: "CLAIM_EXPIRED",
+		});
+		expect(access()).toBe(replaced);
+	} finally {
+		vi.unstubAllEnvs();
+		const receipt = await readLocalDeployment(app.projectDir);
+		if (receipt)
+			await stopLocalDeploymentLease(app.projectDir, receipt.leaseId);
+		const filter = `label=com.docker.compose.project=${app.projectName}`;
+		const volumes = await docker("volume", "ls", "--quiet", "--filter", filter);
+		if (volumes) await docker("volume", "rm", ...volumes.split("\n"));
+		await app.remove();
+	}
+}, 300_000);

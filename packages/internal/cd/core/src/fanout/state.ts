@@ -251,7 +251,13 @@ export function statusOf(view: FanoutView): FanoutStatusRecord {
 		succeeded: campsIn(view, "succeeded"),
 		failed: campsIn(view, "failed"),
 		deferred: campsIn(view, "deferred"),
-		reasons: view.reasons,
+		reasons: [
+			...view.reasons,
+			...view.plan.campIds.flatMap((campId) => {
+				const slot = view.slots.get(campId);
+				return slot?.state === "failed" ? slot.reasons : [];
+			}),
+		],
 		updatedAt: iso(view.updatedAtMs),
 	});
 }

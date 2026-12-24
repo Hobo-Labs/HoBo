@@ -204,6 +204,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 		token: access.token ?? "",
 		apiUrl: access.apiUrl,
 		fetch,
+		reader: "dependency-monitor",
 	});
 	const now = new Date();
 	const verdicts = {

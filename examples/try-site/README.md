@@ -132,6 +132,28 @@ uses demo prices. Replay reports billed cost as unknown and makes no
 provider calls. The Nod server moves persistent conversations and files
 through a separate migration procedure.
 
+### Replay checkout evidence offline
+
+A checkout evidence file records two local runs: a budget shift, and a canary
+whose process was killed halfway. To replay one:
+
+```sh
+pnpm exec turbo run build --filter=@hobo/economics-backend-routing
+node --import ./scripts/lib/ts-loader.mts examples/try-site/checkout-replay.ts checkout.json
+```
+
+The replay recomputes every routing decision from the recorded prices, credit
+and cap. It derives the expected route changes from the health checks, and the
+totals, latency and recovery time from the individual requests. It also checks
+that each request happened while its recorded stage was active, and that every
+route change follows a decision. It refuses a file in which any of these
+differ. It loads no network module, so it cannot call a provider.
+
+The [evidence contract](data-models/checkout_evidence.cue) allows only local
+runs, synthetic prices and an unknown bill, and has no field for an endpoint or
+an account. After changing it, run `pnpm run codegen` from the root. To capture a new file, see
+[Capture public evidence](../../scripts/ops/README.md#capture-public-evidence).
+
 ### Recover failed emulator cleanup
 
 The checkout deployment example writes `checkout-teardown.json` in its

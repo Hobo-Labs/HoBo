@@ -47,21 +47,21 @@ package control_api
 }
 
 #CdCampCurrent: {
-	camp_id:     string & !=""
+	camp_id:   string & !=""
 	build_id?: =~"^sha256:[0-9a-f]+$"
-	set_id?:     string
+	set_id?:   string
 }
 
 #CdPipelineNodeView: {
-	name:                  string & !=""
-	from_sources:          [...string]
-	from_nodes:            [...string]
-	placement?:            string
-	decision_id?:          string
-	qualified_camp_ids?:   [...string]
+	name:                string & !=""
+	from_sources:        [...string]
+	from_nodes:          [...string]
+	placement?:          string
+	decision_id?:        string
+	qualified_camp_ids?: [...string]
 	qualified_build_id?: string
-	camps:                 [...#CdCampCurrent]
-	json_available:        string
+	camps:               [...#CdCampCurrent]
+	json_available:      string
 }
 
 #CdTimelineEntry: {
@@ -69,4 +69,20 @@ package control_api
 	kind:        "recorded" | "promotion" | "qualified" | "approved" | "yanked" | "retired"
 	camp_id?:    string
 	json_detail: string
+}
+
+#ApplicationInstallText: string & =~"^[^\\p{Cc}]{1,1000}$"
+
+#ApplicationInstallStep: {
+	label: #ApplicationInstallText
+	state: "waiting" | "current" | "done" | "failed"
+}
+
+#ApplicationInstallation: {
+	name:    #ApplicationInstallText
+	state:   "ready" | "running" | "interrupted" | "failed" | "installed"
+	steps:   [...#ApplicationInstallStep]
+	terms:   [...#ApplicationInstallText]
+	charges: #ApplicationInstallText
+	next:    #ApplicationInstallText
 }

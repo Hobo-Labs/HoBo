@@ -77,25 +77,25 @@
     {
       "name": "ApplicationReference",
       "file": "application.cue",
-      "line": 65,
+      "line": 66,
       "supported": true
     },
     {
       "name": "ApplicationAlert",
       "file": "application.cue",
-      "line": 66,
+      "line": 67,
       "supported": true
     },
     {
       "name": "ApplicationFault",
       "file": "application.cue",
-      "line": 73,
+      "line": 74,
       "supported": true
     },
     {
       "name": "ApplicationSupportReport",
       "file": "application.cue",
-      "line": 77,
+      "line": 78,
       "supported": true
     },
     {

@@ -87,6 +87,29 @@ write follows it, and a control loop restarted from the checkpoint file also
 writes nothing. Traffic stays split at 50% until cleanup restores the first
 host. Cleanup is a separate step and is not counted as recovery.
 
+Add `--stop-canary` to kill the canary's process at 50%. The rehearsal starts
+each host as its own process, so requests really fail until traffic is back on
+the first host. The run passes only when a request failed and none failed
+outside that window. `fault` records when the process was stopped and how long
+recovery took.
+
+## Capture public evidence
+
+```sh
+pnpm run build -- --filter @hobo/cli
+pnpm checkout:evidence --out=/absolute/path/checkout.json
+```
+
+This runs the loopback rehearsal twice, once as described below and once with
+`--stop-canary`, in about two minutes. It needs a clean checkout, because the
+file names the commit that produced it. The file holds only the fields in the
+[evidence contract](../../examples/try-site/data-models/checkout_evidence.cue):
+times, statuses, latency, demo prices and routing decisions. The contract has no
+field for an endpoint, an account or a tenant, and only accepts a local run
+without a bill. The command replays the file before it writes it. To check it
+again, see the
+[try-site guide](../../examples/try-site/README.md#replay-checkout-evidence-offline).
+
 ## What a run does
 
 | Step | Synthetic budget | Expected result |

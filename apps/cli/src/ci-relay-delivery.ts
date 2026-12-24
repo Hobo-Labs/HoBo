@@ -719,7 +719,7 @@ async function deliverWith(
 		async supports(target) {
 			return target.suite === RELAY_FINALIZATION_SUITE
 				? finalizePromotion !== undefined && target.campId === campId
-				: ((await (input.suites ?? suiteFallback).supports?.(target)) ?? true);
+				: await (input.suites ?? suiteFallback).supports(target);
 		},
 		async run(request, ctx) {
 			if (request.suite !== RELAY_FINALIZATION_SUITE)

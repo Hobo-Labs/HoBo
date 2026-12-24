@@ -21,6 +21,7 @@ import {
 	refuse,
 	sha256Digest,
 } from "../inventory/support.js";
+import { readJournal } from "../journal.js";
 import type {
 	CampInventory,
 	CdAction,
@@ -306,7 +307,7 @@ export function createPlacementEngine(d: PlacementEngineDeps): PlacementEngine {
 		async decision(decisionId) {
 			const known = decisions.get(decisionId);
 			if (known !== undefined) return known;
-			for await (const entry of d.store.readAll({
+			for await (const entry of readJournal(d.store, {
 				filter: { type: CD_EVENTS.PlacementDecided },
 				tenant: d.tenant,
 			})) {

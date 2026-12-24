@@ -1,4 +1,5 @@
 import {
+	type ActorLeaseScope,
 	type ActorPlacementMode,
 	type ActorRequirements,
 	type ActorResolverCapabilities,
@@ -17,6 +18,7 @@ export type HostedActorPlacementMode = Exclude<ActorPlacementMode, "celld">;
 export interface PlacedActorHost<Mode extends HostedActorPlacementMode>
 	extends ActorHost {
 	readonly placementMode: Mode;
+	readonly leaseScope?: ActorLeaseScope;
 }
 
 export interface PlacementResolved {
@@ -29,10 +31,17 @@ export interface ResolveActorPlacementInput {
 	readonly explicit?: JsonValue;
 	readonly campRuntimeRequirements?: readonly string[];
 	readonly actorRequirements: ActorRequirements;
+	readonly deploymentScope: ActorLeaseScope;
 	readonly nativeHost: ActorHost;
 	readonly daprHost?: PlacedActorHost<"dapr">;
 	readonly rivetHost?: PlacedActorHost<"rivet">;
 }
+
+const DEPLOYMENT_SCOPES: readonly ActorLeaseScope[] = [
+	"process",
+	"machine",
+	"fleet",
+];
 
 const HOST_EVIDENCE = {
 	native: NATIVE_ACTOR_CAPABILITIES,
@@ -55,10 +64,16 @@ export function resolveActorPlacement(
 		throw new Error(
 			"actor placement mode 'celld' is unavailable: no celld ActorHost adapter exists",
 		);
-	const host = hostFor(input, mode);
+	const { deploymentScope } = input;
+	if (!DEPLOYMENT_SCOPES.includes(deploymentScope))
+		throw new TypeError(
+			`actor deploymentScope must be one of ${DEPLOYMENT_SCOPES.join(", ")}`,
+		);
+	const { host, leaseScope } = hostFor(input, mode);
 	const { accepted, rejections } = evaluateActorResolver(
 		input.actorRequirements,
 		HOST_EVIDENCE[mode],
+		{ deploymentScope, hostLeaseScope: leaseScope },
 	);
 	if (!accepted)
 		throw new Error(
@@ -67,17 +82,34 @@ export function resolveActorPlacement(
 	return { mode, host, source };
 }
 
+export function placeDirectActorHost(
+	input: ResolveActorPlacementInput,
+): ActorHost {
+	const { inbox } = input.actorRequirements;
+	if (inbox !== "none")
+		throw new Error(
+			`actor calls append directly to actor state and cannot provide inbox '${inbox}'`,
+		);
+	return resolveActorPlacement(input).host;
+}
+
+interface HostSlot {
+	readonly host: ActorHost;
+	readonly leaseScope: ActorLeaseScope;
+}
+
 function hostFor(
 	input: ResolveActorPlacementInput,
 	mode: HostedActorPlacementMode,
-): ActorHost {
-	if (mode === "native") return input.nativeHost;
+): HostSlot {
+	if (mode === "native")
+		return { host: input.nativeHost, leaseScope: "process" };
 	const host = mode === "dapr" ? input.daprHost : input.rivetHost;
 	if (host?.placementMode !== mode)
 		throw new Error(
 			`actor placement mode '${mode}' requires a ${mode}-backed ActorHost`,
 		);
-	return host;
+	return { host, leaseScope: host.leaseScope ?? "process" };
 }
 
 function selectActorPlacement(

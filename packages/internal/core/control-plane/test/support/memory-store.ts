@@ -1,10 +1,12 @@
 import {
 	createEventEnvelope,
 	type DurableEventStore,
+	EVENTSTORE_LIMITS,
 	type EventEnvelope,
+	journalPage,
 	OptimisticSequenceConflictError,
-	parseEventPosition,
 } from "@hobo/core";
+import { positioned } from "./positioned.js";
 
 export function memoryStore() {
 	const log: EventEnvelope[] = [];
@@ -36,12 +38,11 @@ export function memoryStore() {
 				(event) => event.streamId === streamId && event.seq >= fromSeq,
 			);
 		},
-		async *readAll() {
-			yield* log.map((event, index) => ({
-				event,
-				position: parseEventPosition(BigInt(index + 1)),
-			}));
-		},
+		readAll: (page) =>
+			journalPage(positioned(log), {
+				...page,
+				limit: page?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+			}),
 		async commit({ streamId, events, append }) {
 			return {
 				...(await store.append(streamId, [...events], append)),

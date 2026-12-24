@@ -74,7 +74,7 @@ url="https://github.com/simdjson/sjq/releases/download/v${sjq_version}/${archive
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
-curl -fsSL --retry 3 --retry-connrefused --retry-delay 2 --connect-timeout 15 --max-time 120 \
+curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 --connect-timeout 15 --max-time 120 \
 	"$url" -o "${tmpdir}/${archive}"
 echo "${digest}  ${tmpdir}/${archive}" | sha256sum -c -
 tar -xzf "${tmpdir}/${archive}" -C "$tmpdir"

@@ -12,8 +12,10 @@ import {
 } from "../src/broker-runtime.js";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { embeddedExecutionYard } from "../src/embedded-execution-yard.js";
+import * as plans from "../src/local-container-plan.js";
 import * as containers from "../src/local-containers.js";
 import { LocalDeploymentUnhealthy } from "../src/local-deployment.js";
+import * as trials from "../src/local-trial.js";
 
 const homes: string[] = [];
 const workloadDigest = `sha256:${"1".repeat(64)}` as const;
@@ -270,6 +272,23 @@ it("names what is missing only when the container approval was refused", async (
 	});
 });
 
+const approvedPlan: plans.LocalContainerPlan = {
+	id: "4".repeat(64),
+	projectName: "hobo-sample",
+	digest: approval.digest,
+	approval: {
+		schemaVersion: "hobo.local-containers/v1",
+		projectDir: "/project",
+		composeSha256: "5".repeat(64),
+		images: {},
+		assets: {},
+		files: {},
+		secrets: {},
+	},
+	plan: { services: {}, networks: {}, volumes: {} },
+	endpoint: { name: "web", port: 8080 },
+};
+
 it("says how to recover when the running deployment is not healthy", async () => {
 	const { up } = await upFixture(
 		vi.fn().mockRejectedValue(new LocalDeploymentUnhealthy()),
@@ -284,6 +303,8 @@ it("says how to recover when the running deployment is not healthy", async () =>
 		current: async () => true,
 		[Symbol.asyncDispose]: async () => undefined,
 	});
+	vi.spyOn(plans, "loadContainerPlan").mockResolvedValue(approvedPlan);
+	vi.spyOn(trials, "beginLocalTrial").mockResolvedValue({ kind: "none" });
 	expect(await up()).toMatchObject({
 		ok: false,
 		remediation: ["Run `hobo down`, then `hobo up`. Stored data is kept."],

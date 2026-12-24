@@ -26,7 +26,7 @@ import {
 	parseEventEnvelope,
 	parseEventPosition,
 	parseFenceToken,
-	type ReadAllOptions,
+	parsePageLimit,
 	type ResetCheckpointOptions,
 	SnapshotAheadError,
 	type SnapshotRecord,
@@ -732,7 +732,10 @@ SELECT EXISTS (
 			void startListener().catch(() => undefined);
 		for (;;) {
 			const page: PositionedEvent[] = [];
-			for await (const item of readAllPage({ after: asPosition(liveCursor) }))
+			for await (const item of readAllPage({
+				after: asPosition(liveCursor),
+				limit: READ_PAGE,
+			}))
 				page.push(item);
 			if (page.length === 0) return;
 			for (const { position, event } of page) {
@@ -769,19 +772,14 @@ SELECT EXISTS (
 	}
 
 	function readAllPage(
-		options: ReadAllOptions = {},
+		page: Parameters<DurableEventStore["readAll"]>[0],
 	): AsyncIterable<PositionedEvent> {
+		const options = page ?? {};
 		const after =
 			options.after === undefined
 				? 0n
 				: parseEventPosition(options.after, "after");
-		const limit = Math.min(options.limit ?? READ_PAGE, READ_PAGE);
-		if (!Number.isSafeInteger(limit) || limit < 0) {
-			throw new StoragePostgresError(
-				"invalid-input",
-				"limit must be a non-negative integer",
-			);
-		}
+		const limit = parsePageLimit(options.limit ?? READ_PAGE);
 		const params: (string | number)[] = [after.toString()];
 		const clauses = ["global_position > $1"];
 		if (options.filter?.streamId) {
@@ -1703,8 +1701,10 @@ SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity
 			return readStream(streamId, fromSeq);
 		},
 
-		readAll(options?: ReadAllOptions): AsyncIterable<PositionedEvent> {
-			return readAllPage(options);
+		readAll(
+			page: Parameters<DurableEventStore["readAll"]>[0],
+		): AsyncIterable<PositionedEvent> {
+			return readAllPage(page);
 		},
 
 		subscribe(

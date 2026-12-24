@@ -56,6 +56,8 @@ export interface ClaimPlaneSnapshot {
 	readonly commandCount: number;
 }
 
+export type ClaimRuntime = Pick<YardRuntime, "store">;
+
 /**
  * Rebuild coordinator state from the durable command journal.
  *
@@ -63,7 +65,7 @@ export interface ClaimPlaneSnapshot {
  * before replay so item-scoped commands have items to address.
  */
 export async function rebuildClaimState(
-	runtime: YardRuntime,
+	runtime: ClaimRuntime,
 	deploymentRef: string,
 	fencingToken: string,
 	bundle?: ClaimBundle,
@@ -111,7 +113,7 @@ export interface ApplyClaimCommandResult {
  * taken back once it is written.
  */
 export async function applyClaimCommand(
-	runtime: YardRuntime,
+	runtime: ClaimRuntime,
 	snapshot: ClaimPlaneSnapshot,
 	command: ClaimCommand,
 ): Promise<ApplyClaimCommandResult> {
@@ -153,7 +155,7 @@ export function isStaleClaimWrite<T>(error: T): boolean {
 }
 
 export async function expireDueTrial(
-	runtime: YardRuntime,
+	runtime: ClaimRuntime,
 	snapshot: ClaimPlaneSnapshot,
 	nowMs: number,
 ): Promise<ClaimPlaneSnapshot> {
@@ -183,7 +185,7 @@ export async function expireDueTrial(
 }
 
 export async function loadClaimState(
-	runtime: YardRuntime,
+	runtime: ClaimRuntime,
 	deploymentRef: string,
 	nowMs: number,
 ): Promise<ClaimPlaneSnapshot> {

@@ -716,7 +716,8 @@ const stop = sweeper.start(30_000);
 
 `store` is the `DurableEventStore` behind the engine. `onEvent` receives woken
 runs, failures, and each doubtful or unregistered run once. A sweep starts at
-most `wakesPerSweep` runs, 100 by default.
+most `wakesPerSweep` runs, 100 by default. The run index reads every page of the
+journal through `readJournal` from `@hobo/core`.
 
 Journals written before claims existed carry none, so a newer host sees their
 runs as stopped or in doubt. Stop every older host before starting a sweeper or
@@ -1164,6 +1165,8 @@ represent the intended service and does not prove an external service's state.
 
 `resolveActorPlacement` chooses the native, Dapr or Rivet `ActorHost` and
 checks it against the actors' parsed `actorRequirements`, which are required.
+`deploymentScope` is also required: it says whether the processes that use these
+actors run as one `process`, on one `machine` or across a `fleet`.
 An explicit mode wins over Camp runtime requirements, and native is the
 default. It refuses, rather than falling back to native, when:
 
@@ -1171,14 +1174,28 @@ default. It refuses, rather than falling back to native, when:
   another `placementMode`;
 - `@hobo/core`'s evidence for that family does not meet a requirement, in which
   case the error lists each mismatch;
+- the deployment is wider than the host's lease, reported as `LEASE_SCOPE`,
+  because two processes could then hold one actor. Native and Dapr leases reach
+  one process. A Rivet host counts as one process unless its `leaseScope` says
+  `machine`;
 - `celld` is chosen, because no celld `ActorHost` adapter exists.
 
 `createWorkflowEngine({ actors })` takes the same input and resolves it when
-the engine is created, so `ctx.actor` only reaches a host that passed. It refuses any `inbox`
-requirement other than `none`: `ctx.actor(...).signal` appends to the actor's
-state directly, without an inbox or deduplication. Code
-that calls `activateActor` itself should pass it the `host` that
-`resolveActorPlacement` returns; `activateActor` does not check requirements.
+the engine is created, so `ctx.actor` only reaches a host that passed.
+`activateActor` takes it as its first argument and checks it on every activation:
+
+```ts
+const cart = activateActor(
+  { nativeHost, actorRequirements, deploymentScope: "process" },
+  Cart,
+  "cart-1",
+  { holderId: "worker-a" },
+);
+```
+
+Both refuse any `inbox` requirement other than `none`: they append to the actor's
+state directly, without an inbox or deduplication. Neither accepts a bare
+`ActorHost`, so the check cannot be skipped.
 
 ### WebSocket session lifecycle
 

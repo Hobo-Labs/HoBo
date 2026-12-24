@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the manual-only check signal (V1), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the four signals it raises (H1, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2, D3), the manual-only check signal (V1), the nightly check signal (V2), the provider evidence signal (E1), their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -24,7 +24,7 @@ computed and their numbers are not reused.
 | Lint allowance: the GitHub-hosted jobs `ci-health`, `merge-flow`, `main-red`, `dependencies` and `provider-evidence`, which run independently of the fleet they watch | `scripts/checks/lint-actions.ts` (`recoveryJobs`) |
 | Merge-flow script, its tests and recorded window | [`scripts/ci/merge-flow-metrics.mts`](../../scripts/ci/merge-flow-metrics.mts), `scripts/test/merge-flow-metrics.test.ts`, `scripts/test/fixtures/merge-flow/` |
 | Dependency script and its tests | [`scripts/ci/dependency-monitor.mts`](../../scripts/ci/dependency-monitor.mts), `scripts/test/dependency-monitor.test.ts` |
-| Manual-only check script and its tests | [`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), `scripts/test/manual-lanes.test.ts` |
+| Manual-only and nightly check script and its tests | [`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), `scripts/test/manual-lanes.test.ts`, `scripts/test/coverage-nightly.test.ts` |
 | Provider evidence script and its tests | [`scripts/ci/provider-evidence.mts`](../../scripts/ci/provider-evidence.mts), `scripts/test/provider-evidence.test.ts` |
 | Merge-flow thresholds (CUE schema and values) | [`scripts/ci/data-models/merge_flow.cue`](../../scripts/ci/data-models/merge_flow.cue) |
 
@@ -42,14 +42,19 @@ when there is none. Every run uploads its report, breach or not, so a breaching 
 on. A run that could not read its window (rate limit, request budget, API failure) uploads a report whose
 `windowEnd` is the previous one, so the next run reads that window again.
 
-**Requests.** Up to six pages of 100 runs, newest first, and three pages of 100 jobs per run. The monitor
-reads jobs for up to four runs concurrently. It still reads the annotations from **Route runners** and, on
+**Requests.** Up to ten pages of 100 runs, newest first, and three pages of 100 jobs per run. The monitor
+reads jobs for up to four runs concurrently. It counts skipped runs, and cancelled runs of its own workflow and
+of **Merge queue reaper**, without reading their jobs: those run only on GitHub-hosted runners. The hosted
+minutes a cancelled one used before it stopped are missing from the total. It still reads the annotations from **Route runners** and, on
 older main-gate runs, **Main workspace plan**, whose `reroute` step printed the same titles. RelayRunner
 results come from the jobs responses. The window scan reserves 24 requests for relay freshness, issue calls
-and retries within a hard cap of 700. The report records `truncated` if page or request limits leave the
+and retries within the hard cap `READERS` in `scripts/ci/github-allowance.mts` gives it (450). It stops early,
+as a failed run whose window the next one reads again, when the requests left this hour are fewer than required
+checks and recovery may still need ([performance](performance.md)). The report records `truncated` if page or request limits leave the
 window incomplete. A GitHub API GET can retry once after 250 ms for HTTP 500, 502, 503 or 504, with at
 most five retries per run counted against the same budget. A rate-limit answer ends the run as failed
-(exit 2) without opening an issue.
+(exit 2) without opening an issue. The run's log ends with a `hobo-ci-github-allowance` notice: the hourly
+limit GitHub reported, what was left of it and when it resets.
 
 **Relay freshness.** `GET /healthz` on the same origin names the commit the relay serves; the repository's
 default branch is compared with it (`GET /repos/{owner}/{repo}` and one `compare`), and the files changed since
@@ -130,13 +135,15 @@ that is empty because nothing is landing. A run started by `workflow_run` skips 
 hour. Runs share one job-level concurrency group, so at most one runs and one waits.
 
 **What it reads.** GitHub REST only, over the trailing `windowHours` (24): open pull requests, pull
-requests merged into `main` with each one's issue events, the repository's issue events for merge-queue
-entries and removals and for pull requests marked ready or moved to another base, and workflow runs in hourly
-slices (the runs list returns at most 1,000 per query). The runs list has no completion time, so a completed
+requests merged into `main`, the repository's issue events (up to 80 pages of 100) for merge-queue entries and
+removals and for pull requests marked ready or moved to another base, and workflow runs in half-hour slices,
+newest first (the runs list returns at most 1,000 per query, and one hour of 2026-12-23 held that many). A merged
+pull request's own events are read only when it was opened before the oldest event in the shared list. The runs list has no completion time, so a completed
 run's `updated_at` stands in for it: it is never earlier than the completion, so it can only shorten a
-measured wait. A green run recorded without one never counts towards a stall. About 180
-requests on 2026-12-17, capped at `maxRequests`; the report records `truncated` when a cap cut a read
-short. It uses `GITHUB_TOKEN` when set and otherwise `gh api`, so a local run needs no token in the
+measured wait. A green run recorded without one never counts towards a stall. About 230
+requests on 2026-12-24 for 491 landings and 12,700 runs, capped by the `merge-flow` entry of `READERS` in `scripts/ci/github-allowance.mts` (320) and stopped, like the health monitor, when required checks and recovery may need what is left; the report records
+`truncated` when a cap cut a read short, which drops the oldest runs. Until then each landing cost a read of its
+own, so every run stopped at a cap of 600 and lost its newest runs, the ones M4 judges. It uses `GITHUB_TOKEN` when set and otherwise `gh api`, so a local run needs no token in the
 environment.
 
 | Metric | Definition |
@@ -281,3 +288,18 @@ A whole-run result covers only the jobs that dispatch started: a pass of `hobo-c
 The 30 days come from how often people really dispatched on `main`: between 2 November and 22 December 2026 the
 longest gap between two dispatches of one workflow that was in use was 22 days (`hobo-ci.yml`, 11 November to 3
 December).
+
+## Nightly checks
+
+**V2** covers the nightly workflows listed in `NIGHTLY_WORKFLOWS` in
+[`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), now only
+[`coverage-nightly.yml`](../../.github/workflows/coverage-nightly.yml). The same step reads every completed run on
+`main`, scheduled or dispatched, and uses the states above with a limit of 3 days instead of 30. A missed coverage
+floor fails the run, so it shows as red. GitHub can skip a scheduled run, so one or two missing nights are allowed and
+a third raises the signal as stale. Cancelled runs are not verdicts. The signal is `unknown` when a listed workflow no
+longer has a schedule. `scripts/test/coverage-nightly.test.ts` exercises these states with a fake HTTP transport whose
+allowance is unset, keeping the nightly verdict fixtures independent of the shared API-budget state.
+
+For a red run, open its `Coverage floors` job for the floors that were missed, or the failed shard for its tests. Add
+tests for the uncovered behaviour or remove dead code; do not lower the floor. The signal closes after the next pass,
+which a dispatch can give sooner. The other nightly workflows are not covered by V2.

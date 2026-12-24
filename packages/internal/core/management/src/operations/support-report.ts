@@ -42,6 +42,7 @@ function summarize(
 		observedAtMs: status.observedAtMs,
 		lastHealthyAtMs: status.lastHealthyAtMs,
 		backupVerifiedAtMs: status.backupVerifiedAtMs,
+		backupCompletedAtMs: status.backupCompletedAtMs,
 		state: status.state,
 		install: status.install,
 		reachability: status.reachability,

@@ -671,6 +671,7 @@ async function runDecisions(
 	for (const event of events) {
 		if (
 			event.type !== "runner.route.Decided" ||
+			event.mode !== "relay" ||
 			event.request?.runId !== BigInt(run.id) ||
 			event.request.runAttempt !== run.attempt
 		)

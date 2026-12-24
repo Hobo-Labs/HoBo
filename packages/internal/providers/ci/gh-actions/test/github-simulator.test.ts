@@ -898,3 +898,42 @@ function sampleMessage(): RelayJobMessage {
 	const job = sim.queueJob({ repository: REPO, name: "route", labels: ["r"] });
 	return sim.relayJobMessage(job.id);
 }
+
+describe("simulatorTransport", () => {
+	const runners = "/orgs/octo/actions/runners";
+
+	it("refuses a path the GitHub App transport refuses, before the simulator sees it", async () => {
+		const sim = new GithubSimulator();
+		const transport = simulatorTransport(sim);
+		for (const path of [
+			`/repos/${REPO}/contents/.hobo%2Fci.json`,
+			`/repos/${REPO}/contents/../../secrets`,
+			`/repos/${REPO}/actions/runs?unknown=1`,
+			`${runners}/generate-jitconfig`,
+		])
+			await expect(transport.request(1, path)).rejects.toThrow(
+				"invalid GitHub API",
+			);
+		expect(sim.requests()).toEqual([]);
+	});
+
+	it("opens only the organization runner paths when asked to run ahead of production", async () => {
+		const sim = new GithubSimulator();
+		const transport = simulatorTransport(sim, {
+			allowOrganizationRunnersRefusedInProduction: true,
+		});
+		const listed = await transport.request(1, `${runners}?per_page=100`);
+		expect(listed.status).toBe(200);
+		for (const path of [
+			"/orgs/octo",
+			"/orgs/octo/actions/runner-groups",
+			`${runners}/../secrets`,
+			`${runners}/7/labels`,
+			`${runners}?per_page=100&visible_to_repository=app`,
+			`/repos/${REPO}/contents/.hobo%2Fci.json`,
+		])
+			await expect(transport.request(1, path)).rejects.toThrow(
+				"invalid GitHub API",
+			);
+	});
+});

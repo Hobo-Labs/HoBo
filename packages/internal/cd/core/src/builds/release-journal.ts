@@ -23,6 +23,7 @@ import {
 } from "../_generated/cue/release/parse.js";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
+import { readJournal } from "../journal.js";
 import type {
 	BuildLedger,
 	CdAuthorizer,
@@ -31,7 +32,6 @@ import type {
 	Outcome,
 } from "../ports.js";
 import { body, decode, iso, principalName } from "./journal.js";
-import { journalPages } from "./journal-pages.js";
 import { buildIdentity } from "./manifest.js";
 import { refuse } from "./reasons.js";
 import { parseRelease, releaseId } from "./release.js";
@@ -170,7 +170,10 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 	let reading = Promise.resolve();
 
 	async function update() {
-		for await (const entry of journalPages(store, tenant, position)) {
+		for await (const entry of readJournal(store, {
+			tenant,
+			...(position !== undefined && { after: position }),
+		})) {
 			const { event } = entry;
 			if (event.tenant !== tenant)
 				throw new Error("Release projection received an unscoped event");
@@ -242,7 +245,7 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 			if (!binding) return false;
 			const streamId = CD_STREAMS.build(binding.buildId);
 			let found = false;
-			for await (const { event } of store.readAll({
+			for await (const { event } of readJournal(store, {
 				tenant,
 				filter: { streamId, type: CD_EVENTS.BuildRecorded },
 			})) {

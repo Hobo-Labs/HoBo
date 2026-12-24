@@ -49,7 +49,8 @@
 		"@hobo/data-cqrs": "workspace:*",
 		"@hobo/cloud-cloudflare": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
-		"fast-check": "^4.3.0"
+		"fast-check": "^4.3.0",
+		"playwright": "1.62.1"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

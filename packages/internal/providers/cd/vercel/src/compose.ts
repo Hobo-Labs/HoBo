@@ -3,6 +3,8 @@ import type { OpenedSecretStore } from "@hobo/ci";
 import {
 	type CdHost,
 	composeCdHost,
+	type OwnerJournal,
+	onCallStoreCredentials,
 	openCdRuntime,
 	withOwnerJournalFleet,
 } from "@hobo/cli/cd-platform";
@@ -44,6 +46,26 @@ export function productionDeploymentRefusal(
 	);
 }
 
+export function runtimeOptionsOf(
+	deps: Pick<CdHostDeps, "env" | "cwd" | "now">,
+	store: Pick<OpenedSecretStore, "port">,
+	journal: OwnerJournal,
+): Parameters<typeof openCdRuntime>[0] {
+	const credentials = onCallStoreCredentials(deps.env, store);
+	return {
+		env: journal.env,
+		...(journal.readSecret !== undefined
+			? { readSecret: journal.readSecret }
+			: undefined),
+		...(credentials !== undefined ? { credentials } : undefined),
+		home: "/tmp",
+		cwd: deps.cwd,
+		simulate: false,
+		topologyFiles: topologyFilesOf(deps.env),
+		...(deps.now !== undefined ? { now: deps.now } : undefined),
+	};
+}
+
 export async function composeVercelCdHost(deps: CdHostDeps): Promise<CdHost> {
 	const refusal = productionDeploymentRefusal(deps.env);
 	if (refusal !== undefined) throw refusal;
@@ -72,17 +94,7 @@ export async function composeVercelCdHost(deps: CdHostDeps): Promise<CdHost> {
 		);
 	let opened: Awaited<ReturnType<typeof openCdRuntime>>;
 	try {
-		opened = await openCdRuntime({
-			env: journal.env,
-			...(journal.readSecret !== undefined
-				? { readSecret: journal.readSecret }
-				: undefined),
-			home: "/tmp",
-			cwd: deps.cwd,
-			simulate: false,
-			topologyFiles: topologyFilesOf(deps.env),
-			...(deps.now !== undefined ? { now: deps.now } : undefined),
-		});
+		opened = await openCdRuntime(runtimeOptionsOf(deps, store, journal));
 	} catch (error) {
 		const permanent = cdStoreBindingErrorOf(error);
 		if (permanent !== undefined) throw permanent;

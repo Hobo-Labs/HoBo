@@ -28,6 +28,7 @@ function observation(
 export async function observeNetlifyAnonymousSite(input: {
 	readonly stationUrl: string;
 	readonly claimUrl: string;
+	readonly password?: string;
 	readonly expectedMarker: string;
 	readonly transport?: HttpTransport;
 }): Promise<NetlifyAnonymousHealthObservation> {
@@ -81,6 +82,7 @@ export async function observeNetlifyAnonymousSite(input: {
 		);
 	const claim = new URL(input.claimUrl),
 		password =
+			input.password ??
 			new URLSearchParams(claim.hash.slice(1)).get("password") ??
 			claim.searchParams.get("password");
 	if (

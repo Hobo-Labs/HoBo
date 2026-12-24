@@ -23,4 +23,5 @@ message LocalContainerApproval {
   map<string, string> secrets = 8;
   optional string access_secret = 9;
   optional LocalContainerDestination destination = 10;
+  optional uint32 trial_seconds = 11;
 }

@@ -3,10 +3,12 @@ import {
 	type AppendOptions,
 	type AppendResult,
 	createEventEnvelope,
+	EVENTSTORE_LIMITS,
 	type EventEnvelope,
 	type EventInput,
 	type EventPosition,
 	type JsonValue,
+	journalPage,
 	MissingFenceError,
 	OptimisticSequenceConflictError,
 	type PositionedEvent,
@@ -201,18 +203,12 @@ export function createMemoryEventStore(): FleetEventStore {
 			};
 		},
 
-		async *readAll(
-			options?: Readonly<{ after?: EventPosition; limit?: number }>,
-		): AsyncIterable<PositionedEvent> {
-			const after = options?.after ?? 0n;
-			const limit = options?.limit ?? Number.POSITIVE_INFINITY;
-			let yielded = 0;
-			for (const entry of log.slice()) {
-				if (yielded >= limit) return;
-				if (entry.position <= after) continue;
-				yielded += 1;
-				yield { position: entry.position, event: structuredClone(entry.event) };
-			}
+		async *readAll(page) {
+			for await (const { position, event } of journalPage(log.slice(), {
+				...page,
+				limit: page?.limit ?? EVENTSTORE_LIMITS.maxReadPage,
+			}))
+				yield { position, event: structuredClone(event) };
 		},
 	};
 }

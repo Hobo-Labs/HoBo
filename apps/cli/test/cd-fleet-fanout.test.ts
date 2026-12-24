@@ -19,6 +19,7 @@ import * as modules from "../src/cd-delivery-module.js";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
 import { openCdRuntime } from "../src/cd-runtime.js";
 import { startCdServer } from "../src/cd-serve.js";
+import { openCdStore } from "../src/cd-store.js";
 import { campIdOf } from "../src/cd-topology.js";
 import type { YardObservation } from "../src/cd-yard-contract.js";
 
@@ -160,6 +161,7 @@ async function openFleet(fanoutCost?: FanoutCostAuthority) {
 		cwd: home,
 		topologyFiles: ["delivery.ts"],
 		simulate: false,
+		openStore: (_selection, clock) => openCdStore({ backend: "memory" }, clock),
 		now: () => now,
 	});
 	if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));

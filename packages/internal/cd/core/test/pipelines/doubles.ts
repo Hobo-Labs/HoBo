@@ -292,6 +292,7 @@ export function decisionOf(
 export class FakeFanout implements FanoutController {
 	readonly started: Parameters<FanoutController["start"]>[0][] = [];
 	readonly statuses: FanoutStatusRecord[] = [];
+	refusal: Outcome<FanoutStatusRecord> | undefined;
 	readonly qualifiedBy = new Map<
 		string,
 		Awaited<ReturnType<FanoutController["qualified"]>>
@@ -300,6 +301,7 @@ export class FakeFanout implements FanoutController {
 	async start(
 		input: Parameters<FanoutController["start"]>[0],
 	): Promise<Outcome<FanoutStatusRecord>> {
+		if (this.refusal) return this.refusal;
 		this.started.push(input);
 		const status = create(FanoutStatusRecordSchema, {
 			fanoutId: fanoutIdFor(

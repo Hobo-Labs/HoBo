@@ -1,6 +1,5 @@
 import type { YardRuntime } from "@hobo/commands";
 import {
-	collectStream,
 	deploymentViewProjection,
 	topologyViewProjection,
 } from "@hobo/control-plane";
@@ -12,6 +11,10 @@ import {
 } from "./deployment-records.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import { readLocalDeployment } from "./local-deployment.js";
+import {
+	localDeploymentHidden,
+	visibleDeployment,
+} from "./project-ownership.js";
 
 export interface DeploymentRecordStores {
 	readonly store: YardRuntime["store"];
@@ -35,25 +38,31 @@ export function deploymentRecordSources(
 ): DeploymentRecordSources {
 	const { store } = stores;
 	return Object.freeze({
-		async yard(deploymentId: string) {
-			const stream = `deployment:${deploymentId}`;
+		async yard(deploymentId: string, projectDir: string) {
+			const { events } = await visibleDeployment(
+				store,
+				projectDir,
+				deploymentId,
+			);
 			const view = deploymentViewProjection.get(
-				await deploymentViewProjection.rebuildFromZero(store, stream),
+				deploymentViewProjection.fold(events),
 				deploymentId,
 			);
 			if (!view) return undefined;
-			const topology = topologyViewProjection.get(
-				await topologyViewProjection.rebuildFromZero(store, stream),
-				deploymentId,
-			);
-			const events = await collectStream(store, stream);
 			return {
 				recordedAt: events.at(-1)?.ts ?? "",
 				view,
-				topology,
+				topology: topologyViewProjection.get(
+					topologyViewProjection.fold(events),
+					deploymentId,
+				),
 			};
 		},
-		local: readLocalDeployment,
+		async local(projectDir: string) {
+			return (await localDeploymentHidden(projectDir))
+				? undefined
+				: readLocalDeployment(projectDir);
+		},
 		alive: stores.alive ?? processAlive,
 		async promotions(projectDir: string) {
 			const env = stores.env ?? process.env;

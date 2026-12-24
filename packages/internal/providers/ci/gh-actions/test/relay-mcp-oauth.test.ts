@@ -216,7 +216,10 @@ function stand(options: { account?: RelayOwnerAccount | undefined } = {}) {
 			new Request(`${ORIGIN}/oauth/authorize`, {
 				method: "POST",
 				headers: {
-					origin: ORIGIN,
+					origin:
+						page.headers.get("referrer-policy") === "no-referrer"
+							? "null"
+							: ORIGIN,
 					"content-type": "application/x-www-form-urlencoded",
 				},
 				body: new URLSearchParams({ consent: sealed, decision }).toString(),
@@ -621,30 +624,58 @@ describe("relay MCP OAuth authorization request", () => {
 		);
 	});
 
-	it("refuses a consent form posted from another origin", async () => {
+	it.each(["https://attacker.example", "null"])(
+		"refuses a consent form posted from origin %s",
+		async (origin) => {
+			const relay = stand();
+			const client = await relay.register();
+			const page = await relay.handle(
+				new Request(relay.authorizeUrl(client.client_id, pkce().challenge)),
+			);
+			const sealed = /name="consent" value="([A-Za-z0-9_-]+)"/u.exec(
+				await page.text(),
+			)?.[1];
+			const response = await relay.handle(
+				new Request(`${ORIGIN}/oauth/authorize`, {
+					method: "POST",
+					headers: {
+						origin,
+						"content-type": "application/x-www-form-urlencoded",
+					},
+					body: new URLSearchParams({
+						consent: sealed ?? "",
+						decision: "allow",
+					}).toString(),
+				}),
+			);
+			expect(response.status).toBe(400);
+			expect(response.headers.get("location")).toBeNull();
+		},
+	);
+
+	it.each([
+		["http://127.0.0.1:51234/callback", "http://127.0.0.1:51234"],
+		["http://[::1]:51234/callback", "http:"],
+		["https://client.example/cb?a=1", "https://client.example"],
+		["https://client.example;report-uri/cb", "https:"],
+		["cursor://anysphere.cursor/cb", "cursor:"],
+	])("lets the consent form end at %s only", async (redirectUri, source) => {
 		const relay = stand();
-		const client = await relay.register();
+		const client = await relay.register([redirectUri]);
 		const page = await relay.handle(
-			new Request(relay.authorizeUrl(client.client_id, pkce().challenge)),
+			new Request(
+				relay.authorizeUrl(client.client_id, pkce().challenge, {
+					redirect_uri: redirectUri,
+				}),
+			),
 		);
-		const sealed = /name="consent" value="([A-Za-z0-9_-]+)"/u.exec(
-			await page.text(),
-		)?.[1];
-		const response = await relay.handle(
-			new Request(`${ORIGIN}/oauth/authorize`, {
-				method: "POST",
-				headers: {
-					origin: "https://attacker.example",
-					"content-type": "application/x-www-form-urlencoded",
-				},
-				body: new URLSearchParams({
-					consent: sealed ?? "",
-					decision: "allow",
-				}).toString(),
-			}),
-		);
-		expect(response.status).toBe(400);
-		expect(response.headers.get("location")).toBeNull();
+		expect(page.status).toBe(200);
+		expect(
+			page.headers
+				.get("content-security-policy")
+				?.split("; ")
+				.filter((directive) => directive.startsWith("form-action")),
+		).toEqual([`form-action 'self' https://github.com ${source}`]);
 	});
 
 	it("returns a cancelled consent to the client as access_denied", async () => {

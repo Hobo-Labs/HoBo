@@ -8,7 +8,6 @@ import type {
 	EventEnvelope,
 	EventInput,
 	PositionedEvent,
-	ReadAllOptions,
 } from "@hobo/core";
 import { CLOUD_EVENTS } from "../events.js";
 import type { StreamHeadStore } from "../store/index.js";
@@ -154,9 +153,9 @@ export function createSealedEventStore(
 		},
 		read: (streamId, fromSeq) =>
 			openAll(journal.read(streamId, fromSeq), openEvent),
-		readAll: (all?: ReadAllOptions) =>
+		readAll: (page: Parameters<DurableEventStore["readAll"]>[0]) =>
 			openAll<PositionedEvent>(
-				journal.readAll(all),
+				journal.readAll(page),
 				async (held, { position, event }) => ({
 					position,
 					event: await openEvent(held, event),

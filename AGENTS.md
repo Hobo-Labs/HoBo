@@ -543,7 +543,8 @@ reached through a package with no build of its own, as `apps/site` reaches
 plus any `prebuild` / `postbuild`. A `pnpm run <script>` step runs that
 script's commands directly rather than starting pnpm again. A package with no
 compile of its own (`apps/site`) runs its steps alongside the main compile once
-its dependencies are built; `HOBO_BUILD_TIMINGS=1` prints each step's time.
+its dependencies are built, including when one of them runs a generator;
+`HOBO_BUILD_TIMINGS=1` prints each step's time.
 
 On a four-core box, the `@hobo/cli` closure (141 tasks) measured: 329s for
 the former `turbo run build --concurrency=1` with `tsc`; 36s through turbo

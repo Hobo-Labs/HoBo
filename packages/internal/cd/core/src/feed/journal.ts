@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { toJson } from "@bufbuild/protobuf";
 import {
-	type DurableEventStore,
 	type EventInput,
 	type EventPosition,
 	EventStoreError,
@@ -20,6 +19,7 @@ import {
 	CD_STREAMS,
 	CD_SUBSCRIPTIONS,
 } from "../events.js";
+import { type CdEventStore, readJournal } from "../journal.js";
 import type {
 	CampId,
 	Outcome,
@@ -79,7 +79,7 @@ export function statusEventsFor(
 export type FeedJournal = ReturnType<typeof createFeedJournal>;
 
 export function createFeedJournal(
-	d: Readonly<{ store: DurableEventStore; tenant: string }>,
+	d: Readonly<{ store: CdEventStore; tenant: string }>,
 ) {
 	const store = d.store;
 
@@ -241,7 +241,7 @@ export function createFeedJournal(
 
 	async function lastPosition(stream: string): Promise<EventPosition> {
 		let last = 0n;
-		for await (const { position } of store.readAll({
+		for await (const { position } of readJournal(store, {
 			filter: { streamId: stream },
 		}))
 			last = position;
@@ -295,7 +295,7 @@ export function createFeedJournal(
 	async function specHead(campId: string): Promise<EventPosition | undefined> {
 		let head: EventPosition | undefined;
 		let seenSet = false;
-		for await (const { position, event } of store.readAll({
+		for await (const { position, event } of readJournal(store, {
 			filter: { streamId: CD_STREAMS.campSpec(campId) },
 		})) {
 			if (event.type === CD_EVENTS.SetCreated) seenSet = true;

@@ -175,6 +175,8 @@ type Candidate = Readonly<{
 	availability: NodeAvailability;
 }>;
 
+const FANOUT_RETRY_MS = 60_000;
+
 export function createPipelineController(
 	deps: PipelineControllerDeps,
 ): PipelineController {
@@ -217,6 +219,10 @@ export function createPipelineController(
 	};
 	const manualPromoteByNode = new Map<string, ManualPromotion>();
 	const fanoutModeById = new Map<string, "automatic" | "manual">();
+	const refusedFanouts = new Map<
+		string,
+		Readonly<{ retryAtMs: number; refusal: Outcome<void> }>
+	>();
 	type QueuedFanout = {
 		buildId: string;
 		heldAtMs: number;
@@ -758,6 +764,9 @@ export function createPipelineController(
 				);
 			return { ok: true, value: undefined };
 		}
+		const refused = refusedFanouts.get(minted);
+		if (requestMode === "automatic" && refused && ctx.now() < refused.retryAtMs)
+			return refused.refusal;
 		const context = await deps.placementContext?.({ pipeline, node });
 		if (!context) {
 			metric(PIPELINE_METRIC.blocked, ctx.now(), {
@@ -814,6 +823,7 @@ export function createPipelineController(
 			ctx,
 		);
 		if (started.ok) {
+			refusedFanouts.delete(minted);
 			rememberFanoutMode(minted, requestMode);
 			rememberFanoutMode(started.value.fanoutId, requestMode);
 			metric(PIPELINE_METRIC.fanoutStarted, ctx.now(), attributes);
@@ -822,6 +832,10 @@ export function createPipelineController(
 		metric(PIPELINE_METRIC.blocked, ctx.now(), {
 			...attributes,
 			reason: started.reasons[0]?.code ?? "fanout-refused",
+		});
+		refusedFanouts.set(minted, {
+			retryAtMs: ctx.now() + FANOUT_RETRY_MS,
+			refusal: started,
 		});
 		return started;
 	}

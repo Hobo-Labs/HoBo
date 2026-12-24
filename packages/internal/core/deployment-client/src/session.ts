@@ -48,7 +48,9 @@ export async function loadSession(dir: string): Promise<YardSession | null> {
 			parsed &&
 			isJsonString(parsed.token) &&
 			parsed.principal &&
-			isJsonString(parsed.principal.id)
+			isJsonString(parsed.principal.id) &&
+			(parsed.issuer === undefined ||
+				(isJsonString(parsed.issuer) && parsed.issuer.length > 0))
 		) {
 			return parsed;
 		}

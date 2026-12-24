@@ -26,6 +26,7 @@ import {
 } from "../_generated/cd_pb.js";
 import { checkResolutionVerifiedMeta } from "../_generated/cue/resolution/parse.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
+import { readJournal } from "../journal.js";
 import type {
 	BuildLedger,
 	BuildSources,
@@ -203,7 +204,7 @@ export function createBuildSources(
 			projectedRetriesTo === undefined
 				? { filter, tenant: d.tenant }
 				: { filter, tenant: d.tenant, after: projectedRetriesTo };
-		for await (const { event, position } of d.store.readAll(options)) {
+		for await (const { event, position } of readJournal(d.store, options)) {
 			projectedRetriesTo = position;
 			const record = decodeDiscovered(event);
 			const due = event.meta?.nextAttemptAtMs;
@@ -305,7 +306,7 @@ export function createBuildSources(
 						tenant: d.tenant,
 						after: projectedTo,
 					};
-		for await (const entry of d.store.readAll(options)) {
+		for await (const entry of readJournal(d.store, options)) {
 			projectedTo = entry.position;
 			const record = decodeSource(entry.event);
 			if (record) projection.set(record.name, record);

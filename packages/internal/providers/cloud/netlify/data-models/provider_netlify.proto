@@ -63,6 +63,7 @@ message AnonymousDeployFactsRecord {
   uint64 deployed_at_ms = 8;
   uint64 claim_deadline_at_ms = 9;
   ExpirySource expiry_source = 10;
+  string visitor_password_secret_ref = 11;
 }
 
 // The durable record of one anonymous deployment. Nobody owns it and nobody is

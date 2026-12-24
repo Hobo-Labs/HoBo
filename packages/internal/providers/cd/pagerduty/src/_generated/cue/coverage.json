@@ -1,0 +1,24 @@
+{
+  "supported": 3,
+  "total": 3,
+  "definitions": [
+    {
+      "name": "PagerDutyId",
+      "file": "pagerduty.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "OwnerRef",
+      "file": "pagerduty.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "PagerDutyConfig",
+      "file": "pagerduty.cue",
+      "line": 6,
+      "supported": true
+    }
+  ]
+}

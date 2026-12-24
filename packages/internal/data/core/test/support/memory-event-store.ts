@@ -1,6 +1,7 @@
 import {
 	type AppendOptions,
 	type AppendResult,
+	EVENTSTORE_LIMITS,
 	type EventEnvelope,
 	type EventInput,
 	type EventPosition,
@@ -104,10 +105,12 @@ export function createMemoryEventStore(clock: () => string): MemoryEventStore {
 		},
 		async *readAll(options = {}) {
 			const after = options.after ?? parseEventPosition(0);
+			const { maxReadPage } = EVENTSTORE_LIMITS;
+			const limit = Math.min(options.limit ?? maxReadPage, maxReadPage);
 			let yielded = 0;
 			for (const item of log) {
 				if (item.position <= after) continue;
-				if (options.limit !== undefined && yielded >= options.limit) return;
+				if (yielded >= limit) return;
 				yielded += 1;
 				yield item;
 			}

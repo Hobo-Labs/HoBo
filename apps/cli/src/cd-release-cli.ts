@@ -5,6 +5,7 @@ import {
 	isReleaseTrail,
 	isVerifiedRevision,
 	isWindowHold,
+	keepSetCommand,
 	parseReleaseActionResponse,
 	RELEASE_ACTION_REASONS,
 	RELEASE_ROLLOUT_STATUSES,
@@ -74,6 +75,7 @@ const assignment = z
 		account: label.optional(),
 		resourceId: label.optional(),
 		predecessorId: label.optional(),
+		currentSetId: label.optional(),
 		stateVersion: label.optional(),
 		unit: label.optional(),
 		environment: label.optional(),
@@ -293,12 +295,17 @@ type OperationWatch = {
 	previous?: z.infer<typeof detail>;
 	pending: boolean;
 };
-function lineageLines({ hold, stable, breach }: z.infer<typeof assignment>) {
+function lineageLines(step: z.infer<typeof assignment>) {
+	const { hold, stable, breach } = step;
+	const keepSet = keepSetCommand(step);
 	const lines = [
 		stable
 			? `Stable ${stable.version} ${stable.revision} release ${stable.releaseId}`
 			: "Stable none verified",
 		...(hold ? [`Held ${hold}`] : []),
+		...(keepSet
+			? [`On the CD host: ${keepSet}`, "Then propose a new plan."]
+			: []),
 	];
 	if (!breach) return lines;
 	const { previous } = breach;

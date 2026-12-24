@@ -15,6 +15,9 @@ import {
 	parseRunsPage,
 	type QueueRun,
 	queuedPull,
+	RATE_LIMIT_BUDGET_MS,
+	RATE_LIMIT_MIN_WAIT_MS,
+	RATE_LIMIT_WAIT_MS,
 	reapCandidates,
 	shouldDryRun,
 } from "../ci/merge-queue-reaper.mts";
@@ -132,8 +135,11 @@ describe("the reaper run", () => {
 	it("cancels the orphaned run and not the live one", async () => {
 		const cancelled: string[] = [];
 		const lines: string[] = [];
-		const code = await main(env("false"), fakeApi(cancelled), NOW, (line) =>
-			lines.push(line),
+		const code = await main(
+			env("false"),
+			fakeApi(cancelled),
+			() => NOW,
+			(line) => lines.push(line),
 		);
 		assert.equal(code, 0);
 		assert.deepEqual(cancelled, [
@@ -152,13 +158,195 @@ describe("the reaper run", () => {
 
 	it("cancels nothing in a dry run", async () => {
 		const cancelled: string[] = [];
-		const code = await main(env("true"), fakeApi(cancelled), NOW, () => {});
+		const code = await main(
+			env("true"),
+			fakeApi(cancelled),
+			() => NOW,
+			() => {},
+		);
 		assert.equal(code, 0);
 		assert.deepEqual(cancelled, []);
 	});
 
+	const throughOutage = async (
+		outageMs: number,
+		refuse: (nowMs: number) => Response,
+	) => {
+		const cancelled: string[] = [];
+		const waits: number[] = [];
+		const lines: string[] = [];
+		const waited = () => waits.reduce((sum, ms) => sum + ms, 0);
+		const api = fakeApi(cancelled);
+		const outcome = await main(
+			env("false"),
+			async (input, init) =>
+				waited() < outageMs ? refuse(NOW + waited()) : api(input, init),
+			() => NOW + waited(),
+			(line) => lines.push(line),
+			async (ms) => {
+				waits.push(ms);
+			},
+		).catch((error: Error) => error.message);
+		return { outcome, cancelled: cancelled.length, waits, lines };
+	};
+	const secondaryLimit = () =>
+		Response.json(
+			{ message: "You have exceeded a secondary rate limit." },
+			{ status: 403, headers: { "x-ratelimit-remaining": "900" } },
+		);
+
+	it("waits out a rate limit and then cancels the orphan", async () => {
+		const reset = (nowMs: number) =>
+			Response.json(
+				{},
+				{
+					status: 403,
+					headers: {
+						"x-ratelimit-remaining": "0",
+						"x-ratelimit-reset": String(nowMs / 1000 + 45),
+					},
+				},
+			);
+		for (const [refuse, waits] of [
+			[secondaryLimit, [RATE_LIMIT_WAIT_MS]],
+			[() => new Response("", { status: 429 }), [RATE_LIMIT_WAIT_MS]],
+			[
+				() =>
+					new Response("", { status: 403, headers: { "retry-after": "20" } }),
+				[20_000, 20_000],
+			],
+			[
+				() =>
+					new Response("", { status: 429, headers: { "retry-after": "0" } }),
+				[RATE_LIMIT_MIN_WAIT_MS, RATE_LIMIT_MIN_WAIT_MS],
+			],
+			[reset, [45_000]],
+		] as const) {
+			const result = await throughOutage(30_000, refuse);
+			assert.equal(result.outcome, 0);
+			assert.equal(result.cancelled, 1);
+			assert.deepEqual(result.waits, waits);
+			assert.match(
+				result.lines[0] ?? "",
+				/answered 4\d\d \(.*reading again in/u,
+			);
+		}
+	});
+
+	it("counts the time its reads take against the wait", async () => {
+		let now = NOW;
+		const waits: number[] = [];
+		const resetMs = NOW + 110_000;
+		const cancelled: string[] = [];
+		const api = fakeApi(cancelled);
+		let reads = 0;
+		const code = await main(
+			env("false"),
+			async (input, init) => {
+				now += 5_000;
+				reads += 1;
+				return reads > 6 && now < resetMs
+					? new Response("", {
+							status: 403,
+							headers: {
+								"x-ratelimit-remaining": "0",
+								"x-ratelimit-reset": String(resetMs / 1000),
+							},
+						})
+					: api(input, init);
+			},
+			() => now,
+			() => undefined,
+			async (ms) => {
+				waits.push(ms);
+				now += ms;
+			},
+		);
+		assert.equal(code, 0);
+		assert.deepEqual(waits, [75_000]);
+		assert.equal(cancelled.length, 1);
+	});
+
+	it("names the limit it gave up on, cancelling nothing", async () => {
+		for (const [refuse, waits, reason] of [
+			[
+				secondaryLimit,
+				[RATE_LIMIT_WAIT_MS, RATE_LIMIT_WAIT_MS],
+				/secondary rate limit refused the request \(900 of unknown requests left\); no run was cancelled/u,
+			],
+			[
+				() =>
+					Response.json(
+						{ message: "API rate limit exceeded for installation." },
+						{ status: 403 },
+					),
+				[RATE_LIMIT_WAIT_MS, RATE_LIMIT_WAIT_MS],
+				/allowance is spent \(unknown of unknown requests left\); no run was cancelled/u,
+			],
+			[
+				() =>
+					new Response("", { status: 429, headers: { "retry-after": "600" } }),
+				[],
+				/retry after 600/u,
+			],
+		] as const) {
+			const result = await throughOutage(Number.POSITIVE_INFINITY, refuse);
+			assert.equal(result.outcome, 1);
+			assert.deepEqual(result.waits, waits);
+			assert.equal(result.cancelled, 0);
+			const last = result.lines.at(-1) ?? "";
+			assert.match(
+				last,
+				/^::error title=hobo-ci-recovery-throttled::merge-queue-reaper: /u,
+			);
+			assert.match(last, reason);
+		}
+	});
+
+	it("fails at once, without blaming a rate limit, when waiting cannot help", async () => {
+		for (const refuse of [
+			() => new Response("", { status: 502 }),
+			() => new Response("", { status: 401 }),
+			() =>
+				Response.json(
+					{ message: "Resource not accessible by integration" },
+					{ status: 403, headers: { "x-ratelimit-remaining": "900" } },
+				),
+		]) {
+			const result = await throughOutage(Number.POSITIVE_INFINITY, refuse);
+			assert.match(String(result.outcome), /answered [45]\d\d \(/u);
+			assert.deepEqual(result.waits, []);
+			assert.deepEqual(result.lines, []);
+		}
+	});
+
+	it("fits both of its waits inside the step's time limit", () => {
+		const minutes =
+			/timeout-minutes: (\d+)\n(?: {8}.*\n)*? {8}run: node scripts\/ci\/merge-queue-reaper\.mts/u.exec(
+				readFileSync(
+					join(
+						import.meta.dirname,
+						"../../.github/workflows/merge-queue-reaper.yml",
+					),
+					"utf8",
+				),
+			)?.[1];
+		assert.equal(minutes, "6");
+		assert.ok(
+			Number(minutes) * 60_000 >= RATE_LIMIT_BUDGET_MS + MIN_AGE_MS + 120_000,
+		);
+	});
+
 	it("refuses to run without a token or repository", async () => {
-		assert.equal(await main({}, fakeApi([]), NOW, () => {}), 2);
+		assert.equal(
+			await main(
+				{},
+				fakeApi([]),
+				() => NOW,
+				() => {},
+			),
+			2,
+		);
 	});
 });
 
@@ -306,7 +494,7 @@ describe("a run whose queue branch the ref listing misses", () => {
 				MERGE_QUEUE_REAPER_DRY_RUN: "false",
 			},
 			fetcher,
-			Date.parse("2026-12-20T07:12:00Z"),
+			() => Date.parse("2026-12-20T07:12:00Z"),
 			() => undefined,
 		);
 		assert.equal(code, 0);
@@ -350,7 +538,7 @@ describe("a run whose queue branch the ref listing misses", () => {
 				MERGE_QUEUE_REAPER_DRY_RUN: "false",
 			},
 			fetcher,
-			Date.parse("2026-12-20T04:32:15Z"),
+			() => Date.parse("2026-12-20T04:32:15Z"),
 			(line) => lines.push(line),
 		);
 		assert.equal(code, 0);
@@ -530,7 +718,7 @@ describe("the reaper workflow against the QueueRecovery model", () => {
 				MERGE_QUEUE_REAPER_DRY_RUN: "false",
 			},
 			fetcher,
-			NOW,
+			() => NOW,
 			() => undefined,
 			async (ms) => {
 				events.push(`wait ${ms}`);

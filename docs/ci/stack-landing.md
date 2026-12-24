@@ -162,7 +162,8 @@ host that serves content checked against a pinned digest is listed in the lane's
 whose cache is empty, so each `tree` lane that uses that config lists
 `github.com` and `release-assets.githubusercontent.com`. The check does not see tests replayed from the build cache, programs
 that are not Node, calls sent through a local proxy, or processes started with
-`NODE_OPTIONS` cleared.
+`NODE_OPTIONS` cleared. `scripts/test/ci-lanes.test.ts` also refuses a `tree` lane whose script names a
+host that `downloads` leaves out.
 
 A pull request that changes a workspace-wide input runs the full
 plan. When only the base changed one, the pull request's own packages and their

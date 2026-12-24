@@ -13,6 +13,7 @@ import { createTrustedVault } from "@hobo-labs/core";
 import { localFleetRequest } from "./fleet-local.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import { loadHoboProfile } from "./hobo-profile.js";
+import type { ApprovedContainerRun } from "./local-container-admission.js";
 import {
 	resolveOidcIssuerConfig,
 	verifyProfileToken,
@@ -94,7 +95,7 @@ export async function operationalSession(input: {
 	sessions: RelayOwnerSessions;
 	present: (confirmation: RelayConfirmation) => Promise<void>;
 	fetch: typeof fetch;
-}): Promise<"local" | "relay" | "denied"> {
+}): Promise<"local" | "relay" | "denied" | ApprovedContainerRun> {
 	const { request, argv, env, sessions, present } = input;
 	const verb = request?.verb ?? "fleet";
 	if (
@@ -143,6 +144,13 @@ export async function operationalSession(input: {
 					current.principal.kind === session.principal.kind
 					? "local"
 					: "denied";
+			}
+			if (request && (verb === "up" || verb === "down" || verb === "claim")) {
+				const { approvedContainerRun } = await import(
+					"./local-container-admission.js"
+				);
+				const approved = await approvedContainerRun(request, env);
+				if (approved) return approved;
 			}
 			if (
 				request &&

@@ -120,6 +120,8 @@ it("serves the approved snapshot and reports the stop once its containers are go
 		expect.objectContaining({ digest: input.digest }),
 		input.executionProjectDir,
 		{},
+		undefined,
+		undefined,
 	);
 	expect(served).toMatchObject({
 		bindleName: "private-service",

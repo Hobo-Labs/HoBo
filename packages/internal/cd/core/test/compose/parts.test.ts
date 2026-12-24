@@ -100,7 +100,7 @@ describe("fail-closed adapters", () => {
 		const sink = recordingSink();
 		const suites = unconfiguredSuites({ telemetry: sink });
 		expect(
-			await suites.supports?.({ suite: "smoke", campId: asCamp("c1") }),
+			await suites.supports({ suite: "smoke", campId: asCamp("c1") }),
 		).toBe(false);
 		expect(sink.points).toEqual([]);
 		const out = await suites.run(

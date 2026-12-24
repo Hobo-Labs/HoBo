@@ -920,12 +920,18 @@ export function selectRelevantChecks(
 		});
 	}
 
-	if (touched(["scripts", "test", "tests"]) || rootConfigChanged) {
+	const rootTestsChanged =
+		touched(["scripts", "test", "tests"]) || rootConfigChanged;
+	if (rootTestsChanged)
 		checks.push({
 			command: "pnpm",
 			args: ["run", "test:root"],
 			reason: "root scripts/tests changed",
 		});
+	if (
+		rootTestsChanged ||
+		touched(["tools/cue-ts", "tools/oxlint", "oxlint.config.ts"])
+	) {
 		const batchRoot =
 			options.promotion &&
 			options.pluginBuildCompleted &&
@@ -944,7 +950,7 @@ export function selectRelevantChecks(
 						turboConcurrencyArg(),
 					],
 			reason:
-				"root scripts/tests must stay type-clean after building workspace dependencies",
+				"root scripts, tests and lint rules must stay type-clean after building workspace dependencies",
 		});
 	}
 

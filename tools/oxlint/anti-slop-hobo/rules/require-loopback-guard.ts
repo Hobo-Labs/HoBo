@@ -1,5 +1,6 @@
-import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
+import type { ESTree, SourceCode } from "@oxlint/plugins";
 import { defineRule } from "@oxlint/plugins";
+import { type Identifier, resolveVariable } from "../shared/nodes.ts";
 
 const HTTP_MODULES = new Set(["http", "node:http"]);
 const LOOPBACK_NAME = /^(?:127(?:\.[0-9]{1,3}){3}|localhost|::1|\[::1\])$/iu;
@@ -15,19 +16,6 @@ type Resolution =
 	  }
 	| { readonly kind: "other" }
 	| { readonly kind: "unresolved" };
-
-function resolveVariable(
-	sourceCode: SourceCode,
-	identifier: ESTree.IdentifierReference,
-): Variable | null {
-	let scope: Scope | null = sourceCode.getScope(identifier);
-	while (scope !== null) {
-		const variable = scope.set.get(identifier.name);
-		if (variable !== undefined) return variable;
-		scope = scope.upper;
-	}
-	return null;
-}
 
 function unwrap(node: Expression): Expression {
 	let current = node;
@@ -48,7 +36,7 @@ function unwrap(node: Expression): Expression {
 
 function assignedValues(
 	sourceCode: SourceCode,
-	identifier: ESTree.IdentifierReference,
+	identifier: Identifier,
 ): Expression[] {
 	const variable = resolveVariable(sourceCode, identifier);
 	if (variable === null) return [];
@@ -113,7 +101,7 @@ function isLoopbackValue(
 
 function importBinding(
 	sourceCode: SourceCode,
-	identifier: ESTree.IdentifierReference,
+	identifier: Identifier,
 ): { readonly source: string; readonly imported: string } | null {
 	const definition = resolveVariable(sourceCode, identifier)?.defs[0];
 	if (
@@ -172,7 +160,7 @@ function isHandler(node: Expression): boolean {
 function enclosingFunctionName(
 	node: ESTree.Node,
 ): ESTree.BindingIdentifier | null {
-	let current: ESTree.Node | null = node.parent ?? null;
+	let current: ESTree.Node | null = node;
 	while (current !== null) {
 		if (current.type === "FunctionDeclaration") return current.id;
 		if (
@@ -192,12 +180,17 @@ function enclosingFunctionName(
 
 function parameterArguments(
 	sourceCode: SourceCode,
-	identifier: ESTree.IdentifierReference,
+	identifier: Identifier,
 ): Expression[] | null {
 	const definition = resolveVariable(sourceCode, identifier)?.defs[0];
 	if (definition?.type !== "Parameter") return null;
 	const owner = definition.node;
-	if (!("params" in owner)) return null;
+	if (
+		owner.type !== "FunctionDeclaration" &&
+		owner.type !== "FunctionExpression" &&
+		owner.type !== "ArrowFunctionExpression"
+	)
+		return null;
 	const index = owner.params.findIndex(
 		(parameter) =>
 			(parameter.type === "Identifier" && parameter.name === identifier.name) ||
@@ -208,7 +201,7 @@ function parameterArguments(
 	const name =
 		owner.type === "FunctionDeclaration"
 			? owner.id
-			: enclosingFunctionName(owner.body);
+			: enclosingFunctionName(owner);
 	if (index < 0 || name === null) return null;
 	const callable = resolveVariable(sourceCode, name);
 	if (callable === null) return null;

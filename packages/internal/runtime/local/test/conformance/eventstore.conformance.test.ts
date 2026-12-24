@@ -46,7 +46,8 @@ describe("@hobo/runtime-local EventStore conformance", () => {
 			},
 		);
 
-		expect(report).toEqual({
+		expect(Object.values(report.assertions)).not.toContain("fail");
+		expect(report).toMatchObject({
 			contract: "hobo.camp-eventstore-runtime-port/v1",
 			backend: "runtime-local",
 			assertions: {

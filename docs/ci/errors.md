@@ -1755,7 +1755,7 @@ Returned from `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-usage.ts`.
 Messages:
 
 ```text
-This relay keeps no route journal, so there is no activity to show. Activity needs a relay with a journal: hobo ci serve, a box, or a relay deployed with storage.
+This relay keeps no route journal, so there is no activity to show. Activity needs a relay with a journal: hobo ci serve, a box, or an up-to-date hosted relay.
 ```
 
 ```text

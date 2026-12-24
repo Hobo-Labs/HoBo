@@ -433,6 +433,10 @@ into). The destination is a role of its own rather than a second `event-log`
 point because a verdict lists the *roles* it judged: two points with one role
 would look exactly like one.
 
+`batch` on `rebuild-and-swap` and `stream-handoff` is at most one journal page
+(1,000 events). A larger value reads pages of 1,000, because the event store
+never returns more and a short read means the log has ended.
+
 A `staging-artifact` is never implied; a plan that writes one names it.
 
 Two things enforce the table:

@@ -626,10 +626,17 @@ describe("lanes in a refreshed merge group", () => {
 				([path]) => readFileSync(path, "utf8"),
 			),
 		].some((source) => OUTSIDE_READ.test(source));
+	const undeclaredHosts = (script: string, downloads: readonly string[]) =>
+		[...script.matchAll(/\bhttps?:\/\/([\w.-]+)/gu)]
+			.map(([, host = ""]) => host)
+			.filter((host) => !downloads.includes(host));
 	const misdeclared = (list: readonly Lane[], script: (id: string) => string) =>
 		list
 			.filter(
-				({ verdict, id }) => verdict === "tree" && readsOutside(script(id)),
+				({ verdict, id, downloads }) =>
+					verdict === "tree" &&
+					(readsOutside(script(id)) ||
+						undeclaredHosts(script(id), downloads).length > 0),
 			)
 			.map(({ id }) => id);
 	const laneScript = (id: string) =>
@@ -688,6 +695,19 @@ describe("lanes in a refreshed merge group", () => {
 			),
 			["status"],
 		);
+		const fetches = (downloads: string[]) =>
+			misdeclared(
+				[
+					lane("relay", {
+						events: ["pull_request"],
+						verdict: "tree",
+						downloads,
+					}),
+				],
+				() => 'pinned "https://assets.example.test/relay.tar.gz" "$digest"',
+			);
+		assert.deepEqual(fetches([]), ["relay"]);
+		assert.deepEqual(fetches(["assets.example.test"]), []);
 	});
 });
 

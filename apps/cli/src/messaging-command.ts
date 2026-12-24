@@ -10,6 +10,7 @@ import {
 } from "@hobo/runtime-dapr";
 import { DURABLE_MESSAGING_WIT_INTERFACE } from "@hobo-labs/core";
 import { cloneAsJson, isJsonString } from "./json.js";
+import { readTenant } from "./tenant.js";
 
 export interface MessagingCommandDeps {
 	readonly env?: Record<string, string | undefined>;
@@ -24,11 +25,7 @@ export function createMessagingCommand(
 		run: async ({ args, emitProgress }) => {
 			const env = deps.env ?? process.env;
 			const sub = args[0] ?? "status";
-			const tenantId =
-				deps.tenantId ??
-				(isJsonString(env.HOBO_TENANT) && env.HOBO_TENANT
-					? env.HOBO_TENANT
-					: "local");
+			const tenantId = deps.tenantId ?? readTenant(env) ?? "local";
 			const campId =
 				deps.campId ??
 				(isJsonString(env.HOBO_CAMP) && env.HOBO_CAMP

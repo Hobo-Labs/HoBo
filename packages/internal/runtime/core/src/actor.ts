@@ -1,5 +1,9 @@
 import { isJsonObject, type JsonObject, type JsonValue } from "./json.js";
-import type { ActorHost, ActorLease, FoldEvent } from "./ports.js";
+import {
+	placeDirectActorHost,
+	type ResolveActorPlacementInput,
+} from "./placement.js";
+import type { ActorLease, FoldEvent } from "./ports.js";
 
 export interface ActorHandlerContext<S> {
 	readonly key: string;
@@ -48,11 +52,12 @@ export interface ActorInstance<S, M extends FoldEvent = FoldEvent> {
 }
 
 export function activateActor<S, M extends FoldEvent = FoldEvent>(
-	host: ActorHost,
+	placement: ResolveActorPlacementInput,
 	def: ActorDefinition<S, M>,
 	key: string,
 	options: { holderId: string },
 ): ActorInstance<S, M> {
+	const host = placeDirectActorHost(placement);
 	const actorKey = `${def.name}/${key}`;
 	const lease: ActorLease = host.acquire(actorKey, {
 		holderId: options.holderId,

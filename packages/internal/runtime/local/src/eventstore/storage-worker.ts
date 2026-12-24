@@ -2,8 +2,8 @@ import { parentPort, workerData } from "node:worker_threads";
 import type {
 	AppendOptions,
 	DurableCommitRequest,
+	DurableEventStore,
 	EventInput,
-	ReadAllOptions,
 } from "@hobo/core";
 import {
 	isJsonBigInt,
@@ -38,7 +38,7 @@ export type StorageWorkerRequest =
 	| {
 			id: string;
 			op: "readAll";
-			options?: ReadAllOptions;
+			options: Parameters<DurableEventStore["readAll"]>[0];
 	  }
 	| {
 			id: string;

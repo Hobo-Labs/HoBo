@@ -78,7 +78,7 @@ export function renderRuntimeArtifacts(
 	const recordImports = `import type { ${imports} } from ${JSON.stringify(layout.imports.bindingsSpecifier)};`;
 	const fallbackValidation = renderFallbackValidation(model);
 	const runtimeSource = `import type { DurableEventStore, EventStore, PrincipalRef } from "@hobo/core";
-import { createEventStoreRunIndex, createWorkflowEngine, createWorkflowSweeper, defineWorkflow, workflowName, workflowRunId, type JsonValue, type WorkflowDefinition, type WorkflowEngine, type WorkflowSweeper, type WorkflowSweeperOptions } from ${JSON.stringify(layout.imports.runtimeModule)};
+import { createEventStoreRunIndex, createWorkflowEngine, createWorkflowSweeper, defineWorkflow, workflowName, workflowRunId, WorkflowRunClaimed, type JsonValue, type WorkflowDefinition, type WorkflowEngine, type WorkflowSweeper, type WorkflowSweeperOptions } from ${JSON.stringify(layout.imports.runtimeModule)};
 import { createEventStoreReader, type EventStoreWriter } from ${JSON.stringify(`${layout.imports.runtimeModule}/replay`)};
 ${recordImports}
 
@@ -252,7 +252,14 @@ export function createGeneratedRuntime(options: GeneratedRuntimeOptions) {
     ...replayReader,
     async append(event, expectedSeq) {
       if (expectedSeq === undefined) throw new Error("Generated workflow writes require optimistic concurrency");
-      await options.store.append(event.streamId, [{ type: event.type, v: event.v ?? 1, data: event.data, ...(event.meta === undefined ? {} : { meta: event.meta }) }], appendOptions(expectedSeq));
+      const { deduped } = await options.store.append(event.streamId, [{ type: event.type, v: event.v ?? 1, data: event.data, ...(event.meta === undefined ? {} : { meta: event.meta }) }], appendOptions(expectedSeq));
+      const [recorded] = deduped;
+      if (!recorded) return;
+      const held = objectValue(recorded.data);
+      const written = objectValue(event.data);
+      if (canonicalJson(jsonValue(held)) === canonicalJson(jsonValue(written))) return;
+      if (event.type === "run.ExecutionClaimed" && held.executionId !== written.executionId && typeof held.leaseUntilMs === "number") throw new WorkflowRunClaimed(event.streamId.slice("run/".length), held.leaseUntilMs);
+      throw new Error("Workflow journal " + event.streamId + " already holds a different event at sequence " + event.seq);
     },
   };
   const workflowEngine = createWorkflowEngine({ store: workflowStore });
