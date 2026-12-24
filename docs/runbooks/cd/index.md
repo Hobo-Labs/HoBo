@@ -23,6 +23,7 @@ or the symptom below.
 | `placement-unsatisfiable`; unexpected Camp selection | [Placement](./placement.md) |
 | Fan-out halted, Camps deferred, `fanout-budget-exceeded` | [Fan-out](./fanout.md) |
 | `failover-unsafe`; failover waiting for approval; work did not fail back | [Failover and rebalance](./failover.md) |
+| `escalation-no-responder`, `escalation-undeliverable`, `escalation-advance-failed`; nobody answered a page | [On-call escalation](./escalation.md) |
 | `shadow-required`, `ownership-conflict`, Camp noncompliant | [Policy delivery and posture](./posture.md) |
 | Action denied; agent action recorded as a proposal | [Authorization](./authz.md) |
 | Alerts, SLOs, DORA metrics, reconcile lag | [Telemetry and alerts](./telemetry.md) |

@@ -131,6 +131,17 @@ each is refused unless policy names it **and** the offer discloses it.
 `test/widening.test.ts` asserts both halves for every kind in `WIDENING_KINDS`;
 a permitted-but-hidden downgrade is the failure mode worth testing for.
 
+`expiry.documented-by-provider` is always disclosed and never needs a policy
+entry, because the trust gate has already accepted or refused the evidence
+behind it. It tells the owner that the time limit comes from the provider's
+documentation, names the page and the day a person read it, and says when
+HoBo's own test run saw the resource gone. The page is written without a
+scheme, because an offer never carries a URL.
+
+The compiler gives the trust gate each placed product's definition, so evidence
+that records a check as inapplicable counts only when that definition says the
+same.
+
 ## The offer
 
 `DeploymentOffer` (`hobo.deployment-offer/v1`) carries the recipe id, topology
