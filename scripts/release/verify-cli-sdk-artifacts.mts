@@ -877,11 +877,11 @@ export async function verifyCliSdkArtifacts(
 				},
 			);
 			await writeFile(
-				join(consumer, "iac-tsconfig.json"),
+				join(consumer, "acceptance-tsconfig.json"),
 				JSON.stringify({
 					extends: "./tsconfig.json",
 					compilerOptions: { skipLibCheck: true },
-					include: ["iac-acceptance.mts"],
+					include: ["iac-acceptance.mts", "financial-acceptance.mts"],
 				}),
 			);
 			await exec(
@@ -890,7 +890,7 @@ export async function verifyCliSdkArtifacts(
 					"--",
 					join(consumer, "node_modules/typescript/bin/tsc"),
 					"-p",
-					"iac-tsconfig.json",
+					"acceptance-tsconfig.json",
 				],
 				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
 			);

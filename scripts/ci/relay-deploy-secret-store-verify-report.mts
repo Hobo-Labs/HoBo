@@ -6,7 +6,7 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { redactRelayDeployText } from "./relay-deploy-redaction.mts";
 
-const [jsonPath, stderrPath = "", exitArg = "0"] = process.argv.slice(2);
+const [jsonPath = "", stderrPath = "", exitArg = "0"] = process.argv.slice(2);
 const exitCode = Number.parseInt(exitArg, 10);
 
 type JsonValue =

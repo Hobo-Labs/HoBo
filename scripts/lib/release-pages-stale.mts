@@ -369,7 +369,7 @@ const requestOverHttp: PagesApiRequest = async (url, headers) => {
 export function githubPagesSource(options: {
 	readonly repository: string;
 	readonly token: string;
-	readonly apiUrl?: string;
+	readonly apiUrl?: string | undefined;
 	readonly branch?: string;
 	readonly request?: PagesApiRequest;
 	readonly attempts?: number;

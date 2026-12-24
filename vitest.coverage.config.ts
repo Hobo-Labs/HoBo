@@ -10,8 +10,7 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Plugin } from "vite";
-import { defineConfig } from "vitest/config";
+import { defineConfig, type Plugin } from "vitest/config";
 import { isNodeTestFile } from "./scripts/lib/unit-test-selection.ts";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
@@ -159,7 +158,6 @@ export default defineConfig({
 		coverage: {
 			enabled: true,
 			provider: "v8",
-			all: true,
 			include: [
 				"packages/internal/*/*/src/**/*.ts",
 				"packages/{sdk,core,platform-sdk,engine}/**/index.ts",
