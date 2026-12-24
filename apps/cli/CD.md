@@ -1935,6 +1935,32 @@ stop additional writes. An incident operator needs fresh provider evidence
 before resolving the outcome. Retry only after confirmed absence and a safe
 retry decision. A rejected request exits 1.
 
+A Yard host that stops during `execute` or `recover` leaves the release at
+`UNKNOWN_OUTCOME` two minutes later, once a host runs again. The stopped plan
+stays refused, also with a new command key. To continue:
+
+1. Wait for `UNKNOWN_OUTCOME`.
+2. Run the rollback below with the Camp's current Set. It sends nothing to the
+   provider. Skip it if the Camp has no Set yet.
+3. Propose a new plan.
+
+A Yard with progressive traffic refuses the new plan and needs an incident
+operator.
+
+A plan with a migration depends on whether its Set was recorded:
+
+- Without the Set, propose the same build again. The copy continues where it
+  stopped. A build without the migration is accepted too and leaves the data on
+  the source.
+- With the Set, step 3 is refused. An incident operator reviews a recovery that
+  names the Camp's previous Set as `restoreSetId`, then runs `recover`. The new
+  plan is accepted afterwards. The data stays on the source. Until the stopped
+  copy is settled, no build can migrate this dataset on the Camp.
+
+```sh
+hobo cd rollback --camp south/production --to set-1 --reason settle --idempotency-key settle-1
+```
+
 For a policy mismatch or expired approval, read the current plan again. After
 `STALE_PLAN`, prepare a new proposal and obtain a fresh independent decision.
 After `REVOKED`, renew the scoped session or stop. The repeat read below uses
