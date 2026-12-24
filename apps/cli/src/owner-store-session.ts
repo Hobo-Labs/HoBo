@@ -78,6 +78,7 @@ export interface OwnerStoreEntries {
 		proposed?: ReadonlyMap<string, string>,
 	) => Promise<import("@hobo/relay/preflight").RelayConfigGaps>;
 	read(name: string): Promise<string | undefined>;
+	readonly lookup?: (name: string) => Promise<string | undefined>;
 	write(name: string, value: string): Promise<void>;
 }
 
@@ -250,7 +251,7 @@ export type OwnerRelayFolder = (input: {
 	readonly vault: TrustedVault;
 }) => Promise<OpenedSecretStore | undefined>;
 
-async function readMaterial(
+export async function readMaterial(
 	port: OpenedSecretStore["port"],
 	name: string,
 ): Promise<string | undefined> {
@@ -850,6 +851,13 @@ export function createOwnerStoreSessions(options: {
 				async read(name) {
 					const { current, ref } = opened(name);
 					const value = await readEntry(current, name);
+					if (currentFor(project, family) !== current)
+						throw new OwnerCredentialUnavailable(ref, "no-session");
+					return value;
+				},
+				async lookup(name) {
+					const { current, ref } = opened(name);
+					const value = await readCredential(current.store.port, name, ref);
 					if (currentFor(project, family) !== current)
 						throw new OwnerCredentialUnavailable(ref, "no-session");
 					return value;

@@ -5,21 +5,36 @@ import { killableYard, stopAt, timeout } from "./support/cd-yard-kill.js";
 
 describe.concurrent("a Yard release stopped by kill -9 at every other point", () => {
 	it.for([
-		{ point: "promotionRequested", created: 0 },
-		{ point: "deltaOpened", created: 0 },
-		{ point: "setCreated", created: 1 },
+		{
+			point: "promotionRequested",
+			created: 0,
+			stopped: "never-started",
+			reason: "CONFLICT",
+		},
+		{
+			point: "deltaOpened",
+			created: 0,
+			stopped: "UNKNOWN_OUTCOME",
+			reason: "UNKNOWN_OUTCOME",
+		},
+		{
+			point: "setCreated",
+			created: 1,
+			stopped: "UNKNOWN_OUTCOME",
+			reason: "UNKNOWN_OUTCOME",
+		},
 	] as const)(
 		"replaces a promotion stopped at $point",
 		{ timeout },
-		async ({ point, created }, test) => {
+		async ({ point, created, stopped, reason }, test) => {
 			const { expect } = test;
 			const yard = await killableYard(test);
 			const first = await yard.ship(yard.one, "none");
 			const plan = await yard.operator.prepare(yard.two, live, first);
 			await yard.killDuring(plan, "execute", stopAt[point]);
 			expect(await yard.resubmitted(plan, "execute")).toEqual({
-				stopped: "UNKNOWN_OUTCOME",
-				reason: "UNKNOWN_OUTCOME",
+				stopped,
+				reason,
 			});
 			const [current] = await yard.sets();
 			if (!current) throw new Error("Missing current Set");

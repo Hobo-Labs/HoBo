@@ -65,7 +65,7 @@ export async function clearWork(host: BackupHost, work: string) {
 	if (pid && (await host.commandLine(pid)).includes(work))
 		throw new BackupFailure(
 			"busy",
-			"An earlier backup is still starting Nod’s services again. Wait a minute, then retry.",
+			"An earlier backup or restore is still finishing. Wait a minute, then retry.",
 		);
 	await rm(work, { recursive: true, force: true });
 	await mkdir(work, { mode: 0o700 });
@@ -170,37 +170,47 @@ const withoutDependencies = (compose: string) =>
 		name === "depends_on" ? undefined : value,
 	);
 
-async function runScript(
-	{ composePath, host, revision, script, signal, work }: CaptureInput,
-	projectName: string,
-	staged: string,
+export const placeholderSettings = (projectName: string) =>
+	[
+		`COMPOSE_PROJECT_NAME=${projectName}`,
+		`NOD_AUTH_TOKEN=${absent}`,
+		`NOD_VAULT_KEY=${absent}`,
+		`NOD_POSTGRES_PASSWORD=${absent}`,
+		"MODEL_PATH=/dev/null",
+		"",
+	].join("\n");
+
+export async function runNodScript(
+	{
+		composePath,
+		host,
+		revision,
+		script,
+		signal,
+		work,
+	}: Pick<
+		CaptureInput,
+		"composePath" | "host" | "revision" | "script" | "signal" | "work"
+	>,
+	args: readonly string[],
+	settings?: string,
 ) {
 	const installation = join(work, "installation");
 	await mkdir(installation, { mode: 0o700 });
-	const path = join(installation, "backup.sh");
+	const path = join(installation, "nod.sh");
 	await copyFile(script, path);
 	await writeFile(
 		join(installation, "compose.yaml"),
 		withoutDependencies(await readFile(composePath, "utf8")),
 	);
 	await writeFile(join(installation, "source-revision"), `${revision}\n`);
-	await writeFile(
-		join(installation, ".env"),
-		[
-			`COMPOSE_PROJECT_NAME=${projectName}`,
-			`NOD_AUTH_TOKEN=${absent}`,
-			`NOD_VAULT_KEY=${absent}`,
-			`NOD_POSTGRES_PASSWORD=${absent}`,
-			"MODEL_PATH=/dev/null",
-			"",
-		].join("\n"),
-		{ mode: 0o600 },
-	);
+	if (settings !== undefined)
+		await writeFile(join(installation, ".env"), settings, { mode: 0o600 });
 	signal.throwIfAborted();
 	const errorsTo = join(work, "errors");
 	const stop = new AbortController();
 	const { pid, finished } = await host.script(
-		[path, staged],
+		[path, ...args],
 		errorsTo,
 		AbortSignal.any([signal, stop.signal]),
 	);
@@ -211,8 +221,22 @@ async function runScript(
 		await finished;
 		throw error;
 	}
-	if ((await finished) === 0) return;
-	const errors = (await readFile(errorsTo, "utf8")).slice(-errorBytes);
+	return (await finished) === 0
+		? undefined
+		: (await readFile(errorsTo, "utf8")).slice(-errorBytes);
+}
+
+async function runBackupScript(
+	input: CaptureInput,
+	projectName: string,
+	staged: string,
+) {
+	const errors = await runNodScript(
+		input,
+		[staged],
+		placeholderSettings(projectName),
+	);
+	if (errors === undefined) return;
 	if (/no space left|quota exceeded/iu.test(errors))
 		throw new BackupFailure(
 			"disk-full",
@@ -245,7 +269,7 @@ async function pauseAndCopy(
 	});
 	input.onPause();
 	const measure = observed ? await watchDowntime(reachable) : async () => null;
-	const outcome = await runScript(input, projectName, staged).then(
+	const outcome = await runBackupScript(input, projectName, staged).then(
 		() => undefined,
 		(error) =>
 			asBackupFailure(

@@ -23,11 +23,11 @@ import {
 	type CommandModule,
 	deploymentIdFor,
 	hasHostingCustody,
+	loadProjectManifest,
 	type YardRuntime,
 } from "@hobo/commands";
-import { collectStream } from "@hobo/control-plane";
+import { collectStream, manifestHostingPolicy } from "@hobo/control-plane";
 import { HoboHomeUnavailable } from "@hobo/core/hobo-home";
-import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
 import { z } from "zod";
 import {
 	type LocalDeploymentLaunch,
@@ -72,6 +72,14 @@ import {
 	isLocalWorkerPhase,
 	type LocalStartPhase,
 } from "./local-start-phase.js";
+import type { LocalTrial } from "./local-trial.js";
+import {
+	holdLocalDeployment,
+	LocalDeploymentOwnerError,
+	localDeploymentHidden,
+	openLocalDeploymentEvents,
+	visibleDeployment,
+} from "./project-ownership.js";
 import { outputSelectionRefusal } from "./static-site.js";
 import { typescriptLoaderFile } from "./typescript-loader-file.js";
 
@@ -252,9 +260,7 @@ export async function recordLocalDeployment(
 	event: "deployment.LocalStarted" | "deployment.LocalStopped",
 	reason: string,
 ) {
-	const store = createRuntimeLocalEventStore({
-		dataDir: join(directory(receipt.projectDir), "local-deployment-events"),
-	});
+	const store = openLocalDeploymentEvents(receipt.projectDir);
 	try {
 		const stream = `local:${createHash("sha256").update(receipt.projectDir).digest("hex")}`;
 		const history = await collectStream(store, stream);
@@ -314,7 +320,7 @@ async function stopContainerWorker(child: ChildProcess) {
 	clearTimeout(overdue);
 }
 
-async function readContainerHome(projectDir: string) {
+export async function readContainerHome(projectDir: string) {
 	const path = join(directory(projectDir), CONTAINER_HOME_FILE);
 	if (!present(path)) return undefined;
 	const home: unknown = JSON.parse(
@@ -360,6 +366,7 @@ export async function startLocalDeployment(
 		readonly expectedLeaseId?: string | null;
 		readonly localContainerDigest?: string;
 		readonly localContainerSecrets?: Record<string, string>;
+		readonly localTrial?: LocalTrial | undefined;
 		readonly localContainerAccess?: string | undefined;
 		readonly credentialsCurrent?:
 			| ((leaseId: string | null) => Promise<boolean>)
@@ -378,6 +385,7 @@ export async function startLocalDeployment(
 		staticSite,
 		localContainerDigest,
 		localContainerSecrets,
+		localTrial,
 		localContainerAccess,
 		rotateLocalContainerAccess,
 		credentialsCurrent,
@@ -414,6 +422,7 @@ export async function startLocalDeployment(
 	await mkdir(dir, { recursive: true });
 	const releaseLock = acquireLocalDeploymentLock(dir);
 	try {
+		await holdLocalDeployment(projectDir, Boolean(launch.ttlSeconds));
 		const contentFingerprint = await fingerprintLocalDeployment(
 			projectDir,
 			hoboHome,
@@ -637,6 +646,10 @@ export async function startLocalDeployment(
 						staticSite,
 						expiresAt,
 						localContainerSecrets: secrets,
+						...(localTrial && {
+							localTrialId: localTrial.id,
+							localTrialEndsAt: localTrial.endsAt,
+						}),
 					});
 				},
 			);
@@ -676,6 +689,8 @@ export async function stopLocalDeploymentLease(
 ): Promise<void> {
 	const current = await readLocalDeployment(projectDir);
 	if (!current || current.leaseId !== leaseId) return;
+	if (await localDeploymentHidden(projectDir))
+		throw new LocalDeploymentOwnerError();
 	try {
 		await controlRequest(current, { shutdown: true });
 	} catch (error) {
@@ -789,6 +804,7 @@ export function createLocalDeploymentDownCommand(
 	yardDown?: CommandModule<"down">,
 	stopInterruptedStart = stopInterruptedLocalStart,
 	mounted = mountedVolumes,
+	cloud?: Pick<YardRuntime, "hostingBudgetRequired">,
 ): CommandModule<"down"> {
 	return {
 		implemented: true,
@@ -796,11 +812,13 @@ export function createLocalDeploymentDownCommand(
 			const projectDir = input.context.projectDir ?? input.context.cwd;
 			const selection = outputSelectionRefusal(input.context.cwd, projectDir);
 			if (selection) return selection;
-			const receipt = await readLocalDeployment(projectDir);
+			const localHidden = await localDeploymentHidden(projectDir);
+			const receipt = localHidden
+				? undefined
+				: await readLocalDeployment(projectDir);
 			const deploymentId = deploymentIdFor(projectDir);
-			const recorded = hasHostingCustody(
-				await collectStream(store, `deployment:${deploymentId}`),
-			);
+			const { hidden, events } = await visibleDeployment(store, projectDir);
+			const recorded = hasHostingCustody(events);
 			if (recorded) {
 				if (yardDown && !receipt) {
 					const result = await yardDown.run(input);
@@ -824,10 +842,34 @@ export function createLocalDeploymentDownCommand(
 				};
 			}
 			if (!receipt) {
-				const cleanup = input.flags.whatIf
-					? "none"
-					: await stopUnrecordedStart(projectDir, stopInterruptedStart);
-				const yard = await yardDown?.run(input);
+				const cleanup =
+					input.flags.whatIf || localHidden
+						? "none"
+						: await stopUnrecordedStart(projectDir, stopInterruptedStart);
+				const yard =
+					hidden || (cloud && events.length === 0)
+						? undefined
+						: await yardDown?.run(input);
+				const unseen = cloud !== undefined && !yard;
+				const manifest = unseen
+					? await loadProjectManifest(projectDir)
+					: undefined;
+				if (
+					unseen &&
+					(cloud.hostingBudgetRequired ||
+						(manifest && manifestHostingPolicy(manifest).required)) &&
+					cleanup !== "unconfirmed"
+				)
+					return {
+						ok: false,
+						status: "needs-human",
+						code: "HOBO_HOSTING_AUTHORITY_REQUIRED",
+						message: `${[cleanupNotices[cleanup], "No deployment is recorded here for the account signed in to this project."].filter(Boolean).join(" ")} Paid resources started elsewhere may still be running.`,
+						remediation: [
+							"Run `hobo down` as the owner, on the machine and with the HoBo home that deployed it.",
+						],
+						data: { command: "down", deploymentId },
+					};
 				const result =
 					yard && (yard.code !== "HOBO_CLI_STUB" || cleanup !== "removed")
 						? yard
@@ -836,7 +878,9 @@ export function createLocalDeploymentDownCommand(
 								status: cleanup === "removed" ? "destroyed" : "not_deployed",
 								code: "HOBO_OK",
 								message:
-									cleanup === "none" ? "No local deployment is running" : "",
+									cleanup === "none"
+										? `No deployment is running for the account signed in to this project${unseen ? ". Resources deployed from another machine or HoBo home may still be running" : ""}`
+										: "",
 								data: { command: "down" },
 							};
 				return {

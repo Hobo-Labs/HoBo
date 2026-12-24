@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgv } from "@hobo/commands";
 import { createBrokerAwareUpCommand } from "../../src/broker-up-command.js";
+import { createDefaultYardRuntime } from "../../src/compose.js";
 import type { LocalContainerHost } from "../../src/local-container-engine.js";
 import type { startLocalDeployment } from "../../src/local-deployment.js";
 
@@ -25,6 +26,7 @@ export async function localContainerProject(options: {
 	readonly start?: typeof startLocalDeployment;
 	readonly host?: LocalContainerHost;
 	readonly accessSecret?: string | undefined;
+	readonly trialSeconds?: number;
 	readonly close?: () => Promise<void>;
 }) {
 	const { image, port } = options;
@@ -85,14 +87,20 @@ export default bindle("sealed-notes", (b) => ({
 			files: {},
 			secrets: { ACCESS: "hex", VAULT: "base64" },
 			accessSecret: "accessSecret" in options ? options.accessSecret : "ACCESS",
+			trialSeconds: options.trialSeconds,
 		}),
 		{ mode: 0o600 },
 	);
 	const values = new Map<string, string>();
 	const issued = new Set<string>();
 	const output: string[] = [];
+	const trialRuntime =
+		options.trialSeconds === undefined
+			? undefined
+			: createDefaultYardRuntime({ dataDir: join(hoboHome, "runtime") });
 	const command = createBrokerAwareUpCommand({
 		env: {},
+		...(trialRuntime && { trialRuntime }),
 		persistentLocal: true,
 		openOwnerSession: () => ({
 			establish: async () => ({ status: "established", store: "Infisical" }),

@@ -12,13 +12,14 @@ working directory: they act on the Station's journal and its declared topology.
 |---|---|---|
 | Journal | SQLite at `$HOBO_HOME/cd/journal.sqlite` | `HOBO_CD_SQLITE_PATH`; Postgres (>= 16) with `HOBO_CD_POSTGRES_URL` (`HOBO_CD_POSTGRES_POOL`). More than one replica (`HOBO_CD_REPLICAS`) requires Postgres. |
 | Artifact store | filesystem at `$HOBO_HOME/cd/artifacts` | `HOBO_CD_ARTIFACT_ROOT`; s3-compatible with `HOBO_CD_S3_ENDPOINT` (https), `HOBO_CD_S3_BUCKET`, `HOBO_CD_S3_REGION`, `HOBO_CD_S3_CREDENTIAL_REF` |
-| Tenant / Station | `local` / `local` | `HOBO_TENANT`, `HOBO_STATION` |
+| Tenant / Station | `local` / `local` | `HOBO_TENANT`, `HOBO_STATION`. Spaces around `HOBO_TENANT` are dropped, except by the [release host](#starting-an-authenticated-release-host), which refuses them |
 | Principal | the OS user | `HOBO_USER`; `HOBO_AGENT_ID` makes the session an agent principal (proposal-only unless granted, ADR-0094) |
 | Telemetry | none: nothing is exported | `OTEL_EXPORTER_OTLP_ENDPOINT` (OTLP/HTTP JSON) |
 | Topology | none | `--yard <file,...>` on every `cd`/`incident`/`serve cd` command, and `HOBO_CD_TOPOLOGY=<file,...>` (see [Topology from the repository](#topology-from-the-repository)). Camp ids are `<yard>/<camp>`; label `hobo.cd/management: observe-only` declares an OBSERVE_ONLY Camp |
 | Rails | the journal's Station `rail.*` events | a Rail's `delivery` object (Camp sets, posture, failover, enrollment); a topology file's `rails` export is the Station's Rail while its journal has none active, and the only source of `approvedProviders` placement reads (without it placement refuses `rail-providers-unknown`) |
 | Runner hosts | none | `HOBO_CD_RUNNER_HOST=<agent config.json>` on a runner host: `agent run` registers the runner-host realizer (packages/internal/providers/ci/gh-actions/deploy/runner-fleet/README.md) |
 | Kubernetes fleets | none | `HOBO_CD_KUBE_FLEET=<file.json>`: `{ "ocm": … }` or `{ "karmada": … }` realizer record, optional `clusterProfiles` import (OBSERVE_ONLY Camps) |
+| On-call paging | none | `HOBO_CD_PAGERDUTY_SERVICE_ID`, `HOBO_CD_PAGERDUTY_CREDENTIAL_REF`, `HOBO_CD_PAGERDUTY_FROM_REF` and `HOBO_CD_ON_CALL_ROTATION_ID` (see [On-call paging](#on-call-paging)) |
 | Service tick | 1 s | `HOBO_CD_TICK_MS` |
 | Credential locators | `owner://NAME` from the owner store session (HoBo MCP `choose_secret_store`), and `github-app://<owner>/<repo>`: an installation token the session mints for that repository from HoBo's GitHub App (`HOBO_CI_GITHUB_APP_ID` and `HOBO_CI_GITHUB_APP_PRIVATE_KEY` in the store's relay folder, written when the owner creates the App with its `ci app create` command); each resolved for one use, never stored; anything else, `env://` locators included, is refused. The hosted relay jobs (relay adopt and relay delivery) resolve only the per-job GitHub token their topology names; every other locator there gets the same typed refusal (`OwnerCredentialUnavailable`) | any `CredentialResolver` |
 
@@ -27,6 +28,37 @@ a Camp without Station cutover routing offers no traffic capability (a required
 canary is refused as `progressive-unsupported`), and an unrouted NOTIFY is
 dropped and counted. A reconciler mode with no realizer is refused with
 `compose-realizer-missing`.
+
+## On-call paging
+
+A pipeline `NOTIFY` hook whose `ref` is the on-call channel pages the person on
+call in PagerDuty. If nobody acknowledges in time, HoBo pages the next person.
+Every other channel keeps its own route.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `HOBO_CD_PAGERDUTY_SERVICE_ID` | required | The PagerDuty service that owns the incidents |
+| `HOBO_CD_PAGERDUTY_CREDENTIAL_REF` | required | `owner://NAME` of the PagerDuty API key |
+| `HOBO_CD_PAGERDUTY_FROM_REF` | required | `owner://NAME` of a PagerDuty user's email address |
+| `HOBO_CD_PAGERDUTY_REGION` | `us` | `us` or `eu` |
+| `HOBO_CD_ON_CALL_ROTATION_ID` | required | The PagerDuty escalation policy that lists who is on call |
+| `HOBO_CD_ON_CALL_CHANNEL` | `on-call` | The channel name used in the hook |
+| `HOBO_CD_ON_CALL_ACK_TIMEOUT_MS` | `300000` | Time to acknowledge before the next person is paged |
+| `HOBO_CD_ON_CALL_MAX_ROUNDS` | `3` | How often HoBo goes through the rotation |
+
+Set the required values together. A partial or invalid set refuses every CD
+command with `cd-on-call-invalid`. Paging reads both references
+through the same owner's store session that Camps use. While that store does not
+open, `hobo serve cd` still starts and prints a warning. After the first check,
+`/readyz` lists `step:escalations` as failed, even when nobody is being paged. The
+server itself stays ready, because deployments still run. Pages wait
+in the journal and are sent once the store opens. `hobo serve cd` must be
+running, because its tick is what escalates. A failed deployment does not stop an escalation. An
+escalation that fails or hangs does not stop deployments: the host reports it
+as failed, does not count that pass towards readiness, and tries again on the
+next one. `--simulate` checks the settings and pages nobody.
+The [escalation runbook](../../docs/runbooks/cd/escalation.md) covers a page
+that nobody answers.
 
 ## Topology from the repository
 
@@ -1257,6 +1289,9 @@ target as `Stable`. After a promotion it has the candidate's digest. A failed
 step prints `HEALTH_BREACH`, the previous healthy version and digest, and the
 command that opens that release. `Restored by plan` appears once a restore
 passes. A target waiting for its change window prints `Held OUTSIDE_WINDOW`.
+A target that ended as `UNKNOWN_OUTCOME` prints the `hobo cd rollback` command
+that names its Camp's current Set. Run it on the CD host, then propose a new
+plan.
 A version or revision that looks like a credential is refused, not printed.
 The final lines give the reasons for a hold, such as `OUTSIDE_WINDOW`,
 `APPROVAL_REQUIRED`, `DENIED` or `HEALTH_UNKNOWN`. A read with any of these
@@ -1956,9 +1991,11 @@ If the execution response disappears, query the known operation first. Without
 its ID, repeat the exact original command as the same actor with the same body
 and idempotency key to retrieve the recorded decision. A changed body can return
 `CONFLICT`. A running or uncertain operation exits 3. For `UNKNOWN_OUTCOME`,
-stop additional writes. An incident operator needs fresh provider evidence
-before resolving the outcome. Retry only after confirmed absence and a safe
-retry decision. A rejected request exits 1.
+stop additional writes and check what the destination serves. Open the release
+with `releases show`. If it prints a `hobo cd rollback` command, run that on the
+CD host and then propose a new plan. If it offers `resolve-uncertain`, an
+incident operator needs fresh provider evidence first. Retry only after confirmed
+absence and a safe retry decision. A rejected request exits 1.
 
 A Yard host that stops during `execute` or `recover` leaves the release at
 `UNKNOWN_OUTCOME` two minutes later, once a host runs again. The stopped plan

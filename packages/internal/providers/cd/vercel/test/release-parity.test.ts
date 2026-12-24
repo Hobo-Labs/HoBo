@@ -308,6 +308,36 @@ it("names the step hold, the unhealthy target, drift and a refused recovery wher
 	]);
 }, 30_000);
 
+it("gives the same way out of an unknown outcome in the CLI and the dashboard", async () => {
+	const interrupt = async (name: string, setId?: string) => {
+		world.observe(app(name), {});
+		return world.interrupt(
+			{ app: app(name), version: "2.4.0", generation: 0 },
+			setId,
+		);
+	};
+	const text = async (planId: string) => {
+		const printed = await command("reader", ["plans", "show", planId]);
+		expect(printed.exitCode).toBe(3);
+		return printed.stdout + printed.stderr;
+	};
+	const unset = await interrupt("unset");
+	expect(await rows(unset.releaseId)).toEqual([
+		"Held: The result of this step is unknown, and this plan cannot run again. Check what the destination serves, then propose a new plan. · UNKNOWN_OUTCOME",
+	]);
+	expect(await text(unset.planId)).not.toContain("hobo cd rollback");
+
+	const setId = "set_0123456789abcdef";
+	const kept = await interrupt("kept", setId);
+	const keep = `hobo cd rollback --camp production --to ${setId} --reason unknown-outcome --idempotency-key keep-${kept.operationId}`;
+	expect(await rows(kept.releaseId)).toEqual([
+		`Held: The result of this step is unknown, and this plan cannot run again. Check what the destination serves. Run this on the CD host, then propose a new plan: ${keep} · UNKNOWN_OUTCOME`,
+	]);
+	expect(await text(kept.planId)).toContain(
+		`On the CD host: ${keep}\nThen propose a new plan.`,
+	);
+}, 30_000);
+
 it("marks an open failed release stale when another release restores its target", async () => {
 	const name = app("watched");
 	const { candidate } = await failed(name);

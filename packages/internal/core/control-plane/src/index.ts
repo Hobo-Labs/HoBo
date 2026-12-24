@@ -117,7 +117,6 @@ export {
 	deploymentStreamId,
 	type GatewayContext,
 	type GatewayDeps,
-	UnauthorizedCommandError,
 } from "./gateway/gateway.js";
 export type {
 	HostingReservationIdentity,
@@ -214,6 +213,7 @@ export {
 	runCompensation,
 	runOrchestrator,
 	samePrincipal,
+	UnauthorizedCommandError,
 } from "./orchestrator/index.js";
 export {
 	type CapabilityVerdict,
