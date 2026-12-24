@@ -400,6 +400,34 @@ export const fanoutCost = {
 changed fields. `drift.proposedDiff` lists the same resources when the drift
 policy proposes a change, and is empty otherwise. The journal keeps field
 names and an outputs hash, so neither list has the old or new values.
+
+What names a changed field depends on where the Camp runs:
+
+| Camp | `drift.resources[].fields` |
+| --- | --- |
+| Machine | The path of each file that was changed, added or removed |
+| Container Yard | `artifactDigest`, when its executor reports another image |
+| Resolver component | The fields its component reports |
+| OCM, Karmada or GitOps | Empty; only the drift class is known |
+
+A removed installation or container has the class `deleted`. An edit inside a
+running container leaves its image digest unchanged. It shows as drift only if
+the Yard's executor reports a different digest. HoBo's own native executor
+refuses another image instead of reporting it, so that Camp is `BLOCKED` with
+`catalog-binding-invalid` and no drift. A host that does not answer
+reports `realize-failed` and no drift.
+
+A drifted machine or container is `BLOCKED`, and CD does not overwrite the
+edit. To recover:
+
+- **Container:** remove it, then promote or roll back to another release. A
+  release is not delivered over a container that CD does not recognize. On an
+  Alchemy Yard, put the released image back instead: Alchemy still lists a
+  removed resource, so CD can neither report it as `deleted` nor replace it.
+- **Machine that runs a service:** restore the listed files. CD will not
+  replace a release it could not return to.
+- **Machine with files only:** promote or roll back to another release.
+
 `GET /v1/cd/camps/{id}/status` returns the same `drift` object.
 
 ### Promotion graph over MCP

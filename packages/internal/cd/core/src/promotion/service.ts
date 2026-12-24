@@ -575,15 +575,60 @@ export function createPromotionService(
 			);
 	}
 
+	async function dropRolloutDelta(
+		current: SetRecord,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<void> {
+		const campId = asCamp(current.campId);
+		const left = await d.desired.pending(campId);
+		if (
+			left?.intent !== "rollback" ||
+			left.proposal ||
+			left.changes.length > 0 ||
+			left.baseSetId !== current.setId ||
+			left.deltaId.startsWith(DELTA_PREFIX)
+		)
+			return;
+		await claim.run(() =>
+			d.desired.reject(
+				asDelta(left.deltaId),
+				[
+					reason(
+						PROMOTION_REASON.superseded,
+						"a rollback of the Camp replaced this Delta",
+						"Nothing to do; the current operation proceeds.",
+						campId,
+					),
+				],
+				ctx,
+			),
+		);
+	}
+
 	async function isAbandoned(
 		delta: DeltaRecord,
 		claim: CampClaim,
 	): Promise<boolean> {
 		if (
 			delta.intent === "posture-remediate" ||
-			(delta.intent === "rollback" && !delta.deltaId.startsWith(DELTA_PREFIX))
+			(delta.intent === "rollback" && delta.proposal)
 		)
 			return false;
+		if (delta.intent === "rollback" && !delta.deltaId.startsWith(DELTA_PREFIX))
+			return (
+				delta.changes.length === 0 &&
+				(await views()).some((view) => {
+					const progress = view.camps.get(delta.campId);
+					return (
+						progress?.terminal !== undefined &&
+						progress.steps.get(STEP.applied)?.handle === delta.baseSetId &&
+						progress.steps
+							.get(STEP.compensated)
+							?.handle.startsWith("rollback rollback_") === true
+					);
+				})
+			);
 		return (await views()).every((view) => {
 			const progress = view.camps.get(delta.campId);
 			const operation = operationOf(view);
@@ -2182,6 +2227,7 @@ export function createPromotionService(
 			};
 		}
 		if (target.setId === current.setId) {
+			await dropRolloutDelta(current, ctx, claim);
 			await dropAbandoned(campId, "", ctx, claim);
 			return { ok: true, value: current };
 		}
@@ -2222,6 +2268,8 @@ export function createPromotionService(
 			intent: "rollback",
 		});
 		if (!(await d.desired.get(asDelta(delta.deltaId)))) {
+			if (delta.changes.length === 0)
+				await dropRolloutDelta(current, ctx, claim);
 			const opened = await openDelta(delta, ctx, claim);
 			if (!opened.ok) return opened;
 		}
