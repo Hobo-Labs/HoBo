@@ -10,6 +10,7 @@ import {
 	SubscriptionRecordSchema,
 } from "../_generated/cd_pb.js";
 import { CD_DEFAULTS, SOURCE_SCHEMA } from "../events.js";
+import { readJournal } from "../journal.js";
 import type { CdBase, CiEventReader } from "../ports.js";
 import { CI_RESULT_EVENT } from "../sources/drivers/hobo-ci.js";
 import { isRecord } from "../sources/json.js";
@@ -20,7 +21,7 @@ export function createJournalCiEventReader(base: CdBase): CiEventReader {
 			after && /^\d+$/.test(after)
 				? parseEventPosition(BigInt(after))
 				: undefined;
-		for await (const { position, event } of base.store.readAll({
+		for await (const { position, event } of readJournal(base.store, {
 			tenant: base.tenant,
 			filter: { type: CI_RESULT_EVENT },
 			...(start !== undefined && { after: start }),

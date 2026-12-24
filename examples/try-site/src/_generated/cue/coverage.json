@@ -1,0 +1,102 @@
+{
+  "supported": 16,
+  "total": 16,
+  "definitions": [
+    {
+      "name": "Micros",
+      "file": "checkout_evidence.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "ElapsedMs",
+      "file": "checkout_evidence.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "Percent",
+      "file": "checkout_evidence.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Host",
+      "file": "checkout_evidence.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Stage",
+      "file": "checkout_evidence.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "EvidenceOffer",
+      "file": "checkout_evidence.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "EvidenceDecision",
+      "file": "checkout_evidence.cue",
+      "line": 16,
+      "supported": true
+    },
+    {
+      "name": "EvidenceRoute",
+      "file": "checkout_evidence.cue",
+      "line": 25,
+      "supported": true
+    },
+    {
+      "name": "EvidenceHealth",
+      "file": "checkout_evidence.cue",
+      "line": 30,
+      "supported": true
+    },
+    {
+      "name": "EvidenceRequest",
+      "file": "checkout_evidence.cue",
+      "line": 39,
+      "supported": true
+    },
+    {
+      "name": "EvidenceRefusal",
+      "file": "checkout_evidence.cue",
+      "line": 47,
+      "supported": true
+    },
+    {
+      "name": "EvidenceFault",
+      "file": "checkout_evidence.cue",
+      "line": 53,
+      "supported": true
+    },
+    {
+      "name": "EvidenceTotals",
+      "file": "checkout_evidence.cue",
+      "line": 59,
+      "supported": true
+    },
+    {
+      "name": "EvidenceApproval",
+      "file": "checkout_evidence.cue",
+      "line": 72,
+      "supported": true
+    },
+    {
+      "name": "EvidenceRun",
+      "file": "checkout_evidence.cue",
+      "line": 79,
+      "supported": true
+    },
+    {
+      "name": "CheckoutEvidence",
+      "file": "checkout_evidence.cue",
+      "line": 90,
+      "supported": true
+    }
+  ]
+}

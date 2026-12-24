@@ -224,7 +224,7 @@ describe("createImportCommand", () => {
 			expect(adoptions.length).toBe(1);
 			const adoptedFact = adoptions[0]?.data;
 			expect(
-				isJsonObject(adoptedFact) && adoptedFact.resource === "legacy-db",
+				isJsonObject(adoptedFact) && adoptedFact.resourceId === "legacy-db",
 			).toBe(true);
 			expect(
 				isJsonObject(adoptedFact) ? adoptedFact.lifecycle : undefined,
@@ -232,6 +232,12 @@ describe("createImportCommand", () => {
 				reconcile: "drift-detect-only",
 				destroy: "retain",
 			});
+
+			const cli = createComposedHoboCli({ yardRuntime: runtime });
+			const status = async (...args: string[]) =>
+				JSON.parse((await cli.run([...args, "--json"], { cwd })).stdout).status;
+			expect(await status("inspect")).not.toBe("no_history");
+			expect(await status("claim", "acme")).toBe("claimed");
 		});
 	});
 

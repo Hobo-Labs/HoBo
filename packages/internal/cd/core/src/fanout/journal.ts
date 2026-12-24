@@ -8,13 +8,13 @@ import {
 	toJson,
 } from "@bufbuild/protobuf";
 import {
-	type DurableEventStore,
 	type EventEnvelope,
 	type EventInput,
 	EventStoreError,
 	type PrincipalRef,
 } from "@hobo/core";
 import { type ReasonRecord, ReasonRecordSchema } from "../_generated/cd_pb.js";
+import { type CdEventStore, readJournal } from "../journal.js";
 import type { OtelMetricPoint, TelemetrySink } from "../ports.js";
 import { emitMetrics } from "../telemetry/advisory.js";
 
@@ -104,7 +104,7 @@ export function jsonStrings(value: JsonValue | undefined): string[] {
 }
 
 export async function readStream(
-	store: DurableEventStore,
+	store: CdEventStore,
 	streamId: string,
 ): Promise<EventEnvelope[]> {
 	const out: EventEnvelope[] = [];
@@ -113,13 +113,13 @@ export async function readStream(
 }
 
 export async function streamsWith(
-	store: DurableEventStore,
+	store: CdEventStore,
 	type: string,
 	tenant: string,
 ): Promise<string[]> {
 	const seen = new Set<string>();
 	const out: string[] = [];
-	for await (const entry of store.readAll({ filter: { type }, tenant })) {
+	for await (const entry of readJournal(store, { filter: { type }, tenant })) {
 		if (seen.has(entry.event.streamId)) continue;
 		seen.add(entry.event.streamId);
 		out.push(entry.event.streamId);
@@ -128,18 +128,18 @@ export async function streamsWith(
 }
 
 export async function eventsOf(
-	store: DurableEventStore,
+	store: CdEventStore,
 	type: string,
 	tenant: string,
 ): Promise<EventEnvelope[]> {
 	const out: EventEnvelope[] = [];
-	for await (const entry of store.readAll({ filter: { type }, tenant }))
+	for await (const entry of readJournal(store, { filter: { type }, tenant }))
 		out.push(entry.event);
 	return out;
 }
 
 export type AppendInput = Readonly<{
-	store: DurableEventStore;
+	store: CdEventStore;
 	streamId: string;
 	expectedSeq: number;
 	events: readonly EventInput[];
@@ -178,7 +178,7 @@ export type LeaseRunner = <T>(
 ) => Promise<{ held: true; value: T } | { held: false }>;
 
 export function leaseRunner(
-	store: DurableEventStore,
+	store: CdEventStore,
 	tenant: string,
 	holderId: string,
 	ttlMs: number,

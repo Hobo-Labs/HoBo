@@ -45,6 +45,13 @@ import {
 	readContainerApproval,
 } from "./local-container-plan.js";
 import {
+	isLocalCredential,
+	ownerEntryPrefix,
+	refuseInactiveCopy,
+	refuseUnfinishedRestore,
+} from "./local-container-restore.js";
+import { trackFirstSetup } from "./local-container-setup.js";
+import {
 	fingerprintLocalDeployment,
 	isLocalDeploymentFingerprint,
 	localDeploymentSnapshotDirectory,
@@ -59,6 +66,7 @@ import { ownerStoreEnvironment } from "./owner-store-env.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import {
 	createOwnerStoreSessions,
+	OwnerCredentialUnavailable,
 	type OwnerSignIn,
 	type OwnerStoreSessions,
 } from "./owner-store-session.js";
@@ -151,15 +159,6 @@ export async function localAccessCredential(
 	}
 }
 
-function isCredential(
-	value: string | undefined,
-	encoding: "hex" | "base64",
-): value is string {
-	if (!value) return false;
-	const bytes = Buffer.from(value, encoding);
-	return bytes.length === 32 && bytes.toString(encoding) === value;
-}
-
 export interface LocalAccessRotation {
 	readonly entry: string;
 	readonly save: () => Promise<Record<string, string>>;
@@ -221,6 +220,7 @@ export async function resolveLocalContainerSecrets(
 		return signedOut;
 	};
 	try {
+		refuseUnfinishedRestore(input.hoboHome, id);
 		const declared = Object.entries(approval.secrets).flatMap(
 			([key, encoding]) => (encoding ? [{ key, encoding }] : []),
 		);
@@ -232,12 +232,14 @@ export async function resolveLocalContainerSecrets(
 				current: async () => true,
 				[Symbol.asyncDispose]: async () => undefined,
 			};
-		if (
-			session &&
-			(await session.establish(input.projectDir, "cd")).status !== "established"
-		)
-			throw new Error(
-				"Sign in to the CD owner store before starting this Bindle",
+		const state = await session?.establish(input.projectDir, "cd");
+		if (state && state.status !== "established")
+			throw new LocalCredentialRefusal(
+				"store_unavailable",
+				[],
+				state.status === "unchosen"
+					? "No store is chosen for this project"
+					: `Sign-in did not complete (${state.code})${state.reason ? `: ${state.reason}` : ""}`,
 			);
 		const entries =
 			input.ownerEntries ?? session?.entries(input.projectDir, "cd");
@@ -246,18 +248,41 @@ export async function resolveLocalContainerSecrets(
 				"Local containers require an established CD owner session",
 			);
 		const existing = await installed(projectName);
+		await refuseInactiveCopy(input.hoboHome, id, entries).catch((error) => {
+			if (
+				error instanceof OwnerCredentialUnavailable &&
+				error.reason === "no-session"
+			)
+				throw new LocalCredentialRefusal(
+					"store_unavailable",
+					[],
+					"This session is not signed in to a store",
+				);
+			throw error;
+		});
 		const rotationRead = await lastRotation();
 		const credentials = [];
 		for (const { key, encoding } of declared) {
-			const name = `HOBO_${id.slice(0, 16).toUpperCase()}_${key}`;
-			const stored = await entries.read(name);
+			const name = `${ownerEntryPrefix(id)}${key}`;
+			const stored = await entries.read(name).catch((error) => {
+				if (
+					error instanceof OwnerCredentialUnavailable &&
+					error.reason === "no-session"
+				)
+					throw new LocalCredentialRefusal(
+						"store_unavailable",
+						[],
+						"This session is not signed in to a store",
+					);
+				throw error;
+			});
 			credentials.push({ key, encoding, name, stored });
 		}
 		const unusable = credentials.filter(
 			({ key, encoding, stored }) =>
 				key !== rotating &&
 				(existing || stored !== undefined) &&
-				!isCredential(stored, encoding),
+				!isLocalCredential(stored, encoding),
 		);
 		if (unusable.length)
 			throw new LocalCredentialRefusal(
@@ -272,7 +297,7 @@ export async function resolveLocalContainerSecrets(
 		let replacement: LocalAccessRotation | undefined;
 		for (const { key, encoding, name, stored } of credentials) {
 			if (key === rotating) {
-				if (isCredential(stored, encoding)) secrets[key] = stored;
+				if (isLocalCredential(stored, encoding)) secrets[key] = stored;
 				replacement = {
 					entry: name,
 					save: async () => {
@@ -303,7 +328,7 @@ export async function resolveLocalContainerSecrets(
 				await entries.write(name, randomBytes(32).toString(encoding));
 				saved = await entries.read(name);
 			} catch {}
-			if (!isCredential(saved, encoding))
+			if (!isLocalCredential(saved, encoding))
 				throw new LocalCredentialRefusal("setup_unfinished", [name]);
 			secrets[key] = saved;
 		}
@@ -404,6 +429,8 @@ export async function serveLocalContainers(input: {
 	readonly executionProjectDir: string;
 	readonly workloadDigest: string;
 	readonly secrets: Record<string, string>;
+	readonly trialId?: string | undefined;
+	readonly confirmStart?: (() => Promise<void>) | undefined;
 	readonly onPhase?: ((phase: LocalWorkerPhase) => void) | undefined;
 	readonly signal?: AbortSignal | undefined;
 }): Promise<
@@ -443,7 +470,13 @@ export async function serveLocalContainers(input: {
 	});
 	const camp = yard.camps[0];
 	if (!camp) throw new Error("Missing local Camp");
-	const engine = localContainerEngine(plan, executionProjectDir, input.secrets);
+	const engine = localContainerEngine(
+		plan,
+		executionProjectDir,
+		input.secrets,
+		undefined,
+		input.trialId,
+	);
 	const { name, port } = plan.endpoint;
 	const endpoint = {
 		resourceName: name,
@@ -457,9 +490,12 @@ export async function serveLocalContainers(input: {
 	const stopped = new Promise<void>((done) => {
 		complete = done;
 	});
-	const probe = await withContainerLifecycle(hoboHome, plan.id, () =>
-		engine.start(input.onPhase, input.signal),
-	);
+	const probe = await withContainerLifecycle(hoboHome, plan.id, async () => {
+		await input.confirmStart?.();
+		return trackFirstSetup(hoboHome, plan, () =>
+			engine.start(input.onPhase, input.signal),
+		);
+	});
 	return {
 		projectDir,
 		bindleName: definition.name,

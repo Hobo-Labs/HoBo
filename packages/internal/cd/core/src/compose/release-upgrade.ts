@@ -1,4 +1,4 @@
-import type { DurableEventStore, EventPosition } from "@hobo/core";
+import type { EventPosition } from "@hobo/core";
 import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	type BuildManifestRecord,
@@ -9,12 +9,12 @@ import {
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import { canonicalJson } from "../builds/canonical.js";
 import { decode, referencedBuildId, stringField } from "../builds/journal.js";
-import { journalPages } from "../builds/journal-pages.js";
 import { isJsonString, jsonOf } from "../builds/json.js";
 import { buildIdentity } from "../builds/manifest.js";
 import { refuse } from "../builds/reasons.js";
 import { parseRelease, releaseId } from "../builds/release.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
+import { type CdEventStore, readJournal } from "../journal.js";
 import type { Digest, Outcome } from "../ports.js";
 import { parseSet } from "../sets/codec.js";
 
@@ -46,7 +46,7 @@ type UpgradeProjection = Readonly<{
 export type UpgradeCheckpoint = UpgradeProjection & { readonly digest: Digest };
 export type ReleaseUpgradeInput = Readonly<{
 	tenant: string;
-	store: Pick<DurableEventStore, "readAll">;
+	store: Pick<CdEventStore, "readAll">;
 	resume?: UpgradeCheckpoint;
 	checkpoint?: (snapshot: UpgradeCheckpoint) => Promise<void>;
 	verifyNormalized?: (
@@ -186,7 +186,10 @@ async function fold<M extends Withdrawable>(
 	rules: FoldRules<M>,
 ): Promise<Outcome<never> | undefined> {
 	const { build, camps, holds } = state;
-	for await (const item of journalPages(store, tenant, state.seen)) {
+	for await (const item of readJournal(store, {
+		tenant,
+		...(state.seen !== undefined && { after: state.seen }),
+	})) {
 		const { event } = item;
 		if (
 			event.tenant !== tenant ||

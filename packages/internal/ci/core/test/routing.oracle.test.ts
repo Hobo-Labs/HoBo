@@ -1454,6 +1454,40 @@ oracleProperty({
 	],
 });
 
+const unlistedLaw = "no-provider-list-no-route";
+oracleProperty({
+	id: unlistedLaw,
+	owns: ["src/routing.ts#route"],
+	law: {
+		statement:
+			"A caller that names no providers gets no route, and the router does not crash.",
+		authority:
+			"packages/internal/providers/ci/runner-catalog/test/isolated-container-routing.test.ts, the call without options",
+		limits: "One account with one otherwise usable offer.",
+	},
+	histories: { enumerated: ["options left out"] },
+	label: (history) => history,
+	model: () => ({ offer: null }),
+	driver: (_, observe) => {
+		try {
+			const chosen = route(account([offer("spot", "depot")]), [], now);
+			observe("unlisted", { offer: chosen?.offer.id ?? null });
+		} catch (error) {
+			observe("unlisted", { error: String(error) });
+		}
+	},
+	check: (_, trace, expected) =>
+		differs("unlisted", unlistedLaw, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "route without providers",
+			law: unlistedLaw,
+			history: { enumerated: 0 },
+			corrupt: () => [{ checkpoint: "unlisted", value: { offer: "spot" } }],
+		},
+	],
+});
+
 const fixtureRate = fc.record({
 	price: fc.oneof(
 		{ weight: 20, arbitrary: fc.integer({ min: 0, max: 12_000 }) },
@@ -2210,6 +2244,281 @@ oracleProperty({
 			law: launchLaw,
 			history: { enumerated: 3 },
 			corrupt: () => [{ checkpoint: "funding", value: true }],
+		},
+	],
+});
+
+type Passed = { reason: string; detail: string };
+const cheapSandbox = {
+	provider: "vercel",
+	backend: "sandbox",
+	priceMicrosPerMinute: 0,
+	sandboxPricing: create(SandboxPricingSchema, {
+		vcpus: 1,
+		memoryMb: 2048,
+		cpuMicrosPerVcpuHour: 1,
+		memoryMicrosPerGbHour: 1,
+		creationMicros: 5,
+		egressMicrosPerGb: 1,
+		maxEgressBytes: 1,
+		proxyMicrosPerGb: 1,
+		proxyFixedMicros: 1,
+		bootstrapFixedMicros: 1,
+		networkHeadroomBytes: 1,
+	}),
+	sandboxAllowance: create(SandboxAllowanceSchema, { creations: 2 }),
+};
+const passedOverCases = {
+	"unknown provider": {
+		fields: { provider: "nowhere" },
+		expected: { reason: "offer_unusable", detail: "no such provider here" },
+	},
+	"turned off": {
+		fields: { enabled: false },
+		expected: { reason: "offer_unusable", detail: "it is turned off" },
+	},
+	"switched off by the caller": {
+		fields: { id: "blocked", enabled: false },
+		expected: {
+			reason: "budget_limit",
+			detail: "the shared budget refused it",
+		},
+	},
+	"commercial terms that start later": {
+		fields: {
+			commercialTerms: {
+				rates: [{ effectiveFrom: timestamp(1), priceMicrosPerMinute: 1 }],
+			},
+		},
+		expected: {
+			reason: "offer_unusable",
+			detail: "its commercial terms do not cover this job",
+		},
+	},
+	"no backend": {
+		fields: { backend: "" },
+		expected: { reason: "offer_unusable", detail: "its provider rejects it" },
+	},
+	"sandbox without a price": {
+		fields: { ...cheapSandbox, sandboxPricing: undefined },
+		expected: {
+			reason: "offer_unusable",
+			detail: "its sandbox price is invalid",
+		},
+	},
+	"sandbox with unknown use": {
+		fields: cheapSandbox,
+		expected: {
+			reason: "offer_unusable",
+			detail: "its remaining sandbox allowance is unknown",
+		},
+	},
+	"dearer sandbox": {
+		fields: cheapSandbox,
+		expected: {
+			reason: "ranked_lower",
+			detail:
+				"$0.000006 after its included sandbox allowance, against $0.000002 and 0 included minutes",
+		},
+	},
+	"no bridge": {
+		fields: { bridgeAcknowledged: false },
+		expected: { reason: "offer_unusable", detail: "it is not set up" },
+	},
+	"price from the future": {
+		fields: { observedAt: timestamp(1) },
+		expected: {
+			reason: "offer_unusable",
+			detail: "its price is not confirmed for the whole job",
+		},
+	},
+	"price that lapses": {
+		fields: { validUntil: timestamp(119_999) },
+		expected: {
+			reason: "offer_unusable",
+			detail: "its price is not confirmed for the whole job",
+		},
+	},
+	"unreadable allowance": {
+		fields: { freeMinutes: Number.NaN },
+		expected: {
+			reason: "offer_unusable",
+			detail: "its cost cannot be computed",
+		},
+	},
+	busy: {
+		fields: { concurrency: 1 },
+		expected: { reason: "offer_full", detail: "1 of 1 in use" },
+	},
+	"account budget": {
+		fields: { priceMicrosPerMinute: 6000 },
+		expected: {
+			reason: "budget_limit",
+			detail:
+				"it costs $0.012000, and $0.000007 of the account budget of $0.010000 is spent or held",
+		},
+	},
+	"provider budget": {
+		fields: { priceMicrosPerMinute: 5, spentMicros: 3, budgetMicros: 19 },
+		expected: {
+			reason: "budget_limit",
+			detail:
+				"it costs $0.000010, and $0.000010 of its budget of $0.000019 is spent or held",
+		},
+	},
+	"policy ceiling": {
+		fields: { priceMicrosPerMinute: 47 },
+		expected: {
+			reason: "budget_limit",
+			detail: "projected metric exceeds its ceiling: provider.cost",
+		},
+	},
+	dearer: {
+		fields: { priceMicrosPerMinute: 5, freeMinutes: 0 },
+		expected: {
+			reason: "ranked_lower",
+			detail:
+				"$0.000010 and 0 included minutes, against $0.000002 and 0 included minutes",
+		},
+	},
+} as const satisfies Record<
+	string,
+	{ fields: Partial<Omit<Offer, "$typeName" | "$unknown">>; expected: Passed }
+>;
+type PassedOverCase = keyof typeof passedOverCases;
+const passedOverLaw = "every-passed-over-offer-says-why";
+oracleProperty({
+	id: passedOverLaw,
+	owns: ["src/routing.ts#route"],
+	law: {
+		statement:
+			"Every offer that is not selected is reported exactly once, by its provider and id, with the reason it was passed over, and reporting does not change the selection.",
+		authority:
+			"packages/internal/ci/core/README.md, Route journal and activity",
+		limits:
+			"One host-minute offer is passed over beside one funded offer; the funded-period reason is not generated.",
+	},
+	histories: {
+		arbitrary: fc.record({
+			cause: fc.constantFrom<PassedOverCase>(
+				"unknown provider",
+				"turned off",
+				"switched off by the caller",
+				"commercial terms that start later",
+				"no backend",
+				"sandbox without a price",
+				"sandbox with unknown use",
+				"dearer sandbox",
+				"no bridge",
+				"price from the future",
+				"price that lapses",
+				"unreadable allowance",
+				"busy",
+				"account budget",
+				"provider budget",
+				"policy ceiling",
+				"dearer",
+			),
+			reverse: fc.boolean(),
+		}),
+		runs: 120,
+		fixedSeeds: [914],
+		states: ["dearer"],
+		constructed: [
+			{
+				name: "a dearer offer loses",
+				enters: ["dearer"],
+				build: (h) => ({ ...h, cause: "dearer" as const }),
+			},
+		],
+	},
+	reached: (h) => (h.cause === "dearer" ? ["dearer"] : []),
+	model: (h) => {
+		const { fields, expected } = passedOverCases[h.cause];
+		const id = "id" in fields ? fields.id : "other";
+		return {
+			winner: "spot",
+			passedOver: [
+				{
+					key: "provider" in fields ? fields.provider : "blacksmith",
+					reason: expected.reason,
+					detail: `offer ${id}: ${expected.detail}`,
+				},
+			],
+		};
+	},
+	driver: (h, observe) => {
+		const { fields } = passedOverCases[h.cause];
+		const other = offer("other", "blacksmith", {
+			providerAccountId: "other",
+			...fields,
+		});
+		const offers = [offer("spot", "depot"), other];
+		const held = create(LeaseSchema, {
+			accountId: "ci",
+			provider: other.provider,
+			providerAccountId: "other",
+			state: "running",
+			reservedPaidMicros: 7,
+			sandboxReservedAllowance:
+				h.cause === "dearer sandbox"
+					? create(SandboxAllowanceSchema, { creations: 1 })
+					: undefined,
+		});
+		try {
+			const result = route(
+				account(h.reverse ? offers.toReversed() : offers, {
+					budgetPolicy:
+						h.cause === "policy ceiling"
+							? {
+									...policy(),
+									constraints: [
+										{
+											key: "provider.cost",
+											workload: "ci",
+											unit: "USD.micros",
+											maximum: 100,
+											target: "blacksmith:other",
+										},
+									],
+								}
+							: undefined,
+				}),
+				[held],
+				now,
+				{
+					providers: oracleProviders,
+					switchedOff: (id) =>
+						id === "blocked"
+							? {
+									reason: "budget_limit",
+									detail: "the shared budget refused it",
+								}
+							: undefined,
+				},
+			);
+			observe("route", {
+				winner: result?.offer.id,
+				passedOver: result?.passedOver.map(({ key, reason, detail }) => ({
+					key,
+					reason,
+					detail,
+				})),
+			});
+		} catch (error) {
+			observe("route", { error: String(error) });
+		}
+	},
+	check: (_, trace, expected) =>
+		differs("route", passedOverLaw, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "drop the passed-over offer",
+			law: passedOverLaw,
+			history: { constructed: "a dearer offer loses" },
+			corrupt: () => [
+				{ checkpoint: "route", value: { winner: "spot", passedOver: [] } },
+			],
 		},
 	],
 });

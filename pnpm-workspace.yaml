@@ -55,6 +55,9 @@ allowBuilds:
 
 pmOnFail: ignore
 verifyDepsBeforeRun: false
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: false
+trustLockfile: true
 
 packageExtensions:
   "@bytecodealliance/componentize-js@0.19.3":
