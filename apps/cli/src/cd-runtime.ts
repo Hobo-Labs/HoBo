@@ -71,6 +71,8 @@ import {
 	parseCdComposeConfig,
 	unconfiguredSuites,
 } from "@hobo/cd-core/compose";
+import { createFailoverController } from "@hobo/cd-core/failover";
+import { createPipelineController } from "@hobo/cd-core/pipelines";
 import { createPlacementEngine } from "@hobo/cd-core/placement";
 import {
 	createHookRunner,
@@ -150,6 +152,7 @@ import {
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
 import type { AgentRunFlags, CdDeployHost } from "./cd-deploy.js";
+import { UNRESTRICTED_SUBJECT } from "./cd-fanout.js";
 import {
 	composeGitopsCamps,
 	GITOPS_REMEDIATIONS,
@@ -795,7 +798,7 @@ async function openComposedCdRuntime(
 			// Contracts come from the declaration the gate is handed; without a
 			// contract reader both sets are empty and can-deploy is vacuous.
 			contracts: async () => ({ deployed: [], candidate: [] }),
-			subject: async () => ({ classifications: [], residency: [] }),
+			subject: async () => UNRESTRICTED_SUBJECT,
 			...options.gate,
 		},
 	};
@@ -838,6 +841,10 @@ async function openComposedCdRuntime(
 					previewAuthority,
 				)
 			: undefined;
+	const placementContext = async () =>
+		options.gate?.subject
+			? undefined
+			: { stationId: config.stationId, subject: UNRESTRICTED_SUBJECT };
 	const factories = withRunnerHostHealthIngest(
 		{
 			...defaultCdFactories,
@@ -847,6 +854,12 @@ async function openComposedCdRuntime(
 				runtimeArtifacts = defaultCdFactories.createArtifactStore(config, deps);
 				return runtimeArtifacts;
 			},
+			createPipelineController: (deps) =>
+				createPipelineController(
+					fanoutCost ? { ...deps, placementContext } : deps,
+				),
+			createFailoverController: (deps) =>
+				createFailoverController({ ...deps, placementContext }),
 			createPlacementEngine: (deps) =>
 				createPlacementEngine({
 					...deps,
@@ -971,7 +984,7 @@ async function openComposedCdRuntime(
 		},
 		options.onRunnerHostIngestError ?? reportRunnerHostIngestError,
 	);
-	const fanoutCost = options.fanoutCost;
+	const fanoutCost = options.fanoutCost ?? declared.fanoutCost;
 	const adapters = defaultCdAdapters(host);
 	let yardResolver: SetResolver | undefined;
 	let verifySuites: VerifyPort = unconfiguredSuites();
@@ -1172,6 +1185,7 @@ async function openComposedCdRuntime(
 				ctx,
 				cwd: options.cwd,
 				simulated: config.simulate,
+				pricesFanouts: fanoutCost !== undefined,
 				conductor: (campIds) =>
 					campIds.every(publishes) ? publisher(campIds) : conductor(campIds),
 				runAgent: async ({ flags }) => {

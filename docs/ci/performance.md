@@ -541,7 +541,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `data-live-servers.mts verify`, which reads the run's output and fails unless each of the ten
   packages printed a summary and no test in it was skipped, failed or left todo. The
   directory on Vitest's `RUN` line says which package a summary belongs to. The start step
-  prints the server versions and addresses the run was against. Six of these packages run under the root
+  prints the server versions and addresses the run was against. Seven of these packages run under the root
   vitest config and `packages/internal/core/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
   `capVitestWorkers` (the root config through `vitestWorkerLimit`, which leaves `maxWorkers` out
   when no cap applies, as `exactOptionalPropertyTypes` requires). `packages/internal/ci/core` has its own config with no
