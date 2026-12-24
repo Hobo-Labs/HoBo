@@ -11,6 +11,7 @@
  */
 import {
 	type DurableEventStore,
+	EVENTSTORE_LIMITS,
 	type EventEnvelope,
 	isEventStoreOptimisticConflict,
 	type PrincipalRef,
@@ -75,6 +76,10 @@ export interface ProjectionFold {
 }
 
 type LogReader = Pick<DurableEventStore, "readAll">;
+
+function pageSize(batch = 500): number {
+	return Math.min(batch, EVENTSTORE_LIMITS.maxReadPage);
+}
 
 interface ProjectOutcome {
 	readonly position: Position;
@@ -201,7 +206,7 @@ export async function runRebuildAndSwap(
 		dataset: options.schema.name,
 		...options.plan,
 	});
-	const batch = options.batch ?? 500;
+	const batch = pageSize(options.batch);
 	const rounds = options.maxRounds ?? 1000;
 	const buckets = options.buckets ?? DEFAULT_DIGEST_BUCKETS;
 	const toHead = () =>
@@ -745,14 +750,15 @@ const MODULUS = 2n ** 256n;
  */
 export async function eventLogDigest(
 	log: LogReader,
-	batch = 500,
+	batch?: number,
 ): Promise<{ count: number; digest: string }> {
+	const limit = pageSize(batch);
 	let sum = 0n;
 	let count = 0;
 	let after = parseEventPosition(0);
 	for (;;) {
 		let read = 0;
-		for await (const item of log.readAll({ after, limit: batch })) {
+		for await (const item of log.readAll({ after, limit })) {
 			const { event } = item;
 			const meta = event.meta ?? {};
 			const { handoff: _handoff, ...carried } = meta;
@@ -778,7 +784,7 @@ export async function eventLogDigest(
 			read += 1;
 			after = item.position;
 		}
-		if (read < batch) break;
+		if (read < limit) break;
 	}
 	return { count, digest: sum.toString(16).padStart(64, "0") };
 }
@@ -792,7 +798,7 @@ export async function runStreamHandoff(
 		options.plan,
 	);
 	run.noteImpedance(HANDOFF_IDENTITY_IMPEDANCE);
-	const batch = options.batch ?? 500;
+	const batch = pageSize(options.batch);
 	const rounds = options.maxRounds ?? 1000;
 	const heads = new Map<string, number>();
 	let cursor = parseEventPosition(0);

@@ -24,9 +24,11 @@ import {
 import { CD_DEFAULTS, CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import {
 	AUTO_TAINTS,
+	createCampContact,
 	createCampInventory,
 	mergeContact,
 } from "../../src/inventory/index.js";
+import type { CampInventory } from "../../src/ports.js";
 import {
 	AGENT,
 	camp,
@@ -110,6 +112,81 @@ async function contact(h: ReturnType<typeof harness>, ...campIds: string[]) {
 	for (const id of campIds) await h.store.reconcileEvent(id);
 	await h.inventory.tick(h.station);
 }
+
+describe("Camp contact", () => {
+	const reachable = async (inventory: CampInventory) =>
+		condition(await inventory.status(camp("eu-1")), CampConditionType.REACHABLE)
+			?.status;
+
+	it("counts a report of a refusal as contact, but not one of a host that did not answer", async () => {
+		const h = harness();
+		await contact(h, "eu-1");
+		for (let i = 0; i < 20; i += 1) {
+			if (i === 10)
+				expect(await reachable(h.inventory)).toBe(ConditionStatus.TRUE);
+			h.time.advance(10 * SECOND);
+			await h.store.append(
+				"cd-camp-status-eu-1",
+				[
+					{
+						type: "deployment.StatusObserved",
+						data: {
+							schema: "hobo.cd.reconcile-status/v1",
+							observation: {
+								campId: "eu-1",
+								reconcilerId: "conductor:eu-1",
+								fenceToken: "7",
+								status: "RECONCILE_STATUS_BLOCKED",
+								reasons: [
+									{ code: i < 10 ? "resolved-set-missing" : "realize-failed" },
+								],
+							},
+						},
+					},
+				],
+				{ expectedSeq: i + 1, actor: STATION, tenant: TENANT },
+			);
+			await h.inventory.tick(h.station);
+		}
+		expect(await reachable(h.inventory)).toBe(ConditionStatus.FALSE);
+	});
+
+	it("shares contact between replicas through the journal, so neither calls a live Camp unreachable", async () => {
+		const h = harness();
+		const replica = () =>
+			createCampInventory({
+				store: h.store,
+				tenant: TENANT,
+				now: h.time.now,
+				topology: h.topo,
+				rails: h.rails,
+				desired: h.desired,
+				authorizer: h.authorizer,
+				telemetry: h.telemetry,
+				replicas: 2,
+			});
+		const [serving, other] = [replica(), replica()];
+		const report = createCampContact({
+			tenant: TENANT,
+			now: h.time.now,
+			inventory: serving,
+		});
+		await report(camp("eu-1"));
+		await other.tick(h.station);
+		const appends = h.store.appendCalls;
+		for (let i = 0; i < 30; i += 1) {
+			h.time.advance(10 * SECOND);
+			await report(camp("eu-1"));
+			await serving.tick(h.station);
+			await other.tick(h.station);
+			expect(await reachable(other)).toBe(ConditionStatus.TRUE);
+		}
+		expect(h.store.appendCalls - appends).toBeLessThanOrEqual(7);
+		h.time.advance(91 * SECOND);
+		await other.tick(h.station);
+		expect(await reachable(serving)).toBe(ConditionStatus.FALSE);
+	});
+});
 
 describe("CampInventory derivation (D19)", () => {
 	it("a declared Camp never contacted is REACHABLE=UNKNOWN and NO_PLACE (fail closed)", async () => {

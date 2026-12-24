@@ -46,6 +46,14 @@ export const resourceName = /^[a-z0-9][a-z0-9_.-]{0,127}$/iu;
 const MAX_INPUT_BYTES = 1024 * 1024;
 
 const databaseRepositories = new Set([
+	"cassandra",
+	"clickhouse",
+	"clickhouse-server",
+	"cockroach",
+	"couchdb",
+	"elasticsearch",
+	"influxdb",
+	"keydb",
 	"mariadb",
 	"mariadb-galera",
 	"mongo",
@@ -59,6 +67,8 @@ const databaseRepositories = new Set([
 	"mysql-server",
 	"mysql/community-server",
 	"mysql/enterprise-server",
+	"neo4j",
+	"opensearch",
 	"percona",
 	"percona-distribution-postgresql",
 	"percona-server",
@@ -94,6 +104,7 @@ export function isDatabaseImage(image: string): boolean {
 
 export class Inventory {
 	readonly #entries = new Map<string, InventoryEntry>();
+	readonly #requirements = new Map<string, Set<string>>();
 
 	record(
 		id: string,
@@ -102,6 +113,23 @@ export class Inventory {
 		reason: string,
 	) {
 		this.#entries.set(id, { id, kind, disposition, reason });
+	}
+
+	find(id: string): InventoryEntry | undefined {
+		return this.#entries.get(id);
+	}
+
+	has(id: string): boolean {
+		return this.#entries.has(id);
+	}
+
+	require(id: string, required: string) {
+		const found = this.#requirements.get(id) ?? new Set();
+		this.#requirements.set(id, found.add(required));
+	}
+
+	requirements(id: string): string[] {
+		return [...(this.#requirements.get(id) ?? [])];
 	}
 
 	entries(): InventoryEntry[] {
