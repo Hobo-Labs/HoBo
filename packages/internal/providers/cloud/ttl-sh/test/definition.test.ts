@@ -3,6 +3,7 @@ import {
 	createCapabilityProfileRegistry,
 	parseCapabilityProfile,
 	parseProfileId,
+	providerEvidenceExpiresAtMs,
 	type SelectionCandidate,
 	STANDARD_CAPABILITY_PROFILES,
 } from "@hobo/manifest-profiles";
@@ -187,9 +188,10 @@ describe("evidence and shape", () => {
 	});
 
 	it("expires its evidence rather than trusting it forever", () => {
-		const expires = TTL_SH_ARTIFACT_TRANSPORT_CANDIDATE.evidenceExpiresAtMs;
-		assert.ok(expires !== undefined);
-		assert.ok(expires > Date.parse(TTL_SH_EVIDENCE_CHECKED_AT));
+		assert.equal(
+			TTL_SH_ARTIFACT_TRANSPORT_CANDIDATE.evidenceExpiresAtMs,
+			providerEvidenceExpiresAtMs(TTL_SH_EVIDENCE_CHECKED_AT),
+		);
 	});
 
 	it("carries an unsigned variant for a catalog owner who has not signed it", () => {

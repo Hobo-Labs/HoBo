@@ -46,6 +46,19 @@ describe("ownerKeysFor", () => {
 			ownerKeysFor({ env: {}, verb: "claim", subcommand: "open" }),
 		).toEqual([CLAIM_ACTION_KEY]);
 		expect(
+			ownerKeysFor({ env: {}, verb: "offer", subcommand: "accept" }),
+		).toEqual([CLAIM_ACTION_KEY]);
+		expect(
+			ownerKeysFor({ env: {}, verb: "offer", subcommand: "status" }),
+		).toEqual([]);
+		expect(
+			ownerKeysFor({
+				env: { HOBO_AGENT_ID: "agent-1" },
+				verb: "offer",
+				subcommand: "recipe.example/v1",
+			}),
+		).toEqual([]);
+		expect(
 			ownerKeysFor({ env: live("/w"), verb: "up", subcommand: "" }),
 		).toEqual([PULUMI_STATE_KEY]);
 		for (const subcommand of ["status", "runs", "serve", "deploy", ""]) {

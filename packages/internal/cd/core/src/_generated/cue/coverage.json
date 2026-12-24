@@ -1,6 +1,6 @@
 {
-  "supported": 254,
-  "total": 316,
+  "supported": 261,
+  "total": 324,
   "definitions": [
     {
       "name": "Digest",
@@ -2920,6 +2920,60 @@
       "file": "verification.cue",
       "line": 176,
       "supported": true
+    },
+    {
+      "name": "VerificationId",
+      "file": "verification.cue",
+      "line": 190,
+      "supported": true
+    },
+    {
+      "name": "Explanation",
+      "file": "verification.cue",
+      "line": 191,
+      "supported": true
+    },
+    {
+      "name": "RequestKey",
+      "file": "verification.cue",
+      "line": 192,
+      "supported": true
+    },
+    {
+      "name": "VerificationRerunRequest",
+      "file": "verification.cue",
+      "line": 194,
+      "supported": true
+    },
+    {
+      "name": "VerificationStopRequest",
+      "file": "verification.cue",
+      "line": 200,
+      "supported": true
+    },
+    {
+      "name": "VerificationRerunRecord",
+      "file": "verification.cue",
+      "line": 205,
+      "supported": true
+    },
+    {
+      "name": "VerificationStopCause",
+      "file": "verification.cue",
+      "line": 213,
+      "supported": true
+    },
+    {
+      "name": "VerificationStoppedRecord",
+      "file": "verification.cue",
+      "line": 215,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "embedding:binaryexpr",
+          "at": "verification.cue:220:2"
+        }
+      ]
     },
     {
       "name": "YardAttestation",

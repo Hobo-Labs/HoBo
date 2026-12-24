@@ -1,22 +1,3 @@
-/**
- * The fallback capture page, for an MCP host without MCP Apps: the MCP
- * server process serves the same form on 127.0.0.1, and the owner opens it in
- * their own browser (the host opens it after the owner consents, for a host
- * with URL-mode elicitation). The value goes from that browser to this
- * process over loopback, sealed, and from here to the secret store. The host
- * and the model see the page's address, never what is typed into it.
- *
- * Defences, each covered by a test:
- * - bound to 127.0.0.1 only, on a port the OS picks;
- * - the page's one-time token is the URL fragment, which no request carries,
- *   and is compared against a digest in constant time;
- * - `Content-Security-Policy` with a per-response nonce, `default-src 'none'`,
- *   `connect-src 'self'`, no framing, `Referrer-Policy: no-referrer`,
- *   `Cache-Control: no-store`;
- * - request bodies are bounded (64 KiB) and never logged; this module writes
- *   no log line at all.
- */
-
 import { randomBytes } from "node:crypto";
 import {
 	createServer,
@@ -30,6 +11,7 @@ import type { JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
 
 const MAX_BODY_BYTES = 64 * 1024;
+const LAUNCH_PATH = /^\/open\/([A-Za-z0-9_-]{43})$/u;
 const PAGE_PATH = /^\/capture\/(cap_[A-Za-z0-9_-]{22})$/u;
 
 export type LoopbackAnswer = Readonly<{ status: number; body: JsonValue }>;
@@ -37,6 +19,7 @@ export type LoopbackAnswer = Readonly<{ status: number; body: JsonValue }>;
 export interface LoopbackCaptureHandlers {
 	/** The page for an open ticket, or undefined when it is not open. */
 	page(ticketId: string, nonce: string): string | undefined;
+	takeAddress(launchCode: string): string | undefined;
 	/** A form's submission: `token` from the fragment, `sealed` as sent. */
 	submit(
 		ticketId: string,
@@ -112,6 +95,21 @@ export async function startLoopbackCapturePage(
 		response: ServerResponse,
 	): Promise<void> {
 		const url = new URL(request.url ?? "/", origin);
+		const launchCode = LAUNCH_PATH.exec(url.pathname)?.[1];
+		if (
+			launchCode !== undefined &&
+			url.search === "" &&
+			request.method === "GET"
+		) {
+			const address = handlers.takeAddress(launchCode);
+			if (address === undefined) {
+				reply(response, 410, CLOSED_PAGE, "text/html; charset=utf-8");
+				return;
+			}
+			response.writeHead(303, { ...headers(undefined), location: address });
+			response.end();
+			return;
+		}
 		const match = PAGE_PATH.exec(url.pathname);
 		if (!match || url.search !== "") {
 			reply(response, 404, "not found", "text/plain; charset=utf-8");

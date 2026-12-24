@@ -18,7 +18,8 @@ if both succeed. Job timeouts bound failures, and lane estimates size buckets.
 Edit the shared AWS, Cloudflare and pricing path lists in
 `scripts/ci/provider-paths.mts`. Run `node scripts/ci/provider-paths.mts --write`
 and commit the changed lane JSON and workflow YAML together. `pnpm actions:lint`
-checks for drift. Keep pricing's push-only composition input, its different lane
+checks for drift. It also refuses a provider lane file in any other layout, so run
+the same command after editing one by hand, its `downloads` list included. Keep pricing's push-only composition input, its different lane
 script patterns and the final model exclusions in their original order.
 
 CI scope and local builds read package directories and dependency fields through
@@ -192,8 +193,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     non-Docker lane that runs one. `pinned-images-docker` runs the pinned
     Postgres suite in `@hobo/ci-gh-actions`, which pulls the catalog digest
     on the runner's own architecture, the runner-host realizer's read of a
-    real Docker engine, and the container conformance cases of
-    `@hobo/packs-postgres-oci`.
+    real Docker engine, the container conformance cases of
+    `@hobo/packs-postgres-oci`, and the `storage.litestream` pattern of
+    `@hobo/patterns` with a file replica and a NATS replica.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
   - `required-checks` is `PR impact gate`, the only check the `main`
@@ -482,6 +484,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   A GitHub-hosted probe inspects failures in routing, planning, validation groups
   and evidence collection. A rejected runner setup, empty job or disconnected
   worker can trigger a complete replay. A failed check prevents that replay.
+  A validation job that failed a check says so in its `checks-failed` output,
+  which skips the probe, so the gate reports the failure without a second wait
+  for a runner. In a merge group the first failed validation group also stops
+  the others (`fail-fast`); a pull request still runs every group. The probe
+  ignores groups stopped this way when it decides whether a lost runner can be
+  retried. The `VerdictPath` model in `verify-ci-impact-gate` and
+  `scripts/test/verdict-path.test.ts` hold this.
   Fabric reads the provider list and routing code from trusted main. It can try
   one other eligible provider directly, excluding the failed provider across
   machine sizes. Fork PRs skip this direct attempt. A merge group's direct
@@ -631,6 +640,9 @@ that imports a changed file directly or transitively, and every test that names 
 changed file. Shared test infrastructure, `scripts/test/`, and an untraced
 `.github/` path select the whole suite. The static release contract tests
 (`RELEASE_CONTRACT_TESTS`) stay with that selection.
+
+The scripts-test selection builds its file graph once for each repository snapshot, so asking it about
+several changes reads and parses each file once.
 
 Integration checks changed shell syntax and the scoped npm manifest. The
 release train builds and inspects the actual OCI layouts before handoff and
@@ -971,6 +983,45 @@ entry in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_a
 
 Run it with `node scripts/ci/dependency-advisories.mts --base=origin/main`.
 
+## Seven-day wait on new versions
+
+The `release-age` lane runs on pull requests that change `pnpm-lock.yaml`. It compares the lockfile with the
+base and reads from npm when each added `name@version` came out. Development dependencies count too.
+
+| Result | When | Exit |
+| --- | --- | --- |
+| Refused | an added version is less than seven days old, npm gives no publish time for it, it does not come from the npm registry, or an exception names a version the lockfile does not hold | 1 |
+| Unknown | npm did not answer after four tries | 2 |
+| Passed | every added version is at least seven days old or has an exception | 0 |
+
+- Unknown blocks the pull request. Passing it would let anyone skip the wait during an outage, and a re-run
+  settles it once npm answers.
+- The lane declares `"verdict": "outside"`, so it runs in no merge group. Each pull request in a group was
+  checked on its own, and an npm outage should not empty the queue.
+- A version already on the base is ignored, unless its `resolution` line changed.
+- Versions only get older, so a pull request that passed does not fail later because of age. For the same
+  reason, the lane does not fail when an exception's version turns a week old. The scheduled
+  [Dependency health job](health-monitor.md#dependencies) reports that exception as D3.
+
+An exception is for a security fix that cannot wait. Add it to
+[`release_age.cue`](../../scripts/ci/data-models/release_age.cue) in the pull request that adds the version, and
+delete it once that has merged. It names the exact version, the advisory and a reason of at least 30 characters:
+
+```cue
+exceptions: [
+	{
+		package:  "example"
+		version:  "3.0.1"
+		advisory: "GHSA-2222-3333-4444"
+		reason:   "fixes a request smuggling bug that our public relay is exposed to"
+	},
+]
+```
+
+Run it with `node scripts/ci/release-age.mts --base=origin/main`. To replay an old change, add
+`--head=<commit> --as-of=<ISO time>`. Replayed at its merge time, #6755 is refused for 15 of the 50 versions it
+added.
+
 ## Fleet on nats-server and an iroh relay
 
 The `fleet-integration` lane runs on pull requests that change the fleet's authority, core, NATS or p2p
@@ -993,13 +1044,15 @@ runs it only when it is validated as a refreshed pull request.
 It is separate from `data-live` because the CLI's imports would select that lane on 49 of the last 60 changes
 to `main` instead of 24 (measured on 2026-12-23).
 
-## Live Valkey
+## Live Valkey and Dapr
 
-The `kv-live` lane runs on pull requests that change `@hobo/data-kv`, `@hobo/data-upstash` or code their live
-suites import. It copies
-`valkey-server` out of a digest-pinned image and runs both packages' Redis-protocol suites against it. The
-workspace shards skip those suites, because their runners have no server.
+The `kv-live` lane runs on pull requests that change `@hobo/data-kv`, `@hobo/data-upstash`,
+`@hobo/runtime-dapr` or code their live suites import. It copies `valkey-server` and `daprd` out of digest-pinned
+images. It runs the first two packages' Redis-protocol suites against Valkey, and the Dapr actor journal's suites
+against two `daprd` sidecars that keep their state in Valkey. The workspace shards skip those suites, because
+their runners have no server.
 
-The lane took 26 seconds in its first run, image pull included. It fails when the image or the binary is missing,
-and when any of those tests is skipped. To run the same
-tests locally, put `valkey-server` or `redis-server` on `PATH`, or name one in `HOBO_VALKEY_SERVER_BIN`.
+The lane took 26 seconds in its first run, before the Dapr suites joined; those take about 15 seconds. It fails
+when an image or a binary is missing, and when any of those tests is skipped. To run the same tests locally, put
+`valkey-server` or `redis-server` on `PATH`, or name one in `HOBO_VALKEY_SERVER_BIN`. The Dapr suites need
+`HOBO_VALKEY_SERVER_BIN` and `HOBO_DAPRD_BIN`.

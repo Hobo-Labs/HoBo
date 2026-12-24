@@ -21,7 +21,8 @@
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run --config ../../../../../vitest.config.ts"
+		"test": "vitest run --config ../../../../../vitest.config.ts",
+		"test:live": "vitest run --config vitest.live.config.ts"
 	},
 	"dependencies": {
 		"@ax-llm/ax": "22.0.9",
