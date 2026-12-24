@@ -450,6 +450,23 @@ When `hobo down --json` cannot verify completion, the result includes a
 evidence, and next action. Support can share that object without exporting
 the raw deployment progress. A verified teardown has no handoff.
 
+`hobo down` destroys nothing until every resource that can hold data has
+recovery evidence. State it with a repeatable flag, for example
+`--recovery orders=backup:snapshots/orders-0142`; `rollback:<reference>` and
+`waiver:<reason>` are the other forms. `hobo ci down` and `hobo cd down` accept
+the same flag. Without it the command exits 1 with
+`HOBO_TEARDOWN_EVIDENCE_MISSING`, and `data.handoff` names each resource and
+the command to run. The evidence is recorded before the first destroy. Once a
+teardown has started, a rerun resumes it without the flag. A teardown that was
+refused or never started needs the flag again.
+
+The gate records what the operator states. These parts are still open:
+
+- HoBo does not check that a backup exists or restores. Drain, backup, restore and destroy on hosted accounts are not proven yet (HOBO-852, HOBO-859).
+- Preview expiry, and resources removed from a Bindle by a later `up`, are destroyed without this evidence.
+- A component's `withVolume`, `withBindMount` and `withLifetime` settings are not part of the deployment plan. HoBo creates no storage for them, so `hobo down` does not ask about data a container keeps outside a declared data resource.
+- Budgeted hosting keeps its own retention approval and does not read `--recovery`.
+
 ## Review a source before building
 
 `runSourceInspection` from `@hobo/commands/inspect-source` renders the same CLI envelope

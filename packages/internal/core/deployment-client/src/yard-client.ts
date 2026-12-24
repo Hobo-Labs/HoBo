@@ -754,9 +754,7 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					tenant: session.tenant,
 					actor: session.principal,
 					correlationId: `down:${deploymentId}`,
-					...(options.recoveryEvidence !== undefined && {
-						recoveryEvidence: options.recoveryEvidence,
-					}),
+					recoveryEvidence: options.recoveryEvidence ?? [],
 				},
 			);
 			if (tenantQuota && compensation.status === "rolled-back")
@@ -1463,7 +1461,7 @@ function createDesiredStateDriver(
 		},
 
 		async down(
-			{ deploymentId, session, recoveryEvidence, onProgress },
+			{ deploymentId, session, recoveryEvidence = [], onProgress },
 			activeResources,
 		) {
 			const startedMs = now();
@@ -1547,7 +1545,7 @@ function createDesiredStateDriver(
 			const plan = tornDown ? undefined : await planOf(before);
 			const order = plan ? [...plan.dependencyOrder].reverse() : baseline;
 			let promotionId: PromotionId | undefined;
-			if (plan && recoveryEvidence) {
+			if (plan) {
 				const missingRecoveryEvidence = await recordRecoveryEvidence(
 					store,
 					deploymentId,
@@ -1583,8 +1581,6 @@ function createDesiredStateDriver(
 						},
 					);
 				}
-			}
-			if (plan) {
 				const latest = await cd.desired.current(campId);
 				if (latest?.setId !== before.setId) {
 					emit({

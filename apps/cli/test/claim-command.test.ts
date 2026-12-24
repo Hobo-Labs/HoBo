@@ -210,7 +210,9 @@ describe("createClaimCommand", () => {
 				expect(await run("claim", "acme")).toBe("claimed");
 				await persistSession(cwd, deployer);
 				expect(await run("up")).toBe("deployed");
-				expect(await run("down")).toBe("destroyed");
+				expect(
+					await run("down", "--recovery", "sessions=waiver:test data"),
+				).toBe("destroyed");
 			});
 		},
 	);
