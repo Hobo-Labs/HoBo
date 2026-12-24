@@ -129,7 +129,7 @@ const paths = {
 		);
 		return {
 			candidate,
-			badge: "Pending",
+			badge: "Promoted",
 			reasons: ["HEALTH_UNKNOWN"],
 			stable: candidate,
 		};
@@ -308,7 +308,7 @@ it("names the step hold, the unhealthy target, drift and a refused recovery wher
 	]);
 }, 30_000);
 
-it("marks an open release page stale when a recovery is observed", async () => {
+it("marks an open failed release stale when another release restores its target", async () => {
 	const name = app("watched");
 	const { candidate } = await failed(name);
 	await open("reader", candidate.releaseId, async (page) => {
@@ -316,7 +316,10 @@ it("marks an open release page stale when a recovery is observed", async () => {
 		await expect
 			.poll(() => monitor.textContent(), { timeout: 10_000 })
 			.toContain("Connected");
-		await world.recover({ app: name, planId: candidate.planId });
+		await world.settle(
+			{ app: name, version: "2.3.0", generation: 2, operation: "restore" },
+			"READY",
+		);
 		await expect
 			.poll(() => monitor.textContent(), { timeout: 10_000 })
 			.toContain("Stale");
@@ -325,6 +328,33 @@ it("marks an open release page stale when a recovery is observed", async () => {
 			"Recovered",
 		);
 	});
+}, 30_000);
+
+it("keeps an open release page current while other releases settle without changing it", async () => {
+	const name = app("replayed");
+	const unrelated = app("unrelated");
+	world.observe(unrelated, {});
+	const { previous } = await failed(name);
+	await open("reader", previous.releaseId, async (page) => {
+		const monitor = page.locator("#monitor");
+		await expect
+			.poll(() => monitor.textContent(), { timeout: 10_000 })
+			.toContain("Connected");
+		const reread = page.waitForResponse(
+			(response) => response.request().resourceType() === "fetch",
+		);
+		await world.settle(
+			{ app: unrelated, version: "1.0.0", generation: 0 },
+			"READY",
+		);
+		await (await reread).finished();
+		expect(await monitor.textContent()).toContain("Connected");
+		await world.settle({ app: name, version: "2.5.0", generation: 2 }, "READY");
+		await expect
+			.poll(() => monitor.textContent(), { timeout: 10_000 })
+			.toContain("Stale");
+	});
+	expect((await rows(previous.releaseId))[0]).toMatch(/^Pending: /u);
 }, 30_000);
 
 it("offers a proposal-only agent no promotion and shows other scopes nothing", async () => {

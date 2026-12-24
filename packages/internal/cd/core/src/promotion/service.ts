@@ -155,7 +155,6 @@ export type PromotionServiceDeps = Parameters<
 	CdFactories["createPromotionService"]
 >[0] & {
 	readonly traffic?: Pick<TrafficShifter, "offerings">;
-	readonly suitesConfigured?: boolean;
 	readonly previewReservations?: {
 		sweep: (activeCamps: ReadonlySet<string>) => Promise<void>;
 	};
@@ -2490,12 +2489,6 @@ export function createPromotionService(
 		);
 	}
 
-	async function supportsSuite(target: SuiteTarget): Promise<boolean> {
-		return d.suites.supports
-			? (await d.suites.supports(target)) === true
-			: d.suitesConfigured !== false;
-	}
-
 	async function unsupportedSuite(
 		policy: ParsedVerificationSpec,
 		node: PipelineNodeRecord | undefined,
@@ -2511,7 +2504,8 @@ export function createPromotionService(
 		]);
 		for (const suite of suites)
 			for (const campId of targets)
-				if (!(await supportsSuite({ suite, campId }))) return { suite, campId };
+				if ((await d.suites.supports({ suite, campId })) !== true)
+					return { suite, campId };
 		return undefined;
 	}
 

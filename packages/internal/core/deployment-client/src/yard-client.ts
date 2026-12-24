@@ -35,18 +35,27 @@ import {
 	type SetRecord,
 } from "@hobo/cd-core";
 import {
+	ANONYMOUS_PRINCIPAL,
+	claimDeployment,
 	collectStream,
+	type DeploymentAccessScope,
 	type DeploymentChangeSet,
 	type DeploymentMode,
 	type DeploymentPlan,
+	type DeploymentQuotaAuthority,
+	DeploymentQuotaDeniedError,
 	type DeployResult,
 	type DeployResultPlanned,
 	deploy,
 	deploymentViewProjection,
+	foldDeploymentOwnership,
 	type GatewayContext,
 	type GatewayDeps,
+	holdDeployment,
+	holdsDeployment,
 	lowerManifest,
 	manifestHostingPolicy,
+	mayAccessDeployment,
 	type OrchestratorDeps,
 	type OrchestratorResult,
 	type ParsedRecoveryEvidence,
@@ -56,15 +65,24 @@ import {
 	type PlanResult,
 	plan as planDeployment,
 	recordRecoveryEvidence,
+	releaseDeploymentQuota,
 	requiresRecoveryEvidence,
 	runCompensation,
 	runOrchestrator,
 	type SharedHostingBudgetAuthority,
+	samePrincipal,
+	UnauthorizedCommandError,
 } from "@hobo/control-plane";
-import type { EventEnvelope, PrincipalRef } from "@hobo/core";
+import {
+	type EventEnvelope,
+	isEventStoreOptimisticConflict,
+	type PrincipalRef,
+} from "@hobo/core";
 import { hasHostingCustody } from "./hosting-custody.js";
+import { sessionScope } from "./session.js";
 
 export interface YardSession {
+	readonly issuer?: string;
 	readonly tenant: string;
 	readonly principal: PrincipalRef;
 	readonly token: string;
@@ -78,6 +96,7 @@ export interface YardRuntime {
 	readonly broker: OrchestratorDeps["broker"];
 	readonly registry: PlannerRegistry;
 	readonly deployment: YardDeployment;
+	readonly tenantQuota?: DeploymentQuotaAuthority;
 	readonly hostingBudgetAuthority?: SharedHostingBudgetAuthority;
 	readonly defaultHostingBudgetId?: string;
 	readonly hostingBudgetRequired?: boolean;
@@ -487,6 +506,8 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 		executor: runtime.executor,
 		broker: runtime.broker,
 	};
+	const { tenantQuota } = runtime;
+	if (tenantQuota) orchestratorDeps.tenantQuota = tenantQuota;
 
 	function pureplan(
 		bindle: HoboManifest,
@@ -547,6 +568,10 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 				runtime.store,
 				`deployment:${deploymentId}`,
 			);
+			const scope = sessionScope(session);
+			const standing = deliveryStanding(history, scope);
+			if (standing === "denied" && isHidden(history, scope))
+				throw new UnauthorizedCommandError(OTHER_PRINCIPAL);
 			const requiresHosting =
 				hasHostingCustody(history) ||
 				runtime.hostingBudgetRequired === true ||
@@ -577,7 +602,13 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 						],
 					},
 				};
-			if (!requiresHosting && driver) return driver.up(bindle, options);
+			if (!requiresHosting && driver) {
+				if (standing === "denied")
+					throw new UnauthorizedCommandError(OTHER_PRINCIPAL);
+				return driver.up(bindle, options, () =>
+					takeDelivery(runtime.store, deploymentId, scope),
+				);
+			}
 			if (options.to !== undefined || options.rollback) {
 				const refused = refusal(
 					DELIVERY_REFUSAL.deliveryUnavailable,
@@ -597,8 +628,7 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 				};
 			}
 			const context: GatewayContext = {
-				tenant: session.tenant,
-				actor: session.principal,
+				...scope,
 				correlationId: `deploy:${deploymentId}`,
 			};
 			const { unavailableProviders: initiallyDown, ...baseConfig } =
@@ -608,11 +638,13 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 			if (unavailable.size > 0)
 				effectiveConfig.unavailableProviders = [...unavailable].sort();
 			if (budgetId) effectiveConfig.budgetId = budgetId;
-			const deployResult: DeployResult = await deploy(
-				gatewayDeps,
+			const deployResult: DeployResult | UpRejected = await deploy(
+				requiresHosting || !tenantQuota
+					? gatewayDeps
+					: { ...gatewayDeps, tenantQuota },
 				{ deploymentId, bindle, config: effectiveConfig },
 				context,
-			);
+			).catch((error: Error) => quotaRefusal(deploymentId, error));
 			if (deployResult.status === "rejected") {
 				return {
 					result: {
@@ -641,12 +673,12 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 				deployResult.plan,
 				deploymentId,
 				{
-					tenant: session.tenant,
-					actor: session.principal,
+					...scope,
 					correlationId: `deploy:${deploymentId}`,
 					...(config?.mode !== undefined ? { mode: config.mode } : undefined),
 				},
-			);
+			).catch((error: Error) => quotaRefusal(deploymentId, error));
+			if (orchestrated.status === "rejected") return { result: orchestrated };
 			const blocked = (orchestrated.blockedProviderMoves ?? []).map((move) => ({
 				type: "provider.move-blocked",
 				resourceId: move.resource,
@@ -682,12 +714,14 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 				runtime.store,
 				`deployment:${deploymentId}`,
 			);
+			const scope = sessionScope(session);
+			const hidden = isHidden(history, scope);
 			if (
-				hasHostingCustody(history) ||
+				(!hidden && hasHostingCustody(history)) ||
 				runtime.hostingBudgetRequired ||
 				manifestHostingPolicy(bindle).required
 			) {
-				if (!runtime.hostingExecution)
+				if (hidden || !runtime.hostingExecution)
 					return {
 						result: {
 							status: "needs-human",
@@ -704,6 +738,24 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					}),
 				};
 			}
+			if (hidden)
+				return {
+					result: {
+						status: "destroyed",
+						deploymentId,
+						destroyed: [],
+						progress: [],
+					},
+					...(deployment.kind === "cd" && {
+						receipt: {
+							campId: campIdOf(
+								deployment.campFor?.(deploymentId) ?? deploymentId,
+							),
+							mode: "down",
+							passes: 0,
+						},
+					}),
+				};
 			if (driver)
 				return driver.down(
 					options,
@@ -731,14 +783,18 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					reason: "operator-requested teardown",
 				},
 				{
-					tenant: session.tenant,
-					actor: session.principal,
+					...scope,
 					correlationId: `down:${deploymentId}`,
 					...(options.recoveryEvidence !== undefined && {
 						recoveryEvidence: options.recoveryEvidence,
 					}),
 				},
 			);
+			if (tenantQuota && compensation.status === "rolled-back")
+				await releaseDeploymentQuota(
+					{ store: runtime.store, tenantQuota },
+					{ tenant: session.tenant, deploymentId },
+				);
 			const events = await collectStream(
 				runtime.store,
 				`deployment:${deploymentId}`,
@@ -778,7 +834,11 @@ type DriverUp = Readonly<{ result: UpResult; receipt: DeliveryReceipt }>;
 type DriverDown = Readonly<{ result: DownResult; receipt: DeliveryReceipt }>;
 
 interface DesiredStateDriver {
-	up(bindle: HoboManifest, options: DeliverOptions): Promise<DriverUp>;
+	up(
+		bindle: HoboManifest,
+		options: DeliverOptions,
+		take: () => Promise<void>,
+	): Promise<DriverUp>;
 	down(
 		options: Readonly<{
 			deploymentId: string;
@@ -844,6 +904,22 @@ function remediationOf(
 	};
 }
 
+function quotaRefusal(deploymentId: string, error: Error): UpRejected {
+	if (!(error instanceof DeploymentQuotaDeniedError)) throw error;
+	return {
+		status: "rejected",
+		deploymentId,
+		reason: error.message,
+		remediations: [
+			remediationOf(
+				deploymentId,
+				`quota.${error.reason}`,
+				"Take down a deployment you no longer need, or ask the operator to change this tenant's deployment limit, then retry.",
+			),
+		],
+	};
+}
+
 function refusedResult(deploymentId: string, refused: Refused): UpRejected {
 	return {
 		status: "rejected",
@@ -860,6 +936,71 @@ function refusedResult(deploymentId: string, refused: Refused): UpRejected {
 			),
 		],
 	};
+}
+
+function isHidden(
+	history: readonly EventEnvelope[],
+	{ tenant, actor, identity }: DeploymentAccessScope,
+): boolean {
+	const own = history.filter((event) => event.tenant === tenant);
+	return (
+		(own.length === 0 && history.length > 0) ||
+		!mayAccessDeployment(foldDeploymentOwnership(own), actor, identity)
+	);
+}
+
+const OTHER_PRINCIPAL = "deployment belongs to a different principal";
+const TAKE_ATTEMPTS = 3;
+
+function deliveryStanding(
+	history: readonly EventEnvelope[],
+	{ tenant, actor, identity }: DeploymentAccessScope,
+): "hold" | "claim" | "denied" {
+	if (history.some((event) => event.tenant !== tenant)) return "denied";
+	const ownership = foldDeploymentOwnership(history);
+	if (holdsDeployment(ownership, actor, identity)) return "hold";
+	const { holder, owner, pendingClaimBy } = ownership;
+	return samePrincipal(holder, ANONYMOUS_PRINCIPAL) &&
+		actor.delegatedBy === undefined &&
+		(pendingClaimBy === undefined || samePrincipal(owner, actor))
+		? "claim"
+		: "denied";
+}
+
+async function takeDelivery(
+	store: YardRuntime["store"],
+	deploymentId: string,
+	scope: DeploymentAccessScope,
+	attempts = TAKE_ATTEMPTS,
+): Promise<void> {
+	const history = await collectStream(store, `deployment:${deploymentId}`);
+	const standing = deliveryStanding(history, scope);
+	try {
+		if (
+			standing === "hold" &&
+			(await holdDeployment(store, deploymentId, scope)) === "held"
+		)
+			return;
+		if (
+			standing === "claim" &&
+			(
+				await claimDeployment(
+					store,
+					{ deploymentId, account: scope.actor.id },
+					scope,
+				)
+			).status === "accepted"
+		)
+			return;
+	} catch (error) {
+		if (
+			!(error instanceof Error && isEventStoreOptimisticConflict(error)) ||
+			attempts <= 1
+		)
+			throw error;
+		return takeDelivery(store, deploymentId, scope, attempts - 1);
+	}
+	throw new UnauthorizedCommandError(OTHER_PRINCIPAL);
 }
 
 function refusal(
@@ -1236,7 +1377,7 @@ function createDesiredStateDriver(
 	}
 
 	return {
-		async up(bindle, options) {
+		async up(bindle, options, take) {
 			const startedMs = now();
 			const { deploymentId, session } = options;
 			const campId = campIdOf(campFor(deploymentId));
@@ -1286,6 +1427,7 @@ function createDesiredStateDriver(
 							"Deploy at least two revisions with `hobo up` first, or pin one with `hobo up --to <build|alias>`.",
 						),
 					);
+				await take();
 				const rolled = await cd.promotions.rollback(
 					{
 						campId,
@@ -1316,6 +1458,7 @@ function createDesiredStateDriver(
 						? await selectBuild(options.to, bindleName)
 						: await recordLocal(bindle, bindleName, options, ctx);
 				if ("refused" in selected) return refuse(selected);
+				await take();
 				build = selected;
 				emit({
 					type: "build.Recorded",

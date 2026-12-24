@@ -565,7 +565,6 @@ export function wireContinuousDelivery(
 	const previewHost = a.previewHost?.(scope);
 	const promotionDeps: PromotionServiceDeps = {
 		traffic,
-		suitesConfigured: a.suites !== undefined,
 		...(previewHost ? { previewReservations: previewHost } : undefined),
 		...base,
 		build,

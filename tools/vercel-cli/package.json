@@ -4,6 +4,6 @@
 	"private": true,
 	"type": "module",
 	"devDependencies": {
-		"vercel": "65.2.0"
+		"vercel": "69.2.0"
 	}
 }

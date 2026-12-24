@@ -721,6 +721,9 @@ after a release, and pnpm applies the same wait to the other packages it resolve
   are not proposed, because the manifest is not what decides their version. Update the override or patch by
   hand. Add a package to `ignore` when you patch or override it, and remove it with the patch.
 
+The `vercel>@vercel/cli-support` override drops an optional package that only operating systems without a native
+Vercel CLI use. Keep it while those systems are unsupported.
+
 Some `overrides` exist only because a parent package pins a version with a known advisory and no parent release
 fixes it. Remove one as soon as its parent allows the fixed version:
 
@@ -739,6 +742,7 @@ fixes it. Remove one as soon as its parent allows the fixed version:
 | `@vercel/queue>minimatch` | `@vercel/queue` depends on `minimatch` 11.0.10 or later |
 | `firecrawl>axios` | `firecrawl` 4.61.0 or later is installed |
 | `jsdom>parse5` | `jsdom` 31 or later is installed |
+| `supports-color@10` | `@poppinss/dumper` depends on `supports-color` 11; until then a second version splits Vitest into two instances and `rejects.toThrow` fails |
 | `tuf-js>@tufjs/models` | `tuf-js` 6.0.3 or later is installed |
 | `jaeger-client>uuid` | the Dagger SDK no longer brings in `jaeger-client` |
 | `svgo>css-select`, `svgo>css-what` | `svgo` depends on `css-select` 7 and `css-what` 8.1.0 or later |
@@ -772,6 +776,16 @@ to versions it newly picks.
 ## PR impact classification (shadow)
 
 `scripts/ci/impact-classifier.mts` classifies changed paths as meaningful or inert (identical bytes, canonical-JSON equality, whitespace-only markdown, or an unchanged TypeScript token stream once trivia is dropped; directive comments, JSDoc, shebangs and ASI-significant newlines stay meaningful). Added or deleted files, unparsable input, a missing base or tokenizer, and a change set of more than 300 paths are always meaningful. The PR impact gate runs it in shadow mode by default (`HOBO_IMPACT_GATE=shadow` repo variable): it only reports the lanes inert paths would drop, and execution is unchanged. `HOBO_IMPACT_GATE=enforce` is currently an alias for shadow — no wiring consumes the classification in any mode. Nothing consumes the meaningful-paths file yet — raw-text-scanning tests (design lint, redaction walks) and known scanner false-inert classes (regex literals, JSX text, newlines inside block comments) make inert enforcement inside `packages/**` unsafe until scan roots are modeled and the tokenizer is parser-driven, so shadow counts are optimistic and are not enforcement evidence; `off` disables classification, and a change to the classifier itself always classifies every path meaningful. The classifier is Node-builtins-only and fail-closed — without a loadable `typescript` package (the pre-install path) code files stay meaningful, and the tokenizer bails to meaningful whenever a scan stops advancing or either side fails to parse (per-extension script kind: TS/TSX/JS/JSX). `scripts/ci/dependent-tests.mts` accepts `--base=` so its root `package.json`/`turbo.json` scoping matches the workflow's `affected-lanes` decision; scripts-only manifest edits no longer widen merge-group workspace tests to the whole workspace. Tests: `scripts/test/impact-classifier.test.ts`, `scripts/test/dependent-tests.test.ts`; the latter lists by name every suite whose vitest config merges the root config, so adding such a package (for example `provider-agent37`) means adding it to that list.
+
+## Upgrading root development tools
+
+A root tool's own check shows whether an upgrade changed its results. Run the matching one before committing:
+
+| Tool | Check |
+| --- | --- |
+| ESLint and the Babel parser | `pnpm run lint:oracles` |
+| PostCSS | `pnpm run design:lint` |
+| Vue | `node --test scripts/test/impeccable-framework-capture.test.ts` |
 
 ## Code formatting with Biome
 
@@ -924,7 +938,7 @@ Research pass, 2026-06-29: Bun has the fastest headline installer and is worth r
 Chosen stack:
 
 - Package manager: `pnpm@12.30.1` via `packageManager` and `pnpm-lock.yaml`.
-- Task runner/cache: `turbo@2.11.10` via `pnpm exec turbo`, pinned in both
+- Task runner/cache: `turbo@2.11.16` via `pnpm exec turbo`, pinned in both
   `package.json` and `mise.toml`.
 - Runtime for checks: Node >=24, matching `package.json` engines.
 - Bundler/dev server: none by default; add Vite only for runnable browser apps, not for docs/proof packages where it would add startup and dependency cost without serving a hot-reload UI.

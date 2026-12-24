@@ -430,6 +430,20 @@ test("installs the fleet packages and not the site for the fleet-integration lan
 	assert.ok(!dirs.includes("./apps/site"));
 });
 
+test("installs both Better Auth packages and not the CLI for the better-auth-postgres lane", () => {
+	const dirs = verificationInstallDirs(
+		{ planned: ["better-auth-postgres"] },
+		"HEAD",
+		"pull_request",
+	);
+	assert.ok(dirs);
+	assert.ok(
+		dirs.includes("./packages/internal/providers/identity/better-auth"),
+	);
+	assert.ok(dirs.includes("./packages/internal/providers/packs/better-auth"));
+	assert.ok(!dirs.includes("./apps/cli"));
+});
+
 test("installs only the live packages and their dependencies for the kv-live lane", () => {
 	const dirs = verificationInstallDirs(
 		{ planned: ["kv-live"] },
