@@ -23,7 +23,7 @@
 		"@hobo/core": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",
 		"@hobo/fleet-core": "workspace:*",
-		"pg": "8.22.0"
+		"pg": "8.23.1"
 	},
 	"devDependencies": {
 		"@hobo/repo-root": "workspace:*",
