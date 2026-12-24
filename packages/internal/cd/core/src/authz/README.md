@@ -6,7 +6,7 @@ Every mutating `CdAction` is authorized before it changes anything. The
 authorizer composes two packs through `@hobo/contracts`' `evaluatePolicyPack`
 (the evaluator the Gatekeeper runs), most-restrictive-wins:
 
-1. **CD baseline pack** (`createCdBaselinePack`, `hobo.cd/baseline@1.0.0`):
+1. **CD baseline pack** (`createCdBaselinePack`, `hobo.cd/baseline@1.1.0`):
    exactly one rule per `CdAction` (`CD_ACTION_SPECS` is a
    `Record<CdAction, …>`, so a new frozen action is a compile error until it
    has a rule).

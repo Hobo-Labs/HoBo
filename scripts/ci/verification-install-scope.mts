@@ -324,6 +324,11 @@ export function verificationInstallDirs(
 			case "cloudflare-workerd":
 				addProvider(seeds, id);
 				break;
+			case "fleet-integration":
+				seeds.add("@hobo/fleet-authority");
+				seeds.add("@hobo/fleet-nats");
+				seeds.add("@hobo/fleet-p2p");
+				break;
 			case "cli-postgres":
 			case "release-integration":
 				seeds.add("@hobo/cli");
@@ -341,7 +346,11 @@ export function verificationInstallDirs(
 				break;
 			}
 			case "kv-live":
-				for (const name of ["@hobo/data-kv", "@hobo/data-upstash"]) {
+				for (const name of [
+					"@hobo/data-kv",
+					"@hobo/data-upstash",
+					"@hobo/runtime-dapr",
+				]) {
 					const dir = workspaces.find((entry) => entry.name === name)?.dir;
 					if (!dir) return undefined;
 					testsByDir.add(dir);

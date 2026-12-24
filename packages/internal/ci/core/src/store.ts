@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
 	clone,
 	create,
@@ -53,6 +54,7 @@ import {
 	PipelineSchema,
 	parseCiPolicy,
 	parseConfiguration,
+	providerOffer,
 	route,
 	SandboxAllowanceSchema,
 	type SandboxPricing,
@@ -808,6 +810,10 @@ export class LeaseStore {
 							compareCiUsageInstants(offer.validUntil, oldOffer.validUntil) !==
 								0 ||
 							offer.sourceUrl !== oldOffer.sourceUrl ||
+							!isDeepStrictEqual(
+								offer.commercialTerms,
+								oldOffer.commercialTerms,
+							) ||
 							!preservesObservedSandboxPricing(
 								oldOffer.sandboxPricing,
 								offer.sandboxPricing,
@@ -1265,13 +1271,7 @@ export class LeaseStore {
 				identity.budgetPeriodId === lease.budgetPeriodId &&
 				identity.budgetPolicyRevision === lease.budgetPolicyRevision &&
 				identity.budgetPolicyDigest === lease.budgetPolicyDigest &&
-				selected.paidMicros <= lease.reservedPaidMicros &&
-				selected.freeMinutes >= lease.reservedFreeMinutes &&
-				selected.offer.priceMicrosPerMinute === lease.priceMicrosPerMinute &&
-				compareCiUsageInstants(
-					selected.offer.validUntil,
-					lease.freeValidUntil,
-				) === 0
+				this.fundsHeldLease(selected, effective, lease)
 			) {
 				if (lease.budgetId) {
 					if (!this.options.sharedBudget) return false;
@@ -1520,6 +1520,23 @@ export class LeaseStore {
 			return lease;
 		});
 	}
+	private fundsHeldLease(
+		selected: NonNullable<ReturnType<typeof route>>,
+		account: Account,
+		lease: Lease,
+	): boolean {
+		return (
+			selected.paidMicros <= lease.reservedPaidMicros &&
+			selected.freeMinutes >= lease.reservedFreeMinutes &&
+			selected.offer.priceMicrosPerMinute <= lease.priceMicrosPerMinute &&
+			providerOffer(account, lease, this.options.providers)
+				.priceMicrosPerMinute === lease.priceMicrosPerMinute &&
+			compareCiUsageInstants(
+				selected.offer.validUntil,
+				lease.freeValidUntil,
+			) === 0
+		);
+	}
 	private authorizeHeldEffect(
 		lease: Lease,
 		at: string,
@@ -1608,16 +1625,7 @@ export class LeaseStore {
 				queueDurationMs,
 			},
 		);
-		if (
-			!selected ||
-			selected.paidMicros > lease.reservedPaidMicros ||
-			selected.freeMinutes < lease.reservedFreeMinutes ||
-			selected.offer.priceMicrosPerMinute !== lease.priceMicrosPerMinute ||
-			compareCiUsageInstants(
-				selected.offer.validUntil,
-				lease.freeValidUntil,
-			) !== 0
-		)
+		if (!selected || !this.fundsHeldLease(selected, effective, lease))
 			throw new Error(
 				"durable policy revoked lease execution: held offer funding changed",
 			);

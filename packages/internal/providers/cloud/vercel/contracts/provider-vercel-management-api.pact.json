@@ -4,12 +4,13 @@
 	"metadata": {
 		"pactSpecification": { "version": "3.0.0" },
 		"boundary": {
-			"description": "Hand-authored consumer expectations for the documented Vercel REST management endpoints that src/management-api.ts (transfer request, project ownership read, token revocation) and src/deployment-client.ts (project production target read, promote, rollback, deployment listing) call on https://api.vercel.com. No provider has verified this pact. Ids and tokens are synthetic.",
+			"description": "Hand-authored consumer expectations for the documented Vercel REST management endpoints that src/management-api.ts (transfer request, project ownership read, project deletion, token revocation) and src/deployment-client.ts (project production target read, promote, rollback, deployment listing) call on https://api.vercel.com. No provider has verified this pact. Ids and tokens are synthetic.",
 			"allowedHosts": ["api.vercel.com"],
 			"sources": {
 				"createProjectTransferRequest": "https://vercel.com/docs/rest-api/reference/endpoints/projects/create-project-transfer-request",
 				"getProject": "https://vercel.com/docs/rest-api/reference/endpoints/projects/find-a-project-by-id-or-name",
 				"deleteAuthToken": "https://vercel.com/docs/rest-api/reference/endpoints/authentication/delete-an-authentication-token",
+				"deleteProject": "https://vercel.com/docs/rest-api/reference/endpoints/projects/delete-a-project",
 				"promoteDeployment": "https://vercel.com/docs/rest-api/projects/point-production-traffic-to-a-given-deployment",
 				"rollbackProduction": "https://vercel.com/docs/rest-api/projects/point-production-traffic-to-a-previous-production-deployment-by-id",
 				"listDeployments": "https://vercel.com/docs/rest-api/reference/endpoints/deployments/list-deployments",
@@ -378,6 +379,211 @@
 						}
 					],
 					"pagination": { "count": 1, "next": null, "prev": null }
+				}
+			}
+		},
+		{
+			"description": "team-scoped read of an unclaimed project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_FAKEsponsoredproject000000?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_FAKEsponsoredproject000000",
+					"name": "hobo-sponsored-example",
+					"accountId": "team_000000000000000000000000"
+				}
+			}
+		},
+		{
+			"description": "delete an unclaimed project",
+			"request": {
+				"method": "DELETE",
+				"path": "/v9/projects/prj_FAKEsponsoredproject000000?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "team-scoped read of an unclaimed project after its deletion",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_FAKEsponsoredproject000000?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "Project not found"
+					}
+				}
+			}
+		},
+		{
+			"description": "team-scoped read of a project that stays after its deletion",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_FAKElistedproject000000000?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_FAKElistedproject000000000",
+					"name": "hobo-sponsored-example",
+					"accountId": "team_000000000000000000000000"
+				}
+			}
+		},
+		{
+			"description": "delete a project that stays",
+			"request": {
+				"method": "DELETE",
+				"path": "/v9/projects/prj_FAKElistedproject000000000?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 204
+			}
+		},
+		{
+			"description": "team-scoped read of a project that a transfer locks",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_FAKEraced0project000000000?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_FAKEraced0project000000000",
+					"name": "hobo-sponsored-example",
+					"accountId": "team_000000000000000000000000"
+				}
+			}
+		},
+		{
+			"description": "delete a project that a transfer locks",
+			"request": {
+				"method": "DELETE",
+				"path": "/v9/projects/prj_FAKEraced0project000000000?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 409,
+				"body": {
+					"error": {
+						"code": "conflict",
+						"message": "The project cannot be deleted now."
+					}
+				}
+			}
+		},
+		{
+			"description": "team-scoped read of a project another team owns",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_FAKEtransferredproject0000?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_FAKEtransferredproject0000",
+					"name": "hobo-sponsored-example",
+					"accountId": "team_FAKEclaiminguser000000"
+				}
+			}
+		},
+		{
+			"description": "team-scoped read of a project whose accepted transfer is running",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_FAKEmovingproject000000000?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "prj_FAKEmovingproject000000000",
+					"name": "hobo-sponsored-example",
+					"accountId": "team_000000000000000000000000",
+					"transferStartedAt": 1794600000000,
+					"transferToAccountId": "team_FAKEclaiminguser000000"
+				}
+			}
+		},
+		{
+			"description": "team-scoped read of a project the credential may not see",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_FAKEunreachableproject0000?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 403,
+				"body": {
+					"error": {
+						"code": "forbidden",
+						"message": "You don't have permission to access this resource."
+					}
+				}
+			}
+		},
+		{
+			"description": "team-scoped read of a project that is gone",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_FAKEremovedproject00000000?teamId=team_000000000000000000000000",
+				"headers": {
+					"authorization": "Bearer FAKE-sponsor-token-000000000000",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "Project not found"
+					}
 				}
 			}
 		}
