@@ -373,8 +373,6 @@ The exemption applies only when all of these are true:
 - `--cwd`, `--home`, `--what-if` and the output options are the only options
   given. Any other option, such as `--broker`, `--camp`, `--to` or
   `--rotate-access`, keeps the sign-in.
-- For `hobo up`, the approval has no `trialSeconds`. Keeping a trial needs the
-  sign-in, so starting one does too. `hobo down` still works without it.
 - No broker, Camp or cloud target is selected by the HoBo profile or an
   environment variable. The variables are
   `HOBO_BROKER`, `HOBO_BROKER_URI`, `HOBO_CAMP`, `HOBO_PULUMI_LIVE`,
@@ -384,6 +382,9 @@ The exemption applies only when all of these are true:
 
 If any of these is unclear, such as an unreadable profile, the sign-in stays.
 Every other command keeps it, including `hobo ci`, `hobo cd` and `hobo claim`.
+The one exception is `hobo claim status trial` and `hobo claim finalize trial`
+for a local trial recorded in this folder, under the same conditions and only in
+the default HoBo home. They cannot reach a hosted claim.
 An exempt run can only use the approved containers. It still obeys an offer
 you accepted or declined. If the target or the
 approval changes after the check, `hobo up` deploys nothing and reports
@@ -784,7 +785,7 @@ reuses them. Before you can replace their credential, stop them with
 | `access_unconfirmed` | The owner store did not confirm the new access credential | Check the owner store, then run `hobo up`. |
 | `access_unapplied` | The new access credential is saved, but the services did not start | Fix the cause it reports, then run `hobo up` to apply the saved value. Add `--anonymous` if the deployment was temporary. |
 
-`pnpm --filter @hobo/cli test:live live-local-containers` checks rotation, an
+`pnpm --filter @hobo/cli test:live live-local-containers` checks rotation (also during a trial), an
 interrupted setup and a killed worker against the local Docker engine. It
 builds a small image from the local Node binary and removes it afterwards.
 
@@ -833,11 +834,12 @@ machine does not extend it.
   end. The address, containers and data stay as they are. HoBo first checks that
   the approval is yours and that Docker still has every approved volume of this
   trial. A session with `HOBO_AGENT_ID` set cannot keep a trial.
-- **Let it end:** access stops at the deadline. If the deployment's worker was
-  killed, access stops when `hobo serve control` next runs. That command deletes
-  everything with this trial's `io.hobo.trial` label, usually within a minute, and
-  logs the result. It must be running, now or later. `hobo claim status trial`
-  shows the cleanup. An interrupted or failed cleanup is retried after 15 minutes.
+- **Let it end:** access stops at the deadline, and the deployment's worker then
+  deletes everything with this trial's `io.hobo.trial` label. If the worker was
+  stopped or killed first, the next `hobo up` in the folder does it before it
+  checks the approval or credentials. A running `hobo serve control` also does
+  it, usually within a minute, and logs the result. `hobo claim status trial`
+  shows the cleanup. An interrupted or failed cleanup can be retried after 15 minutes.
   Without a readable approval file, HoBo removes the containers but keeps the
   volumes and reports the cleanup as failed, because one may be adopted.
 

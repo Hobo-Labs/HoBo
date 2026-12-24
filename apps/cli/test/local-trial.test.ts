@@ -16,6 +16,7 @@ import {
 	localTrialState,
 	localTrialVerifier,
 	readLocalTrial,
+	removeEndedTrial,
 	stopTrialContainers,
 } from "../src/local-trial.js";
 import { sweepTrials, type TrialSweepReport } from "../src/trial-sweep.js";
@@ -221,6 +222,14 @@ async function project(options: {
 				},
 				new AbortController().signal,
 			),
+		cleanUp: (at: number) =>
+			removeEndedTrial({
+				runtime,
+				projectDir,
+				hoboHome: home,
+				now: () => at,
+				run: docker.run,
+			}),
 		async sweep(at: number) {
 			const reports: TrialSweepReport[] = [];
 			await sweepTrials({
@@ -503,4 +512,24 @@ it.each([
 		.store.read(claimStreamFor(await localTrialRef(refused.projectDir))))
 		types.push(type);
 	expect(types).not.toContain("claim.OwnershipVerified");
+});
+
+it("cleans up only an ended trial, and retries a failed removal later", async () => {
+	const over = await project({ trialSeconds: 120 });
+	await over.start();
+	await over.cleanUp(END - 1);
+	expect(over.docker.objects).toHaveLength(3);
+	over.docker.failOn("network");
+	await over.cleanUp(END + 1);
+	expect(over.docker.objects.map(({ kind }) => kind)).toEqual(["network"]);
+	await over.cleanUp(END + 900_002);
+	expect(over.docker.objects).toEqual([]);
+});
+
+it("deletes nothing of a kept trial after its old end", async () => {
+	const kept = await project({ trialSeconds: 120 });
+	await kept.start();
+	expect((await kept.finalize(() => END - 1)).ok).toBe(true);
+	await kept.cleanUp(END + 1);
+	expect(kept.docker.objects).toHaveLength(3);
 });

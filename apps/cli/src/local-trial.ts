@@ -32,7 +32,7 @@ import {
 } from "./local-container-plan.js";
 import { withContainerLifecycle } from "./local-containers.js";
 import type { LocalTrialView } from "./local-trial-end.js";
-import type { TrialResourceRemover } from "./trial-sweep.js";
+import { sweepOneTrial, type TrialResourceRemover } from "./trial-sweep.js";
 
 export const LOCAL_TRIAL_PROVIDER = "docker-engine";
 export const LOCAL_TRIAL_ITEM = "trial";
@@ -601,3 +601,38 @@ export function localTrialVerifier(deps: {
 export const localTrialRemovers = (runtime: ClaimRuntime) => ({
 	[LOCAL_TRIAL_PROVIDER]: localTrialRemover({ runtime }),
 });
+
+export async function removeEndedTrial(input: {
+	readonly runtime: ClaimRuntime | undefined;
+	readonly projectDir: string;
+	readonly hoboHome: string;
+	readonly now?: () => number;
+	readonly run?: Docker;
+}): Promise<void> {
+	const { runtime, projectDir, hoboHome, now = Date.now, run } = input;
+	if (runtime === undefined) {
+		const dataDir = join(hoboHome, "runtime");
+		if (!existsSync(dataDir)) return;
+		const store = createRuntimeLocalEventStore({ dataDir });
+		try {
+			return await removeEndedTrial({ ...input, runtime: { store } });
+		} finally {
+			store.close();
+		}
+	}
+	const remover = localTrialRemover({
+		runtime,
+		hoboHome: () => hoboHome,
+		now,
+		...(run && { run }),
+	});
+	await sweepOneTrial(
+		{
+			runtime,
+			now,
+			removers: { [LOCAL_TRIAL_PROVIDER]: remover },
+			report: () => undefined,
+		},
+		await localTrialRef(projectDir),
+	);
+}

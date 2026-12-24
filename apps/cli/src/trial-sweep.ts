@@ -6,13 +6,14 @@ import {
 	cleanupRequests,
 	type GuestLeaseCleanupRequest,
 } from "@hobo/claims";
-import { DEFAULT_TENANT, type YardRuntime } from "@hobo/commands";
+import { DEFAULT_TENANT } from "@hobo/commands";
 import { collectStream } from "@hobo/control-plane";
 import type { DurableEventStore, EventPosition } from "@hobo-labs/core";
 import {
 	applyClaimCommand,
 	CLAIM_COMMAND_EVENT,
 	CLAIM_FACT_PREFIX,
+	type ClaimRuntime,
 	claimStreamFor,
 	isStaleClaimWrite,
 	loadClaimState,
@@ -60,7 +61,7 @@ export type TrialSweepReport = { readonly deploymentRef: string } & (
 );
 
 export type TrialSweepInput = {
-	readonly runtime: YardRuntime;
+	readonly runtime: ClaimRuntime;
 	readonly now: () => number;
 	readonly removers: Readonly<Record<string, TrialResourceRemover>>;
 	readonly signal?: AbortSignal;
@@ -71,12 +72,12 @@ const trialCleanupStreamFor = (deploymentRef: string) =>
 	`trial-cleanup:${deploymentRef}`;
 
 function readsAllStreams(
-	store: YardRuntime["store"],
+	store: ClaimRuntime["store"],
 ): store is DurableEventStore {
 	return "readAll" in store;
 }
 
-async function trialDeployments({ store }: YardRuntime) {
+async function trialDeployments({ store }: ClaimRuntime) {
 	if (!readsAllStreams(store))
 		throw new Error("this event store cannot list trials");
 	const prefix = claimStreamFor("");
@@ -127,7 +128,7 @@ function linkedToOwned(
 }
 
 async function requestedResources(
-	runtime: YardRuntime,
+	runtime: ClaimRuntime,
 	state: ClaimCoordinatorState,
 ): Promise<readonly TrialResource[]> {
 	const requests = cleanupRequests(state);
@@ -191,7 +192,7 @@ async function dueResources(
 const isGone = (last: TrialCleanupOutcome | undefined) =>
 	last?.outcome === "removed" || last?.outcome === "gone";
 
-async function cleanupHistory(runtime: YardRuntime, deploymentRef: string) {
+async function cleanupHistory(runtime: ClaimRuntime, deploymentRef: string) {
 	const envelopes = await collectStream(
 		runtime.store,
 		trialCleanupStreamFor(deploymentRef),
@@ -216,7 +217,7 @@ async function cleanupHistory(runtime: YardRuntime, deploymentRef: string) {
 }
 
 export async function trialCleanupStatus(
-	runtime: YardRuntime,
+	runtime: ClaimRuntime,
 	state: ClaimCoordinatorState,
 ) {
 	const [resources, { outcomes }] = await Promise.all([
@@ -260,9 +261,9 @@ export function trialCleanupSummary(
 }
 
 async function record(
-	{ store }: YardRuntime,
+	{ store }: ClaimRuntime,
 	deploymentRef: string,
-	event: Parameters<YardRuntime["store"]["append"]>[1][number],
+	event: Parameters<ClaimRuntime["store"]["append"]>[1][number],
 ): Promise<void> {
 	for (let attempt = 1; attempt <= RECORD_ATTEMPTS; attempt += 1) {
 		const { length } = await collectStream(
@@ -275,10 +276,10 @@ async function record(
 }
 
 async function appendAt(
-	store: YardRuntime["store"],
+	store: ClaimRuntime["store"],
 	deploymentRef: string,
 	expectedSeq: number,
-	event: Parameters<YardRuntime["store"]["append"]>[1][number],
+	event: Parameters<ClaimRuntime["store"]["append"]>[1][number],
 ): Promise<boolean> {
 	try {
 		await store.append(trialCleanupStreamFor(deploymentRef), [event], {
@@ -490,6 +491,13 @@ async function sweepTrial(
 			});
 		}
 	}
+}
+
+export function sweepOneTrial(
+	input: TrialSweepInput,
+	deploymentRef: string,
+): Promise<void> {
+	return sweepTrial(input, deploymentRef, () => !input.signal?.aborted);
 }
 
 export async function sweepTrials(input: TrialSweepInput): Promise<void> {

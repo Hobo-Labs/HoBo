@@ -2,6 +2,7 @@ import {
 	presentAuthMdCredential,
 	recordAuthMdDeployment,
 } from "./auth-md-command.js";
+import { isDefaultHome } from "./hobo-home.js";
 /**
  * `hobo up` composition: deploy through embedded or remote broker.
  *
@@ -106,6 +107,7 @@ import {
 	beginLocalTrial,
 	LOCAL_TRIAL_ITEM,
 	type LocalTrial,
+	removeEndedTrial,
 } from "./local-trial.js";
 import {
 	type AuthorizedOffer,
@@ -1127,6 +1129,12 @@ async function runLocalUp(input: {
 }) {
 	const { projectDir, hoboHome, emitProgress } = input;
 	if (input.budgetRequired()) return refuseBudgetFallback();
+	if (isDefaultHome(hoboHome, process.env))
+		await removeEndedTrial({
+			runtime: input.trialRuntime,
+			projectDir,
+			hoboHome,
+		}).catch(() => undefined);
 
 	if (!(await input.inputsCurrent())) return refuseChangedInputs("before-copy");
 	if (input.budgetRequired()) return refuseBudgetFallback();
@@ -1395,7 +1403,7 @@ async function runLocalUp(input: {
 	const trialTerms =
 		trialEndsAt === undefined
 			? ""
-			: `This trial ends at ${trialEndsAt}: access stops, and \`hobo serve control\` then deletes its containers, networks, volumes and all their data. To keep it at the same address, run \`hobo claim finalize ${LOCAL_TRIAL_ITEM}\` first. HoBo charges nothing for it during or after the trial; this machine's own costs are unknown to HoBo`;
+			: `This trial ends at ${trialEndsAt}: access stops, and HoBo then deletes its containers, networks, volumes and all their data. To keep it at the same address, run \`hobo claim finalize ${LOCAL_TRIAL_ITEM}\` first. HoBo charges nothing for it during or after the trial; this machine's own costs are unknown to HoBo`;
 	if (trialTerms) emitProgress(`hobo up: ${trialTerms}.`);
 	if (input.persistent) {
 		await input.offer?.requested(LOCAL_YARD, deploymentIdFor(projectDir));

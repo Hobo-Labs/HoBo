@@ -46,6 +46,14 @@ describe("ownerKeysFor", () => {
 			ownerKeysFor({ env: {}, verb: "claim", subcommand: "open" }),
 		).toEqual([CLAIM_ACTION_KEY]);
 		expect(
+			ownerKeysFor({
+				env: {},
+				verb: "claim",
+				subcommand: "finalize",
+				localTrialClaim: true,
+			}),
+		).toEqual([]);
+		expect(
 			ownerKeysFor({ env: {}, verb: "offer", subcommand: "accept" }),
 		).toEqual([CLAIM_ACTION_KEY]);
 		expect(

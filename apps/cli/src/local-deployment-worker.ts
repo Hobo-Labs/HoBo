@@ -12,6 +12,7 @@ import {
 	LocalDeploymentReceiptSchema,
 } from "./_generated/composition_pb.js";
 import { normalizeComponentHostKind } from "./bare-metal-yard.js";
+import type { ClaimRuntime } from "./claim-plane.js";
 import {
 	isJsonNumber,
 	isJsonObject,
@@ -36,7 +37,11 @@ import {
 	localDeploymentSnapshotDirectory,
 } from "./local-deployment-fingerprint.js";
 import { advancingPhases } from "./local-start-phase.js";
-import { localTrialState, stopTrialContainers } from "./local-trial.js";
+import {
+	localTrialState,
+	removeEndedTrial,
+	stopTrialContainers,
+} from "./local-trial.js";
 import {
 	enforceLocalTrialEnd,
 	type LocalTrialEnds,
@@ -60,6 +65,8 @@ let awaitingCommit: ReturnType<typeof setTimeout> | undefined;
 let trial: { id: string; ends: LocalTrialEnds } | undefined;
 let cancelTrialEnd: (() => void) | undefined;
 let cutStartedTrial: (() => Promise<void>) | undefined;
+let trialPlace: { projectDir: string; hoboHome: string } | undefined;
+let cleaning: Promise<void> | undefined;
 let startEnd: ReturnType<typeof setTimeout> | undefined;
 
 function tell(message: JsonObject) {
@@ -121,15 +128,32 @@ function approvedLocalContainers(
 	};
 }
 
-async function trialState(projectDir: string, hoboHome: string, id: string) {
+async function withTrialStore<T>(
+	hoboHome: string,
+	use: (runtime: ClaimRuntime) => Promise<T>,
+): Promise<T> {
 	const store = createRuntimeLocalEventStore({
 		dataDir: join(hoboHome, "runtime"),
 	});
 	try {
-		return await localTrialState({ store }, projectDir, id, Date.now());
+		return await use({ store });
 	} finally {
 		store.close();
 	}
+}
+
+const trialState = (projectDir: string, hoboHome: string, id: string) =>
+	withTrialStore(hoboHome, (runtime) =>
+		localTrialState(runtime, projectDir, id, Date.now()),
+	);
+
+function cleanUpTrial(): Promise<void> {
+	if (trialPlace === undefined) return Promise.resolve();
+	const { projectDir, hoboHome } = trialPlace;
+	cleaning ??= withTrialStore(hoboHome, (runtime) =>
+		removeEndedTrial({ runtime, projectDir, hoboHome }),
+	).catch(() => undefined);
+	return cleaning;
 }
 
 async function confirmTrial(projectDir: string, hoboHome: string, id: string) {
@@ -176,7 +200,7 @@ process.on("message", (message) => {
 					}),
 				stopped: () => {
 					control?.close();
-					process.exit(0);
+					void cleanUpTrial().then(() => process.exit(0));
 				},
 			});
 		} else if (receipt?.expiresAt)
@@ -222,6 +246,11 @@ process.on("message", (message) => {
 		const localContainerDigest = localContainers?.digest;
 		const { localTrialId, localTrialEndsAt } = message;
 		const trialId = isJsonString(localTrialId) ? localTrialId : undefined;
+		if (trialId !== undefined)
+			trialPlace = {
+				projectDir: launch.projectDir,
+				hoboHome: launch.hoboHome,
+			};
 		const trialEnd = isJsonNumber(localTrialEndsAt)
 			? localTrialEndsAt
 			: undefined;
@@ -406,13 +435,20 @@ process.on("message", (message) => {
 		});
 		awaitingCommit = setTimeout(() => {
 			if (!committed)
-				void stop("startup-abandoned").finally(() => process.exit(1));
+				void stop("startup-abandoned")
+					.catch(() => undefined)
+					.then(cleanUpTrial)
+					.finally(() => process.exit(1));
 		}, 30_000);
 		tell({
 			type: "ready",
 			receipt: toJson(LocalDeploymentReceiptSchema, receipt),
 		});
 	})().catch(async (error) => {
+		if (trialPlace) {
+			await stop("startup-failed").catch(() => undefined);
+			await cleanUpTrial();
+		}
 		tell({
 			type: "error",
 			message: cutStartedTrial
@@ -431,15 +467,19 @@ process.on("message", (message) => {
 	});
 });
 process.on("disconnect", () => {
-	if (!committed) void stop("startup-abandoned").finally(() => process.exit(1));
+	if (!committed)
+		void stop("startup-abandoned")
+			.catch(() => undefined)
+			.then(cleanUpTrial)
+			.finally(() => process.exit(1));
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const)
 	process.once(signal, () => {
 		void stop("signal").then(
 			() => {
 				control?.close();
-				process.exit(0);
+				void cleanUpTrial().then(() => process.exit(0));
 			},
-			() => process.exit(1),
+			() => void cleanUpTrial().then(() => process.exit(1)),
 		);
 	});
