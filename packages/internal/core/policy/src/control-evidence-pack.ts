@@ -135,9 +135,9 @@ export function parseControlEvidencePack(
 		throw new ControlEvidenceParseError("controls must be non-empty");
 	}
 	const seen = new Set<string>();
-	const controls = input.controls.map((entry) => {
-		// SAFETY: assertion required at this I/O or test boundary.
-		const control = entry as JsonObject;
+	const controls = input.controls.map((control) => {
+		if (!isJsonObject(control))
+			throw new ControlEvidenceParseError("control must be an object");
 		if (!isJsonString(control.controlId) || control.controlId === "") {
 			throw new ControlEvidenceParseError("controlId must be non-empty");
 		}

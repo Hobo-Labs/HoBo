@@ -95,6 +95,25 @@ describe("data-models/reconcile.cue", () => {
 		}
 	});
 
+	it.each([
+		{ driftKind: "modified:bin/checkout,share/logo @2x+dark.png", ok: true },
+		{ driftKind: "modified:bin/checkout,", ok: false },
+		{ driftKind: "modified:bin/check\nout", ok: false },
+		{ driftKind: "modified:token=value", ok: false },
+	])("checks the fields a drift kind names: %o", ({ driftKind, ok }) => {
+		expect(
+			vet("#ReconcileObservationRecord", {
+				campId: "c",
+				setId: "s",
+				reconcilerId: "r",
+				fenceToken: "1",
+				observedAt: "2026-11-12T10:00:00Z",
+				status: "RECONCILE_STATUS_DRIFTED",
+				resources: [{ resource: "application", driftKind }],
+			}).ok,
+		).toBe(ok);
+	});
+
 	it("rejects a BLOCKED observation without a reason and a malformed drift kind", () => {
 		const base = {
 			campId: "c",

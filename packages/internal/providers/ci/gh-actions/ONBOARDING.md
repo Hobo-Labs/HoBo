@@ -9,8 +9,9 @@ invitation (`POST /ci/app-bootstrap/start` with the invitation the config
 service holds, redeemed once) and the OAuth and installation flow below, all on
 its cache ([Helpers on the cache](../../../../../apps/relay/README.md#helpers-on-the-cache)).
 The App's manifest subscribes to `workflow_job` and `workflow_run`, requests
-organization Members read access for administrator verification, and registers
-the OAuth callback used below.
+organization Members read access for administrator verification and Checks read
+access for the relay's stranded-run sweep, and registers the OAuth callback used
+below.
 
 For a guided terminal flow, use `hobo ci connect github --relay <origin>` with
 an account credential. It opens the manifest flow, waits for the relay to

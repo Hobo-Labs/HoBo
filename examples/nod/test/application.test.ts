@@ -4,9 +4,13 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { applicationStatus } from "@hobo/management/operations";
 import { assert, expect, it, type TestContext } from "vitest";
-import { localNodObserver, parseContainers } from "../src/application.mts";
+import {
+	localNodObserver,
+	localObserver,
+	parseContainers,
+} from "../src/application.mts";
 import nod from "../src/bindle.js";
-import { images, revision } from "../src/images.js";
+import { revision } from "../src/images.js";
 
 const scope = {
 	tenant: "owner",
@@ -15,13 +19,15 @@ const scope = {
 	resource: "server",
 };
 const names = Object.keys(nod.resources);
+const labels = (value: string) =>
+	`io.hobo.approval=sha256:1,org.opencontainers.image.revision=${value},com.docker.compose.depends_on=browser:service_healthy:false,model-api:service_healthy:false`;
 type Containers = ReturnType<typeof parseContainers>;
 const all = (State: string, Health: string): Containers =>
 	names.map((Service) => ({
 		Service,
 		State,
 		Health,
-		Image: Service === "server" ? images.server : `test-${Service}`,
+		Labels: Service === "server" ? labels(revision) : `test=${Service}`,
 	}));
 const healthy = all("running", "healthy");
 const replace = (name: string, State: string, Health: string): Containers =>
@@ -133,16 +139,19 @@ it("does not call a reachable assistant stopped when its project has no containe
 it("reports the revision that runs, not the one checked out", async (ctx) => {
 	const { port } = await listener(ctx);
 	const older = "a".repeat(40);
-	const running = (Image: string) =>
+	const running = (Labels: string) =>
 		healthy.map((entry) =>
-			entry.Service === "server" ? { ...entry, Image } : entry,
+			entry.Service === "server" ? { ...entry, Labels } : entry,
 		);
 	expect((await status(port, healthy)).revision).toBe(revision);
-	expect(await status(port, running(`nod-server:${older}`))).toMatchObject({
+	expect(await status(port, running(labels(older)))).toMatchObject({
 		revision: older,
 		state: "ready-for-sign-in",
 	});
-	expect((await status(port, running("other:latest"))).state).toBe("unknown");
+	expect(
+		(await status(port, running("org.opencontainers.image.version=latest")))
+			.state,
+	).toBe("unknown");
 });
 
 it("keeps every fact without evidence unknown", async (ctx) => {
@@ -174,13 +183,25 @@ it("reads both container list formats and keeps only what it needs", () => {
 		Service: "browser",
 		State: "running",
 		Health: "healthy",
-		Image: images.browser,
+		Labels: labels(revision),
+		Image: `sha256:${"a".repeat(64)}`,
 		Command: "private command",
 	};
-	const { Command: _, ...kept } = row;
+	const { Command: _command, Image: _image, ...kept } = row;
 	const expected = [kept];
 	expect(parseContainers(`${JSON.stringify(row)}\n`)).toEqual(expected);
 	expect(parseContainers(JSON.stringify([row]))).toEqual(expected);
 	expect(parseContainers("")).toEqual([]);
 	expect(() => parseContainers('{"Service":"browser"}')).toThrow("unreadable");
+});
+
+it("exports the observer that the owner's page loads", async () => {
+	const observer = localObserver({
+		scope,
+		project: "hobo-absent",
+		confirmedByOwner: false,
+		port: 1,
+	});
+	const seen = await observer.observe(AbortSignal.timeout(5000));
+	expect(seen).toMatchObject({ scope, reachability: "unreachable" });
 });

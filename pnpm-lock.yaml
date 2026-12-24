@@ -6221,6 +6221,9 @@ importers:
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../../../testing/conformance
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../../testing/contract-harness
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5

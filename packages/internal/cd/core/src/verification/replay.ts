@@ -23,6 +23,18 @@ export function replayVerification(
 	const state = foldVerification(events);
 	const recorded = state?.result;
 	if (!state || !recorded) return undefined;
+	if (state.stopped) {
+		const matches =
+			recorded.verdict === VerificationVerdict.INCONCLUSIVE &&
+			recorded.checks.length === 0;
+		return {
+			verificationId: state.id,
+			recorded: recorded.verdict,
+			replayed: VerificationVerdict.INCONCLUSIVE,
+			matches,
+			mismatches: matches ? [] : ["stopped"],
+		};
+	}
 	if (!state.spec) {
 		const matches =
 			recorded.verdict === VerificationVerdict.FAIL &&
