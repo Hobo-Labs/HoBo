@@ -60,5 +60,11 @@ export function needsForm(dialog: HTMLElement) {
 			},
 		};
 	}
-	return { show, read };
+	return {
+		show,
+		read,
+		enable(open: boolean) {
+			fields.hidden = fields.disabled = !open;
+		},
+	};
 }

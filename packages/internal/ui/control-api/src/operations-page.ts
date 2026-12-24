@@ -6,6 +6,7 @@ import {
 	applicationPanel,
 	applicationSummary,
 } from "./application-panel.js";
+import { sessionClient, signInPrompt } from "./owner-session.js";
 import { serviceClient, servicePanel } from "./stack-panel.js";
 
 const style = `
@@ -83,7 +84,7 @@ const content = `
 <div class="line"><p id="scope"></p><p id="message" role="status" aria-live="polite">Checking access…</p></div>
 <div class="line"><h1 id="application">Deployment controls</h1><strong id="health"></strong></div>
 <dl id="facts" class="facts"></dl>
-<div class="row"><p id="next"></p><a class="primary" id="open" hidden></a><button id="resume" hidden>Plan resume</button><button id="retry" hidden>Plan retry</button><button id="pause" hidden>Plan pause</button><button id="restore" hidden>Plan restore</button><a href="#plan" id="change">Plan a change</a></div>
+<div class="row"><p id="next"></p><a class="primary" id="open" hidden></a><button id="confirm" hidden>Confirm a reply</button><button id="resume" hidden>Plan resume</button><button id="retry" hidden>Plan retry</button><button id="pause" hidden>Plan pause</button><button id="restore" hidden>Plan restore</button><a href="#plan" id="change">Plan a change</a></div>
 ${applicationSummary}<div id="context" hidden></div>
 ${servicePanel}
 ${applicationPanel}<div class="grid">
@@ -143,7 +144,7 @@ const money = micros => {
  return digits.slice(0,-6)+"."+digits.slice(-6)
 }
 const path = s => [s.tenant,s.project,s.environment,s.resource].join(" / ")
-let fact, deployment, approval, invitation, busy=false
+let offered, fact, deployment, approval, invitation, busy=false
 const message = (s,warn=false) => {
  get("message").toggleAttribute("data-alert",warn)
  text("message",s)
@@ -171,6 +172,7 @@ const outcomes={
  resume:{started:"Resume started. Check progress for a verified result.",recovered:"Resume verified. Refresh status for current health."}
 }
 const phase=r=>outcomes[r.approval?.plan.request.action]?.[r.status]||phases[r.status]
+const can=action=>!offered||offered.includes(action)
 const operation=()=>/^#([a-f0-9]{64})$/.exec(location.hash)?.[1]
 let earlier
 const keep=id=>window.history.replaceState(null,"","#"+id)
@@ -183,15 +185,15 @@ function remember(r){
  else if(r.status!=="proposed")release(id)
 }
 const actions={"health-failed":"retry","certificate-expired":"renew-certificate","volume-full":"expand-volume","credential-stale":"refresh-binding",stopped:"resume"}
-const alerts={
+${sessionClient}const alerts={
  stale:"The plan or observation changed or expired. Diagnose again and request a new plan.",
- resource_access:"You do not have access to this action. Ask the owner to check your invitation.",
+ resource_access:document.body.dataset.signIn!==undefined?"${signInPrompt}":"You do not have access to this action. Ask the owner to check your invitation.",
  unsupported:"This deployment does not support that action.",
  budget:"The maximum cost exceeds the budget.",
  invalid:"Check the fields and try again.",
  refresh_before_retry:"The result is uncertain. Check progress before trying again."
 }
-async function send(body,done) {
+async function send(body,done,path="/v1/operations") {
  if(busy)return
  busy=true
  const focused=document.activeElement
@@ -202,7 +204,7 @@ async function send(body,done) {
  const controls=document.querySelectorAll("button,input,select,textarea,summary")
  for(const control of controls)control.inert=true
  try {
- const reply=await fetch("/v1/operations",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","accept":reading?"text/html":"application/json"},body:JSON.stringify(body)})
+ const reply=await fetch(path,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","accept":reading?"text/html":"application/json",...session()},body:JSON.stringify(body)})
  if(!reply.ok){
   if(reply.status===403){
    clearObservation()
@@ -305,11 +307,16 @@ ${applicationClient}function clearObservation(){
  fact=deployment=undefined
  text("application","Deployment controls")
  for(const id of ["context","health","next","scope","history","audit","facts"])text(id,"")
- for(const id of ["context","history","audit","restore","retry","pause","resume"])get(id).hidden=true
+ offered=undefined
+ get("plan").hidden=get("change").hidden=false
+ for(const id of ["context","history","audit","restore","retry","pause","resume","confirm"])get(id).hidden=true
  for(const id of ["id","approval","target","grant"])get(id).value=""
 }
 function onObservation(r){
  fact=r.fact
+ offered=r.actions
+ get("plan").hidden=get("change").hidden=offered?.length===0
+ for(const option of get("action").options)option.hidden=option.disabled=!can(option.value)
  deployment=path(r.scope)
  text("scope",r.scope.tenant+" / "+r.scope.environment+" / "+r.scope.resource)
  text("application",r.scope.project)
@@ -317,17 +324,17 @@ function onObservation(r){
  const stale=r.status==="observed"&&(fact.observedAtMs>Date.now()||Date.now()-fact.observedAtMs>=300000)
  get("health").className=fact.condition==="healthy"&&!stale?"good":"warn"
  if(stale)text("health","Observation out of date")
- show("facts",[["Revision",fact.revision],["Last observed",local(fact.observedAtMs)],["Evidence",fact.evidenceRef],["Restore point",fact.rollbackRef]])
- text("next",r.remedy?.next||(fact.condition==="stopped"?"Plan a resume when you want it running again.":"Diagnose this deployment for recovery guidance."))
+ show("facts",[["Revision",fact.revision],["Last observed",local(fact.observedAtMs)],["Evidence",fact.evidenceRef],...(can("restore")?[["Restore point",fact.rollbackRef]]:[])])
+ text("next",blocked(r.remedy?.action||actions[fact.condition])||r.remedy?.next||(fact.condition==="stopped"?"Plan a resume when you want it running again.":"Diagnose this deployment for recovery guidance."))
  if(!stale){
-  get("restore").hidden=!fact.rollbackRef
-  get("retry").hidden=fact.condition!=="health-failed"
-  get("resume").hidden=fact.condition!=="stopped"
-  get("pause").hidden=fact.condition==="stopped"||r.application===undefined
-  get("action").value=actions[fact.condition]||"retry"
+  get("restore").hidden=!fact.rollbackRef||!can("restore")
+  get("retry").hidden=fact.condition!=="health-failed"||!can("retry")
+  get("resume").hidden=fact.condition!=="stopped"||!can("resume")
+  get("pause").hidden=fact.condition==="stopped"||r.application===undefined||!can("pause")
+  get("action").value=[actions[fact.condition],"retry",...(offered||[])].find(action=>action&&can(action))||""
   suggest()
  }
- renderApplication(r.application,!stale)
+ renderApplication(r.application,!stale,r.confirmable)
  if(stale)fact=undefined
 }
 function observe(intent){
@@ -349,6 +356,11 @@ for(const action of ["restore","retry","pause","resume"])click(action,()=>{
 click("change",event=>{
  event.preventDefault()
  get("action").focus()
+})
+click("confirm",async()=>{
+ let confirmed=false
+ await send({intent:"confirm",revision:fact.revision},()=>{confirmed=true},"/v1/operations/confirm")
+ if(confirmed)await observe("diagnose")
 })
 click("status",()=>observe("status"))
 click("diagnose",()=>observe("diagnose"))
@@ -406,13 +418,13 @@ async function start(){
 start()
 `;
 
-export function operationPage(res: ServerResponse) {
+export function operationPage(res: ServerResponse, signIn: boolean) {
 	const nonce = randomBytes(24).toString("base64");
 	res.writeHead(200, {
 		"content-type": "text/html; charset=utf-8",
 		"content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
 	});
 	res.end(
-		`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deployment controls · HoBo</title><style nonce="${nonce}">${style}</style></head><body>${content}<script nonce="${nonce}">${client}</script></body></html>`,
+		`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deployment controls · HoBo</title><style nonce="${nonce}">${style}</style></head><body${signIn ? " data-sign-in" : ""}>${content}<script nonce="${nonce}">${client}</script></body></html>`,
 	);
 }

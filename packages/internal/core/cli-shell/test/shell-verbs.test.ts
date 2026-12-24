@@ -91,8 +91,15 @@ describe("public CLI verbs", () => {
 		const help = verbHelpText("offer", { implemented: true });
 		expect(help).toContain("hobo offer <recipe-id>");
 		expect(help).toContain("Compile a deployment offer");
+		expect(help).toContain("hobo offer accept <recipe-id>");
 		expect(verbHelpText("add")).toContain("hobo add <provider>");
 		expect(verbHelpText("runbook")).toContain("hobo runbook <file>");
+	});
+
+	it("does not present a verb that records consent as read-only", () => {
+		expect(CANONICAL_VERBS.find(({ name }) => name === "offer")?.role).toBe(
+			"identity",
+		);
 	});
 
 	it("documents signing out of a relay everywhere", () => {

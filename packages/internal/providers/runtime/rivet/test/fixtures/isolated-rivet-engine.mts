@@ -56,10 +56,16 @@ async function reserveNonEphemeralPorts(count: number): Promise<number[]> {
 	return [...ports];
 }
 
+export interface RivetFailureDetection {
+	readonly node_lost_threshold?: number;
+	readonly node_update_ping_interval?: number;
+}
+
 function engineConfig(
 	token: string,
 	[guardPort, peerPort, metricsPort]: readonly number[],
 	directory: string,
+	pegboard: RivetFailureDetection,
 ) {
 	const publicUrl = `http://127.0.0.1:${guardPort}`;
 	return {
@@ -96,6 +102,7 @@ function engineConfig(
 			primary: { file_system: { path: join(directory, "objects") } },
 		},
 		telemetry: { enabled: false },
+		pegboard,
 		runtime: {
 			worker_shutdown_duration: 1,
 			guard_shutdown_duration: 1,
@@ -107,6 +114,11 @@ function engineConfig(
 interface EngineProcess {
 	readonly child: ChildProcess;
 	readonly exited: Promise<unknown>;
+}
+
+async function killEngineProcess({ child, exited }: EngineProcess) {
+	child.kill("SIGKILL");
+	await exited;
 }
 
 async function stopEngineProcess({ child, exited }: EngineProcess) {
@@ -160,23 +172,26 @@ export interface IsolatedRivetEngine {
 	readonly httpPorts: readonly number[];
 	readonly log: string;
 	restart(): Promise<void>;
+	crash(): Promise<void>;
 	stop(): Promise<void>;
 }
 
 export async function startIsolatedRivetEngine(
 	httpPortCount = 1,
+	root = process.cwd(),
+	failureDetection: RivetFailureDetection = {},
 ): Promise<IsolatedRivetEngine> {
 	let log = "";
 	for (let attempt = 1; ; attempt++) {
 		const ports = await reserveNonEphemeralPorts(3 + httpPortCount);
 		const token = `local-test-${randomUUID()}`;
-		const directory = join(process.cwd(), `engine-${attempt}`);
+		const directory = join(root, `engine-${attempt}`);
 		await mkdir(join(directory, "log"), { recursive: true });
 		await mkdir(join(directory, "objects"), { recursive: true });
 		const configFile = join(directory, "engine.json");
 		await writeFile(
 			configFile,
-			JSON.stringify(engineConfig(token, ports, directory)),
+			JSON.stringify(engineConfig(token, ports, directory, failureDetection)),
 		);
 		const publicUrl = `http://127.0.0.1:${ports[0]}`;
 		const spawnEngine = (): EngineProcess => {
@@ -201,6 +216,13 @@ export async function startIsolatedRivetEngine(
 				continue;
 			throw new Error(`${String(error)}\nRivet engine log:\n${log}`);
 		}
+		const replaceEngine = async (
+			end: (engine: EngineProcess) => Promise<void>,
+		) => {
+			await end(engine);
+			engine = spawnEngine();
+			await waitUntilEngineServesToken(publicUrl, token, engine);
+		};
 		return {
 			publicUrl,
 			token,
@@ -208,11 +230,8 @@ export async function startIsolatedRivetEngine(
 			get log() {
 				return log;
 			},
-			async restart() {
-				await stopEngineProcess(engine);
-				engine = spawnEngine();
-				await waitUntilEngineServesToken(publicUrl, token, engine);
-			},
+			restart: () => replaceEngine(stopEngineProcess),
+			crash: () => replaceEngine(killEngineProcess),
 			stop: () => stopEngineProcess(engine),
 		};
 	}
