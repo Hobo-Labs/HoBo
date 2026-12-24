@@ -16,6 +16,7 @@ import {
 	ERASED_PRINCIPAL_PREFIX,
 	foldDeploymentOwnership,
 	holdsDeployment,
+	isMachineAccount,
 	madePendingClaim,
 	matchesIdentity,
 	mayAccessDeployment,
@@ -61,9 +62,9 @@ export function mayClaimDeployment(
 		samePrincipal(owner, actor) ||
 		(actor.kind !== "user" && owner?.id === actor.id);
 	return (
-		(offered && matchesIdentity(pendingClaimIdentity, identity)) ||
+		(offered && matchesIdentity(pendingClaimIdentity, actor, identity)) ||
 		(samePrincipal(holder, actor) &&
-			matchesIdentity(holderIdentity, identity)) ||
+			matchesIdentity(holderIdentity, actor, identity)) ||
 		madePendingClaim(ownership, actor, identity)
 	);
 }
@@ -126,6 +127,7 @@ export async function claimDeployment(
 	if (
 		!/^\S+$/u.test(account) ||
 		account.startsWith(ERASED_PRINCIPAL_PREFIX) ||
+		isMachineAccount(newOwner) ||
 		samePrincipal(newOwner, ANONYMOUS_PRINCIPAL)
 	)
 		return { status: "invalid-account" };
@@ -147,7 +149,7 @@ export async function claimDeployment(
 	const repeated = named && !(pending && accepted);
 	if (
 		!authorize(actor).allowed ||
-		!usableIdentity(identity) ||
+		!usableIdentity(actor, identity) ||
 		!(
 			mayClaimDeployment(ownership, actor, identity) ||
 			(repeated && mayAccessDeployment(ownership, actor, identity))

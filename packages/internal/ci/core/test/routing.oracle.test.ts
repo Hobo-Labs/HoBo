@@ -2213,3 +2213,206 @@ oracleProperty({
 		},
 	],
 });
+
+type Passed = { reason: string; detail: string };
+const passedOverCases = {
+	"unknown provider": {
+		fields: { provider: "nowhere" },
+		expected: { reason: "offer_unusable", detail: "no such provider here" },
+	},
+	"turned off": {
+		fields: { enabled: false },
+		expected: { reason: "offer_unusable", detail: "it is turned off" },
+	},
+	"switched off by the caller": {
+		fields: { id: "blocked", enabled: false },
+		expected: {
+			reason: "budget_limit",
+			detail: "the shared budget refused it",
+		},
+	},
+	"no bridge": {
+		fields: { bridgeAcknowledged: false },
+		expected: { reason: "offer_unusable", detail: "it is not set up" },
+	},
+	"price from the future": {
+		fields: { observedAt: timestamp(1) },
+		expected: {
+			reason: "offer_unusable",
+			detail: "its price is not confirmed for the whole job",
+		},
+	},
+	"price that lapses": {
+		fields: { validUntil: timestamp(119_999) },
+		expected: {
+			reason: "offer_unusable",
+			detail: "its price is not confirmed for the whole job",
+		},
+	},
+	"unreadable allowance": {
+		fields: { freeMinutes: Number.NaN },
+		expected: {
+			reason: "offer_unusable",
+			detail: "its cost cannot be computed",
+		},
+	},
+	busy: {
+		fields: { concurrency: 1 },
+		expected: { reason: "offer_full", detail: "1 of 1 in use" },
+	},
+	"account budget": {
+		fields: { priceMicrosPerMinute: 6000 },
+		expected: {
+			reason: "budget_limit",
+			detail:
+				"it costs $0.012000, and $0.000007 of the account budget of $0.010000 is spent or held",
+		},
+	},
+	"provider budget": {
+		fields: { priceMicrosPerMinute: 5, spentMicros: 3, budgetMicros: 19 },
+		expected: {
+			reason: "budget_limit",
+			detail:
+				"it costs $0.000010, and $0.000010 of its budget of $0.000019 is spent or held",
+		},
+	},
+	"policy ceiling": {
+		fields: { priceMicrosPerMinute: 47 },
+		expected: {
+			reason: "budget_limit",
+			detail: "projected metric exceeds its ceiling: provider.cost",
+		},
+	},
+	dearer: {
+		fields: { priceMicrosPerMinute: 5, freeMinutes: 0 },
+		expected: {
+			reason: "ranked_lower",
+			detail:
+				"$0.000010 and 0 included minutes, against $0.000002 and 0 included minutes",
+		},
+	},
+} as const satisfies Record<
+	string,
+	{ fields: Partial<Omit<Offer, "$typeName" | "$unknown">>; expected: Passed }
+>;
+type PassedOverCase = keyof typeof passedOverCases;
+const passedOverLaw = "every-passed-over-offer-says-why";
+oracleProperty({
+	id: passedOverLaw,
+	owns: ["src/routing.ts#route"],
+	law: {
+		statement:
+			"Every offer that is not selected is reported exactly once, by its provider and id, with the reason it was passed over, and reporting does not change the selection.",
+		authority:
+			"packages/internal/ci/core/README.md, Route journal and activity",
+		limits:
+			"One host-minute offer is passed over beside one funded offer; the sandbox and funded-period reasons are not generated.",
+	},
+	histories: {
+		arbitrary: fc.record({
+			cause: fc.constantFrom<PassedOverCase>(
+				"unknown provider",
+				"turned off",
+				"switched off by the caller",
+				"no bridge",
+				"price from the future",
+				"price that lapses",
+				"unreadable allowance",
+				"busy",
+				"account budget",
+				"provider budget",
+				"policy ceiling",
+				"dearer",
+			),
+			reverse: fc.boolean(),
+		}),
+		runs: 80,
+		fixedSeeds: [914],
+		states: ["dearer"],
+		constructed: [
+			{
+				name: "a dearer offer loses",
+				enters: ["dearer"],
+				build: (h) => ({ ...h, cause: "dearer" as const }),
+			},
+		],
+	},
+	reached: (h) => (h.cause === "dearer" ? ["dearer"] : []),
+	model: (h) => {
+		const { fields, expected } = passedOverCases[h.cause];
+		const id = "id" in fields ? fields.id : "other";
+		return {
+			winner: "spot",
+			passedOver: [
+				{
+					key: "provider" in fields ? fields.provider : "blacksmith",
+					reason: expected.reason,
+					detail: `offer ${id}: ${expected.detail}`,
+				},
+			],
+		};
+	},
+	driver: (h, observe) => {
+		const { fields } = passedOverCases[h.cause];
+		const other = offer("other", "blacksmith", {
+			providerAccountId: "other",
+			...fields,
+		});
+		const offers = [offer("spot", "depot"), other];
+		const held = create(LeaseSchema, {
+			accountId: "ci",
+			provider: "blacksmith",
+			providerAccountId: "other",
+			state: "running",
+			reservedPaidMicros: 7,
+		});
+		const result = route(
+			account(h.reverse ? offers.toReversed() : offers, {
+				budgetPolicy:
+					h.cause === "policy ceiling"
+						? {
+								...policy(),
+								constraints: [
+									{
+										key: "provider.cost",
+										workload: "ci",
+										unit: "USD.micros",
+										maximum: 100,
+										target: "blacksmith:other",
+									},
+								],
+							}
+						: undefined,
+			}),
+			[held],
+			now,
+			{
+				providers: oracleProviders,
+				switchedOff: (id) =>
+					id === "blocked"
+						? { reason: "budget_limit", detail: "the shared budget refused it" }
+						: undefined,
+			},
+		);
+		observe("route", {
+			winner: result?.offer.id,
+			passedOver: result?.passedOver.map(({ key, reason, detail }) => ({
+				key,
+				reason,
+				detail,
+			})),
+		});
+	},
+	check: (_, trace, expected) =>
+		differs("route", passedOverLaw, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "drop the passed-over offer",
+			law: passedOverLaw,
+			history: { constructed: "a dearer offer loses" },
+			corrupt: () => [
+				{ checkpoint: "route", value: { winner: "spot", passedOver: [] } },
+			],
+		},
+	],
+});

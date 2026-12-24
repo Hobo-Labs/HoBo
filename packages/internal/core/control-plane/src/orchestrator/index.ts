@@ -38,6 +38,8 @@ export {
 	ERASED_PRINCIPAL_PREFIX,
 	foldDeploymentOwnership,
 	holdsDeployment,
+	isMachineAccount,
+	MACHINE_ACCOUNT_PREFIX,
 	mayAccessDeployment,
 	readAccessibleDeployment,
 	samePrincipal,

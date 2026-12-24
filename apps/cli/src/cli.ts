@@ -802,6 +802,7 @@ export function createComposedHoboCli(
 					]);
 				return createClaimCommand({
 					runtime,
+					ownerAbsent: options.ownerAbsent === true,
 					fetchImpl: options.authMdFetch ?? fetch,
 					// `hobo claim finalize secret-store` (ADR-0179 amendment).
 					verifyOwnership: secretStoreOwnershipVerifier({ env: process.env }),

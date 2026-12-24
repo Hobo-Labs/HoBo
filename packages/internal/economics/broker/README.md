@@ -1917,7 +1917,8 @@ HOBO_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:55432/postgres \
   pnpm --filter @hobo/economics-broker test test/tenant-quota-postgres.test.ts
 ```
 
-Without that variable only the malformed-input and unreachable-database cases run.
+The URL may name a TCP server or a Unix socket directory. Without that variable
+only the malformed-input and unreachable-database cases run.
 
 `pnpm run test:data-live` runs `test/tenant-quota-postgres.test.ts` against
 PostgreSQL. Without `HOBO_TEST_POSTGRES_URL` its live cases are skipped.

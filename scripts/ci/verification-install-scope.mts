@@ -337,6 +337,9 @@ export function verificationInstallDirs(
 				seeds.add("@hobo/iac-alchemy");
 				break;
 			case "cli-postgres":
+				seeds.add("@hobo/cli");
+				seeds.add("@hobo/control-plane-integration");
+				break;
 			case "release-integration":
 				seeds.add("@hobo/cli");
 				break;

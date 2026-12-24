@@ -100,7 +100,12 @@ GHCR OCI Camps allowlist `pkg-containers.githubusercontent.com` for cross-reposi
 
 CONVERGED is reported only when every resolver outcome reads `ready` from its
 own observation; a resolver refusal is a BLOCKED observation carrying its
-typed code. A missing or invalid label, or a build artifact the Camp cannot
+typed code. Before each write the realizer checks that its host still
+holds the Camp. Once another host reports on the Camp it stops with
+`stale-fence`. When its own pass is aborted, because the lease was lost or the
+host stops, or when the journal cannot be read, it stops and stays CONVERGING;
+the next pass continues. The end of a pass's time budget does not stop a
+publish that has begun. A missing or invalid label, or a build artifact the Camp cannot
 bind, is `catalog-binding-invalid`; the npm provider limits are named
 `npm-provenance-bundle-missing` and `npm-oidc-scoped-unsupported`. These Camps
 are the conductor realizer unless `--simulate` or the host supplies another; a
