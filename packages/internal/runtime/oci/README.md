@@ -2,9 +2,13 @@
 
 Camp **component host** for `componentHost=oci`.
 
-1. Accept prebuilt wasi:http `.wasm` (composition root builds via `@hobo/runtime-wasm`)
-2. Pack as local **OCI** layout under `$HOBO_HOME/oci`
-3. Schedule on **Kubernetes** via a real, minimal **kubectl transport**
+It runs the container images in `containerDependencies` on **Kubernetes**, through
+a real, minimal **kubectl transport**.
+
+**It can't run private components yet.** `servePrivate` refuses them with
+`HOBO_OCI_PRIVATE_COMPONENT_UNSUPPORTED` before it contacts the cluster. Use the
+`local` host for those. `packWasmAsOci` writes a component as an OCI layout, but
+nothing schedules that layout.
 
 `ensureKubectlBinary` keeps the pinned kubectl in `tools/` under the `hoboHome` it is
 given, else under the HoBo home its environment resolves to (`resolveHoboHome` from
@@ -15,15 +19,13 @@ same name are refused, and whatever was already scheduled is rolled back. The ha
 the request body of every method except `GET` and `HEAD`. Bodies cross the
 transport as base64, so uploads and responses keep their exact bytes. Statuses
 without a body, redirects and repeated headers pass through.
-
-**A private component’s own code does not run in the pod yet.** The host packs
-its `.wasm` and records the digest, but the pod runs a placeholder that answers
-every request with a greeting. Containers in `containerDependencies` run as given.
 It forwards the request headers unchanged: they come from the bare-metal mesh
 router, which has already stripped reserved headers the caller sent
-(`@hobo/core/reserved-headers`). When kubectl is
-missing, `ensureKubectlBinary` downloads the pinned release and installs it
-only if its sha256 matches `PINNED_KUBECTL_SHA256` for the platform, through
+(`@hobo/core/reserved-headers`).
+
+`servePrivate` does not download kubectl: when it is missing, the error names
+`HOBO_KUBECTL_BIN`. `ensure` calls `ensureKubectlBinary`, which downloads the
+pinned release and installs it only if its sha256 matches `PINNED_KUBECTL_SHA256` for the platform, through
 `fetchPinned` from `@hobo/core/fetch-pinned`; nothing unverified reaches disk.
 
 ## Kubectl transport (PACT boundary)
@@ -84,4 +86,3 @@ is still running.
 |----------|------|
 | `HOBO_KUBECTL_BIN` | kubectl binary (process transport) |
 | `KUBECONFIG` | cluster config |
-| `HOBO_OCI_RUNTIME_IMAGE` | pullable image for Deployments (build [`deploy/Dockerfile`](deploy/Dockerfile)) |
