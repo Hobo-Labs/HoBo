@@ -1,6 +1,6 @@
 {
-  "supported": 38,
-  "total": 38,
+  "supported": 40,
+  "total": 40,
   "definitions": [
     {
       "name": "Digest",
@@ -105,15 +105,27 @@
       "supported": true
     },
     {
-      "name": "BackupRestoreVerified",
+      "name": "Count",
       "file": "nod_backup.cue",
       "line": 119,
       "supported": true
     },
     {
+      "name": "BackupRestoreLoaded",
+      "file": "nod_backup.cue",
+      "line": 121,
+      "supported": true
+    },
+    {
+      "name": "BackupRestoreVerified",
+      "file": "nod_backup.cue",
+      "line": 135,
+      "supported": true
+    },
+    {
       "name": "BackupEvent",
       "file": "nod_backup.cue",
-      "line": 127,
+      "line": 151,
       "supported": true
     },
     {

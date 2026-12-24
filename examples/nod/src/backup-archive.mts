@@ -43,6 +43,7 @@ const tagBytes = 16;
 const lengthBytes = 4;
 const headerLimit = 4096;
 const manifestLimit = 65_536;
+const settingsLimit = 65_536;
 
 const digestOf = (...parts: (string | Uint8Array)[]): Digest => {
 	const hash = createHash("sha256");
@@ -280,7 +281,15 @@ async function readManifest(content: ReturnType<typeof reader>) {
 
 export async function openBackup(
 	source: Bytes,
-	{ key, into }: { readonly key: KeyObject; readonly into?: string },
+	{
+		key,
+		into,
+		accept,
+	}: {
+		readonly key: KeyObject;
+		readonly into?: string;
+		readonly accept?: (manifest: BackupManifest) => Promise<void>;
+	},
 ) {
 	const hash = createHash("sha256");
 	let bytes = 0;
@@ -306,13 +315,20 @@ export async function openBackup(
 		const content = reader(opened(input.remaining(), secret));
 		const manifest = await readManifest(content);
 		requireRevision(manifest);
+		await accept?.(manifest);
+		if (manifest.items[".env"].bytes > settingsLimit) throw damaged();
+		const settings: Uint8Array[] = [];
 		for (const name of backupItems) {
 			const item = manifest.items[name];
 			const itemHash = createHash("sha256");
-			const file = into ? await open(join(into, name), "wx", 0o600) : undefined;
+			const file =
+				into && name !== ".env"
+					? await open(join(into, name), "wx", 0o600)
+					: undefined;
 			try {
 				for await (const part of content.take(item.bytes)) {
 					itemHash.update(part);
+					if (name === ".env") settings.push(part);
 					await file?.writeFile(part);
 				}
 				await file?.sync();
@@ -324,7 +340,12 @@ export async function openBackup(
 		for await (const extra of content.remaining())
 			if (extra.length) throw damaged();
 		const digest: Digest = `sha256:${hash.digest("hex")}`;
-		return { manifest, digest, bytes };
+		return {
+			manifest,
+			digest,
+			bytes,
+			settings: Buffer.concat(settings).toString("utf8"),
+		};
 	} catch (error) {
 		if (into && extracting) await rm(into, { recursive: true, force: true });
 		throw error;

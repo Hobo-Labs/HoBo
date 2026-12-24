@@ -18,6 +18,8 @@ const recordName = "backup.json";
 const partialSuffix = ".partial";
 const day = 86_400_000;
 
+export const backupKeyName = "NOD_BACKUP_KEY";
+
 export type BackupVault = Awaited<ReturnType<typeof openBackupVault>>;
 
 export function backupLayout(home: string, id: string) {
@@ -30,6 +32,26 @@ export function backupLayout(home: string, id: string) {
 		journal: join(root, "journal"),
 		work: join(root, "work"),
 	};
+}
+
+export async function onlyBackupCommand<T>(
+	{ root }: ReturnType<typeof backupLayout>,
+	run: () => Promise<T>,
+) {
+	let entered = false;
+	try {
+		return await withSqliteLease(join(root, "run.lease.sqlite"), () => {
+			entered = true;
+			return run();
+		});
+	} catch (error) {
+		if (entered) throw error;
+		throw new BackupFailure(
+			"busy",
+			"Another backup command is running for this installation. Let it finish, then retry.",
+			{ cause: error },
+		);
+	}
 }
 
 interface Recorded {
@@ -99,25 +121,8 @@ export async function openBackupVault({
 			},
 		},
 	);
-	async function exclusive<T>(run: () => Promise<T>) {
-		let entered = false;
-		try {
-			return await withSqliteLease(
-				join(layout.root, "run.lease.sqlite"),
-				() => {
-					entered = true;
-					return run();
-				},
-			);
-		} catch (error) {
-			if (entered) throw error;
-			throw new BackupFailure(
-				"busy",
-				"Another backup command is running for this installation. Let it finish, then retry.",
-				{ cause: error },
-			);
-		}
-	}
+	const exclusive = <T,>(run: () => Promise<T>) =>
+		onlyBackupCommand(layout, run);
 	const isEmpty = async () =>
 		!schedule.inventory().length && !(await readdir(layout.archives)).length;
 	held = await loadKey({ create: false });
