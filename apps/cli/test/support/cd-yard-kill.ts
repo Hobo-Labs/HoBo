@@ -3,7 +3,6 @@ import { generateKeyPairSync } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { request } from "node:https";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -11,7 +10,6 @@ import { fileURLToPath } from "node:url";
 import { CD_DEFAULTS, CD_EVENTS, CD_STREAMS } from "@hobo/cd-core";
 import { repoPath } from "@hobo/repo-root";
 import type { TestContext } from "vitest";
-import { z } from "zod";
 import type { ManagedRelease } from "../../src/_generated/cue/controller/types.js";
 import { runCdReleaseCommand } from "../../src/cd-release-cli.js";
 import type { CdReleaseClient } from "../../src/cd-release-session.js";
@@ -99,16 +97,6 @@ function selfSigned(home: string) {
 	return { key: readFileSync(key, "utf8"), cert: readFileSync(cert, "utf8") };
 }
 
-async function freePort() {
-	const server = createServer();
-	await new Promise<void>((resolve) =>
-		server.listen(0, "127.0.0.1", () => resolve()),
-	);
-	const address = server.address();
-	await new Promise((resolve) => server.close(resolve));
-	return z.object({ port: z.number() }).parse(address).port;
-}
-
 const secureFetch =
 	(ca: string): NonNullable<CdReleaseClient["fetch"]> =>
 	async (input, init) => {
@@ -161,8 +149,8 @@ export async function killableYard(
 	const fixture = await retainedYard(home, () => time.now);
 	const operator = yardOperator(fixture, time);
 	onTestFinished(() => operator.runtime.close());
-	const port = await freePort();
-	const origin = `https://127.0.0.1:${port}`;
+	let port = 0;
+	let origin = "";
 	const tls = selfSigned(home);
 	const session = (actor: string) => `${actor}-session-`.padEnd(48, "x");
 
@@ -258,7 +246,7 @@ export async function killableYard(
 		waited.stop();
 	};
 	async function host(plan: Plan, stop?: Point) {
-		writeVault(plan.active);
+		if (port !== 0) writeVault(plan.active);
 		const running = waiting.shift() ?? standBy();
 		const stopped = stop && stopping(stop);
 		let current = clock();
@@ -268,6 +256,17 @@ export async function killableYard(
 			...(stopped && { stop: stopped.point }),
 		};
 		running.child.stdin.write(`${JSON.stringify(command)}\n`);
+		if (port === 0) {
+			await running.until(() => /yard-port \d+/u.test(running.output()));
+			port = Number(/yard-port (\d+)/u.exec(running.output())?.[1]);
+			origin = `https://127.0.0.1:${port}`;
+		}
+		if (command.port === 0) {
+			writeVault(plan.active);
+			running.child.stdin.write(
+				`${JSON.stringify({ aheadMs: current.aheadMs })}\n`,
+			);
+		}
 		await running.until(() => running.output().includes(origin));
 		return {
 			...running,
