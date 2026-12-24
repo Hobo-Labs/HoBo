@@ -98,6 +98,7 @@ export function directoryDestination(
 	};
 }
 
+const removeMs = 15_000;
 const sshAddress =
 	/^ssh:\/\/(?<host>(?:[A-Za-z0-9_][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9.-]*)(?::(?<port>[1-9][0-9]{0,4}))?(?<path>(?:\/[A-Za-z0-9_][A-Za-z0-9._-]*)+)$/u;
 
@@ -105,8 +106,13 @@ function sshDestination(
 	host: string,
 	port: string | undefined,
 	root: string,
+	stopped: AbortSignal,
+	idleMs: number,
 ): BackupDestination {
-	function remote(script: string, signal = new AbortController().signal) {
+	function remote(script: string, signal = stopped, limitMs = idleMs) {
+		const idle = new AbortController();
+		const progress = () => timer.refresh();
+		const timer = setTimeout(() => idle.abort(), limitMs);
 		const child = spawn(
 			"ssh",
 			[
@@ -122,26 +128,56 @@ function sshDestination(
 				host,
 				`exec sh -c '${script}'`,
 			],
-			{ stdio: ["pipe", "pipe", "ignore"], signal },
+			{
+				stdio: ["pipe", "pipe", "ignore"],
+				signal: AbortSignal.any([signal, idle.signal]),
+				killSignal: "SIGKILL",
+			},
 		);
-		const closed = once(child, "close").then(([status]) => {
-			if (status === 0) return;
+		const ended = once(child, "close").catch((error) => {
+			if (!idle.signal.aborted) throw error;
 			throw new Error(
-				status === 255
-					? "The SSH connection to the other computer failed or was cut off. Check that you can connect to it without a password prompt and that its host key is known."
-					: "The other computer refused the copy. Check its free disk, and that the folder belongs to that account and is private (chmod 700).",
+				"The other computer stopped answering. Check its disk and connection.",
+				{ cause: error },
 			);
 		});
-		return { child, closed };
+		const closed = ended
+			.finally(() => clearTimeout(timer))
+			.then(([status]) => {
+				if (status === 0) return;
+				throw new Error(
+					status === 255
+						? "The SSH connection to the other computer failed or was cut off. Check that you can connect to it without a password prompt and that its host key is known."
+						: "The other computer refused the copy. Check its free disk, and that the folder belongs to that account and is private (chmod 700).",
+				);
+			});
+		closed.catch(() => undefined);
+		return { child, closed, progress };
 	}
-	async function result(script: string) {
-		const { child, closed } = remote(script);
+	async function result(
+		script: string,
+		...limits: [signal?: AbortSignal, limitMs?: number]
+	) {
+		const { child, closed } = remote(script, ...limits);
 		child.stdin.end();
 		const [output] = await Promise.all([text(child.stdout), closed]);
 		return output;
 	}
-	async function send(source: Readable, target: Writable) {
-		await pipeline(source, target);
+	async function send(
+		source: Readable,
+		target: Writable,
+		progress: () => void,
+	) {
+		await pipeline(
+			source,
+			async function* (parts: AsyncIterable<Uint8Array>) {
+				for await (const part of parts) {
+					progress();
+					yield part;
+				}
+			},
+			target,
+		);
 	}
 	return {
 		place: "ssh",
@@ -153,30 +189,40 @@ function sshDestination(
 		list: async () =>
 			(await result(`ls -1A ${root}`)).split("\n").filter(Boolean),
 		async write(name, source, signal) {
-			const { child, closed } = remote(
+			const { child, closed, progress } = remote(
 				`umask 077; set -C; cat > ${root}/${name} && sync`,
 				signal,
 			);
 			child.stdout.resume();
 			const [sent, ended] = await Promise.allSettled([
-				send(source, child.stdin),
+				send(source, child.stdin, progress),
 				closed,
 			]);
 			if (ended.status === "rejected") throw ended.reason;
 			if (sent.status === "rejected") throw sent.reason;
 		},
 		async *read(name) {
-			const { child, closed } = remote(`cat ${root}/${name}`);
+			const { child, closed, progress } = remote(`cat ${root}/${name}`);
 			child.stdin.end();
-			closed.catch(() => undefined);
-			yield* child.stdout;
-			await closed;
+			try {
+				for await (const part of child.stdout) {
+					progress();
+					yield part;
+				}
+				await closed;
+			} finally {
+				child.kill("SIGKILL");
+			}
 		},
 		async rename(from, to) {
 			await result(`mv -f ${root}/${from} ${root}/${to} && sync`);
 		},
 		async remove(name) {
-			await result(`rm -f ${root}/${name}`);
+			await result(
+				`rm -f ${root}/${name}`,
+				new AbortController().signal,
+				Math.min(idleMs, removeMs),
+			);
 		},
 	};
 }
@@ -185,7 +231,15 @@ export async function backupDestination(
 	address: string,
 	external: boolean,
 	home: string,
-	diskOf = async (path: string) => (await stat(path)).dev,
+	{
+		diskOf = async (path: string) => (await stat(path)).dev,
+		idleMs = 600_000,
+		signal = new AbortController().signal,
+	}: {
+		readonly diskOf?: (path: string) => Promise<number>;
+		readonly idleMs?: number;
+		readonly signal?: AbortSignal;
+	} = {},
 ): Promise<BackupDestination> {
 	if (!address.startsWith("ssh://")) {
 		const root = await storeLocation({ store: address, external });
@@ -195,7 +249,7 @@ export async function backupDestination(
 				(await diskOf(await nearestExisting(home)))
 			)
 				throw new Error(
-					`${root} is on the same disk as your backups. Check that the other disk is mounted, or choose a folder on another disk.`,
+					`${root} is on the same disk and file system as your backups. Check that the other disk is mounted, or choose a folder on another disk.`,
 				);
 		};
 		await confirm();
@@ -208,7 +262,7 @@ export async function backupDestination(
 		throw new Error(
 			"HoBo keeps Nod’s data on your own hardware unless you choose otherwise, and cannot tell who owns the computer at this address. Add --external-store to choose it.",
 		);
-	return sshDestination(found.host, found.port, found.path);
+	return sshDestination(found.host, found.port, found.path, signal, idleMs);
 }
 
 export async function copyBackup(

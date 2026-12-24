@@ -41,12 +41,14 @@ const digestOf = (record: BackupRecord): Digest =>
 	`sha256:${record.archive.slice("sha256:".length)}`;
 
 export async function openBackupVault({
+	createKey,
 	id,
 	intervalMs,
 	keyRef,
 	layout,
 	loadKey,
 	now,
+	otherCopies,
 	retain,
 	signal,
 }: {
@@ -60,6 +62,8 @@ export async function openBackupVault({
 	readonly now: () => number;
 	readonly retain: number;
 	readonly signal: AbortSignal;
+	readonly createKey: boolean;
+	readonly otherCopies: () => Promise<readonly string[]>;
 }) {
 	for (const path of Object.values(layout)) await privateDirectory(path);
 	const recordedPath = join(layout.root, "recorded");
@@ -117,12 +121,17 @@ export async function openBackupVault({
 	const isEmpty = async () =>
 		!schedule.inventory().length && !(await readdir(layout.archives)).length;
 	held = await loadKey({ create: false });
-	if (!held && (await isEmpty()))
+	if (
+		!held &&
+		createKey &&
+		(await isEmpty()) &&
+		!(await otherCopies()).some((name) => name.startsWith(prefix))
+	)
 		held = await exclusive(() => loadKey({ create: true }));
 	if (!held)
 		throw new BackupFailure(
 			"key",
-			`Your owner store has no ${keyRef.slice("owner://".length)}, and earlier backups need it. Recover that entry from the store’s history.`,
+			`Your owner store has no ${keyRef.slice("owner://".length)}. If you have backups, recover that entry from the store’s history, because they need it. If you have none, make the first one with backup run.`,
 		);
 	const key = held;
 
@@ -218,11 +227,6 @@ export async function openBackupVault({
 			await finishRetirement();
 			const { recorded: before } = await readRecords();
 			const points = new Set(schedule.inventory().map(({ point }) => point));
-			await writeFile(
-				recordedPath,
-				before.map(({ name, point }) => `${point} ${name}\n`).join(""),
-				{ mode: 0o600, flush: true },
-			);
 			const result = await schedule
 				.tick(async () => {
 					const { manifest, read, capturedAtMs, downtimeMs } = await capture();
@@ -238,6 +242,11 @@ export async function openBackupVault({
 					});
 					record = { archive: digest, bytes, capturedAtMs, downtimeMs };
 					await rename(partial, pathOf(record));
+					await writeFile(
+						recordedPath,
+						before.map(({ name, point }) => `${point} ${name}\n`).join(""),
+						{ mode: 0o600, flush: true },
+					);
 					return [
 						{ path: recordName, bytes: Buffer.from(JSON.stringify(record)) },
 					];
@@ -246,7 +255,10 @@ export async function openBackupVault({
 					const published = schedule
 						.inventory()
 						.some(({ point }) => !points.has(point));
-					if (record && !published) await rm(pathOf(record), { force: true });
+					if (record && !published) {
+						await rm(pathOf(record), { force: true });
+						await rm(recordedPath, { force: true });
+					}
 					throw error;
 				});
 			if (!record) {

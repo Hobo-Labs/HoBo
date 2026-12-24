@@ -1,6 +1,7 @@
 import type { FailureReason } from "./backup-journal.mts";
 
 export class BackupFailure extends Error {
+	pausedNod = false;
 	constructor(
 		readonly reason: FailureReason,
 		message: string,

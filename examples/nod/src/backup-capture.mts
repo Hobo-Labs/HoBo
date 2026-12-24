@@ -51,6 +51,7 @@ export interface CaptureInput {
 	readonly journal: BackupJournal;
 	readonly exclusive: <T>(operation: () => Promise<T>) => Promise<T>;
 	readonly reachable: () => Promise<boolean>;
+	readonly onPause: () => void;
 	readonly waitMs: number;
 	readonly now: () => number;
 	readonly signal: AbortSignal;
@@ -242,6 +243,7 @@ async function pauseAndCopy(
 		type: "nod.BackupStarted",
 		data: { startedAtMs: capturedAtMs, runningServices: [...running] },
 	});
+	input.onPause();
 	const measure = observed ? await watchDowntime(reachable) : async () => null;
 	const outcome = await runScript(input, projectName, staged).then(
 		() => undefined,

@@ -13,7 +13,8 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import type { LocalContainerMaintenance } from "@hobo/cli/local-container-maintenance";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { keepBackingUp, openNodBackups } from "../src/backup.mts";
 import { completeMarker } from "../src/backup-archive.mts";
@@ -146,6 +147,19 @@ function openWorld() {
 	const script = join(root, "backup.sh");
 	const scriptBytes = "synthetic backup command\n";
 	writeFileSync(script, scriptBytes, { mode: 0o644 });
+	const maintenance = async (): Promise<LocalContainerMaintenance> => ({
+		id,
+		projectName,
+		approved: async () => ({
+			composeSha256: "d".repeat(64),
+			images: Object.fromEntries(services.map((name) => [name, image])),
+			services: compose.services,
+		}),
+		keyReference: (name) => `owner://HOBO_CCCCCCCCCCCCCCCC_${name}`,
+		key: async () => key,
+		exclusive: (operation) => operation(),
+		close: async () => undefined,
+	});
 	const open = (options: Partial<Parameters<typeof openNodBackups>[0]> = {}) =>
 		openNodBackups({
 			projectDir,
@@ -165,29 +179,20 @@ function openWorld() {
 			reachable: async () => state.running.has("server"),
 			say: (line) => state.said.push(line),
 			free: async () => Number.MAX_SAFE_INTEGER,
-			openMaintenance: async () => ({
-				id,
-				projectName,
-				approved: async () => ({
-					composeSha256: "d".repeat(64),
-					images: Object.fromEntries(services.map((name) => [name, image])),
-					services: compose.services,
-				}),
-				keyReference: (name) => `owner://HOBO_CCCCCCCCCCCCCCCC_${name}`,
-				key: async () => key,
-				exclusive: (operation) => operation(),
-				close: async () => undefined,
-			}),
+			openMaintenance: maintenance,
 			...options,
 		});
-	return { root, home, state, open };
+	return { root, home, state, open, maintenance };
 }
 
 let world: ReturnType<typeof openWorld>;
 beforeEach(() => {
 	world = openWorld();
 });
-afterEach(() => rm(world.root, { recursive: true, force: true }));
+afterEach(async () => {
+	vi.unstubAllEnvs();
+	await rm(world.root, { recursive: true, force: true });
+});
 
 async function backUp(options: Parameters<typeof world.open>[0] = {}) {
 	const backups = await world.open(options);
@@ -267,6 +272,97 @@ it("stops the current command of the backup script and lets it clean up", async 
 	expect(readFileSync(cleaned, "utf8")).toBe("yes\n");
 });
 
+it("lets a service that is stopping finish when the owner interrupts", async () => {
+	const script = join(world.root, "stopping.sh");
+	const stopped = join(world.root, "stopped");
+	writeFileSync(
+		script,
+		`trap 'exit 143' TERM\nsh -c 'sleep 1; echo yes > ${stopped}' stop\nsleep 60\n`,
+	);
+	const stop = new AbortController();
+	const { finished } = await backupHost(world.home).script(
+		[script],
+		join(world.root, "stopping-errors"),
+		stop.signal,
+	);
+	await sleep(300);
+	stop.abort();
+	expect(await finished).toBe(143);
+	expect(readFileSync(stopped, "utf8")).toBe("yes\n");
+});
+
+it("keeps an archive whose record disappears while no backup is due", async () => {
+	const intervalMs = 24 * hour;
+	await backUp({ intervalMs });
+	world.state.at += intervalMs;
+	await backUp({ intervalMs });
+	const kept = archives();
+	await backUp({ intervalMs });
+	const [oldest = ""] = written(
+		join(world.home, "backups", "nod", id, "points"),
+	)
+		.filter((path) => path.endsWith(".hbk"))
+		.sort();
+	await rm(oldest);
+	await backUp({ intervalMs });
+	expect(archives()).toEqual(kept);
+});
+
+it("creates a key only for a first backup", async () => {
+	let created = 0;
+	const real = await world.maintenance();
+	const openMaintenance = async () => ({
+		...real,
+		key: async (_name: string, { create }: { readonly create: boolean }) => {
+			if (!create) return undefined;
+			created += 1;
+			return createSecretKey(randomBytes(32));
+		},
+	});
+	const refused = { reason: "key" };
+	await expect(
+		world.open({ openMaintenance, createKey: false }),
+	).rejects.toMatchObject(refused);
+	const destination = otherDisk();
+	await destination.prepare();
+	const copy = `nod-${id.slice(0, 16)}-1.nod`;
+	await destination.write(
+		copy,
+		Readable.from(["x"]),
+		new AbortController().signal,
+	);
+	await expect(
+		world.open({ openMaintenance, destination }),
+	).rejects.toMatchObject(refused);
+	expect(created).toBe(0);
+	await (await world.open({ openMaintenance })).close();
+	expect(created).toBe(1);
+});
+
+it("gives up on another computer that hangs or when the owner stops", async () => {
+	const bin = join(world.root, "bin");
+	mkdirSync(bin);
+	writeFileSync(join(bin, "ssh"), "#!/bin/sh\nexec sleep 60\n", {
+		mode: 0o755,
+	});
+	vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+	const address = "ssh://owner@nas.example.com/backups/nod";
+	const hung = await backupDestination(address, true, world.home, {
+		idleMs: 200,
+	});
+	await expect(hung.prepare()).rejects.toThrow("stopped answering");
+	await expect(Readable.from(hung.read("a.nod")).toArray()).rejects.toThrow(
+		"stopped answering",
+	);
+	const stop = new AbortController();
+	const stopped = await backupDestination(address, true, world.home, {
+		signal: stop.signal,
+	});
+	const listing = stopped.list();
+	stop.abort();
+	await expect(listing).rejects.toThrow("aborted");
+});
+
 it("names a backup from the future and does not pause Nod", async () => {
 	await backUp();
 	world.state.at -= hour;
@@ -307,7 +403,10 @@ it.each(["disk-full", "no-marker", "killed"] as const)(
 
 		const backups = await world.open();
 		const reason = script === "disk-full" ? "disk-full" : expect.any(String);
-		await expect(backups.run()).rejects.toMatchObject({ reason });
+		await expect(backups.run()).rejects.toMatchObject({
+			reason,
+			pausedNod: true,
+		});
 		const report = await backups.report();
 		const checked = await backups.verify();
 		await backups.close();
@@ -326,6 +425,7 @@ it("does not pause Nod when it is busy or the disk is too small", async () => {
 	world.state.unfinished = 0;
 	await expect(backUp({ free: async () => 1024 })).rejects.toMatchObject({
 		reason: "disk-full",
+		pausedNod: false,
 	});
 	expect(world.state.pauses).toBe(0);
 });
@@ -370,8 +470,11 @@ it("keeps the schedule going after a failed backup", async () => {
 		{
 			run: async () => {
 				runs += 1;
-				if (runs <= 3) throw new Error("The disk is full.");
-				if (runs === 4) throw new BackupFailure("busy", "Nod is busy.");
+				if (runs <= 3)
+					throw Object.assign(new BackupFailure("capture", "No copy."), {
+						pausedNod: true,
+					});
+				if (runs === 4) throw new BackupFailure("disk-full", "Not paused.");
 				return { due: hour, copied: true };
 			},
 		},
@@ -519,14 +622,11 @@ it("asks before it sends a backup to another computer", async () => {
 it("refuses another place that turns out to be the same disk", async () => {
 	const place = join(world.root, "not-mounted", "nod");
 	await expect(backupDestination(place, true, world.home)).rejects.toThrow(
-		"same disk",
+		"same disk and file system",
 	);
-	const other = await backupDestination(
-		place,
-		true,
-		world.home,
-		async (path) => (path === world.home ? 1 : 2),
-	);
+	const other = await backupDestination(place, true, world.home, {
+		diskOf: async (path) => (path === world.home ? 1 : 2),
+	});
 	expect(other.place).toBe("directory");
 });
 
@@ -593,7 +693,7 @@ it("stops copying to a disk that was unmounted later", async () => {
 		join(world.root, "disk", "nod"),
 		true,
 		world.home,
-		async (path) => (path === world.home || !mounted ? 1 : 2),
+		{ diskOf: async (path) => (path === world.home || !mounted ? 1 : 2) },
 	);
 	mounted = false;
 	const { copied } = await backUp({ destination });

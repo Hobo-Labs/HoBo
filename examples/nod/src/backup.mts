@@ -65,6 +65,7 @@ export interface BackupOptions {
 	readonly reachable?: () => Promise<boolean>;
 	readonly openMaintenance?: typeof openLocalContainerMaintenance;
 	readonly free?: (path: string) => Promise<number>;
+	readonly createKey?: boolean;
 	readonly say?: (line: string) => void;
 }
 
@@ -112,6 +113,12 @@ export async function openNodBackups(options: BackupOptions) {
 		const vault = await openBackupVault({
 			id,
 			intervalMs,
+			createKey: options.createKey ?? true,
+			async otherCopies() {
+				if (!destination) return [];
+				await destination.prepare();
+				return destination.list();
+			},
 			keyRef: maintenance.keyReference(keyName),
 			layout,
 			loadKey: ({ create }) => maintenance.key(keyName, { create }),
@@ -155,6 +162,7 @@ export async function openNodBackups(options: BackupOptions) {
 		});
 	}
 
+	let pausedNod = false;
 	async function capture() {
 		const captured = await captureInstallation({
 			host,
@@ -172,6 +180,9 @@ export async function openNodBackups(options: BackupOptions) {
 			journal,
 			exclusive,
 			reachable,
+			onPause: () => {
+				pausedNod = true;
+			},
 			waitMs,
 			now,
 			signal,
@@ -227,6 +238,7 @@ export async function openNodBackups(options: BackupOptions) {
 	}
 
 	async function backUp() {
+		pausedNod = false;
 		try {
 			await clearWork(host, layout.work);
 			await resume();
@@ -256,6 +268,7 @@ export async function openNodBackups(options: BackupOptions) {
 					data: { failedAtMs: now(), reason: failure.reason },
 				})
 				.catch(() => undefined);
+			failure.pausedNod = pausedNod;
 			throw failure;
 		} finally {
 			await clearWork(host, layout.work).catch(() => undefined);
@@ -332,14 +345,6 @@ export async function openNodBackups(options: BackupOptions) {
 	};
 }
 
-const beforePause: readonly string[] = [
-	"busy",
-	"changed",
-	"clock",
-	"key",
-	"not-running",
-];
-
 export async function keepBackingUp(
 	backups: Pick<NodBackups, "run">,
 	signal: AbortSignal,
@@ -368,9 +373,7 @@ export async function keepBackingUp(
 			}
 		} catch (error) {
 			if (signal.aborted) return;
-			const pausedNod = !(
-				error instanceof BackupFailure && beforePause.includes(error.reason)
-			);
+			const pausedNod = error instanceof BackupFailure && error.pausedNod;
 			const retry = pausedNod ? delay : retryMs;
 			if (pausedNod) delay = Math.min(delay * 2, Math.max(retryMs, intervalMs));
 			say(
@@ -481,11 +484,13 @@ async function main(args: readonly string[]) {
 		retain,
 		waitMs,
 		intervalMs: action === "schedule" ? everyMs : undefined,
+		createKey: action === "run" || action === "schedule",
 		destination: values["copy-to"]
 			? await backupDestination(
 					values["copy-to"],
 					values["external-store"],
 					home,
+					{ signal: stop.signal },
 				)
 			: undefined,
 		script: values["backup-script"],

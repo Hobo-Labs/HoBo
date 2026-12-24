@@ -382,8 +382,9 @@ Backups are in `backups/nod` inside the HoBo home. Each is one encrypted file.
 Its key is the owner entry that ends in `_NOD_BACKUP_KEY`. The key is never in
 the backup or on this computer's disk. Without it, nobody can open a backup,
 including you, so make sure you can recover your owner store from another
-computer. HoBo refuses to replace a missing key while backups that need it
-exist.
+computer. HoBo creates a key only for a first backup. It refuses while it finds
+backups that need the missing one, here or in the place you give with
+`--copy-to`.
 
 While Nod is paused, unencrypted copies of its files are in a private folder in
 the HoBo home. They contain no generated keys. HoBo deletes them at the end, or
@@ -396,7 +397,8 @@ A backup on the same disk does not survive the loss of that disk. Give
 `--copy-to` one of these places:
 
 - An absolute path to a private folder on another disk of this computer. HoBo
-  refuses a folder on the disk that already holds the backups.
+  refuses a folder on the same file system. It cannot tell whether two
+  partitions share one disk, so choose the other disk yourself.
 - `ssh://owner@host/absolute/folder` for another computer. Add
   `--external-store`, because HoBo cannot tell who owns that computer. You must
   be able to connect without a password prompt, and its host key must already

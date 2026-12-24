@@ -29,6 +29,7 @@ const status = (child: ReturnType<typeof spawn>) =>
 	});
 
 const commandMs = 300_000;
+const measureMs = 1_800_000;
 
 function killGroup(pid = 0) {
 	if (pid < 2) return;
@@ -42,15 +43,21 @@ async function stopCommand(shell: number | undefined) {
 		(await readdir("/proc"))
 			.filter((name) => /^[0-9]+$/u.test(name))
 			.map(async (name) => {
-				const stat = await readFile(`/proc/${name}/stat`, "utf8").catch(
-					() => "",
+				const [stat, command] = await Promise.all(
+					["stat", "cmdline"].map((file) =>
+						readFile(`/proc/${name}/${file}`, "utf8").catch(() => ""),
+					),
 				);
-				const parent = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1];
-				return { pid: Number(name), parent: Number(parent) };
+				const parent = stat?.slice(stat.lastIndexOf(")") + 2).split(" ")[1];
+				return {
+					pid: Number(name),
+					parent: Number(parent),
+					words: command?.split("\0") ?? [],
+				};
 			}),
 	);
-	for (const { pid, parent } of parents)
-		if (parent === shell)
+	for (const { pid, parent, words } of parents)
+		if (parent === shell && !words.includes("stop") && !words.includes("start"))
 			try {
 				process.kill(pid, "SIGKILL");
 			} catch {}
@@ -90,7 +97,8 @@ export function backupHost(home: string, graceMs = 180_000): BackupHost {
 	}
 	return {
 		docker: (...args) => docker(args, AbortSignal.timeout(commandMs)),
-		measure: docker,
+		measure: (args, signal) =>
+			docker(args, AbortSignal.any([signal, AbortSignal.timeout(measureMs)])),
 		async script(args, errorsTo, signal) {
 			const errors = await open(errorsTo, "wx", 0o600);
 			try {
@@ -111,6 +119,7 @@ export function backupHost(home: string, graceMs = 180_000): BackupHost {
 					clearTimeout(forced);
 					signal.removeEventListener("abort", stop);
 				});
+				finished.catch(() => undefined);
 				return { pid: child.pid, finished };
 			} finally {
 				await errors.close();
