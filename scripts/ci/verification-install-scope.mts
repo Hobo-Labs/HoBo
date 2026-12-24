@@ -57,6 +57,8 @@ const DATA_LIVE_BUILDS = [
 	"@hobo/economics-billing",
 	"@hobo/economics-broker",
 	"@hobo/ci-core",
+	"@hobo/data-eventstore-postgres",
+	"@hobo/control-plane-integration",
 ];
 
 const DATA_LIVE_TESTS = DATA_LIVE_BUILDS.filter(
