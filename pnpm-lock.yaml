@@ -2865,6 +2865,37 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0(supports-color@11.0.0))(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/internal/economics/billing:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
+      '@hobo/economics-calculator':
+        specifier: workspace:*
+        version: link:../calculator
+      pg:
+        specifier: 8.22.0
+        version: 8.22.0
+    devDependencies:
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0(supports-color@11.0.0))(vite@8.4.5(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/internal/economics/broker:
     dependencies:
       '@bufbuild/protobuf':
