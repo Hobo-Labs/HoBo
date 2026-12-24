@@ -104,7 +104,11 @@ import {
 	runnerHostRealizationParameters,
 } from "@hobo/ci-gh-actions/runner-host";
 import { GithubPagesRefusal } from "@hobo/cloud-github";
-import { OciRegistryRefusal } from "@hobo/cloud-oci-registry";
+import {
+	declareLatin1Transport,
+	isLatin1Transport,
+	OciRegistryRefusal,
+} from "@hobo/cloud-oci-registry";
 import type { YardDeployment } from "@hobo/commands";
 import {
 	createRegistryFromProviders,
@@ -1829,17 +1833,47 @@ function realizerReason(
 	});
 }
 
-async function campTakenOver(
-	store: Pick<DurableEventStore, "getStreamHead"> & {
-		loadStreamHead?(streamId: string): Promise<StreamHead | undefined>;
-	},
-	input: Pick<RealizeInput, "campId" | "fence">,
-): Promise<boolean> {
+type CampLoss = Readonly<{
+	status: ReconcileStatus.BLOCKED | ReconcileStatus.CONVERGING;
+	code: string;
+	message: string;
+}>;
+
+type FencedStore = Pick<DurableEventStore, "getStreamHead"> & {
+	loadStreamHead?(streamId: string): Promise<StreamHead | undefined>;
+};
+
+async function campLost(
+	store: FencedStore | undefined,
+	input: Pick<RealizeInput, "campId" | "fence" | "signal">,
+): Promise<CampLoss | undefined> {
+	const { aborted, reason } = input.signal;
+	if (aborted && !(reason instanceof Error && reason.name === "TimeoutError"))
+		return {
+			status: ReconcileStatus.CONVERGING,
+			code: "reconcile-cancelled",
+			message: "The host stopped or lost the Camp during this change.",
+		};
+	if (!store) return undefined;
 	const stream = CD_STREAMS.campStatus(input.campId);
-	const head = store.loadStreamHead
-		? await store.loadStreamHead(stream)
-		: store.getStreamHead?.(stream);
-	return head !== undefined && head.ownerEpoch > input.fence;
+	try {
+		const head = store.loadStreamHead
+			? await store.loadStreamHead(stream)
+			: store.getStreamHead?.(stream);
+		return head !== undefined && head.ownerEpoch > input.fence
+			? {
+					status: ReconcileStatus.BLOCKED,
+					code: "stale-fence",
+					message: "Another host took over the Camp during this change.",
+				}
+			: undefined;
+	} catch {
+		return {
+			status: ReconcileStatus.CONVERGING,
+			code: "store-unavailable",
+			message: "The Camp's lease could not be checked before a write.",
+		};
+	}
 }
 
 export function createCatalogResolverRealizer(
@@ -1856,6 +1890,7 @@ export function createCatalogResolverRealizer(
 	async function bindingOf(
 		input: RealizeInput,
 		ctx: CdContext,
+		holdCamp: () => Promise<void>,
 	): Promise<
 		| Readonly<{
 				binding: CatalogCampBinding;
@@ -1884,17 +1919,26 @@ export function createCatalogResolverRealizer(
 					"Declare the Camp in the topology (--yard, HOBO_CD_TOPOLOGY).",
 				),
 			];
-		const binding = catalogCampBinding(camp, {
-			...(deps.store &&
-				catalogRealizedProvider(camp.provider) === "netlify" && {
-					mutationJournal: createDurableHostingMutationJournal({
+		const journal =
+			deps.store && catalogRealizedProvider(camp.provider) === "netlify"
+				? createDurableHostingMutationJournal({
 						store: deps.store,
 						tenantId: ctx.tenant,
 						actor: ctx.principal,
 						fenceToken: input.fence,
 						nowMs: deps.now,
-					}),
-				}),
+					})
+				: undefined;
+		const binding = catalogCampBinding(camp, {
+			...(journal && {
+				mutationJournal: {
+					...journal,
+					claim: async (mutation) => {
+						await holdCamp();
+						return journal.claim(mutation);
+					},
+				},
+			}),
 			artifacts: {
 				get: (digest) => deps.artifacts.get(digest as `sha256:${string}`),
 			},
@@ -1968,9 +2012,15 @@ export function createCatalogResolverRealizer(
 		asked: "converge" | "observe",
 		ctx: CdContext,
 	): Promise<ReconcileObservationRecord> {
+		let lost: CampLoss | undefined;
+		const holdCamp = async () => {
+			if (asked !== "converge") return;
+			lost ??= await campLost(deps.store, input);
+			if (lost) throw new Error(lost.message);
+		};
 		let bound: Awaited<ReturnType<typeof bindingOf>>;
 		try {
-			bound = await bindingOf(input, ctx);
+			bound = await bindingOf(input, ctx, holdCamp);
 		} catch (error) {
 			return blocked(
 				input,
@@ -1987,30 +2037,17 @@ export function createCatalogResolverRealizer(
 			memory = new Set<string>();
 			memories.set(input.campId, memory);
 		}
-		let lost: Readonly<{ code: string; message: string }> | undefined;
-		const holdCamp = async () => {
-			if (!deps.store || mode !== "converge") return;
-			try {
-				if (!lost && (await campTakenOver(deps.store, input)))
-					lost = {
-						code: "stale-fence",
-						message: "Another host took over the Camp during this change.",
-					};
-			} catch {
-				lost = {
-					code: "store-unavailable",
-					message: "The Camp's lease could not be checked before a write.",
-				};
-			}
-			if (lost) throw new Error(lost.message);
+		const provider = binding.transport?.(deps.http, memory) ?? deps.http;
+		const guarded: HttpTransport = async (request) => {
+			const read = request.method === "GET" || request.method === "HEAD";
+			const journaled =
+				binding.providerId === "netlify" && request.method === "POST";
+			if (!read && !journaled) await holdCamp();
+			return provider(request);
 		};
-		const heldHttp: HttpTransport = async (request) => {
-			if (request.method !== "GET" && request.method !== "HEAD")
-				await holdCamp();
-			return deps.http(request);
-		};
-		const transport = binding.providerId === "netlify" ? deps.http : heldHttp;
-		const http = binding.transport?.(transport, memory) ?? transport;
+		const http = isLatin1Transport(provider)
+			? declareLatin1Transport(guarded)
+			: guarded;
 		const resources: {
 			resource: string;
 			physicalId: string;
@@ -2061,21 +2098,40 @@ export function createCatalogResolverRealizer(
 					healthy: ready,
 				});
 			}
-			if (lost) return blocked(input, lost, resources);
+			if (lost) return stopped(input, lost, resources);
 			return pending
 				? observation(input, ReconcileStatus.CONVERGING, [], resources)
 				: observation(input, ReconcileStatus.CONVERGED, [], resources);
 		} catch (error) {
+			if (lost) return stopped(input, lost, resources);
 			return blocked(
 				input,
-				lost ??
-					refusalOf(error instanceof Error ? error : new Error(String(error)), {
-						campId: input.campId,
-						credentialRef: binding.credentialRef,
-					}),
+				refusalOf(error instanceof Error ? error : new Error(String(error)), {
+					campId: input.campId,
+					credentialRef: binding.credentialRef,
+				}),
 				resources,
 			);
 		}
+	}
+
+	function stopped(
+		input: RealizeInput,
+		{ status, code, message }: CampLoss,
+		resources: Parameters<typeof observation>[3],
+	): ReconcileObservationRecord {
+		return observation(
+			input,
+			status,
+			[
+				realizerReason(
+					code,
+					message,
+					"The host that holds the Camp finishes it.",
+				),
+			],
+			resources,
+		);
 	}
 
 	function blocked(
