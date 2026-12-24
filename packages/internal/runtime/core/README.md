@@ -716,7 +716,8 @@ const stop = sweeper.start(30_000);
 
 `store` is the `DurableEventStore` behind the engine. `onEvent` receives woken
 runs, failures, and each doubtful or unregistered run once. A sweep starts at
-most `wakesPerSweep` runs, 100 by default.
+most `wakesPerSweep` runs, 100 by default. The run index reads every page of the
+journal through `readJournal` from `@hobo/core`.
 
 Journals written before claims existed carry none, so a newer host sees their
 runs as stopped or in doubt. Stop every older host before starting a sweeper or
