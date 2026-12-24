@@ -121,6 +121,7 @@ import {
 	UnsafeStaticSite,
 } from "./static-site.js";
 import { staticSiteBindle, staticSiteName } from "./static-site-bindle.js";
+import { readTenant } from "./tenant.js";
 import { importTypeScriptModule } from "./typescript-module-import.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
@@ -633,6 +634,7 @@ export function createBrokerAwareUpCommand(
 					providerIds: offer.providerIds,
 				};
 
+				const tenant = readTenant(env);
 				const agentCredential =
 					discovery.resourceMetadataUrl === undefined
 						? null
@@ -641,9 +643,7 @@ export function createBrokerAwareUpCommand(
 								resource: target.uri,
 								metadataUrl: discovery.resourceMetadataUrl,
 								project: env.HOBO_PROJECT ?? definition.name,
-								...(env.HOBO_TENANT === undefined
-									? undefined
-									: { tenant: env.HOBO_TENANT }),
+								...(tenant === undefined ? undefined : { tenant }),
 								...(deps.authMdFetch === undefined
 									? undefined
 									: { fetchImpl: deps.authMdFetch }),
