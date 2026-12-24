@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { installSqliteProvider, sqliteProvider } from "@hobo/core/sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createMemoryNodeSqliteDriver,
@@ -74,6 +75,29 @@ function refused(path: string) {
 		driver.close();
 	}
 	expect(fingerprint(path)).toEqual(before);
+}
+function whileWriting(path: string, open: () => void): number {
+	const provider = sqliteProvider();
+	const writer = new DatabaseSync(path);
+	let inspections = 0;
+	try {
+		writer.exec("PRAGMA journal_mode=WAL; CREATE TABLE ticks(id)");
+		installSqliteProvider({
+			...provider,
+			open(location, options) {
+				if (options?.readOnly) {
+					inspections++;
+					writer.exec("INSERT INTO ticks VALUES (1)");
+				}
+				return provider.open(location, options);
+			},
+		});
+		open();
+	} finally {
+		installSqliteProvider(provider);
+		writer.close();
+	}
+	return inspections;
 }
 const current = `${JOURNAL_SCHEMA_SQL} PRAGMA user_version=2;`;
 describe("current SQLite journal format", () => {
@@ -207,6 +231,43 @@ describe("current SQLite journal format", () => {
 			expect(journal.getStreamHead("pending")?.ownerEpoch).toBe(9n);
 		} finally {
 			journal.close();
+		}
+	});
+
+	it("opens a current journal that another connection never stops writing", () => {
+		const path = disk(
+			`${current}INSERT INTO streams VALUES ('held',0,7,'now','now');`,
+		);
+		const inspections = whileWriting(path, () => {
+			const journal = new SqliteJournal(createNodeSqliteDriver({ path }));
+			try {
+				expect(journal.getStreamHead("held")?.ownerEpoch).toBe(7n);
+			} finally {
+				journal.close();
+			}
+		});
+		expect(inspections).toBe(4);
+	});
+	it("still refuses an unsupported journal that another connection never stops writing", () => {
+		const path = disk("CREATE TABLE events(id,data)");
+		whileWriting(path, () => {
+			const driver = createNodeSqliteDriver({ path });
+			try {
+				expect(() => new SqliteJournal(driver)).toThrow(
+					"unsupported user_version 0 with 1 journal objects",
+				);
+			} finally {
+				driver.close();
+			}
+		});
+		const db = new DatabaseSync(path);
+		try {
+			expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(0);
+			expect(
+				db.prepare("SELECT name FROM sqlite_schema ORDER BY name").all(),
+			).toEqual([{ name: "events" }, { name: "ticks" }]);
+		} finally {
+			db.close();
 		}
 	});
 });

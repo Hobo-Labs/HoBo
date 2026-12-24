@@ -23,7 +23,13 @@ Node built-in.
 
 ## Schema version
 
-`PRAGMA user_version` tracks schema revisions. Current: **1**.
+`PRAGMA user_version` tracks schema revisions. Current: **2**.
+
+Opening a database first checks that its schema is current. The check reads a
+private copy, so a refused database and its sidecar files keep their bytes. When
+another process keeps writing and no stable copy can be made in three attempts,
+the check reads the live database through a read-only connection instead. A
+process can therefore open a journal that a busy host is writing.
 
 ## Engine profiles
 
