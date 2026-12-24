@@ -586,7 +586,8 @@ describe("parallel workspace shards", () => {
 				0,
 				`${result.error ?? ""}\n${result.stdout}\n${result.stderr}`,
 			);
-		const realPnpm = spawnSync("which", ["pnpm"], {
+		const realPnpm = spawnSync("pnpm", ["exec", "which", "pnpm"], {
+			cwd: fileURLToPath(new URL("../../", import.meta.url)),
 			env,
 			encoding: "utf8",
 		}).stdout.trim();

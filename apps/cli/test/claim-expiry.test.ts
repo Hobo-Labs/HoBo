@@ -305,7 +305,7 @@ describe("keeping a trial", () => {
 		expect(await kept.claim("status", DEADLINE)).toMatchObject({
 			status: "complete",
 			message: expect.stringContaining(
-				"1 other resource(s) that nobody claimed are requested for cleanup",
+				"Cleanup of resources nobody claimed: 1 waiting.",
 			),
 			data: { access: "allowed" },
 		});
@@ -409,7 +409,7 @@ describe("a trial nobody kept", () => {
 			code: "CLAIM_EXPIRED",
 		});
 		expect(count(await lost.facts(), "OwnershipVerified")).toBe(0);
-		expect(await lost.cleanupQueue()).toEqual([APP]);
+		expect(count(await lost.facts(), "ClaimStatusObserved")).toBe(1);
 	});
 
 	it("cannot be finalized after it was destroyed", async () => {
