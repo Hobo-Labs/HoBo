@@ -1215,6 +1215,7 @@ export function createPromotionService(
 				const theirs = other.camps.get(campId);
 				if (!theirs || theirs.terminal !== undefined) continue;
 				if (order.indexOf(other.promotionId) > mine) {
+					if (isDriverOnly(other.request) && theirs.steps.size === 0) continue;
 					await supersede(view, campId, other, ctx, claim);
 					return;
 				}

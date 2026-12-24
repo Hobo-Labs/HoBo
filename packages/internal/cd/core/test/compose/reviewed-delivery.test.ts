@@ -165,6 +165,7 @@ function fixture(mode: "host" | "web" | "yard" = "host") {
 	>();
 
 	const writes: Digest[] = [];
+	const reconciled: Digest[] = [];
 	const options: ReviewedDeliveryPorts = {
 		tenant,
 		initial: [state.row],
@@ -212,7 +213,10 @@ function fixture(mode: "host" | "web" | "yard" = "host") {
 						writes.push(op.operationId);
 						return digestOf("receipt");
 					},
-					reconcile: async () => "pending",
+					async reconcile(op) {
+						reconciled.push(op.operationId);
+						return "pending";
+					},
 				}),
 			},
 		}),
@@ -476,6 +480,7 @@ function fixture(mode: "host" | "web" | "yard" = "host") {
 		ctx,
 		enable,
 		writes,
+		reconciled,
 		store,
 		restart() {
 			delivery = createReviewedDelivery(options);
@@ -697,6 +702,35 @@ describe("reviewed delivery through SDK composition", () => {
 			expect(f.writes).toEqual([]);
 		},
 	);
+	it("never drives a promotion for a paused run that wakes to record its step as accepted", async () => {
+		const { actions, approve, ctx, enable, delivery, store, ...f } =
+			fixture("yard");
+		const { plan, step, operationId } = await delivery.current(ctx);
+		await enable(step.targetId);
+		const intent = { ...(await approve()), operationId };
+		const paused = Promise.withResolvers<void>();
+		const woken = Promise.withResolvers<void>();
+		const append = store.append.bind(store);
+		vi.spyOn(store, "append").mockImplementation(
+			async (stream, events, options) => {
+				if (events[0]?.type === "release.OperationAccepted") {
+					paused.resolve();
+					await woken.promise;
+				}
+				return append(stream, events, options);
+			},
+		);
+		const old = actions.controller.dispatch(intent, ctx);
+		await paused.promise;
+		f.clock.advance(60001);
+		expect(await f.restart().controller.unsent?.(plan.planDigest, ctx)).toBe(
+			true,
+		);
+		woken.resolve();
+
+		expect(await old).toMatchObject({ ok: false });
+		expect(f.reconciled).toEqual([]);
+	});
 	it("does not call a recorded restore unsent, because sending it changes the Camp", async () => {
 		const { actions, delivery, ctx, store, state } = fixture("yard");
 		state.restoreSet = "set_west00000001";
