@@ -161,6 +161,54 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 		}
 	});
 
+	it("answers initialize from source before any workspace package is built", async () => {
+		const child = spawn(
+			process.execPath,
+			[
+				"--import",
+				"../../scripts/lib/ts-loader.mts",
+				"--import",
+				"./test/support/unbuilt-workspace.mjs",
+				"src/bin/hobo-mcp.ts",
+			],
+			{ cwd: packageDir, stdio: ["pipe", "pipe", "pipe"] },
+		);
+		started.push(child);
+		child.stdin.on("error", () => {});
+		let stderr = "";
+		child.stderr.on("data", (chunk: Buffer) => {
+			stderr += chunk.toString();
+		});
+		const seen: z.infer<typeof Message>[] = [];
+		createInterface({ input: child.stdout }).on("line", (line) => {
+			const message = Message.parse(JSON.parse(line));
+			seen.push(message);
+			if (message.id === 2) child.stdin.end();
+		});
+		const closed = new Promise<number | null>((resolve) =>
+			child.once("close", resolve),
+		);
+		for (const message of [
+			{
+				id: 1,
+				method: "initialize",
+				params: { protocolVersion: "2025-11-25", capabilities: {} },
+			},
+			{ method: "notifications/initialized" },
+			{ id: 2, method: "tools/list" },
+		])
+			child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+
+		expect(await closed, stderr).toBe(0);
+		expect(seen.find((message) => message.id === 1)?.result).toMatchObject({
+			serverInfo: { name: "hobo-mcp" },
+		});
+		const { tools } = z
+			.object({ tools: z.array(z.object({ name: z.string() })) })
+			.parse(seen.find((message) => message.id === 2)?.result);
+		expect(tools.map((tool) => tool.name)).toContain("capture_secret");
+	});
+
 	it("answers initialize while the full server is still loading, then serves it", async () => {
 		const child = spawn(
 			process.execPath,

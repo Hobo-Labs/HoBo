@@ -102,7 +102,7 @@ jobs:
           GIT_CONFIG_COUNT: "1"
           GIT_CONFIG_KEY_0: credential.https://github.com.helper
           GIT_CONFIG_VALUE_0: "!gh auth git-credential"
-        run: timeout 90s node --no-warnings scripts/ci/merge-group-head.mts
+        run: timeout 9m node --no-warnings scripts/ci/merge-group-head.mts
       - name: Compare merge-group tree to its base
         id: group-tree
         if: github.event_name == 'merge_group'

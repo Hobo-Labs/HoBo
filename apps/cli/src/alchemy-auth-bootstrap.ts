@@ -27,8 +27,8 @@ import {
 	HoboBetterAuth,
 	RuntimeContext,
 	readHoboBetterAuthConfig,
-	runHoboBetterAuthMigrations,
 	SecondaryStorage,
+	verifyHoboBetterAuthSchema,
 } from "@hobo/identity-better-auth/alchemy";
 import {
 	AlchemyProfileName,
@@ -64,11 +64,19 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import {
+	AuthStoreLockError,
+	AuthStoreMigrationError,
+	holdingAuthStore,
+	keepPrivate,
+	migrateBetterAuthStore,
+} from "./better-auth-store.js";
+import {
 	type EndedAuthSession,
 	findEndedAuthSession,
 	forgetEndedAuthSession,
 	recordEndedAuthSession,
 } from "./ended-auth-session.js";
+
 import {
 	type HoboAlchemyAuthProfile,
 	type HoboAlchemyStorageKind,
@@ -133,6 +141,7 @@ export interface HoboAlchemySetupResult {
 	readonly sessionCookieHeader: string;
 	readonly betterAuthUserId: string;
 	readonly reusableAcrossBoxes: boolean;
+	readonly keptStoreSnapshots: readonly string[];
 }
 
 export interface HoboAlchemyResumeOptions {
@@ -349,6 +358,7 @@ function createRealBetterAuthLayer(input: {
 	const dbLayer = createNodeSqliteBetterAuthDatabaseLayer(input.authDbPath);
 	if (input.secondaryDbPath !== undefined) {
 		ensureParentDir(input.secondaryDbPath);
+		keepPrivate(input.secondaryDbPath);
 		const secondaryLayer = createSqliteSecondaryStorageLayer(
 			input.secondaryDbPath,
 		);
@@ -375,6 +385,27 @@ function createRealBetterAuthLayer(input: {
 			Layer.merge(RuntimeContext.phantom),
 		),
 	};
+}
+
+async function verifyAuthStore(input: {
+	readonly authDbPath: string;
+	readonly configLayer: ReturnType<typeof createBetterAuthConfigLayer>;
+}): Promise<void> {
+	await Effect.runPromise(
+		verifyHoboBetterAuthSchema({
+			enableEmailAndPassword: true,
+			storeSessionInDatabase: true,
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(
+				Layer.mergeAll(
+					createNodeSqliteBetterAuthDatabaseLayer(input.authDbPath),
+					input.configLayer,
+					RuntimeContext.phantom,
+				),
+			),
+		),
+	);
 }
 
 const SECONDARY_STORE = "better-auth-secondary.sqlite";
@@ -558,28 +589,7 @@ function buildLiveDomainPorts(input: {
 			bootstrapIssuer: ({ issuerOrigin, signingKeyFingerprint }) =>
 				Effect.tryPromise({
 					try: async () => {
-						const { dbLayer } = createRealBetterAuthLayer({
-							authDbPath: input.authDbPath,
-							...(input.secondaryDbPath !== undefined
-								? { secondaryDbPath: input.secondaryDbPath }
-								: undefined),
-							configLayer: input.configLayer,
-						});
-						await Effect.runPromise(
-							runHoboBetterAuthMigrations({
-								enableEmailAndPassword: true,
-								storeSessionInDatabase: true,
-							}).pipe(
-								Effect.scoped,
-								Effect.provide(
-									Layer.mergeAll(
-										dbLayer,
-										input.configLayer,
-										RuntimeContext.phantom,
-									),
-								),
-							),
-						);
+						await verifyAuthStore(input);
 						return {
 							migrationsApplied: true,
 							signingKeyFingerprint,
@@ -808,8 +818,45 @@ function buildLiveDomainPorts(input: {
 	return { vaultPort, issuerPort };
 }
 
+function authStoreNotReady(
+	authDbPath: string,
+	error: Error,
+	copies: readonly string[] = [],
+): HoboAlchemyAuthError {
+	return new HoboAlchemyAuthError(
+		"HOBO_AUTH_STORE_NOT_READY",
+		`The Better Auth store at ${authDbPath} is not ready: ${error.message}`,
+		[
+			"Fix the cause and rerun hobo login --setup.",
+			...(copies.length > 0
+				? [
+						`Copies of the store hold sessions and password hashes. Delete each once you no longer need it: ${copies.join(", ")}`,
+					]
+				: []),
+		],
+	);
+}
+
 export async function runHoboAlchemySetup(
 	options: HoboAlchemySetupOptions,
+): Promise<HoboAlchemySetupResult> {
+	const authDbPath =
+		options.authDbPath ?? join(options.hoboHome, "better-auth.sqlite");
+	ensureParentDir(authDbPath);
+	try {
+		return await holdingAuthStore(authDbPath, () =>
+			setUpWorkspace(options, authDbPath),
+		);
+	} catch (error) {
+		if (error instanceof AuthStoreLockError)
+			throw authStoreNotReady(authDbPath, error);
+		throw error;
+	}
+}
+
+async function setUpWorkspace(
+	options: HoboAlchemySetupOptions,
+	authDbPath: string,
 ): Promise<HoboAlchemySetupResult> {
 	const vaultProvider = options.vaultProvider ?? "owner-store";
 	const profileName = AlchemyProfileName.make(options.profileName ?? "default");
@@ -835,8 +882,6 @@ export async function runHoboAlchemySetup(
 	);
 	const ttlSeconds = TtlSeconds.make(options.ttlSeconds ?? 86_400);
 	const allowCrossBoxReuse = options.allowCrossBoxReuse ?? true;
-	const authDbPath =
-		options.authDbPath ?? join(options.hoboHome, "better-auth.sqlite");
 	const existingProfile = loadHoboProfile(options.hoboHome)?.alchemyAuth;
 	const secondaryDbPath = resolveSecondaryDbPath({
 		chosenPath: options.secondaryDbPath,
@@ -847,7 +892,6 @@ export async function runHoboAlchemySetup(
 	const domainDbPath =
 		options.domainDbPath ?? join(options.hoboHome, "auth-onboarding.sqlite");
 
-	ensureParentDir(authDbPath);
 	ensureParentDir(domainDbPath);
 
 	const { signingSecret, signingKeyFingerprint, configLayer } =
@@ -887,6 +931,22 @@ export async function runHoboAlchemySetup(
 		signingSecret,
 	);
 	const middlewareLayer = createSignedAuthSessionMiddlewareLayer(signingSecret);
+
+	let keptStoreSnapshots: readonly string[] = [];
+	try {
+		keptStoreSnapshots = await migrateBetterAuthStore(authDbPath);
+		await verifyAuthStore({ authDbPath, configLayer });
+	} catch (error) {
+		const copies =
+			error instanceof AuthStoreMigrationError
+				? error.copies
+				: keptStoreSnapshots;
+		throw authStoreNotReady(
+			authDbPath,
+			error instanceof Error ? error : new Error(String(error)),
+			copies,
+		);
+	}
 
 	const domainDriver = createNodeSqliteDriver({ path: domainDbPath });
 	let workspacePhase = "ProvisioningIssuer";
@@ -954,7 +1014,7 @@ export async function runHoboAlchemySetup(
 								"HOBO_AUTH_BOOTSTRAP_SUSPENDED",
 								`Auth workspace bootstrap failed closed: ${view.reason}`,
 								[
-									"Verify owner://HOBO_AUTH_SECRET and rerun hobo login --setup.",
+									"Fix the cause above, verify owner://HOBO_AUTH_SECRET and rerun hobo login --setup.",
 								],
 							),
 						);
@@ -1167,6 +1227,7 @@ export async function runHoboAlchemySetup(
 		sessionCookieHeader: activeCookieHeader,
 		betterAuthUserId: betterAuthSession.userId,
 		reusableAcrossBoxes: allowCrossBoxReuse,
+		keptStoreSnapshots,
 	};
 }
 

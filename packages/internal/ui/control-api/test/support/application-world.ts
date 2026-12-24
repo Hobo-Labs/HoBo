@@ -1,7 +1,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ApplicationObservation } from "@hobo/management/operations";
+import {
+	type ApplicationObservation,
+	SupportReports,
+} from "@hobo/management/operations";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import {
 	type DeploymentFact,
@@ -9,6 +12,7 @@ import {
 	resourceCommands,
 } from "@hobo-labs/platform-sdk/operators";
 import {
+	type ApplicationInstaller,
 	createControlApiServer,
 	type OperationsMount,
 	operationSession,
@@ -35,10 +39,12 @@ const services = (browser: "healthy" | "unhealthy" | "starting" | "stopped") =>
 export async function openApplicationWorld({
 	actions,
 	code,
+	installer,
 	viewer = false,
 }: {
 	readonly actions?: readonly string[];
 	readonly code?: string;
+	readonly installer?: ApplicationInstaller;
 	readonly viewer?: boolean;
 } = {}) {
 	const hoboHome = await mkdtemp(join(tmpdir(), "application-world-"));
@@ -50,6 +56,13 @@ export async function openApplicationWorld({
 		probedAtMs: Date.now(),
 		application: {} as Partial<ApplicationObservation>,
 		confirmed: undefined as string | undefined,
+		history: [] as Partial<ApplicationObservation>[] | undefined,
+		lost: false,
+		lostAfter: false,
+		user: viewer ? "viewer" : "owner",
+		onObserve: () => {},
+		onResolve: () => {},
+		stalled: false,
 	};
 	const effect = (after: DeploymentFact["condition"]) => ({
 		maximumCostMicros: async () => 0,
@@ -58,6 +71,7 @@ export async function openApplicationWorld({
 			state.condition = after;
 			state.probe++;
 			state.probedAtMs = Date.now();
+			state.lost = state.lostAfter;
 			state.application =
 				after === "stopped"
 					? { install: "stopped", reachability: "unreachable" }
@@ -65,43 +79,55 @@ export async function openApplicationWorld({
 		},
 		verify: async () => true,
 	});
-	const ownerId = "owner";
-	const actor = {
-		kind: "user",
-		id: viewer ? "viewer" : ownerId,
-	} as const;
-	const commands = resourceCommands({
+	const host = {
 		scope,
-		actor,
 		tenant: scope.tenant,
-		ownerId,
+		ownerId: "owner",
 		store,
 		now: () => new Date().toISOString(),
 		policyPack: policyPack("scope", {}, []),
-		observe: async () => ({
-			condition: state.condition,
-			revision: "r1",
-			rollbackRef: "r0",
-			observedAtMs: state.probedAtMs,
-			evidenceRef: `probe-${state.probe}`,
-		}),
+		async observe() {
+			if (state.lost) throw new Error("private host details");
+			return {
+				condition: state.condition,
+				revision: "r1",
+				rollbackRef: "r0",
+				observedAtMs: state.probedAtMs,
+				evidenceRef: `probe-${state.probe}`,
+			};
+		},
 		effects: {
 			pause: effect("stopped"),
 			resume: effect("healthy"),
 			retry: effect("healthy"),
+			restart: effect("healthy"),
 		},
-	});
-	const session = Object.assign(commands, {
-		...(actions && { actions }),
-		application: {
-			async confirm(revision: string) {
-				if (revision !== "r1") return false;
-				state.confirmed = revision;
-				state.application = {};
-				return true;
-			},
-			clock: { now: () => new Date().toISOString() },
-			observe: async (): Promise<ApplicationObservation> => ({
+	};
+	const application = {
+		async confirm(revision: string) {
+			if (revision !== "r1") return false;
+			state.confirmed = revision;
+			state.application = {};
+			return true;
+		},
+		clock: { now: () => new Date().toISOString() },
+		timeoutMs: 2000,
+		support: { scope, reports: new SupportReports() },
+		async history() {
+			const { history, stalled } = state;
+			if (stalled) return new Promise<never>(() => {});
+			if (!history) throw new Error("private history details");
+			const latest = await this.observe();
+			return history.map((change, index) => ({
+				...latest,
+				...change,
+				evidenceRef: `earlier-${index}`,
+				observedAtMs: latest.observedAtMs - (history.length - index) * 60_000,
+			}));
+		},
+		async observe(): Promise<ApplicationObservation> {
+			state.onObserve();
+			return {
 				scope,
 				name: "Assistant",
 				revision: "r1",
@@ -137,9 +163,15 @@ export async function openApplicationWorld({
 				memory: { usedMiB: 900, totalMiB: 4096 },
 				disk: { usedMiB: 10_000, totalMiB: 40_000 },
 				...state.application,
-			}),
+			};
 		},
-	});
+	};
+	const session = (id = state.user) =>
+		Object.assign(resourceCommands({ ...host, actor: { kind: "user", id } }), {
+			...(actions && { actions }),
+			...(installer && { installer }),
+			application,
+		});
 	let unused = code;
 	const secret = "s".repeat(43);
 	const operations: OperationsMount = code
@@ -150,13 +182,19 @@ export async function openApplicationWorld({
 					return secret;
 				},
 				resolve: async (req) =>
-					operationSession(req) === secret ? session : undefined,
+					operationSession(req) === secret ? session() : undefined,
 			}
-		: { resolve: async () => session };
+		: {
+				resolve: async () => {
+					state.onResolve();
+					return session();
+				},
+			};
 	const server = await createControlApiServer({ hoboHome, operations });
 	return {
 		state,
 		executed,
+		session,
 		url: `${server.url}/operations`,
 		async close() {
 			await server.close();

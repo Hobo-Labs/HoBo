@@ -12,14 +12,14 @@ import {
 } from "@hobo/economics-pricing/placement-testing";
 import { type DeploymentOffer, offerPayloadBody } from "@hobo/manifest-recipes";
 import { sha256Of } from "@hobo/manifest-trust";
-import { createHoboMcpServer } from "@hobo/mcp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { z } from "zod";
 import {
 	createComposedHoboCli,
 	createDefaultYardRuntime,
 } from "../src/index.js";
-import { handleMcpMessage, localOperatorAuth } from "../src/mcp-stdio.js";
+import { ownerOfferAuthority, pinOfferOwner } from "../src/offer-authority.js";
+import { readOfferEvents } from "../src/offer-journal.js";
+import { callMcpTool } from "./support/mcp-tool.js";
 import {
 	createOfferKeys,
 	publishOfferEvidence,
@@ -74,11 +74,6 @@ const stateless = {
 	firstMonth: "0",
 } as const;
 
-const ToolResult = z.object({
-	isError: z.boolean(),
-	content: z.tuple([z.object({ text: z.string() })]),
-});
-
 let root = "";
 let home = "";
 let runtime: ReturnType<typeof createDefaultYardRuntime>;
@@ -115,26 +110,24 @@ async function install(
 	return { cwd, shared };
 }
 
+async function tell(
+	cwd: string,
+	command: readonly string[],
+	env?: NodeJS.ProcessEnv,
+) {
+	const { isError, text } = await callMcpTool(agentCli, cwd, command, env);
+	expect(text).not.toContain(root);
+	return { isError, fromMcp: JSON.parse(text) };
+}
+
 async function answers(cwd: string, verb: string, ...args: string[]) {
 	const { exitCode, stdout } = await cli.run([verb, ...args, "--json"], {
 		cwd,
 	});
 	const { verb: _verb, context: _context, ...fromCli } = JSON.parse(stdout);
-	const response = await handleMcpMessage(
-		createHoboMcpServer({ cli: agentCli }),
-		localOperatorAuth({}),
-		JSON.stringify({
-			jsonrpc: "2.0",
-			id: 1,
-			method: "tools/call",
-			params: { name: verb, arguments: { cwd, args } },
-		}),
-	);
-	const { isError, content } = ToolResult.parse(response?.result);
-	const [{ text }] = content;
+	const { isError, fromMcp } = await tell(cwd, [verb, ...args]);
 	expect(isError).toBe(exitCode !== 0);
-	expect(text).not.toContain(root);
-	return { fromCli, fromMcp: JSON.parse(text) };
+	return { fromCli, fromMcp };
 }
 
 async function ask(...question: Parameters<typeof answers>) {
@@ -230,5 +223,157 @@ describe("CLI and MCP clients", () => {
 			wouldDestroy: ["files", "server"],
 		});
 		expect(await journal()).toEqual(before);
+	});
+});
+
+describe("an offer decision", () => {
+	const BROKER = "https://broker.example.com";
+	const launch = () =>
+		["up", "--broker", BROKER, "--anonymous", "--home", home] as const;
+	const fetched = vi.fn<typeof fetch>();
+
+	beforeEach(() => {
+		fetched.mockReset().mockRejectedValue(new Error("offline"));
+		vi.stubGlobal("fetch", fetched);
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	async function decide(cwd: string, args: readonly string[]) {
+		const { stdout } = await cli.run(["offer", ...args, "--json"], { cwd });
+		return JSON.parse(stdout);
+	}
+
+	async function reviewed() {
+		const { cwd } = await install(stateful);
+		const [, ...question] = offerQuestion(stateful);
+		const { offer, offerDigest } = (await decide(cwd, question)).data;
+		const terms = [...question, "--digest", offerDigest];
+		return {
+			cwd,
+			offerDigest,
+			accept: [
+				"accept",
+				...terms,
+				"--consent",
+				offer.requiredConsents.join(","),
+			],
+			decline: ["decline", ...terms],
+			withdraw: ["withdraw", "--home", home],
+		};
+	}
+
+	async function accepted() {
+		const review = await reviewed();
+		expect((await decide(review.cwd, review.accept)).status).toBe("accepted");
+		return review;
+	}
+
+	const effects = async (projectDir: string) => ({
+		decisions: await readOfferEvents({ home, projectDir }),
+		deployment: await Array.fromAsync(
+			runtime.store.read("deployment:assistant"),
+		),
+		requests: fetched.mock.calls.length,
+	});
+
+	async function refusedAlike(cwd: string, code: string) {
+		const before = await effects(cwd);
+		for (const [verb, ...args] of [launch(), ["up", "--home", home] as const]) {
+			const { fromCli, fromMcp } = await answers(cwd, verb, ...args);
+			const { remediation, ...refusal } = fromCli;
+			expect(refusal).toMatchObject({ ok: false, code });
+			expect(fromMcp).toEqual({
+				...refusal,
+				remediation: remediation.map((step: string) =>
+					step.replaceAll(` --cwd '${cwd}' --home '${home}'`, ""),
+				),
+			});
+		}
+		expect(await effects(cwd)).toEqual(before);
+		expect(before).toMatchObject({ deployment: [], requests: 0 });
+	}
+
+	it("reads the same to both clients after each choice", async () => {
+		const { cwd, accept, decline, withdraw, offerDigest } = await reviewed();
+		const status = () => ask(cwd, "offer", "status", "--home", home);
+		expect((await status()).data.decision).toBeNull();
+		for (const [choice, decision] of [
+			[accept, "accepted"],
+			[decline, "declined"],
+			[withdraw, "withdrawn"],
+		] as const) {
+			const chosen = await decide(cwd, choice);
+			const { data } = await status();
+			expect(data).toMatchObject({ decision, offerDigest });
+			expect(data.decisionDigest).toBe(chosen.data.decisionDigest);
+		}
+	});
+
+	it("cannot be made, replayed or undone through MCP", async () => {
+		const { cwd, accept, decline, withdraw } = await accepted();
+		for (const settle of [undefined, withdraw]) {
+			if (settle) await decide(cwd, settle);
+			const before = await effects(cwd);
+			for (const choice of [accept, decline, withdraw])
+				expect(await tell(cwd, ["offer", ...choice])).toMatchObject({
+					isError: true,
+					fromMcp: { code: "HOBO_OFFER_UNAUTHORIZED" },
+				});
+			expect(await effects(cwd)).toEqual(before);
+		}
+	});
+
+	it("does not let a proposal-only client deploy", async () => {
+		const { cwd } = await accepted();
+		const before = await effects(cwd);
+		const proposer = { HOBO_MCP_TOOLS: "offer,plan" };
+		expect(
+			(await tell(cwd, offerQuestion(stateful), proposer)).fromMcp.status,
+		).toBe("previewed");
+		for (const command of [launch(), ["up"], ["down"]])
+			expect(await tell(cwd, command, proposer)).toMatchObject({
+				isError: true,
+				fromMcp: { code: "MCP_SCOPE_DENIED" },
+			});
+		expect(await effects(cwd)).toEqual(before);
+	});
+
+	it("stops both clients once it expires, even when replayed", async () => {
+		const { cwd, accept, withdraw } = await accepted();
+		vi.setSystemTime(NOW + OFFER_TTL);
+		await refusedAlike(cwd, "HOBO_UP_OFFER_EXPIRED");
+		await decide(cwd, withdraw);
+		const before = await effects(cwd);
+		expect((await decide(cwd, accept)).code).toBe("HOBO_OFFER_NOT_ACCEPTABLE");
+		expect(await effects(cwd)).toEqual(before);
+	});
+
+	it("stops both clients when declined and frees them when withdrawn", async () => {
+		const { cwd, decline, withdraw } = await reviewed();
+		await decide(cwd, decline);
+		await refusedAlike(cwd, "HOBO_UP_OFFER_DECLINED");
+		await decide(cwd, withdraw);
+		await cli.run([...launch()], { cwd });
+		expect(fetched).toHaveBeenCalled();
+	});
+
+	it("stops both clients when the owner key is revoked or replaced", async () => {
+		const { cwd } = await accepted();
+		const claims = path.join(home, "claims");
+		await rm(path.join(claims, "offer-owner.json"));
+		await refusedAlike(cwd, "HOBO_OFFER_OWNER_UNKNOWN");
+		await rm(path.join(claims, "action-key"));
+		pinOfferOwner(home, ownerOfferAuthority(home));
+		await refusedAlike(cwd, "HOBO_UP_OFFER_CHANGED");
+	});
+
+	it("is not shown to a client using another owner's home", async () => {
+		const { cwd, offerDigest } = await accepted();
+		const before = await effects(cwd);
+		const other = path.join(root, "other-home");
+		const seen = await ask(cwd, "offer", "status", "--home", other);
+		expect(seen.data).toEqual({ command: "offer", decision: null });
+		expect(JSON.stringify(seen)).not.toContain(offerDigest);
+		expect(await effects(cwd)).toEqual(before);
 	});
 });
