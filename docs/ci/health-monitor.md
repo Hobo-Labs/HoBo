@@ -49,7 +49,8 @@ results come from the jobs responses. The window scan reserves 24 requests for r
 and retries within a hard cap of 700. The report records `truncated` if page or request limits leave the
 window incomplete. A GitHub API GET can retry once after 250 ms for HTTP 500, 502, 503 or 504, with at
 most five retries per run counted against the same budget. A rate-limit answer ends the run as failed
-(exit 2) without opening an issue.
+(exit 2) without opening an issue. The run's log ends with a `hobo-ci-github-allowance` notice: the hourly
+limit GitHub reported, what was left of it and when it resets.
 
 **Relay freshness.** `GET /healthz` on the same origin names the commit the relay serves; the repository's
 default branch is compared with it (`GET /repos/{owner}/{repo}` and one `compare`), and the files changed since

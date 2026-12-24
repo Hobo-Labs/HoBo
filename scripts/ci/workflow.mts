@@ -2,11 +2,13 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { githubAllowance } from "#hobo/ci-core/stranded-sweep";
 import {
 	type Plan,
 	REFRESHED_MERGE_GROUP,
 	runsPullRequestLanes,
 } from "./ci-lanes.mts";
+import { allowanceNotice } from "./github-allowance.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
 import {
 	distributionCost,
@@ -251,6 +253,8 @@ async function plannerQueueSeconds(): Promise<number | undefined> {
 				signal: AbortSignal.timeout(5000),
 			},
 		);
+		const allowance = githubAllowance(response.headers);
+		if (allowance) console.log(allowanceNotice("fabric-planner", allowance));
 		if (!response.ok) return undefined;
 		const { jobs } = (await response.json()) as {
 			jobs?: {

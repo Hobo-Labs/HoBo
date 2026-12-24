@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { GithubThrottled, githubThrottle } from "#hobo/ci-core/stranded-sweep";
+import { THROTTLED_TITLE } from "./github-allowance.mts";
 
 export type QueueRun = Readonly<{
 	id: number;
@@ -139,7 +141,16 @@ async function getJson(
 			"x-github-api-version": "2022-11-28",
 		},
 	});
-	if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+	if (!response.ok) {
+		const throttle = githubThrottle(
+			response.status,
+			response.headers,
+			await response.text(),
+		);
+		throw throttle
+			? new GithubThrottled(url, response.status, throttle)
+			: new Error(`${url} answered ${response.status}`);
+	}
 	const parsed: JsonValue = JSON.parse(await response.text());
 	return parsed;
 }
@@ -150,6 +161,24 @@ export async function main(
 	nowMs: number = Date.now(),
 	log: (line: string) => void = (line) => console.log(line),
 	sleep: (ms: number) => Promise<void> = (ms) => delay(ms),
+): Promise<number> {
+	try {
+		return await reap(env, fetcher, nowMs, log, sleep);
+	} catch (error) {
+		if (!(error instanceof GithubThrottled)) throw error;
+		log(
+			`::error title=${THROTTLED_TITLE}::merge-queue-reaper: ${error.message}; no run was cancelled, and the next pass checks every pending run again`,
+		);
+		return 1;
+	}
+}
+
+async function reap(
+	env: NodeJS.ProcessEnv,
+	fetcher: Fetch,
+	nowMs: number,
+	log: (line: string) => void,
+	sleep: (ms: number) => Promise<void>,
 ): Promise<number> {
 	const token = env.GITHUB_TOKEN ?? "";
 	const repository = env.GITHUB_REPOSITORY ?? "";

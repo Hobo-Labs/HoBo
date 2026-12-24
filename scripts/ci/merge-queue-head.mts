@@ -36,7 +36,8 @@ export function github(token: string, send: typeof fetch = fetch) {
 			signal: AbortSignal.timeout(5_000),
 			...(body === undefined ? { method: "GET" } : { method: "POST", body }),
 		});
-		if (response.status !== 200) throw new Error("GitHub request failed");
+		if (response.status !== 200)
+			throw new Error(`GitHub answered ${response.status}`);
 		const doc = asObject(parseJson(await response.text()));
 		if (!doc || doc.errors !== undefined)
 			throw new Error("Incomplete GitHub response");
@@ -201,8 +202,8 @@ export async function report(
 		);
 		if (!result) return `merge-queue-head: ${reason}`;
 		return `::warning title=Merge queue head without a run::#${result.pr} at ${result.head} entered main's queue at ${result.since}. No merge-group run found for entry ${result.id}. Check scripts/ci/README.md before recovery.`;
-	} catch {
-		return "merge-queue-head: incomplete GitHub data, no conclusion";
+	} catch (error) {
+		return `merge-queue-head: no conclusion: ${error instanceof Error ? error.message : "unknown failure"}`;
 	}
 }
 const script = process.argv[1];

@@ -1,5 +1,11 @@
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import {
+	type GithubAllowance,
+	githubAllowance,
+	githubThrottle,
+} from "#hobo/ci-core/stranded-sweep";
+import { allowanceNotice } from "./github-allowance.mts";
 import { writeRefMessage } from "./ref-message.mts";
 import {
 	externalCandidates,
@@ -460,6 +466,7 @@ export function githubReader(input: {
 	now?: () => number;
 	attempts?: number;
 	reserve?: number;
+	onAllowance?: (allowance: GithubAllowance) => void;
 }): QueueReader {
 	const reserve = input.reserve ?? RATE_RESERVE;
 	let remaining: number | undefined;
@@ -481,14 +488,11 @@ export function githubReader(input: {
 					headers: input.headers,
 					signal: AbortSignal.timeout(20_000),
 				});
-				const left = Number(
-					response.headers.get("x-ratelimit-remaining") ?? "",
-				);
-				if (
-					response.headers.has("x-ratelimit-remaining") &&
-					Number.isFinite(left)
-				)
-					remaining = left;
+				const allowance = githubAllowance(response.headers);
+				if (allowance) {
+					remaining = allowance.remaining;
+					input.onAllowance?.(allowance);
+				}
 				if (response.ok) {
 					const text = await response.text();
 					return parseJson(text) ?? null;
@@ -498,8 +502,19 @@ export function githubReader(input: {
 				failure = error instanceof Error ? error.message : String(error);
 			}
 			if (response) {
-				await response.body?.cancel().catch(() => undefined);
-				failure = `GitHub answered ${response.status}`;
+				const mayBeThrottled =
+					response.status === 403 || response.status === 429;
+				const body = mayBeThrottled
+					? await response.text().catch(() => "")
+					: "";
+				if (!mayBeThrottled)
+					await response.body?.cancel().catch(() => undefined);
+				const throttle = githubThrottle(
+					response.status,
+					response.headers,
+					body,
+				);
+				failure = `GitHub answered ${response.status}${throttle ? `: ${throttle.detail}` : ""}`;
 				if (!retryable(response.status, response.headers))
 					throw new Error(failure);
 			}
@@ -578,7 +593,15 @@ async function main(): Promise<void> {
 		authorization: `Bearer ${token}`,
 		"x-github-api-version": "2022-11-28",
 	};
-	const read = githubReader({ apiUrl, headers, fetch });
+	let allowance: GithubAllowance | undefined;
+	const read = githubReader({
+		apiUrl,
+		headers,
+		fetch,
+		onAllowance: (seen) => {
+			allowance = seen;
+		},
+	});
 	const previous = await readRefMessage({
 		apiUrl,
 		repository,
@@ -602,6 +625,7 @@ async function main(): Promise<void> {
 		stopAtMs,
 		unrouted: unroutedWorkflows(workflows, labels),
 	});
+	if (allowance) console.log(allowanceNotice("provider-ledger", allowance));
 	const message = ledgerMessage(scan, nowMs);
 	const saved = await saveLedger({
 		interrupted: scan.interrupted,

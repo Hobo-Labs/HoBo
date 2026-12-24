@@ -66,6 +66,7 @@ function fakeGithub(refuse = false) {
 	const http: Http = {
 		token: "",
 		requests: () => 0,
+		allowance: () => undefined,
 		raw: () => Promise.reject(new Error("unused")),
 		async github(path, request): Promise<JsonValue> {
 			paths.push(path);

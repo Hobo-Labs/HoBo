@@ -236,6 +236,7 @@ describe("reading and reporting run history", () => {
 	const http: Http = {
 		token: "",
 		requests: () => 0,
+		allowance: () => undefined,
 		raw: () => Promise.reject(new Error("unused")),
 		github: (path) => Promise.resolve(answers(path)),
 	};

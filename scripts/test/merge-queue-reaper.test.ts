@@ -157,6 +157,31 @@ describe("the reaper run", () => {
 		assert.deepEqual(cancelled, []);
 	});
 
+	it("names a spent allowance, and still fails outright on a missing permission", async () => {
+		const answering = async (message: string) => {
+			const lines: string[] = [];
+			const code = await main(
+				env("false"),
+				async () => Response.json({ message }, { status: 403 }),
+				NOW,
+				(line) => lines.push(line),
+			);
+			return { code, lines };
+		};
+		const { code, lines } = await answering(
+			"API rate limit exceeded for installation.",
+		);
+		assert.equal(code, 1);
+		assert.match(
+			lines.join("\n"),
+			/^::error title=hobo-ci-recovery-throttled::merge-queue-reaper: .*allowance is spent; no run was cancelled/u,
+		);
+		await assert.rejects(
+			answering("Resource not accessible by integration"),
+			/answered 403$/u,
+		);
+	});
+
 	it("refuses to run without a token or repository", async () => {
 		assert.equal(await main({}, fakeApi([]), NOW, () => {}), 2);
 	});

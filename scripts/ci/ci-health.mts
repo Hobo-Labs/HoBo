@@ -5,11 +5,18 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import {
+	type GithubAllowance,
+	GithubThrottled,
+	githubAllowance,
+	githubThrottle,
+} from "#hobo/ci-core/stranded-sweep";
+import {
 	checkInputText,
 	checkPositiveInteger,
 	inputOrDefault,
 	readEnvironment,
 } from "../lib/input-schemas.mts";
+import { allowanceNotice } from "./github-allowance.mts";
 import { reportsRunnerDisconnect } from "./runner-routing.mts";
 
 export const SIGNALS = ["H1", "H6", "H8", "H11"] as const;
@@ -748,7 +755,6 @@ export function parsePreviousReport(
 	return { windowEnd: new Date(end).toISOString() };
 }
 
-export class RateLimited extends Error {}
 export class BudgetSpent extends Error {}
 
 export type GithubRequest = Readonly<{
@@ -760,6 +766,7 @@ export type Http = Readonly<{
 	github(path: string, request?: GithubRequest): Promise<JsonValue | undefined>;
 	raw(url: string, headers: HeadersInit): Promise<Response>;
 	requests(): number;
+	allowance(): GithubAllowance | undefined;
 	token: string;
 }>;
 
@@ -772,6 +779,7 @@ export type HttpOptions = Readonly<{
 export function createHttp(options: HttpOptions): Http {
 	let count = 0;
 	let retries = 0;
+	let allowance: GithubAllowance | undefined;
 	const send = (url: string, init: RequestInit): Promise<Response> => {
 		if (count >= REQUEST_BUDGET)
 			throw new BudgetSpent(`request budget of ${REQUEST_BUDGET} spent`);
@@ -784,6 +792,7 @@ export function createHttp(options: HttpOptions): Http {
 	return {
 		token: options.token,
 		requests: () => count,
+		allowance: () => allowance,
 		raw: (url, headers) => send(url, { method: "GET", headers }),
 		async github(path, request) {
 			const headers = new Headers({
@@ -812,19 +821,24 @@ export function createHttp(options: HttpOptions): Http {
 				await delay(GITHUB_READ_RETRY_DELAY_MS);
 				response = await send(url, init);
 			}
+			allowance = githubAllowance(response.headers) ?? allowance;
 			const text = await response.text().catch(() => "");
-			if (
-				response.status === 429 ||
-				(response.status === 403 &&
-					(response.headers.get("x-ratelimit-remaining") === "0" ||
-						/rate limit/i.test(text)))
-			)
-				throw new RateLimited(`GitHub rate limit at ${path}`);
+			const throttle = githubThrottle(response.status, response.headers, text);
+			if (throttle) throw new GithubThrottled(path, response.status, throttle);
 			if (!response.ok)
 				throw new Error(`GitHub answered ${response.status} at ${path}`);
 			return parseJson(text);
 		},
 	};
+}
+
+export function logAllowance(
+	http: Http,
+	reader: string,
+	log: (line: string) => void,
+): void {
+	const allowance = http.allowance();
+	if (allowance) log(allowanceNotice(reader, allowance));
 }
 
 export async function readPreviousReport(
@@ -1197,7 +1211,7 @@ export async function readVisibility(
 			return "public";
 		return answer?.private === true ? "private" : "unread";
 	} catch (error) {
-		if (error instanceof RateLimited) throw error;
+		if (error instanceof GithubThrottled) throw error;
 		return "unread";
 	}
 }
@@ -1265,7 +1279,7 @@ export async function main(
 			dryRun,
 			outcome: "failed",
 			failure:
-				error instanceof RateLimited
+				error instanceof GithubThrottled
 					? `rate limited: ${error.message}`
 					: error instanceof Error
 						? error.message
@@ -1285,6 +1299,7 @@ export async function main(
 	}
 	const markdown = renderReport(report);
 	io.log(markdown);
+	logAllowance(http, "ci-health", io.log);
 	writeFileSync(
 		env.CI_HEALTH_REPORT_PATH || REPORT_FILE,
 		`${JSON.stringify(report, null, 2)}\n`,

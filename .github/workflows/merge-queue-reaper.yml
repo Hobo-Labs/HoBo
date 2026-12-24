@@ -55,6 +55,7 @@ jobs:
             scripts/ci/capture-recovery.mts
             scripts/ci/ledger-refresh.mts
             scripts/ci/merge-queue-head.mts
+            scripts/ci/github-allowance.mts
             scripts/ci/merge-queue-reaper.mts
             scripts/ci/pool-routing.mts
             scripts/ci/reroute-stranded.mts

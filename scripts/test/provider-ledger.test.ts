@@ -793,10 +793,16 @@ describe("GitHub reads for the provider ledger", () => {
 		return { read, waits, asked };
 	};
 
+	const allowanceLeft = (remaining: number) => ({
+		"x-ratelimit-limit": "15000",
+		"x-ratelimit-remaining": String(remaining),
+		"x-ratelimit-reset": String(NOW / 1000),
+	});
+
 	it("stops before a read once fewer requests are left than the reserve kept for routing", async () => {
 		const { read, asked } = reader([
-			answer(200, '{"n":1}', { "x-ratelimit-remaining": "301" }),
-			answer(200, '{"n":2}', { "x-ratelimit-remaining": "299" }),
+			answer(200, '{"n":1}', allowanceLeft(301)),
+			answer(200, '{"n":2}', allowanceLeft(299)),
 			answer(200, '{"n":3}'),
 		]);
 		assert.deepEqual(await read("/a"), { n: 1 });

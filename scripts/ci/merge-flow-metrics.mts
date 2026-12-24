@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { GithubThrottled } from "#hobo/ci-core/stranded-sweep";
 import {
 	checkInputText,
 	inputOrDefault,
@@ -19,8 +20,8 @@ import {
 	githubApiAccess,
 	type Http,
 	type JsonValue,
+	logAllowance,
 	parseJson,
-	RateLimited,
 } from "./ci-health.mts";
 import {
 	type ConflictingFiles,
@@ -1357,6 +1358,7 @@ export function ghCliHttp(): Http {
 	return {
 		token: "",
 		requests: () => count,
+		allowance: () => undefined,
 		raw: () => Promise.reject(new Error("gh api transport reads no raw URLs")),
 		async github(path, request) {
 			count += 1;
@@ -1493,7 +1495,7 @@ export async function main(
 			dryRun,
 			outcome: "failed",
 			failure:
-				error instanceof RateLimited
+				error instanceof GithubThrottled
 					? `rate limited: ${error.message}`
 					: error instanceof Error
 						? error.message
@@ -1511,6 +1513,7 @@ export async function main(
 	}
 	const markdown = renderReport(report);
 	io.log(markdown);
+	logAllowance(http, "merge-flow", io.log);
 	writeFileSync(
 		env.MERGE_FLOW_REPORT_PATH || REPORT_FILE,
 		`${JSON.stringify(report, null, 2)}\n`,

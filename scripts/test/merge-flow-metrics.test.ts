@@ -443,6 +443,7 @@ describe("merge flow issues", () => {
 		const http: Http = {
 			token: "",
 			requests: () => calls.length,
+			allowance: () => undefined,
 			raw: () => Promise.reject(new Error("no raw reads")),
 			github(path, request) {
 				calls.push({
@@ -527,7 +528,7 @@ describe("merge flow workflow", () => {
 		for (const specifier of imports)
 			assert.match(
 				specifier,
-				/^(node:|\.\/(?:ci-health|queue-conflicts|signal-issues)\.mts$|\.\.\/lib\/input-schemas\.mts$)/,
+				/^(node:|#hobo\/ci-core\/stranded-sweep$|\.\/(?:ci-health|queue-conflicts|signal-issues)\.mts$|\.\.\/lib\/input-schemas\.mts$)/,
 				specifier,
 			);
 	});

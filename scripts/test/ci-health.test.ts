@@ -203,6 +203,7 @@ describe("ci-health signals from recorded pages", () => {
 				{
 					token: "",
 					requests: () => 0,
+					allowance: () => undefined,
 					raw: () => Promise.reject(new Error("unused")),
 					github: answer,
 				},
@@ -683,10 +684,10 @@ function fakeApi(
 ): typeof fetch {
 	const answer = (url: string, method: string, body: string): Response => {
 		if (options.rateLimitAt?.test(url))
-			return new Response("{}", {
-				status: 403,
-				headers: { "x-ratelimit-remaining": "0" },
-			});
+			return new Response(
+				'{"message":"API rate limit exceeded for installation."}',
+				{ status: 403, headers: { "x-ratelimit-remaining": "0" } },
+			);
 		const path = url.replace("https://api.github.com", "");
 		if (path.includes("/actions/artifacts?"))
 			return json({
@@ -964,7 +965,7 @@ describe("ci-health run", () => {
 		});
 		assert.equal(result.code, 2);
 		assert.equal(result.report.outcome, "failed");
-		assert.match(result.report.failure, /rate limit/);
+		assert.match(result.report.failure, /rate limited: .*allowance is spent/);
 		assert.equal(result.report.windowEnd, "2026-11-12T10:30:00.000Z");
 		const jobRequests = result.calls.filter((call) =>
 			call.url.includes("/jobs?"),
@@ -1109,7 +1110,11 @@ describe("ci-health workflow", () => {
 		].map((match) => match[1] ?? "");
 		assert.ok(imports.length > 0);
 		for (const specifier of imports)
-			assert.match(specifier, /^(?:node:|\.\.?\/)/, specifier);
+			assert.match(
+				specifier,
+				/^(?:node:|\.\.?\/|#hobo\/ci-core\/stranded-sweep$)/,
+				specifier,
+			);
 	});
 
 	it("runs every two hours and on dispatch, checks out only the monitor and uploads every report", () => {
