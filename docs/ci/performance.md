@@ -1162,6 +1162,8 @@ compares each test's time with that test's own limit and warns about any test ov
 the lane runner collects the results through `HOBO_SLOW_TESTS_FILE` and lists them under "Slow tests"
 in the job summary, with the number of tests checked. It never fails a run. Suites with a Vitest
 config of their own that doesn't extend the root one aren't checked.
+The lane runner also loads this file while planning, before anything is installed, so it imports Node
+builtins only, types included. `scripts/test/main-gate-plan-install-free.test.ts` checks that.
 
 ## Gate steps that failed for their own reasons
 
