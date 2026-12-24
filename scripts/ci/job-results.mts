@@ -188,7 +188,7 @@ export function prepareRun(graph: NeedsGraph) {
 			const outcome = scenario.outcome(id, settled);
 			settled.set(id, {
 				result: outcome.result,
-				outputs: outcome.result === "success" ? (outcome.outputs ?? {}) : {},
+				outputs: outcome.outputs ?? {},
 			});
 		}
 		return settled;

@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { setImmediate } from "node:timers/promises";
 import { clone, create } from "@bufbuild/protobuf";
 import {
 	BudgetAdmissionDeniedError,
@@ -383,7 +384,7 @@ describe("the decision a new lease records", () => {
 				throw new Error("journal unavailable");
 			});
 			expect((await reserve(71))?.state).toBe("reserved");
-			await new Promise((resolve) => setTimeout(resolve, 5));
+			await setImmediate();
 			expect(unhandled).toBe(0);
 		} finally {
 			process.off("unhandledRejection", note);

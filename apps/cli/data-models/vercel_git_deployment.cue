@@ -33,11 +33,11 @@ package hobo
 }
 
 #VercelPlanGitSource: {
-	type:           "github"
-	org:            =~"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$"
-	repo:           =~"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$"
-	ref:            =~"^[A-Za-z0-9][A-Za-z0-9._/-]{0,249}$"
-	sha:            =~"^[0-9a-f]{40}$"
+	type: "github"
+	org:  =~"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$"
+	repo: =~"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$"
+	ref:  =~"^[A-Za-z0-9][A-Za-z0-9._/-]{0,249}$"
+	sha:  =~"^[0-9a-f]{40}$"
 }
 
 #VercelPlanRequest: {
@@ -82,11 +82,11 @@ package hobo
 	project:   =~"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
 	scope:     "token-default" | =~"^team_[A-Za-z0-9]+$"
 	// Production is never implied: the record says which.
-	target:                "preview" | "production"
-	gitSource:             #VercelPlanGitSource
-	settings?:             [...#VercelPlanSetting]
-	operatorSecrets?:      [...(string & !="")]
-	requests:              [#VercelPlanRequest, ...#VercelPlanRequest]
+	target:           "preview" | "production"
+	gitSource:        #VercelPlanGitSource
+	settings?:        [...#VercelPlanSetting]
+	operatorSecrets?: [...(string & !="")]
+	requests:         [#VercelPlanRequest, ...#VercelPlanRequest]
 	// The Yard and Camp the plan was formed from, and the Yard's rows.
 	placement:     #VercelPlanPlacement
 	bindings:      [#VercelPlanBinding, ...#VercelPlanBinding]
