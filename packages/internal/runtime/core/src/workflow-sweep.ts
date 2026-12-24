@@ -1,7 +1,7 @@
-import type {
-	DurableEventStore,
-	EventPosition,
-	ReadAllOptions,
+import {
+	type DurableEventStore,
+	type EventPosition,
+	readJournal,
 } from "@hobo/core";
 import type { InterruptedStep } from "./errors.js";
 import type { JsonValue } from "./json.js";
@@ -28,20 +28,14 @@ export function createEventStoreRunIndex(
 		type: string,
 		visit: (runId: WorkflowRunId) => void,
 	): Promise<void> {
-		for (;;) {
-			const before = positions.get(type);
-			const everything: ReadAllOptions = {
-				filter: { type },
-				tenant: scope.tenant,
-			};
-			const page =
-				before === undefined ? everything : { ...everything, after: before };
-			for await (const { event, position } of store.readAll(page)) {
-				positions.set(type, position);
-				if (event.streamId.startsWith(RUN_STREAM_PREFIX))
-					visit(workflowRunId(event.streamId.slice(RUN_STREAM_PREFIX.length)));
-			}
-			if (positions.get(type) === before) return;
+		for await (const { event, position } of readJournal(store, {
+			filter: { type },
+			tenant: scope.tenant,
+			after: positions.get(type),
+		})) {
+			positions.set(type, position);
+			if (event.streamId.startsWith(RUN_STREAM_PREFIX))
+				visit(workflowRunId(event.streamId.slice(RUN_STREAM_PREFIX.length)));
 		}
 	}
 
