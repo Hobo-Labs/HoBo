@@ -125,6 +125,19 @@ operating system would conflict. It opens no port and does not install the
    cd examples/nod
    ```
 
+   No public `hobo` package is available yet. To use the CLI from this
+   checkout, build it once from the repository root and put it on your `PATH`:
+
+   ```sh
+   pnpm --filter '@hobo/cli...' install --frozen-lockfile --ignore-scripts
+   pnpm exec turbo run build --filter=@hobo/cli
+   chmod +x apps/cli/dist/bin/hobo-launcher.js
+   mkdir -p "$HOME/.local/bin"
+   ln -s "$PWD/apps/cli/dist/bin/hobo-launcher.js" "$HOME/.local/bin/hobo"
+   export PATH="$HOME/.local/bin:$PATH"
+   hobo --help
+   ```
+
    Review the [local services](local.compose.json) and
    [preparation script](prepare.mts). The restricted runtime proxy needs
    the host Docker socket. Docker administrators can access this installation,
@@ -153,6 +166,14 @@ operating system would conflict. It opens no port and does not install the
    check fails. If your firewall blocks outbound traffic by default, also allow
    Docker Hub, `ghcr.io` and the npm, Debian and PyPI hosts that the image
    builds use.
+   If your network needs a proxy, set `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`
+   before you run preparation with Node 24.14 or newer. The checks, downloads and image builds use them,
+   and a proxy on this computer’s own loopback address works. Docker downloads
+   base images itself, so also [set the proxy for the Docker daemon](https://docs.docker.com/engine/daemon/proxy/).
+   A proxy that replaces TLS certificates is not supported, because the image
+   builds do not trust its certificate.
+   If a Docker or Git step fails, preparation shows the end of that tool’s own
+   error with recognized credentials removed.
    `hobo doctor` then reports the host and which containers, networks and
    volumes HoBo would create, reuse or adopt. A first `hobo up` needs 10 GiB
    of free disk for the new volumes.
@@ -160,10 +181,11 @@ operating system would conflict. It opens no port and does not install the
    creates the owner entries on first deployment and waits for readiness.
    Recheck the files and repeat preparation if the approved assets change.
 
-   `hobo up` and `hobo down` ask you to [sign in to HoBo](../../apps/cli/README.md#choose-a-sign-in-provider)
-   and need internet access for it, even though Nod runs locally. Without a
-   saved profile, approve the GitHub code each time. `hobo doctor` needs no
-   sign-in.
+   `hobo up` and `hobo down` need no HoBo account for this Nod, because
+   preparation recorded your approval on this computer. They still open your
+   owner store for Nod's credentials. If you configured a broker, Camp, cloud
+   target or OIDC issuer, they ask you to sign in to HoBo first. See
+   [Local containers without a hosted sign-in](../../apps/cli/README.md#local-containers-without-a-hosted-sign-in).
 
 4. Open [Nod on this computer](http://127.0.0.1:4312/). Copy the value of
    the printed sign-in entry from your owner store into Nod’s access form.
@@ -178,9 +200,10 @@ operating system would conflict. It opens no port and does not install the
 Run `hobo down` in the same directory to stop the services. The five named
 volumes keep conversations, files, installed tools and browser data.
 Run `hobo up` again to resume. [Back up Nod](#back-up-nod) before you change
-or delete anything, and keep your original owner entries. A different project path identifies a new installation.
-If credentials are missing, reconnect the same store and recover the original
-entries from its history.
+or delete anything, and keep your original owner entries. A different project
+path identifies a new installation. If credentials are missing, do not create
+new ones. See
+[Recover an interrupted or incomplete setup](#recover-an-interrupted-or-incomplete-setup).
 
 HoBo refuses a volume that it did not create. If you restored a volume
 yourself, approve it by name during preparation. Repeat `--adopt` for each one:
@@ -203,6 +226,38 @@ The command lists named volumes from the shipped layout so you can review
 what to keep or back up. Verify the actual installation before removing
 anything. Hosting charges, retained backups and separate model billing
 require their own checks.
+
+### Replace the sign-in token
+
+You never edit an environment file for this installation. To replace the
+sign-in token, run this command in `examples/nod`:
+
+```sh
+hobo up --rotate-access
+```
+
+HoBo saves a new token in your owner store and restarts the services with it.
+The database password, encryption key and volumes stay the same. The old token
+stops working once the restart finishes, and every browser that is signed in
+with it is signed out. Conversations and saved Vault credentials stay. Copy the
+new value from the same owner entry and sign in again. If the restart fails,
+run `hobo up` to apply the saved token.
+
+If you prepared this installation before the option existed, stop it with
+`hobo down`, repeat preparation and run `hobo up` first.
+
+### Recover an interrupted or incomplete setup
+
+| What `hobo up` reports | What to do |
+| --- | --- |
+| It is continuing setup with saved credentials | Let it finish. If you are restoring a backup, run `hobo down` and restore the volumes before you use Nod. |
+| `setup_unfinished` | Nothing was stored yet. Check the owner store, then run `hobo up` again. |
+| `restore_required` | Your data is still there but its key is missing. Reconnect the original owner store and recover the entries from its history. A new key cannot read the old data. |
+| `access_missing` | Only the sign-in token is missing. Restore it, or run `hobo up --rotate-access`. |
+| `access_unconfirmed` | The owner store did not confirm the new token. Check the store, then run `hobo up`. |
+| `access_unapplied` | The new token is saved but the services did not start. Fix the cause it reports, then run `hobo up`. |
+
+Each result names the owner entries to check and never prints their values.
 
 ## Open Nod from another computer
 

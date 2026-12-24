@@ -98,7 +98,7 @@ else echo "  SKIP: pnpm missing for ast-grep verification"; fi
 
 say "GitHub Stacked PRs (github/gh-stack) -> gh CLI extension"
 if have gh; then
-  if gh extension list 2>/dev/null | grep -qE '[[:space:]]stack[[:space:]]|gh stack|github/gh-stack'; then
+  if grep -qE '[[:space:]]stack[[:space:]]|gh stack|github/gh-stack' <<<"$(gh extension list 2>/dev/null)"; then
     gh extension upgrade stack 2>/dev/null \
       && echo "  gh-stack present/upgraded ($(gh stack --version 2>/dev/null || echo '?'))" \
       || echo "  gh-stack present (upgrade skipped)"

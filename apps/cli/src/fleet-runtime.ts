@@ -115,6 +115,7 @@ import {
 	isJsonString,
 	parseJsonObject,
 } from "./json.js";
+import { untilStopped } from "./stop-signal.js";
 
 // public-contract: the agent version the CLI reports to the authority.
 const FLEET_AGENT_VERSION = "0.0.1";
@@ -306,23 +307,6 @@ export function liveBus(current: () => FleetBus | undefined): FleetBus {
 		status: () => current()?.status() ?? "disconnected",
 		close: async () => {},
 	};
-}
-
-export async function untilStopped(
-	finish: () => void | Promise<void>,
-): Promise<void> {
-	const signals = ["SIGINT", "SIGTERM"] as const;
-	let stop = () => {};
-	const stopped = new Promise<void>((resolve) => {
-		stop = resolve;
-	});
-	for (const signal of signals) process.once(signal, stop);
-	try {
-		await stopped;
-		await finish();
-	} finally {
-		for (const signal of signals) process.off(signal, stop);
-	}
 }
 
 export function serviceDefinitionPath(

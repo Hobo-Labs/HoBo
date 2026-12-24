@@ -167,12 +167,10 @@ function scorePrediction(
 	if (!expected) return 0;
 	const predicted = isJsonObject(prediction) ? prediction : {};
 	const keys = Object.keys(expected.output);
-	if (keys.length === 0) return 0;
 	const expectedExample = toExample(expected);
 	const agreement =
-		keys.filter(
-			(key) => String(predicted[key] ?? "") === (expectedExample[key] ?? ""),
-		).length / keys.length;
+		keys.filter((key) => String(predicted[key] ?? "") === expectedExample[key])
+			.length / keys.length;
 	return agreement * expected.reward;
 }
 
