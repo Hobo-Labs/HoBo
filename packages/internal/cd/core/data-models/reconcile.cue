@@ -23,7 +23,7 @@ package cd
 #reconcileTimestamp: =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
 
 // `<class>` or `<class>:<field>[,<field>...]` (src/reconcile/retained.ts).
-#reconcileDriftKind: "" | =~"^(modified|deleted|orphan|external|[a-z][a-z-]*)(:[A-Za-z0-9_.-]+(,[A-Za-z0-9_.-]+)*)?$"
+#reconcileDriftKind: "" | =~"^(modified|deleted|orphan|external|[a-z][a-z-]*)(:[A-Za-z0-9_./@+ -]+(,[A-Za-z0-9_./@+ -]+)*)?$"
 
 #reconcileReasonStructured: {
 	credentialRef:  string & =~"^[A-Za-z][A-Za-z0-9+.-]{0,31}://[A-Za-z0-9._/-]{1,140}$"
