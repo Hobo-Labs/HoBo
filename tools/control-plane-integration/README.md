@@ -26,6 +26,7 @@ test files as fixture inputs.
 ## Scripts
 
 - `test` runs Vitest with the repository `vitest.config.ts`; `pretest` ensures workspace dependencies are built.
+- `typecheck` checks `src` and `test` with `tsrs --noEmit`; the root `pnpm run typecheck` and the CI build lanes run it through Turborepo.
 - `lint` runs the repository Biome lint on this workspace.
 
 ## Related
