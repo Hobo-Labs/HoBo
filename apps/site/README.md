@@ -695,3 +695,15 @@ Omit an unverified journey. Remove its evidence and reopen its tracking issue im
 Run `z3 apps/site/model/Journey.smt2` from the root. Expect `sat` for a feasible four-of-five release and `unsat` for a counterexample to the arithmetic and safety rule. The abstract model treats evidence eligibility as an input. Package tests cover actual review selection, independent failure, duplicate participants and the safety rule over bounded cohorts. The gate checks recorded outcomes. It cannot authenticate human observations.
 
 Example runtime resources and the connection sign-in form are built from entries, so keys such as `__proto__` stay data.
+
+### Approve the checkout run
+
+`/HoBo/guide/checkout-evidence/` shows the run recorded in `src/evidence/checkout.json`. The build replays the record offline and shows no run if the replay refuses it. The badge disappears 30 UTC days after the run date.
+
+Until the owner approves the record, the page says it awaits review, asks search engines not to index it and is absent from navigation and search. To approve it, the owner reviews the page and commits the record's SHA-256, which the page also shows:
+
+```sh
+sha256sum apps/site/src/evidence/checkout.json | cut -d' ' -f1 > apps/site/src/evidence/checkout.ref
+```
+
+The next deployment lists the page. Delete `checkout.ref` to unlist it. Any change to the record needs a new approval. To record a new run, see [Capture public evidence](../../scripts/ops/README.md#capture-public-evidence).

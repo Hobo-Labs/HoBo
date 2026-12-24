@@ -1,0 +1,118 @@
+---
+import CheckoutTimeline from "../../components/CheckoutTimeline.astro";
+import Base from "../../layouts/Base.astro";
+import {checkoutEvidence,describeStep,seconds} from "../../lib/examples/checkout-evidence";
+import {href} from "../../lib/url";
+
+const repository="https://github.com/Hobo-Labs/HoBo";
+const evidence=checkoutEvidence;
+const replay=evidence?.replay;
+const at=(path:string)=>`${repository}/blob/${replay?.revision}/${path}`;
+const day=replay&&new Intl.DateTimeFormat("en-GB",{dateStyle:"long",timeZone:"UTC"}).format(new Date(replay.runDate));
+const runs=replay&&evidence?[
+	{name:"Budget run",heading:"When the credit ran out",...replay.budget,timeline:evidence.timelines.budget},
+	{name:"Failure run",heading:"When the new host stopped",...replay.recovery,timeline:evidence.timelines.recovery},
+]:[];
+const command="node --import ./scripts/lib/ts-loader.mts examples/try-site/checkout-replay.ts apps/site/src/evidence/checkout.json";
+---
+<Base localFont noindex={!evidence?.approved} title="Moving checkout between two hosts · HoBo" description="A recorded local run of HoBo moving checkout requests between two hosts, with its prices, failures and limits.">
+	<article class="container prose evidence">
+		<a href={href("/guide/")}>← Guide</a>
+		<h1>Moving checkout between two hosts</h1>
+		{!evidence?.approved&&<p class="notice" data-review><strong>Awaiting review.</strong> The project owner has not approved this page yet, so the site does not link to it.</p>}
+		{!replay&&<p data-missing>There is no valid recorded run to show.</p>}
+		{replay&&<>
+			<p hidden data-tested={replay.runDate}><span class="badge">Run locally on {day}</span></p>
+			<p hidden class="notice" data-expired>This run was recorded on {day} and is no longer current. Record a new one before you rely on it.</p>
+			<p>We ran HoBo’s checkout example twice on one computer. In the first run a credit ran out and HoBo moved the traffic to the cheaper host. In the second we stopped that host halfway through the move, and HoBo moved the traffic back.</p>
+			<p>“AWS” and “Cloudflare” on this page are two local processes that stand in for those hosts. We used no cloud account and nothing was billed.</p>
+			<h2>Results</h2>
+			<table aria-label="Requests and response times in both runs">
+				<thead><tr><th scope="col">Measured</th>{runs.map(({name})=><th scope="col">{name}</th>)}</tr></thead>
+				<tbody>
+					<tr><th scope="row">Requests sent</th>{runs.map(({totals})=><td>{totals.requests}</td>)}</tr>
+					<tr><th scope="row">Answered by AWS</th>{runs.map(({totals})=><td>{totals.aws}</td>)}</tr>
+					<tr><th scope="row">Answered by Cloudflare</th>{runs.map(({totals})=><td>{totals.cloudflare}</td>)}</tr>
+					<tr><th scope="row">Failed</th>{runs.map(({totals})=><td>{totals.failed}</td>)}</tr>
+					<tr><th scope="row">Refused, never sent</th>{runs.map(({totals})=><td>{totals.refused}</td>)}</tr>
+					<tr><th scope="row">Median response</th>{runs.map(({totals})=><td>{totals.latencyMs.p50} ms</td>)}</tr>
+					<tr><th scope="row">95th percentile</th>{runs.map(({totals})=><td>{totals.latencyMs.p95} ms</td>)}</tr>
+					<tr><th scope="row">Slowest</th>{runs.map(({totals})=><td>{totals.latencyMs.max} ms</td>)}</tr>
+				</tbody>
+			</table>
+			<p>After we stopped the Cloudflare process, AWS was serving again and had passed its health check {seconds(replay.recovery.fault.recoveryMs)} later.</p>
+			{runs.map(({name,heading,steps,stages,timeline})=><section>
+				<h2>{heading}</h2>
+				<CheckoutTimeline label={name} timeline={timeline}/>
+				<table class="steps" aria-label={`What happened in the ${name.toLowerCase()}`}>
+					<thead><tr><th scope="col">Time</th><th scope="col">What happened</th></tr></thead>
+					<tbody>{steps.map(step=><tr><th scope="row">{seconds(step.atMs)}</th><td>{describeStep(step)}</td></tr>)}</tbody>
+				</table>
+				<details>
+					<summary>Requests at each stage</summary>
+					<table aria-label={`Requests at each stage of the ${name.toLowerCase()}`}>
+						<thead><tr><th scope="col">Stage</th><th scope="col">AWS</th><th scope="col">Cloudflare</th><th scope="col">Failed</th><th scope="col">Median</th></tr></thead>
+						<tbody>{stages.map(stage=><tr><th scope="row">{stage.stage}</th><td>{stage.aws}</td><td>{stage.cloudflare}</td><td>{stage.failed}</td><td>{stage.latencyMs.p50} ms</td></tr>)}</tbody>
+					</table>
+				</details>
+			</section>)}
+			<h2>Who approved the move</h2>
+			<p>A local test policy allowed the route change and set no spending allowance. No person approved it. The return to AWS needed no second approval: a failed health check during a move sends traffic back to the host it came from.</p>
+			<h2>What the numbers mean</h2>
+			<dl>
+				<dt>Made up for the example</dt><dd>The monthly prices, the credit, its expiry and the spending limits. They are not quotes from AWS or Cloudflare.</dd>
+				<dt>Measured</dt><dd>Request counts, status codes, response times and recovery time. The requests were real HTTP requests that never left the computer.</dd>
+				<dt>Unknown</dt><dd>What the same move would cost in real accounts. It would use a server on AWS, a Worker on Cloudflare and a Cloudflare load balancer. The old host can keep charging after its traffic stops, until you remove it.</dd>
+			</dl>
+			<h2>Limits</h2>
+			<ul>
+				<li>Response times on one computer say nothing about response times over the internet.</li>
+				<li>HoBo refuses a request over the limit only when the request passes through its own check. In this run the load generator made that check. A public load balancer would keep sending traffic to its last route.</li>
+				<li>The run used HoBo’s routing packages directly. It did not use the <code>hobo</code> command.</li>
+				<li>Two short runs do not measure uptime.</li>
+			</ul>
+			<h2>Why checkout can use two hosts</h2>
+			<p>This checkout example keeps no data between requests, so either host can answer any of them. A personal assistant such as Nod keeps chats, settings and reminders in one database. Two copies would soon disagree, and both could send the same reminder. Moving it means stopping the old server, copying the data and starting the new one. Follow the <a href={`${repository}/blob/main/examples/nod/README.md#move-nod-to-another-server`}>steps for moving Nod</a> instead.</p>
+			<h2>Check it yourself</h2>
+			<p>The <a href={`${repository}/blob/main/apps/site/src/evidence/checkout.json`}>recorded run</a> holds times, statuses, prices and decisions. In a copy of the repository, this command recalculates every total and decision on this page without using the network:</p>
+			<pre class="astro-code"><code>{`pnpm install --frozen-lockfile\npnpm exec turbo run build --filter=@hobo/economics-backend-routing\n${command}`}</code></pre>
+			<p>The replay shows that the record agrees with itself. It cannot show who recorded it.</p>
+			<dl>
+				<dt>Revision</dt><dd><a href={`${repository}/tree/${replay.revision}`}><code>{replay.revision.slice(0,12)}</code></a>, on Node.js {replay.nodeVersion}</dd>
+				<dt>Source</dt><dd><a href={at("examples/try-site/checkout/application.ts")}>Checkout app</a>, <a href={at("scripts/ops/staging-cutover-run.mts")}>move and failure run</a>, <a href={at("examples/try-site/checkout-evidence.ts")}>replay</a> and <a href={at("examples/try-site/data-models/checkout_evidence.cue")}>record format</a></dd>
+				<dt>SHA-256 of the record</dt><dd><code>{evidence?.sha256}</code></dd>
+			</dl>
+		</>}
+	</article>
+</Base>
+<script>
+	import {testWindow} from "../../lib/examples/test-window";
+
+	const badge=document.querySelector<HTMLElement>("[data-tested]");
+	const expired=document.querySelector<HTMLElement>("[data-expired]");
+	function refresh(){
+		if(!badge||!expired)return;
+		const current=testWindow(badge.dataset.tested??"",Date.now());
+		badge.hidden=!current;
+		expired.hidden=current;
+	}
+	window.addEventListener("pageshow",refresh);
+	document.addEventListener("visibilitychange",refresh);
+	refresh();
+</script>
+<style>
+	.evidence{max-width:49rem;padding-block:clamp(1.6rem,4vw,4rem) 5rem;overflow-wrap:anywhere}
+	.evidence h1{margin:.75rem 0 1.1rem;font-size:clamp(2.3rem,5vw,3.8rem)}
+	.evidence h2{line-height:1.18;font-size:1.85rem;margin-top:1.7rem}
+	.notice{border:1px solid var(--border-strong);border-radius:var(--radius);padding:.8rem 1rem}
+	dt{font-weight:700}
+	dd{margin:0 0 1rem}
+	details{padding-block:1rem;border-block:1px solid var(--border-strong)}
+	summary{cursor:pointer;font-weight:650}
+	.evidence table th,.evidence table td{font-variant-numeric:tabular-nums}
+	.steps tbody th{white-space:nowrap;vertical-align:top}
+	@media(max-width:560px){
+		.evidence table th,.evidence table td{font-size:.83rem;padding:.55rem .45rem;letter-spacing:0;text-transform:none}
+	}
+	[hidden]{display:none}
+</style>
