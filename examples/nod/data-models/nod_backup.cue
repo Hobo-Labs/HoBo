@@ -52,3 +52,76 @@ import "list"
 		}
 	}
 }
+
+#BackupRecord: {
+	archive:      #Digest
+	bytes:        #Bytes
+	capturedAtMs: #Milliseconds
+	downtimeMs:   (int & >=0 & <=9007199254740991) | null
+}
+
+#BackupFailureReason: "busy" | "capture" | "changed" | "clock" | "disk-full" | "interrupted" | "key" | "not-running" | "services" | "unexpected"
+#CopyFailureReason:   "destination" | "disk-full" | "interrupted" | "unverified"
+
+#BackupStarted: {
+	type!: "nod.BackupStarted"
+	data: {
+		startedAtMs:      #Milliseconds
+		runningServices!: [...#Service] & list.UniqueItems()
+	}
+}
+
+#BackupServicesRestored: {
+	type!: "nod.BackupServicesRestored"
+	data: restoredAtMs: #Milliseconds
+}
+
+#BackupCompleted: {
+	type!: "nod.BackupCompleted"
+	data: {
+		archive:       #Digest
+		bytes:         #Bytes
+		capturedAtMs:  #Milliseconds
+		completedAtMs: #Milliseconds
+		downtimeMs:    (int & >=0 & <=9007199254740991) | null
+		retain:        int & >=1 & <=1000
+		kept:          int & >=1 & <=1000000
+		nextDueAtMs:   #Milliseconds | null
+	}
+}
+
+#BackupFailed: {
+	type!: "nod.BackupFailed"
+	data: {
+		failedAtMs: #Milliseconds
+		reason:     #BackupFailureReason
+	}
+}
+
+#BackupCopied: {
+	type!: "nod.BackupCopied"
+	data: {
+		archive:    #Digest
+		copiedAtMs: #Milliseconds
+		place:      "directory" | "ssh"
+	}
+}
+
+#BackupCopyFailed: {
+	type!: "nod.BackupCopyFailed"
+	data: {
+		archive:    #Digest
+		failedAtMs: #Milliseconds
+		reason:     #CopyFailureReason
+	}
+}
+
+#BackupRestoreVerified: {
+	type!: "nod.BackupRestoreVerified"
+	data: {
+		archive:      #Digest
+		verifiedAtMs: #Milliseconds
+	}
+}
+
+#BackupEvent: #BackupStarted | #BackupServicesRestored | #BackupCompleted | #BackupFailed | #BackupCopied | #BackupCopyFailed | #BackupRestoreVerified

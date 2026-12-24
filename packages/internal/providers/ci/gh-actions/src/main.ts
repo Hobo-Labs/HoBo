@@ -118,7 +118,10 @@ export async function startRelayFromEnvironment(
 	let store: SqliteCiStore;
 	let wiring: RelayWiring | undefined;
 	try {
-		store = new SqliteCiStore(database, { providers: githubCiProviders });
+		store = new SqliteCiStore(database, {
+			providers: githubCiProviders,
+			onLeaseReserved: (reserved) => void wiring?.recordLease(reserved),
+		});
 	} catch (error) {
 		await lock.release();
 		throw error;

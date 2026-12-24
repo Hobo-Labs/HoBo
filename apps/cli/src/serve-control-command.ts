@@ -138,6 +138,12 @@ async function defaultServeCd(
 	} finally {
 		if (!server) await owner.close(input.log);
 	}
+	if (!input.simulate) {
+		const { onCallCredentialWarning } = await import("./cd-on-call.js");
+		void onCallCredentialWarning(input.env, owner.credentials).then(
+			(warning) => warning && input.log(warning),
+		);
+	}
 	const { url, port, close } = server;
 	return {
 		ok: true,

@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type {
-	AppendOptions,
-	EventEnvelope,
-	EventInput,
-	PositionedEvent,
+import {
+	type AppendOptions,
+	type EventEnvelope,
+	type EventInput,
+	type JournalQuery,
+	type PositionedEvent,
+	readJournal,
 } from "@hobo/core";
 import type { FleetEventStore } from "../../ports.js";
 import {
@@ -51,9 +53,9 @@ async function readStream(
 async function readAllOf(
 	store: FleetEventStore,
 	streams: readonly string[],
-	options?: Parameters<FleetEventStore["readAll"]>[0],
+	query?: JournalQuery,
 ): Promise<PositionedEvent[]> {
-	const all = await collect(store.readAll(options));
+	const all = await collect(readJournal(store, query));
 	return all.filter((entry) => streams.includes(entry.event.streamId));
 }
 
