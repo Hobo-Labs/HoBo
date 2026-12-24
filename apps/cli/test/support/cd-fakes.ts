@@ -191,7 +191,11 @@ export const FLEET_GRAPH: PipelineGraph = {
 	],
 };
 
-export function fleetGraphCd(calls: Call[] = []): ContinuousDelivery {
+export function fleetGraphCd(
+	calls: Call[] = [],
+	fanout: Stubs[string] = {},
+	placement: Stubs[string] = {},
+): ContinuousDelivery {
 	const pipeline = create(PipelineRecordSchema, {
 		name: "web",
 		nodes: [
@@ -247,7 +251,9 @@ export function fleetGraphCd(calls: Call[] = []): ContinuousDelivery {
 					qualifiedCampIds: ["eu/web-1"],
 					stableBuildId: BUILD.buildId,
 				}),
+				...fanout,
 			},
+			placement,
 			desired: {
 				current: (campId) =>
 					campId === "eu/web-1"
