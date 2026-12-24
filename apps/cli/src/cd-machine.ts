@@ -11,6 +11,7 @@ import {
 	readState,
 	type State,
 	stage,
+	undrifted,
 	update,
 } from "./cd-machine-files.js";
 import {
@@ -174,7 +175,7 @@ export async function installMachine(
 		}
 		const active =
 			previous.active?.build === build && previous.active.entry === next.entry;
-		if (active) await intact(root, next);
+		if (active) await undrifted(root, next);
 		const ready =
 			active &&
 			(!service || (await services.healthy(service.port, build, signal)));

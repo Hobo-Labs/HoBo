@@ -29,7 +29,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import type { ClaimBundle, ClaimItem } from "@hobo/claims";
-import { deploymentIdFor } from "@hobo/commands";
+import {
+	createFixtureSession,
+	deploymentIdFor,
+	persistSession,
+} from "@hobo/commands";
 import type { ClaimActionOpener } from "@hobo/identity-secret-store-claim";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
@@ -38,6 +42,7 @@ import { runClaimCeremony } from "../src/claim-ceremony.js";
 import { applyClaimCommand, rebuildClaimState } from "../src/claim-plane.js";
 import { createDefaultYardRuntime } from "../src/compose.js";
 import { createFileOneTimeActionStore } from "../src/one-time-action-store-file.js";
+import { holdLocalDeployment } from "../src/project-ownership.js";
 
 const stores: RuntimeLocalEventStore[] = [];
 const dirs: string[] = [];
@@ -116,6 +121,7 @@ async function ceremony(
 			readonly item: ClaimItem;
 			readonly nowMs: number;
 		}) => Promise<{ readonly verified: boolean; readonly evidenceRef: string }>;
+		readonly heldLocallyByAnother?: boolean;
 		readonly now?: number;
 		readonly env?: NodeJS.ProcessEnv;
 		/** Seed the one-time action store so `open` has something to redeem. */
@@ -128,6 +134,12 @@ async function ceremony(
 	const cwd = await tempDir("hobo-claim-verb-");
 	const deploymentRef = deploymentIdFor(cwd);
 	const items = options.items ?? [item()];
+
+	if (options.heldLocallyByAnother === true) {
+		await persistSession(cwd, createFixtureSession({ subject: "alice" }));
+		await holdLocalDeployment(cwd);
+		await persistSession(cwd, createFixtureSession({ subject: "bob" }));
+	}
 
 	if (options.seedAction === true) {
 		const env = options.env ?? {};
@@ -170,6 +182,18 @@ async function ceremony(
 	});
 	return { result, cwd, deploymentRef };
 }
+
+describe("a local deployment another account holds", () => {
+	it.each(["status", "open", "finalize"] as const)(
+		"does not show its claim items to `claim %s`",
+		async (subcommand) => {
+			const { result } = await ceremony(subcommand, ["item-1"], {
+				heldLocallyByAnother: true,
+			});
+			expect(result.code).toBe("HOBO_CLAIM_NO_BUNDLE");
+		},
+	);
+});
 
 describe("the runtime requirement", () => {
 	it("refuses without a Yard runtime rather than acting on nothing", async () => {

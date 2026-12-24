@@ -6,6 +6,7 @@ import {
 	isReleaseTrail,
 	isVerifiedRevision,
 	isWindowHold,
+	keepSetCommand,
 	type ReleaseBreach,
 	type ReleaseTrail,
 	type VerifiedRevision,
@@ -58,6 +59,8 @@ const target = z.object({
 	provider: label.optional(),
 	campId: label.optional(),
 	predecessorId: label.optional(),
+	currentSetId: label.optional(),
+	operationId: digest.optional(),
 	dependencyIds: z.array(label).max(1024).optional(),
 	recovery: label.optional(),
 	unit: label.optional(),
@@ -223,7 +226,6 @@ const stoppedSteps = new Map([
 	["POLICY", "The release policy holds this step. Review the plan."],
 	["DEPENDENCY", "An earlier step must finish first."],
 	["REVOKED", "Approval for this step was revoked. Propose a new plan."],
-	["UNKNOWN_OUTCOME", "Resolve the uncertain outcome before retrying."],
 ]);
 function decision(
 	target: Target,
@@ -231,6 +233,13 @@ function decision(
 	observed: Detail["observed"],
 	reasons: readonly string[],
 ) {
+	if (target.rolloutStatus === "UNKNOWN_OUTCOME")
+		return [
+			"Held",
+			keepSetCommand(target)
+				? "The result of this step is unknown, and this plan cannot run again. Check what the destination serves. Run this on the CD host, then propose a new plan:"
+				: "The result of this step is unknown, and this plan cannot run again. Check what the destination serves, then propose a new plan.",
+		];
 	if (facts.withdrawn)
 		return ["Held", "This release was withdrawn. Select an eligible release."];
 	if (facts.state === "uncertain")
@@ -354,6 +363,8 @@ function row(target: Target, facts: Detail) {
 		!facts.withdrawn
 			? `Eligible · ${target.recovery}`
 			: "Unavailable";
+	const keepSet = keepSetCommand(target);
+	const command = keepSet ? ` <code>${escapeHtml(keepSet)}</code>` : "";
 	const blockers = reasons.length ? ` · ${escapeHtml(reasons.join(", "))}` : "";
 	const source =
 		[target.provider, target.campId].filter(Boolean).join(" · ") || "Unknown";
@@ -363,7 +374,7 @@ function row(target: Target, facts: Detail) {
 		: "None";
 	const history = lineage(target);
 	const html = `<li class="stage"><div class="row"><h3>${escapeHtml(target.memberKey)} · ${escapeHtml(target.stepId)}</h3><span class="release-state" data-state="${status}">${status}</span></div>
- <p>${reason}${blockers}</p><dl class="facts">
+ <p>${reason}${command}${blockers}</p><dl class="facts">
  ${fact("Source", source)}
  ${fact("Requested", target.percent === undefined ? "Unknown" : `${target.percent}% ${target.unit ?? "unknown"}`)}
  ${fact("Observed", current ? `${current.numerator} / ${current.denominator} ${current.unit}` : "Unknown")}
@@ -380,7 +391,7 @@ function row(target: Target, facts: Detail) {
  ${fact("Recovery", recovery)}
  <div><dt>Health evidence</dt><dd>${observed ? `${facts.health} · ${when(new Date(observed.observedAt).toISOString())}` : "Not yet observed"}</dd></div>
  </dl><details><summary>Target and evidence for ${escapeHtml(target.stepId)}</summary><dl class="facts">${fact("Target", target.targetId)}${fact("Evidence references", evidence)}</dl></details></li>`;
-	return { html, decision: [status, reason, blockers, history] };
+	return { html, decision: [status, reason, command, blockers, history] };
 }
 function detailsHtml(
 	plan: Detail,

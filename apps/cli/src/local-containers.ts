@@ -44,6 +44,7 @@ import {
 	readApprovedCompose,
 	readContainerApproval,
 } from "./local-container-plan.js";
+import { trackFirstSetup } from "./local-container-setup.js";
 import {
 	fingerprintLocalDeployment,
 	isLocalDeploymentFingerprint,
@@ -59,6 +60,7 @@ import { ownerStoreEnvironment } from "./owner-store-env.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import {
 	createOwnerStoreSessions,
+	OwnerCredentialUnavailable,
 	type OwnerSignIn,
 	type OwnerStoreSessions,
 } from "./owner-store-session.js";
@@ -232,12 +234,14 @@ export async function resolveLocalContainerSecrets(
 				current: async () => true,
 				[Symbol.asyncDispose]: async () => undefined,
 			};
-		if (
-			session &&
-			(await session.establish(input.projectDir, "cd")).status !== "established"
-		)
-			throw new Error(
-				"Sign in to the CD owner store before starting this Bindle",
+		const state = await session?.establish(input.projectDir, "cd");
+		if (state && state.status !== "established")
+			throw new LocalCredentialRefusal(
+				"store_unavailable",
+				[],
+				state.status === "unchosen"
+					? "No store is chosen for this project"
+					: `Sign-in did not complete (${state.code})${state.reason ? `: ${state.reason}` : ""}`,
 			);
 		const entries =
 			input.ownerEntries ?? session?.entries(input.projectDir, "cd");
@@ -250,7 +254,18 @@ export async function resolveLocalContainerSecrets(
 		const credentials = [];
 		for (const { key, encoding } of declared) {
 			const name = `HOBO_${id.slice(0, 16).toUpperCase()}_${key}`;
-			const stored = await entries.read(name);
+			const stored = await entries.read(name).catch((error) => {
+				if (
+					error instanceof OwnerCredentialUnavailable &&
+					error.reason === "no-session"
+				)
+					throw new LocalCredentialRefusal(
+						"store_unavailable",
+						[],
+						"This session is not signed in to a store",
+					);
+				throw error;
+			});
 			credentials.push({ key, encoding, name, stored });
 		}
 		const unusable = credentials.filter(
@@ -404,6 +419,8 @@ export async function serveLocalContainers(input: {
 	readonly executionProjectDir: string;
 	readonly workloadDigest: string;
 	readonly secrets: Record<string, string>;
+	readonly trialId?: string | undefined;
+	readonly confirmStart?: (() => Promise<void>) | undefined;
 	readonly onPhase?: ((phase: LocalWorkerPhase) => void) | undefined;
 	readonly signal?: AbortSignal | undefined;
 }): Promise<
@@ -443,7 +460,13 @@ export async function serveLocalContainers(input: {
 	});
 	const camp = yard.camps[0];
 	if (!camp) throw new Error("Missing local Camp");
-	const engine = localContainerEngine(plan, executionProjectDir, input.secrets);
+	const engine = localContainerEngine(
+		plan,
+		executionProjectDir,
+		input.secrets,
+		undefined,
+		input.trialId,
+	);
 	const { name, port } = plan.endpoint;
 	const endpoint = {
 		resourceName: name,
@@ -457,9 +480,12 @@ export async function serveLocalContainers(input: {
 	const stopped = new Promise<void>((done) => {
 		complete = done;
 	});
-	const probe = await withContainerLifecycle(hoboHome, plan.id, () =>
-		engine.start(input.onPhase, input.signal),
-	);
+	const probe = await withContainerLifecycle(hoboHome, plan.id, async () => {
+		await input.confirmStart?.();
+		return trackFirstSetup(hoboHome, plan, () =>
+			engine.start(input.onPhase, input.signal),
+		);
+	});
 	return {
 		projectDir,
 		bindleName: definition.name,

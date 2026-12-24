@@ -71,13 +71,13 @@ it.each(["deployment.Requested", "hosting.BudgetReserved"])(
 						type: eventType,
 						data:
 							eventType === "deployment.Requested"
-								? { config: { budgetId: "hosting" } }
-								: { reservationId: "funds" },
+								? { deploymentId, config: { budgetId: "hosting" } }
+								: { deploymentId, reservationId: "funds" },
 					},
 				],
 				{
-					tenant: "operator",
-					actor: { kind: "user", id: "test" },
+					tenant: "hobo-dev",
+					actor: { kind: "user", id: "user:anonymous" },
 					expectedSeq: 0,
 					fenceToken: 1n,
 				},

@@ -707,7 +707,7 @@ export function createRunnerHostVerifySuite(
 		async supports(target) {
 			return target.suite === RUNNER_HOST_VERIFY_SUITE
 				? runnerHostIdForCamp(target.campId) !== undefined
-				: ((await d.otherwise.supports?.(target)) ?? true);
+				: await d.otherwise.supports(target);
 		},
 		async run(input, ctx) {
 			if (input.suite !== RUNNER_HOST_VERIFY_SUITE)

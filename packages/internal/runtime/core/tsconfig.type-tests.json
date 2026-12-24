@@ -1,5 +1,9 @@
 {
 	"extends": "./tsconfig.json",
 	"compilerOptions": { "noEmit": true, "rootDir": "." },
-	"include": ["src", "test/workflow-identity.type-tests.ts"]
+	"include": [
+		"src",
+		"test/actor-placement.type-tests.ts",
+		"test/workflow-identity.type-tests.ts"
+	]
 }

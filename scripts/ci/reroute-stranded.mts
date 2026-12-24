@@ -4,6 +4,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import {
 	actionsClient,
+	type GithubAllowance,
+	GithubThrottled,
 	MAX_REROUTE_ATTEMPT,
 	MAX_REROUTES_PER_SWEEP,
 	type RerouteReport,
@@ -19,6 +21,11 @@ import {
 	sweepScope,
 } from "./capture-recovery.mts";
 import {
+	allowanceNotice,
+	READERS,
+	THROTTLED_TITLE,
+} from "./github-allowance.mts";
+import {
 	LEDGER_WORKFLOW,
 	parseLedgerRuns,
 	refreshDecision,
@@ -32,7 +39,8 @@ import {
 } from "./runner-routing.mts";
 
 export const PROBE_REFRESH_SECONDS = 5 * 60;
-export const SWEEP_WINDOW_SECONDS = 5 * 60;
+export const SWEEP_WINDOW_SECONDS =
+	3600 / READERS["stranded-sweep"].runsPerHour;
 export const SWEEP_GATE_RUNS = 30;
 export const SKIPPED_REQUEST_RUN_TITLE = "Fabric request without reroute sweep";
 
@@ -103,6 +111,27 @@ export async function main(
 		})(),
 	},
 ): Promise<number> {
+	let seen: GithubAllowance | undefined;
+	try {
+		return await sweep(env, io, (allowance) => {
+			seen = allowance;
+		});
+	} catch (error) {
+		if (!(error instanceof GithubThrottled)) throw error;
+		io.log(
+			`::error title=${THROTTLED_TITLE}::${escapeCommand(`reroute-stranded: ${error.message}; the sweep stopped, and the next pass covers its window too`)}`,
+		);
+		return 1;
+	} finally {
+		if (seen) io.log(allowanceNotice("reroute-stranded", seen));
+	}
+}
+
+async function sweep(
+	env: NodeJS.ProcessEnv,
+	io: RerouteIo,
+	onAllowance: (allowance: GithubAllowance) => void,
+): Promise<number> {
 	const token = env.GITHUB_TOKEN ?? "";
 	const repository = env.GITHUB_REPOSITORY ?? "";
 	const api = env.GITHUB_API_URL ?? "https://api.github.com";
@@ -117,6 +146,7 @@ export async function main(
 		apiUrl: api,
 		repository,
 		token,
+		onAllowance,
 	});
 	const { get, post } = client;
 	const ownRunId = Number(env.GITHUB_RUN_ID ?? "");
@@ -219,7 +249,7 @@ export async function main(
 			);
 		}
 	}
-	const sweep = await sweepStrandedRuns({
+	const swept = await sweepStrandedRuns({
 		client,
 		labels,
 		interruptedSinceMs: scope.sinceMs,
@@ -232,8 +262,8 @@ export async function main(
 			record(run, label, waitedSeconds, why, action),
 		log: io.log,
 	});
-	held.push(...sweep.held);
-	failed += sweep.failed;
+	held.push(...swept.held);
+	failed += swept.failed;
 	carryHeldRuns();
 	return failed > 0 ? 1 : 0;
 }

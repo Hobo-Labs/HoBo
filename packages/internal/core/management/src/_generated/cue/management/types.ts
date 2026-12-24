@@ -75,7 +75,8 @@ service: OperationName
 }
 export interface ApplicationObservation {
 address?: ApplicationAddress
-backup?: ("verified" | "failed")
+backup?: ("verified" | "completed" | "failed")
+backupCompletedAtMs?: ApplicationTime
 backupVerifiedAtMs?: ApplicationTime
 cpuPercent?: number
 disk?: ApplicationCapacity
@@ -125,7 +126,8 @@ export interface ApplicationSupportReport {
  * @maxItems 3
  */
 alerts: []|[ApplicationAlert]|[ApplicationAlert, ApplicationAlert]|[ApplicationAlert, ApplicationAlert, ApplicationAlert]
-backup?: ("verified" | "failed")
+backup?: ("verified" | "completed" | "failed")
+backupCompletedAtMs?: ApplicationTime
 backupVerifiedAtMs?: ApplicationTime
 createdAtMs: ApplicationTime
 deleteAfterMs: ApplicationTime

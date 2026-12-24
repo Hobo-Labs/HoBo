@@ -9,10 +9,15 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createFixtureSession, persistSession } from "@hobo/commands";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openLocalContainerMaintenance } from "../src/local-container-maintenance.js";
 import { stopInterruptedLocalStart } from "../src/local-containers.js";
 import { OwnerCredentialUnavailable } from "../src/owner-store-session.js";
+import {
+	claimLocalDeployment,
+	holdLocalDeployment,
+} from "../src/project-ownership.js";
 
 const sha256 = (input: string) =>
 	createHash("sha256").update(input).digest("hex");
@@ -170,4 +175,39 @@ it("signs out and refuses when the owner session or approved services are not us
 	await writeFile(join(projectDir, "local.compose.json"), `${compose}\n`);
 	await expect(open()).rejects.toThrow("differs from the approved Bindle");
 	expect(session.establish).toHaveBeenCalledOnce();
+});
+
+it("closes backups and restores to an account that does not own the deployment", async () => {
+	const signIn = (subject: string) =>
+		persistSession(projectDir, createFixtureSession({ subject }));
+	const refused = "belongs to a different principal";
+	await signIn("alice");
+	await holdLocalDeployment(projectDir);
+	const maintenance = await open();
+	await maintenance.key("BACKUP_KEY", { create: true });
+	const saved = new Map(values);
+	session.establish.mockClear();
+
+	await signIn("bob");
+	await expect(open()).rejects.toThrow(refused);
+	expect(session.establish).not.toHaveBeenCalled();
+	const operation = vi.fn(async () => undefined);
+	await expect(maintenance.exclusive(operation)).rejects.toThrow(refused);
+	await expect(maintenance.approved()).rejects.toThrow(refused);
+	for (const name of ["BACKUP_KEY", "OTHER_KEY"])
+		await expect(maintenance.key(name, { create: true })).rejects.toThrow(
+			refused,
+		);
+	expect(operation).not.toHaveBeenCalled();
+	expect(values).toEqual(saved);
+
+	await signIn("alice");
+	await claimLocalDeployment(projectDir, "bob", true);
+	await maintenance.exclusive(operation);
+	await signIn("bob");
+	await claimLocalDeployment(projectDir, "bob", true);
+	await expect(open()).resolves.toMatchObject({ id });
+	await signIn("alice");
+	await expect(maintenance.exclusive(operation)).rejects.toThrow(refused);
+	expect(operation).toHaveBeenCalledOnce();
 });
