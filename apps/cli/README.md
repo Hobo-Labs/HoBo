@@ -106,6 +106,11 @@ same terms under `data.review`. Offers are signed with an Ed25519 key derived
 from the owner's claim key. The owner's secret store supplies that key when one
 is configured. Otherwise the first offer creates it under `HOBO_HOME/claims`.
 
+A recipe is unavailable when HoBo has no driver for one of its products.
+`hobo recipes list` and `hobo recipes show` name the products and the reason,
+and `hobo offer` refuses with `HOBO_OFFER_RECIPE_UNAVAILABLE` and the same
+reason. All three count drivers installed with `hobo add`.
+
 `hobo offer accept` compiles the offer again. It refuses a changed digest or a
 missing consent, then signs and records the decision. An offer covers the whole
 Bindle, so HoBo refuses to compile one for a Bindle with resources it cannot
@@ -200,17 +205,31 @@ The page offers these changes after you review and approve each one:
 | Change | What happens to the approved containers |
 | --- | --- |
 | Pause | All of them stop. Containers and volumes stay. |
+| Restart | All of them stop, then start in dependency order and must become healthy. Another restart is refused for five minutes. Not offered while the disk is full or a certificate has failed, because a restart fixes neither. |
 | Resume | They start in dependency order and must become healthy. |
 | Retry | Unhealthy services restart, then stopped ones start. Healthy ones keep running. |
 
 A container that the approval does not name makes the change fail before
-anything stops or starts. Resume and retry also refuse a network, mount, port or
+anything stops or starts. Restart, resume and retry also refuse a network, mount, port or
 privilege that differs from the approval, as `hobo up` does. Changes wait for a
 running `hobo up` or `hobo down` of the same project, and stop without acting if
 it replaced the containers. The page says that a change failed, and the terminal
 says why. A refresh only reads. If this command stops during a
 change, the page calls the result uncertain. Run the command again, check the
 state and plan a new change.
+
+While the command runs, it checks the deployment once a minute. Failed checks
+add up to one alert each for a full disk and an unreachable address. The alert
+shows on the page, survives a restart of the command and clears on the first
+good check. HoBo sends alerts to nobody and checks nothing while the command is
+stopped. Each alert counts up to about 1,000 failed checks.
+
+The backup shows as unknown, because HoBo does not back up local container
+volumes yet and has no result to check. No alert is raised for a missing backup.
+
+**Preview report** builds a redacted support report. Review it, then download or
+erase it. It stays in the memory of this command for up to 24 hours, so it is
+also gone when the command stops. HoBo sends it to nobody.
 
 Resume from the page before you run `hobo up` on a paused deployment, or run
 `hobo down` first. After `hobo down` no container is left, so the page offers no
@@ -513,6 +532,9 @@ while a role runs. When the ledger is in a remote store such as Redis, keep a
 local snapshot, refresh it several times a second, and throw once it is stale.
 The allowed age adds to the second that a pause needs to abort running roles.
 A throw stops every role until the store answers again.
+Refresh the snapshot after you record a role's state, before the role returns.
+Otherwise the record shows `completed` until a later tick, and a role that runs on
+every tick can hide its state each time.
 
 ## HoBo's relay (`.hobo/hobo.json`)
 
@@ -681,8 +703,16 @@ approved image is missing or the approval does not match the Bindle,
 | `adopted-volume-missing` | The approval adopts a volume that does not exist. |
 | `adopted-volume-unsupported` | An adopted volume has driver options or stores its data outside Docker's own storage. |
 | `adopted-volume-in-use` | A container outside this Bindle still uses an adopted volume. |
+| `unsaved-data` | A service has a volume, but data that belongs in it would land outside: at the image's own volume inside or around it, or at a `PGDATA` that no volume holds. For example, `postgres:17` makes `/var/lib/postgresql/data` a separate volume, so a volume at `/var/lib/postgresql` does not hold its database. |
 | `port-in-use` | Another container or program holds the loopback port. |
 | `insufficient-disk` | A first install has less free space than the approval requires. |
+
+HoBo also checks the containers that exist. If one keeps unsaved data, `hobo up`
+stops before it changes anything and the service keeps running. Copy the data out,
+then run `hobo down`. Use a new volume for the corrected path, because the earlier
+one can hold leftover directories that a database refuses. A service without a
+volume, or whose volume is unrelated to the paths its image declares, is not
+checked.
 
 The firewall state is `unknown`, and does not block, when the account cannot
 read the Docker Engine process or its settings. Check `iptables` yourself then.
@@ -699,7 +729,11 @@ that it did not create.
 The deployment receipt records each resource with the origin `created` or
 `adopted`. `hobo down` removes containers and networks. It lists the volumes
 it kept with their origin in `data.kept`, and `--what-if` lists them in
-`data.wouldKeep`.
+`data.wouldKeep`. The list includes anonymous volumes, which Docker creates
+when an image declares a data path that `local.compose.json` does not mount. The
+next `hobo up` does not reuse those. For a local deployment,
+`hobo down --recovery` is refused before anything stops, because `down` removes
+no data volume.
 
 The worker launches without pulling or building images. HoBo generates
 credentials in the selected CD owner store and refuses to replace missing
@@ -708,6 +742,39 @@ environment. Reapplying the same Bindle checks the authenticated lease,
 container identities, isolation, health and HTTP response. Stop with `hobo down`
 before changing the approved deployment. Named volumes and owner entries
 survive shutdown. Keep backups of both.
+
+Run `hobo up --rotate-access` to replace the sign-in credential. The approval
+names it in `accessSecret`, which must be one of its `secrets`. HoBo saves a new
+value in the owner store, restarts the services with it and keeps every other
+credential and the volumes. The result names the owner entry to read and never
+prints its value. HoBo saves the new value only after the running services pass
+every check. If their worker is gone and containers remain, it changes nothing
+and asks you to run `hobo down` first. A temporary deployment keeps its expiry. Once it has expired, or has less
+than eight minutes left, add `--anonymous`. If the owner store does not confirm
+sign-out, HoBo starts nothing. After a rotation has saved the new value it
+continues and prints a warning instead. HoBo refuses to rotate when `hobo up` would deploy through a cloud
+Yard or a remote broker.
+
+`hobo up` also compares the credentials of the running services with the owner
+store, using keyed digests over the authenticated lease. A changed access
+credential restarts the services. Any other changed credential is refused, and
+the services keep running, because new values cannot read existing data.
+Services started by an earlier HoBo version report no digests. `hobo up` still
+reuses them. Before you can replace their credential, stop them with
+`hobo down`. The credential states are separate:
+
+| Status | What HoBo found | What to do |
+| --- | --- | --- |
+| Deploys, and says it is continuing setup | Saved entries but no data volumes | Nothing for an interrupted first start. When restoring a backup, run `hobo down` and restore the volumes before use. |
+| `setup_unfinished` | No data volumes, and an entry is damaged or was not confirmed | Check the owner store, then run `hobo up` again. |
+| `restore_required` | Data volumes or containers, but a data credential is missing or damaged | Connect the original owner store and restore its entries. HoBo creates no replacement. |
+| `access_missing` | Data volumes or containers, and only the access credential is missing or damaged | Restore it, or run `hobo up --rotate-access`. |
+| `access_unconfirmed` | The owner store did not confirm the new access credential | Check the owner store, then run `hobo up`. |
+| `access_unapplied` | The new access credential is saved, but the services did not start | Fix the cause it reports, then run `hobo up` to apply the saved value. Add `--anonymous` if the deployment was temporary. |
+
+`pnpm --filter @hobo/cli test:live live-local-containers` checks rotation, an
+interrupted setup and a killed worker against the local Docker engine. It
+builds a small image from the local Node binary and removes it afterwards.
 
 `hobo up` reports `Preparing`, `Starting`, `Checking` and `Ready` on standard
 error. It reports `Ready` only after every service is healthy, the endpoint
@@ -893,7 +960,9 @@ credentials when applicable.
 Run `hobo import inspect --cwd ./checkout` to review an ordinary application
 checkout. It lists the app as one web or worker service, setting names from
 `.env.example`, `.env.sample` or `.env.template`, cron paths from
-`vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. An
+`vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. A
+`railway.json` or `railway.toml`, and any other setting in `vercel.json`, is
+blocked as `platform-settings/` until you recreate it at the destination. An
 app built on a database image, or a database image given as `image=`, is
 listed as a database. A Dockerfile without
 `EXPOSE` needs `port=<port>`, or your confirmation that it is a worker. The
@@ -904,14 +973,15 @@ An app with a `hobo.bindle.json` needs no import and gets a source review.
 For a local Compose service export, use
 `hobo import inspect --cwd ./checkout file=compose-export.json --json`.
 Create it with
-`docker compose --profile '*' config --no-interpolate --format json`, which
-includes services behind a profile and leaves variables as names. The review
+`docker compose --profile '*' config --no-interpolate --no-path-resolution --format json`, which
+includes services behind a profile, leaves variables as names and keeps relative paths. The review
 shows each service, volume, hostname, network, config and secret reference
 once. Common Postgres, MySQL, MariaDB, Percona, MongoDB, Redis and Valkey
-images are recognized by repository name, with any registry, tag or digest. Any
+images, and others such as ClickHouse, Cassandra and Elasticsearch, are
+recognized by repository name, with any registry, tag or digest. Any
 other prebuilt image that writes to a volume is marked `move-separately`, so
 check with its owner whether it is a database before recreating it. A service labeled `hobo.schedule` is a scheduled job. Hostnames come from `hostname` and
-from Traefik `Host` rules in `labels` or `deploy.labels`.
+from Traefik `Host` rules or Caddy addresses in `labels` or `deploy.labels`.
 
 Every entry is marked `adopt`, `recreate`, `move-separately` or `unsupported`.
 `plan.blockers` lists what to resolve before apply. Each blocker has an `id`
@@ -919,13 +989,53 @@ and an `instruction`. Blockers include missing `depends_on` services,
 undeclared or external volumes, secrets, configs and networks, and variables
 such as `${TAG}` that have no value or default. Variables are listed by name.
 A service with an `env_file` is also blocked because the export omits its
-settings. Compose drops build arguments without a value, so check those by
+settings. A bind mount that a service can write to is listed as `host-folder/`,
+and its data must be copied separately. So is storage named by a variable, such
+as `${UPLOAD_LOCATION}/photos`. A path that a service only reads, such as a
+certificate or shared media, is listed as `host-file/`. Compose drops build arguments without a value, so check those by
 hand. The command exits with code 0 once the review is complete, even when
 `plan.blockers` is not empty.
 
+For an app that runs on Coolify or Dokploy, add `source=coolify` or
+`source=dokploy`. Without it, the review recognizes either platform from its
+labels, network, server folders or reserved variable names. Use
+`source=compose` if it guesses wrong. Names that only suggest a platform, such
+as `SERVICE_PASSWORD_DB` without a value or `{{team.REGION}}`, are blocked until
+you state the source. A file with marks of both platforms is
+blocked until you state the source.
+
+The review blocks what only the platform supplies: its proxy network, host
+folders, shared variables, values and addresses that Coolify generates, and
+labels it does not recognize. It also blocks a Traefik rule or Caddy snippet
+kept in a file on the source proxy.
+
+Compose cannot export the Coolify keys `is_directory`, `content` and
+`exclude_from_hc`. Remove them from a copy of the file first and list the
+folders they create.
+
+### What the assessment contains
+
+This is an assessment of an export. It is not a connected, automated migration.
+HoBo does not sign in to the source, copy data or change a route.
+
+| Field | Meaning |
+| --- | --- |
+| `plan.blockers` | What to resolve before apply. |
+| `plan.dependencyOrder` | Each resource once, with the resources it comes `after`. |
+| `plan.steps` | The steps for this source: Railway, Vercel, Compose, Coolify, Dokploy or a checkout. |
+| `plan.downtimeAssumptions` | What pauses and why, including the services declared to depend on the data being moved. |
+| `plan.dataTransfer`, `plan.dnsOwner`, `plan.abort` | Who moves the data, whether the DNS owner is confirmed and when to stop. |
+
+`dataSize` and `downtime` stay `unknown` until you measure them in a rehearsal.
+A dependency loop is refused with `HOBO_IMPORT_DEPENDENCY_CYCLE`, and the
+message names the loop. Remove a dependency that is not needed at startup from
+a copy of the export.
+
 Prepare a verified backup and restore before moving state. Keep ownership and
-traffic at the source until the destination passes health checks. Unknown
-data size and downtime remain explicit, and the preview does not apply changes.
+traffic at the source until the destination passes health checks. The preview
+does not apply changes.
+
+### Railway and Vercel inventories
 
 For a sanitized Railway project inventory or Vercel deployment inventory,
 supply `file=<path> source=railway` or `file=<path> source=vercel`. Normalize
@@ -933,8 +1043,31 @@ the inventory to a JSON object with a matching `source`, a nonempty
 `services` name list, and optional name lists for `volumes`, `databases`,
 `environmentNames`, `domains` and `functions`. Include only reviewed
 resource names. Keep secrets and sealed configuration out of the file.
-For Railway, include attached volumes and check ownership in the project.
 For Vercel, list external data stores and functions separately from the app.
+
+Two optional fields say how resources relate. Each key is a `service/`,
+`database/` or `function/` ID. `mounts` lists volume names, and `dependencies`
+lists the IDs that must be ready first:
+
+```json
+{
+  "source": "railway",
+  "services": ["web"],
+  "databases": ["postgres"],
+  "volumes": ["store"],
+  "environmentNames": ["SESSION_KEY"],
+  "domains": ["app.example.com"],
+  "mounts": { "database/postgres": ["store"] },
+  "dependencies": { "service/web": ["database/postgres"] }
+}
+```
+
+On Railway, take mounts from `railway volume list --json` and dependencies from
+reference variables such as `${{Postgres.DATABASE_URL}}`. On Vercel, take
+dependencies from service bindings in `vercel.json` and confirm by hand which
+service uses each database. Those commands can print private values, so copy
+only names. A mount without a matching volume and a dependency that the
+inventory does not list are blocked.
 
 Review the named plan and resolve its blockers before any cutover. The
 assessment reads a local inventory. The source account, data transfer and
@@ -2424,7 +2557,8 @@ The Vitest and ci-parity suites that start git import
 [`isolated-git-environment`](../../test/setup/isolated-git-environment.ts) first, so a
 `GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
 `git commit` to the checkout being committed.
-`test/support/restore-process-state.ts` puts the environment back before each file,
+`test/support/restore-process-state.ts` puts the environment back and removes signal
+listeners left by earlier files before each file,
 so it imports that module before it takes its baseline.
 
 Tests take the synthetic 1Password service-account token from

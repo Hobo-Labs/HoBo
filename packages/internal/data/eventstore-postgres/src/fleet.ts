@@ -130,7 +130,9 @@ export type PostgresFleetEventStoreOptions = Readonly<{
 export type PostgresFleetTickReport = PostgresFleetReconcileReport &
 	Readonly<{ backup: PostgresFleetBackupOutcome | undefined }>;
 
-export interface PostgresFleetEventStore extends DurableEventStore {
+export interface PostgresFleetEventStore
+	extends Omit<DurableEventStore, "getStreamHead"> {
+	readonly getStreamHead?: never;
 	tick(): Promise<PostgresFleetTickReport>;
 	backupsPlaced(): boolean;
 	backups(): Promise<readonly PostgresFleetBackup[]>;
@@ -527,11 +529,6 @@ export function createPostgresFleetEventStore(
 			opts?: SnapshotWriteOptions,
 		): Promise<SnapshotRecord> {
 			return (await writerStore()).snapshot(streamId, state, seq, opts);
-		},
-		getStreamHead(streamId: string) {
-			return resolved === undefined
-				? undefined
-				: storeFor(resolved.writer).getStreamHead?.(streamId);
 		},
 		async loadStreamHead(streamId: string) {
 			return (await writerStore()).loadStreamHead(streamId);
