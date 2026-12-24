@@ -231,6 +231,7 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/internal/core/commands",
 	"apps/cli",
 	"packages/internal/core/policy",
+	"packages/internal/economics/billing",
 	"packages/internal/economics/pricing",
 	"packages/internal/economics/calculator",
 	"packages/internal/economics/routing",

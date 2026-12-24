@@ -79,6 +79,7 @@ import type {
 	TelemetrySink,
 	TopologyReader,
 	TrafficShifter,
+	VerificationCommands,
 	VerificationEngine,
 	VerifyPort,
 } from "../ports.js";
@@ -94,6 +95,7 @@ import type { PromotionServiceDeps } from "../promotion/service.js";
 import { createInProcessTransport } from "../reconcile/transport.js";
 import { emitMetrics } from "../telemetry/advisory.js";
 import type { ReleaseSignalOptions } from "../telemetry/release-signals.js";
+import { createVerificationCommands } from "../verification/commands.js";
 import { createJournalCiEventReader } from "./ci-bridge.js";
 import {
 	type CdEngineRegistration,
@@ -248,6 +250,7 @@ export type ComposedContinuousDelivery = ContinuousDelivery &
 	Readonly<DeliveryCommands> &
 	Readonly<{
 		sink: TelemetrySink;
+		verificationCommands: VerificationCommands;
 		topology: TopologyReader;
 		rails: RailDeliveryReader;
 		shadow: ShadowRecorder;
@@ -500,6 +503,14 @@ export function wireContinuousDelivery(
 			http: input.probeHttp ?? input.verificationHttp ?? input.http,
 		}),
 	);
+
+	const verificationCommands = createVerificationCommands({
+		...base,
+		desired,
+		suites,
+		authorizer,
+		telemetry: sink,
+	});
 
 	const lateFanout = lateBound<FanoutController>("fanout");
 	const latePromotions = lateBound<PromotionService & PreviewEnvironments>(
@@ -770,6 +781,7 @@ export function wireContinuousDelivery(
 		promotions,
 		rollouts,
 		verification,
+		verificationCommands,
 		enrollment,
 		feed,
 		telemetry,

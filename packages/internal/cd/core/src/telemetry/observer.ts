@@ -7,6 +7,7 @@ import {
 	isText,
 	toJsonValue,
 } from "../promotion/journal.js";
+import { readStreamHead, type StreamHeadSource } from "../stream-head.js";
 import type { createReleaseWatch } from "./watch.js";
 
 type Source = Pick<
@@ -71,7 +72,7 @@ type Cursor = Readonly<{
 	clean: number;
 }>;
 type Delivery = Readonly<{
-	store: DurableEventStore;
+	store: DurableEventStore & StreamHeadSource;
 	actor: PrincipalRef;
 	queueName: string;
 }>;
@@ -294,11 +295,11 @@ export function createReleaseObserver(
 	async function persist(request: Request, delivery: Delivery) {
 		const sources = await read(request);
 		const { store, actor, queueName } = delivery;
-		if (!store.getStreamHead || !queueName.trim())
-			throw new RangeError("Observer requires a durable queue and stream head");
+		if (!queueName.trim())
+			throw new RangeError("Observer requires a durable queue");
 		const streamId = `cd.release.observer/${binding}`;
 		const tenant = request.tenant;
-		const expectedSeq = store.getStreamHead(streamId)?.revision ?? 0;
+		const expectedSeq = (await readStreamHead(store, streamId))?.revision ?? 0;
 		const prior = await restore(store, streamId, tenant, expectedSeq);
 		if (
 			compareSequences(sequence(request.after), sequence(prior.previousSeq)) > 0

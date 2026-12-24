@@ -1,4 +1,3 @@
-import { parseManifest } from "@hobo/bindles";
 import type { PrincipalRef } from "@hobo/core";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import { describe, expect, it } from "vitest";
@@ -12,7 +11,7 @@ import {
 	runCompensation,
 	runOrchestrator,
 } from "../src/index.js";
-import type { PlannerRegistry } from "../src/registry/catalog.js";
+import { bindle, registry } from "./support/memory-gateway.js";
 import { memoryStore } from "./support/memory-store.js";
 
 const ALICE: PrincipalRef = { kind: "user", id: "user:alice" };
@@ -40,40 +39,6 @@ function memoryQuota(limit: number) {
 		},
 	};
 	return { quota, held };
-}
-
-const registry: PlannerRegistry = {
-	catalogHash: "sha256:test",
-	providers: () => ["self"],
-	definitions: () => [
-		{
-			port: "kv",
-			id: "kv",
-			providerId: "self",
-			features: [],
-			regions: ["eu"],
-			specificity: 1,
-			priority: 1,
-			cost: {
-				sku: "local",
-				marginalPrice: "0",
-				unit: "hour",
-				pricingStatus: "verified-zero",
-			},
-			satisfies: (request) =>
-				request.port === "kv" ? { kind: "full" } : { kind: "none" },
-		},
-	],
-};
-
-function bindle(port: string, names: readonly string[] = ["sessions"]) {
-	return parseManifest({
-		schema: "hobo.manifest/v1",
-		componentHost: { kind: "wasmtime", version: "1.0.0" },
-		resources: Object.fromEntries(
-			names.map((name) => [name, { type: "data.v1", port }]),
-		),
-	});
 }
 
 function harness(limit: number) {

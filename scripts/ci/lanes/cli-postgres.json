@@ -2,8 +2,14 @@
   "id": "cli-postgres",
   "name": "CLI stores on PostgreSQL",
   "from": "scripts/ci/lanes/cli-postgres.sh",
-  "events": ["pull_request"],
+  "events": [
+    "pull_request"
+  ],
   "verdict": "tree",
+  "downloads": [
+    "github.com",
+    "release-assets.githubusercontent.com"
+  ],
   "paths": [
     "apps/cli/src/cd-store.ts",
     "apps/cli/src/hosting-budget-authority.ts",
