@@ -1400,6 +1400,9 @@ importers:
       '@hobo/management':
         specifier: workspace:*
         version: link:../../packages/internal/core/management
+      '@hobo/redaction':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/redaction
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/local

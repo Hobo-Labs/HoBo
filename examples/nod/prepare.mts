@@ -24,6 +24,7 @@ import { localCredentials } from "./src/credentials.ts";
 import {
 	approvedDestination,
 	hostCommands,
+	readableError,
 	requireBuildSpace,
 	requireDigestPreservingStore,
 	requireImageBuilder,
@@ -35,6 +36,11 @@ import {
 	prepareImages,
 	serviceImages,
 } from "./src/prepare-images.mts";
+import {
+	proxySettings,
+	useProxy,
+	warnWithoutDaemonProxy,
+} from "./src/proxy.mts";
 import { nodRelease } from "./src/release.ts";
 import { storeLocation } from "./src/store-location.mts";
 
@@ -114,6 +120,9 @@ async function main() {
 			? undefined
 			: retention?.requireDigest(values.bundle, "bundle");
 
+	const outbound = proxySettings(bundle || values.offline ? {} : process.env);
+	if (outbound.proxied) useProxy(outbound.variables);
+
 	const projectDir = await realpath(import.meta.dirname);
 	const composePath = join(projectDir, "local.compose.json");
 	const compose = JSON.parse(await readFile(composePath, "utf8"));
@@ -158,11 +167,12 @@ async function main() {
 	const forgetScratch = removeWhenInterrupted(scratch);
 	const temporary = join(approvals, `.${randomUUID()}`);
 	try {
-		const run = hostCommands(scratch);
+		const run = hostCommands(scratch, outbound.variables);
 		await requireSupportedHost(run);
 		if (retention) await requireDigestPreservingStore(run);
 		if (!bundle && !values.offline) {
 			await requireImageBuilder(run);
+			if (outbound.proxied) await warnWithoutDaemonProxy(run);
 			await requireBuildSpace(run, nodRelease);
 			const modelReady =
 				values.model || (await present(join(approvals, model.name)));
@@ -206,7 +216,13 @@ async function main() {
 				values.offline,
 				values.proxy,
 			);
-			images = await prepareImages(run, scratch, nodRelease, values.offline);
+			images = await prepareImages(
+				run,
+				scratch,
+				nodRelease,
+				values.offline,
+				outbound.buildOptions,
+			);
 			if (retention) {
 				const acquiredMs = Date.now() - startedAt;
 				const retained = await retention.withStoreWriter(
@@ -266,5 +282,7 @@ try {
 	await main();
 } catch (error) {
 	console.error(error instanceof Error ? error.message : error);
+	if (error instanceof Error && error.cause instanceof Error)
+		console.error(readableError(error.cause.message));
 	process.exitCode = 1;
 }
