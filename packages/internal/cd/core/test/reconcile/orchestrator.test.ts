@@ -363,7 +363,7 @@ describe("a host that loses its lease in the middle of a change", () => {
 			[{ type: "deployment.Held", data: { deploymentId } }],
 			{
 				expectedSeq: 0,
-				actor: { kind: "service", id: "conductor" },
+				actor: { kind: "service", id: "cd-reconciler:r1" },
 				tenant: "acme",
 				fenceToken: 1n,
 			},
