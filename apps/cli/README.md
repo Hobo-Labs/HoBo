@@ -2017,7 +2017,10 @@ tool result.
   copy that remains (`data.keptStoreSnapshots`), so delete each one once you no
   longer need it. A store that already fits is only checked, without a snapshot.
   Setup also removes other users' access to an existing store
-  you own; group access stays. The secondary store is treated the same way. Only
+  you own; group access stays, and the lock and journal beside the store follow
+  it once their owner runs setup again. If `<auth-db>.migrations` itself cannot be
+  opened, setup says so and leaves the store alone: move that file away to start a
+  new record. The secondary store is treated the same way. Only
   one setup uses a store at a time: a second one waits up to a second, then
   stops with `HOBO_AUTH_STORE_NOT_READY`. Columns and indexes you added are left
   alone, but a store whose Better Auth columns
