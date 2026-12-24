@@ -16,10 +16,10 @@ package checkout_evidence
 #EvidenceDecision: {
 	atMs:      #ElapsedMs
 	capMicros: #Micros
-	offers!: [...#EvidenceOffer]
-	selected: #Host | null
-	reason:   "credits-preferred" | "lowest-cost-within-budget" | "incumbent-held-hysteresis" | "budget-exhausted"
-	outcome:  "noop" | "reapplied" | "rolled-back" | "denied"
+	offers!:   [...#EvidenceOffer]
+	selected:  #Host | null
+	reason:    "credits-preferred" | "lowest-cost-within-budget" | "incumbent-held-hysteresis" | "budget-exhausted"
+	outcome:   "noop" | "reapplied" | "rolled-back" | "denied"
 }
 
 #EvidenceRoute: {
@@ -70,21 +70,21 @@ package checkout_evidence
 }
 
 #EvidenceApproval: {
-	engine!:              "staging-policy"
-	effect!:              "allow"
-	action!:              "routing.plan"
+	engine!:               "staging-policy"
+	effect!:               "allow"
+	action!:               "routing.plan"
 	spendAllowanceMicros!: null
 }
 
 #EvidenceRun: {
-	startedAt: string & =~"^20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9][.][0-9]{3}Z$"
-	approval:  #EvidenceApproval
+	startedAt:  string & =~"^20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9][.][0-9]{3}Z$"
+	approval:   #EvidenceApproval
 	decisions!: [...#EvidenceDecision]
-	routes!: [...#EvidenceRoute]
-	health!: [...#EvidenceHealth]
-	requests!: [...#EvidenceRequest]
-	refusals!: [...#EvidenceRefusal]
-	totals: #EvidenceTotals
+	routes!:    [...#EvidenceRoute]
+	health!:    [...#EvidenceHealth]
+	requests!:  [...#EvidenceRequest]
+	refusals!:  [...#EvidenceRefusal]
+	totals:     #EvidenceTotals
 }
 
 #CheckoutEvidence: {
