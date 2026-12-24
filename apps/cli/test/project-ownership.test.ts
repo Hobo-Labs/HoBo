@@ -70,6 +70,7 @@ describe("a deployment another account owns", () => {
 		["drift"],
 		["erase", "someone"],
 		["down"],
+		["down", "--recovery", "sessions=waiver:test data"],
 		["down", "--what-if"],
 		["claim", "status"],
 		["claim", "open", "item"],
@@ -214,6 +215,7 @@ describe("a deployment another account owns", () => {
 				p.runtime.store,
 				undefined,
 				undefined,
+				undefined,
 				{ hostingBudgetRequired: true },
 			).run({
 				context: { cwd: p.cwd, projectDir: p.cwd } as CliContext,
@@ -245,7 +247,9 @@ describe("a deployment another account owns", () => {
 		expect((await p.run("up")).status).toBe("denied");
 		expect((await p.run("down")).status).toBe("not_deployed");
 		await p.signIn("acme");
-		expect((await p.run("down")).status).toBe("destroyed");
+		expect(
+			(await p.run("down", "--recovery", "sessions=waiver:test data")).status,
+		).toBe("destroyed");
 	});
 });
 

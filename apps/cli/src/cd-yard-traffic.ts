@@ -633,7 +633,7 @@ export function yardVerifySuite(
 		async supports(target) {
 			return target.suite === YARD_SERVING_SUITE
 				? routes?.get(target.campId)?.traffic !== undefined
-				: ((await fallback.supports?.(target)) ?? true);
+				: await fallback.supports(target);
 		},
 		async run(input, ctx) {
 			if (input.suite !== YARD_SERVING_SUITE) return fallback.run(input, ctx);

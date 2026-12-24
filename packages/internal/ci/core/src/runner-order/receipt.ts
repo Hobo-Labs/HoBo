@@ -22,7 +22,7 @@ export type ReceiptRun =
 			status: "finished";
 			jobId: number;
 			jobName: string;
-			matchedBy: "needs" | "label";
+			matchedBy: "lease" | "needs" | "label";
 			conclusion: string;
 			waitMs: number;
 			runMs: number;
@@ -122,7 +122,10 @@ export function runnerListPrice(
 	});
 }
 
-type RoutedJob = Readonly<{ job: JobFact; matchedBy: "needs" | "label" }>;
+type RoutedJob = Readonly<{
+	job: JobFact;
+	matchedBy: "lease" | "needs" | "label";
+}>;
 
 function sameText(left: string, right: string): boolean {
 	return left.trim().toLowerCase() === right.trim().toLowerCase();
@@ -131,6 +134,7 @@ function sameText(left: string, right: string): boolean {
 function sharesRunner(entry: ActivityEntry, other: ActivityEntry): boolean {
 	return (
 		other.key !== entry.key &&
+		other.leaseId === "" &&
 		sameText(other.repository, entry.repository) &&
 		other.runId === entry.runId &&
 		other.runAttempt === entry.runAttempt &&
@@ -230,6 +234,49 @@ function leaseOf(
 			);
 }
 
+const NOT_SEEN_RUNNING =
+	"the reservation was made for this job, but no runner of that lease was seen running it";
+
+function namedLease(
+	entry: ActivityEntry,
+	leases: JobReceiptSources["leases"],
+): Lease | ReceiptUnknown {
+	if (isUnknown(leases)) return leases;
+	return (
+		leases.find((lease) => lease.id === entry.leaseId) ??
+		unknown("the relay no longer holds the lease of this decision")
+	);
+}
+
+function leasedJob(
+	lease: Lease | ReceiptUnknown,
+	jobs: JobReceiptSources["jobs"],
+): RoutedJob | ReceiptUnknown {
+	if (isUnknown(jobs)) return jobs;
+	if ("status" in lease) return lease;
+	if (lease.actualJobId !== lease.jobId) return unknown(NOT_SEEN_RUNNING);
+	const job = jobs.find(({ id }) => id === lease.jobId);
+	return job
+		? { job, matchedBy: "lease" }
+		: unknown(
+				"the relay's run history does not hold the job of this lease yet",
+			);
+}
+
+type Joined = Readonly<{
+	routed: RoutedJob | ReceiptUnknown;
+	lease: Lease | ReceiptUnknown;
+}>;
+
+function join(entry: ActivityEntry, sources: JobReceiptSources): Joined {
+	if (entry.leaseId === "") {
+		const routed = routedJob(entry, sources);
+		return { routed, lease: leaseOf(entry, routed, sources.leases) };
+	}
+	const lease = namedLease(entry, sources.leases);
+	return { routed: leasedJob(lease, sources.jobs), lease };
+}
+
 function reservationOf(lease: Lease | ReceiptUnknown): ReceiptReservation {
 	if ("status" in lease) return lease;
 	return Object.freeze({
@@ -311,11 +358,13 @@ export function jobReceipt(
 	entry: ActivityEntry,
 	sources: JobReceiptSources,
 ): JobReceipt {
-	const routed = routedJob(entry, sources);
+	const { routed, lease } = join(entry, sources);
 	const run = runOf(routed);
-	const lease = leaseOf(entry, routed, sources.leases);
 	const reservation = reservationOf(lease);
-	const ranOnLease = !("status" in lease) && lease.actualJobId !== 0;
+	const ranOnLease =
+		!("status" in lease) &&
+		lease.actualJobId !== 0 &&
+		(entry.leaseId === "" || lease.actualJobId === lease.jobId);
 	const host =
 		reservation.status === "recorded" && ranOnLease
 			? { step: reservation.provider, runner: reservation.runsOn }
@@ -327,9 +376,7 @@ export function jobReceipt(
 	const observedUsage =
 		"status" in lease || ranOnLease
 			? usageOf(lease)
-			: unknown(
-					"the reservation was made for this job, but no runner of that lease was seen running it",
-				);
+			: unknown(NOT_SEEN_RUNNING);
 	return Object.freeze({
 		decision: entry,
 		run,

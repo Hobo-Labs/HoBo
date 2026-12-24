@@ -148,7 +148,7 @@ async function deployment({ onTestFinished }: TestContext) {
 						state: {
 							Status,
 							Health: { Status: Health },
-							StartedAt: `${world.starts}`,
+							StartedAt: new Date(Date.now() + world.starts).toISOString(),
 						},
 					}
 				: member,
@@ -442,6 +442,129 @@ it("restarts only the unhealthy service, and a lost retry stays unknown and neve
 	expect((await retry.execute()).status).toBe("recovered");
 });
 
+it("restarts every container once and refuses another within five minutes", async (ctx) => {
+	const fixture = await deployment(ctx);
+	const served = await serve(ctx, fixture);
+	const session = await signIn(served);
+	const restart = await change(served, session, "restart");
+	expect((await restart.execute()).status).toBe("recovered");
+	expect((await restart.execute()).status).toBe("recovered");
+	expect(fixture.world.changes).toEqual(["stop --timeout 10", "start"]);
+	const again = await command(served, session, {
+		intent: "propose",
+		request: {
+			action: "restart",
+			target: revision,
+			budgetMicros: 0,
+			expiresAtMs: Date.now() + 240_000,
+		},
+	});
+	expect(again).toMatchObject({ status: "refused", reason: "cooldown" });
+});
+
+it("stops nothing when an approved container is missing", async (ctx) => {
+	const fixture = await deployment(ctx);
+	fixture.world.members = fixture.world.members.slice(0, 1);
+	await fixture.set(["db"], "running", "healthy");
+	const served = await serve(ctx, fixture);
+	const session = await signIn(served);
+	const restart = await change(served, session, "restart");
+	expect((await restart.execute()).status).not.toBe("recovered");
+	expect(fixture.world.changes).toEqual([]);
+	expect(fixture.reports.join()).toContain(
+		"No container is left for web. Run `hobo down`, then `hobo up`",
+	);
+});
+
+it("does not call a restart verified when no container restarted", async (ctx) => {
+	const fixture = await deployment(ctx);
+	const { run, world } = fixture;
+	vi.useFakeTimers({ toFake: ["Date"] });
+	ctx.onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	let lost = false;
+	const served = await serve(ctx, {
+		...fixture,
+		run: async (args) => {
+			if (args[3] === "stop") {
+				lost = true;
+				await rm(join(fixture.input.projectDir, "services.json"));
+			}
+			if (lost) throw new Error("Engine lost");
+			return run(args);
+		},
+	});
+	const session = await signIn(served);
+	const restart = await change(served, session, "restart");
+	expect((await restart.execute()).status).toBe("unknown");
+	lost = false;
+	await fixture.set([], "running", "healthy");
+	vi.advanceTimersByTime(40_000);
+	await command(served, session, { intent: "diagnose" });
+	expect((await restart.execute()).status).toBe("failed");
+	expect(world.changes).toEqual([]);
+});
+
+it("counts failed checks into one alert across a restart of the host and clears it", async (ctx) => {
+	const fixture = await deployment(ctx);
+	const { input } = fixture;
+	const observer = join(input.projectDir, "observer.mjs");
+	await writeFile(
+		observer,
+		observerModule.replace(
+			"services, logs",
+			'disk: JSON.parse(readFileSync(new URL("disk.json", import.meta.url), "utf8")), services, logs',
+		),
+	);
+	const disk = (usedMiB: number) =>
+		writeFile(
+			join(input.projectDir, "disk.json"),
+			JSON.stringify({ usedMiB, totalMiB: 100 }),
+		);
+	await disk(99);
+	const alerts = async () => {
+		const served = await serve(ctx, fixture);
+		const { application } = await seen(served, await signIn(served));
+		await served.stop();
+		return isJsonObject(application) ? application.alerts : undefined;
+	};
+	const served = await serve(ctx, fixture);
+	expect(await seen(served, await signIn(served))).toMatchObject({
+		actions: ["pause", "resume", "retry"],
+	});
+	await served.stop();
+	const [first] = (await alerts()) as JsonObject[];
+	await alerts();
+	const [third] = (await alerts()) as JsonObject[];
+	expect(third).toMatchObject({
+		alertId: first?.alertId,
+		condition: "disk",
+	});
+	expect(Number(third?.failures)).toBeGreaterThanOrEqual(3);
+	await disk(10);
+	expect(await alerts()).toEqual([]);
+	await disk(99);
+	expect(await alerts()).toMatchObject([
+		{ condition: "disk", failures: expect.any(Number) },
+	]);
+});
+
+it("reports the deployment to its owner without private values", async (ctx) => {
+	const fixture = await deployment(ctx);
+	const served = await serve(ctx, fixture);
+	const session = await signIn(served);
+	const preview = { intent: "preview" };
+	const path = "/v1/operations/report";
+	expect((await served.post(path, preview)).status).toBe(403);
+	const reply = await served.post(path, preview, session);
+	expect(reply.status).toBe(200);
+	const body = await reply.text();
+	expect(body).toContain('"state":"ready-for-sign-in"');
+	for (const hidden of ["Sample", "sample-", "4312", fixture.projectName])
+		expect(body).not.toContain(hidden);
+});
+
 it("refuses a plan after the containers changed", async (ctx) => {
 	const fixture = await deployment(ctx);
 	const served = await serve(ctx, fixture);
@@ -595,7 +718,7 @@ it("offers no change once the containers are removed", async (ctx) => {
 	const served = await serve(ctx, fixture);
 	const session = await signIn(served);
 	expect(await seen(served, session)).toMatchObject({
-		actions: ["pause", "resume", "retry"],
+		actions: ["pause", "restart", "resume", "retry"],
 	});
 	fixture.world.members = [];
 	expect(await seen(served, session)).toMatchObject({ actions: [] });

@@ -62,6 +62,13 @@ describe("ownerKeysFor", () => {
 		expect(
 			ownerKeysFor({
 				env: { HOBO_AGENT_ID: "agent-1" },
+				verb: "claim",
+				subcommand: "open",
+			}),
+		).toEqual([]);
+		expect(
+			ownerKeysFor({
+				env: { HOBO_AGENT_ID: "agent-1" },
 				verb: "offer",
 				subcommand: "recipe.example/v1",
 			}),

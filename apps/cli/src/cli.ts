@@ -302,6 +302,7 @@ export function createComposedHoboCli(
 		runtime.store,
 		deployRuntime ? createDownCommand({ runtime: deployRuntime }) : undefined,
 		undefined,
+		undefined,
 		deployRuntime?.deployment.kind === "cloud" ? deployRuntime : undefined,
 	);
 	// Delivery and hosting supervisors own their own executors, so wrapping the
@@ -835,6 +836,7 @@ export function createComposedHoboCli(
 				const verifyTrial = localTrialVerifier({ env: process.env, runtime });
 				return createClaimCommand({
 					runtime,
+					ownerAbsent: options.ownerAbsent === true,
 					fetchImpl: options.authMdFetch ?? fetch,
 					// `hobo claim finalize secret-store` (ADR-0179 amendment).
 					verifyOwnership: (input) =>
@@ -847,7 +849,7 @@ export function createComposedHoboCli(
 			// and the proposal a human consents to before anything is created.
 			recipes: lazyCommand(async () => {
 				const { createRecipesCommand } = await import("./recipes-command.js");
-				return createRecipesCommand();
+				return createRecipesCommand({ runtime });
 			}),
 			offer: lazyCommand(async () => {
 				const { createOfferCommand } = await import("./offer-command.js");

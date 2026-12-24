@@ -91,6 +91,7 @@ export {
 } from "./executor/executor.js";
 export {
 	claimDeployment,
+	claimMachineDeployment,
 	type DeploymentClaimResult,
 	type DeploymentClaimStatus,
 	holdDeployment,
@@ -152,6 +153,7 @@ export {
 } from "./hosting-transition/model.js";
 export { type LowerOptions, lowerManifest } from "./intent.js";
 export {
+	type AccountIdentity,
 	ANONYMOUS_PRINCIPAL,
 	type CompensationContext,
 	type CompensationDeps,
@@ -174,6 +176,8 @@ export {
 	holdsDeployment,
 	iacProgramFor,
 	isConverged,
+	isMachineAccount,
+	MACHINE_ACCOUNT_PREFIX,
 	mayAccessDeployment,
 	type OrchestratorContext,
 	type OrchestratorDeps,

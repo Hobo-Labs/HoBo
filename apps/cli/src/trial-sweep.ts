@@ -8,7 +8,7 @@ import {
 } from "@hobo/claims";
 import { DEFAULT_TENANT } from "@hobo/commands";
 import { collectStream } from "@hobo/control-plane";
-import type { DurableEventStore, EventPosition } from "@hobo-labs/core";
+import { type DurableEventStore, readJournal } from "@hobo-labs/core";
 import {
 	applyClaimCommand,
 	CLAIM_COMMAND_EVENT,
@@ -82,19 +82,12 @@ async function trialDeployments({ store }: ClaimRuntime) {
 		throw new Error("this event store cannot list trials");
 	const prefix = claimStreamFor("");
 	const deployments = new Set<string>();
-	let after: EventPosition | undefined;
-	for (;;) {
-		const start = after;
-		for await (const { event, position } of store.readAll({
-			filter: { type: `${CLAIM_FACT_PREFIX}GuestLeaseReserved` },
-			...(start !== undefined ? { after: start } : undefined),
-		})) {
-			after = position;
-			if (event.streamId.startsWith(prefix))
-				deployments.add(event.streamId.slice(prefix.length));
-		}
-		if (after === start) return deployments;
-	}
+	for await (const { event } of readJournal(store, {
+		filter: { type: `${CLAIM_FACT_PREFIX}GuestLeaseReserved` },
+	}))
+		if (event.streamId.startsWith(prefix))
+			deployments.add(event.streamId.slice(prefix.length));
+	return deployments;
 }
 
 function errorCode<T>(error: T): string {

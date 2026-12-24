@@ -185,7 +185,6 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 				store,
 				undefined,
 				undefined,
-				undefined,
 				async () => ["anonymous", "hobo-sample_data"],
 			).run({
 				args: [],

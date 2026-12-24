@@ -803,8 +803,8 @@ export function createLocalDeploymentDownCommand(
 	store: YardRuntime["store"],
 	yardDown?: CommandModule<"down">,
 	stopInterruptedStart = stopInterruptedLocalStart,
-	cloud?: Pick<YardRuntime, "hostingBudgetRequired">,
 	mounted = mountedVolumes,
+	cloud?: Pick<YardRuntime, "hostingBudgetRequired">,
 ): CommandModule<"down"> {
 	return {
 		implemented: true,

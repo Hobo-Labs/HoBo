@@ -214,10 +214,9 @@ describe("observing the main queue", () => {
 			[queue(), runs({ ...run, head_sha: null })],
 			[queue(), runs(), queue(), 403],
 		]) {
-			assert.equal(
-				await report(env, fixture(...answers).send, now),
-				"merge-queue-head: incomplete GitHub data, no conclusion",
-			);
+			const line = await report(env, fixture(...answers).send, now);
+			assert.match(line, /^merge-queue-head: no conclusion: \S/u);
+			assert.doesNotMatch(line, /private failure/u);
 			const api = fixture(...answers);
 			assert.equal((await recover(api.client, apply, now)).ok, false);
 			assert.equal(api.calls.length, answers.length);
