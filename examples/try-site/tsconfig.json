@@ -6,30 +6,7 @@
 		"declaration": false,
 		"declarationMap": false,
 		"resolveJsonModule": true,
-		"types": [
-			"node"
-		],
-		"plugins": [
-			{
-				"name": "@effect/language-service",
-				"allowedDuplicatedPackages": [
-					"@distilled.cloud/aws",
-					"@distilled.cloud/s3",
-					"@distilled.cloud/core",
-					"@distilled.cloud/aws4signer"
-				]
-			}
-		]
+		"types": ["node"]
 	},
-	"include": [
-		"apps",
-		"test",
-		"checkout",
-		"budget-route.ts",
-		"checkout-deployment.ts",
-		"checkout-live.ts",
-		"checkout-live-command.ts",
-		"checkout-replay.ts",
-		"checkout.station.ts"
-	]
+	"include": ["apps", "test", "checkout", "budget-route.ts", "checkout-deployment.ts", "checkout-live.ts", "checkout-live-command.ts", "checkout-replay.ts", "checkout.station.ts"]
 }
