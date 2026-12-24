@@ -99,14 +99,24 @@ function selfSigned(home: string) {
 	return { key: readFileSync(key, "utf8"), cert: readFileSync(cert, "utf8") };
 }
 
-async function freePort() {
+// Holds a listening socket on a free port for the whole test and never accepts
+// on it. Each host child inherits the socket (as fd 3) and serves HTTPS on it, so
+// the port is never released between picking it and a host binding it, even
+// across host kills and restarts.
+async function holdPort() {
 	const server = createServer();
 	await new Promise<void>((resolve) =>
 		server.listen(0, "127.0.0.1", () => resolve()),
 	);
 	const address = server.address();
-	await new Promise((resolve) => server.close(resolve));
-	return z.object({ port: z.number() }).parse(address).port;
+	const fd = z
+		.object({ fd: z.number() })
+		.parse((server as unknown as { _handle: unknown })._handle).fd;
+	return {
+		port: z.object({ port: z.number() }).parse(address).port,
+		fd,
+		server,
+	};
 }
 
 const secureFetch =
@@ -161,7 +171,9 @@ export async function killableYard(
 	const fixture = await retainedYard(home, () => time.now);
 	const operator = yardOperator(fixture, time);
 	onTestFinished(() => operator.runtime.close());
-	const port = await freePort();
+	const held = await holdPort();
+	onTestFinished(() => new Promise((resolve) => held.server.close(resolve)));
+	const port = held.port;
 	const origin = `https://127.0.0.1:${port}`;
 	const tls = selfSigned(home);
 	const session = (actor: string) => `${actor}-session-`.padEnd(48, "x");
@@ -179,7 +191,7 @@ export async function killableYard(
 				NODE_COMPILE_CACHE: join(home, "compiled"),
 				NODE_NO_WARNINGS: "1",
 			},
-			stdio: "pipe",
+			stdio: ["pipe", "pipe", "pipe", held.fd],
 		});
 		onTestFinished(() => void child.kill("SIGKILL"));
 		let stdout = "";
