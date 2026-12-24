@@ -919,7 +919,8 @@ of the following and logs the result:
   claimed such a resource without running `hobo claim finalize`, so an operator
   confirms at the provider that nobody claimed it before removing it there.
 
-Each check expires every due trial first. It then handles up to eight trials at
+Each check reads the whole event journal, one page at a time, and expires every
+due trial first. It then handles up to eight trials at
 once, starting at a different one each time, and starts no new cleanup after a
 minute, so a slow provider does not hold
 up expiry. The rest wait for the next check.
