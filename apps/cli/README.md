@@ -380,6 +380,35 @@ Unrecognized modes fail closed. Internal runtime entry points for offline
 tests and embedded callers must opt in explicitly. Deployment authorization
 and broker checks always apply. Servers must enforce their own access rules.
 
+### Local containers without a hosted sign-in
+
+`hobo up` and `hobo down` skip the hosted sign-in for a project whose local
+containers you approved on this machine. They need no relay or OIDC issuer.
+The exemption applies only when all of these are true:
+
+- The approval file under `local-containers` in the HoBo home is valid for this
+  project. Your account owns the file and its folder, no other account can read
+  them, and neither is a symbolic link.
+- `--cwd`, `--home`, `--what-if` and the output options are the only options
+  given. Any other option, such as `--broker`, `--camp`, `--to` or
+  `--rotate-access`, keeps the sign-in.
+- No broker, Camp or cloud target is selected by the HoBo profile or an
+  environment variable. The variables are
+  `HOBO_BROKER`, `HOBO_BROKER_URI`, `HOBO_CAMP`, `HOBO_PULUMI_LIVE`,
+  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `VERCEL_TOKEN`.
+- The HoBo home has no Yard deployment recorded under the project's name.
+- No OIDC issuer is configured. A configured issuer still needs `hobo login`.
+
+If any of these is unclear, such as an unreadable profile, the sign-in stays.
+Every other command keeps it, including `hobo ci`, `hobo cd` and `hobo claim`.
+An exempt run can only use the approved containers. It still obeys an offer
+you accepted or declined. If the target or the
+approval changes after the check, `hobo up` deploys nothing and reports
+`HOBO_LOCAL_APPROVAL_CHANGED`. The same happens when an old approval remains but
+the Bindle no longer uses local containers; delete the approval file it names.
+`hobo down` skips the sign-in only for a container deployment. A Bindle that
+declares secrets still opens your CD owner store.
+
 ### Choose a sign-in provider
 
 With a federated issuer, run `hobo login providers` to list the configured choices or
