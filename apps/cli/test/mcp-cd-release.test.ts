@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -18,8 +18,10 @@ import {
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createCdDeliveryCommand } from "../src/cd-delivery-command.js";
+import { runCdDeploySubcommand } from "../src/cd-deploy.js";
 import { createOwnerPipelineGraphReader } from "../src/cd-pipeline-graph-owner.js";
 import { parseCdReleaseArguments } from "../src/cd-release-command.js";
+import { openCdRuntime } from "../src/cd-runtime.js";
 import type { JsonObject } from "../src/json.js";
 import { composeHoboMcp } from "../src/mcp-serve.js";
 import { handleMcpMessage, localOperatorAuth } from "../src/mcp-stdio.js";
@@ -358,4 +360,56 @@ it("reads the local CD journal through the composed MCP server", async () => {
 			localOperatorAuth({}),
 		),
 	).toMatchObject({ ok: false, code: "NOT_FOUND" });
+});
+
+it("records an action and its audit trail under one tenant when HOBO_TENANT is padded", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "hobo-cd-tenant-"));
+	const env = { HOBO_TENANT: " acme " };
+	vi.stubEnv("XDG_STATE_HOME", join(dir, "state"));
+	vi.stubEnv("HOBO_HOME", join(dir, "home"));
+	vi.stubEnv("HOBO_TENANT", env.HOBO_TENANT);
+	const opened = await openCdRuntime({
+		env: { ...process.env, ...env },
+		cwd: dir,
+		home: join(dir, "home"),
+		simulate: false,
+	});
+	if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
+	const file = join(dir, "campset.json");
+	writeFileSync(file, JSON.stringify({ name: "fleet", campIds: ["a/web"] }));
+	const defined = await runCdDeploySubcommand(
+		opened.value.host,
+		["campset", "define"],
+		{ format: "json", file },
+	);
+	expect(defined.ok, JSON.stringify(defined)).toBe(true);
+	const recorded = new Set<string | undefined>();
+	for await (const { event } of opened.value.store.readAll({}))
+		recorded.add(event.tenant);
+	await opened.value.close();
+	expect([...recorded]).toEqual(["acme"]);
+
+	const composed = composeHoboMcp({
+		projectDir: dir,
+		output: new PassThrough(),
+		remote: false,
+	});
+	onTestFinished(async () => {
+		await composed.close();
+		vi.unstubAllEnvs();
+		rmSync(dir, { force: true, recursive: true });
+	});
+	for (const caller of [
+		localOperatorAuth(env),
+		localOperatorAuth({ HOBO_MCP_TENANT: " acme " }),
+	])
+		await composed.server.callTool(
+			"cd",
+			{ args: ["pipeline", "graph", "absent"] },
+			caller,
+		);
+	expect(composed.server.getAuditEvents().map(({ tenant }) => tenant)).toEqual([
+		"acme",
+		"acme",
+	]);
 });
