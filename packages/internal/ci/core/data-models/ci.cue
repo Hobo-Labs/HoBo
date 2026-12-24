@@ -44,6 +44,23 @@ import "list"
 	ingressBytes: int & >=0
 	stoppedAt:    string & !=""
 }
+#CommercialInstant: string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$"
+#CommercialRate: {
+	effectiveFrom:               #CommercialInstant
+	priceMicrosPerMinute:        int & >=0 & <=9007199254740991
+	discountBps?:                int & >=0 & <=10000
+	platformFeeBps?:             int & >=0 & <=9007199254740991
+	platformFeeMicrosPerMinute?: int & >=0 & <=9007199254740991
+}
+#ExternalUsage: {
+	freeMinutes: number & >=0
+	periodStart: #CommercialInstant
+	periodEnd:   #CommercialInstant
+}
+#CommercialTerms: {
+	rates:          [#CommercialRate, ...#CommercialRate]
+	externalUsage?: #ExternalUsage
+}
 #Offer: {
 	id:                   string & !=""
 	provider:             string & =~"^[A-Za-z0-9_-]{1,80}$"
@@ -62,6 +79,7 @@ import "list"
 	backend:              string & =~"^[A-Za-z0-9_-]{1,80}$"
 	sandboxPricing?:      #SandboxPricing
 	sandboxAllowance?:    #SandboxAllowance
+	commercialTerms?:     #CommercialTerms
 }
 #Account: {
 	id:                string & !=""

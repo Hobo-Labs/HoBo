@@ -1,5 +1,9 @@
+import { create, toJson } from "@bufbuild/protobuf";
+import type { JsonObject } from "@hobo/core";
 import { expect, it } from "vitest";
+import { SetOrigin, SetRecordSchema } from "../../src/_generated/cd_pb.js";
 import { sha256Digest } from "../../src/artifacts/digest.js";
+import { isJsonObject } from "../../src/authz/json.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import { DRIVER_ONLY_PREFIX, promotionIdFor } from "../../src/promotion/ids.js";
 import { recordYardObservation } from "../../src/service/index.js";
@@ -95,4 +99,96 @@ it("replays only scoped Yard decisions, authority and failures and streams no ra
 		"cd.YardAuthorityObserved",
 	);
 	expect((await read(`releases/${ids.releaseId}`)).status).toBe(404);
+});
+
+it("keeps the decision behind a promotion when the host keeps reporting the same state", async () => {
+	const { api, deploy, ctx, store } = releaseWorld();
+	const ids = await deploy(false, "yard");
+	const { tenant, principal: actor } = ctx;
+	const promotionId = promotionIdFor(tenant, ids.planId);
+	const buildId = sha256Digest(Buffer.from("build"));
+	const promotion = CD_STREAMS.promotion(promotionId);
+	const setId = "set_12345678";
+	const digest = sha256Digest(Buffer.from("plan"));
+	const seqs = new Map<string, number>();
+	const append = async (streamId: string, type: string, data: JsonObject) => {
+		const expectedSeq = seqs.get(streamId) ?? 0;
+		await store.append(streamId, [{ type, data }], {
+			tenant,
+			actor,
+			expectedSeq,
+		});
+		seqs.set(streamId, expectedSeq + 1);
+	};
+	const step = (name: string, emittedType: string) =>
+		append(promotion, "saga.StepEmitted", {
+			sagaId: `cd.promotion:${promotionId}`,
+			step: `eu|${name}`,
+			emittedType,
+		});
+	await append(promotion, CD_EVENTS.EnvPromoteRequested, {
+		promotionId,
+		buildId,
+		targetCampIds: ["eu"],
+		idempotencyKey: DRIVER_ONLY_PREFIX + ids.planId,
+		requestedBy: "owner",
+	});
+	await step("gated", "allow gate_1");
+	const set = toJson(
+		SetRecordSchema,
+		create(SetRecordSchema, {
+			schemaVersion: "hobo.cd.set/v1",
+			setId,
+			tenant,
+			campId: "eu",
+			buildId,
+			planHash: digest,
+			contentHash: digest,
+			resolvedSetDigest: digest,
+			resolvedSetBytes: 1n,
+			origin: SetOrigin.PROMOTION,
+			gateDecisionId: "gate_1",
+			createdAt: new Date(ctx.now()).toISOString(),
+		}),
+	);
+	if (!isJsonObject(set)) throw new Error("Invalid Set");
+	await append(CD_STREAMS.campSpec("eu"), CD_EVENTS.SetCreated, set);
+	await step("applied", setId);
+	const report = (type: string, code?: string) =>
+		append(CD_STREAMS.campStatus("eu"), type, {
+			observation: {
+				campId: "eu",
+				setId,
+				...(code && { reasons: [{ code }] }),
+			},
+		});
+	for (let i = 0; i < 250; i++) await report(CD_EVENTS.Converged);
+	await report(CD_EVENTS.ReconcileBlocked, "lease-held");
+	await report(CD_EVENTS.ReconcileBlocked, "lease-held");
+	await report(CD_EVENTS.Converged);
+	const { value } = await json(
+		await api.handle(
+			get(`/v1/cd/plans/${ids.planId}`),
+			new AbortController().signal,
+		),
+	);
+	expect(
+		value.trails.map((item: { type: string; reason?: string }) => [
+			item.type,
+			item.reason,
+		]),
+	).toEqual([
+		["promotion.requested", undefined],
+		["gate.decided", "allow"],
+		[CD_EVENTS.Converged, undefined],
+		[CD_EVENTS.ReconcileBlocked, "lease-held"],
+		[CD_EVENTS.Converged, undefined],
+	]);
+	const streamed = await text(
+		await api.handle(
+			get("/v1/cd/stream?scope=releases"),
+			new AbortController().signal,
+		),
+	);
+	expect(streamed.match(/event: deployment\.Converged/gu)).toHaveLength(2);
 });

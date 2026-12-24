@@ -1,19 +1,11 @@
 /**
  * Stable HoBo error codes for the ttl.sh ephemeral artifact transport.
  *
- * Two of these codes carry most of the meaning of this package.
- *
  * `CREDENTIAL_REFUSED` is not a failure to authenticate — it is this package
  * refusing to *try*. ttl.sh documents no authentication, so a credential heading
  * towards it could only be an accident (an ambient Docker config, a proxy that
  * adds a header, a helper written for a private registry), and the consequence of
  * that accident is a secret mailed to an anonymous public service.
- *
- * `LEASE_EXPIRED` is the registry's only teardown. There is nothing to delete and
- * nothing to release; artifacts simply stop existing. A 404 is therefore the
- * expected end state rather than a failure to explain away, which is why it maps
- * here and is **not** retryable: the fix is a new push, and a retry loop against a
- * reaped artifact is a loop that ends at a timeout.
  *
  * Registry and tool text is never interpolated verbatim. Anyone can push a
  * repository name to ttl.sh, so its error bodies are attacker-influenced, and an
@@ -45,6 +37,8 @@ export const TTL_SH_ERROR_CODES = [
 	"REFERENCE_REUSED",
 	/** The TTL has elapsed, so the registry has deleted the artifact. */
 	"LEASE_EXPIRED",
+	"MISSING_BEFORE_EXPIRY",
+	"ARTIFACT_NOT_FOUND",
 	/** Asked to hold something this transport must not hold. */
 	"ARTIFACT_DURABLE_USE_REFUSED",
 	/** The promotion destination is not a registry anybody is responsible for. */
@@ -221,6 +215,40 @@ export function isTtlShProviderError(
 	return value instanceof TtlShProviderError;
 }
 
+export type TtlShLeaseReading = {
+	readonly expiresAtMs: number;
+	readonly nowMs: number;
+};
+
+function missingArtifactError(
+	lease: TtlShLeaseReading | undefined,
+	detail: TtlShErrorDetail,
+): TtlShProviderError {
+	if (
+		lease === undefined ||
+		!Number.isFinite(lease.expiresAtMs) ||
+		!Number.isFinite(lease.nowMs)
+	) {
+		return new TtlShProviderError(
+			"ARTIFACT_NOT_FOUND",
+			"ttl.sh returned 404 for an artifact with no known expiry; it may never have been pushed, or its TTL may have elapsed. Push again rather than retrying.",
+			{ detail },
+		);
+	}
+	if (lease.expiresAtMs <= lease.nowMs) {
+		return new TtlShProviderError(
+			"LEASE_EXPIRED",
+			"ttl.sh returned 404; the artifact's TTL has elapsed. Push again rather than retrying.",
+			{ detail },
+		);
+	}
+	return new TtlShProviderError(
+		"MISSING_BEFORE_EXPIRY",
+		"ttl.sh returned 404 before the artifact's TTL elapsed; the registry no longer has it, or the push never landed. Push again rather than retrying.",
+		{ detail },
+	);
+}
+
 /** Methods whose repetition is free of consequence. */
 const IDEMPOTENT: readonly string[] = ["GET", "HEAD"];
 
@@ -237,6 +265,7 @@ export function ttlShErrorForStatus(
 		readonly method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
 		readonly body?: string;
 		readonly retryAfterMs?: number;
+		readonly lease?: TtlShLeaseReading;
 	},
 ): TtlShProviderError {
 	const body =
@@ -253,13 +282,7 @@ export function ttlShErrorForStatus(
 			{ detail },
 		);
 	}
-	if (status === 404) {
-		return new TtlShProviderError(
-			"LEASE_EXPIRED",
-			"ttl.sh returned 404; the artifact's TTL has elapsed or it was never pushed. Push again rather than retrying.",
-			{ detail },
-		);
-	}
+	if (status === 404) return missingArtifactError(options.lease, detail);
 	if (status === 429) {
 		return new TtlShProviderError(
 			"PROVIDER_RATE_LIMITED",

@@ -10,9 +10,10 @@
  * Absent beats optimistic: an unset structured capability fails a `required`
  * feature gate, and that is the correct outcome for something unverified.
  */
-import type {
-	ProfileImplementation,
-	SelectionCandidate,
+import {
+	type ProfileImplementation,
+	providerEvidenceExpiresAtMs,
+	type SelectionCandidate,
 } from "@hobo/manifest-profiles";
 
 import {
@@ -23,8 +24,6 @@ import {
 
 /** Date a human read the official sources listed in the README. */
 export const NEON_EVIDENCE_CHECKED_AT = "2026-08-08";
-
-const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 
 export const NEON_CONFORMANCE_REF =
 	"hobo.conformance/data.postgres/v1#neon.claimable-postgres@2026-08-08";
@@ -97,7 +96,7 @@ export function createNeonClaimablePostgresCandidate(
 		providerClass: "verified-emerging",
 		evidenceExpiresAtMs:
 			overrides.evidenceExpiresAtMs ??
-			Date.parse(NEON_EVIDENCE_CHECKED_AT) + NINETY_DAYS_MS,
+			providerEvidenceExpiresAtMs(NEON_EVIDENCE_CHECKED_AT),
 		evidenceSignatureValid: overrides.evidenceSignatureValid ?? true,
 		// The owner can rotate the role password after the claim, which is what
 		// finally removes the creating party's authority. Until then it is
@@ -117,12 +116,11 @@ export function createNeonClaimablePostgresCandidate(
 		supportsRevocation: true,
 		// Anonymous, on the provider's free allowance. HoBo sponsors nothing.
 		sponsorExposureMinorUnits: 0,
-		hasRegisteredDriver: overrides.hasRegisteredDriver ?? true,
+		hasRegisteredDriver: overrides.hasRegisteredDriver ?? false,
 		secretCustodyAvailable: overrides.secretCustodyAvailable ?? true,
 	};
 }
 
-/** Default candidate. Re-sign the evidence before catalog publication. */
 export const NEON_CLAIMABLE_POSTGRES_CANDIDATE: SelectionCandidate =
 	createNeonClaimablePostgresCandidate();
 

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fromJson, type JsonObject, toJson } from "@bufbuild/protobuf";
+import { EVENTSTORE_LIMITS } from "@hobo/core";
 import { expect, it } from "vitest";
 import { BuildRecordSchema } from "../../src/_generated/cd_pb.js";
 import { sha256Digest } from "../../src/artifacts/digest.js";
@@ -424,4 +425,29 @@ it("requires an explicit matching key and verified normalized bytes for multi-me
 		).toBe(false);
 	}
 	expect(store.appendCalls).toBe(1);
+});
+
+it("reads a Set recorded after the first page of a long journal", async () => {
+	const store = new MemoryEventStore();
+	await store.append(CD_STREAMS.build(ID), [...CORPUS], opts);
+	await store.append(
+		"host-status",
+		Array.from({ length: EVENTSTORE_LIMITS.maxReadPage }, () => ({
+			type: "deployment.StatusObserved",
+			data: {},
+		})),
+		opts,
+	);
+	await store.append(CD_STREAMS.campSpec(golden.campId), golden.events, opts);
+	const input = { store, tenant: TENANT };
+	const project = createReleaseUpgradeProjector(TENANT, store);
+	for (const result of [await projectReleaseUpgrade(input), await project({})])
+		expect(result).toMatchObject({
+			ok: true,
+			value: {
+				camps: expect.arrayContaining([
+					expect.objectContaining({ setId: golden.expected.currentSetId }),
+				]),
+			},
+		});
 });

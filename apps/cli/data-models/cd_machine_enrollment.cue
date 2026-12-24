@@ -32,7 +32,7 @@ import "list"
 		configurationDigest: #Hash
 		service:             #Id
 		kind!:               "static"
-		build:             #Hash
+		build:               #Hash
 		artifactDigest:      #Hash
 	}
 }
