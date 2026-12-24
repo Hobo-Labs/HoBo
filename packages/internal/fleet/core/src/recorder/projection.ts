@@ -4,6 +4,7 @@ import {
 	type EventEnvelope,
 	type EventPosition,
 	type JsonObject,
+	readJournal,
 } from "@hobo/core";
 import { toBinary } from "@hobo/core/protobuf";
 import {
@@ -151,8 +152,9 @@ export function projection(deps: ProjectionDeps) {
 	}
 
 	async function catchUp(): Promise<void> {
-		const options = position === undefined ? {} : { after: position };
-		for await (const positioned of deps.store.readAll(options)) {
+		for await (const positioned of readJournal(deps.store, {
+			after: position,
+		})) {
 			apply(positioned.event);
 			position = positioned.position;
 		}

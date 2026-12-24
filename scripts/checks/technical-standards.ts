@@ -4,6 +4,7 @@ import { wholeRepoCheckFindings } from "../dev/whole-repo-checks.mts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { duplicateManifestKeys } from "./duplicate-manifest-keys.mts";
 import { trackedEmptyTestCommandFindings } from "./empty-test-commands.mts";
+import { trackedGatedTestFindings } from "./gated-tests.mts";
 import { reportLeftovers } from "./ledger-findings.mts";
 import {
 	PINNED_FETCH_HELPER,
@@ -402,8 +403,9 @@ for (const line of automationChanges.split("\n")) {
 const rootScripts: Record<string, string> | undefined = JSON.parse(
 	readFileSync("package.json", "utf8"),
 ).scripts;
+const callers = rootScripts ? ciCallers() : [];
 const unreachedFindings = rootScripts
-	? unreachedCommandFindings(rootScripts, ciCallers())
+	? unreachedCommandFindings(rootScripts, callers)
 	: { refused: [], leftover: [] };
 reportLeftovers("LOCAL_ONLY_COMMANDS", unreachedFindings.leftover);
 if (unreachedFindings.refused.length > 0) {
@@ -423,6 +425,19 @@ if (emptyFindings.length > 0) {
 		[
 			"A test command that selects no test passes without testing anything. Point it at the tests it names, or remove it with its docs (scripts/checks/empty-test-commands.mts):",
 			...emptyFindings.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
+const gatedFindings = rootScripts
+	? trackedGatedTestFindings(rootScripts, callers)
+	: { refused: [], leftover: [] };
+reportLeftovers("GATE_DECLARATIONS", gatedFindings.leftover);
+if (gatedFindings.refused.length > 0) {
+	fail(
+		[
+			"A test that runs only when a variable is set passes without running when nothing sets it. Run the file in a CI lane that sets the variable (scripts/ci/lanes), or declare in GATE_DECLARATIONS (scripts/checks/gated-tests.mts) what it needs that CI must not have:",
+			...gatedFindings.refused.map((finding) => `- ${finding}`),
 		].join("\n"),
 	);
 }

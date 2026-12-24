@@ -16,7 +16,7 @@ it("supports only the deployed preview suite, without reading a deployment", asy
 	});
 	const campId = "relay/preview" as CampId;
 	expect(
-		await suites.supports?.({ suite: RELAY_PREVIEW_DEPLOYMENT_SUITE, campId }),
+		await suites.supports({ suite: RELAY_PREVIEW_DEPLOYMENT_SUITE, campId }),
 	).toBe(true);
-	expect(await suites.supports?.({ suite: "absent", campId })).toBe(false);
+	expect(await suites.supports({ suite: "absent", campId })).toBe(false);
 });
