@@ -29,7 +29,12 @@ import type {
 	ReconcilerTransport,
 	TelemetrySink,
 } from "../ports.js";
-import { abortableSleep, backoffMs } from "./backoff.js";
+import {
+	abortableSleep,
+	backoffMs,
+	LEASE_HELD_BACKOFF,
+	RECONCILE_BACKOFF,
+} from "./backoff.js";
 import {
 	type DeparturePlan,
 	type DirectedRealizeInput,
@@ -103,10 +108,12 @@ function withReasons(
 export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 	const memory = new Map<CampId, CampMemory>();
 	const held = new Map<CampId, ReconcilerLease>();
+	const passes = new Map<CampId, AbortController>();
 	const observeIntervalMs =
 		d.observeIntervalMs ?? RECONCILE_OBSERVE_INTERVAL_MS;
 	const maxRemediations = d.maxRemediations ?? 1;
 	const sleep = d.sleep ?? abortableSleep;
+	const hosted = d.mode !== ReconcilerMode.AGENT;
 	const principal: PrincipalRef = d.principal ?? {
 		kind: "service",
 		id: `cd-reconciler:${d.reconcilerId}`,
@@ -516,7 +523,8 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 			if (
 				previous &&
 				previous.status === observed.status &&
-				previous.setId === observed.setId
+				previous.setId === observed.setId &&
+				driftFindings(previous).length === 0
 			)
 				return observed;
 			return report(lease, observed);
@@ -587,6 +595,10 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 				await report(lease, withReasons(observed, [detected]));
 				m.remediations.set(fingerprint, prior + 1);
 				const after = await mutate(lease, change, input, ctx);
+				if (passes.get(lease.campId)?.signal.aborted) {
+					m.remediations.set(fingerprint, prior);
+					m.lastDriftFingerprint = undefined;
+				}
 				if (!after) return observed;
 				const remediated =
 					after.status === ReconcileStatus.CONVERGED
@@ -598,7 +610,11 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 								),
 							])
 						: after;
-				if (remediated.status === ReconcileStatus.CONVERGED)
+				if (
+					remediated.status === ReconcileStatus.CONVERGED ||
+					(remediated.status === ReconcileStatus.BLOCKED &&
+						driftFindings(remediated).length === 0)
+				)
 					m.lastDriftFingerprint = undefined;
 				return report(lease, remediated);
 			}
@@ -634,19 +650,62 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 		return claimed.value;
 	}
 
+	function lose(campId: CampId): void {
+		held.delete(campId);
+		passes.get(campId)?.abort();
+	}
+
+	function watchLeases(signal?: AbortSignal): () => void {
+		if (!hosted) return () => {};
+		const renewing = new WeakSet<ReconcilerLease>();
+		async function renew(lease: ReconcilerLease): Promise<void> {
+			renewing.add(lease);
+			const renewed = await d.transport.renew(lease);
+			const now = held.get(lease.campId);
+			if (now?.fence !== lease.fence) return;
+			if (renewed.ok) {
+				if (renewed.value.expiresAtMs > now.expiresAtMs)
+					held.set(lease.campId, renewed.value);
+			} else if (renewed.reasons.every((r) => r.code === "store-unavailable"))
+				renewing.delete(lease);
+			else lose(lease.campId);
+		}
+		const timer = setInterval(() => {
+			if (signal?.aborted) return clearInterval(timer);
+			for (const lease of [...held.values()]) {
+				const left = lease.expiresAtMs - d.now();
+				if (left <= 2 * CD_DEFAULTS.serviceTickMs) lose(lease.campId);
+				else if (
+					left <= CD_DEFAULTS.leaseTtlMs - CD_DEFAULTS.leaseRenewMs &&
+					!renewing.has(lease)
+				)
+					renew(lease).catch(() => renewing.delete(lease));
+			}
+		}, CD_DEFAULTS.serviceTickMs);
+		timer.unref();
+		return () => clearInterval(timer);
+	}
+
 	async function pass(
 		campId: CampId,
-		ctx: CdContext,
+		outer: CdContext,
 		hold: boolean,
 	): Promise<ReconcileObservationRecord> {
 		const started = d.now();
 		const m = mem(campId);
-		if (ctx.signal?.aborted) return cancelled(campId, m.current?.set.setId);
+		if (outer.signal?.aborted) return cancelled(campId, m.current?.set.setId);
 		const got = await lease(campId);
 		if (Array.isArray(got)) {
-			m.attempt += 1;
+			const leaseHeld = hosted && got.some(({ code }) => code === "lease-held");
+			if (!leaseHeld) m.attempt += 1;
 			m.nextAttemptAtMs =
-				d.now() + backoffMs(d.reconcilerId, campId, m.attempt);
+				d.now() +
+				backoffMs(
+					d.reconcilerId,
+					campId,
+					m.attempt,
+					leaseHeld ? LEASE_HELD_BACKOFF : RECONCILE_BACKOFF,
+				);
 			await metric([point(RECONCILE_METRICS.leaseRefused, 1, campId)]);
 			return blockedObservation({
 				campId,
@@ -658,17 +717,24 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 			});
 		}
 		const current = got;
+		const lost = new AbortController();
+		passes.set(campId, lost);
+		const signal = outer.signal
+			? AbortSignal.any([outer.signal, lost.signal])
+			: lost.signal;
+		const ctx = { ...outer, signal };
+		const unwatch = hold ? undefined : watchLeases(outer.signal);
 		let observation: ReconcileObservationRecord | undefined;
 		try {
-			if (ctx.signal?.aborted)
+			if (signal.aborted)
 				return cancelled(campId, m.current?.set.setId, current.fence);
 			let newest: DesiredStateChange | undefined;
 			for await (const change of d.transport.feed({
 				lease: current,
-				signal: ctx.signal ?? new AbortController().signal,
+				signal,
 			}))
 				newest = change;
-			if (ctx.signal?.aborted)
+			if (signal.aborted)
 				return cancelled(campId, newest?.set.setId, current.fence);
 			if (newest) observation = await apply(current, newest, ctx);
 			else if (
@@ -688,7 +754,10 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 						observedAt: new Date(d.now()).toISOString(),
 					});
 		} finally {
-			if (!hold) {
+			unwatch?.();
+			const newest = passes.get(campId) === lost;
+			if (newest) passes.delete(campId);
+			if (!hold && newest) {
 				held.delete(campId);
 				await d.transport.release(current);
 			}
@@ -742,6 +811,7 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 		},
 		async run(signal: AbortSignal): Promise<void> {
 			const ctx = contextFor(signal);
+			const unwatch = watchLeases(signal);
 			try {
 				while (!signal.aborted) {
 					for (const campId of d.campIds) {
@@ -753,6 +823,7 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 					await sleep(CD_DEFAULTS.serviceTickMs, signal);
 				}
 			} finally {
+				unwatch();
 				for (const lease of held.values()) await d.transport.release(lease);
 				held.clear();
 			}

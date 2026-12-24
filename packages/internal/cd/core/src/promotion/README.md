@@ -82,9 +82,26 @@ because a database dropped its connection (`trails-migration-error`). Both leave
 the promotion in progress. The service waits 10 s before it claims the Camp and
 asks Trails again, then doubles the wait up to 640 s. An attempt that could not
 run also counts as a step error in the metrics. A migration that failed and
-restored its snapshot (`trails-migration-failed`) ends the promotion. The wait is kept in memory,
+restored its snapshot (`trails-migration-failed`) ends the promotion.
+The wait is kept in memory,
 so a restarted worker asks once more. A tick for one `promotionId` asks at once,
 because its caller, such as a release canary, has its own deadline.
+
+An `expand` that cannot succeed until someone changes the setup also ends the
+promotion, as `trails-migration-refused` with the code of the cause:
+
+| Code | Cause |
+| --- | --- |
+| `42501` | A missing permission |
+| `28000`, `28P01` | The server rejected the role |
+| `3D000` | The database does not exist |
+| `55000` | The source does not run with `wal_level = logical` |
+| A code of the data engine | It refuses the schema, plan, record or options |
+
+Correct the cause and promote again. Every other error is retried, because it may
+pass by itself. To stop a promotion that keeps retrying, promote another build to
+the Camp; it supersedes this one. A `contract` is always retried, because
+authority may already have moved.
 
 A claim whose lease lapsed, or whose rollback could not record its result,
 leaves the Camp in doubt. So does a rollback effect that fails without a
@@ -458,8 +475,8 @@ The service checks lineage, traffic capability and suite availability
 before admission. For each target Camp it asks `VerifyPort.supports` about
 every external verification suite and SUITE hook. The query must have no side
 effects. A `false` answer refuses the promotion before any write. If the query
-fails, the request throws without writing and the caller retries it. A runner
-that does not implement `supports` is admitted and fails when the suite runs.
+fails, the request throws without writing and the caller retries it. Every
+runner must implement `supports`.
 The driver requires a verified healthy predecessor at the target.
 The route observer must independently attest the active Set and digest,
 measurement time and consecutive healthy samples. Return no evidence when

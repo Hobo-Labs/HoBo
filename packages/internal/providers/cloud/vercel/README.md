@@ -140,10 +140,13 @@ not run against Vercel.
 Both ownership facts are verified **independently** — a provider "yes" is not
 verification:
 
-- **Project** — `verifyProjectOwnership` requires the `accountId` on
-  `GET /v9/projects/{idOrName}` to have moved *and* the sponsoring credential to
-  have lost access. `verifyTransferAcceptanceCallback` checks the HMAC-SHA256
-  webhook signature when a callback is configured.
+- **Project** — `verifyProjectOwnership` answers `verified` only when
+  `GET /v9/projects/{idOrName}` names the expected `accountId` and shows no
+  running transfer. A running transfer to that account is `pending`, and so is
+  an accepted one that the sponsor cannot see finish, even when it can no longer
+  read the project at all. Everything else is `not-verified`.
+  `verifyTransferAcceptanceCallback` checks the HMAC-SHA256 webhook signature
+  when a callback is configured; it proves acceptance, not completion.
 - **Associated resource** — `verifyAssociatedResourceOwnership` goes through an
   injected `AssociatedResourceOwnershipProbe`. Vercel exposes no
   claims-generator-side endpoint for this, so the port is the honest shape;
@@ -225,7 +228,7 @@ and bounded response size and timeout.
 
 An ambiguous timeout is resolved by observation, not retry:
 `observeOrAdoptProject` adopts the existing project when it is already there and
-reports the already-transferred and unreachable cases distinctly, so a repeated
+reports the transferring, already-transferred and unreachable cases distinctly, so a repeated
 bootstrap cannot double-create.
 
 Tests are offline. Fixtures under `test/fixtures/` carry obviously fake

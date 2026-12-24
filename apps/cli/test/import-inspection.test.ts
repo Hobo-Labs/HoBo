@@ -543,6 +543,90 @@ it("inventories a Compose web, worker and database stack once", async () => {
 	expect(Object.keys(blockers)).toEqual(["secret/session"]);
 });
 
+it("separates database images by repository and asks about other stored data", async () => {
+	const digest = `@sha256:${"a".repeat(64)}`;
+	const databases = [
+		"postgis/postgis:18-3.6",
+		"bitnami/postgresql",
+		`docker.io/pgvector/pgvector:pg18${digest}`,
+		"timescale/timescaledb-ha:pg18",
+		"registry.example:5000/mirror/percona/percona-server:8.4",
+		`valkey/valkey${digest}`,
+		"container-registry.oracle.com/mysql/community-server:8.4",
+		"mongodb/mongodb-atlas-local:8",
+		"registry.example/rhel9/postgresql-15:latest",
+		"quay.io/sclorg/mysql-80-c9s",
+	];
+	const volumes = [{ type: "volume", source: "data" }];
+	const { inventory, data } = await inspectCompose({
+		services: {
+			...Object.fromEntries(
+				databases.map((image, index) => [`db-${index}`, { image, volumes }]),
+			),
+			unknown: { image: "vendor/store:2", volumes },
+			nightly: {
+				image: "vendor/store:2",
+				labels: ["hobo.schedule=0 5 * * *"],
+				volumes,
+			},
+			backup: {
+				image: "postgres:18",
+				labels: ["hobo.schedule=0 5 * * *"],
+				volumes,
+			},
+			anonymous: {
+				image: "vendor/store:2",
+				volumes: [{ type: "volume", target: "/var/lib/store" }],
+			},
+			shared: { image: "vendor/store:2", volumes_from: ["built"] },
+			viewer: { image: "vendor/viewer:2", volumes_from: ["built:ro"] },
+			server: { image: "vendor/community-server:1" },
+			reader: {
+				image: "vendor/reader:2",
+				volumes: [{ type: "volume", source: "data", read_only: true }],
+			},
+			built: { image: "team/app", build: { context: "." }, volumes },
+			exporter: { image: "vendor/postgres-exporter:1" },
+		},
+		volumes: { data: null },
+	});
+	expect(inventory).toEqual({
+		...Object.fromEntries(
+			databases.map((_, index) => [
+				`service/db-${index}`,
+				"database move-separately",
+			]),
+		),
+		"service/unknown": "worker move-separately",
+		"service/nightly": "scheduled-job move-separately",
+		"service/backup": "scheduled-job recreate",
+		"service/anonymous": "worker unsupported",
+		"service/shared": "worker move-separately",
+		"service/viewer": "worker recreate",
+		"service/server": "worker recreate",
+		"service/reader": "worker recreate",
+		"service/built": "worker recreate",
+		"service/exporter": "worker recreate",
+		"volume/data": "volume move-separately",
+	});
+	const asked = data.entries.filter(({ reason }: { reason: string }) =>
+		reason.includes("Ask its owner"),
+	);
+	expect(asked.map(({ id }: { id: string }) => id)).toEqual([
+		"service/anonymous",
+		"service/nightly",
+		"service/shared",
+		"service/unknown",
+	]);
+	expect(asked[1].reason).toContain("stop the source schedule");
+	expect(data.plan.blockers).toEqual([
+		{
+			id: "service/anonymous",
+			instruction: expect.stringMatching(/undeclared volumes/u),
+		},
+	]);
+});
+
 it("reads Compose names through their defaults and blocks the rest", async () => {
 	const { inventory, output } = await inspectCompose({
 		services: {

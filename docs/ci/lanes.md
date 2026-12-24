@@ -358,8 +358,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   preparation hook can finish without a second install. A group of
   workspace test shards installs the packages for its own shards. If any of
   those shards needs the complete lockfile, the group installs everything. The
-  data-live group installs its data, broker and CI core packages and their
-  dependencies: 95 of 232 projects on 2026-12-23. A full install there took
+  data-live group installs its data, broker, CI core, journal and tenant packages and their
+  dependencies: 96 of 232 projects on 2026-12-23. A full install there took
   40–48 seconds; the 64-project pricing install took 20–26 seconds. The
   pr-affected group installs `@hobo/ci-dagger`, the affected packages and the
   packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs.
@@ -1030,7 +1030,8 @@ added.
 The `fleet-integration` lane runs on pull requests that change the fleet's authority, core, NATS or p2p
 package. It runs the NATS suites, the authority's restore and rotation suites and the p2p suite, which those
 packages' own `test` scripts exclude. `nats-server` comes from `mise.toml`; the iroh relay is a download
-fetched with `fetchPinned`, which refuses other bytes than the pinned digest names. A merge group runs the lane only when it is validated as a refreshed pull
+fetched with `fetchPinned`, which refuses other bytes than the pinned digest names, so the lane lists GitHub under
+`downloads`. A merge group runs the lane only when it is validated as a refreshed pull
 request.
 
 The sandbox suites (`fleet/agent/test/sandbox/isolation` and `fleet/authority/acceptance/enroll-and-run`) need
@@ -1046,6 +1047,15 @@ runs it only when it is validated as a refreshed pull request.
 
 It is separate from `data-live` because the CLI's imports would select that lane on 49 of the last 60 changes
 to `main` instead of 24 (measured on 2026-12-23).
+
+## Better Auth on PostgreSQL
+
+The `better-auth-postgres` lane runs on pull requests that change `@hobo/identity-better-auth`,
+`@hobo/packs-better-auth`, the Better Auth tests of `@hobo/iac-alchemy` or the PostgreSQL code under them. It
+starts the PostgreSQL 16 image that `data-live` pins and runs the session store and store migration suites, and
+the suite that shares sessions between server processes. Workspace shards skip all three for want of a server.
+The lane fails when a test is skipped. It lists GitHub under `downloads`, because the root Vitest config fetches the
+pinned wasmtime. A merge group runs it only when it is validated as a refreshed pull request.
 
 ## Live Valkey and Dapr
 

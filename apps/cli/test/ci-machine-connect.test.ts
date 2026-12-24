@@ -412,15 +412,19 @@ describe("hobo ci machine connect", () => {
 		const stdin = vi
 			.spyOn(process, "stdin", "get")
 			.mockReturnValue(new PassThrough() as never);
-		const before = new Set(process.listeners("SIGTERM"));
-		const added = () =>
-			process.listeners("SIGTERM").filter((v) => !before.has(v));
+		const before = process.listeners("SIGTERM");
 		try {
 			const { result } = await composed([], { executor: () => neverRuns });
-			await vi.waitFor(() => expect(added()).toHaveLength(1));
+			await vi.waitFor(() =>
+				expect(process.listenerCount("SIGTERM")).toBe(before.length + 1),
+			);
 			process.emit("SIGTERM");
 			expect((await result).exitCode).toBe(0);
-			expect(added()).toEqual([]);
+			expect(
+				process
+					.listeners("SIGTERM")
+					.filter((listener) => !before.includes(listener)),
+			).toEqual([]);
 		} finally {
 			stdin.mockRestore();
 		}

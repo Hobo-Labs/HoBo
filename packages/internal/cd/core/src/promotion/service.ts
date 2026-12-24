@@ -155,7 +155,6 @@ export type PromotionServiceDeps = Parameters<
 	CdFactories["createPromotionService"]
 >[0] & {
 	readonly traffic?: Pick<TrafficShifter, "offerings">;
-	readonly suitesConfigured?: boolean;
 	readonly previewReservations?: {
 		sweep: (activeCamps: ReadonlySet<string>) => Promise<void>;
 	};
@@ -1937,10 +1936,14 @@ export function createPromotionService(
 		);
 		if (ran.ok) migrationWaits.delete(key);
 		else {
-			if (ran.reasons.some(({ code }) => code === TRAILS_REASON.error))
+			const stopped = ran.reasons.find(
+				({ code }) =>
+					code === TRAILS_REASON.error || code === TRAILS_REASON.refused,
+			);
+			if (stopped)
 				metric(PROMOTION_METRIC.stepError, ctx.now(), {
 					camp: campId,
-					reason: TRAILS_REASON.error,
+					reason: stopped.code,
 				});
 			const attempts = (last?.attempts ?? 0) + 1;
 			migrationWaits.set(key, {
@@ -2486,12 +2489,6 @@ export function createPromotionService(
 		);
 	}
 
-	async function supportsSuite(target: SuiteTarget): Promise<boolean> {
-		return d.suites.supports
-			? (await d.suites.supports(target)) === true
-			: d.suitesConfigured !== false;
-	}
-
 	async function unsupportedSuite(
 		policy: ParsedVerificationSpec,
 		node: PipelineNodeRecord | undefined,
@@ -2507,7 +2504,8 @@ export function createPromotionService(
 		]);
 		for (const suite of suites)
 			for (const campId of targets)
-				if (!(await supportsSuite({ suite, campId }))) return { suite, campId };
+				if ((await d.suites.supports({ suite, campId })) !== true)
+					return { suite, campId };
 		return undefined;
 	}
 

@@ -21,7 +21,7 @@
       ],
       "request": {
         "method": "GET",
-        "path": "/repos/octo/app/contents/.hobo%2Fci.json"
+        "path": "/repos/octo/app/contents/.hobo/ci.json"
       },
       "response": {
         "status": 200,
