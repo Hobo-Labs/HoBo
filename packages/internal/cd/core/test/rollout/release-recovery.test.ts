@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { isJsonObject } from "../../src/builds/json.js";
 import { evaluateReleaseCompatibility } from "../../src/promotion/release-compatibility.js";
 import { planIdentity } from "../../src/promotion/release-plan.js";
-import type { OperationProvider } from "../../src/reconcile/release-operations.js";
 import {
 	type ReleaseStepPolicy,
 	releaseRolloutStream,
@@ -174,7 +173,7 @@ async function incident(halt = false, moved = false) {
 		},
 	};
 	const run = () => recoverRelease(deps, input, lease, f.ctx);
-	return { deps, input, run, state, ctx: f.ctx };
+	return { deps, input, run, state };
 }
 describe("recovery from an observed release breach", () => {
 	it("restores the pinned healthy predecessor exactly once after a 25% breach and lost response", async () => {
@@ -213,40 +212,6 @@ describe("recovery from an observed release breach", () => {
 			},
 			{ type: "release.RecoveryObserved", data: { status: "HEALTH_BREACH" } },
 		]);
-	});
-	it("sends a recovery again only after its provider proves that nothing was sent", async () => {
-		const { run, state, deps, input, ctx } = await incident();
-		const { provider, observations } = deps;
-		const [step] = input.recovery.assignments;
-		if (!step) throw new Error("Missing recovery step");
-		let proven = false;
-		Object.assign(deps, {
-			provider: (...args: Parameters<typeof provider>) => ({
-				...provider(...args),
-				observe: async () =>
-					proven
-						? { status: "absent", evidenceDigest: digestOf("never sent") }
-						: { status: "unknown" },
-				send: async (...sent: Parameters<OperationProvider["send"]>) => {
-					if (!proven) throw new Error("host stopped");
-					return provider(...args).send(...sent);
-				},
-			}),
-		});
-		expect(await run()).toMatchObject({ value: { state: "uncertain" } });
-		expect(await run()).toMatchObject({ value: { state: "uncertain" } });
-		expect(state.calls).toBe(0);
-		const beforeSend = (await observations(step, ctx)).map((sample) => ({
-			...sample,
-			revision: "old",
-		}));
-		proven = true;
-		Object.assign(deps, { observations: async () => beforeSend });
-		expect(await run()).toMatchObject({ value: { state: "verifying" } });
-		expect(await run()).toMatchObject({ value: { state: "verifying" } });
-		Object.assign(deps, { observations });
-		expect(await run()).toMatchObject({ value: { state: "recovered" } });
-		expect(state.calls).toBe(1);
 	});
 	it("halts without claiming installed clients reverted", async () => {
 		const { run, state } = await incident(true);

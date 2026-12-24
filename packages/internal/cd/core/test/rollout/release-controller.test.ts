@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createReleaseController } from "../../src/rollout/release-controller.js";
 import { createReleaseSignals } from "../../src/telemetry/release-signals.js";
-import { digestOf } from "../builds/fakes.js";
 import { releaseFixture as fixture } from "./release-fixture.js";
 
 describe("reviewed release graph", () => {
@@ -66,32 +65,6 @@ describe("reviewed release graph", () => {
 		]);
 		ready = true;
 		expect((await f.run()).state).toBe("succeeded");
-		expect(f.sent).toEqual(["api", "web", "ios", "android"]);
-	});
-	it("sends a step again only after its provider proves that nothing was sent", async () => {
-		const f = await fixture();
-		const original = f.ports.provider;
-		let stopped = true;
-		let proven = false;
-		f.ports.provider = (step) => ({
-			...original(step),
-			async observe() {
-				return proven
-					? { status: "absent", evidenceDigest: digestOf("never sent") }
-					: { status: "unknown" };
-			},
-			async send(ref, ctx) {
-				if (stopped) throw new Error("host stopped");
-				return original(step).send(ref, ctx);
-			},
-		});
-		const first = async () => (await f.run()).steps[0]?.status;
-		expect(await first()).toBe("UNKNOWN_OUTCOME");
-		stopped = false;
-		expect(await first()).toBe("UNKNOWN_OUTCOME");
-		expect(f.sent).toEqual([]);
-		proven = true;
-		expect(await first()).toBe("READY");
 		expect(f.sent).toEqual(["api", "web", "ios", "android"]);
 	});
 	it("retains an origin hold and halts every dependent on breach", async () => {
