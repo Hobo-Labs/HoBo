@@ -349,6 +349,26 @@ function membersByName(list: readonly Member[]) {
 	return result;
 }
 
+export async function mountedVolumes(projectName: string, run = dockerCommand) {
+	const ids = await run([
+		"ps",
+		"--all",
+		"--quiet",
+		"--no-trunc",
+		...projectFilter(projectName),
+	]);
+	if (!ids) return [];
+	const names = await run([
+		"inspect",
+		"--type",
+		"container",
+		"--format",
+		'{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}',
+		...ids.split("\n"),
+	]);
+	return [...new Set(names.split("\n").filter(Boolean))].sort();
+}
+
 export async function hasProjectContainers(
 	projectName: string,
 	run = dockerCommand,

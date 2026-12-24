@@ -48,6 +48,217 @@ async function repository(
 const order = (...steps: readonly string[]): string =>
 	JSON.stringify({ runnerOrder: { steps: steps.map((key) => ({ key })) } });
 
+const STUDIO = {
+	id: "m1",
+	name: "studio",
+	runsOn: "hobo-machine-m1",
+	labels: ["self-hosted"],
+	online: true,
+	paused: false,
+	slots: 1,
+	busy: 0,
+	sharing: "anyone",
+	ownerId: "42",
+	ownerCanRead: true,
+	lastPickedAtMs: 0,
+};
+const USED_UP = { usedMinutes: 2000, includedMinutes: 2000 };
+const LIMITED_ORDER = [
+	{ key: "machine" },
+	{ key: "github", minutesLimitPercent: 100 },
+	{ key: "depot", spendLimitUsd: 50 },
+];
+const ASKS = [
+	"--machine",
+	"self-hosted",
+	"--github",
+	"ubuntu-24.04",
+	"--depot",
+	"depot-ubuntu-24.04",
+];
+const NO_MACHINE = {
+	key: "machine",
+	reason: "no_machine",
+	detail: "self-hosted",
+};
+const NO_MINUTES = {
+	key: "github",
+	reason: "minutes_limit",
+	detail: "2000 of 2000 included minutes used; the limit is 100%",
+};
+const VENDOR_DEPOT = {
+	status: "vendor-list",
+	provider: "depot",
+	usdPerMinute: "0.006",
+	billing: "per-second",
+};
+
+type PreviewCase = Readonly<{
+	name: string;
+	steps: readonly object[];
+	facts: object;
+	asks: readonly string[];
+	winner: Readonly<{ step: string; runner: string }> | undefined;
+	skipped: readonly Readonly<{
+		key: string;
+		reason: string;
+		detail?: string;
+	}>[];
+	reasons: readonly string[];
+	listPrice: object;
+	priceText: string;
+}>;
+
+const PREVIEWS: readonly PreviewCase[] = [
+	{
+		name: "a machine is available",
+		steps: LIMITED_ORDER,
+		facts: { machines: [STUDIO], minutes: USED_UP, spendUsd: { depot: 1 } },
+		asks: ASKS,
+		winner: { step: "machine", runner: "hobo-machine-m1" },
+		skipped: [],
+		reasons: [],
+		listPrice: {
+			status: "unknown",
+			reason: expect.stringContaining("(machine) is unmetered here"),
+		},
+		priceText: "its cost is unknown, not zero",
+	},
+	{
+		name: "the included minutes are used up",
+		steps: LIMITED_ORDER,
+		facts: { minutes: USED_UP, spendUsd: { depot: 12.5 } },
+		asks: ASKS,
+		winner: { step: "depot", runner: "depot-ubuntu-24.04" },
+		skipped: [NO_MACHINE, NO_MINUTES],
+		reasons: ["2000 of 2000 included minutes used"],
+		listPrice: VENDOR_DEPOT,
+		priceText: "$0.006 a minute on depot, the vendor's list price",
+	},
+	{
+		name: "a paid provider is at its cap and a later modeled one is not",
+		steps: [...LIMITED_ORDER, { key: "blacksmith", spendLimitUsd: 20 }],
+		facts: { minutes: USED_UP, spendUsd: { depot: 50, blacksmith: 3 } },
+		asks: [...ASKS, "--blacksmith", "blacksmith-4vcpu-ubuntu-2404"],
+		winner: { step: "blacksmith", runner: "blacksmith-4vcpu-ubuntu-2404" },
+		skipped: [
+			NO_MACHINE,
+			NO_MINUTES,
+			{
+				key: "depot",
+				reason: "spend_limit",
+				detail: "$50.00 of $50 spent this month",
+			},
+		],
+		reasons: ["$50.00 of $50 spent this month"],
+		listPrice: {
+			status: "modeled",
+			provider: "blacksmith",
+			usdPerMinute: "0.008",
+			billing: "per-second",
+		},
+		priceText: "modeled by HoBo, not a price the vendor prints",
+	},
+	{
+		name: "no runner is affordable",
+		steps: LIMITED_ORDER,
+		facts: { minutes: USED_UP, spendUsd: { depot: 61.2 } },
+		asks: ASKS,
+		winner: undefined,
+		skipped: [
+			NO_MACHINE,
+			NO_MINUTES,
+			{
+				key: "depot",
+				reason: "spend_limit",
+				detail: "$61.20 of $50 spent this month",
+			},
+		],
+		reasons: ["$61.20 of $50 spent this month"],
+		listPrice: { status: "unknown", reason: "no runner can take the job" },
+		priceText: "unknown: no runner can take the job",
+	},
+	{
+		name: "a capped provider's bill is unknown and an unmetered label takes the job",
+		steps: [{ key: "depot", spendLimitUsd: 50 }, { key: "tuist" }],
+		facts: {},
+		asks: ["--depot", "depot-ubuntu-24.04", "--tuist", "tuist-macos"],
+		winner: { step: "tuist", runner: "tuist-macos" },
+		skipped: [
+			{
+				key: "depot",
+				reason: "spend_limit",
+				detail: "spend is unknown; the limit is $50",
+			},
+		],
+		reasons: ["spend is unknown; the limit is $50"],
+		listPrice: {
+			status: "unknown",
+			reason:
+				"tuist-macos (tuist) is unmetered here: the hosted per-minute price list has no entry for it, so its cost is unknown, not zero",
+		},
+		priceText: "tuist-macos (tuist) is unmetered here",
+	},
+];
+
+describe("hobo ci route preview", () => {
+	it.each(PREVIEWS)(
+		"explains every step when $name",
+		async ({
+			steps,
+			facts,
+			asks,
+			winner,
+			skipped,
+			reasons,
+			listPrice,
+			priceText,
+		}) => {
+			const { root, cli, route } = await repository({
+				project: JSON.stringify({ runnerOrder: { steps } }),
+				facts: JSON.stringify(facts),
+			});
+			const args = [...asks, "--facts", "facts.json"];
+			const { exitCode, envelope } = await route(...args);
+			const text = await cli.run(["ci", "route", ...args], { cwd: root });
+			expect(text.exitCode).toBe(exitCode);
+			expect(text.stdout + text.stderr).toContain(envelope.message);
+
+			const { decision, receipt } = envelope.data;
+			if (winner) {
+				expect(exitCode).toBe(0);
+				expect(decision).toMatchObject({ outcome: "routed", ...winner });
+				expect(envelope.message).toContain(
+					`Routed to ${winner.runner} (${winner.step}).`,
+				);
+			} else {
+				expect(exitCode).not.toBe(0);
+				expect(envelope.code).toBe("HOBO_CI_NO_RUNNER");
+				expect(decision.outcome).toBe("none");
+				expect(decision.runner).toBeUndefined();
+				expect(envelope.message).toContain("No runner available.");
+			}
+			expect(decision.skipped ?? []).toEqual(skipped);
+			for (const { key } of skipped)
+				expect(envelope.message).toContain(`\n  ${key}: `);
+			for (const reason of reasons) expect(envelope.message).toContain(reason);
+
+			expect(receipt.listPrice).toEqual(listPrice);
+			expect(envelope.message).toContain(priceText);
+			expect(receipt).toMatchObject({
+				mode: "preview",
+				jobsStarted: 0,
+				reservationsCreated: 0,
+				reconciliation: "unknown",
+				actualJobChargeUsd: null,
+			});
+			expect(envelope.message).toContain(
+				"Preview started zero jobs and created zero reservations. Actual job charge and reconciliation are unknown.",
+			);
+		},
+	);
+});
+
 describe("hobo ci route", () => {
 	it("accepts new hosted provider flags and follows the committed order", async () => {
 		const { route } = await repository({ project: order("tuist", "jog") });

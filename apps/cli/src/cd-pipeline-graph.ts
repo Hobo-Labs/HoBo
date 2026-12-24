@@ -9,7 +9,7 @@ import { isCampId, stageCamps } from "./cd-pipeline-status.js";
 
 export type PipelineGraphSource = Pick<
 	ContinuousDelivery,
-	"pipelines" | "fanout" | "desired"
+	"pipelines" | "fanout" | "placement" | "desired"
 >;
 
 type GraphNode = PipelineGraph["nodes"][number];
@@ -51,7 +51,7 @@ async function graphNode(
 	node: PipelineNodeRecord,
 	holds: GraphNode["holds"],
 ): Promise<GraphNode> {
-	const [available, { qualified, campIds }] = await Promise.all([
+	const [available, { qualified, decision, campIds }] = await Promise.all([
 		cd.pipelines.available({ pipeline, node: node.name }),
 		stageCamps(cd, pipeline, node),
 	]);
@@ -85,9 +85,7 @@ async function graphNode(
 		})),
 		camps,
 		...(node.placement ? { placement: node.placement } : undefined),
-		...(qualified?.decision
-			? { decisionId: qualified.decision.decisionId }
-			: undefined),
+		...(decision ? { decisionId: decision.decisionId } : undefined),
 		...(qualified
 			? {
 					qualified: {

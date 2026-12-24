@@ -7,7 +7,7 @@
   },
   "interactions": [
     {
-      "description": "evaluate signed policy packs and deny ceiling for deploy request",
+      "description": "a production promotion waits for approval under the signed policy pack",
       "providerStates": [
         {
           "name": "signed policy packs are available"
@@ -17,22 +17,42 @@
         "method": "POST",
         "path": "/policy/evaluate",
         "body": {
+          "subject": {
+            "kind": "agent",
+            "id": "spiffe://tenant-a/yard/prod/agent/deployer"
+          },
           "action": "hobo:delta:promote",
           "resource": {
-            "kind": "deployment"
+            "kind": "deployment",
+            "id": "deployment:checkout-prod"
           },
-          "phase": "apply"
+          "phase": "apply",
+          "context": {
+            "target": "prod"
+          }
         }
       },
       "response": {
         "status": 200,
         "body": {
+          "schemaVersion": "hobo.policy-ir/v1",
           "effect": "require-approval",
-          "reason": "like:policy reason",
-          "obligations": "like:obligation-list",
+          "reason": "production deploy requires approval",
+          "violations": [],
+          "mutations": [],
+          "approvals": [],
+          "obligations": [
+            {
+              "id": "obl:approval:checkout-prod",
+              "kind": "require-approval",
+              "satisfied": false
+            }
+          ],
           "evidence": {
-            "engine": "like:engine-id",
-            "policyIds": "like:policy-id-list"
+            "engine": "hobo.contracts/policy-pack@0.1.0",
+            "pack": { "id": "yard-prod-governance", "version": "1.0.0" },
+            "policyIds": ["prod-deploy-requires-approval"],
+            "inputHash": "sha256:edb4223d408831d91137e9e8243ad7947320c668b62e781d8cc058a925b00667"
           }
         }
       }
@@ -41,7 +61,7 @@
   "metadata": {
     "epic": "contracts-policy-governance",
     "boundary": "Gatekeeper to Policy Engine",
-    "status": "consumer_tested",
+    "status": "provider_verified",
     "pactSpecification": {
       "version": "3.0.0"
     }

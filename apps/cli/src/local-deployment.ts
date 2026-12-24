@@ -8,7 +8,14 @@ import {
 	lstatSync,
 	readFileSync,
 } from "node:fs";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+	mkdir,
+	readFile,
+	realpath,
+	rename,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
@@ -34,7 +41,9 @@ import { isJsonObject, isJsonString } from "./json.js";
 import {
 	interruptedByDrift,
 	LocalContainerQuarantineError,
+	mountedVolumes,
 } from "./local-container-engine.js";
+import { containerProjectIdentity } from "./local-container-plan.js";
 import {
 	type InterruptedStartCleanup,
 	stopAbandonedLocalContainers,
@@ -649,16 +658,31 @@ export async function hasRunningWorker(projectDir: string) {
 	return receipt !== undefined && processAlive(receipt.pid);
 }
 
-function keptVolumes(receipt: LocalDeploymentReceipt) {
-	return receipt.resources
+async function keptVolumes(
+	receipt: LocalDeploymentReceipt,
+	mounted: typeof mountedVolumes,
+) {
+	const recorded = receipt.resources
 		.filter(({ kind }) => kind === "volume")
 		.map(({ name, origin }) => ({ name, origin }));
+	if (receipt.componentHost !== "oci") return recorded;
+	const { projectName } = containerProjectIdentity(
+		await realpath(receipt.projectDir),
+	);
+	const anonymous = (await mounted(projectName)).filter(
+		(name) => !recorded.some((volume) => volume.name === name),
+	);
+	return [
+		...recorded,
+		...anonymous.map((name) => ({ name, origin: "created" })),
+	];
 }
 
 export function createLocalDeploymentDownCommand(
 	store: YardRuntime["store"],
 	yardDown?: CommandModule<"down">,
 	stopInterruptedStart = stopInterruptedLocalStart,
+	mounted = mountedVolumes,
 ): CommandModule<"down"> {
 	return {
 		implemented: true,
@@ -721,6 +745,19 @@ export function createLocalDeploymentDownCommand(
 						.join(" "),
 				};
 			}
+			if (input.flags.recovery?.length)
+				return {
+					ok: false,
+					status: "usage_error",
+					code: "HOBO_USAGE",
+					message:
+						"hobo down: a local deployment does not take --recovery. Nothing was stopped and the statement was not recorded.",
+					remediation: [
+						"Run `hobo down` without --recovery. It keeps the data volumes and lists them. Keep your own backups of them.",
+					],
+					data: { command: "down" },
+				};
+			const kept = await keptVolumes(receipt, mounted);
 			if (input.flags.whatIf)
 				return {
 					ok: true,
@@ -732,7 +769,7 @@ export function createLocalDeploymentDownCommand(
 						whatIf: true,
 						deploymentId: receipt.leaseId,
 						wouldDestroy: [receipt.bindleName],
-						wouldKeep: keptVolumes(receipt),
+						wouldKeep: kept,
 					},
 				};
 			await stopLocalDeploymentLease(projectDir, receipt.leaseId);
@@ -745,7 +782,7 @@ export function createLocalDeploymentDownCommand(
 					command: "down",
 					deploymentId: receipt.leaseId,
 					primaryUrl: receipt.primaryUrl,
-					kept: keptVolumes(receipt),
+					kept,
 				},
 			};
 		}),

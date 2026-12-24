@@ -39,6 +39,11 @@ a grant or append returns `OUTCOME_UNKNOWN`, reconcile with the same request
 or event ID. The asynchronous lease port fences appends in this journal only:
 it cannot fence a separate event store or external effects. The asynchronous
 journal does not yet implement the local host's durable inbox and outbox.
+A lease lasts 30 seconds. `createRivetDistributedJournalActor(verifier, { leaseMs })`
+changes that, up to one hour. When the process that runs an actor dies, Rivet moves
+the actor only after it declares the process lost. With the engine's default
+settings that took about 46 seconds in our runs, and about 10 seconds with
+`pegboard.node_lost_threshold: 3000` and `node_update_ping_interval: 1000`.
 The actor rejects a clock earlier than any time it has persisted; lease expiry
 also relies on the host's clock not moving backward between observations.
 
@@ -134,6 +139,20 @@ The local SQLite actor host stores `ActorHost.state` events in a dedicated journ
 
 `test/actor-host.conformance.test.ts` runs the shared `ActorHost` suites from
 `@hobo/testing-conformance/runtime-authoring`, including the reopen suite.
+
+`leaseScope` on the host says how far its lease reaches. It is `machine` when the
+journal is a file opened by a SQLite provider with `filesystem` storage: every
+process that opens the file shares its leases, and waits up to five seconds for
+another's write. It is `process` for an in-memory journal, a `file:` URI and any other
+provider. Do not put the file on a network file system.
+
+## Tests with separate processes
+
+Two tests run the shared cross-process suite from `@hobo/testing-conformance`:
+processes compete for one lease, and hosts are killed during a write.
+`test/actor-host-processes.test.ts` uses one journal file.
+`test/actor-process-live.test.ts` uses the distributed journal on a self-hosted
+engine, and also kills and restarts the engine during a write.
 
 ## Journal and `DurableEventStore`
 

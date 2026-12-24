@@ -352,10 +352,46 @@ The pipeline definition does not change.
 
 - `pipeline graph <name>` lists every node with its Camps. A placed node also
   has its `placement`, `decisionId` and `qualified` Camps. Each Camp shows its
-  current `buildId` and `setId`.
+  current `buildId` and `setId`. The Camps are those of the last completed
+  fan-out and of a newer one that has not completed, such as a halted one.
+  `decisionId` names the newest of those decisions, and `qualified` covers
+  completed fan-outs only.
 - `fanout show --pipeline <name> --node <node>` shows the rollout.
 
 The runner fleet's delivery module in the examples below defines all three.
+
+`serve cd` starts the fan-out itself when the node has `autoPromotion` and a
+build qualifies upstream. `promote origin` starts one by hand. Two conditions
+must hold before a Camp changes:
+
+- **Cost is declared.** A module loaded with `--yard` or `HOBO_CD_TOPOLOGY`
+  exports `fanoutCost`, shown below. `quote` returns the cost of one Camp, and
+  `budget` returns `{ limit, used }` in the same unit. The optional
+  `entitlement(stationId)` caps the number of Camps. Only one loaded module may
+  export it, and a JSON file cannot. Without it no fan-out starts: `serve cd`
+  names the waiting nodes when it starts, and `promote origin` refuses with
+  `fanout-cost-missing`. `promote origin` starts the fan-out in its own process,
+  so give it the same modules as `serve cd`.
+
+  Every Camp's promotion checks the whole fan-out against `limit - used`, so
+  leave this fan-out's own Camps out of `used`. A figure that is missing,
+  invalid or cannot be read fails that Camp, which counts against the node's
+  `maxFailures`. `fanout show` lists the failed Camps.
+- **The Camp is reachable.** A Camp the Station has had no contact with carries
+  the `hobo.cd/unreachable` taint, which `camp show` lists. A Placement leaves
+  the Camp out unless it tolerates that taint, and a fan-out defers it. To
+  deliver to it anyway, promote the build with `--camp`, `--pipeline` and
+  `--node`.
+
+```ts
+export const fanoutCost = {
+  quote: async () => 1,
+  budget: async (stationId: string) =>
+    stationId === "team" ? { limit: 5, used: 0 } : undefined,
+};
+```
+
+`quote` receives `{ build, campId }`.
 
 ### Reading drift
 
@@ -1166,7 +1202,7 @@ passes. A target waiting for its change window prints `Held OUTSIDE_WINDOW`.
 A version or revision that looks like a credential is refused, not printed.
 The final lines give the reasons for a hold, such as `OUTSIDE_WINDOW`,
 `APPROVAL_REQUIRED`, `DENIED` or `HEALTH_UNKNOWN`. A read with any of these
-reasons exits nonzero.
+reasons exits nonzero. For a missing sample, see [Release health](#release-health).
 
 For reviewed deliveries, use the [operator examples](#operating-a-completed-release)
 to inspect a release with `releases show` and `--json`. The optional `trails`
@@ -1443,8 +1479,16 @@ Keep a separate cutover grant for each target. The command receipt includes
 the plan digest followed by operation IDs in step order and a decision digest.
 An operation ID identifies the reviewed intent even if the step is waiting.
 
+### Release health
+
+HoBo connects no health source to a reviewed release. The Prometheus, Datadog,
+New Relic and CloudWatch sources serve ordinary promotions only. Without samples
+from you, a reviewed step never passes its health check and reads print
+`HEALTH_UNKNOWN`.
+
 Supply time-ordered sample windows in `history` and the current provider
-readback in `observation`. Bind the exact operation ID and revision.
+readback in `observation` through the record that
+`HOBO_CD_RELEASE_CONTROLLER` loads. Bind the exact operation ID and revision.
 Ordinary probes require at least three successes per window and a minute of
 continuous health. For Worker or Lambda weighted rollout, use three required
 steps on the same target with `canaryPercent` set to 5, 25 and 100 in order.
