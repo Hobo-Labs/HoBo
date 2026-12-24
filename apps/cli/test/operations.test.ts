@@ -292,6 +292,10 @@ it("exits unsuccessfully while a change has no proven outcome", async () => {
 			intent: "execute",
 			operationId: p.operationId,
 		});
+		const inspect = JSON.stringify({
+			intent: "inspect",
+			operationId: p.operationId,
+		});
 		let reachable = false;
 		const host: ResourceCommandHost = {
 			...f.host,
@@ -306,11 +310,46 @@ it("exits unsuccessfully while a change has no proven outcome", async () => {
 			code: "HOBO_OPERATION_UNKNOWN",
 		});
 		reachable = true;
+		expect(await operate(["operate", inspect], host, {})).toMatchObject({
+			ok: true,
+			status: "unknown",
+			data: { operationId: p.operationId, audit: expect.any(Array) },
+		});
 		expect(await operate(["operate", run], host, {})).toMatchObject({
 			ok: true,
 			status: "recovered",
 		});
 		expect(f.count()).toBe(1);
+	} finally {
+		await f.close();
+	}
+});
+
+it("reads a failed change successfully and reports a refused read as an error", async () => {
+	const f = await fixture();
+	try {
+		const p = await f.sdk(proposal);
+		if (!("approval" in p)) throw Error("No proposal");
+		await f.sdk({ intent: "approve", approval: p.approval });
+		const { retry } = f.host.effects;
+		if (!retry) throw Error("No retry effect");
+		const host: ResourceCommandHost = {
+			...f.host,
+			effects: { retry: { ...retry, verify: async () => false } },
+		};
+		const send = (intent: string, operationId: string) =>
+			operate(["operate", JSON.stringify({ intent, operationId })], host, {});
+		expect(await send("execute", p.operationId)).toMatchObject({
+			ok: false,
+			status: "failed",
+		});
+		expect(await send("inspect", p.operationId)).toMatchObject({
+			ok: true,
+			status: "failed",
+		});
+		expect(await send("inspect", "0".repeat(64))).toMatchObject({
+			ok: false,
+		});
 	} finally {
 		await f.close();
 	}

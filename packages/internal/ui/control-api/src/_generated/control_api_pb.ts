@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file control_api.proto.
  */
 export const file_control_api: GenFile = /*@__PURE__*/
-  fileDesc("ChFjb250cm9sX2FwaS5wcm90bxIQaG9iby5jb250cm9sX2FwaSJFCg9Db250cm9sQXBpRXJyb3ISDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJEhMKC3JlbWVkaWF0aW9uGAMgAygJIlIKEkNvbnRyb2xBcGlSZXNwb25zZRIKCgJvaxgBIAEoCBIMCgRjb2RlGAIgASgJEg8KB21lc3NhZ2UYAyABKAkSEQoJanNvbl9kYXRhGAQgASgJIkQKD1lhcmRTdHJlYW1FdmVudBINCgVldmVudBgBIAEoCRILCgNzZXEYAiABKAQSFQoNanNvbl9zbmFwc2hvdBgDIAEoCSJPCghDZFJlYXNvbhIMCgRjb2RlGAEgASgJEg8KB21lc3NhZ2UYAiABKAkSEwoLcmVtZWRpYXRpb24YAyABKAkSDwoHc3ViamVjdBgEIAEoCSJdCg5DZFJlYWRFbnZlbG9wZRIKCgJvaxgBIAEoCBISCgpqc29uX3ZhbHVlGAIgASgJEisKB3JlYXNvbnMYAyADKAsyGi5ob2JvLmNvbnRyb2xfYXBpLkNkUmVhc29uImEKDUNkU3RyZWFtRnJhbWUSEAoIcG9zaXRpb24YASABKAkSEQoJc3RyZWFtX2lkGAIgASgJEgwKBHR5cGUYAyABKAkSCgoCdHMYBCABKAkSEQoJanNvbl9kYXRhGAUgASgJIkIKDUNkQ2FtcEN1cnJlbnQSDwoHY2FtcF9pZBgBIAEoCRIQCghidWlsZF9pZBgCIAEoCRIOCgZzZXRfaWQYAyABKAki9AEKEkNkUGlwZWxpbmVOb2RlVmlldxIMCgRuYW1lGAEgASgJEhQKDGZyb21fc291cmNlcxgCIAMoCRISCgpmcm9tX25vZGVzGAMgAygJEhEKCXBsYWNlbWVudBgEIAEoCRITCgtkZWNpc2lvbl9pZBgFIAEoCRIaChJxdWFsaWZpZWRfY2FtcF9pZHMYBiADKAkSGgoScXVhbGlmaWVkX2J1aWxkX2lkGAcgASgJEi4KBWNhbXBzGAggAygLMh8uaG9iby5jb250cm9sX2FwaS5DZENhbXBDdXJyZW50EhYKDmpzb25fYXZhaWxhYmxlGAkgASgJIlEKD0NkVGltZWxpbmVFbnRyeRIKCgJhdBgBIAEoCRIMCgRraW5kGAIgASgJEg8KB2NhbXBfaWQYAyABKAkSEwoLanNvbl9kZXRhaWwYBCABKAliBnByb3RvMw");
+  fileDesc("ChFjb250cm9sX2FwaS5wcm90bxIQaG9iby5jb250cm9sX2FwaSJFCg9Db250cm9sQXBpRXJyb3ISDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJEhMKC3JlbWVkaWF0aW9uGAMgAygJIlIKEkNvbnRyb2xBcGlSZXNwb25zZRIKCgJvaxgBIAEoCBIMCgRjb2RlGAIgASgJEg8KB21lc3NhZ2UYAyABKAkSEQoJanNvbl9kYXRhGAQgASgJIkQKD1lhcmRTdHJlYW1FdmVudBINCgVldmVudBgBIAEoCRILCgNzZXEYAiABKAQSFQoNanNvbl9zbmFwc2hvdBgDIAEoCSJPCghDZFJlYXNvbhIMCgRjb2RlGAEgASgJEg8KB21lc3NhZ2UYAiABKAkSEwoLcmVtZWRpYXRpb24YAyABKAkSDwoHc3ViamVjdBgEIAEoCSJdCg5DZFJlYWRFbnZlbG9wZRIKCgJvaxgBIAEoCBISCgpqc29uX3ZhbHVlGAIgASgJEisKB3JlYXNvbnMYAyADKAsyGi5ob2JvLmNvbnRyb2xfYXBpLkNkUmVhc29uImEKDUNkU3RyZWFtRnJhbWUSEAoIcG9zaXRpb24YASABKAkSEQoJc3RyZWFtX2lkGAIgASgJEgwKBHR5cGUYAyABKAkSCgoCdHMYBCABKAkSEQoJanNvbl9kYXRhGAUgASgJIkIKDUNkQ2FtcEN1cnJlbnQSDwoHY2FtcF9pZBgBIAEoCRIQCghidWlsZF9pZBgCIAEoCRIOCgZzZXRfaWQYAyABKAki9AEKEkNkUGlwZWxpbmVOb2RlVmlldxIMCgRuYW1lGAEgASgJEhQKDGZyb21fc291cmNlcxgCIAMoCRISCgpmcm9tX25vZGVzGAMgAygJEhEKCXBsYWNlbWVudBgEIAEoCRITCgtkZWNpc2lvbl9pZBgFIAEoCRIaChJxdWFsaWZpZWRfY2FtcF9pZHMYBiADKAkSGgoScXVhbGlmaWVkX2J1aWxkX2lkGAcgASgJEi4KBWNhbXBzGAggAygLMh8uaG9iby5jb250cm9sX2FwaS5DZENhbXBDdXJyZW50EhYKDmpzb25fYXZhaWxhYmxlGAkgASgJIlEKD0NkVGltZWxpbmVFbnRyeRIKCgJhdBgBIAEoCRIMCgRraW5kGAIgASgJEg8KB2NhbXBfaWQYAyABKAkSEwoLanNvbl9kZXRhaWwYBCABKAkiNgoWQXBwbGljYXRpb25JbnN0YWxsU3RlcBINCgVsYWJlbBgBIAEoCRINCgVzdGF0ZRgCIAEoCSKdAQoXQXBwbGljYXRpb25JbnN0YWxsYXRpb24SDAoEbmFtZRgBIAEoCRINCgVzdGF0ZRgCIAEoCRI3CgVzdGVwcxgDIAMoCzIoLmhvYm8uY29udHJvbF9hcGkuQXBwbGljYXRpb25JbnN0YWxsU3RlcBINCgV0ZXJtcxgEIAMoCRIPCgdjaGFyZ2VzGAUgASgJEgwKBG5leHQYBiABKAliBnByb3RvMw");
 
 /**
  * @generated from message hobo.control_api.ControlApiError
@@ -324,4 +324,68 @@ export type CdTimelineEntry = Message<"hobo.control_api.CdTimelineEntry"> & {
  */
 export const CdTimelineEntrySchema: GenMessage<CdTimelineEntry> = /*@__PURE__*/
   messageDesc(file_control_api, 8);
+
+/**
+ * @generated from message hobo.control_api.ApplicationInstallStep
+ */
+export type ApplicationInstallStep = Message<"hobo.control_api.ApplicationInstallStep"> & {
+  /**
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * @generated from field: string state = 2;
+   */
+  state: string;
+};
+
+/**
+ * Describes the message hobo.control_api.ApplicationInstallStep.
+ * Use `create(ApplicationInstallStepSchema)` to create a new message.
+ */
+export const ApplicationInstallStepSchema: GenMessage<ApplicationInstallStep> = /*@__PURE__*/
+  messageDesc(file_control_api, 9);
+
+/**
+ * @generated from message hobo.control_api.ApplicationInstallation
+ */
+export type ApplicationInstallation = Message<"hobo.control_api.ApplicationInstallation"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string state = 2;
+   */
+  state: string;
+
+  /**
+   * @generated from field: repeated hobo.control_api.ApplicationInstallStep steps = 3;
+   */
+  steps: ApplicationInstallStep[];
+
+  /**
+   * @generated from field: repeated string terms = 4;
+   */
+  terms: string[];
+
+  /**
+   * @generated from field: string charges = 5;
+   */
+  charges: string;
+
+  /**
+   * @generated from field: string next = 6;
+   */
+  next: string;
+};
+
+/**
+ * Describes the message hobo.control_api.ApplicationInstallation.
+ * Use `create(ApplicationInstallationSchema)` to create a new message.
+ */
+export const ApplicationInstallationSchema: GenMessage<ApplicationInstallation> = /*@__PURE__*/
+  messageDesc(file_control_api, 10);
 

@@ -106,9 +106,11 @@ export function createDaprRuntimeHost(
 				(input: Request) => Response | Promise<Response>
 			>();
 			for (const component of ctx.privateComponents) {
-				if (component.handler) {
-					handlers.set(component.resourceName, component.handler);
-				}
+				if (!component.handler)
+					throw new Error(
+						`hobo: Dapr runtime cannot serve ${component.resourceName}: it has no handler`,
+					);
+				handlers.set(component.resourceName, component.handler);
 			}
 			ctx.emitProgress?.(
 				`hobo: dapr servePrivate components=${handlers.size} appId=${config.appId}`,

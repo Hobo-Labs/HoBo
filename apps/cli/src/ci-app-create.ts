@@ -71,6 +71,9 @@ export const APP_CREDENTIAL_KEYS = [
 	"HOBO_CI_GITHUB_APP_CLIENT_ID",
 	"HOBO_CI_GITHUB_APP_ID",
 ] as const;
+const PER_APP_CREDENTIAL_KEYS = APP_CREDENTIAL_KEYS.filter(
+	(key) => key !== "HOBO_CI_WEBHOOK_SECRET",
+);
 type AppCredentialKey = (typeof APP_CREDENTIAL_KEYS)[number];
 
 const Id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -523,9 +526,18 @@ async function storeFirst(input: {
 	readonly timeoutMs: number;
 	readonly fetch?: typeof fetch | undefined;
 }): Promise<CommandResult> {
+	const replaced = new Map<string, string>();
+	for (const key of PER_APP_CREDENTIAL_KEYS) {
+		const read = await input.service.port.access(key);
+		if (read.status === "ok" && read.material) replaced.set(key, read.material);
+	}
 	input.emit(
 		`${OWNER_APP_REGISTER_LINE_PREFIX} ${appRegistrationUrl(input.manifestJson)} — create the App there with your account, then on its page generate a private key and a client secret and set a webhook secret. In your Infisical store's relay folder, add ${APP_CREDENTIAL_KEYS.join(", ")} with those values (the App ID, the .pem contents, the webhook secret, the client ID and secret). This run waits and continues on its own.`,
 	);
+	if (replaced.size > 0)
+		input.emit(
+			"Your store still holds the credentials of the App being replaced. This run continues once the App ID, private key, client ID and client secret there are all the new App's.",
+		);
 	const deadline = Date.now() + input.timeoutMs;
 	while (Date.now() < deadline) {
 		let names = new Set<string>();
@@ -547,6 +559,14 @@ async function storeFirst(input: {
 					);
 				values.set(key, read.material);
 			}
+			if (
+				PER_APP_CREDENTIAL_KEYS.some(
+					(key) => values.get(key) === replaced.get(key),
+				)
+			) {
+				await input.sleep(10_000);
+				continue;
+			}
 			const appId = Number(values.get("HOBO_CI_GITHUB_APP_ID"));
 			try {
 				await verifyStoredGithubApp({
@@ -554,6 +574,7 @@ async function storeFirst(input: {
 					pem: values.get("HOBO_CI_GITHUB_APP_PRIVATE_KEY") ?? "",
 					expectedOrigin: input.relay,
 					expectedOwnerId: input.ownerId,
+					newlyCreated: true,
 					...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
 				});
 			} catch {
