@@ -250,7 +250,7 @@ export type OwnerRelayFolder = (input: {
 	readonly vault: TrustedVault;
 }) => Promise<OpenedSecretStore | undefined>;
 
-async function readMaterial(
+export async function readMaterial(
 	port: OpenedSecretStore["port"],
 	name: string,
 ): Promise<string | undefined> {

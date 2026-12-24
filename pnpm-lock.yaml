@@ -537,6 +537,9 @@ importers:
       '@hobo/cd-package-registries':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cd/package-registries
+      '@hobo/cd-pagerduty':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cd/pagerduty
       '@hobo/cd-release':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cd/release

@@ -19,6 +19,7 @@ working directory: they act on the Station's journal and its declared topology.
 | Rails | the journal's Station `rail.*` events | a Rail's `delivery` object (Camp sets, posture, failover, enrollment); a topology file's `rails` export is the Station's Rail while its journal has none active, and the only source of `approvedProviders` placement reads (without it placement refuses `rail-providers-unknown`) |
 | Runner hosts | none | `HOBO_CD_RUNNER_HOST=<agent config.json>` on a runner host: `agent run` registers the runner-host realizer (packages/internal/providers/ci/gh-actions/deploy/runner-fleet/README.md) |
 | Kubernetes fleets | none | `HOBO_CD_KUBE_FLEET=<file.json>`: `{ "ocm": … }` or `{ "karmada": … }` realizer record, optional `clusterProfiles` import (OBSERVE_ONLY Camps) |
+| On-call paging | none | `HOBO_CD_PAGERDUTY_SERVICE_ID`, `HOBO_CD_PAGERDUTY_CREDENTIAL_REF`, `HOBO_CD_PAGERDUTY_FROM_REF` and `HOBO_CD_ON_CALL_ROTATION_ID` (see [On-call paging](#on-call-paging)) |
 | Service tick | 1 s | `HOBO_CD_TICK_MS` |
 | Credential locators | `owner://NAME` from the owner store session (HoBo MCP `choose_secret_store`), and `github-app://<owner>/<repo>`: an installation token the session mints for that repository from HoBo's GitHub App (`HOBO_CI_GITHUB_APP_ID` and `HOBO_CI_GITHUB_APP_PRIVATE_KEY` in the store's relay folder, written when the owner creates the App with its `ci app create` command); each resolved for one use, never stored; anything else, `env://` locators included, is refused. The hosted relay jobs (relay adopt and relay delivery) resolve only the per-job GitHub token their topology names; every other locator there gets the same typed refusal (`OwnerCredentialUnavailable`) | any `CredentialResolver` |
 
@@ -27,6 +28,37 @@ a Camp without Station cutover routing offers no traffic capability (a required
 canary is refused as `progressive-unsupported`), and an unrouted NOTIFY is
 dropped and counted. A reconciler mode with no realizer is refused with
 `compose-realizer-missing`.
+
+## On-call paging
+
+A pipeline `NOTIFY` hook whose `ref` is the on-call channel pages the person on
+call in PagerDuty. If nobody acknowledges in time, HoBo pages the next person.
+Every other channel keeps its own route.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `HOBO_CD_PAGERDUTY_SERVICE_ID` | required | The PagerDuty service that owns the incidents |
+| `HOBO_CD_PAGERDUTY_CREDENTIAL_REF` | required | `owner://NAME` of the PagerDuty API key |
+| `HOBO_CD_PAGERDUTY_FROM_REF` | required | `owner://NAME` of a PagerDuty user's email address |
+| `HOBO_CD_PAGERDUTY_REGION` | `us` | `us` or `eu` |
+| `HOBO_CD_ON_CALL_ROTATION_ID` | required | The PagerDuty escalation policy that lists who is on call |
+| `HOBO_CD_ON_CALL_CHANNEL` | `on-call` | The channel name used in the hook |
+| `HOBO_CD_ON_CALL_ACK_TIMEOUT_MS` | `300000` | Time to acknowledge before the next person is paged |
+| `HOBO_CD_ON_CALL_MAX_ROUNDS` | `3` | How often HoBo goes through the rotation |
+
+Set the required values together. A partial or invalid set refuses every CD
+command with `cd-on-call-invalid`. Paging reads both references
+through the same owner's store session that Camps use. While that store does not
+open, `hobo serve cd` still starts and prints a warning. After the first check,
+`/readyz` lists `step:escalations` as failed, even when nobody is being paged. The
+server itself stays ready, because deployments still run. Pages wait
+in the journal and are sent once the store opens. `hobo serve cd` must be
+running, because its tick is what escalates. A failed deployment does not stop an escalation. An
+escalation that fails or hangs does not stop deployments: the host reports it
+as failed, does not count that pass towards readiness, and tries again on the
+next one. `--simulate` checks the settings and pages nobody.
+The [escalation runbook](../../docs/runbooks/cd/escalation.md) covers a page
+that nobody answers.
 
 ## Topology from the repository
 
