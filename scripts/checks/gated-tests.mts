@@ -154,6 +154,11 @@ export const GATE_DECLARATIONS = {
 		needs: "account",
 		reason: "reads the connection of a database in the owner's Neon project",
 	},
+	"HOBO_TRAINING_LIVE_*": {
+		needs: "tool",
+		reason:
+			"needs a server running an open-weights model, which HoBo neither installs nor pins",
+	},
 	PLAYWRIGHT_BROWSERS_PATH: {
 		alternativeTo: "PLAYWRIGHT_CHROMIUM_PATH",
 		reason: "another way to find the browser CI passes by path",

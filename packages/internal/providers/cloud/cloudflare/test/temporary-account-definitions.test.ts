@@ -14,6 +14,7 @@ import {
 	CLOUDFLARE_TEMPORARY_HYPERDRIVE,
 	CLOUDFLARE_TEMPORARY_QUEUE_CONSUMER,
 	CLOUDFLARE_TEMPORARY_WORKERS_WEB,
+	withEvidenceExpiry,
 } from "../src/temporary-account-definitions.js";
 
 const registry = createCapabilityProfileRegistry(STANDARD_CAPABILITY_PROFILES);
@@ -199,5 +200,44 @@ describe("cloudflare.temporary-hyperdrive/v1 is connectivity only", () => {
 			expect(result.winner).toBeUndefined();
 			expect(result.rejections[0]?.code).toBe("PROFILE_INCOMPATIBLE");
 		}
+	});
+});
+
+describe("the documentation reading expires after 90 days", () => {
+	const EXPIRES_AT = Date.parse("2026-11-06T00:00:00.000Z");
+	const select = (candidates: readonly SelectionCandidate[], nowMs: number) =>
+		selectCapabilityImplementation({
+			requirement: parseCapabilityRequirement({
+				requiredProfiles: [{ profileId: "data.relational/v1" }],
+			}),
+			registry,
+			candidates,
+			policy: DEFAULT_TRUST_POLICY,
+			nowMs,
+		});
+
+	it("gives every product the same expiry", () => {
+		for (const definition of CLOUDFLARE_TEMPORARY_ACCOUNT_DEFINITIONS) {
+			expect(definition.evidenceExpiresAtMs).toBe(EXPIRES_AT);
+		}
+	});
+
+	it("offers a product up to the expiry and refuses it afterwards", () => {
+		expect(
+			select([CLOUDFLARE_TEMPORARY_D1], EXPIRES_AT - 1).winner?.definitionId,
+		).toBe("cloudflare.temporary-d1/v1");
+		const expired = select([CLOUDFLARE_TEMPORARY_D1], EXPIRES_AT);
+		expect(expired.winner).toBeUndefined();
+		expect(expired.rejections[0]?.code).toBe("EVIDENCE_STALE");
+	});
+
+	it("offers a product again once its evidence is renewed", () => {
+		const renewed = withEvidenceExpiry(
+			[CLOUDFLARE_TEMPORARY_D1],
+			EXPIRES_AT + 2,
+		);
+		expect(select(renewed, EXPIRES_AT + 1).winner?.definitionId).toBe(
+			"cloudflare.temporary-d1/v1",
+		);
 	});
 });
