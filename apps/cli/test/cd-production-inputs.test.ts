@@ -6,6 +6,7 @@ import {
 	type HttpsSourceTransport,
 	SOURCE_CREDENTIAL_SCOPE,
 } from "@hobo/cd-core/sources";
+import { EVENTSTORE_LIMITS } from "@hobo/core";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { openProductionInputs } from "../src/cd-production-inputs.js";
 import { stageReleaseApplication } from "../src/cd-release-sources.js";
@@ -329,6 +330,16 @@ it.each([
 		try {
 			const { ctx } = runtime;
 			if (family === "ci") {
+				const { maxBatchEvents, maxReadPage } = EVENTSTORE_LIMITS;
+				for (let batch = 0; batch * maxBatchEvents < maxReadPage; batch++)
+					await runtime.store.append(
+						`pipeline/earlier-${batch}`,
+						Array.from({ length: maxBatchEvents }, () => ({
+							type: CI_RESULT_EVENT,
+							data: { detail: "{}" },
+						})),
+						{ expectedSeq: 0, tenant: ctx.tenant, actor: ctx.principal },
+					);
 				await runtime.store.append(
 					"pipeline/site",
 					[

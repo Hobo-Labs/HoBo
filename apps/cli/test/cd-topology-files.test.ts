@@ -327,6 +327,37 @@ describe("topology files (parse once with the generated schemas)", () => {
 		if (!loaded.ok) expect(loaded.code).toBe("cd-topology-unreadable");
 	});
 
+	it("accepts one fanoutCost, from a trusted module only", async () => {
+		const options = { stationId: "local", source: "delivery.ts" };
+		const fanoutCost = {
+			quote: async () => 1,
+			budget: async () => ({ limit: 1, used: 0 }),
+		};
+		const parsed = parseTopologyExports({ fanoutCost }, options);
+		expect(parsed.ok && (await parsed.fanoutCost?.budget("local"))).toEqual({
+			limit: 1,
+			used: 0,
+		});
+		const refused = { ok: false, code: "cd-topology-invalid" };
+		for (const exports of [
+			{ fanoutCost: { quote: fanoutCost.quote } },
+			{ fanoutCost: { quote: 1, budget: 2 } },
+			{ fanoutCost: { ...fanoutCost, limit: 5 } },
+			{ fanoutCost, default: { fanoutCost } },
+		])
+			expect(parseTopologyExports(exports, options)).toMatchObject(refused);
+		expect(
+			parseTopologyExports({ fanoutCost }, { ...options, source: "yard.json" }),
+		).toMatchObject(refused);
+		expect(
+			await loadTopologyFiles(["one.ts", "two.ts"], {
+				cwd: ".",
+				stationId: "local",
+				importModule: async () => ({ fanoutCost }),
+			}),
+		).toMatchObject(refused);
+	});
+
 	it("loads a JSON topology file", async () => {
 		const home = await freshHome();
 		await writeFile(

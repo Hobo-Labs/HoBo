@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import {
 	createServer,
 	type IncomingMessage,
@@ -74,6 +74,7 @@ function parseCommand(argv: readonly string[], env: CutoverCommandDeps["env"]) {
 			"probe-interval-ms": { type: "string", default: "1000" },
 			"probes-per-step": { type: "string" },
 			"fail-canary": { type: "boolean", default: false },
+			"deny-recovery": { type: "boolean", default: false },
 			"evidence-dir": {
 				type: "string",
 				default: path.join(".hobo", "staging-cutover"),
@@ -106,9 +107,11 @@ function parseCommand(argv: readonly string[], env: CutoverCommandDeps["env"]) {
 			"probe interval or sample count is outside the supported range",
 			1,
 		);
-	if (provider !== "simple" && values["fail-canary"])
+	const denyRecovery = values["deny-recovery"];
+	const failCanary = values["fail-canary"] || denyRecovery;
+	if (provider !== "simple" && failCanary)
 		throw new CutoverRefusal(
-			"--fail-canary requires the loopback rehearsal",
+			"--fail-canary and --deny-recovery require the loopback rehearsal",
 			1,
 		);
 	if (
@@ -128,7 +131,8 @@ function parseCommand(argv: readonly string[], env: CutoverCommandDeps["env"]) {
 		),
 		probeIntervalMs,
 		probesPerStep,
-		failCanary: values["fail-canary"],
+		failCanary,
+		denyRecovery,
 		evidenceDir: values["evidence-dir"],
 	};
 }
@@ -549,10 +553,7 @@ export async function runCutoverCommand(
 		deps.holdInterrupts();
 		try {
 			mkdirSync(command.evidenceDir, { recursive: true });
-			const checkpoint = path.join(
-				command.evidenceDir,
-				`checkpoint-${randomUUID()}.json`,
-			);
+			const checkpointFile = `checkpoint-${randomUUID()}.json`;
 			deps.print(
 				`staging-cutover: provider=${binding.provider} execution=${binding.execution} interval=${command.probeIntervalMs}ms`,
 			);
@@ -562,8 +563,18 @@ export async function runCutoverCommand(
 					probeIntervalMs: command.probeIntervalMs,
 					probesPerStep: command.probesPerStep,
 					failCanary: command.failCanary,
-					persistState: async (state) =>
-						writeAtomically(checkpoint, JSON.stringify(state)),
+					denyRecovery: command.denyRecovery,
+					checkpointFile,
+					saveCheckpoint: (contents) =>
+						writeAtomically(
+							path.join(command.evidenceDir, checkpointFile),
+							contents,
+						),
+					loadCheckpoint: () =>
+						readFileSync(
+							path.join(command.evidenceDir, checkpointFile),
+							"utf8",
+						),
 				},
 				deps,
 			);
