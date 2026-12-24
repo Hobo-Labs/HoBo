@@ -109,7 +109,7 @@ export async function verifyLocalImages(
 function projectFilter(projectName: string) {
 	return ["--filter", `label=com.docker.compose.project=${projectName}`];
 }
-export async function hasLocalVolumes(projectName: string) {
+async function hasLocalVolumes(projectName: string) {
 	return (
 		(await dockerCommand([
 			"volume",
@@ -383,6 +383,18 @@ export async function hasProjectContainers(
 	}
 }
 
+export async function hasLocalInstallation(projectName: string) {
+	return (
+		(await hasLocalVolumes(projectName)) ||
+		(await hasProjectContainers(projectName))
+	);
+}
+
+export type LocalContainerHost = {
+	readonly installed: typeof hasLocalInstallation;
+	readonly verifyImages: (plan: LocalContainerPlan) => Promise<void>;
+};
+
 export async function removeLocalContainers(
 	project: ContainerProject,
 	run = dockerCommand,
@@ -504,6 +516,18 @@ export function localContainerControl(
 			await compose("stop", "--timeout", "10");
 		},
 		resume: start,
+		async restart() {
+			const present = new Set((await list()).map(({ name }) => name));
+			const missing = Object.keys(project.approval.images).filter(
+				(name) => !present.has(name),
+			);
+			if (missing.length)
+				throw new Error(
+					`No container is left for ${missing.join(", ")}. Run \`hobo down\`, then \`hobo up\`. Stored data is kept`,
+				);
+			await compose("stop", "--timeout", "10");
+			await start();
+		},
 		async retry() {
 			const failed = (await list()).filter(
 				({ state }) =>

@@ -573,12 +573,11 @@ export async function buildWorkspace(
 		}
 	};
 	if (blocked) await generate();
-	else
-		await compile(
-			root,
-			[...upfront.values()].map((project) => project.wrapper),
-			flags,
-		);
+	await compile(
+		root,
+		[...upfront.values()].map((project) => project.wrapper),
+		flags,
+	);
 	const main = (async () => {
 		if (!blocked) await generate();
 		await compile(root, all.length === 0 ? [] : [plan.solutionPath], flags);
