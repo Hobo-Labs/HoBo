@@ -40,15 +40,10 @@ import "strings"
 	state:     #State
 	openedAt:  #Time
 	expiresAt: #Time
-	url?:      string & =~"^http://127\\.0\\.0\\.1:[0-9]{1,5}/capture/cap_[A-Za-z0-9_-]{22}(#[A-Za-z0-9_-]{43})?$"
-	key?:      #SecretCaptureKey
 	label?:    string & =~"^[^\n]{1,80}$"
 	purpose?:  string & =~"^[^\n]{1,240}$"
 	charset?:  "printable-line" | "printable-multiline"
 	maxBytes?: int & >=1 & <=32768
-	// Only the fallback channels have a page; only the app channel seals in
-	// the host.
-	if channel == "mcp-app" {url?: _|_}
 }
 
 #SecretCaptureSealed: {

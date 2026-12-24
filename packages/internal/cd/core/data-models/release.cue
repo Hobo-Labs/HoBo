@@ -60,7 +60,7 @@ import (
 
 #ReleaseBindingRecord: {
 	key:          #Key
-	buildId?:   #Digest
+	buildId?:     #Digest
 	evidenceRefs: [...string & !="" & strings.MaxRunes(256)] & list.MinItems(1) & list.MaxItems(64) & list.UniqueItems()
 }
 

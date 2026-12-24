@@ -57,6 +57,7 @@ export interface CliFlags {
 	readonly whatIf?: boolean;
 	readonly mode?: string | null;
 	readonly recovery?: readonly string[] | null;
+	readonly rotateAccess?: boolean;
 	readonly relay?: string | null;
 	readonly logout?: boolean;
 	readonly subcommandOptions?: SubcommandOptions;
@@ -157,6 +158,7 @@ export function parseArgv(
 		whatIf: false,
 		mode: null,
 		recovery: null,
+		rotateAccess: false,
 		relay: null,
 		logout: false,
 	};
@@ -274,6 +276,11 @@ export function parseArgv(
 			"--mode cannot be combined with --rollback; rollback restores the previous Set exactly.",
 		);
 	}
+	if (verb === "up" && flags.rotateAccess && (flags.to || flags.rollback)) {
+		throw new UsageError(
+			"--rotate-access cannot be combined with --to or --rollback. Select the revision first, then replace the credential.",
+		);
+	}
 	if (verb === "up" && flags.whatIf && (flags.to || flags.rollback)) {
 		throw new UsageError(
 			"--what-if cannot preview a selected revision or rollback yet.",
@@ -363,8 +370,11 @@ function refuseUndeclared(
 ): void {
 	const subcommand = resolveSubcommand(verbTable, args);
 
-	if (subcommand === undefined) return;
-	const accepted = acceptedOptions(verbTable, subcommand);
+	if (subcommand === undefined && verbTable.operand === undefined) return;
+	const accepted =
+		subcommand === undefined
+			? new Set(verbTable.operand)
+			: acceptedOptions(verbTable, subcommand);
 	for (const name of options.keys())
 		if (!accepted.has(name)) throw unknownOption(`--${name}`, verb, subcommand);
 }

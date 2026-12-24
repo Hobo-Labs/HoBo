@@ -83,6 +83,7 @@ let root = "";
 let home = "";
 let runtime: ReturnType<typeof createDefaultYardRuntime>;
 let cli: ReturnType<typeof createComposedHoboCli>;
+let agentCli: ReturnType<typeof createComposedHoboCli>;
 
 beforeEach(async () => {
 	vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
@@ -90,6 +91,7 @@ beforeEach(async () => {
 	home = path.join(root, "home");
 	runtime = createDefaultYardRuntime({ env: {} });
 	cli = createComposedHoboCli({ yardRuntime: runtime });
+	agentCli = createComposedHoboCli({ yardRuntime: runtime, ownerAbsent: true });
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
@@ -113,13 +115,13 @@ async function install(
 	return { cwd, shared };
 }
 
-async function ask(cwd: string, verb: string, ...args: string[]) {
+async function answers(cwd: string, verb: string, ...args: string[]) {
 	const { exitCode, stdout } = await cli.run([verb, ...args, "--json"], {
 		cwd,
 	});
 	const { verb: _verb, context: _context, ...fromCli } = JSON.parse(stdout);
 	const response = await handleMcpMessage(
-		createHoboMcpServer({ cli }),
+		createHoboMcpServer({ cli: agentCli }),
 		localOperatorAuth({}),
 		JSON.stringify({
 			jsonrpc: "2.0",
@@ -132,20 +134,32 @@ async function ask(cwd: string, verb: string, ...args: string[]) {
 	const [{ text }] = content;
 	expect(isError).toBe(exitCode !== 0);
 	expect(text).not.toContain(root);
-	expect(JSON.parse(text)).toEqual(fromCli);
+	return { fromCli, fromMcp: JSON.parse(text) };
+}
+
+async function ask(...question: Parameters<typeof answers>) {
+	const { fromCli, fromMcp } = await answers(...question);
+	expect(fromMcp).toEqual(fromCli);
 	return fromCli;
 }
 
-const askOffer = (cwd: string, app: App) =>
-	ask(cwd, "offer", app.recipe, "--at", String(NOW), "--home", home);
+const offerQuestion = (app: App) =>
+	["offer", app.recipe, "--at", String(NOW), "--home", home] as const;
 
 describe("CLI and MCP clients", () => {
 	it.each([stateful, stateless])(
 		"get the same $workload offer, price and expiry",
 		async (app) => {
 			const { cwd, shared } = await install(app);
-			const { code, data } = await askOffer(cwd, app);
+			const { fromCli, fromMcp } = await answers(cwd, ...offerQuestion(app));
+			const { code, data } = fromCli;
 			expect(code).toBe("HOBO_OFFER_COMPILED");
+			expect(fromMcp.code).toBe(code);
+			const { signature, ...terms } = data.offer;
+			expect(fromMcp.data.offer).toEqual(terms);
+			expect(signature.payloadDigest).toBe(data.termsDigest);
+			expect(fromMcp.data.termsDigest).toBe(data.termsDigest);
+			expect(fromMcp.data).not.toHaveProperty("offerDigest");
 			const offer: DeploymentOffer = data.offer;
 			expect(offer.schemaVersion).toBe("hobo.deployment-offer/v1");
 			expect(offer.providers.map(({ providerId }) => providerId)).toEqual(
@@ -178,7 +192,7 @@ describe("CLI and MCP clients", () => {
 				quotes: { ...serverCostBook.quotes, maxFirstMonthCost: "5" },
 			},
 		});
-		const { code, data } = await askOffer(cwd, stateful);
+		const { code, data } = await ask(cwd, ...offerQuestion(stateful));
 		expect(code).toBe("HOBO_OFFER_REJECTED");
 		expect(data.offer).toBeUndefined();
 		expect(data.rejections).toEqual([

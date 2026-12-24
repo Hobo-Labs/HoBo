@@ -55,7 +55,7 @@ import { loadOptionalHoboRelays } from "./hobo-config.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import { isJsonNumber, isJsonObject } from "./json.js";
 import { OWNER_CREDENTIAL_SCHEME } from "./owner-store-session.js";
-import { stopSignal } from "./stop-signal.js";
+import { untilStopped } from "./stop-signal.js";
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost"]);
 const JsonValue = z.json();
@@ -1181,8 +1181,7 @@ export async function runCiServe(input: {
 				data: { origin: handle.origin, stop: handle.stop },
 			};
 		}
-		await stopSignal();
-		await handle.stop();
+		await untilStopped(() => handle.stop());
 		return { message: "HoBo CI relay stopped." };
 	} catch (error) {
 		return usage(

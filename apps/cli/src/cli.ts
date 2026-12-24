@@ -105,6 +105,7 @@ export interface ComposedHoboCliOptions {
 	 * server's channel); without it, a remote run says where to run instead.
 	 */
 	readonly ownerChannel?: OwnerChannel;
+	readonly ownerAbsent?: boolean;
 	readonly ownerSession?: Pick<
 		OwnerStoreSessions,
 		"credentials" | "status" | "entries" | "agentVault" | "reuseCdStore"
@@ -273,6 +274,8 @@ export function createComposedHoboCli(
 			);
 			return createBrokerAwareUpCommand({
 				...(deployRuntime ? { runtime: deployRuntime } : undefined),
+				offerRuntime: runtime,
+				ownerAbsent: options.ownerAbsent === true,
 				persistentLocal: !explicitFixture,
 				ownerEntries: containerOwner
 					? (cwd) => containerOwner.entries(cwd, "cd")
@@ -546,6 +549,7 @@ export function createComposedHoboCli(
 										createBrokerAwareUpCommand({
 											runtime: placed,
 											persistentLocal: !explicitFixture,
+											ownerAbsent: options.ownerAbsent === true,
 											authMdFetch: options.authMdFetch ?? fetch,
 										}),
 								}),
@@ -798,7 +802,10 @@ export function createComposedHoboCli(
 			}),
 			offer: lazyCommand(async () => {
 				const { createOfferCommand } = await import("./offer-command.js");
-				return createOfferCommand({ runtime });
+				return createOfferCommand({
+					runtime,
+					ownerAbsent: options.ownerAbsent === true,
+				});
 			}),
 			registry: lazyCommand(async () => {
 				const { createRegistryCommand } = await import("./registry-command.js");
@@ -825,7 +832,14 @@ export function createComposedHoboCli(
 			}),
 			runbook: lazyCommand(async () => {
 				const { createRunbookCommand } = await import("./runbook-command.js");
-				return createRunbookCommand({ runtime });
+				return createRunbookCommand({
+					runtime,
+					cliFactory: (yardRuntime) =>
+						createComposedHoboCli({
+							yardRuntime,
+							ownerAbsent: true,
+						}),
+				});
 			}),
 			erase: lazyCommand(async () => {
 				const { createEraseCommand } = await import("./erase-command.js");

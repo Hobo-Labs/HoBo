@@ -115,7 +115,7 @@ import {
 	isJsonString,
 	parseJsonObject,
 } from "./json.js";
-import { stopSignal } from "./stop-signal.js";
+import { untilStopped } from "./stop-signal.js";
 
 // public-contract: the agent version the CLI reports to the authority.
 const FLEET_AGENT_VERSION = "0.0.1";
@@ -854,9 +854,10 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 			if (!made.ok) return made;
 			await made.value.start();
 			progress("The fleet agent is running; Ctrl-C drains and stops it.");
-			await stopSignal();
-			await made.value.drain();
-			await made.value.stop();
+			await untilStopped(async () => {
+				await made.value.drain();
+				await made.value.stop();
+			});
 			return { ok: true, value: "The fleet agent stopped." };
 		},
 		async installService(action) {
@@ -1315,8 +1316,9 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 				server.once("error", reject);
 				server.listen(port, "127.0.0.1", () => done());
 			});
-			await stopSignal();
-			server.close();
+			await untilStopped(
+				() => new Promise<void>((closed) => server.close(() => closed())),
+			);
 		},
 		progress,
 		platform: process.platform,

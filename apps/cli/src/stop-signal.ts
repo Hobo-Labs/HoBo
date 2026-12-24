@@ -1,11 +1,16 @@
-const STOP_SIGNALS = ["SIGINT", "SIGTERM"] as const;
-
-export function stopSignal(): Promise<void> {
-	return new Promise((resolve) => {
-		const stop = () => {
-			for (const signal of STOP_SIGNALS) process.off(signal, stop);
-			resolve();
-		};
-		for (const signal of STOP_SIGNALS) process.on(signal, stop);
+export async function untilStopped(
+	finish: () => void | Promise<void>,
+): Promise<void> {
+	const signals = ["SIGINT", "SIGTERM"] as const;
+	let stop = () => {};
+	const stopped = new Promise<void>((resolve) => {
+		stop = resolve;
 	});
+	for (const signal of signals) process.once(signal, stop);
+	try {
+		await stopped;
+		await finish();
+	} finally {
+		for (const signal of signals) process.off(signal, stop);
+	}
 }
