@@ -91,6 +91,7 @@ export {
 } from "./executor/executor.js";
 export {
 	claimDeployment,
+	claimMachineDeployment,
 	type DeploymentClaimResult,
 	type DeploymentClaimStatus,
 	holdDeployment,

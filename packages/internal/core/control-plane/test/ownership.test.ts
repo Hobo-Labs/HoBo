@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
 	type AccountIdentity,
 	claimDeployment,
+	claimMachineDeployment,
 	deploy,
 	deploymentImported,
 	deploymentViewProjection,
@@ -409,7 +410,7 @@ describe("accounts that share a name", () => {
 		).toBe("denied");
 	});
 
-	it("moves a machine account's deployment to a signed-in account only by a claim", async () => {
+	it("moves a machine account's deployment to a signed-in account in one event", async () => {
 		const h = harness();
 		const machine = `${MACHINE_ACCOUNT_PREFIX}1000`;
 		const local = { tenant: TENANT, actor: { ...user(""), id: machine } };
@@ -437,10 +438,82 @@ describe("accounts that share a name", () => {
 		expect(await claim(machine, local)).toBe("invalid-account");
 		expect(h.log).toHaveLength(1);
 
-		expect(await claim("acme", local)).toBe("claimed");
-		expect(await claim("acme", as("acme", here))).toBe("accepted");
-		expect(h.view()?.holderIdentity).toEqual(here);
+		expect(await claim("acme", local)).toBe("denied");
+		const elsewhere = { ...here, tenant: "globex" };
+		const takeOver = async (
+			actor: PrincipalRef,
+			identity: AccountIdentity,
+			from = machine,
+		) =>
+			(
+				await claimMachineDeployment(
+					h.store,
+					{ deploymentId, machine: { ...local.actor, id: from } },
+					{ actor, identity },
+				)
+			).status;
+		for (const [actor, identity, from] of [
+			[user("acme"), elsewhere, `${MACHINE_ACCOUNT_PREFIX}1001`],
+			[user("acme"), { ...elsewhere, issuer: "" }, machine],
+			[user("anonymous"), elsewhere, machine],
+			[
+				{ ...user(""), id: `${ERASED_PRINCIPAL_PREFIX}digest` },
+				elsewhere,
+				machine,
+			],
+			[local.actor, elsewhere, machine],
+			[agent, elsewhere, machine],
+			[{ kind: "service", id: "service:acme" }, elsewhere, machine],
+			[{ ...user("acme"), delegatedBy: user("bob") }, elsewhere, machine],
+		] as const)
+			expect(await takeOver(actor, identity, from)).toBe("denied");
+		expect(h.log).toHaveLength(1);
+
+		expect(await takeOver(user("acme"), elsewhere)).toBe("accepted");
+		expect(h.log).toHaveLength(2);
+		expect(h.log.map(({ tenant }) => tenant)).toEqual([TENANT, TENANT]);
+		expect(h.view()?.holderIdentity).toEqual(elsewhere);
+		expect(await takeOver(user("acme"), elsewhere)).toBe("already-owned");
+		expect(await takeOver(user("acme"), here)).toBe("denied");
+		expect(await takeOver(user("alice"), elsewhere)).toBe("denied");
 		expect(await holdDeployment(h.store, deploymentId, local)).toBe("denied");
+	});
+
+	it("never takes a deployment from a signed-in account", async () => {
+		const h = harness();
+		await holdDeployment(h.store, deploymentId, as("alice"));
+		expect(
+			await claimMachineDeployment(
+				h.store,
+				{ deploymentId, machine: user("alice") },
+				{ actor: user("acme"), identity: here },
+			),
+		).toEqual({ status: "denied" });
+	});
+
+	it("moves nothing when another claim of a machine account's deployment lands first", async () => {
+		const h = harness();
+		const machine = { ...user(""), id: `${MACHINE_ACCOUNT_PREFIX}1000` };
+		await holdDeployment(h.store, deploymentId, {
+			tenant: TENANT,
+			actor: machine,
+		});
+		const takeOver = (name: string) =>
+			claimMachineDeployment(
+				h.store,
+				{ deploymentId, machine },
+				{ actor: user(name), identity: here },
+			);
+		const results = await Promise.allSettled([
+			takeOver("acme"),
+			takeOver("alice"),
+		]);
+		expect(results.map(({ status }) => status).sort()).toEqual([
+			"fulfilled",
+			"rejected",
+		]);
+		expect(h.log).toHaveLength(2);
+		expect(foldDeploymentOwnership(h.log).pendingClaimBy).toBeUndefined();
 	});
 
 	it("keeps an offer for its account after the holder is erased", async () => {
