@@ -61,6 +61,11 @@ import {
 	loadRecordsOf,
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
+import {
+	FANOUT_COST_REMEDIATION,
+	UNRESTRICTED_SUBJECT,
+	unpricedFanouts,
+} from "./cd-fanout.js";
 import { readPipelineGraph } from "./cd-pipeline-graph.js";
 import {
 	pipelineStatusLines,
@@ -104,6 +109,7 @@ export interface CdDeployHost {
 	readonly cwd: string;
 	/** True when composed with --simulate; echoed in every result. */
 	readonly simulated: boolean;
+	readonly pricesFanouts?: boolean;
 	readonly conductor?: (campIds: readonly CampId[]) => CampReconciler;
 	readonly runAgent?: (
 		input: Readonly<{ flags: AgentRunFlags }>,
@@ -450,6 +456,21 @@ const promoteOrigin: Run<"promote"> = async (host, args, flags, format) => {
 	const pipeline = need(text(flags, "pipeline"), "--pipeline", usage);
 	const node = need(text(flags, "node"), "--node", usage);
 	const source = need(args[1], "<source>", usage);
+	if (
+		host.pricesFanouts === false &&
+		(await unpricedFanouts(host.cd.pipelines)).includes(`${pipeline}/${node}`)
+	)
+		return cdRefused({
+			reasons: [
+				create(ReasonRecordSchema, {
+					code: "fanout-cost-missing",
+					message: `${pipeline}/${node} is a fan-out, and this process has no cost figures for it`,
+					remediation: FANOUT_COST_REMEDIATION,
+				}),
+			],
+			subcommand: "promote",
+			format,
+		});
 	const selected = await host.cd.pipelines.promoteByOrigin(
 		{
 			pipeline,
@@ -1752,7 +1773,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						pipeline: need(text(flags, "pipeline"), "--pipeline", usage),
 						node: need(text(flags, "node"), "--node", usage),
 						stationId: need(text(flags, "station"), "--station", usage),
-						subject: { classifications: [], residency: [] },
+						subject: UNRESTRICTED_SUBJECT,
 						...(count !== undefined ? { count } : undefined),
 					},
 					host.ctx,
