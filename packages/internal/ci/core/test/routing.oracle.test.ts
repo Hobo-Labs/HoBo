@@ -1454,6 +1454,40 @@ oracleProperty({
 	],
 });
 
+const unlistedLaw = "no-provider-list-no-route";
+oracleProperty({
+	id: unlistedLaw,
+	owns: ["src/routing.ts#route"],
+	law: {
+		statement:
+			"A caller that names no providers gets no route, and the router does not crash.",
+		authority:
+			"packages/internal/providers/ci/runner-catalog/test/isolated-container-routing.test.ts, the call without options",
+		limits: "One account with one otherwise usable offer.",
+	},
+	histories: { enumerated: ["options left out"] },
+	label: (history) => history,
+	model: () => ({ offer: null }),
+	driver: (_, observe) => {
+		try {
+			const chosen = route(account([offer("spot", "depot")]), [], now);
+			observe("unlisted", { offer: chosen?.offer.id ?? null });
+		} catch (error) {
+			observe("unlisted", { error: String(error) });
+		}
+	},
+	check: (_, trace, expected) =>
+		differs("unlisted", unlistedLaw, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "route without providers",
+			law: unlistedLaw,
+			history: { enumerated: 0 },
+			corrupt: () => [{ checkpoint: "unlisted", value: { offer: "spot" } }],
+		},
+	],
+});
+
 const fixtureRate = fc.record({
 	price: fc.oneof(
 		{ weight: 20, arbitrary: fc.integer({ min: 0, max: 12_000 }) },
