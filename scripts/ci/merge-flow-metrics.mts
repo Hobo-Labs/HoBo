@@ -18,11 +18,13 @@ import {
 	asText,
 	createHttp,
 	githubApiAccess,
+	givingWay,
 	type Http,
 	type JsonValue,
 	logAllowance,
 	parseJson,
 } from "./ci-health.mts";
+import { READERS } from "./github-allowance.mts";
 import {
 	type ConflictingFiles,
 	commentOnConflict,
@@ -55,6 +57,8 @@ export const MAIN_BRANCH = "main";
 export const MERGED_REMOVAL_TOLERANCE_MS = 120_000;
 
 const PAGE_SIZE = 100;
+export const MAX_REQUESTS = READERS["merge-flow"].requestsPerRun;
+const RESERVED_FOR_ISSUES = 20;
 const MAX_EVENT_PAGES = 80;
 const MAX_RUN_PAGES_PER_SLICE = 10;
 const EVENT_READ_CONCURRENCY = 4;
@@ -72,7 +76,6 @@ export type Thresholds = Readonly<{
 	maxQueueDwellP90Minutes: number;
 	maxRunlessEntryMinutes: number;
 	maxQueueStallMinutes: number;
-	maxRequests: number;
 }>;
 
 export type LandedPull = Readonly<{
@@ -901,7 +904,6 @@ export function parseThresholds(value: JsonValue | undefined): Thresholds {
 		maxQueueDwellP90Minutes: field("maxQueueDwellP90Minutes"),
 		maxRunlessEntryMinutes: field("maxRunlessEntryMinutes"),
 		maxQueueStallMinutes: field("maxQueueStallMinutes"),
-		maxRequests: field("maxRequests"),
 	};
 }
 
@@ -1489,8 +1491,10 @@ export async function main(
 					token: access.token ?? "",
 					apiUrl: access.apiUrl,
 					fetch: io.fetch,
+					reader: "merge-flow",
 				})
 			: ghCliHttp();
+	const reading = givingWay(http, io.now);
 	const windowStart = new Date(
 		nowMs - thresholds.windowHours * HOUR_MS,
 	).toISOString();
@@ -1517,13 +1521,13 @@ export async function main(
 		const recorded = replay
 			? decodeRecorded(readFileSync(replay))
 			: await withEntryMerges(
-					http,
+					reading,
 					await readRecorded(
-						http,
+						reading,
 						repository,
 						windowStart,
 						generatedAt,
-						thresholds.maxRequests,
+						MAX_REQUESTS - RESERVED_FOR_ISSUES,
 					),
 					thresholds,
 					io.conflicts(repository, access.token ?? ""),

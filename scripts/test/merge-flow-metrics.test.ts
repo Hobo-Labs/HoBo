@@ -49,7 +49,6 @@ const thresholds: Thresholds = {
 	maxQueueDwellP90Minutes: 60,
 	maxRunlessEntryMinutes: 10,
 	maxQueueStallMinutes: 30,
-	maxRequests: 320,
 };
 
 const recorded = decodeRecorded(
@@ -612,7 +611,7 @@ describe("merge flow workflow", () => {
 		for (const specifier of imports)
 			assert.match(
 				specifier,
-				/^(node:|#hobo\/ci-core\/stranded-sweep$|\.\/(?:ci-health|queue-conflicts|signal-issues)\.mts$|\.\.\/lib\/input-schemas\.mts$)/,
+				/^(node:|#hobo\/ci-core\/stranded-sweep$|\.\/(?:ci-health|github-allowance|queue-conflicts|signal-issues)\.mts$|\.\.\/lib\/input-schemas\.mts$)/,
 				specifier,
 			);
 	});

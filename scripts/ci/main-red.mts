@@ -249,6 +249,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 		token: access.token ?? "",
 		apiUrl: access.apiUrl,
 		fetch,
+		reader: "main-red",
 	});
 	const run: MainRedEnvironment = {
 		repository: required(env, "GITHUB_REPOSITORY"),
