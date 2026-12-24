@@ -10,7 +10,7 @@ const storeDirectories = ["", "tmp", "blobs", "blobs/sha256", "journal"];
 
 const filesystemOf = async (path: string) => (await statfs(path)).type;
 
-async function nearestExisting(path: string): Promise<string> {
+export async function nearestExisting(path: string): Promise<string> {
 	return realpath(path).catch((error) => {
 		if (error.code !== "ENOENT" || dirname(path) === path) throw error;
 		return nearestExisting(dirname(path));

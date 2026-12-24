@@ -55,6 +55,7 @@ message ApplicationObservation {
   optional string update = 20;
   optional double backup_verified_at_ms = 21;
   optional string backup = 22;
+  optional double backup_completed_at_ms = 23;
 }
 message ApplicationAlert {
   string alert_id = 1;
@@ -83,4 +84,5 @@ message ApplicationSupportReport {
   optional string backup = 13;
   repeated ApplicationFault faults = 14;
   repeated ApplicationAlert alerts = 15;
+  optional double backup_completed_at_ms = 16;
 }

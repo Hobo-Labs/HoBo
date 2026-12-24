@@ -476,7 +476,12 @@ describe("hobo ci serve multi-engine", () => {
 		const home = await mkdtemp(join(tmpdir(), "hobo-ci-signal-"));
 		directories.push(home);
 		let stops = 0;
-		const listeners = process.listenerCount("SIGTERM");
+		const listening = () => [
+			...process.listeners("SIGINT"),
+			...process.listeners("SIGTERM"),
+		];
+		const before = new Set(listening());
+		const added = () => listening().filter((listener) => !before.has(listener));
 		const served = runCiServe({
 			cwd,
 			options: {
@@ -498,13 +503,12 @@ describe("hobo ci serve multi-engine", () => {
 				};
 			},
 		});
-		await vi.waitFor(() =>
-			expect(process.listenerCount("SIGTERM")).toBeGreaterThan(listeners),
-		);
+		await vi.waitFor(() => expect(added()).toHaveLength(2));
 		expect(stops).toBe(0);
 		process.emit("SIGTERM");
 		expect(await served).toEqual({ message: "HoBo CI relay stopped." });
 		expect(stops).toBe(1);
+		expect(added()).toEqual([]);
 	});
 
 	it("print-config lists resolved engines", async () => {

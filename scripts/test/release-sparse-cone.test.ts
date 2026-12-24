@@ -152,8 +152,8 @@ describe("release sparse cone requirements", () => {
 
 	it("every release cone includes turbo's mise lock sidecars", () => {
 		const sidecars = [
-			".mise/locks/turbo/2.11.10/aube-lock.yaml",
-			".mise/locks/turbo/2.11.10/package.json",
+			".mise/locks/turbo/2.11.16/aube-lock.yaml",
+			".mise/locks/turbo/2.11.16/package.json",
 		];
 		const cones = [
 			hoboReleaseSparseCones(root),

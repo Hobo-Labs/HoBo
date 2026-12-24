@@ -62,7 +62,8 @@ describeLive(
 					},
 				},
 			);
-			expect(report).toEqual({
+			expect(Object.values(report.assertions)).not.toContain("fail");
+			expect(report).toMatchObject({
 				contract: "hobo.camp-eventstore-runtime-port/v1",
 				backend: "storage-postgres",
 				assertions: {

@@ -91,6 +91,7 @@ export {
 } from "./executor/executor.js";
 export {
 	claimDeployment,
+	claimMachineDeployment,
 	type DeploymentClaimResult,
 	type DeploymentClaimStatus,
 	holdDeployment,
@@ -174,6 +175,8 @@ export {
 	holdsDeployment,
 	iacProgramFor,
 	isConverged,
+	isMachineAccount,
+	MACHINE_ACCOUNT_PREFIX,
 	mayAccessDeployment,
 	type OrchestratorContext,
 	type OrchestratorDeps,

@@ -1,9 +1,10 @@
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
-import type {
-	EventEnvelope,
-	EventInput,
-	EventPosition,
-	JsonObject,
+import {
+	type EventEnvelope,
+	type EventInput,
+	type EventPosition,
+	type JsonObject,
+	readJournal,
 } from "@hobo/core";
 import { type FleetRecord, FleetRecordSchema } from "../_generated/fleet_pb.js";
 import type { FleetEventType } from "../events.js";
@@ -80,8 +81,9 @@ export function createFleetJournal(
 	let position: EventPosition | undefined;
 	let reading: Promise<FleetIndex> | undefined;
 	const once = async (): Promise<FleetIndex> => {
-		const options = position === undefined ? {} : { after: position };
-		for await (const positioned of deps.store.readAll(options)) {
+		for await (const positioned of readJournal(deps.store, {
+			after: position,
+		})) {
 			applyEvent(index, positioned.event);
 			position = positioned.position;
 		}
