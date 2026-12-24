@@ -612,6 +612,48 @@ describe("required gate on the current head", () => {
 		});
 		assert.deepEqual(api.pauses, []);
 	});
+	it("reads once more at the end of the budget, whatever the jitter", async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.double({ min: 0, max: 1, noNaN: true }),
+				fc.constantFrom<Answer>(
+					{ status: 403 },
+					{ status: 429 },
+					{ status: 502 },
+					{
+						status: 403,
+						headers: { "x-ratelimit-remaining": "900" },
+						body: { message: "You have exceeded a secondary rate limit." },
+					},
+				),
+				async (random, bad) => {
+					const api = github(
+						(path, elapsed) =>
+							elapsed < UNREADABLE_BUDGET_MS ? bad : passing(path),
+						random,
+					);
+					assert.equal((await api.readGate(HEAD)).state, "success");
+					assert.equal(api.elapsed(), UNREADABLE_BUDGET_MS);
+				},
+			),
+		);
+	});
+	it("does not hold the queue for an answer that waiting cannot change", async () => {
+		const refusals: readonly Answer[] = [
+			...[401, 404, 422].map((status) => ({ status })),
+			{
+				status: 403,
+				headers: { "x-ratelimit-remaining": "900" },
+				body: { message: "Resource not accessible by integration" },
+			},
+			{ body: { ...runs(run(7, 1)), total_count: 101 } },
+		];
+		for (const refusal of refusals) {
+			const api = github(() => refusal);
+			assert.equal((await api.readGate(HEAD)).state, "unreadable");
+			assert.deepEqual(api.pauses, [3_000, 3_000]);
+		}
+	});
 	it("fails closed when reads never recover, sharing one budget with the head read", async () => {
 		for (const random of [0, 0.5, 1]) {
 			const api = github(

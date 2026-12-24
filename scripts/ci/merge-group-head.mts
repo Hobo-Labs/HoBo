@@ -18,10 +18,11 @@ export const STALE_HEAD_ANCESTRY = 20;
 const SETTLING_READS = 3;
 const SETTLING_PAUSE_MS = 3_000;
 export const UNREADABLE_BUDGET_MS = 7 * 60_000;
-const UNREADABLE_BASE_DELAY_MS = 3_000;
-const UNREADABLE_MAX_DELAY_MS = 60_000;
-const RATE_LIMIT_BASE_DELAY_MS = 60_000;
-const RATE_LIMIT_MAX_DELAY_MS = 120_000;
+const BACKOFF_MS = {
+	limited: [60_000, 120_000],
+	passing: [3_000, 60_000],
+	lasting: [SETTLING_PAUSE_MS, SETTLING_PAUSE_MS],
+} as const;
 const JITTER = 0.25;
 export const REQUIRED_GATE = "PR impact gate";
 
@@ -205,9 +206,12 @@ export type GithubFetch = (
 	init: RequestInit,
 ) => Promise<Pick<Response, "ok" | "status" | "headers" | "text">>;
 
+const LASTING_STATUS: ReadonlySet<number> = new Set([401, 403, 404, 422]);
+const LISTING_PAGE = 100;
+
 type Unreadable = Readonly<{
 	why: string;
-	limited: boolean;
+	kind: "limited" | "passing" | "lasting";
 	notBeforeMs?: number | undefined;
 }>;
 
@@ -223,7 +227,7 @@ class UnreadableAnswer extends Error {
 type Read = (path: string) => Promise<
 	Readonly<{
 		body: JsonObject | undefined;
-		incomplete: (why: string) => UnreadableAnswer;
+		incomplete: (why: string, kind?: "passing" | "lasting") => UnreadableAnswer;
 	}>
 >;
 
@@ -261,6 +265,16 @@ function notBefore(headers: Headers, nowMs: number): number | undefined {
 		: undefined;
 }
 
+function rateLimited(status: number, headers: Headers, text: string): boolean {
+	return (
+		status === 429 ||
+		(status === 403 &&
+			(headers.has("retry-after") ||
+				!headerNumber(headers, "x-ratelimit-remaining") ||
+				/rate limit|abuse/iu.test(text)))
+	);
+}
+
 function githubRead(options: GithubReadOptions, now: () => number): Read {
 	const base = `${options.apiUrl.replace(/\/$/u, "")}/repos/${options.repository}`;
 	return async (path) => {
@@ -274,7 +288,6 @@ function githubRead(options: GithubReadOptions, now: () => number): Read {
 		});
 		const text = await response.text();
 		if (!response.ok) {
-			const limited = response.status === 403 || response.status === 429;
 			const notBeforeMs = notBefore(response.headers, now());
 			let said: string | undefined;
 			try {
@@ -284,16 +297,20 @@ function githubRead(options: GithubReadOptions, now: () => number): Read {
 			}
 			throw new UnreadableAnswer({
 				why: `GitHub answered ${response.status}${said ? ` "${said.replace(/\s+/gu, " ").slice(0, 160)}"` : ""} at ${path.split("?")[0]}, ${quota(response.headers)}`,
-				limited,
+				kind: rateLimited(response.status, response.headers, text)
+					? "limited"
+					: LASTING_STATUS.has(response.status)
+						? "lasting"
+						: "passing",
 				notBeforeMs,
 			});
 		}
 		return {
 			body: asObject(parseJson(text)),
-			incomplete: (why) =>
+			incomplete: (why, kind = "passing") =>
 				new UnreadableAnswer({
 					why: `${why}, ${quota(response.headers)}`,
-					limited: false,
+					kind,
 				}),
 		};
 	};
@@ -325,6 +342,7 @@ type Patience = <T>(
 function patience(clock: Clock, log: (line: string) => void): Patience {
 	let deadlineMs: number | undefined;
 	return async (attempt) => {
+		let lasting = 0;
 		for (let failures = 1; ; failures += 1) {
 			let unreadable: Unreadable;
 			try {
@@ -335,23 +353,17 @@ function patience(clock: Clock, log: (line: string) => void): Patience {
 						? error.answer
 						: {
 								why: error instanceof Error ? error.message : String(error),
-								limited: false,
+								kind: "passing",
 							};
 			}
 			const nowMs = clock.now();
 			deadlineMs ??= nowMs + UNREADABLE_BUDGET_MS;
 			const leftMs = deadlineMs - nowMs;
-			const [firstMs, mostMs] = unreadable.limited
-				? [RATE_LIMIT_BASE_DELAY_MS, RATE_LIMIT_MAX_DELAY_MS]
-				: [UNREADABLE_BASE_DELAY_MS, UNREADABLE_MAX_DELAY_MS];
-			const askedMs =
-				unreadable.notBeforeMs === undefined
-					? unreadable.limited
-						? RATE_LIMIT_BASE_DELAY_MS
-						: 0
-					: Math.max(0, unreadable.notBeforeMs - nowMs);
-			if (leftMs <= 0 || askedMs > leftMs)
+			const askedMs = Math.max(0, (unreadable.notBeforeMs ?? nowMs) - nowMs);
+			if (unreadable.kind === "lasting") lasting += 1;
+			if (leftMs <= 0 || askedMs > leftMs || lasting === SETTLING_READS)
 				return { why: `${unreadable.why}, after ${failures} reads` };
+			const [firstMs, mostMs] = BACKOFF_MS[unreadable.kind];
 			const backoffMs = Math.min(mostMs, firstMs * 2 ** (failures - 1));
 			const waitMs = Math.ceil(
 				Math.min(
@@ -365,6 +377,18 @@ function patience(clock: Clock, log: (line: string) => void): Patience {
 	};
 }
 
+function partialListing(
+	{ body, incomplete }: Awaited<ReturnType<Read>>,
+	listed: number,
+	what: "runs" | "jobs",
+): UnreadableAnswer {
+	const total = asNumber(body?.total_count);
+	return incomplete(
+		`GitHub listed ${listed} of ${total ?? "an unknown number of"} ${what}`,
+		total !== undefined && total > LISTING_PAGE ? "lasting" : "passing",
+	);
+}
+
 async function readGateOnce(
 	read: Read,
 	head: string,
@@ -375,9 +399,7 @@ async function readGateOnce(
 	const rows = listing.body?.workflow_runs;
 	if (!Array.isArray(rows)) throw listing.incomplete("GitHub listed no runs");
 	if (rows.length !== listing.body?.total_count)
-		throw listing.incomplete(
-			`GitHub listed ${rows.length} of ${asNumber(listing.body?.total_count) ?? "an unknown number of"} runs`,
-		);
+		throw partialListing(listing, rows.length, "runs");
 	if (rows.length === 0) return "missing";
 	const runs = rows.map((row) => {
 		const run = asObject(row);
@@ -398,9 +420,7 @@ async function readGateOnce(
 	const jobs = answer.body?.jobs;
 	if (!Array.isArray(jobs)) throw answer.incomplete("GitHub listed no jobs");
 	if (jobs.length !== answer.body?.total_count)
-		throw answer.incomplete(
-			`GitHub listed ${jobs.length} of ${asNumber(answer.body?.total_count) ?? "an unknown number of"} jobs`,
-		);
+		throw partialListing(answer, jobs.length, "jobs");
 	const gates = jobs
 		.map(asObject)
 		.filter((job) => asText(job?.name) === REQUIRED_GATE);
