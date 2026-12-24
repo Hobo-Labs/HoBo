@@ -7,7 +7,13 @@
   ],
   "verdict": "tree",
   "downloads": [
+    "auth.docker.io",
+    "deb.debian.org",
     "github.com",
+    "letsencrypt.org",
+    "production.cloudfront.docker.com",
+    "registry-1.docker.io",
+    "registry.npmjs.org",
     "release-assets.githubusercontent.com"
   ],
   "turbo": true,
