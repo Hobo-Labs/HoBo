@@ -746,6 +746,8 @@ function fakeApi(
 			});
 		if (method === "GET" && path.includes("/issues?"))
 			return json(options.openIssues ?? []);
+		if (method === "PATCH" && /\/issues\/\d+$/.test(path))
+			return json({ number: Number(path.replace(/\D/gu, "")) });
 		if (method === "POST" && /\/issues\/\d+\/comments$/.test(path))
 			return json({ id: 1 }, 201);
 		if (method === "POST" && path.endsWith("/issues"))
@@ -886,7 +888,7 @@ describe("ci-health run", () => {
 		);
 	});
 
-	it("a breach opens one issue per signal, labelled and assigned, and comments on an open one", async () => {
+	it("a breach opens one issue per signal, labelled and assigned, and updates an open one", async () => {
 		const result = await runMain(
 			breach,
 			{
@@ -901,11 +903,14 @@ describe("ci-health run", () => {
 			{ CI_HEALTH_ASSIGNEE: "owner-login" },
 		);
 		assert.equal(result.code, 1);
-		const comments = result.calls.filter(
-			(call) =>
-				call.method === "POST" && call.url.endsWith("/issues/12/comments"),
+		assert.equal(
+			result.calls.filter(
+				(call) =>
+					call.method === "PATCH" &&
+					call.url.endsWith("/repos/Hobo-Labs/HoBo/issues/12"),
+			).length,
+			1,
 		);
-		assert.equal(comments.length, 1);
 		const opened = issuesOpened(result.calls);
 		assert.deepEqual(
 			opened.map((issue) => issue.title.split(":")[0]),
@@ -915,10 +920,28 @@ describe("ci-health run", () => {
 			assert.deepEqual(issue.labels, ["ci-health"]);
 			assert.deepEqual(issue.assignees, ["owner-login"]);
 		}
-		assert.equal(
-			result.calls.some((call) => call.method === "PATCH"),
-			false,
-		);
+	});
+
+	it("a clear window closes open H-signal issues without opening new ones", async () => {
+		const result = await runMain(clear, {
+			openIssues: [
+				{ number: 3737, title: "[ci-health] H1: 1 routing failure in 1 run" },
+				{ number: 5428, title: "[ci-health] H6: 1 local runner disconnect" },
+			],
+		});
+		assert.equal(result.code, 0);
+		assert.match(result.log, /H1: closed #3737/);
+		assert.match(result.log, /H6: closed #5428/);
+		assert.equal(issuesOpened(result.calls).length, 0);
+		for (const number of [3737, 5428]) {
+			const closed = result.calls.find(
+				(call) =>
+					call.method === "PATCH" &&
+					call.url.endsWith(`/repos/Hobo-Labs/HoBo/issues/${number}`),
+			);
+			assert.ok(closed);
+			assert.match(closed.body, /"state":"closed"/);
+		}
 	});
 
 	it("raises H11 when the relay serves a commit behind a change to its sources, and only then", async () => {
@@ -959,7 +982,7 @@ describe("ci-health run", () => {
 
 	it("--dry-run prints the report and writes nothing to issues", async () => {
 		const result = await runMain(breach, {}, ["--dry-run"]);
-		assert.equal(result.code, 0);
+		assert.equal(result.code, 1);
 		assert.equal(result.report.dryRun, true);
 		assert.equal(result.report.outcome, "breach");
 		assert.equal(
@@ -1001,7 +1024,7 @@ describe("ci-health run", () => {
 			{ oneBadGatewayAt: /\/runs\/201\/jobs/ },
 			["--dry-run"],
 		);
-		assert.equal(result.code, 0);
+		assert.equal(result.code, 1);
 		assert.equal(result.report.outcome, "breach");
 		assert.equal(result.report.windowEnd, new Date(breach.now).toISOString());
 		assert.equal(result.report.requests, result.calls.length);
@@ -1188,7 +1211,7 @@ describe("ci-health workflow", () => {
 		for (const specifier of imports)
 			assert.match(
 				specifier,
-				/^(?:node:|\.\.?\/|#hobo\/ci-core\/stranded-sweep$)/,
+				/^(?:node:|\.\.?\/|#hobo\/ci-core\/stranded-sweep$|\.\/signal-issues\.mts$)/,
 				specifier,
 			);
 	});
