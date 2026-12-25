@@ -31,7 +31,9 @@ import { loadNpmScopeMap } from "./npm-publish-scope.mts";
 
 const exec = promisify(execFile);
 
-function npmOverridesFromPnpm(pnpmOverrides: Readonly<Record<string, string>>) {
+export function npmOverridesFromPnpm(
+	pnpmOverrides: Readonly<Record<string, string>>,
+) {
 	const pinned: Record<string, string> = {};
 	const underParent = new Map<string, Record<string, string>>();
 	for (const [selector, version] of Object.entries(pnpmOverrides)) {
@@ -650,15 +652,49 @@ async function verifyArchiveBytes(
 	);
 }
 
-export const SDK_CONSUMER_PEERS = Object.freeze([
-	"react@19.2.3",
-	"react-dom@19.2.3",
-	"@types/react@19.2.2",
-	"eventsource@4.1.1",
-	"@cloudflare/workers-types@5.20261117.1",
-	"drizzle-orm@1.0.0-rc.5",
-	"vitest@5.1.2",
+const SDK_CONSUMER_PEER_ORDER = Object.freeze([
+	"react",
+	"react-dom",
+	"@types/react",
+	"eventsource",
+	"@cloudflare/workers-types",
+	"drizzle-orm",
+	"vitest",
+] as const);
+
+const SDK_CONSUMER_WORKSPACE_OVERRIDDEN_PEERS = new Set<string>([
+	"react",
+	"react-dom",
+	"@types/react",
 ]);
+
+const SDK_CONSUMER_PEER_PINNED_VERSIONS: Readonly<Record<string, string>> =
+	Object.freeze({
+		eventsource: "4.1.1",
+		"@cloudflare/workers-types": "5.20261117.1",
+		"drizzle-orm": "1.0.0-rc.5",
+		vitest: "5.1.2",
+	});
+
+export function resolveSdkConsumerPeers(workspace: string): readonly string[] {
+	const overrides = npmOverridesFromPnpm(
+		readWorkspaceMap(workspace, "overrides"),
+	);
+	return SDK_CONSUMER_PEER_ORDER.map((name) => {
+		const override = overrides[name];
+		if (SDK_CONSUMER_WORKSPACE_OVERRIDDEN_PEERS.has(name)) {
+			if (!override)
+				throw new Error(
+					`pnpm-workspace overrides must pin ${name} for SDK artifact verification`,
+				);
+			return `${name}@${override}`;
+		}
+		const version = override ?? SDK_CONSUMER_PEER_PINNED_VERSIONS[name];
+		if (!version)
+			throw new Error(`SDK consumer peer ${name} has no pinned version`);
+		return `${name}@${version}`;
+	});
+}
 
 export async function verifyCliSdkArtifacts(
 	stage: string,
@@ -724,7 +760,7 @@ export async function verifyCliSdkArtifacts(
 			}),
 		);
 		const peers = [
-			...SDK_CONSUMER_PEERS,
+			...resolveSdkConsumerPeers(workspace),
 			`@bufbuild/protobuf@${protobufRange}`,
 		];
 		for (const spec of peers)
