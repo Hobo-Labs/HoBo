@@ -24,6 +24,7 @@ import {
 	type ReaderName,
 } from "./github-allowance.mts";
 import { reportsRunnerDisconnect } from "./runner-routing.mts";
+import { type IssueOptions, syncSignalIssues } from "./signal-issues.mts";
 
 export const SIGNALS = ["H1", "H6", "H8", "H11"] as const;
 export type Signal = (typeof SIGNALS)[number];
@@ -1099,75 +1100,25 @@ export async function readRelayFreshness(
 	}
 }
 
-export type IssueOptions = Readonly<{ assignee: string; runUrl: string }>;
+export type { IssueOptions } from "./signal-issues.mts";
 
-export async function raiseIssues(
+export async function syncHealthIssues(
 	http: Http,
 	repository: string,
 	report: HealthReport,
 	options: IssueOptions,
 ): Promise<string[]> {
-	const breached = SIGNALS.filter(
-		(signal) => report.signals[signal].state === "breach",
+	return syncSignalIssues(
+		http,
+		repository,
+		SIGNALS.map((signal) => ({
+			signal,
+			state: report.signals[signal].state,
+			summary: report.signals[signal].summary,
+			body: issueBody(signal, report, options.runUrl),
+		})),
+		options,
 	);
-	if (breached.length === 0) return [];
-	const open = asList(
-		await http.github(
-			`/repos/${repository}/issues?labels=${ISSUE_LABEL}&state=open&per_page=100`,
-		),
-	).flatMap((entry) => {
-		const issue = asObject(entry);
-		const number = asNumber(issue?.number);
-		if (number === undefined || issue?.pull_request !== undefined) return [];
-		return [{ number, title: asText(issue?.title) ?? "" }];
-	});
-	const done: string[] = [];
-	for (const signal of breached) {
-		const body = issueBody(signal, report, options.runUrl);
-		const existing = open.find((issue) =>
-			issue.title.startsWith(issuePrefix(signal)),
-		);
-		if (existing) {
-			await http.github(
-				`/repos/${repository}/issues/${existing.number}/comments`,
-				{ method: "POST", body: JSON.stringify({ body }) },
-			);
-			done.push(`${signal}: commented on #${existing.number}`);
-			continue;
-		}
-		const issue = {
-			title: issueTitle(signal, report.signals[signal]),
-			body,
-			labels: [ISSUE_LABEL],
-		};
-		let created: JsonValue | undefined;
-		try {
-			created = await http.github(`/repos/${repository}/issues`, {
-				method: "POST",
-				body: JSON.stringify(
-					options.assignee
-						? { ...issue, assignees: [options.assignee] }
-						: issue,
-				),
-			});
-		} catch (error) {
-			if (
-				!options.assignee ||
-				!(error instanceof Error ? error.message : String(error)).includes(
-					" 422 ",
-				)
-			)
-				throw error;
-			created = await http.github(`/repos/${repository}/issues`, {
-				method: "POST",
-				body: JSON.stringify(issue),
-			});
-		}
-		done.push(
-			`${signal}: opened #${asNumber(asObject(created)?.number) ?? "?"}`,
-		);
-	}
-	return done;
 }
 
 function positive(
@@ -1347,38 +1298,44 @@ export async function main(
 			freeHostedMinutes: totalled(noMinutes()),
 		};
 	}
-	const markdown = renderReport(report);
-	io.log(markdown);
-	logAllowance(http, "ci-health", io.log);
-	writeFileSync(
-		env.CI_HEALTH_REPORT_PATH || REPORT_FILE,
-		`${JSON.stringify(report, null, 2)}\n`,
-	);
-	if (env.GITHUB_STEP_SUMMARY)
-		appendFileSync(env.GITHUB_STEP_SUMMARY, markdown);
-	if (report.outcome === "failed") return 2;
-	if (dryRun) {
-		io.log("dry run: no issue written");
-		return 0;
+	const writeReport = (written: HealthReport) => {
+		const markdown = renderReport(written);
+		io.log(markdown);
+		logAllowance(http, "ci-health", io.log);
+		writeFileSync(
+			env.CI_HEALTH_REPORT_PATH || REPORT_FILE,
+			`${JSON.stringify(written, null, 2)}\n`,
+		);
+		if (env.GITHUB_STEP_SUMMARY)
+			appendFileSync(env.GITHUB_STEP_SUMMARY, markdown);
+	};
+	if (report.outcome === "failed") {
+		writeReport({ ...report, requests: http.requests() });
+		return 2;
 	}
-	if (report.outcome === "clear") return 0;
 	const runUrl =
 		env.GITHUB_RUN_ID && env.GITHUB_SERVER_URL
 			? `${env.GITHUB_SERVER_URL}/${repository}/actions/runs/${env.GITHUB_RUN_ID}`
 			: "";
+	if (dryRun) {
+		writeReport({ ...report, requests: http.requests() });
+		io.log("dry run: no issue written");
+		return report.outcome === "breach" ? 1 : 0;
+	}
 	try {
-		for (const line of await raiseIssues(http, repository, report, {
+		for (const line of await syncHealthIssues(http, repository, report, {
 			assignee: env.CI_HEALTH_ASSIGNEE ?? "",
 			runUrl,
 		}))
 			io.log(line);
 	} catch (error) {
 		io.log(
-			`could not raise issues: ${error instanceof Error ? error.message : String(error)}`,
+			`could not sync issues: ${error instanceof Error ? error.message : String(error)}`,
 		);
 		return 2;
 	}
-	return 1;
+	writeReport({ ...report, requests: http.requests() });
+	return report.outcome === "breach" ? 1 : 0;
 }
 
 const entry = process.argv[1];

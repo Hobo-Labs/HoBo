@@ -95,8 +95,10 @@ the entire window can be counted.
 
 For each breach the monitor opens an issue titled `[ci-health] <signal>: <summary>`, labelled `ci-health` and
 assigned to `CI_HEALTH_ASSIGNEE` (an `env` in the workflow file); if GitHub refuses the assignee the issue is
-opened unassigned. When an open issue already carries that signal's prefix it comments there instead. It never
-closes an issue: close it once the cause is fixed. The run exits 1 on any breach, 0 when clear.
+opened unassigned. When an open issue already carries that signal's prefix it updates that issue in place (merge-flow
+uses the same `syncSignalIssues` helper). When a signal reads `clear`, the monitor comments that it cleared and
+closes the open issue for that signal. `unknown` signals leave existing issues alone. The run exits 1 on any
+breach, 0 when clear.
 
 ## Main red
 
