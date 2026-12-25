@@ -68,6 +68,8 @@ packageExtensions:
       "@bytecodealliance/preview2-shim": "^0.31.1"
 
 overrides:
+  rivetkit: "3.1.4"
+  "@rivetkit/rivetkit-wasm": "3.1.4"
   pg: "8.23.1"
   ws: "8.23.3"
   react: "19.3.1"
