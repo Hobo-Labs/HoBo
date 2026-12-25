@@ -573,7 +573,7 @@ test("fuzz package changes rely on workspace tests instead of a second property 
 
 test("public entry points select their owning workspace at every depth", () => {
 	const { workspaces } = plan([
-		"packages/sdk/adapters/hono/index.ts",
+		"packages/internal/providers/bindles/hono/src/index.ts",
 		"packages/core/index.ts",
 		"packages/engine/policy/cedar/index.ts",
 		"packages/platform-sdk/providers/aws/index.ts",
@@ -581,8 +581,8 @@ test("public entry points select their owning workspace at every depth", () => {
 	assert.deepEqual([...workspaces].sort(), [
 		"packages/core",
 		"packages/engine",
+		"packages/internal/providers/bindles/hono",
 		"packages/platform-sdk",
-		"packages/sdk",
 	]);
 });
 

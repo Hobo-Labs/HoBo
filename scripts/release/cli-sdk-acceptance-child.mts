@@ -53,18 +53,6 @@ const primitives = await import(["@hobo-labs", "sdk", "primitives"].join("/"));
 assert.equal(primitives.bindle, sdk.bindle);
 for (const key of ["bindle", "camp", "junction", "station", "yard"])
 	assert.ok(primitives[key] instanceof Function, key);
-for (const adapter of ["hono", "wasp", "convex"])
-	await import(["@hobo-labs", "sdk", "adapters", adapter].join("/"));
-const { reactEntrypoint } = await import(
-	["@hobo-labs", "sdk", "adapters", "react"].join("/")
-);
-const { createElement } = await import(["react"].join(""));
-const handle = reactEntrypoint((request: Request) =>
-	createElement("p", null, new URL(request.url).pathname),
-)();
-const response = await handle(new Request("https://example.test/home"));
-assert.match(response.headers.get("content-type"), /^text\/html/u);
-assert.equal(await response.text(), "<p>/home</p>");
 for (const key of [
 	"cli",
 	"ci",
