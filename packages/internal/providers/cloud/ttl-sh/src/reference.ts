@@ -12,7 +12,7 @@
  *
  * **The TTL is the tag.** `ttl.sh/<name>:1h` *means* "keep this for an hour". There
  * is no lifecycle API and nothing to reconcile: the lifetime is encoded in the
- * reference every consumer already holds. Documented range, checked 2026-08-08
+ * reference every consumer already holds. Documented range, checked 2026-12-25
  * against <https://ttl.sh/>: minutes up to a maximum of 24 hours, defaulting to 1h
  * when the tag omits one. This package never relies on that default — an
  * unspecified TTL is a rejected reference, because "whatever the service currently
