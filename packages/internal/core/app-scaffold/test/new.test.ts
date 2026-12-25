@@ -89,7 +89,6 @@ describe("hobo new scaffold", () => {
 	}, async () => {
 		await withScratch(async (cwd) => {
 			expect(VALID_TEMPLATES).toEqual([
-				"starter.cli.todo",
 				"starter.cli.api",
 				"starter.cli.agent",
 				"starter.cli.fullstack",
