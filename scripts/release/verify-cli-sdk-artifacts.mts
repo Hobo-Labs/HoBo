@@ -26,7 +26,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import { guardLoopbackRequests } from "#hobo/core/loopback";
 import { readWorkspaceMap } from "../lib/workspace-packages.mts";
-import { distributionNames } from "./distributions.mts";
+import { distributionNames, sdkAdapterWorkspaceSet } from "./distributions.mts";
 import { loadNpmScopeMap } from "./npm-publish-scope.mts";
 
 const exec = promisify(execFile);
@@ -652,17 +652,20 @@ async function verifyArchiveBytes(
 	);
 }
 
-const SDK_CONSUMER_PEER_ORDER = Object.freeze([
-	"react",
-	"react-dom",
-	"@types/react",
+const SDK_CORE_CONSUMER_PEER_ORDER = Object.freeze([
 	"eventsource",
 	"@cloudflare/workers-types",
 	"drizzle-orm",
 	"vitest",
 ] as const);
 
-const SDK_CONSUMER_WORKSPACE_OVERRIDDEN_PEERS = new Set<string>([
+const SDK_ADAPTER_CONSUMER_PEER_ORDER = Object.freeze([
+	"react",
+	"react-dom",
+	"@types/react",
+] as const);
+
+const SDK_ADAPTER_WORKSPACE_OVERRIDDEN_PEERS = new Set<string>([
 	"react",
 	"react-dom",
 	"@types/react",
@@ -676,13 +679,17 @@ const SDK_CONSUMER_PEER_PINNED_VERSIONS: Readonly<Record<string, string>> =
 		vitest: "5.1.2",
 	});
 
-export function resolveSdkConsumerPeers(workspace: string): readonly string[] {
+function resolveSdkPeerInstallSpecs(
+	workspace: string,
+	order: readonly string[],
+	workspacePinned: ReadonlySet<string>,
+): readonly string[] {
 	const overrides = npmOverridesFromPnpm(
 		readWorkspaceMap(workspace, "overrides"),
 	);
-	return SDK_CONSUMER_PEER_ORDER.map((name) => {
+	return order.map((name) => {
 		const override = overrides[name];
-		if (SDK_CONSUMER_WORKSPACE_OVERRIDDEN_PEERS.has(name)) {
+		if (workspacePinned.has(name)) {
 			if (!override)
 				throw new Error(
 					`pnpm-workspace overrides must pin ${name} for SDK artifact verification`,
@@ -696,6 +703,24 @@ export function resolveSdkConsumerPeers(workspace: string): readonly string[] {
 	});
 }
 
+export function resolveSdkConsumerPeers(workspace: string): readonly string[] {
+	return resolveSdkPeerInstallSpecs(
+		workspace,
+		SDK_CORE_CONSUMER_PEER_ORDER,
+		new Set(),
+	);
+}
+
+export function resolveSdkAdapterConsumerPeers(
+	workspace: string,
+): readonly string[] {
+	return resolveSdkPeerInstallSpecs(
+		workspace,
+		SDK_ADAPTER_CONSUMER_PEER_ORDER,
+		SDK_ADAPTER_WORKSPACE_OVERRIDDEN_PEERS,
+	);
+}
+
 export async function verifyCliSdkArtifacts(
 	stage: string,
 	workspace: string,
@@ -706,7 +731,8 @@ export async function verifyCliSdkArtifacts(
 	const temp = await mkdtemp(join(tmpdir(), "hobo-cli-sdk-verify-"));
 	const index: RegistryIndex = new Map();
 	try {
-		const archives: string[] = [];
+		const coreArchives: string[] = [];
+		const adapterArchives: string[] = [];
 		const required: string[] = [];
 		let protobufRange: string | undefined;
 		for (const pkg of artifacts.packages) {
@@ -726,12 +752,17 @@ export async function verifyCliSdkArtifacts(
 				);
 			addPackage(index, { manifest, archive: await readFile(file) });
 			await verifyArchiveBytes(file, workspace, temp);
-			archives.push(file);
+			if (sdkAdapterWorkspaceSet.has(pkg.workspace)) adapterArchives.push(file);
+			else coreArchives.push(file);
 			required.push(...requiredDependencies(manifest));
 			if (pkg.workspace === "@hobo/policy")
 				protobufRange = manifest.dependencies?.["@bufbuild/protobuf"];
 		}
 		assertCompleteSdkManifest(artifacts);
+		if (adapterArchives.length !== sdkAdapterWorkspaceSet.size)
+			throw new Error(
+				"SDK artifact manifest is missing framework adapter tarballs",
+			);
 		if (!protobufRange)
 			throw new Error("Staged broker has no protobuf runtime dependency");
 		await indexInstalledPackages(workspace, index);
@@ -759,11 +790,12 @@ export async function verifyCliSdkArtifacts(
 				type: "module",
 			}),
 		);
-		const peers = [
+		const corePeers = [
 			...resolveSdkConsumerPeers(workspace),
 			`@bufbuild/protobuf@${protobufRange}`,
 		];
-		for (const spec of peers)
+		const adapterPeers = resolveSdkAdapterConsumerPeers(workspace);
+		for (const spec of [...corePeers, ...adapterPeers])
 			required.push(spec.slice(0, spec.lastIndexOf("@")));
 		const server = await registry(index, packs, cache, undefined, required);
 		try {
@@ -781,12 +813,13 @@ export async function verifyCliSdkArtifacts(
 				"npm",
 				[
 					"install",
+					"--save-exact",
 					"--ignore-scripts",
 					"--no-audit",
 					"--no-fund",
 					...npm,
-					...archives,
-					...peers,
+					...coreArchives,
+					...corePeers,
 				],
 				{
 					cwd: consumer,
@@ -795,12 +828,26 @@ export async function verifyCliSdkArtifacts(
 					timeout: sdkInstallTimeout(process.env),
 				},
 			);
-			await exec("npm", ["ls", "--all", "--json", ...npm], {
-				cwd: consumer,
-				env,
-				maxBuffer: 16 * 1024 * 1024,
-				timeout: 120_000,
-			});
+			const coreTree = z
+				.looseObject({
+					dependencies: z.record(z.string(), z.unknown()).optional(),
+				})
+				.parse(
+					JSON.parse(
+						(
+							await exec("npm", ["ls", "--all", "--json", ...npm], {
+								cwd: consumer,
+								env,
+								maxBuffer: 16 * 1024 * 1024,
+								timeout: 120_000,
+							})
+						).stdout,
+					),
+				);
+			if (Object.hasOwn(coreTree.dependencies ?? {}, "react"))
+				throw new Error(
+					"Core SDK consumer install must not resolve the React peer graph",
+				);
 			await cp(
 				join(
 					dirname(fileURLToPath(import.meta.url)),
@@ -929,6 +976,64 @@ export async function verifyCliSdkArtifacts(
 					"iac-tsconfig.json",
 				],
 				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
+			);
+			const adapterConsumer = join(temp, "adapter-consumer");
+			await mkdir(adapterConsumer);
+			await writeFile(
+				join(adapterConsumer, "package.json"),
+				JSON.stringify({
+					name: "cli-sdk-adapter-consumer",
+					overrides: {
+						...npmOverridesFromPnpm(readWorkspaceMap(workspace, "overrides")),
+						"effect@~4.1.7": "4.2.1",
+					},
+					version: "1.0.0",
+					private: true,
+					type: "module",
+				}),
+			);
+			await exec(
+				"npm",
+				[
+					"install",
+					"--save-exact",
+					"--ignore-scripts",
+					"--no-audit",
+					"--no-fund",
+					...npm,
+					...coreArchives,
+					...adapterArchives,
+					...corePeers,
+					...adapterPeers,
+				],
+				{
+					cwd: adapterConsumer,
+					env,
+					maxBuffer: 16 * 1024 * 1024,
+					timeout: sdkInstallTimeout(process.env),
+				},
+			);
+			await cp(
+				join(
+					dirname(fileURLToPath(import.meta.url)),
+					"cli-sdk-adapters-acceptance-child.mts",
+				),
+				join(adapterConsumer, "adapters-acceptance.mts"),
+			);
+			await exec(
+				process.execPath,
+				[
+					"--experimental-strip-types",
+					"--no-warnings",
+					"--",
+					join(adapterConsumer, "adapters-acceptance.mts"),
+				],
+				{
+					cwd: adapterConsumer,
+					env,
+					maxBuffer: 16 * 1024 * 1024,
+					timeout: 120_000,
+				},
 			);
 		} finally {
 			await server.close();

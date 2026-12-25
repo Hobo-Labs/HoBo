@@ -18,6 +18,20 @@ import { loadNpmScopeMap } from "./npm-publish-scope.mts";
 
 type Table = Record<string, string>;
 type Export = { types: string; default: string };
+type BundledPublishManifest = {
+	name: string;
+	version: string;
+	type: "module";
+	license: "MIT";
+	repository: { type: "git"; url: string };
+	publishConfig: { access: "public" };
+	engines: { node: string };
+	exports: Record<string, Export | string>;
+	bin: Record<string, string>;
+	dependencies: Table;
+	peerDependencies?: Table;
+	peerDependenciesMeta?: Record<string, { optional: true }>;
+};
 const exportTarget = z.union([
 	z.string().transform((path) => ({ types: path, default: path })),
 	z
@@ -274,6 +288,18 @@ export function bundleDistributions(
 			);
 			if (owner) visit(owner[0], worker);
 		}
+		if (distribution.name === "sdk") {
+			const facadePeers = workspace("@hobo-labs/sdk").pkg.peerDependencies;
+			for (const [dep, range] of Object.entries(facadePeers ?? {})) {
+				const mapped = scope.packages[dep];
+				if (!mapped)
+					throw new Error(
+						`sdk facade optional peer ${dep} has no public mapping`,
+					);
+				if (range.startsWith("workspace:")) peerDependencies[mapped] = version;
+				else peerDependencies[mapped] = range;
+			}
+		}
 		if (packages["@hobo/patterns"]) {
 			const base = packages["@hobo/patterns"].path;
 			for (const folder of ["patterns", "atoms", "vocabulary"]) {
@@ -301,22 +327,50 @@ export function bundleDistributions(
 				readFileSync(join(root, workspace(name).dir, "README.md")),
 			);
 		exports.set("./package.json", "./package.json");
-		const staged = {
+		const remapPublishedDeps = (table: Table) => {
+			const out: Table = {};
+			for (const dep of Object.keys(table)) {
+				const range = table[dep];
+				if (range === undefined) continue;
+				const mapped = scope.packages[dep] ?? dep;
+				out[mapped] = scope.packages[dep] ? version : range;
+			}
+			return out satisfies Table;
+		};
+		const publishedDependencies = remapPublishedDeps(dependencies);
+		const publishedPeerDependencies = remapPublishedDeps(peerDependencies);
+		const publishBase = {
 			name,
 			version,
-			type: "module",
-			license: "MIT",
-			repository: { type: "git", url: "git+" + scope.repository + ".git" },
-			publishConfig: { access: "public" },
+			type: "module" as const,
+			license: "MIT" as const,
+			repository: { type: "git" as const, url: `git+${scope.repository}.git` },
+			publishConfig: { access: "public" as const },
 			engines: { node: ">=24" },
 			exports: Object.fromEntries(exports),
 			bin: Object.fromEntries(bin),
-			dependencies,
-			peerDependencies,
-			peerDependenciesMeta: Object.fromEntries(
-				Object.keys(peerDependencies).map((dep) => [dep, { optional: true }]),
-			),
+			dependencies: publishedDependencies,
 		};
+		const publishedPeerKeys = Object.keys(publishedPeerDependencies);
+		const optionalPeerMeta =
+			distribution.name === "sdk"
+				? Object.fromEntries(
+						publishedPeerKeys.map((dep) => [dep, { optional: true as const }]),
+					)
+				: undefined;
+		const staged =
+			publishedPeerKeys.length === 0
+				? (publishBase satisfies BundledPublishManifest)
+				: distribution.name === "sdk" && optionalPeerMeta !== undefined
+					? ({
+							...publishBase,
+							peerDependencies: publishedPeerDependencies,
+							peerDependenciesMeta: optionalPeerMeta,
+						} satisfies BundledPublishManifest)
+					: ({
+							...publishBase,
+							peerDependencies: publishedPeerDependencies,
+						} satisfies BundledPublishManifest);
 		emit("package.json", JSON.stringify(staged, null, 2) + "\n");
 		emit("LICENSE", readFileSync(join(root, "LICENSE")));
 		emit(

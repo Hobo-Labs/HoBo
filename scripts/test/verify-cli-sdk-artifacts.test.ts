@@ -20,6 +20,7 @@ import {
 	npmOverridesFromPnpm,
 	packOfflineDependency,
 	registry,
+	resolveSdkAdapterConsumerPeers,
 	resolveSdkConsumerPeers,
 	sdkInstallTimeout,
 	verifyCliProvenance,
@@ -42,6 +43,15 @@ test("SDK installs honor a longer test deadline without disabling the default bo
 	for (const value of [undefined, "", "Infinity", "120000", "2147483648"])
 		assert.equal(sdkInstallTimeout({ HOBO_TEST_TIMEOUT: value }), 600_000);
 	assert.equal(sdkInstallTimeout({ HOBO_TEST_TIMEOUT: "1800000" }), 1_800_000);
+});
+
+test("core SDK consumer peers exclude the React graph", () => {
+	const peers = resolveSdkConsumerPeers(REPO_ROOT);
+	assert.equal(
+		peers.some((peer) => peer.startsWith("react@")),
+		false,
+	);
+	assert.equal(resolveSdkAdapterConsumerPeers(REPO_ROOT).length, 3);
 });
 
 test("the lockfile holds every peer version the offline SDK consumer installs", () => {

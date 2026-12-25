@@ -186,8 +186,8 @@ verifies the same digest at the registry.
 [Examples](examples/README.md) ·
 [Documentation](docs/index.md)
 
-Follow an import to its source. For example, `@hobo-labs/sdk/adapters/hono`
-starts in [`packages/sdk/adapters/hono/index.ts`](packages/sdk/adapters/hono/index.ts).
+Follow an import to its source. For example, `@hobo-labs/sdk-hono` is implemented
+in [`packages/internal/providers/bindles/hono`](packages/internal/providers/bindles/hono/).
 The [package map](docs/reference/package-namespaces.md) shows how the release
 build bundles the internal workspaces.
 
