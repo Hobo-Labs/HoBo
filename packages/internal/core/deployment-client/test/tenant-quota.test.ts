@@ -7,6 +7,7 @@ import {
 	createInProcessExecutor,
 	type DeploymentQuotaAuthority,
 	type PlannerRegistry,
+	parseRecoveryEvidence,
 } from "@hobo/control-plane";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
@@ -110,7 +111,16 @@ function yard(tenantQuota: DeploymentQuotaAuthority) {
 		live,
 		up: (deploymentId: string) => client.up(bindle, { deploymentId, session }),
 		down: (deploymentId: string) =>
-			client.down(bindle, { deploymentId, session }),
+			client.down(bindle, {
+				deploymentId,
+				session,
+				recoveryEvidence: [
+					parseRecoveryEvidence({
+						resourceId: "sessions",
+						statement: "waiver:test data",
+					}),
+				],
+			}),
 	};
 }
 

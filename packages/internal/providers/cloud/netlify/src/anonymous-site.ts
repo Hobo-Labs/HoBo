@@ -65,6 +65,7 @@ export type AnonymousSiteRecord = {
 	readonly deployUrl?: string;
 	/** Custody locator for the claim URL. Never the URL. */
 	readonly claimUrlRef: SecretRef;
+	readonly visitorPasswordRef?: SecretRef;
 	/** One-time action id for the claim URL. Never the URL. */
 	readonly claimActionId: string;
 	readonly deployedAtMs: number;
@@ -172,7 +173,7 @@ export function createNetlifyAnonymousSiteDriver(
 ): AnonymousSiteDriver {
 	const producerEvidenceRef =
 		options.producerEvidenceRef ??
-		"hobo.evidence/provider-netlify/anonymous-static-site@2026-08-08";
+		"hobo.evidence/provider-netlify/anonymous-static-site@2026-12-25";
 
 	function requireClient(operation: string): NetlifyClient {
 		if (options.client === undefined) {
@@ -252,6 +253,19 @@ export function createNetlifyAnonymousSiteDriver(
 					labels: { siteId: observation.siteId },
 				},
 			);
+			const visitorPassword =
+				observation.visitorPasswordPlaintext === undefined
+					? undefined
+					: await depositSecret(
+							options.custody,
+							observation.visitorPasswordPlaintext,
+							{
+								providerId: NETLIFY_PROVIDER_ID,
+								resourceRef: `netlify:site:${observation.siteId}`,
+								purpose: "anonymous-visitor-password",
+								labels: { siteId: observation.siteId },
+							},
+						);
 			const claimActionId = `${input.deploymentRef}#claim-url`;
 			await options.oneTimeActions.put({
 				id: claimActionId,
@@ -275,6 +289,9 @@ export function createNetlifyAnonymousSiteDriver(
 				observation,
 				plan,
 				claimUrlRef: claimRef.ref,
+				...(visitorPassword === undefined
+					? undefined
+					: { visitorPasswordRef: visitorPassword.ref }),
 				claimActionId,
 			});
 		},
@@ -449,6 +466,7 @@ function recordFrom(args: {
 	readonly observation: AnonymousDeployObservation;
 	readonly plan: AnonymousClaimPlan;
 	readonly claimUrlRef: SecretRef;
+	readonly visitorPasswordRef?: SecretRef;
 	readonly claimActionId: string;
 }): AnonymousSiteRecord {
 	const { input, observation, plan, claimUrlRef, claimActionId } = args;
@@ -467,6 +485,9 @@ function recordFrom(args: {
 			? { deployUrl: observation.deployUrl }
 			: undefined),
 		claimUrlRef,
+		...(args.visitorPasswordRef === undefined
+			? undefined
+			: { visitorPasswordRef: args.visitorPasswordRef }),
 		claimActionId,
 		deployedAtMs: observation.observedAtMs,
 		claimDeadlineMs: plan.claimDeadlineMs,

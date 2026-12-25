@@ -1,6 +1,50 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "rootDir": ".", "noEmit": true },
-  "include": ["src", "api", "deploy", "alchemy.run.ts", "test/agent37-sandbox.type-tests.ts"],
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "paths": {
+      "alchemy": [
+        "../../node_modules/.pnpm/alchemy@2.0.0-beta.88_@effect+platform-node@4.2.1_effect@4.2.1_redis@6.3.1_@opentelemet_6c7b3e653e906faf365133aa29fe8c24/node_modules/alchemy/lib/index.d.ts"
+      ],
+      "alchemy/Alchemist": [
+        "../../node_modules/.pnpm/alchemy@2.0.0-beta.88_@effect+platform-node@4.2.1_effect@4.2.1_redis@6.3.1_@opentelemet_6c7b3e653e906faf365133aa29fe8c24/node_modules/alchemy/lib/Alchemist/index.d.ts"
+      ],
+      "alchemy/Auth": [
+        "../../node_modules/.pnpm/alchemy@2.0.0-beta.88_@effect+platform-node@4.2.1_effect@4.2.1_redis@6.3.1_@opentelemet_6c7b3e653e906faf365133aa29fe8c24/node_modules/alchemy/lib/Auth/index.d.ts"
+      ],
+      "alchemy/Bundle": [
+        "../../node_modules/.pnpm/alchemy@2.0.0-beta.88_@effect+platform-node@4.2.1_effect@4.2.1_redis@6.3.1_@opentelemet_6c7b3e653e906faf365133aa29fe8c24/node_modules/alchemy/lib/Bundle/index.d.ts"
+      ],
+      "alchemy/Cli": [
+        "../../node_modules/.pnpm/alchemy@2.0.0-beta.88_@effect+platform-node@4.2.1_effect@4.2.1_redis@6.3.1_@opentelemet_6c7b3e653e906faf365133aa29fe8c24/node_modules/alchemy/lib/Cli/index.d.ts"
+      ],
+      "alchemy/Command": [
+        "../../node_modules/.pnpm/alchemy@2.0.0-beta.88_@effect+platform-node@4.2.1_effect@4.2.1_redis@6.3.1_@opentelemet_6c7b3e653e906faf365133aa29fe8c24/node_modules/alchemy/lib/Command/index.d.ts"
+      ],
+      "alchemy/DNS": [
+        "../../node_modules/.pnpm/alchemy@2.0.0-beta.88_@effect+platform-node@4.2.1_effect@4.2.1_redis@6.3.1_@opentelemet_6c7b3e653e906faf365133aa29fe8c24/node_modules/alchemy/lib/DNS/index.d.ts"
+      ],
+      "alchemy/Secrets": [
+        "../../node_modules/.pnpm/alchemy@2.0.0-beta.88_@effect+platform-node@4.2.1_effect@4.2.1_redis@6.3.1_@opentelemet_6c7b3e653e906faf365133aa29fe8c24/node_modules/alchemy/lib/Secrets/index.d.ts"
+      ],
+      "alchemy/State": [
+        "../../node_modules/.pnpm/alchemy@2.0.0-beta.88_@effect+platform-node@4.2.1_effect@4.2.1_redis@6.3.1_@opentelemet_6c7b3e653e906faf365133aa29fe8c24/node_modules/alchemy/lib/State/index.d.ts"
+      ],
+      "alchemy/Util": [
+        "../../node_modules/.pnpm/alchemy@2.0.0-beta.88_@effect+platform-node@4.2.1_effect@4.2.1_redis@6.3.1_@opentelemet_6c7b3e653e906faf365133aa29fe8c24/node_modules/alchemy/lib/Util/index.d.ts"
+      ],
+      "alchemy/*": [
+        "../../node_modules/.pnpm/alchemy@2.0.0-beta.88_@effect+platform-node@4.2.1_effect@4.2.1_redis@6.3.1_@opentelemet_6c7b3e653e906faf365133aa29fe8c24/node_modules/alchemy/lib/*.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "api",
+    "deploy",
+    "alchemy.run.ts",
+    "test/agent37-sandbox.type-tests.ts"
+  ],
   "exclude": []
 }

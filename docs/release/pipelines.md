@@ -70,11 +70,15 @@ The registry matches archives by package name and version and computes
 SHA-512 integrity from the exact bytes it serves. Failed batches retry
 as individual packages under the same process limit.
 
-The consumer also installs the exact peer versions in `SDK_CONSUMER_PEERS`.
-The registry only serves what the workspace installed, so each one must be in
+The consumer also installs the peer versions from `resolveSdkConsumerPeers`.
+React-family peers take their versions from the workspace `overrides` so they
+stay aligned with the npm `overrides` copied into the consumer project; other
+peers use pinned versions unless the workspace overrides them. The registry only
+serves what the workspace installed, so each resolved peer must be in
 `pnpm-lock.yaml`. Declare a peer in the root `package.json` when no workspace
 package pins it; `scripts/test/verify-cli-sdk-artifacts.test.ts` fails when a
-lockfile update drops one.
+lockfile update drops one or when a direct install would conflict with npm
+`overrides` (`EOVERRIDE`).
 
 The registry-close tests in `scripts/test/verify-cli-sdk-artifacts.test.ts` compare the order in which packing and closing finish, and do not sleep.
 

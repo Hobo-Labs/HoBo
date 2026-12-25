@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import type { DeploymentAccessScope } from "@hobo/control-plane";
 import type { PrincipalRef } from "@hobo/core";
 import { isJsonString } from "@hobo/core/json";
 import type { YardSession } from "./yard-client.js";
@@ -26,6 +27,18 @@ export function createFixtureSession(
 		principal,
 		token,
 		issuedAt: input.issuedAt ?? new Date().toISOString(),
+	};
+}
+
+export function sessionScope({
+	tenant,
+	principal,
+	issuer,
+}: YardSession): DeploymentAccessScope {
+	return {
+		tenant,
+		actor: principal,
+		...(issuer !== undefined && { identity: { issuer, tenant } }),
 	};
 }
 

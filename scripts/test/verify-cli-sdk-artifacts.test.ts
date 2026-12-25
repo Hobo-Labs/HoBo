@@ -5,24 +5,28 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { z } from "zod";
 import { parseLockfile } from "../lib/pnpm-lockfile.mts";
+import { readWorkspaceMap } from "../lib/workspace-packages.mts";
 import { distributionNames } from "../release/distributions.mts";
 import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
-
 import {
 	assertCompleteSdkManifest,
 	checkDependencyProtocols,
+	npmOverridesFromPnpm,
 	packOfflineDependency,
 	registry,
-	SDK_CONSUMER_PEERS,
+	resolveSdkConsumerPeers,
 	sdkInstallTimeout,
 	verifyCliProvenance,
 	verifyCliSdkArtifacts,
 } from "../release/verify-cli-sdk-artifacts.mts";
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 async function stoppedListening(url: string): Promise<void> {
 	for (;;) {
@@ -45,9 +49,27 @@ test("the lockfile holds every peer version the offline SDK consumer installs", 
 		readFileSync(new URL("../../pnpm-lock.yaml", import.meta.url), "utf8"),
 	);
 	assert.deepEqual(
-		SDK_CONSUMER_PEERS.filter((peer) => !packages.has(peer)),
+		resolveSdkConsumerPeers(REPO_ROOT).filter((peer) => !packages.has(peer)),
 		[],
 	);
+});
+
+test("SDK consumer direct installs match npm overrides for workspace-pinned peers", () => {
+	const overrides = npmOverridesFromPnpm(
+		readWorkspaceMap(REPO_ROOT, "overrides"),
+	);
+	for (const spec of resolveSdkConsumerPeers(REPO_ROOT)) {
+		const at = spec.lastIndexOf("@");
+		assert.ok(at > 0, spec);
+		const name = spec.slice(0, at);
+		const version = spec.slice(at + 1);
+		if (Object.hasOwn(overrides, name))
+			assert.equal(
+				version,
+				overrides[name],
+				`npm install ${spec} would EOVERRIDE against consumer overrides[${name}]`,
+			);
+	}
 });
 
 test("rejects missing CLI and unsafe artifact names before installation", async () => {

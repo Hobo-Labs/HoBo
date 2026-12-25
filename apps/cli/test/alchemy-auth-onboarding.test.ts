@@ -344,18 +344,24 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		).toBe(true);
 	});
 
-	const signIn = async (name: string) => {
+	const signIn = async (
+		name: string,
+		options: (paths: {
+			home: string;
+			shared: string;
+		}) => Record<string, string> = () => ({}),
+	) => {
 		const home = makeTempDir(`hobo-alchemy-${name}-`);
 		const shared = makeTempDir(`hobo-alchemy-${name}-shared-`);
 		const authDb = join(shared, "auth.sqlite");
 		let heldCookieHeader: string | null = null;
+		const firstKey = "cached-session-signing-secret-at-least-32-chars";
+		let signingKey = firstKey;
 		const cli = createBrokerAwareLoginCommand({
 			env: { HOBO_HOME: home },
 			alchemyAuth: () => ({
 				resolveOwnerSecret: (secret: string) =>
-					secret === "HOBO_AUTH_SECRET"
-						? "cached-session-signing-secret-at-least-32-chars"
-						: undefined,
+					secret === "HOBO_AUTH_SECRET" ? signingKey : undefined,
 				sessionCustody: {
 					getSessionCookie: () => heldCookieHeader,
 					putSessionCookie: (cookie: string) => {
@@ -374,6 +380,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 					email: `${name}@hobo.localhost`,
 					box: `box-${name}`,
 					"auth-db": authDb,
+					...options({ home, shared }),
 				},
 				home,
 			),
@@ -381,7 +388,12 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		expect(setup).toMatchObject({ ok: true });
 		return {
 			home,
-			revoke: () => cli.run(makeLoginInput({ revoke: true, home }, home)),
+			shared,
+			signWith: (key = firstKey) => {
+				signingKey = key;
+			},
+			revoke: (more: { readonly issuer?: string } = {}) =>
+				cli.run(makeLoginInput({ revoke: true, home, ...more }, home)),
 			resume: () => cli.run(makeLoginInput({ resume: true, home }, home)),
 			authDb,
 			sessions: () => {
@@ -459,6 +471,45 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		expect(await box.resume()).toMatchObject({ ok: true });
 		expect((await box.revoke()).data).toMatchObject({ revoked: true });
 	});
+
+	it.each([
+		["another issuer", { issuer: "https://auth.example.test" }, undefined],
+		[
+			"another signing key",
+			{},
+			"another-signing-secret-at-least-32-characters",
+		],
+	])(
+		"does not confirm a revoke with %s while the auth store still has the session",
+		async (what, flags, key) => {
+			const box = await signIn(`still-stored-${what.replaceAll(" ", "-")}`);
+			const inStore = (sql: string) => {
+				const db = openSqlite(box.authDb);
+				try {
+					db.exec(sql);
+				} finally {
+					db.close();
+				}
+			};
+			const unconfirmed = {
+				ok: false,
+				code: "HOBO_AUTH_REVOCATION_UNCONFIRMED",
+			};
+			inStore(
+				`CREATE TRIGGER keep_session BEFORE DELETE ON "session" BEGIN SELECT RAISE(ABORT, 'refused'); END`,
+			);
+			expect(await box.revoke()).toMatchObject(unconfirmed);
+			inStore("DROP TRIGGER keep_session");
+			box.signWith(key);
+			expect(await box.revoke(flags)).toMatchObject(unconfirmed);
+			expect(box.sessions()).toBe(1);
+			box.signWith();
+			expect((await box.revoke()).data).toMatchObject({ revoked: true });
+			expect(box.sessions()).toBe(0);
+			expect((await box.resume()).ok).toBe(false);
+		},
+		120_000,
+	);
 
 	it("fails closed when owner://HOBO_AUTH_SECRET rotates underneath an existing session", async () => {
 		const home = makeTempDir("hobo-alchemy-rotate-");

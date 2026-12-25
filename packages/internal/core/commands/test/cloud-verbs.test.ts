@@ -293,7 +293,17 @@ describe("hobo down drives the compensation/destroy path to Destroyed", () => {
 			const up = await cli.run(["up", "--json"], { cwd });
 			expect(JSON.parse(up.stdout).status).toBe("deployed");
 
-			const down = await cli.run(["down", "--json"], { cwd });
+			const down = await cli.run(
+				[
+					"down",
+					"--json",
+					"--recovery",
+					"sessions=waiver:fixture",
+					"--recovery",
+					"assets=waiver:fixture",
+				],
+				{ cwd },
+			);
 			expect(down.exitCode).toBe(0);
 			const envelope = JSON.parse(down.stdout) as {
 				ok: boolean;

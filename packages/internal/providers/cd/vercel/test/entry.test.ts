@@ -4,6 +4,7 @@ import type { CdHost } from "@hobo/cli/cd-platform";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { runtimeOptionsOf } from "../src/compose.js";
 import { loadCdHost } from "../src/entry.js";
 import {
 	CdStoreBindingError,
@@ -723,6 +724,30 @@ describe("the owner's store, and the journal fleet in it", () => {
 			}),
 		).rejects.toMatchObject({ code: "cd-journal-not-provisioned" });
 		expect(opened).toBe(1);
+	});
+
+	it("lets the runtime read the paging references from the owner's store", async () => {
+		const port = createMemorySecretsPort();
+		await port.put("PAGERDUTY_TEST", "synthetic");
+		const env = {
+			HOBO_CD_PAGERDUTY_SERVICE_ID: "PSERVICE1",
+			HOBO_CD_PAGERDUTY_CREDENTIAL_REF: "owner://PAGERDUTY_TEST",
+			HOBO_CD_PAGERDUTY_FROM_REF: "owner://PAGERDUTY_FROM_TEST",
+		};
+		const { credentials } = runtimeOptionsOf(
+			{ env, cwd: "project" },
+			{ port },
+			{ env },
+		);
+		expect(
+			await credentials?.resolve("owner://PAGERDUTY_TEST", "test"),
+		).toEqual({ token: "synthetic" });
+		await expect(
+			credentials?.resolve("owner://ANOTHER_ENTRY", "test"),
+		).rejects.toThrow();
+		expect(
+			runtimeOptionsOf({ env: {}, cwd: "project" }, { port }, { env: {} }),
+		).not.toHaveProperty("credentials");
 	});
 
 	it("loadCdHost refuses a non-production deployment before reading the binding", async () => {

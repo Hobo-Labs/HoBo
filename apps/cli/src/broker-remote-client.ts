@@ -326,6 +326,7 @@ export function createMockRemoteBrokerState(options?: {
 	readonly brokerUri?: string;
 	readonly supportsAnonymous?: boolean;
 	readonly supportsOfferBinding?: boolean;
+	readonly trialCleanupProviders?: readonly string[];
 	readonly now?: () => number;
 }): MockRemoteBrokerState {
 	const brokerUri = (
@@ -358,6 +359,9 @@ export function createMockRemoteBrokerState(options?: {
 	const discovery = defaultMockDiscovery(brokerUri, {
 		supportsAnonymous,
 		supportsOfferBinding: options?.supportsOfferBinding !== false,
+		...(options?.trialCleanupProviders && {
+			trialCleanupProviders: options.trialCleanupProviders,
+		}),
 		authMethods: supportsAnonymous
 			? ["svid", "oidc", "dpop", "anonymous"]
 			: ["svid", "oidc", "dpop"],
