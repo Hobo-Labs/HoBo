@@ -16,6 +16,8 @@ The four library workspaces use their public `@hobo-labs` names. Each import
 maps to an `index.ts` under the same path in `packages/`. Framework adapters such as [`@hobo/bindles-hono`](../../packages/internal/providers/bindles/hono/)
 ship as separate npm packages (`@hobo-labs/sdk-hono`, `@hobo-labs/sdk-react`, and so on).
 The core [`sdk`](../../packages/sdk/) workspace lists them as optional peers only.
+Release artifact verification installs the core SDK tarballs without React peers,
+then exercises adapter tarballs in a second consumer that installs React.
 The release build reads each workspace's `exports` and bundles private dependencies.
 The workspaces stay private to prevent direct publication from a checkout.
 

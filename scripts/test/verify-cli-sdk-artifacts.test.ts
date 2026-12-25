@@ -108,7 +108,8 @@ test("SDK consumer npm ls rejects caret peers saved without --save-exact", async
 			`--globalconfig=${globalConfig}`,
 		];
 		const env = isolatedProcessEnv();
-		const peers = resolveSdkConsumerPeers(REPO_ROOT);
+		const corePeers = resolveSdkConsumerPeers(REPO_ROOT);
+		const adapterPeers = resolveSdkAdapterConsumerPeers(REPO_ROOT);
 		await new Promise<void>((resolve, reject) => {
 			execFile(
 				"npm",
@@ -118,7 +119,7 @@ test("SDK consumer npm ls rejects caret peers saved without --save-exact", async
 					"--no-audit",
 					"--no-fund",
 					...npmConfig,
-					...peers,
+					...corePeers,
 				],
 				{
 					cwd: consumer,
@@ -129,13 +130,45 @@ test("SDK consumer npm ls rejects caret peers saved without --save-exact", async
 				(error) => (error ? reject(error) : resolve()),
 			);
 		});
-		const saved = JSON.parse(
+		const coreSaved = JSON.parse(
 			readFileSync(join(consumer, "package.json"), "utf8"),
+		) as { dependencies: Record<string, string> };
+		assert.equal(coreSaved.dependencies.react, undefined);
+		assert.equal(coreSaved.dependencies["@types/react"], undefined);
+
+		const adapterConsumer = join(root, "adapter-consumer");
+		await mkdir(adapterConsumer);
+		await writeFile(
+			join(adapterConsumer, "package.json"),
+			JSON.stringify(sdkConsumerPackageJson(REPO_ROOT)),
+		);
+		await new Promise<void>((resolve, reject) => {
+			execFile(
+				"npm",
+				[
+					"install",
+					"--ignore-scripts",
+					"--no-audit",
+					"--no-fund",
+					...npmConfig,
+					...adapterPeers,
+				],
+				{
+					cwd: adapterConsumer,
+					env,
+					maxBuffer: 16 * 1024 * 1024,
+					timeout: sdkInstallTimeout(process.env),
+				},
+				(error) => (error ? reject(error) : resolve()),
+			);
+		});
+		const saved = JSON.parse(
+			readFileSync(join(adapterConsumer, "package.json"), "utf8"),
 		) as { dependencies: Record<string, string> };
 		assert.equal(saved.dependencies["@types/react"], "^19.3.4");
 		assert.equal(saved.dependencies.react, "^19.3.1");
 		await assert.rejects(
-			listSdkConsumerDependencyTree(consumer, npmConfig, env),
+			listSdkConsumerDependencyTree(adapterConsumer, npmConfig, env),
 			/EOVERRIDE|conflicts with direct dependency/i,
 		);
 
@@ -148,7 +181,7 @@ test("SDK consumer npm ls rejects caret peers saved without --save-exact", async
 		await new Promise<void>((resolve, reject) => {
 			execFile(
 				"npm",
-				sdkConsumerNpmInstallArgv(npmConfig, peers),
+				sdkConsumerNpmInstallArgv(npmConfig, adapterPeers),
 				{
 					cwd: exactConsumer,
 					env,
