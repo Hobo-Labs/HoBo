@@ -10,10 +10,6 @@
  * `data.relational/v1` but **never** `data.postgres/v1`, and
  * `cloudflare.temporary-hyperdrive/v1` implements no capability profile at all
  * because it is connectivity to somebody else's database.
- *
- * Every limit traces to the published supported-resources table
- * (https://developers.cloudflare.com/workers/platform/claim-deployments/,
- * re-read 2026-12-25).
  */
 import {
 	providerEvidenceExpiresAtMs,
