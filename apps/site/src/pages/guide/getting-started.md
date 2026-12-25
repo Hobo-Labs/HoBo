@@ -24,7 +24,7 @@ or [build a local example](#build-a-local-example).
 
 - **You need:** a browser with JavaScript and WebAssembly enabled. No account.
 
-1. [Open the Welcome page](/HoBo/examples/#hello).
+1. [Open Nod on the examples page](/HoBo/examples/#nod).
 2. Select **Edit rules**, choose **Keep it on this device** and select
    **Apply rules**. The default rule also publishes a public Netlify copy.
 3. Select **Run app** and enter your name.

@@ -50,7 +50,7 @@ function shown(lines: () => readonly HTMLElement[]) {
 }
 
 const input: HostingInput = {
-	app: "todo",
+	app: "nod",
 	resources: [{ name: "site", service: true }],
 	places: ["browser", "cloudflare", "netlify", "vercel"],
 	local: true,
@@ -273,8 +273,8 @@ describe("hosting costs in the rules dialog", () => {
 		const nod = hostingView({ ...input, app: "nod", model: freeModel });
 		expect(nod.notes).toContain(extra);
 		expect(nod.guide?.href).toBe("https://nod.n8n.io/docs/deploy/providers/");
-		expect(hostingView(input).notes).not.toContain(extra);
-		expect(hostingView(input).guide).toBeUndefined();
+		expect(hostingView({ ...input, app: "hello" }).notes).not.toContain(extra);
+		expect(hostingView({ ...input, app: "hello" }).guide).toBeUndefined();
 	});
 
 	it("changes the confirmed terms with the day, limit, credit, region or account", () => {
