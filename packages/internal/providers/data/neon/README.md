@@ -110,9 +110,9 @@ inferred from a blog aggregator or a model's memory.
 
 | Source | Checked | What it confirmed |
 |---|---|---|
-| <https://neon.com/docs/reference/claimable-postgres> | 2026-08-08 | `POST https://neon.new/api/v1/database` with `{ref, enable_logical_replication?}` and **no authentication**; `GET /api/v1/database/:id`; response fields `id` (UUID v7), `status` ∈ `UNCLAIMED\|CLAIMING\|CLAIMED`, `neon_project_id`, `connection_string` (**null after claim**), `claim_url`, `expires_at`, `created_at`, `updated_at`; documented errors 400 `Missing referrer`, 400 `Database not found`, 500 `Failed to create the database.`; unclaimed limits 100 MB storage / 1 GB transfer / no branches / 72 h; databases run **Postgres 17 on AWS us-east-2**; the direct endpoint is the pooled hostname with `-pooler` removed |
-| <https://neon.com/blog/neon-launchpad> | 2026-08-08 | Claiming is instant and zero-downtime, **"your connection strings will continue to work"**, and password rotation is an explicitly post-claim owner action |
-| <https://neon.new/> | 2026-08-08 | The same unauthenticated create call and response fields on the product page |
+| <https://neon.com/docs/reference/claimable-postgres> | 2026-12-25 | `POST https://neon.new/api/v1/database` with `{ref, enable_logical_replication?}` and **no authentication**; `GET /api/v1/database/:id`; response fields `id` (UUID v7), `status` ∈ `UNCLAIMED\|CLAIMING\|CLAIMED`, `neon_project_id`, `connection_string` (**null after claim**), `claim_url`, `expires_at`, `created_at`, `updated_at`; documented errors 400 `Missing referrer`, 400 `Database not found`, 500 `Failed to create the database.`; unclaimed limits 100 MB storage / 1 GB transfer / no branches / 72 h; databases run **Postgres 17 on AWS us-east-2**; the direct endpoint is the pooled hostname with `-pooler` removed |
+| <https://neon.com/blog/neon-launchpad> | 2026-12-25 | Claiming is instant and zero-downtime, **"your connection strings will continue to work"**, and password rotation is an explicitly post-claim owner action |
+| <https://neon.new/> | 2026-12-25 | The same unauthenticated create call and response fields on the product page |
 
 The documented path this package uses — `POST https://neon.new/api/v1/database`
 — is therefore **verified, not assumed**.
