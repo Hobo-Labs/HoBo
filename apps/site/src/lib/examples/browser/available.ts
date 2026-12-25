@@ -11,7 +11,7 @@ interface Support {
 }
 async function checkWorker(base: string) {
 	return new Promise<Support | undefined>((resolve) => {
-		const worker = new Worker(base + "browser/probe.js", { type: "module" });
+		const worker = new Worker(`${base}browser/probe.js`, { type: "module" });
 		function done(data?: Support) {
 			clearTimeout(timeout);
 			worker.terminate();
@@ -27,7 +27,7 @@ export async function availableExamples(base: string) {
 	const [wit, support] = await Promise.all([
 		device.wasm &&
 			"randomUUID" in crypto &&
-			browserWitRuntimeAvailable(base + "runtime"),
+			browserWitRuntimeAvailable(`${base}runtime`),
 		device.worker ? checkWorker(base) : undefined,
 	]);
 	const worker = !!support && device.worker;
@@ -38,7 +38,6 @@ export async function availableExamples(base: string) {
 	const capabilities = { ...device, worker, opfs: storage };
 	const result = new Set<string>();
 	if (wit) {
-		result.add("todo");
 		result.add("hello");
 	}
 	if (worker && "BroadcastChannel" in globalThis && crypto.subtle)

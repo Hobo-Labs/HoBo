@@ -149,7 +149,7 @@ export function createFlow(
 		const organization = body.organization ?? "";
 		returnApp =
 			isJsonString(body.example) &&
-			/^(todo|hello|agent|workerd|native|gateway|sandbox|ci)$/u.test(
+			/^(nod|hello|agent|workerd|native|gateway|sandbox|ci)$/u.test(
 				body.example,
 			)
 				? body.example
@@ -164,14 +164,14 @@ export function createFlow(
 		const state = nonce();
 		registration = { state, organization, expires: now() + 10 * 60_000 };
 		problem = undefined;
-		const prefix = organization ? "/organizations/" + organization : "";
+		const prefix = organization ? `/organizations/${organization}` : "";
 		return json({
 			url: `https://github.com${prefix}/settings/apps/new?state=${state}`,
 			manifest: JSON.stringify({
-				name: "HoBo demo " + nonce().slice(0, 12),
-				url: options.returnUrl ?? origin + "/HoBo/examples/",
-				redirect_url: callbackPage ?? origin + "/api/live/github/callback",
-				setup_url: callbackPage ?? origin + "/api/live/github/installed",
+				name: `HoBo demo ${nonce().slice(0, 12)}`,
+				url: options.returnUrl ?? `${origin}/HoBo/examples/`,
+				redirect_url: callbackPage ?? `${origin}/api/live/github/callback`,
+				setup_url: callbackPage ?? `${origin}/api/live/github/installed`,
 				hook_attributes: { active: false },
 				public: false,
 				default_permissions: { actions: "write", contents: "read" },
@@ -233,7 +233,7 @@ export function createFlow(
 			throw new FlowError(
 				"GitHub didn’t confirm this App’s owner. Check your GitHub settings.",
 			);
-		const prefix = pending.organization ? "/organizations/" + owner.login : "";
+		const prefix = pending.organization ? `/organizations/${owner.login}` : "";
 		if (options.remember) pendingKey = pem;
 		app = {
 			ownerId: owner.id,
@@ -286,7 +286,7 @@ export function createFlow(
 
 	async function verifyInstallation(candidate: App, id: number) {
 		const meta = await read(
-			await candidate.client.appRequest("/app/installations/" + id),
+			await candidate.client.appRequest(`/app/installations/${id}`),
 		);
 		if (
 			meta.id !== id ||
@@ -314,7 +314,7 @@ export function createFlow(
 			!/^https:\/\/github\.com\/(?:organizations\/[a-z0-9-]+\/)?settings\/apps\/[a-z0-9-]+$/iu.test(
 				appUrl,
 			) ||
-			!appUrl.endsWith("/" + slug)
+			!appUrl.endsWith(`/${slug}`)
 		)
 			throw new FlowError("Invalid saved App.");
 		const candidate = {
@@ -368,7 +368,7 @@ export function createFlow(
 					redirect: "error",
 					signal: AbortSignal.timeout(15_000),
 					headers: {
-						Authorization: "Bearer " + token,
+						Authorization: `Bearer ${token}`,
 						Accept: "application/vnd.github+json",
 						"X-GitHub-Api-Version": "2026-03-10",
 					},
@@ -418,7 +418,7 @@ export function createFlow(
 			throw new FlowError("Connect your GitHub App to continue.");
 		return app.client.request(
 			installationId,
-			"/repos/" + repo + suffix,
+			`/repos/${repo}${suffix}`,
 			body ? "POST" : "GET",
 			body ? JSON.stringify(body) : undefined,
 		);
@@ -455,7 +455,7 @@ export function createFlow(
 		const workflowUrl = editorLink(repository);
 		const response = await requestRepo(
 			repo,
-			"/contents/" + filePath + "?ref=" + encodeURIComponent(branch),
+			`/contents/${filePath}?ref=${encodeURIComponent(branch)}`,
 		);
 		if (response.status === 404) {
 			return {
@@ -534,7 +534,7 @@ export function createFlow(
 		try {
 			const response = await requestRepo(
 				repo,
-				"/actions/workflows/" + filename + "/dispatches",
+				`/actions/workflows/${filename}/dispatches`,
 				{
 					ref: branch,
 					inputs: { provider: choice.runner },
@@ -559,7 +559,7 @@ export function createFlow(
 	async function result() {
 		if (!run) throw new FlowError("No confirmed run in this session.");
 		const data = await read(
-			await requestRepo(run.repo, "/actions/runs/" + run.id),
+			await requestRepo(run.repo, `/actions/runs/${run.id}`),
 		);
 		if (
 			data.id !== run.id ||
@@ -570,7 +570,7 @@ export function createFlow(
 			throw new FlowError("GitHub didn’t return the requested run.");
 		if (data.conclusion === "success") {
 			const { jobs } = await read(
-				await requestRepo(run.repo, "/actions/runs/" + run.id + "/jobs"),
+				await requestRepo(run.repo, `/actions/runs/${run.id}/jobs`),
 			);
 			const job = isJsonArray(jobs) && jobs.length === 1 ? jobs[0] : undefined;
 			if (
