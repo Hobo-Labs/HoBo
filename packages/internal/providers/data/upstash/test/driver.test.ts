@@ -27,7 +27,7 @@ import {
 
 import { publicOptions } from "./public-serialization.js";
 
-const BEFORE_EXPIRY = Date.parse("2026-08-08T12:00:00.000Z");
+const BEFORE_EXPIRY = Date.parse("2026-12-25T12:00:00.000Z");
 const AFTER_EXPIRY = Date.parse("2026-08-12T12:00:00.000Z");
 const RESOURCE_REF = "yard/demo/cache";
 

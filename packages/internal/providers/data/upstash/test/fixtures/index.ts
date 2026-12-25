@@ -51,7 +51,7 @@ export const FAKE_METRICS_URL = `https://upstash.com/start-redis/metrics/${FAKE_
 export const FIXTURE_EXPIRES_AT_MS = Date.parse("2026-08-11T00:00:00.000Z");
 
 /** Creation instant implied by the fixture's "3 days from creation". */
-export const FIXTURE_CREATED_AT_MS = Date.parse("2026-08-08T00:00:00.000Z");
+export const FIXTURE_CREATED_AT_MS = Date.parse("2026-12-25T00:00:00.000Z");
 
 export type StubResponse = {
 	readonly status: number;

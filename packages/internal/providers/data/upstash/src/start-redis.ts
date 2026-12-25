@@ -30,7 +30,7 @@
  * often and carries no contract — but the document as a whole stays bounded in
  * bytes, lines, and line length.
  *
- * Sources, checked 2026-08-08 (full list in the README):
+ * Sources, checked 2026-12-25 (full list in the README):
  * - https://upstash.com/docs/redis/sdks/ts/getstarted
  * - https://upstash.com/start-redis
  */
