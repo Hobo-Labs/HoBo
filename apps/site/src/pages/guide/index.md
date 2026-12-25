@@ -27,7 +27,7 @@ Already chose an app?
 
 - **You need:** a browser with JavaScript and WebAssembly. No account.
 
-1. [Open the Welcome page](/HoBo/examples/#hello).
+1. [Open Nod on the examples page](/HoBo/examples/#nod).
 2. Select **Edit rules**, choose **Keep it on this device** and select
    **Apply rules**. The default rule also publishes a public Netlify copy.
 3. Select **Run app** and enter a name.
