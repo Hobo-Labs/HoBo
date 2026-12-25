@@ -27,7 +27,7 @@ package provider_vercel
 // The dashboard host that serves the human ceremony. This package never calls it.
 #VercelClaimHost: "vercel.com"
 
-// Documented on the create-project-transfer-request reference (checked 2026-08-08).
+// Documented on the create-project-transfer-request reference (checked 2026-12-25).
 #TransferCodeTtlMs: 86400000
 
 #SponsoredClaimSubjectKind: "SPONSORED_CLAIM_SUBJECT_KIND_PROJECT" |
