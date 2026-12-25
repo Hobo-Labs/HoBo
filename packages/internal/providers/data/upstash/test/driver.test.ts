@@ -27,8 +27,8 @@ import {
 
 import { publicOptions } from "./public-serialization.js";
 
-const BEFORE_EXPIRY = Date.parse("2026-08-08T12:00:00.000Z");
-const AFTER_EXPIRY = Date.parse("2026-08-12T12:00:00.000Z");
+const BEFORE_EXPIRY = Date.parse("2026-12-25T12:00:00.000Z");
+const AFTER_EXPIRY = Date.parse("2026-12-29T12:00:00.000Z");
 const RESOURCE_REF = "yard/demo/cache";
 
 function harness(
@@ -561,7 +561,7 @@ describe("receipts and facts", () => {
 		assert.match(receipt.opaquePhysicalId, /^claimable:[a-f0-9]{64}$/u);
 		assert.equal(JSON.stringify(receipt).includes(FAKE_DATABASE_ID), false);
 		assert.equal(receipt.endpoint.host, FAKE_REST_HOST);
-		assert.equal(receipt.expiresAtIso, "2026-08-11T00:00:00.000Z");
+		assert.equal(receipt.expiresAtIso, "2026-12-28T00:00:00.000Z");
 		assert.equal(receipt.teardown, "expiry-only");
 		assert.deepEqual(receipt.migrationProfiles, []);
 		assert.ok(!JSON.stringify(receipt).includes(FAKE_REST_TOKEN));
