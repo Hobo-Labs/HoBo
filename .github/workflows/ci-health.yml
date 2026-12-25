@@ -175,6 +175,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/main-red.mts
             scripts/ci/ci-health.mts
+            scripts/ci/signal-issues.mts
             scripts/ci/github-allowance.mts
             scripts/ci/runner-routing.mts
             scripts/lib/input-schemas.mts
