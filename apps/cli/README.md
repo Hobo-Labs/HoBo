@@ -2297,7 +2297,7 @@ of a suggestion the parser refuses.
 
 `@hobo/cli` declares `@alchemy.run/better-auth`, `@alchemy.run/doppler`, `@alchemy.run/infisical` and `alchemy` as its own dependencies. `@hobo/iac-alchemy` lists them only as optional peers, and the `hobo-cli` release image installs just what `@hobo/cli` declares, so without them the CLI fails to start with `ERR_MODULE_NOT_FOUND`.
 
-`src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `Stage`), `@hobo/identity-better-auth/alchemy` (`readHoboBetterAuthConfig`, Node `node:sqlite` Kysely dialect, schema check, 5-op `SecondaryStorage`), and `@hobo/iac-alchemy/domain/identity` + `@hobo/iac-alchemy/host/identity` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
+`src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `Stage`), `@hobo/identity-better-auth/alchemy` (`readHoboBetterAuthConfig`, Node `node:sqlite` Kysely dialect, schema check), and `@hobo/iac-alchemy/domain/identity` + `@hobo/iac-alchemy/host/identity` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
 
 Pass exactly one of `--setup`, `--resume` and `--revoke`. The workspace, box,
 storage, session, issuer and signing-key options that `hobo login --help` lists
@@ -2327,7 +2327,7 @@ tool result.
   you own; group access stays, and the lock and journal beside the store follow
   it once their owner runs setup again. If `<auth-db>.migrations` itself cannot be
   opened, setup says so and leaves the store alone: move that file away to start a
-  new record. The secondary store is treated the same way. Only
+  new record. Only
   one setup uses a store at a time: a second one waits up to a second, then
   stops with `HOBO_AUTH_STORE_NOT_READY`. Columns and indexes you added are left
   alone, but a store whose Better Auth columns
@@ -2335,19 +2335,15 @@ tool result.
   unchanged. Setup then checks the store against the installed Better Auth
   version. If either step fails, setup stops with `HOBO_AUTH_STORE_NOT_READY`
   before it changes the workspace, so you can fix the cause and rerun it.
-- **Secondary session store (`--storage secondary-sqlite`):** the profile records
-  every path it has used, so `--resume` and `--revoke` find the store setup used.
-  Without `--secondary-db` that is `better-auth-secondary.sqlite` beside the auth
-  store, so give two auth stores in one directory different paths. `--revoke`
-  signs out in the auth store, checks that the session is gone, then removes it
-  from those stores, the one beside the auth store and the one in `$HOBO_HOME`.
-  If a store cannot be cleared, the session has still ended in the auth store, but
-  the revoke is unconfirmed and names the file. Repair or delete it and run
-  `--revoke` again. `$HOBO_HOME/ended-auth-sessions`
-  keeps the session's digest and id, never its token, until then. A profile from
-  before paths were recorded may need `--secondary-db`. HoBo clears only the
-  stores this box knows: a secondary store another box uses keeps its copy until
-  the session expires.
+- **No session cache:** every session check reads the auth store, so a sign-out
+  on one box ends the session on every box that shares the store. Setup no longer
+  offers `--storage secondary-sqlite`. A profile that names it is read as
+  `sqlite-shared`, and `better-auth-secondary.sqlite` files are unused. Delete
+  them once every box runs this version: a box on an earlier version still trusts
+  them, so it can accept a session after `--revoke` until its cached copy expires.
+- **Interrupted sign-out:** `$HOBO_HOME/ended-auth-sessions` keeps the session's
+  digest and id, never its token, until a revoke is confirmed. If the process stops
+  after the store ended the session, running `--revoke` again can confirm it.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
 - **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer it waits while the issuer retries the sign-out up to five times, about 15 seconds, then returns the same code, keeps the cookie, and says the session may still be live. The undelivered sign-out stays on record: any later login command tries it again, and running `--revoke` again reports the new outcome. A retry never counts a session as gone while the auth store still has it, so it also needs the issuer and signing key the session was created with. HoBo never signs out a session whose cookie does not match the revoked one; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
