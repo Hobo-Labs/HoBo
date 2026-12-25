@@ -309,7 +309,7 @@ export function createUpstashTemporaryRedisDriver(
 ): UpstashTemporaryRedisDriver {
 	const producerEvidenceRef =
 		options.producerEvidenceRef ??
-		"hobo.evidence/provider-upstash/temporary-redis@2026-08-08";
+		"hobo.evidence/provider-upstash/temporary-redis@2026-12-25";
 
 	/**
 	 * The only place a plaintext token exists. It is deposited before this

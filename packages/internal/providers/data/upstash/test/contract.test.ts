@@ -282,7 +282,7 @@ describe("create, verified against the pact", () => {
 		expect(outcome.adopted).toBe(false);
 		expect(outcome.database.databaseId).toBe(key);
 		expect(outcome.database.restEndpointHost).toMatch(/\.upstash\.io$/u);
-		expect(outcome.database.expiresOn).toBe("2026-08-11");
+		expect(outcome.database.expiresOn).toBe("2026-12-28");
 	});
 });
 

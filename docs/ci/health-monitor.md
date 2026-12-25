@@ -29,7 +29,7 @@ computed and their numbers are not reused.
 | Merge-flow thresholds (CUE schema and values) | [`scripts/ci/data-models/merge_flow.cue`](../../scripts/ci/data-models/merge_flow.cue) |
 
 The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read` for its sparse
-checkout of the monitor and its import closure (`scripts/lib/input-schemas.mts` and the kernel CUE
+checkout of the monitor and its import closure (`scripts/ci/signal-issues.mts`, `scripts/lib/input-schemas.mts` and the kernel CUE
 validators behind it), `.hobo/ci.json`, `pnpm-lock.yaml` and the relay's input closure
 ([`scripts/ci/relay-inputs.mts`](../../scripts/ci/relay-inputs.mts), which a step before the monitor writes to
 `relay-inputs.json`); no OIDC token. It needs no `pnpm install`: Node 24 runs the `.mts` files directly. Only the
@@ -95,8 +95,10 @@ the entire window can be counted.
 
 For each breach the monitor opens an issue titled `[ci-health] <signal>: <summary>`, labelled `ci-health` and
 assigned to `CI_HEALTH_ASSIGNEE` (an `env` in the workflow file); if GitHub refuses the assignee the issue is
-opened unassigned. When an open issue already carries that signal's prefix it comments there instead. It never
-closes an issue: close it once the cause is fixed. The run exits 1 on any breach, 0 when clear.
+opened unassigned. When an open issue already carries that signal's prefix it updates that issue in place (merge-flow
+uses the same `syncSignalIssues` helper). When a signal reads `clear`, the monitor comments that it cleared and
+closes the open issue for that signal. `unknown` signals leave existing issues alone. The run exits 1 on any
+breach, 0 when clear.
 
 ## Main red
 
@@ -161,7 +163,7 @@ environment.
 | --- | --- | --- |
 | **M1** stack not draining | The deepest open stack has more than `maxStackLayers` (20) layers, or a stack of two or more layers has a ready layer open more than `maxStackAgeHours` (6) | Land the stack as one unit (the `gh-stack` skill): merge the layers top-down into their bases, then queue the bottom pull request once |
 | **M2** landing stalled | Nothing landed for more than `maxLandingGapMinutes` (60) while a ready pull request has targeted `main` for more than that long, counted from the latest of its opening, its last `ready_for_review` and its last base change | The merge queue page and the newest `merge_group` Fabric run: an evicted group, a runner shortage or auto-merge left off |
-| **M3** queue dwell | Merge-queue time p90 above `maxQueueDwellP90Minutes` (60) | The slowest jobs of recent `merge_group` runs and the evictions in the evidence |
+| **M3** queue dwell | Merge-queue time p90 above `maxQueueDwellP90Minutes` (60) | Evidence splits each landing's queue time into wait before the first `merge_group` run, merge-group CI, and the gap after green before merged, plus merge_group workflow wall p90 in the window. A high queue-time p90 with a low merge_group wall p90 means backlog wait, not slow Fabric jobs. Also check evictions in the evidence. |
 | **M4** merge queue stuck | Either of two states. First, an open pull request whose last `added_to_merge_queue` is more than `maxRunlessEntryMinutes` (10) old and not followed by a removal has no `merge_group` run on a `gh-readonly-queue/…/pr-<n>-…` branch since then, while a pull request queued after it has one or it has headed the queue for more than those `maxRunlessEntryMinutes` (counted from its own entry or, if later, from when the last entry ahead of it left). The queue builds its oldest entries first, so a head without a run is stuck, as #6293 was from 05:58Z to 07:12Z on 2026-12-20; any other entry with no later run behind it is waiting for a build slot and is not reported. Queue membership comes from each pull request's own `added_to_merge_queue` and `removed_from_merge_queue` events and its open state, never from the `gh-readonly-queue` refs, which still listed `pr-3621-…` on 2026-12-20, two weeks after #3621 left the queue | Read the evidence first: for each stuck entry the monitor tries the merge with `main` (`scripts/ci/queue-conflicts.mts`), because the queue builds nothing for a pull request that conflicts and GitHub does not say so (#6965 and #7144 waited over an hour on 2026-12-23). If it names conflicting files, remove the pull request from the queue, merge `main` into its branch, push, and queue it again once CI passes. The monitor also comments this on the pull request, once each time it is queued. Otherwise close the pull request to take it out of the merge queue: turning auto-merge off leaves it queued, and REST has no dequeue call. Then reopen it and queue it again with `pnpm run stack:land -- --apply --pr=<n>`. On 2026-12-20 #6316, queued at 05:43Z, got no run while #6317 behind it ran green at 05:51Z. Second, `main` could have moved for more than `maxQueueStallMinutes` (30) and did not: the clock starts at the later of the last landing and the moment the first still-queued green `merge_group` run finished, so time with an empty queue or with groups still building does not count (on 2026-12-22 #6555 was reported 15 s after its group went green, because main had been quiet for 47 min before that). The evidence names the oldest queued entry. It advises closing that entry only when it has no run or its run finished more than `maxQueueStallMinutes` ago; otherwise leave it queued. On 2026-12-20 main sat at the 05:57Z landing while #6317 was green from 06:01Z. The stuck head was #6289, the oldest entry without a run: toggling its auto-merge changed nothing, and closing it moved `main` within 90 s |
 
 The thresholds live as data in `merge_flow.cue`, constrained by `#MergeFlowThresholds` in the same file.

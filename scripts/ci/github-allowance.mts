@@ -194,6 +194,13 @@ export const READERS = {
 		runsPerHour: 3,
 		givesWay: true,
 	},
+	"coverage-nightly": {
+		workflow: "coverage-nightly.yml",
+		share: "delivery",
+		requestsPerRun: 30,
+		runsPerHour: 1,
+		givesWay: true,
+	},
 } as const satisfies Readonly<Record<string, Reader>>;
 
 export type ReaderName = keyof typeof READERS;

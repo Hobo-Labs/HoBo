@@ -12,7 +12,7 @@ if ((shard == parts)); then
 			exit 1
 		}
 	done
-	pnpm run test:coverage --merge-reports="$reports"
+	pnpm run test:coverage --merge-reports="$reports" --reporter=dot --silent
 	exit
 fi
 
