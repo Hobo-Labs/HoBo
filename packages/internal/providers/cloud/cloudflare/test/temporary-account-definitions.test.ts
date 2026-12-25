@@ -18,7 +18,7 @@ import {
 } from "../src/temporary-account-definitions.js";
 
 const registry = createCapabilityProfileRegistry(STANDARD_CAPABILITY_PROFILES);
-const NOW = Date.parse("2026-08-08T12:00:00.000Z");
+const NOW = Date.parse("2026-12-25T12:00:00.000Z");
 
 /** A genuine PostgreSQL product, for the comparison D1 must lose. */
 const REAL_POSTGRES: SelectionCandidate = {
